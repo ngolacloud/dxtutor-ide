@@ -24,7 +24,6 @@
    @ts-nocheck) — só anotações, casts e declarações: o JavaScript emitido é o mesmo. */
 import { $, esc, svg, show, toast } from "../core";
 import { hlLine } from "./syntax";
-import { publish } from "./visualizer/infrastructure/legacy-bridge";
 import { vzErr, vzLex } from "./visualizer/domain/lexer";
 import { vzParse } from "./visualizer/domain/parser";
 import { vzHints } from "./visualizer/domain/hints";
@@ -164,9 +163,5 @@ bindActions({
   'vz-hood':        {on:'click',  run:({on})=>{if(on==='ed')vizFromEditor();else vizOpen(VZS.sum[1],VZS.sum[0]);}},
 });
 
-/* ── publicação no window: os nomes que boot.ts / handlers inline / app.ts (arranque)
-   / i18n consomem. Internos (hex, VZR, VZSEEN, VZSZ) ficam léxicos ao módulo. ── */
-publish({ boot7 });
-/* o resto lê-se por import desde a U7p4 do ADR-0004 (os atalhos e os testes); o boot7 fica no window porque o
-   startup.ts chama os passos do arranque por nome */
-export { VZS, vizClose, vizFromEditor, vizOpen, vzAnswer, vzArrows, vzAsk, vzErr, vzGo, vzHints, vzLex, vzParse, vzPlay, vzQuestion, vzRender, vzRun, vzTell };
+/* nada vai ao window: lê-se tudo por import (U7p4 do ADR-0004; o boot7, que o startup.ts chama, na U7p25 do ADR-0011) */
+export { boot7, VZS, vizClose, vizFromEditor, vizOpen, vzAnswer, vzArrows, vzAsk, vzErr, vzGo, vzHints, vzLex, vzParse, vzPlay, vzQuestion, vzRender, vzRun, vzTell };

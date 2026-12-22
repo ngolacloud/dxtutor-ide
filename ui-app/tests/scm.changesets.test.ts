@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, gitState } from "./harness";
 import { changeSetsOfWorkingTree, commitMessageFor, parseChangeSetGroups, rangesText, setLabel, type ChangeSetGroup } from "../src/features/scm/domain/changesets";
 import { makeGitExtras } from "../src/features/scm/application/git-extras";
 import type { GitExtrasPort, GitWorkspacePort } from "../src/features/scm/application/extras-ports";
@@ -206,7 +206,7 @@ beforeEach(async () => {
   };
   w.__TAURI__ = { core: { invoke: async (cmd: string) => { ipc.push(cmd); if (!handlers[cmd]) throw new Error("comando inesperado: " + cmd); return handlers[cmd](); } } };
 });
-afterEach(() => { delete w.__TAURI__; delete w.DXR; delete w.REPO; delete w.FS["/proj/src/a.rs"]; w.STAGED.clear(); SCMM.setCommitMsg(""); });
+afterEach(() => { delete w.__TAURI__; delete w.DXR; delete w.REPO; delete w.FS["/proj/src/a.rs"]; gitState().STAGED.clear(); SCMM.setCommitMsg(""); });
 
 describe("ligação", () => {
   it("o pane mostra o conjunto da DX-7; Stage prepara o ficheiro; o ficheiro abre o diff", async () => {
@@ -218,7 +218,7 @@ describe("ligação", () => {
     expect(pane.textContent).toContain("Paginate the list");
     expect(ipc).toContain("project_change_sets");
     (pane.querySelector('[data-action="gx-cs-stage"]') as HTMLElement).click();
-    expect([...w.STAGED]).toEqual(["/proj/src/a.rs"]);
+    expect([...gitState().STAGED]).toEqual(["/proj/src/a.rs"]);
     expect(SCMM.commitMsg()).toBe("Paginate the list (DX-7)");
     // the repainted pane shows it in the message box (the message is set before staging repaints)
     expect((document.getElementById("scm-msg") as HTMLInputElement).value).toBe("Paginate the list (DX-7)");

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, gitState } from "./harness";
 
 /* ADR-0006, R5c1: os ambientes vêm do cluster real. Cada ambiente é um contexto do kubeconfig +
  * um namespace; o estado de staging/production lê-se do cluster pela porta desktop
@@ -21,7 +21,7 @@ const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve();
 function deployLocal(): void {
   w.FS[w.ROOT + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(w.SD), orig: "" };
   const docs = INF.k8sDocs();
-  INF.setK8s({ docs, deps: docs.filter((d: any) => d.k === "Deployment").map((d: any) => ({ n: d.n, rep: d.rep, ready: d.rep, img: d.img })), ver: w.GIT.refs.develop, at: 1 });
+  INF.setK8s({ docs, deps: docs.filter((d: any) => d.k === "Deployment").map((d: any) => ({ n: d.n, rep: d.rep, ready: d.rep, img: d.img })), ver: gitState().GIT.refs.develop, at: 1 });
 }
 
 beforeEach(async () => {
@@ -30,7 +30,7 @@ beforeEach(async () => {
   INF = await import("../src/features/infra");
   desktopPorts = (await import("../src/app/desktop")).desktopPorts as Record<string, any>;
   infra = await import("../src/features/infra");
-  w.ENVS.rtOn = true; w.ENVS.k8sOn = true; INF.setK8s(null);
+  INF.ENVS.rtOn = true; INF.ENVS.k8sOn = true; INF.setK8s(null);
   INF.ENVX.ctx = { staging: "", production: "" }; INF.ENVX.ns = { staging: "dxtutor-staging", production: "dxtutor" };
   INF.ENVX.st = { staging: null, production: null }; INF.ENVX.sec = null;
 });
@@ -113,7 +113,7 @@ describe("no desktop (porta do cluster, falsa)", () => {
     expect(read).toHaveBeenCalledTimes(1);
     expect(read).toHaveBeenCalledWith({ env: "production", ctx: "prod-ctx", ns: "dxtutor" });
     expect(INF.envState("production")).toEqual(staged);
-    w.ENVS.k8sOn = false;
+    INF.ENVS.k8sOn = false;
     await INF.refreshEnvs();
     expect(read).toHaveBeenCalledTimes(1);
   });

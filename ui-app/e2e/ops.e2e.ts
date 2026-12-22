@@ -80,14 +80,11 @@ function fakeBackend(): void {
 
 async function boot(page: Page): Promise<void> {
   await page.addInitScript(fakeBackend);
+  // the cluster the Infra pane is connected to: the saved state it reads the first time it draws
+  await page.addInitScript(() => localStorage.setItem("dx2.env5", JSON.stringify({ k8sOn: true, ctx: "kind-dev", ns: "shop", kube: "" })));
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
   await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("infra/main.tf")));
-  // the cluster the Infra pane is connected to
-  await page.evaluate(() => {
-    const w = window as unknown as { ENVS: Record<string, unknown> };
-    Object.assign(w.ENVS, { k8sOn: true, ctx: "kind-dev", ns: "shop", kube: "" });
-  });
 }
 
 /** Os comandos que chegaram a um terminal de tarefa: o `pty_spawn` que o backend recebeu (as shells vão sem comando). */

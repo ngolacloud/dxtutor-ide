@@ -20,6 +20,7 @@ import { services } from "../app/services";
 import { agentStore } from "../app/store";
 import { CKPT, ask } from "./codev";
 import { gfFinish, stOf } from "./scm";
+import { GIT, STAGED, gitStore } from "../app/store/git";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(CHECKPOINT_MESSAGES);
 
@@ -27,7 +28,7 @@ let CID = 0;
 
 /** Tira uma fotografia de FS+GIT+BRANCH, identificada por `label`; devolve o id. */
 export function checkpoint(label: string): number {
-  const c = { id: ++CID, label, t: hhmm(), fs: JSON.stringify(FS), git: JSON.stringify(GIT), br: BRANCH };
+  const c = { id: ++CID, label, t: hhmm(), fs: JSON.stringify(FS), git: JSON.stringify(GIT), br: gitStore.branch };
   CKPT.unshift(c);
   log("checkpoint", label);
   return c.id;
@@ -40,9 +41,9 @@ export function restoreCkpt(id: number, silent?: boolean): void {
   Object.keys(FS).forEach((k) => delete FS[k]);
   Object.assign(FS, JSON.parse(c.fs));
   Object.assign(GIT, JSON.parse(c.git));
-  BRANCH = c.br;
+  gitStore.branch = c.br;
   const el = $("#st-branch-l");
-  if (el) el.textContent = BRANCH;
+  if (el) el.textContent = gitStore.branch;
   STAGED.clear();
   services.workspace!.refresh(false, true);
   services.terminal!.termRefreshPrompt();
@@ -58,7 +59,7 @@ interface GfAskMission {
 /** No fim de uma missão entregue num ramo gitflow, propõe fechar o ramo — ou avisa
  *  que fica aberto se ainda houver alterações por commitar. */
 export async function gfAsk(host: HTMLElement, M: GfAskMission): Promise<void> {
-  const b = BRANCH;
+  const b = gitStore.branch;
   if (!/^(feature|fix)\//.test(b)) return;
   if ([...M.files].some((p) => stOf(p))) {
     host.insertAdjacentHTML("beforeend", `<p>${txt("gitflowTheBranch")} <code>${esc(b)}</code> ${txt("staysOpenWithUncommitted")}</p>`);

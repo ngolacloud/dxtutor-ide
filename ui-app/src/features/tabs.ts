@@ -23,11 +23,11 @@ import { translator } from "../app/i18n";
 import { isStateFile } from "./protect/domain/report";
 import { TABS_MESSAGES } from "./tabs.messages";
 import { PROTECT_MESSAGES } from "./protect/ui/messages";
-import { registerActions, callGlobal } from "../app/actions";
+import { registerActions } from "../app/actions";
 import { services } from "../app/services";
 import { ctxPill } from "./codev";
 import { stLang } from "./editor";
-import { explainCmd, reviewCmd } from "./codereview";
+import { explainCmd, reviewCmd, hoodCmd } from "./codereview";
 import { startDebug } from "./debug";
 import { runProject } from "../app/run-keys";
 
@@ -206,10 +206,9 @@ function stepTab(d: number): void {
    é só o desenho e não se exporta. Antes da U4b passavam pelo `window.show` — a U4b tinha-as tornado
    locais e a barra deixara de aparecer ao abrir um ficheiro (regressão corrigida aqui). */
 const EACT: [string, string, string, string][] = [['bulb', 'Explain', 'Ctrl+K E', 'explainCmd'], ['review', 'Code review', 'Ctrl+K R', 'reviewCmd'], ['bug', 'Debug', 'F5', 'startDebug'], ['run', 'RUN', 'Ctrl+F5', 'dxRun'], ['eye', 'Under the hood', 'Ctrl+K U', 'hoodCmd']];
-/* os botões da barra de acções do editor chamam a função publicada, no acto (eram `onclick="f()"` — ADR-0004, U5a) */
-/* os da barra que já não vão ao window chamam a função importada (ADR-0004, U7p5/U7p6); o hoodCmd a publicada */
-const EACT_LOCAL: Record<string, () => unknown> = { explainCmd: () => explainCmd(), reviewCmd: () => reviewCmd(), startDebug: () => startDebug(), dxRun: () => runProject() };
-registerActions(Object.fromEntries(EACT.map((a) => [`tabs:${a[3]}`, { click: () => void (EACT_LOCAL[a[3]] ? EACT_LOCAL[a[3]]() : callGlobal(a[3])) }])));
+/* os botões da barra de acções do editor chamam a função importada (ADR-0004, U5a; o último, o hoodCmd, na U7p25) */
+const EACT_LOCAL: Record<string, () => unknown> = { explainCmd: () => explainCmd(), reviewCmd: () => reviewCmd(), startDebug: () => startDebug(), dxRun: () => runProject(), hoodCmd: () => hoodCmd() };
+registerActions(Object.fromEntries(EACT.map((a) => [`tabs:${a[3]}`, { click: () => void EACT_LOCAL[a[3]]() }])));
 function showWithActions(id: string | null): void {
   show(id);
   const t = tabOf(editorStore.currentTabId), b = $("#breadcrumbs");

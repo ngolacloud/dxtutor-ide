@@ -164,7 +164,7 @@ export interface Published {
 
 /** Instala as fachadas reais. As versões do monólito continuam a servir quando não há
  *  pasta real aberta (workspace de exemplo / browser). */
-export function publish(p: Published): void {
+export function expose(p: Published): void {
   const R = dxr();
   if (R) R.term = p.term;
   /* desde a U7p6 do ADR-0004 nada disto vai ao window: o atalho do terminal pelo registo, os problemas e o desenho dos

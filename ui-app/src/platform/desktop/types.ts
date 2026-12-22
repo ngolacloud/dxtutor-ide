@@ -73,11 +73,7 @@ export type DelegateResult = AgentTask;
 
 declare global {
   // Globais lexicais (let/const em boot.js/app.js) que o pair.ts não declara.
-  const STAGED: Set<string>;
-  const GIT: GitState;
-  const COMMITS: { h: string; m: string }[];
   const LS: { get: <T = unknown>(k: string, d?: T) => T; set: (k: string, v: unknown) => void };
-  const ENVS: Envs;
   var ACTIVE: string;
   const use: (p: string, tok: number) => void;
   let SAMPLE: ((input: string | SampleMsg[], o?: SampleOpts) => Promise<SampleOutput>) | null;

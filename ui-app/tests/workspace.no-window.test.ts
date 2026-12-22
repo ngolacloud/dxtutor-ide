@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, workspaceApi } from "./harness";
+import { bootApp, workspaceApi, gitState } from "./harness";
 
 /* ADR-0011, U7p22: o `writeFile`, o `refresh`, o `extOf` e o `short` saíram do window. Os leitores que o `tsc` não via (uma
    fachada, um opcional), cada um com o seu gesto. */
@@ -27,7 +27,7 @@ describe("o workspace fora do window", () => {
     const { VIEW } = await import("../src/app/store/registry");
     const { BL } = await import("../src/features/board");
     const f = w.ROOT + "src/novo.rs";
-    w.GIT.trees["feature/x"] = { ...w.GIT.trees.develop, [f]: "fn a() {}" };
+    gitState().GIT.trees["feature/x"] = { ...gitState().GIT.trees.develop, [f]: "fn a() {}" };
     BL.issues.push({ id: "T-9", title: "x", type: "feature", pts: 1, stage: "func", branch: "feature/x" } as any);
     const host = document.createElement("div");
     VIEW.review({ id: "r", title: "r", kind: "review", issue: "T-9" } as any, host);

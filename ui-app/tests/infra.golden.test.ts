@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden } from "./harness";
+import { bootApp, golden, gitState } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature Infra) para
  * `ui-app/src/features/infra.ts`, via o harness que carrega a cadeia real de
@@ -56,7 +56,7 @@ function deployLocal(ver?: string): void {
   w.FS[w.ROOT + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(w.SD), orig: "" };
   const docs = INF.k8sDocs();
   const deps = docs.filter((d: any) => d.k === "Deployment").map((d: any) => ({ n: d.n, rep: d.rep, ready: d.rep, img: d.img, port: d.port }));
-  INF.setK8s({ docs, deps, ver: ver || w.GIT.refs.develop, at: Date.parse("2026-01-01T00:00:00Z") });
+  INF.setK8s({ docs, deps, ver: ver || gitState().GIT.refs.develop, at: Date.parse("2026-01-01T00:00:00Z") });
 }
 
 beforeEach(async () => {
@@ -79,17 +79,17 @@ afterEach(() => {
 
 describe("golden de DOM — pane Infra (renderInfraPane)", () => {
   it("desligado: runtime/cluster off, sem dev container nem containers (seed)", () => {
-    expect(w.ENVS.rtOn).toBe(false);
-    expect(w.ENVS.k8sOn).toBe(false);
+    expect(INF.ENVS.rtOn).toBe(false);
+    expect(INF.ENVS.k8sOn).toBe(false);
     expect(INF.k8s()).toBe(null);
     INF.renderInfraPane();
     expect(paneGolden()).toMatchSnapshot("pane-disconnected");
   });
 
   it("ligado: runtime + dev container + stack a correr + cluster deployado", async () => {
-    w.ENVS.rtOn = true;
-    w.ENVS.k8sOn = true;
-    w.ENVS.ssh = ["dev@edge-01"];
+    INF.ENVS.rtOn = true;
+    INF.ENVS.k8sOn = true;
+    INF.ENVS.ssh = ["dev@edge-01"];
     INF.setDevc({ name: "dxtutor-dev", image: "devcontainers/base:bookworm" });
     (await import("../src/features/stack")).setStackState([
       { name: "orders-api", src: "build ./orders-api", url: "http://localhost:8080", state: "healthy" },
@@ -182,7 +182,7 @@ describe("caracterização do motor — drift (design vs realidade)", () => {
   });
 
   it("driftReport(local): sincronizado quando a versão bate certo com develop", () => {
-    deployLocal(w.GIT.refs.develop);
+    deployLocal(gitState().GIT.refs.develop);
     expect(infra.driftReport("local")).toMatchSnapshot("drift-sync");
   });
 
@@ -192,7 +192,7 @@ describe("caracterização do motor — drift (design vs realidade)", () => {
   });
 
   it("driftReport(local): «drift» quando as réplicas a correr divergem do manifesto", () => {
-    deployLocal(w.GIT.refs.develop);
+    deployLocal(gitState().GIT.refs.develop);
     // o manifesto diz 1 réplica; simulamos 3 a correr num workload de serviço
     // (orders-db é um Deployment; as apps como orders-api só geram Secret).
     const d = INF.k8s().deps.find((x: any) => x.n === "orders-db");
@@ -204,11 +204,11 @@ describe("caracterização do motor — drift (design vs realidade)", () => {
   /* ADR-0006, R5c1: o crash já não se fabrica a partir dos segredos — os workloads de staging são
      os da última leitura do seu namespace no cluster */
   it("envDeps(staging): os workloads da última leitura do cluster, sem inventar crashes", () => {
-    deployLocal(w.GIT.refs.develop);
+    deployLocal(gitState().GIT.refs.develop);
     infra.initSecrets();
     expect(INF.envDeps("staging")).toEqual([]); // nunca lido: nada
     const deps = [{ n: "orders-db", rep: 1, ready: 0, status: "crash", err: "ImagePullBackOff", restarts: 0 }];
-    INF.ENVX.st.staging = { ver: w.GIT.refs.develop, at: 0, ingress: true, deps };
+    INF.ENVX.st.staging = { ver: gitState().GIT.refs.develop, at: 0, ingress: true, deps };
     expect(INF.envDeps("staging")).toEqual(deps);
   });
 });
@@ -233,22 +233,22 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
   it("rt-connect: no browser não finge a ligação; uma ligação presa desliga-se", () => {
     const toast = vi.spyOn(w, "toast");
     INF.renderInfraPane();
-    expect(w.ENVS.rtOn).toBe(false);
+    expect(INF.ENVS.rtOn).toBe(false);
     click(q('[data-action="rt-connect"]'));
-    expect(w.ENVS.rtOn).toBe(false);
+    expect(INF.ENVS.rtOn).toBe(false);
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/precisa da app desktop/));
-    w.ENVS.rtOn = true;
+    INF.ENVS.rtOn = true;
     INF.renderInfraPane();
     click(q('[data-action="rt-connect"]'));
-    expect(w.ENVS.rtOn).toBe(false);
+    expect(INF.ENVS.rtOn).toBe(false);
   });
 
   it("rt-set: clicar «Podman» troca o runtime e desliga a ligação", () => {
-    w.ENVS.rtOn = true;
+    INF.ENVS.rtOn = true;
     INF.renderInfraPane();
     click(q('[data-action="rt-set"][data-on="podman"]'));
-    expect(w.ENVS.rt).toBe("podman");
-    expect(w.ENVS.rtOn).toBe(false);
+    expect(INF.ENVS.rt).toBe("podman");
+    expect(INF.ENVS.rtOn).toBe(false);
   });
 
   it("rt-sock: o onchange do input (evento change) actualiza o socket", () => {
@@ -256,7 +256,7 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
     const inp = q('input[data-action="rt-sock"]') as HTMLInputElement;
     inp.value = "/custom/docker.sock";
     change(inp);
-    expect(w.ENVS.sock[w.ENVS.rt]).toBe("/custom/docker.sock");
+    expect(INF.ENVS.sock[INF.ENVS.rt]).toBe("/custom/docker.sock");
   });
 
   it("kube-ns: o onchange do namespace (evento change) actualiza ENVS.ns", () => {
@@ -264,7 +264,7 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
     const inp = q('input[data-action="kube-ns"]') as HTMLInputElement;
     inp.value = "prod-ns";
     change(inp);
-    expect(w.ENVS.ns).toBe("prod-ns");
+    expect(INF.ENVS.ns).toBe("prod-ns");
   });
 
   it("env-chip: clicar o chip «Staging» selecciona o ambiente", () => {
@@ -278,6 +278,6 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
     const inp = q('input[data-action="ssh-add"]') as HTMLInputElement;
     inp.value = "dev@edge-02";
     change(inp);
-    expect(w.ENVS.ssh).toContain("dev@edge-02");
+    expect(INF.ENVS.ssh).toContain("dev@edge-02");
   });
 });

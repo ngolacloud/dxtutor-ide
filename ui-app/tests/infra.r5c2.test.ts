@@ -27,7 +27,7 @@ beforeEach(async () => {
   desktopPorts = (await import("../src/app/desktop")).desktopPorts as Record<string, any>;
   host = document.createElement("div"); document.body.appendChild(host);
   Object.keys(INF.OBS).forEach((k) => delete INF.OBS[k]);
-  (await import("../src/features/stack")).setStackState(null); INF.setK8s(null); w.ENVS.k8sOn = false;
+  (await import("../src/features/stack")).setStackState(null); INF.setK8s(null); INF.ENVS.k8sOn = false;
   INF.ENVX.ctx = { staging: "", production: "" }; INF.ENVX.ns = { staging: "dx-stg", production: "dx" };
 });
 
@@ -72,7 +72,7 @@ describe("no desktop (porta obs falsa)", () => {
   });
 
   it("staging: o Deployment no contexto/namespace do ambiente (não no do local)", async () => {
-    w.ENVS.k8sOn = true; w.ENVS.ctx = "kind-local"; w.ENVS.ns = "dx";
+    INF.ENVS.k8sOn = true; INF.ENVS.ctx = "kind-local"; INF.ENVS.ns = "dx";
     INF.ENVX.ctx.staging = "stg-ctx";
     open("staging", "api");
     await vi.waitFor(() => expect(obs.logs).toHaveBeenCalled());
@@ -86,7 +86,7 @@ describe("no desktop (porta obs falsa)", () => {
   });
 
   it("sem métricas (p.ex. sem metrics-server) mostra porquê; um erro de logs aparece nos logs", async () => {
-    w.ENVS.k8sOn = true;
+    INF.ENVS.k8sOn = true;
     obs.sample.mockResolvedValue({ error: "Metrics API not available" });
     obs.logs.mockRejectedValue(new Error("deployments.apps \"api\" not found"));
     open("local", "api");

@@ -23,6 +23,7 @@ import { TREE } from "../../boot";
 import { cwd, echo, newInput } from "../../features/terminal";
 import { buildMenubar, type MenuItem } from "../../features/menus";
 import { card } from "../../features/codev";
+import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
 import { translator } from "../../app/i18n";
 import { SHELL_MESSAGES } from "../../features/shell.messages";
 
@@ -47,8 +48,8 @@ async function openFolder(path?: string): Promise<boolean> {
   const opened = await gitc.opened(R.root!).catch(() => null);
   R.git = !!opened;
   if (opened) { R.prefix = opened.prefix; await markChanged(opened); await syncGit(); }
-  else { Object.assign(GIT, { c: {}, order: [], refs: {}, trees: {}, base: {}, tags: {} }); COMMITS.length = 0; BRANCH = "no git"; }
-  try { const l = $("#st-branch-l"); if (l) l.textContent = BRANCH; } catch { /* sem status bar */ }
+  else { Object.assign(GIT, { c: {}, order: [], refs: {}, trees: {}, base: {}, tags: {} }); COMMITS.length = 0; gitStore.branch = "no git"; }
+  try { const l = $("#st-branch-l"); if (l) l.textContent = gitStore.branch; } catch { /* sem status bar */ }
   LS.set("dx-last-folder", R.root);
   const rec = (LS.get("dx-recent", []) as string[]).filter(p => p !== R.root);
   rec.unshift(R.root);
@@ -57,7 +58,7 @@ async function openFolder(path?: string): Promise<boolean> {
   refresh(false, true);
   try { termBanner(); } catch { /* sem terminal */ }
   say(`opened ${R.root} · ${L.files.length} files${L.skipped ? ` · ${L.skipped} skipped (binary, large or ignored)` : ""}${L.ignoredDirs ? ` · ${L.ignoredDirs} git-ignored folder(s) not loaded` : ""}${L.truncated ? " · load limit reached (4000 files or 48 MB)" : ""}`);
-  toast(menuText(R.git ? "openedGit" : "openedNoGit", { name: R.name, n: L.files.length, branch: BRANCH }));
+  toast(menuText(R.git ? "openedGit" : "openedNoGit", { name: R.name, n: L.files.length, branch: gitStore.branch }));
   document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
   if (!R.git) { try { card(menuText("noGitWho"), `<p>${escH(menuText("noGit", { name: R.name }))}</p><button class="mini pri" data-action="desktop:gitInit">${menuText("noGitInit")}</button>`); } catch { /* sem chat */ } }
   return true;

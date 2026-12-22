@@ -1,6 +1,6 @@
 // U4f (ADR-0004): workspace (writeFile/resetWorkspace — sem semente, ADR-0006 R1a), LS, save/loadCfg e use/connected.
 import { beforeEach, expect, it } from "vitest";
-import { bootApp, workspaceApi } from "./harness";
+import { bootApp, workspaceApi, gitState } from "./harness";
 
 let w: Window & Record<string, any>;
 let WSM: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7f)
@@ -12,10 +12,10 @@ beforeEach(async () => {
 
 it("resetWorkspace esvazia o workspace e o stage: a app não traz ficheiros de demonstração", () => {
   workspaceApi().writeFile(w.ROOT + "extra.md", "x");
-  w.STAGED.add(w.ROOT + "extra.md");
+  gitState().STAGED.add(w.ROOT + "extra.md");
   WSM.resetWorkspace();
   expect(Object.keys(w.FS)).toEqual([]);
-  expect(w.STAGED.size).toBe(0);
+  expect(gitState().STAGED.size).toBe(0);
   expect(w.SEED).toBeUndefined();
   expect(w.loadSeed).toBeUndefined();
 });

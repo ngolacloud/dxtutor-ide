@@ -80,7 +80,7 @@ export interface Services {
   /** os temas (features/theme.ts), lidos pelo config ao restaurar (U7m) */
   theme: Pick<typeof Theme, "THEMES">;
   /** o runtime, o desenho do pane e o contexto do projecto (features/infra.ts): o stack, a equipa e a ponte da ext (U7p2) */
-  infra: Pick<typeof Infra, "needRt" | "infraDraw" | "projectContext" | "infraRunChanged">;
+  infra: Pick<typeof Infra, "ENVS" | "needRt" | "infraDraw" | "projectContext" | "infraRunChanged">;
   /** o merge publicado (a porta desktop), o discard e as cores das faixas (features/scm.ts): a ponte do scm, que avalia antes (U7p3) */
   /** U7p16a: o `changes` junta-se-lhes — a ponte do Code review avalia ANTES do scm */
   scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE" | "changes" | "checkout" | "gfFinish" | "openGraph">;

@@ -5,6 +5,7 @@ export { agentStore } from "./agent";
 export { layoutStore } from "./layout";
 export { editorStore } from "./editor";
 export { workspaceStore } from "./workspace";
+export { GIT, STAGED, COMMITS, gitStore } from "./git";
 export { LS } from "./storage";
 export { RP, VIEW } from "./registry";
 export { save, loadCfg, setEndpoint } from "./config";

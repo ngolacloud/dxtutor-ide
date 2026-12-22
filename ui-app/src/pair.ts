@@ -29,6 +29,7 @@ import { workspaceStore } from "./app/store";
 import { buildMenubar } from "./features/menus";
 import { VIEW } from "./app/store/registry";
 import { setPanelTab, toggleSide } from "./features/shell";
+import { gitStore } from "./app/store/git";
 
 export {};
 
@@ -113,7 +114,6 @@ interface PairState {
 
 declare global {
   // Globais lexicais (let/const top-level em boot.js/app.js): visíveis por nome, não no window.
-  let BRANCH: string;
   const cur: string | null;
   const FS: Record<string, FsEntry>;
   const ROOT: string;
@@ -383,21 +383,21 @@ function sendSnapshot(): void {
   P.sent = realFiles();
   const orig: Record<string, string | null> = {};
   Object.keys(P.sent).forEach(k => { if (FS[k].orig !== FS[k].content) orig[k] = FS[k].orig; });
-  void send({ t: "snap", name: R.name || "workspace", branch: BRANCH, files: P.sent, orig, driver: P.driver, view: sharedView(viewNow()) });
+  void send({ t: "snap", name: R.name || "workspace", branch: gitStore.branch, files: P.sent, orig, driver: P.driver, view: sharedView(viewNow()) });
   sendTabs(true);
 }
 function enterRemote(m: PeerMsgOf<"snap">): void {
   if (!P.backup) {
     try { R.flush?.(); } catch { /* */ }
-    P.backup = { fs: Object.assign({}, FS), root: R.root, name: R.name, git: R.git, branch: BRANCH, cwd: cwd.get().slice() };
+    P.backup = { fs: Object.assign({}, FS), root: R.root, name: R.name, git: R.git, branch: gitStore.branch, cwd: cwd.get().slice() };
   }
   R.root = null; R.git = false; R.remote = true; R.name = m.name;
   try { openTabs().filter(t => t.kind === "file" || t.path).map(t => t.id).forEach(id => closeTab(id)); } catch { /* */ }
   Object.keys(FS).forEach(k => { if (!k.startsWith(ROOT + "learn/")) delete FS[k]; });
   Object.entries(m.files).forEach(([k, c]) => { FS[k] = { content: c, orig: k in m.orig ? m.orig[k] : c }; });
   P.sent = Object.assign({}, m.files);
-  BRANCH = m.branch || "remote";
-  try { $("#st-branch-l")!.textContent = BRANCH; } catch { /* */ }
+  gitStore.branch = m.branch || "remote";
+  try { $("#st-branch-l")!.textContent = gitStore.branch; } catch { /* */ }
   cwd.set([m.name]); workspaceStore.openDirs.clear(); workspaceStore.openDirs.add("dxtutor"); P.driver = m.driver || "host";
   document.title = `${m.name} (PairCode with ${P.peerName}) — dxtutor IDE`;
   const t = $("#term");
@@ -418,8 +418,8 @@ function leaveRemote(): void {
   try { openTabs().filter(t => t.kind === "file" || t.path).map(t => t.id).forEach(id => closeTab(id)); } catch { /* */ }
   Object.keys(FS).forEach(k => delete FS[k]);
   Object.assign(FS, b.fs);
-  R.root = b.root; R.name = b.name; R.git = b.git; BRANCH = b.branch; cwd.set(b.cwd);
-  try { $("#st-branch-l")!.textContent = BRANCH; } catch { /* */ }
+  R.root = b.root; R.name = b.name; R.git = b.git; gitStore.branch = b.branch; cwd.set(b.cwd);
+  try { $("#st-branch-l")!.textContent = gitStore.branch; } catch { /* */ }
   document.title = (R.name ? R.name + " — " : "") + "dxtutor IDE";
   refresh(false, true);
   if (R.root) void R.reloadDisk?.();
@@ -608,7 +608,7 @@ function mirrorLine(m: PeerMsgOf<"term">): void {
 shareTerminal({
 promptHTML(next) {
   if (!R.remote) return next();
-  return `<span class="pr"><span>${escH(P.peerName || "host")}</span><span class="at">:</span><span class="pth">${escH(cwd.get().join("/"))}</span><span class="br"> (${escH(BRANCH)})</span><span class="at">$</span></span> `;
+  return `<span class="pr"><span>${escH(P.peerName || "host")}</span><span class="at">:</span><span class="pth">${escH(cwd.get().join("/"))}</span><span class="br"> (${escH(gitStore.branch)})</span><span class="at">$</span></span> `;
 },
 run(raw, next) {
   if (P.role === "guest" && live()) {

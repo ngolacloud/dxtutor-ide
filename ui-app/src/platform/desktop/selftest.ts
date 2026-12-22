@@ -62,7 +62,7 @@ import { renderRunPane } from "../../features/run";
 import { renderSearchPane } from "../../features/search";
 import { renderAccountPane } from "../../features/account";
 import { renderGraphView, graphScreen } from "../../features/scm/graph-screen";
-import { rtConnect, k8sConnect, dxDeploy, drawRemote, dcAttach, dcDetach, OBS, openObserve, ENVX, envState, devc, pDc, KCTX, hydrateEnvs } from "../../features/infra";
+import { rtConnect, k8sConnect, dxDeploy, drawRemote, dcAttach, dcDetach, OBS, openObserve, ENVX, envState, devc, pDc, KCTX, hydrateEnvs, ENVS } from "../../features/infra";
 import { stage, gitMerge, changes, commit, checkout, gfStart, gfFinish } from "../../features/scm";
 import { hunks, undo, bisect, merge3, sync, launchpad, composer } from "../../features/scm/extras";
 import { setLanes } from "../../features/scm/infrastructure/legacy-bridge";
@@ -75,6 +75,7 @@ import { diagnostics } from "../../features/diagnostics";
 import { providersClient } from "../tauri/providers";
 import { renderTestPane } from "../../features/testing/index";
 import { EXS, extInstall, extRemove } from "../../features/ext";
+import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
 
 /* r23 F2: the cache of the brief's acceptance test, with its bug (eviction takes the newest end) */
 const LRU_SRC = `use std::collections::{HashMap, VecDeque};
@@ -480,7 +481,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     return { caps, saved, masked: !leak, keptOthers, restored: !restored.openaiKey };
   });
   if (R.root) {
-    await step("open", () => ({ root: R.root, git: R.git, branch: BRANCH, commits: GIT.order.length, files: Object.keys(R.disk).length }));
+    await step("open", () => ({ root: R.root, git: R.git, branch: gitStore.branch, commits: GIT.order.length, files: Object.keys(R.disk).length }));
     /* the self-test never touches the person's own dev app (2026-12-22): every unbundled `target/debug` run shared one
        WebKit store, and a run left its temporary folder as the folder to reopen. This window's store is in memory only,
        and it starts empty: the recent folders are this run's alone. `scripts/selftest.sh` reads the person's stores
@@ -566,12 +567,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("checkpoint", async () => {
       const errBefore = R.errors.length;
       const key = ROOT + "notes/ckpt-probe.txt";
-      const filesBefore = Object.keys(FS).length, branchBefore = BRANCH;
+      const filesBefore = Object.keys(FS).length, branchBefore = gitStore.branch;
       const id = checkpoint("probe");
       writeFile(key, "mutated after checkpoint\n"); flushSave(); await idle();
       const mutated = !!FS[key];
       restoreCkpt(id, true);
-      const restored = !FS[key] && Object.keys(FS).length === filesBefore && BRANCH === branchBefore;
+      const restored = !FS[key] && Object.keys(FS).length === filesBefore && gitStore.branch === branchBefore;
 
       gfStart("feature", "ckpt-ask-finish"); await idle();
       // `commit` (v2, real-git-aware via bridge) — não `commitGit` (v4, só simula o DAG em
@@ -691,7 +692,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // base, a nossa e a deles; resolver escreve e faz stage; concluir corre a verificação do projecto e, aprovado no
     // diálogo, faz o commit do merge (auditado).
     await step("merge3", async () => {
-      const start = BRANCH, rel = "notes/merge3.txt", key = ROOT + rel;
+      const start = gitStore.branch, rel = "notes/merge3.txt", key = ROOT + rel;
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 50)); return f(); };
       writeFile(key, "one\ntwo\nthree\n"); flushSave(); await idle(); commit("test: merge3 base"); await idle(); await idle();
       checkout("selftest/merge3", true); await idle();
@@ -718,7 +719,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // went on is rebased onto it — each only after its command is approved, and audited
     await step("branchDrop", async () => {
       const wait = async (f: () => boolean, ms = 10000) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 50)); return f(); };
-      const start = BRANCH, side = "selftest/drop", mine = "selftest/drop-mine", names = ["notes/drop-a.txt", "notes/drop-b.txt", "notes/drop-c.txt"];
+      const start = gitStore.branch, side = "selftest/drop", mine = "selftest/drop-mine", names = ["notes/drop-a.txt", "notes/drop-b.txt", "notes/drop-c.txt"];
       const save = async (rel: string, m: string) => { writeFile(ROOT + rel, rel + "\n"); flushSave(); await idle(); commit(m); await idle(); await idle(); };
       const host = document.createElement("div");
       document.body.appendChild(host);
@@ -782,7 +783,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const cmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
         (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
         const ok = await p;
-        const there = (await sh("git", ["--git-dir", remoteDir, "rev-parse", "--verify", "refs/heads/" + BRANCH], { cwd: R.info.home })).stdout.trim();
+        const there = (await sh("git", ["--git-dir", remoteDir, "rev-parse", "--verify", "refs/heads/" + gitStore.branch], { cwd: R.info.home })).stdout.trim();
         const here = (await git("rev-parse", "HEAD")).stdout.trim();
         const rows = await projectClient().audit(R.root as string, null) as Array<{ origin: string; tool: string | null; call: string | null; outcome: string | null }>;
         return { dialog, cmd, ok, arrived: there === here, audited: rows.filter((r) => r.tool === "scm" && r.call === "git.push").map((r) => r.outcome) };
@@ -812,7 +813,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // r23 F3 (UI-SCM-14/11): o Commit Composer contra o git real — dois temas viram dois commits só com os seus
     // ficheiros; com as lanes ligadas (experimental), um rascunho vai para o develop sem checkout e o HEAD fica.
     await step("composer", async () => {
-      const head0 = (await git("rev-parse", "HEAD")).stdout.trim(), br = BRANCH;
+      const head0 = (await git("rev-parse", "HEAD")).stdout.trim(), br = gitStore.branch;
       writeFile(ROOT + "src/cp_mod.rs", "pub fn cp() {}\n"); writeFile(ROOT + "docs/cp.md", "# cp\n"); flushSave(); await idle();
       await composer.load();
       const drafts = composer.state().drafts;
@@ -846,7 +847,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await graphScreen.load();
       const rows = host.querySelectorAll(".gl-row:not(.gl-wip)").length, refs = graphScreen.state().refs;
       const out = { rows, matchesCommits: rows === GIT.order.length, dots: host.querySelectorAll(".gl-svg circle").length, hasBranchBar: /gl-bar/.test(host.innerHTML),
-        sidebar: host.querySelectorAll(".gl-side .gl-sec").length, head: refs?.head ?? null, headMatches: refs?.head === BRANCH, branches: refs?.branches.length ?? 0,
+        sidebar: host.querySelectorAll(".gl-side .gl-sec").length, head: refs?.head ?? null, headMatches: refs?.head === gitStore.branch, branches: refs?.branches.length ?? 0,
         contributors: refs?.contributors.length ?? 0, refsError: graphScreen.state().error,
         predicted: Object.keys(graphScreen.state().predictions).length, predictErrors: Object.values(graphScreen.state().predictions).filter((p) => p.error).map((p) => p.error) };
       host.remove();
@@ -1336,6 +1337,31 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (Object.values(out).some(v => !v)) throw new Error("codev door: " + JSON.stringify({ ...out, left }));
       return out;
     });
+    // ADR-0011 U7p25: the git state, the environments and «Under the hood» off the window — the branch git really has is the
+    // one in the status bar and in the bridges, Infra's cluster is the Ops tab's, and the editor bar's button opens the tab
+    await step("stateDoor", async () => {
+      const W = window as unknown as Record<string, unknown>;
+      const left = ["GIT", "STAGED", "COMMITS", "BRANCH", "AUTHOR", "ENVS", "hoodCmd", "boot7"].filter(n => W[n] !== undefined);
+      const head = (await sh("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: R.root! })).stdout.trim();
+      const { currentBranch } = await import("../../features/sessions/infrastructure/legacy-bridge");
+      const { kubeTarget } = await import("../../features/ops/infrastructure/legacy-bridge");
+      const branch = !!head && gitStore.branch === head && currentBranch() === head && (document.getElementById("st-branch-l")?.textContent ?? "") === head;
+      const tip = (await sh("git", ["rev-parse", "HEAD"], { cwd: R.root! })).stdout.trim();
+      const commits = COMMITS.length > 0 && tip.startsWith(COMMITS[0].h) && GIT.refs[head] === COMMITS[0].h;
+      const was = { k8sOn: ENVS.k8sOn, ctx: ENVS.ctx, ns: ENVS.ns };
+      Object.assign(ENVS, { k8sOn: true, ctx: "state-door", ns: "shop" });
+      const t = kubeTarget(), cluster = t?.context === "state-door" && t.namespace === "shop";
+      Object.assign(ENVS, was);
+      const back = editorStore.currentTabId, file = Object.keys(FS)[0];
+      services.tabs!.openPath(file);
+      document.querySelector<HTMLElement>('#breadcrumbs [data-action="tabs:hoodCmd"]')?.click();
+      const opened = editorStore.currentTabId, hood = services.tabs!.tabOf(opened)?.kind === "hood";
+      if (hood) services.tabs!.closeTab(opened!);
+      if (back) services.tabs!.show(back);
+      const out = { noGlobals: !left.length, branch, commits, cluster, hood };
+      if (Object.values(out).some(v => !v)) throw new Error("state door: " + JSON.stringify({ ...out, left, head, shown: gitStore.branch }));
+      return out;
+    });
     await step("terminalUI", async () => { await realTerm("echo ui-line"); await new Promise(r => setTimeout(r, 300)); return [...document.querySelectorAll("#term .line")].some(d => d.textContent === "ui-line"); });
     // feature `termgit` (migrada de app.ts para features/termgit.ts nesta sessão): handler
     // `git` do terminal (XC.git). Só os sub-comandos de leitura — status/log/branch/diff/push
@@ -1350,7 +1376,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const push = gitCmd(["push"], "git push");
       const added = document.querySelectorAll("#term .line").length - before;
       const lastLines = [...document.querySelectorAll("#term .line")].slice(-added).map(d => d.textContent || "");
-      return { linesAdded: added, branchShown: lastLines.some(t => t.includes(BRANCH)), pushOk: push && push.ok === true };
+      return { linesAdded: added, branchShown: lastLines.some(t => t.includes(gitStore.branch)), pushOk: push && push.ok === true };
     });
     // feature `codereview` (migrada de app.ts para features/codereview.ts nesta sessão):
     // Explain/Code review/Under the hood. explainCmd corre com o provider Claude desligado
@@ -2941,14 +2967,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // Containers lista os contentores e as imagens reais (ps/images em JSON).
     await step("containers", async () => {
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
-      const W = window as unknown as { ENVS: { rt: string; rtOn: boolean }; rtConnect: () => Promise<void> };
-      W.ENVS.rt = "docker";
-      if (!W.ENVS.rtOn) await rtConnect();
-      await wait(() => W.ENVS.rtOn, 15000);
+      ENVS.rt = "docker";
+      if (!ENVS.rtOn) await rtConnect();
+      await wait(() => ENVS.rtOn, 15000);
       const host = () => document.getElementById("dk-containers"), imgs = () => document.getElementById("dk-images");
       await R.drawContainers?.();
       await wait(() => !/A ler os contentores/.test(host()?.textContent || ""), 20000);
-      const out = { connected: W.ENVS.rtOn, sock: R.sock, containers: host()?.querySelectorAll(".dk-row").length ?? -1, images: imgs()?.querySelectorAll(".dk-row").length ?? -1, text: (host()?.textContent || "").slice(0, 80) };
+      const out = { connected: ENVS.rtOn, sock: R.sock, containers: host()?.querySelectorAll(".dk-row").length ?? -1, images: imgs()?.querySelectorAll(".dk-row").length ?? -1, text: (host()?.textContent || "").slice(0, 80) };
       /* a Docker that answers this machine's own CLI is one the app connects to, and lists */
       const n = await sh("docker", ["images", "-q"]).catch(() => null);
       if (!n || n.code !== 0) return { skipped: "no Docker answers on this machine" };
@@ -2979,9 +3004,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // `stats` e `compose logs` —, e depois `compose down`.
     await step("observe", async () => {
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 250)); return f(); };
-      const W = window as unknown as { ROOT: string; STACK: Array<{ name: string }> | null; OBS: Record<string, { polled: boolean; logs: Array<{ m: string }>; cpu: number[]; mem: number[]; sampleErr: string; logErr: string }>; dxRun: () => unknown; dxStop: () => unknown; openObserve: (e: string, n: string) => void; ENVS: { rtOn: boolean } };
+      const W = window as unknown as { ROOT: string; STACK: Array<{ name: string }> | null; OBS: Record<string, { polled: boolean; logs: Array<{ m: string }>; cpu: number[]; mem: number[]; sampleErr: string; logErr: string }>; dxRun: () => unknown; dxStop: () => unknown; openObserve: (e: string, n: string) => void; };
       const img = baseImage((await sh("docker", ["images", "--format", "{{.Repository}}:{{.Tag}}"])).stdout);
-      if (!img || !W.ENVS.rtOn) return { skipped: !img ? "sem uma imagem de base local (alpine, debian, …)" : "runtime desligado" };
+      if (!img || !ENVS.rtOn) return { skipped: !img ? "sem uma imagem de base local (alpine, debian, …)" : "runtime desligado" };
       const proj = "dxtutor-selftest-" + Date.now().toString(36);
       writeFile(W.ROOT + "docker-compose.yml", `name: ${proj}\nservices:\n  obs:\n    image: ${img}\n    entrypoint: ["sh", "-c", "echo dxtutor-selftest up; while true; do echo tick; sleep 1; done"]\n`);
       flushSave(); await idle();
@@ -3007,15 +3032,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // never «context does not exist» (that was the saved kubeconfig of an earlier run winning the lazy hydration).
     // The person's saved Infra settings (`dx2.env5`, the real app's storage) come back as they were.
     await step("environments", async () => {
-      const W = window as unknown as { ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean } };
       hydrateEnvs();
       const saved = localStorage.getItem("dx2.env5");
       const kc = (await sh("mktemp", [])).stdout.trim();
       const cfg = "apiVersion: v1\nkind: Config\nclusters:\n- name: dx-selftest\n  cluster:\n    server: https://127.0.0.1:9\n    insecure-skip-tls-verify: true\ncontexts:\n- name: dx-selftest\n  context:\n    cluster: dx-selftest\n    user: dx-selftest\n    namespace: dx\nusers:\n- name: dx-selftest\n  user:\n    token: x\ncurrent-context: dx-selftest\n";
       await sh("sh", ["-c", 'cat > "$1"', "sh", kc], { stdin: cfg });
-      const prev = { kube: W.ENVS.kube, ctx: W.ENVS.ctx, on: W.ENVS.k8sOn, rKube: R.kube };
+      const prev = { kube: ENVS.kube, ctx: ENVS.ctx, on: ENVS.k8sOn, rKube: R.kube };
       try {
-        W.ENVS.kube = kc; W.ENVS.k8sOn = false;
+        ENVS.kube = kc; ENVS.k8sOn = false;
         await k8sConnect();
         const contexts = [...KCTX];
         const cluster = desktopPorts.infra?.cluster;
@@ -3023,7 +3047,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         try { await cluster!.read({ env: "staging", ctx: "dx-selftest", ns: "dx" }); } catch (e) { readErr = String((e as Error).message || e).slice(0, 160); }
         const applied = await cluster!.apply({ env: "staging", ctx: "dx-selftest", ns: "dx" }, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: dx-selftest\n", "abc1234");
         ENVX.ctx.staging = "dx-selftest";
-        const res = { contexts, kubeKept: W.ENVS.kube === kc, connected: W.ENVS.k8sOn, readErr, applied, staging: envState("staging"), hist: "hist" in ENVX };
+        const res = { contexts, kubeKept: ENVS.kube === kc, connected: ENVS.k8sOn, readErr, applied, staging: envState("staging"), hist: "hist" in ENVX };
         const bad: string[] = [];
         if (contexts.length !== 1 || contexts[0] !== "dx-selftest") bad.push("the temporary kubeconfig's contexts were not read");
         if (!res.kubeKept) bad.push("the kubeconfig was replaced while connecting");
@@ -3033,7 +3057,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         if (bad.length) throw new Error(bad.join("; ") + " — " + JSON.stringify(res));
         return res;
       } finally {
-        W.ENVS.kube = prev.kube; W.ENVS.ctx = prev.ctx; W.ENVS.k8sOn = prev.on; R.kube = prev.rKube; ENVX.ctx.staging = "";
+        ENVS.kube = prev.kube; ENVS.ctx = prev.ctx; ENVS.k8sOn = prev.on; R.kube = prev.rKube; ENVX.ctx.staging = "";
         if (saved === null) localStorage.removeItem("dx2.env5"); else localStorage.setItem("dx2.env5", saved);
         await sh("rm", ["-f", kc]);
       }
@@ -4203,7 +4227,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      diz-se; voltar à pasta de antes devolve os alvos dela. Nada de −/+, «Delete», socket, Studio nem hosts SSH. */
   async function infraProjectProbe(): Promise<unknown> {
     const original = R.root as string;
-    const W = window as unknown as { ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean }; LS: { get: <T>(k: string, d: T) => T; set: (k: string, v: unknown) => void } };
+    const W = window as unknown as { LS: { get: <T>(k: string, d: T) => T; set: (k: string, v: unknown) => void } };
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) { RP.infra?.(); await sleep(150); } return f(); };
     const pane = () => document.getElementById("pane-infra");
@@ -4213,7 +4237,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     hydrateEnvs();
     /* the person's saved Infra settings: this step's kubeconfig is temporary and must never stay saved */
     const savedEnv = localStorage.getItem("dx2.env5");
-    const prevKube = W.ENVS.kube, prevRKube = R.kube, prevPoint = { ctx: W.ENVS.ctx, ns: W.ENVS.ns, on: W.ENVS.k8sOn }, prevStaging = { ctx: ENVX.ctx.staging ?? "", ns: ENVX.ns.staging ?? "" };
+    const prevKube = ENVS.kube, prevRKube = R.kube, prevPoint = { ctx: ENVS.ctx, ns: ENVS.ns, on: ENVS.k8sOn }, prevStaging = { ctx: ENVX.ctx.staging ?? "", ns: ENVX.ns.staging ?? "" };
     const out: Record<string, unknown> = {};
     try {
       const files = [
@@ -4231,7 +4255,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await put(".dxtutor/slo.json", '{"services":[{"name":"api","objective":99.9,"errors":"e","total":"t"}]}\n');
       const cfg = "apiVersion: v1\nkind: Config\nclusters:\n- name: dx-selftest\n  cluster:\n    server: https://127.0.0.1:9\n    insecure-skip-tls-verify: true\ncontexts:\n- name: dx-selftest\n  context:\n    cluster: dx-selftest\n    user: dx-selftest\ncurrent-context: dx-selftest\nusers:\n- name: dx-selftest\n  user:\n    token: x\n";
       await sh("sh", ["-c", 'cat > "$1"', "sh", kc], { stdin: cfg });
-      W.ENVS.kube = kc;
+      ENVS.kube = kc;
       await R.open!(tmp);
       if (!(await wait(() => R.root === tmp, 20000))) throw new Error("the temporary folder did not open");
       goPane("infra");
@@ -4272,7 +4296,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         out.proposeButtons = pane()!.querySelectorAll('[data-action="infra:propose"]').length;
         /* «Ops ›» aponta o Ops (Kubernetes) para este ambiente e abre-o */
         (pane()!.querySelector('[data-action="infra:ops"][data-on="staging"]') as HTMLElement | null)?.click();
-        out.ops = W.ENVS.ctx === "dx-selftest" && W.ENVS.ns === "shop" && W.ENVS.k8sOn && await wait(() => (window as unknown as { cur?: string }).cur === "ops", 5000);
+        out.ops = ENVS.ctx === "dx-selftest" && ENVS.ns === "shop" && ENVS.k8sOn && await wait(() => (window as unknown as { cur?: string }).cur === "ops", 5000);
       }
       /* I3: um runbook abre o Ops; «A minha fila» abre o Platform */
       (pane()!.querySelector('[data-action="infra:runbook"]') as HTMLElement | null)?.click();
@@ -4300,7 +4324,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (bad.length) throw new Error(bad.join("; ") + " — " + JSON.stringify(out));
       return out;
     } finally {
-      W.ENVS.kube = prevKube; R.kube = prevRKube; W.ENVS.ctx = prevPoint.ctx; W.ENVS.ns = prevPoint.ns; W.ENVS.k8sOn = prevPoint.on;
+      ENVS.kube = prevKube; R.kube = prevRKube; ENVS.ctx = prevPoint.ctx; ENVS.ns = prevPoint.ns; ENVS.k8sOn = prevPoint.on;
       if (savedEnv === null) localStorage.removeItem("dx2.env5"); else localStorage.setItem("dx2.env5", savedEnv);
       const mem = W.LS.get<Record<string, unknown>>("infra-targets", {});
       if (mem && tmp in mem) { delete mem[tmp]; W.LS.set("infra-targets", mem); }

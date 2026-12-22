@@ -20,8 +20,6 @@
  *  mapeada para esta mesma forma, para a vista não distinguir real de simulado. */
 import { agentStore, editorStore, layoutStore } from "./app/store";
 import { services } from "./app/services";
-import type { GitState } from "./features/scm/domain/types";
-import type { Envs } from "./features/infra/domain/types";
 import type { Design as StudioDesign } from "./features/studio";
 
 export interface ClCommit {
@@ -53,15 +51,11 @@ declare global {
     /* feature `scm` (migrada de app.ts): Source Control + grafo/gitflow resumidos.
        Dados/helpers donos do monólito, lidos por fachada; estado primitivo (BRANCH,
        COMMIT_MSG) é window-backed (nomes livres do monólito aliasam estas props). */
-    BRANCH: string;
-    STAGED: Set<string>;
-    GIT: GitState;
     /* feature `diff`: corpo do renderer da tab `diff` (VIEW.diff → window.renderDiffView). */
     /* feature `changelog` (harvest da ui-next): vista «O que mudou e porquê» = timeline
        git. A fonte de dados é window-resolved para a bridge poder trocar o simulado
        (GIT.c/COMMITS, dono = scm.ts) pelo real (git_log/git_show) em desktop. O residual
        (menu Help + paleta) delega o render por nome (VIEW.analysis → renderChangelogPage). */
-    COMMITS: Array<{ h: string; m: string }>;
     /* feature `tasks` (migrada de v6.ts): pane «Tasks» (backlog/sprints) + vista de
        detalhe da issue (VIEW.issue). O backlog (BL) e os estágios (STAGES) saíram do window na U7p18
        (import do `features/board`, ou `services.board` para quem avalia antes dele); os agentes (AGENTS) são do
@@ -82,7 +76,6 @@ declare global {
        dobradas num só render; a feature é agora dona dos dois motores (DEVC/K8S/STACK
        continuam window-backed por causa de bridge.ts/stack.ts; ENVS/RTN/KCTX/k8sDocs e
        ENVL/ENVX/envHealth/envState/openObserve nascem e vivem em features/infra.ts). */
-    ENVS: Envs;
   }
 }
 

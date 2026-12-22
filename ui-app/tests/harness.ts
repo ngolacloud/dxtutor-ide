@@ -37,6 +37,11 @@ type WorkspaceApi = NonNullable<typeof import("../src/app/services").services.wo
 let WORKSPACE: WorkspaceApi | undefined;
 export const workspaceApi = (): WorkspaceApi => WORKSPACE!;
 
+/** O estado do git da cadeia (`app/store/git`): o modelo, o stage, os commits, o ramo e o autor, fora do `window` desde a U7p25. */
+type GitApi = typeof import("../src/app/store/git");
+let GITS: GitApi | undefined;
+export const gitState = (): GitApi => GITS!;
+
 export async function bootApp(): Promise<typeof window> {
   vi.resetModules();
   // a língua da interface volta ao inglês em cada arranque (o window persiste entre testes do mesmo ficheiro)
@@ -52,7 +57,8 @@ export async function bootApp(): Promise<typeof window> {
   applySampleWorkspace(w); // o projecto-exemplo é dado de teste (ADR-0006, R1a)
   // U7p16a: o `gitInit` é um export do scm, já não um global
   (await import("../src/features/scm")).gitInit();
-  applySampleHistory(w); // o histórico do projecto-exemplo + espelho ligado, como se a pasta fosse um repo (ADR-0006, R1d)
+  GITS = await import("../src/app/store/git");
+  applySampleHistory(w, GITS); // o histórico do projecto-exemplo + espelho ligado, como se a pasta fosse um repo (ADR-0006, R1d)
   applySampleDesign(w); // o desenho do Studio do projecto-exemplo é dado de teste (ADR-0006, R6a)
   ({ tabs: TABS, workspace: WORKSPACE } = (await import("../src/app/services")).services);
   return window;

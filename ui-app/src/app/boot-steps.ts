@@ -32,11 +32,11 @@ import { layoutStore, editorStore } from "./store";
 import { syncTree } from "../features/explorer";
 import { setTheme } from "../features/theme";
 import { termClear } from "../features/terminal";
-import { rtConnect, k8sConnect, dxDeploy, dcAttach, drawRemote, promote, openEnvs } from "../features/infra";
+import { rtConnect, k8sConnect, dxDeploy, dcAttach, drawRemote, promote, openEnvs, ENVS } from "../features/infra";
 import { gfPrompt, gfFinish, openGraph } from "../features/scm";
 import { buildMenubar } from "../features/menus";
 import { dbgStep, dbgStepInto, toggleBp, drawDbg } from "../features/debug";
-import { explainCmd, reviewCmd } from "../features/codereview";
+import { explainCmd, reviewCmd, hoodCmd } from "../features/codereview";
 import { dxStop, drawStack } from "../features/stack";
 import { runProject, runOrDebug, stopRunOrDebug } from "./run-keys";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */

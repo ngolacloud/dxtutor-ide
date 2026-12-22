@@ -440,3 +440,16 @@ que o apanhava (`the_os_keychain_keeps_and_forgets`) só corria no CI, em Linux.
 que falha sempre numa máquina e nunca no CI investiga-se antes de se chamar instável.
 
 **Verifica-se:** `cargo test -p tutor-protect --lib keychain` e o passo `keychain` do auto-teste, no macOS.
+
+## L33 — O auto-teste correu o binário de outra sessão
+
+**Aconteceu:** em 2026-12-22, na U7p25, a worktree ligou o `target` à pasta partilhada `.worktrees/.target`, como a skill
+diz. Outra sessão compilou lá a seguir, e o `./target/debug/dxtutor-ide` passou a ser a app dela: três passos «não
+correram», porque aquele binário não os tinha. Com passos em comum, o resultado passava com o código errado. Na mesma
+noite, o passo `panel` deixou de acabar com o ecrã do Mac bloqueado, também na fatia anterior, onde tinha passado antes.
+
+**Regra:** com outras sessões a compilar, a worktree tem o seu próprio `target` (no macOS,
+`cp -c -R <worktree anterior>/target target` não ocupa espaço). Um passo que não acaba compara-se com o binário da fatia
+anterior antes de se culpar o código, em grupos pequenos e com tempo limite.
+
+**Verifica-se:** o relatório traz o passo novo da fatia; `readlink target` não aponta para uma pasta partilhada.

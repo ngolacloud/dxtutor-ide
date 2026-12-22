@@ -10,6 +10,5 @@ export interface AppMenu { t: string; items?: AppMenuItem[] }
 declare global {
   interface Window { claude?: { use: (k: string) => Promise<typeof SAMPLE> } }
   const $$: (s: string) => HTMLElement[];
-  const hoodCmd: () => void;
   const setLocale: (l: string) => void;
 }

@@ -7,10 +7,10 @@ import { toast } from "../../../core";
 import { services } from "../../../app/services"; /* U7p19: a paleta no acto pelo registo (o Ops avalia antes dela) */
 import type { KubeTarget } from "../domain/types";
 import type { PalCfg } from "../../palette";
+import { ENVS } from "../../infra";
 
 interface Globals {
   DXR?: { root?: string | null };
-  ENVS?: { kube?: string; ctx?: string; ns?: string; k8sOn?: boolean };
   ROOT?: string;
   FS?: Record<string, { content: string; orig?: string }>;
 }
@@ -19,8 +19,8 @@ const G = window as unknown as Globals;
 export const root = (): string | null => G.DXR?.root ?? null;
 /** O kubeconfig/contexto/namespace do pane Infra, quando o cluster está ligado lá. */
 export const kubeTarget = (): KubeTarget | null => {
-  const e = G.ENVS;
-  return e && e.k8sOn && e.ctx ? { kubeconfig: (e.kube || "").trim(), context: e.ctx, namespace: (e.ns || "default").trim() || "default" } : null;
+  const e = ENVS;
+  return e.k8sOn && e.ctx ? { kubeconfig: (e.kube || "").trim(), context: e.ctx, namespace: (e.ns || "default").trim() || "default" } : null;
 };
 /** Corre num terminal de tarefa; resolve com o código de saída quando o terminal o dá (PTY real). */
 export const runInTerminal = (cmd: string): Promise<number> | void => {

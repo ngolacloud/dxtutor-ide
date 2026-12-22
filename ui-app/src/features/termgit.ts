@@ -26,6 +26,7 @@ import { diffStat } from "./diff/domain/diff";
 import { services } from "../app/services";
 import { echo, XC } from "./terminal";
 import { gitMerge, graphLayout, changes, commitGit, checkout, gfStart, gfFinish, stOf } from "./scm";
+import { GIT, STAGED, gitStore } from "../app/store/git";
 
 export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
   if (!repoOpen()) {
@@ -36,7 +37,7 @@ export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
     ch = changes();
   if (s === "status") {
     echo(
-      `No ramo <span class="ac">${esc(BRANCH)}</span>\n` +
+      `No ramo <span class="ac">${esc(gitStore.branch)}</span>\n` +
         (ch.length
           ? ch
               .map((p) =>
@@ -63,7 +64,7 @@ export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
       return;
     }
     const c = commitGit(msg);
-    echo(c ? `[${esc(BRANCH)} <span class="ac">${c.h}</span>] ${esc(msg)}` : `<span class="dim">${txe("nothingToCommit")}</span>`);
+    echo(c ? `[${esc(gitStore.branch)} <span class="ac">${c.h}</span>] ${esc(msg)}` : `<span class="dim">${txe("nothingToCommit")}</span>`);
     return { ok: !!c };
   }
   if (s === "log") {
@@ -81,7 +82,7 @@ export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
     return;
   }
   if (s === "branch") {
-    echo(Object.keys(GIT.refs).map((b) => (b === BRANCH ? `<span class="ok">* ${b}</span>` : "  " + b)).join("\n"));
+    echo(Object.keys(GIT.refs).map((b) => (b === gitStore.branch ? `<span class="ok">* ${b}</span>` : "  " + b)).join("\n"));
     return;
   }
   if (s === "checkout") {
@@ -104,7 +105,7 @@ export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
   if (s === "flow") {
     if (a[2] === "start" && a[3]) {
       gfStart(a[1], a[3]);
-      echo(`Ramo <span class="ac">${esc(BRANCH)}</span> criado`);
+      echo(`Ramo <span class="ac">${esc(gitStore.branch)}</span> criado`);
     } else if (a[2] === "finish") {
       const m = gfFinish();
       echo(m ? "Finalizado: " + esc(m.m) : `<span class="er">${txe("notFlow")}</span>`);

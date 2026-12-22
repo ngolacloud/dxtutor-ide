@@ -18,7 +18,7 @@ import { openSettings, toggleChat } from "./codev";
 import { nextProblem } from "./diagnostics";
 import { vizFromEditor } from "./visualizer";
 import { startDebug, dbgStep, dbgStepInto, toggleBp, dbgStepOut, dbgRunToCursor, dbgStepBack, dbgReverseContinue, dbgRestart, dbgActive } from "./debug";
-import { explainCmd, reviewCmd } from "./codereview";
+import { explainCmd, reviewCmd, hoodCmd } from "./codereview";
 import { services } from "../app/services";
 import { translator } from "../app/i18n";
 import { LABELS_MESSAGES } from "../app/labels-messages";
@@ -28,7 +28,6 @@ import { runProject, runOrDebug, stopRunOrDebug } from "../app/run-keys";
 const tlb = translator(LABELS_MESSAGES);
 
 interface ShortcutGlobals {
-  hoodCmd: () => void;
   cur: string | null;
 }
 const G = window as unknown as ShortcutGlobals;
@@ -55,7 +54,7 @@ document.addEventListener("keydown", (e) => {
   if (services.panel?.termOwnsKey(e)) return; /* foco num terminal real (features/panel): a tecla é da shell */
   if (CHORD && Date.now() - CHORD < 1600) {
     CHORD = 0; chordLabel("");
-    if (k === "e") return go(() => explainCmd()); if (k === "r") return go(reviewCmd); if (k === "u") return go(G.hoodCmd);
+    if (k === "e") return go(() => explainCmd()); if (k === "r") return go(reviewCmd); if (k === "u") return go(hoodCmd);
     if (k === "d") return go(() => startDebug()); if (k === "v") return go(() => vizFromEditor());
     /* Ctrl+K Z: o modo Zen (features/layout) */
     if (k === "z") return go(() => services.layout?.toggleZen());

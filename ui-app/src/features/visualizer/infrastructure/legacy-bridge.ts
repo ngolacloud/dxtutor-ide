@@ -46,9 +46,3 @@ export const lsGet = <T>(k: string, d: T): T => G.LS.get(k, d);
 export const lsSet = (k: string, v: unknown): void => { G.LS.set(k, v); };
 
 
-/* ───── publicação da superfície pública no `window` ─────
-   Os nomes reais resolvem os `onclick` inline (escopo global), o arranque `boot7`
-   (startup.ts), e os consumidores que resolvem por global (i18n, menus/CMD). */
-export const publish = (surface: Record<string, unknown>): void => {
-  Object.assign(window, surface);
-};

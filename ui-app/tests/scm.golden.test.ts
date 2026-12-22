@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden } from "./harness";
+import { bootApp, golden, gitState } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature Source Control + motor git)
  * para `ui-app/src/features/scm.ts`, via o harness que carrega a cadeia real de
@@ -52,7 +52,7 @@ afterEach(() => {
 
 describe("golden de DOM — Source Control (renderScmPane)", () => {
   it("develop semeado (gitflow em develop, ficheiros sujos do seed)", () => {
-    expect(w.BRANCH).toBe("develop");
+    expect(gitState().gitStore.branch).toBe("develop");
     SCMM.renderScmPane();
     expect(paneGolden()).toMatchSnapshot();
   });
@@ -66,14 +66,14 @@ describe("golden de DOM — Source Control (renderScmPane)", () => {
 
   it("ramo feature/ (próximo passo gitflow = finalizar feature)", () => {
     SCMM.gfStart("feature", "demo");
-    expect(w.BRANCH).toBe("feature/demo");
+    expect(gitState().gitStore.branch).toBe("feature/demo");
     SCMM.renderScmPane();
     expect(paneGolden()).toMatchSnapshot();
   });
 
   it("ramo main (próximo passo gitflow = só releases/hotfixes)", () => {
     SCMM.checkout("main");
-    expect(w.BRANCH).toBe("main");
+    expect(gitState().gitStore.branch).toBe("main");
     SCMM.renderScmPane();
     expect(paneGolden()).toMatchSnapshot();
   });
@@ -82,14 +82,14 @@ describe("golden de DOM — Source Control (renderScmPane)", () => {
 describe("caracterização do motor — graphLayout (atribuição de lanes a extrair)", () => {
   it("layout do DAG semeado: rows/col/pl/idx/max fixos", () => {
     const lay = SCMM.graphLayout();
-    expect(lay.rows.length).toBe(w.GIT.order.length);
+    expect(lay.rows.length).toBe(gitState().GIT.order.length);
     expect(lay).toMatchSnapshot();
   });
 
   it("primeira row tem coluna 0 e cada row referencia um commit do DAG", () => {
     const lay = SCMM.graphLayout();
     for (const r of lay.rows) {
-      expect(w.GIT.c[r.h]).toBeTruthy();
+      expect(gitState().GIT.c[r.h]).toBeTruthy();
       expect(typeof r.col).toBe("number");
       expect(Array.isArray(r.pl)).toBe(true);
     }

@@ -42,6 +42,7 @@ import { hlLine } from "./syntax";
 import { TEAM_DESKTOP_MESSAGES } from "./team.desktop-messages";
 import { agentStore } from "../app/store";
 import { MODES, DECS, card, focusAgent, handlePrompt, user, updateAgentUI } from "./codev";
+import { GIT } from "../app/store/git";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const msg = translator({ en: { ...TEAM_MESSAGES.en, ...TEAM_NEW_MESSAGES.en }, ptAO: { ...TEAM_MESSAGES.ptAO, ...TEAM_NEW_MESSAGES.ptAO } });
 const notice = translator(TEAM_NOTICE_MESSAGES);
@@ -246,12 +247,9 @@ function teamView(t: unknown, host: HTMLElement): void {
   const row = [...host.querySelectorAll('.rowline')].find((r) => (r.textContent || '').includes(msg("reviewTheDiffBefore")));
   if (row) row.insertAdjacentHTML('afterend', `<div class="rowline"><span>${msg("explainFirst")}</span><span class="sp"></span><span class="tm-note">${msg("explainOn")}</span><button class="sw${HARN.explain ? ' on' : ''}" data-action="team:explain"></button></div>`);
 }
-const RV = window as unknown as {
-  GIT: { trees: Record<string, Record<string, string>> };
-};
 /** A revisão de uma issue: o diff do ramo contra o develop, com «Validate and merge». */
 function reviewView(t: Tab, host: HTMLElement): void {
-  const it = services.board!.BL.issues.find((i) => i.id === t.issue), GIT = RV.GIT, tr = it && GIT.trees[it.branch as string], dv = GIT.trees.develop, files = tr ? Object.keys(tr).filter((p) => tr[p] !== dv[p]) : [];
+  const it = services.board!.BL.issues.find((i) => i.id === t.issue), tr = it && GIT.trees[it.branch as string], dv = GIT.trees.develop, files = tr ? Object.keys(tr).filter((p) => tr[p] !== dv[p]) : [];
   host.innerHTML = `<div class="diff"><div class="diff-h"><b class="notr u-fg">${it ? esc(it.id + ' · ' + it.title) : ''}</b><span class="tag notr">${it ? esc(it.branch || '') : ''} → develop</span><span class="sp u-grow"></span>${it && it.stage === 'func' ? `<button class="mini pri" data-action="team:approve" data-on="${esc(it.id)}">${msg("validateAndMerge")}</button><button class="mini" data-action="team:reject" data-on="${esc(it.id)}">${msg("reject")}</button>` : ''}</div>${files.length ? files.map((p) => { const d = diffLines(dv[p] || '', (tr as Record<string, string>)[p]), ext = services.workspace!.extOf(p); return `<div class="diff-h tm-file"><b class="u-accent-h">${esc(services.workspace!.short(p))}</b><span class="u-green">+${d.filter((x) => x[0] === '+').length}</span><span class="u-red">−${d.filter((x) => x[0] === '-').length}</span></div>` + d.map((x) => `<div class="dl ${x[0] === '+' ? 'add' : x[0] === '-' ? 'del' : ''}"><span class="n">${x[2]}</span><span class="n">${x[3]}</span><span class="s">${x[0]}</span><span>${hlLine(x[1], ext) || ' '}</span></div>`).join(''); }).join('') : `<div class="sec-empty">${msg("nothingToReview")}</div>`}</div>`;
 }
 VIEW.team = teamView;

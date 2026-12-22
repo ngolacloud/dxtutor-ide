@@ -34,6 +34,7 @@ import { diffStat } from "../../diff/domain/diff";
 import { THEMES, setTheme as setThemeImpl } from "../../theme";
 import { note as noteImpl } from "../../notifications";
 import type { PalCfg } from "../../palette";
+import { gitStore } from "../../../app/store/git";
 
 const G = window as unknown as Record<string, any>;
 
@@ -41,7 +42,6 @@ const G = window as unknown as Record<string, any>;
 declare global {
   interface Window {
     ACTIVE: string;
-    AUTHOR: string;
   }
 }
 
@@ -59,7 +59,7 @@ export const monolith = {
   set contextEnabled(v: boolean) { agentStore.contextEnabled = v; },
   get theme(): string { return layoutStore.theme; },
   get activeAgent(): string { return agentStore.persona; },
-  set author(v: string) { window.AUTHOR = v; },
+  set author(v: string) { gitStore.author = v; },
 };
 
 /** Claude-ao-vivo sampler; `null` when no live backend is wired for this view. */

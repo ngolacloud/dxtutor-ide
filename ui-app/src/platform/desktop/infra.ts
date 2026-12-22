@@ -21,7 +21,7 @@ import type { DesktopContext } from "./context";
 import { translator } from "../../app/i18n";
 import { DESKTOP_MESSAGES } from "./desktop-messages";
 import { echo, echoCmd, newInput } from "../../features/terminal";
-import { k8s, setK8s, devc, setDevc, pDc, RTN, KCTX, needRt, infraDraw, k8sDocs, saveEnv, hydrateEnvs, devcontainerJson } from "../../features/infra";
+import { k8s, setK8s, devc, setDevc, pDc, RTN, KCTX, needRt, infraDraw, k8sDocs, saveEnv, hydrateEnvs, devcontainerJson, ENVS } from "../../features/infra";
 import { stackState, setStackState, drawStack } from "../../features/stack";
 
 const tdk = translator(DESKTOP_MESSAGES);

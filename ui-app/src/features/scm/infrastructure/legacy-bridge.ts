@@ -28,21 +28,19 @@ const G = window as unknown as Record<string, any>;
    `gfPrompt` (entrada de texto) e `pickBranch` (lista de itens) lhe passam. Desde a U7p19 são OS tipos da
    `features/palette.ts` (a paleta saiu do window; os tipos vêm por `import type`, que não muda a ordem). */
 import type { PalItem, PalCfg } from "../../palette";
+import { GIT, STAGED, COMMITS, gitStore } from "../../../app/store/git";
 export type { PalItem, PalCfg };
 
-/* ───── estado git/scm: window-backed (o resíduo do monólito e as camadas
-   v5/v6/bridge/pair aliasam estes nomes livres como globais). Os objectos (GIT/
-   STAGED/LANE/COMMITS) são DONOS da feature e publicam-se via `publish`;
-   os acessores abaixo lêem o `window` que os transporta, para que o motor e o
-   resíduo partilhem a MESMA referência. ───── */
-export const git = (): GitState => G.GIT;
+/* ───── estado git/scm: do `app/store/git` (U7p25 do ADR-0011; era window-backed), a MESMA referência para o motor, o
+   resíduo e o desktop; o LANE vem do registo ───── */
+export const git = (): GitState => GIT;
 export const lanes = (): string[] => services.scm!.LANE;
-export const staged = (): Set<string> => G.STAGED;
-export const commitsList = (): Array<{ h: string; m: string; n?: number }> => G.COMMITS;
+export const staged = (): Set<string> => STAGED;
+export const commitsList = (): Array<{ h: string; m: string; n?: number }> => COMMITS;
 
-/* primitivos window-puros (escritos também pelo resíduo: AUTHOR='lead' em runIssue, …) */
-export const branch = (): string => G.BRANCH;
-export const setBranch = (b: string): void => { G.BRANCH = b; };
+/* o ramo e o autor reatribuem-se: lêem-se sempre pelo `gitStore` */
+export const branch = (): string => gitStore.branch;
+export const setBranch = (b: string): void => { gitStore.branch = b; };
 /* a mensagem do commit e o commit seleccionado no grafo: deste módulo desde a U7p3 do ADR-0004 (eram window.*) */
 let COMMIT_MSG = "";
 let GSEL: string | null = null;
@@ -50,7 +48,7 @@ export const commitMsg = (): string => COMMIT_MSG;
 export const setCommitMsg = (m: string): void => { COMMIT_MSG = m; };
 export const graphSel = (): string | null => GSEL;
 export const setGraphSel = (h: string | null): void => { GSEL = h; };
-export const author = (): string => G.AUTHOR;
+export const author = (): string => gitStore.author;
 
 /* ───── há um repositório git real aberto? (ADR-0006, R1d) ─────
    No desktop o `bridge.ts` (window.DXR) sabe-o: `DXR.git` é verdade quando a pasta aberta
@@ -94,13 +92,6 @@ export const panes = (): Record<string, () => void> => G.RP;
 export const openDiff = (p: string): void => services.diff!.openDiff(p);
 export const openPath = (p: string): void => services.tabs!.openPath(p);
 
-/* ───── publicação da superfície pública da feature no `window` ─────
-   Os nomes reais resolvem os `onclick` inline (escopo global) e as chamadas do
-   resíduo @ts-nocheck de v5/v6/bridge/pair; os consumidores VIEW.graph/XC.git/
-   checkpoint resolvem o motor por global. */
-export const publish = (surface: Record<string, unknown>): void => {
-  Object.assign(window, surface);
-};
 
 /* Re-exportação de tipos usados pelo resíduo (evita import directo de domain lá). */
 export type { Commit, GitState, FileEntry, Author };

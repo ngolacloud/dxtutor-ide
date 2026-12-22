@@ -54,6 +54,7 @@ export interface Card { tools: HTMLElement; bd: HTMLElement }
 export interface AskBtn { l: string; v: number; pri?: number; done?: string }
 /* U7p19: os tipos da paleta são os dela (vêm por `import type`, que não muda a ordem de avaliação) */
 import type { PalItem, PalCfg } from "../../palette";
+import { GIT, STAGED, gitStore } from "../../../app/store/git";
 export type { PalItem, PalCfg };
 export interface OpenTabArg { id: string; title?: string; kind?: string }
 
@@ -86,9 +87,9 @@ export const taskProfiles = (): Record<string, { l: string }> => TASKP;
 
 /* ───── estado da execução / autoria / ramo / agente activo / pane / modo ───── */
 export const run = (): Run => agentStore.run as unknown as Run;
-export const author = (): string => G.AUTHOR;
-export const setAuthor = (a: string): void => { G.AUTHOR = a; };
-export const branch = (): string => G.BRANCH;
+export const author = (): string => gitStore.author;
+export const setAuthor = (a: string): void => { gitStore.author = a; };
+export const branch = (): string => gitStore.branch;
 export const setAgent = (a: string): void => { agentStore.persona = a; };
 export const pane = (): string => G.PANE;
 export const mode = (): string => agentStore.mode;
@@ -98,8 +99,8 @@ export const root = (): string => G.ROOT;
 export const stopSignal = (): unknown => STOP;
 
 /* ───── git/scm (motor da feature scm, lido por global) ───── */
-export const git = (): GitRefs => G.GIT;
-export const staged = (): Set<string> => G.STAGED;
+export const git = (): GitRefs => GIT;
+export const staged = (): Set<string> => STAGED;
 export { gfStart, stOf, openGraph };
 export const gfFinish = (b?: string, a?: string): { h: string } | null => scmGfFinish(b, a);
 export const commitGit = (msg: string, a?: string): { h: string } | null => scmCommitGit(msg, a);
@@ -176,7 +177,7 @@ export const studioNodes = (): StudioNode[] => G.SD.nodes;
 export const saveSD = (): void => saveSDImpl();
 export const dlg = (o: DlgOpts): void => coreDlg(o);  /* o diálogo é do core (era window.dlg do v6.ts; ADR-0004, U4g7) */
 export const usage = (): Record<string, { tok: number }> => agentStore.usage;
-export const commitNotes = (): Record<string, { note?: string }> => G.GIT.c;
+export const commitNotes = (): Record<string, { note?: string }> => GIT.c as Record<string, { note?: string }>;
 
 /* A publicação da superfície no `window` desapareceu: as funções saíram na U7p15 e o estado (`BL`/`STAGES`) na
    U7p18. Esta ponte já não escreve no `window` — saiu da lista `A9_ALLOW` do `arch-check.sh`. */

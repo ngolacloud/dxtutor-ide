@@ -12,7 +12,7 @@ import { desktopPorts } from "../app/desktop";
 import { parseSshConfig, sshTarget, type SshHost } from "./remote-config";
 import { translator } from "../app/i18n";
 import { REMOTE_MESSAGES } from "./remote-messages";
-import { hydrateEnvs, saveEnv } from "./infra";
+import { hydrateEnvs, saveEnv, ENVS } from "./infra";
 
 const t = translator(REMOTE_MESSAGES);
 
@@ -32,7 +32,7 @@ const S: { loaded: boolean; loading: boolean; hosts: SshHost[]; includes: string
   { loaded: false, loading: false, hosts: [], includes: [], error: "", status: {} };
 
 /** Os hosts acrescentados à mão (`ENVS.ssh`, p.ex. `user@host`; a infra é dona do estado e grava-o). */
-const sshList = (): string[] => { hydrateEnvs(); return (window as unknown as { ENVS?: { ssh?: string[] } }).ENVS?.ssh ?? []; };
+const sshList = (): string[] => { hydrateEnvs(); return ENVS.ssh; };
 const manualHosts = (): string[] => sshList().filter(Boolean);
 
 async function load(d: RemoteDesktop): Promise<void> {

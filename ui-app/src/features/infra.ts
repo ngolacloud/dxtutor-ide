@@ -35,7 +35,7 @@ import { bindActions, type ActionTable } from "./infra/ui/actions";
 import type { ObsData, ObsSample, ObsTarget } from "./infra/domain/types";
 import type { ObserveTab, ObsSource } from "./infra/application/ports";
 import {
-  envs, envx, k8s, setK8s, stack, setStack, devc, setDevc, pDc, setPDc,
+  envs, setEnvsRef, envx, k8s, setK8s, stack, setStack, devc, setDevc, pDc, setPDc,
   design, files, root, tech, kind, isApp, nodeSlug, composeServices,
   gitRefs, gitCommits, lsGet, lsSet,
   goPane, openPath, openTab, dlg, echo, echoCmd, newInput, setPanelTab, getVar,
@@ -69,9 +69,9 @@ const txe = translator(EMULATED_TERMINAL_MESSAGES);
 /* ═══════════ estado window-backed (o resíduo é dono) ═══════════
    RTN/KCTX/ENVL são constantes do domínio, publicadas (onclick inline + v5/v6
    resolvem-nas por global). DSTY já não é publicada: v6 importa-a por porta tipada
-   (ADR-0002 passo 6). ENVS/ENVX hidratam-se preguiçosamente no motor. DEVC/K8S
+   (ADR-0002 passo 6). O ENVS importa-se (`services.infra.ENVS` para quem avalia antes; U7p25). ENVS/ENVX hidratam-se preguiçosamente no motor. DEVC/K8S
    continuam window-backed porque bridge.ts/stack.ts os reatribuem; STACK é de stack.ts. */
-const ENVS = (window.ENVS = defaultEnvs());
+const ENVS = defaultEnvs(); setEnvsRef(ENVS);
 /* o ENVX passa à ponte por referência (o motor lê-o por envx()) — já não vai ao window (ADR-0004, U7p2) */
 const ENVX = defaultEnvx(); setEnvxRef(ENVX);
 /* o DEVC/K8S/P_DC vivem na ponte (k8s()/devc()/pDc()); o mostrar/esconder dos segredos é deste módulo (U7p2) */
@@ -80,7 +80,7 @@ const OBS: Record<string, ObsData> = {}; let OBST = null as ReturnType<typeof se
 
 /* ═══════════ raiz de composição: adaptadores do bridge (infra) ↔ portas do motor
    (application). O motor fica puro (sem window/DOM); window/DOM ficam deste lado. ENVS/
-   ENVX são a MESMA referência que envs()/envx() do bridge devolvem (window.ENVS/ENVX). */
+   ENVX são a MESMA referência que envs()/envx() do bridge devolvem. */
 const engine = makeInfraEngine({
   copy: (k, p) => (k in INFRA_DESKTOP_ENGINE_MESSAGES.en ? txde(k as InfraDesktopKey, p) : txen(k as InfraEngineKey, p)),
   state: { envs, envx, k8s, setK8s, stack, setStack, devc, setDevc, pDc, setPDc },
@@ -328,7 +328,7 @@ export function renderObserveView(t: ObserveTab, host: HTMLElement) {
    saída. Como os onclick antigos resolviam window.X ao clicar, os comandos chamam a versão
    window (late-binding): rtConnect/k8sConnect/dxRun/dxStop/dxDeploy/ctlLogs são
    reatribuídos/decorados por bridge.ts (real) e v5/v6. As mutações de estado usam ENVS/
-   ENVX (a MESMA referência que window.ENVS/ENVX). */
+   ENVX (a MESMA referência que envs()/envx()). */
 const ACTIONS: ActionTable = {
   "dx-run": { on: "click", run: () => dxRun() },
   "dx-stop": { on: "click", run: () => dxStop() },
@@ -398,14 +398,14 @@ function dxDeployPrimed() { const r = dxDeploy(); if (r && r.ok) initSecrets(); 
    o desktop, o auto-teste e as boas-vindas importam-nos; o stack, a equipa e a ponte da ext (avaliam antes) usam
    o registo. As versões exportadas do runtime/K8s/deploy/dev-container são as que consultam a porta desktop. ── */
 export {
-  rtConnectPublished as rtConnect, k8sConnectPublished as k8sConnect, dxDeployPublished as dxDeploy, dcAttachPublished as dcAttach,
+  ENVS, rtConnectPublished as rtConnect, k8sConnectPublished as k8sConnect, dxDeployPublished as dxDeploy, dcAttachPublished as dcAttach,
   dcDetachPublished as dcDetach, k8sScalePublished as k8sScale, k8sDownPublished as k8sDown,
   needRt, projectContext, devcontainerJson, drawRemote, infraDraw, appEnv, k8sInfra, k8sDocs, runTaskQuiet, ctlLogs, saveEnv, cli, hydrateEnvs,
   ENVX, saveEnvx, designApps, localSecrets, urlHosts, envDeps, envState, envHealth, secretCheck, commitsBetween, promote, redeployEnv,
   refreshEnvs, setEnvTarget, openEnvs, OBS, spark, openObserve, renderInfraPane, RTN, KCTX, infraRunChanged,
 };
 export { k8s, setK8s, devc, setDevc, pDc } from "./infra/infrastructure/legacy-bridge";
-services.infra = { needRt, infraDraw, projectContext, infraRunChanged };
+services.infra = { ENVS, needRt, infraDraw, projectContext, infraRunChanged };
 
 /* ── comandos do terminal (ADR-0004, U4g2 — viviam no v5) ──
    Registados no XC de features/terminal.ts, que por isso avalia antes deste módulo:

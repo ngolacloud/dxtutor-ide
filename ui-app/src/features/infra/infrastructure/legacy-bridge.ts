@@ -30,6 +30,7 @@ import { echo as echoImpl, echoCmd as echoCmdImpl, newInput as newInputImpl } fr
 import { note as noteImpl } from "../../notifications";
 import { services } from "../../../app/services";
 import { stackState, setStackState, composeServices as composeServicesImpl, drawStack as drawStackImpl } from "../../stack";
+import { GIT } from "../../../app/store/git";
 
 export { toast, log, rerender, writeFile, svg, esc, show };
 export type {
@@ -40,7 +41,10 @@ export type {
 const G = window as unknown as Record<string, any>;
 
 /* ───── estado window-backed (o resíduo é dono; aqui só os acessores) ───── */
-export const envs = (): Envs => G.ENVS;
+let ENVS_REF: Envs;
+/** O estado do runtime e do cluster: o `features/infra.ts` é o dono e dá a referência (saiu do window na U7p25). */
+export const setEnvsRef = (e: Envs): void => { ENVS_REF = e; };
+export const envs = (): Envs => ENVS_REF;
 /* o ENVX/K8S/DEVC/P_DC são deste módulo desde a U7p2 do ADR-0004 (eram window.*): o resíduo dá a referência do
    ENVX ao avaliar, e o desktop, o auto-teste e os testes lêem-nos e escrevem-nos por estes acessores */
 let ENVX_REF: EnvX;
@@ -69,8 +73,8 @@ export const nodeSlug = (n: DesignNode): string => services.studio!.sl(n as neve
 export const composeServices = (): ComposeSvc[] | null => composeServicesImpl() as ComposeSvc[] | null;
 
 /* ───── git (promoções lêem as refs + o grafo de commits) ───── */
-export const gitRefs = (): Record<string, string> => G.GIT.refs;
-export const gitCommits = (): Record<string, Commit> => G.GIT.c;
+export const gitRefs = (): Record<string, string> => GIT.refs;
+export const gitCommits = (): Record<string, Commit> => GIT.c;
 
 /* ───── persistência (porta de infra: LS é inoperante em headless) ───── */
 export const lsGet = <T,>(k: string, d: T): T => G.LS.get(k, d);

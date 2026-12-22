@@ -15,7 +15,7 @@ beforeEach(async () => {
   w = await bootApp();
   INF = await import("../src/features/infra");
   desktopPorts = (await import("../src/app/desktop")).desktopPorts as Record<string, unknown>;
-  w.ENVS.rtOn = true; w.ENVS.k8sOn = false; INF.setDevc(null); INF.setK8s(null);
+  INF.ENVS.rtOn = true; INF.ENVS.k8sOn = false; INF.setDevc(null); INF.setK8s(null);
 });
 
 afterEach(() => {
@@ -34,7 +34,7 @@ describe("no browser", () => {
   });
 
   it("attach sem runtime ligado não escreve nada", () => {
-    w.ENVS.rtOn = false;
+    INF.ENVS.rtOn = false;
     delete w.FS[P_DC()];
     INF.dcAttach();
     expect(w.FS[P_DC()]).toBeUndefined();

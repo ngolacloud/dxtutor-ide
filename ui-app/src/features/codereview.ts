@@ -4,7 +4,7 @@
    (infra) às portas do motor (`makeReviewEngine`) e do painel (`makeDocSession`); (2) é
    DONO do DOM — o painel de documento ao lado do código (`#cr-side`), a tab
    `renderCreviewView` (VIEW.creview) e `renderHoodView` (VIEW.hood); (3) tem a tabela de
-   acções; (4) re-publica no `window` o que ainda é lido por nome (`hoodCmd`).
+   acções; (4) exporta o que os outros importam.
 
    O Explain e o Code review já não respondem no chat do Co-Dev: abrem o painel à direita
    do editor. O Explain mostra o documento markdown a chegar (pré-visualização com realce, ou
@@ -15,8 +15,8 @@
    (o «Open as tab» do painel) com a mesma revisão interactiva.
 
    Fronteira: a barra de acções do editor (EACT, `tabs.ts`), os atalhos (Ctrl+K E/R/U,
-   `shortcuts.ts`) e os comandos (`app/commands.ts`) chamam `explainCmd`/`reviewCmd` por
-   import e o `hoodCmd` pelo `window`. */
+   `shortcuts.ts`) e os comandos (`app/commands.ts`) chamam `explainCmd`/`reviewCmd`/`hoodCmd` por
+   import. */
 
 import { esc, svg, S, toast, rerender } from "../core";
 import { VIEW } from "../app/store/registry";
@@ -52,7 +52,6 @@ import {
   aiStream,
   saveAll,
   composeServices,
-  publish,
   desktopRoot,
   fsRoot,
   type Svc,
@@ -416,10 +415,7 @@ function renderHoodView(tab: unknown, host: HTMLElement): void {
   host.innerHTML = `<div class="page" style="max-width:860px"><h1>${txt("underTheHood")}</h1><div class="sub notr">${esc(short(p))}</div>${h}<div class="sub" style="margin-top:20px">Derived from the code in this workspace.</div></div>`;
 }
 
-/* ── publicação no window (confinada ao bridge via `publish`): só o `hoodCmd` (o e2e do hood
-   chama-o); o resto lê-se por import desde a U7p5 do ADR-0004. ── */
-publish({ hoodCmd });
-export { renderCreviewView, renderHoodView, curFile, explainCmd, reviewCmd, reviewFindings, closePanel };
+export { renderCreviewView, renderHoodView, curFile, explainCmd, reviewCmd, hoodCmd, reviewFindings, closePanel };
 
 /* ───── tabela de acções (ADR-0002, Fase 4) ─────
    Liga o nome de acção (`data-action`) ao efeito; o payload viaja SÓ em `data-on` (o golden

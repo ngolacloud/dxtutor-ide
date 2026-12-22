@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden } from "./harness";
+import { bootApp, golden, gitState } from "./harness";
 
 /* ADR-0006, R1d — sem git simulado. O harness liga o espelho com o histórico da fixture
  * (tests/fixtures/sample-history.ts, `REPO = true`); aqui desliga-se para provar o que a
@@ -34,11 +34,11 @@ const click = (el: Element) => el.dispatchEvent(new window.MouseEvent("click", {
 describe("sem repositório git", () => {
   it("gitInit deixa o modelo vazio: sem commits, ramos, tags nem ramo actual", () => {
     noRepo();
-    expect(w.GIT.order).toEqual([]);
-    expect(w.GIT.refs).toEqual({});
-    expect(w.GIT.tags).toEqual({});
-    expect(w.BRANCH).toBe("");
-    expect(w.COMMITS).toEqual([]);
+    expect(gitState().GIT.order).toEqual([]);
+    expect(gitState().GIT.refs).toEqual({});
+    expect(gitState().GIT.tags).toEqual({});
+    expect(gitState().gitStore.branch).toBe("");
+    expect(gitState().COMMITS).toEqual([]);
     expect(w.BRANCHES).toBeUndefined(); // a lista fixa de ramos saiu
   });
 
@@ -69,9 +69,9 @@ describe("sem repositório git", () => {
     expect(SCMM.gfStart("feature", "x")).toBe("");
     expect(SCMM.gfFinish("feature/x")).toBe(null);
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/No git repository/));
-    expect(w.GIT.order).toEqual([]);
-    expect(w.GIT.refs).toEqual({});
-    expect(w.BRANCH).toBe("");
+    expect(gitState().GIT.order).toEqual([]);
+    expect(gitState().GIT.refs).toEqual({});
+    expect(gitState().gitStore.branch).toBe("");
   });
 
   it("no desktop, quem diz se há repo é DXR.git (o REPO dos testes não conta)", () => {

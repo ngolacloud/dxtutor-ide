@@ -20,13 +20,14 @@ import { services } from "../app/services";
 const txt = translator(TERMINAL_MESSAGES);
 const txe = translator(EMULATED_TERMINAL_MESSAGES);
 import { desktopPorts } from "../app/desktop"; // marca o ficheiro como MÓDULO (não script) — mantém newInput/termRefreshPrompt com
+import { gitStore } from "../app/store/git";
            // escopo de módulo, sem colidir com os `declare global { var … }` de bridge.ts/pair.ts.
 
 /* ADR-0004, U4h3: o prompt e o termExec PUBLICADOS consultam a porta desktop (`desktopPorts.terminal`,
    injectada por platform/desktop/terminal.ts na app Tauri: pasta aberta → shell e prompt reais);
    antes o desktop reatribuía-os no `window`. O pair.ts decora o prompt e o `run` por cima dela pela porta
    `shareTerminal` (ADR-0011, U7p23; antes reescrevia-os no `window`). */
-function promptBase(): string {return `<span class="pr"><span>${USER}</span><span class="at">@</span><span>${HOST}</span><span class="at">:</span><span class="pth">${cwd.get().join('/')}</span><span class="br"> (${esc(BRANCH)})</span><span class="at">$</span></span> `;}
+function promptBase(): string {return `<span class="pr"><span>${USER}</span><span class="at">@</span><span>${HOST}</span><span class="at">:</span><span class="pth">${cwd.get().join('/')}</span><span class="br"> (${esc(gitStore.branch)})</span><span class="at">$</span></span> `;}
 /** O terminal partilhado do PairCode: cada operação recebe a do terminal (`next`) e decide se a chama. */
 export interface TerminalShare {
   run(raw: string | undefined, next: (raw?: string) => unknown): unknown;

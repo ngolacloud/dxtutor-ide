@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, gitState } from "./harness";
 import { filesOfShow, refLabelsAt, remoteGroups, trackOf, type RefsSnapshot } from "../src/features/scm/domain/refs";
 import { makeGraphScreen } from "../src/features/scm/application/graph-screen";
 
@@ -94,12 +94,12 @@ describe("na cadeia real (desktop com IPC falso)", () => {
       throw new Error("inesperado: " + cmd);
     } } };
     w.DXR = { root: "/w/repo", git: true };
-    Object.assign(w.GIT, {
+    Object.assign(gitState().GIT, {
       c: { a1b2c3d: { h: "a1b2c3d", m: "feat: lib", p: ["0000aaa"], b: "main", a: "Ana", t: 1, files: [] }, "0000aaa": { h: "0000aaa", m: "init", p: [], b: "main", a: "Ana", t: 0, files: [] } },
       order: ["a1b2c3d", "0000aaa"], refs: { main: "a1b2c3d" }, tags: {},
     });
   });
-  afterEach(() => { delete w.__TAURI__; delete w.DXR; Object.assign(w.GIT, { c: {}, order: [], refs: {}, tags: {} }); });
+  afterEach(() => { delete w.__TAURI__; delete w.DXR; Object.assign(gitState().GIT, { c: {}, order: [], refs: {}, tags: {} }); });
 
   it("o separador lê o git_refs, mostra a barra lateral e as etiquetas, e um commit mostra os seus ficheiros", async () => {
     const M = await import("../src/features/scm/graph-screen");
@@ -123,7 +123,7 @@ describe("na cadeia real (desktop com IPC falso)", () => {
   });
 
   it("ADR-0018 G3: largar a etiqueta de um ramo noutra abre a escolha; um arrastar qualquer não conta", async () => {
-    w.BRANCH = "main";
+    (await import("../src/app/store/git")).gitStore.branch = "main";
     const h = document.createElement("div");
     document.body.appendChild(h);
     w.VIEW.graph({ id: "graph", kind: "graph" }, h);
@@ -153,7 +153,7 @@ describe("na cadeia real (desktop com IPC falso)", () => {
     const M = await import("../src/features/scm/graph-screen");
     const { services } = await import("../src/app/services");
     M.graphScreen.setQuery(""); M.graphScreen.setMode("highlight");
-    w.GIT.c.a1b2c3d.files = ["src/a.rs"]; // o `git log --name-only` já os trouxe
+    gitState().GIT.c.a1b2c3d.files = ["src/a.rs"]; // o `git log --name-only` já os trouxe
     const h = document.createElement("div");
     document.body.appendChild(h);
     w.VIEW.graph({ id: "graph", kind: "graph" }, h);
@@ -214,7 +214,7 @@ describe("a pesquisa na cadeia real", () => {
   let w: any;
   beforeEach(async () => {
     w = await bootApp();
-    Object.assign(w.GIT, {
+    Object.assign(gitState().GIT, {
       c: {
         c3: { h: "c3", m: "fix: off by one (DX-2)", p: ["c2"], b: "main", a: "Rui", t: 3, files: ["src/a.rs"] },
         c2: { h: "c2", m: "docs: readme", p: ["c1"], b: "main", a: "Ana", t: 2, files: ["README.md"] },
@@ -223,7 +223,7 @@ describe("a pesquisa na cadeia real", () => {
       order: ["c3", "c2", "c1"], refs: { main: "c3" }, tags: {},
     });
   });
-  afterEach(() => { Object.assign(w.GIT, { c: {}, order: [], refs: {}, tags: {} }); });
+  afterEach(() => { Object.assign(gitState().GIT, { c: {}, order: [], refs: {}, tags: {} }); });
 
   it("realçar esbate, filtrar esconde; as etiquetas de tipo e de issue juntam um token", async () => {
     const M = await import("../src/features/scm/graph-screen");
@@ -258,7 +258,7 @@ describe("o minimapa e a linha WIP", () => {
     const w = (await bootApp()) as unknown as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
     w.DXR = { root: "/w/repo", git: true };
     w.__TAURI__ = { core: { invoke: async () => { throw new Error("offline"); } } };
-    Object.assign(w.GIT, {
+    Object.assign(gitState().GIT, {
       c: { b2: { h: "b2", m: "feat: two", p: ["b1"], b: "main", a: "Ana", t: 2_000_000_000, files: [] }, b1: { h: "b1", m: "feat: one", p: [], b: "main", a: "Ana", t: 1_000_000_000, files: [] } },
       order: ["b2", "b1"], refs: { main: "b2" }, tags: {},
     });
@@ -284,7 +284,7 @@ describe("o minimapa e a linha WIP", () => {
       expect(M.graphSel()).toBe("b1");
     } finally {
       delete w.FS[key]; delete w.DXR; delete w.__TAURI__; services.shell!.goPane = realGoPane;
-      Object.assign(w.GIT, { c: {}, order: [], refs: {}, tags: {} });
+      Object.assign(gitState().GIT, { c: {}, order: [], refs: {}, tags: {} });
     }
   });
 });

@@ -411,16 +411,9 @@ echo "== A9 · só os ficheiros da lista publicam no window (fecho da U7) =="
 # sai daqui (o A9 avisa).
 A9_ALLOW="
   app/boot-steps.ts app/commands.ts app/store/agent.ts app/store/config.ts
-  app/store/registry.ts app/store/storage.ts boot.ts
-  features/board/infrastructure/legacy-bridge.ts features/codereview.ts
-  features/codereview/infrastructure/legacy-bridge.ts features/codev.ts
-  features/codev/infrastructure/legacy-bridge.ts features/debug/infrastructure/legacy-bridge.ts
-  features/i18n.ts features/infra.ts
-  features/panel/index.ts features/scm.ts
-  features/scm/infrastructure/legacy-bridge.ts features/studio.ts
-  features/testing/infrastructure/legacy-bridge.ts features/visualizer.ts
-  features/visualizer/infrastructure/legacy-bridge.ts pair.ts
-  platform/desktop/context.ts platform/desktop/selftest.ts
+  app/store/registry.ts app/store/storage.ts boot.ts features/codev.ts
+  features/i18n.ts features/studio.ts pair.ts platform/desktop/context.ts
+  platform/desktop/selftest.ts
 "
 # publica = `Object.assign(window, …)`, `window.X = …`, uma superfície `publish({ … })` (as pontes das features fazem
 # `Object.assign(window, surface)`) ou uma escrita por uma fachada do window (`const G = window as …; G.X = …`) —

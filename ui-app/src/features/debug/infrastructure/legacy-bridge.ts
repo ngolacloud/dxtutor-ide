@@ -74,16 +74,10 @@ export const paletteAsk = (title: string): Promise<string | null> =>
 export const lsGet = <T>(key: string, def: T): T => G.LS.get(key, def);
 export const lsSet = (key: string, val: unknown): void => G.LS.set(key, val);
 
-/* ───── publicação da superfície pública da feature no `window` ─────
-   Os nomes reais resolvem o keydown (`features/shortcuts.ts`), os menus/CMD de v6.ts e
-   as fachadas que o editor lê (`dbgBreaks`). */
-export const publish = (surface: Record<string, unknown>): void => {
-  Object.assign(window, surface);
-};
 
 /** A10: o cluster para onde o pane Infra aponta o kubectl (para anexar a um pod), ou null. */
 export const kubeTarget = (): { context: string; namespace: string; kubeconfig: string } | null => {
-  const e = (window as unknown as { ENVS?: { kube?: string; ctx?: string; ns?: string; k8sOn?: boolean } }).ENVS;
+  const e = services.infra?.ENVS;
   return e && e.k8sOn && e.ctx ? { context: e.ctx, namespace: (e.ns || "default").trim() || "default", kubeconfig: (e.kube || "").trim() } : null;
 };
 

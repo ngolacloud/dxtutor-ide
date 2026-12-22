@@ -95,10 +95,3 @@ export const desktopRoot = (): string | null => (G.DXR && G.DXR.root) || null;
 /** O prefixo das chaves do `FS` (`ROOT`): `ROOT + caminho relativo` = chave. */
 export const fsRoot = (): string => G.ROOT;
 
-/* ───── publicação da superfície pública da feature no `window` ─────
-   `renderCreviewView`/`renderHoodView` são o alvo dos shims `VIEW.creview`/`VIEW.hood`
-   (v6.ts); `curFile`/`explainCmd`/`reviewCmd`/`hoodCmd`/`reviewFindings` são lidos por
-   nome livre pelo resíduo @ts-nocheck de v6.ts (EACT, keydown, boot6/menus). */
-export const publish = (surface: Record<string, unknown>): void => {
-  Object.assign(window, surface);
-};

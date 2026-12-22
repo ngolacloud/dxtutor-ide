@@ -75,8 +75,6 @@ export const keyOf = (file: string): string | null => {
 /** Abre uma chave do FS numa linha. */
 export const openKey = (key: string, line: number): void => services.tabs!.openPath(key, line);
 
-/** Publica no `window` o renderer do pane (o `RP.test` do app.ts delega aqui). */
-export const publish = (surface: Record<string, unknown>): void => { Object.assign(window, surface); };
 /** Acrescenta um comando à paleta (se ainda não existe). */
 export const addPaletteCommand = (label: string, key: string, run: () => void): void => {
   const cmd = G.CMD;

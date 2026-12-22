@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden, workspaceApi } from "./harness";
+import { bootApp, golden, workspaceApi, gitState } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature backlog/sprints/kanban) para
  * `ui-app/src/features/board.ts`, via o harness que carrega a cadeia real de
@@ -133,10 +133,10 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
       await vi.waitFor(() => expect(it.stage).toBe("func"));
       expect(story).toHaveBeenCalledWith({ id: it.id, title: "Lista de encomendas", type: "feature", pts: it.pts, note: "" });
       expect(it.branch).toMatch(/^feature\/dx-\d+-lista-de-encomendas/);
-      expect(w.GIT.c[w.GIT.order[0]].m).toBe(`feat: Lista de encomendas (${it.id})`);
-      expect(w.GIT.c[w.GIT.order[0]].files).toEqual([w.ROOT + "src/orders.rs"]);
+      expect(gitState().GIT.c[gitState().GIT.order[0]].m).toBe(`feat: Lista de encomendas (${it.id})`);
+      expect(gitState().GIT.c[gitState().GIT.order[0]].files).toEqual([w.ROOT + "src/orders.rs"]);
       expect(w.DXR.exec).toHaveBeenCalledWith("cargo test");
-      expect(w.BRANCH).toBe("develop"); // volta a develop no fim
+      expect(gitState().gitStore.branch).toBe("develop"); // volta a develop no fim
     } finally { vi.restoreAllMocks(); delete w.DXR; }
   });
 
@@ -155,12 +155,12 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
     const it = BMod.mkIssue({ title: "nada", agent: "be", sprint: 0, stage: "todo" });
     vi.spyOn(services.codev!, "agentAvailable").mockReturnValue(true);
     vi.spyOn(services.codev!, "agentStory").mockImplementation((async () => {}) as never);
-    const before = w.GIT.order.length;
+    const before = gitState().GIT.order.length;
     try {
       await BMod.delegate(it.id);
       expect(it.stage).toBe("dev");
       expect(it.note).toBe("o agente não alterou ficheiros");
-      expect(w.GIT.order.length).toBe(before);
+      expect(gitState().GIT.order.length).toBe(before);
     } finally { vi.restoreAllMocks(); }
   });
 

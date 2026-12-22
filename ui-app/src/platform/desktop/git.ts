@@ -24,6 +24,7 @@ const failureText = (e: unknown): string => {
   return x && typeof x.message === "string" ? x.message : String(e);
 };
 import { services } from "../../app/services";
+import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
 
 export function installGit(ctx: DesktopContext): void {
 const { R, gitc, enqueue, isReal, relOf, say } = ctx;
@@ -68,10 +69,10 @@ async function syncGit(): Promise<void> {
   const trees: Record<string, Record<string, string>> = {};
   Object.keys(refs).forEach(n => trees[n] = n === head ? tree : (GIT.trees[n] || {}));
   Object.assign(GIT, { c, order, refs, tags: tg, trees, base: {} });
-  BRANCH = head === "HEAD" ? "(detached)" : head;
+  gitStore.branch = head === "HEAD" ? "(detached)" : head;
   COMMITS.length = 0;
   order.slice(0, 6).forEach(h => COMMITS.push({ h, m: c[h].m }));
-  try { $("#st-branch-l")!.textContent = BRANCH; } catch { /* sem status bar */ }
+  try { $("#st-branch-l")!.textContent = gitStore.branch; } catch { /* sem status bar */ }
   try { services.terminal!.termRefreshPrompt(); } catch { /* sem terminal */ }
   try { rerender("graph"); } catch { /* sem graph */ }
   refresh(false, true);
@@ -96,7 +97,7 @@ async function keepAfterRefusal(staged: string[], message: string): Promise<void
   staged.filter(p => FS[p] && stOf(p)).forEach(p => STAGED.add(p));
 }
 function realMerge(src: string, author?: string): CommitNode {
-  const dst = BRANCH, m = `Merge ${src} into ${dst}`;
+  const dst = gitStore.branch, m = `Merge ${src} into ${dst}`;
   enqueue(async () => {
     await undo.snapshot(`merge ${src} into ${dst}`);
     /* ADR-0012: the backend merges (`git_merge_branch`, rules in `tutor_eval::git::merge_branch`) — r23 F3
@@ -163,17 +164,17 @@ checkout(b, create, _checkout) {
   if (!create && !GIT.refs[b] && !/^(main|develop)$/.test(b)) { toast("Unknown branch: " + b); return false; }
   if (!create && !GIT.refs[b]) create = true;
   flushSave();
-  if (create) { GIT.refs[b] = GIT.refs[BRANCH]; GIT.trees[b] = { ...(GIT.trees[BRANCH] || {}) }; }
-  BRANCH = b;
+  if (create) { GIT.refs[b] = GIT.refs[gitStore.branch]; GIT.trees[b] = { ...(GIT.trees[gitStore.branch] || {}) }; }
+  gitStore.branch = b;
   try { $("#st-branch-l")!.textContent = b; } catch { /* sem status bar */ }
   STAGED.clear();
   enqueue(async () => { await undo.snapshot(`checkout ${create ? "-b " : ""}${b}`); await gitRun("checkout", () => (create ? gitc.createBranch(R.root!, b) : gitc.checkout(R.root!, b))); await reloadDisk(); await syncGit(); })
-    .then(() => { if (R.git) void gitc.branch(R.root!).then(h => { if ((h || "").trim() !== BRANCH) void syncGit(); }); });
+    .then(() => { if (R.git) void gitc.branch(R.root!).then(h => { if ((h || "").trim() !== gitStore.branch) void syncGit(); }); });
   return true;
 },
 gitMerge(src, author, _gitMerge) {
   if (!R.git) return _gitMerge(src, author);
-  if (!GIT.refs[src] || src === BRANCH) return null;
+  if (!GIT.refs[src] || src === gitStore.branch) return null;
   flushSave();
   return realMerge(src, author);
 },
@@ -182,14 +183,14 @@ gfStart(kind, name, _gfStart) {
   /* the same branch name and base as the simulated engine, created in the real repository;
      `checkout(…)` is the one scm.ts exports, so it goes back through this port */
   const b = kind + "/" + slug(name), base = kind === "hotfix" ? (GIT.refs.main ? "main" : GIT.refs.master ? "master" : "main") : "develop";
-  if (BRANCH !== base) checkout(base);
+  if (gitStore.branch !== base) checkout(base);
   if (GIT.refs[b]) checkout(b); else checkout(b, true);
   say(`gitflow: started ${b} from ${base}`);
   return b;
 },
 gfFinish(b, author, _gfFinish) {
   if (!R.git) return _gfFinish(b, author);
-  const bn = b || BRANCH;
+  const bn = b || gitStore.branch;
   if (!isFlow(bn) || !GIT.refs[bn]) return null;
   flushSave();
   const rel = /^(release|hotfix)\//.test(bn), tag = "v" + bn.split("/")[1], main = GIT.refs.main ? "main" : GIT.refs.master ? "master" : "main";

@@ -69,7 +69,7 @@ const calls = (page: Page, cmd: string) =>
 
 const openHoodPage = async (page: Page) => {
   await openFile(page, "src/main.rs");
-  await page.evaluate(() => (window as unknown as { hoodCmd: () => void }).hoodCmd());
+  await page.locator('#breadcrumbs [data-action="tabs:hoodCmd"]').click(); // o botão da barra do editor (o nome saiu do window, U7p25)
 };
 
 test("machine code per line (debug and release), the compiler's stages, measured run, growth, and the real execution trace", async ({ page }) => {
