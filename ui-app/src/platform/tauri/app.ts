@@ -18,6 +18,8 @@ export interface AppInfo {
   dataDir?: string;
   /** the OS keychain service of the keys and tokens: `dxtutor`, or the self-test's own (`DXTUTOR_KEYCHAIN_SERVICE`) */
   keychainService?: string;
+  /** this process's HOME is the self-test run's own (`DXTUTOR_SELFTEST_HOME`), not the person's */
+  homeFromEnv?: boolean;
   /** `DXTUTOR_PROVIDERS_CONFIG` replaced `~/.config/dxtutor/providers.json` */
   providersConfigFromEnv?: boolean;
   /** `DXTUTOR_CONFIG_DIR` chose `configDir` (the self-test's own folder), not the app's default */

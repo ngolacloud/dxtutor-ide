@@ -22,7 +22,9 @@ allowed) replaces them, for the tests. The person's local data (the «dataDir» 
 schema version and how many rows it has for temporary folders): macOS `~/Library/Application Support/ao.ngolacloud.dxtutor-ide`,
 Linux `~/.local/share/ao.ngolacloud.dxtutor-ide`; `DXTUTOR_SELFTEST_DATA_DIRS` replaces them. The person's config
 folder (the «configDir» step: each JSON file by its hash, the granted folders by their temporary ones): on macOS the
-same folder, on Linux `~/.config/ao.ngolacloud.dxtutor-ide`; `DXTUTOR_SELFTEST_CONFIG_DIRS` replaces them.
+same folder, on Linux `~/.config/ao.ngolacloud.dxtutor-ide`; `DXTUTOR_SELFTEST_CONFIG_DIRS` replaces them. The
+person's `~/.config/dxtutor` (the «home» step: each file by its hash, the Co-Dev sessions by whether this run is in
+one); `DXTUTOR_SELFTEST_USER_DIRS` replaces it.
 """
 import glob
 import hashlib
@@ -344,7 +346,7 @@ def read_store(path):
 
 def snapshot():
     import time
-    return {"at": time.time(), "stores": snapshot_stores(), "data": read_data(), "config": read_config(), "keychain": read_keychain()}
+    return {"at": time.time(), "stores": snapshot_stores(), "data": read_data(), "config": read_config(), "keychain": read_keychain(), "home": read_home()}
 
 
 def snapshot_stores():
@@ -400,6 +402,7 @@ def check(before_path, report_path):
     failed = check_data(steps, data_before, missing, snap.get("at", 0) if not missing else 0)
     failed = check_config(steps, config_before, missing, snap.get("at", 0) if not missing else 0) or failed
     failed = check_keychain(steps, keychain_before, missing) or failed
+    failed = check_home(steps, {} if missing else snap.get("home", {}), missing) or failed
     value = steps.get(STEP)
     if STEP not in steps or (isinstance(value, str) and (value.startswith("FAIL") or value.lower().startswith("skipped"))):
         return write(report_path, report, failed)
@@ -519,6 +522,89 @@ def check_keychain(steps, before, missing):
     entries = "not readable here without the values" if after["entries"] is None else f"{after['count']} «{PERSON_SERVICE}» entr(ies) unchanged"
     value["devAppKeychain"] = f"{entries}; providers.json unchanged" + (f"; the run's service empty" if left == [] else "")
     steps[KEYCHAIN_STEP] = value
+    return False
+
+
+# the person's ~/.config/dxtutor (Co-Dev sessions, trust, MCP, permissions, plugins): the «home» step. The sessions
+# are compared by whether one of THIS run's folders is in one (another dxtutor open at the same time writes its own);
+# every other file by its hash. providers.json is the «keychain» step's
+HOME_STEP = "home"
+SESSIONS = "sessions/"
+
+
+def user_dirs():
+    env = os.environ.get("DXTUTOR_SELFTEST_USER_DIRS")
+    if env is not None:
+        return [d for d in env.split(":") if d]
+    out = [os.path.expanduser("~/.config/dxtutor")]
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    if xdg and os.path.isabs(xdg) and os.path.join(xdg, "dxtutor") not in out:
+        out.append(os.path.join(xdg, "dxtutor"))
+    return out
+
+
+def user_files():
+    """{path: (dir, path relative to it)} of every file under the user dirs (links not followed)."""
+    out = {}
+    for d in user_dirs():
+        for root, dirs, files in os.walk(d):
+            for f in files:
+                full = os.path.join(root, f)
+                rel = os.path.relpath(full, d)
+                if rel != "providers.json" and os.path.isfile(full) and not os.path.islink(full):
+                    out[full] = rel
+    return out
+
+
+def read_home():
+    """{file: sha256} of the person's ~/.config/dxtutor files (never their content)."""
+    out = {}
+    for full in user_files():
+        try:
+            with open(full, "rb") as fh:
+                out[full] = hashlib.sha256(fh.read()).hexdigest()
+        except OSError as e:
+            out[full] = f"unreadable: {e.strerror}"
+    return out
+
+
+def mentions_run(path):
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read()
+    except OSError:
+        return False
+    return any(f.encode("utf-8") in raw for f in run_folders())
+
+
+def check_home(steps, before, missing):
+    """The «home» step: the person's ~/.config/dxtutor unchanged, and no session of this run in it. True when it fails."""
+    value = steps.get(HOME_STEP)
+    if HOME_STEP not in steps or (isinstance(value, str) and (value.startswith("FAIL") or value.lower().startswith("skipped"))):
+        return False
+    after, rels = read_home(), user_files()
+    changed = [missing] if missing else []
+    if not missing:
+        for f in sorted(set(before) | set(after)):
+            b, a = before.get(f, "absent"), after.get(f, "absent")
+            if b == a or str(a).startswith("unreadable"):
+                continue
+            if rels.get(f, "").startswith(SESSIONS) or os.sep + "sessions" + os.sep in f:
+                if a != "absent" and mentions_run(f):
+                    changed.append(f"{f}: a session of this run")
+                continue
+            changed.append(f"{f} {'appeared' if b == 'absent' else 'went' if a == 'absent' else 'changed'}")
+    if changed:
+        steps[HOME_STEP] = (
+            "FAIL: the person's HOME: " + "; ".join(changed)
+            + " (if you changed a setting in the dxtutor app meanwhile, run it again)"
+        )
+        return True
+    value = value if isinstance(value, dict) else {"page": value}
+    value["devAppHome"] = (
+        f"{len(before)} file(s) of ~/.config/dxtutor read before and after: unchanged, no session of this run" if before else "nothing in ~/.config/dxtutor on this machine"
+    )
+    steps[HOME_STEP] = value
     return False
 
 

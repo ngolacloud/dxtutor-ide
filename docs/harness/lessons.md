@@ -336,7 +336,10 @@ também (`DXTUTOR_CONFIG_DIR`, `crate::config_dir`, nunca o `app_config_dir`): a
 a confiança do LSP, as definições do agente. O keychain do sistema também: um serviço da corrida
 (`DXTUTOR_KEYCHAIN_SERVICE=dxtutor-selftest-…`, esvaziado no fim) e o seu `providers.json` (`DXTUTOR_PROVIDERS_CONFIG`),
 senão uma chave no ficheiro da pessoa mudava-se para o serviço da corrida e perdia-se. Os passos com modelos só chegam a
-um modelo local. (O `data_store_identifier` por
+um modelo local. E o HOME: o `selftest.sh` dá um da corrida (`DXTUTOR_SELFTEST_HOME`), para o `~/.config/dxtutor`
+(sessões do Co-Dev, confiança, MCP, permissões, plugins), a cache da integração da shell e o que as ferramentas lá
+guardam; as ferramentas (`.cargo`, `.rustup`, `go`, `.nvm`, `.local/bin`…) e, no macOS, o `Library/Keychains` ficam
+ligados (sem o keychain ligado o `security` recusa gravar), e a identidade do git é a da corrida. (O `data_store_identifier` por
 corrida só existe no macOS 14+ e deixava um store no disco por corrida.)
 
 **Verifica-se:** o passo `webStore` do auto-teste (o store é `ephemeral` e o `dx-recent` só tem a pasta desta corrida) e,
@@ -353,4 +356,20 @@ pastas temporárias antigas que reabriu, e isso não é desta corrida). Não o t
 escreve-a para as pastas dela (medido: mudou em 2 minutos sem nenhum auto-teste). O passo `configDir` faz o mesmo à
 configuração: cada JSON da pasta da pessoa com o mesmo hash, e as pastas autorizadas sem pastas temporárias novas. O passo `keychain`: as entradas `dxtutor` da pessoa
 (conta e data, nunca o valor; só no macOS, pelo `security dump-keychain`) e o `providers.json` dela iguais, e o serviço
-da corrida vazio.
+da corrida vazio. O passo `home`: o HOME da app e o de um comando que ela corre são os da corrida, com a identidade do
+git; de fora, cada ficheiro do `~/.config/dxtutor` da pessoa com o mesmo hash, e nenhuma sessão desta corrida lá (as
+sessões comparam-se assim porque outro dxtutor aberto escreve as suas).
+
+## L27 — Um `tauri.<plataforma>.conf.json` substitui a lista inteira de janelas
+
+**Aconteceu:** em 2026-12-22 o `develop` juntou o #455 (a janela principal com `"create": false`, criada no `setup`
+pelo `main_window`) e o #458 (o `tauri.macos.conf.json`, com os semáforos do macOS sobre a barra). O ficheiro do macOS
+trazia a sua própria lista `windows`, sem o `"label": "main"` nem o `"create": false`: o Tauri junta as configs por
+JSON Merge Patch, e uma lista substitui-se inteira. No macOS a janela nascia da config e o `setup` criava-a outra vez:
+a app saía logo ao arrancar («a webview with label `main` already exists»), e cada auto-teste saía sem relatório.
+
+**Regra:** a janela de um `tauri.<plataforma>.conf.json` repete todos os campos da do `tauri.conf.json` (o `label` e o
+`create: false` incluídos) e muda só o que é da plataforma.
+
+**Verifica-se:** `cargo test -p dxtutor-ide --test window_config` (cada config deixa a janela `main` ao `setup` e tem
+todos os campos da base); o passo `open` do auto-teste no macOS.

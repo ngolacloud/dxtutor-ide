@@ -176,8 +176,19 @@ python3 -I scripts/selftest-store.py snapshot "$G/store-before.json" || echo "se
 # and the settings (the granted folders, the model policy, the language-server overrides…): the «configDir» step
 # and the OS keychain: a service of the run (emptied at the end) and its own providers.json, so the person's model keys
 # are neither read nor moved (the «keychain» step)
-mkdir -p "$G/data" "$G/config"
+# and the HOME: ~/.config/dxtutor (sessions, trust, MCP, permissions, plugins), the shell integration's cache and what
+# the tools keep there are the run's (the «home» step). The toolchains stay where they are, by links (their caches are
+# no setting of the person's), and so does the login keychain on macOS (the run has its own service in it); the git
+# identity is the run's. XDG_*, ZDOTDIR, CODEX_HOME and DXTUTOR_USER_DIR would point past the HOME: not given
+mkdir -p "$G/data" "$G/config" "$G/home/.local/share" "$G/home/Library"
+for d in .cargo .rustup go .nvm .sdkman .pyenv .bun .deno .ghcup .dotnet .gradle .m2 .npm .local/bin .local/share/jdtls .local/share/dxtutor/whisper; do
+  if [ -e "$HOME/$d" ] && [ ! -e "$G/home/$d" ]; then mkdir -p "$(dirname "$G/home/$d")"; ln -s "$HOME/$d" "$G/home/$d"; fi
+done
+[ -d "$HOME/Library/Keychains" ] && ln -s "$HOME/Library/Keychains" "$G/home/Library/Keychains"
+printf '[user]\n\tname = dxtutor selftest\n\temail = selftest@dxtutor.invalid\n[init]\n\tdefaultBranch = main\n' > "$G/home/.gitconfig"
 KSVC="dxtutor-selftest-$(basename "$G")"
+env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME -u ZDOTDIR -u CODEX_HOME -u DXTUTOR_USER_DIR \
+HOME="$G/home" DXTUTOR_SELFTEST_HOME="$G/home" \
 PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_KEYCHAIN_SERVICE="$KSVC" DXTUTOR_PROVIDERS_CONFIG="$G/config/providers.json" DXTUTOR_CONFIG_DIR="$G/config" DXTUTOR_DATA_DIR="$G/data" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
   ./target/debug/dxtutor-ide "$T" || echo "selftest: a app saiu com o código $?" >&2
 python3 -I scripts/selftest-store.py clear-keychain "$KSVC" || echo "selftest: the run's keychain service $KSVC was not emptied" >&2
