@@ -238,7 +238,7 @@ streaming ──hunk_end──► proposed ──(Manual/Assist)──► review
   (`.hk-why`, nunca traduzido). Sem prosa, nada.
 - `codev.ask` (A2.4) é o ponto único para o menu do editor, Ctrl+I, o painel e o "Explain" dos hunks; o
   `ltAsk` do Learning Track também passa por aqui (P7a do ADR-0014, com `remember`: a pergunta e a resposta ficam na
-  conversa); o `agentStory` do Board mantém o caminho actual até o quadro passar a ser uma vista do Project (P4b).
+  conversa, e a mensagem seguinte ao agente leva-as uma vez — `application/aside.ts`); o `agentStory` do Board mantém o caminho actual até o quadro passar a ser uma vista do Project (P4b).
 
 ## 9. Persistência
 
