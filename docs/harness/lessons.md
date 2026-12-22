@@ -354,3 +354,17 @@ escreve-a para as pastas dela (medido: mudou em 2 minutos sem nenhum auto-teste)
 configuração: cada JSON da pasta da pessoa com o mesmo hash, e as pastas autorizadas sem pastas temporárias novas. O passo `keychain`: as entradas `dxtutor` da pessoa
 (conta e data, nunca o valor; só no macOS, pelo `security dump-keychain`) e o `providers.json` dela iguais, e o serviço
 da corrida vazio.
+
+## L27 — Um `tauri.<plataforma>.conf.json` substitui a lista inteira de janelas
+
+**Aconteceu:** em 2026-12-22 o `develop` juntou o #455 (a janela principal com `"create": false`, criada no `setup`
+pelo `main_window`) e o #458 (o `tauri.macos.conf.json`, com os semáforos do macOS sobre a barra). O ficheiro do macOS
+trazia a sua própria lista `windows`, sem o `"label": "main"` nem o `"create": false`: o Tauri junta as configs por
+JSON Merge Patch, e uma lista substitui-se inteira. No macOS a janela nascia da config e o `setup` criava-a outra vez:
+a app saía logo ao arrancar («a webview with label `main` already exists»), e cada auto-teste saía sem relatório.
+
+**Regra:** a janela de um `tauri.<plataforma>.conf.json` repete todos os campos da do `tauri.conf.json` (o `label` e o
+`create: false` incluídos) e muda só o que é da plataforma.
+
+**Verifica-se:** `cargo test -p dxtutor-ide --test window_config` (cada config deixa a janela `main` ao `setup` e tem
+todos os campos da base); o passo `open` do auto-teste no macOS.
