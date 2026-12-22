@@ -1334,6 +1334,11 @@ fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_
     *s.bound.lock().unwrap() = Some(b);
     assert_eq!(s.issue_key.lock().unwrap().as_deref(), Some(k.as_str()));
     assert_eq!(s.flow.criteria.lock().unwrap().len(), 1);
+    // the person's next request keeps the issue's work: its criteria are there for finish_issue (they were
+    // cleared with every new request, and finish_issue said «não é uma issue com critérios»)
+    let _ = send(&id, Some("continua".into()), None, &mut |_| {}, &mut |_| {});
+    assert_eq!(s.issue_key.lock().unwrap().as_deref(), Some(k.as_str()));
+    assert_eq!(s.flow.criteria.lock().unwrap().len(), 1);
     let edit = PendingCall {
         id: "e".into(),
         name: "edit".into(),
