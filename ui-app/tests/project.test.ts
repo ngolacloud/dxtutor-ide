@@ -128,6 +128,42 @@ describe("the Project use case", () => {
     ]);
   });
 
+  it("entering Testing runs the tests, says so on the card's state, and takes the verdict", async () => {
+    const back = { ...raw(), issues: raw().issues.map((i) => (i.key === "PRJ-1" ? { ...i, state: "progress" } : i)) };
+    for (const [outcome, said] of [["passed", /passaram/], ["failed", /falharam.*3 != 4/], ["no_tests", /não ter testes/], ["not_run", /não correram/]] as const) {
+      const { d, toasts } = deps();
+      const order: string[] = [];
+      let end: (v: unknown) => void = () => undefined;
+      const testIssue = vi.fn(() => { order.push("test"); return new Promise((ok) => (end = ok)); });
+      d.gateway.testIssue = testIssue;
+      d.workspace.save = async () => void order.push("save");
+      const s = makeProjectService(d);
+      await s.open();
+      expect(await s.move("PRJ-1", "accept")).toBe(true);
+      await vi.waitFor(() => expect(testIssue).toHaveBeenCalledWith("/proj", "PRJ-1"));
+      expect(order).toEqual(["save", "test"]);
+      expect(s.state().testing).toEqual(["PRJ-1"]);
+      end({ outcome, summary: "soma: 3 != 4", commands: ["npm test"], project: back });
+      await vi.waitFor(() => expect(s.state().testing).toEqual([]));
+      expect(s.state().project?.issues.find((i) => i.key === "PRJ-1")?.state).toBe("progress");
+      expect(toasts.at(-1)).toMatch(said);
+    }
+  });
+
+  it("only a move that enters Testing runs the tests; a run that cannot start is said", async () => {
+    const { d, toasts } = deps();
+    const testIssue = vi.fn(async () => { throw { code: "tests", message: "sem store", overridable: false }; });
+    d.gateway.testIssue = testIssue;
+    const s = makeProjectService(d);
+    await s.open();
+    await s.move("PRJ-1", "review");
+    expect(await s.move("PRJ-1", "done")).toBe(false);
+    expect(testIssue).not.toHaveBeenCalled();
+    await s.move("PRJ-1", "accept");
+    await vi.waitFor(() => expect(toasts.at(-1)).toMatch(/sem store/));
+    expect(s.state().testing).toEqual([]);
+  });
+
   it("no reason, no move; errors that cannot be overridden become a toast", async () => {
     const { d, calls, toasts } = deps({ dialog: { prompt: () => null, confirm: () => true } });
     const s = makeProjectService(d);

@@ -13,7 +13,7 @@ import { agentStore } from "../../app/store/agent";
 import { assistTrailers } from "../../features/scm/domain/trailers";
 import type { DesktopContext } from "./context";
 import { rerender } from "../../features/tabs";
-import { gitMerge, isFlow, commitMsg, changes, checkout, stOf } from "../../features/scm";
+import { gitMerge, isFlow, commitMsg, setCommitMsg, changes, checkout, stOf } from "../../features/scm";
 import { undo, merge3, gitAi } from "../../features/scm/extras";
 
 /** What a failed commit said, whole: the backend's error under a refusal (`cause`), git's full output (`output`). */
@@ -87,6 +87,14 @@ desktopPorts.changelog = { log: async () => (R.root ? gitc.log(R.root, 30) : [])
 R.termLine = (t, e) => termLine(t, e);
 R.envFor = () => envFor();
 R.gitInit = () => enqueue(async () => { flushSave(); await gitRun("init", () => gitc.init(R.root!)); R.git = true; R.prefix = ""; await markChanged(); await syncGit(); toast("git repository created on main"); });
+/* `_commit` marks the files as committed and empties the message at once, before git answers: a refused commit (a hook,
+   the secret scan) gives the pane back what it had — the changes against the real HEAD, what was staged, and the message
+   that was in the box, unless the person already wrote another */
+async function keepAfterRefusal(staged: string[], message: string): Promise<void> {
+  if (message && !commitMsg().trim()) setCommitMsg(message);
+  await markChanged();
+  staged.filter(p => FS[p] && stOf(p)).forEach(p => STAGED.add(p));
+}
 function realMerge(src: string, author?: string): CommitNode {
   const dst = BRANCH, m = `Merge ${src} into ${dst}`;
   enqueue(async () => {
@@ -112,6 +120,7 @@ commit(msg, author, _commit) {
   const m = (msg || commitMsg() || "").trim();
   const fileStaged = STAGED.size > 0;
   const list = (fileStaged ? [...STAGED] : changes()).filter(p => FS[p] && stOf(p));
+  const staged = [...STAGED];
   const r = _commit(msg, author);
   if (!r) return r;
   flushSave();
@@ -135,7 +144,9 @@ commit(msg, author, _commit) {
       c = await (services.protect ? services.protect.guard(run) : run());
     } catch (e) {
       /* UI phase 7a: the refusal stays under the button with «Fix with AI» (the toast of `enqueue` still says it) */
+      await keepAfterRefusal(staged, msg ? "" : m).catch((x: unknown) => say(String(x)));
       gitAi.commitFailed(failureText(e), rels);
+      await syncGit().catch((x: unknown) => say(String(x)));
       throw e;
     }
     gitAi.committed();

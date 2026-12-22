@@ -63,6 +63,18 @@ describe("the panel across repaints", () => {
   });
 });
 
+describe("a card whose tests are running", () => {
+  it("says so only while they run", () => {
+    const card = (testing: string[]): string => {
+      const host = document.createElement("div");
+      host.innerHTML = renderProject({ status: "ready", project: project(), error: null, view: "board", selected: null, detail: null, reports: null, filters: { q: "", quick: [], me: "" }, swim: "epic", prompt: null, drift: null, sprintPlan: null, testing } as unknown as ProjectState, NOW);
+      return host.querySelector(".pj-card")!.textContent!;
+    };
+    expect(card(["P-1"])).toMatch(/running tests|a testar/);
+    expect(card(["P-2"])).not.toMatch(/running tests|a testar/);
+  });
+});
+
 describe("the card and the panel say the same", () => {
   const html = (over: Record<string, unknown> = {}) => {
     const p = { ...project({ dodDone: [true, false], ...over }), dod: ["Tests pass", "Reviewed"] };

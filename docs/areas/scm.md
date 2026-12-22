@@ -97,7 +97,8 @@ página. Uma área nova que precise de git ganha um comando `git_*`. Passaram:
   novo que já não está no disco — apagado fora do editor, num terminal, com o pane ainda a listá-lo — fica de fora, porque o
   `git add` recusava-o e levava o commit inteiro; os trailers do
   RF-T02 num parágrafo da mensagem; a identidade do git e o secret scan antes, e uma recusa do scan chega ao `guard`
-  partilhado com o mesmo texto de antes; devolve a linha de resumo do git) e o merge do grafo e do gitflow
+  partilhado com o mesmo texto de antes; devolve a linha de resumo do git; um commit recusado — um hook, o scan — deixa o
+  índice como estava (`IndexCopy`) e o pane recupera a mensagem, as alterações e o stage: `keepAfterRefusal`) e o merge do grafo e do gitflow
   (`git_merge_branch(root, src, message)`: `merge --no-ff -m … -- <ramo>`; em conflito fica a meio e abre o separador
   Merge, outra falha é desfeita com `merge --abort`). `tutor_eval::git::commit_changes`/`merge_branch`.
 - **A identidade e os commits do Project**: o pane Conta (`bridge.ts`) e o «meu» do Project lêem quem assina os commits

@@ -39,7 +39,7 @@ import { issuePanel } from "./issue-view";
 /** Só o que foge ao normal leva marca: uma prioridade média em todos os cartões não diz nada. */
 const PRI_MARK: Record<string, string> = { high: "↑", low: "↓" };
 
-function card(i: Issue, p: Project, now: number, open: boolean): string {
+function card(i: Issue, p: Project, now: number, open: boolean, testing: boolean): string {
   const dp = doneProgress(i, p);
   const count = (x: Progress, label: string, title: string): string =>
     x.total ? `<span class="pj-meta${x.done === x.total ? " ok" : ""}" title="${esc(title)}">${label} ${x.done}/${x.total}</span>` : "";
@@ -48,7 +48,7 @@ function card(i: Issue, p: Project, now: number, open: boolean): string {
   return `<div class="pj-card k-${i.kind}${i.blocked ? " blocked" : ""}${i.cos === "expedite" ? " expedite" : ""}${open ? " sel" : ""}" draggable="true" data-action="pj-card" data-on="${esc(i.key)}">
     <div class="pj-card-top"><span class="pj-kind k-${i.kind}" title="${esc(i.kind)}">${KIND_MARK[i.kind]}</span><span class="pj-key">${esc(i.key)}</span>${
       i.cos === "expedite" ? `<span class="pj-flag exp" title="${esc(mt("expediteTitle"))}"><span>⚡ ${esc(mt("expedite"))}</span></span>` : ""
-    }${
+    }${testing ? `<span class="pj-flag exp"><span>${esc(mt("testing"))}</span></span>` : ""}${
       i.blocked ? `<span class="pj-flag bad" title="${esc(i.blocked)}"><span>blocked</span></span>` : !i.ready && i.state === "todo" && p.method !== "kanban" ? `<span class="pj-flag"><span>not ready</span></span>` : ""
     }</div>
     <div class="pj-title">${esc(i.title)}</div>
@@ -102,7 +102,7 @@ function board(st: ProjectState, p: Project, now: number): string {
   const body = ls
     .map(
       (l) => `${st.swim !== "none" ? `<div class="pj-lane"><span class="pj-dot"></span><b>${esc(l.name || (st.swim === "epic" ? bt("noEpic") : bt("unassigned")))}</b> <span class="pj-dim">${l.count}</span></div>` : ""}
-      <div class="pj-cols">${STATES.map((s) => `<div class="pj-col" data-label="${esc(labels[s])}" data-action="pj-col" data-on="${s}">${l.columns[s].map((i) => card(i, p, now, i.key === st.selected)).join("")}</div>`).join("")}</div>`,
+      <div class="pj-cols">${STATES.map((s) => `<div class="pj-col" data-label="${esc(labels[s])}" data-action="pj-col" data-on="${s}">${l.columns[s].map((i) => card(i, p, now, i.key === st.selected, !!st.testing?.includes(i.key))).join("")}</div>`).join("")}</div>`,
     )
     .join("");
   return tools + `<div class="pj-board"><div class="pj-cols pj-heads">${cols}</div>${body}</div>${newIssue(null)}`;

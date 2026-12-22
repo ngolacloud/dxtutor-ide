@@ -59,6 +59,16 @@ o mesmo nome substitui-as) e duas ferramentas do anfitrião (`src-tauri/src/back
   nova precisa de um `data-sec` único.
 - Testes: `tests/project.issue-panel.test.ts`, `tests/project.test.ts`, `e2e/project.e2e.ts` e `e2e/acceptance.e2e.ts`.
 
+## Os testes ao entrar em Testing (`src-tauri/src/issue_tests.rs`, 2026-12-22)
+
+- Um `move` da pessoa para `accept` chama o `project_test_issue` (`projectService.move`, depois de gravar o editor): as
+  verificações obrigatórias do Project ou o comando detectado correm onde o ramo da issue está aberto. Passou = fica;
+  falhou ou **não há testes** = `TestsRun` com `passed: false` (Em curso; à segunda, bloqueada); tempo esgotado ou ramo
+  não aberto = volta a Review com o motivo, porque nada se sabe dos testes. Uma excepção com motivo ao mover não salta os testes.
+- Quem a mover entretanto fica com o que escolheu, menos em Done: aí o resultado conta na mesma.
+- A porta de integração leva a issue a `accept` pelo store, com as suas próprias verificações: não passa por aqui.
+- Provas: `issue_tests::tests`, `tests/project.test.ts`, passo `projectTesting` do auto-teste.
+
 ## Os commits ligados às issues (ADR-0014, Q3 fases 2 e 3)
 
 - **Pelo ramo** (`project_link_head(root)`, `board.rs`): depois de cada commit do desktop (`scmDesktop.commit`: o pane,
