@@ -116,7 +116,9 @@ chat; 4: pré-visualização localhost e quotas).
   (`dx2.codevEngine`), `routedGateway` abre as conversas simples nele (`codev-acp:<run>`) e as que precisam das
   ferramentas do dxtutor no agente v2. Os mesmos `agents_acp_*`, o mesmo arranque aprovado e auditado. **GOTCHA:** o
   `acp://event` tem dois ouvintes (o separador e o Co-Dev): cada um ignora as corridas que não abriu — um terceiro tem
-  de fazer o mesmo. Uma permissão responde-se com `allow_once`/`reject_once`, nunca «sempre»; o uso não é medido (sem
+  de fazer o mesmo. **GOTCHA:** a revisão do editor encontra um bloco pelo id (`<chamada>:<n>`), por isso as chamadas revistas
+  numeram-se uma vez por processo (`acp::NEXT_CALL`), não por corrida: duas conversas seguidas que começavam ambas em
+  `acp-1` mandavam a decisão da segunda à primeira (o passo `acpShell` depois do `acpEngine` mostrou-o, 2026-12-22). Uma permissão responde-se com `allow_once`/`reject_once`, nunca «sempre»; o uso não é medido (sem
   `usage`), e a conversa diz no 1.º turno que conta no plano da pessoa. **O 1.º pedido leva o contexto do IDE**
   (`domain/acp-engine::acpIdeContext`, A2d): a pasta aberta, mudar ficheiros só pela ferramenta de edição dele (vem em
   blocos), nunca pela shell, e a ferramenta `ide` do servidor `dxtutor`; o que a pessoa vê na conversa é só o pedido dela.
