@@ -2119,7 +2119,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const host = () => document.getElementById("dk-containers"), imgs = () => document.getElementById("dk-images");
       await R.drawContainers?.();
       await wait(() => !/A ler os contentores/.test(host()?.textContent || ""), 20000);
-      return { connected: W.ENVS.rtOn, containers: host()?.querySelectorAll(".dk-row").length ?? -1, images: imgs()?.querySelectorAll(".dk-row").length ?? -1, text: (host()?.textContent || "").slice(0, 80) };
+      const out = { connected: W.ENVS.rtOn, sock: R.sock, containers: host()?.querySelectorAll(".dk-row").length ?? -1, images: imgs()?.querySelectorAll(".dk-row").length ?? -1, text: (host()?.textContent || "").slice(0, 80) };
+      /* a Docker that answers this machine's own CLI is one the app connects to, and lists */
+      const n = await sh("docker", ["images", "-q"]).catch(() => null);
+      if (!n || n.code !== 0) return { skipped: "no Docker answers on this machine" };
+      if (!out.connected || (n.stdout.trim() && out.images < 1)) throw new Error("containers: " + JSON.stringify(out));
+      return out;
     });
     // dev-container (ADR-0006, R5b): a sessão real do backend (devcontainer_session_up/down) sobre
     // um devcontainer.json com uma imagem que já existe nesta máquina (sem descarregar nada).
@@ -2136,7 +2141,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       dcDetach();
       const down = await wait(() => devc() === null, 30000);
       const gone = name ? !(await sh(bin, ["ps", "-a"])).stdout.includes(name) : false;
-      return { image: img, engine, up, name, inPs, down, gone };
+      const out = { image: img, engine, up, name, inPs, down, gone };
+      if (!up || !inPs || !down || !gone) throw new Error("devcontainer: " + JSON.stringify(out));
+      return out;
     });
     // observabilidade (ADR-0006, R5c2): uma stack de um serviço (nome de projecto único, a primeira
     // imagem local, um entrypoint que escreve linhas conhecidas), observada pela porta real —
@@ -2159,7 +2166,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       dxStop();
       const down = await wait(() => stackState() === null, 60000);
       const left = (await sh("docker", ["ps", "-a", "-q", "--filter", `label=com.docker.compose.project=${proj}`])).stdout.trim();
-      return { ...res, down, gone: !left };
+      const out = { ...res, down, gone: !left };
+      if (!up || !polled || !out.logLines || !down || left) throw new Error("observe: " + JSON.stringify(out));
+      return out;
     });
     // ambientes (ADR-0006, R5c1): o kubectl real, mas NUNCA contra os clusters do utilizador — um
     // kubeconfig temporário com um contexto cujo servidor não responde. Prova a leitura real dos

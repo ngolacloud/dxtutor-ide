@@ -112,3 +112,8 @@ Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operaçã
   pedidos vive em `features/infra-codev-messages.ts`, FORA da subárvore, porque o do SLO nomeia o campo `window` do
   `slo.json`. Testes: `tests/infra.codev.test.ts` e o passo `infraProject` do auto-teste (o pedido é apanhado: nenhum
   modelo corre).
+- **O socket do runtime (2026-12-22):** o caminho por omissão é o do Linux (`/var/run/docker.sock`), que o Docker Desktop
+  do macOS não cria sempre. Se não responde, o `rtConnect` pergunta à CLI onde está (`domain/runtime-socket.ts`: o contexto
+  do `docker`, a máquina ou o `info` do `podman`) e escreve-o no campo; um caminho escrito pela pessoa nunca se troca. O
+  auto-teste dá o `DOCKER_HOST` e os plugins do `docker` ao HOME da corrida; o `containers`, o `devcontainer` e o `observe`
+  falham se o Docker responde e a app não o usa. Testes: `tests/infra.runtime-socket.test.ts`.
