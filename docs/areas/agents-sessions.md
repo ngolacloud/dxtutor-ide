@@ -200,7 +200,9 @@ editor (`kind: "preview"`) com a página que um servidor DESTA máquina serve. F
   (dentro do `with_webview`, à espera num `spawn_blocking`, 10 s), cortada pela região em píxeis do ecrã (`k = largura da
   imagem ÷ largura CSS`), ARGB32 pré-multiplicado → RGBA, o lado maior ≤ 1600 e o PNG ≤ 3,75 MB (o `MAX_IMAGE_BYTES` do
   H5c; reduz para metade até caber) — tudo puro em `preview_design.rs` (`crop_of`, `rgba_of_argb32`, `fit`, `png_shot`).
-  Fora do Linux, `PREVIEW_SNAPSHOT_UNSUPPORTED` e o botão não aparece. O PNG entra no compositor pelo `codev.ask` (que
+  Fora do Linux, `PREVIEW_SNAPSHOT_UNSUPPORTED` e o botão não aparece. GOTCHA: pergunta-se o sistema no acto
+  (`canCapture`), nunca ao carregar o módulo — a app só o diz depois, e até lá o `os()` responde «linux». Fora do Linux o
+  `previewShot` prova que nada é oferecido e diz que saltou. O PNG entra no compositor pelo `codev.ask` (que
   ganhou `images`) com as regras de uma imagem colada (`imageKindOf` lê o tipo dos bytes) e um chip `screenshot` que diz
   que o que se vê é da página. Os bytes de uma imagem nunca passam pela redacção (H5c): a nota di-lo à pessoa. Medido na
   app real (passo `previewShot`, Xvfb, escala 2): uma região de 120×60 CSS sobre um bloco vermelho chega como PNG
