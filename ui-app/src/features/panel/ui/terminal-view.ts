@@ -53,6 +53,8 @@ export function themeFromTokens(): ITheme {
     cursor: css("--accent-hover", "#f08a4b"),
     cursorAccent: css("--bg-panel", "#161618"),
     selectionBackground: light ? "rgba(0,0,0,.18)" : "rgba(255,255,255,.18)",
+    // the marks of failed commands stay; the line xterm draws beside them (the text colour by default) does not; "transparent" is not a colour it reads
+    overviewRulerBorder: "rgba(0,0,0,0)",
     // the xterm.js 6 scroll bar, with the colours of the app's own (`app/styles/base.css`)
     scrollbarSliderBackground: "rgba(130,130,140,.3)",
     scrollbarSliderHoverBackground: "rgba(150,150,160,.45)",

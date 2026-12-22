@@ -89,7 +89,7 @@ function localHtml(t: T, s: ProjectPanelState, x: LocalExtras): string {
     : "";
 
   const manifests = o.manifests.length
-    ? o.manifests.map((m) => `<div class="scm-row" data-action="infra:open" data-on="${esc(m.files[0] ?? "")}" title="${esc(m.files.join("\n"))}"><span class="nm notr">${esc(m.dir)}</span><span class="tag">${esc(m.kind)}</span>${m.deploy ? `<span class="tag acc" title="${esc(t("deployTitle", { dir: o.deployManifests }))}">${esc(t("deployTag"))}</span>` : ""}<span class="pth">${esc(t("resources", { n: m.resources.length }))}</span></div>`).join("")
+    ? o.manifests.map((m) => `<div class="scm-row" data-action="infra:open" data-on="${esc(m.files[0] ?? "")}" title="${esc(m.files.join("\n"))}"><span class="nm notr">${esc(m.dir)}</span>${m.deploy ? `<span class="tag acc" title="${esc(t("deployTitle", { dir: o.deployManifests }))}">${esc(t("deployTag"))}</span>` : ""}<span class="pth"><span class="notr">${esc(m.kind)}</span> · ${esc(t("resources", { n: m.resources.length }))}</span></div>`).join("")
     : "";
 
   const have = (label: string, n: number | undefined, rows: string): string => (rows ? grp(label, n) + rows : "");

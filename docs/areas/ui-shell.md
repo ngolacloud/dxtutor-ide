@@ -428,3 +428,10 @@ só lá e só no macOS; a permissão é a `core:menu:default`, dentro do `core:d
   app real (2026-12-22): ⌘B alterna a barra lateral UMA vez (o item «Sidebar» tem ⌘B), ⌘⇧P abre a paleta, e o
   View → Command palette… da barra do macOS abre-a.
 - GOTCHA: o «Barra de menus» do «Customize Layout» não muda nada no macOS (a barra da janela já não está lá).
+
+## A linha do caminho (2026-12-22)
+
+Só um separador com caminho (ficheiro, diff) tem a linha do caminho e as acções do editor. Nos outros o `show` põe
+`no-crumbs` na `.mid`, o `--crumb-h` passa a 0 e o conteúdo começa por baixo do separador: «dxtutor › Settings» repetia o
+título. As três grelhas (a `.edit` e as do `layout/styles.css`) lêem o `--crumb-h`. A linha fica na grelha com altura 0,
+porque um `display:none` punha o conteúdo na faixa dela.

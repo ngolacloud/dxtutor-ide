@@ -223,13 +223,14 @@
   #pill-ctx.cc-ctx{display:inline-flex}
   #pill-ctx[hidden],.cc-atts[hidden],.cc-pop[hidden],.cc-q[hidden]{display:none}
   .cc-agn{display:none}
+  #cc-agents .cc-ico{width:15px;height:15px;color:var(--fg-dim)}#cc-agents .cc-dot:not(.live){display:none}
   /* painel estreito (doca de 380px): só ícones no modo e contagem nos agentes */
   .ag-compose{container-type:inline-size}
   @container (max-width:470px){
     .cc-bar{gap:2px;padding:6px 6px 7px}
     .cc-ib{width:28px;height:28px}
     .cc-chips .pill{max-width:80px;padding:4px 8px}
-    .cc-agl{display:none}.cc-agn{display:inline}
+    .cc-agl{display:none}.cc-agn{display:inline}.cc-agn:empty{display:none}
     .cc-chip{padding:0 9px}
     .cc-mode span{display:none}.cc-mode{padding:0 7px}
     .cc-model .cc-dim{display:none}
