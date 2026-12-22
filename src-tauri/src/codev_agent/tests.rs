@@ -2757,6 +2757,48 @@ fn the_criteria_table_sends_the_issue_to_review_and_failing_tests_send_it_back()
 }
 
 #[test]
+fn checks_that_do_not_finish_leave_the_issue_in_review_and_say_so() {
+    let (d, _id, s, root) = issue_session("sleep 30");
+    *s.issue_key.lock().unwrap() = Some("DX-1".into());
+    assert!(start_work(&s, "DX-1", None).is_ok());
+    *s.flow.finished.lock().unwrap() =
+        Some(serde_json::json!({"criteria": [{"index": 1, "met": true, "evidence": "t"}]}));
+    // the person stopped the turn while the checks ran (a timeout is the same: unfinished)
+    s.agent.ctx.cancel.store(true, Ordering::SeqCst);
+    let evs = RefCell::new(vec![]);
+    let t0 = std::time::Instant::now();
+    settle_flow(&s, &|e| evs.borrow_mut().push(e));
+    assert!(t0.elapsed() < std::time::Duration::from_secs(20));
+    let st = tutor_board::project::ProjectStore::open(&d.path().join("board.sqlite3")).unwrap();
+    let i = st
+        .load(&root, 3)
+        .unwrap()
+        .issues
+        .into_iter()
+        .find(|i| i.key == "DX-1")
+        .unwrap();
+    // not «os testes falharam»: the issue stays in Review, with no failed attempt
+    assert_eq!((i.state.as_str(), i.attempts), ("review", 0));
+    let audit = st.audit(&root, Some("DX-1")).unwrap();
+    assert_eq!(audit.last().unwrap().outcome.as_deref(), Some("unfinished"));
+    let notes: Vec<String> = evs
+        .borrow()
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::Notice { text } => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("não chegaram ao fim") && n.contains("Review")),
+        "{notes:?}"
+    );
+    assert!(!notes.iter().any(|n| n.contains("falharam")), "{notes:?}");
+}
+
+#[test]
 fn starting_codev_is_the_normal_move_and_a_refusal_blocks_the_request() {
     let (d, id, s, root) = issue_session("true");
     let db = d.path().join("board.sqlite3");
