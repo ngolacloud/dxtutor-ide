@@ -102,5 +102,36 @@ export const TESTING_NOTES: FeatureNotes = {
       ],
       covers: ["runner-bench"],
     },
+    {
+      title: "Correr os testes de ponta a ponta do Playwright e ver o que deixaram",
+      where: ["barra de actividade › Testing › playwright"],
+      what: "Um projecto com um `playwright.config` ganha um runner próprio. Cada teste mostra o resultado, a linha onde começa e o que deixou: as capturas abrem no próprio painel, o rasto abre no visualizador do Playwright e o vídeo no programa do sistema.",
+      howTo: [
+        "Corre todos no cartão «playwright», ou um só com o botão da linha.",
+        "Clica num teste que falhou e depois no nome da captura para a ver; outro clique fecha-a.",
+        "«Abrir o rasto» corre `playwright show-trace` num terminal.",
+      ],
+      flow: [
+        "`test_run` corre o Playwright do `node_modules` do projecto com o relatório JSON (`tutor_eval::testrun::playwright`); a configuração do projecto manda no resto.",
+        "A captura vem pelo comando `test_artifact`, que só lê imagens dentro da pasta aberta.",
+      ],
+      tips: ["As capturas, os vídeos e os rastos só existem se a configuração os pedir (`screenshot`, `video`, `trace` em `use`)."],
+      limits: [
+        "O dxtutor não instala o Playwright nem os browsers dele.",
+        "«Watch» não corre testes de ponta a ponta: demoram e podem precisar de um servidor.",
+        "Correr um só teste corre-o em todos os browsers da configuração.",
+        "Ainda não lê o Cypress.",
+      ],
+      covers: ["shot-toggle", "trace-open", "video-open"],
+    },
+    {
+      title: "Correr só os testes de uma etiqueta",
+      where: ["barra de actividade › Testing › um runner com etiquetas"],
+      what: "Por baixo do comando do runner aparecem as etiquetas do projecto; clicar numa corre só os testes dela.",
+      howTo: ["No Playwright, marca o teste com `{ tag: \"@lento\" }` ou `@lento` no título.", "No pytest, declara o marcador em `markers`, na configuração."],
+      flow: ["`test_run` com o âmbito `tag`: `playwright test --grep` ou `pytest -m`. O backend recusa uma etiqueta que o runner não tem."],
+      limits: ["Os marcadores do pytest só aparecem se estiverem declarados na configuração.", "O cargo e o Go não têm etiquetas."],
+      covers: ["runner-tag"],
+    },
   ],
 };

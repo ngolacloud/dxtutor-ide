@@ -242,7 +242,7 @@ teste só, «Watch» (os afectados a cada gravação), e pede ao Co-Dev pelo `co
 provável de um teste instável. Vive na feature `features/testing/` (PR #6, ADR-0006 R2a): `domain/runs.ts`,
 `application/runs-service.ts` (uma corrida de cada vez, também contra as da descoberta), `ui/runs-view.ts`,
 `styles.css`; a lista sintáctica (`list_tests`) fica por baixo como «Tests in the code» e acende-se com os
-resultados dos runners. Sem runners (ou com um backend sem os comandos), o pane fica exactamente como antes. Por fazer: TEST-02 (registo de comandos e snapshots dos artefactos do Playwright/Cypress),
+resultados dos runners. Sem runners (ou com um backend sem os comandos), o pane fica exactamente como antes. O TEST-02 lê os artefactos do Playwright (ADR-0018 G7). Por fazer: os do Cypress,
 a cobertura do Maven e do Gradle (a dos outros runners está feita: ADR-0018 G6) do
 TEST-03 (as latências estão feitas: ADR-0018 G8), `cargo nextest`, `odoo --test-tags`, tags, e o watch pelo watcher de ficheiros do backend (hoje é pelas
 gravações do editor).

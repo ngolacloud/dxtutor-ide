@@ -48,7 +48,7 @@ export interface Counts {
    Espelham `tutor_eval::testrun` (`test_runners`, `test_run`) e `tutor_board::project::testhist`
    (`test_history`), serde camelCase. */
 
-export type RunnerKind = "cargo" | "go" | "pytest" | "unittest" | "vitest" | "jest" | "maven" | "gradle" | "k6";
+export type RunnerKind = "cargo" | "go" | "pytest" | "unittest" | "vitest" | "jest" | "maven" | "gradle" | "k6" | "playwright";
 
 /** Um runner que o projecto tem de facto (`testrun::Runner`); `id` = `<kind>:<pasta>`. */
 export interface Runner {
@@ -65,6 +65,8 @@ export interface Runner {
   benches?: boolean;
   /** os endereços que um script do k6 põe sob carga */
   addresses?: string[];
+  /** as etiquetas (Playwright) ou os marcadores declarados (pytest) por que se escolhem os testes */
+  tags?: string[];
 }
 
 export type CaseStatus = "passed" | "failed" | "skipped";
@@ -79,10 +81,21 @@ export interface CaseResult {
   durationMs: number | null;
   message: string | null;
   output: string | null;
+  /** a linha onde o teste começa, quando o runner a diz */
+  line?: number | null;
+  /** as capturas, os vídeos e os rastos que deixou */
+  artifacts?: Artifact[];
+}
+
+/** Um ficheiro que um teste deixou (`testrun::Artifact`), com o caminho relativo à pasta. */
+export interface Artifact {
+  name: string;
+  path: string;
+  kind: "image" | "video" | "trace" | "other";
 }
 
 /** O que correr (`testrun::Scope`): `changed` com `files` vazio = o que o git vê alterado. */
-export type TestScope = { kind: "all" } | { kind: "case"; name: string } | { kind: "changed"; files: string[] } | { kind: "coverage" } | { kind: "bench" };
+export type TestScope = { kind: "all" } | { kind: "case"; name: string } | { kind: "changed"; files: string[] } | { kind: "coverage" } | { kind: "bench" } | { kind: "tag"; name: string };
 
 /** Um benchmark medido (`testrun::Bench`): tempos em nanossegundos; `change` = % contra a corrida anterior, pela ferramenta. */
 export interface Bench {

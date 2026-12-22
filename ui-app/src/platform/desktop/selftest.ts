@@ -859,6 +859,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const k6 = ROOT + "probe_load.js";
       writeFile(k6, "import http from 'k6/http';\nexport default function () { http.get('http://localhost:9/x'); }\n");
       writeFile(lib, "#[cfg(test)]\nmod tests {\n    #[test]\n    fn probe_ok() {}\n    #[test]\n    fn probe_bad() { assert_eq!(1, 2, \"probe\"); }\n}\n");
+      const pw = ROOT + "probe_e2e/playwright.config.ts", spec = ROOT + "probe_e2e/a.spec.ts";
+      writeFile(pw, "export default {};\n"); writeFile(spec, "import { test } from \"@playwright/test\";\ntest(\"probe @slow\", async () => {});\n");
       flushSave(); await idle();
       const el = () => document.getElementById("pane-test");
       const q = <T extends Element>(sel: string) => el()?.querySelector<T>(sel) ?? null;
@@ -884,9 +886,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const load = [...(el()?.querySelectorAll(".tr-runner") || [])].find(r => (r.textContent || "").includes("probe_load.js"));
         const loadBtns = [...(load?.querySelectorAll<HTMLElement>(".tr-btns button") || [])].map(b => b.dataset.action);
         if (!load || !(loadBtns.length ? loadBtns.join() === "runner-bench" : /k6 is not installed/.test(load.textContent || ""))) throw new Error("k6: " + (load ? load.textContent : "not listed"));
+        // ADR-0018 G7: Playwright is a runner; without its node_modules it says so. The picture command refuses what is not one
+        const e2e = [...(el()?.querySelectorAll(".tr-runner") || [])].find(r => (r.textContent || "").includes("probe_e2e"));
+        if (!/playwright is not installed/.test(e2e?.textContent || "")) throw new Error("playwright: " + (e2e ? e2e.textContent : "not listed"));
+        const refused = await invoke("test_artifact", { root: R.root, path: "probe_e2e/a.spec.ts" }).then(() => "", (e) => String(e));
+        if (!/not a PNG/.test(refused)) throw new Error("test_artifact: " + refused);
         return { detected, ran, ok, bad, single: single && !!one, kept, coverage };
       } finally {
-        delete FS[toml]; delete FS[lib]; delete FS[k6]; flushSave(); await idle();
+        delete FS[toml]; delete FS[lib]; delete FS[k6]; delete FS[pw]; delete FS[spec]; flushSave(); await idle();
       }
     });
     // A5: the Project store through the real Tauri commands and SQLite — create, move one

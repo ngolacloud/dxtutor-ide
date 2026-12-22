@@ -90,3 +90,15 @@ e o que falhou vê-se à primeira. É uma mudança VISUAL aprovada (o markup das
 - **A comparação:** a do criterion é dele (`change/estimates.json`); a do Go e do k6 é com a corrida anterior em memória
   (`RunsState.benches`). Abaixo de 5% (`BENCH_NOISE`) não se pinta.
 - Provado com o `go` real e com o criterion 0.5 real (`-- --ignored real_criterion`, compila-o do registo local); o k6 só pela documentação.
+
+## Playwright, etiquetas e nextest (ADR-0018 G7)
+
+- **O Playwright é um runner** (`playwright:<configuração>`), com o programa do `node_modules` mais próximo dentro da pasta
+  (`tutor_eval::testrun::playwright`). O relatório JSON vai para a pasta temporária; as capturas ficam onde a configuração as põe. O `CI` sai do
+  ambiente: muda as repetições e recusa o servidor que já está de pé.
+- **As capturas vêm pelo `test_artifact`**: só imagens (pelos bytes, não pela extensão), até 10 MB, com as ligações resolvidas e dentro da pasta. Um
+  ficheiro que o relatório ponha fora da pasta não se oferece. Uma corrida nova fecha a captura aberta, porque o ficheiro muda.
+- **O «Watch» salta o Playwright e o k6** (`isUnit`).
+- **As etiquetas** (`Runner.tags`, âmbito `{kind:"tag"}`): as do código no Playwright, as declaradas em `markers` no pytest. O backend só aceita uma que o runner tem.
+- **O nextest** corre em vez do `cargo test` quando a pasta tem `.config/nextest.toml` e o `cargo-nextest` está instalado. Não corre os testes de documentação.
+- Provado com o Playwright 1.66 real (`-- --ignored real_playwright`, sem browser); o nextest e o `pytest -m` só com texto de exemplo e a documentação.

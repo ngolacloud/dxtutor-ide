@@ -32,9 +32,16 @@ function fakeBackend(): void {
           { id: "cargo:.", kind: "cargo", dir: ".", command: "cargo test", available: true, reason: "", coverageMissing: "", benches: true },
           { id: "maven:java", kind: "maven", dir: "java", command: "mvn test", available: false, reason: "mvn is not installed", coverageMissing: "mvn is not installed" },
           { id: "k6:load/api.js", kind: "k6", dir: "load/api.js", command: "k6 run load/api.js", available: true, reason: "", coverageMissing: "-", benches: true, addresses: ["http://localhost:8080"] },
+          { id: "playwright:playwright.config.ts", kind: "playwright", dir: ".", command: "playwright test --config playwright.config.ts", available: true, reason: "", coverageMissing: "-", tags: ["fast", "slow"] },
         ];
+      case "test_artifact":
+        return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
       case "test_run": {
         const scope = args.scope as { kind: string; name?: string };
+        if (String(args.runner).startsWith("playwright:")) {
+          const c = { id: "playwright:e2e/a.spec.ts::pays", name: "pays", suite: "e2e/a.spec.ts", file: "e2e/a.spec.ts", line: 5, status: "failed", durationMs: 40, message: "Expected: 2", output: null, artifacts: [{ name: "screenshot", path: "out/s.png", kind: "image" }, { name: "trace", path: "out/trace.zip", kind: "trace" }] };
+          return { runner: args.runner, kind: "playwright", command: "playwright test", ran: true, ok: false, durationMs: 40, results: [c], output: "", note: "", coverage: null, benches: [] };
+        }
         if (scope.kind === "bench") {
           const k6 = String(args.runner).startsWith("k6:");
           const b = { name: k6 ? "http_req_duration" : "fold/small", suite: k6 ? "load/api.js" : "", ns: k6 ? 12_500_000 : 1.79, low: k6 ? null : 1.7, high: k6 ? null : 1.9, p95: k6 ? 30_000_000 : null, bytes: null, allocs: null, change: k6 ? null : -12.5 };
@@ -82,7 +89,7 @@ test("the Testing pane: real runners, results by suite, failure detail, history 
   await boot(page);
   await page.locator('#activity .act[data-pane="test"]').first().click();
   const pane = page.locator("#pane-test");
-  await expect(pane.locator(".tr-runner")).toHaveCount(3);
+  await expect(pane.locator(".tr-runner")).toHaveCount(4);
   await expect(pane).toContainText("mvn is not installed");
   await expect(pane).toContainText("No runs kept yet");
 
@@ -133,6 +140,15 @@ test("the Testing pane: real runners, results by suite, failure detail, history 
   await expect(pane).toContainText("p95 30 ms");
   expect(await loads()).toBe(1);
   await page.screenshot({ path: test.info().outputPath("g8-benchmarks.png") });
+
+  // ADR-0018 G7: the end-to-end tests by tag, and the screenshot a failure left
+  await pane.locator('[data-action="runner-tag"][data-on^="slow|"]').click();
+  await expect.poll(async () => (await calls(page, "test_run")).at(-1)).toEqual({ root: "/proj", runner: "playwright:playwright.config.ts", scope: { kind: "tag", name: "slow" } });
+  await pane.locator('[data-action="case-select"][data-on^="playwright:"]').click();
+  await pane.locator('[data-action="shot-toggle"]').click();
+  await expect(pane.locator("img.tr-shot")).toBeVisible();
+  expect(await calls(page, "test_artifact")).toEqual([{ root: "/proj", path: "out/s.png" }]);
+  await page.screenshot({ path: test.info().outputPath("g7-playwright.png") });
 
   // «Fix with Co-Dev» sends the failure to the agent
   await pane.locator('[data-action="case-select"][data-on="cargo:.|cargo:lexer::tests::eof"]').click();

@@ -28,6 +28,8 @@ export interface RunnersPort {
   runners(root: string): Promise<Runner[]>;
   run(root: string, runner: string, scope: TestScope): Promise<TestRunReport>;
   history(root: string): Promise<TestHistory>;
+  /** Uma captura de um teste, como URL `data:`. */
+  artifact?(root: string, path: string): Promise<string>;
 }
 
 /** A6: pedir ao Co-Dev (o `codev.ask` partilhado). */
