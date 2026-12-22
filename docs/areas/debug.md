@@ -98,6 +98,14 @@ protótipo».
   Goldens regenerados DE PROPÓSITO: `feed-no-session` (o texto já não diz só «gdb» e ganhou o botão de começar) e
   `pane-no-session`/`pane-breakpoints` (a introdução diz «lldb-dap ou gdb»). Testes: `tests/debug.feed.test.ts`; o passo
   `debug` do auto-teste prova o diário numa sessão DAP real (começou, parou, os passos ligados e o fim).
+- **Um projecto que não compila (relato do dono: «o debug ainda não funciona no meu projecto»).** O F5 compila antes de
+  depurar; quando a compilação falhava, o erro ia só para o pane lateral «Run and Debug» e o assistente de baixo ficava
+  igual — o F5 parecia não fazer nada. Agora o assistente mostra «A compilação falhou», cada erro como uma entrada que abre
+  a linha no editor (`domain/build-errors.ts::parseBuildErrors`: o formato longo e o curto do rustc, o do gcc/clang/go; os
+  avisos e as notas das bibliotecas ficam de fora), a saída do compilador e os próximos passos (pedir ao Co-Dev para
+  corrigir, tentar de novo, limpar). Só a mensagem `buildFailed`/`buildFailedCmd` do motor conta
+  (`splitBuildMessage`). Testes: `tests/debug.build.test.ts`; o passo `debug` do auto-teste parte o `main.rs`, carrega
+  em F5 e exige o erro em `dbgself/src/main.rs:2`, sem sessão.
 
 ### Depurador real da r23 F2a (`features/debug/`, `tutor_eval::dapc`)
 

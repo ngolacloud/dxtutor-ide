@@ -1013,7 +1013,18 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const assistEnd = kinds();
       if (engine !== "gdb" && (!assist.feed.includes("look") || !assist.feed.includes("stop") || assist.next < 4 || assistEnd[assistEnd.length - 1] !== "ok"))
         throw new Error("the debug assistant has no session diary: " + JSON.stringify({ assist, assistEnd }));
-      return { available, engine, stoppedAt, vars, inline, after, assist, assistEnd, ended: /O programa terminou|The program ended/.test(pane()), pane: pane().slice(0, 400) };
+      /* 2026-12-22: um programa que não compila — o F5 pára na compilação e o assistente mostra o erro e o sítio
+         (antes ficava igual e o F5 parecia não fazer nada) */
+      writeFile(ROOT + "dbgself/src/main.rs", "fn main() {\n    let answer: u32 = \"forty\";\n    println!(\"{answer}\");\n}\n");
+      flushSave(); await idle();
+      await startDebug();
+      await wait(() => !!document.querySelector("#pc-dbg .dbg-err"), 60000);
+      const buildFail = { errors: [...document.querySelectorAll("#pc-dbg .dbg-err")].map((e) => e.getAttribute("data-on")), out: !!document.querySelector("#pc-dbg .dbg-feed pre.dbg-out"), session: !!dbgCurrent() };
+      writeFile(ROOT + "dbgself/src/main.rs", "fn main() {\n    let answer = 40 + 2;\n    println!(\"{answer}\");\n}\n");
+      flushSave(); await idle();
+      if (!buildFail.errors.some((e) => /dbgself\/src\/main\.rs:2$/.test(e || "")) || !buildFail.out || buildFail.session)
+        throw new Error("a build that fails does not show in the debug assistant: " + JSON.stringify(buildFail));
+      return { available, engine, stoppedAt, vars, inline, after, assist, assistEnd, buildFail, ended: /O programa terminou|The program ended/.test(pane()), pane: pane().slice(0, 400) };
     });
     // r23 F2 (aceitação do brief): o teste `evicts_least_recently_used` falha no depurador real — «Debug
     // Test…» constrói os testes, depura esse com --exact, pára no panic (Just My Code leva ao frame do

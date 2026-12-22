@@ -6,6 +6,7 @@
    (`domain/feed.ts`): nada inventado. Markup só: sem DOM, sem `window`, textos por chave, nenhum `style=`. */
 
 import { esc } from "../../../core";
+import type { BuildError } from "../domain/build-errors";
 import type { FeedEntry, FeedKind } from "../domain/feed";
 import type { Session } from "../domain/session";
 import { TOOL_KEYS } from "../domain/caps";
@@ -71,5 +72,22 @@ export function assistEnded(t: T, feed: FeedEntry[], o: { now: number; wall: num
   return `<div class="dbg dbg-live"><div class="dbg-feed" id="dbg-feed"><div class="dbg-focus">${esc(t("sessionEnded"))}</div>${feed.map((e) => entry(t, e, clock)).join("")}</div>`
     + `<div class="dbg-side"><div class="dbg-t">${esc(t("next"))}</div>`
     + `<button class="dbg-p" data-action="start">${icon("cont", 13)}<span>${esc(t("startDebug"))}</span></button>`
+    + `<button class="dbg-p" data-action="dbg-feed-clear">${icon("stop", 13)}<span>${esc(t("feedClear"))}</span></button></div></div>`;
+}
+
+/** A compilação do F5 falhou: os erros (cada um abre o sítio no editor), a saída do compilador e o que fazer a
+ *  seguir. Sem isto o assistente ficava igual e o F5 parecia não fazer nada (2026-12-22). */
+export function assistBuildFailed(t: T, head: string, out: string, errs: BuildError[], codev: boolean): string {
+  const list = errs.map((e) => `<button class="df root dbg-err" data-action="open-frame" data-on="${esc(`${e.file}:${e.line}`)}">`
+    + `<span class="dk">${esc(t("kError"))}<i class="notr">${esc(`${e.file.split("/").pop()}:${e.line}`)}</i></span>`
+    + `<div class="notr">${esc(e.msg)}</div></button>`).join("");
+  const n = errs.length;
+  return `<div class="dbg dbg-live"><div class="dbg-feed" id="dbg-feed">`
+    + `<div class="dbg-focus red">${esc(t("buildFailedTitle"))} <span class="notr">${esc(head)}</span></div>`
+    + (n ? `<div class="dbg-note">${esc(t(n === 1 ? "buildErrors1" : "buildErrorsN", { n }))}</div>${list}` : "")
+    + `<pre class="dbg-out notr">${esc(out.trim())}</pre></div>`
+    + `<div class="dbg-side"><div class="dbg-t">${esc(t("next"))}</div>`
+    + (codev ? `<button class="dbg-p ai" data-action="dbg-build-fix">${icon("spark", 13)}<span>${esc(t("buildAskFix"))}</span></button>` : "")
+    + `<button class="dbg-p" data-action="start">${icon("restart", 13)}<span>${esc(t("buildRetry"))}</span><kbd>F5</kbd></button>`
     + `<button class="dbg-p" data-action="dbg-feed-clear">${icon("stop", 13)}<span>${esc(t("feedClear"))}</span></button></div></div>`;
 }
