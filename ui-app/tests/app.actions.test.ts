@@ -104,15 +104,14 @@ describe("despachante partilhado", () => {
 
 describe("moldura do IDE (index.html) — U5a", () => {
   it("não tem handlers inline; os botões chamam a função certa, com o mesmo argumento (window ou registo)", async () => {
-    const w = await bootApp();
+    await bootApp();
     expect(document.querySelectorAll("[onclick],[onchange],[oninput]").length).toBe(0);
-    const W = w as unknown as Record<string, unknown>;
     const calls: string[] = [];
     const spy = (f: string) => (...a: unknown[]) => calls.push(`${f}(${a.map((x) => JSON.stringify(x)).join(",")})`);
-    /* o `refresh` ainda é um nome do window; a navegação de painéis (U7p17) e a paleta (U7p19) saíram dele e trocam-se
-       no registo, que é por onde o despachante da moldura as resolve no acto */
-    W.refresh = spy("refresh");
+    /* a navegação de painéis (U7p17), a paleta (U7p19) e o `refresh` (U7p22) saíram do window e trocam-se no registo,
+       que é por onde o despachante da moldura os resolve no acto */
     const { services } = await import("../src/app/services");
+    services.workspace = { ...services.workspace!, refresh: spy("refresh") as typeof services.workspace.refresh };
     services.shell = { ...services.shell!, toggleSide: spy("toggleSide"), togglePanel: spy("togglePanel"),
       goPane: spy("goPane") as typeof services.shell.goPane, setPanelTab: spy("setPanelTab") as typeof services.shell.setPanelTab };
     const palBefore = services.palette;

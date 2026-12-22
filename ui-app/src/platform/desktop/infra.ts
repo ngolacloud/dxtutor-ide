@@ -5,6 +5,7 @@
    rtConnect/k8sConnect/dxDeploy/VIEW.observe reais são as portas `desktopPorts.stack` e
    `desktopPorts.infra` que os donos consultam (U4h4). */
 
+import { writeFile } from "../../features/workspace";
 import type { ExecResult } from "./context";
 import { setPanelTab, goPane } from "../../features/shell";
 import type { StackDesktop } from "../../features/stack";

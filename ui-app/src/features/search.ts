@@ -137,7 +137,7 @@ function replaceAll(): void {
       window.FS[p].content = c.split(q).join(r);
     }
   });
-  window.refresh();
+  services.workspace!.refresh();
   doSearch();
   toast(n ? txd("replaced", { n }) : "Nada para substituir");
 }

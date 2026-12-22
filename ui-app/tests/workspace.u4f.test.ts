@@ -1,6 +1,6 @@
 // U4f (ADR-0004): workspace (writeFile/resetWorkspace — sem semente, ADR-0006 R1a), LS, save/loadCfg e use/connected.
 import { beforeEach, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, workspaceApi } from "./harness";
 
 let w: Window & Record<string, any>;
 let WSM: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7f)
@@ -11,7 +11,7 @@ beforeEach(async () => {
 });
 
 it("resetWorkspace esvazia o workspace e o stage: a app não traz ficheiros de demonstração", () => {
-  w.writeFile(w.ROOT + "extra.md", "x");
+  workspaceApi().writeFile(w.ROOT + "extra.md", "x");
   w.STAGED.add(w.ROOT + "extra.md");
   WSM.resetWorkspace();
   expect(Object.keys(w.FS)).toEqual([]);
@@ -24,12 +24,12 @@ it("writeFile cria o ficheiro, abre as pastas até ele e emite workspace:changed
   const { bus } = await import("../src/app/bus");
   let n = 0;
   bus.on("workspace:changed", () => n++);
-  w.writeFile(w.ROOT + "novo/dir/a.rs", "fn a() {}");
+  workspaceApi().writeFile(w.ROOT + "novo/dir/a.rs", "fn a() {}");
   expect(w.FS[w.ROOT + "novo/dir/a.rs"]).toEqual({ content: "fn a() {}", orig: null });
   const { workspaceStore } = await import("../src/app/store");
   expect(workspaceStore.openDirs.has(w.ROOT + "novo/dir")).toBe(true);
   expect(workspaceStore.openDirs.has(w.ROOT + "novo")).toBe(true);
-  w.writeFile(w.ROOT + "novo/dir/a.rs", "fn b() {}");
+  workspaceApi().writeFile(w.ROOT + "novo/dir/a.rs", "fn b() {}");
   expect(w.FS[w.ROOT + "novo/dir/a.rs"].content).toBe("fn b() {}");
   expect(n).toBe(2);
 });

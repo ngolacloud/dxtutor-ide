@@ -4,7 +4,7 @@
    tinham `onclick="f(…)"` inline; agora têm `data-action="chrome:f"` (+ `data-on` com o argumento)
    e estas acções chamam a mesma função publicada, no acto. Dissolvem-se quando cada feature for
    dona dos seus botões (U7). */
-import { registerActions, callGlobal } from "./actions";
+import { registerActions } from "./actions";
 import { cycleMode, pickModel, newChat, agCtl, assistantCenter, toggleAgent, openManager } from "../features/codev";
 import { newFile, newFolder, collapseAll } from "../features/explorer";
 import { termClear } from "../features/terminal";
@@ -35,7 +35,7 @@ registerActions({
   "chrome:cycleMode": { click: () => cycleMode() },
   "chrome:toggleNotes": { click: () => toggleNotes() },
   "chrome:pickAgent": { click: () => pickAgent() },
-  "chrome:refresh": { click: () => void callGlobal("refresh", false, true) },
+  "chrome:refresh": { click: () => void services.workspace!.refresh(false, true) },
   "chrome:palette": { click: (c) => services.palette!.open(String(c.on ?? "")) },
   "chrome:goPane": { click: (c) => services.shell!.goPane(String(c.on)) },
   "chrome:agCtl": { click: (c) => agCtl(c.on) },

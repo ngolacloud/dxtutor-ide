@@ -374,7 +374,7 @@ export const confirm = (message: string): boolean => window.confirm(message);
 export const prompt = (message: string, initial = ""): string | null => window.prompt(message, initial);
 
 /* ───── workspace / diagnostics / tests ───── */
-export const shortPath = (p: string): string => window.short(p);
+export const shortPath = (p: string): string => services.workspace!.short(p);
 export const normalizePath = (p: string): string => services.workspace!.norm(p);
 export const fIcon = (p: string): string => services.explorer!.fIcon(p);
 export const fileDiffStat = (a: string | null, b: string): { add: number; del: number } => diffStat(a, b);
@@ -415,7 +415,7 @@ export const getVar = (k: string): string => services.shell!.getVar(k);
 export const setVar = (k: string, v: string): void => services.shell!.setVar(k, v);
 export const note = (m: string): void => noteImpl(m);
 export const badges = (): void => services.shell!.badges();
-export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => window.refresh(...args);
+export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => services.workspace!.refresh(...args);
 export const isDesktop = (): boolean => !!window.__TAURI__;
 export const delegateIsolated = (): ((writes: [string, string][]) => Promise<{ status: string; patch?: string; error?: string }>) | undefined =>
   G.DXR?.delegate;

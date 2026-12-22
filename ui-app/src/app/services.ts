@@ -44,7 +44,7 @@ export interface Services {
   /** as línguas da interface (features/i18n.ts), lidas pela secção Language das Definições (U7h) */
   i18n: Pick<typeof I18n, "LOCALES">;
   /** os caminhos do workspace (features/workspace.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
-  workspace: Pick<typeof Workspace, "norm" | "LF">;
+  workspace: Pick<typeof Workspace, "norm" | "LF" | "writeFile" | "refresh" | "extOf" | "short">;
   /** os separadores (features/tabs.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
   tabs: Pick<typeof Tabs, "miniOff" | "closeTab" | "rerender" | "EACT" | "tabOf" | "openTab" | "openPath" | "show">;
   /** restaurar um checkpoint (features/checkpoint.ts), da ponte do Co-Dev (U7h) */

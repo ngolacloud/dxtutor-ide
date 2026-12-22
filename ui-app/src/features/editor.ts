@@ -76,7 +76,7 @@ function undoRedo(redo: boolean): boolean {
   f.content = r.text; ta.value = syncView(p);
   /* com uma proposta à vista as posições do ficheiro não são as da textarea: o cursor fica onde estava */
   if (!VIEWS.get(p)) { ta.setSelectionRange(Math.min(r.sel[0], ta.value.length), Math.min(r.sel[1], ta.value.length)); revealCaret(ta); }
-  paintEdFull(p); clearTimeout(ta._t); ta._t = setTimeout(() => refresh(true), 180); stPos();
+  paintEdFull(p); clearTimeout(ta._t); ta._t = setTimeout(() => services.workspace!.refresh(true), 180); stPos();
   return true;
 }
 /** põe a linha do cursor à vista (o scroll é o do #ebody: a textarea tem a altura do texto) */
@@ -97,10 +97,10 @@ function renderFileView(t:{path:string},host:HTMLElement){const f=FS[t.path];hos
     else f.content=ta.value;
     editHistory.observe(t.path,f.content,v?{typing:true}:{before:selBefore??undefined,after:[ta.selectionStart,ta.selectionEnd],typing:true});selBefore=null;
     /* bug 8 (RF-S03): the full painter — the base one left out breakpoints, the debugger line, the inline values and diagnostics */
-    paintEdFull(t.path);clearTimeout(ta._t);ta._t=setTimeout(()=>refresh(true),180);};
+    paintEdFull(t.path);clearTimeout(ta._t);ta._t=setTimeout(()=>services.workspace!.refresh(true),180);};
   ta.onkeydown=e=>{
     /* RF-E07: Ctrl+Z right after a Co-Dev block (nothing typed since) puts back the text from before it */
-    if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='z'){e.preventDefault();const prev=codevUndo.take(t.path);if(prev!==null){f.content=prev;ta.value=syncView(t.path);editHistory.observe(t.path,f.content);paintEd(t.path);refresh(true);toast('Desfeito o último bloco do Co-Dev');return;}undoRedo(false);return;}
+    if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='z'){e.preventDefault();const prev=codevUndo.take(t.path);if(prev!==null){f.content=prev;ta.value=syncView(t.path);editHistory.observe(t.path,f.content);paintEd(t.path);services.workspace!.refresh(true);toast('Desfeito o último bloco do Co-Dev');return;}undoRedo(false);return;}
     /* refazer: Ctrl+Shift+Z ou Ctrl+Y (o WebKitGTK não os liga sozinho) */
     if((e.ctrlKey||e.metaKey)&&!e.altKey&&((e.shiftKey&&e.key.toLowerCase()==='z')||(!e.shiftKey&&e.key.toLowerCase()==='y'))){e.preventDefault();undoRedo(true);return;}
     /* Fase 4: snippets e toggle de comentário das extensões VS Code instaladas (feature `ext`). */
@@ -196,7 +196,7 @@ document.addEventListener('scroll',e=>{const sc=e.target as HTMLElement|null;if(
 /** o último ficheiro pintado: quando a gramática do dxtutor (ou o resto de um ficheiro grande) fica pronta, é ele que se repinta */
 let lastPainted:string|null=null;
 const repaintLater=(p:string)=>()=>{if(lastPainted===p&&FS[p]&&$('#ed-hl'))paintEdFull(p);};
-function paintEd(p:string){lastPainted=p;editHistory.observe(p,FS[p].content);const f=FS[p],v=VIEWS.get(p)??null,text=v?v.text:f.content,lines=text.split('\n'),dgReal:Record<number,string>={},ext=extOf(p);services.diagnostics!.diagnostics().forEach(d=>{if(d.p===p&&dgReal[d.line]!=='e')dgReal[d.line]=d.sev;});
+function paintEd(p:string){lastPainted=p;editHistory.observe(p,FS[p].content);const f=FS[p],v=VIEWS.get(p)??null,text=v?v.text:f.content,lines=text.split('\n'),dgReal:Record<number,string>={},ext=services.workspace!.extOf(p);services.diagnostics!.diagnostics().forEach(d=>{if(d.p===p&&dgReal[d.line]!=='e')dgReal[d.line]=d.sev;});
   /* with an overlay, diagnostics follow the real line numbers; proposed lines have none */
   const dg:Record<number,string>={};lines.forEach((_,i)=>{const r=v?v.lines[i]?.real:i+1;if(r&&dgReal[r])dg[i+1]=dgReal[r];});
   const num=(i:number)=>{if(!v)return String(i+1);const m=v.lines[i];return m&&m.kind==='new'?'+':m&&m.real?String(m.real):'';};

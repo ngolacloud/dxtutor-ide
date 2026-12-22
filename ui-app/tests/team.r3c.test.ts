@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, workspaceApi } from "./harness";
 import { deriveScopes, parseTeamJson, teamJson } from "../src/features/team-scopes";
 
 /* ADR-0006, R3c: a equipa e os escopos vêm do projecto; Tasks com os sprints do backlog e sem
@@ -50,7 +50,7 @@ describe("na cadeia real", () => {
 
   it("ao abrir a pasta, os escopos vêm da estrutura dela e o team.json do projecto manda", () => {
     w.DXR = { root: "/proj", projectCmd: (k: string) => (k === "test" ? { cmd: "cargo test" } : null) };
-    w.writeFile(w.ROOT + ".dxtutor/team.json", JSON.stringify({ agents: { qa: { paths: ["e2e/**"], cmds: ["npm run e2e"] } } }));
+    workspaceApi().writeFile(w.ROOT + ".dxtutor/team.json", JSON.stringify({ agents: { qa: { paths: ["e2e/**"], cmds: ["npm run e2e"] } } }));
     open();
     expect(TMod.AGENTS.be.paths).toEqual(expect.arrayContaining(["crates/**", "Cargo.toml"])); // a fixture tem crates/ e um Cargo.toml na raiz
     expect(TMod.AGENTS.be.cmds).toEqual(["cargo test"]);

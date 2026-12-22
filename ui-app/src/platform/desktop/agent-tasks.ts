@@ -3,6 +3,7 @@
    revê o patch num cartão antes de o aplicar. Era a secção «delegação isolada» do bridge.ts,
    verbatim. */
 
+import { writeFile } from "../../features/workspace";
 import type { DelegateResult } from "./types";
 import type { DesktopContext } from "./context";
 import { translator } from "../../app/i18n";

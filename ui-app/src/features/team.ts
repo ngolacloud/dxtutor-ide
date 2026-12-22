@@ -67,7 +67,7 @@ export const AGENTS: Record<string, Agent> = {
 AGENTS.be.max = 8; AGENTS.ops.max = 12;
 agentStore.persona='lead';
 const globRe=(g:string)=>new RegExp('^'+g.split('**').map(s=>s.split('*').map(x=>x.replace(/[.+^${}()|[\]\\]/g,'\\$&')).join('[^/]*')).join('.*')+'$');
-export const inScope=(a:string,p:string)=>AGENTS[a].paths.some(g=>globRe(g).test(short(p)));
+export const inScope=(a:string,p:string)=>AGENTS[a].paths.some(g=>globRe(g).test(services.workspace!.short(p)));
 const canRun=(a:string,cmd:string)=>AGENTS[a].cmds.some(c=>c==='*'||cmd.startsWith(c));
 const ownerOf=(p:string)=>Object.keys(AGENTS).find(k=>k!=='lead'&&inScope(k,p))||'lead';
 export function harnessCheck(p:string){if(!inScope(agentStore.persona,p)){const o=ownerOf(p);throw new Error(mdk('outOfScope',{name:AGENTS[agentStore.persona].n,paths:AGENTS[agentStore.persona].paths.join(', ')||mdk('nothing'),owner:AGENTS[o].n}));}}
@@ -94,7 +94,7 @@ function applyProjectTeam(): void {
 }
 document.addEventListener('dx:workspace', () => applyProjectTeam());
 /** Grava a equipa: com pasta aberta, no projecto (`.dxtutor/team.json`, versionável); sem pasta, no LS. */
-export function saveTeam(){const dxr=(window as unknown as {DXR?:{root?:string|null}}).DXR;if(dxr&&dxr.root){writeFile(ROOT+'.dxtutor/team.json',teamJsonKeeping(AGENTS,FS[ROOT+'.dxtutor/team.json']?.content));return;}LS.set('team3',Object.fromEntries(Object.entries(AGENTS).map(([k,a])=>[k,{paths:a.paths,cmds:a.cmds,model:a.model,max:a.max}])));}
+export function saveTeam(){const dxr=(window as unknown as {DXR?:{root?:string|null}}).DXR;if(dxr&&dxr.root){services.workspace!.writeFile(ROOT+'.dxtutor/team.json',teamJsonKeeping(AGENTS,FS[ROOT+'.dxtutor/team.json']?.content));return;}LS.set('team3',Object.fromEntries(Object.entries(AGENTS).map(([k,a])=>[k,{paths:a.paths,cmds:a.cmds,model:a.model,max:a.max}])));}
 export function loadTeam(){const t=LS.get<Record<string,{paths?:string[];cmds?:string[];model?:string;max?:number}>|null>('team3',null);if(t)Object.keys(AGENTS).forEach(k=>{if(t[k]){(['paths','cmds'] as const).forEach(f=>{if(Array.isArray(t[k][f]))AGENTS[k][f]=t[k][f];});if(t[k].model)AGENTS[k].model=t[k].model;if(t[k].max!=null)AGENTS[k].max=t[k].max;}});}
 export function pickAgent(){services.palette!.open('',{ph:'Com que assistente queres falar?',items:Object.entries(AGENTS).map(([k,a])=>({l:a.n,d:a.d,run:()=>{agentStore.persona=k;agentPill();toast('Assistente: '+a.n);}}))});}
 export function agentPill(){const p=$('#pill-agent');if(p){p.innerHTML=`<span class="pdot" style="background:${AGENTS[agentStore.persona].col}"></span>${AGENTS[agentStore.persona].n}`;}}
@@ -176,7 +176,7 @@ function applyTemplateBase(id: string) {
   if (t.agents) Object.entries(t.agents).forEach(([k, o]) => Object.assign(AGENTS[k], o));
   Object.assign(HARN, { tpl: id, ceiling: t.ceiling, human: t.human.slice(), review: true });
   S.THRESH = t.thresh; S.MODE = t.mode; LS.set('harn5', HARN);
-  saveTeam(); window.save(); updateAgentUI(); writeFile(ROOT + '.dxtutor/harness.toml', harnessToml());
+  saveTeam(); window.save(); updateAgentUI(); services.workspace!.writeFile(ROOT + '.dxtutor/harness.toml', harnessToml());
   toast(`Harness applied: ${t.n}`); log('harness', `template ${id} applied · ceiling ${t.ceiling}`); services.tabs!.rerender('team');
 }
 /* Aplicar um template também acerta o «explain before validating» (mesmo quando a base
@@ -191,7 +191,7 @@ function toggleRight(r: string) {
   const i = HARN.human.indexOf(r);
   if (i < 0) HARN.human.push(r); else HARN.human.splice(i, 1);
   LS.set('harn5', HARN);
-  if (FS[ROOT + '.dxtutor/harness.toml']) writeFile(ROOT + '.dxtutor/harness.toml', harnessToml());
+  if (FS[ROOT + '.dxtutor/harness.toml']) services.workspace!.writeFile(ROOT + '.dxtutor/harness.toml', harnessToml());
   services.tabs!.rerender('team');
 }
 function authorship() {
@@ -240,12 +240,11 @@ function teamView(t: unknown, host: HTMLElement): void {
 }
 const RV = window as unknown as {
   GIT: { trees: Record<string, Record<string, string>> };
-  extOf: (p: string) => string; short: (p: string) => string;
 };
 /** A revisão de uma issue: o diff do ramo contra o develop, com «Validate and merge». */
 function reviewView(t: Tab, host: HTMLElement): void {
   const it = services.board!.BL.issues.find((i) => i.id === t.issue), GIT = RV.GIT, tr = it && GIT.trees[it.branch as string], dv = GIT.trees.develop, files = tr ? Object.keys(tr).filter((p) => tr[p] !== dv[p]) : [];
-  host.innerHTML = `<div class="diff"><div class="diff-h"><b style="color:var(--fg)" class="notr">${it ? esc(it.id + ' · ' + it.title) : ''}</b><span class="tag notr">${it ? esc(it.branch || '') : ''} → develop</span><span class="sp" style="flex:1"></span>${it && it.stage === 'func' ? `<button class="mini pri" data-action="team:approve" data-on="${esc(it.id)}">${msg("validateAndMerge")}</button><button class="mini" data-action="team:reject" data-on="${esc(it.id)}">${msg("reject")}</button>` : ''}</div>${files.length ? files.map((p) => { const d = diffLines(dv[p] || '', (tr as Record<string, string>)[p]), ext = RV.extOf(p); return `<div class="diff-h" style="padding-top:14px"><b style="color:var(--accent-hover)">${esc(RV.short(p))}</b><span style="color:var(--green)">+${d.filter((x) => x[0] === '+').length}</span><span style="color:var(--red)">−${d.filter((x) => x[0] === '-').length}</span></div>` + d.map((x) => `<div class="dl ${x[0] === '+' ? 'add' : x[0] === '-' ? 'del' : ''}"><span class="n">${x[2]}</span><span class="n">${x[3]}</span><span class="s">${x[0]}</span><span>${hlLine(x[1], ext) || ' '}</span></div>`).join(''); }).join('') : '<div class="sec-empty">Nothing to review: the branch was already merged or has no changes.</div>'}</div>`;
+  host.innerHTML = `<div class="diff"><div class="diff-h"><b style="color:var(--fg)" class="notr">${it ? esc(it.id + ' · ' + it.title) : ''}</b><span class="tag notr">${it ? esc(it.branch || '') : ''} → develop</span><span class="sp" style="flex:1"></span>${it && it.stage === 'func' ? `<button class="mini pri" data-action="team:approve" data-on="${esc(it.id)}">${msg("validateAndMerge")}</button><button class="mini" data-action="team:reject" data-on="${esc(it.id)}">${msg("reject")}</button>` : ''}</div>${files.length ? files.map((p) => { const d = diffLines(dv[p] || '', (tr as Record<string, string>)[p]), ext = services.workspace!.extOf(p); return `<div class="diff-h" style="padding-top:14px"><b style="color:var(--accent-hover)">${esc(services.workspace!.short(p))}</b><span style="color:var(--green)">+${d.filter((x) => x[0] === '+').length}</span><span style="color:var(--red)">−${d.filter((x) => x[0] === '-').length}</span></div>` + d.map((x) => `<div class="dl ${x[0] === '+' ? 'add' : x[0] === '-' ? 'del' : ''}"><span class="n">${x[2]}</span><span class="n">${x[3]}</span><span class="s">${x[0]}</span><span>${hlLine(x[1], ext) || ' '}</span></div>`).join(''); }).join('') : '<div class="sec-empty">Nothing to review: the branch was already merged or has no changes.</div>'}</div>`;
 }
 VIEW.team = teamView;
 VIEW.review = reviewView;

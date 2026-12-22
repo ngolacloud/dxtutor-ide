@@ -410,7 +410,7 @@ A9_ALLOW="
   features/scm/infrastructure/legacy-bridge.ts features/studio.ts
   features/terminal.ts
   features/testing/infrastructure/legacy-bridge.ts features/visualizer.ts
-  features/visualizer/infrastructure/legacy-bridge.ts features/workspace.ts pair.ts
+  features/visualizer/infrastructure/legacy-bridge.ts pair.ts
   platform/desktop/context.ts platform/desktop/selftest.ts
 "
 # publica = `Object.assign(window, …)`, `window.X = …`, uma superfície `publish({ … })` (as pontes das features fazem

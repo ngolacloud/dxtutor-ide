@@ -11,6 +11,7 @@
    OPEN, cur, VIEW, MENUS, CMD, $, tabOf) e re-atribui as globais function-declaradas
    via binding do window (refresh, promptHTML, window.run, …). As
    declarações em `declare global` abaixo são esse contrato, tipado. */
+import { refresh, writeFile } from "./features/workspace";
 import type { Invoker } from "./platform/tauri/core";
 import { pairClient } from "./platform/tauri/pair";
 import { shellClient } from "./platform/tauri/shell";
@@ -120,8 +121,6 @@ declare global {
   const CMD: CmdEntry[];
   const $: (s: string) => HTMLElement | null;
   // Helpers do monólito (app.ts) publicados no window, usados por nome livre pelas features-folha.
-  const short: (p: string) => string;
-  const extOf: (p: string) => string;
   var connected: () => string[];
   // `ask` (dono = features/codev.ts): porta de aprovação humana — lido por nome livre
   // pela feature `checkpoint` (gfAsk) e por v5.ts/board.ts. `v`/`pri` são polimórficos
@@ -145,9 +144,7 @@ declare global {
   const RP: Record<string, () => void>;
   var PANE: string;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
-  var refresh: (fromEd?: boolean, force?: boolean) => unknown;
   var promptHTML: () => string;
-  var writeFile: (p: string, content: string) => void;
   var toast: (m: string) => void;
   var run: (raw?: string) => unknown;
   var PAIR: PairState;

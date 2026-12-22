@@ -23,7 +23,7 @@ import { loadSD, openStudio, setDrift } from "../features/studio";
 import { openBoard, genBacklog } from "../features/board";
 import { closePal, palDraw, palRun, PITEMS, palState } from "../features/palette";
 import { loadCfg } from "./store/config";
-import { resetWorkspace } from "../features/workspace";
+import { resetWorkspace, refresh } from "../features/workspace";
 import { buildActivity } from "../features/shell";
 import { openSettings, runLabel, assistantCenter, newChat } from "../features/codev";
 import { layoutStore, editorStore } from "./store";
