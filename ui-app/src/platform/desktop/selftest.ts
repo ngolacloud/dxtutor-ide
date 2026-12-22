@@ -1287,6 +1287,15 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       flushSave(); await idle();
       try {
         const r1 = await op.pipeline(root, dir, null);
+        /* without OpenTofu or Terraform on the PATH there is no plan to follow: what is left to prove is that the
+           pipeline says so, blocks, and offers nothing to apply */
+        const tool = (await sh("sh", ["-c", "command -v tofu || command -v terraform || true"])).stdout.trim();
+        if (!tool) {
+          const none = await op.applyCommand(root, dir, r1.id).then(() => "offered", (e) => String(e));
+          if (!r1.blocked || !r1.blockers.includes("init") || r1.stages.length || r1.id || !/OpenTofu/.test(r1.notes) || !none.includes("not a plan id"))
+            throw new Error("iac without a tool: " + JSON.stringify({ r1, none }));
+          return { skipped: "no OpenTofu or Terraform on the PATH (the pipeline says so, and offers no apply)" };
+        }
         const statuses = Object.fromEntries(r1.stages.map((s) => [s.id, s.status]));
         const hints = r1.stages.filter((s) => s.status === "not_installed").every((s) => !!s.hint);
         const a1 = await op.applyCommand(root, dir, r1.id);
@@ -2263,6 +2272,21 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   });
   /* Fase 9b: a captura de uma região da pré-visualização chega ao compositor como PNG — desenhada pela UI por cima de
      uma página com um bloco vermelho num fundo azul; a imagem descodifica-se e mede-se (tamanho e cor no centro). */
+  /* the photograph is WebKitGTK's (Linux). Elsewhere the app must not offer it: no button on a loaded page, no `look`
+     for the Co-Dev, and the command refuses — then there is nothing to photograph */
+  const noCapture = async (port: number): Promise<{ skipped: string } | null> => {
+    if (R.info.os === "linux") return null;
+    const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+    if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
+    const t0 = Date.now();
+    while (!document.querySelector("#pv-layer iframe") && Date.now() - t0 < 15000) await new Promise(r => setTimeout(r, 100));
+    const seen = {
+      frame: !!document.querySelector("#pv-layer iframe"), button: !!document.querySelector(".pv-bar .pv-shot"), look: !!services.preview.look,
+      command: await inv("preview_snapshot", { region: { x: 0, y: 0, width: 10, height: 10 }, viewport: 100 }).then(() => "answered", (e) => String(e)),
+    };
+    if (!seen.frame || seen.button || seen.look || seen.command !== "PREVIEW_SNAPSHOT_UNSUPPORTED") throw new Error(`the capture off Linux: ${JSON.stringify(seen)}`);
+    return { skipped: `the webview is not photographed on ${R.info.os} (no button, no look, the command refuses)` };
+  };
   await step("previewShot", async () => {
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
     const port = 49000 + Math.floor(Math.random() * 2000);
@@ -2293,6 +2317,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     try {
       if (up.code !== 0) throw new Error("the test server did not start");
       const { editorStore } = await import("../../app/store/editor");
+      const none = await noCapture(port).finally(() => { if (R.info.os !== "linux") id = editorStore.currentTabId; });
+      if (none) return none;
       if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
       id = editorStore.currentTabId;
       const shot = () => document.querySelector<HTMLButtonElement>(".pv-bar .pv-shot");
@@ -2340,6 +2366,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      uma porta sem servidor diz porquê; o comando da resposta está registado (nada espera por um pedido inventado) */
   await step("previewAgent", async () => {
     const look = services.preview?.look;
+    if (R.info.os !== "linux") {
+      if (look) throw new Error(`services.preview.look is offered on ${R.info.os}, where nothing photographs the page`);
+      return { skipped: `the webview is not photographed on ${R.info.os} (previewShot checks what is offered)` };
+    }
     if (!look) throw new Error("services.preview.look is missing on Linux");
     const port = 51000 + Math.floor(Math.random() * 2000);
     const page = `<!doctype html><title>agent</title><style>html,body{margin:0;background:rgb(0,0,255)}#red{position:absolute;left:0;top:0;width:160px;height:100px;background:rgb(255,0,0)}</style><body><div id="red"></div>`;
