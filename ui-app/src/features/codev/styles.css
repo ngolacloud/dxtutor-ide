@@ -124,6 +124,10 @@
   /* agente v2 (ADR-0003): razão da aprovação, raciocínio resumido e notas do turno */
   .tool .why{flex-basis:100%;color:var(--fg-muted);font-family:inherit;white-space:normal;overflow-wrap:anywhere;min-width:0}
   .tool .why.bad{color:var(--red)}
+  /* an error the agent gets back and corrects: quiet, one line, opened with a click */
+  .tool.quiet .tn{color:var(--fg-muted)}.tool .qmark{color:var(--fg-dim)}
+  .tool .why.quiet{color:var(--fg-dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+  .tool .why.quiet.open{white-space:normal;color:var(--fg-muted)}
   .tool .tprog{color:var(--fg-dim)}.tool .tprog.done{color:var(--fg-muted)}
   .agent-reason{font-size:12px;color:var(--fg-muted);margin:2px 0 6px}
   .agent-reason summary{cursor:pointer;user-select:none}
