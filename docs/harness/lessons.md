@@ -417,3 +417,14 @@ modelo tem um limite (3 min). Qualquer passo que não acabe em 10 min falha (`ST
 
 **Verifica-se:** `denied` no resultado do `llmLoop` e do `llmStreamTools`; para ver onde uma corrida está,
 `DXTUTOR_SELFTEST_PROGRESS=ficheiro`.
+
+## L31 — No macOS, com o ecrã bloqueado, a página da app pára ao fim de uns 10 s
+
+**Aconteceu:** na noite de 2026-12-22 os auto-testes de várias sessões ficavam presos em passos ao acaso, sem relatório.
+O ecrã estava bloqueado: o WebKit suspende a página de uma janela que ninguém vê. Uma corrida de menos de 10 s
+passava, uma maior nunca acabava, e parecia um defeito do passo.
+
+**Regra:** a janela do auto-teste (`DXTUTOR_SELFTEST`) desliga essa suspensão (`background_throttling`, macOS 14+). A
+app da pessoa mantém o comportamento do sistema.
+
+**Verifica-se:** com o ecrã bloqueado, uma corrida de mais de 10 s acaba e escreve o relatório.
