@@ -1303,6 +1303,19 @@ fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_
     assert_eq!(gate(&edit), Verdict::Allow);
     // working on it: project.next only reads (nothing more to ask)
     assert_eq!(gate(&next_call), Verdict::Allow);
+    // answered (finish_issue): until the turn ends the board still shows it In progress, so project.next would give
+    // it back — a loop the model never leaves. Refused instead, with what to do: end the turn in words
+    *s.flow.finished.lock().unwrap() = Some(serde_json::json!({"criteria": []}));
+    for call in [&next_call, &start_call(&k)] {
+        match gate(call) {
+            Verdict::Deny { reason } => assert!(
+                reason.contains(&format!("{k} is done for this turn"))
+                    && reason.contains("end your turn with a written answer"),
+                "{reason}"
+            ),
+            v => panic!("{v:?}"),
+        }
+    }
 }
 
 #[test]
