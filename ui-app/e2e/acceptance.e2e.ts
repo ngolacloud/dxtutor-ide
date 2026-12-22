@@ -161,6 +161,12 @@ async function setField(page: Page, field: string, value: string): Promise<void>
   await el.dispatchEvent("change");
 }
 
+/** Opens a folded section of the issue panel (they start with a one-line summary). */
+async function openSection(page: Page, id: string): Promise<void> {
+  const s = page.locator(`.pj-issue details[data-sec="${id}"]`);
+  if (!(await s.evaluate((d) => (d as HTMLDetailsElement).open))) await s.locator("> summary").click();
+}
+
 test("RF acceptance: a story becomes Ready, goes to Co-Dev with the template, and the change is reviewed in the editor", async ({ page }) => {
   await boot(page);
   await page.locator('#activity .act[title="Project"]').click();
@@ -171,8 +177,8 @@ test("RF acceptance: a story becomes Ready, goes to Co-Dev with the template, an
   await expect(page.locator(".pj-issue")).toBeVisible();
 
   // 1. without criteria and scope the story is not Ready: what is missing, and no Co-Dev
-  await expect(page.locator(".pj-missing")).toContainText("critérios de aceitação");
-  await expect(page.locator(".pj-missing")).toContainText("âmbito de ficheiros");
+  await expect(page.locator(".pj-missing")).toContainText(/acceptance criterion|critério de aceitação/);
+  await expect(page.locator(".pj-missing")).toContainText(/files Co-Dev may change|ficheiros que o Co-Dev pode mudar/);
   await expect(page.locator('.pj-issue [data-action="pj-work"]')).toBeDisabled();
   await page.locator('.pj-issue [data-action="pj-ready"]').check();
   await expect.poll(async () => (await calls(page, "project_apply")).some((a) => (a.op as { ready?: boolean }).ready === true)).toBe(true);
@@ -192,6 +198,7 @@ test("RF acceptance: a story becomes Ready, goes to Co-Dev with the template, an
   await page.screenshot({ path: test.info().outputPath("f7-ready.png") });
 
   // 3. «View prompt»: the exact text, with the architect's rules, and its tokens
+  await openSection(page, "codev");
   await page.locator('.pj-issue [data-action="pj-prompt"]').click();
   await expect(page.locator(".pj-prompt")).toContainText("≈ 123 tokens");
   await expect(page.locator(".pj-prompt-text")).toContainText("Restrições do arquitecto");

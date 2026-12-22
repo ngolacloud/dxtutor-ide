@@ -113,6 +113,6 @@ export function requirementsBlock(st: ProjectState, i: Issue): string {
         .join(" ")
     : `<span class="pj-dim">${esc(t("issueNone"))}</span>`;
   const options = s && s.exists ? `<datalist id="pj-req-ids">${specIds(s).map((id) => `<option value="${esc(id)}">${esc(titleOf(id))}</option>`).join("")}</datalist>` : "";
-  return `<div class="pj-sec"><span>${esc(t("issueSection"))}</span></div><div class="pj-dim">${esc(t("issueHint"))}</div><div class="pj-reqs">${chips}</div>
+  return `<div class="pj-sub">${esc(t("issueSection"))}</div><p class="pj-hint">${esc(t("issueHint"))}</p><div class="pj-reqs">${chips}</div>
     <input class="pj-input" list="pj-req-ids" placeholder="${esc(t("issueAdd"))}" data-action="pj-req-add">${options}`;
 }

@@ -10,7 +10,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 16 acções
+- [Project](#project) — 17 acções
 - [Testes](#testes) — 2 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
@@ -1303,15 +1303,16 @@ Cria as issues dos componentes planeados no Studio (o ADR, um serviço, aplicaç
 
 O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatórios) na base SQLite da app desktop. O método do quadro (Kanban, Scrum, XP, Scrum + XP) muda as regras, e o Co-Dev segue-as. Na vista «Planning», cada sprint diz quantos Co-Devs a trabalham ao mesmo tempo e mostra o plano paralelo: que issue cada Co-Dev faz, por que ordem, e porque é que nenhum par mexe nos mesmos ficheiros ao mesmo tempo. Guarda também os dados da porta de integração: as verificações obrigatórias do projecto e a aprovação funcional de cada issue. Na vista «Spec», a especificação da pasta (`docs/spec`, `docs/adr`) com os problemas que as regras encontram e as issues que implementam cada requisito; no painel da issue, os requisitos que ela implementa. Na vista «Reports», os gráficos da sprint lêem o âmbito e as estimativas como eram em cada dia, e o painel «Insights» diz ao gestor o que o histórico mostra: se a sprint acaba, o que mudou desde o início, quanto do compromisso se cumpre, o que está parado ou bloqueado, quanto custa e quanto se refaz.
 
-<sub>Código: `crates/tutor-board/src/project/methods.rs`, `crates/tutor-board/src/project/mod.rs (move_check, capacity_rule, tdd_gap)`, `crates/tutor-agent/src/issue_prompt.rs (methodology_block)`, `src-tauri/src/codev_agent.rs (start_work, tdd_observe)`, `crates/tutor-board/src/project/plan.rs`, `src-tauri/src/board.rs (project_sprint_plan, project_method_preview, project_reports, project_spec)`, `crates/tutor-board/src/project/spec.rs (view)`, `ui-app/src/features/project/domain/spec.ts`, `ui-app/src/features/project/ui/spec-view.ts`, `crates/tutor-board/src/project/reports.rs`, `crates/tutor-board/src/project/insights.rs`, `ui-app/src/features/project/domain/plan.ts`, `ui-app/src/features/project/ui/plan-view.ts`, `ui-app/src/features/project/ui/reports-view.ts`, `ui-app/src/features/project/domain/gate.ts`, `src-tauri/src/roles.rs (functional_check)` · revisto em 2026-11-26</sub>
+<sub>Código: `crates/tutor-board/src/project/methods.rs`, `crates/tutor-board/src/project/mod.rs (move_check, capacity_rule, tdd_gap)`, `crates/tutor-agent/src/issue_prompt.rs (methodology_block)`, `src-tauri/src/codev_agent.rs (start_work, tdd_observe)`, `crates/tutor-board/src/project/plan.rs`, `src-tauri/src/board.rs (project_sprint_plan, project_method_preview, project_reports, project_spec)`, `crates/tutor-board/src/project/spec.rs (view)`, `ui-app/src/features/project/domain/spec.ts`, `ui-app/src/features/project/ui/spec-view.ts`, `crates/tutor-board/src/project/reports.rs`, `crates/tutor-board/src/project/insights.rs`, `ui-app/src/features/project/domain/plan.ts`, `ui-app/src/features/project/ui/plan-view.ts`, `ui-app/src/features/project/ui/reports-view.ts`, `ui-app/src/features/project/domain/gate.ts`, `ui-app/src/features/project/domain/criteria.ts`, `ui-app/src/features/project/ui/issue-view.ts`, `src-tauri/src/roles.rs (functional_check)` · revisto em 2026-12-22</sub>
 
 | Acção | Onde |
 |---|---|
+| [Ler uma issue no painel](#ler-uma-issue-no-painel) | Project › clicar num cartão ou numa linha |
 | [Escolher o método](#escolher-o-metodo) | Project › Settings › cartões «Method» |
-| [Definition of Ready do projecto, por issue](#definition-of-ready-do-projecto-por-issue) | Project › painel da issue › secção «Definition of Ready» |
+| [Definition of Ready do projecto, por issue](#definition-of-ready-do-projecto-por-issue) | Project › painel da issue › secção «Ready to start» |
 | [Capacidade da sprint](#capacidade-da-sprint) | Project › Planning › «Add to …» e o cartão da sprint · Project › Backlog › a selecção da sprint |
 | [Mover uma issue (regras do método)](#mover-uma-issue-regras-do-metodo) | Project › Board (arrastar o cartão) · Project › painel da issue › botões de estado |
-| [Componente do Studio na issue](#componente-do-studio-na-issue) | Project › painel da issue › campo «Component» |
+| [Componente do Studio na issue](#componente-do-studio-na-issue) | Project › painel da issue › secção «Properties», campo «Component» |
 | [Trabalhar com o Co-Dev no método](#trabalhar-com-o-co-dev-no-metodo) | Project › painel da issue › «Work on it with Co-Dev» |
 | [Co-Devs da sprint](#co-devs-da-sprint) | Project › Planning › cartão da sprint, campo «Co-Devs» |
 | [Plano paralelo](#plano-paralelo) | Project › Planning › cartão da sprint, botão «Parallel plan» |
@@ -1320,9 +1321,38 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 | [Verificações obrigatórias](#verificacoes-obrigatorias) | Project › Settings › «Mandatory checks» |
 | [Co-Dev guiado (porta guiada)](#co-dev-guiado-porta-guiada) | Project › Settings › «Co-Dev guided» |
 | [Ver a especificação (vista «Spec»)](#ver-a-especificacao-vista-spec) | Project › Spec |
-| [Ligar uma issue a requisitos](#ligar-uma-issue-a-requisitos) | Project › painel da issue › «Requirements» |
+| [Ligar uma issue a requisitos](#ligar-uma-issue-a-requisitos) | Project › painel da issue › secção «Story and scope», «Requirements» |
 | [Ver o processo da issue](#ver-o-processo-da-issue) | Project › painel da issue › secção «Process» |
-| [Aprovação funcional](#aprovacao-funcional) | Project › painel da issue › secção «Functional approval» |
+| [Aprovação funcional](#aprovacao-funcional) | Project › painel da issue › secção «Review and approval» |
+
+### Ler uma issue no painel
+
+**Onde:** Project › clicar num cartão ou numa linha
+
+O painel abre ao lado do quadro, que continua utilizável: sem espaço para as cinco colunas, elas passam a uma lista, uma por baixo da outra. No topo estão o estado, o título e o passo seguinte. Depois vêm a descrição e os critérios de aceitação, cada um com a resposta do Co-Dev e a prova. O resto está recolhido, com um resumo de uma linha.
+
+**Como usar**
+
+1. Clica num cartão do quadro ou numa linha do backlog.
+2. Num critério, carrega em «Co-Dev's proof» para ver a prova.
+3. Carrega no título de uma secção para a abrir ou fechar.
+4. Fecha o painel no X para voltares ao quadro inteiro.
+
+**Fluxo (por dentro)**
+
+1. A resposta do Co-Dev (`criteriaReport`) junta-se ao critério com o mesmo texto (`domain/criteria.ts`), nunca pela posição: um critério mudado depois da resposta aparece sem ela, e a resposta antiga fica em «Answers to earlier criteria».
+2. O que falta para a issue estar pronta vem do Rust (`readiness`); o painel escreve cada item na língua da interface.
+
+**Dicas**
+
+- As secções ficam como as deixaste enquanto a issue estiver aberta.
+- Um critério por cumprir mostra logo a prova.
+
+**Limites**
+
+- Com o separador muito estreito, o painel ocupa-o todo: fecha-o para voltares ao quadro.
+
+<sub>Cobre: `pj-card`, `pj-open`, `pj-close`, `pj-crit`</sub>
 
 ### Escolher o método
 
@@ -1354,7 +1384,7 @@ Escolhe Kanban, Scrum, XP ou Scrum + XP. Cada cartão diz as regras do método; 
 
 ### Definition of Ready do projecto, por issue
 
-**Onde:** Project › painel da issue › secção «Definition of Ready»
+**Onde:** Project › painel da issue › secção «Ready to start»
 
 Os itens da Definition of Ready que o projecto escreveu nas definições aparecem em cada issue com uma caixa a marcar, como os da Definition of Done. Fazem parte do «Ready»: sem eles marcados a issue não fica Ready nem sai de To Do (Scrum e XP), e o Co-Dev não trabalha nela.
 
@@ -1362,7 +1392,7 @@ Os itens da Definition of Ready que o projecto escreveu nas definições aparece
 
 1. Abre a issue.
 2. Marca cada item da Definition of Ready que a issue já cumpre.
-3. Marca «Ready to start» quando a lista de «Missing for Ready» ficar vazia.
+3. Marca «A person approves the start» quando a lista «Still missing» ficar vazia.
 
 **Fluxo (por dentro)**
 
@@ -1426,7 +1456,7 @@ Cada mudança de coluna passa pelas regras do método: um passo de cada vez, lim
 
 ### Componente do Studio na issue
 
-**Onde:** Project › painel da issue › campo «Component»
+**Onde:** Project › painel da issue › secção «Properties», campo «Component»
 
 Diz a que componente do desenho (Studio de arquitectura) a issue pertence. O backlog gerado a partir do Studio preenche-o; podes mudá-lo no painel da issue. O Co-Dev recebe-o no prompt, com o ramo, o épico e os ficheiros, e a pesquisa do quadro também o encontra.
 
@@ -1667,7 +1697,7 @@ Mostra a especificação da pasta aberta tal como o backend a lê: quantos requi
 
 ### Ligar uma issue a requisitos
 
-**Onde:** Project › painel da issue › «Requirements»
+**Onde:** Project › painel da issue › secção «Story and scope», «Requirements»
 
 Diz que requisitos da especificação a issue implementa. Contam os que ligas aqui e os que o título, a história, a descrição ou os critérios nomeiam (`RF-3`, `RN-1`…). Um id que a especificação não tem aparece a vermelho. A revisão de integração usa esta lista para confirmar que a especificação acompanhou a mudança, e o revisor recebe os critérios desses requisitos.
 
@@ -1696,7 +1726,7 @@ Mostra onde a issue está no percurso requisitos → arquitectura → implementa
 
 **Como usar**
 
-1. Abre uma issue no Project: a secção «Process» aparece por baixo de «Requirements».
+1. Abre uma issue no Project: a secção «Process» aparece por baixo dos critérios: a barra diz o estado dos seis passos e a frase diz qual é o próximo; «See each step» mostra tudo.
 2. A faixa de cima diz o estado de cada passo e o próximo por fazer; por baixo, cada passo com o que o compõe (verde: bom; vermelho: a corrigir ou decidir).
 3. «⟳» lê outra vez (depois de uma revisão, de um commit ou de mudar a especificação).
 
@@ -1714,7 +1744,7 @@ Mostra onde a issue está no percurso requisitos → arquitectura → implementa
 
 ### Aprovação funcional
 
-**Onde:** Project › painel da issue › secção «Functional approval»
+**Onde:** Project › painel da issue › secção «Review and approval»
 
 O responsável pela issue regista que ela faz o que os critérios de aceitação pedem. Fica na issue quem aprovou, quando e a nota, e vai para o registo de auditoria. É a terceira condição da porta de integração: uma mudança só é integrada quando todas as verificações obrigatórias passam no commit actual, o revisor Co-Dev confirma os critérios e o responsável registou a aprovação funcional.
 

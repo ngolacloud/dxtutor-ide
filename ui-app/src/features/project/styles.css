@@ -1,13 +1,13 @@
 /* estilos da feature project — saíram do styles.css por dono (ADR-0004, U6a); a ordem entre ficheiros está em src/app/styles.ts */
   /* Project: Kanban, Scrum, XP or Scrum + XP (docs/v2/UI-AUDIT.md item 5, phase A5) */
-  .pj{display:flex;position:relative;height:100%;min-height:0;font-family:var(--font-ui);color:var(--fg)}
+  .pj{container:pj/inline-size;display:flex;height:100%;min-height:0;font-family:var(--font-ui);color:var(--fg)}
   .pj-main{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
   .pj-body{flex:1;overflow:auto;padding:0 20px 24px}
   .pj-head{display:flex;align-items:flex-start;gap:14px;padding:16px 20px 8px}
   .pj-head-l{flex:1;min-width:0}.pj-h1{font-size:15px;font-weight:600;color:var(--fg-bright)}
   .pj-goal{color:var(--fg);font-size:12.5px;margin:2px 0}.pj-dim{color:var(--fg-muted);font-size:12px}
   .pj-method{border:1px solid var(--border-strong);border-radius:6px;padding:2px 8px;font-size:11.5px;color:var(--fg-bright)}
-  .pj-nav{display:flex;gap:2px;padding:0 16px;border-bottom:1px solid var(--border);margin-bottom:10px}
+  .pj-nav{display:flex;flex-wrap:wrap;gap:2px;padding:0 16px;border-bottom:1px solid var(--border);margin-bottom:10px}
   .pj-tab{background:none;border:0;border-bottom:2px solid transparent;color:var(--fg-muted);padding:7px 10px;font:12.5px var(--font-ui);cursor:pointer}
   .pj-tab.on{color:var(--fg-bright);border-bottom-color:var(--accent)}.pj-tab:hover{color:var(--fg-bright)}
   .pj-count{background:var(--accent);color:#fff;border-radius:8px;padding:0 6px;font-size:10.5px}
@@ -28,7 +28,7 @@
   .pj-col{min-height:64px;background:var(--bg-panel);border:1px solid var(--border);border-radius:0 0 8px 8px;padding:6px;display:flex;flex-direction:column;gap:6px}
   .pj-col.drop{border-color:var(--accent);background:var(--accent-soft)}
   .pj-card{background:var(--bg-elevated);border:1px solid var(--border-strong);border-left:3px solid var(--blue);border-radius:7px;padding:7px 8px;cursor:pointer}
-  .pj-card:hover{border-color:var(--accent)}.pj-card.k-bug{border-left-color:var(--red)}.pj-card.k-task{border-left-color:var(--cyan)}.pj-card.k-spike{border-left-color:var(--purple)}
+  .pj-card:hover,.pj-card.sel{border-color:var(--accent)}.pj-card.sel{box-shadow:0 0 0 1px var(--accent)}.pj-card.k-bug{border-left-color:var(--red)}.pj-card.k-task{border-left-color:var(--cyan)}.pj-card.k-spike{border-left-color:var(--purple)}
   .pj-card.blocked{opacity:.85;box-shadow:inset 0 0 0 1px var(--red)}.pj-card.expedite{box-shadow:inset 0 0 0 1px var(--yellow)}
   .pj-card-top,.pj-card-foot{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--fg-muted)}
   .pj-title{font-size:12.5px;color:var(--fg-bright);margin:4px 0 6px;line-height:1.35}
@@ -48,14 +48,7 @@
   .pj-state{font-size:11px;color:var(--fg-muted)}.pj-state.on{color:var(--fg-bright);font-weight:600}
   .pj-card-box{background:var(--bg-panel);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px}.pj-card-box.accent{border-color:var(--accent)}
   .pj-form{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.pj-form label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--fg-muted)}.pj-form label.wide{flex-basis:100%}.pj-form label.pj-check>span:first-child{display:flex;align-items:center;gap:6px;color:var(--fg)}
-  .pj-issue{position:absolute;top:0;right:0;bottom:0;width:420px;border-left:1px solid var(--border-strong);overflow:auto;padding:12px 16px 24px;background:var(--bg-side);box-shadow:var(--sh-pop);box-sizing:border-box}
-  .pj-issue .pj-input,.pj-issue .pj-select{width:100%;box-sizing:border-box}
-  .pj-issue-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}.pj-issue-title{width:100%;font-size:14px;font-weight:600}
-  .pj-move{display:flex;align-items:center;gap:8px;margin:10px 0}
-  .pj-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pj-grid2 label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--fg-muted)}
-  .pj-desc{width:100%;min-height:70px;resize:vertical}
-  .pj-check{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:3px 0}.pj-check span{flex:1}
-  .pj-li{font-size:12px;padding:2px 0}.pj-dev{display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-size:12px}
+  .pj-li{font-size:12px;padding:2px 0}
   .pj-act{font-size:12px;padding:4px 0;border-bottom:1px solid var(--border)}
   .pj .ok{color:var(--green)}.pj .bad{color:var(--red)}
   .pj-reports{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
@@ -72,9 +65,7 @@
   .pj-rel{display:grid;grid-template-columns:90px 1fr 1.4fr 24px;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:12.5px}
   .pj-relbar{height:8px;border-radius:4px;background:var(--bg-hover);overflow:hidden}.pj-relfill{height:100%;background:var(--accent)}
   /* F4 (docs/v2/RF-DELONIX-PLANO.md): the story, the Definition of Ready, «View prompt», the criteria table */
-  .pj-wide{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--fg-dim);margin:6px 0}
-  .pj-missing{margin:4px 0 6px;font-size:12px}.pj-li.bad{color:var(--red)}
-  .pj-dev .pj-btn[disabled]{opacity:.5;cursor:not-allowed}
+  .pj-li.bad{color:var(--red)}
   .pj-prompt{align-self:stretch;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-elevated);margin-top:4px}
   .pj-prompt-head{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--border-strong)}
   .pj-prompt-text{margin:0;padding:8px;max-height:360px;overflow:auto;white-space:pre-wrap;font:11px/1.45 var(--font-mono)}
@@ -127,19 +118,85 @@
 .pj-ins-key:hover{border-color:var(--accent)}.pj-ins-key.gone{cursor:default;color:var(--fg-muted);text-decoration:line-through}
 .pj-ins-held{margin-top:6px;font-size:12px}.pj-ins-held summary{cursor:pointer}.pj-ins-w{padding:2px 0 2px 12px}
 /* Multi Co-Dev (fase 2): a aprovação funcional no painel da issue */
-.pj-functional.ok > span{color:var(--green)}
+.pj-functional.ok>span{color:var(--green)}
 
-/* the issue's process (requirements → … → review) */
-.pj-proc-strip{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 2px;padding:0;list-style:none}
-.pj-proc-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--border-strong);border-radius:10px;padding:0 8px;font-size:11.5px;color:var(--fg-dim)}
-.pj-proc-chip.s-done{border-color:var(--green);color:var(--green)}
-.pj-proc-chip.s-doing{border-color:var(--accent);color:var(--fg)}
-.pj-proc-chip.s-attention{border-color:var(--red);color:var(--red)}
-.pj-proc-chip.next{font-weight:600}
-.pj-proc-mark{font-size:10.5px}
-.pj-proc{display:flex;flex-direction:column;gap:6px;margin-top:6px}
-.pj-proc-step{border-left:2px solid var(--border-strong);padding-left:8px}
-.pj-proc-step.s-done{border-left-color:var(--green)}.pj-proc-step.s-doing{border-left-color:var(--accent)}.pj-proc-step.s-attention{border-left-color:var(--red)}
-.pj-proc-state{font-size:11px;color:var(--fg-dim)}
-.pj-proc-items{margin:2px 0 0;padding-left:16px;font-size:12px}
-.pj-proc-items li.ok{color:var(--fg)}.pj-proc-items li.ok::marker{color:var(--green)}.pj-proc-items li.bad{color:var(--red)}
+/* ── the issue panel (ui/issue-view.ts): beside the board, never over it ── */
+.pj-issue{flex:none;width:clamp(330px,38%,460px);overflow:auto;border-left:1px solid var(--border-strong);background:var(--bg-side);font-size:12.5px;line-height:1.5}
+.pj-issue p{margin:0}
+.pj-issue-head{position:sticky;top:0;z-index:2;background:var(--bg-side);padding:10px 16px 12px;border-bottom:1px solid var(--border)}
+.pj-issue-bar{display:flex;align-items:center;gap:8px;height:24px}
+.pj-issue .pj-icon{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:var(--r-ctl)}.pj-issue .pj-icon:hover{background:var(--bg-hover)}
+.pj-issue .pj-icon .ico{width:14px;height:14px}
+.pj-pill{font-size:11px;font-weight:600;line-height:18px;padding:0 7px;border-radius:var(--r-ctl);background:var(--bg-hover);color:var(--fg)}
+.pj-pill.s-progress{color:var(--blue)}.pj-pill.s-review{color:var(--purple)}.pj-pill.s-accept{color:var(--cyan)}.pj-pill.s-done{color:var(--green)}
+.pj-issue-title,.pj-desc{display:block;width:calc(100% + 14px);margin:4px -7px;padding:4px 6px;border:1px solid transparent;border-radius:var(--r-ctl);background:transparent;resize:none;outline:0;field-sizing:content;user-select:text}
+.pj-issue-title{font:600 15px/1.35 var(--font-ui);color:var(--fg-bright);min-height:30px}
+.pj-desc{margin-top:0;margin-bottom:0;min-height:28px;max-height:260px;font:12.5px/1.55 var(--font-ui);color:var(--fg)}
+.pj-issue-title:hover,.pj-desc:hover{border-color:var(--border-strong)}.pj-issue-title:focus,.pj-desc:focus{border-color:var(--accent);background:var(--bg-input)}
+.pj-move{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:4px}.pj-issue-head .pj-hint{margin-top:8px}
+.pj-issue .pj-btn{border-radius:var(--r-ctl);line-height:18px;white-space:nowrap}.pj-issue .pj-btn[disabled]{opacity:.5;cursor:not-allowed}
+.pj-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pj-hint,.pj-issue .pj-dim{color:var(--fg-dim);font-size:12px;line-height:1.45}
+.pj-block{padding:14px 16px;border-bottom:1px solid var(--border)}
+.pj-block h3{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:20px;font-size:12.5px;font-weight:600;color:var(--fg-bright)}
+.pj-sub{font-size:12px;font-weight:600;color:var(--fg);margin:12px 0 4px}.pj-fold-b>.pj-sub:first-child{margin-top:0}
+.pj-issue .pj-input,.pj-issue .pj-select{width:100%;border-radius:var(--r-ctl)}
+.pj-issue ::placeholder{color:var(--fg-muted)}
+/* a folded section: title on the left, what is inside in one line on the right */
+.pj-fold{border-bottom:1px solid var(--border)}
+.pj-fold>summary{display:flex;align-items:center;gap:8px;padding:0 16px;height:38px;cursor:pointer;list-style:none}
+.pj-fold>summary:hover{background:var(--bg-hover)}.pj-issue summary::-webkit-details-marker{display:none}
+.pj-issue summary:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+.pj-chev{width:10px;height:10px;flex:none;fill:none;stroke:var(--fg-dim);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}
+details[open]>summary>.pj-chev{transform:rotate(90deg)}
+.pj-fold-t{flex:none;font-weight:600;color:var(--fg-bright)}
+.pj-fold-s{flex:1;min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:400;color:var(--fg-dim)}
+.pj-fold-b{padding:2px 16px 16px 34px}.pj-fold-b>.pj-hint:first-child{margin-bottom:10px}
+/* label | value: the value looks like text until it is pointed at */
+.pj-props{display:flex;flex-direction:column;gap:2px}
+.pj-props label{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:center;gap:8px;color:var(--fg-dim);font-size:12px}
+.pj-props .pj-input,.pj-props .pj-select{background-color:transparent;border-color:transparent}
+.pj-props .pj-input:hover,.pj-props .pj-select:hover{border-color:var(--border-strong)}.pj-props .pj-input:focus,.pj-props .pj-select:focus{border-color:var(--accent);background-color:var(--bg-input)}
+/* each criterion with its answer and its proof */
+.pj-crits{margin:10px 0 8px;border-top:1px solid var(--border)}
+.pj-crit{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
+.pj-crit>input,.pj-check>input{flex:none;margin:3px 0 0;accent-color:var(--accent)}.pj-crit>.pj-icon{opacity:0;margin-top:-3px}.pj-crit:hover>.pj-icon,.pj-crit>.pj-icon:focus-visible{opacity:1}
+.pj-crit-b{flex:1;min-width:0;user-select:text}.pj-crit-t{color:var(--fg)}.pj-gwt b{font-weight:600;color:var(--fg-bright)}
+.pj-verdict{font-size:12px;font-weight:600}
+.pj-proof{margin-top:6px;font-size:12px}.pj-proof>summary{display:inline-flex;align-items:center;gap:8px;cursor:pointer;list-style:none}
+.pj-proof-l{color:var(--fg-dim)}.pj-proof>summary:hover .pj-proof-l{color:var(--fg)}
+.pj-proof-b{margin-top:6px;padding:8px 10px;background:var(--bg-editor);border-radius:var(--r-ctl);color:var(--fg);overflow-wrap:anywhere}
+.pj-check{display:flex;align-items:flex-start;gap:10px;padding:4px 0;cursor:pointer}
+.pj-missing{margin-bottom:12px}.pj-missing .pj-sub{margin-top:0}
+.pj-line{display:flex;align-items:center;gap:8px}.pj-line>span{flex:1}
+.pj-dev{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.pj-dev code{overflow-wrap:anywhere}.pj-cmd{color:var(--fg-dim)}
+.pj-issue code{font-family:var(--font-mono);font-size:11.5px}.pj-issue .pj-li{padding:3px 0;overflow-wrap:anywhere}
+.pj-fold-b .pj-dim+.pj-btn{margin-top:8px}
+.pj-issue .pj-act{padding:7px 0}.pj-issue .pj-act:last-child{border-bottom:0}
+/* the process: one bar with six steps, the next one in words, the rest folded */
+.pj-proc-strip{display:flex;gap:3px;margin:10px 0 8px;padding:0;list-style:none}
+.pj-proc-chip{flex:1;height:5px;border-radius:2px;background:var(--border-strong)}
+.pj-proc-chip.s-done{background:var(--green)}.pj-proc-chip.s-doing{background:var(--accent)}.pj-proc-chip.s-attention{background:var(--red)}
+.pj-proc-next b{font-weight:600;color:var(--fg)}
+.pj-more{margin-top:8px}.pj-more>summary{display:inline-block;cursor:pointer;list-style:none;font-size:12px;color:var(--accent-hover)}.pj-more>summary:hover{text-decoration:underline}
+.pj-more>.pj-hint{margin-top:6px}
+.pj-proc{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.pj-proc-title{display:flex;align-items:baseline;gap:8px}.pj-proc-mark{width:12px;text-align:center;font-size:11px;color:var(--fg-dim)}
+.pj-proc-step.s-done .pj-proc-mark{color:var(--green)}.pj-proc-step.s-doing .pj-proc-mark{color:var(--accent)}.pj-proc-step.s-attention .pj-proc-mark{color:var(--red)}
+.pj-proc-state{font-size:12px;color:var(--fg-dim)}
+.pj-proc-items{margin:2px 0 0 20px;padding:0;list-style:none;font-size:12px}.pj-proc-items li{padding:1px 0}.pj-proc-items li.bad{color:var(--red)}
+/* with the panel open and no room for five columns, the columns stack: every issue stays readable and draggable */
+@container pj (max-width:1200px){
+  .with-issue .pj-body,.with-issue .pj-head{padding-left:14px;padding-right:14px}.with-issue .pj-nav{padding:0 8px}
+  .with-issue .pj-search{width:100%}.with-issue .pj-tools .sp{display:none}
+  .with-issue .pj-board{min-width:0}.with-issue .pj-cols.pj-heads{display:none}
+  .with-issue .pj-cols{display:flex;flex-wrap:wrap;gap:2px 0}
+  .with-issue .pj-col{flex:0 0 100%;min-width:0;min-height:0;border:1px solid transparent;border-radius:var(--r-card);background:none;padding:4px 0}
+  .with-issue .pj-col::before{content:attr(data-label);font-size:11px;color:var(--fg-dim)}
+  .with-issue .pj-col:empty{flex:none;padding:3px 10px 3px 0;opacity:.6}
+  .with-issue .pj-col.drop{border-color:var(--accent);background:var(--accent-soft);opacity:1}
+}
+/* too narrow for both: the issue takes the tab, and closing it brings the board back */
+@container pj (max-width:600px){
+  .with-issue .pj-main{display:none}.pj-issue{width:100%;border-left:0}
+}
