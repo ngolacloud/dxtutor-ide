@@ -727,6 +727,31 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (!flowInGit || !backViaRow) throw new Error("scm pane branches: " + JSON.stringify({ flowInGit, backViaRow }));
       return { staleListed, committed, inCommit, flowInGit, backViaRow, errBefore, errAfter: R.errors.length };
     });
+    /* A commit a hook refuses: the pane keeps the message, the change and what was staged, the index is as it was, and
+       the commit goes through once the hook lets it — with the text fixed since. */
+    await step("scmRefused", async () => {
+      const rel = "notes/refused.txt", key = ROOT + rel, msg = "test: refused, then fixed", hook = ".git/hooks/pre-commit";
+      const press = async () => { document.querySelector('#pane-scm [data-action="commit"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true })); await idle(); await idle(); };
+      const subject = async () => (await git("log", "-1", "--format=%s")).stdout.trim(), before = await subject();
+      const had = (await sh("sh", ["-c", `test -e ${hook} && echo yes || echo no`])).stdout.trim() === "yes";
+      if (had) throw new Error("scm refused: the throwaway repository already has a pre-commit hook");
+      await sh("sh", ["-c", `mkdir -p .git/hooks && printf '#!/bin/sh\\necho lint failed >&2\\nexit 1\\n' > ${hook} && chmod +x ${hook}`]);
+      try {
+        writeFile(key, "bad\n"); flushSave(); await idle();
+        stage(key); RP.scm();
+        const input = document.getElementById("scm-msg") as HTMLTextAreaElement; input.value = msg; input.dispatchEvent(new Event("input"));
+        await press();
+        const box = (document.getElementById("scm-msg") as HTMLTextAreaElement).value;
+        const kept = { notCommitted: await subject() === before, message: box === msg, listed: changes().includes(key), staged: STAGED.has(key),
+          says: /lint failed/.test(document.querySelector("#pane-scm .scm-fail-pre")?.textContent ?? ""), index: (await git("diff", "--cached", "--name-only")).stdout.trim() === "" };
+        await sh("rm", ["-f", hook]);
+        writeFile(key, "good\n"); flushSave(); await idle();
+        await press();
+        const out = { ...kept, committed: await subject() === msg, fixedText: (await git("show", "HEAD:" + (R.prefix || "") + rel)).stdout === "good\n", clean: !changes().includes(key) };
+        if (Object.values(out).some(v => !v)) throw new Error("scm refused: " + JSON.stringify(out));
+        return out;
+      } finally { await sh("rm", ["-f", hook]); }
+    });
     /* U7p16b: the scm functions left `window`. Four callers looked them up there by name and would have gone silent: the
        graph's «To develop» and «Finish», the graph button of the board's cards, and the Project's «create branch». */
     await step("scmDoor", async () => {
@@ -841,6 +866,33 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await pc.apply(root, { op: "delete_issue", key });
       const out = { empty: p0.issues.length === 0, moved: p2.issues.find((i) => i.key === key)?.state, refused: refused.code, overridable: refused.overridable, activity: detail.activity.map((a) => a.kind), usageTurns: detail.usage?.turns, changeSets: sets.length, template: prompt.source === "builtin" && !!prompt.template?.includes("{{id}}"), component, inPrompt: /^(Component|Componente): orders-api$/m.test(prompt.text ?? "") };
       if (out.component !== "orders-api" || !out.inPrompt || out.moved !== "progress" || out.refused !== "step" || out.overridable !== true || !out.activity.includes("moved") || out.usageTurns !== 0 || out.changeSets !== 0 || !out.template) throw new Error("project store: " + JSON.stringify(out));
+      return out;
+    });
+    // An issue that enters Testing has its tests run by the real command, and goes back without a green run: red, none at
+    // all, and green — through the Project's own move.
+    await step("projectTesting", async () => {
+      const pc = projectClient();
+      const root = R.root as string;
+      const { projectService } = await import("../../features/project");
+      type P = { issues: Array<{ key: string; title: string; state: string }>; checks?: unknown };
+      const key = ((await pc.apply(root, { op: "create_issue", title: "selftest testing" })) as P).issues.find((i) => i.title === "selftest testing")!.key;
+      await projectService.open();
+      const run = async (command: string): Promise<string | undefined> => {
+        await pc.apply(root, { op: "settings", checks: [{ name: "tests", command }] });
+        for (const to of ["progress", "review"]) await pc.apply(root, { op: "move", key, to, reason: "selftest" }).catch(() => undefined);
+        await projectService.open();
+        const svc = projectService.state();
+        if (svc.project?.issues.find((i) => i.key === key)?.state !== "review") throw new Error("not in review");
+        if (!(await projectService.move(key, "accept"))) throw new Error("move refused");
+        for (let i = 0; i < 200 && projectService.state().testing?.length; i++) await new Promise((r) => setTimeout(r, 100));
+        return ((await pc.load(root)) as P).issues.find((i) => i.key === key)?.state;
+      };
+      const out = { red: await run("echo 'sum: 3 != 4'; exit 1"), green: await run("echo running 2 tests"), none: "" as string | undefined };
+      await pc.apply(root, { op: "move", key, to: "review", reason: "selftest" });
+      out.none = await run("echo running 0 tests");
+      await pc.apply(root, { op: "settings", checks: [] });
+      await pc.apply(root, { op: "delete_issue", key });
+      if (out.red !== "progress" || out.green !== "accept" || out.none !== "progress") throw new Error("project testing: " + JSON.stringify(out));
       return out;
     });
     // ADR-0014 P2: a commit the app makes on an issue's branch is linked to it by the branch's name (the subject cites

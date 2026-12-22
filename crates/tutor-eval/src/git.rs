@@ -641,7 +641,8 @@ pub fn commit(root: &Path, message: &str) -> Result<(), String> {
 /// files the pane commits) that are not in it yet join it when they were staged whole (`whole`) or when the
 /// index is empty — never otherwise (like VS Code). A new file that is gone from the disk is left out
 /// ([`without_gone`]). Then [`commit`]'s rules: a message, the human's identity
-/// and the secret scan of the index. Returns git's summary line (`[main 1a2b3c4] …`).
+/// and the secret scan of the index. Returns git's summary line (`[main 1a2b3c4] …`). A refused commit (a hook,
+/// the scan) leaves the index as it was: a file left in it would go into the next commit with the old text.
 pub fn commit_changes(
     root: &Path,
     message: &str,
@@ -670,15 +671,64 @@ pub fn commit_changes(
         .filter(|p| !in_index.contains(&format!("{prefix}{p}")))
         .map(String::as_str)
         .collect();
-    if !add.is_empty() && (whole || in_index.is_empty()) {
-        let add = without_gone(root, add)?;
-        if !add.is_empty() {
-            let mut args = vec!["add", "-A", "--"];
-            args.extend(add);
-            git_mutate(root, &args)?;
-        }
+    if add.is_empty() || !(whole || in_index.is_empty()) {
+        return commit_index(root, message);
     }
-    commit_index(root, message)
+    let add = without_gone(root, add)?;
+    if add.is_empty() {
+        return commit_index(root, message);
+    }
+    let before = IndexCopy::take(root)?;
+    let mut args = vec!["add", "-A", "--"];
+    args.extend(add);
+    git_mutate(root, &args)
+        .and_then(|()| commit_index(root, message))
+        .map_err(|e| match before.put_back() {
+            Ok(()) => e,
+            Err(why) => format!("{e}\n(the index was not put back: {why})"),
+        })
+}
+
+/// The index file as it was, to put it back byte by byte (a tree would lose the intent-to-add entries).
+struct IndexCopy {
+    path: PathBuf,
+    /// `None`: a repository with no index yet
+    bytes: Option<Vec<u8>>,
+}
+
+impl IndexCopy {
+    fn take(root: &Path) -> Result<Self, String> {
+        let p = git(root, &["rev-parse", "--git-path", "index"])
+            .ok_or("git rev-parse --git-path index failed")?;
+        let path = root.join(p.trim_end_matches(['\r', '\n']));
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => Some(b),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("could not read the index: {e}")),
+        };
+        Ok(Self { path, bytes })
+    }
+
+    /// Through `index.lock`, as git writes it: with another git at work there, nothing is written.
+    fn put_back(&self) -> Result<(), String> {
+        use std::io::Write;
+        let lock = self.path.with_extension("lock");
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lock)
+            .map_err(|e| format!("{}: {e}", lock.display()))?;
+        let done = match &self.bytes {
+            Some(b) => f
+                .write_all(b)
+                .and_then(|()| std::fs::rename(&lock, &self.path)),
+            None => std::fs::remove_file(&self.path).and_then(|()| std::fs::remove_file(&lock)),
+        };
+        done.map_err(|e| {
+            let _ = std::fs::remove_file(&lock);
+            e.to_string()
+        })
+    }
 }
 
 /// `paths` without the ones that are neither on the disk nor tracked: a new file the page still lists, removed
@@ -1073,6 +1123,48 @@ mod tests {
         // only paths that are gone: nothing to commit, and git says so
         assert!(commit_changes(p, "none", &["gone.txt".into()], true).is_err());
         assert_eq!(run(&["log", "-1", "--format=%s"]).trim(), "deleted");
+    }
+
+    /// A refused commit leaves the index as it was: with the files left in it, the next commit took the text of the
+    /// first try, not the one fixed since.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_pane_commit_leaves_the_index_as_it_was() {
+        use std::os::unix::fs::PermissionsExt;
+        let r = repo();
+        let p = r.path();
+        let run = |a: &[&str]| {
+            let o = Command::new("git")
+                .arg("-C")
+                .arg(p)
+                .args(a)
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&o.stdout).to_string()
+        };
+        run(&["config", "user.email", "t@t"]);
+        run(&["config", "user.name", "t"]);
+        run(&["config", "core.hooksPath", ".git/hooks"]);
+        let hook = p.join(".git/hooks/pre-commit");
+        std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        std::fs::write(&hook, "#!/bin/sh\n! git grep -q --cached BAD\n").unwrap();
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let paths = ["f.txt".to_string(), "n.txt".to_string()];
+        std::fs::write(p.join("f.txt"), "BAD\n").unwrap();
+        std::fs::write(p.join("n.txt"), "n\n").unwrap();
+        assert!(commit_changes(p, "bad", &paths, false).is_err());
+        assert_eq!(run(&["diff", "--cached", "--name-only"]), "");
+        // what the person had staged by hand stays staged, and only that
+        std::fs::write(p.join("s.txt"), "s\n").unwrap();
+        run(&["add", "s.txt"]);
+        assert!(commit_changes(p, "bad", &paths, true).is_err());
+        assert_eq!(run(&["diff", "--cached", "--name-only"]).trim(), "s.txt");
+        run(&["rm", "-q", "--cached", "s.txt"]);
+        // fixed, the commit has the fixed text
+        std::fs::write(p.join("f.txt"), "good\n").unwrap();
+        commit_changes(p, "good", &paths, false).unwrap();
+        assert_eq!(run(&["show", "HEAD:f.txt"]), "good\n");
+        assert!(!p.join(".git/index.lock").exists());
     }
 
     #[test]
