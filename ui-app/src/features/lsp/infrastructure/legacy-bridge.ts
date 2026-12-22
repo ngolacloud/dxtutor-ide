@@ -19,16 +19,12 @@ interface Globals {
   ROOT?: string;
   FS?: Record<string, { content: string } | undefined>;
   cur?: string | null;
-  CMD?: [string, string, () => void, string?][];
 }
 const G = window as unknown as Globals;
 const t = translator(LSP_OVERRIDE_MESSAGES);
 
-/** Acrescenta uma entrada à paleta de comandos (o array `CMD` já publicado; não cria globais). */
-export function addPaletteCommand(label: string, key: string, run: () => void): void {
-  const cmd = G.CMD;
-  if (cmd && !cmd.some((c) => c[0] === label)) cmd.push([label, key, run]);
-}
+/** Acrescenta uma entrada à paleta de comandos (se ainda não existe). */
+export { addCommand as addPaletteCommand } from "../../../app/store/commands";
 
 function fileKeyOfTab(tabId: string | null): string | null {
   const t = services.tabs?.tabOf(tabId);

@@ -10,9 +10,8 @@ import { buildMenubar } from "../../features/menus";
 import { registerActions } from "../../app/actions";
 import { translator } from "../../app/i18n";
 import { ZOOM_MESSAGES } from "./zoom-messages";
-import type { AppMenu } from "../../app/ide-globals";
+import { MENUS } from "../../app/store/commands";
 
-declare const MENUS: AppMenu[];
 
 const KEY = "dx-zoom";
 const t = translator(ZOOM_MESSAGES);

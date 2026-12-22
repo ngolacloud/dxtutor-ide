@@ -1,6 +1,6 @@
 // U4d1 (ADR-0004): a «shell» da janela em features/shell.ts.
 import { beforeEach, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import { hd } from "../src/core";
 
 let w: Window & Record<string, any>;
@@ -16,7 +16,7 @@ beforeEach(async () => {
 it("setPane mostra o painel, marca o botão, chama o renderer de RP e actualiza o dono", async () => {
   const { layoutStore } = await import("../src/app/store/layout");
   const spy = vi.fn();
-  w.RP.__teste = spy;
+  store().RP.__teste = spy;
   document.body.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-__teste"></div>');
   SHM.setVar("--side-w", "250px");
   SHM.setPane("__teste");

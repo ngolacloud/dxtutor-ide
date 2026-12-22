@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, gitState } from "./harness";
+import { bootApp, gitState, store } from "./harness";
 import { filesOfShow, refLabelsAt, remoteGroups, trackOf, type RefsSnapshot } from "../src/features/scm/domain/refs";
 import { makeGraphScreen } from "../src/features/scm/application/graph-screen";
 
@@ -105,7 +105,7 @@ describe("na cadeia real (desktop com IPC falso)", () => {
     const M = await import("../src/features/scm/graph-screen");
     const h = document.createElement("div");
     document.body.appendChild(h);
-    w.VIEW.graph({ id: "graph", kind: "graph" }, h);
+    store().VIEW.graph({ id: "graph", kind: "graph" }, h);
     await vi.waitFor(() => expect(h.querySelector(".gl-side .gl-sec")).not.toBeNull());
     expect(calls[0]).toEqual(["git_refs", { root: "/w/repo" }]);
     expect([...h.querySelectorAll(".gl-sec summary")].map((s) => s.textContent)).toEqual(["Branches3", "Remotes2", "Tags1", "Stashes1", "Worktrees1", "Contributors1"]);
@@ -126,7 +126,7 @@ describe("na cadeia real (desktop com IPC falso)", () => {
     (await import("../src/app/store/git")).gitStore.branch = "main";
     const h = document.createElement("div");
     document.body.appendChild(h);
-    w.VIEW.graph({ id: "graph", kind: "graph" }, h);
+    store().VIEW.graph({ id: "graph", kind: "graph" }, h);
     await vi.waitFor(() => expect(h.querySelector(".gl-conf")).not.toBeNull());
     const data = new Map<string, string>();
     const dt = { get types() { return [...data.keys()]; }, setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? "" };
@@ -156,7 +156,7 @@ describe("na cadeia real (desktop com IPC falso)", () => {
     gitState().GIT.c.a1b2c3d.files = ["src/a.rs"]; // o `git log --name-only` já os trouxe
     const h = document.createElement("div");
     document.body.appendChild(h);
-    w.VIEW.graph({ id: "graph", kind: "graph" }, h);
+    store().VIEW.graph({ id: "graph", kind: "graph" }, h);
     await vi.waitFor(() => expect(h.querySelector(".gl-side .gl-sec")).not.toBeNull());
     const rerender = vi.spyOn(services.tabs!, "rerender");
     const body = h.querySelector(".gl-body");
@@ -230,7 +230,7 @@ describe("a pesquisa na cadeia real", () => {
     M.graphScreen.setQuery(""); M.graphScreen.setMode("highlight");
     const h = document.createElement("div");
     document.body.appendChild(h);
-    w.VIEW.graph({ id: "graph", kind: "graph" }, h);
+    store().VIEW.graph({ id: "graph", kind: "graph" }, h);
     expect([...h.querySelectorAll(".gl-row .gl-chip")].map((e) => e.textContent)).toEqual(["fix", "DX-2", "docs", "feat"]);
     h.querySelector<HTMLElement>('.gl-chip[data-on="type:docs"]')!.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     expect(M.graphScreen.state().query).toBe("type:docs");
@@ -272,7 +272,7 @@ describe("o minimapa e a linha WIP", () => {
     try {
       const h = document.createElement("div");
       document.body.appendChild(h);
-      w.VIEW.graph({ id: "graph", kind: "graph" }, h);
+      store().VIEW.graph({ id: "graph", kind: "graph" }, h);
       const wip = h.querySelector(".gl-wip")!;
       expect(wip.textContent).toMatch(/Uncommitted changes \(\d+ files\)/);
       wip.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
@@ -349,7 +349,7 @@ describe("staging por hunk (UI-SCM-10)", () => {
     const key = w.ROOT + "src/x.rs";
     w.FS[key] = { content: "new", orig: "old" };
     try {
-      w.RP.scm();
+      store().RP.scm();
       expect(document.querySelector('[data-action="scm-hunks"]')).toBeNull(); // the browser (and the goldens): nothing
       const calls: string[] = [];
       w.DXR = { root: "/w/repo", git: true };
@@ -359,7 +359,7 @@ describe("staging por hunk (UI-SCM-10)", () => {
         if (cmd === "git_stage_hunks") return { path: a.path, staged: false, binary: false, hunks: [] };
         throw new Error(cmd);
       } } };
-      w.RP.scm();
+      store().RP.scm();
       const btn = document.querySelector<HTMLElement>('[data-action="scm-hunks"][data-on="src/x.rs"]');
       expect(btn).not.toBeNull();
       btn!.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));

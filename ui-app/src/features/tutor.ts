@@ -55,9 +55,9 @@ export function renderTutorPane(): void {
 RP.tutor = renderTutorPane;
 
 /* acções do pane (ADR-0004, U5b): eram `onclick="…"` inline, que resolviam os nomes no window ao clicar; as acções chamam o mesmo, no acto. */
-const UA = window as unknown as { LTS: { open: Record<string, boolean> }; RP: Record<string, () => void> };
+const UA = window as unknown as { LTS: { open: Record<string, boolean> } };
 registerActions({
   "tutor:onboard": { click: () => void services.learn!.ltOnboard(1) },
-  "tutor:unit": { click: (c) => { UA.LTS.open[c.on] = !UA.LTS.open[c.on]; services.learn!.saveLT(); UA.RP.tutor(); } },
+  "tutor:unit": { click: (c) => { UA.LTS.open[c.on] = !UA.LTS.open[c.on]; services.learn!.saveLT(); RP.tutor(); } },
   "tutor:open": { click: (c) => void services.learn!.ltOpen(c.on) },
 });

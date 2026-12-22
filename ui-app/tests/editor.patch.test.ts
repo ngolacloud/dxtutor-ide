@@ -2,7 +2,7 @@
 // ficar iguais aos de uma pintura de raiz (o separador desenhado outra vez), e as linhas que não mudaram são os
 // mesmos elementos de antes (não foram recriadas).
 import { beforeEach, describe, expect, it } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let w: any;
@@ -35,7 +35,7 @@ function fromScratch(back?: () => void): { gut: string; hl: string } {
 beforeEach(async () => {
   w = await bootApp();
   ED = (await import("../src/app/services")).services.editor!;
-  w.LS.set("bps6", []); // the breakpoints are kept in LS, which outlives a test in this jsdom
+  store().LS.set("bps6", []); // the breakpoints are kept in LS, which outlives a test in this jsdom
   tabs().openPath(KEY());
 });
 

@@ -19,20 +19,23 @@
 import { toast, rerender } from "../../../core";
 import { desktopPorts } from "../../../app/desktop";
 import { services } from "../../../app/services";
+import { RP } from "../../../app/store/registry";
+import { LS } from "../../../app/store/storage";
+import { CMD } from "../../../app/store/commands";
 export { toast, rerender };
 
 const G = window as unknown as Record<string, any>;
 
 /* ───── armazenamento persistente (`LS`, dono do monólito; leitura preguiçosa em ext.ts) ───── */
-export const lsGet = <T>(key: string, def: T): T => G.LS.get(key, def);
-export const lsSet = (key: string, value: unknown): void => G.LS.set(key, value);
+export const lsGet = <T>(key: string, def: T): T => LS.get(key, def);
+export const lsSet = (key: string, value: unknown): void => LS.set(key, value);
 
 /* ───── paleta de comandos (`CMD`): array mutado em sítio (splice/push) pelo motor ───── */
 export type CmdEntry = [string, string, (() => unknown)?, string?];
-export const commands = (): CmdEntry[] => G.CMD;
+export const commands = (): CmdEntry[] => CMD;
 
 /* ───── registo de panes / pane activo ───── */
-export const panes = (): Record<string, () => void> => G.RP;
+export const panes = (): Record<string, () => void> => RP;
 export const pane = (): string => window.PANE;
 
 /* ───── sistema de ficheiros virtual + separadores ───── */

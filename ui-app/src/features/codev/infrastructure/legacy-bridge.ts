@@ -35,6 +35,10 @@ import { THEMES, setTheme as setThemeImpl } from "../../theme";
 import { note as noteImpl } from "../../notifications";
 import type { PalCfg } from "../../palette";
 import { gitStore } from "../../../app/store/git";
+import { RP } from "../../../app/store/registry";
+import { designStore } from "../../../app/store/design";
+import { CMD } from "../../../app/store/commands";
+import { save as saveConfig } from "../../../app/store/config";
 
 const G = window as unknown as Record<string, any>;
 
@@ -66,7 +70,7 @@ export const monolith = {
 export interface SampleMsg { role: string; content?: unknown }
 export interface SampleOpts { tools?: unknown[]; signal?: AbortSignal | null; onText?: (x: { text: string }) => void; cache?: boolean }
 export interface SampleResult { text?: string; [k: string]: unknown }
-export const sample = (): ((input: string | SampleMsg[], o?: SampleOpts) => Promise<SampleResult>) | null => G.SAMPLE ?? null;
+export const sample = (): ((input: string | SampleMsg[], o?: SampleOpts) => Promise<SampleResult>) | null => agentStore.sampler;
 
 /* ───── read-only containers owned by other modules (fresh getter, never aliased at import time) ───── */
 export const providers = (): Record<string, Prov> => prov();
@@ -74,12 +78,12 @@ export const chat = (): { role: string; content: string }[] => agentStore.chat;
 export const agents = (): Record<string, { n: string; d: string; col: string; paths: string[] }> => services.team!.AGENTS;
 export const backlog = (): { issues: Array<{ stage: string }> } => services.board!.BL;
 export const stages = (): Array<[string, string]> => services.board!.STAGES;
-export const studioDesign = (): { nodes: Array<{ st: string }> } => window.SD;
+export const studioDesign = (): { nodes: Array<{ st: string }> } => designStore.current;
 export const themes = (): Record<string, Record<string, string>> => THEMES;
 export const modes = (): Record<string, { l: string; d: string }> => services.codev!.MODES;
-export const commands = (): Array<[string, string, () => unknown]> => G.CMD;
+export const commands = (): Array<[string, string, () => unknown]> => CMD;
 export const usage = (): Record<string, { calls: number; tok: number }> => agentStore.usage;
-export const panes = (): Record<string, () => void> => G.RP;
+export const panes = (): Record<string, () => void> => RP;
 export const files = (): Record<string, { content: string; orig: string | null }> => window.FS;
 export const danger = (): RegExp => services.codev!.DANGER;
 export const safe = (): RegExp => services.codev!.SAFE;
@@ -123,7 +127,7 @@ export const flushSave = async (): Promise<void> => {
 /** Translates the text inside `el` to the current language (the i18n layer skips the editor,
  *  so what Co-Dev draws over it is translated explicitly). */
 export const translate = (el: Element): void => {
-  if (typeof G.trNode === "function") G.trNode(el);
+  services.i18n?.trNode(el);
 };
 /** Relê o disco para o editor (o agente v2 escreve ficheiros directamente). */
 export const reloadDisk = (): Promise<void> =>
@@ -394,7 +398,7 @@ export const restoreCkpt = (...args: [id: number, silent?: boolean]): void => se
 /* ───── team / harness ───── */
 export const harnessCheck = (p: string): void => services.team!.harnessCheck(p);
 /** Regista tokens gastos no contador de uso do provedor (`window.use`, app/store/agent.ts). */
-export const recordUsage = (p: string, tok: number): void => G.use(p, tok);
+export const recordUsage = (p: string, tok: number): void => agentStore.recordUsage(p, tok);
 export const harnessCmd = (c: string): void => services.team!.harnessCmd(c);
 export const agentSys = (): string => services.team!.agentSys();
 export const openTeam = (): void => services.team!.openTeam();
@@ -402,10 +406,10 @@ export const openBoard = (): void => services.board!.openBoard();
 export const openStudio = (): void => services.studio!.openStudio();
 
 /* ───── misc monolith helpers ───── */
-export const connected = (): string[] => G.connected();
+export const connected = (): string[] => agentStore.connectedProviders();
 export const speakerLabel = (role: string): string => services.codev!.who(role);
-export const trackUsage = (providerKey: string, tok: number): void => G.use(providerKey, tok);
-export const save = (): void => window.save();
+export const trackUsage = (providerKey: string, tok: number): void => agentStore.recordUsage(providerKey, tok);
+export const save = (): void => saveConfig();
 export const setTheme = (n: string): void => setThemeImpl(n);
 export const provFor = (role: string): string => services.codev!.provFor(role);
 export const setPanelTab = (...args: [pt: string, nofocus?: boolean]): void => services.shell!.setPanelTab(...args);

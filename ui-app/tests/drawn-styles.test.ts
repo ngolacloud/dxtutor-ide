@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { applyDrawnStyles } from "../src/app/drawn-styles";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 /* ADR-0012 B6b: o markup não leva `style="…"` (o CSP deixa de precisar de `style-src 'unsafe-inline'`); o que é
  * calculado viaja em `data-sty-*` e põe-se no elemento depois de desenhar. */
@@ -66,7 +66,7 @@ describe("a página Team depois de desenhar", () => {
 
   it("cada assistente tem a sua cor e as barras a sua largura", () => {
     const host = document.createElement("div"); document.body.appendChild(host);
-    w.VIEW.team({}, host);
+    store().VIEW.team({}, host);
     const avatars = [...host.querySelectorAll<HTMLElement>(".av")];
     expect(avatars.length).toBeGreaterThan(3);
     expect(avatars.every((a) => a.style.background !== "")).toBe(true);

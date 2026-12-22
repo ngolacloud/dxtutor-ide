@@ -64,14 +64,14 @@ describe("na cadeia real (desktop com um backend falso)", () => {
     LM.ltOpen(STEP);
   });
   afterEach(() => {
-    w.SAMPLE = null;
+    store.sampler = null;
     delete w.__TAURI__;
     document.getElementById("onb")?.remove();
   });
 
   it("com outro fornecedor que não o Claude responde na mesma, sem o trocar, e a pergunta seguinte sabe do que se fala", async () => {
     const prompts: string[] = [];
-    w.SAMPLE = vi.fn(async (q: string) => { prompts.push(q); return { text: "What does the caller expect back?" }; });
+    store.sampler = vi.fn(async (q: string) => { prompts.push(q); return { text: "What does the caller expect back?" }; });
     store.providers.claude.on = false;
     store.active = "ollama";
     click('#lt-res [data-action="learn:ask"]');
@@ -122,10 +122,10 @@ describe("na cadeia real (desktop com um backend falso)", () => {
     click("#lt-go");
     await vi.waitFor(() => expect(document.getElementById("lt-res")!.textContent).toContain("FAILED greets_by_name"));
     const before = store.chat.length;
-    w.SAMPLE = vi.fn(async () => { throw new Error("no key for this provider"); });
+    store.sampler = vi.fn(async () => { throw new Error("no key for this provider"); });
     click('#lt-res [data-action="learn:ask"]');
     await vi.waitFor(() => expect(chat()).toContain("no key for this provider"));
-    expect(w.SAMPLE.mock.calls[0][0]).toContain("FAILED greets_by_name");
+    expect(store.sampler.mock.calls[0][0]).toContain("FAILED greets_by_name");
     expect(store.chat.length).toBe(before);
   }, 60000);
 });

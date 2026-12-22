@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bootApp, workspaceApi } from "./harness";
+import { bootApp, workspaceApi, store } from "./harness";
 import { deriveScopes, parseTeamJson, teamJson } from "../src/features/team-scopes";
 
 /* ADR-0006, R3c: a equipa e os escopos vêm do projecto; Tasks com os sprints do backlog e sem
@@ -71,21 +71,21 @@ describe("na cadeia real", () => {
     BMod.mkIssue({ title: "a", agent: "be", sprint: 0 });
     BMod.mkIssue({ title: "b", agent: "be", sprint: 2 });
     if (!document.getElementById("pane-tasks")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-tasks"></div>'); // nasce no boot6, que não corre no harness
-    w.RP.tasks();
+    store().RP.tasks();
     const labels = [...document.querySelectorAll("#pane-tasks .tk-f .seg button")].map((b) => b.textContent);
     expect(labels).toEqual(["All", "Sprint 1", "Sprint 3"]);
   });
 
   it("Tasks: sem issues não há filtros; com um só sprint não há escolha, e o filtro antigo não esconde tudo", async () => {
     if (!document.getElementById("pane-tasks")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-tasks"></div>');
-    w.RP.tasks();
+    store().RP.tasks();
     expect(document.querySelector("#pane-tasks .tk-f")).toBeNull();
     BMod.mkIssue({ title: "a", agent: "be", sprint: 0 });
     const b = BMod.mkIssue({ title: "b", agent: "be", sprint: 2 });
-    w.RP.tasks();
+    store().RP.tasks();
     (document.querySelector('#pane-tasks .seg [data-on="2"]') as HTMLElement).click();
     b.sprint = 0;
-    w.RP.tasks();
+    store().RP.tasks();
     expect(document.querySelector("#pane-tasks .seg")).toBeNull();
     expect(document.querySelector("#pane-tasks .tk-f select")).not.toBeNull();
     expect(document.querySelector("#pane-tasks .tk-sum")?.textContent).not.toContain("/0 pts");
@@ -109,7 +109,7 @@ describe("na cadeia real", () => {
     expect(view).not.toMatch(/Estimated spend|example values|\$0\.19/);
     expect(view).toContain("The cost in dollars of the Co-Dev turns, at the model's real price, is in the issue panel of the Project.");
     if (!document.getElementById("pane-tasks")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-tasks"></div>');
-    w.RP.tasks();
+    store().RP.tasks();
     const pane = document.getElementById("pane-tasks")!;
     expect(pane.textContent).not.toContain("$");
     expect(pane.querySelector(`.tk-row[data-on="${it.id}"] .tk-c`)?.textContent).toBe("12.3k");

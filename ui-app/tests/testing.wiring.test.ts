@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* A feature Testing ligada de ponta a ponta na cadeia real de módulos (ADR-0006, R2a), com o
  * IPC do Tauri falso: o pane (via o `RP.test` do app.ts), a barra de estado e o dispatch
@@ -42,7 +42,7 @@ afterEach(() => {
 describe("sem pasta (browser)", () => {
   it("o pane diz como abrir uma pasta e não chama o backend", () => {
     fakeTauri({});
-    w.RP.test();
+    store().RP.test();
     expect(pane().textContent).toMatch(/Open a folder/);
     expect(calls).toEqual([]);
   });
@@ -60,7 +60,7 @@ describe("com pasta (desktop, IPC falso)", () => {
 
   it("descobre os testes ao abrir o pane e lista-os por ficheiro", async () => {
     w.PANE = "test";
-    w.RP.test();
+    store().RP.test();
     await vi.waitFor(() => expect(pane().textContent).toMatch(/falha/));
     expect(calls[0]).toEqual(["list_tests", { root: "/proj" }]);
     expect(pane().textContent).toMatch(/src\/lib\.rs/);
@@ -69,7 +69,7 @@ describe("com pasta (desktop, IPC falso)", () => {
 
   it("▶ corre um teste com run_test; a falha mostra a saída real e a barra de estado conta", async () => {
     w.PANE = "test";
-    w.RP.test();
+    store().RP.test();
     await vi.waitFor(() => expect(pane().querySelector('[data-action="run-test"]')).toBeTruthy());
     click(pane().querySelector('[data-action="run-test"][data-on="src/lib.rs::tests::falha"]')!);
     await vi.waitFor(() => expect(pane().textContent).toMatch(/assertion failed/));
@@ -79,7 +79,7 @@ describe("com pasta (desktop, IPC falso)", () => {
 
   it("«Run all» corre a suíte com run_all_tests e marca cada teste pela saída", async () => {
     w.PANE = "test";
-    w.RP.test();
+    store().RP.test();
     await vi.waitFor(() => expect(pane().querySelector('[data-action="run-all"]:not([disabled])')).toBeTruthy());
     click(pane().querySelector('[data-action="run-all"]')!);
     await vi.waitFor(() => expect(document.getElementById("st-tests")!.textContent).toBe("✓ 1 ✗ 1"));
@@ -90,7 +90,7 @@ describe("com pasta (desktop, IPC falso)", () => {
   it("clicar num teste abre o ficheiro na linha", async () => {
     const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     w.PANE = "test";
-    w.RP.test();
+    store().RP.test();
     await vi.waitFor(() => expect(pane().querySelector('[data-action="open-test"]')).toBeTruthy());
     click(pane().querySelector('[data-action="open-test"][data-on="src/lib.rs::tests::falha"] .nm')!);
     expect(open).toHaveBeenCalledWith(w.ROOT + "src/lib.rs", 9);
@@ -99,7 +99,7 @@ describe("com pasta (desktop, IPC falso)", () => {
   it("«Correr no terminal» corre o comando de testes do projecto num terminal de tarefa", async () => {
     const run = vi.spyOn((await import("../src/app/services")).services.terminal!, "runTask").mockImplementation(() => {});
     w.PANE = "test";
-    w.RP.test();
+    store().RP.test();
     await vi.waitFor(() => expect(pane().querySelector('[data-action="run-project-cmd"]')).toBeTruthy());
     click(pane().querySelector('[data-action="run-project-cmd"]')!);
     expect(run).toHaveBeenCalledWith("npm test");

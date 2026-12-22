@@ -12,13 +12,14 @@
 
 import { mountBuildBadge } from "./app/build-info";
 import { boot7 } from "./features/visualizer";
+import { i18nBoot } from "./features/i18n";
 
 const STEPS = ["boot", "boot3", "boot4", "boot5", "boot6", "boot7", "i18nBoot"] as const;
 
 const W = window as unknown as Record<(typeof STEPS)[number], (() => void) | undefined>;
 
 for (const step of STEPS) {
-  const run = step === "boot7" ? boot7 : W[step];
+  const run = step === "boot7" ? boot7 : step === "i18nBoot" ? i18nBoot : W[step];
   if (typeof run !== "function") throw new Error(`arranque: o passo ${step} não foi publicado no window`);
   run();
 }

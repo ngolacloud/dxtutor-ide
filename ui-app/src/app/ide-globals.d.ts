@@ -3,12 +3,12 @@
    Os nomes livres continuam a resolver o global NO ACTO (a versão publicada, eventualmente decorada):
    declaram-se aqui os que ainda não tinham tipo global, sem importar — um import trocaria a resolução
    tardia pela função local do módulo. Só tipos: não há código a correr. */
+import type { Sampler } from "./store/agent";
 export interface AppAct { ic: string; pane?: string; title: string; run?: () => void; overflow?: number; spacer?: number; sep?: number; acc?: number; badge?: string; accBadge?: number }
-export interface AppMenuItem { l?: string; k?: string; act?: () => unknown; sub?: AppMenuItem[]; sep?: number; on?: boolean }
+export interface AppMenuItem { l?: string; k?: string; act?: () => unknown; sub?: AppMenuItem[]; sep?: boolean | number; on?: boolean | number; check?: boolean }
 export type AppCmd = [string, string, () => unknown];
-export interface AppMenu { t: string; items?: AppMenuItem[] }
+export interface AppMenu { t: string; items: AppMenuItem[] }
 declare global {
-  interface Window { claude?: { use: (k: string) => Promise<typeof SAMPLE> } }
+  interface Window { claude?: { use: (k: string) => Promise<Sampler | null> } }
   const $$: (s: string) => HTMLElement[];
-  const setLocale: (l: string) => void;
 }

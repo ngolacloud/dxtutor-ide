@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs, gitState } from "./harness";
+import { bootApp, tabs, gitState, store } from "./harness";
 
 /* ADR-0006, R5c1: os ambientes vêm do cluster real. Cada ambiente é um contexto do kubeconfig +
  * um namespace; o estado de staging/production lê-se do cluster pela porta desktop
@@ -19,7 +19,7 @@ const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve();
 
 /** O cluster local deployado: manifestos gerados do design e o K8S lido (versão anotada). */
 function deployLocal(): void {
-  w.FS[w.ROOT + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(w.SD), orig: "" };
+  w.FS[w.ROOT + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(store().designStore.current), orig: "" };
   const docs = INF.k8sDocs();
   INF.setK8s({ docs, deps: docs.filter((d: any) => d.k === "Deployment").map((d: any) => ({ n: d.n, rep: d.rep, ready: d.rep, img: d.img })), ver: gitState().GIT.refs.develop, at: 1 });
 }
@@ -133,7 +133,7 @@ describe("no desktop (porta do cluster, falsa)", () => {
   it("na vista Environments, o contexto de staging escolhe-se entre os contextos reais e relê o ambiente", async () => {
     INF.KCTX.length = 0; INF.KCTX.push("kind-staging", "prod-ctx");
     const host = document.createElement("div"); document.body.appendChild(host);
-    w.VIEW.envs({}, host);
+    store().VIEW.envs({}, host);
     const sel = host.querySelector('[data-action="env-ctx"][data-on="staging"]') as HTMLSelectElement;
     expect([...sel.options].map((o) => o.value)).toEqual(["", "kind-staging", "prod-ctx"]);
     change(sel, "kind-staging");

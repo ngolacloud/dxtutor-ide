@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden, tabs } from "./harness";
+import { bootApp, golden, tabs, store } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature `ext` / Open VSX) para
  * `ui-app/src/features/ext.ts`, via o harness que carrega a cadeia real de
@@ -109,7 +109,7 @@ describe("o pane real (ADR-0006, R6b)", () => {
     expect(calls).toEqual(["vsix_fetch_open_vsx:rust-lang.rust-analyzer"]);
     expect(X.EXS.inst["rust-lang.rust-analyzer"]).toEqual({ on: 1 });
     expect(X.EXS.vsix[0]).toMatchObject({ id: "rust-lang.rust-analyzer", ver: "0.4.1", vsix: 1 });
-    expect(w.CMD.some((c: any) => c[0] === "rust-analyzer: Restart server" && c[3] === "ext")).toBe(true);
+    expect(store().CMD.some((c: any) => c[0] === "rust-analyzer: Restart server" && c[3] === "ext")).toBe(true);
   });
 
   it("no desktop, a pesquisa vai ao Open VSX (com debounce) e mostra os resultados com os números reais", async () => {

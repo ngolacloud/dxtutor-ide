@@ -398,10 +398,12 @@ deixou um separador de ficheiro sem editor — o culpado, não o passo seguinte 
 **Aconteceu:** em 2026-12-22, na U7p22 do ADR-0011, viu-se que quatro leitores estavam partidos na `develop` havia
 fatias: o `runTask` (os botões que correm um comando no terminal), a escolha do servidor da pré-visualização, abrir uma
 unidade do Learning Track e o registo do bloqueio do harness. Liam o nome por `const G = window as unknown as {…}`: o
-`tsc` acredita na fachada, e nenhum teste fazia o gesto.
+`tsc` acredita na fachada, e nenhum teste fazia o gesto. Na U7p24 e na U7p26a o
+mesmo aconteceu com nomes livres: um `declare global` ou um `declare const` (o `MENUS`, em três módulos) promete ao `tsc`
+uma global que já não existe.
 
-**Regra:** ao tirar um nome do `window`, a procura é pelo NOME em todas as fachadas, casts e `callGlobal`, não pelos erros
-do `tsc`. Um leitor que a guarda aponte corrige-se; não se acrescenta à lista do que vem de fora.
+**Regra:** ao tirar um nome do `window`, a procura é pelo NOME em todas as fachadas, casts e declarações, não pelos erros
+do `tsc`; as declarações saem com o nome. Um leitor que a guarda aponte corrige-se; não se acrescenta à lista do que vem de fora.
 
 **Verifica-se:** `ui-app/tests/window-facades.test.ts` arranca a app e confirma cada nome lido do `window`.
 

@@ -416,6 +416,7 @@ services.infra = { ENVS, needRt, infraDraw, projectContext, infraRunChanged };
 import { XC as XCImport } from "./terminal";
 import { services } from "../app/services";
 import { dxRun, dxStop, stackState } from "./stack";
+import { LS } from "../app/store/storage";
 const XC = XCImport as Record<string, (a: string[], v?: string) => unknown>;
 /* o terminal emulado não fala com o cluster nem com o runtime (respondia com o estado K8S/DEVC
    simulado — ADR-0006, R5a): o kubectl/devcontainer reais correm no terminal da app desktop */

@@ -6,7 +6,7 @@ import { makeDocSession, type DocState } from "../src/features/codereview/applic
 import { DOC_COPY } from "../src/features/codereview/application/messages";
 import { DOC_MESSAGES } from "../src/features/codereview/ui/doc-messages";
 import { docTargets, markdownHtml } from "../src/features/codereview/ui/doc-view";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* O Explain e o Code review respondem num painel de documento ao lado do código (não no chat):
  * o domínio (markdown, código melhorado, pedidos), o caso de uso (`doc-session`, com portas
@@ -360,7 +360,7 @@ describe("o painel ao lado do código (harness)", () => {
   });
   afterEach(() => {
     CRM.closePanel();
-    w.SAMPLE = null;
+    store().agentStore.sampler = null;
     vi.restoreAllMocks();
   });
 
@@ -380,7 +380,7 @@ describe("o painel ao lado do código (harness)", () => {
   it("uma sugestão com linhas: números reais, o rótulo leva ao sítio e «Rever no código» vai ao editor", async () => {
     (await import("../src/app/store")).agentStore.providers.claude.on = true;
     let end!: (t: string) => void;
-    w.SAMPLE = () => new Promise((res) => { end = (t: string) => res({ text: t }); });
+    store().agentStore.sampler = () => new Promise((res) => { end = (t: string) => res({ text: t }); });
     CRM.explainCmd();
     await new Promise((r) => setTimeout(r, 20));
     end("## Suggestions\n\nUnwrap at L2 can panic:\n\n```rust L2-L3\n    parse().unwrap_or_default()\n```");
@@ -404,7 +404,7 @@ describe("o painel ao lado do código (harness)", () => {
   it("Explain com modelo: o texto chega ao painel como documento com realce e linhas clicáveis", async () => {
     (await import("../src/app/store")).agentStore.providers.claude.on = true;
     let push!: (t: string) => void, end!: (t: string) => void;
-    w.SAMPLE = (_q: string, o: { onText: (e: { text: string }) => void }) => new Promise((res) => { push = (t) => o.onText({ text: t }); end = (t) => res({ text: t }); });
+    store().agentStore.sampler = (_q: string, o: { onText: (e: { text: string }) => void }) => new Promise((res) => { push = (t) => o.onText({ text: t }); end = (t) => res({ text: t }); });
     CRM.explainCmd();
     await new Promise((r) => setTimeout(r, 20));
     expect(document.querySelector("#cr-side .cr-st")!.textContent).toMatch(/Writing/);
@@ -448,7 +448,7 @@ describe("o painel ao lado do código (harness)", () => {
   it("revisão com IA: o código melhorado com diferenças e Apply; Close fecha o painel", async () => {
     (await import("../src/app/store")).agentStore.providers.claude.on = true;
     const reply = "## Verdict\n80\n\n```rust improved\nfn load() -> Result<V, E> {\n    let v = parse()?;\n    Ok(v)\n}\n```";
-    w.SAMPLE = async () => ({ text: reply });
+    store().agentStore.sampler = async () => ({ text: reply });
     CRM.reviewCmd();
     await new Promise((r) => setTimeout(r, 20));
     document.querySelector<HTMLElement>('#cr-side [data-action="cr:tab"][data-on="ai"]')!.click();

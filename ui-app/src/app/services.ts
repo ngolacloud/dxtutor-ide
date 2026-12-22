@@ -43,7 +43,7 @@ export interface Services {
   codev: Pick<typeof Codev, "STOP" | "SAFE" | "DANGER" | "provFor" | "who" | "openSettings" | "MODES" | "ROUTE" | "provState" | "agCtl" | "openManager"
     | "user" | "card" | "ask" | "handlePrompt" | "liveChat" | "focusAgent" | "updateAgentUI" | "setMode" | "agentStory" | "agentAvailable">;
   /** as línguas da interface (features/i18n.ts), lidas pela secção Language das Definições (U7h) */
-  i18n: Pick<typeof I18n, "LOCALES">;
+  i18n: Pick<typeof I18n, "LOCALES"> & { setLocale: (l: string) => void; trNode: (n: Node) => void };
   /** os caminhos do workspace (features/workspace.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
   workspace: Pick<typeof Workspace, "norm" | "LF" | "writeFile" | "refresh" | "extOf" | "short">;
   /** os separadores (features/tabs.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */

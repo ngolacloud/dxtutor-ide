@@ -4,8 +4,8 @@
    Nascem aqui, no primeiro import do main.ts, para que cada feature registe as suas
    vistas quando avalia (antes eram criados no app.ts, que avalia depois das features, e
    o v6 fazia os registos por elas). Os donos que os usam: `features/shell.ts` (painéis) e
-   `features/tabs.ts` (separadores). Publicados no window — o app.ts e as camadas ainda
-   registam/decoram por nome. */
+   `features/tabs.ts` (separadores). Lêem-se por
+   import (saíram do window na U7p26a do ADR-0011). */
 
 import type { Tab } from "./editor";
 
@@ -15,4 +15,3 @@ export type ViewRenderer = (t: Tab, host: HTMLElement) => void;
 export const RP: Record<string, PaneRenderer> = {};
 export const VIEW: Record<string, ViewRenderer> = {};
 
-Object.assign(window, { RP, VIEW });

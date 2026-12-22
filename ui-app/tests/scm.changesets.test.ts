@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, gitState } from "./harness";
+import { bootApp, gitState, store } from "./harness";
 import { changeSetsOfWorkingTree, commitMessageFor, parseChangeSetGroups, rangesText, setLabel, type ChangeSetGroup } from "../src/features/scm/domain/changesets";
 import { makeGitExtras } from "../src/features/scm/application/git-extras";
 import type { GitExtrasPort, GitWorkspacePort } from "../src/features/scm/application/extras-ports";
@@ -211,7 +211,7 @@ afterEach(() => { delete w.__TAURI__; delete w.DXR; delete w.REPO; delete w.FS["
 describe("ligação", () => {
   it("o pane mostra o conjunto da DX-7; Stage prepara o ficheiro; o ficheiro abre o diff", async () => {
     if (!document.getElementById("pane-scm")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-scm"></div>');
-    w.RP.scm();
+    store().RP.scm();
     const pane = document.getElementById("pane-scm")!;
     await vi.waitFor(() => expect(pane.querySelector('[data-action="gx-cs-stage"][data-on="DX-7"]')).not.toBeNull());
     expect(pane.textContent).toContain("Co-Dev change sets");
@@ -231,7 +231,7 @@ describe("ligação", () => {
 
   it("um sinal do Co-Dev volta a pedir os change sets", async () => {
     if (!document.getElementById("pane-scm")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-scm"></div>');
-    w.RP.scm();
+    store().RP.scm();
     await vi.waitFor(() => expect(ipc).toContain("project_change_sets"));
     const before = ipc.filter((c) => c === "project_change_sets").length;
     // the app's own instance (bootApp loads the modules again for each test)

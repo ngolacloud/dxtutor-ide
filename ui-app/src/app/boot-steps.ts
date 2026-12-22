@@ -14,7 +14,7 @@ import { services } from "./services";
 import { openCodevRun } from "../features/codev/index";
 import { CMD, buildMenus } from "./commands";
 import { buildDocker, ACTS, OVERFLOW } from "../boot";
-import type { AppCmd, AppMenu } from "./ide-globals";
+import type { AppCmd } from "./ide-globals";
 import { translator } from "./i18n";
 import { BOOT_MESSAGES } from "./boot-steps.messages";
 import { MENUS_MESSAGES } from "./menus-messages";
@@ -28,7 +28,7 @@ import { loadCfg } from "./store/config";
 import { resetWorkspace, refresh } from "../features/workspace";
 import { buildActivity } from "../features/shell";
 import { openSettings, runLabel, assistantCenter, newChat, updateAgentUI } from "../features/codev";
-import { layoutStore, editorStore } from "./store";
+import { layoutStore, editorStore, agentStore } from "./store";
 import { syncTree } from "../features/explorer";
 import { setTheme } from "../features/theme";
 import { termClear } from "../features/terminal";
@@ -39,14 +39,14 @@ import { dbgStep, dbgStepInto, toggleBp, drawDbg } from "../features/debug";
 import { explainCmd, reviewCmd, hoodCmd } from "../features/codereview";
 import { dxStop, drawStack } from "../features/stack";
 import { runProject, runOrDebug, stopRunOrDebug } from "./run-keys";
+import { designStore } from "./store/design";
+import { RP } from "./store/registry";
+import { MENUS } from "./store/commands";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(BOOT_MESSAGES);
 const tmn = translator(MENUS_MESSAGES);
 const tlb = translator(LABELS_MESSAGES);
 
-/* O global MENUS (declarado em pair.ts) não conhece os separadores/submenus que se constroem aqui:
-   neste módulo vê-se com o tipo completo. Declaração só de tipo: continua a resolver o global no acto. */
-declare const MENUS: AppMenu[];
 
 function boot(){loadCfg();resetWorkspace();syncTree();
   ACTS.length=0;ACTS.push({ic:'explorer',pane:'explorer',title:'Explorer'},{ic:'search',pane:'search',title:tmn('search')},{ic:'scm',pane:'scm',title:'Source Control'},{ic:'run',pane:'run',title:'Run and Debug'},{ic:'test',pane:'test',title:'Testing'},{ic:'ext',pane:'ext',title:'Extensions'},{ic:'sparkle',pane:'codev',title:'Co-Dev',acc:1},{ic:'dots',overflow:1,title:tlb('moreViews'),spacer:1},{ic:'account',pane:'account',title:tlb('account')},{ic:'settings',pane:'settings',title:tmn('settings')});
@@ -58,7 +58,7 @@ function boot(){loadCfg();resetWorkspace();syncTree();
   $('#pal')!.onclick=e=>{const it=(e.target as Element).closest<HTMLElement>('.pi');if(it)palRun(+it.dataset.i!);else if(!(e.target as Element).closest('.pal-box'))closePal();};
   /* teclado do #ag-input: dono agora o compositor (features/codev/ui/composer.ts) */
   $('#pc-terminal')!.onclick=()=>{if(!String(getSelection())){const c=$('#cmd');if(c)c.focus({preventScroll:true});}};
-  $('#pc-output')!.innerHTML='';log('co-dev',tlb('ready',{n:connected().length}));
+  $('#pc-output')!.innerHTML='';log('co-dev',tlb('ready',{n:agentStore.connectedProviders().length}));
   termClear();setInterval(()=>{runLabel();},1000);
   newChat();setTheme(layoutStore.theme);
   /* r23 F6: «Show welcome page on startup» (desligado, o arranque abre o editor vazio) */
@@ -66,8 +66,8 @@ function boot(){loadCfg();resetWorkspace();syncTree();
   if(innerWidth<1000){setVar('--side-w','0px');}else $('#tgl-side')!.classList.add('on');$('#tgl-panel')!.classList.add('on');
   if(innerWidth<860){setVar('--panel-h','0px');$('#tgl-panel')!.classList.remove('on');assistantCenter();}
   hydrate();if(document.activeElement&&(document.activeElement as HTMLElement).blur)(document.activeElement as HTMLElement).blur();
-  let tries=0;(function live(){if(window.claude&&typeof window.claude.use==='function'){window.claude.use('sample').then(s=>{SAMPLE=s||null;updateAgentUI();const t=tabOf(cur);if(t&&t.kind==='settings')show(cur);if(RP[PANE])RP[PANE]();}).catch(()=>{});}else if(++tries<25)setTimeout(live,300);})();}
-function boot3(){loadTeam();SD=loadSD();
+  let tries=0;(function live(){if(window.claude&&typeof window.claude.use==='function'){window.claude.use('sample').then(s=>{agentStore.sampler=s||null;updateAgentUI();const t=tabOf(cur);if(t&&t.kind==='settings')show(cur);if(RP[PANE])RP[PANE]();}).catch(()=>{});}else if(++tries<25)setTimeout(live,300);})();}
+function boot3(){loadTeam();designStore.current=loadSD();
   const i=ACTS.findIndex(a=>a.pane==='codev');ACTS.splice(i+1,0,{ic:'book',pane:'tutor',title:'Tutor'},{ic:'cube',run:openStudio,title:tlb('architectureStudio')},{ic:'split',run:openBoard,title:tlb('board')});ACTS[i].sep=1;buildActivity();$('.act')!.classList.add('on');
   $('.side')!.insertAdjacentHTML('beforeend','<div class="pane" id="pane-tutor"></div>');
   /* o #pill-agent nasce no compositor (features/codev/ui/composer.ts); só se cria aqui se faltar */
@@ -75,13 +75,13 @@ function boot3(){loadTeam();SD=loadSD();
   $('#st-lang')!.insertAdjacentHTML('beforebegin',`<button class="si opt" id="st-blame" title="${txt("lastCommitThatTouched")}"></button>`);
   MENUS.splice(7,0,{t:'Projecto',items:[{l:tlb('architectureStudio'),act:openStudio},{l:tlb('boardKanban'),act:openBoard},{l:tlb('generateBacklogFromTheStudio'),act:genBacklog},{sep:1},{l:tlb('teamAndHarness'),act:()=>openTeam()},{l:tlb('commitGraph'),act:()=>openGraph()},{l:'Gitflow',sub:[{l:tlb('startFeature'),act:()=>gfPrompt('feature')},{l:tlb('startFix'),act:()=>gfPrompt('fix')},{l:tlb('startRelease'),act:()=>gfPrompt('release')},{l:tlb('finishCurrentBranch'),act:()=>gfFinish()}]},{sep:1},{l:'Tutor',act:()=>{goPane('tutor');openLesson();}}]});$('#menubar')!.innerHTML='';buildMenubar();
   refresh(false,true);show(cur);badges();}
-function boot4(){CMD.push([tlb('learningTrackContinue'),'',ltResume],[tlb('learningTrackChange'),'',()=>ltOnboard(1)],[tlb('projectRunWholeStack'),'Ctrl+F5',runProject],[tlb('projectStopTheStack'),'',dxStop],[tlb('preferencesLanguageEnglish'),'',()=>setLocale('en')],[tlb('preferencesLanguagePortuguese'),'',()=>setLocale('ptAO')]);
+function boot4(){CMD.push([tlb('learningTrackContinue'),'',ltResume],[tlb('learningTrackChange'),'',()=>ltOnboard(1)],[tlb('projectRunWholeStack'),'Ctrl+F5',runProject],[tlb('projectStopTheStack'),'',dxStop],[tlb('preferencesLanguageEnglish'),'',()=>services.i18n!.setLocale('en')],[tlb('preferencesLanguagePortuguese'),'',()=>services.i18n!.setLocale('ptAO')]);
   const pm=MENUS.find(m=>m.t==='Projecto');if(pm){pm.t='Project';pm.items!.unshift({l:tlb('runWholeStack'),k:'Ctrl+F5',act:runProject},{l:tlb('stopTheStack'),act:dxStop},{sep:1});const ti=pm.items!.findIndex(i=>i.l==='Tutor');if(ti>=0)pm.items![ti]={l:tlb('learningTrack'),act:ltResume};}
   const rm=MENUS.find(m=>m.t==='Run');if(rm)rm.items!.unshift({l:tlb('runWholeStack'),k:'Ctrl+F5',act:runProject},{l:tlb('stopTheStack'),act:dxStop},{sep:1});$('#menubar')!.innerHTML='';buildMenubar();
   const ta=ACTS.find(a=>a.pane==='tutor');if(ta){ta.title=tlb('learningTrack');buildActivity();$('.act')!.classList.add('on');}
   $('.panel-tabs .panel-tools')!.insertAdjacentHTML('beforebegin','<button class="ptab" data-pt="services">Services</button>');$('.panel-body')!.insertAdjacentHTML('beforeend','<div class="pcontent" id="pc-services"></div>');$$('.ptab').forEach(b=>b.onclick=()=>setPanelTab(b.dataset.pt!));
   $('#st-tests')!.insertAdjacentHTML('afterend',`<button class="si u-green" id="st-stack" title="${txt("runningStack")}" data-action="chrome:setPanelTab" data-on="services"></button>`);$('#st-stack')!.style.display='none';
-  SD=loadSD();/* o desenho do projecto (ou vazio) — o semeado saiu (ADR-0006, R6a) */
+  designStore.current=loadSD();/* o desenho do projecto (ou vazio) — o semeado saiu (ADR-0006, R6a) */
   drawStack();refresh(false,true);show(cur);}
 /* boot5/boot6: os passos de arranque das camadas v5/v6 (ADR-0004, U4g7), verbatim, junto do
    boot/boot3/boot4 — a mesma natureza. Os nomes livres resolvem como no módulo de origem: o CMD

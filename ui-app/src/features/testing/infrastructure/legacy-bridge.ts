@@ -20,7 +20,6 @@ interface Globals {
   PANE: string;
   FS: Record<string, { content: string } | undefined>;
   setPanelTab?: (pt: string, nofocus?: boolean) => void;
-  CMD?: [string, string, () => void][];
 }
 const G = window as unknown as Globals;
 const dxr = (): Dxr | undefined => G.DXR;
@@ -76,7 +75,4 @@ export const keyOf = (file: string): string | null => {
 export const openKey = (key: string, line: number): void => services.tabs!.openPath(key, line);
 
 /** Acrescenta um comando à paleta (se ainda não existe). */
-export const addPaletteCommand = (label: string, key: string, run: () => void): void => {
-  const cmd = G.CMD;
-  if (cmd && !cmd.some((c) => c[0] === label)) cmd.push([label, key, run]);
-};
+export { addCommand as addPaletteCommand } from "../../../app/store/commands";

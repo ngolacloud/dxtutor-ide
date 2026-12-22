@@ -20,6 +20,7 @@
    vizOpen…) e `boot7` continuam a viver no resíduo `features/visualizer.ts` (@ts-nocheck,
    fora da subárvore governada), como o markup do board/scm/debug; este bridge serve o
    `publish()` do resíduo e os controlos que o `ui/actions.ts` delega na Fase 4. */
+import { LS } from "../../../app/store/storage";
 
 const G = window as unknown as Record<string, any>;
 
@@ -42,7 +43,7 @@ export interface FileEntry { content: string }
 export const files = (): Record<string, FileEntry> => G.FS;
 
 /* ───── preferências persistidas (porta de armazenamento do monólito) ───── */
-export const lsGet = <T>(k: string, d: T): T => G.LS.get(k, d);
-export const lsSet = (k: string, v: unknown): void => { G.LS.set(k, v); };
+export const lsGet = <T>(k: string, d: T): T => LS.get(k, d);
+export const lsSet = (k: string, v: unknown): void => { LS.set(k, v); };
 
 

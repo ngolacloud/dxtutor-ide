@@ -5,7 +5,7 @@
    feature registar os seus comandos (U7). */
 import { getVar, sideOpen, goPane, setPanelTab, toggleSide, togglePanel } from "../features/shell";
 import { short } from "../features/workspace";
-import type { AppCmd, AppMenu } from "./ide-globals";
+import type { AppCmd } from "./ide-globals";
 import { codevAsk } from "./codev-ask";
 import { openWelcome, pickWalkthrough } from "../features/welcome/index";
 import { openCodevRun } from "../features/codev/index";
@@ -36,6 +36,7 @@ import { THEMES, setTheme } from "../features/theme";
 import { newFile, newFolder } from "../features/explorer";
 import { termClear } from "../features/terminal";
 import { gfPrompt, pickBranch, openGraph, gfFinish } from "../features/scm";
+import { CMD, MENUS } from "./store/commands";
 
 const tcm = translator(COMMANDS_MESSAGES);
 /* ADR-0011 C2d: os rótulos da barra de menus por chave (os iguais nas duas línguas ficam literais) */
@@ -43,15 +44,11 @@ const tmn = translator(MENUS_MESSAGES);
 /* ADR-0011 C2e: os rótulos da paleta e do arranque por chave */
 const tlb = translator(LABELS_MESSAGES);
 
-/* O global MENUS (declarado em pair.ts) não conhece os separadores/submenus que se constroem aqui:
-   neste módulo vê-se com o tipo completo. Declaração só de tipo: continua a resolver o global no acto. */
-declare const MENUS: AppMenu[];
-
 /* o que a paleta e a barra de menus partilham: por função, nunca à procura do comando pelo rótulo (que muda com a língua) */
 const openSearch=()=>{goPane('search');$('#s-q')!.focus();};
 const openWelcomeTab=()=>openTab({id:'welcome',title:tmn('welcome'),kind:'welcome'});
 
-export const CMD: AppCmd[]=[
+CMD.push(
   /* r23 F6: a página de boas-vindas e os walkthroughs (features/welcome) */
   [tlb('helpWelcome'),'',()=>openWelcome()],['Help: Walkthroughs','',()=>pickWalkthrough()],
   [tlb('goToFile'),'Ctrl+P',()=>palette('')],[tlb('showAllCommands'),'Ctrl+Shift+P',()=>palette('>')],[tlb('goToLine'),'Ctrl+G',()=>palette(':')],[tlb('goToNextProblem'),'F8',()=>nextProblem()],
@@ -64,7 +61,7 @@ export const CMD: AppCmd[]=[
   ['Git: Commit…','',()=>{goPane('scm');$('#scm-msg')!.focus();}],[tlb('gitSwitchBranch'),'',pickBranch],
   [tcm('runProjects'),'',()=>goPane('run')],[tcm('runTests'),'',()=>goPane('test')],/* eram cargo test/build e dx lint fixos do workspace de demonstração (ADR-0006, R2d) */
   [tlb('preferencesSettings'),'Ctrl+,',()=>openSettings()],...Object.keys(THEMES).map((n): AppCmd=>[tcm('theme',{name:THEME_LABEL[n]?tcm(THEME_LABEL[n]):n}),'',()=>setTheme(n)]),
-  [tlb('helpWelcome'),'',openWelcomeTab]];
+  [tlb('helpWelcome'),'',openWelcomeTab]);
 export function buildMenus(){MENUS.length=0;MENUS.push(
   {t:'File',get items(){return[{l:tmn('newFileDots'),act:newFile},{l:tmn('newFolderDots'),act:newFolder},{sep:1},{l:tmn('openFileDots'),k:'Ctrl+P',act:()=>palette('')},{l:tmn('openRecent'),sub:Object.keys(FS).filter(p=>/\.(rs|ts|sql)$/.test(p)).slice(0,6).map(p=>({l:short(p),act:()=>openPath(p)}))},{sep:1},{l:tmn('save'),k:'Ctrl+S',act:()=>toast(tlb('alreadySaved'))},{sep:1},{l:tmn('preferences'),sub:[{l:tmn('settings'),k:'Ctrl+,',act:openSettings},{l:tmn('theme'),sub:Object.keys(THEMES).map(n=>({l:n,on:n===layoutStore.theme,act:()=>setTheme(n)}))}]},{sep:1},{l:tmn('closeTab'),act:()=>cur&&closeTab(cur)}];}},
   {t:'Edit',items:[{l:tmn('undo'),k:'Ctrl+Z',act:()=>edCmd('undo')},{l:tmn('redo'),k:'Ctrl+Y',act:()=>edCmd('redo')},{sep:1},{l:tmn('searchInFiles'),k:'Ctrl+Shift+F',act:openSearch},{l:tmn('replaceInFiles'),act:()=>{goPane('search');$('#s-r')!.focus();}}]},
@@ -82,4 +79,4 @@ export function buildMenus(){MENUS.length=0;MENUS.push(
 CMD.push([tlb('projectArchitectureStudio'),'',openStudio],[tlb('projectBoardKanban'),'',openBoard],[tlb('projectGenerateBacklogFromTheStudio'),'',genBacklog],[tlb('projectRunSprint',{n:1}),'',()=>runSprint(0)],[tlb('projectRunSprint',{n:2}),'',()=>runSprint(1)],[tlb('projectNewIssue'),'',newIssue],[tlb('teamAssistantsAndHarness'),'',()=>openTeam()],[tlb('teamChooseTheConversationAssistant'),'',pickAgent],
   [tlb('gitCommitGraph'),'',()=>openGraph()],...GIT_COMMANDS.map(([l,f])=>[l,'',f] as [string,string,()=>void]),['Hood: Machine Code per Line (real)','',openHoodReal],['Visualize: Trace the Real Execution','',openTrace],['Ops: IaC Plan, Kubernetes and Cloud','',openOps],['Platform: My Queue','',()=>openPlatform('home')],['Platform: Review an Infrastructure PR…','',()=>openPlatform('review')],['Platform: Incidents','',()=>openPlatform('incidents')],['Vault: Secrets, Sign-in and Dynamic Credentials','',openVault],['Protect: Install the Pre-commit Hook…','',()=>{if(services.protect)void services.protect.installHook();else toast(tcm('hookDesktopOnly'));}],['Deploy: Guided Deploy to Staging or Production','',()=>openDeploy()],['Project: Dependencies (outdated and vulnerable)','',openDeps],['Project: Onboarding Map','',openOnboarding],['Debug: Attach to a Process…','',()=>{void dbgAttach();}],['Debug: Debug Test…','',()=>{void dbgTest();}],['Debug: Record and Replay Test…','',()=>{void dbgRecordTest();}],['Debug: Run to Cursor','',()=>{void dbgRunToCursor();}],['Debug: Step Out','',()=>{void dbgStepOut();}],['Debug: Restart','',()=>{void dbgRestart();}],[tlb('gitflowStartFeature'),'',()=>gfPrompt('feature')],[tlb('gitflowStartFix'),'',()=>gfPrompt('fix')],[tlb('gitflowStartRelease'),'',()=>gfPrompt('release')],[tlb('gitflowFinishCurrentBranch'),'',()=>gfFinish()?toast(tlb('branchFinished')):toast(tlb('notOnAGitflowBranch'))],[tlb('learningTrackResume'),'',()=>{goPane('tutor');openLesson();}]);
 
-Object.assign(window, { CMD });
+export { CMD };

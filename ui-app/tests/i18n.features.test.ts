@@ -1,7 +1,7 @@
 // ADR-0011 C2g1/C2g2: a equipa, o Learning Track, o guia do gitflow e o «Co-Dev run» nascem na língua da interface, sem passar pelo motor de
 // tradução (lê-se o markup tal como a feature o escreve). O que vai para o modelo e para o `harness.toml` não muda.
 import { beforeEach, describe, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 type W = Window & { LOCALE: string; RP: Record<string, () => void>; FS: Record<string, { content: string }>; ROOT: string };
 let w: W;
@@ -57,7 +57,7 @@ describe("Learning Track", () => {
 });
 
 describe("Source Control: o guia do gitflow", () => {
-  const pane = (locale: string): string => { w.LOCALE = locale; w.RP.scm(); return document.getElementById("pane-scm")!.textContent ?? ""; };
+  const pane = (locale: string): string => { w.LOCALE = locale; store().RP.scm(); return document.getElementById("pane-scm")!.textContent ?? ""; };
   it("o próximo passo na língua da interface", () => {
     const en = pane("en"), pt = pane("ptAO");
     expect(en).toMatch(/Start feature…|Finish (feature|release)|Start hotfix…/);

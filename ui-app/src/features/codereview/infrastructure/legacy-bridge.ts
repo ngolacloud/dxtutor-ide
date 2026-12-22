@@ -66,13 +66,13 @@ export { hlLine } from "../../syntax";
 export const writeFile = (p: string, content: string): void => services.workspace!.writeFile(p, content);
 /** Há um modelo pronto: no desktop, o amostrador real e algum provider ligado; no browser, o Claude ao vivo. */
 export const aiReady = (): boolean => {
-  if (!G.SAMPLE) return false;
+  if (!agentStore.sampler) return false;
   const P = agentStore.providers;
   return G.DXR ? ["claude", "codex", "gemini", "ollama"].some((k) => !!P[k]?.on) : !!P.claude?.on;
 };
 /** Pede texto ao modelo, sem ferramentas (no desktop: o streaming real `assistant_chat_stream`). */
 export const aiStream = async (prompt: string, o: { signal: AbortSignal; onText: (text: string) => void }): Promise<string> => {
-  const sample = G.SAMPLE as (input: string, opts: { signal: AbortSignal; onText: (e: { text: string }) => void }) => Promise<{ text?: string }>;
+  const sample = agentStore.sampler!;
   const r = await sample(prompt, { signal: o.signal, onText: ({ text }) => o.onText(text) });
   return (r && r.text) || "";
 };

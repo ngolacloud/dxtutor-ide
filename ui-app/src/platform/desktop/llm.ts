@@ -26,6 +26,7 @@ import { answering } from "../../features/codev/domain/answering";
 import { accountName } from "../../features/codev/index";
 import { PROVIDER_MESSAGES } from "./provider-messages";
 import { allowedBy, providerOrder, routesHtml, sectionHtml } from "./gateway";
+import { save as saveConfig } from "../../app/store/config";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(LLM_MESSAGES);
 const gtxt = translator(GATEWAY_MESSAGES);
@@ -195,7 +196,7 @@ async function desktopSample(input: string | SampleMsg[], o: SampleOpts = {}) {
       ? [{ role: "user", content: input }]
       : input.map(m => ({ role: m.role, content: typeof m.content === "string" ? m.content : JSON.stringify(m.content) }));
     const r = await streamChat(k, msgs, o);
-    try { use(k, r.inputTokens + r.outputTokens); } catch { /* sem contador de uso */ }
+    try { agentStore.recordUsage(k, r.inputTokens + r.outputTokens); } catch { /* sem contador de uso */ }
     return r;
   }
   // ── Protocolo de acção estruturada: streaming + ferramentas no MESMO canal ──
@@ -272,10 +273,10 @@ async function desktopSample(input: string | SampleMsg[], o: SampleOpts = {}) {
     convo.push({ role: "assistant", content: r.text });
     convo.push({ role: "user", content: "[dxcontinue] Resultados das acções:\n" + results.map((x, i) => `${i + 1}. ${x}`).join("\n") });
   }
-  try { use(k, tin + tout); } catch { /* sem contador de uso */ }
+  try { agentStore.recordUsage(k, tin + tout); } catch { /* sem contador de uso */ }
   return { text: total, provider: k, inputTokens: tin, outputTokens: tout };
 }
-SAMPLE = desktopSample;
+agentStore.sampler = desktopSample as NonNullable<typeof agentStore.sampler>;
 /** UI prov-key → campo da config real (camelCase). Ollama não tem chave (é local). */
 /** A variável de ambiente que também serve de chave (a mesma que o `tutor_llm` lê). */
 const KEY_ENV: Record<string, string> = { claude: "ANTHROPIC_API_KEY", codex: "OPENAI_API_KEY", gemini: "GEMINI_API_KEY", gateway: "DXTUTOR_GATEWAY_KEY" };
@@ -376,7 +377,7 @@ function gatewaySection(host: HTMLElement, grid: HTMLElement | undefined): void 
           if (!agentStore.providers.gateway) return;
           agentStore.providers.gateway.model = b.dataset.gwRoute || "";
           agentStore.providerChanged("gateway");
-          (window as unknown as { save?: () => void }).save?.();
+          saveConfig();
           toast(gtxt("routePicked", { route: agentStore.providers.gateway.model }));
           show(cur);
         };

@@ -9,30 +9,19 @@
    configuração com closures sobre funções de muitas features; dissolve-se quando cada
    feature registar os seus comandos. Lê-se em runtime pela fachada `G`. */
 
+import type { AppMenuItem } from "../app/ide-globals";
 import { $, $$, toast } from "../core";
 import { services } from "../app/services";
 import { trText } from "./i18n";
 import { scheduleNativeMenus } from "./native-menus";
+import { MENUS } from "../app/store/commands";
 import { translator } from "../app/i18n";
 import { SHELL_MESSAGES, type ShellKey } from "./shell.messages";
 import { menuItemLabel } from "./menu-items.messages";
 
 const menuText = translator(SHELL_MESSAGES);
 
-export interface MenuItem {
-  l?: string;
-  k?: string;
-  sep?: boolean;
-  on?: boolean;
-  check?: boolean;
-  sub?: MenuItem[];
-  act?: (() => void) | string;
-}
-interface Menu {
-  t: string;
-  items: MenuItem[];
-}
-const G = window as unknown as { MENUS: Menu[] } & Record<string, unknown>;
+export type MenuItem = AppMenuItem;
 
 /** O menu de topo aberto (índice em `MENUS`), ou `null`. */
 let openMenu: number | null = null;
@@ -48,7 +37,7 @@ function buildMenubar(): void {
   /* idempotente: quem redesenha nem sempre limpa antes (o arranque desenhava a barra por cima da que o zoom do
      desktop já tinha desenhado — a app mostrava os menus duas vezes, 2026-12-22) */
   mb.innerHTML = "";
-  G.MENUS.forEach((m, i) => {
+  MENUS.forEach((m, i) => {
     const b = document.createElement("button");
     b.className = "menu-top";
     b.textContent = menuTitle(m.t);
@@ -63,13 +52,12 @@ function buildMenubar(): void {
     mb.appendChild(b);
   });
   /* macOS: o mesmo conteúdo vai para a barra de menus do sistema (noutros sistemas não faz nada) */
-  scheduleNativeMenus(() => G.MENUS, runItem, (s) => { const top = menuTitle(s), item = top !== s ? top : menuItemLabel(s); return item !== s ? item : trText(s, (window as unknown as { LOCALE?: string }).LOCALE === "en") || s; });
+  scheduleNativeMenus(() => MENUS, runItem, (s) => { const top = menuTitle(s), item = top !== s ? top : menuItemLabel(s); return item !== s ? item : trText(s, (window as unknown as { LOCALE?: string }).LOCALE === "en") || s; });
 }
 
 /** Corre um item de menu (da barra da janela ou da barra do macOS). */
 function runItem(it: MenuItem): void {
   if (typeof it.act === "function") it.act();
-  else if (it.act && G[it.act]) (G[it.act] as () => void)();
   else toast(it.l as string);
 }
 
@@ -84,7 +72,7 @@ function showMenu(i: number, btn: HTMLElement): void {
   openMenu = i;
   btn.classList.add("open");
   const r = btn.getBoundingClientRect();
-  renderPop(G.MENUS[i].items, r.left, r.bottom + 2);
+  renderPop(MENUS[i].items, r.left, r.bottom + 2);
 }
 
 /** Desenha um menu (e os submenus ao passar o rato) na posição dada; devolve o elemento. */

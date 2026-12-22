@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden, gitState } from "./harness";
+import { bootApp, golden, gitState, store } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature Infra) para
  * `ui-app/src/features/infra.ts`, via o harness que carrega a cadeia real de
@@ -43,7 +43,7 @@ let infra: any;
 function provideFixtures(): void {
   const side = document.querySelector(".side");
   if (side && !document.getElementById("pane-infra")) side.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-infra"></div>');
-  w.RP.infra = () => INF.renderInfraPane();
+  store().RP.infra = () => INF.renderInfraPane();
 }
 
 /** Carimba o pane recém-renderizado e devolve o golden strippado. */
@@ -53,7 +53,7 @@ function paneGolden(): string { return golden(document.getElementById("pane-infr
  *  `k8sInfra(SD)` em `deploy/k8s/`, parseia-os com `k8sDocs()` e constrói o `K8S`
  *  tal como `dxDeploy` + a decoração v6 fazem (com `ver`/`at` fixos). */
 function deployLocal(ver?: string): void {
-  w.FS[w.ROOT + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(w.SD), orig: "" };
+  w.FS[w.ROOT + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(store().designStore.current), orig: "" };
   const docs = INF.k8sDocs();
   const deps = docs.filter((d: any) => d.k === "Deployment").map((d: any) => ({ n: d.n, rep: d.rep, ready: d.rep, img: d.img, port: d.port }));
   INF.setK8s({ docs, deps, ver: ver || gitState().GIT.refs.develop, at: Date.parse("2026-01-01T00:00:00Z") });
@@ -128,12 +128,12 @@ describe("caracterização do motor — runtime / dev-container / Kubernetes (a 
   });
 
   it("k8sInfra: manifestos (Deployment/Service/Secret/Ingress) a partir do design", () => {
-    expect(INF.k8sInfra(w.SD)).toMatchSnapshot("k8sInfra");
+    expect(INF.k8sInfra(store().designStore.current)).toMatchSnapshot("k8sInfra");
   });
 
   it("appEnv: variáveis de ambiente de uma app (orders-api) a partir das arestas", () => {
-    const api = w.SD.nodes.find((n: any) => n.id === "api");
-    expect(INF.appEnv(api, w.SD)).toMatchSnapshot("appEnv-api");
+    const api = store().designStore.current.nodes.find((n: any) => n.id === "api");
+    expect(INF.appEnv(api, store().designStore.current)).toMatchSnapshot("appEnv-api");
   });
 
   it("k8sDocs: parse dos manifestos escritos em deploy/k8s", () => {

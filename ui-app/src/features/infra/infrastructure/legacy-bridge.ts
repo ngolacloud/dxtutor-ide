@@ -31,6 +31,8 @@ import { note as noteImpl } from "../../notifications";
 import { services } from "../../../app/services";
 import { stackState, setStackState, composeServices as composeServicesImpl, drawStack as drawStackImpl } from "../../stack";
 import { GIT } from "../../../app/store/git";
+import { designStore } from "../../../app/store/design";
+import { LS } from "../../../app/store/storage";
 
 export { toast, log, rerender, writeFile, svg, esc, show };
 export type {
@@ -63,7 +65,7 @@ export const pDc = (): string => P_DC as string;
 export const setPDc = (v: string): void => { P_DC = v; };
 
 /* ───── design do Studio + catálogo + FS + raiz (donos do monólito/studio) ───── */
-export const design = (): Design => G.SD;
+export const design = (): Design => designStore.current as Design;
 export const files = (): Files => G.FS;
 export const root = (): string => G.ROOT;
 export const tech = (): Record<string, TechSpec> => services.studio!.TECH as Record<string, TechSpec>;
@@ -77,8 +79,8 @@ export const gitRefs = (): Record<string, string> => GIT.refs;
 export const gitCommits = (): Record<string, Commit> => GIT.c;
 
 /* ───── persistência (porta de infra: LS é inoperante em headless) ───── */
-export const lsGet = <T,>(k: string, d: T): T => G.LS.get(k, d);
-export const lsSet = (k: string, v: unknown): void => { G.LS.set(k, v); };
+export const lsGet = <T,>(k: string, d: T): T => LS.get(k, d);
+export const lsSet = (k: string, v: unknown): void => { LS.set(k, v); };
 
 /* ───── navegação / separadores / painel / diálogo ───── */
 export const goPane = (p: string): void => { services.shell!.goPane(p); };

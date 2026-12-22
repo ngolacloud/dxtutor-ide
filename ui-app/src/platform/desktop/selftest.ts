@@ -14,7 +14,7 @@ import { writeFile } from "../../features/workspace";
 import { openPath, show, closeTab } from "../../features/tabs";
 import type { DesktopContext } from "./context";
 import { desktopPorts } from "../../app/desktop";
-import { RP } from "../../app/store/registry";
+import { RP, VIEW } from "../../app/store/registry";
 import { projectClient } from "../tauri/project";
 import { auditClient } from "../tauri/audit";
 import { services } from "../../app/services";
@@ -40,7 +40,7 @@ import { goPane, toggleSide, togglePanel, setPanelTab, getVar, setVar, sideOpen 
 /* U7p19: a paleta saiu do window — o auto-teste importa-a, como quem avalia depois dela */
 import { palette, closePal } from "../../features/palette";
 /* ADR-0011 C2d: os rótulos da barra de menus vêm de um catálogo por chave — o auto-teste reconstrói-os nas duas línguas */
-import { buildMenus, CMD } from "../../app/commands";
+import { buildMenus } from "../../app/commands";
 import { MENUS_MESSAGES } from "../../app/menus-messages";
 import { LABELS_MESSAGES } from "../../app/labels-messages";
 import { TEAM_MESSAGES, TEAM_NEW_MESSAGES } from "../../features/team.messages";
@@ -76,6 +76,9 @@ import { providersClient } from "../tauri/providers";
 import { renderTestPane } from "../../features/testing/index";
 import { EXS, extInstall, extRemove } from "../../features/ext";
 import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
+import { designStore } from "../../app/store/design";
+import { MENUS, CMD, setCommand } from "../../app/store/commands";
+import { loadCfg, save as saveConfig } from "../../app/store/config";
 
 /* r23 F2: the cache of the brief's acceptance test, with its bug (eviction takes the newest end) */
 const LRU_SRC = `use std::collections::{HashMap, VecDeque};
@@ -285,7 +288,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (Object.values(out).some(v => v !== true)) throw new Error("output door: " + JSON.stringify(out));
     return out;
   });
-  await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof SAMPLE, provState: Object.keys(agentStore.providers).map(provState) }));
+  await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof agentStore.sampler, provState: Object.keys(agentStore.providers).map(provState) }));
   /* U7p17 do ADR-0004: a navegação de painéis saiu do `window`. Prova na app real que os três caminhos continuam a
      levar ao mesmo sítio: o import (a função chamada directamente), o despachante partilhado da moldura pelo registo
      (`#tgl-side`, `#tgl-panel`, `#st-prob` → `services.shell`) e os atalhos globais, que eram leitores de uma SEGUNDA
@@ -1360,6 +1363,31 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (back) services.tabs!.show(back);
       const out = { noGlobals: !left.length, branch, commits, cluster, hood };
       if (Object.values(out).some(v => !v)) throw new Error("state door: " + JSON.stringify({ ...out, left, head, shown: gitStore.branch }));
+      return out;
+    });
+    // ADR-0011 U7p26a: the palette, the menus, the views, the local store, the Studio design and the live model off the
+    // window — a command runs from its palette row, a setting survives in the store, and the bar has its menus
+    await step("registryDoor", async () => {
+      const W = window as unknown as Record<string, unknown>;
+      const left = ["CMD", "MENUS", "RP", "VIEW", "LS", "SD", "SAMPLE", "use", "connected", "save", "setLocale", "trNode", "i18nBoot"].filter(n => W[n] !== undefined);
+      let ran = 0;
+      const label = "Selftest: registry door";
+      setCommand(label, "", () => { ran++; });
+      palette(">" + label);
+      document.querySelector<HTMLElement>("#pal-list .pi")?.click();
+      const i = CMD.findIndex(c => c[0] === label);
+      if (i >= 0) CMD.splice(i, 1);
+      const threshold = agentStore.threshold;
+      agentStore.threshold = 91; saveConfig(); agentStore.threshold = 1; loadCfg();
+      const config = agentStore.threshold === 91;
+      agentStore.threshold = threshold; saveConfig();
+      const calls = agentStore.usage.ollama.calls;
+      agentStore.recordUsage("ollama", 0);
+      const usage = agentStore.usage.ollama.calls === calls + 1;
+      agentStore.usage.ollama.calls = calls;
+      const menus = document.querySelectorAll("#menubar .menu-top").length >= 5 || R.info.os === "macos";
+      const out = { noGlobals: !left.length, palette: ran === 1, config, usage, menus: menus && MENUS.length >= 5, views: Object.keys(VIEW).length > 10, sampler: typeof agentStore.sampler === "function" };
+      if (Object.values(out).some(v => !v)) throw new Error("registry door: " + JSON.stringify({ ...out, left }));
       return out;
     });
     await step("terminalUI", async () => { await realTerm("echo ui-line"); await new Promise(r => setTimeout(r, 300)); return [...document.querySelectorAll("#term .line")].some(d => d.textContent === "ui-line"); });
@@ -3065,19 +3093,18 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // Studio (ADR-0006, R6a): sem desenho semeado; o desenho guarda-se no projecto, em
     // .dxtutor/studio.json (autosave para o disco), e volta ao reabrir a pasta.
     await step("studio", async () => {
-      const W = window as unknown as { SD: { nodes: Array<{ n: string }> }; sdAdd: (t: string) => void; loadSD: () => { nodes: unknown[] } };
       const key = ROOT + ".dxtutor/studio.json";
-      const emptyAtStart = W.SD.nodes.length === 0 && !FS[key];
+      const emptyAtStart = designStore.current.nodes.length === 0 && !FS[key];
       sdAdd("rust-axum"); flushSave(); await idle();
       const disk = (await sh("cat", [".dxtutor/studio.json"])).stdout;
       let onDisk = 0; try { onDisk = JSON.parse(disk).nodes.length; } catch { /* não gravou */ }
-      W.SD = { nodes: [] } as never;
+      designStore.current = { nodes: [], edges: [] };
       document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
-      const reloaded = W.SD.nodes.map(n => n.n);
+      const reloaded = designStore.current.nodes.map(n => n.n);
       delete FS[key]; flushSave(); await idle();
       const removed = (await sh("test", ["-e", ".dxtutor/studio.json"])).code !== 0;
       document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
-      return { emptyAtStart, onDisk, reloaded, removed, emptyAfter: W.SD.nodes.length === 0 };
+      return { emptyAtStart, onDisk, reloaded, removed, emptyAfter: designStore.current.nodes.length === 0 };
     });
     // extensões (ADR-0006, R6b): o Open VSX real — pesquisa (vsix_search_open_vsx) e instalar um
     // tema (só contribuições declarativas, VSIX pequeno), ver o tema aplicável e desinstalar. Sem
@@ -4227,7 +4254,6 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      diz-se; voltar à pasta de antes devolve os alvos dela. Nada de −/+, «Delete», socket, Studio nem hosts SSH. */
   async function infraProjectProbe(): Promise<unknown> {
     const original = R.root as string;
-    const W = window as unknown as { LS: { get: <T>(k: string, d: T) => T; set: (k: string, v: unknown) => void } };
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) { RP.infra?.(); await sleep(150); } return f(); };
     const pane = () => document.getElementById("pane-infra");
@@ -4278,7 +4304,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const sel = pane()!.querySelector('[data-action="infra:ctx"][data-on="staging"]') as HTMLSelectElement | null;
         if (sel) { sel.value = "dx-selftest"; sel.dispatchEvent(new Event("change", { bubbles: true })); }
         out.envx = await wait(() => ENVX.ctx.staging === "dx-selftest" && ENVX.ns.staging === "shop", 5000);
-        out.remembered = JSON.stringify(W.LS.get<Record<string, unknown>>("infra-targets", {})[tmp] ?? null);
+        out.remembered = JSON.stringify(LS.get<Record<string, unknown>>("infra-targets", {})[tmp] ?? null);
         out.readFail = await wait(() => /did not answer|não respondeu/.test(text()), 30000);
         /* I4: o ✦ do ambiente que não respondeu (aceso) e «Rever a infraestrutura» chegam ao Co-Dev com o contexto; o
            pedido é apanhado aqui (nenhum modelo corre) */
@@ -4326,8 +4352,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     } finally {
       ENVS.kube = prevKube; R.kube = prevRKube; ENVS.ctx = prevPoint.ctx; ENVS.ns = prevPoint.ns; ENVS.k8sOn = prevPoint.on;
       if (savedEnv === null) localStorage.removeItem("dx2.env5"); else localStorage.setItem("dx2.env5", savedEnv);
-      const mem = W.LS.get<Record<string, unknown>>("infra-targets", {});
-      if (mem && tmp in mem) { delete mem[tmp]; W.LS.set("infra-targets", mem); }
+      const mem = LS.get<Record<string, unknown>>("infra-targets", {});
+      if (mem && tmp in mem) { delete mem[tmp]; LS.set("infra-targets", mem); }
       if (R.root !== original) { await R.open!(original); await wait(() => R.root === original, 20000); }
       await sh("rm", ["-rf", tmp, kc], { cwd: R.info.home });
     }

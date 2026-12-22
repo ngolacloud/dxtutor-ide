@@ -25,7 +25,7 @@ import { RP, VIEW } from "../app/store/registry";
 import * as bridge from "./codev/infrastructure/legacy-bridge";
 import { bindActions, type ActionTable } from "./codev/ui/actions";
 import { bus } from "../app/bus";
-import { registerActions, callGlobal } from "../app/actions";
+import { registerActions } from "../app/actions";
 import { desktopPorts } from "../app/desktop";
 import { agentStore, setEndpoint } from "../app/store";
 import { composerActions, composerAsk, mountComposer, refreshComposer, resetComposer, submit, type ComposerHost, type SpeechLike } from "./codev/ui/composer";
@@ -591,7 +591,6 @@ mountComposer(composerHost);
    fim); o agentStore adopta os objectos ao publicá-los. O MODE/ACTIVE/THRESH/CTX_ON nascem no agentStore
    com os mesmos valores que o app.ts lhes voltava a atribuir. Seguem o STOP/SAFE/DANGER, o provFor/who, o
    provState com a porta desktop e o VIEW.settings com a porta. */
-const CW = window as unknown as { connected: () => string[]; LOCALE: string; SAMPLE: unknown };
 const PROV: Record<string, { name: string; vendor: string; model: string; ep: string; on: boolean; local?: boolean; col: string }>={
   claude:{name:'Claude',vendor:'Anthropic',model:'claude-opus-5-5',ep:'https://api.anthropic.com',on:true,col:'var(--accent-hover)'},
   gemini:{name:'Gemini',vendor:'Google',model:'gemini-pro',ep:'https://generativelanguage.googleapis.com',on:true,col:'var(--blue)'},
@@ -605,10 +604,10 @@ agentStore.providers = PROV;
 /* a conversa e a execução vão para o dono, sem o window (ADR-0004, U7i) */
 agentStore.chat = CHAT as ChatMessage[];
 agentStore.run = RUN;
-CW.SAMPLE = null;
-export const provFor=(r: string): string=>PROV[ROUTE[r]].on?ROUTE[r]:(CW.connected()[0]||ROUTE[r]);
+agentStore.sampler = null;
+export const provFor=(r: string): string=>PROV[ROUTE[r]].on?ROUTE[r]:(agentStore.connectedProviders()[0]||ROUTE[r]);
 export const who=(r: string): string=>`${ROLE[r].split(' ')[0].toLowerCase()} · ${PROV[provFor(r)].name.toLowerCase()}`;
-const provStateBase=(k: string): string=>k==='claude'?(CW.SAMPLE?tc('live'):tv('liveUnavailable')):PROV[k].local?tv('localSimulated'):tv('simulated');
+const provStateBase=(k: string): string=>k==='claude'?(agentStore.sampler?tc('live'):tv('liveUnavailable')):PROV[k].local?tv('localSimulated'):tv('simulated');
 export const provState=(k: string): string=>{const d=desktopPorts.codev;return d&&d.provState?d.provState(k,provStateBase):provStateBase(k);};
 VIEW.settings=(t,host)=>{const d=desktopPorts.codev;if(d&&d.settings)d.settings(t,host,renderSettingsPage);else renderSettingsPage(t,host);};
 /* o que a ponte do Co-Dev e a conta lêem (ADR-0004, U7h): avaliam antes deste módulo, por isso usam o registo */
@@ -636,4 +635,4 @@ services.codevWork = {
   },
 };
 /* a escolha da língua nas Definições chama o setLocale publicado, no acto (era `onclick` inline — ADR-0004, U5c) */
-registerActions({ "codev:setLocale": { click: (c) => void callGlobal("setLocale", c.on) } });
+registerActions({ "codev:setLocale": { click: (c) => services.i18n!.setLocale(c.on) } });

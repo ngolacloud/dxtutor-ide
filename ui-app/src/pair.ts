@@ -30,14 +30,13 @@ import { buildMenubar } from "./features/menus";
 import { VIEW } from "./app/store/registry";
 import { setPanelTab, toggleSide } from "./features/shell";
 import { gitStore } from "./app/store/git";
+import { CMD, MENUS } from "./app/store/commands";
 
 export {};
 
 interface FsEntry { content: string; orig: string | null }
 interface Tab { id: string; title?: string; kind?: string; path?: string; fixed?: boolean; a?: string; b?: string; label?: string; issue?: string }
 interface MenuItem { l: string; k?: string; act?: () => unknown }
-interface Menu { t: string; items?: MenuItem[] }
-type CmdEntry = [string, string, () => unknown];
 
 /** Where the driver is (the PairCode protocol's view, `app/pair-protocol.ts`). */
 type ViewMsg = PeerView;
@@ -117,11 +116,8 @@ declare global {
   const cur: string | null;
   const FS: Record<string, FsEntry>;
   const ROOT: string;
-  const MENUS: Menu[];
-  const CMD: CmdEntry[];
   const $: (s: string) => HTMLElement | null;
   // Helpers do monólito (app.ts) publicados no window, usados por nome livre pelas features-folha.
-  var connected: () => string[];
   // Globais do i18n (i18n.ts): LOCALE window-backed (var → também em window.LOCALE);
   // __seen/__miss são instrumentação opcional de tradução (podem não existir).
   var LOCALE: string;
@@ -129,8 +125,6 @@ declare global {
   var __miss: Set<string> | undefined;
   // Estado do desenho do Studio (studio.ts), window-backed (var → também em window.X);
   // o resíduo/onclicks inline e generators.ts escrevem/lêem por global.
-  var SD: { nodes: Array<{ id: string; tech: string; n: string; x: number; y: number; st: string }>; edges: string[][] };
-  const RP: Record<string, () => void>;
   var PANE: string;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
   var toast: (m: string) => void;

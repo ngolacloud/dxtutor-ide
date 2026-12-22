@@ -188,7 +188,7 @@ describe("vista", () => {
 
 describe("na cadeia real (app desktop com IPC falso)", () => {
   it("o ✦ de um workload pergunta ao Co-Dev e não abre os logs; propor deixa o pedido no compositor", async () => {
-    const { bootApp } = await import("./harness");
+    const { bootApp, store } = await import("./harness");
     const w = (await bootApp()) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     w.__TAURI__ = { core: { invoke: async (cmd: string) => {
       if (cmd === "infra_overview") return JSON.parse(JSON.stringify(overview()));
@@ -207,7 +207,7 @@ describe("na cadeia real (app desktop com IPC falso)", () => {
       desktopPorts.infra = { ...(prevInfra ?? {}), contexts: async () => ({ list: ["prod"], current: "prod" }), cluster: { read: async () => sick } } as typeof desktopPorts.infra;
       try {
         if (!document.getElementById("pane-infra")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-infra"></div>');
-        w.LS.set("infra-targets", { "/w/shop": { production: target } });
+        store().LS.set("infra-targets", { "/w/shop": { production: target } });
         w.DXR = { root: "/w/shop" };
         document.dispatchEvent(new window.CustomEvent("dx:workspace", { detail: { root: "/w/shop" } }));
         const btn = () => document.querySelector('#pane-infra [data-action="infra:ask-workload"]') as HTMLElement | null;

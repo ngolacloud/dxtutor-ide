@@ -1,6 +1,8 @@
 import { copyText as copyShared } from "../../../app/clipboard";
 import { services } from "../../../app/services";
 import type { PalCfg } from "../../palette";
+import { RP } from "../../../app/store/registry";
+import { LS } from "../../../app/store/storage";
 /* ═════════ feature `debug` (Run and Debug): legacy bridge (ADR-0002, Fase 1) ═════════
    O ÚNICO ficheiro da feature `debug` autorizado a ler ou escrever `window.*`.
    `features/debug.ts` (e o motor em `application/`, por portas) importa daqui em vez de
@@ -32,7 +34,7 @@ export const goPane = (p: string): void => services.shell!.goPane(p);
 export const openPath = (p: string, line?: number): void => services.tabs!.openPath(p, line);
 export const paintEd = (p: string): void => services.editor!.paintEd(p);
 export const setPanelTab = (pt: string, nofocus?: boolean): void => services.shell!.setPanelTab(pt, nofocus);
-export const panes = (): Record<string, () => void> => G.RP;
+export const panes = (): Record<string, () => void> => RP;
 
 /* ───── a pasta aberta, o FS e um comando na pasta (ADR-0006, R4) ───── */
 /** A pasta aberta no desktop (null sem pasta e no browser). */
@@ -71,8 +73,8 @@ export const paletteAsk = (title: string): Promise<string | null> =>
   palettePromise((done) => ({ ph: title, verb: "Depurar", text: (q: string) => done(q) }));
 
 /* ───── persistência (LS, para os breakpoints `bps6`) ───── */
-export const lsGet = <T>(key: string, def: T): T => G.LS.get(key, def);
-export const lsSet = (key: string, val: unknown): void => G.LS.set(key, val);
+export const lsGet = <T>(key: string, def: T): T => LS.get(key, def);
+export const lsSet = (key: string, val: unknown): void => LS.set(key, val);
 
 
 /** A10: o cluster para onde o pane Infra aponta o kubectl (para anexar a um pod), ou null. */

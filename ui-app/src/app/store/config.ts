@@ -73,5 +73,3 @@ export function loadCfg(): void {
     }
   });
 }
-
-Object.assign(window, { save });

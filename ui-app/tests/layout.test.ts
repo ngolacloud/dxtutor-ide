@@ -1,7 +1,7 @@
 // feature `layout`: as regras puras da disposição, o caso de uso com portas falsas, e a feature ligada na
 // cadeia real de módulos (os botões da barra de título, o diálogo, as classes na página e o Ctrl+Alt+B).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import {
   ALL_CLASSES, classesFor, DEFAULTS, defaults, isDefault, PANEL_ALIGNMENTS, parseLayout, sections, toggled, withPanel, withQuick,
   withSide,
@@ -254,7 +254,7 @@ describe("a feature ligada", () => {
     sel.value = "right";
     sel.dispatchEvent(new window.Event("change", { bubbles: true }));
     expect(cls()).toEqual(["lay-panel-right"]);
-    const cmd = (w.CMD as Array<[string, string, () => void]>).find((c) => c[0] === "View: Set Panel Alignment to Justify")!;
+    const cmd = (store().CMD as Array<[string, string, () => void]>).find((c) => c[0] === "View: Set Panel Alignment to Justify")!;
     cmd[2]();
     expect(cls()).toEqual(["lay-panel-justify"]);
     /* o painel continua no mesmo sítio da árvore: dentro da `.edit` */
@@ -276,12 +276,12 @@ describe("a feature ligada", () => {
 
   it("as entradas da paleta e do menu View estão lá, e o Zen anda pelo Ctrl+K Z", async () => {
     const M = await load();
-    const labels = (w.CMD as Array<[string, string, () => void]>).map((c) => c[0]);
+    const labels = (store().CMD as Array<[string, string, () => void]>).map((c) => c[0]);
     expect(labels).toContain("View: Customize Layout…");
     expect(labels).toContain("View: Toggle Zen Mode");
-    const zen = (w.CMD as Array<[string, string, () => void]>).find((c) => c[0] === "View: Toggle Zen Mode")!;
+    const zen = (store().CMD as Array<[string, string, () => void]>).find((c) => c[0] === "View: Toggle Zen Mode")!;
     expect(zen[1]).toBe("Ctrl+K Z");
-    const view = (w.MENUS as Array<{ t: string; items?: Array<{ l?: string }> }>).find((m) => m.t === "View")!;
+    const view = (store().MENUS as Array<{ t: string; items?: Array<{ l?: string }> }>).find((m) => m.t === "View")!;
     expect((view.items ?? []).map((i) => i.l)).toContain("Zen Mode");
 
     zen[2]();

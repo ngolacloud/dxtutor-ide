@@ -42,6 +42,13 @@ type GitApi = typeof import("../src/app/store/git");
 let GITS: GitApi | undefined;
 export const gitState = (): GitApi => GITS!;
 
+/** Os stores da cadeia (`app/store`): a paleta (`CMD`), os menus, os painéis (`RP`), as vistas (`VIEW`), o `LS`, o desenho do
+ *  Studio e o agente, fora do `window` desde a U7p26a. */
+type StoreApi = typeof import("../src/app/store");
+let STORE: StoreApi | undefined;
+export const store = (): StoreApi => STORE!;
+let TR_NODE: ((n: Node) => void) | undefined;
+
 export async function bootApp(): Promise<typeof window> {
   vi.resetModules();
   // a língua da interface volta ao inglês em cada arranque (o window persiste entre testes do mesmo ficheiro)
@@ -59,8 +66,11 @@ export async function bootApp(): Promise<typeof window> {
   (await import("../src/features/scm")).gitInit();
   GITS = await import("../src/app/store/git");
   applySampleHistory(w, GITS); // o histórico do projecto-exemplo + espelho ligado, como se a pasta fosse um repo (ADR-0006, R1d)
-  applySampleDesign(w); // o desenho do Studio do projecto-exemplo é dado de teste (ADR-0006, R6a)
-  ({ tabs: TABS, workspace: WORKSPACE } = (await import("../src/app/services")).services);
+  STORE = await import("../src/app/store");
+  applySampleDesign(STORE.designStore); // o desenho do Studio do projecto-exemplo é dado de teste (ADR-0006, R6a)
+  const { services } = await import("../src/app/services");
+  ({ tabs: TABS, workspace: WORKSPACE } = services);
+  TR_NODE = services.i18n!.trNode;
   return window;
 }
 
@@ -81,11 +91,11 @@ export function golden(el: Element): string {
   for (const node of [clone, ...Array.from(clone.querySelectorAll("*"))]) {
     for (const attr of STRIPPED_ATTRS) node.removeAttribute(attr);
   }
-  const w = window as unknown as { trNode?: (n: Node) => void; LOCALE?: string };
-  if (w.trNode && !el.parentElement?.closest(TR_SKIP)) {
+  const w = window as unknown as { LOCALE?: string };
+  if (TR_NODE && !el.parentElement?.closest(TR_SKIP)) {
     const prev = w.LOCALE;
     w.LOCALE = "en";
-    try { w.trNode(clone); } finally { w.LOCALE = prev; }
+    try { TR_NODE(clone); } finally { w.LOCALE = prev; }
   }
   return clone.innerHTML;
 }

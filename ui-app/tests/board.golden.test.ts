@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden, workspaceApi, gitState } from "./harness";
+import { bootApp, golden, workspaceApi, gitState, store } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature backlog/sprints/kanban) para
  * `ui-app/src/features/board.ts`, via o harness que carrega a cadeia real de
@@ -172,16 +172,16 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
     const prompt = vi.fn();
     vi.spyOn(services.codev!, "agentAvailable").mockReturnValue(true);
     vi.spyOn(services.codev!, "handlePrompt").mockImplementation(prompt);
-    const nodes = w.SD.nodes;
+    const nodes = store().designStore.current.nodes;
     try {
       BMod.openBoard();
       expect(openProject).toHaveBeenCalledWith("board");
       // a design with no application (the «no application to build» error): the backlog from the folder alone
-      w.SD.nodes = [{ id: "db1", n: "db", tech: "postgres", st: "plan", x: 0, y: 0 }];
+      store().designStore.current.nodes = [{ id: "db1", n: "db", tech: "postgres", st: "plan", x: 0, y: 0 }];
       await BMod.genBacklog();
       expect(prompt).toHaveBeenCalledWith("/backlog from the code of this folder");
     } finally {
-      w.SD.nodes = nodes;
+      store().designStore.current.nodes = nodes;
       services.project = prev;
       vi.restoreAllMocks();
     }
@@ -239,7 +239,7 @@ describe("políticas compostas pelo board (ADR-0004, U4g3)", () => {
 describe("caracterização do motor — produtor Studio→backlog (a extrair)", () => {
   it("genBacklogIssues: uma issue por componente planeado (sem código: o contexto vai na nota)", () => {
     // O seed deixa os 8 componentes do design em estado `plan`. Decompomos todos.
-    const plan = w.SD.nodes.filter((n: any) => n.st === "plan");
+    const plan = store().designStore.current.nodes.filter((n: any) => n.st === "plan");
     expect(plan.length).toBe(8);
     const made = BMod.genBacklogIssues(plan);
     expect(made.map(projectIssue)).toMatchSnapshot("genBacklogIssues-seed");

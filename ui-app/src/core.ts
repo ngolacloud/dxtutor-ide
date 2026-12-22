@@ -20,7 +20,6 @@
  *  mapeada para esta mesma forma, para a vista não distinguir real de simulado. */
 import { agentStore, editorStore, layoutStore } from "./app/store";
 import { services } from "./app/services";
-import type { Design as StudioDesign } from "./features/studio";
 
 export interface ClCommit {
   hash: string;
@@ -40,8 +39,6 @@ declare global {
     /* helpers cujo corpo ainda vive no monólito (fachada tipada) */
     svg: (name: string, cls?: string) => string;
     toast: (m: string) => void;
-    /* superfície que a feature `theme` ainda resolve via window (shim transitório) */
-    save: () => void;
     /* feature `search`: sistema de ficheiros virtual + ícone/refresh (dono = monólito),
        leaves migrados (resolvidos por nome livre: `onclick="replaceAll()"` e o comando
        Todo Tree em v6.ts chamam `doSearch`) + delegação do pane. */
@@ -70,7 +67,6 @@ declare global {
        aqui — só o resíduo @ts-nocheck de v6.ts as chama por nome livre. As entradas
        abaixo são fachadas que a feature CONSOME doutras features/do monólito (o `symbols` lê-se por
        `services.explorer` desde a U7p12 e o `selText` por `services.editor` desde a U7p14): `composeServices` (stack.ts). */
-    SD: StudioDesign;
     /* feature `infra` (migrada de v5.ts base + v6.ts decoração): pane «Infra» (runtime
        de contentores, dev container, Kubernetes, environments). Base v5 + decoração v6
        dobradas num só render; a feature é agora dona dos dois motores (DEVC/K8S/STACK

@@ -131,6 +131,7 @@ describe("the tab", () => {
 });
 
 it("the palette has the command", async () => {
-  const w = await bootApp() as unknown as { CMD: Array<[string]> };
-  expect(w.CMD.some((k) => k[0] === "Git: Find the Commit That Broke a Test (bisect)…")).toBe(true);
+  await bootApp();
+  const { CMD } = await import("../src/app/store/commands");
+  expect(CMD.some((k) => k[0] === "Git: Find the Commit That Broke a Test (bisect)…")).toBe(true);
 });

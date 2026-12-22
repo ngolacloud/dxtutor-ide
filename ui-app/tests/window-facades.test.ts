@@ -7,7 +7,7 @@ const SRC = join(process.cwd(), "ui-app/src");
 const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(d, e.name)) : e.name.endsWith(".ts") && !e.name.endsWith(".d.ts") ? [join(d, e.name)] : []));
 const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
 
-/** Cada nome lido por uma fachada do window (`const G = window as …; G.nome`), por um cast na linha ou por `callGlobal`. */
+/** Cada nome lido por uma fachada do window (`const G = window as …; G.nome`) ou por um cast na linha. */
 function reads(): { name: string; at: string }[] {
   const out: { name: string; at: string }[] = [];
   for (const f of files(SRC)) {
@@ -18,24 +18,24 @@ function reads(): { name: string; at: string }[] {
     for (const v of new Set([...vars, "window"]))
       for (const m of s.matchAll(new RegExp(`(?<![\\w.$])${v}[?!]?\\.(\\w+)\\b(?!\\s*=[^=>])`, "g"))) add(m[1], m.index!);
     for (const m of s.matchAll(/\(window as [^;\n]{0,400}?\)[?!]?\.(\w+)/g)) add(m[1], m.index!);
-    for (const m of s.matchAll(/callGlobal\(["'](\w+)/g)) add(m[1], m.index!);
   }
   return out;
 }
 
-/** Os nomes livres que um `declare global` promete: o `tsc` acredita, por isso têm de existir mesmo. */
+/** Os nomes livres que um `declare global` ou um `declare const` promete: o `tsc` acredita, por isso têm de existir mesmo. */
 function declared(): { name: string; at: string }[] {
   const all = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? all(join(d, e.name)) : e.name.endsWith(".ts") ? [join(d, e.name)] : []));
   return all(SRC).flatMap((f) => {
     const s = strip(readFileSync(f, "utf8"));
-    return [...s.matchAll(/^declare global \{\n([\s\S]*?)^\}/gm)].flatMap((b) => [...b[1].matchAll(/^ {2}(?:const|let|var|function) ([\w$]+)/gm)].map((m) => ({ name: m[1], at: relative(SRC, f) })));
+    const own = [...s.matchAll(/^declare (?:const|let|var|function) ([\w$]+)/gm)].map((m) => ({ name: m[1], at: relative(SRC, f) }));
+    return [...own, ...[...s.matchAll(/^declare global \{\n([\s\S]*?)^\}/gm)].flatMap((b) => [...b[1].matchAll(/^ {2}(?:const|let|var|function) ([\w$]+)/gm)].map((m) => ({ name: m[1], at: relative(SRC, f) })))];
   });
 }
 
 /** O que não vem dos módulos da app: o Tauri e a camada desktop, as APIs do browser, uma biblioteca carregada a pedido e o
  *  que só existe com o PairCode ou o i18n a correr. Um nome que saiu do window NÃO entra aqui: muda-se o leitor. */
 const FROM_OUTSIDE = new Set([
-  "claude", "__TAURI__", "DXR", "JSZip", "PAIR", "__PAIRSIM__", "__seen", "__miss",
+  "claude", "__DXT_BUILD__", "__TAURI__", "DXR", "JSZip", "PAIR", "__PAIRSIM__", "__seen", "__miss",
   "SpeechRecognition", "webkitSpeechRecognition", "RTCPeerConnection", "AudioContext", "webkitAudioContext",
 ]);
 

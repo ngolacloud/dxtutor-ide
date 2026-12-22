@@ -90,7 +90,8 @@ facade_writes() {
 # U7p23 (2026-12-22): o `run`, o `runTask` e o `promptHTML` do terminal saíram; o PairCode decora por `shareTerminal` (65 → 61).
 # U7p24 (2026-12-22): os onze nomes do Co-Dev saíram (61 → 46: a contagem via também os valores `codevEngine.x` da publicação).
 # U7p25 (2026-12-22): o estado do git, o `ENVS`, o `hoodCmd` e o `boot7` saíram, e as pontes deixaram de ter `publish` (46 → 35).
-metric "globais publicadas no window (U3/U4/U7)" 35 0 \
+# U7p26a (2026-12-23): a paleta, os menus, os registos de vistas, o `LS`, o desenho do Studio, o amostrador, o `use`/`connected`/`save` e o i18n saíram (35 → 21).
+metric "globais publicadas no window (U3/U4/U7)" 21 0 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)

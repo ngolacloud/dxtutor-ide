@@ -24,6 +24,7 @@ import { installRemote } from "./platform/desktop/remote";
 import { installZoom } from "./platform/desktop/zoom";
 import { mountBuildBadge } from "./app/build-info";
 import { updateAgentUI } from "./features/codev";
+import { LS } from "./app/store/storage";
 
 (() => {
 if (!window.__TAURI__ || !window.__TAURI__.core) return;

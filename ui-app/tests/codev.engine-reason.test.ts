@@ -6,7 +6,7 @@ import { engineFix, isMissingFileError, makeNoticeOnce, parseEngineReason, reaso
 import { CODEV_ENGINE_REASON_MESSAGES } from "../src/features/codev/ui/engine-reason-messages";
 import { engineReasonHtml, projectNeedsBacklogHtml, projectsHomeHtml } from "../src/features/codev/ui/engine-reason-view";
 import { translator } from "../src/app/i18n";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 const t = translator(CODEV_ENGINE_REASON_MESSAGES);
 
@@ -92,7 +92,7 @@ describe("engine reason: na app, no browser", () => {
     w = await bootApp();
     w.ACTIVE = "claude";
     (await import("../src/app/store")).agentStore.providers.claude.on = true;
-    w.SAMPLE = vi.fn(async () => ({ text: "resposta" }));
+    store().agentStore.sampler = vi.fn(async () => ({ text: "resposta" }));
   });
   afterEach(() => vi.useRealTimers());
 
@@ -107,7 +107,7 @@ describe("engine reason: na app, no browser", () => {
     const msgs = document.getElementById("ag-msgs")!.textContent!;
     expect(msgs.indexOf("explica este ficheiro")).toBeLessThan(msgs.indexOf("browser preview"));
     expect(msgs.split("explica este ficheiro")).toHaveLength(2); // the message is shown once
-    expect(w.SAMPLE).toHaveBeenCalledTimes(1);
+    expect(store().agentStore.sampler).toHaveBeenCalledTimes(1);
 
     const q = (await import("../src/features/codev")).handlePrompt("e agora?");
     await vi.runAllTimersAsync();

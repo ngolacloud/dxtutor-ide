@@ -1,6 +1,6 @@
 // U4f (ADR-0004): workspace (writeFile/resetWorkspace — sem semente, ADR-0006 R1a), LS, save/loadCfg e use/connected.
 import { beforeEach, expect, it } from "vitest";
-import { bootApp, workspaceApi, gitState } from "./harness";
+import { bootApp, workspaceApi, gitState, store } from "./harness";
 
 let w: Window & Record<string, any>;
 let WSM: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7f)
@@ -35,12 +35,12 @@ it("writeFile cria o ficheiro, abre as pastas até ele e emite workspace:changed
 });
 
 it("LS: prefixo dx2., JSON, omissão quando falta ou está corrompido", () => {
-  w.LS.set("k", { a: 1 });
+  store().LS.set("k", { a: 1 });
   expect(localStorage.getItem("dx2.k")).toBe('{"a":1}');
-  expect(w.LS.get("k", null)).toEqual({ a: 1 });
-  expect(w.LS.get("nada", 7)).toBe(7);
+  expect(store().LS.get("k", null)).toEqual({ a: 1 });
+  expect(store().LS.get("nada", 7)).toBe(7);
   localStorage.setItem("dx2.mau", "{nao-json");
-  expect(w.LS.get("mau", "omissão")).toBe("omissão");
+  expect(store().LS.get("mau", "omissão")).toBe("omissão");
 });
 
 it("save/loadCfg: ida e volta do modo, provedor, limiar e modelo — pelos donos (eventos)", async () => {
@@ -50,7 +50,7 @@ it("save/loadCfg: ida e volta do modo, provedor, limiar e modelo — pelos donos
   w.ACTIVE = "gemini";
   AS.threshold = 70;
   (await import("../src/app/store")).agentStore.providers.gemini.model = "gemini-2.5-pro";
-  w.save();
+  store().save();
   AS.mode = "assist";
   w.ACTIVE = "claude";
   AS.threshold = 85;
@@ -70,11 +70,11 @@ it("save/loadCfg: ida e volta do modo, provedor, limiar e modelo — pelos donos
 it("use conta chamadas/tokens; connected lista os provedores ligados", async () => {
   const { agentStore } = await import("../src/app/store/agent");
   const before = { ...agentStore.usage.claude };
-  w.use("claude", 120);
+  store().agentStore.recordUsage("claude", 120);
   expect(agentStore.usage.claude).toEqual({ calls: before.calls + 1, tok: before.tok + 120 });
   expect("USAGE" in w).toBe(false);
   (await import("../src/app/store")).agentStore.providers.codex.on = false;
-  expect(w.connected()).not.toContain("codex");
+  expect(store().agentStore.connectedProviders()).not.toContain("codex");
   (await import("../src/app/store")).agentStore.providers.codex.on = true;
-  expect(w.connected()).toContain("codex");
+  expect(store().agentStore.connectedProviders()).toContain("codex");
 });

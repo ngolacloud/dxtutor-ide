@@ -4,7 +4,7 @@
 // inline restante, todo o `dono:nome` do markup tem acção registada, e alguns cliques fazem o mesmo
 // que o inline fazia (os goldens tiram data-action/data-on, por isso não o provam).
 import { beforeEach, describe, expect, it } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 type W = Window & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 let w: W;
@@ -37,12 +37,12 @@ function assertWired(root: ParentNode): number {
 describe("cablagem das acções partilhadas (U5b)", () => {
   it("os panes laterais não têm handlers inline e todas as acções têm dono", () => {
     let n = 0;
-    for (const p of ["tasks", "tutor", "search", "test", "run", "remote", "account"]) { w.RP[p](); n += assertWired(document.getElementById("pane-" + p)!); }
+    for (const p of ["tasks", "tutor", "search", "test", "run", "remote", "account"]) { store().RP[p](); n += assertWired(document.getElementById("pane-" + p)!); }
     expect(n).toBeGreaterThan(5);
   });
 
   it("as vistas (Studio, Team, grafo, boas-vindas) não têm handlers inline e todas as acções têm dono", () => {
-    for (const v of ["studio", "team", "graph", "welcome"]) { const h = host(); w.VIEW[v]({ id: v, kind: v }, h); assertWired(h); }
+    for (const v of ["studio", "team", "graph", "welcome"]) { const h = host(); store().VIEW[v]({ id: v, kind: v }, h); assertWired(h); }
   });
 
   it("tasks: o filtro de sprint escreve TK.sprint (número) e redesenha", async () => {
@@ -51,7 +51,7 @@ describe("cablagem das acções partilhadas (U5b)", () => {
     /* U7p18: o backlog saiu do `window` — vem do módulo do quadro, da cadeia deste `bootApp` */
     (await import("../src/features/board")).BL.issues.push({ id: "DX-1", title: "x", type: "feature", pts: 1, stage: "todo", sprint: 0, agent, attempts: 0, tests: [], res: "", note: "" } as never);
     (await import("../src/features/board")).BL.issues.push({ id: "DX-2", title: "x", type: "feature", pts: 1, stage: "todo", sprint: 1, agent, attempts: 0, tests: [], res: "", note: "" } as never);
-    w.RP.tasks();
+    store().RP.tasks();
     click(document.querySelector('#pane-tasks [data-action="tasks:sprint"][data-on="0"]'));
     expect(TKM.TK.sprint).toBe(0);
     expect(document.querySelector('#pane-tasks [data-action="tasks:sprint"][data-on="0"]')!.classList.contains("on")).toBe(true);
@@ -66,12 +66,12 @@ describe("cablagem das acções partilhadas (U5b)", () => {
     const agent = Object.keys((await import("../src/features/team")).AGENTS).find((k) => k !== "lead" && k !== "tutor")!;
     const it0 = BMod.mkIssue({ title: "dono", agent, sprint: 0, stage: "todo" });
     const view = host();
-    w.VIEW.issue({ id: "issue", kind: "issue", issue: it0.id }, view);
+    store().VIEW.issue({ id: "issue", kind: "issue", issue: it0.id }, view);
     click(view.querySelector(`[data-action="tasks:takeIt"][data-on="${it0.id}"]`));
     expect(BMod.BL.issues.find((i) => i.id === it0.id)!.owner).toBe("you");
     expect(toBacklogDto(BMod.BL).stories.find((s) => s.id === it0.id)!.meta).toMatchObject({ owner: "you" });
     const view2 = host();
-    w.VIEW.issue({ id: "issue", kind: "issue", issue: it0.id }, view2);
+    store().VIEW.issue({ id: "issue", kind: "issue", issue: it0.id }, view2);
     click(view2.querySelector(`[data-action="tasks:giveBack"][data-on="${it0.id}"]`));
     const back = BMod.BL.issues.find((i) => i.id === it0.id)!;
     expect("owner" in back).toBe(false);
@@ -79,7 +79,7 @@ describe("cablagem das acções partilhadas (U5b)", () => {
   });
 
   it("studio: o separador do catálogo escreve SCAT e o «Connect» alterna SLINK", async () => {
-    const h = host(); w.VIEW.studio({ id: "studio", kind: "studio" }, h);
+    const h = host(); store().VIEW.studio({ id: "studio", kind: "studio" }, h);
     const cat = h.querySelector<HTMLSelectElement>('[data-action="studio:cat"]')!;
     cat.value = "gcp";
     cat.dispatchEvent(new window.Event("change", { bubbles: true }));

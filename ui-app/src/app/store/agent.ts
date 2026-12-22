@@ -7,6 +7,12 @@ import { ownedGlobal, ownedValue } from "./owned";
 
 const mode = ownedValue<string>("assist", (next, prev) => bus.emit("agent:mode", { mode: next, prev }));
 const threshold = ownedValue<number>(85, (next, prev) => bus.emit("agent:threshold", { value: next, prev }));
+/** Pede texto a um modelo, com ou sem ferramentas; `onText` recebe a resposta a chegar. */
+export type Sampler = (
+  input: string | { role: string; content?: unknown }[],
+  o?: { tools?: unknown[]; signal?: AbortSignal | null; onText?: (x: { text: string }) => void; step?: string | null; cache?: boolean; modelTier?: string; modelHint?: string },
+) => Promise<{ text?: string; [k: string]: unknown }>;
+const sampler = ownedValue<Sampler | null>(null);
 const provider = ownedGlobal<string>("ACTIVE", "claude", (next, prev) => bus.emit("agent:provider", { provider: next, prev }));
 const context = ownedValue<boolean>(true, (next) => bus.emit("agent:context", { enabled: next }));
 const persona = ownedValue<string>("lead", (next, prev) => bus.emit("agent:persona", { persona: next, prev }));
@@ -93,6 +99,13 @@ export const agentStore = {
   providerChanged(k: string): void {
     bus.emit("agent:providers", { provider: k });
   },
+  /** O modelo ao vivo (o amostrador do desktop ou o Claude do browser); `null` sem nenhum. Era `window.SAMPLE`. */
+  get sampler(): Sampler | null {
+    return sampler.get();
+  },
+  set sampler(v: Sampler | null) {
+    sampler.set(v);
+  },
   get chat(): ChatMessage[] {
     return chat.get();
   },
@@ -123,11 +136,3 @@ export const agentStore = {
   },
 };
 
-/* publicação transitória (o monólito e as features chamam use/connected por nome) */
-function use(p: string, tok: number): void {
-  agentStore.recordUsage(p, tok);
-}
-function connected(): string[] {
-  return agentStore.connectedProviders();
-}
-Object.assign(window, { use, connected });

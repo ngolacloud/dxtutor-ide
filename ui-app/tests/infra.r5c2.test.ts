@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* ADR-0006, R5c2: a vista de observabilidade mostra as métricas e os logs REAIS de um workload,
  * pela porta `desktopPorts.infra.obs` (falsa aqui): `stats`/`compose logs` para um serviço do
@@ -16,8 +16,8 @@ const open = (env: string, name: string) => {
   const t = { id: `obs:${env}:${name}`, kind: "observe", env, name };
   vi.spyOn(tabs(), "tabOf").mockReturnValue(t);
   w.cur = t.id;
-  vi.spyOn(tabs(), "show").mockImplementation(() => w.VIEW.observe(t, host));
-  w.VIEW.observe(t, host);
+  vi.spyOn(tabs(), "show").mockImplementation(() => store().VIEW.observe(t, host));
+  store().VIEW.observe(t, host);
 };
 
 beforeEach(async () => {

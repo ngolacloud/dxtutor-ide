@@ -16,6 +16,7 @@ import { $, esc } from "../core";
 import { currentLocale, translator } from "../app/i18n";
 import { PALETTE_MESSAGES } from "./palette.messages";
 import { services } from "../app/services";
+import { CMD } from "../app/store/commands";
 import { LS } from "../app/store";
 import { trText } from "./i18n";
 import { arrangeCommands, labelPairs, PALETTE_LIST_MESSAGES, paletteCommands, pushRecent, type PaletteCmd } from "./palette.commands";

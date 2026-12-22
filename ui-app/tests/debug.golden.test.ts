@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden, tabs } from "./harness";
+import { bootApp, golden, tabs, store } from "./harness";
 
 /* Rede de segurança da feature Run and Debug (`ui-app/src/features/debug.ts`), via o
  * harness que carrega a cadeia real de módulos.
@@ -43,7 +43,7 @@ beforeEach(async () => {
   DM = await import("../src/features/debug");
   // `toggleBp` grava em LS («bps6»), que sobrevive entre testes neste jsdom; a hidratação
   // é preguiçosa (na primeira entrada), por isso esvaziar aqui chega.
-  w.LS.set("bps6", []);
+  store().LS.set("bps6", []);
   provideV6Fixtures();
   LX = w.ROOT + "crates/lexer/src/lib.rs";
 });

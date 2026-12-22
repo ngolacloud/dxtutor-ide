@@ -2,7 +2,7 @@
 // tem de ser a que o motor de tradução produzia (nos dois sentidos), para a migração não mudar o que se vê em
 // nenhuma das línguas. Os goldens (normalizados para inglês) provam o inglês no markup; este teste prova o par.
 import { beforeEach, describe, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import PRUNED from "./fixtures/i18n-pruned-pairs.json";
 import { translator, type Messages } from "../src/app/i18n";
 import { SCM_MESSAGES } from "../src/features/scm/ui/messages";
@@ -150,14 +150,14 @@ describe("o pane Source Control nas duas línguas", () => {
   it("em ptAO os textos saem em português, já na língua certa (o motor não tem nada para trocar)", () => {
     if (!document.getElementById("pane-scm")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-scm"></div>');
     w.LOCALE = "ptAO";
-    w.RP.scm();
+    store().RP.scm();
     const txt = document.getElementById("pane-scm")!.textContent!;
     expect(txt).toContain("Alterações");
     expect(txt).toContain("Gitflow — próximo passo");
     expect(txt).toMatch(/Commit em \S+/); // o botão à GitLens (2026-12-22): o ✓ é um ícone, já não texto
     expect((document.getElementById("scm-msg") as HTMLInputElement).placeholder).toBe("Mensagem de commit");
     w.LOCALE = "en";
-    w.RP.scm();
+    store().RP.scm();
     expect(document.getElementById("pane-scm")!.textContent).toContain("Changes");
   });
 });

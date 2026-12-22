@@ -55,6 +55,8 @@ export interface AskBtn { l: string; v: number; pri?: number; done?: string }
 /* U7p19: os tipos da paleta são os dela (vêm por `import type`, que não muda a ordem de avaliação) */
 import type { PalItem, PalCfg } from "../../palette";
 import { GIT, STAGED, gitStore } from "../../../app/store/git";
+import { RP } from "../../../app/store/registry";
+import { designStore } from "../../../app/store/design";
 export type { PalItem, PalCfg };
 export interface OpenTabArg { id: string; title?: string; kind?: string }
 
@@ -93,7 +95,7 @@ export const branch = (): string => gitStore.branch;
 export const setAgent = (a: string): void => { agentStore.persona = a; };
 export const pane = (): string => G.PANE;
 export const mode = (): string => agentStore.mode;
-export const panes = (): Record<string, () => void> => G.RP;
+export const panes = (): Record<string, () => void> => RP;
 export const root = (): string => G.ROOT;
 /** A sentinela de cancelamento do co-dev (`throw STOP` / `e === STOP`). */
 export const stopSignal = (): unknown => STOP;
@@ -108,7 +110,7 @@ export const checkout = (b: string, create?: boolean): void => { scmCheckout(b, 
 
 /* ───── design do Studio + catálogo + geradores (ficam donos do monólito; o produtor
    genBacklogIssues lê-os por global — decisão do dono: geradores FICAM) ───── */
-export const design = (): Design => G.SD;
+export const design = (): Design => designStore.current as Design;
 export const saveDesign = (): void => saveSDImpl();
 export const validateDesign = (): Array<[string, string]> => validateDesignImpl() as Array<[string, string]>;
 export const tech = (): Record<string, TechSpec> => TECHImpl as Record<string, TechSpec>;
@@ -173,7 +175,7 @@ export const harness = (): Harness => HARN as Harness;
 export const reviewIssue = (id: string): void => reviewIssueImpl(id);
 export const codeGuard = (what: string): boolean => codeGuardImpl(what);
 export const openIssue = (id: string): void => services.tasks!.openIssue(id);
-export const studioNodes = (): StudioNode[] => G.SD.nodes;
+export const studioNodes = (): StudioNode[] => designStore.current.nodes;
 export const saveSD = (): void => saveSDImpl();
 export const dlg = (o: DlgOpts): void => coreDlg(o);  /* o diálogo é do core (era window.dlg do v6.ts; ADR-0004, U4g7) */
 export const usage = (): Record<string, { tok: number }> => agentStore.usage;

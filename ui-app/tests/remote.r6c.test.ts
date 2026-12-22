@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import { parseSshConfig, sshTarget } from "../src/features/remote-config";
 
 /* ADR-0006, R6c: o Remote Explorer deixa os hosts fixos («delonix», kaeso-preprod,
@@ -87,7 +87,7 @@ describe("Remote Explorer", () => {
   it("I2: os hosts à mão acrescentam-se e tiram-se aqui (o Infra do desktop já não os tem)", async () => {
     desktopPorts.remote = { config: async () => ({ text: "" }), connect: vi.fn(), test: vi.fn(), local: () => "me@box" };
     INF.ENVS.ssh = [];
-    const saveEnv = vi.spyOn(w.LS, "set").mockImplementation(() => undefined); // o localStorage do jsdom fica entre testes
+    const saveEnv = vi.spyOn(store().LS, "set").mockImplementation(() => undefined); // o localStorage do jsdom fica entre testes
     (await import("../src/features/remote")).renderRemotePane();
     await vi.waitFor(() => expect(pane().textContent).toMatch(/No hosts in ~\/\.ssh\/config\. Add one below/));
     const add = pane().querySelector("#remote-add") as HTMLInputElement;

@@ -29,6 +29,8 @@ const G = window as unknown as Record<string, any>;
    `features/palette.ts` (a paleta saiu do window; os tipos vêm por `import type`, que não muda a ordem). */
 import type { PalItem, PalCfg } from "../../palette";
 import { GIT, STAGED, COMMITS, gitStore } from "../../../app/store/git";
+import { RP } from "../../../app/store/registry";
+import { LS } from "../../../app/store/storage";
 export type { PalItem, PalCfg };
 
 /* ───── estado git/scm: do `app/store/git` (U7p25 do ADR-0011; era window-backed), a MESMA referência para o motor, o
@@ -86,7 +88,7 @@ export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown =
 export const termRefreshPrompt = (): void => services.terminal!.termRefreshPrompt();
 
 /* ───── registo de panes (RP.scm re-render disparado por stage) ───── */
-export const panes = (): Record<string, () => void> => G.RP;
+export const panes = (): Record<string, () => void> => RP;
 
 /* ───── acções disparadas pelos onclick inline do pane (resolvidas no acto) ───── */
 export const openDiff = (p: string): void => services.diff!.openDiff(p);
@@ -142,5 +144,5 @@ export const projectCheck = async (): Promise<{ cmd: string; ok: boolean; summar
 export const desktopOs = (): string => (dxr() as unknown as { info?: { os?: string } } | null)?.info?.os ?? "linux";
 
 /** r23 F3: as lanes do Commit Composer (experimental, desligadas por omissão) — uma conveniência por pessoa no LS. */
-export const lanesOn = (): boolean => { try { return (G.LS as { get: (k: string, d: boolean) => boolean }).get("scm.lanes", false) === true; } catch { return false; } };
-export const setLanes = (on: boolean): void => { try { (G.LS as { set: (k: string, v: boolean) => void }).set("scm.lanes", on); } catch { /* sem armazenamento */ } };
+export const lanesOn = (): boolean => { return LS.get<boolean>("scm.lanes", false) === true; };
+export const setLanes = (on: boolean): void => { LS.set("scm.lanes", on); };

@@ -43,6 +43,8 @@ import { TEAM_DESKTOP_MESSAGES } from "./team.desktop-messages";
 import { agentStore } from "../app/store";
 import { MODES, DECS, card, focusAgent, handlePrompt, user, updateAgentUI } from "./codev";
 import { GIT } from "../app/store/git";
+import { save as saveConfig } from "../app/store/config";
+import { LS } from "../app/store/storage";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const msg = translator({ en: { ...TEAM_MESSAGES.en, ...TEAM_NEW_MESSAGES.en }, ptAO: { ...TEAM_MESSAGES.ptAO, ...TEAM_NEW_MESSAGES.ptAO } });
 const notice = translator(TEAM_NOTICE_MESSAGES);
@@ -184,7 +186,7 @@ function applyTemplateBase(id: string) {
   if (t.agents) Object.entries(t.agents).forEach(([k, o]) => Object.assign(AGENTS[k], o));
   Object.assign(HARN, { tpl: id, ceiling: t.ceiling, human: t.human.slice(), review: true });
   S.THRESH = t.thresh; S.MODE = t.mode; LS.set('harn5', HARN);
-  saveTeam(); window.save(); updateAgentUI(); services.workspace!.writeFile(ROOT + '.dxtutor/harness.toml', harnessToml());
+  saveTeam(); saveConfig(); updateAgentUI(); services.workspace!.writeFile(ROOT + '.dxtutor/harness.toml', harnessToml());
   toast(msg('harnessApplied', { name: t.n })); log('harness', `template ${id} applied · ceiling ${t.ceiling}`); services.tabs!.rerender('team');
 }
 /* Aplicar um template também acerta o «explain before validating» (mesmo quando a base
@@ -276,15 +278,15 @@ hydrateHarn();
    handlers inline, que resolviam o HARN/LS/AGENT/AGENTS/ROOT/cur e as funções no window ao clicar;
    as acções fazem o mesmo, no acto. */
 const TA = window as unknown as {
-  LS: { set: (k: string, v: unknown) => void }; ROOT: string; cur: string | null;
+  ROOT: string; cur: string | null;
 };
 const lines = (v: string): string[] => v.split('\n').map((s) => s.trim()).filter(Boolean);
 registerActions({
   "team:openHarness": { click: () => void services.tabs!.openPath(TA.ROOT + '.dxtutor/harness.toml') },
   "team:applyTemplate": { click: (c) => applyTemplate(c.on) },
   "team:toggleRight": { click: (c) => void toggleRight(c.on) },
-  "team:review": { click: () => { HARN.review = !HARN.review; TA.LS.set('harn5', HARN); services.tabs!.rerender('team'); } },
-  "team:explain": { click: () => { HARN.explain = !HARN.explain; TA.LS.set('harn5', HARN); services.tabs!.rerender('team'); } },
+  "team:review": { click: () => { HARN.review = !HARN.review; LS.set('harn5', HARN); services.tabs!.rerender('team'); } },
+  "team:explain": { click: () => { HARN.explain = !HARN.explain; LS.set('harn5', HARN); services.tabs!.rerender('team'); } },
   "team:probe": { input: (c) => void scopeProbe(c.value) },
   "team:talk": { click: (c) => { agentStore.persona = c.on; agentPill(); services.tabs!.show(TA.cur); } },
   "team:paths": { change: (c) => { AGENTS[c.on].paths = lines(c.value); saveTeam(); } },

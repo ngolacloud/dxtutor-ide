@@ -7,6 +7,8 @@ export { editorStore } from "./editor";
 export { workspaceStore } from "./workspace";
 export { GIT, STAGED, COMMITS, gitStore } from "./git";
 export { LS } from "./storage";
+export { CMD, MENUS, addCommand, setCommand } from "./commands";
+export { designStore } from "./design";
 export { RP, VIEW } from "./registry";
 export { save, loadCfg, setEndpoint } from "./config";
 export { bus } from "../bus";

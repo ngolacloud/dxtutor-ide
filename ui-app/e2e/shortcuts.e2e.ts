@@ -6,6 +6,7 @@
    são provadas à parte. */
 import { test, expect, type Page } from "@playwright/test";
 import { openFile } from "./open-file";
+import { advertised, runAdvertised, type Advertised } from "./palette";
 
 async function boot(page: Page): Promise<void> {
   // cada corrida parte do mesmo estado: o que um comando gravou (p.ex. os breakpoints, `bps6`) não passa à tecla
@@ -78,23 +79,10 @@ function presses(label: string): string[] {
  *  são da janela da app — o F11 no browser é do próprio browser e o headless não o prova. */
 const ELSEWHERE = new Set(["Ctrl+Z", "Ctrl+Y", "Ctrl+A", "Ctrl+O", "Ctrl+=", "Ctrl+-", "Ctrl+0", "F11"]);
 
-interface Advertised {
-  label: string;
-  key: string;
-  from: "palette" | "menu";
-  index: number[];
-}
-
 test("cada atalho anunciado faz o mesmo que o seu comando", async ({ page }) => {
   test.setTimeout(600_000);
   await boot(page);
-  const all: Advertised[] = await page.evaluate(() => {
-    const w = window as unknown as { CMD: [string, string, () => void][]; MENUS: { t: string; items?: { l?: string; k?: string }[] }[] };
-    const out: { label: string; key: string; from: "palette" | "menu"; index: number[] }[] = [];
-    w.CMD.forEach((c, i) => c[1] && out.push({ label: c[0], key: c[1], from: "palette", index: [i] }));
-    w.MENUS.forEach((m, i) => (m.items || []).forEach((it, j) => it.k && out.push({ label: `${m.t} › ${it.l}`, key: it.k, from: "menu", index: [i, j] })));
-    return out;
-  });
+  const all = await advertised(page);
   // uma tecla anunciada em dois sítios tem de fazer a mesma coisa nos dois: prova-se uma vez, pela paleta
   const keys = new Map<string, Advertised>();
   for (const a of all) if (!ELSEWHERE.has(a.key) && !keys.has(a.key)) keys.set(a.key, a);
@@ -105,11 +93,7 @@ test("cada atalho anunciado faz o mesmo que o seu comando", async ({ page }) => 
     await boot(page);
     if (prep) await withFile(page);
     const idle = await seen(page);
-    await page.evaluate((x) => {
-      const w = window as unknown as { CMD: [string, string, () => void][]; MENUS: { items?: { act?: () => void }[] }[] };
-      if (x.from === "palette") w.CMD[x.index[0]][2]();
-      else w.MENUS[x.index[0]].items![x.index[1]].act!();
-    }, a);
+    await runAdvertised(page, a);
     const expected = await seen(page);
     await boot(page);
     if (prep) await withFile(page);

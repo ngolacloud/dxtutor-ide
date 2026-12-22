@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 /* Testes de caracterização do motor Co-Dev ACTUAL (features/codev.ts), antes de
  * qualquer extracção para Clean Architecture. Não tocam em código-fonte: só o
@@ -156,7 +156,7 @@ describe("4. janela de histórico do live chat (últimas 9, sem líder não-user
     w.ACTIVE = "claude";
     (await import("../src/app/store")).agentStore.providers.claude.on = true;
     let captured: any[] = [];
-    w.SAMPLE = vi.fn(async (msgs: any[]) => {
+    store().agentStore.sampler = vi.fn(async (msgs: any[]) => {
       captured = msgs;
       return { text: "resposta" };
     });

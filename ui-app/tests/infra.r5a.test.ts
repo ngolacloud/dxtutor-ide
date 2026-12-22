@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 /* ADR-0006, R5a: fora da app desktop, a Infra não finge ligar o runtime/cluster, correr a stack
  * nem fazer deploy; os erros reais (falta o compose, faltam Dockerfiles, falta deploy/k8s) ficam. */
@@ -43,8 +43,8 @@ describe("no browser", () => {
 
   it("deploy: com manifestos, não finge um cluster — diz que precisa da app desktop", () => {
     INF.ENVS.rtOn = true; INF.ENVS.k8sOn = true;
-    w.FS[w.ROOT + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(w.SD), orig: null };
-    for (const n of w.SD.nodes) { const d = w.ROOT + SM.appDir(n) + "/Dockerfile"; w.FS[d] = { content: "FROM scratch\n", orig: null }; }
+    w.FS[w.ROOT + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(store().designStore.current), orig: null };
+    for (const n of store().designStore.current.nodes) { const d = w.ROOT + SM.appDir(n) + "/Dockerfile"; w.FS[d] = { content: "FROM scratch\n", orig: null }; }
     const r = INF.dxDeploy();
     expect(r).toMatchObject({ ok: false });
     expect(INF.k8s()).toBe(null);

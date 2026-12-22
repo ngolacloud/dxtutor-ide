@@ -14,7 +14,7 @@
 
 import { $, esc, svg, mdFull } from "../core";
 import { fenceHl, hlLine, hlLines } from "./syntax";
-import { VIEW } from "../app/store/registry";
+import { VIEW, RP } from "../app/store/registry";
 import type { Tab } from "../app/store/editor";
 import { EVALUATION_LANGUAGES, LANGUAGE_CATALOG, findLanguage, findSubject, languageCards, subjectCards } from "./learn/domain/catalog";
 import { baseName, isReadonly, projectPaths, projectSubmission } from "./learn/domain/project";
@@ -47,6 +47,7 @@ import { tauriLearnComplete } from "./learn/infrastructure/legacy-bridge";
 import { LEARN_ASSIST_MESSAGES } from "./learn/ui/assist-messages";
 import { editorOverlay } from "../app/editor-overlay";
 import { applyDrawnStyles } from "../app/drawn-styles";
+import { LS } from "../app/store/storage";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(LEARN_MESSAGES);
 const tt = translator(LEARN_TRACK_MESSAGES);

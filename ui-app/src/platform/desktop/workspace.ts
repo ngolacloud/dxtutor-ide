@@ -24,6 +24,8 @@ import { cwd, echo, newInput } from "../../features/terminal";
 import { buildMenubar, type MenuItem } from "../../features/menus";
 import { card } from "../../features/codev";
 import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
+import { CMD, MENUS } from "../../app/store/commands";
+import { LS } from "../../app/store/storage";
 import { translator } from "../../app/i18n";
 import { SHELL_MESSAGES } from "../../features/shell.messages";
 

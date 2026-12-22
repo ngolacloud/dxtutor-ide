@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import { commandsFor, nodePm, type ProjectFiles } from "../src/features/run-commands";
 
 /* Run (ADR-0006, R2d): os projectos da pasta pelo backend (`detect_projects`, IPC falso aqui)
@@ -57,11 +57,11 @@ describe("o pane Run na cadeia real", () => {
 
   it("menus e paleta abrem o pane em vez de correrem comandos fixos", () => {
     CMM.buildMenus(); // o que o arranque monta (o boot não corre no harness)
-    const run = w.MENUS.find((m: any) => m.t === "Run");
+    const run = store().MENUS.find((m: any) => m.t === "Run");
     const labels = run.items.map((i: any) => i.l);
     expect(labels).toContain("Run Project…");
     expect(labels.join(" ")).not.toMatch(/dx lint|cargo/);
-    expect(w.CMD.map((c: any) => c[0]).join(" ")).not.toMatch(/Tarefa: (cargo|dx lint)/);
+    expect(store().CMD.map((c: any) => c[0]).join(" ")).not.toMatch(/Tarefa: (cargo|dx lint)/);
   });
 
   describe("com pasta (desktop, IPC falso)", () => {
