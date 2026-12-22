@@ -282,6 +282,13 @@ pub fn validate(d: &Draft) -> Vec<String> {
         if i.points.is_some_and(|v| v > MAX_POINTS) {
             p.push(format!("{at}: at most {MAX_POINTS} points (split it)"));
         }
+        // every issue still to build is estimated (what is already built is not planned): without points the
+        // capacity of a sprint, the order of the work and the size of each step are guesses (2026-12-22)
+        if i.done.is_none() && i.points.is_none_or(|v| v == 0) {
+            p.push(format!(
+                "{at}: estimate it — `points` (1, 2, 3, 5, 8 or 13: the effort against the others)"
+            ));
+        }
         if !i.epic.trim().is_empty() && !epics.contains(i.epic.trim()) {
             p.push(format!(
                 "{at}: the epic «{}» is not in `epics`",
@@ -983,6 +990,26 @@ mod tests {
             assert!(safe_scope(bad).is_err(), "{bad}");
         }
         assert!(safe_scope("apps/web/src/*.tsx").is_ok());
+    }
+
+    #[test]
+    fn every_issue_still_to_build_is_estimated() {
+        // the backlog of 2026-12-22 went through with no points at all: «10 issues, 0 points»
+        let mut d = draft();
+        d.issues[0].points = None;
+        d.issues[1].points = Some(0);
+        let p = validate(&d).join("\n");
+        assert!(p.contains("issues[0] (B1): estimate it — `points`"), "{p}");
+        assert!(p.contains("issues[1] (B2): estimate it — `points`"), "{p}");
+        // what is already built is not planned: it needs no estimate
+        let mut d = draft();
+        d.issues[0].points = None;
+        d.issues[0].done = Some(Evidence {
+            files: vec!["src/orders/new.rs".into()],
+            tests: vec![],
+            note: "built".into(),
+        });
+        assert!(!validate(&d).join("\n").contains("estimate it"));
     }
 
     #[test]
