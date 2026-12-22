@@ -105,7 +105,7 @@ import { engineReasonHtml, projectNeedsBacklogHtml, projectsHomeHtml } from "./u
 
 /* fase 3: o diff de um turno, num painel à direita do editor (um só para todas as conversas) */
 const turnDiffPanel = makeTurnDiffPanel({
-  file: (s, cp, tree, path) => agentGateway.turnFile!(s, cp, tree, path),
+  file: (s, cp, tree, path) => codevGateway.turnFile!(s, cp, tree, path),
   sideBySide: (path, before, after, label) => bridge.openDiff(bridge.root() + path, before, after, label),
 });
 
