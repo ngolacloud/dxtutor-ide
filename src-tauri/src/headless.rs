@@ -139,31 +139,55 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
     Ok(a)
 }
 
-/// The IDE's folders, as the app has them (`ao.ngolacloud.dxtutor-ide`): the keys' and the Project store's.
+/// The IDE's folders, as the app has them (`ao.ngolacloud.dxtutor-ide`): the keys' and the Project store's — the same
+/// as Tauri's `app_config_dir` and `app_local_data_dir`, so a headless run sees the IDE's Project, sessions and keys.
+/// `DXTUTOR_CONFIG_DIR` / `DXTUTOR_DATA_DIR` win.
 pub(crate) fn config_dir() -> PathBuf {
-    std::env::var_os("DXTUTOR_CONFIG_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            let base = std::env::var_os("XDG_CONFIG_HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| {
-                    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")
-                });
-            base.join("ao.ngolacloud.dxtutor-ide")
-        })
+    app_dir("DXTUTOR_CONFIG_DIR", Kind::Config, &|k| std::env::var_os(k))
 }
 
 pub(crate) fn data_dir() -> PathBuf {
-    std::env::var_os("DXTUTOR_DATA_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            let base = std::env::var_os("XDG_DATA_HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| {
-                    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share")
-                });
-            base.join("ao.ngolacloud.dxtutor-ide")
-        })
+    app_dir("DXTUTOR_DATA_DIR", Kind::Data, &|k| std::env::var_os(k))
+}
+
+const APP_ID: &str = "ao.ngolacloud.dxtutor-ide";
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Config,
+    Data,
+}
+
+/// The app's folder of `kind` on this OS, from the environment `env` reads.
+fn app_dir(over: &str, kind: Kind, env: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> PathBuf {
+    if let Some(d) = env(over).filter(|d| !d.is_empty()) {
+        return PathBuf::from(d);
+    }
+    base_dir(std::env::consts::OS, kind, env).join(APP_ID)
+}
+
+/// Where Tauri puts an app's config and local data on `os` (macOS: Application Support for both; Windows: the roaming
+/// AppData for config, the local one for data; elsewhere the XDG folders).
+fn base_dir(os: &str, kind: Kind, env: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> PathBuf {
+    let home = || {
+        PathBuf::from(
+            env("HOME")
+                .or_else(|| env("USERPROFILE"))
+                .unwrap_or_default(),
+        )
+    };
+    let var = |k: &str| env(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    match (os, kind) {
+        ("macos", _) => home().join("Library/Application Support"),
+        ("windows", Kind::Config) => {
+            var("APPDATA").unwrap_or_else(|| home().join("AppData/Roaming"))
+        }
+        ("windows", Kind::Data) => {
+            var("LOCALAPPDATA").unwrap_or_else(|| home().join("AppData/Local"))
+        }
+        (_, Kind::Config) => var("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config")),
+        (_, Kind::Data) => var("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local/share")),
+    }
 }
 
 /// What a run ends with (the `json` output, and the last line of `stream-json`).
@@ -513,6 +537,45 @@ mod tests {
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn the_folders_are_the_apps_own_on_each_os_so_a_headless_run_sees_the_ides_project() {
+        let env = |k: &str| match k {
+            "HOME" => Some("/Users/ana".into()),
+            "APPDATA" => Some("C:/Users/ana/AppData/Roaming".into()),
+            "LOCALAPPDATA" => Some("C:/Users/ana/AppData/Local".into()),
+            _ => None,
+        };
+        let at = |os: &str, kind: Kind| base_dir(os, kind, &env).display().to_string();
+        assert_eq!(
+            at("macos", Kind::Data),
+            "/Users/ana/Library/Application Support"
+        );
+        assert_eq!(
+            at("macos", Kind::Config),
+            "/Users/ana/Library/Application Support"
+        );
+        assert_eq!(at("linux", Kind::Data), "/Users/ana/.local/share");
+        assert_eq!(at("linux", Kind::Config), "/Users/ana/.config");
+        assert_eq!(at("windows", Kind::Data), "C:/Users/ana/AppData/Local");
+        assert_eq!(at("windows", Kind::Config), "C:/Users/ana/AppData/Roaming");
+        let xdg = |k: &str| {
+            (k == "XDG_DATA_HOME")
+                .then(|| "/x".into())
+                .or_else(|| env(k))
+        };
+        assert_eq!(base_dir("linux", Kind::Data, &xdg), PathBuf::from("/x"));
+        let over = |k: &str| {
+            (k == "DXTUTOR_DATA_DIR")
+                .then(|| "/d".into())
+                .or_else(|| env(k))
+        };
+        assert_eq!(
+            app_dir("DXTUTOR_DATA_DIR", Kind::Data, &over),
+            PathBuf::from("/d")
+        );
+        assert!(app_dir("DXTUTOR_DATA_DIR", Kind::Data, &env).ends_with(APP_ID));
     }
 
     #[test]
