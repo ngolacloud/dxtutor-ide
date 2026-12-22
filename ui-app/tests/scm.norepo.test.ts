@@ -62,12 +62,12 @@ describe("sem repositório git", () => {
     noRepo();
     const toast = vi.spyOn(w, "toast");
     expect(SCMM.commitGit("feat: x")).toBe(null);
-    expect(w.commit("feat: x")).toBe(null);
-    expect(w.checkout("develop")).toBe(false);
-    expect(w.checkout("feature/x", true)).toBe(false);
+    expect(SCMM.commit("feat: x")).toBe(null);
+    expect(SCMM.checkout("develop")).toBe(false);
+    expect(SCMM.checkout("feature/x", true)).toBe(false);
     expect(SCMM.gitMerge("develop")).toBe(null);
-    expect(w.gfStart("feature", "x")).toBe("");
-    expect(w.gfFinish("feature/x")).toBe(null);
+    expect(SCMM.gfStart("feature", "x")).toBe("");
+    expect(SCMM.gfFinish("feature/x")).toBe(null);
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/No git repository/));
     expect(w.GIT.order).toEqual([]);
     expect(w.GIT.refs).toEqual({});
@@ -77,10 +77,10 @@ describe("sem repositório git", () => {
   it("no desktop, quem diz se há repo é DXR.git (o REPO dos testes não conta)", () => {
     w.REPO = true;
     w.DXR = { root: "/tmp/proj", git: false };
-    expect(w.checkout("main")).toBe(false); // pasta sem git: recusa, apesar do REPO
+    expect(SCMM.checkout("main")).toBe(false); // pasta sem git: recusa, apesar do REPO
     w.DXR.git = true;
     w.REPO = false;
-    expect(w.checkout("main")).toBe(true); // repo real aberto: o espelho muda de ramo
+    expect(SCMM.checkout("main")).toBe(true); // repo real aberto: o espelho muda de ramo
   });
 
   it("terminal emulado: `git` responde como o git real fora de um repositório", async () => {
@@ -102,18 +102,19 @@ describe("com repositório (espelho da fixture)", () => {
     expect((await import("../src/features/termgit")).gitCmd(["push"], "git push")).toEqual({ ok: false });
   });
 
-  it("gfStart muda de ramo pelo checkout PUBLICADO (no desktop, o decorado com git real)", () => {
+  it("gfStart muda de ramo pelo checkout PUBLICADO (no desktop, o decorado com git real)", async () => {
     const decorated = vi.fn(() => true);
-    w.checkout = decorated;
-    expect(w.gfStart("feature", "Exportar relatório")).toBe("feature/exportar-relatorio");
+    (await import("../src/app/services")).services.scm!.checkout = decorated; // U7p16b: era `window.checkout`
+    expect(SCMM.gfStart("feature", "Exportar relatório")).toBe("feature/exportar-relatorio");
     expect(decorated).toHaveBeenCalledWith("feature/exportar-relatorio", true);
   });
 
   it("gfFinish faz checkout e merge pelas versões PUBLICADAS", async () => {
-    const b = w.gfStart("feature", "fim");
+    const b = SCMM.gfStart("feature", "fim");
     const co = vi.fn(() => true), merge = vi.fn(() => ({ h: "abc1234", m: "Merge" }));
-    w.checkout = co; (await import("../src/app/services")).services.scm!.gitMerge = merge; // desde a U7p3 o merge publicado vem do registo
-    expect(w.gfFinish(b)).toEqual({ h: "abc1234", m: "Merge" });
+    const { services } = await import("../src/app/services"); // o checkout (U7p16b) e o merge (U7p3) publicados vêm do registo
+    services.scm!.checkout = co; services.scm!.gitMerge = merge as never;
+    expect(SCMM.gfFinish(b)).toEqual({ h: "abc1234", m: "Merge" });
     expect(co).toHaveBeenCalledWith("develop", undefined);
     expect(merge).toHaveBeenCalledWith(b, undefined);
   });

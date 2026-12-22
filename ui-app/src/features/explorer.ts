@@ -30,7 +30,7 @@ import { SECOPEN, norm } from "./workspace";
 /* U7p19: a paleta como campo de texto do «novo ficheiro»/«nova pasta» vem por import (avalia antes do explorador) */
 import { palette } from "./palette";
 /* U7p16a: o `changes` do motor scm vem por import (o scm avalia antes do explorador) */
-import { changes } from "./scm";
+import { changes, stOf } from "./scm";
 import { workspaceStore } from "../app/store";
 import { TREE, type TreeNode as ExplorerNode } from "../boot";
 import { services } from "../app/services";

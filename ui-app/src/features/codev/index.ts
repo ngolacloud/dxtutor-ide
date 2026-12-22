@@ -355,6 +355,11 @@ export const accountChoices = () => {
     chip: current ? acpT("chip", { label: accountLabel(current) }) : null,
   };
 };
+/** O nome do agente da conta que responde na conversa (`null`: o modelo escolhido). */
+export const accountName = (): string | null => {
+  const id = bridge.isDesktop() ? accountEngine() : null;
+  return id ? accountLabel(id) : null;
+};
 export const selectAccount = (id: string): void => bridge.setCodevEngine(id);
 // the composer draws the menu at once: with the switch on, the installed agents are read when the app opens
 if (bridge.acpEngineOn() && bridge.isDesktop()) void acpAgents();

@@ -13,7 +13,7 @@
    inventar commits e ramos em memória. Com repo, este motor é o espelho optimista do
    repositório: o `bridge.ts` decora-o com git real e reconstrói o DAG (`syncGit`). O
    gitflow (`gfStart`/`gfFinish`) muda de ramo e faz merge pela porta `flow`, que a
-   composição liga às versões DECORADAS do `window` — antes chamava o `checkout`/`gitMerge`
+   composição liga às versões PUBLICADAS (`services.scm`) — antes chamava o `checkout`/`gitMerge`
    locais e, no desktop, o repositório nunca saía do ramo actual. */
 
 import { statusOf, listChanges } from "../domain/status";

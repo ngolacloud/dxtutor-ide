@@ -55,15 +55,15 @@ describe("Source Control on the desktop goes through the real-git port", () => {
     expect(calls).toEqual(["commit::"]);
   });
 
-  it("the published globals used by the monolith and the agents use the port", () => {
+  it("the published functions used by the monolith and the agents use the port", () => {
     SCMM.commitGit("feat: x", "lead");
-    w.gfStart("feature", "export-report");
-    w.gfFinish("feature/export-report");
+    SCMM.gfStart("feature", "export-report");
+    SCMM.gfFinish("feature/export-report");
     expect(calls).toEqual(["commit:feat: x:lead", "gfStart:feature:export-report", "gfFinish:feature/export-report"]);
   });
 
   it("finishing a feature from the pane uses the port", () => {
-    w.checkout("feature/x", true);
+    SCMM.checkout("feature/x", true);
     calls = [];
     SCMM.renderScmPane();
     click(document.querySelector('#pane-scm [data-action="gf-finish-feature"]')!);

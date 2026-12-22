@@ -129,7 +129,7 @@ describe("cablagem das acções partilhadas (U5b)", () => {
   it("board (U5c): os botões que o motor emite chamam a API registada, com o sprint como número", () => {
     const calls: unknown[][] = [];
     services.board = { ...services.board!, runSprint: (...a: unknown[]) => calls.push(["runSprint", ...a]) } as typeof services.board;
-    w.openGraph = (...a: unknown[]) => calls.push(["openGraph", ...a]);
+    services.scm = { ...services.scm!, openGraph: (...a: unknown[]) => { calls.push(["openGraph", ...a]); } };
     document.body.insertAdjacentHTML("beforeend", `<div class="gate"><button id="rs" class="gb" data-action="board:runSprint" data-on="0"></button><button id="og" class="gb" data-action="board:openGraph"></button></div>`);
     click(document.getElementById("rs"));
     click(document.getElementById("og"));

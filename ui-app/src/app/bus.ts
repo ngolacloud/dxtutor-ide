@@ -12,6 +12,8 @@ export interface AppEvents {
   "agent:threshold": { value: number; prev: number };
   /** Provedor activo da conversa. */
   "agent:provider": { provider: string; prev: string };
+  /** Mudou o agente da conta que responde na conversa (`""`: o modelo escolhido), ou o seu interruptor. */
+  "agent:account": { id: string };
   /** Incluir o ficheiro activo como contexto. */
   "agent:context": { enabled: boolean };
   /** Assistente da conversa (Co-Dev, Tutor, …). */

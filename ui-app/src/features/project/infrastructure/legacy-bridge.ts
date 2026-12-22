@@ -27,7 +27,6 @@ const G = window as unknown as {
   ROOT?: string;
   openPath?: (p: string, line?: number) => void;
   toast?: (m: string) => void;
-  checkout?: (branch: string, create?: boolean) => unknown;
   codevAgentStory?: (s: { id: string; title: string; type: string; pts: number; note?: string }) => Promise<void> | null;
   codevAgentAvailable?: () => boolean;
 };
@@ -56,8 +55,9 @@ export async function loadMe(root: string): Promise<void> {
 export const git: Git = {
   available: () => !!G.DXR?.git,
   async branch(name) {
-    if (typeof G.checkout !== "function") throw new Error(translator(PROJECT_ENGINE_MESSAGES)("noScm"));
-    await G.checkout(name, true);
+    const scm = services.scm;
+    if (!scm) throw new Error(translator(PROJECT_ENGINE_MESSAGES)("noScm"));
+    await scm.checkout(name, true);
   },
   async log(): Promise<Commit[]> {
     const root = G.DXR?.root;

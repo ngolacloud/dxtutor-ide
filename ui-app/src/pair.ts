@@ -9,7 +9,7 @@
    <script type="module"> no FIM da cadeia boot.js → app.js (clássicos) → bridge.ts (módulo).
    O contrato com os scripts clássicos mantém-se o do pair.js: lê as globais lexicais (FS, ROOT, BRANCH, CWD,
    OPEN, cur, VIEW, MENUS, CMD, $, tabOf) e re-atribui as globais function-declaradas
-   via binding do window (refresh, promptHTML, window.run, commit, checkout, …). As
+   via binding do window (refresh, promptHTML, window.run, …). As
    declarações em `declare global` abaixo são esse contrato, tipado. */
 import type { Invoker } from "./platform/tauri/core";
 import { pairClient } from "./platform/tauri/pair";

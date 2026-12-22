@@ -34,7 +34,7 @@
 
 import { $, esc, nfmt } from "../core";
 import { bus } from "../app/bus";
-import { registerActions, globalCalls } from "../app/actions";
+import { registerActions } from "../app/actions";
 import { projectInbox } from "../app/project-inbox";
 import { VIEW } from "../app/store/registry";
 import { services } from "../app/services";
@@ -347,7 +347,7 @@ services.board = {
    U7p15: estes são os pontos de entrada do markup de OUTRAS features, por isso continuam a resolver a API NO
    ACTO — agora pelo registo `services.board` em vez do window (é lá que o harness a troca). */
 registerActions({
-  ...globalCalls("board", ["openGraph"]),
+  "board:openGraph": { click: () => services.scm!.openGraph() },
   "board:openBoard": { click: () => services.board!.openBoard() },
   "board:runSprint": { click: (c) => services.board!.runSprint(Number(c.on)) },
   "board:reviewIssue": { click: (c) => reviewIssue(c.on) },

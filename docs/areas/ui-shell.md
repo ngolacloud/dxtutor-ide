@@ -365,7 +365,8 @@ título mostrava os menus duas vezes.
   são substituídos, por isso a janela repete-se inteira) dá a moldura do sistema com a barra por cima
   (`titleBarStyle: Overlay`, título escondido, semáforos em 14,19). A porta `FramePort.nativeControls()` diz que os
   controlos são do sistema e a vista só põe `body.frame-native` (78 px à esquerda para os semáforos, barra de 38 px,
-  menus a 13 px) — sem os nossos três botões nem as pegas. Linux e Windows ficam como estavam (`decorations: false`).
+  menus a 13 px; os semáforos não seguem o zoom, por isso os 78 e os 38 px dividem-se por `--zoom`, que o
+  `platform/desktop/zoom.ts` põe) — sem os nossos três botões nem as pegas. Linux e Windows ficam como estavam (`decorations: false`).
 - Bordas mais calmas: o painel inferior e o cabeçalho do Co-Dev passaram de `--border` para `--seam`.
 - **Provas:** `tests/window-fit.test.ts` (as regras, lidas do CSS), `e2e/layout.e2e.ts` (1024×700, 1280×800 e
   1650×1040: as quatro colunas encostam-se sem se sobrepor e nada do editor passa para o Co-Dev), e a app real no

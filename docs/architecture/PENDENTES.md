@@ -9,17 +9,16 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 | # | Fatia | ADR | O que é | Ainda por fazer se |
 |---|---|---|---|---|
 | 0 | L4 | [0020](ADR-0020-codev-conduz-o-f5.md) | O Co-Dev conduz o F5: o valor ao passar o rato, `setVariable` e o Restart com recompilação (pedido do dono, 2026-12-22, passa à frente) | a linha do ADR |
-| 1 | U7p16b | [0011](ADR-0011-fecho-da-ui-limpa.md) | `commit`, `checkout`, `gfStart`, `gfFinish`, `stOf`, `openGraph` saem do `window` | `docs/areas/scm.md` tem «O que falta (U7p16b)» |
-| 2 | U7p21 → U7p27 | 0011 | As outras globais, dono a dono (80 hoje) | `bash scripts/ui-metrics.sh` dá mais de 0 globais |
-| 3 | B6b, B6c | [0012](ADR-0012-backend-limpo.md) | Os `style="…"` das vistas SEM golden (291 no total hoje) | a métrica B6 do `ui-metrics.sh` |
-| 4 | C2e → C2h | 0011 | Os textos por chave, módulo a módulo (570 pares hoje) | a métrica U6 do `ui-metrics.sh` |
-| 5 | P4b | [0014](ADR-0014-project-backlog-colaboracao.md) | O quadro Tasks passa a vista sobre o Project e sai o `tasks.sqlite3` | `grep -n board_load src-tauri/src/lib.rs` responde |
-| 6 | B5a, B5c | 0012 | Partir o `lsp.rs` (3361 linhas) e o `codev_review.rs` (1848) | `wc -l` acima de 1500 |
-| 7 | B5b | 0012 | Partir o `board.rs` (2369), depois da P4b, que lhe tira código | idem |
-| 8 | P5 | 0014 | Exportar e importar o Project em `.dxtutor/board.json` | não há comando de exportação na `IPC-MATRIX.md` |
-| 9 | P6, P7 | 0014 | Comentários do Co-Dev nas linhas do diff de um PR; `ltAsk`/`agentStory` e os limites I8 | a linha do ADR |
-| 10 | O5 | [0015](ADR-0015-platform-sre.md) | Terragrunt no pipeline de IaC (com um `terragrunt` falso nos testes) | `git grep -il terragrunt crates` vazio |
-| 11 | G1 → G9 | [0018](ADR-0018-lacunas-da-ui.md) | As funcionalidades que o levantamento da UI deixou por fazer | a linha do ADR |
+| 1 | U7p21 → U7p27 | [0011](ADR-0011-fecho-da-ui-limpa.md) | As outras globais, dono a dono (74 hoje) | `bash scripts/ui-metrics.sh` dá mais de 0 globais |
+| 2 | B6b, B6c | [0012](ADR-0012-backend-limpo.md) | Os `style="…"` das vistas SEM golden (291 no total hoje) | a métrica B6 do `ui-metrics.sh` |
+| 3 | C2e → C2h | 0011 | Os textos por chave, módulo a módulo (570 pares hoje) | a métrica U6 do `ui-metrics.sh` |
+| 4 | P4b | [0014](ADR-0014-project-backlog-colaboracao.md) | O quadro Tasks passa a vista sobre o Project e sai o `tasks.sqlite3` | `grep -n board_load src-tauri/src/lib.rs` responde |
+| 5 | B5a, B5c | 0012 | Partir o `lsp.rs` (3361 linhas) e o `codev_review.rs` (1848) | `wc -l` acima de 1500 |
+| 6 | B5b | 0012 | Partir o `board.rs` (2369), depois da P4b, que lhe tira código | idem |
+| 7 | P5 | 0014 | Exportar e importar o Project em `.dxtutor/board.json` | não há comando de exportação na `IPC-MATRIX.md` |
+| 8 | P6, P7 | 0014 | Comentários do Co-Dev nas linhas do diff de um PR; `ltAsk`/`agentStory` e os limites I8 | a linha do ADR |
+| 9 | O5 | [0015](ADR-0015-platform-sre.md) | Terragrunt no pipeline de IaC (com um `terragrunt` falso nos testes) | `git grep -il terragrunt crates` vazio |
+| 10 | G1 → G9 | [0018](ADR-0018-lacunas-da-ui.md) | As funcionalidades que o levantamento da UI deixou por fazer | a linha do ADR |
 
 ## 2. À espera de uma decisão do dono
 

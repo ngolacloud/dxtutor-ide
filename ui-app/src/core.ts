@@ -62,7 +62,6 @@ declare global {
     BRANCH: string;
     STAGED: Set<string>;
     short: (p: string) => string;
-    stOf: (p: string) => string;
     GIT: GitState;
     /* feature `diff`: corpo do renderer da tab `diff` (VIEW.diff → window.renderDiffView). */
     /* feature `changelog` (harvest da ui-next): vista «O que mudou e porquê» = timeline
