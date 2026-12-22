@@ -2,7 +2,7 @@
 // arranque aprovado e auditado (sem auditoria não corre), as permissões de uma vez, o fim do turno e o encaminhador
 // entre o agente v2 e o ACP.
 import { test, expect } from "vitest";
-import { acpDone, acpOption, acpPermission, acpUpdateEvents, isAcpSession, type AcpToolInfo } from "../src/features/codev/domain/acp-engine";
+import { acpDone, acpIdeContext, acpOption, acpPermission, acpPromptText, acpUpdateEvents, isAcpSession, type AcpToolInfo } from "../src/features/codev/domain/acp-engine";
 import { makeAcpEngine, routedGateway, type AcpAudit, type AcpEngineBackend } from "../src/features/codev/application/acp-engine";
 import type { AgentGateway } from "../src/features/codev/application/ports";
 import type { AgentEvent, ApprovalRequest } from "../src/features/codev/domain/agent-events";
@@ -153,12 +153,14 @@ test("um turno: o aviso da conta no 1.º, o texto do agente e o fim; os eventos 
   const s = await r.start();
   r.emit({ run: "outra", kind: "update", update: { sessionUpdate: "agent_message_chunk", content: text("não é daqui") } });
   await r.engine.gateway.send(s, "corrige o teste");
-  expect(r.calls).toContain("prompt r1 corrige o teste");
+  // o 1.º turno leva o contexto do IDE antes do pedido; o 2.º, só o pedido
+  expect(r.calls).toContain(`prompt r1 ${acpIdeContext("/w")}\ncorrige o teste`);
   expect(r.events.map(([, e]) => e.kind)).toEqual(["notice", "stream", "done"]);
   expect(r.events[0]).toEqual([s, { kind: "notice", text: 'acpAccount {"label":"Gemini CLI"}' }]);
   expect(r.events[2][1]).toEqual({ kind: "done", outcome: { type: "done", truncated: false } });
   // o 2.º turno já não repete o aviso; nenhum `usage` (o dxtutor não mede o plano da pessoa)
   await r.engine.gateway.send(s, "e agora o lint");
+  expect(r.calls).toContain("prompt r1 e agora o lint");
   expect(r.events.filter(([, e]) => e.kind === "notice")).toHaveLength(1);
   expect(r.events.some(([, e]) => e.kind === "usage")).toBe(false);
   await expect(r.engine.gateway.send(s, null)).rejects.toThrow();
@@ -246,7 +248,36 @@ test("o encaminhador: sem agente da conta tudo é do v2; com ele as conversas si
   expect(await g.start({ ...o, backlog: true })).toBe("v2-1");
   await g.send(s, "olá");
   await g.send("v2-1", "olá");
-  expect(r.calls).toContain("prompt r1 olá");
+  expect(r.calls).toContain(`prompt r1 ${acpIdeContext("/w")}\nolá`);
   expect(v2calls).toEqual(["start claude", "start claude backlog", "send v2-1 olá"]);
   expect(await g.interject!(s, "mais")).toBe(false); // a meio do turno não entra: vai na fila
+});
+
+test("o contexto do IDE para o agente da conta: a pasta, editar pela ferramenta dele (blocos), nunca pela shell, o `ide`", () => {
+  const c = acpIdeContext("/home/ana/loja");
+  expect(c).toContain("/home/ana/loja");
+  expect(c).toMatch(/ONLY with your own file edit\/write tool/);
+  expect(c).toMatch(/blocks of lines in the editor/);
+  expect(c).toMatch(/Never write or change files through the shell/);
+  for (const w of ["sed -i", "cat >", "python -c"]) expect(c).toContain(w);
+  expect(c).toMatch(/MCP tool `ide` \(server `dxtutor`\)/);
+  expect(c).toMatch(/Never add AI attribution to commits or pull requests/);
+  expect(acpPromptText("/w", "olá", true)).toBe(`${acpIdeContext("/w")}\nolá`);
+  expect(acpPromptText("/w", "olá", false)).toBe("olá");
+  expect(acpPromptText("", "olá", true)).toBe("olá");
+});
+
+test("o que a shell do agente escreveu: reposto e em blocos (dito), o que ficou sem revisão e a pasta sem git", async () => {
+  const r = rig();
+  const s = await r.start();
+  r.emit({ run: "r1", kind: "notice", code: "shell_reviewed", path: "greet.txt, new.txt", kept: "" });
+  r.emit({ run: "r1", kind: "notice", code: "shell_reviewed", path: "", kept: "logo.png (binário)" });
+  r.emit({ run: "r1", kind: "notice", code: "shell_unreviewable", path: "" });
+  r.emit({ run: "r1", kind: "notice", code: "shell_reviewed", by: "edit", path: "main.rs", kept: "" });
+  expect(r.events).toEqual([
+    [s, { kind: "notice", text: 'acpShellReviewed {"path":"greet.txt, new.txt"}' }],
+    [s, { kind: "notice", text: 'acpShellKept {"kept":"logo.png (binário)"}' }],
+    [s, { kind: "notice", text: "acpShellUnreviewable" }],
+    [s, { kind: "notice", text: 'acpEditPutBack {"path":"main.rs"}' }],
+  ]);
 });

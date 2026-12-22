@@ -88,6 +88,16 @@ pub fn new_session_params(cwd: &Path, mcp: &[McpStdio]) -> Value {
     json!({"cwd": cwd.display().to_string(), "mcpServers": servers})
 }
 
+/// [`new_session_params`] with the agent's own `_meta` (an option the adapter documents, e.g. Claude Code's
+/// `claudeCode.options`); `None` sends none.
+pub fn new_session_params_meta(cwd: &Path, mcp: &[McpStdio], meta: Option<&Value>) -> Value {
+    let mut v = new_session_params(cwd, mcp);
+    if let (Some(m), Some(o)) = (meta, v.as_object_mut()) {
+        o.insert("_meta".into(), m.clone());
+    }
+    v
+}
+
 /// One choice of a permission request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -307,7 +317,17 @@ impl Client {
     /// it — an agent that writes the disk itself (Claude Code's adapter does) then asks first, and the
     /// host shows the edit as hunks ([`edit_of`]). A switch the agent refuses fails the session.
     pub fn new_session_with(&self, cwd: &Path, mcp: &[McpStdio]) -> Result<String, String> {
-        let r = self.request("session/new", new_session_params(cwd, mcp))?;
+        self.new_session_meta(cwd, mcp, None)
+    }
+
+    /// [`Client::new_session_with`] with the agent's own `_meta` ([`new_session_params_meta`]).
+    pub fn new_session_meta(
+        &self,
+        cwd: &Path,
+        mcp: &[McpStdio],
+        meta: Option<&Value>,
+    ) -> Result<String, String> {
+        let r = self.request("session/new", new_session_params_meta(cwd, mcp, meta))?;
         let session = r["sessionId"]
             .as_str()
             .map(str::to_string)
@@ -921,6 +941,11 @@ mod tests {
             command: "/bin/dx".into(),
             args: vec!["mcp-serve".into(), "--root".into(), "/p".into()],
         };
+        let with = new_session_params_meta(Path::new("/p"), &[], Some(&json!({"x": 1})));
+        assert_eq!(with["_meta"], json!({"x": 1}));
+        assert!(new_session_params_meta(Path::new("/p"), &[], None)
+            .get("_meta")
+            .is_none());
         let v = new_session_params(Path::new("/p"), &[m]);
         assert_eq!(
             v["mcpServers"],
