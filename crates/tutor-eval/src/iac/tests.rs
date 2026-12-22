@@ -1022,10 +1022,10 @@ case "$1" in
         echo '{"backend":{"type":"local"}}' > $copy/.terraform/terraform.tfstate
         echo '{"ID":"l1","Who":"ana","Operation":"plan","Created":"now"}' > $copy/.terraform.tfstate.lock.info
         echo "Initializing the backend..." ;;
-  validate) echo "Initializing..."; echo '{"valid":true,"diagnostics":[]}' ;;
+  validate) [ $tool = terragrunt ] && echo "Initializing..."; echo '{"valid":true,"diagnostics":[]}' ;;
   state) echo '{"version":4,"serial":7,"lineage":"l","resources":[{"mode":"managed","type":"terraform_data","name":"a","instances":[{"attributes":{"id":"i-1"}}]}]}' ;;
   plan) for a in "$@"; do case "$a" in -out=*) echo reviewed > "${a#-out=}" ;; esac; done ;;
-  show) echo "a line of the tool"; echo '{"resource_changes":[{"address":"terraform_data.a","change":{"actions":["update"],"before":{"input":"1"},"after":{"input":"2"}}}],"resource_drift":[{"address":"terraform_data.d","change":{"actions":["update"],"before":{},"after":{}}}]}' ;;
+  show) [ $tool = terragrunt ] && echo "a line of the tool"; echo '{"resource_changes":[{"address":"terraform_data.a","change":{"actions":["update"],"before":{"input":"1"},"after":{"input":"2"}}}],"resource_drift":[{"address":"terraform_data.d","change":{"actions":["update"],"before":{},"after":{}}}]}' ;;
 esac
 "#,
         )
@@ -1052,9 +1052,10 @@ esac
         }
     }
     fn with<T>(&self, has: &dyn Fn(&str) -> bool, f: impl FnOnce(&Ctx) -> T) -> T {
-        let accepted: HashSet<String> = [drift_key("live/prod/app", "terraform_data.d")]
-            .into_iter()
-            .collect();
+        self.within("live/prod/app", has, f)
+    }
+    fn within<T>(&self, dir: &str, has: &dyn Fn(&str) -> bool, f: impl FnOnce(&Ctx) -> T) -> T {
+        let accepted: HashSet<String> = [drift_key(dir, "terraform_data.d")].into_iter().collect();
         let calls = self.script.with_extension("calls");
         let cmd = |tool: &str| {
             let mut c = Command::new("sh");
@@ -1063,7 +1064,7 @@ esac
         };
         f(&Ctx {
             root: self.dir.path(),
-            dir: "live/prod/app",
+            dir,
             target: None,
             plans: self.plans.path(),
             accepted: &accepted,
@@ -1151,6 +1152,24 @@ fn a_terragrunt_unit_runs_every_stage_through_terragrunt() {
     assert_eq!((st.tool.as_str(), st.serial), ("terragrunt", Some(7)));
     assert_eq!(st.lock.unwrap().who, "ana");
     assert_eq!(g.with(&has, drift).unwrap(), vec!["terraform_data.d"]);
+}
+
+/// The first `init` of a folder with a provider writes `.terraform.lock.hcl`. It is part of what the plan was made from,
+/// not an edit made after it: the first plan can be applied, and a lock file that changes later still refuses it.
+#[cfg(unix)]
+#[test]
+fn the_first_plan_of_a_folder_can_be_applied() {
+    let g = Grunt::new();
+    let (root, dir) = (g.dir.path(), "modules/app");
+    let lock = root.join(dir).join(".terraform.lock.hcl");
+    assert!(!lock.exists());
+    let r = g.within(dir, &|t| t == "tofu", |c| run(c, &mut |_: &Stage| {}));
+    assert_eq!((r.kind.as_str(), r.tool.as_str()), ("terraform", "tofu"));
+    assert!(lock.exists() && !r.blocked, "{r:#?}");
+    let apply = || apply_command(root, dir, &r.id, g.plans.path());
+    assert_eq!(apply().map(|a| a.tool), Ok("tofu".to_string()));
+    std::fs::write(&lock, "another version\n").unwrap();
+    assert!(apply().unwrap_err().contains("configuration changed"));
 }
 
 #[cfg(unix)]
