@@ -321,6 +321,9 @@ só no desktop (no browser e nos goldens nada muda):
   `rustc -C debuginfo=2` + `objdump -d -l`, debug ou release; o código inline da std fica com a std), o calor de cada
   linha, o bytecode CPython por linha e função (`hood_python_bytecode`, `dis`), e LLVM IR / assembly / MIR / desmontagem
   do `compile_pipeline`.
+- **VIZ-03, tokens e árvore (ADR-0018 G9a, 2026-12-23):** o separador «Tokens & tree» dá, para a linha escolhida, os
+  tokens pela ordem, a parte da árvore sintáctica que lá começa e o que a envolve (`hood_syntax`: `proc-macro2`/`syn` no
+  Rust, `tokenize`/`ast` no Python).
 - **VIZ-05:** «Run & measure» com o `run_measured` (tempo real, CPU, memória de pico, curva de memória) e «Growth with
   N» (`measure_growth`): o programa é construído uma vez e corrido com N crescente, com o tempo de arranque descontado,
   e o `complexity::estimate` dá a classe, o R² e a confiança.
@@ -330,8 +333,7 @@ só no desktop (no browser e nos goldens nada muda):
     limite); py-spy e pprof não estão instalados;
   - VIZ-04: a linha temporal de threads;
   - o grafo de heap real (estender os tracers);
-  - o bytecode JVM (`javap`);
-  - tokens/AST ligados às linhas (VIZ-03 parcial: só MIR/IR/asm).
+  - o bytecode JVM (`javap`).
 
 ### Item 10 · DevOps, platform engineering e SRE com AWS, GCP e Azure
 

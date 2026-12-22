@@ -62,3 +62,10 @@ o markup (`renderCreviewView`/`renderHoodView`) vive no resíduo de composição
   nunca a máquina sem contentor, a não ser por `DXTUTOR_SANDBOX_ENGINE=host`. Uma imagem em falta descarrega-se ANTES da
   corrida (`ensure_image`, até 15 min; a `rust:1-slim` tem ~1 GB), fora do tempo limite do programa. O `hoodReal` só corre
   essas partes com as imagens já cá: um auto-teste não descarrega nada.
+- **Os tokens e a árvore de uma linha (ADR-0018 G9a, 2026-12-23, `tutor_eval::hood::syntax`):** o separador «Tokens & tree»
+  do «Under the hood (real)» chama o `hood_syntax` uma vez por ficheiro aberto. O código só é LIDO: o Rust pelo
+  `proc-macro2` e o `syn`, o Python pelo `tokenize` e o `ast` do `python3 -I`. A árvore vem plana, pela ordem de leitura e
+  com a profundidade; o que está numa linha e o que a envolve sai do `syntaxAt` (`domain/rules.ts`). GOTCHA: um comentário
+  `///` chega ao Rust como `#[doc = "…"]`, com o lugar do comentário em todos os tokens (mostra-se como foi escrito); um
+  `//` não é um token. Um ficheiro que não faz parse fica com os tokens e diz a linha do erro. Até 20 000 tokens e nós
+  (`cut`). Testes: `hood/syntax/tests.rs`, `tests/hood.test.ts` e o passo `hoodSyntax` do auto-teste.

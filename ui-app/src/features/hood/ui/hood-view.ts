@@ -1,12 +1,13 @@
 /* ═══════════ feature `hood` — ui: «Under the hood (real)» (A8, docs/v2/UI-AUDIT.md item 7) ═══════════
    The source with each line's heat (its share of the machine code or bytecode); for the selected line,
-   the instructions (Rust, debug or release) or the bytecode per function (Python); the compiler's stages
+   the instructions (Rust, debug or release) or the bytecode per function (Python), and its tokens and
+   part of the syntax tree; the compiler's stages
    (LLVM IR, assembly, MIR, disassembly — from `compile_pipeline`); a measured run with the memory curve;
    and the growth with N with the complexity class it fits. Texts from the catalog (t), the rest escaped.
    Actions: data-action="hd-…" + data-on. No window. */
 
 import { esc } from "../../../core";
-import { fmtMs, heatByLine, sparkPoints } from "../domain/rules";
+import { fmtMs, heatByLine, outline, sparkPoints, syntaxAt } from "../domain/rules";
 import type { HoodState, Stage } from "../application/hood-service";
 import type { HoodKey } from "./messages";
 
@@ -45,6 +46,22 @@ function machinePanel(t: T, h: HoodState, canAsk: boolean): string {
   return head + (canAsk ? `<div class="hd-meta">${btn("hd-ask-line", t("askLine"), "", "btn ghost hd-ai")}</div>` : "") + ls.map((l) => `<div class="hd-meta notr">${esc(l.scope)} · ${t("ops", { n: l.ops.length })}</div><pre class="hd-code notr">${esc(l.ops.join("\n"))}</pre>`).join("");
 }
 
+/** The selected line as the parser reads it: its tokens in order, what it is inside of, and its part of the tree. */
+function syntaxPanel(t: T, h: HoodState, canAsk: boolean): string {
+  const s = h.syntax;
+  if (h.busy.syntax || !s) return h.error ? "" : `<div class="sec-empty">${t("loading")}</div>`;
+  const head = `<div class="hd-meta">${t("syntaxTotal", { tokens: s.tokens.length, nodes: s.nodes.length })}</div>`
+    + (s.notes ? `<pre class="hd-err notr">${esc(s.notes)}</pre>` : "") + (s.cut ? `<div class="hd-meta">${t("syntaxCut")}</div>` : "");
+  if (h.selected === null) return head + `<div class="sec-empty">${t("pickSyntax")}</div>`;
+  const at = syntaxAt(s, h.selected);
+  if (!at.tokens.length) return head + `<div class="sec-empty">${t("noTokens")}</div>`;
+  return head
+    + (canAsk ? `<div class="hd-meta">${btn("hd-ask-syntax", t("askSyntax"), "", "btn ghost hd-ai")}</div>` : "")
+    + `<div class="hd-meta">${t("tokens", { n: at.tokens.length })}</div><div class="hd-toks notr">${at.tokens.map((k) => `<span class="hd-tok ${esc(k.kind)}" title="${esc(k.kind)}">${esc(k.text)}</span>`).join("")}</div>`
+    + (at.inside.length ? `<div class="hd-meta">${t("inside")}<span class="notr">${esc(at.inside.map((n) => `${n.kind} ${n.name}`.trim()).join(" › "))}</span></div>` : "")
+    + (at.nodes.length ? `<div class="hd-meta">${t("tree")}</div><pre class="hd-code notr">${esc(outline(at.nodes))}</pre>` : "");
+}
+
 function stagePanel(t: T, h: HoodState): string {
   if (h.busy.pipeline || !h.pipeline) return `<div class="sec-empty">${t("loading")}</div>`;
   const p = h.pipeline, text = h.stage === "llvm" ? p.llvmIr : h.stage === "asm" ? p.asm : h.stage === "mir" ? p.mir : p.disasm;
@@ -78,11 +95,11 @@ function growthCard(t: T, h: HoodState, canAsk: boolean): string {
 
 export function renderHood(t: T, h: HoodState | null, canAsk: boolean): string {
   if (!h) return `<div class="hd"><div class="sec-empty">${t("needFile")}</div></div>`;
-  const stages: Stage[] = h.lang === "rust" ? ["machine", "llvm", "asm", "mir", "disasm"] : ["machine"];
+  const stages: Stage[] = h.lang === "rust" ? ["machine", "syntax", "llvm", "asm", "mir", "disasm"] : ["machine", "syntax"];
   const tabs = stages.map((s) => `<button class="hd-tab${h.stage === s ? " on" : ""}" data-action="hd-stage" data-on="${s}">${s === "machine" ? (h.lang === "rust" ? t("machine") : t("bytecode")) : t(s)}</button>`).join("");
   const prof = h.lang === "rust" ? `<span class="hd-seg">${btn("hd-profile", t("debug"), "debug", h.release ? "hd-tab" : "hd-tab on")}${btn("hd-profile", t("release"), "release", h.release ? "hd-tab on" : "hd-tab")}</span>` : "";
   return `<div class="hd"><div class="hd-top"><b>${t("title")}</b><span class="hd-chip notr">${esc(h.path.split("/").slice(-2).join("/"))}</span>${prof}<span class="hd-sp"></span></div>
     ${h.error ? `<pre class="hd-err notr">${esc(h.error)}</pre>` : ""}
-    <div class="hd-cols"><div class="hd-col">${sourcePanel(h)}</div><div class="hd-col"><div class="hd-tabs">${tabs}</div>${h.stage === "machine" ? machinePanel(t, h, canAsk) : stagePanel(t, h)}</div></div>
+    <div class="hd-cols"><div class="hd-col">${sourcePanel(h)}</div><div class="hd-col"><div class="hd-tabs">${tabs}</div>${h.stage === "machine" ? machinePanel(t, h, canAsk) : h.stage === "syntax" ? syntaxPanel(t, h, canAsk) : stagePanel(t, h)}</div></div>
     ${h.lang === "rust" ? `<div class="hd-cards">${measuredCard(t, h)}${growthCard(t, h, canAsk)}</div>` : ""}</div>`;
 }

@@ -2,18 +2,18 @@
    State and use cases over the backend (ports.ts):
    - «Under the hood (real)» for the file on screen: the machine code each line becomes (Rust, debug
      or release) or its bytecode (Python), the compiler's stages (LLVM IR, assembly, MIR, disassembly),
-     a measured run (time, CPU, peak memory, the memory curve) and the measured growth with N.
+     the tokens and the syntax tree of a line (both languages), a measured run (time, CPU, peak memory, the memory curve) and the measured growth with N.
    - «Execution trace»: the real execution step by step (Python via settrace, Rust by instrumentation),
      with the line, the stack, the locals that changed and the output so far.
    - Co-Dev with what the view shows as context.
    No DOM, no window. A newer request for a view wins over an older answer still on its way. */
 
-import { isProgram, langOf, parseSizes } from "../domain/rules";
-import type { Bytecode, Growth, Lang, LineAsm, Measured, Pipeline, Trace } from "../domain/types";
+import { isProgram, langOf, outline, parseSizes, syntaxAt } from "../domain/rules";
+import type { Bytecode, Growth, Lang, LineAsm, Measured, Pipeline, Syntax, Trace } from "../domain/types";
 import type { CodevPort, HoodPort, NotifierPort, SourcePort, TabsPort } from "./ports";
 
 export type Say = (key: string, params?: Record<string, string | number>) => string;
-export type Stage = "machine" | "llvm" | "asm" | "mir" | "disasm";
+export type Stage = "machine" | "syntax" | "llvm" | "asm" | "mir" | "disasm";
 
 export interface HoodState {
   path: string;
@@ -25,10 +25,11 @@ export interface HoodState {
   lineAsm: LineAsm | null;
   bytecode: Bytecode | null;
   pipeline: Pipeline | null;
+  syntax: Syntax | null;
   measured: Measured | null;
   growth: Growth | null;
   sizes: string;
-  busy: { code: boolean; pipeline: boolean; measured: boolean; growth: boolean };
+  busy: { code: boolean; pipeline: boolean; syntax: boolean; measured: boolean; growth: boolean };
   error: string;
 }
 
@@ -75,7 +76,7 @@ export function makeHood(deps: { hood: HoodPort; source: SourcePort; codev: Code
   async function openHood(): Promise<void> {
     const c = pick();
     if (!c) return;
-    const h: HoodState = { ...c, release: false, selected: null, stage: "machine", lineAsm: null, bytecode: null, pipeline: null, measured: null, growth: null, sizes: "1000, 2000, 4000, 8000, 16000", busy: { code: false, pipeline: false, measured: false, growth: false }, error: "" };
+    const h: HoodState = { ...c, release: false, selected: null, stage: "machine", lineAsm: null, bytecode: null, pipeline: null, syntax: null, measured: null, growth: null, sizes: "1000, 2000, 4000, 8000, 16000", busy: { code: false, pipeline: false, syntax: false, measured: false, growth: false }, error: "" };
     H = h;
     tabs.open("hood-real", say("hoodTab", { f: c.path.split("/").pop() ?? c.path }), "hood-real");
     emit();
@@ -92,6 +93,13 @@ export function makeHood(deps: { hood: HoodPort; source: SourcePort; codev: Code
     const h = H;
     if (!h) return;
     h.stage = stage; emit();
+    if (stage === "syntax") {
+      if (h.syntax || h.busy.syntax) return;
+      h.busy.syntax = true; emit();
+      try { const r = await hood.syntax(h.lang, h.text); if (H === h) h.syntax = r; } catch (e) { if (H === h) h.error = msg(e); }
+      if (H === h) { h.busy.syntax = false; emit(); }
+      return;
+    }
     if (stage !== "machine" && h.lang === "rust" && !h.pipeline && !h.busy.pipeline) {
       h.busy.pipeline = true; emit();
       try { const p = await hood.pipeline(h.text); if (H === h) h.pipeline = p; } catch (e) { if (H === h) h.error = msg(e); }
@@ -160,6 +168,19 @@ export function makeHood(deps: { hood: HoodPort; source: SourcePort; codev: Code
     const what = h.lang === "rust" ? `${h.release ? "release" : "debug"} x86-64` : `CPython ${h.bytecode?.version ?? ""} bytecode`;
     codev.ask({ intent: "explain", text: say("askLineText"), context: [{ kind: "selection", label: `${h.path.split("/").pop()}:${h.selected}`, text: `${src.trim()}\n\n${what}:\n${code || "(no code for this line)"}`, path: h.path }], send: true });
   }
+  /** «Explain how this line is read»: the line, its tokens and its part of the tree. */
+  function askSyntax(): void {
+    const h = H;
+    if (!h || h.selected === null || !h.syntax || !codev.available()) return;
+    const at = syntaxAt(h.syntax, h.selected);
+    const text = [
+      (h.text.split("\n")[h.selected - 1] ?? "").trim(),
+      `tokens:\n${at.tokens.map((k) => `${k.kind} ${k.text}`).join("\n") || "(none)"}`,
+      at.inside.length ? `inside: ${at.inside.map((n) => `${n.kind} ${n.name}`.trim()).join(" > ")}` : "",
+      at.nodes.length ? `syntax tree:\n${outline(at.nodes)}` : "",
+    ].filter(Boolean).join("\n\n");
+    codev.ask({ intent: "explain", text: say("askSyntaxText"), context: [{ kind: "selection", label: `${h.path.split("/").pop()}:${h.selected}`, text, path: h.path }], send: true });
+  }
   function askGrowth(): void {
     const h = H;
     if (!h || !h.growth || !codev.available()) return;
@@ -183,7 +204,7 @@ export function makeHood(deps: { hood: HoodPort; source: SourcePort; codev: Code
     selectLine: (n: number) => { if (H) { H.selected = H.selected === n ? null : n; emit(); } },
     setSizes: (s: string) => { if (H) H.sizes = s; },
     openTrace, goStep, togglePlay,
-    askLine, askGrowth, askStep,
+    askLine, askSyntax, askGrowth, askStep,
     openSource: (line: number) => { const p = H?.path ?? T?.path; if (p) source.open(p, line); },
   };
 }

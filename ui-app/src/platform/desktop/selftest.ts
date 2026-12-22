@@ -20,6 +20,7 @@ import { gitExtras } from "../../features/scm/extras";
 import { git as projectGit } from "../../features/project/infrastructure/legacy-bridge";
 import { tauriGitExtras } from "../../features/scm/infrastructure/tauri";
 import { tauriHood } from "../../features/hood/infrastructure/tauri";
+import { hood, openHoodReal } from "../../features/hood";
 import { tauriOps } from "../../features/ops/infrastructure/tauri";
 import { listen, invoke } from "../tauri/core";
 import { codevAsk } from "../../app/codev-ask";
@@ -2052,6 +2053,38 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         return res;
       } finally {
         delete FS[ROOT + ".dxtutor/metrics.json"]; delete FS[ROOT + ".dxtutor/slo.json"]; flushSave(); await idle();
+      }
+    });
+    // ADR-0018 G9a: a vista aberta num ficheiro Rust e num Python, no separador «Tokens & tree», com uma linha escolhida
+    // ao clique — os tokens pela ordem, a árvore da linha e o que a envolve vêm do backend; o código só é lido.
+    await step("hoodSyntax", async () => {
+      const rs = ROOT + "hood-syntax/main.rs", py = ROOT + "hood-syntax/main.py";
+      const wait = async (f: () => boolean, ms: number): Promise<boolean> => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+      const view = async (key: string, line: number) => {
+        services.tabs!.openPath(key, 1); await idle();
+        openHoodReal();
+        await wait(() => hood.hood()?.path === key && !!document.querySelector('.hd [data-on="syntax"]'), 5000);
+        (document.querySelector('.hd [data-on="syntax"]') as HTMLElement | null)?.click();
+        await wait(() => !!hood.hood()?.syntax, 20000);
+        (document.querySelector(`.hd-l[data-on="${line}"]`) as HTMLElement | null)?.click();
+        return {
+          notes: hood.hood()?.syntax?.notes ?? null, error: hood.hood()?.error ?? null,
+          tokens: [...document.querySelectorAll(".hd-tok")].map((k) => k.textContent).join(" "),
+          tree: (document.querySelector(".hd pre.hd-code")?.textContent ?? "").split("\n").map((l) => l.trim()),
+          inside: [...document.querySelectorAll(".hd-meta .notr")].map((x) => x.textContent).join(""),
+        };
+      };
+      try {
+        writeFile(rs, "fn main() {\n    let mut s = 0u64;\n    for i in 0..3 {\n        s += i;\n    }\n    println!(\"{s}\");\n}\n");
+        writeFile(py, "def add(a, b):\n    return a + b\n\nprint(add(1, 2))\n");
+        flushSave(); await idle();
+        const rust = await view(rs, 4), python = await view(py, 2);
+        if (rust.tokens !== "s += i ;" || rust.tree[0] !== "ExprBinary +=" || rust.inside !== "ItemFn main › ExprForLoop") throw new Error(`rust: ${JSON.stringify(rust)}`);
+        if (!/not installed/.test(python.notes ?? "") && (python.tokens !== "INDENT return a + b" || python.tree.join() !== "Return,BinOp Add,Name a,Name b")) throw new Error(`python: ${JSON.stringify(python)}`);
+        return { rust, python };
+      } finally {
+        for (const id of ["hood-real", rs, py]) services.tabs!.closeTab(id);
+        delete FS[rs]; delete FS[py]; flushSave(); await idle();
       }
     });
     // A8: «Under the hood» real com a toolchain desta máquina — as instruções de uma linha em debug e

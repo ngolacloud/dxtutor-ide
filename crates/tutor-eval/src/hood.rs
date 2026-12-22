@@ -7,6 +7,7 @@
 //! - [`measure_growth`]: the program built once and run with a growing N (its first argument);
 //!   the wall time of each run and the complexity class those times fit
 //!   ([`crate::complexity::estimate`]).
+//! - [`syntax::syntax`]: the tokens of each line and the syntax tree over them (`syn`; Python's `tokenize` and `ast`).
 //!
 //! Nothing is simulated: without `rustc`, `objdump` or `python3` the function says what is missing.
 
@@ -16,6 +17,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+
+pub mod syntax;
 
 /// The instructions one source line became (in one or more functions).
 #[derive(Debug, Clone, PartialEq, Serialize)]

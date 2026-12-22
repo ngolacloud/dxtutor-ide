@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { changedAt, fmtMs, heatByLine, isProgram, langOf, parseSizes, sparkPoints, stackAt, stdoutAt } from "../src/features/hood/domain/rules";
+import { changedAt, fmtMs, heatByLine, isProgram, langOf, outline, parseSizes, sparkPoints, stackAt, stdoutAt, syntaxAt } from "../src/features/hood/domain/rules";
 import { makeHood } from "../src/features/hood/application/hood-service";
 import type { HoodPort } from "../src/features/hood/application/ports";
-import type { TraceStep } from "../src/features/hood/domain/types";
+import type { Syntax, TraceStep } from "../src/features/hood/domain/types";
 import { renderHood } from "../src/features/hood/ui/hood-view";
 import { renderTrace } from "../src/features/hood/ui/trace-view";
 
@@ -12,7 +12,29 @@ import { renderTrace } from "../src/features/hood/ui/trace-view";
 const step = (line: number, func: string, depth: number, locals: Array<[string, string]>, event = "line", stdoutLen = 0): TraceStep =>
   ({ line, event, func, depth, locals: locals.map(([name, value]) => ({ name, value, ty: "int" })), stdoutLen });
 
+/** What the backend gives for: `fn add(…) {` / `    a ^ b` / `}` (lines 1–3). */
+const SYNTAX: Syntax = {
+  ok: true, cut: false, notes: "",
+  tokens: [{ line: 1, endLine: 1, kind: "keyword", text: "fn" }, { line: 1, endLine: 1, kind: "name", text: "add" }, { line: 2, endLine: 2, kind: "name", text: "a" }, { line: 2, endLine: 2, kind: "operator", text: "^" }, { line: 2, endLine: 2, kind: "name", text: "b" }, { line: 3, endLine: 3, kind: "delimiter", text: "}" }],
+  nodes: [{ line: 1, endLine: 3, depth: 0, kind: "ItemFn", name: "add" }, { line: 1, endLine: 1, depth: 1, kind: "FnArg", name: "" }, { line: 2, endLine: 2, depth: 1, kind: "ExprBinary", name: "^" }, { line: 2, endLine: 2, depth: 2, kind: "ExprPath", name: "a" }, { line: 2, endLine: 2, depth: 2, kind: "ExprPath", name: "b" }],
+};
+
 describe("domínio", () => {
+  it("os tokens, a árvore e o que envolve uma linha", () => {
+    const two = syntaxAt(SYNTAX, 2);
+    expect(two.tokens.map((k) => k.text)).toEqual(["a", "^", "b"]);
+    expect(two.inside.map((n) => n.name)).toEqual(["add"]);
+    expect(outline(two.nodes)).toBe("ExprBinary ^\n  ExprPath a\n  ExprPath b");
+    // a `}`: no node begins there, the function still encloses it
+    const three = syntaxAt(SYNTAX, 3);
+    expect([three.nodes.length, three.inside.map((n) => n.kind)]).toEqual([0, ["ItemFn"]]);
+    expect(syntaxAt(SYNTAX, 1).inside).toEqual([]);
+    expect(syntaxAt(SYNTAX, 9)).toEqual({ tokens: [], nodes: [], inside: [] });
+    // a token of several lines (a long string) belongs to each of them
+    const long: Syntax = { ...SYNTAX, tokens: [{ line: 4, endLine: 6, kind: "literal", text: "\"…\"" }] };
+    expect(syntaxAt(long, 5).tokens).toHaveLength(1);
+  });
+
   it("linguagem, programa completo, calor por linha, tamanhos e formatação", () => {
     expect([langOf("src/a.rs"), langOf("x.py"), langOf("a.ts")]).toEqual(["rust", "python", null]);
     expect(isProgram("rust", "pub fn x() {}")).toBe(false);
@@ -44,6 +66,7 @@ function fakes() {
     lineAsm: async (...a) => { calls.push(["lineAsm", a]); return { ok: true, profile: a[1] ? "release" : "debug", total: a[1] ? 3 : 9, lines: [{ line: 2, funcs: ["main::add"], instructions: a[1] ? ["xor %rsi,%rax"] : ["mov %rdi,%rax", "xor %rsi,%rax", "ret"] }], notes: "" }; },
     pipeline: async (...a) => { calls.push(["pipeline", a]); return { mir: "", llvmIr: "define i64 @add", asm: "add:\n xor", binaryBytes: 4000, disasm: "", notes: "MIR não disponível" }; },
     bytecode: async () => ({ ok: true, version: "3.12.3", lines: [{ line: 2, scope: "add", ops: ["LOAD_FAST a", "BINARY_OP +"] }], notes: "" }),
+    syntax: async (...a) => { calls.push(["syntax", a]); return SYNTAX; },
     measured: async () => ({ run: { ok: true, stdout: "3\n", stderr: "" }, telemetry: { wallMs: 2.5, cpuUserMs: 1, cpuSysMs: 0.5, peakRssKb: 2048, ioReadBlocks: 0, ioWriteBlocks: 0, exitCode: 0, samples: [{ tMs: 0, rssKb: 1000 }, { tMs: 2, rssKb: 2048 }] } }),
     growth: async (_c, sizes) => { calls.push(["growth", [sizes]]); return { ok: true, samples: sizes.map((n) => ({ n, ms: (n * n) / 1e6 })), bigO: "O(n²)", rSquared: 0.99, confidence: "high", ranking: [], baselineMs: 1.2, notes: "" }; },
     trace: async (lang) => ({ supported: true, notes: "", stdout: "3\n", steps: [step(4, "main", 0, [], "call"), step(5, "main", 0, [["x", "3"]], "line", 2)].map((s) => ({ ...s, func: lang === "rust" ? s.func : s.func })) }),
@@ -76,6 +99,27 @@ describe("o serviço", () => {
     expect(f.calls.filter(([c]) => c === "pipeline")).toHaveLength(1);
     f.h.askLine();
     expect(f.asked[0].context[0].text).toContain("xor %rsi,%rax");
+  });
+
+  it("os tokens e a árvore: pedidos uma vez, para as duas linguagens, e o Co-Dev recebe-os", async () => {
+    const f = fakes();
+    await f.h.openHood();
+    f.h.askSyntax(); // nothing read yet
+    await f.h.setStage("syntax");
+    await f.h.setStage("machine");
+    await f.h.setStage("syntax");
+    expect(f.calls.filter(([c]) => c === "syntax").map(([, a]) => a[0])).toEqual(["rust"]);
+    expect(f.calls.some(([c]) => c === "pipeline")).toBe(false);
+    f.h.selectLine(2);
+    f.h.askSyntax();
+    expect(f.asked).toHaveLength(1);
+    expect(f.asked[0].text).toBe("askSyntaxText");
+    expect(f.asked[0].context[0].text).toContain("inside: ItemFn add");
+    expect(f.asked[0].context[0].text).toContain("ExprBinary ^\n  ExprPath a");
+    f.setFile({ path: "/R/a.py", text: "x = 1\n" });
+    await f.h.openHood();
+    await f.h.setStage("syntax");
+    expect(f.calls.filter(([c]) => c === "syntax").at(-1)![1][0]).toBe("python");
   });
 
   it("recusa ficheiros que não são programas; Python dá bytecode", async () => {
@@ -142,6 +186,20 @@ describe("as vistas", () => {
     host.innerHTML = renderHood(t as never, f.h.hood(), true);
     expect(host.querySelector(".hd-kv")?.textContent).not.toContain("MB");
     expect(host.textContent).toContain("inContainer");
+    // the tokens in order with their kind, and the tree of the line; a `}` has no node, only what encloses it
+    await f.h.setStage("syntax");
+    host.innerHTML = renderHood(t as never, f.h.hood(), true);
+    expect([...host.querySelectorAll(".hd-tok")].map((k) => [k.textContent, k.className])).toEqual([["a", "hd-tok name"], ["^", "hd-tok operator"], ["b", "hd-tok name"]]);
+    expect(host.querySelector("pre.hd-code")?.textContent).toBe("ExprBinary ^\n  ExprPath a\n  ExprPath b");
+    expect(host.querySelector('[data-action="hd-ask-syntax"]')).not.toBeNull();
+    f.h.selectLine(3);
+    host.innerHTML = renderHood(t as never, f.h.hood(), false);
+    expect(host.querySelector("pre.hd-code")).toBeNull();
+    expect(host.textContent).toContain("ItemFn add");
+    expect(host.querySelector('[data-action="hd-ask-syntax"]')).toBeNull();
+    f.h.selectLine(9);
+    host.innerHTML = renderHood(t as never, f.h.hood(), true);
+    expect(host.textContent).toContain("noTokens");
     await f.h.openTrace();
     f.h.goStep(1);
     host.innerHTML = renderTrace(t as never, f.h.trace(), true);

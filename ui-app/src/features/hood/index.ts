@@ -74,6 +74,7 @@ const ACTIONS: ActionTable = {
   "hd-sizes": { on: "input", run: (e) => hood.setSizes(e.value) },
   "hd-growth": { on: "click", run: () => { void hood.measureGrowth(); } },
   "hd-ask-line": { on: "click", run: () => hood.askLine() },
+  "hd-ask-syntax": { on: "click", run: () => hood.askSyntax() },
   "hd-ask-growth": { on: "click", run: () => hood.askGrowth() },
   "tr-step": { on: "click", run: (e) => hood.goStep(n(e.on)) },
   "tr-seek": { on: "input", run: (e) => hood.goStep(n(e.value)) },

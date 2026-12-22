@@ -163,7 +163,7 @@ use commands::git::{
     git_undo_list, git_undo_plan, git_undo_restore, git_undo_snapshot, git_unstage, git_worktree,
 };
 use commands::git_ai::{git_ai_commit_message, git_ai_pr_message};
-use commands::hood::{hood_line_asm, hood_python_bytecode, measure_growth};
+use commands::hood::{hood_line_asm, hood_python_bytecode, hood_syntax, measure_growth};
 use commands::iac::{iac_apply_command, iac_pipeline_run, iac_state};
 use commands::llm_policy::{llm_gateway_routes, llm_policy_status, quota_status};
 use commands::lsp_install::{lsp_install_download, lsp_install_plan};
@@ -680,6 +680,7 @@ pub fn run() {
             breakpoints_save,
             hood_line_asm,
             hood_python_bytecode,
+            hood_syntax,
             measure_growth,
             ops_iac_dirs,
             ops_iac_plan,

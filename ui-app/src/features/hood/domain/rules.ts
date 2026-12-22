@@ -3,7 +3,7 @@
    growth series, the call stack and the changed locals at a step of a real trace, the output up to a
    step, and a memory sparkline. PURE: no DOM, no window, no Tauri. */
 
-import type { Lang, LineCode, LineOps, TraceStep, TraceVar } from "./types";
+import type { Lang, LineCode, LineOps, Syntax, Token, TraceStep, TraceVar, TreeNode } from "./types";
 
 export function langOf(path: string): Lang | null {
   if (/\.rs$/i.test(path)) return "rust";
@@ -20,6 +20,25 @@ export function heatByLine(lines: Array<LineCode | LineOps>): Map<number, number
   for (const l of lines) count.set(l.line, (count.get(l.line) ?? 0) + ("instructions" in l ? l.instructions.length : l.ops.length));
   const max = Math.max(1, ...count.values());
   return new Map([...count].map(([k, v]) => [k, v / max]));
+}
+
+/** What the parser sees on a line: its tokens (one that began on an earlier line counts too), the nodes that begin
+ *  there, and the nodes that enclose them, outermost first. */
+export function syntaxAt(s: Syntax, line: number): { tokens: Token[]; nodes: TreeNode[]; inside: TreeNode[] } {
+  const covers = (x: { line: number; endLine: number }): boolean => x.line <= line && x.endLine >= line;
+  const nodes = s.nodes.filter((n) => n.line === line);
+  // the parents of the first node of the line; on a line where none begins, the last chain that covers it
+  const at = nodes.length ? s.nodes.indexOf(nodes[0]) : s.nodes.reduce((last, n, i) => (n.line < line && covers(n) ? i : last), -1);
+  const inside: TreeNode[] = nodes.length || at < 0 ? [] : [s.nodes[at]];
+  for (let i = at - 1, depth = at < 0 ? 0 : s.nodes[at].depth; i >= 0 && depth > 0; i--)
+    if (s.nodes[i].depth < depth) { depth = s.nodes[i].depth; inside.unshift(s.nodes[i]); }
+  return { tokens: s.tokens.filter(covers), nodes, inside };
+}
+
+/** The nodes of a line as an indented outline, one per row. */
+export function outline(nodes: TreeNode[]): string {
+  const top = Math.min(...nodes.map((n) => n.depth));
+  return nodes.map((n) => `${"  ".repeat(n.depth - top)}${n.kind}${n.name ? ` ${n.name}` : ""}`).join("\n");
 }
 
 /** «1000, 2k, 4000 8000» → [1000, 2000, 4000, 8000] (k = ×1000, M = ×1 000 000), sorted and unique. */
