@@ -11,7 +11,6 @@ declare global {
   interface Window { claude?: { use: (k: string) => Promise<typeof SAMPLE> } }
   const $$: (s: string) => HTMLElement[];
   const hoodCmd: () => void;
-  const openGraph: (h?: string) => void;
   const runTask: (c: string) => unknown;
   const setLocale: (l: string) => void;
 }

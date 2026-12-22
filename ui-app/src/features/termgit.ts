@@ -25,7 +25,7 @@ import { repo as repoOpen } from "./scm/infrastructure/legacy-bridge";
 import { diffStat } from "./diff/domain/diff";
 import { services } from "../app/services";
 import { echo, XC } from "./terminal";
-import { gitMerge, graphLayout, changes, commitGit } from "./scm";
+import { gitMerge, graphLayout, changes, commitGit, checkout, gfStart, gfFinish, stOf } from "./scm";
 
 export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
   if (!repoOpen()) {
