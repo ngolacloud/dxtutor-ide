@@ -7,6 +7,7 @@
    `data-action` (+ `data-on`); the effects live in the composition root's table. */
 
 import type { IssueDrift } from "../domain/drift";
+import { tabHostLive } from "../../../app/tab-host";
 import { translator } from "../../../app/i18n";
 import { PROJECT_VIEW_MESSAGES } from "./view-messages";
 import { PROJECT_DRIFT_MESSAGES } from "./drift-messages";
@@ -337,7 +338,7 @@ export function renderProject(st: ProjectState, now: number): string {
 export function makeProjectView(service: ProjectService, now: () => number) {
   let host: HTMLElement | null = null;
   const paint = (): void => {
-    if (!host || !host.isConnected) return;
+    if (!tabHostLive(host, "project")) return;
     // keep the focus and caret of a field being typed in (repaints follow each operation)
     const a = document.activeElement as HTMLInputElement | null;
     const keep = a && host.contains(a) && a.dataset.action ? { action: a.dataset.action, on: a.dataset.on ?? "", pos: a.selectionStart } : null;

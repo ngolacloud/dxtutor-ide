@@ -230,6 +230,11 @@ mesmo diff pelo `acp_host` (ADR-0010 A2e, `agents-sessions.md`). Testes: `cargo 
 checkpoint`, `cargo test -p dxtutor-ide a_turn_that_changed`, `tests/codev.turn-diff.test.ts` e o caso da fase 3 em
 `tests/codev.agent-chat.test.ts`.
 
+**GOTCHA (voltar a um checkpoint):** a pasta aberta pode estar dentro de um repositório maior. O `git diff` entre duas
+árvores dá os caminhos do topo do repositório; o `restore` e o `changed_since` pedem-nos pela pasta (`--relative`). Sem
+isso o rewind falhava e podia apagar outro ficheiro com o mesmo caminho dentro da pasta (2026-12-22). Teste:
+`a_rewind_in_a_folder_inside_a_repository_stays_in_the_folder`.
+
 ### Tokens do agente v2 (fase 1)
 
 O primeiro pedido de uma conversa neste repositório desceu de ~17k para ~7k tokens
