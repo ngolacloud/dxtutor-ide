@@ -85,7 +85,8 @@ fn a_worktree_is_created_only_with_the_approved_commands_and_reused_after() {
     assert!(!at.exists());
     let w = create(r.path(), base.path(), "DX-1", BRANCH, &p.command).unwrap();
     assert_eq!(w.branch.as_deref(), Some(BRANCH));
-    assert_eq!(w.dir, p.path);
+    // git records the folder with its links resolved (macOS's temporary folder is behind one)
+    assert_eq!(Path::new(&w.dir), at.canonicalize().unwrap());
     assert!(w.dirty.is_empty() && w.changed.is_empty());
     assert_eq!(
         std::fs::read_to_string(at.join("src/cart.rs")).unwrap(),

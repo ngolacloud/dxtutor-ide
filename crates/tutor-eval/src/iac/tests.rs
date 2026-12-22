@@ -672,7 +672,7 @@ fn infracost_runs_without_a_terminal_or_a_display() {
     let cmd = fake_infracost(
         d.path(),
         &format!(
-            "{{ echo \"stdin=$(readlink /proc/self/fd/0)\"; echo \"display=${{DISPLAY-unset}}\"; echo \"wayland=${{WAYLAND_DISPLAY-unset}}\"; echo \"dbus=${{DBUS_SESSION_BUS_ADDRESS-unset}}\"; echo \"runtime=${{XDG_RUNTIME_DIR-unset}}\"; echo \"desktop=${{XDG_CURRENT_DESKTOP-unset}}${{DESKTOP_SESSION-unset}}\"; echo \"browser=$BROWSER\"; echo \"device=$INFRACOST_CLI_OAUTH_USE_DEVICE_FLOW\"; echo \"args=$*\"; }} > '{}'\necho '{{\"currency\":\"USD\",\"totalMonthlyCost\":\"3.5\",\"projects\":[{{\"breakdown\":{{\"resources\":[{{\"name\":\"aws_instance.web\",\"monthlyCost\":\"3.5\"}}]}}}}]}}'",
+            "{{ if [ /dev/fd/0 -ef /dev/null ]; then echo stdin=/dev/null; else echo stdin=other; fi; echo \"display=${{DISPLAY-unset}}\"; echo \"wayland=${{WAYLAND_DISPLAY-unset}}\"; echo \"dbus=${{DBUS_SESSION_BUS_ADDRESS-unset}}\"; echo \"runtime=${{XDG_RUNTIME_DIR-unset}}\"; echo \"desktop=${{XDG_CURRENT_DESKTOP-unset}}${{DESKTOP_SESSION-unset}}\"; echo \"browser=$BROWSER\"; echo \"device=$INFRACOST_CLI_OAUTH_USE_DEVICE_FLOW\"; echo \"args=$*\"; }} > '{}'\necho '{{\"currency\":\"USD\",\"totalMonthlyCost\":\"3.5\",\"projects\":[{{\"breakdown\":{{\"resources\":[{{\"name\":\"aws_instance.web\",\"monthlyCost\":\"3.5\"}}]}}}}]}}'",
             seen.display()
         ),
     );
