@@ -1,12 +1,12 @@
 /* estilos da feature tasks — saíram do styles.css por dono (ADR-0004, U6a); a ordem entre ficheiros está em src/app/styles.ts */
   /* tasks */
-  .tk-f{padding:6px 10px 2px}.tk-f .seg button{font-size:var(--fs-md)}
-  .tk-sum{margin:8px 10px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg-elevated);font-size:var(--fs-md)}
+  .tk-f{padding:4px var(--gut) 4px}.tk-f .seg button{font-size:var(--fs-md)}
+  .tk-sum{margin:8px var(--gut);padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg-elevated);font-size:var(--fs-md)}
   .tk-sum>div:first-child{display:flex;align-items:center;gap:8px}.tk-sum .lp-bar{flex:1;margin:0}
   .tk-k{display:flex;gap:10px;margin-top:6px;font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--fg-muted)}
-  .tk-wait{display:flex;align-items:center;gap:8px;margin:4px 10px 6px;padding:7px 10px;border-radius:var(--r-card);background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent-hover);font-size:var(--fs-md);cursor:pointer}
+  .tk-wait{display:flex;align-items:center;gap:8px;margin:4px var(--gut) 8px;padding:8px 12px;border-radius:var(--r-card);background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent-hover);font-size:var(--fs-md);cursor:pointer}
   .tk-h{cursor:pointer;gap:6px}.tk-h .pdot{margin:0}
-  .tk-row{display:flex;align-items:center;gap:7px;height:26px;padding:0 10px 0 14px;font-size:var(--fs-base);cursor:pointer}.tk-row:hover{background:var(--bg-hover)}
+  .tk-row{display:flex;align-items:center;gap:7px;height:var(--row-h);padding:0 var(--gut);font-size:var(--fs-base);cursor:pointer}.tk-row:hover{background:var(--bg-hover)}
   .tk-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tk-row .kc-id{font-size:var(--fs-sm);flex:none}
   .tk-c{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--fg-muted);flex:none;margin-left:auto}
   .iss-flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:12px 0 4px;font-size:var(--fs-md);color:var(--fg-muted)}

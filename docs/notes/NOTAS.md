@@ -59,7 +59,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Análise de integridade das skills, comandos, hooks e MCP do projecto](#analise-de-integridade-das-skills-comandos-hooks-e-mcp-do-projecto) | separador «Co-Dev run» › «MCP and hooks» › «Análise de integridade» · chat do Co-Dev › «/comandos» (diz o que está retido e o que tem achados) |
 | [Servidores MCP remotos: entrar com OAuth e rever ferramentas que mudaram](#servidores-mcp-remotos-entrar-com-oauth-e-rever-ferramentas-que-mudaram) | separador «Co-Dev run» › «MCP and hooks» (as linhas de cada servidor remoto ou com ferramentas à espera) · chat do Co-Dev › «/comandos» (diz quais precisam de atenção) |
 | [Instalar plugins (skills, comandos e agentes de outros)](#instalar-plugins-skills-comandos-e-agentes-de-outros) | Co-Dev › separador «Co-Dev run» › Plugins |
-| [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura» |
+| [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ícone do Co-Dev de um ambiente e o de um workload que caiu · pane Infra › «Propor» na linha do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › no fim › «Rever a infraestrutura» |
 | [Comentar linhas de um diff para o Co-Dev](#comentar-linhas-de-um-diff-para-o-co-dev) | painel «Diferenças do turno» ao lado do editor (o «Ver diferenças» do fim de um turno) › passar o ponteiro numa linha · separador de diferenças do editor (HEAD ↔ área de trabalho, ou uma proposta) › passar o ponteiro numa linha |
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
 | [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
@@ -545,7 +545,7 @@ Um plugin no formato do Claude Code (.claude-plugin/plugin.json com skills/, com
 
 ### Perguntar ao Co-Dev a partir do painel Infra
 
-**Onde:** pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura»
+**Onde:** pane Infra › Local › Run › «Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ícone do Co-Dev de um ambiente e o de um workload que caiu · pane Infra › «Propor» na linha do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › no fim › «Rever a infraestrutura»
 
 Cada ✦ leva ao Co-Dev o que o painel já sabe: o que o projecto declara, para onde aponta cada ambiente e o que o cluster disse de cada workload, ou o comando, o código de saída e os erros do Run log. As perguntas seguem logo e não mudam nada; o Co-Dev lê o cluster pela ferramenta `ide` (só leitura, com o teu kubeconfig). O que falta ao projecto ele propõe em ficheiros que revês no editor antes de entrarem.
 
@@ -2409,7 +2409,7 @@ O separador Ops lê as ferramentas reais do projecto: o pipeline de infraestrutu
 
 | Acção | Onde |
 |---|---|
-| [Abrir o Ops](#abrir-o-ops) | paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» · pane Infra › Ambientes › «Ops ›» · pane Infra › Entrega e operação › «Ops ›» |
+| [Abrir o Ops](#abrir-o-ops) | paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › Ambientes › «Ops» · pane Infra › Entrega e operação › «Ops» |
 | [Pipeline de IaC](#pipeline-de-iac) | Ops › Infraestrutura como código › Pipeline · pane Infra › Entrega e operação › uma pasta de IaC (abre o Ops com ela escolhida) |
 | [Aplicar o plano revisto](#aplicar-o-plano-revisto) | Ops › Pipeline › «Apply in a terminal…» |
 | [Plano: o que muda, o raio de impacto e o custo](#plano-o-que-muda-o-raio-de-impacto-e-o-custo) | Ops › Infraestrutura como código › Plano |
@@ -2424,7 +2424,7 @@ O separador Ops lê as ferramentas reais do projecto: o pipeline de infraestrutu
 
 ### Abrir o Ops
 
-**Onde:** paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» · pane Infra › Ambientes › «Ops ›» · pane Infra › Entrega e operação › «Ops ›»
+**Onde:** paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › Ambientes › «Ops» · pane Infra › Entrega e operação › «Ops»
 
 Abre o separador Ops com as secções Infraestrutura como código, Kubernetes, Cloud, Runbooks e Fontes de dados.
 
@@ -2589,7 +2589,7 @@ O namespace para onde o pane Infra aponta: pods (com o problema de cada um), dep
 
 **Como usar**
 
-1. No pane Infra, escolhe o contexto e o namespace de um ambiente e carrega em «Ops ›» desse ambiente.
+1. No pane Infra, escolhe o contexto e o namespace de um ambiente e carrega em «Ops» desse ambiente.
 2. «Logs» abre logo num terminal; «Shell», «Restart», «Scale…», «Port-forward…», «Roll back to this…» e «Delete» pedem aprovação com o comando exacto.
 3. «✦ Why?» num pod com problemas pede ao Co-Dev a causa provável.
 
@@ -2706,13 +2706,13 @@ A actividade Platform mostra só o que é teu, com a acção e a prova de que fu
 
 | Acção | Onde |
 |---|---|
-| [A minha fila](#a-minha-fila) | paleta: «Platform: My Queue» · pane Infra › Entrega e operação › «A minha fila ›» |
+| [A minha fila](#a-minha-fila) | paleta: «Platform: My Queue» · pane Infra › Entrega e operação › «A minha fila» |
 | [Revisão de PR de infra](#revisao-de-pr-de-infra) | paleta: «Platform: Review an Infrastructure PR…» · a fila › «Review the PR» |
-| [Incidentes](#incidentes) | paleta: «Platform: Incidents» · pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes ›» |
+| [Incidentes](#incidentes) | paleta: «Platform: Incidents» · pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes» |
 
 ### A minha fila
 
-**Onde:** paleta: «Platform: My Queue» · pane Infra › Entrega e operação › «A minha fila ›»
+**Onde:** paleta: «Platform: My Queue» · pane Infra › Entrega e operação › «A minha fila»
 
 Lista o que está à tua espera, calculado do estado real: PRs que pedem a tua revisão (com a regra do CODEOWNERS), achados de IaC bloqueantes em `.tf` que mudaste, runbooks recorrentes em atraso, incidentes que comandas e o teu último deploy falhado. Cada item diz porque é teu e tem uma acção.
 
@@ -2760,7 +2760,7 @@ Mostra o diff de um PR e «Antes do merge»: o CI, o plano, a política e o cust
 
 ### Incidentes
 
-**Onde:** paleta: «Platform: Incidents» · pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes ›»
+**Onde:** paleta: «Platform: Incidents» · pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes»
 
 Incidentes locais, abertos por uma pessoa: a cronologia (evidência, verificações feitas e não feitas, notas), o estado, a confiança e a pergunta «a causa principal estava certa?».
 

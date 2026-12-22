@@ -150,6 +150,9 @@ describe("caso de uso", () => {
   });
 });
 
+/* os ícones vêm do `svg` do núcleo, que na app nasce no arranque */
+(window as unknown as { svg: (n: string) => string }).svg = (n) => `<svg data-ic="${n}"></svg>`;
+
 describe("vista", () => {
   const extras = { run: null, runAvailable: true, devc: null, engine: { name: "docker", on: false }, deploys: [], now: 0, codev: true };
   const view = async (codev: boolean) => {
@@ -167,7 +170,7 @@ describe("vista", () => {
     // o ✦ do workload vive dentro da linha que abre os logs
     expect(d.querySelector('[data-action="infra:ask-workload"]')!.closest('[data-action="infra:observe"]')).not.toBeNull();
     expect([...d.querySelectorAll('[data-action="infra:propose"]')].map((e) => e.getAttribute("data-on"))).toEqual(["devcontainer", "environments", "runbooks", "slo"]);
-    expect(d.textContent).toMatch(/✦ Propose \.dxtutor\/slo\.json/);
+    expect(d.textContent).toMatch(/SLOs.*No \.dxtutor\/slo\.json.*Propose/);
     expect(d.querySelector('[data-action="infra:ask-project"]')).not.toBeNull();
     expect(d.textContent).toMatch(/It never changes a cluster/);
   });

@@ -89,6 +89,10 @@ Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operaçã
   projecto, os contextos e os ambientes na primeira vez que se mostra (`ensure`), no «⟳» e ao mudar um alvo — abrir
   uma pasta sem abrir o Infra não toca em nenhum cluster. Testes: `tests/infra.project.test.ts`, `tests/remote.r6c.test.ts`
   e o passo `infraProject` do auto-teste (kubeconfig temporário com um contexto falso, nunca os clusters do utilizador).
+- **Organização do painel (2026-12-22):** as três secções fecham-se (`infra:sec`, LS `infra-folded`). O que o projecto TEM ocupa
+  linhas; o que NÃO tem é uma linha só (`absent`: o nome, o porquê e «Propor», com o caminho no `title`), nunca um título, uma
+  frase e um botão largo. O «Deploy…» só é o botão de destaque quando o ambiente tem contexto e namespace. O botão «Ops — IaC ·
+  Kubernetes · Cloud» do topo só existe sem estas secções (a entrada é o «Ops» da Entrega e operação).
 - **I3 — Entrega e operação** (só desktop, a mesma composição): o último deploy de cada ambiente (o registo do deploy
   guiado, `services.deploy.recent()`; o painel ouve o `services.deploy.subscribe`, ligado no primeiro desenho porque o
   deploy avalia depois), as pastas de IaC, os runbooks (título, passos, `schedule`), os SLO e a fonte de métricas (do
