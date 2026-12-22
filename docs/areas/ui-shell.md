@@ -338,7 +338,9 @@ título mostrava os menus duas vezes.
 - **Menus duas vezes:** o `buildMenubar` passou a limpar a barra (o arranque desenhava-a por cima da que o zoom do
   desktop já tinha desenhado). `tests/menus.test.ts` prova-o.
 - **macOS nativo:** `src-tauri/tauri.macos.conf.json` (o Tauri junta-o ao `tauri.conf.json` só no macOS; os arrays
-  são substituídos, por isso a janela repete-se inteira) dá a moldura do sistema com a barra por cima
+  são substituídos, por isso a janela repete-se inteira, com `label: "main"` e `create: false`: sem eles o Tauri criava
+  a janela e o `main_window()` criava-a outra vez, e a app não arrancava no macOS; o teste
+  `window_config_tests` do `lib.rs` reprova qualquer `tauri.*.conf.json` cuja `main` não tenha `create: false`) dá a moldura do sistema com a barra por cima
   (`titleBarStyle: Overlay`, título escondido, semáforos em 14,19). A porta `FramePort.nativeControls()` diz que os
   controlos são do sistema e a vista só põe `body.frame-native` (78 px à esquerda para os semáforos, barra de 38 px,
   menus a 13 px) — sem os nossos três botões nem as pegas. Linux e Windows ficam como estavam (`decorations: false`).
