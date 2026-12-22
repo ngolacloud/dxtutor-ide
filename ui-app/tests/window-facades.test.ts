@@ -44,7 +44,6 @@ const FROM_OUTSIDE = new Set([
 const KNOWN_BROKEN = [
   "LTS — features/tutor.ts", // U7g: abrir uma unidade do Learning Track
   "palette — features/preview/infrastructure/legacy-bridge.ts", // U7p19: escolher o servidor da pré-visualização
-  "sleep — features/board/infrastructure/legacy-bridge.ts", // ninguém o chama
 ];
 
 /* ADR-0011: quem lê o window por uma fachada, um cast ou um `declare global` não tem o `tsc` a avisá-lo quando o nome sai

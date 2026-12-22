@@ -3,7 +3,7 @@
    `features/codev.ts` imports everything it needs from here instead of using
    free global identifiers, so it can be type-checked strictly like core.ts.
 
-   Every accessor below reads `window`/`G` at CALL time, never at import time:
+   Every accessor below reads `window` at CALL time, never at import time:
    features evaluate before `app.ts` publishes its globals (`Object.assign
    (window, {...})` runs at the end of `app.ts`'s own top-level code, after
    every imported feature module — including this one — has finished
@@ -11,11 +11,7 @@
    freeze on `undefined`. Functions and getters are safe because they are
    only invoked after boot completes.
 
-   `G` is the one deliberate escape hatch: most of the monolith's globals are
-   declared ambiently elsewhere as bare `let`/`const`/`var` bindings, never as
-   `interface Window` members, so `window.x` doesn't type-check for them. Every
-   exported accessor below still has a concrete, non-`any` signature — `G` only
-   appears inside the handful of lines that cross that typing gap. */
+   From `window` it reads only the `DXR`, typed by `app/dxr.ts`: no `any` in this file (ADR-0011, C4). */
 
 import { S, prov, provState, show, toast, log, writeFile, rerender, hhmm } from "../../../core";
 import type { Prov } from "../../../core";
@@ -40,8 +36,8 @@ import { designStore } from "../../../app/store/design";
 import { CMD } from "../../../app/store/commands";
 import { save as saveConfig } from "../../../app/store/config";
 import { workspaceStore } from "../../../app/store/workspace";
+import { dxr } from "../../../app/dxr";
 
-const G = window as unknown as Record<string, any>;
 
 /* ───── mutable primitives owned elsewhere (get/set facade, mirrors core's `S`) ───── */
 export const monolith = {
@@ -85,10 +81,10 @@ export const stopSignal = (): unknown => services.codev!.STOP;
 
 export const root = (): string => workspaceStore.root;
 /** Caminho absoluto da pasta real aberta no desktop (`null` no protótipo). */
-export const diskRoot = (): string | null => (G.DXR && typeof G.DXR.root === "string" ? G.DXR.root : null);
+export const diskRoot = (): string | null => dxr()?.root ?? null;
 /** ADR-0017: abre uma pasta como workspace (`DXR.open`); `false` sem desktop ou quando não abriu. */
 export const openFolder = async (path: string): Promise<boolean> =>
-  G.DXR && typeof G.DXR.open === "function" ? !!(await G.DXR.open(path)) : false;
+  !!(await dxr()?.open?.(path));
 /** ADR-0017: a pasta dos projectos que a pessoa escolheu (`null` = a por omissão do Rust). */
 export const projectsHome = (): string | null => {
   try {
@@ -100,7 +96,7 @@ export const projectsHome = (): string | null => {
 };
 /** ADR-0017 D3: o diálogo nativo de escolher pasta e abri-la (`DXR.open` sem caminho); `false` cancelado ou sem desktop. */
 export const pickAndOpenFolder = async (): Promise<boolean> =>
-  G.DXR && typeof G.DXR.open === "function" ? !!(await G.DXR.open()) : false;
+  !!(await dxr()?.open?.());
 /** ADR-0017 D3: muda a pasta dos projectos (`null` volta à por omissão). A autorização é do Rust: o diálogo nativo
  *  pergunta por ela na 1.ª criação lá dentro. */
 export const setProjectsHome = (path: string | null): void => {
@@ -114,9 +110,9 @@ export const setProjectsHome = (path: string | null): void => {
 /** Grava o que o editor tem (autosave do desktop) e espera que a escrita termine, para o
  *  backend ler o mesmo que o humano vê. No protótipo não há disco: não faz nada. */
 export const flushSave = async (): Promise<void> => {
-  if (!G.DXR) return;
-  if (typeof G.DXR.flush === "function") G.DXR.flush();
-  if (typeof G.DXR.idle === "function") await G.DXR.idle();
+  const d = dxr();
+  d?.flush?.();
+  await d?.idle?.();
 };
 /** Translates the text inside `el` to the current language (the i18n layer skips the editor,
  *  so what Co-Dev draws over it is translated explicitly). */
@@ -125,7 +121,7 @@ export const translate = (el: Element): void => {
 };
 /** Relê o disco para o editor (o agente v2 escreve ficheiros directamente). */
 export const reloadDisk = (): Promise<void> =>
-  G.DXR && typeof G.DXR.reloadDisk === "function" ? G.DXR.reloadDisk() : Promise.resolve();
+  dxr()?.reloadDisk?.() ?? Promise.resolve();
 /** Harness v2 do Co-Dev (agente Rust). O antigo fica atrás desta flag até a v2 ser
  *  validada: `localStorage["dx2.codevLegacy"] = "true"` volta ao harness antigo. */
 /** O esforço escolhido no compositor (por omissão `high`); só vai ao Claude. */
@@ -380,11 +376,15 @@ export const fileDiffStat = (a: string | null, b: string): { add: number; del: n
 export const termExec = (v: string): { ok: boolean; sum?: string } | undefined => services.terminal!.termExec(v) as { ok: boolean; sum?: string } | undefined;
 /** Desktop com pasta real: corre o comando a sério (bridge `DXR.exec`) — o `ok` vem do
  *  exit code. `null` no protótipo/sem pasta, onde vale o terminal simulado. */
-export const realExec = (): ((cmd: string) => Promise<RealRun>) | null =>
-  G.DXR && G.DXR.root && typeof G.DXR.exec === "function" ? (cmd: string) => G.DXR.exec(cmd) : null;
+export const realExec = (): ((cmd: string) => Promise<RealRun>) | null => {
+  const d = dxr();
+  return d?.root && d.exec ? (cmd) => d.exec!(cmd) : null;
+};
 /** O comando de testes/lint detectado do projecto aberto (`null` sem pasta real). */
-export const projectCommand = (kind: VerifyKind): VerifyCommand | null =>
-  G.DXR && G.DXR.root && typeof G.DXR.projectCmd === "function" ? G.DXR.projectCmd(kind) : null;
+export const projectCommand = (kind: VerifyKind): VerifyCommand | null => {
+  const d = dxr();
+  return (d?.root && d.projectCmd?.(kind)) || null;
+};
 
 /* ───── SCM / checkpoints ───── */
 export const restoreCkpt = (...args: [id: number, silent?: boolean]): void => services.checkpoint!.restoreCkpt(...args);
@@ -417,4 +417,4 @@ export const badges = (): void => services.shell!.badges();
 export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => services.workspace!.refresh(...args);
 export const isDesktop = (): boolean => !!window.__TAURI__;
 export const delegateIsolated = (): ((writes: [string, string][]) => Promise<{ status: string; patch?: string; error?: string }>) | undefined =>
-  G.DXR?.delegate;
+  dxr()?.delegate;

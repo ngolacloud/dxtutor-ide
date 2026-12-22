@@ -3,32 +3,24 @@ import { agentStore } from "../../../app/store";
 import { composeServices as composeServicesImpl } from "../../stack";
 import { editorStore } from "../../../app/store/editor";
 import { workspaceStore } from "../../../app/store/workspace";
+import { dxr } from "../../../app/dxr";
 /* ═════════ dxtutor IDE — feature `codereview`: legacy bridge (ADR-0002, Fase 1) ═════════
    O ÚNICO ficheiro da feature `codereview` (Explain · Code review · Under the hood)
    autorizado a ler ou escrever `window.*`. `features/codereview.ts` importa tudo o que
    precisa daqui (em vez de usar nomes globais livres), por isso tipa-se em estrito como
    o `core.ts` — sem `@ts-nocheck` nem `any`.
 
-   Como os bridges do Co-Dev e do `ext`, todos os acessores lêem `window`/`G` NO ACTO da
+   Como os bridges do Co-Dev e do `ext`, todos os acessores lêem o `window` NO ACTO da
    chamada, nunca no import: `codereview.ts` avalia ANTES de `app.ts`/`v6.ts` publicarem
    os seus globais (`FS`/`tabOf`/`extOf`/`openTab`/… saem do `Object.assign(window,{…})`
    no fim de `app.ts`, depois de cada feature importada — incluindo esta — já ter
    avaliado). Capturar um valor ansiosamente aqui (`const x = window.x`) congelaria em
    `undefined`. Funções e getters são seguros porque só correm depois do arranque.
 
-   `G` é a válvula de escape deliberada: a maioria dos globais do monólito é declarada
-   como `let`/`const`/`var` soltos (não como membros de `interface Window`), logo
-   `window.x` não tipa para eles. Cada acessor exportado tem mesmo assim uma assinatura
-   concreta e não-`any` — o `any` fica confinado a este ficheiro (regra «zero any fora
-   do bridge»). O que já está tipado em `core.ts` (`interface Window`) lê-se directo por
-   `window.X`; o resto passa por `G`. */
+   Do `window` só se lê o `DXR`, tipado pelo `app/dxr.ts`: nenhum `any` neste ficheiro (ADR-0011, C4). */
 
-const G = window as unknown as Record<string, any>;
 
-/* ───── sistema de ficheiros virtual + separador activo ─────
-   `FS`/`short`/`changes` já estão tipados em `core.ts`; `cur` é o estado partilhado
-   (`editorStore.currentTabId`). `tabOf` precisa de `.path` além de `.kind`, por isso vai por `G`
-   (o antigo `window.tabOf` de `core` só expõe `{ kind? }`). */
+/* ───── ficheiros abertos e separador activo (os stores) ───── */
 export const files = (): Record<string, { content: string; orig: string | null }> => workspaceStore.files;
 export const currentTabId = (): string | null => editorStore.currentTabId;
 export interface ReviewTab { id?: string; title?: string; kind?: string; path?: string }
@@ -45,7 +37,7 @@ export const openTab = (...args: [t: ReviewTab & { id: string }, act?: boolean])
    `openPath(p, undefined)`. Consumido pela tabela de acções da Fase 4. */
 export const openPath = (...args: [p: string, line?: number]): void => services.tabs!.openPath(...args);
 
-/* ───── agente / conversa (publicados por `features/codev.ts`; resolvidos por `G`) ───── */
+/* ───── agente / conversa (do `features/codev.ts`) ───── */
 export const focusAgent = (nofocus?: boolean): void => services.codev!.focusAgent(nofocus);
 export const liveChat = (q: string): void => void services.codev!.liveChat(q);
 
@@ -70,7 +62,7 @@ export const writeFile = (p: string, content: string): void => services.workspac
 export const aiReady = (): boolean => {
   if (!agentStore.sampler) return false;
   const P = agentStore.providers;
-  return G.DXR ? ["claude", "codex", "gemini", "ollama"].some((k) => !!P[k]?.on) : !!P.claude?.on;
+  return dxr() ? ["claude", "codex", "gemini", "ollama"].some((k) => !!P[k]?.on) : !!P.claude?.on;
 };
 /** Pede texto ao modelo, sem ferramentas (no desktop: o streaming real `assistant_chat_stream`). */
 export const aiStream = async (prompt: string, o: { signal: AbortSignal; onText: (text: string) => void }): Promise<string> => {
@@ -80,12 +72,12 @@ export const aiStream = async (prompt: string, o: { signal: AbortSignal; onText:
 };
 /** Grava o editor no disco (autosave do desktop) e espera pela fila de escrita. */
 export const saveAll = async (): Promise<void> => {
-  const d = G.DXR as { flush?: () => void; idle?: () => Promise<unknown> } | undefined;
+  const d = dxr();
   d?.flush?.();
   await d?.idle?.();
 };
 /** O comando de testes detectado no projecto aberto (null se nenhum). */
-export const projectTestCmd = (): string | null => (G.DXR?.projectCmd?.("test")?.cmd as string | undefined) ?? null;
+export const projectTestCmd = (): string | null => dxr()?.projectCmd?.("test")?.cmd ?? null;
 
 /* ───── serviços de um docker-compose (dono = `features/stack.ts`; tipado em `core.ts`) ───── */
 export interface Svc { name: string; deps: string[]; image?: string; build?: string; port?: string; route?: string; hc?: boolean }
@@ -93,7 +85,7 @@ export const composeServices = (): Svc[] | null => composeServicesImpl() as Svc[
 
 /* ───── a pasta aberta (desktop) e o prefixo das chaves do FS (ADR-0006, R2e2) ───── */
 /** A pasta aberta no desktop (null sem pasta e no browser). */
-export const desktopRoot = (): string | null => (G.DXR && G.DXR.root) || null;
+export const desktopRoot = (): string | null => dxr()?.root || null;
 /** O prefixo das chaves do `FS` (`ROOT`): `ROOT + caminho relativo` = chave. */
 export const fsRoot = (): string => workspaceStore.root;
 

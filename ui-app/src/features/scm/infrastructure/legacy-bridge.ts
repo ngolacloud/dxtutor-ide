@@ -3,18 +3,14 @@
    `features/scm.ts` importa tudo o que precisa daqui (em vez de usar nomes globais
    livres), por isso passa a tipar-se em estrito como o `core.ts` — sem `@ts-nocheck`.
 
-   Como o bridge do Co-Dev/ext, todos os acessores lêem `window`/`G` NO ACTO da chamada,
+   Como o bridge do Co-Dev/ext, todos os acessores lêem o `window` NO ACTO da chamada,
    nunca no import: `scm.ts` avalia ANTES de `app.ts` publicar os seus globais
    (`FS`/`AGENTS`/`RP`/`openTab`/`palette`/`refresh`/… saem do monólito depois de cada
    feature importada — incluindo esta — já ter avaliado). Capturar um valor ansiosamente
    aqui (`const x = window.x`) congelaria em `undefined`. Funções e getters são seguros
    porque só correm depois do arranque.
 
-   `G` é a válvula de escape deliberada: a maioria dos globais do monólito é declarada
-   como `let`/`const`/`var` soltos (não como membros de `interface Window`), logo
-   `window.x` não tipa para eles. Cada acessor exportado tem mesmo assim uma assinatura
-   concreta e não-`any` — o `any` fica confinado a este ficheiro (regra «zero any fora
-   do bridge»). */
+   Do `window` só se lê o `DXR`, tipado pelo `app/dxr.ts`: nenhum `any` neste ficheiro (ADR-0011, C4). */
 
 import { toast, log, rerender, rel as relCore } from "../../../core";
 import { editorStore } from "../../../app/store/editor";
@@ -22,7 +18,6 @@ import type { Commit, GitState, FileEntry, Author } from "../domain/types";
 import { services } from "../../../app/services";
 export { toast, log, rerender };
 
-const G = window as unknown as Record<string, any>;
 
 /* Configuração da paleta de comandos (concern de UI/infra, não de domínio): o que
    `gfPrompt` (entrada de texto) e `pickBranch` (lista de itens) lhe passam. Desde a U7p19 são OS tipos da
@@ -32,6 +27,7 @@ import { GIT, STAGED, COMMITS, gitStore } from "../../../app/store/git";
 import { RP } from "../../../app/store/registry";
 import { LS } from "../../../app/store/storage";
 import { workspaceStore } from "../../../app/store/workspace";
+import { dxr } from "../../../app/dxr";
 export type { PalItem, PalCfg };
 
 /* ───── estado git/scm: do `app/store/git` (U7p25 do ADR-0011; era window-backed), a MESMA referência para o motor, o
@@ -58,11 +54,11 @@ export const author = (): string => gitStore.author;
    é um repo (o pair também o actualiza). Sem DXR — o browser — não há repositório. Os
    testes do harness (sem DXR) ligam o espelho pondo `REPO` a true no window
    (tests/fixtures/sample-history.ts). */
-export const repo = (): boolean => (G.DXR ? !!G.DXR.git : G.REPO === true);
+export const repo = (): boolean => { const d = dxr(); return d ? d.git : (window as unknown as { REPO?: boolean }).REPO === true; };
 /** Há app desktop com uma pasta aberta (para oferecer `git init` nela)? */
-export const desktopFolder = (): boolean => !!(G.DXR && G.DXR.root);
+export const desktopFolder = (): boolean => !!dxr()?.root;
 /** `git init` na pasta aberta (só desktop; DXR.gitInit cria o repo em `main`). */
-export const gitInitFolder = (): void => { if (G.DXR && G.DXR.gitInit) G.DXR.gitInit(); };
+export const gitInitFolder = (): void => { dxr()?.gitInit?.(); };
 
 /* ───── as versões PUBLICADAS de checkout/gitMerge (no desktop, decoradas pelo bridge.ts
    com git real), resolvidas no acto — o gitflow encadeia-as por aqui ───── */
@@ -100,8 +96,6 @@ export const openPath = (p: string): void => services.tabs!.openPath(p);
 export type { Commit, GitState, FileEntry, Author };
 
 /* ───── A4 (docs/v2/UI-AUDIT.md item 9): o que o trabalho git novo lê do desktop ───── */
-interface Dxr { root?: string | null; git?: boolean; flush?: () => void; idle?: () => Promise<unknown>; reloadDisk?: () => Promise<unknown>; syncGit?: () => Promise<unknown> }
-const dxr = (): Dxr | undefined => G.DXR as Dxr | undefined;
 /** A pasta aberta quando é um repositório git (null sem pasta, sem repo ou no browser). */
 export const gitRoot = (): string | null => { const d = dxr(); return d && d.root && d.git ? d.root : null; };
 /** O nome da pasta aberta. */

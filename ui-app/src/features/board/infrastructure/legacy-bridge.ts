@@ -4,17 +4,14 @@
    em vez de usar nomes globais livres, por isso deixa de ser `@ts-nocheck`: cada acesso
    fica tipado e o `any` confina-se a este ficheiro (regra «zero any fora do bridge»).
 
-   Como os bridges do Co-Dev/scm/debug, os acessores lêem `window`/`G` NO ACTO da chamada,
+   Como os bridges do Co-Dev/scm/debug, os acessores lêem o `window` NO ACTO da chamada,
    nunca no import: `board.ts` avalia ANTES de `app.ts`/`v5.ts`/`v6.ts` publicarem os seus
    globais (FS/AGENTS/PROV/RUN/GIT/STAGED/SD/TECH, os geradores, os helpers do co-dev
    card/tl/ask/beat/…). Capturar um valor ansiosamente aqui (`const x = window.x`)
    congelaria em `undefined`. Funções e getters são seguros porque só correm depois do
    arranque (cliques, delegações, execução de sprints).
 
-   `G` é a válvula de escape deliberada: a maioria dos globais do monólito/camadas é
-   declarada como `let`/`const`/`function` solta (não em `interface Window`), logo
-   `window.x` não tipa. Cada acessor exportado tem mesmo assim uma assinatura concreta
-   e não-`any`.
+   Do `window` só se lê o `DXR`, tipado pelo `app/dxr.ts`: nenhum `any` neste ficheiro (ADR-0011, C4).
 
    GOTCHA-decoração (particularidade do board), RESOLVIDA na U7p15: `runIssue`/`delegate`/
    `runSprint`/`approveIssue` eram DECORADAS em runtime pelo monólito (app.ts infra, v5.ts
@@ -42,7 +39,6 @@ import { services } from "../../../app/services";
 export { toast, log, rerender };
 export type { Backlog, Stage, Issue, Design, TechSpec };
 
-const G = window as unknown as Record<string, any>;
 
 /* ───── formas do monólito que o board lê (tipos locais do bridge) ───── */
 export interface Agent { n: string; av: string; col: string; max: number; task: string }
@@ -59,6 +55,7 @@ import { RP } from "../../../app/store/registry";
 import { designStore } from "../../../app/store/design";
 import { workspaceStore } from "../../../app/store/workspace";
 import { layoutStore } from "../../../app/store/layout";
+import { dxr } from "../../../app/dxr";
 export type { PalItem, PalCfg };
 export interface OpenTabArg { id: string; title?: string; kind?: string }
 
@@ -75,12 +72,12 @@ export const agentAvailable = (): boolean => services.codev!.agentAvailable();
 export const agentStory = (s: { id: string; title: string; type: string; pts: number; note?: string }): Promise<void> | null =>
   services.codev!.agentStory(s as never) ?? null;
 /** A pasta aberta no desktop (a chave do backlog no backend); null sem pasta e no browser. */
-export const boardRoot = (): string | null => (G.DXR && G.DXR.root) || null;
+export const boardRoot = (): string | null => dxr()?.root || null;
 /** Os ficheiros com alterações por commitar (motor scm). U7p16a: por import (o scm avalia antes do quadro). */
 export const changes = (): string[] => scmChanges();
 /** Espera pela fila de operações do desktop (git, gravação no disco): `DXR.idle()`, duas vezes
  *  para apanhar o que a primeira volta acrescentou (ex.: o reread depois do checkout). */
-export const settle = async (): Promise<void> => { const d = G.DXR; if (d && typeof d.idle === "function") { await d.idle(); await d.idle(); } };
+export const settle = async (): Promise<void> => { const d = dxr(); if (d && typeof d.idle === "function") { await d.idle(); await d.idle(); } };
 export const stages = (): Stage[] => services.board!.STAGES as Stage[];
 
 /* ───── sistema de ficheiros virtual + catálogo de agentes/provedores/tarefas ───── */
@@ -127,7 +124,6 @@ export const card = (label: string, html: string): Card => services.codev!.card(
 export const tl = (host: HTMLElement, name: string, arg: unknown): HTMLElement => tlImpl(host, name, arg) as HTMLElement;
 export const ask = (host: HTMLElement, btns: AskBtn[]): Promise<number> => services.codev!.ask(host, btns);
 export const beat = (ms: number): Promise<void> => beatImpl(ms);
-export const sleep = (ms: number): Promise<void> => G.sleep(ms);
 export const user = (t: string): void => services.codev!.user(t);
 export const note = (m: string): void => noteImpl(m);
 export const runLabel = (): void => runLabelImpl();
@@ -146,13 +142,13 @@ export const getVar = (k: string): string => services.shell!.getVar(k);
 /** Testes e lint do projecto aberto pelos comandos detectados (`DXR.projectCmd`), corridos a sério
  *  (`DXR.exec`, código de saída real). Sem desktop ou sem pasta, não há testes: `[]`. */
 export const projectTests = async (): Promise<Array<{ n: string; ok: boolean }>> => {
-  const dxr = G.DXR;
-  if (!dxr || !dxr.root || typeof dxr.exec !== "function" || typeof dxr.projectCmd !== "function") return [];
-  if (!dxr.projectCmd("test")) return []; // a lint alone is not a test
+  const d = dxr();
+  if (!d || !d.root || typeof d.exec !== "function" || typeof d.projectCmd !== "function") return [];
+  if (!d.projectCmd("test")) return []; // a lint alone is not a test
   const out: Array<{ n: string; ok: boolean }> = [];
-  for (const kind of ["test", "lint"]) {
-    const c = dxr.projectCmd(kind) as { cmd: string } | null;
-    if (c) out.push({ n: c.cmd, ok: !!(await dxr.exec(c.cmd)).ok });
+  for (const kind of ["test", "lint"] as const) {
+    const c = d.projectCmd(kind);
+    if (c) out.push({ n: c.cmd, ok: !!(await d.exec(c.cmd)).ok });
   }
   return out;
 };

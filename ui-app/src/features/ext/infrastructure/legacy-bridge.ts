@@ -3,18 +3,14 @@
    `features/ext.ts` importa tudo o que precisa daqui (em vez de usar nomes globais
    livres), por isso passa a tipar-se em estrito como o `core.ts` — sem `@ts-nocheck`.
 
-   Como o bridge do Co-Dev, todos os acessores lêem `window`/`G` NO ACTO da chamada,
+   Como o bridge do Co-Dev, todos os acessores lêem o `window` NO ACTO da chamada,
    nunca no import: `ext.ts` avalia ANTES de `app.ts` publicar os seus globais
    (`CMD`/`RP`/`FS`/`tabOf`/`openTab`/… saem do `Object.assign(window,{…})` no fim do
    `app.ts`, depois de cada feature importada — incluindo esta — já ter avaliado).
    Capturar um valor ansiosamente aqui (`const x = window.x`) congelaria em `undefined`.
    Funções e getters são seguros porque só correm depois do arranque.
 
-   `G` é a válvula de escape deliberada: a maioria dos globais do monólito é declarada
-   como `let`/`const`/`var` soltos (não como membros de `interface Window`), logo
-   `window.x` não tipa para eles. Cada acessor exportado tem mesmo assim uma assinatura
-   concreta e não-`any` — o `any` fica confinado a este ficheiro (regra «zero any fora
-   do bridge»). */
+   Do `window` só se lê o `DXR`, tipado pelo `app/dxr.ts`: nenhum `any` neste ficheiro (ADR-0011, C4). */
 
 import { toast, rerender } from "../../../core";
 import { desktopPorts } from "../../../app/desktop";
@@ -27,7 +23,6 @@ import { workspaceStore } from "../../../app/store/workspace";
 import { editorStore } from "../../../app/store/editor";
 export { toast, rerender };
 
-const G = window as unknown as Record<string, any>;
 
 /* ───── armazenamento persistente (`LS`, dono do monólito; leitura preguiçosa em ext.ts) ───── */
 export const lsGet = <T>(key: string, def: T): T => LS.get(key, def);
@@ -67,11 +62,11 @@ export interface JSZipLib { loadAsync(data: unknown): Promise<JSZipArchive> }
  *  isso vive aqui, na infra, e não em `ext.ts`. No desktop, `bridge.ts` sobrepõe
  *  `window.loadJSZip` por uma versão que embarca o JSZip com a app. */
 const cdnLoader = (): Promise<JSZipLib> => {
-  if (G.JSZip) return Promise.resolve(G.JSZip as JSZipLib);
+  if (window.JSZip) return Promise.resolve(window.JSZip as JSZipLib);
   return new Promise<JSZipLib>((ok, no) => {
     const s = document.createElement("script");
     s.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
-    s.onload = () => ok(G.JSZip as JSZipLib);
+    s.onload = () => ok(window.JSZip as JSZipLib);
     s.onerror = () => no(new Error("could not load the unzip library"));
     document.head.appendChild(s);
   });

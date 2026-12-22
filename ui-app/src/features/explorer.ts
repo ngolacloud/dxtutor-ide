@@ -59,7 +59,7 @@ function renderLevel(obj:Record<string,ExplorerNode>,host:HTMLElement,depth:numb
     const expand=(o:boolean)=>{row.classList.toggle('open',o);kids.style.display=o?'block':'none';(row.querySelector('.ic') as HTMLElement).innerHTML=svg(o?'folderOpen':'folder');
       if(node.dpath){if(o)workspaceStore.openDirs.add(node.dpath);else workspaceStore.openDirs.delete(node.dpath);}else node.open=o;
       if(o&&!built){built=true;if(node.children&&Object.keys(node.children).length)renderLevel(node.children,kids,depth+1,path.concat(name));
-        else kids.insertAdjacentHTML('beforeend',`<div class="sec-empty x-none" data-sty-pl="${pad+28}px">${txd("emptyFolder")}</div>`),applyDrawnStyles(kids);}};
+        else{kids.insertAdjacentHTML('beforeend',`<div class="sec-empty x-none" data-sty-pl="${pad+28}px">${txd("emptyFolder")}</div>`);applyDrawnStyles(kids);}}};
     kids.style.display='none';row.onclick=e=>{e.stopPropagation();sel(row);expand(!row.classList.contains('open'));};if(open)expand(true);
   }else row.onclick=e=>{e.stopPropagation();if(node.path)openPath(node.path);};});}
 export function buildExplorer(){const host=$('#exp-sections');if(!host)return;host.innerHTML='';

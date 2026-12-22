@@ -20,19 +20,10 @@ import { agSend } from "../../codev";
 import { setPanelTab as shellSetPanelTab, togglePanel as shellTogglePanel } from "../../shell";
 import { workspaceStore } from "../../../app/store/workspace";
 import { pairState } from "../../../app/pair-state";
+import { dxr } from "../../../app/dxr";
 
 export { esc, svg, toast };
 
-const G = window as unknown as Record<string, any>;
-
-interface Dxr {
-  root: string | null;
-  name: string | null;
-  info: { os?: string; home?: string };
-  envFor?: () => Record<string, string>;
-  readStack?: () => Promise<void>;
-  term?: TermApi;
-}
 
 /** O contrato que o `bridge.ts` consome em `DXR.term`. */
 export interface TermApi {
@@ -60,8 +51,6 @@ export interface TermInspect {
   kill(id: string): void;
   text(id: string): string;
 }
-
-const dxr = (): Dxr | null => (G.DXR as Dxr | undefined) ?? null;
 
 export const root = (): string | null => dxr()?.root ?? null;
 export const rootName = (): string | null => dxr()?.name ?? null;
@@ -132,7 +121,7 @@ export const composeDown = (): void => void dxStop();
 /** Regista uma falha do painel onde o selftest do bridge a vê (DXR.errors). */
 export const reportError = (where: string, e: unknown): void => {
   const msg = `panel ${where}: ${e instanceof Error ? `${e.message}\n${e.stack ?? ""}` : String(e)}`;
-  const errs = (G.DXR as { errors?: string[] } | undefined)?.errors;
+  const errs = dxr()?.errors;
   if (errs) errs.push(msg);
   console.error(msg);
 };

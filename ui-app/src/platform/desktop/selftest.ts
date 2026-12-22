@@ -361,7 +361,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const want = Object.values(M).filter(v => /^[^:]+: /.test(v)).map(v => v.replace("{n}", "1"));
     const missing = want.filter(v => !names.includes(v));
     const pane0 = layoutStore.pane, side0 = sideOpen();
-    let found = "", search = false;
+    let found: string, search: boolean;
     try {
       palette(">" + M.gitSwitchBranch);
       found = document.querySelector("#pal-list .pi span")?.textContent ?? "";
@@ -385,7 +385,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const click = (s: string) => q(s)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     const labels = () => Array.from(document.querySelectorAll('#cc-pop [data-action="cc-do"] .cc-it-t > span')).map((e) => e.textContent ?? "");
     const want = SLASH_ACTIONS.filter((a) => a.id !== "effort").map((a) => composerText(`act_${a.id}`));
-    let shown: string[] = [], filtered: string[] = [];
+    let shown: string[], filtered: string[];
     try {
       click("#cc-slash");
       shown = labels();
@@ -1353,7 +1353,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const { kubeTarget } = await import("../../features/ops/infrastructure/legacy-bridge");
       const branch = !!head && gitStore.branch === head && currentBranch() === head && (document.getElementById("st-branch-l")?.textContent ?? "") === head;
       const tip = (await sh("git", ["rev-parse", "HEAD"], { cwd: R.root! })).stdout.trim();
-      const commits = COMMITS.length > 0 && tip.startsWith(COMMITS[0].h) && GIT.refs[head] === COMMITS[0].h;
+      // the list comes from `git log --all`: its first commit may be another branch's (scmDoor leaves develop ahead)
+      const commits = COMMITS.length > 0 && !!GIT.c[COMMITS[0].h] && !!GIT.refs[head] && tip.startsWith(GIT.refs[head]);
       const was = { k8sOn: ENVS.k8sOn, ctx: ENVS.ctx, ns: ENVS.ns };
       Object.assign(ENVS, { k8sOn: true, ctx: "state-door", ns: "shop" });
       const t = kubeTarget(), cluster = t?.context === "state-door" && t.namespace === "shop";

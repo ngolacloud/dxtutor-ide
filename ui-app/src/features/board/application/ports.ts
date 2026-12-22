@@ -108,7 +108,6 @@ export interface Chat {
   cardSet(bd: Host, html: string): void;
   ask(host: Host, btns: Array<{ l: string; v: number; pri?: number; done?: string }>): Promise<number>;
   beat(ms: number): Promise<void>;
-  sleep(ms: number): Promise<void>;
   user(t: string): void;
   focusAgent(nofocus?: boolean): void;
   agentPill(): void;

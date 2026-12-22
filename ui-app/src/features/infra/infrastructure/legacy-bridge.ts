@@ -9,16 +9,14 @@
    dono do estado (ENVS/ENVX/K8S/STACK/DEVC/OBS window-backed) e do DOM, e COMPÕE
    o motor com os adaptadores daqui.
 
-   Como os bridges do Co-Dev/scm/debug/board, os acessores lêem `window`/`G` NO ACTO
+   Como os bridges do Co-Dev/scm/debug/board, os acessores lêem o `window` NO ACTO
    da chamada, nunca no import: `infra.ts` e a sua subárvore avaliam ANTES de
    `app.ts`/`v5.ts`/`v6.ts` publicarem os seus globais (FS/SD/TECH/KIND/GIT, os
    helpers goPane/dlg/echo/…). Capturar um valor ansiosamente aqui congelaria em
    `undefined`. Funções e getters são seguros porque só correm depois do arranque
    (cliques, delegações, deploys).
 
-   `G` é a válvula de escape deliberada: a maioria dos globais do monólito é `let`/
-   `const`/`function` solta (não em `interface Window`), logo `window.x` não tipa.
-   Cada acessor exportado tem mesmo assim uma assinatura concreta e não-`any`. */
+   Do `window` só se lê o `DXR`, tipado pelo `app/dxr.ts`: nenhum `any` neste ficheiro (ADR-0011, C4). */
 
 import { toast, log, rerender, writeFile, svg, esc, show, dlg as coreDlg, rel as relCore } from "../../../core";
 import type {
@@ -34,6 +32,7 @@ import { GIT } from "../../../app/store/git";
 import { designStore } from "../../../app/store/design";
 import { LS } from "../../../app/store/storage";
 import { workspaceStore } from "../../../app/store/workspace";
+import { dxr } from "../../../app/dxr";
 
 export { toast, log, rerender, writeFile, svg, esc, show };
 export type {
@@ -41,7 +40,6 @@ export type {
   Devc, StackItem, ComposeSvc, DlgCfg, OpenTabArg,
 };
 
-const G = window as unknown as Record<string, any>;
 
 /* ───── estado window-backed (o resíduo é dono; aqui só os acessores) ───── */
 let ENVS_REF: Envs;
@@ -104,6 +102,6 @@ export const rel = (at: number): string => relCore(at);
 
 /* ───── o painel do projecto aberto (I2) ───── */
 /** A pasta aberta no disco (null no browser ou sem pasta). */
-export const projectRoot = (): string | null => (G.DXR?.root as string | undefined) || null;
+export const projectRoot = (): string | null => dxr()?.root || null;
 /** Abre um ficheiro do projecto pelo caminho relativo à pasta. */
 export const openRel = (p: string): void => { if (p) services.tabs!.openPath((workspaceStore.root ?? "") + p); };

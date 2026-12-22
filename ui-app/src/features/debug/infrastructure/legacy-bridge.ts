@@ -6,12 +6,13 @@ import { LS } from "../../../app/store/storage";
 import { editorStore } from "../../../app/store/editor";
 import { layoutStore } from "../../../app/store/layout";
 import { workspaceStore } from "../../../app/store/workspace";
+import { dxr } from "../../../app/dxr";
 /* ═════════ feature `debug` (Run and Debug): legacy bridge (ADR-0002, Fase 1) ═════════
    O ÚNICO ficheiro da feature `debug` autorizado a ler ou escrever `window.*`.
    `features/debug.ts` (e o motor em `application/`, por portas) importa daqui em vez de
    usar nomes globais livres: cada acesso fica tipado e o `any` confina-se a este ficheiro.
 
-   Como os bridges do Co-Dev/scm, os acessores lêem `window`/`G` NO ACTO da chamada,
+   Como os bridges do Co-Dev/scm, os acessores lêem o `window` NO ACTO da chamada,
    nunca no import: `debug.ts` avalia ANTES de `app.ts`/`v6.ts` publicarem os seus
    globais (RP/goPane/tabOf/LS/…). Capturar um valor ansiosamente aqui congelaria em
    `undefined`. Funções e getters são seguros porque só correm depois do arranque.
@@ -21,7 +22,6 @@ import { workspaceStore } from "../../../app/store/workspace";
    ambientes/segredos do crash inventado, o checkpoint/diálogo/dono humano e os saltos
    para o Explain e os segredos de staging. */
 
-const G = window as unknown as Record<string, any>;
 
 /* ───── breakpoints ───── o Set que o motor e o editor (pintura do gutter) partilham */
 /* o Set é deste módulo desde a U7p5 do ADR-0004 (era window.BPS); o resíduo reexporta-o como dbgBreaks */
@@ -41,7 +41,7 @@ export const panes = (): Record<string, () => void> => RP;
 
 /* ───── a pasta aberta, o FS e um comando na pasta (ADR-0006, R4) ───── */
 /** A pasta aberta no desktop (null sem pasta e no browser). */
-export const root = (): string | null => (G.DXR && G.DXR.root) || null;
+export const root = (): string | null => dxr()?.root || null;
 /** O prefixo das chaves do FS (`ROOT`). */
 export const fsRoot = (): string => workspaceStore.root;
 /** O conteúdo de um ficheiro do FS (null se não existe). */
@@ -50,7 +50,7 @@ export const content = (key: string): string | null => (workspaceStore.files && 
 export const fsKeys = (): string[] => (workspaceStore.files ? Object.keys(workspaceStore.files) : []);
 /** Corre um comando na pasta aberta (`DXR.exec`: código de saída real e a saída). */
 export const exec = async (cmd: string): Promise<{ ok: boolean; out: string }> => {
-  const d = G.DXR;
+  const d = dxr();
   if (!d || typeof d.exec !== "function") return { ok: false, out: "sem app desktop" };
   const r = await d.exec(cmd);
   return { ok: !!r.ok, out: String(r.out ?? r.sum ?? "") };
