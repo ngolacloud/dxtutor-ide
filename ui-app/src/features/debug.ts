@@ -25,7 +25,7 @@
    ansiosamente no eval — `BPS` nasce Set vazio e hidrata de `LS` PREGUIÇOSAMENTE
    (`hydrateBps`, guard-once) na primeira entrada. */
 
-import { $, hd, svg, esc, toast } from "../core";
+import { $, hd, svg, toast } from "../core";
 import { RP } from "../app/store/registry";
 import { bpLine, bpPath } from "./debug/domain/breakpoints";
 import { cargoTargets, fsKeyFor, type Session } from "./debug/domain/session";
@@ -39,6 +39,8 @@ import { DAP_MESSAGES, type DapKey } from "./debug/ui/dap-messages";
 import { DBGX_MESSAGES, type DbgxKey } from "./debug/ui/dbgx-messages";
 import { DEBUG_TOOLS_MESSAGES } from "./debug/ui/tools-messages";
 import { toolsNoticeHtml } from "./debug/ui/tools-view";
+import { assistEmpty, assistEnded, assistSession } from "./debug/ui/assist-view";
+import { feedMark, feedPush, feedStep, type FeedEntry, type FeedMark } from "./debug/domain/feed";
 import { exceptionCardHtml, exceptionsBlock, groupsBlock, perfTipText, toolbarHtml } from "./debug/ui/dbgx-view";
 import { bindConsoleKeys, renderExceptionCard, renderToolbar } from "./debug/ui/toolbar";
 import { toolbarFor, toolsNotice, type ToolKey } from "./debug/domain/caps";
@@ -77,6 +79,8 @@ const sayD = (k: string, p?: Record<string, string | number>): string => (k in D
 
 /* ───── a sessão de depuração real (ADR-0006, R4) e a última mensagem para o pane ───── */
 let SESSION: Session | null = null, MSG = "";
+/* o diário do assistente (#pc-dbg) e a última sessão vista, para comparar */
+let FEED: FeedEntry[] = [], FEED_MARK: FeedMark | null = null;
 
 /** Onde o gdb parou, como chave do FS do editor (null fora da pasta ou sem sessão parada). */
 function dbgCurrent(): { path: string; line: number } | null {
@@ -91,13 +95,14 @@ function dbgCurrent(): { path: string; line: number } | null {
 /* ───── DOM: o assistente (#pc-dbg) e o pane (#pane-debug) ───── */
 function drawDbg(): void {
   hydrateBps(); const el = $("#pc-dbg"); if (!el) return;
-  const st = SESSION && SESSION.stop;
-  const kv = SESSION && SESSION.locals.length
-    ? `<div class="dbg-kv">${SESSION.locals.slice(0, 8).map((v) => `<span class="k notr">${esc(v.name)}</span><span class="v notr">${esc(v.value)}</span>`).join("")}</div>`
-    : "";
-  el.innerHTML = SESSION && st
-    ? `<div class="dbg-empty">${svg("bug")}<div><b>${esc(tD("stoppedAt"))} ${esc(st.func || "?")}</b><p class="notr">${esc((st.file || "").split("/").pop() || "")}:${st.line} · ${esc(st.reason)}</p>${kv}</div></div>`
-    : `<div class="dbg-empty">${svg("bug")}<div><b>${esc(tD("assistTitle"))}</b><p>${tD(SESSION ? "assistRunning" : "assistIdle")} ${tD("assistDesktop")}</p></div></div>`;
+  /* 2026-12-22: o diário da sessão real (domain/feed.ts) — uma entrada por mudança, como no protótipo */
+  if (SESSION && !FEED_MARK) FEED = []; /* uma sessão nova começa um diário novo */
+  FEED = feedPush(FEED, feedStep(FEED_MARK, SESSION, performance.now(), MSG));
+  FEED_MARK = feedMark(SESSION);
+  el.innerHTML = SESSION
+    ? assistSession(tD, tX, SESSION, FEED, { codev: codevAsk.available(), now: performance.now(), wall: Date.now() })
+    : FEED.length ? assistEnded(tD, FEED, { now: performance.now(), wall: Date.now() }) : assistEmpty(tD, svg("bug"));
+  const f = document.getElementById("dbg-feed"); if (f) f.scrollTop = f.scrollHeight;
 }
 function refreshDbg(): void {
   drawDbg(); if (pane() === "debug") panes().debug();
@@ -314,6 +319,8 @@ const ACTIONS: ActionTable = {
   "dbg-mem-close": { on: "click", run: () => engine.closeMemory() },
   "dbg-group": { on: "click", run: (e) => { void engine.toggleGroup(e.on); } },
   "dbg-exc-close": { on: "click", run: () => renderExceptionCard(null, 0) },
+  /* 2026-12-22: limpar o diário da sessão acabada (o painel volta ao assistente dos comandos falhados) */
+  "dbg-feed-clear": { on: "click", run: () => { FEED = []; FEED_MARK = null; drawDbg(); } },
   "dbg-ask-panic": { on: "click", run: () => engine.askPanic() },
   "dbg-copy-panic": { on: "click", run: () => engine.copyPanic() },
   /* r23 F2b: record and replay */
@@ -371,6 +378,9 @@ export const dbgActive = (): boolean => !!SESSION;
  *  ou um CMake (o F5 pergunta pelo executável). */
 export function dbgHasTarget(): boolean {
   if (!root()) return false;
+  /* sem depurador nenhum neste sistema (nem lldb-dap nem gdb), o F5 não fica num beco: corre o projecto (o RUN) */
+  const h = engine.extra().host;
+  if (h && !h.available && !h.gdbPath) return false;
   const pre = fsRoot();
   if (content(pre + "CMakeLists.txt") != null) return true;
   if (content(pre + "Cargo.toml") == null) return false;

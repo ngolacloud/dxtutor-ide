@@ -1005,9 +1005,15 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const after = dbgCurrent();
       const vars = /answer/.test(pane());
       const inline = [...document.querySelectorAll("#ed-hl .dv-inline")].map(e => e.textContent).join(" | ");
+      /* 2026-12-22: o assistente (#pc-dbg) tem o diário da sessão real, à esquerda, e os próximos passos, à direita */
+      const kinds = () => [...document.querySelectorAll("#pc-dbg .dbg-feed .df")].map((e) => e.classList[1]);
+      const assist = { feed: kinds(), next: document.querySelectorAll('#pc-dbg .dbg-side .dbg-p[data-action]').length };
       if (after) await startDebug(); // continuar até ao fim
       if (breaks.has(bpKeyNow)) toggleBp(ROOT + "dbgself/src/main.rs", 2); // a próxima execução começa limpa
-      return { available, engine, stoppedAt, vars, inline, after, ended: /O programa terminou|The program ended/.test(pane()), pane: pane().slice(0, 400) };
+      const assistEnd = kinds();
+      if (engine !== "gdb" && (!assist.feed.includes("look") || !assist.feed.includes("stop") || assist.next < 4 || assistEnd[assistEnd.length - 1] !== "ok"))
+        throw new Error("the debug assistant has no session diary: " + JSON.stringify({ assist, assistEnd }));
+      return { available, engine, stoppedAt, vars, inline, after, assist, assistEnd, ended: /O programa terminou|The program ended/.test(pane()), pane: pane().slice(0, 400) };
     });
     // r23 F2 (aceitação do brief): o teste `evicts_least_recently_used` falha no depurador real — «Debug
     // Test…» constrói os testes, depura esse com --exact, pára no panic (Just My Code leva ao frame do
@@ -2361,7 +2367,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      opened by hand; both made and recorded in the audit log. A temporary folder, never the person's ~/Projects. */
   await step("codevProject", async () => {
     const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
-    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim(); // pwd -P: no macOS o /var é /private/var, e a raiz aberta chega canónica
     const home = tmp + "/Projects";
     const before = await inv("codev_project_home", { home }) as { path: string; exists: boolean; granted: boolean };
     const a = await inv("codev_project_create", { home, name: "selftest-dns", files: [{ path: "Cargo.toml", text: "[package]\nname = \"selftest-dns\"\nversion = \"0.1.0\"\n" }, { path: "src/main.rs", text: "fn main() {}\n" }] }) as { dir: string; name: string; files: number; git: string };
@@ -2388,7 +2394,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   await step("codevAuto", async () => {
     const { codevEngine } = await import("../../features/codev/index");
     const { agentStore } = await import("../../app/store");
-    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim(); // pwd -P: no macOS o /var é /private/var, e a raiz aberta chega canónica
     const home = tmp + "/Projects";
     const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome"), legacy: localStorage.getItem("dx2.codevLegacy") };
     localStorage.setItem("dx.codevProjectsHome", home);
@@ -2440,7 +2446,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   await step("codevBeside", async () => {
     const { codevEngine } = await import("../../features/codev/index");
     const { agentStore } = await import("../../app/store");
-    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim(); // pwd -P: no macOS o /var é /private/var, e a raiz aberta chega canónica
     const home = tmp + "/Projects", shop = tmp + "/loja";
     await sh("sh", ["-c", `mkdir -p '${shop}' && printf 'loja\n' > '${shop}/README.md'`]);
     const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome") };
@@ -2800,7 +2806,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const rows = () => [...document.querySelectorAll<HTMLElement>("#pc-runlog .rl-l")];
     const has = (text: string) => rows().some((r) => r.textContent?.includes(text));
     const st = () => document.getElementById("st-run")?.textContent ?? "";
-    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim(); // pwd -P: no macOS o /var é /private/var, e a raiz aberta chega canónica
     const out: Record<string, unknown> = {};
     try {
       const make = 'dev: ## run it\n\t@echo "INFO starting"; echo "WARN careful"; echo "error: bad thing at src/app.rs:2:5"; echo "RUST_LOG=$$RUST_LOG"; sleep 300\n';
@@ -2866,7 +2872,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) { RP.infra?.(); await sleep(150); } return f(); };
     const pane = () => document.getElementById("pane-infra");
     const text = () => pane()?.textContent?.replace(/\s+/g, " ") ?? "";
-    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim(); // pwd -P: no macOS o /var é /private/var, e a raiz aberta chega canónica
     const kc = (await sh("mktemp", [], { cwd: R.info.home })).stdout.trim();
     hydrateEnvs();
     /* the person's saved Infra settings: this step's kubeconfig is temporary and must never stay saved */

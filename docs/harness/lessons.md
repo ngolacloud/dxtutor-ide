@@ -304,3 +304,16 @@ quando chega, não depois da chamada.
 
 **Verifica-se:** `cargo test -p tutor-agent --lib browser -- --nocapture` com um Chromium (`DXTUTOR_BROWSER`), pelo
 pipe e pela porta (`DXTUTOR_BROWSER_PORT=1`): nenhum passo demora mais de 1 s, nenhum processo nem perfil fica.
+
+## L25 — No macOS o `/var` é `/private/var`, e o `lldb-dap` não está no PATH
+
+**Aconteceu:** (2026-12-22) no Mac do dono o passo `run` do auto-teste falhava com «the temporary folder did not
+open» sem o RUN estar partido: o `mktemp -d` dá `/var/folders/…` e a raiz aberta chega canónica (`/private/var/…`), por
+isso o `R.root === tmp` nunca era verdade. E o depurador dizia «sem adaptador DAP» com as Command Line Tools instaladas:
+o `lldb-dap` vive em `/Library/Developer/CommandLineTools/usr/bin`, o `/usr/bin` só tem o atalho do `lldb`.
+
+**Regra:** uma pasta temporária que se compara com a raiz aberta passa por `pwd -P`
+(`cd "$(mktemp -d)" && pwd -P`). Uma ferramenta que no Linux está no PATH procura-se no macOS também onde a Apple a
+põe (Command Line Tools e `Xcode*.app`), não só no PATH da shell de login.
+
+**Verifica-se:** `sh scripts/selftest.sh --only debug,debugR23,run` num Mac (o veredicto e os valores dos passos).

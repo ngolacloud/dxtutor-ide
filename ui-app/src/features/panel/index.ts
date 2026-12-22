@@ -204,6 +204,8 @@ function boot(): void {
   function drawAssistant(): void {
     const el = dbgEl();
     if (!el || !L.root()) return;
+    /* 2026-12-22: uma sessão de depuração (ou o diário dela, acabada) é do debug — o painel não a apaga */
+    if (el.querySelector(".dbg-live")) return;
     renderAssistant(el, {
       failures: terminals.failures(),
       errors: problems.all().filter((p) => p.severity === "error"),
@@ -347,7 +349,7 @@ function boot(): void {
     if (!el || (el as HTMLElement & { __dbgx?: boolean }).__dbgx) return;
     (el as HTMLElement & { __dbgx?: boolean }).__dbgx = true;
     new MutationObserver(() => {
-      if (L.root() && !el.querySelector("." + ASSISTANT_MARK)) drawAssistant();
+      if (L.root() && !el.querySelector("." + ASSISTANT_MARK + ", .dbg-live")) drawAssistant();
     }).observe(el, { childList: true });
   };
 
