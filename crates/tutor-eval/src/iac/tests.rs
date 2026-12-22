@@ -1150,10 +1150,7 @@ fn a_terragrunt_unit_runs_every_stage_through_terragrunt() {
     assert!(st.ok && st.lock_readable, "{st:?}");
     assert_eq!((st.tool.as_str(), st.serial), ("terragrunt", Some(7)));
     assert_eq!(st.lock.unwrap().who, "ana");
-    assert_eq!(
-        g.with(&has, drift).unwrap(),
-        vec!["terraform_data.d"]
-    );
+    assert_eq!(g.with(&has, drift).unwrap(), vec!["terraform_data.d"]);
 }
 
 #[cfg(unix)]
