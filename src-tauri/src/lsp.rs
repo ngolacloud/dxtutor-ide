@@ -1471,10 +1471,10 @@ fn register_root(root: &str) -> String {
 /// change to any override file without restarting the app (checked every 2 s: one `stat` per file);
 /// and the thread that stops idle servers (LSP P6, `lifecycle`).
 pub fn init(app: &AppHandle) {
-    if let Ok(dir) = app.path().app_config_dir() {
+    if let Ok(dir) = crate::config_dir(app) {
         conf().lock().unwrap().dir = Some(dir);
     }
-    if let Ok(dir) = app.path().app_local_data_dir() {
+    if let Ok(dir) = crate::local_data_dir(app) {
         conf().lock().unwrap().managed = Some(dir.join(lspinstall::INSTALL_DIR));
     }
     lifecycle::spawn_reaper(app);

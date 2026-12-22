@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 use crate::agents;
 use crate::pty::PtyState;
@@ -14,9 +14,7 @@ use tutor_eval::gitwork::codev::{self, Removal, WorktreeInfo, WorktreePlan};
 
 /// As worktrees dos agentes externos, à parte das do Co-Dev.
 pub fn base(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_local_data_dir()
+    Ok(crate::local_data_dir(app)
         .map_err(|e| format!("sem directório de dados: {e}"))?
         .join("agent-worktrees"))
 }

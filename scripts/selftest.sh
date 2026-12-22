@@ -171,7 +171,11 @@ chmod +x "$G/dxtutor-fake-agent/gemini"
 # (in $G, not in the repository $T: a step there cleans the untracked files)
 python3 -I scripts/selftest-store.py snapshot "$G/store-before.json" || echo "selftest: the dev app's stores were not read" >&2
 # A app sai com o código dela; o veredicto é o do relatório (uma app que caiu não o escreve).
-PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
+# the Project base and the other local data of the run (worktrees, IaC plans, builds) in a folder of its own, never the
+# person's (`crate::local_data_dir`; the «dataDir» step checks it)
+# and the settings (the granted folders, the model policy, the language-server overrides…): the «configDir» step
+mkdir -p "$G/data" "$G/config"
+PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_CONFIG_DIR="$G/config" DXTUTOR_DATA_DIR="$G/data" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
   ./target/debug/dxtutor-ide "$T" || echo "selftest: a app saiu com o código $?" >&2
 [ -f "$T/report.json" ] && python3 -I scripts/selftest-store.py check "$G/store-before.json" "$T/report.json"
 if [ -n "$REPORT" ] && [ -f "$T/report.json" ]; then cp "$T/report.json" "$REPORT"; fi

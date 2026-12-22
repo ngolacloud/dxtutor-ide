@@ -10,7 +10,7 @@
 //! - `codev-agent://error` `{session, error}` — o turno falhou (o histórico fica pronto
 //!   para `codev_agent_send` com `text: null`, «tentar de novo»).
 
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 
 use crate::codev_agent::{self, StartSpec};
 use crate::keys;
@@ -75,7 +75,7 @@ pub async fn codev_agent_start(
     long_context: Option<bool>,
     light_subagents: Option<bool>,
 ) -> Result<String, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let dir = crate::config_dir(&app).map_err(|e| e.to_string())?;
     // Multi Co-Dev (fase 3): a sessão da issue trabalha na worktree dela — a que a app criou (com
     // aprovação), nunca um caminho vindo da interface
     let worktree =
@@ -690,9 +690,7 @@ pub async fn codev_plugin_fetch(
     path: Option<String>,
     git_ref: Option<String>,
 ) -> Result<crate::codev_plugins::Fetched, String> {
-    let staging = app
-        .path()
-        .app_local_data_dir()
+    let staging = crate::local_data_dir(&app)
         .map_err(|e| e.to_string())?
         .join("plugin-staging");
     mcp_blocking(move || {
