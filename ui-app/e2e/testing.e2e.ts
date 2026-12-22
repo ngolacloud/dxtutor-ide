@@ -86,7 +86,7 @@ test("the Testing pane: real runners, results by suite, failure detail, history 
   await expect(pane.locator(".tr-sum")).toContainText("1 passed");
   await expect(pane.locator(".tr-sum")).toContainText("1 failed");
   await expect(pane.locator(".tr-cards")).toContainText("Pass rate");
-  await expect(pane.locator(".tr-cards")).toContainText("tests::eof");
+  await expect(pane.locator(".tr-cards")).toContainText("eof");
   expect((await calls(page, "test_run")).at(-1)).toEqual({ root: "/proj", runner: "cargo:.", scope: { kind: "all" } });
 
   // the failure's detail

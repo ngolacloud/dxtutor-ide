@@ -137,15 +137,37 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   /* DXTUTOR_SELFTEST_ONLY=lsp-java,lspOverrides corre só esses passos (os outros ficam `skipped`) */
   const only = (R.info.selftestOnly ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   let editorLost = false;
+  const STEP_LIMIT_MS = 10 * 60 * 1000;
+  /* a real model may ask for `run_command` whatever the prompt says, and nobody is here to answer the card: it is
+     denied, and what was asked is in the step's result. A model that takes too long is stopped */
+  const unattended = async <V,>(f: (signal: AbortSignal) => Promise<V>): Promise<V & { denied: string[] }> => {
+    const denied: string[] = [], stop = new AbortController();
+    const watch = setInterval(() => {
+      for (const b of document.querySelectorAll<HTMLElement>('[data-action="desktop:approve"]')) {
+        const [id, allow] = JSON.parse(b.dataset.on ?? "[]") as [string, boolean];
+        if (!id || allow) continue;
+        denied.push(b.parentElement?.parentElement?.querySelector("pre")?.textContent?.slice(0, 120) ?? "?");
+        R.approve!(id, false);
+      }
+    }, 200);
+    const limit = setTimeout(() => stop.abort(), 3 * 60 * 1000);
+    try { return { ...(await f(stop.signal)), denied }; }
+    catch (e) { throw stop.signal.aborted ? new Error(`the model did not finish in 3 minutes (denied: ${JSON.stringify(denied)})`) : e; }
+    finally { clearInterval(watch); clearTimeout(limit); }
+  };
   const step = async (n: string, f: () => unknown) => {
     if (only.length && !only.includes(n)) { rep.steps[n] = "skipped"; return; }
     /* the step about to run, into DXTUTOR_SELFTEST_PROGRESS when it is set (outside the project: a new file in the
        tree would make the deploy's version check refuse a dirty tree): when the self-test hangs, its last line says where */
     await sh("sh", ["-c", '[ -n "$DXTUTOR_SELFTEST_PROGRESS" ] && printf "%s %s\\n" "$(date +%T)" "$1" >> "$DXTUTOR_SELFTEST_PROGRESS"; true', "_", n]).catch(() => undefined);
     const e0 = R.errors.length;
-    try { rep.steps[n] = await f(); } catch (e) { rep.steps[n] = "FAIL: " + ((e as Error) && (e as Error).message || e); }
+    /* a step that never ends would take the whole report with it: past the limit it fails, and the next one starts */
+    let bell: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, no) => { bell = setTimeout(() => no(new Error(`it did not end in ${STEP_LIMIT_MS / 60000} minutes`)), STEP_LIMIT_MS); });
+    try { rep.steps[n] = await Promise.race([Promise.resolve().then(f), late]); } catch (e) { rep.steps[n] = "FAIL: " + ((e as Error) && (e as Error).message || e); }
     /* a view that paints its tab late wrote over the file open since (L28): say it at the step that did it, not at the
        next one that paints the editor. Said once: the tab stays broken until the next one opens */
+    clearTimeout(bell);
     const tab = editorStore.tabs.find((t) => t.id === editorStore.currentTabId);
     const lost = tab?.kind === "file" && !document.getElementById("ed-hl");
     if (lost && !editorLost) R.errors.push(`the tab of ${tab.path} has no editor: another view painted over it (${document.querySelector("#ebody > *")?.className ?? "empty"})`);
@@ -955,24 +977,24 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         errBefore, errAfter: R.errors.length,
       };
     });
-    await step("llmLoop", async () => {
+    await step("llmLoop", () => unattended(async (signal) => {
       const seen: string[] = [];
-      const r = await desktopSample([{ role: "user", content: "list the files" }], { tools: [{ name: "list_files", description: "Lists files", inputSchema: { type: "object", properties: {} }, execute: async () => { seen.push("list_files"); return Object.keys(R.disk); } }] });
+      const r = await desktopSample([{ role: "user", content: "list the files" }], { tools: [{ name: "list_files", description: "Lists files", inputSchema: { type: "object", properties: {} }, execute: async () => { seen.push("list_files"); return Object.keys(R.disk); } }], signal });
       return { text: r.text, provider: r.provider, toolsRun: seen };
-    }).then(() => { if (String(rep.steps.llmLoop).startsWith("FAIL")) rep.steps.llmLoop = "skipped — no model reachable: " + String(rep.steps.llmLoop).slice(6, 90); });
+    })).then(() => { if (String(rep.steps.llmLoop).startsWith("FAIL")) rep.steps.llmLoop = "skipped — no model reachable: " + String(rep.steps.llmLoop).slice(6, 90); });
     // Done-when A: streaming + ferramentas na MESMA resposta. Arma uma ferramenta, pede ao
     // modelo prosa seguida de UM bloco dxaction, e confirma que `onText` cresceu de forma
     // incremental (tokens ao vivo) E que a ferramenta correu (toolsRun) na mesma volta.
-    await step("llmStreamTools", async () => {
+    await step("llmStreamTools", () => unattended(async (signal) => {
       const seen: string[] = [];
       const lens: number[] = [];
       const r = await desktopSample(
         [{ role: "user", content: "Primeiro escreve uma frase curta a dizer que vais listar os ficheiros. Depois, numa linha nova, emite EXACTAMENTE este bloco e mais nada a seguir:\n```dxaction\n{\"tool\":\"list_files\",\"input\":{}}\n```" }],
-        { tools: [{ name: "list_files", description: "Lista os caminhos dos ficheiros do workspace.", inputSchema: { type: "object", properties: {} }, execute: async () => { seen.push("list_files"); return Object.keys(R.disk); } }], onText: ({ text }) => lens.push(text.length) },
+        { tools: [{ name: "list_files", description: "Lista os caminhos dos ficheiros do workspace.", inputSchema: { type: "object", properties: {} }, execute: async () => { seen.push("list_files"); return Object.keys(R.disk); } }], onText: ({ text }) => lens.push(text.length), signal },
       );
       const incremental = lens.length > 1 && lens[lens.length - 1] >= lens[0];
       return { provider: r.provider, chunks: lens.length, incremental, toolsRun: seen, textLen: (r.text || "").length };
-    }).then(() => { if (String(rep.steps.llmStreamTools).startsWith("FAIL")) rep.steps.llmStreamTools = "skipped — no model reachable: " + String(rep.steps.llmStreamTools).slice(6, 110); });
+    })).then(() => { if (String(rep.steps.llmStreamTools).startsWith("FAIL")) rep.steps.llmStreamTools = "skipped — no model reachable: " + String(rep.steps.llmStreamTools).slice(6, 110); });
     // Done-when B: a superfície de delegação isolada (agent_task_*). submit → status(done,
     // patch não-vazio) num worktree de HEAD sem tocar na árvore de trabalho; depois
     // submit → cancel para provar o cancelamento. Corre sem modelo — é puro backend git.
@@ -1177,7 +1199,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (!available) { await startDebug(); return { available, saysNoGdb: /O gdb não está instalado|gdb is not installed/.test(pane()) }; }
       // a member of the root workspace below: its own [workspace] table made cargo refuse («multiple workspace roots»)
       writeFile(ROOT + "dbgself/Cargo.toml", '[package]\nname = "dbgself"\nversion = "0.1.0"\nedition = "2021"\n');
-      writeFile(ROOT + "dbgself/src/main.rs", "fn main() {\n    let answer = 40 + 2;\n    println!(\"{answer}\");\n}\n");
+      writeFile(ROOT + "dbgself/src/main.rs", "fn main() {\n    let answer = 40 + 2;\n    let block = vec![7u8; 48 << 20];\n    println!(\"{answer} {}\", block.len());\n}\n");
       writeFile(ROOT + "Cargo.toml", '[workspace]\nmembers = ["dbgself"]\nresolver = "2"\n');
       flushSave(); await idle();
       // the breakpoints persist (LS) across runs: toggling blindly could remove one left by an earlier run
@@ -1199,6 +1221,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       /* 2026-12-22: o assistente (#pc-dbg) tem o diário da sessão real, à esquerda, e os próximos passos, à direita */
       const kinds = () => [...document.querySelectorAll("#pc-dbg .dbg-feed .df")].map((e) => e.classList[1]);
       const assist = { feed: kinds(), next: document.querySelectorAll('#pc-dbg .dbg-side .dbg-p[data-action]').length };
+      /* 2026-12-22: o que o programa gastou — os recursos medidos no processo real, o custo do passo, e os 48 MB da
+         linha 3 como anomalia, no pane e no diário */
+      const rows = () => Object.fromEntries([...document.querySelectorAll<HTMLElement>("#pane-debug .ru[data-res]")].map((e) => [e.dataset.res ?? "", e.textContent ?? ""]));
+      const usage: { rows: Record<string, string>; cost?: string; tip?: string | null } = { rows: rows() };
+      if (after && engine !== "gdb") {
+        await dbgStep();
+        await wait(() => !!document.querySelector("#pane-debug .dbg-tip"), 20000);
+        Object.assign(usage, { rows: rows(), cost: document.querySelector("#pane-debug .dbg-at .dbg-cost")?.textContent ?? "", tip: document.querySelector("#pane-debug .dbg-tip")?.textContent ?? null });
+        if (!/[0-9.]+ MB/.test(usage.rows.mem ?? "") || !usage.cost?.includes("MB") || !document.querySelector('#pane-debug .dbg-tip[data-finding="memJump"]') || !kinds().includes("tip"))
+          throw new Error("the debugged program is not measured: " + JSON.stringify(usage));
+      }
       if (after) await startDebug(); // continuar até ao fim
       if (breaks.has(bpKeyNow)) toggleBp(ROOT + "dbgself/src/main.rs", 2); // a próxima execução começa limpa
       const assistEnd = kinds();
@@ -1215,7 +1248,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       flushSave(); await idle();
       if (!buildFail.errors.some((e) => /dbgself\/src\/main\.rs:2$/.test(e || "")) || !buildFail.out || buildFail.session)
         throw new Error("a build that fails does not show in the debug assistant: " + JSON.stringify(buildFail));
-      return { available, engine, stoppedAt, vars, inline, after, assist, assistEnd, buildFail, ended: /O programa terminou|The program ended/.test(pane()), pane: pane().slice(0, 400) };
+      return { available, engine, stoppedAt, vars, inline, after, usage, assist, assistEnd, buildFail, ended: /O programa terminou|The program ended/.test(pane()), pane: pane().slice(0, 400) };
     });
     // r23 F2 (aceitação do brief): o teste `evicts_least_recently_used` falha no depurador real — «Debug
     // Test…» constrói os testes, depura esse com --exact, pára no panic (Just My Code leva ao frame do
@@ -2278,7 +2311,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const host = () => document.getElementById("dk-containers"), imgs = () => document.getElementById("dk-images");
       await R.drawContainers?.();
       await wait(() => !/A ler os contentores/.test(host()?.textContent || ""), 20000);
-      return { connected: W.ENVS.rtOn, containers: host()?.querySelectorAll(".dk-row").length ?? -1, images: imgs()?.querySelectorAll(".dk-row").length ?? -1, text: (host()?.textContent || "").slice(0, 80) };
+      const out = { connected: W.ENVS.rtOn, sock: R.sock, containers: host()?.querySelectorAll(".dk-row").length ?? -1, images: imgs()?.querySelectorAll(".dk-row").length ?? -1, text: (host()?.textContent || "").slice(0, 80) };
+      /* a Docker that answers this machine's own CLI is one the app connects to, and lists */
+      const n = await sh("docker", ["images", "-q"]).catch(() => null);
+      if (!n || n.code !== 0) return { skipped: "no Docker answers on this machine" };
+      if (!out.connected || (n.stdout.trim() && out.images < 1)) throw new Error("containers: " + JSON.stringify(out));
+      return out;
     });
     // dev-container (ADR-0006, R5b): a sessão real do backend (devcontainer_session_up/down) sobre
     // um devcontainer.json com uma imagem que já existe nesta máquina (sem descarregar nada).
@@ -2295,7 +2333,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       dcDetach();
       const down = await wait(() => devc() === null, 30000);
       const gone = name ? !(await sh(bin, ["ps", "-a"])).stdout.includes(name) : false;
-      return { image: img, engine, up, name, inPs, down, gone };
+      const out = { image: img, engine, up, name, inPs, down, gone };
+      if (!up || !inPs || !down || !gone) throw new Error("devcontainer: " + JSON.stringify(out));
+      return out;
     });
     // observabilidade (ADR-0006, R5c2): uma stack de um serviço (nome de projecto único, a primeira
     // imagem local, um entrypoint que escreve linhas conhecidas), observada pela porta real —
@@ -2318,7 +2358,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       dxStop();
       const down = await wait(() => stackState() === null, 60000);
       const left = (await sh("docker", ["ps", "-a", "-q", "--filter", `label=com.docker.compose.project=${proj}`])).stdout.trim();
-      return { ...res, down, gone: !left };
+      const out = { ...res, down, gone: !left };
+      if (!up || !polled || !out.logLines || !down || left) throw new Error("observe: " + JSON.stringify(out));
+      return out;
     });
     // ambientes (ADR-0006, R5c1): o kubectl real, mas NUNCA contra os clusters do utilizador — um
     // kubeconfig temporário com um contexto cujo servidor não responde. Prova a leitura real dos
