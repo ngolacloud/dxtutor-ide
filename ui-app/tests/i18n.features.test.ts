@@ -1,4 +1,4 @@
-// ADR-0011 C2g1: a equipa, o Learning Track e o guia do gitflow nascem na língua da interface, sem passar pelo motor de
+// ADR-0011 C2g1/C2g2: a equipa, o Learning Track, o guia do gitflow e o «Co-Dev run» nascem na língua da interface, sem passar pelo motor de
 // tradução (lê-se o markup tal como a feature o escreve). O que vai para o modelo e para o `harness.toml` não muda.
 import { beforeEach, describe, expect, it } from "vitest";
 import { bootApp } from "./harness";
@@ -63,5 +63,28 @@ describe("Source Control: o guia do gitflow", () => {
     expect(en).toMatch(/Start feature…|Finish (feature|release)|Start hotfix…/);
     expect(pt).toMatch(/Iniciar feature…|Finalizar (feature|release)|Iniciar hotfix…/);
     expect(en).not.toMatch(/Iniciar|Finalizar|criado a partir|commitado/);
+  });
+});
+
+describe("Co-Dev run (C2g2)", () => {
+  it("o separador inteiro na língua da interface: secções, vazios, permissões e confiança", async () => {
+    const { renderHarness } = await import("../src/features/codev/ui/harness-view");
+    const { initialRun } = await import("../src/features/codev/domain/run-state");
+    const rules = { allow: ["edit"], deny: [] };
+    const st = {
+      available: true, checkpoints: [{ id: 3, label: "x", created: 0, conversation: true }],
+      run: { ...initialRun(), running: true, subagents: [{ id: "a", role: "reviewer", description: "d", state: "done" }] },
+      permissions: { project: rules, user: rules, folder: rules, projectTrusted: false, projectFile: "p.json", userFile: "u", folderFile: "f" },
+      extensions: { hooks: { present: true, trusted: false }, mcp: { present: false, trusted: false }, mcpServers: [], commands: [], skills: [] },
+    } as unknown as Parameters<typeof renderHarness>[0];
+    const text = (l: string): string => { w.LOCALE = l; const d = document.createElement("div"); d.innerHTML = renderHarness(st, "m", 7_200_000); return d.textContent ?? ""; };
+    const en = text("en"), pt = text("ptAO");
+    const pairs = [["Last turn", "Último turno"], ["No plan yet", "Ainda não há plano"], ["2 h ago", "há 2 h"], ["Rewind to here", "Voltar até aqui"], ["done", "concluído"],
+      ["This project's rules", "As regras deste projecto"], ["Deny wins over allow", "Recusar ganha a permitir"], ["Your rules for every project", "As tuas regras para todos os projectos"],
+      ["trust them only if you know", "confia neles só se conheceres"], ["none — add", "nenhum — acrescenta"], ["do not count until you trust them", "só contam quando confiares nelas"]];
+    for (const [e, p] of pairs) {
+      expect(en).toContain(e); expect(en).not.toContain(p);
+      expect(pt).toContain(p); expect(pt).not.toContain(e);
+    }
   });
 });

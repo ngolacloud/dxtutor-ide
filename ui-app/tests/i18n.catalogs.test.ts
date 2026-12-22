@@ -37,6 +37,8 @@ import { PROJECT_VIEW_MESSAGES } from "../src/features/project/ui/view-messages"
 import { CODEV_SETTINGS_MESSAGES } from "../src/features/codev/ui/settings-messages";
 import { CODEV_COMPOSER_MESSAGES } from "../src/features/codev/ui/composer-messages";
 import { CODEV_CHAT_VIEW_MESSAGES } from "../src/features/codev/ui/chat-view-messages";
+import { CODEV_RUN_MESSAGES } from "../src/features/codev/ui/run-messages";
+import { HUNK_STATE_MESSAGES } from "../src/features/codev/ui/hunk-bar-messages";
 import { MENUS_MESSAGES } from "../src/app/menus-messages";
 import { LABELS_MESSAGES } from "../src/app/labels-messages";
 
@@ -92,6 +94,8 @@ const CATALOGS: Record<string, Messages<string>> = {
   codev_settings: CODEV_SETTINGS_MESSAGES,
   codev_composer: CODEV_COMPOSER_MESSAGES,
   codev_chat_view: CODEV_CHAT_VIEW_MESSAGES,
+  codev_run: CODEV_RUN_MESSAGES,
+  hunk_state: HUNK_STATE_MESSAGES,
   menus: MENUS_MESSAGES,
   labels: LABELS_MESSAGES,
 };

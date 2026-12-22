@@ -66,6 +66,10 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   expect(await paletteFinds("mudar de ramo")).toBe("Git: Mudar de ramo…");
   await page.locator("#menubar .menu-top", { hasText: /^Co-Dev$/ }).click();
   await expect(page.locator(".menu-pop")).toContainText("Modo Assistido");
+  // ADR-0011 C2g2: o separador «Co-Dev run» em português (no browser só diz que precisa da app desktop)
+  await page.locator(".menu-pop").getByText("Execução, checkpoints e permissões").click();
+  await expect(page.locator(".hx-run")).toContainText("O plano, as tarefas, os checkpoints");
+  await page.locator("#menubar .menu-top", { hasText: /^Co-Dev$/ }).click();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+,");
   // as Definições abrem numa categoria de cada vez; a tabela da autonomia está recolhida no Co-Dev
