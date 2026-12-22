@@ -644,6 +644,9 @@ pub struct FinishIssue {
     /// with the reason, which goes back to the model; `Ok` lets it end, with a note for the model. Not part of
     /// the description nor of the schema (the prefix of a session does not change).
     pub gate: Arc<Mutex<Option<FinishGate>>>,
+    /// Toolset 26: with no issue in this session, the error says how to get one (`ide project.next`), so the
+    /// model does not call it again and again. Not part of the description nor of the schema.
+    pub next_hint: bool,
 }
 
 /// S4b: the host's check before an issue ends ([`FinishIssue::gate`]).
@@ -780,9 +783,15 @@ impl Tool for FinishIssue {
         }
         let criteria = self.criteria.lock().unwrap().clone();
         if criteria.is_empty() {
-            return ToolOutput::err(
-                "este pedido não é uma issue com critérios: não há nada para fechar",
-            );
+            let mut why =
+                String::from("este pedido não é uma issue com critérios: não há nada para fechar");
+            if self.next_hint {
+                why.push_str(
+                    ". Se estás a trabalhar numa issue do Project, chama primeiro a `ide` com project.next: retoma \
+                     a issue Em curso (com o sim da pessoa) e dá-te os critérios. Não chames finish_issue antes disso.",
+                );
+            }
+            return ToolOutput::err(why);
         }
         // S4b: the host's check first — held, nothing is recorded and the issue does not move
         let gate = self.gate.lock().unwrap().clone();
@@ -906,6 +915,7 @@ mod finish_v10_tests {
             criteria: Arc::new(Mutex::new(vec!["a".into(), "b".into()])),
             finished: Arc::new(Mutex::new(None)),
             gate: Default::default(),
+            next_hint: true,
             dod: Some(Arc::new(Mutex::new(
                 dod.iter().map(|s| s.to_string()).collect(),
             ))),
@@ -1041,6 +1051,33 @@ mod finish_v10_tests {
             out.content
         );
         assert!(t.finished.lock().unwrap().is_some());
+    }
+
+    #[test]
+    fn without_an_issue_toolset_26_says_to_call_project_next_first() {
+        let t = FinishIssue {
+            criteria: Arc::new(Mutex::new(vec![])),
+            ..tool(&[])
+        };
+        let out = t.run(&json!({"criteria": [row(1, true)]}), &ctx());
+        assert!(
+            out.is_error
+                && out.content.contains("project.next")
+                && out.content.contains("Não chames finish_issue"),
+            "{}",
+            out.content
+        );
+        // an older session keeps its answer as it was
+        let old = FinishIssue {
+            criteria: Arc::new(Mutex::new(vec![])),
+            next_hint: false,
+            ..tool(&[])
+        };
+        let out = old.run(&json!({"criteria": [row(1, true)]}), &ctx());
+        assert_eq!(
+            out.content,
+            "este pedido não é uma issue com critérios: não há nada para fechar"
+        );
     }
 
     #[test]

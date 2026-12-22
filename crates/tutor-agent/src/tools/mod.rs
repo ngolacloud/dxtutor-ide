@@ -302,6 +302,7 @@ pub fn agent_tools(
             finished: flow_state.finished.clone(),
             dod: (version >= 10).then(|| flow_state.dod.clone()),
             gate: flow_state.finish_gate.clone(),
+            next_hint: version >= 26,
         }));
     }
     // toolset 8 (F2.1): line edits anchored on the lines' text
