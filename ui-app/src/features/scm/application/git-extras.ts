@@ -10,6 +10,7 @@
    failure; a newer request for a view wins over an older answer still on its way. */
 
 import { blameAt, initialSteps, moveStep, planIsNoop, planProblem, rebaseCommand, worktreePath } from "../domain/git-extras";
+import { branchDrop, mergeCommand, mergeMessage } from "../domain/branch-drop";
 import { changeSetsOfWorkingTree, commitMessageFor, setLabel, type ScmChangeSet } from "../domain/changesets";
 import { diffStat, groupFiles, type ReviewFile, type ReviewGroup } from "../domain/review";
 import type { Blame, BlameLine, Compare, HistCommit, RebaseAction, RebasePlan, RebaseStep, Stash, Worktree } from "../domain/git-extras";
@@ -79,7 +80,7 @@ export interface ExtrasState {
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-export function makeGitExtras(deps: { git: GitExtrasPort; ws: GitWorkspacePort; human: HumanPort; audit: ScmAuditPort; codev: CodevPort; tabs: TabsPort; say: Say }) {
+export function makeGitExtras(deps: { git: GitExtrasPort; ws: GitWorkspacePort; human: HumanPort; audit: ScmAuditPort; codev: CodevPort; tabs: TabsPort; say: Say; conflicts?: () => void }) {
   const { git, ws, human, audit, codev, tabs, say } = deps;
   const st: ExtrasState = { stashes: [], worktrees: [], sideLoaded: false, sideError: "", history: null, compare: null, rebase: null, text: null, review: null, changeSets: [], busy: null };
   const subs = new Set<() => void>();
@@ -394,6 +395,33 @@ export function makeGitExtras(deps: { git: GitExtrasPort; ws: GitWorkspacePort; 
     emit();
   }
 
+  /* ── ADR-0018 G3: a branch dropped on another in the Commit Graph ── */
+  /** Asks what the gesture means; the merge then asks with its command, and the rebase opens its plan (which asks before
+   *  it runs). `clash`: the files a merge of that branch would conflict in, when the graph predicted them. */
+  async function dropBranch(from: string, to: string, clash: (branch: string) => string[] = () => []): Promise<void> {
+    const cur = ws.current(), d = branchDrop(from, to, cur);
+    if (d.kind === "refused") { if (d.why === "not-current") human.toast(say("dropNotCurrent", { b: cur })); return; }
+    const p = { o: d.other, c: d.current }, bad = clash(d.other);
+    const row = { merge: { label: say("dropMerge", p), detail: bad.length ? say("dropClash", { n: bad.length }) : say("dropMergeTip"), value: "merge" }, rebase: { label: say("dropRebase", p), detail: say("dropRebaseTip"), value: "rebase" } };
+    const what = await human.pick(say("dropPh", { f: from, t: to }), d.actions.map((a) => row[a]));
+    if (what === "rebase") await planRebase(d.other);
+    else if (what === "merge") await mergeInto(d.other);
+  }
+  async function mergeInto(src: string): Promise<void> {
+    const cur = ws.current();
+    const done = await approved("git.merge", say("dropMerge", { o: src, c: cur }), mergeCommand(src, cur));
+    if (!done) return;
+    const r = await change("merge", (root) => git.mergeBranch(root, src, mergeMessage(src, cur)));
+    done(!!r);
+    if (r?.kind === "merged") human.toast(say("dropMerged", { o: src, c: cur }));
+    else if (r) { human.toast(say("dropConflicts", { n: r.files.length })); deps.conflicts?.(); }
+  }
+  /** The same without a mouse: pick the other branch. */
+  async function openMergeOrRebase(clash?: (branch: string) => string[]): Promise<void> {
+    const cur = ws.current(), other = await human.pick(say("dropPickPh", { c: cur }), ws.branches().filter((b) => b !== cur).map((b) => ({ label: b, value: b })));
+    if (other) await dropBranch(other, cur, clash);
+  }
+
   /* ── Co-Dev and what is staged ── */
   async function stagedOr(): Promise<{ root: string; diff: string } | null> {
     const root = ws.root();
@@ -499,7 +527,7 @@ export function makeGitExtras(deps: { git: GitExtrasPort; ws: GitWorkspacePort; 
     amend,
     openHistory, selectCommit, explainCommit,
     openCompare, compare,
-    openRebase, planRebase, runRebase,
+    openRebase, planRebase, runRebase, dropBranch, openMergeOrRebase,
     setAction: (i: number, a: RebaseAction) => editPlan((s) => s.map((x, j) => (j === i ? { ...x, action: a } : x))),
     setMessage: (i: number, m: string) => { if (st.rebase && !st.rebase.running) st.rebase.steps = st.rebase.steps.map((x, j) => (j === i ? { ...x, message: m } : x)); },
     move: (i: number, dir: -1 | 1) => editPlan((s) => moveStep(s, i, dir)),

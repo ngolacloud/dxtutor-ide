@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp, tabs as tabsApi } from "./harness";
 import { blameAt, heat, initialSteps, moveStep, planIsNoop, planProblem, rebaseCommand, worktreePath, type Blame, type RebasePlan } from "../src/features/scm/domain/git-extras";
+import { branchDrop } from "../src/features/scm/domain/branch-drop";
 import { makeGitExtras } from "../src/features/scm/application/git-extras";
 import type { GitExtrasPort } from "../src/features/scm/application/extras-ports";
 
@@ -72,6 +73,7 @@ function fakes(over: Partial<GitExtrasPort> = {}) {
     worktree: async (_r, op) => { calls.push(["worktree", op]); return [{ path: "/p", head: "abc", branch: "main", locked: false, prunable: false, current: true }]; },
     rebase: async (_r, op) => { calls.push(["rebase", op]); return op.op === "run" ? { ...PLAN, commits: PLAN.commits.slice(0, 2) } : PLAN; },
     amend: async (_r, m, allow) => { calls.push(["amend", [m, allow]]); if (!allow) throw new Error("published: este commit já está num ramo remoto"); return "abc1234"; },
+    mergeBranch: async () => ({ kind: "merged" }),
     ...over,
   };
   const ws = {
@@ -79,6 +81,7 @@ function fakes(over: Partial<GitExtrasPort> = {}) {
     branches: () => ["main", "develop", "feature/x"], current: () => "feature/x",
     cursor: () => ({ path: "src/lib.rs", line: 2, start: 2, end: 4 }), commitMessage: () => "", open: vi.fn(),
   };
+  const conflicts = vi.fn();
   const x = makeGitExtras({
     git, ws,
     audit: { record: async (_r, e) => { audited.push(e); } },
@@ -86,8 +89,9 @@ function fakes(over: Partial<GitExtrasPort> = {}) {
     codev: { available: () => true, ask: (r) => asked.push(r) },
     tabs: { open: vi.fn(), repaint: vi.fn() },
     say: (k, p) => (p ? `${k} ${JSON.stringify(p)}` : k),
+    conflicts,
   });
-  return { x, calls, toasts, asked, answers, confirms, audited, ws, setConfirm: (v: boolean) => { confirmAnswer = v; } };
+  return { conflicts, x, calls, toasts, asked, answers, confirms, audited, ws, setConfirm: (v: boolean) => { confirmAnswer = v; } };
 }
 
 describe("aplicação", () => {
@@ -240,5 +244,66 @@ describe("ligação", () => {
     expect(host.textContent).toContain("Who knows this code");
     expect(host.querySelectorAll(".gx-blk")).toHaveLength(3);
     host.remove();
+  });
+});
+
+/* ───── ADR-0018 G3: largar um ramo sobre outro no Commit Graph ───── */
+describe("largar um ramo sobre outro", () => {
+  it("o gesto sugere a acção; sem o ramo actual pelo meio, recusa e diz porquê", async () => {
+    expect(branchDrop("feature/x", "main", "main")).toEqual({ kind: "choose", current: "main", other: "feature/x", actions: ["merge", "rebase"] });
+    expect(branchDrop("main", "origin/main", "main")).toEqual({ kind: "choose", current: "main", other: "origin/main", actions: ["rebase", "merge"] });
+    expect(branchDrop("main", "main", "main")).toEqual({ kind: "refused", why: "same" });
+    expect(branchDrop("a", "b", "main")).toEqual({ kind: "refused", why: "not-current" });
+    const f = fakes();
+    await f.x.dropBranch("main", "develop"); // o actual é o feature/x
+    expect(f.toasts.at(-1)).toContain("dropNotCurrent");
+    expect(f.calls).toEqual([]);
+  });
+
+  it("o merge pede aprovação com o comando exacto e fica auditado; recusado, nada corre", async () => {
+    const merged: unknown[] = [];
+    const f = fakes({ mergeBranch: async (_r, src, m) => { merged.push([src, m]); return { kind: "merged" }; } });
+    f.setConfirm(false);
+    f.answers.push("merge");
+    await f.x.dropBranch("develop", "feature/x");
+    expect(merged).toEqual([]);
+    f.setConfirm(true);
+    f.answers.push("merge");
+    await f.x.dropBranch("develop", "feature/x");
+    expect(f.confirms.at(-1)).toContain('git merge --no-ff -m "Merge develop into feature/x" -- develop');
+    expect(merged).toEqual([["develop", "Merge develop into feature/x"]]);
+    expect(f.audited.map((a) => `${a.action}:${a.approved}:${a.outcome ?? ""}`)).toEqual(["git.merge:false:", "git.merge:true:sent", "git.merge:true:ok"]);
+    expect(f.ws.changed).toHaveBeenCalled();
+  });
+
+  it("em conflitos avisa e abre o separador Merge; fechar a escolha não faz nada", async () => {
+    const f = fakes({ mergeBranch: async () => ({ kind: "conflicts", files: ["a.rs"] }) });
+    await f.x.dropBranch("develop", "feature/x"); // sem resposta
+    expect(f.confirms).toEqual([]);
+    f.answers.push("merge");
+    await f.x.dropBranch("develop", "feature/x");
+    expect(f.toasts.at(-1)).toContain("dropConflicts");
+    expect(f.conflicts).toHaveBeenCalledTimes(1);
+  });
+
+  it("o rebase abre o plano sobre o outro ramo; só com picks corre quando a base avançou", async () => {
+    const f = fakes({ rebase: async (_r, op) => { f.calls.push(["rebase", op]); return { ...PLAN, behind: op.op === "run" ? 0 : 2 }; } });
+    f.answers.push("rebase");
+    await f.x.dropBranch("feature/x", "develop");
+    expect(f.x.state().rebase?.onto).toBe("develop");
+    expect(f.calls.map(([, op]) => (op as { op?: string }).op)).toContain("plan");
+    expect(f.confirms).toEqual([]);
+    await f.x.runRebase();
+    expect(f.confirms.at(-1)).toContain("git rebase -i develop");
+    expect(f.calls.some(([c, op]) => c === "rebase" && (op as { op: string }).op === "run")).toBe(true);
+    await f.x.runRebase(); // já em cima da base: não há nada a mudar
+    expect(f.toasts.at(-1)).toBe("planNoop");
+  });
+
+  it("pela paleta: escolhe-se o outro ramo e o gesto é o mesmo", async () => {
+    const f = fakes({ mergeBranch: async () => ({ kind: "merged" }) });
+    f.answers.push("develop", "merge");
+    await f.x.openMergeOrRebase();
+    expect(f.toasts.at(-1)).toContain("dropMerged");
   });
 });
