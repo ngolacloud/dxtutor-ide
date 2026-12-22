@@ -6,7 +6,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 23 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 24 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
@@ -61,6 +61,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Instalar plugins (skills, comandos e agentes de outros)](#instalar-plugins-skills-comandos-e-agentes-de-outros) | Co-Dev › separador «Co-Dev run» › Plugins |
 | [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ícone do Co-Dev de um ambiente e o de um workload que caiu · pane Infra › «Propor» na linha do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › no fim › «Rever a infraestrutura» |
 | [Comentar linhas de um diff para o Co-Dev](#comentar-linhas-de-um-diff-para-o-co-dev) | painel «Diferenças do turno» ao lado do editor (o «Ver diferenças» do fim de um turno) › passar o ponteiro numa linha · separador de diferenças do editor (HEAD ↔ área de trabalho, ou uma proposta) › passar o ponteiro numa linha |
+| [Mencionar com «@»: símbolo, teste, issue, commit ou terminal](#mencionar-com-simbolo-teste-issue-commit-ou-terminal) | compositor do Co-Dev › escrever «@» · compositor do Co-Dev › «+» › «Mencionar símbolo, teste, issue, commit ou terminal» |
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
 | [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
 | [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
@@ -598,6 +599,36 @@ Num diff, como no editor, cada linha tem um botão de comentário: o comentário
 - Só com o Co-Dev carregado. Os cabeçalhos dos blocos («@@ …») não se comentam; trocar de ficheiro no painel ou de separador fecha a caixa.
 
 <sub>Cobre: `comments:diff-open`, `comments:diff-add`, `comments:diff-discard`</sub>
+
+### Mencionar com «@»: símbolo, teste, issue, commit ou terminal
+
+**Onde:** compositor do Co-Dev › escrever «@» · compositor do Co-Dev › «+» › «Mencionar símbolo, teste, issue, commit ou terminal»
+
+Junta ao pedido uma coisa do projecto, sem a copiar: o código de uma função ou de um tipo, um teste com o último resultado e a saída, uma issue do Project com os critérios, um commit com o diff, ou o fim da saída de um terminal (ou o que lá está seleccionado).
+
+**Como usar**
+
+1. Escreve «@» no início ou depois de um espaço. O menu acompanha o que escreves: «@te» deixa Teste e Terminal; «@lexer» oferece também os ficheiros com esse nome.
+2. Escolhe com as setas e Enter (ou Tab); Esc fecha o menu e deixa o «@» no texto.
+3. Na lista que abre, procura e escolhe. Fica um chip na caixa, com o tamanho; o × tira-o.
+
+**Fluxo (por dentro)**
+
+1. O `domain/mentions.ts` lê o «@…» à esquerda do cursor; o `application/mentions.ts` faz as listas sobre as fontes do `infrastructure/mention-sources.ts`: `list_symbols` (Rust, Go, Python) e as declarações das outras linguagens nos ficheiros abertos na app, os testes que o pane Testing conhece (`services.tests.known`), `project_load`, `git_log`/`git_show` e os terminais do painel (`services.panel.terminals`).
+2. O conteúdo lê-se no momento da escolha e segue num bloco `<contexto>` do pedido, no máximo 40 KB; o que um terminal ou um commit traz não consegue fechar esse bloco.
+
+**Dicas**
+
+- Os testes que falharam vêm primeiro na lista.
+- O código do símbolo é o do editor, também com alterações por gravar.
+
+**Limites**
+
+- O fim do bloco de um símbolo encontra-se pela indentação: em código mal indentado pode vir a mais ou a menos.
+- Uma menção não vai com um `/comando`: fica na caixa para a mensagem seguinte.
+- Testes, issues, commits e terminais só existem na app de desktop com uma pasta aberta.
+
+<sub>Cobre: `codev:cc-at`, `codev:mention-kinds`</sub>
 
 ### Arrastar ficheiros e pastas para o compositor
 

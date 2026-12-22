@@ -78,6 +78,8 @@ function fakeBackend(lib: string): void {
         return null;
       case "keys_status":
         return {};
+      case "list_symbols":
+        return [{ name: "count", kind: "function", file: "src/lib.rs", line: 1, col: 4 }];
       default:
         return null;
     }
@@ -203,3 +205,19 @@ test("RF-E07: Ctrl+Z right after the accepted block puts back exactly the text f
   await expect.poll(() => page.evaluate(() => (window as unknown as { __fake: { files: Record<string, string> } }).__fake.files["src/lib.rs"])).toBe(LIB);
 });
 
+test("ADR-0018 G1: @symbol puts the code of a function in the message to the agent", async ({ page }) => {
+  await boot(page);
+  const input = page.locator("#ag-input");
+  await input.click();
+  await input.pressSequentially("explica @s");
+  await expect(page.locator('#cc-pop [data-action="cc-at"]').first()).toHaveAttribute("data-on", "symbol");
+  await input.press("Enter");
+  await page.locator("#pal-list .pi", { hasText: "count" }).click();
+  await expect(page.locator("#cc-attl .cc-att")).toHaveCount(1);
+  await expect(input).toHaveValue("explica ");
+  await input.press("Enter");
+  const sent = async (): Promise<string> =>
+    page.evaluate(() => JSON.stringify((window as unknown as { __fake: { calls: Array<{ cmd: string; args: unknown }> } }).__fake.calls.find((c) => c.cmd === "codev_agent_send")?.args ?? ""));
+  await expect.poll(sent).toContain("let mut n = 0;");
+  expect(await sent()).toContain('tipo=\\"symbol\\"');
+});

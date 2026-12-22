@@ -40,6 +40,8 @@ export interface TerminalView {
   retheme(): void;
   /** Texto do buffer de uma instância (selftest / inspecção). */
   text(id: string): string;
+  /** O que está seleccionado nessa instância. */
+  selection(id: string): string;
 }
 
 const css = (name: string, fallback: string): string =>
@@ -363,6 +365,7 @@ export function mountTerminalView(deps: {
       for (let y = 0; y < b.length; y++) out.push(b.getLine(y)?.translateToString(true) ?? "");
       return out.join("\n").replace(/\n+$/, "");
     },
+    selection: (id) => panes.get(id)?.term.getSelection() ?? "",
   };
 }
 

@@ -131,7 +131,7 @@ sub-agentes com papéis (explorer/reviewer/tester/architect, todos só leitura),
 painel da issue), os checkpoints com «Rewind to here» (ficheiros e conversa: o JSONL da sessão é reescrito),
 as regras de permissões do projecto (`codev_agent_permissions`/`codev_agent_save_permissions`) e MCP/hooks/
 comandos/skills, e `DELONIX.md` nas instruções. Por fazer: chips @symbol/@test/@issue/@commit/@terminal no
-compositor (HARNESS-04), execuções de sub-agentes em segundo plano em worktrees (`codev_session_*`, HARNESS-06),
+compositor (HARNESS-04; feito na G1 do ADR-0018), execuções de sub-agentes em segundo plano em worktrees (`codev_session_*`, HARNESS-06),
 a lista de tarefas no painel Tasks antigo (Q3), e as secções nas Definições (estão no separador, para não mexer
 nos goldens das Definições — decisão do dono). Uma sessão retomada só volta os ficheiros, não a conversa.
 

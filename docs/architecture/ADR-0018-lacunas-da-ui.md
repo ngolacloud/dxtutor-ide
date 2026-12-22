@@ -21,7 +21,7 @@ que falta. As regras vivem no Rust; a UI nunca compõe um comando que corre.
 
 | Id | O quê | Estado |
 |---|---|---|
-| G1 | Compositor do Co-Dev: anexar `@symbol`, `@test`, `@issue`, `@commit` e `@terminal` (HARNESS-04) | por fazer |
+| G1 | Compositor do Co-Dev: anexar `@symbol`, `@test`, `@issue`, `@commit` e `@terminal` (HARNESS-04) | em PR #516 |
 | G2 | Quem usa esta função, por cima dela no editor, com o `symbol_relations` que o backend já tem (SCM-02). Fica no FIM da linha que a define, e não por cima: a textarea do editor não deixa abrir espaço entre duas linhas. Só Rust, por nome (`file_usages`) | em PR (`feat/adr18-g2-usages`, 2026-12-22) |
 | G3 | Commit Graph: arrastar um ramo para merge ou rebase, com a aprovação do costume (SCM-03). A pesquisa e o filtro já existiam desde a r23 | em PR #531 |
 | G4 | `git bisect` assistido, com o comando de teste do projecto | em PR (2026-12-23): «Git: Find the Commit That Broke a Test (bisect)…», numa worktree temporária; as pontas testam-se primeiro e um commit que não corre salta-se. ui:test 2419/2419; cargo test do `tutor-eval` e da app; passo `bisect` PASS; checklist ao vivo não se aplica (`docs/areas/scm.md`) |

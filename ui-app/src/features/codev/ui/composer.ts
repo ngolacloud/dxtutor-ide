@@ -42,12 +42,14 @@ import {
   type Effort,
   type SlashAction,
 } from "../domain/composer";
+import { MENTION_KINDS, TERMINAL_LINES, filterFiles, filterKinds, mentionQuery, type MentionItem, type MentionKind } from "../domain/mentions";
 import { millionContext } from "../domain/run-state";
 import type { DictationPort } from "../application/ports";
 import { bus } from "../../../app/bus";
 import { PATH_DRAG, parsePathDrag } from "../../../app/drag";
 import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_MESSAGES } from "./chat-messages";
+import { CODEV_MENTION_MESSAGES } from "./mention-messages";
 import { AGENT_MAP_MESSAGES } from "./agent-map-messages";
 import { CODEV_EFFORT_MESSAGES } from "./effort-messages";
 import { CODEV_IMAGE_MESSAGES } from "./image-messages";
@@ -56,6 +58,7 @@ const tc = translator(CODEV_CHAT_MESSAGES);
 const tm = translator(AGENT_MAP_MESSAGES);
 const ti = translator(CODEV_IMAGE_MESSAGES);
 const te = translator(CODEV_EFFORT_MESSAGES);
+const tat = translator(CODEV_MENTION_MESSAGES);
 
 /* ───── o que o compositor precisa do resto da app ───── */
 
@@ -98,6 +101,8 @@ export interface ComposerHost {
   ctxOn(): boolean;
   toggleCtx(): void;
   projectFiles(): string[];
+  /** ADR-0018 G1: what «@» lists besides files; `desktop`: only the app with a folder has them all. */
+  mentions?: { desktop(): boolean; list(kind: Exclude<MentionKind, "file">): Promise<MentionItem[]> };
   /** Fase 8: a chave de um ficheiro/pasta do workspace como caminho relativo (o arrastar do explorador). */
   shortPath?(key: string): string;
   palette(ph: string, items: Array<{ l: string; d?: string; run: () => void }>): void;
@@ -175,7 +180,12 @@ let host: ComposerHost | null = null;
 let attachments: Attachment[] = [];
 let queue: string[] = [];
 let planNext = false;
-let open: "" | "plus" | "slash" | "model" | "mode" = "";
+let open: "" | "plus" | "slash" | "model" | "mode" | "at" = "";
+/** «@»: a linha escolhida do menu, e o «@» que a pessoa fechou com Esc (não volta a abrir enquanto for o mesmo). */
+let atSel = 0;
+let atDismissed = -1;
+/** Uma lista que demora a chegar só abre se foi a última pedida. */
+let atSeq = 0;
 /** Microfone: parado, a gravar (whisper ou motor web) ou a transcrever. */
 let mic: "idle" | "rec" | "busy" = "idle";
 /** Os fornecedores cujos modelos se listam ao vivo, ao abrir a lista com ele activo. */
@@ -396,7 +406,7 @@ function popMarkup(): string {
         "Mencionar ficheiro do projecto",
         "O agente lê-o antes de responder",
         { ic: "at" },
-      )}${popItem("cc-ctx", "", "Incluir o ficheiro activo", "Contexto do editor", { ic: "file", check: host.ctxOn() })}${
+      )}${host.mentions ? popItem("cc-open", "at", tat("more"), tat("moreDesc"), { ic: "at" }) : ""}${popItem("cc-ctx", "", "Incluir o ficheiro activo", "Contexto do editor", { ic: "file", check: host.ctxOn() })}${
         host.webSearch && host.provider() === "claude"
           ? popItem("cc-web", "", "Pesquisa na web", "Nas conversas novas · US$ 0,01 por pesquisa", { ic: "globe", check: host.webSearch() })
           : ""
@@ -421,6 +431,13 @@ function popMarkup(): string {
       return `<div class="cc-menu"><input class="cc-filter" id="cc-filter" placeholder="Filtrar acções…" value="${esc(slashFilter)}" autocomplete="off"><div class="cc-list">${
         rows || '<div class="cc-empty">Nenhuma acção</div>'
       }</div></div>`;
+    }
+    case "at": {
+      const rows = atRows();
+      atSel = Math.min(atSel, Math.max(0, rows.length - 1));
+      return `<div class="cc-menu"><div class="cc-gh cc-title">${esc(tat("title"))}</div><div class="cc-list">${rows
+        .map((r, i) => popItem("cc-at", r.on, r.title, r.desc, { ic: r.on.startsWith("f:") ? "file" : "at", sel: i === atSel }))
+        .join("")}</div></div>`;
     }
     case "model":
       return modelCards();
@@ -454,6 +471,10 @@ function renderPop(): void {
 function toggle(kind: typeof open): void {
   open = open === kind ? "" : kind;
   if (open === "slash") slashSel = 0;
+  if (open === "at") {
+    atSel = 0;
+    input()?.focus();
+  }
   renderPop();
   // Ollama: a lista são os modelos instalados no servidor local; gateway: as rotas que a chave pode usar
   const prov = host?.provider() ?? "";
@@ -565,6 +586,74 @@ export function composerAsk(
   autosize();
   i.focus();
   if (send && i.value.trim()) submit();
+}
+
+/* ───── «@» (ADR-0018 G1) ───── */
+
+/** O «@…» à esquerda do cursor (nada sem as menções ligadas). */
+const atQuery = (): { at: number; q: string } | null => {
+  const i = input();
+  return host?.mentions && i ? mentionQuery(i.value, i.selectionStart ?? i.value.length) : null;
+};
+
+function atRows(): Array<{ on: string; title: string; desc: string }> {
+  const q = atQuery()?.q ?? "";
+  const kinds = filterKinds(q, (k) => tat(k)).map((k) => ({ on: k as string, title: tat(k), desc: tat(`${k}Desc`) }));
+  const files = filterFiles(host?.projectFiles() ?? [], q).map((p) => ({ on: `f:${p}`, title: p.slice(p.lastIndexOf("/") + 1), desc: p }));
+  return [...kinds, ...files];
+}
+
+/** Escolher no menu «@»: o que se escreveu sai da caixa; um ficheiro entra logo, um tipo abre a lista dele. */
+function pickAt(on: string): void {
+  const h = host;
+  const i = input();
+  if (!h || !i) return;
+  const q = atQuery();
+  if (q) {
+    i.value = i.value.slice(0, q.at) + i.value.slice(i.selectionStart ?? i.value.length);
+    i.setSelectionRange(q.at, q.at);
+    autosize();
+  }
+  close();
+  if (on.startsWith("f:")) {
+    addMention(on.slice(2));
+    i.focus();
+  } else if (on === "file") doAction("mention");
+  else if ((MENTION_KINDS as readonly string[]).includes(on)) void listMentions(on as Exclude<MentionKind, "file">);
+}
+
+async function listMentions(kind: Exclude<MentionKind, "file">): Promise<void> {
+  const h = host;
+  if (!h?.mentions) return;
+  const seq = ++atSeq;
+  const slow = setTimeout(() => h.toast(tat("loading")), 400);
+  try {
+    const items = await h.mentions.list(kind);
+    if (seq !== atSeq) return;
+    if (!items.length) return h.toast(tat(kind !== "symbol" && !h.mentions.desktop() ? "desktop" : `none_${kind}`));
+    const detail = (d: string): string => (kind !== "terminal" ? d : d === "selection" ? tat("selection") : tat("tail", { n: TERMINAL_LINES }));
+    h.palette(
+      tat(`pick_${kind}`),
+      items.map((m) => ({ l: m.label, d: detail(m.detail), run: () => void attachMention(m) })),
+    );
+  } catch (e) {
+    if (seq === atSeq) h.toast(tat("failed", { error: errText(e) }));
+  } finally {
+    clearTimeout(slow);
+  }
+}
+
+async function attachMention(m: MentionItem): Promise<void> {
+  try {
+    const s = await m.load();
+    if (!s) return host?.toast(tat("gone"));
+    if (!attachments.some((a) => a.kind === "snippet" && a.context === s.kind && a.name === s.name && a.content === s.text))
+      attachments.push({ id: "a" + ++attSeq, kind: "snippet", name: s.name, content: s.text, context: s.kind, size: s.text.length, ...(s.path ? { path: s.path } : {}) });
+    renderAttachments();
+    input()?.focus();
+  } catch (e) {
+    host?.toast(tat("failed", { error: errText(e) }));
+  }
 }
 
 function addMention(rel: string, dir = false): void {
@@ -932,6 +1021,7 @@ export function composerActions(): ActionTable {
       },
     },
     "cc-do": { on: "click", run: (e) => doAction(e.on) },
+    "cc-at": { on: "click", run: (e) => pickAt(e.on) },
     "cc-ctx": {
       on: "click",
       run: () => {
@@ -1018,6 +1108,23 @@ export function composerActions(): ActionTable {
 function onKey(ev: KeyboardEvent): void {
   const i = input();
   if (!host || !i) return;
+  // «@»: o menu fica por cima da caixa, que continua com o foco
+  if (open === "at" && !ev.isComposing) {
+    const rows = atRows();
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      atSel = (atSel + (ev.key === "ArrowDown" ? 1 : rows.length - 1)) % Math.max(1, rows.length);
+      renderPop();
+      el("cc-pop")?.querySelector(".cc-it.sel")?.scrollIntoView?.({ block: "nearest" });
+      return;
+    }
+    if ((ev.key === "Enter" || ev.key === "Tab") && !ev.shiftKey && rows[atSel]) {
+      ev.preventDefault();
+      pickAt(rows[atSel].on);
+      return;
+    }
+    if (ev.key === "Escape") atDismissed = atQuery()?.at ?? -1;
+  }
   if (ev.key === "Tab" && ev.shiftKey) {
     ev.preventDefault();
     setComposerMode(nextMode(currentMode()));
@@ -1056,7 +1163,16 @@ function onInput(): void {
     open = "slash";
     slashSel = 0;
     renderPop();
+    return;
   }
+  // «@» no início ou depois de um espaço: o menu das menções acompanha o que se escreve
+  const q = atQuery();
+  if (!q) atDismissed = -1;
+  if (q && q.at !== atDismissed && atRows().length) {
+    if (open !== "at") atSel = 0;
+    open = "at";
+    renderPop();
+  } else if (open === "at") close();
 }
 
 function onFilterKey(ev: KeyboardEvent): void {
