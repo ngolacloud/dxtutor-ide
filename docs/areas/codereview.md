@@ -62,3 +62,13 @@ o markup (`renderCreviewView`/`renderHoodView`) vive no resíduo de composição
   nunca a máquina sem contentor, a não ser por `DXTUTOR_SANDBOX_ENGINE=host`. Uma imagem em falta descarrega-se ANTES da
   corrida (`ensure_image`, até 15 min; a `rust:1-slim` tem ~1 GB), fora do tempo limite do programa. O `hoodReal` só corre
   essas partes com as imagens já cá: um auto-teste não descarrega nada.
+
+- **As threads no traço de execução (ADR-0018 G9c, 2026-12-23, `tutor_eval::timeline`):** cada passo leva a thread, o
+  relógio e o CPU dela (`Mark`); as faixas (`lanes`) dão a cada linha o tempo até ao passo seguinte DESSA thread. O Python
+  segue-as pelo `threading.settrace`; no Rust instrumentam-se as closures com bloco dadas a um `spawn`, que só mostram as
+  variáveis delas (referir uma de fora movia-a para dentro). «Parada» é medido (≥ 5 ms, a maior parte fora do CPU), nunca
+  adivinhado; o CPU por thread do Rust vem do `/proc/thread-self/schedstat`, por isso só existe no contentor ou no Linux.
+  Um programa que não acaba pára aos 10 s com o que já se viu (`STOP_S`, `__dxtutor_watch`), antes dos 15 s de quem o
+  corre. A pilha e «o que mudou» são os da thread do passo. GOTCHA: no Python um passo vem ANTES da linha dele; no Rust vem
+  depois, salvo numa expressão de cauda ou num desvio (`before`). Uma só thread: a vista não muda. Testes: `timeline.rs`,
+  os `trace_*` com `--ignored` (também com `DXTUTOR_SANDBOX_ENGINE=docker`) e o passo `traceThreads` do auto-teste.

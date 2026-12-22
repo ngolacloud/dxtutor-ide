@@ -337,6 +337,9 @@ struct TraceStepDto {
     depth: u32,
     locals: Vec<VarDto>,
     stdout_len: u32,
+    /// The thread it ran in (0 = the main one) and when, since the program started.
+    thread: u32,
+    t_us: u64,
 }
 
 /// A full step-through trace of a program's REAL execution (Python-Tutor style).
@@ -349,6 +352,8 @@ pub(crate) struct ExecutionTraceDto {
     notes: String,
     steps: Vec<TraceStepDto>,
     stdout: String,
+    /// One lane per thread: the lines it was on and for how long.
+    threads: Vec<tutor_eval::timeline::Lane>,
 }
 
 // ── Conversions ───────────────────────────────────────────────────────────────
@@ -620,9 +625,12 @@ pub(crate) fn execution_trace_dto(t: ExecutionTrace) -> ExecutionTraceDto {
                     })
                     .collect(),
                 stdout_len: s.stdout_len,
+                thread: s.mark.thread,
+                t_us: s.mark.t_us,
             })
             .collect(),
         stdout: t.stdout,
+        threads: t.threads,
     }
 }
 

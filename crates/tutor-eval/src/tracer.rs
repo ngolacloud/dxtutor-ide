@@ -35,6 +35,7 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 
 use crate::runner::{run_guarded, Rlimits};
+use crate::timeline::{lanes, Lane, Mark, ThreadSeen};
 
 /// O harness Python embebido no binário (fonte única da verdade do traço).
 const HARNESS: &str = include_str!("trace_harness.py");
@@ -81,6 +82,9 @@ pub struct TraceStep {
     pub locals: Vec<Var>,
     /// Comprimento, em caracteres, do stdout acumulado até este passo.
     pub stdout_len: u32,
+    /// A thread do passo e quando foi (o relógio e o CPU dela).
+    #[serde(default)]
+    pub mark: Mark,
 }
 
 /// O traço completo de uma execução. `supported = false` para linguagens sem
@@ -91,6 +95,8 @@ pub struct ExecutionTrace {
     pub notes: String,
     pub steps: Vec<TraceStep>,
     pub stdout: String,
+    /// As threads do programa, cada uma com as linhas em que esteve e quanto tempo.
+    pub threads: Vec<Lane>,
 }
 
 // ── Desserialização do JSON do harness ───────────────────────────────────────
@@ -103,6 +109,11 @@ struct HarnessOutput {
     error: Option<String>,
     #[serde(default)]
     truncated: Option<u32>,
+    #[serde(default)]
+    threads: Vec<ThreadSeen>,
+    /// O programa não acabava e o harness parou-o (µs desde o início).
+    #[serde(default)]
+    stopped_us: Option<u64>,
 }
 
 // ── API pública ──────────────────────────────────────────────────────────────
@@ -124,6 +135,7 @@ pub fn trace_execution(language: &str, code: &str) -> Result<ExecutionTrace> {
                 .to_string(),
             steps: Vec::new(),
             stdout: String::new(),
+            threads: Vec::new(),
         }),
         other => Ok(ExecutionTrace {
             supported: false,
@@ -133,6 +145,7 @@ pub fn trace_execution(language: &str, code: &str) -> Result<ExecutionTrace> {
             ),
             steps: Vec::new(),
             stdout: String::new(),
+            threads: Vec::new(),
         }),
     }
 }
@@ -179,6 +192,7 @@ pub fn trace_python(code: &str) -> Result<ExecutionTrace> {
             ),
             steps: Vec::new(),
             stdout: String::new(),
+            threads: Vec::new(),
         });
     }
 
@@ -241,6 +255,7 @@ fn parse_harness_output(stdout: &str, stderr: &str) -> ExecutionTrace {
             notes: note,
             steps: Vec::new(),
             stdout: String::new(),
+            threads: Vec::new(),
         };
     }
 
@@ -255,6 +270,7 @@ fn parse_harness_output(stdout: &str, stderr: &str) -> ExecutionTrace {
                 ),
                 steps: Vec::new(),
                 stdout: String::new(),
+                threads: Vec::new(),
             };
         }
     };
@@ -264,6 +280,15 @@ fn parse_harness_output(stdout: &str, stderr: &str) -> ExecutionTrace {
     if let Some(n) = parsed.truncated {
         notes.push_str(&format!("trace truncated at {n} steps"));
     }
+    if let Some(us) = parsed.stopped_us {
+        if !notes.is_empty() {
+            notes.push('\n');
+        }
+        notes.push_str(&format!(
+            "the program had not finished after {} s and was stopped",
+            us / 1_000_000
+        ));
+    }
     if let Some(err) = parsed.error {
         if !notes.is_empty() {
             notes.push('\n');
@@ -272,10 +297,14 @@ fn parse_harness_output(stdout: &str, stderr: &str) -> ExecutionTrace {
         notes.push_str(err.trim_end());
     }
 
+    // duas threads podem ter guardado os passos fora da ordem em que os mediram
+    let mut steps = parsed.steps;
+    steps.sort_by_key(|s| s.mark.t_us);
     ExecutionTrace {
         supported: true,
         notes,
-        steps: parsed.steps,
+        threads: lanes(&steps, &parsed.threads, parsed.stopped_us),
+        steps,
         stdout: parsed.stdout,
     }
 }
@@ -401,5 +430,66 @@ print(\"soma:\", resultado)
             "stdout devia conter 'soma: 3', obteve-se: {:?}",
             trace.stdout
         );
+    }
+
+    /// As threads do programa em faixas: quem esperou, em que linha, e quem não acabou. Corre no motor da máquina.
+    #[test]
+    #[ignore = "corre o python3 real; lento"]
+    fn trace_python_threads() {
+        let code = "\
+import threading, time
+
+lock = threading.Lock()
+
+def worker(ms):
+    with lock:
+        time.sleep(ms)
+
+ts = [threading.Thread(target=worker, args=(0.2,), name=f'w{i}') for i in range(2)]
+for t in ts:
+    t.start()
+for t in ts:
+    t.join()
+";
+        let trace = trace_python(code).unwrap();
+        assert_eq!(trace.notes, "");
+        let names: Vec<_> = trace.threads.iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(names, ["MainThread", "w0", "w1"]);
+        let waited = |lane: usize, line: u32| {
+            trace.threads[lane]
+                .spans
+                .iter()
+                .filter(|s| s.line == line && s.idle == Some(true))
+                .map(|s| s.to_us - s.from_us)
+                .sum::<u64>()
+        };
+        assert!(waited(1, 7) > 150_000, "w0 dorme: {:?}", trace.threads);
+        assert!(waited(2, 6) > 100_000, "w1 espera: {:?}", trace.threads);
+        assert!(waited(0, 13) > 150_000, "o join: {:?}", trace.threads);
+    }
+
+    #[test]
+    #[ignore = "corre o python3 real durante 10 s"]
+    fn trace_python_que_nao_acaba_fica_com_o_que_se_viu() {
+        let code = "\
+import threading, time
+a, b = threading.Lock(), threading.Lock()
+def one(x, y):
+    with x:
+        time.sleep(0.1)
+        with y:
+            pass
+t = threading.Thread(target=one, args=(a, b))
+u = threading.Thread(target=one, args=(b, a))
+t.start(); u.start()
+";
+        let trace = trace_python(code).unwrap();
+        assert!(trace.notes.contains("had not finished"), "{}", trace.notes);
+        let stuck: Vec<_> = trace
+            .threads
+            .iter()
+            .filter_map(|l| l.spans.last().filter(|s| s.unfinished).map(|s| s.line))
+            .collect();
+        assert_eq!(stuck, [6, 6], "{:?}", trace.threads);
     }
 }

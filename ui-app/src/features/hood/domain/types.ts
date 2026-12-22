@@ -30,5 +30,9 @@ export interface Measured {
 }
 
 export interface TraceVar { name: string; value: string; ty: string }
-export interface TraceStep { line: number; event: string; func: string; depth: number; locals: TraceVar[]; stdoutLen: number }
-export interface Trace { supported: boolean; notes: string; steps: TraceStep[]; stdout: string }
+export interface TraceStep { line: number; event: string; func: string; depth: number; locals: TraceVar[]; stdoutLen: number; thread: number; tUs: number }
+/** A stretch of a thread on a line. `idle`: most of it off the CPU (`null`: not measured, or too short to tell);
+ *  `unfinished`: the line had not finished when the trace was stopped; `count`: how many short ones are drawn as this. */
+export interface ThreadSpan { line: number; fromUs: number; toUs: number; idle: boolean | null; unfinished: boolean; step: number; count: number }
+export interface ThreadLane { id: number; name: string; spans: ThreadSpan[] }
+export interface Trace { supported: boolean; notes: string; steps: TraceStep[]; stdout: string; threads: ThreadLane[] }

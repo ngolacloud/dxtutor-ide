@@ -64,6 +64,7 @@ pub mod testbins;
 pub mod testnav;
 pub mod testrun;
 pub mod textdiff;
+pub mod timeline;
 pub mod tool_runner;
 pub mod tracer;
 

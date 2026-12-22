@@ -10,20 +10,32 @@ passos, pára e assinala a truncagem.
 
 Uso: ``python3 trace_harness.py <ficheiro-do-aluno>``
 
+As outras threads do programa também são seguidas (``threading.settrace``): cada
+passo diz a thread, o relógio e o tempo de CPU dela. Um programa que não acaba (duas threads à espera uma da outra) pára ao
+fim de ``STOP_S`` com o que já se viu.
+
 Emite para o **stdout real** (guardado antes de redireccionar) um único objecto
-JSON:  ``{"steps": [...], "stdout": "...", "error"?: "...", "truncated"?: N}``.
+JSON:  ``{"steps": [...], "threads": [...], "stdout": "...", "error"?: "...",
+"truncated"?: N, "stopped_us"?: N}``.
 O stdout do programa do aluno é capturado à parte (redirecção de ``sys.stdout``),
 nunca contaminando o JSON.
 """
 
 import io
 import json
+import os
 import sys
+import threading
+import time
 import traceback
 
 # Tecto de passos: ao exceder, abortamos a execução (excepção interna) e
 # assinalamos a truncagem, em vez de deixar um ciclo correr até ao timeout.
 MAX_STEPS = 2000
+
+# Quando se pára um programa que não acaba: antes do tempo limite de quem nos corre
+# (15 s, com o arranque do contentor), para o traço não se perder.
+STOP_S = 10
 
 # Comprimento máximo do repr de cada variável local.
 REPR_TRUNC = 80
@@ -62,11 +74,56 @@ def main():
         source = handle.read()
 
     steps = []
-    state = {"count": 0, "truncated": False}
+    state = {"count": 0, "truncated": False, "error": None}
 
     # Guardamos o stdout REAL antes de redireccionar: é por aqui que sai o JSON.
     real_stdout = sys.stdout
     captured = io.StringIO()
+
+    # Um número por thread: o ``get_ident`` repete-se depois de uma acabar.
+    here = threading.local()
+    threads = []
+    began = time.perf_counter_ns()
+
+    def mark():
+        """Agora, na thread que chama: o número dela, o relógio e o CPU que gastou."""
+        info = getattr(here, "info", None)
+        if info is None:
+            info = here.info = {
+                "id": len(threads),
+                "name": threading.current_thread().name,
+            }
+            threads.append(info)
+        return {
+            "thread": info["id"],
+            "t_us": (time.perf_counter_ns() - began) // 1000,
+            "cpu_us": time.thread_time_ns() // 1000,
+        }
+
+    out_lock = threading.Lock()
+
+    def emit(error=None, stopped_us=None):
+        """Escreve o JSON uma só vez: ou no fim do programa ou ao pará-lo."""
+        if not out_lock.acquire(blocking=False):
+            return
+        # as outras threads podem ainda estar a acrescentar passos
+        result = {
+            "steps": list(steps),
+            "threads": [dict(t) for t in list(threads)],
+            "stdout": captured.getvalue(),
+        }
+        if error is not None:
+            result["error"] = error
+        if state["truncated"]:
+            result["truncated"] = MAX_STEPS
+        if stopped_us is not None:
+            result["stopped_us"] = stopped_us
+        json.dump(result, real_stdout)
+        real_stdout.flush()
+
+    def stop():
+        emit(error=state["error"], stopped_us=(time.perf_counter_ns() - began) // 1000)
+        os._exit(0)
 
     def frame_depth(frame):
         """Profundidade = nº de frames-do-aluno acima deste (módulo = 0)."""
@@ -100,7 +157,9 @@ def main():
                 # propaga até ao exec); evita deixar um ciclo correr até ao
                 # timeout de parede.
                 raise _StepLimit()
+            now = mark()
             steps.append({
+                "mark": dict(now, before=event != "return"),
                 "line": frame.f_lineno,
                 "event": event,
                 "func": frame.f_code.co_name,
@@ -111,32 +170,43 @@ def main():
             state["count"] += 1
         return tracer
 
+    def thread_failed(args):
+        if not issubclass(args.exc_type, (_StepLimit, SystemExit)) and state["error"] is None:
+            name = args.thread.name if args.thread else "?"
+            text = traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback, limit=8)
+            state["error"] = "in thread " + name + ":\n" + "".join(text)
+
     namespace = {"__name__": "__main__", "__file__": student_file}
-    error = None
 
     old_stdout = sys.stdout
     sys.stdout = captured
+    mark()  # a thread principal é a número 0
+    watch = threading.Timer(STOP_S, stop)
+    watch.daemon = True
+    watch.start()
+    threading.excepthook = thread_failed
+    threading.settrace(tracer)
     sys.settrace(tracer)
     try:
         code_obj = compile(source, student_file, "exec")
         exec(code_obj, namespace)  # noqa: S102 - sandboxed no runner Rust
+        # o Python espera pelas threads que não são daemon antes de sair
+        for other in threading.enumerate():
+            if other is not threading.current_thread() and not other.daemon:
+                other.join()
     except _StepLimit:
         pass  # truncagem já assinalada em state
     except SystemExit:
         pass  # sys.exit() do aluno é um fim normal
     except BaseException:  # noqa: BLE001 - queremos a mensagem, não rebentar
-        error = traceback.format_exc(limit=8)
+        state["error"] = traceback.format_exc(limit=8)
     finally:
         sys.settrace(None)
+        threading.settrace(None)
         sys.stdout = old_stdout
 
-    result = {"steps": steps, "stdout": captured.getvalue()}
-    if error is not None:
-        result["error"] = error
-    if state["truncated"]:
-        result["truncated"] = MAX_STEPS
-
-    json.dump(result, real_stdout)
+    watch.cancel()
+    emit(error=state["error"])
 
 
 if __name__ == "__main__":

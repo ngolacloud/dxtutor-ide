@@ -41,6 +41,7 @@ use crate::runner::{
     configure_cargo_env, configure_probe_env, run_guarded, scaffold_bin, RunOutput, CARGO_TIMEOUT,
     PROBE_LIMITS,
 };
+use crate::timeline::{lanes, Mark, ThreadSeen};
 use crate::tracer::{ExecutionTrace, TraceStep, Var};
 
 /// Marcador de linha de traço no stderr do programa instrumentado. Distingue as
@@ -59,30 +60,88 @@ const TRACE_RUN_TIMEOUT: Duration = Duration::from_secs(15);
 /// `__dxtutor_`/`__Dxtutor` para não colidir com identificadores do aluno.
 const RUNTIME_PRELUDE: &str = r#"
 #[allow(unused)]
-use std::sync::atomic::{AtomicUsize, AtomicI32, Ordering as __DxtutorOrdering};
+use std::sync::atomic::{AtomicUsize, AtomicU32, Ordering as __DxtutorOrdering};
 
 static __DXTUTOR_STEPS: AtomicUsize = AtomicUsize::new(0);
-static __DXTUTOR_DEPTH: AtomicI32 = AtomicI32::new(0);
+static __DXTUTOR_THREADS: AtomicU32 = AtomicU32::new(0);
+static __DXTUTOR_BEGAN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+thread_local! {
+    static __DXTUTOR_DEPTH: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+    static __DXTUTOR_THREAD: u32 = __DXTUTOR_THREADS.fetch_add(1, __DxtutorOrdering::Relaxed);
+}
 const __DXTUTOR_MAX_STEPS: usize = 5000;
 
 struct __DxtutorDepthGuard;
 impl __DxtutorDepthGuard {
     #[allow(unused)]
     fn enter() -> Self {
-        __DXTUTOR_DEPTH.fetch_add(1, __DxtutorOrdering::Relaxed);
+        __DXTUTOR_DEPTH.with(|d| d.set(d.get() + 1));
         __DxtutorDepthGuard
     }
 }
 impl Drop for __DxtutorDepthGuard {
     fn drop(&mut self) {
-        __DXTUTOR_DEPTH.fetch_sub(1, __DxtutorOrdering::Relaxed);
+        __DXTUTOR_DEPTH.with(|d| d.set(d.get() - 1));
     }
 }
 
 #[allow(unused)]
 fn __dxtutor_depth() -> u32 {
-    let d = __DXTUTOR_DEPTH.load(__DxtutorOrdering::Relaxed);
+    let d = __DXTUTOR_DEPTH.with(|d| d.get());
     if d > 1 { (d - 1) as u32 } else { 0 }
+}
+
+// the thread, the clock and the CPU time of this thread (Linux keeps it in schedstat, in nanoseconds)
+#[allow(unused)]
+fn __dxtutor_mark(before: bool) -> String {
+    let t = __DXTUTOR_BEGAN.get_or_init(std::time::Instant::now).elapsed().as_micros();
+    let cpu = if cfg!(target_os = "linux") {
+        std::fs::read_to_string("/proc/thread-self/schedstat")
+            .ok()
+            .and_then(|s| s.split_whitespace().next().and_then(|n| n.parse::<u64>().ok()))
+            .map(|ns| (ns / 1000).to_string())
+    } else {
+        None
+    };
+    format!(
+        "{{\"thread\":{},\"t_us\":{},\"cpu_us\":{},\"before\":{}}}",
+        __DXTUTOR_THREAD.with(|t| *t), t, cpu.unwrap_or_else(|| String::from("null")), before
+    )
+}
+
+// the first and the last thing of `main` and of each closure given to a `spawn`
+struct __DxtutorThreadGuard;
+impl __DxtutorThreadGuard {
+    #[allow(unused)]
+    fn enter() -> Self {
+        __dxtutor_thread("start");
+        __DxtutorThreadGuard
+    }
+}
+impl Drop for __DxtutorThreadGuard {
+    fn drop(&mut self) { __dxtutor_thread("end"); }
+}
+// a program that does not end (two threads waiting for each other) is stopped before whoever runs it gives up
+#[allow(unused)]
+fn __dxtutor_watch() {
+    __DXTUTOR_BEGAN.get_or_init(std::time::Instant::now);
+    let _ = std::thread::Builder::new().spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(10));
+        __dxtutor_thread("stop");
+        std::process::exit(0);
+    });
+}
+#[allow(unused)]
+fn __dxtutor_thread(edge: &str) {
+    use std::io::Write;
+    let mark = __dxtutor_mark(false);
+    let id = __DXTUTOR_THREAD.with(|t| *t);
+    let mut name = String::new();
+    match std::thread::current().name() {
+        Some(n) => __dxtutor_json_escape(n, &mut name),
+        None => name = format!("thread {}", id),
+    }
+    let _ = writeln!(std::io::stderr(), "@@DXTRACE@@{{\"edge\":\"{}\",\"id\":{},\"name\":\"{}\",\"mark\":{}}}", edge, id, name, mark);
 }
 
 #[allow(unused)]
@@ -124,15 +183,18 @@ fn __dxtutor_json_escape(s: &str, out: &mut String) {
 }
 
 #[allow(unused)]
-fn __dxtutor_step(line: u32, func: &str, vars: Vec<(&'static str, String, String)>) {
+fn __dxtutor_step(line: u32, func: &str, before: bool, vars: Vec<(&'static str, String, String)>) {
     use std::io::Write;
+    let mark = __dxtutor_mark(before);
     let n = __DXTUTOR_STEPS.fetch_add(1, __DxtutorOrdering::Relaxed);
     if n == __DXTUTOR_MAX_STEPS {
         let _ = writeln!(std::io::stderr(), "@@DXTRACE@@{{\"trunc\":true}}");
         return;
     }
     if n > __DXTUTOR_MAX_STEPS { return; }
-    let mut s = String::from("@@DXTRACE@@{\"line\":");
+    let mut s = String::from("@@DXTRACE@@{\"mark\":");
+    s.push_str(&mark);
+    s.push_str(",\"line\":");
     s.push_str(&line.to_string());
     s.push_str(",\"func\":\"");
     __dxtutor_json_escape(func, &mut s);
@@ -243,13 +305,21 @@ fn build_instrumented(file: &syn::File, mode: Mode) -> String {
             syn::Item::Fn(f) => {
                 let func = f.sig.ident.to_string();
                 let params = collect_params(&f.sig.inputs);
+                spawned_closures(&mut f.block, &func, mode);
                 instrument_fn_body(&mut f.block, &func, &params, mode);
+                if func == "main" {
+                    guard_thread(&mut f.block);
+                    f.block
+                        .stmts
+                        .insert(0, syn::parse_quote! { __dxtutor_watch(); });
+                }
             }
             syn::Item::Impl(imp) => {
                 for ii in &mut imp.items {
                     if let syn::ImplItem::Fn(m) = ii {
                         let func = m.sig.ident.to_string();
                         let params = collect_params(&m.sig.inputs);
+                        spawned_closures(&mut m.block, &func, mode);
                         instrument_fn_body(&mut m.block, &func, &params, mode);
                     }
                 }
@@ -262,6 +332,64 @@ fn build_instrumented(file: &syn::File, mode: Mode) -> String {
     // instrumentado (já sem os seus atributos internos, que foram hasteados).
     let body = quote! { #file }.to_string();
     format!("{inner_block}{RUNTIME_PRELUDE}\n{body}\n")
+}
+
+/// Instrumenta o corpo das closures dadas a um `spawn` (`thread::spawn`, o de um `scope`, o do `Builder`): é o que as
+/// outras threads correm. Só vê os parâmetros e as variáveis da própria closure: referir uma de fora movia-a lá para
+/// dentro. As outras closures (as de um iterador) ficam como estão.
+fn spawned_closures(block: &mut syn::Block, func: &str, mode: Mode) {
+    use syn::visit_mut::{self, VisitMut};
+    struct Spawns<'a> {
+        func: &'a str,
+        mode: Mode,
+    }
+    impl Spawns<'_> {
+        fn instrument(&self, args: &mut syn::punctuated::Punctuated<syn::Expr, syn::Token![,]>) {
+            let Some(syn::Expr::Closure(c)) = args.first_mut() else {
+                return;
+            };
+            let params: Vec<syn::Ident> = c
+                .inputs
+                .iter()
+                .filter_map(|p| match p {
+                    syn::Pat::Ident(i) if i.subpat.is_none() => Some(i.ident.clone()),
+                    _ => None,
+                })
+                .collect();
+            if let syn::Expr::Block(b) = &mut *c.body {
+                let name = format!("{}::{{closure}}", self.func);
+                instrument_fn_body(&mut b.block, &name, &params, self.mode);
+                guard_thread(&mut b.block);
+            }
+        }
+    }
+    impl VisitMut for Spawns<'_> {
+        fn visit_expr_call_mut(&mut self, c: &mut syn::ExprCall) {
+            visit_mut::visit_expr_call_mut(self, c);
+            if let syn::Expr::Path(p) = &*c.func {
+                if p.path.segments.last().is_some_and(|s| s.ident == "spawn") {
+                    self.instrument(&mut c.args);
+                }
+            }
+        }
+        fn visit_expr_method_call_mut(&mut self, c: &mut syn::ExprMethodCall) {
+            visit_mut::visit_expr_method_call_mut(self, c);
+            if c.method == "spawn" {
+                self.instrument(&mut c.args);
+            }
+        }
+        // uma função declarada dentro desta tem o nome dela, e não é instrumentada
+        fn visit_item_mut(&mut self, _: &mut syn::Item) {}
+    }
+    Spawns { func, mode }.visit_block_mut(block);
+}
+
+/// Marca o princípio e o fim da thread que corre este bloco.
+fn guard_thread(body: &mut syn::Block) {
+    let guard: syn::Stmt = syn::parse_quote! {
+        let __dxtutor_thread_guard = __DxtutorThreadGuard::enter();
+    };
+    body.stmts.insert(0, guard);
 }
 
 /// Nomes de parâmetros simples (ignora `self` e padrões destruturados).
@@ -311,7 +439,7 @@ fn instrument_block(block: &mut syn::Block, func: &str, outer_scope: &[syn::Iden
         if is_divergent(&stmt) || (is_last && is_tail_expr(&stmt)) {
             // Traço ANTES (não quebra o valor de retorno nem gera código morto).
             if line > 0 {
-                out.push(trace_stmt(line, func, &scope, mode));
+                out.push(trace_stmt(line, func, true, &scope, mode));
             }
             out.push(stmt);
         } else {
@@ -322,7 +450,7 @@ fn instrument_block(block: &mut syn::Block, func: &str, outer_scope: &[syn::Iden
                 push_binding(&mut scope, id);
             }
             if line > 0 {
-                out.push(trace_stmt(line, func, &scope, mode));
+                out.push(trace_stmt(line, func, false, &scope, mode));
             }
         }
     }
@@ -435,7 +563,7 @@ fn stmt_line(stmt: &syn::Stmt) -> u32 {
 /// Constrói a instrução de traço para uma linha. Em [`Mode::Full`] empurra o
 /// valor (via autoref-specialization) e o tipo de cada variável em scope; em
 /// [`Mode::LinesOnly`] emite só o marcador de linha.
-fn trace_stmt(line: u32, func: &str, scope: &[syn::Ident], mode: Mode) -> syn::Stmt {
+fn trace_stmt(line: u32, func: &str, before: bool, scope: &[syn::Ident], mode: Mode) -> syn::Stmt {
     let pushes: Vec<proc_macro2::TokenStream> = if mode == Mode::Full {
         scope
             .iter()
@@ -462,7 +590,7 @@ fn trace_stmt(line: u32, func: &str, scope: &[syn::Ident], mode: Mode) -> syn::S
         {
             let mut __dxtutor_vars: Vec<(&'static str, String, String)> = Vec::new();
             #(#pushes)*
-            __dxtutor_step(#line_lit, #func_lit, __dxtutor_vars);
+            __dxtutor_step(#line_lit, #func_lit, #before, __dxtutor_vars);
         };
     }
 }
@@ -478,6 +606,9 @@ enum TraceOutcome {
 
 struct Traced {
     steps: Vec<TraceStep>,
+    threads: Vec<ThreadSeen>,
+    /// O programa não acabava e foi parado (µs desde o início).
+    stopped_us: Option<u64>,
     stdout: String,
     truncated: bool,
     /// Nota adicional de execução (timeout, erro em runtime), se houver.
@@ -525,7 +656,7 @@ fn compile_and_trace(src: &str) -> Result<TraceOutcome> {
     let r = run_guarded(run, root, "rtrace", TRACE_RUN_TIMEOUT, Some(PROBE_LIMITS))
         .with_context(|| format!("correr o binário instrumentado em {}", bin.display()))?;
 
-    let (steps, truncated) = parse_trace(&r.stderr);
+    let (steps, threads, truncated, stopped_us) = parse_trace(&r.stderr);
 
     let mut runtime_note = None;
     if r.timed_out {
@@ -544,6 +675,8 @@ fn compile_and_trace(src: &str) -> Result<TraceOutcome> {
 
     Ok(TraceOutcome::Traced(Traced {
         steps,
+        threads,
+        stopped_us,
         stdout: r.stdout,
         truncated,
         runtime_note,
@@ -587,7 +720,7 @@ fn compile_and_trace_container(src: &str) -> Result<TraceOutcome> {
     run.timeout = TRACE_RUN_TIMEOUT;
     let r = run_in_container(run)?;
 
-    let (steps, truncated) = parse_trace(&r.stderr);
+    let (steps, threads, truncated, stopped_us) = parse_trace(&r.stderr);
     let runtime_note = if !r.ok {
         let tail = non_sentinel_tail(&r.stderr, 600);
         Some(if tail.is_empty() {
@@ -601,6 +734,8 @@ fn compile_and_trace_container(src: &str) -> Result<TraceOutcome> {
 
     Ok(TraceOutcome::Traced(Traced {
         steps,
+        threads,
+        stopped_us,
         stdout: r.stdout,
         truncated,
         runtime_note,
@@ -610,10 +745,20 @@ fn compile_and_trace_container(src: &str) -> Result<TraceOutcome> {
 /// Uma linha de traço, tal como o programa instrumentado a emite.
 #[derive(Deserialize)]
 struct RawStep {
+    mark: Mark,
     line: u32,
     func: String,
     depth: u32,
     vars: Vec<RawVar>,
+}
+
+/// O princípio ou o fim de uma thread, ou (`stop`) o momento em que o programa foi parado.
+#[derive(Deserialize)]
+struct RawEdge {
+    edge: String,
+    id: u32,
+    name: String,
+    mark: Mark,
 }
 
 #[derive(Deserialize)]
@@ -624,9 +769,12 @@ struct RawVar {
 }
 
 /// Lê as linhas-sentinela do stderr e converte-as em [`TraceStep`]. Devolve também
-/// se o traço foi truncado pelo tecto de passos.
-fn parse_trace(stderr: &str) -> (Vec<TraceStep>, bool) {
+/// as threads que se viram e se o traço foi truncado pelo tecto de passos e quando o
+/// programa foi parado por não acabar.
+fn parse_trace(stderr: &str) -> (Vec<TraceStep>, Vec<ThreadSeen>, bool, Option<u64>) {
     let mut steps = Vec::new();
+    let mut threads: Vec<ThreadSeen> = Vec::new();
+    let mut stopped = None;
     let mut truncated = false;
     for line in stderr.lines() {
         let Some(payload) = line.strip_prefix(SENTINEL) else {
@@ -634,6 +782,21 @@ fn parse_trace(stderr: &str) -> (Vec<TraceStep>, bool) {
         };
         if payload.contains("\"trunc\":true") {
             truncated = true;
+            continue;
+        }
+        if let Ok(e) = serde_json::from_str::<RawEdge>(payload) {
+            if e.edge == "start" {
+                threads.push(ThreadSeen {
+                    id: e.id,
+                    name: e.name,
+                    start: Some(e.mark),
+                    end: None,
+                });
+            } else if e.edge == "stop" {
+                stopped = Some(e.mark.t_us);
+            } else if let Some(t) = threads.iter_mut().find(|t| t.id == e.id) {
+                t.end = Some(e.mark);
+            }
             continue;
         }
         let raw: RawStep = match serde_json::from_str(payload) {
@@ -656,9 +819,15 @@ fn parse_trace(stderr: &str) -> (Vec<TraceStep>, bool) {
                 .collect(),
             // Não interceptamos o stdout do aluno a meio da execução; honestamente 0.
             stdout_len: 0,
+            mark: raw.mark,
         });
     }
-    (steps, truncated)
+    steps.sort_by_key(|s| s.mark.t_us);
+    if truncated {
+        // o que correu depois do tecto não se viu: a última linha não ficou com esse tempo
+        threads.iter_mut().for_each(|t| t.end = None);
+    }
+    (steps, threads, truncated, stopped)
 }
 
 /// As últimas `max` bytes do stderr que NÃO são linhas-sentinela (o stderr real do
@@ -688,12 +857,19 @@ fn finish(t: Traced, degrade_note: Option<String>) -> ExecutionTrace {
     if t.truncated {
         push(&format!("trace truncated at {MAX_STEPS} steps"));
     }
+    if let Some(us) = t.stopped_us {
+        push(&format!(
+            "the program had not finished after {} s and was stopped",
+            us / 1_000_000
+        ));
+    }
     if let Some(n) = &t.runtime_note {
         push(n);
     }
     ExecutionTrace {
         supported: true,
         notes,
+        threads: lanes(&t.steps, &t.threads, t.stopped_us),
         steps: t.steps,
         stdout: t.stdout,
     }
@@ -729,6 +905,7 @@ fn run_only(code: &str, note: String) -> ExecutionTrace {
         notes,
         steps: Vec::new(),
         stdout,
+        threads: Vec::new(),
     }
 }
 
@@ -843,5 +1020,98 @@ fn main() {
             "stdout devia conter 'total = 6', obteve-se: {:?}",
             trace.stdout
         );
+    }
+
+    const THREADS: &str = "\
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+fn main() {
+    let total = Arc::new(Mutex::new(0));
+    let hs: Vec<_> = (0..2).map(|i| {
+        let total = Arc::clone(&total);
+        thread::spawn(move || {
+            let mut g = total.lock().unwrap();
+            thread::sleep(Duration::from_millis(200));
+            *g += i;
+        })
+    }).collect();
+    for h in hs {
+        h.join().unwrap();
+    }
+    println!(\"{}\", total.lock().unwrap());
+}
+";
+
+    /// Só as closures dadas a um `spawn` são instrumentadas, e não referem o que é de fora delas.
+    #[test]
+    fn so_as_closures_de_um_spawn() {
+        let file = syn::parse_file(THREADS).unwrap();
+        let src = build_instrumented(&file, Mode::LinesOnly);
+        assert!(src.contains("main::{closure}"));
+        let calls = src.matches("__DxtutorThreadGuard :: enter ()").count();
+        assert_eq!(calls, 2, "a main e a closure do spawn");
+        let file = syn::parse_file(
+            "fn main() { let s: i32 = (0..3).map(|i| { let k = i; k }).sum(); println!(\"{s}\"); }",
+        )
+        .unwrap();
+        assert!(!build_instrumented(&file, Mode::Full).contains("{closure}"));
+    }
+
+    #[test]
+    #[ignore = "compila e corre um cargo aninhado; lento"]
+    fn trace_rust_threads() {
+        let trace = trace_rust(THREADS).unwrap();
+        assert_eq!(trace.stdout.trim(), "1", "{}", trace.notes);
+        assert_eq!(trace.threads.len(), 3, "{:?}", trace.notes);
+        assert_eq!(trace.threads[0].name, "main");
+        // uma das duas espera pelo cadeado enquanto a outra dorme com ele
+        let on = |line: u32| -> Vec<u64> {
+            let mut v: Vec<u64> = trace.threads[1..]
+                .iter()
+                .map(|l| {
+                    l.spans
+                        .iter()
+                        .filter(|s| s.line == line)
+                        .map(|s| s.to_us - s.from_us)
+                        .sum()
+                })
+                .collect();
+            v.sort();
+            v
+        };
+        assert!(on(9)[1] > 150_000, "{:#?}", trace.threads);
+        assert!(on(10)[0] > 150_000, "{:#?}", trace.threads);
+        // o CPU por thread só existe no Linux (o contentor)
+        let idle = trace.threads[1..].iter().flat_map(|l| &l.spans);
+        let idle = idle.filter(|s| s.idle == Some(true)).count();
+        assert!(
+            idle >= 2 || !cfg!(target_os = "linux"),
+            "{:#?}",
+            trace.threads
+        );
+    }
+
+    #[test]
+    #[ignore = "compila um cargo aninhado e corre-o 10 s"]
+    fn trace_rust_que_nao_acaba_fica_com_o_que_se_viu() {
+        let code = "\
+use std::sync::mpsc;
+fn main() {
+    let (tx, rx) = mpsc::channel::<i32>();
+    let h = std::thread::spawn(move || {
+        let v = rx.recv();
+        println!(\"{v:?}\");
+    });
+    h.join().unwrap();
+    drop(tx);
+}
+";
+        let trace = trace_rust(code).unwrap();
+        assert!(trace.notes.contains("had not finished"), "{}", trace.notes);
+        assert!(trace
+            .threads
+            .iter()
+            .all(|l| l.spans.last().unwrap().unfinished));
     }
 }

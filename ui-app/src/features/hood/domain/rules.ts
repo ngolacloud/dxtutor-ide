@@ -3,7 +3,7 @@
    growth series, the call stack and the changed locals at a step of a real trace, the output up to a
    step, and a memory sparkline. PURE: no DOM, no window, no Tauri. */
 
-import type { Lang, LineCode, LineOps, TraceStep, TraceVar } from "./types";
+import type { Lang, LineCode, LineOps, ThreadLane, ThreadSpan, TraceStep, TraceVar } from "./types";
 
 export function langOf(path: string): Lang | null {
   if (/\.rs$/i.test(path)) return "rust";
@@ -33,11 +33,12 @@ export function parseSizes(text: string): number[] {
   return [...new Set(out)].sort((a, b) => a - b);
 }
 
-/** The call stack at step `i` (outermost first), from the trace's call/return events and depths. */
+/** The call stack at step `i` (outermost first) of the thread of that step, from the call/return events and depths. */
 export function stackAt(steps: TraceStep[], i: number): string[] {
   if (!steps[i]) return [];
   const stack: string[] = [];
   for (let k = 0; k <= i; k++) {
+    if (steps[k].thread !== steps[i].thread) continue;
     const d = Math.max(0, steps[k].depth);
     stack.length = d;
     stack[d] = steps[k].func;
@@ -45,18 +46,27 @@ export function stackAt(steps: TraceStep[], i: number): string[] {
   return stack.filter((f) => f !== undefined && f !== "");
 }
 
-/** The locals at step `i` whose value differs from the previous step of the same function. */
+/** The locals at step `i` whose value differs from the previous step of the same function in the same thread. */
 export function changedAt(steps: TraceStep[], i: number): Set<string> {
   const cur = steps[i];
   const out = new Set<string>();
   if (!cur) return out;
   let prev: TraceStep | undefined;
-  for (let k = i - 1; k >= 0; k--) if (steps[k].func === cur.func && steps[k].depth === cur.depth) { prev = steps[k]; break; }
+  for (let k = i - 1; k >= 0; k--) if (steps[k].thread === cur.thread && steps[k].func === cur.func && steps[k].depth === cur.depth) { prev = steps[k]; break; }
   if (!prev) return out;
   const before = new Map<string, TraceVar>(prev.locals.map((v) => [v.name, v]));
   for (const v of cur.locals) if (!before.has(v.name) || before.get(v.name)!.value !== v.value) out.add(v.name);
   return out;
 }
+
+/** How long the drawn lanes last, in µs (at least 1, to divide by). */
+export const lanesEnd = (lanes: ThreadLane[]): number => Math.max(1, ...lanes.flatMap((l) => l.spans.map((s) => s.toUs)));
+
+/** Where a thread is at a moment; `null` before it starts, after it ends, or between two tasks. */
+export const spanAt = (lane: ThreadLane, tUs: number): ThreadSpan | null => lane.spans.find((s) => s.fromUs <= tUs && tUs < s.toUs) ?? null;
+
+export type SpanState = "run" | "idle" | "stuck" | "unknown";
+export const spanState = (s: ThreadSpan): SpanState => (s.unfinished ? "stuck" : s.idle === null ? "unknown" : s.idle ? "idle" : "run");
 
 /** What the program had printed when it reached step `i`. */
 export const stdoutAt = (stdout: string, steps: TraceStep[], i: number): string => stdout.slice(0, steps[i] ? steps[i].stdoutLen : 0);

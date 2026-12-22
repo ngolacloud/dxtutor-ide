@@ -4,9 +4,28 @@
    data-action="tr-…" + data-on. No window. */
 
 import { esc } from "../../../core";
-import { changedAt, stackAt, stdoutAt } from "../domain/rules";
+import { changedAt, fmtMs, lanesEnd, spanAt, spanState, stackAt, stdoutAt } from "../domain/rules";
 import type { TraceState } from "../application/hood-service";
+import type { Trace, TraceStep } from "../domain/types";
 import type { T } from "./hood-view";
+
+/** The threads over time, only when the program has more than one: a lane each, a block per line it was on (a click goes
+ *  to its step), and where each one is at the moment of the step on screen. */
+function threadsCard(t: T, tr: Trace, st: TraceStep | undefined): string {
+  if (tr.threads.length < 2) return "";
+  const end = lanesEnd(tr.threads), pct = (us: number): string => ((us / end) * 100).toFixed(3);
+  const seen = new Set(tr.threads.flatMap((l) => l.spans.map(spanState)));
+  const lanes = tr.threads.map((l) => {
+    const now = st ? spanAt(l, st.tUs) : null;
+    const blocks = l.spans.map((s) => {
+      const k = spanState(s), what = [t("laneLine", { n: s.line }), fmtMs((s.toUs - s.fromUs) / 1000), t(`lane_${k}`), s.count > 1 ? t("laneMany", { n: s.count }) : ""].filter(Boolean).join(" · ");
+      return `<button class="tr-span ${k}" style="left:${pct(s.fromUs)}%;width:${pct(s.toUs - s.fromUs)}%" data-action="tr-step" data-on="${s.step}" title="${esc(what)}" aria-label="${esc(what)}"></button>`;
+    }).join("");
+    return `<span class="tr-name notr${st && l.id === st.thread ? " on" : ""}">${esc(l.name)}</span><span class="tr-at">${now ? esc(t("laneLine", { n: now.line })) : ""}</span><div class="tr-lane">${blocks}${st ? `<i class="tr-now" style="left:${pct(Math.min(st.tUs, end))}%"></i>` : ""}</div>`;
+  }).join("");
+  const legend = (["run", "idle", "stuck", "unknown"] as const).filter((k) => seen.has(k)).map((k) => `<span><i class="tr-key ${k}"></i>${t(`lane_${k}`)}</span>`).join("");
+  return `<div class="hd-card tr-threads"><div class="hd-ct">${t("threads")}<span class="hd-sp"></span><span class="notr">${fmtMs(end / 1000)}</span></div><div class="tr-lanes">${lanes}</div><div class="hd-meta tr-legend">${legend}</div><div class="hd-meta">${t("threadsNote")}</div></div>`;
+}
 
 export function renderTrace(t: T, s: TraceState | null, canAsk: boolean): string {
   if (!s) return `<div class="hd"><div class="sec-empty">${t("needFile")}</div></div>`;
@@ -24,5 +43,5 @@ export function renderTrace(t: T, s: TraceState | null, canAsk: boolean): string
       + `<div class="hd-card"><div class="hd-ct">${t("locals")}</div>${st.locals.length ? st.locals.map((v) => `<div class="hd-var${changed.has(v.name) ? " chg" : ""}"><span class="notr">${esc(v.name)}</span><i class="notr">${esc(v.ty)}</i><b class="notr">${esc(v.value)}</b></div>`).join("") : `<div class="sec-empty">${t("noLocals")}</div>`}</div>`
       + `<div class="hd-card"><div class="hd-ct">${t("output")}</div><pre class="hd-code notr">${esc(stdoutAt(tr.stdout, tr.steps, s.i)) || " "}</pre></div>`
     : "";
-  return `<div class="hd">${head}<div class="hd-meta">${t("realNote")}${tr.notes ? ` <span class="notr">${esc(tr.notes)}</span>` : ""}</div>${ctl}<div class="hd-cols"><div class="hd-col"><div class="hd-src notr">${src}</div></div><div class="hd-col">${side}</div></div></div>`;
+  return `<div class="hd">${head}<div class="hd-meta">${t("realNote")}${tr.notes ? ` <span class="notr">${esc(tr.notes)}</span>` : ""}</div>${ctl}${threadsCard(t, tr, st)}<div class="hd-cols"><div class="hd-col"><div class="hd-src notr">${src}</div></div><div class="hd-col">${side}</div></div></div>`;
 }
