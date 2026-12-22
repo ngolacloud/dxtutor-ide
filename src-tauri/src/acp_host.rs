@@ -1738,7 +1738,7 @@ for line in sys.stdin:
             &root,
             cmd,
             shown,
-            Wires { emit, log },
+            Wires::plain(emit, log),
             vec![],
         )
         .unwrap();
