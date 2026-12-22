@@ -1,0 +1,55 @@
+/* ADR-0020 L4 — o valor ao passar o rato: que expressão está debaixo dele. Só nomes e campos (`total`,
+   `self.order.head`, `p->x`), até ao nome apontado: nunca uma chamada, uma macro ou um caminho `a::b` — passar o rato
+   não pode correr código do programa. PURO: sem DOM, sem window, sem Tauri. */
+
+const WORD = /[A-Za-z0-9_]/;
+const KEYWORDS = new Set((
+  "as async await break case catch chan class const continue crate default defer delete do dyn else enum extern fallthrough false fn for func go goto if impl import in "
+  + "interface let loop map match mod move mut namespace new nil null nullptr package pub range ref return select sizeof static struct switch template throw trait true "
+  + "try type typedef typename union unsafe use using var void volatile where while"
+).split(" "));
+
+/** Dentro de um comentário de linha ou de um texto entre aspas? */
+function quiet(before: string): boolean {
+  let str = false;
+  for (let i = 0; i < before.length; i++) {
+    const c = before[i];
+    if (str) { if (c === "\\") i++; else if (c === '"') str = false; }
+    else if (c === '"') { if (!(before[i - 1] === "'" && (before[i + 1] === "'" || i === before.length - 1))) str = true; }
+    else if (c === "/" && before[i + 1] === "/") return true;
+  }
+  return str || /^\s*(\/\*|\*)/.test(before);
+}
+
+/** A expressão debaixo do carácter `offset` e os nomes que a compõem, ou `null`. */
+export function hoverExpression(text: string, offset: number): { expression: string; parts: string[] } | null {
+  const from = text.lastIndexOf("\n", offset - 1) + 1, nl = text.indexOf("\n", offset);
+  const line = text.slice(from, nl < 0 ? text.length : nl), at = offset - from;
+  if (!WORD.test(line[at] ?? "")) return null;
+  let a = at, b = at + 1;
+  while (a > 0 && WORD.test(line[a - 1]!)) a--;
+  while (b < line.length && WORD.test(line[b]!)) b++;
+  const after = line.slice(b);
+  if (/^\s*(\(|::|!\s*[([{])/.test(after) || /^::</.test(after)) return null;
+  const parts = [line.slice(a, b)];
+  let start = a;
+  for (;;) {
+    const sep = line.slice(0, start).match(/(\.|->)$/)?.[0];
+    if (!sep) break;
+    const end = start - sep.length;
+    let s = end;
+    while (s > 0 && WORD.test(line[s - 1]!)) s--;
+    if (s === end) return null; // `f().x`, `v[0].x`, `1..n`: the root is not a name
+    parts.unshift(line.slice(s, end));
+    start = s;
+  }
+  if (line.slice(0, start).endsWith("::") || parts.some((p) => /^\d/.test(p)) || KEYWORDS.has(parts[0]!) || quiet(line.slice(0, start))) return null;
+  return { expression: line.slice(start, b), parts };
+}
+
+/** O cartão: `nome: tipo = valor` e, por baixo, os primeiros campos. */
+export function hoverText(name: string, v: { type: string; value: string }, kids: Array<{ name: string; value: string }>, max = 8): string {
+  const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+  const head = `${name}${v.type ? `: ${v.type}` : ""}${v.value && v.value !== v.type ? ` = ${cut(v.value, 300)}` : ""}`;
+  return [head, ...kids.slice(0, max).map((k) => `  ${k.name} = ${cut(k.value, 120)}`), ...(kids.length > max ? [`  … +${kids.length - max}`] : [])].join("\n");
+}

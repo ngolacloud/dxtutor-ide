@@ -54,6 +54,8 @@ import { translator } from "../app/i18n";
 import { codevAsk } from "../app/codev-ask";
 import { parseBuildErrors, splitBuildMessage } from "./debug/domain/build-errors";
 import { inlineValues } from "../app/inline-values";
+import { hoverValue } from "../app/hover-value";
+import { editValue } from "./debug/ui/var-edit";
 import { isDesktop } from "../platform/tauri/core";
 import {
   breakpoints, currentTab, pane, goPane, openPath, paintEd, setPanelTab, panes, lsGet, lsSet, root, fsRoot, content, fsKeys, exec, paletteChoose, paletteAsk, kubeTarget, copyText,
@@ -287,6 +289,21 @@ inlineValues.set((path) => {
   return out;
 });
 
+/* ADR-0020 L4: the value of the name under the mouse, in the frame the pane shows */
+hoverValue.set(async (offset, text) => {
+  const t = currentTab();
+  const v = t && t.path && t.kind === "file" ? await engine.hoverValue(t.path, text, offset) : null;
+  return v ? [{ code: true, text: v.text }, { code: false, text: tX("hoverIn", { func: v.func }) }] : [];
+});
+/* ADR-0020 L4: change a value in its row (✎, or a double click on it) */
+function editVar(row: HTMLElement | null, path: string): void {
+  if (row) editValue(row, tX("setVarLabel", { name: row.querySelector(".k")?.textContent ?? "" }), (v) => { void engine.setVariable(path, v); }, () => refreshDbg());
+}
+document.addEventListener("dblclick", (e) => {
+  const row = (e.target as HTMLElement | null)?.closest?.<HTMLElement>("#pane-debug .dvx"), b = row?.querySelector('[data-action="dbg-set"]');
+  if (row && b) editVar(row, b.getAttribute("data-on") ?? "");
+});
+
 /* r23 F2: the exception card goes back under its line when the file view is drawn again */
 bus.on("editor:file-view", () => drawExceptionCard());
 bindConsoleKeys({ evaluate: (e) => { void engine.consoleEval(e); }, history: (d) => engine.consoleHistory(d) });
@@ -338,6 +355,7 @@ const ACTIONS: ActionTable = {
   "dbg-data": { on: "click", run: (e) => { const i = e.on.indexOf("|"); void engine.addDataBreakpoint(+e.on.slice(0, i), e.on.slice(i + 1)); } },
   "dbg-data-del": { on: "click", run: (e) => { void engine.removeDataBreakpoint(e.on); } },
   "dbg-mem": { on: "click", run: (e) => { void engine.viewMemory(e.on); } },
+  "dbg-set": { on: "click", run: (e) => editVar(e.el.closest<HTMLElement>(".dvx"), e.on) },
   "dbg-mem-close": { on: "click", run: () => engine.closeMemory() },
   "dbg-group": { on: "click", run: (e) => { void engine.toggleGroup(e.on); } },
   "dbg-exc-close": { on: "click", run: () => renderExceptionCard(null, 0) },

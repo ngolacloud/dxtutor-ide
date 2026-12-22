@@ -102,6 +102,7 @@ export function memoryBlock(t: TX, m: { name: string; address: string; bytes: nu
 export function varActions(t: TX, caps: SessionCaps | null | undefined, v: { name: string; reference: number; path: string; memoryReference?: string | null }, replay = false): string {
   const out: string[] = [];
   if (replay) out.push(`<button class="dvw-a" title="${esc(t("origin"))}" data-action="dbg-origin" data-on="${esc(v.path)}">↶</button>`);
+  if (caps?.setVariable && !replay && v.reference === 0) out.push(`<button class="dvw-a" title="${esc(t("setVar"))}" data-action="dbg-set" data-on="${esc(v.path)}">✎</button>`);
   if (caps?.dataBreakpoints) out.push(`<button class="dvw-a" title="${esc(t("breakOnWrite"))}" data-action="dbg-data" data-on="${esc(v.reference + "|" + v.name)}">⦿</button>`);
   if (caps?.readMemory && v.memoryReference) out.push(`<button class="dvw-a" title="${esc(t("viewMemory"))}" data-action="dbg-mem" data-on="${esc(v.path)}">▦</button>`);
   return out.join("");

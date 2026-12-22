@@ -11,6 +11,8 @@
    o que instalar); nada é simulado. Uma operação de cada vez (o gdb é sequencial). */
 
 import { makeAgentDriver } from "./agent-driver";
+import { launchedBy } from "../domain/agent-runs";
+import { hoverExpression, hoverText } from "../domain/hover";
 import { bpKey, bpLine, bpPath } from "../domain/breakpoints";
 import { cargoTargets, fsKeyFor, relOf, type Session, type Stop } from "../domain/session";
 import { bpActive, isPlain, sessionMarkdown, specsFor, type BpMeta, type VarNode, type Watch } from "../domain/dap";
@@ -145,14 +147,17 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
       const label = await picker.choose(copy("whichProgram"), ts.map((x) => x.label));
       t = ts.find((x) => x.label === label);
     }
-    if (!t) return null;
-    if (t.build && dbg.build) {
-      const cmd = t.build.join(" ");
-      store.setMessage(copy("building", { cmd })); view.refresh();
-      const b = await dbg.build(root, t.id);
-      if (!b.ok) { store.setMessage(copy("buildFailedCmd", { cmd, out: b.out.slice(-2000) })); return null; }
-    }
-    return t.program;
+    return t && (await buildTarget(root, t)) ? t.program : null;
+  }
+
+  /** Builds a target (when it has a build); `false`: it failed, and the pane says why. */
+  async function buildTarget(root: string, t: DebugTarget): Promise<boolean> {
+    if (!t.build || !dbg.build) return true;
+    const cmd = t.build.join(" ");
+    store.setMessage(copy("building", { cmd })); view.refresh();
+    const b = await dbg.build(root, t.id);
+    if (!b.ok) { store.setMessage(copy("buildFailedCmd", { cmd, out: b.out.slice(-2000) })); view.refresh(); }
+    return b.ok;
   }
 
   /** Depois de cada paragem: o programa saiu, ou mostra onde parou com as variáveis e a pilha. */
@@ -575,7 +580,31 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     store.setSession(null);
     const root = workspace.root();
     if (!root) return;
-    await guarded(() => launchSession(s.program, s.args ?? [], s.cwd ?? root, !!s.panicOnStart));
+    /* it was running: the operation in flight ends with the session it was waiting for */
+    for (let i = 0; busy && i < 150; i++) await new Promise((r) => setTimeout(r, 20));
+    await guarded(async () => {
+      const program = await rebuilt(s, root);
+      if (program) await launchSession(program, s.args ?? [], s.cwd ?? root, !!s.panicOnStart);
+    });
+  }
+
+  /** ADR-0020 L4: Restart runs the code as it is now — the test's binaries or the target are built again first. The
+   *  program to launch, or `null` (it does not build, or the test is gone: the pane says so). What the IDE does not
+   *  know how to build (a path given by hand) is launched as it is. */
+  async function rebuilt(s: Session, root: string): Promise<string | null> {
+    const targets = dbg.targets ? await dbg.targets(root).catch(() => [] as DebugTarget[]) : [];
+    const how = launchedBy(s, targets, root);
+    if (how?.test && dbg.testTargets) {
+      store.setMessage(say("buildingTests")); view.refresh();
+      let picks: TestPick[];
+      try { picks = testPicks(await dbg.testTargets(root)).filter((p) => p.name === how.test); }
+      catch (e) { store.setMessage(e instanceof Error ? e.message : String(e)); view.refresh(); return null; }
+      const pick = picks.find((p) => p.binary.executable === s.program) ?? picks.find((p) => (p.binary.cwd || root) === s.cwd);
+      if (!pick) { store.setMessage(say("restartTestGone", { test: how.test })); view.refresh(); return null; }
+      return pick.binary.executable;
+    }
+    const t = targets.find((x) => x.id === how?.target);
+    return t && !(await buildTarget(root, t)) ? null : s.program;
   }
 
   async function runToCursor(path: string, line: number): Promise<void> {
@@ -804,6 +833,44 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     } catch (e) { notifier.toast(e instanceof Error ? e.message : String(e)); }
     view.refresh();
   }
+  /* ───── ADR-0020 L4: change a variable; the value under the mouse ───── */
+
+  async function setVariable(path: string, value: string): Promise<void> {
+    const s = needStopped();
+    if (!s) return;
+    const hit = nodeByPath(s, path), level = s.frame ?? 0;
+    if (!hit || hit.parent == null || !s.caps?.setVariable || !dbg.setVariable || s.replay) { notifier.toast(say("noSetVar")); view.refresh(); return; }
+    if (busy) { view.refresh(); return; }
+    busy = true;
+    try {
+      await dbg.setVariable(s.id, hit.parent, hit.node.name, value);
+      /* everything that shows values reads them again: the tree, the watches, the inline values, the summary */
+      const locals = level === 0 ? await dbg.locals(s.id).catch(() => s.locals) : s.locals;
+      const cur = store.session();
+      if (cur && cur.id === s.id) { store.setSession({ ...cur, locals }); await loadFrame(s.id, level); }
+    } catch (e) { notifier.toast(say("setVarFailed", { name: hit.node.name, error: e instanceof Error ? e.message : String(e) })); }
+    finally { busy = false; }
+    view.refresh();
+  }
+
+  async function hoverValue(path: string, text: string, offset: number): Promise<{ text: string; func: string } | null> {
+    const s = stopped(), level = s?.frame ?? 0, f = s?.stack[level];
+    if (!s || !f || !isDap(s) || !dbg.evaluate || busy || fsKeyFor(f.file, workspace.root() || "", workspace.fsRoot()) !== path) return null;
+    const at = hoverExpression(text, offset);
+    if (!at) return null;
+    const kidsOf = (n: VarNode): Promise<VarNode[]> => (n.reference > 0 && dbg.variables ? dbg.variables(s.id, level, n.reference).catch(() => []) : Promise.resolve([]));
+    let node: VarNode | null = await dbg.evaluate(s.id, at.expression, level, "hover").catch(() => null);
+    if (!node && at.parts.length > 1) {
+      /* a field through a reference (`self.order`): the adapter wants `->`; the tree follows it by name */
+      node = await dbg.evaluate(s.id, at.parts[0]!, level, "hover").catch(() => null);
+      for (const name of at.parts.slice(1)) node = node ? (await kidsOf(node)).find((k) => k.name === name) ?? null : null;
+    }
+    if (!node) return null;
+    const kids = await kidsOf(node), now = stopped();
+    if (!now || now.id !== s.id || now.stop !== s.stop) return null; // it went on meanwhile
+    return { text: hoverText(at.expression, node, kids), func: f.func };
+  }
+
   function closeMemory(): void { const s = store.session(); if (s) store.setSession({ ...s, memory: null }); view.refresh(); }
 
   async function setTrigger(key: string, trigger: string | null): Promise<void> {
@@ -885,7 +952,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     startDebug, dbgContinue, dbgStep, dbgStop, toggleBp,
     dbgStepOut, dbgPause, toggleVar, selectFrame, selectThread, addWatch, removeWatch, setStopOnPanic, editBreakpoint, removeBreakpoint, loadKept, askCodev, snapshot, attach,
     restart, runToCursor, restartFrame, stepBack, reverseContinue, consoleEval, consoleHistory, consoleClear, debugTest, setExceptionFilter,
-    addDataBreakpoint, removeDataBreakpoint, viewMemory, closeMemory, setTrigger, setGroup, toggleGroup, toggleJmc, openLibFrames, askPanic, investigate, copyPanic, host,
+    addDataBreakpoint, removeDataBreakpoint, viewMemory, setVariable, hoverValue, closeMemory, setTrigger, setGroup, toggleGroup, toggleJmc, openLibFrames, askPanic, investigate, copyPanic, host,
     recordTest, replayThisRun, travelTo, travelStart, originOf, changesOf,
     extra: () => ({ watches, output, stopOnPanic: stopOnPanic || (panicThisSession && !!store.session()), expanded, host: hostCaps, console: consoleLines, groupsOff, jmc, libOpen, exceptionFilters: excFilters }),
   };

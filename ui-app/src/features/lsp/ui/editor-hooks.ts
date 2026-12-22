@@ -16,6 +16,8 @@ import { closePopup, showActionMenu, showReferences, showRenameBox } from "./pop
 
 export interface EditorHooksDeps {
   hoverAt(offset: number): Promise<HoverBlock[]>;
+  /** ADR-0020 L4: with the program stopped, what the name there is worth (shown first, without waiting for the server) */
+  valueAt?(offset: number, text: string): Promise<HoverBlock[]>;
   definitionAt(offset: number): Promise<void>;
   referencesAt(offset: number): Promise<Reference[] | null>;
   prepareRenameAt(offset: number): Promise<RenameTarget | null>;
@@ -103,9 +105,12 @@ export function bindEditorHooks(d: EditorHooksDeps): void {
       const r = ta.getBoundingClientRect();
       const offset = offsetAtPoint(ta.value, x - r.left, y - r.top, metricsOf(ta));
       if (offset == null) return;
-      void d.hoverAt(offset).then((blocks) => {
-        if (mine === seq && blocks.length) showHover(blocks, x, y);
-      });
+      let value: HoverBlock[] = [], info: HoverBlock[] = [];
+      const draw = (): void => {
+        if (mine === seq && value.length + info.length) showHover([...value, ...info], x, y);
+      };
+      void d.valueAt?.(offset, ta.value).then((b) => { value = b; if (b.length) draw(); });
+      void d.hoverAt(offset).then((b) => { info = b; if (b.length) draw(); });
     }, HOVER_DELAY_MS);
   };
   const onLeave = (e: MouseEvent): void => {

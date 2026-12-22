@@ -43,7 +43,9 @@ export interface DebugPort {
   stopOnPanic?(id: string, on: boolean): Promise<boolean>;
   threads?(id: string): Promise<DapThread[]>;
   variables?(id: string, frame: number, reference?: number): Promise<VarNode[]>;
-  evaluate?(id: string, expression: string, frame: number, context?: "watch" | "repl"): Promise<VarNode>;
+  evaluate?(id: string, expression: string, frame: number, context?: "watch" | "repl" | "hover"): Promise<VarNode>;
+  /** ADR-0020 L4: changes the variable `name` of the scope or variable `reference`; the value it has now */
+  setVariable?(id: string, reference: number, name: string, value: string): Promise<string>;
   /* ── r23 F2 ── */
   runTo?(id: string, file: string, line: number): Promise<Stop>;
   restartFrame?(id: string, frame: number): Promise<Stop>;
@@ -233,6 +235,10 @@ export interface DebugEngine {
   addDataBreakpoint(reference: number, name: string): Promise<void>;
   removeDataBreakpoint(dataId: string): Promise<void>;
   viewMemory(path: string): Promise<void>;
+  /** ADR-0020 L4: changes a variable (by its path) of the stopped program */
+  setVariable(path: string, value: string): Promise<void>;
+  /** ADR-0020 L4: what the name at `offset` of the editor's `text` (the file `path`) is worth in the selected frame */
+  hoverValue(path: string, text: string, offset: number): Promise<{ text: string; func: string } | null>;
   closeMemory(): void;
   setTrigger(key: string, trigger: string | null): Promise<void>;
   setGroup(key: string, group: string | null): Promise<void>;
