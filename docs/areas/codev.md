@@ -27,6 +27,12 @@ caminho). **W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`):** o mesmo para `run_t
 validação do Auto corre na sandbox da sessão e repõe o que os testes escreveram (`Check.restored`). Ferramenta nova
 que corre um processo no projecto = `writes_by_process() -> true`. Testes: `cargo test -p tutor-agent bash_review
 run_checks --test hunks_loop --test flow --test tools`.
+**Vários blocos de uma alteração (2026-12-22):** a alteração só vai para o agente quando todos os blocos estão
+decididos. Dois blocos nas mesmas linhas não se desenham os dois: ganha o que ainda espera por decisão (antes ganhava o
+já decidido, e o «Próximo bloco» não tinha para onde ir — a alteração ficava presa). O `next` vai ao primeiro bloco por
+decidir que o editor consegue desenhar e devolve `false` quando nenhum consegue (as linhas antigas já não estão no
+ficheiro): a barra avisa e oferece «Aceitar/Rejeitar o resto» (`decideRest`, só os por decidir). Testes:
+`tests/codev.hunk-overlay.test.ts`, `tests/codev.hunk-review.test.ts`.
 
 ### A especificação antes do código (E2, conjunto 20, `tutor_board::project::spec`)
 

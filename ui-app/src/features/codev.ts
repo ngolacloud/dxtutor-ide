@@ -45,6 +45,7 @@ import { currentLocale, translator } from "../app/i18n";
 import { CODEV_ENGINE_MESSAGES } from "./codev/application/messages";
 import { CODEV_CHAT_MESSAGES } from "./codev/ui/chat-messages";
 import { CODEV_SETTINGS_MESSAGES } from "./codev/ui/settings-messages";
+import { HUNK_BAR_MESSAGES } from "./codev/ui/hunk-bar-messages";
 import { backlogCommand } from "./codev/domain/backlog";
 import { debugCommand } from "./codev/domain/debug";
 import { pricingCommand } from "./codev/domain/pricing-command";
@@ -77,6 +78,7 @@ import type { ChatMessage } from "../app/store/agent";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
 const ts = translator(CODEV_SETTINGS_MESSAGES);
+const tHunkBar = translator(HUNK_BAR_MESSAGES);
 
 /* ───── dados de config/estado do Co-Dev: exportados; o config e a ponte (avaliam antes) lêem-nos pelo registo (U7j) ───── */
 export const ROLE: Record<string, string> = { plan: 'Planeador', code: 'Programador', review: 'Revisor', judge: 'Juiz', local: 'Privado / offline' };
@@ -420,7 +422,9 @@ const ACTIONS: ActionTable = {
   /* a change with several blocks: all at once (data-on = the call), or the next one still to decide (data-on = a hunk) */
   "hunk-accept-all": { on: "click", run: (e) => hunkReview.decideAll(e.on, true) },
   "hunk-reject-all": { on: "click", run: (e) => hunkReview.decideAll(e.on, false) },
-  "hunk-next": { on: "click", run: (e) => hunkReview.next(e.on) },
+  "hunk-next": { on: "click", run: (e) => { if (!hunkReview.next(e.on)) bridge.toast(tHunkBar("nextGone")); } },
+  "hunk-accept-rest": { on: "click", run: (e) => hunkReview.decideRest(e.on, true) },
+  "hunk-reject-rest": { on: "click", run: (e) => hunkReview.decideRest(e.on, false) },
   /* RF-A03/A04: the architect's override (data-on = the hunk; the review is its call's) */
   "hunk-override": { on: "click", run: (e) => { const h = hunkReview.state().hunks.find((x) => x.id === e.on); if (h) void hunkReview.override(h.call); } },
   "hunk-pause": { on: "click", run: () => hunkReview.togglePause() },

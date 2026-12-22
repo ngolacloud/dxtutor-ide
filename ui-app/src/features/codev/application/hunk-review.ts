@@ -241,16 +241,34 @@ export function makeHunkReview(deps: HunkReviewDeps) {
     else next(id);
   }
 
-  /** Takes the human to the first block of `id`'s review still waiting for a choice: its file, at its lines. */
-  function next(id: string): void {
+  /** Takes the human to the first block of `id`'s review still waiting for a choice that the editor can draw: its
+   *  file, at its lines. False when none of them can be drawn (its old lines are no longer in the file): the caller
+   *  says so and offers to decide the rest at once — before, «Next block» did nothing (2026-12-22). */
+  function next(id: string): boolean {
     const s = sessionOfHunk(id);
-    const h = s ? undecided(overlay(s), id)[0] : undefined;
-    if (!h) return;
-    const isNew = creating(h.path);
-    if (deps.editor.current() !== h.path) (isNew ? deps.editor.openNew : deps.editor.open)(h.path);
-    const v = isNew ? view(h.path, "") : viewOf(h.path);
-    const b = v?.blocks.find((x) => x.hunk === h.id);
-    if (b) deps.editor.reveal(b.from);
+    for (const h of s ? undecided(overlay(s), id) : []) {
+      const isNew = creating(h.path);
+      const v = isNew ? view(h.path, "") : viewOf(h.path);
+      const b = v?.blocks.find((x) => x.hunk === h.id);
+      if (!b) continue;
+      if (deps.editor.current() !== h.path) (isNew ? deps.editor.openNew : deps.editor.open)(h.path);
+      deps.editor.reveal(b.from);
+      return true;
+    }
+    return false;
+  }
+
+  /** Decides every block of `id`'s review still waiting for a choice, and sends the change (the ones already decided
+   *  keep their choice). */
+  function decideRest(id: string, accept: boolean): void {
+    const s = sessionOfHunk(id);
+    if (!s) return;
+    if (accept && refuseBlocked(id)) return;
+    let st = overlay(s);
+    for (const h of undecided(st, id)) st = choose(st, h.id, accept ? "accept" : "reject");
+    set(s, st);
+    const r = completeReview(overlay(s), id);
+    if (r) void send(r.call);
   }
 
   function decideAll(call: string, accept: boolean): void {
@@ -294,6 +312,7 @@ export function makeHunkReview(deps: HunkReviewDeps) {
     decide,
     decideAll,
     next,
+    decideRest,
     override,
     togglePause(): void {
       const paused = !state.paused;
