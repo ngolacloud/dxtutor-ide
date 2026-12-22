@@ -3561,3 +3561,33 @@ fn a_turn_that_changed_files_ends_with_its_diff() {
     assert!(turn_file(&id, cp, tree, "/etc/passwd").is_err());
     assert!(turn_file("nenhuma", cp, tree, "a.txt").is_err());
 }
+
+#[test]
+fn a_turn_the_model_ended_without_a_word_is_one_the_harness_closes() {
+    use super::turn::wrote_text;
+    use tutor_agent::Role;
+    let msg = |role: Role, content: Vec<serde_json::Value>| Message { role, content };
+    let tool = serde_json::json!({"type": "tool_use", "id": "t", "name": "read", "input": {}});
+    let result = serde_json::json!({"type": "tool_result", "tool_use_id": "t", "content": "x"});
+    let t = vec![
+        msg(
+            Role::User,
+            vec![serde_json::json!({"type": "text", "text": "sim quero"})],
+        ),
+        msg(Role::Assistant, vec![tool]),
+        msg(Role::User, vec![result]),
+        msg(Role::Assistant, vec![]),
+    ];
+    assert!(!wrote_text(&t));
+    // blank text is no answer; a word anywhere in the turn is
+    assert!(!wrote_text(&[msg(
+        Role::Assistant,
+        vec![serde_json::json!({"type": "text", "text": "  "})]
+    )]));
+    assert!(wrote_text(&[msg(
+        Role::Assistant,
+        vec![serde_json::json!({"type": "text", "text": "Feito."})]
+    )]));
+    // the person's words are not the model's
+    assert!(!wrote_text(&t[..1]));
+}

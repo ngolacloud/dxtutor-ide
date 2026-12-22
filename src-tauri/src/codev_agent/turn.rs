@@ -615,6 +615,32 @@ pub fn send_with_images(
             .agent
             .run_turn(&mut t, None, &mut on_loop_event, &mut approve),
     };
+    // a turn the model ended without a word (a small model often does): the harness closes it with a sentence from
+    // what the turn did. The transcript is never edited: the next turn gets it as a note, so the model knows what the
+    // person read
+    let msgs = t.messages();
+    if matches!(&r, Ok(TurnOutcome::Done { .. }))
+        && !wrote_text(&msgs[turn_start.get().min(msgs.len())..])
+    {
+        let todos = s.flow.todos.lock().unwrap().clone();
+        let line = turn_log
+            .borrow()
+            .as_ref()
+            .map(|l| l.closing(&todos, s.lang != ReplyLang::En))
+            .unwrap_or_default();
+        if !line.is_empty() {
+            s.notes.lock().unwrap().push(format!(
+                "In the previous turn you ended without a written answer; the IDE told the person: «{line}» \
+                 Answer in words this time: what you did, and the person's decision if one is needed."
+            ));
+            emit(AgentEvent::Stream {
+                event: tutor_agent::StreamEvent::TextDelta {
+                    index: 0,
+                    text: line,
+                },
+            });
+        }
+    }
     if let Some(log) = s.log.lock().unwrap().as_mut() {
         let _ = log.sync(&t); // append-only: só as mensagens novas
     }
@@ -679,4 +705,12 @@ pub fn send_with_images(
         AgentError::Provider(p) if openai::is_tools_unsupported(p) => format!("{NO_TOOLS_MARK}{e}"),
         _ => e.to_string(),
     })
+}
+
+/// Did the model write any text in `msgs` (one turn's messages)?
+pub(super) fn wrote_text(msgs: &[Message]) -> bool {
+    msgs.iter()
+        .filter(|m| m.role == tutor_agent::Role::Assistant)
+        .flat_map(|m| m.content.iter())
+        .any(|b| b["type"] == "text" && b["text"].as_str().is_some_and(|t| !t.trim().is_empty()))
 }

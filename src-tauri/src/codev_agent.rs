@@ -396,6 +396,8 @@ struct Session {
     opened: u64,
     /// The toolset the session runs with (saved in its meta).
     toolset: u32,
+    /// The language Co-Dev answers in (the session's): what the harness itself says in the chat uses it.
+    lang: ReplyLang,
     /// E4: never guided ([`StartSpec::unguided`]).
     unguided: bool,
     /// E4: what `work.bind` tied the conversation to, once the person approved it (a trivial change only for the
@@ -956,6 +958,7 @@ pub fn start(
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0),
         toolset: meta.toolset,
+        lang: meta.lang(),
         unguided: spec.unguided,
         bound: Mutex::new(None),
     };
