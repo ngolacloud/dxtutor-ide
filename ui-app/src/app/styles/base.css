@@ -17,13 +17,13 @@
   svg.ico .fill{fill:currentColor;stroke:none}
 
   /* search / scm panes */
-  .field{margin:8px 10px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:6px 9px;color:var(--fg-muted);font-size:var(--fs-base);display:flex;align-items:center;gap:7px}
+  .field{margin:8px var(--gut);background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:6px 9px;color:var(--fg-muted);font-size:var(--fs-base);display:flex;align-items:center;gap:7px}
   .field.focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
-  .btn-blue{display:block;width:calc(100% - 20px);margin:8px 10px;background:var(--accent);color:#fff;border-radius:var(--r-ctl);padding:7px;font-size:var(--fs-base);font-weight:500;text-align:center}
+  .btn-blue{display:block;width:calc(100% - 2*var(--gut));margin:8px var(--gut);background:var(--accent);color:#fff;border-radius:var(--r-ctl);padding:7px;font-size:var(--fs-base);font-weight:500;text-align:center}
   .btn-blue:hover{filter:brightness(1.08)}
-  .scm-grp{display:flex;align-items:center;gap:7px;font-size:var(--fs-md);color:var(--fg-dim);padding:8px 12px 4px;font-weight:600}
+  .scm-grp{display:flex;align-items:center;gap:7px;font-size:var(--fs-md);color:var(--fg-dim);padding:12px var(--gut) 4px;font-weight:600}
   .scm-grp .cnt{margin-left:auto;background:var(--bg-sel-inactive);border-radius:var(--r-pill);padding:0 7px;font-family:var(--font-mono);font-size:var(--fs-xs)}
-  .scm-row{display:flex;align-items:center;gap:8px;height:23px;padding:0 12px;font-size:var(--fs-base);color:var(--fg)}
+  .scm-row{display:flex;align-items:center;gap:8px;height:var(--row-h);padding:0 var(--gut);font-size:var(--fs-base);color:var(--fg)}
   .scm-row:hover{background:var(--bg-hover)}
   .scm-row .pth{color:var(--fg-muted);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   .scm-row.del .nm{text-decoration:line-through;color:var(--fg-muted)}
@@ -42,10 +42,10 @@
   .x-rs{color:#dea584}.x-ts{color:var(--blue)}.x-css{color:var(--purple)}.x-json,.x-toml{color:var(--yellow)}.x-md{color:var(--cyan)}.x-sql{color:var(--green)}.x-html{color:var(--accent-hover)}.tab,.scm-row,.prob,.sec-hd{cursor:pointer}
 
   /* inputs de painel */
-  .inp{display:block;width:calc(100% - 20px);margin:6px 10px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:6px 9px;font-size:var(--fs-base);outline:none;user-select:text}
+  .inp{display:block;width:calc(100% - 2*var(--gut));margin:8px var(--gut);background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:6px 9px;font-size:var(--fs-base);outline:none;user-select:text}
   .inp:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
   .inp::placeholder{color:var(--fg-muted)}
-  .btn{display:block;width:calc(100% - 20px);margin:6px 10px;background:var(--accent-grad);color:#fff;border-radius:var(--r-ctl);padding:7px;font-size:var(--fs-base);font-weight:600;text-align:center}
+  .btn{display:block;width:calc(100% - 2*var(--gut));margin:8px var(--gut);background:var(--accent-grad);color:#fff;border-radius:var(--r-ctl);padding:7px;font-size:var(--fs-base);font-weight:600;text-align:center}
   .btn:hover{filter:brightness(1.08)}
   .btn.ghost{background:var(--bg-input);border:1px solid var(--border);color:var(--fg);font-weight:500}
   .btn.ghost:hover{border-color:var(--accent)}
@@ -59,7 +59,7 @@
   .s-hit:hover{background:var(--bg-hover);color:var(--fg)}
   .s-hit .n{color:var(--fg-muted);flex:none;width:22px;text-align:right}
   .s-hit mark{background:var(--accent-soft);color:var(--accent-hover);border-radius:2px}
-  .kv{display:flex;align-items:center;gap:8px;padding:4px 12px;font-size:var(--fs-base)}
+  .kv{display:flex;align-items:center;gap:8px;padding:4px var(--gut);font-size:var(--fs-base)}
   .kv .v{margin-left:auto;color:var(--fg-muted);font-family:var(--font-mono);font-size:var(--fs-sm)}
   .pdot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
   .pdot.off{background:var(--fg-muted)!important;opacity:.5}

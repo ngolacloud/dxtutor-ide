@@ -28,5 +28,8 @@
     /* Letra: contadores, legendas, texto de painel, corpo, título de cartão, título de janela, título de página.
        Sem meios píxeis e sem títulos em maiúsculas: a hierarquia faz-se com o tamanho, o peso e a cor. */
     --fs-xs:10px; --fs-sm:11px; --fs-md:12px; --fs-base:13px; --fs-lg:15px; --fs-xl:17px; --fs-2xl:22px;
+    /* Espaço: a margem lateral de um painel (o texto, as linhas, os campos e os botões alinham todos nela) e a altura de
+       uma linha de lista. As distâncias são múltiplos de 4px. */
+    --gut:16px; --row-h:26px;
     --side-w:250px; --agent-w:380px; --panel-h:230px;
   }

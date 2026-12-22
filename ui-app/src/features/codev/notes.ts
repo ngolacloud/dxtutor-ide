@@ -370,10 +370,10 @@ export const CODEV_NOTES: FeatureNotes = {
     {
       title: "Perguntar ao Co-Dev a partir do painel Infra",
       where: [
-        "pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal)",
-        "pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu",
-        "pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO)",
-        "pane Infra › Co-Dev › «✦ Rever a infraestrutura»",
+        "pane Infra › Local › Run › «Perguntar ao Co-Dev» (quando o RUN correu mal)",
+        "pane Infra › Ambientes › o ícone do Co-Dev de um ambiente e o de um workload que caiu",
+        "pane Infra › «Propor» na linha do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO)",
+        "pane Infra › no fim › «Rever a infraestrutura»",
       ],
       what:
         "Cada ✦ leva ao Co-Dev o que o painel já sabe: o que o projecto declara, para onde aponta cada ambiente e o que o cluster disse de cada workload, ou o comando, o código de saída e os erros do Run log. As perguntas seguem logo e não mudam nada; o Co-Dev lê o cluster pela ferramenta `ide` (só leitura, com o teu kubeconfig). O que falta ao projecto ele propõe em ficheiros que revês no editor antes de entrarem.",

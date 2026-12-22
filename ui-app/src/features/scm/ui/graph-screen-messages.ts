@@ -19,7 +19,8 @@ export const GRAPH_SCREEN_MESSAGES = {
     lifeGhMissing: "GitHub CLI not installed", lifeNotConnected: "not connected", lifeError: "unavailable: {e}", lifeTests: "{p} passed · {f} failed · {i} ignored", lifeCi: "{n} run(s) · {name}",
     fetch: "Fetch", pull: "Pull", push: "Push", fetchTip: "git fetch --all --prune (asks first)", pullTip: "git pull --rebase --autostash (asks first)", pushTip: "git push (asks first; never --force)",
     conflictTip: "Merging {b} into the current branch would conflict in: {files}", conflictBanner: "{n} branch(es) would conflict when merged into {head}: {list}",
-    wip: "Uncommitted changes ({n} files)", wipStaged: "{n} staged", activity: "Activity", activityTip: "{n} commits · {from} → {to}",
+    wip: "Uncommitted changes ({n} files)", wipStaged: "{n} staged", colRefs: "Branch / tag", colGraph: "Graph", colMessage: "Commit message", colAuthor: "Author", colCommit: "Commit", colDate: "Date", closeDetail: "Close the commit",
+    activity: "Activity", activityTip: "{n} commits · {from} → {to}",
   },
   ptAO: {
     branches: "Ramos", remotes: "Remotos", tags: "Tags", stashes: "Stashes", worktrees: "Worktrees", contributors: "Contribuidores",
@@ -37,7 +38,8 @@ export const GRAPH_SCREEN_MESSAGES = {
     lifeGhMissing: "GitHub CLI não instalado", lifeNotConnected: "não ligado", lifeError: "indisponível: {e}", lifeTests: "{p} passaram · {f} falharam · {i} ignorados", lifeCi: "{n} corrida(s) · {name}",
     fetch: "Buscar", pull: "Receber", push: "Enviar", fetchTip: "git fetch --all --prune (pergunta antes)", pullTip: "git pull --rebase --autostash (pergunta antes)", pushTip: "git push (pergunta antes; nunca --force)",
     conflictTip: "Juntar {b} ao ramo actual daria conflito em: {files}", conflictBanner: "{n} ramo(s) dariam conflito ao juntar a {head}: {list}",
-    wip: "Alterações por commitar ({n} ficheiros)", wipStaged: "{n} no stage", activity: "Actividade", activityTip: "{n} commits · {from} → {to}",
+    wip: "Alterações por commitar ({n} ficheiros)", wipStaged: "{n} no stage", colRefs: "Ramo / tag", colGraph: "Grafo", colMessage: "Mensagem do commit", colAuthor: "Autor", colCommit: "Commit", colDate: "Data", closeDetail: "Fechar o commit",
+    activity: "Actividade", activityTip: "{n} commits · {from} → {to}",
   },
 } satisfies Messages<string>;
 export type GraphScreenKey = keyof typeof GRAPH_SCREEN_MESSAGES.en;

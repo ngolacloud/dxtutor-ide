@@ -26,7 +26,8 @@ review junta às regras locais os analisadores reais do projecto (`review_code`,
 
 **Painel de documento ao lado do código (2026-11-26).** O Explain e o Code review já NÃO respondem no chat
 do Co-Dev: abrem o `<aside id="cr-side">` dentro da `.ebody` (irmão do `#ebody`, sobrevive à troca de
-separadores; a classe `.cr-split` e a var `--cr-w` encolhem o editor e o minimapa; arrastável). O caso de
+separadores, mas só se vê ao lado de um separador com ficheiro — nos outros o `tabs.ts` põe `no-file` na `#ebody` e o CSS
+tira-o do caminho; a classe `.cr-split` e a var `--cr-w` encolhem o editor e o minimapa; arrastável). O caso de
 uso é `application/doc-session.ts` (portas `ai`/`files`/`tests`/`view`; um pedido novo nunca deixa o antigo
 pintar), o markdown é analisado no domínio (`domain/markdown.ts`, sem lookbehind — WebKitGTK) e desenhado
 em `ui/doc-view.ts` com o `hlLine` do editor; os pedidos ao modelo estão em `domain/prompts.ts` (secções

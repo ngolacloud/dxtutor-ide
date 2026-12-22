@@ -135,6 +135,22 @@ Pedido do dono: o Source Control no estilo de um GitLens avançado. O markup do 
   botão é um ícone, o texto é «Commit em …») e `scm.git-extras` (o pane do desktop lê também o `git_refs`). Novo:
   `tests/scm.pane.test.ts` (`lineDelta`, cores, secções, stage de tudo, teclado).
 
+### O Commit Graph em colunas, à GitLens (2026-12-22)
+
+Pedido do dono: com muitos ramos as lanes empurravam a mensagem, o autor e a data para fora do ecrã.
+
+- **Colunas** com cabeçalho sempre à vista: ramo/tag · grafo · mensagem · autor · commit · data (`.gl-cols`, a mesma grelha das
+  linhas, `--cols`). O `.gl-scroll` é o que rola; a barra, a actividade e o commit escolhido (`.gl-det`) ficam fixos.
+- **A coluna do grafo tem um tecto** (`graphScale`: 260 px ou 22% de um separador estreito, nunca menos de 96): as lanes
+  apertam-se. Com espaço, o nó leva a inicial do autor; apertadas, é um ponto; um merge é sempre um ponto pequeno. Há um só
+  `<circle>` por commit (o auto-teste conta-os). As linhas saem de lado com cantos redondos.
+- **Etiquetas** à esquerda, ligadas ao nó por uma `<line>` (não um `path`): a primeira e «+n»; ao passar, todas.
+- **Mensagem**: o tipo já está no chip, por isso fica o âmbito e o texto; a mensagem inteira está no `title` e no detalhe. As dos
+  merges ficam mais apagadas.
+- **Largura do separador** (container `glview`): sai primeiro a barra lateral e o hash, depois o autor. Um `ResizeObserver`
+  redesenha só quando a largura muda de escalão (60 px).
+- Secções vazias da barra lateral nascem fechadas. Testes: `tests/graph.layout.test.ts`, `tests/scm.graph.test.ts`.
+
 ## A IA nas acções git (fase 7a, `src-tauri/src/git_ai.rs`, `features/scm`, 2026-12-06)
 
 Fase 7 (Orca/Cursor/T3 só como referência), partida em duas: a 7a (esta) e a 7b (o «Create PR» do Source Control, com
