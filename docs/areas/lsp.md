@@ -237,3 +237,5 @@ chamava os comandos `lsp_*` (quem os usava era a `ui-next`, apagada em `e2a89b3`
   a função está agora. A nota é uma `.us-inline` do realce (`app/line-lens.ts`; entra no `clearMarks`), por baixo da
   textarea: o clique procura-a com `elementsFromPoint`. Não há espaço por cima da linha porque a textarea tem de ter as
   mesmas linhas do realce. Testes: `cargo test -p tutor-eval codemap`, `tests/lsp.usages.test.ts`, passo `usages`.
+  Uma worktree do mesmo repositório dentro da pasta (`.worktrees/`) não conta; um submódulo conta. Um nome escrito num
+  atributo (`#[serde(default = "f")]`) é um uso, e um método de `impl Trait for` sem usos por nome não leva nota.
