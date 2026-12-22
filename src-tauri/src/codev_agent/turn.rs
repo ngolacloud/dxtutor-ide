@@ -519,6 +519,8 @@ pub fn send_with_images(
     let mut mcp_prompt = text
         .as_deref()
         .and_then(|q| mcp::catalog::expand_prompt(&s.mcp_clients, q));
+    // the model was asked this turn (not a command the IDE answers itself, such as `/mcp` or `/compact`)
+    let mut asked_model = false;
     let r = match text {
         // H5b: `/compact` summarizes the conversation now (no request to answer)
         Some(q) if q.trim() == extensions::COMPACT_COMMAND_LINE => {
@@ -603,20 +605,39 @@ pub fn send_with_images(
             for n in std::mem::take(&mut *s.notes.lock().unwrap()) {
                 t.push(Message::system(n));
             }
+            asked_model = true;
             s.agent
                 .run_turn(&mut t, None, &mut on_loop_event, &mut approve)
         }
         // «tentar de novo»: continua do histórico, sem nota nova
-        None => s
-            .agent
-            .run_turn(&mut t, None, &mut on_loop_event, &mut approve),
+        None => {
+            asked_model = true;
+            s.agent
+                .run_turn(&mut t, None, &mut on_loop_event, &mut approve)
+        }
     };
-    // a turn the model ended without a word (a small model often does): the harness closes it with a sentence from
+    // a turn the model ended without a word (a small model often does, e.g. right after `ide project.next` gave it
+    // the issue's prompt): the harness gives it one more go, with a note that says so — it goes on with the work and
+    // ends in words. Only once a turn, and never after the iteration limit, a stop or a refusal
+    let r = match r {
+        Ok(TurnOutcome::Done { .. })
+            if asked_model
+                && !wrote_text(&t.messages()[turn_start.get().min(t.messages().len())..]) =>
+        {
+            t.push(Message::system(silent_turn_nudge(s.lang)));
+            s.agent
+                .run_turn(&mut t, None, &mut on_loop_event, &mut approve)
+        }
+        r => r,
+    };
+    // still without a word: the harness closes it with a sentence from
     // what the turn did. The transcript is never edited: the next turn gets it as a note, so the model knows what the
     // person read
     let msgs = t.messages();
-    if matches!(&r, Ok(TurnOutcome::Done { .. } | TurnOutcome::IterationLimit))
-        && !wrote_text(&msgs[turn_start.get().min(msgs.len())..])
+    if matches!(
+        &r,
+        Ok(TurnOutcome::Done { .. } | TurnOutcome::IterationLimit)
+    ) && !wrote_text(&msgs[turn_start.get().min(msgs.len())..])
     {
         let todos = s.flow.todos.lock().unwrap().clone();
         let line = turn_log
@@ -701,6 +722,22 @@ pub fn send_with_images(
         AgentError::Provider(p) if openai::is_tools_unsupported(p) => format!("{NO_TOOLS_MARK}{e}"),
         _ => e.to_string(),
     })
+}
+
+/// The note that gives a model which ended its turn without a word one more go ([`send`]).
+pub(super) fn silent_turn_nudge(lang: ReplyLang) -> &'static str {
+    match lang {
+        ReplyLang::En => {
+            "You ended your turn without writing anything to the person. If the work you were given is not \
+             finished (for example the issue you just started), go on with it now with your tools, test first. \
+             Then end with a written answer: what you did, and what the person can decide next."
+        }
+        _ => {
+            "Acabaste o turno sem escrever nada à pessoa. Se o trabalho que te deram não está acabado (por exemplo, \
+             a issue que acabaste de começar), continua-o agora com as tuas ferramentas, primeiro o teste. Depois \
+             acaba com uma resposta escrita: o que fizeste e o que a pessoa pode decidir a seguir."
+        }
+    }
 }
 
 /// Did the model write any text in `msgs` (one turn's messages)?

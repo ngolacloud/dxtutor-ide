@@ -3448,3 +3448,129 @@ fn a_turn_the_model_ended_without_a_word_is_one_the_harness_closes() {
     // the person's words are not the model's
     assert!(!wrote_text(&t[..1]));
 }
+
+/// Serve the chat requests of Ollama's native API (`/api/chat`, NDJSON) from `replies`, one per request, in order;
+/// the other paths get 404. The handle returns the chat requests' bodies.
+fn serve_chat(replies: Vec<&'static str>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let handle = std::thread::spawn(move || {
+        let mut replies = replies.into_iter();
+        let mut asked = vec![];
+        // at most a few connections, and none after 20 s: a test that goes wrong fails, it does not hang
+        listener.set_nonblocking(true).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        for _ in 0..8 {
+            let mut sock = loop {
+                match listener.accept() {
+                    Ok((sock, _)) => break sock,
+                    Err(_) if std::time::Instant::now() < deadline => {
+                        std::thread::sleep(std::time::Duration::from_millis(10))
+                    }
+                    Err(_) => return asked,
+                }
+            };
+            sock.set_nonblocking(false).unwrap();
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 65536];
+            let (head, body) = loop {
+                let n = sock.read(&mut chunk).unwrap_or(0);
+                buf.extend_from_slice(&chunk[..n]);
+                let text = String::from_utf8_lossy(&buf).to_string();
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let len = text[..end]
+                        .lines()
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                        })
+                        .unwrap_or(0);
+                    if buf.len() >= end + 4 + len || n == 0 {
+                        break (text[..end].to_string(), text[end + 4..].to_string());
+                    }
+                }
+                if n == 0 {
+                    break (text, String::new());
+                }
+            };
+            if !head.contains("/api/chat") {
+                let _ = sock.write_all(
+                    b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+                );
+                continue;
+            }
+            asked.push(body);
+            let Some(reply) = replies.next() else {
+                let _ = sock.write_all(b"HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+                break;
+            };
+            let _ = sock.write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/x-ndjson\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
+                    reply.len()
+                )
+                .as_bytes(),
+            );
+            if replies.len() == 0 {
+                break;
+            }
+        }
+        asked
+    });
+    (url, handle)
+}
+
+#[test]
+fn a_model_that_ends_its_turn_without_a_word_gets_one_more_go_with_a_note() {
+    let silent = concat!(
+        r#"{"model":"m","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+        "\n"
+    );
+    let words = concat!(
+        r#"{"model":"m","message":{"role":"assistant","content":"Fiz o teste do PING-3."},"done":false}"#,
+        "\n",
+        r#"{"model":"m","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+        "\n"
+    );
+    let (url, server) = serve_chat(vec![silent, words]);
+    let proj = tempfile::tempdir().unwrap();
+    let base = tempfile::tempdir().unwrap();
+    let spec = StartSpec {
+        root: proj.path().display().to_string(),
+        sessions_base: Some(base.path().to_path_buf()),
+        provider: Some("ollama".into()),
+        ollama_host: Some(url),
+        ..Default::default()
+    };
+    let id = start(spec, &key("sk"), None).unwrap();
+    let mut text = String::new();
+    let r = send(
+        &id,
+        Some("continua o projecto".into()),
+        None,
+        &mut |e| {
+            if let AgentEvent::Stream {
+                event: tutor_agent::StreamEvent::TextDelta { text: t, .. },
+            } = e
+            {
+                text.push_str(&t);
+            }
+        },
+        &mut |_| {},
+    );
+    let asked = server.join().unwrap();
+    assert!(r.is_ok(), "{r:?}");
+    assert_eq!(asked.len(), 2, "one more request, and only one");
+    assert!(!asked[0].contains("Acabaste o turno sem escrever"));
+    assert!(
+        asked[1].contains("Acabaste o turno sem escrever"),
+        "{}",
+        asked[1]
+    );
+    // the model's words reached the person, and the harness had nothing to close
+    assert!(text.contains("Fiz o teste do PING-3."), "{text}");
+    assert!(!text.contains("sem resposta escrita"), "{text}");
+    close(&id);
+}
