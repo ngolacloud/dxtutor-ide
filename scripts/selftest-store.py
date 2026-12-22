@@ -9,7 +9,8 @@ one store, and a self-test left its temporary folder as `dx-last-folder`: the ne
 that was gone, or the self-test's project. Now the self-test window's store is in memory only (`incognito`,
 `src-tauri/src/lib.rs`); this script proves it from the outside.
 
-`snapshot` reads the watched keys of every dev-app store it finds (read-only) and writes a SHA-256 of each value, never
+`snapshot` reads the watched keys (the last folder, the recent ones, the providers, the Co-Dev engine and every per-folder
+`dbgcfg:`/`run-dev:` key) of every dev-app store it finds (read-only) and writes a SHA-256 of each value, never
 the value (`dx2.cfg` can hold provider settings). `check` reads them again and writes the outcome into the self-test's
 `webStore` step in the report, which the verdict then reads: a watched value that changed makes the step FAIL. It acts
 only when the step ran (with `--only` other steps the report keeps `skipped`).
@@ -26,6 +27,13 @@ import sqlite3
 import sys
 
 WATCHED = ["dx2.dx-last-folder", "dx2.dx-recent", "dx2.cfg", "dx2.codevEngine", "dx2.codevAcp"]
+# per-folder settings, one key per folder: the debugger's (`dbgcfg:<folder>`) and RUN's dev command (`run-dev:<folder>`);
+# a self-test run used to leave one for each of its temporary folders
+WATCHED_PREFIXES = ["dx2.dbgcfg:", "dx2.run-dev:"]
+
+
+def watched(key):
+    return key in WATCHED or any(key.startswith(p) for p in WATCHED_PREFIXES)
 STEP = "webStore"
 
 
@@ -49,9 +57,7 @@ def read_store(path):
     """{key: sha256 of the value} for the watched keys of one store; raises when it cannot be read."""
     con = sqlite3.connect("file:" + path + "?mode=ro", uri=True, timeout=5)
     try:
-        rows = con.execute(
-            "SELECT key, value FROM ItemTable WHERE key IN (%s)" % ",".join("?" * len(WATCHED)), WATCHED
-        ).fetchall()
+        rows = [r for r in con.execute("SELECT key, value FROM ItemTable").fetchall() if watched(r[0])]
     finally:
         con.close()
     out = {}
@@ -81,9 +87,10 @@ def changes(before, after):
             continue
         if a is None or "error" in b or "error" in a:
             continue  # a store that went, or that cannot be read, says nothing about the watched values
-        for k in WATCHED:
+        for k in sorted(set(b) | set(a)):
             if b.get(k) != a.get(k):
-                out.append(f"{f}: {k} changed")
+                what = "appeared" if k not in b else "went" if k not in a else "changed"
+                out.append(f"{f}: {k} {what}")
     return out
 
 
@@ -109,7 +116,8 @@ def check(before_path, report_path):
         )
     else:
         value = value if isinstance(value, dict) else {"page": value}
-        value["devAppStores"] = f"{len(before)} read before and after, {len(WATCHED)} keys each: unchanged" if before else "none on this machine"
+        keys = sum(len(v) for v in before.values() if "error" not in v)
+        value["devAppStores"] = f"{len(before)} read before and after, {keys} watched keys: unchanged" if before else "none on this machine"
         steps[STEP] = value
     with open(report_path, "w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=2)

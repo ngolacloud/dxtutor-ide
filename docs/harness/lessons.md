@@ -288,7 +288,7 @@ só em memória (`incognito`, `main_window` no `src-tauri/src/lib.rs`; a janela 
 corrida só existe no macOS 14+ e deixava um store no disco por corrida.)
 
 **Verifica-se:** o passo `webStore` do auto-teste (o store é `ephemeral` e o `dx-recent` só tem a pasta desta corrida) e,
-de fora, o `scripts/selftest-store.py`: lê os hashes de `dx-last-folder`, `dx-recent`, `cfg`, `codevEngine` e
-`codevAcp` dos stores da app de desenvolvimento antes e depois da corrida, e reprova o passo se algum mudou
+de fora, o `scripts/selftest-store.py`: lê os hashes de `dx-last-folder`, `dx-recent`, `cfg`, `codevEngine`,
+`codevAcp` e de cada `dbgcfg:`/`run-dev:<pasta>` dos stores da app de desenvolvimento antes e depois da corrida, e reprova o passo se algum mudou
 (`scripts/selftest.test.sh` prova-o com stores de exemplo). Outra sessão com a app de desenvolvimento aberta a mudar
 uma definição ao mesmo tempo também o reprova: corre-se outra vez.

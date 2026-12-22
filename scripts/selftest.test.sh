@@ -49,6 +49,9 @@ store_check() { printf '%s' "$2" > "$W/r.json"; python3 -I scripts/selftest-stor
 store_check "store igual → o passo diz «unchanged» → 0" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 0 "unchanged"
 mkstore "$W/st/a/localstorage.sqlite3" dx2.other y
 store_check "outra chave mudou (não vigiada) → 0" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 0 "unchanged"
+mkstore "$W/st/a/localstorage.sqlite3" "dx2.dbgcfg:/tmp/tmp.selftest" '{}'
+store_check "um dbgcfg:<pasta> novo → FAIL → 1" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 1 "dx2.dbgcfg:/tmp/tmp.selftest appeared"
+python3 -I scripts/selftest-store.py snapshot "$W/before.json"
 store_check "passo skipped → não mexe" '{"errors":[],"stepErrors":{},"steps":{"webStore":"skipped"}}' 0 '"skipped"'
 mkstore "$W/st/a/localstorage.sqlite3" dx2.dx-last-folder /tmp/tmp.selftest
 store_check "dx-last-folder mudou → FAIL webStore → 1" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 1 "dx2.dx-last-folder changed"
