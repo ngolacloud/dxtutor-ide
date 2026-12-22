@@ -623,7 +623,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const log = await clLog();
       const first = log[0];
       const diff = first ? await clShow(first.hash) : "";
-      return { commits: log.length, realGitLog: log.length > 0 && typeof first?.subject === "string",
+      // dxtutor's own commits (undo snapshots, reviewed merges, checkpoints) are not the person's history
+      const own = await git("rev-list", "--glob=refs/dxtutor/*", "--not", "--branches", "--remotes", "--tags", "HEAD");
+      if (own.code !== 0) throw new Error("git rev-list: " + own.stderr);
+      const internal = new Set(own.stdout.split("\n").filter(Boolean));
+      const leaked = log.filter((c) => internal.has(c.hash)).map((c) => c.subject.slice(0, 80));
+      if (!first) throw new Error("the changelog is empty in a repository with commits");
+      if (leaked.length) throw new Error(`the changelog shows ${leaked.length} internal commit(s) of refs/dxtutor: ${leaked.join(" | ")}`);
+      return { internal: internal.size, commits: log.length, realGitLog: log.length > 0 && typeof first?.subject === "string",
         firstSubject: first ? first.subject : "", diffLen: diff.length, diffIsGitShow: /^commit\s+[0-9a-f]/i.test(diff) };
     });
     // feature `scm` (Source Control): prova que o PANE opera sobre git REAL em desktop,
@@ -649,8 +656,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const onNew = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
       checkout(before); await idle();
       const back = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
+      const backendLog = !!logTop && logTop.subject === msg;
+      if (!backendLog) throw new Error(`git_log does not start at the commit just made: ${logTop ? logTop.subject.slice(0, 80) : "empty"}`);
       return { listedChange, backendSeesNew, staged, committed: head === msg,
-        backendLog: !!logTop && logTop.subject === msg, cleanAfter, backendClean,
+        backendLog, cleanAfter, backendClean,
         checkoutCreated: onNew === "feature/scm-probe", checkedBack: back === before,
         errBefore, errAfter: R.errors.length };
     });
