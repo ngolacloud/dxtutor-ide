@@ -4,7 +4,7 @@ import type { Messages } from "../../../app/i18n";
 
 export const CODEV_ACP_MESSAGES = {
   en: {
-    acpAccount: "This conversation runs on {label} with your own account: the usage counts on your plan, not as a dxtutor cost (dxtutor does not measure it).",
+    acpAccount: "This conversation runs on {label} with your own account: the usage counts on your plan, not as a dxtutor cost (dxtutor does not measure it). The commands it runs go in its own shell, outside dxtutor's sandbox and policy: when it asks first, you answer here.",
     acpAsks: "{label} asks for permission: {title}",
     acpOnlyAlways: "{label} only offered «always» for {title}: dxtutor answers one request at a time, so it was refused. Allow it in {label} itself if you want it.",
     section: "Your account (experimental)",
@@ -20,7 +20,7 @@ export const CODEV_ACP_MESSAGES = {
     setFound: "Installed: {list}",
   },
   ptAO: {
-    acpAccount: "Esta conversa corre no {label} com a tua conta: o uso conta no teu plano, não como custo do dxtutor (o dxtutor não o mede).",
+    acpAccount: "Esta conversa corre no {label} com a tua conta: o uso conta no teu plano, não como custo do dxtutor (o dxtutor não o mede). Os comandos que ele corre vão na shell dele, fora da sandbox e da política do dxtutor: quando ele pergunta antes, respondes aqui.",
     acpAsks: "O {label} pede permissão: {title}",
     acpOnlyAlways: "O {label} só ofereceu «sempre» para {title}: o dxtutor responde a um pedido de cada vez, por isso foi recusado. Permite-o no próprio {label}, se o quiseres.",
     section: "A tua conta (experimental)",
