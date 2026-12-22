@@ -46,6 +46,12 @@ export function makeFrameControls(deps: FrameDeps) {
     /** Monta os controlos (só no desktop) e passa a seguir o estado da janela. */
     async mount(): Promise<boolean> {
       if (!frame.available()) return false;
+      /* macOS: a janela tem a moldura do sistema por baixo da barra (semáforos, arestas, o duplo clique e o
+         ecrã inteiro nativos) — os nossos três botões e as pegas seriam um segundo conjunto */
+      if (frame.nativeControls?.()) {
+        view.mountNative?.();
+        return true;
+      }
       try {
         maximized = await frame.maximized();
       } catch {

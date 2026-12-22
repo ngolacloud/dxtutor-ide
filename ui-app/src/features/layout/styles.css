@@ -10,7 +10,7 @@
   body.lay-no-status .status{display:none}
 
   /* ── a barra lateral primária à direita (como no VS Code, troca com a secundária) ── */
-  body.lay-side-right .mid{grid-template-columns:var(--agent-w) 1fr var(--side-w) var(--act-w,48px)}
+  body.lay-side-right .mid{grid-template-columns:var(--agent-x) minmax(0,1fr) var(--side-x) var(--act-w,48px)}
   /* A LINHA tem de ser explícita: com a coluna dada e a linha automática, a colocação esparsa da grelha manda o
      item para a linha seguinte sempre que a coluna dele vem ANTES do cursor — e aqui a ordem na página (actividade,
      lateral, editor, Co-Dev) é a inversa das colunas. Sem isto os quatro painéis empilhavam-se em quatro linhas:
@@ -21,8 +21,8 @@
   body.lay-side-right .mid>.activity{grid-column:4;grid-row:1}
   body.lay-side-right .activity,body.lay-side-right .side{border-right:0;border-left:1px solid var(--seam)}
   body.lay-side-right .agent{border-left:0;border-right:1px solid var(--seam)}
-  body.lay-side-right #rsz-side{left:auto;right:calc(var(--side-w) + var(--act-w,48px) - 2px)}
-  body.lay-side-right #rsz-agent{right:auto;left:calc(var(--agent-w) - 2px)}
+  body.lay-side-right #rsz-side{left:auto;right:calc(var(--side-x) + var(--act-w,48px) - 2px)}
+  body.lay-side-right #rsz-agent{right:auto;left:calc(var(--agent-x) - 2px)}
 
   /* ── o alinhamento do painel inferior (como o «Panel Alignment» do VS Code) ──
      No centro (o normal) nada muda: o painel é a última linha da grelha da `.edit`. Nos outros, a `.edit` passa a
