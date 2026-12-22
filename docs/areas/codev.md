@@ -331,6 +331,24 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
   (a pessoa aprova) e constrói no mesmo turno. **GOTCHA:** sem isto, a porta guiada (E4) parava o 1.º turno a perguntar
   o que o pedido já dizia, e o projecto ficava só com o `Cargo.toml` (medido ao vivo a 2026-12-20). A porta não mudou.
 
+- **Sem pasta aberta, nunca «o workspace está vazio» (2026-12-22).** **GOTCHA:** o chat sem ferramentas (`live-chat.ts`)
+  dava ao modelo o FS da página como «Ficheiros do workspace» e um `list_files` sobre ele; na app desktop sem pasta
+  aberta (a pasta não abriu no arranque) a lista vinha vazia, o modelo concluía que o projecto estava vazio e sugeria
+  `cargo new`. Agora, com `noFolder()` (desktop e `diskRoot()` nulo), o modelo lê `NO_FOLDER_RULE` e o
+  `list_files`/`read_file` dizem `NO_FOLDER_TOOL`; a pergunta solta sem pasta mostra uma vez a razão «folder» (com o
+  botão de abrir a pasta). Com uma pasta aberta nada muda: o `list_files` lista-a.
+- **O `/project` e o `/debug` nunca criam uma pasta** (`mayCreateFolder` em `domain/auto-project.ts`): o `/project` lê
+  o `.dxtutor/backlog.json` do projecto aberto, que uma pasta nova nunca tem — antes, sem pasta, `/project criar o
+  projecto e o backlog` dava o nome a uma pasta nova (`~/Projects/backlog`), abria-a e dizia a seguir que faltava o
+  backlog; o `/debug` depura o código que lá está, e uma pasta nova é vazia. Sem pasta, o cartão `whyNot` manda abrir a
+  pasta. O `/backlog`, o `/plano` e o `/pricing` continuam a poder criá-la (D2).
+- **Quem respondeu de facto.** O amostrador do desktop (`pickProv` em `platform/desktop/llm.ts`) recua para outro
+  fornecedor quando o escolhido não tem chave ou está desligado; o agente v2 (e o `/backlog`, `/project`…) usa SEMPRE
+  o escolhido. O cartão dizia «claude ao vivo» quando quem respondia era o Ollama, e o `/backlog` a seguir pedia a
+  chave do Claude: agora o cartão leva a nota `answered-by` (`ui/live-chat-messages.ts`) com quem respondeu e qual
+  precisa da chave. Testes: `tests/codev.live-chat-folder.test.ts`, `tests/codev.auto-project.test.ts` e o passo
+  `codevAuto` (o `/project` sem pasta não cria nada).
+
 ### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
 
 O chip «● N agentes» do compositor abre um modal com a sessão da conversa (raiz, à esquerda) e os seus agentes

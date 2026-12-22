@@ -497,6 +497,11 @@ export interface LiveDeps {
   tool: (t: RuntimeTool, host: ToolHost, role?: string, signal?: AbortSignal) => Promise<unknown>;
   /** A língua da interface: o modelo responde nela (`domain/reply-language`); sem ela, português. */
   replyLanguage?(): ReplyLanguage;
+  /** Na app desktop sem pasta aberta: `true` — o modelo é avisado de que não há ficheiros (não «o workspace está
+   *  vazio») e o `list_files` di-lo. Omisso (o browser, os testes antigos): o FS da página é o workspace. */
+  noFolder?(): boolean;
+  /** O texto que diz que outro fornecedor respondeu (o escolhido não pode: sem chave ou desligado). */
+  answeredBy?(used: string, chosen: string): string;
 }
 
 

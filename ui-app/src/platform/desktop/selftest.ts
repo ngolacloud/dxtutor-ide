@@ -2407,8 +2407,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const { agentStore } = await import("../../app/store");
     const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim(); // pwd -P: no macOS o /var é /private/var, e a raiz aberta chega canónica
     const home = tmp + "/Projects";
-    const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome"), legacy: localStorage.getItem("dx2.codevLegacy") };
+    const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome"), legacy: localStorage.getItem("dx2.codevLegacy"), acp: localStorage.getItem("dx2.codevAcp") };
     localStorage.setItem("dx.codevProjectsHome", home);
+    /* the agent v2, never an account engine left on in this WebKit store (it answers `missing()` itself: no «legacy») */
+    localStorage.removeItem("dx2.codevAcp");
     agentStore.provider = "ollama";
     /* no folder open: the window holds one file in memory (what the old chat wrote before there was a folder) */
     R.root = null;
@@ -2417,11 +2419,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const availableBefore = codevEngine.agentAvailable();
     let out: Record<string, unknown>;
     try {
+      /* 2026-12-22: `/project …` and `/debug …` with no folder never make one (it made and opened ~/Projects/backlog from the text) */
+      const projectNoFolder = codevEngine.autoProject("/project criar o projecto e o backlog", () => undefined) ||
+        codevEngine.autoProject("/debug o ping pára", () => undefined);
+      await new Promise((r2) => setTimeout(r2, 300));
+      const homeAfterProject = (await sh("sh", ["-c", `ls -A "${home}" 2>/dev/null; true`])).stdout.trim();
       const r = await codevEngine.autoPrepare("cria um CLI em Rust que verifica domínios DNS");
       const made = r.kind === "opened" ? r.made : null;
       const cardText = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].map((e) => e.textContent ?? "").pop() ?? "";
       const log = made ? (await sh("git", ["-C", made.dir, "log", "--oneline", "-1"])).stdout.trim() : "";
-      out = { kind: r.kind, made, root: R.root, inFs: (FS[ROOT + "src/lib.rs"]?.content ?? null), availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 200), log };
+      out = { projectNoFolder, homeAfterProject, kind: r.kind, made, root: R.root, inFs: (FS[ROOT + "src/lib.rs"]?.content ?? null), availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 200), log };
       /* D3: in the new folder, /project with no backlog says /backlog first — read on disk, no agent turn */
       const projectFirst = await codevEngine.agentBacklog("/project scrum");
       const backlogCard = [...document.querySelectorAll("#ag-msgs .cdv-engine-reason")].map((e) => e.textContent ?? "").pop() ?? "";
@@ -2438,12 +2445,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       out = { ...out, projectFirst, backlogCard: backlogCard.slice(0, 200), legacyAvailable, legacyWhy: legacyWhy.slice(0, 200), legacyFixed, settings: (host.textContent ?? "").slice(0, 300) };
     } finally {
       if (prev.legacy === null) localStorage.removeItem("dx2.codevLegacy"); else localStorage.setItem("dx2.codevLegacy", prev.legacy);
+      if (prev.acp !== null) localStorage.setItem("dx2.codevAcp", prev.acp);
       agentStore.provider = prev.provider;
       if (prev.home === null) localStorage.removeItem("dx.codevProjectsHome"); else localStorage.setItem("dx.codevProjectsHome", prev.home);
       if (prev.root) await R.open!(prev.root);
     }
     const made = out.made as { dir: string; name: string; files: number } | null;
-    if (out.kind !== "opened" || !made || !made.dir.startsWith(home + "/") || made.files !== 1 || out.root !== made.dir ||
+    if (out.projectNoFolder !== false || out.homeAfterProject !== "" ||
+        out.kind !== "opened" || !made || !made.dir.startsWith(home + "/") || made.files !== 1 || out.root !== made.dir ||
         out.inFs !== "pub fn hello() {}\n" || out.availableBefore !== false || out.availableAfter !== true ||
         !String(out.cardText).includes(made.dir) || !/chore: scaffold/.test(String(out.log)) ||
         out.projectFirst !== true || !String(out.backlogCard).includes(".dxtutor/backlog.json") ||
