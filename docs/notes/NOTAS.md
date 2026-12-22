@@ -402,7 +402,7 @@ Uma categoria de cada vez: Geral (língua e tema), Modelos (os serviços que res
 
 1. Escolhe a categoria à esquerda; num editor estreito, as categorias passam para cima.
 2. Em Modelos, liga o fornecedor, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».
-3. O endereço do servidor de cada fornecedor está recolhido: só se muda para usar um proxy ou um servidor teu.
+3. O endereço do servidor de cada fornecedor está recolhido: só se muda para usar um proxy ou um servidor teu. Guarda-se quando sais do campo; vazio, volta ao de origem. Por agora só o «Testar ligação» o usa: as conversas do Co-Dev falam com o servidor de origem.
 4. Em Co-Dev, «O que cada modo decide sozinho» abre a tabela completa da autonomia.
 
 **Fluxo (por dentro)**

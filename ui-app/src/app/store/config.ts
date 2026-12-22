@@ -16,10 +16,29 @@ interface SavedConfig {
   THRESH?: number;
   THEME?: string;
   ROUTE?: Record<string, string>;
-  prov?: Record<string, { on?: boolean; model?: string }>;
+  prov?: Record<string, { on?: boolean; model?: string; ep?: string }>;
 }
 /* os modos e o routing são do features/codev.ts, que avalia depois deste store: pelo registo, no acto (ADR-0004, U7j) */
 const codev = () => services.codev!;
+
+/* o endereço de origem de cada fornecedor, lido antes da primeira mudança: só se grava o que a pessoa mudou, para uma
+   versão nova poder mudar os outros. O do gateway é o da política e nunca se grava. */
+const originalEp: Record<string, string> = {};
+const original = (k: string): string => (originalEp[k] ??= agentStore.providers[k].ep ?? "");
+const ownEp = (k: string): { ep?: string } => {
+  const ep = agentStore.providers[k].ep;
+  return k !== "gateway" && ep && ep !== original(k) ? { ep } : {};
+};
+
+/** Muda e grava o endereço do servidor de um fornecedor; vazio volta ao de origem. Devolve o que ficou. */
+export function setEndpoint(k: string, value: string): string {
+  const fallback = original(k);
+  const ep = value.trim() || fallback;
+  agentStore.providers[k].ep = ep;
+  save();
+  agentStore.providerChanged(k);
+  return ep;
+}
 
 export function save(): void {
   const PROV = agentStore.providers;
@@ -29,7 +48,7 @@ export function save(): void {
     THRESH: agentStore.threshold,
     THEME: layoutStore.theme,
     ROUTE: codev().ROUTE,
-    prov: Object.fromEntries(Object.entries(PROV).map(([k, p]) => [k, { on: p.on, model: p.model }])),
+    prov: Object.fromEntries(Object.entries(PROV).map(([k, p]) => [k, { on: p.on, model: p.model, ...ownEp(k) }])),
   });
 }
 
@@ -45,10 +64,12 @@ export function loadCfg(): void {
     if (c.ROUTE && PROV[c.ROUTE[r]]) codev().ROUTE[r] = c.ROUTE[r];
   });
   Object.keys(PROV).forEach((k) => {
+    original(k);
     const saved = c.prov && c.prov[k];
     if (saved) {
       PROV[k].on = !!saved.on;
       if (saved.model) PROV[k].model = saved.model;
+      if (saved.ep && k !== "gateway") PROV[k].ep = saved.ep;
     }
   });
 }
