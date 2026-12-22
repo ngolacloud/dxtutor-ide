@@ -309,9 +309,15 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
         .find(|w| w.label == "main")
         .cloned()
         .unwrap_or_default();
-    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
-        .incognito(ephemeral_web_store())
-        .build()?;
+    let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .incognito(ephemeral_web_store());
+    // macOS 14+ suspends the page of a window nobody sees (the screen locked, another window over it) after about 10 s:
+    // a self-test left alone stopped half way and never wrote its report. Only there: the person's app keeps the default
+    if ephemeral_web_store() {
+        window = window
+            .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+    }
+    window.build()?;
     Ok(())
 }
 
