@@ -50,12 +50,23 @@ store_check() { printf '%s' "$2" > "$W/r.json"; python3 -I scripts/selftest-stor
 store_check "store igual → o passo diz «unchanged» → 0" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 0 "unchanged"
 mkstore "$W/st/a/localstorage.sqlite3" dx2.other y
 store_check "outra chave mudou (não vigiada) → 0" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 0 "unchanged"
-mkstore "$W/st/a/localstorage.sqlite3" "dx2.dbgcfg:/tmp/tmp.selftest" '{}'
-store_check "um dbgcfg:<pasta> novo → FAIL → 1" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 1 "dx2.dbgcfg:/tmp/tmp.selftest appeared"
+S='{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}'
+mkdir -p "$W/run" "$W/elsewhere"; export DXTUTOR_SELFTEST_RUN_FOLDERS="$W/run"
+mkstore "$W/st/a/localstorage.sqlite3" "dx2.dbgcfg:$W/run" '{}'
+store_check "um dbgcfg:<pasta desta corrida> → FAIL → 1" "$S" 1 "this run's folder(s) in the dev app's folders"
+mkstore "$W/st/a/localstorage.sqlite3" "dx2.dbgcfg:$W/run" '{}'
 python3 -I scripts/selftest-store.py snapshot "$W/before.json"
 store_check "passo skipped → não mexe" '{"errors":[],"stepErrors":{},"steps":{"webStore":"skipped"}}' 0 '"skipped"'
-mkstore "$W/st/a/localstorage.sqlite3" dx2.dx-last-folder /tmp/tmp.selftest
-store_check "dx-last-folder mudou → FAIL webStore → 1" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 1 "dx2.dx-last-folder changed"
+python3 -I -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute("DELETE FROM ItemTable WHERE key LIKE ?", ("dx2.dbgcfg:%",)); c.commit()' "$W/st/a/localstorage.sqlite3"
+python3 -I scripts/selftest-store.py snapshot "$W/before.json"
+mkstore "$W/st/a/localstorage.sqlite3" dx2.dx-last-folder "\"$W/elsewhere\""
+mkstore "$W/st/a/localstorage.sqlite3" dx2.dx-recent "[\"$W/elsewhere\",\"/home/ana/work/alpha\"]"
+store_check "outra app reabriu uma pasta temporária de antes (não desta corrida) → 0" "$S" 0 "none of this run's folders"
+mkstore "$W/st/a/localstorage.sqlite3" dx2.dx-recent "[\"$W/run\",\"/home/ana/work/alpha\"]"
+store_check "a pasta desta corrida no dx-recent → FAIL → 1" "$S" 1 "this run's folder(s) in the dev app's folders ($W/run)"
+mkstore "$W/st/a/localstorage.sqlite3" dx2.dx-recent "[\"/home/ana/work/alpha\"]"
+mkstore "$W/st/a/localstorage.sqlite3" dx2.codevEngine claude-code
+store_check "o motor do Co-Dev mudou → FAIL → 1" "$S" 1 "dx2.codevEngine appeared"
 mkdir -p "$W/st/b"; mkstore "$W/st/b/localstorage.sqlite3" dx2.cfg '{}'
 store_check "um store novo durante a corrida → FAIL → 1" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 1 "a new store appeared"
 export DXTUTOR_SELFTEST_STORES="$W/nada/*.sqlite3"
@@ -73,16 +84,23 @@ c.execute("INSERT INTO schema_version VALUES (?)", (int(sys.argv[2]),))
 if len(sys.argv) > 3: c.execute("INSERT INTO projects VALUES (?, ?)", (sys.argv[3], "p"))
 c.commit()' "$@"; }
 rm -f "$W/data/board.sqlite3"; mkbase "$W/data/board.sqlite3" 24 /home/ana/work/alpha
+mkdir -p "$W/old"; mkbase "$W/data/board.sqlite3" 24 "$W/old"
 python3 -I scripts/selftest-store.py snapshot "$W/before.json"
+grep -qF "$W/old" "$W/before.json" && ko "snapshot da base guarda os caminhos" "$(cat "$W/before.json")" || ok "snapshot da base guarda só hashes das pastas"
 D='{"errors":[],"stepErrors":{},"steps":{"dataDir":{"own":true}}}'
-store_check "base igual → «dataDir» diz «unchanged» → 0" "$D" 0 "schema 24 · 0 rows for temporary folders): unchanged"
+store_check "base igual → «dataDir» diz «unchanged» → 0" "$D" 0 "same schema (24), no rows for this run's folders"
 mkbase "$W/data/board.sqlite3" 24 /home/ana/work/beta
-store_check "a pessoa trabalha noutra pasta real → 0" "$D" 0 "unchanged"
-mkbase "$W/data/board.sqlite3" 24 /tmp/tmp.selftest
-store_check "um projecto numa pasta temporária → FAIL → 1" "$D" 1 "0 rows for temporary folders → schema 24 · 1 rows"
+store_check "a pessoa trabalha noutra pasta real → 0" "$D" 0 "no rows for this run's folders"
+mkdir -p "$W/older"; touch -t 202001010000 "$W/older"
+python3 -I scripts/selftest-store.py snapshot "$W/before.json"
+mkbase "$W/data/board.sqlite3" 24 "$W/older"
+store_check "linhas novas numa pasta temporária de antes da corrida (a app da pessoa) → 0" "$D" 0 "no rows for this run's folders"
+mkdir -p "$W/run1"; mkbase "$W/data/board.sqlite3" 24 "$W/run1"
+store_check "um projecto numa pasta temporária desta corrida → FAIL → 1" "$D" 1 "rows for 1 temporary folder(s) of this run"
+mkbase "$W/data/board.sqlite3" 24 "$W/gone-during-run"
 python3 -I scripts/selftest-store.py snapshot "$W/before.json"
 mkbase "$W/data/board.sqlite3" 25
-store_check "a base migrou para um schema novo → FAIL → 1" "$D" 1 "→ schema 25"
+store_check "a base migrou para um schema novo → FAIL → 1" "$D" 1 "schema 24 → 25"
 store_check "dataDir skipped → não mexe" '{"errors":[],"stepErrors":{},"steps":{"dataDir":"skipped"}}' 0 '"skipped"'
 rm -f "$W/before.json"
 store_check "dataDir sem leitura de antes → FAIL → 1" "$D" 1 "nothing was read before the run"
@@ -95,14 +113,36 @@ store_check "config igual → «configDir» diz «unchanged» → 0" "$C" 0 "2 f
 grep -qF alpha "$W/before.json" && ko "snapshot da config guarda caminhos ou valores" "$(cat "$W/before.json")" || ok "snapshot da config guarda só hashes e contagens"
 printf '{"version":1,"folders":["/home/ana/work/alpha","/home/ana/work/beta"]}' > "$W/conf/granted-folders.json"
 store_check "a pessoa autorizou outra pasta real → 0" "$C" 0 "unchanged"
-printf '{"version":1,"folders":["/home/ana/work/alpha","/tmp/tmp.selftest"]}' > "$W/conf/granted-folders.json"
-store_check "uma pasta temporária nas autorizadas → FAIL → 1" "$C" 1 "0 temporary folders → 1 temporary folders"
+printf '{"version":1,"folders":["/home/ana/work/alpha","%s"]}' "$W/elsewhere" > "$W/conf/granted-folders.json"
+store_check "uma pasta temporária de antes da corrida autorizada (pela app da pessoa) → 0" "$C" 0 "none of this run's folders granted"
+printf '{"version":1,"folders":["/home/ana/work/alpha","%s"]}' "$W/run" > "$W/conf/granted-folders.json"
+store_check "a pasta desta corrida nas autorizadas → FAIL → 1" "$C" 1 "this run's folder(s) granted"
 python3 -I scripts/selftest-store.py snapshot "$W/before.json"
 printf '{"servers":{"x":{}}}' > "$W/conf/lsp.json"
 store_check "o lsp.json mudou → FAIL → 1" "$C" 1 "lsp.json changed"
 printf '{}' > "$W/conf/llm-policy.json"
 store_check "um ficheiro de config novo → FAIL → 1" "$C" 1 "llm-policy.json appeared"
-unset DXTUTOR_SELFTEST_STORES DXTUTOR_SELFTEST_DATA_DIRS DXTUTOR_SELFTEST_CONFIG_DIRS
+# the OS keychain: the «keychain» step (a fake `security dump-keychain`; never a value in it)
+item() { printf 'keychain: "/Users/ana/Library/Keychains/login.keychain-db"\nclass: "genp"\nattributes:\n    "acct"<blob>="%s"\n    "mdat"<timedate>=0x3230  "%s"\n    "svce"<blob>="%s"\n' "$1" "$2" "$3"; }
+{ item llm:claude 20261201Z dxtutor; item other 20261201Z elsewhere; } > "$W/dump.txt"
+printf '{"anthropic_key":""}' > "$W/providers.json"
+export DXTUTOR_SELFTEST_KEYCHAIN_DUMP="$W/dump.txt" DXTUTOR_SELFTEST_PROVIDERS_FILE="$W/providers.json" DXTUTOR_SELFTEST_KEYCHAIN_RUN=dxtutor-selftest-tmp.x
+python3 -I scripts/selftest-store.py snapshot "$W/before.json"
+K='{"errors":[],"stepErrors":{},"steps":{"keychain":{"own":true}}}'
+store_check "keychain igual → «keychain» diz «unchanged» → 0" "$K" 0 "1 «dxtutor» entr(ies) unchanged; providers.json unchanged; the run's service empty"
+grep -qF llm:claude "$W/before.json" && ko "snapshot do keychain guarda as contas" "$(cat "$W/before.json")" || ok "snapshot do keychain guarda só um hash"
+{ item llm:claude 20261222Z dxtutor; item other 20261201Z elsewhere; } > "$W/dump.txt"
+store_check "uma chave do dxtutor regravada → FAIL → 1" "$K" 1 "the «dxtutor» entries changed (1 → 1)"
+python3 -I scripts/selftest-store.py snapshot "$W/before.json"
+{ item llm:claude 20261222Z dxtutor; item vault:x 20261222Z dxtutor-selftest-tmp.x; } > "$W/dump.txt"
+store_check "o serviço da corrida ficou com entradas → FAIL → 1" "$K" 1 "still has 1 entr(ies)"
+{ item llm:claude 20261222Z dxtutor; } > "$W/dump.txt"
+printf '{"anthropic_key":"","model":"x"}' > "$W/providers.json"
+store_check "o providers.json da pessoa mudou → FAIL → 1" "$K" 1 "providers.json changed"
+out=$(python3 -I scripts/selftest-store.py clear-keychain dxtutor 2>&1); rc=$?
+[ "$rc" = 2 ] && printf '%s' "$out" | grep -qF "not touched" && ok "clear-keychain recusa o serviço da pessoa → 2" || ko "clear-keychain dxtutor ($rc)" "$out"
+unset DXTUTOR_SELFTEST_KEYCHAIN_DUMP DXTUTOR_SELFTEST_PROVIDERS_FILE DXTUTOR_SELFTEST_KEYCHAIN_RUN
+unset DXTUTOR_SELFTEST_STORES DXTUTOR_SELFTEST_DATA_DIRS DXTUTOR_SELFTEST_CONFIG_DIRS DXTUTOR_SELFTEST_RUN_FOLDERS
 
 # As opções que se decidem antes de compilar (nada compila nem abre janela).
 list=$(sh scripts/selftest.sh --list); rc=$?
