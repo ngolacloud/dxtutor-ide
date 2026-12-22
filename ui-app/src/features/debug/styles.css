@@ -19,7 +19,7 @@
   .hy{margin-bottom:8px}.hy-h{display:flex;justify-content:space-between;font-size:var(--fs-md);gap:8px}.hy-h b{font-family:var(--font-mono);font-size:var(--fs-sm)}
   .hy i{display:block;height:4px;border-radius:2px;background:var(--bg-sel);margin-top:3px;overflow:hidden}.hy i b{display:block;height:100%;transition:width .4s}.hy.out .hy-h span{text-decoration:line-through;color:var(--fg-muted)}
   .dbg-p{display:block;width:100%;text-align:left;font-size:var(--fs-md);padding:6px 9px;margin-bottom:5px;border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--bg-elevated)}.dbg-p:hover{border-color:var(--accent)}
-  .dbg-empty{display:flex;gap:16px;padding:18px 22px;max-width:700px;font-size:var(--fs-base);line-height:1.6;color:var(--fg-dim)}.dbg-empty>svg{width:30px;height:30px;flex:none;color:var(--accent-hover)}.dbg-empty b{color:var(--fg);font-size:var(--fs-lg)}.dbg-empty p{margin:4px 0 10px}
+  .dbg-empty{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;text-wrap:balance;margin:0 auto;padding:28px 22px;max-width:480px;font-size:var(--fs-base);line-height:1.6;color:var(--fg-dim)}.dbg-empty>svg{width:30px;height:30px;flex:none;color:var(--accent-hover)}.dbg-empty b{color:var(--fg);font-size:var(--fs-lg)}.dbg-empty p{margin:4px 0 10px}
   .dbgx{padding:6px 14px 14px;max-width:1000px}
   /* ═════════ A7 (docs/v2/UI-AUDIT.md item 4): a sessão DAP — árvore de variáveis com o que mudou, threads,
      watch, saída, menu de breakpoints do gutter (features/debug/ui/dap-view.ts) ═════════ */

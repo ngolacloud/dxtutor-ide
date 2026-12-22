@@ -118,7 +118,7 @@
   .panel-tools button:hover{background:var(--bg-hover);color:var(--fg)}
   .panel-tools svg.ico{width:15px;height:15px;stroke-width:1.23}
   .panel-body{flex:1;min-height:0;overflow:hidden;position:relative}
-  .pcontent{display:none;position:absolute;inset:0;overflow:auto}.pcontent.show{display:block}
+  .pcontent{display:none;position:absolute;inset:0;overflow:auto}.pcontent.show{display:block}.pcontent .sec-empty{padding:28px 20px;text-align:center}
 
   /* Status bar */
   .status{display:flex;align-items:center;background:var(--bg-status);border-top:1px solid var(--seam);font-size:var(--fs-md);color:var(--fg-dim);position:relative;font-family:var(--font-mono)}

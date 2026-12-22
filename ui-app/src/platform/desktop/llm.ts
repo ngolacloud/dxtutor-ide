@@ -20,12 +20,13 @@ import { agentStore } from "../../app/store";
 import { services } from "../../app/services";
 import { LS } from "../../app/store/storage";
 import { GATEWAY_MESSAGES } from "./gateway-messages";
+import { CODEV_INTRO_MESSAGES } from "../../features/codev/ui/intro-messages";
 import { PROVIDER_MESSAGES } from "./provider-messages";
 import { allowedBy, providerOrder, routesHtml, sectionHtml } from "./gateway";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(LLM_MESSAGES);
 const gtxt = translator(GATEWAY_MESSAGES);
-const ptxt = translator(PROVIDER_MESSAGES);
+const ptxt = translator(PROVIDER_MESSAGES), itxt = translator(CODEV_INTRO_MESSAGES);
 
 export function installLlm(ctx: DesktopContext): void {
 const { T, R, providers, sh, escH, ansi, idle } = ctx;
@@ -286,7 +287,10 @@ provState(k) { return !allowedBy(POLICY, k) ? gtxt("blocked") : PROV[k].local ? 
 updateAgentUI(_updateAgentUI) {
   _updateAgentUI();
   const n = $("#live-note");
-  if (n) n.innerHTML = `<span class="tag live">desktop</span> free-form questions go to the selected model (${providerOrder(POLICY).filter(usable).map(k => PROV[k].name).join(", ") || "none configured — add a key in Settings"}), with access to the files of ${R.root ? "<b>" + escH(R.name) + "</b>" : "this workspace"}${R.root ? " and to the terminal" : ""}.`;
+  if (!n) return;
+  const models = providerOrder(POLICY).filter(usable).map(k => escH(PROV[k].name)).join(", ");
+  n.innerHTML = !models ? `${itxt("noModel")} <a data-action="open-settings" data-on="models">${itxt("connect")}</a>`
+    : R.root ? itxt("answers", { models, project: `<b class="notr">${escH(R.name)}</b>` }) : itxt("answersNoFolder", { models });
 },
 async testProv(k, btn) {
   btn.textContent = ptxt("testing");
