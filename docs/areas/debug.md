@@ -128,6 +128,9 @@ o clique da pessoa e o do agente nunca se cruzam. O estado que volta tem os cami
 L2: o motor guarda a sessão que o Co-Dev lançou (`agent-driver.ts`); um `start` do mesmo programa fecha essa, e só essa,
 e relança. Só os breakpoints que ele pôs seguem a linha quando o código muda: os da pessoa ficam na linha onde os pôs.
 O passo `codevDebugCycle` do auto-teste faz o ciclo na LRU, do valor errado ao código 0.
+- **As anomalias chegam ao Co-Dev (2026-12-22):** quando é ele a conduzir, a resposta da ferramenta `debugger` traz as anomalias de
+  recursos medidas nesta sessão (`AgentState.anomalies`, as frases do `findingText`) com o pedido de as ligar ao código e sugerir
+  uma optimização. O que cresce a cada volta diz-se uma vez (`memGrowth`), não uma vez por volta.
 
 L3: «Co-Dev, investiga daqui» (`dbg-investigate`: a paragem, o separador do depurador e o cartão do panic) entrega a sessão
 da pessoa (`engine.investigate` → `agent.handOver`) e abre um `/debug` pelo registo `codevAsk.investigate`. A partir daí o
@@ -208,3 +211,26 @@ com as palavras do rr. Medido no spike e nos testes reais (`dapc::tests::real_re
 - A reprodução começa, para o humano, em `main` (um breakpoint-guarda); no fim, `continue` fica no fim.
 - Um erro numa consulta ou viagem não fecha a reprodução (`guarded(…, keep)`).
 - Testes: `cargo test -p tutor-eval -- rr:: dapc::`, `tests/debug.rr.test.ts` e o passo `debugRR` do auto-teste.
+
+### O que o programa gasta, e as anomalias (2026-12-22, pedido do dono)
+
+O F5 conta o que se passou e o que custou. O `debug_usage` (`tutor_eval::procusage`) lê o processo que o adaptador disse
+(`systemProcessId` do evento `process`): no macOS o `proc_pid_rusage` v6 (CPU, `phys_footprint`, disco, energia, memória no
+Neural Engine) e o tempo de GPU no registo de E/S (`ioreg`, `AGXDeviceUserClient`, ~22 ms); no Linux o `/proc/<pid>` e os
+contadores DRM do `fdinfo` (GPU, e NPU pelos drivers `accel`). Só este processo, sem os filhos.
+- **Nada é estimado.** O que o sistema não conta fica `null` e o pane di-lo («not measured here»); um contentor, um pod e uma
+  gravação não se medem (o pid não é desta máquina), e a sessão gdb também não. É a memória que o processo ocupa, não a contagem
+  de cada `malloc`.
+- **Quando se lê:** de 400 em 400 ms só com o programa a CORRER e uma vez em cada paragem (`application/resource-meter.ts`);
+  parado não há temporizador. A leitura a correr só muda `.ru-box` (`view.usage`), não o pane. Uma leitura que chega depois da
+  paragem é deitada fora; uma que falha não dá custo nenhum a esse troço nem ao seguinte.
+- **Troços e anomalias** (`domain/usage.ts`, puro): o tempo é o que o programa correu. Cada paragem leva o custo desde a
+  anterior. As anomalias (memória que só cresce, alocação grande, um núcleo cheio, muito disco, GPU cheia, à espera) têm os
+  limites em `LIMITS`; a mesma do mesmo sítio diz-se uma vez. Um limite só muda com um caso real que o justifique.
+- **O Co-Dev sugere, a pessoa decide:** a anomalia aparece sozinha (no pane e no diário) com a evidência e um conselho fixo; o
+  pedido ao modelo (`dbg-optimise` → `askOptimise`) é um clique, porque gasta o crédito da pessoa.
+- **O pane:** secções que se fecham (`foldSection`, guardado em `dbgsec`; as excepções nascem fechadas), a função antes do
+  ficheiro na pilha, e a descrição da paragem só quando não é um breakpoint nem um passo.
+- **Goldens regenerados de propósito** (mudança de UI pedida pelo dono): `pane-no-session`, `pane-breakpoints` e
+  `pane-stopped-gdb`. Testes: `tests/debug.usage.test.ts`, `cargo test -p tutor-eval procusage`, e o
+  `real_session_with_lldb_dap` lê o processo real parado.

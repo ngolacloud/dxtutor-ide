@@ -1150,7 +1150,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (!available) { await startDebug(); return { available, saysNoGdb: /O gdb não está instalado|gdb is not installed/.test(pane()) }; }
       // a member of the root workspace below: its own [workspace] table made cargo refuse («multiple workspace roots»)
       writeFile(ROOT + "dbgself/Cargo.toml", '[package]\nname = "dbgself"\nversion = "0.1.0"\nedition = "2021"\n');
-      writeFile(ROOT + "dbgself/src/main.rs", "fn main() {\n    let answer = 40 + 2;\n    println!(\"{answer}\");\n}\n");
+      writeFile(ROOT + "dbgself/src/main.rs", "fn main() {\n    let answer = 40 + 2;\n    let block = vec![7u8; 48 << 20];\n    println!(\"{answer} {}\", block.len());\n}\n");
       writeFile(ROOT + "Cargo.toml", '[workspace]\nmembers = ["dbgself"]\nresolver = "2"\n');
       flushSave(); await idle();
       // the breakpoints persist (LS) across runs: toggling blindly could remove one left by an earlier run
@@ -1172,6 +1172,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       /* 2026-12-22: o assistente (#pc-dbg) tem o diário da sessão real, à esquerda, e os próximos passos, à direita */
       const kinds = () => [...document.querySelectorAll("#pc-dbg .dbg-feed .df")].map((e) => e.classList[1]);
       const assist = { feed: kinds(), next: document.querySelectorAll('#pc-dbg .dbg-side .dbg-p[data-action]').length };
+      /* 2026-12-22: o que o programa gastou — os recursos medidos no processo real, o custo do passo, e os 48 MB da
+         linha 3 como anomalia, no pane e no diário */
+      const rows = () => Object.fromEntries([...document.querySelectorAll<HTMLElement>("#pane-debug .ru[data-res]")].map((e) => [e.dataset.res ?? "", e.textContent ?? ""]));
+      const usage: { rows: Record<string, string>; cost?: string; tip?: string | null } = { rows: rows() };
+      if (after && engine !== "gdb") {
+        await dbgStep();
+        await wait(() => !!document.querySelector("#pane-debug .dbg-tip"), 20000);
+        Object.assign(usage, { rows: rows(), cost: document.querySelector("#pane-debug .dbg-at .dbg-cost")?.textContent ?? "", tip: document.querySelector("#pane-debug .dbg-tip")?.textContent ?? null });
+        if (!/[0-9.]+ MB/.test(usage.rows.mem ?? "") || !usage.cost?.includes("MB") || !document.querySelector('#pane-debug .dbg-tip[data-finding="memJump"]') || !kinds().includes("tip"))
+          throw new Error("the debugged program is not measured: " + JSON.stringify(usage));
+      }
       if (after) await startDebug(); // continuar até ao fim
       if (breaks.has(bpKeyNow)) toggleBp(ROOT + "dbgself/src/main.rs", 2); // a próxima execução começa limpa
       const assistEnd = kinds();
@@ -1188,7 +1199,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       flushSave(); await idle();
       if (!buildFail.errors.some((e) => /dbgself\/src\/main\.rs:2$/.test(e || "")) || !buildFail.out || buildFail.session)
         throw new Error("a build that fails does not show in the debug assistant: " + JSON.stringify(buildFail));
-      return { available, engine, stoppedAt, vars, inline, after, assist, assistEnd, buildFail, ended: /O programa terminou|The program ended/.test(pane()), pane: pane().slice(0, 400) };
+      return { available, engine, stoppedAt, vars, inline, after, usage, assist, assistEnd, buildFail, ended: /O programa terminou|The program ended/.test(pane()), pane: pane().slice(0, 400) };
     });
     // r23 F2 (aceitação do brief): o teste `evicts_least_recently_used` falha no depurador real — «Debug
     // Test…» constrói os testes, depura esse com --exact, pára no panic (Just My Code leva ao frame do

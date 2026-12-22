@@ -62,3 +62,6 @@ e o que falhou vê-se à primeira. É uma mudança VISUAL aprovada (o markup das
   (`testing.live`), «Última corrida da suíte» → `[data-suite-run]` com o texto inglês (`testing.wiring`) e, no
   auto-teste, o `testRuns` lê o estado pela classe da linha (`.tr-case.passed`/`.failed`) em vez do glifo, e o
   `testing` vê a corrida da suíte por `[data-suite-run]`. Rede nova: `tests/testing.ui.test.ts`.
+- **2.ª volta (2026-12-22, pedido do dono: «estão muito feios»)**: o pane deixou de ter caixas dentro de caixas (o resumo, os
+  runners e o histórico são secções à largura do pane, separadas por uma linha), as contagens são texto sem moldura e o nome do
+  teste vem antes do módulo (`testName` em `ui/bits.ts`): num pane estreito corta-se o módulo, nunca o nome.

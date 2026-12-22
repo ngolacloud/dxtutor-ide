@@ -90,7 +90,7 @@ describe("onde parou, as variáveis e a pilha", () => {
     const d = el(gdbStackBlock(t, [{ level: 0, func: "app::main", file: "/proj/src/main.rs", line: 2 }, { level: 1, func: "std::rt", file: "/rustc/rt.rs", line: 9 }]));
     expect(d.querySelector(".cnt")!.textContent).toBe("2");
     const rows = [...d.querySelectorAll(".dv")];
-    expect(rows[0].className).toBe("dv top");
+    expect(rows[0].className).toBe("dv fr top");
     expect(rows[0].querySelector(".k")!.textContent).toBe("app::main");
     expect(rows[0].querySelector(".v")!.textContent).toBe("main.rs:2");
     expect(rows[1].getAttribute("data-on")).toBe("/rustc/rt.rs:9");

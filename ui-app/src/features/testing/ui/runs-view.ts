@@ -15,7 +15,7 @@ import type { CaseResult, Runner, RunnerKind } from "../domain/types";
 import type { RunsState } from "../application/runs-service";
 import { translator } from "../../../app/i18n";
 import { PANE_MESSAGES } from "./pane-messages";
-import { chip, detailLines, segBar, statusIcon, type Tone } from "./bits";
+import { chip, detailLines, segBar, statusIcon, testName, type Tone } from "./bits";
 
 const tp = translator(PANE_MESSAGES);
 
@@ -41,7 +41,7 @@ function caseRow(m: RunsViewModel, rid: string, kind: RunnerKind, c: CaseResult)
   const running = st.running?.runner === rid && st.running.what === caseFilter(kind, c);
   const tone: Tone = running ? "run" : TONE[c.status];
   const label = tp(c.status === "passed" ? "cPassed" : c.status === "failed" ? "cFailed" : "cSkipped");
-  let h = `<div class="scm-row tr-case ${c.status}${running ? " is-running" : ""}${open ? " cur" : ""}" data-action="case-select" data-on="${esc(k)}" role="button" tabindex="0" aria-expanded="${open}">${statusIcon(tone, label)}<span class="nm notr">${esc(c.name)}</span><span class="pth${c.durationMs !== null && c.durationMs >= 1000 ? " slow" : ""}">${esc(fmtMs(c.durationMs))}</span><span class="ra">${c.file ? `<button title="${esc(tp("openEditor"))}" aria-label="${esc(tp("openEditor"))}" data-action="case-open" data-on="${esc(c.file)}">${svg("popout")}</button>` : ""}${caseFilter(kind, c) ? `<button title="${esc(tp("runOne"))}" aria-label="${esc(tp("runOne"))}" data-action="case-run" data-on="${esc(k)}"${dis}>${svg("run")}</button>` : ""}</span></div>`;
+  let h = `<div class="scm-row tr-case ${c.status}${running ? " is-running" : ""}${open ? " cur" : ""}" data-action="case-select" data-on="${esc(k)}" role="button" tabindex="0" title="${esc(c.name)}" aria-expanded="${open}">${statusIcon(tone, label)}${testName(c.name)}<span class="pth${c.durationMs !== null && c.durationMs >= 1000 ? " slow" : ""}">${esc(fmtMs(c.durationMs))}</span><span class="ra">${c.file ? `<button title="${esc(tp("openEditor"))}" aria-label="${esc(tp("openEditor"))}" data-action="case-open" data-on="${esc(c.file)}">${svg("popout")}</button>` : ""}${caseFilter(kind, c) ? `<button title="${esc(tp("runOne"))}" aria-label="${esc(tp("runOne"))}" data-action="case-run" data-on="${esc(k)}"${dis}>${svg("run")}</button>` : ""}</span></div>`;
   if (open) {
     const asks = c.status === "failed" && m.canAsk
       ? `<div class="tr-acts"><button class="btn ghost" data-action="ask-failure" data-on="explain|${esc(k)}">${svg("bulb")}<span>${esc(tp("explain"))}</span></button><button class="btn ghost" data-action="ask-failure" data-on="fix|${esc(k)}">${svg("sparkle")}<span>${esc(tp("fix"))}</span></button></div>`
@@ -107,13 +107,13 @@ function historyCards(m: RunsViewModel): string {
   const tone: Tone = last.ok ? "pass" : "fail";
   const maxMs = Math.max(1, ...slow.map((c) => c.avgMs as number));
   return `<div class="tr-cards">`
-    + card(tp("lastRun"), `<div class="tr-lr"><span class="tx-pill p-${tone}">${statusIcon(tone)}${esc(tp(last.ok ? "runPassed" : "runFailed"))}</span><span class="tr-dim">${esc(ago(last.at, m.now))}</span></div><div class="tr-dim"><code class="notr">${esc(last.command)}</code></div><div class="tr-lrc">${chip("pass", last.passed, tp("cPassed"))}${chip("fail", last.failed, tp("cFailed"))}${last.skipped ? chip("skip", last.skipped, tp("cSkipped")) : ""}</div><div class="tr-dim">${svg("history")} ${esc(fmtMs(last.durationMs))}</div>`, ` v-${tone}`)
-    + card(tp("passRate"), trend.length ? `<div class="tr-big ${trend[trend.length - 1] === 100 ? "ok" : trend[trend.length - 1] >= 80 ? "warn" : "bad"}">${trend[trend.length - 1]}%</div>${spark(trend)}<div class="tr-dim">${esc(tp("lastN", { n: trend.length }))}</div>` : `<div class="tr-dim">${esc(tp("noRunTests"))}</div>`)
+    + card(tp("lastRun"), `<div class="tr-lr"><span class="tx-pill p-${tone}">${statusIcon(tone)}${esc(tp(last.ok ? "runPassed" : "runFailed"))}</span><span class="tr-dim">${esc(ago(last.at, m.now))}</span><span class="sp"></span><span class="tr-dim" title="${esc(last.command)}">${esc(fmtMs(last.durationMs))}</span></div><div class="tr-lrc">${chip("pass", last.passed, tp("cPassed"))}${chip("fail", last.failed, tp("cFailed"))}${last.skipped ? chip("skip", last.skipped, tp("cSkipped")) : ""}</div>`, ` v-${tone}`)
+    + card(tp("passRate"), trend.length ? `<div class="tr-big ${trend[trend.length - 1] === 100 ? "ok" : trend[trend.length - 1] >= 80 ? "warn" : "bad"}">${trend[trend.length - 1]}%</div>${spark(trend)}<div class="tr-dim">${esc(tp("greenN", { g: trend.filter((v) => v === 100).length, n: trend.length }))}</div>` : `<div class="tr-dim">${esc(tp("noRunTests"))}</div>`)
     + card(tp("flaky"), flaky.length
-      ? flaky.slice(0, 5).map((c) => `<div class="tr-fl"><span class="notr tr-nm" title="${esc(c.suite)}">${esc(c.name)}</span><span class="tr-dots" title="${esc(tp("recent"))}">${dots(c.recent)}</span>${m.canAsk ? `<button class="mini" title="${esc(tp("askFlaky"))}" aria-label="${esc(tp("askFlaky"))}" data-action="ask-flaky" data-on="${esc(c.caseId)}">${svg("bulb")}</button>` : ""}</div>`).join("")
+      ? flaky.slice(0, 5).map((c) => `<div class="tr-fl" title="${esc(c.name)} · ${esc(c.suite)}">${testName(c.name)}<span class="tr-dots" title="${esc(tp("recent"))}">${dots(c.recent)}</span>${m.canAsk ? `<button class="mini" title="${esc(tp("askFlaky"))}" aria-label="${esc(tp("askFlaky"))}" data-action="ask-flaky" data-on="${esc(c.caseId)}">${svg("bulb")}</button>` : ""}</div>`).join("")
       : `<div class="tr-dim">${esc(tp("noFlaky"))}</div>`)
     + card(tp("slowest"), slow.length
-      ? slow.map((c) => `<div class="tr-sl"><div class="tr-fl"><span class="notr tr-nm" title="${esc(c.suite)}">${esc(c.name)}</span><span class="tr-dim">${esc(fmtMs(c.avgMs))}</span></div>${durBar(c.avgMs as number, maxMs)}</div>`).join("")
+      ? slow.map((c) => `<div class="tr-sl"><div class="tr-fl" title="${esc(c.name)} · ${esc(c.suite)}">${testName(c.name)}<span class="tr-dim">${esc(fmtMs(c.avgMs))}</span></div>${durBar(c.avgMs as number, maxMs)}</div>`).join("")
       : `<div class="tr-dim">${esc(tp("noDurations"))}</div>`)
     + `</div>`;
 }
@@ -126,5 +126,9 @@ export function renderRuns(m: RunsViewModel): string {
   if (rs.some((r) => r.available)) {
     h += `<div class="tr-bar"><label class="tr-watch" title="${esc(tp("watchHint"))}"><input type="checkbox" class="tx-switch" data-action="watch"${m.state.watch ? " checked" : ""}><span>${esc(tp("watch"))}</span></label>${m.canAsk ? `<button class="btn ghost" data-action="write-test">${svg("sparkle")}<span>${esc(tp("writeTest"))}</span></button>` : ""}</div>`;
   }
-  return h + `<div class="scm-grp">${esc(tp("history"))}</div>` + historyCards(m);
+  return h;
 }
+
+/** O histórico, no fim do pane: primeiro os testes, depois como têm corrido. */
+export const renderHistory = (m: RunsViewModel): string =>
+  m.state.runners.length ? `<div class="scm-grp">${esc(tp("history"))}</div>` + historyCards(m) : "";

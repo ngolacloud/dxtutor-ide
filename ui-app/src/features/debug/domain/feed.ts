@@ -5,9 +5,10 @@
    (se alguma) acrescentar. PURO: sem DOM, sem `window`. */
 
 import type { Session } from "./session";
+import type { Finding, Leg, Meter } from "./usage";
 
 /** O tipo da entrada — a cor e a etiqueta na vista (as mesmas do protótipo). */
-export type FeedKind = "look" | "stop" | "run" | "evidence" | "ok" | "root";
+export type FeedKind = "look" | "stop" | "run" | "evidence" | "ok" | "root" | "tip";
 
 export interface FeedEntry {
   kind: FeedKind;
@@ -16,6 +17,10 @@ export interface FeedEntry {
   params: Record<string, string | number>;
   /** quando (ms do relógio da página), para a hora na vista */
   at: number;
+  /** o que custou chegar aqui (uma paragem), quando se mediu */
+  leg?: Leg;
+  /** `tip`: a anomalia, e o seu número na medição (o pedido ao Co-Dev leva-o) */
+  finding?: { i: number; f: Finding };
 }
 
 /** O que a vista precisa da sessão anterior para comparar. */
@@ -58,3 +63,13 @@ export function feedPush(feed: FeedEntry[], e: FeedEntry | null, max = 200): Fee
   const out = [...feed, e];
   return out.length > max ? out.slice(out.length - max) : out;
 }
+
+/** Uma paragem leva o custo do troço que lá chegou (o último medido). */
+export function feedCost(e: FeedEntry | null, m: Meter | null): FeedEntry | null {
+  const leg = m && m.since === null ? m.legs[m.legs.length - 1] : undefined;
+  return e && leg && leg.to && (e.kind === "stop" || e.kind === "evidence") ? { ...e, leg } : e;
+}
+
+/** As anomalias que apareceram desde as `seen` já contadas. */
+export const feedFindings = (seen: number, m: Meter | null, at: number): FeedEntry[] =>
+  (m?.findings ?? []).slice(seen).map((f, k) => ({ kind: "tip", key: f.kind, params: {}, at, finding: { i: seen + k, f } }));

@@ -48,6 +48,8 @@ pub struct DapClient {
     pending: Pending,
     events: Events,
     alive: Arc<AtomicBool>,
+    /// the debugged process (the adapter's `process` event); 0 until it says
+    pid: Arc<AtomicI64>,
 }
 
 fn read_message(r: &mut impl BufRead) -> Option<Value> {
@@ -124,8 +126,10 @@ impl DapClient {
         let pending: Pending = Arc::default();
         let events: Events = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
         let alive = Arc::new(AtomicBool::new(true));
+        let pid: Arc<AtomicI64> = Arc::default();
         {
             let (pending, events, alive) = (pending.clone(), events.clone(), alive.clone());
+            let pid = pid.clone();
             std::thread::spawn(move || {
                 let mut r = BufReader::new(stdout);
                 while let Some(m) = read_message(&mut r) {
@@ -145,6 +149,11 @@ impl DapClient {
                                     );
                                 }
                                 continue;
+                            }
+                            if m["event"] == "process" {
+                                if let Some(p) = m["body"]["systemProcessId"].as_i64() {
+                                    pid.store(p, Ordering::SeqCst);
+                                }
                             }
                             let (q, cv) = &*events;
                             if let Ok(mut q) = q.lock() {
@@ -174,6 +183,7 @@ impl DapClient {
             pending,
             events,
             alive,
+            pid,
         })
     }
 
@@ -533,6 +543,8 @@ pub struct DapSession {
     pub adapter: String,
     /// attached to a process that was already running: stopping detaches instead of killing it
     attached: bool,
+    /// the adapter was started through another program (`docker exec`, `kubectl exec`): the process is not here
+    remote: bool,
 }
 
 /// The numbers of the enabled breakpoints in gdb's `info breakpoints` (`1  breakpoint  keep y …`).
@@ -674,7 +686,9 @@ impl DapSession {
     ) -> Result<DapSession, String> {
         let client =
             DapClient::spawn_cmd(argv, cwd.filter(|_| !attached).map(Path::new), on_output)?;
-        DapSession::start_with(client, adapter, request, args, attached)
+        let mut s = DapSession::start_with(client, adapter, request, args, attached)?;
+        s.remote = argv.len() > 1;
+        Ok(s)
     }
 
     fn start_with(
@@ -735,6 +749,7 @@ impl DapSession {
             snaps: Mutex::default(),
             adapter,
             attached,
+            remote: false,
         };
         // the launch response may come before or after configurationDone: keep it for `run`
         if let Some(p) = pending {
@@ -905,6 +920,18 @@ impl DapSession {
     pub fn cont(&self) -> Result<DapStop, String> {
         self.run()
     }
+
+    /// The debugged process on THIS machine, to measure it (`procusage`). `None`: the adapter has not said yet, the
+    /// process runs in a container or a pod (the number is not one of this machine's), or it is a recording.
+    pub fn local_pid(&self) -> Option<u32> {
+        if self.remote || self.replay.is_some() {
+            return None;
+        }
+        u32::try_from(self.client.pid.load(Ordering::SeqCst))
+            .ok()
+            .filter(|p| *p > 0)
+    }
+
     /// `over` = next, `into` = stepIn, `out` = stepOut.
     pub fn step(&self, kind: &str) -> Result<DapStop, String> {
         match kind {
@@ -2082,6 +2109,10 @@ mod tests {
         assert!(st.stopped, "{st:?}");
         assert_eq!(st.line, 11);
         assert_eq!(st.func, "main");
+        // the process the adapter started is this machine's, and it can be measured while it is stopped
+        let pid = s.local_pid().expect("the adapter says which process");
+        let used = crate::procusage::read(pid).unwrap();
+        assert!(used.mem > 0, "{used:?}");
         let locals = s.locals(0).unwrap();
         let get = |v: &[VarNode], n: &str| {
             v.iter()

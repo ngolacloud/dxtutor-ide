@@ -47,9 +47,16 @@ export function segBar(o: BarOpts): string {
   return `<span class="${cls}" role="progressbar" aria-label="${esc(o.label)}" ${aria}><svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"><rect class="s-trk" x="0" y="0" width="100" height="1"/>${rects}${ind ? `<rect class="s-ind" x="0" y="0" width="28" height="1"/>` : ""}${o.running && !ind ? `<rect class="s-shim" x="0" y="0" width="14" height="1"/>` : ""}</svg></span>`;
 }
 
+/** O nome de um teste: primeiro o próprio (o que se procura), depois o módulo, esbatido — é o módulo que se corta quando
+ *  o pane é estreito, não o nome. */
+export function testName(name: string): string {
+  const i = name.lastIndexOf("::"), mod = i > 0 ? name.slice(0, i) : "";
+  return `<span class="nm notr">${esc(i > 0 ? name.slice(i + 2) : name)}</span>${mod ? `<span class="tx-mod notr">${esc(mod)}</span>` : ""}`;
+}
+
 /** Uma pastilha de contagem (`<b>3</b> passed`): o número em destaque e o rótulo. */
 export const chip = (tone: Tone | "tot" | "rate", n: string | number, label: string, title = ""): string =>
-  `<span class="tx-chip c-${tone}"${title ? ` title="${esc(title)}"` : ""}><b>${esc(String(n))}</b> ${esc(label)}</span>`;
+  `<span class="tx-chip c-${tone}${n === 0 ? " is-zero" : ""}"${title ? ` title="${esc(title)}"` : ""}><b>${esc(String(n))}</b> ${esc(label)}</span>`;
 
 /** As linhas de um detalhe/saída de falha, cada uma com o seu tom (o esperado, o obtido, o erro, o sítio). */
 export function detailLines(lines: string[]): string {
