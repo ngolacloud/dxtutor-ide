@@ -28,7 +28,7 @@ import { tauriVault } from "../../features/vault/infrastructure/tauri";
 import { tauriRulesGateway } from "../../features/arch/infrastructure/tauri";
 import { gfAsk } from "../../features/checkpoint";
 import { sdAdd } from "../../features/studio";
-import { saveTeam, pickAgent } from "../../features/team";
+import { saveTeam, pickAgent, openTeam } from "../../features/team";
 import { goPane, toggleSide, togglePanel, setPanelTab, getVar, setVar, sideOpen } from "../../features/shell";
 /* U7p19: a paleta saiu do window — o auto-teste importa-a, como quem avalia depois dela */
 import { palette, closePal } from "../../features/palette";
@@ -36,6 +36,7 @@ import { palette, closePal } from "../../features/palette";
 import { buildMenus, CMD } from "../../app/commands";
 import { MENUS_MESSAGES } from "../../app/menus-messages";
 import { LABELS_MESSAGES } from "../../app/labels-messages";
+import { TEAM_MESSAGES, TEAM_NEW_MESSAGES } from "../../features/team.messages";
 import { currentLocale } from "../../app/i18n";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
@@ -381,6 +382,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const out = { locale: currentLocale(), plus: q("#cc-plus")?.title, shown: shown.length, missing: want.filter((w) => !shown.includes(w)), filtered, closed: q("#cc-pop")?.hidden };
     if (out.plus !== composerText("plusTitle") || out.missing.length || filtered.join() !== composerText("act_rewind") || !out.closed) throw new Error("composer texts: " + JSON.stringify(out));
     return out;
+  });
+  /* ADR-0011 C2g1: o separador Team & harness desenha os templates, os direitos e o router com os textos do catálogo, na
+     língua guardada. Só abre e fecha o separador; não aplica nada. */
+  await step("featureTexts", () => {
+    const loc = currentLocale(), M = { ...TEAM_MESSAGES[loc], ...TEAM_NEW_MESSAGES[loc] };
+    let text = "";
+    try { openTeam(); text = document.querySelector(".page")?.textContent ?? ""; } finally { closeTab("team"); }
+    const want = [M.teamOfAssistants, M.tpl_pair, M.tplD_critical, M.right_code, M.youDecide, M.harnessIntro, M.explainFirst, M.task_db, M.cap_reason];
+    const missing = want.filter((x) => !text.includes(x));
+    if (missing.length) throw new Error("feature texts: " + JSON.stringify({ loc, missing }));
+    return { locale: loc, checked: want.length };
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,

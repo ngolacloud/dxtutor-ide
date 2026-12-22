@@ -47,6 +47,17 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   await expect(page.locator('#cc-pop [data-action="cc-do"]')).toHaveCount(1);
   await expect(page.locator("#cc-pop")).toContainText("Retomar conversa");
   await page.locator("#cc-filter").press("Escape");
+  // ADR-0011 C2g1: Team & harness nasce em português, também o que nunca teve par no motor
+  await page.evaluate(() => {
+    const b = document.createElement("button");
+    b.setAttribute("data-action", "team:openTeam");
+    document.body.appendChild(b);
+    b.click();
+    b.remove();
+  });
+  await expect(page.locator(".page h1", { hasText: "Equipa de assistentes" })).toBeVisible();
+  await expect(page.locator(".page")).toContainText("O harness é o contrato do projecto");
+  await expect(page.locator(".page")).toContainText("Escrever código");
   // ADR-0011 C2d: os rótulos da barra de menus vêm do catálogo — em pt-AO o menu Help abre em português
   await page.locator("#menubar .menu-top", { hasText: "Help" }).click();
   await expect(page.locator(".menu-pop"), "o menu Help em pt-AO").toContainText("Atalhos de teclado");

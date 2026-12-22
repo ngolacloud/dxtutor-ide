@@ -115,7 +115,8 @@ metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
 # ADR-0011 C2f: a medida só via os pares separados por «], [» na mesma linha; os 131 dos PAIRS.push (um por linha) não
 # contavam, por isso os 489 da C2e eram 620. O Co-Dev passou aos catálogos CODEV_COMPOSER_MESSAGES e CODEV_CHAT_VIEW_MESSAGES
 # e 86 pares saem do motor (620 → 534).
-metric "pares de texto do motor de tradução (U6)" 534 0 \
+# ADR-0011 C2g1: a equipa (com o router de modelos), o Learning Track e o guia do gitflow lêem os catálogos; 47 pares saem (534 → 487).
+metric "pares de texto do motor de tradução (U6)" 487 0 \
   "$(grep -oE '\["([^"\\]|\\.)*", ?"([^"\\]|\\.)*"\]' "$SRC/features/i18n.ts" | count)"
 metric "invoke cru inv(\"…\") fora de platform/ (U2)" 0 0 \
   "$(grep -rhoE '\binv\("' "$SRC" --include=*.ts --exclude-dir=platform | count)"
