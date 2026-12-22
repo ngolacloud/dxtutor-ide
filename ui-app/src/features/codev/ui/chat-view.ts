@@ -506,7 +506,13 @@ export const presenter: ChatPresenter = {
     const c = asCard(ref);
     const box = document.createElement("div");
     box.innerHTML = proposalHtml(proposal);
-    c.el.querySelector(".bub")!.appendChild(box.firstElementChild!);
+    const card = box.firstElementChild!;
+    /* the same proposal again (the model called the tool twice for the same file): one card, the latest — two cards
+       made the person create the Project twice (2026-12-22) */
+    const key = proposal.kind + ":" + proposal.hash;
+    const same = [...c.el.querySelectorAll<HTMLElement>(".bl-card[data-proposal]")].find((x) => x.dataset.proposal === key);
+    if (same) same.replaceWith(card);
+    else c.el.querySelector(".bub")!.appendChild(card);
     scrollMsgs();
   },
   agentPlan(ref: ToolRef, markdown: string) {

@@ -127,7 +127,7 @@ export function proposalHtml(p: BacklogProposal): string {
     p.kind === "backlog"
       ? `<button class="mini" data-action="codev-backlog:open" data-on="${id}">${t("open")}</button><button class="mini pri" data-action="codev-backlog:next" data-on="${id}" title="${esc(t("nextHint"))}">${t("next")}</button>`
       : `<button class="mini pri" data-action="codev-backlog:create" data-on="${id}">${t("create")}</button><button class="mini" data-action="codev-backlog:create-ready" data-on="${id}" title="${esc(t("createReadyHint"))}">${t("createReady")}</button><button class="mini" data-action="codev-backlog:open" data-on="${id}">${t("open")}</button>`;
-  return `<div class="bl-card" id="${id}"><div class="bl-h"><b>${esc(title)}</b><span class="bl-c">${esc(counts)}</span></div>${
+  return `<div class="bl-card" id="${id}" data-proposal="${esc(p.kind + ":" + p.hash)}"><div class="bl-h"><b>${esc(title)}</b><span class="bl-c">${esc(counts)}</span></div>${
     p.kind === "backlog" ? backlogBody(p) : projectBody(p)
   }${p.kind === "backlog" ? `<div class="bl-n">${esc(t("savedIn", { path: p.path }))} ${esc(t("nextHint"))}</div>` : ""}<div class="bl-act">${acts}</div><div class="bl-res"></div></div>`;
 }
