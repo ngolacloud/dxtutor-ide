@@ -399,6 +399,13 @@ título mostrava os menus duas vezes.
   do documento. Quem o guarda para pintar mais tarde pergunta ao `tabHostLive(host, kind, id?)` (`app/tab-host.ts`), não
   ao `isConnected`: senão escreve por cima do ficheiro aberto entretanto (lição L28, `tests/tab-host.test.ts`).
 
+## As teclas no macOS (`app/keys.ts`, 2026-12-23)
+
+Os textos escrevem-se com «Ctrl+…», uma só vez. Num Mac, o motor de textos (`trNode`/`trAttrs`) passa-os por `keyLabels`: «Ctrl+Shift+P»
+aparece «⇧⌘P». Ficam com ⌃ as que o sistema guarda para si (⌘`, ⌘Tab, ⌘Espaço, ⇧⌘3 a 6) e o Ctrl+C e Ctrl+D do terminal.
+**GOTCHA:** com Option, o Mac entrega outro carácter (⌥⇧F chega como «Ï»): um atalho com Alt compara com `isLetter`, não com `e.key`; e um atalho
+novo aceita `metaKey` além de `ctrlKey`, senão a etiqueta mente.
+
 ## Os menus da app na barra de menus do macOS (2026-12-22)
 
 No macOS os menus vivem na barra do sistema. `features/native-menus.ts` traduz o MESMO `MENUS` que a barra da janela

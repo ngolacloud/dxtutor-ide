@@ -14,6 +14,7 @@
    se lia no `i18nBoot`, o último passo do arranque: um texto com chave desenhado no `boot()` nascia em inglês com a
    interface em português, e só o par do motor o corrigia. As entradas setLocale/i18nBoot continuam a pedi-lo. */
 export {};
+import { isMac, keyLabels } from "../app/keys";
 import { TR_SKIP } from "./i18n/skip";
 import { services } from "../app/services";
 
@@ -218,8 +219,8 @@ export function trText(s:string,toEn?:boolean){const m=s.match(/^(\s*)([\s\S]*?)
 /* o texto de origem e o traduzido de cada atributo e de cada nó de texto, guardados no próprio nó */
 type TrEl = Element & { _ta?: Record<string, string>; _oa?: Record<string, string> };
 type TrText = Node & { _t?: string; _o?: string };
-function trAttrs(el:TrEl){for(const a of['title','placeholder']){if(!el.hasAttribute(a))continue;const v=el.getAttribute(a)!;el._ta=el._ta||{};el._oa=el._oa||{};if(el._ta[a]!==v)el._oa[a]=v;const r=trText(el._oa[a],LOCALE==='en')||el._oa[a];el._ta[a]=r;if(v!==r)el.setAttribute(a,r);}}
-function trNode(n:Node){if(n.nodeType===3){const t=n as TrText,v=t.nodeValue!;if(t._t!==v)t._o=v;if(!/[A-Za-zÀ-ÿ]/.test(t._o!))return;const r=trText(t._o!,LOCALE==='en')||t._o!;t._t=r;if(v!==r)t.nodeValue=r;}
+function trAttrs(el:TrEl){for(const a of['title','placeholder']){if(!el.hasAttribute(a))continue;const v=el.getAttribute(a)!;el._ta=el._ta||{};el._oa=el._oa||{};if(el._ta[a]!==v)el._oa[a]=v;const r=keyLabels(trText(el._oa[a],LOCALE==='en')||el._oa[a]);el._ta[a]=r;if(v!==r)el.setAttribute(a,r);}}
+function trNode(n:Node){if(n.nodeType===3){const t=n as TrText,v=t.nodeValue!;if(t._t!==v)t._o=v;if(!/[A-Za-zÀ-ÿ]/.test(t._o!))return;const r=keyLabels(trText(t._o!,LOCALE==='en')||t._o!);t._t=r;if(v!==r)t.nodeValue=r;}
   else if(n.nodeType===1&&!(n as Element).matches(TR_SKIP)){trAttrs(n as TrEl);for(const c of n.childNodes)trNode(c);}}
 /* Mudar de língua recarrega a interface (ADR-0004, U6c lote 3 — decisão do dono): os textos com chave nascem já na
    língua nova e os pares do motor só servem o texto que ainda não tem chave. Antes de recarregar, grava o que o desktop
@@ -227,7 +228,7 @@ function trNode(n:Node){if(n.nodeType===3){const t=n as TrText,v=t.nodeValue!;if
 function setLocale(l:string){hydrateLocale();window.LOCALE=l;LS.set('locale',l);document.documentElement.lang=l==='en'?'en':'pt-AO';
   const d=(window as unknown as {DXR?:{flush?:()=>void;idle?:()=>Promise<unknown>}}).DXR;
   Promise.resolve().then(()=>{if(d&&d.flush)d.flush();return d&&d.idle?d.idle():undefined;}).catch(()=>undefined).then(()=>location.reload());}
-function i18nBoot(){hydrateLocale();document.documentElement.lang=LOCALE==='en'?'en':'pt-AO';trNode(document.body);
+function i18nBoot(){hydrateLocale();document.body.classList.toggle('mac-keys',isMac());document.documentElement.lang=LOCALE==='en'?'en':'pt-AO';trNode(document.body);
   new MutationObserver(ms=>{for(const m of ms){if(m.type==='childList')m.addedNodes.forEach(n=>{const p=(n.nodeType===1?n:n.parentElement) as Element|null;if(p&&!p.closest(TR_SKIP))trNode(n);});else{const p=(m.target.nodeType===1?m.target:m.target.parentElement) as Element|null;if(!p||p.closest(TR_SKIP))continue;if(m.type==='characterData')trNode(m.target);else trAttrs(m.target as TrEl);}}}).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','placeholder']});}
 
 /* ── LOCALE window-backed, lido do LS ao avaliar (ver nota no cabeçalho) ── */

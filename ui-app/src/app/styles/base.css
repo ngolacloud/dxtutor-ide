@@ -30,6 +30,9 @@
   .scm-row .g{margin-left:auto;font-family:var(--font-mono);font-weight:700;flex:none}
   .scm-row .g.M{color:var(--git-m)} .scm-row .g.U{color:var(--git-u)} .scm-row .g.D{color:var(--git-d)}
   /* ═════════ v2 ═════════ */
+  /* no Mac as teclas são símbolos (⇧⌘P): a letra mono encolhe-os */
+  body.mac-keys :is(.pi,.mi) .key{font-family:var(--font-ui)!important;font-size:var(--fs-md);letter-spacing:.04em}
+  body.mac-keys kbd{font-family:var(--font-ui)!important;font-size:var(--fs-md);letter-spacing:.04em}
   kbd{font-family:var(--font-mono);background:var(--bg-base);border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:var(--r-ctl);padding:0 5px;color:var(--fg-dim);font-size:var(--fs-sm)}
   input,textarea,select{font:inherit;color:var(--fg)}
   /* select desenhado pela app, igual em Chromium e WebKitGTK (sem appearance:none, a app desktop
