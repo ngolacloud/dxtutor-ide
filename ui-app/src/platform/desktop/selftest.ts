@@ -907,6 +907,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("tasksProject", async () => {
       const pc = projectClient();
       const root = R.root as string;
+      let born: string | null = null;
       const none = await pc.peek(root + "/notes");
       const again = await pc.peek(root + "/notes");
       if (none !== null || again !== null) throw new Error("project_peek created a Project in a folder without one");
@@ -921,12 +922,18 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         row()!.click();
         for (let i = 0; i < 50 && !document.querySelector(".pj-issue"); i++) await new Promise((r) => setTimeout(r, 100));
         if (!document.querySelector(".pj-issue")) throw new Error("the row did not open the issue in the Project");
+        // P4b2: an issue made from the pane is born in the Project, and the old board does not get it
+        const old = BL.issues.length;
+        born = await services.project!.createIssue("selftest born in the Project", "bug");
+        if (!born || !((await pc.peek(root)) as { issues: Array<{ key: string; kind: string }> }).issues.some((i) => i.key === born && i.kind === "bug")) throw new Error("the issue is not in the Project");
+        if (BL.issues.length !== old) throw new Error("the issue also went to the old board");
       } finally {
         await pc.apply(root, { op: "delete_issue", key });
+        if (born) await pc.apply(root, { op: "delete_issue", key: born });
         services.project!.refresh();
         goPane("explorer");
       }
-      return { key };
+      return { key, born };
     });
     // ADR-0014 P2: a commit the app makes on an issue's branch is linked to it by the branch's name (the subject cites
     // nothing); a folder without a Project gets nothing (`null`). Through the real commit of the pane and the real command.

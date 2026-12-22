@@ -102,6 +102,8 @@ export interface Services {
     workOn(key: string): Promise<void>;
     /** ADR-0014 P4b1: the issues of the folder's Project for the Tasks pane; `null` without a Project or without issues */
     tasks(): TaskList | null;
+    /** ADR-0014 P4b2: creates an issue in the folder's Project; its key, or `null` when the store refused it (said in a toast) */
+    createIssue(title: string, kind: "story" | "bug"): Promise<string | null>;
     /** opens the Project on an issue */
     openIssue(key: string): Promise<void>;
     /** Multi Co-Dev (phase 4): reads the Project again, when it is open (an integration moved an issue) */

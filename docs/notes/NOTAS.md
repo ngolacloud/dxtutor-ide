@@ -1306,7 +1306,6 @@ O painel mostra as issues do Project da pasta, agrupadas pelo estado, com os pon
 **Limites**
 
 - No painel só se lê: o estado, o dono e o resto mudam-se no Project.
-- «Nova issue» ainda cria no quadro antigo, e não no Project.
 
 <sub>Cobre: `tasks:openProjectIssue`</sub>
 
@@ -1320,13 +1319,13 @@ Cria uma issue no backlog do projecto aberto a partir de um título (o prefixo �
 
 1. Abre a pasta do projecto (File → Open Folder…, na app desktop).
 2. Carrega em «+ Issue» (ou usa a paleta) e escreve o título.
-3. A issue entra em «A fazer» no sprint que estás a ver.
+3. Na app desktop, a issue nasce no Project da pasta, fora de qualquer sprint, e um aviso diz a chave dela.
 
 **Fluxo (por dentro)**
 
 1. O motor (`board-engine.ts`, `newIssue`) confirma que há uma pasta de projecto aberta (porta `store.project()`).
 2. Sem pasta, mostra o aviso e não cria nada — nenhuma issue fica fora de um projecto.
-3. Com pasta, abre a paleta, cria a issue (`mkIssue`) e o quadro grava-se por pasta (`board_save`).
+3. Com pasta, abre a paleta e cria a issue no Project (`services.project.createIssue`). As regras do Project valem: se ele recusar, um aviso diz porquê e nada se cria.
 
 **Limites**
 
@@ -1351,11 +1350,12 @@ Cria as issues dos componentes planeados no Studio (o ADR, um serviço, aplicaç
 
 1. O motor (`genBacklog`) recusa sem pasta de projecto aberta, com o aviso.
 2. Recusa também um desenho com erros ou sem componentes planeados novos.
-3. Cria as issues (`genBacklogIssues`), marca os componentes como em curso e manda as propostas à caixa de entrada do Project (`projectInbox.propose`).
+3. Prepara as issues (`genBacklogIssues`), marca os componentes como em curso, manda-as como propostas à caixa de entrada do Project (`projectInbox.propose`) e abre-a.
+4. Se alguma proposta não chegar, as issues ficam todas no quadro antigo.
 
 **Dicas**
 
-- O contexto de cada componente vai na nota da issue, que segue para o agente.
+- O contexto de cada componente (tecnologia, pasta e ligações) passa a ser a descrição da issue quando a aceitas.
 
 <sub>Cobre: `board:gen-backlog`, `studio:genBacklog`, `cmd:Projecto: Gerar backlog a partir do Studio`</sub>
 

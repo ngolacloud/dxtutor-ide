@@ -11,6 +11,8 @@ export const BOARD_DESKTOP_MESSAGES = {
     agentRefused: "The agent did not accept the request.",
     readFail: "could not read this folder's backlog: {error}", saveFail: "could not save the backlog: {error}",
     needsProject: "Open the project's folder first: every issue belongs to a project (File → Open Folder… in the desktop app).",
+    issueCreated: "{key} created in the Project",
+    proposalsSent: "{n} proposals are in the Project's inbox. Accept the ones you want there; nothing starts before that.",
   },
   ptAO: {
     noTests: "{id}: sem testes — abre a pasta do projecto na app desktop (comando de testes detectado ou .dxtutor/commands.json)",
@@ -18,6 +20,8 @@ export const BOARD_DESKTOP_MESSAGES = {
     agentRefused: "O agente não aceitou o pedido.",
     readFail: "não consegui ler o backlog desta pasta: {error}", saveFail: "não consegui gravar o backlog: {error}",
     needsProject: "Abre primeiro a pasta do projecto: cada issue pertence a um projecto (File → Open Folder… na app desktop).",
+    issueCreated: "{key} criada no Project",
+    proposalsSent: "{n} propostas estão na caixa de entrada do Project. Aceita lá as que queres; nada começa antes disso.",
   },
 } satisfies Messages<string>;
 

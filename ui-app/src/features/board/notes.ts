@@ -34,7 +34,6 @@ export const BOARD_NOTES: FeatureNotes = {
       ],
       limits: [
         "No painel só se lê: o estado, o dono e o resto mudam-se no Project.",
-        "«Nova issue» ainda cria no quadro antigo, e não no Project.",
       ],
       covers: ["tasks:openProjectIssue"],
     },
@@ -45,12 +44,12 @@ export const BOARD_NOTES: FeatureNotes = {
       howTo: [
         "Abre a pasta do projecto (File → Open Folder…, na app desktop).",
         "Carrega em «+ Issue» (ou usa a paleta) e escreve o título.",
-        "A issue entra em «A fazer» no sprint que estás a ver.",
+        "Na app desktop, a issue nasce no Project da pasta, fora de qualquer sprint, e um aviso diz a chave dela.",
       ],
       flow: [
         "O motor (`board-engine.ts`, `newIssue`) confirma que há uma pasta de projecto aberta (porta `store.project()`).",
         "Sem pasta, mostra o aviso e não cria nada — nenhuma issue fica fora de um projecto.",
-        "Com pasta, abre a paleta, cria a issue (`mkIssue`) e o quadro grava-se por pasta (`board_save`).",
+        "Com pasta, abre a paleta e cria a issue no Project (`services.project.createIssue`). As regras do Project valem: se ele recusar, um aviso diz porquê e nada se cria.",
       ],
       limits: [
         "No browser não há pastas: o quadro mostra-se, mas não cria issues.",
@@ -70,9 +69,10 @@ export const BOARD_NOTES: FeatureNotes = {
       flow: [
         "O motor (`genBacklog`) recusa sem pasta de projecto aberta, com o aviso.",
         "Recusa também um desenho com erros ou sem componentes planeados novos.",
-        "Cria as issues (`genBacklogIssues`), marca os componentes como em curso e manda as propostas à caixa de entrada do Project (`projectInbox.propose`).",
+        "Prepara as issues (`genBacklogIssues`), marca os componentes como em curso, manda-as como propostas à caixa de entrada do Project (`projectInbox.propose`) e abre-a.",
+        "Se alguma proposta não chegar, as issues ficam todas no quadro antigo.",
       ],
-      tips: ["O contexto de cada componente vai na nota da issue, que segue para o agente."],
+      tips: ["O contexto de cada componente (tecnologia, pasta e ligações) passa a ser a descrição da issue quando a aceitas."],
       covers: ["board:gen-backlog", "studio:genBacklog", "cmd:Projecto: Gerar backlog a partir do Studio"],
     },
   ],

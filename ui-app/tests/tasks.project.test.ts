@@ -102,6 +102,12 @@ describe("the pane on the real chain, with a fake backend", () => {
     w.__TAURI__ = { core: { invoke: async (cmd: string, a: Record<string, unknown>) => {
       calls.push([cmd, a]);
       if (cmd === "project_peek" || cmd === "project_load") return project;
+      if (cmd === "project_apply") {
+        const op = a.op as { op: string; title: string; kind: string };
+        const have = ((project as { issues: unknown[] } | null)?.issues ?? []);
+        if (op.op === "create_issue") project = raw([...have, issue(`PRJ-${have.length + 1}`, "todo", { title: op.title, kind: op.kind })]);
+        return project;
+      }
       if (cmd === "board_load") return old;
       if (cmd === "workspace_projects") return { projects: [], notes: [] };
       return null;
@@ -148,6 +154,32 @@ describe("the pane on the real chain, with a fake backend", () => {
     const text = pane().textContent!;
     expect(text.indexOf("Issue PRJ-1")).toBeLessThan(text.indexOf("Old board"));
     expect(text.indexOf("Old board")).toBeLessThan(text.indexOf("Login"));
+  });
+
+  it("«New issue» of the pane creates it in the Project and lists it; the old board saves nothing (P4b2)", async () => {
+    await open();
+    (pane().querySelector('[data-action="tasks:newIssue"]') as HTMLElement).click();
+    const inp = document.getElementById("pal-in") as HTMLInputElement;
+    inp.value = "fix: o total sem IVA";
+    const pal = await import("../src/features/palette");
+    pal.palDraw();
+    pal.palRun(0);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(calls.filter((c) => c[0] === "project_apply").map((c) => c[1].op)).toEqual([{ op: "create_issue", title: "o total sem IVA", kind: "bug" }]);
+    expect(pane().querySelector('.tk-row[data-on="PRJ-1"]')!.textContent).toContain("o total sem IVA");
+    expect(calls.map((c) => c[0])).not.toContain("board_save");
+  });
+
+  it("the board button opens the Project, or the old board while it still has issues (P4b2)", async () => {
+    const { openBoard } = await import("../src/features/board");
+    w.codevAgentAvailable = () => false; // with the agent it is always the Project
+    await open();
+    openBoard();
+    expect(w.cur).toBe("project");
+    old = { problem: "", seq: 8, sprints: [], stories: [{ id: "DX-7", sprint: 0, role: "", want: "Login", soThat: "", acceptance: [], points: 3, stage: "todo", kind: "feature", prompt: "", note: "", branch: null, meta: { agent: "be" } }] };
+    await open();
+    openBoard();
+    expect(w.cur).toBe("board");
   });
 
   it("the new texts are in Portuguese with the Portuguese interface", async () => {

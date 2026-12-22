@@ -117,5 +117,9 @@ por baixo, com esse nome. Sem Project na pasta, ou com um vazio, o painel é o d
 - **Quando relê:** depois de cada operação do Project na janela, ao mudar de pasta ou de projecto do workspace, e ao
   desenhar o painel se a última leitura tem mais de 2 s (o Co-Dev e a porta de integração movem issues no backend). Só
   redesenha se a lista mudou, senão o desenho e a leitura chamavam-se um ao outro.
-- «Nova issue» ainda cria no quadro antigo: passa para o Project na P4b2.
+- **Criar vai para o Project (P4b2):** o motor do quadro tem a porta `project` (`ProjectPort`), disponível só na app
+  desktop com pasta. A «Nova issue» chama `services.project.createIssue`; o «Gerar backlog» sem agente manda propostas
+  (`projectInbox`) e tira do `BL` as que lá chegaram **só se chegaram todas** — senão ficam no quadro, para nenhuma se
+  perder. O `mkIssue` continua a criar no `BL`: é a fábrica do auto-teste e do browser.
+- **O «Quadro»** abre o Project com agente (sempre) e sem agente, excepto quando o quadro antigo ainda tem issues.
 - Testes: `tests/tasks.project.test.ts`, passo `tasksProject` do auto-teste, `e2e/project.e2e.ts`.

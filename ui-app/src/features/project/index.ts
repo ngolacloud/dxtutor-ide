@@ -100,6 +100,7 @@ services.project = {
   },
   linkHead: (lane?: string) => projectService.linkHead(lane),
   tasks: () => tasks.current(),
+  createIssue: (title, kind) => projectService.createIssue(title, kind),
   openIssue: async (key) => {
     openProject("board");
     if (projectService.state().status !== "ready") await projectService.open();

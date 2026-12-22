@@ -184,6 +184,12 @@ test("the Tasks pane lists the Project's issues and opens them there", async ({ 
   await expect(row).toContainText("Tokenize numbers");
   await row.click();
   await expect(page.locator(".pj-issue")).toBeVisible();
+  // ADR-0014 P4b2: «New issue» of the pane creates it in the Project
+  await page.locator('#pane-tasks [data-action="tasks:newIssue"]').first().click();
+  await page.locator("#pal-in").fill("fix: moved iterator");
+  await page.locator("#pal-in").press("Enter");
+  await expect(page.locator('#pane-tasks .tk-row[data-on="PRJ-2"]')).toContainText("moved iterator");
+  expect((await sent(page, "create_issue")).at(-1)).toEqual({ op: "create_issue", title: "moved iterator", kind: "bug" });
 });
 
 test("reports without history say what they need; Studio proposals wait in the inbox", async ({ page }) => {

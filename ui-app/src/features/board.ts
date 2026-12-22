@@ -44,6 +44,7 @@ import { inView, points, autoSprint } from "./board/domain/kanban";
 import { makeBoardEngine } from "./board/application/board-engine";
 import { toBacklogDto, fromBacklogDto } from "./board/domain/persist";
 import { studioBacklogRequest, studioComponents } from "./board/domain/backlog-context";
+import { isDesktop } from "../platform/tauri/core";
 import { tauriBoard } from "./board/infrastructure/tauri";
 import { bindActions, type ActionTable } from "./board/ui/actions";
 import {
@@ -140,20 +141,37 @@ const engine = makeBoardEngine({
   notifier: { toast: (m) => toast(m), note: (m) => note(m), log: (s, m) => log(s, m) },
   nav: { openTab: (t) => openTab(t), palette: (pre, cfg) => palette(pre, cfg) },
   orchestration: { runIssue: (it) => runIssueCosted(it), approveIssue: (id) => approveExplained(id) },
+  project: {
+    available: () => projectAvailable(),
+    create: (title, kind) => services.project!.createIssue(title, kind),
+    propose: (items) => projectInbox.propose(
+      items.map((i) => ({
+        title: i.title,
+        kind: i.type === "fix" ? "bug" : i.infra ? "task" : "story",
+        points: i.pts,
+        source: "studio",
+        // the design's context (component, technology, folder, links): it becomes the issue's description
+        detail: i.note || `Proposed by the Studio's «Generate backlog» (${i.agent}).`,
+      })),
+    ),
+    openInbox: () => services.project!.openProject("backlog"),
+  },
 });
+/* ADR-0014 P4b2: the desktop app with a folder open — the issues of that folder live in its Project */
+function projectAvailable(): boolean { return isDesktop() && !!boardRoot() && !!services.project; }
 const { mkIssue, setStage, autoTest, runIssue, delegate, runSprint, approveIssue, rejectIssue, dropIssue, newIssue, openBoard: openLegacyBoard, genBacklog: genBacklogBase, genBacklogIssues } = engine;
 
 /* One board: with the agent (desktop, a folder open) the folder's board is the Project's — the one `/backlog` and
    `/project` fill. This «Quadro» keeps its own store and never saw those issues: opening it there showed an empty
-   board after the backlog was created (2026-12-22). Without the agent (the browser prototype) it stays as it was. */
+   board after the backlog was created (2026-12-22). Without the agent the desktop app opens the Project too, unless the old
+   board has issues: this is the only place to work on them until they move there (ADR-0014 P4b3). In the browser it stays. */
 function openBoard(): void {
-  if (agentAvailable() && services.project) return services.project.openProject("board");
+  if (services.project && (agentAvailable() || (projectAvailable() && !BL.issues.length))) return services.project.openProject("board");
   openLegacyBoard();
 }
 
-/* A5 (PROJ-01): what the Studio generates also goes, as proposals, to the inbox of the real
-   Project (desktop, folder open), where a human accepts or dismisses each one. The board
-   above keeps working as before. */
+/* A5 (PROJ-01) and ADR-0014 P4b2: what the Studio generates goes, as proposals, to the inbox of the folder's Project
+   (desktop), where a human accepts or dismisses each one. Only in the browser do the issues stay on the board above. */
 async function genBacklog(): Promise<void> {
   // with the agent (desktop, a folder open): Co-Dev drafts the backlog from the folder and the design, for the
   // folder's Project (`/backlog`, then `/project`) — each issue scoped to real files, worked by «Work on it with Co-Dev»
@@ -165,19 +183,7 @@ async function genBacklog(): Promise<void> {
     handlePrompt(studioBacklogRequest(sound ? studioComponents(D, (k) => (tech()[k] || { n: k }).n, (n) => appDir(n)) : []));
     return;
   }
-  const before = new Set(BL.issues.map((i) => i.id));
-  await genBacklogBase();
-  const made = BL.issues.filter((i) => !before.has(i.id));
-  const n = await projectInbox.propose(
-    made.map((i) => ({
-      title: i.title,
-      kind: i.type === "fix" ? "bug" : i.infra ? "task" : "story",
-      points: i.pts,
-      source: "studio",
-      detail: `Proposed by the Studio's «Generate backlog» (${i.agent}).`,
-    })),
-  );
-  if (n) toast(`${n} proposals sent to the Project inbox`);
+  await genBacklogBase(); // with a Project the engine sends the issues to its inbox (the `project` port)
 }
 
 /* corpo da vista — era `VIEW.board=(t,host)=>{…}` eager; aqui como função + shim em app.ts.
