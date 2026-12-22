@@ -819,6 +819,33 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (out.component !== "orders-api" || !out.inPrompt || out.moved !== "progress" || out.refused !== "step" || out.overridable !== true || !out.activity.includes("moved") || out.usageTurns !== 0 || out.changeSets !== 0 || !out.template) throw new Error("project store: " + JSON.stringify(out));
       return out;
     });
+    // An issue that enters Testing has its tests run by the real command, and goes back without a green run: red, none at
+    // all, and green — through the Project's own move.
+    await step("projectTesting", async () => {
+      const pc = projectClient();
+      const root = R.root as string;
+      const { projectService } = await import("../../features/project");
+      type P = { issues: Array<{ key: string; title: string; state: string }>; checks?: unknown };
+      const key = ((await pc.apply(root, { op: "create_issue", title: "selftest testing" })) as P).issues.find((i) => i.title === "selftest testing")!.key;
+      await projectService.open();
+      const run = async (command: string): Promise<string | undefined> => {
+        await pc.apply(root, { op: "settings", checks: [{ name: "tests", command }] });
+        for (const to of ["progress", "review"]) await pc.apply(root, { op: "move", key, to, reason: "selftest" }).catch(() => undefined);
+        await projectService.open();
+        const svc = projectService.state();
+        if (svc.project?.issues.find((i) => i.key === key)?.state !== "review") throw new Error("not in review");
+        if (!(await projectService.move(key, "accept"))) throw new Error("move refused");
+        for (let i = 0; i < 200 && projectService.state().testing?.length; i++) await new Promise((r) => setTimeout(r, 100));
+        return ((await pc.load(root)) as P).issues.find((i) => i.key === key)?.state;
+      };
+      const out = { red: await run("echo 'sum: 3 != 4'; exit 1"), green: await run("echo running 2 tests"), none: "" as string | undefined };
+      await pc.apply(root, { op: "move", key, to: "review", reason: "selftest" });
+      out.none = await run("echo running 0 tests");
+      await pc.apply(root, { op: "settings", checks: [] });
+      await pc.apply(root, { op: "delete_issue", key });
+      if (out.red !== "progress" || out.green !== "accept" || out.none !== "progress") throw new Error("project testing: " + JSON.stringify(out));
+      return out;
+    });
     // ADR-0014 P2: a commit the app makes on an issue's branch is linked to it by the branch's name (the subject cites
     // nothing); a folder without a Project gets nothing (`null`). Through the real commit of the pane and the real command.
     await step("projectLinkHead", async () => {

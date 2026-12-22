@@ -46,6 +46,7 @@ pub mod gitops;
 mod grants;
 pub mod headless;
 pub mod ide_tool;
+mod issue_tests;
 mod keys;
 mod learn_complete;
 mod live_debug_tool;
@@ -821,6 +822,7 @@ pub fn run() {
             board::project_load,
             board::project_apply,
             board::project_link_head,
+            board::project_test_issue,
             board::project_issue,
             board::project_change_sets,
             board::project_reports,

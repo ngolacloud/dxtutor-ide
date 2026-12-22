@@ -16,6 +16,9 @@ export const projectClient = (inv: Invoker = invoke) => ({
    *  or branch name cites; `null` without a Project in the folder (none is created). P2b: a lane commit (made on another
    *  branch without a checkout) names its branch in `lane` — its tip is the commit. */
   linkHead: (root: string, lane?: string): Promise<unknown> => inv<unknown>("project_link_head", { root, ...(lane ? { lane } : {}) }),
+  /** Runs the tests of an issue in Testing: `{outcome: passed|failed|no_tests|not_run|moved, summary, commands, project}`. */
+  testIssue: (root: string, key: string, workspace?: string | null): Promise<unknown> =>
+    inv<unknown>("project_test_issue", { root, key, ...(workspace && workspace !== root ? { workspace } : {}) }),
   reports: (root: string): Promise<unknown> => inv<unknown>("project_reports", { root }),
   /** O prompt exacto com que a issue vai ao Co-Dev (RF-B03): template do projecto ou embutido. */
   /** H2: `workspace` — the open folder the paths of the issue are relative to (the Project's may be inside it). */

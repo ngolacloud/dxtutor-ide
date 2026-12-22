@@ -138,6 +138,17 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
     } finally { delete w.codevAgentAvailable; delete w.codevAgentStory; delete w.DXR; }
   });
 
+  it("entrar em Teste sem um comando de testes devolve a issue, com o porquê — um lint não é um teste", async () => {
+    const it = BMod.mkIssue({ title: "sem testes", agent: "be", sprint: 0, stage: "dev" });
+    const exec = vi.fn(async () => ({ ok: true }));
+    w.DXR = { root: "/proj", git: true, projectCmd: (k: string) => (k === "lint" ? { cmd: "npm run lint" } : null), exec };
+    try {
+      await BMod.dropIssue(it.id, "test");
+      expect([it.stage, it.note]).toEqual(["dev", "sem testes do projecto"]);
+      expect(exec).not.toHaveBeenCalled();
+    } finally { delete w.DXR; }
+  });
+
   it("delegate: o agente não mudou nada → fica em dev com a nota, sem commit", async () => {
     const it = BMod.mkIssue({ title: "nada", agent: "be", sprint: 0, stage: "todo" });
     w.codevAgentAvailable = () => true;
