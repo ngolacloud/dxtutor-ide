@@ -11,6 +11,7 @@ import {
   EDGE_STYLES, EDGE_STYLE_LEGEND, EVENT_KINDS, GROUP_KINDS, GROUP_LABEL, KIND_COLOR, KIND_LABEL, PROTOCOLS, PROTOCOL_LABEL, SYSTEM_KINDS,
   descendants, depth, findGroup, findNode, hasEventKinds, isEventKind, isPanelBody, relationTakesEvent, viewOfGroup, viewOfNode,
 } from "../domain/design";
+import { tabHostLive } from "../../../app/tab-host";
 import { CARD, PANEL_BAR, codeLines, groupPills, layout, nameLines, pillRect } from "../domain/geometry";
 import { LABEL_PX, placeLabels, routeAll, straightRoutes, type Point, type Route } from "../domain/routing";
 import type { ArchConnection, ArchKind, Design, DesignGroup, DesignNode, Rect } from "../domain/types";
@@ -543,7 +544,7 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
   }
 
   function repaint(scope: Repaint): void {
-    if (!host || !host.isConnected) return;
+    if (!tabHostLive(host, "arch")) return;
     if (scope === "all") { paintBar(); paintCanvas(); paintInspector(); }
     else if (scope === "canvas") paintCanvas();
     else if (scope === "drag") paintCanvas(true);

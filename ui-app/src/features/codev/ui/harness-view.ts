@@ -6,6 +6,7 @@
    with nothing there, each section says why. Buttons carry `data-action` (+ `data-on`). */
 
 import { esc } from "../../../core";
+import { tabHostLive } from "../../../app/tab-host";
 import type { HarnessState } from "../application/harness";
 import { contextPct, contextWindow } from "../domain/run-state";
 import { md } from "./chat-view";
@@ -239,7 +240,7 @@ export function renderHarness(st: HarnessState, model: string, now: number): str
 export function makeHarnessView(state: () => HarnessState, onChange: (f: () => void) => void, model: () => string, now: () => number) {
   let host: HTMLElement | null = null;
   const paint = (): void => {
-    if (!host || !host.isConnected) return;
+    if (!tabHostLive(host, "codev-run")) return;
     // never repaint under a rule or a plugin source being typed (the field would lose its text)
     const a = document.activeElement;
     if (a && host.contains(a) && (a.tagName === "TEXTAREA" || a.tagName === "INPUT")) return;

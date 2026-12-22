@@ -5,6 +5,7 @@
    Everything shown comes from the store; with nothing there the view says so. Buttons carry
    `data-action` (+ `data-on`); the effects live in the composition root's table. */
 
+import { tabHostLive } from "../../../app/tab-host";
 import { translator } from "../../../app/i18n";
 import { PROJECT_VIEW_MESSAGES } from "./view-messages";
 import { PROJECT_METHOD_MESSAGES } from "./method-messages";
@@ -162,7 +163,7 @@ export function makeProjectView(service: ProjectService, now: () => number) {
   let host: HTMLElement | null = null;
   let sections: { key: string | undefined; open: Map<string | undefined, boolean> } = { key: undefined, open: new Map() };
   const paint = (): void => {
-    if (!host || !host.isConnected) return;
+    if (!tabHostLive(host, "project")) return;
     // keep the focus and caret of a field being typed in (repaints follow each operation)
     const a = document.activeElement as HTMLInputElement | null;
     const keep = a && host.contains(a) && a.dataset.action ? { action: a.dataset.action, on: a.dataset.on ?? "", pos: a.selectionStart } : null;
