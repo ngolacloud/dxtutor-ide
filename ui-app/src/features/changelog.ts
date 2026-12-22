@@ -13,6 +13,7 @@
    (`git_log`/`git_show`). */
 
 import { $, type ClCommit } from "../core";
+import { tabHostLive } from "../app/tab-host";
 import { VIEW } from "../app/store/registry";
 import { desktopPorts } from "../app/desktop";
 import { translator } from "../app/i18n";
@@ -75,7 +76,7 @@ async function openCommit(hash: string): Promise<void> {
 
 function draw(): void {
   const host = CL.host;
-  if (!host) return;
+  if (!tabHostLive(host, "analysis")) return;
   if (CL.error) {
     host.innerHTML = `<div class="page"><h1>${txd("title")}</h1>
       <div class="sub">${txd("readError")}</div>

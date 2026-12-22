@@ -173,7 +173,7 @@ describe("Board B — the markup", () => {
     const dor = [...host.querySelectorAll<HTMLInputElement>('[data-action="pj-dor"]')];
     expect(dor.map((c) => c.checked)).toEqual([true, false]);
     const missing = host.querySelector(".pj-missing")!.textContent!;
-    expect(missing).toContain("âmbito de ficheiros");
+    expect(missing).toContain("The files Co-Dev may change");
     expect(missing).not.toContain("UX approved");
   });
 

@@ -12,6 +12,18 @@ use crate::codev_review::tests::{
 use std::sync::atomic::{AtomicBool, Ordering};
 use tutor_eval::gitwork::codev as wt;
 
+/* ───── the pause is the whole app's ───── */
+
+/// The switch is one for the app: a pause cancels every autonomous review running in the process, those of the other
+/// tests too. The reviews of the tests hold this for reading; the test that pauses, for writing.
+static PAUSE: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
+/// [`super::review_now`], never while another test pauses.
+fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step {
+    let _running = PAUSE.read().unwrap_or_else(|e| e.into_inner());
+    super::review_now(rt, at, key, trigger)
+}
+
 /* ───── the runtime of a test ───── */
 
 struct Rig {
@@ -244,7 +256,10 @@ fn paused_it_never_acts() {
     w.approve();
     delegate(&w, &["review", "integrate"]);
     let r = rig(&w, None);
-    set_paused(&w.db, &w.root, true, "incident", &ana()).unwrap();
+    {
+        let _alone = PAUSE.write().unwrap_or_else(|e| e.into_inner());
+        set_paused(&w.db, &w.root, true, "incident", &ana()).unwrap();
+    }
     let s = review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).unwrap();
     assert_eq!((s.outcome.as_str(), s.code.as_str()), ("stopped", "paused"));
     assert!(w.state().review.is_none());

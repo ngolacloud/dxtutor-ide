@@ -351,6 +351,9 @@ título mostrava os menus duas vezes.
   1650×1040: as quatro colunas encostam-se sem se sobrepor e nada do editor passa para o Co-Dev), e a app real no
   macOS a 1440×900 e 1022×699 (boas-vindas, ficheiro aberto, Explain, Run and Debug). Nenhum golden mudou: a
   mudança é CSS, a moldura e o `buildMenubar` (os goldens não os desenham).
+- **Uma vista pinta só o seu separador (2026-12-22):** o `host` de um `VIEW.<kind>` é sempre o `#ebody`, que nunca sai
+  do documento. Quem o guarda para pintar mais tarde pergunta ao `tabHostLive(host, kind, id?)` (`app/tab-host.ts`), não
+  ao `isConnected`: senão escreve por cima do ficheiro aberto entretanto (lição L28, `tests/tab-host.test.ts`).
 
 ## Os menus da app na barra de menus do macOS (2026-12-22)
 

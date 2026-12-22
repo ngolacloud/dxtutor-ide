@@ -3,6 +3,7 @@
    cada um: `ENVX`, por import — a infra avalia antes) e do Vault para onde o IDE aponta (features/vault). Regista
    `services.deploy` (a infra abre-o no «Promote» e no «Redeploy», no acto). Sem `window` aqui. */
 import { VIEW } from "../../app/store/registry";
+import { tabHostLive } from "../../app/tab-host";
 import { translator } from "../../app/i18n";
 import { requestApproval } from "../../app/approval";
 import { services } from "../../app/services";
@@ -39,7 +40,7 @@ export const deploy = makeDeploy({
 let host: HTMLElement | null = null;
 /** Redesenha sem perder o sítio: o `.dp` é quem tem o scroll, e cada linha do rollout e cada passo o recriam. */
 const paint = (): void => {
-  if (!host || !host.isConnected) return;
+  if (!tabHostLive(host, "deploy")) return;
   const top = host.querySelector(".dp")?.scrollTop ?? 0;
   host.innerHTML = renderDeploy(t, deploy.state(), isDesktop() && !!B.root());
   const dp = host.querySelector(".dp");

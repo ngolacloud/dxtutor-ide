@@ -276,6 +276,8 @@ test("the functional approval is recorded on the issue with its note", async ({ 
   await boot(page);
   await page.locator('#activity .act[title="Project"]').click();
   await page.locator('.pj-card[data-on="DX-1"]').click();
+  const review = page.locator('.pj-issue details[data-sec="review"]');
+  if (!(await review.evaluate((d) => (d as HTMLDetailsElement).open))) await review.locator("> summary").click();
   page.once("dialog", (d) => void d.accept("tried it on staging"));
   await page.locator('.pj-issue [data-action="pj-functional-approve"]').click();
   await expect.poll(async () => (await calls(page, "project_apply")).map((a) => a.op)).toContainEqual({ op: "approve_functional", key: "DX-1", note: "tried it on staging" });
