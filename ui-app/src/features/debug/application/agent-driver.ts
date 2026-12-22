@@ -6,7 +6,7 @@
 import { bpKey, bpLine, bpPath } from "../domain/breakpoints";
 import { testArgs, testPicks } from "../domain/console";
 import { agentLabel, agentState, pickTarget, pickTestByName, type AgentRequest, type AgentState } from "../domain/agent";
-import { beginRun, followLine, launchedOf, plainValue, readValue, sameLaunch, settleRun, type AgentRuns } from "../domain/agent-runs";
+import { beginRun, followLine, launchedBy, launchedOf, plainValue, readValue, sameLaunch, settleRun, type AgentRuns } from "../domain/agent-runs";
 import { isPanicStop, panicText } from "../domain/exception";
 import { relOf, type Session } from "../domain/session";
 import type { BpMeta } from "../domain/dap";
@@ -47,12 +47,14 @@ export interface AgentDriverDeps {
 
 export interface AgentAnswer { state: AgentState; error?: string }
 
-export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Promise<AgentAnswer> } {
+export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Promise<AgentAnswer>; handOver(): Promise<boolean> } {
   const errOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
   /* L2: what the Co-Dev's runs proved, the session it launched, and the text of the lines it put breakpoints on */
   let runs: AgentRuns | null = null;
   let mine: string | null = null;
+  /* L3: the person's session they handed to the Co-Dev, and how to launch it again */
+  let handed: { id: string; how: { test?: string; target?: string } } | null = null;
   const own = new Map<string, string>();
 
   const textAt = (key: string): string => (d.workspace.content(bpPath(key)) ?? "").split("\n")[lineOf(key) - 1]?.trim() ?? "";
@@ -89,6 +91,23 @@ export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Pro
     if (s) { d.setSession({ ...s, agent: agentLabel(r) + again }); d.refresh(); }
   }
 
+  /** L3: the person hands over the session they have stopped: from here on it is the Co-Dev's first run of that
+   *  program, so after the fix it may launch it again (the person approves that launch). Their breakpoints stay theirs. */
+  async function handOver(): Promise<boolean> {
+    const s0 = d.session(), root = d.workspace.root();
+    if (!s0 || s0.status !== "stopped" || !root) return false;
+    if (s0.id !== mine) {
+      const what = launchedBy(s0, d.dbg.targets ? await d.dbg.targets(root).catch(() => []) : [], root);
+      if (d.session()?.id !== s0.id) return false; // it ended meanwhile
+      runs = what ? beginRun(null, what) : null;
+      mine = what ? s0.id : null;
+      handed = { id: s0.id, how: what?.test ? { test: what.test } : what?.target ? { target: what.target } : {} };
+    }
+    d.setSession({ ...d.session()!, agent: "investigate from here" });
+    d.refresh();
+    return true;
+  }
+
   const lineOf = (key: string): number => +bpLine(key);
   const keyOf = (file: string, line: number): string => bpKey(d.workspace.fsRoot() + file, line);
 
@@ -114,7 +133,10 @@ export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Pro
       try {
         if (r.test) {
           if (!d.dbg.testTargets) { error = "debugging a test needs lldb-dap"; return; }
-          const pick = pickTestByName(testPicks(await d.dbg.testTargets(root)), r.test);
+          const picks = testPicks(await d.dbg.testTargets(root));
+          /* again: the same binary first — another crate may have a test with the same name */
+          const near = again ? pickTestByName(picks.filter((p) => p.binary.executable === s0.program), r.test) : null;
+          const pick = near && "pick" in near ? near : pickTestByName(picks, r.test);
           if ("error" in pick) { error = pick.error; return; }
           await run(r, pick.pick.binary.executable, testArgs(pick.pick.name), pick.pick.binary.cwd || root);
         } else {
@@ -235,9 +257,10 @@ export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Pro
       ended, ...(s?.panic ? { panic: panicText(s.panic) } : {}),
       ...(value != null ? { value } : {}), ...(targets ? { targets } : {}),
     }), ...cycle, ...(ended && d.exitCode() != null ? { exitCode: d.exitCode()! } : {}), ...(valueBefore != null ? { valueBefore } : {}),
-      ...(moved.length ? { moved } : {}), ...(lost.length ? { lost } : {}) };
+      ...(moved.length ? { moved } : {}), ...(lost.length ? { lost } : {}),
+      ...(r.action === "state" && s && handed?.id === s.id ? { handed: handed.how } : {}) };
     return error ? { state, error } : { state };
   }
 
-  return { act };
+  return { act, handOver };
 }

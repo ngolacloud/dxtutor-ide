@@ -129,6 +129,11 @@ L2: o motor guarda a sessão que o Co-Dev lançou (`agent-driver.ts`); um `start
 e relança. Só os breakpoints que ele pôs seguem a linha quando o código muda: os da pessoa ficam na linha onde os pôs.
 O passo `codevDebugCycle` do auto-teste faz o ciclo na LRU, do valor errado ao código 0.
 
+L3: «Co-Dev, investiga daqui» (`dbg-investigate`: a paragem, o separador do depurador e o cartão do panic) entrega a sessão
+da pessoa (`engine.investigate` → `agent.handOver`) e abre um `/debug` pelo registo `codevAsk.investigate`. A partir daí o
+Co-Dev pode relançar esse mesmo programa (`launchedBy`), e só esse. GOTCHA: no auto-teste o agente troca-se com
+`registerInvestigator` (devolve o anterior, para o repor), senão o clique corria um turno do modelo. Passo `codevInvestigate`.
+
 ### Depurador real da r23 F2a (`features/debug/`, `tutor_eval::dapc`)
 
 O que o adaptador sabe fazer vem do `initialize` (`dapc::SessionCaps` no `LaunchInfo.caps`) e o que o host
