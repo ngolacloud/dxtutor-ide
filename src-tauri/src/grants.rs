@@ -172,7 +172,7 @@ fn save(file: &Path, folders: &[PathBuf]) -> Result<(), String> {
 }
 
 #[cfg(unix)]
-fn write_private(p: &Path, body: &str) -> Result<(), String> {
+pub(crate) fn write_private(p: &Path, body: &str) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let mut f = std::fs::OpenOptions::new()
@@ -186,7 +186,7 @@ fn write_private(p: &Path, body: &str) -> Result<(), String> {
 }
 
 #[cfg(not(unix))]
-fn write_private(p: &Path, body: &str) -> Result<(), String> {
+pub(crate) fn write_private(p: &Path, body: &str) -> Result<(), String> {
     std::fs::write(p, body).map_err(|e| e.to_string())
 }
 

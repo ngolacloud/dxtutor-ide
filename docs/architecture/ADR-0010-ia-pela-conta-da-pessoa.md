@@ -1,6 +1,6 @@
 # ADR-0010 — A IA pela conta da pessoa (ACP como motor do Co-Dev) e a validação ao vivo do Co-Dev
 
-- **Estado:** aceite (2026-12-16); em curso desde 2026-12-17 (A1, A2, A2b, A2c, A3 e A4 feitas; A0, A5 e A6 do dono)
+- **Estado:** aceite (2026-12-16); em curso desde 2026-12-17 (A1, A2, A2b, A2c, A3, A4, C1 e C2 feitas; A0, A5 e A6 do dono)
 - **Data:** 2026-12-16
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0003 (o harness v2; a validação ao vivo das F4–F8 passou para aqui), `docs/v2/AUDIT-harness-2.md`
@@ -46,6 +46,38 @@ e do Codex CLI (OpenAI) ainda não foram lidas.
    (`ide`, `spec`, `preview`, só leitura primeiro) por um servidor MCP local passado no `session/new`. O que um agente
    faz pelos próprios meios (a shell dele, editar sem perguntar) diz-se, como hoje no W4.
 
+5. **«Instalar» não é pré-instalar nem empacotar (pedido do dono, 2026-12-22).** O dxtutor pode correr o comando de
+   instalação de um agente quando, e só quando, a pessoa o pede: o comando é o que o fabricante documenta, vem do catálogo
+   do backend com a página de onde saiu (`agents::Recipe`), aparece inteiro no diálogo de aprovação, corre num terminal à
+   vista, na pasta pessoal (nunca na do projecto, cujo `.npmrc` podia mudar o registo), e vai à auditoria antes e com o
+   resultado. O programa vem do fabricante tal como é publicado e fica da pessoa, fora do dxtutor; instalar não entra em
+   nenhuma conta. A A0 continua por fazer: o motor do Co-Dev fica atrás do interruptor experimental.
+6. **Do estado da conta lê-se só o «sim» ou o «não».** Do comando do fabricante que o diz (`claude auth status`, `codex
+   login status`, `agy login --status`) usa-se o código de saída e a saída nem é recebida; do `auth/status` do ACP, só o
+   campo `state`. O teste de ligação abre uma sessão vazia numa pasta temporária e nunca manda um pedido ao modelo.
+
+### O que os fabricantes documentam (lido a 2026-12-22 nas páginas oficiais e nos pacotes publicados)
+
+| Agente | Instalar | Fala ACP com | Entrar | Diz se entrou |
+|---|---|---|---|---|
+| Claude Code | `npm install -g @anthropic-ai/claude-code@latest` + adaptador `@agentclientprotocol/claude-agent-acp` (Node 22+) | `claude-agent-acp` | `claude`, `/login` | `claude auth status` |
+| Codex CLI | `npm install -g @openai/codex` + adaptador `@agentclientprotocol/codex-acp` | `codex-acp` | `codex login` | `codex login status` |
+| Antigravity CLI | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` | `agy acp` | `agy login` | `agy login --status` |
+| Gemini CLI | `npm install -g @google/gemini-cli` | `gemini --acp` | `gemini` | não documentado |
+| OpenCode | `npm i -g @opencode/cli@latest` (o `opencode-ai` é a versão 1) | `opencode acp` | `opencode auth login` | não documentado |
+| GitHub Copilot CLI | `npm install -g @github/copilot` | `copilot --acp` | `copilot login` | não documentado |
+| Qwen Code | `npm install -g @qwen-code/qwen-code@latest` (Node 22+) | `qwen --acp` | `qwen`, `/auth` | não documentado |
+| Mistral Vibe | `curl -LsSf https://mistral.ai/vibe/install.sh \| bash` | `vibe-acp` | `vibe` | não documentado |
+| goose | `brew install block-goose-cli` | `goose acp` | `goose configure` | não documentado |
+
+- **Gemini:** desde 2026-06-18 a Google só aceita no Gemini CLI licenças do Gemini Code Assist (Standard/Enterprise) e
+  chaves de API; as contas pessoais, AI Pro e AI Ultra passaram para o Antigravity CLI. O ecrã di-lo nos dois.
+- **Codex:** o adaptador começa no modo `agent`, em que o Codex se revê a si próprio e não pergunta; o dxtutor passa-o ao
+  `read-only`, que pede aprovação para editar (`acp::ASKING_MODES`). Por medir ao vivo (A6).
+- **O modo não é uma escolha do ecrã:** é o que traz as edições ao editor em blocos. Só o modelo e as opções dele
+  (`acp::CHOOSABLE`) se escolhem.
+- **O Cursor fica de fora:** não se confirmou a página oficial do ponto de entrada ACP.
+
 ## Âmbito
 
 Dentro: a escolha do motor no compositor, a entrada pela conta no programa do fabricante, a capacidade `terminal`, as
@@ -73,6 +105,9 @@ oferecer a entrada da conta a partir de uma página do dxtutor.
 | G2a | Uma issue do Project no agente da conta, na própria pasta: o papel **Issues** de «Quem faz cada papel» (por omissão o modelo com chave; `dx2.codevIssueEngine`) e o `roleOf`/`engineForRole` do G1; o `needsDxtutorTools` deixa de mandar as issues ao v2 (as numa worktree continuam). O `agents_acp_start` recebe a issue; o `acp_host` guarda os blocos de cada revisão e, depois da linha da auditoria, grava os aceites como change sets da issue (`acp_audit::project_changes`, `acp:<agente>`, `human`); sem os poder gravar, o bloco fica e a conversa diz porquê (`change_unlinked`). O 1.º turno diz a issue e que movê-la é da pessoa; sem chave, o ⚡ Agente começa se o papel tiver um agente pronto. Fica para a G2b (a worktree: reservas, proposta só de leitura, remover no fim) e a G2c (o revisor independente) | `cargo test -p dxtutor-ide --lib acp_` (os aceites ligados, os recusados não, a falha avisada; os change sets na base real); `tests/codev.acp-engine.test.ts`, `tests/codev.role-engines.test.ts` | não se aplica (o passo `acpEngine` não muda) | não se aplica (coberto pelos testes do `routedGateway`) | G1 | feita (2026-12-22) |
 | G2b | Uma issue numa worktree no agente da conta: o `needsDxtutorTools` deixa de mandar ao v2 as issues numa worktree. O `agents_acp_start` recebe `worktree`/`project` e encontra a worktree da issue como o v2 (`issue_worktree`, partilhado com o `codev_agent_start`: nunca um caminho da UI); o agente corre lá, a auditoria, a issue e o MCP ficam na pasta aberta. Cada ficheiro é reservado antes da revisão dos blocos na MESMA tabela do v2 (`acp_audit::project_claims`, `acp:<corrida>`): um ficheiro de outra sessão aberta é recusado, auditado (`denied`) e avisado (`claim_held`). Uma corrida aberta conta como viva para o `claim_abandoned`, o `session_in` e o fecho do v2 (`acp_host::running_in`/`live_claimant`); ao parar, as reservas voltam e a worktree limpa sai, auditada (`project_close`; `keepWorktree` deixa-a, sair da app deixa todas). Fica para a G2c (o revisor independente) | `cargo test -p dxtutor-ide --lib acp_` (reserva recusada sem revisão nem escrita; `keep`; reservas na base real; worktree limpa removida e suja mantida num repositório git real, ambas auditadas); `tests/codev.acp-engine.test.ts` | não se aplica (o passo `acpEngine` não muda) | não se aplica (coberto pelos testes do `routedGateway`) | G2a | feita (2026-12-22) |
 | G2c | O revisor independente num agente da conta: o papel **Revisor** de «Quem faz cada papel» (`dx2.codevReviewEngine`, `reviewerAgent`) junta `account` ao `services.codevReview.reviewer()`. O `codev_review_state`/`codev_review_request` recebem `account`: o plano a aprovar ganha a linha com o comando exacto do agente (`account::plan_line`, `acp_host::reviewer_line`) e o pedido só corre esse plano (`request_on_account`). Depois das verificações, `acp_host::start_reviewer` corre o agente na worktree temporária só de leitura (`Wires.read_only`: o anfitrião recusa cada escrita e cada permissão, auditadas, sem perguntar; sem MCP); sem `review_verdict`, o veredicto vem num bloco ```json e o `ReviewVerdictTool` verifica-o contra o candidato, o que não bate volta-lhe (três respostas no máximo). O revisor fica `acp:<agente>`, tokens 0 (contam no plano). A autonomia da fase 5 continua no modelo com chave | `cargo test -p dxtutor-ide --lib g2c` (o anfitrião só de leitura com o agente falso; o veredicto que falta ou está errado volta com o motivo; o plano com o comando do agente, o pedido sem ele recusado e um agente que não arranca deixa a revisão `failed` num repositório real); `tests/integration.test.ts`, `tests/codev.role-engines.test.ts` | não se aplica (o passo `integration` não muda) | não se aplica (coberto pelos testes do caso de uso) | G2b | feita (2026-12-22) |
+| C1 | Os agentes ACP nas Definições («Configurar os agentes», `features/agents`: `domain/setup.ts`, `application/setup-service.ts`, `ui/config-view.ts`; `src-tauri/src/agents_setup.rs`): cada agente do catálogo com o estado (não instalado, falta o adaptador, instalado, precisa de entrar, pronto, não respondeu), a versão, a linha que corre, «Testar a ligação» (`initialize`, `auth/status` e uma sessão vazia numa pasta temporária; nenhum pedido ao modelo), «Instalar» e «Entrar» (aprovados, auditados, num terminal à vista) e o modelo quando o agente o oferece (`configOptions` ou o `models` antigo), gravado em `<config>/acp-agents.json` (0600) e posto em cada sessão nova; uma escolha que o agente já não aceita diz-se e não pára a sessão (`optionsRefused`). O catálogo ganha Antigravity, Copilot, Qwen, Vibe e goose. Sem pasta aberta nada corre: a auditoria vive no projecto | `cargo test -p dxtutor-ide --lib agents`, `cargo test -p tutor-agent acp --test acp_client` (as opções, o modelo primeiro), `tests/agents.setup.test.ts` | passo `acpSetup` (agentes falsos: testar → entrar → pronto → modelo na sessão seguinte; instalar com um `npm` falso, só quando é esse que a app encontrou) | não se aplica (coberto pelos testes do ecrã e pelo passo) | A6.7 | feita (2026-12-22) |
+| C2 | O agente de um papel não está pronto: `application/role-choice.ts` pergunta à pessoa antes de começar (instalar ou entrar, outro agente instalado que não diga que falta entrar, o modelo com chave se houver uma), para o Coder, o Planner, as Issues e o Revisor. **Nunca se troca calado** (muda a regra da G1, em que um Planner desinstalado voltava ao da conversa, e a da G2a/G2c, em que voltava ao modelo com chave): outro agente gasta outro plano e o modelo com chave gasta crédito. A alternativa vale só para aquele arranque; fechar a lista não começa nada. O estado vem do `agents_check` (4 s no máximo) ou do `auth_required` do arranque. «Quem faz cada papel» diz o que falta a cada agente e mantém à vista uma escolha que já não está instalada; a conversa leva o nome de quem responde de facto | `tests/codev.role-choice.test.ts`, `tests/codev.role-engines.test.ts`, `tests/codev.acp-engine.test.ts`, `tests/integration.test.ts` | passo `acpRoles` (o Coder num agente que não está instalado: a lista, o `gemini` falso desta vez, a escolha das Definições fica; fechar não começa nada) | não se aplica (coberto pelos testes e pelo passo) | A6.7 | feita (2026-12-22) |
+| C3 | O agente ACP da própria pessoa: programa e argumentos aprovados e auditados, guardados fora do projecto | — | — | — | A6 | por fazer |
 
 ## Validação ao vivo (com limites: poucas corridas curtas, na quota do plano, nunca crédito de API sem o OK do dono)
 
@@ -103,6 +138,10 @@ oferecer a entrada da conta a partir de uma página do dxtutor.
       só aparecer o aviso «mudou sem perguntar», o `claude` escreveu antes de o dxtutor ouvir a chamada.
       (f) (A2e) No fim do turno a conversa diz «N ficheiros alterados · Ver diferenças» só com o que ficou no disco, e o
       painel abre cada ficheiro.
+- [ ] A6.7 (C1) Cada agente que o dono quiser usar, pelas Definições › Configurar os agentes: instalar (o comando à vista),
+      entrar, testar até «pronto», escolher um modelo e uma conversa curta que muda uma linha em blocos. Uma linha por
+      agente, com a versão: Codex (o modo `read-only` traz a edição em blocos?), Antigravity, OpenCode, Copilot, Qwen,
+      Vibe, goose, Gemini CLI (só com licença do Code Assist ou chave).
 - [ ] A5.1–A5.n As funcionalidades do ADR-0003 F4–F8 e da H7 com um modelo real, uma corrida curta cada, com a data e o
       custo escritos (a lista exacta faz-se no início da A5 a partir do AUDIT-harness-2 §«validações»).
 

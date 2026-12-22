@@ -60,8 +60,9 @@ export interface Services {
   /** abrir o Studio (features/studio.ts), da ponte do Co-Dev e das tarefas (U7h) */
   studio: Pick<typeof Studio, "openStudio" | "TECH" | "KIND" | "isApp" | "sl">;
   /** o layout (features/shell.ts): o boot, os separadores e a ponte do Co-Dev (U7h); a navegação de painéis, de
-   *  quem avalia antes do shell e do despachante partilhado das acções da moldura (U7p17) */
-  shell: Pick<typeof Shell, "hydrate" | "setVar" | "badges" | "getVar" | "goPane" | "toggleSide" | "togglePanel" | "setPanelTab">;
+   *  quem avalia antes do shell e do despachante partilhado das acções da moldura (U7p17); o `log` do canal Output,
+   *  que o `core.ts` dá a toda a gente (U7p20) */
+  shell: Pick<typeof Shell, "hydrate" | "setVar" | "badges" | "getVar" | "goPane" | "toggleSide" | "togglePanel" | "setPanelTab" | "log">;
   /** fechar os menus (features/menus.ts): o boot, a paleta e o shell (U7h) */
   menus: Pick<typeof Menus, "closeMenus" | "buildMenubar">;
   /** a paleta de comandos (features/palette.ts, U7p19): as pontes do debug, do scm, do Co-Dev, do quadro e do Ops, o
@@ -139,7 +140,8 @@ export interface Services {
   /** Multi Co-Dev (fase 4): o que o painel de revisão precisa do Co-Dev (features/codev/index.ts) — o provedor e o
    *  modelo com que o revisor corre, e fechar a sessão de uma issue integrada (as reservas e a worktree saem pelas
    *  regras da fase 3) */
-  codevReview: { reviewer(): { provider: string; model: string; account?: string }; closeSession(session: string): boolean };
+  /** `ready`: ADR-0010 C2, o Revisor escolhido está pronto ou a pessoa disse quem revê (`false`: nada começa) */
+  codevReview: { ready(): Promise<boolean>; reviewer(): { provider: string; model: string; account?: string }; closeSession(session: string): boolean };
   /** Multi Co-Dev (fase 4): o painel «Rever e integrar» de uma issue (features/integration, que avalia depois da faixa
    *  «Co-Devs» e do Project, que o abrem no acto) */
   integration: {
@@ -155,6 +157,13 @@ export interface Services {
     open: (id: string) => void;
     start: (agent?: string) => Promise<void>;
     onChange: (f: () => void) => () => boolean;
+    /** ADR-0010 C1: desenha a configuração dos agentes ACP em `host` (as Definições) */
+    config: (host: HTMLElement) => void;
+    /** ADR-0010 C2: o estado de cada agente ACP que esse ecrã já conhece (`null`: ainda não perguntou) */
+    states: () => { id: string; label: string; state: import("../features/agents/domain/setup").SetupState }[] | null;
+    onConfig: (f: () => void) => unknown;
+    /** abre a entrada na conta de um agente (aprovada e auditada), num terminal */
+    signIn: (agent: string) => Promise<void>;
     /** as worktrees de agente sem nenhum a correr nelas (a barra lateral «Sessions») */
     leftovers: () => import("../features/agents/domain/agents").AgentWorktree[];
   };

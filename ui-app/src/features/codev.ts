@@ -339,7 +339,9 @@ export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
   const grid = host.querySelector('.pgrid');
   if (grid && bridge.isDesktop()) { const home = document.createElement('div'); home.className = 'cdv-projects-home-host'; grid.after(home); codevEngine.projectsHome(home);
     // ADR-0010 A2: o interruptor «Agentes da tua conta (experimental)»
-    const acp = document.createElement('div'); acp.className = 'cdv-acp-engine-host'; home.after(acp); codevEngine.acpSettings(acp); }
+    const acp = document.createElement('div'); acp.className = 'cdv-acp-engine-host'; home.after(acp); codevEngine.acpSettings(acp);
+    // ADR-0010 C1: cada agente ACP — estado, instalar, entrar, testar, o modelo (features/agents)
+    const cfg = document.createElement('div'); acp.after(cfg); services.agents?.config(cfg); }
 };
 export const renderManagerPage = (_t: unknown, host: HTMLElement): void => {
   const PROV = bridge.providers(); const usage = bridge.usage();
