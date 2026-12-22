@@ -6,6 +6,7 @@
 
 import { translator } from "../../../app/i18n";
 import { CODEV_TURN_DIFF_MESSAGES } from "./turn-diff-messages";
+import type { DebugStep } from "../domain/debug-steps";
 import { isAcpSession } from "../domain/acp-engine";
 import { patchRows, summarizeTurn, type TurnDiffFile, type TurnDiffInfo, type TurnFileDiff } from "../domain/turn-diff";
 
@@ -123,7 +124,23 @@ export function makeTurnDiffPanel(deps: TurnDiffPanelDeps) {
       });
   }
 
-  function open(session: string, info: TurnDiffInfo): void {
+  /** ADR-0020 L2: what the Co-Dev did in the debugger in this turn — folded, above the files; text, never HTML. */
+  function debugSteps(steps: DebugStep[]): HTMLElement {
+    const box = node("details", "td-dbg");
+    box.append(node("summary", "td-dbg-t", steps.length === 1 ? t("debugStep") : t("debugSteps", { n: steps.length })));
+    const ol = node("ol", "td-dbg-l");
+    for (const s of steps) {
+      const li = node("li", s.error ? "td-dbg-s td-err" : "td-dbg-s");
+      li.append(node("code", "td-dbg-a", s.action));
+      if (s.outcome) li.append(node("span", "td-dbg-o", s.outcome));
+      if (s.before) li.append(node("span", "td-dbg-b", t("debugBefore", { value: s.before })));
+      ol.append(li);
+    }
+    box.append(ol);
+    return box;
+  }
+
+  function open(session: string, info: TurnDiffInfo, steps: DebugStep[] = []): void {
     const h = host();
     if (!h) return;
     document.getElementById("td-side")?.remove();
@@ -155,7 +172,7 @@ export function makeTurnDiffPanel(deps: TurnDiffPanelDeps) {
       list.append(b);
     }
     if (info.more > 0) list.append(node("div", "td-note", t("more", { n: info.more })));
-    side.append(grip, hd, sub, list, body);
+    side.append(grip, hd, sub, ...(steps.length ? [debugSteps(steps)] : []), list, body);
     h.append(side);
     h.classList.add("td-split");
     h.style.setProperty("--td-w", state.width + "px");

@@ -993,6 +993,27 @@ test("fase 3: o turno que mudou ficheiros acaba com o resumo, e «Open diff» ab
   expect(opened).toEqual([["S1", info]]);
 });
 
+test("ADR-0020 L2: os passos do depurador vão com o diff do turno, e o turno seguinte começa sem eles", async () => {
+  const opened: unknown[][] = [];
+  const t = setup("allow", { turnDiff: { open: (...a: unknown[]) => opened.push(a) } });
+  const seen: Array<{ open: () => void; steps?: Array<{ action: string; outcome: string }> }> = [];
+  (t.deps.presenter as unknown as Record<string, unknown>).turnDiff = (_c: unknown, _i: unknown, open: () => void, steps?: never) => seen.push({ open, steps });
+  const diff = { kind: "turn_diff", checkpoint: 2, tree: "b".repeat(40), files: [{ path: "a.rs", status: "M", added: 1, removed: 0 }], more: 0 } as AgentEvent;
+  t.setScript(() => {
+    t.emit({ kind: "tool_start", id: "d1", name: "debugger", input: { action: "eval", expression: "x" } });
+    t.emit({ kind: "tool_result", id: "d1", name: "debugger", is_error: false, content: "Stopped: f\n= 3" });
+    t.emit(diff);
+    t.emit(done());
+  });
+  await t.chat.send("/debug isto");
+  expect(seen[0].steps).toEqual([{ id: "d1", action: "eval x", outcome: "3", error: false }]);
+  seen[0].open();
+  expect(opened[0][2]).toBe(seen[0].steps);
+  t.setScript(() => { t.emit(diff); t.emit(done()); });
+  await t.chat.send("mais uma");
+  expect(seen[1].steps).toBeUndefined();
+});
+
 test("H5c: as imagens anexadas seguem com a mensagem para o gateway, e a conversa mostra-as", async () => {
   const t = setup();
   const shown: string[] = [];

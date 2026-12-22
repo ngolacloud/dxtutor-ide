@@ -51,7 +51,7 @@ import { hunks, undo, merge3, sync, launchpad, composer } from "../../features/s
 import { setLanes } from "../../features/scm/infrastructure/legacy-bridge";
 import { clLog, clShow } from "../../features/changelog";
 import { gitCmd } from "../../features/termgit";
-import { startDebug, dbgStep, dbgCurrent, toggleBp, dbgBreaks, dbgTest, dbgRunToCursor, dbgStop, dbgRecordTest, dbgStepBack, dbgOrigin, dbgChanges, dbgTravel, dbgReplayState } from "../../features/debug";
+import { startDebug, dbgStep, dbgCurrent, toggleBp, dbgBreaks, dbgTest, dbgRunToCursor, dbgAgentAct, dbgStop, dbgRecordTest, dbgStepBack, dbgOrigin, dbgChanges, dbgTravel, dbgReplayState } from "../../features/debug";
 import { reviewFindings, explainCmd, renderCreviewView, renderHoodView } from "../../features/codereview";
 import { dxRun, dxStop, stackState } from "../../features/stack";
 import { diagnostics } from "../../features/diagnostics";
@@ -1193,6 +1193,47 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const out = { nobody, inGutter, atBp, drives, evaluated, stepped, panicCard, palette, stopped };
       if (nobody !== false || !inGutter || !atBp || !drives || !evaluated.some((l) => /2/.test(l)) || !stepped || !/right/.test(panicCard) || palette || !stopped)
         throw new Error("codevDebugger: " + JSON.stringify(out));
+      return out;
+    });
+    // ADR-0020 L2: o ciclo inteiro, como o agente o faz — lê o valor errado, chega ao panic, corrige (com uma linha a
+    // mais ACIMA do breakpoint), lança o MESMO teste sem fechar a sessão: recompila, o breakpoint segue a linha dele, o
+    // valor volta ao lado do que dava antes, e a corrida que dava panic acaba com o código 0.
+    await step("codevDebugCycle", async () => {
+      const host = await window.__TAURI__!.core.invoke("debug_capabilities") as { available: boolean };
+      if (!host.available) return { skipped: "no DAP adapter (lldb-dap)" };
+      const lib = ROOT + "dbglru/src/lib.rs", file = "dbglru/src/lib.rs", expression = "c.order.head";
+      if (!FS[lib]) return { skipped: "debugR23 did not write the LRU crate" };
+      if (dbgCurrent()) await dbgStop();
+      writeFile(lib, LRU_SRC);
+      flushSave(); await idle();
+      const act = (action: Parameters<typeof dbgAgentAct>[0]["action"], a: object = {}) => dbgAgentAct({ request: "selftest-cycle", action, ...a });
+      const line = LRU_SRC.split("\n").findIndex((l) => /assert_eq!\(c\.get\("a"\), Some\(1\)\)/.test(l)) + 1;
+      const start = { test: "evicts_least_recently_used" };
+      // the assertion's line has more than one location in the binary: lldb can stop there again before going on
+      const go = async (at: number) => { let a = await act("continue"); for (let i = 0; i < 4 && a.state.stop?.line === at && !a.state.panic; i++) a = await act("continue"); return a; };
+      await act("break", { file, line });
+      const one = await act("start", start), bad = await act("eval", { expression }), panic = await go(line);
+      const fixed = LRU_SRC.replace("            let old = self.order.pop_back()", "            // the least recently used is at the front\n            let old = self.order.pop_front()");
+      writeFile(lib, fixed);
+      flushSave(); await idle();
+      const two = await act("start", start), good = await act("eval", { expression });
+      const pane = (document.getElementById("pane-debug")?.textContent || "").match(/Co-Dev[^.]*/)?.[0] ?? "";
+      const end = await go(line + 1);
+      const gutter = [...dbgBreaks].filter((b) => b.startsWith(lib));
+      await act("clear", { file, line: line + 1 });
+      if (dbgCurrent()) await dbgStop();
+      writeFile(lib, LRU_SRC);
+      flushSave(); await idle();
+      const errors = [one, bad, panic, two, good, end].map((a) => a.error).filter(Boolean);
+      const out = {
+        errors, line, first: one.state.stop?.line, bad: bad.state.value, panic: (panic.state.panic ?? "").slice(0, 300),
+        run: (two.state.run ?? 0) - (one.state.run ?? 1), second: two.state.stop?.line, moved: two.state.moved, recheck: two.state.recheck, good: good.state.value, before: good.state.valueBefore,
+        pane, end: end.state.status, exit: end.state.exitCode, outcomeBefore: (end.state.outcomeBefore ?? "").slice(0, 80), gutter, left: [...dbgBreaks].filter((b) => b.startsWith(lib)),
+      };
+      if (errors.length || out.first !== line || !/left/.test(out.panic) || out.run !== 1 || out.second !== line + 1 || out.moved?.length !== 1 || !out.recheck?.length
+        || !out.before || !out.good || out.good.endsWith(out.before.split(" ").pop()!) || out.end !== "ended" || out.exit !== 0 || !out.outcomeBefore.startsWith("panic")
+        || !gutter.includes(`${lib}:${line + 1}`) || out.left.length)
+        throw new Error("codevDebugCycle: " + JSON.stringify(out));
       return out;
     });
     // r23 F2b: gravar e reproduzir (rr). O mesmo teste da LRU, com o bug, gravado e reproduzido até ao

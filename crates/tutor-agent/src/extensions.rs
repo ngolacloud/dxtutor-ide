@@ -165,8 +165,12 @@ breakpoints. If neither is available (no lldb-dap, or an older conversation), sa
 4. State the cause in one or two sentences, with the evidence (the stop, the value, the line).
 5. Fix it in the editor: `edit`/`edit_lines` only on the lines that change, with a test that failed before and \
 passes now (the case from step 1).
-6. Verify: `run_tests` (all of them), and the debugger again on the case when the state matters (with the \
-`debugger`: `start` it again after the fix — the stop that was wrong is right now). Then a short summary: \
+6. Verify: `run_tests` (all of them), and the debugger again on the case when the state matters. With the \
+`debugger`, close the cycle yourself, without waiting to be told: `start` the same test or target again (it rebuilds \
+and launches the fixed code; the person approves it), `eval` again the values that were wrong — each comes back next \
+to what it gave before — and `continue` to the end. The fix is proven when the wrong value is right and the run that \
+panicked now ends well; if not, go back to step 2 with what you saw. Leave no breakpoints of yours behind (`clear`), \
+and `stop` a session that is still open. Then a short summary: \
 symptom, cause and evidence, the fix, the test that guards it.";
 
 pub const PRICING_COMMAND: &str = "pricing";

@@ -214,6 +214,8 @@ void listenAgentDebug((payload) => {
     await agentReply(r.request, a).catch(() => false);
   });
 });
+/** ADR-0020 L2: the same act, with its answer — the self-test reads it (the tool reads it in Rust). */
+export const dbgAgentAct = (r: AgentRequest): ReturnType<typeof engine.agentAct> => engine.agentAct(r);
 /** A10: «Debug: Attach to a Process…» (a paleta importa-o; não vai para o window). */
 export const dbgAttach = (): Promise<void> => engine.attach();
 const dbgStepInto = (): Promise<void> => dbgStep(true);

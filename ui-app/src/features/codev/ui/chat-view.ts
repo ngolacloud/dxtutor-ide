@@ -31,6 +31,7 @@ import { plannedLabel, rangeLabel, type LinesCheck, type PlanPlace } from "../do
 import { codevAsk } from "../../../app/codev-ask";
 import { proposalHtml } from "./backlog-view";
 import { CODEV_TURN_DIFF_MESSAGES } from "./turn-diff-messages";
+import type { DebugStep } from "../domain/debug-steps";
 import { summarizeTurn, type TurnDiffInfo } from "../domain/turn-diff";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
@@ -622,7 +623,7 @@ export const presenter: ChatPresenter = {
     };
   },
   /* phase 3: what the turn changed, under its reply */
-  turnDiff(ref: CardRef, info: TurnDiffInfo, open: () => void) {
+  turnDiff(ref: CardRef, info: TurnDiffInfo, open: () => void, steps: DebugStep[] = []) {
     const c = asCard(ref);
     const sum = summarizeTurn(info);
     const line = document.createElement("div");
@@ -640,7 +641,14 @@ export const presenter: ChatPresenter = {
     b.className = "lnk td-open";
     b.textContent = tdf("openDiff");
     b.onclick = open;
-    line.append(n, " ", add, " ", del, " · ", b);
+    line.append(n, " ", add, " ", del, " · ");
+    if (steps.length) {
+      const d = document.createElement("span");
+      d.className = "td-dbg-n";
+      d.textContent = steps.length === 1 ? tdf("debugStep") : tdf("debugSteps", { n: steps.length });
+      line.append(d, " · ");
+    }
+    line.append(b);
     c.bd.after(line);
     scrollMsgs();
   },
