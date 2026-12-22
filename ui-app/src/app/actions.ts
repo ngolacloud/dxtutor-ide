@@ -61,10 +61,6 @@ export const hasAction = (name: string): boolean => REG.has(name);
 export const callGlobal = (name: string, ...a: unknown[]): unknown =>
   (window as unknown as Record<string, (...x: unknown[]) => unknown>)[name](...a);
 
-/** Acções `dono:f` que só chamam a função publicada `f` sem argumentos (o `onclick="f()"`). */
-export const globalCalls = (owner: string, names: string[]): Record<string, ActionSpec> =>
-  Object.fromEntries(names.map((f) => [`${owner}:${f}`, { click: () => void callGlobal(f) }]));
-
 /** O payload de várias partes: o markup escreve `data-on="${esc(JSON.stringify([a, b]))}"`. */
 export const args = <T extends unknown[]>(c: ActionCtx): T => JSON.parse(c.on) as T;
 

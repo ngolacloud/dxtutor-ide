@@ -180,7 +180,9 @@ test("RF-E08: the Co-Dev change sets of the working tree, by issue — Stage sug
 
 test("r23 F3: the Commit Graph — the refs sidebar, ref labels, search with highlight and filter", async ({ page }) => {
   await boot(page);
-  await page.evaluate(() => (window as unknown as { openGraph: () => void }).openGraph());
+  // U7p16b: `openGraph` left the window — the pane's own button opens the graph
+  await page.locator('#activity .act[data-pane="scm"]').first().click();
+  await page.locator('#pane-scm .sc-more[data-action="open-graph"]').click();
   const gl = page.locator(".gl-screen");
   await expect(gl.locator(".gl-sec summary")).toHaveText(["Branches2", "Remotes2", "Tags1", "Stashes1", "Worktrees1", "Contributors2"]);
   await expect(gl.locator('.gl-row[data-on="ddddddd"] .gl-ref')).toHaveText(["● develop"]);

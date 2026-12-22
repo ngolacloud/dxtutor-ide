@@ -12,7 +12,7 @@ import { agentStore } from "../../app/store/agent";
 import { assistTrailers } from "../../features/scm/domain/trailers";
 import type { DesktopContext } from "./context";
 import { rerender } from "../../features/tabs";
-import { gitMerge, isFlow, commitMsg, changes } from "../../features/scm";
+import { gitMerge, isFlow, commitMsg, changes, checkout, stOf } from "../../features/scm";
 import { undo, merge3, gitAi } from "../../features/scm/extras";
 
 /** What a failed commit said, whole: the backend's error under a refusal (`cause`), git's full output (`output`). */
@@ -103,8 +103,8 @@ function realMerge(src: string, author?: string): CommitNode {
 /* a porta desktop do scm (ADR-0004, U4h2): o scm.ts consulta-a nas versões publicadas do
    commit/checkout/gitMerge/gfFinish — antes estas quatro eram reatribuídas no `window`. Os
    corpos são os mesmos; a versão simulada chega como último argumento (`_commit`, …). Dentro
-   do gfFinish, `checkout(…)`/`gitMerge(…)` continuam a ser os globais publicados (que voltam
-   a passar por esta porta), como antes eram os decorados. */
+   do gfFinish, `checkout(…)`/`gitMerge(…)` são os exportados do scm.ts (que voltam a
+   passar por esta porta; U7p16b), como antes eram os decorados. */
 const scmDesktop: ScmDesktop = {
 commit(msg, author, _commit) {
   if (!R.git) return _commit(msg, author);
@@ -168,7 +168,7 @@ gitMerge(src, author, _gitMerge) {
 gfStart(kind, name, _gfStart) {
   if (!R.git) return _gfStart(kind, name);
   /* the same branch name and base as the simulated engine, created in the real repository;
-     `checkout(…)` is the published global, so it goes back through this port */
+     `checkout(…)` is the one scm.ts exports, so it goes back through this port */
   const b = kind + "/" + slug(name), base = kind === "hotfix" ? (GIT.refs.main ? "main" : GIT.refs.master ? "master" : "main") : "develop";
   if (BRANCH !== base) checkout(base);
   if (GIT.refs[b]) checkout(b); else checkout(b, true);

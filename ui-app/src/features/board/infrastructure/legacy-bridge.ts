@@ -37,7 +37,7 @@ import { agentStore } from "../../../app/store";
 import { echo as echoImpl, echoCmd as echoCmdImpl, newInput as newInputImpl } from "../../terminal";
 import { note as noteImpl } from "../../notifications";
 /* U7p16a: o motor scm deixou de publicar estes dois; o scm avalia antes do quadro (46 contra 65) */
-import { changes as scmChanges, commitGit as scmCommitGit } from "../../scm";
+import { changes as scmChanges, commitGit as scmCommitGit, gfStart, gfFinish as scmGfFinish, checkout as scmCheckout, stOf, openGraph } from "../../scm";
 import { services } from "../../../app/services";
 export { toast, log, rerender };
 export type { Backlog, Stage, Issue, Design, TechSpec };
@@ -100,11 +100,10 @@ export const stopSignal = (): unknown => STOP;
 /* ───── git/scm (motor da feature scm, lido por global) ───── */
 export const git = (): GitRefs => G.GIT;
 export const staged = (): Set<string> => G.STAGED;
-export const gfStart = (kind: string, name: string): string => G.gfStart(kind, name);
-export const gfFinish = (b?: string, a?: string): { h: string } | null => G.gfFinish(b, a);
+export { gfStart, stOf, openGraph };
+export const gfFinish = (b?: string, a?: string): { h: string } | null => scmGfFinish(b, a);
 export const commitGit = (msg: string, a?: string): { h: string } | null => scmCommitGit(msg, a);
-export const checkout = (b: string, create?: boolean): void => { G.checkout(b, create); };
-export const stOf = (p: string): string => G.stOf(p);
+export const checkout = (b: string, create?: boolean): void => { scmCheckout(b, create); };
 
 /* ───── design do Studio + catálogo + geradores (ficam donos do monólito; o produtor
    genBacklogIssues lê-os por global — decisão do dono: geradores FICAM) ───── */
@@ -154,7 +153,6 @@ export const projectTests = async (): Promise<Array<{ n: string; ok: boolean }>>
 
 /* ───── navegação / separadores / paleta de comandos / refresh ───── */
 export const openTab = (t: OpenTabArg): void => G.openTab(t);
-export const openGraph = (sel?: string): void => G.openGraph(sel);
 export const openStudio = (): void => openStudioImpl();
 export const palette = (pre: string, cfg?: PalCfg): void => services.palette!.open(pre, cfg);
 export const refresh = (): void => G.refresh();

@@ -15,6 +15,7 @@ import { services } from "../../app/services";
 import { log } from "../../core";
 import { gitClient } from "../tauri/git";
 import { gitExtras } from "../../features/scm/extras";
+import { git as projectGit } from "../../features/project/infrastructure/legacy-bridge";
 import { tauriGitExtras } from "../../features/scm/infrastructure/tauri";
 import { tauriHood } from "../../features/hood/infrastructure/tauri";
 import { tauriOps } from "../../features/ops/infrastructure/tauri";
@@ -47,7 +48,7 @@ import { renderSearchPane } from "../../features/search";
 import { renderAccountPane } from "../../features/account";
 import { renderGraphView, graphScreen } from "../../features/scm/graph-screen";
 import { rtConnect, k8sConnect, dxDeploy, drawRemote, dcAttach, dcDetach, OBS, openObserve, ENVX, envState, devc, pDc, KCTX, hydrateEnvs } from "../../features/infra";
-import { stage, gitMerge, changes } from "../../features/scm";
+import { stage, gitMerge, changes, commit, checkout, gfStart, gfFinish } from "../../features/scm";
 import { hunks, undo, merge3, sync, launchpad, composer } from "../../features/scm/extras";
 import { setLanes } from "../../features/scm/infrastructure/legacy-bridge";
 import { clLog, clShow } from "../../features/changelog";
@@ -630,7 +631,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     });
     // A0.5 (docs/v2/UI-AUDIT.md): the pane's OWN buttons must reach real git (before, only the
     // published globals did). Clicks the real Commit button and a branch row, and starts a
-    // gitflow branch through the published gfStart, then checks git itself.
+    // gitflow branch through the exported gfStart, then checks git itself.
     await step("scmPaneButtons", async () => {
       const errBefore = R.errors.length, click = (el: Element | null) => { if (!el) throw new Error("button not found"); el.dispatchEvent(new MouseEvent("click", { bubbles: true })); };
       const rel = "notes/pane-button.txt", msg = "test: commit from the Source Control button";
@@ -647,6 +648,30 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const backViaRow = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim() === start;
       await git("branch", "-D", flow); await ctx.syncGit();
       return { committed, flowInGit, backViaRow, errBefore, errAfter: R.errors.length };
+    });
+    /* U7p16b: the scm functions left `window`. Four callers looked them up there by name and would have gone silent: the
+       graph's «To develop» and «Finish», the graph button of the board's cards, and the Project's «create branch». */
+    await step("scmDoor", async () => {
+      const head = async () => (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim(), start = await head();
+      const press = (action: string) => { const b = document.createElement("button"); b.dataset.action = action; b.dataset.on = ""; document.body.appendChild(b); b.click(); b.remove(); };
+      const W = window as unknown as Record<string, unknown>;
+      const left = ["commit", "checkout", "gfStart", "gfFinish", "stOf", "openGraph"].filter(n => W[n] !== undefined);
+      const flow = gfStart("fix", "scm-door"); await idle(); await idle();
+      press("graph:toDevelop"); await idle(); await idle();
+      const toDevelop = await head() === "develop";
+      checkout(flow); await idle();
+      writeFile(ROOT + "notes/scm-door.txt", "d\n"); flushSave(); commit("fix: scm door"); await idle(); await idle();
+      press("graph:gfFinish"); await idle(); await idle(); await idle();
+      const finished = await head() === "develop" && (await git("branch", "--list", flow)).stdout.trim() === "" && (await git("cat-file", "-e", "HEAD:notes/scm-door.txt")).code === 0;
+      await projectGit.branch("feature/scm-door-project"); await idle(); await idle();
+      const projectBranch = await head() === "feature/scm-door-project";
+      checkout(start); await idle(); await idle();
+      await git("branch", "-D", "feature/scm-door-project"); await ctx.syncGit();
+      press("board:openGraph");
+      const graph = cur === "graph";
+      const out = { noGlobals: !left.length, toDevelop, finished, projectBranch, graph, back: await head() === start };
+      if (Object.values(out).some(v => !v)) throw new Error("scm door: " + JSON.stringify({ ...out, left }));
+      return out;
     });
     // A4: git beyond the basics against the real repository (features/scm/extras): the blame of a
     // committed line (author, summary), that file's history and one commit's diff, a stash pushed,
