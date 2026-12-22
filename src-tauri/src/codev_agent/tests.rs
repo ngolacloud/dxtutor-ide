@@ -1004,13 +1004,11 @@ fn toolset_9_sessions_get_the_tools_of_their_kind_and_resume_with_them() {
             .map(|d| d.name)
             .collect()
     };
-    // a plain chat: neither arch_propose nor finish_issue
+    // a plain chat: no arch_propose; from toolset 26 finish_issue too (an issue may start mid-conversation)
     let chat = start(spec(false, None, None), &key("sk"), None).unwrap();
     let n = names(&chat);
-    assert!(
-        !n.iter().any(|t| t == "arch_propose" || t == "finish_issue"),
-        "{n:?}"
-    );
+    assert!(!n.iter().any(|t| t == "arch_propose"), "{n:?}");
+    assert!(n.iter().any(|t| t == "finish_issue"), "{n:?}");
     assert!(n.iter().any(|t| t == "ask_human") && n.iter().any(|t| t == "suggest"));
     // the Claude prefix lives an hour (the review pauses)
     assert_eq!(get(&chat).unwrap().agent.cfg.cache_ttl, CacheTtl::OneHour);
@@ -1021,7 +1019,6 @@ fn toolset_9_sessions_get_the_tools_of_their_kind_and_resume_with_them() {
     let arch = start(spec(true, None, None), &key("sk"), None).unwrap();
     let before = names(&arch);
     assert!(before.iter().any(|t| t == "arch_propose"));
-    assert!(!before.iter().any(|t| t == "finish_issue"));
     // a resume keeps the saved kind, whatever the UI says now
     close(&arch);
     let again = start(spec(false, None, Some(arch.clone())), &key("sk"), None).unwrap();
@@ -2673,7 +2670,8 @@ fn an_issue_session_is_held_on_a_high_security_finding_and_every_session_is_advi
     };
     let chat = start(spec(None), &key("sk"), None).unwrap();
     let c = get(&chat).unwrap();
-    assert!(c.flow.finish_gate.lock().unwrap().is_none());
+    // toolset 26: a chat may start an issue (`ide project.next`), so it is held like an issue session
+    assert!(c.flow.finish_gate.lock().unwrap().is_some());
     let advise = c.agent.advisor.clone().expect("every session is advised");
     let note = advise(
         "write",

@@ -870,7 +870,8 @@ pub fn start(
     // S4b: what a write puts in a file goes through our security rules, and the model sees the findings; an
     // issue ends (finish_issue) only without a high finding in its work that no person accepted
     agent.advisor = Some(crate::codev_security::advisor(work_root.clone()));
-    if meta.has_scope(session::SCOPE_ISSUE) {
+    // toolset 26: any session may work on an issue (`ide project.next`), so any may end one
+    if meta.has_scope(session::SCOPE_ISSUE) || meta.toolset >= 26 {
         *flow.finish_gate.lock().unwrap() = Some(crate::codev_security::finish_gate(
             work_root.clone(),
             root.clone(),
