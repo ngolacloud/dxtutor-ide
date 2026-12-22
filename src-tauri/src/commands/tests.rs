@@ -124,7 +124,7 @@ fn changed_files(root: &std::path::Path) -> Vec<String> {
     v
 }
 
-/// Runs one runner on a scope (`{kind:"all"}`, `{kind:"case", name}`, or
+/// Runs one runner on a scope (`{kind:"all"}`, `{kind:"coverage"}` — everything, measuring it —, `{kind:"case", name}`, or
 /// `{kind:"changed", files}` — empty `files` = the files git sees as changed) and returns the
 /// per-test results. The run is kept in the project database (the Testing pane's history).
 #[tauri::command]
@@ -167,7 +167,7 @@ pub async fn test_run(
                         runner: rep.runner.clone(),
                         command: rep.command.clone(),
                         scope: match &scope {
-                            Scope::All => "all",
+                            Scope::All | Scope::Coverage => "all",
                             Scope::Case { .. } => "case",
                             Scope::Changed { .. } => "changed",
                         }

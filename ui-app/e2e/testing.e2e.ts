@@ -29,8 +29,8 @@ function fakeBackend(): void {
         return [];
       case "test_runners":
         return [
-          { id: "cargo:.", kind: "cargo", dir: ".", command: "cargo test", available: true, reason: "" },
-          { id: "maven:java", kind: "maven", dir: "java", command: "mvn test", available: false, reason: "mvn is not installed" },
+          { id: "cargo:.", kind: "cargo", dir: ".", command: "cargo test", available: true, reason: "", coverageMissing: "" },
+          { id: "maven:java", kind: "maven", dir: "java", command: "mvn test", available: false, reason: "mvn is not installed", coverageMissing: "mvn is not installed" },
         ];
       case "test_run": {
         const scope = args.scope as { kind: string; name?: string };
@@ -39,7 +39,7 @@ function fakeBackend(): void {
           : [result("tests::digits", "passed", { durationMs: 12 }), result("tests::eof", "failed", { durationMs: 230, message: "assertion `left == right` failed\n  left: 3\n right: 4", output: "thread 'tests::eof' panicked at src/lib.rs:20:9" }), result("tests::unicode", "skipped")];
         const p = results.filter((r) => r.status === "passed").length, f = results.filter((r) => r.status === "failed").length;
         runs.unshift({ id: runs.length + 1, at: Date.now(), runner: "cargo:.", command: "cargo test", scope: scope.kind, ok: f === 0, durationMs: 1840, passed: p, failed: f, skipped: results.length - p - f });
-        return { runner: "cargo:.", kind: "cargo", command: "cargo test", ran: true, ok: f === 0, durationMs: 1840, results, output: "test result: FAILED. 1 passed; 1 failed", note: "" };
+        return { runner: "cargo:.", kind: "cargo", command: "cargo test", ran: true, ok: f === 0, durationMs: 1840, results, output: "test result: FAILED. 1 passed; 1 failed", note: "", coverage: scope.kind === "coverage" ? { unit: "lines", covered: 9, total: 12, files: [{ file: "src/lib.rs", covered: 9, total: 12, missed: [[1, 1]] }] } : null };
       }
       case "test_history":
         return {
@@ -103,6 +103,14 @@ test("the Testing pane: real runners, results by suite, failure detail, history 
   // affected tests: the backend takes the files from git
   await pane.locator('[data-action="runner-changed"][data-on="cargo:."]').click();
   await expect.poll(async () => (await calls(page, "test_run")).at(-1)).toEqual({ root: "/proj", runner: "cargo:.", scope: { kind: "changed", files: [] } });
+
+  // ADR-0018 G6: the coverage, and a file of it opens in the editor
+  await pane.locator('[data-action="runner-coverage"][data-on="cargo:."]').click();
+  await expect(pane.locator(".tr-cov-hd")).toContainText("75%");
+  expect((await calls(page, "test_run")).at(-1)).toEqual({ root: "/proj", runner: "cargo:.", scope: { kind: "coverage" } });
+  await page.screenshot({ path: test.info().outputPath("g6-coverage.png") });
+  await pane.locator(".tr-cov-row").click();
+  await expect(page.locator("#ed-hl")).toContainText("pub fn lex");
 
   // «Fix with Co-Dev» sends the failure to the agent
   await pane.locator('[data-action="case-select"][data-on="cargo:.|cargo:lexer::tests::eof"]').click();

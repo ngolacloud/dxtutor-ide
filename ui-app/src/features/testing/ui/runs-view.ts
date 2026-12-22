@@ -9,7 +9,7 @@
    Acções: `data-action` + `data-on` (actions.ts). Sem `window`: o texto alheio passa sempre por `esc`. */
 
 import { svg, esc } from "../../../core";
-import { caseFilter, counts, flakyCases, fmtMs, groupBySuite, passRateTrend, slowestCases, tail } from "../domain/runs";
+import { caseFilter, counts, coveredPct, missedText, flakyCases, fmtMs, groupBySuite, passRateTrend, slowestCases, tail } from "../domain/runs";
 import { matchesFilter, type ResultFilter } from "../domain/detail";
 import type { CaseResult, Runner, RunnerKind } from "../domain/types";
 import type { RunsState } from "../application/runs-service";
@@ -54,17 +54,43 @@ function caseRow(m: RunsViewModel, rid: string, kind: RunnerKind, c: CaseResult)
   return h;
 }
 
+/** «Medir a cobertura»; sem a ferramenta fica apagado e diz qual falta. */
+function coverageButton(r: Runner, dis: string): string {
+  if (r.coverageMissing === undefined) return "";
+  const title = r.coverageMissing ? tp("coverageOff", { why: r.coverageMissing }) : tp("coverageRun");
+  return `<button title="${esc(title)}" aria-label="${esc(title)}" data-action="runner-coverage" data-on="${esc(r.id)}"${r.coverageMissing ? " disabled" : dis}>${svg("layers")}</button>`;
+}
+
+/** Quantos ficheiros a lista mostra (os menos cobertos). */
+const COVERAGE_ROWS = 40;
+
+function coverageBlock(m: RunsViewModel, id: string): string {
+  const got = m.state.coverage[id];
+  if (!got) return "";
+  const { cov, at } = got;
+  const n = tp(cov.unit === "statements" ? "covStatements" : "covLines", { c: cov.covered, n: cov.total });
+  const bar = (c: { covered: number; total: number }, label: string, size: "md" | "sm") => segBar({ pass: c.covered, fail: 0, skip: 0, total: c.total, size, label });
+  let h = `<div class="tr-cov"><div class="tr-cov-hd"><span class="tr-cov-t">${esc(tp("coverage"))}</span><b>${coveredPct(cov)}%</b><span class="tr-dim">${esc(n)}</span><span class="sp"></span><span class="tr-dim">${esc(ago(at, m.now))}</span></div><div class="tr-sumbar">${bar(cov, tp("coverage"), "md")}</div>`;
+  h += cov.files.slice(0, COVERAGE_ROWS).map((f) => {
+    const gaps = missedText(f.missed), first = f.missed[0]?.[0] ?? 1, i = f.file.lastIndexOf("/");
+    const title = gaps ? tp("covMissed", { file: f.file, lines: gaps }) : f.file;
+    return `<div class="scm-row tr-cov-row" data-action="cov-open" data-on="${first}|${esc(f.file)}" role="button" tabindex="0" title="${esc(title)}"><span class="nm notr">${esc(f.file.slice(i + 1))}</span><span class="tx-mod notr">${esc(i > 0 ? f.file.slice(0, i) : "")}</span>${bar(f, f.file, "sm")}<span class="pth">${coveredPct(f)}%</span></div>`;
+  }).join("");
+  if (cov.files.length > COVERAGE_ROWS) h += `<div class="tr-note">${esc(tp("covMore", { n: cov.files.length - COVERAGE_ROWS }))}</div>`;
+  return h + `</div>`;
+}
+
 function runnerBlock(m: RunsViewModel, r: Runner): string {
   const st = m.state, rep = st.reports[r.id], busy = st.running?.runner === r.id ? st.running.what : null, err = st.errors[r.id];
   const dis = st.running ? " disabled" : "", filter = m.filter ?? "all";
   const btns = r.available
-    ? `<span class="tr-btns"><button title="${esc(tp("runnerAll", { cmd: r.command }))}" aria-label="${esc(tp("runnerAll", { cmd: r.command }))}" data-action="runner-all" data-on="${esc(r.id)}"${dis}>${svg("run")}</button><button title="${esc(tp("runnerChanged"))}" aria-label="${esc(tp("runnerChanged"))}" data-action="runner-changed" data-on="${esc(r.id)}"${dis}>${svg("branch-sm")}</button></span>`
+    ? `<span class="tr-btns"><button title="${esc(tp("runnerAll", { cmd: r.command }))}" aria-label="${esc(tp("runnerAll", { cmd: r.command }))}" data-action="runner-all" data-on="${esc(r.id)}"${dis}>${svg("run")}</button><button title="${esc(tp("runnerChanged"))}" aria-label="${esc(tp("runnerChanged"))}" data-action="runner-changed" data-on="${esc(r.id)}"${dis}>${svg("branch-sm")}</button>${coverageButton(r, dis)}</span>`
     : "";
   const state = !r.available ? "off" : busy ? "busy" : rep ? (rep.ok ? "ok" : "bad") : "idle";
   let h = `<div class="tr-runner st-${state}"><div class="tr-rhd" title="${esc(r.command)}"><span class="tr-kind k-${esc(r.kind)}">${esc(r.kind)}</span>${r.dir !== "." ? `<span class="tr-dir notr">${esc(r.dir)}</span>` : ""}<code class="tr-cmd notr">${esc(r.command)}</code>${btns}</div>`;
   if (!r.available) h += `<div class="tr-off">${r.reason ? `<span class="notr">${esc(r.reason)}</span>` : esc(tp("notAvailable"))}</div>`;
   if (busy) {
-    const what = busy === "all" ? tp("runningAll") : busy === "changed" ? tp("runningChanged") : tp("runningOne", { name: busy });
+    const what = busy === "all" ? tp("runningAll") : busy === "changed" ? tp("runningChanged") : busy === "coverage" ? tp("runningCoverage") : tp("runningOne", { name: busy });
     h += `<div class="tr-busy"><div class="tr-busy-t"><i class="tx-spin" aria-hidden="true"></i><span class="notr">${esc(what)}</span></div>${segBar({ pass: 0, fail: 0, skip: 0, running: true, indeterminate: true, size: "sm", label: what })}</div>`;
   }
   if (err) h += `<div class="tx-err notr">${statusIcon("fail")}<span>${esc(err)}</span></div>`;
@@ -82,7 +108,7 @@ function runnerBlock(m: RunsViewModel, r: Runner): string {
       h += vis.map((c) => caseRow(m, r.id, r.kind, c)).join("");
     }
   }
-  return h + `</div>`;
+  return h + coverageBlock(m, r.id) + `</div>`;
 }
 
 function spark(vals: number[]): string {

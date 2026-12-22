@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
-import { caseFilter, counts, failureContext, flakyCases, flakyContext, fmtMs, groupBySuite, passRateTrend, slowestCases, statesFromReport } from "../src/features/testing/domain/runs";
+import { caseFilter, counts, coveredPct, missedText, failureContext, flakyCases, flakyContext, fmtMs, groupBySuite, passRateTrend, slowestCases, statesFromReport } from "../src/features/testing/domain/runs";
+import { renderRuns } from "../src/features/testing/ui/runs-view";
 import { makeRuns } from "../src/features/testing/application/runs-service";
 import type { CaseResult, CaseStat, RunRow, TestRunReport, TestScope } from "../src/features/testing/domain/types";
 
@@ -88,6 +89,41 @@ function fakes() {
   });
   return { runs, calls, asked, watch: () => flushWatch?.() };
 }
+
+describe("ADR-0018 G6: a cobertura", () => {
+  const cov = { unit: "lines" as const, covered: 5, total: 8, files: [{ file: "src/a<b>.rs", covered: 1, total: 4, missed: [[3, 5]] as Array<[number, number]> }, { file: "lib.rs", covered: 4, total: 4, missed: [] }] };
+
+  it("a percentagem não arredonda para 100 e as linhas por correr lêem-se", () => {
+    expect([coveredPct({ covered: 999, total: 1000 }), coveredPct({ covered: 4, total: 4 }), coveredPct({ covered: 0, total: 0 })]).toEqual([99, 100, 0]);
+    expect(missedText([[3, 5], [9, 9]])).toBe("3-5, 9");
+    expect(missedText([[1, 1], [3, 3], [5, 5]], 2)).toBe("1, 3…");
+  });
+
+  it("fica à vista depois de uma corrida sem cobertura; sem a ferramenta o botão diz o que falta", async () => {
+    const recorded: unknown[] = [];
+    const runners = [{ ...RUNNERS[0], coverageMissing: "" }, { ...RUNNERS[0], id: "vitest:web", kind: "vitest" as const, coverageMissing: "@vitest/coverage-v8 is not installed" }, { ...RUNNERS[0], id: "go:old", kind: "go" as const }];
+    const runs = makeRuns({
+      runners: { runners: async () => runners, run: async (_r, _id, scope) => ({ ...report(scope), coverage: scope.kind === "coverage" ? cov : null }), history: async () => ({ runs: [], cases: [] }) },
+      workspace: { root: () => "/proj" },
+      codev: { available: () => false, ask: () => undefined },
+      results: { record: async (_r, run) => { recorded.push(run); } },
+    });
+    await runs.reload();
+    await runs.run("cargo:.", { kind: "coverage" });
+    expect(recorded).toHaveLength(1); // correu a suite inteira
+    await runs.run("cargo:.", { kind: "changed", files: [] });
+    expect(runs.state().coverage["cargo:."].cov).toBe(cov);
+    const host = document.createElement("div");
+    host.innerHTML = renderRuns({ state: runs.state(), canAsk: false, now: Date.now() });
+    expect(host.querySelector(".tr-cov-hd b")?.textContent).toBe("62%");
+    const rows = [...host.querySelectorAll<HTMLElement>(".tr-cov-row")];
+    expect(rows.map((r) => r.dataset.on)).toEqual(["3|src/a<b>.rs", "1|lib.rs"]);
+    expect(rows[0].title).toContain("3-5");
+    const btns = [...host.querySelectorAll<HTMLButtonElement>('[data-action="runner-coverage"]')];
+    expect(btns.map((b) => [b.dataset.on, b.disabled])).toEqual([["cargo:.", false], ["vitest:web", true]]);
+    expect(btns[1].title).toContain("@vitest/coverage-v8");
+  });
+});
 
 describe("aplicação: o serviço das corridas", () => {
   it("carrega os runners e o histórico; corre todos, um teste no seu lugar e os afectados", async () => {

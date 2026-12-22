@@ -873,7 +873,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         one?.click();
         const single = await wait(() => !q('[data-action="case-run"][disabled]') && !q('[data-action="runner-all"][disabled]'), 60000);
         const kept = await wait(() => /Pass rate/.test(q(".tr-cards")?.textContent || "") || /Taxa de sucesso/.test(q(".tr-cards")?.textContent || ""), 10000);
-        return { detected, ran, ok, bad, single: single && !!one, kept };
+        // ADR-0018 G6: with cargo-llvm-cov the coverage is measured; without it the button says what is missing
+        const cov = q<HTMLButtonElement>('[data-action="runner-coverage"][data-on="cargo:probe_crate"]');
+        let coverage: boolean | string = cov?.disabled ? /cargo-llvm-cov/.test(cov.title) && "not installed" : false;
+        if (cov && !cov.disabled) { cov.click(); coverage = await wait(() => !!q(".tr-cov-row"), 120000); }
+        if (!coverage) throw new Error("coverage: " + (cov ? cov.title : "no button"));
+        return { detected, ran, ok, bad, single: single && !!one, kept, coverage };
       } finally {
         delete FS[toml]; delete FS[lib]; flushSave(); await idle();
       }

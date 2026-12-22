@@ -56,5 +56,29 @@ export const TESTING_NOTES: FeatureNotes = {
       limits: ["O filtro não é guardado entre sessões."],
       covers: ["filter"],
     },
+    {
+      title: "Medir a cobertura dos testes",
+      where: ["barra de actividade › Testing › um runner › o botão das camadas"],
+      what: "Corre todos os testes do runner e mostra que parte do código eles correram: a percentagem, quantas linhas (em Go, instruções) e os ficheiros, com os menos cobertos primeiro.",
+      howTo: [
+        "No cartão do runner, carrega no terceiro botão. Os resultados dos testes aparecem como numa corrida normal e a cobertura fica por baixo.",
+        "Clica num ficheiro para o abrir na primeira linha que nenhum teste corre; passa o rato por cima para ver as outras.",
+      ],
+      flow: [
+        "`test_run` com o âmbito `coverage`: o backend junta ao comando do runner o que a ferramenta de cobertura pede e lê o relatório dela (`tutor_eval::testrun::coverage`).",
+        "Rust: `cargo llvm-cov`. Go: `go test -coverprofile`. Python: `coverage.py`. Vitest: `@vitest/coverage-v8` (ou `-istanbul`). Jest: a dele.",
+        "O relatório fica numa pasta temporária; o projecto não ganha ficheiros.",
+      ],
+      tips: [
+        "Se o botão estiver apagado, passa o rato por cima: diz que ferramenta falta e como a instalar.",
+        "A cobertura fica à vista até à medição seguinte; a hora diz de quando é.",
+      ],
+      limits: [
+        "O dxtutor não instala a ferramenta de cobertura.",
+        "Só contam os ficheiros que a ferramenta inclui: no Python, um ficheiro que nenhum teste importa só aparece se o `source` da configuração do coverage o disser.",
+        "Ainda não lê a cobertura do Maven e do Gradle, e as linhas por correr não ficam marcadas no editor.",
+      ],
+      covers: ["runner-coverage", "cov-open"],
+    },
   ],
 };
