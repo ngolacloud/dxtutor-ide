@@ -29,7 +29,7 @@
    ambientes (`ENVL`) vêm de features/infra.ts por import; o ambiente comparado é o
    global `DRIFT` (nasce na infra; o onchange inline do selector escreve-o). */
 
-import { $, esc } from "../core";
+import { $, esc, log } from "../core";
 import { VIEW } from "../app/store/registry";
 import { registerActions } from "../app/actions";
 import { driftReport, DSTY, ENVL } from "./infra";

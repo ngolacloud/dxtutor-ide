@@ -12,6 +12,7 @@ import { RP } from "../../app/store/registry";
 import { projectClient } from "../tauri/project";
 import { auditClient } from "../tauri/audit";
 import { services } from "../../app/services";
+import { log } from "../../core";
 import { gitClient } from "../tauri/git";
 import { gitExtras } from "../../features/scm/extras";
 import { tauriGitExtras } from "../../features/scm/infrastructure/tauri";
@@ -172,6 +173,31 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     closePal();
     out.closed = !shown();
     if (Object.values(out).some(v => v !== true)) throw new Error("palette door: " + JSON.stringify(out));
+    return out;
+  });
+  /* U7p20: a porta do canal Output já não é o `window`. O `log` do core (o registo) e o `say` da camada desktop, que
+     engole o erro quando o `log` falta, têm de chegar às linhas que a pessoa vê, cada um no seu canal. */
+  await step("outputDoor", async () => {
+    const closed = getVar("--panel-h") === "0px";
+    const mark = "output-door-" + Date.now();
+    setPanelTab("output");
+    log("selftest", mark);
+    ctx.say(mark);
+    const shows = async (channel: string): Promise<boolean> => {
+      for (let i = 0; i < 30; i++) {
+        const sel = document.querySelector<HTMLSelectElement>("#op-channel");
+        if (sel && [...sel.options].some(o => o.text === channel)) {
+          sel.value = channel;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          if ((document.querySelector("#pc-output .op")?.textContent ?? "").includes(mark)) return true;
+        }
+        await new Promise(r => setTimeout(r, 100));
+      }
+      return false;
+    };
+    const out = { noGlobal: (window as unknown as { log?: unknown }).log === undefined, byCore: await shows("Selftest"), bySay: await shows("dxtutor") };
+    if (closed) togglePanel();
+    if (Object.values(out).some(v => v !== true)) throw new Error("output door: " + JSON.stringify(out));
     return out;
   });
   await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof SAMPLE, provState: Object.keys(PROV).map(provState) }));
@@ -3013,6 +3039,20 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const run = await started;
     const model = (await sh("sh", ["-c", `cat '${fakeDir}/model' 2>/dev/null; true`])).stdout.trim();
     if (run) { await acp.stop(run.id); acp.dismiss(run.id); }
+    /* C3: an agent of the person: the exact line approved, kept, tested and removed (the same fake, by its path) */
+    await show("gemini-cli");
+    const type = (field: string, v: string) => { const i = document.querySelector<HTMLInputElement>(`#agx-own-${field}`); if (i) i.value = v; };
+    type("name", "Selftest own");
+    type("line", `${fakeDir}/gemini --acp`);
+    document.querySelector<HTMLElement>('#ebody [data-action="agents:cfg-own-add"]')?.click();
+    const ownCmd = await approve();
+    const ownKept = await wait(() => !!row("own-selftest-own"), 10000);
+    click("cfg-test", "own-selftest-own");
+    const ownReady = await wait(() => state("own-selftest-own") === "ready", 20000);
+    click("cfg-own-remove", "own-selftest-own");
+    const ownGone = await wait(() => !row("own-selftest-own"), 10000);
+    const own = { ownCmd, ownKept, ownReady, ownGone };
+    if (ownCmd !== `${fakeDir}/gemini --acp` || !ownKept || !ownReady || !ownGone) throw new Error("acpSetup (own): " + JSON.stringify(own));
     /* install: never with the machine's own npm */
     const codex = list.find((c) => c.id === "codex-cli");
     let install: Record<string, unknown>;
@@ -3033,11 +3073,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const { invoke } = await import("../tauri/core");
     await invoke("agents_options_save", { agent: "gemini-cli", options: {} });
     const rows = (await projectClient().audit(R.root as string, null) as unknown[]).map((r) => JSON.stringify(r));
-    const audited = ["agents.acp.test", "agents.login", "agents.install"].filter((a) => rows.some((r) => r.includes(a)));
-    const out = { shown, versioned, before, line, asks, loginCmd, entered, ready, models, kept, saved, model, install, audited };
+    const audited = ["agents.acp.test", "agents.login", "agents.install", "agents.own.add", "agents.own.remove"].filter((a) => rows.some((r) => r.includes(a)));
+    const out = { shown, versioned, before, line, asks, loginCmd, entered, ready, models, kept, saved, model, own, install, audited };
     if (!shown || !versioned || before !== "installed" || !line.includes("dxtutor-fake-agent/gemini --acp") || !asks || !loginCmd || !entered || !ready
       || !models.includes("fake-fast") || !kept || (saved as Record<string, string> | null)?.model !== "fake-fast" || model !== "fake-fast"
-      || !audited.includes("agents.acp.test") || !audited.includes("agents.login") || (!install.skipped && !audited.includes("agents.install")))
+      || !audited.includes("agents.acp.test") || !audited.includes("agents.login") || !audited.includes("agents.own.add") || !audited.includes("agents.own.remove") || (!install.skipped && !audited.includes("agents.install")))
       throw new Error("acpSetup: " + JSON.stringify(out));
     return out;
   }

@@ -66,3 +66,10 @@
 .page .agx-opt select{width:auto;max-width:260px}
 .agx-more{margin:12px 0 6px;font-size:var(--fs-md);font-weight:600;color:var(--fg-muted)}
 .agx-foot{margin-top:8px}
+/* C3: acrescentar um agente da própria pessoa */
+.agx-own{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.agx-own label{display:flex;flex-direction:column;gap:4px;flex:1 1 140px;min-width:0;font-size:var(--fs-md);color:var(--fg-muted)}
+.agx-own .agx-own-line{flex:3 1 260px}
+.agx-own input{width:100%;padding:5px 8px;border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--bg-input);color:var(--fg);font-size:var(--fs-md)}
+.agx-own input:focus-visible{border-color:var(--accent);outline:none}
+.agx-own-line input{font-family:var(--font-mono);font-size:var(--fs-md)}
