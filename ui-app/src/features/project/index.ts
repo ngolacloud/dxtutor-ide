@@ -135,6 +135,7 @@ function field(e: ActionEvent): void {
   if (!key) return;
   const f = e.on;
   let value: unknown = e.value;
+  if (f === "title") value = e.value.replace(/\s*\n\s*/g, " ").trim();
   if (f === "points") value = e.value === "" ? null : Math.max(0, Math.round(Number(e.value)));
   if (f === "blocked") value = e.value.trim() ? e.value.trim() : null;
   if (f === "scope" || f === "deps") value = e.value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
@@ -176,7 +177,11 @@ const table: ActionTable = {
   "pj-accept": { click: (e) => void projectService.accept(Number(e.on)) },
   "pj-dismiss": { click: (e) => void projectService.dismiss(Number(e.on)) },
   "pj-move": { click: (e) => { const k = sel(); if (k) void projectService.move(k, e.on as State); } },
-  "pj-field": { change: field },
+  "pj-field": {
+    change: field,
+    // the title wraps in the panel, but it is one line: Enter keeps it
+    keydown: (e) => { if (e.on === "title" && (e.ev as KeyboardEvent).key === "Enter") { e.ev.preventDefault(); e.el.blur(); } },
+  },
   "pj-crit": { change: (e) => { const k = sel(); if (k) void projectService.toggleCriterion(k, Number(e.on)); } },
   "pj-crit-del": { click: (e) => { const k = sel(); if (k) void projectService.removeCriterion(k, Number(e.on)); } },
   "pj-crit-add": { keydown: enter((e) => { const k = sel(); if (k) void projectService.addCriterion(k, e.value); }) },

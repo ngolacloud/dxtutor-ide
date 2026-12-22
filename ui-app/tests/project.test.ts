@@ -64,7 +64,7 @@ describe("the snapshot and the board selectors", () => {
     expect(wipOf(p, p.issues, "accept")).toEqual({ count: 0, limit: null, over: false });
     expect(summary(p, NOW)).toEqual({ title: "Sprint 1", goal: "The lexer compiles", daysLeft: 7, points: 5, donePoints: 0 });
     expect(summary(parseProject(raw({ method: "kanban" }))!, NOW).title).toBe("Continuous flow");
-    expect(doneProgress(p.issues[0], p)).toEqual({ done: 2, total: 3 });
+    expect(doneProgress(p.issues[0], p)).toEqual({ criteria: { done: 1, total: 1 }, dod: { done: 1, total: 2 } });
   });
 
   it("names branches and finds keys; each method has its views", () => {
@@ -237,7 +237,7 @@ describe("the Project markup", () => {
     const host = document.createElement("div");
     host.innerHTML = renderProject(s.state(), NOW);
     const panel = host.querySelector(".pj-issue")!;
-    expect(panel.querySelector(".pj-issue-title")?.getAttribute("value")).toBe("Tokenize numbers");
+    expect(panel.querySelector(".pj-issue-title")?.textContent).toBe("Tokenize numbers");
     expect(panel.textContent).toContain("123 is one token");
     expect(panel.textContent).toContain("git checkout -b feature/prj-1-tokenize-numbers");
     expect(panel.textContent).toContain("abc1234");
@@ -395,7 +395,7 @@ describe("the Project markup", () => {
     // the panel: what is missing, the button off, and the prompt as it is sent
     await s.select("PRJ-3");
     let html = renderProject(s.state(), NOW);
-    expect(html).toContain("Missing for Ready");
+    expect(html).toContain("Still missing");
     expect(html).toMatch(/data-action="pj-work" disabled/);
     await s.select("PRJ-1");
     await s.viewPrompt("PRJ-1");
@@ -468,7 +468,7 @@ describe("the Project markup", () => {
     const s = makeProjectService(d);
     await s.open();
     await s.select("PRJ-1");
-    expect(renderProject(s.state(), NOW)).toContain("spent $0.75 of $1.00");
+    expect(renderProject(s.state(), NOW)).toContain("$0.75 of $1.00");
     s.setView("planning");
     const html = renderProject(s.state(), NOW);
     expect(html).toContain("Co-Dev $5.20 of $5.00 budget");

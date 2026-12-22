@@ -66,12 +66,13 @@ async function captureRegion(tab: string, box: Box, viewport: number): Promise<v
   }
 }
 
+/** A fotografia do webview só existe no WebKitGTK (Linux): noutros sistemas o botão não aparece nem o Co-Dev a pede. */
+const canCapture = (): boolean => desktop() && os() === "linux";
 const view = makePreviewView(preview, t, {
   listen: listenFrames,
   pick: pickElement,
   capture: captureRegion,
-  // a fotografia do webview só existe no WebKitGTK (Linux): noutros sistemas o botão não aparece
-  canCapture: () => desktop() && os() === "linux",
+  canCapture,
 });
 
 const ERR: Record<PreviewError, PreviewKey> = {
@@ -141,7 +142,7 @@ const agentShot = makeAgentShot({
   reply: tauriAgentReply(),
   notify: (url) => toast(t("agentLooking", { url })),
 });
-if (desktop() && os() === "linux") {
+if (desktop()) {
   void listenAgentShots((payload) => {
     const req = parseAgentShotRequest(payload);
     if (req) void agentShot.handle(req);
@@ -151,5 +152,6 @@ if (desktop() && os() === "linux") {
 services.preview = {
   open: (url?: string) => openPreview(url),
   close: (id: string) => { if (tabOf(id)) closeTab(id); },
-  look: desktop() && os() === "linux" ? (url: string) => agentShot.look(url) : undefined,
+  /* lido no acto: ao carregar a página a app ainda não disse o sistema (o `info` chega depois), e o `os()` responde «linux» */
+  get look() { return canCapture() ? (url: string) => agentShot.look(url) : undefined; },
 };
