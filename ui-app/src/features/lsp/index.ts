@@ -38,7 +38,7 @@ import { makeLspClient } from "./application/lsp-client";
 import { makeOverrides } from "./application/overrides";
 import { LSP_OVERRIDE_MESSAGES } from "./application/override-messages";
 import { LSP_INSTALL_MESSAGES } from "./application/install-messages";
-import { tauriLsp, tauriLspConfig, tauriLspContributions, tauriLspInstall, tauriLspServers } from "./infrastructure/tauri";
+import { tauriLsp, tauriLspConfig, tauriLspContributions, tauriLspInstall, tauriLspServers, tauriUsages } from "./infrastructure/tauri";
 import { makeContributionsSync } from "./application/contributions";
 import { contributedLanguages } from "./domain/registry";
 import { makeServers } from "./application/servers";
@@ -58,6 +58,10 @@ import { bindFormatHooks } from "./ui/format-hooks";
 import { bindSymbolHooks } from "./ui/symbol-hooks";
 import { bindWorkspaceSymbolHooks } from "./ui/workspace-symbol-hooks";
 import { bindTypeHierarchyHooks } from "./ui/type-hierarchy-hooks";
+import { makeUsages } from "./application/usages";
+import { LSP_USAGES_MESSAGES } from "./application/usages-messages";
+import { bindUsagesHooks } from "./ui/usages-hooks";
+import { lineLens } from "../../app/line-lens";
 import { wordCompletion, fallbackCopy } from "./fallback";
 
 /** LSP P5: as palavras dos ficheiros abertos, quando o servidor não sugere nada. */
@@ -169,6 +173,24 @@ if (isDesktop()) {
     enabled: () => !!workspace.diskRoot(),
   });
   addPaletteCommand("Show Type Hierarchy", "Shift+Alt+T", showTypes);
+  /* ADR-0018 G2: quantas vezes se usa cada função Rust, no fim da linha que a define; um clique (ou a paleta) lista
+     os sítios. Por nome, sem servidor; o Shift+F12 continua a perguntar ao servidor. */
+  const usagesCopy = translator(LSP_USAGES_MESSAGES);
+  const usages = makeUsages({
+    port: tauriUsages, workspace, redraw: lineLens.redraw, notify: editor.notify, copy: usagesCopy,
+    later: (ms, f) => { const id = setTimeout(f, ms); return () => clearTimeout(id); },
+    pref: { get: () => localStorage.getItem("lsp-usages") !== "0", set: (on) => localStorage.setItem("lsp-usages", on ? "1" : "0") },
+  });
+  lineLens.set(usages.notes);
+  bus.on("editor:file-view", () => usages.schedule(150));
+  bus.on("workspace:changed", () => usages.schedule());
+  const whoUses = bindUsagesHooks({
+    list: usages.list, functionAt: usages.functionAt,
+    open: (r) => { if (r.key) editor.open(r.key, r.line, r.character); },
+    noFunction: () => editor.notify(usagesCopy("noFunction")),
+  });
+  addPaletteCommand(usagesCopy("cmdShow"), "", whoUses);
+  addPaletteCommand(usagesCopy("cmdToggle"), "", usages.toggle);
   /* o Outline das linguagens que o file_outline não cobre: os símbolos do servidor */
   desktopPorts.outline = {
     covers: (p) => !!workspace.diskRoot() && !!languageIdFor(p, workspace.text(p)),

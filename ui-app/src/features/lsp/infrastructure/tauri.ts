@@ -18,6 +18,7 @@ import type { InstallPlan, ServerStatus } from "../domain/server-status";
 import type { FileReport, LspConfigView } from "../domain/overrides";
 import type { LimitNotice, ServersView } from "../domain/servers";
 import type { ContributedLanguage } from "../domain/registry";
+import type { FnUsage, Relations } from "../domain/usages";
 
 export const tauriLspServers: ServersPort = {
   list: () => invoke<ServersView>("lsp_servers"),
@@ -55,6 +56,12 @@ export const tauriLspConfig: LspConfigPort = {
  *  conhece (`tutor_eval::langcontrib`). */
 export const tauriLspContributions = {
   send: (languages: ContributedLanguage[]) => invoke<void>("lsp_contributions", { languages }),
+};
+
+/** Quem usa cada função (ADR-0018 G2): a conta e a lista são por nome, do `tutor_eval::codemap`, sem servidor. */
+export const tauriUsages = {
+  usages: (root: string, file: string, code: string) => invoke<FnUsage[]>("file_usages", { root, file, code }),
+  relations: (root: string, symbol: string) => invoke<Relations>("symbol_relations", { root, symbol }),
 };
 
 export const tauriLsp: LspPort = {
