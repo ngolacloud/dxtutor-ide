@@ -7,9 +7,30 @@ export const DEBUG_NOTES: FeatureNotes = {
   title: "Run and Debug: ver e mudar os valores com o programa parado",
   summary:
     "Com o programa parado, vês quanto vale cada nome sem sair do código, mudas um valor para experimentar uma hipótese e recomeças com o código que acabaste de escrever.",
-  code: ["ui-app/src/features/debug/", "ui-app/src/app/hover-value.ts", "crates/tutor-eval/src/dapc.rs"],
-  updated: "2026-12-22",
+  code: ["ui-app/src/features/debug/", "ui-app/src/app/hover-value.ts", "crates/tutor-eval/src/dapc.rs", "crates/tutor-eval/src/dbglang.rs"],
+  updated: "2026-12-23",
   actions: [
+    {
+      title: "Depurar um programa ou um teste em Python ou Go",
+      where: ["editor › F5", "Run and Debug › depurar um teste"],
+      what: "Os breakpoints, os passos, a pilha e as variáveis funcionam em Python e em Go como em Rust, e o Co-Dev conduz a mesma sessão com o /debug.",
+      howTo: [
+        "Abre a pasta do projecto e põe um breakpoint.",
+        "Carrega em F5 e escolhe o programa, ou escolhe um teste pelo nome.",
+        "Para o Co-Dev encontrar e corrigir o problema, escreve /debug com o nome do teste que falha.",
+      ],
+      flow: [
+        "Python usa o debugpy do projecto (.venv ou venv) ou o do dxtutor; Go usa o dlv.",
+        "Uma excepção que ninguém apanha, um teste que falha ou um panic param o programa nessa linha; a caixa no painel desliga-o.",
+      ],
+      tips: ["Se faltar o depurador, o dxtutor mostra o comando que o instala: copia-o para o terminal."],
+      limits: [
+        "O dxtutor não instala o debugpy nem o dlv.",
+        "Um projecto Django corre-se com o RUN, não com o F5.",
+        "Em Python, passar o rato não mostra uma property: lê-la correria código do teu programa.",
+      ],
+      covers: ["f5:python-go"],
+    },
     {
       title: "Ver o valor ao passar o rato",
       where: ["editor › rato parado sobre um nome, com o programa parado nesse ficheiro"],

@@ -4,7 +4,6 @@
    a desloca. PURO: sem DOM, sem window, sem Tauri. */
 
 import type { AgentRequest, TargetLike } from "./agent";
-import { testArgs } from "./console";
 import type { Session } from "./session";
 
 /** Um valor lido pelo Co-Dev: em que função, que expressão, quanto dava. */
@@ -25,19 +24,22 @@ export interface AgentRuns {
 
 export const launchedOf = (r: AgentRequest): Launched => ({ test: r.test?.trim() || null, target: r.target?.trim() || null, args: r.args ?? [] });
 
+/** O nome inteiro `full` acaba no nome curto `end`? (`mod::teste`, `ficheiro.py::teste`, `modulo.Classe.teste`) */
+export const endsIn = (full: string, end: string): boolean => full.endsWith("::" + end) || full.endsWith("." + end);
+
 /** O mesmo programa: o mesmo alvo com os mesmos argumentos, ou o mesmo teste (pelo nome inteiro ou pelo fim dele). */
 export function sameLaunch(a: Launched, b: Launched): boolean {
-  if (a.test || b.test) return !!a.test && !!b.test && (a.test === b.test || a.test.endsWith("::" + b.test) || b.test.endsWith("::" + a.test));
+  if (a.test || b.test) return !!a.test && !!b.test && (a.test === b.test || endsIn(a.test, b.test) || endsIn(b.test, a.test));
   return a.target === b.target && a.args.length === b.args.length && a.args.every((x, i) => x === b.args[i]);
 }
 
-/** L3: como a pessoa lançou a sessão que entrega, para o Co-Dev a poder relançar: o teste (pelos argumentos do «Debug
+/** L3: como a pessoa lançou a sessão que entrega, para o Co-Dev a poder relançar: o teste (do «Debug
  *  Test…»), o alvo (pelo programa) ou o caminho dentro da pasta. `null`: não se relança — um processo a que se anexou
  *  (não tem pasta de arranque), uma gravação, um programa de fora da pasta. */
 export function launchedBy(s: Session, targets: TargetLike[], root: string): Launched | null {
   if (s.replay || !s.cwd) return null;
-  const args = s.args ?? [], name = args[1] ?? "";
-  if (s.panicOnStart && name && JSON.stringify(args) === JSON.stringify(testArgs(name))) return { test: name, target: null, args: [] };
+  const args = s.args ?? [];
+  if (s.test) return { test: s.test, target: null, args: [] };
   const known = targets.find((t) => t.program === s.program), base = root.replace(/\/$/, "") + "/";
   const target = known ? known.id : s.program.startsWith(base) ? s.program.slice(base.length) : null;
   return target ? { test: null, target, args } : null;
