@@ -9,8 +9,10 @@ import { tabHostLive } from "../../../app/tab-host";
 import { translator } from "../../../app/i18n";
 import { PROJECT_VIEW_MESSAGES } from "./view-messages";
 import { PROJECT_METHOD_MESSAGES } from "./method-messages";
+import { PROJECT_BOARD_MESSAGES } from "./board-messages";
 const mt = translator(PROJECT_METHOD_MESSAGES);
 const vt = translator(PROJECT_VIEW_MESSAGES);
+const bt = translator(PROJECT_BOARD_MESSAGES);
 import { esc } from "../../../core";
 import type { ProjectService, ProjectState } from "../application/project-service";
 import {
@@ -23,6 +25,7 @@ import {
   lanes,
   summary,
   viewsFor,
+  type Swim,
   wipOf,
   type Progress,
   type View,
@@ -34,12 +37,14 @@ import { KIND_MARK, avatar } from "./format";
 import { issuePanel } from "./issue-view";
 import { applyDrawnStyles } from "../../../app/drawn-styles";
 
-const PRI_MARK: Record<string, string> = { high: "⬆", medium: "＝", low: "⬇" };
+/** Só o que foge ao normal leva marca: uma prioridade média em todos os cartões não diz nada. */
+const PRI_MARK: Record<string, string> = { high: "↑", low: "↓" };
 
 function card(i: Issue, p: Project, now: number, open: boolean, testing: boolean): string {
   const dp = doneProgress(i, p);
   const count = (x: Progress, label: string, title: string): string =>
     x.total ? `<span class="pj-meta${x.done === x.total ? " ok" : ""}" title="${esc(title)}">${label} ${x.done}/${x.total}</span>` : "";
+  const days = daysIn(i, now);
   const commits = i.links.filter((l) => l.kind === "commit").length;
   return `<div class="pj-card k-${i.kind}${i.blocked ? " blocked" : ""}${i.cos === "expedite" ? " expedite" : ""}${open ? " sel" : ""}" draggable="true" data-action="pj-card" data-on="${esc(i.key)}">
     <div class="pj-card-top"><span class="pj-kind k-${i.kind}" title="${esc(i.kind)}">${KIND_MARK[i.kind]}</span><span class="pj-key">${esc(i.key)}</span>${
@@ -48,9 +53,9 @@ function card(i: Issue, p: Project, now: number, open: boolean, testing: boolean
       i.blocked ? `<span class="pj-flag bad" title="${esc(i.blocked)}"><span>blocked</span></span>` : !i.ready && i.state === "todo" && p.method !== "kanban" ? `<span class="pj-flag"><span>not ready</span></span>` : ""
     }</div>
     <div class="pj-title">${esc(i.title)}</div>
-    <div class="pj-card-foot"><span class="pj-pri p-${i.priority}" title="${esc(i.priority)}">${PRI_MARK[i.priority]}</span>${
+    <div class="pj-card-foot">${PRI_MARK[i.priority] ? `<span class="pj-pri p-${i.priority}" title="${esc(i.priority)}">${PRI_MARK[i.priority]}</span>` : ""}${
       i.points !== null ? `<span class="pj-pts">${i.points}</span>` : ""
-    }<span class="pj-age" title="days in this column">${daysIn(i, now)}d</span>${commits ? `<span class="pj-meta" title="commits">⎇ ${commits}</span>` : ""}${
+    }${days ? `<span class="pj-age" title="${esc(bt("daysHere"))}">${days}d</span>` : ""}${commits ? `<span class="pj-meta" title="commits">⎇ ${commits}</span>` : ""}${
       i.changeSets ? `<span class="pj-meta" title="Co-Dev change sets">✦ ${i.changeSets}</span>` : ""
     }${count(dp.criteria, "✓", vt("acceptance"))}${count(dp.dod, "DoD", "Definition of Done")}<span class="sp"></span>${avatar(i.assignee)}${avatar(i.pair)}</div>
   </div>`;
@@ -62,7 +67,7 @@ function header(st: ProjectState, p: Project, now: number): string {
   return `<div class="pj-head">
     <div class="pj-head-l"><div class="pj-h1"><span>${esc(s.title)}</span>${s.daysLeft !== null ? ` · <span class="pj-dim">${s.daysLeft} days left</span>` : ""}</div>
       ${s.goal ? `<div class="pj-goal">${esc(s.goal)}</div>` : ""}
-      <div class="pj-dim"><span>${s.donePoints} of ${s.points} points done</span> · <span>${p.issues.length} issues</span></div></div>
+      ${p.issues.length ? `<div class="pj-dim"><span>${s.donePoints} of ${s.points} points done</span> · <span>${p.issues.length} issues</span></div>` : ""}</div>
     <span class="pj-method" title="${esc(m.desc)}">${esc(m.name)}</span>
   </div>
   <div class="pj-nav">${viewsFor(p.method)
@@ -75,23 +80,29 @@ function board(st: ProjectState, p: Project, now: number): string {
   const ls = lanes(issues, st.swim, p.method);
   const labels = METHOD_INFO[p.method].labels;
   const chip = (action: string, on: string, label: string, active: boolean) =>
-    `<button class="pj-chip${active ? " on" : ""}" data-action="${action}" data-on="${on}"><span>${label}</span></button>`;
+    `<button class="pj-chip${active ? " on" : ""}" aria-pressed="${active}" data-action="${action}" data-on="${on}"><span>${label}</span></button>`;
+  if (!p.issues.length) {
+    /* sem issues não há o que procurar, filtrar ou agrupar: só o passo seguinte */
+    return `<div class="pj-empty"><b>${vt("noIssues")}</b><p>${vt("noIssuesHint")}</p>${newIssue(null)}</div>`;
+  }
+  const swims: [Swim, string][] = [
+    ["epic", bt("byEpic")],
+    ["assignee", bt("byAssignee")],
+    ["none", bt("byNone")],
+  ];
   const tools = `<div class="pj-tools">
     <input class="pj-search" placeholder="${vt("searchIssues")}" value="${esc(st.filters.q)}" data-action="pj-search">
-    ${chip("pj-quick", "mine", vt("onlyMine"), st.filters.quick.includes("mine"))}${chip("pj-quick", "bugs", "Bugs", st.filters.quick.includes("bugs"))}${chip("pj-quick", "blocked", "Blocked", st.filters.quick.includes("blocked"))}
-    <span class="sp"></span><span class="pj-dim">${vt("swimlanes")}</span>${chip("pj-swim", "epic", "epic", st.swim === "epic")}${chip("pj-swim", "assignee", "assignee", st.swim === "assignee")}${chip("pj-swim", "none", "none", st.swim === "none")}
-    <button class="pj-btn" data-action="pj-sync" title="${vt("syncCommitsTitle")}"><span>${vt("syncCommits")}</span></button>
+    <span class="pj-group">${chip("pj-quick", "mine", vt("onlyMine"), st.filters.quick.includes("mine"))}${chip("pj-quick", "bugs", bt("bugs"), st.filters.quick.includes("bugs"))}${chip("pj-quick", "blocked", bt("blocked"), st.filters.quick.includes("blocked"))}</span>
+    <span class="sp"></span><span class="pj-group"><span class="pj-dim">${bt("groupBy")}</span><span class="pj-seg">${swims.map(([id, label]) => chip("pj-swim", id, label, st.swim === id)).join("")}</span></span>
+    <button class="pj-btn quiet" data-action="pj-sync" title="${vt("syncCommitsTitle")}"><span>${vt("syncCommits")}</span></button>
   </div>`;
-  if (!p.issues.length) {
-    return tools + `<div class="pj-empty"><b>${vt("noIssues")}</b><p>${vt("noIssuesHint")}</p>${newIssue(null)}</div>`;
-  }
   const cols = STATES.map((s) => {
     const w = wipOf(p, issues, s);
     return `<div class="pj-colhead${w.over ? " over" : ""}"><span>${esc(labels[s])}</span><span class="pj-wip">${w.count}${w.limit !== null ? " / " + w.limit : ""}</span></div>`;
   }).join("");
   const body = ls
     .map(
-      (l) => `${st.swim !== "none" ? `<div class="pj-lane"><span class="pj-dot"></span><b>${esc(l.name || (st.swim === "epic" ? "No epic" : "Unassigned"))}</b> <span class="pj-dim">${l.count}</span></div>` : ""}
+      (l) => `${st.swim !== "none" ? `<div class="pj-lane"><span class="pj-dot"></span><b>${esc(l.name || (st.swim === "epic" ? bt("noEpic") : bt("unassigned")))}</b> <span class="pj-dim">${l.count}</span></div>` : ""}
       <div class="pj-cols">${STATES.map((s) => `<div class="pj-col" data-label="${esc(labels[s])}" data-action="pj-col" data-on="${s}">${l.columns[s].map((i) => card(i, p, now, i.key === st.selected, !!st.testing?.includes(i.key))).join("")}</div>`).join("")}</div>`,
     )
     .join("");

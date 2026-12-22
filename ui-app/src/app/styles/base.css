@@ -3,6 +3,7 @@
   html,body{height:100%;overflow:hidden}
   body{font-family:var(--font-ui);font-size:var(--fs-base);color:var(--fg);background:var(--bg-base);-webkit-font-smoothing:antialiased;user-select:none}
   ::-webkit-scrollbar{width:11px;height:11px}
+  ::-webkit-scrollbar-corner{background:transparent}
   ::-webkit-scrollbar-thumb{background:rgba(130,130,140,.3);border:3px solid transparent;background-clip:padding-box;border-radius:var(--r-pill)}
   ::-webkit-scrollbar-thumb:hover{background:rgba(150,150,160,.45);background-clip:padding-box}
   button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}

@@ -264,6 +264,30 @@ describe("the Project markup", () => {
     expect(host.querySelector(".pj-h1")?.textContent).toContain("Sprint 1");
   });
 
+  it("the bar groups its controls, says which is on, and a card only marks what is not the norm", async () => {
+    const { d } = deps();
+    const s = makeProjectService(d);
+    await s.open();
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    expect([...host.querySelectorAll(".pj-seg .pj-chip")].map((e) => e.textContent)).toEqual(["Epic", "Assignee", "None"]);
+    expect(host.querySelectorAll('.pj-seg [aria-pressed="true"]')).toHaveLength(1);
+    expect(host.querySelector(".pj-pri.p-medium")).toBeNull();
+    expect([...host.querySelectorAll(".pj-age")].some((e) => e.textContent === "0d")).toBe(false);
+  });
+
+  it("a project without issues shows the next step, not filters with nothing to filter", async () => {
+    const { d } = deps();
+    d.gateway.load = async () => ({ ...(raw() as object), issues: [] });
+    const s = makeProjectService(d);
+    await s.open();
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    expect(host.querySelector(".pj-tools")).toBeNull();
+    expect(host.querySelector('.pj-empty [data-action="pj-new"]')).not.toBeNull();
+    expect(host.querySelector(".pj-head-l .pj-dim")?.textContent ?? "").not.toContain("0 of 0");
+  });
+
   it("the issue panel shows criteria, DoD, development and activity", async () => {
     const { d } = deps();
     const s = makeProjectService(d);

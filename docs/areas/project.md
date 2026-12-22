@@ -38,6 +38,13 @@ o mesmo nome substitui-as) e duas ferramentas do anfitrião (`src-tauri/src/back
   (`the_ide_commands_expand…`, `a_scope_file_that_does_not_exist_yet…`), `tests/codev.backlog.test.ts`,
   `tests/project.backlog.test.ts` e o caso do conjunto 11 em `tests/codev.agent-chat.test.ts`.
 
+## O quadro (`ui/view.ts`, 2026-12-22)
+
+- **A barra:** procura e filtros à esquerda (o que se vê), «Group by» num controlo segmentado à direita (como se vê) e o
+  «Sync commits» discreto. Cada grupo quebra inteiro. Sem issues não há barra nem contagem: só o passo seguinte, ao centro.
+- **O cartão marca só o que foge ao normal:** a prioridade média e os «0 dias» não aparecem; o tipo está no ícone, sem
+  risca lateral. Os textos novos nascem no `ui/board-messages.ts` (o `view-messages.ts` só tem os que vieram do motor).
+
 ## O painel da issue (`ui/issue-view.ts`, 2026-12-22)
 
 - **Ao lado do quadro, nunca por cima:** o `.pj` é um contentor CSS (`pj`). Até 1200 px com o painel aberto as colunas

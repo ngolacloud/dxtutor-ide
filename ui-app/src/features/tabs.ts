@@ -150,6 +150,8 @@ function show(id: string | null): void {
   host.scrollLeft = 0;
   /* o painel Explain/Code review fala de um ficheiro: ao lado de um separador sem ficheiro sai do caminho (codereview/styles.css) */
   host.classList.toggle("no-file", !t?.path);
+  /* a linha do caminho existe para o que tem caminho ou acções de editor (ficheiro, diff) */
+  host.closest(".mid")?.classList.toggle("no-crumbs", !t || (!t.path && !["file", "diff"].includes(t.kind)));
   if (!t) {
     editorStore.currentTabId = null;
     drawTabs();
@@ -162,10 +164,9 @@ function show(id: string | null): void {
   }
   editorStore.currentTabId = id;
   drawTabs();
-  /* os segmentos de um caminho não se traduzem (`.crumb` está no TR_SKIP); o título de um separador sem caminho
-     («Bem-vindo», «Quadro», …) sim, como no separador — por isso vai fora da classe `.crumb` */
-  ($("#breadcrumbs") as HTMLElement).innerHTML = (t.path ? t.path.split("/") : ["dxtutor", t.title])
-    .map((s, i, a) => `<span class="${t.path || i === 0 ? "crumb" : "crumb-t"}${i === a.length - 1 ? " u-fg" : ""}">${esc(s)}</span>`)
+  /* os segmentos de um caminho não se traduzem (`.crumb` está no TR_SKIP) */
+  ($("#breadcrumbs") as HTMLElement).innerHTML = (t.path ? t.path.split("/") : [])
+    .map((s, i, a) => `<span class="crumb${i === a.length - 1 ? " cur" : ""}">${esc(s)}</span>`)
     .join('<span class="sep">›</span>');
   if (t.kind !== "file") miniOff();
   VIEW[t.kind](t, host);
