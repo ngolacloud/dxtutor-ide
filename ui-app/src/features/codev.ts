@@ -44,6 +44,7 @@ import { isDesktop } from "../platform/tauri/core";
 import { currentLocale, translator } from "../app/i18n";
 import { CODEV_ENGINE_MESSAGES } from "./codev/application/messages";
 import { CODEV_CHAT_MESSAGES } from "./codev/ui/chat-messages";
+import { backlogLabel, plannedLabel, scopeLabel } from "./codev/ui/pane-view";
 import { CODEV_SETTINGS_MESSAGES } from "./codev/ui/settings-messages";
 import { CODEV_INTRO_MESSAGES } from "./codev/ui/intro-messages";
 import { SETTINGS_PAGE_MESSAGES } from "./codev/ui/settings-page-messages";
@@ -372,18 +373,18 @@ export const renderManagerPage = (_t: unknown, host: HTMLElement): void => {
 /** Renderiza o pane «Co-Dev»: base (conhecimento, checkpoints, routing) e,
  *  por cima, a camada v4 (equipa, backlog, studio). */
 export function renderCodevPane(): void {
-  const fs = bridge.files(), PROV = bridge.providers(), agents = bridge.agents(), backlog = bridge.backlog(), stages = bridge.stages(), studio = bridge.studioDesign();
+  const fs = bridge.files(), PROV = bridge.providers(), agents = bridge.agents(), backlog = bridge.backlog(), studio = bridge.studioDesign();
   // ── base v3 ──
   const kn = Object.keys(fs).filter(p => p.includes("/.dxtutor/")).sort();
   const el = $("#pane-codev");
   if (!el) return;
   el.innerHTML = hd("Co-Dev", `<button title="${ts('managerH')}" data-action="open-manager">${svg("graph")}</button><button title="${ts('settingsH')}" data-action="open-settings">${svg("settings")}</button>`) + `<div class="sections">
-   <div class="scm-grp">${ts('knowledgeH')}<span class="cnt">${kn.length}</span></div>${kn.map(p => `<div class="scm-row" data-action="open-path" data-on="${esc(p)}">${bridge.fIcon(p)}<span class="nm" style="max-width:none">${esc((p.split("/").pop() as string).replace(".md", ""))}</span></div>`).join("")}
-   <div class="scm-grp">Checkpoints<span class="cnt">${CKPT.length}</span></div>${CKPT.slice(0, 6).map((c) => `<div class="scm-row" style="cursor:default"><span class="ic">${svg("history")}</span><span class="nm">${esc(c.label)}</span><span class="ra" style="display:flex"><button title="${ts('restore')}" data-action="restore-ckpt" data-on="${c.id}">↶</button></span></div>`).join("") || `<div class="sec-empty">${ts('noCkptAuto')}</div>`}
+   ${kn.length ? `<div class="scm-grp">${ts('knowledgeH')}<span class="cnt">${kn.length}</span></div>` : ""}${kn.map(p => `<div class="scm-row" data-action="open-path" data-on="${esc(p)}">${bridge.fIcon(p)}<span class="nm" style="max-width:none">${esc((p.split("/").pop() as string).replace(".md", ""))}</span></div>`).join("")}
+   <div class="scm-grp">Checkpoints${CKPT.length ? `<span class="cnt">${CKPT.length}</span>` : ""}</div>${CKPT.slice(0, 6).map((c) => `<div class="scm-row" style="cursor:default"><span class="ic">${svg("history")}</span><span class="nm">${esc(c.label)}</span><span class="ra" style="display:flex"><button title="${ts('restore')}" data-action="restore-ckpt" data-on="${c.id}">↶</button></span></div>`).join("") || `<div class="sec-empty">${ts('noCkptAuto')}</div>`}
    <div class="scm-grp">Routing</div>${Object.keys(ROUTE).map(r => `<div class="kv"><span class="pdot" style="background:${PROV[bridge.provFor(r)].col}"></span>${ROLE[r]}<span class="v">${PROV[bridge.provFor(r)].name}</span></div>`).join("")}</div>`;
   // ── decoração v4 (Equipa / Backlog / Studio) ──
   const sec = $("#pane-codev .sections");
-  if (sec) sec.insertAdjacentHTML("afterbegin", `<div class="scm-grp">Equipa<span class="cnt">${Object.keys(agents).length}</span></div>${Object.entries(agents).map(([, a]) => `<div class="scm-row" data-action="open-team" title="${esc(a.d)}"><span class="pdot" style="background:${a.col}"></span><span class="nm">${a.n}</span><span class="pth">${esc(a.paths.join(", ") || "só leitura")}</span></div>`).join("")}<div class="scm-grp">Backlog<span class="cnt">${backlog.issues.length}</span></div><div class="scm-row" data-action="open-board"><span class="ic">${svg("split")}</span><span class="nm">Quadro</span><span class="pth">${stages.map(s => backlog.issues.filter((i) => i.stage === s[0]).length).join(" · ")}</span></div><div class="scm-row" data-action="open-studio"><span class="ic">${svg("cube")}</span><span class="nm">Studio</span><span class="pth">${studio.nodes.filter((n) => n.st === "plan").length} planeados</span></div>`);
+  if (sec) sec.insertAdjacentHTML("afterbegin", `<div class="scm-grp">Equipa<span class="cnt">${Object.keys(agents).length}</span></div>${Object.entries(agents).map(([, a]) => `<div class="scm-row" data-action="open-team" title="${esc(a.d)}"><span class="pdot" style="background:${a.col}"></span><span class="nm">${a.n}</span><span class="pth"${a.paths.length ? ` title="${esc(a.paths.join(", "))}"` : ""}>${esc(scopeLabel(a.paths))}</span></div>`).join("")}<div class="scm-grp">Backlog</div><div class="scm-row" data-action="open-board"><span class="ic">${svg("split")}</span><span class="nm">Quadro</span><span class="pth">${esc(backlogLabel(backlog.issues.map((i) => i.stage)))}</span></div><div class="scm-row" data-action="open-studio"><span class="ic">${svg("cube")}</span><span class="nm">Studio</span><span class="pth">${esc(plannedLabel(studio.nodes.filter((n) => n.st === "plan").length))}</span></div>`);
 }
 
 /* registo da vista pela própria feature (ADR-0004, U4j2 — era um shim no app.ts) */

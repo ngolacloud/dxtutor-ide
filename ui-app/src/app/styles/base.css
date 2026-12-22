@@ -56,6 +56,8 @@
   .scm-row:hover .ra{display:flex}.scm-row:hover .ra+.g{margin-left:4px}
   .scm-row .ra button{width:20px;height:20px;border-radius:var(--r-ctl);color:var(--fg-dim);display:grid;place-items:center;font-size:var(--fs-base)}
   .scm-row .ra button:hover{background:var(--bg-sel);color:var(--fg)}
+  .s-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--row-h);padding:4px var(--gut) 6px;font-size:var(--fs-md);color:var(--fg-muted)}.s-head b{color:var(--fg);font-weight:600}.s-head .mini{flex:none}
+  #s-res .row{padding-left:var(--gut)}#s-res .row.off{opacity:.6}#s-res .deco{color:var(--fg-muted)}
   .s-hit{display:flex;gap:8px;padding:1px 10px 1px 30px;font-family:var(--font-mono);font-size:var(--fs-md);color:var(--fg-dim);white-space:nowrap;overflow:hidden;cursor:pointer;height:20px;align-items:center}
   .s-hit:hover{background:var(--bg-hover);color:var(--fg)}
   .s-hit .n{color:var(--fg-muted);flex:none;width:22px;text-align:right}
