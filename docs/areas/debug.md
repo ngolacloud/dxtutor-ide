@@ -125,6 +125,10 @@ o clique da pessoa e o do agente nunca se cruzam. O estado que volta tem os cami
 (`agentState`). A mensagem do pane (um erro de construção, «o programa terminou») vai com ele: o motor guarda a última
 (`lastMsg`, por cima do `store.setMessage`).
 
+L2: o motor guarda a sessão que o Co-Dev lançou (`agent-driver.ts`); um `start` do mesmo programa fecha essa, e só essa,
+e relança. Só os breakpoints que ele pôs seguem a linha quando o código muda: os da pessoa ficam na linha onde os pôs.
+O passo `codevDebugCycle` do auto-teste faz o ciclo na LRU, do valor errado ao código 0.
+
 ### Depurador real da r23 F2a (`features/debug/`, `tutor_eval::dapc`)
 
 O que o adaptador sabe fazer vem do `initialize` (`dapc::SessionCaps` no `LaunchInfo.caps`) e o que o host

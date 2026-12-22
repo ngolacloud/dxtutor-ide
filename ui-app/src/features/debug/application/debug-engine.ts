@@ -31,6 +31,8 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   let lastMsg = "";
   const store = { ...deps.store, setMessage: (m: string): void => { lastMsg = m; deps.store.setMessage(m); } };
   let busy = false;
+  /* ADR-0020 L2: how the last program ended, for the Co-Dev to compare two runs */
+  let lastExit: number | null = null;
   /* A7: what a DAP session adds — watches and output last across sessions */
   const meta = deps.bpMeta ?? new Map<string, BpMeta>();
   const say = deps.say ?? ((k: string) => k);
@@ -160,6 +162,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     if (st.exited || !st.stopped) {
       await dbg.stop(id).catch(() => undefined);
       pendingGdb.clear();
+      lastExit = st.exited ? st.exitCode : null;
       store.setSession(null);
       store.setMessage(st.exited ? (st.exitCode != null ? copy("exitedCode", { code: st.exitCode }) : copy("exited")) : copy("notStopped", { reason: st.reason || copy("noReason") }));
       view.refresh();
@@ -846,8 +849,8 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   const agent = makeAgentDriver({
     session: () => store.session(), setSession: (s) => store.setSession(s), breakpoints: () => store.breakpoints(), meta,
     hydrate: () => { store.hydrate(); settings(); }, dbg, workspace, goPane: () => shell.goPane("debug"), refresh: () => view.refresh(),
-    message: () => lastMsg, output: () => output.join(""), busy: () => busy, guarded: (f) => guarded(f),
-    launch: (program, args, cwd, panic) => { lastMsg = ""; return launchSession(program, args, cwd, panic); },
+    message: () => lastMsg, output: () => output.join(""), busy: () => busy, exitCode: () => lastExit, wait: (ms) => new Promise((r) => setTimeout(r, ms)), guarded: (f) => guarded(f),
+    launch: (program, args, cwd, panic) => { lastMsg = ""; lastExit = null; return launchSession(program, args, cwd, panic); },
     frameVars: (s) => frameVars(s),
     evaluate: async (expr) => {
       const s = stopped();
