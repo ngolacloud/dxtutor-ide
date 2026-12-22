@@ -50,15 +50,14 @@ fn tool(name: &str) -> bool {
 }
 
 /// Parses `objdump -d -l -C --no-show-raw-insn` output: instructions after a `…/main.rs:N` marker
-/// belong to line N, until another file/line marker. Reads both GNU's and LLVM's (macOS's `objdump`),
-/// which puts `; ` before a marker and starts an instruction at the first column.
+/// belong to line N, until another file/line marker. Both formats: GNU binutils, and LLVM's (the macOS one), which
+/// writes the markers as comments (`; …/main.rs:N`) and pads the address with spaces before the tab.
 pub fn parse_objdump_lines(text: &str, source_name: &str) -> Vec<LineCode> {
     let mut by: std::collections::BTreeMap<u32, LineCode> = std::collections::BTreeMap::new();
     let mut func = String::new();
     let mut cur: Option<u32> = None;
     for raw in text.lines() {
         let l = raw.trim_end();
-        let l = l.strip_prefix("; ").unwrap_or(l);
         if l.is_empty() {
             continue;
         }
@@ -70,8 +69,16 @@ pub fn parse_objdump_lines(text: &str, source_name: &str) -> Vec<LineCode> {
                 continue;
             }
         }
+        // instruction: `  401136:\tpush   %rbp`, or LLVM's `1000009e8:     \tsub\tsp, sp, #0x60`
+        let ins = l.split_once(':').filter(|(a, rest)| {
+            let a = a.trim_start();
+            !a.is_empty()
+                && a.bytes().all(|b| b.is_ascii_hexdigit())
+                && rest.trim_start_matches(' ').starts_with('\t')
+        });
         // line marker: `/tmp/x/main.rs:12` (optionally ` (discriminator 1)`)
-        if !l.starts_with(' ') && !l.starts_with('\t') && l.contains(':') {
+        let l = l.strip_prefix("; ").unwrap_or(l);
+        if ins.is_none() && !l.starts_with(' ') && !l.starts_with('\t') && l.contains(':') {
             let marker = l.split(" (").next().unwrap_or(l);
             if let Some((file, n)) = marker.rsplit_once(':') {
                 if let Ok(n) = n.trim().parse::<u32>() {
@@ -88,11 +95,6 @@ pub fn parse_objdump_lines(text: &str, source_name: &str) -> Vec<LineCode> {
                 continue;
             }
         }
-        // instruction: `  401136:\tpush   %rbp`, or LLVM's `100000df4:     \tsub\tsp, sp, #0x10`
-        let ins = l.split_once(':').filter(|(at, rest)| {
-            u64::from_str_radix(at.trim(), 16).is_ok()
-                && rest.trim_start_matches(' ').starts_with('\t')
-        });
         if let (Some(n), Some((_, ins))) = (cur, ins) {
             let ins = ins.split_whitespace().collect::<Vec<_>>().join(" ");
             if ins.is_empty() {
@@ -559,16 +561,24 @@ mod tests {
         assert_eq!(l[1].instructions, vec!["call 1130 <main::add>"]);
     }
 
-    /// What macOS's `objdump` (LLVM) prints for a Mach-O binary.
     #[test]
-    fn parses_llvm_objdump_line_blocks() {
-        let dump = "0000000100000df4 <main::add>:\n; main::add():\n; /private/tmp/a/main.rs:2\n100000df4:     \teor\tx0, x0, x1\n100000df8:     \tret\n\n0000000100000e00 <std::rt::lang_start>:\n; std::rt::lang_start():\n; /rustc/x/library/std/src/rt.rs:150\n100000e00:     \tstp\tx29, x30, [sp, #-0x10]!\n0000000100000e0c <main::main>:\n; main::main():\n; /private/tmp/a/main.rs:5\n100000e38:     \tbl\t0x100000df4 <main::add>\n";
+    fn parses_the_line_blocks_of_llvm_objdump() {
+        // Apple's objdump (LLVM 21, arm64)
+        let dump = "00000001000009e8 <main::sum>:\n; main::sum():\n; /private/tmp/a/main.rs:1\n1000009e8:     \tsub\tsp, sp, #0x60\n1000009fc:     \tmov\tx0, #0x0                ; =0\n; /private/tmp/a/main.rs:3\n100000a04:     \tbl\t0x100000b28 <<core::ops::range::Range<u64>>::next>\n; /Users/x/library/core/src/num/uint_macros.rs:2682\n100000a4c:     \tadd\tx8, x8, x9\n; /private/tmp/a/main.rs:3\n100000a50:     \tstr\tx8, [sp, #0x8]\n";
         let l = parse_objdump_lines(dump, "/main.rs");
-        assert_eq!(l.len(), 2, "{l:?}");
-        assert_eq!((l[0].line, l[1].line), (2, 5));
-        assert_eq!(l[0].instructions, vec!["eor x0, x0, x1", "ret"]);
-        assert_eq!(l[0].funcs, vec!["main::add"]);
-        assert_eq!(l[1].instructions, vec!["bl 0x100000df4 <main::add>"]);
+        assert_eq!(l.iter().map(|x| x.line).collect::<Vec<_>>(), [1, 3]);
+        assert_eq!(l[0].funcs, ["main::sum"]);
+        assert_eq!(
+            l[0].instructions,
+            ["sub sp, sp, #0x60", "mov x0, #0x0 ; =0"]
+        );
+        assert_eq!(
+            l[1].instructions,
+            [
+                "bl 0x100000b28 <<core::ops::range::Range<u64>>::next>",
+                "str x8, [sp, #0x8]"
+            ]
+        );
     }
 
     #[test]
