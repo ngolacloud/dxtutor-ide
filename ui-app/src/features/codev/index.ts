@@ -96,7 +96,7 @@ import { autoProjectStatus } from "./ui/auto-project-view";
 import { CODEV_AUTO_PROJECT_MESSAGES } from "./ui/auto-project-messages";
 import { besideContext, continuation, wantsNewProject, type CreatedProject } from "./domain/auto-project";
 import { esc } from "../../core";
-import { BACKLOG_DRAFT, makeNoticeOnce, parseEngineReason } from "./domain/engine-reason";
+import { BACKLOG_DRAFT, makeNoticeOnce, parseEngineReason, reasonFor } from "./domain/engine-reason";
 import { backlogCommand } from "./domain/backlog";
 import { CODEV_ENGINE_REASON_MESSAGES } from "./ui/engine-reason-messages";
 import { engineReasonHtml, projectNeedsBacklogHtml, projectsHomeHtml } from "./ui/engine-reason-view";
@@ -709,7 +709,8 @@ const onlyFolderMissing = (): boolean => codevGateway.missing?.() === "folder";
 /** ADR-0017: a `/comando` que precisa do agente e não tem pasta → cria-a e volta a correr o comando (`rerun`).
  *  `false` quando falta outra coisa que a pasta (quem chama diz porquê). */
 const autoProjectCommand = (q: string, rerun: () => void): boolean => {
-  if (!onlyFolderMissing()) return false;
+  // ADR-0010: with an agent of the person's account, the project is not made by a keyed model — `whyNot` asks for the folder
+  if (!onlyFolderMissing() || accountEngine()) return false;
   void autoProject.prepare(q, { showUser: false }).then((r) => {
     if (r.kind === "opened") rerun();
   });
@@ -732,6 +733,13 @@ const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
     if (r.kind !== "question") return; // failed, busy or Co-Devs still working (the card says why)
     if (await agentChat().send(q, images, { echoed: true })) return; // not a new project after all: here
     return liveChat(q, { echoed: true });
+  }
+  // ADR-0010: an agent of the person's account and no folder — the intent and the old chat need an API key: ask for the folder
+  if (!c.available() && reasonFor(c.missing() ?? "browser", accountEngine()) === "accountFolder") {
+    userBubble(q);
+    notice.first("accountFolder");
+    chatCard("co-dev", engineReasonHtml(reasonT, "accountFolder", reasonParams()));
+    return;
   }
   if (!c.available() && onlyFolderMissing()) {
     const r = await autoProject.prepare(q, { showUser: true });
@@ -853,7 +861,7 @@ export const codevEngine = {
   besidePrepare: (q: string) => newProjectBeside(q),
   /** D3: a `/comando` que precisa do agente e não o tem: o que faz e porque não corre aqui, com a acção. */
   whyNot: (command: string): string => {
-    const r = agentChat().missing() ?? "browser";
+    const r = reasonFor(agentChat().missing() ?? "browser", accountEngine());
     notice.first(r);
     return engineReasonHtml(reasonT, r, { ...reasonParams(), command });
   },
@@ -864,7 +872,7 @@ export const codevEngine = {
     else if (r === "legacy") {
       bridge.enableAgentV2();
       bridge.toast(reasonT("agentOn"));
-    } else if (r === "folder") void bridge.pickAndOpenFolder();
+    } else if (r === "folder" || r === "accountFolder") void bridge.pickAndOpenFolder();
   },
   /** D3: «Escrever /backlog» — o texto no compositor, para a pessoa acrescentar o contexto. */
   prefill: (text: string): void => composerAsk(text, [], false),

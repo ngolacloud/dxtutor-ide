@@ -2,7 +2,7 @@
    conversa, «o ficheiro não existe»), a vista (a razão, o botão, o escape) e, com a app arrancada no browser, a razão
    dita uma vez antes da resposta e o `/backlog`, `/project`… que dizem porque não correm aqui. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { engineFix, isMissingFileError, makeNoticeOnce, parseEngineReason } from "../src/features/codev/domain/engine-reason";
+import { engineFix, isMissingFileError, makeNoticeOnce, parseEngineReason, reasonFor } from "../src/features/codev/domain/engine-reason";
 import { CODEV_ENGINE_REASON_MESSAGES } from "../src/features/codev/ui/engine-reason-messages";
 import { engineReasonHtml, projectNeedsBacklogHtml, projectsHomeHtml } from "../src/features/codev/ui/engine-reason-view";
 import { translator } from "../src/app/i18n";
@@ -19,6 +19,15 @@ describe("engine reason: domínio", () => {
     expect(engineFix("browser")).toBeNull();
     expect(parseEngineReason("legacy")).toBe("legacy");
     expect(parseEngineReason("rm -rf")).toBeNull();
+  });
+
+  it("ADR-0010: sem pasta e com um agente da conta, só se pede a pasta (nada pelo modelo com chave)", () => {
+    expect(reasonFor("folder", "claude-code")).toBe("accountFolder");
+    expect(reasonFor("folder", null)).toBe("folder"); // the keyed agent: it may still create the project
+    expect(reasonFor("browser", "claude-code")).toBe("browser");
+    expect(reasonFor("provider", "claude-code")).toBe("provider");
+    expect(engineFix("accountFolder")).toBe("openFolder");
+    expect(parseEngineReason("accountFolder")).toBe("accountFolder");
   });
 
   it("diz-se uma vez por razão, e a nova conversa volta a dizer", () => {
@@ -53,6 +62,10 @@ describe("engine reason: vista", () => {
     expect(engineReasonHtml(t, "browser")).not.toContain("data-action");
     expect(engineReasonHtml(t, "legacy")).toContain("Use the agent");
     expect(engineReasonHtml(t, "folder")).toContain("Open Folder…");
+    const a = engineReasonHtml(t, "accountFolder", { command: "/backlog" });
+    expect(a).toContain("the agent of your account");
+    expect(a).toContain('data-action="engine-fix" data-on="accountFolder"');
+    expect(a).toContain("Open Folder…");
     expect(engineReasonHtml(t, "tools", { model: "gemma2:2b" })).toContain("<b>gemma2:2b</b> does not call tools");
   });
 

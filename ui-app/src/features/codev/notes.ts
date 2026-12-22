@@ -467,7 +467,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "A conversa num agente da conta aparece na faixa dos Co-Devs, nas «Sessions» e na caixa «Precisa de ti» como as outras.",
       ],
       limits: [
-        "Só na app desktop, com uma pasta aberta.",
+        "Só na app desktop, com uma pasta aberta. Sem pasta, o Co-Dev não cria o projecto sozinho nem responde pelo chat sem ferramentas (os dois pediam uma chave de API): diz que falta a pasta, com o botão «Abrir pasta…» (`accountFolder`, `reasonFor` em domain/engine-reason.ts).",
         "As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, uma issue, uma worktree, a arquitectura, «/retomar») continuam no agente v2.",
         "O programa do agente corre fora da política, da sandbox e da redacção do dxtutor; os comandos que ele corre sozinho não passam pela revisão de blocos.",
         "O dxtutor não mede o uso do teu plano: o contador de custo não conta estas conversas.",
