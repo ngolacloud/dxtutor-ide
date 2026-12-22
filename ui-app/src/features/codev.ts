@@ -125,6 +125,7 @@ window.updateAgentUI = function () { const d = desktopPorts.codev; if (d && d.up
 bus.on('agent:mode', ({ mode }) => { codevEngine.agentModeChanged(mode); window.updateAgentUI(); });
 bus.on('agent:provider', () => window.updateAgentUI());
 bus.on('agent:providers', () => window.updateAgentUI());
+bus.on('agent:account', () => window.updateAgentUI());
 bus.on('agent:context', () => ctxPill());
 bus.on('editor:tab', () => ctxPill());
 /* ───── políticas do harness do projecto sobre o Co-Dev (ADR-0004, U4g4) ─────
