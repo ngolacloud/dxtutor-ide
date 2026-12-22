@@ -25,6 +25,7 @@ import type {
 } from "../domain/types";
 import type { VerifyCommand, VerifyKind } from "../domain/project-commands";
 import type { ReplyLanguage } from "../domain/reply-language";
+import type { AgentQuestion } from "../domain/question";
 import type { CodevCopy } from "./messages";
 import type { AgentEvent, AgentOrigin, ApprovalRequest, Checkpoint, ExtensionsStatus, HistoryItem, Permissions, SessionSummary, Todo, TrustAsk, TrustKind } from "../domain/agent-events";
 import type { LinesCheck, PlanPlace } from "../domain/plan-order";
@@ -202,6 +203,8 @@ export interface ChatPresenter {
   agentReasoning?(ref: CardRef, text: string): void;
   /** Nota no rodapé do cartão: uso/custo, fallback, repetição, fim anormal. */
   agentNote?(ref: CardRef, key: string, text: string): void;
+  /** RF-G06: the question the agent stopped on, shown apart (the answer is the human's next message). */
+  agentQuestion?(ref: CardRef, q: AgentQuestion): void;
   /** Porque é que uma chamada pede aprovação (`dangerous`: piso de segurança). */
   toolReason?(ref: ToolRef, reason: string, dangerous: boolean): void;
   /** What a sub-agent (`task`) is doing now: one line under its card, replaced on every step. */

@@ -1144,3 +1144,92 @@ fn a_session_rewritten_to_a_prefix_reopens_with_it() {
     );
     assert!(!d.path().join("s1.jsonl.tmp").exists());
 }
+
+#[test]
+fn an_ask_human_that_repeats_the_request_is_refused_and_the_work_goes_on() {
+    use tutor_agent::tools::flow::{echoes_request, ASK_HUMAN};
+    // the words of the request again (case, punctuation, a word or so) are not a question; a real one is
+    for (q, r) in [
+        (
+            "Continue o trabalho do projecto",
+            "continue o trabalho do projecto",
+        ),
+        (
+            "Continue o trabalho do projecto?",
+            "continue o trabalho do projecto",
+        ),
+        (
+            "Queres que continue o trabalho do projecto?",
+            "continue o trabalho do projecto",
+        ),
+        (
+            "criar um projecto de ping em Rust",
+            "/project criar um projecto de ping comand CLI em Rust",
+        ),
+    ] {
+        assert!(echoes_request(q, r), "{q} ← {r}");
+    }
+    for (q, r) in [
+        (
+            "Uso clap ou argumentos à mão?",
+            "cria um CLI de ping em Rust",
+        ),
+        (
+            "Qual é o host por omissão: localhost ou 8.8.8.8?",
+            "continue o trabalho do projecto",
+        ),
+        ("", "x"),
+        ("Apago o ficheiro?", "apaga o ficheiro velho"),
+        ("Corrijo o bug no lexer ou no parser?", "corrige o bug"),
+    ] {
+        assert!(!echoes_request(q, r), "{q} ← {r}");
+    }
+
+    let d = tempfile::tempdir().unwrap();
+    let fs = FlowState::default();
+    let provider = scripted(vec![
+        // a small model hands the request back as a question: refused, nothing is blocked
+        step(
+            StopReason::ToolUse,
+            vec![tool(
+                "q1",
+                ASK_HUMAN,
+                json!({"question": "Continue o trabalho do projecto"}),
+            )],
+        ),
+        // it carries on, then asks a real question
+        step(
+            StopReason::ToolUse,
+            vec![tool(
+                "q2",
+                ASK_HUMAN,
+                json!({"question": "Uso clap ou argumentos à mão?", "options": ["clap", "à mão"]}),
+            )],
+        ),
+        step(StopReason::EndTurn, vec![text("pergunto antes de seguir")]),
+    ]);
+    let seen = provider.clone();
+    let tools = agent_tools(&ToolsetOptions::default(), 6, &fs, None, vec![]);
+    let agent = Agent::new(provider, tools, AgentConfig::new("m"), ctx(d.path()));
+    let mut t = Transcript::new();
+    agent
+        .run_turn(
+            &mut t,
+            Some(Message::user_text("continue o trabalho do projecto")),
+            &mut |_| {},
+            &mut |_| Decision::Allow,
+        )
+        .unwrap();
+    // the model was told why, and to go on
+    let second = seen.seen.lock().unwrap()[1].clone();
+    let told = serde_json::to_string(&second.messages).unwrap();
+    assert!(
+        told.contains("ask_human recusado") && told.contains("continua o"),
+        "{told}"
+    );
+    // only the real question reached the human
+    assert_eq!(
+        fs.question.lock().unwrap().as_deref(),
+        Some("Uso clap ou argumentos à mão? (clap / à mão)")
+    );
+}

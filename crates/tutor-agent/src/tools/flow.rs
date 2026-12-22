@@ -532,6 +532,49 @@ impl Tool for Task {
     }
 }
 
+pub const ASK_HUMAN: &str = "ask_human";
+
+/// The text as the comparison sees it: lower case, letters and digits, single spaces (accents kept: «não» ≠ «nao»
+/// matters little here, both sides go through the same).
+fn words_of(s: &str) -> Vec<String> {
+    s.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Does `question` only repeat the human's `request` — the same words, or nearly — instead of asking something?
+/// Such a question leaves the human nothing to decide (a small model does it: it hands the request back). A real
+/// question names something the request does not (the options, what is unclear).
+pub fn echoes_request(question: &str, request: &str) -> bool {
+    let (q, r) = (words_of(question), words_of(request));
+    if q.is_empty() || r.is_empty() {
+        return false;
+    }
+    if q == r {
+        return true;
+    }
+    use std::collections::HashSet;
+    let qs: HashSet<&String> = q.iter().collect();
+    let rs: HashSet<&String> = r.iter().collect();
+    let common = qs.intersection(&rs).count() as f64;
+    // the words the question adds to the request: a real question names something new (the options, what is
+    // unclear); «queres que …?» around the request adds two at most
+    let new = qs.difference(&rs).count();
+    new <= 2 && common >= 0.6 * rs.len() as f64
+}
+
+/// What the model is told when its `ask_human` repeats the request.
+pub fn echo_refusal(request: &str) -> String {
+    let r: String = request.trim().chars().take(160).collect();
+    format!(
+        "ask_human recusado: a pergunta só repete o pedido do humano («{r}»). O pedido já é a resposta: continua o \
+         trabalho com as ferramentas. Pergunta só quando falta uma decisão concreta que é dele (uma escolha entre \
+         opções, o âmbito, a prioridade), e diz quais são as opções."
+    )
+}
+
 /// Toolset 6 (RF-G06): when the request is ambiguous or contradicts the architect's rules,
 /// the agent asks instead of choosing. Read-only: it records the question; the policy then
 /// refuses any change until the human answers in the next message.
@@ -541,7 +584,7 @@ pub struct AskHuman {
 
 impl Tool for AskHuman {
     fn name(&self) -> &str {
-        "ask_human"
+        ASK_HUMAN
     }
     fn description(&self) -> &str {
         "Quando o pedido é ambíguo, contradiz as regras do projecto/arquitecto, ou falta uma \

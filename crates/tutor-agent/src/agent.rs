@@ -1300,6 +1300,19 @@ impl Agent {
                 out[i] = Some(ToolOutput::err(format!("input inválido: {e}")));
                 continue;
             }
+            // a question that only repeats the request stops the work with nothing to decide: refused, and the
+            // model is told to carry on (the question never reaches the human, nothing is blocked)
+            if c.name == crate::tools::flow::ASK_HUMAN
+                && crate::tools::flow::echoes_request(
+                    c.input["question"].as_str().unwrap_or_default(),
+                    &turn.label,
+                )
+            {
+                out[i] = Some(ToolOutput::err(crate::tools::flow::echo_refusal(
+                    &turn.label,
+                )));
+                continue;
+            }
             // live hunks: the call's plan (same checks as the tool) before asking
             let plan = match tracker
                 .as_deref_mut()
