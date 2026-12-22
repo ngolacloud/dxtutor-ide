@@ -305,14 +305,14 @@ externo) recebe da árvore principal, além do checkout, o que a PESSOA configur
 (`git worktree list`: a principal, as do Co-Dev, as dos agentes — pela pasta de cada um, `codev::repo_dir` — e outras):
 tamanho (`resources::size_of`, sem seguir ligações, ≤ 400 000 entradas → `partial`), alterações por commitar, último
 commit e última mudança (o índice da worktree e os ficheiros por commitar), a issue e a sessão Co-Dev, e os processos
-cujo `cwd` está nela (`/proc`, só Linux, o mais interior ganha; nunca a IDE nem os antepassados). Comandos (389):
+cujo `cwd` está nela (`tutor_eval::procinfo`, Linux e macOS; o mais interior ganha; nunca a IDE nem os antepassados). Comandos (389):
 - `worktrees_overview(root)` (só leitura); `worktree_remove(root, path, command, decided_at)`: só uma worktree ligada do
   `git worktree list`, com o comando aprovado (`resources::remove_path`: `git worktree remove`, nunca `--force`; `prune`
   sem pasta; alterações por commitar mantêm-na; o ramo fica); recusa com sessão Co-Dev ou processos lá dentro; uma do
   Co-Dev vai pelo `codev_worktree::remove` (o registo da issue), as outras pelo `board::audited` (`worktree.remove`).
 - `worktree_sleep(root, path, targets: [{pid, start}])`: «adormecer» = SIGTERM só aos processos aprovados, cada um
-  verificado outra vez (pid + hora de arranque do `/proc/<pid>/stat`, ainda lá dentro), espera ≤ 5 s; a worktree fica;
-  auditado (`worktree.sleep`) com as linhas de comando. Fora do Linux recusa.
+  verificado outra vez (pid + hora de arranque, `procinfo::Info::start`, ainda lá dentro), espera ≤ 5 s; a worktree fica;
+  auditado (`worktree.sleep`) com as linhas de comando. Noutros sistemas recusa.
 - `board::audited`/`board::audit_for` são o auxiliar partilhado («sent» antes — sem ele nada corre — e o resultado);
   os agendamentos (10a) usam-no também.
 - Testes: `cargo test -p tutor-eval gitwork::resources`, `cargo test -p dxtutor-ide --lib -- worktree_resources`,
