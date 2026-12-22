@@ -5,6 +5,7 @@
    que falta, que ele propõe).
    Só desenha: as acções são `infra:*` no despachante partilhado. */
 
+import { openFolderButton } from "../../../app/open-folder";
 import { svg } from "../../../core";
 import type { ProjectPanelState } from "../application/project-panel";
 import { ENV_NAMES, ago, declared, delivery, healthOf, workloadRows, type DeployInfo, type EnvName, type Health } from "../domain/project-panel";
@@ -189,7 +190,7 @@ function codevHtml(t: T): string {
 
 /** O corpo do painel (por baixo do cabeçalho). */
 export function projectPanelHtml(t: T, s: ProjectPanelState, x: LocalExtras): string {
-  if (!s.root) return `<div class="sections">${empty(t("noFolder"))}</div>`;
+  if (!s.root) return `<div class="sections">${empty(t("noFolder"))}${openFolderButton()}</div>`;
   if (!s.overview) return `<div class="sections">${s.loading ? empty(t("loading")) : `<div class="sec-empty ip-err notr">${esc(t("unreadable", { error: s.error || "?" }))}</div>`}</div>`;
   const problems = s.overview.problems.length ? `<div class="ip-sub notr" title="${esc(s.overview.problems.join("\n"))}">${esc(t("problems", { list: s.overview.problems.slice(0, 3).join(", ") + (s.overview.problems.length > 3 ? "…" : "") }))}</div>` : "";
   return `<div class="sections ip">${localHtml(t, s, x)}${envsHtml(t, s, x)}${deliveryHtml(t, s, x)}${x.codev ? codevHtml(t) : ""}${problems}</div>`;

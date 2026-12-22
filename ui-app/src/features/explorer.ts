@@ -20,6 +20,7 @@
    do arranque, e resolvem no escopo GLOBAL em runtime. Do core importa-se só o que
    é dono de lá (`$`, `$$`, `esc`). */
 
+import { openFolderButton } from "../app/open-folder";
 import { openPath, tabOf } from "./tabs";
 import { $, $$, esc, svg } from "../core";
 import { desktopPorts } from "../app/desktop";
@@ -65,8 +66,7 @@ export function buildExplorer(){const host=$('#exp-sections');if(!host)return;ho
   sec('Outline',SECOPEN.Outline!==false).id='outline';sec('Timeline',!!SECOPEN.Timeline).id='timeline';drawOutline();drawTimeline();markActive();}
 /** Sem pasta aberta: o estado vazio (como o VS Code), com «Abrir pasta…» quando há desktop (`DXR`). */
 function noFolder(host:HTMLElement){const d=document.createElement('div');d.className='sec-empty';d.textContent=txd('noFolder');host.appendChild(d);
-  const dxr=(window as unknown as {DXR?:{open?:()=>void}}).DXR;if(!dxr||!dxr.open)return;
-  const b=document.createElement('button');b.className='mini pri';b.style.margin='4px 0 0 12px';b.textContent='Abrir pasta…';b.addEventListener('click',()=>dxr.open!());host.appendChild(b);}
+  host.insertAdjacentHTML('beforeend',openFolderButton());}
 function markActive(){$$('#exp-sections .row.sel').forEach(x=>x.classList.remove('sel'));const t=tabOf(cur);if(t&&t.path){const r=$(`#exp-sections .row[data-path="${esc(t.path)}"]`);if(r)r.classList.add('sel');}}
 export function collapseAll(){workspaceStore.openDirs.clear();Object.values(TREE.projects.children).forEach(n=>{n.open=false;});buildExplorer();}
 export function symbols(p:string){const f=FS[p];if(!f)return[];const out:{k:string;n:string;line:number}[]=[];f.content.split('\n').forEach((l,i)=>{const m=l.match(/^\s*(?:pub\s+)?(?:async\s+)?(fn|struct|enum|trait|impl|function|CREATE TABLE|CREATE INDEX)\s+(?:.*?\bfor\s+)?([A-Za-z_]\w*)/)||l.match(/^(#{1,3})\s+(.+)/)||l.match(/^(export)\s+(?:async\s+)?(?:function|const)\s+(\w+)/);if(m)out.push({k:m[1].replace('CREATE ','').toLowerCase(),n:m[2],line:i+1});});return out;}

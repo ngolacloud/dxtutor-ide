@@ -45,8 +45,10 @@ export function renderWelcome(t: T, ic: Icon, m: WelcomeModel): string {
   const recent = m.recent.length
     ? `<ul class="wel-list">${m.recent.map((r) => `<li><button class="wel-link wel-recent" data-action="welcome:openRecent" data-on="${esc(r.path)}" title="${esc(r.path)}"${off ? " disabled" : ""}><span>${esc(r.name)}</span><span class="wel-dim">${esc(r.parent)}</span></button></li>`).join("")}${m.moreRecent ? `<li><button class="wel-link" data-action="welcome:moreRecent">${esc(t("more"))}</button></li>` : ""}</ul>`
     : `<p class="wel-dim">${esc(m.desktop ? t("noRecentDesktop") : t("noRecentBrowser"))}</p>`;
+  /* «Novo» só distingue quando a maioria já foi vista: em todos os guias, como na primeira vez, não diz nada */
+  const news = m.walks.filter((x) => x.fresh).length <= 2;
   const walks = m.walks.map(({ w, progress, fresh }) =>
-    `<button class="wel-walk" data-action="welcome:openWalk" data-on="${w.id}"><span class="wel-walk-ic">${ic(w.icon)}</span><span class="wel-walk-b"><b>${esc(t(k(`${w.id}.title`)))}${fresh ? ` <span class="wel-new">${esc(t("fresh"))}</span>` : ""}</b><small>${esc(t(k(`${w.id}.desc`)))}</small>` +
+    `<button class="wel-walk" data-action="welcome:openWalk" data-on="${w.id}"><span class="wel-walk-ic">${ic(w.icon)}</span><span class="wel-walk-b"><b>${esc(t(k(`${w.id}.title`)))}${fresh && news ? ` <span class="wel-new">${esc(t("fresh"))}</span>` : ""}</b><small>${esc(t(k(`${w.id}.desc`)))}</small>` +
     (progress.done ? `<span class="wel-bar" title="${esc(t("progress", { done: progress.done, total: progress.total }))}"><span style="width:${progress.pct}%"></span></span>` : "") + `</span></button>`).join("");
   const missing = m.missing
     ? `<div class="wel-missing" role="alert"><b>${esc(t("missingTitle"))}</b><p>${esc(t("missingBody", { path: m.missing.path }))}</p>` +
