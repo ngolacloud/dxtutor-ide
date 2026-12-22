@@ -188,8 +188,12 @@ ficheiros relativos ao projecto, limites, os tempos de cada acção, e o estado 
 limites e «data, never instructions»). O `start` é sempre da pessoa, em todos os modos, sem «permitir sempre» (corre
 fora da sandbox, como o F5); o resto segue o `run_tests`; o `state` e o `frame` só lêem. NUNCA dar à ferramenta um
 campo `path`: o `permissions::decide` trata um `path` como uma edição.
+- **O ciclo (L2):** um `start` do mesmo programa sobre a sessão do próprio Co-Dev fecha-a, reconstrói e relança; o que a
+  corrida anterior provou volta ao lado do novo (`debug/domain/agent-runs.ts`; o texto é o `describe_cycle`), e os
+  breakpoints dele seguem a linha. Os passos do turno entram no painel do diff (`codev/domain/debug-steps.ts`), que lê
+  as linhas do `live_debug_tool::describe` («= », «Panic: », «The run before …»): mudar uma muda-se nos dois.
 - Testes: `cargo test -p dxtutor-ide --lib live_debug_tool the_debugger_enters`, `cargo test -p tutor-agent --lib
-  the_debugger_start`, `tests/debug.agent.test.ts`, o passo `codevDebugger` do auto-teste
+  the_debugger_start`, `tests/debug.agent.test.ts`, os passos `codevDebugger` e `codevDebugCycle` do auto-teste
   (`--only ui,debug,debugR23,codevDebugger`: os três precisam do workspace que o `debug` cria).
 
 ### O preço do software (A2, conjunto 23, `/pricing`, `tutor_board::project::pricing`, `src-tauri/src/pricing_tool.rs`)

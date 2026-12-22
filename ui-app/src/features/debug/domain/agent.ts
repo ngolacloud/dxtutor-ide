@@ -36,7 +36,18 @@ export interface AgentState {
   stack?: Array<{ func: string; file: string; line: number }>;
   locals?: Array<{ name: string; value: string; type?: string }>;
   value?: string;
+  /** L2: what the same expression gave in the run before, in the same function */
+  valueBefore?: string;
   panic?: string;
+  exitCode?: number;
+  /** L2: which run of the same program this is (from the 2nd), and how the one before ended */
+  run?: number;
+  outcomeBefore?: string;
+  /** L2, after a relaunch: the values of the run before, to read again; the breakpoints that followed their line, and
+   *  the ones whose line is gone */
+  recheck?: Array<{ func: string; expression: string; value: string }>;
+  moved?: string[];
+  lost?: string[];
   breakpoints?: string[];
   targets?: Array<{ id: string; label: string }>;
   output?: string;

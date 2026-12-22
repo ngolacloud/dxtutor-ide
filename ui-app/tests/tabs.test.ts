@@ -36,6 +36,7 @@ it("openPath abre e activa; o ecrã vazio volta quando se fecha o último", () =
   expect(w.cur).toBe(null);
   expect(titles()).toEqual([]);
   expect($("#ebody .empty").textContent).toContain("dxtutor IDE");
+  expect([...document.querySelectorAll("#ebody .ed-start span")].map((e) => e.textContent)).toEqual(["Go to file", "Show all commands", "Talk to Co-Dev", "Open the terminal"]);
 });
 
 it("fechar o activo passa ao anterior; stepTab percorre em ciclo; ficheiro inexistente avisa", () => {

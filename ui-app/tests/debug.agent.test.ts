@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { agentLabel, agentState, pickTarget, pickTestByName, type AgentRequest } from "../src/features/debug/domain/agent";
+import { beginRun, followLine, plainValue, readValue, sameLaunch, settleRun } from "../src/features/debug/domain/agent-runs";
 import { testPicks } from "../src/features/debug/domain/console";
 import { makeDebugEngine } from "../src/features/debug/application/debug-engine";
 import type { DebugPort } from "../src/features/debug/application/ports";
@@ -47,13 +48,13 @@ describe("domínio", () => {
   });
 });
 
-function harness() {
+function harness(o: { stops?: Stop[]; content?: () => string; values?: () => string; choose?: (o: string[]) => string | null } = {}) {
   const calls: Array<[string, unknown[]]> = [];
   const rec = (n: string) => (...a: unknown[]) => { calls.push([n, a]); };
   let session: Session | null = null;
   const BPS = new Set<string>();
   const meta = new Map<string, BpMeta>();
-  const stops: Stop[] = [
+  const stops: Stop[] = o.stops ?? [
     { stopped: true, reason: "breakpoint", func: "store::lru::Lru::put", file: "/root/crates/store/src/lru.rs", line: 12, exited: false, exitCode: null, thread: 1 },
     { stopped: true, reason: "step", func: "store::lru::Lru::evict", file: "/root/crates/store/src/lru.rs", line: 30, exited: false, exitCode: null, thread: 1 },
     { stopped: false, reason: "exited", func: "", file: "", line: 0, exited: true, exitCode: 101 },
@@ -78,7 +79,7 @@ function harness() {
     stopOnPanic: async (...a) => { rec("stopOnPanic")(...a); return true; },
     threads: async () => [],
     variables: async (_id, _f, ref) => (ref === undefined ? [v("Locals", "", { reference: 10, path: "put.Locals" })] : [v("len", "3", { type: "usize", path: "put.Locals.len" }), v("cap", "2", { type: "usize", path: "put.Locals.cap" })]),
-    evaluate: async (_id, expr, _f, ctx) => { rec("evaluate")(expr, ctx); if (expr === "boom") throw new Error("no such name"); return v(expr, "(unsigned long) $0 = 3"); },
+    evaluate: async (_id, expr, _f, ctx) => { rec("evaluate")(expr, ctx); if (expr === "boom") throw new Error("no such name"); return v(expr, o.values?.() ?? "(unsigned long) $0 = 3"); },
     testTargets: async (...a) => { rec("testTargets")(...a); return [{ target: "store", kind: "lib", executable: "/root/target/debug/deps/store-1", cwd: "/root/crates/store", tests: ["lru::tests::evicts_least_recently_used", "lru::tests::get_missing"] }]; },
     onOutput: (f) => { out = f; },
   };
@@ -86,10 +87,10 @@ function harness() {
   const engine = makeDebugEngine({
     store: { session: () => session, setSession: (s) => { session = s; }, breakpoints: () => BPS, hydrate: () => undefined, save: () => undefined, setMessage: (m) => messages.push(m) },
     dbg,
-    workspace: { root: () => "/root", fsRoot: () => "/R/", content: (k) => (k.startsWith("/R/crates/store/src/") ? "fn x(){}\n" : null), keys: () => [], exec: async () => ({ ok: true, out: "" }) },
+    workspace: { root: () => "/root", fsRoot: () => "/R/", content: (k) => (k.startsWith("/R/crates/store/src/") ? o.content?.() ?? "fn x(){}\n" : null), keys: () => [], exec: async () => ({ ok: true, out: "" }) },
     editor: { currentTab: () => null, openPath: rec("openPath"), paintEd: () => undefined },
     shell: { goPane: rec("goPane"), setPanelTab: () => undefined },
-    picker: { choose: async () => { throw new Error("the Co-Dev never opens the picker"); }, ask: async () => { throw new Error("the Co-Dev never opens the picker"); } },
+    picker: { choose: async (_t, opts) => { if (o.choose) return o.choose(opts); throw new Error("the Co-Dev never opens the picker"); }, ask: async () => { throw new Error("the Co-Dev never opens the picker"); } },
     view: { refresh: () => undefined },
     notifier: { toast: rec("toast") },
     newId: () => "S1",
@@ -182,5 +183,90 @@ describe("o Co-Dev conduz a sessão do F5", () => {
     expect(sent).toEqual({ cmd: "codev_agent_debug_reply", args: { request: "dbg-1", state: { status: "none" }, error: "x" } });
     const off = await listenAgentDebug(() => undefined, () => false);
     expect(typeof off).toBe("function");
+  });
+});
+
+/* ADR-0020 L2: corrigir, relançar e confirmar — a segunda corrida do mesmo programa responde com o antes ao lado. */
+describe("o ciclo inteiro (L2)", () => {
+  const at = (line: number, func = "store::lru::Lru::put"): Stop => ({ stopped: true, reason: "breakpoint", func, file: "/root/crates/store/src/lru.rs", line, exited: false, exitCode: null, thread: 1 });
+  const exit = (exitCode: number): Stop => ({ stopped: false, reason: "exited", func: "", file: "", line: 0, exited: true, exitCode });
+  const file = "crates/store/src/lru.rs", K = "/R/" + file + ":";
+  const test = { test: "evicts_least_recently_used" };
+
+  it("domínio: o mesmo programa, o valor sem o número do lldb, a linha que se segue", () => {
+    const l = (t: string | null, target: string | null = null, args: string[] = []) => ({ test: t, target, args });
+    expect(sameLaunch(l("evicts"), l("lru::tests::evicts"))).toBe(true);
+    expect(sameLaunch(l("evicts"), l("lru::tests::never_evicts"))).toBe(false);
+    expect(sameLaunch(l("a"), l(null, "a"))).toBe(false);
+    expect(sameLaunch(l(null, "bin:app", ["x"]), l(null, "bin:app", ["y"]))).toBe(false);
+    expect(plainValue("(usize) $12 = 3")).toBe("(usize) 3");
+    expect(followLine("b();", 2, "a();\n  b();\n")).toBe(2);
+    expect(followLine("b();", 2, "a();\nnew();\n  b();\n")).toBe(3);
+    expect(followLine("b();", 2, "a();\nc();\n")).toBeNull();
+    expect(followLine("b();", 2, "b();\nnew();\nb();\n")).toBeNull();
+    /* the first ending of a run stays (a panic, not the exit code after it), and passes to the next */
+    let r = beginRun(null, l("t"));
+    r = readValue(r, { func: "f", expression: "x", value: "1" }).runs;
+    r = beginRun(settleRun(settleRun(r, "panic: boom"), "exit code 101"), l("t"));
+    expect(r).toMatchObject({ n: 2, outcomeBefore: "panic: boom", before: [{ func: "f", expression: "x", value: "1" }], outcome: null });
+    expect(readValue(r, { func: "g", expression: "x", value: "2" }).before).toBeUndefined();
+    expect(readValue(r, { func: "f", expression: "x", value: "2" }).before).toBe("1");
+    expect(beginRun(r, l("other"))).toMatchObject({ n: 1, before: [], outcomeBefore: null });
+  });
+
+  it("relança na sua sessão: fecha-a, recompila, os breakpoints seguem as linhas e o valor vem com o de antes", async () => {
+    let src = "one();\ntwo();\nthree();\n", n = 0;
+    const h = harness({ stops: [at(2), exit(101), at(3), exit(0)], content: () => src, values: () => `(usize) $${n} = ${n++ ? 2 : 7}` });
+    /* two breakpoints in a row (each lands where the other was), and one of the person's */
+    await h.engine.agentAct(req("break", { file, line: 2, condition: "len > 1" }));
+    await h.engine.agentAct(req("break", { file, line: 3 }));
+    h.BPS.add(K + "1");
+    let a = await h.engine.agentAct(req("start", test));
+    expect(a.state.run).toBeUndefined();
+    expect((await h.engine.agentAct(req("eval", { expression: "len" }))).state).not.toHaveProperty("valueBefore");
+    a = await h.engine.agentAct(req("continue"));
+    expect(a.state).toMatchObject({ status: "ended", exitCode: 101 });
+    expect(a.state).not.toHaveProperty("outcomeBefore");
+    /* the fix adds a line above them */
+    src = "one();\nfix();\ntwo();\nthree();\n";
+    a = await h.engine.agentAct(req("start", { test: "lru::tests::evicts_least_recently_used" }));
+    expect(a.error).toBeUndefined();
+    expect(a.state).toMatchObject({ run: 2, moved: [`${file}:2 → 3`, `${file}:3 → 4`], recheck: [{ func: "store::lru::Lru::put", expression: "len", value: "(usize) 7" }] });
+    expect([...h.BPS].sort()).toEqual([K + "1", K + "3", K + "4"]);
+    expect(h.meta.get(K + "3")).toMatchObject({ condition: "len > 1" });
+    expect(named(h.calls, "testTargets")).toHaveLength(2);
+    expect(h.session()!.agent).toBe("start lru::tests::evicts_least_recently_used (run 2)");
+    a = await h.engine.agentAct(req("eval", { expression: "len" }));
+    expect(a.state).toMatchObject({ value: "(usize) $1 = 2", valueBefore: "(usize) 7" });
+    a = await h.engine.agentAct(req("continue"));
+    expect(a.state).toMatchObject({ status: "ended", exitCode: 0, run: 2, outcomeBefore: "exit code 101" });
+  });
+
+  it("com a sessão dele aberta fecha-a e lança outra; a da pessoa nunca; a linha que desapareceu diz-se", async () => {
+    let src = "one();\ntwo();\n";
+    const h = harness({ stops: [at(2), at(2), at(2)], content: () => src });
+    await h.engine.agentAct(req("break", { file, line: 2 }));
+    await h.engine.agentAct(req("start", test));
+    src = "one();\nchanged();\n";
+    const a = await h.engine.agentAct(req("start", test));
+    expect(a.error).toBeUndefined();
+    expect(named(h.calls, "stop")).toHaveLength(1);
+    expect(named(h.calls, "launch")).toHaveLength(2);
+    expect(a.state.lost).toEqual([`${file}:2 (it was \`two();\`)`]);
+    expect(h.BPS.has(K + "2")).toBe(true);
+    /* another program is not a relaunch */
+    expect((await h.engine.agentAct(req("start", { target: "bin:cli" }))).error).toContain("a debugging session is open");
+  });
+
+  it("a sessão da pessoa nunca se fecha nem conta como uma corrida do Co-Dev", async () => {
+    const h = harness({ stops: [at(2), exit(3), at(2)], choose: (o) => o.find((x) => x.includes("evicts")) ?? null });
+    await h.engine.debugTest();
+    expect(h.session()?.status).toBe("stopped");
+    expect((await h.engine.agentAct(req("start", test))).error).toContain("a debugging session is open");
+    expect(named(h.calls, "stop")).toEqual([]);
+    expect((await h.engine.agentAct(req("continue"))).state).toMatchObject({ status: "ended", exitCode: 3 });
+    const a = await h.engine.agentAct(req("start", test));
+    expect(a.error).toBeUndefined();
+    expect(a.state).not.toHaveProperty("run");
   });
 });

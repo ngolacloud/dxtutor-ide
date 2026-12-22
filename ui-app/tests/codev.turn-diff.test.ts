@@ -2,6 +2,7 @@
    ao lado do editor. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
+import { debugCall, debugResult, type DebugStep } from "../src/features/codev/domain/debug-steps";
 import { parseTurnFile, patchRows, summarizeTurn, validTurnDiff, type TurnDiffInfo } from "../src/features/codev/domain/turn-diff";
 import { parseAgentEvent } from "../src/features/codev/domain/agent-events";
 
@@ -132,6 +133,31 @@ describe("a vista", () => {
     host.remove();
   });
 
+  it("ADR-0020 L2: com passos de depuração, a linha conta-os e o painel mostra-os dobrados (texto, nunca HTML)", async () => {
+    const { presenter } = await import("../src/features/codev/ui/chat-view");
+    const { makeTurnDiffPanel } = await import("../src/features/codev/ui/turn-diff-panel");
+    const steps: DebugStep[] = [
+      { id: "1", action: "start t::evicts", outcome: "Stopped (breakpoint): t at src/a.rs:4", error: false },
+      { id: "2", action: "eval c.cap", outcome: "(usize) <b>2</b>", before: "(usize) 7", error: false },
+      { id: "3", action: "step out", outcome: "`step` failed: busy", error: true },
+    ];
+    presenter.turnDiff!(presenter.thinking("co-dev"), info, () => undefined, steps);
+    expect([...document.querySelectorAll(".td-sum")].at(-1)!.textContent).toBe("3 files changed +13 −1 · 3 debugging steps · Open diff");
+    const panel = makeTurnDiffPanel({ file: async () => ({ patch: PATCH, before: "", after: "", binary: false, truncated: false }), sideBySide: () => undefined });
+    panel.open("S1", info, steps);
+    const box = document.querySelector("#td-side .td-dbg") as HTMLDetailsElement;
+    expect(box.open).toBe(false);
+    expect(box.querySelector("summary")!.textContent).toBe("3 debugging steps");
+    expect([...box.querySelectorAll("li")].map((l) => [...l.children].map((c) => c.textContent))).toEqual([
+      ["start t::evicts", "Stopped (breakpoint): t at src/a.rs:4"], ["eval c.cap", "(usize) <b>2</b>", "the run before: (usize) 7"], ["step out", "`step` failed: busy"],
+    ]);
+    expect(box.querySelectorAll(".td-err")).toHaveLength(1);
+    /* a turn without them shows nothing new */
+    panel.open("S1", info);
+    expect(document.querySelector("#td-side .td-dbg")).toBeNull();
+    panel.close();
+  });
+
   it("ADR-0010 A2e: um agente da conta não tem checkpoints — o painel diz o turno", async () => {
     const { makeTurnDiffPanel } = await import("../src/features/codev/ui/turn-diff-panel");
     const side: string[] = [];
@@ -172,5 +198,29 @@ describe("a vista", () => {
     expect(el.querySelector(".td-fpath")?.textContent).toBe("src/<new>.rs");
     panel.close();
     host.remove();
+  });
+});
+
+describe("ADR-0020 L2: os passos de depuração de um turno", () => {
+  it("cada chamada dá um passo com o que respondeu; o `state` não conta", () => {
+    let s = debugCall([], "0", { action: "state" });
+    expect(s).toEqual([]);
+    s = debugCall(s, "1", { action: "break", file: "src/a.rs", line: 4, condition: "n > 1" });
+    s = debugResult(s, "1", "No debugging session: `start` one.\nBreakpoints: src/a.rs:4", false);
+    s = debugCall(s, "2", { action: "start", test: "t::evicts" });
+    s = debugResult(s, "2", "Stopped (breakpoint): t at src/a.rs:4\nThis is run 2 of the same program.", false);
+    s = debugCall(s, "3", { action: "eval", expression: "c.cap" });
+    s = debugResult(s, "3", "Stopped (breakpoint): t at src/a.rs:4\n= (usize) $1 = 2\nThe run before gave: (usize) 7", false);
+    s = debugCall(s, "4", { action: "continue" });
+    s = debugResult(s, "4", "The program ended (exit code 0).\nThe run before ended with: panic: left != right", false);
+    s = debugCall(s, "5", { action: "step" });
+    s = debugResult(s, "5", "`step` failed: no debugging session\nNo debugging session: `start` one.", true);
+    expect(s.map(({ id: _id, ...x }) => x)).toEqual([
+      { action: "break src/a.rs:4 if n > 1", outcome: "", error: false },
+      { action: "start t::evicts", outcome: "Stopped (breakpoint): t at src/a.rs:4", error: false },
+      { action: "eval c.cap", outcome: "(usize) $1 = 2", before: "(usize) 7", error: false },
+      { action: "continue", outcome: "The program ended (exit code 0).", before: "panic: left != right", error: false },
+      { action: "step over", outcome: "`step` failed: no debugging session", error: true },
+    ]);
   });
 });
