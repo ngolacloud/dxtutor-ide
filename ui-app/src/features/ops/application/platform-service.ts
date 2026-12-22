@@ -132,7 +132,7 @@ export function makePlatform(deps: {
   /** Posts the review: the shared dialog shows the exact command, with every comment; approving with a failing check asks a reason
    *  (the backend refuses without one). */
   async function submit(decision: Decision): Promise<void> {
-    const r = root(), rv = st.review;
+    const r = root(), rv = st.review, advice = st.advice;
     if (!r || !rv) return;
     let typed = "";
     if (decision !== "approve") {
@@ -140,16 +140,18 @@ export function makePlatform(deps: {
       if (b === null) return;
       typed = b;
     }
-    const { body, comments } = reviewParts(typed, st.advice, repoOf(rv.url) !== null, (n) => say("onLines", { n }));
+    const { body, comments } = reviewParts(typed, advice, repoOf(rv.url) !== null, (n) => say("onLines", { n }));
     if (decision !== "approve" && !body) return;
     const failing = decision === "approve" && rv.failing.length > 0;
     const d = await human.approve({
       title: say(decision === "approve" ? "approveWhat" : decision === "comment" ? "commentWhat" : "changesWhat", { n: rv.number }),
-      command: `${shownCommand(rv, decision, body, comments)}${failing ? `\n# ${say("failingNote", { l: rv.failing.join(", ") })}` : ""}`,
+      command: `${shownCommand(rv, decision, failing ? [body, `Approved with failing checks: ${rv.failing.join(", ")} — reason: ${say("yourReason")}`].filter(Boolean).join("\n\n") : body, comments)}${failing ? `\n# ${say("failingNote", { l: rv.failing.join(", ") })}` : ""}`,
       scope: rv.url, reasonRequired: failing,
     });
     if (!d.approved) return;
     const out = await busy("submit", () => port.submit(r, rv.number, decision, body, failing ? d.reason : null, comments));
+    // what went is not included again in the next review of this PR
+    if (out !== null) advice?.comments.forEach((c) => { c.keep = false; });
     if (out !== null) { human.toast(say("posted", { n: rv.number })); await loadQueue(); }
   }
   /** Co-Dev's comments land on the lines of the diff shown here; without a model to answer, the question goes to the chat. */
