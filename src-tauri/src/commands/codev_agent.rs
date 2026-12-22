@@ -146,6 +146,7 @@ pub async fn codev_agent_start(
             ops: false,
             spec: false,
             work: false,
+            next: false,
         })],
         // H4: the same, with the Platform/SRE/DevOps actions (each with its level)
         host_tools_v14: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
@@ -155,6 +156,7 @@ pub async fn codev_agent_start(
             ops: true,
             spec: false,
             work: false,
+            next: false,
         })],
         // E2: the same, with the specification's reads (`spec.*`)
         host_tools_v20: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
@@ -164,15 +166,27 @@ pub async fn codev_agent_start(
             ops: true,
             spec: true,
             work: false,
+            next: false,
         })],
         // E4: the same, with `work.bind` (the guided gate)
         host_tools_v21: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
+            root: project_root.clone(),
+            board: board.clone(),
+            db: crate::board::db_path(&app).ok(),
+            ops: true,
+            spec: true,
+            work: true,
+            next: false,
+        })],
+        // toolset 26: the same, with project.next / project.start (Co-Dev governs the backlog)
+        host_tools_v26: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: project_root,
             board: board.clone(),
             db: crate::board::db_path(&app).ok(),
             ops: true,
             spec: true,
             work: true,
+            next: true,
         })],
         trust_store: tutor_agent::trust::default_store(),
         user_mcp: tutor_agent::mcp::user_config(),

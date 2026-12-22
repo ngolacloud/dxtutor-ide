@@ -83,6 +83,8 @@ pub struct StartSpec {
     pub host_tools_v20: Vec<Arc<dyn Tool>>,
     /// Toolset 21 (E4): in their place from this version (`ide` with `work.bind`, the guided gate).
     pub host_tools_v21: Vec<Arc<dyn Tool>>,
+    /// Toolset 26: in their place from this version (`ide` with `project.next` / `project.start`).
+    pub host_tools_v26: Vec<Arc<dyn Tool>>,
     /// E4: no guided gate for this session, whatever the project says — only where nobody can answer it (an
     /// evaluation, a run without a window).
     pub unguided: bool,
@@ -1023,7 +1025,7 @@ pub fn turn_file(
 
 mod issue_flow;
 pub use issue_flow::is_red_run;
-use issue_flow::{project_of, settle_flow, start_work, tdd_observe, TddTrace};
+use issue_flow::{adopt_issue, project_of, settle_flow, start_work, tdd_observe, TddTrace};
 
 /// A new audit row with the session, the current request and the mode filled in.
 fn audit_entry(s: &Session, event: &str) -> tutor_board::project::AuditEntry {

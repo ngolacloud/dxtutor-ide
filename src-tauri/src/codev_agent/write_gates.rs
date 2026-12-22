@@ -142,11 +142,54 @@ pub(super) fn guided_on(s: &Session) -> bool {
         .unwrap_or(true)
 }
 
-/// The binding an `ide work.bind` call asks for, when the call is one and its arguments hold.
+/// Toolset 26: the issue an `ide project.start` call asks to work on — in the session's Project, To do or In
+/// progress — with its story for the person to read. `Err`: why it cannot start.
+pub(super) fn issue_asked(
+    s: &Session,
+    call: &PendingCall,
+) -> Option<Result<crate::ide_tool::WorkBinding, String>> {
+    if s.toolset < 26
+        || call.name != crate::ide_tool::IDE_TOOL
+        || call.input["action"].as_str() != Some("project.start")
+    {
+        return None;
+    }
+    let key = call.input["args"]["key"]
+        .as_str()
+        .map(str::trim)
+        .unwrap_or_default();
+    if key.is_empty() {
+        return Some(Err("project.start needs `key`".into()));
+    }
+    let Some(p) = super::issue_flow::project_of(s).filter(|p| !p.issues.is_empty()) else {
+        return Some(Err(
+            "this folder has no Project issues yet: /backlog, then /project".into(),
+        ));
+    };
+    Some(match p.issues.iter().find(|i| i.key == key) {
+        None => Err(format!(
+            "{key} is not an issue of this Project: call project.next"
+        )),
+        Some(i) if !matches!(i.state.as_str(), "todo" | "progress") => Err(format!(
+            "{key} is in «{}», not To do: call project.next",
+            i.state
+        )),
+        Some(i) => Ok(crate::ide_tool::WorkBinding::Issue {
+            key: key.to_string(),
+            summary: tutor_board::project::next::summary(i),
+        }),
+    })
+}
+
+/// The binding an `ide work.bind` call asks for (or, from toolset 26, the issue of a `project.start`), when the
+/// call is one and its arguments hold.
 pub(super) fn binding_asked(
     s: &Session,
     call: &PendingCall,
 ) -> Option<crate::ide_tool::WorkBinding> {
+    if let Some(r) = issue_asked(s, call) {
+        return r.ok();
+    }
     (call.name == crate::ide_tool::IDE_TOOL && call.input["action"].as_str() == Some("work.bind"))
         .then(|| {
             crate::ide_tool::work_binding(
@@ -172,6 +215,17 @@ pub(super) fn guided_gate(
 ) -> Verdict {
     if matches!(verdict, Verdict::Deny { .. }) || s.toolset < 21 {
         return verdict;
+    }
+    // toolset 26: starting an issue always asks the person, with its story (the human accepts what Co-Dev picked)
+    if let Some(r) = issue_asked(s, call) {
+        return match r {
+            Err(reason) => Verdict::Deny { reason },
+            Ok(b) => Verdict::Ask {
+                reason: b.question(),
+                dangerous: false,
+                suggested_rule: None,
+            },
+        };
     }
     if call.name == crate::ide_tool::IDE_TOOL && call.input["action"].as_str() == Some("work.bind")
     {
