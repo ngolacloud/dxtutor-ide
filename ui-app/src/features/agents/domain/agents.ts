@@ -4,6 +4,7 @@
    corrida, o tempo, a ordem e o pedido de aprovação. Sem DOM, sem window, sem Tauri. */
 
 import type { AcpCli } from "./acp";
+import type { Recipe } from "./setup";
 
 /** Uma CLI do catálogo do backend e onde está. */
 export interface AgentCli {
@@ -13,6 +14,10 @@ export interface AgentCli {
   /** o caminho no PATH da shell de login; `null`: não instalada */
   found: string | null;
   install: string;
+  /** ADR-0010 C1: de onde vem o comando de instalação e se pode correr aqui */
+  recipe?: Recipe | null;
+  /** ADR-0010 C1: o que a pessoa escolheu para ele (`opção → valor`: o modelo) */
+  chosen?: Record<string, string>;
   /** W4: o ponto de entrada do Agent Client Protocol, quando o agente o tem (as escritas vêm ao editor) */
   acp?: AcpCli | null;
   /** ADR-0010 A1: os argumentos do próprio programa que abrem a entrada na conta (`[]`: ele pergunta ao abrir,

@@ -24,7 +24,7 @@
 //!   a git repository, ignored files, and a command that runs before dxtutor hears of it — the UI says so. The
 //!   command itself still runs outside dxtutor's sandbox, as the vendor's program with the person's credentials.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -86,6 +86,8 @@ pub struct Wires {
     /// ADR-0010 G2c: the run only reads (the independent reviewer) — every write and every permission is refused
     /// by the host itself, audited, without asking anyone
     pub read_only: bool,
+    /// ADR-0010 C1: what the person chose for this agent (its model…), applied to the new session
+    pub options: BTreeMap<String, String>,
 }
 
 impl Wires {
@@ -100,6 +102,7 @@ impl Wires {
             worktree: None,
             on_close: None,
             read_only: false,
+            options: BTreeMap::new(),
         }
     }
 }
@@ -817,6 +820,15 @@ pub struct Started {
     pub root: String,
     /// the agent's own name and version, when it says
     pub agent_info: Option<Value>,
+    /// the person's choices for this agent that it did not take
+    pub options_refused: Vec<RefusedOption>,
+}
+
+/// A choice of the person ([`Wires::options`]) the agent did not take, and why.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RefusedOption {
+    pub option: String,
+    pub why: String,
 }
 
 /// The exact command line of the agent's ACP entry point (as the approval shows it).
@@ -854,6 +866,7 @@ pub fn start_with(
         .map_err(|e| format!("{}: {e}", root.display()))?;
     let id = format!("acp-{}", NEXT.fetch_add(1, Ordering::Relaxed) + 1);
     let (worktree, on_close) = (wires.worktree.clone(), wires.on_close.clone());
+    let options = wires.options.clone();
     let host = Arc::new(RunHost::new(&id, label, &root, wires));
     let client = Client::spawn(cmd, host.clone())?;
     let init = client
@@ -861,10 +874,16 @@ pub fn start_with(
         .inspect_err(|_| client.kill())
         .map_err(|e| auth_refusal(agent, label, &[], e))?;
     let methods = tutor_agent::acp::auth_methods(&init);
-    let session = client
-        .new_session_meta(&root, &mcp, session_meta(agent).as_ref())
+    let (session, opened) = client
+        .open_session(&root, &mcp, session_meta(agent).as_ref())
         .inspect_err(|_| client.kill())
         .map_err(|e| auth_refusal(agent, label, &methods, e))?;
+    // a choice the agent no longer takes never stops the session: the person is told, and it runs with its own
+    let options_refused = client
+        .set_options(&session, &opened, &options)
+        .into_iter()
+        .map(|(option, why)| RefusedOption { option, why })
+        .collect();
     let run = Arc::new(Run {
         session,
         host,
@@ -883,6 +902,7 @@ pub fn start_with(
         command: shown,
         root: root.display().to_string(),
         agent_info: init.get("agentInfo").cloned(),
+        options_refused,
     })
 }
 
@@ -929,14 +949,18 @@ pub fn start(
         worktree: worktree.map(Path::to_path_buf),
         on_close,
         read_only: false,
+        options: crate::agents_setup::chosen(agent),
     };
     start_with(agent, label, at, cmd, shown, wires, mcp)
 }
 
 /// The catalogue's ACP entry point of `agent`, to run in `at` with the login shell's environment: the command, the
 /// line the approval shows, and the agent's label.
-fn entry_point(agent: &str, at: &Path) -> Result<(Command, String, &'static str), String> {
-    let env = crate::shellenv::get();
+pub(crate) fn entry_point(
+    agent: &str,
+    at: &Path,
+) -> Result<(Command, String, &'static str), String> {
+    let env = crate::agents::env();
     let path = env.get("PATH").cloned().unwrap_or_default();
     let (program, args, shown) = command_line(agent, &path)?;
     let label = crate::agents::spec(agent)?.label;
@@ -950,11 +974,7 @@ fn entry_point(agent: &str, at: &Path) -> Result<(Command, String, &'static str)
 
 /// ADR-0010 G2c: the line the approval of a review shows for the reviewer on `agent` (its exact entry point).
 pub fn reviewer_line(agent: &str) -> Result<String, String> {
-    let path = crate::shellenv::get()
-        .get("PATH")
-        .cloned()
-        .unwrap_or_default();
-    Ok(command_line(agent, &path)?.2)
+    Ok(command_line(agent, &crate::agents::search_path())?.2)
 }
 
 /// ADR-0010 G2c: starts `agent` as the independent reviewer in `dir` (the candidate's temporary worktree): it only
@@ -980,6 +1000,7 @@ pub fn start_reviewer(
         worktree: None,
         on_close: None,
         read_only: true,
+        options: crate::agents_setup::chosen(agent),
     };
     start_with(agent, label, dir, cmd, line, wires, vec![])
 }
