@@ -76,7 +76,7 @@ function body(t: T, d: SettingsData, cat: SettingsCat): string {
         )
         .join("")}</div>`;
     case "agents":
-      return `<div class="cdv-acp-engine-host"></div>`;
+      return `<div class="cdv-acp-engine-host"></div><div class="cdv-agents-config-host"></div>`;
     case "shortcuts":
       return `<input class="inp set-find" type="search" placeholder="${t("find")}" aria-label="${t("find")}" data-action="set-find"><div class="set-box set-keys">${d.shortcuts
         .map((s) => `<div class="rowline"><span>${s.label}</span><span class="sp"></span><kbd>${esc(s.key)}</kbd></div>`)

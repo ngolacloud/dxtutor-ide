@@ -255,3 +255,55 @@ fn an_agent_that_needs_a_sign_in_says_so_and_works_after_it() {
     c.initialize().unwrap();
     assert_eq!(c.new_session(&root).unwrap(), "s1");
 }
+
+/// An agent whose model decides which efforts it offers; it logs what it was asked to set.
+const OPTIONS: &str = r#"
+import json, sys
+model, effort = "a", "low"
+def opts():
+    return [{"id": "effort", "name": "Effort", "category": "thought_level", "type": "select", "currentValue": effort,
+             "options": [{"value": v, "name": v} for v in (["low", "max"] if model == "b" else ["low"])]},
+            {"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": model,
+             "options": [{"value": "a", "name": "A"}, {"value": "b", "name": "B"}]}]
+for line in sys.stdin:
+    m = json.loads(line)
+    p, r = m.get("params", {}), {}
+    if m["method"] == "initialize": r = {"protocolVersion": 1}
+    elif m["method"] == "session/new": r = {"sessionId": "s1", "configOptions": opts()}
+    elif m["method"] == "session/set_config_option":
+        if p["configId"] == "model": model = p["value"]
+        else: effort = p["value"]
+        r = {"configOptions": opts()}
+    elif m["method"] == "session/prompt": r = {"stopReason": model + "/" + effort}
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}) + "\n"); sys.stdout.flush()
+"#;
+
+#[test]
+fn the_persons_choices_are_set_model_first_and_a_stale_one_is_said() {
+    let Some(py) = python() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let mut cmd = Command::new(py);
+    cmd.arg("-c").arg(OPTIONS);
+    let host = Arc::new(TestHost {
+        files: EditorWrites::new(dir.path()),
+        prose: Mutex::new(Prose::default()),
+        updates: Mutex::new(vec![]),
+        events: Mutex::new(vec![]),
+        whys: Mutex::new(vec![]),
+        asked: Mutex::new(vec![]),
+    });
+    let c = Client::spawn(cmd, host).unwrap();
+    c.initialize().unwrap();
+    let (s, opened) = c.open_session(dir.path(), &[], None).unwrap();
+    let chosen = [("effort", "max"), ("gone", "x"), ("model", "b")]
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .into();
+    // «max» exists only once the model is «b»
+    let refused = c.set_options(&s, &opened, &chosen);
+    assert_eq!(c.prompt(&s, "hi").unwrap(), "b/max");
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].0, "gone");
+    let stale = [("model".to_string(), "z".to_string())].into();
+    let refused = c.set_options(&s, &opened, &stale);
+    assert!(refused[0].1.contains("no longer offers «z»"), "{refused:?}");
+}

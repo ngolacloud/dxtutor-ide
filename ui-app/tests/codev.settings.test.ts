@@ -1,4 +1,5 @@
 // A página das Definições: uma categoria de cada vez, que sobrevive a um redesenho, e os textos na língua certa.
+import { settingsPageHtml } from "../src/features/codev/ui/settings-view";
 import { beforeEach, describe, expect, it } from "vitest";
 import { bootApp } from "./harness";
 
@@ -69,4 +70,14 @@ describe("Definições", () => {
     expect(host().querySelector(".set-nav")!.textContent).toContain("Atalhos");
     expect(host().querySelector('[data-cat="models"]')!.textContent).toContain("Endereço do servidor");
   });
+});
+
+it("na app desktop, «Agentes» tem o interruptor e, num host só dele, a configuração de cada agente", () => {
+  const h = document.createElement("div");
+  h.innerHTML = settingsPageHtml(((k: string) => k) as never, {
+    cat: "agents", desktop: true, locales: [], themes: [], providers: [], modes: [], policy: [], roles: [], shortcuts: [],
+  });
+  const agents = h.querySelector('.set-cat[data-cat="agents"]')!;
+  expect(agents.hasAttribute("hidden")).toBe(false);
+  expect(agents.querySelector(".cdv-acp-engine-host + .cdv-agents-config-host")).not.toBeNull();
 });
