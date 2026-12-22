@@ -27,7 +27,7 @@ chamava os comandos `lsp_*` (quem os usava era a `ui-next`, apagada em `e2a89b3`
   ele as mutações do boot4/boot6). Uma linguagem nova é uma entrada no JSON; `langreg::validate` (teste
   `the_bundled_registry_is_well_formed`) reprova ids repetidos, uma extensão/nome em duas linguagens, um servidor
   inexistente, quirks/resolvers desconhecidos e campos com erros de escrita.
-- **Encontrar o servidor** (`lsp.rs::resolve_server`, com um `Host` injectável nos testes): o PATH é o da shell de
+- **Encontrar o servidor** (`lsp/resolver.rs::resolve_server`, com um `Host` injectável nos testes): o PATH é o da shell de
   login (`shellenv`) + o da app + `/usr/local/go/bin` e `~/go/bin`, juntos com `join_paths` (sem versão do node
   escrita no código); um servidor node arranca com a pasta dele à frente do PATH (o `node` com que foi instalado)
   e o `NODE_PATH` é o `lib/node_modules` ao lado dele. O rust-analyzer vem de uma toolchain (`rustup which
@@ -50,7 +50,7 @@ chamava os comandos `lsp_*` (quem os usava era a `ui-next`, apagada em `e2a89b3`
   (`settings`/`initOptions` juntam-se chave a chave, `null` repõe o valor por omissão); um id novo é uma entrada
   inteira. Cada ficheiro junta-se e passa pelo `langreg::validate` SOZINHO (`langreg::apply_overlay`): inválido →
   ignorado inteiro, os de baixo ficam, e o `FileReport` diz o ficheiro e o sítio (`servers[1] (rust): unknown field
-  comand`, `line 4 column 3`). O `lsp.rs` guarda o registo efectivo por pasta (`effective`), um fio vê as datas dos
+  comand`, `line 4 column 3`). O `lsp/config.rs` guarda o registo efectivo por pasta (`effective`), um fio vê as datas dos
   ficheiros de 2 em 2 s (`init`, `reload_changed`) e `reconcile` pára o servidor que saiu, reinicia o que mudou de
   arranque (`fingerprint`: comando, args, resolver, pastas, initOptions, marcadores, quirks) e manda
   `workspace/didChangeConfiguration` ao que só mudou de definições; o evento `lsp://config` avisa a UI. O
@@ -63,7 +63,7 @@ chamava os comandos `lsp_*` (quem os usava era a `ui-next`, apagada em `e2a89b3`
   `command`/`args`/`resolver`/`searchDirs`/`envOverride` muda em relação ao valor confiado (embutido + utilizador;
   `LAUNCH_FIELDS`), não arranca; (2) `settings`/`initOptions` diferentes das de confiança (`CONFIG_FIELDS`; p.ex. o
   `check.overrideCommand` do rust-analyzer corre um comando) não se aplicam — o servidor arranca com as de confiança
-  (`Effective::trusted_config`) para a linguagem continuar a funcionar. `lsp.rs::gate` decide (em `open_session`,
+  (`Effective::trusted_config`) para a linguagem continuar a funcionar. `lsp/sessions.rs::gate` decide (em `open_session`,
   `lsp_start`, `restart` e `reconcile`); `lsp_server_status` devolve o `approval` (programa resolvido, args, pasta,
   ficheiro, campos mudados, `blocksStart`, `config` — as definições/initOptions do projecto e o que substituem —,
   hash); a faixa do editor tem «Review…», o diálogo partilhado mostra o comando e as definições, e
