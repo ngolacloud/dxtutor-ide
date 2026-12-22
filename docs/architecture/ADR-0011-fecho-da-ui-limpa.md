@@ -61,7 +61,7 @@ L176–177, L206–209, L246–249, L289–291, L326–331, L375–380, L447–4
 | U7p25 | As superfícies das pontes que restam: codereview, debug, infra, visualizer, testing, panel | por fazer |
 | U7p26 | A base: `RP`, `VIEW`, `LS`, `use`, `connected`, `save`, `CMD`, `MENUS`, `SD`, `ENVS`, `LOCALE` e os 7 shims de estado passam a ler-se pelos stores | por fazer |
 | U7p27 | O fecho: o que fica (`$`, `$$`, `DXR`, os `boot`…`boot6` dinâmicos) com o porquê escrito, e o `A9_ALLOW` no mínimo | por fazer |
-| C2e | U6: a paleta e os comandos (`app/commands.ts`, `app/boot-steps.ts`) | por fazer |
+| C2e | U6: a paleta e os comandos (`app/commands.ts`, `app/boot-steps.ts`): os rótulos passam ao catálogo `app/labels-messages.ts`; 81 pares saem do motor (570 → 489), incluindo os da barra de menus que só estes ficheiros ainda usavam. Nenhum comando se procura já pelo rótulo em português: a pesquisa da paleta passa a ser feita no texto que se vê. Dois comandos do Run que nunca tiveram par («Projectos e comandos…», «Testes do projecto») ganham o inglês. Fica por decidir: a paleta mostra «Help: Welcome» duas vezes (já era assim) | em PR (ramo `refactor/c2e-palette-texts`): ui:test 2405/2405, zero diff de golden; passo `paletteTexts` PASS, mais `ui`/`menuTexts`/`paneNav`/`open`/`explorerMenu`/`csp`; e2e na CI do PR |
 | C2f | U6: o Co-Dev (`ui/composer.ts`, `domain/composer.ts`, `ui/chat-view.ts`, `application/agent-chat.ts`, `features/codev.ts`) | por fazer |
 | C2g | U6: o Source Control, o quadro, a equipa e o resto das features, do maior número de pares para o menor (medir no início) | por fazer |
 | C2h | U6: os pares sem texto literal no código (medir se algum uso é composto, com o método da C2a) e o motor de tradução sai | por fazer |
