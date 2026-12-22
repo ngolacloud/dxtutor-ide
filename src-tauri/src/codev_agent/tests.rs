@@ -793,6 +793,7 @@ fn backlog_tools_enter_only_backlog_sessions_of_toolset_11() {
         host_tools_v14: vec![Arc::new(T("ide14"))],
         host_tools_v20: vec![Arc::new(T("ide20"))],
         host_tools_v21: vec![Arc::new(T("ide21"))],
+        host_tools_v26: vec![Arc::new(T("ide26"))],
         backlog: true,
         ..Default::default()
     };
@@ -1251,6 +1252,79 @@ fn the_guided_gate_asks_for_an_issue_or_a_requirement_before_production_code() {
     )
     .unwrap();
     assert!(!guided_on(&get(&id2).unwrap()));
+}
+
+#[test]
+fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_on_it() {
+    let proj = tempfile::tempdir().unwrap();
+    let db = proj.path().join("board.sqlite3");
+    let spec = StartSpec {
+        root: proj.path().display().to_string(),
+        mode: Some("auto".into()),
+        sessions_base: Some(proj.path().join(".s")),
+        provider: Some("ollama".into()),
+        ollama_host: Some("http://127.0.0.1:9".into()),
+        change_log: Some(db.clone()),
+        ..Default::default()
+    };
+    let id = start(spec, &key("sk"), None).unwrap();
+    let s = get(&id).unwrap();
+    assert!(s.toolset >= 26);
+    chat_request(&s);
+    let start_call = |k: &str| PendingCall {
+        id: "c".into(),
+        name: "ide".into(),
+        input: serde_json::json!({"action": "project.start", "args": {"key": k}}),
+        read_only: false,
+        command: None,
+        hunks: vec![],
+        hook: None,
+        why: None,
+    };
+    let gate = |c: &PendingCall| guided_gate(&s, c, Verdict::Allow, &HashMap::new());
+    // no Project yet: refused, the backlog comes first
+    assert!(
+        matches!(gate(&start_call("DX-1")), Verdict::Deny { reason } if reason.contains("/backlog"))
+    );
+    let root = s.board_root.display().to_string();
+    let mut st = tutor_board::project::ProjectStore::open(&db).unwrap();
+    let p = st
+        .apply(
+            &root,
+            "ana",
+            1,
+            serde_json::from_value(serde_json::json!({"op": "create_issue", "title": "Ping a host", "points": 3, "acceptance": ["Dado um host, quando o pingo, então vejo o tempo"]})).unwrap(),
+        )
+        .unwrap();
+    let k = p.issues[0].key.clone();
+    // even in Auto, starting an issue asks the person, with its story and criteria
+    match gate(&start_call(&k)) {
+        Verdict::Ask { reason, .. } => assert!(
+            reason.contains(&format!("{k} — Ping a host"))
+                && reason.contains("Aceitas?")
+                && reason.contains("Dado um host"),
+            "{reason}"
+        ),
+        v => panic!("{v:?}"),
+    }
+    assert!(matches!(gate(&start_call("DX-99")), Verdict::Deny { .. }));
+    // yes: the conversation works on the issue (production code may change; the flow tools are about it)
+    let b = binding_asked(&s, &start_call(&k)).unwrap();
+    adopt_issue(&s, &k);
+    *s.bound.lock().unwrap() = Some(b);
+    assert_eq!(s.issue_key.lock().unwrap().as_deref(), Some(k.as_str()));
+    assert_eq!(s.flow.criteria.lock().unwrap().len(), 1);
+    let edit = PendingCall {
+        id: "e".into(),
+        name: "edit".into(),
+        input: serde_json::json!({"path": "src/main.rs"}),
+        read_only: false,
+        command: None,
+        hunks: vec![],
+        hook: None,
+        why: None,
+    };
+    assert_eq!(gate(&edit), Verdict::Allow);
 }
 
 #[test]

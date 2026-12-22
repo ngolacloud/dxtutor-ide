@@ -437,6 +437,10 @@ pub fn send_with_images(
         let d = decide_call(call, verdict.clone());
         if matches!(d, Decision::Allow) {
             if let Some(b) = binding_asked(&session, call) {
+                // toolset 26: the issue the person accepted — its key, criteria and DoD for the flow tools
+                if let crate::ide_tool::WorkBinding::Issue { key, .. } = &b {
+                    adopt_issue(&session, key);
+                }
                 *session.bound.lock().unwrap() = Some(b);
             }
         }

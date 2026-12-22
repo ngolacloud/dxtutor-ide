@@ -331,6 +331,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             ops: false,
             spec: false,
             work: false,
+            next: false,
         })],
         // H4: an evaluation has its own Project store (incidents, runbook runs), in its scratch folder
         host_tools_v14: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
@@ -340,6 +341,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             ops: true,
             spec: false,
             work: false,
+            next: false,
         })],
         // E2: the same, with the specification's reads (`spec.*`)
         host_tools_v20: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
@@ -349,6 +351,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             ops: true,
             spec: true,
             work: false,
+            next: false,
         })],
         // E4: with `work.bind`; an evaluation runs unguided (no human to answer the gate)
         host_tools_v21: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
@@ -358,6 +361,17 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             ops: true,
             spec: true,
             work: true,
+            next: false,
+        })],
+        // toolset 26: the same, with project.next / project.start (Co-Dev governs the backlog)
+        host_tools_v26: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
+            root: dir.clone(),
+            board: Default::default(),
+            db: Some(cfg.scratch.join("board.sqlite3")),
+            ops: true,
+            spec: true,
+            work: true,
+            next: true,
         })],
         unguided: true,
         light_subagents: cfg.light_subagents,

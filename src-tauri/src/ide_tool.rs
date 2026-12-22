@@ -46,6 +46,12 @@ pub const WORK_ACTIONS: &[(&str, &str)] = &[
     ("work.bind", "the guided gate: before you change production code without an issue, tie this conversation to a requirement of docs/spec/requirements.md that has criteria (args: requirement — e.g. \"RF-7\") or ask for a trivial change (args: trivial — the reason: a typo, a rename, a comment). Always asks the person and is audited (args: requirement or trivial, project?)"),
 ];
 
+/// Toolset 26 (2026-12-22, Co-Dev governs the backlog): what to work on next, and starting it with the person's yes.
+pub const NEXT_ACTIONS: &[(&str, &str)] = &[
+    ("project.next", "what to work on next in the Project: the issue in progress, else the next one that can start (its story, points, criteria, scope) — or what waits, or that the project is FINISHED (args: project?)"),
+    ("project.start", "start an issue: always asks the person, with its story; on yes the card moves to In progress, this conversation works for it, and you get the issue's prompt — only its context (args: key, project?)"),
+];
+
 /// What `work.bind` ties the conversation to (E4), as the gate checks it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum WorkBinding {
@@ -57,6 +63,8 @@ pub enum WorkBinding {
     },
     /// A trivial change, with the reason: only for the request it was approved in.
     Trivial { reason: String },
+    /// A Project issue the person accepted (`project.start`, toolset 26): for the rest of the conversation.
+    Issue { key: String, summary: String },
 }
 
 impl WorkBinding {
@@ -79,6 +87,9 @@ impl WorkBinding {
             }
             WorkBinding::Trivial { reason } => format!(
                 "porta guiada: mudança trivial, sem requisito, só neste pedido — motivo do Co-Dev: {reason}"
+            ),
+            WorkBinding::Issue { key, summary } => format!(
+                "O Co-Dev propõe trabalhar agora em {key} (passa a Em curso). Aceitas?\n{summary}"
             ),
         }
     }
@@ -146,6 +157,8 @@ pub struct IdeTool {
     pub spec: bool,
     /// Toolset 21: + `work.bind` (the guided gate, E4; needs `spec`).
     pub work: bool,
+    /// Toolset 26: + `project.next` and `project.start` (Co-Dev governs the backlog; needs `work`).
+    pub next: bool,
 }
 
 const DESCRIPTION_13: &str = "Read what the IDE knows about this project, by action: workspace.projects, project.board, project.issue, \
@@ -178,6 +191,23 @@ const DESCRIPTION_21: &str = "What the IDE knows and does for this project, by a
      not the reviewed one (committed, unchanged, pushed). Never yours — say the exact command or the place in the \
      IDE: runbook action steps, mitigating or resolving an incident, applying IaC, rolling out, approving a PR, Vault \
      secrets, changing a cluster.";
+
+const DESCRIPTION_26: &str = "What the IDE knows and does for this project, by action (the built-in skills say which \
+     actions fit which work: load one with `skill` first). The Project's backlog leads the work: when the person asks \
+     to continue or work on the project without naming the task, call project.next first — it says the issue in \
+     progress or the next one that can start, what waits on the person, or that the project is FINISHED (then say \
+     so, sum up what was delivered and stop: never invent work; new work starts with /backlog). Show the person the \
+     issue's story in a few lines and call project.start with its key: it asks them, moves the card and gives you \
+     the issue's own prompt — work test-first from it (a failing test, then the code), and call finish_issue when its \
+     criteria hold. No Project yet: the backlog comes first (/backlog, then /project). Most actions only read and \
+     run at once — spec.check, spec.show and spec.trace read the specification (docs/spec, docs/adr): check it \
+     before and after you change it, and trace a file before you change code. With the project's guided gate on, \
+     production code changes only for an issue or a requirement: without an issue, work.bind ties the conversation \
+     to a requirement with criteria (or a trivial change, with its reason) — it asks the person. These always ask \
+     the person and are audited: project.start, work.bind, incident.open, incident.add, incident.metrics, iac.plan, \
+     deploy.plan; runbook.check asks too when the runbook is not the reviewed one (committed, unchanged, pushed). \
+     Never yours — say the exact command or the place in the IDE: runbook action steps, mitigating or resolving an \
+     incident, applying IaC, rolling out, approving a PR, Vault secrets, changing a cluster.";
 
 fn clip(s: String) -> String {
     if s.len() <= MAX_OUTPUT {
@@ -224,6 +254,9 @@ impl IdeTool {
         }
         if self.work {
             v.extend(WORK_ACTIONS);
+        }
+        if self.next {
+            v.extend(NEXT_ACTIONS);
         }
         if self.ops {
             v.extend(ops::ACTIONS.iter().map(|(a, _, d)| (*a, *d)));
@@ -274,6 +307,95 @@ impl IdeTool {
             "method": p.method, "keyPrefix": p.key_prefix, "wip": p.wip, "dor": p.dor, "dod": p.dod,
             "sprints": sprints, "issues": issues, "inbox": p.inbox.len(),
         }))
+    }
+
+    /// Toolset 26: what to work on next ([`tutor_board::project::next`]).
+    fn next_issue(&self, args: &Value) -> Result<String, String> {
+        use tutor_board::project::next::{next, summary, Next};
+        let dir = self.board_dir(args)?;
+        let p = match self.project(&dir) {
+            Ok(p) => p,
+            Err(_) => {
+                return Ok("NO PROJECT: this folder has no Project yet. The backlog comes first: tell the person to \
+                           run /backlog <context> (the product backlog, every issue estimated), then /project."
+                    .into())
+            }
+        };
+        Ok(match next(&p) {
+            Next::Empty => "NO ISSUES: the Project is empty. The backlog comes first: /backlog <context>, then /project.".into(),
+            Next::Finished { done } => format!(
+                "PROJECT FINISHED: all {done} issues are Done. Tell the person the project is complete and sum up what \
+                 was delivered, then stop — do not start or invent more work. New work starts with /backlog."
+            ),
+            Next::Resume(i) => format!(
+                "IN PROGRESS — finish it before anything new:\n{}\n\nShow the person this story in a few lines and call \
+                 project.start with key {} (it asks them).",
+                summary(i),
+                i.key
+            ),
+            Next::Start(i) => format!(
+                "NEXT:\n{}\n\nShow the person this story in a few lines and call project.start with key {} (it asks \
+                 them; on yes the card moves to In progress and you get the issue's prompt).",
+                summary(i),
+                i.key
+            ),
+            Next::Waiting { human, held } => {
+                let mut s = String::from("NOTHING CAN START NOW.");
+                if !human.is_empty() {
+                    s.push_str("\nWaiting on the person (Review/Acceptance — theirs to check and move): ");
+                    s.push_str(&human.iter().map(|i| format!("{} {}", i.key, i.title)).collect::<Vec<_>>().join("; "));
+                }
+                if !held.is_empty() {
+                    s.push_str("\nHeld back:");
+                    for (i, why) in held.iter().take(10) {
+                        s.push_str(&format!("\n- {} {}: {why}", i.key, i.title));
+                    }
+                }
+                s.push_str("\nTell the person what waits and on whom, and stop.");
+                s
+            }
+        })
+    }
+
+    /// Toolset 26: the person accepted `key` — it moves to In progress (by the board's normal move: WIP and
+    /// readiness) and the issue's own prompt comes back, its context only.
+    fn start_issue(&self, args: &Value) -> Result<String, String> {
+        let key = args["key"]
+            .as_str()
+            .map(str::trim)
+            .filter(|k| !k.is_empty())
+            .ok_or("project.start needs `key`")?;
+        let dir = self.board_dir(args)?;
+        let p = self.project(&dir)?;
+        let i = p
+            .issues
+            .iter()
+            .find(|i| i.key == key)
+            .ok_or_else(|| format!("{key} is not an issue of this Project"))?;
+        let db = self
+            .db
+            .as_ref()
+            .ok_or("the Project store is not available")?;
+        let root = dir.display().to_string();
+        let mut st = tutor_board::project::ProjectStore::open(db)?;
+        if i.state == "todo" {
+            let op = serde_json::from_value(json!({"op": "move", "key": key, "to": "progress"}))
+                .map_err(|e| e.to_string())?;
+            st.apply(&root, &crate::board::actor(&root), crate::board::now_ms(), op)
+                .map_err(|e| format!("{key} did not move to In progress: {} — tell the person (they move it on the board)", e.message))?;
+        } else if i.state != "progress" {
+            return Err(format!(
+                "{key} is in «{}», not To do: call project.next",
+                i.state
+            ));
+        }
+        let r =
+            crate::board::issue_prompt_from(&st, &root, &dir, key, None).map_err(|e| e.message)?;
+        Ok(format!(
+            "{key} is In progress and this conversation works on it. Its prompt (≈{} tokens) — work from it, \
+             test-first, and call finish_issue when its criteria hold:\n\n{}",
+            r.tokens, r.text
+        ))
     }
 
     fn issue(&self, args: &Value) -> Result<String, String> {
@@ -434,7 +556,9 @@ impl Tool for IdeTool {
         IDE_TOOL
     }
     fn description(&self) -> &str {
-        if self.work {
+        if self.next {
+            DESCRIPTION_26
+        } else if self.work {
             DESCRIPTION_21
         } else if self.spec {
             DESCRIPTION_20
@@ -462,6 +586,9 @@ impl Tool for IdeTool {
         if self.work && input["action"].as_str() == Some("work.bind") {
             return false; // the person decides it
         }
+        if self.next && input["action"].as_str() == Some("project.start") {
+            return false; // the person decides it, and the card moves
+        }
         !self.ops
             || ops::read_only_for(
                 self,
@@ -480,6 +607,9 @@ impl Tool for IdeTool {
             "workspace.projects" => pretty(&tutor_agent::workspace::detect(&self.root)),
             "project.board" => self.board(&args),
             "project.issue" => self.issue(&args),
+            "project.next" if self.next => self.next_issue(&args),
+            // the person said yes (the host bound the conversation to the issue then): move the card, give the prompt
+            "project.start" if self.next => self.start_issue(&args),
             "git.refs" => tutor_eval::gitwork::refs(work).and_then(|r| pretty(&r)),
             "git.log" => git_log(work, &args),
             "gh.prs" => {
@@ -528,6 +658,7 @@ impl Tool for IdeTool {
                         "Trivial change approved for this request only ({reason}). A change that grows past that needs \
                          a requirement."
                     ),
+                    WorkBinding::Issue { key, .. } => format!("This conversation works on {key}."),
                 }),
             other => match self.ops.then(|| self.run_ops(other, &args, ctx)).flatten() {
                 Some(r) => r,
@@ -558,6 +689,109 @@ mod tests {
             root: root.to_path_buf(),
             cancel: Default::default(),
         }
+    }
+
+    #[test]
+    fn toolset_26_says_what_is_next_starts_it_and_says_when_the_project_is_finished() {
+        let d = tempfile::tempdir().unwrap();
+        let db = d.path().join("board.sqlite3");
+        let root = d.path().join("ping");
+        std::fs::create_dir_all(&root).unwrap();
+        let key = root.display().to_string();
+        let tool = |next: bool| IdeTool {
+            root: root.clone(),
+            board: Default::default(),
+            db: Some(db.clone()),
+            ops: true,
+            spec: true,
+            work: true,
+            next,
+        };
+        // only from 26: the action and its description
+        assert!(!tool(false)
+            .input_schema()
+            .to_string()
+            .contains("project.next"));
+        assert!(tool(true)
+            .input_schema()
+            .to_string()
+            .contains("project.start"));
+        assert!(tool(true).description().contains("FINISHED"));
+        assert!(
+            !tool(true).read_only_for(&json!({"action": "project.start", "args": {"key": "X"}}))
+        );
+        // no Project: the backlog comes first
+        let out = tool(true).run(&json!({"action": "project.next"}), &ctx(&root));
+        assert!(out.content.starts_with("NO PROJECT"), "{}", out.content);
+        let mut st = ProjectStore::open(&db).unwrap();
+        for (title, priority) in [("Ping a host", "medium"), ("Count option", "high")] {
+            st.apply(
+                &key,
+                "ana",
+                1,
+                Op::CreateIssue {
+                    title: title.into(),
+                    kind: "story".into(),
+                    priority: priority.into(),
+                    points: Some(3),
+                    epic: String::new(),
+                    description: String::new(),
+                    acceptance: vec!["Given a host, when I ping it, then I see the time".into()],
+                    sprint: None,
+                    reason: None,
+                },
+            )
+            .unwrap();
+        }
+        // Ready (RF-B02): the story, criteria in Given/When/Then, a scope and the human's approval
+        for i in st.load(&key, 2).unwrap().issues {
+            for o in [
+                json!({"op": "update_issue", "key": i.key, "story_as": "admin", "story_want": "ping", "story_so": "know", "scope": ["src/**"]}),
+                json!({"op": "set_acceptance", "key": i.key, "items": [{"text": "Dado um host, quando o pingo, então vejo o tempo", "done": false}]}),
+                json!({"op": "update_issue", "key": i.key, "ready": true}),
+            ] {
+                st.apply(&key, "ana", 2, serde_json::from_value(o).unwrap())
+                    .unwrap();
+            }
+        }
+        let p = st.load(&key, 2).unwrap();
+        let high = p
+            .issues
+            .iter()
+            .find(|i| i.title == "Count option")
+            .unwrap()
+            .key
+            .clone();
+        let out = tool(true).run(&json!({"action": "project.next"}), &ctx(&root));
+        assert!(
+            out.content.starts_with("NEXT:") && out.content.contains(&high),
+            "{}",
+            out.content
+        );
+        // start: the card moves to In progress and the issue's own prompt comes back
+        let out = tool(true).run(
+            &json!({"action": "project.start", "args": {"key": high}}),
+            &ctx(&root),
+        );
+        assert!(!out.is_error, "{}", out.content);
+        assert!(
+            out.content.contains("is In progress") && out.content.contains("Count option"),
+            "{}",
+            out.content
+        );
+        let p = st.load(&key, 3).unwrap();
+        assert_eq!(
+            p.issues.iter().find(|i| i.key == high).unwrap().state,
+            "progress"
+        );
+        // what is In progress comes first
+        let out = tool(true).run(&json!({"action": "project.next"}), &ctx(&root));
+        assert!(
+            out.content.starts_with("IN PROGRESS") && out.content.contains(&high),
+            "{}",
+            out.content
+        );
+        // (every issue Done → «PROJECT FINISHED»: tutor_board::project::next's tests)
     }
 
     #[test]
@@ -592,6 +826,7 @@ mod tests {
             ops: false,
             spec: false,
             work: false,
+            next: false,
         };
         assert!(tool.read_only());
         // H2: in a project of the workspace, the Project is that one's; `.` names the workspace's
@@ -602,6 +837,7 @@ mod tests {
             ops: false,
             spec: false,
             work: false,
+            next: false,
         };
         let out = in_web.run(&json!({"action": "project.board"}), &ctx(&root));
         assert!(
@@ -672,6 +908,7 @@ mod tests {
             ops: true,
             spec: true,
             work,
+            next: false,
         };
         // 20's tool stays byte for byte
         let t20 = tool(false);
@@ -759,6 +996,7 @@ mod tests {
             ops: true,
             spec,
             work: false,
+            next: false,
         };
         // 14's tool stays byte for byte: no spec action in its schema
         let t14 = tool(false);
@@ -855,6 +1093,7 @@ mod tests {
             ops: false,
             spec: false,
             work: false,
+            next: false,
         };
         let log = tool.run(&json!({"action": "git.log", "args": {"n": 5}}), &ctx(r));
         assert!(log.content.contains("first commit"), "{}", log.content);
