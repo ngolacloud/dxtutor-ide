@@ -266,6 +266,14 @@ isso só vale quando há uma decisão que é dele:
   próxima mensagem e desliga os outros. Sem opções, o cartão diz para responder na caixa.
 Testes: `cargo test -p tutor-agent --test flow an_ask_human_that_repeats`, `tests/codev.question.test.ts`,
 `tests/codev.agent-chat.test.ts` (RF-G06).
+### Os deslizes do input de uma chamada (`schema::repair`, `agent::repair_inputs`)
+
+Um modelo local pequeno escreve muitas vezes o input de uma ferramenta quase certo: um número ou uma lista como
+texto (`"end": "15"`, `"steps": "[{…}]"`), um nome de acção com outro separador (`project-board`), ou `0` num número
+opcional para dizer «nenhum» (`end: 0` num ficheiro que ainda não existe). Recusada, a chamada volta como «input
+inválido» e o modelo fica às voltas. Antes de validar, o ciclo repara **só** estes deslizes, e só num input que seria
+recusado; o resto continua a ser recusado pelo `schema::validate`, com o caminho. O transcript guarda a chamada como
+correu. Testes: `cargo test -p tutor-agent --lib schema`, `--test flow a_call_with_a_number`.
 
 ### Mensagens a meio do turno (H7, `Agent.inbox`, `codev_agent_interject`)
 

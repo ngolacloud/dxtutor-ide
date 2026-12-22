@@ -1210,12 +1210,31 @@ fn an_ask_human_that_repeats_the_request_is_refused_and_the_work_goes_on() {
     ]);
     let seen = provider.clone();
     let tools = agent_tools(&ToolsetOptions::default(), 6, &fs, None, vec![]);
+fn a_call_with_a_number_written_as_text_runs_instead_of_coming_back_refused() {
+    // a small local model writes `"limit": "1"` (seen with llama3.1:8b and qwen3.5:9b, 2026-12-22)
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("a.txt"), "um\ndois\n").unwrap();
+    let provider = scripted(vec![
+        step(
+            StopReason::ToolUse,
+            vec![tool("r", "read", json!({"path": "a.txt", "limit": "1"}))],
+        ),
+        step(StopReason::EndTurn, vec![text("lido")]),
+    ]);
+    let tools = agent_tools(
+        &ToolsetOptions::default(),
+        6,
+        &FlowState::default(),
+        None,
+        vec![],
+    );
     let agent = Agent::new(provider, tools, AgentConfig::new("m"), ctx(d.path()));
     let mut t = Transcript::new();
     agent
         .run_turn(
             &mut t,
             Some(Message::user_text("continue o trabalho do projecto")),
+            Some(Message::user_text("lê o a.txt")),
             &mut |_| {},
             &mut |_| Decision::Allow,
         )
@@ -1232,4 +1251,9 @@ fn an_ask_human_that_repeats_the_request_is_refused_and_the_work_goes_on() {
         fs.question.lock().unwrap().as_deref(),
         Some("Uso clap ou argumentos à mão? (clap / à mão)")
     );
+    let all = serde_json::to_string(t.messages()).unwrap();
+    assert!(!all.contains("input inválido"), "{all}");
+    assert!(all.contains("um") && !all.contains("dois"), "{all}");
+    // the transcript keeps the call as it ran
+    assert!(all.contains(r#""limit":1"#), "{all}");
 }
