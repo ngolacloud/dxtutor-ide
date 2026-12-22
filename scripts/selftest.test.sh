@@ -41,7 +41,7 @@ c.execute("INSERT INTO ItemTable VALUES (?, ?)", (sys.argv[2], sys.argv[3].encod
 mkdir -p "$W/st/a"; mkstore "$W/st/a/localstorage.sqlite3" dx2.dx-last-folder /home/ana/work/alpha
 mkstore "$W/st/a/localstorage.sqlite3" dx2.other x
 export DXTUTOR_SELFTEST_STORES="$W/st/*/localstorage.sqlite3"
-mkdir -p "$W/data"; export DXTUTOR_SELFTEST_DATA_DIRS="$W/data"
+mkdir -p "$W/data" "$W/user"; export DXTUTOR_SELFTEST_DATA_DIRS="$W/data" DXTUTOR_SELFTEST_USER_DIRS="$W/user"
 python3 -I scripts/selftest-store.py snapshot "$W/before.json"
 grep -qF alpha "$W/before.json" && ko "snapshot guarda o valor (só o hash)" "$(cat "$W/before.json")" || ok "snapshot guarda só o hash do valor"
 store_check() { printf '%s' "$2" > "$W/r.json"; python3 -I scripts/selftest-store.py check "$W/before.json" "$W/r.json"
@@ -142,7 +142,22 @@ store_check "o providers.json da pessoa mudou → FAIL → 1" "$K" 1 "providers.
 out=$(python3 -I scripts/selftest-store.py clear-keychain dxtutor 2>&1); rc=$?
 [ "$rc" = 2 ] && printf '%s' "$out" | grep -qF "not touched" && ok "clear-keychain recusa o serviço da pessoa → 2" || ko "clear-keychain dxtutor ($rc)" "$out"
 unset DXTUTOR_SELFTEST_KEYCHAIN_DUMP DXTUTOR_SELFTEST_PROVIDERS_FILE DXTUTOR_SELFTEST_KEYCHAIN_RUN
-unset DXTUTOR_SELFTEST_STORES DXTUTOR_SELFTEST_DATA_DIRS DXTUTOR_SELFTEST_CONFIG_DIRS DXTUTOR_SELFTEST_RUN_FOLDERS
+# the person's ~/.config/dxtutor: the «home» step — every file by its hash, the sessions by whether this run is in one
+H='{"errors":[],"stepErrors":{},"steps":{"home":{"own":true}}}'
+mkdir -p "$W/user/sessions/a"; printf '{"allow":["Bash(ls)"]}' > "$W/user/permissions.json"; printf '{"root":"/home/ana/work/alpha"}' > "$W/user/sessions/a/meta.json"
+python3 -I scripts/selftest-store.py snapshot "$W/before.json"
+grep -qF 'Bash(ls)' "$W/before.json" && ko "snapshot do HOME guarda o conteúdo" "$(cat "$W/before.json")" || ok "snapshot do HOME guarda só hashes"
+store_check "HOME igual → «home» diz «unchanged» → 0" "$H" 0 "2 file(s) of ~/.config/dxtutor read before and after: unchanged"
+mkdir -p "$W/user/sessions/b"; printf '{"root":"/home/ana/work/beta"}' > "$W/user/sessions/b/meta.json"
+store_check "uma sessão nova de outra pasta (outra app aberta) → 0" "$H" 0 "no session of this run"
+mkdir -p "$W/user/sessions/c"; printf '{"root":"%s"}' "$W/run" > "$W/user/sessions/c/meta.json"
+store_check "uma sessão desta corrida no HOME da pessoa → FAIL → 1" "$H" 1 "a session of this run"
+rm -rf "$W/user/sessions/c"; printf '{"allow":["Bash(rm)"]}' > "$W/user/permissions.json"
+store_check "as permissões da pessoa mudaram → FAIL → 1" "$H" 1 "permissions.json changed"
+printf '{"allow":["Bash(ls)"]}' > "$W/user/permissions.json"; printf '{}' > "$W/user/trusted.json"
+store_check "um trusted.json novo → FAIL → 1" "$H" 1 "trusted.json appeared"
+store_check "passo home skipped → não mexe" '{"errors":[],"stepErrors":{},"steps":{"home":"skipped"}}' 0 '"skipped"'
+unset DXTUTOR_SELFTEST_STORES DXTUTOR_SELFTEST_DATA_DIRS DXTUTOR_SELFTEST_CONFIG_DIRS DXTUTOR_SELFTEST_RUN_FOLDERS DXTUTOR_SELFTEST_USER_DIRS
 
 # As opções que se decidem antes de compilar (nada compila nem abre janela).
 list=$(sh scripts/selftest.sh --list); rc=$?
