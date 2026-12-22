@@ -27,6 +27,8 @@
   body.frame-native{--title-h:38px}
   body.frame-native .titlebar{padding-left:78px}
   body.frame-native .menu-top{font-size:13px;padding:4px 8px}
+  /* os menus estão na barra do sistema (features/native-menus.ts): a barra da janela fica só com o resto */
+  body.native-menus .menubar{display:none}
   /* as pegas de redimensionar: finas, invisíveis, por cima de tudo menos dos diálogos */
   .rz-grip{position:fixed;z-index:90}
   body.win-is-max .rz-grip{display:none}
