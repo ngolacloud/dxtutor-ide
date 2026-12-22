@@ -9,6 +9,7 @@ import type { PrDraft, PrOpened, PrPlan } from "../domain/pr-new";
 import { invoke, type Invoker } from "../../../platform/tauri/core";
 import type { GhPort, GhRun, GhStatusData, LifecyclePort, SyncOp, SyncPlanData, SyncPort, ConflictPrediction, ConflictStagesData, MergePort, MergeStateData, FileHunksData, GitExtrasPort, GitRefsPort, HunksPort, UndoEntryData, UndoPlanData, UndoPort } from "../application/extras-ports";
 import { auditClient } from "../../../platform/tauri/audit";
+import { gitClient } from "../../../platform/tauri/git";
 import { shellClient } from "../../../platform/tauri/shell";
 import type { RefsSnapshot } from "../domain/refs";
 import type { Pr } from "../domain/launchpad";
@@ -27,7 +28,7 @@ export const tauriGitExtras = (inv: Invoker = invoke): GitExtrasPort => ({
   stash: (root, op) => inv<StashResult>("git_stash", { root, op }),
   worktree: (root, op) => inv<Worktree[]>("git_worktree", { root, op }),
   rebase: (root, op) => inv<RebasePlan>("git_rebase", { root, op }),
-  mergeBranch: (root, src, message) => inv("git_merge_branch", { root, src, message }),
+  mergeBranch: (root, src, message) => gitClient(inv).mergeBranch(root, src, message),
   amend: (root, message, allowPublished) => inv<string>("git_amend", { root, message, allowPublished }),
   changes: (root) => inv<Array<{ path: string; status: string }>>("git_changes", { root }),
   worktreeDiff: (root, path) => inv<string>("git_diff", { root, file: path, staged: false }),
