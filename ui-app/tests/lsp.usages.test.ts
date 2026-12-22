@@ -72,6 +72,13 @@ describe("o pedido", () => {
     await x.s.refresh();
     expect(x.said).toEqual([]);
   });
+  it("uma resposta que não é uma lista não fica guardada: o editor lê as notas em cada pintura", async () => {
+    const x = setup();
+    x.usages.mockResolvedValue(null as unknown as FnUsage[]);
+    await x.s.refresh();
+    expect(x.notes()).toEqual([]);
+    expect(x.redraw).not.toHaveBeenCalled();
+  });
   it("a resposta de um pedido antigo não substitui a do novo", async () => {
     const x = setup(), waiting: ((v: FnUsage[]) => void)[] = [];
     x.usages.mockImplementation(() => new Promise((r) => { waiting.push(r); }));

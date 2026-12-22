@@ -39,7 +39,8 @@ export function makeUsages(d: UsagesDeps) {
     if (!key || !root || !file || code === null || !d.pref.get()) return;
     try {
       const usages = await d.port.usages(root, file, code);
-      if (mine !== seq || d.workspace.diskRoot() !== root) return;
+      // só uma lista serve: o que aqui fica lê-se em cada pintura, e um erro lá parava a escrita dos blocos do Co-Dev
+      if (mine !== seq || d.workspace.diskRoot() !== root || !Array.isArray(usages)) return;
       shown = { key, root, usages };
       d.redraw();
     } catch {
