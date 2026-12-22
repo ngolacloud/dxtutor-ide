@@ -75,6 +75,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "Antes da primeira alteração de cada turno o IDE tira um checkpoint dos ficheiros (`refs/dxtutor/cp/…`); no fim do turno (depois da validação do modo Automático, que pode ter desfeito alguma) escreve a árvore de trabalho como um objecto git e compara-os: o evento `turn_diff` leva os ficheiros (criado, alterado, apagado) e as linhas de cada um.",
         "O diff de um ficheiro pede-se só quando o escolhes (`codev_agent_turn_file`): o patch e as duas versões, sempre entre o checkpoint e a árvore desse turno — um turno seguinte que mude os mesmos ficheiros não mexe nas diferenças deste.",
         "Um turno parado continua a dar a barra «Manter / Descartar» em vez do resumo.",
+        "Num agente da tua conta (ADR-0010 A2e) é o `acp_host` que escreve a árvore de trabalho quando o pedido sai e quando ele acaba (`acp_turn.rs`), sem referência no git; o Co-Dev pede o resultado quando o `agents_acp_prompt` responde (`agents_acp_turn_diff`) e cada ficheiro quando o escolhes (`agents_acp_turn_file`).",
       ],
       tips: [
         "Num turno com muitos ficheiros a lista mostra até 300 e diz quantos ficaram de fora.",
@@ -83,8 +84,9 @@ export const CODEV_NOTES: FeatureNotes = {
       limits: [
         "Só na app desktop e numa pasta com git (sem git não há checkpoints). Ficheiros binários aparecem na lista sem linhas; um ficheiro com mais de 512 KB não abre lado a lado.",
         "As diferenças são as da pasta entre o início e o fim do turno: uma mudança tua num ficheiro, feita enquanto o turno corria, também aparece.",
+        "Num agente da tua conta o resumo aparece também num turno parado ou falhado, mas não há «Manter / Descartar» nem volta atrás: para desfazer, usa o Source Control. Um ficheiro que o git ignora não aparece, e as diferenças de uma conversa já fechada deixam de abrir.",
       ],
-      covers: ["codev:turn-diff", "codev_agent_turn_file"],
+      covers: ["codev:turn-diff", "codev_agent_turn_file", "agents_acp_turn_diff", "agents_acp_turn_file"],
     },
     {
       title: "Encontrar a causa de um bug no depurador real (/debug)",

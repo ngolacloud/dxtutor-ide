@@ -92,6 +92,10 @@ function fakeBackend(lib: string): void {
       case "agents_acp_review":
         reviewed?.(args.decisions as Array<{ hunk: string; accept: boolean }>);
         return null;
+      case "agents_acp_turn_diff":
+        return { checkpoint: 1, tree: "a".repeat(40), files: [{ path: "src/lib.rs", status: "M", added: 1, removed: 1 }], more: 0 };
+      case "agents_acp_turn_file":
+        return { patch: "@@ -1,3 +1,3 @@\n pub fn greet() -> &'static str {\n-    \"hi\"\n+    \"hello\"\n }\n", before: "hi", after: "hello", binary: false, truncated: false };
       default:
         return null;
     }
@@ -165,6 +169,12 @@ test("a Co-Dev conversation runs on the agent of the person's account: start app
   await expect.poll(async () => (await callsOf(page, "agents_acp_review")).map((a) => a.decisions)).toEqual([[{ hunk: "w1:1", accept: true }]]);
   await expect(page.locator("#ag-msgs")).toContainText("Done, tests allowed.");
   expect(await page.evaluate(() => (window as unknown as Fake).__fake.files["src/lib.rs"])).toContain('"hello"');
+  // A2e: what the turn changed, at the end of its reply; the diff opens beside the editor, asked to the same run
+  await expect(page.locator("#ag-msgs .td-sum")).toContainText(/(1 file changed|1 ficheiro alterado) \+1 −1/);
+  await page.locator("#ag-msgs .td-open").click();
+  await expect(page.locator("#td-side .td-sub")).toHaveText(/start of turn 1|início do turno 1/);
+  await expect(page.locator("#td-side .td-r-add .td-code")).toHaveText('    "hello"');
+  expect((await callsOf(page, "agents_acp_turn_file")).map((a) => `${a.run} ${a.checkpoint} ${a.path}`)).toEqual(["run-1 1 src/lib.rs"]);
   // the agent v2 never started
   expect(await callsOf(page, "codev_agent_start")).toEqual([]);
   await page.screenshot({ path: test.info().outputPath("acp-done.png") });

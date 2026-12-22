@@ -7,9 +7,11 @@ import { acpCommand, parseAuthRefusal } from "../../agents/domain/acp";
 import type { AgentCli } from "../../agents/domain/agents";
 import { tauriAcp, tauriAgents } from "../../agents/infrastructure/tauri";
 import type { AcpEngineAgent, AcpEngineBackend } from "../application/acp-engine";
+import { acpTurnDiff, acpTurnFile } from "../../../platform/tauri/codev-agent";
 import * as bridge from "./legacy-bridge";
 
-export const acpBackend: AcpEngineBackend = tauriAcp(() => !!bridge.diskRoot());
+/** O separador de agentes não mostra o diff do turno: esses dois comandos são só do Co-Dev (A2e). */
+export const acpBackend: AcpEngineBackend = { ...tauriAcp(() => !!bridge.diskRoot()), turnDiff: acpTurnDiff, turnFile: acpTurnFile };
 
 const toAgent = (c: AgentCli): AcpEngineAgent | null =>
   c.acp ? { id: c.id, label: c.label, command: c.acp.found ? acpCommand(c.acp) : null, install: c.acp.install } : null;
