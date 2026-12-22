@@ -8,17 +8,18 @@ export const TESTING_NOTES: FeatureNotes = {
   title: "Testes",
   summary:
     "Os testes do projecto correm à vista, no separador «Tests» do painel inferior (ao lado do Terminal): cada teste a chegar com PASS/FAIL/SKIP, o progresso, o que está a acontecer agora, e cada falha com o sítio no código a um clique.",
-  code: ["ui-app/src/features/testing/domain/live.ts", "ui-app/src/features/testing/application/live-runner.ts", "ui-app/src/features/testing/ui/live-view.ts"],
-  updated: "2026-11-26",
+  code: ["ui-app/src/features/testing/domain/live.ts", "ui-app/src/features/testing/application/live-runner.ts", "ui-app/src/features/testing/ui/live-view.ts", "ui-app/src/features/testing/ui/testing-view.ts", "ui-app/src/features/testing/ui/bits.ts"],
+  updated: "2026-12-22",
   actions: [
     {
       title: "Separador «Tests»: a corrida ao vivo",
       where: ["painel inferior › «Tests»", "paleta: «Tests: Run All (live)»", "«Aceitar e testar» do painel Explain / Code review", "o run_tests do Co-Dev"],
-      what: "Corre a suite do projecto e mostra-a a acontecer: spinner, barra de progresso, contadores ✓ ✗ ○, o tempo, a linha do que está a correr, e a lista de testes a chegar com a duração. As falhas vêm abertas, com o sítio `ficheiro:linha` e o detalhe.",
+      what: "Corre a suite do projecto e mostra-a a acontecer: o selo do estado, a barra de progresso segmentada (verde passou, vermelho falhou, amarelo ignorado; animada enquanto corre), as pastilhas com as contagens e a taxa de sucesso, o tempo, a faixa «Agora» com o teste em curso, e a lista por suite (cada uma com a sua mini-barra) com a duração de cada teste. As falhas vêm abertas, com o sítio `ficheiro:linha` e o detalhe, o esperado e o obtido realçados.",
       howTo: [
         "Corre os testes pela paleta («Tests: Run All (live)») ou pelo «Aceitar e testar»; o separador abre sozinho.",
-        "Vê os testes a chegar; «Falharam» filtra só as falhas e «Saída» mostra a saída da ferramenta tal e qual.",
-        "Clica num teste (ou no sítio da falha) para abrir o código no editor nessa linha.",
+        "Vê os testes a chegar; os filtros «Todos», «Falharam», «Passaram» e «Ignorados» (com as contagens) escolhem o que a lista mostra, e «Saída» mostra a saída da ferramenta tal e qual.",
+        "A seta à esquerda de uma falha abre e fecha o detalhe dela.",
+        "Clica num teste (ou no sítio da falha) para abrir o código no editor nessa linha; com o teclado, Tab até à linha e Enter.",
         "«Parar» mata a corrida (os processos filhos também); «Correr de novo» repete o mesmo pedido.",
       ],
       flow: [
@@ -37,7 +38,23 @@ export const TESTING_NOTES: FeatureNotes = {
         "Corre no anfitrião (não dentro da sessão de contentor, como o run_tests do backend faz quando há uma).",
         "O agente v2 do Co-Dev corre os testes no backend; esses ainda não aparecem aqui ao vivo.",
       ],
-      covers: ["live:open", "live:stop", "live:rerun", "live:filter", "live:log"],
+      covers: ["live:open", "live:stop", "live:rerun", "live:filter", "live:log", "live:toggle"],
+    },
+    {
+      title: "Pane «Testing»: o resumo e os filtros",
+      where: ["barra de actividade › Testing"],
+      what: "No topo dos testes descobertos, um cartão de resumo diz o veredicto à primeira («Todos os 12 passaram», «2 de 12 a falhar», «A correr…»), com a barra segmentada passou/falhou/ignorado/por correr, as pastilhas e a taxa de sucesso. Cada ficheiro tem a sua mini-barra; o teste que está a correr fica realçado e a rodar. Os runners reais mostram o mesmo resumo por corrida e por suite, e o histórico tem a taxa de sucesso com a tendência e os mais lentos com a barra da duração.",
+      howTo: [
+        "Os filtros «Todos», «Falharam» e «Passaram» do cartão escolhem o que as listas mostram (os testes descobertos e os resultados dos runners).",
+        "A «Última corrida da suíte» abre sozinha quando falhou; clica no título para a abrir ou fechar.",
+      ],
+      flow: [
+        "As contagens vêm do estado de cada teste (`countStates`) e dos resultados de cada runner (`counts`); a barra é um SVG com as fracções de `domain/detail.ts` (`barFractions`), sem estilos no markup.",
+        "O filtro é da vista (`PANE_UI` na composição); mudar de filtro só redesenha o pane.",
+      ],
+      tips: ["As linhas aceitam o teclado: Tab até ao teste e Enter abre-o no editor."],
+      limits: ["O filtro não é guardado entre sessões."],
+      covers: ["filter"],
     },
   ],
 };

@@ -617,8 +617,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const detected = await wait(() => !!q('[data-action="runner-all"][data-on="cargo:probe_crate"]'), 20000);
         q<HTMLElement>('[data-action="runner-all"][data-on="cargo:probe_crate"]')?.click();
         const ran = await wait(() => (el()?.querySelectorAll(".tr-case").length || 0) >= 2, 120000);
-        const row = (n: string) => [...(el()?.querySelectorAll(".tr-case") || [])].find(r => (r.textContent || "").includes(n))?.textContent || "";
-        const ok = row("tests::probe_ok").startsWith("✓"), bad = row("tests::probe_bad").startsWith("✖");
+        const row = (n: string) => [...(el()?.querySelectorAll(".tr-case") || [])].find(r => (r.textContent || "").includes(n));
+        const ok = !!row("tests::probe_ok")?.classList.contains("passed"), bad = !!row("tests::probe_bad")?.classList.contains("failed");
         const idOk = 'cargo:probe_crate|cargo:' ;
         const one = [...(el()?.querySelectorAll<HTMLElement>('[data-action="case-run"]') || [])].find(b => (b.dataset.on || "").startsWith(idOk) && (b.dataset.on || "").endsWith("::tests::probe_ok"));
         one?.click();
@@ -814,7 +814,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const one = el()?.querySelector<HTMLElement>('[data-action="run-test"][data-on="test_dx_selftest.py::test_soma"]');
       one?.click();
       await wait(() => st() !== "⟳ testes…" && !el()?.querySelector('[data-action="run-test"][disabled]'), 30000);
-      return { listed, suiteDone, statusAfterSuite, statusAfterOne: st(), suiteShown: /Última corrida da suíte/.test(el()?.textContent || "") };
+      return { listed, suiteDone, statusAfterSuite, statusAfterOne: st(), suiteShown: !!el()?.querySelector("[data-suite-run]") };
     });
     // pesquisa (ADR-0006, R2b): o pane Search procura em toda a pasta pelo backend
     // (search_project) — encontra o teste que o passo `testing` gravou no disco (o
