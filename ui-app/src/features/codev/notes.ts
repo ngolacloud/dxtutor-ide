@@ -267,8 +267,26 @@ export const CODEV_NOTES: FeatureNotes = {
       covers: ["codev:codevs-files", "codev:codevs-commit", "codev:codevs-cleanup"],
     },
     {
+      title: "Definições",
+      where: ["roda dentada da barra de actividade", "Ctrl+,", "menu Help › Keyboard Shortcuts (abre nos Atalhos)"],
+      what:
+        "Uma categoria de cada vez: Geral (língua e tema), Modelos (os serviços que respondem, as chaves e o gateway da organização), Co-Dev (autonomia, pasta dos projectos e papéis), Agentes (só na app desktop) e Atalhos (com pesquisa).",
+      howTo: [
+        "Escolhe a categoria à esquerda; num editor estreito, as categorias passam para cima.",
+        "Em Modelos, liga o fornecedor, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».",
+        "O endereço do servidor de cada fornecedor está recolhido: só se muda para usar um proxy ou um servidor teu.",
+        "Em Co-Dev, «O que cada modo decide sozinho» abre a tabela completa da autonomia.",
+      ],
+      flow: [
+        "`openSettings(categoria)` abre na categoria pedida: um erro de chave na conversa e os passos das boas-vindas levam logo à certa. A categoria aberta mantém-se quando a página se redesenha.",
+      ],
+      tips: ["A etiqueta de cada fornecedor diz o estado (pronto, falta a chave, parado) e, por baixo, só aparece o que falta fazer."],
+      limits: ["O «Fornecedor de cada papel» serve para a cor e a estimativa de uso; ainda não escolhe o modelo que responde."],
+      covers: ["codev:set-cat", "codev:set-find"],
+    },
+    {
       title: "Usar o gateway de IA da organização",
-      where: ["Definições › «Gateway de IA da organização» e o cartão «Gateway» dos modelos e provedores", "chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas)"],
+      where: ["Definições › Modelos › «Gateway de IA da organização» e o cartão «Gateway»", "chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas)"],
       what:
         "As chamadas aos modelos podem passar pelo gateway da organização, que trata da identidade, do orçamento, da máscara de dados, dos guardrails e da auditoria. O Co-Dev fala com ele como com um fornecedor: um URL, uma chave do gateway e uma rota no lugar do modelo. Quando a organização ou o projecto exige o gateway, os outros fornecedores ficam bloqueados (o Ollama desta máquina continua, salvo se a política o proibir) e as Definições dizem quem o exige.",
       howTo: [
@@ -417,14 +435,14 @@ export const CODEV_NOTES: FeatureNotes = {
       where: [
         "chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing»",
         "chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…»",
-        "Definições › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão»",
+        "Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão»",
       ],
       what:
         "Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido de código cria a pasta do projecto na tua pasta dos projectos (com os ficheiros que o editor já tinha e o primeiro commit), abre-a e a mesma conversa continua no agente, com as ferramentas (editar, correr comandos e testes). Uma pergunta solta é respondida sem criar nada. Quando o Co-Dev responde sem ferramentas (no browser, com o Co-Dev antigo ligado, um fornecedor sem agente ou um modelo que não chama ferramentas), diz porquê uma vez por conversa, com o botão que o resolve.",
       howTo: [
         "Sem pasta aberta, escreve o que queres construir. O cartão diz a pasta que foi criada; o explorador mostra-a e o Co-Dev continua lá.",
         "Na primeira vez, o diálogo do sistema pergunta se o Co-Dev pode criar projectos na pasta dos projectos (por omissão ~/Projects): só essa pasta fica autorizada.",
-        "Para outra pasta dos projectos: Definições › Pasta dos projectos do Co-Dev › «Mudar…».",
+        "Para outra pasta dos projectos: Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…».",
         "Se o cartão disser que o Co-Dev responde sem ferramentas, carrega no botão dele: escolher um modelo com ferramentas, ligar o agente, ou abrir uma pasta.",
         "O «/project» sem backlog diz que primeiro é o «/backlog»: «Escrever /backlog» põe-no no compositor para acrescentares o contexto.",
         "Com uma pasta aberta, pede «cria um projecto novo para…»: o Co-Dev cria-o vazio na pasta dos projectos, abre-o e continua lá. A conversa anterior fica com a pasta anterior (reabre-a e usa «/retomar»).",
@@ -448,7 +466,7 @@ export const CODEV_NOTES: FeatureNotes = {
     {
       title: "O Co-Dev num agente da tua conta (experimental)",
       where: [
-        "Definições › Agentes da tua conta (experimental) › «Permitir os agentes da minha conta»",
+        "Definições › Agentes › «Permitir os agentes da minha conta»",
         "compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado",
       ],
       what:
@@ -478,7 +496,7 @@ export const CODEV_NOTES: FeatureNotes = {
     },
     {
       title: "Quem faz cada papel: o Coder e o Planner num agente da tua conta",
-      where: ["Definições › Agentes da tua conta (experimental) › Quem faz cada papel"],
+      where: ["Definições › Agentes › Quem faz cada papel"],
       what:
         "Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cada papel do Co-Dev: o Coder (as conversas) e o Planner (o /plano e o modo Plano). Assim podes planear com um agente da tua conta e escrever com o modelo com chave, ou o contrário, ou deixar os dois no mesmo agente.",
       howTo: [
@@ -498,13 +516,13 @@ export const CODEV_NOTES: FeatureNotes = {
       limits: [
         "Vale para as conversas novas: um /plano numa conversa já aberta fica no motor dela.",
         "O /backlog, o /project, o /debug, o /pricing e as revisões que a autonomia pede ficam no modelo com chave de API (as issues e o revisor têm papéis seus, abaixo).",
-        "O «Routing by role» mais abaixo nas Definições ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.",
+        "O «Fornecedor de cada papel», em Definições › Co-Dev, ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.",
       ],
       covers: ["codev:engine-role-code", "codev:engine-role-plan"],
     },
     {
       title: "Uma issue do Project no agente da tua conta",
-      where: ["Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Issues"],
+      where: ["Definições › Agentes › Quem faz cada papel › Issues"],
       what:
         "Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente), na própria pasta ou na worktree da issue. A conversa recebe o pedido que o IDE monta da issue; cada bloco que aceitas no editor fica ligado à issue, como com o modelo com chave, e entra nas alterações dela. Por omissão as issues ficam no modelo com chave.",
       howTo: [
@@ -530,7 +548,7 @@ export const CODEV_NOTES: FeatureNotes = {
     },
     {
       title: "O revisor independente no agente da tua conta",
-      where: ["Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Revisor"],
+      where: ["Definições › Agentes › Quem faz cada papel › Revisor"],
       what:
         "Escolhe o agente da tua conta que faz a revisão independente antes de integrar («Pedir revisão» no painel «Rever e integrar»), em vez do modelo com chave. A revisão é a mesma: as verificações obrigatórias correm primeiro, o agente recebe o mesmo pedido e responde critério a critério, com evidência; a evidência é verificada contra o candidato antes de ficar.",
       howTo: [

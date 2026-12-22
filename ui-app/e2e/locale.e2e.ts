@@ -34,7 +34,11 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   await expect(page.locator(".menu-pop"), "o menu Help em pt-AO").toContainText("Atalhos de teclado");
   await page.keyboard.press("Escape");
   await page.evaluate(() => { const w = window as unknown as { openTab: (t: unknown) => void }; w.openTab({ id: "settings", title: "Definições", kind: "settings" }); });
-  await expect(page.locator(".page h2", { hasText: "Modelos e provedores" })).toBeVisible();
+  // as Definições abrem numa categoria de cada vez; a tabela da autonomia está recolhida no Co-Dev
+  await page.locator(".set-nav button", { hasText: "Modelos" }).click();
+  await expect(page.locator(".page h1", { hasText: "Modelos" })).toBeVisible();
+  await page.locator('.set-nav button[data-on="codev"]').click();
+  await page.locator(".set-more summary", { hasText: "O que cada modo decide sozinho" }).click();
   await expect(page.locator(".page table.tbl td", { hasText: "Push e acções destrutivas" })).toBeVisible();
   await expect(page.locator(".page table.tbl td", { hasText: "Co-Dev se confiança ≥ 80%; senão pergunta" })).toBeVisible();
 
