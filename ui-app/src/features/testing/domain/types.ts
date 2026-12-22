@@ -59,6 +59,8 @@ export interface Runner {
   available: boolean;
   /** porque não está disponível (a ferramenta não está instalada…) */
   reason: string;
+  /** porque não mede a cobertura; vazio quando mede (ausente: backend sem cobertura) */
+  coverageMissing?: string;
 }
 
 export type CaseStatus = "passed" | "failed" | "skipped";
@@ -76,7 +78,23 @@ export interface CaseResult {
 }
 
 /** O que correr (`testrun::Scope`): `changed` com `files` vazio = o que o git vê alterado. */
-export type TestScope = { kind: "all" } | { kind: "case"; name: string } | { kind: "changed"; files: string[] };
+export type TestScope = { kind: "all" } | { kind: "case"; name: string } | { kind: "changed"; files: string[] } | { kind: "coverage" };
+
+/** A cobertura de um ficheiro (`testrun::FileCoverage`): `missed` = as linhas (primeira, última) que nenhum teste correu. */
+export interface FileCoverage {
+  file: string;
+  covered: number;
+  total: number;
+  missed: Array<[number, number]>;
+}
+
+/** O que uma corrida cobriu (`testrun::Coverage`), os ficheiros menos cobertos primeiro. */
+export interface Coverage {
+  unit: "lines" | "statements";
+  covered: number;
+  total: number;
+  files: FileCoverage[];
+}
 
 /** Uma corrida de um runner (`testrun::TestRunReport`). */
 export interface TestRunReport {
@@ -90,6 +108,8 @@ export interface TestRunReport {
   output: string;
   /** o que a corrida não conseguiu fazer (timeout, nada a ver com os ficheiros alterados…) */
   note: string;
+  /** só numa corrida com cobertura cujo relatório se leu */
+  coverage?: Coverage | null;
 }
 
 /** Uma corrida guardada (`testhist::RunRow`); a lista vem da mais recente para a mais antiga. */

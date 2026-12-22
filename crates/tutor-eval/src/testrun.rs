@@ -28,6 +28,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::runner::{configure_cargo_env, run_guarded};
 
+mod coverage;
+pub use coverage::{Coverage, FileCoverage};
+
 /// Wall-clock cap for one run (the first build can be slow).
 pub const RUN_TIMEOUT: Duration = Duration::from_secs(600);
 /// Output kept with a run (the tail matters most: summaries and failures).
@@ -59,6 +62,8 @@ pub struct Runner {
     pub available: bool,
     /// Why it is unavailable (tool not installed…).
     pub reason: String,
+    /// Why it cannot measure coverage; empty when it can.
+    pub coverage_missing: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +105,8 @@ pub enum Scope {
     Changed {
         files: Vec<String>,
     },
+    /// Everything, measuring which lines the tests run (ADR-0018 G6).
+    Coverage,
 }
 
 /// A finished run.
@@ -118,6 +125,8 @@ pub struct TestRunReport {
     pub output: String,
     /// What the run could not do (timed out, nothing matched the changed files…).
     pub note: String,
+    /// Only in a `Scope::Coverage` run whose report could be read.
+    pub coverage: Option<Coverage>,
 }
 
 impl TestRunReport {
@@ -207,6 +216,11 @@ fn runner(
         available,
         reason: if available {
             String::new()
+        } else {
+            reason.into()
+        },
+        coverage_missing: if available {
+            coverage::missing(kind, dir)
         } else {
             reason.into()
         },
@@ -819,7 +833,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
             return rep;
         }
     }
-    let (prog, args): (String, Vec<String>) = match r.kind {
+    let (prog, mut args): (String, Vec<String>) = match r.kind {
         RunnerKind::Cargo => {
             let mut a = vec!["test".to_string(), "--no-fail-fast".into()];
             match scope {
@@ -845,7 +859,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                         a.extend(["-p".into(), p]);
                     }
                 }
-                Scope::All => {}
+                Scope::All | Scope::Coverage => {}
             }
             ("cargo".into(), a)
         }
@@ -867,7 +881,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                     }
                     a.extend(pk);
                 }
-                Scope::All => a.push("./...".into()),
+                Scope::All | Scope::Coverage => a.push("./...".into()),
             }
             ("go".into(), a)
         }
@@ -914,7 +928,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                         .iter()
                         .map(|f| f.replace(".ts", "").replace(".js", "")),
                 ),
-                Scope::All => {}
+                Scope::All | Scope::Coverage => {}
             }
             (
                 dir.join("node_modules/.bin/vitest").display().to_string(),
@@ -932,7 +946,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                     a.push("--findRelatedTests".into());
                     a.extend(rel_files.iter().cloned());
                 }
-                Scope::All => {}
+                Scope::All | Scope::Coverage => {}
             }
             (dir.join("node_modules/.bin/jest").display().to_string(), a)
         }
@@ -956,6 +970,10 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
             (prog, a)
         }
     };
+    let cover = matches!(scope, Scope::Coverage);
+    if cover {
+        coverage::instrument(r.kind, &mut args, scratch.path());
+    }
     let shown = format!(
         "{} {}",
         Path::new(&prog)
@@ -963,18 +981,18 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or(prog.clone()),
         args.iter()
-            .map(
-                |a| if a.starts_with("--junitxml=") || a.starts_with("--outputFile=") {
-                    a.split('=').next().unwrap_or("").to_string() + "=<report>"
-                } else {
-                    a.clone()
-                }
-            )
+            .map(|a| match a.find(&scratch.path().display().to_string()) {
+                Some(i) => format!("{}<report>", &a[..i]),
+                None => a.clone(),
+            })
             .collect::<Vec<_>>()
             .join(" ")
     );
     if !r.available {
         return fail(r, shown, r.reason.clone());
+    }
+    if cover && !r.coverage_missing.is_empty() {
+        return fail(r, shown, r.coverage_missing.clone());
     }
     // the JUnit reports of maven/gradle from an earlier run must not be read as this run's
     let junit_dir = match r.kind {
@@ -986,6 +1004,9 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
     let mut cmd = Command::new(&prog);
     cmd.args(&args).current_dir(&dir);
     base_env(&mut cmd, r.kind);
+    if cover {
+        coverage::env(&mut cmd, r.kind, scratch.path());
+    }
     let started = Instant::now();
     let res = run_guarded(cmd, scratch.path(), "testrun", RUN_TIMEOUT, None);
     let duration_ms = started.elapsed().as_millis() as u64;
@@ -1036,7 +1057,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
     };
     let exit_ok = o.status.is_some_and(|s| s.success());
     let failed = results.iter().any(|c| c.status == Status::Failed);
-    let note = if results.is_empty() {
+    let mut note = if results.is_empty() {
         if exit_ok {
             "the runner finished but reported no tests".into()
         } else {
@@ -1045,6 +1066,14 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
     } else {
         String::new()
     };
+    let mut measured = None;
+    if cover {
+        match coverage::read(r.kind, root, &dir, scratch.path()) {
+            Ok(c) => measured = Some(c),
+            Err(e) if note.is_empty() => note = e,
+            Err(_) => {}
+        }
+    }
     TestRunReport {
         runner: r.id.clone(),
         kind: r.kind,
@@ -1055,6 +1084,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
         results,
         output: clip(&combined, MAX_OUTPUT),
         note,
+        coverage: measured,
     }
 }
 
@@ -1081,6 +1111,7 @@ fn fail(r: &Runner, command: String, note: String) -> TestRunReport {
         results: vec![],
         output: String::new(),
         note,
+        coverage: None,
     }
 }
 

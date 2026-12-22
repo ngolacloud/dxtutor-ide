@@ -208,6 +208,8 @@ const ACTIONS: ActionTable = {
   /* A6 */
   "runner-all": { on: "click", run: (e) => { void runs.run(e.on, { kind: "all" }); } },
   "runner-changed": { on: "click", run: (e) => { void runs.run(e.on, { kind: "changed", files: [] }); } },
+  "runner-coverage": { on: "click", run: (e) => { void runs.run(e.on, { kind: "coverage" }); } },
+  "cov-open": { on: "click", run: (e) => { const i = e.on.indexOf("|"); L.openFile(e.on.slice(i + 1), +e.on.slice(0, i)); } },
   "case-select": { on: "click", run: (e) => runs.select(e.on) },
   "case-open": { on: "click", run: (e) => L.openFile(e.on, 1) },
   "case-run": { on: "click", run: (e) => { void runs.runCase(e.on); } },

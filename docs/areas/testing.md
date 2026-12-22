@@ -65,3 +65,16 @@ e o que falhou vê-se à primeira. É uma mudança VISUAL aprovada (o markup das
 - **2.ª volta (2026-12-22, pedido do dono: «estão muito feios»)**: o pane deixou de ter caixas dentro de caixas (o resumo, os
   runners e o histórico são secções à largura do pane, separadas por uma linha), as contagens são texto sem moldura e o nome do
   teste vem antes do módulo (`testName` em `ui/bits.ts`): num pane estreito corta-se o módulo, nunca o nome.
+
+## Cobertura (ADR-0018 G6)
+
+- **Um âmbito, não um comando novo:** `test_run` com `{kind:"coverage"}` corre a suite inteira com a ferramenta de cobertura do
+  runner (`tutor_eval::testrun::coverage`): `cargo llvm-cov`, `go test -coverprofile`, `coverage.py`, `@vitest/coverage-*`,
+  `jest --coverage`. O `c8` não entra: os runners de JS que a app conhece trazem a cobertura deles. Fica no histórico
+  como uma corrida «all».
+- **Nada se instala:** o `Runner.coverageMissing` diz o que falta e o botão fica apagado com esse texto. O `cargo llvm-cov` com `CI=1`
+  (que o `base_env` põe) descarregaria as ferramentas do LLVM sem perguntar: por isso o `CARGO_LLVM_COV_SETUP=no`.
+- **Os relatórios ficam na pasta temporária da corrida**, nunca no projecto. Lêem-se dois formatos: o lcov e o perfil do Go (que conta
+  instruções, não linhas: a `unit` di-lo).
+- **A última cobertura de cada runner fica à vista** (`RunsState.coverage`) quando se corre outra coisa; a hora diz de quando é.
+- Provado com o `go` real; o jest, o vitest e o `coverage.py` com substitutos nos testes; o `cargo llvm-cov` só pela documentação.

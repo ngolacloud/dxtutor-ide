@@ -11,7 +11,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
 - [Project](#project) — 18 acções
-- [Testes](#testes) — 2 acções
+- [Testes](#testes) — 3 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
 - [Protecção de dados — nenhum segredo sai da máquina](#proteccao-de-dados-nenhum-segredo-sai-da-maquina) — 5 acções
@@ -1840,6 +1840,7 @@ Os testes do projecto correm à vista, no separador «Tests» do painel inferior
 |---|---|
 | [Separador «Tests»: a corrida ao vivo](#separador-tests-a-corrida-ao-vivo) | painel inferior › «Tests» · paleta: «Tests: Run All (live)» · «Aceitar e testar» do painel Explain / Code review · o run_tests do Co-Dev |
 | [Pane «Testing»: o resumo e os filtros](#pane-testing-o-resumo-e-os-filtros) | barra de actividade › Testing |
+| [Medir a cobertura dos testes](#medir-a-cobertura-dos-testes) | barra de actividade › Testing › um runner › o botão das camadas |
 
 ### Separador «Tests»: a corrida ao vivo
 
@@ -1901,6 +1902,36 @@ No topo dos testes descobertos, um cartão de resumo diz o veredicto à primeira
 - O filtro não é guardado entre sessões.
 
 <sub>Cobre: `filter`</sub>
+
+### Medir a cobertura dos testes
+
+**Onde:** barra de actividade › Testing › um runner › o botão das camadas
+
+Corre todos os testes do runner e mostra que parte do código eles correram: a percentagem, quantas linhas (em Go, instruções) e os ficheiros, com os menos cobertos primeiro.
+
+**Como usar**
+
+1. No cartão do runner, carrega no terceiro botão. Os resultados dos testes aparecem como numa corrida normal e a cobertura fica por baixo.
+2. Clica num ficheiro para o abrir na primeira linha que nenhum teste corre; passa o rato por cima para ver as outras.
+
+**Fluxo (por dentro)**
+
+1. `test_run` com o âmbito `coverage`: o backend junta ao comando do runner o que a ferramenta de cobertura pede e lê o relatório dela (`tutor_eval::testrun::coverage`).
+2. Rust: `cargo llvm-cov`. Go: `go test -coverprofile`. Python: `coverage.py`. Vitest: `@vitest/coverage-v8` (ou `-istanbul`). Jest: a dele.
+3. O relatório fica numa pasta temporária; o projecto não ganha ficheiros.
+
+**Dicas**
+
+- Se o botão estiver apagado, passa o rato por cima: diz que ferramenta falta e como a instalar.
+- A cobertura fica à vista até à medição seguinte; a hora diz de quando é.
+
+**Limites**
+
+- O dxtutor não instala a ferramenta de cobertura.
+- Só contam os ficheiros que a ferramenta inclui: no Python, um ficheiro que nenhum teste importa só aparece se o `source` da configuração do coverage o disser.
+- Ainda não lê a cobertura do Maven e do Gradle, e as linhas por correr não ficam marcadas no editor.
+
+<sub>Cobre: `runner-coverage`, `cov-open`</sub>
 
 ---
 

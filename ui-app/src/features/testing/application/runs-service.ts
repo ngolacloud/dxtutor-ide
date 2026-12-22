@@ -11,7 +11,7 @@
    gravações que chegam durante uma corrida esperam por ela. */
 
 import { caseFilter, failureContext, flakyContext } from "../domain/runs";
-import type { CaseResult, Runner, TestHistory, TestRunReport, TestScope } from "../domain/types";
+import type { CaseResult, Coverage, Runner, TestHistory, TestRunReport, TestScope } from "../domain/types";
 import type { CodevPort, ResultsPort, RunnersPort, WorkspacePort } from "./ports";
 import { ptCopy, type RunsCopy } from "./messages";
 
@@ -22,7 +22,9 @@ export interface RunsState {
   loading: boolean;
   /** a última corrida de cada runner (correr um teste actualiza só esse resultado nela) */
   reports: Record<string, TestRunReport>;
-  /** o runner a correr e o quê («all», «changed» ou o nome do teste); null = nada */
+  /** a última cobertura medida de cada runner e quando: fica até à próxima medição */
+  coverage: Record<string, { at: number; cov: Coverage }>;
+  /** o runner a correr e o quê («all», «changed», «coverage» ou o nome do teste); null = nada */
   running: { runner: string; what: string } | null;
   errors: Record<string, string>;
   history: TestHistory | null;
@@ -53,7 +55,7 @@ export interface Runs {
   subscribe(fn: () => void): () => void;
 }
 
-const fresh = (root: string | null): RunsState => ({ root, runners: [], loaded: false, loading: false, reports: {}, running: null, errors: {}, history: null, selected: null, watch: false });
+const fresh = (root: string | null): RunsState => ({ root, runners: [], loaded: false, loading: false, reports: {}, coverage: {}, running: null, errors: {}, history: null, selected: null, watch: false });
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const split = (s: string): [string, string] => { const i = s.indexOf("|"); return i < 0 ? [s, ""] : [s.slice(0, i), s.slice(i + 1)]; };
 
@@ -132,8 +134,9 @@ export function makeRuns(deps: {
         const results = prev.results.map((c) => byId.get(c.id) ?? c).concat(rep.results.filter((c) => !prev.results.some((p) => p.id === c.id)));
         st.reports[id] = { ...prev, results };
       } else st.reports[id] = rep;
+      if (rep.coverage) st.coverage[id] = { at: Date.now(), cov: rep.coverage };
       deps.onReport?.(rep);
-      if (scope.kind === "all" && rep.ran && deps.results) {
+      if ((scope.kind === "all" || scope.kind === "coverage") && rep.ran && deps.results) {
         const n = (s: string) => rep.results.filter((c) => c.status === s).length;
         void deps.results.record(root, { runner: rep.runner, command: rep.command, passed: n("passed"), failed: n("failed"), ignored: n("skipped") }).catch(() => undefined);
       }

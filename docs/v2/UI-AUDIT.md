@@ -243,7 +243,7 @@ provável de um teste instável. Vive na feature `features/testing/` (PR #6, ADR
 `application/runs-service.ts` (uma corrida de cada vez, também contra as da descoberta), `ui/runs-view.ts`,
 `styles.css`; a lista sintáctica (`list_tests`) fica por baixo como «Tests in the code» e acende-se com os
 resultados dos runners. Sem runners (ou com um backend sem os comandos), o pane fica exactamente como antes. Por fazer: TEST-02 (registo de comandos e snapshots dos artefactos do Playwright/Cypress),
-cobertura (`cargo llvm-cov`/`c8`/`coverage.py`/`go test -cover`) e latências (`criterion`/`k6`/`-bench`) do
+a cobertura do Maven e do Gradle (a dos outros runners está feita: ADR-0018 G6) e latências (`criterion`/`k6`/`-bench`) do
 TEST-03, `cargo nextest`, `odoo --test-tags`, tags, e o watch pelo watcher de ficheiros do backend (hoje é pelas
 gravações do editor).
 

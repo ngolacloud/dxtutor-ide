@@ -43,6 +43,13 @@ export function caseFilter(kind: RunnerKind, c: CaseResult): string | null {
   }
 }
 
+/** A percentagem coberta, por defeito: 100% só quando nada ficou por correr. */
+export const coveredPct = (c: { covered: number; total: number }): number => (c.total ? Math.floor((c.covered / c.total) * 100) : 0);
+
+/** «12-15, 20» — as linhas por correr, até `max` intervalos. */
+export const missedText = (m: Array<[number, number]>, max = 6): string =>
+  m.slice(0, max).map(([a, b]) => (a === b ? String(a) : `${a}-${b}`)).join(", ") + (m.length > max ? "…" : "");
+
 /** The results by suite, failures first (then the suite name). */
 export function groupBySuite(results: CaseResult[]): Array<{ suite: string; cases: CaseResult[]; failed: number }> {
   const m = new Map<string, CaseResult[]>();

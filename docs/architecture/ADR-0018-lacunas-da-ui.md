@@ -26,7 +26,7 @@ que falta. As regras vivem no Rust; a UI nunca compõe um comando que corre.
 | G3 | Commit Graph: procurar e filtrar; arrastar um ramo para merge ou rebase, com a aprovação do costume (SCM-03). Medir primeiro o que o `scm/graph-screen.ts` já faz | por fazer |
 | G4 | `git bisect` assistido, com o comando de teste do projecto | por fazer |
 | G5 | Project: a sprint na barra de estado, as vistas Daily e Team & pairs, o planning poker (PROJ-05, PROJ-06) | por fazer |
-| G6 | Cobertura dos testes: `cargo llvm-cov`, `c8`, `coverage.py`, `go test -cover` (TEST-03) | por fazer |
+| G6 | Cobertura dos testes: `cargo llvm-cov`, `c8`, `coverage.py`, `go test -cover` (TEST-03) | em PR (`feat/g6-coverage`); tutor-eval 413/413 com o `go` real e substitutos do jest, vitest e coverage.py; ui:test 2408/2408 sem diff de golden; e2e `testing` alargado (corre no CI) e o ecrã visto num browser; passo `testRuns` do auto-teste escrito e por correr. O `c8` não entra: os runners de JS trazem a cobertura deles |
 | G7 | Testes: `cargo nextest`, etiquetas, os artefactos do Playwright, e a repetição pelo vigia de ficheiros do backend (TEST-02) | por fazer |
 | G8 | Latências dos benchmarks: `criterion`, `go test -bench`, `k6` | por fazer |
 | G9 | Visualizador: a linha temporal das threads, o heap real, o bytecode da JVM, os tokens ligados às linhas (VIZ-03, VIZ-04) | por fazer |
@@ -39,7 +39,9 @@ As secções «Por fazer» do `UI-AUDIT.md` vazias ou com a razão escrita.
 
 ## Validação ao vivo
 
-Só a G10 e a G11 precisam de máquina ou de conta.
+A G10 e a G11 precisam de máquina ou de conta.
+
+- [ ] G6 com as ferramentas reais que não estão instaladas: `cargo llvm-cov`, `coverage.py` e `@vitest/coverage-v8`.
 
 ## Riscos
 
