@@ -48,7 +48,7 @@ export interface Counts {
    Espelham `tutor_eval::testrun` (`test_runners`, `test_run`) e `tutor_board::project::testhist`
    (`test_history`), serde camelCase. */
 
-export type RunnerKind = "cargo" | "go" | "pytest" | "unittest" | "vitest" | "jest" | "maven" | "gradle";
+export type RunnerKind = "cargo" | "go" | "pytest" | "unittest" | "vitest" | "jest" | "maven" | "gradle" | "k6";
 
 /** Um runner que o projecto tem de facto (`testrun::Runner`); `id` = `<kind>:<pasta>`. */
 export interface Runner {
@@ -61,6 +61,10 @@ export interface Runner {
   reason: string;
   /** porque não mede a cobertura; vazio quando mede (ausente: backend sem cobertura) */
   coverageMissing?: string;
+  /** tem benchmarks (`test_run` com `bench`) */
+  benches?: boolean;
+  /** os endereços que um script do k6 põe sob carga */
+  addresses?: string[];
 }
 
 export type CaseStatus = "passed" | "failed" | "skipped";
@@ -78,7 +82,20 @@ export interface CaseResult {
 }
 
 /** O que correr (`testrun::Scope`): `changed` com `files` vazio = o que o git vê alterado. */
-export type TestScope = { kind: "all" } | { kind: "case"; name: string } | { kind: "changed"; files: string[] } | { kind: "coverage" };
+export type TestScope = { kind: "all" } | { kind: "case"; name: string } | { kind: "changed"; files: string[] } | { kind: "coverage" } | { kind: "bench" };
+
+/** Um benchmark medido (`testrun::Bench`): tempos em nanossegundos; `change` = % contra a corrida anterior, pela ferramenta. */
+export interface Bench {
+  name: string;
+  suite: string;
+  ns: number;
+  low: number | null;
+  high: number | null;
+  p95: number | null;
+  bytes: number | null;
+  allocs: number | null;
+  change: number | null;
+}
 
 /** A cobertura de um ficheiro (`testrun::FileCoverage`): `missed` = as linhas (primeira, última) que nenhum teste correu. */
 export interface FileCoverage {
@@ -110,6 +127,8 @@ export interface TestRunReport {
   note: string;
   /** só numa corrida com cobertura cujo relatório se leu */
   coverage?: Coverage | null;
+  /** só numa corrida de benchmarks */
+  benches?: Bench[];
 }
 
 /** Uma corrida guardada (`testhist::RunRow`); a lista vem da mais recente para a mais antiga. */

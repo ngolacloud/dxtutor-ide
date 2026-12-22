@@ -818,6 +818,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
       const toml = ROOT + "probe_crate/Cargo.toml", lib = ROOT + "probe_crate/src/lib.rs";
       writeFile(toml, "[package]\nname = \"probe_crate\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n");
+      const k6 = ROOT + "probe_load.js";
+      writeFile(k6, "import http from 'k6/http';\nexport default function () { http.get('http://localhost:9/x'); }\n");
       writeFile(lib, "#[cfg(test)]\nmod tests {\n    #[test]\n    fn probe_ok() {}\n    #[test]\n    fn probe_bad() { assert_eq!(1, 2, \"probe\"); }\n}\n");
       flushSave(); await idle();
       const el = () => document.getElementById("pane-test");
@@ -840,9 +842,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         let coverage: boolean | string = cov?.disabled ? /cargo-llvm-cov/.test(cov.title) && "not installed" : false;
         if (cov && !cov.disabled) { cov.click(); coverage = await wait(() => !!q(".tr-cov-row"), 120000); }
         if (!coverage) throw new Error("coverage: " + (cov ? cov.title : "no button"));
+        // ADR-0018 G8: a k6 script is a runner that only offers the load test (or says k6 is missing); it is not run here
+        const load = [...(el()?.querySelectorAll(".tr-runner") || [])].find(r => (r.textContent || "").includes("probe_load.js"));
+        const loadBtns = [...(load?.querySelectorAll<HTMLElement>(".tr-btns button") || [])].map(b => b.dataset.action);
+        if (!load || !(loadBtns.length ? loadBtns.join() === "runner-bench" : /k6 is not installed/.test(load.textContent || ""))) throw new Error("k6: " + (load ? load.textContent : "not listed"));
         return { detected, ran, ok, bad, single: single && !!one, kept, coverage };
       } finally {
-        delete FS[toml]; delete FS[lib]; flushSave(); await idle();
+        delete FS[toml]; delete FS[lib]; delete FS[k6]; flushSave(); await idle();
       }
     });
     // A5: the Project store through the real Tauri commands and SQLite — create, move one

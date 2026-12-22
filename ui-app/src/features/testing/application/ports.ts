@@ -36,6 +36,12 @@ export interface CodevPort {
   ask(r: { intent: "explain" | "fix" | "change"; text: string; context: AskContext[]; send?: boolean }): void;
 }
 
+/** ADR-0018 G8: um teste de carga manda tráfego para os endereços do script — a pessoa aprova-o e fica auditado. */
+export interface LoadPort {
+  approve(r: { title: string; command: string; scope?: string; list?: { heading: string; items: string[]; note?: string } }): Promise<{ approved: boolean; reason: string; decidedAt: number }>;
+  record(root: string, e: { action: string; command: string; scope: string; approved: boolean; outcome?: "sent"; decidedAt: number }): Promise<unknown>;
+}
+
 /** r23 F3 (UI-SCM-09): the results of a whole-suite run, kept on the folder's current commit (the commit's lifecycle). */
 export interface ResultsPort {
   record(root: string, run: { runner: string; command: string; passed: number; failed: number; ignored: number }): Promise<unknown>;

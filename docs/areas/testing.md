@@ -78,3 +78,15 @@ e o que falhou vê-se à primeira. É uma mudança VISUAL aprovada (o markup das
   instruções, não linhas: a `unit` di-lo).
 - **A última cobertura de cada runner fica à vista** (`RunsState.coverage`) quando se corre outra coisa; a hora diz de quando é.
 - Provado com o `go` real; o jest, o vitest e o `coverage.py` com substitutos nos testes; o `cargo llvm-cov` só pela documentação.
+
+## Benchmarks e testes de carga (ADR-0018 G8)
+
+- **Outro âmbito do `test_run`:** `{kind:"bench"}` (`tutor_eval::testrun::bench`). Lê o `estimates.json` do criterion (a pasta `target` vem do
+  `cargo metadata`, e só conta o que esta corrida escreveu), as linhas `Benchmark…` do Go e o resumo exportado do k6. Não vai
+  para o histórico dos testes.
+- **Um script do k6 é um runner próprio** (`k6:<ficheiro>`) que só aceita este âmbito: o backend recusa os outros, e o
+  «correr todos» e o «Watch» saltam-no. Manda carga para os endereços do script: pede aprovação com eles à vista e audita (`k6.run`);
+  sem auditoria não corre.
+- **A comparação:** a do criterion é dele (`change/estimates.json`); a do Go e do k6 é com a corrida anterior em memória
+  (`RunsState.benches`). Abaixo de 5% (`BENCH_NOISE`) não se pinta.
+- Provado com o `go` real e com o criterion 0.5 real (`-- --ignored real_criterion`, compila-o do registo local); o k6 só pela documentação.

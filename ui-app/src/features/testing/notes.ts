@@ -80,5 +80,27 @@ export const TESTING_NOTES: FeatureNotes = {
       ],
       covers: ["runner-coverage", "cov-open"],
     },
+    {
+      title: "Correr os benchmarks e os testes de carga",
+      where: ["barra de actividade › Testing › um runner com benchmarks › o botão do pulso", "barra de actividade › Testing › um script do k6"],
+      what: "Mostra quanto demora cada benchmark (criterion em Rust, `go test -bench` em Go) e quanto mudou contra a corrida anterior. Um script do k6 aparece como um runner próprio e mostra o tempo médio dos pedidos e o p95.",
+      howTo: [
+        "O botão só aparece num runner que tem benchmarks. Carrega nele e espera: os benchmarks repetem-se de propósito.",
+        "Num script do k6, lê os endereços no diálogo antes de aprovar: o teste manda-lhes carga a sério.",
+      ],
+      flow: [
+        "`test_run` com o âmbito `bench` (`tutor_eval::testrun::bench`): `cargo bench --workspace --bench '*'`, `go test -run ^$ -bench . -benchmem ./...` ou `k6 run`.",
+        "Lê os ficheiros `estimates.json` do criterion, as linhas `Benchmark…` do Go e o resumo exportado do k6.",
+        "O k6 pede aprovação com o comando exacto e fica no registo de auditoria (`k6.run`), aprovado ou recusado.",
+      ],
+      tips: ["Uma diferença abaixo de 5% não se pinta: costuma ser ruído. Fecha o que estiver a ocupar a máquina antes de comparar."],
+      limits: [
+        "A comparação do Go e do k6 é com a corrida anterior desde que a pasta foi aberta; o criterion guarda a dele no disco.",
+        "Em Rust só se lêem os benchmarks do criterion.",
+        "«Watch» e «correr todos» nunca correm um teste de carga.",
+        "Uma corrida pára aos 30 minutos.",
+      ],
+      covers: ["runner-bench"],
+    },
   ],
 };
