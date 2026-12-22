@@ -841,6 +841,26 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (out.component !== "orders-api" || !out.inPrompt || out.moved !== "progress" || out.refused !== "step" || out.overridable !== true || !out.activity.includes("moved") || out.usageTurns !== 0 || out.changeSets !== 0 || !out.template) throw new Error("project store: " + JSON.stringify(out));
       return out;
     });
+    // ADR-0014 P5: the Project goes to .dxtutor/board.json and comes back equal, through the real commands: an issue
+    // made after the export is what the import takes away, and the copy that is kept is said
+    await step("projectBoardFile", async () => {
+      const pc = projectClient();
+      const root = R.root as string;
+      const none = await pc.importPreview(root);
+      const a = (await pc.apply(root, { op: "create_issue", title: "selftest exported" })) as { issues: Array<{ key: string; title: string }> };
+      const exported = (await pc.exportBoard(root)) as { path: string; issues: number };
+      const same = (await pc.importPreview(root)) as { same: boolean; hash: string };
+      const b = (await pc.apply(root, { op: "create_issue", title: "selftest only here" })) as { issues: Array<{ key: string; title: string }> };
+      const lost = b.issues.find((i) => i.title === "selftest only here")!.key;
+      const seen = (await pc.importPreview(root)) as { removed: string[]; hash: string };
+      let stale = "";
+      try { await pc.importBoard(root, "0000"); } catch (e) { stale = (e as { code?: string }).code ?? ""; }
+      const back = (await pc.importBoard(root, seen.hash)) as { project: { issues: Array<{ key: string; title: string }> }; backup: string | null };
+      const out = { none: none === null, path: exported.path, issues: exported.issues, same: same.same, removed: seen.removed, stale, back: back.project.issues.map((i) => i.title), backup: !!back.backup };
+      for (const i of a.issues) if (i.title === "selftest exported") await pc.apply(root, { op: "delete_issue", key: i.key });
+      if (!out.none || out.path !== ".dxtutor/board.json" || out.issues !== a.issues.length || !out.same || out.removed.join() !== lost || out.stale !== "stale" || out.back.length !== a.issues.length || !out.back.includes("selftest exported") || !out.backup) throw new Error("board file: " + JSON.stringify(out));
+      return out;
+    });
     // ADR-0014 P2: a commit the app makes on an issue's branch is linked to it by the branch's name (the subject cites
     // nothing); a folder without a Project gets nothing (`null`). Through the real commit of the pane and the real command.
     await step("projectLinkHead", async () => {

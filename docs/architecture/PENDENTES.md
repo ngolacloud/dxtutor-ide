@@ -15,7 +15,6 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 | 4 | P4b | [0014](ADR-0014-project-backlog-colaboracao.md) | O quadro Tasks passa a vista sobre o Project e sai o `tasks.sqlite3` | `grep -n board_load src-tauri/src/lib.rs` responde |
 | 5 | B5a, B5c | 0012 | Partir o `lsp.rs` (3361 linhas) e o `codev_review.rs` (1848) | `wc -l` acima de 1500 |
 | 6 | B5b | 0012 | Partir o `board.rs` (2369), depois da P4b, que lhe tira código | idem |
-| 7 | P5 | 0014 | Exportar e importar o Project em `.dxtutor/board.json` | não há comando de exportação na `IPC-MATRIX.md` |
 | 8 | P6, P7 | 0014 | Comentários do Co-Dev nas linhas do diff de um PR; `ltAsk`/`agentStory` e os limites I8 | a linha do ADR |
 | 9 | O5 | [0015](ADR-0015-platform-sre.md) | Terragrunt no pipeline de IaC (com um `terragrunt` falso nos testes) | `git grep -il terragrunt crates` vazio |
 | 10 | G1 → G9 | [0018](ADR-0018-lacunas-da-ui.md) | As funcionalidades que o levantamento da UI deixou por fazer | a linha do ADR |

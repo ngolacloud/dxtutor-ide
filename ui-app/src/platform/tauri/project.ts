@@ -47,6 +47,13 @@ export const projectClient = (inv: Invoker = invoke) => ({
    *  `{project, created, existing, sprints, ready, done, notReady}`. */
   createFromBacklog: (root: string, hash: string, plan: unknown, ready: boolean, lang: string, draftRoot: string | null = null, done = false): Promise<unknown> =>
     inv<unknown>("project_create_from_backlog", { root, hash, plan, ready, lang, draftRoot, done }),
+  /** ADR-0014 P5: writes the Project to `.dxtutor/board.json` (audited; the secrets masked): `{path, issues, masked}`. */
+  exportBoard: (root: string, workspace: string | null = null): Promise<unknown> => inv<unknown>("project_export", { root, workspace }),
+  /** What importing that file would change, with its version (`hash`); `null` without a file. Writes nothing. */
+  importPreview: (root: string): Promise<unknown> => inv<unknown>("project_import_preview", { root }),
+  /** Replaces the Project by the file, if it is still the version `hash` (audited; what was here is kept in a copy):
+   *  `{project, backup}`. */
+  importBoard: (root: string, hash: string, workspace: string | null = null): Promise<unknown> => inv<unknown>("project_import", { root, hash, workspace }),
 });
 
 /** `backlog://proposal` — a backlog session's tool (`backlog_propose`/`project_propose`) proposed something:

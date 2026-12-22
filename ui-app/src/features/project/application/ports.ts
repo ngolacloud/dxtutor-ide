@@ -32,6 +32,10 @@ export interface ProjectGateway {
   /** `/project`: creates the Project from `.dxtutor/backlog.json` and the plan Co-Dev proposed
    *  (`project_create_from_backlog`; the file must still be the one the plan was made from — `hash`). */
   createFromBacklog?(root: string, hash: string, plan: unknown, ready: boolean, lang: string, draftRoot?: string | null, done?: boolean): Promise<unknown>;
+  /** ADR-0014 P5: the Project in `.dxtutor/board.json` (`project_export`, `project_import_preview`, `project_import`). */
+  exportBoard?(root: string): Promise<unknown>;
+  importPreview?(root: string): Promise<unknown>;
+  importBoard?(root: string, hash: string): Promise<unknown>;
 }
 
 export interface Workspace {
@@ -101,7 +105,7 @@ export interface Notifier {
 
 /** The shared approval dialog (`app/approval.ts`), by its shape: the human confirms the exact action. */
 export interface HumanPort {
-  approve(req: { title: string; command: string; scope?: string; list?: { heading: string; items: string[]; note?: string } }): Promise<{ approved: boolean }>;
+  approve(req: { title: string; command: string; scope?: string; destructive?: boolean; list?: { heading: string; items: string[]; note?: string } }): Promise<{ approved: boolean }>;
 }
 
 export interface ProjectDeps {

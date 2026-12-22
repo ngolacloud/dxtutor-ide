@@ -122,3 +122,14 @@ um com gravidade, código, parâmetros e chaves, ou um `Withheld` com o que falt
 cada código em `ui/reports-messages.ts` (en + ptAO) e desenha-os em `ui/reports-view.ts`; uma chave abre a issue
 (`pj-open`). Testes: `cargo test -p tutor-board` (`insights::`, `tests::sprint_scope_…`, `the_burndown_…`,
 `velocity_…`, `a_sprint_started_before_…`, `schema::tests`) e `tests/project.reports.test.ts`.
+
+## O Project num ficheiro: `.dxtutor/board.json` (ADR-0014 P5)
+
+- `tutor_board::project::portable` lê as colunas das tabelas pelo esquema: uma coluna nova vai sozinha; uma TABELA nova tem
+  de entrar em `TABLES` (vai no ficheiro) ou em `LOCAL_TABLES` (fica nesta máquina), senão um teste falha. Uma coluna
+  com JSON entra no `JSON_COLUMNS`.
+- O ficheiro não é de confiança: o `parse` verifica-o inteiro antes de tocar em nada, e o que ele decide (verificações
+  obrigatórias, porta guiada, aprovações funcionais) aparece no diálogo. Um campo novo com esse peso entra no `ImportPreview`.
+- Importar SUBSTITUI o Project numa transacção e só na versão que a pessoa viu; o de agora fica em `board-backups/`, na
+  pasta de dados. O `board_file.rs` mascara os segredos à saída e nunca segue uma ligação para fora da pasta.
+- Testes: `portable_tests.rs`, `board_file::tests`, `tests/project.board-file.test.ts`, passo `projectBoardFile` do auto-teste.

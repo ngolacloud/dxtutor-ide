@@ -23,6 +23,7 @@ export function parsePrompt(v: unknown): IssuePrompt | null {
     template: typeof o.template === "string" ? o.template : "",
   };
 }
+import { BOARD_FILE, parseBoardFile, parseExported, parseImported, some } from "../domain/board-file";
 import { parseBacklogCreated, type BacklogCreated, type BacklogCreateRequest } from "../domain/backlog";
 import { branchName, startWipRefusal, viewsFor, type Filters, type QuickFilter, type Swim, type View } from "../domain/board";
 import { ptCopy } from "./messages";
@@ -471,6 +472,71 @@ export function makeProjectService(deps: ProjectDeps) {
       } catch (e: unknown) {
         deps.notify.toast(parseError(e).message);
         return null;
+      }
+    },
+    /** ADR-0014 P5: writes the Project to `.dxtutor/board.json`, after the person saw what goes and what it replaces. */
+    async exportBoard(): Promise<boolean> {
+      const r = root();
+      const g = deps.gateway;
+      if (!r || !g.available() || !g.exportBoard || !g.importPreview || !deps.human) return deps.notify.toast(copy("boardDesktop")), false;
+      const items = [copy("boardExportWhat"), copy("boardExportSecrets")];
+      try {
+        const there = parseBoardFile(await g.importPreview(r));
+        if (there) items.push(copy("boardExportReplaces"));
+        if (there?.added.length) items.push(copy("boardExportLoses", { keys: some(there.added, (n) => copy("boardMore", { n })) }));
+      } catch (e: unknown) {
+        items.push(copy("boardExportBad", { error: parseError(e).message }));
+      }
+      const d = await deps.human.approve({ title: copy("boardExportTitle"), command: `project_export ${BOARD_FILE}`, scope: r, list: { heading: copy("boardExportHeading"), items } });
+      if (!d.approved) return false;
+      try {
+        const o = parseExported(await g.exportBoard(r));
+        if (!o) throw new Error(copy("backlogBad"));
+        deps.notify.toast(copy(o.masked ? "boardExportedMasked" : "boardExported", { issues: o.issues, masked: o.masked }));
+        return true;
+      } catch (e: unknown) {
+        deps.notify.toast(parseError(e).message);
+        return false;
+      }
+    },
+    /** Replaces the Project by `.dxtutor/board.json`: the dialog says what is new, what is lost and what the file
+     *  decides (checks, guided gate, approvals), and only the version it was read from is imported. */
+    async importBoard(): Promise<boolean> {
+      const r = root();
+      const g = deps.gateway;
+      if (!r || !g.available() || !g.importPreview || !g.importBoard || !deps.human) return deps.notify.toast(copy("boardDesktop")), false;
+      try {
+        const f = parseBoardFile(await g.importPreview(r));
+        if (!f) return deps.notify.toast(copy("boardNoFile")), false;
+        if (f.same) return deps.notify.toast(copy("boardSame")), false;
+        const keys = (k: string[]) => ({ n: k.length, keys: some(k, (n) => copy("boardMore", { n })) });
+        const items = [
+          ...(f.removed.length ? [copy("boardImportRemoved", keys(f.removed))] : []),
+          ...(f.guidedOff ? [copy("boardImportGuided")] : []),
+          ...(f.checks ? (f.checks.length ? f.checks.map((c) => copy("boardImportCheck", { name: c.name, command: c.command })) : [copy("boardImportNoChecks")]) : []),
+          ...f.approvals.map((who) => copy("boardImportApproval", { who })),
+          ...(f.added.length ? [copy("boardImportAdded", keys(f.added))] : []),
+          ...(f.changed.length ? [copy("boardImportChanged", keys(f.changed))] : []),
+          ...(f.settingsChanged ? [copy("boardImportSettings")] : []),
+          ...(f.planningChanged ? [copy("boardImportPlanning")] : []),
+        ];
+        const d = await deps.human.approve({
+          title: copy("boardImportTitle", { issues: f.issues, sprints: f.sprints }),
+          command: `project_import ${BOARD_FILE} · ${f.hash}`,
+          scope: r,
+          destructive: true,
+          list: { heading: copy("boardImportHeading"), items, note: copy("boardImportNote") },
+        });
+        if (!d.approved) return false;
+        const o = parseImported(await g.importBoard(r, f.hash));
+        if (!o) throw new Error(copy("backlogBad"));
+        // another folder may have been opened while the dialog was up
+        if (root() === r) set({ status: "ready", project: o.project, error: null, selected: null });
+        deps.notify.toast(o.backup ? copy("boardImportedCopy", { backup: o.backup }) : copy("boardImported"));
+        return true;
+      } catch (e: unknown) {
+        deps.notify.toast(parseError(e).message);
+        return false;
       }
     },
     /** Hands the issue to Co-Dev (the agent's changes are recorded as its change sets). With the
