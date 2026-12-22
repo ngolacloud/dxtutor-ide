@@ -2913,6 +2913,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       codevEngine.toggleAcp(true);
       localStorage.setItem("dx2.codevEngine", "gemini-cli");
       codevEngine.agentReset();
+      // the pane keeps the lines of the conversations before this one
+      const sums = () => [...document.querySelectorAll("#ag-msgs .td-sum")].map((x) => x.textContent ?? "");
+      const sums0 = sums().length;
       const turn = codevEngine.chat("SHELLWRITE muda o shell.txt");
       await wait(() => !!document.querySelector("#approval #appr-ok"), 10000);
       (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
@@ -2926,6 +2929,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const ended = await Promise.race([turn.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20000))]);
       const after = await cat(`${root}/shell.txt`);
       const msgs = document.getElementById("ag-msgs")?.textContent ?? "";
+      /* A2e: what the turn changed, at the end of its reply, and the file's diff beside the editor */
+      const sum = sums().slice(sums0);
+      [...document.querySelectorAll<HTMLElement>("#ag-msgs .td-open")].pop()?.click();
+      await wait(() => !!document.querySelector("#td-side .td-patch, #td-side .td-err"), 10000);
+      const side = document.getElementById("td-side");
+      const turnDiff = {
+        sum, sub: side?.querySelector(".td-sub")?.textContent ?? "", files: [...(side?.querySelectorAll(".td-file") ?? [])].map((x) => x.textContent ?? ""),
+        added: [...(side?.querySelectorAll(".td-r-add .td-code") ?? [])].map((x) => x.textContent ?? ""),
+      };
+      side?.querySelector<HTMLElement>(".td-x")?.click();
       /* the next prompt: the agent hears what dxtutor did, before the person's words */
       const turn2 = codevEngine.chat("e agora?");
       const ended2 = await Promise.race([turn2.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20000))]);
@@ -2934,7 +2947,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const decided = await projectClient().audit(root, null) as Array<{ tool: string | null; call: string | null; path: string | null; outcome: string | null; command: string | null }>;
       const reviewRow = decided.filter((r) => r.tool === "acp" && r.call === "hunks.review" && r.path === "shell.txt").map((r) => `${r.outcome}: ${r.command}`).pop() ?? null;
       out = {
-        asked, inReview, before, after, ended, ended2, reviewRow,
+        asked, inReview, before, after, ended, ended2, reviewRow, turnDiff, sumsAfter: sums().length - sums0,
         said: /shell\.txt: (it was put back|foi reposto)/.test(msgs),
         next: next.slice(0, 300), noted: next.startsWith("[dxtutor] Your shell command") && next.includes("- shell.txt: every block accepted") && next.endsWith("e agora?"),
       };
@@ -2945,6 +2958,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await sh("sh", ["-c", `rm -f '${root}/shell.txt' '${fakeDir}/prompt.json' '${fakeDir}/prompt2.json'`]);
       await R.open!(root);
     }
+    const td = out.turnDiff as { sum: string[]; sub: string; files: string[]; added: string[] };
+    // one line, for the turn that changed a file; the one after it changed none
+    if (td.sum.length !== 1 || !/\+1 −0/.test(td.sum[0]) || !/turn 1|turno 1/.test(td.sub) || td.files.join() !== "Ashell.txt+1−0" || td.added.join() !== "written by the shell" || out.sumsAfter !== 1)
+      throw new Error("acpShell turn diff: " + JSON.stringify(out));
     if (!out.asked || !out.inReview || out.before !== "" || out.after !== "written by the shell\n" || !out.ended || !out.ended2
       || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected" || !out.said || !out.noted)
       throw new Error("acpShell: " + JSON.stringify(out));

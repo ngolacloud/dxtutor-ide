@@ -351,5 +351,33 @@ título mostrava os menus duas vezes.
   1650×1040: as quatro colunas encostam-se sem se sobrepor e nada do editor passa para o Co-Dev), e a app real no
   macOS a 1440×900 e 1022×699 (boas-vindas, ficheiro aberto, Explain, Run and Debug). Nenhum golden mudou: a
   mudança é CSS, a moldura e o `buildMenubar` (os goldens não os desenham).
-- Em fila: os menus da app na barra de menus do macOS (hoje lá está o menu por omissão do Tauri — Edit dá o copiar e
-  colar nativos — e os nossos ficam na barra da janela).
+
+## Os menus da app na barra de menus do macOS (2026-12-22)
+
+No macOS os menus vivem na barra do sistema. `features/native-menus.ts` traduz o MESMO `MENUS` que a barra da janela
+desenha num menu nativo e entrega-o ao `platform/tauri/native-menu.ts` (o `Menu` do `@tauri-apps/api/menu`, carregado
+só lá e só no macOS; a permissão é a `core:menu:default`, dentro do `core:default`). Quando fica posto, o `body` ganha
+`native-menus` e a barra da janela sai. No browser, no Linux e no Windows nada muda.
+
+- **O plano é puro** (`planNativeMenus`, `tests/native-menus.test.ts`): o menu da app primeiro (Acerca, Serviços,
+  Ocultar, Ocultar outras, Mostrar tudo, Sair), depois os nossos pela ordem, o Window do sistema (Minimizar, Zoom, Ecrã
+  inteiro, Fechar) antes do Help. O Edit leva no fim Cortar/Copiar/Colar/Seleccionar tudo DO SISTEMA: sem eles o ⌘C/⌘V
+  não chegam aos campos do WKWebView; um item nosso do Edit com a tecla de um deles (o «Select all», Ctrl+A) sai, para
+  não aparecer duas vezes. Os textos passam pelo motor de tradução (`trText`), como a barra da janela.
+- **Reconstrói-se** sempre que a barra da janela se redesenha (o `buildMenubar` chama `scheduleNativeMenus`), com 80 ms
+  de pausa (o arranque redesenha-a meia dúzia de vezes); o menu anterior é libertado.
+- **Os vistos e as listas seguem o estado.** A barra do macOS não pergunta à app ao abrir um menu, e o ⌘B só muda o
+  `--side-w` no estilo do body. Por isso o plano refaz-se quando mudam o `style`/`class` do body (as larguras da shell, as
+  `lay-*`) ou os stores, pelo bus (`agent:mode`, `layout:theme`, `workspace:changed`, `editor:tab`, `editor:tab-closed`), e o
+  menu só se troca quando a `planSignature` (textos, teclas, vistos) mudou. Um item com `on` cujo estado não passe por aqui
+  precisa do seu evento no `watchState`. `tests/native-menus.ticks.test.ts`.
+- **GOTCHA-visto-do-sistema:** o macOS troca sozinho o visto do item clicado (o `Toggle` do muda): escolher outro modo
+  deixava dois com visto, e escolher o actual tirava-lho. Depois de um clique num item com visto, o menu repõe-se sempre.
+- **GOTCHA-mesmo-texto:** dois planos podem ver-se iguais e apontar para sítios diferentes (o «main.rs» de outro projecto no
+  Open recent). Os itens nativos chamam a acção por uma tabela que se renova mesmo quando o menu não se troca.
+- **Teclas:** `Ctrl+X` passa a `CmdOrCtrl+X` (⌘ no menu); um acorde («Ctrl+K V») não existe num menu nativo e fica sem
+  tecla; ⌘A/⌘C/⌘V/⌘X são dos itens do sistema. O WKWebView dá a tecla primeiro à página, e os atalhos tratam ⌘ como Ctrl
+  e fazem `preventDefault` — o item do menu só corre com a tecla que a página não quis (nunca as duas vezes). Visto na
+  app real (2026-12-22): ⌘B alterna a barra lateral UMA vez (o item «Sidebar» tem ⌘B), ⌘⇧P abre a paleta, e o
+  View → Command palette… da barra do macOS abre-a.
+- GOTCHA: o «Barra de menus» do «Customize Layout» não muda nada no macOS (a barra da janela já não está lá).

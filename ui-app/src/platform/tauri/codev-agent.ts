@@ -138,6 +138,11 @@ export const rewindAgent = (sessionId: string, checkpoint: number, conversation 
 /** Phase 3: one file of a turn's diff — `FileDiff` (the patch and both versions). */
 export const agentTurnFile = (sessionId: string, checkpoint: number, tree: string, path: string): Promise<unknown> =>
   invoke<unknown>("codev_agent_turn_file", { sessionId, checkpoint, tree, path });
+/** ADR-0010 A2e: what the ACP turn that just ended changed — `TurnDiff`, or `null` (given once). */
+export const acpTurnDiff = (run: string): Promise<unknown> => invoke<unknown>("agents_acp_turn_diff", { run });
+/** ADR-0010 A2e: one file of an ACP turn's diff — `FileDiff`. */
+export const acpTurnFile = (run: string, checkpoint: number, tree: string, path: string): Promise<unknown> =>
+  invoke<unknown>("agents_acp_turn_file", { run, checkpoint, tree, path });
 
 /** As regras de permissões do projecto e do utilizador — `PermissionsView`. */
 export const agentPermissions = (root: string): Promise<unknown> => invoke<unknown>("codev_agent_permissions", { root });
