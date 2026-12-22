@@ -54,3 +54,10 @@ it("acção por função, por nome no window e sem acção (toast); submenus abr
   (pop3.querySelector(".mi") as HTMLElement).click();
   expect(w.__acaoMenuTeste).toHaveBeenCalledTimes(1);
 });
+
+it("desenhar a barra outra vez não a duplica (a app mostrava os menus duas vezes, 2026-12-22)", () => {
+  MNM.buildMenubar();
+  MNM.buildMenubar();
+  const tops = document.querySelectorAll<HTMLElement>("#menubar .menu-top");
+  expect(Array.from(tops).map((b) => b.textContent)).toEqual(["File", "View"]);
+});

@@ -115,3 +115,25 @@ test("o painel alinhado atravessa as colunas certas e o editor não colapsa", as
   expect(bad, "alinhamento que estraga a moldura").toEqual([]);
   await frame(page, []);
 });
+
+/* 2026-12-22: numa janela pequena os painéis passavam uns por cima dos outros — a coluna do editor (`1fr`, que é
+   `minmax(auto,1fr)`) alargava-se ao conteúdo mais largo e o Co-Dev ficava por cima. Em cada tamanho, as quatro
+   colunas encostam-se sem se sobreporem, o editor fica com espaço e nada sai da janela. */
+for (const [w, h] of [[1024, 700], [1280, 800], [1650, 1040]] as const) {
+  test(`a ${w}×${h} nenhum painel passa por cima de outro`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await boot(page);
+    const g = await page.evaluate(() => {
+      const r = (s: string) => { const b = document.querySelector(s)!.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right) }; };
+      const edit = document.querySelector(".edit")!;
+      const widest = Math.max(...Array.from(edit.querySelectorAll<HTMLElement>(".tabs,.ebody,.panel")).map((e) => Math.round(e.getBoundingClientRect().right)));
+      return { act: r(".activity"), side: r(".side"), edit: r(".edit"), agent: r(".agent"), widest, vw: innerWidth };
+    });
+    expect(g.side.l).toBeGreaterThanOrEqual(g.act.r);
+    expect(g.edit.l).toBeGreaterThanOrEqual(g.side.r);
+    expect(g.agent.l).toBeGreaterThanOrEqual(g.edit.r);
+    expect(g.widest).toBeLessThanOrEqual(g.agent.l);
+    expect(g.agent.r).toBeLessThanOrEqual(g.vw);
+    expect(g.edit.r - g.edit.l).toBeGreaterThan(380);
+  });
+}

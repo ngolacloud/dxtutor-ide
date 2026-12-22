@@ -48,7 +48,7 @@ function boot(){loadCfg();resetWorkspace();syncTree();
   OVERFLOW.length=0;OVERFLOW.push({l:'Remote Explorer',pane:'remote'},{l:'Containers',pane:'containers'});
   $('#brand')!.innerHTML=svg('sparkle');buildMenus();buildMenubar();buildActivity();buildDocker();$('.act')!.classList.add('on');
   $$('.ptab').forEach(b=>b.onclick=()=>setPanelTab(b.dataset.pt!));
-  mkRz($('#rsz-side')!,'--side-w',250,170,460,()=>services.layout?.sidebarRight()===true);mkRz($('#rsz-agent')!,'--agent-w',380,300,640,()=>services.layout?.sidebarRight()!==true);
+  mkRz($('#rsz-side')!,'--side-w',250,170,460,()=>services.layout?.sidebarRight()===true,'.mid>.side');mkRz($('#rsz-agent')!,'--agent-w',380,300,640,()=>services.layout?.sidebarRight()!==true,'.mid>.agent');
   const pi=$('#pal-in');pi!.oninput=()=>{palState.idx=0;palDraw();};pi!.onkeydown=e=>{if(e.key==='ArrowDown'){e.preventDefault();palState.idx=Math.min(PITEMS.length-1,palState.idx+1);palDraw();}else if(e.key==='ArrowUp'){e.preventDefault();palState.idx=Math.max(0,palState.idx-1);palDraw();}else if(e.key==='Enter'){e.preventDefault();palRun(palState.idx);}};
   $('#pal')!.onclick=e=>{const it=(e.target as Element).closest<HTMLElement>('.pi');if(it)palRun(+it.dataset.i!);else if(!(e.target as Element).closest('.pal-box'))closePal();};
   /* teclado do #ag-input: dono agora o compositor (features/codev/ui/composer.ts) */

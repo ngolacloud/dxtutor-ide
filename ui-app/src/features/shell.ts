@@ -174,13 +174,17 @@ function openOverflow(btn: HTMLElement): void {
   pop.style.top = y + "px";
 }
 
-/** Torna `el` um separador arrastável que ajusta a variável CSS `v` entre `min` e `max`. */
-function mkRz(el: HTMLElement, v: string, base: number, min: number, max: number, inv?: boolean | (() => boolean)): void {
+/** Torna `el` um separador arrastável que ajusta a variável CSS `v` entre `min` e `max`. `panel` é o painel que a
+ *  variável dimensiona: numa janela pequena o CSS desenha-o mais estreito do que o pedido (`--side-x`/`--agent-x` no
+ *  shell.css), e o arrasto parte da largura À VISTA — senão os primeiros píxeis do arrasto não mexiam nada. */
+function mkRz(el: HTMLElement, v: string, base: number, min: number, max: number, inv?: boolean | (() => boolean), panel?: string): void {
   el.onmousedown = (e) => {
     e.preventDefault();
     el.classList.add("drag");
+    const asked = parseInt(getComputedStyle(document.body).getPropertyValue(v)) || base;
+    const shown = panel ? document.querySelector<HTMLElement>(panel)?.getBoundingClientRect().width : undefined;
     const sx = e.clientX,
-      start = parseInt(getComputedStyle(document.body).getPropertyValue(v)) || base;
+      start = shown ? Math.min(asked, Math.round(shown)) : asked;
     const mv = (ev: MouseEvent): void => {
       let d = ev.clientX - sx;
       /* lido NO ACTO: com a barra lateral primária à direita (features/layout) o arrasto inverte-se */
