@@ -1403,6 +1403,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const line = LRU_SRC.split("\n").findIndex((l) => /assert_eq!\(c\.get\("a"\), Some\(1\)\)/.test(l)) + 1, key = lib + ":" + line;
       const card = () => { const el = document.getElementById("lsp-hover"); return el && !el.classList.contains("hidden") ? el.textContent || "" : ""; };
       const hover = async (want: RegExp): Promise<string> => {
+        await new Promise((r) => setTimeout(r, 500)); // the editor scrolls to the stop: a scroll closes the card
         const ta = document.getElementById("ed-ta") as HTMLTextAreaElement;
         const m = metricsOf(ta), from = ta.value.split("\n").slice(0, line - 1).join("\n").length + 1;
         const at = pointOfOffset(ta.value, ta.value.indexOf("c.get", from), m), r = ta.getBoundingClientRect();

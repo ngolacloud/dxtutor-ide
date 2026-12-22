@@ -47,9 +47,15 @@ export function hoverExpression(text: string, offset: number): { expression: str
   return { expression: line.slice(start, b), parts };
 }
 
+/** O valor que se lê: o adaptador responde a uma estrutura com o tipo e o endereço (`Lru<int> @ 0x17…`), que não dizem nada. */
+function readable(v: { type?: string; value: string }): string {
+  const rest = v.type && v.value.startsWith(v.type) ? v.value.slice(v.type.length) : v.value;
+  return /^\s*(@ 0x[0-9a-fA-F]+)?\s*$/.test(rest) ? "" : v.value;
+}
+
 /** O cartão: `nome: tipo = valor` e, por baixo, os primeiros campos. */
-export function hoverText(name: string, v: { type: string; value: string }, kids: Array<{ name: string; value: string }>, max = 8): string {
-  const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + "…" : s);
-  const head = `${name}${v.type ? `: ${v.type}` : ""}${v.value && v.value !== v.type ? ` = ${cut(v.value, 300)}` : ""}`;
-  return [head, ...kids.slice(0, max).map((k) => `  ${k.name} = ${cut(k.value, 120)}`), ...(kids.length > max ? [`  … +${kids.length - max}`] : [])].join("\n");
+export function hoverText(name: string, v: { type: string; value: string }, kids: Array<{ name: string; type?: string; value: string }>, max = 8): string {
+  const cut = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1) + "…" : s), own = readable(v);
+  const head = `${name}${v.type ? `: ${v.type}` : ""}${own ? ` = ${cut(own, 300)}` : ""}`;
+  return [head, ...kids.slice(0, max).map((k) => `  ${k.name} = ${cut(readable(k) || "{…}", 120)}`), ...(kids.length > max ? [`  … +${kids.length - max}`] : [])].join("\n");
 }

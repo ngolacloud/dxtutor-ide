@@ -29,6 +29,7 @@ describe("a expressão debaixo do rato", () => {
   it("o cartão diz o tipo, o valor e os primeiros campos", () => {
     expect(hoverText("total", { type: "int", value: "3" }, [])).toBe("total: int = 3");
     expect(hoverText("p", { type: "P", value: "P" }, [{ name: "x", value: "1" }, { name: "y", value: "2" }, { name: "z", value: "3" }], 2)).toBe("p: P\n  x = 1\n  y = 2\n  … +1");
+    expect(hoverText("c", { type: "Lru<int>", value: "Lru<int> @ 0x1700065c8" }, [{ name: "cap", type: "unsigned long", value: "2" }, { name: "order", type: "Deque", value: "Deque @ 0x17" }])).toBe("c: Lru<int>\n  cap = 2\n  order = {…}");
     expect(hoverText("s", { type: "", value: "a".repeat(400) }, []).length).toBeLessThan(310);
   });
 });

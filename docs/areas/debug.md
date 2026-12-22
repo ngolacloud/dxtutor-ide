@@ -134,6 +134,17 @@ da pessoa (`engine.investigate` → `agent.handOver`) e abre um `/debug` pelo re
 Co-Dev pode relançar esse mesmo programa (`launchedBy`), e só esse. GOTCHA: no auto-teste o agente troca-se com
 `registerInvestigator` (devolve o anterior, para o repor), senão o clique corria um turno do modelo. Passo `codevInvestigate`.
 
+### O depurador interactivo (ADR-0020 L4)
+
+- **O valor ao passar o rato:** o cartão é o do `lsp` (`#lsp-hover`); o `debug.ts` regista em `app/hover-value.ts` quem sabe o
+  valor (`engine.hoverValue`), e o `lsp/index.ts` passa-o aos ganchos (`valueAt`). Só nomes e campos (`domain/hover.ts`).
+- **Mudar uma variável:** `debug_set_variable` (`dapc::set_variable`; só com `supportsSetVariable`, nunca numa reprodução).
+  O «✎» e o duplo clique abrem o campo na linha (`ui/var-edit.ts`); depois relê-se o frame inteiro.
+- **Restart** (`rebuilt`): o `launchedBy` diz que teste ou alvo lançou a sessão; reconstrói-o antes de lançar. Com o programa a
+  correr, espera que a operação em curso acabe (`busy`) — antes disso o `guarded` engolia o relançamento.
+- GOTCHA: a seguir a uma paragem o editor desloca-se até à linha, e um deslocamento fecha o cartão. O passo
+  `debugInteractive` espera meio segundo antes de mexer o rato.
+
 ### Depurador real da r23 F2a (`features/debug/`, `tutor_eval::dapc`)
 
 O que o adaptador sabe fazer vem do `initialize` (`dapc::SessionCaps` no `LaunchInfo.caps`) e o que o host
