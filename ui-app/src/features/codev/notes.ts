@@ -90,11 +90,12 @@ export const CODEV_NOTES: FeatureNotes = {
     },
     {
       title: "Encontrar a causa de um bug no depurador real (/debug)",
-      where: ["chat do Co-Dev › «/debug …» (ou o menu «/» › Depurar um bug)"],
+      where: ["chat do Co-Dev › «/debug …» (ou o menu «/» › Depurar um bug)", "Run and Debug, com o programa parado › «Co-Dev, investiga daqui» (também no cartão de um panic)"],
       what:
         "O «/debug» pede ao Co-Dev a causa de um bug com provas, não com palpites: primeiro reproduz o erro (um teste que falha), depois escreve duas ou três hipóteses e prova-as no depurador real — corre o programa ou um teste Rust, pára nos breakpoints que escolhe e lê a pilha, as variáveis e expressões —, diz a causa com a prova, corrige no editor só as linhas que mudam, com um teste que falhava e agora passa, e corre os testes todos.",
       howTo: [
         "Abre a pasta do projecto e escreve no chat «/debug» seguido do sintoma, p.ex. «/debug o total do carrinho sai errado com 3 itens».",
+        "Já estás a depurar com o F5? Numa paragem ou num panic, carrega em «Co-Dev, investiga daqui»: ele pega na sessão que tens aberta, sem lançar outra, numa conversa nova (a que tinhas à vista fica como estava).",
         "Segue o trabalho no painel Run and Debug e no editor: o Co-Dev conduz a sessão do F5 que tu vês, e podes tomar conta a qualquer momento.",
         "Aprova cada arranque: o programa corre fora da sandbox, com o teu ambiente, por isso pergunta sempre, em todos os modos. No modo Manual aprovas também cada passo.",
         "Revê a correcção no editor e aceita ou rejeita cada bloco.",
@@ -103,7 +104,7 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       flow: [
         "O pedido é a skill embutida `debug` (um `.dxtutor/commands/debug.md` substitui-a); abre sempre uma conversa nova, de depuração, que leva a ferramenta `debugger` (na app desktop) ou, sem janela e nas conversas antigas, a `debug` — as outras conversas não as têm.",
-        "O `debugger` corre cada acção pelas funções dos botões do Run and Debug (ADR-0020). Um `start` do mesmo teste ou alvo, com a sessão do próprio Co-Dev aberta, fecha-a, reconstrói e relança; os breakpoints que ele pôs seguem a linha deles se a correcção a deslocou, e cada `eval` repetido na mesma função volta com o valor da corrida anterior. A tua sessão nunca é fechada por ele, e os teus breakpoints não se mexem.",
+        "O `debugger` corre cada acção pelas funções dos botões do Run and Debug (ADR-0020). Um `start` do mesmo teste ou alvo, com a sessão do próprio Co-Dev aberta, fecha-a, reconstrói e relança; os breakpoints que ele pôs seguem a linha deles se a correcção a deslocou, e cada `eval` repetido na mesma função volta com o valor da corrida anterior. A tua sessão só é fechada por ele se lha entregares com «investiga daqui», e só para relançar o mesmo teste ou programa depois da correcção (tu aprovas o arranque); os teus breakpoints não se mexem.",
         "Com a `debug`, cada chamada é uma corrida (`tutor_eval::dapprobe`): o lldb-dap arranca DENTRO da sandbox da sessão (o disco só de leitura menos o projecto, sem rede, as credenciais escondidas), põe os breakpoints (com condição ou contagem; `rust_panic` pára onde começa um panic), corre e, em cada paragem até `max_stops`, guarda a pilha, as variáveis (um nível) e as expressões; no fim termina o programa. Passado o tempo (60 s por omissão), ou se cancelares, termina-o também.",
         "Um teste Rust escolhe-se pelo nome: a ferramenta constrói os binários de teste (`cargo test --no-run`, também na sandbox) e corre só esse teste. Numa paragem fora do projecto (um panic na biblioteca), as variáveis lêem-se no primeiro frame do projecto.",
       ],
@@ -113,9 +114,10 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       limits: [
         "Só na app desktop, com uma pasta aberta, um provedor com agente e o lldb-dap instalado (o Co-Dev diz se falta e usa prints num teste). Uma conversa anterior ao conjunto 22 não tem a ferramenta: o «/debug» abre sempre uma nova.",
+        "«Investiga daqui» num processo a que te anexaste, ou numa gravação do rr, serve para investigar: o Co-Dev não os relança, e prova a correcção com um teste.",
         "Sem bubblewrap (macOS, Windows) a corrida não tem sandbox, e o resultado di-lo.",
       ],
-      covers: ["codev:slash-debug", "tool:debug", "tool:debugger"],
+      covers: ["codev:slash-debug", "tool:debug", "tool:debugger", "dbg-investigate"],
     },
     {
       title: "Estimar o custo e o preço do software (/pricing)",
@@ -370,10 +372,10 @@ export const CODEV_NOTES: FeatureNotes = {
     {
       title: "Perguntar ao Co-Dev a partir do painel Infra",
       where: [
-        "pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal)",
-        "pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu",
-        "pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO)",
-        "pane Infra › Co-Dev › «✦ Rever a infraestrutura»",
+        "pane Infra › Local › Run › «Perguntar ao Co-Dev» (quando o RUN correu mal)",
+        "pane Infra › Ambientes › o ícone do Co-Dev de um ambiente e o de um workload que caiu",
+        "pane Infra › «Propor» na linha do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO)",
+        "pane Infra › no fim › «Rever a infraestrutura»",
       ],
       what:
         "Cada ✦ leva ao Co-Dev o que o painel já sabe: o que o projecto declara, para onde aponta cada ambiente e o que o cluster disse de cada workload, ou o comando, o código de saída e os erros do Run log. As perguntas seguem logo e não mudam nada; o Co-Dev lê o cluster pela ferramenta `ide` (só leitura, com o teu kubeconfig). O que falta ao projecto ele propõe em ficheiros que revês no editor antes de entrarem.",

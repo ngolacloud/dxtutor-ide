@@ -317,6 +317,11 @@ function codevAskFromEditor(): void {
   void codevAsk({ intent: 'chat', context: ctx, send: false });
 }
 codevAskRegistry.register((r: AskRequest) => codevAsk(r), codevAskFromEditor);
+/* ADR-0020 L3: «Co-Dev, investigate from here» — a `/debug` conversation on the open F5 session (only the desktop app) */
+codevAskRegistry.registerInvestigator({
+  available: () => codevEngine.agentAvailable(),
+  start: (q) => { const run = codevEngine.agentInvestigate(q); if (run) focusAgent(true); return run; },
+});
 /* F4: the Project sends an issue with the prompt assembled from the template (no window global) */
 codevIssue.register((r) => codevEngine.agentIssue(r));
 

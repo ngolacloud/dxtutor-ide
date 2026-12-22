@@ -295,6 +295,8 @@ describe("a vista (r23 F2)", () => {
     expect(card.querySelector(".lr")!.textContent).toBe("panicLeftNonepanicRightSome(1)");
     expect(card.querySelector('.chain [data-action="frame"]')!.getAttribute("data-on")).toBe("2");
     expect(card.querySelector('[data-action="dbg-ask-panic"]')).not.toBeNull();
+    expect(card.querySelector('[data-action="dbg-investigate"]')).toBeNull();
+    expect(exceptionCardHtml(tx as never, p, [], true, undefined, true)).toContain('data-action="dbg-investigate"');
     const con = document.createElement("div");
     con.innerHTML = consoleBlock(tx as never, ["hi\n"], [{ kind: "in", text: "x" }, { kind: "err", text: "no x" }], true);
     expect(con.querySelector(".dbg-runs")!.textContent).toBe("consoleRuns");

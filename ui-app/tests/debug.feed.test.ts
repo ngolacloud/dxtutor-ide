@@ -62,6 +62,10 @@ describe("ui/assist-view — a disposição do protótipo", () => {
     for (const a of ["continue", "step", "step-into", "ask-explain", "stop"]) expect(h).toContain(`data-action="${a}"`);
     expect(h).not.toMatch(/disabled/);
     expect(h).not.toMatch(/style=/);
+    /* ADR-0020 L3: «investiga daqui» só quando há um agente que pegue na sessão */
+    expect(h).not.toContain("dbg-investigate");
+    expect(assistSession(t as never, t as never, s, feed, { codev: true, investigate: true, now: 2000, wall: 0 })).toContain('data-action="dbg-investigate"');
+    expect(assistSession(t as never, t as never, ses({ status: "running" }), [], { codev: true, investigate: true, now: 0, wall: 0 })).not.toContain("dbg-investigate");
   });
 
   it("a correr: os passos ficam desligados, o parar não", () => {

@@ -15,6 +15,10 @@
   .ebody.cr-split .minimap{right:var(--cr-x)}
   @container ebody (max-width:560px){.ebody.cr-split .ebody-scroll.with-mm{right:var(--cr-x)}}
   .cr-side{position:absolute;top:0;right:0;bottom:0;width:var(--cr-x,min(var(--cr-w,480px),60%));display:flex;flex-direction:column;background:var(--bg-side);border-left:1px solid var(--border);box-shadow:-10px 0 28px rgba(0,0,0,.18);z-index:4;min-width:0}
+  /* fala de um ficheiro: só aparece ao lado de um separador com ficheiro. Noutro — o Commit Graph, o quadro — sai do caminho
+     e volta, como estava, quando se volta ao código (2026-12-22) */
+  .ebody.cr-split:has(>.no-file){--cr-x:0px}
+  .ebody.cr-split:has(>.no-file)>.cr-side{display:none}
   .cr-resize{position:absolute;left:-3px;top:0;bottom:0;width:6px;cursor:col-resize;z-index:2}
   .cr-resize:hover,body.cr-dragging .cr-resize{background:var(--accent-soft)}
   body.cr-dragging{cursor:col-resize;user-select:none}

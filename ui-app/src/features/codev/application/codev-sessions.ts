@@ -319,6 +319,17 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
     return done;
   }
 
+  /** ADR-0020 L3: a `/debug` that comes from a button of the debugger, not from this composer: the conversation in
+   *  view is used only when it is empty and still — one with a session, an issue or a turn running stays as it is. */
+  function investigate(q: string): Promise<boolean> {
+    const taken = selected.chat.issueKey() || selected.chat.sessionId() || selected.view.running();
+    const slot = taken ? newSlot() : selected;
+    select(slot);
+    const done = slot.chat.debug(q);
+    changed();
+    return done;
+  }
+
   /** `/pricing`: like `/debug`. */
   function pricing(q: string): Promise<boolean> {
     const slot = selected.chat.issueKey() ? newSlot() : selected;
@@ -331,6 +342,7 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
   return {
     backlog,
     debug,
+    investigate,
     pricing,
     /** Uma proposta do `/backlog`/`/project` vai para a conversa da sessão que a fez (`false`: nenhuma destas). */
     showProposal(p: BacklogProposal): boolean {

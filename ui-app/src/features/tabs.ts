@@ -148,6 +148,8 @@ function show(id: string | null): void {
   host.innerHTML = "";
   host.scrollTop = 0;
   host.scrollLeft = 0;
+  /* o painel Explain/Code review fala de um ficheiro: ao lado de um separador sem ficheiro sai do caminho (codereview/styles.css) */
+  host.classList.toggle("no-file", !t?.path);
   if (!t) {
     editorStore.currentTabId = null;
     drawTabs();

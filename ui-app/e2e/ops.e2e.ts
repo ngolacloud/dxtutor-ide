@@ -99,7 +99,7 @@ const calls = (page: Page, cmd: string) =>
 test("the Ops tab: IaC plan diff, the namespace with its actions, cloud CLIs — changes only through approved commands", async ({ page }) => {
   await boot(page);
   await page.locator('#activity .act[data-pane="infra"]').first().click();
-  await page.locator('[data-action="ops-open"]').click();
+  await page.locator('#pane-infra [data-action="ops-open"], #pane-infra .ip-acts [data-action="infra:ops-open"]').first().click();
   const ops = page.locator(".ops");
   await expect(ops).toBeVisible();
   // r23 F1: the status bar shows the build — the desktop app's version (app_info) with the commit it was built from

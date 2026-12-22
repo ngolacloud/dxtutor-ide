@@ -85,7 +85,7 @@
   /* Sidebar */
   .side{background:var(--bg-side);border-right:1px solid var(--seam);display:flex;flex-direction:column;min-width:0;overflow:hidden}
   .pane{display:none;flex-direction:column;min-height:0;flex:1}.pane.show{display:flex}
-  .side-hd{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 7px 16px;flex:none}
+  .side-hd{display:flex;align-items:center;justify-content:space-between;padding:12px 10px 8px var(--gut);flex:none}
   .side-hd .t{font-size:var(--fs-md);font-weight:600;color:var(--fg-dim)}
   .side-hd .acts{display:flex;gap:1px}
   .side-hd .acts button,.sec-hd .acts button{width:22px;height:22px;display:grid;place-items:center;color:var(--fg-muted);border-radius:var(--r-ctl)}
@@ -105,7 +105,7 @@
   .sec-hd:hover .acts{display:flex}
   .sec-body{display:none;overflow:auto;padding-bottom:6px}.sec-body.show{display:block}
   .section.flexible .sec-body.show{flex:1}
-  .sec-empty{color:var(--fg-muted);font-size:var(--fs-base);padding:8px 16px;line-height:1.5}
+  .sec-empty{color:var(--fg-muted);font-size:var(--fs-md);padding:4px var(--gut) 12px;line-height:1.55}
 
   /* bottom panel */
   .panel{border-top:1px solid var(--seam);background:var(--bg-panel);display:flex;flex-direction:column;min-height:0}

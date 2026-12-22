@@ -14,6 +14,9 @@ só, em tokens, e o `tests/visual-scale.test.ts` reprova um número solto:
   terminal, o diff, o LSP e os comentários de linha ficam de fora: a letra deles bate com a grelha do código.
 - **Títulos sem maiúsculas.** A hierarquia faz-se com tamanho, peso e cor. Os catálogos têm títulos que começam por
   minúscula: a regra `::first-letter` do `base.css` põe a primeira letra grande (uma classe de título nova entra lá).
+- **Espaço** (2026-12-22): `--gut` (16) é a margem lateral de um painel e `--row-h` (26) a altura de uma linha de lista. O texto, os
+  grupos, as linhas, os campos e os botões de uma barra lateral alinham todos no `--gut`; uma peça nova não inventa outra margem.
+  As distâncias são múltiplos de 4 px.
 - **Acento plano:** `--accent-grad` é a cor `--accent` sem gradiente e as sombras `--sh-acc`/`--sh-card` são discretas; um tema
   só redefine as cores.
 - **Estados vazios:** centrados no espaço que ocupam (a entrada do Co-Dev, o editor sem separadores, o Studio e o painel

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { agentLabel, agentState, pickTarget, pickTestByName, type AgentRequest } from "../src/features/debug/domain/agent";
-import { beginRun, followLine, plainValue, readValue, sameLaunch, settleRun } from "../src/features/debug/domain/agent-runs";
+import { beginRun, followLine, launchedBy, plainValue, readValue, sameLaunch, settleRun } from "../src/features/debug/domain/agent-runs";
 import { testPicks } from "../src/features/debug/domain/console";
 import { makeDebugEngine } from "../src/features/debug/application/debug-engine";
 import type { DebugPort } from "../src/features/debug/application/ports";
@@ -48,7 +48,7 @@ describe("domínio", () => {
   });
 });
 
-function harness(o: { stops?: Stop[]; content?: () => string; values?: () => string; choose?: (o: string[]) => string | null } = {}) {
+function harness(o: { stops?: Stop[]; content?: () => string; values?: () => string; choose?: (o: string[]) => string | null; investigator?: { available(): boolean; start(q: string): Promise<boolean> | null } } = {}) {
   const calls: Array<[string, unknown[]]> = [];
   const rec = (n: string) => (...a: unknown[]) => { calls.push([n, a]); };
   let session: Session | null = null;
@@ -98,6 +98,7 @@ function harness(o: { stops?: Stop[]; content?: () => string; values?: () => str
     say: (k) => k,
     copy: (k, p) => (p ? `${k}:${Object.values(p).join(",")}` : k),
     clock: () => 0,
+    ...(o.investigator ? { codev: { available: () => true, ask: rec("ask"), investigator: o.investigator } } : {}),
   });
   return { engine, calls, session: () => session, BPS, meta, messages };
 }
@@ -268,5 +269,92 @@ describe("o ciclo inteiro (L2)", () => {
     const a = await h.engine.agentAct(req("start", test));
     expect(a.error).toBeUndefined();
     expect(a.state).not.toHaveProperty("run");
+  });
+});
+
+describe("investiga daqui (L3)", () => {
+  const evicts = "lru::tests::evicts_least_recently_used";
+  const lru = "/root/crates/store/src/lru.rs";
+  const stop = (line: number): Stop => ({ stopped: true, reason: "breakpoint", func: "store::lru::Lru::put", file: lru, line, exited: false, exitCode: null, thread: 1 });
+  const done = (code: number): Stop => ({ stopped: false, reason: "exited", func: "", file: "", line: 0, exited: true, exitCode: code });
+  const pickEvicts = (o: string[]) => o.find((x) => x.includes("evicts")) ?? null;
+
+  it("domínio: como a pessoa a lançou — o teste, o alvo, o caminho; anexada, gravada ou de fora não se relança", () => {
+    const s: Session = { id: "S", program: "/w/target/debug/app", status: "stopped", stop: null, locals: [], stack: [], args: [], cwd: "/w" };
+    const ts = [{ id: "bin:app", label: "app (bin)", program: "/w/target/debug/app" }];
+    expect(launchedBy({ ...s, args: ["--exact", "a::b", "--nocapture"], panicOnStart: true }, ts, "/w")).toEqual({ test: "a::b", target: null, args: [] });
+    expect(launchedBy(s, ts, "/w")).toEqual({ test: null, target: "bin:app", args: [] });
+    expect(launchedBy({ ...s, program: "/w/build/x" }, ts, "/w/")).toEqual({ test: null, target: "build/x", args: [] });
+    expect(launchedBy({ ...s, program: "/other/x" }, ts, "/w")).toBeNull();
+    expect(launchedBy({ ...s, cwd: undefined }, ts, "/w")).toBeNull();
+    expect(launchedBy({ ...s, replay: { trace: "t", position: null, marks: [] } }, ts, "/w")).toBeNull();
+  });
+
+  it("entrega a sessão viva, com um `/debug` que só diz onde parou; depois o Co-Dev lê, corrige e relança", async () => {
+    let n = 0;
+    const asked: string[] = [];
+    const h = harness({ stops: [stop(2), done(101), stop(2), done(0)], choose: pickEvicts, values: () => `(usize) $${n} = ${n++ ? 2 : 7}`,
+      investigator: { available: () => true, start: (q) => { asked.push(q); return Promise.resolve(true); } } });
+    await h.engine.debugTest();
+    const id = h.session()!.id;
+    await h.engine.investigate();
+    expect(asked).toEqual([expect.stringMatching(/^\/debug investigateStop/)]);
+    expect(h.session()).toMatchObject({ id, status: "stopped", agent: "investigate from here" });
+    expect(named(h.calls, "stop")).toEqual([]);
+    expect(named(h.calls, "launch")).toHaveLength(1);
+
+    const st = await h.engine.agentAct(req("state"));
+    expect(st.state).toMatchObject({ status: "stopped", handed: { test: evicts } });
+    expect(st.state).not.toHaveProperty("run");
+    await h.engine.agentAct(req("eval", { expression: "len" }));
+    await h.engine.agentAct(req("continue"));
+    const two = await h.engine.agentAct(req("start", { test: evicts }));
+    expect(two.error).toBeUndefined();
+    expect(two.state).toMatchObject({ run: 2, recheck: [{ expression: "len", value: "(usize) 7" }] });
+    expect(two.state).not.toHaveProperty("handed");
+    expect(two.state).not.toHaveProperty("outcomeBefore"); // it has not ended yet
+    expect((await h.engine.agentAct(req("eval", { expression: "len" }))).state.valueBefore).toBe("(usize) 7");
+    expect((await h.engine.agentAct(req("continue"))).state).toMatchObject({ status: "ended", exitCode: 0, outcomeBefore: "exit code 101" });
+  });
+
+  it("relança com a sessão entregue ainda aberta; outro programa continua recusado; os breakpoints da pessoa ficam", async () => {
+    let src = "a\nb\nc\n";
+    const h = harness({ stops: [stop(2), stop(2)], choose: pickEvicts, content: () => src, investigator: { available: () => true, start: () => Promise.resolve(true) } });
+    h.engine.toggleBp("/R/crates/store/src/lru.rs", 2);
+    await h.engine.debugTest();
+    await h.engine.investigate();
+    expect((await h.engine.agentAct(req("start", { target: "bin:cli" }))).error).toContain("a debugging session is open");
+    src = "a\nnew\nb\nc\n";
+    const two = await h.engine.agentAct(req("start", { test: evicts }));
+    expect(two.error).toBeUndefined();
+    expect(two.state).toMatchObject({ run: 2, breakpoints: ["crates/store/src/lru.rs:2"] });
+    expect(two.state).not.toHaveProperty("moved");
+    expect(named(h.calls, "stop")).toHaveLength(1);
+  });
+
+  it("sem paragem ou sem o agente não faz nada; um segundo clique não abre outra conversa", async () => {
+    let on = false, end: (v: boolean) => void = () => undefined;
+    const asked: string[] = [];
+    const h = harness({ stops: [stop(2)], choose: pickEvicts, investigator: { available: () => on, start: (q) => { asked.push(q); return new Promise((r) => { end = r; }); } } });
+    on = true;
+    await h.engine.investigate();
+    on = false;
+    await h.engine.debugTest();
+    await h.engine.investigate();
+    expect(asked).toEqual([]);
+    expect(h.session()).not.toHaveProperty("agent");
+    on = true;
+    const first = h.engine.investigate();
+    await new Promise((r) => setTimeout(r, 0));
+    await h.engine.investigate();
+    expect(asked).toHaveLength(1);
+    expect(named(h.calls, "toast").at(-1)).toEqual(["investigateBusy"]);
+    end(true);
+    await first;
+    const again = h.engine.investigate();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toHaveLength(2);
+    end(true);
+    await again;
   });
 });

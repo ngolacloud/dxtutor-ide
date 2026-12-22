@@ -639,7 +639,8 @@ pub fn commit(root: &Path, message: &str) -> Result<(), String> {
 /// The commit of the Source Control pane (ADR-0012), the rule it had in the page: what is already in the
 /// index (hunks staged in the pane, or by hand) is committed as it is; the `paths` (relative to `root`, the
 /// files the pane commits) that are not in it yet join it when they were staged whole (`whole`) or when the
-/// index is empty — never otherwise (like VS Code). Then [`commit`]'s rules: a message, the human's identity
+/// index is empty — never otherwise (like VS Code). A new file that is gone from the disk is left out
+/// ([`without_gone`]). Then [`commit`]'s rules: a message, the human's identity
 /// and the secret scan of the index. Returns git's summary line (`[main 1a2b3c4] …`). A refused commit (a hook,
 /// the scan) leaves the index as it was: a file left in it would go into the next commit with the old text.
 pub fn commit_changes(
@@ -671,6 +672,10 @@ pub fn commit_changes(
         .map(String::as_str)
         .collect();
     if add.is_empty() || !(whole || in_index.is_empty()) {
+        return commit_index(root, message);
+    }
+    let add = without_gone(root, add)?;
+    if add.is_empty() {
         return commit_index(root, message);
     }
     let before = IndexCopy::take(root)?;
@@ -724,6 +729,26 @@ impl IndexCopy {
             e.to_string()
         })
     }
+}
+
+/// `paths` without the ones that are neither on the disk nor tracked: a new file the page still lists, removed
+/// outside the editor (a terminal's `rm`). `git add` refuses a path that matches nothing and adds none of the
+/// others. A tracked file that is gone stays: it is a deletion.
+fn without_gone<'a>(root: &Path, paths: Vec<&'a str>) -> Result<Vec<&'a str>, String> {
+    let on_disk = |p: &str| root.join(p).symlink_metadata().is_ok();
+    let missing: Vec<&str> = paths.iter().copied().filter(|p| !on_disk(p)).collect();
+    if missing.is_empty() {
+        return Ok(paths);
+    }
+    // `-z`: the names as they are, never quoted; relative to `root`, like `paths`
+    let mut args = vec!["--literal-pathspecs", "ls-files", "-z", "--"];
+    args.extend(&missing);
+    let listed = git(root, &args).ok_or("git ls-files failed")?;
+    let tracked: std::collections::HashSet<&str> = listed.split('\0').collect();
+    Ok(paths
+        .into_iter()
+        .filter(|p| !missing.contains(p) || tracked.contains(p))
+        .collect())
 }
 
 fn commit_index(root: &Path, message: &str) -> Result<String, String> {
@@ -1059,6 +1084,45 @@ mod tests {
         assert!(commit_changes(p, "four", &[], false).is_err());
         assert!(commit_changes(p, "five", &["--all".into()], true).is_err());
         assert!(commit_changes(p, " ", &["b.txt".into()], true).is_err());
+    }
+
+    /// The pane may still list a new file that was removed outside the editor (a terminal's `rm`): `git add` refuses a
+    /// path that matches nothing, and with it the whole commit was lost.
+    #[test]
+    fn the_pane_commit_leaves_out_a_new_file_that_is_gone() {
+        let r = repo();
+        let p = r.path();
+        let run = |a: &[&str]| {
+            let o = Command::new("git")
+                .arg("-C")
+                .arg(p)
+                .args(a)
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&o.stdout).to_string()
+        };
+        run(&["config", "user.email", "t@t"]);
+        run(&["config", "user.name", "t"]);
+        for whole in [false, true] {
+            let kept = format!("kept-{whole}.txt");
+            std::fs::write(p.join(&kept), "k\n").unwrap();
+            commit_changes(p, "kept", &["gone.txt".into(), kept.clone()], whole).unwrap();
+            assert_eq!(run(&["show", "--name-only", "--format="]).trim(), kept);
+        }
+        // a tracked file that is gone is a deletion, not a path to leave out — in a folder of the repository too,
+        // and with a name git would quote
+        std::fs::create_dir(p.join("sub")).unwrap();
+        std::fs::write(p.join("sub/ação.txt"), "a\n").unwrap();
+        run(&["add", "-A"]);
+        run(&["commit", "-qm", "sub"]);
+        std::fs::remove_file(p.join("sub/ação.txt")).unwrap();
+        let paths = ["ação.txt".to_string(), "gone.txt".to_string()];
+        commit_changes(&p.join("sub"), "deleted", &paths, false).unwrap();
+        assert_eq!(run(&["log", "-1", "--format=%s"]).trim(), "deleted");
+        assert!(run(&["ls-files", "sub"]).is_empty());
+        // only paths that are gone: nothing to commit, and git says so
+        assert!(commit_changes(p, "none", &["gone.txt".into()], true).is_err());
+        assert_eq!(run(&["log", "-1", "--format=%s"]).trim(), "deleted");
     }
 
     /// A refused commit leaves the index as it was: with the files left in it, the next commit took the text of the

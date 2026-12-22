@@ -93,7 +93,9 @@ página. Uma área nova que precise de git ganha um comando `git_*`. Passaram:
   recusa chega ao aviso com as mesmas palavras de antes («git checkout: …»). `tutor_eval::git`.
 - **O commit e o merge** (`platform/desktop/git.ts`): o commit do pane, do Ctrl+Enter e dos auto-commits
   (`git_commit_changes(root, message, paths, whole)`: o que já está no índice vai como está — os hunks em stage —, os
-  `paths` que lá não estão juntam-se quando foram postos inteiros ou com o índice vazio, como no VS Code; os trailers do
+  `paths` que lá não estão juntam-se quando foram postos inteiros ou com o índice vazio, como no VS Code; um ficheiro
+  novo que já não está no disco — apagado fora do editor, num terminal, com o pane ainda a listá-lo — fica de fora, porque o
+  `git add` recusava-o e levava o commit inteiro; os trailers do
   RF-T02 num parágrafo da mensagem; a identidade do git e o secret scan antes, e uma recusa do scan chega ao `guard`
   partilhado com o mesmo texto de antes; devolve a linha de resumo do git; um commit recusado — um hook, o scan — deixa o
   índice como estava (`IndexCopy`) e o pane recupera a mensagem, as alterações e o stage: `keepAfterRefusal`) e o merge do grafo e do gitflow
@@ -135,6 +137,22 @@ Pedido do dono: o Source Control no estilo de um GitLens avançado. O markup do 
   main). Os 2 sem repositório (`scm.norepo`) não mudaram. Testes que mudaram por decisão: `i18n.catalogs` (o «✓» do
   botão é um ícone, o texto é «Commit em …») e `scm.git-extras` (o pane do desktop lê também o `git_refs`). Novo:
   `tests/scm.pane.test.ts` (`lineDelta`, cores, secções, stage de tudo, teclado).
+
+### O Commit Graph em colunas, à GitLens (2026-12-22)
+
+Pedido do dono: com muitos ramos as lanes empurravam a mensagem, o autor e a data para fora do ecrã.
+
+- **Colunas** com cabeçalho sempre à vista: ramo/tag · grafo · mensagem · autor · commit · data (`.gl-cols`, a mesma grelha das
+  linhas, `--cols`). O `.gl-scroll` é o que rola; a barra, a actividade e o commit escolhido (`.gl-det`) ficam fixos.
+- **A coluna do grafo tem um tecto** (`graphScale`: 260 px ou 22% de um separador estreito, nunca menos de 96): as lanes
+  apertam-se. Com espaço, o nó leva a inicial do autor; apertadas, é um ponto; um merge é sempre um ponto pequeno. Há um só
+  `<circle>` por commit (o auto-teste conta-os). As linhas saem de lado com cantos redondos.
+- **Etiquetas** à esquerda, ligadas ao nó por uma `<line>` (não um `path`): a primeira e «+n»; ao passar, todas.
+- **Mensagem**: o tipo já está no chip, por isso fica o âmbito e o texto; a mensagem inteira está no `title` e no detalhe. As dos
+  merges ficam mais apagadas.
+- **Largura do separador** (container `glview`): sai primeiro a barra lateral e o hash, depois o autor. Um `ResizeObserver`
+  redesenha só quando a largura muda de escalão (60 px).
+- Secções vazias da barra lateral nascem fechadas. Testes: `tests/graph.layout.test.ts`, `tests/scm.graph.test.ts`.
 
 ## A IA nas acções git (fase 7a, `src-tauri/src/git_ai.rs`, `features/scm`, 2026-12-06)
 

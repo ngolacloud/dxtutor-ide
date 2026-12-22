@@ -677,15 +677,22 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     });
     // A0.5 (docs/v2/UI-AUDIT.md): the pane's OWN buttons must reach real git (before, only the
     // published globals did). Clicks the real Commit button and a branch row, and starts a
-    // gitflow branch through the exported gfStart, then checks git itself.
+    // gitflow branch through the exported gfStart, then checks git itself. One file the pane lists is gone by then (made
+    // and removed outside the editor, as in a terminal): git add refused that path and the whole commit was lost.
     await step("scmPaneButtons", async () => {
       const errBefore = R.errors.length, click = (el: Element | null) => { if (!el) throw new Error("button not found"); el.dispatchEvent(new MouseEvent("click", { bubbles: true })); };
-      const rel = "notes/pane-button.txt", msg = "test: commit from the Source Control button";
+      const rel = "notes/pane-button.txt", gone = "notes/pane-gone.txt", msg = "test: commit from the Source Control button";
+      await sh("sh", ["-c", `mkdir -p notes && printf 'gone\\n' > '${gone}'`]); await ctx.reloadDisk();
+      await sh("rm", ["-f", gone]);
+      const staleListed = changes().includes(ROOT + gone);
       writeFile(ROOT + rel, "pane button\n"); flushSave(); await idle();
       RP.scm();
       const input = document.getElementById("scm-msg") as HTMLInputElement; input.value = msg; input.dispatchEvent(new Event("input"));
       click(document.querySelector('#pane-scm [data-action="commit"]')); await idle(); await idle();
-      const committed = (await git("log", "-1", "--format=%s")).stdout.trim() === msg;
+      const head = (await git("log", "-1", "--format=%s")).stdout.trim(), committed = head === msg;
+      const inCommit = (await git("show", "--name-only", "--format=", "HEAD")).stdout.split("\n").includes((R.prefix || "") + rel);
+      const refused = document.querySelector("#pane-scm .scm-fail-pre")?.textContent ?? "";
+      if (!staleListed || !committed || !inCommit) throw new Error("scm pane commit: " + JSON.stringify({ staleListed, committed, inCommit, head, refused }));
       const start = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
       const flow = gfStart("fix", "pane-probe"); await idle(); await idle();
       const flowInGit = (await git("branch", "--list", flow)).stdout.trim() !== "";
@@ -693,7 +700,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       click([...document.querySelectorAll('#pane-scm [data-action="checkout"]')].find(e => e.getAttribute("data-on") === start) || null); await idle(); await idle();
       const backViaRow = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim() === start;
       await git("branch", "-D", flow); await ctx.syncGit();
-      return { committed, flowInGit, backViaRow, errBefore, errAfter: R.errors.length };
+      if (!flowInGit || !backViaRow) throw new Error("scm pane branches: " + JSON.stringify({ flowInGit, backViaRow }));
+      return { staleListed, committed, inCommit, flowInGit, backViaRow, errBefore, errAfter: R.errors.length };
     });
     /* A commit a hook refuses: the pane keeps the message, the change and what was staged, the index is as it was, and
        the commit goes through once the hook lets it — with the text fixed since. */
@@ -1357,6 +1365,59 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         || !gutter.includes(`${lib}:${line + 1}`) || out.left.length)
         throw new Error("codevDebugCycle: " + JSON.stringify(out));
       return out;
+    });
+    // ADR-0020 L3: «Co-Dev, investiga daqui». A pessoa lança o teste (pela paleta) e pára no breakpoint dela; o botão
+    // real entrega a sessão VIVA e abre um `/debug` (aqui um registo falso guarda o pedido: nenhum turno do modelo
+    // corre). Daí o Co-Dev lê o estado, o valor errado, corrige e lança o mesmo teste sobre a sessão da pessoa.
+    await step("codevInvestigate", async () => {
+      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+      const host = await window.__TAURI__!.core.invoke("debug_capabilities") as { available: boolean };
+      if (!host.available) return { skipped: "no DAP adapter (lldb-dap)" };
+      const lib = ROOT + "dbglru/src/lib.rs", expression = "c.order.head", NAME = /evicts_least_recently_used/;
+      if (!FS[lib]) return { skipped: "debugR23 did not write the LRU crate" };
+      if (dbgCurrent()) await dbgStop();
+      writeFile(lib, LRU_SRC);
+      flushSave(); await idle();
+      const line = LRU_SRC.split("\n").findIndex((l) => /assert_eq!\(c\.get\("a"\), Some\(1\)\)/.test(l)) + 1, key = lib + ":" + line;
+      const act = (action: Parameters<typeof dbgAgentAct>[0]["action"], a: object = {}) => dbgAgentAct({ request: "selftest-investigate", action, ...a });
+      const go = async () => { let a = await act("continue"); for (let i = 0; i < 4 && a.state.stop?.line === line && !a.state.panic; i++) a = await act("continue"); return a; };
+      const asked: string[] = [];
+      const real = codevAsk.registerInvestigator({ available: () => true, start: (q) => { asked.push(q); return Promise.resolve(true); } });
+      try {
+        if (!dbgBreaks.has(key)) toggleBp(lib, line);
+        const run = dbgTest();
+        const item = () => [...document.querySelectorAll<HTMLElement>("#pal.show #pal-list .pi")].find((e) => NAME.test(e.textContent || ""));
+        if (!(await wait(() => !!item(), 240000))) throw new Error("codevInvestigate: no test to pick");
+        item()!.click();
+        await run;
+        const mine = dbgCurrent()?.line;
+        const button = document.querySelector<HTMLElement>('#pane-debug [data-action="dbg-investigate"]');
+        const label = button?.textContent ?? "";
+        button?.click();
+        await wait(() => asked.length > 0, 30000);
+        const pane = (document.getElementById("pane-debug")?.textContent || "").match(/Co-Dev[^.]*investigate from here/)?.[0] ?? "";
+        const st = await act("state"), bad = await act("eval", { expression }), panic = await go();
+        const cardButton = await wait(() => !!document.querySelector('#dbg-exc [data-action="dbg-investigate"]'), 10000);
+        writeFile(lib, LRU_SRC.replace("self.order.pop_back()", "self.order.pop_front()"));
+        flushSave(); await idle();
+        const two = await act("start", { test: st.state.handed?.test ?? "" }), good = await act("eval", { expression }), end = await go();
+        const errors = [st, bad, panic, two, good, end].map((a) => a.error).filter(Boolean);
+        const out = {
+          errors, line, mine, label, asked, pane, at: st.state.stop?.line, handed: st.state.handed, bad: bad.state.value, panic: (panic.state.panic ?? "").slice(0, 300), cardButton,
+          run: two.state.run, second: two.state.stop?.line, good: good.state.value, before: good.state.valueBefore, end: end.state.status, exit: end.state.exitCode, kept: dbgBreaks.has(key),
+        };
+        if (errors.length || mine !== line || !label || asked.length !== 1 || !asked[0].startsWith("/debug ") || !asked[0].includes(`dbglru/src/lib.rs:${line}`) || !pane || out.at !== line
+          || !NAME.test(out.handed?.test ?? "") || !/left/.test(out.panic) || !cardButton || out.run !== 2 || out.second !== line || !out.before || !out.good || out.good.endsWith(out.before.split(" ").pop()!)
+          || out.end !== "ended" || out.exit !== 0 || !out.kept)
+          throw new Error("codevInvestigate: " + JSON.stringify(out));
+        return out;
+      } finally {
+        codevAsk.registerInvestigator(real);
+        if (dbgBreaks.has(key)) toggleBp(lib, line);
+        if (dbgCurrent()) await dbgStop();
+        writeFile(lib, LRU_SRC);
+        flushSave(); await idle();
+      }
     });
     // r23 F2b: gravar e reproduzir (rr). O mesmo teste da LRU, com o bug, gravado e reproduzido até ao
     // panic: a barra anda para trás (REPLAY, evento n/N), um passo atrás, a última escrita de

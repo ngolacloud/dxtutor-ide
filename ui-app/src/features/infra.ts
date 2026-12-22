@@ -181,18 +181,23 @@ const assist = makeInfraAssist({
 });
 /* os deploys recentes (I3) vêm do deploy guiado, que avalia depois: liga-se a ele no primeiro desenho */
 let deploysHooked = false;
+/** as secções do painel que a pessoa fechou (guardadas entre sessões) */
+const foldedSecs = (): string[] => LS.get<string[]>("infra-folded", []);
 function renderProjectPane(): void {
   const el = $("#pane-infra");
   if (!el) return;
+  const top = el.querySelector(".sections")?.scrollTop ?? 0;
   hydrateEnvs();
   void project.ensure();
   if (!deploysHooked && services.deploy) { deploysHooked = true; services.deploy.subscribe(() => { if (PANE === "infra") RP.infra(); }); }
   const d = devc();
-  el.innerHTML = hd("Infra", `<button title="${esc(txp("refresh"))}" data-action="infra:refresh">⟳</button>`)
+  el.innerHTML = hd("Infra", `<button title="${esc(txp("refresh"))}" aria-label="${esc(txp("refresh"))}" data-action="infra:refresh">${svg("refresh")}</button>`)
     + projectPanelHtml(txp, project.state(), {
       ...runInfo(), devc: d ? { name: d.name, image: d.image } : null, engine: { name: ENVS.rt, on: ENVS.rtOn },
-      deploys: services.deploy?.recent() ?? [], now: Date.now(),
+      deploys: services.deploy?.recent() ?? [], now: Date.now(), folded: foldedSecs(),
     });
+  const body = el.querySelector(".sections");
+  if (body) body.scrollTop = top;
 }
 /** o bloco do RUN muda sozinho (o RUN avisa no máximo 3 vezes por segundo): só ele se redesenha */
 function infraRunChanged(): void {
@@ -203,6 +208,7 @@ project.subscribe(() => { infraDraw(); services.tabs?.rerender("envs"); });
 const envOf = (v: string): EnvName | null => (isEnvName(v) ? v : null);
 registerActions({
   "infra:refresh": { click: () => { void project.refresh(); } },
+  "infra:sec": { click: (c) => { const f = foldedSecs(); LS.set("infra-folded", f.includes(c.on) ? f.filter((k) => k !== c.on) : [...f, c.on]); renderProjectPane(); } },
   "infra:run": { click: () => { void services.runner?.run(); } },
   "infra:stop": { click: () => { void services.runner?.stop(); } },
   "infra:log": { click: (c) => services.runner?.showLog({ level: c.on === "error" || c.on === "warn" ? c.on : null }) },

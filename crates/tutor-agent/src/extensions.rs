@@ -149,7 +149,10 @@ The symptom, from the human: $ARGUMENTS
 
 1. Reproduce. Read the code around the symptom (`grep`, `outline`, `read` by excerpts). Find or write the smallest \
 failing case: a test that fails is best (`run_tests`, or `bash` for one test). If it does not fail, say so and ask \
-the person (`ask_human`) for what is missing — never fix what you could not reproduce.
+the person (`ask_human`) for what is missing — never fix what you could not reproduce. When the person hands you \
+the debugging session they have open («investigate from here»), that stop is the failing case: begin with the \
+`debugger`'s `state`, not with `start`, and read what is there before you `step` or `continue` — a program does not \
+go back; the test comes with the fix (step 5).
 2. Hypotheses. Write two or three possible causes, most likely first, each with what would prove or refute it.
 3. Look inside. With the `debugger` tool you drive the IDE's own debugger — the Run and Debug session the person \
 watches (F5): `break` where a hypothesis says the state goes wrong (a `condition` to stop only on the bad case), \
