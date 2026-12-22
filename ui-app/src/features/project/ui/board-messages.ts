@@ -11,6 +11,9 @@ export const PROJECT_BOARD_MESSAGES = {
     noEpic: "No epic",
     unassigned: "Unassigned",
     daysHere: "Days in this column",
+    starts: "Starts",
+    ends: "Ends",
+    releaseDate: "Date",
   },
   ptAO: {
     bugs: "Bugs",
@@ -22,5 +25,8 @@ export const PROJECT_BOARD_MESSAGES = {
     noEpic: "Sem épico",
     unassigned: "Sem responsável",
     daysHere: "Dias nesta coluna",
+    starts: "Começa",
+    ends: "Acaba",
+    releaseDate: "Data",
   },
 };

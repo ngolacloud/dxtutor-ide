@@ -12,8 +12,11 @@ import { PROJECT_REPORTS_MESSAGES, type ReportsMessage } from "./reports-message
 
 const t = translator(PROJECT_REPORTS_MESSAGES);
 const DAY = 86_400_000;
-export const W = 520;
-export const Hc = 160;
+/* perto do tamanho em que se desenha (meia largura do separador): os nomes dos eixos ficam legíveis */
+export const W = 380;
+export const Hc = 130;
+/** Uma barra nunca é mais larga do que isto: com um só sprint enchia o gráfico. */
+const BAR = 32;
 /** Issue keys shown per insight before «+N more». */
 const KEYS_SHOWN = 8;
 
@@ -22,10 +25,12 @@ const fmtDay = (ms: number): string => new Date(ms).toLocaleDateString("en-GB", 
 export function bars(values: number[], labels: string[], cls: string): string {
   const max = Math.max(1, ...values);
   const bw = W / Math.max(1, values.length);
+  const w = Math.max(2, Math.min(BAR, bw - 6));
+  const every = Math.ceil(values.length / 7);
   return `<svg class="pj-chart" viewBox="0 0 ${W} ${Hc + 18}">${values
     .map((v, k) => {
       const h = (v / max) * (Hc - 10);
-      return `<rect class="${cls}" x="${k * bw + 4}" y="${Hc - h}" width="${Math.max(2, bw - 8)}" height="${h}" rx="2"><title>${esc(labels[k])}: ${v}</title></rect><text class="pj-axis" x="${k * bw + bw / 2}" y="${Hc + 14}" text-anchor="middle">${esc(labels[k])}</text>`;
+      return `<rect class="${cls}" x="${k * bw + (bw - w) / 2}" y="${Hc - h}" width="${w}" height="${h}" rx="2"><title>${esc(labels[k])}: ${v}</title></rect>${k % every ? "" : `<text class="pj-axis" x="${k * bw + bw / 2}" y="${Hc + 14}" text-anchor="middle">${esc(labels[k])}</text>`}`;
     })
     .join("")}</svg>`;
 }
@@ -38,8 +43,10 @@ export function line(points: number[], max: number, cls: string, step = W / Math
 export const chartCard = (title: string, body: string, empty: string): string =>
   `<div class="pj-card-box"><div class="pj-sec"><span>${title}</span></div>${body || `<div class="pj-dim pj-pad">${empty}</div>`}</div>`;
 
-const legend = (items: Array<[string, ReportsMessage]>): string =>
-  `<div class="pj-legend">${items.map(([cls, k]) => `<span class="pj-key-dot ${cls}"></span><span>${esc(t(k))}</span>`).join(" ")}</div>`;
+/** A legenda: a cor e o nome andam juntos quando a linha quebra. */
+export const legendRow = (items: Array<[string, string]>): string =>
+  `<div class="pj-legend">${items.map(([cls, label]) => `<span class="pj-leg"><span class="pj-key-dot ${cls}"></span><span>${esc(label)}</span></span>`).join("")}</div>`;
+const legend = (items: Array<[string, ReportsMessage]>): string => legendRow(items.map(([cls, k]) => [cls, t(k)]));
 
 /** A key that opens its issue, or plain text when the issue no longer exists. */
 function keyChip(p: Project, k: string): string {
@@ -157,13 +164,13 @@ export function velocityBody(v: Velocity[]): string {
   };
   const groups = v
     .map((s, k) => {
-      const x0 = k * bw + 4;
-      const w = Math.max(2, (bw - 10) / 2);
+      const w = Math.max(2, Math.min(BAR, (bw - 10) / 2));
+      const x0 = k * bw + (bw - 2 * w - 2) / 2;
       const tip = s.partial
         ? t("velocityTipPartial", { name: s.name, points: s.points })
         : t("velocityTip", { name: s.name, committed: s.committed ?? 0, points: s.points, committedDone: s.committedDone ?? 0, added: s.added ?? 0, removed: s.removed ?? 0, carried: s.carried ?? 0 });
       const label = s.partial ? `${s.name}*` : s.name;
-      return `<g><title>${esc(tip)}</title>${s.committed !== null ? bar(x0, s.committed, "pj-bar commit", w) : ""}${bar(x0 + w + 2, s.points, s.partial ? "pj-bar partial" : "pj-bar", w)}<text class="pj-axis" x="${k * bw + bw / 2}" y="${Hc + 14}" text-anchor="middle">${esc(label)}</text></g>`;
+      return `<g><title>${esc(tip)}</title>${s.committed !== null ? bar(x0, s.committed, "pj-bar commit", w) : ""}${bar(x0 + w + 2, s.points, s.partial ? "pj-bar v-done partial" : "pj-bar v-done", w)}<text class="pj-axis" x="${k * bw + bw / 2}" y="${Hc + 14}" text-anchor="middle">${esc(label)}</text></g>`;
     })
     .join("");
   const note = v.some((s) => s.partial) ? `<div class="pj-dim pj-partial">${esc(t("velocityPartial"))}</div>` : "";

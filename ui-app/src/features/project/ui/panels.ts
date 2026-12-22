@@ -20,10 +20,12 @@ const RULES: Record<Method, "rulesKanban" | "rulesScrum" | "rulesXp" | "rulesScr
   scrumxp: "rulesScrumxp",
 };
 import { planBlock, planControls } from "./plan-view";
-import { Hc, W, bars, burndownBody, burnupBody, burnupEmpty, burnupTitle, chartCard, insightsPanel, line, velocityBody } from "./reports-view";
+import { Hc, W, bars, burndownBody, burnupBody, burnupEmpty, burnupTitle, chartCard, insightsPanel, legendRow, line, velocityBody } from "./reports-view";
 import { checksText, effectiveChecks } from "../domain/gate";
 import { PROJECT_GATE_MESSAGES } from "./gate-messages";
+import { PROJECT_BOARD_MESSAGES } from "./board-messages";
 const gt = translator(PROJECT_GATE_MESSAGES);
+const bt = translator(PROJECT_BOARD_MESSAGES);
 
 const DAY = 86_400_000;
 const fmt = (ms: number): string => new Date(ms).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
@@ -38,7 +40,7 @@ function planning(st: ProjectState, p: Project, now: number): string {
     <div class="pj-form" data-action="pj-form" data-on="sprint">
       <input class="pj-input" name="name" placeholder="${esc(box)} ${p.sprints.length + 1}" value="${esc(box)} ${p.sprints.length + 1}">
       <input class="pj-input" name="goal" placeholder="Goal (one sentence)">
-      <input class="pj-input" type="date" name="start" value="${iso(nextStart)}"><input class="pj-input" type="date" name="end" value="${iso(nextStart + p.iterDays * DAY)}">
+      <label><span>${esc(bt("starts"))}</span><input class="pj-input" type="date" name="start" value="${iso(nextStart)}"></label><label><span>${esc(bt("ends"))}</span><input class="pj-input" type="date" name="end" value="${iso(nextStart + p.iterDays * DAY)}"></label>
       <input class="pj-input" type="number" min="0" name="capacity" placeholder="Capacity (points)">
       <button class="pj-btn pri" data-action="pj-submit" data-on="sprint"><span>Create</span></button></div></div>`;
   const list = sprints
@@ -53,7 +55,7 @@ function planning(st: ProjectState, p: Project, now: number): string {
         s.state === "planned" ? `<button class="pj-btn pri" data-action="pj-sprint-start" data-on="${esc(s.id)}"><span>Start</span></button>` : `<button class="pj-btn" data-action="pj-sprint-close" data-on="${esc(s.id)}"><span>Close</span></button>`
       }</div>${s.goal ? `<div class="pj-goal">${esc(s.goal)}</div>` : ""}
       <div class="pj-dim${over ? " bad" : ""}"><span>${pts} points planned${s.capacity !== null ? ` of ${s.capacity} capacity` : ""}</span>${left}</div>
-      <div class="pj-dim${s.budgetUsd !== null && s.spentUsd >= s.budgetUsd ? " bad" : ""}"><span>Co-Dev $${s.spentUsd.toFixed(2)}${s.budgetUsd !== null ? ` of $${s.budgetUsd.toFixed(2)} budget` : ""}</span> <input class="pj-input pj-budget" type="number" min="0" step="1" title="Co-Dev budget for this sprint (USD); empty = no limit" data-action="pj-sprint-budget" data-on="${esc(s.id)}" value="${s.budgetUsd ?? ""}" placeholder="budget $"> ${planControls(s)}</div>
+      <div class="pj-dim pj-sprint-ctl${s.budgetUsd !== null && s.spentUsd >= s.budgetUsd ? " bad" : ""}"><span>Co-Dev $${s.spentUsd.toFixed(2)}${s.budgetUsd !== null ? ` of $${s.budgetUsd.toFixed(2)} budget` : ""}</span> <input class="pj-input pj-budget" type="number" min="0" step="1" title="Co-Dev budget for this sprint (USD); empty = no limit" data-action="pj-sprint-budget" data-on="${esc(s.id)}" value="${s.budgetUsd ?? ""}" placeholder="budget $"> ${planControls(s)}</div>
       ${items.map((i) => `<div class="pj-row" data-action="pj-open" data-on="${esc(i.key)}"><span class="pj-key">${esc(i.key)}</span><span class="pj-row-t">${esc(i.title)}</span><span class="pj-pts">${i.points ?? "–"}</span><button class="pj-icon" title="Back to the backlog" data-action="pj-unplan" data-on="${esc(i.key)}">✕</button></div>`).join("")}${planBlock(st, p, s.id)}</div>`;
     })
     .join("");
@@ -82,7 +84,7 @@ function releases(p: Project): string {
     })
     .join("");
   return `<div class="pj-card-box"><div class="pj-sec"><span>${vt("newRelease")}</span></div><div class="pj-form" data-action="pj-form" data-on="release">
-    <input class="pj-input" name="version" placeholder="Version (e.g. 0.9.0)"><input class="pj-input" type="date" name="date">
+    <input class="pj-input" name="version" placeholder="Version (e.g. 0.9.0)"><label><span>${esc(bt("releaseDate"))}</span><input class="pj-input" type="date" name="date"></label>
     <input class="pj-input" name="goal" placeholder="Goal"><input class="pj-input" name="epic" placeholder="Epic it delivers (optional)">
     <button class="pj-btn pri" data-action="pj-submit" data-on="release"><span>Create</span></button></div></div>${
     rows || `<div class="pj-empty pj-dim">${vt("noReleases")}</div>`
@@ -115,7 +117,7 @@ function reports(p: Project, r: Reports | null): string {
             acc = acc.map((a, k) => a + (r.cfd[k].counts[s] ?? 0));
             return line(acc, max, `pj-cfd s-${STATES[s]}`);
           });
-          return `<svg class="pj-chart" viewBox="0 0 ${W} ${Hc}">${layers.join("")}</svg><div class="pj-legend">${STATES.map((s) => `<span class="pj-key-dot s-${s}"></span><span>${esc(METHOD_INFO[p.method].labels[s])}</span>`).join(" ")}</div>`;
+          return `<svg class="pj-chart" viewBox="0 0 ${W} ${Hc}">${layers.join("")}</svg>${legendRow(STATES.map((s) => [`s-${s}`, METHOD_INFO[p.method].labels[s]]))}`;
         })()
       : "",
     vt("cfdEmpty"),
