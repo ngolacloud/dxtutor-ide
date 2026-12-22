@@ -55,10 +55,10 @@ function paint(res: HTMLElement, q: string, groups: FileHits[], capped: boolean)
   const h = groups.map((g) => {
     /* sem handlers inline: a linha leva o destino em data-*; um só listener em #s-res abre-a */
     const open = (line?: number): string => g.key ? `data-p="${esc(g.key)}"${line ? ` data-l="${line}"` : ""}` : `data-unloaded="1" title="${esc(txd("notLoadedTitle"))}"`;
-    return `<div class="row" style="padding-left:8px${g.key ? "" : ";opacity:.6"}" ${open()}>${services.explorer!.fIcon(g.label)}<span class="nm">${esc(g.label.split("/").pop())}</span><span class="deco" style="color:var(--fg-muted)">${g.hits.length}</span></div>` +
-      g.hits.slice(0, 30).map((x) => `<div class="s-hit" ${open(x.line)}><span class="n">${x.line}</span><span>${esc(x.text.slice(Math.max(0, x.at - 18), x.at))}<mark>${esc(x.text.substr(x.at, q.length))}</mark>${esc(x.text.slice(x.at + q.length, x.at + q.length + 60))}</span></div>`).join("");
+    return `<div class="row${g.key ? "" : " off"}" ${open()}>${services.explorer!.fIcon(g.label)}<span class="nm">${esc(g.label.split("/").pop())}</span><span class="deco">${g.hits.length}</span></div>` +
+      g.hits.slice(0, 30).map((x) => `<div class="s-hit" ${open(x.line)}><span class="n">${x.line}</span><span>${x.at > 18 ? "…" : ""}${esc(x.text.slice(Math.max(0, x.at - 18), x.at))}<mark>${esc(x.text.substr(x.at, q.length))}</mark>${esc(x.text.slice(x.at + q.length, x.at + q.length + 60))}</span></div>`).join("");
   }).join("");
-  res.innerHTML = `<div class="sec-empty"><b style="color:var(--accent-hover)">${n}</b> ${txt("resultsIn")} <b style="color:var(--accent-hover)">${groups.length}</b> ${txd("files")}${capped ? txd("capped", { n: MAX_HITS }) : ""}</div><div class="tree">${h}</div>`;
+  res.innerHTML = `<div class="s-head"><span><b>${n}</b> ${txt("resultsIn")} <b>${groups.length}</b> ${txd("files")}${capped ? txd("capped", { n: MAX_HITS }) : ""}</span>${n ? `<button class="mini" data-action="search:replaceAll">${txt("replaceAll")}</button>` : ""}</div><div class="tree">${h}</div>`;
 }
 
 /** Clicar num resultado abre o ficheiro (na linha); um ficheiro não carregado explica-se. */
@@ -150,7 +150,7 @@ function renderSearchPane(): void {
     el.dataset.b = "1";
     el.innerHTML =
       hd("Pesquisa") +
-      `<div class="sections"><input class="inp" id="s-q" placeholder="${txt("searchInAllFiles")}"><input class="inp" id="s-r" placeholder="${txt("replaceWith")}"><button class="btn ghost" data-action="search:replaceAll">${txt("replaceAll")}</button><div id="s-res"></div></div>`;
+      `<div class="sections"><input class="inp" id="s-q" placeholder="${txt("searchInAllFiles")}"><input class="inp" id="s-r" placeholder="${txt("replaceWith")}"><div id="s-res"></div></div>`;
     const qel = $("#s-q") as HTMLInputElement | null;
     if (qel) qel.oninput = doSearch;
     $("#s-res")?.addEventListener("click", onResultClick);

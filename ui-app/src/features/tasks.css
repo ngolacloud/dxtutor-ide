@@ -1,6 +1,6 @@
 /* estilos da feature tasks — saíram do styles.css por dono (ADR-0004, U6a); a ordem entre ficheiros está em src/app/styles.ts */
   /* tasks */
-  .tk-f{padding:4px var(--gut) 4px}.tk-f .seg button{font-size:var(--fs-md)}
+  .tk-f{padding:4px var(--gut) 4px}.tk-f .seg button{font-size:var(--fs-md)}.tk-seg{grid-template-columns:repeat(auto-fit,minmax(64px,1fr));margin-bottom:8px}.tk-f .inp{width:100%;margin:0}
   .tk-sum{margin:8px var(--gut);padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg-elevated);font-size:var(--fs-md)}
   .tk-sum>div:first-child{display:flex;align-items:center;gap:8px}.tk-sum .lp-bar{flex:1;margin:0}
   .tk-k{display:flex;gap:10px;margin-top:6px;font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--fg-muted)}

@@ -88,12 +88,15 @@ export function openIssue(id: string): void {
 function renderTasksPane(): void {
   hydrate();
   const BL = services.board!.BL, STAGES = services.board!.STAGES, AGENTS = services.team!.AGENTS;
+  const sprints = [...new Set<number>(BL.issues.map((i: Issue) => i.sprint))].sort((x, y) => x - y);
+  /* com um só sprint não há escolha a mostrar, e um filtro antigo não pode esconder tudo sem botão que o tire */
+  if (sprints.length < 2) TK.sprint = -1;
   const el = $("#pane-tasks"), xs = BL.issues.filter((i: Issue) => (TK.sprint < 0 || i.sprint === TK.sprint) && (TK.who === "all" || (TK.who === "you" ? i.owner === "you" : i.agent === TK.who && i.owner !== "you"))),
     pts = xs.reduce((a: number, i: Issue) => a + i.pts, 0), dn = xs.filter((i: Issue) => i.stage === "done").reduce((a: number, i: Issue) => a + i.pts, 0), tok = xs.reduce((a: number, i: Issue) => a + (i.cost ? i.cost.tok : 0), 0), wait = xs.filter((i: Issue) => i.stage === "func");
   if (!el) return;
   el.innerHTML = hd("Tasks", `<button title="New issue" data-action="tasks:newIssue">${svg("plus")}</button><button title="${txt("openTheBoard")}" data-action="tasks:openBoard">${svg("split")}</button>`) + `<div class="sections">
-   <div class="tk-f"><div class="seg" style="grid-template-columns:repeat(auto-fit,minmax(64px,1fr))">${([[-1, "All"]] as Array<[number, string]>).concat([...new Set<number>(BL.issues.map((i: Issue) => i.sprint))].sort((x, y) => x - y).map((n): [number, string] => [n, "Sprint " + (n + 1)])).map(([s, l]) => `<button class="${TK.sprint === s ? "on" : ""}" data-action="tasks:sprint" data-on="${s}">${l}</button>`).join("")}</div>
-   <select class="inp" style="margin:6px 0 0;width:100%" data-action="tasks:who"><option value="all">Everyone</option><option value="you"${TK.who === "you" ? " selected" : ""}>Assigned to you</option>${Object.entries(AGENTS).filter(([k]) => k !== "lead" && k !== "tutor").map(([k, a]) => `<option value="${k}"${TK.who === k ? " selected" : ""}>${a.n}</option>`).join("")}</select></div>
+   ${BL.issues.length ? `<div class="tk-f">${sprints.length > 1 ? `<div class="seg tk-seg">${([[-1, "All"]] as Array<[number, string]>).concat(sprints.map((n): [number, string] => [n, "Sprint " + (n + 1)])).map(([s, l]) => `<button class="${TK.sprint === s ? "on" : ""}" data-action="tasks:sprint" data-on="${s}">${l}</button>`).join("")}</div>` : ""}
+   <select class="inp" data-action="tasks:who"><option value="all">Everyone</option><option value="you"${TK.who === "you" ? " selected" : ""}>Assigned to you</option>${Object.entries(AGENTS).filter(([k]) => k !== "lead" && k !== "tutor").map(([k, a]) => `<option value="${k}"${TK.who === k ? " selected" : ""}>${a.n}</option>`).join("")}</select></div>` : ""}
    ${BL.issues.length ? `<div class="tk-sum"><div><b>${dn}</b>/${pts} pts<span class="lp-bar"><i style="width:${pts ? dn / pts * 100 : 0}%"></i></span></div><div class="tk-k"><span>${nfmt(tok)} tokens</span><span>${xs.filter((i: Issue) => i.attempts).length} corrected</span></div></div>` : ""}
    ${wait.length ? `<div class="tk-wait" data-action="tasks:openIssue" data-on="${esc(wait[0].id)}">${svg("bulb")}<span><b>${wait.length}</b> waiting for your validation</span></div>` : ""}
    ${!BL.issues.length ? `<div class="sec-empty">No tasks yet. Design the architecture in the Studio and generate the backlog, or create an issue.</div><button class="btn" data-action="tasks:openStudio">${txt("openTheStudio")}</button><button class="btn ghost" data-action="tasks:newIssue">New issue…</button>` :

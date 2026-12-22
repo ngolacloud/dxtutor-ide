@@ -94,7 +94,7 @@
   .seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-card);padding:2px;gap:2px}
   .seg button{padding:4px 0;border-radius:var(--r-ctl);font-size:var(--fs-md);color:var(--fg-dim)}
   .seg button:hover{color:var(--fg)}
-  .seg button.on{background:var(--accent-grad);color:#fff;font-weight:600;box-shadow:var(--sh-acc)}
+  .seg button.on{background:var(--bg-sel);color:var(--fg-bright);font-weight:600}
   .mode-d{font-size:var(--fs-md);color:var(--fg-muted);margin-top:6px;line-height:1.45}
   .ag-msgs{user-select:text;gap:12px}
   .m.ai .bub{max-width:100%;width:100%}

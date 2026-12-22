@@ -76,6 +76,21 @@ describe("na cadeia real", () => {
     expect(labels).toEqual(["All", "Sprint 1", "Sprint 3"]);
   });
 
+  it("Tasks: sem issues não há filtros; com um só sprint não há escolha, e o filtro antigo não esconde tudo", async () => {
+    if (!document.getElementById("pane-tasks")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-tasks"></div>');
+    w.RP.tasks();
+    expect(document.querySelector("#pane-tasks .tk-f")).toBeNull();
+    BMod.mkIssue({ title: "a", agent: "be", sprint: 0 });
+    const b = BMod.mkIssue({ title: "b", agent: "be", sprint: 2 });
+    w.RP.tasks();
+    (document.querySelector('#pane-tasks .seg [data-on="2"]') as HTMLElement).click();
+    b.sprint = 0;
+    w.RP.tasks();
+    expect(document.querySelector("#pane-tasks .seg")).toBeNull();
+    expect(document.querySelector("#pane-tasks .tk-f select")).not.toBeNull();
+    expect(document.querySelector("#pane-tasks .tk-sum")?.textContent).not.toContain("/0 pts");
+  });
+
   it("Tasks: sem custo medido, o conselho não inventa tokens nem dólares", () => {
     const it = BMod.mkIssue({ title: "Lista", agent: "be", sprint: 0, stage: "todo" });
     TasksMod.openIssue(it.id);
