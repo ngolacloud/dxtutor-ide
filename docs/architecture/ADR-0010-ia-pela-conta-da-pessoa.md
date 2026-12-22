@@ -161,6 +161,11 @@ oferecer a entrada da conta a partir de uma página do dxtutor.
       entrar, testar até «pronto», escolher um modelo e uma conversa curta que muda uma linha em blocos. Uma linha por
       agente, com a versão: Codex (o modo `read-only` traz a edição em blocos?), Antigravity, OpenCode, Copilot, Qwen,
       Vibe, goose, Gemini CLI (só com licença do Code Assist ou chave).
+      - Antigravity CLI 1.6.1 (macOS, 2026-12-22): **a ligação e a edição em blocos passam**. «Testar a ligação» respondeu
+        em ~4 s, sem pedido ao modelo, e ofereceu o modelo e o nível de raciocínio; o arranque pediu a aprovação de
+        `agy acp`; a edição de uma linha veio em bloco, o disco só mudou depois de aceite (só essa linha) e a auditoria
+        tem a aprovação e o «1 accepted, 0 rejected». Por ver: instalar e entrar pelo ecrã (já estava instalado e com
+        sessão iniciada), escolher outro modelo e recusar um bloco.
 - [ ] A6.8 (C3) Um agente ACP que o dono use e não esteja na lista: acrescentar, testar a ligação e uma conversa curta.
 - [ ] A5.1–A5.n As funcionalidades do ADR-0003 F4–F8 e da H7 com um modelo real, uma corrida curta cada, com a data e o
       custo escritos (a lista exacta faz-se no início da A5 a partir do AUDIT-harness-2 §«validações»).
