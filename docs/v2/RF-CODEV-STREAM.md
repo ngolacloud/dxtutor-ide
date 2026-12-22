@@ -290,7 +290,8 @@ inteiro para mudar uma parte. Decisão: «recusar sempre».
   di-lo): o que o git ignora (build, `node_modules`), binários, ficheiros com mais de 768 KB, ficheiros
   apagados e mais de 30 ficheiros de uma vez. **Pastas sem git (P7b do ADR-0014, 2026-12-23):** a pasta inteira
   é lida antes e depois (o `.gitignore` conta na mesma; `bash_review::plain`), por isso um projecto novo também se
-  revê; acima de 3000 ficheiros ou 48 MB fica como o comando a deixou.
+  revê; acima de 3000 ficheiros ou 48 MB fica como o comando a deixou. Um ficheiro novo que pode ser a única cópia de algo
+  de antes (movido, ou que o `.gitignore` escondia) fica no sítio e é listado, nunca apagado para se propor.
 - **I9 — W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`): nenhuma escrita fora do editor.** O mesmo vale para toda
   a ferramenta que corre um processo (`Tool::writes_by_process`: `bash`, `run_tests`, `lint`, as ferramentas MCP) e
   para os hooks do projecto: o `post_tool` corre logo a seguir à chamada e o que escreve é proposto como `<id>~h<n>`;

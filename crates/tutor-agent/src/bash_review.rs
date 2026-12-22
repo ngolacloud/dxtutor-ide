@@ -17,7 +17,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Text files larger than this are kept as the command left them (the review would not help).
 pub const MAX_BYTES: usize = 768 * 1024;
@@ -46,6 +46,7 @@ pub struct Before {
     dirty: HashMap<String, Snap>,
     /// not a repository: `dirty` has every file, and one that is not there did not exist
     plain: bool,
+    at: SystemTime,
 }
 
 /// One file the command changed. `None` = the file did not exist (before) or no longer does (after).
@@ -54,8 +55,8 @@ pub struct FileChange {
     pub path: String,
     pub before: Option<Vec<u8>>,
     pub after: Option<Vec<u8>>,
-    /// Larger than [`MAX_BYTES`] now (its content is not read).
-    pub large: bool,
+    /// Never put back, and why, whatever it holds.
+    pub keep: Option<Kept>,
 }
 
 /// Why a changed file was not put back for review.
@@ -65,6 +66,9 @@ pub enum Kept {
     Binary,
     Large,
     TooMany,
+    /// New at this path, but it may be the only copy of something from before the command (moved, or no longer
+    /// ignored): putting it back would delete it.
+    Existed,
 }
 
 impl Kept {
@@ -74,6 +78,7 @@ impl Kept {
             Kept::Binary => "binário",
             Kept::Large => "grande",
             Kept::TooMany => "demasiados ficheiros para rever",
+            Kept::Existed => "movido, ou já existia",
         }
     }
 }
@@ -213,6 +218,7 @@ fn indexed(root: &Path, path: &str) -> Option<Vec<u8>> {
 impl Before {
     /// `None` when nothing can be reviewed there: a folder without git that is too large.
     pub fn capture(root: &Path) -> Option<Before> {
+        let at = SystemTime::now();
         let (paths, plain) = match status(root) {
             Some(p) => (p, false),
             None => (plain(root)?, true),
@@ -233,7 +239,7 @@ impl Before {
                 (p, s)
             })
             .collect();
-        Some(Before { dirty, plain })
+        Some(Before { dirty, plain, at })
     }
 
     /// `path` changed since by someone else than the command (an edit the person already decided): what it holds now
@@ -246,10 +252,27 @@ impl Before {
 /// The files the command changed, by path; `None` when git cannot say.
 pub fn changes(before: &Before, root: &Path) -> Option<Vec<FileChange>> {
     // the same way as before the command, even when it ran `git init`
-    let now = if before.plain {
-        plain(root)?
-    } else {
-        status(root)?
+    let (now, all) = match before.plain {
+        // too large now (the command installed dependencies): the files from before are still compared
+        true => plain(root).map_or((vec![], false), |p| (p, true)),
+        false => (status(root)?, true),
+    };
+    let gone: Vec<&Vec<u8>> = before
+        .dirty
+        .iter()
+        .filter_map(|(p, s)| match s {
+            Snap::Bytes(b) if snap(root, p) == Snap::Missing => Some(b),
+            _ => None,
+        })
+        .collect();
+    // nothing else has a copy of what a folder without git held: when in doubt, the file stays
+    let existed = |path: &str, after: &Vec<u8>| {
+        gone.contains(&after)
+            || before.plain
+                && (!gone.is_empty()
+                    || !std::fs::metadata(root.join(path))
+                        .and_then(|m| m.modified())
+                        .is_ok_and(|t| t >= before.at))
     };
     let paths: BTreeSet<String> = now
         .into_iter()
@@ -267,7 +290,7 @@ pub fn changes(before: &Before, root: &Path) -> Option<Vec<FileChange>> {
                         path,
                         before: None,
                         after: None,
-                        large: true,
+                        keep: Some(Kept::Large),
                     });
                 }
                 continue;
@@ -281,13 +304,25 @@ pub fn changes(before: &Before, root: &Path) -> Option<Vec<FileChange>> {
             None => indexed(root, &path),
         };
         if was != after {
+            let keep = match (&was, &after) {
+                (None, Some(b)) if existed(&path, b) => Some(Kept::Existed),
+                _ => None,
+            };
             out.push(FileChange {
                 path,
                 before: was,
                 after,
-                large: false,
+                keep,
             });
         }
+    }
+    if !all {
+        out.push(FileChange {
+            path: "(ficheiros novos)".into(),
+            before: None,
+            after: None,
+            keep: Some(Kept::TooMany),
+        });
     }
     Some(out)
 }
@@ -303,8 +338,8 @@ fn text(b: &[u8]) -> Option<String> {
 pub fn sort(changes: Vec<FileChange>) -> Sorted {
     let mut s = Sorted::default();
     for c in changes {
-        if c.large {
-            s.kept.push((c.path, Kept::Large));
+        if let Some(why) = c.keep {
+            s.kept.push((c.path, why));
             continue;
         }
         let Some(after) = c.after.as_deref() else {
@@ -605,7 +640,7 @@ mod tests {
                 path: format!("f{i}"),
                 before: Some(b"a\n".to_vec()),
                 after: Some(b"b\n".to_vec()),
-                large: false,
+                keep: None,
             })
             .collect();
         let s = sort(changes);
@@ -622,14 +657,12 @@ mod tests {
         std::fs::write(root.join(".gitignore"), "dist/\n").unwrap();
         std::fs::write(root.join("a.py"), "a = 1\n").unwrap();
         std::fs::write(root.join("same.py"), "s\n").unwrap();
-        std::fs::write(root.join("gone.py"), "g\n").unwrap();
         let before = Before::capture(root).unwrap();
         assert!(
             !root.join(".git").exists(),
             "nothing is written in the folder"
         );
         std::fs::write(root.join("a.py"), "a = 2\n").unwrap();
-        std::fs::remove_file(root.join("gone.py")).unwrap();
         for f in [
             "src/ã b.py",
             "dist/out.js",
@@ -657,7 +690,7 @@ mod tests {
                     ("src/ã b.py".to_string(), None, "n\n".to_string()),
                 ]
             );
-            assert_eq!(s.kept, [("gone.py".to_string(), Kept::Deleted)]);
+            assert_eq!(s.kept, []);
         }
         assert_eq!(put_back(&before, root), ["a.py", "src/ã b.py"]);
         assert_eq!(
@@ -665,6 +698,73 @@ mod tests {
             "a = 1\n"
         );
         assert!(!root.join("src/ã b.py").exists());
+    }
+
+    /// Without git nobody else has a copy: a file the command moved, or that a `.gitignore` hid until now, is never
+    /// deleted to be proposed again.
+    #[test]
+    fn what_existed_in_a_folder_without_git_is_never_put_back_as_new() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        std::fs::write(root.join(".gitignore"), ".env\n").unwrap();
+        std::fs::write(root.join(".env"), "K=1\n").unwrap();
+        std::fs::write(root.join("notes.md"), "mine\n").unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        let before = Before::capture(root).unwrap();
+        std::fs::remove_file(root.join(".gitignore")).unwrap();
+        let kept = |p: &str, k: Kept| (p.to_string(), k);
+        let s = sort(changes(&before, root).unwrap());
+        assert_eq!(s.review, []);
+        assert_eq!(
+            s.kept,
+            [
+                kept(".env", Kept::Existed),
+                kept(".gitignore", Kept::Deleted)
+            ]
+        );
+        // moved, then edited: its date and its content are new, and it is still the only copy
+        std::fs::write(root.join(".gitignore"), ".env\n").unwrap();
+        std::fs::rename(root.join("notes.md"), root.join("moved.md")).unwrap();
+        std::fs::write(root.join("moved.md"), "mine, edited\n").unwrap();
+        let s = sort(changes(&before, root).unwrap());
+        assert_eq!(s.review, []);
+        assert!(s.kept.contains(&kept("moved.md", Kept::Existed)));
+        assert_eq!(put_back(&before, root), Vec::<String>::new());
+        assert!(root.join("moved.md").exists() && root.join(".env").exists());
+    }
+
+    /// The same for a file git does not have yet, moved inside a repository.
+    #[test]
+    fn an_untracked_file_moved_in_a_repository_stays() {
+        let d = repo();
+        let root = d.path();
+        std::fs::write(root.join("new.rs"), "only here\n").unwrap();
+        let before = Before::capture(root).unwrap();
+        std::fs::rename(root.join("new.rs"), root.join("other.rs")).unwrap();
+        std::fs::write(root.join("made.rs"), "made\n").unwrap();
+        let s = sort(changes(&before, root).unwrap());
+        assert_eq!(s.review, [("made.rs".into(), None, "made\n".into())]);
+        assert!(s.kept.contains(&("other.rs".into(), Kept::Existed)));
+    }
+
+    #[test]
+    fn a_folder_that_grew_too_large_still_has_its_files_reviewed() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        std::fs::write(root.join("app.php"), "1\n").unwrap();
+        let before = Before::capture(root).unwrap();
+        std::fs::write(root.join("app.php"), "2\n").unwrap();
+        std::fs::create_dir(root.join("vendor")).unwrap();
+        for i in 0..=PLAIN_FILES {
+            std::fs::write(root.join(format!("vendor/{i}")), "").unwrap();
+        }
+        let s = sort(changes(&before, root).unwrap());
+        assert_eq!(
+            s.review,
+            [("app.php".into(), Some("1\n".into()), "2\n".into())]
+        );
+        assert_eq!(s.kept, [("(ficheiros novos)".into(), Kept::TooMany)]);
+        assert!(root.join("vendor/1").exists());
     }
 
     #[test]
