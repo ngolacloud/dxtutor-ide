@@ -56,3 +56,8 @@ Nota: ao contrário do Co-Dev,
 o markup (`renderCreviewView`/`renderHoodView`) vive no resíduo de composição
 `features/codereview.ts`, não num `ui/*-view.ts` — por isso `ui/` só tem
 `actions.ts`. A tabela de acções fica no resíduo (único sítio com o bridge à mão).
+- **O motor do «Under the hood» (2026-12-22):** a execução medida e os traços correm num contentor: Delonix, senão o Docker,
+  senão o Podman desta máquina (`container::settle_default_engine`, numa thread do `setup`, pelo PATH da shell de login);
+  nunca a máquina sem contentor, a não ser por `DXTUTOR_SANDBOX_ENGINE=host`. Uma imagem em falta descarrega-se ANTES da
+  corrida (`ensure_image`, até 15 min; a `rust:1-slim` tem ~1 GB), fora do tempo limite do programa. O `hoodReal` só corre
+  essas partes com as imagens já cá: um auto-teste não descarrega nada.
