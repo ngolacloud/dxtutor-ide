@@ -252,6 +252,15 @@ um TECTO de 28 KB (system + ferramentas; medido a 2026-12-16: 30 528 bytes antes
   endpoint OpenAI-compatível ignora o `num_ctx` e o contexto por omissão cortava o prompt. Com o esforço «Baixo» manda `think: false`;
   os outros não mandam nada (decide o modelo: um que só sabe raciocinar, como o qwen3:4b, escrevia o raciocínio na resposta).
 
+### Os deslizes do input de uma chamada (`schema::repair`, `agent::repair_inputs`)
+
+Um modelo local pequeno escreve muitas vezes o input de uma ferramenta quase certo: um número ou uma lista como
+texto (`"end": "15"`, `"steps": "[{…}]"`), um nome de acção com outro separador (`project-board`), ou `0` num número
+opcional para dizer «nenhum» (`end: 0` num ficheiro que ainda não existe). Recusada, a chamada volta como «input
+inválido» e o modelo fica às voltas. Antes de validar, o ciclo repara **só** estes deslizes, e só num input que seria
+recusado; o resto continua a ser recusado pelo `schema::validate`, com o caminho. O transcript guarda a chamada como
+correu. Testes: `cargo test -p tutor-agent --lib schema`, `--test flow a_call_with_a_number`.
+
 ### Mensagens a meio do turno (H7, `Agent.inbox`, `codev_agent_interject`)
 
 Como no Claude Desktop: com o Co-Dev a trabalhar, o que a pessoa escreve (texto; um `/comando` continua na fila) entra

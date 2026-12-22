@@ -493,6 +493,35 @@ struct HunkJob {
 }
 
 /// Estado de um turno partilhado entre os pedidos ao modelo desse turno.
+/// The slips in a call's input that leave no doubt (a number written as text, …: [`schema::repair`]) are repaired
+/// before the call is checked, so it runs instead of coming back refused. Only an input that would be refused is
+/// touched; the transcript keeps the repaired call, as the model will see it next.
+fn repair_inputs(
+    content: &mut [Value],
+    by_name: &HashMap<&str, &Arc<dyn Tool>>,
+    invalid: &HashMap<String, String>,
+) {
+    for b in content.iter_mut().filter(|b| b["type"] == "tool_use") {
+        let (Some(id), Some(name)) = (b["id"].as_str(), b["name"].as_str()) else {
+            continue;
+        };
+        if invalid.contains_key(id) {
+            continue;
+        }
+        let Some(tool) = by_name.get(name) else {
+            continue;
+        };
+        let schema = tool.input_schema();
+        if schema::validate(&schema, &b["input"]).is_ok() {
+            continue;
+        }
+        let mut input = b["input"].clone();
+        if !schema::repair(&schema, &mut input).is_empty() {
+            b["input"] = input;
+        }
+    }
+}
+
 struct TurnState {
     /// O pedido do utilizador que abriu o turno (rótulo do checkpoint).
     label: String,
@@ -1104,7 +1133,9 @@ impl Agent {
                     let invalid: HashMap<String, String> =
                         resp.invalid_tool_inputs.iter().cloned().collect();
                     turn_state.why = call_reasons(&resp.content);
-                    let msg = Message::assistant(resp.content);
+                    let mut content = resp.content;
+                    repair_inputs(&mut content, &by_name, &invalid);
+                    let msg = Message::assistant(content);
                     let calls = msg.tool_uses();
                     transcript.push(msg);
                     let results = self.run_tools(

@@ -1144,3 +1144,39 @@ fn a_session_rewritten_to_a_prefix_reopens_with_it() {
     );
     assert!(!d.path().join("s1.jsonl.tmp").exists());
 }
+
+#[test]
+fn a_call_with_a_number_written_as_text_runs_instead_of_coming_back_refused() {
+    // a small local model writes `"limit": "1"` (seen with llama3.1:8b and qwen3.5:9b, 2026-12-22)
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("a.txt"), "um\ndois\n").unwrap();
+    let provider = scripted(vec![
+        step(
+            StopReason::ToolUse,
+            vec![tool("r", "read", json!({"path": "a.txt", "limit": "1"}))],
+        ),
+        step(StopReason::EndTurn, vec![text("lido")]),
+    ]);
+    let tools = agent_tools(
+        &ToolsetOptions::default(),
+        6,
+        &FlowState::default(),
+        None,
+        vec![],
+    );
+    let agent = Agent::new(provider, tools, AgentConfig::new("m"), ctx(d.path()));
+    let mut t = Transcript::new();
+    agent
+        .run_turn(
+            &mut t,
+            Some(Message::user_text("lê o a.txt")),
+            &mut |_| {},
+            &mut |_| Decision::Allow,
+        )
+        .unwrap();
+    let all = serde_json::to_string(t.messages()).unwrap();
+    assert!(!all.contains("input inválido"), "{all}");
+    assert!(all.contains("um") && !all.contains("dois"), "{all}");
+    // the transcript keeps the call as it ran
+    assert!(all.contains(r#""limit":1"#), "{all}");
+}
