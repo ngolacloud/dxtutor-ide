@@ -322,6 +322,7 @@ mod tests {
                     ok: true,
                     summary: "4 passed".into(),
                     restored: vec![],
+                    unfinished: false,
                 }],
                 baseline: vec![],
             },

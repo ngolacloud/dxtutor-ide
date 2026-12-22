@@ -951,6 +951,10 @@ pub struct Check {
     /// W1: the files the command wrote, put back as they were (the validation never changes the project).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub restored: Vec<String>,
+    /// The command did not run to the end (cancelled or timed out): `ok` is false, but nothing says the
+    /// tests failed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unfinished: bool,
 }
 
 /// Runs each command in the project root, with the same shell, limits and OS sandbox as `run_tests`/`lint`
@@ -962,6 +966,16 @@ pub fn run_checks(
     ctx: &crate::tool::ToolCtx,
     sandbox: Option<&crate::os_sandbox::OsSandbox>,
 ) -> Vec<Check> {
+    run_checks_within(commands, ctx, sandbox, crate::tools::MAX_TIMEOUT)
+}
+
+/// [`run_checks`] with each command given at most `timeout`.
+pub fn run_checks_within(
+    commands: &[String],
+    ctx: &crate::tool::ToolCtx,
+    sandbox: Option<&crate::os_sandbox::OsSandbox>,
+    timeout: std::time::Duration,
+) -> Vec<Check> {
     commands
         .iter()
         .map(|c| {
@@ -970,7 +984,7 @@ pub fn run_checks(
                 Some(sb) => sb.wrap(&crate::tools::shell(c)),
                 None => crate::tools::shell(c),
             };
-            let r = crate::tools::run_process(cmd, &ctx.root, crate::tools::MAX_TIMEOUT, ctx);
+            let r = crate::tools::run_process(cmd, &ctx.root, timeout, ctx);
             let restored = before
                 .map(|b| crate::bash_review::put_back(&b, &ctx.root))
                 .unwrap_or_default();
@@ -1000,6 +1014,7 @@ pub fn run_checks(
                 ok: r.ok(),
                 summary,
                 restored,
+                unfinished: r.cancelled || r.timed_out,
             }
         })
         .collect()
@@ -2236,7 +2251,32 @@ mod tests {
             ok,
             summary: String::new(),
             restored: vec![],
+            unfinished: false,
         }
+    }
+
+    #[test]
+    fn a_check_that_times_out_is_unfinished_not_failed() {
+        let ws = Ws::new();
+        let ctx = crate::tool::ToolCtx {
+            root: ws.root().to_path_buf(),
+            cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        };
+        let r = run_checks_within(
+            &["sleep 30".into(), "exit 1".into()],
+            &ctx,
+            None,
+            std::time::Duration::from_millis(300),
+        );
+        assert!(!r[0].ok && r[0].unfinished);
+        assert_eq!(r[0].summary, "timed out");
+        assert!(!r[1].ok && !r[1].unfinished);
+        // the event carries it only when it is true
+        assert_eq!(serde_json::to_value(&r[0]).unwrap()["unfinished"], true);
+        assert!(serde_json::to_value(&r[1])
+            .unwrap()
+            .get("unfinished")
+            .is_none());
     }
 
     #[test]

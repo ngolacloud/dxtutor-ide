@@ -119,6 +119,10 @@ pub(super) fn tdd_observe(
 
 /// After a turn: the question the agent asked goes to the human (and blocks the turn's issue,
 /// RF-G06); the suggestions go to the Project inbox (RF-G02/B05). Both are in the audit log.
+/// The longest a project check may run at the end of an issue's turn: a check that hangs (a test that waits
+/// for something that never comes) does not hold the person for the 10 minutes a tool may take.
+pub(super) const ISSUE_CHECKS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+
 pub(super) fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
     let root = s.board_root.display().to_string();
     let store = || {
@@ -189,26 +193,48 @@ pub(super) fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
             None => "a issue está em Review".to_string(),
         };
         if !s.checks.is_empty() {
-            let checks = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
+            let checks = hunks::run_checks_within(
+                &s.checks,
+                &s.agent.ctx,
+                s.sandbox.as_deref(),
+                ISSUE_CHECKS_TIMEOUT,
+            );
             let passed = checks.iter().all(|c| c.ok);
+            // a check that was cancelled or timed out says nothing about the tests: the issue stays where
+            // the criteria put it, and the person is told to run them. Only a check that ran and failed
+            // sends it back
+            let failed = checks.iter().any(|c| !c.ok && !c.unfinished);
             let summary = checks
                 .iter()
                 .filter(|c| !c.ok)
                 .map(|c| format!("`{}`: {}", c.command, c.summary))
                 .collect::<Vec<_>>()
                 .join("; ");
-            let _ = apply(
-                serde_json::json!({"op": "tests_run", "key": k, "passed": passed, "summary": summary}),
-            );
+            if passed || failed {
+                let _ = apply(
+                    serde_json::json!({"op": "tests_run", "key": k, "passed": passed, "summary": summary}),
+                );
+            }
             emit(AgentEvent::Notice {
                 text: if passed {
                     format!("{k}: critérios respondidos e testes verdes — {place}; o Done é teu.")
-                } else {
+                } else if failed {
                     format!("{k}: os testes falharam ({summary}) — a issue volta a Em curso, com o erro no próximo pedido.")
+                } else {
+                    format!("{k}: critérios respondidos, mas os testes não chegaram ao fim ({summary}) — {place}; corre-os antes de dar o Done, que é teu.")
                 },
             });
             let mut e = audit_entry(s, "tests");
-            e.outcome = Some(if passed { "passed" } else { "failed" }.into());
+            e.outcome = Some(
+                if passed {
+                    "passed"
+                } else if failed {
+                    "failed"
+                } else {
+                    "unfinished"
+                }
+                .into(),
+            );
             e.reason = (!passed).then_some(summary);
             audit(s, e);
         } else {
