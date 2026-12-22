@@ -245,6 +245,10 @@ vista `ui/platform-view.ts`, acções `pf:*` no despachante partilhado):
   no fim), window, rollback (migrações), incidentes locais semelhantes, capacity/error budget/on-call «not connected»;
   cada uma com a fonte. `pr_review_submit`: o PR tem de ser o revisto (mesma cabeça); aprovar com uma verificação a
   falhar exige motivo (no Rust), que vai para o PR; auditado antes e com o resultado.
+  **Comentários do Co-Dev nas linhas (P6 do ADR-0014, `ops/domain/pr-comments.ts`):** o diff vai numerado ao modelo em
+  uso por `codevAsk.answer` (fora da conversa; sem modelo, a pergunta vai ao chat) e a resposta em JSON casa-se com as
+  linhas: cada comentário por baixo da sua, e um cuja linha não está no diff fica à parte, nunca noutra. Nada se publica
+  sem a pessoa o incluir (`keep`), e então vai no texto da revisão. Teste: `tests/ops.pr-comments.test.ts`.
 - **Incidentes locais** (migração 13: `incidents`, `incident_events`, `queue_events`; decisão §5 Q9): abrir (INC-n),
   evidência, verificações feitas e NÃO feitas (com porquê), mitigar, resolver (com resumo), «a causa principal estava
   certa?» (uma vez; precisão do Co-Dev). A confiança nunca passa de «low» sem uma fonte de métricas. O Co-Dev ordena

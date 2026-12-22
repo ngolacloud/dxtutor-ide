@@ -3,11 +3,13 @@
      so, recorded with the proof); «Hand over» needs a recipient and a reason (Team view); the counts measured here.
    - PR infra review: the PR's diff and «Before you merge», each check with its source or «not connected»; the review
      is posted with `gh` after the shared approval with the exact command — approving with a failing check needs a
-     reason (the backend refuses it otherwise); Co-Dev can comment the diff (a proposal only).
+     reason (the backend refuses it otherwise); Co-Dev comments the diff's lines (P6): nothing of it is posted
+     unless the person keeps the comment.
    - Incidents (local records): open one, add evidence and checks (run, or not run with why), mitigate, resolve with a
      summary, judge the top cause; the confidence comes from the backend; Co-Dev drafts the postmortem in the editor.
    No DOM, no window. */
 import { timelineText, type Incident, type IncidentView, type PrReview, type Queue } from "../domain/platform-types";
+import { advicePrompt, numbered, parseDiff, readAdvice, reviewBody, type PrAdvice } from "../domain/pr-comments";
 import type { ApprovalRequest, ApprovalDecision, CodevPort } from "./ports";
 
 export interface PlatformPort {
@@ -46,6 +48,9 @@ export interface PlatformState {
   prNumber: number | null;
   /** the PR review is being read (it plans the PR head: it can take a while) */
   reviewing: boolean;
+  /** Co-Dev's comments on the open PR, and whether they are being written */
+  advice: PrAdvice | null;
+  advising: boolean;
   incidents: Incident[] | null;
   incident: IncidentView | null;
   error: string | null;
@@ -58,7 +63,7 @@ export function makePlatform(deps: {
   human: { approve(r: ApprovalRequest): Promise<ApprovalDecision>; text(placeholder: string, initial?: string): Promise<string | null>; toast(m: string): void };
 }) {
   const { port, world, codev, say, human } = deps;
-  const st: PlatformState = { tab: "home", queue: null, busy: null, review: null, prNumber: null, reviewing: false, incidents: null, incident: null, error: null };
+  const st: PlatformState = { tab: "home", queue: null, busy: null, review: null, prNumber: null, reviewing: false, advice: null, advising: false, incidents: null, incident: null, error: null };
   const subs = new Set<() => void>();
   const emit = (): void => { subs.forEach((f) => f()); };
   /** An action that changes something: one at a time. */
@@ -111,7 +116,7 @@ export function makePlatform(deps: {
   async function openReview(pr: number): Promise<void> {
     const r = root();
     if (!r || !Number.isInteger(pr) || pr <= 0) return;
-    st.tab = "review"; st.prNumber = pr; st.review = null; st.reviewing = true; emit();
+    st.tab = "review"; st.prNumber = pr; st.review = null; st.advice = null; st.advising = false; st.reviewing = true; st.error = null; emit();
     const rv = await read(() => port.review(r, pr));
     st.reviewing = false;
     if (rv && st.prNumber === pr) st.review = rv;
@@ -132,8 +137,9 @@ export function makePlatform(deps: {
     let body = "";
     if (decision !== "approve") {
       const b = await human.text(say(decision === "comment" ? "commentPh" : "changesPh"));
-      if (b === null || !b.trim()) return;
-      body = b.trim();
+      if (b === null) return;
+      body = reviewBody(b, st.advice);
+      if (!body) return;
     }
     const failing = decision === "approve" && rv.failing.length > 0;
     const d = await human.approve({
@@ -145,10 +151,29 @@ export function makePlatform(deps: {
     const out = await busy("submit", () => port.submit(r, rv.number, decision, body, failing ? d.reason : null));
     if (out !== null) { human.toast(say("posted", { n: rv.number })); await loadQueue(); }
   }
-  function askCodevPr(): void {
+  /** Co-Dev's comments land on the lines of the diff shown here; without a model to answer, the question goes to the chat. */
+  async function askCodevPr(): Promise<void> {
     const rv = st.review;
-    if (!rv || !codev.available()) return;
+    if (!rv || st.advising || !codev.available()) return;
+    const rows = parseDiff(rv.diff), diff = numbered(rows);
+    const run = codev.answer?.(advicePrompt(say("askPr"), rv, diff.text)) ?? null;
+    if (run) {
+      st.advising = true; st.error = null; emit();
+      let advice: PrAdvice | null = null, error: string | null = null;
+      try { advice = readAdvice(await run, rows, diff.cut); } catch (e) { error = msg(e); }
+      if (st.review !== rv) return; // another PR or another folder meanwhile
+      st.advising = false;
+      if (advice) st.advice = advice;
+      st.error = error;
+      emit();
+      return;
+    }
     codev.ask({ intent: "explain", text: say("askPr"), context: [{ kind: "problem", label: `PR #${rv.number} · ${rv.title}`, text: `${rv.checks.map((c) => `${c.id}: ${c.status} — ${c.summary}`).join("\n")}\n\n${rv.diff.slice(0, 30_000)}` }], send: true });
+  }
+  /** The person wants this comment in the review they post (or no longer). */
+  function keepComment(id: number): void {
+    const c = st.advice?.comments.find((x) => x.id === id);
+    if (c) { c.keep = !c.keep; emit(); }
   }
 
   async function loadIncidents(): Promise<void> {
@@ -224,9 +249,9 @@ export function makePlatform(deps: {
     subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
     setTab: (t: PfTab) => { st.tab = t; emit(); if (t === "home" && !st.queue) void loadQueue(); if (t === "incidents" && !st.incidents) void loadIncidents(); },
     refresh: async (): Promise<void> => { await loadQueue(); },
-    loadQueue, verify, handover, act, openReview, askPr, submit, askCodevPr,
+    loadQueue, verify, handover, act, openReview, askPr, submit, askCodevPr, keepComment,
     loadIncidents, openIncident, newIncident, addEvent, setStatus, feedback, postmortem, askCause, metricsCheck, logsCheck,
-    workspaceChanged: (): void => { Object.assign(st, { queue: null, review: null, prNumber: null, incidents: null, incident: null, error: null }); emit(); },
+    workspaceChanged: (): void => { Object.assign(st, { queue: null, review: null, prNumber: null, advice: null, advising: false, incidents: null, incident: null, error: null }); emit(); },
   };
 }
 

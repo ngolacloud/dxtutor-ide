@@ -179,13 +179,14 @@ export const PLATFORM_NOTES: FeatureNotes = {
       title: "Revisão de PR de infra",
       where: ["paleta: «Platform: Review an Infrastructure PR…»", "a fila › «Review the PR»"],
       what: "Mostra o diff de um PR e «Antes do merge»: o CI, o plano, a política e o custo (o pipeline de IaC sobre a cabeça do PR), a janela de mudança, o rollback e incidentes semelhantes; a capacidade do cluster e o orçamento de erro de cada SLO (pelo Prometheus; sem ele, «não ligados»); o on-call aparece «não ligado». Cada verificação diz de onde vem.",
-      howTo: ["Dá o número do PR.", "Lê as verificações e o diff; «✦ Review with Co-Dev» pede-lhe um comentário.", "«Approve…», «Request changes…» ou «Comment…» publicam a revisão depois de aprovares o comando `gh` exacto."],
+      howTo: ["Dá o número do PR.", "Lê as verificações e o diff; «✦ Review with Co-Dev» pede-lhe que comente as linhas que importam.", "Cada comentário aparece por baixo da sua linha do diff; «Include in the review» junta-o à revisão que vais publicar.", "«Approve…», «Request changes…» ou «Comment…» publicam a revisão depois de aprovares o comando `gh` exacto."],
       flow: [
         "O backend busca a cabeça do PR para uma worktree temporária, corre o pipeline nas pastas de IaC que ele toca e remove-a.",
         "Aprovar com uma verificação a falhar exige um motivo (no Rust), que vai para o PR; um PR que mudou depois da revisão é recusado. Fica no registo antes e com o resultado.",
+        "O diff vai ao modelo em uso com o número de cada linha; a resposta volta com o ficheiro e a linha de cada comentário. Um comentário a uma linha que não está no diff fica à parte, nunca noutra linha.",
       ],
-      limits: ["Os comentários do Co-Dev vêm no chat, não ancorados às linhas do diff."],
-      covers: ["pf:ask-pr", "pf:submit", "pf:ask-codev-pr", "cmd:Platform: Review an Infrastructure PR…"],
+      limits: ["Os comentários incluídos vão no texto da revisão, com o ficheiro e a linha; no GitHub não ficam presos à linha.", "Num diff longo, o Co-Dev lê só os primeiros 60 000 caracteres, e a vista di-lo.", "Aprovar não leva os comentários incluídos: usa «Comment…» ou «Request changes…»."],
+      covers: ["pf:ask-pr", "pf:submit", "pf:ask-codev-pr", "pf:keep", "cmd:Platform: Review an Infrastructure PR…"],
     },
     {
       title: "Incidentes",

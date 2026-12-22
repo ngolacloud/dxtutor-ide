@@ -4,6 +4,7 @@
 import { esc } from "../../../core";
 import type { PlatformState } from "../application/platform-service";
 import type { CheckStatus, IncidentView } from "../domain/platform-types";
+import { parseDiff, whereOf, type PrAdvice, type PrComment } from "../domain/pr-comments";
 import type { PlatformKey } from "./platform-messages";
 
 export type T = (k: PlatformKey, p?: Record<string, string | number>) => string;
@@ -24,6 +25,30 @@ function home(t: T, st: PlatformState): string {
     + (done ? `<div class="pf-ct">${t("done")}</div>${done}` : "") + (team ? `<div class="pf-ct">${t("team")}</div>${team}` : "") + `<div class="pf-ct">${t("measured")}</div>${measured}${missing}`;
 }
 
+const note = (t: T, c: PrComment): string => `<div class="pf-note${c.keep ? " on" : ""}"><div class="pf-bar"><b class="notr">✦ ${esc(whereOf(c) || t("noLine"))}</b><span class="pf-sp"></span><button class="mini" data-action="pf:keep" data-on="${c.id}" aria-pressed="${c.keep}">${t(c.keep ? "kept" : "keep")}</button></div><div class="notr">${esc(c.text)}</div></div>`;
+
+/** The diff as text, cut only where a comment goes: under its line. */
+function diffHtml(t: T, diff: string, a: PrAdvice | null): string {
+  const at = new Map<number, PrComment[]>();
+  for (const c of a?.comments ?? []) if (c.row !== null) at.set(c.row, [...(at.get(c.row) ?? []), c]);
+  if (!at.size) return `<pre class="pf-diff notr">${esc(diff)}</pre>`;
+  const rows = parseDiff(diff), out: string[] = [];
+  let from = 0;
+  for (const i of [...at.keys()].sort((x, y) => x - y)) {
+    if (i > from) out.push(`<pre class="notr">${esc(rows.slice(from, i).map((r) => r.text).join("\n"))}</pre>`);
+    out.push(`<pre class="pf-line notr">${esc(rows[i].text)}</pre>${at.get(i)!.map((c) => note(t, c)).join("")}`);
+    from = i + 1;
+  }
+  if (from < rows.length) out.push(`<pre class="notr">${esc(rows.slice(from).map((r) => r.text).join("\n"))}</pre>`);
+  return `<div class="pf-diff">${out.join("")}</div>`;
+}
+
+function adviceHtml(t: T, a: PrAdvice | null): string {
+  if (!a) return "";
+  const loose = a.comments.filter((c) => c.row === null);
+  return `<div class="pf-ct">${t("advice")}</div><div class="pf-advice">${a.summary ? `<div class="notr pf-sum">${esc(a.summary)}</div>` : ""}<div class="pf-dim">${a.comments.length ? t("adviceHint", { n: a.comments.length }) : t("adviceNone")}${a.cut ? ` ${t("adviceCut")}` : ""}</div>${loose.length ? `<div class="pf-dim">${t("adviceLoose")}</div>${loose.map((c) => note(t, c)).join("")}` : ""}</div>`;
+}
+
 function review(t: T, st: PlatformState, canAsk: boolean): string {
   const head = `<div class="pf-bar">${btn("ask-pr", t("reviewPr"))}${st.prNumber ? `<span class="pf-chip notr">#${st.prNumber}</span>` : ""}</div>`;
   const r = st.review;
@@ -33,8 +58,8 @@ function review(t: T, st: PlatformState, canAsk: boolean): string {
   return head + `<div class="pf-bar"><b class="notr">#${r.number} ${esc(r.title)}</b><span class="pf-dim notr">${esc(r.author)} · ${esc(r.head)} → ${esc(r.base)} · ${esc(r.headSha.slice(0, 10))}</span></div>`
     + `<div class="pf-ct">${t("beforeMerge")}</div>${checks}`
     + (r.failing.length ? `<div class="pf-why">${esc(t("failingCount", { n: r.failing.length }))}</div>` : "")
-    + `<div class="pf-bar">${btn("submit", t("approve"), "approve", "btn", st.busy !== null)}${btn("submit", t("requestChanges"), "request-changes", "btn ghost", st.busy !== null)}${btn("submit", t("comment"), "comment", "btn ghost", st.busy !== null)}${canAsk ? btn("ask-codev-pr", t("askCodevPr"), "", "btn ghost pf-ai") : ""}</div>`
-    + `<div class="pf-ct">${t("files")}</div><div class="pf-dim notr">${esc(r.files.join(", "))}</div><div class="pf-ct">${t("diff")}</div><pre class="pf-diff notr">${esc(r.diff)}</pre>`;
+    + `<div class="pf-bar">${btn("submit", t("approve"), "approve", "btn", st.busy !== null)}${btn("submit", t("requestChanges"), "request-changes", "btn ghost", st.busy !== null)}${btn("submit", t("comment"), "comment", "btn ghost", st.busy !== null)}${canAsk ? btn("ask-codev-pr", t(st.advising ? "advising" : "askCodevPr"), "", "btn ghost pf-ai", st.advising) : ""}</div>` + adviceHtml(t, st.advice)
+    + `<div class="pf-ct">${t("files")}</div><div class="pf-dim notr">${esc(r.files.join(", "))}</div><div class="pf-ct">${t("diff")}</div>${diffHtml(t, r.diff, st.advice)}`;
 }
 
 function incident(t: T, v: IncidentView, canAsk: boolean, busy: string | null): string {

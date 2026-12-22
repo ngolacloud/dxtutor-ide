@@ -2773,19 +2773,23 @@ Mostra o diff de um PR e «Antes do merge»: o CI, o plano, a política e o cust
 **Como usar**
 
 1. Dá o número do PR.
-2. Lê as verificações e o diff; «✦ Review with Co-Dev» pede-lhe um comentário.
-3. «Approve…», «Request changes…» ou «Comment…» publicam a revisão depois de aprovares o comando `gh` exacto.
+2. Lê as verificações e o diff; «✦ Review with Co-Dev» pede-lhe que comente as linhas que importam.
+3. Cada comentário aparece por baixo da sua linha do diff; «Include in the review» junta-o à revisão que vais publicar.
+4. «Approve…», «Request changes…» ou «Comment…» publicam a revisão depois de aprovares o comando `gh` exacto.
 
 **Fluxo (por dentro)**
 
 1. O backend busca a cabeça do PR para uma worktree temporária, corre o pipeline nas pastas de IaC que ele toca e remove-a.
 2. Aprovar com uma verificação a falhar exige um motivo (no Rust), que vai para o PR; um PR que mudou depois da revisão é recusado. Fica no registo antes e com o resultado.
+3. O diff vai ao modelo em uso com o número de cada linha; a resposta volta com o ficheiro e a linha de cada comentário. Um comentário a uma linha que não está no diff fica à parte, nunca noutra linha.
 
 **Limites**
 
-- Os comentários do Co-Dev vêm no chat, não ancorados às linhas do diff.
+- Os comentários incluídos vão no texto da revisão, com o ficheiro e a linha; no GitHub não ficam presos à linha.
+- Num diff longo, o Co-Dev lê só os primeiros 60 000 caracteres, e a vista di-lo.
+- Aprovar não leva os comentários incluídos: usa «Comment…» ou «Request changes…».
 
-<sub>Cobre: `pf:ask-pr`, `pf:submit`, `pf:ask-codev-pr`, `cmd:Platform: Review an Infrastructure PR…`</sub>
+<sub>Cobre: `pf:ask-pr`, `pf:submit`, `pf:ask-codev-pr`, `pf:keep`, `cmd:Platform: Review an Infrastructure PR…`</sub>
 
 ### Incidentes
 

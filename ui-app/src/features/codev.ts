@@ -33,6 +33,7 @@ import { presenter } from "./codev/ui/chat-view";
 import { makeAsk } from "./codev/application/ask";
 import type { Sampler } from "./codev/application/ports";
 import type { TrustKind } from "./codev/domain/agent-events";
+import { replyRule } from "./codev/domain/reply-language";
 import { hunkContext, selectionContext, type AskContext, type AskRequest } from "./codev/domain/ask";
 import { codevAsk as codevAskRegistry } from "../app/codev-ask";
 import { codevIssue } from "../app/codev-issue";
@@ -318,6 +319,11 @@ function codevAskFromEditor(): void {
   void codevAsk({ intent: 'chat', context: ctx, send: false });
 }
 codevAskRegistry.register((r: AskRequest) => codevAsk(r), codevAskFromEditor);
+/* ADR-0014 P6: an answer for another feature's own view, in the interface language */
+codevAskRegistry.registerAnswerer((prompt) => {
+  const sample = bridge.sample() as unknown as Sampler | null;
+  return sample ? sample(`${prompt}\n\n${replyRule(currentLocale())}`, { cache: false }).then((r) => r.text ?? '') : null;
+});
 /* ADR-0020 L3: «Co-Dev, investigate from here» — a `/debug` conversation on the open F5 session (only the desktop app) */
 codevAskRegistry.registerInvestigator({
   available: () => codevEngine.agentAvailable(),
