@@ -34,6 +34,7 @@ import { services } from "../app/services";
 import { languageFor } from "./lsp/domain/registry";
 import { fallbackHighlighter, fallbackCopy } from "./lsp/fallback";
 import { autoEditKey } from "./editing/ui/keys";
+import { applyDrawnStyles } from "../app/drawn-styles";
 
 /* ───── overlay (RF-CODEV-STREAM §8): live Co-Dev hunks drawn over the file ─────
    With an overlay view, the textarea shows the view's text (the file plus the proposed
@@ -217,8 +218,8 @@ function paintEd(p:string){lastPainted=p;editHistory.observe(p,FS[p].content);co
   const hRow=(i:number)=>`<div class="l${dg[i+1]?' d-'+dg[i+1]:''}${hk(i)}">${drawn[i]?(tm?.[i]??hlCached(lines[i],ext,bs()[i]===1))||' ':''}</div>`;
   patchRows(hl,lines.map((_,i)=>hRow(i)));DRAWN.set(hl,{path:p,lines,drawn,gRow,hRow});
   const mm=$('#minimap')!;mm.classList.remove('hidden');$('#ebody')!.classList.add('with-mm');
-  const mmHtml='<div class="mm-view"></div>'+lines.slice(0,120).map((l,i)=>`<div class="mm-line${dg[i+1]==='e'?' err':''}" style="width:${l.trim()?Math.max(6,Math.min(52,l.length*.9)):0}px"></div>`).join('');
-  if(MM.get(mm)!==mmHtml){mm.innerHTML=mmHtml;MM.set(mm,mmHtml);}
+  const mmHtml='<div class="mm-view"></div>'+lines.slice(0,120).map((l,i)=>`<div class="mm-line${dg[i+1]==='e'?' err':''}" data-sty-w="${l.trim()?Math.max(6,Math.min(52,l.length*.9)):0}px"></div>`).join('');
+  if(MM.get(mm)!==mmHtml){mm.innerHTML=mmHtml;applyDrawnStyles(mm);MM.set(mm,mmHtml);}
   const ov=editorOverlay.get(),wrap=$('#ed-hl')!.parentElement;if(ov&&wrap)ov.decorate(p,{wrap,hl:$('#ed-hl')!,gut:$('#ed-gut')!},v??null);annotateLine();}
 
 /* ───── ajudantes da barra de estado ───── */

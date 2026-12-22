@@ -17,6 +17,7 @@ import { registerActions } from "../app/actions";
 import { translator } from "../app/i18n";
 import { TUTOR_MESSAGES } from "./tutor.messages";
 import { services } from "../app/services";
+import { applyDrawnStyles } from "../app/drawn-styles";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(TUTOR_MESSAGES);
 
@@ -37,10 +38,11 @@ export function renderTutorPane(): void {
   }
   const c = course(), seq = ltSeq(), tot = seq.reduce((a: number, s) => a + s.points, 0);
   let lvl = "";
-  el.innerHTML = hd("Learning Track", `<button title="${txt("changeLanguageOrLevel")}" data-action="tutor:onboard">${svg("settings")}</button>`) + `<div class="sections"><div class="lt-course notr">${esc(c.title)}</div><div class="lt-tot"><span class="lp-bar" style="flex:1;margin:0"><i style="width:${tot ? ltPts() / tot * 100 : 0}%"></i></span><span>${ltPts()} / ${tot} pts</span></div>
+  el.innerHTML = hd("Learning Track", `<button title="${txt("changeLanguageOrLevel")}" data-action="tutor:onboard">${svg("settings")}</button>`) + `<div class="sections"><div class="lt-course notr">${esc(c.title)}</div><div class="lt-tot"><span class="lp-bar u-grow u-m0"><i data-sty-w="${tot ? ltPts() / tot * 100 : 0}%"></i></span><span>${ltPts()} / ${tot} pts</span></div>
    ${ltUnits().map((u) => { const open = !!LTS.open[u.id], dn = u.steps.filter((s) => ltDone(s.id)).length, h = u.level !== lvl ? `<div class="lt-lvl">${u.level}</div>` : ""; lvl = u.level;
      return h + `<div class="lt-unit${open ? " open" : ""}" data-action="tutor:unit" data-on="${esc(u.id)}"><span class="chev">${svg("chev")}</span><span class="nm notr">${esc(u.title)}</span>${stars(u.difficulty)}<span class="cnt">${dn}/${u.steps.length}</span></div>` + (open ? u.steps.map((s, i: number) => { const done = ltDone(s.id), lock = i > 0 && !ltDone(u.steps[i - 1].id);
        return `<div class="lt-step${LTS.cur === s.id ? " cur" : ""}${lock ? " lock" : ""}" data-action="tutor:open" data-on="${esc(s.id)}"><span class="st">${done ? "✓" : lock ? "🔒" : "▶"}</span><span class="nm notr">${esc(s.title)}</span>${stars(s.difficulty, s.kind)}<span class="tag k-${s.kind}">${LT_BADGE[s.kind]}</span><span class="pt">+${s.points}</span></div>`; }).join("") : ""); }).join("")}</div>`;
+  applyDrawnStyles(el);
 }
 
 /* registo da vista pela própria feature (ADR-0004, U4j2 — era um shim no app.ts) */

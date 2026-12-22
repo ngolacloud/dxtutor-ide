@@ -122,7 +122,8 @@ function buildActivity(): void {
     el.className = "act" + (a.spacer ? " spacer" : "") + (a.sep ? " sep" : "");
     el.title = a.title;
     el.dataset.pane = a.pane || "";
-    el.innerHTML = svg(a.ic) + `<span class="badge${a.acc ? " acc" : ""}" style="display:none"></span>`;
+    el.innerHTML = svg(a.ic) + `<span class="badge${a.acc ? " acc" : ""}"></span>`;
+    el.querySelector<HTMLElement>(".badge")!.style.display = "none";
     el.onclick = (e) => {
       e.stopPropagation();
       if (a.overflow) openOverflow(el);

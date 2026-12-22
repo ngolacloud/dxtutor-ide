@@ -57,7 +57,7 @@ function overlapRow(o: Overlap): string {
 
 /** The lanes × waves grid, the left-out issues and the overlaps. */
 export function planBody(plan: SprintPlan, p: Project): string {
-  const cols = `grid-template-columns: repeat(${Math.max(1, plan.lanes.length)}, minmax(150px, 1fr))`;
+  const cols = `repeat(${Math.max(1, plan.lanes.length)}, minmax(150px, 1fr))`;
   const heads = plan.lanes
     .map(
       (l) =>
@@ -70,7 +70,7 @@ export function planBody(plan: SprintPlan, p: Project): string {
     rows += `<div class="pj-plan-wave" title="${esc(t("waveTitle"))}">${esc(t("wave", { n: w }))}</div>`;
     rows += cells.map((c) => (c[w - 1] ? card(c[w - 1]!) : `<div class="pj-plan-idle pj-dim">${esc(t("idle"))}</div>`)).join("");
   }
-  const grid = plan.waves ? `<div class="pj-plan-grid" style="${cols}">${heads}${rows}</div>` : `<div class="pj-dim pj-pad">${esc(t("nothingPlanned"))}</div>`;
+  const grid = plan.waves ? `<div class="pj-plan-grid" data-sty-cols="${cols}">${heads}${rows}</div>` : `<div class="pj-dim pj-pad">${esc(t("nothingPlanned"))}</div>`;
   const left = plan.leftOut.length
     ? `<div class="pj-sec"><span>${esc(t("leftOut"))}</span> <span class="pj-count">${plan.leftOut.length}</span></div>${plan.leftOut
         .map((l) => `<div class="pj-row" data-action="pj-open" data-on="${esc(l.key)}"><span class="pj-key">${esc(l.key)}</span><span class="pj-row-t">${esc(l.title)}</span><span class="pj-plan-why">${reason(l, p)}</span></div>`)

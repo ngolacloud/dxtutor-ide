@@ -32,6 +32,7 @@ import { renderPanel } from "./panels";
 import { specView } from "./spec-view";
 import { KIND_MARK, avatar } from "./format";
 import { issuePanel } from "./issue-view";
+import { applyDrawnStyles } from "../../../app/drawn-styles";
 
 const PRI_MARK: Record<string, string> = { high: "⬆", medium: "＝", low: "⬇" };
 
@@ -177,6 +178,7 @@ export function makeProjectView(service: ProjectService, now: () => number) {
     });
     const panelScroll = was?.scrollTop ?? 0;
     host.innerHTML = renderProject(service.state(), now());
+    applyDrawnStyles(host);
     const body = host.querySelector(".pj-body");
     if (body) body.scrollTop = scroll;
     const is = host.querySelector<HTMLElement>(".pj-issue");

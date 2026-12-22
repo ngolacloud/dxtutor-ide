@@ -14,3 +14,9 @@
   .adv{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:var(--r-card);border:1px solid var(--border);background:var(--bg-elevated);font-size:var(--fs-base);line-height:1.55}
   .adv svg{flex:none;width:16px;height:16px;margin-top:2px}.adv small{display:block;color:var(--fg-muted);font-size:var(--fs-sm);margin-top:4px}
   .adv.agent{border-color:var(--green)}.adv.agent svg{color:var(--green)}.adv.you{border-color:var(--accent)}.adv.you svg{color:var(--accent-hover)}.adv.mix{border-color:var(--yellow)}.adv.mix svg{color:var(--yellow)}
+  .tk-f .seg.tk-sprints{grid-template-columns:repeat(auto-fit,minmax(64px,1fr))}
+  .tk-f .inp.tk-who{margin:6px 0 0;width:100%}
+  .page.iss-page{max-width:820px}.iss-top{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+  .iss-note,.rowline.iss-note{color:var(--fg-muted);font-size:var(--fs-sm)}.iss-acts{display:flex;gap:8px;flex-wrap:wrap}
+  /* o patch de uma tarefa do agente, na caixa que o aplica (platform/desktop/agent-tasks.ts) */
+  .dlg-patch{white-space:pre-wrap;max-height:300px;overflow:auto;margin:6px 0}

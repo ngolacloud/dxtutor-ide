@@ -21,3 +21,11 @@
 .u-accent-h { color: var(--accent-hover) !important; }
 .u-green { color: var(--green) !important; }
 .u-red { color: var(--red) !important; }
+.u-m0 { margin: 0 !important; }
+.u-pt0 { padding-top: 0 !important; }
+.u-flex { display: flex !important; }
+.u-default { cursor: default !important; }
+.u-prewrap { white-space: pre-wrap !important; }
+.u-bg-green { background: var(--green) !important; }
+.u-bg-red { background: var(--red) !important; }
+.u-bg-muted { background: var(--fg-muted) !important; }

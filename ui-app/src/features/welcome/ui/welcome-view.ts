@@ -47,7 +47,7 @@ export function renderWelcome(t: T, ic: Icon, m: WelcomeModel): string {
     : `<p class="wel-dim">${esc(m.desktop ? t("noRecentDesktop") : t("noRecentBrowser"))}</p>`;
   const walks = m.walks.map(({ w, progress, fresh }) =>
     `<button class="wel-walk" data-action="welcome:openWalk" data-on="${w.id}"><span class="wel-walk-ic">${ic(w.icon)}</span><span class="wel-walk-b"><b>${esc(t(k(`${w.id}.title`)))}${fresh ? ` <span class="wel-new">${esc(t("fresh"))}</span>` : ""}</b><small>${esc(t(k(`${w.id}.desc`)))}</small>` +
-    (progress.done ? `<span class="wel-bar" title="${esc(t("progress", { done: progress.done, total: progress.total }))}"><span style="width:${progress.pct}%"></span></span>` : "") + `</span></button>`).join("");
+    (progress.done ? `<span class="wel-bar" title="${esc(t("progress", { done: progress.done, total: progress.total }))}"><span data-sty-w="${progress.pct}%"></span></span>` : "") + `</span></button>`).join("");
   const missing = m.missing
     ? `<div class="wel-missing" role="alert"><b>${esc(t("missingTitle"))}</b><p>${esc(t("missingBody", { path: m.missing.path }))}</p>` +
       (m.missing.error ? `<p class="wel-dim">${esc(m.missing.error)}</p>` : "") +
@@ -70,7 +70,7 @@ export function renderWalk(t: T, ic: Icon, w: Walkthrough, st: WelcomeState, sel
   const done = isDone(st, w.id, s.id);
   return `<div class="page wel wel-walkpage"><button class="wel-link wel-back" data-action="welcome:back">${esc("‹ " + t("back"))}</button>
   <div class="wel-head"><div class="wel-logo">${ic(w.icon)}</div><div><h1>${esc(t(k(`${w.id}.title`)))}</h1><div class="sub">${esc(t(k(`${w.id}.desc`)))}</div>
-  <span class="wel-bar wide" title="${esc(t("progress", { done: progress.done, total: progress.total }))}"><span style="width:${progress.pct}%"></span></span></div></div>
+  <span class="wel-bar wide" title="${esc(t("progress", { done: progress.done, total: progress.total }))}"><span data-sty-w="${progress.pct}%"></span></span></div></div>
   <div class="wel-cols"><ul class="wel-col wel-steps">${steps}</ul>
   <div class="wel-col wel-detail"><h2>${esc(t(k(`${w.id}.${s.id}`)))}</h2><p>${esc(t(k(`${w.id}.${s.id}.d`)))}</p>
   <div class="wel-acts">${act ? `<button class="btn" data-action="welcome:run" data-on="${w.id}|${s.id}">${esc(label)}</button>` : `<span class="wel-dim">${esc(t("desktopOnly"))}</span>`}
