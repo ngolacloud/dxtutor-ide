@@ -2385,6 +2385,8 @@ mod tests {
     fn edit_lines_needs_a_read_fresh_utf8_file() {
         let d = tempfile::tempdir().unwrap();
         let files = FileState::default();
+        // `read` records the resolved path (macOS: the temporary folder is under a symlink, `/var`)
+        let abs = |f: &str| crate::sandbox::resolve(d.path(), f).unwrap();
         std::fs::write(d.path().join("a.txt"), "x\ny\n").unwrap();
         let input = serde_json::json!({"path": "a.txt", "start": 2, "end": 2, "new_text": "Y", "anchor": "y"});
         // not read yet: an insert has no proof (a matching anchor would be one, H8)
@@ -2393,11 +2395,11 @@ mod tests {
             plan_edit_lines(&files, d.path(), &insert).is_err(),
             "not read yet"
         );
-        files.record(&d.path().join("a.txt"), b"x\ny\n");
+        files.record(&abs("a.txt"), b"x\ny\n");
         let (_, base, changes) = plan_edit_lines(&files, d.path(), &input).unwrap();
         assert!(base.is_some() && changes.len() == 1);
         std::fs::write(d.path().join("l1.txt"), b"caf\xe9\n").unwrap();
-        files.record(&d.path().join("l1.txt"), b"caf\xe9\n");
+        files.record(&abs("l1.txt"), b"caf\xe9\n");
         let e = plan_edit_lines(&files, d.path(), &serde_json::json!({"path": "l1.txt", "start": 1, "end": 1, "new_text": "x", "anchor": ""})).unwrap_err();
         assert!(e.contains("não é UTF-8"), "{e}");
     }
