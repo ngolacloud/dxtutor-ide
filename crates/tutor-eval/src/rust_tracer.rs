@@ -54,7 +54,11 @@ const MAX_STEPS: usize = 5000;
 
 /// Tempo de parede para correr o binário instrumentado (o traço torna-o mais lento
 /// que a execução directa, por isso damos folga).
-const TRACE_RUN_TIMEOUT: Duration = Duration::from_secs(15);
+///
+/// Quem pára um programa que não acaba é a vigia dentro dele, aos 10 s; este é o limite de quem o corre, e conta desde
+/// o arranque. O macOS examina um binário acabado de compilar antes de o deixar correr (medido: 0,5 a 1,9 s com a máquina
+/// livre, mais com carga), e com 15 s esse exame gastava a folga: perdia-se o traço inteiro.
+const TRACE_RUN_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// O runtime de traço injectado no topo do ficheiro do aluno. Tudo com prefixo
 /// `__dxtutor_`/`__Dxtutor` para não colidir com identificadores do aluno.
