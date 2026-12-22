@@ -174,9 +174,25 @@ pub(super) fn issue_asked(
             "{key} is in «{}», not To do: call project.next",
             i.state
         )),
+        Some(i)
+            if i.state == "todo"
+                && !tutor_board::project::next::missing_but_the_yes(i).is_empty() =>
+        {
+            Err(format!(
+                "{key} is not Ready: {} — tell the person (they complete it on the board)",
+                tutor_board::project::next::missing_but_the_yes(i).join("; ")
+            ))
+        }
         Some(i) => Ok(crate::ide_tool::WorkBinding::Issue {
             key: key.to_string(),
-            summary: tutor_board::project::next::summary(i),
+            summary: if i.ready || i.state != "todo" {
+                tutor_board::project::next::summary(i)
+            } else {
+                format!(
+                    "{}\n(o teu sim aprova-a como Ready)",
+                    tutor_board::project::next::summary(i)
+                )
+            },
         }),
     })
 }

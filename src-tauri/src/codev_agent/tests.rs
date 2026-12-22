@@ -1297,6 +1297,17 @@ fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_
         )
         .unwrap();
     let k = p.issues[0].key.clone();
+    // not Ready but for the person's yes (no story, no scope): refused, with what it lacks
+    assert!(
+        matches!(gate(&start_call(&k)), Verdict::Deny { reason } if reason.contains("not Ready") && reason.contains("âmbito"))
+    );
+    st.apply(
+        &root,
+        "ana",
+        1,
+        serde_json::from_value(serde_json::json!({"op": "update_issue", "key": k, "story_as": "admin", "story_want": "ping", "story_so": "know", "scope": ["src/**"]})).unwrap(),
+    )
+    .unwrap();
     // even in Auto, starting an issue asks the person, with its story and criteria
     match gate(&start_call(&k)) {
         Verdict::Ask { reason, .. } => assert!(
