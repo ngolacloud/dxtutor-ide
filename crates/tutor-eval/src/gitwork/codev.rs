@@ -39,8 +39,13 @@ pub fn check_key(key: &str) -> Result<&str, String> {
     }
 }
 
+/// The path with its links resolved, as git writes it. What does not exist (a worktree whose folder is gone)
+/// keeps its name under the first folder above that does: a link up there still counts.
 pub(crate) fn canon(p: &Path) -> PathBuf {
-    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+    std::fs::canonicalize(p).unwrap_or_else(|_| match (p.parent(), p.file_name()) {
+        (Some(up), Some(name)) if !up.as_os_str().is_empty() => canon(up).join(name),
+        _ => p.to_path_buf(),
+    })
 }
 
 pub(crate) fn trimmed(root: &Path, args: &[&str]) -> Option<String> {
