@@ -95,6 +95,10 @@ pub const SCOPE_PREVIEW: &str = "preview";
 /// H8: as sessões novas da app desktop têm a ferramenta `browser` (um Chromium desta máquina que abre, clica e escreve
 /// em páginas localhost). Gravado com a sessão: uma retoma mantém as ferramentas, uma sessão antiga nunca a ganha.
 pub const SCOPE_BROWSER: &str = "browser";
+/// ADR-0020 L1: as sessões de depuração (`/debug`) novas da app desktop conduzem o depurador do IDE (`debugger`, a
+/// sessão do F5 que a pessoa vê) em vez da sonda escondida (`debug`). Gravado com a sessão: uma retoma mantém as
+/// ferramentas, uma sessão antiga nunca o ganha.
+pub const SCOPE_LIVE_DEBUG: &str = "live_debug";
 /// H7: uma conversa de contexto longo (escolha da pessoa, só com o Claude): o servidor compacta mais tarde, usando
 /// mais da janela de 1M. Gravado com a sessão: uma retoma mantém-no.
 pub const SCOPE_LONG_CONTEXT: &str = "long_context";
@@ -131,6 +135,12 @@ impl SessionMeta {
     /// H8: esta sessão tem a ferramenta `browser`? Só quando o âmbito foi gravado (como a `preview`).
     pub fn has_browser(&self) -> bool {
         self.scopes.iter().any(|s| s == SCOPE_BROWSER)
+    }
+
+    /// ADR-0020 L1: esta sessão conduz o depurador do IDE (`debugger`)? Só quando o âmbito foi gravado (como a
+    /// `preview`).
+    pub fn has_live_debug(&self) -> bool {
+        self.scopes.iter().any(|s| s == SCOPE_LIVE_DEBUG)
     }
 
     /// H7: uma conversa de contexto longo? Só com o Claude e só quando o âmbito foi gravado (nunca pelo «antes do

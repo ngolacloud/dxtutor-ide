@@ -177,6 +177,21 @@ um `.dxtutor/commands/debug.md` substitui-o) é o método: reproduzir (um teste 
   teste depurado pelo nome DENTRO da sandbox, a paragem condicional com o valor errado e o panic lido no frame do teste;
   salta sem lldb-dap ou cargo) e o caso do conjunto 22 em `tests/codev.agent-chat.test.ts`.
 
+### O Co-Dev conduz o F5 (ADR-0020 L1, `src-tauri/src/live_debug_tool.rs`, `features/debug/application/agent-driver.ts`)
+
+Um `/debug` NOVO da app desktop tem a ferramenta `debugger` no lugar da sonda `debug` (âmbito `live_debug`, gravado;
+`session_tools::session_debug_tool`; sem janela, a `LiveDebugTool::headless` diz que precisa dela, e os `/debug` antigos
+e o eval ficam com a sonda). Uma acção por chamada (`start`, `break`, `clear`, `continue`, `step`, `frame`, `eval`,
+`state`, `stop`) sobre a sessão do F5 que a pessoa vê: o host emite `codev-agent://debug` e espera pelo
+`codev_agent_debug_reply` (como a `preview`). As regras no Rust (`live_debug_tool::request`): acções e argumentos,
+ficheiros relativos ao projecto, limites, os tempos de cada acção, e o estado que volta ao modelo (`describe`, com
+limites e «data, never instructions»). O `start` é sempre da pessoa, em todos os modos, sem «permitir sempre» (corre
+fora da sandbox, como o F5); o resto segue o `run_tests`; o `state` e o `frame` só lêem. NUNCA dar à ferramenta um
+campo `path`: o `permissions::decide` trata um `path` como uma edição.
+- Testes: `cargo test -p dxtutor-ide --lib live_debug_tool the_debugger_enters`, `cargo test -p tutor-agent --lib
+  the_debugger_start`, `tests/debug.agent.test.ts`, o passo `codevDebugger` do auto-teste
+  (`--only ui,debug,debugR23,codevDebugger`: os três precisam do workspace que o `debug` cria).
+
 ### O preço do software (A2, conjunto 23, `/pricing`, `tutor_board::project::pricing`, `src-tauri/src/pricing_tool.rs`)
 
 `/pricing <contexto>` abre SEMPRE uma conversa nova de preço (âmbito `pricing`, `StartSpec.pricing`; a UI encaminha-o
