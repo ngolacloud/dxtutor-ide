@@ -3,7 +3,7 @@ import { settingsPageHtml } from "../src/features/codev/ui/settings-view";
 import { beforeEach, describe, expect, it } from "vitest";
 import { bootApp } from "./harness";
 
-const w = window as unknown as { LOCALE: string; VIEW: Record<string, (t: unknown, h: HTMLElement) => void> };
+const w = window as unknown as { LOCALE: string; PROV: Record<string, { ep: string }>; VIEW: Record<string, (t: unknown, h: HTMLElement) => void> };
 let C: typeof import("../src/features/codev");
 const host = (): HTMLElement => document.querySelector<HTMLElement>("#ebody")!;
 const shown = (): string[] => [...host().querySelectorAll<HTMLElement>(".set-cat")].filter((s) => !s.hidden).map((s) => s.dataset.cat!);
@@ -63,6 +63,23 @@ describe("Definições", () => {
     type("zzzz");
     expect(rows()).toBe(0);
     expect(host().querySelector<HTMLElement>('[data-cat="shortcuts"] .set-note')!.hidden).toBe(false);
+  });
+  it("o endereço do servidor fica gravado ao mudar; vazio volta ao de origem, e só o mudado se grava", async () => {
+    const { loadCfg } = await import("../src/app/store/config");
+    const cfg = (): Record<string, { ep?: string }> => JSON.parse(localStorage.getItem("dx2.cfg")!).prov;
+    C.openSettings("models");
+    const input = host().querySelector<HTMLInputElement>('input[data-action="set-prov-ep"][data-on="ollama"]')!;
+    const was = input.value;
+    const change = (v: string): void => { input.value = v; input.dispatchEvent(new Event("change", { bubbles: true })); };
+    change(" http://10.0.0.5:11434 ");
+    expect(cfg().ollama.ep).toBe("http://10.0.0.5:11434");
+    expect(cfg().claude.ep).toBeUndefined();
+    w.PROV.ollama.ep = was; // como num arranque novo
+    loadCfg();
+    expect(w.PROV.ollama.ep).toBe("http://10.0.0.5:11434");
+    change("");
+    expect(input.value).toBe(was);
+    expect(cfg().ollama.ep).toBeUndefined();
   });
   it("em português os textos da página saem em português", () => {
     w.LOCALE = "ptAO";

@@ -27,7 +27,7 @@ import { bindActions, type ActionTable } from "./codev/ui/actions";
 import { bus } from "../app/bus";
 import { registerActions, callGlobal } from "../app/actions";
 import { desktopPorts } from "../app/desktop";
-import { agentStore } from "../app/store";
+import { agentStore, setEndpoint } from "../app/store";
 import { composerActions, composerAsk, mountComposer, refreshComposer, resetComposer, submit, type ComposerHost, type SpeechLike } from "./codev/ui/composer";
 import { presenter } from "./codev/ui/chat-view";
 import { makeAsk } from "./codev/application/ask";
@@ -479,7 +479,7 @@ const ACTIONS: ActionTable = {
     on: "change",
     run: (e) => { bridge.providers()[e.on].model = e.value; bridge.save(); agentStore.providerChanged(e.on); },
   },
-  "set-prov-ep": { on: "change", run: (e) => { bridge.providers()[e.on].ep = e.value; } },
+  "set-prov-ep": { on: "change", run: (e) => { (e.el as HTMLInputElement).value = setEndpoint(e.on, e.value); } },
   "set-route": {
     on: "change",
     run: (e) => { ROUTE[e.on] = e.value; bridge.save(); bridge.show(bridge.monolith.currentTabId as string); },
