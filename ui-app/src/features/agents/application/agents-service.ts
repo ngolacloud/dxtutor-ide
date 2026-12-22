@@ -5,6 +5,7 @@
    auditoria não corre. O terminal (o xterm) é da vista: o caso de uso só lhe dá o tamanho e os eventos. */
 
 import { makeBacklog, type Backlog } from "../domain/backlog";
+import { installSteps, type InstallPart } from "../domain/setup";
 import { isActivity, loginCommand, ordered, quote, startCommand, terminalId, type AgentCli, type AgentRun, type AgentWorktree } from "../domain/agents";
 import type { AgentsBackend, ApprovalPort, AuditPort, Copy, NotifierPort, PtyPort, WorkspacePort, WorktreeInfo, WorktreePlan } from "./ports";
 
@@ -188,19 +189,51 @@ export function makeAgents(d: AgentsDeps) {
       list: { heading: d.copy("loginHeading"), items: [d.copy("loginVendor", { label: cli.label }), d.copy("loginNoTokens"), d.copy("loginPlan")] },
     });
     const entry = { action: "agents.login", command, scope, approved: decision.approved, reason: decision.reason || d.copy("loginReason"), decidedAt: decision.decidedAt };
+    return inTerminal(root, entry, { agent, label: d.copy("loginTab", { label: cli.label }), cwd: root }, (id) =>
+      d.backend.spawn({ id, rows: o.rows ?? 30, cols: o.cols ?? 100, agent, cwd: root, login: line }));
+  }
+
+  /** ADR-0010 C1: instala o que falta de um agente com o comando do fabricante (o do catálogo do backend), aprovado e
+   *  auditado, num terminal à vista. Quem diz se ficou instalado é o `detect` seguinte. */
+  async function install(agent: string, part: InstallPart, o: { rows?: number; cols?: number } = {}): Promise<AgentRun | null> {
+    const root = d.workspace.root();
+    if (!d.backend.available() || !root) { d.notifier.toast(d.copy("needFolder")); return null; }
+    const cli = (await detect(true)).find((c) => c.id === agent);
+    const step = cli && installSteps(cli).find((s) => s.part === part);
+    if (!step) return null;
+    if (!step.recipe?.available) { d.notifier.toast(d.copy("installUnavailable", { program: step.program, needs: step.recipe?.needs ?? "" })); return null; }
+    const decision = await d.human.approve({
+      title: d.copy("installApproveTitle", { program: step.program }),
+      command: step.command,
+      scope: step.recipe.source,
+      list: { heading: d.copy("installHeading"), items: [d.copy("installVendor"), d.copy("installYours"), d.copy("installNoAccount")] },
+    });
+    const entry = { action: "agents.install", command: step.command, scope: step.recipe.source, approved: decision.approved, reason: decision.reason || d.copy("installReason"), decidedAt: decision.decidedAt };
+    return inTerminal(root, entry, { agent, label: d.copy("installTab", { program: step.program }), cwd: "~" }, (id) =>
+      d.backend.install({ id, rows: o.rows ?? 30, cols: o.cols ?? 100, agent, part, command: step.command }));
+  }
+
+  /** O que a entrada na conta e a instalação têm em comum: a auditoria antes (sem ela não corre) e com o resultado, e o
+   *  programa num terminal da faixa. */
+  async function inTerminal(
+    root: string,
+    entry: Parameters<AuditPort["record"]>[1],
+    r: { agent: string; label: string; cwd: string },
+    spawn: (id: string) => Promise<unknown>,
+  ): Promise<AgentRun | null> {
     try { await d.audit.record(root, entry); } catch (e) { d.notifier.toast(d.copy("noAudit", { error: String(e) })); return null; }
-    if (!decision.approved) return null;
-    const id = terminalId(agent, ++seq);
+    if (!entry.approved) return null;
+    const id = terminalId(r.agent, ++seq);
     const t = now();
-    const run: AgentRun = { id, agent, label: d.copy("loginTab", { label: cli.label }), cwd: root, worktree: null, startedAt: t, lastOutputAt: t, exitedAt: null, code: null };
+    const run: AgentRun = { id, agent: r.agent, label: r.label, cwd: r.cwd, worktree: null, startedAt: t, lastOutputAt: t, exitedAt: null, code: null };
     runs.set(id, run);
     try {
-      await d.backend.spawn({ id, rows: o.rows ?? 30, cols: o.cols ?? 100, agent, cwd: root, login: line });
+      await spawn(id);
     } catch (e) {
       runs.delete(id);
       backlog.delete(id);
       void d.audit.record(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
-      d.notifier.toast(d.copy("startFailed", { label: cli.label, error: String(e) }));
+      d.notifier.toast(d.copy("startFailed", { label: r.label, error: String(e) }));
       emit();
       return null;
     }
@@ -253,6 +286,7 @@ export function makeAgents(d: AgentsDeps) {
     detect,
     start,
     signIn,
+    install,
     stop,
     dismiss,
     removeWorktree,

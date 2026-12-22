@@ -12,16 +12,14 @@ test("o papel de um arranque: o /plano e o modo Plano são do Planner; o resto, 
   expect(roleOf({})).toBe("code");
 });
 
-test("o motor de cada papel: o Coder é o do chip; o Planner o mesmo, o modelo com chave ou um agente ainda instalado", () => {
-  const installed = (id: string) => id === "claude-code";
-  expect(engineForRole("code", "gemini-cli", "claude-code", installed)).toBe("gemini-cli");
-  expect(engineForRole("code", null, "claude-code", installed)).toBeNull();
-  expect(engineForRole("plan", "gemini-cli", PLAN_SAME, installed)).toBe("gemini-cli");
-  expect(engineForRole("plan", "gemini-cli", PLAN_MODEL, installed)).toBeNull();
-  expect(engineForRole("plan", null, "claude-code", installed)).toBe("claude-code");
-  // desinstalado: volta ao da conversa, não falha no arranque
-  expect(engineForRole("plan", null, "codex-cli", installed)).toBeNull();
-  expect(engineForRole("plan", "gemini-cli", "codex-cli", installed)).toBe("gemini-cli");
+test("o motor de cada papel: o Coder é o do chip; o Planner o mesmo, o modelo com chave ou um agente", () => {
+  expect(engineForRole("code", "gemini-cli", "claude-code")).toBe("gemini-cli");
+  expect(engineForRole("code", null, "claude-code")).toBeNull();
+  expect(engineForRole("plan", "gemini-cli", PLAN_SAME)).toBe("gemini-cli");
+  expect(engineForRole("plan", "gemini-cli", PLAN_MODEL)).toBeNull();
+  expect(engineForRole("plan", null, "claude-code")).toBe("claude-code");
+  // ADR-0010 C2: um que falte continua a ser o escolhido — quem decide a alternativa é a pessoa (codev.role-choice)
+  expect(engineForRole("plan", "gemini-cli", "codex-cli")).toBe("codex-cli");
 });
 
 test("a escolha guardada do Planner valida-se: o que não é uma das formas vale «o mesmo da conversa»", () => {
@@ -41,7 +39,7 @@ test("as Definições: «Quem faz cada papel» só com o interruptor ligado e ag
   ];
   const roles = { code: "", plan: "claude-code" };
   expect(acpSettingsHtml(t, false, agents, roles)).not.toContain("engine-role-plan");
-  expect(acpSettingsHtml(t, true, [], roles)).not.toContain("engine-role-plan");
+  expect(acpSettingsHtml(t, true, [], { code: "", plan: "" })).not.toContain("engine-role-plan");
   expect(acpSettingsHtml(t, true, null, roles)).not.toContain("engine-role-plan");
   const html = acpSettingsHtml(t, true, agents, roles);
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -56,13 +54,11 @@ test("as Definições: «Quem faz cada papel» só com o interruptor ligado e ag
   expect(doc.body.textContent).toContain("Installed: Claude Code, Gemini CLI");
 });
 
-test("ADR-0010 G2a: o papel Issues — só um agente escolhido para ele e ainda instalado; senão o modelo com chave", () => {
-  const installed = (id: string) => id === "claude-code";
+test("ADR-0010 G2a: o papel Issues — só um agente escolhido para ele; senão o modelo com chave", () => {
   expect(roleOf({ issue: true, planning: true })).toBe("issue");
-  expect(engineForRole("issue", "gemini-cli", PLAN_SAME, installed)).toBeNull(); // o Coder não decide as issues
-  expect(engineForRole("issue", null, PLAN_SAME, installed, "claude-code")).toBe("claude-code");
-  expect(engineForRole("issue", null, PLAN_SAME, installed, "codex-cli")).toBeNull();
-  expect(engineForRole("issue", null, PLAN_SAME, installed, PLAN_MODEL)).toBeNull();
+  expect(engineForRole("issue", "gemini-cli", PLAN_SAME)).toBeNull(); // o Coder não decide as issues
+  expect(engineForRole("issue", null, PLAN_SAME, "claude-code")).toBe("claude-code");
+  expect(engineForRole("issue", null, PLAN_SAME, PLAN_MODEL)).toBeNull();
 });
 
 test("ADR-0010 G2a: a linha das Issues nas Definições, com o modelo com chave por omissão", () => {
@@ -87,4 +83,19 @@ test("ADR-0010 G2c: o papel Revisor — só um agente escolhido para ele e ainda
   expect([...review.options].map((o) => o.value)).toEqual(["", "claude-code"]);
   expect(review.value).toBe("claude-code");
   expect(doc.body.textContent).toContain("Reviewer · the review before integrating");
+});
+
+test("ADR-0010 C2: cada agente diz o que lhe falta; uma escolha que já não está instalada continua à vista, com o aviso", () => {
+  const agents = [{ id: "claude-code", label: "Claude Code", state: "ready" }, { id: "opencode", label: "OpenCode", state: "signIn" }, { id: "codex-cli", label: "Codex CLI", missing: true }];
+  const parse = (a: typeof agents, roles: Parameters<typeof acpSettingsHtml>[3]) => new DOMParser().parseFromString(acpSettingsHtml(t, true, a, roles), "text/html");
+  const doc = parse(agents, { code: "opencode", plan: "codex-cli" });
+  const code = doc.querySelector<HTMLSelectElement>('[data-action="engine-role-code"]')!, plan = doc.querySelector<HTMLSelectElement>('[data-action="engine-role-plan"]')!;
+  expect([...code.options].map((o) => o.textContent)).toEqual(["The model of the chip (API key)", "Claude Code", "OpenCode — sign-in needed"]);
+  expect([plan.value, plan.selectedOptions[0].textContent]).toEqual(["codex-cli", "Codex CLI — not installed"]);
+  expect(doc.body.textContent).toContain("OpenCode needs you to sign in");
+  expect(doc.body.textContent).toContain("Codex CLI is not installed");
+  expect(doc.body.textContent).toContain("Installed: Claude Code, OpenCode");
+  // sem nenhum instalado, só há papéis se um deles ficou por resolver
+  expect(parse([agents[2]], { code: "codex-cli", plan: "" }).querySelector('[data-action="engine-role-code"]')).not.toBeNull();
+  expect(parse([agents[2]], { code: "", plan: "model" }).querySelector('[data-action="engine-role-code"]')).toBeNull();
 });

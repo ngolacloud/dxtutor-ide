@@ -197,6 +197,8 @@ export interface ChatPresenter {
   providerNeedsDesktop(name: string, ep: string): void;
   liveUnavailable(): void;
   thinking(speaker: string): CardRef;
+  /** ADR-0010 C2: quem responde, dito depois de a sessão abrir (a pessoa pode ter escolhido outro ao começar) */
+  speaks?(ref: CardRef, speaker: string): void;
   assistantText(ref: CardRef, text: string): void;
   liveError(ref: CardRef, aborted: boolean, code: string | undefined, msg: string): void;
   refreshCtx(): void;

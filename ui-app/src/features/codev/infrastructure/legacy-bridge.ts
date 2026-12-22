@@ -257,6 +257,7 @@ export const setAcpEngineOn = (on: boolean): void => {
       localStorage.removeItem("dx2.codevEngine");
       localStorage.removeItem("dx2.codevPlanEngine");
       localStorage.removeItem("dx2.codevIssueEngine");
+      localStorage.removeItem("dx2.codevReviewEngine");
     }
   } catch {
     /* armazenamento indisponível: vale só nesta execução */

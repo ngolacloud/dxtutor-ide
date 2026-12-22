@@ -349,6 +349,8 @@ export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
   // ADR-0017 D3: a pasta dos projectos do Co-Dev; ADR-0010 A2: o interruptor «Agentes da tua conta (experimental)»
   codevEngine.projectsHome(host.querySelector<HTMLElement>('.cdv-projects-home-host')!);
   codevEngine.acpSettings(host.querySelector<HTMLElement>('.cdv-acp-engine-host')!);
+  // ADR-0010 C1: cada agente ACP — estado, instalar, entrar, testar, o modelo (features/agents); o host é só dele
+  services.agents?.config(host.querySelector<HTMLElement>('.cdv-agents-config-host')!);
 };
 export const renderManagerPage = (_t: unknown, host: HTMLElement): void => {
   const PROV = bridge.providers(); const usage = bridge.usage();
