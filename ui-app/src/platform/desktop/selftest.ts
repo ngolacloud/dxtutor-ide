@@ -321,6 +321,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (!R.info.providersConfigFromEnv) throw new Error("providers.json is the person's: a key there would move into the run's keychain service");
       return { own: true };
     });
+    /* o HOME da corrida (scripts/selftest.sh): o ~/.config/dxtutor (sessões, confiança, MCP, permissões, plugins), a cache
+       da integração da shell e o que as ferramentas guardam no HOME são os da corrida, não os da pessoa; as ferramentas
+       (cargo, go, nvm, ~/.local/bin) continuam a ver-se por ligações, e o keychain pelo Library/Keychains ligado */
+    await step("home", async () => {
+      if (!R.info.homeFromEnv) throw new Error("the app's HOME is the person's: this run writes ~/.config/dxtutor and the other files there");
+      const out = (await sh("sh", ["-c", 'printf "%s\\n%s\\n%s" "$HOME" "$(git config --global user.email)" "$(command -v cargo >/dev/null && echo cargo)"'])).stdout.split("\n");
+      const [home, email, cargo] = out;
+      if (!home || home !== R.info.home) throw new Error(`a command run by the app sees HOME=${home}, not the run's (${R.info.home})`);
+      if (!email) throw new Error("no git identity in the run's HOME: the steps that commit would fail");
+      return { own: true, gitIdentity: email, cargo: cargo === "cargo" };
+    });
     await step("dataDir", async () => {
       const dir = R.info.dataDir ?? "";
       if (!R.info.dataDirFromEnv || !dir) throw new Error(`the local data folder is the app's default (${dir || "unknown"}): this run writes the person's Project base`);

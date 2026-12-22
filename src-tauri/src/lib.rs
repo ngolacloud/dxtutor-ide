@@ -838,3 +838,36 @@ pub fn run() {
             }
         });
 }
+
+#[cfg(test)]
+mod platform_window_config {
+    /// `main_window` builds the `main` window itself (the web store per run, #455): every platform file that
+    /// replaces the `windows` list (a JSON merge patch replaces arrays whole) must keep `label: main` and
+    /// `create: false`, or Tauri creates a second `main` and the app panics at startup (macOS, 2026-12-22).
+    #[test]
+    fn every_platform_config_keeps_main_uncreated() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut seen = 0;
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            let name = p.file_name().unwrap().to_string_lossy().to_string();
+            if !(name.starts_with("tauri.") && name.ends_with(".conf.json")) {
+                continue;
+            }
+            let v: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+            let Some(ws) = v["app"]["windows"].as_array() else {
+                continue;
+            };
+            for w in ws {
+                assert_eq!(w["label"], "main", "{name}: a window without label main");
+                assert_eq!(
+                    w["create"], false,
+                    "{name}: main must not be created by Tauri"
+                );
+                seen += 1;
+            }
+        }
+        assert!(seen >= 2, "tauri.conf.json and tauri.macos.conf.json");
+    }
+}
