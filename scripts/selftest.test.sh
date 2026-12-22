@@ -33,6 +33,37 @@ printf '{nope' > "$W/bad.json"
 out=$(python3 scripts/selftest-verdict.py "$W/bad.json" "" 2>&1); rc=$?
 [ "$rc" = 1 ] && ok "relatório que não se lê → 1" || ko "relatório que não se lê ($rc)" "$out"
 
+# selftest-store.py: the dev app's stores, read before and after the run, into the «webStore» step (never the values).
+mkstore() { python3 -I -c '
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1]); c.execute("CREATE TABLE IF NOT EXISTS ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB NOT NULL ON CONFLICT FAIL)")
+c.execute("INSERT INTO ItemTable VALUES (?, ?)", (sys.argv[2], sys.argv[3].encode("utf-16-le"))); c.commit()' "$@"; }
+mkdir -p "$W/st/a"; mkstore "$W/st/a/localstorage.sqlite3" dx2.dx-last-folder /home/ana/work/alpha
+mkstore "$W/st/a/localstorage.sqlite3" dx2.other x
+export DXTUTOR_SELFTEST_STORES="$W/st/*/localstorage.sqlite3"
+python3 -I scripts/selftest-store.py snapshot "$W/before.json"
+grep -qF alpha "$W/before.json" && ko "snapshot guarda o valor (só o hash)" "$(cat "$W/before.json")" || ok "snapshot guarda só o hash do valor"
+store_check() { printf '%s' "$2" > "$W/r.json"; python3 -I scripts/selftest-store.py check "$W/before.json" "$W/r.json"
+  out=$(python3 scripts/selftest-verdict.py "$W/r.json" "" 2>&1); rc=$?
+  if [ "$rc" = "$3" ] && printf '%s' "$out$(cat "$W/r.json")" | grep -qF -- "$4"; then ok "$1"; else ko "$1 (código $rc)" "$out"; fi; }
+store_check "store igual → o passo diz «unchanged» → 0" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 0 "unchanged"
+mkstore "$W/st/a/localstorage.sqlite3" dx2.other y
+store_check "outra chave mudou (não vigiada) → 0" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 0 "unchanged"
+mkstore "$W/st/a/localstorage.sqlite3" "dx2.dbgcfg:/tmp/tmp.selftest" '{}'
+store_check "um dbgcfg:<pasta> novo → FAIL → 1" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 1 "dx2.dbgcfg:/tmp/tmp.selftest appeared"
+python3 -I scripts/selftest-store.py snapshot "$W/before.json"
+store_check "passo skipped → não mexe" '{"errors":[],"stepErrors":{},"steps":{"webStore":"skipped"}}' 0 '"skipped"'
+mkstore "$W/st/a/localstorage.sqlite3" dx2.dx-last-folder /tmp/tmp.selftest
+store_check "dx-last-folder mudou → FAIL webStore → 1" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 1 "dx2.dx-last-folder changed"
+mkdir -p "$W/st/b"; mkstore "$W/st/b/localstorage.sqlite3" dx2.cfg '{}'
+store_check "um store novo durante a corrida → FAIL → 1" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 1 "a new store appeared"
+export DXTUTOR_SELFTEST_STORES="$W/nada/*.sqlite3"
+python3 -I scripts/selftest-store.py snapshot "$W/before.json"
+store_check "sem stores nesta máquina → diz-se → 0" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 0 "none on this machine"
+rm -f "$W/before.json"
+store_check "sem leitura de antes → FAIL (nada o prova) → 1" '{"errors":[],"stepErrors":{},"steps":{"webStore":{"webStore":"ephemeral"}}}' 1 "not read before the run"
+unset DXTUTOR_SELFTEST_STORES
+
 # As opções que se decidem antes de compilar (nada compila nem abre janela).
 list=$(sh scripts/selftest.sh --list); rc=$?
 if [ "$rc" = 0 ] && printf '%s\n' "$list" | grep -qx ui && printf '%s\n' "$list" | grep -qx exec \

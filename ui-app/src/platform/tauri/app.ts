@@ -12,6 +12,8 @@ export interface AppInfo {
   /** `DXTUTOR_SELFTEST_ONLY`: só estes passos do auto-teste (vírgulas) */
   selftestOnly?: string;
   pairtest?: string;
+  /** «ephemeral»: this run's web storage lives in memory only (the self-test); «persistent» otherwise */
+  webStore?: "ephemeral" | "persistent";
 }
 
 export const appClient = (inv: Invoker = invoke) => ({

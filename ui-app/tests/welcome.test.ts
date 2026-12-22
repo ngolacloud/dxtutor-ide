@@ -58,13 +58,16 @@ describe("domínio", () => {
 
 const PLAN: ClonePlan = { url: "https://github.com/o/r.git", parent: "/home/ana/work", name: "r", target: "/home/ana/work/r", exists: false, command: "git -C /home/ana/work clone -- https://github.com/o/r.git r" };
 
-function fakes(opts: { desktop?: boolean; approve?: boolean; auditFails?: boolean; cloneFails?: boolean; plan?: Partial<ClonePlan> } = {}) {
+function fakes(opts: { desktop?: boolean; approve?: boolean; auditFails?: boolean; cloneFails?: boolean; plan?: Partial<ClonePlan>; missing?: { path: string; error: string } } = {}) {
+  let recent = ["/home/ana/work/alpha", "/home/ana/work/beta"];
+  let missing = opts.missing ?? null;
   const texts: Array<string | null> = ["https://github.com/o/r.git", "/home/ana/work"];
   const asked: ApprovalRequest[] = [], toasts: string[] = [], opened: Array<string | undefined> = [], cloned: string[] = [];
   const audited: Array<{ root: string; action: string; approved: boolean; outcome?: string; command: string }> = [];
   let saved: unknown = null;
   const w = makeWelcome({
-    workspace: { desktop: () => opts.desktop ?? true, home: () => "/home/ana", recent: () => ["/home/ana/work/alpha", "/home/ana/work/beta"], open: async (p) => { opened.push(p); } },
+    workspace: { desktop: () => opts.desktop ?? true, home: () => "/home/ana", recent: () => recent, open: async (p) => { opened.push(p); },
+      missing: () => missing, forget: (p) => { recent = recent.filter((x) => x !== p); missing = null; } },
     git: {
       clonePlan: vi.fn(async (url: string, parent: string) => { if (url === "bad") throw new Error("unsupported repository URL"); return { ...PLAN, url, parent, ...opts.plan }; }),
       clone: async (url) => { if (opts.cloneFails) throw new Error("Repository not found"); cloned.push(url); return PLAN.target; },
@@ -157,6 +160,29 @@ describe("a vista", () => {
     expect(h.textContent).toContain("noRecentBrowser");
     expect(h.querySelector('[data-action="welcome:clone"]')!.hasAttribute("disabled")).toBe(true);
     expect(h.querySelector('[data-action="welcome:openFolder"]')!.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("a pasta da última sessão que não voltou a abrir: diz-se no topo, com Abrir pasta e Tirar dos recentes", () => {
+    const gone = { path: "/home/ana/work/beta", error: "No such file or directory" };
+    const f = fakes({ missing: gone });
+    const h = document.createElement("div");
+    const paint = () => { h.innerHTML = renderWelcome(t as never, ic, { desktop: true, cloning: false, tagline: "x", missing: f.w.missing(), recent: f.w.recent(), moreRecent: false, walks: [], show: true }); };
+    paint();
+    const box = h.querySelector(".wel-missing")!;
+    expect(box.getAttribute("role")).toBe("alert");
+    expect(box.textContent).toContain("missingBody:/home/ana/work/beta");
+    expect(box.textContent).toContain("No such file or directory");
+    expect(box.querySelector('[data-action="welcome:openFolder"]')).not.toBeNull();
+    expect(box.querySelector('[data-action="welcome:forgetMissing"]')).not.toBeNull();
+    let painted = 0;
+    f.w.subscribe(() => { painted++; });
+    f.w.forgetMissing();
+    paint();
+    expect(painted).toBe(1);
+    expect(h.querySelector(".wel-missing")).toBeNull();
+    expect(f.w.recent().map((r) => r.path)).toEqual(["/home/ana/work/alpha"]);
+    // no browser não há pastas: nunca o aviso
+    expect(fakes({ desktop: false, missing: gone }).w.missing()).toBeNull();
   });
 
   it("um walkthrough: os passos, o seleccionado com a sua acção, e o feito marcado", () => {

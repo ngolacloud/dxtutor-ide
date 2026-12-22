@@ -60,6 +60,10 @@ export function makeWelcome(deps: { workspace: WorkspacePort; git: GitPort; huma
     cloning: (): boolean => cloning,
     recent,
     openRecent: (path: string): Promise<void> => workspace.open(path),
+    /** the last session's folder that did not reopen at startup: shown at the top of the page until a folder opens */
+    missing: () => (workspace.desktop() ? workspace.missing() : null),
+    /** «Remove from Recent» on that notice */
+    forgetMissing: (): void => { const m = workspace.missing(); if (m) { workspace.forget(m.path); emit(); } },
     openFolder: (): Promise<void> => workspace.open(),
     clone,
     setShow: (show: boolean): void => save(setShow(st, show)),

@@ -11,7 +11,7 @@ import { palette as palOpen } from "../../palette";
 
 interface PaletteItem { l: string; d?: string; run: () => void }
 interface Globals {
-  DXR?: { open?: (path?: string) => Promise<void> | void; info?: { home?: string } };
+  DXR?: { open?: (path?: string) => Promise<void> | void; info?: { home?: string }; reopenFailed?: { path: string; error: string } | null };
   PAIR?: { ui?: { open: () => void; tab: (t: "start" | "join") => void } };
   hoodCmd?: () => void;
 }
@@ -19,6 +19,8 @@ const G = window as unknown as Globals;
 
 export const desktop = (): boolean => isDesktop() && !!G.DXR;
 export const home = (): string | null => G.DXR?.info?.home ?? null;
+/** the folder of the last session that did not reopen at startup (`bridge.ts` start) */
+export const reopenFailed = (): { path: string; error: string } | null => G.DXR?.reopenFailed ?? null;
 export const openFolder = async (path?: string): Promise<void> => { await G.DXR?.open?.(path); };
 
 export const palette = (pre: string): void => palOpen(pre);

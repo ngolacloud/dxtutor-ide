@@ -39,6 +39,7 @@ import { badges } from "../../features/shell";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
 import { STOP, provState } from "../../features/codev";
 import { agentStore } from "../../app/store";
+import { LS } from "../../app/store/storage";
 import { renderRemotePane } from "../../features/remote";
 import { renderRunPane } from "../../features/run";
 import { renderSearchPane } from "../../features/search";
@@ -288,6 +289,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   });
   if (R.root) {
     await step("open", () => ({ root: R.root, git: R.git, branch: BRANCH, commits: GIT.order.length, files: Object.keys(R.disk).length }));
+    /* the self-test never touches the person's own dev app (2026-12-22): every unbundled `target/debug` run shared one
+       WebKit store, and a run left its temporary folder as the folder to reopen. This window's store is in memory only,
+       and it starts empty: the recent folders are this run's alone. `scripts/selftest.sh` reads the person's stores
+       before and after the run (`selftest-store.py`) and fails this step when a watched value changed */
+    await step("webStore", () => {
+      const recent = LS.get<string[]>("dx-recent", []);
+      if (R.info.webStore !== "ephemeral") throw new Error(`the web store is ${R.info.webStore ?? "unknown"}, not ephemeral: this run writes the dev app's localStorage`);
+      if (recent.length !== 1 || recent[0] !== R.root) throw new Error(`the store did not start empty: dx-recent has ${recent.length} folder(s) ${JSON.stringify(recent.slice(0, 3))}`);
+      if (LS.get("dx-last-folder", "") !== R.root) throw new Error("dx-last-folder is not this run's folder");
+      return { webStore: R.info.webStore, recent: recent.length };
+    });
     await step("autosave", async () => { writeFile(ROOT + "notes/selftest.txt", "written by the IDE\n"); flushSave(); await idle(); return (await sh("cat", ["notes/selftest.txt"])).stdout.trim(); });
     await step("commit", async () => { const c = commit("test: commit from the desktop IDE"); await idle(); await idle(); return { virtual: !!c, head: (await git("log", "-1", "--format=%s")).stdout.trim(), graph: GIT.order.length }; });
     await step("gitflow", async () => {

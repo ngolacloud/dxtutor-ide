@@ -268,6 +268,8 @@ pub fn app_info(app: AppHandle) -> serde_json::Value {
         "selftest": std::env::var("DXTUTOR_SELFTEST").ok(),
         // só estes passos do auto-teste (separados por vírgulas; os outros ficam `skipped`)
         "selftestOnly": std::env::var("DXTUTOR_SELFTEST_ONLY").ok(),
+        // «ephemeral»: this run's web storage lives in memory only (the self-test; `crate::ephemeral_web_store`)
+        "webStore": if crate::ephemeral_web_store() { "ephemeral" } else { "persistent" },
         "openAtStart": std::env::args().nth(1),
         "pairtest": std::env::var("DXTUTOR_PAIRTEST").ok(),
     })
