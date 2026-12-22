@@ -11,7 +11,8 @@
      um acorde («Ctrl+K V») não existe num menu nativo e fica sem tecla; as do sistema (⌘A/⌘C/⌘V/⌘X) são dos itens
      do sistema.
    - Reconstrói-se sempre que a barra da janela se redesenha (`buildMenubar` chama `scheduleNativeMenus`), com uma
-     pausa: o arranque redesenha a barra meia dúzia de vezes. */
+     pausa: o arranque redesenha a barra meia dúzia de vezes — e quando o estilo ou as classes do body mudam (os
+     vistos: ⌘B, painel, Zen…), mas só se algum texto, tecla ou visto mudou. */
 
 import type { MenuItem } from "./menus";
 import { installAppMenu, nativeMenusAvailable, type NativeEntry } from "../platform/tauri/native-menu";
@@ -118,17 +119,32 @@ const windowMenu = (tr: (s: string) => string): NativeEntry => ({
   items: [{ item: "Minimize" }, { item: "Maximize" }, { item: "Fullscreen" }, { item: "Separator" }, { item: "CloseWindow" }],
 });
 
+/** O que se vê de um plano (textos, teclas, vistos, ordem) — sem as acções. Dois planos iguais aqui dão o mesmo menu. */
+export function planSignature(plan: NativeEntry[]): string {
+  return JSON.stringify(plan, (_k, v: unknown) => (typeof v === "function" ? undefined : v));
+}
+
 let timer: ReturnType<typeof setTimeout> | null = null;
 let installed = false;
+let lastSig = "";
+let last: { menus: () => TopMenu[]; run: (it: MenuItem) => void; tr?: (s: string) => string } | null = null;
+let watching = false;
 
-/** Pede a reconstrução do menu nativo (com pausa). No browser, no Linux e no Windows não faz nada. */
+/** Pede a reconstrução do menu nativo (com pausa). No browser, no Linux e no Windows não faz nada. Só reconstrói
+ *  quando o que se vê mudou: um texto, uma tecla ou um visto. */
 export function scheduleNativeMenus(menus: () => TopMenu[], run: (it: MenuItem) => void, tr?: (s: string) => string): void {
   if (!nativeMenusAvailable()) return;
+  last = { menus, run, tr };
+  watchFrame();
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
-    installAppMenu(planNativeMenus(menus(), "dxtutor IDE", run, tr))
+    const plan = planNativeMenus(menus(), "dxtutor IDE", run, tr);
+    const sig = planSignature(plan);
+    if (installed && sig === lastSig) return;
+    installAppMenu(plan)
       .then(() => {
+        lastSig = sig;
         if (!installed) document.body.classList.add("native-menus");
         installed = true;
       })
@@ -137,4 +153,16 @@ export function scheduleNativeMenus(menus: () => TopMenu[], run: (it: MenuItem) 
         console.warn("native menus:", e);
       });
   }, 80);
+}
+
+/* Os vistos (Barra lateral, Painel, Co-Dev, Zen…) mudam sem a barra da janela se redesenhar — o ⌘B só muda o
+   `--side-w` no estilo do body. A barra do macOS não pergunta à app ao abrir um menu, por isso segue-se o que muda a
+   moldura: o estilo do body (as larguras da shell) e as classes dele (as `lay-*` do layout). O plano refaz-se e o
+   menu só se troca se algum visto ou texto mudou (arrastar um separador não troca nada). */
+function watchFrame(): void {
+  if (watching || typeof MutationObserver === "undefined") return;
+  watching = true;
+  new MutationObserver(() => {
+    if (last) scheduleNativeMenus(last.menus, last.run, last.tr);
+  }).observe(document.body, { attributes: true, attributeFilter: ["style", "class"] });
 }

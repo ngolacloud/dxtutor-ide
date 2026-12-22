@@ -361,8 +361,11 @@ só lá e só no macOS; a permissão é a `core:menu:default`, dentro do `core:d
   não chegam aos campos do WKWebView; um item nosso do Edit com a tecla de um deles (o «Select all», Ctrl+A) sai, para
   não aparecer duas vezes. Os textos passam pelo motor de tradução (`trText`), como a barra da janela.
 - **Reconstrói-se** sempre que a barra da janela se redesenha (o `buildMenubar` chama `scheduleNativeMenus`), com 80 ms
-  de pausa (o arranque redesenha-a meia dúzia de vezes); o menu anterior é libertado. Os vistos (`on`/`check`) são os do
-  momento da reconstrução.
+  de pausa (o arranque redesenha-a meia dúzia de vezes); o menu anterior é libertado.
+- **Os vistos seguem o estado.** A barra do macOS não pergunta à app ao abrir um menu, e o ⌘B só muda o `--side-w` no
+  estilo do body, sem redesenhar a barra da janela. Por isso um `MutationObserver` segue o `style` e o `class` do body
+  (as larguras da shell e as classes `lay-*`), refaz o plano e só troca o menu quando a `planSignature` (textos, teclas,
+  vistos) mudou — arrastar um separador não troca nada. `tests/native-menus.ticks.test.ts`.
 - **Teclas:** `Ctrl+X` passa a `CmdOrCtrl+X` (⌘ no menu); um acorde («Ctrl+K V») não existe num menu nativo e fica sem
   tecla; ⌘A/⌘C/⌘V/⌘X são dos itens do sistema. O WKWebView dá a tecla primeiro à página, e os atalhos tratam ⌘ como Ctrl
   e fazem `preventDefault` — o item do menu só corre com a tecla que a página não quis (nunca as duas vezes). Visto na
