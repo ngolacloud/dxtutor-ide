@@ -60,7 +60,7 @@ tutor-course-env = { path = "../crates/tutor-course-env" }
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "2.0", features = ["v2_38"] }
 # os píxeis da fotografia do webview (a versão que o webkit2gtk já usa)
-cairo-rs = "0.18"
+cairo-rs = "0.22"
 
 [dev-dependencies]
 # GOTCHA-ETXTBSY: os programas falsos dos testes escrevem-se com o `write_exec` daqui
