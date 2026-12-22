@@ -9,13 +9,15 @@
 
 import { esc } from "../../../core";
 import type { HunkReview } from "../application/hunk-review";
-import { activeHunk, blockedReview, type HunkState, type OverlayState, type VView } from "../domain/hunk-overlay";
+import { activeHunk, blockedReview, undecided, type HunkState, type OverlayState, type VView } from "../domain/hunk-overlay";
 import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import { CODEV_STREAM_MESSAGES } from "./stream-messages";
+import { HUNK_BAR_MESSAGES } from "./hunk-bar-messages";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
 const ts = translator(CODEV_STREAM_MESSAGES);
+const tb = translator(HUNK_BAR_MESSAGES);
 
 const LINE_PX = 22;
 
@@ -31,9 +33,22 @@ function bar(h: HunkState, typing: boolean, paused: boolean, s?: OverlayState): 
     );
   }
   if (h.status === "review") {
+    /* the change goes to the agent only once all its blocks are decided: say how many are left, and take the
+       person to them (or decide them all at once) */
+    const left = s ? undecided(s, h.id) : [];
     if (h.choice) {
-      return `<span class="hk-tag">Co-Dev</span><span class="hk-state">${tc("hunkWaiting", { state: tc(h.choice === "accept" ? "hunkAccepted" : "hunkRejected") })}</span>`;
+      const state = tc(h.choice === "accept" ? "hunkAccepted" : "hunkRejected");
+      if (!left.length) return `<span class="hk-tag">Co-Dev</span><span class="hk-state">${tc("hunkWaiting", { state })}</span>`;
+      return (
+        `<span class="hk-tag">Co-Dev</span><span class="hk-state">${esc(tb(left.length === 1 ? "leftOne" : "leftMany", { state, n: left.length }))}</span>` +
+        btn("hunk-next", tb("next"), true)
+      );
     }
+    const all =
+      left.length > 1
+        ? `<button class="hk-btn" data-action="hunk-accept-all" data-on="${esc(h.call)}"><span>${esc(tb("acceptAll", { n: left.length }))}</span></button>` +
+          `<button class="hk-btn" data-action="hunk-reject-all" data-on="${esc(h.call)}"><span>${esc(tb("rejectAll"))}</span></button>`
+        : "";
     // RF-A03/A04: breaks the architect's rules — red, «accept» off until the architect's override
     const blocked = s ? blockedReview(s, h.id) : null;
     if (blocked) {
@@ -47,7 +62,7 @@ function bar(h: HunkState, typing: boolean, paused: boolean, s?: OverlayState): 
     // W3: why the block, in the model's words (the human decides knowing what AND why)
     const why = s?.reviews.find((r) => r.hunks.includes(h.id))?.why;
     const whyTag = why ? `<span class="hk-why notr" title="${esc(why)}">${esc(why)}</span>` : "";
-    return `<span class="hk-tag">Co-Dev</span>` + whyTag + btn("hunk-accept", "Aceitar", true) + btn("hunk-reject", "Rejeitar") + btn("hunk-explain", "Explicar");
+    return `<span class="hk-tag">Co-Dev</span>` + whyTag + btn("hunk-accept", "Aceitar", true) + btn("hunk-reject", "Rejeitar") + all + btn("hunk-explain", "Explicar");
   }
   return `<span class="hk-tag">Co-Dev</span><span class="hk-state">a aguardar decisão…</span>` + btn("hunk-explain", "Explicar");
 }
