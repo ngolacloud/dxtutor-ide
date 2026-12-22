@@ -6,7 +6,7 @@
    Actions: data-action="hd-…" + data-on. No window. */
 
 import { esc } from "../../../core";
-import { fmtMs, heatByLine, sparkPoints } from "../domain/rules";
+import { fmtMs, heatByLine, sparkPoints, treeAt } from "../domain/rules";
 import type { HoodState, Stage } from "../application/hood-service";
 import type { HoodKey } from "./messages";
 
@@ -51,6 +51,20 @@ function stagePanel(t: T, h: HoodState): string {
   return (p.notes ? `<div class="hd-meta notr">${esc(p.notes)}</div>` : "") + (text ? `<pre class="hd-code hd-big notr">${esc(text)}</pre>` : "");
 }
 
+/** The tokens of the line and its part of the tree: the nodes that begin here, under the ones that hold the line. */
+function syntaxPanel(t: T, h: HoodState): string {
+  if (h.busy.syntax) return `<div class="sec-empty">${t("reading")}</div>`;
+  const s = h.syntax;
+  if (!s) return "";
+  if (!s.ok) return `<pre class="hd-err notr">${esc(s.notes)}</pre>`;
+  const head = `<div class="hd-meta">${t("syntaxTotal", { t: s.tokens.length, n: s.nodes.length })}</div>${s.notes ? `<div class="hd-meta notr">${esc(s.notes)}</div>` : ""}`;
+  if (h.selected === null) return head + `<div class="sec-empty">${t("pickSyntax")}</div>`;
+  const toks = s.tokens.filter((k) => k.line === h.selected), tree = treeAt(s.nodes, h.selected);
+  const chips = toks.length ? `<div class="hd-toks notr">${toks.map((k) => `<span class="hd-tok k-${esc(k.kind)}" title="${esc(k.kind)}">${esc(k.text)}</span>`).join("")}</div>` : `<div class="sec-empty">${t("noTokens")}</div>`;
+  const rows = tree.map(({ node: n, here }) => `<div class="hd-node${here ? "" : " up"}">${"  ".repeat(n.depth)}<b>${esc(n.kind)}</b>${n.name ? ` ${esc(n.name)}` : ""}${n.endLine > n.line ? ` <i>${n.line}–${n.endLine}</i>` : ""}</div>`).join("");
+  return `${head}<div class="hd-meta">${t("tokens", { n: toks.length })}</div>${chips}<div class="hd-meta">${t("tree")}</div>${rows ? `<div class="hd-code notr">${rows}</div>` : `<div class="sec-empty">${t("noNodes")}</div>`}`;
+}
+
 function measuredCard(t: T, h: HoodState): string {
   const m = h.measured;
   /* no sandbox de contentor o CLI não dá CPU nem memória: o backend devolve-os a zero e a vista não os mostra como medidos */
@@ -78,11 +92,11 @@ function growthCard(t: T, h: HoodState, canAsk: boolean): string {
 
 export function renderHood(t: T, h: HoodState | null, canAsk: boolean): string {
   if (!h) return `<div class="hd"><div class="sec-empty">${t("needFile")}</div></div>`;
-  const stages: Stage[] = h.lang === "rust" ? ["machine", "llvm", "asm", "mir", "disasm"] : ["machine"];
+  const stages: Stage[] = h.lang === "rust" ? ["machine", "syntax", "llvm", "asm", "mir", "disasm"] : ["machine", "syntax"];
   const tabs = stages.map((s) => `<button class="hd-tab${h.stage === s ? " on" : ""}" data-action="hd-stage" data-on="${s}">${s === "machine" ? (h.lang === "rust" ? t("machine") : t("bytecode")) : t(s)}</button>`).join("");
   const prof = h.lang === "rust" ? `<span class="hd-seg">${btn("hd-profile", t("debug"), "debug", h.release ? "hd-tab" : "hd-tab on")}${btn("hd-profile", t("release"), "release", h.release ? "hd-tab on" : "hd-tab")}</span>` : "";
   return `<div class="hd"><div class="hd-top"><b>${t("title")}</b><span class="hd-chip notr">${esc(h.path.split("/").slice(-2).join("/"))}</span>${prof}<span class="hd-sp"></span></div>
     ${h.error ? `<pre class="hd-err notr">${esc(h.error)}</pre>` : ""}
-    <div class="hd-cols"><div class="hd-col">${sourcePanel(h)}</div><div class="hd-col"><div class="hd-tabs">${tabs}</div>${h.stage === "machine" ? machinePanel(t, h, canAsk) : stagePanel(t, h)}</div></div>
+    <div class="hd-cols"><div class="hd-col">${sourcePanel(h)}</div><div class="hd-col"><div class="hd-tabs">${tabs}</div>${h.stage === "machine" ? machinePanel(t, h, canAsk) : h.stage === "syntax" ? syntaxPanel(t, h) : stagePanel(t, h)}</div></div>
     ${h.lang === "rust" ? `<div class="hd-cards">${measuredCard(t, h)}${growthCard(t, h, canAsk)}</div>` : ""}</div>`;
 }

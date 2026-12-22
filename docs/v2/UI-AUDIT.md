@@ -331,7 +331,7 @@ só no desktop (no browser e nos goldens nada muda):
   - VIZ-04: a linha temporal de threads;
   - o grafo de heap real (estender os tracers);
   - o bytecode JVM (`javap`);
-  - tokens/AST ligados às linhas (VIZ-03 parcial: só MIR/IR/asm).
+  - ~~tokens/AST ligados às linhas~~ — feito na G9a do ADR-0018 (separador «Tokens and tree»).
 
 ### Item 10 · DevOps, platform engineering e SRE com AWS, GCP e Azure
 
