@@ -134,6 +134,20 @@ describe("a vista do chat", () => {
     expect(w.classList.contains("open")).toBe(true);
   });
 
+  it("the same backlog proposal twice in a turn leaves one card (the latest); another version gets its own", async () => {
+    const { presenter } = await import("../src/features/codev/ui/chat-view");
+    const card = presenter.thinking("co-dev");
+    const draft = { title: "Ping", summary: "", epics: [], issues: [] };
+    const plan = (method: string) => ({ method, iterDays: 7, keyPrefix: "PING", dor: null, dod: null, sprints: [] });
+    const proposal = (hash: string, method: string) => ({ kind: "project" as const, path: ".dxtutor/backlog.json", hash, draft, plan: plan(method), rawPlan: plan(method) });
+    presenter.backlogProposal!(card, proposal("h1", "kanban"));
+    presenter.backlogProposal!(card, proposal("h1", "scrum"));
+    const cards = () => [...document.querySelectorAll<HTMLElement>(".bl-card")].filter((x) => x.dataset.proposal?.startsWith("project:"));
+    expect(cards().length).toBe(1);
+    presenter.backlogProposal!(card, proposal("h2", "kanban"));
+    expect(cards().length).toBe(2);
+  });
+
   it("after the decision the run bar no longer says it waits for one", async () => {
     const { presenter, gate, WAITING } = await import("../src/features/codev/ui/chat-view");
     presenter.beginRun("Agente Co-Dev");
