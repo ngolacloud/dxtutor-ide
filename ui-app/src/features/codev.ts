@@ -135,19 +135,15 @@ bus.on('editor:tab', () => ctxPill());
    features/team.ts e lêem-se no acto, como o v5 os lia por nome livre. NOTA (pré-existente,
    preservado): só o doTool PUBLICADO leva o gate de direitos — o chat usa o doTool local
    do motor (codev/index.ts), que nunca teve o gate do v5. */
-interface HarnessGlobals {
-  short: (p: string) => string; log: (s: string, m: string) => void;
-}
-const HG = window as unknown as HarnessGlobals;
 /* o harness do features/team.ts, que avalia depois deste módulo: pelo registo, no acto (ADR-0004, U7h) */
 const HS = () => services.team!;
 type DoToolArgs = Parameters<typeof codevEngine.doTool>;
 async function harnessDoTool(t: DoToolArgs[0], host: DoToolArgs[1], role?: DoToolArgs[2]): Promise<unknown> {
   if (t.t === 'edit') {
     const p = String((t as { p?: unknown }).p);
-    if (HS().isHuman('code') && !/\/learn\//.test(p)) { (tl(host, 'harness', HG.short(p)).querySelector('.tr') as HTMLElement).innerHTML = '<span class="bad">✖ writing code is yours in this project</span>'; HG.log('harness', 'edit blocked: code is human-only'); return false; }
+    if (HS().isHuman('code') && !/\/learn\//.test(p)) { (tl(host, 'harness', services.workspace!.short(p)).querySelector('.tr') as HTMLElement).innerHTML = '<span class="bad">✖ writing code is yours in this project</span>'; services.shell!.log('harness', 'edit blocked: code is human-only'); return false; }
     const r = Object.keys(HS().RIGHT_RE).find((k) => HS().isHuman(k) && HS().RIGHT_RE[k].test(p));
-    if (r && agentStore.mode !== 'manual') { const d = tl(host, 'your call', HS().RIGHTS[r] + ' · ' + HG.short(p)); const v = await ask(d, [{ l: 'Approve', v: 1, pri: 1, done: '✓ approved by you' }, { l: 'Reject', v: 0, done: '✗ rejected by you' }]); if (!v) { HG.log('humano', 'rejected ' + HG.short(p)); return false; } }
+    if (r && agentStore.mode !== 'manual') { const d = tl(host, 'your call', HS().RIGHTS[r] + ' · ' + services.workspace!.short(p)); const v = await ask(d, [{ l: 'Approve', v: 1, pri: 1, done: '✓ approved by you' }, { l: 'Reject', v: 0, done: '✗ rejected by you' }]); if (!v) { services.shell!.log('humano', 'rejected ' + services.workspace!.short(p)); return false; } }
   }
   return codevEngine.doTool(t, host, role);
 }

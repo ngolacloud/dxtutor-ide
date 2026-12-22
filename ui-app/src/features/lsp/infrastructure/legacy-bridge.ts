@@ -19,7 +19,6 @@ interface Globals {
   ROOT?: string;
   FS?: Record<string, { content: string } | undefined>;
   cur?: string | null;
-  writeFile?: (key: string, content: string) => void;
   CMD?: [string, string, () => void, string?][];
 }
 const G = window as unknown as Globals;
@@ -58,14 +57,14 @@ export const editor: EditorPort = {
     services.editor?.stPos();
   },
   notify: (message) => toast(message),
-  writeFile: (key, text) => G.writeFile?.(key, text),
+  writeFile: (key, text) => services.workspace?.writeFile(key, text),
   reload: (key) => {
     if (fileKeyOfTab(G.cur ?? null) === key) services.tabs?.show(G.cur ?? null);
   },
   replaceText: (key, text, caret) => {
     const ta = document.getElementById("ed-ta") as HTMLTextAreaElement | null;
     if (!ta || fileKeyOfTab(G.cur ?? null) !== key) {
-      G.writeFile?.(key, text);
+      services.workspace?.writeFile(key, text);
       return;
     }
     ta.value = text;

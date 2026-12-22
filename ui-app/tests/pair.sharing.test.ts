@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs as tabsApi } from "./harness";
+import { bootApp, tabs as tabsApi, workspaceApi } from "./harness";
 
 /* A1 — PairCode sharing (docs/v2/UI-AUDIT.md, items 1–2). The filter is on what is SENT:
    private files never reach the guest (snapshot, sync, view, tabs), .env and keys are always
@@ -76,7 +76,7 @@ describe("the host shares everything but its private files", () => {
 
     // edits to a private file are never synced
     w.FS[R + "notes/plan.md"].content = "# secret plan";
-    w.refresh(true);
+    workspaceApi().refresh(true);
     vi.advanceTimersByTime(200);
     await flush();
     expect(JSON.stringify(sent)).not.toContain("secret plan");

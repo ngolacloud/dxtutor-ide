@@ -268,6 +268,15 @@ nunca ao avaliar. Nos testes, o módulo vem fresco da cadeia do `bootApp` (`M = 
 `window`. Antes de despublicar um nome, procura também os acessos dinâmicos (`callGlobal("x")`, `globalCalls`,
 `window[nome]`) e os testes de outras sessões que o troquem.
 
+### O workspace saiu do `window`, e a guarda das fachadas (U7p22, 2026-12-22)
+
+O `writeFile`, o `refresh`, o `extOf` e o `short` importam-se do `features/workspace.ts` (quem avalia depois dele) ou
+lêem-se no acto pelo `services.workspace`. Nos testes, `workspaceApi()` do `harness.ts` dá essa API.
+
+**`tests/window-facades.test.ts` guarda o que o `tsc` não vê:** arranca a app e confirma que cada nome lido do `window`
+(fachada, cast, `callGlobal`, `declare global`) existe lá. O `FROM_OUTSIDE` é só para o que vem do Tauri, do browser ou de
+uma biblioteca; o `KNOWN_BROKEN` são defeitos já anotados e só encolhe. Um nome que falte corrige-se no leitor (lição L29).
+
 ### Os separadores saíram do `window` (U7p21, 2026-12-22)
 
 O `openTab`, o `openPath`, o `tabOf` e o `show` importam-se do `features/tabs.ts` (quem avalia depois dele) ou lêem-se no

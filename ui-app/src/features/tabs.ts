@@ -33,7 +33,6 @@ import { runProject } from "../app/run-keys";
 
 interface LegacyGlobals {
   FS: Record<string, { content: string; orig: string | null }>;
-  short: (p: string) => string;
 }
 const G = window as unknown as LegacyGlobals;
 
@@ -59,7 +58,7 @@ function openPath(p: string, line?: number): void {
     return;
   }
   if (!G.FS[p]) {
-    toast("Ficheiro não existe: " + G.short(p));
+    toast("Ficheiro não existe: " + services.workspace!.short(p));
     return;
   }
   openTab({ id: p, title: p.split("/").pop() as string, kind: "file", path: p });
@@ -102,7 +101,7 @@ function drawTabs(): void {
   TB().forEach((t) => {
     const el = document.createElement("div");
     el.className = "tab" + (t.id === cur ? " active" : "");
-    el.title = t.path ? G.short(t.path) : t.title;
+    el.title = t.path ? services.workspace!.short(t.path) : t.title;
     const dup = t.path && TB().some((o) => o !== t && o.kind === "file" && o.title === t.title);
     el.innerHTML = `${tabIc(t)}<span class="nm">${esc(t.title)}${
       dup ? ` <span style="color:var(--fg-muted)">${esc((t.path as string).split("/").slice(-3, -2)[0] || "")}</span>` : ""

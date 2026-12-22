@@ -42,7 +42,6 @@ declare global {
     /* helpers cujo corpo ainda vive no monólito (fachada tipada) */
     svg: (name: string, cls?: string) => string;
     toast: (m: string) => void;
-    writeFile: (p: string, content: string) => void;
     /* superfície que a feature `theme` ainda resolve via window (shim transitório) */
     save: () => void;
     /* feature `account`: mapa vivo de provedores + estado por provedor (dono = monólito) + delegação do pane */
@@ -51,7 +50,6 @@ declare global {
        leaves migrados (resolvidos por nome livre: `onclick="replaceAll()"` e o comando
        Todo Tree em v6.ts chamam `doSearch`) + delegação do pane. */
     FS: Record<string, { content: string; orig: string | null }>;
-    refresh: (fromEd?: boolean, force?: boolean) => unknown;
     /* feature `debug`: os breakpoints (`BPS`, window-backed) e o pane (RP.debug →
        window.renderDebugPane). A sessão simulada (`DBG`) e os lançadores saíram (ADR-0006, R1c2). */
     /* feature `scm` (migrada de app.ts): Source Control + grafo/gitflow resumidos.
@@ -59,7 +57,6 @@ declare global {
        COMMIT_MSG) é window-backed (nomes livres do monólito aliasam estas props). */
     BRANCH: string;
     STAGED: Set<string>;
-    short: (p: string) => string;
     GIT: GitState;
     /* feature `diff`: corpo do renderer da tab `diff` (VIEW.diff → window.renderDiffView). */
     /* feature `changelog` (harvest da ui-next): vista «O que mudou e porquê» = timeline
@@ -278,7 +275,7 @@ export function dlg(o: DlgOptions): void {
 
 /** Escreve conteúdo no ficheiro virtual `p` e refresca a árvore. */
 export const writeFile = (p: string, content: string): void =>
-  window.writeFile(p, content);
+  services.workspace!.writeFile(p, content);
 
 /** Re-renderiza a vista `kind` se for a vista activa. */
 export const rerender = (kind: string): void => services.tabs!.rerender(kind);

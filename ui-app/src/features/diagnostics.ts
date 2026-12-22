@@ -12,6 +12,7 @@
    Mecânica: avalia ANTES de `app.ts` e publica no `window`; os nomes livres do monólito
    (`FS`, `$`, `short`, `openPath`, `toast`) só se tocam DENTRO das funções. */
 
+import { short } from "./workspace";
 import { openPath } from "./tabs";
 import { esc } from "../core";
 import { registerActions, args } from "../app/actions";
