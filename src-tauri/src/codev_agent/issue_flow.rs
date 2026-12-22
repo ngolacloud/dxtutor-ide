@@ -51,6 +51,19 @@ pub(super) fn start_work(s: &Session, key: &str, origin: Option<&Origin>) -> Res
         .map(|_| ())
 }
 
+/// Toolset 26: the session works on `key` from now on (the person accepted it after `project.start`): the flow
+/// tools (`finish_issue`, the criteria, the DoD) and the guided gate are about it, as for a request made for it.
+pub(super) fn adopt_issue(s: &Session, key: &str) {
+    *s.issue_key.lock().unwrap() = Some(key.to_string());
+    if let Some(p) = project_of(s) {
+        if let Some(i) = p.issues.iter().find(|i| i.key == key) {
+            *s.flow.criteria.lock().unwrap() =
+                i.acceptance.iter().map(|c| c.text.clone()).collect();
+            *s.flow.dod.lock().unwrap() = p.dod.clone();
+        }
+    }
+}
+
 /// Board B (XP test-first): what a session changed for its issue until the first failing test
 /// run. A failing `run_tests` while only tests were changed is the red step of TDD.
 #[derive(Default)]

@@ -38,6 +38,10 @@ export interface Desktop {
   termLine?: (t: string, e?: boolean) => void; envFor?: () => Record<string, string>;
   gitInit?: () => unknown; approve?: (id: string, ok: boolean) => void;
   open?: (p?: string) => unknown; close?: () => void;
+  /** why the last `openFolder` failed (the folder was moved or deleted…), until the next one opens */
+  openError?: string;
+  /** the folder of the last session that did not reopen at startup: the Welcome page says so (and offers a way on) */
+  reopenFailed?: { path: string; error: string } | null;
   delegate?: (writes: [string, string][], o?: { signal?: AbortSignal | null; onStatus?: (s: string) => void }) => Promise<DelegateResult>;
   cancelTask?: (id: string) => Promise<boolean>;
   exec?: (cmd: string) => Promise<VerifyOutcome>;

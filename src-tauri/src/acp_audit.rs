@@ -240,6 +240,162 @@ pub fn project_log(agent: &str, root: &Path, data: Option<&Path>) -> DecisionLog
     })
 }
 
+/// ADR-0010 G2a: the accepted blocks of a run of `agent` that works on `issue`, as change sets of the Project (the
+/// same rows the Co-Dev's own accepted hunks make, so the issue counts them). Without a data folder, nothing.
+pub fn project_changes(
+    agent: &str,
+    root: &Path,
+    data: Option<&Path>,
+    issue: &str,
+) -> crate::acp_host::ChangeLog {
+    let session = format!("acp:{agent}");
+    let root = root.display().to_string();
+    let issue = issue.to_string();
+    let db = data.map(|d| d.join("board.sqlite3"));
+    Arc::new(move |changed| {
+        let db = db.as_ref().ok_or("the app has no data folder")?;
+        let mut store = ProjectStore::open(db)?;
+        let now = crate::board::now_ms();
+        for c in changed {
+            let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+            let cs = tutor_board::project::NewChangeSet {
+                session: session.clone(),
+                call: c.call.clone(),
+                hunk: c.hunk.clone(),
+                path: c.path.clone(),
+                start: n(c.start),
+                end: n(c.end),
+                added: n(c.added),
+                removed: n(c.removed),
+                decided_by: "human".into(),
+                issue_key: Some(issue.clone()),
+            };
+            store
+                .record_change_set(&root, &cs, now)
+                .map_err(|e| e.message)?;
+        }
+        Ok(())
+    })
+}
+
+/// ADR-0010 G2b: the file claims of a run on `issue` — the same table the Co-Dev's sessions use, under the
+/// folder's repository (`root`), so a v2 session and an ACP run never change the same file at once. `at` is the
+/// tree the run edits (its paths are relative to it).
+pub fn project_claims(
+    root: &Path,
+    at: &Path,
+    data: Option<&Path>,
+    issue: &str,
+) -> crate::acp_host::ClaimGate {
+    let (top, pre) = crate::codev_agent::claim_scope(root);
+    // in a worktree the paths are the worktree's, which mirrors the repository from its top
+    let pre = if at == root { pre } else { String::new() };
+    let issue = issue.to_string();
+    let db = data.map(|d| d.join("board.sqlite3"));
+    Arc::new(move |run, rel| {
+        let db = db.as_ref().ok_or("sem base do Project")?;
+        let who = tutor_board::project::claims::Claimant {
+            session: &crate::acp_host::claimant(run),
+            issue: Some(&issue),
+            pid: std::process::id(),
+        };
+        let path = format!("{pre}{rel}");
+        match ProjectStore::open(db)?
+            .claim(
+                &top,
+                &path,
+                &who,
+                crate::board::now_ms(),
+                &crate::codev_agent::claim_abandoned,
+            )
+            .map_err(|e| e.message)?
+        {
+            tutor_board::project::claims::Outcome::Claimed { .. } => Ok(()),
+            tutor_board::project::claims::Outcome::Held(c) => {
+                let by = match &c.issue {
+                    Some(k) => format!("pelo Co-Dev da issue {k} (sessão {})", c.session),
+                    None => format!("pela sessão Co-Dev {}", c.session),
+                };
+                Err(format!(
+                    "{rel} está reservado {by}: outro Co-Dev não o muda enquanto essa sessão estiver aberta"
+                ))
+            }
+        }
+    })
+}
+
+/// ADR-0010 G2b: the end of a run on an issue — its claims go back; its `worktree` (if any, and unless kept) is
+/// removed when clean and no other open session works there, kept otherwise; the removal is audited.
+pub fn project_close(
+    agent: &str,
+    root: &Path,
+    worktree: Option<&Path>,
+    data: Option<&Path>,
+) -> crate::acp_host::CloseHook {
+    let (agent, root) = (agent.to_string(), root.to_path_buf());
+    let worktree = worktree.map(Path::to_path_buf);
+    let db = data.map(|d| d.join("board.sqlite3"));
+    Arc::new(move |run, keep| {
+        let Some(db) = db.as_ref() else { return };
+        if let Ok(mut st) = ProjectStore::open(db) {
+            let top = crate::codev_agent::claim_scope(&root).0;
+            let _ = st.release_session_claims(&top, &crate::acp_host::claimant(run));
+        }
+        let Some(wt) = worktree.as_deref().filter(|_| !keep) else {
+            return;
+        };
+        let _guard = crate::codev_agent::worktree_lock()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let mine = crate::codev_agent::worktree_top(wt);
+        let shared = crate::codev_agent::live_sessions().iter().any(|o| {
+            o.worktree
+                .as_deref()
+                .is_some_and(|w| crate::codev_agent::worktree_top(Path::new(w)) == mine)
+        }) || crate::acp_host::running_in(wt).is_some();
+        let (outcome, command, reason) = if shared {
+            (
+                "kept",
+                None,
+                Some("outra sessão aberta trabalha nesta worktree".to_string()),
+            )
+        } else {
+            let top = crate::place::git_top(&root).unwrap_or_else(|| root.clone());
+            match tutor_eval::gitwork::codev::remove_at(&top, wt) {
+                Ok(r) if r.removed => ("removed", Some(r.command), None),
+                Ok(r) => (
+                    "kept",
+                    Some(r.command),
+                    Some(format!("alterações por commitar: {}", r.dirty.join(", "))),
+                ),
+                Err(e) => ("failed", None, Some(e)),
+            }
+        };
+        let board = root.display().to_string();
+        let now = crate::board::now_ms();
+        let e = AuditEntry {
+            at: now,
+            session: format!("acp:{agent}"),
+            event: "call".into(),
+            origin: "chat".into(),
+            actor: crate::board::actor(&board),
+            mode: "manual".into(),
+            tool: Some("git".into()),
+            call: Some("worktree".into()),
+            path: Some(wt.display().to_string()),
+            command,
+            outcome: Some(outcome.into()),
+            decided_by: Some("policy".into()),
+            decided_at: Some(now),
+            reason,
+            ..AuditEntry::default()
+        };
+        if let Ok(mut st) = ProjectStore::open(db) {
+            let _ = st.record_audit(&board, &e);
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -309,6 +465,139 @@ mod tests {
         // no data folder: nothing can be recorded
         let none = project_log("gemini-cli", root.path(), None);
         assert!(none(&review("a", None)).is_err());
+    }
+
+    #[test]
+    fn g2a_the_accepted_blocks_of_an_issue_are_its_change_sets() {
+        let (root, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let changes = project_changes("claude-code", root.path(), Some(data.path()), "DX-7");
+        let c = crate::acp_host::Changed {
+            call: "w1".into(),
+            hunk: "w1:1".into(),
+            path: "src/a.rs".into(),
+            start: 3,
+            end: 4,
+            added: 2,
+            removed: 1,
+        };
+        changes(std::slice::from_ref(&c)).unwrap();
+        let st = ProjectStore::open(&data.path().join("board.sqlite3")).unwrap();
+        let groups = st
+            .change_sets_since(&root.path().display().to_string(), 0)
+            .unwrap();
+        assert_eq!(groups.len(), 1, "{groups:?}");
+        assert_eq!(groups[0].issue_key.as_deref(), Some("DX-7"));
+        let r = &groups[0].rows[0];
+        assert_eq!(
+            (
+                r.session.as_str(),
+                r.path.as_str(),
+                r.start,
+                r.end,
+                r.added,
+                r.removed,
+                r.decided_by.as_str()
+            ),
+            ("acp:claude-code", "src/a.rs", 3, 4, 2, 1, "human")
+        );
+        // no data folder: not linked, and the caller says so
+        let none = project_changes("claude-code", root.path(), None, "DX-7");
+        assert!(none(&[c]).is_err());
+    }
+
+    #[test]
+    fn g2b_a_run_claims_its_files_and_a_live_session_s_file_is_refused() {
+        let (root, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let gate = project_claims(root.path(), root.path(), Some(data.path()), "DX-7");
+        // free: the run claims it (and again: still its own)
+        gate("acp-1", "src/a.rs").unwrap();
+        gate("acp-1", "src/a.rs").unwrap();
+        // another live session's (another process that runs: pid 1) is refused, naming it
+        let top = crate::codev_agent::claim_scope(root.path()).0;
+        let db = data.path().join("board.sqlite3");
+        let who = tutor_board::project::claims::Claimant {
+            session: "codev-9",
+            issue: Some("DX-3"),
+            pid: 1,
+        };
+        ProjectStore::open(&db)
+            .unwrap()
+            .claim(&top, "src/b.rs", &who, 1, &|_| false)
+            .unwrap();
+        let e = gate("acp-1", "src/b.rs").unwrap_err();
+        assert!(
+            e.contains("src/b.rs") && e.contains("DX-3") && e.contains("codev-9"),
+            "{e}"
+        );
+        // no data folder: nothing can be claimed, so nothing is changed
+        assert!(project_claims(root.path(), root.path(), None, "DX-7")("acp-1", "x").is_err());
+    }
+
+    fn git(dir: &Path, args: &[&str]) {
+        let o = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    }
+
+    #[test]
+    fn g2b_the_end_of_a_run_removes_its_clean_worktree_keeps_a_dirty_one_and_audits_both() {
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+        let (repo, wts, data) = (
+            tempfile::tempdir().unwrap(),
+            tempfile::tempdir().unwrap(),
+            tempfile::tempdir().unwrap(),
+        );
+        git(repo.path(), &["init", "-q", "-b", "main"]);
+        std::fs::write(repo.path().join("a.txt"), "a\n").unwrap();
+        git(repo.path(), &["add", "."]);
+        git(repo.path(), &["commit", "-qm", "a"]);
+        let (clean, dirty) = (wts.path().join("DX-1"), wts.path().join("DX-2"));
+        for (w, b) in [(&clean, "dx-1"), (&dirty, "dx-2")] {
+            git(
+                repo.path(),
+                &["worktree", "add", "-q", "-b", b, w.to_str().unwrap()],
+            );
+        }
+        std::fs::write(dirty.join("a.txt"), "changed\n").unwrap();
+        // the claims of the run go back in either case
+        let gate = project_claims(repo.path(), &clean, Some(data.path()), "DX-1");
+        gate("acp-7", "a.txt").unwrap();
+        project_close("claude-code", repo.path(), Some(&clean), Some(data.path()))("acp-7", false);
+        assert!(!clean.exists());
+        project_close("claude-code", repo.path(), Some(&dirty), Some(data.path()))("acp-8", false);
+        assert!(dirty.exists());
+        // kept on request: nothing is removed nor audited
+        project_close("claude-code", repo.path(), Some(&dirty), Some(data.path()))("acp-9", true);
+        let st = ProjectStore::open(&data.path().join("board.sqlite3")).unwrap();
+        let top = crate::codev_agent::claim_scope(repo.path()).0;
+        assert!(st.claims(&top).unwrap().is_empty());
+        let rows = st.audit(&repo.path().display().to_string(), None).unwrap();
+        let mut got: Vec<(Option<String>, Option<String>)> = rows
+            .iter()
+            .filter(|r| r.call.as_deref() == Some("worktree"))
+            .map(|r| (r.outcome.clone(), Some(r.session.clone())))
+            .collect();
+        got.sort();
+        assert_eq!(
+            got,
+            vec![
+                (Some("kept".into()), Some("acp:claude-code".into())),
+                (Some("removed".into()), Some("acp:claude-code".into()))
+            ]
+        );
     }
 
     fn option(name: &str, kind: &str) -> PermissionOption {

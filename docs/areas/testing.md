@@ -33,3 +33,32 @@ comando de testes detectado e corre-o num terminal de tarefa. Sem pasta (browser
 como abrir uma e nada chama o backend. Rede: `tests/testing.{domain,application,wiring}.test.ts`
 (o wiring arranca a cadeia real com um `__TAURI__` falso) + o passo `testing` do selftest
 desktop (teste Python real: list_tests → run_all_tests → run_test).
+
+## Redesenho do Testing (2026-12-22, pedido do dono)
+
+Decisão do dono: o pane «Testing» e o separador «Tests» ganham um estilo mais claro — o que está a correr, o que passou
+e o que falhou vê-se à primeira. É uma mudança VISUAL aprovada (o markup das duas vistas mudou de propósito):
+
+- **Peças partilhadas** (`ui/bits.ts`): o ícone de estado (os `check`/`close` do conjunto da app; ignorado, por correr e
+  a correr em CSS — nada de glifos unicode), a **barra segmentada** passou/falhou/ignorado/por correr (um SVG 100×1
+  esticado com as larguras como atributos — `style="…"` continua proibido —, `role="progressbar"` com o valor,
+  indeterminada quando a ferramenta não diz quantos testes há, um brilho a passar enquanto corre), as pastilhas de
+  contagem e as linhas do detalhe com o tom (esperado a verde, obtido a vermelho, o erro, o sítio). As regras puras
+  (`detailTone`, `barFractions`, `passRate`, `liveGroups`, o filtro) estão em `domain/detail.ts`.
+- **Separador «Tests»**: selo do estado, título/comando/quem pediu, o tempo; pastilhas e percentagem sobre a barra
+  grande; a faixa «Agora» com o teste em curso e uma linha fantasma a rodar no fim da lista; filtros Todos/Falharam/
+  Passaram/Ignorados com contagens; a lista por suite (cabeçalho com mini-barra quando há mais de um grupo) e cada
+  falha abre/fecha (`live:toggle`; `LiveUi.closed`, reposto a cada corrida nova).
+- **Pane «Testing»**: cartão de resumo (veredicto, barra, pastilhas, taxa, filtros `filter` Todos/Falharam/Passaram que
+  valem também para os runners), mini-barra por ficheiro, o teste a correr realçado, a «Última corrida da suíte» num
+  `<details>` (aberto quando falhou), os runners em cartões com a barra indeterminada a correr e o resumo da corrida,
+  e o histórico com a taxa colorida e a barra da duração dos mais lentos.
+- **Texto e teclado**: todo o texto das duas vistas é por chave (`ui/pane-messages.ts`, `ui/live-messages.ts`; o ptAO
+  reaproveita o que o motor dava para os textos que já existiam — os pares do bloco A6 do motor ficaram onde
+  estavam; podá-los é outra tarefa). As linhas com acção têm `role="button"` + `tabindex="0"` e
+  o despachante da feature trata Enter/Espaço nelas como o clique (`ui/actions.ts`).
+- **Goldens**: nenhum snapshot cobre o Testing (o separador nasce só no desktop e o pane não tem golden), por isso
+  nenhum foi regenerado. Mudaram de propósito as asserções que liam markup antigo: `.tl-now` → `.tl-now .tl-now-name`
+  (`testing.live`), «Última corrida da suíte» → `[data-suite-run]` com o texto inglês (`testing.wiring`) e, no
+  auto-teste, o `testRuns` lê o estado pela classe da linha (`.tr-case.passed`/`.failed`) em vez do glifo, e o
+  `testing` vê a corrida da suíte por `[data-suite-run]`. Rede nova: `tests/testing.ui.test.ts`.

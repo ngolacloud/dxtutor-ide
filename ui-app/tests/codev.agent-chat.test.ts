@@ -56,10 +56,11 @@ function setup(choice: unknown = "allow", extra: Partial<AgentChatDeps> = {}) {
         return `ref:${name}`;
       },
       assistantText: (_c: unknown, t: string) => log(`text ${t}`),
-      toolRunResult: (_r: unknown, ok: boolean, s: string) => log(`result ${ok} ${s}`),
+      toolRunResult: (_r: unknown, ok: boolean, s: string, o?: { quiet?: boolean }) => log(`result ${ok}${o?.quiet ? " quiet" : ""} ${s}`),
       toolReason: (_r: unknown, why: string, d: boolean) => log(`reason ${d} ${why}`),
       toolProgress: (_r: unknown, text: string, d: boolean) => log(`progress ${d} ${text}`),
       agentNote: (_c: unknown, k: string, t: string) => log(`note ${k} ${t}`),
+      agentQuestion: (_c: unknown, q: { question: string; options: string[] }) => log(`question ${q.question} [${q.options.join("|")}]`),
       agentReasoning: (_c: unknown, t: string) => log(`reasoning ${t}`),
       agentTodos: (_c: unknown, todos: Array<{ content: string; status: string }>) =>
         log(`todos ${todos.map((x) => `${x.status}:${x.content}`).join("|")}`),
@@ -175,6 +176,21 @@ test("aprovação: razão, «Permitir sempre» quando a política sugere regra, 
   // a mesma linha de ferramenta recebe o resultado (não se duplica)
   expect(t.calls.filter((c) => c.startsWith("toolLine")).length).toBe(1);
   expect(t.calls).toContain("result true exit 0 (mais 2 linhas)");
+});
+
+test("a tool error goes back to the model and is shown quietly (it asks nothing of the human)", async () => {
+  const t = setup("always");
+  t.setScript(() => {
+    setTimeout(() => {
+      t.emit({ kind: "tool_start", id: "e1", name: "edit", input: { path: "src/lib.rs" } });
+      t.emit({ kind: "tool_result", id: "e1", name: "edit", is_error: true, content: "src/lib.rs: old_string e new_string são iguais: nada a mudar" });
+      t.emit({ kind: "tool_result", id: "e2", name: "read", is_error: false, content: "fn main() {}" });
+      t.emit(done());
+    }, 5);
+  });
+  await t.chat.send("muda");
+  expect(t.calls).toContain("result false quiet src/lib.rs: old_string e new_string são iguais: nada a mudar");
+  expect(t.calls.some((c) => c.startsWith("result true quiet"))).toBe(false);
 });
 
 test("a sub-agent works in sight: its card says its role and task, then each step, then the total", async () => {
@@ -799,7 +815,15 @@ test("RF-G06: a pergunta do Co-Dev aparece no chat e o evento é reconhecido", a
     t.emit(done());
   });
   await t.chat.send("pagina a API");
-  expect(t.calls).toContain("note question Pergunta do Co-Dev (responde na próxima mensagem): cursor ou página?");
+  expect(t.calls).toContain("question cursor ou página? []");
+  // the options come apart, for the view to show them as answers
+  const t2 = setup();
+  t2.setScript(() => {
+    t2.emit({ kind: "question", text: "Uso clap ou argumentos à mão? (clap / à mão)" });
+    t2.emit(done());
+  });
+  await t2.chat.send("cria o CLI");
+  expect(t2.calls).toContain("question Uso clap ou argumentos à mão? [clap|à mão]");
 });
 
 test("RF-P03: numa sessão PairCode, quem não conduz não aprova — o pedido é recusado com aviso", async () => {

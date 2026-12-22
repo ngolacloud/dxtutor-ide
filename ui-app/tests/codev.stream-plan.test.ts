@@ -118,6 +118,36 @@ describe("a vista do chat", () => {
     expect(ok.querySelector(".tres")).toBeNull();
   });
 
+  it("an error the agent corrects itself is quiet: grey, folded to one line, opened with a click", async () => {
+    const { presenter } = await import("../src/features/codev/ui/chat-view");
+    const card = presenter.thinking("co-dev");
+    const line = presenter.toolLine(card.tools, "edit", "src/lib.rs") as HTMLElement;
+    const why = "src/lib.rs: old_string e new_string são iguais: nada a mudar <b>";
+    presenter.toolRunResult(line, false, why, { quiet: true });
+    expect(line.classList.contains("quiet")).toBe(true);
+    expect(line.querySelector(".bad")).toBeNull(); // no red
+    expect(line.querySelector(".tr")!.textContent).toBe("✕");
+    const w = line.querySelector(".why.quiet") as HTMLElement;
+    expect(w.textContent).toBe(why); // whole, as text
+    expect(w.querySelector("b")).toBeNull();
+    w.click();
+    expect(w.classList.contains("open")).toBe(true);
+  });
+
+  it("the same backlog proposal twice in a turn leaves one card (the latest); another version gets its own", async () => {
+    const { presenter } = await import("../src/features/codev/ui/chat-view");
+    const card = presenter.thinking("co-dev");
+    const draft = { title: "Ping", summary: "", epics: [], issues: [] };
+    const plan = (method: string) => ({ method, iterDays: 7, keyPrefix: "PING", dor: null, dod: null, sprints: [] });
+    const proposal = (hash: string, method: string) => ({ kind: "project" as const, path: ".dxtutor/backlog.json", hash, draft, plan: plan(method), rawPlan: plan(method) });
+    presenter.backlogProposal!(card, proposal("h1", "kanban"));
+    presenter.backlogProposal!(card, proposal("h1", "scrum"));
+    const cards = () => [...document.querySelectorAll<HTMLElement>(".bl-card")].filter((x) => x.dataset.proposal?.startsWith("project:"));
+    expect(cards().length).toBe(1);
+    presenter.backlogProposal!(card, proposal("h2", "kanban"));
+    expect(cards().length).toBe(2);
+  });
+
   it("after the decision the run bar no longer says it waits for one", async () => {
     const { presenter, gate, WAITING } = await import("../src/features/codev/ui/chat-view");
     presenter.beginRun("Agente Co-Dev");

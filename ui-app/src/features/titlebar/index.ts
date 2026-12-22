@@ -13,14 +13,14 @@ import { translator } from "../../app/i18n";
 import { makeFrameControls } from "./application/frame-controls";
 import { tauriFrame } from "./infrastructure/frame";
 import { bindFrameActions } from "./ui/actions";
-import { mountFrame, setFrameMaximized } from "./ui/view";
+import { mountFrame, mountNative, setFrameMaximized } from "./ui/view";
 import { TITLEBAR_MESSAGES } from "./ui/messages";
 
 const t = translator(TITLEBAR_MESSAGES);
 
 export const frameControls = makeFrameControls({
   frame: tauriFrame(),
-  view: { mount: mountFrame, setMaximized: setFrameMaximized },
+  view: { mount: mountFrame, setMaximized: setFrameMaximized, mountNative },
   notifier: { toast },
   copy: (key, params) => t(key, params),
 });

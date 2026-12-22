@@ -41,8 +41,12 @@ const tagline = translator(WELCOME_MESSAGES);
 const tcm = translator(COMMANDS_MESSAGES);
 const RECENT_SHOWN = 5;
 
+/** the missing folder the person took out of Recent: its notice does not come back */
+let forgotten: string | null = null;
 export const welcome = makeWelcome({
-  workspace: { desktop: () => B.desktop(), home: () => B.home(), recent: () => LS.get<string[]>("dx-recent", []), open: (p) => B.openFolder(p) },
+  workspace: { desktop: () => B.desktop(), home: () => B.home(), recent: () => LS.get<string[]>("dx-recent", []), open: (p) => B.openFolder(p),
+    missing: () => { const m = B.reopenFailed(); return m && m.path !== forgotten ? m : null; },
+    forget: (p) => { LS.set("dx-recent", LS.get<string[]>("dx-recent", []).filter((x) => x !== p)); forgotten = p; } },
   git: tauriGit(),
   human: { approve: (r) => requestApproval(r), text: (ph, initial) => B.textPrompt(ph, initial), toast: (m) => toast(m) },
   audit: tauriAudit(),
@@ -87,7 +91,7 @@ function paintWelcome(): void {
   const all = welcome.recent();
   welcomeHost.innerHTML = renderWelcome(t, svg, {
     desktop: welcome.desktop(), cloning: welcome.cloning(), tagline: tagline("youDecideTheAssistants"),
-    recent: all.slice(0, RECENT_SHOWN), moreRecent: all.length > RECENT_SHOWN, walks: welcome.walkthroughs(), show: welcome.state().show,
+    missing: welcome.missing(), recent: all.slice(0, RECENT_SHOWN), moreRecent: all.length > RECENT_SHOWN, walks: welcome.walkthroughs(), show: welcome.state().show,
   });
 }
 function paintWalk(id: string): void {
@@ -98,6 +102,10 @@ function paintWalk(id: string): void {
   h.innerHTML = renderWalk(t, svg, w, welcome.state(), welcome.selected(id), p, welcome.desktop());
 }
 welcome.subscribe(() => { paintWelcome(); [...walkHosts.keys()].forEach(paintWalk); });
+/* the last session's folder did not reopen at startup: the Welcome page comes to the front and says so */
+document.addEventListener("dx:reopen-failed", () => { openWelcome(); paintWelcome(); });
+/* a folder opened: the notice goes */
+document.addEventListener("dx:workspace", () => paintWelcome());
 
 VIEW.welcome = (_t, host) => { welcomeHost = host; paintWelcome(); };
 VIEW.walk = (tab, host) => { const id = String(tab.id).replace(/^walk:/, ""); walkHosts.set(id, host); paintWalk(id); };
@@ -133,6 +141,7 @@ registerActions({
     { l: t("connSsh"), run: () => toast(t("sshNA")) },
   ]) },
   "welcome:pairJoin": { click: () => B.pair("join") },
+  "welcome:forgetMissing": { click: () => welcome.forgetMissing() },
   "welcome:openRecent": { click: (c) => { void welcome.openRecent(c.on); } },
   "welcome:moreRecent": { click: () => B.pick(t("recentPh"), welcome.recent().map((r) => ({ l: r.name, d: r.parent, run: () => { void welcome.openRecent(r.path); } }))) },
   "welcome:openWalk": { click: (c) => openWalk(c.on) },

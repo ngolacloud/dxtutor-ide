@@ -39,6 +39,7 @@ import { badges } from "../../features/shell";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
 import { STOP, provState } from "../../features/codev";
 import { agentStore } from "../../app/store";
+import { LS } from "../../app/store/storage";
 import { renderRemotePane } from "../../features/remote";
 import { renderRunPane } from "../../features/run";
 import { renderSearchPane } from "../../features/search";
@@ -288,6 +289,46 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   });
   if (R.root) {
     await step("open", () => ({ root: R.root, git: R.git, branch: BRANCH, commits: GIT.order.length, files: Object.keys(R.disk).length }));
+    /* the self-test never touches the person's own dev app (2026-12-22): every unbundled `target/debug` run shared one
+       WebKit store, and a run left its temporary folder as the folder to reopen. This window's store is in memory only,
+       and it starts empty: the recent folders are this run's alone. `scripts/selftest.sh` reads the person's stores
+       before and after the run (`selftest-store.py`) and fails this step when a watched value changed */
+    await step("webStore", () => {
+      const recent = LS.get<string[]>("dx-recent", []);
+      if (R.info.webStore !== "ephemeral") throw new Error(`the web store is ${R.info.webStore ?? "unknown"}, not ephemeral: this run writes the dev app's localStorage`);
+      if (recent.length !== 1 || recent[0] !== R.root) throw new Error(`the store did not start empty: dx-recent has ${recent.length} folder(s) ${JSON.stringify(recent.slice(0, 3))}`);
+      if (LS.get("dx-last-folder", "") !== R.root) throw new Error("dx-last-folder is not this run's folder");
+      return { webStore: R.info.webStore, recent: recent.length };
+    });
+    /* the same for the Project base and the other local data (worktrees, plans, builds): the run has its own folder
+       (`DXTUTOR_DATA_DIR`, set by `scripts/selftest.sh`), so it never migrates the person's base to a newer schema nor
+       fills it with its temporary projects (2026-12-22: a newer branch's run left it at a schema an older app refuses).
+       `selftest-store.py` checks the person's base from outside, before and after */
+    /* the settings too (the model policy, the language-server overrides and trust, the agent's settings): the run's own
+       folder (`DXTUTOR_CONFIG_DIR`); `selftest-store.py` checks the person's config files from outside */
+    await step("configDir", () => {
+      const dir = R.info.configDir ?? "";
+      if (!R.info.configDirFromEnv || !dir) throw new Error(`the config folder is the app's default (${dir || "unknown"}): this run writes the person's settings`);
+      if (dir === R.info.dataDir) throw new Error("the config folder is the data folder");
+      return { own: true };
+    });
+    /* the OS keychain too: the run's own service (`DXTUTOR_KEYCHAIN_SERVICE`, emptied by `selftest.sh` at the end) and its
+       own providers.json (`DXTUTOR_PROVIDERS_CONFIG`: a key in the person's file would otherwise move into the run's
+       service and be lost with it). The person's model keys are not seen: a model step reaches only a local model */
+    await step("keychain", () => {
+      const svc = R.info.keychainService ?? "";
+      if (!svc.startsWith("dxtutor-selftest")) throw new Error(`the keychain service is «${svc || "unknown"}», not the run's own: this run reads and writes the person's keys`);
+      if (!R.info.providersConfigFromEnv) throw new Error("providers.json is the person's: a key there would move into the run's keychain service");
+      return { own: true };
+    });
+    await step("dataDir", async () => {
+      const dir = R.info.dataDir ?? "";
+      if (!R.info.dataDirFromEnv || !dir) throw new Error(`the local data folder is the app's default (${dir || "unknown"}): this run writes the person's Project base`);
+      await projectClient().load(R.root as string);
+      const base = (await sh("sh", ["-c", 'test -f "$1/board.sqlite3" && echo yes || echo no', "_", dir])).stdout.trim();
+      if (base !== "yes") throw new Error(`the Project base is not in ${dir}`);
+      return { own: true, base: "board.sqlite3" };
+    });
     await step("autosave", async () => { writeFile(ROOT + "notes/selftest.txt", "written by the IDE\n"); flushSave(); await idle(); return (await sh("cat", ["notes/selftest.txt"])).stdout.trim(); });
     await step("commit", async () => { const c = commit("test: commit from the desktop IDE"); await idle(); await idle(); return { virtual: !!c, head: (await git("log", "-1", "--format=%s")).stdout.trim(), graph: GIT.order.length }; });
     await step("gitflow", async () => {
@@ -617,8 +658,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const detected = await wait(() => !!q('[data-action="runner-all"][data-on="cargo:probe_crate"]'), 20000);
         q<HTMLElement>('[data-action="runner-all"][data-on="cargo:probe_crate"]')?.click();
         const ran = await wait(() => (el()?.querySelectorAll(".tr-case").length || 0) >= 2, 120000);
-        const row = (n: string) => [...(el()?.querySelectorAll(".tr-case") || [])].find(r => (r.textContent || "").includes(n))?.textContent || "";
-        const ok = row("tests::probe_ok").startsWith("✓"), bad = row("tests::probe_bad").startsWith("✖");
+        const row = (n: string) => [...(el()?.querySelectorAll(".tr-case") || [])].find(r => (r.textContent || "").includes(n));
+        const ok = !!row("tests::probe_ok")?.classList.contains("passed"), bad = !!row("tests::probe_bad")?.classList.contains("failed");
         const idOk = 'cargo:probe_crate|cargo:' ;
         const one = [...(el()?.querySelectorAll<HTMLElement>('[data-action="case-run"]') || [])].find(b => (b.dataset.on || "").startsWith(idOk) && (b.dataset.on || "").endsWith("::tests::probe_ok"));
         one?.click();
@@ -814,7 +855,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const one = el()?.querySelector<HTMLElement>('[data-action="run-test"][data-on="test_dx_selftest.py::test_soma"]');
       one?.click();
       await wait(() => st() !== "⟳ testes…" && !el()?.querySelector('[data-action="run-test"][disabled]'), 30000);
-      return { listed, suiteDone, statusAfterSuite, statusAfterOne: st(), suiteShown: /Última corrida da suíte/.test(el()?.textContent || "") };
+      return { listed, suiteDone, statusAfterSuite, statusAfterOne: st(), suiteShown: !!el()?.querySelector("[data-suite-run]") };
     });
     // pesquisa (ADR-0006, R2b): o pane Search procura em toda a pasta pelo backend
     // (search_project) — encontra o teste que o passo `testing` gravou no disco (o
@@ -1005,9 +1046,26 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const after = dbgCurrent();
       const vars = /answer/.test(pane());
       const inline = [...document.querySelectorAll("#ed-hl .dv-inline")].map(e => e.textContent).join(" | ");
+      /* 2026-12-22: o assistente (#pc-dbg) tem o diário da sessão real, à esquerda, e os próximos passos, à direita */
+      const kinds = () => [...document.querySelectorAll("#pc-dbg .dbg-feed .df")].map((e) => e.classList[1]);
+      const assist = { feed: kinds(), next: document.querySelectorAll('#pc-dbg .dbg-side .dbg-p[data-action]').length };
       if (after) await startDebug(); // continuar até ao fim
       if (breaks.has(bpKeyNow)) toggleBp(ROOT + "dbgself/src/main.rs", 2); // a próxima execução começa limpa
-      return { available, engine, stoppedAt, vars, inline, after, ended: /O programa terminou|The program ended/.test(pane()), pane: pane().slice(0, 400) };
+      const assistEnd = kinds();
+      if (engine !== "gdb" && (!assist.feed.includes("look") || !assist.feed.includes("stop") || assist.next < 4 || assistEnd[assistEnd.length - 1] !== "ok"))
+        throw new Error("the debug assistant has no session diary: " + JSON.stringify({ assist, assistEnd }));
+      /* 2026-12-22: um programa que não compila — o F5 pára na compilação e o assistente mostra o erro e o sítio
+         (antes ficava igual e o F5 parecia não fazer nada) */
+      writeFile(ROOT + "dbgself/src/main.rs", "fn main() {\n    let answer: u32 = \"forty\";\n    println!(\"{answer}\");\n}\n");
+      flushSave(); await idle();
+      await startDebug();
+      await wait(() => !!document.querySelector("#pc-dbg .dbg-err"), 60000);
+      const buildFail = { errors: [...document.querySelectorAll("#pc-dbg .dbg-err")].map((e) => e.getAttribute("data-on")), out: !!document.querySelector("#pc-dbg .dbg-feed pre.dbg-out"), session: !!dbgCurrent() };
+      writeFile(ROOT + "dbgself/src/main.rs", "fn main() {\n    let answer = 40 + 2;\n    println!(\"{answer}\");\n}\n");
+      flushSave(); await idle();
+      if (!buildFail.errors.some((e) => /dbgself\/src\/main\.rs:2$/.test(e || "")) || !buildFail.out || buildFail.session)
+        throw new Error("a build that fails does not show in the debug assistant: " + JSON.stringify(buildFail));
+      return { available, engine, stoppedAt, vars, inline, after, assist, assistEnd, buildFail, ended: /O programa terminou|The program ended/.test(pane()), pane: pane().slice(0, 400) };
     });
     // r23 F2 (aceitação do brief): o teste `evicts_least_recently_used` falha no depurador real — «Debug
     // Test…» constrói os testes, depura esse com --exact, pára no panic (Just My Code leva ao frame do
@@ -2069,6 +2127,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
        «experimental», a escolha no compositor, o arranque aprovado e auditado, a permissão de uma vez, a escrita
        revista no editor (só o aceite vai ao disco), o aviso «na tua conta» e a conversa na faixa das sessões */
     await step("acpEngine", () => acpEngineProbe());
+    /* 2026-12-22: o agente da conta muda um ficheiro pela PRÓPRIA shell (como o Claude Code fez ao dono): o que o
+       comando escreveu é reposto e volta como blocos no editor; o agente lê-o no pedido seguinte */
+    await step("acpShell", () => acpShellProbe());
   }
   /* o botão direito numa pasta do explorador (features/explorer-menu): na raiz, um projecto do workspace, as entradas do
      fluxo do projecto; «Abrir no terminal» abre uma shell nessa pasta */
@@ -2361,7 +2422,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      opened by hand; both made and recorded in the audit log. A temporary folder, never the person's ~/Projects. */
   await step("codevProject", async () => {
     const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
-    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim(); // pwd -P: no macOS o /var é /private/var, e a raiz aberta chega canónica
     const home = tmp + "/Projects";
     const before = await inv("codev_project_home", { home }) as { path: string; exists: boolean; granted: boolean };
     const a = await inv("codev_project_create", { home, name: "selftest-dns", files: [{ path: "Cargo.toml", text: "[package]\nname = \"selftest-dns\"\nversion = \"0.1.0\"\n" }, { path: "src/main.rs", text: "fn main() {}\n" }] }) as { dir: string; name: string; files: number; git: string };
@@ -2388,10 +2449,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   await step("codevAuto", async () => {
     const { codevEngine } = await import("../../features/codev/index");
     const { agentStore } = await import("../../app/store");
-    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim(); // pwd -P: no macOS o /var é /private/var, e a raiz aberta chega canónica
     const home = tmp + "/Projects";
-    const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome"), legacy: localStorage.getItem("dx2.codevLegacy") };
+    const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome"), legacy: localStorage.getItem("dx2.codevLegacy"), acp: localStorage.getItem("dx2.codevAcp") };
     localStorage.setItem("dx.codevProjectsHome", home);
+    /* the agent v2, never an account engine left on in this WebKit store (it answers `missing()` itself: no «legacy») */
+    localStorage.removeItem("dx2.codevAcp");
     agentStore.provider = "ollama";
     /* no folder open: the window holds one file in memory (what the old chat wrote before there was a folder) */
     R.root = null;
@@ -2400,11 +2463,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const availableBefore = codevEngine.agentAvailable();
     let out: Record<string, unknown>;
     try {
+      /* 2026-12-22: `/project …` and `/debug …` with no folder never make one (it made and opened ~/Projects/backlog from the text) */
+      const projectNoFolder = codevEngine.autoProject("/project criar o projecto e o backlog", () => undefined) ||
+        codevEngine.autoProject("/debug o ping pára", () => undefined);
+      await new Promise((r2) => setTimeout(r2, 300));
+      const homeAfterProject = (await sh("sh", ["-c", `ls -A "${home}" 2>/dev/null; true`])).stdout.trim();
       const r = await codevEngine.autoPrepare("cria um CLI em Rust que verifica domínios DNS");
       const made = r.kind === "opened" ? r.made : null;
       const cardText = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].map((e) => e.textContent ?? "").pop() ?? "";
       const log = made ? (await sh("git", ["-C", made.dir, "log", "--oneline", "-1"])).stdout.trim() : "";
-      out = { kind: r.kind, made, root: R.root, inFs: (FS[ROOT + "src/lib.rs"]?.content ?? null), availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 200), log };
+      out = { projectNoFolder, homeAfterProject, kind: r.kind, made, root: R.root, inFs: (FS[ROOT + "src/lib.rs"]?.content ?? null), availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 200), log };
       /* D3: in the new folder, /project with no backlog says /backlog first — read on disk, no agent turn */
       const projectFirst = await codevEngine.agentBacklog("/project scrum");
       const backlogCard = [...document.querySelectorAll("#ag-msgs .cdv-engine-reason")].map((e) => e.textContent ?? "").pop() ?? "";
@@ -2421,12 +2489,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       out = { ...out, projectFirst, backlogCard: backlogCard.slice(0, 200), legacyAvailable, legacyWhy: legacyWhy.slice(0, 200), legacyFixed, settings: (host.textContent ?? "").slice(0, 300) };
     } finally {
       if (prev.legacy === null) localStorage.removeItem("dx2.codevLegacy"); else localStorage.setItem("dx2.codevLegacy", prev.legacy);
+      if (prev.acp !== null) localStorage.setItem("dx2.codevAcp", prev.acp);
       agentStore.provider = prev.provider;
       if (prev.home === null) localStorage.removeItem("dx.codevProjectsHome"); else localStorage.setItem("dx.codevProjectsHome", prev.home);
       if (prev.root) await R.open!(prev.root);
     }
     const made = out.made as { dir: string; name: string; files: number } | null;
-    if (out.kind !== "opened" || !made || !made.dir.startsWith(home + "/") || made.files !== 1 || out.root !== made.dir ||
+    if (out.projectNoFolder !== false || out.homeAfterProject !== "" ||
+        out.kind !== "opened" || !made || !made.dir.startsWith(home + "/") || made.files !== 1 || out.root !== made.dir ||
         out.inFs !== "pub fn hello() {}\n" || out.availableBefore !== false || out.availableAfter !== true ||
         !String(out.cardText).includes(made.dir) || !/chore: scaffold/.test(String(out.log)) ||
         out.projectFirst !== true || !String(out.backlogCard).includes(".dxtutor/backlog.json") ||
@@ -2440,7 +2510,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   await step("codevBeside", async () => {
     const { codevEngine } = await import("../../features/codev/index");
     const { agentStore } = await import("../../app/store");
-    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim(); // pwd -P: no macOS o /var é /private/var, e a raiz aberta chega canónica
     const home = tmp + "/Projects", shop = tmp + "/loja";
     await sh("sh", ["-c", `mkdir -p '${shop}' && printf 'loja\n' > '${shop}/README.md'`]);
     const prev = { root: R.root, provider: agentStore.provider, home: localStorage.getItem("dx.codevProjectsHome") };
@@ -2768,7 +2838,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const inSessions = (services.codevWork?.slots() ?? []).length;
       out = {
         offAccount, settings, offered, menu: menu.slice(0, 200), chip, cmdOk, startCmd, asked, gateText, inReview, before, after, ended,
-        prompt: prompt.prompt?.map((p) => p.text).join(" ")?.slice(0, 200), perm: prompt.perm, writeErr: prompt.write?.error ?? null,
+        prompt: prompt.prompt?.map((p) => p.text).join(" ")?.slice(-200), perm: prompt.perm,
+        ideContext: /^\[dxtutor\] You are running inside the dxtutor IDE/.test(prompt.prompt?.[0]?.text ?? "") && (prompt.prompt?.[0]?.text ?? "").includes(root), writeErr: prompt.write?.error ?? null,
         account: /tua conta|your account/.test(msgs), fakeText: msgs.includes("Fake gemini: writing hello.txt."),
         audited, okRow, reviewRow, permRow, slot: slot ? { session: slot.session, running: slot.running } : null, inSessions,
       };
@@ -2782,10 +2853,64 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (out.offAccount !== null || !/Gemini/.test(String(out.settings)) || !out.offered || !/tua conta|your account/.test(String(out.chip))
       || !out.cmdOk || !String(out.startCmd).includes("dxtutor-fake-agent/gemini --acp") || !out.asked || !out.inReview || out.before !== ""
       || out.after !== "hello from the fake agent\n" || !out.ended || !String(out.prompt).includes("hello.txt") || (out.perm as { optionId?: string } | undefined)?.optionId !== "y"
-      || out.writeErr !== null || !out.account || !out.fakeText || (out.audited as number) < 2 || !out.okRow || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected"
+      || out.writeErr !== null || !out.ideContext || !out.account || !out.fakeText || (out.audited as number) < 2 || !out.okRow || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected"
       || out.permRow !== "allowed: agent gemini-cli: execute → Allow (allow_once) «run the tests» by human"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
+    return out;
+  }
+
+  async function acpShellProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { agents } = await import("../../features/agents/index");
+    const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, "");
+    await sh(cli.found, [], { cwd: fakeDir });
+    const { codevEngine, hunkReview } = await import("../../features/codev/index");
+    const root = R.root as string;
+    const prev = { acp: localStorage.getItem("dx2.codevAcp"), engine: localStorage.getItem("dx2.codevEngine") };
+    const cat = async (f: string) => (await sh("sh", ["-c", `cat '${f}' 2>/dev/null; true`])).stdout;
+    let out: Record<string, unknown>;
+    try {
+      codevEngine.toggleAcp(true);
+      localStorage.setItem("dx2.codevEngine", "gemini-cli");
+      codevEngine.agentReset();
+      const turn = codevEngine.chat("SHELLWRITE muda o shell.txt");
+      await wait(() => !!document.querySelector("#approval #appr-ok"), 10000);
+      (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+      /* the agent asks to run its command: allowed once */
+      const asked = await wait(() => !!document.querySelector("#ag-msgs .gate .gb.pri"), 15000);
+      document.querySelector<HTMLElement>("#ag-msgs .gate .gb.pri")?.click();
+      /* the command wrote shell.txt itself: put back (gone) and proposed as blocks */
+      const inReview = await wait(() => hunkReview.state().hunks.some((h) => h.path === "shell.txt" && h.status === "review"), 15000);
+      const before = await cat(`${root}/shell.txt`);
+      for (const h of hunkReview.state().hunks.filter((x) => x.path === "shell.txt" && x.status === "review")) hunkReview.decide(h.id, true);
+      const ended = await Promise.race([turn.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20000))]);
+      const after = await cat(`${root}/shell.txt`);
+      const msgs = document.getElementById("ag-msgs")?.textContent ?? "";
+      /* the next prompt: the agent hears what dxtutor did, before the person's words */
+      const turn2 = codevEngine.chat("e agora?");
+      const ended2 = await Promise.race([turn2.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20000))]);
+      const p2 = (await cat(`${fakeDir}/prompt2.json`)).trim();
+      const next = ((p2 ? JSON.parse(p2) : {}) as { prompt?: Array<{ text?: string }> }).prompt?.[0]?.text ?? "";
+      const decided = await projectClient().audit(root, null) as Array<{ tool: string | null; call: string | null; path: string | null; outcome: string | null; command: string | null }>;
+      const reviewRow = decided.filter((r) => r.tool === "acp" && r.call === "hunks.review" && r.path === "shell.txt").map((r) => `${r.outcome}: ${r.command}`).pop() ?? null;
+      out = {
+        asked, inReview, before, after, ended, ended2, reviewRow,
+        said: /shell\.txt: (it was put back|foi reposto)/.test(msgs),
+        next: next.slice(0, 300), noted: next.startsWith("[dxtutor] Your shell command") && next.includes("- shell.txt: every block accepted") && next.endsWith("e agora?"),
+      };
+    } finally {
+      codevEngine.agentReset();
+      if (prev.acp === null) localStorage.removeItem("dx2.codevAcp"); else localStorage.setItem("dx2.codevAcp", prev.acp);
+      if (prev.engine === null) localStorage.removeItem("dx2.codevEngine"); else localStorage.setItem("dx2.codevEngine", prev.engine);
+      await sh("sh", ["-c", `rm -f '${root}/shell.txt' '${fakeDir}/prompt.json' '${fakeDir}/prompt2.json'`]);
+      await R.open!(root);
+    }
+    if (!out.asked || !out.inReview || out.before !== "" || out.after !== "written by the shell\n" || !out.ended || !out.ended2
+      || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected" || !out.said || !out.noted)
+      throw new Error("acpShell: " + JSON.stringify(out));
     return out;
   }
 
@@ -2800,7 +2925,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const rows = () => [...document.querySelectorAll<HTMLElement>("#pc-runlog .rl-l")];
     const has = (text: string) => rows().some((r) => r.textContent?.includes(text));
     const st = () => document.getElementById("st-run")?.textContent ?? "";
-    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim(); // pwd -P: no macOS o /var é /private/var, e a raiz aberta chega canónica
     const out: Record<string, unknown> = {};
     try {
       const make = 'dev: ## run it\n\t@echo "INFO starting"; echo "WARN careful"; echo "error: bad thing at src/app.rs:2:5"; echo "RUST_LOG=$$RUST_LOG"; sleep 300\n';
@@ -2866,7 +2991,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) { RP.infra?.(); await sleep(150); } return f(); };
     const pane = () => document.getElementById("pane-infra");
     const text = () => pane()?.textContent?.replace(/\s+/g, " ") ?? "";
-    const tmp = (await sh("mktemp", ["-d"], { cwd: R.info.home })).stdout.trim();
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim(); // pwd -P: no macOS o /var é /private/var, e a raiz aberta chega canónica
     const kc = (await sh("mktemp", [], { cwd: R.info.home })).stdout.trim();
     hydrateEnvs();
     /* the person's saved Infra settings: this step's kubeconfig is temporary and must never stay saved */

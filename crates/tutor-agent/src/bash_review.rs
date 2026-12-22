@@ -9,8 +9,10 @@
 //! to accept or reject in the editor; the accepted ones are written by [`crate::hunks::apply`].
 //!
 //! What git does not see is not reviewed: ignored files (build output, `node_modules`) and folders
-//! that are not a git repository. Binary or large files, deleted files and a command that changed
-//! too many files keep what the command did, and the model and the human are told which.
+//! that are not a git repository. Nor is the usual tools' build output when no `.gitignore` covers it
+//! yet ([`is_build_output`]: Cargo's `target/`, `node_modules/`, `__pycache__/`…). Binary or large
+//! files, deleted files and a command that changed too many files keep what the command did, and the
+//! model and the human are told which.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
@@ -77,6 +79,36 @@ pub struct Sorted {
 }
 
 /// `git status` of the tree: the paths git sees as changed or new (ignored ones are not listed).
+/// The folders the usual tools write their build output and dependencies to. What a command writes there is not the
+/// project's code, even when no `.gitignore` says so (a new project often has none yet): reviewing it would flood the
+/// person with `target/debug/…` fingerprints after every `cargo build`. Any folder of these names, at any depth —
+/// except `target`, which is Cargo's only beside a `Cargo.toml` (elsewhere it may be source).
+const BUILD_OUTPUT: &[&str] = &[
+    "node_modules",
+    "__pycache__",
+    ".venv",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".tox",
+    ".gradle",
+    ".next",
+    ".turbo",
+];
+
+/// Is `path` (relative to `root`) inside one of the [`BUILD_OUTPUT`] folders, or a Cargo `target` folder?
+pub fn is_build_output(root: &Path, path: &str) -> bool {
+    let parts: Vec<&str> = path.split('/').collect();
+    parts
+        .iter()
+        .enumerate()
+        .take(parts.len().saturating_sub(1))
+        .any(|(i, d)| {
+            BUILD_OUTPUT.contains(d)
+                || (*d == "target" && root.join(parts[..i].join("/")).join("Cargo.toml").is_file())
+        })
+}
+
 fn status(root: &Path) -> Option<Vec<String>> {
     let out = Command::new("git")
         .args(["status", "--porcelain=v1", "-z", "-uall", "--no-renames"])
@@ -89,6 +121,7 @@ fn status(root: &Path) -> Option<Vec<String>> {
         text.split('\0')
             .filter(|e| e.len() > 3)
             .map(|e| e[3..].to_string())
+            .filter(|p| !is_build_output(root, p))
             .collect(),
     )
 }
@@ -431,5 +464,39 @@ mod tests {
         assert!(s.kept.iter().all(|(_, k)| *k == Kept::TooMany));
         let d = tempfile::tempdir().unwrap();
         assert!(Before::capture(d.path()).is_none());
+    }
+
+    #[test]
+    fn the_build_output_of_a_project_without_a_gitignore_is_not_reviewed() {
+        // a new Rust project the agent made by hand: no .gitignore yet, then `cargo build` (2026-12-22: every
+        // fingerprint under target/ went to the person as a block to review)
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        git(root, &["init", "-q"]);
+        std::fs::write(root.join("Cargo.toml"), "[package]\nname = \"p\"\n").unwrap();
+        let before = Before::capture(root).unwrap();
+        for f in [
+            "target/debug/.fingerprint/p/bin-p",
+            "web/node_modules/x/index.js",
+            "py/__pycache__/m.cpython-312.pyc",
+            "src/main.rs",
+            "docs/target/plan.md",
+        ] {
+            std::fs::create_dir_all(root.join(f).parent().unwrap()).unwrap();
+            std::fs::write(root.join(f), "x\n").unwrap();
+        }
+        let mut paths: Vec<String> = changes(&before, root)
+            .unwrap()
+            .into_iter()
+            .map(|c| c.path)
+            .collect();
+        paths.sort();
+        // `target` is Cargo's only beside a Cargo.toml: docs/target stays reviewed
+        assert_eq!(paths, ["docs/target/plan.md", "src/main.rs"]);
+        assert!(is_build_output(root, "target/debug/p"));
+        assert!(
+            !is_build_output(root, "target"),
+            "a file named target is not the folder"
+        );
     }
 }

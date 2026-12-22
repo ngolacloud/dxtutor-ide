@@ -13,6 +13,8 @@ export const CODEV_ENGINE_REASON_MESSAGES = {
     tools:
       "The model <b>{model}</b> does not call tools: I answer and propose files, without running commands or tests. Choose a model with tools.",
     folder: "No folder is open: the Co-Dev with tools works in a folder on disk. Open one, or ask me to create a project.",
+    accountFolder:
+      "No folder is open, and this conversation runs on the agent of your account: open the project's folder first. Creating a project by itself, or answering without a folder, would need a model with an API key.",
     needsAgent: "<b>{command}</b> runs in the Co-Dev with tools.",
     pickModel: "Choose a model",
     useAgent: "Use the agent",
@@ -40,6 +42,8 @@ export const CODEV_ENGINE_REASON_MESSAGES = {
     tools:
       "O modelo <b>{model}</b> não chama ferramentas: respondo e proponho ficheiros, sem correr comandos nem testes. Escolhe um modelo com ferramentas.",
     folder: "Não há pasta aberta: o Co-Dev com ferramentas trabalha numa pasta do disco. Abre uma, ou pede-me para criar um projecto.",
+    accountFolder:
+      "Não há pasta aberta e esta conversa corre no agente da tua conta: abre primeiro a pasta do projecto. Criar um projecto sozinho, ou responder sem pasta, pedia um modelo com chave de API.",
     needsAgent: "O <b>{command}</b> corre no Co-Dev com ferramentas.",
     pickModel: "Escolher modelo",
     useAgent: "Usar o agente",

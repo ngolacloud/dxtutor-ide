@@ -242,8 +242,7 @@ pub async fn learn_complete(
     provider: String,
     model: Option<String>,
 ) -> Result<crate::learn_complete::Completion, String> {
-    use tauri::Manager;
-    let config = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let config = crate::config_dir(&app).map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         let current = crate::learn_complete::Current {
             code,

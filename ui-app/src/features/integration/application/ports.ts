@@ -11,8 +11,9 @@ import type { AutonomyKey } from "./autonomy-messages";
 
 /** `project`, em cada pedido: o projecto do workspace `root` em que a issue está (H2; sem ele, o da raiz). */
 export interface ReviewGateway {
-  state(root: string, key: string, project?: string): Promise<ReviewState>;
-  request(root: string, key: string, command: string, decidedAt: number, reviewer: { provider?: string; model?: string; language?: string }, project?: string): Promise<number>;
+  /** ADR-0010 G2c: `account` — o revisor num agente da conta: o pedido mostra o comando exacto dele. */
+  state(root: string, key: string, project?: string, account?: string): Promise<ReviewState>;
+  request(root: string, key: string, command: string, decidedAt: number, reviewer: { provider?: string; model?: string; language?: string; account?: string }, project?: string): Promise<number>;
   cancel(root: string, key: string, project?: string): Promise<boolean>;
   integrate(root: string, key: string, command: string, decidedAt: number, project?: string): Promise<Integrated>;
   /** S4a: aceita um achado de segurança da última revisão (o Rust verifica o papel, o motivo e audita). */
@@ -41,8 +42,9 @@ export interface ReviewDeps {
   audit(root: string, entry: { feature: string; action: string; command: string; scope?: string; approved: boolean; reason?: string; decidedAt?: number }): Promise<void>;
   /** Uma integração que o secret scan bloqueou pede um motivo ao humano (`services.protect.guard`). */
   guard<T>(f: () => Promise<T>): Promise<T>;
-  /** O provedor e o modelo do Co-Dev, e a língua da interface (o revisor responde nela). */
-  reviewer(): { provider?: string; model?: string; language?: string };
+  /** O provedor e o modelo do Co-Dev, e a língua da interface (o revisor responde nela); `account`: o papel Revisor
+   *  num agente da conta (ADR-0010 G2c). */
+  reviewer(): { provider?: string; model?: string; language?: string; account?: string };
   /** O comando de testes detectado na pasta do projecto da issue (vazio: a raiz; `null`: nenhum). */
   detectedTest(project: string): string | null;
   /** Grava as verificações obrigatórias do projecto da issue (a op `settings` do Project). */

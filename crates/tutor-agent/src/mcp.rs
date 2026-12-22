@@ -1308,13 +1308,13 @@ for line in sys.stdin:
     /// H1b: a server runs inside the OS sandbox (when this machine has one) and still works.
     #[test]
     fn a_server_inside_the_sandbox_lists_its_tools() {
-        let Ok(bwrap) = crate::os_sandbox::available() else {
-            eprintln!("skipped: no usable bubblewrap here");
+        let Ok(program) = crate::os_sandbox::available() else {
+            eprintln!("skipped: no usable OS sandbox here");
             return;
         };
         let d = tempfile::tempdir().unwrap();
         let sb = crate::os_sandbox::OsSandbox::for_project(
-            &bwrap,
+            &program,
             d.path(),
             None,
             None,

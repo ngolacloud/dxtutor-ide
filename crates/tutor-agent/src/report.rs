@@ -144,6 +144,117 @@ impl TurnLog {
             || !self.rejected.is_empty()
     }
 
+    /// The sentence the harness closes a turn with when the model ended it without a word (a small model often does):
+    /// what the turn did and one concrete way to go on — only from the turn's events and the task list, like the
+    /// report. `pt`: in Portuguese, else English.
+    pub fn closing(&self, todos: &[Todo], pt: bool) -> String {
+        let short = |c: &str| {
+            let l = c.lines().next().unwrap_or("").trim();
+            if l.chars().count() > 60 {
+                format!("{}…", l.chars().take(60).collect::<String>())
+            } else {
+                l.to_string()
+            }
+        };
+        let changed: Vec<&String> = self
+            .files
+            .iter()
+            .filter(|(_, f)| f.hunks > 0)
+            .map(|(p, _)| p)
+            .collect();
+        let failed = self
+            .commands
+            .iter()
+            .rev()
+            .find(|(_, ok)| *ok == Some(false));
+        let doing = todos.iter().find(|t| t.status == "in_progress");
+        let done = todos.iter().filter(|t| t.status == "completed").count();
+        let mut parts = vec![];
+        let n = self.commands.len();
+        let list = |v: &[&String]| {
+            let mut s: Vec<String> = v.iter().take(3).map(|p| format!("`{p}`")).collect();
+            if v.len() > 3 {
+                s.push(format!("+{}", v.len() - 3));
+            }
+            s.join(", ")
+        };
+        if pt {
+            parts.push("O Co-Dev terminou este turno sem resposta escrita.".to_string());
+            match (changed.is_empty(), n) {
+                (true, 0) if self.reads == 0 => {}
+                (true, _) => parts.push(format!(
+                    "Leu {} vez(es) e correu {n} comando(s); não mudou ficheiros.",
+                    self.reads
+                )),
+                (false, _) => parts.push(format!(
+                    "Mudou {} ficheiro(s): {}.",
+                    changed.len(),
+                    list(&changed)
+                )),
+            }
+            if let Some((c, _)) = failed {
+                parts.push(format!("O último comando que falhou: `{}`.", short(c)));
+            }
+            if !self.rejected.is_empty() {
+                parts.push(format!(
+                    "{} alteração(ões) não aplicada(s).",
+                    self.rejected.len()
+                ));
+            }
+            if let Some(t) = doing {
+                parts.push(format!(
+                    "Tarefa em curso ({done} de {} feitas): «{}».",
+                    todos.len(),
+                    short(&t.content)
+                ));
+            }
+            parts.push(match (failed, doing) {
+                (Some((c, _)), _) => format!(
+                    "Para continuar, diz por exemplo «corrige o erro de `{}` e explica o que fizeste».",
+                    short(c)
+                ),
+                (None, Some(t)) => format!("Para continuar, diz por exemplo «continua: {}».", short(&t.content)),
+                (None, None) => "Para continuar, diz o que queres a seguir — por exemplo «continua» ou «resume o que fizeste».".into(),
+            });
+        } else {
+            parts.push("Co-Dev ended this turn without a written answer.".to_string());
+            match (changed.is_empty(), n) {
+                (true, 0) if self.reads == 0 => {}
+                (true, _) => parts.push(format!(
+                    "It read {} time(s) and ran {n} command(s); no files changed.",
+                    self.reads
+                )),
+                (false, _) => parts.push(format!(
+                    "It changed {} file(s): {}.",
+                    changed.len(),
+                    list(&changed)
+                )),
+            }
+            if let Some((c, _)) = failed {
+                parts.push(format!("The last command that failed: `{}`.", short(c)));
+            }
+            if !self.rejected.is_empty() {
+                parts.push(format!("{} change(s) not applied.", self.rejected.len()));
+            }
+            if let Some(t) = doing {
+                parts.push(format!(
+                    "Task in progress ({done} of {} done): “{}”.",
+                    todos.len(),
+                    short(&t.content)
+                ));
+            }
+            parts.push(match (failed, doing) {
+                (Some((c, _)), _) => format!(
+                    "To go on, say for example “fix the error of `{}` and explain what you did”.",
+                    short(c)
+                ),
+                (None, Some(t)) => format!("To go on, say for example “continue: {}”.", short(&t.content)),
+                (None, None) => "To go on, say what you want next — for example “continue” or “sum up what you did”.".into(),
+            });
+        }
+        parts.join(" ")
+    }
+
     /// The report title: the request, shortened.
     pub fn title(&self) -> String {
         let t: String = self
@@ -254,6 +365,82 @@ mod tests {
     use crate::hunks::{Check, LineCount, LineRange};
     use crate::provider::Usage;
     use serde_json::json;
+
+    #[test]
+    fn a_turn_without_a_word_is_closed_with_what_it_did_and_a_concrete_way_on() {
+        let mut l = TurnLog::new("sim quero", 0);
+        for e in [
+            AgentEvent::ToolStart {
+                id: "g".into(),
+                name: "glob".into(),
+                input: json!({"pattern": "**/*.rs"}),
+            },
+            AgentEvent::ToolStart {
+                id: "r".into(),
+                name: "read".into(),
+                input: json!({"path": "src/lib.rs"}),
+            },
+            AgentEvent::ToolStart {
+                id: "b".into(),
+                name: "bash".into(),
+                input: json!({"command": "ls -la"}),
+            },
+            AgentEvent::ToolResult {
+                id: "b".into(),
+                name: "bash".into(),
+                is_error: false,
+                content: String::new(),
+            },
+            AgentEvent::ToolStart {
+                id: "t".into(),
+                name: "run_tests".into(),
+                input: json!({}),
+            },
+            AgentEvent::ToolResult {
+                id: "t".into(),
+                name: "run_tests".into(),
+                is_error: true,
+                content: String::new(),
+            },
+        ] {
+            l.observe(&e);
+        }
+        let todos = [
+            Todo {
+                content: "PING-3 Unit: Test ping to localhost".into(),
+                status: "in_progress".into(),
+            },
+            Todo {
+                content: "PING-4".into(),
+                status: "pending".into(),
+            },
+        ];
+        assert_eq!(
+            l.closing(&todos, true),
+            "O Co-Dev terminou este turno sem resposta escrita. Leu 2 vez(es) e correu 2 comando(s); não mudou \
+             ficheiros. O último comando que falhou: `run_tests`. Tarefa em curso (0 de 2 feitas): «PING-3 Unit: Test \
+             ping to localhost». Para continuar, diz por exemplo «corrige o erro de `run_tests` e explica o que fizeste»."
+        );
+        // nothing failed: go on with the task in progress; in English when the session answers in English
+        let mut ok = TurnLog::new("x", 0);
+        ok.observe(&AgentEvent::ToolStart {
+            id: "r".into(),
+            name: "read".into(),
+            input: json!({"path": "a"}),
+        });
+        assert_eq!(
+            ok.closing(&todos, false),
+            "Co-Dev ended this turn without a written answer. It read 1 time(s) and ran 0 command(s); no files changed. \
+             Task in progress (0 of 2 done): “PING-3 Unit: Test ping to localhost”. To go on, say for example \
+             “continue: PING-3 Unit: Test ping to localhost”."
+        );
+        // a turn that did nothing still ends with a way on
+        assert_eq!(
+            TurnLog::new("x", 0).closing(&[], true),
+            "O Co-Dev terminou este turno sem resposta escrita. Para continuar, diz o que queres a seguir — por exemplo \
+             «continua» ou «resume o que fizeste»."
+        );
+    }
 
     #[test]
     fn the_report_comes_only_from_events() {

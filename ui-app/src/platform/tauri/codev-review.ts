@@ -9,7 +9,9 @@ import { invoke, listen } from "./core";
 const at = (project?: string): { project?: string } => (project ? { project } : {});
 
 /** A porta da issue agora, a revisão mais recente e o que cada botão correria (só leitura). */
-export const reviewState = (root: string, key: string, project?: string): Promise<unknown> => invoke<unknown>("codev_review_state", { root, key, ...at(project) });
+/** ADR-0010 G2c: `account` — o revisor num agente da conta (o pedido mostra o comando dele). */
+export const reviewState = (root: string, key: string, project?: string, account?: string): Promise<unknown> =>
+  invoke<unknown>("codev_review_state", { root, key, ...at(project), ...(account ? { account } : {}) });
 
 /** «Request review» com o comando aprovado; devolve o id da revisão (o resto chega por evento). */
 export const reviewRequest = (
@@ -17,7 +19,7 @@ export const reviewRequest = (
   key: string,
   command: string,
   decidedAt: number,
-  reviewer: { provider?: string; model?: string; language?: string },
+  reviewer: { provider?: string; model?: string; language?: string; account?: string },
   project?: string,
 ): Promise<number> => invoke<number>("codev_review_request", { root, key, command, decidedAt, ...reviewer, ...at(project) });
 

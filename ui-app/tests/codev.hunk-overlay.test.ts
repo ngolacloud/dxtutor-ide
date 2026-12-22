@@ -10,6 +10,7 @@ import {
   reduceOverlay,
   revealAll,
   revealStep,
+  undecided,
   setPaused,
   shiftAnchors,
   virtualView,
@@ -124,6 +125,20 @@ describe("the editor's view of a file", () => {
     expect(v.blocks).toEqual([{ hunk: "c:1", from: 1, to: 3 }]);
     // other files are not affected
     expect(virtualView(FILE, "other.rs", s).text).toBe(FILE);
+  });
+
+  it("a block still waiting for a choice is drawn over a decided one on the same lines (2026-12-22)", () => {
+    // before: the decided block kept the lines, the other one had no place — «Next block» had nowhere to go
+    const F = "a\nb\nc\nd\n";
+    let s = revealAll(run([start("c:1", 1, 2, "a\nb\n"), end("c:1", "A\n"), start("c:2", 2, 2, "b\n"), end("c:2", "B\n"), { kind: "hunk_review", call: "c", hunks: ["c:1", "c:2"], reason: "Manual" }]));
+    expect(virtualView(F, "lib.rs", s).blocks.map((b) => b.hunk)).toEqual(["c:1"]); // both open: the first one draws
+    s = choose(s, "c:1", "accept");
+    expect(undecided(s, "c:1").map((h) => h.id)).toEqual(["c:2"]);
+    expect(virtualView(F, "lib.rs", s).blocks.map((b) => b.hunk)).toEqual(["c:2"]);
+    // an insertion at the same line as a replacement still draws both, the insertion first
+    let t = revealAll(run([start("d:2", 2, 2, "b\n"), end("d:2", "B\n"), start("d:1", 2, 1, ""), end("d:1", "X\n"), { kind: "hunk_review", call: "d", hunks: ["d:1", "d:2"], reason: "Manual" }]));
+    t = choose(t, "d:1", "accept");
+    expect(virtualView(F, "lib.rs", t).blocks.map((b) => b.hunk)).toEqual(["d:1", "d:2"]);
   });
 
   it("finds the old lines when the file moved, and inserts at the end", () => {

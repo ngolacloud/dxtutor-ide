@@ -23,6 +23,14 @@
 //!   whole, and when the call ends the file is checked against what was accepted
 //!   ([`EditorWrites::finish_edit`]).
 //!
+//! - **No terminal** (ADR-0010 A3, measured on 2026-12-22 by reading the published packages): none of the
+//!   catalogue's adapters calls `terminal/create` — `@agentclientprotocol/claude-agent-acp` 0.119.1 runs
+//!   Claude Code's own Bash, `@google/gemini-cli` 0.74.1 (`--acp`) reads only `clientCapabilities.fs`, and
+//!   `@agentclientprotocol/codex-acp` 2.16.1 runs the commands in Codex and reports them as display terminals
+//!   (`_meta.terminal_info`/`terminal_output`). Offering `terminal` would change nothing they do, so it stays
+//!   `false` and the UI says the commands run in the agent's own shell; a command it asks permission for
+//!   is answered by the person ([`Host::request_permission`]).
+//!
 //! What this does NOT cover (said in the audit): an agent that runs a shell command writes with it (the
 //! client offers no terminal, so the agent runs it itself), and an agent that writes the disk directly
 //! without asking (its own settings may allow edits without a question): the host says so when such an
@@ -86,6 +94,16 @@ pub fn new_session_params(cwd: &Path, mcp: &[McpStdio]) -> Value {
         .map(|m| json!({"name": m.name, "command": m.command, "args": m.args, "env": []}))
         .collect();
     json!({"cwd": cwd.display().to_string(), "mcpServers": servers})
+}
+
+/// [`new_session_params`] with the agent's own `_meta` (an option the adapter documents, e.g. Claude Code's
+/// `claudeCode.options`); `None` sends none.
+pub fn new_session_params_meta(cwd: &Path, mcp: &[McpStdio], meta: Option<&Value>) -> Value {
+    let mut v = new_session_params(cwd, mcp);
+    if let (Some(m), Some(o)) = (meta, v.as_object_mut()) {
+        o.insert("_meta".into(), m.clone());
+    }
+    v
 }
 
 /// One choice of a permission request.
@@ -274,8 +292,8 @@ impl Client {
         )
     }
 
-    /// `initialize`: the client reads and writes files for the agent (no terminal). Refuses another
-    /// major version of the protocol.
+    /// `initialize`: the client reads and writes files for the agent (no terminal: no adapter of the
+    /// catalogue uses it, see the module's notes). Refuses another major version of the protocol.
     pub fn initialize(&self) -> Result<Value, String> {
         let r = self.request(
             "initialize",
@@ -307,7 +325,17 @@ impl Client {
     /// it — an agent that writes the disk itself (Claude Code's adapter does) then asks first, and the
     /// host shows the edit as hunks ([`edit_of`]). A switch the agent refuses fails the session.
     pub fn new_session_with(&self, cwd: &Path, mcp: &[McpStdio]) -> Result<String, String> {
-        let r = self.request("session/new", new_session_params(cwd, mcp))?;
+        self.new_session_meta(cwd, mcp, None)
+    }
+
+    /// [`Client::new_session_with`] with the agent's own `_meta` ([`new_session_params_meta`]).
+    pub fn new_session_meta(
+        &self,
+        cwd: &Path,
+        mcp: &[McpStdio],
+        meta: Option<&Value>,
+    ) -> Result<String, String> {
+        let r = self.request("session/new", new_session_params_meta(cwd, mcp, meta))?;
         let session = r["sessionId"]
             .as_str()
             .map(str::to_string)
@@ -537,12 +565,16 @@ impl Prose {
     }
 }
 
+/// The number of the next reviewed call, for the whole process: the editor's review finds a block by its id
+/// (`<call>:<n>`), and two runs that both started at `acp-1` sent a decision to the older one (the self-test's
+/// `acpShell` after `acpEngine` found it, 2026-12-22).
+static NEXT_CALL: AtomicU64 = AtomicU64::new(0);
+
 /// The files side of an ACP host: reads inside the session's folder, writes reviewed as hunks.
 pub struct EditorWrites {
     root: PathBuf,
     files: Arc<FileState>,
     tracker: Mutex<HunkTracker>,
-    seq: AtomicU64,
 }
 
 impl EditorWrites {
@@ -552,7 +584,6 @@ impl EditorWrites {
             root: root.to_path_buf(),
             tracker: Mutex::new(HunkTracker::new(root, files.clone())),
             files,
-            seq: AtomicU64::new(0),
         }
     }
 
@@ -601,7 +632,7 @@ impl EditorWrites {
         if old.as_deref() == Some(content) {
             return Ok(());
         }
-        let call = format!("acp-{}", self.seq.fetch_add(1, Ordering::Relaxed) + 1);
+        let call = format!("acp-{}", NEXT_CALL.fetch_add(1, Ordering::Relaxed) + 1);
         let plan =
             self.tracker
                 .lock()
@@ -804,7 +835,7 @@ impl EditorWrites {
         if original.as_deref() == Some(expected.as_str()) {
             return Ok(EditReview::Unchanged);
         }
-        let call = format!("acp-{}", self.seq.fetch_add(1, Ordering::Relaxed) + 1);
+        let call = format!("acp-{}", NEXT_CALL.fetch_add(1, Ordering::Relaxed) + 1);
         let plan = self.tracker.lock().unwrap().propose(
             &call,
             &abs,
@@ -921,6 +952,11 @@ mod tests {
             command: "/bin/dx".into(),
             args: vec!["mcp-serve".into(), "--root".into(), "/p".into()],
         };
+        let with = new_session_params_meta(Path::new("/p"), &[], Some(&json!({"x": 1})));
+        assert_eq!(with["_meta"], json!({"x": 1}));
+        assert!(new_session_params_meta(Path::new("/p"), &[], None)
+            .get("_meta")
+            .is_none());
         let v = new_session_params(Path::new("/p"), &[m]);
         assert_eq!(
             v["mcpServers"],
@@ -1154,6 +1190,23 @@ mod tests {
         assert!(w
             .review_edit(&missing, &mut |_| {}, &mut |c, h| accept(c, h))
             .is_err());
+    }
+
+    #[test]
+    fn two_hosts_never_name_a_reviewed_call_alike() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut calls = vec![];
+        for d in [&a, &b] {
+            let root = d.path().canonicalize().unwrap();
+            let w = EditorWrites::new(&root);
+            let f = root.join("x.txt").display().to_string();
+            let _ = w.write(&f, "x\n", &mut |_| {}, &mut |call, _| {
+                calls.push(call.to_string());
+                Decision::Deny(DeniedBy::Human, "no".into())
+            });
+        }
+        assert_eq!(calls.len(), 2);
+        assert_ne!(calls[0], calls[1]);
     }
 
     #[test]

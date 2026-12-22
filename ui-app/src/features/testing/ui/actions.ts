@@ -25,7 +25,7 @@ export interface ActionSpec {
 export type ActionTable = Record<string, ActionSpec>;
 
 const HANDLER_KEY = "__testingActionHandler__";
-const EVENTS = ["click", "change", "input"] as const;
+const EVENTS = ["click", "change", "input", "keydown"] as const;
 
 /** Instala o único listener delegado. Idempotente: uma segunda chamada troca a tabela
  *  e larga o handler anterior, para que re-arranques nunca dupliquem disparos. */
@@ -39,7 +39,13 @@ export function bindActions(table: ActionTable): void {
     const el = target?.closest<HTMLElement>("[data-action]");
     if (!el) return;
     const spec = table[el.dataset.action ?? ""];
-    if (!spec || spec.on !== ev.type) return;
+    /* teclado: Enter/Espaço numa linha com `role="button"` (um <div> com acção) é o clique dela; os
+       controlos nativos (<button>, <input>) já fazem o seu clique sozinhos */
+    if (ev.type === "keydown") {
+      const k = (ev as KeyboardEvent).key;
+      if (!spec || spec.on !== "click" || (k !== "Enter" && k !== " ") || el !== target || el.getAttribute("role") !== "button") return;
+      ev.preventDefault();
+    } else if (!spec || spec.on !== ev.type) return;
     spec.run({
       on: el.dataset.on ?? "",
       el,

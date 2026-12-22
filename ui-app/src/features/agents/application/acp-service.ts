@@ -112,6 +112,11 @@ export function makeAcpRuns(d: AcpDeps) {
       else if (e.code === "edit_differs") note(id, d.copy("acpEditDiffers", { path }), "error");
       // A2c: a permissão dada que a auditoria não registou não chega ao agente
       else if (e.code === "permission_unrecorded") note(id, d.copy("acpNotRecorded", { title: path, error: String(e.error ?? "") }), "error");
+      else if (e.code === "shell_reviewed") {
+        const kept = String(e.kept ?? "");
+        if (path) note(id, d.copy(e.by === "edit" ? "acpEditPutBack" : "acpShellReviewed", { path }));
+        if (kept) note(id, d.copy("acpShellKept", { kept }), "error");
+      } else if (e.code === "shell_unreviewable") note(id, d.copy("acpShellUnreviewable"), "error");
     }
     else if (e.kind === "permission") {
       const p = parsePermission(e);

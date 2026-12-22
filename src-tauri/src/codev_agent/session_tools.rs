@@ -103,6 +103,13 @@ pub(super) fn session_preview_tool(
     })
 }
 
+/// H8: the `browser` tool of a session created with it; after the `preview` tool (the order is fixed). The browser
+/// starts on the tool's first call and closes with the session.
+pub(super) fn session_browser_tool(meta: &SessionMeta) -> Option<Arc<dyn Tool>> {
+    meta.has_browser()
+        .then(|| Arc::new(tutor_agent::browser::BrowserTool::new()) as Arc<dyn Tool>)
+}
+
 /// Multi Co-Dev (phase 3): the worktree a new issue session works in must be a linked worktree of the
 /// project's own repository (never the project folder itself, never another repository).
 pub(super) fn worktree_of(root: &Path, w: &Path, issue: Option<&str>) -> Result<PathBuf, String> {
@@ -150,7 +157,12 @@ pub(super) fn session_host_tools(spec: &StartSpec, meta: &SessionMeta) -> Vec<Ar
     // E2: from 20, `ide` of 20 takes the place of 14's (same position)
     let v20 = spec.host_tools_v20.iter().filter(|_| toolset == 20);
     // E4: from 21, `ide` of 21 (with `work.bind`) takes the place of 20's
-    let v21 = spec.host_tools_v21.iter().filter(|_| toolset >= 21);
+    let v21 = spec
+        .host_tools_v21
+        .iter()
+        .filter(|_| (21..26).contains(&toolset));
+    // from 26, `ide` of 26 (Co-Dev governs the backlog: project.next / project.start) takes the place of 21's
+    let v26 = spec.host_tools_v26.iter().filter(|_| toolset >= 26);
     spec.host_tools
         .iter()
         .chain(v4)
@@ -161,6 +173,7 @@ pub(super) fn session_host_tools(spec: &StartSpec, meta: &SessionMeta) -> Vec<Ar
         .chain(v14)
         .chain(v20)
         .chain(v21)
+        .chain(v26)
         .cloned()
         .collect()
 }

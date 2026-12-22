@@ -5,11 +5,10 @@
 
 use std::path::{Path, PathBuf};
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 fn plans_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_local_data_dir()
+    crate::local_data_dir(app)
         .map(|d| d.join("iac-plans"))
         .map_err(|e| format!("no data folder: {e}"))
 }
