@@ -10,6 +10,10 @@ export interface WorkspacePort {
   recent(): string[];
   /** opens `path`, or asks for a folder with the system dialog */
   open(path?: string): Promise<void>;
+  /** the folder of the last session when it did not reopen at startup (moved, deleted…), else null */
+  missing(): { path: string; error: string } | null;
+  /** takes `path` out of the recent folders and forgets that it did not reopen */
+  forget(path: string): void;
 }
 
 export interface GitPort {

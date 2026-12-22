@@ -273,3 +273,22 @@ filtrar por uma métrica só serve para OLHAR um número, nunca para dar a fatia
 
 **Verifica-se:** `npm run arch:check | tail -16` (as oito métricas e as duas linhas de veredicto) antes de cada
 commit, e `echo $?` quando o output é longo.
+
+## L23 — O auto-teste escrevia no localStorage da app de desenvolvimento do dono
+
+**Aconteceu:** em 2026-12-22, todas as corridas de um `target/debug/dxtutor-ide` sem bundle (o `tauri dev` do dono e cada
+`scripts/selftest.sh`) partilhavam o mesmo store do WebKit (no macOS `~/Library/WebKit/dxtutor-ide/WebsiteData/…`). Um
+auto-teste deixou lá a sua pasta temporária como `dx-last-folder`, oito pastas temporárias no `dx-recent` e a sua
+config de modelos: a app do dono reabriu uma pasta que já não existia (o Co-Dev ficou sem pasta) ou o projecto do
+auto-teste (o agente do dono correu `cargo build` no `dbgself/`).
+
+**Regra:** uma corrida de teste nunca escreve o estado de quem a corre. A janela do auto-teste nasce com um store
+só em memória (`incognito`, `main_window` no `src-tauri/src/lib.rs`; a janela tem `create: false` no
+`tauri.conf.json`) e começa vazia: um passo que precise de estado põe-no ele próprio. (O `data_store_identifier` por
+corrida só existe no macOS 14+ e deixava um store no disco por corrida.)
+
+**Verifica-se:** o passo `webStore` do auto-teste (o store é `ephemeral` e o `dx-recent` só tem a pasta desta corrida) e,
+de fora, o `scripts/selftest-store.py`: lê os hashes de `dx-last-folder`, `dx-recent`, `cfg`, `codevEngine` e
+`codevAcp` dos stores da app de desenvolvimento antes e depois da corrida, e reprova o passo se algum mudou
+(`scripts/selftest.test.sh` prova-o com stores de exemplo). Outra sessão com a app de desenvolvimento aberta a mudar
+uma definição ao mesmo tempo também o reprova: corre-se outra vez.

@@ -150,9 +150,14 @@ for line in sys.stdin:
 PY
 printf '#!/bin/sh\nexec python3 -I "%s/dxtutor-fake-agent/gemini.py" "$@"\n' "$G" > "$G/dxtutor-fake-agent/gemini"
 chmod +x "$G/dxtutor-fake-agent/gemini"
+# The person's own dev app stores (the last folder, the recent ones, the providers, the Co-Dev engine): read before the
+# run and again after it, into the «webStore» step (scripts/selftest-store.py; the window's store is in memory only)
+# (in $G, not in the repository $T: a step there cleans the untracked files)
+python3 -I scripts/selftest-store.py snapshot "$G/store-before.json" || echo "selftest: the dev app's stores were not read" >&2
 # A app sai com o código dela; o veredicto é o do relatório (uma app que caiu não o escreve).
 PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
   ./target/debug/dxtutor-ide "$T" || echo "selftest: a app saiu com o código $?" >&2
+[ -f "$T/report.json" ] && python3 -I scripts/selftest-store.py check "$G/store-before.json" "$T/report.json"
 if [ -n "$REPORT" ] && [ -f "$T/report.json" ]; then cp "$T/report.json" "$REPORT"; fi
 echo "relatório: ${REPORT:-$T/report.json}"
 set +e
