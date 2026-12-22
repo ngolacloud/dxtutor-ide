@@ -122,7 +122,12 @@ chat; 4: pré-visualização localhost e quotas).
   `usage`), e a conversa diz no 1.º turno que conta no plano da pessoa. **O 1.º pedido leva o contexto do IDE**
   (`domain/acp-engine::acpIdeContext`, A2d): a pasta aberta, mudar ficheiros só pela ferramenta de edição dele (vem em
   blocos), nunca pela shell, e a ferramenta `ide` do servidor `dxtutor`; o que a pessoa vê na conversa é só o pedido dela.
-  O que fica do agente v2 sem par (as acções do `ide` que mudam, o `backlog_propose`, os modos, o diff do turno) espera
+  **O diff do turno (A2e, `src-tauri/src/acp_turn.rs`):** o `prompt` do `acp_host` escreve a árvore de trabalho antes de o
+  pedido sair e depois de acabar (também parado ou falhado; nunca no revisor só de leitura) e compara-as com o mesmo
+  `Checkpoints` do v2, por `mark` (sem commit nem ref: não há volta atrás). A linha «N ficheiros alterados» e o painel são
+  os do v2. **GOTCHA:** a página PEDE-O (`agents_acp_turn_diff`) quando o `agents_acp_prompt` responde, em vez de o
+  receber por evento: o evento e a resposta do comando não têm ordem garantida, e o turno fecha com a resposta.
+  O que fica do agente v2 sem par (as acções do `ide` que mudam, o `backlog_propose`, os modos) espera
   pela decisão do dono no ADR-0010 («Paridade com o agente v2»). Testes: `tests/codev.acp-engine.test.ts`,
   `e2e/codev-acp-engine.e2e.ts` e os passos `acpEngine` (o `gemini` falso responde ao `session/prompt`; o contexto no 1.º
   pedido) e `acpShell` (ele muda um ficheiro pela própria shell).

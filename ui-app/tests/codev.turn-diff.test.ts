@@ -132,6 +132,24 @@ describe("a vista", () => {
     host.remove();
   });
 
+  it("ADR-0010 A2e: um agente da conta não tem checkpoints — o painel diz o turno", async () => {
+    const { makeTurnDiffPanel } = await import("../src/features/codev/ui/turn-diff-panel");
+    const side: string[] = [];
+    const panel = makeTurnDiffPanel({
+      file: async () => ({ patch: PATCH, before: "old", after: "new", binary: false, truncated: false }),
+      sideBySide: (_p, _b, _a, l) => side.push(l),
+    });
+    panel.open("codev-acp:acp-1", info);
+    const el = document.getElementById("td-side")!;
+    expect(el.querySelector(".td-sub")!.textContent).toBe("From the start of turn 4 to its end");
+    await vi.waitFor(() => expect(el.querySelector(".td-side-by-side")).not.toBeNull());
+    (el.querySelector(".td-side-by-side") as HTMLElement).click();
+    expect(side).toEqual(["Co-Dev turn 4"]);
+    panel.open("S1", info);
+    expect(document.querySelector("#td-side .td-sub")!.textContent).toBe("From checkpoint 4 to the end of the turn");
+    panel.close();
+  });
+
   it("um pedido que chega depois de outro ficheiro escolhido não pinta", async () => {
     const { makeTurnDiffPanel } = await import("../src/features/codev/ui/turn-diff-panel");
     const real = document.getElementById("ebody");

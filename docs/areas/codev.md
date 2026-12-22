@@ -224,7 +224,9 @@ cartão diz «N ficheiros alterados +A −R · Ver diferenças»; o painel `#td-
 (classe `.td-split`, var `--td-w`, arrastável; como o `#cr-side` do Code review, por cima dele) e pede cada ficheiro a
 `codev_agent_turn_file(session, checkpoint, tree, path)` → `FileDiff {patch, before, after, binary, truncated}` (512 KB
 por lado; o `tree` tem de ser um id de árvore, o caminho relativo e sem `..`). O diff é o DESSE turno mesmo depois de
-outros mudarem os ficheiros; «Lado a lado» usa o `openDiff` do editor. Sem git, nada. Testes: `cargo test -p tutor-agent
+outros mudarem os ficheiros; «Lado a lado» usa o `openDiff` do editor. Sem git, nada. Os caminhos são os da pasta aberta,
+que pode estar dentro de um repositório maior (`git diff --relative`, `<árvore>:./<caminho>`). Um agente da conta tem o
+mesmo diff pelo `acp_host` (ADR-0010 A2e, `agents-sessions.md`). Testes: `cargo test -p tutor-agent
 checkpoint`, `cargo test -p dxtutor-ide a_turn_that_changed`, `tests/codev.turn-diff.test.ts` e o caso da fase 3 em
 `tests/codev.agent-chat.test.ts`.
 

@@ -65,7 +65,7 @@ test("permissões: só as opções de uma vez; sem «permitir uma vez», nenhuma
   expect(isAcpSession("acp:r1")).toBe(false);
 });
 
-function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string } = {}) {
+function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails?: boolean; diff?: () => Promise<unknown> } = {}) {
   const calls: string[] = [];
   let emit: (e: unknown) => void = () => undefined;
   const audits: AcpAudit[] = [];
@@ -81,12 +81,18 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string } = {}
     prompt: async (run, t) => {
       calls.push(`prompt ${run} ${t}`);
       emit({ run, kind: "update", update: { sessionUpdate: "agent_message_chunk", content: text("feito") } });
+      if (o.fails) throw new Error("o agente saiu");
       return o.stopReason ?? "end_turn";
     },
     cancel: async (run) => void calls.push(`cancel ${run}`),
     review: async (run, call, d) => void calls.push(`review ${run} ${call} ${JSON.stringify(d)}`),
     permission: async (run, req, opt) => void calls.push(`permission ${run} ${req} ${opt}`),
     stop: async (run, keep) => void calls.push(`stop ${run}${keep ? " keep" : ""}`),
+    turnDiff: () => o.diff?.() ?? Promise.resolve(null),
+    turnFile: async (run, cp, tree, path) => {
+      calls.push(`turnFile ${run} ${cp} ${tree} ${path}`);
+      return path === "odd" ? { nope: 1 } : { patch: "@@ -1 +1 @@", before: "a", after: "b", binary: false, truncated: false };
+    },
     onEvent: (cb) => {
       emit = cb;
     },
@@ -356,4 +362,57 @@ test("o que a shell do agente escreveu: reposto e em blocos (dito), o que ficou 
     [s, { kind: "notice", text: "acpShellUnreviewable" }],
     [s, { kind: "notice", text: 'acpEditPutBack {"path":"main.rs"}' }],
   ]);
+});
+
+const DIFF = { checkpoint: 2, tree: "a".repeat(40), files: [{ path: "a.txt", status: "M", added: 1, removed: 0 }], more: 0 };
+
+test("ADR-0010 A2e: o que o turno mudou vem antes do fim dele, também num turno parado ou falhado; nada mudado, nada dito", async () => {
+  const kinds = (r: ReturnType<typeof rig>) => r.events.map(([, e]) => e.kind);
+  const r = rig({ diff: async () => DIFF });
+  const s = await r.start();
+  await r.engine.gateway.send(s, "muda");
+  expect(kinds(r).slice(-2)).toEqual(["turn_diff", "done"]);
+  expect(r.events.at(-2)).toEqual([s, { kind: "turn_diff", ...DIFF }]);
+
+  const stopped = rig({ diff: async () => DIFF, stopReason: "cancelled" });
+  await stopped.engine.gateway.send(await stopped.start(), "muda");
+  expect(kinds(stopped).slice(-2)).toEqual(["turn_diff", "done"]);
+
+  const failed = rig({ diff: async () => DIFF, fails: true });
+  await expect(failed.engine.gateway.send(await failed.start(), "muda")).rejects.toThrow("o agente saiu");
+  expect(kinds(failed).at(-1)).toBe("turn_diff");
+
+  for (const odd of [null, { checkpoint: 1 }, "x"]) {
+    const none = rig({ diff: async () => odd });
+    await none.engine.gateway.send(await none.start(), "muda");
+    expect(kinds(none)).not.toContain("turn_diff");
+    expect(kinds(none).at(-1)).toBe("done");
+  }
+});
+
+test("ADR-0010 A2e: um diff que não se calcula é um aviso e o turno acaba na mesma; numa conversa fechada a meio, nada", async () => {
+  const r = rig({ diff: () => Promise.reject(new Error("git: bad object")) });
+  await r.engine.gateway.send(await r.start(), "muda");
+  expect(r.events.slice(-2).map(([, e]) => e)).toEqual([
+    { kind: "notice", text: 'acpTurnDiffFailed {"error":"git: bad object"}' },
+    { kind: "done", outcome: { type: "done", truncated: false } },
+  ]);
+  let asked = 0;
+  const closed = rig({ diff: async () => (asked++, DIFF), fails: true });
+  const s = await closed.start();
+  const turn = closed.engine.gateway.send(s, "muda").catch(() => undefined);
+  await closed.engine.gateway.close(s);
+  await turn;
+  expect(asked).toBe(0);
+});
+
+test("ADR-0010 A2e: o ficheiro do diff pede-se a quem abriu a sessão", async () => {
+  const r = rig();
+  const v2 = { turnFile: async (s: string) => ({ patch: `v2 ${s}`, before: null, after: null, binary: false, truncated: false }), subscribe: async () => () => undefined } as unknown as AgentGateway;
+  const g = routedGateway(v2, r.engine, () => "gemini", () => null);
+  const s = await r.start();
+  expect((await g.turnFile!(s, 2, "t", "a.txt")).after).toBe("b");
+  expect(r.calls.at(-1)).toBe("turnFile r1 2 t a.txt");
+  expect((await g.turnFile!("v2-1", 2, "t", "a.txt")).patch).toBe("v2 v2-1");
+  await expect(g.turnFile!(s, 2, "t", "odd")).rejects.toThrow(/form/);
 });
