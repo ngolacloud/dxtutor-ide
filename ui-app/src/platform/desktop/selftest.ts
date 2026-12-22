@@ -666,7 +666,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const log = await clLog();
       const first = log[0];
       const diff = first ? await clShow(first.hash) : "";
-      return { commits: log.length, realGitLog: log.length > 0 && typeof first?.subject === "string",
+      // dxtutor's own commits (undo snapshots, reviewed merges, checkpoints) are not the person's history
+      const own = await git("rev-list", "--glob=refs/dxtutor/*", "--not", "--branches", "--remotes", "--tags", "HEAD");
+      if (own.code !== 0) throw new Error("git rev-list: " + own.stderr);
+      const internal = new Set(own.stdout.split("\n").filter(Boolean));
+      const leaked = log.filter((c) => internal.has(c.hash)).map((c) => c.subject.slice(0, 80));
+      if (!first) throw new Error("the changelog is empty in a repository with commits");
+      if (leaked.length) throw new Error(`the changelog shows ${leaked.length} internal commit(s) of refs/dxtutor: ${leaked.join(" | ")}`);
+      return { internal: internal.size, commits: log.length, realGitLog: log.length > 0 && typeof first?.subject === "string",
         firstSubject: first ? first.subject : "", diffLen: diff.length, diffIsGitShow: /^commit\s+[0-9a-f]/i.test(diff) };
     });
     // feature `scm` (Source Control): prova que o PANE opera sobre git REAL em desktop,
@@ -692,10 +699,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const onNew = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
       checkout(before); await idle();
       const back = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
-      return { listedChange, backendSeesNew, staged, committed: head === msg,
-        backendLog: !!logTop && logTop.subject === msg, cleanAfter, backendClean,
-        checkoutCreated: onNew === "feature/scm-probe", checkedBack: back === before,
-        errBefore, errAfter: R.errors.length };
+      const backendLog = !!logTop && logTop.subject === msg;
+      const checks = { listedChange, backendSeesNew, staged, committed: head === msg, backendLog, cleanAfter, backendClean,
+        checkoutCreated: onNew === "feature/scm-probe", checkedBack: back === before };
+      const errors = R.errors.slice(errBefore);
+      const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
+      if (failed.length || errors.length) throw new Error(`scm: ${failed.join(", ") || "page errors"} — ${JSON.stringify({ head, logTop: logTop?.subject.slice(0, 80) ?? null, before, onNew, back, errors })}`);
+      return { ...checks, errBefore, errAfter: R.errors.length };
     });
     // A0.5 (docs/v2/UI-AUDIT.md): the pane's OWN buttons must reach real git (before, only the
     // published globals did). Clicks the real Commit button and a branch row, and starts a
