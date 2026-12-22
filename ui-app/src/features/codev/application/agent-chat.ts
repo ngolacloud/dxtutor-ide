@@ -407,6 +407,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
     const signal = presenter.startAbort();
     try {
       const id = await ensureSession(q);
+      presenter.speaks?.(card, deps.speaker());
       deps.agentMap?.turn(id, { request: q, model: deps.model(), issue: issueKey });
       await new Promise<void>((resolve) => {
         const tt: Turn = {

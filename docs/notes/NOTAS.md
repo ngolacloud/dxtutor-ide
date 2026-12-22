@@ -673,13 +673,14 @@ Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cad
 
 **Fluxo (por dentro)**
 
-1. `domain/role-engines.ts`: `roleOf` dá o papel de um arranque (o `/plano` chega com `planning`); `engineForRole` dá o motor — `dx2.codevEngine` para o Coder, `dx2.codevPlanEngine` para o Planner.
+1. `domain/role-engines.ts`: `roleOf` dá o papel de um arranque (o `/plano` chega com `planning`); `engineForRole` dá o motor escolhido — `dx2.codevEngine` para o Coder, `dx2.codevPlanEngine` para o Planner.
 2. `routedGateway` (application/acp-engine.ts) chama-o em cada `start`; as sessões com ferramentas do dxtutor continuam no agente v2, seja qual for o papel.
-3. Desligar o interruptor esquece as duas escolhas.
+3. Antes de começar, `application/role-choice.ts` relê os agentes instalados e pergunta ao programa se entraste (`agents_check`); quando falta alguma coisa, ou o agente só o diz ao abrir a sessão, abre a lista com as alternativas. Fechá-la não começa nada.
+4. Desligar o interruptor esquece as escolhas dos quatro papéis.
 
 **Dicas**
 
-- Um Planner que aponta para um agente que desinstalaste volta ao motor da conversa, em vez de falhar no arranque.
+- Se o agente de um papel não estiver instalado ou precisar que entres na conta, nada muda calado: ao começar, o dxtutor pergunta-te se queres instalá-lo ou entrar, usar outro agente, ou o modelo com chave. A resposta vale só para essa conversa.
 
 **Limites**
 
@@ -703,7 +704,7 @@ Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente),
 
 **Fluxo (por dentro)**
 
-1. `roleOf` dá o papel «issue» a um arranque com `issue`, numa worktree ou não; `engineForRole` só dá um agente escolhido para ele (`dx2.codevIssueEngine`) e ainda instalado.
+1. `roleOf` dá o papel «issue» a um arranque com `issue`, numa worktree ou não; `engineForRole` só dá um agente escolhido para ele (`dx2.codevIssueEngine`).
 2. `agents_acp_start` recebe a issue; o `acp_host` guarda os blocos de cada revisão e, depois da linha da auditoria, grava os aceites como change sets da issue (`acp_audit::project_changes`, sessão `acp:<agente>`, decidido por `human`).
 3. Se a issue não os puder contar (sem base, um erro), o bloco fica escrito e a conversa diz porquê (`change_unlinked`).
 4. Numa worktree (G2b), a UI só pede `worktree: true` e o projecto: o `agents_acp_start` encontra a worktree da issue como o v2 (`issue_worktree`) e o agente corre lá; a auditoria, as reservas e a issue ficam na pasta aberta.
@@ -743,7 +744,7 @@ Escolhe o agente da tua conta que faz a revisão independente antes de integrar 
 
 **Dicas**
 
-- Se o agente não estiver instalado, «Pedir revisão» fica desligado e o painel diz porquê.
+- Se o agente não estiver instalado ou precisar que entres na conta, «Pedir revisão» pergunta-te primeiro quem revê desta vez.
 
 **Limites**
 

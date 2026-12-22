@@ -5,7 +5,7 @@
 
 import { acpCommand, parseAuthRefusal } from "../../agents/domain/acp";
 import type { AgentCli } from "../../agents/domain/agents";
-import { tauriAcp, tauriAgents } from "../../agents/infrastructure/tauri";
+import { tauriAcp, tauriAgents, tauriSetup } from "../../agents/infrastructure/tauri";
 import type { AcpEngineAgent, AcpEngineBackend } from "../application/acp-engine";
 import { acpTurnDiff, acpTurnFile } from "../../../platform/tauri/codev-agent";
 import * as bridge from "./legacy-bridge";
@@ -32,5 +32,11 @@ export function acpAgents(force = false): Promise<AcpEngineAgent[]> {
 /** O que já se sabe, sem esperar (o compositor desenha-se de forma síncrona). */
 export const acpAgentsKnown = (): AcpEngineAgent[] => known;
 export const acpAgent = async (id: string): Promise<AcpEngineAgent | null> => (await acpAgents(true)).find((a) => a.id === id) ?? null;
+/** ADR-0010 C2: o programa diz se a pessoa entrou (o arranque não espera mais de 4 s por ele: `null`). */
+export const acpSignedIn = (id: string): Promise<boolean | null> =>
+  Promise.race([
+    tauriSetup(() => true).check(id).then((c) => c?.signedIn ?? null, () => null),
+    new Promise<null>((r) => setTimeout(() => r(null), 4000)),
+  ]);
 export const acpAuthMessage = (error: unknown, a: AcpEngineAgent): string | null =>
   parseAuthRefusal(error, { agent: a.id, label: a.label })?.message ?? null;
