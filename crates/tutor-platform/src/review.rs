@@ -497,6 +497,32 @@ fn iac_checks(c: &Ctx, number: u64, dirs: &[String]) -> Vec<Check> {
     ]
 }
 
+/// A private key in a diff, masked line by line: the lines and their `+`/`-` stay, so the numbers of the ones after
+/// it (where the comments go) stay right. Up to its end, or to the end of the hunk that shows only a part of it.
+fn mask_keys(diff: &str) -> String {
+    let mut inside = false;
+    let lines: Vec<String> = diff
+        .split('\n')
+        .map(|l| {
+            let body = l.get(1..).unwrap_or("");
+            if l.starts_with("@@") || l.starts_with("diff --git ") {
+                inside = false;
+            } else if body.contains("-----BEGIN ") && body.contains("PRIVATE KEY-----") {
+                inside = !body.contains("-----END ");
+                // a key on one line: the usual rule masks it
+                if inside {
+                    return format!("{}{}", &l[..1], tutor_protect::redact::MASK);
+                }
+            } else if inside && !l.is_empty() && l.is_char_boundary(1) {
+                inside = !body.contains("-----END ");
+                return format!("{}{}", &l[..1], tutor_protect::redact::MASK);
+            }
+            l.to_string()
+        })
+        .collect();
+    lines.join("\n")
+}
+
 /// Reviews PR `number`: its data, diff and every «Before you merge» check. Kept for [`submit_args`].
 pub fn review(c: &Ctx, number: u64) -> Result<PrReview, String> {
     if !(c.has)("gh") {
@@ -518,7 +544,7 @@ pub fn review(c: &Ctx, number: u64) -> Result<PrReview, String> {
         .filter_map(|f| f["path"].as_str().map(String::from))
         .collect();
     let d = run(c, c.root, "gh", &["pr", "diff", &n]);
-    let diff = tutor_protect::redact::current().mask(&d.stdout);
+    let diff = tutor_protect::redact::current().mask(&mask_keys(&d.stdout));
     let diff = if diff.chars().count() > 200_000 {
         diff.chars().take(200_000).collect()
     } else {
@@ -750,6 +776,18 @@ mod tests {
             .unwrap_err()
             .contains("say what"));
         assert!(submit_args(50, "def", "merge", "x", None).is_err());
+    }
+
+    #[test]
+    fn a_private_key_in_a_diff_keeps_its_lines() {
+        let d = "@@ -1 +1,5 @@\n a\n+-----BEGIN RSA PRIVATE KEY-----\n+MIIabc\n+-----END RSA PRIVATE KEY-----\n+after\n@@ -9 +13,2 @@\n+-----BEGIN PRIVATE KEY-----\n+MIIxyz\n@@ -20 +25 @@\n+x\n";
+        let m = tutor_protect::redact::current().mask(&mask_keys(d));
+        assert_eq!(m.lines().count(), d.lines().count());
+        assert!(
+            !m.contains("MII") && m.contains("\n+after\n") && m.ends_with("+x\n"),
+            "{m}"
+        );
+        assert_eq!(m.lines().filter(|l| l.starts_with('+')).count(), 7);
     }
 
     /// A whole review with a fake `gh`: the PR's checks, the diff masked, the IaC checks «not connected» when the PR head

@@ -58,6 +58,21 @@ describe("o diff", () => {
   });
 });
 
+describe("um diff que não se pode numerar, e nomes que o git escreve de outra forma", () => {
+  it("um bloco com menos linhas do que diz não tem números: um comentário nunca vai para outra linha", () => {
+    // o segredo de três linhas passou a uma: as de baixo ficariam com o número errado
+    const rows = parseDiff("--- a/k.tf\n+++ b/k.tf\n@@ -0,0 +1,5 @@\n+a\n+••••\n+after\n@@ -9 +14 @@\n-x\n+y");
+    expect(rows.filter((r) => r.new !== null || r.old !== null).map((r) => r.text)).toEqual(["-x", "+y"]);
+    expect(readAdvice(JSON.stringify({ comments: [{ file: "k.tf", line: 3, text: "t" }] }), rows, false).comments[0].row).toBeNull();
+  });
+  it("acentos, e uma pasta chamada `a`", () => {
+    const rows = parseDiff('--- "a/infra/configura\\303\\247\\303\\243o \\"x\\".tf"\n+++ "b/infra/configura\\303\\247\\303\\243o \\"x\\".tf"\n@@ -1 +1 @@\n-a\n+b\n--- a/a/main.tf\n+++ b/a/main.tf\n@@ -1 +1 @@\n-a\n+b');
+    expect([rows[4].path, rows[9].path]).toEqual(['infra/configuração "x".tf', "a/main.tf"]);
+    const a = readAdvice(JSON.stringify({ comments: [{ file: 'infra/configuração "x".tf', line: 1, text: "t" }, { file: "a/main.tf", line: 1, text: "t" }, { file: "b/a/main.tf", line: 1, text: "t" }] }), rows, false);
+    expect(a.comments.map((c) => c.row)).toEqual([4, 9, 9]);
+  });
+});
+
 describe("a resposta", () => {
   const rows = parseDiff(DIFF);
   it("cada comentário na sua linha; uma linha que não está no diff fica à parte, nunca noutra", () => {
