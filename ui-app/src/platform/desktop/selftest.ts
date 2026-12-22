@@ -312,6 +312,15 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (dir === R.info.dataDir) throw new Error("the config folder is the data folder");
       return { own: true };
     });
+    /* the OS keychain too: the run's own service (`DXTUTOR_KEYCHAIN_SERVICE`, emptied by `selftest.sh` at the end) and its
+       own providers.json (`DXTUTOR_PROVIDERS_CONFIG`: a key in the person's file would otherwise move into the run's
+       service and be lost with it). The person's model keys are not seen: a model step reaches only a local model */
+    await step("keychain", () => {
+      const svc = R.info.keychainService ?? "";
+      if (!svc.startsWith("dxtutor-selftest")) throw new Error(`the keychain service is «${svc || "unknown"}», not the run's own: this run reads and writes the person's keys`);
+      if (!R.info.providersConfigFromEnv) throw new Error("providers.json is the person's: a key there would move into the run's keychain service");
+      return { own: true };
+    });
     await step("dataDir", async () => {
       const dir = R.info.dataDir ?? "";
       if (!R.info.dataDirFromEnv || !dir) throw new Error(`the local data folder is the app's default (${dir || "unknown"}): this run writes the person's Project base`);

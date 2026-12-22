@@ -16,6 +16,10 @@ export interface AppInfo {
   webStore?: "ephemeral" | "persistent";
   /** the local data folder (the Project base `board.sqlite3`, the worktrees…) */
   dataDir?: string;
+  /** the OS keychain service of the keys and tokens: `dxtutor`, or the self-test's own (`DXTUTOR_KEYCHAIN_SERVICE`) */
+  keychainService?: string;
+  /** `DXTUTOR_PROVIDERS_CONFIG` replaced `~/.config/dxtutor/providers.json` */
+  providersConfigFromEnv?: boolean;
   /** `DXTUTOR_CONFIG_DIR` chose `configDir` (the self-test's own folder), not the app's default */
   configDirFromEnv?: boolean;
   /** `DXTUTOR_DATA_DIR` chose it (the self-test's own folder), not the app's default */

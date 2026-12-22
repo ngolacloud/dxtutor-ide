@@ -289,16 +289,24 @@ IaC, builds do depurador, servidores de linguagem geridos) vão para uma pasta d
 `DXTUTOR_DATA_DIR`, e TODO o código lê a pasta pelo `crate::local_data_dir`, nunca pelo `app_local_data_dir` (uma
 corrida de um ramo mais novo migrou a base do dono para um schema que a app dele recusava). A pasta de configuração
 também (`DXTUTOR_CONFIG_DIR`, `crate::config_dir`, nunca o `app_config_dir`): a política dos modelos, os overrides e
-a confiança do LSP, as definições do agente. As chaves no keychain do sistema continuam as da pessoa: o auto-teste
-lê-as e nunca grava nenhuma. (O `data_store_identifier` por
+a confiança do LSP, as definições do agente. O keychain do sistema também: um serviço da corrida
+(`DXTUTOR_KEYCHAIN_SERVICE=dxtutor-selftest-…`, esvaziado no fim) e o seu `providers.json` (`DXTUTOR_PROVIDERS_CONFIG`),
+senão uma chave no ficheiro da pessoa mudava-se para o serviço da corrida e perdia-se. Os passos com modelos só chegam a
+um modelo local. (O `data_store_identifier` por
 corrida só existe no macOS 14+ e deixava um store no disco por corrida.)
 
 **Verifica-se:** o passo `webStore` do auto-teste (o store é `ephemeral` e o `dx-recent` só tem a pasta desta corrida) e,
 de fora, o `scripts/selftest-store.py`: lê os hashes de `dx-last-folder`, `dx-recent`, `cfg`, `codevEngine`,
-`codevAcp` e de cada `dbgcfg:`/`run-dev:<pasta>` dos stores da app de desenvolvimento antes e depois da corrida, e reprova o passo se algum mudou
+`codevAcp` e de cada `dbgcfg:`/`run-dev:<pasta>` dos stores da app de desenvolvimento antes e depois da corrida, e reprova o passo se uma definição mudou ou se uma pasta DESTA corrida (as
+dela, `DXTUTOR_SELFTEST_RUN_FOLDERS`, e as temporárias que nasceram durante ela) entrou nas pastas guardadas. Não se
+compara o valor das chaves de pastas: em 2026-12-22 o auto-teste de outra sessão, com um binário sem este isolamento,
+correu ao mesmo tempo e escreveu-as
 (`scripts/selftest.test.sh` prova-o com stores de exemplo). Outra sessão com a app de desenvolvimento aberta a mudar
 uma definição ao mesmo tempo também o reprova: corre-se outra vez. O passo `dataDir` faz o mesmo à base: a pasta
 é a da corrida (`DXTUTOR_DATA_DIR`) e o `board.sqlite3` nasce lá; de fora, a base da pessoa fica com o mesmo schema e
-o mesmo número de linhas de pastas temporárias. Não o tamanho nem o mtime: a app da pessoa, aberta ao mesmo tempo,
+sem linhas para as pastas temporárias desta corrida (as que nasceram durante ela; a app da pessoa ainda escreve nas
+pastas temporárias antigas que reabriu, e isso não é desta corrida). Não o tamanho nem o mtime: a app da pessoa, aberta ao mesmo tempo,
 escreve-a para as pastas dela (medido: mudou em 2 minutos sem nenhum auto-teste). O passo `configDir` faz o mesmo à
-configuração: cada JSON da pasta da pessoa com o mesmo hash, e as pastas autorizadas sem pastas temporárias novas.
+configuração: cada JSON da pasta da pessoa com o mesmo hash, e as pastas autorizadas sem pastas temporárias novas. O passo `keychain`: as entradas `dxtutor` da pessoa
+(conta e data, nunca o valor; só no macOS, pelo `security dump-keychain`) e o `providers.json` dela iguais, e o serviço
+da corrida vazio.

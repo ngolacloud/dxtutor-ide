@@ -271,6 +271,9 @@ pub fn app_info(app: AppHandle) -> serde_json::Value {
         // «ephemeral»: this run's web storage lives in memory only (the self-test; `crate::ephemeral_web_store`)
         // the local data folder (the Project base…): the self-test's own when `DXTUTOR_DATA_DIR` is set
         "dataDir": crate::local_data_dir(&app).map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
+        // the OS keychain service the keys and tokens go in: `dxtutor`, or the self-test's own
+        "keychainService": tutor_protect::keychain::service(),
+        "providersConfigFromEnv": std::env::var_os("DXTUTOR_PROVIDERS_CONFIG").is_some_and(|p| !p.is_empty()),
         "configDirFromEnv": std::env::var_os("DXTUTOR_CONFIG_DIR").is_some_and(|d| !d.is_empty()),
         "dataDirFromEnv": std::env::var_os("DXTUTOR_DATA_DIR").is_some_and(|d| !d.is_empty()),
         "webStore": if crate::ephemeral_web_store() { "ephemeral" } else { "persistent" },
