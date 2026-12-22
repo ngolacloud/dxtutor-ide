@@ -9,7 +9,7 @@ import { sampleDesign } from "./fixtures/sample-design";
 
 let w: any;
 let SM: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7e)
-const P = () => w.ROOT + ".dxtutor/studio.json";
+const P = () => store().workspaceStore.root + ".dxtutor/studio.json";
 
 beforeEach(async () => {
   localStorage.clear();
@@ -79,21 +79,21 @@ describe("com pasta (desktop)", () => {
   it("guarda no projecto, em .dxtutor/studio.json (e não no localStorage)", () => {
     store().designStore.current = sampleDesign();
     SM.saveSD();
-    expect(JSON.parse(w.FS[P()].content).nodes.length).toBe(8);
+    expect(JSON.parse(store().workspaceStore.files[P()].content).nodes.length).toBe(8);
     expect(localStorage.getItem("dx2.studio4")).toBe(null);
   });
 
   it("ao abrir uma pasta, o desenho é o dela; sem studio.json, vazio", () => {
-    w.FS[P()] = { content: JSON.stringify({ nodes: [{ id: "w", tech: "go-http", n: "Worker", x: 0, y: 0, st: "ok" }], edges: [] }), orig: null };
+    store().workspaceStore.files[P()] = { content: JSON.stringify({ nodes: [{ id: "w", tech: "go-http", n: "Worker", x: 0, y: 0, st: "ok" }], edges: [] }), orig: null };
     document.dispatchEvent(new window.CustomEvent("dx:workspace", { detail: { root: "/proj" } }));
     expect(store().designStore.current.nodes.map((n: any) => n.n)).toEqual(["Worker"]);
-    delete w.FS[P()];
+    delete store().workspaceStore.files[P()];
     document.dispatchEvent(new window.CustomEvent("dx:workspace", { detail: { root: "/proj" } }));
     expect(store().designStore.current).toEqual({ nodes: [], edges: [] });
   });
 
   it("um studio.json inválido abre vazio e diz porquê", async () => {
-    w.FS[P()] = { content: "{oops", orig: null };
+    store().workspaceStore.files[P()] = { content: "{oops", orig: null };
     const { services } = await import("../src/app/services"); // U7p20: o `log` saiu do window
     const log = vi.spyOn(services.shell!, "log");
     expect(SM.loadSD()).toEqual({ nodes: [], edges: [] });
@@ -106,7 +106,7 @@ describe("com pasta (desktop)", () => {
     const btn = [...host.querySelectorAll("button")].find((b) => b.textContent === "Clear design")!;
     btn.click();
     expect(store().designStore.current).toEqual({ nodes: [], edges: [] });
-    expect(JSON.parse(w.FS[P()].content)).toEqual({ nodes: [], edges: [] });
+    expect(JSON.parse(store().workspaceStore.files[P()].content)).toEqual({ nodes: [], edges: [] });
     host.remove();
   });
 });

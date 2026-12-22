@@ -20,7 +20,7 @@ beforeEach(async () => {
   w = await bootApp();
   AS = (await import("../src/app/store")).agentStore;
   CMD = await import("../src/features/codev");
-  LX = w.ROOT + "crates/lexer/src/lib.rs";
+  LX = store().workspaceStore.root + "crates/lexer/src/lib.rs";
 });
 
 afterEach(() => {
@@ -100,7 +100,7 @@ describe("1. política de aprovação por modo (doTool)", () => {
     for (const mode of ["assist", "auto"]) {
       AS.mode = mode;
       const h = host();
-      const p = CMD.doTool({ t: "edit", p: LX, content: w.FS[LX].content + "\n// x" }, h);
+      const p = CMD.doTool({ t: "edit", p: LX, content: store().workspaceStore.files[LX].content + "\n// x" }, h);
       expect(gate(h)).toBeNull();
       expect(await resolved(p)).toBe(true);
     }
@@ -108,11 +108,11 @@ describe("1. política de aprovação por modo (doTool)", () => {
        linhas que mudam, e o humano aceita ou rejeita cada bloco (as hunks do agente v2) */
     AS.mode = "manual";
     const h = host();
-    const p = CMD.doTool({ t: "edit", p: LX, content: w.FS[LX].content + "\n// y" }, h);
+    const p = CMD.doTool({ t: "edit", p: LX, content: store().workspaceStore.files[LX].content + "\n// y" }, h);
     expect(gate(h)).toBeNull();
     await decideInEditor(true);
     expect(await resolved(p)).toBe(true);
-    expect(w.FS[LX].content).toContain("// y");
+    expect(store().workspaceStore.files[LX].content).toContain("// y");
   });
 });
 
@@ -121,7 +121,7 @@ describe("2. edição sem alterações nunca pede aprovação (invariante #1)", 
     for (const mode of ["manual", "assist", "auto"]) {
       AS.mode = mode;
       const h = host();
-      const same = w.FS[LX].content;
+      const same = store().workspaceStore.files[LX].content;
       const p = CMD.doTool({ t: "edit", p: LX, content: same }, h);
       expect(gate(h)).toBeNull();
       expect(await resolved(p)).toBe(true);
@@ -134,11 +134,11 @@ describe("3. skip vs reject: skip devolve null (não false), rejeição devolve 
   it("edit rejeitado em manual -> false, FS não é escrito", async () => {
     AS.mode = "manual";
     const h = host();
-    const before = w.FS[LX].content;
+    const before = store().workspaceStore.files[LX].content;
     const p = CMD.doTool({ t: "edit", p: LX, content: before + "\n// rejected" }, h);
     await decideInEditor(false);
     expect(await resolved(p)).toBe(false);
-    expect(w.FS[LX].content).toBe(before);
+    expect(store().workspaceStore.files[LX].content).toBe(before);
   });
 
   it("run saltado em assist (comando não-SAFE) -> null, não false", async () => {
@@ -153,7 +153,7 @@ describe("3. skip vs reject: skip devolve null (não false), rejeição devolve 
 
 describe("4. janela de histórico do live chat (últimas 9, sem líder não-user, prompt de sistema prefixado)", () => {
   it("corta para 9 mensagens, remove não-user à cabeça e prefixa o sistema na 1a", async () => {
-    w.ACTIVE = "claude";
+    store().agentStore.provider = "claude";
     (await import("../src/app/store")).agentStore.providers.claude.on = true;
     let captured: any[] = [];
     store().agentStore.sampler = vi.fn(async (msgs: any[]) => {

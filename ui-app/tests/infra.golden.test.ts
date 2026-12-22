@@ -53,7 +53,7 @@ function paneGolden(): string { return golden(document.getElementById("pane-infr
  *  `k8sInfra(SD)` em `deploy/k8s/`, parseia-os com `k8sDocs()` e constrói o `K8S`
  *  tal como `dxDeploy` + a decoração v6 fazem (com `ver`/`at` fixos). */
 function deployLocal(ver?: string): void {
-  w.FS[w.ROOT + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(store().designStore.current), orig: "" };
+  store().workspaceStore.files[store().workspaceStore.root + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(store().designStore.current), orig: "" };
   const docs = INF.k8sDocs();
   const deps = docs.filter((d: any) => d.k === "Deployment").map((d: any) => ({ n: d.n, rep: d.rep, ready: d.rep, img: d.img, port: d.port }));
   INF.setK8s({ docs, deps, ver: ver || gitState().GIT.refs.develop, at: Date.parse("2026-01-01T00:00:00Z") });

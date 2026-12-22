@@ -39,15 +39,9 @@ import { RP } from "../../../app/store/registry";
 import { designStore } from "../../../app/store/design";
 import { CMD } from "../../../app/store/commands";
 import { save as saveConfig } from "../../../app/store/config";
+import { workspaceStore } from "../../../app/store/workspace";
 
 const G = window as unknown as Record<string, any>;
-
-/* ───── globals this bridge is the first to type (no existing declaration, no name collision) ───── */
-declare global {
-  interface Window {
-    ACTIVE: string;
-  }
-}
 
 /* ───── mutable primitives owned elsewhere (get/set facade, mirrors core's `S`) ───── */
 export const monolith = {
@@ -55,8 +49,8 @@ export const monolith = {
   set mode(v: string) { S.MODE = v; },
   get threshold(): number { return S.THRESH; },
   set threshold(v: number) { S.THRESH = v; },
-  get currentTabId(): string | null { return S.cur; },
-  get pane(): string { return S.PANE; },
+  get currentTabId(): string | null { return editorStore.currentTabId; },
+  get pane(): string { return layoutStore.pane; },
   get activeProvider(): string { return agentStore.provider; },
   set activeProvider(v: string) { agentStore.provider = v; },
   get contextEnabled(): boolean { return agentStore.contextEnabled; },
@@ -84,12 +78,12 @@ export const modes = (): Record<string, { l: string; d: string }> => services.co
 export const commands = (): Array<[string, string, () => unknown]> => CMD;
 export const usage = (): Record<string, { calls: number; tok: number }> => agentStore.usage;
 export const panes = (): Record<string, () => void> => RP;
-export const files = (): Record<string, { content: string; orig: string | null }> => window.FS;
+export const files = (): Record<string, { content: string; orig: string | null }> => workspaceStore.files;
 export const danger = (): RegExp => services.codev!.DANGER;
 export const safe = (): RegExp => services.codev!.SAFE;
 export const stopSignal = (): unknown => services.codev!.STOP;
 
-export const root = (): string => G.ROOT;
+export const root = (): string => workspaceStore.root;
 /** Caminho absoluto da pasta real aberta no desktop (`null` no protótipo). */
 export const diskRoot = (): string | null => (G.DXR && typeof G.DXR.root === "string" ? G.DXR.root : null);
 /** ADR-0017: abre uma pasta como workspace (`DXR.open`); `false` sem desktop ou quando não abriu. */

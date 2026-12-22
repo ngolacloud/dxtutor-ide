@@ -410,7 +410,7 @@ echo "== A9 · só os ficheiros da lista publicam no window (fecho da U7) =="
 # import, pelo store ou pelo registo `app/services.ts`. A lista só encolhe — quando um ficheiro deixa de publicar,
 # sai daqui (o A9 avisa).
 A9_ALLOW="
-  app/boot-steps.ts boot.ts features/i18n.ts pair.ts
+  app/boot-steps.ts boot.ts pair.ts
   platform/desktop/context.ts platform/desktop/selftest.ts
 "
 # publica = `Object.assign(window, …)`, `window.X = …`, uma superfície `publish({ … })` (as pontes das features fazem

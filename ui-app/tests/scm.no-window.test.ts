@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, gitState } from "./harness";
+import { bootApp, gitState, store } from "./harness";
 
 /* ADR-0011, U7p16b: o `commit`, o `checkout`, o `gfStart`, o `gfFinish`, o `stOf` e o `openGraph` saíram do window.
    Quem os procurava lá POR NOME (as acções do grafo e do quadro) ou como opcional (a ponte do Project) não daria erro
@@ -34,7 +34,7 @@ describe("o Source Control fora do window", () => {
 
   it("quadro: o botão dos cartões abre o grafo", () => {
     press("board:openGraph");
-    expect(w.cur).toBe("graph");
+    expect(store().editorStore.currentTabId).toBe("graph");
   });
 
   it("Project: criar o ramo de uma issue passa pelo checkout publicado", async () => {

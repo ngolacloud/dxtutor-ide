@@ -59,7 +59,7 @@ describe("com pasta (desktop, IPC falso)", () => {
   });
 
   it("descobre os testes ao abrir o pane e lista-os por ficheiro", async () => {
-    w.PANE = "test";
+    store().layoutStore.pane = "test";
     store().RP.test();
     await vi.waitFor(() => expect(pane().textContent).toMatch(/falha/));
     expect(calls[0]).toEqual(["list_tests", { root: "/proj" }]);
@@ -68,7 +68,7 @@ describe("com pasta (desktop, IPC falso)", () => {
   });
 
   it("▶ corre um teste com run_test; a falha mostra a saída real e a barra de estado conta", async () => {
-    w.PANE = "test";
+    store().layoutStore.pane = "test";
     store().RP.test();
     await vi.waitFor(() => expect(pane().querySelector('[data-action="run-test"]')).toBeTruthy());
     click(pane().querySelector('[data-action="run-test"][data-on="src/lib.rs::tests::falha"]')!);
@@ -78,7 +78,7 @@ describe("com pasta (desktop, IPC falso)", () => {
   });
 
   it("«Run all» corre a suíte com run_all_tests e marca cada teste pela saída", async () => {
-    w.PANE = "test";
+    store().layoutStore.pane = "test";
     store().RP.test();
     await vi.waitFor(() => expect(pane().querySelector('[data-action="run-all"]:not([disabled])')).toBeTruthy());
     click(pane().querySelector('[data-action="run-all"]')!);
@@ -89,16 +89,16 @@ describe("com pasta (desktop, IPC falso)", () => {
 
   it("clicar num teste abre o ficheiro na linha", async () => {
     const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
-    w.PANE = "test";
+    store().layoutStore.pane = "test";
     store().RP.test();
     await vi.waitFor(() => expect(pane().querySelector('[data-action="open-test"]')).toBeTruthy());
     click(pane().querySelector('[data-action="open-test"][data-on="src/lib.rs::tests::falha"] .nm')!);
-    expect(open).toHaveBeenCalledWith(w.ROOT + "src/lib.rs", 9);
+    expect(open).toHaveBeenCalledWith(store().workspaceStore.root + "src/lib.rs", 9);
   });
 
   it("«Correr no terminal» corre o comando de testes do projecto num terminal de tarefa", async () => {
     const run = vi.spyOn((await import("../src/app/services")).services.terminal!, "runTask").mockImplementation(() => {});
-    w.PANE = "test";
+    store().layoutStore.pane = "test";
     store().RP.test();
     await vi.waitFor(() => expect(pane().querySelector('[data-action="run-project-cmd"]')).toBeTruthy());
     click(pane().querySelector('[data-action="run-project-cmd"]')!);

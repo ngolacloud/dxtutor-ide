@@ -8,7 +8,7 @@ let w: W;
 beforeEach(async () => { w = (await bootApp()) as unknown as W; });
 
 const team = async (locale: string): Promise<string> => {
-  w.LOCALE = locale;
+  store().layoutStore.locale = locale;
   const { services } = await import("../src/app/services");
   const { VIEW } = await import("../src/app/store");
   expect(services.team).toBeTruthy();
@@ -33,14 +33,14 @@ describe("Team & harness", () => {
   });
   it("o prompt do assistente não depende da língua da interface", async () => {
     const { agentSys } = await import("../src/features/team");
-    w.LOCALE = "en"; const en = agentSys();
-    w.LOCALE = "ptAO"; expect(agentSys()).toBe(en);
+    store().layoutStore.locale = "en"; const en = agentSys();
+    store().layoutStore.locale = "ptAO"; expect(agentSys()).toBe(en);
   });
 });
 
 describe("Learning Track", () => {
   const levels = async (locale: string): Promise<string> => {
-    w.LOCALE = locale;
+    store().layoutStore.locale = locale;
     const LM = await import("../src/features/learn");
     LM.ltOnboard(2);
     return document.getElementById("onb")!.textContent ?? "";
@@ -57,7 +57,7 @@ describe("Learning Track", () => {
 });
 
 describe("Source Control: o guia do gitflow", () => {
-  const pane = (locale: string): string => { w.LOCALE = locale; store().RP.scm(); return document.getElementById("pane-scm")!.textContent ?? ""; };
+  const pane = (locale: string): string => { store().layoutStore.locale = locale; store().RP.scm(); return document.getElementById("pane-scm")!.textContent ?? ""; };
   it("o próximo passo na língua da interface", () => {
     const en = pane("en"), pt = pane("ptAO");
     expect(en).toMatch(/Start feature…|Finish (feature|release)|Start hotfix…/);
@@ -77,7 +77,7 @@ describe("Co-Dev run (C2g2)", () => {
       permissions: { project: rules, user: rules, folder: rules, projectTrusted: false, projectFile: "p.json", userFile: "u", folderFile: "f" },
       extensions: { hooks: { present: true, trusted: false }, mcp: { present: false, trusted: false }, mcpServers: [], commands: [], skills: [] },
     } as unknown as Parameters<typeof renderHarness>[0];
-    const text = (l: string): string => { w.LOCALE = l; const d = document.createElement("div"); d.innerHTML = renderHarness(st, "m", 7_200_000); return d.textContent ?? ""; };
+    const text = (l: string): string => { store().layoutStore.locale = l; const d = document.createElement("div"); d.innerHTML = renderHarness(st, "m", 7_200_000); return d.textContent ?? ""; };
     const en = text("en"), pt = text("ptAO");
     const pairs = [["Last turn", "Último turno"], ["No plan yet", "Ainda não há plano"], ["2 h ago", "há 2 h"], ["Rewind to here", "Voltar até aqui"], ["done", "concluído"],
       ["This project's rules", "As regras deste projecto"], ["Deny wins over allow", "Recusar ganha a permitir"], ["Your rules for every project", "As tuas regras para todos os projectos"],
@@ -94,7 +94,7 @@ describe("Studio de arquitectura (C2g3)", () => {
     const { VIEW } = await import("../src/app/store");
     const { archStudio } = await import("../src/features/arch");
     const see = (locale: string): string => {
-      w.LOCALE = locale;
+      store().layoutStore.locale = locale;
       document.body.innerHTML = "<div id=h></div>";
       const host = document.getElementById("h")!;
       VIEW.arch({ id: "arch", title: "", kind: "arch" }, host);
@@ -102,7 +102,7 @@ describe("Studio de arquitectura (C2g3)", () => {
       for (const act of [() => archStudio.select({ t: "node", id: "nome" }), () => archStudio.select({ t: "edge", i: 0 }), () => archStudio.select(null), () => archStudio.toggleIo(), () => archStudio.toggleIo()]) { act(); text += host.innerHTML; }
       return text;
     };
-    w.LOCALE = "en";
+    store().layoutStore.locale = "en";
     document.body.innerHTML = "<div id=h></div>";
     VIEW.arch({ id: "arch", title: "", kind: "arch" }, document.getElementById("h")!);
     archStudio.add("cli", "Nome");
@@ -125,7 +125,7 @@ describe("assistentes, terminal emulado e pesquisa (C2g4a)", () => {
     const { AGENTS, agentSys } = await import("../src/features/team");
     const { agentStore } = await import("../src/app/store/agent");
     agentStore.persona = "arq";
-    const seen = (l: string) => { w.LOCALE = l; return { names: [AGENTS.arq.n, AGENTS.db.n, AGENTS.ops.n, AGENTS.db.d], av: Object.values(AGENTS).map((a) => a.av).join(""), sys: agentSys() }; };
+    const seen = (l: string) => { store().layoutStore.locale = l; return { names: [AGENTS.arq.n, AGENTS.db.n, AGENTS.ops.n, AGENTS.db.d], av: Object.values(AGENTS).map((a) => a.av).join(""), sys: agentSys() }; };
     const en = seen("en"), pt = seen("ptAO");
     expect(en.names).toEqual(["Architect", "Database", "Platform", "Schema, migrations and indexes"]);
     expect(pt.names).toEqual(["Arquitecto", "Base de dados", "Plataforma", "Esquema, migrações e índices"]);
@@ -138,7 +138,7 @@ describe("assistentes, terminal emulado e pesquisa (C2g4a)", () => {
   it("aplicar um template repõe os escopos e deixa o nome intacto", async () => {
     const { AGENTS } = await import("../src/features/team");
     const b = document.createElement("button"); b.dataset.action = "team:applyTemplate"; b.dataset.on = "pair"; document.body.append(b);
-    w.LOCALE = "en";
+    store().layoutStore.locale = "en";
     AGENTS.db.paths = ["zzz/**"];
     b.click(); b.remove();
     expect(AGENTS.db.n).toBe("Database");

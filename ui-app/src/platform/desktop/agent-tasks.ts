@@ -10,6 +10,7 @@ import { translator } from "../../app/i18n";
 import { AGENT_TASKS_MESSAGES } from "./agent-tasks.messages";
 import { STOP, card } from "../../features/codev";
 import { DESKTOP_MESSAGES } from "./desktop-messages";
+import { workspaceStore } from "../../app/store/workspace";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(AGENT_TASKS_MESSAGES);
 const tdk = translator(DESKTOP_MESSAGES);
@@ -53,7 +54,7 @@ async function delegateReview(title: string, writes: [string, string][]): Promis
   if (!body) return;
   body.innerHTML = `<pre class="dlg-patch">${escH(res.patch || "(sem alterações)")}</pre>` + (res.status === "done" && res.patch ? `<button class="mini pri" id="dlg-ap">Aplicar ao projecto</button> <button class="mini" id="dlg-no">${txt("discard")}</button>` : "");
   const ap = body.querySelector("#dlg-ap") as HTMLButtonElement | null;
-  if (ap) ap.onclick = () => { writes.forEach(([rel, content]) => writeFile(ROOT + rel, content)); flushSave(); body.innerHTML = '<span class="okc">✓ aplicado ao projecto</span>'; };
+  if (ap) ap.onclick = () => { writes.forEach(([rel, content]) => writeFile(workspaceStore.root + rel, content)); flushSave(); body.innerHTML = '<span class="okc">✓ aplicado ao projecto</span>'; };
   const no = body.querySelector("#dlg-no") as HTMLButtonElement | null;
   if (no) no.onclick = () => { body.innerHTML = `<span class="dim">${tdk("discarded")}</span>`; };
 }

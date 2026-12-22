@@ -13,12 +13,11 @@ import { translator } from "../../../app/i18n";
 import { positionToOffset } from "../domain/positions";
 import { LSP_OVERRIDE_MESSAGES } from "../application/override-messages";
 import type { EditorPort, WorkspacePort } from "../application/ports";
+import { workspaceStore } from "../../../app/store/workspace";
+import { editorStore } from "../../../app/store/editor";
 
 interface Globals {
   DXR?: { root?: string | null };
-  ROOT?: string;
-  FS?: Record<string, { content: string } | undefined>;
-  cur?: string | null;
 }
 const G = window as unknown as Globals;
 const t = translator(LSP_OVERRIDE_MESSAGES);
@@ -33,15 +32,15 @@ function fileKeyOfTab(tabId: string | null): string | null {
 
 export const workspace: WorkspacePort = {
   diskRoot: () => G.DXR?.root ?? null,
-  virtualPrefix: () => String(G.ROOT ?? ""),
+  virtualPrefix: () => String(workspaceStore.root ?? ""),
   fileKeyOfTab,
-  currentFileKey: () => fileKeyOfTab(G.cur ?? null),
-  text: (key) => G.FS?.[key]?.content ?? null,
+  currentFileKey: () => fileKeyOfTab(editorStore.currentTabId ?? null),
+  text: (key) => workspaceStore.files?.[key]?.content ?? null,
 };
 
 export const editor: EditorPort = {
   repaint: (key) => {
-    if (fileKeyOfTab(G.cur ?? null) === key && document.getElementById("ed-ta")) services.editor?.paintEd(key);
+    if (fileKeyOfTab(editorStore.currentTabId ?? null) === key && document.getElementById("ed-ta")) services.editor?.paintEd(key);
   },
   open: (key, line, character) => {
     services.tabs?.openPath(key, line);
@@ -55,11 +54,11 @@ export const editor: EditorPort = {
   notify: (message) => toast(message),
   writeFile: (key, text) => services.workspace?.writeFile(key, text),
   reload: (key) => {
-    if (fileKeyOfTab(G.cur ?? null) === key) services.tabs?.show(G.cur ?? null);
+    if (fileKeyOfTab(editorStore.currentTabId ?? null) === key) services.tabs?.show(editorStore.currentTabId ?? null);
   },
   replaceText: (key, text, caret) => {
     const ta = document.getElementById("ed-ta") as HTMLTextAreaElement | null;
-    if (!ta || fileKeyOfTab(G.cur ?? null) !== key) {
+    if (!ta || fileKeyOfTab(editorStore.currentTabId ?? null) !== key) {
       services.workspace?.writeFile(key, text);
       return;
     }
@@ -72,7 +71,7 @@ export const editor: EditorPort = {
   /* a faixa no topo da vista do ficheiro (antes do `.ed`): o servidor em falta, ou um servidor que o
      projecto pede e espera pela aprovação (`kind: "approval"`, com «Review…») */
   notice: (key, n, onDismiss, acts) => {
-    if (fileKeyOfTab(G.cur ?? null) !== key) return;
+    if (fileKeyOfTab(editorStore.currentTabId ?? null) !== key) return;
     const ed = document.getElementById("ed-ta")?.closest(".ed");
     if (!ed || !ed.parentElement) return;
     ed.parentElement.querySelector(":scope > #lsp-missing")?.remove();

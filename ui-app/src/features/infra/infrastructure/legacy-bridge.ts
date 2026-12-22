@@ -33,6 +33,7 @@ import { stackState, setStackState, composeServices as composeServicesImpl, draw
 import { GIT } from "../../../app/store/git";
 import { designStore } from "../../../app/store/design";
 import { LS } from "../../../app/store/storage";
+import { workspaceStore } from "../../../app/store/workspace";
 
 export { toast, log, rerender, writeFile, svg, esc, show };
 export type {
@@ -66,8 +67,8 @@ export const setPDc = (v: string): void => { P_DC = v; };
 
 /* ───── design do Studio + catálogo + FS + raiz (donos do monólito/studio) ───── */
 export const design = (): Design => designStore.current as Design;
-export const files = (): Files => G.FS;
-export const root = (): string => G.ROOT;
+export const files = (): Files => workspaceStore.files;
+export const root = (): string => workspaceStore.root;
 export const tech = (): Record<string, TechSpec> => services.studio!.TECH as Record<string, TechSpec>;
 export const kind = (): Record<string, KindSpec> => services.studio!.KIND as Record<string, KindSpec>;
 export const isApp = (n: DesignNode): boolean => services.studio!.isApp(n as never);
@@ -105,4 +106,4 @@ export const rel = (at: number): string => relCore(at);
 /** A pasta aberta no disco (null no browser ou sem pasta). */
 export const projectRoot = (): string | null => (G.DXR?.root as string | undefined) || null;
 /** Abre um ficheiro do projecto pelo caminho relativo à pasta. */
-export const openRel = (p: string): void => { if (p) services.tabs!.openPath((G.ROOT ?? "") + p); };
+export const openRel = (p: string): void => { if (p) services.tabs!.openPath((workspaceStore.root ?? "") + p); };

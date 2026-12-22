@@ -262,8 +262,8 @@ describe("o minimapa e a linha WIP", () => {
       c: { b2: { h: "b2", m: "feat: two", p: ["b1"], b: "main", a: "Ana", t: 2_000_000_000, files: [] }, b1: { h: "b1", m: "feat: one", p: [], b: "main", a: "Ana", t: 1_000_000_000, files: [] } },
       order: ["b2", "b1"], refs: { main: "b2" }, tags: {},
     });
-    const key = w.ROOT + "wip.txt";
-    w.FS[key] = { content: "new", orig: "old" };
+    const key = store().workspaceStore.root + "wip.txt";
+    store().workspaceStore.files[key] = { content: "new", orig: "old" };
     const panes: string[] = [];
     /* a U7p17 tirou o `goPane` do window: a ponte do scm lê-o no registo (o scm avalia antes do shell) */
     const { services } = await import("../src/app/services");
@@ -283,7 +283,7 @@ describe("o minimapa e a linha WIP", () => {
       const M = await import("../src/features/scm");
       expect(M.graphSel()).toBe("b1");
     } finally {
-      delete w.FS[key]; delete w.DXR; delete w.__TAURI__; services.shell!.goPane = realGoPane;
+      delete store().workspaceStore.files[key]; delete w.DXR; delete w.__TAURI__; services.shell!.goPane = realGoPane;
       Object.assign(gitState().GIT, { c: {}, order: [], refs: {}, tags: {} });
     }
   });
@@ -346,8 +346,8 @@ describe("staging por hunk (UI-SCM-10)", () => {
   it("no pane real: só no desktop com repositório aparece o botão; abrir mostra os hunks e marcar chama o git_stage_hunks", async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const w = (await bootApp()) as unknown as Record<string, any>;
-    const key = w.ROOT + "src/x.rs";
-    w.FS[key] = { content: "new", orig: "old" };
+    const key = store().workspaceStore.root + "src/x.rs";
+    store().workspaceStore.files[key] = { content: "new", orig: "old" };
     try {
       store().RP.scm();
       expect(document.querySelector('[data-action="scm-hunks"]')).toBeNull(); // the browser (and the goldens): nothing
@@ -368,7 +368,7 @@ describe("staging por hunk (UI-SCM-10)", () => {
       box.checked = true;
       box.dispatchEvent(new window.Event("change", { bubbles: true }));
       await vi.waitFor(() => expect(calls).toContain("git_stage_hunks:src/x.rs:false"));
-    } finally { delete w.FS[key]; delete w.DXR; delete w.__TAURI__; }
+    } finally { delete store().workspaceStore.files[key]; delete w.DXR; delete w.__TAURI__; }
   });
 });
 

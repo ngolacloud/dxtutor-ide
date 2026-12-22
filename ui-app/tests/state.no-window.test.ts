@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bootApp, gitState, tabs } from "./harness";
+import { bootApp, gitState, tabs, store } from "./harness";
 
 /* ADR-0011, U7p25: o estado do git (`GIT`, `STAGED`, `COMMITS`, `BRANCH`, `AUTHOR`), os ambientes (`ENVS`), o `hoodCmd` e o
    `boot7` saíram do window. Cada leitor que o `tsc` não via (uma fachada, um opcional, um `callGlobal`) com o seu gesto. */
@@ -28,7 +28,7 @@ describe("o estado do git e dos ambientes fora do window", () => {
     const { GIT, STAGED, gitStore } = gitState();
     const id = checkpoint("antes");
     checkout("feature/fora", true);
-    STAGED.add(w.ROOT + "x.rs");
+    STAGED.add(store().workspaceStore.root + "x.rs");
     restoreCkpt(id);
     expect([gitStore.branch, "feature/fora" in GIT.refs, STAGED.size]).toEqual(["develop", false, 0]);
   });
@@ -47,7 +47,7 @@ describe("o estado do git e dos ambientes fora do window", () => {
   it("o «Under the hood» abre pelo botão do editor e pelas boas-vindas", async () => {
     const { editorStore } = await import("../src/app/store");
     const welcome = await import("../src/features/welcome/infrastructure/legacy-bridge");
-    const file = Object.keys(w.FS).find((k) => k.endsWith(".rs"))!;
+    const file = Object.keys(store().workspaceStore.files).find((k) => k.endsWith(".rs"))!;
     tabs().openPath(file);
     document.querySelector<HTMLElement>('#breadcrumbs [data-action="tabs:hoodCmd"]')!.click();
     const hood = editorStore.currentTabId;

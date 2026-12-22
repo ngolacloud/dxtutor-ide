@@ -41,6 +41,7 @@ import { STUDIO_UI_MESSAGES } from "./studio.ui-messages";
 import { dxRun } from "./stack";
 import { designStore } from "../app/store/design";
 import { LS } from "../app/store/storage";
+import { workspaceStore } from "../app/store/workspace";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(STUDIO_MESSAGES);
 const txd = translator(STUDIO_DESKTOP_MESSAGES);
@@ -71,13 +72,13 @@ interface CloudInfo { l: string; col: string; t: string }
  *  emulador local para os serviços, o runtime para as aplicações. */
 export interface TechInfo { n: string; cloud: string; kind: string; port: number; img?: string; local?: string; rt?: string }
 const emptyDesign = (): Design => ({ nodes: [], edges: [] });
-const P_STUDIO = () => ROOT + '.dxtutor/studio.json';
+const P_STUDIO = () => workspaceStore.root + '.dxtutor/studio.json';
 const hasFolder = (): boolean => !!(window as unknown as { DXR?: { root?: string | null } }).DXR?.root;
 const validDesign = (d: unknown): d is Design => { const x = d as Partial<Design> | null; return !!x && Array.isArray(x.nodes) && Array.isArray(x.edges) && x.nodes.every((n: Partial<StudioNode> | null) => !!n && typeof n.tech === 'string' && !!TECH[n.tech]); };
 /** O desenho guardado: o `.dxtutor/studio.json` da pasta aberta, ou o do localStorage; vazio se não há (ou não é válido). */
 function loadSD(): Design {
   if (hasFolder()) {
-    const f = FS[P_STUDIO()];
+    const f = workspaceStore.files[P_STUDIO()];
     if (!f) return emptyDesign();
     try { const d = JSON.parse(f.content); if (validDesign(d)) return d; } catch { /* inválido */ }
     log('studio', txd('invalidDesign'));

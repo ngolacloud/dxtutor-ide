@@ -57,6 +57,8 @@ import type { PalItem, PalCfg } from "../../palette";
 import { GIT, STAGED, gitStore } from "../../../app/store/git";
 import { RP } from "../../../app/store/registry";
 import { designStore } from "../../../app/store/design";
+import { workspaceStore } from "../../../app/store/workspace";
+import { layoutStore } from "../../../app/store/layout";
 export type { PalItem, PalCfg };
 export interface OpenTabArg { id: string; title?: string; kind?: string }
 
@@ -82,7 +84,7 @@ export const settle = async (): Promise<void> => { const d = G.DXR; if (d && typ
 export const stages = (): Stage[] => services.board!.STAGES as Stage[];
 
 /* ───── sistema de ficheiros virtual + catálogo de agentes/provedores/tarefas ───── */
-export const files = (): Record<string, FileEntry> => G.FS;
+export const files = (): Record<string, FileEntry> => workspaceStore.files;
 export const agents = (): Record<string, Agent> => services.team!.AGENTS;
 export const provs = (): Record<string, Prov> => agentStore.providers as Record<string, Prov>;
 export const taskProfiles = (): Record<string, { l: string }> => TASKP;
@@ -93,10 +95,10 @@ export const author = (): string => gitStore.author;
 export const setAuthor = (a: string): void => { gitStore.author = a; };
 export const branch = (): string => gitStore.branch;
 export const setAgent = (a: string): void => { agentStore.persona = a; };
-export const pane = (): string => G.PANE;
+export const pane = (): string => layoutStore.pane;
 export const mode = (): string => agentStore.mode;
 export const panes = (): Record<string, () => void> => RP;
-export const root = (): string => G.ROOT;
+export const root = (): string => workspaceStore.root;
 /** A sentinela de cancelamento do co-dev (`throw STOP` / `e === STOP`). */
 export const stopSignal = (): unknown => STOP;
 

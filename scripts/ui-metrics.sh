@@ -91,7 +91,8 @@ facade_writes() {
 # U7p24 (2026-12-22): os onze nomes do Co-Dev saíram (61 → 46: a contagem via também os valores `codevEngine.x` da publicação).
 # U7p25 (2026-12-22): o estado do git, o `ENVS`, o `hoodCmd` e o `boot7` saíram, e as pontes deixaram de ter `publish` (46 → 35).
 # U7p26a (2026-12-23): a paleta, os menus, os registos de vistas, o `LS`, o desenho do Studio, o amostrador, o `use`/`connected`/`save` e o i18n saíram (35 → 21).
-metric "globais publicadas no window (U3/U4/U7)" 21 0 \
+# U7p26b (2026-12-23): os seis shims de estado saíram, e a língua (21 → 16).
+metric "globais publicadas no window (U3/U4/U7)" 16 0 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)
@@ -133,7 +134,7 @@ declare -a INFO
 info() { INFO+=("$1|$2|$3"); }
 # os shims de estado que ainda vão ao window (ownedGlobal, U3): os que outras sessões lêem; os outros já são
 # ownedValue (U7i). Desde o fecho da U7 é uma métrica que só desce (era informativa)
-metric "shims de estado no window (ownedGlobal, U3→U7)" 6 0 \
+metric "shims de estado no window (ownedGlobal, U3→U7)" 0 0 \
   "$(grep -rhoE '= ownedGlobal<' "$SRC" --include=*.ts | count)"
 
 printf '\n== Métricas da migração da ui-app (ADR-0004) ==\n'

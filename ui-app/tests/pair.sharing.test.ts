@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs as tabsApi, workspaceApi } from "./harness";
+import { bootApp, tabs as tabsApi, workspaceApi, store } from "./harness";
 
 /* A1 — PairCode sharing (docs/v2/UI-AUDIT.md, items 1–2). The filter is on what is SENT:
    private files never reach the guest (snapshot, sync, view, tabs), .env and keys are always
@@ -39,10 +39,10 @@ afterEach(() => vi.useRealTimers());
 
 describe("the host shares everything but its private files", () => {
   it("never sends .env or key files, and a tab made private leaves the guest", async () => {
-    const R = w.ROOT as string;
-    w.FS[R + ".env"] = { content: "API_KEY=s3cret", orig: null };
-    w.FS[R + "deploy/id_ed25519"] = { content: "KEY", orig: null };
-    w.FS[R + "notes/plan.md"] = { content: "# plan", orig: null };
+    const R = store().workspaceStore.root as string;
+    store().workspaceStore.files[R + ".env"] = { content: "API_KEY=s3cret", orig: null };
+    store().workspaceStore.files[R + "deploy/id_ed25519"] = { content: "KEY", orig: null };
+    store().workspaceStore.files[R + "notes/plan.md"] = { content: "# plan", orig: null };
     w.PAIR.ui.start();
     await flush();
     status("connected");
@@ -75,7 +75,7 @@ describe("the host shares everything but its private files", () => {
     expect(document.querySelector("#tabs .pair-legend")!.textContent).toMatch(/· 0 tabs$/);
 
     // edits to a private file are never synced
-    w.FS[R + "notes/plan.md"].content = "# secret plan";
+    store().workspaceStore.files[R + "notes/plan.md"].content = "# secret plan";
     workspaceApi().refresh(true);
     vi.advanceTimersByTime(200);
     await flush();
@@ -83,7 +83,7 @@ describe("the host shares everything but its private files", () => {
   });
 
   it("a guest driving cannot write private paths on the host", async () => {
-    const R = w.ROOT as string;
+    const R = store().workspaceStore.root as string;
     w.PAIR.ui.start();
     await flush();
     status("connected");
@@ -92,13 +92,13 @@ describe("the host shares everything but its private files", () => {
     w.PAIR.driver = "guest";
     msg({ t: "files", set: { [R + ".env"]: "API_KEY=x" }, del: [] });
     await flush();
-    expect(w.FS[R + ".env"]).toBeUndefined();
+    expect(store().workspaceStore.files[R + ".env"]).toBeUndefined();
   });
 });
 
 describe("the guest mirrors only the shared tabs", () => {
   it("opens the host's shared tabs and closes a tab whose file stops being shared", async () => {
-    const R = w.ROOT as string;
+    const R = store().workspaceStore.root as string;
     w.PAIR.ui.join = w.PAIR.ui.join; // (the panel input is empty: join through the client directly)
     await w.PAIR.ui.tab("join");
     (document.getElementById("pair-in") as HTMLTextAreaElement).value = "dxp_token";
@@ -119,7 +119,7 @@ describe("the guest mirrors only the shared tabs", () => {
   });
 
   it("every Source Control operation of the guest stops, and says whose machine the git is on", async () => {
-    const R = w.ROOT as string;
+    const R = store().workspaceStore.root as string;
     const { desktopPorts } = await import("../src/app/desktop");
     const { gitMerge, commitGit, commit, checkout, gfStart, gfFinish } = await import("../src/features/scm");
     const ran: string[] = [];
@@ -152,7 +152,7 @@ describe("the guest mirrors only the shared tabs", () => {
   });
 
   it("drops a message that is not the protocol's, whole (ADR-0011 C3f)", async () => {
-    const R = w.ROOT as string;
+    const R = store().workspaceStore.root as string;
     await w.PAIR.ui.tab("join");
     (document.getElementById("pair-in") as HTMLTextAreaElement).value = "dxp_token";
     await w.PAIR.ui.join();
@@ -170,8 +170,8 @@ describe("the guest mirrors only the shared tabs", () => {
     msg({ t: "vf", d: "javascript:alert(1)" });
     L["pair-msg"]({ payload: "not json" });
     await flush();
-    expect(w.FS[R + "a.rs"].content).toBe("a");
-    expect(w.FS[R + "b.rs"]).toBeUndefined();
+    expect(store().workspaceStore.files[R + "a.rs"].content).toBe("a");
+    expect(store().workspaceStore.files[R + "b.rs"]).toBeUndefined();
     expect(said.filter((l) => /not a PairCode message/.test(l)).length).toBe(4);
   });
 });

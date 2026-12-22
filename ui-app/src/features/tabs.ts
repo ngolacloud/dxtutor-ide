@@ -4,7 +4,7 @@
    (`closeTab`), percorrer (`stepTab`), desenhar a barra (`drawTabs`) e o ícone de cada
    tipo (`tabIc`). Vivia no app.ts (@ts-nocheck); aqui é tipada. A lista de separadores
    tem dono — `editorStore.tabs` (global `TB`) — e o separador activo também
-   (`editorStore.currentTabId`, global `cur`, que emite `editor:tab` no bus).
+   (`editorStore.currentTabId`, que emite `editor:tab` no bus).
 
    As funções já não vão ao window (ADR-0011, U7p21): quem avalia depois importa-as; quem avalia antes (as pontes das
    features, a equipa, o Learning Track) lê o `services.tabs` no acto. O `show` que se exporta e se regista é o composto
@@ -30,11 +30,8 @@ import { stLang } from "./editor";
 import { explainCmd, reviewCmd, hoodCmd } from "./codereview";
 import { startDebug } from "./debug";
 import { runProject } from "../app/run-keys";
+import { workspaceStore } from "../app/store/workspace";
 
-interface LegacyGlobals {
-  FS: Record<string, { content: string; orig: string | null }>;
-}
-const G = window as unknown as LegacyGlobals;
 
 const TB = (): Tab[] => editorStore.tabs;
 
@@ -57,7 +54,7 @@ function openPath(p: string, line?: number): void {
     toast(tp("stateFile", { file: p.split("/").pop() as string }));
     return;
   }
-  if (!G.FS[p]) {
+  if (!workspaceStore.files[p]) {
     toast("Ficheiro não existe: " + services.workspace!.short(p));
     return;
   }
@@ -66,7 +63,7 @@ function openPath(p: string, line?: number): void {
 }
 
 function openFile(name: string): void {
-  const p = Object.keys(G.FS).find((k) => k.endsWith("/" + name));
+  const p = Object.keys(workspaceStore.files).find((k) => k.endsWith("/" + name));
   if (p) openPath(p);
 }
 

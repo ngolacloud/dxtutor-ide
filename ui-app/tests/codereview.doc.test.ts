@@ -355,7 +355,7 @@ describe("o painel ao lado do código (harness)", () => {
   beforeEach(async () => {
     w = await bootApp();
     CRM = await import("../src/features/codereview");
-    w.FS[P] = { content: RS, orig: RS };
+    store().workspaceStore.files[P] = { content: RS, orig: RS };
     tabs().openPath(P);
   });
   afterEach(() => {
@@ -462,9 +462,9 @@ describe("o painel ao lado do código (harness)", () => {
     expect(side.querySelectorAll(".cr-diff .cr-cl.add").length).toBeGreaterThan(0);
     side.querySelector<HTMLElement>('[data-action="cr:accept"]')!.click();
     await new Promise((r) => setTimeout(r, 20));
-    expect(w.FS[P].content).toContain("parse()?");
+    expect(store().workspaceStore.files[P].content).toContain("parse()?");
     side.querySelector<HTMLElement>('[data-action="cr:revert"]')!.click();
-    expect(w.FS[P].content).toBe(RS);
+    expect(store().workspaceStore.files[P].content).toBe(RS);
     side.querySelector<HTMLElement>('[data-action="cr:close"]')!.click();
     expect(document.querySelector("#cr-side")).toBe(null);
     expect(document.querySelector(".ebody.cr-split")).toBe(null);

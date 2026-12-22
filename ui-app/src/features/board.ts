@@ -66,6 +66,7 @@ import { BOARD_DESKTOP_MESSAGES, type BoardDesktopKey } from "./board/applicatio
 const tbe = translator(BOARD_ENGINE_MESSAGES), tbd = translator(BOARD_DESKTOP_MESSAGES);
 import { BOARD_MESSAGES } from "./board/ui/messages";
 import { XC as XCImport } from "./terminal";
+import { editorStore } from "../app/store/editor";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(BOARD_MESSAGES);
 
@@ -222,7 +223,7 @@ bindActions(ACTIONS);
 const XCB=XCImport as Record<string, (a: string[], v?: string) => unknown>;
 const _dx=XCB.dx;XCB.dx=(a: string[])=>{if(a[0]==='test'&&a[1]){const it=BL.issues.find(i=>i.id.toLowerCase()===a[1].toLowerCase());if(!it){echo('<span class="er">issue desconhecida</span>');return;}dropIssue(it.id,'test');return;}if(a[0]==='sprint'){runSprintGuarded((+a[1]||1)-1);return;}return _dx(a);};
 /* redesenha o quadro aberto quando o workspace muda (ADR-0004, U4j4a — era um subscritor do app.ts) */
-bus.on('workspace:changed',({fromEditor:a})=>{if(!a){const t=services.tabs!.tabOf((window as unknown as { cur: string | null }).cur);if(t&&t.kind==='board'){const top=$('#ebody')!.scrollTop;services.tabs!.show((window as unknown as { cur: string | null }).cur);$('#ebody')!.scrollTop=top;}}});
+bus.on('workspace:changed',({fromEditor:a})=>{if(!a){const t=services.tabs!.tabOf(editorStore.currentTabId);if(t&&t.kind==='board'){const top=$('#ebody')!.scrollTop;services.tabs!.show(editorStore.currentTabId);$('#ebody')!.scrollTop=top;}}});
 
 /* ═══════════ políticas que decoram o runner e o quadro (ADR-0004, U4g3) ═══════════
    Viviam como decorações no app.ts, v5.ts e v6.ts, por esta ordem (de dentro para fora);

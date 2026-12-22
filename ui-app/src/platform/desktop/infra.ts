@@ -23,6 +23,7 @@ import { DESKTOP_MESSAGES } from "./desktop-messages";
 import { echo, echoCmd, newInput } from "../../features/terminal";
 import { k8s, setK8s, devc, setDevc, pDc, RTN, KCTX, needRt, infraDraw, k8sDocs, saveEnv, hydrateEnvs, devcontainerJson, ENVS } from "../../features/infra";
 import { stackState, setStackState, drawStack } from "../../features/stack";
+import { workspaceStore } from "../../app/store/workspace";
 
 const tdk = translator(DESKTOP_MESSAGES);
 /** os erros das amostras de observabilidade na língua da interface (o domínio recebe-os por parâmetro) */
@@ -130,7 +131,7 @@ async function readStack(): Promise<void> {
    argumento (o rtConnect/k8sConnect reais nunca a usaram). */
 const stackDesktop: StackDesktop = {
 dxRun(term, _dxRun) {
-  if (!R.root || !FS[ROOT + "docker-compose.yml"] && !FS[ROOT + "compose.yaml"]) return _dxRun(term);
+  if (!R.root || !workspaceStore.files[workspaceStore.root + "docker-compose.yml"] && !workspaceStore.files[workspaceStore.root + "compose.yaml"]) return _dxRun(term);
   if (!needRt()) return { ok: false };
   flushSave();
   void idle().then(async () => { const code = await runInTerm(`${compose()} up --build -d`, { env: envFor() }); if (code === 0) { await readStack(); setPanelTab("services"); toast(`${stackState() ? stackState()!.length : 0} services up`); } });
@@ -202,7 +203,7 @@ dcAttach(_dcAttach) {
   if (!R.root) return _dcAttach();
   if (!needRt()) return;
   const root = R.root, pdcPath = pDc();
-  if (!FS[pdcPath]) writeFile(pdcPath, devcontainerJson());
+  if (!workspaceStore.files[pdcPath]) writeFile(pdcPath, devcontainerJson());
   flushSave();
   setPanelTab("terminal", true); echoCmd(tdk("dcUpCmd"));
   void idle().then(async () => {

@@ -3,7 +3,7 @@
    assistente da conversa. Antes: primitivos soltos no window, escritos pelo app.ts, pelo
    legacy-bridge do Co-Dev e por onclick inline. */
 import { bus } from "../bus";
-import { ownedGlobal, ownedValue } from "./owned";
+import { ownedValue } from "./owned";
 
 const mode = ownedValue<string>("assist", (next, prev) => bus.emit("agent:mode", { mode: next, prev }));
 const threshold = ownedValue<number>(85, (next, prev) => bus.emit("agent:threshold", { value: next, prev }));
@@ -13,7 +13,7 @@ export type Sampler = (
   o?: { tools?: unknown[]; signal?: AbortSignal | null; onText?: (x: { text: string }) => void; step?: string | null; cache?: boolean; modelTier?: string; modelHint?: string },
 ) => Promise<{ text?: string; [k: string]: unknown }>;
 const sampler = ownedValue<Sampler | null>(null);
-const provider = ownedGlobal<string>("ACTIVE", "claude", (next, prev) => bus.emit("agent:provider", { provider: next, prev }));
+const provider = ownedValue<string>("claude", (next, prev) => bus.emit("agent:provider", { provider: next, prev }));
 const context = ownedValue<boolean>(true, (next) => bus.emit("agent:context", { enabled: next }));
 const persona = ownedValue<string>("lead", (next, prev) => bus.emit("agent:persona", { persona: next, prev }));
 /* cada avaliação começa no valor inicial (ADR-0004, U4j5a): numa reavaliação (o harness dos testes reavalia os módulos

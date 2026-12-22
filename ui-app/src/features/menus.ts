@@ -15,6 +15,7 @@ import { services } from "../app/services";
 import { trText } from "./i18n";
 import { scheduleNativeMenus } from "./native-menus";
 import { MENUS } from "../app/store/commands";
+import { layoutStore } from "../app/store/layout";
 import { translator } from "../app/i18n";
 import { SHELL_MESSAGES, type ShellKey } from "./shell.messages";
 import { menuItemLabel } from "./menu-items.messages";
@@ -52,7 +53,7 @@ function buildMenubar(): void {
     mb.appendChild(b);
   });
   /* macOS: o mesmo conteúdo vai para a barra de menus do sistema (noutros sistemas não faz nada) */
-  scheduleNativeMenus(() => MENUS, runItem, (s) => { const top = menuTitle(s), item = top !== s ? top : menuItemLabel(s); return item !== s ? item : trText(s, (window as unknown as { LOCALE?: string }).LOCALE === "en") || s; });
+  scheduleNativeMenus(() => MENUS, runItem, (s) => { const top = menuTitle(s), item = top !== s ? top : menuItemLabel(s); return item !== s ? item : trText(s, layoutStore.locale === "en") || s; });
 }
 
 /** Corre um item de menu (da barra da janela ou da barra do macOS). */

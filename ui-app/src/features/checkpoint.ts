@@ -21,6 +21,7 @@ import { agentStore } from "../app/store";
 import { CKPT, ask } from "./codev";
 import { gfFinish, stOf } from "./scm";
 import { GIT, STAGED, gitStore } from "../app/store/git";
+import { workspaceStore } from "../app/store/workspace";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(CHECKPOINT_MESSAGES);
 
@@ -28,7 +29,7 @@ let CID = 0;
 
 /** Tira uma fotografia de FS+GIT+BRANCH, identificada por `label`; devolve o id. */
 export function checkpoint(label: string): number {
-  const c = { id: ++CID, label, t: hhmm(), fs: JSON.stringify(FS), git: JSON.stringify(GIT), br: gitStore.branch };
+  const c = { id: ++CID, label, t: hhmm(), fs: JSON.stringify(workspaceStore.files), git: JSON.stringify(GIT), br: gitStore.branch };
   CKPT.unshift(c);
   log("checkpoint", label);
   return c.id;
@@ -38,8 +39,8 @@ export function checkpoint(label: string): number {
 export function restoreCkpt(id: number, silent?: boolean): void {
   const c = CKPT.find((x) => x.id === id);
   if (!c) return;
-  Object.keys(FS).forEach((k) => delete FS[k]);
-  Object.assign(FS, JSON.parse(c.fs));
+  Object.keys(workspaceStore.files).forEach((k) => delete workspaceStore.files[k]);
+  Object.assign(workspaceStore.files, JSON.parse(c.fs));
   Object.assign(GIT, JSON.parse(c.git));
   gitStore.branch = c.br;
   const el = $("#st-branch-l");

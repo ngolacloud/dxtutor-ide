@@ -15,6 +15,7 @@ import { translator } from "../app/i18n";
 import { STACK_MESSAGES } from "./stack.messages";
 import { services } from "../app/services";
 import { gitStore } from "../app/store/git";
+import { workspaceStore } from "../app/store/workspace";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(STACK_MESSAGES);
 
@@ -26,11 +27,11 @@ type StackRow = { name: string; src: string; url: string; state: string };
 let STACK: StackRow[] | null = null;
 export const stackState = (): StackRow[] | null => STACK;
 export const setStackState = (v: StackRow[] | null): void => { STACK = v; };
-function composeServices(){const c=FS[ROOT+'docker-compose.yml'];if(!c)return null;const out: Svc[]=[];let cur: Svc|null=null,on=false,dep=false;c.content.split('\n').forEach(l=>{if(/^services:/.test(l)){on=true;return;}if(/^\S/.test(l)&&!/^services:/.test(l))on=false;if(!on)return;let m;if(/^ {4}\S/.test(l))dep=/^ {4}depends_on:/.test(l);
+function composeServices(){const c=workspaceStore.files[workspaceStore.root+'docker-compose.yml'];if(!c)return null;const out: Svc[]=[];let cur: Svc|null=null,on=false,dep=false;c.content.split('\n').forEach(l=>{if(/^services:/.test(l)){on=true;return;}if(/^\S/.test(l)&&!/^services:/.test(l))on=false;if(!on)return;let m;if(/^ {4}\S/.test(l))dep=/^ {4}depends_on:/.test(l);
     if((m=l.match(/^ {2}([a-z0-9][\w-]*):\s*$/))){cur={name:m[1],deps:[]};out.push(cur);}else if(cur){if((m=l.match(/^ {4}image:\s*(.+)/)))cur.image=m[1];if((m=l.match(/^ {4}build:\s*\.\/(.+)/)))cur.build=m[1];if((m=l.match(/^ {6}- "(\d+):\d+"/)))cur.port=m[1];if((m=l.match(/PathPrefix\(`([^`]+)`\)/)))cur.route=m[1];if(dep&&(m=l.match(/^ {6}(?:- )?([a-z0-9][\w-]*):?\s*$/)))cur.deps.push(m[1]);if(/healthcheck:/.test(l))cur.hc=true;}});return out;}
 const dxRunBase = function(term?: unknown){if(term!==true){services.shell!.setPanelTab('terminal',true);services.terminal!.echoCmd('docker compose up --build -d');}const sv=composeServices();
   if(!sv){services.terminal!.echo(`<span class="er">no configuration file provided: not found</span>\n<span class="dim">docker-compose.yml does not exist on ${esc(gitStore.branch)}. Generate the backlog from the Studio, run the sprints and validate the issues — the merge into develop brings the artefacts.</span>`);services.terminal!.newInput(true);toast(txt("nothingToRun"));return{ok:false,sum:'no compose file'};}
-  const miss=sv.filter(s=>s.build&&!FS[ROOT+s.build+'/Dockerfile']);if(miss.length){services.terminal!.echo(miss.map(s=>`<span class="er">failed to solve: failed to read dockerfile: open ${s.build}/Dockerfile: no such file or directory</span>`).join('\n')+`\n<span class="dim">Validate the pending issues on the board so their branches are merged.</span>`);services.terminal!.newInput(true);return{ok:false,sum:'missing Dockerfile'};}
+  const miss=sv.filter(s=>s.build&&!workspaceStore.files[workspaceStore.root+s.build+'/Dockerfile']);if(miss.length){services.terminal!.echo(miss.map(s=>`<span class="er">failed to solve: failed to read dockerfile: open ${s.build}/Dockerfile: no such file or directory</span>`).join('\n')+`\n<span class="dim">Validate the pending issues on the board so their branches are merged.</span>`);services.terminal!.newInput(true);return{ok:false,sum:'missing Dockerfile'};}
   /* o compose up a sério (build, pull, arranque, portas) só existe na app desktop com a pasta aberta —
      a porta `desktopPorts.stack` faz isso; aqui já não se finge (ADR-0006, R5a) */
   services.terminal!.echo(`<span class="dim">${sv.length} serviço(s) em docker-compose.yml.</span>\n<span class="er">Correr a stack precisa da app desktop com a pasta aberta (docker/podman compose reais).</span>`);services.terminal!.newInput(true);return{ok:false,sum:'needs desktop'};};

@@ -17,6 +17,7 @@ import { currentLocale, translator } from "../app/i18n";
 import { PALETTE_MESSAGES } from "./palette.messages";
 import { services } from "../app/services";
 import { CMD } from "../app/store/commands";
+import { workspaceStore } from "../app/store/workspace";
 import { LS } from "../app/store";
 import { trText } from "./i18n";
 import { arrangeCommands, labelPairs, PALETTE_LIST_MESSAGES, paletteCommands, pushRecent, type PaletteCmd } from "./palette.commands";
@@ -54,7 +55,7 @@ export function palDraw(){const q=($('#pal-in') as HTMLInputElement|null)?.value
   if(PAL){PITEMS=PAL.items?PAL.items.filter(i=>fuzzy(q,i.l)||(!!i.match&&words(q,i.match))):[{l:`${PAL.verb||'Confirmar'}: ${q||'…'}`,run:()=>PAL_TEXT(q)}];}
   else if(q.startsWith('>')){const f=q.slice(1).trim();PITEMS=commandItems(f);}
   else if(q.startsWith(':')){const n=parseInt(q.slice(1))||1;PITEMS=[{l:'Ir para a linha '+n,run:()=>services.editor!.gotoLine(n)}];}
-  else PITEMS=Object.keys(FS).filter(p=>fuzzy(q,services.workspace!.short(p))).sort((a,b)=>(a.split('/').pop()||'').localeCompare(b.split('/').pop()||'')).map(p=>({l:p.split('/').pop()!,d:services.workspace!.short(p),ic:services.explorer!.fIcon(p),run:()=>services.tabs!.openPath(p)}));
+  else PITEMS=Object.keys(workspaceStore.files).filter(p=>fuzzy(q,services.workspace!.short(p))).sort((a,b)=>(a.split('/').pop()||'').localeCompare(b.split('/').pop()||'')).map(p=>({l:p.split('/').pop()!,d:services.workspace!.short(p),ic:services.explorer!.fIcon(p),run:()=>services.tabs!.openPath(p)}));
   palState.idx=Math.min(palState.idx,Math.max(0,PITEMS.length-1));
   $('#pal-list')!.innerHTML=PITEMS.length?PITEMS.map((it,i)=>`${it.sec?`<div class="pal-sec">${esc(it.sec)}</div>`:''}<div class="pi${i===palState.idx?' on':''}" data-i="${i}">${it.ic||''}<span>${it.group?`<i>${esc(it.group)}: </i>`:''}${esc(it.l)}</span>${it.d?`<span class="d">${esc(it.d)}</span>`:''}${it.k?`<span class="key">${it.k}</span>`:''}</div>`).join(''):`<div class="pal-empty">${txt("noResults")}</div>`;
   const on=$('#pal-list .on');const to=palState.idx===0?$('#pal-list')!.firstElementChild:on;if(on&&to&&typeof to.scrollIntoView==='function')to.scrollIntoView({block:'nearest'});}

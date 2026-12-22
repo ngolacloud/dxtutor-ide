@@ -216,10 +216,10 @@ describe("na cadeia real (app desktop com IPC falso)", () => {
         expect(asks).toHaveLength(1);
         expect(asks[0]).toMatchObject({ intent: "explain", send: true });
         expect(asks[0].context[0].label).toBe("api · production");
-        expect(String(w.cur)).not.toMatch(/^obs:/); // a linha (que abre os logs e as métricas) não recebeu o clique
+        expect(String(store().editorStore.currentTabId)).not.toMatch(/^obs:/); // a linha (que abre os logs e as métricas) não recebeu o clique
         /* o mesmo clique na linha abre-os: a verificação de cima vale */
         (document.querySelector('#pane-infra [data-action="infra:observe"][data-on="production|api"]') as HTMLElement).click();
-        expect(w.cur).toBe("obs:production:api");
+        expect(store().editorStore.currentTabId).toBe("obs:production:api");
         (document.querySelector('#pane-infra [data-action="infra:propose"][data-on="slo"]') as HTMLElement).click();
         expect(asks[1]).toMatchObject({ intent: "change", send: false });
       } finally { desktopPorts.infra = prevInfra; }

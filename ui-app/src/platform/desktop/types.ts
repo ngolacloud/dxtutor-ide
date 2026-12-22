@@ -73,7 +73,6 @@ export type DelegateResult = AgentTask;
 
 declare global {
   // Globais lexicais (let/const em boot.js/app.js) que o pair.ts não declara.
-  var ACTIVE: string;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
   var JSZip: unknown;
   // Donas de features/codereview.ts, lidas pelo selftest (passo `codereview`).

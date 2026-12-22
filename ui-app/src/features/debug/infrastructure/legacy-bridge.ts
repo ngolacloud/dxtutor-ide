@@ -3,6 +3,9 @@ import { services } from "../../../app/services";
 import type { PalCfg } from "../../palette";
 import { RP } from "../../../app/store/registry";
 import { LS } from "../../../app/store/storage";
+import { editorStore } from "../../../app/store/editor";
+import { layoutStore } from "../../../app/store/layout";
+import { workspaceStore } from "../../../app/store/workspace";
 /* ═════════ feature `debug` (Run and Debug): legacy bridge (ADR-0002, Fase 1) ═════════
    O ÚNICO ficheiro da feature `debug` autorizado a ler ou escrever `window.*`.
    `features/debug.ts` (e o motor em `application/`, por portas) importa daqui em vez de
@@ -28,8 +31,8 @@ export const breakpoints = (): Set<string> => BPS;
 /* ───── navegação / separador actual / painel / registo de panes ───── */
 export interface EditorTab { path?: string; kind?: string }
 /** O separador actualmente activo (`tabOf(cur)`), ou `null`. */
-export const currentTab = (): EditorTab | null => services.tabs!.tabOf(G.cur) ?? null;
-export const pane = (): string => G.PANE;
+export const currentTab = (): EditorTab | null => services.tabs!.tabOf(editorStore.currentTabId) ?? null;
+export const pane = (): string => layoutStore.pane;
 export const goPane = (p: string): void => services.shell!.goPane(p);
 export const openPath = (p: string, line?: number): void => services.tabs!.openPath(p, line);
 export const paintEd = (p: string): void => services.editor!.paintEd(p);
@@ -40,11 +43,11 @@ export const panes = (): Record<string, () => void> => RP;
 /** A pasta aberta no desktop (null sem pasta e no browser). */
 export const root = (): string | null => (G.DXR && G.DXR.root) || null;
 /** O prefixo das chaves do FS (`ROOT`). */
-export const fsRoot = (): string => G.ROOT;
+export const fsRoot = (): string => workspaceStore.root;
 /** O conteúdo de um ficheiro do FS (null se não existe). */
-export const content = (key: string): string | null => (G.FS && G.FS[key] ? G.FS[key].content : null);
+export const content = (key: string): string | null => (workspaceStore.files && workspaceStore.files[key] ? workspaceStore.files[key].content : null);
 /** As chaves do FS. */
-export const fsKeys = (): string[] => (G.FS ? Object.keys(G.FS) : []);
+export const fsKeys = (): string[] => (workspaceStore.files ? Object.keys(workspaceStore.files) : []);
 /** Corre um comando na pasta aberta (`DXR.exec`: código de saída real e a saída). */
 export const exec = async (cmd: string): Promise<{ ok: boolean; out: string }> => {
   const d = G.DXR;

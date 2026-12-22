@@ -14,6 +14,7 @@ import { codevIssue } from "../../../app/codev-issue";
 import type { Issue, Project } from "../domain/types";
 import { askConfirm, askText } from "../../../app/ask";
 import { services } from "../../../app/services";
+import { workspaceStore } from "../../../app/store/workspace";
 
 const G = window as unknown as {
   DXR?: {
@@ -24,7 +25,6 @@ const G = window as unknown as {
     idle?: () => Promise<unknown>;
     projectCmd?: (kind: "test" | "lint") => { cmd: string } | null;
   };
-  ROOT?: string;
   toast?: (m: string) => void;
 };
 
@@ -90,11 +90,11 @@ export const openTab = (t: { id: string; title: string; kind: string }): void =>
  *  just written is there). */
 export async function openProjectFile(rel: string): Promise<void> {
   await G.DXR?.reloadDisk?.();
-  services.tabs?.openPath((G.ROOT ?? "") + rel);
+  services.tabs?.openPath((workspaceStore.root ?? "") + rel);
 }
 
 /** RF-A05: opens a file of the open folder at a line. */
-export const openAt = (rel: string, line: number): void => services.tabs?.openPath((G.ROOT ?? "") + rel, line);
+export const openAt = (rel: string, line: number): void => services.tabs?.openPath((workspaceStore.root ?? "") + rel, line);
 
 /** Writes what the editor has to disk and waits for the write queue (before a commit). */
 export async function saveEditor(): Promise<void> {
@@ -103,4 +103,4 @@ export async function saveEditor(): Promise<void> {
 }
 
 /** RF-B08: the diff of a file of the open folder (path relative to it), as Source Control opens it. */
-export const openDiff = (rel: string): void => services.diff?.openDiff((G.ROOT ?? "") + rel);
+export const openDiff = (rel: string): void => services.diff?.openDiff((workspaceStore.root ?? "") + rel);

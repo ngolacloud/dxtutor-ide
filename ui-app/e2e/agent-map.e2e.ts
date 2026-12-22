@@ -6,6 +6,7 @@
    conta os agentes a trabalhar, o mapa liga a conversa aos agentes, o detalhe mostra o pedido, as
    ferramentas e os tokens, e o Esc fecha. Os textos aceitam as duas línguas. */
 import { test, expect, type Page } from "@playwright/test";
+import { waitForFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -82,7 +83,7 @@ async function boot(page: Page): Promise<void> {
   await page.addInitScript(fakeBackend);
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("src/lib.rs")));
+  await waitForFile(page, "src/lib.rs");
 }
 
 test("the chip counts the working agents and opens the Agent map", async ({ page }) => {

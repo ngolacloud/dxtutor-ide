@@ -15,7 +15,7 @@ const click = (el: Element) => el.dispatchEvent(new window.MouseEvent("click", {
 const open = (env: string, name: string) => {
   const t = { id: `obs:${env}:${name}`, kind: "observe", env, name };
   vi.spyOn(tabs(), "tabOf").mockReturnValue(t);
-  w.cur = t.id;
+  store().editorStore.currentTabId = t.id;
   vi.spyOn(tabs(), "show").mockImplementation(() => store().VIEW.observe(t, host));
   store().VIEW.observe(t, host);
 };

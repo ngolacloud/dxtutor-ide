@@ -9,6 +9,7 @@ import type { MemoryPort, PickerPort, ProcPort, TerminalPort, WorkspacePort } fr
 import { linkCandidates } from "../../panel/domain/links";
 import { setPanelTab as shellSetPanelTab } from "../../shell";
 import { LS } from "../../../app/store/storage";
+import { workspaceStore } from "../../../app/store/workspace";
 
 interface Term {
   runTask: (line: string, o?: { env?: Record<string, string>; cwd?: string; label?: string; onData?: (data: string) => void }) => Promise<number>;
@@ -22,8 +23,6 @@ interface Globals {
     streamCmd?: (line: string, o: { line: (l: string, err?: boolean) => void; onId?: (id: string) => void }) => Promise<number>;
     killCmd?: (id: string) => Promise<boolean>;
   };
-  FS?: Record<string, unknown>;
-  ROOT?: string;
 }
 const G = window as unknown as Globals;
 
@@ -81,7 +80,7 @@ export const setPanelTab = (pt: string): void => shellSetPanelTab(pt, true);
 
 /** Abre um `ficheiro:linha` do registo: relativo à pasta do comando, depois à raiz; só ficheiros do workspace. */
 export function openLogLink(path: string, line: number | undefined, cwd: string | null): boolean {
-  const root = G.DXR?.root, pre = G.ROOT ?? "", fs = G.FS ?? {};
+  const root = G.DXR?.root, pre = workspaceStore.root ?? "", fs = workspaceStore.files ?? {};
   if (!root) return false;
   const rel = linkCandidates(path, cwd, root, G.DXR?.info?.home ?? null).find((r) => (pre + r) in fs);
   if (!rel) return false;

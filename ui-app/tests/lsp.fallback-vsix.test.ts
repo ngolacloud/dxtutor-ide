@@ -2,7 +2,7 @@
 // que vem com o dxtutor para a mesma linguagem, e a gramática real do Perl (vscode.perl) já não deixa um comentário `#`
 // correr para as linhas seguintes (o tokenizador lê cada linha com o seu `\n` e ancora o `\G`).
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 import { vsixZip } from "./fixtures/vsix";
 
 let w: any;
@@ -27,8 +27,8 @@ async function install(zip: Zip): Promise<void> {
 const row = (n: number) => document.querySelectorAll("#ed-hl .l")[n].innerHTML;
 
 it("uma extensão com a gramática do Python ganha à que vem com o dxtutor", async () => {
-  const KEY = w.ROOT + "src/app.py";
-  w.FS[KEY] = { content: "def main():\n    pass\n", orig: null };
+  const KEY = store().workspaceStore.root + "src/app.py";
+  store().workspaceStore.files[KEY] = { content: "def main():\n    pass\n", orig: null };
   tabs().openPath(KEY);
   await FB.fallbackHighlighter.idle();
   expect(row(0)).toContain('<span class="kw">def</span>'); // a do dxtutor (MagicPython)
@@ -48,8 +48,8 @@ it("uma extensão com a gramática do Python ganha à que vem com o dxtutor", as
 
 it("Perl (gramática real do VSIX): um comentário `#` acaba na sua linha", async () => {
   await install(vsixZip("vscode.perl"));
-  const KEY = w.ROOT + "bin/tool.pl";
-  w.FS[KEY] = { content: "my $x = 1; # set x\nprint $x;\n", orig: null };
+  const KEY = store().workspaceStore.root + "bin/tool.pl";
+  store().workspaceStore.files[KEY] = { content: "my $x = 1; # set x\nprint $x;\n", orig: null };
   tabs().openPath(KEY);
   expect(row(0)).toContain('<span class="cm">');
   expect(row(1)).not.toContain('class="cm"');

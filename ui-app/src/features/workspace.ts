@@ -16,6 +16,7 @@ import { badges, hydrate } from "./shell";
 import { editorStore } from "../app/store";
 import { gitInit, stOf } from "./scm";
 import { STAGED } from "../app/store/git";
+import { layoutStore } from "../app/store/layout";
 
 /** Escreve (ou cria) o ficheiro `p`; um ficheiro novo abre as pastas até ele na árvore. */
 function writeFile(p: string, content: string): void {
@@ -44,13 +45,8 @@ function resetWorkspace(): void {
 
 
 /* ───── o refresh global (ADR-0004, U4j5a — era do app.ts) ─────
-   Lêem o resto do IDE pela fachada `RW` (o window), no acto — as mesmas funções publicadas que o app.ts
-   resolvia por nome livre. */
+   O resto do IDE lê-se no acto: os stores por import e as funções pelo registo dos serviços. */
 interface RefreshTab { id: string; kind: string; path?: string }
-const RW = window as unknown as {
-  PANE: string;
-  drawTabs: () => void;
-};
 let SIG='';
 /** O sinal global «o workspace mudou»: redesenha o explorador (se a árvore mudou), os problemas, os contadores, o
  *  painel lateral activo e o editor, e emite `workspace:changed` no bus. Era do app.ts (ADR-0004, U4j5a); como lá,
@@ -58,7 +54,7 @@ let SIG='';
 function refresh(fromEd?: boolean, force?: boolean): void {const FS=workspaceStore.files,TB=editorStore.tabs as RefreshTab[];const sig=Object.keys(FS).map(p=>p+stOf(p)).join('|');
   TB.filter(t=>t.kind==='file'&&!FS[t.path as string]).forEach(t=>{TB.splice(TB.indexOf(t),1);if(editorStore.currentTabId===t.id)editorStore.currentTabId=null;});
   if(sig!==SIG||force){SIG=sig;services.explorer!.syncTree();services.explorer!.buildExplorer();}
-  services.diagnostics!.drawProblems();badges();if(RP[RW.PANE]&&RW.PANE!=='search')RP[RW.PANE]();hydrate();
+  services.diagnostics!.drawProblems();badges();if(RP[layoutStore.pane]&&layoutStore.pane!=='search')RP[layoutStore.pane]();hydrate();
   if(!fromEd){const t=services.tabs!.tabOf(editorStore.currentTabId);if(!t)services.tabs!.show(TB.length?TB[TB.length-1].id:null);else if(t.kind==='file'){const ta=$('#ed-ta') as HTMLTextAreaElement|null,top=$('#ebody')!.scrollTop;if(ta&&ta.value!==FS[t.path as string].content){ta.value=FS[t.path as string].content;}if(ta){services.editor!.paintEd(t.path as string);$('#ebody')!.scrollTop=top;}drawTabs();}else if(t.kind==='diff'||t.kind==='manager'){const top=$('#ebody')!.scrollTop;services.tabs!.show(editorStore.currentTabId);$('#ebody')!.scrollTop=top;}else drawTabs();}
   else if(services.tabs!.tabOf(editorStore.currentTabId)&&services.tabs!.tabOf(editorStore.currentTabId)!.kind==='file')services.editor!.paintEd(services.tabs!.tabOf(editorStore.currentTabId)!.path as string);services.explorer!.drawOutline();
   /* U3c (ADR-0004): o fim do refresh é o sinal «o workspace mudou» — quem reagia

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* Code review (ADR-0006, R2e2): no desktop com pasta, a tab junta às regras locais os
  * analisadores reais do projecto (`review_code`, IPC falso aqui). No browser nada muda. */
@@ -40,7 +40,7 @@ beforeEach(async () => {
   w = await bootApp();
   CRM = await import("../src/features/codereview");
   calls = [];
-  LX = w.ROOT + "crates/lexer/src/lib.rs";
+  LX = store().workspaceStore.root + "crates/lexer/src/lib.rs";
 });
 afterEach(() => {
   delete w.__TAURI__;

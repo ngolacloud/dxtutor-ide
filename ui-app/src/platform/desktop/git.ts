@@ -25,6 +25,7 @@ const failureText = (e: unknown): string => {
 };
 import { services } from "../../app/services";
 import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
+import { workspaceStore } from "../../app/store/workspace";
 
 export function installGit(ctx: DesktopContext): void {
 const { R, gitc, enqueue, isReal, relOf, say } = ctx;
@@ -65,7 +66,7 @@ async function syncGit(): Promise<void> {
   const tg: Record<string, string> = {};
   G.tags.forEach(({ name, sha }) => { const h = s(sha); if (c[h]) tg[h] = name; });
   const tree: Record<string, string> = {};
-  Object.keys(FS).forEach(k => { if (isReal(k) && FS[k].orig != null) tree[k] = FS[k].orig!; });
+  Object.keys(workspaceStore.files).forEach(k => { if (isReal(k) && workspaceStore.files[k].orig != null) tree[k] = workspaceStore.files[k].orig!; });
   const trees: Record<string, Record<string, string>> = {};
   Object.keys(refs).forEach(n => trees[n] = n === head ? tree : (GIT.trees[n] || {}));
   Object.assign(GIT, { c, order, refs, tags: tg, trees, base: {} });
@@ -94,7 +95,7 @@ R.gitInit = () => enqueue(async () => { flushSave(); await gitRun("init", () => 
 async function keepAfterRefusal(staged: string[], message: string): Promise<void> {
   if (message && !commitMsg().trim()) setCommitMsg(message);
   await markChanged();
-  staged.filter(p => FS[p] && stOf(p)).forEach(p => STAGED.add(p));
+  staged.filter(p => workspaceStore.files[p] && stOf(p)).forEach(p => STAGED.add(p));
 }
 function realMerge(src: string, author?: string): CommitNode {
   const dst = gitStore.branch, m = `Merge ${src} into ${dst}`;
@@ -120,7 +121,7 @@ commit(msg, author, _commit) {
   if (!R.git) return _commit(msg, author);
   const m = (msg || commitMsg() || "").trim();
   const fileStaged = STAGED.size > 0;
-  const list = (fileStaged ? [...STAGED] : changes()).filter(p => FS[p] && stOf(p));
+  const list = (fileStaged ? [...STAGED] : changes()).filter(p => workspaceStore.files[p] && stOf(p));
   const staged = [...STAGED];
   const r = _commit(msg, author);
   if (!r) return r;

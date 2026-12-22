@@ -115,7 +115,7 @@ describe("o pane real (ADR-0006, R6b)", () => {
   it("no desktop, a pesquisa vai ao Open VSX (com debounce) e mostra os resultados com os números reais", async () => {
     const calls: string[] = [];
     w.__TAURI__ = { core: { invoke: async (cmd: string, a: any) => { calls.push(cmd + ":" + a.query); return [{ id: "golang.go", name: "Go", publisher: "golang", description: "Rich Go language support", version: "0.1.0", downloads: 1234567, verified: true }]; } } };
-    w.PANE = "ext";
+    store().layoutStore.pane = "ext";
     X.renderExtPane();
     const qi = document.getElementById("ex-q") as HTMLInputElement;
     qi.value = "go"; qi.oninput!(new Event("input"));
@@ -147,18 +147,18 @@ describe("o pane real (ADR-0006, R6b)", () => {
      sempre). Aqui a única linha indentada usa um tab — o estilo do ficheiro —, por isso fica; num ficheiro de espaços,
      o tab passa a espaços. O resto (espaços finais, a última linha) é como antes. */
   it("formatDoc (Format Document do dxtutor) apara espaços finais, re-indenta no estilo do ficheiro e a última linha", () => {
-    w.FS["scratch.ts"] = { content: "const a=1   \n\tb\n\n\n" };
+    store().workspaceStore.files["scratch.ts"] = { content: "const a=1   \n\tb\n\n\n" };
     tabs().openTab({ id: "f:scratch.ts", path: "scratch.ts", kind: "file", title: "scratch.ts" }, false);
-    (window as any).cur = "f:scratch.ts";
+    store().editorStore.currentTabId = "f:scratch.ts";
     X.formatDoc();
-    expect(w.FS["scratch.ts"].content).toBe("const a=1\n\tb\n");
-    w.FS["scratch.ts"].content = "if (x) {\n    a();\n    c();\n\tb();\n}";
+    expect(store().workspaceStore.files["scratch.ts"].content).toBe("const a=1\n\tb\n");
+    store().workspaceStore.files["scratch.ts"].content = "if (x) {\n    a();\n    c();\n\tb();\n}";
     X.formatDoc();
-    expect(w.FS["scratch.ts"].content).toBe("if (x) {\n    a();\n    c();\n    b();\n}\n");
+    expect(store().workspaceStore.files["scratch.ts"].content).toBe("if (x) {\n    a();\n    c();\n    b();\n}\n");
   });
 
   it("formatDoc sem ficheiro aberto não altera nada nem rebenta (guarda)", () => {
-    (window as any).cur = null;
+    store().editorStore.currentTabId = null;
     expect(() => X.formatDoc()).not.toThrow();
   });
 });

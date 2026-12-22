@@ -37,13 +37,15 @@ import { fallbackHighlighter, fallbackCopy } from "./lsp/fallback";
 import { autoEditKey } from "./editing/ui/keys";
 import { applyDrawnStyles } from "../app/drawn-styles";
 import { GIT } from "../app/store/git";
+import { editorStore } from "../app/store/editor";
+import { workspaceStore } from "../app/store/workspace";
 
 /* ───── overlay (RF-CODEV-STREAM §8): live Co-Dev hunks drawn over the file ─────
    With an overlay view, the textarea shows the view's text (the file plus the proposed
    lines) and each edit goes back to the real file through the overlay; an edit on the
    proposed lines is refused. Without one, nothing changes. */
 const VIEWS = new Map<string, OverlayView | null>();
-function syncView(p: string): string { const f = FS[p], ov = editorOverlay.get(), v = ov ? ov.view(p, f.content) : null; VIEWS.set(p, v); return v ? v.text : f.content; }
+function syncView(p: string): string { const f = workspaceStore.files[p], ov = editorOverlay.get(), v = ov ? ov.view(p, f.content) : null; VIEWS.set(p, v); return v ? v.text : f.content; }
 /** Replaces the textarea text keeping the caret where it was relative to the unchanged text. */
 function setKeepingCaret(ta: HTMLTextAreaElement, next: string): void {
   const prev = ta.value; if (prev === next) return;
@@ -52,9 +54,9 @@ function setKeepingCaret(ta: HTMLTextAreaElement, next: string): void {
 }
 /* the Learning Track's exercise uses the same textarea: it asks for the text and maps its edits through here */
 editorOverlay.onTextView({
-  text: (p) => (FS[p] ? syncView(p) : ''),
+  text: (p) => (workspaceStore.files[p] ? syncView(p) : ''),
   edit: (p, ta) => {
-    const f = FS[p], v = VIEWS.get(p), ov = editorOverlay.get();
+    const f = workspaceStore.files[p], v = VIEWS.get(p), ov = editorOverlay.get();
     if (!f) return null;
     if (!v || !ov) return ta.value;
     const real = ov.edit(p, v, ta.value, f.content);
@@ -62,7 +64,7 @@ editorOverlay.onTextView({
     f.content = real; setKeepingCaret(ta, syncView(p)); return real;
   },
 });
-editorOverlay.onRepaint((p) => { const ta = $('#ed-ta') as HTMLTextAreaElement | null; if (!ta || ta.dataset.path !== p || !FS[p]) return; setKeepingCaret(ta, syncView(p)); paintEdFull(p); });
+editorOverlay.onRepaint((p) => { const ta = $('#ed-ta') as HTMLTextAreaElement | null; if (!ta || ta.dataset.path !== p || !workspaceStore.files[p]) return; setKeepingCaret(ta, syncView(p)); paintEdFull(p); });
 
 /* ───── anular e refazer (2026-12-01): o histórico de cada ficheiro (app/edit-history.ts) ─────
    O texto do FICHEIRO é o que se guarda (com uma proposta do Co-Dev à vista, a textarea mostra outro). Cada `input`
@@ -73,8 +75,8 @@ let selBefore: Sel | null = null;
 /** anula (ou refaz) o último passo do ficheiro aberto; false se não havia nada */
 function undoRedo(redo: boolean): boolean {
   const ta = $('#ed-ta') as (HTMLTextAreaElement & { _t?: ReturnType<typeof setTimeout> }) | null, p = ta?.dataset.path;
-  if (!ta || !p || !FS[p]) return false;
-  const f = FS[p], r = redo ? editHistory.redo(p, f.content) : editHistory.undo(p, f.content);
+  if (!ta || !p || !workspaceStore.files[p]) return false;
+  const f = workspaceStore.files[p], r = redo ? editHistory.redo(p, f.content) : editHistory.undo(p, f.content);
   if (!r) { toast(redo ? 'Nada para refazer' : 'Nada para anular'); return false; }
   f.content = r.text; ta.value = syncView(p);
   /* com uma proposta à vista as posições do ficheiro não são as da textarea: o cursor fica onde estava */
@@ -90,7 +92,7 @@ function revealCaret(ta: HTMLTextAreaElement): void {
 }
 
 /* ───── corpo do renderer da tab `file` (era VIEW.file no monólito) ───── */
-function renderFileView(t:{path:string},host:HTMLElement){const f=FS[t.path];host.innerHTML=`<div class="ed"><div class="ed-gut" id="ed-gut"></div><div class="ed-wrap"><div class="ed-hl" id="ed-hl"></div><textarea id="ed-ta" class="ed-ta" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea></div></div>`;
+function renderFileView(t:{path:string},host:HTMLElement){const f=workspaceStore.files[t.path];host.innerHTML=`<div class="ed"><div class="ed-gut" id="ed-gut"></div><div class="ed-wrap"><div class="ed-hl" id="ed-hl"></div><textarea id="ed-ta" class="ed-ta" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea></div></div>`;
   const ta=$('#ed-ta') as (HTMLTextAreaElement & { _t?: ReturnType<typeof setTimeout> })|null;if(!ta)return;ta.dataset.path=t.path;ta.value=syncView(t.path);editHistory.observe(t.path,f.content);paintEd(t.path);
   ta.addEventListener('beforeinput',()=>{selBefore=[ta.selectionStart,ta.selectionEnd];});
   ta.oninput=()=>{codevUndo.forget(t.path);const v=VIEWS.get(t.path),ov=editorOverlay.get();
@@ -184,7 +186,7 @@ function keptRows(prev:{path:string;lines:string[];drawn:Uint8Array}|undefined,p
   return drawn;}
 /* o scroll do editor: quando uma linha à vista ainda está vazia, as da janela nova que faltam ganham o conteúdo */
 document.addEventListener('scroll',e=>{const sc=e.target as HTMLElement|null;if(!sc||sc.id!=='ebody')return;const hl=$('#ed-hl') as HTMLElement|null,gut=$('#ed-gut') as HTMLElement|null,ta=$('#ed-ta') as HTMLTextAreaElement|null;
-  const p=ta?.dataset.path,d=hl&&DRAWN.get(hl);if(!hl||!gut||!p||!d||!FS[p]||p!==lastPainted||d.drawn.length!==hl.children.length)return;
+  const p=ta?.dataset.path,d=hl&&DRAWN.get(hl);if(!hl||!gut||!p||!d||!workspaceStore.files[p]||p!==lastPainted||d.drawn.length!==hl.children.length)return;
   const seen=drawRange(hl,d.drawn.length,0);let miss=false;for(let i=seen.from;i<seen.to;i++)if(!d.drawn[i]){miss=true;break;}
   /* uma margem mais curta do que a da pintura: um salto para longe desenha ~70 linhas, não ~180 */
   const{from,to}=drawRange(hl,d.drawn.length,SCROLL_BUF);
@@ -198,8 +200,8 @@ document.addEventListener('scroll',e=>{const sc=e.target as HTMLElement|null;if(
   fill(gut,gr,d.gRow);fill(hl,hr,d.hRow);},{capture:true,passive:true});
 /** o último ficheiro pintado: quando a gramática do dxtutor (ou o resto de um ficheiro grande) fica pronta, é ele que se repinta */
 let lastPainted:string|null=null;
-const repaintLater=(p:string)=>()=>{if(lastPainted===p&&FS[p]&&$('#ed-hl'))paintEdFull(p);};
-function paintEd(p:string){lastPainted=p;editHistory.observe(p,FS[p].content);const f=FS[p],v=VIEWS.get(p)??null,text=v?v.text:f.content,lines=text.split('\n'),dgReal:Record<number,string>={},ext=services.workspace!.extOf(p);services.diagnostics!.diagnostics().forEach(d=>{if(d.p===p&&dgReal[d.line]!=='e')dgReal[d.line]=d.sev;});
+const repaintLater=(p:string)=>()=>{if(lastPainted===p&&workspaceStore.files[p]&&$('#ed-hl'))paintEdFull(p);};
+function paintEd(p:string){lastPainted=p;editHistory.observe(p,workspaceStore.files[p].content);const f=workspaceStore.files[p],v=VIEWS.get(p)??null,text=v?v.text:f.content,lines=text.split('\n'),dgReal:Record<number,string>={},ext=services.workspace!.extOf(p);services.diagnostics!.diagnostics().forEach(d=>{if(d.p===p&&dgReal[d.line]!=='e')dgReal[d.line]=d.sev;});
   /* with an overlay, diagnostics follow the real line numbers; proposed lines have none */
   const dg:Record<number,string>={};lines.forEach((_,i)=>{const r=v?v.lines[i]?.real:i+1;if(r&&dgReal[r])dg[i+1]=dgReal[r];});
   const num=(i:number)=>{if(!v)return String(i+1);const m=v.lines[i];return m&&m.kind==='new'?'+':m&&m.real?String(m.real):'';};
@@ -228,7 +230,7 @@ function paintEd(p:string){lastPainted=p;editHistory.observe(p,FS[p].content);co
 export function gotoLine(n:number){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta)return;const ls=ta.value.split('\n');n=Math.max(1,Math.min(ls.length,n|0));let o=0;for(let i=0;i<n-1;i++)o+=ls[i].length+1;ta.focus({preventScroll:true});ta.setSelectionRange(o,o+ls[n-1].length);$('#ebody')!.scrollTop=Math.max(0,(n-1)*22-90);stPos();}
 export function stPos(){const ta=$('#ed-ta') as HTMLTextAreaElement|null,el=$('#st-pos');if(!el)return;if(!ta){el.textContent='';return;}const b=ta.value.slice(0,ta.selectionStart).split('\n');el.textContent=`Ln ${b.length}, Col ${b[b.length-1].length+1}`;annotateLine();}
 /* o nome da linguagem vem do registo de linguagens (pelo nome do ficheiro, a extensão ou o shebang) */
-function stLang(){const t=services.tabs!.tabOf(cur);$('#st-lang')!.textContent=t&&t.path?(languageFor(t.path,FS[t.path]?.content)?.name||'Texto'):'';stPos();}
+function stLang(){const t=services.tabs!.tabOf(editorStore.currentTabId);$('#st-lang')!.textContent=t&&t.path?(languageFor(t.path,workspaceStore.files[t.path]?.content)?.name||'Texto'):'';stPos();}
 export function edCmd(c:string){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta){toast('Abre um ficheiro primeiro');return;}ta.focus();if(c==='selectAll')ta.select();else if(c==='line'){const b=ta.value.slice(0,ta.selectionStart).split('\n').length;gotoLine(b);}else if(c==='undo'||c==='redo')undoRedo(c==='redo');else{document.execCommand(c);ta.oninput?.(new InputEvent('input'));}}
 export function selText(){const ta=$('#ed-ta') as HTMLTextAreaElement|null;return ta?ta.value.slice(ta.selectionStart,ta.selectionEnd):'';}
 
@@ -287,11 +289,11 @@ function drawLens(p: string, lines: readonly string[]): void {
 }
 lineLens.onRedraw(() => {
   const hl = $('#ed-hl'), p = ($('#ed-ta') as HTMLTextAreaElement | null)?.dataset.path;
-  if (!hl || !p || !FS[p] || p !== lastPainted) return;
+  if (!hl || !p || !workspaceStore.files[p] || p !== lastPainted) return;
   hl.querySelectorAll('.us-inline').forEach((x) => x.remove());
-  drawLens(p, FS[p].content.split('\n'));
+  drawLens(p, workspaceStore.files[p].content.split('\n'));
 });
-function blame(): void{const el=$('#st-blame'),t=services.tabs!.tabOf(cur);if(!el)return;if(!t||!t.path||t.kind!=='file'){el.textContent='';return;}const la=lineAnnotation.get();if(la){const ta=$('#ed-ta') as HTMLTextAreaElement|null,ln=ta&&ta.dataset.path===t.path?ta.value.slice(0,ta.selectionStart).split('\n').length:1,st=la.status(t.path,ln);if(st){el.textContent=st.text;el.title=st.title;el.onclick=st.open;return;}}const h=GIT.order.find(x=>GIT.c[x]&&GIT.c[x].files.includes(t.path!)),c=h?GIT.c[h]:null;if(!c){/* nenhum commit do espelho toca o ficheiro (o syncGit dá files:[]; sem repo não há commits): só o estado local — ADR-0006, R1d */el.textContent=stOf(t.path)?'Tu · alterações por commitar':'';el.onclick=null;return;}el.textContent=stOf(t.path)?'Tu · alterações por commitar':`${authorOf(c.a).n}, ${rel(c.t)} · ${c.m.slice(0,38)}`;el.onclick=()=>openGraph(c.h);}
+function blame(): void{const el=$('#st-blame'),t=services.tabs!.tabOf(editorStore.currentTabId);if(!el)return;if(!t||!t.path||t.kind!=='file'){el.textContent='';return;}const la=lineAnnotation.get();if(la){const ta=$('#ed-ta') as HTMLTextAreaElement|null,ln=ta&&ta.dataset.path===t.path?ta.value.slice(0,ta.selectionStart).split('\n').length:1,st=la.status(t.path,ln);if(st){el.textContent=st.text;el.title=st.title;el.onclick=st.open;return;}}const h=GIT.order.find(x=>GIT.c[x]&&GIT.c[x].files.includes(t.path!)),c=h?GIT.c[h]:null;if(!c){/* nenhum commit do espelho toca o ficheiro (o syncGit dá files:[]; sem repo não há commits): só o estado local — ADR-0006, R1d */el.textContent=stOf(t.path)?'Tu · alterações por commitar':'';el.onclick=null;return;}el.textContent=stOf(t.path)?'Tu · alterações por commitar':`${authorOf(c.a).n}, ${rel(c.t)} · ${c.m.slice(0,38)}`;el.onclick=()=>openGraph(c.h);}
 function stLangWithBlame(): void { stLang(); blame(); }
 /* e corre a cada mudança do workspace (era o fim do subscritor do app.ts) */
 bus.on('workspace:changed',()=>{blame();});

@@ -123,7 +123,7 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
      o agente escreve → commit do que mudou → testes do projecto → validação funcional. */
   it("delegate: com agente, cria o ramo, o agente implementa, commita e passa nos testes do projecto → func", async () => {
     const it = BMod.mkIssue({ title: "Lista de encomendas", agent: "be", sprint: 0, stage: "todo" });
-    const story = vi.fn(async () => { workspaceApi().writeFile(w.ROOT + "src/orders.rs", "pub fn list() {}\n"); });
+    const story = vi.fn(async () => { workspaceApi().writeFile(store().workspaceStore.root + "src/orders.rs", "pub fn list() {}\n"); });
     vi.spyOn(services.codev!, "agentAvailable").mockReturnValue(true);
     vi.spyOn(services.codev!, "agentStory").mockImplementation(story as never);
     w.DXR = { root: "/proj", git: true, projectCmd: (k: string) => (k === "test" ? { cmd: "cargo test" } : null), exec: vi.fn(async () => ({ ok: true })) };
@@ -134,7 +134,7 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
       expect(story).toHaveBeenCalledWith({ id: it.id, title: "Lista de encomendas", type: "feature", pts: it.pts, note: "" });
       expect(it.branch).toMatch(/^feature\/dx-\d+-lista-de-encomendas/);
       expect(gitState().GIT.c[gitState().GIT.order[0]].m).toBe(`feat: Lista de encomendas (${it.id})`);
-      expect(gitState().GIT.c[gitState().GIT.order[0]].files).toEqual([w.ROOT + "src/orders.rs"]);
+      expect(gitState().GIT.c[gitState().GIT.order[0]].files).toEqual([store().workspaceStore.root + "src/orders.rs"]);
       expect(w.DXR.exec).toHaveBeenCalledWith("cargo test");
       expect(gitState().gitStore.branch).toBe("develop"); // volta a develop no fim
     } finally { vi.restoreAllMocks(); delete w.DXR; }

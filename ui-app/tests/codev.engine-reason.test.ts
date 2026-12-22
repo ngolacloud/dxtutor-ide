@@ -90,7 +90,7 @@ describe("engine reason: na app, no browser", () => {
   beforeEach(async () => {
     vi.useFakeTimers();
     w = await bootApp();
-    w.ACTIVE = "claude";
+    store().agentStore.provider = "claude";
     (await import("../src/app/store")).agentStore.providers.claude.on = true;
     store().agentStore.sampler = vi.fn(async () => ({ text: "resposta" }));
   });

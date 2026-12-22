@@ -30,8 +30,9 @@ import {
   type ComposerHost,
 } from "../src/features/codev/ui/composer";
 import { composerText } from "../src/features/codev/ui/composer-messages";
+import { layoutStore } from "../src/app/store/layout";
 
-const setLocale = (l: string) => ((window as unknown as { LOCALE?: string }).LOCALE = l);
+const setLocale = (l: string) => (layoutStore.locale = l);
 
 /* ───── domínio ───── */
 

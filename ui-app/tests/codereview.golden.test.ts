@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden } from "./harness";
+import { bootApp, golden, store } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature Explain · Code-Review ·
  * Under-the-Hood) para `ui-app/src/features/codereview.ts`, via o harness que
@@ -100,7 +100,7 @@ const COMPOSE = `services:
 
 /** Injecta um ficheiro determinista no FS semeado. */
 function put(path: string, content: string): void {
-  w.FS[path] = { content, orig: content };
+  store().workspaceStore.files[path] = { content, orig: content };
 }
 
 beforeEach(async () => {

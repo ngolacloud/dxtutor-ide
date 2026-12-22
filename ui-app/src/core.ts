@@ -3,10 +3,7 @@
    v5/v6/v7 (window-globals + @ts-nocheck), este módulo é tipado a sério (strict, SEM
    @ts-nocheck) e expõe a superfície partilhada com import/export reais:
 
-     • `S` — estado partilhado como OBJECTO tipado. As propriedades são getters/setters
-       sobre `window`, a MESMA fonte única que o monólito lê/escreve pelos nomes livres
-       (MODE/THRESH/cur/PANE → globalThis.*). Primitivos reatribuídos NÃO aliasam entre
-       módulos (`export let x` dá cópias); um objecto com acessores sobre `window` alia.
+     • `S` — o modo e o limiar do agente, por acessores sobre o `agentStore` (os donos do estado são os `app/store`).
      • helpers puros (`esc`,`$`,`$$`) — implementados aqui, para as features os importarem.
      • helpers acoplados ao monólito (`svg`,`show`,`log`,`toast`,`writeFile`,`rerender`)
        — fachada tipada sobre `window` enquanto o corpo vive no monólito (shim transitório).
@@ -18,7 +15,7 @@
 /** Um commit na timeline «O que mudou e porquê» (feature `changelog`). Espelha o
  *  DTO real `tutor_eval::git::GitCommit` do backend — a fonte simulada (GIT.c) é
  *  mapeada para esta mesma forma, para a vista não distinguir real de simulado. */
-import { agentStore, editorStore, layoutStore } from "./app/store";
+import { agentStore } from "./app/store";
 import { services } from "./app/services";
 
 export interface ClCommit {
@@ -33,16 +30,12 @@ export interface ClCommit {
 
 declare global {
   interface Window {
-    /* estado partilhado (fonte única; o monólito lê/escreve pelos nomes livres) */
-    cur: string | null;
-    PANE: string;
     /* helpers cujo corpo ainda vive no monólito (fachada tipada) */
     svg: (name: string, cls?: string) => string;
     toast: (m: string) => void;
     /* feature `search`: sistema de ficheiros virtual + ícone/refresh (dono = monólito),
        leaves migrados (resolvidos por nome livre: `onclick="replaceAll()"` e o comando
        Todo Tree em v6.ts chamam `doSearch`) + delegação do pane. */
-    FS: Record<string, { content: string; orig: string | null }>;
     /* feature `debug`: os breakpoints (`BPS`, window-backed) e o pane (RP.debug →
        window.renderDebugPane). A sessão simulada (`DBG`) e os lançadores saíram (ADR-0006, R1c2). */
     /* feature `scm` (migrada de app.ts): Source Control + grafo/gitflow resumidos.
@@ -99,12 +92,9 @@ export const provState = (k: string): string => services.codev!.provState(k);
 export interface SharedState {
   MODE: string;
   THRESH: number;
-  cur: string | null;
-  PANE: string;
 }
 
-/** Estado partilhado tipado. Acessores sobre `window` → alia com os nomes livres do
- *  monólito (MODE/THRESH/cur/PANE). Converter `export let` soltos não aliasaria. */
+/** Estado partilhado tipado: o modo e o limiar do agente (o separador e o painel lêem-se nos stores — U7p26b). */
 export const S: SharedState = {
   /* U3 (ADR-0004): os donos destes valores são os stores de app/store — o S fica como
      fachada de compatibilidade para os legacy-bridges das features. */
@@ -119,18 +109,6 @@ export const S: SharedState = {
   },
   set THRESH(v) {
     agentStore.threshold = v;
-  },
-  get cur() {
-    return editorStore.currentTabId;
-  },
-  set cur(v) {
-    editorStore.currentTabId = v;
-  },
-  get PANE() {
-    return layoutStore.pane;
-  },
-  set PANE(v) {
-    layoutStore.pane = v;
   },
 };
 

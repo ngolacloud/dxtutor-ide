@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 /* ADR-0006, R5b: o dev container e o escalar/apagar no cluster deixam de ser simulados. No browser,
  * o «attach» só escreve o devcontainer.json (sem um DEVC inventado) e o scale/delete dizem que
@@ -9,7 +9,7 @@ import { bootApp } from "./harness";
 let w: any;
 let INF: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da infra da cadeia do bootApp (U7p2)
 let desktopPorts: Record<string, unknown>; // a MESMA instância que a app usa (o harness reimporta a cadeia)
-const P_DC = () => w.ROOT + ".devcontainer/devcontainer.json";
+const P_DC = () => store().workspaceStore.root + ".devcontainer/devcontainer.json";
 
 beforeEach(async () => {
   w = await bootApp();
@@ -25,19 +25,19 @@ afterEach(() => {
 
 describe("no browser", () => {
   it("attach escreve o devcontainer.json do projecto e não finge um contentor a correr", () => {
-    delete w.FS[P_DC()];
+    delete store().workspaceStore.files[P_DC()];
     const toast = vi.spyOn(w, "toast");
     INF.dcAttach();
-    expect(w.FS[P_DC()]?.content).toMatch(/"name"/);
+    expect(store().workspaceStore.files[P_DC()]?.content).toMatch(/"name"/);
     expect(INF.devc() == null).toBe(true);
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/precisa da app desktop/));
   });
 
   it("attach sem runtime ligado não escreve nada", () => {
     INF.ENVS.rtOn = false;
-    delete w.FS[P_DC()];
+    delete store().workspaceStore.files[P_DC()];
     INF.dcAttach();
-    expect(w.FS[P_DC()]).toBeUndefined();
+    expect(store().workspaceStore.files[P_DC()]).toBeUndefined();
   });
 
   it("detach limpa o DEVC", () => {

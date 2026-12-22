@@ -45,6 +45,8 @@ import { MODES, DECS, card, focusAgent, handlePrompt, user, updateAgentUI } from
 import { GIT } from "../app/store/git";
 import { save as saveConfig } from "../app/store/config";
 import { LS } from "../app/store/storage";
+import { workspaceStore } from "../app/store/workspace";
+import { editorStore } from "../app/store/editor";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const msg = translator({ en: { ...TEAM_MESSAGES.en, ...TEAM_NEW_MESSAGES.en }, ptAO: { ...TEAM_MESSAGES.ptAO, ...TEAM_NEW_MESSAGES.ptAO } });
 const notice = translator(TEAM_NOTICE_MESSAGES);
@@ -86,22 +88,22 @@ export const agentSys=()=>{const a=AGENTS[agentStore.persona];return `\nÉs o as
 function applyProjectTeam(): void {
   const dxr = (window as unknown as { DXR?: { root?: string | null; projectCmd?: (k: string) => { cmd: string } | null } }).DXR;
   if (!dxr || !dxr.root) return;
-  const files = Object.keys(FS).filter((k) => k.startsWith(ROOT)).map((k) => k.slice(ROOT.length));
+  const files = Object.keys(workspaceStore.files).filter((k) => k.startsWith(workspaceStore.root)).map((k) => k.slice(workspaceStore.root.length));
   const pc = (k: string) => (dxr.projectCmd ? dxr.projectCmd(k)?.cmd ?? null : null);
   const D = deriveScopes(files, pc('test'), pc('lint'));
-  const tj = FS[ROOT + '.dxtutor/team.json'] ? parseTeamJson(FS[ROOT + '.dxtutor/team.json'].content) : null;
+  const tj = workspaceStore.files[workspaceStore.root + '.dxtutor/team.json'] ? parseTeamJson(workspaceStore.files[workspaceStore.root + '.dxtutor/team.json'].content) : null;
   Object.keys(AGENTS).forEach((k) => {
     const a = AGENTS[k], d = D[k], o = (tj && tj[k]) || {};
     if (d) { a.paths = d.paths; a.cmds = d.cmds; }
     if (o.paths) a.paths = o.paths; if (o.cmds) a.cmds = o.cmds; if (o.max != null) a.max = o.max; if (o.model) a.model = o.model;
   });
   Object.keys(AGENTS).forEach((k) => { AG0[k] = scopeOf(AGENTS[k]); });
-  if (FS[ROOT + '.dxtutor/team.json'] && !tj) log('team', mdk('teamJsonInvalid'));
+  if (workspaceStore.files[workspaceStore.root + '.dxtutor/team.json'] && !tj) log('team', mdk('teamJsonInvalid'));
   try { agentPill(); services.tabs!.rerender('team'); } catch { /* ainda sem UI */ }
 }
 document.addEventListener('dx:workspace', () => applyProjectTeam());
 /** Grava a equipa: com pasta aberta, no projecto (`.dxtutor/team.json`, versionável); sem pasta, no LS. */
-export function saveTeam(){const dxr=(window as unknown as {DXR?:{root?:string|null}}).DXR;if(dxr&&dxr.root){services.workspace!.writeFile(ROOT+'.dxtutor/team.json',teamJsonKeeping(AGENTS,FS[ROOT+'.dxtutor/team.json']?.content));return;}LS.set('team3',Object.fromEntries(Object.entries(AGENTS).map(([k,a])=>[k,{paths:a.paths,cmds:a.cmds,model:a.model,max:a.max}])));}
+export function saveTeam(){const dxr=(window as unknown as {DXR?:{root?:string|null}}).DXR;if(dxr&&dxr.root){services.workspace!.writeFile(workspaceStore.root+'.dxtutor/team.json',teamJsonKeeping(AGENTS,workspaceStore.files[workspaceStore.root+'.dxtutor/team.json']?.content));return;}LS.set('team3',Object.fromEntries(Object.entries(AGENTS).map(([k,a])=>[k,{paths:a.paths,cmds:a.cmds,model:a.model,max:a.max}])));}
 export function loadTeam(){const t=LS.get<Record<string,{paths?:string[];cmds?:string[];model?:string;max?:number}>|null>('team3',null);if(t)Object.keys(AGENTS).forEach(k=>{if(t[k]){(['paths','cmds'] as const).forEach(f=>{if(Array.isArray(t[k][f]))AGENTS[k][f]=t[k][f];});if(t[k].model)AGENTS[k].model=t[k].model;if(t[k].max!=null)AGENTS[k].max=t[k].max;}});}
 export function pickAgent(){services.palette!.open('',{ph:msg('pickAssistant'),items:Object.entries(AGENTS).map(([k,a])=>({l:a.n,d:a.d,run:()=>{agentStore.persona=k;agentPill();toast(msg('assistantIs',{name:a.n}));}}))});}
 export function agentPill(){const p=$('#pill-agent');if(p){p.innerHTML=`<span class="pdot" data-sty-bg="${AGENTS[agentStore.persona].col}"></span>${AGENTS[agentStore.persona].n}`;applyDrawnStyles(p);}}
@@ -186,7 +188,7 @@ function applyTemplateBase(id: string) {
   if (t.agents) Object.entries(t.agents).forEach(([k, o]) => Object.assign(AGENTS[k], o));
   Object.assign(HARN, { tpl: id, ceiling: t.ceiling, human: t.human.slice(), review: true });
   S.THRESH = t.thresh; S.MODE = t.mode; LS.set('harn5', HARN);
-  saveTeam(); saveConfig(); updateAgentUI(); services.workspace!.writeFile(ROOT + '.dxtutor/harness.toml', harnessToml());
+  saveTeam(); saveConfig(); updateAgentUI(); services.workspace!.writeFile(workspaceStore.root + '.dxtutor/harness.toml', harnessToml());
   toast(msg('harnessApplied', { name: t.n })); log('harness', `template ${id} applied · ceiling ${t.ceiling}`); services.tabs!.rerender('team');
 }
 /* Aplicar um template também acerta o «explain before validating» (mesmo quando a base
@@ -201,7 +203,7 @@ function toggleRight(r: string) {
   const i = HARN.human.indexOf(r);
   if (i < 0) HARN.human.push(r); else HARN.human.splice(i, 1);
   LS.set('harn5', HARN);
-  if (FS[ROOT + '.dxtutor/harness.toml']) services.workspace!.writeFile(ROOT + '.dxtutor/harness.toml', harnessToml());
+  if (workspaceStore.files[workspaceStore.root + '.dxtutor/harness.toml']) services.workspace!.writeFile(workspaceStore.root + '.dxtutor/harness.toml', harnessToml());
   services.tabs!.rerender('team');
 }
 function authorship() {
@@ -224,7 +226,7 @@ function renderTeamView(_t:unknown,host:HTMLElement){
   const au=authorship(),tot=Math.max(1,au.h+au.a);
   host.innerHTML=`<div class="page"><h1>${msg("teamOfAssistants")}</h1><div class="sub">${msg("eachAssistantHasOne")} <b>harness</b>${msg("thePathsItMay")}</div>
   <h2>${msg("projectHarness")}</h2><div class="sub">${msg("harnessIntro")} <code>.dxtutor/harness.toml</code>${msg("harnessVersioned")}</div>
-  <div class="rowline hx"><b>${msg("detectedContext")}</b>${cx.map(c=>`<span class="tag">${c[1]}</span>`).join('')}<span class="sp"></span>${FS[ROOT+'.dxtutor/harness.toml']?`<button class="mini" data-action="team:openHarness">${msg("openToml")}</button>`:''}</div>
+  <div class="rowline hx"><b>${msg("detectedContext")}</b>${cx.map(c=>`<span class="tag">${c[1]}</span>`).join('')}<span class="sp"></span>${workspaceStore.files[workspaceStore.root+'.dxtutor/harness.toml']?`<button class="mini" data-action="team:openHarness">${msg("openToml")}</button>`:''}</div>
   <div class="pgrid u-mt10">${Object.entries(HT).map(([k,h])=>`<div class="pcard${HARN.tpl===k?' sel':''}"><div class="ph">${h.n}${HARN.tpl===k?`<span class="tag acc">${msg("applied")}</span>`:rec===k?`<span class="tag live">${msg("suggested")}</span>`:''}</div><div class="pd">${h.d}</div><div class="hx-meta"><span>${msg("ceiling")} <b>${MODES[h.ceiling].l}</b></span><span>${msg("threshold")} <b>${h.thresh}</b></span></div><button class="mini${HARN.tpl===k?'':' pri'}" data-action="team:applyTemplate" data-on="${esc(k)}">${msg(HARN.tpl===k?"reapply":"applyTpl")}</button></div>`).join('')}</div>
   <h2>${msg("whoDecides")}</h2><div class="sub">${msg("theAssistantsAccelerateThe")}</div><div class="tbl-wrap">${Object.entries(RIGHTS).map(([r,l])=>`<div class="rowline"><span>${l}</span><span class="sp"></span><span class="tm-note">${msg(isHuman(r)?"youDecide":"assistantInScope")}</span><button class="sw${isHuman(r)?' on':''}${ALWAYS.includes(r)?' tm-always':''}" ${ALWAYS.includes(r)?'disabled':''} data-action="team:toggleRight" data-on="${esc(r)}"></button></div>`).join('')}<div class="rowline"><span>${msg("reviewTheDiffBefore")}</span><span class="sp"></span><button class="sw${HARN.review?' on':''}" data-action="team:review"></button></div></div>
   <h2>${msg("whoDidTheWork")}</h2><div class="tbl-wrap"><div class="rowline"><b class="tm-k">Commits</b><span class="hx-bar"><i data-sty-w="${au.h/tot*100}%"></i></span><span>${msg("youAndAssistants",{h:au.h,a:au.a})}</span></div><div class="rowline"><b class="tm-k">${msg("decisions")}</b><span class="hx-bar"><i data-sty-w="${au.dh/Math.max(1,au.dh+au.da)*100}%"></i></span><span>${msg("youAndAssistants",{h:au.dh,a:au.da})}</span></div></div>
@@ -277,18 +279,15 @@ hydrateHarn();
 /* ── acções do harness, da revisão e do aviso «writing code is yours» (ADR-0004, U5b) ── eram
    handlers inline, que resolviam o HARN/LS/AGENT/AGENTS/ROOT/cur e as funções no window ao clicar;
    as acções fazem o mesmo, no acto. */
-const TA = window as unknown as {
-  ROOT: string; cur: string | null;
-};
 const lines = (v: string): string[] => v.split('\n').map((s) => s.trim()).filter(Boolean);
 registerActions({
-  "team:openHarness": { click: () => void services.tabs!.openPath(TA.ROOT + '.dxtutor/harness.toml') },
+  "team:openHarness": { click: () => void services.tabs!.openPath(workspaceStore.root + '.dxtutor/harness.toml') },
   "team:applyTemplate": { click: (c) => applyTemplate(c.on) },
   "team:toggleRight": { click: (c) => void toggleRight(c.on) },
   "team:review": { click: () => { HARN.review = !HARN.review; LS.set('harn5', HARN); services.tabs!.rerender('team'); } },
   "team:explain": { click: () => { HARN.explain = !HARN.explain; LS.set('harn5', HARN); services.tabs!.rerender('team'); } },
   "team:probe": { input: (c) => void scopeProbe(c.value) },
-  "team:talk": { click: (c) => { agentStore.persona = c.on; agentPill(); services.tabs!.show(TA.cur); } },
+  "team:talk": { click: (c) => { agentStore.persona = c.on; agentPill(); services.tabs!.show(editorStore.currentTabId); } },
   "team:paths": { change: (c) => { AGENTS[c.on].paths = lines(c.value); saveTeam(); } },
   "team:cmds": { change: (c) => { AGENTS[c.on].cmds = lines(c.value); saveTeam(); } },
   "team:model": { change: (c) => { AGENTS[c.on].model = c.value; saveTeam(); } },

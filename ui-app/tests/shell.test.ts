@@ -23,7 +23,7 @@ it("setPane mostra o painel, marca o botão, chama o renderer de RP e actualiza 
   expect(spy).toHaveBeenCalledTimes(1);
   expect($("#pane-__teste").classList.contains("show")).toBe(true);
   expect(layoutStore.pane).toBe("__teste");
-  expect(w.PANE).toBe("__teste");
+  expect(store().layoutStore.pane).toBe("__teste");
   // clicar no activo com tgl recolhe a barra lateral
   SHM.setPane("__teste", true);
   expect(SHM.getVar("--side-w")).toBe("0px");

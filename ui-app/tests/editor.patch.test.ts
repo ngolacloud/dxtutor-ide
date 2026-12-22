@@ -7,7 +7,7 @@ import { bootApp, tabs, store } from "./harness";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let w: any;
 let ED: NonNullable<typeof import("../src/app/services").services.editor>; // o editor da cadeia do bootApp (U7p14)
-const KEY = () => w.ROOT + "crates/lexer/src/lib.rs";
+const KEY = () => store().workspaceStore.root + "crates/lexer/src/lib.rs";
 const ta = () => document.getElementById("ed-ta") as HTMLTextAreaElement;
 const gut = () => document.getElementById("ed-gut")!;
 const hl = () => document.getElementById("ed-hl")!;
@@ -22,7 +22,7 @@ function type(next: string): void {
  *  scroll a 0; quem o volta a pôr (`back`) dispara o scroll, que só acrescenta linhas: por isso pinta-se outra vez ali. */
 function fromScratch(back?: () => void): { gut: string; hl: string } {
   const before = { gut: gut().innerHTML, hl: hl().innerHTML };
-  tabs().show(w.cur);
+  tabs().show(store().editorStore.currentTabId);
   if (back) {
     back();
     ED.paintEd(ta().dataset.path!);
@@ -90,7 +90,7 @@ describe("o editor pinta só as linhas que mudaram", () => {
 // mesmas classes, e cada linha continua a ser o filho de índice n. O scroll só acrescenta conteúdo. O jsdom não tem layout: a altura e o scroll do
 // #ebody são postos à mão.
 describe("num ficheiro grande, só as linhas à vista levam o realce", () => {
-  const BIG = () => w.ROOT + "big.rs";
+  const BIG = () => store().workspaceStore.root + "big.rs";
   let top = 0;
   const scrollTo = (y: number) => { top = y; document.getElementById("ebody")!.dispatchEvent(new Event("scroll")); };
   const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
@@ -99,7 +99,7 @@ describe("num ficheiro grande, só as linhas à vista levam o realce", () => {
   beforeEach(() => {
     const lines = Array.from({ length: 1000 }, (_, i) => `let v${i} = ${i};`);
     lines[900] = "// " + "x".repeat(300); // a mais larga
-    w.FS[BIG()] = { content: lines.join("\n"), orig: lines.join("\n") };
+    store().workspaceStore.files[BIG()] = { content: lines.join("\n"), orig: lines.join("\n") };
     const sc = document.getElementById("ebody")!;
     top = 0;
     Object.defineProperty(sc, "clientHeight", { configurable: true, get: () => 440 }); // 20 linhas

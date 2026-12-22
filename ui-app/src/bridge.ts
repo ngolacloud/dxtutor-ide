@@ -25,6 +25,7 @@ import { installZoom } from "./platform/desktop/zoom";
 import { mountBuildBadge } from "./app/build-info";
 import { updateAgentUI } from "./features/codev";
 import { LS } from "./app/store/storage";
+import { editorStore } from "./app/store/editor";
 
 (() => {
 if (!window.__TAURI__ || !window.__TAURI__.core) return;
@@ -69,7 +70,7 @@ void (async () => {
   }
   /* o Explorer desenhou-se antes de haver desktop: sem pasta, volta a desenhar-se para ter o «Open Folder…» */
   if (!R.root) services.explorer?.buildExplorer();
-  try { if (tabOf("welcome") && cur === "welcome") show("welcome"); } catch { /* sem tab welcome */ }
+  try { if (tabOf("welcome") && editorStore.currentTabId === "welcome") show("welcome"); } catch { /* sem tab welcome */ }
   /* P2: o auto-teste (85 KB) só se carrega quando é pedido (DXTUTOR_SELFTEST): um chunk à parte, fora do arranque */
   if (R.info.selftest && !R.info.pairtest) void import("./platform/desktop/selftest").then(m => m.selftest(ctx));
   R.ready = true;

@@ -6,6 +6,7 @@
    are saved through the backend, and that the report also lands in the chat. */
 import { answer } from "./ask";
 import { test, expect, type Page } from "@playwright/test";
+import { waitForFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -70,7 +71,7 @@ async function boot(page: Page): Promise<void> {
   await page.addInitScript(fakeBackend);
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("src/lib.rs")));
+  await waitForFile(page, "src/lib.rs");
 }
 
 const calls = (page: Page, cmd: string) =>

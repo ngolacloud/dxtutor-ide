@@ -17,7 +17,7 @@ beforeEach(async () => {
 });
 
 it("a breakpoint stays in the margin while the human types", () => {
-  const p = w.ROOT + "crates/lexer/src/lib.rs";
+  const p = store().workspaceStore.root + "crates/lexer/src/lib.rs";
   tabs().openPath(p);
   DM.toggleBp(p, 2);
   ED.paintEd(p); // the published painter (the full one)

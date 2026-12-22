@@ -51,8 +51,6 @@ let TR_NODE: ((n: Node) => void) | undefined;
 
 export async function bootApp(): Promise<typeof window> {
   vi.resetModules();
-  // a língua da interface volta ao inglês em cada arranque (o window persiste entre testes do mesmo ficheiro)
-  (window as unknown as { LOCALE?: string }).LOCALE = "en";
   document.open();
   document.write(`<!doctype html><html><head></head><body>${BODY}</body></html>`);
   document.close();
@@ -61,12 +59,12 @@ export async function bootApp(): Promise<typeof window> {
   }
   const w = window as any;
   (await import("../src/features/workspace")).resetWorkspace();
-  applySampleWorkspace(w); // o projecto-exemplo é dado de teste (ADR-0006, R1a)
+  STORE = await import("../src/app/store");
+  applySampleWorkspace(STORE.workspaceStore); // o projecto-exemplo é dado de teste (ADR-0006, R1a)
   // U7p16a: o `gitInit` é um export do scm, já não um global
   (await import("../src/features/scm")).gitInit();
   GITS = await import("../src/app/store/git");
-  applySampleHistory(w, GITS); // o histórico do projecto-exemplo + espelho ligado, como se a pasta fosse um repo (ADR-0006, R1d)
-  STORE = await import("../src/app/store");
+  applySampleHistory(w, STORE.workspaceStore.files, GITS); // o histórico do projecto-exemplo + espelho ligado, como se a pasta fosse um repo (ADR-0006, R1d)
   applySampleDesign(STORE.designStore); // o desenho do Studio do projecto-exemplo é dado de teste (ADR-0006, R6a)
   const { services } = await import("../src/app/services");
   ({ tabs: TABS, workspace: WORKSPACE } = services);
@@ -83,7 +81,7 @@ export async function bootApp(): Promise<typeof window> {
 const STRIPPED_ATTRS = ["onclick", "onchange", "oninput", "data-action", "data-on"];
 
 /** O markup como o utilizador o vê em inglês (ADR-0004, U6b — decisão do dono): o clone passa pelo motor de
- *  tradução (`trNode`) com `LOCALE='en'`, como na app depois do `i18nBoot`, salvo se um antepassado estiver no
+ *  tradução (`trNode`) com a língua `en`, como na app depois do `i18nBoot`, salvo se um antepassado estiver no
  *  `TR_SKIP` (o motor também não o traduziria). Assim, um texto que passa a `t("chave")` deixa os goldens iguais
  *  — e o golden prova que o inglês da chave é o que o motor produzia. */
 export function golden(el: Element): string {
@@ -91,11 +89,10 @@ export function golden(el: Element): string {
   for (const node of [clone, ...Array.from(clone.querySelectorAll("*"))]) {
     for (const attr of STRIPPED_ATTRS) node.removeAttribute(attr);
   }
-  const w = window as unknown as { LOCALE?: string };
-  if (TR_NODE && !el.parentElement?.closest(TR_SKIP)) {
-    const prev = w.LOCALE;
-    w.LOCALE = "en";
-    try { TR_NODE(clone); } finally { w.LOCALE = prev; }
+  if (STORE && TR_NODE && !el.parentElement?.closest(TR_SKIP)) {
+    const { layoutStore } = STORE, prev = layoutStore.locale;
+    layoutStore.locale = "en";
+    try { TR_NODE(clone); } finally { layoutStore.locale = prev; }
   }
   return clone.innerHTML;
 }

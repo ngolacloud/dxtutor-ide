@@ -8,6 +8,7 @@ import { describeSafeFormat, formatWithoutServer } from "../src/features/lsp/app
 import { makeWordCompletion } from "../src/features/lsp/application/word-completion";
 import { LSP_FALLBACK_MESSAGES } from "../src/features/lsp/application/fallback-messages";
 import { translator } from "../src/app/i18n";
+import { layoutStore } from "../src/app/store";
 
 const C: CommentPair = ["/*", "*/"];
 const HTML: CommentPair = ["<!--", "-->"];
@@ -233,12 +234,11 @@ describe("«Format Document» sem servidor — só o que é seguro", () => {
     expect(describeSafeFormat(fmt("ok\n"), "TypeScript", t)).toBe("Already formatted — without a language server only whitespace is tidied");
     expect(formatWithoutServer("Makefile", "all:\n\tcc\n    X=1\n\tld\n", t).message).toBe("Nothing to change without a language server: indentation kept on 1 lines (Makefile: indentation is syntax)");
     expect(formatWithoutServer("x.diff", "a  \n", t)).toMatchObject({ changed: false, message: "A .diff or .patch file is left as it is" });
-    const w = window as unknown as { LOCALE?: string };
-    w.LOCALE = "ptAO";
+    layoutStore.locale = "ptAO";
     try {
       expect(describeSafeFormat(fmt("a  \nb  \n"), "TypeScript", t)).toBe("Formatado sem servidor de linguagem: tirados os espaços no fim de 2 linhas");
     } finally {
-      w.LOCALE = "en";
+      layoutStore.locale = "en";
     }
   });
 });

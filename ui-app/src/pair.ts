@@ -113,19 +113,11 @@ interface PairState {
 
 declare global {
   // Globais lexicais (let/const top-level em boot.js/app.js): visíveis por nome, não no window.
-  const cur: string | null;
-  const FS: Record<string, FsEntry>;
-  const ROOT: string;
   const $: (s: string) => HTMLElement | null;
   // Helpers do monólito (app.ts) publicados no window, usados por nome livre pelas features-folha.
-  // Globais do i18n (i18n.ts): LOCALE window-backed (var → também em window.LOCALE);
   // __seen/__miss são instrumentação opcional de tradução (podem não existir).
-  var LOCALE: string;
   var __seen: Set<string> | undefined;
   var __miss: Set<string> | undefined;
-  // Estado do desenho do Studio (studio.ts), window-backed (var → também em window.X);
-  // o resíduo/onclicks inline e generators.ts escrevem/lêem por global.
-  var PANE: string;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
   var toast: (m: string) => void;
   var PAIR: PairState;
@@ -178,7 +170,7 @@ function togglePrivate(key: string): void {
   if (isSecret(key)) { toast("Secret files (.env, keys) are always private"); return; }
   const was = priv.has(key);
   if (was) priv.delete(key); else priv.add(key);
-  const name = key.endsWith("/") ? key.slice(ROOT.length, -1) + "/" : key.slice(ROOT.length);
+  const name = key.endsWith("/") ? key.slice(workspaceStore.root.length, -1) + "/" : key.slice(workspaceStore.root.length);
   toast(was ? `Shared again: ${name}` : `Private: ${name} is no longer shared`);
   say((was ? "shared " : "private ") + name);
   syncOut(); sendTabs(true); redrawMarks();
@@ -189,7 +181,7 @@ const sharedView = (v: ViewMsg): ViewMsg =>
 /* the editor's tabs (`editorStore.tabs`; the old `TABS` global is always empty) */
 const openTabs = (): Tab[] => editorStore.tabs as Tab[];
 function sharedTabs(): string[] {
-  return openTabs().filter(t => t.kind === "file" && t.path && FS[t.path] && !isPrivate(t.path)).map(t => t.path as string);
+  return openTabs().filter(t => t.kind === "file" && t.path && workspaceStore.files[t.path] && !isPrivate(t.path)).map(t => t.path as string);
 }
 let lastTabs = "";
 /** Host → guest: the open tabs it shares (the guest mirrors exactly these). */
@@ -270,7 +262,7 @@ function cleanup(): void {
   stopCall();
   if (P.role === "guest") leaveRemote();
   P.role = null; P.state = "idle"; P.token = null; P.peer = null; P.peerName = ""; P.driver = "host"; P.pendingReq = false;
-  try { show(cur); } catch { /* sem tab activa */ }
+  try { show(editorStore.currentTabId); } catch { /* sem tab activa */ }
   drawDock(); drawPanel(); drawStatus();
 }
 
@@ -280,7 +272,7 @@ void T.event.listen("pair-status", e => {
     if (P.role === "host" && P.state === "connected") {
       toast((P.peerName || "Your pair") + " left the session");
       stopCall(); P.driver = "host";
-      try { show(cur); } catch { /* */ }
+      try { show(editorStore.currentTabId); } catch { /* */ }
     }
     P.state = P.role === "host" ? "waiting" : P.state;
     P.peerName = P.role === "host" ? "" : P.peerName;
@@ -327,7 +319,7 @@ async function handle(m: PeerMsg): Promise<void> {
     case "files": if (P.role === "guest" || P.driver === "guest") applyFiles(m); break;
     /* os separadores partilhados pelo anfitrião (UI-PAIR-02): só chegam caminhos do snapshot */
     case "tabs":
-      if (P.role === "guest") applyTabs(m.tabs.filter(p => !!FS[p]));
+      if (P.role === "guest") applyTabs(m.tabs.filter(p => !!workspaceStore.files[p]));
       break;
     case "view":
       P.peerView = m;
@@ -340,7 +332,7 @@ async function handle(m: PeerMsg): Promise<void> {
     case "ctl":
       if (P.role === "host" && !(P.driver === "guest" && m.driver === "host")) break;
       P.driver = m.driver; P.pendingReq = false;
-      try { show(cur); } catch { /* */ }
+      try { show(editorStore.currentTabId); } catch { /* */ }
       toast(amDriver() ? "You have control — you are driving" : `${P.peerName} is driving — you are navigating`);
       drawAll(); break;
     case "ctl-deny":
@@ -370,25 +362,25 @@ async function handle(m: PeerMsg): Promise<void> {
 /* ───── workspace: host is the source of truth ───── */
 function realFiles(): Record<string, string> {
   const o: Record<string, string> = {};
-  Object.keys(FS).forEach(k => { if (k.startsWith(ROOT) && !k.startsWith(ROOT + "learn/") && !isPrivate(k)) o[k] = FS[k].content; });
+  Object.keys(workspaceStore.files).forEach(k => { if (k.startsWith(workspaceStore.root) && !k.startsWith(workspaceStore.root + "learn/") && !isPrivate(k)) o[k] = workspaceStore.files[k].content; });
   return o;
 }
 function sendSnapshot(): void {
   P.sent = realFiles();
   const orig: Record<string, string | null> = {};
-  Object.keys(P.sent).forEach(k => { if (FS[k].orig !== FS[k].content) orig[k] = FS[k].orig; });
+  Object.keys(P.sent).forEach(k => { if (workspaceStore.files[k].orig !== workspaceStore.files[k].content) orig[k] = workspaceStore.files[k].orig; });
   void send({ t: "snap", name: R.name || "workspace", branch: gitStore.branch, files: P.sent, orig, driver: P.driver, view: sharedView(viewNow()) });
   sendTabs(true);
 }
 function enterRemote(m: PeerMsgOf<"snap">): void {
   if (!P.backup) {
     try { R.flush?.(); } catch { /* */ }
-    P.backup = { fs: Object.assign({}, FS), root: R.root, name: R.name, git: R.git, branch: gitStore.branch, cwd: cwd.get().slice() };
+    P.backup = { fs: Object.assign({}, workspaceStore.files), root: R.root, name: R.name, git: R.git, branch: gitStore.branch, cwd: cwd.get().slice() };
   }
   R.root = null; R.git = false; R.remote = true; R.name = m.name;
   try { openTabs().filter(t => t.kind === "file" || t.path).map(t => t.id).forEach(id => closeTab(id)); } catch { /* */ }
-  Object.keys(FS).forEach(k => { if (!k.startsWith(ROOT + "learn/")) delete FS[k]; });
-  Object.entries(m.files).forEach(([k, c]) => { FS[k] = { content: c, orig: k in m.orig ? m.orig[k] : c }; });
+  Object.keys(workspaceStore.files).forEach(k => { if (!k.startsWith(workspaceStore.root + "learn/")) delete workspaceStore.files[k]; });
+  Object.entries(m.files).forEach(([k, c]) => { workspaceStore.files[k] = { content: c, orig: k in m.orig ? m.orig[k] : c }; });
   P.sent = Object.assign({}, m.files);
   gitStore.branch = m.branch || "remote";
   try { $("#st-branch-l")!.textContent = gitStore.branch; } catch { /* */ }
@@ -410,8 +402,8 @@ function leaveRemote(): void {
   if (!b) return;
   P.backup = null; R.remote = false;
   try { openTabs().filter(t => t.kind === "file" || t.path).map(t => t.id).forEach(id => closeTab(id)); } catch { /* */ }
-  Object.keys(FS).forEach(k => delete FS[k]);
-  Object.assign(FS, b.fs);
+  Object.keys(workspaceStore.files).forEach(k => delete workspaceStore.files[k]);
+  Object.assign(workspaceStore.files, b.fs);
   R.root = b.root; R.name = b.name; R.git = b.git; gitStore.branch = b.branch; cwd.set(b.cwd);
   try { $("#st-branch-l")!.textContent = gitStore.branch; } catch { /* */ }
   document.title = (R.name ? R.name + " — " : "") + "dxtutor IDE";
@@ -450,12 +442,12 @@ function applyFiles(m: PeerMsgOf<"files">): void {
   }
   applying = true;
   try {
-    const t = tabOf(cur), open = t && t.path;
+    const t = tabOf(editorStore.currentTabId), open = t && t.path;
     let touched = false;
     Object.entries(m.set).forEach(([k, c]) => {
-      if (FS[k]) FS[k].content = c;
+      if (workspaceStore.files[k]) workspaceStore.files[k].content = c;
       else {
-        FS[k] = { content: c, orig: null };
+        workspaceStore.files[k] = { content: c, orig: null };
         const d = k.split("/"); d.pop();
         while (d.length) { workspaceStore.openDirs.add(d.join("/")); d.pop(); }
       }
@@ -463,10 +455,10 @@ function applyFiles(m: PeerMsgOf<"files">): void {
       if (k === open) touched = true;
     });
     /* um ficheiro que deixou de ser partilhado (ou foi apagado) fecha também o seu separador */
-    m.del.forEach(k => { delete FS[k]; delete P.sent[k]; if (P.role === "guest" && tabOf(k)) { try { closeTab(k); } catch { /* */ } } });
+    m.del.forEach(k => { delete workspaceStore.files[k]; delete P.sent[k]; if (P.role === "guest" && tabOf(k)) { try { closeTab(k); } catch { /* */ } } });
     if (touched && !amDriver()) {
       const eb = $("#ebody"), top = eb ? eb.scrollTop : 0;
-      refresh(false, true); show(cur);
+      refresh(false, true); show(editorStore.currentTabId);
       const e2 = $("#ebody"); if (e2) e2.scrollTop = top;
     } else refresh(true, true);
     if (P.peerView) drawCaret(P.peerView);
@@ -475,7 +467,7 @@ function applyFiles(m: PeerMsgOf<"files">): void {
 
 /* ───── follow the driver: open file, scroll and cursor ───── */
 function viewNow(): ViewMsg {
-  const t = tabOf(cur), ta = $("#ed-ta") as HTMLTextAreaElement | null, eb = $("#ebody");
+  const t = tabOf(editorStore.currentTabId), ta = $("#ed-ta") as HTMLTextAreaElement | null, eb = $("#ebody");
   return {
     path: (t && t.path) || null,
     top: eb ? Math.round(eb.scrollTop) : 0,
@@ -496,14 +488,14 @@ window.setInterval(() => {
 }, 200);
 function applyView(v: ViewMsg, force?: boolean): void {
   if (!P.follow && !force) return;
-  if (v.path && FS[v.path]) { const t = tabOf(cur); if (!t || t.path !== v.path) openPath(v.path); }
+  if (v.path && workspaceStore.files[v.path]) { const t = tabOf(editorStore.currentTabId); if (!t || t.path !== v.path) openPath(v.path); }
   const eb = $("#ebody");
   if (eb && v.path) eb.scrollTop = v.top;
   drawCaret(v);
 }
 function drawCaret(v: ViewMsg): void {
   document.querySelectorAll(".pair-caret").forEach(x => x.remove());
-  const t = tabOf(cur);
+  const t = tabOf(editorStore.currentTabId);
   if (!live() || !t || t.path !== v.path || !v.line) return;
   const ta = $("#ed-ta"), wrap = ta && ta.parentElement;
   if (!ta || !wrap) return;
@@ -553,7 +545,7 @@ function giveControl(): void {
   if (!live() || !amDriver()) return;
   P.driver = other(P.role!);
   void send({ t: "ctl", driver: P.driver });
-  try { show(cur); } catch { /* */ }
+  try { show(editorStore.currentTabId); } catch { /* */ }
   toast(`${P.peerName} is driving now`);
   drawAll();
 }
@@ -561,7 +553,7 @@ function takeBack(): void {
   if (P.role !== "host" || !live()) return;
   P.driver = "host";
   void send({ t: "ctl", driver: "host" });
-  try { show(cur); } catch { /* */ }
+  try { show(editorStore.currentTabId); } catch { /* */ }
   toast("You took control back");
   drawAll();
 }
@@ -1058,12 +1050,12 @@ void (async () => {
   if (role === "host") {
     await step("host", async () => {
       /* UI-PAIR-01: a secret and a private folder that must never reach the guest */
-      writeFile(ROOT + ".env", "API_KEY=pairtest-secret\n");
-      writeFile(ROOT + "notes/private.md", "# host only\n");
+      writeFile(workspaceStore.root + ".env", "API_KEY=pairtest-secret\n");
+      writeFile(workspaceStore.root + "notes/private.md", "# host only\n");
       R.flush!(); await R.idle!();
       await start();
-      togglePrivate(ROOT + "notes/");
-      openPath(ROOT + "main.rs");
+      togglePrivate(workspaceStore.root + "notes/");
+      openPath(workspaceStore.root + "main.rs");
       /* the token goes to the guest through the test's own folder, which no one opened in the IDE (since the folder
          grants of the S5 `write_file` refuses it): the same `exec` the guest reads it back with */
       const wrote = await shellc.exec({ program: "sh", args: ["-c", "cat > token.txt"], cwd: dir, stdin: P.token as string });
@@ -1075,7 +1067,7 @@ void (async () => {
     if (slow) { await pause(1500); closePanel(); }
     await step("controlGiven", async () => { await wait(() => P.driver === "guest"); return true; });
     await step("guestEditOnDisk", async () => {
-      await wait(() => FS[ROOT + "main.rs"] && FS[ROOT + "main.rs"].content.includes("from guest"));
+      await wait(() => workspaceStore.files[workspaceStore.root + "main.rs"] && workspaceStore.files[workspaceStore.root + "main.rs"].content.includes("from guest"));
       R.flush!(); await R.idle!();
       return (await shellc.exec({ program: "cat", args: ["main.rs"], cwd: R.root })).stdout.trim();
     });
@@ -1086,7 +1078,7 @@ void (async () => {
     await step("hostEditReachesGuest", async () => {
       takeBack();
       await new Promise(r => setTimeout(r, 300));
-      writeFile(ROOT + "host-note.md", "# from host\n");
+      writeFile(workspaceStore.root + "host-note.md", "# from host\n");
       await new Promise(r => setTimeout(r, 4000));
       return true;
     });
@@ -1106,25 +1098,25 @@ void (async () => {
         if (!tok) await new Promise(r2 => setTimeout(r2, 300));
       }
       await join(tok);
-      await wait(() => live() && FS[ROOT + "main.rs"]);
-      return { peer: P.peerName, files: Object.keys(FS).filter(k => !k.includes("/learn/")).map(k => k.slice(ROOT.length)), driver: P.driver };
+      await wait(() => live() && workspaceStore.files[workspaceStore.root + "main.rs"]);
+      return { peer: P.peerName, files: Object.keys(workspaceStore.files).filter(k => !k.includes("/learn/")).map(k => k.slice(workspaceStore.root.length)), driver: P.driver };
     });
     await step("privateNotShared", async () => {
-      const files = Object.keys(FS).filter(k => !k.includes("/learn/")).map(k => k.slice(ROOT.length));
+      const files = Object.keys(workspaceStore.files).filter(k => !k.includes("/learn/")).map(k => k.slice(workspaceStore.root.length));
       const leaked = files.filter(f => f === ".env" || f.startsWith("notes/"));
       if (leaked.length) throw new Error("private files reached the guest: " + leaked.join(", "));
       return { files: files.length, leaked: 0 };
     });
     await step("sharedTabs", async () => {
-      await wait(() => (P.peerTabs || []).includes(ROOT + "main.rs"));
-      return { tabs: (P.peerTabs || []).map(p => p.slice(ROOT.length)), legend: ($("#tabs .pair-legend") || { textContent: "" }).textContent };
+      await wait(() => (P.peerTabs || []).includes(workspaceStore.root + "main.rs"));
+      return { tabs: (P.peerTabs || []).map(p => p.slice(workspaceStore.root.length)), legend: ($("#tabs .pair-legend") || { textContent: "" }).textContent };
     });
     await step("readOnlyWhileNavigating", async () => {
-      openPath(ROOT + "main.rs");
+      openPath(workspaceStore.root + "main.rs");
       await new Promise(r => setTimeout(r, 200));
       return ($("#ed-ta") as HTMLTextAreaElement).readOnly;
     });
-    await step("followsHost", () => { const t = tabOf(cur); return t && t.path; });
+    await step("followsHost", () => { const t = tabOf(editorStore.currentTabId); return t && t.path; });
     await step("control", async () => {
       requestControl();
       await wait(() => amDriver());
@@ -1133,14 +1125,14 @@ void (async () => {
     });
     await step("edit", async () => {
       if (slow) {
-        const base = FS[ROOT + "main.rs"].content, txt = "// from guest: pairing with PairCode\n";
+        const base = workspaceStore.files[workspaceStore.root + "main.rs"].content, txt = "// from guest: pairing with PairCode\n";
         for (let i = 1; i <= txt.length; i += 2) {
-          FS[ROOT + "main.rs"].content = txt.slice(0, i) + base;
+          workspaceStore.files[workspaceStore.root + "main.rs"].content = txt.slice(0, i) + base;
           refresh(false, true);
           await new Promise(r => setTimeout(r, 70));
         }
       }
-      FS[ROOT + "main.rs"].content = "// from guest\nfn main() {}\n" + (slow ? "\n// navigator: add a test for main next\n" : "");
+      workspaceStore.files[workspaceStore.root + "main.rs"].content = "// from guest\nfn main() {}\n" + (slow ? "\n// navigator: add a test for main next\n" : "");
       refresh(true);
       await new Promise(r => setTimeout(r, 600));
       return true;
@@ -1151,8 +1143,8 @@ void (async () => {
       return true;
     });
     await step("hostEditArrives", async () => {
-      await wait(() => FS[ROOT + "host-note.md"]);
-      return { content: FS[ROOT + "host-note.md"].content.trim(), driver: P.driver };
+      await wait(() => workspaceStore.files[workspaceStore.root + "host-note.md"]);
+      return { content: workspaceStore.files[workspaceStore.root + "host-note.md"].content.trim(), driver: P.driver };
     });
     await step("video", () => ({
       rtc: !!window.RTCPeerConnection, media: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
@@ -1164,7 +1156,7 @@ void (async () => {
     await step("leave", async () => {
       await end();
       await new Promise(r => setTimeout(r, 300));
-      return { restored: !R.remote, files: Object.keys(FS).length };
+      return { restored: !R.remote, files: Object.keys(workspaceStore.files).length };
     });
   }
   await pause(3000);

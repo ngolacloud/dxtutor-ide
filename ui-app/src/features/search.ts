@@ -31,6 +31,7 @@ import { registerActions } from "../app/actions";
 import { translator } from "../app/i18n";
 import { SEARCH_MESSAGES } from "./search.messages";
 import { SEARCH_DESKTOP_MESSAGES } from "./search.desktop-messages";
+import { workspaceStore } from "../app/store/workspace";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(SEARCH_MESSAGES);
 const txd = translator(SEARCH_DESKTOP_MESSAGES);
@@ -43,7 +44,7 @@ interface FileHits { label: string; key: string | null; hits: Hit[] }
 /** Máximo de ocorrências pedidas ao backend (o resto diz-se, não se esconde). */
 const MAX_HITS = 2000;
 
-const G = window as unknown as { DXR?: { root?: string | null }; ROOT: string };
+const G = window as unknown as { DXR?: { root?: string | null } };
 const dxr = (): { root?: string | null } | undefined => G.DXR;
 
 /** O offset do match na linha, sem distinguir maiúsculas (a coluna do backend é em bytes). */
@@ -72,9 +73,9 @@ function onResultClick(e: Event): void {
 /** Procura nos ficheiros carregados na IDE (o browser, ou o desktop sem pasta). */
 function searchLoaded(q: string): FileHits[] {
   const lq = q.toLowerCase(), out: FileHits[] = [];
-  Object.keys(window.FS).sort().forEach((p) => {
+  Object.keys(workspaceStore.files).sort().forEach((p) => {
     const hits: Hit[] = [];
-    window.FS[p].content.split("\n").forEach((l, i) => { const k = l.toLowerCase().indexOf(lq); if (k >= 0) hits.push({ line: i + 1, text: l, at: k }); });
+    workspaceStore.files[p].content.split("\n").forEach((l, i) => { const k = l.toLowerCase().indexOf(lq); if (k >= 0) hits.push({ line: i + 1, text: l, at: k }); });
     if (hits.length) out.push({ label: p, key: p, hits });
   });
   return out;
@@ -82,10 +83,10 @@ function searchLoaded(q: string): FileHits[] {
 
 /** Agrupa as ocorrências do backend por ficheiro (chegam pela ordem da travessia). */
 function groupHits(hits: SearchHit[], q: string): FileHits[] {
-  const by = new Map<string, FileHits>(), root = G.ROOT;
+  const by = new Map<string, FileHits>(), root = workspaceStore.root;
   for (const x of hits) {
     let g = by.get(x.file);
-    if (!g) { const key = root + x.file; g = { label: x.file, key: window.FS[key] ? key : null, hits: [] }; by.set(x.file, g); }
+    if (!g) { const key = root + x.file; g = { label: x.file, key: workspaceStore.files[key] ? key : null, hits: [] }; by.set(x.file, g); }
     g.hits.push({ line: x.line, text: x.text, at: findAt(x.text, q) });
   }
   const out = [...by.values()].sort((a, b) => a.label.localeCompare(b.label));
@@ -130,11 +131,11 @@ function replaceAll(): void {
     return;
   }
   let n = 0;
-  Object.keys(window.FS).forEach((p) => {
-    const c = window.FS[p].content;
+  Object.keys(workspaceStore.files).forEach((p) => {
+    const c = workspaceStore.files[p].content;
     if (c.includes(q)) {
       n += c.split(q).length - 1;
-      window.FS[p].content = c.split(q).join(r);
+      workspaceStore.files[p].content = c.split(q).join(r);
     }
   });
   services.workspace!.refresh();

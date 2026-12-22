@@ -27,6 +27,7 @@ import { accountName } from "../../features/codev/index";
 import { PROVIDER_MESSAGES } from "./provider-messages";
 import { allowedBy, providerOrder, routesHtml, sectionHtml } from "./gateway";
 import { save as saveConfig } from "../../app/store/config";
+import { editorStore } from "../../app/store/editor";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(LLM_MESSAGES);
 const gtxt = translator(GATEWAY_MESSAGES);
@@ -87,7 +88,7 @@ async function refreshPolicy(): Promise<void> {
 }
 const usable = (k: string) => !!(agentStore.providers[k] && agentStore.providers[k].on && allowedBy(POLICY, k) && (agentStore.providers[k].local || R.keys[k]));
 function pickProv(): string {
-  if (usable(ACTIVE)) return ACTIVE;
+  if (usable(agentStore.provider)) return agentStore.provider;
   const k = providerOrder(POLICY).find(usable);
   if (!k && POLICY?.requireGateway) throw new Error(gtxt("noneUsable"));
   if (!k) throw new Error("No model is configured — add an API key in Settings, or start Ollama.");
@@ -294,7 +295,7 @@ updateAgentUI(_updateAgentUI) {
   if (!n) return;
   // uma chave só no ambiente também serve ao agente (`providers.list` conta-a; o `R.keys` só tem as guardadas)
   const inEnv = (k: string) => !!(agentStore.providers[k] && agentStore.providers[k].on && allowedBy(POLICY, k) && PROVCAPS.find(c => c.id === STREAM_PROV[k])?.available);
-  const a = answering({ account: accountName(), chosen: ACTIVE, ready: k => usable(k) || inEnv(k), name: k => agentStore.providers[k]?.name ?? k, providers: providerOrder(POLICY) });
+  const a = answering({ account: accountName(), chosen: agentStore.provider, ready: k => usable(k) || inEnv(k), name: k => agentStore.providers[k]?.name ?? k, providers: providerOrder(POLICY) });
   const link = `<a data-action="open-settings" data-on="models">${itxt("connect")}</a>`;
   if (a.kind === "none") { n.innerHTML = `${itxt("noModel")} ${link}`; return; }
   const model = escH(a.name);
@@ -337,7 +338,7 @@ settings(t, host, _settings) {
         await providers.saveConfig({ ...base, [field]: v });
         await loadKeys(); inp.value = "";
         toast(ptxt(v ? "stored" : "removed", { name: agentStore.providers[k].name }));
-        show(cur); updateAgentUI();
+        show(editorStore.currentTabId); updateAgentUI();
       } catch (e) { toast(ptxt("storeFailed", { e: String(e) })); }
     };
   });
@@ -362,7 +363,7 @@ function gatewaySection(host: HTMLElement, grid: HTMLElement | undefined): void 
       await providers.saveConfig({ ...base, gatewayUrl: url, gatewayApi: api });
       await loadKeys(); await refreshPolicy();
       toast(gtxt("saved"));
-      show(cur);
+      show(editorStore.currentTabId);
     } catch (e) { toast(gtxt("saveFailed", { e: String(e) })); }
   };
   const list = host.querySelector<HTMLElement>("#gw-route-list");
@@ -379,7 +380,7 @@ function gatewaySection(host: HTMLElement, grid: HTMLElement | undefined): void 
           agentStore.providerChanged("gateway");
           saveConfig();
           toast(gtxt("routePicked", { route: agentStore.providers.gateway.model }));
-          show(cur);
+          show(editorStore.currentTabId);
         };
       });
     } catch (e) { list.textContent = gtxt("routesFailed", { e: String(e) }); }

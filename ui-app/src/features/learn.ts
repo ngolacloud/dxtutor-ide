@@ -48,6 +48,9 @@ import { LEARN_ASSIST_MESSAGES } from "./learn/ui/assist-messages";
 import { editorOverlay } from "../app/editor-overlay";
 import { applyDrawnStyles } from "../app/drawn-styles";
 import { LS } from "../app/store/storage";
+import { workspaceStore } from "../app/store/workspace";
+import { editorStore } from "../app/store/editor";
+import { layoutStore } from "../app/store/layout";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(LEARN_MESSAGES);
 const tt = translator(LEARN_TRACK_MESSAGES);
@@ -164,7 +167,7 @@ function refreshCatalog(force=false):Promise<void>{
     Object.assign(COURSES,st.courses);PLUGINS=st.plugins;
     for(const p of PLUGINS)if(p.language&&!LT_EXT[p.language.id])LT_EXT[p.language.id]=p.language.extension;
     if(st.problems.length)console.warn('[learn] '+st.problems.join('\n'));
-  }).catch(e=>console.warn('[learn] catalog: '+msg(e))).finally(()=>{CATALOG='ready';if(onbOpenAt1())ltOnboard(1);if(typeof PANE!=='undefined'&&PANE==='tutor')RP.tutor();});
+  }).catch(e=>console.warn('[learn] catalog: '+msg(e))).finally(()=>{CATALOG='ready';if(onbOpenAt1())ltOnboard(1);if(typeof layoutStore.pane!=='undefined'&&layoutStore.pane==='tutor')RP.tutor();});
   return CATALOG_P;
 }
 function ltPluginPanel():string{
@@ -368,10 +371,10 @@ function ltOpen(id:string){hydrateLT();const f=ltFind(id);if(!f)return;const{u,s
   LTS.cur=id;LTS.open[u.id]=true;saveLT();LT_HOOD=false;LT_SUB=null;LT_GRADE=null;if(LT_ASSIST&&LT_ASSIST.step!==id&&!LT_ASSIST.busy)LT_ASSIST=null;
   /* Passo de projecto: cada ficheiro do passo entra no workspace com o seu conteúdo inicial
      (uma só vez: o que o aluno escreveu fica). */
-  if(s.project)for(const rel of projectPaths(s.project)){const fp=ltFilePath(s,rel);if(!FS[fp])FS[fp]={content:s.project.files[rel],orig:null};}
+  if(s.project)for(const rel of projectPaths(s.project)){const fp=ltFilePath(s,rel);if(!workspaceStore.files[fp])workspaceStore.files[fp]={content:s.project.files[rel],orig:null};}
   const p=ltPath(s);
-  if(!FS[p])FS[p]={content:s.kind==='concept'?`// ${s.title}\n//\n// Read the concept on the right, then press Continue.\n`:s.kind==='challenge'?s.starter.replace(/^\n/,''):'',orig:null};
-  const old=services.tabs!.tabOf('lt');if(old&&cur==='lt'){Object.assign(old,{title:ltTabTitle(s),path:p});services.tabs!.show('lt');}else services.tabs!.openTab({id:'lt',title:ltTabTitle(s),kind:'lt',path:p});if(PANE==='tutor')RP.tutor();}
+  if(!workspaceStore.files[p])workspaceStore.files[p]={content:s.kind==='concept'?`// ${s.title}\n//\n// Read the concept on the right, then press Continue.\n`:s.kind==='challenge'?s.starter.replace(/^\n/,''):'',orig:null};
+  const old=services.tabs!.tabOf('lt');if(old&&editorStore.currentTabId==='lt'){Object.assign(old,{title:ltTabTitle(s),path:p});services.tabs!.show('lt');}else services.tabs!.openTab({id:'lt',title:ltTabTitle(s),kind:'lt',path:p});if(layoutStore.pane==='tutor')RP.tutor();}
 export function openLesson(){ltResume();}
 
 /* ───── corpo da vista (editor + painel do passo); app.ts mantém o shim VIEW.lt ───── */
@@ -383,10 +386,10 @@ export function renderLtView(t:Tab,host:HTMLElement){hydrateLT();const f=ltFind(
   if(ltIsLesson(f.s)){host.innerHTML=`<div class="lt lt-read-only"><div class="lt-ed"><div class="lt-bar"><span class="lt-file notr">${esc(f.s.title)}</span><span class="sp"></span><button class="mini pri" id="lt-go" data-action="learn:go"></button></div></div><div class="lt-res" id="lt-res"></div></div>`;services.tabs!.miniOff();ltRes();return;}
   host.innerHTML=`<div class="lt"><div class="lt-ed">${files}<div class="lt-bar"><span class="lt-file notr">● ${esc(t.title)}</span><span class="sp"></span><button class="mini" data-action="learn:hood">${txt("underTheHood")}</button><button class="mini pri" id="lt-go" data-action="learn:go"></button></div><div class="lt-scroll"><div class="ed"><div class="ed-gut" id="ed-gut"></div><div class="ed-wrap"><div class="ed-hl" id="ed-hl"></div><textarea id="ed-ta" class="ed-ta" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea></div></div></div></div><div class="lt-res" id="lt-res"></div></div>`;
   /* o texto e as escritas passam pelo editor: com blocos do Co-Dev por decidir, a textarea mostra-os (e não os deixa mudar) */
-  const ta=$('#ed-ta') as HTMLTextAreaElement;ta.dataset.path=p;ta.value=editorOverlay.textOf(p,FS[p].content);ta.readOnly=ro;services.editor!.paintEd(p);services.tabs!.miniOff();ta.oninput=()=>{const real=editorOverlay.editOf(p,ta);if(real===null)return;FS[p].content=real;services.editor!.paintEd(p);services.tabs!.miniOff();LT_SUB=null;ltRes();};
+  const ta=$('#ed-ta') as HTMLTextAreaElement;ta.dataset.path=p;ta.value=editorOverlay.textOf(p,workspaceStore.files[p].content);ta.readOnly=ro;services.editor!.paintEd(p);services.tabs!.miniOff();ta.oninput=()=>{const real=editorOverlay.editOf(p,ta);if(real===null)return;workspaceStore.files[p].content=real;services.editor!.paintEd(p);services.tabs!.miniOff();LT_SUB=null;ltRes();};
   ta.onkeydown=e=>{const ind=findLanguage(ltLang(),PLUGINS)?.indent??'    ';if(autoEditKey(ta,e,{path:p,fallbackUnit:ind}))return;if(e.key==='Tab'){e.preventDefault();if(!document.execCommand('insertText',false,ind))ta.setRangeText(ind,ta.selectionStart,ta.selectionEnd,'end');(ta.oninput as ()=>void)();}};ta.onkeyup=ta.onclick=()=>services.editor!.stPos();ltRes();}
 const tgt=(s:Step)=>s.target.replace(/^\n/,'').replace(/\n+$/,'').split('\n');
-function drillState(s:Step){return drillMatch(tgt(s),FS[ltPath(s)]?FS[ltPath(s)].content:'');}
+function drillState(s:Step){return drillMatch(tgt(s),workspaceStore.files[ltPath(s)]?workspaceStore.files[ltPath(s)].content:'');}
 function ltRes(){hydrateLT();const f=ltFind(LTS.cur),el=$('#lt-res'),go=$('#lt-go');if(!f||!el||!go)return;const{s}=f,done=ltDone(s.id),pr=ltProg(s.id),open=stillOpen(pr);let h=`<div class="lt-kind"><span>${s.kind==='concept'?txt("concept"):s.kind==='drill'?txt("drill"):s.hintTexts?.length?`<span class="notr">${esc(tl(s.task||'write'))}</span>`:txt("challenge")}</span><b>${done&&!pr.redo?'✓ ':''}${s.kind==='challenge'&&pr.assisted?esc(ta("withHelp")):`+${s.points} pts`}</b></div>`;
   h+=ltReading(f);
   h+=ltPrepareCard(course());
@@ -394,7 +397,7 @@ function ltRes(){hydrateLT();const f=ltFind(LTS.cur),el=$('#lt-res'),go=$('#lt-g
   if(LT_HOOD)h+=`<div class="lt-card hood"><h3>${txt("underTheHood")}</h3><div class="notr">${md(s.intro)}</div><p class="lt-note">${tt("hoodNote")}</p></div>`;
   if(ltIsLesson(s)){h+=lessonHtml(lbView(s),s.title,s.intro,s.blocks)+`<div><button class="mini pri" data-action="learn:go">${txt("continue")}</button></div>`;go.textContent=txt("continue");}
   else if(s.kind==='concept'){h+=`<div class="lt-card notr"><h2>${esc(s.title)}</h2>${md(s.body)}</div>`;go.textContent=txt("continue");}
-  else if(s.kind==='drill'){const d=drillState(s),hide=s.placeholder_policy!=='shown'&&!LTS.show[dk(s.id)]&&!done;if(d.all&&!done){LTS.done[dk(s.id)]=1;saveLT();if(PANE==='tutor')RP.tutor();}const fin=ltDone(s.id);
+  else if(s.kind==='drill'){const d=drillState(s),hide=s.placeholder_policy!=='shown'&&!LTS.show[dk(s.id)]&&!done;if(d.all&&!done){LTS.done[dk(s.id)]=1;saveLT();if(layoutStore.pane==='tutor')RP.tutor();}const fin=ltDone(s.id);
     h+=`<div class="lt-card"><h2 class="notr">${esc(s.title)}</h2><div class="notr">${md(s.prompt)}</div><div class="lt-prog"><span class="lp-bar u-grow u-m0"><i data-sty-w="${d.total?d.n/d.total*100:0}%"></i></span><span>${tt("linesDone", {n:d.n,total:d.total})}</span>${hide?`<button class="mini" data-action="learn:showTarget" data-on="${esc(dk(s.id))}">${tt("showTarget")}</button>`:''}</div>
       <div class="lt-target notr">${d.T.map((l:string,i:number)=>{if(d.blank[i])return '<div class="tl gap"></div>';const cur=d.cur===i;return `<div class="tl${d.ok[i]?' ok':cur?' cur':''}"><span class="n">${d.ok[i]?'✓':d.num[i]}</span><div><code>${hide&&!d.ok[i]?'· · ·':hlLine(l,ltExt())||'&nbsp;'}</code>${(d.ok[i]||cur)&&s.line_comments&&s.line_comments[i]?`<small>${md(s.line_comments[i]).replace(/^<p>|<\/p>$/g,'')}</small>`:''}</div></div>`;}).join('')}</div></div>`;
     if(fin)h+=`<div class="lt-card ok"><h3>${tt("matches")}</h3><div class="notr">${md(s.explanation)}</div><p class="lt-note">${tt("matchesNote")}</p></div>`;go.textContent=fin?txt("continue"):txt("check");}
@@ -419,10 +422,10 @@ function ltGo(){const{s}=ltFind(LTS.cur)!,seq=ltSeq(),nx=seq[seq.findIndex((x:St
   else if(s.kind==='drill'&&!ltDone(s.id)){const d=drillState(s);toast(tt("linesMatch", {n:d.n,total:d.total}));ltRes();return;}
   else if(s.kind==='challenge'&&stillOpen(ltProg(s.id))){if(LT_GRADING)return;
     /* Projecto: vão os ficheiros editáveis (os só de leitura nunca); `code` é o principal. */
-    const files=s.project?projectSubmission(s.project,rel=>FS[ltFilePath(s,rel)]?.content):undefined;
-    const code=files?files[s.project!.main]:FS[ltPath(s)].content;
+    const files=s.project?projectSubmission(s.project,rel=>workspaceStore.files[ltFilePath(s,rel)]?.content):undefined;
+    const code=files?files[s.project!.main]:workspaceStore.files[ltPath(s)].content;
     LT_GRADING=true;LT_SUB=null;LT_GRADE=null;ltRes();
-    gradeStep(tauriCourseGateway,s.id,code,ltLang(),files).then(g=>{LT_GRADE={...g,step:s.id};if(g.passed){LTS.done[dk(s.id)]=1;delete LTS.redo[dk(s.id)];saveLT();if(PANE==='tutor')RP.tutor();}})
+    gradeStep(tauriCourseGateway,s.id,code,ltLang(),files).then(g=>{LT_GRADE={...g,step:s.id};if(g.passed){LTS.done[dk(s.id)]=1;delete LTS.redo[dk(s.id)];saveLT();if(layoutStore.pane==='tutor')RP.tutor();}})
       .catch(e=>{const ban=/ANSWER_FORBIDDEN: (.+)/.exec(msg(e));
         LT_SUB=ban?{ok:false,forbidden:true,why:md(tl("forbidden",{what:ban[1]})).replace(/^<p>|<\/p>$/g,'')}:{ok:false,why:esc(msg(e)),update:needsUpdate(msg(e))};
         /* O cluster de prática não pode correr aqui: o cartão diz porquê e o que fazer. */
@@ -433,7 +436,7 @@ function ltGo(){const{s}=ltFind(LTS.cur)!,seq=ltSeq(),nx=seq[seq.findIndex((x:St
         /* Um passo ao vivo pode ter criado o cluster: o cartão volta a perguntar o estado. */
         if(s.project?.live)delete LT_CLUSTER[course().id];
         LT_GRADING=false;ltRes();});return;}
-  if(nx)ltOpen(nx.id);else{toast(txt("trackComplete"));if(PANE==='tutor')RP.tutor();}}
+  if(nx)ltOpen(nx.id);else{toast(txt("trackComplete"));if(layoutStore.pane==='tutor')RP.tutor();}}
 /* ───── o Co-Dev completa o exercício (2026-12-07): o backend pede ao modelo (sem os testes nem a solução), os blocos
    aparecem no editor do exercício pela revisão de hunks do Co-Dev, e um passo que passa com algum aceite vale 0 pontos ───── */
 let LT_ASSIST:{step:string;busy:boolean;text:string;bad:boolean;extra?:string}|null=null;
@@ -445,7 +448,7 @@ const ltKey=(s:Step,rel:string)=>rel?ltFilePath(s,rel):ltPath(s);
 async function ltComplete(say?:(text:string)=>void):Promise<void>{
   hydrateLT();const f=ltFind(LTS.cur);if(!f||f.s.kind!=='challenge')return;const s=f.s,propose=services.proposals?.proposeInEditor;
   if(!propose||(LT_ASSIST&&LT_ASSIST.busy))return;
-  if(cur!=='lt')services.tabs!.show('lt');
+  if(editorStore.currentTabId!=='lt')services.tabs!.show('lt');
   LT_ASSIST={step:s.id,busy:true,text:'',bad:false};ltRes();
   const g=LT_GRADE&&LT_GRADE.step===s.id&&!LT_GRADE.passed?LT_GRADE.raw:undefined;
   const out=await completeExercise({
@@ -453,23 +456,23 @@ async function ltComplete(say?:(text:string)=>void):Promise<void>{
     model:()=>services.codevReview?.reviewer()??null,
     propose:(rel,content,reason)=>{LT_ASSIST={step:s.id,busy:true,text:ta("proposed"),bad:false};ltRes();return propose(ltKey(s,rel),content,reason);},
     show:rel=>{if(rel!==ltCurFile(s))ltPickFile(rel);},
-  },{stepId:s.id,language:ltLang(),locale:currentLocale(),project:s.project,current:rel=>FS[ltKey(s,rel)]?.content??(rel?s.project!.files[rel]:''),grader:g},c=>c.note||ta("reason"));
+  },{stepId:s.id,language:ltLang(),locale:currentLocale(),project:s.project,current:rel=>workspaceStore.files[ltKey(s,rel)]?.content??(rel?s.project!.files[rel]:''),grader:g},c=>c.note||ta("reason"));
   const usage=(c:Completion)=>[c.ignored.length?ta("ignored",{files:c.ignored.join(', ')}):'',ta("cost",{model:c.model,tokens:String(c.inputTokens+c.outputTokens),cost:c.costUsd!=null?` · US$ ${c.costUsd.toFixed(4)}`:''})].filter(Boolean).join(' · ');
   let text:string,bad=false,extra='';
   if(out.kind==='no-model'){text=ta("noModel");bad=true;}
   else if(out.kind==='error'){text=ta("failed",{e:out.message});bad=true;}
   else if(out.kind==='nothing'){text=ta("nothing");extra=usage(out.completion);}
   else{extra=usage(out.completion);if(out.applied>0){LTS.assisted[dk(s.id)]=1;saveLT();text=ta("accepted",{applied:String(out.applied),total:String(out.total)});}else text=ta("rejected");}
-  LT_ASSIST={step:s.id,busy:false,text,bad,extra};if(LTS.cur===s.id)ltRes();if(PANE==='tutor')RP.tutor();
+  LT_ASSIST={step:s.id,busy:false,text,bad,extra};if(LTS.cur===s.id)ltRes();if(layoutStore.pane==='tutor')RP.tutor();
   say?.(text);}
 /** «Tentar sozinho»: volta ao código inicial e tira a ajuda; um passo que já tinha passado fica aberto sem os pontos. */
 function ltTryYourself(){hydrateLT();const f=ltFind(LTS.cur);if(!f||f.s.kind!=='challenge'||LT_ASSIST?.busy)return;const s=f.s,k=dk(s.id);
-  for(const p of starterOf(s.starter||'',s.project)){const key=ltKey(s,p.rel);FS[key]={...(FS[key]||{orig:null}),content:p.content};}
+  for(const p of starterOf(s.starter||'',s.project)){const key=ltKey(s,p.rel);workspaceStore.files[key]={...(workspaceStore.files[key]||{orig:null}),content:p.content};}
   delete LTS.assisted[k];if(ltDone(s.id))LTS.redo[k]=1;saveLT();LT_GRADE=null;LT_SUB=null;
   LT_ASSIST={step:s.id,busy:false,text:ta("tryAgainNote",{points:String(s.points)}),bad:false};
-  if(cur==='lt')services.tabs!.show('lt');else ltRes();if(PANE==='tutor')RP.tutor();}
+  if(editorStore.currentTabId==='lt')services.tabs!.show('lt');else ltRes();if(layoutStore.pane==='tutor')RP.tutor();}
 /** O chat: com o exercício aberto e por passar, um pedido para o completar segue este caminho em vez do modelo. */
-function wantsCompletion(q:string):boolean{hydrateLT();if(cur!=='lt'||!LTS.lang||!COURSES[LTS.lang]||!tauriCourseGateway.available()||!services.proposals)return false;
+function wantsCompletion(q:string):boolean{hydrateLT();if(editorStore.currentTabId!=='lt'||!LTS.lang||!COURSES[LTS.lang]||!tauriCourseGateway.available()||!services.proposals)return false;
   const f=ltFind(LTS.cur);return !!f&&f.s.kind==='challenge'&&stillOpen(ltProg(f.s.id))&&asksToComplete(q);}
 /** Completa o exercício aberto a pedido do chat; `say` recebe o que se diz ao começar e no fim. */
 function completeOpen(say:(text:string)=>void):Promise<void>{const f=ltFind(LTS.cur);if(f)say(ta("chatStarted",{title:f.s.title}));return ltComplete(say);}
@@ -477,7 +480,7 @@ function completeOpen(say:(text:string)=>void):Promise<void>{const f=ltFind(LTS.
 function ltAsk():void{const{s}=ltFind(LTS.cur)!;agentStore.persona='tutor';agentPill();
   const g=LT_GRADE&&LT_GRADE.step===s.id&&!LT_GRADE.passed?LT_GRADE.raw:undefined;
   void codevAsk.ask({intent:'explain',text:ta(g?"askTutorFailed":"askTutorHelp",{title:s.title,course:course().title}),send:true,remember:true,
-    context:tutorContext(s,ltLang(),rel=>FS[ltKey(s,rel)]?.content,g).map(c=>({kind:'lesson' as const,...c}))});}
+    context:tutorContext(s,ltLang(),rel=>workspaceStore.files[ltKey(s,rel)]?.content,g).map(c=>({kind:'lesson' as const,...c}))});}
 
 /* ── publicar no window: tutor.ts/visualizer.ts/v5.ts e os shims de app.ts lêem por global ── */
 /* o `openLesson` já não se publica (U7p10): a paleta e o menu importam-no; o `nextLesson` (devolvia sempre [0,0]) saiu. */

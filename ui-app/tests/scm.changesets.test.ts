@@ -196,8 +196,8 @@ beforeEach(async () => {
   ipc = [];
   w.DXR = { root: "/proj", git: true, flush: () => undefined, idle: async () => undefined, reloadDisk: async () => undefined, syncGit: async () => undefined };
   w.REPO = true;
-  w.ROOT = "/proj/";
-  w.FS["/proj/src/a.rs"] = { content: "fn a() {}\n// paginate\n", orig: "fn a() {}\n" };
+  vi.spyOn(store().workspaceStore, "root", "get").mockReturnValue("/proj/");
+  store().workspaceStore.files["/proj/src/a.rs"] = { content: "fn a() {}\n// paginate\n", orig: "fn a() {}\n" };
   const handlers: Record<string, () => unknown> = {
     git_stash: () => ({ stashes: [], output: "" }),
     git_worktree: () => [],
@@ -206,7 +206,7 @@ beforeEach(async () => {
   };
   w.__TAURI__ = { core: { invoke: async (cmd: string) => { ipc.push(cmd); if (!handlers[cmd]) throw new Error("comando inesperado: " + cmd); return handlers[cmd](); } } };
 });
-afterEach(() => { delete w.__TAURI__; delete w.DXR; delete w.REPO; delete w.FS["/proj/src/a.rs"]; gitState().STAGED.clear(); SCMM.setCommitMsg(""); });
+afterEach(() => { delete w.__TAURI__; delete w.DXR; delete w.REPO; delete store().workspaceStore.files["/proj/src/a.rs"]; gitState().STAGED.clear(); SCMM.setCommitMsg(""); });
 
 describe("ligação", () => {
   it("o pane mostra o conjunto da DX-7; Stage prepara o ficheiro; o ficheiro abre o diff", async () => {

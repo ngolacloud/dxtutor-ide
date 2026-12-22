@@ -4,7 +4,7 @@
    registo de renderers `RP` vem de app/store/registry.ts —, o cabeçalho `hd`), a barra lateral e o painel inferior
    (`toggleSide`, `togglePanel`, `setPanelTab`, `sideOpen`) e os separadores
    redimensionáveis (`mkRz`). Vivia repartida entre o app.ts e o boot.ts (@ts-nocheck);
-   aqui é tipada. O painel activo tem dono (`layoutStore.pane`, global `PANE`).
+   aqui é tipada. O painel activo tem dono (`layoutStore.pane`).
 
    Não publica nada no window (U7p20): lê-se por import ou pelo `services.shell`. */
 

@@ -8,11 +8,10 @@ import { services } from "../../../app/services"; /* U7p19: a paleta no acto pel
 import type { KubeTarget } from "../domain/types";
 import type { PalCfg } from "../../palette";
 import { ENVS } from "../../infra";
+import { workspaceStore } from "../../../app/store/workspace";
 
 interface Globals {
   DXR?: { root?: string | null };
-  ROOT?: string;
-  FS?: Record<string, { content: string; orig?: string }>;
 }
 const G = window as unknown as Globals;
 
@@ -30,12 +29,12 @@ export const runInTerminal = (cmd: string): Promise<number> | void => {
 /** r23 F5a: um ficheiro que o backend acabou de escrever na pasta (as evidências) entra no editor tal como está no
  *  disco (sem alterações por gravar) e abre-se. */
 export const showFile = (rel: string, content: string): void => {
-  const key = (G.ROOT ?? "") + rel;
-  if (G.FS) G.FS[key] = { content, orig: content };
+  const key = (workspaceStore.root ?? "") + rel;
+  if (workspaceStore.files) workspaceStore.files[key] = { content, orig: content };
   services.tabs!.openPath(key, 1);
 };
 /** Abre um ficheiro do projecto (relativo à pasta aberta) numa linha. */
-export const openFile = (rel: string, line: number): void => services.tabs!.openPath((G.ROOT ?? "") + rel, line);
+export const openFile = (rel: string, line: number): void => services.tabs!.openPath((workspaceStore.root ?? "") + rel, line);
 export const textPrompt = (ph: string, initial = ""): Promise<string | null> =>
   new Promise((res) => {
     let done = false;

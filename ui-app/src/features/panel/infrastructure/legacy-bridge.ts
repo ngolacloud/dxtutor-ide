@@ -18,6 +18,7 @@ import { setProblemsOverride } from "../../diagnostics";
 import { setDrawStackOverride, stackState, dxRun, dxStop } from "../../stack";
 import { agSend } from "../../codev";
 import { setPanelTab as shellSetPanelTab, togglePanel as shellTogglePanel } from "../../shell";
+import { workspaceStore } from "../../../app/store/workspace";
 
 export { esc, svg, toast };
 
@@ -73,8 +74,8 @@ export const extraEnv = (): Record<string, string> => {
   }
 };
 
-const fsKey = (rel: string): string => String(G.ROOT ?? "") + rel;
-export const hasFile = (rel: string): boolean => !!G.FS && !!G.FS[fsKey(rel)];
+const fsKey = (rel: string): string => String(workspaceStore.root ?? "") + rel;
+export const hasFile = (rel: string): boolean => !!workspaceStore.files && !!workspaceStore.files[fsKey(rel)];
 export const openFile = (rel: string, line?: number): void => {
   try {
     services.tabs!.openPath(fsKey(rel), line);

@@ -37,6 +37,8 @@ import { newFile, newFolder } from "../features/explorer";
 import { termClear } from "../features/terminal";
 import { gfPrompt, pickBranch, openGraph, gfFinish } from "../features/scm";
 import { CMD, MENUS } from "./store/commands";
+import { editorStore } from "./store/editor";
+import { workspaceStore } from "./store/workspace";
 
 const tcm = translator(COMMANDS_MESSAGES);
 /* ADR-0011 C2d: os rótulos da barra de menus por chave (os iguais nas duas línguas ficam literais) */
@@ -63,7 +65,7 @@ CMD.push(
   [tlb('preferencesSettings'),'Ctrl+,',()=>openSettings()],...Object.keys(THEMES).map((n): AppCmd=>[tcm('theme',{name:THEME_LABEL[n]?tcm(THEME_LABEL[n]):n}),'',()=>setTheme(n)]),
   [tlb('helpWelcome'),'',openWelcomeTab]);
 export function buildMenus(){MENUS.length=0;MENUS.push(
-  {t:'File',get items(){return[{l:tmn('newFileDots'),act:newFile},{l:tmn('newFolderDots'),act:newFolder},{sep:1},{l:tmn('openFileDots'),k:'Ctrl+P',act:()=>palette('')},{l:tmn('openRecent'),sub:Object.keys(FS).filter(p=>/\.(rs|ts|sql)$/.test(p)).slice(0,6).map(p=>({l:short(p),act:()=>openPath(p)}))},{sep:1},{l:tmn('save'),k:'Ctrl+S',act:()=>toast(tlb('alreadySaved'))},{sep:1},{l:tmn('preferences'),sub:[{l:tmn('settings'),k:'Ctrl+,',act:openSettings},{l:tmn('theme'),sub:Object.keys(THEMES).map(n=>({l:n,on:n===layoutStore.theme,act:()=>setTheme(n)}))}]},{sep:1},{l:tmn('closeTab'),act:()=>cur&&closeTab(cur)}];}},
+  {t:'File',get items(){return[{l:tmn('newFileDots'),act:newFile},{l:tmn('newFolderDots'),act:newFolder},{sep:1},{l:tmn('openFileDots'),k:'Ctrl+P',act:()=>palette('')},{l:tmn('openRecent'),sub:Object.keys(workspaceStore.files).filter(p=>/\.(rs|ts|sql)$/.test(p)).slice(0,6).map(p=>({l:short(p),act:()=>openPath(p)}))},{sep:1},{l:tmn('save'),k:'Ctrl+S',act:()=>toast(tlb('alreadySaved'))},{sep:1},{l:tmn('preferences'),sub:[{l:tmn('settings'),k:'Ctrl+,',act:openSettings},{l:tmn('theme'),sub:Object.keys(THEMES).map(n=>({l:n,on:n===layoutStore.theme,act:()=>setTheme(n)}))}]},{sep:1},{l:tmn('closeTab'),act:()=>editorStore.currentTabId&&closeTab(editorStore.currentTabId)}];}},
   {t:'Edit',items:[{l:tmn('undo'),k:'Ctrl+Z',act:()=>edCmd('undo')},{l:tmn('redo'),k:'Ctrl+Y',act:()=>edCmd('redo')},{sep:1},{l:tmn('searchInFiles'),k:'Ctrl+Shift+F',act:openSearch},{l:tmn('replaceInFiles'),act:()=>{goPane('search');$('#s-r')!.focus();}}]},
   {t:'Selection',items:[{l:tmn('selectAll'),k:'Ctrl+A',act:()=>edCmd('selectAll')},{l:tmn('selectLine'),act:()=>edCmd('line')},{sep:1},{l:tmn('sendSelectionToCoDev'),k:'Ctrl+I',act:()=>codevAsk.fromEditor()}]},
   {t:'View',get items(){return[{l:tmn('commandPaletteDots'),k:'Ctrl+Shift+P',act:()=>palette('>')},{sep:1},{l:'Explorer',k:'Ctrl+Shift+E',act:()=>goPane('explorer')},{l:tmn('search'),k:'Ctrl+Shift+F',act:openSearch},{l:'Source Control',k:'Ctrl+Shift+G',act:()=>goPane('scm')},{l:'Testing',act:()=>goPane('test')},{l:'Co-Dev',k:'Ctrl+Shift+A',act:()=>goPane('codev')},{sep:1},{l:tmn('sidebar'),k:'Ctrl+B',on:sideOpen(),act:toggleSide},{l:tmn('bottomPanel'),k:'Ctrl+J',on:getVar('--panel-h')!=='0px',act:togglePanel},{l:tmn('coDevPanel'),on:getVar('--agent-w')!=='0px'||!!tabOf('agent'),act:toggleAgent},{sep:1},{l:'Terminal',k:'Ctrl+`',act:()=>setPanelTab('terminal')},{l:tmn('problems'),k:'Ctrl+Shift+M',act:()=>setPanelTab('problems')},{l:tmn('coDevOutput'),act:()=>setPanelTab('output')}];}},

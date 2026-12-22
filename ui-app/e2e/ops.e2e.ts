@@ -9,6 +9,7 @@
    tfplan`), and only reaches the terminal once approved (a refusal sends nothing and is audited); rolling back is
    the same; reading logs goes straight to the terminal; the cloud inventory comes from the CLI that is installed. */
 import { test, expect, type Page } from "@playwright/test";
+import { waitForFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -84,7 +85,7 @@ async function boot(page: Page): Promise<void> {
   await page.addInitScript(() => localStorage.setItem("dx2.env5", JSON.stringify({ k8sOn: true, ctx: "kind-dev", ns: "shop", kube: "" })));
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("infra/main.tf")));
+  await waitForFile(page, "infra/main.tf");
 }
 
 /** Os comandos que chegaram a um terminal de tarefa: o `pty_spawn` que o backend recebeu (as shells vão sem comando). */

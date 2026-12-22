@@ -1,6 +1,8 @@
 import { services } from "../../../app/services";
 import { agentStore } from "../../../app/store";
 import { composeServices as composeServicesImpl } from "../../stack";
+import { editorStore } from "../../../app/store/editor";
+import { workspaceStore } from "../../../app/store/workspace";
 /* ═════════ dxtutor IDE — feature `codereview`: legacy bridge (ADR-0002, Fase 1) ═════════
    O ÚNICO ficheiro da feature `codereview` (Explain · Code review · Under the hood)
    autorizado a ler ou escrever `window.*`. `features/codereview.ts` importa tudo o que
@@ -25,10 +27,10 @@ const G = window as unknown as Record<string, any>;
 
 /* ───── sistema de ficheiros virtual + separador activo ─────
    `FS`/`short`/`changes` já estão tipados em `core.ts`; `cur` é o estado partilhado
-   (`window.cur`). `tabOf` precisa de `.path` além de `.kind`, por isso vai por `G`
+   (`editorStore.currentTabId`). `tabOf` precisa de `.path` além de `.kind`, por isso vai por `G`
    (o antigo `window.tabOf` de `core` só expõe `{ kind? }`). */
-export const files = (): Record<string, { content: string; orig: string | null }> => window.FS;
-export const currentTabId = (): string | null => window.cur;
+export const files = (): Record<string, { content: string; orig: string | null }> => workspaceStore.files;
+export const currentTabId = (): string | null => editorStore.currentTabId;
 export interface ReviewTab { id?: string; title?: string; kind?: string; path?: string }
 export const tabOf = (id: string | null): ReviewTab | null => services.tabs!.tabOf(id) ?? null;
 export const short = (p: string): string => services.workspace!.short(p);
@@ -93,5 +95,5 @@ export const composeServices = (): Svc[] | null => composeServicesImpl() as Svc[
 /** A pasta aberta no desktop (null sem pasta e no browser). */
 export const desktopRoot = (): string | null => (G.DXR && G.DXR.root) || null;
 /** O prefixo das chaves do `FS` (`ROOT`): `ROOT + caminho relativo` = chave. */
-export const fsRoot = (): string => G.ROOT;
+export const fsRoot = (): string => workspaceStore.root;
 

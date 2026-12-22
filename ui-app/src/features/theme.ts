@@ -9,8 +9,8 @@
    `window.setTheme`. À medida que esses consumidores migrarem para features, o espelho
    cai. */
 
-import { S, show } from "../core";
-import { layoutStore } from "../app/store";
+import { show } from "../core";
+import { editorStore, layoutStore } from "../app/store";
 import { services } from "../app/services";
 import { save as saveConfig } from "../app/store/config";
 
@@ -31,7 +31,7 @@ function setTheme(n: string): void {
   layoutStore.theme = n;
   r.colorScheme = n === "Papel claro" ? "light" : "dark";
   saveConfig();
-  const id = S.cur;
+  const id = editorStore.currentTabId;
   const t = services.tabs!.tabOf(id);
   if (id && t && t.kind === "settings") show(id);
 }

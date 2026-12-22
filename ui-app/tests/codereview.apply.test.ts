@@ -202,7 +202,7 @@ describe("o painel (harness): aplicar uma sugestão do Explain", () => {
   beforeEach(async () => {
     w = await bootApp();
     CRM = await import("../src/features/codereview");
-    w.FS[P] = { content: RS, orig: RS };
+    store().workspaceStore.files[P] = { content: RS, orig: RS };
     tabs().openPath(P);
     (await import("../src/app/store")).agentStore.providers.claude.on = true;
     const replies = [
@@ -230,7 +230,7 @@ describe("o painel (harness): aplicar uma sugestão do Explain", () => {
     await wait();
     expect(side().querySelector(".cr-imp")).toBe(null);
     expect(side().textContent).toContain("Proposal discarded");
-    expect(w.FS[P].content).toBe(RS);
+    expect(store().workspaceStore.files[P].content).toBe(RS);
     side().querySelector<HTMLElement>('[data-action="cr:back"]')!.click();
     await wait();
     expect(side().querySelector('[data-action="cr:apply-block"]')).not.toBe(null);

@@ -69,7 +69,7 @@ describe("o pane Run na cadeia real", () => {
     beforeEach(() => {
       runTask.mockReset();
       w.DXR = { root: "/proj", term: { runTask } };
-      w.FS[w.ROOT + "web/package.json"] = { content: JSON.stringify({ scripts: { dev: "vite" } }), orig: null };
+      store().workspaceStore.files[store().workspaceStore.root + "web/package.json"] = { content: JSON.stringify({ scripts: { dev: "vite" } }), orig: null };
       w.__TAURI__ = {
         core: {
           invoke: async (cmd: string, args: Record<string, unknown>) => {
@@ -84,7 +84,7 @@ describe("o pane Run na cadeia real", () => {
     });
 
     it("lista os projectos detectados e os comandos de cada um", async () => {
-      w.PANE = "run";
+      store().layoutStore.pane = "run";
       (await import("../src/features/run")).renderRunPane();
       expect(pane().textContent).toMatch(/A detectar/);
       await vi.waitFor(() => expect(pane().textContent).toMatch(/npm run dev/));
@@ -95,7 +95,7 @@ describe("o pane Run na cadeia real", () => {
     });
 
     it("clicar num comando corre-o num terminal de tarefa na pasta do projecto", async () => {
-      w.PANE = "run";
+      store().layoutStore.pane = "run";
       (await import("../src/features/run")).renderRunPane();
       await vi.waitFor(() => expect(pane().querySelector('[data-run-cmd="npm run dev"]')).toBeTruthy());
       click(pane().querySelector('[data-run-cmd="npm run dev"] .nm')!);
@@ -105,7 +105,7 @@ describe("o pane Run na cadeia real", () => {
     it("sem terminal de tarefa, corre pelo runTask com cd para a sub-pasta", async () => {
       delete w.DXR.term;
       const rt = vi.spyOn((await import("../src/app/services")).services.terminal!, "runTask").mockImplementation(() => {});
-      w.PANE = "run";
+      store().layoutStore.pane = "run";
       (await import("../src/features/run")).renderRunPane();
       await vi.waitFor(() => expect(pane().querySelector('[data-run-cmd="npm run dev"]')).toBeTruthy());
       click(pane().querySelector('[data-run-cmd="npm run dev"]')!);
@@ -114,7 +114,7 @@ describe("o pane Run na cadeia real", () => {
 
     it("um erro do backend diz-se no pane", async () => {
       w.__TAURI__.core.invoke = async () => { throw new Error("detect failed"); };
-      w.PANE = "run";
+      store().layoutStore.pane = "run";
       (await import("../src/features/run")).renderRunPane();
       await vi.waitFor(() => expect(pane().textContent).toMatch(/Could not detect the projects: detect failed/));
     });

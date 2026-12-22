@@ -22,6 +22,9 @@ import { services } from "../../../app/services";
 import { RP } from "../../../app/store/registry";
 import { LS } from "../../../app/store/storage";
 import { CMD } from "../../../app/store/commands";
+import { layoutStore } from "../../../app/store/layout";
+import { workspaceStore } from "../../../app/store/workspace";
+import { editorStore } from "../../../app/store/editor";
 export { toast, rerender };
 
 const G = window as unknown as Record<string, any>;
@@ -36,11 +39,11 @@ export const commands = (): CmdEntry[] => CMD;
 
 /* ───── registo de panes / pane activo ───── */
 export const panes = (): Record<string, () => void> => RP;
-export const pane = (): string => window.PANE;
+export const pane = (): string => layoutStore.pane;
 
 /* ───── sistema de ficheiros virtual + separadores ───── */
-export const files = (): Record<string, { content: string; orig: string | null }> => window.FS;
-export const cur = (): string | null => window.cur;
+export const files = (): Record<string, { content: string; orig: string | null }> => workspaceStore.files;
+export const cur = (): string | null => editorStore.currentTabId;
 /** `tabOf` tipado mais rico que o de `core` (precisamos de `.path` além de `.kind`). */
 export const tabOf = (id: string | null): { kind?: string; path?: string } | null => services.tabs!.tabOf(id) ?? null;
 export interface OpenTabArg { id: string; title?: string; kind?: string; ext?: string }

@@ -31,6 +31,7 @@ import type { PalItem, PalCfg } from "../../palette";
 import { GIT, STAGED, COMMITS, gitStore } from "../../../app/store/git";
 import { RP } from "../../../app/store/registry";
 import { LS } from "../../../app/store/storage";
+import { workspaceStore } from "../../../app/store/workspace";
 export type { PalItem, PalCfg };
 
 /* ───── estado git/scm: do `app/store/git` (U7p25 do ADR-0011; era window-backed), a MESMA referência para o motor, o
@@ -69,7 +70,7 @@ export const decoratedCheckout = (b: string, create?: boolean): boolean => servi
 export const decoratedMerge = (src: string, author?: string): Commit | null => services.scm!.gitMerge(src, author) as Commit | null;
 
 /* ───── sistema de ficheiros virtual + agentes (catálogo de autores) ───── */
-export const files = (): Record<string, FileEntry> => G.FS;
+export const files = (): Record<string, FileEntry> => workspaceStore.files;
 export const agents = (): Record<string, { n: string; col: string }> => services.team!.AGENTS;
 
 /* ───── helpers de apresentação do monólito (ícone/caminho curto/tempo relativo) ───── */
@@ -113,7 +114,7 @@ export const reloadFromGit = async (): Promise<void> => { const d = dxr(); await
 export const editorCursor = (): { path: string; line: number; start: number; end: number } | null => {
   const t = editorStore.tabs.find((x) => x.id === editorStore.currentTabId);
   const p = t && t.kind === "file" ? (typeof t.path === "string" ? t.path : t.id) : "";
-  const root = G.ROOT as string;
+  const root = workspaceStore.root as string;
   if (!p || !root || !p.startsWith(root)) return null;
   const ta = document.getElementById("ed-ta") as HTMLTextAreaElement | null;
   const lineAt = (i: number): number => (ta ? ta.value.slice(0, i).split("\n").length : 1);
@@ -122,13 +123,13 @@ export const editorCursor = (): { path: string; line: number; start: number; end
   return { path: p.slice(root.length), line, start: Math.min(line, end), end: Math.max(line, end) };
 };
 /** O prefixo dos caminhos do editor (as chaves do FS são `ROOT` + caminho relativo). */
-export const rootKey = (): string => (typeof G.ROOT === "string" ? G.ROOT : "");
+export const rootKey = (): string => (typeof workspaceStore.root === "string" ? workspaceStore.root : "");
 /** O `discard` publicado (o do motor: repõe o ficheiro do último commit) de uma chave do FS. */
 export const decoratedDiscard = (p: string): void => services.scm!.discard(p);
 /** Abre o diff de um ficheiro (caminho relativo à pasta). */
 export const openDiffRel = (rel: string): void => services.diff!.openDiff(rootKey() + rel);
 /** Abre um ficheiro (caminho relativo à pasta) numa linha. */
-export const openRel = (rel: string, line?: number): void => services.tabs!.openPath((G.ROOT as string) + rel, line);
+export const openRel = (rel: string, line?: number): void => services.tabs!.openPath((workspaceStore.root as string) + rel, line);
 
 /** r23 F3 (UI-SCM-13): a verificação do projecto antes de concluir um merge — o comando de lint (ou, sem ele, o de
  *  testes) detectado na pasta, corrido pelo desktop (`DXR.exec`). `null` sem pasta ou sem comando. */

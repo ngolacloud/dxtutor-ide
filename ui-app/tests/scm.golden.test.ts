@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden, gitState } from "./harness";
+import { bootApp, golden, gitState, store } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature Source Control + motor git)
  * para `ui-app/src/features/scm.ts`, via o harness que carrega a cadeia real de
@@ -103,10 +103,10 @@ describe("caracterização do motor — árvore de trabalho (changes/stOf)", () 
   });
 
   it("stOf: '' limpo, 'M' modificado, 'U' novo, '' para /learn/ e ausente", () => {
-    w.FS["x/limpo.ts"] = { content: "a", orig: "a" };
-    w.FS["x/mod.ts"] = { content: "b", orig: "a" };
-    w.FS["x/novo.ts"] = { content: "c", orig: null };
-    w.FS["x/learn/p.ts"] = { content: "d", orig: null }; // guarda /learn/
+    store().workspaceStore.files["x/limpo.ts"] = { content: "a", orig: "a" };
+    store().workspaceStore.files["x/mod.ts"] = { content: "b", orig: "a" };
+    store().workspaceStore.files["x/novo.ts"] = { content: "c", orig: null };
+    store().workspaceStore.files["x/learn/p.ts"] = { content: "d", orig: null }; // guarda /learn/
     expect(SCMM.stOf("x/limpo.ts")).toBe("");
     expect(SCMM.stOf("x/mod.ts")).toBe("M");
     expect(SCMM.stOf("x/novo.ts")).toBe("U");
@@ -115,8 +115,8 @@ describe("caracterização do motor — árvore de trabalho (changes/stOf)", () 
   });
 
   it("changes() só inclui caminhos com estado e exclui /learn/", () => {
-    w.FS["x/mod.ts"] = { content: "b", orig: "a" };
-    w.FS["x/learn/p.ts"] = { content: "d", orig: null };
+    store().workspaceStore.files["x/mod.ts"] = { content: "b", orig: "a" };
+    store().workspaceStore.files["x/learn/p.ts"] = { content: "d", orig: null };
     const ch = SCMM.changes();
     expect(ch).toContain("x/mod.ts");
     expect(ch).not.toContain("x/learn/p.ts");

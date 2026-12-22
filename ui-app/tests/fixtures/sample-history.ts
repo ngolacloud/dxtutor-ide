@@ -11,12 +11,11 @@
 import type * as GitStore from "../../src/app/store/git";
 
 interface HistoryWindow {
-  FS: Record<string, { content: string; orig: string | null }>;
   REPO?: boolean;
 }
 
-export function applySampleHistory(w: HistoryWindow, store: typeof GitStore): void {
-  const git = store.GIT, FS = w.FS, now = Date.now();
+export function applySampleHistory(w: HistoryWindow, FS: Record<string, { content: string; orig: string | null }>, store: typeof GitStore): void {
+  const git = store.GIT, now = Date.now();
   Object.assign(git, { c: {}, order: [], refs: {}, trees: {}, base: {}, tags: {} });
   const tree: Record<string, string> = {};
   Object.keys(FS).forEach((p) => { if (FS[p].orig != null) tree[p] = FS[p].orig as string; });

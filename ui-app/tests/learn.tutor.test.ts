@@ -92,7 +92,7 @@ describe("na cadeia real (desktop com um backend falso)", () => {
       vi.spyOn(agent, "available").mockReturnValue(true),
       vi.spyOn(agent, "send").mockImplementation(async (_q, _i, o) => { sent.push(o?.text); return true; }),
     ];
-    w.SAMPLE = vi.fn(async () => ({ text: "What does the caller expect back?" }));
+    store.sampler = vi.fn(async () => ({ text: "What does the caller expect back?" }));
     click('#lt-res [data-action="learn:ask"]');
     await vi.waitFor(() => expect(chat()).toContain("What does the caller expect back?"));
     await codevEngine.chat("/explain x");
@@ -105,9 +105,9 @@ describe("na cadeia real (desktop com um backend falso)", () => {
     expect(sent[2]).toBeUndefined();
 
     let answer = (_: { text: string }): void => undefined;
-    w.SAMPLE = vi.fn(() => new Promise((r) => { answer = r as typeof answer; }));
+    store.sampler = vi.fn(() => new Promise((r) => { answer = r as typeof answer; }));
     click('#lt-res [data-action="learn:ask"]');
-    await vi.waitFor(() => expect(w.SAMPLE).toHaveBeenCalled());
+    await vi.waitFor(() => expect(store.sampler).toHaveBeenCalled());
     (await import("../src/features/codev")).newChat();
     answer({ text: "late" });
     await new Promise((r) => setTimeout(r, 20));

@@ -11,10 +11,10 @@ beforeEach(async () => {
 });
 
 it("resetWorkspace esvazia o workspace e o stage: a app não traz ficheiros de demonstração", () => {
-  workspaceApi().writeFile(w.ROOT + "extra.md", "x");
-  gitState().STAGED.add(w.ROOT + "extra.md");
+  workspaceApi().writeFile(store().workspaceStore.root + "extra.md", "x");
+  gitState().STAGED.add(store().workspaceStore.root + "extra.md");
   WSM.resetWorkspace();
-  expect(Object.keys(w.FS)).toEqual([]);
+  expect(Object.keys(store().workspaceStore.files)).toEqual([]);
   expect(gitState().STAGED.size).toBe(0);
   expect(w.SEED).toBeUndefined();
   expect(w.loadSeed).toBeUndefined();
@@ -24,13 +24,13 @@ it("writeFile cria o ficheiro, abre as pastas até ele e emite workspace:changed
   const { bus } = await import("../src/app/bus");
   let n = 0;
   bus.on("workspace:changed", () => n++);
-  workspaceApi().writeFile(w.ROOT + "novo/dir/a.rs", "fn a() {}");
-  expect(w.FS[w.ROOT + "novo/dir/a.rs"]).toEqual({ content: "fn a() {}", orig: null });
+  workspaceApi().writeFile(store().workspaceStore.root + "novo/dir/a.rs", "fn a() {}");
+  expect(store().workspaceStore.files[store().workspaceStore.root + "novo/dir/a.rs"]).toEqual({ content: "fn a() {}", orig: null });
   const { workspaceStore } = await import("../src/app/store");
-  expect(workspaceStore.openDirs.has(w.ROOT + "novo/dir")).toBe(true);
-  expect(workspaceStore.openDirs.has(w.ROOT + "novo")).toBe(true);
-  workspaceApi().writeFile(w.ROOT + "novo/dir/a.rs", "fn b() {}");
-  expect(w.FS[w.ROOT + "novo/dir/a.rs"].content).toBe("fn b() {}");
+  expect(workspaceStore.openDirs.has(store().workspaceStore.root + "novo/dir")).toBe(true);
+  expect(workspaceStore.openDirs.has(store().workspaceStore.root + "novo")).toBe(true);
+  workspaceApi().writeFile(store().workspaceStore.root + "novo/dir/a.rs", "fn b() {}");
+  expect(store().workspaceStore.files[store().workspaceStore.root + "novo/dir/a.rs"].content).toBe("fn b() {}");
   expect(n).toBe(2);
 });
 
@@ -47,18 +47,18 @@ it("save/loadCfg: ida e volta do modo, provedor, limiar e modelo — pelos donos
   const { bus } = await import("../src/app/bus");
   const { agentStore: AS } = await import("../src/app/store");
   AS.mode = "manual";
-  w.ACTIVE = "gemini";
+  store().agentStore.provider = "gemini";
   AS.threshold = 70;
   (await import("../src/app/store")).agentStore.providers.gemini.model = "gemini-2.5-pro";
   store().save();
   AS.mode = "assist";
-  w.ACTIVE = "claude";
+  store().agentStore.provider = "claude";
   AS.threshold = 85;
   (await import("../src/app/store")).agentStore.providers.gemini.model = "outro";
   const seen: string[] = [];
   bus.on("agent:mode", (p) => seen.push(p.mode));
   (await import("../src/app/store/config")).loadCfg();
-  expect([AS.mode, w.ACTIVE, AS.threshold, (await import("../src/app/store")).agentStore.providers.gemini.model]).toEqual(["manual", "gemini", 70, "gemini-2.5-pro"]);
+  expect([AS.mode, store().agentStore.provider, AS.threshold, (await import("../src/app/store")).agentStore.providers.gemini.model]).toEqual(["manual", "gemini", 70, "gemini-2.5-pro"]);
   expect(seen).toEqual(["manual"]);
   // nada guardado → não mexe
   localStorage.clear();

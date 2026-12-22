@@ -19,7 +19,7 @@ const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve();
 
 /** O cluster local deployado: manifestos gerados do design e o K8S lido (versão anotada). */
 function deployLocal(): void {
-  w.FS[w.ROOT + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(store().designStore.current), orig: "" };
+  store().workspaceStore.files[store().workspaceStore.root + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(store().designStore.current), orig: "" };
   const docs = INF.k8sDocs();
   INF.setK8s({ docs, deps: docs.filter((d: any) => d.k === "Deployment").map((d: any) => ({ n: d.n, rep: d.rep, ready: d.rep, img: d.img })), ver: gitState().GIT.refs.develop, at: 1 });
 }

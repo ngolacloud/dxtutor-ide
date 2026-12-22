@@ -21,6 +21,7 @@ const txt = translator(TERMINAL_MESSAGES);
 const txe = translator(EMULATED_TERMINAL_MESSAGES);
 import { desktopPorts } from "../app/desktop"; // marca o ficheiro como MÓDULO (não script) — mantém newInput/termRefreshPrompt com
 import { gitStore } from "../app/store/git";
+import { workspaceStore } from "../app/store/workspace";
            // escopo de módulo, sem colidir com os `declare global { var … }` de bridge.ts/pair.ts.
 
 /* ADR-0004, U4h3: o prompt e o termExec PUBLICADOS consultam a porta desktop (`desktopPorts.terminal`,
@@ -46,11 +47,11 @@ export const termExec = function(v: string): unknown {const d=desktopPorts.termi
 services.terminal = { termExec, echo, echoCmd, newInput, termRefreshPrompt, runTask };
 export const XC={
   help(){echo(`<span class="ac">${txt("files")}</span>  <span class="ok">ls</span> <span class="ok">cd</span> <span class="ok">pwd</span> <span class="ok">cat</span> <span class="ok">tree</span>\n<span class="ac">git</span>        <span class="ok">git</span> status | add . | commit -m "msg" | log | branch | checkout &lt;ramo&gt; | diff\n<span class="ac">co-dev</span>     <span class="ok">dx</span> status | modo manual|assist|auto\n<span class="ac">outros</span>     <span class="ok">echo</span> <span class="ok">whoami</span> <span class="ok">date</span> <span class="ok">history</span> <span class="ok">clear</span>`);},
-  cat(a:string[]){if(!a[0]){echo('<span class="er">'+txe('catMissing')+'</span>');return;}const rel=cwd.get().slice(4).concat(a[0].split('/')).join('/');const p=FS[rel]?rel:Object.keys(FS).find(k=>k.endsWith('/'+a[0].split('/').pop()));if(!p){echo('<span class="er">'+txe('catNotFound',{file:esc(a[0])})+'</span>');return;}echo(FS[p].content.split('\n').map(l=>hlLine(l,services.workspace!.extOf(p))).join('\n'));},
+  cat(a:string[]){if(!a[0]){echo('<span class="er">'+txe('catMissing')+'</span>');return;}const rel=cwd.get().slice(4).concat(a[0].split('/')).join('/');const p=workspaceStore.files[rel]?rel:Object.keys(workspaceStore.files).find(k=>k.endsWith('/'+a[0].split('/').pop()));if(!p){echo('<span class="er">'+txe('catNotFound',{file:esc(a[0])})+'</span>');return;}echo(workspaceStore.files[p].content.split('\n').map(l=>hlLine(l,services.workspace!.extOf(p))).join('\n'));},
   /* `git`: o handler é o features/termgit.ts (`XC.git=(a,raw)=>window.gitCmd(a,raw)` no app.ts); a
      base simulada que vivia aqui (lista fixa BRANCHES, log do COMMITS) era código morto e saiu (ADR-0006, R1d). */
   dx(a:string[]){const s=a[0];
-    if(s==='status'){echo(`modo <span class="ac">${MODES[agentStore.mode].l}</span> ${txt("model")} <span class="ac">${agentStore.providers[ACTIVE].name}</span> · checkpoints ${CKPT.length}`);return;}
+    if(s==='status'){echo(`modo <span class="ac">${MODES[agentStore.mode].l}</span> ${txt("model")} <span class="ac">${agentStore.providers[agentStore.provider].name}</span> · checkpoints ${CKPT.length}`);return;}
     if(s==='modo'&&MODES[a[1]]){setMode(a[1]);echo('modo: '+MODES[a[1]].l);return;}
     echo('<span class="dim">dx: status | modo manual|assist|auto</span>');},
 };
