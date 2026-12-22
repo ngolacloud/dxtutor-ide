@@ -69,6 +69,12 @@ publicada. Handlers inline novos não: a métrica U5 do `ui-metrics.sh` está em
 CSP da app (`script-src 'self'`, sem `'unsafe-inline'`) bloqueava-os de qualquer forma. O passo `csp`
 do auto-teste desktop prova-o na app real.
 
+## O Studio do catálogo (`features/studio.ts`, 2026-12-23)
+
+O catálogo é um selector com o nome inteiro de cada fornecedor e uma lista de uma linha por tecnologia (a variante, «PostgreSQL»
+em «Amazon RDS», em cinzento). Abre nas aplicações: sem uma não há o que construir. Um desenho vazio diz só o primeiro passo, com
+«Connect», «Clear design» e «Generate backlog» desligados e sem o erro da validação. Há uma só acção laranja.
+
 ## Atalhos e zoom (`features/shortcuts.ts`, `app/zoom.ts`, `platform/desktop/zoom.ts`)
 
 - **Cada tecla anunciada faz o que o seu comando faz.** O e2e `e2e/shortcuts.e2e.ts` lê as teclas da paleta (`CMD`) e
