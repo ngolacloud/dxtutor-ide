@@ -8,6 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | # | Fatia | ADR | O que é | Ainda por fazer se |
 |---|---|---|---|---|
+| 0 | L2 → L4 | [0020](ADR-0020-codev-conduz-o-f5.md) | O Co-Dev conduz o F5: o ciclo inteiro, «investiga daqui», hover e `setVariable` (pedido do dono, 2026-12-22, passa à frente) | a linha do ADR |
 | 1 | U7p21 → U7p27 | [0011](ADR-0011-fecho-da-ui-limpa.md) | As outras globais, dono a dono (74 hoje) | `bash scripts/ui-metrics.sh` dá mais de 0 globais |
 | 2 | B6b, B6c | [0012](ADR-0012-backend-limpo.md) | Os `style="…"` das vistas SEM golden (291 no total hoje) | a métrica B6 do `ui-metrics.sh` |
 | 3 | C2e → C2h | 0011 | Os textos por chave, módulo a módulo (570 pares hoje) | a métrica U6 do `ui-metrics.sh` |

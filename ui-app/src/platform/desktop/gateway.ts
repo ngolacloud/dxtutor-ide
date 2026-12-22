@@ -49,23 +49,26 @@ export function providerOrder(p: LlmPolicy | null): string[] {
   return [...HOSTED, "ollama", ...(p?.gateway ? ["gateway"] : [])];
 }
 
-/** O markup da secção (vai antes da grelha dos fornecedores). Os controlos têm ids
+/** O markup da secção (vai depois da grelha dos fornecedores). Os controlos têm ids
  *  (`#gw-url`, `#gw-api`, `#gw-save`, `#gw-routes`, `#gw-route-list`) e o `llm.ts` liga-os por
  *  propriedade, como os campos de chave — nada de handlers inline (CSP). */
 export function sectionHtml(p: LlmPolicy, own: GatewayOwn, t: GatewayText, esc: (s: string) => string): string {
   const locked = !!p.gateway && p.gatewayFrom !== null && p.gatewayFrom !== "user";
   const url = locked ? p.gateway!.url : own.url;
   const api = locked ? p.gateway!.api : own.api === "openai" ? "openai" : "anthropic";
-  const lines = policyLines(p, t)
-    .map((l) => `<div class="gw-l gw-${l.kind}"${l.kind === "warn" ? ' style="color:var(--yellow)"' : l.kind === "problem" ? ' style="color:var(--red)"' : ""}>${esc(l.text)}</div>`)
+  // sem gateway e sem exigência não há estado para contar: basta a explicação
+  const lines = (p.gateway || p.requireGateway || p.problems.length ? policyLines(p, t) : [])
+    .map((l) => `<div class="gw-l gw-${l.kind}">${esc(l.text)}</div>`)
     .join("");
   const dis = locked ? " disabled" : "";
   const note = locked ? `<div class="pd">${esc(t("urlLocked", { who: who(p.gatewayFrom ?? "", t) }))}</div>` : "";
-  return `<h2 id="gw-h">${esc(t("title"))}</h2><div class="pcard" id="gw-sec"><div class="pd">${esc(t("intro"))}</div>${lines}
-    <div><label>${esc(t("url"))}</label><input id="gw-url" placeholder="https://ai.example.org" value="${esc(url)}"${dis}></div>
-    <div><label>${esc(t("api"))}</label><select id="gw-api"${dis}><option value="anthropic"${api === "anthropic" ? " selected" : ""}>Anthropic Messages</option><option value="openai"${api === "openai" ? " selected" : ""}>OpenAI Chat Completions</option></select></div>${note}
-    <div>${locked ? "" : `<button class="mini pri" id="gw-save">${esc(t("save"))}</button> `}${p.gateway ? `<button class="mini" id="gw-routes">${esc(t("routes"))}</button>` : ""}</div>
-    <div class="pd" id="gw-route-list"></div><div class="pd">${esc(t("keyHint"))}</div></div>`;
+  const row = (label: string, sub: string, control: string): string =>
+    `<div class="set-row"><div class="set-l"><b>${esc(label)}</b><span>${esc(sub)}</span></div><div class="set-c">${control}</div></div>`;
+  return `<h2 id="gw-h">${esc(t("title"))}</h2><div class="sub">${esc(t("intro"))}</div><div class="pcard" id="gw-sec">${lines}
+    ${row(t("url"), t("urlSub"), `<input id="gw-url" placeholder="https://ai.example.org" value="${esc(url)}"${dis}>`)}
+    ${row(t("api"), t("apiSub"), `<select id="gw-api"${dis}><option value="anthropic"${api === "anthropic" ? " selected" : ""}>Anthropic Messages</option><option value="openai"${api === "openai" ? " selected" : ""}>OpenAI Chat Completions</option></select>`)}${note}
+    <div class="set-foot">${locked ? "" : `<button class="mini" id="gw-save">${esc(t("save"))}</button>`}${p.gateway ? `<button class="mini" id="gw-routes">${esc(t("routes"))}</button>` : ""}<div class="pd">${p.gateway ? esc(t("keyHint")) : ""}</div></div>
+    <div class="pd" id="gw-route-list"></div></div>`;
 }
 
 /** Os botões das rotas (`data-on` = a rota; o `llm.ts` liga-os por propriedade). */

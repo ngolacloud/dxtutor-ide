@@ -59,6 +59,8 @@ export interface Session {
   panicOnStart?: boolean;
   /** the panic the program stopped on (read from its output) */
   panic?: import("./exception").Panic | null;
+  /** ADR-0020 L1: what the Co-Dev did last in this session (the `debugger` tool), as the pane shows it */
+  agent?: string;
 }
 
 /** Os binários de um Cargo.toml: os `[[bin]] name = "…"`, senão o `[package] name`. */

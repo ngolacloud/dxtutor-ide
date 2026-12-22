@@ -73,3 +73,11 @@ export const tauriProjectDebug = (inv: Invoker = invoke): ProjectDebugPort => ({
     return (p.issues ?? []).filter((i) => i.state !== "done").map((i) => ({ key: i.key, title: i.title }));
   },
 });
+
+/** ADR-0020 L1: os pedidos da ferramenta `debugger` do Co-Dev (`codev-agent://debug`) e a resposta — o estado da
+ *  sessão depois da acção, ou o motivo (`codev_agent_debug_reply`). Só na app desktop. */
+export const listenAgentDebug = (handler: (payload: unknown) => void, desktop: () => boolean = isDesktop): Promise<() => void> =>
+  desktop() ? listen("codev-agent://debug", handler) : Promise.resolve(() => undefined);
+export const tauriAgentDebugReply = (inv: Invoker = invoke) =>
+  (request: string, r: { state: unknown; error?: string }): Promise<boolean> =>
+    inv<boolean>("codev_agent_debug_reply", { request, state: r.state ?? null, error: r.error ?? null });

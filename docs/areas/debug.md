@@ -113,6 +113,18 @@ protótipo».
   sem nenhuma, diz-o (`feedAtNoVars`); e um grupo aberto sem filhos mostra «Sem variáveis locais neste ponto» (ou «—»
   nos outros grupos) em vez de ficar vazio. Testes: `tests/debug.feed.test.ts`, `tests/debug.dap.test.ts`.
 
+### O Co-Dev conduz esta sessão (ADR-0020 L1)
+
+Os pedidos da ferramenta `debugger` do Co-Dev (`codev-agent://debug`) chegam ao `debug.ts`, que os passa um de cada vez
+ao `engine.agentAct` (`application/agent-driver.ts`) e responde com `codev_agent_debug_reply`. O driver usa as MESMAS
+funções dos botões (o breakpoint entra no gutter e na base, o `start` usa o `launchSession` com o alvo pelo id ou o teste
+pelo nome — `domain/agent.ts::pickTarget`/`pickTestByName`, nunca a paleta —, e pára no panic), por isso a pessoa vê
+cada passo; o pane diz «Co-Dev is driving this session — last: …» (`Session.agent`, só quando o Co-Dev agiu: os goldens
+sem ele não mudam). GOTCHA-busy: com outra operação a correr (`guarded`), o pedido volta com «busy» em vez de esperar —
+o clique da pessoa e o do agente nunca se cruzam. O estado que volta tem os caminhos relativos à pasta
+(`agentState`). A mensagem do pane (um erro de construção, «o programa terminou») vai com ele: o motor guarda a última
+(`lastMsg`, por cima do `store.setMessage`).
+
 ### Depurador real da r23 F2a (`features/debug/`, `tutor_eval::dapc`)
 
 O que o adaptador sabe fazer vem do `initialize` (`dapc::SessionCaps` no `LaunchInfo.caps`) e o que o host

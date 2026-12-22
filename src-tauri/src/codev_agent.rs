@@ -127,6 +127,11 @@ pub struct StartSpec {
     /// gives a NEW session the scope `preview` (recorded); a session with the scope resumed without it (the headless
     /// agent) gets [`crate::preview_tool::PreviewTool::headless`], so its tool list stays the same.
     pub preview: Option<Arc<dyn Tool>>,
+    /// ADR-0020 L1: the `debugger` tool of the desktop app (it drives the IDE's own debugging session, the one the
+    /// person sees). `Some` gives a NEW debugging session (`debug`) the scope `live_debug` (recorded), which takes the
+    /// place of the hidden `debug` probe; resumed without it (the headless agent) the session gets
+    /// [`crate::live_debug_tool::LiveDebugTool::headless`], so its tool list stays the same.
+    pub live_debug: Option<Arc<dyn Tool>>,
     /// H8: the `browser` tool (a Chromium of this machine the agent drives on localhost pages). `true` gives a NEW
     /// session the scope `browser` (recorded); a session with the scope keeps the tool on a resume, with or without
     /// a window (the browser needs none).
@@ -629,6 +634,9 @@ pub fn start(
             if spec.preview.is_some() {
                 scopes.push(session::SCOPE_PREVIEW.to_string());
             }
+            if spec.debug && spec.live_debug.is_some() {
+                scopes.push(session::SCOPE_LIVE_DEBUG.to_string());
+            }
             if spec.browser {
                 scopes.push(session::SCOPE_BROWSER.to_string());
             }
@@ -853,7 +861,11 @@ pub fn start(
         Some(subagent),
         session_host_tools(&spec, &meta)
             .into_iter()
-            .chain(session_debug_tool(&meta, &sandbox))
+            .chain(session_debug_tool(
+                &meta,
+                &sandbox,
+                spec.live_debug.as_ref(),
+            ))
             .chain(session_pricing_tool(
                 &meta,
                 Path::new(&place.board),

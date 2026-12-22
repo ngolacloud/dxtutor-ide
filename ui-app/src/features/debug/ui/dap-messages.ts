@@ -4,6 +4,7 @@ import type { Messages } from "../../../app/i18n";
 
 export const DAP_MESSAGES = {
   en: {
+    agentDrives: "Co-Dev is driving this session — last: {what}. You can take over at any time.",
     stepOut: "Step out", pause: "Pause", stopOnPanic: "Stop on panic", engineDap: "DAP · {adapter}", engineGdb: "gdb/MI",
     threads: "Threads", variables: "Variables", watch: "Watch", addWatch: "Add an expression to watch", output: "Output",
     noOutput: "Nothing printed yet.", changed: "changed since the last stop", notStopped: "not evaluated (the program is running)",
@@ -40,6 +41,7 @@ export const DAP_MESSAGES = {
     intro: "Step-by-step debugging with lldb-dap or gdb (Rust, C, C++): in a Cargo project it builds and runs the binary; otherwise it asks for the executable. Put breakpoints in the gutter or with F9.",
   },
   ptAO: {
+    agentDrives: "O Co-Dev conduz esta sessão — último passo: {what}. Podes tomar conta a qualquer momento.",
     stepOut: "Sair da função", pause: "Pausar", stopOnPanic: "Parar em panic", engineDap: "DAP · {adapter}", engineGdb: "gdb/MI",
     threads: "Threads", variables: "Variáveis", watch: "Observar", addWatch: "Acrescentar uma expressão a observar", output: "Saída",
     noOutput: "Ainda nada impresso.", changed: "mudou desde a última paragem", notStopped: "não avaliada (o programa está a correr)",
