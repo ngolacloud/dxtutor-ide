@@ -162,11 +162,16 @@ describe("auto-project D4: um projecto novo com uma pasta aberta", () => {
   });
 });
 
-describe("auto-project: o /project nunca cria uma pasta (2026-12-22)", () => {
+describe("auto-project: o /project e o /debug nunca criam uma pasta (2026-12-22)", () => {
   it("o /project trabalha sobre o projecto aberto: o texto a seguir nunca é o nome de uma pasta nova", () => {
     expect(mayCreateFolder("/project criar o projecto e o backlog")).toBe(false);
     expect(mayCreateFolder("  /PROJECT")).toBe(false);
     expect(mayCreateFolder("/project")).toBe(false);
+  });
+  it("o /debug depura o código da pasta aberta: sem pasta, nunca uma pasta nova e vazia", () => {
+    expect(mayCreateFolder("/debug o ping pára ao segundo pacote")).toBe(false);
+    expect(mayCreateFolder("/debug")).toBe(false);
+    expect(mayCreateFolder("/debugger")).toBe(true); // outro comando
   });
   it("o /backlog, o /plano e uma frase continuam a poder criá-la (ADR-0017 D2)", () => {
     expect(mayCreateFolder("/backlog um ping em rust")).toBe(true);

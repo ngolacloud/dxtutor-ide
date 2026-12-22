@@ -314,10 +314,11 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
   `cargo new`. Agora, com `noFolder()` (desktop e `diskRoot()` nulo), o modelo lê `NO_FOLDER_RULE` e o
   `list_files`/`read_file` dizem `NO_FOLDER_TOOL`; a pergunta solta sem pasta mostra uma vez a razão «folder» (com o
   botão de abrir a pasta). Com uma pasta aberta nada muda: o `list_files` lista-a.
-- **O `/project` nunca cria uma pasta** (`mayCreateFolder` em `domain/auto-project.ts`): lê o `.dxtutor/backlog.json`
-  do projecto aberto, que uma pasta nova nunca tem — antes, sem pasta, `/project criar o projecto e o backlog` dava o
-  nome a uma pasta nova (`~/Projects/backlog`), abria-a e dizia a seguir que faltava o backlog. Sem pasta, o cartão
-  `whyNot("/project")` manda abrir a pasta. O `/backlog` e o `/plano` continuam a poder criá-la (D2).
+- **O `/project` e o `/debug` nunca criam uma pasta** (`mayCreateFolder` em `domain/auto-project.ts`): o `/project` lê
+  o `.dxtutor/backlog.json` do projecto aberto, que uma pasta nova nunca tem — antes, sem pasta, `/project criar o
+  projecto e o backlog` dava o nome a uma pasta nova (`~/Projects/backlog`), abria-a e dizia a seguir que faltava o
+  backlog; o `/debug` depura o código que lá está, e uma pasta nova é vazia. Sem pasta, o cartão `whyNot` manda abrir a
+  pasta. O `/backlog`, o `/plano` e o `/pricing` continuam a poder criá-la (D2).
 - **Quem respondeu de facto.** O amostrador do desktop (`pickProv` em `platform/desktop/llm.ts`) recua para outro
   fornecedor quando o escolhido não tem chave ou está desligado; o agente v2 (e o `/backlog`, `/project`…) usa SEMPRE
   o escolhido. O cartão dizia «claude ao vivo» quando quem respondia era o Ollama, e o `/backlog` a seguir pedia a

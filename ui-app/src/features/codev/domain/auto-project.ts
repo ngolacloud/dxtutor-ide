@@ -64,8 +64,9 @@ export const isCommand = (q: string): boolean => q.trim().startsWith("/");
 
 /** Os `/comando` que trabalham sobre um projecto que JÁ existe: sem pasta aberta nunca criam uma. O `/project` lê o
  *  `.dxtutor/backlog.json` da pasta aberta — uma pasta nova nunca o tem, e o texto a seguir ao comando dava-lhe o nome
- *  («/project criar o projecto e o backlog» criou e abriu `~/Projects/backlog`, 2026-12-22). */
-const NEEDS_EXISTING = new Set(["/project"]);
+ *  («/project criar o projecto e o backlog» criou e abriu `~/Projects/backlog`, 2026-12-22). O `/debug` depura o código
+ *  que lá está: numa pasta nova e vazia não há nada para correr. */
+const NEEDS_EXISTING = new Set(["/project", "/debug"]);
 
 /** O pedido pode criar a pasta do projecto quando não há nenhuma aberta (ADR-0017 D2)? */
 export function mayCreateFolder(q: string): boolean {

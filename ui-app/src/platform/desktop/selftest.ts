@@ -2403,8 +2403,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const availableBefore = codevEngine.agentAvailable();
     let out: Record<string, unknown>;
     try {
-      /* 2026-12-22: `/project …` with no folder never makes one (it made and opened ~/Projects/backlog from the text) */
-      const projectNoFolder = codevEngine.autoProject("/project criar o projecto e o backlog", () => undefined);
+      /* 2026-12-22: `/project …` and `/debug …` with no folder never make one (it made and opened ~/Projects/backlog from the text) */
+      const projectNoFolder = codevEngine.autoProject("/project criar o projecto e o backlog", () => undefined) ||
+        codevEngine.autoProject("/debug o ping pára", () => undefined);
       await new Promise((r2) => setTimeout(r2, 300));
       const homeAfterProject = (await sh("sh", ["-c", `ls -A "${home}" 2>/dev/null; true`])).stdout.trim();
       const r = await codevEngine.autoPrepare("cria um CLI em Rust que verifica domínios DNS");
