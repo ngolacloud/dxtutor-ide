@@ -312,9 +312,11 @@ impl RunHost {
         let asked = self.asked.lock().unwrap().remove(id);
         let pending = self.edits.lock().unwrap().remove(id);
         if let Some(p) = pending {
+            let path = p.path().to_string();
             if let Err(rel) = self.writes.finish_edit(p, &mut |e| self.event(&e)) {
                 self.send("notice", json!({ "code": "edit_differs", "path": rel }));
             }
+            self.decided(&path);
         } else if let Some(path) = path {
             // an edit that ended without anyone being asked (the agent's own settings let it): what it wrote is
             // put back and proposed as blocks, like a command's; without git it can only be said
@@ -337,20 +339,29 @@ impl RunHost {
         }
     }
 
+    /// The person decided `rel`: it is not a change of a command still open. An agent announces an edit and a command
+    /// together (two tools of one message, A6.5): the command's «before» is from the announcement, without the edit.
+    fn decided(&self, rel: &str) {
+        for b in self.shells.lock().unwrap().values_mut() {
+            b.found(self.writes.root(), rel);
+        }
+    }
+
     /// The reason a review of the agent's own change shows.
     fn wants(&self, rel: &str) -> String {
         format!("{} (ACP) quer mudar {rel}", self.label)
     }
 
-    /// An `execute` or `edit` call was announced or asks permission: the working tree is captured once, before
-    /// it runs (an edit's is used only when it ends without anyone being asked).
-    fn shell_started(&self, tool_call: &Value) {
+    /// An `execute` or `edit` call was announced or asks permission (`asks`): the working tree is captured before it
+    /// runs — again when it asks, since other calls may have run after the announcement (an edit's is used only when
+    /// it ends without anyone being asked).
+    fn shell_started(&self, tool_call: &Value, asks: bool) {
         let (Some(id), Some(kind @ ("execute" | "edit"))) =
             (tool_call["toolCallId"].as_str(), tool_call["kind"].as_str())
         else {
             return;
         };
-        if self.shells.lock().unwrap().contains_key(id) {
+        if !asks && self.shells.lock().unwrap().contains_key(id) {
             return;
         }
         match Before::capture(self.writes.root()) {
@@ -411,6 +422,7 @@ impl RunHost {
                     format!("{path}: {e}; it does not hold what your command wrote")
                 }
             });
+            self.decided(&path);
             paths.push(path);
         }
         if reviewed.is_empty() && kept.is_empty() {
@@ -601,14 +613,16 @@ impl Host for RunHost {
             return Err(ONLY_READS.into());
         }
         let why = self.prose.lock().unwrap().why();
-        self.writes.write(
+        let out = self.writes.write(
             path,
             content,
             &mut |e| self.event(&e),
             &mut |call, hunks| {
                 self.wait_review(call, hunks, &rel, why.clone(), false, self.wants(&rel))
             },
-        )
+        );
+        self.decided(&rel);
+        out
     }
 
     fn request_permission(
@@ -637,7 +651,7 @@ impl Host for RunHost {
             return reject.map(|o| o.option_id.clone());
         }
         // a command the agent will run itself: the tree before it, for the review when it ends
-        self.shell_started(tool_call);
+        self.shell_started(tool_call, true);
         // an edit the agent will write itself: the same review as a write, block by block
         if let Some(edit) = edit_of(tool_call) {
             let why = self.prose.lock().unwrap().why();
@@ -704,7 +718,7 @@ impl Host for RunHost {
             titles.insert(id.to_string(), title.to_string());
         }
         if update["sessionUpdate"] == "tool_call" {
-            self.shell_started(update);
+            self.shell_started(update, false);
         }
         if update["kind"] == "edit" {
             if let Some(id) = update["toolCallId"].as_str() {
@@ -2014,6 +2028,81 @@ for line in sys.stdin:
             up({"sessionUpdate": "tool_call_update", "toolCallId": "w1", "status": "completed"})
         send({"jsonrpc": "2.0", "id": m["id"], "result": {"stopReason": "end_turn"}})
 "#;
+
+    /// A fake agent that announces an edit and a command TOGETHER (two tool calls of one message, as the owner saw
+    /// Claude Code do on 2026-12-22), then asks for the edit, writes it, asks for the command and runs it: the
+    /// command only reads. Its next prompt is echoed back.
+    const EDIT_THEN_COMMAND: &str = r#"
+import json, os, sys
+def send(m):
+    sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+nid = [1000]
+def call(method, params):
+    nid[0] += 1
+    send({"jsonrpc": "2.0", "id": nid[0], "method": method, "params": params})
+    while True:
+        m = json.loads(sys.stdin.readline())
+        if m.get("id") == nid[0] and "method" not in m:
+            return m
+up = lambda u: send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": u}})
+opts = [{"optionId": "y", "name": "Allow", "kind": "allow_once"}, {"optionId": "n", "name": "Reject", "kind": "reject_once"}]
+turn = 0
+for line in sys.stdin:
+    m = json.loads(line)
+    meth, p = m.get("method"), m.get("params", {})
+    if meth == "initialize":
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1}})
+    elif meth == "session/new":
+        cwd = p["cwd"]
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": "s1"}})
+    elif meth == "session/prompt":
+        turn += 1
+        if turn > 1:
+            up({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": p["prompt"][0]["text"]}})
+            send({"jsonrpc": "2.0", "id": m["id"], "result": {"stopReason": "end_turn"}})
+            continue
+        f = cwd + "/greet.txt"
+        new = "hello\nthere\nworld\n"
+        up({"sessionUpdate": "tool_call", "toolCallId": "w1", "kind": "edit", "title": "Write greet.txt", "status": "pending", "locations": [{"path": f}]})
+        up({"sessionUpdate": "tool_call", "toolCallId": "x1", "kind": "execute", "title": "cat greet.txt", "status": "pending"})
+        perm = call("session/request_permission", {"sessionId": "s1", "toolCall": {"toolCallId": "w1", "kind": "edit", "title": "Write greet.txt",
+            "content": [{"type": "diff", "path": f, "oldText": "hello\nworld\n", "newText": new}]}, "options": opts})
+        if perm["result"]["outcome"].get("optionId") == "y":
+            open(f, "w").write(new)
+        up({"sessionUpdate": "tool_call_update", "toolCallId": "w1", "status": "completed"})
+        # FAKE_RACE: its own settings allow the command, nobody is asked
+        if not os.environ.get("FAKE_RACE"): call("session/request_permission", {"sessionId": "s1", "toolCall": {"toolCallId": "x1",
+            "kind": "execute", "title": "cat greet.txt", "rawInput": {"command": "cat greet.txt"}}, "options": opts})
+        open(f).read()
+        up({"sessionUpdate": "tool_call_update", "toolCallId": "x1", "status": "completed"})
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"stopReason": "end_turn"}})
+"#;
+
+    /// An edit the person accepted is not put back as the work of a command announced with it (A6.5, 2026-12-22).
+    #[test]
+    fn an_accepted_edit_is_not_a_change_of_the_command_announced_with_it() {
+        if Command::new("python3").arg("-V").output().is_err()
+            || Command::new("git").arg("--version").output().is_err()
+        {
+            return;
+        }
+        // the command asks, or the agent's own settings let it run
+        for asks in [true, false] {
+            let (dir, seen, rows, echoed) =
+                writes_itself(EDIT_THEN_COMMAND, "quer mudar", true, !asks, |_| true);
+            let reviews = hunk_kinds(&seen)
+                .into_iter()
+                .filter(|k| k == "hunk_review")
+                .count();
+            assert_eq!(reviews, 1, "asked once: {rows:?} {:?}", notices(&seen));
+            assert!(notices(&seen).is_empty(), "{:?}", notices(&seen));
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join("greet.txt")).unwrap(),
+                "hello\nthere\nworld\n"
+            );
+            assert_eq!(echoed, "and now?");
+        }
+    }
 
     /// Runs a fake agent that writes the disk itself (`script`) in `dir` (a git repository when `git`), allowing
     /// what it asks and deciding each review with `accept(path)`; the reviews say `why` (`pela shell`, `sem

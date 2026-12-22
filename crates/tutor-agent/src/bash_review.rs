@@ -159,6 +159,12 @@ impl Before {
             .collect();
         Some(Before { dirty })
     }
+
+    /// `path` changed since by someone else than the command (an edit the person already decided): what it holds now
+    /// is what the command found.
+    pub fn found(&mut self, root: &Path, path: &str) {
+        self.dirty.insert(path.to_string(), snap(root, path));
+    }
 }
 
 /// The files the command changed, by path; `None` when git cannot say.

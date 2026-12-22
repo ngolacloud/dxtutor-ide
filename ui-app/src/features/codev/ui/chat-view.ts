@@ -653,7 +653,8 @@ export const presenter: ChatPresenter = {
       line.append(d, " · ");
     }
     line.append(b);
-    c.bd.after(line);
+    // at the end of the card, after its tools (A6.5: after the text it was out of sight in a long turn)
+    c.el.querySelector(".bub")!.appendChild(line);
     scrollMsgs();
   },
   hunkWriting(ref: CardRef, info: { path: string; start: number; end: number; place: PlanPlace; lines?: LinesCheck }, open: () => void) {

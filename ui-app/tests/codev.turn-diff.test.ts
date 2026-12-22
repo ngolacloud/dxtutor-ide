@@ -84,6 +84,16 @@ describe("a vista", () => {
     expect([...document.querySelectorAll(".td-sum")].map((l) => l.textContent)).toContain("1 file changed +3 −1 · Open diff");
   });
 
+  it("fica depois das ferramentas e dos avisos do turno, não logo a seguir ao texto", async () => {
+    const { presenter } = await import("../src/features/codev/ui/chat-view");
+    const card = presenter.thinking("co-dev");
+    presenter.agentNote!(card, "notice", "um aviso");
+    presenter.turnDiff!(card, info, () => undefined);
+    const bub = document.querySelector("#ag-msgs .td-sum")!.parentElement!;
+    expect(bub.className).toBe("bub");
+    expect([...bub.children].map((x) => x.className).slice(-3)).toEqual(["tools", "agent-notes", "td-sum"]);
+  });
+
   it("o painel ao lado do editor: a lista, o patch do escolhido (texto, nunca HTML), lado a lado e fechar", async () => {
     const { makeTurnDiffPanel } = await import("../src/features/codev/ui/turn-diff-panel");
     const host = document.createElement("div");
