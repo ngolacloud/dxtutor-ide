@@ -492,7 +492,7 @@ export const CODEV_NOTES: FeatureNotes = {
       tips: ["Um Planner que aponta para um agente que desinstalaste volta ao motor da conversa, em vez de falhar no arranque."],
       limits: [
         "Vale para as conversas novas: um /plano numa conversa já aberta fica no motor dela.",
-        "O revisor independente, uma issue numa worktree, /backlog, /project, /debug e /pricing ficam no modelo com chave de API.",
+        "O /backlog, o /project, o /debug, o /pricing e as revisões que a autonomia pede ficam no modelo com chave de API (as issues e o revisor têm papéis seus, abaixo).",
         "O «Routing by role» mais abaixo nas Definições ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.",
       ],
       covers: ["codev:engine-role-code", "codev:engine-role-plan"],
@@ -522,6 +522,29 @@ export const CODEV_NOTES: FeatureNotes = {
         "Os comandos que o agente corre sozinho na shell dele não passam pela revisão de blocos nem contam para a issue.",
       ],
       covers: ["codev:engine-role-issue"],
+    },
+    {
+      title: "O revisor independente no agente da tua conta",
+      where: ["Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Revisor"],
+      what:
+        "Escolhe o agente da tua conta que faz a revisão independente antes de integrar («Pedir revisão» no painel «Rever e integrar»), em vez do modelo com chave. A revisão é a mesma: as verificações obrigatórias correm primeiro, o agente recebe o mesmo pedido e responde critério a critério, com evidência; a evidência é verificada contra o candidato antes de ficar.",
+      howTo: [
+        "Em «Revisor», escolhe o agente instalado (ou «O modelo com chave de API» para voltar).",
+        "No painel «Rever e integrar» da issue, «Pedir revisão»: a aprovação mostra, além das verificações, o comando exacto do agente que vai rever.",
+        "No fim, a tabela do revisor mostra-o como `acp:<agente>`; o uso conta no teu plano e o dxtutor não lê tokens.",
+      ],
+      flow: [
+        "`reviewerAgent` (domain/role-engines.ts) dá o agente escolhido (`dx2.codevReviewEngine`) se ainda estiver instalado; o `services.codevReview.reviewer()` junta-o como `account`.",
+        "`codev_review_state` com `account` acrescenta ao plano a linha do revisor (`codev_review::account::plan_line`, o comando de `acp_host::reviewer_line`); `codev_review_request` com `account` só corre esse plano (`request_on_account`).",
+        "Depois das verificações, o `acp_host::start_reviewer` corre o agente na worktree temporária SÓ de leitura: o anfitrião recusa ele mesmo cada escrita e cada permissão, auditadas, sem perguntar a ninguém; não recebe o servidor MCP.",
+        "Sem a ferramenta `review_verdict`, o agente termina com o veredicto num bloco ```json (`account::verdict_json`); o `ReviewVerdictTool` verifica-o como ao modelo e o que não bate volta-lhe com o motivo, até três respostas (`account::review_by`).",
+      ],
+      tips: ["Se o agente não estiver instalado, «Pedir revisão» fica desligado e o painel diz porquê."],
+      limits: [
+        "Só a revisão que tu pedes: as revisões que a autonomia (fase 5) pede continuam no modelo com chave, porque ninguém aprova o comando do agente no momento.",
+        "Um agente que não chega a um veredicto válido em três respostas deixa a revisão «failed», como o modelo.",
+      ],
+      covers: ["codev:engine-role-review"],
     },
   ],
 };

@@ -44,13 +44,34 @@ pub async fn codev_review_state(
     root: String,
     key: String,
     project: Option<String>,
+    account: Option<String>,
 ) -> Result<uc::ReviewState, String> {
     let (db, ib, wb) = (db(&app)?, ibase(&app)?, super::codev_worktree::base(&app)?);
     blocking(move || {
         let at = Place::of(&root, project.as_deref())?;
-        uc::state(&db, &ib, &wb, &at, key.trim())
+        // ADR-0010 G2c: with the reviewer on an agent of the account, the request shows its exact command
+        match account_of(account.as_deref()) {
+            Ok(a) => uc::state_for(&db, &ib, &wb, &at, key.trim(), a.as_ref()),
+            Err(e) => {
+                let mut s = uc::state(&db, &ib, &wb, &at, key.trim())?;
+                if s.request.take().is_some() {
+                    s.request_blocked = Some(e);
+                }
+                Ok(s)
+            }
+        }
     })
     .await
+}
+
+/// ADR-0010 G2c: the reviewer on an agent of the account, when one is named (`Err`: it cannot run now).
+fn account_of(agent: Option<&str>) -> Result<Option<uc::account::Account>, String> {
+    match agent.map(str::trim).filter(|a| !a.is_empty()) {
+        None => Ok(None),
+        Some(a) => uc::account::Account::of(a)
+            .map(Some)
+            .map_err(|e| format!("the reviewer's agent cannot start: {e}")),
+    }
 }
 
 /// O percurso da issue — requisitos → arquitectura → implementação → testes → documentação → revisão —, cada passo
@@ -87,8 +108,10 @@ pub async fn codev_review_request(
     model: Option<String>,
     language: Option<String>,
     project: Option<String>,
+    account: Option<String>,
 ) -> Result<i64, String> {
     let at = Place::of(&root, project.as_deref())?;
+    let account = account_of(account.as_deref())?;
     let (db, ib) = (db(&app)?, ibase(&app)?);
     let config = app.path().app_config_dir().map_err(|e| e.to_string())?;
     let provider = provider
@@ -99,8 +122,20 @@ pub async fn codev_review_request(
     let lang = tutor_agent::context::ReplyLang::from_ui(language.as_deref());
     let env = Some(crate::shellenv::get().clone());
     let done = (at.clone(), key.trim().to_string());
-    let started = blocking(move || {
-        uc::request(
+    let started = blocking(move || match account {
+        // ADR-0010 G2c: the reviewer on an agent of the account (only a person asks for it)
+        Some(a) => uc::request_on_account(
+            &db,
+            &ib,
+            &at,
+            key.trim(),
+            &command,
+            decided_at,
+            a,
+            lang,
+            env,
+        ),
+        None => uc::request(
             &db,
             &ib,
             &at,
@@ -110,7 +145,7 @@ pub async fn codev_review_request(
             reviewer,
             lang,
             env,
-        )
+        ),
     })
     .await?;
     if let Some(job) = started.job {

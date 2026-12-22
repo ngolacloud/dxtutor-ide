@@ -311,6 +311,22 @@ export const setIssueEngine = (v: string): void => {
     /* armazenamento indisponível */
   }
 };
+/** ADR-0010 G2c: o agente da conta que faz o papel Revisor (`""`: o modelo com chave). Só com o interruptor ligado. */
+export const reviewEngine = (): string => {
+  try {
+    return acpEngineOn() ? (localStorage.getItem("dx2.codevReviewEngine") ?? "") : "";
+  } catch {
+    return "";
+  }
+};
+export const setReviewEngine = (v: string): void => {
+  try {
+    if (v) localStorage.setItem("dx2.codevReviewEngine", v);
+    else localStorage.removeItem("dx2.codevReviewEngine");
+  } catch {
+    /* armazenamento indisponível */
+  }
+};
 /** ADR-0017 D3: «Usar o agente» — desliga o Co-Dev antigo (a flag `dx2.codevLegacy`). */
 export const enableAgentV2 = (): void => {
   try {

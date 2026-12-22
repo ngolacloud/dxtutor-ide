@@ -97,7 +97,7 @@ import { CODEV_AUTO_PROJECT_MESSAGES } from "./ui/auto-project-messages";
 import { besideContext, continuation, wantsNewProject, type CreatedProject } from "./domain/auto-project";
 import { esc } from "../../core";
 import { BACKLOG_DRAFT, makeNoticeOnce, parseEngineReason } from "./domain/engine-reason";
-import { engineForRole, parsePlanChoice, roleOf } from "./domain/role-engines";
+import { engineForRole, parsePlanChoice, reviewerAgent, roleOf } from "./domain/role-engines";
 import { backlogCommand } from "./domain/backlog";
 import { CODEV_ENGINE_REASON_MESSAGES } from "./ui/engine-reason-messages";
 import { engineReasonHtml, projectNeedsBacklogHtml, projectsHomeHtml } from "./ui/engine-reason-view";
@@ -346,7 +346,7 @@ if (bridge.acpEngineOn() && bridge.isDesktop()) void acpAgents();
 const acpSettingsSection = (host: HTMLElement): void => {
   if (!bridge.isDesktop()) return;
   const draw = (list: Array<{ id: string; label: string }> | null): void => {
-    host.innerHTML = acpSettingsHtml(acpT, bridge.acpEngineOn(), list, { code: bridge.codevEngine(), plan: parsePlanChoice(bridge.planEngine()), issue: parsePlanChoice(bridge.issueEngine()) });
+    host.innerHTML = acpSettingsHtml(acpT, bridge.acpEngineOn(), list, { code: bridge.codevEngine(), plan: parsePlanChoice(bridge.planEngine()), issue: parsePlanChoice(bridge.issueEngine()), review: parsePlanChoice(bridge.reviewEngine()) });
   };
   draw(null);
   void acpAgents(true).then((all) => draw(all.filter((a) => a.command).map((a) => ({ id: a.id, label: a.label }))), () => draw([]));
@@ -686,7 +686,9 @@ services.codevReview = {
   reviewer: () => {
     const p = bridge.providers() as unknown as Record<string, { model?: string }>;
     const provider = bridge.monolith.activeProvider;
-    return { provider, model: p[provider]?.model || "" };
+    // ADR-0010 G2c: o papel Revisor num agente da conta (instalado, no desktop) revê em vez do modelo com chave
+    const account = bridge.isDesktop() ? reviewerAgent(parsePlanChoice(bridge.reviewEngine()), installedAccount) : null;
+    return { provider, model: p[provider]?.model || "", ...(account ? { account } : {}) };
   },
   closeSession: (session) => {
     const slot = codevSessions.slots().find((s) => s.session === session);
@@ -894,10 +896,12 @@ export const codevEngine = {
   account: accountChoices,
   selectAccount,
   /** ADR-0010 G1: quem faz cada papel (as Definições): o Coder é a mesma escolha do chip; o Planner, a sua */
-  setRole: (role: "code" | "plan" | "issue", value: string): void => {
+  setRole: (role: "code" | "plan" | "issue" | "review", value: string): void => {
+    const account = parsePlanChoice(value) === "model" ? "" : parsePlanChoice(value);
     if (role === "code") bridge.setCodevEngine(value);
     else if (role === "plan") bridge.setPlanEngine(parsePlanChoice(value));
-    else bridge.setIssueEngine(parsePlanChoice(value) === "model" ? "" : parsePlanChoice(value));
+    else if (role === "review") bridge.setReviewEngine(account);
+    else bridge.setIssueEngine(account);
     refreshComposer();
   },
 };

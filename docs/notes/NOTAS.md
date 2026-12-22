@@ -6,7 +6,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 21 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 22 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
@@ -65,6 +65,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes da tua conta (experimental) › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
 | [Quem faz cada papel: o Coder e o Planner num agente da tua conta](#quem-faz-cada-papel-o-coder-e-o-planner-num-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel |
 | [Uma issue do Project no agente da tua conta](#uma-issue-do-project-no-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Issues |
+| [O revisor independente no agente da tua conta](#o-revisor-independente-no-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Revisor |
 
 ### Especificar antes do código (/spec)
 
@@ -681,7 +682,7 @@ Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cad
 **Limites**
 
 - Vale para as conversas novas: um /plano numa conversa já aberta fica no motor dela.
-- O revisor independente, uma issue numa worktree, /backlog, /project, /debug e /pricing ficam no modelo com chave de API.
+- O /backlog, o /project, o /debug, o /pricing e as revisões que a autonomia pede ficam no modelo com chave de API (as issues e o revisor têm papéis seus, abaixo).
 - O «Routing by role» mais abaixo nas Definições ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.
 
 <sub>Cobre: `codev:engine-role-code`, `codev:engine-role-plan`</sub>
@@ -718,6 +719,36 @@ Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente),
 - Os comandos que o agente corre sozinho na shell dele não passam pela revisão de blocos nem contam para a issue.
 
 <sub>Cobre: `codev:engine-role-issue`</sub>
+
+### O revisor independente no agente da tua conta
+
+**Onde:** Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Revisor
+
+Escolhe o agente da tua conta que faz a revisão independente antes de integrar («Pedir revisão» no painel «Rever e integrar»), em vez do modelo com chave. A revisão é a mesma: as verificações obrigatórias correm primeiro, o agente recebe o mesmo pedido e responde critério a critério, com evidência; a evidência é verificada contra o candidato antes de ficar.
+
+**Como usar**
+
+1. Em «Revisor», escolhe o agente instalado (ou «O modelo com chave de API» para voltar).
+2. No painel «Rever e integrar» da issue, «Pedir revisão»: a aprovação mostra, além das verificações, o comando exacto do agente que vai rever.
+3. No fim, a tabela do revisor mostra-o como `acp:<agente>`; o uso conta no teu plano e o dxtutor não lê tokens.
+
+**Fluxo (por dentro)**
+
+1. `reviewerAgent` (domain/role-engines.ts) dá o agente escolhido (`dx2.codevReviewEngine`) se ainda estiver instalado; o `services.codevReview.reviewer()` junta-o como `account`.
+2. `codev_review_state` com `account` acrescenta ao plano a linha do revisor (`codev_review::account::plan_line`, o comando de `acp_host::reviewer_line`); `codev_review_request` com `account` só corre esse plano (`request_on_account`).
+3. Depois das verificações, o `acp_host::start_reviewer` corre o agente na worktree temporária SÓ de leitura: o anfitrião recusa ele mesmo cada escrita e cada permissão, auditadas, sem perguntar a ninguém; não recebe o servidor MCP.
+4. Sem a ferramenta `review_verdict`, o agente termina com o veredicto num bloco ```json (`account::verdict_json`); o `ReviewVerdictTool` verifica-o como ao modelo e o que não bate volta-lhe com o motivo, até três respostas (`account::review_by`).
+
+**Dicas**
+
+- Se o agente não estiver instalado, «Pedir revisão» fica desligado e o painel diz porquê.
+
+**Limites**
+
+- Só a revisão que tu pedes: as revisões que a autonomia (fase 5) pede continuam no modelo com chave, porque ninguém aprova o comando do agente no momento.
+- Um agente que não chega a um veredicto válido em três respostas deixa a revisão «failed», como o modelo.
+
+<sub>Cobre: `codev:engine-role-review`</sub>
 
 ---
 

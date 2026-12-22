@@ -2,11 +2,12 @@
    Dois papéis têm escolha: o Coder (as conversas, o que o chip do modelo escolhe) e o Planner (o modo Plano e o
    `/plano`). O Planner pode ficar «o mesmo da conversa» (o que já era), ir ao modelo com chave ou a um agente da conta.
    G2a/G2b: o papel Issues — o Co-Dev de uma issue do Project, na própria pasta ou na worktree dela — vai ao modelo
-   com chave, a não ser que a pessoa escolha um agente da conta. O revisor independente continua no modelo com chave
-   (G2c). PURO: sem DOM, sem window. */
+   com chave, a não ser que a pessoa escolha um agente da conta. G2c: o papel Revisor — o revisor independente da
+   revisão que uma pessoa pede antes de integrar — também (a autonomia continua no modelo com chave). PURO: sem DOM,
+   sem window. */
 
 /** Os papéis que um agente da conta pode fazer. */
-export type AcpRole = "code" | "plan" | "issue";
+export type AcpRole = "code" | "plan" | "issue" | "review";
 
 /** A escolha do Planner: `""` o mesmo da conversa, `"model"` o modelo com chave, senão o id de um agente da conta. */
 export const PLAN_SAME = "";
@@ -28,6 +29,11 @@ export function engineForRole(role: AcpRole, code: string | null, plan: string, 
   if (role === "code" || plan === PLAN_SAME) return code || null;
   if (plan === PLAN_MODEL) return null;
   return installed(plan) ? plan : code || null;
+}
+
+/** G2c: o agente da conta que faz o papel Revisor (`null`: o modelo com chave) — só um escolhido e ainda instalado. */
+export function reviewerAgent(choice: string, installed: (id: string) => boolean): string | null {
+  return choice && choice !== PLAN_MODEL && installed(choice) ? choice : null;
 }
 
 /** A escolha guardada do Planner (e a do papel Issues: `""` é o modelo com chave), validada: um valor que não é uma

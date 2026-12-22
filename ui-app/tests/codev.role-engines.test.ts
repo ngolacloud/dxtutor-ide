@@ -1,7 +1,7 @@
 // ADR-0010 G1: quem faz cada papel do Co-Dev — o domínio (o papel de um arranque e o motor dele) e as linhas das
 // Definições. O encaminhamento em si está em codev.acp-engine.test.ts.
 import { test, expect } from "vitest";
-import { engineForRole, parsePlanChoice, PLAN_MODEL, PLAN_SAME, roleOf } from "../src/features/codev/domain/role-engines";
+import { engineForRole, parsePlanChoice, PLAN_MODEL, PLAN_SAME, reviewerAgent, roleOf } from "../src/features/codev/domain/role-engines";
 import { acpSettingsHtml } from "../src/features/codev/ui/acp-engine-view";
 import { CODEV_ACP_MESSAGES, type CodevAcpKey } from "../src/features/codev/ui/acp-engine-messages";
 
@@ -52,7 +52,7 @@ test("as Definições: «Quem faz cada papel» só com o interruptor ligado e ag
   expect(code.value).toBe("");
   expect(plan.value).toBe("claude-code");
   expect(doc.body.textContent).toContain("Who does each role");
-  expect(doc.body.textContent).toContain("The independent reviewer, /backlog, /project");
+  expect(doc.body.textContent).toContain("/backlog, /project, /debug, /pricing and the reviews the autonomy asks for");
   expect(doc.body.textContent).toContain("Installed: Claude Code, Gemini CLI");
 });
 
@@ -73,4 +73,18 @@ test("ADR-0010 G2a: a linha das Issues nas Definições, com o modelo com chave 
   expect(issue.value).toBe("claude-code");
   const none = new DOMParser().parseFromString(acpSettingsHtml(t, true, agents, { code: "", plan: "" }), "text/html");
   expect(none.querySelector<HTMLSelectElement>('[data-action="engine-role-issue"]')!.value).toBe("");
+});
+
+test("ADR-0010 G2c: o papel Revisor — só um agente escolhido para ele e ainda instalado; senão o modelo com chave", () => {
+  const installed = (id: string) => id === "claude-code";
+  expect(reviewerAgent("claude-code", installed)).toBe("claude-code");
+  expect(reviewerAgent("gemini-cli", installed)).toBeNull();
+  expect(reviewerAgent("", installed)).toBeNull();
+  expect(reviewerAgent(PLAN_MODEL, installed)).toBeNull();
+  const html = acpSettingsHtml(t, true, [{ id: "claude-code", label: "Claude Code" }], { code: "", plan: "", review: "claude-code" });
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const review = doc.querySelector<HTMLSelectElement>('[data-action="engine-role-review"]')!;
+  expect([...review.options].map((o) => o.value)).toEqual(["", "claude-code"]);
+  expect(review.value).toBe("claude-code");
+  expect(doc.body.textContent).toContain("Reviewer · the review before integrating");
 });

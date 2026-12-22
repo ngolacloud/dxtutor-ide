@@ -311,6 +311,7 @@ fn request_plan(
     key: &str,
     f: &Facts,
     ahead: u32,
+    account: Option<&account::Account>,
 ) -> Result<String, String> {
     let t = f.tips.as_ref().map_err(|e| e.clone())?;
     if f.data.checks.is_empty() {
@@ -329,14 +330,19 @@ fn request_plan(
             t.branch, t.target
         ));
     }
-    gi::request_command(
+    let plan = gi::request_command(
         &at.git_dir(),
         ibase,
         &at.git_name(key),
         t,
         &pairs(&f.data.checks),
         &at.in_repo(),
-    )
+    )?;
+    // ADR-0010 G2c: the reviewer on an agent of the account is approved with its exact command
+    Ok(match account {
+        Some(a) => format!("{plan}\n{}", account::plan_line(a)),
+        None => plan,
+    })
 }
 
 /// What a Co-Dev worktree of the issue leaves after the integration (its name, and the line the approval
@@ -386,6 +392,18 @@ pub fn state(
     at: &Place,
     key: &str,
 ) -> Result<ReviewState, String> {
+    state_for(db, ibase, wbase, at, key, None)
+}
+
+/// [`state`], with the request planned for the reviewer on an agent of the account (ADR-0010 G2c).
+pub fn state_for(
+    db: &Path,
+    ibase: &Path,
+    wbase: &Path,
+    at: &Place,
+    key: &str,
+    account: Option<&account::Account>,
+) -> Result<ReviewState, String> {
     let f = facts(db, at, key)?;
     let run = is_running(at, key);
     let gate = gate_of(&f, run);
@@ -398,7 +416,7 @@ pub fn state(
     let (request, request_blocked) = if run {
         (None, Some("a review of this issue is running".to_string()))
     } else {
-        match request_plan(ibase, at, key, &f, ahead) {
+        match request_plan(ibase, at, key, &f, ahead, account) {
             Ok(c) => (Some(c), None),
             Err(e) => (None, Some(e)),
         }
@@ -628,6 +646,8 @@ pub struct Job {
     dir: PathBuf,
     cancel: Arc<AtomicBool>,
     reviewer: Option<MakeReviewer>,
+    /// ADR-0010 G2c: the reviewer runs on this agent of the account instead (`reviewer` is not built)
+    account: Option<account::Account>,
     lang: ReplyLang,
     dod: Vec<String>,
     title: String,
@@ -692,6 +712,51 @@ pub fn request_as(
     lang: ReplyLang,
     env: Option<HashMap<String, String>>,
 ) -> Result<Started, String> {
+    request_inner(db, ibase, at, key, command, by, reviewer, None, lang, env)
+}
+
+/// ADR-0010 G2c: [`request`] by a person with the reviewer on an agent of the account (`account`), approved with
+/// the plan [`state_for`] gave for it.
+#[allow(clippy::too_many_arguments)]
+pub fn request_on_account(
+    db: &Path,
+    ibase: &Path,
+    at: &Place,
+    key: &str,
+    command: &str,
+    decided_at: Option<i64>,
+    account: account::Account,
+    lang: ReplyLang,
+    env: Option<HashMap<String, String>>,
+) -> Result<Started, String> {
+    let never: MakeReviewer = Box::new(|| Err("the reviewer is an agent of the account".into()));
+    request_inner(
+        db,
+        ibase,
+        at,
+        key,
+        command,
+        By::human(decided_at),
+        never,
+        Some(account),
+        lang,
+        env,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn request_inner(
+    db: &Path,
+    ibase: &Path,
+    at: &Place,
+    key: &str,
+    command: &str,
+    by: By,
+    reviewer: MakeReviewer,
+    account: Option<account::Account>,
+    lang: ReplyLang,
+    env: Option<HashMap<String, String>>,
+) -> Result<Started, String> {
     let _serial = serial().lock().unwrap_or_else(|e| e.into_inner());
     if is_running(at, key) {
         return Err("a review of this issue is already running".into());
@@ -700,7 +765,7 @@ pub fn request_as(
     let tips = f.tips.clone()?;
     at.learn(); // the diff that goes to the reviewer covers the whole repository
     let ahead = gi::ahead(&at.git_dir(), &tips)?;
-    let plan = request_plan(ibase, at, key, &f, ahead)?;
+    let plan = request_plan(ibase, at, key, &f, ahead, account.as_ref())?;
     if plan != command.trim() {
         // nothing runs, so nothing to record: the human approves the new plan instead
         return Err(format!(
@@ -845,6 +910,7 @@ pub fn request_as(
             dir: PathBuf::from(&c.dir),
             cancel,
             reviewer: Some(reviewer),
+            account,
             lang,
             dod: f.data.dod.clone(),
             title: f.data.title.clone(),
@@ -1174,6 +1240,9 @@ impl Job {
         self.review.state = "reviewing".into();
         self.save();
         self.emit(&emit, json!({"stage": "reviewer"}));
+        if let Some(a) = self.account.clone() {
+            return self.review_on_account(&a, &emit);
+        }
         let made = match self.reviewer.take() {
             Some(make) => make(),
             None => Err("no reviewer".into()),
@@ -1203,6 +1272,11 @@ impl Job {
                 },
             )
         });
+        self.reviewed(&emit, outcome);
+    }
+
+    /// What the reviewer gave (or why not), kept and said.
+    fn reviewed(&mut self, emit: &Emit, outcome: Result<ReviewerOutcome, String>) {
         match outcome {
             Ok(r) => {
                 self.review.tokens_in = r.tokens.0;
@@ -1210,7 +1284,7 @@ impl Job {
                 let overall = r.verdict.overall.clone();
                 self.review.verdict = Some(r.verdict);
                 self.review.state = "reviewed".into();
-                self.finish(&emit, "ok", Some(format!("reviewer: {overall}")));
+                self.finish(emit, "ok", Some(format!("reviewer: {overall}")));
             }
             Err(e) => {
                 self.review.state = if self.cancel.load(Ordering::SeqCst) {
@@ -1219,9 +1293,46 @@ impl Job {
                     "failed".into()
                 };
                 self.review.error = Some(e.clone());
-                self.finish(&emit, "failed", Some(e));
+                self.finish(emit, "failed", Some(e));
             }
         }
+    }
+}
+
+impl Job {
+    /// ADR-0010 G2c: the reviewer step on an agent of the account (the same brief, the same checked verdict).
+    fn review_on_account(&mut self, a: &account::Account, emit: &Emit) {
+        self.review.reviewer = Some(a.label());
+        let outcome = brief(&self.review, &self.title, &self.dod, &self.at).and_then(|mut b| {
+            b.push_str(&self.spec_note);
+            let (em, at, key, id) = (
+                emit.clone(),
+                self.at.clone(),
+                self.review.key.clone(),
+                self.review.id,
+            );
+            let progress: Emit = Arc::new(move |step| {
+                let mut v = step;
+                v["root"] = json!(at.root);
+                v["project"] = json!(at.project());
+                v["key"] = json!(key);
+                v["review"] = json!(id);
+                em(v)
+            });
+            account::run_account_reviewer(
+                a,
+                &self.dir,
+                Path::new(&self.at.board),
+                self.db.parent(),
+                &self.at.git_dir().display().to_string(),
+                &self.review,
+                &b,
+                self.lang,
+                self.cancel.clone(),
+                progress,
+            )
+        });
+        self.reviewed(emit, outcome);
     }
 }
 
@@ -1843,6 +1954,8 @@ pub fn integrate_as(
         worktree_kept: kept,
     })
 }
+
+pub mod account;
 
 #[cfg(test)]
 pub(crate) mod tests;

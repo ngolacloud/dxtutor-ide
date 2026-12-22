@@ -76,6 +76,9 @@ pub struct Wires {
     /// the worktree the run works in (ADR-0010 G2b; `None`: the folder itself)
     pub worktree: Option<PathBuf>,
     pub on_close: Option<CloseHook>,
+    /// ADR-0010 G2c: the run only reads (the independent reviewer) — every write and every permission is refused
+    /// by the host itself, audited, without asking anyone
+    pub read_only: bool,
 }
 
 impl Wires {
@@ -89,9 +92,13 @@ impl Wires {
             claims: None,
             worktree: None,
             on_close: None,
+            read_only: false,
         }
     }
 }
+
+/// What a run that only reads answers a write or a permission (the agent and the audit read it).
+pub const ONLY_READS: &str = "o revisor independente só lê: não muda ficheiros nem corre comandos";
 
 /// A write waiting for the person: its blocks and where the decision goes.
 type Waiting = (Vec<String>, mpsc::Sender<Decision>);
@@ -105,6 +112,7 @@ pub struct RunHost {
     log: DecisionLog,
     changes: Option<ChangeLog>,
     claims: Option<ClaimGate>,
+    read_only: bool,
     /// block → what the Project keeps of it, until the review it belongs to is decided (only with `changes`)
     metas: Mutex<HashMap<String, Changed>>,
     /// block → its lines, until the review it belongs to is decided
@@ -135,6 +143,7 @@ impl RunHost {
             log: wires.log,
             changes: wires.changes,
             claims: wires.claims,
+            read_only: wires.read_only,
             metas: Mutex::new(HashMap::new()),
             ranges: Mutex::new(HashMap::new()),
             hunks: Mutex::new(HashMap::new()),
@@ -413,8 +422,22 @@ impl Host for RunHost {
     }
 
     fn write_text_file(&self, _session: &str, path: &str, content: &str) -> Result<(), String> {
-        let why = self.prose.lock().unwrap().why();
         let rel = self.rel(path);
+        if self.read_only {
+            // G2c: nothing reaches the disk; the row says what it tried
+            let row = Reviewed {
+                path: rel,
+                lines: None,
+                accepted: 0,
+                rejected: 1,
+                outcome: "denied",
+                reason: Some(ONLY_READS.into()),
+                cancelled: false,
+            };
+            let _ = (self.log)(&Decided::Review(row));
+            return Err(ONLY_READS.into());
+        }
+        let why = self.prose.lock().unwrap().why();
         self.writes.write(
             path,
             content,
@@ -431,6 +454,22 @@ impl Host for RunHost {
     ) -> Option<String> {
         if let Some(id) = tool_call["toolCallId"].as_str() {
             self.asked.lock().unwrap().insert(id.to_string());
+        }
+        if self.read_only {
+            // G2c: an edit or a command of the reviewer is refused once (never «always»), audited
+            let reject = options.iter().find(|o| o.kind == "reject_once");
+            let id = tool_call["toolCallId"].as_str().unwrap_or("");
+            let row = Answered::of(
+                tool_call,
+                self.titles.lock().unwrap().get(id).cloned(),
+                tool_call["locations"][0]["path"]
+                    .as_str()
+                    .map(|p| self.rel(p)),
+                reject,
+                reject.is_none(),
+            );
+            let _ = (self.log)(&Decided::Permission(row));
+            return reject.map(|o| o.option_id.clone());
         }
         // an edit the agent will write itself: the same review as a write, block by block
         if let Some(edit) = edit_of(tool_call) {
@@ -656,20 +695,12 @@ pub fn start(
     data: Option<&Path>,
     issue: Option<&str>,
 ) -> Result<Started, String> {
-    let env = crate::shellenv::get();
-    let path = env.get("PATH").cloned().unwrap_or_default();
-    let (program, args, shown) = command_line(agent, &path)?;
-    let label = crate::agents::spec(agent)?.label;
     let issue = issue.map(str::trim).filter(|k| !k.is_empty());
     if worktree.is_some() && issue.is_none() {
         return Err("uma worktree só serve uma sessão que trabalha numa issue".into());
     }
     let at = worktree.unwrap_or(root);
-    let mut cmd = Command::new(&program);
-    cmd.args(&args).current_dir(at).env_clear();
-    for (k, v) in env {
-        cmd.env(k, v);
-    }
+    let (cmd, shown, label) = entry_point(agent, at)?;
     // the IDE's tools read the folder's Project (the issue, the specification), whichever tree the agent edits
     let mcp = match (data, std::env::current_exe(), root.canonicalize()) {
         (Some(data), Ok(exe), Ok(root)) => {
@@ -689,8 +720,60 @@ pub fn start(
         claims,
         worktree: worktree.map(Path::to_path_buf),
         on_close,
+        read_only: false,
     };
     start_with(agent, label, at, cmd, shown, wires, mcp)
+}
+
+/// The catalogue's ACP entry point of `agent`, to run in `at` with the login shell's environment: the command, the
+/// line the approval shows, and the agent's label.
+fn entry_point(agent: &str, at: &Path) -> Result<(Command, String, &'static str), String> {
+    let env = crate::shellenv::get();
+    let path = env.get("PATH").cloned().unwrap_or_default();
+    let (program, args, shown) = command_line(agent, &path)?;
+    let label = crate::agents::spec(agent)?.label;
+    let mut cmd = Command::new(&program);
+    cmd.args(&args).current_dir(at).env_clear();
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    Ok((cmd, shown, label))
+}
+
+/// ADR-0010 G2c: the line the approval of a review shows for the reviewer on `agent` (its exact entry point).
+pub fn reviewer_line(agent: &str) -> Result<String, String> {
+    let path = crate::shellenv::get()
+        .get("PATH")
+        .cloned()
+        .unwrap_or_default();
+    Ok(command_line(agent, &path)?.2)
+}
+
+/// ADR-0010 G2c: starts `agent` as the independent reviewer in `dir` (the candidate's temporary worktree): it only
+/// reads — the host refuses every write and every permission itself, audited in `board` — and gets no MCP server
+/// (it reads the tree it is in). `shown` must be the line the person approved ([`reviewer_line`]).
+pub fn start_reviewer(
+    agent: &str,
+    dir: &Path,
+    board: &Path,
+    data: Option<&Path>,
+    shown: &str,
+    emit: Emit,
+) -> Result<Started, String> {
+    let (cmd, line, label) = entry_point(agent, dir)?;
+    if line != shown.trim() {
+        return Err(format!("the command changed since it was approved: {line}"));
+    }
+    let wires = Wires {
+        emit,
+        log: crate::acp_audit::project_log(agent, board, data),
+        changes: None,
+        claims: None,
+        worktree: None,
+        on_close: None,
+        read_only: true,
+    };
+    start_with(agent, label, dir, cmd, line, wires, vec![])
 }
 
 fn get(run: &str) -> Result<Arc<Run>, String> {
@@ -1183,6 +1266,52 @@ for line in sys.stdin:
         let run = asked.lock().unwrap()[0].0.clone();
         assert_eq!(closed.lock().unwrap().clone(), vec![(run.clone(), false)]);
         assert!(!live_claimant(&claimant(&run)));
+    }
+
+    #[test]
+    fn g2c_a_run_that_only_reads_refuses_every_write_and_permission_itself_and_audits_them() {
+        if Command::new("python3").arg("-V").output().is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.txt"), "hello\nthere\n").unwrap();
+        let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let s = seen.clone();
+        let (mut w, rows) = wires(Arc::new(move |v| s.lock().unwrap().push(v)));
+        w.read_only = true;
+        let started = start_with(
+            "claude-code",
+            "Fake",
+            dir.path(),
+            fake(dir.path()),
+            "fake".into(),
+            w,
+            vec![],
+        )
+        .unwrap();
+        // nobody answers: the host decides alone, so the turn ends
+        assert_eq!(prompt(&started.run, "review it").unwrap(), "refusal");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a.txt")).unwrap(),
+            "hello\nthere\n"
+        );
+        let seen = seen.lock().unwrap();
+        assert!(
+            !seen
+                .iter()
+                .any(|v| v["kind"] == "hunk" || v["kind"] == "permission"),
+            "{seen:?}"
+        );
+        let (reviewed, answered) = split(&rows);
+        assert_eq!(reviewed.len(), 1);
+        assert_eq!(
+            (reviewed[0].path.as_str(), reviewed[0].outcome),
+            ("a.txt", "denied")
+        );
+        assert_eq!(reviewed[0].reason.as_deref(), Some(ONLY_READS));
+        assert_eq!(answered.len(), 1);
+        assert!(!answered[0].allowed);
+        stop_keeping(&started.run, false).unwrap();
     }
 
     #[test]

@@ -67,6 +67,9 @@ chat; 4: pré-visualização localhost e quotas).
   v2 (`acp_host::running_in`) —, senão o v2 toma-lhe as reservas ou remove-lhe a worktree. O `stop_keeping` corre o
   `Wires.on_close` (`acp_audit::project_close`: as reservas voltam; a worktree limpa sai, sob o `worktree_lock`, auditada);
   o `stop_all` (sair da app) deixa todas as worktrees.
+- **Uma corrida que só lê (ADR-0010 G2c):** `Wires.read_only` faz o anfitrião recusar sozinho cada
+  `fs/write_text_file` (linha `denied`, `ONLY_READS`) e cada `session/request_permission` (o `reject_once`, auditado),
+  sem eventos `hunk` nem `permission` para a UI. Só o `start_reviewer` (o revisor independente, multi-codev.md) a usa.
 - **O que o dxtutor sabe, para o agente (ADR-0010 A4, `src-tauri/src/mcp_serve.rs`):** cada `session/new` leva o
   servidor MCP do IDE (`acp::McpStdio`: `dxtutor-ide mcp-serve --root <pasta> --data <dados da app> --agent <id>`, stdio;
   o `main.rs` decide antes da janela). Uma só ferramenta, `ide`, com SÓ as acções que lêem (`mcp_serve::allowed`: as do
