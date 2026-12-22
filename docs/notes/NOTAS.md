@@ -6,11 +6,11 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 22 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 23 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 16 acções
+- [Project](#project) — 17 acções
 - [Testes](#testes) — 2 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
@@ -25,7 +25,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
 - [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 3 acções
 - [Botão direito numa pasta do explorador: o fluxo do projecto à mão](#botao-direito-numa-pasta-do-explorador-o-fluxo-do-projecto-a-mao) — 2 acções
-- [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 4 acções
+- [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 5 acções
 - [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
 - [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 3 acções
 - [Quotas dos fornecedores na barra de estado](#quotas-dos-fornecedores-na-barra-de-estado) — 1 acção
@@ -55,18 +55,19 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Mapa de agentes](#mapa-de-agentes) | chat do Co-Dev › barra do compositor › chip «● N agentes» |
 | [Vários Co-Devs ao mesmo tempo (a faixa «Co-Devs»)](#varios-co-devs-ao-mesmo-tempo-a-faixa-co-devs) | Project › painel da issue › «Work on it with Co-Dev» · chat do Co-Dev › faixa «Co-Devs» por cima da conversa · mapa de agentes › detalhe de uma sessão › «Ver no chat» |
 | [Uma worktree por Co-Dev e os ficheiros reservados](#uma-worktree-por-co-dev-e-os-ficheiros-reservados) | Project › painel da issue › «Work on it with Co-Dev» (com outro Co-Dev aberto) · chat do Co-Dev › faixa «Co-Devs» › ☰ «Ficheiros», ✓ «Commit», ⌫ «Limpar» · chat do Co-Dev › barra da revisão de hunks (o ramo, «Ver no editor») |
-| [Usar o gateway de IA da organização](#usar-o-gateway-de-ia-da-organizacao) | Definições › «Gateway de IA da organização» e o cartão «Gateway» dos modelos e provedores · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas) |
+| [Definições](#definicoes) | roda dentada da barra de actividade · Ctrl+, · menu Help › Keyboard Shortcuts (abre nos Atalhos) |
+| [Usar o gateway de IA da organização](#usar-o-gateway-de-ia-da-organizacao) | Definições › Modelos › «Gateway de IA da organização» e o cartão «Gateway» · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas) |
 | [Análise de integridade das skills, comandos, hooks e MCP do projecto](#analise-de-integridade-das-skills-comandos-hooks-e-mcp-do-projecto) | separador «Co-Dev run» › «MCP and hooks» › «Análise de integridade» · chat do Co-Dev › «/comandos» (diz o que está retido e o que tem achados) |
 | [Servidores MCP remotos: entrar com OAuth e rever ferramentas que mudaram](#servidores-mcp-remotos-entrar-com-oauth-e-rever-ferramentas-que-mudaram) | separador «Co-Dev run» › «MCP and hooks» (as linhas de cada servidor remoto ou com ferramentas à espera) · chat do Co-Dev › «/comandos» (diz quais precisam de atenção) |
 | [Instalar plugins (skills, comandos e agentes de outros)](#instalar-plugins-skills-comandos-e-agentes-de-outros) | Co-Dev › separador «Co-Dev run» › Plugins |
 | [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura» |
 | [Comentar linhas de um diff para o Co-Dev](#comentar-linhas-de-um-diff-para-o-co-dev) | painel «Diferenças do turno» ao lado do editor (o «Ver diferenças» do fim de um turno) › passar o ponteiro numa linha · separador de diferenças do editor (HEAD ↔ área de trabalho, ou uma proposta) › passar o ponteiro numa linha |
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
-| [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
-| [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes da tua conta (experimental) › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
-| [Quem faz cada papel: o Coder e o Planner num agente da tua conta](#quem-faz-cada-papel-o-coder-e-o-planner-num-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel |
-| [Uma issue do Project no agente da tua conta](#uma-issue-do-project-no-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Issues |
-| [O revisor independente no agente da tua conta](#o-revisor-independente-no-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Revisor |
+| [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
+| [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
+| [Quem faz cada papel: o Coder e o Planner num agente da tua conta](#quem-faz-cada-papel-o-coder-e-o-planner-num-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel |
+| [Uma issue do Project no agente da tua conta](#uma-issue-do-project-no-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel › Issues |
+| [O revisor independente no agente da tua conta](#o-revisor-independente-no-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel › Revisor |
 
 ### Especificar antes do código (/spec)
 
@@ -145,6 +146,7 @@ Quando um turno do Co-Dev muda ficheiros, a resposta acaba com uma linha que diz
 1. Antes da primeira alteração de cada turno o IDE tira um checkpoint dos ficheiros (`refs/dxtutor/cp/…`); no fim do turno (depois da validação do modo Automático, que pode ter desfeito alguma) escreve a árvore de trabalho como um objecto git e compara-os: o evento `turn_diff` leva os ficheiros (criado, alterado, apagado) e as linhas de cada um.
 2. O diff de um ficheiro pede-se só quando o escolhes (`codev_agent_turn_file`): o patch e as duas versões, sempre entre o checkpoint e a árvore desse turno — um turno seguinte que mude os mesmos ficheiros não mexe nas diferenças deste.
 3. Um turno parado continua a dar a barra «Manter / Descartar» em vez do resumo.
+4. Num agente da tua conta (ADR-0010 A2e) é o `acp_host` que escreve a árvore de trabalho quando o pedido sai e quando ele acaba (`acp_turn.rs`), sem referência no git; o Co-Dev pede o resultado quando o `agents_acp_prompt` responde (`agents_acp_turn_diff`) e cada ficheiro quando o escolhes (`agents_acp_turn_file`).
 
 **Dicas**
 
@@ -155,8 +157,9 @@ Quando um turno do Co-Dev muda ficheiros, a resposta acaba com uma linha que diz
 
 - Só na app desktop e numa pasta com git (sem git não há checkpoints). Ficheiros binários aparecem na lista sem linhas; um ficheiro com mais de 512 KB não abre lado a lado.
 - As diferenças são as da pasta entre o início e o fim do turno: uma mudança tua num ficheiro, feita enquanto o turno corria, também aparece.
+- Num agente da tua conta o resumo aparece também num turno parado ou falhado, mas não há «Manter / Descartar» nem volta atrás: para desfazer, usa o Source Control. Um ficheiro que o git ignora não aparece, e as diferenças de uma conversa já fechada deixam de abrir.
 
-<sub>Cobre: `codev:turn-diff`, `codev_agent_turn_file`</sub>
+<sub>Cobre: `codev:turn-diff`, `codev_agent_turn_file`, `agents_acp_turn_diff`, `agents_acp_turn_file`</sub>
 
 ### Encontrar a causa de um bug no depurador real (/debug)
 
@@ -167,15 +170,18 @@ O «/debug» pede ao Co-Dev a causa de um bug com provas, não com palpites: pri
 **Como usar**
 
 1. Abre a pasta do projecto e escreve no chat «/debug» seguido do sintoma, p.ex. «/debug o total do carrinho sai errado com 3 itens».
-2. Segue o trabalho no chat: cada corrida no depurador mostra onde parou, a pilha e os valores.
-3. No modo Manual aprovas cada corrida (corre código do projecto); no Assistido e no Automático corre sem perguntar, como os testes.
+2. Segue o trabalho no painel Run and Debug e no editor: o Co-Dev conduz a sessão do F5 que tu vês, e podes tomar conta a qualquer momento.
+3. Aprova cada arranque: o programa corre fora da sandbox, com o teu ambiente, por isso pergunta sempre, em todos os modos. No modo Manual aprovas também cada passo.
 4. Revê a correcção no editor e aceita ou rejeita cada bloco.
+5. Aprova o novo arranque: o Co-Dev volta a lançar o mesmo teste com o código corrigido e confirma que o valor errado ficou certo.
+6. No fim, «Ver diferenças» mostra o que mudou e, em «N passos de depuração», o que o Co-Dev fez no depurador.
 
 **Fluxo (por dentro)**
 
-1. O pedido é a skill embutida `debug` (um `.dxtutor/commands/debug.md` substitui-a); abre sempre uma conversa nova, de depuração, que leva a ferramenta `debug` (conjunto 22) — as outras conversas não a têm.
-2. Cada chamada é uma corrida (`tutor_eval::dapprobe`): o lldb-dap arranca DENTRO da sandbox da sessão (o disco só de leitura menos o projecto, sem rede, as credenciais escondidas), põe os breakpoints (com condição ou contagem; `rust_panic` pára onde começa um panic), corre e, em cada paragem até `max_stops`, guarda a pilha, as variáveis (um nível) e as expressões; no fim termina o programa. Passado o tempo (60 s por omissão), ou se cancelares, termina-o também.
-3. Um teste Rust escolhe-se pelo nome: a ferramenta constrói os binários de teste (`cargo test --no-run`, também na sandbox) e corre só esse teste. Numa paragem fora do projecto (um panic na biblioteca), as variáveis lêem-se no primeiro frame do projecto.
+1. O pedido é a skill embutida `debug` (um `.dxtutor/commands/debug.md` substitui-a); abre sempre uma conversa nova, de depuração, que leva a ferramenta `debugger` (na app desktop) ou, sem janela e nas conversas antigas, a `debug` — as outras conversas não as têm.
+2. O `debugger` corre cada acção pelas funções dos botões do Run and Debug (ADR-0020). Um `start` do mesmo teste ou alvo, com a sessão do próprio Co-Dev aberta, fecha-a, reconstrói e relança; os breakpoints que ele pôs seguem a linha deles se a correcção a deslocou, e cada `eval` repetido na mesma função volta com o valor da corrida anterior. A tua sessão nunca é fechada por ele, e os teus breakpoints não se mexem.
+3. Com a `debug`, cada chamada é uma corrida (`tutor_eval::dapprobe`): o lldb-dap arranca DENTRO da sandbox da sessão (o disco só de leitura menos o projecto, sem rede, as credenciais escondidas), põe os breakpoints (com condição ou contagem; `rust_panic` pára onde começa um panic), corre e, em cada paragem até `max_stops`, guarda a pilha, as variáveis (um nível) e as expressões; no fim termina o programa. Passado o tempo (60 s por omissão), ou se cancelares, termina-o também.
+4. Um teste Rust escolhe-se pelo nome: a ferramenta constrói os binários de teste (`cargo test --no-run`, também na sandbox) e corre só esse teste. Numa paragem fora do projecto (um panic na biblioteca), as variáveis lêem-se no primeiro frame do projecto.
 
 **Dicas**
 
@@ -187,7 +193,7 @@ O «/debug» pede ao Co-Dev a causa de um bug com provas, não com palpites: pri
 - Só na app desktop, com uma pasta aberta, um provedor com agente e o lldb-dap instalado (o Co-Dev diz se falta e usa prints num teste). Uma conversa anterior ao conjunto 22 não tem a ferramenta: o «/debug» abre sempre uma nova.
 - Sem bubblewrap (macOS, Windows) a corrida não tem sandbox, e o resultado di-lo.
 
-<sub>Cobre: `codev:slash-debug`, `tool:debug`</sub>
+<sub>Cobre: `codev:slash-debug`, `tool:debug`, `tool:debugger`</sub>
 
 ### Estimar o custo e o preço do software (/pricing)
 
@@ -385,9 +391,36 @@ Quando já há um Co-Dev aberto, a issue seguinte trabalha numa worktree git pr�
 
 <sub>Cobre: `codev:codevs-files`, `codev:codevs-commit`, `codev:codevs-cleanup`</sub>
 
+### Definições
+
+**Onde:** roda dentada da barra de actividade · Ctrl+, · menu Help › Keyboard Shortcuts (abre nos Atalhos)
+
+Uma categoria de cada vez: Geral (língua e tema), Modelos (os serviços que respondem, as chaves e o gateway da organização), Co-Dev (autonomia, pasta dos projectos e papéis), Agentes (só na app desktop) e Atalhos (com pesquisa).
+
+**Como usar**
+
+1. Escolhe a categoria à esquerda; num editor estreito, as categorias passam para cima.
+2. Em Modelos, liga o fornecedor, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».
+3. O endereço do servidor de cada fornecedor está recolhido: só se muda para usar um proxy ou um servidor teu.
+4. Em Co-Dev, «O que cada modo decide sozinho» abre a tabela completa da autonomia.
+
+**Fluxo (por dentro)**
+
+1. `openSettings(categoria)` abre na categoria pedida: um erro de chave na conversa e os passos das boas-vindas levam logo à certa. A categoria aberta mantém-se quando a página se redesenha.
+
+**Dicas**
+
+- A etiqueta de cada fornecedor diz o estado (pronto, falta a chave, parado) e, por baixo, só aparece o que falta fazer.
+
+**Limites**
+
+- O «Fornecedor de cada papel» serve para a cor e a estimativa de uso; ainda não escolhe o modelo que responde.
+
+<sub>Cobre: `codev:set-cat`, `codev:set-find`</sub>
+
 ### Usar o gateway de IA da organização
 
-**Onde:** Definições › «Gateway de IA da organização» e o cartão «Gateway» dos modelos e provedores · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas)
+**Onde:** Definições › Modelos › «Gateway de IA da organização» e o cartão «Gateway» · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas)
 
 As chamadas aos modelos podem passar pelo gateway da organização, que trata da identidade, do orçamento, da máscara de dados, dos guardrails e da auditoria. O Co-Dev fala com ele como com um fornecedor: um URL, uma chave do gateway e uma rota no lugar do modelo. Quando a organização ou o projecto exige o gateway, os outros fornecedores ficam bloqueados (o Ollama desta máquina continua, salvo se a política o proibir) e as Definições dizem quem o exige.
 
@@ -593,7 +626,7 @@ Um ficheiro ou uma pasta largados no compositor viram um chip de menção: o Co-
 
 ### O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas
 
-**Onde:** chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão»
+**Onde:** chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão»
 
 Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido de código cria a pasta do projecto na tua pasta dos projectos (com os ficheiros que o editor já tinha e o primeiro commit), abre-a e a mesma conversa continua no agente, com as ferramentas (editar, correr comandos e testes). Uma pergunta solta é respondida sem criar nada. Quando o Co-Dev responde sem ferramentas (no browser, com o Co-Dev antigo ligado, um fornecedor sem agente ou um modelo que não chama ferramentas), diz porquê uma vez por conversa, com o botão que o resolve.
 
@@ -601,7 +634,7 @@ Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, u
 
 1. Sem pasta aberta, escreve o que queres construir. O cartão diz a pasta que foi criada; o explorador mostra-a e o Co-Dev continua lá.
 2. Na primeira vez, o diálogo do sistema pergunta se o Co-Dev pode criar projectos na pasta dos projectos (por omissão ~/Projects): só essa pasta fica autorizada.
-3. Para outra pasta dos projectos: Definições › Pasta dos projectos do Co-Dev › «Mudar…».
+3. Para outra pasta dos projectos: Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…».
 4. Se o cartão disser que o Co-Dev responde sem ferramentas, carrega no botão dele: escolher um modelo com ferramentas, ligar o agente, ou abrir uma pasta.
 5. O «/project» sem backlog diz que primeiro é o «/backlog»: «Escrever /backlog» põe-no no compositor para acrescentares o contexto.
 6. Com uma pasta aberta, pede «cria um projecto novo para…»: o Co-Dev cria-o vazio na pasta dos projectos, abre-o e continua lá. A conversa anterior fica com a pasta anterior (reabre-a e usa «/retomar»).
@@ -627,7 +660,7 @@ Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, u
 
 ### O Co-Dev num agente da tua conta (experimental)
 
-**Onde:** Definições › Agentes da tua conta (experimental) › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado
+**Onde:** Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado
 
 Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalado que fala o Agent Client Protocol (Claude Code, Gemini CLI, Codex…), com a tua conta, sem chave de API no dxtutor. A conversa é a mesma: o texto e as ferramentas do agente aparecem no chat, cada ficheiro que ele escreve chega ao editor como blocos (só o que aceitas vai para o disco), e os pedidos de permissão são os botões «Permitir» / «Recusar». O uso conta no teu plano, não como custo do dxtutor.
 
@@ -660,7 +693,7 @@ Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalad
 
 ### Quem faz cada papel: o Coder e o Planner num agente da tua conta
 
-**Onde:** Definições › Agentes da tua conta (experimental) › Quem faz cada papel
+**Onde:** Definições › Agentes › Quem faz cada papel
 
 Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cada papel do Co-Dev: o Coder (as conversas) e o Planner (o /plano e o modo Plano). Assim podes planear com um agente da tua conta e escrever com o modelo com chave, ou o contrário, ou deixar os dois no mesmo agente.
 
@@ -672,25 +705,26 @@ Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cad
 
 **Fluxo (por dentro)**
 
-1. `domain/role-engines.ts`: `roleOf` dá o papel de um arranque (o `/plano` chega com `planning`); `engineForRole` dá o motor — `dx2.codevEngine` para o Coder, `dx2.codevPlanEngine` para o Planner.
+1. `domain/role-engines.ts`: `roleOf` dá o papel de um arranque (o `/plano` chega com `planning`); `engineForRole` dá o motor escolhido — `dx2.codevEngine` para o Coder, `dx2.codevPlanEngine` para o Planner.
 2. `routedGateway` (application/acp-engine.ts) chama-o em cada `start`; as sessões com ferramentas do dxtutor continuam no agente v2, seja qual for o papel.
-3. Desligar o interruptor esquece as duas escolhas.
+3. Antes de começar, `application/role-choice.ts` relê os agentes instalados e pergunta ao programa se entraste (`agents_check`); quando falta alguma coisa, ou o agente só o diz ao abrir a sessão, abre a lista com as alternativas. Fechá-la não começa nada.
+4. Desligar o interruptor esquece as escolhas dos quatro papéis.
 
 **Dicas**
 
-- Um Planner que aponta para um agente que desinstalaste volta ao motor da conversa, em vez de falhar no arranque.
+- Se o agente de um papel não estiver instalado ou precisar que entres na conta, nada muda calado: ao começar, o dxtutor pergunta-te se queres instalá-lo ou entrar, usar outro agente, ou o modelo com chave. A resposta vale só para essa conversa.
 
 **Limites**
 
 - Vale para as conversas novas: um /plano numa conversa já aberta fica no motor dela.
 - O /backlog, o /project, o /debug, o /pricing e as revisões que a autonomia pede ficam no modelo com chave de API (as issues e o revisor têm papéis seus, abaixo).
-- O «Routing by role» mais abaixo nas Definições ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.
+- O «Fornecedor de cada papel», em Definições › Co-Dev, ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.
 
 <sub>Cobre: `codev:engine-role-code`, `codev:engine-role-plan`</sub>
 
 ### Uma issue do Project no agente da tua conta
 
-**Onde:** Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Issues
+**Onde:** Definições › Agentes › Quem faz cada papel › Issues
 
 Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente), na própria pasta ou na worktree da issue. A conversa recebe o pedido que o IDE monta da issue; cada bloco que aceitas no editor fica ligado à issue, como com o modelo com chave, e entra nas alterações dela. Por omissão as issues ficam no modelo com chave.
 
@@ -702,7 +736,7 @@ Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente),
 
 **Fluxo (por dentro)**
 
-1. `roleOf` dá o papel «issue» a um arranque com `issue`, numa worktree ou não; `engineForRole` só dá um agente escolhido para ele (`dx2.codevIssueEngine`) e ainda instalado.
+1. `roleOf` dá o papel «issue» a um arranque com `issue`, numa worktree ou não; `engineForRole` só dá um agente escolhido para ele (`dx2.codevIssueEngine`).
 2. `agents_acp_start` recebe a issue; o `acp_host` guarda os blocos de cada revisão e, depois da linha da auditoria, grava os aceites como change sets da issue (`acp_audit::project_changes`, sessão `acp:<agente>`, decidido por `human`).
 3. Se a issue não os puder contar (sem base, um erro), o bloco fica escrito e a conversa diz porquê (`change_unlinked`).
 4. Numa worktree (G2b), a UI só pede `worktree: true` e o projecto: o `agents_acp_start` encontra a worktree da issue como o v2 (`issue_worktree`) e o agente corre lá; a auditoria, as reservas e a issue ficam na pasta aberta.
@@ -723,7 +757,7 @@ Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente),
 
 ### O revisor independente no agente da tua conta
 
-**Onde:** Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Revisor
+**Onde:** Definições › Agentes › Quem faz cada papel › Revisor
 
 Escolhe o agente da tua conta que faz a revisão independente antes de integrar («Pedir revisão» no painel «Rever e integrar»), em vez do modelo com chave. A revisão é a mesma: as verificações obrigatórias correm primeiro, o agente recebe o mesmo pedido e responde critério a critério, com evidência; a evidência é verificada contra o candidato antes de ficar.
 
@@ -742,7 +776,7 @@ Escolhe o agente da tua conta que faz a revisão independente antes de integrar 
 
 **Dicas**
 
-- Se o agente não estiver instalado, «Pedir revisão» fica desligado e o painel diz porquê.
+- Se o agente não estiver instalado ou precisar que entres na conta, «Pedir revisão» pergunta-te primeiro quem revê desta vez.
 
 **Limites**
 
@@ -1304,15 +1338,16 @@ Cria as issues dos componentes planeados no Studio (o ADR, um serviço, aplicaç
 
 O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatórios) na base SQLite da app desktop. O método do quadro (Kanban, Scrum, XP, Scrum + XP) muda as regras, e o Co-Dev segue-as. Na vista «Planning», cada sprint diz quantos Co-Devs a trabalham ao mesmo tempo e mostra o plano paralelo: que issue cada Co-Dev faz, por que ordem, e porque é que nenhum par mexe nos mesmos ficheiros ao mesmo tempo. Guarda também os dados da porta de integração: as verificações obrigatórias do projecto e a aprovação funcional de cada issue. Na vista «Spec», a especificação da pasta (`docs/spec`, `docs/adr`) com os problemas que as regras encontram e as issues que implementam cada requisito; no painel da issue, os requisitos que ela implementa. Na vista «Reports», os gráficos da sprint lêem o âmbito e as estimativas como eram em cada dia, e o painel «Insights» diz ao gestor o que o histórico mostra: se a sprint acaba, o que mudou desde o início, quanto do compromisso se cumpre, o que está parado ou bloqueado, quanto custa e quanto se refaz.
 
-<sub>Código: `crates/tutor-board/src/project/methods.rs`, `crates/tutor-board/src/project/mod.rs (move_check, capacity_rule, tdd_gap)`, `crates/tutor-agent/src/issue_prompt.rs (methodology_block)`, `src-tauri/src/codev_agent.rs (start_work, tdd_observe)`, `crates/tutor-board/src/project/plan.rs`, `src-tauri/src/board.rs (project_sprint_plan, project_method_preview, project_reports, project_spec)`, `crates/tutor-board/src/project/spec.rs (view)`, `ui-app/src/features/project/domain/spec.ts`, `ui-app/src/features/project/ui/spec-view.ts`, `crates/tutor-board/src/project/reports.rs`, `crates/tutor-board/src/project/insights.rs`, `ui-app/src/features/project/domain/plan.ts`, `ui-app/src/features/project/ui/plan-view.ts`, `ui-app/src/features/project/ui/reports-view.ts`, `ui-app/src/features/project/domain/gate.ts`, `src-tauri/src/roles.rs (functional_check)` · revisto em 2026-11-26</sub>
+<sub>Código: `crates/tutor-board/src/project/methods.rs`, `crates/tutor-board/src/project/mod.rs (move_check, capacity_rule, tdd_gap)`, `crates/tutor-agent/src/issue_prompt.rs (methodology_block)`, `src-tauri/src/codev_agent.rs (start_work, tdd_observe)`, `crates/tutor-board/src/project/plan.rs`, `src-tauri/src/board.rs (project_sprint_plan, project_method_preview, project_reports, project_spec)`, `crates/tutor-board/src/project/spec.rs (view)`, `ui-app/src/features/project/domain/spec.ts`, `ui-app/src/features/project/ui/spec-view.ts`, `crates/tutor-board/src/project/reports.rs`, `crates/tutor-board/src/project/insights.rs`, `ui-app/src/features/project/domain/plan.ts`, `ui-app/src/features/project/ui/plan-view.ts`, `ui-app/src/features/project/ui/reports-view.ts`, `ui-app/src/features/project/domain/gate.ts`, `ui-app/src/features/project/domain/criteria.ts`, `ui-app/src/features/project/ui/issue-view.ts`, `src-tauri/src/roles.rs (functional_check)` · revisto em 2026-12-22</sub>
 
 | Acção | Onde |
 |---|---|
+| [Ler uma issue no painel](#ler-uma-issue-no-painel) | Project › clicar num cartão ou numa linha |
 | [Escolher o método](#escolher-o-metodo) | Project › Settings › cartões «Method» |
-| [Definition of Ready do projecto, por issue](#definition-of-ready-do-projecto-por-issue) | Project › painel da issue › secção «Definition of Ready» |
+| [Definition of Ready do projecto, por issue](#definition-of-ready-do-projecto-por-issue) | Project › painel da issue › secção «Ready to start» |
 | [Capacidade da sprint](#capacidade-da-sprint) | Project › Planning › «Add to …» e o cartão da sprint · Project › Backlog › a selecção da sprint |
 | [Mover uma issue (regras do método)](#mover-uma-issue-regras-do-metodo) | Project › Board (arrastar o cartão) · Project › painel da issue › botões de estado |
-| [Componente do Studio na issue](#componente-do-studio-na-issue) | Project › painel da issue › campo «Component» |
+| [Componente do Studio na issue](#componente-do-studio-na-issue) | Project › painel da issue › secção «Properties», campo «Component» |
 | [Trabalhar com o Co-Dev no método](#trabalhar-com-o-co-dev-no-metodo) | Project › painel da issue › «Work on it with Co-Dev» |
 | [Co-Devs da sprint](#co-devs-da-sprint) | Project › Planning › cartão da sprint, campo «Co-Devs» |
 | [Plano paralelo](#plano-paralelo) | Project › Planning › cartão da sprint, botão «Parallel plan» |
@@ -1321,9 +1356,38 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 | [Verificações obrigatórias](#verificacoes-obrigatorias) | Project › Settings › «Mandatory checks» |
 | [Co-Dev guiado (porta guiada)](#co-dev-guiado-porta-guiada) | Project › Settings › «Co-Dev guided» |
 | [Ver a especificação (vista «Spec»)](#ver-a-especificacao-vista-spec) | Project › Spec |
-| [Ligar uma issue a requisitos](#ligar-uma-issue-a-requisitos) | Project › painel da issue › «Requirements» |
+| [Ligar uma issue a requisitos](#ligar-uma-issue-a-requisitos) | Project › painel da issue › secção «Story and scope», «Requirements» |
 | [Ver o processo da issue](#ver-o-processo-da-issue) | Project › painel da issue › secção «Process» |
-| [Aprovação funcional](#aprovacao-funcional) | Project › painel da issue › secção «Functional approval» |
+| [Aprovação funcional](#aprovacao-funcional) | Project › painel da issue › secção «Review and approval» |
+
+### Ler uma issue no painel
+
+**Onde:** Project › clicar num cartão ou numa linha
+
+O painel abre ao lado do quadro, que continua utilizável: sem espaço para as cinco colunas, elas passam a uma lista, uma por baixo da outra. No topo estão o estado, o título e o passo seguinte. Depois vêm a descrição e os critérios de aceitação, cada um com a resposta do Co-Dev e a prova. O resto está recolhido, com um resumo de uma linha.
+
+**Como usar**
+
+1. Clica num cartão do quadro ou numa linha do backlog.
+2. Num critério, carrega em «Co-Dev's proof» para ver a prova.
+3. Carrega no título de uma secção para a abrir ou fechar.
+4. Fecha o painel no X para voltares ao quadro inteiro.
+
+**Fluxo (por dentro)**
+
+1. A resposta do Co-Dev (`criteriaReport`) junta-se ao critério com o mesmo texto (`domain/criteria.ts`), nunca pela posição: um critério mudado depois da resposta aparece sem ela, e a resposta antiga fica em «Answers to earlier criteria».
+2. O que falta para a issue estar pronta vem do Rust (`readiness`); o painel escreve cada item na língua da interface.
+
+**Dicas**
+
+- As secções ficam como as deixaste enquanto a issue estiver aberta.
+- Um critério por cumprir mostra logo a prova.
+
+**Limites**
+
+- Com o separador muito estreito, o painel ocupa-o todo: fecha-o para voltares ao quadro.
+
+<sub>Cobre: `pj-card`, `pj-open`, `pj-close`, `pj-crit`</sub>
 
 ### Escolher o método
 
@@ -1355,7 +1419,7 @@ Escolhe Kanban, Scrum, XP ou Scrum + XP. Cada cartão diz as regras do método; 
 
 ### Definition of Ready do projecto, por issue
 
-**Onde:** Project › painel da issue › secção «Definition of Ready»
+**Onde:** Project › painel da issue › secção «Ready to start»
 
 Os itens da Definition of Ready que o projecto escreveu nas definições aparecem em cada issue com uma caixa a marcar, como os da Definition of Done. Fazem parte do «Ready»: sem eles marcados a issue não fica Ready nem sai de To Do (Scrum e XP), e o Co-Dev não trabalha nela.
 
@@ -1363,7 +1427,7 @@ Os itens da Definition of Ready que o projecto escreveu nas definições aparece
 
 1. Abre a issue.
 2. Marca cada item da Definition of Ready que a issue já cumpre.
-3. Marca «Ready to start» quando a lista de «Missing for Ready» ficar vazia.
+3. Marca «A person approves the start» quando a lista «Still missing» ficar vazia.
 
 **Fluxo (por dentro)**
 
@@ -1427,7 +1491,7 @@ Cada mudança de coluna passa pelas regras do método: um passo de cada vez, lim
 
 ### Componente do Studio na issue
 
-**Onde:** Project › painel da issue › campo «Component»
+**Onde:** Project › painel da issue › secção «Properties», campo «Component»
 
 Diz a que componente do desenho (Studio de arquitectura) a issue pertence. O backlog gerado a partir do Studio preenche-o; podes mudá-lo no painel da issue. O Co-Dev recebe-o no prompt, com o ramo, o épico e os ficheiros, e a pesquisa do quadro também o encontra.
 
@@ -1668,7 +1732,7 @@ Mostra a especificação da pasta aberta tal como o backend a lê: quantos requi
 
 ### Ligar uma issue a requisitos
 
-**Onde:** Project › painel da issue › «Requirements»
+**Onde:** Project › painel da issue › secção «Story and scope», «Requirements»
 
 Diz que requisitos da especificação a issue implementa. Contam os que ligas aqui e os que o título, a história, a descrição ou os critérios nomeiam (`RF-3`, `RN-1`…). Um id que a especificação não tem aparece a vermelho. A revisão de integração usa esta lista para confirmar que a especificação acompanhou a mudança, e o revisor recebe os critérios desses requisitos.
 
@@ -1697,7 +1761,7 @@ Mostra onde a issue está no percurso requisitos → arquitectura → implementa
 
 **Como usar**
 
-1. Abre uma issue no Project: a secção «Process» aparece por baixo de «Requirements».
+1. Abre uma issue no Project: a secção «Process» aparece por baixo dos critérios: a barra diz o estado dos seis passos e a frase diz qual é o próximo; «See each step» mostra tudo.
 2. A faixa de cima diz o estado de cada passo e o próximo por fazer; por baixo, cada passo com o que o compõe (verde: bom; vermelho: a corrigir ou decidir).
 3. «⟳» lê outra vez (depois de uma revisão, de um commit ou de mudar a especificação).
 
@@ -1715,7 +1779,7 @@ Mostra onde a issue está no percurso requisitos → arquitectura → implementa
 
 ### Aprovação funcional
 
-**Onde:** Project › painel da issue › secção «Functional approval»
+**Onde:** Project › painel da issue › secção «Review and approval»
 
 O responsável pela issue regista que ela faz o que os critérios de aceitação pedem. Fica na issue quem aprovou, quando e a nota, e vai para o registo de auditoria. É a terceira condição da porta de integração: uma mudança só é integrada quando todas as verificações obrigatórias passam no commit actual, o revisor Co-Dev confirma os critérios e o responsável registou a aprovação funcional.
 
@@ -3686,7 +3750,7 @@ Abre o quadro do Project desse projecto, começa uma conversa nova do Co-Dev nel
 
 Corre o Claude Code, o Codex CLI, o Gemini CLI, o Aider ou o OpenCode num terminal do dxtutor: na pasta aberta ou numa worktree git só desse agente, num ramo novo. A faixa «Agentes», por cima da conversa do Co-Dev, mostra cada um com o estado e há quanto tempo corre. O agente é o programa do fabricante, com a tua conta: corre fora da política, da sandbox e da redacção do dxtutor, e o diálogo de aprovação di-lo.
 
-<sub>Código: `src-tauri/src/agents.rs`, `src-tauri/src/commands/agents.rs`, `src-tauri/src/pty.rs`, `src-tauri/src/acp_host.rs`, `crates/tutor-agent/src/acp.rs`, `ui-app/src/features/agents/` · revisto em 2026-12-16</sub>
+<sub>Código: `src-tauri/src/agents.rs`, `src-tauri/src/agents_setup.rs`, `src-tauri/src/commands/agents.rs`, `src-tauri/src/pty.rs`, `src-tauri/src/acp_host.rs`, `crates/tutor-agent/src/acp.rs`, `ui-app/src/features/agents/` · revisto em 2026-12-22</sub>
 
 | Acção | Onde |
 |---|---|
@@ -3694,6 +3758,7 @@ Corre o Claude Code, o Codex CLI, o Gemini CLI, o Aider ou o OpenCode num termin
 | [Parar um agente e limpar a worktree](#parar-um-agente-e-limpar-a-worktree) | faixa «Agentes» › ■ (parar), ✕ (tirar da lista), Limpar |
 | [Lançar um agente pelo editor (ACP)](#lancar-um-agente-pelo-editor-acp) | faixa «Agentes» › + Agente › Pelo editor (ACP) · paleta › Agents: Lançar um Agente… › Pelo editor (ACP) |
 | [Entrar na tua conta de um agente ACP](#entrar-na-tua-conta-de-um-agente-acp) | separador do agente ACP › Entrar no <agente>…, Tentar outra vez |
+| [Configurar os agentes (instalar, entrar, testar, modelo)](#configurar-os-agentes-instalar-entrar-testar-modelo) | Definições › Agentes |
 
 ### Lançar um agente
 
@@ -3826,6 +3891,43 @@ Quando o agente diz que precisas de entrar na tua conta (ao abrir ou a meio da c
 - O Aider não fala ACP, por isso não tem esta entrada.
 
 <sub>Cobre: `agents:acp-login`, `agents:acp-retry`</sub>
+
+### Configurar os agentes (instalar, entrar, testar, modelo)
+
+**Onde:** Definições › Agentes
+
+Mostra cada agente que o dxtutor sabe usar pelo Agent Client Protocol (Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, Copilot, Qwen Code, Mistral Vibe e goose) e em que estado está: não instalado, sem o adaptador, instalado, precisa de entrar, pronto ou não respondeu. Daqui instalas, entras na conta, testas a ligação e escolhes o modelo.
+
+**Como usar**
+
+1. Abre a pasta do projecto e depois as Definições, na categoria Agentes.
+2. Num agente por instalar, lê o comando do fabricante e carrega em «Instalar o …». Confirma no diálogo; a instalação corre num terminal à vista.
+3. Se o estado for «precisa de entrar», carrega em «Entrar…» e entra no programa do fabricante, no terminal.
+4. Carrega em «Testar a ligação». Se correr bem, o estado passa a «pronto» e aparecem os modelos que o agente oferece.
+5. Escolhe o modelo. Vale para as sessões novas.
+6. Para um agente que não está na lista, escreve em «Outro agente» um nome e o programa com os argumentos, carrega em «Acrescentar…» e confirma a linha no diálogo.
+
+**Fluxo (por dentro)**
+
+1. `agents_detect` dá o catálogo com o comando de instalação, a página oficial e o que falta para o correr; `agents_check` pergunta a versão e, quando o fabricante tem um comando para isso, se entraste. Só o código de saída é lido.
+2. `agents_acp_test` corre a linha à vista, faz o `initialize`, o `auth/status` se o agente o tiver, e abre uma sessão vazia numa pasta temporária. Nenhum pedido vai ao modelo. Auditado como `agents.acp.test`.
+3. `agents_install` só corre a linha aprovada, e só se for a do catálogo, na tua pasta pessoal. Auditado como `agents.install`, antes e com o resultado.
+4. `agents_options_save` guarda as escolhas num ficheiro teu, fora do projecto. Cada sessão nova põe-nas; a que o agente já não aceitar é dita na conversa e ele corre com a dele.
+5. `agents_own_save` diz primeiro a linha exacta, com o caminho do programa, e só guarda o agente se for essa a que aprovaste. Fica no mesmo ficheiro teu; `agents_own_remove` esquece-o. Auditados como `agents.own.add` e `agents.own.remove`.
+
+**Dicas**
+
+- Com uma conta Google pessoal (gratuita, AI Pro ou AI Ultra), usa o Antigravity CLI. O Gemini CLI serve para licenças do Gemini Code Assist Standard ou Enterprise e para chaves de API pagas.
+- O Claude Code e o Codex precisam de duas instalações: o programa e o adaptador do protocolo.
+
+**Limites**
+
+- Sem uma pasta aberta só se vê o estado: instalar, entrar e testar ficam no registo de auditoria do projecto.
+- «Instalado» quer dizer que o programa não diz se entraste na conta. O teste pode abrir a sessão e o agente só pedir a entrada no primeiro pedido.
+- Num agente teu, nenhum argumento pode ter espaços nem parecer uma chave, e o dxtutor não o instala nem lhe pergunta a versão.
+- O modo do agente não se escolhe: ele pergunta sempre antes de editar, para as alterações chegarem ao editor em blocos.
+
+<sub>Cobre: `agents:cfg-refresh`, `agents:cfg-test`, `agents:cfg-login`, `agents:cfg-install`, `agents:cfg-option`, `agents:cfg-own-add`, `agents:cfg-own-remove`</sub>
 
 ---
 

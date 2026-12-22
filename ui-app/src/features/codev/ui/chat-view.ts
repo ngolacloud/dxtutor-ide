@@ -31,6 +31,7 @@ import { plannedLabel, rangeLabel, type LinesCheck, type PlanPlace } from "../do
 import { codevAsk } from "../../../app/codev-ask";
 import { proposalHtml } from "./backlog-view";
 import { CODEV_TURN_DIFF_MESSAGES } from "./turn-diff-messages";
+import type { DebugStep } from "../domain/debug-steps";
 import { summarizeTurn, type TurnDiffInfo } from "../domain/turn-diff";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
@@ -94,7 +95,7 @@ export function providerErrorHtml(msg: string, active?: string | null): string {
   if (!e) return tc("noAnswer", { msg: esc(msg) });
   const { title, hint } = providerErrorText(e);
   const actions = e.kind === "credit" || e.kind === "auth" || e.kind === "nokey" || e.kind === "model"
-    ? `<div style="margin-top:8px"><button class="mini" data-action="open-settings">${tc("openSettings")}</button></div>`
+    ? `<div style="margin-top:8px"><button class="mini" data-action="open-settings" data-on="models">${tc("openSettings")}</button></div>`
     : "";
   return `<b>${esc(title)}</b><div style="margin-top:4px">${esc(hint)}</div>${e.url ? `<div style="margin-top:6px">${tc("fixHere")} <code>${esc(e.url)}</code></div>` : ""}${actions}<details style="margin-top:8px;color:var(--fg-muted)"><summary>${tc("details")}</summary><code style="white-space:pre-wrap;word-break:break-word">${esc(e.detail)}</code></details>`;
 }
@@ -417,6 +418,10 @@ export const presenter: ChatPresenter = {
   thinking(speaker: string): CardRef {
     return card(speaker, '<span class="spin"></span> a pensar…');
   },
+  speaks(ref: CardRef, speaker: string) {
+    const w = asCard(ref).el.querySelector(".br2");
+    if (w && speaker) w.textContent = speaker;
+  },
   assistantText(ref: CardRef, text: string) {
     const bd = asCard(ref).bd;
     bd.innerHTML = md(text);
@@ -622,7 +627,7 @@ export const presenter: ChatPresenter = {
     };
   },
   /* phase 3: what the turn changed, under its reply */
-  turnDiff(ref: CardRef, info: TurnDiffInfo, open: () => void) {
+  turnDiff(ref: CardRef, info: TurnDiffInfo, open: () => void, steps: DebugStep[] = []) {
     const c = asCard(ref);
     const sum = summarizeTurn(info);
     const line = document.createElement("div");
@@ -640,7 +645,14 @@ export const presenter: ChatPresenter = {
     b.className = "lnk td-open";
     b.textContent = tdf("openDiff");
     b.onclick = open;
-    line.append(n, " ", add, " ", del, " · ", b);
+    line.append(n, " ", add, " ", del, " · ");
+    if (steps.length) {
+      const d = document.createElement("span");
+      d.className = "td-dbg-n";
+      d.textContent = steps.length === 1 ? tdf("debugStep") : tdf("debugSteps", { n: steps.length });
+      line.append(d, " · ");
+    }
+    line.append(b);
     c.bd.after(line);
     scrollMsgs();
   },

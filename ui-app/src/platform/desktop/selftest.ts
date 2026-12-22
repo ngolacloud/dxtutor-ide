@@ -12,8 +12,10 @@ import { RP } from "../../app/store/registry";
 import { projectClient } from "../tauri/project";
 import { auditClient } from "../tauri/audit";
 import { services } from "../../app/services";
+import { log } from "../../core";
 import { gitClient } from "../tauri/git";
 import { gitExtras } from "../../features/scm/extras";
+import { git as projectGit } from "../../features/project/infrastructure/legacy-bridge";
 import { tauriGitExtras } from "../../features/scm/infrastructure/tauri";
 import { tauriHood } from "../../features/hood/infrastructure/tauri";
 import { tauriOps } from "../../features/ops/infrastructure/tauri";
@@ -38,7 +40,7 @@ import { mkIssue, delegate, BL } from "../../features/board";
 import { badges } from "../../features/shell";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
 import { STOP, provState } from "../../features/codev";
-import { agentStore } from "../../app/store";
+import { agentStore, editorStore } from "../../app/store";
 import { LS } from "../../app/store/storage";
 import { renderRemotePane } from "../../features/remote";
 import { renderRunPane } from "../../features/run";
@@ -46,12 +48,12 @@ import { renderSearchPane } from "../../features/search";
 import { renderAccountPane } from "../../features/account";
 import { renderGraphView, graphScreen } from "../../features/scm/graph-screen";
 import { rtConnect, k8sConnect, dxDeploy, drawRemote, dcAttach, dcDetach, OBS, openObserve, ENVX, envState, devc, pDc, KCTX, hydrateEnvs } from "../../features/infra";
-import { stage, gitMerge, changes } from "../../features/scm";
+import { stage, gitMerge, changes, commit, checkout, gfStart, gfFinish } from "../../features/scm";
 import { hunks, undo, merge3, sync, launchpad, composer } from "../../features/scm/extras";
 import { setLanes } from "../../features/scm/infrastructure/legacy-bridge";
 import { clLog, clShow } from "../../features/changelog";
 import { gitCmd } from "../../features/termgit";
-import { startDebug, dbgStep, dbgCurrent, toggleBp, dbgBreaks, dbgTest, dbgRunToCursor, dbgStop, dbgRecordTest, dbgStepBack, dbgOrigin, dbgChanges, dbgTravel, dbgReplayState } from "../../features/debug";
+import { startDebug, dbgStep, dbgCurrent, toggleBp, dbgBreaks, dbgTest, dbgRunToCursor, dbgAgentAct, dbgStop, dbgRecordTest, dbgStepBack, dbgOrigin, dbgChanges, dbgTravel, dbgReplayState } from "../../features/debug";
 import { reviewFindings, explainCmd, renderCreviewView, renderHoodView } from "../../features/codereview";
 import { dxRun, dxStop, stackState } from "../../features/stack";
 import { diagnostics } from "../../features/diagnostics";
@@ -132,6 +134,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   document.addEventListener("securitypolicyviolation", (e) => cspViolations.push(`${e.violatedDirective} ${e.blockedURI || ""} ${(e.sample || "").slice(0, 80)}`.trim()));
   /* DXTUTOR_SELFTEST_ONLY=lsp-java,lspOverrides corre só esses passos (os outros ficam `skipped`) */
   const only = (R.info.selftestOnly ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  let editorLost = false;
   const step = async (n: string, f: () => unknown) => {
     if (only.length && !only.includes(n)) { rep.steps[n] = "skipped"; return; }
     /* the step about to run, into DXTUTOR_SELFTEST_PROGRESS when it is set (outside the project: a new file in the
@@ -139,6 +142,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await sh("sh", ["-c", '[ -n "$DXTUTOR_SELFTEST_PROGRESS" ] && printf "%s %s\\n" "$(date +%T)" "$1" >> "$DXTUTOR_SELFTEST_PROGRESS"; true', "_", n]).catch(() => undefined);
     const e0 = R.errors.length;
     try { rep.steps[n] = await f(); } catch (e) { rep.steps[n] = "FAIL: " + ((e as Error) && (e as Error).message || e); }
+    /* a view that paints its tab late wrote over the file open since (L28): say it at the step that did it, not at the
+       next one that paints the editor. Said once: the tab stays broken until the next one opens */
+    const tab = editorStore.tabs.find((t) => t.id === editorStore.currentTabId);
+    const lost = tab?.kind === "file" && !document.getElementById("ed-hl");
+    if (lost && !editorLost) R.errors.push(`the tab of ${tab.path} has no editor: another view painted over it (${document.querySelector("#ebody > *")?.className ?? "empty"})`);
+    editorLost = lost;
     if (R.errors.length > e0) rep.stepErrors[n] = R.errors.slice(e0);
   };
   /* U7p19: a porta da paleta já não é o `window`. Prova os três caminhos na app real: o import (a tecla dos atalhos
@@ -165,6 +174,31 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     closePal();
     out.closed = !shown();
     if (Object.values(out).some(v => v !== true)) throw new Error("palette door: " + JSON.stringify(out));
+    return out;
+  });
+  /* U7p20: a porta do canal Output já não é o `window`. O `log` do core (o registo) e o `say` da camada desktop, que
+     engole o erro quando o `log` falta, têm de chegar às linhas que a pessoa vê, cada um no seu canal. */
+  await step("outputDoor", async () => {
+    const closed = getVar("--panel-h") === "0px";
+    const mark = "output-door-" + Date.now();
+    setPanelTab("output");
+    log("selftest", mark);
+    ctx.say(mark);
+    const shows = async (channel: string): Promise<boolean> => {
+      for (let i = 0; i < 30; i++) {
+        const sel = document.querySelector<HTMLSelectElement>("#op-channel");
+        if (sel && [...sel.options].some(o => o.text === channel)) {
+          sel.value = channel;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          if ((document.querySelector("#pc-output .op")?.textContent ?? "").includes(mark)) return true;
+        }
+        await new Promise(r => setTimeout(r, 100));
+      }
+      return false;
+    };
+    const out = { noGlobal: (window as unknown as { log?: unknown }).log === undefined, byCore: await shows("Selftest"), bySay: await shows("dxtutor") };
+    if (closed) togglePanel();
+    if (Object.values(out).some(v => v !== true)) throw new Error("output door: " + JSON.stringify(out));
     return out;
   });
   await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof SAMPLE, provState: Object.keys(PROV).map(provState) }));
@@ -597,7 +631,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     });
     // A0.5 (docs/v2/UI-AUDIT.md): the pane's OWN buttons must reach real git (before, only the
     // published globals did). Clicks the real Commit button and a branch row, and starts a
-    // gitflow branch through the published gfStart, then checks git itself.
+    // gitflow branch through the exported gfStart, then checks git itself.
     await step("scmPaneButtons", async () => {
       const errBefore = R.errors.length, click = (el: Element | null) => { if (!el) throw new Error("button not found"); el.dispatchEvent(new MouseEvent("click", { bubbles: true })); };
       const rel = "notes/pane-button.txt", msg = "test: commit from the Source Control button";
@@ -614,6 +648,30 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const backViaRow = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim() === start;
       await git("branch", "-D", flow); await ctx.syncGit();
       return { committed, flowInGit, backViaRow, errBefore, errAfter: R.errors.length };
+    });
+    /* U7p16b: the scm functions left `window`. Four callers looked them up there by name and would have gone silent: the
+       graph's «To develop» and «Finish», the graph button of the board's cards, and the Project's «create branch». */
+    await step("scmDoor", async () => {
+      const head = async () => (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim(), start = await head();
+      const press = (action: string) => { const b = document.createElement("button"); b.dataset.action = action; b.dataset.on = ""; document.body.appendChild(b); b.click(); b.remove(); };
+      const W = window as unknown as Record<string, unknown>;
+      const left = ["commit", "checkout", "gfStart", "gfFinish", "stOf", "openGraph"].filter(n => W[n] !== undefined);
+      const flow = gfStart("fix", "scm-door"); await idle(); await idle();
+      press("graph:toDevelop"); await idle(); await idle();
+      const toDevelop = await head() === "develop";
+      checkout(flow); await idle();
+      writeFile(ROOT + "notes/scm-door.txt", "d\n"); flushSave(); commit("fix: scm door"); await idle(); await idle();
+      press("graph:gfFinish"); await idle(); await idle(); await idle();
+      const finished = await head() === "develop" && (await git("branch", "--list", flow)).stdout.trim() === "" && (await git("cat-file", "-e", "HEAD:notes/scm-door.txt")).code === 0;
+      await projectGit.branch("feature/scm-door-project"); await idle(); await idle();
+      const projectBranch = await head() === "feature/scm-door-project";
+      checkout(start); await idle(); await idle();
+      await git("branch", "-D", "feature/scm-door-project"); await ctx.syncGit();
+      press("board:openGraph");
+      const graph = cur === "graph";
+      const out = { noGlobals: !left.length, toDevelop, finished, projectBranch, graph, back: await head() === start };
+      if (Object.values(out).some(v => !v)) throw new Error("scm door: " + JSON.stringify({ ...out, left }));
+      return out;
     });
     // A4: git beyond the basics against the real repository (features/scm/extras): the blame of a
     // committed line (author, summary), that file's history and one commit's diff, a stash pushed,
@@ -1145,6 +1203,90 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         throw new Error("debugR23: " + JSON.stringify(out));
       return out;
     });
+    // ADR-0020 L1: o Co-Dev conduz a sessão do F5. Os pedidos chegam como os da ferramenta `debugger`
+    // (`codev-agent://debug`, aqui emitidos pela página: o lado do Rust que espera tem os testes dele) e correm pelo
+    // MESMO motor do pane: o breakpoint entra no gutter, o teste da LRU (com o bug) lança-se pelo nome sem a paleta, pára
+    // no breakpoint com o pane a dizer que é o Co-Dev, o `eval` aparece na consola, um passo, o `continue` pára no
+    // panic, e o `stop` fecha. O comando da resposta existe e diz `false` a um pedido que já ninguém espera.
+    await step("codevDebugger", async () => {
+      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+      const T = window.__TAURI__ as unknown as { core: { invoke(c: string, a?: Record<string, unknown>): Promise<unknown> }; event: { emit(n: string, p: unknown): Promise<void> } };
+      const host = await T.core.invoke("debug_capabilities") as { available: boolean };
+      if (!host.available) return { skipped: "no DAP adapter (lldb-dap)" };
+      const lib = ROOT + "dbglru/src/lib.rs";
+      if (!FS[lib]) return { skipped: "debugR23 did not write the LRU crate" };
+      if (dbgCurrent()) await dbgStop();
+      writeFile(lib, LRU_SRC);
+      flushSave(); await idle();
+      const pane = () => document.getElementById("pane-debug")?.textContent || "";
+      const conLines = () => [...document.querySelectorAll("#pane-debug .dbg-cl")].map((e) => e.textContent || "");
+      let seq = 0;
+      const ask = (action: string, a: Record<string, unknown> = {}) => T.event.emit("codev-agent://debug", { session: null, request: `selftest-dbg-${++seq}`, action, ...a });
+      const lines = LRU_SRC.split("\n"), bpLine = lines.findIndex((l) => /^\s*c\.get\("a"\);/.test(l)) + 1;
+      const nobody = await T.core.invoke("codev_agent_debug_reply", { request: "selftest-nobody", state: null, error: "x" });
+      await ask("break", { file: "dbglru/src/lib.rs", line: bpLine, condition: null });
+      const inGutter = await wait(() => dbgBreaks.has(lib + ":" + bpLine), 10000);
+      await ask("start", { test: "evicts_least_recently_used", target: null, args: [] });
+      const atBp = await wait(() => dbgCurrent()?.line === bpLine, 240000);
+      const drives = /Co-Dev/.test(pane());
+      await ask("eval", { expression: "c.cap" });
+      await wait(() => conLines().some((l) => /2/.test(l) && !/^c\.cap$/.test(l)), 15000);
+      const evaluated = conLines().slice(-2);
+      await ask("step", { kind: "over" });
+      const stepped = await wait(() => (dbgCurrent()?.line ?? 0) > bpLine, 20000);
+      await ask("continue");
+      await wait(() => /right/.test(document.getElementById("dbg-exc")?.textContent || ""), 60000);
+      const panicCard = (document.getElementById("dbg-exc")?.textContent || "").slice(0, 160);
+      const palette = !!document.querySelector("#pal.show");
+      await ask("clear", { file: "dbglru/src/lib.rs", line: bpLine });
+      await ask("stop");
+      const stopped = await wait(() => !dbgCurrent() && !dbgBreaks.has(lib + ":" + bpLine), 20000);
+      const out = { nobody, inGutter, atBp, drives, evaluated, stepped, panicCard, palette, stopped };
+      if (nobody !== false || !inGutter || !atBp || !drives || !evaluated.some((l) => /2/.test(l)) || !stepped || !/right/.test(panicCard) || palette || !stopped)
+        throw new Error("codevDebugger: " + JSON.stringify(out));
+      return out;
+    });
+    // ADR-0020 L2: o ciclo inteiro, como o agente o faz — lê o valor errado, chega ao panic, corrige (com uma linha a
+    // mais ACIMA do breakpoint), lança o MESMO teste sem fechar a sessão: recompila, o breakpoint segue a linha dele, o
+    // valor volta ao lado do que dava antes, e a corrida que dava panic acaba com o código 0.
+    await step("codevDebugCycle", async () => {
+      const host = await window.__TAURI__!.core.invoke("debug_capabilities") as { available: boolean };
+      if (!host.available) return { skipped: "no DAP adapter (lldb-dap)" };
+      const lib = ROOT + "dbglru/src/lib.rs", file = "dbglru/src/lib.rs", expression = "c.order.head";
+      if (!FS[lib]) return { skipped: "debugR23 did not write the LRU crate" };
+      if (dbgCurrent()) await dbgStop();
+      writeFile(lib, LRU_SRC);
+      flushSave(); await idle();
+      const act = (action: Parameters<typeof dbgAgentAct>[0]["action"], a: object = {}) => dbgAgentAct({ request: "selftest-cycle", action, ...a });
+      const line = LRU_SRC.split("\n").findIndex((l) => /assert_eq!\(c\.get\("a"\), Some\(1\)\)/.test(l)) + 1;
+      const start = { test: "evicts_least_recently_used" };
+      // the assertion's line has more than one location in the binary: lldb can stop there again before going on
+      const go = async (at: number) => { let a = await act("continue"); for (let i = 0; i < 4 && a.state.stop?.line === at && !a.state.panic; i++) a = await act("continue"); return a; };
+      await act("break", { file, line });
+      const one = await act("start", start), bad = await act("eval", { expression }), panic = await go(line);
+      const fixed = LRU_SRC.replace("            let old = self.order.pop_back()", "            // the least recently used is at the front\n            let old = self.order.pop_front()");
+      writeFile(lib, fixed);
+      flushSave(); await idle();
+      const two = await act("start", start), good = await act("eval", { expression });
+      const pane = (document.getElementById("pane-debug")?.textContent || "").match(/Co-Dev[^.]*/)?.[0] ?? "";
+      const end = await go(line + 1);
+      const gutter = [...dbgBreaks].filter((b) => b.startsWith(lib));
+      await act("clear", { file, line: line + 1 });
+      if (dbgCurrent()) await dbgStop();
+      writeFile(lib, LRU_SRC);
+      flushSave(); await idle();
+      const errors = [one, bad, panic, two, good, end].map((a) => a.error).filter(Boolean);
+      const out = {
+        errors, line, first: one.state.stop?.line, bad: bad.state.value, panic: (panic.state.panic ?? "").slice(0, 300),
+        run: (two.state.run ?? 0) - (one.state.run ?? 1), second: two.state.stop?.line, moved: two.state.moved, recheck: two.state.recheck, good: good.state.value, before: good.state.valueBefore,
+        pane, end: end.state.status, exit: end.state.exitCode, outcomeBefore: (end.state.outcomeBefore ?? "").slice(0, 80), gutter, left: [...dbgBreaks].filter((b) => b.startsWith(lib)),
+      };
+      if (errors.length || out.first !== line || !/left/.test(out.panic) || out.run !== 1 || out.second !== line + 1 || out.moved?.length !== 1 || !out.recheck?.length
+        || !out.before || !out.good || out.good.endsWith(out.before.split(" ").pop()!) || out.end !== "ended" || out.exit !== 0 || !out.outcomeBefore.startsWith("panic")
+        || !gutter.includes(`${lib}:${line + 1}`) || out.left.length)
+        throw new Error("codevDebugCycle: " + JSON.stringify(out));
+      return out;
+    });
     // r23 F2b: gravar e reproduzir (rr). O mesmo teste da LRU, com o bug, gravado e reproduzido até ao
     // panic: a barra anda para trás (REPLAY, evento n/N), um passo atrás, a última escrita de
     // `c.order.len`, todas as suas mudanças como marcas, e viajar para uma marca e para o início. Sem rr
@@ -1287,6 +1429,15 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       flushSave(); await idle();
       try {
         const r1 = await op.pipeline(root, dir, null);
+        /* without OpenTofu or Terraform on the PATH there is no plan to follow: what is left to prove is that the
+           pipeline says so, blocks, and offers nothing to apply */
+        const tool = (await sh("sh", ["-c", "command -v tofu || command -v terraform || true"])).stdout.trim();
+        if (!tool) {
+          const none = await op.applyCommand(root, dir, r1.id).then(() => "offered", (e) => String(e));
+          if (!r1.blocked || !r1.blockers.includes("init") || r1.stages.length || r1.id || !/OpenTofu/.test(r1.notes) || !none.includes("not a plan id"))
+            throw new Error("iac without a tool: " + JSON.stringify({ r1, none }));
+          return { skipped: "no OpenTofu or Terraform on the PATH (the pipeline says so, and offers no apply)" };
+        }
         const statuses = Object.fromEntries(r1.stages.map((s) => [s.id, s.status]));
         const hints = r1.stages.filter((s) => s.status === "not_installed").every((s) => !!s.hint);
         const a1 = await op.applyCommand(root, dir, r1.id);
@@ -1710,17 +1861,33 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const [dbg, rel] = [await hd.lineAsm(rs, false), await hd.lineAsm(rs, true)];
       const py = await hd.bytecode("def add(a, b):\n    return a + b\n\nprint(add(1, 2))\n");
       const pipe = await hd.pipeline(rs);
-      const run = await hd.measured(rs);
+      /* the measured run and the traces go through the sandbox's engine (Delonix, else the Docker or Podman of this
+         machine). With no engine they say so; where its images are not there yet they are left out (about 1 GB: a
+         self-test downloads nothing); the rest of the step still counts */
+      const engine = await (window.__TAURI__!.core.invoke as (c: string) => Promise<unknown>)("get_sandbox_engine") as string;
+      const has = engine === "host" || (await sh("sh", ["-c", 'command -v "$1" || ls "$HOME/.local/bin/$1"', "_", engine])).code === 0;
+      const docker = engine === "docker" || engine === "podman";
+      const cli = docker ? (await sh("sh", ["-c", `echo "\${DXTUTOR_${engine.toUpperCase()}_BIN:-${engine}}"`])).stdout.trim() : "";
+      const ready = !docker || (await sh(cli, ["image", "inspect", "rust:1-slim", "python:3.12-slim"])).code === 0;
+      const orMissing = async <V,>(f: () => Promise<V>): Promise<V | null> => {
+        if (has && !ready) return null;
+        try { return await f(); } catch (e) { if (!has && String(e).includes(`${engine} is not installed`)) return null; throw e; }
+      };
+      const run = await orMissing(() => hd.measured(rs));
       const grow = await hd.growth(rs, [20000000, 40000000, 80000000, 160000000, 320000000]); // big enough for the work to dominate the noise
-      const trRs = await hd.trace("rust", rs);
-      const trPy = await hd.trace("python", "def add(a, b):\n    s = a + b\n    return s\n\nprint(add(2, 3))\n");
+      const trRs = await orMissing(() => hd.trace("rust", rs));
+      const trPy = await orMissing(() => hd.trace("python", "def add(a, b):\n    s = a + b\n    return s\n\nprint(add(2, 3))\n"));
+      const none = has ? `${engine} does not answer or lacks the images rust:1-slim and python:3.12-slim (not run)` : `${engine} is not installed (the app says so)`;
+      if (dbg.ok && !dbg.lines.some((l) => l.line === 3 && l.instructions.length)) throw new Error(`line 3 has no machine code in a debug build: ${JSON.stringify({ total: dbg.total, notes: dbg.notes })}`);
+      if (has && ready && (!run?.run.ok || !run.run.stdout.trim())) throw new Error(`the measured run (${engine}): ${run?.run.stderr.slice(0, 300)}`);
+      if (has && ready && (!trRs?.steps.length || !trPy?.steps.length)) throw new Error(`the traces (${engine}): ${trRs?.notes.slice(0, 200)} / ${trPy?.notes.slice(0, 200)}`);
       return {
         debugTotal: dbg.total, releaseTotal: rel.total, line3: (dbg.lines.find((l) => l.line === 3)?.instructions.length ?? 0) > 0,
         pyOps: py.ok && py.lines.some((l) => l.scope === "add" && l.ops.some((o) => o.startsWith("BINARY_OP"))),
         llvm: pipe.llvmIr.includes("define"), asm: pipe.asm.length > 0,
-        ran: run.run.ok && run.run.stdout.trim().length > 0, peakKb: run.telemetry.peakRssKb,
+        engine, ran: run ? run.run.ok && run.run.stdout.trim().length > 0 : none, peakKb: run?.telemetry.peakRssKb ?? null,
         growth: grow.ok ? `${grow.bigO} (R² ${grow.rSquared?.toFixed(2)}, ${grow.confidence})` : grow.notes.slice(0, 120),
-        traceRust: trRs.supported ? trRs.steps.length : trRs.notes.slice(0, 120), tracePython: trPy.supported ? trPy.steps.length : trPy.notes.slice(0, 120),
+        traceRust: !trRs ? none : trRs.supported ? trRs.steps.length : trRs.notes.slice(0, 120), tracePython: !trPy ? none : trPy.supported ? trPy.steps.length : trPy.notes.slice(0, 120),
       };
     });
     // A9: Ops em só leitura — um plano real do OpenTofu/Terraform numa pasta infra/ do repositório
@@ -2141,6 +2308,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     /* 2026-12-22: o agente da conta muda um ficheiro pela PRÓPRIA shell (como o Claude Code fez ao dono): o que o
        comando escreveu é reposto e volta como blocos no editor; o agente lê-o no pedido seguinte */
     await step("acpShell", () => acpShellProbe());
+    // ADR-0010 C1: as Definições de cada agente ACP — testar, entrar, escolher o modelo, instalar (npm falso)
+    await step("acpSetup", () => acpSetupProbe());
+    // ADR-0010 C2: o agente escolhido para o Coder não está instalado — a pessoa decide
+    await step("acpRoles", () => acpRolesProbe());
   }
   /* o botão direito numa pasta do explorador (features/explorer-menu): na raiz, um projecto do workspace, as entradas do
      fluxo do projecto; «Abrir no terminal» abre uma shell nessa pasta */
@@ -2263,6 +2434,21 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   });
   /* Fase 9b: a captura de uma região da pré-visualização chega ao compositor como PNG — desenhada pela UI por cima de
      uma página com um bloco vermelho num fundo azul; a imagem descodifica-se e mede-se (tamanho e cor no centro). */
+  /* the photograph is WebKitGTK's (Linux). Elsewhere the app must not offer it: no button on a loaded page, no `look`
+     for the Co-Dev, and the command refuses — then there is nothing to photograph */
+  const noCapture = async (port: number): Promise<{ skipped: string } | null> => {
+    if (R.info.os === "linux") return null;
+    const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+    if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
+    const t0 = Date.now();
+    while (!document.querySelector("#pv-layer iframe") && Date.now() - t0 < 15000) await new Promise(r => setTimeout(r, 100));
+    const seen = {
+      frame: !!document.querySelector("#pv-layer iframe"), button: !!document.querySelector(".pv-bar .pv-shot"), look: !!services.preview.look,
+      command: await inv("preview_snapshot", { region: { x: 0, y: 0, width: 10, height: 10 }, viewport: 100 }).then(() => "answered", (e) => String(e)),
+    };
+    if (!seen.frame || seen.button || seen.look || seen.command !== "PREVIEW_SNAPSHOT_UNSUPPORTED") throw new Error(`the capture off Linux: ${JSON.stringify(seen)}`);
+    return { skipped: `the webview is not photographed on ${R.info.os} (no button, no look, the command refuses)` };
+  };
   await step("previewShot", async () => {
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
     const port = 49000 + Math.floor(Math.random() * 2000);
@@ -2293,6 +2479,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     try {
       if (up.code !== 0) throw new Error("the test server did not start");
       const { editorStore } = await import("../../app/store/editor");
+      const none = await noCapture(port).finally(() => { if (R.info.os !== "linux") id = editorStore.currentTabId; });
+      if (none) return none;
       if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
       id = editorStore.currentTabId;
       const shot = () => document.querySelector<HTMLButtonElement>(".pv-bar .pv-shot");
@@ -2340,6 +2528,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      uma porta sem servidor diz porquê; o comando da resposta está registado (nada espera por um pedido inventado) */
   await step("previewAgent", async () => {
     const look = services.preview?.look;
+    if (R.info.os !== "linux") {
+      if (look) throw new Error(`services.preview.look is offered on ${R.info.os}, where nothing photographs the page`);
+      return { skipped: `the webview is not photographed on ${R.info.os} (previewShot checks what is offered)` };
+    }
     if (!look) throw new Error("services.preview.look is missing on Linux");
     const port = 51000 + Math.floor(Math.random() * 2000);
     const page = `<!doctype html><title>agent</title><style>html,body{margin:0;background:rgb(0,0,255)}#red{position:absolute;left:0;top:0;width:160px;height:100px;background:rgb(255,0,0)}</style><body><div id="red"></div>`;
@@ -2747,6 +2939,25 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const signedIn = await wait(() => agents.runs().some((x) => x.agent === "gemini-cli" && agents.backlog(x.id).includes("signed in")), 10000);
     const loginRun = agents.runs().find((x) => x.agent === "gemini-cli");
     const loginExited = await wait(() => loginRun?.exitedAt != null, 10000);
+    /* the sign-in's terminal in an editor that gets narrow: it settles in one size, and never gives the editor
+       scroll bars (they took 11 px from it, it fitted again, they went away, and so on) */
+    const eb = document.getElementById("ebody") as HTMLElement, termBox = eb.querySelector<HTMLElement>(".agx-term");
+    const widths = new Set<string>(), was = eb.style.cssText;
+    let bars = 0;
+    if (termBox) {
+      eb.style.flex = "none";
+      for (const w of [700, 305, 240]) {
+        eb.style.width = `${w}px`;
+        for (let i = 0; i < 12; i++) {
+          await new Promise(r => requestAnimationFrame(r));
+          if (eb.scrollWidth > eb.clientWidth || eb.scrollHeight > eb.clientHeight) bars++;
+          if (i > 5) widths.add(`${w}:${termBox.offsetWidth}x${termBox.offsetHeight}`);
+        }
+      }
+      eb.style.cssText = was;
+    }
+    const narrow = { seen: !!termBox, bars, sizes: [...widths] };
+    if (!narrow.seen || bars || narrow.sizes.length !== 3) throw new Error("acpAuth: the terminal in a narrow editor " + JSON.stringify(narrow));
     await openAcp(r0.id);
     await wait(() => !!document.querySelector('#ebody .acp-auth [data-action="agents:acp-retry"]'), 3000);
     document.querySelector<HTMLElement>('#ebody .acp-auth [data-action="agents:acp-retry"]')?.click();
@@ -2774,7 +2985,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const mcpOk = !!mcp.server && /dxtutor-ide mcp-serve --root /.test(mcp.server) && mcp.server.includes("--agent gemini-cli") && mcp.name === "dxtutor"
       && mcp.tool === "ide" && mcp.readOk && mcp.actionRefused && mcp.exit === 0
       && mcpRows.includes("mcp.workspace.projects:ok:agent gemini-cli") && mcpRows.includes("mcp.incident.open:denied:agent gemini-cli");
-    const out = { startCmd, auth: r0.auth, card, methods, loginCmd, signedIn, loginExited, loginCode: loginRun?.code, retryCmd, live, oldGone, calls, mcp };
+    const out = { startCmd, auth: r0.auth, card, methods, loginCmd, signedIn, loginExited, loginCode: loginRun?.code, retryCmd, live, oldGone, calls, narrow, mcp };
     if (!startCmd?.includes("dxtutor-fake-agent/gemini --acp") || !r0.stopped || r0.auth?.agent !== "gemini-cli" || !card || !methods
       || !/dxtutor-fake-agent\/gemini$/.test(loginCmd ?? "") || !signedIn || !loginExited || loginRun?.code !== 0
       || !retryCmd?.includes("--acp") || !live || !oldGone || !neverAuth || !calls.includes("session/new") || !mcpOk)
@@ -2871,6 +3082,150 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     return out;
   }
 
+  /* ADR-0010 C2: o Coder aponta para um agente que não está instalado (o primeiro do catálogo
+     que falte nesta máquina): começar uma conversa abre a lista das alternativas. Fechá-la não começa nada; «usar o Gemini desta vez»
+     corre no `gemini` falso, e a escolha das Definições fica como estava. */
+  async function acpRolesProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { agents } = await import("../../features/agents/index");
+    const list = await agents.detect(true);
+    const cli = list.find((c) => c.id === "gemini-cli");
+    const absent = list.find((c) => c.acp && !c.acp.found);
+    if (!cli?.found?.includes("/dxtutor-fake-agent/") || !absent) return { skipped: "no fake ACP agent on the PATH, or every agent is installed", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, "");
+    await sh(cli.found, [], { cwd: fakeDir });
+    const { codevEngine, codevSessions } = await import("../../features/codev/index");
+    const prev = { acp: localStorage.getItem("dx2.codevAcp"), engine: localStorage.getItem("dx2.codevEngine") };
+    const items = () => [...document.querySelectorAll<HTMLElement>("#pal.show #pal-list .pi")];
+    let out: Record<string, unknown>;
+    try {
+      codevEngine.toggleAcp(true);
+      codevEngine.setRole("code", absent.id);
+      codevEngine.agentReset();
+      /* closing the list starts nothing */
+      const first = codevEngine.chat("olá");
+      const asked = await wait(() => items().some((e) => /Gemini CLI/.test(e.textContent ?? "")), 10000);
+      const offered = items().map((e) => (e.textContent ?? "").trim());
+      document.getElementById("pal")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      if (items().length) document.getElementById("pal")?.classList.remove("show");
+      await Promise.race([first, new Promise((r) => setTimeout(r, 8000))]);
+      const closed = !document.querySelector("#approval .appr-cmd") && !String(codevSessions.slots().find((x) => x.selected)?.session ?? "").startsWith("codev-acp:");
+      /* the fake gemini, this time only */
+      const second = codevEngine.chat("escreve hello.txt com uma saudação");
+      await wait(() => items().some((e) => /Gemini CLI/.test(e.textContent ?? "")), 10000);
+      items().find((e) => /Gemini CLI/.test(e.textContent ?? ""))?.click();
+      await wait(() => !!document.querySelector("#approval .appr-cmd"), 10000);
+      const startCmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+      (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+      const ran = await wait(() => String(codevSessions.slots().find((x) => x.selected)?.session ?? "").startsWith("codev-acp:"), 15000);
+      const speaker = await wait(() => [...document.querySelectorAll("#ag-msgs .br2")].pop()?.textContent?.startsWith("Gemini CLI") ?? false, 5000);
+      const kept = localStorage.getItem("dx2.codevEngine");
+      codevEngine.agentReset();
+      await Promise.race([second, new Promise((r) => setTimeout(r, 5000))]);
+      out = { absent: absent.id, asked, offered, closed, startCmd, ran, speaker, kept };
+    } finally {
+      codevEngine.agentReset();
+      if (prev.acp === null) localStorage.removeItem("dx2.codevAcp"); else localStorage.setItem("dx2.codevAcp", prev.acp);
+      if (prev.engine === null) localStorage.removeItem("dx2.codevEngine"); else localStorage.setItem("dx2.codevEngine", prev.engine);
+      await sh("sh", ["-c", `rm -f '${R.root as string}/hello.txt' '${fakeDir}/prompt.json'`]);
+    }
+    if (!out.asked || !out.closed || !String(out.startCmd).includes("dxtutor-fake-agent/gemini --acp") || !out.ran || !out.speaker || out.kept !== absent.id)
+      throw new Error("acpRoles: " + JSON.stringify(out));
+    return out;
+  }
+
+  /* ADR-0010 C1: o ecrã dos agentes ACP nas Definições, conduzido como uma pessoa, só com programas FALSOS (a pasta
+     `dxtutor-fake-agent`): o Gemini falso pede a entrada, a pessoa entra no terminal, o teste fica «pronto» e dá os
+     modelos, o escolhido vai na sessão seguinte; «Instalar» corre a linha do catálogo com um `npm` falso, e só quando é
+     esse que a app encontrou. */
+  async function acpSetupProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const approve = async () => {
+      const ok = await wait(() => !!document.querySelector("#approval .appr-cmd"), 10000);
+      const cmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+      (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+      await wait(() => !document.querySelector("#approval .appr-cmd"), 3000);
+      return ok ? cmd : null;
+    };
+    const { agents, acp } = await import("../../features/agents/index");
+    const { openSettings } = await import("../../features/codev");
+    const list = await agents.detect(true);
+    const cli = list.find((c) => c.id === "gemini-cli");
+    if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, "");
+    await sh("sh", ["-c", `rm -f '${fakeDir}/signed-in' '${fakeDir}/model'`]);
+    const row = (id: string) => document.querySelector<HTMLElement>(`#ebody .agx-row[data-agent="${id}"]`);
+    const state = (id: string) => /st-(\w+)/.exec(row(id)?.className ?? "")?.[1] ?? null;
+    const click = (action: string, on: string) => document.querySelector<HTMLElement>(`#ebody [data-action="agents:${action}"][data-on="${on}"]`)?.click();
+    const show = async (id: string) => { openSettings(); return wait(() => !!row(id), 10000); };
+    const shown = await show("gemini-cli");
+    const versioned = await wait(() => (row("gemini-cli")?.textContent ?? "").includes("0.0.1-fake"), 10000);
+    const before = state("gemini-cli");
+    const line = row("gemini-cli")?.querySelector("code")?.textContent ?? "";
+    click("cfg-test", "gemini-cli");
+    const asks = await wait(() => state("gemini-cli") === "signIn", 15000);
+    click("cfg-login", "gemini-cli");
+    const loginCmd = await approve();
+    const entered = await wait(() => agents.runs().some((x) => x.agent === "gemini-cli" && x.exitedAt !== null && x.code === 0), 10000);
+    await show("gemini-cli");
+    await wait(() => state("gemini-cli") === "installed", 10000);
+    click("cfg-test", "gemini-cli");
+    const ready = await wait(() => state("gemini-cli") === "ready", 20000);
+    const select = row("gemini-cli")?.querySelector<HTMLSelectElement>("select");
+    const models = [...(select?.options ?? [])].map((o) => o.value);
+    if (select) { select.value = "fake-fast"; select.dispatchEvent(new Event("change", { bubbles: true })); }
+    const kept = await wait(() => row("gemini-cli")?.querySelector<HTMLSelectElement>("select")?.value === "fake-fast", 3000);
+    await new Promise((r) => setTimeout(r, 300));
+    const saved = (await agents.detect(true)).find((c) => c.id === "gemini-cli")?.chosen ?? null;
+    const fresh = (await agents.detect(true)).find((c) => c.id === "gemini-cli")!;
+    const started = acp.start(fresh);
+    await approve();
+    const run = await started;
+    const model = (await sh("sh", ["-c", `cat '${fakeDir}/model' 2>/dev/null; true`])).stdout.trim();
+    if (run) { await acp.stop(run.id); acp.dismiss(run.id); }
+    /* C3: an agent of the person: the exact line approved, kept, tested and removed (the same fake, by its path) */
+    await show("gemini-cli");
+    const type = (field: string, v: string) => { const i = document.querySelector<HTMLInputElement>(`#agx-own-${field}`); if (i) i.value = v; };
+    type("name", "Selftest own");
+    type("line", `${fakeDir}/gemini --acp`);
+    document.querySelector<HTMLElement>('#ebody [data-action="agents:cfg-own-add"]')?.click();
+    const ownCmd = await approve();
+    const ownKept = await wait(() => !!row("own-selftest-own"), 10000);
+    click("cfg-test", "own-selftest-own");
+    const ownReady = await wait(() => state("own-selftest-own") === "ready", 20000);
+    click("cfg-own-remove", "own-selftest-own");
+    const ownGone = await wait(() => !row("own-selftest-own"), 10000);
+    const own = { ownCmd, ownKept, ownReady, ownGone };
+    if (ownCmd !== `${fakeDir}/gemini --acp` || !ownKept || !ownReady || !ownGone) throw new Error("acpSetup (own): " + JSON.stringify(own));
+    /* install: never with the machine's own npm */
+    const codex = list.find((c) => c.id === "codex-cli");
+    let install: Record<string, unknown>;
+    if (codex?.found || !codex?.recipe?.runner?.includes("/dxtutor-fake-agent/npm")) install = { skipped: "the npm found is not the fake one, or codex is installed", runner: codex?.recipe?.runner ?? null };
+    else {
+      await show("codex-cli");
+      const missing = state("codex-cli");
+      click("cfg-install", "codex-cli|cli");
+      const cmd = await approve();
+      const ran = await wait(() => agents.runs().some((x) => x.agent === "codex-cli" && x.exitedAt !== null && x.code === 0 && agents.backlog(x.id).includes("fake npm: install -g @openai/codex")), 15000);
+      await show("codex-cli");
+      const found = await wait(() => state("codex-cli") === "adapter", 10000);
+      install = { missing, cmd, ran, found };
+      await sh("sh", ["-c", `rm -f '${fakeDir}/codex'`]);
+      if (missing !== "missing" || cmd !== "npm install -g @openai/codex" || !ran || !found) throw new Error("acpSetup (install): " + JSON.stringify(install));
+    }
+    for (const r of agents.runs().filter((x) => x.exitedAt !== null && ["gemini-cli", "codex-cli"].includes(x.agent))) agents.dismiss(r.id);
+    const { invoke } = await import("../tauri/core");
+    await invoke("agents_options_save", { agent: "gemini-cli", options: {} });
+    const rows = (await projectClient().audit(R.root as string, null) as unknown[]).map((r) => JSON.stringify(r));
+    const audited = ["agents.acp.test", "agents.login", "agents.install", "agents.own.add", "agents.own.remove"].filter((a) => rows.some((r) => r.includes(a)));
+    const out = { shown, versioned, before, line, asks, loginCmd, entered, ready, models, kept, saved, model, own, install, audited };
+    if (!shown || !versioned || before !== "installed" || !line.includes("dxtutor-fake-agent/gemini --acp") || !asks || !loginCmd || !entered || !ready
+      || !models.includes("fake-fast") || !kept || (saved as Record<string, string> | null)?.model !== "fake-fast" || model !== "fake-fast"
+      || !audited.includes("agents.acp.test") || !audited.includes("agents.login") || !audited.includes("agents.own.add") || !audited.includes("agents.own.remove") || (!install.skipped && !audited.includes("agents.install")))
+      throw new Error("acpSetup: " + JSON.stringify(out));
+    return out;
+  }
+
   async function acpShellProbe(): Promise<unknown> {
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
     const { agents } = await import("../../features/agents/index");
@@ -2887,6 +3242,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       codevEngine.toggleAcp(true);
       localStorage.setItem("dx2.codevEngine", "gemini-cli");
       codevEngine.agentReset();
+      // the pane keeps the lines of the conversations before this one
+      const sums = () => [...document.querySelectorAll("#ag-msgs .td-sum")].map((x) => x.textContent ?? "");
+      const sums0 = sums().length;
       const turn = codevEngine.chat("SHELLWRITE muda o shell.txt");
       await wait(() => !!document.querySelector("#approval #appr-ok"), 10000);
       (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
@@ -2900,6 +3258,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const ended = await Promise.race([turn.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20000))]);
       const after = await cat(`${root}/shell.txt`);
       const msgs = document.getElementById("ag-msgs")?.textContent ?? "";
+      /* A2e: what the turn changed, at the end of its reply, and the file's diff beside the editor */
+      const sum = sums().slice(sums0);
+      [...document.querySelectorAll<HTMLElement>("#ag-msgs .td-open")].pop()?.click();
+      await wait(() => !!document.querySelector("#td-side .td-patch, #td-side .td-err"), 10000);
+      const side = document.getElementById("td-side");
+      const turnDiff = {
+        sum, sub: side?.querySelector(".td-sub")?.textContent ?? "", files: [...(side?.querySelectorAll(".td-file") ?? [])].map((x) => x.textContent ?? ""),
+        added: [...(side?.querySelectorAll(".td-r-add .td-code") ?? [])].map((x) => x.textContent ?? ""),
+      };
+      side?.querySelector<HTMLElement>(".td-x")?.click();
       /* the next prompt: the agent hears what dxtutor did, before the person's words */
       const turn2 = codevEngine.chat("e agora?");
       const ended2 = await Promise.race([turn2.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20000))]);
@@ -2908,7 +3276,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const decided = await projectClient().audit(root, null) as Array<{ tool: string | null; call: string | null; path: string | null; outcome: string | null; command: string | null }>;
       const reviewRow = decided.filter((r) => r.tool === "acp" && r.call === "hunks.review" && r.path === "shell.txt").map((r) => `${r.outcome}: ${r.command}`).pop() ?? null;
       out = {
-        asked, inReview, before, after, ended, ended2, reviewRow,
+        asked, inReview, before, after, ended, ended2, reviewRow, turnDiff, sumsAfter: sums().length - sums0,
         said: /shell\.txt: (it was put back|foi reposto)/.test(msgs),
         next: next.slice(0, 300), noted: next.startsWith("[dxtutor] Your shell command") && next.includes("- shell.txt: every block accepted") && next.endsWith("e agora?"),
       };
@@ -2919,6 +3287,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await sh("sh", ["-c", `rm -f '${root}/shell.txt' '${fakeDir}/prompt.json' '${fakeDir}/prompt2.json'`]);
       await R.open!(root);
     }
+    const td = out.turnDiff as { sum: string[]; sub: string; files: string[]; added: string[] };
+    // one line, for the turn that changed a file; the one after it changed none
+    if (td.sum.length !== 1 || !/\+1 −0/.test(td.sum[0]) || !/turn 1|turno 1/.test(td.sub) || td.files.join() !== "Ashell.txt+1−0" || td.added.join() !== "written by the shell" || out.sumsAfter !== 1)
+      throw new Error("acpShell turn diff: " + JSON.stringify(out));
     if (!out.asked || !out.inReview || out.before !== "" || out.after !== "written by the shell\n" || !out.ended || !out.ended2
       || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected" || !out.said || !out.noted)
       throw new Error("acpShell: " + JSON.stringify(out));

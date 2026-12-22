@@ -12,7 +12,10 @@
 
 import { acpApproval, acpDone, acpOption, acpPermission, acpPromptText, acpRunOf, acpSession, acpUpdateEvents, isAcpSession, type AcpPermissionAsk, type AcpToolInfo } from "../domain/acp-engine";
 import type { AgentEvent, ApprovalRequest, Permissions } from "../domain/agent-events";
+import { parseTurnFile, validTurnDiff, type TurnDiffInfo } from "../domain/turn-diff";
+import { roleOf } from "../domain/role-engines";
 import type { AgentGateway, AgentMissing } from "./ports";
+import type { RoleChoice } from "./role-choice";
 
 type Decisions = Array<{ hunk: string; accept: boolean; reason?: string }>;
 
@@ -37,13 +40,17 @@ export interface AcpEngineBackend {
     command: string,
     issue?: string | null,
     where?: { worktree?: boolean; project?: string | null },
-  ): Promise<{ run: string; label: string; command: string; root: string }>;
+  ): Promise<{ run: string; label: string; command: string; root: string; optionsRefused?: { option: string; why: string }[] }>;
   prompt(run: string, text: string): Promise<string>;
   cancel(run: string): Promise<void>;
   review(run: string, call: string, decisions: Decisions): Promise<void>;
   permission(run: string, request: string, option: string | null): Promise<void>;
   /** ADR-0010 G2b: `keepWorktree` deixa a worktree da issue. */
   stop(run: string, keepWorktree?: boolean): Promise<void>;
+  /** ADR-0010 A2e: o que mudou no turno que acabou de responder (dado uma vez; `null`: nada, ou sem git). */
+  turnDiff(run: string): Promise<unknown>;
+  /** ADR-0010 A2e: um ficheiro do diff de um turno, do início dele à árvore que o diff nomeou. */
+  turnFile(run: string, checkpoint: number, tree: string, path: string): Promise<unknown>;
   onEvent(cb: (e: unknown) => void): void;
 }
 
@@ -59,7 +66,7 @@ export type AcpEngineKey =
   | "acpApproveTitle" | "acpHeading" | "acpWrites" | "acpOwnEdits" | "acpShell" | "acpOutside" | "scopeFolder"
   | "outsidePolicy" | "noAudit" | "startFailed" | "missing" | "unknown" | "acpAuthNote"
   | "acpEditUnreviewed" | "acpEditDiffers" | "acpNotRecorded" | "acpAccount" | "acpAsks" | "acpOnlyAlways" | "acpIssue" | "acpUnlinked" | "acpClaimHeld"
-  | "acpShellReviewed" | "acpEditPutBack" | "acpShellKept" | "acpShellUnreviewable";
+  | "acpTurnDiffFailed" | "acpOptionRefused" | "acpShellReviewed" | "acpEditPutBack" | "acpShellKept" | "acpShellUnreviewable";
 
 export interface AcpEngineDeps {
   backend: AcpEngineBackend;
@@ -85,6 +92,8 @@ interface Run {
   tools: Map<string, AcpToolInfo>;
   asks: Map<string, AcpPermissionAsk>;
   review: { event(raw: unknown): void; close(): void } | null;
+  /** ADR-0010 C1: as escolhas da pessoa que o agente não aceitou (ditas no 1.º turno) */
+  refused: { option: string; why: string }[];
   turns: number;
   busy: boolean;
 }
@@ -92,6 +101,11 @@ interface Run {
 type Handlers = Parameters<AgentGateway["subscribe"]>[0];
 /** o erro que a conversa mostra, com o de baixo (`cause`) para quem depura */
 const withCause = (message: string, cause: unknown): Error => Object.assign(new Error(message), { cause });
+/** ADR-0010 C2: o agente que recusou o arranque por falta de conta (`null`: foi outra coisa) */
+const needsSignIn = (e: unknown): string | null => {
+  const id = (e as { signIn?: unknown } | null)?.signIn;
+  return typeof id === "string" ? id : null;
+};
 
 export function makeAcpEngine(d: AcpEngineDeps) {
   const runs = new Map<string, Run>();
@@ -172,14 +186,27 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     } catch (e) {
       void d.audit(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
       const auth = d.authRefusal?.(e, a);
-      throw withCause(auth ? d.copy("acpAuthNote", { label: a.label, message: auth }) : d.copy("startFailed", { label: a.label, error: String(e) }), e);
+      if (auth) throw Object.assign(withCause(d.copy("acpAuthNote", { label: a.label, message: auth }), e), { signIn: a.id });
+      throw withCause(d.copy("startFailed", { label: a.label, error: String(e) }), e);
     }
     void d.audit(root, { ...entry, outcome: "ok" }).catch(() => {});
     const session = acpSession(started.run);
-    const r: Run = { run: started.run, root: started.root || root, agent: a.id, label: started.label || a.label, issue, tools: new Map(), asks: new Map(), review: null, turns: 0, busy: false };
+    const r: Run = { run: started.run, root: started.root || root, agent: a.id, label: started.label || a.label, issue, tools: new Map(), asks: new Map(), review: null, refused: started.optionsRefused ?? [], turns: 0, busy: false };
     r.review = d.hunks(session, (call, decisions) => d.backend.review(r.run, call, decisions));
     runs.set(r.run, r);
     return session;
+  }
+
+  /** A2e: o que o turno mudou, no fim do cartão. Pede-se quando o `prompt` responde, não vem por evento: um evento e a
+   *  resposta de um comando chegam à página por caminhos diferentes, e o turno fecha com a resposta. Nunca falha o turno. */
+  async function turnDiff(r: Run): Promise<void> {
+    if (!runs.has(r.run)) return; // a conversa fechou a meio
+    try {
+      const v = (await d.backend.turnDiff(r.run)) as (TurnDiffInfo & Record<string, unknown>) | null;
+      if (v && validTurnDiff(v)) event(acpSession(r.run), { kind: "turn_diff", checkpoint: v.checkpoint, tree: v.tree, files: v.files, more: v.more });
+    } catch (e) {
+      if (runs.has(r.run)) event(acpSession(r.run), { kind: "notice", text: d.copy("acpTurnDiffFailed", { error: e instanceof Error ? e.message : String(e) }) });
+    }
   }
 
   async function send(session: string, text: string | null): Promise<void> {
@@ -191,11 +218,17 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     // ADR-0010 D3: o uso conta no plano da pessoa, nunca como custo do dxtutor
     const first = r.turns++ === 0;
     if (first) event(session, { kind: "notice", text: d.copy("acpAccount", { label: r.label }) });
+    for (const o of r.refused.splice(0)) event(session, { kind: "notice", text: d.copy("acpOptionRefused", { label: r.label, option: o.option, why: o.why }) });
     // G2a: o que fica da issue (os blocos aceites) e o que não (movê-la é da pessoa)
     if (first && r.issue) event(session, { kind: "notice", text: d.copy("acpIssue", { label: r.label, key: r.issue }) });
     try {
       // 2026-12-22: no 1.º turno o agente sabe que corre no IDE (editar pela ferramenta dele, não pela shell; o `ide`)
-      const reason = await d.backend.prompt(r.run, acpPromptText(r.root, q, first));
+      let reason: string;
+      try {
+        reason = await d.backend.prompt(r.run, acpPromptText(r.root, q, first));
+      } finally {
+        await turnDiff(r); // também num turno parado ou falhado: o que ficou no disco diz-se
+      }
       event(session, acpDone(reason));
     } finally {
       r.busy = false;
@@ -237,6 +270,11 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     setPlan: async () => undefined,
     checkpoints: async () => [],
     rewind: () => Promise.reject(new Error("o agente pela tua conta não tem pontos de restauro do dxtutor: usa o Source Control")),
+    turnFile: async (s, cp, tree, path) => {
+      const f = parseTurnFile(await d.backend.turnFile(of(s).run, cp, tree, path));
+      if (!f) throw new Error("the turn's diff came back in a form the IDE does not know");
+      return f;
+    },
     permissions: async (): Promise<Permissions> => ({
       project: { allow: [], deny: [] }, projectTrusted: false, user: { allow: [], deny: [] }, folder: { allow: [], deny: [] },
       projectFile: "", userFile: null, folderFile: null,
@@ -266,6 +304,8 @@ export function makeAcpEngine(d: AcpEngineDeps) {
   return {
     gateway,
     /** uma sessão deste motor */
+    /** quem responde numa sessão deste motor (`null`: não é daqui) */
+    labelOf: (session: string): string | null => runs.get(acpRunOf(session))?.label ?? null,
     owns: (session: string | null | undefined): boolean => isAcpSession(session) && runs.has(acpRunOf(session as string)),
     /** para o separador de agentes e os testes: o evento como o backend o mandou */
     handle,
@@ -289,21 +329,37 @@ export function routedGateway(
   acp: AcpEngine,
   engine: (o?: { mode?: string; planning?: boolean; issue?: boolean }) => string | null,
   acpReady: () => AgentMissing | null,
+  /** ADR-0010 C2: o agente do papel não está pronto — a pessoa decide, nunca se troca calado */
+  choice?: RoleChoice,
 ): AgentGateway {
   const by = (s: string): AgentGateway => (acp.owns(s) ? acp.gateway : v2);
   return {
     ...v2,
     available: () => (engine() ? acpReady() === null : v2.available()),
     missing: () => (engine() ? acpReady() : (v2.missing?.() ?? null)),
-    start: ({ planning, ...o }) => {
-      const e = needsDxtutorTools(o) ? null : engine({ mode: o.mode, planning, issue: !!o.issue });
-      return e ? acp.gateway.start({ ...o, provider: `acp:${e}` }) : v2.start(o);
+    start: async ({ planning, ...o }) => {
+      const what = { mode: o.mode, planning, issue: !!o.issue };
+      let e = needsDxtutorTools(o) ? null : engine(what);
+      if (e && choice) e = await choice.resolve(roleOf(what), e);
+      const tried: string[] = [];
+      while (e) {
+        try {
+          return await acp.gateway.start({ ...o, provider: `acp:${e}` });
+        } catch (err) {
+          const id = needsSignIn(err);
+          if (!id || !choice) throw err;
+          tried.push(id);
+          e = await choice.signedOut(roleOf(what), id, tried);
+        }
+      }
+      return v2.start(o);
     },
     review: (s, call, decisions) => by(s).review(s, call, decisions),
     history: (s) => by(s).history(s),
     setPlan: (s, on) => by(s).setPlan(s, on),
     checkpoints: (s) => by(s).checkpoints(s),
     rewind: (s, cp, conv) => by(s).rewind(s, cp, conv),
+    turnFile: (s, cp, tree, path) => by(s).turnFile?.(s, cp, tree, path) ?? Promise.reject(new Error("no turn diff here")),
     send: (s, text, origin, images) => by(s).send(s, text, origin, images),
     approve: (s, id, allow, reason, remember) => by(s).approve(s, id, allow, reason, remember),
     cancel: (s) => by(s).cancel(s),

@@ -28,6 +28,7 @@ import type { RealRun } from "../application/ports";
 import type { VerifyCommand, VerifyKind } from "../domain/project-commands";
 /* donos que avaliam depois desta ponte: lidos pelo registo, no acto (ADR-0004, U7h) */
 import { services } from "../../../app/services";
+import { bus } from "../../../app/bus";
 import { diffStat } from "../../diff/domain/diff";
 import { THEMES, setTheme as setThemeImpl } from "../../theme";
 import { note as noteImpl } from "../../notifications";
@@ -257,10 +258,12 @@ export const setAcpEngineOn = (on: boolean): void => {
       localStorage.removeItem("dx2.codevEngine");
       localStorage.removeItem("dx2.codevPlanEngine");
       localStorage.removeItem("dx2.codevIssueEngine");
+      localStorage.removeItem("dx2.codevReviewEngine");
     }
   } catch {
     /* armazenamento indisponível: vale só nesta execução */
   }
+  bus.emit("agent:account", { id: codevEngine() });
 };
 /** ADR-0010 A2: o agente da conta da pessoa escolhido no compositor (`""`: o agente v2 com o modelo escolhido). */
 export const codevEngine = (): string => {
@@ -277,6 +280,7 @@ export const setCodevEngine = (id: string): void => {
   } catch {
     /* armazenamento indisponível */
   }
+  bus.emit("agent:account", { id: codevEngine() });
 };
 /** ADR-0010 G1: quem faz o papel do Planner (o modo Plano e o `/plano`): `""` o mesmo da conversa, `"model"` o modelo
  *  com chave, senão um agente da conta. Só vale com o interruptor ligado. */

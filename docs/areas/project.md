@@ -38,6 +38,20 @@ o mesmo nome substitui-as) e duas ferramentas do anfitrião (`src-tauri/src/back
   (`the_ide_commands_expand…`, `a_scope_file_that_does_not_exist_yet…`), `tests/codev.backlog.test.ts`,
   `tests/project.backlog.test.ts` e o caso do conjunto 11 em `tests/codev.agent-chat.test.ts`.
 
+## O painel da issue (`ui/issue-view.ts`, 2026-12-22)
+
+- **Ao lado do quadro, nunca por cima:** o `.pj` é um contentor CSS (`pj`). Até 1200 px com o painel aberto as colunas
+  empilham-se (o nome vem do `data-label`; uma coluna vazia continua a aceitar um cartão largado); até 600 px o painel
+  ocupa o separador e fechá-lo devolve o quadro.
+- **Do que importa para o que raramente se lê:** estado, título e passo seguinte; descrição; critérios; processo; e o
+  resto em secções recolhidas (`fold`), cada uma com um resumo de uma linha e uma frase de contexto. Um campo novo entra
+  numa secção, não solto no painel.
+- **Um critério aparece uma só vez**, com a resposta e a prova do Co-Dev juntas pelo TEXTO (`domain/criteria.ts`), nunca
+  pela posição; uma resposta a um critério que mudou fica à parte.
+- **As secções guardam o estado entre pinturas** (`data-sec` + `data-was`, em `makeProjectView`), por issue: uma secção
+  nova precisa de um `data-sec` único.
+- Testes: `tests/project.issue-panel.test.ts`, `tests/project.test.ts`, `e2e/project.e2e.ts` e `e2e/acceptance.e2e.ts`.
+
 ## Os commits ligados às issues (ADR-0014, Q3 fases 2 e 3)
 
 - **Pelo ramo** (`project_link_head(root)`, `board.rs`): depois de cada commit do desktop (`scmDesktop.commit`: o pane,

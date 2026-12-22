@@ -65,7 +65,7 @@ export const gitInitFolder = (): void => { if (G.DXR && G.DXR.gitInit) G.DXR.git
 
 /* ───── as versões PUBLICADAS de checkout/gitMerge (no desktop, decoradas pelo bridge.ts
    com git real), resolvidas no acto — o gitflow encadeia-as por aqui ───── */
-export const decoratedCheckout = (b: string, create?: boolean): boolean => G.checkout(b, create);
+export const decoratedCheckout = (b: string, create?: boolean): boolean => services.scm!.checkout(b, create);
 export const decoratedMerge = (src: string, author?: string): Commit | null => services.scm!.gitMerge(src, author) as Commit | null;
 
 /* ───── sistema de ficheiros virtual + agentes (catálogo de autores) ───── */

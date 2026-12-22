@@ -75,6 +75,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "Antes da primeira alteração de cada turno o IDE tira um checkpoint dos ficheiros (`refs/dxtutor/cp/…`); no fim do turno (depois da validação do modo Automático, que pode ter desfeito alguma) escreve a árvore de trabalho como um objecto git e compara-os: o evento `turn_diff` leva os ficheiros (criado, alterado, apagado) e as linhas de cada um.",
         "O diff de um ficheiro pede-se só quando o escolhes (`codev_agent_turn_file`): o patch e as duas versões, sempre entre o checkpoint e a árvore desse turno — um turno seguinte que mude os mesmos ficheiros não mexe nas diferenças deste.",
         "Um turno parado continua a dar a barra «Manter / Descartar» em vez do resumo.",
+        "Num agente da tua conta (ADR-0010 A2e) é o `acp_host` que escreve a árvore de trabalho quando o pedido sai e quando ele acaba (`acp_turn.rs`), sem referência no git; o Co-Dev pede o resultado quando o `agents_acp_prompt` responde (`agents_acp_turn_diff`) e cada ficheiro quando o escolhes (`agents_acp_turn_file`).",
       ],
       tips: [
         "Num turno com muitos ficheiros a lista mostra até 300 e diz quantos ficaram de fora.",
@@ -83,8 +84,9 @@ export const CODEV_NOTES: FeatureNotes = {
       limits: [
         "Só na app desktop e numa pasta com git (sem git não há checkpoints). Ficheiros binários aparecem na lista sem linhas; um ficheiro com mais de 512 KB não abre lado a lado.",
         "As diferenças são as da pasta entre o início e o fim do turno: uma mudança tua num ficheiro, feita enquanto o turno corria, também aparece.",
+        "Num agente da tua conta o resumo aparece também num turno parado ou falhado, mas não há «Manter / Descartar» nem volta atrás: para desfazer, usa o Source Control. Um ficheiro que o git ignora não aparece, e as diferenças de uma conversa já fechada deixam de abrir.",
       ],
-      covers: ["codev:turn-diff", "codev_agent_turn_file"],
+      covers: ["codev:turn-diff", "codev_agent_turn_file", "agents_acp_turn_diff", "agents_acp_turn_file"],
     },
     {
       title: "Encontrar a causa de um bug no depurador real (/debug)",
@@ -93,13 +95,16 @@ export const CODEV_NOTES: FeatureNotes = {
         "O «/debug» pede ao Co-Dev a causa de um bug com provas, não com palpites: primeiro reproduz o erro (um teste que falha), depois escreve duas ou três hipóteses e prova-as no depurador real — corre o programa ou um teste Rust, pára nos breakpoints que escolhe e lê a pilha, as variáveis e expressões —, diz a causa com a prova, corrige no editor só as linhas que mudam, com um teste que falhava e agora passa, e corre os testes todos.",
       howTo: [
         "Abre a pasta do projecto e escreve no chat «/debug» seguido do sintoma, p.ex. «/debug o total do carrinho sai errado com 3 itens».",
-        "Segue o trabalho no chat: cada corrida no depurador mostra onde parou, a pilha e os valores.",
-        "No modo Manual aprovas cada corrida (corre código do projecto); no Assistido e no Automático corre sem perguntar, como os testes.",
+        "Segue o trabalho no painel Run and Debug e no editor: o Co-Dev conduz a sessão do F5 que tu vês, e podes tomar conta a qualquer momento.",
+        "Aprova cada arranque: o programa corre fora da sandbox, com o teu ambiente, por isso pergunta sempre, em todos os modos. No modo Manual aprovas também cada passo.",
         "Revê a correcção no editor e aceita ou rejeita cada bloco.",
+        "Aprova o novo arranque: o Co-Dev volta a lançar o mesmo teste com o código corrigido e confirma que o valor errado ficou certo.",
+        "No fim, «Ver diferenças» mostra o que mudou e, em «N passos de depuração», o que o Co-Dev fez no depurador.",
       ],
       flow: [
-        "O pedido é a skill embutida `debug` (um `.dxtutor/commands/debug.md` substitui-a); abre sempre uma conversa nova, de depuração, que leva a ferramenta `debug` (conjunto 22) — as outras conversas não a têm.",
-        "Cada chamada é uma corrida (`tutor_eval::dapprobe`): o lldb-dap arranca DENTRO da sandbox da sessão (o disco só de leitura menos o projecto, sem rede, as credenciais escondidas), põe os breakpoints (com condição ou contagem; `rust_panic` pára onde começa um panic), corre e, em cada paragem até `max_stops`, guarda a pilha, as variáveis (um nível) e as expressões; no fim termina o programa. Passado o tempo (60 s por omissão), ou se cancelares, termina-o também.",
+        "O pedido é a skill embutida `debug` (um `.dxtutor/commands/debug.md` substitui-a); abre sempre uma conversa nova, de depuração, que leva a ferramenta `debugger` (na app desktop) ou, sem janela e nas conversas antigas, a `debug` — as outras conversas não as têm.",
+        "O `debugger` corre cada acção pelas funções dos botões do Run and Debug (ADR-0020). Um `start` do mesmo teste ou alvo, com a sessão do próprio Co-Dev aberta, fecha-a, reconstrói e relança; os breakpoints que ele pôs seguem a linha deles se a correcção a deslocou, e cada `eval` repetido na mesma função volta com o valor da corrida anterior. A tua sessão nunca é fechada por ele, e os teus breakpoints não se mexem.",
+        "Com a `debug`, cada chamada é uma corrida (`tutor_eval::dapprobe`): o lldb-dap arranca DENTRO da sandbox da sessão (o disco só de leitura menos o projecto, sem rede, as credenciais escondidas), põe os breakpoints (com condição ou contagem; `rust_panic` pára onde começa um panic), corre e, em cada paragem até `max_stops`, guarda a pilha, as variáveis (um nível) e as expressões; no fim termina o programa. Passado o tempo (60 s por omissão), ou se cancelares, termina-o também.",
         "Um teste Rust escolhe-se pelo nome: a ferramenta constrói os binários de teste (`cargo test --no-run`, também na sandbox) e corre só esse teste. Numa paragem fora do projecto (um panic na biblioteca), as variáveis lêem-se no primeiro frame do projecto.",
       ],
       tips: [
@@ -110,7 +115,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "Só na app desktop, com uma pasta aberta, um provedor com agente e o lldb-dap instalado (o Co-Dev diz se falta e usa prints num teste). Uma conversa anterior ao conjunto 22 não tem a ferramenta: o «/debug» abre sempre uma nova.",
         "Sem bubblewrap (macOS, Windows) a corrida não tem sandbox, e o resultado di-lo.",
       ],
-      covers: ["codev:slash-debug", "tool:debug"],
+      covers: ["codev:slash-debug", "tool:debug", "tool:debugger"],
     },
     {
       title: "Estimar o custo e o preço do software (/pricing)",
@@ -265,8 +270,26 @@ export const CODEV_NOTES: FeatureNotes = {
       covers: ["codev:codevs-files", "codev:codevs-commit", "codev:codevs-cleanup"],
     },
     {
+      title: "Definições",
+      where: ["roda dentada da barra de actividade", "Ctrl+,", "menu Help › Keyboard Shortcuts (abre nos Atalhos)"],
+      what:
+        "Uma categoria de cada vez: Geral (língua e tema), Modelos (os serviços que respondem, as chaves e o gateway da organização), Co-Dev (autonomia, pasta dos projectos e papéis), Agentes (só na app desktop) e Atalhos (com pesquisa).",
+      howTo: [
+        "Escolhe a categoria à esquerda; num editor estreito, as categorias passam para cima.",
+        "Em Modelos, liga o fornecedor, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».",
+        "O endereço do servidor de cada fornecedor está recolhido: só se muda para usar um proxy ou um servidor teu.",
+        "Em Co-Dev, «O que cada modo decide sozinho» abre a tabela completa da autonomia.",
+      ],
+      flow: [
+        "`openSettings(categoria)` abre na categoria pedida: um erro de chave na conversa e os passos das boas-vindas levam logo à certa. A categoria aberta mantém-se quando a página se redesenha.",
+      ],
+      tips: ["A etiqueta de cada fornecedor diz o estado (pronto, falta a chave, parado) e, por baixo, só aparece o que falta fazer."],
+      limits: ["O «Fornecedor de cada papel» serve para a cor e a estimativa de uso; ainda não escolhe o modelo que responde."],
+      covers: ["codev:set-cat", "codev:set-find"],
+    },
+    {
       title: "Usar o gateway de IA da organização",
-      where: ["Definições › «Gateway de IA da organização» e o cartão «Gateway» dos modelos e provedores", "chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas)"],
+      where: ["Definições › Modelos › «Gateway de IA da organização» e o cartão «Gateway»", "chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas)"],
       what:
         "As chamadas aos modelos podem passar pelo gateway da organização, que trata da identidade, do orçamento, da máscara de dados, dos guardrails e da auditoria. O Co-Dev fala com ele como com um fornecedor: um URL, uma chave do gateway e uma rota no lugar do modelo. Quando a organização ou o projecto exige o gateway, os outros fornecedores ficam bloqueados (o Ollama desta máquina continua, salvo se a política o proibir) e as Definições dizem quem o exige.",
       howTo: [
@@ -415,14 +438,14 @@ export const CODEV_NOTES: FeatureNotes = {
       where: [
         "chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing»",
         "chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…»",
-        "Definições › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão»",
+        "Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão»",
       ],
       what:
         "Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido de código cria a pasta do projecto na tua pasta dos projectos (com os ficheiros que o editor já tinha e o primeiro commit), abre-a e a mesma conversa continua no agente, com as ferramentas (editar, correr comandos e testes). Uma pergunta solta é respondida sem criar nada. Quando o Co-Dev responde sem ferramentas (no browser, com o Co-Dev antigo ligado, um fornecedor sem agente ou um modelo que não chama ferramentas), diz porquê uma vez por conversa, com o botão que o resolve.",
       howTo: [
         "Sem pasta aberta, escreve o que queres construir. O cartão diz a pasta que foi criada; o explorador mostra-a e o Co-Dev continua lá.",
         "Na primeira vez, o diálogo do sistema pergunta se o Co-Dev pode criar projectos na pasta dos projectos (por omissão ~/Projects): só essa pasta fica autorizada.",
-        "Para outra pasta dos projectos: Definições › Pasta dos projectos do Co-Dev › «Mudar…».",
+        "Para outra pasta dos projectos: Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…».",
         "Se o cartão disser que o Co-Dev responde sem ferramentas, carrega no botão dele: escolher um modelo com ferramentas, ligar o agente, ou abrir uma pasta.",
         "O «/project» sem backlog diz que primeiro é o «/backlog»: «Escrever /backlog» põe-no no compositor para acrescentares o contexto.",
         "Com uma pasta aberta, pede «cria um projecto novo para…»: o Co-Dev cria-o vazio na pasta dos projectos, abre-o e continua lá. A conversa anterior fica com a pasta anterior (reabre-a e usa «/retomar»).",
@@ -446,7 +469,7 @@ export const CODEV_NOTES: FeatureNotes = {
     {
       title: "O Co-Dev num agente da tua conta (experimental)",
       where: [
-        "Definições › Agentes da tua conta (experimental) › «Permitir os agentes da minha conta»",
+        "Definições › Agentes › «Permitir os agentes da minha conta»",
         "compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado",
       ],
       what:
@@ -476,7 +499,7 @@ export const CODEV_NOTES: FeatureNotes = {
     },
     {
       title: "Quem faz cada papel: o Coder e o Planner num agente da tua conta",
-      where: ["Definições › Agentes da tua conta (experimental) › Quem faz cada papel"],
+      where: ["Definições › Agentes › Quem faz cada papel"],
       what:
         "Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cada papel do Co-Dev: o Coder (as conversas) e o Planner (o /plano e o modo Plano). Assim podes planear com um agente da tua conta e escrever com o modelo com chave, ou o contrário, ou deixar os dois no mesmo agente.",
       howTo: [
@@ -485,21 +508,24 @@ export const CODEV_NOTES: FeatureNotes = {
         "Começa uma conversa nova com /plano (ou no modo Plano): corre no motor do Planner; as mensagens seguintes ficam nessa conversa.",
       ],
       flow: [
-        "`domain/role-engines.ts`: `roleOf` dá o papel de um arranque (o `/plano` chega com `planning`); `engineForRole` dá o motor — `dx2.codevEngine` para o Coder, `dx2.codevPlanEngine` para o Planner.",
+        "`domain/role-engines.ts`: `roleOf` dá o papel de um arranque (o `/plano` chega com `planning`); `engineForRole` dá o motor escolhido — `dx2.codevEngine` para o Coder, `dx2.codevPlanEngine` para o Planner.",
         "`routedGateway` (application/acp-engine.ts) chama-o em cada `start`; as sessões com ferramentas do dxtutor continuam no agente v2, seja qual for o papel.",
-        "Desligar o interruptor esquece as duas escolhas.",
+        "Antes de começar, `application/role-choice.ts` relê os agentes instalados e pergunta ao programa se entraste (`agents_check`); quando falta alguma coisa, ou o agente só o diz ao abrir a sessão, abre a lista com as alternativas. Fechá-la não começa nada.",
+        "Desligar o interruptor esquece as escolhas dos quatro papéis.",
       ],
-      tips: ["Um Planner que aponta para um agente que desinstalaste volta ao motor da conversa, em vez de falhar no arranque."],
+      tips: [
+        "Se o agente de um papel não estiver instalado ou precisar que entres na conta, nada muda calado: ao começar, o dxtutor pergunta-te se queres instalá-lo ou entrar, usar outro agente, ou o modelo com chave. A resposta vale só para essa conversa.",
+      ],
       limits: [
         "Vale para as conversas novas: um /plano numa conversa já aberta fica no motor dela.",
         "O /backlog, o /project, o /debug, o /pricing e as revisões que a autonomia pede ficam no modelo com chave de API (as issues e o revisor têm papéis seus, abaixo).",
-        "O «Routing by role» mais abaixo nas Definições ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.",
+        "O «Fornecedor de cada papel», em Definições › Co-Dev, ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.",
       ],
       covers: ["codev:engine-role-code", "codev:engine-role-plan"],
     },
     {
       title: "Uma issue do Project no agente da tua conta",
-      where: ["Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Issues"],
+      where: ["Definições › Agentes › Quem faz cada papel › Issues"],
       what:
         "Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente), na própria pasta ou na worktree da issue. A conversa recebe o pedido que o IDE monta da issue; cada bloco que aceitas no editor fica ligado à issue, como com o modelo com chave, e entra nas alterações dela. Por omissão as issues ficam no modelo com chave.",
       howTo: [
@@ -508,7 +534,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "Quando acabar, move tu a issue para Review no Project: o agente da conta não o faz.",
       ],
       flow: [
-        "`roleOf` dá o papel «issue» a um arranque com `issue`, numa worktree ou não; `engineForRole` só dá um agente escolhido para ele (`dx2.codevIssueEngine`) e ainda instalado.",
+        "`roleOf` dá o papel «issue» a um arranque com `issue`, numa worktree ou não; `engineForRole` só dá um agente escolhido para ele (`dx2.codevIssueEngine`).",
         "`agents_acp_start` recebe a issue; o `acp_host` guarda os blocos de cada revisão e, depois da linha da auditoria, grava os aceites como change sets da issue (`acp_audit::project_changes`, sessão `acp:<agente>`, decidido por `human`).",
         "Se a issue não os puder contar (sem base, um erro), o bloco fica escrito e a conversa diz porquê (`change_unlinked`).",
         "Numa worktree (G2b), a UI só pede `worktree: true` e o projecto: o `agents_acp_start` encontra a worktree da issue como o v2 (`issue_worktree`) e o agente corre lá; a auditoria, as reservas e a issue ficam na pasta aberta.",
@@ -525,7 +551,7 @@ export const CODEV_NOTES: FeatureNotes = {
     },
     {
       title: "O revisor independente no agente da tua conta",
-      where: ["Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Revisor"],
+      where: ["Definições › Agentes › Quem faz cada papel › Revisor"],
       what:
         "Escolhe o agente da tua conta que faz a revisão independente antes de integrar («Pedir revisão» no painel «Rever e integrar»), em vez do modelo com chave. A revisão é a mesma: as verificações obrigatórias correm primeiro, o agente recebe o mesmo pedido e responde critério a critério, com evidência; a evidência é verificada contra o candidato antes de ficar.",
       howTo: [
@@ -539,7 +565,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "Depois das verificações, o `acp_host::start_reviewer` corre o agente na worktree temporária SÓ de leitura: o anfitrião recusa ele mesmo cada escrita e cada permissão, auditadas, sem perguntar a ninguém; não recebe o servidor MCP.",
         "Sem a ferramenta `review_verdict`, o agente termina com o veredicto num bloco ```json (`account::verdict_json`); o `ReviewVerdictTool` verifica-o como ao modelo e o que não bate volta-lhe com o motivo, até três respostas (`account::review_by`).",
       ],
-      tips: ["Se o agente não estiver instalado, «Pedir revisão» fica desligado e o painel diz porquê."],
+      tips: ["Se o agente não estiver instalado ou precisar que entres na conta, «Pedir revisão» pergunta-te primeiro quem revê desta vez."],
       limits: [
         "Só a revisão que tu pedes: as revisões que a autonomia (fase 5) pede continuam no modelo com chave, porque ninguém aprova o comando do agente no momento.",
         "Um agente que não chega a um veredicto válido em três respostas deixa a revisão «failed», como o modelo.",

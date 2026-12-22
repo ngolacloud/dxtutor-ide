@@ -3,6 +3,26 @@
 > Parte do `CLAUDE.md`, lida quando a tarefa toca esta área (`platform/desktop/`, `app/actions.ts`, atalhos e zoom, `features/titlebar`/`layout`, ícones, CSS por feature, i18n, `app/services.ts`). As regras e os invariantes
 > de todo o repositório continuam no `CLAUDE.md` (ADR-0009 H9.6).
 
+## A escala visual (`app/styles/theme.css`, 2026-12-22)
+
+A UI tinha nove raios, meios píxeis na letra (10,5; 11,5; 12,5) e 56 títulos em maiúsculas espaçadas. Agora há uma escala
+só, em tokens, e o `tests/visual-scale.test.ts` reprova um número solto:
+
+- **Raios:** `--r-ctl` (4, controlos e etiquetas), `--r-card` (6, cartões), `--r-pop` (8, janelas, menus e o composer),
+  `--r-pill` (contadores e interruptores, mais nada). Até 3 px (marcas dentro de texto) fica o número.
+- **Letra:** `--fs-xs` 10, `--fs-sm` 11, `--fs-md` 12, `--fs-base` 13, `--fs-lg` 15, `--fs-xl` 17, `--fs-2xl` 22. O editor, o
+  terminal, o diff, o LSP e os comentários de linha ficam de fora: a letra deles bate com a grelha do código.
+- **Títulos sem maiúsculas.** A hierarquia faz-se com tamanho, peso e cor. Os catálogos têm títulos que começam por
+  minúscula: a regra `::first-letter` do `base.css` põe a primeira letra grande (uma classe de título nova entra lá).
+- **Acento plano:** `--accent-grad` é a cor `--accent` sem gradiente e as sombras `--sh-acc`/`--sh-card` são discretas; um tema
+  só redefine as cores.
+- **Estados vazios:** centrados no espaço que ocupam (a entrada do Co-Dev, o editor sem separadores, o Studio e o painel
+  inferior), com um título e uma frase que diz o que aparece ali ou o que fazer a seguir. Texto em catálogo. Nas árvores
+  das barras laterais ficam alinhados com as linhas.
+- **Definições** (`codev/ui/settings-view.ts`): uma categoria de cada vez, uma linha por opção. Uma opção nova entra numa
+  categoria, com uma frase que diz o que faz; `openSettings("models")` abre na certa.
+- **Foco do teclado** comum no `base.css`, com `:where` (peso zero): uma feature pode afiná-lo, nunca tirá-lo.
+
 ## A camada desktop (`ui-app/src/platform/desktop/`, ADR-0004 U4h)
 
 O que só existe na app Tauri (pastas no disco, autosave, terminal e git reais, modelos reais,
@@ -258,7 +278,11 @@ O `goPane`, o `toggleSide`, o `togglePanel` e o `setPanelTab` são da `features/
 - **avalia antes** → `services.shell!.goPane(…)`, **no acto** (o `run.ts`, o `stack.ts`, o `learn.ts`, o `scm.ts`, o
   `infra.ts` e as pontes do debug, do scm, do Co-Dev, da infra, do quadro, do testing e do codebase).
 
-Fica publicado só o `log` (o canal Output), que dezenas de ficheiros chamam por nome livre — fatia própria.
+O `log` (o canal Output) saiu na U7p20 e o shell já não publica nada. Importa-se SEMPRE do `core.ts`, avalie-se antes ou
+depois: é ele que o lê no acto no `services.shell`, e é aí que um teste o troca (`vi.spyOn(services.shell!, "log")`).
+
+**GOTCHA-log-calado:** o `say` do `pair.ts` e o do `platform/desktop/context.ts` chamam o `log` dentro de um `try/catch`
+vazio: um `log` que deixe de existir não dá erro, as mensagens é que desaparecem. O passo `outputDoor` prova-o na app.
 
 **GOTCHA-porta-trocável:** o `app/chrome-actions.ts` resolve os quatro pelo **registo**, não por import, mesmo
 avaliando depois. É de propósito: é o despachante partilhado dos botões da moldura, e é o `services.shell` que o
@@ -341,11 +365,43 @@ título mostrava os menus duas vezes.
   são substituídos, por isso a janela repete-se inteira) dá a moldura do sistema com a barra por cima
   (`titleBarStyle: Overlay`, título escondido, semáforos em 14,19). A porta `FramePort.nativeControls()` diz que os
   controlos são do sistema e a vista só põe `body.frame-native` (78 px à esquerda para os semáforos, barra de 38 px,
-  menus a 13 px) — sem os nossos três botões nem as pegas. Linux e Windows ficam como estavam (`decorations: false`).
+  menus a 13 px; os semáforos não seguem o zoom, por isso os 78 e os 38 px dividem-se por `--zoom`, que o
+  `platform/desktop/zoom.ts` põe) — sem os nossos três botões nem as pegas. Linux e Windows ficam como estavam (`decorations: false`).
 - Bordas mais calmas: o painel inferior e o cabeçalho do Co-Dev passaram de `--border` para `--seam`.
 - **Provas:** `tests/window-fit.test.ts` (as regras, lidas do CSS), `e2e/layout.e2e.ts` (1024×700, 1280×800 e
   1650×1040: as quatro colunas encostam-se sem se sobrepor e nada do editor passa para o Co-Dev), e a app real no
   macOS a 1440×900 e 1022×699 (boas-vindas, ficheiro aberto, Explain, Run and Debug). Nenhum golden mudou: a
   mudança é CSS, a moldura e o `buildMenubar` (os goldens não os desenham).
-- Em fila: os menus da app na barra de menus do macOS (hoje lá está o menu por omissão do Tauri — Edit dá o copiar e
-  colar nativos — e os nossos ficam na barra da janela).
+- **Uma vista pinta só o seu separador (2026-12-22):** o `host` de um `VIEW.<kind>` é sempre o `#ebody`, que nunca sai
+  do documento. Quem o guarda para pintar mais tarde pergunta ao `tabHostLive(host, kind, id?)` (`app/tab-host.ts`), não
+  ao `isConnected`: senão escreve por cima do ficheiro aberto entretanto (lição L28, `tests/tab-host.test.ts`).
+
+## Os menus da app na barra de menus do macOS (2026-12-22)
+
+No macOS os menus vivem na barra do sistema. `features/native-menus.ts` traduz o MESMO `MENUS` que a barra da janela
+desenha num menu nativo e entrega-o ao `platform/tauri/native-menu.ts` (o `Menu` do `@tauri-apps/api/menu`, carregado
+só lá e só no macOS; a permissão é a `core:menu:default`, dentro do `core:default`). Quando fica posto, o `body` ganha
+`native-menus` e a barra da janela sai. No browser, no Linux e no Windows nada muda.
+
+- **O plano é puro** (`planNativeMenus`, `tests/native-menus.test.ts`): o menu da app primeiro (Acerca, Serviços,
+  Ocultar, Ocultar outras, Mostrar tudo, Sair), depois os nossos pela ordem, o Window do sistema (Minimizar, Zoom, Ecrã
+  inteiro, Fechar) antes do Help. O Edit leva no fim Cortar/Copiar/Colar/Seleccionar tudo DO SISTEMA: sem eles o ⌘C/⌘V
+  não chegam aos campos do WKWebView; um item nosso do Edit com a tecla de um deles (o «Select all», Ctrl+A) sai, para
+  não aparecer duas vezes. Os textos passam pelo motor de tradução (`trText`), como a barra da janela.
+- **Reconstrói-se** sempre que a barra da janela se redesenha (o `buildMenubar` chama `scheduleNativeMenus`), com 80 ms
+  de pausa (o arranque redesenha-a meia dúzia de vezes); o menu anterior é libertado.
+- **Os vistos e as listas seguem o estado.** A barra do macOS não pergunta à app ao abrir um menu, e o ⌘B só muda o
+  `--side-w` no estilo do body. Por isso o plano refaz-se quando mudam o `style`/`class` do body (as larguras da shell, as
+  `lay-*`) ou os stores, pelo bus (`agent:mode`, `layout:theme`, `workspace:changed`, `editor:tab`, `editor:tab-closed`), e o
+  menu só se troca quando a `planSignature` (textos, teclas, vistos) mudou. Um item com `on` cujo estado não passe por aqui
+  precisa do seu evento no `watchState`. `tests/native-menus.ticks.test.ts`.
+- **GOTCHA-visto-do-sistema:** o macOS troca sozinho o visto do item clicado (o `Toggle` do muda): escolher outro modo
+  deixava dois com visto, e escolher o actual tirava-lho. Depois de um clique num item com visto, o menu repõe-se sempre.
+- **GOTCHA-mesmo-texto:** dois planos podem ver-se iguais e apontar para sítios diferentes (o «main.rs» de outro projecto no
+  Open recent). Os itens nativos chamam a acção por uma tabela que se renova mesmo quando o menu não se troca.
+- **Teclas:** `Ctrl+X` passa a `CmdOrCtrl+X` (⌘ no menu); um acorde («Ctrl+K V») não existe num menu nativo e fica sem
+  tecla; ⌘A/⌘C/⌘V/⌘X são dos itens do sistema. O WKWebView dá a tecla primeiro à página, e os atalhos tratam ⌘ como Ctrl
+  e fazem `preventDefault` — o item do menu só corre com a tecla que a página não quis (nunca as duas vezes). Visto na
+  app real (2026-12-22): ⌘B alterna a barra lateral UMA vez (o item «Sidebar» tem ⌘B), ⌘⇧P abre a paleta, e o
+  View → Command palette… da barra do macOS abre-a.
+- GOTCHA: o «Barra de menus» do «Customize Layout» não muda nada no macOS (a barra da janela já não está lá).

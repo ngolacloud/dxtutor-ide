@@ -39,8 +39,8 @@ início e fim do gitflow) perguntam ao `pairState.gitAt()` antes de tudo o resto
 máquina corre o git. Não se volta a guardar isto trocando nomes no `window` (era assim até 2026-12-21): quem os chama por
 dentro não passa por lá, e um nome que sai do `window` perde o guarda sem nada falhar. O repositório do convidado
 nunca esteve em risco (`R.root`/`R.git` ficam vazios durante a sessão); o que se perdia era a explicação.
-GOTCHA-commit: o botão «Commit» usa o commit v2 (`window.commit`); o Ctrl+Enter e os
-auto-commits (board, terminal, agentes) usam o v4 git-aware (`window.commitGit`); no desktop
+GOTCHA-commit: o botão «Commit» usa o commit v2 (`commit` do `scm.ts`); o Ctrl+Enter e os
+auto-commits (board, terminal, agentes) usam o v4 git-aware (`commitGit`); no desktop
 OS DOIS passam pela porta (commit real), tal como checkout/gitMerge/gfStart/gfFinish. As
 acções do pane (commit, ramos, Ctrl+Enter, prompt e fim do gitflow) chamam as versões
 PUBLICADAS (A0.5, docs/v2/UI-AUDIT.md: o bug aberto desde f07dbc1 está fechado), e o gitflow do motor (`gfStart`/`gfFinish`)
@@ -210,16 +210,21 @@ ficaram seis.
 `changes()` como nome livre e o `tsc` não dizia nada. Antes de tirar um nome do `window`, procura-o nos três e corre o
 `npm run ui:test` **inteiro** — nos testes o `w` é `any` e um `w.<nome>` em falta só rebenta em execução.
 
-### O que falta (U7p16b)
+### As funções do scm fora do `window` (U7p16b, 2026-12-22)
 
-Ficam no `window` o `commit`, o `checkout`, o `gfStart` e o `gfFinish`, e o `stOf` e o `openGraph`, que o `blame` do
-editor lê por fachada. O `pair.ts` já não os prende: o guarda do PairCode está nas versões publicadas
-(`pairState.gitAt()`, acima), e já não os troca no `window`.
+O `commit`, o `checkout`, o `gfStart`, o `gfFinish`, o `stOf` e o `openGraph` já não estão no `window`: importam-se do
+`features/scm.ts`, que exporta as versões PUBLICADAS (o guarda do PairCode e a porta desktop), nunca as do motor. Quem os
+quer no acto, e trocáveis num teste, lê o `services.scm` (`checkout`, `gfFinish`, `openGraph`, `gitMerge`). No `window` fica
+só o estado (`GIT`, `STAGED`, `COMMITS`, `BRANCH`, `AUTHOR`).
+
+Quatro leitores procuravam-nos por nome e teriam ficado sem efeito, sem o `tsc` acusar: «To develop» e «Finish» no Commit
+Graph, o botão do grafo nos cartões do quadro e o «criar ramo» do Project, que tinha o `checkout` como opcional. O
+`scm.no-window.test.ts` e o passo `scmDoor` do auto-teste carregam em cada um. O `globalCalls` saiu: já ninguém o usava.
 
 **O defeito que lá havia (corrigido em 2026-12-21, #410):** o guarda antigo só trocava um nome `if (typeof f ===
 "function")`; desde a U7p3 o `gitMerge` já não estava no `window` e o ciclo saltava-o em silêncio. Nunca foi um buraco de
 segurança (na sessão o convidado tem `R.root = null` e o motor recusa); perdia-se a mensagem, e no browser (sem `DXR`) o
 merge mexia no espelho em memória do convidado.
 
-O problema de fundo fica: **um nome que sai do `window` deixa qualquer decorador que o procure lá mudo, sem erro
+A regra fica: **um nome que sai do `window` deixa qualquer decorador que o procure lá mudo, sem erro
 nenhum** — é isso que o `if (typeof f === "function")` esconde.

@@ -21,6 +21,8 @@ import "../features/lsp/styles.css";
 import "../features/terminal.css";
 import "../features/diagnostics.css";
 import "../features/codev/styles.css";
+/* as Definições: afinam o .page/.pcard/.sub do base.css */
+import "../features/codev/settings.css";
 import "../features/project/styles.css";
 import "../features/diff/styles.css";
 import "../features/welcome/styles.css";

@@ -190,7 +190,8 @@ not json"#;
         assert_eq!(bins.len(), 1, "{bins:?}");
         assert_eq!(bins[0].kind, "lib");
         assert_eq!(bins[0].tests, vec!["tests::adds", "tests::fails"]);
-        assert_eq!(bins[0].cwd, p.display().to_string());
+        // cargo names the package's folder with its links resolved (macOS's /var is one)
+        assert_eq!(Path::new(&bins[0].cwd), p.canonicalize().unwrap());
         assert!(test_targets(&p.join("src"), &mk)
             .unwrap_err()
             .contains("Cargo.toml"));

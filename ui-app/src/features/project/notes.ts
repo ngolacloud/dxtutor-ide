@@ -25,10 +25,31 @@ export const PROJECT_NOTES: FeatureNotes = {
     "ui-app/src/features/project/ui/plan-view.ts",
     "ui-app/src/features/project/ui/reports-view.ts",
     "ui-app/src/features/project/domain/gate.ts",
+    "ui-app/src/features/project/domain/criteria.ts",
+    "ui-app/src/features/project/ui/issue-view.ts",
     "src-tauri/src/roles.rs (functional_check)",
   ],
-  updated: "2026-11-26",
+  updated: "2026-12-22",
   actions: [
+    {
+      title: "Ler uma issue no painel",
+      where: ["Project › clicar num cartão ou numa linha"],
+      what:
+        "O painel abre ao lado do quadro, que continua utilizável: sem espaço para as cinco colunas, elas passam a uma lista, uma por baixo da outra. No topo estão o estado, o título e o passo seguinte. Depois vêm a descrição e os critérios de aceitação, cada um com a resposta do Co-Dev e a prova. O resto está recolhido, com um resumo de uma linha.",
+      howTo: [
+        "Clica num cartão do quadro ou numa linha do backlog.",
+        "Num critério, carrega em «Co-Dev's proof» para ver a prova.",
+        "Carrega no título de uma secção para a abrir ou fechar.",
+        "Fecha o painel no X para voltares ao quadro inteiro.",
+      ],
+      flow: [
+        "A resposta do Co-Dev (`criteriaReport`) junta-se ao critério com o mesmo texto (`domain/criteria.ts`), nunca pela posição: um critério mudado depois da resposta aparece sem ela, e a resposta antiga fica em «Answers to earlier criteria».",
+        "O que falta para a issue estar pronta vem do Rust (`readiness`); o painel escreve cada item na língua da interface.",
+      ],
+      tips: ["As secções ficam como as deixaste enquanto a issue estiver aberta.", "Um critério por cumprir mostra logo a prova."],
+      limits: ["Com o separador muito estreito, o painel ocupa-o todo: fecha-o para voltares ao quadro."],
+      covers: ["pj-card", "pj-open", "pj-close", "pj-crit"],
+    },
     {
       title: "Escolher o método",
       where: ["Project › Settings › cartões «Method»"],
@@ -50,10 +71,10 @@ export const PROJECT_NOTES: FeatureNotes = {
     },
     {
       title: "Definition of Ready do projecto, por issue",
-      where: ["Project › painel da issue › secção «Definition of Ready»"],
+      where: ["Project › painel da issue › secção «Ready to start»"],
       what:
         "Os itens da Definition of Ready que o projecto escreveu nas definições aparecem em cada issue com uma caixa a marcar, como os da Definition of Done. Fazem parte do «Ready»: sem eles marcados a issue não fica Ready nem sai de To Do (Scrum e XP), e o Co-Dev não trabalha nela.",
-      howTo: ["Abre a issue.", "Marca cada item da Definition of Ready que a issue já cumpre.", "Marca «Ready to start» quando a lista de «Missing for Ready» ficar vazia."],
+      howTo: ["Abre a issue.", "Marca cada item da Definition of Ready que a issue já cumpre.", "Marca «A person approves the start» quando a lista «Still missing» ficar vazia."],
       flow: [
         "A caixa manda `update_issue` com `dor_done` (uma marca por item, coluna `issues.dor_done`, migração 17).",
         "A prontidão (`readiness`) junta às verificações fixas um «DoR: «item»» por cada item por marcar; o «Ready» só se aprova sem nada em falta.",
@@ -99,7 +120,7 @@ export const PROJECT_NOTES: FeatureNotes = {
     },
     {
       title: "Componente do Studio na issue",
-      where: ["Project › painel da issue › campo «Component»"],
+      where: ["Project › painel da issue › secção «Properties», campo «Component»"],
       what:
         "Diz a que componente do desenho (Studio de arquitectura) a issue pertence. O backlog gerado a partir do Studio preenche-o; podes mudá-lo no painel da issue. O Co-Dev recebe-o no prompt, com o ramo, o épico e os ficheiros, e a pesquisa do quadro também o encontra.",
       howTo: ["Abre a issue.", "Escreve o nome do componente no campo «Component» (vazio = nenhum)."],
@@ -283,7 +304,7 @@ export const PROJECT_NOTES: FeatureNotes = {
     },
     {
       title: "Ligar uma issue a requisitos",
-      where: ["Project › painel da issue › «Requirements»"],
+      where: ["Project › painel da issue › secção «Story and scope», «Requirements»"],
       what:
         "Diz que requisitos da especificação a issue implementa. Contam os que ligas aqui e os que o título, a história, a descrição ou os critérios nomeiam (`RF-3`, `RN-1`…). Um id que a especificação não tem aparece a vermelho. A revisão de integração usa esta lista para confirmar que a especificação acompanhou a mudança, e o revisor recebe os critérios desses requisitos.",
       howTo: [
@@ -306,7 +327,7 @@ export const PROJECT_NOTES: FeatureNotes = {
       what:
         "Mostra onde a issue está no percurso requisitos → arquitectura → implementação → testes → documentação → revisão. Cada passo diz se está feito, em curso, por fazer ou se precisa de ti, e porquê: os requisitos que a especificação tem (ou não), as decisões (ADR) que os nomeiam e as regras do arquitecto, as mudanças do Co-Dev e os commits, os testes mudados, a prova do teste primeiro, as corridas dos testes e as verificações da revisão, se a especificação regista o código que mudou, a última revisão, a aprovação funcional e a porta de integração de agora. Nada é estimado: um passo sem dados diz que não há nada gravado.",
       howTo: [
-        "Abre uma issue no Project: a secção «Process» aparece por baixo de «Requirements».",
+        "Abre uma issue no Project: a secção «Process» aparece por baixo dos critérios: a barra diz o estado dos seis passos e a frase diz qual é o próximo; «See each step» mostra tudo.",
         "A faixa de cima diz o estado de cada passo e o próximo por fazer; por baixo, cada passo com o que o compõe (verde: bom; vermelho: a corrigir ou decidir).",
         "«⟳» lê outra vez (depois de uma revisão, de um commit ou de mudar a especificação).",
       ],
@@ -322,7 +343,7 @@ export const PROJECT_NOTES: FeatureNotes = {
     },
     {
       title: "Aprovação funcional",
-      where: ["Project › painel da issue › secção «Functional approval»"],
+      where: ["Project › painel da issue › secção «Review and approval»"],
       what:
         "O responsável pela issue regista que ela faz o que os critérios de aceitação pedem. Fica na issue quem aprovou, quando e a nota, e vai para o registo de auditoria. É a terceira condição da porta de integração: uma mudança só é integrada quando todas as verificações obrigatórias passam no commit actual, o revisor Co-Dev confirma os critérios e o responsável registou a aprovação funcional.",
       howTo: [

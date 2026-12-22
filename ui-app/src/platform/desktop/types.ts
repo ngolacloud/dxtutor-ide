@@ -80,15 +80,10 @@ declare global {
   const PROV: Record<string, Prov>;
   const ENVS: Envs;
   var ACTIVE: string;
-  const stOf: (p: string) => unknown;
   const use: (p: string, tok: number) => void;
   let SAMPLE: ((input: string | SampleMsg[], o?: SampleOpts) => Promise<SampleOutput>) | null;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
   var card: (w: string, html: string) => { el: HTMLElement; bd: HTMLElement; tools: HTMLElement };
-  var commit: (msg?: string, author?: string) => unknown;
-  var checkout: (b: string, create?: boolean) => boolean;
-  var gfStart: (kind: string, name: string) => string;
-  var gfFinish: (b?: string, author?: string) => CommitNode | null;
   var updateAgentUI: (...a: unknown[]) => void;
   var JSZip: unknown;
   // Donas de features/codereview.ts, lidas pelo selftest (passo `codereview`).

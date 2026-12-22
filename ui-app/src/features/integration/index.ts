@@ -36,6 +36,7 @@ export const reviews = makeReviewService({
   audit: (root, entry) => auditClient().record(root, entry),
   guard: (f) => (services.protect ? services.protect.guard(f) : f()),
   reviewer: () => ({ ...(services.codevReview?.reviewer() ?? {}), language: currentLocale() }),
+  reviewerReady: () => services.codevReview?.ready() ?? Promise.resolve(true),
   // the test command of the issue's project: the folder's, or the one the workspace found in it (H2)
   detectedTest: (project) => (project ? (workspaceProjects.list().find((p) => p.path === project)?.test ?? null) : B.detectedTest()),
   setChecks: async (checks, project) => {

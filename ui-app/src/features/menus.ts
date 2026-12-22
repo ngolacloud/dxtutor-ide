@@ -11,6 +11,8 @@
 
 import { $, $$, toast } from "../core";
 import { services } from "../app/services";
+import { trText } from "./i18n";
+import { scheduleNativeMenus } from "./native-menus";
 
 export interface MenuItem {
   l?: string;
@@ -49,6 +51,15 @@ function buildMenubar(): void {
     };
     mb.appendChild(b);
   });
+  /* macOS: o mesmo conteúdo vai para a barra de menus do sistema (noutros sistemas não faz nada) */
+  scheduleNativeMenus(() => G.MENUS, runItem, (s) => trText(s, (window as unknown as { LOCALE?: string }).LOCALE === "en") || s);
+}
+
+/** Corre um item de menu (da barra da janela ou da barra do macOS). */
+function runItem(it: MenuItem): void {
+  if (typeof it.act === "function") it.act();
+  else if (it.act && G[it.act]) (G[it.act] as () => void)();
+  else toast(it.l as string);
 }
 
 function closeMenus(): void {
@@ -98,9 +109,7 @@ function renderPop(items: MenuItem[], x: number, y: number): HTMLElement {
       mi.onclick = (e) => {
         e.stopPropagation();
         closeMenus();
-        if (typeof it.act === "function") it.act();
-        else if (it.act && G[it.act]) (G[it.act] as () => void)();
-        else toast(it.l as string);
+        runItem(it);
       };
     pop.appendChild(mi);
   });

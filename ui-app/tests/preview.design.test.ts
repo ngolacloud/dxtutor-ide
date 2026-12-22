@@ -419,3 +419,23 @@ test("in the app chain: a captured region goes to the Co-Dev composer as an imag
     if (W) delete W.__TAURI__;
   }
 });
+
+test("the capture is offered by what the app says at that moment, not at load (the system is known later)", async () => {
+  const W = (await bootApp()) as unknown as Window & { __TAURI__?: unknown; DXR?: unknown };
+  await import("../src/features/preview/index");
+  const { services } = await import("../src/app/services");
+  const before = W.DXR;
+  try {
+    expect(services.preview!.look).toBeUndefined(); // the browser
+    W.__TAURI__ = { core: { invoke: () => Promise.resolve(null) } };
+    W.DXR = { info: { os: "linux" } };
+    expect(services.preview!.look).toBeTypeOf("function");
+    for (const os of ["macos", "windows"]) {
+      W.DXR = { info: { os } };
+      expect(services.preview!.look).toBeUndefined();
+    }
+  } finally {
+    delete W.__TAURI__;
+    W.DXR = before;
+  }
+});

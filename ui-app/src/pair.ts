@@ -9,12 +9,13 @@
    <script type="module"> no FIM da cadeia boot.js → app.js (clássicos) → bridge.ts (módulo).
    O contrato com os scripts clássicos mantém-se o do pair.js: lê as globais lexicais (FS, ROOT, BRANCH, CWD,
    OPEN, cur, VIEW, MENUS, CMD, $, tabOf) e re-atribui as globais function-declaradas
-   via binding do window (refresh, promptHTML, window.run, commit, checkout, …). As
+   via binding do window (refresh, promptHTML, window.run, …). As
    declarações em `declare global` abaixo são esse contrato, tipado. */
 import type { Invoker } from "./platform/tauri/core";
 import { pairClient } from "./platform/tauri/pair";
 import { shellClient } from "./platform/tauri/shell";
 import { appClient } from "./platform/tauri/app";
+import { log } from "./core"; /* U7p20: sem o import, o try/catch do `say` engolia o ReferenceError */
 import { bus } from "./app/bus";
 import { registerActions } from "./app/actions";
 import { tabMarks } from "./app/tab-marks";
@@ -152,7 +153,6 @@ declare global {
   var openPath: (p: string, line?: number) => void;
   var writeFile: (p: string, content: string) => void;
   var toast: (m: string) => void;
-  var log: (src: string, msg: string) => void;
   var run: (raw?: string) => unknown;
   var PAIR: PairState;
   var __TAURI__: TauriFull | undefined;

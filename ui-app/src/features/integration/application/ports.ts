@@ -45,6 +45,8 @@ export interface ReviewDeps {
   /** O provedor e o modelo do Co-Dev, e a língua da interface (o revisor responde nela); `account`: o papel Revisor
    *  num agente da conta (ADR-0010 G2c). */
   reviewer(): { provider?: string; model?: string; language?: string; account?: string };
+  /** ADR-0010 C2: o Revisor escolhido está pronto, ou a pessoa disse quem revê desta vez (`false`: nada começa) */
+  reviewerReady?(): Promise<boolean>;
   /** O comando de testes detectado na pasta do projecto da issue (vazio: a raiz; `null`: nenhum). */
   detectedTest(project: string): string | null;
   /** Grava as verificações obrigatórias do projecto da issue (a op `settings` do Project). */

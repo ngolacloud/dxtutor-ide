@@ -117,17 +117,21 @@ describe("no desktop", () => {
     expect(calls).toEqual([["plugin:webview|set_webview_zoom", { label: "main", value: 1.2 }]]);
     expect(localStorage.getItem("dx-zoom")).toBe("1");
     expect(document.getElementById("st-zoom")!.textContent).toBe("120%");
+    const css = () => document.documentElement.style.getPropertyValue("--zoom");
+    expect(css()).toBe("1.2");
     press("-");
     press("-");
     await settle();
     expect(z.level()).toBe(-1);
     expect(document.getElementById("st-zoom")!.textContent).toBe("83%");
+    expect(css()).toBe("0.833");
     const wheel = new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true });
     document.body.dispatchEvent(wheel);
     await settle();
     expect(wheel.defaultPrevented).toBe(true);
     expect(z.level()).toBe(0);
     expect(document.getElementById("st-zoom")).toBeNull();
+    expect(css()).toBe("1");
     expect(localStorage.getItem("dx-zoom")).toBeNull();
     // a roda sem Ctrl é do documento
     const plain = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
@@ -154,6 +158,8 @@ describe("no desktop", () => {
     const { installZoom } = await import("../src/platform/desktop/zoom");
     expect(installZoom().level()).toBe(2);
     expect(calls).toEqual([["plugin:webview|set_webview_zoom", { label: "main", value: 1.44 }]]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.documentElement.style.getPropertyValue("--zoom")).toBe("1.44");
     expect(document.getElementById("st-zoom")!.textContent).toBe("144%");
   });
 });

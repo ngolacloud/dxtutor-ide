@@ -8,6 +8,7 @@
 import type { AgentChatDeps, AgentImage, CardRef, ToolRef } from "./ports";
 import { ptCopy, type CodevCopy } from "./messages";
 import type { AgentEvent, ApprovalRequest, TrustKind } from "../domain/agent-events";
+import { DEBUG_TOOL, debugCall, debugResult, type DebugStep } from "../domain/debug-steps";
 import type { EngineReason } from "../domain/engine-reason";
 import { ago, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
 import type { BoardStory } from "../domain/agent-events";
@@ -30,6 +31,8 @@ interface Turn {
   noTools?: boolean;
   /** Live hunks: the file of each call that streams hunks. */
   hunkPaths: Map<string, string>;
+  /** ADR-0020 L2: what the Co-Dev did in the F5 session in this turn. */
+  debugSteps: DebugStep[];
   /** RF-G08: blocks of each call outside the lines the plan gave for their file */
   planOutside: Map<string, number>;
   /** What each sub-agent (`task` call) has done so far, for the line under its card. */
@@ -198,7 +201,10 @@ export function makeAgentChat(deps: AgentChatDeps) {
         const info = { checkpoint: e.checkpoint, tree: e.tree, files: e.files, more: e.more };
         const sess = s;
         const panel = deps.turnDiff;
-        presenter.turnDiff?.(t.card, info, () => panel?.open(sess, info));
+        // ADR-0020 L2: with the steps of the debugger that led to it
+        const steps = t.debugSteps;
+        if (steps.length) presenter.turnDiff?.(t.card, info, () => panel?.open(sess, info, steps), steps);
+        else presenter.turnDiff?.(t.card, info, () => panel?.open(sess, info));
         break;
       }
       case "stream": {
@@ -225,6 +231,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
           planSteps = parseSteps(e.input.steps);
           planTouched = [];
         }
+        if (e.name === DEBUG_TOOL) t.debugSteps = debugCall(t.debugSteps, e.id, e.input);
         if (e.name === "todo_write") presenter.agentTodos?.(t.card, parseTodos(e.input));
         else toolRef(t, e.id, e.name, describeCall(e.name, e.input));
         break;
@@ -240,6 +247,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
         else presenter.agentNote?.(t.card, "question", `Pergunta do Co-Dev (responde na próxima mensagem): ${e.text}`);
         break;
       case "tool_result":
+        if (e.name === DEBUG_TOOL) t.debugSteps = debugResult(t.debugSteps, e.id, e.content, e.is_error);
         if (e.name === "task") subProgress(t, e.id, null, true);
         // an error goes back to the model, which corrects itself: kept whole but quiet, folded to one line (it asks
         // nothing of the human — a red ✖ on every slip read as a decision to take, 2026-12-22)
@@ -407,6 +415,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
     const signal = presenter.startAbort();
     try {
       const id = await ensureSession(q);
+      presenter.speaks?.(card, deps.speaker());
       deps.agentMap?.turn(id, { request: q, model: deps.model(), issue: issueKey });
       await new Promise<void>((resolve) => {
         const tt: Turn = {
@@ -414,7 +423,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
           segments: [],
           reasoning: "",
           tools: new Map(),
-          hunkPaths: new Map(),
+          hunkPaths: new Map(), debugSteps: [],
           subs: new Map(),
           planOutside: new Map(),
           finish: () => {

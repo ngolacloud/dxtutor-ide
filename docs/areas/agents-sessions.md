@@ -102,6 +102,25 @@ chat; 4: pré-visualização localhost e quotas).
   (`agents.login`). **O dxtutor nunca chama `authenticate` nem lê, guarda ou passa os tokens da conta.** Testes: o
   agente falso que recusa até entrar (`--test acp_client`, `acp_host`), `tests/agents.acp.test.ts` e o passo `acpAuth`
   do auto-teste (só com o `gemini` falso do `scripts/selftest.sh`).
+- **Os agentes ACP nas Definições (ADR-0010 C1, `src-tauri/src/agents_setup.rs`, `setup-service.ts`, `ui/config-view.ts`):**
+  a página das Definições (`features/codev.ts`) só dá o sítio (`services.agents.config(host)`). O comando de instalação é
+  o do catálogo (`agents::Recipe`: a linha, a página oficial, o programa de que precisa); a UI manda o id, a parte
+  (`cli`/`acp`) e a linha aprovada, que o Rust compara. Corre na pasta pessoal, nunca na do projecto. O estado da conta é
+  só o código de saída do comando do fabricante e o `state` do `auth/status`: o que imprimem não se lê. O teste
+  (`agents_acp_test`) nunca manda um `session/prompt`. As escolhas (`acp-agents.json`, 0600) entram em `Wires.options`; o
+  modo não se escolhe. **GOTCHA:** um agente novo no catálogo leva a página oficial onde o comando está escrito, e o
+  `~/.local/bin` entra no fim do PATH (`agents::env`), senão o que um script instala só aparece ao reiniciar a app.
+  Testes: `cargo test -p dxtutor-ide --lib agents`, `tests/agents.setup.test.ts`, passo `acpSetup`.
+- **Um agente ACP da própria pessoa (ADR-0010 C3, `agents_setup.rs`):** vive em `<config>/acp-agents.json` (`own`), com o id
+  `own-<nome>`; o `agents::spec`/`detect` juntam-no ao catálogo, por isso o resto da app trata-o como os outros. **Nunca** se
+  lê de um projecto, nunca tem variáveis de ambiente, e o `check` não lhe corre `--version` (a pessoa aprovou a linha dele, não
+  essa). Na UI, `cli.own` tira a instalação e o terminal simples: só se lança pelo editor. O formulário desenha-se uma vez,
+  fora da lista que se redesenha, para não se perder o que se escreve.
+- **O agente de um papel não está pronto (ADR-0010 C2, `codev/application/role-choice.ts`):** o `engineForRole` dá o que
+  a pessoa ESCOLHEU, instalado ou não; o `routedGateway` passa-o ao `roleChoice.resolve` antes de começar, e ao
+  `signedOut` quando o arranque recusa por falta de conta (o erro traz `signIn: <id>`). Quem escolhe é a pessoa; nunca se
+  passa calado para outro agente nem para o modelo com chave. O revisor faz o mesmo em `services.codevReview.ready()`,
+  antes de o plano se ler. Testes: `tests/codev.role-choice.test.ts`, passo `acpRoles`.
 - **Cada decisão sobre os blocos fica na auditoria (ADR-0010 A2b, `src-tauri/src/acp_audit.rs`):** `acp`/`hunks.review`
   com o ficheiro, `agent <id>: N accepted, M rejected`, o desfecho (`allowed`, `partial`, `denied`) e quem decidiu. A
   linha escreve-se ANTES de o texto aceite chegar ao disco; se a base não abre, a alteração é recusada (só uma corrida
@@ -122,7 +141,12 @@ chat; 4: pré-visualização localhost e quotas).
   `usage`), e a conversa diz no 1.º turno que conta no plano da pessoa. **O 1.º pedido leva o contexto do IDE**
   (`domain/acp-engine::acpIdeContext`, A2d): a pasta aberta, mudar ficheiros só pela ferramenta de edição dele (vem em
   blocos), nunca pela shell, e a ferramenta `ide` do servidor `dxtutor`; o que a pessoa vê na conversa é só o pedido dela.
-  O que fica do agente v2 sem par (as acções do `ide` que mudam, o `backlog_propose`, os modos, o diff do turno) espera
+  **O diff do turno (A2e, `src-tauri/src/acp_turn.rs`):** o `prompt` do `acp_host` escreve a árvore de trabalho antes de o
+  pedido sair e depois de acabar (também parado ou falhado; nunca no revisor só de leitura) e compara-as com o mesmo
+  `Checkpoints` do v2, por `mark` (sem commit nem ref: não há volta atrás). A linha «N ficheiros alterados» e o painel são
+  os do v2. **GOTCHA:** a página PEDE-O (`agents_acp_turn_diff`) quando o `agents_acp_prompt` responde, em vez de o
+  receber por evento: o evento e a resposta do comando não têm ordem garantida, e o turno fecha com a resposta.
+  O que fica do agente v2 sem par (as acções do `ide` que mudam, o `backlog_propose`, os modos) espera
   pela decisão do dono no ADR-0010 («Paridade com o agente v2»). Testes: `tests/codev.acp-engine.test.ts`,
   `e2e/codev-acp-engine.e2e.ts` e os passos `acpEngine` (o `gemini` falso responde ao `session/prompt`; o contexto no 1.º
   pedido) e `acpShell` (ele muda um ficheiro pela própria shell).
@@ -195,7 +219,9 @@ editor (`kind: "preview"`) com a página que um servidor DESTA máquina serve. F
   (dentro do `with_webview`, à espera num `spawn_blocking`, 10 s), cortada pela região em píxeis do ecrã (`k = largura da
   imagem ÷ largura CSS`), ARGB32 pré-multiplicado → RGBA, o lado maior ≤ 1600 e o PNG ≤ 3,75 MB (o `MAX_IMAGE_BYTES` do
   H5c; reduz para metade até caber) — tudo puro em `preview_design.rs` (`crop_of`, `rgba_of_argb32`, `fit`, `png_shot`).
-  Fora do Linux, `PREVIEW_SNAPSHOT_UNSUPPORTED` e o botão não aparece. O PNG entra no compositor pelo `codev.ask` (que
+  Fora do Linux, `PREVIEW_SNAPSHOT_UNSUPPORTED` e o botão não aparece. GOTCHA: pergunta-se o sistema no acto
+  (`canCapture`), nunca ao carregar o módulo — a app só o diz depois, e até lá o `os()` responde «linux». Fora do Linux o
+  `previewShot` prova que nada é oferecido e diz que saltou. O PNG entra no compositor pelo `codev.ask` (que
   ganhou `images`) com as regras de uma imagem colada (`imageKindOf` lê o tipo dos bytes) e um chip `screenshot` que diz
   que o que se vê é da página. Os bytes de uma imagem nunca passam pela redacção (H5c): a nota di-lo à pessoa. Medido na
   app real (passo `previewShot`, Xvfb, escala 2): uma região de 120×60 CSS sobre um bloco vermelho chega como PNG

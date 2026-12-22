@@ -655,6 +655,19 @@ mod tests {
         assert_eq!(wav_seconds(&wav), None);
     }
 
+    /// Espera que o gravador falso tenha escrito (o 1.º arranque de um script no macOS, com a máquina
+    /// carregada, passa de uma espera fixa).
+    fn recorded(wav: &Path) {
+        let t0 = std::time::Instant::now();
+        while std::fs::metadata(wav).map_or(0, |m| m.len()) == 0 {
+            assert!(
+                t0.elapsed() < Duration::from_secs(20),
+                "o gravador falso não escreveu"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     /// Um só teste para o estado global (uma gravação de cada vez).
     #[test]
     fn record_stop_transcribe_and_cancel_with_fakes() {
@@ -684,7 +697,7 @@ mod tests {
         assert!(start_with(c2, d.path().join("b.wav"))
             .unwrap_err()
             .contains("em curso"));
-        std::thread::sleep(Duration::from_millis(150));
+        recorded(&out);
         let text = stop(&setup, "pt").unwrap();
         assert_eq!(text, "ditado ok -l pt -dev 1");
         assert!(!out.exists(), "o WAV temporário é apagado");
@@ -695,7 +708,7 @@ mod tests {
         let mut c3 = Command::new(&rec);
         c3.arg(d.path().join("c.wav"));
         start_with(c3, d.path().join("c.wav")).unwrap();
-        std::thread::sleep(Duration::from_millis(100));
+        recorded(&d.path().join("c.wav"));
         cancel();
         assert!(!d.path().join("c.wav").exists());
         assert!(!status(&setup).recording);

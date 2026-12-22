@@ -4,8 +4,11 @@
    buffer pela integração de shell) e os erros dos checkers. Cada um segue para o Co-Dev
    com o contexto todo, enviado logo (como se o humano o escrevesse e carregasse Enter). */
 
+import { translator } from "../../../app/i18n";
 import type { CommandRecord, Problem } from "../domain/types";
+import { PANEL_MESSAGES } from "./messages";
 
+const t = translator(PANEL_MESSAGES);
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 const ago = (now: number, t: number): string => {
   const s = Math.max(0, Math.round((now - t) / 1000));
@@ -28,7 +31,7 @@ export function renderAssistant(el: HTMLElement, o: {
   const errs = o.errors.slice(0, 8).map((p, i) => `<div class="dx-card"><div class="dx-h"><span class="pb-ic error">✖</span><span class="dx-msg">${esc(p.message.split("\n")[0])}</span><a class="c" data-action="pb-open" data-on="${esc(p.file)}|${p.line}">${esc(p.file)}:${p.line}</a></div><div class="dx-a"><button class="mini pri" data-action="dx-ask-err" data-on="${i}">Ask Co-Dev</button></div></div>`);
   const empty = !cmds.length && !errs.length;
   el.innerHTML = `<div class="${ASSISTANT_MARK}">${empty
-    ? `<div class="dbg-empty">${o.icon}<div><b>Debug assistant</b><p>Nothing has failed in this workspace yet. Commands that end with an error in the terminal${o.integration ? "" : " (needs bash or zsh for shell integration)"} and the errors found by the project's checkers show up here with their real output, ready to hand to Co-Dev.</p></div></div>`
+    ? `<div class="dbg-empty">${o.icon}<div><b>${esc(t("assistTitle"))}</b><p>${esc(t("assistIdle"))}${o.integration ? "" : ` ${esc(t("assistShell"))}`}</p></div></div>`
     : `${cmds.length ? `<div class="dx-sec">Failed commands</div>${cmds.join("")}` : ""}${errs.length ? `<div class="dx-sec">Errors in the workspace</div>${errs.join("")}` : ""}`}</div>`;
 }
 

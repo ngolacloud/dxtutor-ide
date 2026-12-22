@@ -6,8 +6,9 @@
    through the scm bridge, read at call time. */
 
 import { bus } from "../../app/bus";
+import { tabHostLive } from "../../app/tab-host";
 import { VIEW } from "../../app/store/registry";
-import { registerActions, globalCalls, callGlobal } from "../../app/actions";
+import { registerActions } from "../../app/actions";
 import { services } from "../../app/services";
 import { translator } from "../../app/i18n";
 import { LANE, authorOf, isFlow, graphLayout, graphSel, setGraphSel, gfPrompt, pickBranch, setPaneTrack } from "../scm";
@@ -94,7 +95,7 @@ function model(): GraphVm {
 }
 
 function paint(): void {
-  if (!host || !host.isConnected) return;
+  if (!tabHostLive(host, "graph")) return;
   const body = host.querySelector(".gl-main"), top = body ? body.scrollTop : 0;
   const box = host.querySelector<HTMLInputElement>(".gl-search"), typing = !!box && document.activeElement === box, caret = box?.selectionStart ?? null;
   host.innerHTML = renderGraphScreen(t, model());
@@ -107,7 +108,7 @@ function paint(): void {
    desktop app, and a click redrew it up to five times. Returns false when only a full redraw is right: no screen, a
    search on (the files take part in it, and a filtered commit has no row), or the selected row is not drawn. */
 function paintDetail(): boolean {
-  if (!host || !host.isConnected) return false;
+  if (!tabHostLive(host, "graph")) return false;
   const main = host.querySelector(".gl-main"), sel = graphSel(), G = B.git();
   if (!main || !isEmptyQuery(parseQuery(graphScreen.state().query))) return false;
   const row = sel ? Array.from(host.querySelectorAll<HTMLElement>(".gl-row[data-on]")).find((r) => r.dataset.on === sel) : null;
@@ -146,7 +147,7 @@ export function renderGraphView(_t: unknown, h: HTMLElement): void {
 VIEW.graph = renderGraphView;
 
 /* the repository changed outside the editor (a commit, checkout, the desktop's syncGit): read the refs again */
-bus.on("workspace:changed", ({ fromEditor }) => { if (!fromEditor && host && host.isConnected) { graphScreen.invalidate(); paint(); } });
+bus.on("workspace:changed", ({ fromEditor }) => { if (!fromEditor && tabHostLive(host, "graph")) { graphScreen.invalidate(); paint(); } });
 
 const select = (h: string | null): void => {
   setGraphSel(h);
@@ -156,10 +157,10 @@ const select = (h: string | null): void => {
 };
 
 registerActions({
-  ...globalCalls("graph", ["gfFinish"]),
+  "graph:gfFinish": { click: () => void services.scm!.gfFinish() },
   "graph:pickBranch": { click: () => pickBranch() },
   "graph:gfPrompt": { click: (c) => gfPrompt(c.on as Parameters<typeof gfPrompt>[0]) },
-  "graph:toDevelop": { click: () => { callGlobal("checkout", "develop"); services.tabs!.rerender("graph"); } },
+  "graph:toDevelop": { click: () => { services.scm!.checkout("develop"); services.tabs!.rerender("graph"); } },
   "graph:select": { click: (c) => select(graphSel() === c.on ? null : c.on) },
   "graph:goto": { click: (c) => {
     const h = c.on.slice(0, 7);

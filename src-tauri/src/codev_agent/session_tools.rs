@@ -67,12 +67,22 @@ pub fn million_context(model: &str) -> bool {
 
 /// A1 (toolset 22): the `debug` tool of a debugging session, run in the session's sandbox; after the host tools
 /// (the order is fixed). Never in an older session, never in another kind.
+/// ADR-0020 L1: a debugging session created in the window (scope `live_debug`) gets the `debugger` instead, in the
+/// same place — the IDE's own session the person sees; resumed without a window, the headless one that says so.
 pub(super) fn session_debug_tool(
     meta: &SessionMeta,
     sandbox: &Option<Arc<tutor_agent::os_sandbox::OsSandbox>>,
+    live: Option<&Arc<dyn Tool>>,
 ) -> Option<Arc<dyn Tool>> {
-    (meta.toolset >= 22 && meta.has_scope(session::SCOPE_DEBUG))
-        .then(|| Arc::new(crate::debug_tool::DebugTool::new(sandbox.clone())) as Arc<dyn Tool>)
+    if !(meta.toolset >= 22 && meta.has_scope(session::SCOPE_DEBUG)) {
+        return None;
+    }
+    if meta.has_live_debug() {
+        return Some(live.cloned().unwrap_or_else(|| {
+            Arc::new(crate::live_debug_tool::LiveDebugTool::headless()) as Arc<dyn Tool>
+        }));
+    }
+    Some(Arc::new(crate::debug_tool::DebugTool::new(sandbox.clone())) as Arc<dyn Tool>)
 }
 
 /// A2 (toolset 23): the `pricing` tool of a pricing session, on the session's project folder and the Project store;

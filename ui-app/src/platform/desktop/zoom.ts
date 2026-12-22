@@ -39,6 +39,12 @@ function label(): string {
   return w?.webview?.getCurrentWebview?.().label ?? "main";
 }
 
+/** O factor em CSS (`--zoom`): o que tem medida do sistema (os semáforos do macOS) não cresce com a página, e o espaço
+ *  que a barra lhes abre divide-se por ele (`body.frame-native`, shell.css). */
+function cssZoom(factor: number): void {
+  document.documentElement.style.setProperty("--zoom", String(factor));
+}
+
 function indicator(level: number): void {
   let el = document.getElementById("st-zoom");
   if (!level) {
@@ -62,12 +68,17 @@ export function installZoom(): Zoom {
     apply: (factor) => invoke<void>("plugin:webview|set_webview_zoom", { label: label(), value: factor }),
     load,
     save,
-    changed: indicator,
+    changed: (level) => {
+      cssZoom(zoomFactor(level));
+      indicator(level);
+    },
   });
   // o nível guardado volta ao arrancar
   const saved = zoom.level();
   if (saved) {
-    void invoke<void>("plugin:webview|set_webview_zoom", { label: label(), value: zoomFactor(saved) }).catch(() => {});
+    void invoke<void>("plugin:webview|set_webview_zoom", { label: label(), value: zoomFactor(saved) })
+      .then(() => cssZoom(zoomFactor(saved)))
+      .catch(() => {});
     indicator(saved);
   }
   document.addEventListener(

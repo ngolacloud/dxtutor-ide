@@ -3,6 +3,7 @@
    aprovação partilhada, o registo de auditoria, a pasta aberta, os avisos e o relógio. */
 
 import type { AgentCli } from "../domain/agents";
+import type { AgentCheck, AgentTest, InstallPart, OwnPlan } from "../domain/setup";
 
 export interface WorktreePlan {
   available: boolean;
@@ -45,6 +46,8 @@ export interface AgentsBackend {
   detect(): Promise<AgentCli[]>;
   /** `login` (ADR-0010 A1): a linha aprovada da entrada na conta; o backend só a corre se for a do catálogo */
   spawn(r: { id: string; rows: number; cols: number; agent: string; cwd: string; login?: string }): Promise<string>;
+  /** ADR-0010 C1: instala num terminal; `command` é a linha aprovada (o backend só corre a do catálogo) */
+  install(r: { id: string; rows: number; cols: number; agent: string; part: InstallPart; command: string }): Promise<void>;
   worktreePlan(root: string, agent: string, from?: string | null): Promise<WorktreePlan>;
   worktreeCreate(root: string, key: string, command: string, from?: string | null): Promise<WorktreeInfo>;
   worktrees(root: string): Promise<WorktreeInfo[]>;
@@ -86,6 +89,20 @@ export interface AcpStarted {
   command: string;
   root: string;
   agentInfo?: unknown;
+  /** ADR-0010 C1: as escolhas da pessoa que o agente não aceitou, e porquê */
+  optionsRefused?: { option: string; why: string }[];
+}
+
+/** ADR-0010 C1: o que o ecrã das Definições pergunta ao backend sobre um agente. */
+export interface SetupBackend {
+  available(): boolean;
+  check(agent: string): Promise<AgentCheck>;
+  /** `command`: a linha à vista (o backend recusa outra) */
+  test(agent: string, command: string): Promise<AgentTest>;
+  saveOptions(agent: string, options: Record<string, string>): Promise<void>;
+  /** C3: sem `command` só diz a linha que passará a correr; com a aprovada, guarda o agente */
+  saveOwn(o: { label: string; program: string; args: string[] }, command?: string): Promise<OwnPlan>;
+  removeOwn(agent: string): Promise<void>;
 }
 
 /** W4: os comandos `agents_acp_*` e o evento `acp://event`. */

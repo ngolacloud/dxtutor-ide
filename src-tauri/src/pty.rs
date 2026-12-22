@@ -586,7 +586,7 @@ pub(crate) fn spawn_agent(
     let mut cmd = CommandBuilder::new(program);
     cmd.args(args);
     cmd.env_clear();
-    for (k, v) in crate::shellenv::get() {
+    for (k, v) in crate::agents::env() {
         cmd.env(k, v);
     }
     base_env(&mut cmd, None);

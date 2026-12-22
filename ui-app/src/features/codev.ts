@@ -45,6 +45,10 @@ import { currentLocale, translator } from "../app/i18n";
 import { CODEV_ENGINE_MESSAGES } from "./codev/application/messages";
 import { CODEV_CHAT_MESSAGES } from "./codev/ui/chat-messages";
 import { CODEV_SETTINGS_MESSAGES } from "./codev/ui/settings-messages";
+import { CODEV_INTRO_MESSAGES } from "./codev/ui/intro-messages";
+import { SETTINGS_PAGE_MESSAGES } from "./codev/ui/settings-page-messages";
+import { filterShortcuts, settingsCat, settingsPageHtml, showSettingsCat, type SettingsCat } from "./codev/ui/settings-view";
+import { COMMANDS_MESSAGES, THEME_LABEL } from "../app/commands-messages";
 import { HUNK_BAR_MESSAGES } from "./codev/ui/hunk-bar-messages";
 import { backlogCommand } from "./codev/domain/backlog";
 import { debugCommand } from "./codev/domain/debug";
@@ -77,7 +81,10 @@ import { services } from "../app/services";
 import type { ChatMessage } from "../app/store/agent";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
+const ti = translator(CODEV_INTRO_MESSAGES);
 const ts = translator(CODEV_SETTINGS_MESSAGES);
+const tp = translator(SETTINGS_PAGE_MESSAGES);
+const tcm = translator(COMMANDS_MESSAGES);
 const tHunkBar = translator(HUNK_BAR_MESSAGES);
 
 /* ───── dados de config/estado do Co-Dev: exportados; o config e a ponte (avaliam antes) lêem-nos pelo registo (U7j) ───── */
@@ -118,6 +125,7 @@ window.updateAgentUI = function () { const d = desktopPorts.codev; if (d && d.up
 bus.on('agent:mode', ({ mode }) => { codevEngine.agentModeChanged(mode); window.updateAgentUI(); });
 bus.on('agent:provider', () => window.updateAgentUI());
 bus.on('agent:providers', () => window.updateAgentUI());
+bus.on('agent:account', () => window.updateAgentUI());
 bus.on('agent:context', () => ctxPill());
 bus.on('editor:tab', () => ctxPill());
 /* ───── políticas do harness do projecto sobre o Co-Dev (ADR-0004, U4g4) ─────
@@ -152,8 +160,8 @@ function newChat() {
   bridge.chat().length = 0;
   codevEngine.agentReset();
   resetComposer();
-  $('#ag-msgs')!.innerHTML = `<div class="intro" id="ag-intro"><div class="i-t">Co-Dev</div><div class="i-s">${ts('introS')}</div>
-  <button class="chip" data-action="handle-prompt" data-on="Explica o ficheiro activo e aponta riscos de arquitectura."><b>${ts('introExplain')}</b><small>${ts('introFree')}</small></button>
+  $('#ag-msgs')!.innerHTML = `<div class="intro" id="ag-intro"><div class="i-t">Co-Dev</div><div class="i-s">${ti('lead')}</div>
+  <button class="chip" data-action="handle-prompt" data-on="Explica o ficheiro activo e aponta riscos de arquitectura."><b>${ti('explain')}</b><small>${ti('explainSub')}</small></button>
   <div class="i-n" id="live-note"></div></div>`; window.updateAgentUI();
 }
 
@@ -317,29 +325,35 @@ codevAskRegistry.register((r: AskRequest) => codevAsk(r), codevAskFromEditor);
 codevIssue.register((r) => codevEngine.agentIssue(r));
 
 /* ───── páginas: boas-vindas, definições, gestor, análise ───── */
-export function openSettings() { bridge.openTab({ id: 'settings', title: 'Definições', kind: 'settings' }); }
+/** Abre as Definições, na categoria pedida (sem ela, na primeira). */
+export function openSettings(cat?: unknown) { settingsOpen = settingsCat(cat); bridge.openTab({ id: 'settings', title: 'Definições', kind: 'settings' }); }
 function openManager() { bridge.openTab({ id: 'manager', title: 'Gestor de missões', kind: 'manager' }); }
 export function openAnalysis() { bridge.openTab({ id: 'analysis', title: tc('analysisTitle'), kind: 'analysis' }); }
 function testProvBase(k: string, btn: HTMLElement): void { btn.textContent = ts('testing'); setTimeout(() => { btn.textContent = ts('test'); const o = btn.parentElement!.querySelector('.pd')!; const PROV = bridge.providers(); o.innerHTML = k === 'claude' ? (bridge.sample() ? '<span style="color:var(--green)">✓ ao vivo</span> ' + tc('testLive') : tc('testLiveOff')) : `<span style="color:var(--yellow)">simulado</span> ${tc('testSimulated', { ep: esc(PROV[k].ep) })}`; }, 500); }
 const testProv = function (k: string, btn: HTMLElement): unknown { const d = desktopPorts.codev; return d && d.testProv ? d.testProv(k, btn, testProvBase) : testProvBase(k, btn); };
 /* a tabela da autonomia: a acção e quem decide em cada modo (as chaves do catálogo) */
 const POLICY = [['polClarify', 'polYou', 'polIfSure', 'polAssume'], ['polProposals', 'polYouJudge', 'polJudge', 'polJudge'], ['polPlan', 'polYou', 'polAuto', 'polAuto'], ['polEdit', 'polEachEdit', 'polAutoDiff', 'polAutoDiff'], ['polTests', 'polApprove', 'polAuto', 'polAuto'], ['polCommands', 'polApprove', 'polApprove', 'polAuto'], ['polFix', 'polApprove', 'polAutoMax', 'polAutoMax'], ['polCommit', 'polApprove', 'polApprove', 'polAuto'], ['polPush', 'polApprove', 'polApprove', 'polAlways']] as const;
+/* as Definições (ui/settings-view.ts): a categoria aberta sobrevive a um redesenho (ligar um fornecedor, mudar o tema) */
+let settingsOpen: SettingsCat = 'general';
+const SWATCH: Record<string, string> = { 'Grafite laranja': 'grafite', 'Slate índigo': 'slate', 'Papel claro': 'papel' };
 export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
-  const mi = Object.keys(MODES).indexOf(bridge.monolith.mode); const PROV = bridge.providers();
-  host.innerHTML = `<div class="page"><h1>${ts('settingsH')}</h1><div class="sub">${ts('settingsSub')}</div>
-  <h2>${ts('providersH')}</h2><div class="pgrid">${Object.entries(PROV).map(([k, p]) => `<div class="pcard"><div class="ph"><span class="pdot${p.on ? '' : ' off'}" style="background:${p.col}"></span>${p.name}<span class="tag ${k === 'claude' && bridge.sample() ? 'live' : ''}">${bridge.provState(k)}</span><button class="sw${p.on ? ' on' : ''}" title="${ts('toggle')}" data-action="toggle-prov" data-on="${esc(k)}"></button></div>
-    <div><label>${ts('model')}</label><input value="${esc(p.model)}" data-action="set-prov-model" data-on="${esc(k)}"></div><div><label>Endpoint</label><input value="${esc(p.ep)}" data-action="set-prov-ep" data-on="${esc(k)}"></div>
-    <div><label>${ts(p.local ? 'keyLocal' : 'keyApi')}</label><input type="password" placeholder="${p.local ? '—' : ts('keyStored')}" ${p.local ? 'disabled' : ''}></div><button class="mini" data-action="test-prov" data-on="${esc(k)}">${ts('test')}</button><div class="pd"></div></div>`).join('')}</div>
-  <h2>${ts('routingH')}</h2><div class="tbl-wrap">${Object.keys(ROUTE).map(r => `<div class="rowline"><span class="pdot" style="background:${PROV[bridge.provFor(r)].col}"></span><b>${ROLE[r]}</b><span style="color:var(--fg-muted)">${roleDesc(r)}</span><span class="sp"></span><select style="width:150px" data-action="set-route" data-on="${esc(r)}">${Object.entries(PROV).map(([k, p]) => `<option value="${k}"${ROUTE[r] === k ? ' selected' : ''}>${p.name}${p.on ? '' : ' (desligado)'}</option>`).join('')}</select></div>`).join('')}</div><div class="sub" style="margin-top:8px">${ts('routingSub')}</div>
-  <h2>${ts('autonomyH')}</h2><div class="pgrid">${Object.entries(MODES).map(([k, m]) => `<button class="pcard${k === bridge.monolith.mode ? ' sel' : ''}" data-action="set-mode" data-on="${esc(k)}"><div class="ph">${m.l}${k === bridge.monolith.mode ? `<span class="tag acc">${ts('active')}</span>` : ''}</div><div class="pd">${m.d}</div></button>`).join('')}</div>
-  <div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><tr><th>${ts('action')}</th><th>Manual</th><th>${ts('assisted')}</th><th>Auto</th></tr>${POLICY.map(r => `<tr><td>${ts(r[0])}</td>${[1, 2, 3].map(i => `<td class="${i - 1 === mi ? 'on' : 'c'}">${ts(r[i])}</td>`).join('')}</tr>`).join('')}</table></div>
-  <h2>${ts('themeH')}</h2><div class="pgrid">${Object.keys(bridge.themes()).map(n => `<button class="pcard${n === bridge.monolith.theme ? ' sel' : ''}" data-action="set-theme" data-on="${esc(n)}"><div class="ph">${n}${n === bridge.monolith.theme ? `<span class="tag acc">${ts('active')}</span>` : ''}</div></button>`).join('')}</div>
-  <h2>${ts('shortcutsH')}</h2><div class="tbl-wrap">${bridge.commands().filter(c => c[1]).map(c => `<div class="rowline"><span>${c[0]}</span><span class="sp"></span><kbd>${c[1]}</kbd></div>`).join('')}</div></div>`;
-  // ADR-0017 D3: a pasta dos projectos do Co-Dev, a seguir aos provedores (só no desktop: o browser não tem disco)
-  const grid = host.querySelector('.pgrid');
-  if (grid && bridge.isDesktop()) { const home = document.createElement('div'); home.className = 'cdv-projects-home-host'; grid.after(home); codevEngine.projectsHome(home);
-    // ADR-0010 A2: o interruptor «Agentes da tua conta (experimental)»
-    const acp = document.createElement('div'); acp.className = 'cdv-acp-engine-host'; home.after(acp); codevEngine.acpSettings(acp); }
+  const PROV = bridge.providers();
+  host.innerHTML = settingsPageHtml(tp, {
+    cat: settingsOpen, desktop: bridge.isDesktop(),
+    locales: services.i18n!.LOCALES.map((l) => ({ id: l[0], label: l[1], on: currentLocale() === l[0] })),
+    themes: Object.keys(bridge.themes()).map((n) => ({ id: n, label: THEME_LABEL[n] ? tcm(THEME_LABEL[n]) : n, swatch: SWATCH[n] ?? '', on: n === bridge.monolith.theme })),
+    providers: Object.entries(PROV).map(([id, p]) => ({ id, name: p.name, vendor: p.vendor ?? '', model: p.model, ep: p.ep, on: !!p.on, local: !!p.local, col: p.col, state: bridge.provState(id), ready: id === 'claude' && !!bridge.sample() })),
+    modes: Object.entries(MODES).map(([id, m]) => ({ id, label: m.l, desc: m.d, on: id === bridge.monolith.mode })),
+    policy: POLICY.map((r) => r.map((k) => ts(k))),
+    roles: Object.keys(ROUTE).map((r) => ({ id: r, label: ROLE[r], desc: roleDesc(r), col: PROV[bridge.provFor(r)].col, provider: ROUTE[r] })),
+    shortcuts: bridge.commands().filter((c) => c[1]).map((c) => ({ label: c[0], key: c[1] })),
+  });
+  if (!bridge.isDesktop()) return;
+  // ADR-0017 D3: a pasta dos projectos do Co-Dev; ADR-0010 A2: o interruptor «Agentes da tua conta (experimental)»
+  codevEngine.projectsHome(host.querySelector<HTMLElement>('.cdv-projects-home-host')!);
+  codevEngine.acpSettings(host.querySelector<HTMLElement>('.cdv-acp-engine-host')!);
+  // ADR-0010 C1: cada agente ACP — estado, instalar, entrar, testar, o modelo (features/agents); o host é só dele
+  services.agents?.config(host.querySelector<HTMLElement>('.cdv-agents-config-host')!);
 };
 export const renderManagerPage = (_t: unknown, host: HTMLElement): void => {
   const PROV = bridge.providers(); const usage = bridge.usage();
@@ -397,7 +411,8 @@ const ACTIONS: ActionTable = {
   "go-pane": { on: "click", run: (e) => bridge.goToPane(e.on) },
   palette: { on: "click", run: (e) => bridge.palette(e.on) },
   "open-manager": { on: "click", run: () => openManager() },
-  "open-settings": { on: "click", run: () => openSettings() },
+  "open-settings": { on: "click", run: (e) => openSettings(e.on) },
+  "set-cat": { on: "click", run: (e) => { settingsOpen = settingsCat(e.on); showSettingsCat(e.el.closest<HTMLElement>(".set")!, settingsOpen); } },
   "open-analysis": { on: "click", run: () => openAnalysis() },
   "assistant-dock": { on: "click", run: () => assistantDock() },
   "open-team": { on: "click", run: () => bridge.openTeam() },
@@ -459,6 +474,7 @@ const ACTIONS: ActionTable = {
       if (h) void codevAsk({ intent: 'explain', text: 'Explica esta alteração proposta: o que muda e porquê.', context: [hunkContext(h.path, h.anchor, h.old, h.text)], send: true });
     },
   },
+  "set-find": { on: "input", run: (e) => filterShortcuts(e.el.closest<HTMLElement>(".set-cat")!, e.value) },
   /* change — espelha os antigos onchange */
   "set-prov-model": {
     on: "change",
@@ -515,7 +531,7 @@ const composerHost: ComposerHost = {
   speech: () => bridge.speechRecognition() as (new () => SpeechLike) | null,
   pickPersona: () => bridge.pickPersona(),
   refreshPersona: () => bridge.refreshPersona(),
-  openModelSettings: () => openSettings(),
+  openModelSettings: () => openSettings('models'),
   switchProvider: () => pickModel(),
   dictation: () => dictationGateway,
   dictationLang: () => parseDictationLang(bridge.dictationLang()),
@@ -538,7 +554,7 @@ mountComposer(composerHost);
    do `mountComposer` acima: o compositor monta com eles ainda por definir, como antes (o app.ts avaliava no
    fim); o agentStore adopta os objectos ao publicá-los. O MODE/ACTIVE/THRESH/CTX_ON nascem no agentStore
    com os mesmos valores que o app.ts lhes voltava a atribuir. Seguem o STOP/SAFE/DANGER, o provFor/who, o
-   provState com a porta desktop e o VIEW.settings composto (página + secção Language do i18n + porta). */
+   provState com a porta desktop e o VIEW.settings com a porta. */
 const CW = window as unknown as { connected: () => string[]; LOCALE: string; SAMPLE: unknown };
 const PROV: Record<string, { name: string; vendor: string; model: string; ep: string; on: boolean; local?: boolean; col: string }>={
   claude:{name:'Claude',vendor:'Anthropic',model:'claude-opus-5-5',ep:'https://api.anthropic.com',on:true,col:'var(--accent-hover)'},
@@ -558,8 +574,7 @@ export const provFor=(r: string): string=>PROV[ROUTE[r]].on?ROUTE[r]:(CW.connect
 export const who=(r: string): string=>`${ROLE[r].split(' ')[0].toLowerCase()} · ${PROV[provFor(r)].name.toLowerCase()}`;
 const provStateBase=(k: string): string=>k==='claude'?(CW.SAMPLE?'ao vivo':'ao vivo indisponível aqui'):PROV[k].local?'local · simulado':'simulado';
 export const provState=(k: string): string=>{const d=desktopPorts.codev;return d&&d.provState?d.provState(k,provStateBase):provStateBase(k);};
-const settingsWithLanguage=(t: unknown,host: HTMLElement)=>{renderSettingsPage(t,host);host.querySelector('.sub')!.insertAdjacentHTML('afterend',`<h2>Language</h2><div class="pgrid">${services.i18n!.LOCALES.map(l=>`<button class="pcard${CW.LOCALE===l[0]?' sel':''}" data-action="codev:setLocale" data-on="${esc(l[0])}"><div class="ph notr">${l[1]}${CW.LOCALE===l[0]?'<span class="tag acc">✓</span>':''}</div><div class="pd">${l[2]}</div></button>`).join('')}</div>`);};
-VIEW.settings=(t,host)=>{const d=desktopPorts.codev;if(d&&d.settings)d.settings(t,host,settingsWithLanguage);else settingsWithLanguage(t,host);};
+VIEW.settings=(t,host)=>{const d=desktopPorts.codev;if(d&&d.settings)d.settings(t,host,renderSettingsPage);else renderSettingsPage(t,host);};
 /* o que a ponte do Co-Dev e a conta lêem (ADR-0004, U7h): avaliam antes deste módulo, por isso usam o registo */
 services.codev = { STOP, SAFE, DANGER, provFor, who, openSettings, MODES, ROUTE, provState, agCtl, openManager };
 /* a barra lateral «Sessions» (features/sessions): as conversas abertas com o que o mapa de agentes sabe delas

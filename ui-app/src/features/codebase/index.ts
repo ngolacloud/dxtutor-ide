@@ -3,6 +3,7 @@
    (infrastructure/tauri.ts), ao terminal/editor (infrastructure/legacy-bridge.ts) e ao Co-Dev. Sem `window`. */
 
 import { VIEW } from "../../app/store/registry";
+import { tabHostLive } from "../../app/tab-host";
 import { codevAsk } from "../../app/codev-ask";
 import { translator } from "../../app/i18n";
 import { isDesktop } from "../../platform/tauri/core";
@@ -28,7 +29,7 @@ const RENDER: Record<string, () => string> = {
   "codebase-deps": () => renderDeps(t, codebase.state(), codevAsk.available(), desktop()),
   "codebase-map": () => renderMap(t, codebase.state(), codevAsk.available(), desktop()),
 };
-const paint = (kind: string): void => { const h = hosts[kind]; if (h && h.isConnected) h.innerHTML = RENDER[kind](); };
+const paint = (kind: string): void => { const h = hosts[kind]; if (tabHostLive(h, kind)) h.innerHTML = RENDER[kind](); };
 VIEW["codebase-deps"] = (_t, h) => { hosts["codebase-deps"] = h; h.innerHTML = RENDER["codebase-deps"](); if (desktop() && !codebase.state().deps) void codebase.loadDeps(false); };
 VIEW["codebase-map"] = (_t, h) => { hosts["codebase-map"] = h; h.innerHTML = RENDER["codebase-map"](); if (desktop() && !codebase.state().map) void codebase.loadMap(); };
 codebase.subscribe(() => Object.keys(RENDER).forEach(paint));

@@ -24,7 +24,7 @@
 //!   a git repository, ignored files, and a command that runs before dxtutor hears of it — the UI says so. The
 //!   command itself still runs outside dxtutor's sandbox, as the vendor's program with the person's credentials.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -40,6 +40,7 @@ use tutor_agent::agent::{AgentEvent, Decision, DeniedBy};
 use tutor_agent::bash_review::{self, Before, Kept};
 
 use crate::acp_audit::{Answered, Decided, DecisionLog, Reviewed};
+use crate::acp_turn::Turns;
 use crate::codev_agent::HunkVerdict;
 
 /// Where a run's events go (the app emits them on `acp://event`; the tests collect them).
@@ -85,6 +86,8 @@ pub struct Wires {
     /// ADR-0010 G2c: the run only reads (the independent reviewer) — every write and every permission is refused
     /// by the host itself, audited, without asking anyone
     pub read_only: bool,
+    /// ADR-0010 C1: what the person chose for this agent (its model…), applied to the new session
+    pub options: BTreeMap<String, String>,
 }
 
 impl Wires {
@@ -99,6 +102,7 @@ impl Wires {
             worktree: None,
             on_close: None,
             read_only: false,
+            options: BTreeMap::new(),
         }
     }
 }
@@ -143,6 +147,8 @@ pub struct RunHost {
     notes: Mutex<Vec<String>>,
     /// «this folder's shell writes cannot be reviewed» was said
     unreviewable: AtomicBool,
+    /// what each turn changed (ADR-0010 A2e)
+    turns: Turns,
 }
 
 impl RunHost {
@@ -169,6 +175,7 @@ impl RunHost {
             shells: Mutex::new(HashMap::new()),
             notes: Mutex::new(vec![]),
             unreviewable: AtomicBool::new(false),
+            turns: Turns::new(run, root),
         }
     }
 
@@ -813,6 +820,15 @@ pub struct Started {
     pub root: String,
     /// the agent's own name and version, when it says
     pub agent_info: Option<Value>,
+    /// the person's choices for this agent that it did not take
+    pub options_refused: Vec<RefusedOption>,
+}
+
+/// A choice of the person ([`Wires::options`]) the agent did not take, and why.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RefusedOption {
+    pub option: String,
+    pub why: String,
 }
 
 /// The exact command line of the agent's ACP entry point (as the approval shows it).
@@ -850,6 +866,7 @@ pub fn start_with(
         .map_err(|e| format!("{}: {e}", root.display()))?;
     let id = format!("acp-{}", NEXT.fetch_add(1, Ordering::Relaxed) + 1);
     let (worktree, on_close) = (wires.worktree.clone(), wires.on_close.clone());
+    let options = wires.options.clone();
     let host = Arc::new(RunHost::new(&id, label, &root, wires));
     let client = Client::spawn(cmd, host.clone())?;
     let init = client
@@ -857,10 +874,16 @@ pub fn start_with(
         .inspect_err(|_| client.kill())
         .map_err(|e| auth_refusal(agent, label, &[], e))?;
     let methods = tutor_agent::acp::auth_methods(&init);
-    let session = client
-        .new_session_meta(&root, &mcp, session_meta(agent).as_ref())
+    let (session, opened) = client
+        .open_session(&root, &mcp, session_meta(agent).as_ref())
         .inspect_err(|_| client.kill())
         .map_err(|e| auth_refusal(agent, label, &methods, e))?;
+    // a choice the agent no longer takes never stops the session: the person is told, and it runs with its own
+    let options_refused = client
+        .set_options(&session, &opened, &options)
+        .into_iter()
+        .map(|(option, why)| RefusedOption { option, why })
+        .collect();
     let run = Arc::new(Run {
         session,
         host,
@@ -879,6 +902,7 @@ pub fn start_with(
         command: shown,
         root: root.display().to_string(),
         agent_info: init.get("agentInfo").cloned(),
+        options_refused,
     })
 }
 
@@ -925,14 +949,18 @@ pub fn start(
         worktree: worktree.map(Path::to_path_buf),
         on_close,
         read_only: false,
+        options: crate::agents_setup::chosen(agent),
     };
     start_with(agent, label, at, cmd, shown, wires, mcp)
 }
 
 /// The catalogue's ACP entry point of `agent`, to run in `at` with the login shell's environment: the command, the
 /// line the approval shows, and the agent's label.
-fn entry_point(agent: &str, at: &Path) -> Result<(Command, String, &'static str), String> {
-    let env = crate::shellenv::get();
+pub(crate) fn entry_point(
+    agent: &str,
+    at: &Path,
+) -> Result<(Command, String, &'static str), String> {
+    let env = crate::agents::env();
     let path = env.get("PATH").cloned().unwrap_or_default();
     let (program, args, shown) = command_line(agent, &path)?;
     let label = crate::agents::spec(agent)?.label;
@@ -946,11 +974,7 @@ fn entry_point(agent: &str, at: &Path) -> Result<(Command, String, &'static str)
 
 /// ADR-0010 G2c: the line the approval of a review shows for the reviewer on `agent` (its exact entry point).
 pub fn reviewer_line(agent: &str) -> Result<String, String> {
-    let path = crate::shellenv::get()
-        .get("PATH")
-        .cloned()
-        .unwrap_or_default();
-    Ok(command_line(agent, &path)?.2)
+    Ok(command_line(agent, &crate::agents::search_path())?.2)
 }
 
 /// ADR-0010 G2c: starts `agent` as the independent reviewer in `dir` (the candidate's temporary worktree): it only
@@ -976,6 +1000,7 @@ pub fn start_reviewer(
         worktree: None,
         on_close: None,
         read_only: true,
+        options: crate::agents_setup::chosen(agent),
     };
     start_with(agent, label, dir, cmd, line, wires, vec![])
 }
@@ -998,9 +1023,35 @@ pub fn prompt(run: &str, text: &str) -> Result<String, String> {
     } else {
         format!("{}\n\n{text}", notes.join("\n\n"))
     };
-    r.client
-        .prompt(&r.session, &text)
-        .map_err(|e| auth_refusal(&r.agent, &r.label, &r.methods, e))
+    // A2e: the files before and after the turn, whatever its end (a run that only reads changes nothing)
+    let begun = if r.host.read_only {
+        None
+    } else {
+        r.host.turns.begin()
+    };
+    let out = r.client.prompt(&r.session, &text);
+    r.host.turns.end(begun);
+    out.map_err(|e| auth_refusal(&r.agent, &r.label, &r.methods, e))
+}
+
+/// ADR-0010 A2e: what the turn that just ended changed (given once).
+pub fn turn_diff(run: &str) -> crate::acp_turn::Ended {
+    get(run)?.host.turns.take()
+}
+
+/// ADR-0010 A2e: one file of a turn's diff.
+pub fn turn_file(
+    run: &str,
+    turn: u32,
+    tree: &str,
+    path: &str,
+) -> Result<tutor_agent::checkpoint::FileDiff, String> {
+    // the pane keeps the line of a conversation that was closed
+    get(run)
+        .map_err(|_| "this conversation has ended and its diffs with it: see Source Control")?
+        .host
+        .turns
+        .file(turn, tree, path)
 }
 
 pub fn cancel(run: &str) -> Result<(), String> {
@@ -2075,6 +2126,10 @@ for line in sys.stdin:
         if let Some(r) = reason {
             assert!(r.contains(why), "{r}");
         }
+        // A2e: the turn's diff is what stayed on the disk — never a block the person refused
+        for f in turn_diff(&started.run).unwrap().map_or(vec![], |d| d.files) {
+            assert!(race || accept(&f.path), "refused, and in the diff: {f:?}");
+        }
         // the next prompt carries what dxtutor did, before the person's words
         let echoed = Arc::new(Mutex::new(String::new()));
         let run = started.run.clone();
@@ -2276,6 +2331,117 @@ for line in sys.stdin:
             "{seen:?}"
         );
         assert_eq!(echoed, "and now?");
+    }
+
+    /// ADR-0010 A2e: a fake agent whose turns end each in its way: the 1st writes two files itself (no call the host
+    /// hears of), the 2nd nothing, the 3rd writes and is cancelled, the 4th writes and fails.
+    const TURNS: &str = r#"
+import json, sys
+def send(m):
+    sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+turn = 0
+for line in sys.stdin:
+    m = json.loads(line)
+    meth, p = m.get("method"), m.get("params", {})
+    if meth == "initialize":
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1}})
+    elif meth == "session/new":
+        cwd = p["cwd"]
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": "s1"}})
+    elif meth == "session/prompt":
+        turn += 1
+        if turn == 1:
+            open(cwd + "/greet.txt", "w").write("hello\nthere\nworld\n")
+            open(cwd + "/new.txt", "w").write("new\n")
+        elif turn > 2:
+            open(cwd + "/greet.txt", "w").write("turn %d\n" % turn)
+        if turn == 4:
+            send({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32603, "message": "boom"}})
+        else:
+            send({"jsonrpc": "2.0", "id": m["id"], "result": {"stopReason": "cancelled" if turn == 3 else "end_turn"}})
+"#;
+
+    #[test]
+    fn a_turns_diff_is_what_changed_from_its_start_to_its_end_whatever_the_end() {
+        if Command::new("python3").arg("-V").output().is_err()
+            || Command::new("git").arg("--version").output().is_err()
+        {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("greet.txt"), "hello\nworld\n").unwrap();
+        let start = |read_only: bool| {
+            let mut cmd = Command::new("python3");
+            cmd.arg("-c").arg(TURNS).current_dir(dir.path());
+            let mut w = wires(Arc::new(|_| {})).0;
+            w.read_only = read_only;
+            start_with(
+                "gemini-cli",
+                "Fake",
+                dir.path(),
+                cmd,
+                "fake".into(),
+                w,
+                vec![],
+            )
+            .unwrap()
+            .run
+        };
+        // without git there is nothing to show, and it is not an error
+        let run = start(false);
+        prompt(&run, "one").unwrap();
+        assert_eq!(turn_diff(&run).unwrap(), None);
+        assert!(turn_file(&run, 1, &"a".repeat(40), "greet.txt").is_err());
+        stop(&run).unwrap();
+
+        std::fs::write(dir.path().join("greet.txt"), "hello\nworld\n").unwrap();
+        std::fs::remove_file(dir.path().join("new.txt")).unwrap();
+        assert!(Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(dir.path())
+            .status()
+            .unwrap()
+            .success());
+        let run = start(false);
+        assert_eq!(prompt(&run, "one").unwrap(), "end_turn");
+        let first = turn_diff(&run).unwrap().unwrap();
+        let files: Vec<_> = first
+            .files
+            .iter()
+            .map(|f| (f.path.as_str(), f.status.as_str(), f.added, f.removed))
+            .collect();
+        assert_eq!(
+            files,
+            [
+                ("greet.txt", "M", Some(1), Some(0)),
+                ("new.txt", "A", Some(1), Some(0))
+            ]
+        );
+        // given once
+        assert_eq!(turn_diff(&run).unwrap(), None);
+        // a turn that changes nothing has none (the files of the one before are not its)
+        prompt(&run, "two").unwrap();
+        assert_eq!(turn_diff(&run).unwrap(), None);
+        // cancelled or failed, what it left on the disk is said
+        assert_eq!(prompt(&run, "three").unwrap(), "cancelled");
+        assert_eq!(turn_diff(&run).unwrap().unwrap().files[0].path, "greet.txt");
+        assert!(prompt(&run, "four").is_err());
+        assert_eq!(turn_diff(&run).unwrap().unwrap().checkpoint, 4);
+        // the first turn's file stays the first turn's
+        let f = turn_file(&run, first.checkpoint, &first.tree, "greet.txt").unwrap();
+        assert_eq!(f.before.as_deref(), Some("hello\nworld\n"));
+        assert_eq!(f.after.as_deref(), Some("hello\nthere\nworld\n"));
+        assert!(turn_file(&run, first.checkpoint, &first.tree, "../x").is_err());
+        stop(&run).unwrap();
+        assert!(turn_diff(&run).is_err());
+        let gone = turn_file(&run, first.checkpoint, &first.tree, "greet.txt").unwrap_err();
+        assert!(gone.contains("has ended"), "{gone}");
+
+        // the independent reviewer only reads: its turns are not compared
+        let run = start(true);
+        prompt(&run, "one").unwrap();
+        assert_eq!(turn_diff(&run).unwrap(), None);
+        stop(&run).unwrap();
     }
 
     #[test]

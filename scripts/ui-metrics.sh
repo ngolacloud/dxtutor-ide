@@ -83,7 +83,9 @@ facade_writes() {
 # U7p13 (2026-12-16): a equipa do harness (`AGENTS`) saiu (123 → 122).
 # C1 do ADR-0011 (2026-12-16): a medida no develop 94507284 já dava 120 com o baseline em 122; o baseline acompanha-a.
 # U7p14 (2026-12-21): o editor e o prompt do terminal pelo registo, e cinco nomes sem leitor, saíram (120 → 109).
-metric "globais publicadas no window (U3/U4/U7)" 81 0 \
+# U7p20 (2026-12-22): o `log` do canal Output saiu (81 → 80) e o `features/shell.ts` deixou de publicar.
+# U7p16b (2026-12-22): o `commit`, o `checkout`, o `gfStart`, o `gfFinish`, o `stOf` e o `openGraph` do scm saíram (80 → 74).
+metric "globais publicadas no window (U3/U4/U7)" 74 0 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)

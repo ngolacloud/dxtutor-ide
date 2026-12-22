@@ -242,7 +242,9 @@ portanto é a abertura e não o `busy_timeout` de 5 s a esgotar-se. A carga só 
 
 **Corrigido em parte** no #418: a recusa imediata (≤ 1 ms) e as migrações repetidas acabaram, e o passo `board` passou a
 falhar quando o quadro não fica gravado. Com a máquina muito carregada (carga 38, disco saturado) o passo `project` ainda
-falhou uma vez em três corridas simultâneas: é a fatia B8 do ADR-0012, ainda sem causa provada.
+falhou uma vez em três corridas simultâneas. **O resto era a B8 do ADR-0012:** aí sim, os 5 s esgotavam-se, porque o
+SQLite faz `fsync` com a base trancada ao passar a WAL e ao fechar a última ligação. Provou-se sem saturar a máquina, com
+um VFS de teste cujo `xSync` dorme (`crates/tutor-board/tests/first_open_slow_disk.rs`); a abertura espera agora 60 s.
 
 **Regra:** um FAIL de base de dados no auto-teste prova-se antes de se chamar regressão: olha-se a carga
 (`/proc/loadavg`) e os processos (`pgrep -a -f 'dxtutor-ide|Xvfb|cargo'`), corre-se o passo sozinho, o par outra
@@ -373,3 +375,20 @@ a app saía logo ao arrancar («a webview with label `main` already exists»), e
 
 **Verifica-se:** `cargo test -p dxtutor-ide --test window_config` (cada config deixa a janela `main` ao `setup` e tem
 todos os campos da base); o passo `open` do auto-teste no macOS.
+
+## L28 — O `#ebody` nunca sai do documento: `isConnected` não diz se o separador está à vista
+
+**Aconteceu:** em 2026-12-22 os passos `debug`, `debugR23` e `extensions` falhavam na corrida longa do auto-teste
+(`null is not an object (evaluating 't.querySelectorAll')`) e passavam sozinhos. O `show` desenha todos os separadores
+no mesmo `#ebody`; doze vistas (o grafo, as boas-vindas, o Project, o Ops, o Vault…) guardavam-no e, quando uma leitura
+chegava ou o projecto mudava, pintavam-no se `host.isConnected` — sempre verdade. Com um ficheiro aberto entretanto,
+a vista escrevia por cima do editor: o separador dizia «ficheiro» sem editor, e a pintura seguinte rebentava. Medido:
+era a página de boas-vindas, no passo `board`, pelo `dx:workspace` que o #455 lhe tinha ligado. Não era
+só do auto-teste: quem abria um ficheiro depois do Commit Graph perdia o editor à primeira mudança no projecto.
+
+**Regra:** uma vista que pinta o seu separador mais tarde pergunta ao `tabHostLive(host, kind, id?)`
+(`app/tab-host.ts`), nunca ao `host.isConnected`. O `paintEdFull` não faz nada sem o editor no ecrã (um diff também tem
+`path`).
+
+**Verifica-se:** `ui-app/tests/tab-host.test.ts`; e o auto-teste, depois de cada passo, regista um erro no passo que
+deixou um separador de ficheiro sem editor — o culpado, não o passo seguinte que tropeça nele.

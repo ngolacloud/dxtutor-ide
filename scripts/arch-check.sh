@@ -41,7 +41,7 @@ strip_comments() {
 }
 
 # Baseline esperada (Etapa 0 — MIGRATION §2/§3). Actualizar DELIBERADAMENTE.
-EXPECT_TOTAL=427
+EXPECT_TOTAL=436
 # @ts-nocheck: contamos a DIRECTIVA real (linha-comentário `// @ts-nocheck`), não
 # a palavra por substring (A6 antigo contava 24 com `grep -rl`, inflado por 13
 # ficheiros que só a mencionam em prosa/JSDoc). Baseline = 0 desde a U4j5b do ADR-0004
@@ -219,9 +219,14 @@ EXPECT_TSNOCHECK=0
 # ADR-0017 D1 (o Co-Dev abre a pasta do projecto): commands/scaffold.rs ganha codev_project_home e codev_project_create (3→5): 415 + 2 = 417.
 # ADR-0017 D2 (o fluxo automático): commands/scaffold.rs ganha codev_project_intent (5→6): 417 + 1 = 418.
 # ADR-0015 (blue-green): commands/deploy_green.rs (novo) com deploy_green_plan/_start/_status/_switch/_back/_finish/_discard: 418 + 7 = 425.
+# ADR-0010 A2e (o diff do turno de um agente da conta): commands/agents.rs ganha agents_acp_turn_diff e agents_acp_turn_file (12→14): 425 + 2 = 427.
+# ADR-0010 C1 (os agentes ACP nas Definições): commands/agents.rs ganha agents_install, agents_check, agents_acp_test e
+# agents_options_save: 427 + 4 = 431.
+# ADR-0010 C3 (um agente ACP da própria pessoa): commands/agents.rs ganha agents_own_save e agents_own_remove (18→20): 431 + 2 = 433.
+# ADR-0020 L1 (o Co-Dev conduz o F5): commands/codev_agent.rs ganha codev_agent_debug_reply (29→30): 433 + 1 = 434.
 # As actualizações do próprio IDE (tauri-plugin-updater): commands/update.rs (novo) com app_update_check e
-# app_update_install: 425 + 2 = 427.
-declare -A EXPECT_PER_FILE=( [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=10 [commands/tests.rs]=8 [commands/git.rs]=53 [commands/codev.rs]=5 [commands/codev_agent.rs]=29 [commands/codev_worktree.rs]=9 [commands/agents.rs]=12 [commands/codev_review.rs]=7 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=36 [commands/hood.rs]=3 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=6 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/deploy_green.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [commands/update.rs]=2 [board.rs]=26 )
+# app_update_install: 434 + 2 = 436.
+declare -A EXPECT_PER_FILE=( [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=10 [commands/tests.rs]=8 [commands/git.rs]=53 [commands/codev.rs]=5 [commands/codev_agent.rs]=30 [commands/codev_worktree.rs]=9 [commands/agents.rs]=20 [commands/codev_review.rs]=7 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=36 [commands/hood.rs]=3 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=6 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/deploy_green.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=26 [commands/update.rs]=2 )
 
 echo "== A1 · comandos registados em generate_handler! =="
 # Extrai o bloco generate_handler!, remove comentários //, apanha os identificadores
@@ -404,7 +409,7 @@ A9_ALLOW="
   features/codev/infrastructure/legacy-bridge.ts features/debug/infrastructure/legacy-bridge.ts
   features/i18n.ts features/infra.ts
   features/panel/index.ts features/scm.ts
-  features/scm/infrastructure/legacy-bridge.ts features/shell.ts features/studio.ts
+  features/scm/infrastructure/legacy-bridge.ts features/studio.ts
   features/tabs.ts features/terminal.ts
   features/testing/infrastructure/legacy-bridge.ts features/visualizer.ts
   features/visualizer/infrastructure/legacy-bridge.ts features/workspace.ts pair.ts

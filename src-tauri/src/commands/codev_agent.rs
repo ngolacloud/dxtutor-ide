@@ -109,6 +109,19 @@ pub async fn codev_agent_start(
                 session_id.clone(),
             )) as std::sync::Arc<dyn tutor_agent::tool::Tool>
         });
+    // ADR-0020 L1: the `debugger` tool asks this window to act on its debugging session (`codev-agent://debug`):
+    // the Run and Debug engine does it, the person sees it, and the state comes back (`codev_agent_debug_reply`)
+    let live_debug: Option<std::sync::Arc<dyn tutor_agent::tool::Tool>> = {
+        let em = app.clone();
+        Some(
+            std::sync::Arc::new(crate::live_debug_tool::LiveDebugTool::new(
+                std::sync::Arc::new(move |v| {
+                    let _ = em.emit("codev-agent://debug", v);
+                }),
+                session_id.clone(),
+            )) as std::sync::Arc<dyn tutor_agent::tool::Tool>,
+        )
+    };
     // H7: an MCP server may ask the person for values in the middle of a call: the form is shown in this window
     let em = app.clone();
     let elicitor = crate::codev_elicit::elicitor(
@@ -217,6 +230,7 @@ pub async fn codev_agent_start(
         // H7: the person's switch (kept only with the Claude provider; saved with the session)
         web_search: web_search.unwrap_or(false),
         preview,
+        live_debug,
         // H8: every new session of the desktop app can drive a browser on localhost (on every system)
         browser: true,
         elicitor: Some(elicitor),
@@ -333,6 +347,18 @@ pub async fn codev_agent_preview_reply(
             error,
         },
     )
+}
+
+/// ADR-0020 L1: the window answers the `debugger` tool's request `request` — the debugging session's state after
+/// the action (`state`), and why the action failed (`error`). `false` when nothing waits for it any more (answered,
+/// timed out, cancelled).
+#[tauri::command]
+pub async fn codev_agent_debug_reply(
+    request: String,
+    state: Option<serde_json::Value>,
+    error: Option<String>,
+) -> bool {
+    crate::live_debug_tool::reply(&request, crate::live_debug_tool::Reply { state, error })
 }
 
 /// H7: the person answers the form an MCP server opened (`request`): `accept` with `content`, `decline` or `cancel`.

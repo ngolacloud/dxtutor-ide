@@ -26,7 +26,7 @@ use crate::runner::{
     PROBE_LIMITS, PROBE_TIMEOUT,
 };
 #[cfg(unix)]
-use crate::runner::{install_hardening, read_lossy, POLL_INTERVAL};
+use crate::runner::{install_hardening, over_memory, over_memory_note, read_lossy, POLL_INTERVAL};
 
 /// Número de linhas a que truncamos cada representação do pipeline (IR/asm).
 const PIPELINE_MAX_LINES: usize = 600;
@@ -75,7 +75,7 @@ pub struct Telemetry {
     pub cpu_user_ms: f64,
     /// CPU em modo sistema/kernel (`rusage.ru_stime`), em ms.
     pub cpu_sys_ms: f64,
-    /// Pico de memória residente (`rusage.ru_maxrss`). No Linux já vem em KB.
+    /// Pico de memória residente (`rusage.ru_maxrss`), em KB em todos os sistemas.
     pub peak_rss_kb: u64,
     /// Blocos de entrada lidos do dispositivo (`rusage.ru_inblock`).
     pub io_read_blocks: u64,
@@ -211,6 +211,16 @@ impl MeasuredOutcome {
     }
 }
 
+/// `ru_maxrss` em KB: o Linux já o dá em kilobytes, o macOS em bytes.
+#[cfg(unix)]
+fn peak_kb(maxrss: u64) -> u64 {
+    if cfg!(target_os = "macos") {
+        maxrss / 1024
+    } else {
+        maxrss
+    }
+}
+
 /// Converte uma `timeval` do kernel em milissegundos.
 #[cfg(unix)]
 fn timeval_ms(tv: libc::timeval) -> f64 {
@@ -276,6 +286,7 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
         });
     }
 
+    let mut note = String::new();
     let timed_out = loop {
         let ret = unsafe {
             libc::wait4(
@@ -308,6 +319,14 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
             }
             break true;
         }
+        // O tecto de memória no macOS, onde o `RLIMIT_AS` não existe. O ciclo reapa-o a seguir, morto
+        // pelo sinal.
+        if note.is_empty() && over_memory(pid, &PROBE_LIMITS) {
+            unsafe {
+                libc::killpg(pid, libc::SIGKILL);
+            }
+            note = over_memory_note(&PROBE_LIMITS);
+        }
         // Amostra enquanto o processo vive (melhor-esforço: se `statm` já sumiu
         // porque o processo saiu entre o wait4 e a leitura, simplesmente ignora).
         if samples.len() < MAX_MEM_SAMPLES {
@@ -329,8 +348,7 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
         exit_code_from_status(status_raw)
     };
 
-    // No Linux, `ru_maxrss` já está em kilobytes.
-    let peak_rss_kb = rusage.ru_maxrss.max(0) as u64;
+    let peak_rss_kb = peak_kb(rusage.ru_maxrss.max(0) as u64);
     let wall_ms = wall.as_secs_f64() * 1000.0;
 
     // Garante que a série nunca fica a zero pontos para um processo legítimo: fecha
@@ -361,7 +379,7 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
             PROBE_TIMEOUT.as_secs()
         )
     } else {
-        read_lossy(&err_path)
+        read_lossy(&err_path) + &note
     };
 
     Ok(MeasuredOutcome {
@@ -622,6 +640,32 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A execução medida tem o seu próprio ciclo de espera: o tecto de memória vale lá também.
+    #[test]
+    fn a_execucao_medida_contem_uma_bomba_de_memoria() {
+        let (run, tel) = run_rust_snippet_measured(
+            "fn main() {\n    let n = std::hint::black_box(8usize << 30);\n    let mut v: Vec<u8> = Vec::with_capacity(n);\n    v.resize(n, 1u8);\n    std::hint::black_box(v[n - 1]);\n}\n",
+        )
+        .expect("o sandbox devia arrancar");
+        assert!(!run.ok && tel.exit_code != 0, "{run:?} {tel:?}");
+        #[cfg(target_os = "macos")]
+        assert!(
+            run.stderr.contains("limite de memória (1024 MiB)"),
+            "{}",
+            run.stderr
+        );
+    }
+
+    /// O pico deste mesmo processo, pela mesma chamada: alguns MB. Em bytes (macOS) sem a conversão, seriam GB.
+    #[cfg(unix)]
+    #[test]
+    fn the_peak_memory_is_in_kilobytes_on_every_system() {
+        let mut u: libc::rusage = unsafe { std::mem::zeroed() };
+        assert_eq!(unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) }, 0);
+        let kb = peak_kb(u.ru_maxrss.max(0) as u64);
+        assert!((512..1024 * 1024).contains(&kb), "{kb} KB");
+    }
 
     #[test]
     #[ignore = "compila e corre um cargo/rustc aninhado; lento"]

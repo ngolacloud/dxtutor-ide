@@ -12,8 +12,10 @@
 
 mod acp_audit;
 mod acp_host;
+mod acp_turn;
 pub mod agent;
 mod agents;
+mod agents_setup;
 pub mod arch_rules;
 pub mod assistant;
 pub mod backlog;
@@ -46,6 +48,7 @@ pub mod headless;
 pub mod ide_tool;
 mod keys;
 mod learn_complete;
+mod live_debug_tool;
 mod llm;
 mod llm_policy;
 mod lsp;
@@ -84,8 +87,10 @@ use commands::agent::{
 };
 use commands::agents::{
     agents_acp_cancel, agents_acp_permission, agents_acp_prompt, agents_acp_review,
-    agents_acp_start, agents_acp_stop, agents_detect, agents_spawn, agents_worktree_create,
-    agents_worktree_plan, agents_worktree_remove, agents_worktrees,
+    agents_acp_start, agents_acp_stop, agents_acp_test, agents_acp_turn_diff, agents_acp_turn_file,
+    agents_check, agents_detect, agents_install, agents_options_save, agents_own_remove,
+    agents_own_save, agents_spawn, agents_worktree_create, agents_worktree_plan,
+    agents_worktree_remove, agents_worktrees,
 };
 use commands::assistant::{
     assistant_cancel, assistant_chat, assistant_chat_stream, assistant_models, get_diagnostics,
@@ -102,13 +107,13 @@ use commands::codev::{
 };
 use commands::codev_agent::{
     codev_agent_approve, codev_agent_cancel, codev_agent_checkpoints, codev_agent_close,
-    codev_agent_elicit_reply, codev_agent_extensions, codev_agent_history, codev_agent_interject,
-    codev_agent_live, codev_agent_override, codev_agent_permissions, codev_agent_preview_reply,
-    codev_agent_review, codev_agent_rewind, codev_agent_save_permissions, codev_agent_send,
-    codev_agent_sessions, codev_agent_set_mode, codev_agent_set_plan, codev_agent_start,
-    codev_agent_trust, codev_agent_turn_file, codev_mcp_approve_tool, codev_mcp_sign_in,
-    codev_mcp_sign_out, codev_plugin_fetch, codev_plugin_install, codev_plugin_remove,
-    codev_plugins,
+    codev_agent_debug_reply, codev_agent_elicit_reply, codev_agent_extensions, codev_agent_history,
+    codev_agent_interject, codev_agent_live, codev_agent_override, codev_agent_permissions,
+    codev_agent_preview_reply, codev_agent_review, codev_agent_rewind,
+    codev_agent_save_permissions, codev_agent_send, codev_agent_sessions, codev_agent_set_mode,
+    codev_agent_set_plan, codev_agent_start, codev_agent_trust, codev_agent_turn_file,
+    codev_mcp_approve_tool, codev_mcp_sign_in, codev_mcp_sign_out, codev_plugin_fetch,
+    codev_plugin_install, codev_plugin_remove, codev_plugins,
 };
 use commands::codev_autonomy::{
     codev_autonomy_grant, codev_autonomy_pause, codev_autonomy_revoke, codev_autonomy_state,
@@ -312,7 +317,8 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
 
 pub fn run() {
     // Default the desktop to running student/user code inside Delonix containers
-    // (real isolation + package caches). The user can switch at runtime via
+    // (real isolation + package caches); `settle_default_engine` (in `setup`) moves this to Docker or Podman when
+    // Delonix is not installed. The user can switch at runtime via
     // `set_sandbox_engine`. The env var still wins if it was set explicitly first:
     // only default to Delonix when nothing was requested through the environment.
     if std::env::var(tutor_eval::container::ENGINE_ENV).is_err() {
@@ -348,6 +354,10 @@ pub fn run() {
             };
             grants::grant_command_line(&grants);
             _app.manage(grants);
+            // ADR-0010 C1: what the person chose for each agent of their account
+            if let Ok(dir) = crate::config_dir(_app) {
+                agents_setup::set_store(dir.join("acp-agents.json"));
+            }
             // the login shell's environment (`bash -ilc env`, nvm and all: 0.4 s on an idle machine, seconds under
             // load) is resolved once, by whoever asks first — warm it here, off the UI thread
             std::thread::spawn(|| {
@@ -355,6 +365,10 @@ pub fn run() {
             });
             // the debuggers are looked up in the login shell's PATH (an lldb-dap from swiftly, ~/.local/bin…)
             tutor_eval::dbgtools::set_search_path(lsp::login_path);
+            // without Delonix the code runs in the Docker or Podman this machine has (looked up in that same PATH)
+            std::thread::spawn(|| {
+                let _ = tutor_eval::container::settle_default_engine();
+            });
             // LSP P2: where the user's override file and the approvals live; reload on change
             lsp::init(_app.handle());
             // Learn P3b: practice clusters idle for 20 min (or left by an earlier run) are deleted
@@ -514,6 +528,7 @@ pub fn run() {
             codev_agent_send,
             codev_agent_approve,
             codev_agent_preview_reply,
+            codev_agent_debug_reply,
             codev_agent_elicit_reply,
             codev_agent_review,
             codev_agent_override,
@@ -542,6 +557,12 @@ pub fn run() {
             codev_plugin_remove,
             // Agentes externos (commands/agents.rs)
             agents_detect,
+            agents_install,
+            agents_check,
+            agents_acp_test,
+            agents_options_save,
+            agents_own_save,
+            agents_own_remove,
             agents_spawn,
             agents_worktree_plan,
             agents_worktree_create,
@@ -554,6 +575,8 @@ pub fn run() {
             agents_acp_review,
             agents_acp_permission,
             agents_acp_stop,
+            agents_acp_turn_diff,
+            agents_acp_turn_file,
             // Multi Co-Dev, fase 3 — worktrees e reservas de ficheiros (commands/codev_worktree.rs)
             codev_worktree_plan,
             codev_worktree_create,

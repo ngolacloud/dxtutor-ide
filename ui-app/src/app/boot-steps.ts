@@ -30,7 +30,7 @@ import { syncTree } from "../features/explorer";
 import { setTheme } from "../features/theme";
 import { termClear } from "../features/terminal";
 import { rtConnect, k8sConnect, dxDeploy, dcAttach, drawRemote, promote, openEnvs } from "../features/infra";
-import { gfPrompt } from "../features/scm";
+import { gfPrompt, gfFinish, openGraph } from "../features/scm";
 import { buildMenubar } from "../features/menus";
 import { dbgStep, dbgStepInto, toggleBp, drawDbg } from "../features/debug";
 import { explainCmd, reviewCmd } from "../features/codereview";

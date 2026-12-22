@@ -65,14 +65,14 @@ describe("golden de DOM — Source Control (renderScmPane)", () => {
   });
 
   it("ramo feature/ (próximo passo gitflow = finalizar feature)", () => {
-    w.gfStart("feature", "demo");
+    SCMM.gfStart("feature", "demo");
     expect(w.BRANCH).toBe("feature/demo");
     SCMM.renderScmPane();
     expect(paneGolden()).toMatchSnapshot();
   });
 
   it("ramo main (próximo passo gitflow = só releases/hotfixes)", () => {
-    w.checkout("main");
+    SCMM.checkout("main");
     expect(w.BRANCH).toBe("main");
     SCMM.renderScmPane();
     expect(paneGolden()).toMatchSnapshot();
@@ -107,11 +107,11 @@ describe("caracterização do motor — árvore de trabalho (changes/stOf)", () 
     w.FS["x/mod.ts"] = { content: "b", orig: "a" };
     w.FS["x/novo.ts"] = { content: "c", orig: null };
     w.FS["x/learn/p.ts"] = { content: "d", orig: null }; // guarda /learn/
-    expect(w.stOf("x/limpo.ts")).toBe("");
-    expect(w.stOf("x/mod.ts")).toBe("M");
-    expect(w.stOf("x/novo.ts")).toBe("U");
-    expect(w.stOf("x/learn/p.ts")).toBe("");
-    expect(w.stOf("x/ausente.ts")).toBe("");
+    expect(SCMM.stOf("x/limpo.ts")).toBe("");
+    expect(SCMM.stOf("x/mod.ts")).toBe("M");
+    expect(SCMM.stOf("x/novo.ts")).toBe("U");
+    expect(SCMM.stOf("x/learn/p.ts")).toBe("");
+    expect(SCMM.stOf("x/ausente.ts")).toBe("");
   });
 
   it("changes() só inclui caminhos com estado e exclui /learn/", () => {

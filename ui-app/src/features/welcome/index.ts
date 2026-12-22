@@ -7,6 +7,7 @@
    O Project avalia DEPOIS desta feature (importado pelo boot-steps): lê-se pelo registo `services`, no acto. */
 
 import { openNewProject } from "../newproject/index";
+import { tabHostLive } from "../../app/tab-host";
 import { svg, toast } from "../../core";
 import { VIEW } from "../../app/store/registry";
 import { LS } from "../../app/store/storage";
@@ -58,6 +59,8 @@ export const welcome = makeWelcome({
 const STEP: Record<StepAction, () => void> = {
   themes: () => B.pick(t("themePh"), Object.keys(THEMES).map((n) => ({ l: THEME_LABEL[n] ? tcm(THEME_LABEL[n]) : n, run: () => setTheme(n) }))),
   settings: () => openSettings(),
+  settingsModels: () => openSettings('models'),
+  settingsCodev: () => openSettings('codev'),
   openFolder: () => { void welcome.openFolder(); },
   explorer: () => goPane("explorer"),
   palette: () => B.palette(">"),
@@ -87,7 +90,7 @@ let welcomeHost: HTMLElement | null = null;
 const walkHosts = new Map<string, HTMLElement>();
 
 function paintWelcome(): void {
-  if (!welcomeHost || !welcomeHost.isConnected) return;
+  if (!tabHostLive(welcomeHost, "welcome")) return;
   const all = welcome.recent();
   welcomeHost.innerHTML = renderWelcome(t, svg, {
     desktop: welcome.desktop(), cloning: welcome.cloning(), tagline: tagline("youDecideTheAssistants"),
@@ -97,7 +100,7 @@ function paintWelcome(): void {
 function paintWalk(id: string): void {
   const h = walkHosts.get(id), w = walkthrough(id);
   if (!h || !w) return;
-  if (!h.isConnected) { walkHosts.delete(id); return; }
+  if (!tabHostLive(h, "walk", `walk:${id}`)) { walkHosts.delete(id); return; }
   const p = welcome.walkthroughs().find((x) => x.w.id === id)!.progress;
   h.innerHTML = renderWalk(t, svg, w, welcome.state(), welcome.selected(id), p, welcome.desktop());
 }

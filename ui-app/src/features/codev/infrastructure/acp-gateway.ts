@@ -3,13 +3,16 @@
    das CLIs (`agents_detect`): só as que falam ACP e estão instaladas entram no compositor. O comando é a linha do
    catálogo que o backend aceita (`acpCommand`); a UI nunca o compõe de outra forma. */
 
+import { bus } from "../../../app/bus";
 import { acpCommand, parseAuthRefusal } from "../../agents/domain/acp";
 import type { AgentCli } from "../../agents/domain/agents";
-import { tauriAcp, tauriAgents } from "../../agents/infrastructure/tauri";
+import { tauriAcp, tauriAgents, tauriSetup } from "../../agents/infrastructure/tauri";
 import type { AcpEngineAgent, AcpEngineBackend } from "../application/acp-engine";
+import { acpTurnDiff, acpTurnFile } from "../../../platform/tauri/codev-agent";
 import * as bridge from "./legacy-bridge";
 
-export const acpBackend: AcpEngineBackend = tauriAcp(() => !!bridge.diskRoot());
+/** O separador de agentes não mostra o diff do turno: esses dois comandos são só do Co-Dev (A2e). */
+export const acpBackend: AcpEngineBackend = { ...tauriAcp(() => !!bridge.diskRoot()), turnDiff: acpTurnDiff, turnFile: acpTurnFile };
 
 const toAgent = (c: AgentCli): AcpEngineAgent | null =>
   c.acp ? { id: c.id, label: c.label, command: c.acp.found ? acpCommand(c.acp) : null, install: c.acp.install } : null;
@@ -24,11 +27,23 @@ export function acpAgents(force = false): Promise<AcpEngineAgent[]> {
     loading = tauriAgents(() => true)
       .detect()
       .then((list) => (known = (Array.isArray(list) ? list : []).map(toAgent).filter((a): a is AcpEngineAgent => !!a)))
-      .catch(() => (known = []));
+      .catch(() => (known = []))
+      .then((list) => {
+        // o nome do agente escolhido só se conhece agora: o compositor e a conversa vazia já se tinham desenhado com o id
+        const id = bridge.codevEngine();
+        if (id) bus.emit("agent:account", { id });
+        return list;
+      });
   return loading;
 }
 /** O que já se sabe, sem esperar (o compositor desenha-se de forma síncrona). */
 export const acpAgentsKnown = (): AcpEngineAgent[] => known;
 export const acpAgent = async (id: string): Promise<AcpEngineAgent | null> => (await acpAgents(true)).find((a) => a.id === id) ?? null;
+/** ADR-0010 C2: o programa diz se a pessoa entrou (o arranque não espera mais de 4 s por ele: `null`). */
+export const acpSignedIn = (id: string): Promise<boolean | null> =>
+  Promise.race([
+    tauriSetup(() => true).check(id).then((c) => c?.signedIn ?? null, () => null),
+    new Promise<null>((r) => setTimeout(() => r(null), 4000)),
+  ]);
 export const acpAuthMessage = (error: unknown, a: AcpEngineAgent): string | null =>
   parseAuthRefusal(error, { agent: a.id, label: a.label })?.message ?? null;
