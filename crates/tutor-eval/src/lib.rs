@@ -51,6 +51,7 @@ mod odoo_check;
 pub mod onboard;
 pub mod ops;
 pub mod plugin;
+pub mod procusage;
 pub mod review;
 pub mod rr;
 pub mod runner;

@@ -49,13 +49,13 @@ export function controlBar(tx: TX, s: Session, extras: string, dapButtons: strin
 }
 
 /** Onde a execução parou: a razão, a função e o ficheiro:linha — um clique volta à linha. */
-export function stopCard(t: T, st: Stop, dap: boolean): string {
+export function stopCard(t: T, st: Stop, dap: boolean, cost = ""): string {
   const file = (st.file || "").split("/").pop() || "";
   /* o frame 0 no DAP, o ficheiro:linha no gdb — as duas acções já existem (ui/actions.ts) */
   const act = dap ? 'data-action="frame" data-on="0"' : `data-action="open-frame" data-on="${esc(st.file)}:${st.line}"`;
   return `<div class="dbg-at" ${act} title="${esc(t("goToLine"))}">`
     + `<div class="h"><span class="k">${esc(t("stoppedAt"))}</span><span class="tag notr">${esc(st.reason)}</span></div>`
-    + `<div class="b"><span class="fn notr">${esc(st.func || "?")}</span><span class="at notr">${esc(file)}:${st.line}</span></div></div>`;
+    + `<div class="b"><span class="fn notr">${esc(st.func || "?")}</span><span class="at notr">${esc(file)}:${st.line}</span></div>${cost}</div>`;
 }
 
 /** As variáveis locais da sessão gdb (o DAP tem a árvore de `dap-view`). */
@@ -67,7 +67,7 @@ export function localsBlock(t: T, locals: Var[]): string {
 
 /** A pilha da sessão gdb: a função à esquerda, o ficheiro:linha à direita (cabe no pane). */
 export function gdbStackBlock(t: T, stack: Frame[]): string {
-  const rows = stack.map((f, i) => `<div class="dv${i ? "" : " top"}" data-action="open-frame" data-on="${esc(f.file)}:${f.line}">`
+  const rows = stack.map((f, i) => `<div class="dv fr${i ? "" : " top"}" data-action="open-frame" data-on="${esc(f.file)}:${f.line}">`
     + `<span class="k notr">${esc(f.func)}</span><span class="v notr">${esc((f.file || "").split("/").pop() || "")}:${f.line}</span></div>`).join("");
   return `<div class="scm-grp">${esc(t("callStack"))}<span class="cnt">${stack.length}</span></div>${rows}`;
 }
@@ -91,6 +91,15 @@ export function bpList(t: T, tx: TX, rows: BpRow[], groups = ""): string {
 
 /** A última mensagem do motor (um erro, o que falta instalar, como correu a construção). */
 export const paneMessage = (text: string): string => `<div class="dbg-msg notr">${esc(text)}</div>`;
+
+/** Uma secção que se abre e fecha: o título (o texto do `.scm-grp`) passa a botão; fechada, o corpo não se desenha. */
+export function foldSection(id: string, html: string, closed: boolean, title: string): string {
+  const m = /^<div class="scm-grp">([^<]*)/.exec(html);
+  if (!m) return html;
+  const end = html.indexOf("</div>") + 6;
+  const head = html.slice(m[0].length, end), body = html.slice(end);
+  return `<div class="dsec${closed ? " shut" : ""}"><div class="scm-grp"><button class="dsec-t" data-action="dbg-sec" data-on="${id}" aria-expanded="${!closed}" title="${esc(title)}">${icon("chev", 12)}<span>${m[1]}</span></button>${head}${closed ? "" : body}</div>`;
+}
 
 /** Uma nota do estado (a arrancar, à espera de parar) — não é um vazio, não leva `.sec-empty`. */
 export const paneNote = (text: string): string => `<div class="dbg-note">${esc(text)}</div>`;

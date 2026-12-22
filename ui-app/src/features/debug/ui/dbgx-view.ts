@@ -19,7 +19,7 @@ import type { DbgxKey } from "./dbgx-messages";
 export type TX = (k: DbgxKey, p?: Record<string, string | number>) => string;
 
 /* 16×16 icons, stroke = currentColor */
-const P: Record<ToolKey | "grip" | "bolt" | "copy" | "spark" | "pause", string> = {
+const P: Record<ToolKey | "grip" | "bolt" | "copy" | "spark" | "pause" | "chev", string> = {
   cont: '<path d="M5 3.5v9l7-4.5z" fill="currentColor" stroke="none"/>',
   over: '<path d="M3 9a5 5 0 0 1 10 0"/><path d="M13 5.5V9H9.5"/><circle cx="8" cy="13" r="1.3" fill="currentColor"/>',
   into: '<path d="M8 2v7M5 6.5L8 9.5 11 6.5"/><circle cx="8" cy="13" r="1.3" fill="currentColor"/>',
@@ -34,6 +34,7 @@ const P: Record<ToolKey | "grip" | "bolt" | "copy" | "spark" | "pause", string> 
   grip: '<circle cx="6" cy="4" r="1" fill="currentColor"/><circle cx="10" cy="4" r="1" fill="currentColor"/><circle cx="6" cy="8" r="1" fill="currentColor"/><circle cx="10" cy="8" r="1" fill="currentColor"/><circle cx="6" cy="12" r="1" fill="currentColor"/><circle cx="10" cy="12" r="1" fill="currentColor"/>',
   bolt: '<path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z"/>',
   copy: '<rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.5C3 3 3.4 2.5 4 2.5h6.5"/>',
+  chev: '<path d="M6 4l4 4-4 4"/>',
   spark: '<path d="M8 1.5l1.4 4.1L13.5 7l-4.1 1.4L8 12.5 6.6 8.4 2.5 7l4.1-1.4z"/>',
 };
 export const icon = (k: keyof typeof P, s = 15): string =>
@@ -80,7 +81,7 @@ export function stackBlock(t: TX, s: Session, root: string, jmc: boolean, libOpe
     if (r.kind === "lib") return `<div class="dv dbg-lib" data-action="dbg-lib" data-on="${r.from}"><span class="k">▸ ${esc(t("libFrames", { n: r.count }))}</span></div>`;
     const f = s.stack[r.index];
     const lib = jmc && !isUserFrame(files[r.index] ?? "", root) ? " lib" : "";
-    return `<div class="dv${sel === r.index ? " top" : ""}${lib}" data-action="frame" data-on="${r.index}"><span class="k notr">${esc(f.func)}${f.file ? ` · ${esc(f.file.split("/").pop() || "")}:${f.line}` : ""}</span></div>`;
+    return `<div class="dv fr${sel === r.index ? " top" : ""}${lib}" data-action="frame" data-on="${r.index}" title="${esc(f.func)}"><span class="k notr">${esc(f.func)}</span>${f.file ? `<span class="v notr">${esc(f.file.split("/").pop() || "")}:${f.line}</span>` : ""}</div>`;
   }).join("");
   return `<div class="scm-grp">${esc(t("callStack"))}<label class="dbg-jmc" title="${esc(t("jmcTitle"))}"><input type="checkbox" data-action="dbg-jmc"${jmc ? " checked" : ""}> ${esc(t("jmc"))}</label></div>${rows}`;
 }

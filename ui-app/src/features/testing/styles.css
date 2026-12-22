@@ -269,3 +269,54 @@
 .tl-sum.bad{color:var(--red);background:rgba(241,112,122,.07)}
 .tl-log{flex:1;margin:0;overflow:auto;padding:8px 14px;font-family:var(--font-mono);font-size:var(--fs-md);line-height:1.5;color:var(--fg-dim);white-space:pre-wrap;min-height:0}
 .tl-badge.run{color:var(--accent-hover)}.tl-badge.bad{background:var(--red);color:#fff}.tl-badge.ok{color:var(--green)}
+
+/* ───── 2026-12-22 (2.ª volta, pedido do dono): o pane sem caixas dentro de caixas. Secções separadas por uma linha, um
+   só alinhamento à esquerda, contagens em texto, e o nome do teste antes do módulo. ───── */
+#pane-test .sections{padding-bottom:16px}
+#pane-test .scm-grp{border-top:1px solid var(--seam);margin-top:8px;padding:9px 12px 4px;color:var(--fg);font-weight:600}
+#pane-test .sections>.scm-grp:first-child{border-top:0;margin-top:0}
+#pane-test .tx-mod{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm);color:var(--fg-muted)}
+#pane-test .tx-row .nm,#pane-test .tr-case .nm{flex:0 1 auto;max-width:none}
+#pane-test .tx-row .pth,#pane-test .tr-case .pth{margin-left:auto}
+#pane-test .tx-row .ra,#pane-test .tr-case .ra{margin-left:0;position:absolute;right:8px;padding-left:8px;background:var(--bg-side)}
+#pane-test .tx-row:hover .ra,#pane-test .tr-case:hover .ra{background:var(--bg-hover)}
+#pane-test .tx-row,#pane-test .tr-case{padding-left:12px;border-left:0}
+#pane-test .tx-row.is-failed .nm,#pane-test .tr-case.failed .nm{color:var(--fg)}
+#pane-test .tr-case.cur{background:var(--bg-sel)}
+/* as contagens: número e palavra, sem moldura */
+#pane-test .tx-chip{padding:0;border:0;background:transparent;color:var(--fg-muted);font-size:var(--fs-md)}
+#pane-test .tx-chip b{font-size:var(--fs-md)}
+#pane-test .tx-chips,#pane-test .tr-sum,#pane-test .tr-lrc{gap:2px 12px}
+#pane-test .tx-pill,#pane-test .tx-pill.p-pass,#pane-test .tx-pill.p-fail{padding:0;background:transparent}
+/* o resumo e os runners: à largura do pane, sem cartão */
+#pane-test .tx-card.tx-summary{margin:0;padding:6px 12px 8px;border:0;border-radius:0;background:transparent;box-shadow:none}
+#pane-test .tx-verdict{font-size:var(--fs-base)}
+#pane-test .tr-runner,#pane-test .tr-runner.st-ok,#pane-test .tr-runner.st-bad,#pane-test .tr-runner.st-busy{margin:0;border:0;border-radius:0;background:transparent;overflow:visible}
+#pane-test .tr-runner+.tr-runner{border-top:1px solid var(--seam);margin-top:6px;padding-top:4px}
+#pane-test .tr-rhd{padding:4px 8px 4px 12px}
+#pane-test .tr-kind{padding:0;background:transparent;color:var(--fg);font-size:var(--fs-base);font-weight:600}
+#pane-test .tr-off,#pane-test .tr-note{padding:0 12px 6px}
+#pane-test .tr-busy,#pane-test .tr-sum,#pane-test .tr-sumbar{padding-left:12px;padding-right:12px}
+#pane-test .tr-sumbar .tx-bar-md,#pane-test .tx-summary .tx-bar-md{height:4px}
+#pane-test .tr-suite,#pane-test .tx-file{border-top:0;padding:8px 12px 2px}
+#pane-test .tr-suite.has-fail .tr-sname,#pane-test .tx-file.has-fail .tx-fname{color:var(--fg-dim)}
+#pane-test .tr-suite .tx-bar-sm,#pane-test .tx-file .tx-bar-sm{width:36px;height:3px}
+#pane-test .tr-bar{padding:8px 12px 2px;justify-content:space-between}
+#pane-test .tx-card.tx-suiterun{margin:8px 0 0;border:0;border-top:1px solid var(--seam);border-radius:0;background:transparent;box-shadow:none}
+#pane-test .tx-suiterun>summary{padding:8px 12px 6px 6px}
+/* o histórico: uma lista, não quatro caixas */
+#pane-test .tr-cards{display:block;padding:0 12px 4px}
+#pane-test .tr-card,#pane-test .tr-card.v-pass,#pane-test .tr-card.v-fail{border:0;border-radius:0;background:transparent;padding:6px 0 8px;gap:4px}
+#pane-test .tr-card+.tr-card{border-top:1px solid var(--seam)}
+#pane-test .tr-ct{font-weight:400;font-size:var(--fs-sm)}
+#pane-test .tr-big{font-size:var(--fs-lg);font-weight:600}
+#pane-test .tr-big.ok{color:var(--fg)}
+#pane-test .tr-durbar{height:2px}#pane-test .tr-durbar .s-dur{fill:var(--blue)}
+#pane-test .tx-chip.is-zero b{color:var(--fg-muted)}
+#pane-test .tr-fl .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pane-test .tr-fl .tx-mod{flex:1 20 0}
+#pane-test .tr-fl .tr-dim,#pane-test .tr-fl .tr-dots,#pane-test .tr-lr .tr-dim{flex:none}
+#pane-test .tr-lr .sp{flex:1}
+#pane-test .tx-row,#pane-test .tr-case{min-height:21px}
+#pane-test .tr-sum{gap:2px 9px}#pane-test .tr-sum .sp{display:none}#pane-test .tr-sum .tr-dur{margin-left:auto}
+#pane-test .tr-sum .tr-dur svg{display:none}

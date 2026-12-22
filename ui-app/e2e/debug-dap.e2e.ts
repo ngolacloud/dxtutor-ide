@@ -35,6 +35,9 @@ function fakeBackend(): void {
       case "list_providers":
       case "list_tests":
         return [];
+      case "debug_usage":
+        /* the 2nd stop came after an allocation of 48 MB */
+        return { cpuMs: stops * 20, mem: stops > 1 ? 50e6 : 2e6, memPeak: stops > 1 ? 50e6 : 2e6, diskRead: 4096, diskWritten: 0, gpuMs: 0, npuMem: 0, npuMs: null, energyMj: 1 };
       case "debug_available":
         return true;
       case "debug_launch":
@@ -110,6 +113,10 @@ test("conditional breakpoint from the gutter, variables tree with changes, inlin
   await expect(pane.locator(".dvx .k").filter({ hasText: /^total$/ })).toBeVisible();
   await expect(pane.locator('[data-action="thread"]')).toHaveCount(2);
   await expect(pane.locator(".dbg-out")).toContainText("stop 1");
+  // what the program used, and what it cost to get here
+  await expect(pane.locator('[data-res="mem"]')).toContainText("1.9 MB");
+  await expect(pane.locator('[data-res="gpu"]')).toContainText("not used");
+  await expect(pane.locator(".dbg-tip")).toHaveCount(0);
   // a watch, then a step: total changes and is flagged; the watch follows
   await pane.locator(".dbg-watch-in").fill("total * 2");
   await pane.locator(".dbg-watch-in").press("Enter");
@@ -117,6 +124,10 @@ test("conditional breakpoint from the gutter, variables tree with changes, inlin
   await pane.locator('[data-action="step"]').click();
   await expect(pane.locator(".dvx.chg .k").filter({ hasText: /^total$/ })).toBeVisible();
   await expect(pane.locator(".dvx", { hasText: "total * 2" })).toContainText("12");
+  // the step allocated 46 MB: the anomaly shows by itself, in the pane and in the diary, with the way to ask Co-Dev
+  await expect(pane.locator(".dbg-at .dbg-cost")).toContainText("+45.8 MB");
+  await expect(pane.locator('.dbg-tip[data-finding="memJump"] [data-action="dbg-optimise"]')).toBeVisible();
+  await expect(page.locator("#pc-dbg .df.tip")).toHaveCount(1);
   // the values inline, next to the lines above the stop
   await expect(page.locator("#ed-hl .dv-inline").first()).toContainText("total = 6");
   await page.screenshot({ path: test.info().outputPath("a7-debug.png") });

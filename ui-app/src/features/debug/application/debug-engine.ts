@@ -10,6 +10,7 @@
    acrescentado durante a sessão vai para o gdb assim que ele esteja parado. Sem gdb, di-lo (com
    o que instalar); nada é simulado. Uma operação de cada vez (o gdb é sequencial). */
 
+import { makeResourceMeter } from "./resource-meter";
 import { makeAgentDriver } from "./agent-driver";
 import { bpKey, bpLine, bpPath } from "../domain/breakpoints";
 import { cargoTargets, fsKeyFor, relOf, type Session, type Stop } from "../domain/session";
@@ -64,6 +65,8 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   let settingsRoot: string | null = null;
   const clock = deps.clock ?? (() => Date.now());
   let resumedAt: number | null = null;
+  /* o que o programa gasta: lido só enquanto corre e em cada paragem (application/resource-meter.ts) */
+  const meter = makeResourceMeter({ dbg, clock, changed: (fresh) => (fresh || !view.usage ? view.refresh() : view.usage()) });
   /** «Debug Test…» stops on panic for that session only (the human's setting is left as it was) */
   let panicThisSession = false;
   dbg.onOutput?.((id, category, text) => {
@@ -160,6 +163,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     const s = store.session();
     if (!s || s.id !== id) return;
     if (st.exited || !st.stopped) {
+      meter.end();
       await dbg.stop(id).catch(() => undefined);
       pendingGdb.clear();
       lastExit = st.exited ? st.exitCode : null;
@@ -168,7 +172,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
       view.refresh();
       return;
     }
-    const [locals, stack] = await Promise.all([dbg.locals(id).catch(() => []), dbg.stack(id).catch(() => [])]);
+    const [locals, stack] = await Promise.all([dbg.locals(id).catch(() => []), dbg.stack(id).catch(() => []), meter.stopped({ func: st.func, file: st.file, line: st.line })]);
     const root = workspace.root() || "";
     /* r23 F2: the time the program ran, a panic read from its output, and — with Just My Code —
        the first frame of the human's code when it stopped inside a library (a panic stops in std) */
@@ -234,7 +238,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
       fail(e);
       const s = store.session();
       if (s && keep) store.setSession({ ...s, status: "stopped" });
-      else if (s) { await dbg.stop(s.id).catch(() => undefined); store.setSession(null); }
+      else if (s) { meter.end(); await dbg.stop(s.id).catch(() => undefined); store.setSession(null); }
       view.refresh();
     } finally { busy = false; }
   }
@@ -270,6 +274,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     const info = await (trace && dbg.replay ? dbg.replay(id, trace, program, cwd) : args.length ? dbg.launch(id, program, cwd, args) : dbg.launch(id, program, cwd));
     const engine = info && info.engine === "dap" ? "dap" : "gdb";
     store.setSession({ ...store.session()!, engine, adapter: info ? info.adapter : "gdb", caps: info ? info.caps ?? null : null });
+    meter.begin(id, { attached: false, off: engine !== "dap" ? "gdb" : trace ? "remote" : null });
     output.length = 0; outClean.reset();
     if (engine === "dap" && dbg.setBreakpoints) {
       for (const file of filesWithBreakpoints()) await sendFile(id, file);
@@ -281,14 +286,14 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
       for (const b of store.breakpoints()) await dbg.breakAt(id, relOf(bpPath(b), workspace.fsRoot()), +bpLine(b));
     }
     const s = store.session()!; store.setSession({ ...s, status: "running" }); view.refresh();
-    resumedAt = clock();
+    resumedAt = clock(); meter.running();
     await applyStop(id, await dbg.run(id));
   }
 
   async function resume(f: (id: string) => Promise<Stop>, keep = false): Promise<void> {
     const s = store.session();
     if (!s || s.status !== "stopped") { notifier.toast(copy(s ? "waitStop" : "noSessionF5")); return; }
-    await guarded(async () => { store.setSession({ ...s, status: "running" }); view.refresh(); resumedAt = clock(); await applyStop(s.id, await f(s.id)); }, keep);
+    await guarded(async () => { store.setSession({ ...s, status: "running" }); view.refresh(); resumedAt = clock(); meter.running(); await applyStop(s.id, await f(s.id)); }, keep);
   }
 
   const dbgContinue = (): Promise<void> => resume((id) => dbg.cont(id));
@@ -297,6 +302,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   async function dbgStop(): Promise<void> {
     const s = store.session();
     if (!s) { notifier.toast(copy("noSession")); return; }
+    meter.end();
     await dbg.stop(s.id).catch(() => undefined);
     store.setSession(null); store.setMessage(copy("ended")); view.refresh();
   }
@@ -547,10 +553,12 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     await guarded(async () => {
       const info = await dbg.attach!(id, target, pid, inside.adapter, root, remoteRoot);
       store.setSession({ ...store.session()!, engine: "dap", adapter: info.adapter });
+      meter.begin(id, { attached: true, off: kind === "local" ? null : "remote" });
       output.length = 0; outClean.reset();
       for (const file of filesWithBreakpoints()) await sendFile(id, file);
       if (stopOnPanic && dbg.stopOnPanic) await dbg.stopOnPanic(id, true).catch(() => false);
       const s = store.session()!; store.setSession({ ...s, status: "running" }); view.refresh();
+      meter.running();
       await applyStop(id, await dbg.run(id));
     });
   }
@@ -838,6 +846,19 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
       { kind: "frame", label: `${s.stop?.func ?? "?"}`, text: markdownOf(s) },
     ] });
   }
+  /** A anomalia `i` com os números que a provam, o sítio onde o troço acabou e, parado, o frame. */
+  function askOptimise(i: number): void {
+    const f = meter.state().meter?.findings[i];
+    if (!f || !deps.finding || !deps.codev?.available()) return;
+    const w = deps.finding(f), s = stopped(), at = f.to ?? f.from;
+    const key = at ? fsKeyFor(at.file, workspace.root() || "", workspace.fsRoot()) : null;
+    const where = (p: typeof at | undefined): string => (p ? `${p.func} (${p.file}:${p.line})` : "-");
+    const raw = Object.entries(f.n).map(([k, v]) => `- ${k}: ${Math.round(v)}`).join("\n");
+    deps.codev.ask({ intent: "change", text: say("askOptimise", { what: `${w.title} — ${w.evidence}` }), send: true, context: [
+      { kind: "problem", label: w.title, text: `${say("evidence")}\n${w.evidence}\n- from: ${where(f.from)}\n- to: ${where(f.to)}\n${raw}`, ...(key ? { path: relOf(key, workspace.fsRoot()) } : {}) },
+      ...(s?.stop ? [{ kind: "frame" as const, label: s.stop.func || "?", text: markdownOf(s) }] : []),
+    ] });
+  }
   function copyPanic(): void {
     const s = stopped();
     if (!s || !s.panic) return;
@@ -849,7 +870,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   const agent = makeAgentDriver({
     session: () => store.session(), setSession: (s) => store.setSession(s), breakpoints: () => store.breakpoints(), meta,
     hydrate: () => { store.hydrate(); settings(); }, dbg, workspace, goPane: () => shell.goPane("debug"), refresh: () => view.refresh(),
-    message: () => lastMsg, output: () => output.join(""), busy: () => busy, exitCode: () => lastExit, wait: (ms) => new Promise((r) => setTimeout(r, ms)), guarded: (f) => guarded(f),
+    message: () => lastMsg, output: () => output.join(""), busy: () => busy, anomalies: () => (deps.finding ? (meter.state().meter?.findings ?? []).map((f) => { const w = deps.finding!(f); return `${w.title}: ${w.evidence}`; }) : []), exitCode: () => lastExit, wait: (ms) => new Promise((r) => setTimeout(r, ms)), guarded: (f) => guarded(f),
     launch: (program, args, cwd, panic) => { lastMsg = ""; lastExit = null; return launchSession(program, args, cwd, panic); },
     frameVars: (s) => frameVars(s),
     evaluate: async (expr) => {
@@ -869,8 +890,8 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     startDebug, dbgContinue, dbgStep, dbgStop, toggleBp,
     dbgStepOut, dbgPause, toggleVar, selectFrame, selectThread, addWatch, removeWatch, setStopOnPanic, editBreakpoint, removeBreakpoint, loadKept, askCodev, snapshot, attach,
     restart, runToCursor, restartFrame, stepBack, reverseContinue, consoleEval, consoleHistory, consoleClear, debugTest, setExceptionFilter,
-    addDataBreakpoint, removeDataBreakpoint, viewMemory, closeMemory, setTrigger, setGroup, toggleGroup, toggleJmc, openLibFrames, askPanic, copyPanic, host,
+    addDataBreakpoint, removeDataBreakpoint, viewMemory, closeMemory, setTrigger, setGroup, toggleGroup, toggleJmc, openLibFrames, askPanic, askOptimise, copyPanic, host,
     recordTest, replayThisRun, travelTo, travelStart, originOf, changesOf,
-    extra: () => ({ watches, output, stopOnPanic: stopOnPanic || (panicThisSession && !!store.session()), expanded, host: hostCaps, console: consoleLines, groupsOff, jmc, libOpen, exceptionFilters: excFilters }),
+    extra: () => ({ watches, output, stopOnPanic: stopOnPanic || (panicThisSession && !!store.session()), expanded, host: hostCaps, console: consoleLines, groupsOff, jmc, libOpen, exceptionFilters: excFilters, meter: meter.state().meter, meterOff: meter.state().off }),
   };
 }

@@ -30,6 +30,8 @@ export interface AgentDriverDeps {
   busy(): boolean;
   /** how the last program ended (`null`: it did not, or without a code) */
   exitCode(): number | null;
+  /** the resource anomalies measured in this session, in words */
+  anomalies?(): string[];
   wait(ms: number): Promise<void>;
   guarded(f: () => Promise<void>): Promise<void>;
   launch(program: string, args: string[], cwd: string, panic: boolean): Promise<void>;
@@ -236,6 +238,8 @@ export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Pro
       ...(value != null ? { value } : {}), ...(targets ? { targets } : {}),
     }), ...cycle, ...(ended && d.exitCode() != null ? { exitCode: d.exitCode()! } : {}), ...(valueBefore != null ? { valueBefore } : {}),
       ...(moved.length ? { moved } : {}), ...(lost.length ? { lost } : {}) };
+    const odd = d.session() || ended ? d.anomalies?.() ?? [] : [];
+    if (odd.length) state.anomalies = odd;
     return error ? { state, error } : { state };
   }
 

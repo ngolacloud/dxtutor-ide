@@ -39,6 +39,8 @@ export interface AgentState {
   /** L2: what the same expression gave in the run before, in the same function */
   valueBefore?: string;
   panic?: string;
+  /** o que o programa gastou fora do normal nesta sessão (domain/usage.ts), uma frase por anomalia */
+  anomalies?: string[];
   exitCode?: number;
   /** L2: which run of the same program this is (from the 2nd), and how the one before ended */
   run?: number;

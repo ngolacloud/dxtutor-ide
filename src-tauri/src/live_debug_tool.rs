@@ -388,6 +388,13 @@ pub fn describe(action: &str, s: &Value) -> String {
             }
         }
     }
+    // what the process used, out of the ordinary (features/debug/domain/usage.ts): measured, never estimated
+    if let Some(a) = s["anomalies"].as_array().filter(|a| !a.is_empty()) {
+        out.push("Resource anomalies measured in this session — find the cause in the code that ran there and suggest an optimisation (or say why the numbers are expected):".into());
+        for x in a.iter().filter_map(Value::as_str).take(6) {
+            out.push(format!("  - {}", cut(x, MAX_VALUE)));
+        }
+    }
     let panic = str_of(s, "panic");
     if !panic.is_empty() {
         out.push(format!("Panic: {}", cut(panic, MAX_TEXT)));
@@ -681,6 +688,15 @@ mod tests {
         );
         assert!(end.contains("The program ended (exit code 0)."), "{end}");
         assert!(end.contains("The run before ended with: panic: left != right"));
+        let mut hot = stopped();
+        hot["anomalies"] =
+            json!(["Large allocation: +64 MB between the start and main (main.rs:3)."]);
+        let t = describe("continue", &hot);
+        assert!(
+            t.contains("suggest an optimisation") && t.contains("  - Large allocation: +64 MB"),
+            "{t}"
+        );
+        assert!(!describe("continue", &stopped()).contains("anomalies"));
         // a first run says none of it
         let first = describe("start", &stopped());
         assert!(!first.contains("run before") && !first.contains("This is run"));
