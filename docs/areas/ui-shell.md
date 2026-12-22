@@ -349,3 +349,6 @@ título mostrava os menus duas vezes.
   mudança é CSS, a moldura e o `buildMenubar` (os goldens não os desenham).
 - Em fila: os menus da app na barra de menus do macOS (hoje lá está o menu por omissão do Tauri — Edit dá o copiar e
   colar nativos — e os nossos ficam na barra da janela).
+- **Uma vista pinta só o seu separador (2026-12-22):** o `host` de um `VIEW.<kind>` é sempre o `#ebody`, que nunca sai
+  do documento. Quem o guarda para pintar mais tarde pergunta ao `tabHostLive(host, kind, id?)` (`app/tab-host.ts`), não
+  ao `isConnected`: senão escreve por cima do ficheiro aberto entretanto (lição L28, `tests/tab-host.test.ts`).

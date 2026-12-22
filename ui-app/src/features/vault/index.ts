@@ -3,6 +3,7 @@
    (application/vault-service.ts) ao backend (infrastructure/tauri.ts), ao diálogo partilhado de aprovação, ao
    registo de auditoria, ao terminal e ao LS (infrastructure/legacy-bridge.ts). Sem `window` aqui. */
 import { VIEW } from "../../app/store/registry";
+import { tabHostLive } from "../../app/tab-host";
 import { translator } from "../../app/i18n";
 import { requestApproval } from "../../app/approval";
 import { auditClient } from "../../platform/tauri/audit";
@@ -34,7 +35,7 @@ export const vault = makeVault({
 
 let host: HTMLElement | null = null;
 const paint = (): void => {
-  if (host && host.isConnected) host.innerHTML = renderVault(t, vault.state(), isDesktop());
+  if (tabHostLive(host, "vault")) host.innerHTML = renderVault(t, vault.state(), isDesktop());
   const s = vault.state(), kind = statusKind(s.target, s.status);
   const text = kind === "none" ? "" : kind === "signedIn" || kind === "expiring" ? t("stSignedIn", { who: s.status?.displayName ?? "?", t: s.status?.ttl === 0 ? "∞" : ttlText(s.status?.ttl ?? null) }) : t(kind === "unreachable" ? "stUnreachable" : kind === "sealed" ? "stSealed" : "stSignedOut");
   if (isDesktop()) drawStatus(text, kind);

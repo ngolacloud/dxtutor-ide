@@ -4,6 +4,7 @@
    regista o VIEW «ops», as acções `op-*` e, no desktop, um botão no pane Infra. Sem `window` aqui. */
 
 import { VIEW, RP } from "../../app/store/registry";
+import { tabHostLive } from "../../app/tab-host";
 import { codevAsk } from "../../app/codev-ask";
 import { translator } from "../../app/i18n";
 import { requestApproval } from "../../app/approval";
@@ -39,7 +40,7 @@ export const ops = makeOps({
 });
 
 let host: HTMLElement | null = null;
-const paint = (): void => { if (host && host.isConnected) host.innerHTML = renderOps(t, ops.state(), codevAsk.available(), isDesktop() && !!B.root()); };
+const paint = (): void => { if (tabHostLive(host, "ops")) host.innerHTML = renderOps(t, ops.state(), codevAsk.available(), isDesktop() && !!B.root()); };
 VIEW.ops = (_t, h) => { host = h; paint(); if (isDesktop() && B.root()) void ops.refresh(); };
 ops.subscribe(paint);
 /* r23 F4b: outra pasta — o pipeline, o drift agendado e o estado da anterior não valem para esta */
@@ -129,7 +130,7 @@ export const platform = makePlatform({
   say: (k, p) => tp(k as PlatformKey, p),
 });
 let pfHost: HTMLElement | null = null;
-const pfPaint = (): void => { if (pfHost && pfHost.isConnected) pfHost.innerHTML = renderPlatform(tp, platform.state(), codevAsk.available(), isDesktop() && !!B.root()); };
+const pfPaint = (): void => { if (tabHostLive(pfHost, "platform")) pfHost.innerHTML = renderPlatform(tp, platform.state(), codevAsk.available(), isDesktop() && !!B.root()); };
 VIEW.platform = (_t, h) => { pfHost = h; pfPaint(); if (isDesktop() && B.root() && !platform.state().queue) void platform.refresh(); };
 platform.subscribe(pfPaint);
 document.addEventListener("dx:workspace", () => platform.workspaceChanged());
