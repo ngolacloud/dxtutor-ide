@@ -202,6 +202,21 @@ impl Checkpoints {
         Ok(cp)
     }
 
+    /// The files as they are now, only to compare with ([`Checkpoints::turn_diff`]): a tree with no commit and no ref,
+    /// for whoever never goes back to it (an ACP agent's turn, ADR-0010 A2e). git keeps loose objects for two weeks.
+    pub fn mark(&self, label: &str) -> Result<Checkpoint, String> {
+        let commit = self.worktree_tree()?;
+        let mut list = self.list.lock().unwrap();
+        let cp = Checkpoint {
+            id: list.last().map(|c| c.id + 1).unwrap_or(1),
+            label: label.chars().take(80).collect(),
+            created: crate::session::now(),
+            commit,
+        };
+        list.push(cp.clone());
+        Ok(cp)
+    }
+
     pub fn list(&self) -> Vec<Checkpoint> {
         self.list.lock().unwrap().clone()
     }
@@ -253,12 +268,28 @@ impl Checkpoints {
         let tree = self.worktree_tree()?;
         let status = git(
             &self.root,
-            &["diff", "--name-status", "--no-renames", "-z", &base, &tree],
+            &[
+                "diff",
+                "--relative",
+                "--name-status",
+                "--no-renames",
+                "-z",
+                &base,
+                &tree,
+            ],
             None,
         )?;
         let numstat = git(
             &self.root,
-            &["diff", "--numstat", "--no-renames", "-z", &base, &tree],
+            &[
+                "diff",
+                "--relative",
+                "--numstat",
+                "--no-renames",
+                "-z",
+                &base,
+                &tree,
+            ],
             None,
         )?;
         let mut kinds = std::collections::HashMap::new();
@@ -312,6 +343,7 @@ impl Checkpoints {
             &self.root,
             &[
                 "diff",
+                "--relative",
                 "--no-renames",
                 "--no-color",
                 "--no-ext-diff",
@@ -337,7 +369,8 @@ impl Checkpoints {
             if binary {
                 return None;
             }
-            let obj = format!("{t}:{path}");
+            // `./`: from the folder, which may be inside a bigger repository (as `--relative` above)
+            let obj = format!("{t}:./{path}");
             let size: usize = git(&self.root, &["cat-file", "-s", &obj], None)
                 .ok()?
                 .parse()
@@ -598,6 +631,45 @@ mod tests {
         assert_eq!(read(&d.path().join("fora.txt")).as_deref(), Some("fora\n"));
         assert_eq!(git(d.path(), &["ls-files", "-s"], None).unwrap(), index);
         assert!(cps.changed_since(cp.id).unwrap().is_empty());
+    }
+
+    /// ADR-0010 A2e: a mark is compared like a checkpoint and leaves no ref behind.
+    #[test]
+    fn a_mark_gives_the_turns_diff_without_a_ref() {
+        let d = repo();
+        let cps = Checkpoints::new(d.path(), "acp-1").unwrap();
+        let m = cps.mark("").unwrap();
+        std::fs::write(d.path().join("a.txt"), "um\ndois\n").unwrap();
+        let t = cps.turn_diff(m.id).unwrap().unwrap();
+        assert_eq!((t.files.len(), t.files[0].added), (1, Some(1)));
+        let f = cps.file_diff(m.id, &t.tree, "a.txt").unwrap();
+        assert_eq!(f.before.as_deref(), Some("um\n"));
+        assert_eq!(cps.mark("").unwrap().id, 2);
+        let refs = git(d.path(), &["for-each-ref", "refs/dxtutor"], None).unwrap();
+        assert_eq!(refs, "");
+    }
+
+    /// The folder open in the IDE may be inside a bigger repository: the paths are the folder's, and what changed
+    /// outside it is not the turn's.
+    #[test]
+    fn a_folder_inside_a_repository_gives_its_own_paths() {
+        let d = repo();
+        let sub = d.path().join("app");
+        std::fs::create_dir(&sub).unwrap();
+        std::fs::write(sub.join("b.txt"), "um\n").unwrap();
+        let cps = Checkpoints::new(&sub, "s1").unwrap();
+        let m = cps.mark("").unwrap();
+        std::fs::write(sub.join("b.txt"), "dois\n").unwrap();
+        std::fs::write(d.path().join("a.txt"), "fora\n").unwrap();
+        let t = cps.turn_diff(m.id).unwrap().unwrap();
+        let paths: Vec<&str> = t.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, ["b.txt"]);
+        let f = cps.file_diff(m.id, &t.tree, "b.txt").unwrap();
+        assert!(f.patch.contains("+dois"), "{}", f.patch);
+        assert_eq!(
+            (f.before.as_deref(), f.after.as_deref()),
+            (Some("um\n"), Some("dois\n"))
+        );
     }
 
     /// Phase 3: the turn's diff is fixed when the turn ends — a later change does not move it.
