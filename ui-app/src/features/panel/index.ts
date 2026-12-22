@@ -443,6 +443,12 @@ function boot(): void {
       }),
     },
     ownsKey: (e) => inTerminal(e) && !isAppKey(e),
+    terminals: () => {
+      const active = terminals.active();
+      return [...terminals.list()]
+        .sort((a, b) => Number(b.id === active) - Number(a.id === active))
+        .map((t) => ({ label: t.label || t.process || t.shell, text: () => view.text(t.id), selection: () => view.selection(t.id) }));
+    },
     problems: (): Problem[] => problems.all(),
     drawProblems: drawProblemsAll,
     showLspLog: () => {

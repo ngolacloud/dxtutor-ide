@@ -419,6 +419,28 @@ export const CODEV_NOTES: FeatureNotes = {
       covers: ["comments:diff-open", "comments:diff-add", "comments:diff-discard"],
     },
     {
+      title: "Mencionar com «@»: símbolo, teste, issue, commit ou terminal",
+      where: ["compositor do Co-Dev › escrever «@»", "compositor do Co-Dev › «+» › «Mencionar símbolo, teste, issue, commit ou terminal»"],
+      what:
+        "Junta ao pedido uma coisa do projecto, sem a copiar: o código de uma função ou de um tipo, um teste com o último resultado e a saída, uma issue do Project com os critérios, um commit com o diff, ou o fim da saída de um terminal (ou o que lá está seleccionado).",
+      howTo: [
+        "Escreve «@» no início ou depois de um espaço. O menu acompanha o que escreves: «@te» deixa Teste e Terminal; «@lexer» oferece também os ficheiros com esse nome.",
+        "Escolhe com as setas e Enter (ou Tab); Esc fecha o menu e deixa o «@» no texto.",
+        "Na lista que abre, procura e escolhe. Fica um chip na caixa, com o tamanho; o × tira-o.",
+      ],
+      flow: [
+        "O `domain/mentions.ts` lê o «@…» à esquerda do cursor; o `application/mentions.ts` faz as listas sobre as fontes do `infrastructure/mention-sources.ts`: `list_symbols` (Rust, Go, Python) e as declarações das outras linguagens nos ficheiros abertos na app, os testes que o pane Testing conhece (`services.tests.known`), `project_load`, `git_log`/`git_show` e os terminais do painel (`services.panel.terminals`).",
+        "O conteúdo lê-se no momento da escolha e segue num bloco `<contexto>` do pedido, no máximo 40 KB; o que um terminal ou um commit traz não consegue fechar esse bloco.",
+      ],
+      tips: ["Os testes que falharam vêm primeiro na lista.", "O código do símbolo é o do editor, também com alterações por gravar."],
+      limits: [
+        "O fim do bloco de um símbolo encontra-se pela indentação: em código mal indentado pode vir a mais ou a menos.",
+        "Uma menção não vai com um `/comando`: fica na caixa para a mensagem seguinte.",
+        "Testes, issues, commits e terminais só existem na app de desktop com uma pasta aberta.",
+      ],
+      covers: ["codev:cc-at", "codev:mention-kinds"],
+    },
+    {
       title: "Arrastar ficheiros e pastas para o compositor",
       where: ["explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev"],
       what:

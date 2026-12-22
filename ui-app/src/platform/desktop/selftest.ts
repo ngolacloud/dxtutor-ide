@@ -893,6 +893,39 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (out.red !== "progress" || out.green !== "accept" || out.none !== "progress") throw new Error("project testing: " + JSON.stringify(out));
       return out;
     });
+    // ADR-0018 G1: «@» in the composer — the menu follows what is typed, a commit of the folder becomes a chip with its
+    // diff, and the symbols, the tests and an open terminal are read from the real backend
+    await step("codevMentions", async () => {
+      const { makeMentions } = await import("../../features/codev/application/mentions");
+      const { mentionSources } = await import("../../features/codev/infrastructure/mention-sources");
+      const { _composerState } = await import("../../features/codev/ui/composer");
+      const wait = async <T>(f: () => T | null | undefined | false, ms = 5000): Promise<T | null> => {
+        for (const t0 = Date.now(); Date.now() - t0 < ms; await new Promise((r) => setTimeout(r, 50))) { const v = f(); if (v) return v; }
+        return null;
+      };
+      const box = document.querySelector<HTMLTextAreaElement>("#ag-input")!;
+      const before = _composerState().attachments.length;
+      box.value = "vê @commi";
+      box.setSelectionRange(box.value.length, box.value.length);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      const menu = [...document.querySelectorAll("#cc-pop .cc-it")].map((e) => (e as HTMLElement).dataset.on);
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      const row = await wait(() => [...document.querySelectorAll<HTMLElement>("#pal-list .pi")].find((e) => /initial/.test(e.textContent ?? "")));
+      if (row) { row.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); row.click(); }
+      const chip = await wait(() => _composerState().attachments[before]);
+      const left = box.value;
+      const chips = document.querySelectorAll("#cc-attl .cc-att").length;
+      (document.querySelector("#cc-attl .cc-att:last-child .cc-x") as HTMLElement | null)?.click();
+      box.value = "";
+      const m = makeMentions(mentionSources);
+      const symbol = (await m.list("symbol")).find((s) => s.label === "main");
+      const code = (await symbol?.load())?.text ?? "";
+      const tests = (await m.list("test")).length;
+      const terminals = (await m.list("terminal")).length;
+      const out = { menu, row: !!row, chip: chip ? { kind: chip.context, diff: /\+fn main/.test(chip.content ?? "") } : null, left, chips, symbol: symbol?.detail, code: code.includes("fn main() {}"), tests, terminals };
+      if (menu.join() !== "commit" || !row || chip?.context !== "commit" || !out.chip?.diff || left !== "vê " || !out.code) throw new Error("mentions: " + JSON.stringify(out));
+      return out;
+    });
     // ADR-0014 P2: a commit the app makes on an issue's branch is linked to it by the branch's name (the subject cites
     // nothing); a folder without a Project gets nothing (`null`). Through the real commit of the pane and the real command.
     await step("projectLinkHead", async () => {

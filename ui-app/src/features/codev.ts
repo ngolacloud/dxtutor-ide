@@ -37,6 +37,9 @@ import { hunkContext, selectionContext, type AskContext, type AskRequest } from 
 import { codevAsk as codevAskRegistry } from "../app/codev-ask";
 import { codevIssue } from "../app/codev-issue";
 import { exportMarkdown, parseDictationLang, parseEffort } from "./codev/domain/composer";
+import { workspaceProjects } from "../app/workspace-projects";
+import { makeMentions } from "./codev/application/mentions";
+import { mentionSources } from "./codev/infrastructure/mention-sources";
 import { dictationGateway } from "./codev/infrastructure/dictation-gateway";
 import { ollamaModels } from "../platform/tauri/assistant";
 import { providersClient } from "../platform/tauri/providers";
@@ -504,6 +507,7 @@ function exportConversation() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+const mentions = makeMentions(mentionSources);
 const composerHost: ComposerHost = {
   send: (q, images) => handlePrompt(q, images),
   interject: (q) => codevEngine.agentInterject(q),
@@ -525,6 +529,7 @@ const composerHost: ComposerHost = {
   toggleCtx: () => { bridge.monolith.contextEnabled = !bridge.monolith.contextEnabled; },
   projectFiles: () => Object.keys(bridge.files() ?? {}).map((p) => bridge.shortPath(p)),
   shortPath: (k) => bridge.shortPath(k),
+  mentions: { desktop: () => isDesktop() && !!workspaceProjects.root(), list: (k) => mentions.list(k) },
   palette: (ph, items) => bridge.palette('', { ph, items }),
   newChat: () => newChatWithCtx(),
   exportConversation,

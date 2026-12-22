@@ -13,6 +13,15 @@ sessão nova leva), `turn_end` (o fim do turno e o diff), `turn_report` (o relat
 `session_setup` (onde a sessão trabalha e o prompt). O `start`, o `send` e o que só eles usam ficam no pai. Uma
 mudança vai para o módulo do dono; os testes continuam `cargo test -p dxtutor-ide --lib codev_agent`.
 
+### As menções «@» do compositor (ADR-0018 G1)
+
+`@` no início ou depois de um espaço abre o menu (`open: "at"` no `ui/composer.ts`; o foco fica na caixa). Um tipo novo de
+menção entra no `MENTION_KINDS` do `domain/mentions.ts`, numa lista do `application/mentions.ts` e numa fonte da porta
+`MentionSources` (`infrastructure/mention-sources.ts`, sem `window`). O conteúdo lê-se só na escolha, passa SEMPRE pelo
+`mentionText` (corta aos 40 KB e não deixa fechar o `<contexto>`: um commit ou um terminal é texto de outros) e vai como
+anexo `snippet`. Os testes conhecidos vêm do `services.tests.known` e os terminais do `services.panel.terminals`. Testes:
+`tests/codev.mentions.test.ts`, `tests/codev.composer.test.ts`, passo `codevMentions` do auto-teste.
+
 ### O código só muda pelo editor (E1, conjunto 19, `docs/v2/RF-CODEV-STREAM.md` §10a)
 
 Regra do dono (2026-12-04): o Dev acompanha no editor o que o agente escreve, e nunca um ficheiro inteiro para

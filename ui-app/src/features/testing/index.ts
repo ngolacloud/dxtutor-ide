@@ -29,6 +29,7 @@ import { translator } from "../../app/i18n";
 import { RUNS_MESSAGES } from "./application/messages";
 import { makeLiveRunner, type LiveResult } from "./application/live-runner";
 import { findTestDef } from "./domain/live";
+import { knownTests, type KnownTest } from "./domain/known";
 import { asFilter, type ResultFilter } from "./domain/detail";
 import { renderLive, fmtElapsed, type LiveUi } from "./ui/live-view";
 import { LIVE_MESSAGES } from "./ui/live-messages";
@@ -179,8 +180,19 @@ function drawLive(): void {
 function runLive(o: { source: string; command?: string } = { source: "Tests" }): Promise<LiveResult> {
   return live.start(o);
 }
+/** Os testes que se conhecem desta pasta, com o último resultado: os descobertos, os dos runners e os da corrida ao vivo
+ *  (a menção «@test» do Co-Dev). Descobre-os se o pane ainda não abriu; não corre nenhum. */
+async function known(): Promise<KnownTest[]> {
+  if (!L.root()) return [];
+  const st = testing.state();
+  if (!st.loaded || st.root !== L.root()) await testing.refresh();
+  // a descoberta que o pane já tinha pedido
+  for (let i = 0; i < 100 && testing.state().loading; i++) await new Promise((r) => setTimeout(r, 100));
+  const s = testing.state();
+  return knownTests(s.items, s.states, Object.values(runs.state().root === L.root() ? runs.state().reports : {}), live.state()?.cases ?? []);
+}
 if (isDesktop()) {
-  services.tests = { runLive };
+  services.tests = { runLive, known };
   /* a paleta só existe depois do arranque: regista-se na primeira oportunidade */
   setTimeout(() => L.addPaletteCommand("Tests: Run All (live)", "", () => { void runLive({ source: "Tests" }); }), 0);
 }
@@ -230,4 +242,4 @@ bindActions(ACTIONS);
 /* a feature regista o seu pane (ADR-0004, U4j2) */
 RP.test = renderTestPane;
 /* o auto-teste importa-o (ADR-0004, U7p6 — era publicado no window) */
-export { renderTestPane, runLive };
+export { renderTestPane, runLive, known };
