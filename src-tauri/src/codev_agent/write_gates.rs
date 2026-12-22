@@ -159,6 +159,16 @@ pub(super) fn issue_asked(
     {
         return None;
     }
+    // the issue of this session was answered in this turn (finish_issue): it goes to Review when the turn ends, and
+    // until then the board still shows it In progress — `project.next` would give it back again (a loop)
+    if s.flow.finished.lock().unwrap().is_some() {
+        let k = s.issue_key.lock().unwrap().clone().unwrap_or_default();
+        return Some(Err(format!(
+            "{k} is done for this turn: you answered its criteria (finish_issue), and it goes to Review when your \
+             turn ends. Do not call project.next, project.start or finish_issue again now: end your turn with a \
+             written answer to the person — what you did for {k}. The next issue starts in the person's next turn."
+        )));
+    }
     let p = super::issue_flow::project_of(s).filter(|p| !p.issues.is_empty());
     let binding = |i: &tutor_board::project::Issue| {
         let note = match (i.state.as_str(), i.ready) {

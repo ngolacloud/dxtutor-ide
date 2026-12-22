@@ -814,6 +814,13 @@ impl Tool for FinishIssue {
         false
     }
     fn run(&self, input: &Value, _ctx: &ToolCtx) -> ToolOutput {
+        // already answered in this turn: once is enough (a small model calls it again and again)
+        if self.finished.lock().unwrap().is_some() {
+            return ToolOutput::err(
+                "as respostas desta issue já estão registadas: não chames finish_issue outra vez; acaba o turno com \
+                 uma resposta escrita à pessoa (o que fizeste)",
+            );
+        }
         let criteria = self.criteria.lock().unwrap().clone();
         if criteria.is_empty() {
             return ToolOutput::err(
@@ -898,6 +905,12 @@ impl FinishIssue {
                 return ToolOutput::err(format!("responde a todos os critérios: faltam {e}"))
             }
         };
+        // a project without a Definition of Done: answering one is no reason to fail the criteria (small models do)
+        if dod.is_empty() && !given("dod").is_empty() {
+            return ToolOutput::err(
+                "este projecto não tem Definition of Done: chama finish_issue outra vez só com `criteria`, sem `dod`",
+            );
+        }
         let items = match answer_rows(&given("dod"), dod, "item da DoD", "item") {
             Ok(r) => r,
             Err(Unanswered::Bad(e)) => return ToolOutput::err(e),
@@ -951,6 +964,37 @@ mod finish_v10_tests {
 
     fn row(i: u64, met: bool) -> Value {
         json!({"index": i, "met": met, "evidence": format!("proof {i}")})
+    }
+
+    #[test]
+    fn a_dod_the_project_has_not_and_a_second_answer_say_what_to_do() {
+        // no Definition of Done in this project: the model is told to leave `dod` out, not «item 1 não existe (há 0)»
+        let t = tool(&[]);
+        let out = t.run(
+            &json!({"criteria": [row(1, true), row(2, true)], "dod": [row(1, true)]}),
+            &ctx(),
+        );
+        assert!(
+            out.is_error
+                && out.content.contains("não tem Definition of Done")
+                && out.content.contains("sem `dod`"),
+            "{}",
+            out.content
+        );
+        assert!(t.finished.lock().unwrap().is_none());
+        let out = t.run(&json!({"criteria": [row(1, true), row(2, true)]}), &ctx());
+        assert!(!out.is_error, "{}", out.content);
+        // answered once: a second call changes nothing and says to end the turn
+        let before = t.finished.lock().unwrap().clone();
+        let out = t.run(&json!({"criteria": [row(1, false), row(2, false)]}), &ctx());
+        assert!(
+            out.is_error
+                && out.content.contains("já estão registadas")
+                && out.content.contains("acaba o turno"),
+            "{}",
+            out.content
+        );
+        assert_eq!(*t.finished.lock().unwrap(), before);
     }
 
     #[test]
