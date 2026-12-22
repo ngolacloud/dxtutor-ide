@@ -38,7 +38,7 @@ import { makeHarnessView } from "./ui/harness-view";
 import { makeAgentMapStore } from "./application/agent-map";
 import { agentMapGateway } from "./infrastructure/agent-map-gateway";
 import { makeAgentMapView } from "./ui/agent-map-view";
-import { composerAsk, setAgentCount } from "./ui/composer";
+import { composerAsk, refreshComposer, setAgentCount } from "./ui/composer";
 import { makeCodevSessions } from "./application/codev-sessions";
 import { makeSessionView } from "./ui/session-view";
 import { makeCodevsView } from "./ui/codevs-view";
@@ -97,6 +97,7 @@ import { CODEV_AUTO_PROJECT_MESSAGES } from "./ui/auto-project-messages";
 import { besideContext, continuation, wantsNewProject, type CreatedProject } from "./domain/auto-project";
 import { esc } from "../../core";
 import { BACKLOG_DRAFT, makeNoticeOnce, parseEngineReason, reasonFor } from "./domain/engine-reason";
+import { engineForRole, parsePlanChoice, reviewerAgent, roleOf } from "./domain/role-engines";
 import { backlogCommand } from "./domain/backlog";
 import { CODEV_ENGINE_REASON_MESSAGES } from "./ui/engine-reason-messages";
 import { engineReasonHtml, projectNeedsBacklogHtml, projectsHomeHtml } from "./ui/engine-reason-view";
@@ -315,7 +316,14 @@ export const acpEngine = makeAcpEngine({
 /** O agente da conta escolhido (`null`: o agente v2), só quando ainda está instalado. */
 const accountEngine = (): string | null => bridge.codevEngine() || null;
 const accountLabel = (id: string): string => acpAgentsKnown().find((a) => a.id === id)?.label ?? id;
-const codevGateway = routedGateway(agentGateway, acpEngine, accountEngine, () => (!bridge.isDesktop() ? "browser" : !bridge.diskRoot() ? "folder" : null));
+/** ADR-0010 G1: o motor de cada arranque pelo papel — o Planner (o `/plano`) pode ter o seu; o Coder é o do chip. */
+const installedAccount = (id: string): boolean => acpAgentsKnown().some((a) => a.id === id && !!a.command);
+const engineOf = (o?: { mode?: string; planning?: boolean; issue?: boolean }): string | null =>
+  engineForRole(roleOf(o ?? {}), accountEngine(), bridge.planEngine(), installedAccount, parsePlanChoice(bridge.issueEngine()));
+const acpReady = () => (!bridge.isDesktop() ? "browser" : !bridge.diskRoot() ? "folder" : null);
+const codevGateway = routedGateway(agentGateway, acpEngine, engineOf, acpReady);
+/** G2a: uma issue (fora de uma worktree) pode começar sem chave, quando o papel Issues tem um agente da conta pronto. */
+const issueOnAccount = (): boolean => engineOf({ issue: true }) !== null && acpReady() === null;
 /** O compositor: a secção dos agentes da conta (só com o interruptor ligado, no desktop). */
 export const accountChoices = () => {
   if (!bridge.acpEngineOn() || !bridge.isDesktop()) return null;
@@ -337,11 +345,11 @@ if (bridge.acpEngineOn() && bridge.isDesktop()) void acpAgents();
 /** As Definições: o interruptor (o host é preenchido depois de ler as CLIs instaladas; só no desktop). */
 const acpSettingsSection = (host: HTMLElement): void => {
   if (!bridge.isDesktop()) return;
-  const draw = (list: string[] | null): void => {
-    host.innerHTML = acpSettingsHtml(acpT, bridge.acpEngineOn(), list);
+  const draw = (list: Array<{ id: string; label: string }> | null): void => {
+    host.innerHTML = acpSettingsHtml(acpT, bridge.acpEngineOn(), list, { code: bridge.codevEngine(), plan: parsePlanChoice(bridge.planEngine()), issue: parsePlanChoice(bridge.issueEngine()), review: parsePlanChoice(bridge.reviewEngine()) });
   };
   draw(null);
-  void acpAgents(true).then((all) => draw(all.filter((a) => a.command).map((a) => a.label)), () => draw([]));
+  void acpAgents(true).then((all) => draw(all.filter((a) => a.command).map((a) => ({ id: a.id, label: a.label }))), () => draw([]));
 };
 
 /* RF-S09: in a PairCode session the guest mirrors the host's live hunks (read-only there: the
@@ -678,7 +686,9 @@ services.codevReview = {
   reviewer: () => {
     const p = bridge.providers() as unknown as Record<string, { model?: string }>;
     const provider = bridge.monolith.activeProvider;
-    return { provider, model: p[provider]?.model || "" };
+    // ADR-0010 G2c: o papel Revisor num agente da conta (instalado, no desktop) revê em vez do modelo com chave
+    const account = bridge.isDesktop() ? reviewerAgent(parsePlanChoice(bridge.reviewEngine()), installedAccount) : null;
+    return { provider, model: p[provider]?.model || "", ...(account ? { account } : {}) };
   },
   closeSession: (session) => {
     const slot = codevSessions.slots().find((s) => s.session === session);
@@ -845,7 +855,7 @@ export const codevEngine = {
   /** F4: «Work on it with Co-Dev» sends the issue's exact prompt (from `project_issue_prompt`). Multi Co-Dev
    *  (phase 2): another issue opens another session — only when its scope overlaps no running issue's. */
   agentIssue: (r: { key: string; text: string; scope: string[]; template: string; project?: string }): Promise<boolean> | null =>
-    agentChat().available() ? codevSessions.issue(r) : null,
+    agentChat().available() || issueOnAccount() ? codevSessions.issue(r) : null,
   /** `/backlog <contexto>` and `/project <contexto>` (toolset 11): a backlog session. `null` without the agent v2. */
   agentBacklog: (q: string): Promise<boolean> | null => (agentChat().available() ? backlogOrDraftFirst(q) : null),
   /** `/debug <symptom>` (A1, toolset 22): a debugging session with the real debugger. `null` without the agent v2. */
@@ -893,6 +903,15 @@ export const codevEngine = {
   /** o compositor: os agentes da conta e a escolha */
   account: accountChoices,
   selectAccount,
+  /** ADR-0010 G1: quem faz cada papel (as Definições): o Coder é a mesma escolha do chip; o Planner, a sua */
+  setRole: (role: "code" | "plan" | "issue" | "review", value: string): void => {
+    const account = parsePlanChoice(value) === "model" ? "" : parsePlanChoice(value);
+    if (role === "code") bridge.setCodevEngine(value);
+    else if (role === "plan") bridge.setPlanEngine(parsePlanChoice(value));
+    else if (role === "review") bridge.setReviewEngine(account);
+    else bridge.setIssueEngine(account);
+    refreshComposer();
+  },
 };
 
 /* the proposals of `/backlog` and `/project` go to the conversation of the session that made them */

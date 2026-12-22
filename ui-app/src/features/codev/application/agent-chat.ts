@@ -356,7 +356,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
     }
   }
 
-  async function ensureSession(firstRequest = ""): Promise<string> {
+  async function ensureSession(firstRequest = "", planning = false): Promise<string> {
     await ensureSubscribed();
     if (session && (sessionKey !== key() || sessionRoot !== deps.workspace.root())) {
       // o seletor de modelo mudou, ou a pasta: outra sessão, do mesmo tipo
@@ -384,6 +384,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
         backlog: backlogScope,
         ...(toolScope ? { [toolScope]: true } : {}),
         ...(inWorktree ? { worktree: true } : {}),
+        // ADR-0010 G1: a conversa que o `/plano` abre é do Planner (numa conversa já aberta, fica nela)
+        ...(planning ? { planning: true } : {}),
       });
     }
     return session;
@@ -498,7 +500,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
   /** `/plano <pedido>`: liga o modo plano (só leitura até o plano ser aprovado) e envia. */
   async function plan(q: string): Promise<void> {
     try {
-      const id = await ensureSession(q);
+      const id = await ensureSession(q, true);
       await gateway.setPlan(id, true);
     } catch (e: unknown) {
       const c = presenter.thinking(deps.speaker());

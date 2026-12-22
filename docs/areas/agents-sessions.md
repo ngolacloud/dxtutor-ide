@@ -54,6 +54,23 @@ chat; 4: pré-visualização localhost e quotas).
   `cargo test -p dxtutor-ide --lib acp_host` (agentes ACP falsos em Python, um deles que escreve sozinho como o do
   Claude), `tests/agents.acp.test.ts`. **Com o agente real** (a conta da pessoa: gasta crédito): `DXTUTOR_REAL_ACP=<o
   comando do adaptador> cargo test -p tutor-agent --test acp_real -- --ignored --nocapture --test-threads=1`.
+- **Uma issue no agente da conta (ADR-0010 G2a):** o `agents_acp_start` aceita `issue` (o separador não a passa; o Co-Dev
+  só a dá fora de uma worktree). Com ela, o `RunHost` guarda o caminho, as linhas e o `+/−` de cada bloco (`Changed`) e,
+  depois da linha da auditoria, grava os aceites como change sets da issue (`Wires.changes`,
+  `acp_audit::project_changes`); uma falha é o `notice` `change_unlinked`, nunca uma recusa (a decisão já foi auditada).
+  Numa edição que o agente escreve inteira, um bloco recusado recusa-a toda: nada se liga.
+- **Uma issue numa worktree no agente da conta (ADR-0010 G2b):** o `agents_acp_start` aceita `worktree`/`project` e
+  encontra a worktree pela issue (`commands::codev_agent::issue_worktree`, o mesmo do v2; nunca um caminho da UI). O
+  agente corre lá (`current_dir`, a raiz dos blocos); a auditoria, a issue, as reservas e o MCP ficam na pasta aberta.
+  `Wires.claims` reserva cada ficheiro antes da revisão (`acp_audit::project_claims`, claimant `acp:<corrida>`): recusado,
+  não há revisão nem escrita, a linha é `denied` e o `notice` `claim_held`. GOTCHA: uma corrida aberta tem de contar como
+  viva em TRÊS sítios — `claim_abandoned` (`acp_host::live_claimant`), `codev_worktree::session_in` e o `close_worktree` do
+  v2 (`acp_host::running_in`) —, senão o v2 toma-lhe as reservas ou remove-lhe a worktree. O `stop_keeping` corre o
+  `Wires.on_close` (`acp_audit::project_close`: as reservas voltam; a worktree limpa sai, sob o `worktree_lock`, auditada);
+  o `stop_all` (sair da app) deixa todas as worktrees.
+- **Uma corrida que só lê (ADR-0010 G2c):** `Wires.read_only` faz o anfitrião recusar sozinho cada
+  `fs/write_text_file` (linha `denied`, `ONLY_READS`) e cada `session/request_permission` (o `reject_once`, auditado),
+  sem eventos `hunk` nem `permission` para a UI. Só o `start_reviewer` (o revisor independente, multi-codev.md) a usa.
 - **O que o dxtutor sabe, para o agente (ADR-0010 A4, `src-tauri/src/mcp_serve.rs`):** cada `session/new` leva o
   servidor MCP do IDE (`acp::McpStdio`: `dxtutor-ide mcp-serve --root <pasta> --data <dados da app> --agent <id>`, stdio;
   o `main.rs` decide antes da janela). Uma só ferramenta, `ide`, com SÓ as acções que lêem (`mcp_serve::allowed`: as do

@@ -177,14 +177,27 @@ pub async fn agents_worktree_remove(
 
 /// W4: lança o ponto de entrada ACP do agente `agent` na pasta `root` (a aberta) e abre uma sessão. Só corre
 /// se `command` for a linha que a pessoa aprovou (o `agents_detect` mostra-a); cada escrita do agente vem
-/// depois ao editor como hunks, no evento `acp://event`.
+/// depois ao editor como hunks, no evento `acp://event`. Com `issue` (ADR-0010 G2a: o Co-Dev de uma issue na própria
+/// pasta), os blocos aceites ficam ligados a ela no Project e os ficheiros que muda ficam reservados. Com
+/// `worktree` (G2b), o agente corre na worktree da issue — a que a app criou, nunca um caminho da interface.
 #[tauri::command]
 pub async fn agents_acp_start(
     app: AppHandle,
     root: String,
     agent: String,
     command: String,
+    issue: Option<String>,
+    worktree: Option<bool>,
+    project: Option<String>,
 ) -> Result<crate::acp_host::Started, String> {
+    let tree = super::codev_agent::issue_worktree(
+        &app,
+        root.trim(),
+        project.as_deref(),
+        worktree,
+        issue.as_deref(),
+    )
+    .await?;
     blocking(move || {
         let (_, _, shown) = crate::acp_host::command_line(&agent, &login_path())?;
         if shown != command.trim() {
@@ -199,7 +212,14 @@ pub async fn agents_acp_start(
             use tauri::Emitter;
             let _ = app.emit("acp://event", v);
         });
-        crate::acp_host::start(&agent, Path::new(root.trim()), emit, data.as_deref())
+        crate::acp_host::start(
+            &agent,
+            Path::new(root.trim()),
+            tree.as_deref(),
+            emit,
+            data.as_deref(),
+            issue.as_deref(),
+        )
     })
     .await
 }
@@ -238,6 +258,7 @@ pub async fn agents_acp_permission(
 
 /// W4: pára o agente ACP `run` (o processo sai; o que esperava é recusado).
 #[tauri::command]
-pub async fn agents_acp_stop(run: String) -> Result<(), String> {
-    blocking(move || crate::acp_host::stop(&run)).await
+pub async fn agents_acp_stop(run: String, keep_worktree: Option<bool>) -> Result<(), String> {
+    // ADR-0010 G2b: a run in a worktree removes it when clean, unless the same issue starts again in it
+    blocking(move || crate::acp_host::stop_keeping(&run, keep_worktree.unwrap_or(false))).await
 }

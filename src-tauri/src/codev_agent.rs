@@ -1220,7 +1220,7 @@ pub use lifecycle::{cancel, close, close_keeping, history, interject};
 
 /// Starting a session in a worktree and removing a closing session's worktree never interleave: a
 /// worktree another open session works in is never removed.
-fn worktree_lock() -> &'static Mutex<()> {
+pub(crate) fn worktree_lock() -> &'static Mutex<()> {
     static L: OnceLock<Mutex<()>> = OnceLock::new();
     L.get_or_init(|| Mutex::new(()))
 }
@@ -1252,7 +1252,7 @@ fn close_worktree(s: &Session, wt: &Path) {
         o.worktree
             .as_deref()
             .is_some_and(|w| worktree_top(w) == worktree_top(wt))
-    });
+    }) || crate::acp_host::running_in(wt).is_some();
     if shared {
         e.outcome = Some("kept".into());
         e.reason = Some("outra sessão aberta trabalha nesta worktree".into());

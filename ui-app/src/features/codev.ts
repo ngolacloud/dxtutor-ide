@@ -408,6 +408,12 @@ const ACTIONS: ActionTable = {
   "engine-home-reset": { on: "click", run: () => codevEngine.resetProjectsHome() },
   /* ADR-0010 A2: the agents of the person's account (experimental) */
   "engine-acp-toggle": { on: "change", run: (e) => codevEngine.toggleAcp((e.el as HTMLInputElement).checked) },
+  /* ADR-0010 G1: quem faz cada papel (Coder, Planner) */
+  "engine-role-code": { on: "change", run: (e) => codevEngine.setRole("code", (e.el as HTMLSelectElement).value) },
+  "engine-role-plan": { on: "change", run: (e) => codevEngine.setRole("plan", (e.el as HTMLSelectElement).value) },
+  /* ADR-0010 G2a: o papel Issues (o ⚡ Agente do Project na própria pasta) */
+  "engine-role-issue": { on: "change", run: (e) => codevEngine.setRole("issue", (e.el as HTMLSelectElement).value) },
+  "engine-role-review": { on: "change", run: (e) => codevEngine.setRole("review", (e.el as HTMLSelectElement).value) },
   /* live hunks in the editor (RF-CODEV-STREAM §8) */
   "hunk-accept": { on: "click", run: (e) => hunkReview.decide(e.on, true) },
   "hunk-reject": { on: "click", run: (e) => hunkReview.decide(e.on, false) },
