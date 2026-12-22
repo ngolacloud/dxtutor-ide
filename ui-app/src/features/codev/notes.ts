@@ -468,7 +468,7 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       limits: [
         "Só na app desktop, com uma pasta aberta.",
-        "As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, uma issue numa worktree, a arquitectura, «/retomar») continuam no agente v2; uma issue na própria pasta vai ao agente da conta só se o escolheres no papel Issues.",
+        "As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, a arquitectura, «/retomar») continuam no agente v2; uma issue, na própria pasta ou na worktree dela, vai ao agente da conta só se o escolheres no papel Issues.",
         "O programa do agente corre fora da política, da sandbox e da redacção do dxtutor; os comandos que ele corre sozinho não passam pela revisão de blocos.",
         "O dxtutor não mede o uso do teu plano: o contador de custo não conta estas conversas.",
       ],
@@ -501,20 +501,23 @@ export const CODEV_NOTES: FeatureNotes = {
       title: "Uma issue do Project no agente da tua conta",
       where: ["Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Issues"],
       what:
-        "Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente), na própria pasta. A conversa recebe o pedido que o IDE monta da issue; cada bloco que aceitas no editor fica ligado à issue, como com o modelo com chave, e entra nas alterações dela. Por omissão as issues ficam no modelo com chave.",
+        "Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente), na própria pasta ou na worktree da issue. A conversa recebe o pedido que o IDE monta da issue; cada bloco que aceitas no editor fica ligado à issue, como com o modelo com chave, e entra nas alterações dela. Por omissão as issues ficam no modelo com chave.",
       howTo: [
         "Em «Issues», escolhe o agente instalado (ou «O modelo com chave de API» para voltar).",
         "No Project, começa a issue com o ⚡ Agente: a conversa abre nesse agente e o primeiro aviso diz em que issue trabalha.",
         "Quando acabar, move tu a issue para Review no Project: o agente da conta não o faz.",
       ],
       flow: [
-        "`roleOf` dá o papel «issue» a um arranque com `issue` fora de uma worktree; `engineForRole` só dá um agente escolhido para ele (`dx2.codevIssueEngine`) e ainda instalado.",
+        "`roleOf` dá o papel «issue» a um arranque com `issue`, numa worktree ou não; `engineForRole` só dá um agente escolhido para ele (`dx2.codevIssueEngine`) e ainda instalado.",
         "`agents_acp_start` recebe a issue; o `acp_host` guarda os blocos de cada revisão e, depois da linha da auditoria, grava os aceites como change sets da issue (`acp_audit::project_changes`, sessão `acp:<agente>`, decidido por `human`).",
         "Se a issue não os puder contar (sem base, um erro), o bloco fica escrito e a conversa diz porquê (`change_unlinked`).",
+        "Numa worktree (G2b), a UI só pede `worktree: true` e o projecto: o `agents_acp_start` encontra a worktree da issue como o v2 (`issue_worktree`) e o agente corre lá; a auditoria, as reservas e a issue ficam na pasta aberta.",
+        "Antes de mostrar os blocos de um ficheiro, a corrida reserva-o (`acp_audit::project_claims`, sessão `acp:<corrida>`): um ficheiro reservado por outra sessão aberta não muda, a linha da auditoria diz porquê e a conversa avisa (`claim_held`).",
+        "Ao fechar, as reservas voltam e a worktree sai se estiver limpa e ninguém lá trabalhar (`acp_audit::project_close`, auditado como no v2); recomeçar a mesma issue fecha com `keepWorktree`.",
       ],
       tips: ["Sem chave de API, o ⚡ Agente de uma issue também começa, desde que o papel Issues tenha um agente da conta."],
       limits: [
-        "Uma issue numa worktree (com outra sessão aberta, ou que já tem worktree) continua no modelo com chave.",
+        "Uma worktree com alterações por commitar fica ao fechar (a linha da auditoria diz quais); ao sair da app, as worktrees ficam todas.",
         "O agente da conta não tem as ferramentas do Co-Dev que fecham a issue, a bloqueiam com uma dúvida ou provam o TDD: isso fica contigo, no Project.",
         "Os comandos que o agente corre sozinho na shell dele não passam pela revisão de blocos nem contam para a issue.",
       ],

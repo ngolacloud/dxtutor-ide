@@ -1,9 +1,9 @@
 /* ADR-0010 G1 — quem faz cada papel do Co-Dev: o modelo com chave (o agente v2) ou um agente da conta da pessoa (ACP).
    Dois papéis têm escolha: o Coder (as conversas, o que o chip do modelo escolhe) e o Planner (o modo Plano e o
    `/plano`). O Planner pode ficar «o mesmo da conversa» (o que já era), ir ao modelo com chave ou a um agente da conta.
-   G2a: o papel Issues — o Co-Dev de uma issue do Project na própria pasta (nunca numa worktree) — vai ao modelo com
-   chave, a não ser que a pessoa escolha um agente da conta. As worktrees e o revisor independente continuam no modelo
-   com chave (G2b, G2c). PURO: sem DOM, sem window. */
+   G2a/G2b: o papel Issues — o Co-Dev de uma issue do Project, na própria pasta ou na worktree dela — vai ao modelo
+   com chave, a não ser que a pessoa escolha um agente da conta. O revisor independente continua no modelo com chave
+   (G2c). PURO: sem DOM, sem window. */
 
 /** Os papéis que um agente da conta pode fazer. */
 export type AcpRole = "code" | "plan" | "issue";
@@ -12,7 +12,7 @@ export type AcpRole = "code" | "plan" | "issue";
 export const PLAN_SAME = "";
 export const PLAN_MODEL = "model";
 
-/** O papel de um arranque: uma issue (fora de uma worktree) é do papel Issues; o modo Plano do compositor e o
+/** O papel de um arranque: uma issue (na pasta ou na worktree dela) é do papel Issues; o modo Plano do compositor e o
  *  `/plano` são do Planner; o resto, do Coder. */
 export function roleOf(o: { mode?: string; planning?: boolean; issue?: boolean }): AcpRole {
   if (o.issue) return "issue";

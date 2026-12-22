@@ -52,7 +52,7 @@ test("as Definições: «Quem faz cada papel» só com o interruptor ligado e ag
   expect(code.value).toBe("");
   expect(plan.value).toBe("claude-code");
   expect(doc.body.textContent).toContain("Who does each role");
-  expect(doc.body.textContent).toContain("The independent reviewer, an issue in a worktree");
+  expect(doc.body.textContent).toContain("The independent reviewer, /backlog, /project");
   expect(doc.body.textContent).toContain("Installed: Claude Code, Gemini CLI");
 });
 

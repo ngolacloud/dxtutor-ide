@@ -31,12 +31,19 @@ export interface AcpAudit {
 export interface AcpEngineBackend {
   available(): boolean;
   /** ADR-0010 G2a: com `issue`, os blocos aceites ficam ligados a ela no Project. */
-  start(root: string, agent: string, command: string, issue?: string | null): Promise<{ run: string; label: string; command: string; root: string }>;
+  start(
+    root: string,
+    agent: string,
+    command: string,
+    issue?: string | null,
+    where?: { worktree?: boolean; project?: string | null },
+  ): Promise<{ run: string; label: string; command: string; root: string }>;
   prompt(run: string, text: string): Promise<string>;
   cancel(run: string): Promise<void>;
   review(run: string, call: string, decisions: Decisions): Promise<void>;
   permission(run: string, request: string, option: string | null): Promise<void>;
-  stop(run: string): Promise<void>;
+  /** ADR-0010 G2b: `keepWorktree` deixa a worktree da issue. */
+  stop(run: string, keepWorktree?: boolean): Promise<void>;
   onEvent(cb: (e: unknown) => void): void;
 }
 
@@ -51,7 +58,7 @@ export interface AcpEngineAgent {
 export type AcpEngineKey =
   | "acpApproveTitle" | "acpHeading" | "acpWrites" | "acpOwnEdits" | "acpShell" | "acpOutside" | "scopeFolder"
   | "outsidePolicy" | "noAudit" | "startFailed" | "missing" | "unknown" | "acpAuthNote"
-  | "acpEditUnreviewed" | "acpEditDiffers" | "acpNotRecorded" | "acpAccount" | "acpAsks" | "acpOnlyAlways" | "acpIssue" | "acpUnlinked";
+  | "acpEditUnreviewed" | "acpEditDiffers" | "acpNotRecorded" | "acpAccount" | "acpAsks" | "acpOnlyAlways" | "acpIssue" | "acpUnlinked" | "acpClaimHeld";
 
 export interface AcpEngineDeps {
   backend: AcpEngineBackend;
@@ -104,6 +111,8 @@ export function makeAcpEngine(d: AcpEngineDeps) {
       if (key) event(s, { kind: "notice", text: d.copy(key, { path }) });
       // A2c: a permissão dada que a auditoria não registou não chega ao agente
       // G2a: o bloco aceite ficou escrito, mas a issue não o conta
+      // G2b: um ficheiro reservado por outra sessão aberta não muda
+      else if (e.code === "claim_held") event(s, { kind: "notice", text: d.copy("acpClaimHeld", { path, error: String(e.error ?? "") }) });
       else if (e.code === "change_unlinked") event(s, { kind: "notice", text: d.copy("acpUnlinked", { key: r.issue ?? "", error: String(e.error ?? "") }) });
       else if (e.code === "permission_unrecorded") event(s, { kind: "notice", text: d.copy("acpNotRecorded", { title: path, error: String(e.error ?? "") }) });
     } else if (e.kind === "permission") {
@@ -126,13 +135,14 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     return r;
   };
 
-  async function start(root: string, id: string, issue: string | null = null): Promise<string> {
+  async function start(root: string, id: string, issue: string | null = null, where: { worktree?: boolean; project?: string | null } = {}): Promise<string> {
     if (!d.backend.available() || !root) throw new Error("o agente pela tua conta precisa da app desktop com uma pasta aberta");
     const a = await d.agent(id);
     if (!a) throw new Error(d.copy("unknown", { agent: id }));
     if (!a.command) throw new Error(d.copy("missing", { label: a.label, install: a.install }));
     const command = a.command;
-    const scope = d.copy("scopeFolder", { path: root });
+    // G2b: numa worktree, o pedido diz que é a da issue (o backend encontra-a)
+    const scope = d.copy("scopeFolder", { path: where.worktree && issue ? `${root} · worktree ${issue}` : root });
     const decision = await d.approve({
       title: d.copy("acpApproveTitle", { label: a.label }),
       command,
@@ -149,7 +159,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     listen();
     let started: Awaited<ReturnType<AcpEngineBackend["start"]>>;
     try {
-      started = await d.backend.start(root, a.id, command, issue);
+      started = await d.backend.start(root, a.id, command, issue, where.worktree ? { worktree: true, project: where.project ?? null } : undefined);
     } catch (e) {
       void d.audit(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
       const auth = d.authRefusal?.(e, a);
@@ -193,13 +203,13 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     return true;
   }
 
-  async function close(session: string): Promise<boolean> {
+  async function close(session: string, keepWorktree = false): Promise<boolean> {
     const r = runs.get(acpRunOf(session));
     if (!r) return false;
     runs.delete(r.run);
     r.review?.close();
     try {
-      await d.backend.stop(r.run);
+      await d.backend.stop(r.run, keepWorktree);
     } catch {
       /* já tinha saído */
     }
@@ -209,7 +219,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
   const gateway: AgentGateway = {
     available: () => d.backend.available(),
     missing: (): AgentMissing | null => (d.backend.available() ? null : "browser"),
-    start: (o) => start(o.root, o.provider.replace(/^acp:/, ""), o.issue && !o.worktree ? o.issue : null),
+    start: (o) => start(o.root, o.provider.replace(/^acp:/, ""), o.issue || null, o.worktree ? { worktree: true, project: o.project ?? null } : {}),
     review: (s, call, decisions) => d.backend.review(of(s).run, call, decisions),
     sessions: async () => [],
     history: async () => [],
@@ -232,7 +242,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
       return true;
     },
     setMode: async () => false,
-    close: (s) => close(s),
+    close: (s, keep) => close(s, !!keep),
     async subscribe(h) {
       listen();
       handlers.add(h);
@@ -256,8 +266,8 @@ export type AcpEngine = ReturnType<typeof makeAcpEngine>;
 /** As sessões que o agente ACP não serve: as que levam ferramentas do dxtutor (`ide`, `backlog_propose`,
  *  `arch_propose`, o depurador, os preços, a worktree e a issue) — essas ficam no agente v2. */
 export function needsDxtutorTools(o: Parameters<AgentGateway["start"]>[0]): boolean {
-  // G2a: uma issue na própria pasta pode ir a um agente da conta (o papel Issues decide); numa worktree, não
-  return !!(o.backlog || o.debug || o.pricing || o.architecture || o.worktree || o.resume);
+  // G2a/G2b: uma issue, na própria pasta ou na worktree dela, pode ir a um agente da conta (o papel Issues decide)
+  return !!(o.backlog || o.debug || o.pricing || o.architecture || o.resume);
 }
 
 /** A porta que a conversa usa: o agente ACP escolhido (quando há um) para as conversas simples, o agente v2 para o

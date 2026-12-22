@@ -56,12 +56,41 @@ pub struct Changed {
 /// a notice, never a refusal: the change itself was decided and audited.
 pub type ChangeLog = Arc<dyn Fn(&[Changed]) -> Result<(), String> + Send + Sync>;
 
+/// ADR-0010 G2b: before the blocks of a file are shown, the run claims the file (`run`, the path relative to
+/// the folder it works in). `Err`: another open session holds it (or the claim could not be made) — the edit
+/// is refused with that text.
+pub type ClaimGate = Arc<dyn Fn(&str, &str) -> Result<(), String> + Send + Sync>;
+
+/// ADR-0010 G2b: what happens when a run ends (`run`, and whether its worktree stays): its claims go back and a
+/// clean worktree is removed, audited.
+pub type CloseHook = Arc<dyn Fn(&str, bool) + Send + Sync>;
+
 /// What a run tells the IDE: its events, the audit of what the person decided about the agent and, when it
-/// works on an issue, the accepted blocks linked to it.
+/// works on an issue, the accepted blocks linked to it, the files it claims, the worktree it works in and what
+/// its end does.
 pub struct Wires {
     pub emit: Emit,
     pub log: DecisionLog,
     pub changes: Option<ChangeLog>,
+    pub claims: Option<ClaimGate>,
+    /// the worktree the run works in (ADR-0010 G2b; `None`: the folder itself)
+    pub worktree: Option<PathBuf>,
+    pub on_close: Option<CloseHook>,
+}
+
+impl Wires {
+    /// The wires of a run with only its events and its audit (the tests).
+    #[cfg(test)]
+    pub fn plain(emit: Emit, log: DecisionLog) -> Self {
+        Wires {
+            emit,
+            log,
+            changes: None,
+            claims: None,
+            worktree: None,
+            on_close: None,
+        }
+    }
 }
 
 /// A write waiting for the person: its blocks and where the decision goes.
@@ -75,6 +104,7 @@ pub struct RunHost {
     emit: Emit,
     log: DecisionLog,
     changes: Option<ChangeLog>,
+    claims: Option<ClaimGate>,
     /// block → what the Project keeps of it, until the review it belongs to is decided (only with `changes`)
     metas: Mutex<HashMap<String, Changed>>,
     /// block → its lines, until the review it belongs to is decided
@@ -104,6 +134,7 @@ impl RunHost {
             emit: wires.emit,
             log: wires.log,
             changes: wires.changes,
+            claims: wires.claims,
             metas: Mutex::new(HashMap::new()),
             ranges: Mutex::new(HashMap::new()),
             hunks: Mutex::new(HashMap::new()),
@@ -139,6 +170,32 @@ impl RunHost {
             let mut ranges = self.ranges.lock().unwrap();
             hunks.iter().filter_map(|h| ranges.remove(h)).collect()
         };
+        // ADR-0010 G2b: a file another open session claimed is not changed here (the row says why)
+        if let Some(claim) = &self.claims {
+            if let Err(why) = claim(&self.run, rel) {
+                {
+                    let mut m = self.metas.lock().unwrap();
+                    for h in &hunks {
+                        m.remove(h);
+                    }
+                }
+                let row = Reviewed {
+                    path: rel.into(),
+                    lines: (!lines.is_empty()).then(|| lines.join(",")),
+                    accepted: 0,
+                    rejected: hunks.len(),
+                    outcome: "denied",
+                    reason: Some(why.clone()),
+                    cancelled: false,
+                };
+                let _ = (self.log)(&Decided::Review(row));
+                self.send(
+                    "notice",
+                    json!({ "code": "claim_held", "path": rel, "error": why }),
+                );
+                return Decision::Deny(DeniedBy::Rule, why);
+            }
+        }
         let (tx, rx) = mpsc::channel();
         self.hunks
             .lock()
@@ -475,6 +532,9 @@ pub struct Run {
     label: String,
     /// the agent's ways to sign in, as `initialize` said
     methods: Vec<tutor_agent::acp::AuthMethod>,
+    /// ADR-0010 G2b: the worktree it works in, and what its end does
+    worktree: Option<PathBuf>,
+    on_close: Option<CloseHook>,
 }
 
 /// ADR-0010 A1: an error that means «sign in first», for the UI: the prefix and a JSON object with the
@@ -546,6 +606,7 @@ pub fn start_with(
         .canonicalize()
         .map_err(|e| format!("{}: {e}", root.display()))?;
     let id = format!("acp-{}", NEXT.fetch_add(1, Ordering::Relaxed) + 1);
+    let (worktree, on_close) = (wires.worktree.clone(), wires.on_close.clone());
     let host = Arc::new(RunHost::new(&id, label, &root, wires));
     let client = Client::spawn(cmd, host.clone())?;
     let init = client
@@ -564,6 +625,8 @@ pub fn start_with(
         agent: agent.into(),
         label: label.into(),
         methods,
+        worktree,
+        on_close,
     });
     RUNS.lock().unwrap().insert(id.clone(), run);
     Ok(Started {
@@ -580,11 +643,15 @@ pub fn start_with(
 /// (the app's data folder, where the Project store lives) the session gets the IDE's MCP server: the agent may
 /// read the specification, the Project and git the way the Co-Dev does, every call audited (ADR-0010 A4).
 ///
-/// With `issue` (ADR-0010 G2a: a Project issue the run works on, in the folder itself — never a worktree) the
-/// accepted blocks are linked to it, as the Co-Dev's are.
+/// With `issue` (ADR-0010 G2a: a Project issue the run works on) the accepted blocks are linked to it, as the
+/// Co-Dev's are, and the files it changes are claimed (G2b): another open session's file is refused. With
+/// `worktree` (G2b: the issue's worktree, resolved by the caller from the app's — never a path from the UI)
+/// the agent runs there; the audit, the claims and the issue stay the folder's (`root`), and the end of the
+/// run removes the worktree when it is clean.
 pub fn start(
     agent: &str,
     root: &Path,
+    worktree: Option<&Path>,
     emit: Emit,
     data: Option<&Path>,
     issue: Option<&str>,
@@ -593,11 +660,17 @@ pub fn start(
     let path = env.get("PATH").cloned().unwrap_or_default();
     let (program, args, shown) = command_line(agent, &path)?;
     let label = crate::agents::spec(agent)?.label;
+    let issue = issue.map(str::trim).filter(|k| !k.is_empty());
+    if worktree.is_some() && issue.is_none() {
+        return Err("uma worktree só serve uma sessão que trabalha numa issue".into());
+    }
+    let at = worktree.unwrap_or(root);
     let mut cmd = Command::new(&program);
-    cmd.args(&args).current_dir(root).env_clear();
+    cmd.args(&args).current_dir(at).env_clear();
     for (k, v) in env {
         cmd.env(k, v);
     }
+    // the IDE's tools read the folder's Project (the issue, the specification), whichever tree the agent edits
     let mcp = match (data, std::env::current_exe(), root.canonicalize()) {
         (Some(data), Ok(exe), Ok(root)) => {
             vec![crate::mcp_serve::session_server(&exe, &root, data, agent)]
@@ -606,19 +679,18 @@ pub fn start(
     };
     // the folder as the Project store knows it (the path the person opened)
     let log = crate::acp_audit::project_log(agent, root, data);
-    let changes = issue
-        .map(str::trim)
-        .filter(|k| !k.is_empty())
-        .map(|k| crate::acp_audit::project_changes(agent, root, data, k));
-    start_with(
-        agent,
-        label,
-        root,
-        cmd,
-        shown,
-        Wires { emit, log, changes },
-        mcp,
-    )
+    let changes = issue.map(|k| crate::acp_audit::project_changes(agent, root, data, k));
+    let claims = issue.map(|k| crate::acp_audit::project_claims(root, at, data, k));
+    let on_close = issue.map(|_| crate::acp_audit::project_close(agent, root, worktree, data));
+    let wires = Wires {
+        emit,
+        log,
+        changes,
+        claims,
+        worktree: worktree.map(Path::to_path_buf),
+        on_close,
+    };
+    start_with(agent, label, at, cmd, shown, wires, mcp)
 }
 
 fn get(run: &str) -> Result<Arc<Run>, String> {
@@ -652,7 +724,14 @@ pub fn permission(run: &str, request: &str, option: Option<String>) -> Result<()
 }
 
 /// Ends the run: whatever waited is refused and the agent's process is killed.
+#[cfg(test)]
 pub fn stop(run: &str) -> Result<(), String> {
+    stop_keeping(run, false)
+}
+
+/// ADR-0010 G2b: [`stop`], and then the run's end ([`CloseHook`]): its claims go back and its worktree is
+/// removed when clean — unless `keep_worktree` (the same issue starts again in it).
+pub fn stop_keeping(run: &str, keep_worktree: bool) -> Result<(), String> {
     let r = RUNS
         .lock()
         .unwrap()
@@ -660,16 +739,44 @@ pub fn stop(run: &str) -> Result<(), String> {
         .ok_or_else(|| format!("no ACP agent running with the id {run}"))?;
     r.host.abandon();
     r.client.kill();
+    if let Some(close) = &r.on_close {
+        close(run, keep_worktree);
+    }
     Ok(())
 }
 
-/// Ends every run (the app exits).
+/// Ends every run (the app exits). The worktrees stay: the next start of their issue finds them.
 pub fn stop_all() {
-    let runs: Vec<_> = RUNS.lock().unwrap().drain().map(|(_, r)| r).collect();
-    for r in runs {
+    let runs: Vec<_> = RUNS.lock().unwrap().drain().collect();
+    for (id, r) in runs {
         r.host.abandon();
         r.client.kill();
+        if let Some(close) = &r.on_close {
+            close(&id, true);
+        }
     }
+}
+
+/// The claimant name of a run in the Project's file claims.
+pub fn claimant(run: &str) -> String {
+    format!("acp:{run}")
+}
+
+/// ADR-0010 G2b: is the claimant `session` (see [`claimant`]) a run of this process that is still open?
+pub fn live_claimant(session: &str) -> bool {
+    session
+        .strip_prefix("acp:")
+        .is_some_and(|run| RUNS.lock().unwrap().contains_key(run))
+}
+
+/// ADR-0010 G2b: the open run that works in the worktree at `top` (its claimant name), if any.
+pub fn running_in(top: &Path) -> Option<String> {
+    let top = std::fs::canonicalize(top).unwrap_or_else(|_| top.to_path_buf());
+    RUNS.lock().unwrap().iter().find_map(|(id, r)| {
+        let w = r.worktree.as_deref()?;
+        let w = std::fs::canonicalize(w).unwrap_or_else(|_| w.to_path_buf());
+        (w.starts_with(&top) || top.starts_with(&w)).then(|| claimant(id))
+    })
 }
 
 #[cfg(test)]
@@ -686,14 +793,7 @@ mod tests {
             r.lock().unwrap().push(x.clone());
             Ok(())
         });
-        (
-            Wires {
-                emit,
-                log,
-                changes: None,
-            },
-            rows,
-        )
+        (Wires::plain(emit, log), rows)
     }
 
     /// The rows of the decisions about blocks, and those of the plain permissions.
@@ -926,6 +1026,16 @@ for line in sys.stdin:
     /// ADR-0010 G2a: one turn of the fake agent on an issue — the block of `a.txt` decided `accept`, the permission
     /// allowed — with `changes` as where the accepted blocks go. The events of the run.
     fn issue_turn(accept: bool, changes: ChangeLog) -> (tempfile::TempDir, Vec<Value>) {
+        issue_turn_with(accept, changes, None, None)
+    }
+
+    /// [`issue_turn`] with the claims and the end of the run (ADR-0010 G2b).
+    fn issue_turn_with(
+        accept: bool,
+        changes: ChangeLog,
+        claims: Option<ClaimGate>,
+        on_close: Option<CloseHook>,
+    ) -> (tempfile::TempDir, Vec<Value>) {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("a.txt"), "hello\nthere\n").unwrap();
         let (tx, rx) = mpsc::channel::<Value>();
@@ -935,6 +1045,8 @@ for line in sys.stdin:
         });
         let (mut wires, _) = wires(emit);
         wires.changes = Some(changes);
+        wires.claims = claims;
+        wires.on_close = on_close;
         let started = start_with(
             "claude-code",
             "Fake",
@@ -977,7 +1089,7 @@ for line in sys.stdin:
         }
         // a refused write ends the fake's turn with `refusal`
         let end = turn.join().unwrap().unwrap();
-        assert_eq!(end, if accept { "end_turn" } else { "refusal" });
+        assert!(["end_turn", "refusal"].contains(&end.as_str()), "{end}");
         while let Ok(v) = rx.recv_timeout(std::time::Duration::from_millis(200)) {
             seen.push(v);
         }
@@ -1021,6 +1133,89 @@ for line in sys.stdin:
             "hello\nthere\n"
         );
         assert!(linked.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn g2b_a_file_another_session_claimed_is_not_shown_nor_changed_and_the_run_end_gives_its_claims_back(
+    ) {
+        if Command::new("python3").arg("-V").output().is_err() {
+            return;
+        }
+        let asked: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+        let a = asked.clone();
+        let claims: ClaimGate = Arc::new(move |run, rel| {
+            a.lock().unwrap().push((run.to_string(), rel.to_string()));
+            assert!(
+                live_claimant(&claimant(run)),
+                "the run holds its claims while it is open"
+            );
+            Err(format!("{rel} está reservado pela sessão Co-Dev v2-1"))
+        });
+        let closed: Arc<Mutex<Vec<(String, bool)>>> = Arc::default();
+        let c = closed.clone();
+        let on_close: CloseHook =
+            Arc::new(move |run, keep| c.lock().unwrap().push((run.into(), keep)));
+        let changes: ChangeLog = Arc::new(|_| panic!("nothing accepted, nothing linked"));
+        let (dir, seen) = issue_turn_with(true, changes, Some(claims), Some(on_close));
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a.txt")).unwrap(),
+            "hello\nthere\n"
+        );
+        assert_eq!(
+            asked
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|x| x.1.as_str())
+                .collect::<Vec<_>>(),
+            ["a.txt"]
+        );
+        assert!(
+            !seen
+                .iter()
+                .any(|v| v["kind"] == "hunk" && v["event"]["kind"] == "hunk_review"),
+            "{seen:?}"
+        );
+        assert!(seen
+            .iter()
+            .any(|v| v["kind"] == "notice" && v["code"] == "claim_held" && v["path"] == "a.txt"));
+        // stopped (by the helper): the end ran once, without keeping the worktree, and the claimant is gone
+        let run = asked.lock().unwrap()[0].0.clone();
+        assert_eq!(closed.lock().unwrap().clone(), vec![(run.clone(), false)]);
+        assert!(!live_claimant(&claimant(&run)));
+    }
+
+    #[test]
+    fn g2b_stopping_with_keep_tells_the_end_to_keep_the_worktree_and_running_in_finds_the_run() {
+        if Command::new("python3").arg("-V").output().is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let closed: Arc<Mutex<Vec<bool>>> = Arc::default();
+        let c = closed.clone();
+        let (mut w, _) = wires(Arc::new(|_| {}));
+        w.worktree = Some(dir.path().to_path_buf());
+        w.on_close = Some(Arc::new(move |_, keep| c.lock().unwrap().push(keep)));
+        let started = start_with(
+            "claude-code",
+            "Fake",
+            dir.path(),
+            fake(dir.path()),
+            "fake".into(),
+            w,
+            vec![],
+        )
+        .unwrap();
+        assert_eq!(running_in(dir.path()), Some(claimant(&started.run)));
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        assert_eq!(
+            running_in(&dir.path().join("sub")),
+            Some(claimant(&started.run))
+        );
+        stop_keeping(&started.run, true).unwrap();
+        assert_eq!(closed.lock().unwrap().clone(), vec![true]);
+        assert_eq!(running_in(dir.path()), None);
+        assert!(stop_keeping(&started.run, true).is_err());
     }
 
     #[test]
@@ -1120,11 +1315,7 @@ for line in sys.stdin:
             dir.path(),
             fake(dir.path()),
             "fake".into(),
-            Wires {
-                emit,
-                log,
-                changes: None,
-            },
+            Wires::plain(emit, log),
             vec![],
         )
         .unwrap();

@@ -92,11 +92,12 @@ export interface AcpStarted {
 export interface AcpBackend {
   available(): boolean;
   /** ADR-0010 G2a: com `issue`, os blocos aceites ficam ligados a ela no Project. */
-  start(root: string, agent: string, command: string, issue?: string | null): Promise<AcpStarted>;
+  start(root: string, agent: string, command: string, issue?: string | null, where?: { worktree?: boolean; project?: string | null }): Promise<AcpStarted>;
   prompt(run: string, text: string): Promise<string>;
   cancel(run: string): Promise<void>;
   review(run: string, call: string, decisions: Array<{ hunk: string; accept: boolean; reason?: string }>): Promise<void>;
   permission(run: string, request: string, option: string | null): Promise<void>;
-  stop(run: string): Promise<void>;
+  /** ADR-0010 G2b: `keepWorktree` deixa a worktree da issue (a mesma issue recomeça nela). */
+  stop(run: string, keepWorktree?: boolean): Promise<void>;
   onEvent(cb: (e: unknown) => void): void;
 }

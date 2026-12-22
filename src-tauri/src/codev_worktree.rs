@@ -447,7 +447,9 @@ fn working_in(live: &[crate::codev_agent::LiveSession], top: &str) -> Option<Str
 
 /// The open session that works in the worktree at `top`.
 pub(crate) fn session_in(top: &str) -> Option<String> {
+    // ADR-0010 G2b: or a run of an agent of the person's account
     working_in(&crate::codev_agent::live_sessions(), top)
+        .or_else(|| crate::acp_host::running_in(Path::new(top)))
 }
 
 /// Cleans up the worktree of `key` (a leftover: no open session) with the approved `command`:

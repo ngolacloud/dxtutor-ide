@@ -20,6 +20,7 @@ export const CODEV_ACP_MESSAGES = {
     setFound: "Installed: {list}",
     acpIssue: "{label} works on {key}: each block you accept counts for the issue in Project. {label} cannot move the issue: when it is done, move it to Review in Project.",
     acpUnlinked: "The block was written, but it could not be linked to {key}: {error}",
+    acpClaimHeld: "{path} was not changed: {error}",
     roleIssue: "Issues · the ⚡ Agent of Project",
     roleIssueModel: "The model with an API key",
     rolesH: "Who does each role",
@@ -28,7 +29,7 @@ export const CODEV_ACP_MESSAGES = {
     rolePlan: "Planner · /plan and the Plan mode",
     rolePlanSame: "The same as the conversation",
     rolePlanModel: "The model with an API key",
-    rolesNote: "Applies to new conversations. The independent reviewer, an issue in a worktree, /backlog, /project, /debug and /pricing stay on the model with an API key.",
+    rolesNote: "Applies to new conversations. The independent reviewer, /backlog, /project, /debug and /pricing stay on the model with an API key.",
   },
   ptAO: {
     acpAccount: "Esta conversa corre no {label} com a tua conta: o uso conta no teu plano, não como custo do dxtutor (o dxtutor não o mede).",
@@ -47,6 +48,7 @@ export const CODEV_ACP_MESSAGES = {
     setFound: "Instalados: {list}",
     acpIssue: "O {label} trabalha na {key}: cada bloco que aceitas conta para a issue no Project. O {label} não move a issue: quando acabar, move-a para Review no Project.",
     acpUnlinked: "O bloco ficou escrito, mas não foi possível ligá-lo à {key}: {error}",
+    acpClaimHeld: "O {path} não mudou: {error}",
     roleIssue: "Issues · o ⚡ Agente do Project",
     roleIssueModel: "O modelo com chave de API",
     rolesH: "Quem faz cada papel",
@@ -55,7 +57,7 @@ export const CODEV_ACP_MESSAGES = {
     rolePlan: "Planner · /plano e o modo Plano",
     rolePlanSame: "O mesmo da conversa",
     rolePlanModel: "O modelo com chave de API",
-    rolesNote: "Vale para as conversas novas. O revisor independente, uma issue numa worktree, o /backlog, o /project, o /debug e o /pricing ficam no modelo com chave de API.",
+    rolesNote: "Vale para as conversas novas. O revisor independente, o /backlog, o /project, o /debug e o /pricing ficam no modelo com chave de API.",
   },
 } satisfies Messages<string>;
 

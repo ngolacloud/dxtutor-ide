@@ -15,6 +15,38 @@ use tauri::{Emitter, Manager};
 use crate::codev_agent::{self, StartSpec};
 use crate::keys;
 
+/// Multi Co-Dev (fase 3): a worktree da issue `key` em `root` — a que a app criou (com aprovação), nunca um
+/// caminho vindo da interface. `wanted` falso: nenhuma. Também a do agente da conta (ADR-0010 G2b).
+pub(crate) async fn issue_worktree(
+    app: &tauri::AppHandle,
+    root: &str,
+    project: Option<&str>,
+    wanted: Option<bool>,
+    issue: Option<&str>,
+) -> Result<Option<std::path::PathBuf>, String> {
+    match (wanted.unwrap_or(false), issue) {
+        (false, _) => Ok(None),
+        (true, None) => Err("uma worktree só serve uma sessão que trabalha numa issue".into()),
+        (true, Some(key)) => {
+            let base = super::codev_worktree::base(app)?;
+            let at = crate::place::Place::of(root, project)?;
+            let (db, k) = (crate::board::db_path(app)?, key.to_string());
+            let found = tauri::async_runtime::spawn_blocking(move || {
+                let name = crate::codev_worktree::worktree_name(&db, &base, &at, &k);
+                tutor_eval::gitwork::codev::find(at.dir(), &base, &name)
+            })
+            .await
+            .map_err(|e| format!("worktree task failed: {e}"))??;
+            match found {
+                Some(w) => Ok(Some(std::path::PathBuf::from(w.dir))),
+                None => Err(format!(
+                    "a worktree de {key} não existe: começa a issue de novo para a criar"
+                )),
+            }
+        }
+    }
+}
+
 /// Abre uma sessão do agente no projecto `root`, com os comandos de verificação que a UI
 /// detectou (`test_cmd`/`lint_cmd`, opcionais), ou retoma uma gravada (`resume`: o id).
 /// Liga os servidores MCP (pode demorar): corre fora da thread da janela. Devolve o id.
@@ -46,31 +78,8 @@ pub async fn codev_agent_start(
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     // Multi Co-Dev (fase 3): a sessão da issue trabalha na worktree dela — a que a app criou (com
     // aprovação), nunca um caminho vindo da interface
-    let worktree = match (worktree.unwrap_or(false), issue.as_deref()) {
-        (false, _) => None,
-        (true, None) => {
-            return Err("uma worktree só serve uma sessão que trabalha numa issue".into())
-        }
-        (true, Some(key)) => {
-            let base = super::codev_worktree::base(&app)?;
-            let at = crate::place::Place::of(&root, project.as_deref())?;
-            let (db, k) = (crate::board::db_path(&app)?, key.to_string());
-            let found = tauri::async_runtime::spawn_blocking(move || {
-                let name = crate::codev_worktree::worktree_name(&db, &base, &at, &k);
-                tutor_eval::gitwork::codev::find(at.dir(), &base, &name)
-            })
-            .await
-            .map_err(|e| format!("worktree task failed: {e}"))??;
-            match found {
-                Some(w) => Some(std::path::PathBuf::from(w.dir)),
-                None => {
-                    return Err(format!(
-                        "a worktree de {key} não existe: começa a issue de novo para a criar"
-                    ))
-                }
-            }
-        }
-    };
+    let worktree =
+        issue_worktree(&app, &root, project.as_deref(), worktree, issue.as_deref()).await?;
     // `arch_propose` (Studio, F6): a proposta chega à UI pelo evento `arch://proposal`
     let emitter = app.clone();
     let arch_propose = crate::agent::ArchProposeTool {
