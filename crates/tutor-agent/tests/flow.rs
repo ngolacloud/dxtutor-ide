@@ -973,7 +973,12 @@ fn toolset_9_offers_finish_issue_only_to_issue_sessions_and_keeps_8_as_it_was() 
     assert_eq!(names(&tools(23, true)), n15);
     // toolset 25: the same tools (only the `read` of a long file changes, with an outliner — tests/tools.rs)
     assert_eq!(names(&tools(25, true)), n24);
-    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 25);
+    // toolset 26: the same tools in an issue session; `finish_issue` now in every session too (an issue
+    // may start mid-conversation, `ide project.next`), so a session without an issue gets the same list
+    assert_eq!(names(&tools(26, true)), n24);
+    assert_eq!(names(&tools(26, false)), n24);
+    assert!(!names(&tools(25, false)).contains(&"finish_issue".to_string()));
+    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 26);
 }
 
 /// H7 (toolset 24): `task` runs one of the project's agents — its prompt and only the read tools it names; an
