@@ -38,7 +38,7 @@ export interface AcpEngineBackend {
     command: string,
     issue?: string | null,
     where?: { worktree?: boolean; project?: string | null },
-  ): Promise<{ run: string; label: string; command: string; root: string }>;
+  ): Promise<{ run: string; label: string; command: string; root: string; optionsRefused?: { option: string; why: string }[] }>;
   prompt(run: string, text: string): Promise<string>;
   cancel(run: string): Promise<void>;
   review(run: string, call: string, decisions: Decisions): Promise<void>;
@@ -64,7 +64,7 @@ export type AcpEngineKey =
   | "acpApproveTitle" | "acpHeading" | "acpWrites" | "acpOwnEdits" | "acpShell" | "acpOutside" | "scopeFolder"
   | "outsidePolicy" | "noAudit" | "startFailed" | "missing" | "unknown" | "acpAuthNote"
   | "acpEditUnreviewed" | "acpEditDiffers" | "acpNotRecorded" | "acpAccount" | "acpAsks" | "acpOnlyAlways" | "acpIssue" | "acpUnlinked" | "acpClaimHeld"
-  | "acpTurnDiffFailed" | "acpShellReviewed" | "acpEditPutBack" | "acpShellKept" | "acpShellUnreviewable";
+  | "acpTurnDiffFailed" | "acpOptionRefused" | "acpShellReviewed" | "acpEditPutBack" | "acpShellKept" | "acpShellUnreviewable";
 
 export interface AcpEngineDeps {
   backend: AcpEngineBackend;
@@ -90,6 +90,8 @@ interface Run {
   tools: Map<string, AcpToolInfo>;
   asks: Map<string, AcpPermissionAsk>;
   review: { event(raw: unknown): void; close(): void } | null;
+  /** ADR-0010 C1: as escolhas da pessoa que o agente não aceitou (ditas no 1.º turno) */
+  refused: { option: string; why: string }[];
   turns: number;
   busy: boolean;
 }
@@ -181,7 +183,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     }
     void d.audit(root, { ...entry, outcome: "ok" }).catch(() => {});
     const session = acpSession(started.run);
-    const r: Run = { run: started.run, root: started.root || root, agent: a.id, label: started.label || a.label, issue, tools: new Map(), asks: new Map(), review: null, turns: 0, busy: false };
+    const r: Run = { run: started.run, root: started.root || root, agent: a.id, label: started.label || a.label, issue, tools: new Map(), asks: new Map(), review: null, refused: started.optionsRefused ?? [], turns: 0, busy: false };
     r.review = d.hunks(session, (call, decisions) => d.backend.review(r.run, call, decisions));
     runs.set(r.run, r);
     return session;
@@ -208,6 +210,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     // ADR-0010 D3: o uso conta no plano da pessoa, nunca como custo do dxtutor
     const first = r.turns++ === 0;
     if (first) event(session, { kind: "notice", text: d.copy("acpAccount", { label: r.label }) });
+    for (const o of r.refused.splice(0)) event(session, { kind: "notice", text: d.copy("acpOptionRefused", { label: r.label, option: o.option, why: o.why }) });
     // G2a: o que fica da issue (os blocos aceites) e o que não (movê-la é da pessoa)
     if (first && r.issue) event(session, { kind: "notice", text: d.copy("acpIssue", { label: r.label, key: r.issue }) });
     try {

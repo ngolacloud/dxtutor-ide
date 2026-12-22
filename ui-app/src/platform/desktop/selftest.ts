@@ -2157,6 +2157,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     /* 2026-12-22: o agente da conta muda um ficheiro pela PRÓPRIA shell (como o Claude Code fez ao dono): o que o
        comando escreveu é reposto e volta como blocos no editor; o agente lê-o no pedido seguinte */
     await step("acpShell", () => acpShellProbe());
+    // ADR-0010 C1: as Definições de cada agente ACP — testar, entrar, escolher o modelo, instalar (npm falso)
+    await step("acpSetup", () => acpSetupProbe());
   }
   /* o botão direito numa pasta do explorador (features/explorer-menu): na raiz, um projecto do workspace, as entradas do
      fluxo do projecto; «Abrir no terminal» abre uma shell nessa pasta */
@@ -2905,6 +2907,84 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       || out.permRow !== "allowed: agent gemini-cli: execute → Allow (allow_once) «run the tests» by human"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
+    return out;
+  }
+
+  /* ADR-0010 C1: o ecrã dos agentes ACP nas Definições, conduzido como uma pessoa, só com programas FALSOS (a pasta
+     `dxtutor-fake-agent`): o Gemini falso pede a entrada, a pessoa entra no terminal, o teste fica «pronto» e dá os
+     modelos, o escolhido vai na sessão seguinte; «Instalar» corre a linha do catálogo com um `npm` falso, e só quando é
+     esse que a app encontrou. */
+  async function acpSetupProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const approve = async () => {
+      const ok = await wait(() => !!document.querySelector("#approval .appr-cmd"), 10000);
+      const cmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+      (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
+      await wait(() => !document.querySelector("#approval .appr-cmd"), 3000);
+      return ok ? cmd : null;
+    };
+    const { agents, acp } = await import("../../features/agents/index");
+    const { openSettings } = await import("../../features/codev");
+    const list = await agents.detect(true);
+    const cli = list.find((c) => c.id === "gemini-cli");
+    if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, "");
+    await sh("sh", ["-c", `rm -f '${fakeDir}/signed-in' '${fakeDir}/model'`]);
+    const row = (id: string) => document.querySelector<HTMLElement>(`#ebody .agx-row[data-agent="${id}"]`);
+    const state = (id: string) => /st-(\w+)/.exec(row(id)?.className ?? "")?.[1] ?? null;
+    const click = (action: string, on: string) => document.querySelector<HTMLElement>(`#ebody [data-action="agents:${action}"][data-on="${on}"]`)?.click();
+    const show = async (id: string) => { openSettings(); return wait(() => !!row(id), 10000); };
+    const shown = await show("gemini-cli");
+    const versioned = await wait(() => (row("gemini-cli")?.textContent ?? "").includes("0.0.1-fake"), 10000);
+    const before = state("gemini-cli");
+    const line = row("gemini-cli")?.querySelector("code")?.textContent ?? "";
+    click("cfg-test", "gemini-cli");
+    const asks = await wait(() => state("gemini-cli") === "signIn", 15000);
+    click("cfg-login", "gemini-cli");
+    const loginCmd = await approve();
+    const entered = await wait(() => agents.runs().some((x) => x.agent === "gemini-cli" && x.exitedAt !== null && x.code === 0), 10000);
+    await show("gemini-cli");
+    await wait(() => state("gemini-cli") === "installed", 10000);
+    click("cfg-test", "gemini-cli");
+    const ready = await wait(() => state("gemini-cli") === "ready", 20000);
+    const select = row("gemini-cli")?.querySelector<HTMLSelectElement>("select");
+    const models = [...(select?.options ?? [])].map((o) => o.value);
+    if (select) { select.value = "fake-fast"; select.dispatchEvent(new Event("change", { bubbles: true })); }
+    const kept = await wait(() => row("gemini-cli")?.querySelector<HTMLSelectElement>("select")?.value === "fake-fast", 3000);
+    await new Promise((r) => setTimeout(r, 300));
+    const saved = (await agents.detect(true)).find((c) => c.id === "gemini-cli")?.chosen ?? null;
+    const fresh = (await agents.detect(true)).find((c) => c.id === "gemini-cli")!;
+    const started = acp.start(fresh);
+    await approve();
+    const run = await started;
+    const model = (await sh("sh", ["-c", `cat '${fakeDir}/model' 2>/dev/null; true`])).stdout.trim();
+    if (run) { await acp.stop(run.id); acp.dismiss(run.id); }
+    /* install: never with the machine's own npm */
+    const codex = list.find((c) => c.id === "codex-cli");
+    let install: Record<string, unknown>;
+    if (codex?.found || !codex?.recipe?.runner?.includes("/dxtutor-fake-agent/npm")) install = { skipped: "the npm found is not the fake one, or codex is installed", runner: codex?.recipe?.runner ?? null };
+    else {
+      await show("codex-cli");
+      const missing = state("codex-cli");
+      click("cfg-install", "codex-cli|cli");
+      const cmd = await approve();
+      const ran = await wait(() => agents.runs().some((x) => x.agent === "codex-cli" && x.exitedAt !== null && x.code === 0 && agents.backlog(x.id).includes("fake npm: install -g @openai/codex")), 15000);
+      await show("codex-cli");
+      const found = await wait(() => state("codex-cli") === "adapter", 10000);
+      install = { missing, cmd, ran, found };
+      await sh("sh", ["-c", `rm -f '${fakeDir}/codex'`]);
+      if (missing !== "missing" || cmd !== "npm install -g @openai/codex" || !ran || !found) throw new Error("acpSetup (install): " + JSON.stringify(install));
+    }
+    for (const r of agents.runs().filter((x) => x.exitedAt !== null && ["gemini-cli", "codex-cli"].includes(x.agent))) agents.dismiss(r.id);
+    const { invoke } = await import("../tauri/core");
+    await invoke("agents_options_save", { agent: "gemini-cli", options: {} });
+    const rows = (await projectClient().audit(R.root as string, null) as unknown[]).map((r) => JSON.stringify(r));
+    const audited = ["agents.acp.test", "agents.login", "agents.install"].filter((a) => rows.some((r) => r.includes(a)));
+    const out = { shown, versioned, before, line, asks, loginCmd, entered, ready, models, kept, saved, model, install, audited };
+    if (!shown || !versioned || before !== "installed" || !line.includes("dxtutor-fake-agent/gemini --acp") || !asks || !loginCmd || !entered || !ready
+      || !models.includes("fake-fast") || !kept || (saved as Record<string, string> | null)?.model !== "fake-fast" || model !== "fake-fast"
+      || !audited.includes("agents.acp.test") || !audited.includes("agents.login") || (!install.skipped && !audited.includes("agents.install")))
+      throw new Error("acpSetup: " + JSON.stringify(out));
     return out;
   }
 

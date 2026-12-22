@@ -13,7 +13,11 @@ import { toast } from "../../core";
 import { openTab, tabOf, closeTab } from "../tabs";
 import { makeAgents } from "./application/agents-service";
 import { runTitle, statusOf, type AgentRun } from "./domain/agents";
-import { tauriAcp, tauriAgents, tauriAudit, tauriPty } from "./infrastructure/tauri";
+import { makeSetup } from "./application/setup-service";
+import type { InstallPart } from "./domain/setup";
+import { CONFIG_MESSAGES, type ConfigKey } from "./ui/config-messages";
+import { configHtml } from "./ui/config-view";
+import { tauriAcp, tauriAgents, tauriAudit, tauriPty, tauriSetup } from "./infrastructure/tauri";
 import { makeAcpRuns } from "./application/acp-service";
 import { acpCommand, speaksAcp } from "./domain/acp";
 import { makeAcpViews } from "./ui/acp-view";
@@ -23,6 +27,9 @@ import { makeAgentTerminals } from "./ui/terminal";
 import { AGENTS_MESSAGES, type AgentsKey } from "./ui/messages";
 
 const t = translator(AGENTS_MESSAGES);
+const ct = translator(CONFIG_MESSAGES);
+/** os textos dos casos de uso: os da faixa e dos separadores, e os da configuração */
+const copy = (k: string, p?: Record<string, string | number>): string => (k in CONFIG_MESSAGES.en ? ct(k as ConfigKey, p) : t(k as AgentsKey, p));
 
 export const agents = makeAgents({
   backend: tauriAgents(desktopApp),
@@ -36,7 +43,7 @@ export const agents = makeAgents({
   audit: tauriAudit(),
   workspace: workspacePort,
   notifier: { toast },
-  copy: (k, p) => t(k as AgentsKey, p),
+  copy,
 });
 
 /* W4: os agentes que falam o Agent Client Protocol escrevem pelo editor (a revisão de hunks do Co-Dev) */
@@ -47,7 +54,7 @@ export const acp = makeAcpRuns({
   audit: tauriAudit(),
   workspace: workspacePort,
   notifier: { toast },
-  copy: (k, p) => t(k as AgentsKey, p),
+  copy,
   hunks: (session, review) => services.proposals?.externalHunks(session, review) ?? null,
   // ADR-0010 A1: a entrada na conta é no programa do fabricante, num terminal do dxtutor
   signIn: async (agent) => { const r = await agents.signIn(agent); if (r) openRun(r); },
@@ -70,6 +77,29 @@ const terminals = makeAgentTerminals(agents, {
 VIEW.xagent = (tab, host) => terminals.mount(tab.id, host);
 function openRun(r: AgentRun): void {
   openTab({ id: r.id, title: runTitle(r), kind: "xagent" });
+}
+
+/* ───── ADR-0010 C1: os agentes ACP nas Definições (a página dá o sítio; o conteúdo é daqui) ───── */
+export const setup = makeSetup({
+  backend: tauriSetup(desktopApp),
+  agents,
+  audit: tauriAudit(),
+  workspace: workspacePort,
+  notifier: { toast },
+  copy,
+  show: openRun,
+});
+let configHost: HTMLElement | null = null;
+const drawConfig = (): void => {
+  if (configHost?.isConnected) configHost.innerHTML = configHtml(setup.rows(), !!workspacePort.root(), ct);
+};
+setup.onChange(drawConfig);
+function mountConfig(host: HTMLElement): void {
+  if (!agents.available()) return;
+  configHost = host;
+  host.classList.add("agx-cfg-host");
+  drawConfig();
+  void setup.refresh();
 }
 
 /* ───── a faixa ───── */
@@ -174,6 +204,14 @@ registerActions({
   },
 });
 
+registerActions({
+  "agents:cfg-refresh": { click: () => { void setup.refresh(); } },
+  "agents:cfg-test": { click: (c) => { void setup.test(c.on); } },
+  "agents:cfg-login": { click: (c) => { void setup.signIn(c.on); } },
+  "agents:cfg-install": { click: (c) => { const [id, part] = c.on.split("|"); void setup.install(id, part as InstallPart); } },
+  "agents:cfg-option": { change: (c) => { const [id, option] = c.on.split("|"); void setup.choose(id, option, c.value); } },
+});
+
 paletteCommand(t("cmdStart"), "", () => { void startFlow(); });
 paletteCommand(t("cmdShow"), "", () => { void showRunning(); });
 
@@ -187,5 +225,6 @@ services.agents = {
   open: (id: string) => { const r = agents.get(id); if (r) openRun(r); },
   start: (agent?: string) => startFlow(agent),
   onChange: (f: () => void) => agents.onChange(f),
+  config: mountConfig,
   leftovers: () => agents.leftovers().map((w) => ({ key: w.key, branch: w.branch ?? w.key, path: w.path })),
 };
