@@ -33,7 +33,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [A caixa «Precisa de ti»](#a-caixa-precisa-de-ti) — 2 acções
 - [Agentes agendados: o Co-Dev a trabalhar sozinho, a horas certas](#agentes-agendados-o-co-dev-a-trabalhar-sozinho-a-horas-certas) — 3 acções
 - [Paleta de salto: ir de uma vez para uma conversa, um agente, um separador, uma worktree ou um projecto](#paleta-de-salto-ir-de-uma-vez-para-uma-conversa-um-agente-um-separador-uma-worktree-ou-um-projecto) — 1 acção
-- [Run and Debug: ver e mudar os valores com o programa parado](#run-and-debug-ver-e-mudar-os-valores-com-o-programa-parado) — 3 acções
+- [Run and Debug: ver e mudar os valores com o programa parado](#run-and-debug-ver-e-mudar-os-valores-com-o-programa-parado) — 4 acções
 
 ---
 
@@ -4497,13 +4497,43 @@ Abre a paleta com as conversas do Co-Dev, os agentes externos, as issues à espe
 
 Com o programa parado, vês quanto vale cada nome sem sair do código, mudas um valor para experimentar uma hipótese e recomeças com o código que acabaste de escrever.
 
-<sub>Código: `ui-app/src/features/debug/`, `ui-app/src/app/hover-value.ts`, `crates/tutor-eval/src/dapc.rs` · revisto em 2026-12-22</sub>
+<sub>Código: `ui-app/src/features/debug/`, `ui-app/src/app/hover-value.ts`, `crates/tutor-eval/src/dapc.rs`, `crates/tutor-eval/src/dbglang.rs` · revisto em 2026-12-23</sub>
 
 | Acção | Onde |
 |---|---|
+| [Depurar um programa ou um teste em Python ou Go](#depurar-um-programa-ou-um-teste-em-python-ou-go) | editor › F5 · Run and Debug › depurar um teste |
 | [Ver o valor ao passar o rato](#ver-o-valor-ao-passar-o-rato) | editor › rato parado sobre um nome, com o programa parado nesse ficheiro |
 | [Mudar o valor de uma variável](#mudar-o-valor-de-uma-variavel) | Run and Debug › Variables › «✎» na linha da variável, ou duplo clique nela |
 | [Recomeçar com o código de agora (Restart)](#recomecar-com-o-codigo-de-agora-restart) | barra do depurador › Recomeçar · atalho › Ctrl+Shift+F5 |
+
+### Depurar um programa ou um teste em Python ou Go
+
+**Onde:** editor › F5 · Run and Debug › depurar um teste
+
+Os breakpoints, os passos, a pilha e as variáveis funcionam em Python e em Go como em Rust, e o Co-Dev conduz a mesma sessão com o /debug.
+
+**Como usar**
+
+1. Abre a pasta do projecto e põe um breakpoint.
+2. Carrega em F5 e escolhe o programa, ou escolhe um teste pelo nome.
+3. Para o Co-Dev encontrar e corrigir o problema, escreve /debug com o nome do teste que falha.
+
+**Fluxo (por dentro)**
+
+1. Python usa o debugpy do projecto (.venv ou venv) ou o do dxtutor; Go usa o dlv.
+2. Uma excepção que ninguém apanha, um teste que falha ou um panic param o programa nessa linha; a caixa no painel desliga-o.
+
+**Dicas**
+
+- Se faltar o depurador, o dxtutor mostra o comando que o instala: copia-o para o terminal.
+
+**Limites**
+
+- O dxtutor não instala o debugpy nem o dlv.
+- Um projecto Django corre-se com o RUN, não com o F5.
+- Em Python, passar o rato não mostra uma property: lê-la correria código do teu programa.
+
+<sub>Cobre: `f5:python-go`</sub>
 
 ### Ver o valor ao passar o rato
 

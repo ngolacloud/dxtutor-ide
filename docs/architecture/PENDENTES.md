@@ -27,7 +27,6 @@ Uma pergunta de cada vez, com a recomendação primeiro. Nada disto se começa s
 |---|---|---|
 | Os goldens podem mudar de `style="margin-left:auto"` para `class="u-mla"`? Cada diff mostra-se antes | B6d → B6j, e depois a B7 (`style-src 'self'`) | Sim: a aparência fica igual, prova-se pelos estilos calculados no Chromium |
 | Onde vivem os desenhos dos Studios (Q6)? | P1 (0014) | `.dxtutor/` no projecto, versionado com o código |
-| Pode instalar-se o `debugpy` e o `dlv` na máquina de desenvolvimento? | D1 → D3 ([0016](ADR-0016-depurador-python-go.md)), e depois a L5 do [0020](ADR-0020-codev-conduz-o-f5.md) | Sim, num venv e em `~/go/bin`, sem tocar no sistema |
 | Que lints do `clippy` contam na revisão do candidato, e a revisão compila-o? | S6.2b ([0013](ADR-0013-seguranca-residual.md)) | Uma lista fechada, a compilar só dentro da sandbox e sem rede |
 | Em que registo se publica a imagem do `dx-secret-check`? | O6 (0015) | O mesmo GHCR das imagens dos cursos |
 | O que é um «golden path» neste produto? | O7 (0015) | Um modelo do Novo projecto com o pipeline e o deploy já ligados |
