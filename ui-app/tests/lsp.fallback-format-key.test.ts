@@ -2,7 +2,7 @@
 // pasta): a tecla é dele, e o «Format Document» do dxtutor só corre quando ele cai para trás. Num ficheiro à parte:
 // o harness reavalia os atalhos globais a cada teste e o document guardaria os listeners dos testes anteriores.
 import { expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 it("a tecla é do servidor; o «Format Document» do dxtutor só corre quando ele cai para trás (sem servidor), uma vez", async () => {
   const w = (await bootApp()) as unknown as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- a janela do harness
@@ -10,7 +10,7 @@ it("a tecla é do servidor; o «Format Document» do dxtutor só corre quando el
   const { bindFormatHooks } = await import("../src/features/lsp/ui/format-hooks");
   const key = w.ROOT + "src/util.py";
   w.FS[key] = { content: "x = 1  \n", orig: "" };
-  w.openPath(key);
+  tabs().openPath(key);
   const ta = document.getElementById("ed-ta") as HTMLTextAreaElement;
   const press = () => ta.dispatchEvent(new KeyboardEvent("keydown", { key: "F", code: "KeyF", shiftKey: true, altKey: true, bubbles: true, cancelable: true }));
   const builtin = vi.spyOn(services.ext!, "format"); // U7p7: o «Format Document» do dxtutor está em services.ext

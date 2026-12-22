@@ -6,7 +6,7 @@ import { makeDocSession, type DocState } from "../src/features/codereview/applic
 import { DOC_COPY } from "../src/features/codereview/application/messages";
 import { DOC_MESSAGES } from "../src/features/codereview/ui/doc-messages";
 import { docTargets, markdownHtml } from "../src/features/codereview/ui/doc-view";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 /* O Explain e o Code review respondem num painel de documento ao lado do código (não no chat):
  * o domínio (markdown, código melhorado, pedidos), o caso de uso (`doc-session`, com portas
@@ -356,7 +356,7 @@ describe("o painel ao lado do código (harness)", () => {
     w = await bootApp();
     CRM = await import("../src/features/codereview");
     w.FS[P] = { content: RS, orig: RS };
-    w.openPath(P);
+    tabs().openPath(P);
   });
   afterEach(() => {
     CRM.closePanel();
@@ -393,7 +393,7 @@ describe("o painel ao lado do código (harness)", () => {
 
     const svc = (await import("../src/app/services")).services;
     const propose = vi.spyOn(svc.proposals!, "proposeInEditor").mockResolvedValue({ applied: 1, rejected: 0, stale: 0, total: 1, before: RS, after: RS });
-    const open = vi.spyOn(w, "openPath").mockImplementation(() => {});
+    const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     side.querySelector<HTMLElement>('[data-action="cr:block-review"]')!.click();
     await new Promise((r) => setTimeout(r, 20));
     expect(open).toHaveBeenCalledWith(P, 2);
@@ -415,7 +415,7 @@ describe("o painel ao lado do código (harness)", () => {
     const side = document.querySelector("#cr-side")!;
     expect(side.querySelector(".cr-md h3")!.textContent).toBe("Summary");
     expect(side.querySelector(".cr-code .kw")!.textContent).toBe("fn");
-    const open = vi.spyOn(w, "openPath").mockImplementation(() => {});
+    const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     side.querySelector<HTMLElement>(".cr-ln")!.click();
     expect(open).toHaveBeenCalledWith(P, 2);
     side.querySelector<HTMLElement>('[data-action="cr:view"][data-on="markdown"]')!.click();

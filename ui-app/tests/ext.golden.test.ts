@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden } from "./harness";
+import { bootApp, golden, tabs } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature `ext` / Open VSX) para
  * `ui-app/src/features/ext.ts`, via o harness que carrega a cadeia real de
@@ -148,7 +148,7 @@ describe("o pane real (ADR-0006, R6b)", () => {
      o tab passa a espaços. O resto (espaços finais, a última linha) é como antes. */
   it("formatDoc (Format Document do dxtutor) apara espaços finais, re-indenta no estilo do ficheiro e a última linha", () => {
     w.FS["scratch.ts"] = { content: "const a=1   \n\tb\n\n\n" };
-    w.openTab({ id: "f:scratch.ts", path: "scratch.ts", kind: "file", title: "scratch.ts" }, false);
+    tabs().openTab({ id: "f:scratch.ts", path: "scratch.ts", kind: "file", title: "scratch.ts" }, false);
     (window as any).cur = "f:scratch.ts";
     X.formatDoc();
     expect(w.FS["scratch.ts"].content).toBe("const a=1\n\tb\n");

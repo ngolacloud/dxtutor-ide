@@ -20,7 +20,7 @@ import { bus } from "./app/bus";
 import { registerActions } from "./app/actions";
 import { tabMarks } from "./app/tab-marks";
 import { editorStore } from "./app/store/editor";
-import { drawTabs, closeTab } from "./features/tabs";
+import { drawTabs, closeTab, openPath, openTab, show, tabOf } from "./features/tabs";
 import { scrollTerm, cwd, echo, newInput } from "./features/terminal";
 import { pairState } from "./app/pair-state";
 import { parsePeerMsg, type PeerMsg, type PeerMsgOf, type PeerView, type Role } from "./app/pair-protocol";
@@ -119,11 +119,9 @@ declare global {
   const MENUS: Menu[];
   const CMD: CmdEntry[];
   const $: (s: string) => HTMLElement | null;
-  const tabOf: (id: string | null) => Tab | undefined;
   // Helpers do monólito (app.ts) publicados no window, usados por nome livre pelas features-folha.
   const short: (p: string) => string;
   const extOf: (p: string) => string;
-  var openTab: (t: Partial<Tab> & { id: string }, act?: boolean) => void;
   var connected: () => string[];
   // `ask` (dono = features/codev.ts): porta de aprovação humana — lido por nome livre
   // pela feature `checkpoint` (gfAsk) e por v5.ts/board.ts. `v`/`pri` são polimórficos
@@ -149,8 +147,6 @@ declare global {
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
   var refresh: (fromEd?: boolean, force?: boolean) => unknown;
   var promptHTML: () => string;
-  var show: (id: string | null) => void;
-  var openPath: (p: string, line?: number) => void;
   var writeFile: (p: string, content: string) => void;
   var toast: (m: string) => void;
   var run: (raw?: string) => unknown;

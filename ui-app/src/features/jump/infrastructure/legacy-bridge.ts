@@ -3,6 +3,7 @@
    composto com a barra de acções) e o `focusAgent` do Co-Dev (a conversa). Lido NO ACTO.
    A paleta (U7p19) e o `goPane` da shell (U7p17) já não vêm do `window`: avaliam antes desta feature e entram por import. */
 
+import { services } from "../../../app/services";
 import { goPane as shellGoPane } from "../../shell";
 
 import { palette } from "../../palette";
@@ -10,7 +11,6 @@ import type { PalItem } from "../../palette";
 
 interface Globals {
   CMD?: [string, string, () => unknown][];
-  show?: (id: string | null) => void;
   focusAgent?: () => void;
 }
 const G = window as unknown as Globals;
@@ -29,7 +29,7 @@ export function pickFrom(title: string, items: PalItem[]): void {
   palette("", { ph: title, items });
 }
 
-export const showTab = (id: string): void => G.show?.(id);
+export const showTab = (id: string): void => services.tabs?.show(id);
 export const goPane = (p: string): void => shellGoPane(p);
 /** Mostra a conversa do Co-Dev (a faixa «Co-Devs» tem as issues à espera). */
 export const focusCodev = (): void => G.focusAgent?.();

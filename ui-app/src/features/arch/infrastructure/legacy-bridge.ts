@@ -5,11 +5,11 @@
    ficheiros no browser e lê as cores do tema (para a exportação SVG/PNG). Não
    publica nada no `window`: quem abre o Studio importa `openArch` (features/arch/index). */
 
+import { services } from "../../../app/services";
 import type { DesignStore, Files, Workspace } from "../application/ports";
 
 const G = window as unknown as {
   DXR?: { root?: string | null };
-  openTab?: (t: { id: string; title: string; kind: string }) => void;
 };
 
 export const workspace: Workspace = {
@@ -36,7 +36,7 @@ export const designStore: DesignStore = {
   },
 };
 
-export const openTab = (t: { id: string; title: string; kind: string }): void => G.openTab?.(t);
+export const openTab = (t: { id: string; title: string; kind: string }): void => services.tabs?.openTab(t);
 
 /** No browser (sem Tauri), uma exportação é um download. */
 export const files: Files = {

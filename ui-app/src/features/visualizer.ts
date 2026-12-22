@@ -79,7 +79,7 @@ function vizOpen(src: string,title: string,origin?: string|null){let o=$('#viz')
   VZ.res=c.res;VZ.err=c.err;VZ.notes=c.notes;
   o!.classList.add('show');vzRender();}
 function vizClose(){const o=$('#viz');if(o)o.classList.remove('show');if(VZ)clearInterval(VZ.timer!);}
-function vizFromEditor(){const t=tabOf(cur) as { kind?: string; path?: string } | undefined;let p=t&&t.path&&FS[t.path]?t.path:null;if(t&&t.kind==='lt')p=t.path!;
+function vizFromEditor(){const t=services.tabs!.tabOf(cur) as { kind?: string; path?: string } | undefined;let p=t&&t.path&&FS[t.path]?t.path:null;if(t&&t.kind==='lt')p=t.path!;
   if(p&&/\.go$/.test(p)){toast('The visualizer runs a Rust subset; Go is not supported yet — showing a Rust example');vizOpen(VZS.sum[1],VZS.sum[0]);return;}
   if(p&&/\.rs$/.test(p)&&/fn\s+main\s*\(/.test(FS[p].content)){vizOpen(FS[p].content,short(p),p);return;}
   if(p&&/\.rs$/.test(p))toast('This file has no fn main — opening an example');vizOpen(VZS.sum[1],VZS.sum[0]);}

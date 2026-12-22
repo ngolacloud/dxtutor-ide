@@ -3,7 +3,7 @@
 // (app/edit-history.ts): o domínio puro e, no editor real do harness, as teclas.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { diff, makeEditHistory } from "../src/app/edit-history";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 describe("o histórico (puro)", () => {
   it("a diferença é o maior início e fim comuns", () => {
@@ -76,7 +76,7 @@ describe("no editor: Ctrl+Z, Ctrl+Shift+Z e Ctrl+Y", () => {
   beforeEach(async () => {
     w = await bootApp();
     ED = (await import("../src/app/services")).services.editor!;
-    w.openPath(KEY());
+    tabs().openPath(KEY());
   });
 
   it("anula a escrita e refaz; o ficheiro e a textarea seguem, com o cursor onde estava", () => {
@@ -98,8 +98,8 @@ describe("no editor: Ctrl+Z, Ctrl+Shift+Z e Ctrl+Y", () => {
   it("o histórico sobrevive à troca de separador", () => {
     const orig = w.FS[KEY()].content as string;
     type(orig + "\n// fim");
-    w.openPath(w.ROOT + "README.md");
-    w.openPath(KEY());
+    tabs().openPath(w.ROOT + "README.md");
+    tabs().openPath(KEY());
     key("z");
     expect(w.FS[KEY()].content).toBe(orig);
   });

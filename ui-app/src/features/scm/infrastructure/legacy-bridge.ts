@@ -82,7 +82,7 @@ export const goPane = (p: string): void => services.shell!.goPane(p);
 export interface OpenTabArg { id: string; title?: string; kind?: string; path?: string }
 /* Rest-tuple: `openTab(t)` chega ao monólito como UM argumento (os goldens da Fase 0
    fixam a aridade exacta das chamadas). */
-export const openTab = (...args: [t: OpenTabArg, act?: boolean]): void => G.openTab(...args);
+export const openTab = (...args: [t: OpenTabArg, act?: boolean]): void => services.tabs!.openTab(...args);
 export const palette = (pre: string, cfg?: PalCfg): void => services.palette!.open(pre, cfg);
 export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => G.refresh(...args);
 export const termRefreshPrompt = (): void => services.terminal!.termRefreshPrompt();
@@ -92,7 +92,7 @@ export const panes = (): Record<string, () => void> => G.RP;
 
 /* ───── acções disparadas pelos onclick inline do pane (resolvidas no acto) ───── */
 export const openDiff = (p: string): void => services.diff!.openDiff(p);
-export const openPath = (p: string): void => G.openPath(p);
+export const openPath = (p: string): void => services.tabs!.openPath(p);
 
 /* ───── publicação da superfície pública da feature no `window` ─────
    Os nomes reais resolvem os `onclick` inline (escopo global) e as chamadas do
@@ -135,7 +135,7 @@ export const decoratedDiscard = (p: string): void => services.scm!.discard(p);
 /** Abre o diff de um ficheiro (caminho relativo à pasta). */
 export const openDiffRel = (rel: string): void => services.diff!.openDiff(rootKey() + rel);
 /** Abre um ficheiro (caminho relativo à pasta) numa linha. */
-export const openRel = (rel: string, line?: number): void => (G.openPath as (p: string, l?: number) => void)((G.ROOT as string) + rel, line);
+export const openRel = (rel: string, line?: number): void => services.tabs!.openPath((G.ROOT as string) + rel, line);
 
 /** r23 F3 (UI-SCM-13): a verificação do projecto antes de concluir um merge — o comando de lint (ou, sem ele, o de
  *  testes) detectado na pasta, corrido pelo desktop (`DXR.exec`). `null` sem pasta ou sem comando. */

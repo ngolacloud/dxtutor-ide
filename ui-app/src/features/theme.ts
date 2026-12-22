@@ -30,7 +30,7 @@ function setTheme(n: string): void {
   r.colorScheme = n === "Papel claro" ? "light" : "dark";
   window.save();
   const id = S.cur;
-  const t = window.tabOf(id);
+  const t = services.tabs!.tabOf(id);
   if (id && t && t.kind === "settings") show(id);
 }
 

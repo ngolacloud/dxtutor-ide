@@ -3,7 +3,7 @@
 // debugger stopped on, the inline values and the inline diagnostics — so they vanished at every key
 // until something else repainted. In the real editor of the harness.
 import { beforeEach, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 let w: any; // eslint-disable-line @typescript-eslint/no-explicit-any — the harness window
 let ED: NonNullable<typeof import("../src/app/services").services.editor>; // o editor da cadeia do bootApp (U7p14)
@@ -18,7 +18,7 @@ beforeEach(async () => {
 
 it("a breakpoint stays in the margin while the human types", () => {
   const p = w.ROOT + "crates/lexer/src/lib.rs";
-  w.openPath(p);
+  tabs().openPath(p);
   DM.toggleBp(p, 2);
   ED.paintEd(p); // the published painter (the full one)
   const gut = (): Element[] => [...document.getElementById("ed-gut")!.children];
