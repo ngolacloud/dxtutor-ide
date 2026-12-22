@@ -98,6 +98,31 @@ describe("the live-hunk use case", () => {
     ]);
   });
 
+  it("a choice that leaves blocks of the change undecided takes the human to the next one, in its file (2026-12-22)", () => {
+    // a change with blocks in two files: accepting the first sent nothing and the other block was out of sight —
+    // the Accept looked like it did nothing
+    const { r, deps, log } = fakes();
+    r.sink.event("s", start("c:1", "src/a.rs", 1, "one\n"));
+    r.sink.event("s", start("c:2", "src/b.rs", 1, ""));
+    r.sink.event("s", { kind: "hunk_review", call: "c", hunks: ["c:1", "c:2"], reason: "Assistido" });
+    r.readFrom((p) => ({ "src/a.rs": "one\ntwo\nthree\n", "src/b.rs": "x\n" })[p] ?? null);
+    deps.editor.open("src/a.rs"); // the human is looking at the first block
+    log.length = 0;
+    r.decide("c:1", true);
+    expect(deps.review).not.toHaveBeenCalled();
+    expect(log).toContain("open src/b.rs");
+    expect(log.some((l) => l.startsWith("reveal "))).toBe(true);
+    // «Next block» does the same; once all are decided there is nothing to go to
+    log.length = 0;
+    r.next("c:1");
+    expect(log.filter((l) => l.startsWith("open")).length).toBe(0); // already there
+    expect(log.some((l) => l.startsWith("reveal "))).toBe(true);
+    r.decide("c:2", true);
+    log.length = 0;
+    r.next("c:1");
+    expect(log).toEqual([]);
+  });
+
   it("reloads the file after a hunk is applied and settles the chat bar", async () => {
     const { r, deps } = fakes();
     const labels: string[] = [];
@@ -198,6 +223,56 @@ describe("the real editor draws the proposal", () => {
     hunkReview.sink.event("s", { kind: "hunk_rejected", hunk: "c:1", by: "human", reason: "no" });
     expect(document.querySelectorAll("#ed-hl .l.hk-new").length).toBe(0);
     expect((document.getElementById("ed-ta") as HTMLTextAreaElement).value).toBe(original + "// human");
+  });
+
+  it("a change with several blocks: the bar offers all at once, then says how many are left and goes to the next", async () => {
+    const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
+    const rel = key.slice(w.ROOT.length);
+    w.openPath(key);
+    const lines = (w.FS[key].content as string).split("\n");
+    const full = lines.map((l, i) => [l, i] as const).filter(([l]) => l.trim().length > 0).map(([, i]) => i);
+    const [a, b] = [full[0], full[full.length - 1]];
+    const { hunkReview } = await import("../src/features/codev/index");
+    for (const [id, line] of [["m:1", a], ["m:2", b]] as const) {
+      hunkReview.sink.event("s", start(id, rel, line + 1, lines[line] + "\n"));
+      hunkReview.sink.event("s", { kind: "hunk_chunk", hunk: id, text: "// new " + id + "\n" });
+    }
+    hunkReview.faster();
+    hunkReview.sink.event("s", { kind: "hunk_review", call: "m", hunks: ["m:1", "m:2"], reason: "Assistido" });
+    const click = (sel: string): void =>
+      (document.querySelector(sel) as HTMLElement).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+
+    const all = document.querySelectorAll('.hk-bar [data-action="hunk-accept-all"]');
+    expect(all.length).toBe(2);
+    expect(all[0].textContent).toMatch(/\(2\)/);
+    expect((all[0] as HTMLElement).dataset.on).toBe("m");
+
+    click('.hk-bar [data-action="hunk-accept"][data-on="m:1"]');
+    expect(hunkReview.state().hunks.find((h) => h.id === "m:1")!.choice).toBe("accept");
+    // the decided block says one is left and offers to go there; the other has no «all» any more (one left)
+    expect(document.querySelector('.hk-bar [data-action="hunk-next"]')).not.toBeNull();
+    expect(document.querySelectorAll('.hk-bar [data-action="hunk-accept-all"]').length).toBe(0);
+
+    click('.hk-bar [data-action="hunk-reject"][data-on="m:2"]');
+    expect(hunkReview.state().hunks.find((h) => h.id === "m:2")!.choice).toBe("reject");
+    expect(document.querySelector('.hk-bar [data-action="hunk-next"]')).toBeNull();
+  });
+
+  it("«Accept all» on the bar decides every block of the change", async () => {
+    const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
+    const rel = key.slice(w.ROOT.length);
+    w.openPath(key);
+    const lines = (w.FS[key].content as string).split("\n");
+    const full = lines.map((l, i) => [l, i] as const).filter(([l]) => l.trim().length > 0).map(([, i]) => i);
+    const { hunkReview } = await import("../src/features/codev/index");
+    for (const [id, line] of [["n:1", full[0]], ["n:2", full[full.length - 1]]] as const) {
+      hunkReview.sink.event("s", start(id, rel, line + 1, lines[line] + "\n"));
+      hunkReview.sink.event("s", { kind: "hunk_chunk", hunk: id, text: "// new " + id + "\n" });
+    }
+    hunkReview.faster();
+    hunkReview.sink.event("s", { kind: "hunk_review", call: "n", hunks: ["n:1", "n:2"], reason: "Assistido" });
+    (document.querySelector('.hk-bar [data-action="hunk-accept-all"]') as HTMLElement).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    expect(hunkReview.state().hunks.filter((h) => h.call === "n").map((h) => h.choice)).toEqual(["accept", "accept"]);
   });
 
   it("W3: each block of a review says why, in the model's own words (never translated)", async () => {

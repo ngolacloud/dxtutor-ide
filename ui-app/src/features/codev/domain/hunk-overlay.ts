@@ -185,6 +185,15 @@ export const choose = (s: OverlayState, id: string, choice: "accept" | "reject")
   map(s, id, (h) => ({ ...h, choice }));
 
 /** The review a hunk belongs to, once every one of its hunks has a choice. */
+/** The blocks of `id`'s review still waiting for the human's choice (open, not chosen), in the order they came;
+ *  `id` itself among them while it is undecided. Empty when `id` is in no review. */
+export function undecided(s: OverlayState, id: string): HunkState[] {
+  const r = s.reviews.find((x) => x.hunks.includes(id));
+  if (!r) return [];
+  const byId = new Map(s.hunks.map((h) => [h.id, h]));
+  return r.hunks.map((h) => byId.get(h)).filter((h): h is HunkState => !!h && isOpen(h) && h.choice === null);
+}
+
 export function completeReview(s: OverlayState, id: string): ReviewState | null {
   const r = s.reviews.find((x) => x.hunks.includes(id));
   if (!r) return null;
