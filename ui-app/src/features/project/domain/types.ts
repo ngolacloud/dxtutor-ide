@@ -342,6 +342,18 @@ function parseIssue(o: Record<string, unknown>): Issue {
   };
 }
 
+/** What the tests of an issue in Testing said: `passed` stays there, `failed`/`no_tests` go back to In progress,
+ *  `not_run` (timed out, or its branch is checked out nowhere) to Review; `moved`: a person moved it meanwhile. */
+export const TEST_OUTCOMES = ["passed", "failed", "no_tests", "not_run", "moved"] as const;
+export type TestOutcome = (typeof TEST_OUTCOMES)[number];
+export interface TestVerdict { outcome: TestOutcome; summary: string; project: Project }
+
+export function parseTestVerdict(v: unknown): TestVerdict | null {
+  const o = (v ?? {}) as { outcome?: unknown; summary?: unknown; project?: unknown };
+  const outcome = TEST_OUTCOMES.find((x) => x === o.outcome), project = parseProject(o.project);
+  return outcome && project ? { outcome, summary: typeof o.summary === "string" ? o.summary : "", project } : null;
+}
+
 export function parseProject(v: unknown): Project | null {
   if (!isObj(v) || typeof v.root !== "string" || !Array.isArray(v.issues)) return null;
   const wip: Partial<Record<State, number>> = {};

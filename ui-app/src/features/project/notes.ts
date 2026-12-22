@@ -119,6 +119,24 @@ export const PROJECT_NOTES: FeatureNotes = {
       covers: ["pj-col", "pj-move"],
     },
     {
+      title: "Os testes ao entrar em Testing",
+      where: ["Project › Board, coluna «Testing» («Acceptance tests» no XP, «Acceptance» no Scrum + XP)"],
+      what:
+        "Quando moves uma issue para Testing, os testes do projecto correm sozinhos. Se passarem, a issue fica. Se falharem, ou se não houver testes, é rejeitada e volta a Em curso, com o motivo na actividade; à segunda rejeição seguida fica bloqueada até alguém ajudar.",
+      howTo: ["Arrasta o cartão para Testing, ou usa o botão de estado no painel da issue.", "O cartão diz «a testar» enquanto correm; no fim, um aviso diz o resultado."],
+      flow: [
+        "O `project_test_issue` corre as verificações obrigatórias das definições do Project ou, sem nenhuma, o comando de testes detectado na pasta.",
+        "Correm na pasta onde o ramo da issue está aberto (a do projecto ou uma worktree); sem ramo, na pasta do projecto.",
+        "O resultado é a operação `tests_run`. Um comando que acaba bem mas diz que não correu nenhum teste conta como «sem testes».",
+      ],
+      limits: [
+        "Se o ramo da issue não está aberto em nenhuma pasta, ou se os testes passam dos 30 minutos, nada se sabe sobre eles: a issue volta a Review, com o motivo.",
+        "Se fechares a app a meio, a issue fica em Testing sem resultado: move-a para Review e outra vez para Testing.",
+        "«Nenhum teste correu» só se reconhece nas mensagens do cargo, go, pytest, unittest, vitest, jest, mocha e npm.",
+      ],
+      covers: ["project_test_issue"],
+    },
+    {
       title: "Componente do Studio na issue",
       where: ["Project › painel da issue › secção «Properties», campo «Component»"],
       what:
