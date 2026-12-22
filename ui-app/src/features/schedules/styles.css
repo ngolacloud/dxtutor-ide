@@ -4,10 +4,10 @@
 .sc-box{width:min(760px,100%);max-height:calc(100vh - 32px);overflow:auto}
 .sc-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .sc-dim{color:var(--fg-dim)}
-.sc-warn{color:var(--yellow,var(--fg));border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:12px}
-.sc-cwd{font-family:var(--font-mono);font-size:11.5px;word-break:break-all}
+.sc-warn{color:var(--yellow,var(--fg));border:1px solid var(--border);border-radius:var(--r-ctl);padding:6px 8px;font-size:var(--fs-md)}
+.sc-cwd{font-family:var(--font-mono);font-size:var(--fs-md);word-break:break-all}
 .sc-list{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:8px}
-.sc-item{border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12px}
+.sc-item{border:1px solid var(--border);border-radius:var(--r-card);padding:8px 10px;font-size:var(--fs-md)}
 .sc-st-running{border-color:var(--accent)}
 .sc-st-missing{border-color:var(--red)}
 .sc-st-paused{opacity:.8}
@@ -23,12 +23,12 @@
 .sc-o-done .sc-run-h{color:var(--green)}
 .sc-o-error .sc-run-h,.sc-o-refused .sc-run-h{color:var(--red)}
 .sc-refused{color:var(--fg-dim)}
-.sc-result{margin:2px 0 0;max-height:140px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--font-mono);font-size:11px;background:var(--bg-input);border-radius:4px;padding:4px 6px}
+.sc-result{margin:2px 0 0;max-height:140px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--font-mono);font-size:var(--fs-sm);background:var(--bg-input);border-radius:var(--r-ctl);padding:4px 6px}
 .sc-a{display:flex;gap:6px;justify-content:flex-end;margin-top:6px}
 .sc-tpls{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
 .sc-tpls .on{border-color:var(--accent);color:var(--fg)}
 .sc-row{display:flex;flex-wrap:wrap;gap:8px}
-.sc-l{display:block;margin:8px 0 0;font-size:12px}
+.sc-l{display:block;margin:8px 0 0;font-size:var(--fs-md)}
 .sc-l[hidden]{display:none}
-.sc-l textarea{font-family:var(--font-mono);font-size:12px;width:100%}
-.sc-check{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:12px}
+.sc-l textarea{font-family:var(--font-mono);font-size:var(--fs-md);width:100%}
+.sc-check{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:var(--fs-md)}

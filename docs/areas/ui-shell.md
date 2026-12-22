@@ -3,6 +3,21 @@
 > Parte do `CLAUDE.md`, lida quando a tarefa toca esta área (`platform/desktop/`, `app/actions.ts`, atalhos e zoom, `features/titlebar`/`layout`, ícones, CSS por feature, i18n, `app/services.ts`). As regras e os invariantes
 > de todo o repositório continuam no `CLAUDE.md` (ADR-0009 H9.6).
 
+## A escala visual (`app/styles/theme.css`, 2026-12-22)
+
+A UI tinha nove raios, meios píxeis na letra (10,5; 11,5; 12,5) e 56 títulos em maiúsculas espaçadas. Agora há uma escala
+só, em tokens, e o `tests/visual-scale.test.ts` reprova um número solto:
+
+- **Raios:** `--r-ctl` (4, controlos e etiquetas), `--r-card` (6, cartões), `--r-pop` (8, janelas, menus e o composer),
+  `--r-pill` (contadores e interruptores, mais nada). Até 3 px (marcas dentro de texto) fica o número.
+- **Letra:** `--fs-xs` 10, `--fs-sm` 11, `--fs-md` 12, `--fs-base` 13, `--fs-lg` 15, `--fs-xl` 17, `--fs-2xl` 22. O editor, o
+  terminal, o diff, o LSP e os comentários de linha ficam de fora: a letra deles bate com a grelha do código.
+- **Títulos sem maiúsculas.** A hierarquia faz-se com tamanho, peso e cor. Os catálogos têm títulos que começam por
+  minúscula: a regra `::first-letter` do `base.css` põe a primeira letra grande (uma classe de título nova entra lá).
+- **Acento plano:** `--accent-grad` é a cor `--accent` sem gradiente e as sombras `--sh-acc`/`--sh-card` são discretas; um tema
+  só redefine as cores.
+- **Foco do teclado** comum no `base.css`, com `:where` (peso zero): uma feature pode afiná-lo, nunca tirá-lo.
+
 ## A camada desktop (`ui-app/src/platform/desktop/`, ADR-0004 U4h)
 
 O que só existe na app Tauri (pastas no disco, autosave, terminal e git reais, modelos reais,
