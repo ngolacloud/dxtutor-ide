@@ -404,6 +404,20 @@ pub fn delonix_available() -> bool {
     engine_available(SandboxEngine::Delonix)
 }
 
+/// Why the engine's CLI did not start. The one the person can act on (it is not installed) says so and names the way
+/// out: the message goes to the screen as it is.
+fn start_error(engine: SandboxEngine, bin: &Path, e: std::io::Error) -> anyhow::Error {
+    let name = engine_name(engine);
+    if e.kind() == std::io::ErrorKind::NotFound {
+        return anyhow::anyhow!(
+            "{name} is not installed ({}): this code runs in a container of that engine. Install it, or start dxtutor \
+             with {ENGINE_ENV} set to an engine you have (docker, podman) or to host (no container)",
+            bin.display()
+        );
+    }
+    anyhow::Error::new(e).context(format!("arrancar `{name} run` ({})", bin.display()))
+}
+
 /// Constrói uma imagem a partir de um `dockerfile` (com `context` como contexto de build)
 /// e etiqueta-a como `tag`, usando o CLI do motor activo (`<engine> build -t tag -f
 /// dockerfile context`). Devolve a saída combinada; erro em falha de build.
@@ -773,9 +787,7 @@ pub fn run_in_container(spec: ContainerSpec) -> Result<RunOutput> {
     cmd.stdout(Stdio::from(out_file));
     cmd.stderr(Stdio::from(err_file));
 
-    let mut child = cmd
-        .spawn()
-        .with_context(|| format!("arrancar `{} run` ({})", engine_name(engine), bin.display()))?;
+    let mut child = cmd.spawn().map_err(|e| start_error(engine, &bin, e))?;
     let deadline = Instant::now() + spec.timeout;
 
     let (timed_out, status) = loop {
@@ -972,6 +984,22 @@ mod tests {
             ["-p", "8080:8080", "-p", "5432:5432"]
         );
         assert!(session_port_args(&[]).is_empty());
+    }
+
+    #[test]
+    fn an_engine_that_is_not_installed_says_so_and_names_the_way_out() {
+        use std::io::{Error, ErrorKind};
+        let bin = Path::new("delonix");
+        let said = start_error(SandboxEngine::Delonix, bin, ErrorKind::NotFound.into()).to_string();
+        assert!(said.starts_with("delonix is not installed"), "{said}");
+        assert!(
+            said.contains(ENGINE_ENV) && said.contains("docker"),
+            "{said}"
+        );
+        // anything else keeps its own cause
+        let other = start_error(SandboxEngine::Docker, bin, Error::other("boom"));
+        assert!(!other.to_string().contains("not installed"));
+        assert!(format!("{other:#}").contains("boom"));
     }
 
     #[test]

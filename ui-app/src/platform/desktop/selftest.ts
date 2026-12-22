@@ -1717,17 +1717,27 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const [dbg, rel] = [await hd.lineAsm(rs, false), await hd.lineAsm(rs, true)];
       const py = await hd.bytecode("def add(a, b):\n    return a + b\n\nprint(add(1, 2))\n");
       const pipe = await hd.pipeline(rs);
-      const run = await hd.measured(rs);
+      /* the measured run and the traces go through the sandbox's engine: where it is not installed they say so (and
+         the rest of the step still counts) */
+      const engine = await (window.__TAURI__!.core.invoke as (c: string) => Promise<unknown>)("get_sandbox_engine") as string;
+      const has = engine === "host" || (await sh("sh", ["-c", 'command -v "$1" || ls "$HOME/.local/bin/$1"', "_", engine])).code === 0;
+      const orMissing = async <V,>(p: Promise<V>): Promise<V | null> => {
+        try { return await p; } catch (e) { if (!has && String(e).includes(`${engine} is not installed`)) return null; throw e; }
+      };
+      const run = await orMissing(hd.measured(rs));
       const grow = await hd.growth(rs, [20000000, 40000000, 80000000, 160000000, 320000000]); // big enough for the work to dominate the noise
-      const trRs = await hd.trace("rust", rs);
-      const trPy = await hd.trace("python", "def add(a, b):\n    s = a + b\n    return s\n\nprint(add(2, 3))\n");
+      const trRs = await orMissing(hd.trace("rust", rs));
+      const trPy = await orMissing(hd.trace("python", "def add(a, b):\n    s = a + b\n    return s\n\nprint(add(2, 3))\n"));
+      const none = `${engine} is not installed (the app says so)`;
+      if (dbg.ok && !dbg.lines.some((l) => l.line === 3 && l.instructions.length)) throw new Error(`line 3 has no machine code in a debug build: ${JSON.stringify({ total: dbg.total, notes: dbg.notes })}`);
+      if (has && !run?.run.ok) throw new Error(`the measured run: ${run?.run.stderr.slice(0, 300)}`);
       return {
         debugTotal: dbg.total, releaseTotal: rel.total, line3: (dbg.lines.find((l) => l.line === 3)?.instructions.length ?? 0) > 0,
         pyOps: py.ok && py.lines.some((l) => l.scope === "add" && l.ops.some((o) => o.startsWith("BINARY_OP"))),
         llvm: pipe.llvmIr.includes("define"), asm: pipe.asm.length > 0,
-        ran: run.run.ok && run.run.stdout.trim().length > 0, peakKb: run.telemetry.peakRssKb,
+        engine, ran: run ? run.run.ok && run.run.stdout.trim().length > 0 : none, peakKb: run?.telemetry.peakRssKb ?? null,
         growth: grow.ok ? `${grow.bigO} (R² ${grow.rSquared?.toFixed(2)}, ${grow.confidence})` : grow.notes.slice(0, 120),
-        traceRust: trRs.supported ? trRs.steps.length : trRs.notes.slice(0, 120), tracePython: trPy.supported ? trPy.steps.length : trPy.notes.slice(0, 120),
+        traceRust: !trRs ? none : trRs.supported ? trRs.steps.length : trRs.notes.slice(0, 120), tracePython: !trPy ? none : trPy.supported ? trPy.steps.length : trPy.notes.slice(0, 120),
       };
     });
     // A9: Ops em só leitura — um plano real do OpenTofu/Terraform numa pasta infra/ do repositório
@@ -2754,6 +2764,25 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const signedIn = await wait(() => agents.runs().some((x) => x.agent === "gemini-cli" && agents.backlog(x.id).includes("signed in")), 10000);
     const loginRun = agents.runs().find((x) => x.agent === "gemini-cli");
     const loginExited = await wait(() => loginRun?.exitedAt != null, 10000);
+    /* the sign-in's terminal in an editor that gets narrow: it settles in one size, and never gives the editor
+       scroll bars (they took 11 px from it, it fitted again, they went away, and so on) */
+    const eb = document.getElementById("ebody") as HTMLElement, termBox = eb.querySelector<HTMLElement>(".agx-term");
+    const widths = new Set<string>(), was = eb.style.cssText;
+    let bars = 0;
+    if (termBox) {
+      eb.style.flex = "none";
+      for (const w of [700, 305, 240]) {
+        eb.style.width = `${w}px`;
+        for (let i = 0; i < 12; i++) {
+          await new Promise(r => requestAnimationFrame(r));
+          if (eb.scrollWidth > eb.clientWidth || eb.scrollHeight > eb.clientHeight) bars++;
+          if (i > 5) widths.add(`${w}:${termBox.offsetWidth}x${termBox.offsetHeight}`);
+        }
+      }
+      eb.style.cssText = was;
+    }
+    const narrow = { seen: !!termBox, bars, sizes: [...widths] };
+    if (!narrow.seen || bars || narrow.sizes.length !== 3) throw new Error("acpAuth: the terminal in a narrow editor " + JSON.stringify(narrow));
     await openAcp(r0.id);
     await wait(() => !!document.querySelector('#ebody .acp-auth [data-action="agents:acp-retry"]'), 3000);
     document.querySelector<HTMLElement>('#ebody .acp-auth [data-action="agents:acp-retry"]')?.click();
@@ -2781,7 +2810,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const mcpOk = !!mcp.server && /dxtutor-ide mcp-serve --root /.test(mcp.server) && mcp.server.includes("--agent gemini-cli") && mcp.name === "dxtutor"
       && mcp.tool === "ide" && mcp.readOk && mcp.actionRefused && mcp.exit === 0
       && mcpRows.includes("mcp.workspace.projects:ok:agent gemini-cli") && mcpRows.includes("mcp.incident.open:denied:agent gemini-cli");
-    const out = { startCmd, auth: r0.auth, card, methods, loginCmd, signedIn, loginExited, loginCode: loginRun?.code, retryCmd, live, oldGone, calls, mcp };
+    const out = { startCmd, auth: r0.auth, card, methods, loginCmd, signedIn, loginExited, loginCode: loginRun?.code, retryCmd, live, oldGone, calls, narrow, mcp };
     if (!startCmd?.includes("dxtutor-fake-agent/gemini --acp") || !r0.stopped || r0.auth?.agent !== "gemini-cli" || !card || !methods
       || !/dxtutor-fake-agent\/gemini$/.test(loginCmd ?? "") || !signedIn || !loginExited || loginRun?.code !== 0
       || !retryCmd?.includes("--acp") || !live || !oldGone || !neverAuth || !calls.includes("session/new") || !mcpOk)
