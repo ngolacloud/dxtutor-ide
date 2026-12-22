@@ -11,8 +11,8 @@
    gravações que chegam durante uma corrida esperam por ela. */
 
 import { caseFilter, failureContext, flakyContext } from "../domain/runs";
-import type { CaseResult, Coverage, Runner, TestHistory, TestRunReport, TestScope } from "../domain/types";
-import type { CodevPort, ResultsPort, RunnersPort, WorkspacePort } from "./ports";
+import type { Bench, CaseResult, Coverage, Runner, TestHistory, TestRunReport, TestScope } from "../domain/types";
+import type { CodevPort, LoadPort, ResultsPort, RunnersPort, WorkspacePort } from "./ports";
 import { ptCopy, type RunsCopy } from "./messages";
 
 export interface RunsState {
@@ -24,6 +24,8 @@ export interface RunsState {
   reports: Record<string, TestRunReport>;
   /** a última cobertura medida de cada runner e quando: fica até à próxima medição */
   coverage: Record<string, { at: number; cov: Coverage }>;
+  /** a última corrida dos benchmarks de cada runner, e as medidas da anterior */
+  benches: Record<string, { at: number; rep: TestRunReport; prev: Bench[] | null }>;
   /** o runner a correr e o quê («all», «changed», «coverage» ou o nome do teste); null = nada */
   running: { runner: string; what: string } | null;
   errors: Record<string, string>;
@@ -55,7 +57,7 @@ export interface Runs {
   subscribe(fn: () => void): () => void;
 }
 
-const fresh = (root: string | null): RunsState => ({ root, runners: [], loaded: false, loading: false, reports: {}, coverage: {}, running: null, errors: {}, history: null, selected: null, watch: false });
+const fresh = (root: string | null): RunsState => ({ root, runners: [], loaded: false, loading: false, reports: {}, coverage: {}, benches: {}, running: null, errors: {}, history: null, selected: null, watch: false });
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const split = (s: string): [string, string] => { const i = s.indexOf("|"); return i < 0 ? [s, ""] : [s.slice(0, i), s.slice(i + 1)]; };
 
@@ -69,6 +71,8 @@ export function makeRuns(deps: {
   onReport?: (rep: TestRunReport) => void;
   /** r23 F3: grava o resultado de uma corrida da suite inteira no commit actual (o ciclo de vida do commit) */
   results?: ResultsPort;
+  /** aprovar e auditar um teste de carga (k6); sem ela, não corre */
+  load?: LoadPort;
   /** o atraso do «Watch» (juntar as gravações seguidas); injectável nos testes */
   debounce?: (f: () => void, ms: number) => () => void;
   /** os pedidos ao Co-Dev na língua da interface (`./messages`); sem ela, os de antes (português) */
@@ -117,10 +121,30 @@ export function makeRuns(deps: {
 
   const busy = (): boolean => !!st.running || !!deps.busy?.();
 
+  /** A pessoa vê o comando e os endereços; uma aprovação que não se consegue auditar não corre. */
+  async function approveLoad(root: string, r: Runner): Promise<boolean> {
+    if (!deps.load) return false;
+    const items = r.addresses ?? [];
+    const d = await deps.load.approve({
+      title: copy("loadTitle"), command: r.command, scope: r.dir,
+      list: { heading: copy("loadHeading"), items: items.length ? items : [copy("loadNone")], note: copy("loadNote") },
+    });
+    try {
+      await deps.load.record(root, { action: "k6.run", command: r.command, scope: items.join(", "), approved: d.approved, ...(d.approved ? { outcome: "sent" as const } : {}), decidedAt: d.decidedAt });
+    } catch (e) {
+      if (st.root === root && d.approved) { st.errors[r.id] = msg(e); emit(); }
+      return false;
+    }
+    return d.approved;
+  }
+
   async function run(id: string, scope: TestScope): Promise<void> {
     const root = sync();
     const r = st.runners.find((x) => x.id === id);
     if (!root || !r || !r.available || busy()) return;
+    if (r.kind === "k6") {
+      if (scope.kind !== "bench" || !(await approveLoad(root, r)) || st.root !== root || busy()) return;
+    }
     st.running = { runner: id, what: scope.kind === "case" ? scope.name : scope.kind };
     delete st.errors[id];
     emit();
@@ -128,17 +152,22 @@ export function makeRuns(deps: {
       await workspace.save?.();
       const rep = await port.run(root, id, scope);
       if (st.root !== root) return;
-      const prev = st.reports[id];
-      if (scope.kind === "case" && prev && rep.ran) {
-        const byId = new Map(rep.results.map((c) => [c.id, c]));
-        const results = prev.results.map((c) => byId.get(c.id) ?? c).concat(rep.results.filter((c) => !prev.results.some((p) => p.id === c.id)));
-        st.reports[id] = { ...prev, results };
-      } else st.reports[id] = rep;
-      if (rep.coverage) st.coverage[id] = { at: Date.now(), cov: rep.coverage };
-      deps.onReport?.(rep);
-      if ((scope.kind === "all" || scope.kind === "coverage") && rep.ran && deps.results) {
-        const n = (s: string) => rep.results.filter((c) => c.status === s).length;
-        void deps.results.record(root, { runner: rep.runner, command: rep.command, passed: n("passed"), failed: n("failed"), ignored: n("skipped") }).catch(() => undefined);
+      if (scope.kind === "bench") {
+        const before = st.benches[id];
+        st.benches[id] = { at: Date.now(), rep, prev: before?.rep.benches?.length ? before.rep.benches : before?.prev ?? null };
+      } else {
+        const prev = st.reports[id];
+        if (scope.kind === "case" && prev && rep.ran) {
+          const byId = new Map(rep.results.map((c) => [c.id, c]));
+          const results = prev.results.map((c) => byId.get(c.id) ?? c).concat(rep.results.filter((c) => !prev.results.some((p) => p.id === c.id)));
+          st.reports[id] = { ...prev, results };
+        } else st.reports[id] = rep;
+        if (rep.coverage) st.coverage[id] = { at: Date.now(), cov: rep.coverage };
+        deps.onReport?.(rep);
+        if ((scope.kind === "all" || scope.kind === "coverage") && rep.ran && deps.results) {
+          const n = (s: string) => rep.results.filter((c) => c.status === s).length;
+          void deps.results.record(root, { runner: rep.runner, command: rep.command, passed: n("passed"), failed: n("failed"), ignored: n("skipped") }).catch(() => undefined);
+        }
       }
     } catch (e) {
       if (st.root !== root) return;
@@ -152,14 +181,14 @@ export function makeRuns(deps: {
   }
 
   async function runAll(): Promise<void> {
-    for (const r of st.runners.filter((x) => x.available)) await run(r.id, { kind: "all" });
+    for (const r of st.runners.filter((x) => x.available && x.kind !== "k6")) await run(r.id, { kind: "all" });
   }
 
   function flushWatch(): void {
     if (busy()) return; // a corrida em curso volta a chamar no fim
     const files = [...pending]; pending = new Set();
     if (!files.length) return;
-    const hit = st.runners.filter((r) => r.available && (r.dir === "." || files.some((f) => f.startsWith(r.dir + "/"))));
+    const hit = st.runners.filter((r) => r.available && r.kind !== "k6" && (r.dir === "." || files.some((f) => f.startsWith(r.dir + "/"))));
     void (async () => { for (const r of hit) await run(r.id, { kind: "changed", files }); })();
   }
 
@@ -207,7 +236,7 @@ export function makeRuns(deps: {
     writeMissingTest: () => {
       if (!codev.available()) return;
       const f = workspace.currentFile?.() ?? null;
-      const r = st.runners.find((x) => x.available);
+      const r = st.runners.find((x) => x.available && x.kind !== "k6");
       const how = r ? copy("how", { kind: r.kind, command: r.command }) : "";
       codev.ask({
         intent: "change",

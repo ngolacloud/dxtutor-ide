@@ -9,7 +9,7 @@
    Acções: `data-action` + `data-on` (actions.ts). Sem `window`: o texto alheio passa sempre por `esc`. */
 
 import { svg, esc } from "../../../core";
-import { caseFilter, counts, coveredPct, missedText, flakyCases, fmtMs, groupBySuite, passRateTrend, slowestCases, tail } from "../domain/runs";
+import { caseFilter, BENCH_NOISE, benchChange, counts, coveredPct, fmtNs, missedText, flakyCases, fmtMs, groupBySuite, passRateTrend, slowestCases, tail } from "../domain/runs";
 import { matchesFilter, type ResultFilter } from "../domain/detail";
 import type { CaseResult, Runner, RunnerKind } from "../domain/types";
 import type { RunsState } from "../application/runs-service";
@@ -61,6 +61,31 @@ function coverageButton(r: Runner, dis: string): string {
   return `<button title="${esc(title)}" aria-label="${esc(title)}" data-action="runner-coverage" data-on="${esc(r.id)}"${r.coverageMissing ? " disabled" : dis}>${svg("layers")}</button>`;
 }
 
+function benchButton(r: Runner, dis: string): string {
+  const title = tp(r.kind === "k6" ? "loadRun" : "benchRun");
+  return `<button title="${esc(title)}" aria-label="${esc(title)}" data-action="runner-bench" data-on="${esc(r.id)}"${dis}>${svg("pulse")}</button>`;
+}
+
+function benchBlock(m: RunsViewModel, r: Runner): string {
+  const got = m.state.benches[r.id];
+  if (!got) return "";
+  const { rep, at, prev } = got, list = rep.benches ?? [];
+  let h = `<div class="tr-cov tr-bench"><div class="tr-cov-hd"><span class="tr-cov-t">${esc(tp(r.kind === "k6" ? "load" : "benches"))}</span><span class="tr-dim">${esc(ago(at, m.now))}</span></div>`;
+  if (rep.note) h += `<div class="tr-note notr">${esc(rep.note)}</div>`;
+  h += list.map((b) => {
+    const ch = benchChange(b, prev), cls = ch === null || Math.abs(ch) < BENCH_NOISE ? "" : ch > 0 ? " slower" : " faster";
+    const more = [
+      b.suite,
+      b.low !== null && b.high !== null ? tp("benchRange", { low: fmtNs(b.low), high: fmtNs(b.high) }) : "",
+      b.p95 !== null ? `p95 ${fmtNs(b.p95)}` : "",
+      b.bytes !== null && b.allocs !== null ? tp("benchAllocs", { b: b.bytes, n: b.allocs }) : "",
+    ].filter(Boolean).join(" · ");
+    return `<div class="tr-bn" title="${esc(`${b.name} · ${more}`)}"><div class="tr-fl"><span class="nm notr">${esc(b.name)}</span><span class="sp"></span>${ch === null ? "" : `<span class="tr-ch${cls}" title="${esc(tp("benchChange"))}">${ch > 0 ? "+" : ""}${ch.toFixed(1)}%</span>`}<span class="pth">${esc(fmtNs(b.ns))}</span></div>${more ? `<div class="tr-bm notr">${esc(more)}</div>` : ""}</div>`;
+  }).join("");
+  if (rep.output && (!rep.ok || !list.length)) h += `<pre class="tr-out notr">${detailLines(tail(rep.output, 6000).split("\n"))}</pre>`;
+  return h + `</div>`;
+}
+
 /** Quantos ficheiros a lista mostra (os menos cobertos). */
 const COVERAGE_ROWS = 40;
 
@@ -83,14 +108,16 @@ function coverageBlock(m: RunsViewModel, id: string): string {
 function runnerBlock(m: RunsViewModel, r: Runner): string {
   const st = m.state, rep = st.reports[r.id], busy = st.running?.runner === r.id ? st.running.what : null, err = st.errors[r.id];
   const dis = st.running ? " disabled" : "", filter = m.filter ?? "all";
-  const btns = r.available
-    ? `<span class="tr-btns"><button title="${esc(tp("runnerAll", { cmd: r.command }))}" aria-label="${esc(tp("runnerAll", { cmd: r.command }))}" data-action="runner-all" data-on="${esc(r.id)}"${dis}>${svg("run")}</button><button title="${esc(tp("runnerChanged"))}" aria-label="${esc(tp("runnerChanged"))}" data-action="runner-changed" data-on="${esc(r.id)}"${dis}>${svg("branch-sm")}</button>${coverageButton(r, dis)}</span>`
+  const btns = r.available && r.kind === "k6"
+    ? `<span class="tr-btns">${benchButton(r, dis)}</span>`
+    : r.available
+    ? `<span class="tr-btns"><button title="${esc(tp("runnerAll", { cmd: r.command }))}" aria-label="${esc(tp("runnerAll", { cmd: r.command }))}" data-action="runner-all" data-on="${esc(r.id)}"${dis}>${svg("run")}</button><button title="${esc(tp("runnerChanged"))}" aria-label="${esc(tp("runnerChanged"))}" data-action="runner-changed" data-on="${esc(r.id)}"${dis}>${svg("branch-sm")}</button>${coverageButton(r, dis)}${r.benches ? benchButton(r, dis) : ""}</span>`
     : "";
   const state = !r.available ? "off" : busy ? "busy" : rep ? (rep.ok ? "ok" : "bad") : "idle";
   let h = `<div class="tr-runner st-${state}"><div class="tr-rhd" title="${esc(r.command)}"><span class="tr-kind k-${esc(r.kind)}">${esc(r.kind)}</span>${r.dir !== "." ? `<span class="tr-dir notr">${esc(r.dir)}</span>` : ""}<code class="tr-cmd notr">${esc(r.command)}</code>${btns}</div>`;
   if (!r.available) h += `<div class="tr-off">${r.reason ? `<span class="notr">${esc(r.reason)}</span>` : esc(tp("notAvailable"))}</div>`;
   if (busy) {
-    const what = busy === "all" ? tp("runningAll") : busy === "changed" ? tp("runningChanged") : busy === "coverage" ? tp("runningCoverage") : tp("runningOne", { name: busy });
+    const what = busy === "all" ? tp("runningAll") : busy === "changed" ? tp("runningChanged") : busy === "coverage" ? tp("runningCoverage") : busy === "bench" ? tp("runningBench") : tp("runningOne", { name: busy });
     h += `<div class="tr-busy"><div class="tr-busy-t"><i class="tx-spin" aria-hidden="true"></i><span class="notr">${esc(what)}</span></div>${segBar({ pass: 0, fail: 0, skip: 0, running: true, indeterminate: true, size: "sm", label: what })}</div>`;
   }
   if (err) h += `<div class="tx-err notr">${statusIcon("fail")}<span>${esc(err)}</span></div>`;
@@ -108,7 +135,7 @@ function runnerBlock(m: RunsViewModel, r: Runner): string {
       h += vis.map((c) => caseRow(m, r.id, r.kind, c)).join("");
     }
   }
-  return h + coverageBlock(m, r.id) + `</div>`;
+  return h + coverageBlock(m, r.id) + benchBlock(m, r) + `</div>`;
 }
 
 function spark(vals: number[]): string {

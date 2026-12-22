@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
-import { caseFilter, counts, coveredPct, missedText, failureContext, flakyCases, flakyContext, fmtMs, groupBySuite, passRateTrend, slowestCases, statesFromReport } from "../src/features/testing/domain/runs";
+import { caseFilter, benchChange, fmtNs, counts, coveredPct, missedText, failureContext, flakyCases, flakyContext, fmtMs, groupBySuite, passRateTrend, slowestCases, statesFromReport } from "../src/features/testing/domain/runs";
 import { renderRuns } from "../src/features/testing/ui/runs-view";
 import { makeRuns } from "../src/features/testing/application/runs-service";
-import type { CaseResult, CaseStat, RunRow, TestRunReport, TestScope } from "../src/features/testing/domain/types";
+import type { Bench, CaseResult, CaseStat, RunRow, TestRunReport, TestScope } from "../src/features/testing/domain/types";
 
 /* A6 (docs/v2/UI-AUDIT.md item 3) na feature `testing`: os runners que o projecto tem de facto
  * (`test_runners`), as corridas com resultado por teste (`test_run`: todos, um, afectados,
@@ -122,6 +122,74 @@ describe("ADR-0018 G6: a cobertura", () => {
     const btns = [...host.querySelectorAll<HTMLButtonElement>('[data-action="runner-coverage"]')];
     expect(btns.map((b) => [b.dataset.on, b.disabled])).toEqual([["cargo:.", false], ["vitest:web", true]]);
     expect(btns[1].title).toContain("@vitest/coverage-v8");
+  });
+});
+
+describe("ADR-0018 G8: os benchmarks", () => {
+  const bench = (o: Partial<Bench>): Bench => ({ name: "Sum", suite: "ex/m", ns: 1000, low: null, high: null, p95: null, bytes: null, allocs: null, change: null, ...o });
+
+  it("o tempo na unidade que se lê e a mudança contra a corrida anterior", () => {
+    expect([fmtNs(0.25), fmtNs(1042), fmtNs(12_500_000), fmtNs(345_678_000), fmtNs(2e9)]).toEqual(["0.25 ns", "1.04 µs", "12.5 ms", "346 ms", "2 s"]);
+    expect(benchChange(bench({ ns: 1200 }), [bench({})])).toBeCloseTo(20);
+    expect(benchChange(bench({ change: -3 }), [bench({ ns: 1 })])).toBe(-3); // a ferramenta comparou
+    expect(benchChange(bench({}), null)).toBeNull();
+    expect(benchChange(bench({ suite: "other" }), [bench({})])).toBeNull();
+  });
+
+  function setup(approved: boolean, auditFails = false) {
+    const ran: string[] = [], audited: Array<{ approved: boolean; scope: string }> = [];
+    let ns = 1000;
+    const runners = [{ ...RUNNERS[0], benches: true, coverageMissing: "" }, { ...RUNNERS[0], id: "k6:load.js", kind: "k6" as const, dir: "load.js", command: "k6 run load.js", addresses: ["http://localhost:8080"] }];
+    const runs = makeRuns({
+      runners: { runners: async () => runners, run: async (_r, id, scope) => { ran.push(`${id} ${scope.kind}`); ns *= 1.5; return { ...report(scope), ok: true, results: scope.kind === "bench" ? [] : report(scope).results, benches: scope.kind === "bench" ? [bench({ ns })] : [] }; }, history: async () => ({ runs: [], cases: [] }) },
+      workspace: { root: () => "/proj" },
+      codev: { available: () => false, ask: () => undefined },
+      load: { approve: async (r) => { expect(r.command).toBe("k6 run load.js"); expect(r.list?.items).toEqual(["http://localhost:8080"]); return { approved, reason: "", decidedAt: 1 }; }, record: async (_r, e) => { if (auditFails) throw new Error("no audit"); audited.push(e); } },
+      debounce: (f) => { f(); return () => undefined; },
+    });
+    const draw = () => { const h = document.createElement("div"); h.innerHTML = renderRuns({ state: runs.state(), canAsk: false, now: Date.now() }); return h; };
+    return { runs, ran, audited, draw };
+  }
+
+  it("ficam ao lado dos resultados dos testes e comparam-se com a corrida anterior", async () => {
+    const { runs, draw } = setup(true);
+    await runs.reload();
+    await runs.run("cargo:.", { kind: "all" });
+    await runs.run("cargo:.", { kind: "bench" });
+    expect(runs.state().reports["cargo:."].results).toHaveLength(2);
+    expect(draw().querySelector(".tr-ch")).toBeNull();
+    await runs.run("cargo:.", { kind: "bench" });
+    const ch = draw().querySelector(".tr-ch");
+    expect(ch?.textContent).toBe("+50.0%");
+    expect(ch?.classList.contains("slower")).toBe(true);
+  });
+
+  it("um teste de carga só corre aprovado e auditado, nunca pelo «correr todos» nem pelo «Watch»", async () => {
+    const yes = setup(true);
+    await yes.runs.reload();
+    await yes.runs.runAll();
+    yes.runs.setWatch(true);
+    yes.runs.saved(["load.js"]);
+    await vi.waitFor(() => expect(yes.runs.busy()).toBe(false));
+    await yes.runs.run("k6:load.js", { kind: "all" });
+    expect(yes.ran.filter((r) => r.startsWith("k6"))).toEqual([]);
+    await yes.runs.run("k6:load.js", { kind: "bench" });
+    expect(yes.ran.at(-1)).toBe("k6:load.js bench");
+    expect(yes.audited).toMatchObject([{ approved: true, scope: "http://localhost:8080" }]);
+    const k6 = yes.draw().querySelectorAll(".tr-runner")[1];
+    expect([...k6.querySelectorAll<HTMLElement>(".tr-btns button")].map((b) => b.dataset.action)).toEqual(["runner-bench"]);
+
+    const no = setup(false);
+    await no.runs.reload();
+    await no.runs.run("k6:load.js", { kind: "bench" });
+    expect(no.ran).toEqual([]);
+    expect(no.audited).toMatchObject([{ approved: false }]);
+
+    const blind = setup(true, true);
+    await blind.runs.reload();
+    await blind.runs.run("k6:load.js", { kind: "bench" });
+    expect(blind.ran).toEqual([]);
+    expect(blind.runs.state().errors["k6:load.js"]).toBe("no audit");
   });
 });
 

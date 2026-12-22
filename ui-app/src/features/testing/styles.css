@@ -330,3 +330,10 @@
 #pane-test .tr-cov-row .tx-mod{flex:1 20 0}
 #pane-test .tr-cov-row .tx-bar-sm{width:36px;height:3px;flex:none}
 #pane-test .tr-cov-row .pth{flex:none;width:34px;text-align:right;font-family:var(--font-mono);font-size:var(--fs-sm)}
+/* os benchmarks de um runner (ADR-0018 G8): o tempo de cada um e quanto mudou */
+#pane-test .tr-bench .tr-out{margin:4px var(--gut)}
+#pane-test .tr-bn{padding:2px var(--gut) 3px;font-size:var(--fs-md)}
+#pane-test .tr-bn .sp{flex:1}
+#pane-test .tr-bn .pth,#pane-test .tr-ch{flex:none;font-family:var(--font-mono);font-size:var(--fs-sm)}
+#pane-test .tr-ch{color:var(--fg-muted)}#pane-test .tr-ch.slower{color:var(--red)}#pane-test .tr-ch.faster{color:var(--green)}
+#pane-test .tr-bm{color:var(--fg-muted);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

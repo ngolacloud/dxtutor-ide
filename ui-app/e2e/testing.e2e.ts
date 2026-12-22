@@ -29,11 +29,17 @@ function fakeBackend(): void {
         return [];
       case "test_runners":
         return [
-          { id: "cargo:.", kind: "cargo", dir: ".", command: "cargo test", available: true, reason: "", coverageMissing: "" },
+          { id: "cargo:.", kind: "cargo", dir: ".", command: "cargo test", available: true, reason: "", coverageMissing: "", benches: true },
           { id: "maven:java", kind: "maven", dir: "java", command: "mvn test", available: false, reason: "mvn is not installed", coverageMissing: "mvn is not installed" },
+          { id: "k6:load/api.js", kind: "k6", dir: "load/api.js", command: "k6 run load/api.js", available: true, reason: "", coverageMissing: "-", benches: true, addresses: ["http://localhost:8080"] },
         ];
       case "test_run": {
         const scope = args.scope as { kind: string; name?: string };
+        if (scope.kind === "bench") {
+          const k6 = String(args.runner).startsWith("k6:");
+          const b = { name: k6 ? "http_req_duration" : "fold/small", suite: k6 ? "load/api.js" : "", ns: k6 ? 12_500_000 : 1.79, low: k6 ? null : 1.7, high: k6 ? null : 1.9, p95: k6 ? 30_000_000 : null, bytes: null, allocs: null, change: k6 ? null : -12.5 };
+          return { runner: args.runner, kind: k6 ? "k6" : "cargo", command: "bench", ran: true, ok: true, durationMs: 900, results: [], output: "", note: "", coverage: null, benches: [b] };
+        }
         const results = scope.kind === "case"
           ? [result(String(scope.name), "passed")]
           : [result("tests::digits", "passed", { durationMs: 12 }), result("tests::eof", "failed", { durationMs: 230, message: "assertion `left == right` failed\n  left: 3\n right: 4", output: "thread 'tests::eof' panicked at src/lib.rs:20:9" }), result("tests::unicode", "skipped")];
@@ -76,7 +82,7 @@ test("the Testing pane: real runners, results by suite, failure detail, history 
   await boot(page);
   await page.locator('#activity .act[data-pane="test"]').first().click();
   const pane = page.locator("#pane-test");
-  await expect(pane.locator(".tr-runner")).toHaveCount(2);
+  await expect(pane.locator(".tr-runner")).toHaveCount(3);
   await expect(pane).toContainText("mvn is not installed");
   await expect(pane).toContainText("No runs kept yet");
 
@@ -111,6 +117,22 @@ test("the Testing pane: real runners, results by suite, failure detail, history 
   await page.screenshot({ path: test.info().outputPath("g6-coverage.png") });
   await pane.locator(".tr-cov-row").click();
   await expect(page.locator("#ed-hl")).toContainText("pub fn lex");
+
+  // ADR-0018 G8: the benchmarks; a load test asks first, and refusing it runs nothing
+  await pane.locator('[data-action="runner-bench"][data-on="cargo:."]').click();
+  await expect(pane.locator(".tr-bench")).toContainText("1.79 ns");
+  await expect(pane.locator(".tr-ch")).toContainText("-12.5%");
+  const loads = async () => (await calls(page, "test_run")).filter((c) => c.runner === "k6:load/api.js").length;
+  await pane.locator('[data-action="runner-bench"][data-on="k6:load/api.js"]').click();
+  await expect(page.locator("#approval")).toContainText("http://localhost:8080");
+  await page.locator("#appr-no").click();
+  await expect.poll(async () => (await calls(page, "audit_record")).length).toBe(1);
+  expect(await loads()).toBe(0);
+  await pane.locator('[data-action="runner-bench"][data-on="k6:load/api.js"]').click();
+  await page.locator("#appr-ok").click();
+  await expect(pane).toContainText("p95 30 ms");
+  expect(await loads()).toBe(1);
+  await page.screenshot({ path: test.info().outputPath("g8-benchmarks.png") });
 
   // «Fix with Co-Dev» sends the failure to the agent
   await pane.locator('[data-action="case-select"][data-on="cargo:.|cargo:lexer::tests::eof"]').click();

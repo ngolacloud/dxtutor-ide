@@ -28,7 +28,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::runner::{configure_cargo_env, run_guarded};
 
+mod bench;
 mod coverage;
+pub use bench::Bench;
 pub use coverage::{Coverage, FileCoverage};
 
 /// Wall-clock cap for one run (the first build can be slow).
@@ -47,6 +49,8 @@ pub enum RunnerKind {
     Jest,
     Maven,
     Gradle,
+    /// A load test: only `Scope::Bench` runs it.
+    K6,
 }
 
 /// A runner found in the project.
@@ -64,6 +68,10 @@ pub struct Runner {
     pub reason: String,
     /// Why it cannot measure coverage; empty when it can.
     pub coverage_missing: String,
+    /// It has benchmarks (`Scope::Bench`).
+    pub benches: bool,
+    /// The addresses a k6 script puts under load.
+    pub addresses: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,6 +115,8 @@ pub enum Scope {
     },
     /// Everything, measuring which lines the tests run (ADR-0018 G6).
     Coverage,
+    /// The benchmarks, no tests (ADR-0018 G8).
+    Bench,
 }
 
 /// A finished run.
@@ -127,6 +137,8 @@ pub struct TestRunReport {
     pub note: String,
     /// Only in a `Scope::Coverage` run whose report could be read.
     pub coverage: Option<Coverage>,
+    /// Only in a `Scope::Bench` run.
+    pub benches: Vec<Bench>,
 }
 
 impl TestRunReport {
@@ -224,6 +236,8 @@ fn runner(
         } else {
             reason.into()
         },
+        benches: false,
+        addresses: vec![],
     }
 }
 
@@ -342,6 +356,7 @@ pub fn detect_runners(root: &Path) -> Vec<Runner> {
             ));
         }
     }
+    bench::detect(root, &mut out);
     out
 }
 
@@ -799,6 +814,9 @@ fn base_env(cmd: &mut Command, kind: RunnerKind) {
 /// Runs a runner on a scope and reads its per-test results. Never panics; a run that could
 /// not start or timed out comes back with `ran: false` and the reason in `note`.
 pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
+    if matches!(scope, Scope::Bench) {
+        return bench::run(root, r);
+    }
     let dir = if r.dir == "." {
         root.to_path_buf()
     } else {
@@ -859,7 +877,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                         a.extend(["-p".into(), p]);
                     }
                 }
-                Scope::All | Scope::Coverage => {}
+                Scope::All | Scope::Coverage | Scope::Bench => {}
             }
             ("cargo".into(), a)
         }
@@ -881,7 +899,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                     }
                     a.extend(pk);
                 }
-                Scope::All | Scope::Coverage => a.push("./...".into()),
+                Scope::All | Scope::Coverage | Scope::Bench => a.push("./...".into()),
             }
             ("go".into(), a)
         }
@@ -928,7 +946,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                         .iter()
                         .map(|f| f.replace(".ts", "").replace(".js", "")),
                 ),
-                Scope::All | Scope::Coverage => {}
+                Scope::All | Scope::Coverage | Scope::Bench => {}
             }
             (
                 dir.join("node_modules/.bin/vitest").display().to_string(),
@@ -946,7 +964,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                     a.push("--findRelatedTests".into());
                     a.extend(rel_files.iter().cloned());
                 }
-                Scope::All | Scope::Coverage => {}
+                Scope::All | Scope::Coverage | Scope::Bench => {}
             }
             (dir.join("node_modules/.bin/jest").display().to_string(), a)
         }
@@ -968,6 +986,13 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                 "gradle".into()
             };
             (prog, a)
+        }
+        RunnerKind::K6 => {
+            return fail(
+                r,
+                r.command.clone(),
+                "a load test only runs when you ask for it".into(),
+            )
         }
     };
     let cover = matches!(scope, Scope::Coverage);
@@ -1031,6 +1056,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
         RunnerKind::Unittest => parse_unittest(&o.stderr),
         RunnerKind::Vitest => parse_jest_json(&read(&report), "vitest", &dir),
         RunnerKind::Jest => parse_jest_json(&read(&report), "jest", &dir),
+        RunnerKind::K6 => vec![],
         RunnerKind::Maven | RunnerKind::Gradle => {
             let kind = if r.kind == RunnerKind::Maven {
                 "maven"
@@ -1085,6 +1111,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
         output: clip(&combined, MAX_OUTPUT),
         note,
         coverage: measured,
+        benches: vec![],
     }
 }
 
@@ -1112,6 +1139,7 @@ fn fail(r: &Runner, command: String, note: String) -> TestRunReport {
         output: String::new(),
         note,
         coverage: None,
+        benches: vec![],
     }
 }
 

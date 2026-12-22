@@ -11,7 +11,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
 - [Project](#project) — 18 acções
-- [Testes](#testes) — 3 acções
+- [Testes](#testes) — 4 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
 - [Protecção de dados — nenhum segredo sai da máquina](#proteccao-de-dados-nenhum-segredo-sai-da-maquina) — 5 acções
@@ -1841,6 +1841,7 @@ Os testes do projecto correm à vista, no separador «Tests» do painel inferior
 | [Separador «Tests»: a corrida ao vivo](#separador-tests-a-corrida-ao-vivo) | painel inferior › «Tests» · paleta: «Tests: Run All (live)» · «Aceitar e testar» do painel Explain / Code review · o run_tests do Co-Dev |
 | [Pane «Testing»: o resumo e os filtros](#pane-testing-o-resumo-e-os-filtros) | barra de actividade › Testing |
 | [Medir a cobertura dos testes](#medir-a-cobertura-dos-testes) | barra de actividade › Testing › um runner › o botão das camadas |
+| [Correr os benchmarks e os testes de carga](#correr-os-benchmarks-e-os-testes-de-carga) | barra de actividade › Testing › um runner com benchmarks › o botão do pulso · barra de actividade › Testing › um script do k6 |
 
 ### Separador «Tests»: a corrida ao vivo
 
@@ -1932,6 +1933,36 @@ Corre todos os testes do runner e mostra que parte do código eles correram: a p
 - Ainda não lê a cobertura do Maven e do Gradle, e as linhas por correr não ficam marcadas no editor.
 
 <sub>Cobre: `runner-coverage`, `cov-open`</sub>
+
+### Correr os benchmarks e os testes de carga
+
+**Onde:** barra de actividade › Testing › um runner com benchmarks › o botão do pulso · barra de actividade › Testing › um script do k6
+
+Mostra quanto demora cada benchmark (criterion em Rust, `go test -bench` em Go) e quanto mudou contra a corrida anterior. Um script do k6 aparece como um runner próprio e mostra o tempo médio dos pedidos e o p95.
+
+**Como usar**
+
+1. O botão só aparece num runner que tem benchmarks. Carrega nele e espera: os benchmarks repetem-se de propósito.
+2. Num script do k6, lê os endereços no diálogo antes de aprovar: o teste manda-lhes carga a sério.
+
+**Fluxo (por dentro)**
+
+1. `test_run` com o âmbito `bench` (`tutor_eval::testrun::bench`): `cargo bench --workspace --bench '*'`, `go test -run ^$ -bench . -benchmem ./...` ou `k6 run`.
+2. Lê os ficheiros `estimates.json` do criterion, as linhas `Benchmark…` do Go e o resumo exportado do k6.
+3. O k6 pede aprovação com o comando exacto e fica no registo de auditoria (`k6.run`), aprovado ou recusado.
+
+**Dicas**
+
+- Uma diferença abaixo de 5% não se pinta: costuma ser ruído. Fecha o que estiver a ocupar a máquina antes de comparar.
+
+**Limites**
+
+- A comparação do Go e do k6 é com a corrida anterior desde que a pasta foi aberta; o criterion guarda a dele no disco.
+- Em Rust só se lêem os benchmarks do criterion.
+- «Watch» e «correr todos» nunca correm um teste de carga.
+- Uma corrida pára aos 30 minutos.
+
+<sub>Cobre: `runner-bench`</sub>
 
 ---
 

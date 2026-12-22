@@ -24,6 +24,8 @@ import { renderHistory, renderRuns } from "./ui/runs-view";
 import { bindActions, type ActionTable } from "./ui/actions";
 import { tauriRunners, tauriTests, tauriResults } from "./infrastructure/tauri";
 import * as L from "./infrastructure/legacy-bridge";
+import { requestApproval } from "../../app/approval";
+import { auditClient } from "../../platform/tauri/audit";
 import { codevAsk } from "../../app/codev-ask";
 import { translator } from "../../app/i18n";
 import { RUNS_MESSAGES } from "./application/messages";
@@ -46,6 +48,7 @@ const runs = makeRuns({
   busy: () => testing.state().running || testing.state().loading,
   onReport: (rep) => testing.mark(statesFromReport(testing.state().items, rep)),
   results: tauriResults(),
+  load: { approve: (r) => requestApproval(r), record: (root, e) => auditClient().record(root, { feature: "testing", ...e }) },
 });
 
 /* o filtro das listas do pane (todos/falharam/passaram), partilhado pelos testes descobertos e pelos runners */
@@ -209,6 +212,7 @@ const ACTIONS: ActionTable = {
   "runner-all": { on: "click", run: (e) => { void runs.run(e.on, { kind: "all" }); } },
   "runner-changed": { on: "click", run: (e) => { void runs.run(e.on, { kind: "changed", files: [] }); } },
   "runner-coverage": { on: "click", run: (e) => { void runs.run(e.on, { kind: "coverage" }); } },
+  "runner-bench": { on: "click", run: (e) => { void runs.run(e.on, { kind: "bench" }); } },
   "cov-open": { on: "click", run: (e) => { const i = e.on.indexOf("|"); L.openFile(e.on.slice(i + 1), +e.on.slice(0, i)); } },
   "case-select": { on: "click", run: (e) => runs.select(e.on) },
   "case-open": { on: "click", run: (e) => L.openFile(e.on, 1) },

@@ -6,7 +6,7 @@
    PURO: sem DOM, sem `window`, sem Tauri. */
 
 import { rustMatch, testKey } from "./results";
-import type { AskContext, CaseResult, CaseStat, RunRow, RunnerKind, TestItem, TestRunReport, TestState } from "./types";
+import type { AskContext, Bench, CaseResult, CaseStat, RunRow, RunnerKind, TestItem, TestRunReport, TestState } from "./types";
 
 const reEscape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -49,6 +49,22 @@ export const coveredPct = (c: { covered: number; total: number }): number => (c.
 /** «12-15, 20» — as linhas por correr, até `max` intervalos. */
 export const missedText = (m: Array<[number, number]>, max = 6): string =>
   m.slice(0, max).map(([a, b]) => (a === b ? String(a) : `${a}-${b}`)).join(", ") + (m.length > max ? "…" : "");
+
+/** «1.04 µs» — três algarismos significativos na unidade que os lê melhor. */
+export function fmtNs(ns: number): string {
+  const [v, u] = ns < 1e3 ? [ns, "ns"] : ns < 1e6 ? [ns / 1e3, "µs"] : ns < 1e9 ? [ns / 1e6, "ms"] : [ns / 1e9, "s"];
+  return `${v >= 100 ? Math.round(v) : Number(v.toPrecision(3))} ${u}`;
+}
+
+/** Quanto mudou (em %) contra a corrida anterior: o que a ferramenta comparou, senão a corrida anterior desta sessão. */
+export function benchChange(b: Bench, prev: Bench[] | null): number | null {
+  if (b.change !== null) return b.change;
+  const p = prev?.find((x) => x.name === b.name && x.suite === b.suite);
+  return p && p.ns > 0 ? (b.ns / p.ns - 1) * 100 : null;
+}
+
+/** Abaixo disto a diferença é ruído: não se pinta. */
+export const BENCH_NOISE = 5;
 
 /** The results by suite, failures first (then the suite name). */
 export function groupBySuite(results: CaseResult[]): Array<{ suite: string; cases: CaseResult[]; failed: number }> {
