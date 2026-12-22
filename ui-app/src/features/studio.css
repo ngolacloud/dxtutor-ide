@@ -28,3 +28,5 @@
   .st-f span{flex:none}.st-f.e span{color:var(--red)}.st-f.w span{color:var(--yellow)}.st-f.ok span{color:var(--green)}
   .st-insp code{font-family:var(--font-mono);font-size:var(--fs-sm)}
   @media(max-width:1000px){.st-cat{width:150px}}
+  .st-insp .inp.st-name{margin:0 0 8px;width:100%}
+  .st-insp .st-hr{border:0;border-top:1px solid var(--seam);margin:12px 0}

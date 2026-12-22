@@ -13,3 +13,11 @@
 .u-fs14 { font-size:var(--fs-lg) !important; }
 .u-accent { color: var(--accent) !important; }
 .u-pointer { cursor: pointer !important; }
+.u-mla { margin-left: auto !important; }
+.u-grow { flex: 1 !important; }
+.u-fg { color: var(--fg) !important; }
+.u-dim { color: var(--fg-dim) !important; }
+.u-muted { color: var(--fg-muted) !important; }
+.u-accent-h { color: var(--accent-hover) !important; }
+.u-green { color: var(--green) !important; }
+.u-red { color: var(--red) !important; }

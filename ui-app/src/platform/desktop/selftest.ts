@@ -1131,7 +1131,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const fe = AGENTS.fe.paths.slice(), qa = AGENTS.qa.paths.slice();
       AGENTS.db.paths = ["sql/**"]; saveTeam(); flushSave(); await idle();
       const onDisk = (await sh("cat", [".dxtutor/team.json"])).stdout;
-      return { fe, qa, savedToDisk: /"sql\/\*\*"/.test(onDisk) };
+      // ADR-0012 B6b: as cores e as larguras calculadas chegam ao elemento sem atributo `style` no markup
+      services.team!.openTeam();
+      await new Promise(r => setTimeout(r, 300));
+      const avatars = [...document.querySelectorAll<HTMLElement>(".tm-agents .av[data-sty-bg]")];
+      const painted = avatars.filter(a => !["", "rgba(0, 0, 0, 0)", "transparent"].includes(getComputedStyle(a).backgroundColor)).length;
+      const keyWidth = getComputedStyle(document.querySelector(".tm-k")!).width;
+      if (!avatars.length || painted !== avatars.length || keyWidth !== "120px") throw new Error(`team styles: ${painted}/${avatars.length} avatars, key ${keyWidth}`);
+      return { fe, qa, savedToDisk: /"sql\/\*\*"/.test(onDisk), avatars: avatars.length, painted, keyWidth };
     });
     // F5.2/F5.5 (bloco 3 dos RF restantes): as regras do arquitecto e um ADR pelos comandos reais —
     // gravar as regras (validadas no Rust), aceitar o ADR (o estado e quem aprovou ficam escritos)
