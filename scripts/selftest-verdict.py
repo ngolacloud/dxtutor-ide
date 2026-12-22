@@ -3,7 +3,8 @@
 
     python3 scripts/selftest-verdict.py <report.json> [passo,passo…]
 
-Passou = o relatório existe e lê-se, `errors` está vazio, `stepErrors` está vazio e nenhum passo começa por «FAIL».
+Passou = o relatório existe e lê-se, `errors` está vazio, `stepErrors` está vazio e nenhum passo começa por «FAIL»,
+nem tem um «FAIL:» num valor lá dentro (L35).
 Com passos pedidos (o --only do selftest.sh), cada um tem de ter CORRIDO: um passo pedido que ficou `skipped`, ou que
 se saltou a si próprio (não havia Vault, Loki, servidor de linguagem…), não prova nada e o veredicto di-lo.
 
@@ -22,6 +23,19 @@ def skipped_reason(value):
     return None
 
 
+def nested_fails(value, path=""):
+    """Os «FAIL: …» dentro do valor de um passo que chegou ao fim: [(caminho, texto)]."""
+    if isinstance(value, str):
+        return [(path, value)] if path and value.startswith("FAIL:") else []
+    if isinstance(value, dict):
+        pairs = [(f"{path}.{k}" if path else str(k), v) for k, v in value.items()]
+    elif isinstance(value, list):
+        pairs = [(f"{path}[{i}]", v) for i, v in enumerate(value)]
+    else:
+        return []
+    return [f for p, v in pairs for f in nested_fails(v, p)]
+
+
 def verdict(report, wanted):
     """(código, linhas) de um relatório já lido."""
     lines, failed = [], False
@@ -33,6 +47,9 @@ def verdict(report, wanted):
     for name, value in steps.items():
         if isinstance(value, str) and value.startswith("FAIL"):
             lines.append(f"FAIL     {name}: {value[:300]}")
+            failed = True
+        for where, text in nested_fails(value):
+            lines.append(f"FAIL     {name} ({where}): {text[:300]}")
             failed = True
     for name, errs in step_errors.items():
         lines.append(f"ERROS    {name}: {len(errs)} — {str(errs[0])[:200] if errs else ''}")

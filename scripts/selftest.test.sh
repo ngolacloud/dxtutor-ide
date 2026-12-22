@@ -17,6 +17,8 @@ verdict() {
 
 verdict "tudo verde → 0" '{"errors":[],"stepErrors":{},"steps":{"ui":{"files":3},"exec":"ok"}}' "" 0 "VEREDICTO: PASSOU"
 verdict "passo FAIL → 1" '{"errors":[],"stepErrors":{},"steps":{"ui":"FAIL: no menus","exec":"ok"}}' "" 1 "FAIL     ui"
+verdict "FAIL: dentro do valor de um passo → 1" '{"errors":[],"stepErrors":{},"steps":{"lspOverrides":{"approved":true,"asks":[{"settings":"FAIL: settings not gated"}]}}}' "" 1 "FAIL     lspOverrides (asks[0].settings): FAIL: settings not gated"
+verdict "um texto que só fala de FAIL não falha → 0" '{"errors":[],"stepErrors":{},"steps":{"testRuns":{"out":"test a ... FAILED","n":[1,null]}}}' "" 0 "VEREDICTO: PASSOU"
 verdict "stepErrors → 1" '{"errors":["boom"],"stepErrors":{"exec":["boom"]},"steps":{"exec":"ok"}}' "" 1 "ERROS    exec"
 verdict "errors fora dos passos → 1" '{"errors":["late"],"stepErrors":{},"steps":{"ui":"ok"}}' "" 1 "fora dos passos"
 verdict "sem steps → 1" '{"errors":[]}' "" 1 "não tem «steps»"

@@ -465,3 +465,14 @@ anterior antes de se culpar o código, em grupos pequenos e com tempo limite.
 `id` não dá `undefined`; dá o elemento, e só falha quando se chama.
 
 **Verifica-se:** o passo `baseDoor` do auto-teste.
+
+## L35 — Um «FAIL:» dentro do valor de um passo passava no veredicto
+
+**Aconteceu:** em 2026-12-22, num Mac, o auto-teste inteiro deu «PASSOU» com `settingsAsk: "FAIL: settings not gated"`
+dentro do `lspOverrides`. O veredicto só olhava para os passos cujo valor inteiro começa por «FAIL». A barreira estava
+certa: o passo contava com o `sqls` instalado, e sem um programa que exista não há aprovação a pedir.
+
+**Regra:** um «FAIL:» em qualquer valor de um passo reprova a corrida. Um passo que precisa de um servidor usa um programa
+que existe sempre (o `sh`), ou salta-se e di-lo.
+
+**Verifica-se:** `bash scripts/selftest.test.sh`; `sh scripts/selftest.sh --only lspOverrides` numa máquina sem o `sqls`.

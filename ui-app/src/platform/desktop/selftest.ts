@@ -4605,9 +4605,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await put(`{ "servers": [ { "id": "sql", "command": "sh", "args": ["-c", "exit 1", "${run}"] } ] }`);
       out.changedAsksAgain = !!(await tauriLspConfig.config(root)).servers.find((s) => s.id === "sql")?.approval;
       // só definições do projecto: também pedem aprovação, mas o servidor arranca com as de confiança
+      // (o `sh` do utilizador, de confiança: sem um programa que exista não há o que aprovar, e o sqls pode não estar cá)
+      const mine = await tauriLspConfig.configFile("user", null);
+      await tauriLspConfig.saveUserConfig('{ "servers": [ { "id": "sql", "command": "sh", "args": ["-c", "exit 0"] } ] }');
       await put(`{ "servers": [ { "id": "sql", "settings": { "sqls": { "selftest": "${run}" } } } ] }`);
       const sa = (await tauriLspConfig.config(root)).servers.find((s) => s.id === "sql")?.approval;
       out.settingsAsk = sa ? { blocksStart: sa.blocksStart, changed: sa.changed, shown: !!sa.config?.includes(run) } : "FAIL: settings not gated";
+      if (sa && (sa.blocksStart || !sa.config?.includes(run))) out.settingsAsk = `FAIL: ${JSON.stringify(out.settingsAsk)}`;
+      await tauriLspConfig.saveUserConfig(mine.exists ? mine.text : "{}");
     }
     // 3. o lsp.json do utilizador: grava, aplica; inválido → relatório com o erro
     const before = await tauriLspConfig.configFile("user", null);
