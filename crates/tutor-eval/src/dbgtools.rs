@@ -139,7 +139,10 @@ pub fn lldb_dap_in(path: &OsStr, extra: &[PathBuf]) -> Option<PathBuf> {
 pub fn lldb_dap() -> Option<PathBuf> {
     let mut extra = extra_dirs(home().as_deref(), Path::new("/usr/lib"));
     if cfg!(target_os = "macos") {
-        extra.extend(apple_dirs(Path::new("/Applications"), Path::new("/Library/Developer")));
+        extra.extend(apple_dirs(
+            Path::new("/Applications"),
+            Path::new("/Library/Developer"),
+        ));
     }
     lldb_dap_in(&search_path(), &extra)
 }
