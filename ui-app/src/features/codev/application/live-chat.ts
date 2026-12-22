@@ -8,6 +8,14 @@
 import type { LiveDeps, RuntimeTool, ToolHost } from "./ports";
 import { replyRule } from "../domain/reply-language";
 
+/** O que o modelo lê quando não há pasta aberta na app desktop (o FS da página não é um projecto). */
+export const NO_FOLDER_RULE =
+  "Não há nenhuma pasta aberta no IDE: não há ficheiros do projecto para listar, ler ou escrever (não digas que o " +
+  "workspace está vazio, nem sugiras criar outro projecto). Se o pedido precisa do código, diz à pessoa para abrir a " +
+  "pasta do projecto (File → Open Folder, ou a lista Recent da página de boas-vindas).";
+/** O resultado do `list_files`/`read_file` sem pasta aberta. */
+export const NO_FOLDER_TOOL = "nenhuma pasta aberta no IDE: pede à pessoa que abra a pasta do projecto (File → Open Folder)";
+
 export function makeLiveChat(deps: LiveDeps) {
   const { workspace, providers, presenter, harness, chat, tool } = deps;
 
@@ -30,8 +38,11 @@ export function makeLiveChat(deps: LiveDeps) {
       presenter.liveUnavailable();
       return;
     }
-    const fs = workspace.files();
-    const af = chat.activeTabPath();
+    /* desktop sem pasta aberta: não há ficheiros do projecto — o modelo dizia «o workspace está vazio» e sugeria
+       criar outro (2026-12-22, a pasta do projecto não tinha aberto) */
+    const NOFOLDER = !!deps.noFolder?.();
+    const fs = NOFOLDER ? {} : workspace.files();
+    const af = NOFOLDER ? null : chat.activeTabPath();
     /* pasta real (desktop): run_tests/design_lint correm os comandos DETECTADOS do projecto
        (domain/project-commands). Sem pasta (browser) não há onde correr testes nem lint: as duas
        ferramentas não se oferecem (eram o `cargo test -p lexer|store` e o `dx lint` do workspace
@@ -46,8 +57,7 @@ ${replyRule(deps.replyLanguage?.() ?? "ptAO")} Usa markdown simples.
 
 Regras do projecto:
 ${deps.projectRules()}
-Ficheiros do workspace:
-${Object.keys(fs).map(workspace.shortPath).join("\n")}
+${NOFOLDER ? NO_FOLDER_RULE : `Ficheiros do workspace:\n${Object.keys(fs).map(workspace.shortPath).join("\n")}`}
 ${af ? `\nFicheiro activo (${workspace.shortPath(af)}):\n${fs[af].content.slice(0, 6000)}` : ""}`;
     const messages = chat.messages();
     messages.push({ role: "user", content: q });
@@ -67,6 +77,7 @@ ${af ? `\nFicheiro activo (${workspace.shortPath(af)}):\n${fs[af].content.slice(
         inputSchema: { type: "object", properties: {} },
         execute: async () => {
           presenter.toolLine(h, "list_files", "");
+          if (NOFOLDER) return NO_FOLDER_TOOL;
           return Object.keys(workspace.files()).map(workspace.shortPath);
         },
       },
@@ -75,6 +86,7 @@ ${af ? `\nFicheiro activo (${workspace.shortPath(af)}):\n${fs[af].content.slice(
         description: "Lê o conteúdo de um ficheiro do workspace.",
         inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
         execute: async ({ path }: { path: string }) => {
+          if (NOFOLDER) throw new Error(NO_FOLDER_TOOL);
           const p = workspace.normalizePath(path);
           const f = workspace.files();
           if (!f[p]) throw new Error("ficheiro não existe: " + path);
@@ -142,6 +154,14 @@ ${af ? `\nFicheiro activo (${workspace.shortPath(af)}):\n${fs[af].content.slice(
         onText: ({ text }) => presenter.assistantText(c, text),
       });
       presenter.assistantText(c, r.text || "(sem texto)");
+      /* quem respondeu de facto: o amostrador do desktop recua para outro fornecedor quando o escolhido não tem chave
+         (ou está desligado) — o cartão dizia «claude ao vivo» e a pessoa via o agente pedir a chave do Claude a seguir */
+      const used = typeof r.provider === "string" ? r.provider : "";
+      const chosen = providers.activeProvider();
+      if (used && used !== chosen && deps.answeredBy && PROV[used]) {
+        const label = (k: string): string => (PROV[k].model ? `${PROV[k].name} (${PROV[k].model})` : PROV[k].name);
+        presenter.agentNote?.(c, "answered-by", deps.answeredBy(label(used), P.name));
+      }
       messages.push({ role: "assistant", content: r.text || "" });
       providers.trackUsage("claude", Math.round((sys.length + q.length + (r.text || "").length) / 4));
     } catch (e) {
