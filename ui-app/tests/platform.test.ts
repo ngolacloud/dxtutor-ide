@@ -225,13 +225,13 @@ describe("o adaptador Tauri", () => {
     const seen: Array<[string, unknown]> = [];
     const port = tauriPlatform(async (cmd: string, args?: unknown) => { seen.push([cmd, args]); return null as never; });
     await port.verify("/p", "review:49", "t");
-    await port.submit("/p", 49, "approve", "", "why");
+    await port.submit("/p", 49, "approve", "", "why", []);
     await port.add("/p", 3, "not-checked", "db", "no source");
     await port.metricsCheck("/p", 3);
     await port.logsCheck("/p", 3);
     expect(seen).toEqual([
       ["queue_verify", { root: "/p", id: "review:49", title: "t" }],
-      ["pr_review_submit", { root: "/p", pr: 49, decision: "approve", body: "", reason: "why" }],
+      ["pr_review_submit", { root: "/p", pr: 49, decision: "approve", body: "", reason: "why", comments: [] }],
       ["incident_add", { root: "/p", id: 3, kind: "not-checked", text: "db", reason: "no source" }],
       ["incident_metrics_check", { root: "/p", id: 3 }],
       ["incident_logs_check", { root: "/p", id: 3 }],

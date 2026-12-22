@@ -11,10 +11,12 @@
 //!   allocatable, and each SLO's budget; without the source, «not connected»;
 //! - **on-call**: no pager source — «not connected».
 //!
-//! The rule ([`submit_args`]): approving with a failing check needs a reason, posted on the PR with the approval;
-//! the PR must still be the one reviewed (same head). The caller audits it and runs `gh pr review`.
+//! The rule ([`submission`]): approving with a failing check needs a reason, posted on the PR with the approval;
+//! the PR must still be the one reviewed (same head). The caller audits it and runs it ([`post`]): `gh pr review`,
+//! or one request to GitHub's API when the review has comments on lines (ADR-0014 P6b).
 
 use std::collections::{HashMap, HashSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -173,8 +175,16 @@ fn run(c: &Ctx, cwd: &Path, program: &str, args: &[&str]) -> Out {
     }
 }
 
-/// The reviews kept for [`submit_args`]: PR number → (the head reviewed, the failing checks).
-type Kept = Mutex<HashMap<u64, (String, Vec<String>)>>;
+/// What was reviewed: the head, the failing checks and the PR's address.
+#[derive(Debug, Clone, Default)]
+struct Reviewed {
+    head: String,
+    failing: Vec<String>,
+    url: String,
+}
+
+/// The reviews kept for [`submission`], by PR number.
+type Kept = Mutex<HashMap<u64, Reviewed>>;
 
 fn kept() -> &'static Kept {
     static K: std::sync::OnceLock<Kept> = std::sync::OnceLock::new();
@@ -554,7 +564,7 @@ fn iac_checks(c: &Ctx, number: u64, dirs: &[String], terragrunt: &[String]) -> V
     ]
 }
 
-/// Reviews PR `number`: its data, diff and every «Before you merge» check. Kept for [`submit_args`].
+/// Reviews PR `number`: its data, diff and every «Before you merge» check. Kept for [`submission`].
 pub fn review(c: &Ctx, number: u64) -> Result<PrReview, String> {
     if !(c.has)("gh") {
         return Err("gh is not installed: install the GitHub CLI and run `gh auth login`".into());
@@ -633,10 +643,14 @@ pub fn review(c: &Ctx, number: u64) -> Result<PrReview, String> {
         .map(|x| x.id.clone())
         .collect();
     let head_sha = pr["headRefOid"].as_str().unwrap_or("").to_string();
-    kept()
-        .lock()
-        .unwrap()
-        .insert(number, (head_sha.clone(), failing.clone()));
+    kept().lock().unwrap().insert(
+        number,
+        Reviewed {
+            head: head_sha.clone(),
+            failing: failing.clone(),
+            url: pr["url"].as_str().unwrap_or("").into(),
+        },
+    );
     Ok(PrReview {
         number,
         title: pr["title"].as_str().unwrap_or("").into(),
@@ -652,16 +666,69 @@ pub fn review(c: &Ctx, number: u64) -> Result<PrReview, String> {
     })
 }
 
-/// The `gh pr review` arguments for a decision (`approve` | `request-changes` | `comment`), refused when the PR was
-/// not reviewed here, moved since, or is approved with failing checks and no reason (the reason goes on the PR).
-pub fn submit_args(
+/// A comment on a line of the PR's diff: `new` is the line after the change, `old` a removed one.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct LineComment {
+    pub path: String,
+    pub line: u64,
+    pub side: String,
+    pub text: String,
+}
+
+/// What `gh` runs to post a review, and what it reads on its standard input.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Submission {
+    pub args: Vec<String>,
+    pub input: Option<String>,
+}
+
+impl Submission {
+    /// The command as a person reads it (the audit log).
+    pub fn shown(&self) -> String {
+        let args = self
+            .args
+            .iter()
+            .map(|a| {
+                if a.contains(' ') || a.contains('\n') {
+                    format!("{a:?}")
+                } else {
+                    a.clone()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        match &self.input {
+            Some(i) => format!("gh {args}\n{i}"),
+            None => format!("gh {args}"),
+        }
+    }
+}
+
+/// `https://host/owner/repo/pull/N` → (host, `owner/repo`).
+fn repo_of(url: &str) -> Option<(String, String)> {
+    let mut p = url.strip_prefix("https://")?.split('/');
+    let (host, owner, repo) = (p.next()?, p.next()?, p.next()?);
+    let plain = |s: &str| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+    };
+    (p.next() == Some("pull") && plain(host) && plain(owner) && plain(repo))
+        .then(|| (host.into(), format!("{owner}/{repo}")))
+}
+
+/// What posts a decision (`approve` | `request-changes` | `comment`), refused when the PR was not reviewed here, moved
+/// since, or is approved with failing checks and no reason (the reason goes on the PR). With comments on lines it is one
+/// request to GitHub's API, tied to the commit reviewed: all of it is posted, or nothing.
+pub fn submission(
     number: u64,
     head_now: &str,
     decision: &str,
     body: &str,
     reason: Option<&str>,
-) -> Result<Vec<String>, String> {
-    let (head, failing) = kept()
+    comments: &[LineComment],
+) -> Result<Submission, String> {
+    let Reviewed { head, failing, url } = kept()
         .lock()
         .unwrap()
         .get(&number)
@@ -670,10 +737,10 @@ pub fn submit_args(
     if head != head_now {
         return Err("the PR changed after this review: review it again".into());
     }
-    let flag = match decision {
-        "approve" => "--approve",
-        "request-changes" => "--request-changes",
-        "comment" => "--comment",
+    let (flag, event) = match decision {
+        "approve" => ("--approve", "APPROVE"),
+        "request-changes" => ("--request-changes", "REQUEST_CHANGES"),
+        "comment" => ("--comment", "COMMENT"),
         _ => return Err(format!("not a review decision: {decision}")),
     };
     let reason = reason.map(str::trim).filter(|r| !r.is_empty());
@@ -695,14 +762,82 @@ pub fn submit_args(
     if decision != "approve" && text.is_empty() {
         return Err("say what to change (the review's body)".into());
     }
-    Ok(vec![
-        "pr".into(),
-        "review".into(),
-        number.to_string(),
-        flag.into(),
-        "--body".into(),
-        text,
-    ])
+    if comments.is_empty() {
+        return Ok(Submission {
+            args: vec![
+                "pr".into(),
+                "review".into(),
+                number.to_string(),
+                flag.into(),
+                "--body".into(),
+                text,
+            ],
+            input: None,
+        });
+    }
+    let (host, repo) = repo_of(&url).ok_or_else(|| format!("not a GitHub PR address: {url}"))?;
+    let mut lines = vec![];
+    for c in comments {
+        let side = match c.side.as_str() {
+            "new" => "RIGHT",
+            "old" => "LEFT",
+            other => return Err(format!("not a side of the diff: {other}")),
+        };
+        if c.path.trim().is_empty() || c.line == 0 || c.text.trim().is_empty() {
+            return Err("a comment needs its file, its line and its text".into());
+        }
+        lines.push(serde_json::json!({"path": c.path, "line": c.line, "side": side, "body": c.text.trim()}));
+    }
+    let input =
+        serde_json::json!({"commit_id": head, "event": event, "body": text, "comments": lines});
+    Ok(Submission {
+        args: [
+            "api",
+            "--hostname",
+            &host,
+            "--method",
+            "POST",
+            &format!("repos/{repo}/pulls/{number}/reviews"),
+            "--input",
+            "-",
+            "--jq",
+            ".html_url",
+        ]
+        .map(String::from)
+        .to_vec(),
+        input: Some(serde_json::to_string_pretty(&input).map_err(|e| e.to_string())?),
+    })
+}
+
+/// Runs it; what `gh` printed, or why it was refused (GitHub's answer says which line it did not take).
+pub fn post(root: &Path, cmd: &dyn Fn(&str) -> Command, s: &Submission) -> Result<String, String> {
+    let mut child = cmd("gh")
+        .args(&s.args)
+        .current_dir(root)
+        .stdin(if s.input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    if let (Some(mut i), Some(text)) = (child.stdin.take(), &s.input) {
+        // gh may stop before it reads it all (no session): what it says on the way out is the answer
+        let _ = i.write_all(text.as_bytes());
+    }
+    let o = child.wait_with_output().map_err(|e| e.to_string())?;
+    let out = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    if o.status.success() {
+        return Ok(out);
+    }
+    let why = String::from_utf8_lossy(&o.stderr).trim().to_string();
+    Err(if s.input.is_some() && !out.is_empty() {
+        format!("{why}\n{out}")
+    } else {
+        why
+    })
 }
 
 /// The PR's head now (`gh pr view N --json headRefOid`).
@@ -733,6 +868,14 @@ mod tests {
     use super::*;
     use serde_json::json;
     use tutor_testkit::write_exec;
+
+    fn reviewed(head: &str, failing: &[&str]) -> Reviewed {
+        Reviewed {
+            head: head.into(),
+            failing: failing.iter().map(|s| s.to_string()).collect(),
+            url: "https://github.com/o/r/pull/1".into(),
+        }
+    }
 
     #[test]
     fn the_checks_of_a_pr() {
@@ -793,33 +936,127 @@ mod tests {
         kept()
             .lock()
             .unwrap()
-            .insert(49, ("abc".into(), vec!["ci".into(), "rollback".into()]));
-        kept().lock().unwrap().insert(50, ("def".into(), vec![]));
-        assert!(submit_args(48, "x", "approve", "", None)
+            .insert(49, reviewed("abc", &["ci", "rollback"]));
+        kept().lock().unwrap().insert(50, reviewed("def", &[]));
+        assert!(submission(48, "x", "approve", "", None, &[])
             .unwrap_err()
             .contains("review the PR here first"));
-        assert!(submit_args(49, "zzz", "approve", "", Some("ok"))
+        assert!(submission(49, "zzz", "approve", "", Some("ok"), &[])
             .unwrap_err()
             .contains("changed after"));
-        assert!(submit_args(49, "abc", "approve", "lgtm", None)
+        assert!(submission(49, "abc", "approve", "lgtm", None, &[])
             .unwrap_err()
             .contains("failing checks (ci, rollback) needs a reason"));
-        assert!(submit_args(49, "abc", "approve", "lgtm", Some(" ")).is_err());
-        let a = submit_args(
+        assert!(submission(49, "abc", "approve", "lgtm", Some(" "), &[]).is_err());
+        let a = submission(
             49,
             "abc",
             "approve",
             "lgtm",
             Some("the preview env is down, not this change"),
+            &[],
         )
         .unwrap();
-        assert_eq!(a[..5], ["pr", "review", "49", "--approve", "--body"]);
-        assert_eq!(a[5], "lgtm\n\nApproved with failing checks: ci, rollback — reason: the preview env is down, not this change");
-        assert_eq!(submit_args(50, "def", "approve", "", None).unwrap()[5], "");
-        assert!(submit_args(50, "def", "request-changes", " ", None)
+        assert_eq!(a.args[..5], ["pr", "review", "49", "--approve", "--body"]);
+        assert_eq!(a.args[5], "lgtm\n\nApproved with failing checks: ci, rollback — reason: the preview env is down, not this change");
+        assert_eq!(
+            submission(50, "def", "approve", "", None, &[])
+                .unwrap()
+                .args[5],
+            ""
+        );
+        assert!(submission(50, "def", "request-changes", " ", None, &[])
             .unwrap_err()
             .contains("say what"));
-        assert!(submit_args(50, "def", "merge", "x", None).is_err());
+        assert!(submission(50, "def", "merge", "x", None, &[]).is_err());
+    }
+
+    /// ADR-0014 P6b: with comments on lines, one request tied to the commit reviewed; the same refusals as without them.
+    #[test]
+    fn comments_on_lines_go_in_one_request() {
+        kept().lock().unwrap().insert(51, reviewed("abc", &["ci"]));
+        let note = |side: &str, line: u64| LineComment {
+            path: "infra/main.tf".into(),
+            line,
+            side: side.into(),
+            text: " Public. ".into(),
+        };
+        let two = [note("new", 12), note("old", 11)];
+        let s = submission(51, "abc", "approve", "", Some("known flake"), &two).unwrap();
+        assert_eq!(
+            s.args.join(" "),
+            "api --hostname github.com --method POST repos/o/r/pulls/51/reviews --input - --jq .html_url"
+        );
+        let v: Value = serde_json::from_str(s.input.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            v,
+            json!({"commit_id": "abc", "event": "APPROVE", "body": "Approved with failing checks: ci — reason: known flake", "comments": [
+                {"path": "infra/main.tf", "line": 12, "side": "RIGHT", "body": "Public."},
+                {"path": "infra/main.tf", "line": 11, "side": "LEFT", "body": "Public."},
+            ]})
+        );
+        assert!(s.shown().contains("\"side\": \"LEFT\""));
+        assert!(submission(51, "abc", "approve", "", None, &two).is_err());
+        assert!(submission(51, "new", "comment", "x", None, &two).is_err());
+        assert!(submission(51, "abc", "comment", " ", None, &two).is_err());
+        assert!(submission(51, "abc", "comment", "x", None, &[note("both", 1)]).is_err());
+        assert!(submission(51, "abc", "comment", "x", None, &[note("new", 0)]).is_err());
+        assert_eq!(
+            repo_of("https://git.example.com/o/r.x/pull/7"),
+            Some(("git.example.com".into(), "o/r.x".into()))
+        );
+        for bad in [
+            "",
+            "http://github.com/o/r/pull/1",
+            "https://github.com/o/r/issues/1",
+            "https://github.com/o/r?x/pull/1",
+        ] {
+            assert_eq!(repo_of(bad), None, "{bad}");
+        }
+    }
+
+    /// The request reaches `gh` on its standard input, and a refusal says what GitHub answered.
+    #[test]
+    fn posting_with_a_fake_gh() {
+        let d = tempfile::tempdir().unwrap();
+        let bin = d.path().join("gh");
+        write_exec(
+            &bin,
+            r#"#!/bin/sh
+case "$1" in
+  api) cat > sent.json; if grep -q '"line": 400' sent.json; then echo '{"message":"Unprocessable Entity","errors":["Line could not be resolved"]}'; echo 'gh: Unprocessable Entity (HTTP 422)' >&2; exit 1; fi; echo https://github.com/o/r/pull/52#pullrequestreview-1 ;;
+  pr) echo "$*" > sent.txt ;;
+esac
+"#,
+        );
+        let cmd = |_: &str| Command::new(&bin);
+        kept().lock().unwrap().insert(52, reviewed("abc", &[]));
+        let note = |line: u64| LineComment {
+            path: "a.tf".into(),
+            line,
+            side: "new".into(),
+            text: "«ã»".into(),
+        };
+        let s = submission(52, "abc", "comment", "See the lines.", None, &[note(3)]).unwrap();
+        assert!(post(d.path(), &cmd, &s)
+            .unwrap()
+            .ends_with("pullrequestreview-1"));
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("sent.json")).unwrap(),
+            s.input.unwrap()
+        );
+        let s = submission(52, "abc", "comment", "x", None, &[note(400)]).unwrap();
+        let e = post(d.path(), &cmd, &s).unwrap_err();
+        assert!(
+            e.contains("422") && e.contains("Line could not be resolved"),
+            "{e}"
+        );
+        let s = submission(52, "abc", "comment", "x", None, &[]).unwrap();
+        post(d.path(), &cmd, &s).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("sent.txt")).unwrap(),
+            "pr review 52 --comment --body x\n"
+        );
     }
 
     /// A whole review with a fake `gh`: the PR's checks, the diff masked, the IaC checks «not connected» when the PR head
@@ -901,7 +1138,7 @@ esac
             )
         );
         assert_eq!(r.failing, vec!["ci"]);
-        assert!(submit_args(77, "abc123", "approve", "", None)
+        assert!(submission(77, "abc123", "approve", "", None, &[])
             .unwrap_err()
             .contains("(ci)"));
         let no_gh = Ctx {

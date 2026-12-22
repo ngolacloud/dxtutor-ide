@@ -1,7 +1,7 @@
 // Os comentários do Co-Dev nas linhas do diff de um PR (ADR-0014 P6): o diff lido linha a linha, a resposta casada com
 // ele, o que a vista desenha e o que se publica (só o que a pessoa inclui).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { advicePrompt, MAX_COMMENTS, numbered, parseDiff, readAdvice, reviewBody } from "../src/features/ops/domain/pr-comments";
+import { advicePrompt, MAX_COMMENTS, numbered, parseDiff, readAdvice, repoOf, reviewParts, shownCommand } from "../src/features/ops/domain/pr-comments";
 import { makePlatform, type PlatformPort } from "../src/features/ops/application/platform-service";
 import { renderPlatform } from "../src/features/ops/ui/platform-view";
 import type { ApprovalRequest } from "../src/features/ops/application/ports";
@@ -81,10 +81,24 @@ describe("a resposta", () => {
 
   it("publica-se o que a pessoa escreveu e só os comentários que incluiu", () => {
     const a = readAdvice(answer([{ file: "infra/main.tf", line: 12, text: "Public.\nClose it." }, { file: "infra/main.tf", line: 10, text: "No." }]), rows, false);
-    expect(reviewBody(" ", a)).toBe("");
+    const say = (n: number): string => `${n} on the lines`;
+    expect(reviewParts(" ", a, true, say)).toEqual({ body: "", comments: [] });
     a.comments[0].keep = true;
-    expect(reviewBody("Two things.", a)).toBe("Two things.\n\n- `infra/main.tf:12` — Public. Close it.");
-    expect(reviewBody("", null)).toBe("");
+    const note = { path: "infra/main.tf", line: 12, side: "new", text: "Public.\nClose it." };
+    expect(reviewParts("Two things.", a, true, say)).toEqual({ body: "Two things.", comments: [note] });
+    expect(reviewParts("", a, true, say)).toEqual({ body: "1 on the lines", comments: [note] });
+    // sem um endereço do GitHub não há linhas onde o pôr: vai no texto
+    expect(reviewParts("Two things.", a, false, say)).toEqual({ body: "Two things.\n\n- `infra/main.tf:12` — Public. Close it.", comments: [] });
+    expect(reviewParts("", null, true, say)).toEqual({ body: "", comments: [] });
+  });
+
+  it("o comando mostrado é o que se corre: `gh pr review`, ou um pedido só com as linhas", () => {
+    const pr = { number: 49, url: "https://github.com/o/r/pull/49", headSha: "abc" };
+    expect(shownCommand(pr, "comment", "x", [])).toBe('gh pr review 49 --comment --body "x"');
+    const [cmd, ...json] = shownCommand(pr, "request-changes", "x", [{ path: "a.tf", line: 3, side: "old", text: "t" }]).split("\n");
+    expect(cmd).toBe("gh api --hostname github.com --method POST repos/o/r/pulls/49/reviews --input -");
+    expect(JSON.parse(json.join("\n"))).toEqual({ commit_id: "abc", event: "REQUEST_CHANGES", body: "x", comments: [{ path: "a.tf", line: 3, side: "LEFT", body: "t" }] });
+    expect([repoOf("https://git.example.com/o/r.x/pull/7/files"), repoOf("https://github.com/o/r/issues/7"), repoOf("")]).toEqual([{ host: "git.example.com", repo: "o/r.x" }, null, null]);
   });
 });
 
@@ -98,7 +112,7 @@ describe("a revisão com o Co-Dev", () => {
     const posted: string[] = [], confirms: ApprovalRequest[] = [], chat: string[] = [], prompts: string[] = [];
     let typed: string | null = "";
     const p = makePlatform({
-      port: { review: async (_r: string, n: number) => ({ ...REVIEW, number: n }), submit: async (_r: string, n: number, d: string, b: string) => { posted.push(`${n} ${d} ${b}`); return "ok"; }, queue: async () => null } as unknown as PlatformPort,
+      port: { review: async (_r: string, n: number) => ({ ...REVIEW, number: n }), submit: async (_r: string, n: number, d: string, b: string, _w: string | null, c: { path: string; line: number }[]) => { posted.push(`${n} ${d} ${b}${c.map((x) => ` @${x.path}:${x.line}`).join("")}`); return "ok"; }, queue: async () => null } as unknown as PlatformPort,
       world: { root: () => "/p", openFile: () => undefined, runRunbook: () => undefined, openDeploy: () => undefined },
       human: { approve: async (r) => { confirms.push(r); return { approved: true, reason: "", decidedAt: 1 }; }, text: async () => typed, toast: () => undefined },
       codev: { available: () => true, ask: (r) => { chat.push(r.text); }, answer: (q) => { prompts.push(q); return reply ? reply(q) : null; } },
@@ -132,11 +146,14 @@ describe("a revisão com o Co-Dev", () => {
     host = draw(f);
     expect(host.querySelector('[data-action="pf:keep"][data-on="1"]')!.getAttribute("aria-pressed")).toBe("true");
     await f.p.submit("comment");
-    expect(f.confirms[0].command).toContain("infra/main.tf:12");
-    expect(f.posted).toEqual(["49 comment - `infra/main.tf:12` — Open to <the> internet."]);
+    expect(f.confirms[0].command).toContain('"body": "Open to <the> internet."');
+    expect(f.posted).toEqual(["49 comment onLines @infra/main.tf:12"]);
+    f.p.keepComment(2); // a linha dele não está no diff: vai no texto, também ao aprovar
+    await f.p.submit("approve");
+    expect(f.posted[1]).toBe("49 approve - `x.tf:9` — Loose. @infra/main.tf:12");
     f.type(null);
     await f.p.submit("comment"); // desistiu no texto
-    expect(f.posted).toHaveLength(1);
+    expect(f.posted).toHaveLength(2);
   });
 
   it("sem modelo que responda aqui vai ao chat; um erro diz-se; a resposta de um PR já trocado deita-se fora", async () => {
