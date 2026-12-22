@@ -1024,6 +1024,13 @@ pub struct PendingEdit {
     expected: String,
 }
 
+impl PendingEdit {
+    /// The file, relative to the folder.
+    pub fn path(&self) -> &str {
+        &self.plan.path
+    }
+}
+
 impl EditorWrites {
     /// An edit the agent asks permission for, shown as the hunks of a write ([`HunkTracker::propose`], the
     /// same events) and decided by `decide`; nothing is written here (the agent writes it once allowed).
