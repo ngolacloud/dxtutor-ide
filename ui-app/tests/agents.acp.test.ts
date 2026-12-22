@@ -107,7 +107,8 @@ test("starting asks with the exact command, audits before and with the result, a
   const r = await w.acp.start(CLI);
   expect(r?.id).toBe("acp-1");
   expect(w.approvals[0].command).toBe("/bin/gemini --acp");
-  expect(w.approvals[0].list!.items.join(" ")).toMatch(/NOT reviewed/);
+  // os comandos dele correm fora da sandbox; numa pasta git o que escrevem volta como blocos (2026-12-22)
+  expect(w.approvals[0].list!.items.join(" ")).toMatch(/outside dxtutor's sandbox\. In a git folder, the files a command changed are put back/);
   expect(w.audits.map((a) => [a.action, a.outcome])).toEqual([["agents.acp.start", undefined], ["agents.acp.start", "ok"]]);
   expect(w.log).toEqual(["start /w gemini-cli /bin/gemini --acp", "hunks acp:acp-1"]);
   // the writes go to the editor; the decisions back to this run

@@ -11,6 +11,8 @@ import type { ActivityBar } from "../domain/activity";
 import type { ConflictPrediction } from "../application/extras-ports";
 import type { Stage } from "../domain/lifecycle";
 import type { GraphScreenKey } from "./graph-screen-messages";
+import { svg } from "../../../core";
+import { avatarOf, laneClass } from "./pane-view";
 
 export type T = (k: GraphScreenKey, p?: Record<string, string | number>) => string;
 
@@ -143,12 +145,13 @@ export function renderGraphScreen(t: T, vm: GraphVm): string {
     + `<button class="mini${vm.mode === "filter" ? " on" : ""}" data-action="graph:mode" title="${esc(t(vm.mode === "filter" ? "modeFilterTip" : "modeHighlightTip"))}">${esc(t(vm.mode === "filter" ? "modeFilter" : "modeHighlight"))}</button>`
     + `<span class="gl-dim">${esc(vm.query.trim() ? t("matchCount", { n: vm.matchCount, total: vm.total }) : t("count", { c: vm.total, b: vm.branchCount }))}</span></div>`;
   const rows = L.rows.map((r) => {
-    const c = vm.commits[r.h], col = vm.lanes[r.col % vm.lanes.length], sel = vm.selected === r.h;
+    const c = vm.commits[r.h], sel = vm.selected === r.h;
     const labels = vm.refs ? refLabelsAt(vm.refs, r.h) : vm.fallbackLabels(r.h);
-    const refsHtml = labels.map((l) => l.kind === "tag" ? `<span class="gl-ref tagr">${esc(l.name)}</span>`
-      : `<span class="gl-ref${l.kind === "head" ? " head" : l.kind === "remote" ? " remote" : ""}" style="--c:${col}">${l.kind === "head" ? "● " : ""}${esc(l.name)}</span>`).join("");
+    /* GitLens-like pills (2026-12-22): an icon per kind (branch, remote, tag); HEAD stays the filled one with its dot */
+    const refsHtml = labels.map((l) => l.kind === "tag" ? `<span class="gl-ref tagr">${svg("tag")}${esc(l.name)}</span>`
+      : `<span class="gl-ref${l.kind === "head" ? " head" : l.kind === "remote" ? " remote" : ""}">${l.kind === "head" ? "● " : svg(l.kind === "remote" ? "cloud" : "branch-sm")}${esc(l.name)}</span>`).join("");
     const chips = `${c.type ? `<button class="gl-chip t-${esc(c.type)}" data-action="graph:token" data-on="${esc(tokenFor("type", c.type))}">${esc(c.type)}</button>` : ""}${c.issue ? `<button class="gl-chip gl-issue" data-action="graph:token" data-on="${esc(tokenFor("issue", c.issue))}">${esc(c.issue)}</button>` : ""}`;
-    return `<div class="gl-row${sel ? " sel" : ""}${c.match ? "" : " dim"}" data-action="graph:select" data-on="${esc(r.h)}"><span class="gl-refs">${refsHtml}</span><span class="gl-msg">${chips}${esc(c.m)}</span><span class="gl-au"><i style="background:${c.author.col}">${esc(c.author.n.charAt(0))}</i>${esc(c.author.n)}</span><span class="gl-h">${esc(r.h)}</span><span class="gl-t">${esc(c.time)}</span></div>`;
+    return `<div class="gl-row ${laneClass(r.col)}${sel ? " sel" : ""}${c.match ? "" : " dim"}" data-action="graph:select" data-on="${esc(r.h)}"><span class="gl-refs">${refsHtml}</span><span class="gl-msg">${chips}${esc(c.m)}</span><span class="gl-au"><i class="av-${avatarOf(c.author.n)}">${esc(c.author.n.charAt(0).toUpperCase())}</i>${esc(c.author.n)}</span><span class="gl-h">${esc(r.h)}</span><span class="gl-t">${esc(c.time)}</span></div>`;
   }).join("");
   const det = renderGraphDetail(t, { commit: vm.selected ? vm.commits[vm.selected] : undefined, files: vm.files, lifecycle: vm.lifecycle });
   const headRow = vm.layout.rows.find((r) => vm.refs ? r.h.slice(0, 7) === (vm.refs.headSha ?? "").slice(0, 7) : vm.fallbackLabels(r.h).some((l) => l.kind === "head"));

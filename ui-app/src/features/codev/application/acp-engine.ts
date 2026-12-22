@@ -10,7 +10,7 @@
    `usage`), e a conversa diz-lho no 1.º turno. O que este motor não tem (retomar, pontos de restauro, regras de
    permissão do dxtutor) responde vazio; as sessões com ferramentas do dxtutor ficam no agente v2 (`routedGateway`). */
 
-import { acpApproval, acpDone, acpOption, acpPermission, acpRunOf, acpSession, acpUpdateEvents, isAcpSession, type AcpPermissionAsk, type AcpToolInfo } from "../domain/acp-engine";
+import { acpApproval, acpDone, acpOption, acpPermission, acpPromptText, acpRunOf, acpSession, acpUpdateEvents, isAcpSession, type AcpPermissionAsk, type AcpToolInfo } from "../domain/acp-engine";
 import type { AgentEvent, ApprovalRequest, Permissions } from "../domain/agent-events";
 import type { AgentGateway, AgentMissing } from "./ports";
 
@@ -30,12 +30,20 @@ export interface AcpAudit {
 /** Os comandos `agents_acp_*` e o evento `acp://event` (o mesmo backend do separador de agentes). */
 export interface AcpEngineBackend {
   available(): boolean;
-  start(root: string, agent: string, command: string): Promise<{ run: string; label: string; command: string; root: string }>;
+  /** ADR-0010 G2a: com `issue`, os blocos aceites ficam ligados a ela no Project. */
+  start(
+    root: string,
+    agent: string,
+    command: string,
+    issue?: string | null,
+    where?: { worktree?: boolean; project?: string | null },
+  ): Promise<{ run: string; label: string; command: string; root: string }>;
   prompt(run: string, text: string): Promise<string>;
   cancel(run: string): Promise<void>;
   review(run: string, call: string, decisions: Decisions): Promise<void>;
   permission(run: string, request: string, option: string | null): Promise<void>;
-  stop(run: string): Promise<void>;
+  /** ADR-0010 G2b: `keepWorktree` deixa a worktree da issue. */
+  stop(run: string, keepWorktree?: boolean): Promise<void>;
   onEvent(cb: (e: unknown) => void): void;
 }
 
@@ -50,7 +58,8 @@ export interface AcpEngineAgent {
 export type AcpEngineKey =
   | "acpApproveTitle" | "acpHeading" | "acpWrites" | "acpOwnEdits" | "acpShell" | "acpOutside" | "scopeFolder"
   | "outsidePolicy" | "noAudit" | "startFailed" | "missing" | "unknown" | "acpAuthNote"
-  | "acpEditUnreviewed" | "acpEditDiffers" | "acpNotRecorded" | "acpAccount" | "acpAsks" | "acpOnlyAlways";
+  | "acpEditUnreviewed" | "acpEditDiffers" | "acpNotRecorded" | "acpAccount" | "acpAsks" | "acpOnlyAlways" | "acpIssue" | "acpUnlinked" | "acpClaimHeld"
+  | "acpShellReviewed" | "acpEditPutBack" | "acpShellKept" | "acpShellUnreviewable";
 
 export interface AcpEngineDeps {
   backend: AcpEngineBackend;
@@ -67,8 +76,12 @@ export interface AcpEngineDeps {
 
 interface Run {
   run: string;
+  /** a pasta aberta (o contexto do 1.º turno diz-lha) */
+  root: string;
   agent: string;
   label: string;
+  /** ADR-0010 G2a: a issue do Project em que a conversa trabalha */
+  issue: string | null;
   tools: Map<string, AcpToolInfo>;
   asks: Map<string, AcpPermissionAsk>;
   review: { event(raw: unknown): void; close(): void } | null;
@@ -100,7 +113,17 @@ export function makeAcpEngine(d: AcpEngineDeps) {
       const key = e.code === "edit_unreviewed" ? "acpEditUnreviewed" : e.code === "edit_differs" ? "acpEditDiffers" : null;
       if (key) event(s, { kind: "notice", text: d.copy(key, { path }) });
       // A2c: a permissão dada que a auditoria não registou não chega ao agente
+      // G2a: o bloco aceite ficou escrito, mas a issue não o conta
+      // G2b: um ficheiro reservado por outra sessão aberta não muda
+      else if (e.code === "claim_held") event(s, { kind: "notice", text: d.copy("acpClaimHeld", { path, error: String(e.error ?? "") }) });
+      else if (e.code === "change_unlinked") event(s, { kind: "notice", text: d.copy("acpUnlinked", { key: r.issue ?? "", error: String(e.error ?? "") }) });
       else if (e.code === "permission_unrecorded") event(s, { kind: "notice", text: d.copy("acpNotRecorded", { title: path, error: String(e.error ?? "") }) });
+      // 2026-12-22: o que a shell do agente escreveu foi reposto e proposto em blocos (ou não pôde ser)
+      else if (e.code === "shell_reviewed") {
+        const kept = String(e.kept ?? "");
+        if (path) event(s, { kind: "notice", text: d.copy(e.by === "edit" ? "acpEditPutBack" : "acpShellReviewed", { path }) });
+        if (kept) event(s, { kind: "notice", text: d.copy("acpShellKept", { kept }) });
+      } else if (e.code === "shell_unreviewable") event(s, { kind: "notice", text: d.copy("acpShellUnreviewable") });
     } else if (e.kind === "permission") {
       const p = acpPermission(e);
       if (!p) return;
@@ -121,13 +144,14 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     return r;
   };
 
-  async function start(root: string, id: string): Promise<string> {
+  async function start(root: string, id: string, issue: string | null = null, where: { worktree?: boolean; project?: string | null } = {}): Promise<string> {
     if (!d.backend.available() || !root) throw new Error("o agente pela tua conta precisa da app desktop com uma pasta aberta");
     const a = await d.agent(id);
     if (!a) throw new Error(d.copy("unknown", { agent: id }));
     if (!a.command) throw new Error(d.copy("missing", { label: a.label, install: a.install }));
     const command = a.command;
-    const scope = d.copy("scopeFolder", { path: root });
+    // G2b: numa worktree, o pedido diz que é a da issue (o backend encontra-a)
+    const scope = d.copy("scopeFolder", { path: where.worktree && issue ? `${root} · worktree ${issue}` : root });
     const decision = await d.approve({
       title: d.copy("acpApproveTitle", { label: a.label }),
       command,
@@ -144,7 +168,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     listen();
     let started: Awaited<ReturnType<AcpEngineBackend["start"]>>;
     try {
-      started = await d.backend.start(root, a.id, command);
+      started = await d.backend.start(root, a.id, command, issue, where.worktree ? { worktree: true, project: where.project ?? null } : undefined);
     } catch (e) {
       void d.audit(root, { ...entry, outcome: "failed", reason: String(e) }).catch(() => {});
       const auth = d.authRefusal?.(e, a);
@@ -152,7 +176,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     }
     void d.audit(root, { ...entry, outcome: "ok" }).catch(() => {});
     const session = acpSession(started.run);
-    const r: Run = { run: started.run, agent: a.id, label: started.label || a.label, tools: new Map(), asks: new Map(), review: null, turns: 0, busy: false };
+    const r: Run = { run: started.run, root: started.root || root, agent: a.id, label: started.label || a.label, issue, tools: new Map(), asks: new Map(), review: null, turns: 0, busy: false };
     r.review = d.hunks(session, (call, decisions) => d.backend.review(r.run, call, decisions));
     runs.set(r.run, r);
     return session;
@@ -165,9 +189,13 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     if (r.busy) throw new Error("o agente ainda está a responder: espera pelo fim do turno ou interrompe-o");
     r.busy = true;
     // ADR-0010 D3: o uso conta no plano da pessoa, nunca como custo do dxtutor
-    if (r.turns++ === 0) event(session, { kind: "notice", text: d.copy("acpAccount", { label: r.label }) });
+    const first = r.turns++ === 0;
+    if (first) event(session, { kind: "notice", text: d.copy("acpAccount", { label: r.label }) });
+    // G2a: o que fica da issue (os blocos aceites) e o que não (movê-la é da pessoa)
+    if (first && r.issue) event(session, { kind: "notice", text: d.copy("acpIssue", { label: r.label, key: r.issue }) });
     try {
-      const reason = await d.backend.prompt(r.run, q);
+      // 2026-12-22: no 1.º turno o agente sabe que corre no IDE (editar pela ferramenta dele, não pela shell; o `ide`)
+      const reason = await d.backend.prompt(r.run, acpPromptText(r.root, q, first));
       event(session, acpDone(reason));
     } finally {
       r.busy = false;
@@ -186,13 +214,13 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     return true;
   }
 
-  async function close(session: string): Promise<boolean> {
+  async function close(session: string, keepWorktree = false): Promise<boolean> {
     const r = runs.get(acpRunOf(session));
     if (!r) return false;
     runs.delete(r.run);
     r.review?.close();
     try {
-      await d.backend.stop(r.run);
+      await d.backend.stop(r.run, keepWorktree);
     } catch {
       /* já tinha saído */
     }
@@ -202,7 +230,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
   const gateway: AgentGateway = {
     available: () => d.backend.available(),
     missing: (): AgentMissing | null => (d.backend.available() ? null : "browser"),
-    start: (o) => start(o.root, o.provider.replace(/^acp:/, "")),
+    start: (o) => start(o.root, o.provider.replace(/^acp:/, ""), o.issue || null, o.worktree ? { worktree: true, project: o.project ?? null } : {}),
     review: (s, call, decisions) => d.backend.review(of(s).run, call, decisions),
     sessions: async () => [],
     history: async () => [],
@@ -225,7 +253,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
       return true;
     },
     setMode: async () => false,
-    close: (s) => close(s),
+    close: (s, keep) => close(s, !!keep),
     async subscribe(h) {
       listen();
       handlers.add(h);
@@ -249,18 +277,28 @@ export type AcpEngine = ReturnType<typeof makeAcpEngine>;
 /** As sessões que o agente ACP não serve: as que levam ferramentas do dxtutor (`ide`, `backlog_propose`,
  *  `arch_propose`, o depurador, os preços, a worktree e a issue) — essas ficam no agente v2. */
 export function needsDxtutorTools(o: Parameters<AgentGateway["start"]>[0]): boolean {
-  return !!(o.backlog || o.debug || o.pricing || o.architecture || o.worktree || o.issue || o.resume);
+  // G2a/G2b: uma issue, na própria pasta ou na worktree dela, pode ir a um agente da conta (o papel Issues decide)
+  return !!(o.backlog || o.debug || o.pricing || o.architecture || o.resume);
 }
 
 /** A porta que a conversa usa: o agente ACP escolhido (quando há um) para as conversas simples, o agente v2 para o
- *  resto; depois de começar, cada sessão vai a quem a abriu. */
-export function routedGateway(v2: AgentGateway, acp: AcpEngine, engine: () => string | null, acpReady: () => AgentMissing | null): AgentGateway {
+ *  resto; depois de começar, cada sessão vai a quem a abriu. `engine` recebe o arranque (o modo e o `/plano`: o papel,
+ *  ADR-0010 G1); sem ele, diz o motor da conversa que o compositor vai abrir. */
+export function routedGateway(
+  v2: AgentGateway,
+  acp: AcpEngine,
+  engine: (o?: { mode?: string; planning?: boolean; issue?: boolean }) => string | null,
+  acpReady: () => AgentMissing | null,
+): AgentGateway {
   const by = (s: string): AgentGateway => (acp.owns(s) ? acp.gateway : v2);
   return {
     ...v2,
     available: () => (engine() ? acpReady() === null : v2.available()),
     missing: () => (engine() ? acpReady() : (v2.missing?.() ?? null)),
-    start: (o) => (engine() && !needsDxtutorTools(o) ? acp.gateway.start({ ...o, provider: `acp:${engine()}` }) : v2.start(o)),
+    start: ({ planning, ...o }) => {
+      const e = needsDxtutorTools(o) ? null : engine({ mode: o.mode, planning, issue: !!o.issue });
+      return e ? acp.gateway.start({ ...o, provider: `acp:${e}` }) : v2.start(o);
+    },
     review: (s, call, decisions) => by(s).review(s, call, decisions),
     history: (s) => by(s).history(s),
     setPlan: (s, on) => by(s).setPlan(s, on),

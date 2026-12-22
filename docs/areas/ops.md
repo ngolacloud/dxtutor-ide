@@ -79,7 +79,10 @@ correr). Nenhum comando os devolve à UI. Regras (no Rust, com testes):
   `llm:claude`/`llm:codex`/`llm:gemini`): uma chave no ficheiro passa para o keychain sem substituir uma que lá esteja,
   gravar põe-nas no keychain (uma apagada sai dele) e o ficheiro fica sem chaves.
 - GOTCHA-keychain: o serviço é `dxtutor`, ou `DXTUTOR_KEYCHAIN_SERVICE` — o auto-teste usa um seu (o HOME temporário
-  não isola o keychain, que é da sessão D-Bus). GOTCHA-dev: `vault server -dev` escreve `~/.vault-token`; os testes
+  não isola o keychain, que é da sessão D-Bus): o `selftest.sh` dá `dxtutor-selftest-<corrida>` e esvazia-o no fim
+  (`selftest-store.py clear-keychain`, que recusa outro nome). Com um serviço próprio também tem de ter o seu
+  `providers.json` (`DXTUTOR_PROVIDERS_CONFIG`): senão uma chave no ficheiro da pessoa passava para o serviço da corrida
+  e saía do ficheiro, e perdia-se com ele. GOTCHA-dev: `vault server -dev` escreve `~/.vault-token`; os testes
   correm-no com um HOME temporário.
 - Testes: `cargo test -p tutor-platform` (keychain real com serviço próprio; Vault real em modo dev: token, metadados,
   recusa de produção/staging, revelar local, renovar, sair; OIDC e credenciais dinâmicas com um servidor falso),

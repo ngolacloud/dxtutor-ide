@@ -134,6 +134,28 @@ pub fn send_with_images(
                 None => {}
             }
         }
+        // toolset 26: an issue the person accepted in this conversation (`ide project.next`/`project.start`) stays
+        // its work across their requests — its criteria (cleared above) come back, so finish_issue can end it. Not
+        // once it left the work (Review or later)
+        if o.as_ref().and_then(|o| o.issue.as_ref()).is_none() {
+            let accepted = match &*s.bound.lock().unwrap() {
+                Some(crate::ide_tool::WorkBinding::Issue { key, .. }) => Some(key.clone()),
+                _ => None,
+            };
+            if let Some(k) = accepted {
+                let open = project_of(&s)
+                    .and_then(|p| {
+                        p.issues
+                            .iter()
+                            .find(|i| i.key == k)
+                            .map(|i| i.state.clone())
+                    })
+                    .is_some_and(|st| matches!(st.as_str(), "todo" | "progress"));
+                if open {
+                    adopt_issue(&s, &k);
+                }
+            }
+        }
         // RF-T03: the budget of the issue (or its sprint) this request may spend
         let budget = o
             .as_ref()
@@ -437,6 +459,10 @@ pub fn send_with_images(
         let d = decide_call(call, verdict.clone());
         if matches!(d, Decision::Allow) {
             if let Some(b) = binding_asked(&session, call) {
+                // toolset 26: the issue the person accepted — its key, criteria and DoD for the flow tools
+                if let crate::ide_tool::WorkBinding::Issue { key, .. } = &b {
+                    adopt_issue(&session, key);
+                }
                 *session.bound.lock().unwrap() = Some(b);
             }
         }
@@ -519,6 +545,8 @@ pub fn send_with_images(
     let mut mcp_prompt = text
         .as_deref()
         .and_then(|q| mcp::catalog::expand_prompt(&s.mcp_clients, q));
+    // the model was asked this turn (not a command the IDE answers itself, such as `/mcp` or `/compact`)
+    let mut asked_model = false;
     let r = match text {
         // H5b: `/compact` summarizes the conversation now (no request to answer)
         Some(q) if q.trim() == extensions::COMPACT_COMMAND_LINE => {
@@ -603,14 +631,59 @@ pub fn send_with_images(
             for n in std::mem::take(&mut *s.notes.lock().unwrap()) {
                 t.push(Message::system(n));
             }
+            asked_model = true;
             s.agent
                 .run_turn(&mut t, None, &mut on_loop_event, &mut approve)
         }
         // «tentar de novo»: continua do histórico, sem nota nova
-        None => s
-            .agent
-            .run_turn(&mut t, None, &mut on_loop_event, &mut approve),
+        None => {
+            asked_model = true;
+            s.agent
+                .run_turn(&mut t, None, &mut on_loop_event, &mut approve)
+        }
     };
+    // a turn the model ended without a word (a small model often does, e.g. right after `ide project.next` gave it
+    // the issue's prompt): the harness gives it one more go, with a note that says so — it goes on with the work and
+    // ends in words. Only once a turn, and never after the iteration limit, a stop or a refusal
+    let r = match r {
+        Ok(TurnOutcome::Done { .. })
+            if asked_model
+                && !wrote_text(&t.messages()[turn_start.get().min(t.messages().len())..]) =>
+        {
+            t.push(Message::system(silent_turn_nudge(s.lang)));
+            s.agent
+                .run_turn(&mut t, None, &mut on_loop_event, &mut approve)
+        }
+        r => r,
+    };
+    // still without a word: the harness closes it with a sentence from
+    // what the turn did. The transcript is never edited: the next turn gets it as a note, so the model knows what the
+    // person read
+    let msgs = t.messages();
+    if matches!(
+        &r,
+        Ok(TurnOutcome::Done { .. } | TurnOutcome::IterationLimit)
+    ) && !wrote_text(&msgs[turn_start.get().min(msgs.len())..])
+    {
+        let todos = s.flow.todos.lock().unwrap().clone();
+        let line = turn_log
+            .borrow()
+            .as_ref()
+            .map(|l| l.closing(&todos, s.lang != ReplyLang::En))
+            .unwrap_or_default();
+        if !line.is_empty() {
+            s.notes.lock().unwrap().push(format!(
+                "In the previous turn you ended without a written answer; the IDE told the person: «{line}» \
+                 Answer in words this time: what you did, and the person's decision if one is needed."
+            ));
+            emit(AgentEvent::Stream {
+                event: tutor_agent::StreamEvent::TextDelta {
+                    index: 0,
+                    text: line,
+                },
+            });
+        }
+    }
     if let Some(log) = s.log.lock().unwrap().as_mut() {
         let _ = log.sync(&t); // append-only: só as mensagens novas
     }
@@ -675,4 +748,28 @@ pub fn send_with_images(
         AgentError::Provider(p) if openai::is_tools_unsupported(p) => format!("{NO_TOOLS_MARK}{e}"),
         _ => e.to_string(),
     })
+}
+
+/// The note that gives a model which ended its turn without a word one more go ([`send`]).
+pub(super) fn silent_turn_nudge(lang: ReplyLang) -> &'static str {
+    match lang {
+        ReplyLang::En => {
+            "You ended your turn without writing anything to the person. If the work you were given is not \
+             finished (for example the issue you just started), go on with it now with your tools, test first. \
+             Then end with a written answer: what you did, and what the person can decide next."
+        }
+        _ => {
+            "Acabaste o turno sem escrever nada à pessoa. Se o trabalho que te deram não está acabado (por exemplo, \
+             a issue que acabaste de começar), continua-o agora com as tuas ferramentas, primeiro o teste. Depois \
+             acaba com uma resposta escrita: o que fizeste e o que a pessoa pode decidir a seguir."
+        }
+    }
+}
+
+/// Did the model write any text in `msgs` (one turn's messages)?
+pub(super) fn wrote_text(msgs: &[Message]) -> bool {
+    msgs.iter()
+        .filter(|m| m.role == tutor_agent::Role::Assistant)
+        .flat_map(|m| m.content.iter())
+        .any(|b| b["type"] == "text" && b["text"].as_str().is_some_and(|t| !t.trim().is_empty()))
 }

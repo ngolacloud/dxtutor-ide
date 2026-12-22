@@ -62,6 +62,7 @@ impl Server {
             ops: true,
             spec: true,
             work: false,
+            next: false,
         };
         Server {
             root,

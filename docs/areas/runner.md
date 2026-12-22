@@ -54,3 +54,9 @@ R4 integração.
   Run log. Barra e cartão acompanham no máximo 3×/s; o painel só redesenha com o Services à vista
   (`services.panel.redrawServices`). O passo `run` do auto-teste corre um Makefile real numa pasta temporária: Ctrl+R,
   aprovação, níveis, filtro, ligação, barra, cartão, modo debug e Shift+F5. Testes: `tests/runner.card.test.ts`.
+
+**O Run log ficava vazio com a janela tapada (2026-12-22).** O desenho do separador ia só por `requestAnimationFrame`, que
+o WebKit pausa com a janela atrás de outra (no macOS); o pedido ficava pendente, o `raf` nunca voltava a 0 e o separador
+não desenhava mais nada nessa corrida, embora o registo contasse as linhas (o cartão do Services dizia «1 erro, 1 aviso»).
+Medido: o passo `run` do auto-teste a seguir ao `debugR23` falhou 2 em 2 com «no output in the Run log»; com um
+temporizador de reserva de 250 ms (o primeiro que chegar anula o outro) passa.

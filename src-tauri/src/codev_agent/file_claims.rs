@@ -33,7 +33,9 @@ fn pid_alive(pid: u32) -> bool {
 /// app process that no longer runs.
 pub(crate) fn claim_abandoned(c: &tutor_board::project::claims::Claim) -> bool {
     if c.pid == std::process::id() {
+        // ADR-0010 G2b: an open run of an agent of the person's account holds its claims too
         !sessions().lock().unwrap().contains_key(&c.session)
+            && !crate::acp_host::live_claimant(&c.session)
     } else {
         !pid_alive(c.pid)
     }

@@ -252,6 +252,17 @@ describe("gdb: um breakpoint posto com o programa a correr", () => {
 });
 
 describe("a vista DAP", () => {
+  it("as Locals abertas sem variáveis dizem-no, em vez de uma secção vazia (2026-12-22)", () => {
+    const t = (k: string) => k;
+    const s: Session = {
+      id: "S1", program: "app", status: "stopped", stop: { stopped: true, reason: "step", func: "main", file: "/r/m.rs", line: 58, exited: false, exitCode: null }, locals: [], stack: [{ level: 0, func: "main", file: "/r/m.rs", line: 58 }],
+      engine: "dap", frame: 0, scopes: [v("Locals", "", { reference: 1 }), v("Globals", "", { reference: 2 })], children: { 1: [], 2: [] },
+    };
+    const host = document.createElement("div");
+    host.innerHTML = dapStopped(t as never, s, { watches: [], output: [], stopOnPanic: false, expanded: new Set([1, 2]) }, true, true);
+    expect([...host.querySelectorAll(".dvs-empty")].map((e) => e.textContent)).toEqual(["noLocals", "—"]);
+  });
+
   it("a árvore de variáveis marca o que mudou; o menu do gutter e as etiquetas dos breakpoints", () => {
     const t = (k: string, p?: Record<string, string | number>) => (p ? `${k}:${Object.values(p).join(",")}` : k);
     const s: Session = {

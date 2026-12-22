@@ -273,3 +273,84 @@ filtrar por uma métrica só serve para OLHAR um número, nunca para dar a fatia
 
 **Verifica-se:** `npm run arch:check | tail -16` (as oito métricas e as duas linhas de veredicto) antes de cada
 commit, e `echo $?` quando o output é longo.
+
+## L23 — No macOS a pasta temporária fica gravável dentro da sandbox
+
+**Aconteceu:** os testes reais da sandbox criavam o «fora do projecto» (a HOME falsa, a pasta onde uma escrita tem de
+falhar) com `tempfile::tempdir()`. No bubblewrap a `/tmp` é privada e o teste prova a fuga; no Seatbelt (macOS) o
+`TMPDIR` (`/private/var/folders/…`) é da pessoa e tem de ser gravável (compiladores, `npm`), por isso a «fuga» passava
+e o teste falhava — ou, pior, um teste que só verifica o sucesso passaria sem provar nada.
+
+**Regra:** um teste da sandbox que precisa de uma pasta que a sandbox NÃO deixa gravar cria-a fora das pastas
+temporárias (`os_sandbox::tests::outside_tmp`, no `target/` do build no macOS). O perfil Seatbelt prova-se também em
+texto puro (`the_seatbelt_profile_…`), que corre em todos os sistemas.
+
+**Verifica-se:** `cargo test -p tutor-agent --lib os_sandbox -- --nocapture` no macOS não imprime `skipped` e passa.
+
+## L24 — Um browser sem janela só se prova com o browser verdadeiro
+
+**Aconteceu:** a ferramenta `browser` (H8) tinha os testes unitários verdes (as moradas, as acções, as teclas, o
+`snapshot`, o protocolo com um browser falso em memória) e falhava em quatro sítios no primeiro teste com o Chromium a
+sério: a regra `--host-resolver-rules=MAP * ~NOTFOUND` também apanha os IP literais, por isso bloqueava o próprio
+`127.0.0.1`; o Chrome recusa a porta 1 (`ERR_UNSAFE_PORT`) antes de se ligar; um `confirm` da página deixava o
+`Input.dispatchMouseEvent` à espera do fim do diálogo, e o clique esgotava os 20 s; o `mouseWheel` do protocolo
+espera por quadros que um browser sem ecrã nunca desenha. Além disso, um `frameStartedLoading` antigo na fila fazia
+esperar 30 s por uma carga que já tinha acabado.
+
+**Regra:** o que fala com um programa de fora (um browser, um servidor de linguagem, um depurador) só fica pronto com
+um teste contra o programa verdadeiro, que se salta só quando ele não existe na máquina e o diz (`SKIPPED`). Os
+eventos que respondem a uma acção esquecem-se antes de ela começar, e um diálogo que bloqueia a página responde-se
+quando chega, não depois da chamada.
+
+**Verifica-se:** `cargo test -p tutor-agent --lib browser -- --nocapture` com um Chromium (`DXTUTOR_BROWSER`), pelo
+pipe e pela porta (`DXTUTOR_BROWSER_PORT=1`): nenhum passo demora mais de 1 s, nenhum processo nem perfil fica.
+
+## L25 — No macOS o `/var` é `/private/var`, e o `lldb-dap` não está no PATH
+
+**Aconteceu:** (2026-12-22) no Mac do dono o passo `run` do auto-teste falhava com «the temporary folder did not
+open» sem o RUN estar partido: o `mktemp -d` dá `/var/folders/…` e a raiz aberta chega canónica (`/private/var/…`), por
+isso o `R.root === tmp` nunca era verdade. E o depurador dizia «sem adaptador DAP» com as Command Line Tools instaladas:
+o `lldb-dap` vive em `/Library/Developer/CommandLineTools/usr/bin`, o `/usr/bin` só tem o atalho do `lldb`.
+
+**Regra:** uma pasta temporária que se compara com a raiz aberta passa por `pwd -P`
+(`cd "$(mktemp -d)" && pwd -P`). Uma ferramenta que no Linux está no PATH procura-se no macOS também onde a Apple a
+põe (Command Line Tools e `Xcode*.app`), não só no PATH da shell de login.
+
+**Verifica-se:** `sh scripts/selftest.sh --only debug,debugR23,run` num Mac (o veredicto e os valores dos passos).
+
+## L26 — O auto-teste escrevia no localStorage da app de desenvolvimento do dono
+
+**Aconteceu:** em 2026-12-22, todas as corridas de um `target/debug/dxtutor-ide` sem bundle (o `tauri dev` do dono e cada
+`scripts/selftest.sh`) partilhavam o mesmo store do WebKit (no macOS `~/Library/WebKit/dxtutor-ide/WebsiteData/…`). Um
+auto-teste deixou lá a sua pasta temporária como `dx-last-folder`, oito pastas temporárias no `dx-recent` e a sua
+config de modelos: a app do dono reabriu uma pasta que já não existia (o Co-Dev ficou sem pasta) ou o projecto do
+auto-teste (o agente do dono correu `cargo build` no `dbgself/`).
+
+**Regra:** uma corrida de teste nunca escreve o estado de quem a corre. A janela do auto-teste nasce com um store
+só em memória (`incognito`, `main_window` no `src-tauri/src/lib.rs`; a janela tem `create: false` no
+`tauri.conf.json`) e começa vazia: um passo que precise de estado põe-no ele próprio. A base do Project e os outros dados locais (worktrees, planos de
+IaC, builds do depurador, servidores de linguagem geridos) vão para uma pasta da corrida: o `selftest.sh` dá
+`DXTUTOR_DATA_DIR`, e TODO o código lê a pasta pelo `crate::local_data_dir`, nunca pelo `app_local_data_dir` (uma
+corrida de um ramo mais novo migrou a base do dono para um schema que a app dele recusava). A pasta de configuração
+também (`DXTUTOR_CONFIG_DIR`, `crate::config_dir`, nunca o `app_config_dir`): a política dos modelos, os overrides e
+a confiança do LSP, as definições do agente. O keychain do sistema também: um serviço da corrida
+(`DXTUTOR_KEYCHAIN_SERVICE=dxtutor-selftest-…`, esvaziado no fim) e o seu `providers.json` (`DXTUTOR_PROVIDERS_CONFIG`),
+senão uma chave no ficheiro da pessoa mudava-se para o serviço da corrida e perdia-se. Os passos com modelos só chegam a
+um modelo local. (O `data_store_identifier` por
+corrida só existe no macOS 14+ e deixava um store no disco por corrida.)
+
+**Verifica-se:** o passo `webStore` do auto-teste (o store é `ephemeral` e o `dx-recent` só tem a pasta desta corrida) e,
+de fora, o `scripts/selftest-store.py`: lê os hashes de `dx-last-folder`, `dx-recent`, `cfg`, `codevEngine`,
+`codevAcp` e de cada `dbgcfg:`/`run-dev:<pasta>` dos stores da app de desenvolvimento antes e depois da corrida, e reprova o passo se uma definição mudou ou se uma pasta DESTA corrida (as
+dela, `DXTUTOR_SELFTEST_RUN_FOLDERS`, e as temporárias que nasceram durante ela) entrou nas pastas guardadas. Não se
+compara o valor das chaves de pastas: em 2026-12-22 o auto-teste de outra sessão, com um binário sem este isolamento,
+correu ao mesmo tempo e escreveu-as
+(`scripts/selftest.test.sh` prova-o com stores de exemplo). Outra sessão com a app de desenvolvimento aberta a mudar
+uma definição ao mesmo tempo também o reprova: corre-se outra vez. O passo `dataDir` faz o mesmo à base: a pasta
+é a da corrida (`DXTUTOR_DATA_DIR`) e o `board.sqlite3` nasce lá; de fora, a base da pessoa fica com o mesmo schema e
+sem linhas para as pastas temporárias desta corrida (as que nasceram durante ela; a app da pessoa ainda escreve nas
+pastas temporárias antigas que reabriu, e isso não é desta corrida). Não o tamanho nem o mtime: a app da pessoa, aberta ao mesmo tempo,
+escreve-a para as pastas dela (medido: mudou em 2 minutos sem nenhum auto-teste). O passo `configDir` faz o mesmo à
+configuração: cada JSON da pasta da pessoa com o mesmo hash, e as pastas autorizadas sem pastas temporárias novas. O passo `keychain`: as entradas `dxtutor` da pessoa
+(conta e data, nunca o valor; só no macOS, pelo `security dump-keychain`) e o `providers.json` dela iguais, e o serviço
+da corrida vazio.

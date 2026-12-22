@@ -85,82 +85,9 @@ impl PreviewTool {
     }
 }
 
-/// The address as the preview opens it, written as in a browser (`3000`, `:3000/x`, `localhost:5173`,
-/// `http://127.0.0.1:8000/a?b`). Only http/https, only this machine, never credentials.
-pub fn local_url(input: &str) -> Result<String, String> {
-    let mut s = input.trim().to_string();
-    if s.is_empty() {
-        return Err("an empty address".into());
-    }
-    let digits = s.chars().take_while(|c| c.is_ascii_digit()).count();
-    if digits > 0 && s[digits..].chars().next().is_none_or(|c| "/?#".contains(c)) {
-        s = format!("localhost:{s}");
-    } else if s.starts_with(':') {
-        s = format!("localhost{s}");
-    }
-    let (scheme, rest) = match s.split_once("://") {
-        Some((sc, rest)) => (sc.to_ascii_lowercase(), rest.to_string()),
-        None => ("http".to_string(), s.clone()),
-    };
-    if scheme != "http" && scheme != "https" {
-        return Err(format!(
-            "only http and https pages ({scheme}:// is not one)"
-        ));
-    }
-    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let (authority, tail) = rest.split_at(end);
-    if authority.contains('@') {
-        return Err("no credentials in the address".into());
-    }
-    let (host, port) = if let Some(h) = authority.strip_prefix('[') {
-        let close = h.find(']').ok_or("an invalid address")?;
-        let after = &h[close + 1..];
-        let port = match after.strip_prefix(':') {
-            Some(p) => Some(p),
-            None if after.is_empty() => None,
-            None => return Err("an invalid address".into()),
-        };
-        (format!("[{}]", &h[..close]), port)
-    } else {
-        match authority.rsplit_once(':') {
-            Some((h, p)) => (h.to_string(), Some(p)),
-            None => (authority.to_string(), None),
-        }
-    };
-    let host = match host.to_ascii_lowercase().as_str() {
-        "localhost" | "0.0.0.0" | "[::1]" | "[::]" => "localhost".to_string(),
-        "127.0.0.1" => "127.0.0.1".to_string(),
-        "" => return Err("an invalid address".into()),
-        other => {
-            return Err(format!(
-                "only pages of this machine (localhost or 127.0.0.1), not {other}"
-            ))
-        }
-    };
-    let port: u16 = match port {
-        None => {
-            if scheme == "https" {
-                443
-            } else {
-                80
-            }
-        }
-        Some(p) => match p.parse::<u16>() {
-            Ok(n) if n > 0 && p.chars().all(|c| c.is_ascii_digit()) => n,
-            _ => return Err(format!("an invalid port: {p}")),
-        },
-    };
-    let tail = if tail.is_empty() { "/" } else { tail };
-    let tail = if tail.starts_with('/') {
-        tail.to_string()
-    } else {
-        format!("/{tail}")
-    };
-    if tail.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err("an invalid address".into());
-    }
-    Ok(format!("{scheme}://{host}:{port}{tail}"))
-}
+/// The address as the preview opens it: the same rule as the `browser` tool (http/https, only this machine, never
+/// credentials).
+pub use tutor_agent::browser::local_url;
 
 fn fail(msg: impl Into<String>) -> ToolOutput {
     ToolOutput {

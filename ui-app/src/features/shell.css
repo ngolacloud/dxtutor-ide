@@ -22,6 +22,11 @@
   .win-b svg.ico{width:14px;height:14px;stroke-width:1.31}
   .win-b:hover{background:var(--bg-hover);color:var(--fg)}
   .win-close:hover{background:#d93b3b;color:#fff}
+  /* macOS (`body.frame-native`, feature `titlebar`): os semáforos do sistema ficam por cima da ponta esquerda da
+     barra — 78 px para eles, a barra um pouco mais alta para os centrar, e os menus com o corpo do sistema */
+  body.frame-native{--title-h:38px}
+  body.frame-native .titlebar{padding-left:78px}
+  body.frame-native .menu-top{font-size:13px;padding:4px 8px}
   /* as pegas de redimensionar: finas, invisíveis, por cima de tudo menos dos diálogos */
   .rz-grip{position:fixed;z-index:90}
   body.win-is-max .rz-grip{display:none}
@@ -47,7 +52,12 @@
   .mi-check{width:13px;text-align:center;color:var(--accent-hover);font-size:11px}
 
   /* ── Middle grid ── */
-  .mid{display:grid;grid-template-columns:var(--act-w,48px) var(--side-w) 1fr var(--agent-w);min-height:0;position:relative}
+  /* As larguras guardadas (`--side-w`/`--agent-w`, o arrasto e os interruptores) são o que a pessoa PEDIU; o que se
+     desenha é `--side-x`/`--agent-x`, essas larguras limitadas a uma fracção da janela, para o editor nunca ficar
+     sem espaço (2026-12-22: numa janela pequena o editor e o Co-Dev passavam um por cima do outro). A coluna do
+     editor é `minmax(0,1fr)`: com `1fr` (= `minmax(auto,1fr)`) o conteúdo mais largo dele alargava a coluna e
+     empurrava o Co-Dev para fora. Abaixo de ~800 px nada cabe: a `.mid` corta, não sobrepõe. */
+  .mid{--side-x:min(var(--side-w),max(170px,20vw));--agent-x:min(var(--agent-w),max(300px,30vw));display:grid;grid-template-columns:var(--act-w,48px) var(--side-x) minmax(0,1fr) var(--agent-x);min-height:0;min-width:0;position:relative;overflow:hidden}
   /* Cada painel na SUA coluna, sempre. Com a colocação automática, um painel escondido (`display:none` —
      a barra de actividade, o Zen do features/layout) deixa de ser item da grelha e empurra os outros uma
      coluna: medido no Chromium, esconder a barra de actividade punha o editor em 250 px (a largura da barra
@@ -94,7 +104,7 @@
   .sec-empty{color:var(--fg-muted);font-size:12.5px;padding:8px 16px;line-height:1.5}
 
   /* bottom panel */
-  .panel{border-top:1px solid var(--border);background:var(--bg-panel);display:flex;flex-direction:column;min-height:0}
+  .panel{border-top:1px solid var(--seam);background:var(--bg-panel);display:flex;flex-direction:column;min-height:0}
   .panel-tabs{display:flex;align-items:center;padding:0 8px;border-bottom:1px solid var(--seam);height:34px;flex:none}
   .ptab{padding:0 11px;height:34px;display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--fg-dim);text-transform:uppercase;letter-spacing:.4px;position:relative}
   .ptab:hover{color:var(--fg)} .ptab.on{color:var(--fg)}
@@ -126,8 +136,8 @@
 
   .rsz{position:absolute;top:0;bottom:0;width:5px;cursor:col-resize;z-index:30}
   .rsz:hover,.rsz.drag{background:var(--accent-soft)}
-  #rsz-side{left:calc(var(--act-w,48px) + var(--side-w) - 2px)}
-  #rsz-agent{right:calc(var(--agent-w) - 2px)}
+  #rsz-side{left:calc(var(--act-w,48px) + var(--side-x) - 2px)}
+  #rsz-agent{right:calc(var(--agent-x) - 2px)}
   .hidden{display:none!important}
   .cmd-center{position:absolute;left:50%;transform:translateX(-50%);width:min(400px,30vw);height:24px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--bg-input);border:1px solid var(--border);border-radius:7px;color:var(--fg-muted);font-size:12px;white-space:nowrap;overflow:hidden}
   .cmd-center:hover{border-color:var(--border-strong);color:var(--fg)}
@@ -147,6 +157,9 @@
   .panel-tools{align-items:center;min-width:0;flex:1 1 0;justify-content:flex-end;overflow:hidden}
   .panel-tools>button{flex:none}
   .panel-tabs .ptab{flex:none;white-space:nowrap}
+  /* painel estreito: os separadores deslizam (sem barra à vista) em vez de ficarem cortados por baixo das ferramentas */
+  .panel-tabs{min-width:0;overflow-x:auto;scrollbar-width:none}.panel-tabs::-webkit-scrollbar{display:none}
+  .panel-tools{min-width:52px}
   .panel-tools [data-action="xt-profiles"] svg.ico{transform:rotate(90deg)}
   .panel-tools .pt-sep{width:1px;height:16px;background:var(--border);margin:0 4px}
   .panel-tools .pt-filter{flex:1 1 auto;width:0;max-width:220px;min-width:60px;height:22px;background:var(--bg-input);border:1px solid var(--border);border-radius:5px;padding:0 8px;font-size:12px;outline:none;margin-right:4px}

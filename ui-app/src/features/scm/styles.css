@@ -123,3 +123,129 @@
 .pr-file{font-size:12px;padding:1px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pr-st{display:inline-block;min-width:16px;font-family:var(--font-mono);font-size:11px;color:var(--fg-muted)}
 .pr-st-A{color:var(--green,#4caf7d)}.pr-st-D{color:var(--red)}.pr-st-M{color:var(--yellow,#e0b64a)}
+/* ═════════ o pane Source Control à GitLens (2026-12-22, ui/pane-view.ts) ═════════
+   Cartão do repositório, caixa de commit, secções que recolhem com contagem e acções ao passar, ficheiros com o selo do
+   estado e o «+n −n», ramos com a cor da lane, e os commits recentes num carril de grafo com iniciais, datas relativas,
+   etiquetas de refs e um cartão ao passar. As cores das lanes (`ln-N`, as do LANE do grafo) e dos autores (`av-N`) são
+   classes: nada de style= no markup. */
+/* as cores das lanes (as do LANE do grafo, pela mesma ordem) e dos autores, no pane e no Commit Graph */
+:is(#pane-scm,.gl-screen) .ln-0{--ln:#e08a5b}:is(#pane-scm,.gl-screen) .ln-1{--ln:#6ea8ff}:is(#pane-scm,.gl-screen) .ln-2{--ln:#5cc9a7}
+:is(#pane-scm,.gl-screen) .ln-3{--ln:#c678dd}:is(#pane-scm,.gl-screen) .ln-4{--ln:#e0b64a}:is(#pane-scm,.gl-screen) .ln-5{--ln:#5fcad6}
+:is(#pane-scm,.gl-screen) .ln-6{--ln:#f1707a}
+:is(#pane-scm,.gl-screen) .av-0{--av:#e08a5b}:is(#pane-scm,.gl-screen) .av-1{--av:#6ea8ff}:is(#pane-scm,.gl-screen) .av-2{--av:#5cc9a7}
+:is(#pane-scm,.gl-screen) .av-3{--av:#c678dd}:is(#pane-scm,.gl-screen) .av-4{--av:#e0b64a}:is(#pane-scm,.gl-screen) .av-5{--av:#5fcad6}
+:is(#pane-scm,.gl-screen) .av-6{--av:#f1707a}:is(#pane-scm,.gl-screen) .av-7{--av:#9aa3b5}
+#pane-scm .sc{padding-bottom:14px;gap:0}
+#pane-scm .sc svg.ico{width:14px;height:14px;stroke-width:1.31}
+/* o cartão do repositório */
+#pane-scm .sc-repo{margin:8px 10px 6px;padding:8px 10px;border:1px solid var(--seam);border-radius:8px;background:linear-gradient(180deg,var(--bg-elevated),var(--bg-side))}
+#pane-scm .sc-repo-top,#pane-scm .sc-repo-sub{display:flex;align-items:center;gap:6px;min-width:0}
+#pane-scm .sc-sp{flex:1}
+#pane-scm .sc-br{display:inline-flex;align-items:center;gap:5px;min-width:0;padding:1px 8px 1px 6px;border-radius:10px;background:var(--accent-soft);color:var(--accent-hover);font-family:var(--font-mono);font-size:11.5px;white-space:nowrap;overflow:hidden}
+#pane-scm .sc-br b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+#pane-scm .sc-up{display:inline-flex;align-items:center;gap:4px;min-width:0;color:var(--fg-dim);font-family:var(--font-mono);font-size:10.5px;white-space:nowrap}
+#pane-scm .sc-up.off{opacity:.55}
+#pane-scm .sc-upn{overflow:hidden;text-overflow:ellipsis;max-width:110px}
+#pane-scm .sc-ab{display:inline-flex;align-items:center;gap:1px;padding:0 5px 0 3px;border-radius:8px;font-weight:600}
+#pane-scm .sc-ab svg.ico{width:11px;height:11px;stroke-width:1.7}
+#pane-scm .sc-ab.up{color:var(--green);background:color-mix(in srgb,var(--green) 14%,transparent)}
+#pane-scm .sc-ab.down{color:var(--blue);background:color-mix(in srgb,var(--blue) 14%,transparent)}
+#pane-scm .sc-sync{display:inline-flex;gap:2px}
+#pane-scm .sc-sync button,#pane-scm .sc-acts button{width:22px;height:22px;display:grid;place-items:center;border-radius:5px;color:var(--fg-dim)}
+#pane-scm .sc-sync button:hover:not(:disabled),#pane-scm .sc-acts button:hover{background:var(--bg-sel);color:var(--fg)}
+#pane-scm .sc-sync button:disabled{opacity:.4;cursor:default}
+#pane-scm .sc-repo-sub{margin-top:5px;font-size:11px;color:var(--fg-muted);white-space:nowrap;overflow:hidden}
+#pane-scm .sc-repo-sub>span{overflow:hidden;text-overflow:ellipsis}
+#pane-scm .sc-dot{flex:none;opacity:.6}
+#pane-scm .sc-chg{flex:none;padding:0 7px;border-radius:9px;background:color-mix(in srgb,var(--git-m) 16%,transparent);color:var(--git-m);font-family:var(--font-mono);font-size:10px;line-height:16px}
+/* a caixa de commit */
+#pane-scm .sc-commit{display:flex;flex-direction:column;gap:6px;margin:0 10px 4px}
+#pane-scm .sc-commit>.inp,#pane-scm .sc-commit .scm-msgbox{margin:0;width:100%}
+#pane-scm .sc-commit .inp:focus,#pane-scm .sc-commit textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+#pane-scm .btn.sc-commit-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin:0;background:var(--accent-grad);box-shadow:var(--sh-acc);font-weight:600}
+#pane-scm .btn.sc-commit-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pane-scm .btn.sc-commit-btn svg.ico{flex:none;stroke-width:1.9}
+/* cabeçalhos das secções */
+#pane-scm .sc-sec{padding:10px 8px 3px 6px;gap:4px;position:relative}
+#pane-scm .sc-sec+.sc-sec{border-top:1px solid var(--seam)}
+#pane-scm .sc-tog{display:inline-flex;align-items:center;gap:4px;min-width:0;padding:1px 4px;border-radius:4px;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
+#pane-scm .sc-tog:hover{color:var(--fg)}
+#pane-scm .sc-tog:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--accent)}
+#pane-scm .sc-chev{transform:rotate(90deg);transition:transform .12s ease;width:11px!important;height:11px!important;stroke-width:1.8!important}
+#pane-scm .sc-sec.off .sc-chev{transform:none}
+#pane-scm .sc-acts{display:inline-flex;gap:1px;margin-left:auto;opacity:0;transition:opacity .12s}
+#pane-scm .sc-sec:hover .sc-acts,#pane-scm .sc-sec:focus-within .sc-acts{opacity:1}
+#pane-scm .sc-acts+.cnt{margin-left:4px}
+#pane-scm .sc-acts svg.ico{width:13px;height:13px}
+/* ficheiros */
+#pane-scm .sc-file{height:24px;padding:0 10px 0 22px;border-left:2px solid transparent}
+#pane-scm .sc-file:hover,#pane-scm .sc-file:focus-visible{border-left-color:var(--accent)}
+#pane-scm .sc-file .nm{max-width:55%}
+#pane-scm .sc-file .pth{flex:1 1 auto}
+#pane-scm .sc-file .ra{margin-left:auto}
+#pane-scm .sc-file:hover .ra+.sc-delta{margin-left:4px}
+#pane-scm .sc-file .ra svg.ico{width:13px;height:13px}
+#pane-scm .sc-delta{display:inline-flex;gap:4px;margin-left:auto;font-family:var(--font-mono);font-size:10.5px;flex:none}
+#pane-scm .sc-add{color:var(--git-u)}#pane-scm .sc-del{color:var(--git-d)}
+#pane-scm .scm-row .g.sc-st{margin-left:6px;width:16px;height:16px;display:grid;place-items:center;border-radius:4px;font-size:10px;line-height:1}
+#pane-scm .scm-row .ra+.g.sc-st{margin-left:6px}
+#pane-scm .g.sc-st.M{background:color-mix(in srgb,var(--git-m) 16%,transparent)}
+#pane-scm .g.sc-st.U{background:color-mix(in srgb,var(--git-u) 16%,transparent)}
+#pane-scm .g.sc-st.D{background:color-mix(in srgb,var(--git-d) 16%,transparent)}
+#pane-scm .sc-clean{display:flex;align-items:center;gap:6px;color:var(--green)}
+#pane-scm .sc-flow{display:flex;flex-wrap:wrap;gap:5px;padding:2px 12px 6px}
+#pane-scm .sc-flow>:not(.btn){flex:1 0 100%}
+#pane-scm .sc-flow .sec-empty,#pane-scm .sc-flow .gf-s{padding-left:2px;padding-right:0}
+#pane-scm .sc-flow .btn{display:inline-flex;align-items:center;width:auto;margin:2px 0 0;padding:3px 10px;font-size:11.5px;border-radius:12px}
+#pane-scm .sc-flow .btn.ghost{border:1px dashed var(--border-strong);background:none;color:var(--fg-dim)}
+#pane-scm .sc-flow .btn.ghost:hover{border-color:var(--accent);color:var(--accent-hover);background:var(--accent-soft)}
+/* ramos */
+#pane-scm .sc-branch{gap:6px;height:24px;padding:0 10px 0 14px}
+#pane-scm .sc-branch .sc-lane{width:3px;height:14px;border-radius:2px;background:var(--ln);flex:none}
+#pane-scm .sc-branch>svg.ico{color:var(--ln);flex:none}
+#pane-scm .sc-branch .nm{max-width:none;flex:0 1 auto;font-family:var(--font-mono);font-size:12px}
+#pane-scm .sc-branch.cur{background:color-mix(in srgb,var(--ln) 9%,transparent)}
+#pane-scm .sc-branch.cur .nm{font-weight:600;color:var(--fg-bright)}
+#pane-scm .sc-subj{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pane-scm .sc-dim{color:var(--fg-muted);font-size:11px}
+#pane-scm .sc-when{flex:none;margin-left:auto;color:var(--fg-muted);font-size:10.5px;white-space:nowrap}
+#pane-scm .sc-pill{flex:none;padding:0 6px;border-radius:8px;border:1px solid var(--border-strong);color:var(--fg-dim);font-family:var(--font-mono);font-size:9.5px;line-height:15px}
+#pane-scm .sc-pill.head{border-color:var(--accent);color:var(--accent-hover);background:var(--accent-soft);font-weight:700}
+/* commits: o carril do grafo, as iniciais, as refs e o cartão ao passar */
+#pane-scm .sc-logs{display:flex;flex-direction:column;padding:2px 0}
+#pane-scm .sc-log{position:relative;display:flex;align-items:center;gap:7px;height:30px;padding:0 10px 0 12px;cursor:pointer;font-size:12px}
+#pane-scm .sc-log:hover,#pane-scm .sc-log:focus-visible{background:var(--bg-hover);outline:none}
+#pane-scm .sc-log:focus-visible{box-shadow:inset 2px 0 0 var(--accent)}
+#pane-scm .sc-rail{position:relative;align-self:stretch;width:12px;flex:none}
+#pane-scm .sc-rail::before{content:"";position:absolute;left:5px;top:0;bottom:0;width:2px;background:var(--border-strong)}
+#pane-scm .sc-log.first .sc-rail::before{top:50%}#pane-scm .sc-log.last .sc-rail::before{bottom:50%}
+#pane-scm .sc-rail i{position:absolute;left:1px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--ln);box-shadow:0 0 0 2px var(--bg-side)}
+#pane-scm .sc-log.merge .sc-rail i{background:var(--bg-side);border:2px solid var(--ln);box-sizing:border-box}
+#pane-scm .sc-log.first .sc-rail i{box-shadow:0 0 0 2px var(--bg-side),0 0 0 4px color-mix(in srgb,var(--ln) 35%,transparent)}
+#pane-scm .sc-av{width:18px;height:18px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--av);color:#14110f;font-size:9.5px;font-weight:700}
+#pane-scm .sc-cm{flex:1;min-width:0;display:flex;align-items:center;gap:5px;overflow:hidden}
+#pane-scm .sc-msg{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}
+#pane-scm .sc-ref{flex:none;display:inline-flex;align-items:center;gap:3px;max-width:120px;padding:0 6px 0 4px;border-radius:8px;border:1px solid color-mix(in srgb,var(--ln,var(--accent)) 60%,transparent);color:var(--ln,var(--accent-hover));font-family:var(--font-mono);font-size:9.5px;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pane-scm .sc-ref svg.ico{width:10px;height:10px;flex:none;stroke-width:1.8}
+#pane-scm .sc-ref.head{background:var(--ln,var(--accent));color:#14110f;font-weight:700;border-color:transparent}
+#pane-scm .sc-ref.tag{border-style:dashed;color:var(--yellow);border-color:color-mix(in srgb,var(--yellow) 60%,transparent)}
+#pane-scm .sc-card{position:absolute;z-index:20;left:30px;right:8px;top:calc(100% - 2px);padding:9px 11px;border:1px solid var(--border-strong);border-radius:8px;background:var(--bg-menu);box-shadow:var(--sh-pop);cursor:default;visibility:hidden;opacity:0;transform:translateY(-3px);transition:opacity .12s ease,transform .12s ease,visibility 0s linear .12s;pointer-events:none}
+#pane-scm .sc-log:hover .sc-card,#pane-scm .sc-log:focus-visible .sc-card{visibility:visible;opacity:1;transform:none;transition-delay:.45s,.45s,0s}
+#pane-scm .sc-log.last .sc-card{top:auto;bottom:calc(100% - 2px)}
+#pane-scm .sc-card-h{display:flex;align-items:center;gap:7px}
+#pane-scm .sc-card-h b{color:var(--fg-bright);font-size:12px}
+#pane-scm .sc-card-h .sc-dim{margin-left:auto}
+#pane-scm .sc-card-m{margin:6px 0 7px;color:var(--fg);font-size:12px;line-height:1.45;white-space:normal;word-break:break-word}
+#pane-scm .sc-card-f{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-top:6px;border-top:1px solid var(--seam)}
+#pane-scm .sc-hash{display:inline-flex;align-items:center;gap:3px;font-family:var(--font-mono);font-size:10.5px;color:var(--accent-hover)}
+#pane-scm .sc-hash svg.ico{width:12px;height:12px}
+#pane-scm .sc-card-go{margin-left:auto;font-size:10px}
+#pane-scm .btn.ghost.sc-more{display:flex;align-items:center;justify-content:center;gap:6px;margin:4px 12px 2px;width:calc(100% - 24px)}
+/* a mini-timeline (#timeline) */
+.sc-tl{padding-left:16px}.sc-tl-h{color:var(--accent-hover)}
+@media (prefers-reduced-motion:reduce){#pane-scm .sc-card,#pane-scm .sc-chev,#pane-scm .sc-acts{transition:none}}
+/* a linha do ramo num pane estreito (250 px): parte em duas em vez de sobrepor o upstream e os botões */
+#pane-scm .sc-repo-top{flex-wrap:wrap;row-gap:4px}
+#pane-scm .sc-br{flex:0 1 auto;max-width:100%}
+#pane-scm .sc-ab{flex:none}
+#pane-scm .sc-sync{flex:none;margin-left:auto}

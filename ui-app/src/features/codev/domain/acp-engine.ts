@@ -132,3 +132,25 @@ export function acpApproval(p: AcpPermissionAsk, reason: string): ApprovalReques
 export function acpOption(options: AcpPermissionAsk["options"], allow: boolean): string | null {
   return options.find((o) => o.kind === (allow ? "allow_once" : "reject_once"))?.optionId ?? null;
 }
+
+/** O que o agente da conta tem de saber do dxtutor antes do 1.º pedido (2026-12-22): o programa dele não sabe que corre
+ *  dentro de um IDE em que o código só muda pelo editor. Sem isto, o `claude-agent-acp` editava pela própria shell
+ *  (`python3 -c`, `sed`, `cat >`) e nada chegava à revisão de blocos. Vai em inglês (é para o modelo, não para a pessoa)
+ *  e só no 1.º turno: a sessão do agente guarda-o. */
+export function acpIdeContext(root: string): string {
+  return [
+    "[dxtutor] You are running inside the dxtutor IDE, as the engine of its Co-Dev panel.",
+    `- The folder open in the editor is ${root}: work there.`,
+    "- Change files ONLY with your own file edit/write tool. dxtutor shows each edit to the person as blocks of lines in the editor, and only the blocks they accept reach the disk.",
+    "- Never write or change files through the shell (`sed -i`, `cat >`, `echo >`, `tee`, `python -c`, heredocs, scripts that write files). Use the shell only to read, build and run tests; if a command writes project files, dxtutor puts them back and asks the person, so it only costs time.",
+    "- Never add AI attribution to commits or pull requests (no `Co-Authored-By` trailer for an AI, no «Generated with…» line): the commits are the person's.",
+    "- dxtutor's own knowledge is the MCP tool `ide` (server `dxtutor`): the project's specification, backlog, git and CI, read-only (its description lists the actions). Use it before guessing about the project.",
+    "",
+    "The person's request:",
+  ].join("\n");
+}
+
+/** O texto que vai ao agente: no 1.º turno, o contexto do IDE antes do pedido; depois, o pedido tal como veio. */
+export function acpPromptText(root: string, text: string, first: boolean): string {
+  return first && root ? `${acpIdeContext(root)}\n${text}` : text;
+}

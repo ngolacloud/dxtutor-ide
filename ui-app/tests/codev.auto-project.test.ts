@@ -2,7 +2,7 @@
    no agente. O domínio (os ficheiros da memória, a conversa, o texto que o agente recebe) e o caso de uso com portas
    falsas: um pedido de código cria e abre; uma pergunta solta não cria nada; uma /comando cria sempre; uma falha diz-se. */
 import { describe, expect, it } from "vitest";
-import { besideContext, continuation, historyText, isCommand, memoryFiles, requestOf, wantsNewProject } from "../src/features/codev/domain/auto-project";
+import { besideContext, continuation, historyText, isCommand, mayCreateFolder, memoryFiles, requestOf, wantsNewProject } from "../src/features/codev/domain/auto-project";
 import { makeAutoProject, type AutoProjectPorts } from "../src/features/codev/application/auto-project";
 
 describe("auto-project: domínio", () => {
@@ -159,5 +159,24 @@ describe("auto-project D4: um projecto novo com uma pasta aberta", () => {
       'status:openedBeside:{"dir":"/h/Projects/dns-check","name":"dns-check","previous":"/h/work/loja"}',
     ]);
     if (r.kind === "opened") expect(r.history).toBe("");
+  });
+});
+
+describe("auto-project: o /project e o /debug nunca criam uma pasta (2026-12-22)", () => {
+  it("o /project trabalha sobre o projecto aberto: o texto a seguir nunca é o nome de uma pasta nova", () => {
+    expect(mayCreateFolder("/project criar o projecto e o backlog")).toBe(false);
+    expect(mayCreateFolder("  /PROJECT")).toBe(false);
+    expect(mayCreateFolder("/project")).toBe(false);
+  });
+  it("o /debug depura o código da pasta aberta: sem pasta, nunca uma pasta nova e vazia", () => {
+    expect(mayCreateFolder("/debug o ping pára ao segundo pacote")).toBe(false);
+    expect(mayCreateFolder("/debug")).toBe(false);
+    expect(mayCreateFolder("/debugger")).toBe(true); // outro comando
+  });
+  it("o /backlog, o /plano e uma frase continuam a poder criá-la (ADR-0017 D2)", () => {
+    expect(mayCreateFolder("/backlog um ping em rust")).toBe(true);
+    expect(mayCreateFolder("/plano recriar o ping")).toBe(true);
+    expect(mayCreateFolder("recriar o ping command usando rust")).toBe(true);
+    expect(mayCreateFolder("/projects")).toBe(true); // outro comando, não o /project
   });
 });

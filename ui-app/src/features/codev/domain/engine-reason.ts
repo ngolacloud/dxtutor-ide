@@ -4,8 +4,10 @@
    resolve. Puro: sem DOM nem window. */
 
 /** O que falta ao agente v2: o do gateway (`browser`, `legacy`, `provider`, `folder`) ou um modelo sem tool calling
- *  nativo (`tools`, descoberto no 1.º pedido). */
-export type EngineReason = "browser" | "legacy" | "provider" | "tools" | "folder";
+ *  nativo (`tools`, descoberto no 1.º pedido). `accountFolder` (ADR-0010): falta a pasta e a conversa corre num agente
+ *  da conta da pessoa — criar o projecto sozinho e o chat sem ferramentas pediam uma chave de API, por isso só se pede
+ *  a pasta. */
+export type EngineReason = "browser" | "legacy" | "provider" | "tools" | "folder" | "accountFolder";
 
 /** A acção que resolve cada razão: escolher outro modelo, ligar o agente, abrir uma pasta; o browser não tem nenhuma
  *  (não tem disco nem processos). */
@@ -19,13 +21,20 @@ export function engineFix(r: EngineReason): EngineFix | null {
     case "legacy":
       return "useAgent";
     case "folder":
+    case "accountFolder":
       return "openFolder";
     case "browser":
       return null;
   }
 }
 
-const REASONS: readonly EngineReason[] = ["browser", "legacy", "provider", "tools", "folder"];
+const REASONS: readonly EngineReason[] = ["browser", "legacy", "provider", "tools", "folder", "accountFolder"];
+
+/** A razão a dizer: sem pasta e com um agente da conta escolhido (`engine`) é a `accountFolder` — nada se cria nem se
+ *  responde por um modelo com chave, só se pede a pasta. */
+export function reasonFor<R extends string>(missing: R, engine: string | null): R | "accountFolder" {
+  return missing === "folder" && engine ? "accountFolder" : missing;
+}
 /** O `data-on` de um botão volta a ser uma razão (outro texto: `null`). */
 export const parseEngineReason = (s: string): EngineReason | null => REASONS.find((r) => r === s) ?? null;
 

@@ -48,12 +48,15 @@ export const tauriAudit = (inv: Invoker = invoke): AuditPort => {
 /** W4: os agentes externos pelo Agent Client Protocol (`agents_acp_*`, `acp://event`). */
 export const tauriAcp = (desktop: () => boolean, inv: Invoker = invoke): AcpBackend => ({
   available: () => isDesktop() && desktop(),
-  start: (root, agent, command) => inv<AcpStarted>("agents_acp_start", { root, agent, command }),
+  // ADR-0010 G2a: `issue` liga os blocos aceites à issue do Project (o separador não a passa)
+  // G2b: `where` leva-o à worktree da issue (o backend encontra-a; a UI nunca manda um caminho)
+  start: (root, agent, command, issue, where) =>
+    inv<AcpStarted>("agents_acp_start", { root, agent, command, issue: issue ?? null, worktree: !!where?.worktree, project: where?.project ?? null }),
   prompt: (run, text) => inv<string>("agents_acp_prompt", { run, text }),
   cancel: (run) => inv<void>("agents_acp_cancel", { run }),
   review: (run, call, decisions) => inv<void>("agents_acp_review", { run, call, decisions }),
   permission: (run, request, option) => inv<void>("agents_acp_permission", { run, request, option }),
-  stop: (run) => inv<void>("agents_acp_stop", { run }),
+  stop: (run, keepWorktree) => inv<void>("agents_acp_stop", { run, keepWorktree: !!keepWorktree }),
   onEvent: (cb) => {
     if (!isDesktop()) return;
     listen("acp://event", cb).catch(() => {});

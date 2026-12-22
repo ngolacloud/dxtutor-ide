@@ -13,6 +13,8 @@ export interface FramePort {
   maximized(): Promise<boolean>;
   /** a janela mudou de tamanho ou de sítio; devolve quem cancela */
   onGeometryChange(handler: () => void): Promise<() => void>;
+  /** o sistema desenha os controlos da janela (os semáforos do macOS sobre a barra, `tauri.macos.conf.json`) */
+  nativeControls?(): boolean;
 }
 
 export interface FrameView {
@@ -20,6 +22,8 @@ export interface FrameView {
   mount(maximized: boolean): void;
   /** o estado mudou: o ícone do meio e as pegas acompanham */
   setMaximized(maximized: boolean): void;
+  /** os controlos são do sistema: só se abre espaço para eles na barra (sem botões nem pegas nossas) */
+  mountNative?(): void;
 }
 
 export interface FrameDeps {

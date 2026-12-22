@@ -49,6 +49,7 @@ export type ActionTable = Record<string, ActionSpec>;
    outro (a procura na tabela devolve `undefined`). */
 const HANDLER_KEY = "__scmActionHandler__";
 const EVENTS = ["click", "change", "input"] as const;
+const KEY_HANDLER = "__scmKeyHandler__";
 
 /** Instala o único listener delegado. Idempotente: uma segunda chamada troca a tabela
  *  e larga o handler anterior, para que re-arranques nunca dupliquem disparos. */
@@ -70,6 +71,20 @@ export function bindActions(table: ActionTable): void {
     });
   };
 
+  /* teclado (o pane à GitLens, 2026-12-22): uma linha com `role="button"` e foco (ficheiro, ramo, commit) corre a sua
+     acção de clique com Enter ou Espaço — só quando o foco está NA linha, nunca num botão ou campo dentro dela */
+  const key: EventListener = (ev) => {
+    const k = ev as KeyboardEvent, el = k.target as HTMLElement | null;
+    if ((k.key !== "Enter" && k.key !== " ") || !el || el.getAttribute?.("role") !== "button" || !el.dataset?.action) return;
+    const spec = table[el.dataset.action];
+    if (!spec || spec.on !== "click") return;
+    k.preventDefault();
+    spec.run({ on: el.dataset.on ?? "", el, value: "" });
+  };
   doc[HANDLER_KEY] = handle;
   for (const type of EVENTS) document.addEventListener(type, handle);
+  const kdoc = document as Document & { [KEY_HANDLER]?: EventListener };
+  if (kdoc[KEY_HANDLER]) document.removeEventListener("keydown", kdoc[KEY_HANDLER]);
+  kdoc[KEY_HANDLER] = key;
+  document.addEventListener("keydown", key);
 }

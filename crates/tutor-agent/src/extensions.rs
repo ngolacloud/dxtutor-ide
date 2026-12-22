@@ -201,7 +201,8 @@ const BACKLOG_BODY: &str = "Build the product backlog of this project and propos
 Context from the human: $ARGUMENTS
 
 1. Investigate first, read-only: the specification if there is one (`ide` action `spec.show`; docs/spec, docs/adr), the README and docs, the manifests (package.json, Cargo.toml, pyproject.toml, go.mod…), the source tree (`glob`, `grep`, `outline`), the tests, any architecture (`*.arch.json`, docs/architecture, .dxtutor/architecture.toml) and the current `.dxtutor/backlog.json` if there is one. An empty folder is fine: then the backlog comes from the context alone, and the scopes are the paths the code will have.
-2. Group the work in epics. Each issue is small (1 to 8 points), as independent as it can be, and says WHERE it lives in the code:
+2. Group the work in epics. Each issue is small, as independent as it can be, and says WHERE it lives in the code:
+   - `points`: EVERY issue still to build is estimated — 1, 2, 3, 5 or 8 (the effort compared with the others; 13 means split it). Without points the backlog is refused.
    - `scope`: the real files or folders it changes or creates, relative to the project (globs such as `src/orders/**` are allowed). A file that does not exist yet is listed with the path it will have.
    - `acceptance`: 1 to 5 criteria, each in Given/When/Then (Dado/Quando/Então in Portuguese).
    - a story has `storyAs`, `storyWant` and `storySo`; a bug, a task or a spike says what and why in `description`.

@@ -467,12 +467,84 @@ export const CODEV_NOTES: FeatureNotes = {
         "A conversa num agente da conta aparece na faixa dos Co-Devs, nas «Sessions» e na caixa «Precisa de ti» como as outras.",
       ],
       limits: [
-        "Só na app desktop, com uma pasta aberta.",
-        "As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, uma issue, uma worktree, a arquitectura, «/retomar») continuam no agente v2.",
+        "Só na app desktop, com uma pasta aberta. Sem pasta, o Co-Dev não cria o projecto sozinho nem responde pelo chat sem ferramentas (os dois pediam uma chave de API): diz que falta a pasta, com o botão «Abrir pasta…» (`accountFolder`, `reasonFor` em domain/engine-reason.ts).",
+        "As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, a arquitectura, «/retomar») continuam no agente v2; uma issue, na própria pasta ou na worktree dela, vai ao agente da conta só se o escolheres no papel Issues.",
         "O programa do agente corre fora da política, da sandbox e da redacção do dxtutor; os comandos que ele corre sozinho não passam pela revisão de blocos.",
         "O dxtutor não mede o uso do teu plano: o contador de custo não conta estas conversas.",
       ],
       covers: ["codev:engine-acp-toggle", "codev:cc-account"],
+    },
+    {
+      title: "Quem faz cada papel: o Coder e o Planner num agente da tua conta",
+      where: ["Definições › Agentes da tua conta (experimental) › Quem faz cada papel"],
+      what:
+        "Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cada papel do Co-Dev: o Coder (as conversas) e o Planner (o /plano e o modo Plano). Assim podes planear com um agente da tua conta e escrever com o modelo com chave, ou o contrário, ou deixar os dois no mesmo agente.",
+      howTo: [
+        "Coder: «O modelo do chip» ou um agente instalado — é a mesma escolha que o chip do modelo, e o chip muda com ela.",
+        "Planner: «O mesmo da conversa» (o que já era), «O modelo com chave de API», ou um agente instalado.",
+        "Começa uma conversa nova com /plano (ou no modo Plano): corre no motor do Planner; as mensagens seguintes ficam nessa conversa.",
+      ],
+      flow: [
+        "`domain/role-engines.ts`: `roleOf` dá o papel de um arranque (o `/plano` chega com `planning`); `engineForRole` dá o motor — `dx2.codevEngine` para o Coder, `dx2.codevPlanEngine` para o Planner.",
+        "`routedGateway` (application/acp-engine.ts) chama-o em cada `start`; as sessões com ferramentas do dxtutor continuam no agente v2, seja qual for o papel.",
+        "Desligar o interruptor esquece as duas escolhas.",
+      ],
+      tips: ["Um Planner que aponta para um agente que desinstalaste volta ao motor da conversa, em vez de falhar no arranque."],
+      limits: [
+        "Vale para as conversas novas: um /plano numa conversa já aberta fica no motor dela.",
+        "O /backlog, o /project, o /debug, o /pricing e as revisões que a autonomia pede ficam no modelo com chave de API (as issues e o revisor têm papéis seus, abaixo).",
+        "O «Routing by role» mais abaixo nas Definições ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.",
+      ],
+      covers: ["codev:engine-role-code", "codev:engine-role-plan"],
+    },
+    {
+      title: "Uma issue do Project no agente da tua conta",
+      where: ["Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Issues"],
+      what:
+        "Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente), na própria pasta ou na worktree da issue. A conversa recebe o pedido que o IDE monta da issue; cada bloco que aceitas no editor fica ligado à issue, como com o modelo com chave, e entra nas alterações dela. Por omissão as issues ficam no modelo com chave.",
+      howTo: [
+        "Em «Issues», escolhe o agente instalado (ou «O modelo com chave de API» para voltar).",
+        "No Project, começa a issue com o ⚡ Agente: a conversa abre nesse agente e o primeiro aviso diz em que issue trabalha.",
+        "Quando acabar, move tu a issue para Review no Project: o agente da conta não o faz.",
+      ],
+      flow: [
+        "`roleOf` dá o papel «issue» a um arranque com `issue`, numa worktree ou não; `engineForRole` só dá um agente escolhido para ele (`dx2.codevIssueEngine`) e ainda instalado.",
+        "`agents_acp_start` recebe a issue; o `acp_host` guarda os blocos de cada revisão e, depois da linha da auditoria, grava os aceites como change sets da issue (`acp_audit::project_changes`, sessão `acp:<agente>`, decidido por `human`).",
+        "Se a issue não os puder contar (sem base, um erro), o bloco fica escrito e a conversa diz porquê (`change_unlinked`).",
+        "Numa worktree (G2b), a UI só pede `worktree: true` e o projecto: o `agents_acp_start` encontra a worktree da issue como o v2 (`issue_worktree`) e o agente corre lá; a auditoria, as reservas e a issue ficam na pasta aberta.",
+        "Antes de mostrar os blocos de um ficheiro, a corrida reserva-o (`acp_audit::project_claims`, sessão `acp:<corrida>`): um ficheiro reservado por outra sessão aberta não muda, a linha da auditoria diz porquê e a conversa avisa (`claim_held`).",
+        "Ao fechar, as reservas voltam e a worktree sai se estiver limpa e ninguém lá trabalhar (`acp_audit::project_close`, auditado como no v2); recomeçar a mesma issue fecha com `keepWorktree`.",
+      ],
+      tips: ["Sem chave de API, o ⚡ Agente de uma issue também começa, desde que o papel Issues tenha um agente da conta."],
+      limits: [
+        "Uma worktree com alterações por commitar fica ao fechar (a linha da auditoria diz quais); ao sair da app, as worktrees ficam todas.",
+        "O agente da conta não tem as ferramentas do Co-Dev que fecham a issue, a bloqueiam com uma dúvida ou provam o TDD: isso fica contigo, no Project.",
+        "Os comandos que o agente corre sozinho na shell dele não passam pela revisão de blocos nem contam para a issue.",
+      ],
+      covers: ["codev:engine-role-issue"],
+    },
+    {
+      title: "O revisor independente no agente da tua conta",
+      where: ["Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Revisor"],
+      what:
+        "Escolhe o agente da tua conta que faz a revisão independente antes de integrar («Pedir revisão» no painel «Rever e integrar»), em vez do modelo com chave. A revisão é a mesma: as verificações obrigatórias correm primeiro, o agente recebe o mesmo pedido e responde critério a critério, com evidência; a evidência é verificada contra o candidato antes de ficar.",
+      howTo: [
+        "Em «Revisor», escolhe o agente instalado (ou «O modelo com chave de API» para voltar).",
+        "No painel «Rever e integrar» da issue, «Pedir revisão»: a aprovação mostra, além das verificações, o comando exacto do agente que vai rever.",
+        "No fim, a tabela do revisor mostra-o como `acp:<agente>`; o uso conta no teu plano e o dxtutor não lê tokens.",
+      ],
+      flow: [
+        "`reviewerAgent` (domain/role-engines.ts) dá o agente escolhido (`dx2.codevReviewEngine`) se ainda estiver instalado; o `services.codevReview.reviewer()` junta-o como `account`.",
+        "`codev_review_state` com `account` acrescenta ao plano a linha do revisor (`codev_review::account::plan_line`, o comando de `acp_host::reviewer_line`); `codev_review_request` com `account` só corre esse plano (`request_on_account`).",
+        "Depois das verificações, o `acp_host::start_reviewer` corre o agente na worktree temporária SÓ de leitura: o anfitrião recusa ele mesmo cada escrita e cada permissão, auditadas, sem perguntar a ninguém; não recebe o servidor MCP.",
+        "Sem a ferramenta `review_verdict`, o agente termina com o veredicto num bloco ```json (`account::verdict_json`); o `ReviewVerdictTool` verifica-o como ao modelo e o que não bate volta-lhe com o motivo, até três respostas (`account::review_by`).",
+      ],
+      tips: ["Se o agente não estiver instalado, «Pedir revisão» fica desligado e o painel diz porquê."],
+      limits: [
+        "Só a revisão que tu pedes: as revisões que a autonomia (fase 5) pede continuam no modelo com chave, porque ninguém aprova o comando do agente no momento.",
+        "Um agente que não chega a um veredicto válido em três respostas deixa a revisão «failed», como o modelo.",
+      ],
+      covers: ["codev:engine-role-review"],
     },
   ],
 };

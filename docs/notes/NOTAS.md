@@ -6,12 +6,12 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 19 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 22 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
 - [Project](#project) — 16 acções
-- [Testes](#testes) — 1 acção
+- [Testes](#testes) — 2 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
 - [Protecção de dados — nenhum segredo sai da máquina](#proteccao-de-dados-nenhum-segredo-sai-da-maquina) — 5 acções
@@ -63,6 +63,9 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
 | [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
 | [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes da tua conta (experimental) › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
+| [Quem faz cada papel: o Coder e o Planner num agente da tua conta](#quem-faz-cada-papel-o-coder-e-o-planner-num-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel |
+| [Uma issue do Project no agente da tua conta](#uma-issue-do-project-no-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Issues |
+| [O revisor independente no agente da tua conta](#o-revisor-independente-no-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Revisor |
 
 ### Especificar antes do código (/spec)
 
@@ -647,12 +650,105 @@ Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalad
 
 **Limites**
 
-- Só na app desktop, com uma pasta aberta.
-- As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, uma issue, uma worktree, a arquitectura, «/retomar») continuam no agente v2.
+- Só na app desktop, com uma pasta aberta. Sem pasta, o Co-Dev não cria o projecto sozinho nem responde pelo chat sem ferramentas (os dois pediam uma chave de API): diz que falta a pasta, com o botão «Abrir pasta…» (`accountFolder`, `reasonFor` em domain/engine-reason.ts).
+- As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, a arquitectura, «/retomar») continuam no agente v2; uma issue, na própria pasta ou na worktree dela, vai ao agente da conta só se o escolheres no papel Issues.
 - O programa do agente corre fora da política, da sandbox e da redacção do dxtutor; os comandos que ele corre sozinho não passam pela revisão de blocos.
 - O dxtutor não mede o uso do teu plano: o contador de custo não conta estas conversas.
 
 <sub>Cobre: `codev:engine-acp-toggle`, `codev:cc-account`</sub>
+
+### Quem faz cada papel: o Coder e o Planner num agente da tua conta
+
+**Onde:** Definições › Agentes da tua conta (experimental) › Quem faz cada papel
+
+Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cada papel do Co-Dev: o Coder (as conversas) e o Planner (o /plano e o modo Plano). Assim podes planear com um agente da tua conta e escrever com o modelo com chave, ou o contrário, ou deixar os dois no mesmo agente.
+
+**Como usar**
+
+1. Coder: «O modelo do chip» ou um agente instalado — é a mesma escolha que o chip do modelo, e o chip muda com ela.
+2. Planner: «O mesmo da conversa» (o que já era), «O modelo com chave de API», ou um agente instalado.
+3. Começa uma conversa nova com /plano (ou no modo Plano): corre no motor do Planner; as mensagens seguintes ficam nessa conversa.
+
+**Fluxo (por dentro)**
+
+1. `domain/role-engines.ts`: `roleOf` dá o papel de um arranque (o `/plano` chega com `planning`); `engineForRole` dá o motor — `dx2.codevEngine` para o Coder, `dx2.codevPlanEngine` para o Planner.
+2. `routedGateway` (application/acp-engine.ts) chama-o em cada `start`; as sessões com ferramentas do dxtutor continuam no agente v2, seja qual for o papel.
+3. Desligar o interruptor esquece as duas escolhas.
+
+**Dicas**
+
+- Um Planner que aponta para um agente que desinstalaste volta ao motor da conversa, em vez de falhar no arranque.
+
+**Limites**
+
+- Vale para as conversas novas: um /plano numa conversa já aberta fica no motor dela.
+- O /backlog, o /project, o /debug, o /pricing e as revisões que a autonomia pede ficam no modelo com chave de API (as issues e o revisor têm papéis seus, abaixo).
+- O «Routing by role» mais abaixo nas Definições ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.
+
+<sub>Cobre: `codev:engine-role-code`, `codev:engine-role-plan`</sub>
+
+### Uma issue do Project no agente da tua conta
+
+**Onde:** Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Issues
+
+Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente), na própria pasta ou na worktree da issue. A conversa recebe o pedido que o IDE monta da issue; cada bloco que aceitas no editor fica ligado à issue, como com o modelo com chave, e entra nas alterações dela. Por omissão as issues ficam no modelo com chave.
+
+**Como usar**
+
+1. Em «Issues», escolhe o agente instalado (ou «O modelo com chave de API» para voltar).
+2. No Project, começa a issue com o ⚡ Agente: a conversa abre nesse agente e o primeiro aviso diz em que issue trabalha.
+3. Quando acabar, move tu a issue para Review no Project: o agente da conta não o faz.
+
+**Fluxo (por dentro)**
+
+1. `roleOf` dá o papel «issue» a um arranque com `issue`, numa worktree ou não; `engineForRole` só dá um agente escolhido para ele (`dx2.codevIssueEngine`) e ainda instalado.
+2. `agents_acp_start` recebe a issue; o `acp_host` guarda os blocos de cada revisão e, depois da linha da auditoria, grava os aceites como change sets da issue (`acp_audit::project_changes`, sessão `acp:<agente>`, decidido por `human`).
+3. Se a issue não os puder contar (sem base, um erro), o bloco fica escrito e a conversa diz porquê (`change_unlinked`).
+4. Numa worktree (G2b), a UI só pede `worktree: true` e o projecto: o `agents_acp_start` encontra a worktree da issue como o v2 (`issue_worktree`) e o agente corre lá; a auditoria, as reservas e a issue ficam na pasta aberta.
+5. Antes de mostrar os blocos de um ficheiro, a corrida reserva-o (`acp_audit::project_claims`, sessão `acp:<corrida>`): um ficheiro reservado por outra sessão aberta não muda, a linha da auditoria diz porquê e a conversa avisa (`claim_held`).
+6. Ao fechar, as reservas voltam e a worktree sai se estiver limpa e ninguém lá trabalhar (`acp_audit::project_close`, auditado como no v2); recomeçar a mesma issue fecha com `keepWorktree`.
+
+**Dicas**
+
+- Sem chave de API, o ⚡ Agente de uma issue também começa, desde que o papel Issues tenha um agente da conta.
+
+**Limites**
+
+- Uma worktree com alterações por commitar fica ao fechar (a linha da auditoria diz quais); ao sair da app, as worktrees ficam todas.
+- O agente da conta não tem as ferramentas do Co-Dev que fecham a issue, a bloqueiam com uma dúvida ou provam o TDD: isso fica contigo, no Project.
+- Os comandos que o agente corre sozinho na shell dele não passam pela revisão de blocos nem contam para a issue.
+
+<sub>Cobre: `codev:engine-role-issue`</sub>
+
+### O revisor independente no agente da tua conta
+
+**Onde:** Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Revisor
+
+Escolhe o agente da tua conta que faz a revisão independente antes de integrar («Pedir revisão» no painel «Rever e integrar»), em vez do modelo com chave. A revisão é a mesma: as verificações obrigatórias correm primeiro, o agente recebe o mesmo pedido e responde critério a critério, com evidência; a evidência é verificada contra o candidato antes de ficar.
+
+**Como usar**
+
+1. Em «Revisor», escolhe o agente instalado (ou «O modelo com chave de API» para voltar).
+2. No painel «Rever e integrar» da issue, «Pedir revisão»: a aprovação mostra, além das verificações, o comando exacto do agente que vai rever.
+3. No fim, a tabela do revisor mostra-o como `acp:<agente>`; o uso conta no teu plano e o dxtutor não lê tokens.
+
+**Fluxo (por dentro)**
+
+1. `reviewerAgent` (domain/role-engines.ts) dá o agente escolhido (`dx2.codevReviewEngine`) se ainda estiver instalado; o `services.codevReview.reviewer()` junta-o como `account`.
+2. `codev_review_state` com `account` acrescenta ao plano a linha do revisor (`codev_review::account::plan_line`, o comando de `acp_host::reviewer_line`); `codev_review_request` com `account` só corre esse plano (`request_on_account`).
+3. Depois das verificações, o `acp_host::start_reviewer` corre o agente na worktree temporária SÓ de leitura: o anfitrião recusa ele mesmo cada escrita e cada permissão, auditadas, sem perguntar a ninguém; não recebe o servidor MCP.
+4. Sem a ferramenta `review_verdict`, o agente termina com o veredicto num bloco ```json (`account::verdict_json`); o `ReviewVerdictTool` verifica-o como ao modelo e o que não bate volta-lhe com o motivo, até três respostas (`account::review_by`).
+
+**Dicas**
+
+- Se o agente não estiver instalado, «Pedir revisão» fica desligado e o painel diz porquê.
+
+**Limites**
+
+- Só a revisão que tu pedes: as revisões que a autonomia (fase 5) pede continuam no modelo com chave, porque ninguém aprova o comando do agente no momento.
+- Um agente que não chega a um veredicto válido em três respostas deixa a revisão «failed», como o modelo.
+
+<sub>Cobre: `codev:engine-role-review`</sub>
 
 ---
 
@@ -1646,24 +1742,26 @@ O responsável pela issue regista que ela faz o que os critérios de aceitação
 
 Os testes do projecto correm à vista, no separador «Tests» do painel inferior (ao lado do Terminal): cada teste a chegar com PASS/FAIL/SKIP, o progresso, o que está a acontecer agora, e cada falha com o sítio no código a um clique.
 
-<sub>Código: `ui-app/src/features/testing/domain/live.ts`, `ui-app/src/features/testing/application/live-runner.ts`, `ui-app/src/features/testing/ui/live-view.ts` · revisto em 2026-11-26</sub>
+<sub>Código: `ui-app/src/features/testing/domain/live.ts`, `ui-app/src/features/testing/application/live-runner.ts`, `ui-app/src/features/testing/ui/live-view.ts`, `ui-app/src/features/testing/ui/testing-view.ts`, `ui-app/src/features/testing/ui/bits.ts` · revisto em 2026-12-22</sub>
 
 | Acção | Onde |
 |---|---|
 | [Separador «Tests»: a corrida ao vivo](#separador-tests-a-corrida-ao-vivo) | painel inferior › «Tests» · paleta: «Tests: Run All (live)» · «Aceitar e testar» do painel Explain / Code review · o run_tests do Co-Dev |
+| [Pane «Testing»: o resumo e os filtros](#pane-testing-o-resumo-e-os-filtros) | barra de actividade › Testing |
 
 ### Separador «Tests»: a corrida ao vivo
 
 **Onde:** painel inferior › «Tests» · paleta: «Tests: Run All (live)» · «Aceitar e testar» do painel Explain / Code review · o run_tests do Co-Dev
 
-Corre a suite do projecto e mostra-a a acontecer: spinner, barra de progresso, contadores ✓ ✗ ○, o tempo, a linha do que está a correr, e a lista de testes a chegar com a duração. As falhas vêm abertas, com o sítio `ficheiro:linha` e o detalhe.
+Corre a suite do projecto e mostra-a a acontecer: o selo do estado, a barra de progresso segmentada (verde passou, vermelho falhou, amarelo ignorado; animada enquanto corre), as pastilhas com as contagens e a taxa de sucesso, o tempo, a faixa «Agora» com o teste em curso, e a lista por suite (cada uma com a sua mini-barra) com a duração de cada teste. As falhas vêm abertas, com o sítio `ficheiro:linha` e o detalhe, o esperado e o obtido realçados.
 
 **Como usar**
 
 1. Corre os testes pela paleta («Tests: Run All (live)») ou pelo «Aceitar e testar»; o separador abre sozinho.
-2. Vê os testes a chegar; «Falharam» filtra só as falhas e «Saída» mostra a saída da ferramenta tal e qual.
-3. Clica num teste (ou no sítio da falha) para abrir o código no editor nessa linha.
-4. «Parar» mata a corrida (os processos filhos também); «Correr de novo» repete o mesmo pedido.
+2. Vê os testes a chegar; os filtros «Todos», «Falharam», «Passaram» e «Ignorados» (com as contagens) escolhem o que a lista mostra, e «Saída» mostra a saída da ferramenta tal e qual.
+3. A seta à esquerda de uma falha abre e fecha o detalhe dela.
+4. Clica num teste (ou no sítio da falha) para abrir o código no editor nessa linha; com o teclado, Tab até à linha e Enter.
+5. «Parar» mata a corrida (os processos filhos também); «Correr de novo» repete o mesmo pedido.
 
 **Fluxo (por dentro)**
 
@@ -1684,7 +1782,33 @@ Corre a suite do projecto e mostra-a a acontecer: spinner, barra de progresso, c
 - Corre no anfitrião (não dentro da sessão de contentor, como o run_tests do backend faz quando há uma).
 - O agente v2 do Co-Dev corre os testes no backend; esses ainda não aparecem aqui ao vivo.
 
-<sub>Cobre: `live:open`, `live:stop`, `live:rerun`, `live:filter`, `live:log`</sub>
+<sub>Cobre: `live:open`, `live:stop`, `live:rerun`, `live:filter`, `live:log`, `live:toggle`</sub>
+
+### Pane «Testing»: o resumo e os filtros
+
+**Onde:** barra de actividade › Testing
+
+No topo dos testes descobertos, um cartão de resumo diz o veredicto à primeira («Todos os 12 passaram», «2 de 12 a falhar», «A correr…»), com a barra segmentada passou/falhou/ignorado/por correr, as pastilhas e a taxa de sucesso. Cada ficheiro tem a sua mini-barra; o teste que está a correr fica realçado e a rodar. Os runners reais mostram o mesmo resumo por corrida e por suite, e o histórico tem a taxa de sucesso com a tendência e os mais lentos com a barra da duração.
+
+**Como usar**
+
+1. Os filtros «Todos», «Falharam» e «Passaram» do cartão escolhem o que as listas mostram (os testes descobertos e os resultados dos runners).
+2. A «Última corrida da suíte» abre sozinha quando falhou; clica no título para a abrir ou fechar.
+
+**Fluxo (por dentro)**
+
+1. As contagens vêm do estado de cada teste (`countStates`) e dos resultados de cada runner (`counts`); a barra é um SVG com as fracções de `domain/detail.ts` (`barFractions`), sem estilos no markup.
+2. O filtro é da vista (`PANE_UI` na composição); mudar de filtro só redesenha o pane.
+
+**Dicas**
+
+- As linhas aceitam o teclado: Tab até ao teste e Enter abre-o no editor.
+
+**Limites**
+
+- O filtro não é guardado entre sessões.
+
+<sub>Cobre: `filter`</sub>
 
 ---
 

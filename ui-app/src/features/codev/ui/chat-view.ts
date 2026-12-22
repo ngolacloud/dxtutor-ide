@@ -26,6 +26,7 @@ import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import { CODEV_STREAM_MESSAGES } from "./stream-messages";
 import { CODE_IN_EDITOR } from "../domain/prose";
+import type { AgentQuestion } from "../domain/question";
 import { plannedLabel, rangeLabel, type LinesCheck, type PlanPlace } from "../domain/plan-order";
 import { codevAsk } from "../../../app/codev-ask";
 import { proposalHtml } from "./backlog-view";
@@ -369,10 +370,24 @@ export const presenter: ChatPresenter = {
     return d;
   },
   toolRun: (host, cmd) => tl(host, "$", cmd),
-  toolRunResult(ref: ToolRef, ok: boolean, sum: string) {
+  toolRunResult(ref: ToolRef, ok: boolean, sum: string, opts?: { quiet?: boolean }) {
     const t = el(ref);
     if (ok) {
       t.querySelector(".tr")!.innerHTML = `<span class="okc" title="${esc(sum || "")}">✓ ${esc(sum || "")}</span>`;
+      return;
+    }
+    if (opts?.quiet) {
+      // the agent's own slip, sent back for it to correct: grey, one line, the whole reason a click away
+      t.classList.add("quiet");
+      t.querySelector(".tr")!.innerHTML = '<span class="qmark">✕</span>';
+      if (sum) {
+        const w = document.createElement("span");
+        w.className = "why quiet tres";
+        w.textContent = sum; // text, never HTML
+        w.title = sum;
+        w.onclick = () => w.classList.toggle("open");
+        t.appendChild(w);
+      }
       return;
     }
     // a refusal or an error says why: on a line of its own, wrapped — never cut off at the card's edge
@@ -462,6 +477,34 @@ export const presenter: ChatPresenter = {
     n.textContent = text;
     scrollMsgs();
   },
+  agentQuestion(ref: CardRef, q: AgentQuestion) {
+    // RF-G06: the agent stopped to ask — a box of its own, with each option as an answer in one click
+    const c = asCard(ref);
+    let box = c.el.querySelector(".agent-question") as HTMLElement | null;
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "agent-question";
+      c.el.querySelector(".bub")!.appendChild(box);
+    }
+    box.innerHTML =
+      `<div class="aq-h">${esc(tc("questionTitle"))}</div><div class="aq-q">${esc(q.question)}</div>` +
+      (q.options.length ? `<div class="aq-opts"></div>` : "") +
+      `<div class="aq-hint">${esc(tc(q.options.length ? "questionHintOptions" : "questionHint"))}</div>`;
+    const opts = box.querySelector(".aq-opts");
+    for (const o of q.options) {
+      const b = document.createElement("button");
+      b.className = "mini aq-opt";
+      b.textContent = o;
+      b.disabled = !codevAsk.available();
+      b.onclick = () => {
+        box!.querySelectorAll<HTMLButtonElement>(".aq-opt").forEach((x) => { x.disabled = true; });
+        b.classList.add("on");
+        void codevAsk.ask({ intent: "chat", text: o, context: [], send: true });
+      };
+      opts!.appendChild(b);
+    }
+    scrollMsgs();
+  },
   agentTodos(ref: CardRef, todos: Array<{ content: string; status: string }>) {
     const c = asCard(ref);
     let box = c.el.querySelector(".agent-todos") as HTMLElement | null;
@@ -506,7 +549,13 @@ export const presenter: ChatPresenter = {
     const c = asCard(ref);
     const box = document.createElement("div");
     box.innerHTML = proposalHtml(proposal);
-    c.el.querySelector(".bub")!.appendChild(box.firstElementChild!);
+    const card = box.firstElementChild!;
+    /* the same proposal again (the model called the tool twice for the same file): one card, the latest — two cards
+       made the person create the Project twice (2026-12-22) */
+    const key = proposal.kind + ":" + proposal.hash;
+    const same = [...c.el.querySelectorAll<HTMLElement>(".bl-card[data-proposal]")].find((x) => x.dataset.proposal === key);
+    if (same) same.replaceWith(card);
+    else c.el.querySelector(".bub")!.appendChild(card);
     scrollMsgs();
   },
   agentPlan(ref: ToolRef, markdown: string) {

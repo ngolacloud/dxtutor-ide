@@ -11,6 +11,8 @@
     "withGlobalTauri": true,
     "windows": [
       {
+        "label": "main",
+        "create": false,
         "title": "dxtutor IDE",
         "width": 1440,
         "height": 900,

@@ -17,5 +17,11 @@ Learning Track; sem Cloud) e «Show welcome page on startup» (lido pelo `boot`,
   `audit_record` regista-o antes de correr (sem auditoria não corre) e com o resultado, e a pasta nova abre-se.
 - O Project avalia depois desta feature: lê-se por `services.project`. Os comandos «Help: Welcome» e
   «Help: Walkthroughs» estão no `app/commands.ts`.
+- **A pasta da última sessão que não volta a abrir** (2026-12-22): no arranque o `bridge.ts` reabre o
+  `dx-last-folder`; se falha (movida, apagada, uma pasta temporária), não fica só o toast. O `R.reopenFailed`
+  guarda a pasta e o erro, o `dx-last-folder` esvazia-se (não se tenta outra vez) e o evento `dx:reopen-failed`
+  põe a página de boas-vindas à frente com o aviso no topo (`.wel-missing`, «Open Folder…» e «Remove from Recent»,
+  `welcome:forgetMissing`). O aviso sai quando uma pasta abre (`dx:workspace`). Uma pasta pedida na linha de
+  comandos que não abre fica só com o toast.
 - Testes: `tests/welcome.test.ts`, `tests/welcome.wiring.test.ts`, `e2e/welcome.e2e.ts` (a aceitação: uma pasta
   recente abre esse workspace) e o passo `clone` do auto-teste desktop (clone real por `file://`).

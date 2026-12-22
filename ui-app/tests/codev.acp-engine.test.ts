@@ -2,7 +2,7 @@
 // arranque aprovado e auditado (sem auditoria não corre), as permissões de uma vez, o fim do turno e o encaminhador
 // entre o agente v2 e o ACP.
 import { test, expect } from "vitest";
-import { acpDone, acpOption, acpPermission, acpUpdateEvents, isAcpSession, type AcpToolInfo } from "../src/features/codev/domain/acp-engine";
+import { acpDone, acpIdeContext, acpOption, acpPermission, acpPromptText, acpUpdateEvents, isAcpSession, type AcpToolInfo } from "../src/features/codev/domain/acp-engine";
 import { makeAcpEngine, routedGateway, type AcpAudit, type AcpEngineBackend } from "../src/features/codev/application/acp-engine";
 import type { AgentGateway } from "../src/features/codev/application/ports";
 import type { AgentEvent, ApprovalRequest } from "../src/features/codev/domain/agent-events";
@@ -73,8 +73,9 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string } = {}
   let reviewer: ((call: string, d: Array<{ hunk: string; accept: boolean }>) => Promise<void>) | null = null;
   const backend: AcpEngineBackend = {
     available: () => true,
-    start: async (root, agent, command) => {
-      calls.push(`start ${root} ${agent} ${command}`);
+    start: async (root, agent, command, issue, where) => {
+      const wt = where?.worktree ? ` worktree${where.project ? ` ${where.project}` : ""}` : "";
+      calls.push(`start ${root} ${agent} ${command}${issue ? ` issue ${issue}` : ""}${wt}`);
       return { run: "r1", label: "Gemini CLI", command, root };
     },
     prompt: async (run, t) => {
@@ -85,7 +86,7 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string } = {}
     cancel: async (run) => void calls.push(`cancel ${run}`),
     review: async (run, call, d) => void calls.push(`review ${run} ${call} ${JSON.stringify(d)}`),
     permission: async (run, req, opt) => void calls.push(`permission ${run} ${req} ${opt}`),
-    stop: async (run) => void calls.push(`stop ${run}`),
+    stop: async (run, keep) => void calls.push(`stop ${run}${keep ? " keep" : ""}`),
     onEvent: (cb) => {
       emit = cb;
     },
@@ -153,12 +154,14 @@ test("um turno: o aviso da conta no 1.º, o texto do agente e o fim; os eventos 
   const s = await r.start();
   r.emit({ run: "outra", kind: "update", update: { sessionUpdate: "agent_message_chunk", content: text("não é daqui") } });
   await r.engine.gateway.send(s, "corrige o teste");
-  expect(r.calls).toContain("prompt r1 corrige o teste");
+  // o 1.º turno leva o contexto do IDE antes do pedido; o 2.º, só o pedido
+  expect(r.calls).toContain(`prompt r1 ${acpIdeContext("/w")}\ncorrige o teste`);
   expect(r.events.map(([, e]) => e.kind)).toEqual(["notice", "stream", "done"]);
   expect(r.events[0]).toEqual([s, { kind: "notice", text: 'acpAccount {"label":"Gemini CLI"}' }]);
   expect(r.events[2][1]).toEqual({ kind: "done", outcome: { type: "done", truncated: false } });
   // o 2.º turno já não repete o aviso; nenhum `usage` (o dxtutor não mede o plano da pessoa)
   await r.engine.gateway.send(s, "e agora o lint");
+  expect(r.calls).toContain("prompt r1 e agora o lint");
   expect(r.events.filter(([, e]) => e.kind === "notice")).toHaveLength(1);
   expect(r.events.some(([, e]) => e.kind === "usage")).toBe(false);
   await expect(r.engine.gateway.send(s, null)).rejects.toThrow();
@@ -246,7 +249,111 @@ test("o encaminhador: sem agente da conta tudo é do v2; com ele as conversas si
   expect(await g.start({ ...o, backlog: true })).toBe("v2-1");
   await g.send(s, "olá");
   await g.send("v2-1", "olá");
-  expect(r.calls).toContain("prompt r1 olá");
+  expect(r.calls).toContain(`prompt r1 ${acpIdeContext("/w")}\nolá`);
   expect(v2calls).toEqual(["start claude", "start claude backlog", "send v2-1 olá"]);
   expect(await g.interject!(s, "mais")).toBe(false); // a meio do turno não entra: vai na fila
+});
+
+test("ADR-0010 G1: o encaminhador escolhe pelo papel — o /plano vai ao motor do Planner, o resto ao do Coder; o campo não chega ao v2", async () => {
+  const r = rig();
+  const v2opts: Array<Record<string, unknown>> = [];
+  const v2 = {
+    available: () => true,
+    start: async (o: Record<string, unknown>) => (v2opts.push(o), "v2-1"),
+    subscribe: async () => () => undefined,
+  } as unknown as AgentGateway;
+  const asked: Array<{ mode?: string; planning?: boolean } | undefined> = [];
+  // o Coder no modelo com chave, o Planner no agente da conta
+  const g = routedGateway(v2, r.engine, (o) => (asked.push(o), o?.planning ? "gemini" : null), () => null);
+  const o = { root: "/w", provider: "claude", model: "m", effort: "high", testCmd: null, lintCmd: null, mode: "assist" };
+  expect(await g.start(o)).toBe("v2-1");
+  expect(await g.start({ ...o, planning: true })).toBe("codev-acp:r1");
+  // as sessões com ferramentas do dxtutor ficam no v2, mesmo do Planner (e nem se pergunta o motor)
+  expect(await g.start({ ...o, planning: true, backlog: true })).toBe("v2-1");
+  expect(asked).toEqual([{ mode: "assist", planning: undefined, issue: false }, { mode: "assist", planning: true, issue: false }]);
+  expect(v2opts.every((x) => !("planning" in x))).toBe(true);
+});
+
+test("ADR-0010 G2a: uma issue na própria pasta vai ao motor do papel Issues, com a chave", async () => {
+  const r = rig();
+  const v2opts: Array<Record<string, unknown>> = [];
+  const v2 = {
+    available: () => true,
+    start: async (o: Record<string, unknown>) => (v2opts.push(o), "v2-1"),
+    subscribe: async () => () => undefined,
+  } as unknown as AgentGateway;
+  const g = routedGateway(v2, r.engine, (o) => (o?.issue ? "gemini" : null), () => null);
+  const o = { root: "/w", provider: "claude", model: "m", effort: "high", testCmd: null, lintCmd: null, mode: "assist" };
+  const s = await g.start({ ...o, issue: "DX-7" });
+  expect(s).toBe("codev-acp:r1");
+  expect(r.calls).toContain("start /w gemini /usr/bin/gemini --experimental-acp issue DX-7");
+  // o 1.º turno diz o que conta para a issue e o que fica para a pessoa
+  await g.send(s, "faz a DX-7");
+  const notices = r.events.filter(([, e]) => e.kind === "notice").map(([, e]) => (e as { text: string }).text);
+  expect(notices.some((t) => t.startsWith("acpIssue") && t.includes("DX-7"))).toBe(true);
+  // um bloco aceite que a issue não conta: a conversa diz porquê
+  r.emit({ run: "r1", kind: "notice", code: "change_unlinked", error: "sem base" });
+  expect(r.events.at(-1)?.[1]).toMatchObject({ kind: "notice", text: expect.stringContaining("acpUnlinked") });
+  expect((r.events.at(-1)?.[1] as { text: string }).text).toContain("sem base");
+});
+
+test("ADR-0010 G2b: uma issue numa worktree vai ao agente da conta, que corre lá; fechar deixa ou tira a worktree", async () => {
+  const r = rig();
+  const v2 = {
+    available: () => true,
+    start: async () => "v2-1",
+    subscribe: async () => () => undefined,
+  } as unknown as AgentGateway;
+  const g = routedGateway(v2, r.engine, (o) => (o?.issue ? "gemini" : null), () => null);
+  const o = { root: "/w", provider: "claude", model: "m", effort: "high", testCmd: null, lintCmd: null, mode: "assist" };
+  const s = await g.start({ ...o, issue: "DX-7", worktree: true, project: "api" });
+  expect(s).toBe("codev-acp:r1");
+  // o backend encontra a worktree pela issue: a UI só diz que a quer (e de que projecto), nunca o caminho
+  expect(r.calls).toContain("start /w gemini /usr/bin/gemini --experimental-acp issue DX-7 worktree api");
+  // um ficheiro reservado por outra sessão: a conversa diz qual e porquê
+  r.emit({ run: "r1", kind: "notice", code: "claim_held", path: "src/a.rs", error: "reservado pela DX-3" });
+  expect((r.events.at(-1)?.[1] as { text: string }).text).toMatch(/acpClaimHeld.*src\/a\.rs.*DX-3/);
+  // fechar para recomeçar a mesma issue deixa a worktree; o fecho normal tira-a se estiver limpa
+  expect(await g.close!(s, true)).toBe(true);
+  expect(r.calls.at(-1)).toBe("stop r1 keep");
+  const s2 = await g.start({ ...o, issue: "DX-7", worktree: true });
+  expect(await g.close!(s2)).toBe(true);
+  expect(r.calls.at(-1)).toBe("stop r1");
+});
+
+test("ADR-0010 G2a: uma conversa sem issue não leva issue ao arranque nem o aviso dela", async () => {
+  const r = rig();
+  const s = await r.start();
+  await r.engine.gateway.send(s, "olá");
+  expect(r.calls.find((c) => c.startsWith("start "))).not.toContain("issue");
+  expect(r.events.some(([, e]) => e.kind === "notice" && (e as { text: string }).text.startsWith("acpIssue"))).toBe(false);
+});
+
+test("o contexto do IDE para o agente da conta: a pasta, editar pela ferramenta dele (blocos), nunca pela shell, o `ide`", () => {
+  const c = acpIdeContext("/home/ana/loja");
+  expect(c).toContain("/home/ana/loja");
+  expect(c).toMatch(/ONLY with your own file edit\/write tool/);
+  expect(c).toMatch(/blocks of lines in the editor/);
+  expect(c).toMatch(/Never write or change files through the shell/);
+  for (const w of ["sed -i", "cat >", "python -c"]) expect(c).toContain(w);
+  expect(c).toMatch(/MCP tool `ide` \(server `dxtutor`\)/);
+  expect(c).toMatch(/Never add AI attribution to commits or pull requests/);
+  expect(acpPromptText("/w", "olá", true)).toBe(`${acpIdeContext("/w")}\nolá`);
+  expect(acpPromptText("/w", "olá", false)).toBe("olá");
+  expect(acpPromptText("", "olá", true)).toBe("olá");
+});
+
+test("o que a shell do agente escreveu: reposto e em blocos (dito), o que ficou sem revisão e a pasta sem git", async () => {
+  const r = rig();
+  const s = await r.start();
+  r.emit({ run: "r1", kind: "notice", code: "shell_reviewed", path: "greet.txt, new.txt", kept: "" });
+  r.emit({ run: "r1", kind: "notice", code: "shell_reviewed", path: "", kept: "logo.png (binário)" });
+  r.emit({ run: "r1", kind: "notice", code: "shell_unreviewable", path: "" });
+  r.emit({ run: "r1", kind: "notice", code: "shell_reviewed", by: "edit", path: "main.rs", kept: "" });
+  expect(r.events).toEqual([
+    [s, { kind: "notice", text: 'acpShellReviewed {"path":"greet.txt, new.txt"}' }],
+    [s, { kind: "notice", text: 'acpShellKept {"kept":"logo.png (binário)"}' }],
+    [s, { kind: "notice", text: "acpShellUnreviewable" }],
+    [s, { kind: "notice", text: 'acpEditPutBack {"path":"main.rs"}' }],
+  ]);
 });

@@ -19,6 +19,8 @@ export interface WelcomeModel {
   desktop: boolean;
   cloning: boolean;
   tagline: string;
+  /** the last session's folder that did not reopen at startup */
+  missing?: { path: string; error: string } | null;
   recent: RecentEntry[];
   moreRecent: boolean;
   walks: Array<{ w: Walkthrough; progress: Progress; fresh: boolean }>;
@@ -46,7 +48,12 @@ export function renderWelcome(t: T, ic: Icon, m: WelcomeModel): string {
   const walks = m.walks.map(({ w, progress, fresh }) =>
     `<button class="wel-walk" data-action="welcome:openWalk" data-on="${w.id}"><span class="wel-walk-ic">${ic(w.icon)}</span><span class="wel-walk-b"><b>${esc(t(k(`${w.id}.title`)))}${fresh ? ` <span class="wel-new">${esc(t("fresh"))}</span>` : ""}</b><small>${esc(t(k(`${w.id}.desc`)))}</small>` +
     `<span class="wel-bar" title="${esc(t("progress", { done: progress.done, total: progress.total }))}"><span style="width:${progress.pct}%"></span></span></span></button>`).join("");
-  return `<div class="page wel"><div class="wel-head"><div class="wel-logo">${ic("sparkle")}</div><div><h1>dxtutor</h1><div class="sub">${esc(m.tagline)}</div></div></div>
+  const missing = m.missing
+    ? `<div class="wel-missing" role="alert"><b>${esc(t("missingTitle"))}</b><p>${esc(t("missingBody", { path: m.missing.path }))}</p>` +
+      (m.missing.error ? `<p class="wel-dim">${esc(m.missing.error)}</p>` : "") +
+      `<div class="wel-acts"><button class="btn" data-action="welcome:openFolder">${esc(t("openFolder"))}</button><button class="mini" data-action="welcome:forgetMissing">${esc(t("missingForget"))}</button></div></div>`
+    : "";
+  return `<div class="page wel">${missing}<div class="wel-head"><div class="wel-logo">${ic("sparkle")}</div><div><h1>dxtutor</h1><div class="sub">${esc(m.tagline)}</div></div></div>
   <div class="wel-cols"><div class="wel-col"><h2>${esc(t("start"))}</h2><ul class="wel-list">${start}</ul><h2>${esc(t("recent"))}</h2>${recent}</div>
   <div class="wel-col"><h2>${esc(t("walkthroughs"))}</h2><div class="wel-walks">${walks}</div></div></div>
   <label class="wel-startup"><input type="checkbox" data-action="welcome:toggleShow"${m.show ? " checked" : ""}> ${esc(t("showOnStartup"))}</label></div>`;

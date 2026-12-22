@@ -30,7 +30,8 @@ async function openFolder(path?: string): Promise<boolean> {
   if (!path) path = (await fsx.pickFolder()) ?? undefined;
   if (!path) return false;
   let L: Workspace;
-  try { L = await loadWorkspace(path); } catch (e) { toast("Could not open " + path + ": " + e); return false; }
+  try { L = await loadWorkspace(path); } catch (e) { R.openError = String(e); toast("Could not open " + path + ": " + e); return false; }
+  R.openError = undefined; R.reopenFailed = null;
   R.root = L.root; R.name = L.name; R.cwd = L.root; R.disk = {};
   Object.keys(FS).forEach(k => { if (!k.startsWith(ROOT + "learn/")) delete FS[k]; });
   L.files.forEach(f => { FS[ROOT + f.path] = { content: f.content, orig: f.content }; R.disk[f.path] = f.content; });

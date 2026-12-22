@@ -48,11 +48,9 @@ pub async fn debug_available() -> bool {
 /// Where the Go programs F5 builds go (the app's, never the project's).
 fn debug_bin_dir(app: &tauri::AppHandle, root: &str) -> Result<std::path::PathBuf, String> {
     use sha2::{Digest, Sha256};
-    use tauri::Manager;
     let d = Sha256::digest(root.as_bytes());
     let h: String = d[..6].iter().map(|b| format!("{b:02x}")).collect();
-    app.path()
-        .app_local_data_dir()
+    crate::local_data_dir(app)
         .map(|p| p.join("debug-bin").join(h))
         .map_err(|e| format!("no data folder: {e}"))
 }

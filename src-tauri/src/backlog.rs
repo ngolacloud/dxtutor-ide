@@ -95,7 +95,7 @@ fn issue_schema_11() -> Value {
             "title": {"type": "string"},
             "kind": {"type": "string", "enum": ["story", "bug", "task", "spike"]},
             "priority": {"type": "string", "enum": ["high", "medium", "low"]},
-            "points": {"type": "integer", "minimum": 0, "maximum": 100},
+            "points": {"type": "integer", "minimum": 0, "maximum": 100, "description": "the estimate: 1, 2, 3, 5, 8 or 13 (required for every issue still to build)"},
             "epic": {"type": "string", "description": "the id of one of `epics`"},
             "storyAs": {"type": "string", "description": "story: As <who>"},
             "storyWant": {"type": "string", "description": "story: I want <what>"},

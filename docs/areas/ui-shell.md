@@ -314,3 +314,38 @@ Help): quem chamar `buildMenus` para inspeccionar tem de guardar o `MENUS` de an
 Um rótulo que ainda aparece noutro código (o `boot.ts`, o `index.html`, outra feature) mantém o par no motor de
 tradução: o catálogo resolve a barra, o motor continua a servir o outro sítio. Por isso a métrica dos pares desce
 menos do que o número de chaves.
+
+## Janelas pequenas: nenhum painel por cima de outro (2026-12-22)
+
+Relatório do dono (app macOS a ~1650×1040 e menos): o Co-Dev passava por cima do editor, o Explain tapava a conversa,
+o compositor caía em cima do painel inferior, as boas-vindas ficavam com uma ou duas palavras por linha e a barra de
+título mostrava os menus duas vezes.
+
+- **A causa principal:** a coluna do editor era `1fr` (= `minmax(auto,1fr)`) e a `.edit` não tinha colunas — a faixa
+  implícita `auto` deixava o filho mais largo (as boas-vindas, uma linha de código) alargar o editor para lá da coluna
+  dele, por baixo do Co-Dev. Agora a `.mid` usa `minmax(0,1fr)` e a `.edit` `grid-template-columns:minmax(0,1fr)`.
+- **Larguras pedidas vs. desenhadas:** `--side-w`/`--agent-w` continuam a ser o que a pessoa pediu (arrasto,
+  interruptores, `services.layout`); a grelha desenha `--side-x`/`--agent-x` = essas larguras limitadas a uma
+  fracção da janela (`max(170px,20vw)` e `max(300px,30vw)`). O `#rsz-*` e a barra lateral à direita usam os `-x`. O
+  `mkRz` aceita o painel (`'.mid>.side'`) e parte da largura À VISTA.
+- **Dentro do editor** a `.ebody` é um contentor de consulta (`container:ebody/inline-size`): o minimapa sai abaixo
+  de 560 px, o Explain (`--cr-x`) e o diff do turno (`--td-x`) ficam a no máximo 60% do editor, o cabeçalho do Explain
+  passa os controlos para a linha de baixo num painel estreito, e as boas-vindas passam a uma coluna pela largura do
+  EDITOR (680 px), não da janela.
+- **O compositor do Co-Dev** fica numa linha abaixo de 380 px (modelo e assistente com reticências); abaixo de 330 px
+  o «/» e o mapa de agentes saem da barra (o «/» escreve-se). Os separadores do painel inferior deslizam em vez de
+  ficarem cortados.
+- **Menus duas vezes:** o `buildMenubar` passou a limpar a barra (o arranque desenhava-a por cima da que o zoom do
+  desktop já tinha desenhado). `tests/menus.test.ts` prova-o.
+- **macOS nativo:** `src-tauri/tauri.macos.conf.json` (o Tauri junta-o ao `tauri.conf.json` só no macOS; os arrays
+  são substituídos, por isso a janela repete-se inteira) dá a moldura do sistema com a barra por cima
+  (`titleBarStyle: Overlay`, título escondido, semáforos em 14,19). A porta `FramePort.nativeControls()` diz que os
+  controlos são do sistema e a vista só põe `body.frame-native` (78 px à esquerda para os semáforos, barra de 38 px,
+  menus a 13 px) — sem os nossos três botões nem as pegas. Linux e Windows ficam como estavam (`decorations: false`).
+- Bordas mais calmas: o painel inferior e o cabeçalho do Co-Dev passaram de `--border` para `--seam`.
+- **Provas:** `tests/window-fit.test.ts` (as regras, lidas do CSS), `e2e/layout.e2e.ts` (1024×700, 1280×800 e
+  1650×1040: as quatro colunas encostam-se sem se sobrepor e nada do editor passa para o Co-Dev), e a app real no
+  macOS a 1440×900 e 1022×699 (boas-vindas, ficheiro aberto, Explain, Run and Debug). Nenhum golden mudou: a
+  mudança é CSS, a moldura e o `buildMenubar` (os goldens não os desenham).
+- Em fila: os menus da app na barra de menus do macOS (hoje lá está o menu por omissão do Tauri — Edit dá o copiar e
+  colar nativos — e os nossos ficam na barra da janela).

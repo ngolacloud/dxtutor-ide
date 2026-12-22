@@ -1299,3 +1299,143 @@ fn the_process_of_an_issue_is_read_from_its_specification_review_and_gate() {
     assert_eq!(step(&p, "review").0, "done");
     assert!(super::process(&w.db, &w.at(), "PRJ-404").is_err());
 }
+
+/* ───── ADR-0010 G2c: the reviewer on an agent of the person's account ───── */
+
+/// A conversation that answers from a script and keeps what it was asked.
+struct Talk {
+    replies: Vec<String>,
+    asked: Vec<String>,
+}
+
+impl super::account::Conversation for Talk {
+    fn ask(&mut self, text: &str) -> Result<String, String> {
+        self.asked.push(text.to_string());
+        if self.replies.is_empty() {
+            return Err("no more replies".into());
+        }
+        Ok(self.replies.remove(0))
+    }
+}
+
+fn fenced(v: &Value) -> String {
+    format!("Here is my verdict.\n```json\n{v}\n```\n")
+}
+
+#[test]
+fn g2c_the_verdict_is_the_last_json_block_of_the_answer() {
+    use super::account::verdict_json;
+    let v = verdict_json("first ```json\n{\"a\":1}\n``` then ```json\n{\"b\":2}\n```").unwrap();
+    assert_eq!(v, json!({"b": 2}));
+    assert_eq!(verdict_json("  {\"c\":3}  ").unwrap(), json!({"c": 3}));
+    assert!(verdict_json("no verdict here").is_none());
+    assert!(verdict_json("```json\n[1,2]\n```").is_none());
+}
+
+#[test]
+fn g2c_a_missing_or_wrong_verdict_goes_back_with_the_reason_and_only_a_checked_one_is_kept() {
+    let w = World::new();
+    // a reviewed candidate (by the model) gives the review the account's reviewer answers on
+    let r = w.review(reviewer(scripted(vec![
+        verdict_call("v1", all_met()),
+        say("ok"),
+    ])));
+    assert_eq!(r.state, "reviewed", "{:?}", r.error);
+    let mut bad = all_met();
+    bad["criteria"][0]["evidence"][0]["ref"] = json!("src/nowhere.rs");
+    let mut talk = Talk {
+        replies: vec![
+            "I think it is fine.".into(),
+            fenced(&bad),
+            fenced(&all_met()),
+        ],
+        asked: vec![],
+    };
+    let cancel = Arc::new(AtomicBool::new(false));
+    let v = super::account::review_by(
+        &mut talk,
+        &w.at().git_dir().display().to_string(),
+        &r,
+        "THE BRIEF",
+        ReplyLang::En,
+        &cancel,
+    )
+    .unwrap();
+    assert_eq!(v.overall, "met");
+    // the first message: the reviewer's brief, how to answer without the tool, the review's brief
+    assert!(talk.asked[0].starts_with("You are the Co-Dev reviewer"));
+    assert!(talk.asked[0].contains("ONE ```json block") && talk.asked[0].ends_with("THE BRIEF"));
+    assert!(talk.asked[1].contains("without the verdict"));
+    assert!(
+        talk.asked[2].contains("src/nowhere.rs is not a file of this tree"),
+        "{}",
+        talk.asked[2]
+    );
+    // three answers without a checked verdict: no verdict at all
+    let mut never = Talk {
+        replies: vec!["no".into(), fenced(&bad), fenced(&bad)],
+        asked: vec![],
+    };
+    let e = super::account::review_by(
+        &mut never,
+        &w.at().git_dir().display().to_string(),
+        &r,
+        "B",
+        ReplyLang::En,
+        &cancel,
+    )
+    .unwrap_err();
+    assert!(e.contains("without a verdict"), "{e}");
+}
+
+#[test]
+fn g2c_the_approval_names_the_agent_s_command_and_a_request_without_it_does_not_run() {
+    let w = World::new();
+    let a = super::account::Account {
+        agent: "nope-agent".into(),
+        line: "/usr/local/bin/nope-acp --acp".into(),
+    };
+    let plain = w.state().request.unwrap();
+    let s = state_for(&w.db, &w.ibase, &w.wbase, &w.at(), &w.key, Some(&a)).unwrap();
+    let on_account = s.request.unwrap();
+    assert_eq!(
+        on_account,
+        format!("{plain}\nreviewer (an agent of your account, read-only): /usr/local/bin/nope-acp --acp")
+    );
+    // the model's plan does not approve the account's reviewer (nothing runs, nothing is kept)
+    let e = request_on_account(
+        &w.db,
+        &w.ibase,
+        &w.at(),
+        &w.key,
+        &plain,
+        Some(7),
+        a.clone(),
+        ReplyLang::En,
+        None,
+    )
+    .err()
+    .unwrap();
+    assert!(e.contains("changed since the approval"), "{e}");
+    assert!(w.state().review.is_none());
+    // the approved plan runs the checks and then the agent: one that cannot start fails the review, named
+    let started = request_on_account(
+        &w.db,
+        &w.ibase,
+        &w.at(),
+        &w.key,
+        &on_account,
+        Some(7),
+        a,
+        ReplyLang::En,
+        None,
+    )
+    .unwrap();
+    started.job.unwrap().run(Arc::new(|_| {}));
+    let r = w.state().review.unwrap();
+    assert_eq!(r.state, "failed");
+    assert!(r.checks[0].passed, "{:?}", r.checks);
+    assert_eq!(r.reviewer.as_deref(), Some("acp:nope-agent"));
+    assert!(r.verdict.is_none());
+    assert!(r.error.is_some());
+}

@@ -14,8 +14,20 @@
 //!
 //! What the project's `.dxtutor/sandbox.json` may change: it can always TIGHTEN; turning the sandbox
 //! off, the network on or a folder outside the project writable counts only once the person trusts the
-//! file (as hooks and MCP servers). Without bubblewrap (macOS, Windows, a kernel without user
-//! namespaces) commands run as before and the session says so: never a silent «sandboxed».
+//! file (as hooks and MCP servers). Without a sandbox (Windows, a Linux kernel without user namespaces,
+//! a macOS process that is itself already sandboxed) commands run as before and the session says so:
+//! never a silent «sandboxed».
+//!
+//! On macOS the same rules run under Seatbelt (`sandbox-exec -p <profile>`, [`Backend::Seatbelt`]), with
+//! what it cannot do the same way:
+//! - writes outside the allowed folders, hidden credentials and the network are DENIED (`Operation not
+//!   permitted`) rather than mounted away: a hidden `~/.ssh` cannot be listed, not just empty;
+//! - there is no private `/tmp`: `/private/tmp` and the user's own temporary folders
+//!   (`/private/var/folders/…`, `TMPDIR` and the compilers' cache) are writable, as they are the person's;
+//! - the keychain is closed (its files and the `securityd` services);
+//! - «network off» still lets a command reach this machine's loopback (a test's own server works, so does
+//!   any other local service): there is no network namespace. DNS and every other address are denied;
+//! - no PID namespace: what a command leaves running is not killed with the IDE.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -77,10 +89,32 @@ pub struct NetBridge {
     pub denied: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
 }
 
+/// How the rules are enforced on this machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Backend {
+    /// bubblewrap on Linux: mounts and namespaces.
+    Bubblewrap,
+    /// Seatbelt on macOS (`sandbox-exec`): a profile that denies.
+    Seatbelt,
+}
+
+impl Backend {
+    /// The backend that `program` (what [`available`] found) runs.
+    pub fn of(program: &Path) -> Backend {
+        if program.file_name().is_some_and(|n| n == "sandbox-exec") {
+            Backend::Seatbelt
+        } else {
+            Backend::Bubblewrap
+        }
+    }
+}
+
 /// The sandbox of one project.
 #[derive(Debug, Clone)]
 pub struct OsSandbox {
-    pub bwrap: PathBuf,
+    /// `bwrap` or `sandbox-exec`.
+    pub program: PathBuf,
+    pub backend: Backend,
     pub root: PathBuf,
     pub writable: Vec<PathBuf>,
     /// Read-only inside the writable ones (`.git/hooks`, `.git/config`, `.dxtutor`).
@@ -111,6 +145,9 @@ const HIDDEN_DIRS: &[&str] = &[
     ".terraform.d",
     ".config/hub",
     ".config/op",
+    // macOS: the keychain's files and the IDE's own folder (`keys.json`, the grants)
+    "Library/Keychains",
+    "Library/Application Support/ao.ngolacloud.dxtutor-ide",
 ];
 /// Files under HOME that hold credentials.
 const HIDDEN_FILES: &[&str] = &[
@@ -137,6 +174,17 @@ const CACHES: &[&str] = &[
     ".nuget/packages",
     ".bun/install/cache",
     ".deno",
+    // macOS
+    "Library/Caches",
+];
+
+/// Seatbelt: the `securityd` services behind the keychain (TLS keeps working without them).
+const KEYCHAIN_SERVICES: &[&str] = &[
+    "com.apple.SecurityServer",
+    "com.apple.securityd.xpc",
+    "com.apple.security.agent",
+    "com.apple.secd",
+    "com.apple.security.keychain-db",
 ];
 
 /// An environment variable whose name says it carries a credential.
@@ -183,16 +231,18 @@ fn git_dirs(root: &Path) -> Vec<PathBuf> {
 }
 
 impl OsSandbox {
-    /// The sandbox of `root`: `home` for the credentials and caches, `runtime` the session's runtime
-    /// folder (`XDG_RUNTIME_DIR`, the keychain's bus), `cfg` the project's settings as they count
-    /// (the loosening ones only when trusted — the caller decides).
+    /// The sandbox of `root`: `program` what [`available`] found (it picks the [`Backend`]), `home` for
+    /// the credentials and caches, `runtime` the session's runtime folder (`XDG_RUNTIME_DIR`, the
+    /// keychain's bus), `cfg` the project's settings as they count (the loosening ones only when trusted
+    /// — the caller decides).
     pub fn for_project(
-        bwrap: &Path,
+        program: &Path,
         root: &Path,
         home: Option<&Path>,
         runtime: Option<&Path>,
         cfg: &SandboxConfig,
     ) -> OsSandbox {
+        let backend = Backend::of(program);
         let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
         let exists = |p: &PathBuf| p.exists();
         // never hide (or re-bind) something that contains the project
@@ -229,6 +279,20 @@ impl OsSandbox {
             };
             writable.push(p);
         }
+        if backend == Backend::Seatbelt {
+            // no private /tmp on macOS: the shared one and the user's own temporary folders
+            // (`/private/var/folders/xx/…/{T,C}`: TMPDIR and the compilers' module cache)
+            writable.push(PathBuf::from("/private/tmp"));
+            if let Ok(t) = std::fs::canonicalize(std::env::temp_dir()) {
+                let user = match t.parent() {
+                    Some(p) if t.starts_with("/private/var/folders") && t.ends_with("T") => {
+                        p.to_path_buf()
+                    }
+                    _ => t,
+                };
+                writable.push(user);
+            }
+        }
         writable.retain(|p| exists(p) && p != &root);
         writable.sort();
         writable.dedup();
@@ -258,7 +322,8 @@ impl OsSandbox {
             }
         }
         OsSandbox {
-            bwrap: bwrap.to_path_buf(),
+            program: program.to_path_buf(),
+            backend,
             root,
             writable,
             readonly,
@@ -337,28 +402,93 @@ impl OsSandbox {
         a
     }
 
+    /// The Seatbelt profile (SBPL) of the same rules. Later rules win, so the order is: everything
+    /// allowed, then writes denied, the writable folders, the read-only ones inside them, the
+    /// re-writable ones, the hidden credentials, the keychain and, last, the network.
+    pub fn seatbelt_profile(&self) -> String {
+        let mut p = String::from("(version 1)\n(allow default)\n(deny file-write*)\n");
+        let paths = |rule: &str, kind: &str, list: &[&Path]| -> String {
+            if list.is_empty() {
+                return String::new();
+            }
+            let mut s = format!("({rule}");
+            for x in list {
+                s.push_str(&format!(" ({kind} {})", sbpl_str(&real(x))));
+            }
+            s.push_str(")\n");
+            s
+        };
+        let mut writable: Vec<&Path> = vec![&self.root];
+        writable.extend(self.writable.iter().map(PathBuf::as_path));
+        p.push_str(&paths("allow file-write*", "subpath", &writable));
+        p.push_str(
+            "(allow file-write* (literal \"/dev/null\") (literal \"/dev/zero\") (literal \"/dev/dtracehelper\") \
+             (regex #\"^/dev/tty\") (regex #\"^/dev/fd/\") (regex #\"^/dev/ptmx$\"))\n",
+        );
+        let ro: Vec<&Path> = self.readonly.iter().map(PathBuf::as_path).collect();
+        p.push_str(&paths("deny file-write*", "subpath", &ro));
+        let rw: Vec<&Path> = self.rewritable.iter().map(PathBuf::as_path).collect();
+        p.push_str(&paths("allow file-write*", "subpath", &rw));
+        let dirs: Vec<&Path> = self.hidden_dirs.iter().map(PathBuf::as_path).collect();
+        p.push_str(&paths("deny file-read* file-write*", "subpath", &dirs));
+        let files: Vec<&Path> = self.hidden_files.iter().map(PathBuf::as_path).collect();
+        p.push_str(&paths("deny file-read* file-write*", "literal", &files));
+        p.push_str("(deny mach-lookup");
+        for s in KEYCHAIN_SERVICES {
+            p.push_str(&format!(" (global-name {})", sbpl_str(s)));
+        }
+        p.push_str(")\n");
+        if !self.network {
+            // loopback only (no namespace: it is this machine's loopback); DNS goes through a Unix
+            // socket (mDNSResponder), so it is denied too
+            p.push_str(
+                "(deny network-outbound)\n(allow network-outbound (remote ip \"localhost:*\"))\n",
+            );
+            if let Some(n) = &self.net {
+                // the bridge reaches the proxy's socket, and nothing may replace it
+                let sock = Path::new(&real(&n.dir)).join(crate::net_proxy::SOCKET_NAME);
+                p.push_str(&format!(
+                    "(allow network-outbound (remote unix-socket (path-literal {})))\n",
+                    sbpl_str(&sock.to_string_lossy())
+                ));
+                p.push_str(&paths("deny file-write*", "subpath", &[&n.dir]));
+            }
+        }
+        p
+    }
+
     /// `cmd`, run inside the sandbox (its program, arguments, environment and folder kept; credential
     /// variables removed).
     pub fn wrap(&self, cmd: &Command) -> Command {
-        let mut w = Command::new(&self.bwrap);
-        w.args(self.args());
-        w.arg("--");
+        use crate::net_proxy::{BRIDGE_PORT, INSIDE_DIR, SOCKET_NAME};
+        let mut w = Command::new(&self.program);
+        // inside bubblewrap the bridge has its own network (a fixed port) and sees the socket's folder
+        // where it is mounted; under Seatbelt it shares this machine's loopback and the real folder
+        let (port, sock) = match (self.backend, &self.net) {
+            (Backend::Bubblewrap, _) | (_, None) => {
+                (BRIDGE_PORT, Path::new(INSIDE_DIR).join(SOCKET_NAME))
+            }
+            (Backend::Seatbelt, Some(n)) => (free_port(), n.dir.join(SOCKET_NAME)),
+        };
+        match self.backend {
+            Backend::Bubblewrap => {
+                w.args(self.args());
+                w.arg("--");
+            }
+            Backend::Seatbelt => {
+                w.arg("-p").arg(self.seatbelt_profile());
+            }
+        }
         match &self.net {
             Some(n) => {
-                use crate::net_proxy::{
-                    BridgeSpec, BRIDGE_ENV, BRIDGE_PORT, INSIDE_DIR, SOCKET_NAME,
-                };
+                use crate::net_proxy::{BridgeSpec, BRIDGE_ENV};
                 let (prog, args) = n.bridge.split_first().expect("a bridge command");
                 w.arg(prog).args(args);
                 let mut argv = vec![cmd.get_program().to_string_lossy().into_owned()];
                 argv.extend(cmd.get_args().map(|a| a.to_string_lossy().into_owned()));
-                let spec = BridgeSpec {
-                    port: BRIDGE_PORT,
-                    sock: Path::new(INSIDE_DIR).join(SOCKET_NAME),
-                    argv,
-                };
+                let spec = BridgeSpec { port, sock, argv };
                 w.env(BRIDGE_ENV, serde_json::to_string(&spec).unwrap_or_default());
-                let proxy = format!("http://127.0.0.1:{BRIDGE_PORT}");
+                let proxy = format!("http://127.0.0.1:{port}");
                 for k in [
                     "HTTP_PROXY",
                     "HTTPS_PROXY",
@@ -399,15 +529,43 @@ impl OsSandbox {
     }
 }
 
-/// The bubblewrap of this machine, if it works here (checked once): `Err` says why not.
+/// The path as Seatbelt matches it (links resolved: `/var` is `/private/var`); as given when it does
+/// not exist.
+fn real(p: &Path) -> String {
+    std::fs::canonicalize(p)
+        .unwrap_or_else(|_| p.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// A string literal of SBPL.
+fn sbpl_str(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// A loopback port free right now (Seatbelt's bridge shares this machine's loopback).
+fn free_port() -> u16 {
+    std::net::TcpListener::bind(("127.0.0.1", 0))
+        .and_then(|l| l.local_addr())
+        .map(|a| a.port())
+        .unwrap_or(crate::net_proxy::BRIDGE_PORT)
+}
+
+/// The sandbox program of this machine (`bwrap` on Linux, `sandbox-exec` on macOS), if it works here
+/// (checked once): `Err` says why not.
 pub fn available() -> Result<PathBuf, String> {
     static CACHE: OnceLock<Result<PathBuf, String>> = OnceLock::new();
     CACHE.get_or_init(probe).clone()
 }
 
 fn probe() -> Result<PathBuf, String> {
+    if cfg!(target_os = "macos") {
+        return probe_seatbelt();
+    }
     if !cfg!(target_os = "linux") {
-        return Err("the sandbox uses bubblewrap, which only runs on Linux".into());
+        return Err(
+            "the sandbox uses bubblewrap (Linux) or Seatbelt (macOS); none on this system".into(),
+        );
     }
     let bwrap = ["/usr/bin/bwrap", "/usr/local/bin/bwrap", "/bin/bwrap"]
         .iter()
@@ -435,6 +593,31 @@ fn probe() -> Result<PathBuf, String> {
     } else {
         Err(format!(
             "bwrap does not work here (user namespaces?): {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    }
+}
+
+fn probe_seatbelt() -> Result<PathBuf, String> {
+    let exe = PathBuf::from("/usr/bin/sandbox-exec");
+    if !exe.is_file() {
+        return Err("sandbox-exec (Seatbelt) is not on this Mac".into());
+    }
+    // the profile it will run, in miniature: fails when this process is itself sandboxed (Seatbelt
+    // does not nest) or the system refuses profiles
+    let out = Command::new(&exe)
+        .args([
+            "-p",
+            "(version 1)(allow default)(deny network-outbound)(deny file-write*)",
+            "/usr/bin/true",
+        ])
+        .output()
+        .map_err(|e| format!("sandbox-exec could not start: {e}"))?;
+    if out.status.success() {
+        Ok(exe)
+    } else {
+        Err(format!(
+            "sandbox-exec does not work here (is the IDE itself sandboxed?): {}",
             String::from_utf8_lossy(&out.stderr).trim()
         ))
     }
@@ -469,6 +652,16 @@ pub fn hint(output: &str) -> Option<&'static str> {
              `unsandboxed: true` — the human approves it.",
         );
     }
+    // Seatbelt denies instead of mounting away: one error for a write, a hidden file and a connection
+    if cfg!(target_os = "macos") && o.contains("operation not permitted") {
+        return Some(
+            "[sandbox] on macOS the sandbox answers «Operation not permitted» when a command writes outside \
+             the project (or into .git/hooks, .git/config, .dxtutor), the temporary folders and the toolchain \
+             caches, reads a hidden credential (~/.ssh, ~/.aws, the keychain…) or opens a connection beyond \
+             this machine's loopback. Stay inside those, ask the human to change .dxtutor/sandbox.json, or run \
+             this one command with `unsandboxed: true` — the human approves it.",
+        );
+    }
     None
 }
 
@@ -476,8 +669,20 @@ pub fn hint(output: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
 
+    /// A folder the sandbox does not make writable. Under Seatbelt the temporary folders are the
+    /// person's and stay writable, so the fake HOME lives in the build's `target/` there.
+    fn outside_tmp() -> tempfile::TempDir {
+        if cfg!(target_os = "macos") {
+            let t = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/sandbox-tests");
+            std::fs::create_dir_all(&t).unwrap();
+            tempfile::tempdir_in(t).unwrap()
+        } else {
+            tempfile::tempdir().unwrap()
+        }
+    }
+
     fn fake_home() -> tempfile::TempDir {
-        let h = tempfile::tempdir().unwrap();
+        let h = outside_tmp();
         for d in [".ssh", ".kube", ".cache", ".cargo/registry", ".config/gh"] {
             std::fs::create_dir_all(h.path().join(d)).unwrap();
         }
@@ -537,6 +742,94 @@ mod tests {
             },
         );
         assert!(!on.args().iter().any(|a| a == "--unshare-net"));
+    }
+
+    #[test]
+    fn the_program_picks_the_backend() {
+        assert_eq!(
+            Backend::of(Path::new("/usr/bin/bwrap")),
+            Backend::Bubblewrap
+        );
+        assert_eq!(
+            Backend::of(Path::new("/usr/bin/sandbox-exec")),
+            Backend::Seatbelt
+        );
+    }
+
+    /// The same rules, as a Seatbelt profile (pure: checked on every system).
+    #[test]
+    fn the_seatbelt_profile_confines_writes_hides_credentials_and_cuts_the_network() {
+        let home = fake_home();
+        std::fs::create_dir_all(home.path().join("Library/Keychains")).unwrap();
+        std::fs::create_dir_all(home.path().join("Library/Caches")).unwrap();
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join(".dxtutor/memory")).unwrap();
+        let s = OsSandbox::for_project(
+            Path::new("/usr/bin/sandbox-exec"),
+            root.path(),
+            Some(home.path()),
+            None,
+            &SandboxConfig::default(),
+        );
+        assert_eq!(s.backend, Backend::Seatbelt);
+        let p = s.seatbelt_profile();
+        let r = real(&s.root);
+        let h = real(home.path());
+        let at = |needle: &str| {
+            p.find(needle)
+                .unwrap_or_else(|| panic!("{needle} not in:\n{p}"))
+        };
+        assert!(
+            p.starts_with("(version 1)\n(allow default)\n(deny file-write*)\n"),
+            "{p}"
+        );
+        // the order is the meaning: a later rule wins
+        let w = at(&format!("(allow file-write* (subpath \"{r}\")"));
+        let ro = at(&format!("(deny file-write* (subpath \"{r}/.dxtutor\")"));
+        let rw = at(&format!(
+            "(allow file-write* (subpath \"{r}/.dxtutor/memory\"))"
+        ));
+        assert!(w < ro && ro < rw, "{p}");
+        assert!(p.contains(&format!("(subpath \"{h}/.cache\")")), "{p}");
+        assert!(
+            p.contains(&format!("(subpath \"{h}/Library/Caches\")")),
+            "{p}"
+        );
+        if cfg!(target_os = "macos") {
+            assert!(p.contains("(subpath \"/private/tmp\")"), "{p}");
+        }
+        let hidden = at("(deny file-read* file-write* (subpath");
+        assert!(hidden > rw, "{p}");
+        for d in [".ssh", ".kube", ".config/gh", "Library/Keychains"] {
+            assert!(
+                p[hidden..].contains(&format!("(subpath \"{h}/{d}\")")),
+                "{d}: {p}"
+            );
+        }
+        assert!(p.contains(&format!("(literal \"{h}/.netrc\")")), "{p}");
+        assert!(
+            p.contains("(global-name \"com.apple.SecurityServer\")"),
+            "{p}"
+        );
+        assert!(
+            p.ends_with(
+                "(deny network-outbound)\n(allow network-outbound (remote ip \"localhost:*\"))\n"
+            ),
+            "{p}"
+        );
+        let on = OsSandbox::for_project(
+            Path::new("/usr/bin/sandbox-exec"),
+            root.path(),
+            Some(home.path()),
+            None,
+            &SandboxConfig {
+                network: Some("on".into()),
+                ..Default::default()
+            },
+        );
+        assert!(!on.seatbelt_profile().contains("network-outbound"));
+        // a path with a quote stays one SBPL string
+        assert_eq!(sbpl_str(r#"/a "b"\c"#), r#""/a \"b\"\\c""#);
     }
 
     #[test]
@@ -666,9 +959,10 @@ mod tests {
         });
         let script = format!(
             r#"
-import socket
+import os, socket
+PORT = int(os.environ["HTTP_PROXY"].rsplit(":", 1)[1])
 def ask(req):
-    s = socket.create_connection(("127.0.0.1", 3128), 5); s.sendall(req.encode()); d = b""
+    s = socket.create_connection(("127.0.0.1", PORT), 5); s.sendall(req.encode()); d = b""
     while True:
         c = s.recv(4096)
         if not c: break
@@ -750,5 +1044,15 @@ except OSError:
             !run("python3 -c \"import socket; socket.create_connection(('1.1.1.1', 53), 3)\"").0
         );
         assert!(run("python3 -c \"import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print('lo')\"").0, "loopback works");
+        if s.backend == Backend::Seatbelt {
+            // the keychain is closed and the hidden folder cannot even be listed
+            let k = run("security list-keychains 2>&1").1;
+            assert!(!k.contains(".keychain"), "the keychain is reachable: {k}");
+            assert!(!run(&format!("ls {}/.ssh", home.path().display())).0);
+            // the person's temporary folder is writable (compilers need it), the project's rules are not
+            assert!(
+                run("echo x > \"$TMPDIR/dxtutor-sb-probe\" && rm \"$TMPDIR/dxtutor-sb-probe\"").0
+            );
+        }
     }
 }
