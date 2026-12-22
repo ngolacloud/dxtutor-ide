@@ -387,6 +387,11 @@ impl Host for RunHost {
     }
 
     fn write_text_file(&self, _session: &str, path: &str, content: &str) -> Result<(), String> {
+        // the edit calls open now write through here, reviewed: none of them is «an edit nobody was asked about»
+        {
+            let open: Vec<String> = self.edit_calls.lock().unwrap().keys().cloned().collect();
+            self.asked.lock().unwrap().extend(open);
+        }
         let why = self.prose.lock().unwrap().why();
         let rel = self.rel(path);
         self.writes.write(
@@ -1614,6 +1619,69 @@ for line in sys.stdin:
         assert!(
             seen.iter()
                 .any(|v| v["code"] == "edit_unreviewed" && v["path"] == "greet.txt"),
+            "{seen:?}"
+        );
+        assert_eq!(echoed, "and now?");
+    }
+
+    /// An agent that announces an `edit` and writes it THROUGH the client (`fs/write_text_file`, reviewed), as the
+    /// self-test's fake does: the end of the call must not review it a second time (the self-test found it).
+    const FS_WRITER: &str = r#"
+import json, sys
+def send(m):
+    sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+nid = [1000]
+def call(method, params):
+    nid[0] += 1
+    send({"jsonrpc": "2.0", "id": nid[0], "method": method, "params": params})
+    while True:
+        m = json.loads(sys.stdin.readline())
+        if m.get("id") == nid[0] and "method" not in m:
+            return m
+up = lambda u: send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": u}})
+turn = 0
+for line in sys.stdin:
+    m = json.loads(line)
+    meth, p = m.get("method"), m.get("params", {})
+    if meth == "initialize":
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1}})
+    elif meth == "session/new":
+        cwd = p["cwd"]
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": "s1"}})
+    elif meth == "session/prompt":
+        turn += 1
+        if turn > 1:
+            up({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": p["prompt"][0]["text"]}})
+        else:
+            up({"sessionUpdate": "tool_call", "toolCallId": "w1", "kind": "edit", "title": "Write greet.txt", "status": "pending"})
+            call("fs/write_text_file", {"sessionId": "s1", "path": cwd + "/greet.txt", "content": "hello\nthere\nworld\n"})
+            up({"sessionUpdate": "tool_call_update", "toolCallId": "w1", "status": "completed"})
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"stopReason": "end_turn"}})
+"#;
+
+    #[test]
+    fn a_write_through_the_client_inside_an_edit_call_is_reviewed_once() {
+        if Command::new("python3").arg("-V").output().is_err()
+            || Command::new("git").arg("--version").output().is_err()
+        {
+            return;
+        }
+        let (dir, seen, rows, echoed) =
+            writes_itself(FS_WRITER, "quer mudar", true, false, |_| true);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("greet.txt")).unwrap(),
+            "hello\nthere\nworld\n"
+        );
+        let reviews = seen
+            .iter()
+            .filter(|v| v["kind"] == "hunk" && v["event"]["kind"] == "hunk_review")
+            .count();
+        assert_eq!((reviews, rows.len()), (1, 1), "{rows:?}");
+        assert!(
+            !seen.iter().any(|v| matches!(
+                v["code"].as_str(),
+                Some("shell_reviewed" | "edit_unreviewed")
+            )),
             "{seen:?}"
         );
         assert_eq!(echoed, "and now?");

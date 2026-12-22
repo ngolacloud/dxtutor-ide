@@ -557,12 +557,16 @@ impl Prose {
     }
 }
 
+/// The number of the next reviewed call, for the whole process: the editor's review finds a block by its id
+/// (`<call>:<n>`), and two runs that both started at `acp-1` sent a decision to the older one (the self-test's
+/// `acpShell` after `acpEngine` found it, 2026-12-22).
+static NEXT_CALL: AtomicU64 = AtomicU64::new(0);
+
 /// The files side of an ACP host: reads inside the session's folder, writes reviewed as hunks.
 pub struct EditorWrites {
     root: PathBuf,
     files: Arc<FileState>,
     tracker: Mutex<HunkTracker>,
-    seq: AtomicU64,
 }
 
 impl EditorWrites {
@@ -572,7 +576,6 @@ impl EditorWrites {
             root: root.to_path_buf(),
             tracker: Mutex::new(HunkTracker::new(root, files.clone())),
             files,
-            seq: AtomicU64::new(0),
         }
     }
 
@@ -621,7 +624,7 @@ impl EditorWrites {
         if old.as_deref() == Some(content) {
             return Ok(());
         }
-        let call = format!("acp-{}", self.seq.fetch_add(1, Ordering::Relaxed) + 1);
+        let call = format!("acp-{}", NEXT_CALL.fetch_add(1, Ordering::Relaxed) + 1);
         let plan =
             self.tracker
                 .lock()
@@ -824,7 +827,7 @@ impl EditorWrites {
         if original.as_deref() == Some(expected.as_str()) {
             return Ok(EditReview::Unchanged);
         }
-        let call = format!("acp-{}", self.seq.fetch_add(1, Ordering::Relaxed) + 1);
+        let call = format!("acp-{}", NEXT_CALL.fetch_add(1, Ordering::Relaxed) + 1);
         let plan = self.tracker.lock().unwrap().propose(
             &call,
             &abs,
@@ -1179,6 +1182,23 @@ mod tests {
         assert!(w
             .review_edit(&missing, &mut |_| {}, &mut |c, h| accept(c, h))
             .is_err());
+    }
+
+    #[test]
+    fn two_hosts_never_name_a_reviewed_call_alike() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut calls = vec![];
+        for d in [&a, &b] {
+            let root = d.path().canonicalize().unwrap();
+            let w = EditorWrites::new(&root);
+            let f = root.join("x.txt").display().to_string();
+            let _ = w.write(&f, "x\n", &mut |_| {}, &mut |call, _| {
+                calls.push(call.to_string());
+                Decision::Deny(DeniedBy::Human, "no".into())
+            });
+        }
+        assert_eq!(calls.len(), 2);
+        assert_ne!(calls[0], calls[1]);
     }
 
     #[test]
