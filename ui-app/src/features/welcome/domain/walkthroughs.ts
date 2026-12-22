@@ -6,7 +6,7 @@
    PURE: no DOM, no window. */
 
 export type StepAction =
-  | "themes" | "settings" | "openFolder" | "explorer" | "palette"
+  | "themes" | "settings" | "settingsModels" | "settingsCodev" | "openFolder" | "explorer" | "palette"
   | "studio" | "team" | "board" | "run" | "deploy" | "infra"
   | "codev" | "manager" | "codevRun"
   | "project" | "projectBacklog"
@@ -22,7 +22,7 @@ export const WALKTHROUGHS: Walkthrough[] = [
     { id: "theme", action: "themes" },
     { id: "lang", action: "settings" },
     { id: "folder", action: "openFolder", desktop: true, browser: "explorer" },
-    { id: "model", action: "settings" },
+    { id: "model", action: "settingsModels" },
     { id: "palette", action: "palette" },
   ] },
   { id: "build", icon: "cube", steps: [
@@ -35,7 +35,7 @@ export const WALKTHROUGHS: Walkthrough[] = [
   ] },
   { id: "codev", icon: "sparkle", steps: [
     { id: "ask", action: "codev" },
-    { id: "mode", action: "settings" },
+    { id: "mode", action: "settingsCodev" },
     { id: "run", action: "codevRun" },
     { id: "manager", action: "manager" },
   ] },
