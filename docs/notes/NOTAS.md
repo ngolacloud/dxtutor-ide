@@ -6,7 +6,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 22 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 23 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
@@ -54,18 +54,19 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Mapa de agentes](#mapa-de-agentes) | chat do Co-Dev › barra do compositor › chip «● N agentes» |
 | [Vários Co-Devs ao mesmo tempo (a faixa «Co-Devs»)](#varios-co-devs-ao-mesmo-tempo-a-faixa-co-devs) | Project › painel da issue › «Work on it with Co-Dev» · chat do Co-Dev › faixa «Co-Devs» por cima da conversa · mapa de agentes › detalhe de uma sessão › «Ver no chat» |
 | [Uma worktree por Co-Dev e os ficheiros reservados](#uma-worktree-por-co-dev-e-os-ficheiros-reservados) | Project › painel da issue › «Work on it with Co-Dev» (com outro Co-Dev aberto) · chat do Co-Dev › faixa «Co-Devs» › ☰ «Ficheiros», ✓ «Commit», ⌫ «Limpar» · chat do Co-Dev › barra da revisão de hunks (o ramo, «Ver no editor») |
-| [Usar o gateway de IA da organização](#usar-o-gateway-de-ia-da-organizacao) | Definições › «Gateway de IA da organização» e o cartão «Gateway» dos modelos e provedores · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas) |
+| [Definições](#definicoes) | roda dentada da barra de actividade · Ctrl+, · menu Help › Keyboard Shortcuts (abre nos Atalhos) |
+| [Usar o gateway de IA da organização](#usar-o-gateway-de-ia-da-organizacao) | Definições › Modelos › «Gateway de IA da organização» e o cartão «Gateway» · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas) |
 | [Análise de integridade das skills, comandos, hooks e MCP do projecto](#analise-de-integridade-das-skills-comandos-hooks-e-mcp-do-projecto) | separador «Co-Dev run» › «MCP and hooks» › «Análise de integridade» · chat do Co-Dev › «/comandos» (diz o que está retido e o que tem achados) |
 | [Servidores MCP remotos: entrar com OAuth e rever ferramentas que mudaram](#servidores-mcp-remotos-entrar-com-oauth-e-rever-ferramentas-que-mudaram) | separador «Co-Dev run» › «MCP and hooks» (as linhas de cada servidor remoto ou com ferramentas à espera) · chat do Co-Dev › «/comandos» (diz quais precisam de atenção) |
 | [Instalar plugins (skills, comandos e agentes de outros)](#instalar-plugins-skills-comandos-e-agentes-de-outros) | Co-Dev › separador «Co-Dev run» › Plugins |
 | [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura» |
 | [Comentar linhas de um diff para o Co-Dev](#comentar-linhas-de-um-diff-para-o-co-dev) | painel «Diferenças do turno» ao lado do editor (o «Ver diferenças» do fim de um turno) › passar o ponteiro numa linha · separador de diferenças do editor (HEAD ↔ área de trabalho, ou uma proposta) › passar o ponteiro numa linha |
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
-| [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
-| [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes da tua conta (experimental) › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
-| [Quem faz cada papel: o Coder e o Planner num agente da tua conta](#quem-faz-cada-papel-o-coder-e-o-planner-num-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel |
-| [Uma issue do Project no agente da tua conta](#uma-issue-do-project-no-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Issues |
-| [O revisor independente no agente da tua conta](#o-revisor-independente-no-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Revisor |
+| [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
+| [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
+| [Quem faz cada papel: o Coder e o Planner num agente da tua conta](#quem-faz-cada-papel-o-coder-e-o-planner-num-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel |
+| [Uma issue do Project no agente da tua conta](#uma-issue-do-project-no-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel › Issues |
+| [O revisor independente no agente da tua conta](#o-revisor-independente-no-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel › Revisor |
 
 ### Especificar antes do código (/spec)
 
@@ -389,9 +390,36 @@ Quando já há um Co-Dev aberto, a issue seguinte trabalha numa worktree git pr�
 
 <sub>Cobre: `codev:codevs-files`, `codev:codevs-commit`, `codev:codevs-cleanup`</sub>
 
+### Definições
+
+**Onde:** roda dentada da barra de actividade · Ctrl+, · menu Help › Keyboard Shortcuts (abre nos Atalhos)
+
+Uma categoria de cada vez: Geral (língua e tema), Modelos (os serviços que respondem, as chaves e o gateway da organização), Co-Dev (autonomia, pasta dos projectos e papéis), Agentes (só na app desktop) e Atalhos (com pesquisa).
+
+**Como usar**
+
+1. Escolhe a categoria à esquerda; num editor estreito, as categorias passam para cima.
+2. Em Modelos, liga o fornecedor, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».
+3. O endereço do servidor de cada fornecedor está recolhido: só se muda para usar um proxy ou um servidor teu.
+4. Em Co-Dev, «O que cada modo decide sozinho» abre a tabela completa da autonomia.
+
+**Fluxo (por dentro)**
+
+1. `openSettings(categoria)` abre na categoria pedida: um erro de chave na conversa e os passos das boas-vindas levam logo à certa. A categoria aberta mantém-se quando a página se redesenha.
+
+**Dicas**
+
+- A etiqueta de cada fornecedor diz o estado (pronto, falta a chave, parado) e, por baixo, só aparece o que falta fazer.
+
+**Limites**
+
+- O «Fornecedor de cada papel» serve para a cor e a estimativa de uso; ainda não escolhe o modelo que responde.
+
+<sub>Cobre: `codev:set-cat`, `codev:set-find`</sub>
+
 ### Usar o gateway de IA da organização
 
-**Onde:** Definições › «Gateway de IA da organização» e o cartão «Gateway» dos modelos e provedores · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas)
+**Onde:** Definições › Modelos › «Gateway de IA da organização» e o cartão «Gateway» · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas)
 
 As chamadas aos modelos podem passar pelo gateway da organização, que trata da identidade, do orçamento, da máscara de dados, dos guardrails e da auditoria. O Co-Dev fala com ele como com um fornecedor: um URL, uma chave do gateway e uma rota no lugar do modelo. Quando a organização ou o projecto exige o gateway, os outros fornecedores ficam bloqueados (o Ollama desta máquina continua, salvo se a política o proibir) e as Definições dizem quem o exige.
 
@@ -597,7 +625,7 @@ Um ficheiro ou uma pasta largados no compositor viram um chip de menção: o Co-
 
 ### O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas
 
-**Onde:** chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão»
+**Onde:** chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão»
 
 Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido de código cria a pasta do projecto na tua pasta dos projectos (com os ficheiros que o editor já tinha e o primeiro commit), abre-a e a mesma conversa continua no agente, com as ferramentas (editar, correr comandos e testes). Uma pergunta solta é respondida sem criar nada. Quando o Co-Dev responde sem ferramentas (no browser, com o Co-Dev antigo ligado, um fornecedor sem agente ou um modelo que não chama ferramentas), diz porquê uma vez por conversa, com o botão que o resolve.
 
@@ -605,7 +633,7 @@ Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, u
 
 1. Sem pasta aberta, escreve o que queres construir. O cartão diz a pasta que foi criada; o explorador mostra-a e o Co-Dev continua lá.
 2. Na primeira vez, o diálogo do sistema pergunta se o Co-Dev pode criar projectos na pasta dos projectos (por omissão ~/Projects): só essa pasta fica autorizada.
-3. Para outra pasta dos projectos: Definições › Pasta dos projectos do Co-Dev › «Mudar…».
+3. Para outra pasta dos projectos: Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…».
 4. Se o cartão disser que o Co-Dev responde sem ferramentas, carrega no botão dele: escolher um modelo com ferramentas, ligar o agente, ou abrir uma pasta.
 5. O «/project» sem backlog diz que primeiro é o «/backlog»: «Escrever /backlog» põe-no no compositor para acrescentares o contexto.
 6. Com uma pasta aberta, pede «cria um projecto novo para…»: o Co-Dev cria-o vazio na pasta dos projectos, abre-o e continua lá. A conversa anterior fica com a pasta anterior (reabre-a e usa «/retomar»).
@@ -631,7 +659,7 @@ Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, u
 
 ### O Co-Dev num agente da tua conta (experimental)
 
-**Onde:** Definições › Agentes da tua conta (experimental) › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado
+**Onde:** Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado
 
 Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalado que fala o Agent Client Protocol (Claude Code, Gemini CLI, Codex…), com a tua conta, sem chave de API no dxtutor. A conversa é a mesma: o texto e as ferramentas do agente aparecem no chat, cada ficheiro que ele escreve chega ao editor como blocos (só o que aceitas vai para o disco), e os pedidos de permissão são os botões «Permitir» / «Recusar». O uso conta no teu plano, não como custo do dxtutor.
 
@@ -664,7 +692,7 @@ Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalad
 
 ### Quem faz cada papel: o Coder e o Planner num agente da tua conta
 
-**Onde:** Definições › Agentes da tua conta (experimental) › Quem faz cada papel
+**Onde:** Definições › Agentes › Quem faz cada papel
 
 Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cada papel do Co-Dev: o Coder (as conversas) e o Planner (o /plano e o modo Plano). Assim podes planear com um agente da tua conta e escrever com o modelo com chave, ou o contrário, ou deixar os dois no mesmo agente.
 
@@ -689,13 +717,13 @@ Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cad
 
 - Vale para as conversas novas: um /plano numa conversa já aberta fica no motor dela.
 - O /backlog, o /project, o /debug, o /pricing e as revisões que a autonomia pede ficam no modelo com chave de API (as issues e o revisor têm papéis seus, abaixo).
-- O «Routing by role» mais abaixo nas Definições ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.
+- O «Fornecedor de cada papel», em Definições › Co-Dev, ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.
 
 <sub>Cobre: `codev:engine-role-code`, `codev:engine-role-plan`</sub>
 
 ### Uma issue do Project no agente da tua conta
 
-**Onde:** Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Issues
+**Onde:** Definições › Agentes › Quem faz cada papel › Issues
 
 Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente), na própria pasta ou na worktree da issue. A conversa recebe o pedido que o IDE monta da issue; cada bloco que aceitas no editor fica ligado à issue, como com o modelo com chave, e entra nas alterações dela. Por omissão as issues ficam no modelo com chave.
 
@@ -728,7 +756,7 @@ Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente),
 
 ### O revisor independente no agente da tua conta
 
-**Onde:** Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Revisor
+**Onde:** Definições › Agentes › Quem faz cada papel › Revisor
 
 Escolhe o agente da tua conta que faz a revisão independente antes de integrar («Pedir revisão» no painel «Rever e integrar»), em vez do modelo com chave. A revisão é a mesma: as verificações obrigatórias correm primeiro, o agente recebe o mesmo pedido e responde critério a critério, com evidência; a evidência é verificada contra o candidato antes de ficar.
 
@@ -3729,7 +3757,7 @@ Corre o Claude Code, o Codex CLI, o Gemini CLI, o Aider ou o OpenCode num termin
 | [Parar um agente e limpar a worktree](#parar-um-agente-e-limpar-a-worktree) | faixa «Agentes» › ■ (parar), ✕ (tirar da lista), Limpar |
 | [Lançar um agente pelo editor (ACP)](#lancar-um-agente-pelo-editor-acp) | faixa «Agentes» › + Agente › Pelo editor (ACP) · paleta › Agents: Lançar um Agente… › Pelo editor (ACP) |
 | [Entrar na tua conta de um agente ACP](#entrar-na-tua-conta-de-um-agente-acp) | separador do agente ACP › Entrar no <agente>…, Tentar outra vez |
-| [Configurar os agentes (instalar, entrar, testar, modelo)](#configurar-os-agentes-instalar-entrar-testar-modelo) | Definições › Configurar os agentes |
+| [Configurar os agentes (instalar, entrar, testar, modelo)](#configurar-os-agentes-instalar-entrar-testar-modelo) | Definições › Agentes |
 
 ### Lançar um agente
 
@@ -3865,13 +3893,13 @@ Quando o agente diz que precisas de entrar na tua conta (ao abrir ou a meio da c
 
 ### Configurar os agentes (instalar, entrar, testar, modelo)
 
-**Onde:** Definições › Configurar os agentes
+**Onde:** Definições › Agentes
 
 Mostra cada agente que o dxtutor sabe usar pelo Agent Client Protocol (Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, Copilot, Qwen Code, Mistral Vibe e goose) e em que estado está: não instalado, sem o adaptador, instalado, precisa de entrar, pronto ou não respondeu. Daqui instalas, entras na conta, testas a ligação e escolhes o modelo.
 
 **Como usar**
 
-1. Abre a pasta do projecto e depois as Definições.
+1. Abre a pasta do projecto e depois as Definições, na categoria Agentes.
 2. Num agente por instalar, lê o comando do fabricante e carrega em «Instalar o …». Confirma no diálogo; a instalação corre num terminal à vista.
 3. Se o estado for «precisa de entrar», carrega em «Entrar…» e entra no programa do fabricante, no terminal.
 4. Carrega em «Testar a ligação». Se correr bem, o estado passa a «pronto» e aparecem os modelos que o agente oferece.

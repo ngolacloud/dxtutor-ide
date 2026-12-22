@@ -1,7 +1,7 @@
 /* feature agents: a faixa «Agentes» por cima da conversa do Co-Dev e o terminal de cada agente (prefixo agx-) */
 .ag-agents{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 13px;border-bottom:1px solid var(--border);background:var(--bg-panel)}
-.agx-h{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--fg-muted);margin-right:2px}
-.agx-card{display:inline-flex;align-items:center;max-width:100%;min-width:0;border:1px solid var(--border-strong);border-radius:9px;background:var(--bg-elevated);font-size:11.5px}
+.agx-h{font-size:var(--fs-md);color:var(--fg-muted);margin-right:2px}
+.agx-card{display:inline-flex;align-items:center;max-width:100%;min-width:0;border:1px solid var(--border-strong);border-radius:var(--r-card);background:var(--bg-elevated);font-size:var(--fs-md)}
 .agx-card.st-failed{border-color:rgba(241,112,122,.45)}
 .agx-card.st-kept{border-style:dashed;color:var(--fg-muted)}
 .agx-pick{display:inline-flex;align-items:center;gap:6px;min-width:0;padding:4px 4px 4px 9px;color:var(--fg);text-align:left}
@@ -13,65 +13,65 @@
 .agx-l{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:26ch}
 .agx-m{color:var(--fg-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .agx-x{color:var(--fg-muted);padding:2px 7px 2px 3px}.agx-x:hover{color:var(--fg)}
-.agx-clean{color:var(--accent);padding:2px 8px 2px 4px;font-size:11px}.agx-clean:hover{text-decoration:underline}
-.agx-add{font-size:11.5px;color:var(--fg-muted);padding:3px 8px;border:1px dashed var(--border-strong);border-radius:9px}
+.agx-clean{color:var(--accent);padding:2px 8px 2px 4px;font-size:var(--fs-sm)}.agx-clean:hover{text-decoration:underline}
+.agx-add{font-size:var(--fs-md);color:var(--fg-muted);padding:3px 8px;border:1px solid var(--border-strong);border-radius:var(--r-ctl)}
 .agx-add:hover{color:var(--fg);border-color:var(--accent)}
 .agx-view{display:flex;flex-direction:column;height:100%;min-height:0;background:var(--bg-panel)}
-.agx-warn{flex:none;padding:4px 12px;font-size:11px;color:var(--fg-muted);border-bottom:1px solid var(--border)}
+.agx-warn{flex:none;padding:4px 12px;font-size:var(--fs-sm);color:var(--fg-muted);border-bottom:1px solid var(--border)}
 /* overflow: o xterm ainda largo (antes do ajuste) punha barras de deslocamento no #ebody, o ajuste tirava-as, e o
    terminal media-se em ciclo entre as duas larguras */
 .agx-term{flex:1;min-height:0;position:relative;overflow:hidden;padding:4px 0 0 10px}
 
 /* W4: a conversa com um agente pelo Agent Client Protocol (o separador `xacp`) */
-.acp-view{display:flex;flex-direction:column;height:100%;min-height:0;font-size:13px}
+.acp-view{display:flex;flex-direction:column;height:100%;min-height:0;font-size:var(--fs-base)}
 .acp-head{padding:8px 12px 4px;display:flex;gap:8px;align-items:baseline;overflow:hidden}
-.acp-head code{font-size:11px;color:var(--fg-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.acp-warn{margin:0 12px 6px;padding:6px 8px;border-left:3px solid var(--yellow);background:var(--bg-side);color:var(--fg-dim);font-size:12px}
-.acp-auth{margin:6px 12px;padding:8px 10px;border-left:3px solid var(--accent);background:var(--bg-side);font-size:12px;display:flex;flex-direction:column;gap:6px}
+.acp-head code{font-size:var(--fs-sm);color:var(--fg-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acp-warn{margin:0 12px 6px;padding:6px 8px;border-left:3px solid var(--yellow);background:var(--bg-side);color:var(--fg-dim);font-size:var(--fs-md)}
+.acp-auth{margin:6px 12px;padding:8px 10px;border-left:3px solid var(--accent);background:var(--bg-side);font-size:var(--fs-md);display:flex;flex-direction:column;gap:6px}
 .acp-auth-m{color:var(--fg-dim)}
 .acp-auth-bar{display:flex;gap:8px}
 .acp-log{flex:1;min-height:0;overflow:auto;padding:4px 12px}
 .acp-e{margin:6px 0;line-height:1.45}
 .acp-txt{white-space:pre-wrap;word-break:break-word}
-.acp-you{padding:6px 8px;border-radius:6px;background:var(--bg-side)}
-.acp-who{font-size:11px;color:var(--fg-dim)}
+.acp-you{padding:6px 8px;border-radius:var(--r-ctl);background:var(--bg-side)}
+.acp-who{font-size:var(--fs-sm);color:var(--fg-dim)}
 .acp-thought{color:var(--fg-dim);font-style:italic}
-.acp-tool,.acp-pi{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--fg-dim)}
-.acp-tk{font-family:var(--font-mono);font-size:11px}
+.acp-tool,.acp-pi{display:flex;gap:6px;align-items:center;font-size:var(--fs-md);color:var(--fg-dim)}
+.acp-tk{font-family:var(--font-mono);font-size:var(--fs-sm)}
 .acp-dot{width:7px;height:7px;border-radius:50%;background:var(--fg-dim);flex:none}
 .acp-e.st-in_progress .acp-dot,.acp-pi.st-in_progress .acp-dot{background:var(--accent)}
 .acp-e.st-completed .acp-dot,.acp-pi.st-completed .acp-dot{background:var(--green)}
 .acp-e.st-failed .acp-dot{background:var(--red)}
-.acp-note{font-size:12px;color:var(--fg-dim)}
+.acp-note{font-size:var(--fs-md);color:var(--fg-dim)}
 .acp-note.err{color:var(--red)}
 .acp-empty{padding:16px 12px;color:var(--fg-dim)}
 .acp-compose{border-top:1px solid var(--border);padding:8px 12px;display:flex;flex-direction:column;gap:6px}
 .acp-in{width:100%;resize:vertical;font:inherit}
 .acp-bar{display:flex;gap:6px;align-items:center;justify-content:flex-end}
-.acp-busy{margin-right:auto;font-size:12px;color:var(--fg-dim)}
+.acp-busy{margin-right:auto;font-size:var(--fs-md);color:var(--fg-dim)}
 
 /* ADR-0010 C1: os agentes ACP nas Definições (`.agx-cfg-host`) */
-.agx-cfg{border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated);overflow:hidden}
-.agx-row{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-bottom:1px solid var(--seam);font-size:12.5px}
+.agx-cfg{border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg-elevated);overflow:hidden}
+.agx-row{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-bottom:1px solid var(--seam);font-size:var(--fs-base)}
 .agx-row:last-child{border-bottom:0}
 .agx-top,.agx-inst,.agx-opts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .agx-top .sp{flex:1}
-.agx-row code{font-family:var(--font-mono);font-size:11.5px;color:var(--fg-dim);overflow-wrap:anywhere}
-.agx-inst code{flex:1 1 220px;padding:4px 8px;border-radius:6px;background:var(--bg-input);user-select:text}
-.agx-meta,.agx-note,.agx-need{font-size:11.5px;color:var(--fg-muted);line-height:1.45}
+.agx-row code{font-family:var(--font-mono);font-size:var(--fs-md);color:var(--fg-dim);overflow-wrap:anywhere}
+.agx-inst code{flex:1 1 220px;padding:4px 8px;border-radius:var(--r-ctl);background:var(--bg-input);user-select:text}
+.agx-meta,.agx-note,.agx-need{font-size:var(--fs-md);color:var(--fg-muted);line-height:1.45}
 .agx-need{margin:0 0 8px}
 .agx-meta a{color:var(--accent-hover)}
-.agx-said{font-size:12px;color:var(--fg-dim);overflow-wrap:anywhere}.agx-said.err{color:var(--red)}
+.agx-said{font-size:var(--fs-md);color:var(--fg-dim);overflow-wrap:anywhere}.agx-said.err{color:var(--red)}
 .agx-main{border-color:var(--accent);color:var(--fg)}
 .agx-row .mini:disabled{opacity:.5;cursor:default}
-.agx-opt{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--fg-dim)}
+.agx-opt{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-md);color:var(--fg-dim)}
 .page .agx-opt select{width:auto;max-width:260px}
-.agx-more{margin:12px 0 6px;font-size:11.5px;font-weight:600;color:var(--fg-muted)}
+.agx-more{margin:12px 0 6px;font-size:var(--fs-md);font-weight:600;color:var(--fg-muted)}
 .agx-foot{margin-top:8px}
 /* C3: acrescentar um agente da própria pessoa */
 .agx-own{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
-.agx-own label{display:flex;flex-direction:column;gap:4px;flex:1 1 140px;min-width:0;font-size:11.5px;color:var(--fg-muted)}
+.agx-own label{display:flex;flex-direction:column;gap:4px;flex:1 1 140px;min-width:0;font-size:var(--fs-md);color:var(--fg-muted)}
 .agx-own .agx-own-line{flex:3 1 260px}
-.agx-own input{width:100%;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg-input);color:var(--fg);font-size:12px}
+.agx-own input{width:100%;padding:5px 8px;border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--bg-input);color:var(--fg);font-size:var(--fs-md)}
 .agx-own input:focus-visible{border-color:var(--accent);outline:none}
-.agx-own-line input{font-family:var(--font-mono);font-size:12px}
+.agx-own-line input{font-family:var(--font-mono);font-size:var(--fs-md)}

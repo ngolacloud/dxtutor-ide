@@ -59,6 +59,8 @@ export const welcome = makeWelcome({
 const STEP: Record<StepAction, () => void> = {
   themes: () => B.pick(t("themePh"), Object.keys(THEMES).map((n) => ({ l: THEME_LABEL[n] ? tcm(THEME_LABEL[n]) : n, run: () => setTheme(n) }))),
   settings: () => openSettings(),
+  settingsModels: () => openSettings('models'),
+  settingsCodev: () => openSettings('codev'),
   openFolder: () => { void welcome.openFolder(); },
   explorer: () => goPane("explorer"),
   palette: () => B.palette(">"),

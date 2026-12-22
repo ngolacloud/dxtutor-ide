@@ -20,10 +20,12 @@ import { agentStore } from "../../app/store";
 import { services } from "../../app/services";
 import { LS } from "../../app/store/storage";
 import { GATEWAY_MESSAGES } from "./gateway-messages";
+import { PROVIDER_MESSAGES } from "./provider-messages";
 import { allowedBy, providerOrder, routesHtml, sectionHtml } from "./gateway";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(LLM_MESSAGES);
 const gtxt = translator(GATEWAY_MESSAGES);
+const ptxt = translator(PROVIDER_MESSAGES);
 
 export function installLlm(ctx: DesktopContext): void {
 const { T, R, providers, sh, escH, ansi, idle } = ctx;
@@ -271,6 +273,8 @@ async function desktopSample(input: string | SampleMsg[], o: SampleOpts = {}) {
 }
 SAMPLE = desktopSample;
 /** UI prov-key → campo da config real (camelCase). Ollama não tem chave (é local). */
+/** A variável de ambiente que também serve de chave (a mesma que o `tutor_llm` lê). */
+const KEY_ENV: Record<string, string> = { claude: "ANTHROPIC_API_KEY", codex: "OPENAI_API_KEY", gemini: "GEMINI_API_KEY", gateway: "DXTUTOR_GATEWAY_KEY" };
 const CFG_FIELD: Record<string, "anthropicKey" | "openaiKey" | "geminiKey" | "gatewayKey"> = { claude: "anthropicKey", codex: "openaiKey", gemini: "geminiKey", gateway: "gatewayKey" };
 /* a porta desktop do Co-Dev (ADR-0004, U4h5): o codev.ts consulta-a no updateAgentUI/testProv que
    publica e o app.ts no provState/VIEW.settings — antes eram reatribuídos no `window`. Corpos
@@ -285,32 +289,32 @@ updateAgentUI(_updateAgentUI) {
   if (n) n.innerHTML = `<span class="tag live">desktop</span> free-form questions go to the selected model (${providerOrder(POLICY).filter(usable).map(k => PROV[k].name).join(", ") || "none configured — add a key in Settings"}), with access to the files of ${R.root ? "<b>" + escH(R.name) + "</b>" : "this workspace"}${R.root ? " and to the terminal" : ""}.`;
 },
 async testProv(k, btn) {
-  btn.textContent = "testing…";
+  btn.textContent = ptxt("testing");
   const o = btn.parentElement!.querySelector(".pd")!;
   const P = PROV[k];
   try {
     const r = await providers.llmChat({ provider: k, endpoint: P.ep, model: P.model, messages: [{ role: "user", text: "Reply with the single word OK." }], maxTokens: 16 });
-    o.innerHTML = `<span style="color:var(--green)">✓ ${escH(P.model)}</span> answered: ${escH(r.text.slice(0, 60))}`;
-  } catch (e) { o.innerHTML = `<span style="color:var(--red)">✖</span> ${escH(String(e).slice(0, 240))}`; }
-  btn.textContent = "Test connection";
+    o.innerHTML = `<span class="set-ok">✓</span> ${escH(ptxt("answered", { model: P.model, text: r.text.slice(0, 60) }))}`;
+  } catch (e) { o.innerHTML = `<span class="set-bad">✖</span> ${escH(String(e).slice(0, 240))}`; }
+  btn.textContent = ptxt("test");
 },
 settings(t, host, _settings) {
   _settings(t, host);
-  /* A grelha dos provedores é a que tem campos de chave — NÃO a primeira .pgrid: o app.ts
-     insere a secção «Language» (também .pgrid/.pcard) antes dela, e ligar pela posição
-     deixava os campos de chave sem handler (colar a chave não gravava nada). Cada cartão
+  /* A grelha dos provedores é a que tem campos de chave, nunca uma posição na página. Cada cartão
      identifica o seu provedor pelo data-on do «Testar ligação», não pela ordem. */
   const grid = [...host.querySelectorAll(".pgrid")].find((g) => g.querySelector("input[type=password]"));
   if (grid) grid.querySelectorAll(".pcard").forEach((cd) => {
     const k = (cd.querySelector('[data-action="test-prov"]') as HTMLElement | null)?.dataset.on ?? "";
     if (!PROV[k]) return;
-    // Capacidades honestas do backend (streaming/cancel/disponível) por baixo de cada provider.
+    // o estado numa palavra; por baixo, só o que falta fazer
     const cap = PROVCAPS.find(c => c.id === STREAM_PROV[k]);
-    const pd = cd.querySelector(".pd");
-    if (pd && cap) pd.innerHTML = `<span class="tag ${cap.available ? "live" : ""}">${cap.available ? "disponível" : (PROV[k].local ? "inactivo" : "sem chave")}</span> ${[cap.streaming && "streaming", cap.cancel && "cancelável"].filter(Boolean).join(" · ")} — ${escH(cap.note)}`;
+    const free = allowedBy(POLICY, k), ready = free && (PROV[k].local ? !!cap?.available : !!(R.keys[k] || cap?.available));
+    const tag = cd.querySelector<HTMLElement>(".set-state"), pd = cd.querySelector<HTMLElement>(".pd");
+    if (tag) { tag.textContent = ptxt(!free ? "blocked" : ready ? "ready" : PROV[k].local ? "notRunning" : "needsKey"); tag.classList.toggle("live", ready); }
+    if (pd) pd.textContent = ready || !free ? "" : PROV[k].local ? ptxt("ollamaOff") : KEY_ENV[k] ? ptxt("keyEnv", { env: KEY_ENV[k] }) : "";
     const inp = cd.querySelector<HTMLInputElement>("input[type=password]");
     if (!inp || PROV[k].local) return;
-    inp.placeholder = R.keys[k] ? "guardada ✓ — escreve para substituir" : "cola a chave da API";
+    inp.placeholder = ptxt(R.keys[k] ? "keySaved" : "keyPaste");
     inp.onchange = async () => {
       const v = inp.value.trim();
       const field = CFG_FIELD[k];
@@ -319,23 +323,21 @@ settings(t, host, _settings) {
         const base: ProvidersConfig = CFG || (await providers.getConfig());
         await providers.saveConfig({ ...base, [field]: v });
         await loadKeys(); inp.value = "";
-        toast(v ? PROV[k].name + ": chave guardada" : PROV[k].name + ": chave removida");
+        toast(ptxt(v ? "stored" : "removed", { name: PROV[k].name }));
         show(cur); updateAgentUI();
-      } catch (e) { toast("Não consegui guardar a chave: " + e); }
+      } catch (e) { toast(ptxt("storeFailed", { e: String(e) })); }
     };
   });
   gatewaySection(host, grid as HTMLElement | undefined);
-  const sub = host.querySelector(".sub");
-  if (sub) sub.textContent = `App desktop ${R.info.version || ""} · as chaves vivem em ~/.config/dxtutor/providers.json (só legível por ti, 0600), ou lidas de ANTHROPIC_API_KEY, OPENAI_API_KEY e GEMINI_API_KEY. O streaming e o tool-loop lêem a mesma config.`;
 },
 };
-/** A secção do gateway nas Definições (antes da grelha dos fornecedores): o aviso da política, o URL e a API
+/** A secção do gateway nas Definições (depois da grelha dos fornecedores): o aviso da política, o URL e a API
  *  da própria pessoa (fechados quando vêm da organização ou do projecto), e as rotas. O cartão «Gateway» da
  *  grelha (só existe com um gateway) guarda a chave como os outros; o endpoint dele é o da política. */
 function gatewaySection(host: HTMLElement, grid: HTMLElement | undefined): void {
   if (!grid || !POLICY) return;
   const own = { url: CFG?.gatewayUrl || "", api: CFG?.gatewayApi || "anthropic" };
-  grid.insertAdjacentHTML("beforebegin", sectionHtml(POLICY, own, gtxt, escH));
+  grid.insertAdjacentHTML("afterend", sectionHtml(POLICY, own, gtxt, escH));
   const ep = [...grid.querySelectorAll<HTMLInputElement>('input[data-action="set-prov-ep"]')].find((i) => i.dataset.on === "gateway");
   if (ep) ep.disabled = true;
   const save = host.querySelector<HTMLButtonElement>("#gw-save");

@@ -112,10 +112,10 @@ export const AGENTS_NOTES: FeatureNotes = {
     },
     {
       title: "Configurar os agentes (instalar, entrar, testar, modelo)",
-      where: ["Definições › Configurar os agentes"],
+      where: ["Definições › Agentes"],
       what: "Mostra cada agente que o dxtutor sabe usar pelo Agent Client Protocol (Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, Copilot, Qwen Code, Mistral Vibe e goose) e em que estado está: não instalado, sem o adaptador, instalado, precisa de entrar, pronto ou não respondeu. Daqui instalas, entras na conta, testas a ligação e escolhes o modelo.",
       howTo: [
-        "Abre a pasta do projecto e depois as Definições.",
+        "Abre a pasta do projecto e depois as Definições, na categoria Agentes.",
         "Num agente por instalar, lê o comando do fabricante e carrega em «Instalar o …». Confirma no diálogo; a instalação corre num terminal à vista.",
         "Se o estado for «precisa de entrar», carrega em «Entrar…» e entra no programa do fabricante, no terminal.",
         "Carrega em «Testar a ligação». Se correr bem, o estado passa a «pronto» e aparecem os modelos que o agente oferece.",
