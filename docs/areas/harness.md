@@ -1,4 +1,4 @@
-# O harness do Co-Dev: gateway, sandbox, workspace, web, compactação, imagens, hooks, MCP, plugins, `ide`, sem janela e medição
+# O harness do Co-Dev: gateway, sandbox, workspace, web, browser, compactação, imagens, hooks, MCP, plugins, `ide`, sem janela e medição
 
 > Parte do `CLAUDE.md`, lida quando a tarefa toca esta área (`tutor_agent` (sandbox, MCP, hooks, plugins), `llm_policy`, `headless`, `ide_tool`, `evals/`). As regras e os invariantes
 > de todo o repositório continuam no `CLAUDE.md` (ADR-0009 H9.6).
@@ -36,7 +36,7 @@ chega à rede. Regras (`Policy::load`/`check`, com testes):
 
 ## A sandbox do sistema para o que o Co-Dev corre (H1, `tutor_agent::os_sandbox`)
 
-O `bash`, o `run_tests`/`lint` e os hooks do projecto correm dentro do bubblewrap (Linux), montado pelo
+O `bash`, o `run_tests`/`lint` e os hooks do projecto correm dentro do bubblewrap (Linux) ou do Seatbelt (macOS, abaixo), montado pelo
 `codev_agent::session_sandbox` para a pasta em que a sessão trabalha (a worktree, na fase 3 do Multi Co-Dev):
 - todo o disco só de leitura; graváveis: a pasta do projecto, uma `/tmp` privada, as pastas git de uma worktree e as
   caches das toolchains (`~/.cache`, `~/.cargo/registry`, `~/go/pkg`, `~/.npm`…). Dentro do projecto, `.git/hooks`,
@@ -52,7 +52,20 @@ O `bash`, o `run_tests`/`lint` e os hooks do projecto correm dentro do bubblewra
 - **Sair da sandbox** para um comando: `bash` com `unsandboxed: true` (conjunto 12) — a política pede SEMPRE ao humano
   (todos os modos, sem «permitir sempre»; em Auto sem humano é recusado). Uma falha que cheira a sandbox (rede, disco só de
   leitura) volta ao modelo com a pista (`os_sandbox::hint`).
-- Sem bubblewrap (macOS, Windows, kernel sem user namespaces) os comandos correm como antes e a sessão DIZ que não há
+- **No macOS, Seatbelt** (`os_sandbox::Backend::Seatbelt`: `sandbox-exec -p <perfil>`, o perfil SBPL de
+  `OsSandbox::seatbelt_profile`, com as mesmas regras). O que muda por não haver namespaces:
+  - o que fica fora NEGA-SE (`Operation not permitted`) em vez de se montar por cima: um `~/.ssh` escondido nem se lista;
+    a pista do `hint` diz isso ao modelo;
+  - não há `/tmp` privada: `/private/tmp` e as pastas temporárias da pessoa (`/private/var/folders/…`: o `TMPDIR` e a
+    cache dos compiladores) são graváveis; `~/Library/Caches` também;
+  - o keychain fecha-se (`~/Library/Keychains` e os serviços `securityd`, por `mach-lookup`; o TLS continua a funcionar);
+    a pasta do IDE (`~/Library/Application Support/ao.ngolacloud.dxtutor-ide`, o `keys.json`) também se esconde;
+  - «rede desligada» deixa o loopback DESTA máquina (o servidor de um teste funciona, mas também qualquer serviço local);
+    o DNS (socket do mDNSResponder) e o resto negam-se. Na lista de domínios (H1b) a ponte escuta uma porta livre do
+    loopback e só alcança o socket do proxy;
+  - sem PID próprio: o que um comando deixa a correr não morre com o IDE;
+  - o Seatbelt não se encaixa: um IDE que já corre numa sandbox fica sem ela, e a sessão di-lo.
+- Sem sandbox (Windows, Linux sem bubblewrap ou sem user namespaces) os comandos correm como antes e a sessão DIZ que não há
   sandbox.
 - **H1b — lista de domínios** (`tutor_agent::net_proxy`): `"network": "allowlist"` + `"allowDomains": ["pypi.org",
   "*.crates.io"]` (confiado). A sessão corre FORA da sandbox um proxy HTTP/CONNECT num socket Unix (só esses domínios,
@@ -61,7 +74,7 @@ O `bash`, o `run_tests`/`lint` e os hooks do projecto correm dentro do bubblewra
   correr o comando, que recebe `HTTP(S)_PROXY`. O resto continua sem rede. O `bash` diz ao modelo os domínios recusados.
 - **Servidores MCP** correm também na sandbox (`mcp::connect_all_in`), com a mesma rede do projecto.
 - Testes: `cargo test -p tutor-agent os_sandbox net_proxy mcp::` (os testes reais — escrita, segredos, rede, a lista
-  de domínios pelo proxy e um servidor MCP — correm com o bwrap desta máquina e saltam sem ele),
+  de domínios pelo proxy e um servidor MCP — correm com o bwrap ou o `sandbox-exec` desta máquina e saltam sem eles; o perfil Seatbelt prova-se em todos os sistemas),
   `a_command_outside_the_sandbox_is_always_the_humans`, `tests/codev.agent-chat.test.ts` (H1).
 
 ## Workspace com projectos (H2, `tutor_agent::workspace`, `app/workspace-projects.ts`)
@@ -157,6 +170,49 @@ versão nova do conjunto de ferramentas: as ferramentas do cliente não mudam.
   ferramenta diferida encontrada, carregada e chamada, e o limiar de 800k aceite. Medido a 2026-12-15 com o
   `claude-opus-5-5`: os três passam, ~US$ 0,09 (a pesquisa ~US$ 0,08). Que o servidor compacta MESMO aos 800k não se
   prova aqui (seria uma conversa de 800k tokens).
+
+## O browser do agente (H8, `tutor_agent::browser`)
+
+O Co-Dev usa a app web que está a construir como uma pessoa: abre a página, lê-a, clica, escreve, carrega em teclas,
+faz scroll, volta atrás, espera por um texto, vê-a e lê a consola. A ferramenta `browser` (`{action, …}`: `open`,
+`snapshot`, `click`, `type`, `press`, `scroll`, `back`, `wait`, `screenshot`, `console`, `close`) existe nas sessões
+NOVAS da app desktop, em todos os sistemas (âmbito `browser`, gravado, como a `preview`: uma retoma mantém-na, também no
+agente sem janela, porque o browser não precisa dela; uma sessão antiga nunca a ganha).
+
+- **O motor** é um browser da família Chromium DESTA máquina (Chrome, Chromium, Edge, Brave, Chrome for Testing — ou o
+  que `DXTUTOR_BROWSER` disser; nenhum vem com o IDE e, sem nenhum, a ferramenta diz como resolver), guiado pelo
+  protocolo DevTools (`cdp.rs`). Os cliques e as teclas são eventos de entrada verdadeiros (`Input.dispatchMouseEvent`,
+  `Input.insertText`, `Input.dispatchKeyEvent`): a página vê os de uma pessoa, não um `element.click()`. Arranca na
+  primeira chamada, sem janela (`DXTUTOR_BROWSER_HEADED=1` mostra-a), e fecha com a sessão, com `close` ou ao fim de
+  15 min sem chamadas. No Unix a ligação é o `--remote-debugging-pipe` (nada escuta numa porta, e o browser sai quando o
+  dxtutor morre); no Windows a porta do DevTools em 127.0.0.1 (`DXTUTOR_BROWSER_PORT=1` força-a no Unix, para a testar).
+- **A rede é só desta máquina, e a regra é do browser** (`launch.rs`), não só das moradas que a ferramenta abre: um
+  proxy morto (`127.0.0.1:1`) para tudo o que o Chromium não exclui, que é só o loopback; nenhum nome resolvido além de
+  `localhost` (nem uma pergunta DNS sai); WebRTC só pelo proxy. Um link, um redireccionamento, um `fetch`, uma imagem ou
+  um WebSocket da página para fora falha, e o resultado di-lo («refused (not this machine)»). A ferramenta só abre
+  http/https de `localhost`/`127.0.0.1` (`local_url`, a mesma regra da `preview`, que passou a usá-la daqui).
+- **O perfil é descartável:** uma pasta nova na pasta temporária do sistema, apagada quando o browser fecha. Não tem os
+  cookies, os logins nem o histórico do browser da pessoa (as extensões estão desligadas, o porta-chaves é falso) e as
+  transferências são recusadas.
+- **A página não engana a ferramenta:** os números dos elementos (`[ref]`) e o código que os lê vivem num MUNDO ISOLADO
+  da página (`Page.createIsolatedWorld`, `page.js`); os scripts da página não os vêem nem os forjam. Uma navegação deita-os
+  fora e a ferramenta pede um `snapshot` novo. O texto da página volta como dados, nunca instruções, e o valor de um
+  campo de palavra-passe nunca aparece (`••••`).
+- **Diálogos e separadores:** um `alert` fecha-se com OK; um `confirm` ou um `prompt` são RECUSADOS (Cancel), para que a
+  página nunca receba um «sim» que a pessoa não deu. Um separador novo (`target=_blank`) fecha-se. O resultado diz uma
+  coisa e outra.
+- **A política:** as acções que mexem (`open`, `click`, `type`, `press`, `scroll`, `back`, `close`) são como a
+  `preview`: o Manual pergunta, o Assistido e o Auto correm, «permitir sempre» funciona, e nunca correm no modo plano. As
+  que só lêem o que está aberto (`snapshot`, `screenshot`, `wait`, `console`) correm sempre (`read_only_for`).
+- **Limites:** um só separador; molduras de outra origem e shadow DOM fechado não entram no `snapshot` (vêem-se no
+  `screenshot`); uma página que precise da internet (CDN, APIs externas) fica sem essas partes. O browser não corre
+  dentro da sandbox do sistema (H1): o Chromium tem a sua, e o que o confina é a rede e o perfil.
+
+Testes: `cargo test -p tutor-agent --lib browser` (o endereço, as acções, as teclas, o `snapshot`; e, com um Chromium na
+máquina, o browser real contra uma app servida em 127.0.0.1: formulário com escrita, `select`, caixa e envio verdadeiro,
+refs que caducam, `back`, clique verdadeiro, `confirm` recusado, consola e erros, separador novo fechado, `wait`,
+`fetch`/WebSocket para fora recusados, teclas, scroll, captura, mundo isolado invisível à página, perfil apagado — sem
+browser, o teste diz `SKIPPED`), `cargo test -p dxtutor-ide --lib browser_tool`.
 
 ## Compactação para todos os fornecedores (H5b, `tutor_agent::agent`, `/compact`)
 

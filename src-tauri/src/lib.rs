@@ -260,6 +260,28 @@ pub fn trim_soon() {
     });
 }
 
+/// A self-test run (`DXTUTOR_SELFTEST`) keeps its web storage in memory only: nothing it stores reaches the disk,
+/// and it starts with an empty store (never the person's settings). `incognito` works on macOS, Linux and Windows;
+/// a per-run `data_store_identifier` is macOS 14+ only and would leave one store on disk per run.
+pub(crate) fn ephemeral_web_store() -> bool {
+    std::env::var_os("DXTUTOR_SELFTEST").is_some()
+}
+
+fn main_window(app: &tauri::App) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .cloned()
+        .unwrap_or_default();
+    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .incognito(ephemeral_web_store())
+        .build()?;
+    Ok(())
+}
+
 pub fn run() {
     // Default the desktop to running student/user code inside Delonix containers
     // (real isolation + package caches). The user can switch at runtime via
@@ -279,6 +301,11 @@ pub fn run() {
         .manage(debug::DapSessions::default())
         .manage(pair::Pair::default())
         .setup(|_app| {
+            // the window is built here, not by Tauri (`create: false` in tauri.conf.json): a self-test run gets an
+            // ephemeral web store, so it never writes the localStorage of the person's own dev app (the last folder,
+            // the recent folders, the providers, the Co-Dev engine). Every unbundled `target/debug` run shares one
+            // store on disk; a self-test left its temporary folder as the folder to reopen (2026-12-22)
+            main_window(_app)?;
             #[cfg(target_os = "linux")]
             enable_media(_app);
             // S5: the folders the human opened — only Rust writes the list; every command checks it

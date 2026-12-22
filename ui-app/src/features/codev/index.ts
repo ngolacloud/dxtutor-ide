@@ -94,7 +94,8 @@ import { makeAutoProject } from "./application/auto-project";
 import { autoProjectGateway } from "./infrastructure/auto-project";
 import { autoProjectStatus } from "./ui/auto-project-view";
 import { CODEV_AUTO_PROJECT_MESSAGES } from "./ui/auto-project-messages";
-import { besideContext, continuation, wantsNewProject, type CreatedProject } from "./domain/auto-project";
+import { besideContext, continuation, mayCreateFolder, wantsNewProject, type CreatedProject } from "./domain/auto-project";
+import { CODEV_LIVE_MESSAGES } from "./ui/live-chat-messages";
 import { esc } from "../../core";
 import { BACKLOG_DRAFT, makeNoticeOnce, parseEngineReason, reasonFor } from "./domain/engine-reason";
 import { engineForRole, parsePlanChoice, reviewerAgent, roleOf } from "./domain/role-engines";
@@ -194,6 +195,7 @@ const doTool = makeDoTool({ workspace, terminal, providers, notifier, presenter,
   /* em Manual/Assistido a edição é revista no editor, bloco a bloco */
   proposals: { propose: (p, content, reason, opts) => proposeInEditor(p, content, reason, opts) } });
 
+const liveT = translator(CODEV_LIVE_MESSAGES);
 const liveChat = makeLiveChat({
   replyLanguage,
   workspace,
@@ -213,6 +215,8 @@ const liveChat = makeLiveChat({
     bridge.refresh();
   },
   tool: doTool,
+  noFolder: () => bridge.isDesktop() && !bridge.diskRoot(),
+  answeredBy: (used, chosen) => liveT("answeredBy", { used, chosen }),
 });
 
 /* ───── live hunks in the editor (RF-CODEV-STREAM §8) ─────
@@ -719,8 +723,9 @@ const onlyFolderMissing = (): boolean => codevGateway.missing?.() === "folder";
 /** ADR-0017: a `/comando` que precisa do agente e não tem pasta → cria-a e volta a correr o comando (`rerun`).
  *  `false` quando falta outra coisa que a pasta (quem chama diz porquê). */
 const autoProjectCommand = (q: string, rerun: () => void): boolean => {
-  // ADR-0010: with an agent of the person's account, the project is not made by a keyed model — `whyNot` asks for the folder
-  if (!onlyFolderMissing() || accountEngine()) return false;
+  // ADR-0010: with an agent of the person's account, the project is not made by a keyed model — `whyNot` asks for the folder;
+  // `/project` needs the open project: why not, said
+  if (!onlyFolderMissing() || accountEngine() || !mayCreateFolder(q)) return false;
   void autoProject.prepare(q, { showUser: false }).then((r) => {
     if (r.kind === "opened") rerun();
   });
@@ -757,7 +762,11 @@ const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
       await agentChat().send(q, images, { echoed: true, text: continuation(q, r.made, r.history) });
       return;
     }
-    if (r.kind === "question") return liveChat(q, { echoed: true }); // a pergunta solta: respondida sem criar nada
+    if (r.kind === "question") {
+      // a pergunta solta: respondida sem criar nada — e, uma vez por conversa, que não há pasta aberta (com o botão)
+      if (notice.first("folder")) chatCard("co-dev", engineReasonHtml(reasonT, "folder", reasonParams()));
+      return liveChat(q, { echoed: true });
+    }
     return; // falhou (o cartão diz porquê) ou já há uma a preparar
   }
   // H5c: images go only to the agent v2 (the old harness is text): said, and the text goes on

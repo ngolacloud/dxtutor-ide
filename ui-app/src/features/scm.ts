@@ -51,17 +51,20 @@ import { translator } from "../app/i18n";
 import { SCM_MESSAGES } from "./scm/ui/messages";
 import { GIT_MESSAGES } from "./scm/ui/git-messages";
 import { messageRows } from "./scm/domain/git-ai";
-import { GIT_ACTIONS, sideSections, hunkButton, hunkBox, discardWithUndo, commitBox, commitFailureCard } from "./scm/extras";
+import { GIT_ACTIONS, sideSections, hunkButton, hunkBox, discardWithUndo, commitBox, commitFailureCard, sync } from "./scm/extras";
+import { lineDelta } from "./scm/domain/status";
+import { ago as agoText } from "./scm/ui/git-views";
+import { renderPane, avatarOf, type PaneVm, type PaneFile, type PaneBranch, type PaneCommit, type PaneRef, type PaneTrack } from "./scm/ui/pane-view";
 
 /* os textos do motor do git na língua da interface (i18n dos motores) */
 const tse = translator(SCM_ENGINE_MESSAGES);
 import {
   toast, log, rerender,
-  files, agents, fIcon, short, rel,
+  files, agents, fIcon, short,
   openTab, palette, refresh, termRefreshPrompt, panes,
   branch, setBranch, commitMsg, setCommitMsg, setGraphSel, author,
   openDiff, openPath, publish,
-  repo, desktopFolder, gitInitFolder, decoratedCheckout, decoratedMerge,
+  repo, desktopFolder, gitInitFolder, decoratedCheckout, decoratedMerge, projectName,
 } from "./scm/infrastructure/legacy-bridge";
 import { services } from "../app/services";
 
@@ -83,7 +86,7 @@ const graphLayout = (): GraphLayout => computeGraphLayout(GIT);
 /* mini-timeline (DOM): dono do resíduo; injectada no motor como `view.drawTimeline` */
 function drawTimeline(): void {
   const o = $("#timeline"); if (!o) return;
-  o.innerHTML = GIT.order.slice(0, 6).map((h) => `<div class="s-hit" style="padding-left:16px" data-action="open-graph-sel" data-on="${esc(h)}"><span style="color:var(--accent-hover)">${h}</span><span>${esc(GIT.c[h].m)}</span></div>`).join("");
+  o.innerHTML = GIT.order.slice(0, 6).map((h) => `<div class="s-hit sc-tl" data-action="open-graph-sel" data-on="${esc(h)}"><span class="sc-tl-h">${h}</span><span>${esc(GIT.c[h].m)}</span></div>`).join("");
 }
 
 /* ───── raiz de composição: liga os adaptadores do bridge (infra) às portas do motor
@@ -163,22 +166,46 @@ function openGraph(sel?: string): void { if (sel) setGraphSel(sel); openTab({ id
 /** Os textos do pane vêm do catálogo (ADR-0004, U6b — o piloto dos textos por chave). */
 const t = translator(SCM_MESSAGES);
 const tg = translator(GIT_MESSAGES);
+/* ───── o pane à GitLens (2026-12-22, ui/pane-view.ts): este lado só monta o modelo da vista ───── */
+/** As secções recolhidas pela pessoa (sobrevivem aos redesenhos do pane, não ao arranque). */
+const FOLDED = new Set<string>();
+/** O ramo actual face ao upstream: vem das refs do Commit Graph (graph-screen.ts liga-o), só no desktop com repositório. */
+let paneTrack: () => PaneTrack | null = () => null;
+export const setPaneTrack = (f: () => PaneTrack | null): void => { paneTrack = f; };
+const ago = (ms: number): string => agoText(tg, ms / 1000, Date.now());
+function paneFile(p: string): PaneFile {
+  const parts = short(p).split("/"), d = lineDelta(files()[p]), st = stOf(p);
+  return { key: p, name: p.split("/").pop() ?? p, dir: parts.slice(0, -1).join("/"), st: st === "U" ? "U" : "M", add: d.add, del: d.del, icon: fIcon(p), hunkBtn: hunkButton(p), hunkBox: hunkBox(p) };
+}
+function paneModel(): PaneVm {
+  const ch = changes(), lay = graphLayout(), b = branch();
+  const colOf = (h: string): number => { const r = lay.rows.find((x) => x.h === h); return r ? r.col : 0; };
+  const refsAt = (h: string): PaneRef[] => [
+    ...Object.keys(GIT.refs).filter((rb) => GIT.refs[rb] === h).map((rb): PaneRef => ({ kind: rb === b ? "head" : "branch", name: rb })).sort((x) => (x.kind === "head" ? -1 : 0)),
+    ...(GIT.tags[h] ? [{ kind: "tag" as const, name: GIT.tags[h] }] : []),
+  ];
+  const commits = GIT.order.slice(0, 7).map((h): PaneCommit => {
+    const c = GIT.c[h], a = authorOf(c.a);
+    return { h, m: c.m, author: a.n, av: avatarOf(a.n), when: ago(c.t), lane: colOf(h), merge: c.p.length > 1, refs: refsAt(h) };
+  });
+  const branches = Object.keys(GIT.refs).map((rb): PaneBranch => { const c = GIT.c[GIT.refs[rb]]; return { name: rb, lane: colOf(GIT.refs[rb]), head: rb === b, subject: c ? c.m : "", when: c ? ago(c.t) : "" }; });
+  return {
+    project: desktopFolder() ? projectName() : "dxtutor", branch: b,
+    staged: ch.filter((p) => STAGED.has(p)).map(paneFile), changes: ch.filter((p) => !STAGED.has(p)).map(paneFile),
+    branches, commits, total: GIT.order.length, folded: FOLDED,
+    commitBox: commitBox(commitMsg(), t("message")), message: commitMsg(), failure: commitFailureCard(),
+    flow: gfGuide(), side: sideSections(), track: paneTrack(),
+  };
+}
 function renderScmPane(): void {
-  const el = $("#pane-scm"), ch = changes(), st = ch.filter((p) => STAGED.has(p)), un = ch.filter((p) => !STAGED.has(p)), lay = graphLayout();
+  const el = $("#pane-scm");
   if (!el) return;
   if (!repo()) {
     const folder = desktopFolder();
     el.innerHTML = hd(t("title"), "") + `<div class="sections"><div class="sec-empty">${tg(folder ? "notARepo" : "noRepo")}</div>${folder ? '<button class="btn" data-action="git-init">git init</button>' : ""}</div>`;
     return;
   }
-  const b = branch();
-  const row = (p: string, s: number): string => `<div class="scm-row" data-action="open-diff" data-on="${esc(p)}">${fIcon(p)}<span class="nm">${esc(p.split("/").pop())}</span><span class="pth">${esc(short(p).split("/").slice(0, -1).join("/"))}</span><span class="ra"><button title="${t("openFile")}" data-action="open-path" data-on="${esc(p)}">↗</button><button title="${t("discard")}" data-action="discard" data-on="${esc(p)}">↶</button><button title="${s ? t("unstage") : "Stage"}" data-action="stage" data-on="${esc(p)}">${s ? "−" : "+"}</button>${hunkButton(p)}</span><span class="g ${stOf(p)}">${stOf(p)}</span></div>${hunkBox(p)}`;
-  el.innerHTML = hd(t("title"), `<button title="${t("graph")}" data-action="open-graph">${svg("graph")}</button><button title="${t("refresh")}" data-action="refresh">${svg("refresh")}</button>`) + `<div class="sections"><div class="scm-grp">dxtutor · ${esc(b)}<span class="cnt">${ch.length}</span></div>
-    ${commitBox(commitMsg(), t("message")) || `<input class="inp" id="scm-msg" placeholder="${t("message")}" value="${esc(commitMsg())}">`}<button class="btn" data-action="commit">${t("commit", { staged: st.length ? " (staged)" : "", branch: esc(b) })}</button>${commitFailureCard()}
-    ${st.length ? `<div class="scm-grp">${t("staged")}<span class="cnt">${st.length}</span></div>` + st.map((p) => row(p, 1)).join("") : ""}<div class="scm-grp">${t("changes")}<span class="cnt">${un.length}</span></div>${un.map((p) => row(p, 0)).join("") || `<div class="sec-empty">${t("clean")}</div>`}
-    <div class="scm-grp">${t("gitflowNext")}</div>${gfGuide()}
-    <div class="scm-grp">${t("branches")}<span class="cnt">${Object.keys(GIT.refs).length}</span></div>${Object.keys(GIT.refs).map((rb) => { const r = lay.rows.find((x) => x.h === GIT.refs[rb]); return `<div class="scm-row" data-action="checkout" data-on="${esc(rb)}"><span class="pdot" style="background:${LANE[(r ? r.col : 0) % LANE.length]}"></span><span class="nm" style="max-width:none${rb === b ? ";font-weight:600" : ""}">${esc(rb)}</span>${rb === b ? '<span class="tag acc" style="margin-left:auto">HEAD</span>' : ""}</div>`; }).join("")}
-    <div class="scm-grp">${t("commits")}</div>${GIT.order.slice(0, 7).map((h) => { const c = GIT.c[h], a = authorOf(c.a); return `<div class="s-hit" style="padding-left:12px" data-action="open-graph-sel" data-on="${esc(h)}" title="${esc(a.n)} · ${rel(c.t)}"><span class="pdot" style="background:${a.col}"></span><span style="color:var(--accent-hover)">${h}</span><span>${esc(c.m)}</span></div>`; }).join("")}<button class="btn ghost" data-action="open-graph">${t("openGraph")}</button>${sideSections()}</div>`;
+  el.innerHTML = hd(t("title"), `<button title="${t("graph")}" data-action="open-graph">${svg("graph")}</button><button title="${t("refresh")}" data-action="refresh">${svg("refresh")}</button>`) + renderPane(t, tg, paneModel());
   const i = $("#scm-msg") as HTMLInputElement | HTMLTextAreaElement | null;
   if (i) { i.oninput = () => { setCommitMsg(i.value); if (i instanceof HTMLTextAreaElement) i.rows = messageRows(i.value); }; i.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) commitGitPublished(); }; }
 }
@@ -215,6 +242,11 @@ const ACTIONS: ActionTable = {
   "gf-finish-feature": { on: "click", run: () => { if (gfFinishPublished()) toast("Merge em develop feito"); } },
   "gf-finish-release": { on: "click", run: () => { if (gfFinishPublished()) toast("Release publicada em main"); } },
   "git-init": { on: "click", run: () => gitInitFolder() },
+  /* o pane à GitLens: recolher uma secção, tudo para o stage ou fora dele, e o sync do upstream (o mesmo do grafo) */
+  "scm-sec": { on: "click", run: (e) => { if (FOLDED.has(e.on)) FOLDED.delete(e.on); else FOLDED.add(e.on); renderScmPane(); } },
+  "scm-stage-all": { on: "click", run: () => { changes().filter((p) => !STAGED.has(p)).forEach((p) => stage(p)); } },
+  "scm-unstage-all": { on: "click", run: () => { changes().filter((p) => STAGED.has(p)).forEach((p) => stage(p)); } },
+  "scm-sync": { on: "click", run: (e) => { void sync.run(e.on as "fetch" | "pull" | "push"); } },
 };
 /* A4 (docs/v2/UI-AUDIT.md item 9): as acções `gx-*` do trabalho git novo (features/scm/extras.ts) */
 bindActions({ ...ACTIONS, ...GIT_ACTIONS });

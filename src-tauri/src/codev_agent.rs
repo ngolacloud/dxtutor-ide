@@ -83,6 +83,8 @@ pub struct StartSpec {
     pub host_tools_v20: Vec<Arc<dyn Tool>>,
     /// Toolset 21 (E4): in their place from this version (`ide` with `work.bind`, the guided gate).
     pub host_tools_v21: Vec<Arc<dyn Tool>>,
+    /// Toolset 26: in their place from this version (`ide` with `project.next` / `project.start`).
+    pub host_tools_v26: Vec<Arc<dyn Tool>>,
     /// E4: no guided gate for this session, whatever the project says — only where nobody can answer it (an
     /// evaluation, a run without a window).
     pub unguided: bool,
@@ -125,6 +127,10 @@ pub struct StartSpec {
     /// gives a NEW session the scope `preview` (recorded); a session with the scope resumed without it (the headless
     /// agent) gets [`crate::preview_tool::PreviewTool::headless`], so its tool list stays the same.
     pub preview: Option<Arc<dyn Tool>>,
+    /// H8: the `browser` tool (a Chromium of this machine the agent drives on localhost pages). `true` gives a NEW
+    /// session the scope `browser` (recorded); a session with the scope keeps the tool on a resume, with or without
+    /// a window (the browser needs none).
+    pub browser: bool,
     /// H7: who answers the MCP servers' elicitations (the desktop app shows the form to the person); `None` (the
     /// headless agent, the eval): the capability is not declared.
     pub elicitor: Option<tutor_agent::mcp::elicit::Elicitor>,
@@ -219,11 +225,11 @@ pub(crate) fn session_sandbox(
         return (None, None);
     }
     match os_sandbox::available() {
-        Ok(bwrap) => {
+        Ok(program) => {
             let home = std::env::var_os("HOME").map(PathBuf::from);
             let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
             let sb = os_sandbox::OsSandbox::for_project(
-                &bwrap,
+                &program,
                 work_root,
                 home.as_deref(),
                 runtime.as_deref(),
@@ -390,6 +396,8 @@ struct Session {
     opened: u64,
     /// The toolset the session runs with (saved in its meta).
     toolset: u32,
+    /// The language Co-Dev answers in (the session's): what the harness itself says in the chat uses it.
+    lang: ReplyLang,
     /// E4: never guided ([`StartSpec::unguided`]).
     unguided: bool,
     /// E4: what `work.bind` tied the conversation to, once the person approved it (a trivial change only for the
@@ -621,6 +629,9 @@ pub fn start(
             if spec.preview.is_some() {
                 scopes.push(session::SCOPE_PREVIEW.to_string());
             }
+            if spec.browser {
+                scopes.push(session::SCOPE_BROWSER.to_string());
+            }
             // H7: a long-context conversation, when the person asked for it and the provider compacts on the server
             let model = resolve_model(&provider, spec.model.as_deref());
             // the read-only sub-agents on the light model, when the provider has one lighter than the session's
@@ -849,6 +860,7 @@ pub fn start(
                 spec.change_log.as_deref(),
             ))
             .chain(session_preview_tool(&meta, spec.preview.as_ref()))
+            .chain(session_browser_tool(&meta))
             .chain(mcp_tools)
             .collect(),
     );
@@ -858,7 +870,8 @@ pub fn start(
     // S4b: what a write puts in a file goes through our security rules, and the model sees the findings; an
     // issue ends (finish_issue) only without a high finding in its work that no person accepted
     agent.advisor = Some(crate::codev_security::advisor(work_root.clone()));
-    if meta.has_scope(session::SCOPE_ISSUE) {
+    // toolset 26: any session may work on an issue (`ide project.next`), so any may end one
+    if meta.has_scope(session::SCOPE_ISSUE) || meta.toolset >= 26 {
         *flow.finish_gate.lock().unwrap() = Some(crate::codev_security::finish_gate(
             work_root.clone(),
             root.clone(),
@@ -946,6 +959,7 @@ pub fn start(
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0),
         toolset: meta.toolset,
+        lang: meta.lang(),
         unguided: spec.unguided,
         bound: Mutex::new(None),
     };
@@ -956,8 +970,8 @@ pub fn start(
 mod session_tools;
 pub use session_tools::{million_context, LONG_CONTEXT_COMPACT_AT};
 use session_tools::{
-    session_debug_tool, session_host_tools, session_preview_tool, session_pricing_tool,
-    session_scopes, worktree_of,
+    session_browser_tool, session_debug_tool, session_host_tools, session_preview_tool,
+    session_pricing_tool, session_scopes, worktree_of,
 };
 
 fn get(id: &str) -> Result<Arc<Session>, String> {
@@ -1023,7 +1037,7 @@ pub fn turn_file(
 
 mod issue_flow;
 pub use issue_flow::is_red_run;
-use issue_flow::{project_of, settle_flow, start_work, tdd_observe, TddTrace};
+use issue_flow::{adopt_issue, project_of, settle_flow, start_work, tdd_observe, TddTrace};
 
 /// A new audit row with the session, the current request and the mode filled in.
 fn audit_entry(s: &Session, event: &str) -> tutor_board::project::AuditEntry {

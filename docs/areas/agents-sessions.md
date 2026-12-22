@@ -48,8 +48,21 @@ chat; 4: pré-visualização localhost e quotas).
   inteiro, senão é uma permissão simples): tudo aceite = `allow_once`, um bloco recusado recusa a edição inteira (o agente
   escreve-a toda de uma vez); quando a chamada acaba, `finish_edit` confere o disco (`hunk_applied`; outra coisa =
   `hunk_stale` + aviso `notice` `edit_differs`), e uma edição que acabou sem ninguém ser perguntado (as definições do
-  agente deixam) é dita (`notice` `edit_unreviewed`). NÃO coberto (dito no diálogo e no separador): o que o agente corre
-  na própria shell, e o que ele edita sem perguntar (só se diz depois). Parar recusa o que esperava. Comandos
+  agente deixam) é dita (`notice` `edit_unreviewed`). **O que a shell do próprio agente escreve (2026-12-22, ADR-0010 A2d):** o estado da
+  árvore (`bash_review::Before`) guarda-se quando uma chamada `execute` é anunciada (`tool_call`) ou pede permissão; quando
+  acaba (`completed`/`failed`), cada ficheiro de texto que mudou é reposto e proposto em blocos pelo mesmo `EditorWrites`
+  (a revisão diz «mudou X pela shell (comando)»), espera-se a decisão no fio que lê o agente (o pedido seguinte dele fica à
+  espera, como o turno do v2) e o agente lê o que ficou no início do pedido seguinte (`RunHost::take_notes`, em inglês). A
+  UI diz-o (`notice` `shell_reviewed`, com o que ficou sem revisão; `shell_unreviewable` uma vez, numa pasta sem git).
+  **GOTCHA:** o ACP não deixa emendar o resultado do comando: até ao pedido seguinte o agente julga que o ficheiro tem o
+  que ele escreveu; um comando que corre antes de o dxtutor o ouvir não se revê (o «antes» já tem a escrita), e uma
+  edição revista em paralelo com o comando conta como do comando. **Uma edição que acaba sem ninguém ser perguntado** (as
+  definições do agente deixam) passa pelo mesmo caminho: o estado guarda-se no anúncio da chamada `edit` e, no fim, o
+  ficheiro é reposto e proposto (`shell_reviewed` com `by: "edit"`); só quando o «antes» já tinha a escrita (o agente
+  escreveu antes de o dxtutor ouvir a chamada) fica o aviso `edit_unreviewed`. **Sem atribuição a IA:** o `session/new`
+  do Claude Code leva `_meta.claudeCode.options.settings.attribution = {commit: "", pr: ""}` (`acp_host::session_meta`;
+  a opção `settings` do Agent SDK, medida no `claude-agent-acp` 0.119.1; os ficheiros da pessoa não mudam). NÃO coberto:
+  o comando corre fora da sandbox (A3). Parar recusa o que esperava. Comandos
   `agents_acp_start/prompt/cancel/review/permission/stop` (397). Testes: `cargo test -p tutor-agent acp --test acp_client`,
   `cargo test -p dxtutor-ide --lib acp_host` (agentes ACP falsos em Python, um deles que escreve sozinho como o do
   Claude), `tests/agents.acp.test.ts`. **Com o agente real** (a conta da pessoa: gasta crédito): `DXTUTOR_REAL_ACP=<o
@@ -104,8 +117,13 @@ chat; 4: pré-visualização localhost e quotas).
   ferramentas do dxtutor no agente v2. Os mesmos `agents_acp_*`, o mesmo arranque aprovado e auditado. **GOTCHA:** o
   `acp://event` tem dois ouvintes (o separador e o Co-Dev): cada um ignora as corridas que não abriu — um terceiro tem
   de fazer o mesmo. Uma permissão responde-se com `allow_once`/`reject_once`, nunca «sempre»; o uso não é medido (sem
-  `usage`), e a conversa diz no 1.º turno que conta no plano da pessoa. Testes: `tests/codev.acp-engine.test.ts`,
-  `e2e/codev-acp-engine.e2e.ts` e o passo `acpEngine` (o `gemini` falso responde ao `session/prompt`).
+  `usage`), e a conversa diz no 1.º turno que conta no plano da pessoa. **O 1.º pedido leva o contexto do IDE**
+  (`domain/acp-engine::acpIdeContext`, A2d): a pasta aberta, mudar ficheiros só pela ferramenta de edição dele (vem em
+  blocos), nunca pela shell, e a ferramenta `ide` do servidor `dxtutor`; o que a pessoa vê na conversa é só o pedido dela.
+  O que fica do agente v2 sem par (as acções do `ide` que mudam, o `backlog_propose`, os modos, o diff do turno) espera
+  pela decisão do dono no ADR-0010 («Paridade com o agente v2»). Testes: `tests/codev.acp-engine.test.ts`,
+  `e2e/codev-acp-engine.e2e.ts` e os passos `acpEngine` (o `gemini` falso responde ao `session/prompt`; o contexto no 1.º
+  pedido) e `acpShell` (ele muda um ficheiro pela própria shell).
 - Testes: `cargo test -p dxtutor-ide --lib agents::` (um repositório real: ramo novo, ramo antigo saltado),
   `tests/agents.test.ts` e o passo `agents` do auto-teste (um `claude` FALSO numa pasta `dxtutor-fake-agent` do PATH —
   o `scripts/selftest.sh` põe-no; sem ele o passo não corre, para nunca lançar o verdadeiro).

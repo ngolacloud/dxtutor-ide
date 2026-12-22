@@ -25,6 +25,7 @@ import type {
 } from "../domain/types";
 import type { VerifyCommand, VerifyKind } from "../domain/project-commands";
 import type { ReplyLanguage } from "../domain/reply-language";
+import type { AgentQuestion } from "../domain/question";
 import type { CodevCopy } from "./messages";
 import type { AgentEvent, AgentOrigin, ApprovalRequest, Checkpoint, ExtensionsStatus, HistoryItem, Permissions, SessionSummary, Todo, TrustAsk, TrustKind } from "../domain/agent-events";
 import type { LinesCheck, PlanPlace } from "../domain/plan-order";
@@ -187,7 +188,9 @@ export interface ChatPresenter {
   toolNoChange(host: ToolHost, shortPath: string): void;
   toolEdit(host: ToolHost, o: { create: boolean; shortPath: string; add: number; del: number; onDiff: () => void }): ToolRef;
   toolRun(host: ToolHost, cmd: string): ToolRef;
-  toolRunResult(ref: ToolRef, ok: boolean, sum: string): void;
+  /** `quiet`: an error the agent gets back to correct itself (a bad input, a stale read, a rule's refusal) — shown
+   *  discreetly, folded to one line, as it asks nothing of the human. */
+  toolRunResult(ref: ToolRef, ok: boolean, sum: string, opts?: { quiet?: boolean }): void;
 
   /* live chat */
   providerOff(name: string): void;
@@ -202,6 +205,8 @@ export interface ChatPresenter {
   agentReasoning?(ref: CardRef, text: string): void;
   /** Nota no rodapé do cartão: uso/custo, fallback, repetição, fim anormal. */
   agentNote?(ref: CardRef, key: string, text: string): void;
+  /** RF-G06: the question the agent stopped on, shown apart (the answer is the human's next message). */
+  agentQuestion?(ref: CardRef, q: AgentQuestion): void;
   /** Porque é que uma chamada pede aprovação (`dangerous`: piso de segurança). */
   toolReason?(ref: ToolRef, reason: string, dangerous: boolean): void;
   /** What a sub-agent (`task`) is doing now: one line under its card, replaced on every step. */
@@ -494,6 +499,11 @@ export interface LiveDeps {
   tool: (t: RuntimeTool, host: ToolHost, role?: string, signal?: AbortSignal) => Promise<unknown>;
   /** A língua da interface: o modelo responde nela (`domain/reply-language`); sem ela, português. */
   replyLanguage?(): ReplyLanguage;
+  /** Na app desktop sem pasta aberta: `true` — o modelo é avisado de que não há ficheiros (não «o workspace está
+   *  vazio») e o `list_files` di-lo. Omisso (o browser, os testes antigos): o FS da página é o workspace. */
+  noFolder?(): boolean;
+  /** O texto que diz que outro fornecedor respondeu (o escolhido não pode: sem chave ou desligado). */
+  answeredBy?(used: string, chosen: string): string;
 }
 
 

@@ -10,7 +10,7 @@ import { VIEW } from "../../app/store/registry";
 import { registerActions, globalCalls, callGlobal } from "../../app/actions";
 import { services } from "../../app/services";
 import { translator } from "../../app/i18n";
-import { LANE, authorOf, isFlow, graphLayout, graphSel, setGraphSel, gfPrompt, pickBranch } from "../scm";
+import { LANE, authorOf, isFlow, graphLayout, graphSel, setGraphSel, gfPrompt, pickBranch, setPaneTrack } from "../scm";
 import { makeGraphScreen } from "./application/graph-screen";
 import { tauriGitRefs, tauriLifecycle, openExternal } from "./infrastructure/tauri";
 import { lifecycleOf } from "./domain/lifecycle";
@@ -120,8 +120,22 @@ function paintDetail(): boolean {
   else if (html) main.insertAdjacentHTML("beforeend", html);
   return true;
 }
-graphScreen.subscribe((what) => { if (what === "detail" && paintDetail()) return; paint(); });
-sync.subscribe(() => { paint(); if (!sync.busy()) graphScreen.invalidate(); });
+/* the Source Control pane shows the current branch against its upstream (GitLens-like), from these same refs: read once
+   when the pane draws in a desktop repository, and the pane redraws when they arrive (not while the message is typed) */
+setPaneTrack(() => {
+  const st = graphScreen.state();
+  if (!B.gitRoot()) return null;
+  if (!st.refs) { if (!st.loading && !st.error) void graphScreen.load(); return null; }
+  const cur = st.refs.branches.find((b) => b.current);
+  return cur ? { upstream: cur.upstream ?? null, ahead: cur.ahead, behind: cur.behind, gone: cur.gone, syncing: !!sync.busy() } : null;
+});
+let paneRefs: unknown = null;
+graphScreen.subscribe((what) => {
+  const refs = graphScreen.state().refs;
+  if (refs !== paneRefs) { paneRefs = refs; if (document.activeElement?.id !== "scm-msg") B.panes().scm?.(); }
+  if (what === "detail" && paintDetail()) return; paint();
+});
+sync.subscribe(() => { paint(); if (document.activeElement?.id !== "scm-msg") B.panes().scm?.(); if (!sync.busy()) graphScreen.invalidate(); });
 
 /** The graph tab's renderer (was `renderGraphView`; the desktop self-test and the tests call it). */
 export function renderGraphView(_t: unknown, h: HTMLElement): void {

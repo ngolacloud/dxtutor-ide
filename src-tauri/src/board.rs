@@ -2028,7 +2028,7 @@ mod tests {
              1. Tests passing\n\
              TDD (mandatory): write the test first and run run_tests — it must fail; only then the least code to pass; small steps. Without that red run the issue does not reach Review."
         );
-        // Kanban: no sprint and no TDD line
+        // Kanban: no sprint, and TDD by default (not checked before Review)
         st.apply(
             &root,
             "ana",
@@ -2038,7 +2038,7 @@ mod tests {
         .unwrap();
         let r = issue_prompt_from(&st, &root, d.path(), &k, Some("en")).unwrap();
         assert!(
-            r.text.contains("# Method\nKanban\nPair: rui\n\n# "),
+            r.text.contains("# Method\nKanban\nPair: rui\nTDD (default): first a failing test (run_tests), then the least code to pass; small steps.\n\n# "),
             "{}",
             r.text
         );

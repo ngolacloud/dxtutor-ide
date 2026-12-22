@@ -54,3 +54,27 @@
   .gl-st{display:flex;align-items:center;gap:6px}.gl-dot{width:8px;height:8px;border-radius:50%;background:var(--border-strong);flex:none}
   .gl-st.s-ok .gl-dot{background:var(--green)}.gl-st.s-failed .gl-dot{background:var(--red)}.gl-st.s-pending .gl-dot{background:var(--yellow,#e0b64a)}
   .gl-life-link{background:none;border:0;color:var(--accent-hover);cursor:pointer;padding:0 2px}
+  /* o Commit Graph à GitLens (2026-12-22): a lane da linha dá a cor às etiquetas (`ln-N`, sem style=), ícones nas etiquetas,
+     iniciais com a cor do autor (`av-N`), a linha seleccionada com a barra da sua lane, e a barra lateral mais limpa */
+  .gl-screen .gl-row{--c:var(--ln);border-left:2px solid transparent;transition:background .08s}
+  .gl-screen .gl-row:hover{background:color-mix(in srgb,var(--ln) 7%,var(--bg-hover))}
+  .gl-screen .gl-row.sel{background:color-mix(in srgb,var(--ln) 13%,var(--bg-sel));border-left-color:var(--ln)}
+  .gl-screen .gl-ref{display:inline-flex;align-items:center;gap:3px;border-radius:9px;padding:0 7px 0 5px;border-color:color-mix(in srgb,var(--c) 65%,transparent);background:color-mix(in srgb,var(--c) 10%,transparent)}
+  .gl-screen .gl-ref svg.ico{width:11px;height:11px;flex:none;stroke-width:1.7}
+  .gl-screen .gl-ref.head{background:var(--c);border-color:transparent;box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 25%,transparent)}
+  .gl-screen .gl-ref.tagr{--c:var(--yellow);border-style:dashed;background:none}
+  .gl-screen .gl-au i{background:var(--av,var(--fg-muted));width:18px;height:18px;font-size:10px}
+  .gl-screen .gl-h{padding:1px 6px;border-radius:4px;background:var(--bg-input);font-size:10.5px;justify-self:start}
+  .gl-screen .gl-row.sel .gl-h{background:color-mix(in srgb,var(--ln) 22%,var(--bg-input))}
+  .gl-screen .gl-bar{background:color-mix(in srgb,var(--bg-editor) 88%,transparent);backdrop-filter:blur(6px)}
+  .gl-screen .gl-sec+.gl-sec{border-top:1px solid var(--seam)}
+  .gl-screen .gl-sec summary:hover{color:var(--fg)}
+  .gl-screen .gl-sec summary::before{content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .12s;margin-right:2px}
+  .gl-screen .gl-sec[open] summary::before{content:"";transform:rotate(45deg)}
+  .gl-screen .gl-n{padding:0 6px;border-radius:8px;background:var(--bg-sel-inactive);font-family:var(--font-mono);font-size:10px;letter-spacing:0}
+  .gl-screen button.gl-item{border-radius:0;border-left:2px solid transparent}
+  .gl-screen button.gl-item:hover{border-left-color:var(--accent)}
+  .gl-screen .gl-nm.cur{color:var(--accent-hover)}
+  .gl-screen .gl-ab{padding:0 5px;border-radius:8px;background:var(--bg-input)}
+  .gl-screen .gl-det-panel{box-shadow:0 -8px 24px rgba(0,0,0,.35)}
+  .gl-screen .gl-wip{--ln:var(--fg-muted)}

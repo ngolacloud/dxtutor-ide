@@ -151,6 +151,32 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
     } finally { delete w.codevAgentAvailable; delete w.codevAgentStory; }
   });
 
+  /* 2026-12-22: one board — with the agent, the folder's board is the Project's (what `/backlog` + `/project` fill) */
+  it("com agente, o Quadro abre o Project e o «Gerar backlog» nunca pára no desenho (vem da pasta)", async () => {
+    const { services } = await import("../src/app/services");
+    const openProject = vi.fn();
+    const prev = services.project;
+    services.project = { ...(prev ?? {}), openProject } as typeof services.project;
+    const prompt = vi.fn();
+    const prevPrompt = w.handlePrompt;
+    w.codevAgentAvailable = () => true;
+    w.handlePrompt = prompt;
+    const nodes = w.SD.nodes;
+    try {
+      BMod.openBoard();
+      expect(openProject).toHaveBeenCalledWith("board");
+      // a design with no application (the «no application to build» error): the backlog from the folder alone
+      w.SD.nodes = [{ id: "db1", n: "db", tech: "postgres", st: "plan", x: 0, y: 0 }];
+      await BMod.genBacklog();
+      expect(prompt).toHaveBeenCalledWith("/backlog from the code of this folder");
+    } finally {
+      w.SD.nodes = nodes;
+      services.project = prev;
+      w.handlePrompt = prevPrompt;
+      delete w.codevAgentAvailable;
+    }
+  });
+
   it("delegate: sem agente (browser), di-lo e não mexe na issue", async () => {
     const it = BMod.mkIssue({ title: "sem agente", agent: "be", sprint: 0, stage: "todo" });
     await BMod.delegate(it.id);

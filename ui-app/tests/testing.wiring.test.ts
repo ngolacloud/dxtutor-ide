@@ -84,7 +84,7 @@ describe("com pasta (desktop, IPC falso)", () => {
     click(pane().querySelector('[data-action="run-all"]')!);
     await vi.waitFor(() => expect(document.getElementById("st-tests")!.textContent).toBe("✓ 1 ✗ 1"));
     expect(calls).toContainEqual(["run_all_tests", { root: "/proj" }]);
-    expect(pane().textContent).toMatch(/Última corrida da suíte/);
+    expect(pane().querySelector("[data-suite-run]")!.textContent).toMatch(/Last suite run/);
   });
 
   it("clicar num teste abre o ficheiro na linha", async () => {

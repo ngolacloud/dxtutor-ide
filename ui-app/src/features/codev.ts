@@ -417,6 +417,10 @@ const ACTIONS: ActionTable = {
   /* live hunks in the editor (RF-CODEV-STREAM §8) */
   "hunk-accept": { on: "click", run: (e) => hunkReview.decide(e.on, true) },
   "hunk-reject": { on: "click", run: (e) => hunkReview.decide(e.on, false) },
+  /* a change with several blocks: all at once (data-on = the call), or the next one still to decide (data-on = a hunk) */
+  "hunk-accept-all": { on: "click", run: (e) => hunkReview.decideAll(e.on, true) },
+  "hunk-reject-all": { on: "click", run: (e) => hunkReview.decideAll(e.on, false) },
+  "hunk-next": { on: "click", run: (e) => hunkReview.next(e.on) },
   /* RF-A03/A04: the architect's override (data-on = the hunk; the review is its call's) */
   "hunk-override": { on: "click", run: (e) => { const h = hunkReview.state().hunks.find((x) => x.id === e.on); if (h) void hunkReview.override(h.call); } },
   "hunk-pause": { on: "click", run: () => hunkReview.togglePause() },
@@ -536,7 +540,7 @@ const PROV: Record<string, { name: string; vendor: string; model: string; ep: st
   claude:{name:'Claude',vendor:'Anthropic',model:'claude-opus-5-5',ep:'https://api.anthropic.com',on:true,col:'var(--accent-hover)'},
   gemini:{name:'Gemini',vendor:'Google',model:'gemini-pro',ep:'https://generativelanguage.googleapis.com',on:true,col:'var(--blue)'},
   codex:{name:'Codex',vendor:'OpenAI',model:'gpt-codex',ep:'https://api.openai.com',on:true,col:'var(--green)'},
-  ollama:{name:'Ollama',vendor:'local',model:'qwen2.5-coder:14b',ep:'http://localhost:11434',on:true,local:true,col:'var(--purple)'},
+  ollama:{name:'Ollama',vendor:'local',model:'qwen3.5:9b',ep:'http://localhost:11434',on:true,local:true,col:'var(--purple)'},
 };
 const CHAT: unknown[]=[];
 const RUN={active:false,paused:false,stop:false,pend:null,abort:null,label:'',t0:0};

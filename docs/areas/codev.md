@@ -252,6 +252,29 @@ um TECTO de 28 KB (system + ferramentas; medido a 2026-12-16: 30 528 bytes antes
   endpoint OpenAI-compatível ignora o `num_ctx` e o contexto por omissão cortava o prompt. Com o esforço «Baixo» manda `think: false`;
   os outros não mandam nada (decide o modelo: um que só sabe raciocinar, como o qwen3:4b, escrevia o raciocínio na resposta).
 
+### As perguntas do Co-Dev ao humano (RF-G06, `ask_human`, `domain/question.ts`)
+
+O `ask_human` pára o trabalho até à próxima mensagem do humano (a política recusa qualquer alteração entretanto), por
+isso só vale quando há uma decisão que é dele:
+- **Uma pergunta que repete o pedido é recusada** pelo ciclo do agente (`tools::flow::echoes_request`, antes de a
+  ferramenta correr): as mesmas palavras do pedido, ou com mais duas no máximo («queres que …?»), e pelo menos 60 % das
+  palavras do pedido. Um modelo pequeno faz isto (o `llama3.1:8b` devolveu «Continue o trabalho do projecto» ao
+  «continue o trabalho do projecto»); a recusa diz-lhe que o pedido já é a resposta e que continue. Nada fica bloqueado
+  e a pergunta não chega à pessoa. Uma pergunta verdadeira nomeia o que o pedido não tem (as opções, o que falta).
+- **No chat, a pergunta é um cartão próprio** (`.agent-question`: «O Co-Dev precisa de uma decisão tua»), não uma linha
+  das notas. As opções que o backend junta no fim («pergunta (a / b)») viram botões: um clique manda essa opção como a
+  próxima mensagem e desliga os outros. Sem opções, o cartão diz para responder na caixa.
+Testes: `cargo test -p tutor-agent --test flow an_ask_human_that_repeats`, `tests/codev.question.test.ts`,
+`tests/codev.agent-chat.test.ts` (RF-G06).
+### Os deslizes do input de uma chamada (`schema::repair`, `agent::repair_inputs`)
+
+Um modelo local pequeno escreve muitas vezes o input de uma ferramenta quase certo: um número ou uma lista como
+texto (`"end": "15"`, `"steps": "[{…}]"`), um nome de acção com outro separador (`project-board`), ou `0` num número
+opcional para dizer «nenhum» (`end: 0` num ficheiro que ainda não existe). Recusada, a chamada volta como «input
+inválido» e o modelo fica às voltas. Antes de validar, o ciclo repara **só** estes deslizes, e só num input que seria
+recusado; o resto continua a ser recusado pelo `schema::validate`, com o caminho. O transcript guarda a chamada como
+correu. Testes: `cargo test -p tutor-agent --lib schema`, `--test flow a_call_with_a_number`.
+
 ### Mensagens a meio do turno (H7, `Agent.inbox`, `codev_agent_interject`)
 
 Como no Claude Desktop: com o Co-Dev a trabalhar, o que a pessoa escreve (texto; um `/comando` continua na fila) entra
@@ -307,6 +330,24 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
   (`FIRST_REQUIREMENT` em `domain/auto-project.ts`) diz ao agente que o pedido é o RF-1: escreve-o, pede o `work.bind`
   (a pessoa aprova) e constrói no mesmo turno. **GOTCHA:** sem isto, a porta guiada (E4) parava o 1.º turno a perguntar
   o que o pedido já dizia, e o projecto ficava só com o `Cargo.toml` (medido ao vivo a 2026-12-20). A porta não mudou.
+
+- **Sem pasta aberta, nunca «o workspace está vazio» (2026-12-22).** **GOTCHA:** o chat sem ferramentas (`live-chat.ts`)
+  dava ao modelo o FS da página como «Ficheiros do workspace» e um `list_files` sobre ele; na app desktop sem pasta
+  aberta (a pasta não abriu no arranque) a lista vinha vazia, o modelo concluía que o projecto estava vazio e sugeria
+  `cargo new`. Agora, com `noFolder()` (desktop e `diskRoot()` nulo), o modelo lê `NO_FOLDER_RULE` e o
+  `list_files`/`read_file` dizem `NO_FOLDER_TOOL`; a pergunta solta sem pasta mostra uma vez a razão «folder» (com o
+  botão de abrir a pasta). Com uma pasta aberta nada muda: o `list_files` lista-a.
+- **O `/project` e o `/debug` nunca criam uma pasta** (`mayCreateFolder` em `domain/auto-project.ts`): o `/project` lê
+  o `.dxtutor/backlog.json` do projecto aberto, que uma pasta nova nunca tem — antes, sem pasta, `/project criar o
+  projecto e o backlog` dava o nome a uma pasta nova (`~/Projects/backlog`), abria-a e dizia a seguir que faltava o
+  backlog; o `/debug` depura o código que lá está, e uma pasta nova é vazia. Sem pasta, o cartão `whyNot` manda abrir a
+  pasta. O `/backlog`, o `/plano` e o `/pricing` continuam a poder criá-la (D2).
+- **Quem respondeu de facto.** O amostrador do desktop (`pickProv` em `platform/desktop/llm.ts`) recua para outro
+  fornecedor quando o escolhido não tem chave ou está desligado; o agente v2 (e o `/backlog`, `/project`…) usa SEMPRE
+  o escolhido. O cartão dizia «claude ao vivo» quando quem respondia era o Ollama, e o `/backlog` a seguir pedia a
+  chave do Claude: agora o cartão leva a nota `answered-by` (`ui/live-chat-messages.ts`) com quem respondeu e qual
+  precisa da chave. Testes: `tests/codev.live-chat-folder.test.ts`, `tests/codev.auto-project.test.ts` e o passo
+  `codevAuto` (o `/project` sem pasta não cria nada).
 
 ### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
 

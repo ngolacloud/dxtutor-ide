@@ -155,7 +155,7 @@ e auditoria).
 | [Segurança do dxtutor, aprovação e auditoria, protecção de dados](docs/areas/security.md) | S1–S5, `app/approval.ts`, `audit_record`, `tutor_protect` |
 | [Ops e Platform: IaC, Vault, deploy guiado, runbooks, incidentes, métricas e logs](docs/areas/ops.md) | `tutor_eval::iac`, `tutor_platform`, `features/ops`/`vault`/`deploy` |
 | [Novo projecto (templates do Delonix)](docs/areas/newproject.md) | `crates/tutor-scaffold`, `features/newproject/` |
-| [O harness do Co-Dev: gateway, sandbox, workspace, web, compactação, imagens, hooks, MCP, plugins, `ide`, sem janela e medição](docs/areas/harness.md) | `tutor_agent` (sandbox, MCP, hooks, plugins), `llm_policy`, `headless`, `ide_tool`, `evals/` |
+| [O harness do Co-Dev: gateway, sandbox, workspace, web, browser, compactação, imagens, hooks, MCP, plugins, `ide`, sem janela e medição](docs/areas/harness.md) | `tutor_agent` (sandbox, browser, MCP, hooks, plugins), `llm_policy`, `headless`, `ide_tool`, `evals/` |
 | [Boas-vindas e walkthroughs](docs/areas/welcome.md) | `features/welcome/` |
 
 ## Notas para a documentação oficial (`docs/notes/NOTAS.md`)

@@ -132,6 +132,22 @@ for line in sys.stdin:
         with open(os.path.join(here, "mcp.json"), "w") as f: f.write(json.dumps(got))
         cwd[0] = m["params"].get("cwd")
         send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1"}})
+    elif meth == "session/prompt" and cwd[0] and "[dxtutor] Your shell command" in json.dumps(m["params"].get("prompt")):
+        # «acpShell»: the turn after a shell write — what dxtutor told it comes first; it only records it
+        with open(os.path.join(here, "prompt2.json"), "w") as f: f.write(json.dumps({"prompt": m["params"].get("prompt")}))
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+    elif meth == "session/prompt" and cwd[0] and "SHELLWRITE" in json.dumps(m["params"].get("prompt")):
+        # «acpShell» (2026-12-22): it changes a file with ITS OWN shell, as Claude Code did for the owner — asks to run the
+        # command, writes shell.txt itself, ends the call; dxtutor must put it back and propose it as blocks
+        title = "python3 -c \"open('shell.txt','w').write('written by the shell')\""
+        update({"sessionUpdate": "tool_call", "toolCallId": "x1", "kind": "execute", "title": title, "status": "pending"})
+        perm = call("session/request_permission", {"sessionId": "s1", "toolCall": {"toolCallId": "x1", "kind": "execute", "title": title, "rawInput": {"command": title}},
+            "options": [{"optionId": "y", "name": "Allow", "kind": "allow_once"}, {"optionId": "n", "name": "Reject", "kind": "reject_once"}]})
+        if perm.get("result", {}).get("outcome", {}).get("optionId") == "y":
+            open(cwd[0] + "/shell.txt", "w").write("written by the shell\n")
+        update({"sessionUpdate": "tool_call_update", "toolCallId": "x1", "status": "completed"})
+        with open(os.path.join(here, "prompt.json"), "w") as f: f.write(json.dumps({"prompt": m["params"].get("prompt")}))
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
     elif meth == "session/prompt" and cwd[0]:
         # ADR-0010 A2 («acpEngine»): the Co-Dev conversation on this agent — text, a permission, a reviewed write
         update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Fake gemini: writing hello.txt."}})
@@ -150,9 +166,14 @@ for line in sys.stdin:
 PY
 printf '#!/bin/sh\nexec python3 -I "%s/dxtutor-fake-agent/gemini.py" "$@"\n' "$G" > "$G/dxtutor-fake-agent/gemini"
 chmod +x "$G/dxtutor-fake-agent/gemini"
+# The person's own dev app stores (the last folder, the recent ones, the providers, the Co-Dev engine): read before the
+# run and again after it, into the «webStore» step (scripts/selftest-store.py; the window's store is in memory only)
+# (in $G, not in the repository $T: a step there cleans the untracked files)
+python3 -I scripts/selftest-store.py snapshot "$G/store-before.json" || echo "selftest: the dev app's stores were not read" >&2
 # A app sai com o código dela; o veredicto é o do relatório (uma app que caiu não o escreve).
 PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
   ./target/debug/dxtutor-ide "$T" || echo "selftest: a app saiu com o código $?" >&2
+[ -f "$T/report.json" ] && python3 -I scripts/selftest-store.py check "$G/store-before.json" "$T/report.json"
 if [ -n "$REPORT" ] && [ -f "$T/report.json" ]; then cp "$T/report.json" "$REPORT"; fi
 echo "relatório: ${REPORT:-$T/report.json}"
 set +e

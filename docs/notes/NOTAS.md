@@ -11,7 +11,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
 - [Project](#project) — 16 acções
-- [Testes](#testes) — 1 acção
+- [Testes](#testes) — 2 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
 - [Protecção de dados — nenhum segredo sai da máquina](#proteccao-de-dados-nenhum-segredo-sai-da-maquina) — 5 acções
@@ -1742,24 +1742,26 @@ O responsável pela issue regista que ela faz o que os critérios de aceitação
 
 Os testes do projecto correm à vista, no separador «Tests» do painel inferior (ao lado do Terminal): cada teste a chegar com PASS/FAIL/SKIP, o progresso, o que está a acontecer agora, e cada falha com o sítio no código a um clique.
 
-<sub>Código: `ui-app/src/features/testing/domain/live.ts`, `ui-app/src/features/testing/application/live-runner.ts`, `ui-app/src/features/testing/ui/live-view.ts` · revisto em 2026-11-26</sub>
+<sub>Código: `ui-app/src/features/testing/domain/live.ts`, `ui-app/src/features/testing/application/live-runner.ts`, `ui-app/src/features/testing/ui/live-view.ts`, `ui-app/src/features/testing/ui/testing-view.ts`, `ui-app/src/features/testing/ui/bits.ts` · revisto em 2026-12-22</sub>
 
 | Acção | Onde |
 |---|---|
 | [Separador «Tests»: a corrida ao vivo](#separador-tests-a-corrida-ao-vivo) | painel inferior › «Tests» · paleta: «Tests: Run All (live)» · «Aceitar e testar» do painel Explain / Code review · o run_tests do Co-Dev |
+| [Pane «Testing»: o resumo e os filtros](#pane-testing-o-resumo-e-os-filtros) | barra de actividade › Testing |
 
 ### Separador «Tests»: a corrida ao vivo
 
 **Onde:** painel inferior › «Tests» · paleta: «Tests: Run All (live)» · «Aceitar e testar» do painel Explain / Code review · o run_tests do Co-Dev
 
-Corre a suite do projecto e mostra-a a acontecer: spinner, barra de progresso, contadores ✓ ✗ ○, o tempo, a linha do que está a correr, e a lista de testes a chegar com a duração. As falhas vêm abertas, com o sítio `ficheiro:linha` e o detalhe.
+Corre a suite do projecto e mostra-a a acontecer: o selo do estado, a barra de progresso segmentada (verde passou, vermelho falhou, amarelo ignorado; animada enquanto corre), as pastilhas com as contagens e a taxa de sucesso, o tempo, a faixa «Agora» com o teste em curso, e a lista por suite (cada uma com a sua mini-barra) com a duração de cada teste. As falhas vêm abertas, com o sítio `ficheiro:linha` e o detalhe, o esperado e o obtido realçados.
 
 **Como usar**
 
 1. Corre os testes pela paleta («Tests: Run All (live)») ou pelo «Aceitar e testar»; o separador abre sozinho.
-2. Vê os testes a chegar; «Falharam» filtra só as falhas e «Saída» mostra a saída da ferramenta tal e qual.
-3. Clica num teste (ou no sítio da falha) para abrir o código no editor nessa linha.
-4. «Parar» mata a corrida (os processos filhos também); «Correr de novo» repete o mesmo pedido.
+2. Vê os testes a chegar; os filtros «Todos», «Falharam», «Passaram» e «Ignorados» (com as contagens) escolhem o que a lista mostra, e «Saída» mostra a saída da ferramenta tal e qual.
+3. A seta à esquerda de uma falha abre e fecha o detalhe dela.
+4. Clica num teste (ou no sítio da falha) para abrir o código no editor nessa linha; com o teclado, Tab até à linha e Enter.
+5. «Parar» mata a corrida (os processos filhos também); «Correr de novo» repete o mesmo pedido.
 
 **Fluxo (por dentro)**
 
@@ -1780,7 +1782,33 @@ Corre a suite do projecto e mostra-a a acontecer: spinner, barra de progresso, c
 - Corre no anfitrião (não dentro da sessão de contentor, como o run_tests do backend faz quando há uma).
 - O agente v2 do Co-Dev corre os testes no backend; esses ainda não aparecem aqui ao vivo.
 
-<sub>Cobre: `live:open`, `live:stop`, `live:rerun`, `live:filter`, `live:log`</sub>
+<sub>Cobre: `live:open`, `live:stop`, `live:rerun`, `live:filter`, `live:log`, `live:toggle`</sub>
+
+### Pane «Testing»: o resumo e os filtros
+
+**Onde:** barra de actividade › Testing
+
+No topo dos testes descobertos, um cartão de resumo diz o veredicto à primeira («Todos os 12 passaram», «2 de 12 a falhar», «A correr…»), com a barra segmentada passou/falhou/ignorado/por correr, as pastilhas e a taxa de sucesso. Cada ficheiro tem a sua mini-barra; o teste que está a correr fica realçado e a rodar. Os runners reais mostram o mesmo resumo por corrida e por suite, e o histórico tem a taxa de sucesso com a tendência e os mais lentos com a barra da duração.
+
+**Como usar**
+
+1. Os filtros «Todos», «Falharam» e «Passaram» do cartão escolhem o que as listas mostram (os testes descobertos e os resultados dos runners).
+2. A «Última corrida da suíte» abre sozinha quando falhou; clica no título para a abrir ou fechar.
+
+**Fluxo (por dentro)**
+
+1. As contagens vêm do estado de cada teste (`countStates`) e dos resultados de cada runner (`counts`); a barra é um SVG com as fracções de `domain/detail.ts` (`barFractions`), sem estilos no markup.
+2. O filtro é da vista (`PANE_UI` na composição); mudar de filtro só redesenha o pane.
+
+**Dicas**
+
+- As linhas aceitam o teclado: Tab até ao teste e Enter abre-o no editor.
+
+**Limites**
+
+- O filtro não é guardado entre sessões.
+
+<sub>Cobre: `filter`</sub>
 
 ---
 

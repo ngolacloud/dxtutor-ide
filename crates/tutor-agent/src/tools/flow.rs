@@ -532,6 +532,49 @@ impl Tool for Task {
     }
 }
 
+pub const ASK_HUMAN: &str = "ask_human";
+
+/// The text as the comparison sees it: lower case, letters and digits, single spaces (accents kept: «não» ≠ «nao»
+/// matters little here, both sides go through the same).
+fn words_of(s: &str) -> Vec<String> {
+    s.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Does `question` only repeat the human's `request` — the same words, or nearly — instead of asking something?
+/// Such a question leaves the human nothing to decide (a small model does it: it hands the request back). A real
+/// question names something the request does not (the options, what is unclear).
+pub fn echoes_request(question: &str, request: &str) -> bool {
+    let (q, r) = (words_of(question), words_of(request));
+    if q.is_empty() || r.is_empty() {
+        return false;
+    }
+    if q == r {
+        return true;
+    }
+    use std::collections::HashSet;
+    let qs: HashSet<&String> = q.iter().collect();
+    let rs: HashSet<&String> = r.iter().collect();
+    let common = qs.intersection(&rs).count() as f64;
+    // the words the question adds to the request: a real question names something new (the options, what is
+    // unclear); «queres que …?» around the request adds two at most
+    let new = qs.difference(&rs).count();
+    new <= 2 && common >= 0.6 * rs.len() as f64
+}
+
+/// What the model is told when its `ask_human` repeats the request.
+pub fn echo_refusal(request: &str) -> String {
+    let r: String = request.trim().chars().take(160).collect();
+    format!(
+        "ask_human recusado: a pergunta só repete o pedido do humano («{r}»). O pedido já é a resposta: continua o \
+         trabalho com as ferramentas. Pergunta só quando falta uma decisão concreta que é dele (uma escolha entre \
+         opções, o âmbito, a prioridade), e diz quais são as opções."
+    )
+}
+
 /// Toolset 6 (RF-G06): when the request is ambiguous or contradicts the architect's rules,
 /// the agent asks instead of choosing. Read-only: it records the question; the policy then
 /// refuses any change until the human answers in the next message.
@@ -541,7 +584,7 @@ pub struct AskHuman {
 
 impl Tool for AskHuman {
     fn name(&self) -> &str {
-        "ask_human"
+        ASK_HUMAN
     }
     fn description(&self) -> &str {
         "Quando o pedido é ambíguo, contradiz as regras do projecto/arquitecto, ou falta uma \
@@ -644,6 +687,9 @@ pub struct FinishIssue {
     /// with the reason, which goes back to the model; `Ok` lets it end, with a note for the model. Not part of
     /// the description nor of the schema (the prefix of a session does not change).
     pub gate: Arc<Mutex<Option<FinishGate>>>,
+    /// Toolset 26: with no issue in this session, the error says how to get one (`ide project.next`), so the
+    /// model does not call it again and again. Not part of the description nor of the schema.
+    pub next_hint: bool,
 }
 
 /// S4b: the host's check before an issue ends ([`FinishIssue::gate`]).
@@ -771,11 +817,24 @@ impl Tool for FinishIssue {
         false
     }
     fn run(&self, input: &Value, _ctx: &ToolCtx) -> ToolOutput {
+        // already answered in this turn: once is enough (a small model calls it again and again)
+        if self.finished.lock().unwrap().is_some() {
+            return ToolOutput::err(
+                "as respostas desta issue já estão registadas: não chames finish_issue outra vez; acaba o turno com \
+                 uma resposta escrita à pessoa (o que fizeste)",
+            );
+        }
         let criteria = self.criteria.lock().unwrap().clone();
         if criteria.is_empty() {
-            return ToolOutput::err(
-                "este pedido não é uma issue com critérios: não há nada para fechar",
-            );
+            let mut why =
+                String::from("este pedido não é uma issue com critérios: não há nada para fechar");
+            if self.next_hint {
+                why.push_str(
+                    ". Se estás a trabalhar numa issue do Project, chama primeiro a `ide` com project.next: retoma \
+                     a issue Em curso (com o sim da pessoa) e dá-te os critérios. Não chames finish_issue antes disso.",
+                );
+            }
+            return ToolOutput::err(why);
         }
         // S4b: the host's check first — held, nothing is recorded and the issue does not move
         let gate = self.gate.lock().unwrap().clone();
@@ -855,6 +914,12 @@ impl FinishIssue {
                 return ToolOutput::err(format!("responde a todos os critérios: faltam {e}"))
             }
         };
+        // a project without a Definition of Done: answering one is no reason to fail the criteria (small models do)
+        if dod.is_empty() && !given("dod").is_empty() {
+            return ToolOutput::err(
+                "este projecto não tem Definition of Done: chama finish_issue outra vez só com `criteria`, sem `dod`",
+            );
+        }
         let items = match answer_rows(&given("dod"), dod, "item da DoD", "item") {
             Ok(r) => r,
             Err(Unanswered::Bad(e)) => return ToolOutput::err(e),
@@ -893,6 +958,7 @@ mod finish_v10_tests {
             criteria: Arc::new(Mutex::new(vec!["a".into(), "b".into()])),
             finished: Arc::new(Mutex::new(None)),
             gate: Default::default(),
+            next_hint: true,
             dod: Some(Arc::new(Mutex::new(
                 dod.iter().map(|s| s.to_string()).collect(),
             ))),
@@ -908,6 +974,37 @@ mod finish_v10_tests {
 
     fn row(i: u64, met: bool) -> Value {
         json!({"index": i, "met": met, "evidence": format!("proof {i}")})
+    }
+
+    #[test]
+    fn a_dod_the_project_has_not_and_a_second_answer_say_what_to_do() {
+        // no Definition of Done in this project: the model is told to leave `dod` out, not «item 1 não existe (há 0)»
+        let t = tool(&[]);
+        let out = t.run(
+            &json!({"criteria": [row(1, true), row(2, true)], "dod": [row(1, true)]}),
+            &ctx(),
+        );
+        assert!(
+            out.is_error
+                && out.content.contains("não tem Definition of Done")
+                && out.content.contains("sem `dod`"),
+            "{}",
+            out.content
+        );
+        assert!(t.finished.lock().unwrap().is_none());
+        let out = t.run(&json!({"criteria": [row(1, true), row(2, true)]}), &ctx());
+        assert!(!out.is_error, "{}", out.content);
+        // answered once: a second call changes nothing and says to end the turn
+        let before = t.finished.lock().unwrap().clone();
+        let out = t.run(&json!({"criteria": [row(1, false), row(2, false)]}), &ctx());
+        assert!(
+            out.is_error
+                && out.content.contains("já estão registadas")
+                && out.content.contains("acaba o turno"),
+            "{}",
+            out.content
+        );
+        assert_eq!(*t.finished.lock().unwrap(), before);
     }
 
     #[test]
@@ -997,6 +1094,33 @@ mod finish_v10_tests {
             out.content
         );
         assert!(t.finished.lock().unwrap().is_some());
+    }
+
+    #[test]
+    fn without_an_issue_toolset_26_says_to_call_project_next_first() {
+        let t = FinishIssue {
+            criteria: Arc::new(Mutex::new(vec![])),
+            ..tool(&[])
+        };
+        let out = t.run(&json!({"criteria": [row(1, true)]}), &ctx());
+        assert!(
+            out.is_error
+                && out.content.contains("project.next")
+                && out.content.contains("Não chames finish_issue"),
+            "{}",
+            out.content
+        );
+        // an older session keeps its answer as it was
+        let old = FinishIssue {
+            criteria: Arc::new(Mutex::new(vec![])),
+            next_hint: false,
+            ..tool(&[])
+        };
+        let out = old.run(&json!({"criteria": [row(1, true)]}), &ctx());
+        assert_eq!(
+            out.content,
+            "este pedido não é uma issue com critérios: não há nada para fechar"
+        );
     }
 
     #[test]

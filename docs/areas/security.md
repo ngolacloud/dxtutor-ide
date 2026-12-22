@@ -12,7 +12,7 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
   tal como gravadas; confiar aplica-as já às sessões abertas). O «permitir sempre» grava no `folder-permissions.json` do
   utilizador (ao lado do `trusted.json`, por pasta), NUNCA no repositório (`Rules::remember(folder_file, root, regra)`).
 - **A confiança é SHA-256** (`trust::fingerprint`, `sha256:…`); uma gravada com o FNV antigo pede confiança outra vez.
-- **Sem sandbox do sistema** (`Policy::sandboxed = false`: macOS, Windows, sem bubblewrap), um comando que lê fora do
+- **Sem sandbox do sistema** (`Policy::sandboxed = false`: Windows, Linux sem bubblewrap, macOS com o IDE já numa sandbox), um comando que lê fora do
   projecto (`Assessment::reads_outside`: caminho num argumento, no valor de uma opção, num `<`, num `cd`; `printenv`/`env`)
   pergunta em todos os modos, sem «permitir sempre».
 - **O git do IDE não corre comandos do `.git/config` de uma pasta recebida:** `tutor_eval::git::harden_process_env` no
@@ -120,6 +120,11 @@ o comando EXACTO e vai para o registo de auditoria.
 - **`audit_record`** (`board.rs`, cliente `platform/tauri/audit.ts`) — a mesma tabela do registo do
   Co-Dev, origem `ide` (`tool` = feature, `call` = acção, `path` = onde). Quem e quando decide-os o
   backend; os segredos mascaram-se no Rust. A aprovação que não se consegue auditar não corre.
+- **O browser do agente** (`tutor_agent::browser`, H8) só chega a esta máquina: a regra é do próprio Chromium (proxy
+  morto para tudo menos o loopback, nenhum nome resolvido além de `localhost`, WebRTC só pelo proxy), por isso nem um
+  link ou um script da página sai. Perfil descartável (sem os cookies e logins da pessoa), transferências recusadas, um
+  `confirm`/`prompt` recusado, refs num mundo isolado que a página não vê. Testado com o browser real
+  (`the_real_browser_never_leaves_this_machine`).
 
 ## Protecção de dados (r23 F4a, `crates/tutor-protect`, `ui-app/src/features/protect/`)
 
