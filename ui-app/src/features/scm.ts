@@ -146,20 +146,20 @@ const gfFinishPublished = (b?: string, author?: string): MergeResult | null => {
 
 /* ───── UI que abre a paleta (prompts gitflow / mudar de ramo) — chama o motor ───── */
 function gfPrompt(kind: FlowKind): void {
-  palette("", { ph: kind === "release" ? "Versão da release (ex.: 0.3.0)" : `Nome da ${kind} (ex.: exportar-relatorio)`, verb: "Iniciar " + kind, text: (q: string) => { if (!q.trim()) return; if (!gfStartPublished(kind, q.trim())) return; toast("Ramo criado: " + branch()); rerender("graph"); } });
+  palette("", { ph: kind === "release" ? tg("versionPh") : tg("namePh", { kind }), verb: tg("startKind", { kind }), text: (q: string) => { if (!q.trim()) return; if (!gfStartPublished(kind, q.trim())) return; toast(tg("branchCreated", { name: branch() })); rerender("graph"); } });
 }
 function pickBranch(): void {
   if (!repo()) { toast(tse("noRepo")); return; }
-  palette("", { ph: "Mudar de ramo…", items: Object.keys(GIT.refs).map((b) => ({ l: b, d: b === branch() ? "actual" : GIT.c[GIT.refs[b]].m, run: () => { checkoutPublished(b); toast("Ramo: " + b); rerender("graph"); } })) });
+  palette("", { ph: t("switchBranch"), items: Object.keys(GIT.refs).map((b) => ({ l: b, d: b === branch() ? t("current") : GIT.c[GIT.refs[b]].m, run: () => { checkoutPublished(b); toast(tg("branchIs", { name: b })); rerender("graph"); } })) });
 }
 function gfGuide(): string {
-  const b = branch(), n = changes().length, step = (ok: number | boolean, t: string): string => `<div class="gf-s${ok ? " ok" : ""}"><span>${ok ? "✓" : "○"}</span><div>${t}</div></div>`;
-  if (/^(feature|fix)\//.test(b)) { const ahead = GIT.c[GIT.refs[b]].b === b; return step(1, `Ramo <b>${esc(b)}</b> criado a partir de develop`) + step(ahead && !n, ahead ? (n ? `${n} alteração(ões) por commitar` : "Trabalho commitado no ramo") : "Faz o primeiro commit neste ramo") + step(0, "Finalizar: merge em develop e apagar o ramo") + `<button class="btn" data-action="gf-finish-feature">Finalizar ${esc(b.split("/")[0])}</button>`; }
-  if (/^(release|hotfix)\//.test(b)) return step(1, `Ramo <b>${esc(b)}</b>`) + step(0, "Finalizar: merge em main com tag e de volta a develop") + `<button class="btn" data-action="gf-finish-release">Finalizar ${esc(b.split("/")[0])}</button>`;
-  if (b === "develop") return `<div class="sec-empty">Em <b>develop</b>: cada tarefa começa num ramo próprio.</div><button class="btn ghost" data-action="gf-prompt" data-on="feature">Iniciar feature…</button><button class="btn ghost" data-action="gf-prompt" data-on="fix">Iniciar fix…</button><button class="btn ghost" data-action="gf-prompt" data-on="release">Iniciar release…</button>`;
-  return `<div class="sec-empty"><b>main</b> só recebe releases e hotfixes.</div><button class="btn ghost" data-action="checkout" data-on="develop">Ir para develop</button><button class="btn ghost" data-action="gf-prompt" data-on="hotfix">Iniciar hotfix…</button>`;
+  const b = branch(), n = changes().length, step = (ok: number | boolean, text: string): string => `<div class="gf-s${ok ? " ok" : ""}"><span>${ok ? "✓" : "○"}</span><div>${text}</div></div>`;
+  if (/^(feature|fix)\//.test(b)) { const ahead = GIT.c[GIT.refs[b]].b === b; return step(1, `${t("branchWord")} <b>${esc(b)}</b> ${t("createdFrom")}`) + step(ahead && !n, ahead ? (n ? tg("toCommit", { n }) : tg("committed")) : t("firstCommit")) + step(0, t("finishMerge")) + `<button class="btn" data-action="gf-finish-feature">${tg("finishKind", { kind: esc(b.split("/")[0]) })}</button>`; }
+  if (/^(release|hotfix)\//.test(b)) return step(1, `${t("branchWord")} <b>${esc(b)}</b>`) + step(0, t("finishRelease")) + `<button class="btn" data-action="gf-finish-release">${tg("finishKind", { kind: esc(b.split("/")[0]) })}</button>`;
+  if (b === "develop") return `<div class="sec-empty">${t("onWord")} <b>develop</b>${t("ownBranch")}</div><button class="btn ghost" data-action="gf-prompt" data-on="feature">${t("startFeature")}</button><button class="btn ghost" data-action="gf-prompt" data-on="fix">${t("startFix")}</button><button class="btn ghost" data-action="gf-prompt" data-on="release">${t("startRelease")}</button>`;
+  return `<div class="sec-empty"><b>main</b> ${t("onlyReceives")}</div><button class="btn ghost" data-action="checkout" data-on="develop">${t("goDevelop")}</button><button class="btn ghost" data-action="gf-prompt" data-on="hotfix">${t("startHotfix")}</button>`;
 }
-function openGraph(sel?: string): void { if (sel) setGraphSel(sel); openTab({ id: "graph", title: "Grafo de commits", kind: "graph" }); }
+function openGraph(sel?: string): void { if (sel) setGraphSel(sel); openTab({ id: "graph", title: t("graph"), kind: "graph" }); }
 
 /** Renderiza o pane «Source Control»: mensagem de commit, staged/alterações,
  *  próximo passo gitflow, ramos e commits recentes. */
@@ -239,8 +239,8 @@ const ACTIONS: ActionTable = {
   stage: { on: "click", run: (e) => stage(e.on) },
   checkout: { on: "click", run: (e) => checkoutPublished(e.on) },
   "gf-prompt": { on: "click", run: (e) => gfPrompt(e.on as FlowKind) },
-  "gf-finish-feature": { on: "click", run: () => { if (gfFinishPublished()) toast("Merge em develop feito"); } },
-  "gf-finish-release": { on: "click", run: () => { if (gfFinishPublished()) toast("Release publicada em main"); } },
+  "gf-finish-feature": { on: "click", run: () => { if (gfFinishPublished()) toast(t("mergedDevelop")); } },
+  "gf-finish-release": { on: "click", run: () => { if (gfFinishPublished()) toast(t("releasePublished")); } },
   "git-init": { on: "click", run: () => gitInitFolder() },
   /* o pane à GitLens: recolher uma secção, tudo para o stage ou fora dele, e o sync do upstream (o mesmo do grafo) */
   "scm-sec": { on: "click", run: (e) => { if (FOLDED.has(e.on)) FOLDED.delete(e.on); else FOLDED.add(e.on); renderScmPane(); } },

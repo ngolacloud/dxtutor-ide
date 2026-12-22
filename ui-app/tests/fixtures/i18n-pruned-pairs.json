@@ -2406,5 +2406,193 @@
 [
 "o whisper detecta-a (pior em frases curtas)",
 "whisper detects it (worse on short phrases)"
+],
+[
+"Grafo de commits",
+"Commit graph"
+],
+[
+": cada tarefa começa num ramo próprio.",
+": every task starts on its own branch."
+],
+[
+"Iniciar feature…",
+"Start feature…"
+],
+[
+"Iniciar fix…",
+"Start fix…"
+],
+[
+"Iniciar release…",
+"Start release…"
+],
+[
+"Com que assistente queres falar?",
+"Which assistant do you want to talk to?"
+],
+[
+"Mudar de ramo…",
+"Switch branch…"
+],
+[
+"Router de modelos",
+"Model router"
+],
+[
+"criado a partir de develop",
+"created from develop"
+],
+[
+"Faz o primeiro commit neste ramo",
+"Make the first commit on this branch"
+],
+[
+"Finalizar: merge em develop e apagar o ramo",
+"Finish: merge into develop and delete the branch"
+],
+[
+"# alteração(ões) por commitar",
+"# change(s) to commit"
+],
+[
+"só recebe releases e hotfixes.",
+"only receives releases and hotfixes."
+],
+[
+"Ir para develop",
+"Go to develop"
+],
+[
+"Iniciar hotfix…",
+"Start hotfix…"
+],
+[
+"Finalizar: merge em main com tag e de volta a develop",
+"Finish: merge into main with a tag and back into develop"
+],
+[
+"Começa do zero — sintaxe e primeiros programas.",
+"Start from the ground up — syntax and first programs."
+],
+[
+"Constrói sobre as bases com padrões do mundo real.",
+"Build on the basics with real-world patterns."
+],
+[
+"Aprofundamento, desempenho e os cantos difíceis.",
+"Deep dives, performance and the tricky corners."
+],
+[
+"Continuar →",
+"Continue →"
+],
+[
+"TREINO",
+"DRILL"
+],
+[
+"Verificar ▷",
+"Check ▷"
+],
+[
+"# de # linhas coincidem — continua a escrever",
+"# of # lines match — keep typing"
+],
+[
+"Submeter ▷",
+"Submit ▷"
+],
+[
+"✗ Ainda não",
+"✗ Not yet"
+],
+[
+"Merge em develop feito",
+"Merged into develop"
+],
+[
+"Release publicada em main",
+"Release published to main"
+],
+[
+"Termina o passo anterior para desbloquear este",
+"Finish the previous step to unlock this one"
+],
+[
+"Percurso concluído",
+"Track complete"
+],
+[
+"Voltar a aplicar",
+"Re-apply"
+],
+[
+"Quem decide",
+"Who decides"
+],
+[
+"Quem fez o trabalho",
+"Who did the work"
+],
+[
+"assistente, dentro do seu escopo",
+"assistant, inside its scope"
+],
+[
+"Decisões de arquitectura (ADRs)",
+"Architecture decisions (ADRs)"
+],
+[
+"Alterações ao esquema da base de dados",
+"Database schema changes"
+],
+[
+"Adicionar dependências",
+"Adding dependencies"
+],
+[
+"Merge em develop",
+"Merge into develop"
+],
+[
+"Release para main",
+"Release to main"
+],
+[
+"Push para o remoto",
+"Push to remote"
+],
+[
+"Equipa cloud-native",
+"Cloud-native team"
+],
+[
+"Sistemas críticos",
+"Critical systems"
+],
+[
+"Módulo ERP (Odoo)",
+"ERP module (Odoo)"
+],
+[
+"Escreves todas as linhas. Os assistentes explicam, dão pistas e revêem — nunca editam ficheiros.",
+"You write every line. The assistants explain, hint and review — they never edit files."
+],
+[
+"Os assistentes propõem e editam dentro do seu escopo; tu decides arquitectura, esquema e dependências.",
+"The assistants propose and edit inside their scope; you decide architecture, schema and dependencies."
+],
+[
+"Os assistentes executam issues inteiras em ramos de feature. Tu aprovas a arquitectura, revês cada merge e disparas os deploys.",
+"Assistants run whole issues on feature branches. You approve the architecture, review every merge and trigger deploys."
+],
+[
+"Para código regulado ou relevante para a segurança. Cada edição é aprovada uma a uma, a fasquia é mais alta e nada corre sem supervisão.",
+"For regulated or safety-relevant code. Every edit is approved one by one, the bar is higher and nothing runs unattended."
+],
+[
+"Um módulo de cada vez: modelos, vistas, segurança e migrações têm cada um o seu dono; os upgrades és tu que corres.",
+"One module at a time: models, views, security and migrations each have an owner; upgrades are yours to run."
 ]
 ]

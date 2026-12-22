@@ -4,6 +4,14 @@ import type { Messages } from "../../../app/i18n";
 
 export const GIT_MESSAGES = {
   en: {
+    toCommit: "{n} change(s) to commit",
+    committed: "Work committed on the branch",
+    finishKind: "Finish {kind}",
+    versionPh: "Release version (e.g. 0.3.0)",
+    namePh: "Name of the {kind} (e.g. export-report)",
+    startKind: "Start {kind}",
+    branchCreated: "Branch created: {name}",
+    branchIs: "Branch: {name}",
     composerTitle: "Commit Composer", composerLede: "Your changes as commit drafts: finish each message, move files between drafts or leave them out, then commit them in order (each one only its files; undoable).",
     composerLanesOn: "Lanes are on: a draft can go to another branch without a checkout.", composerAskBtn: "✦ Ask Co-Dev to group", composerCommit: "Commit the drafts",
     composerMove: "Move to another draft", composerNewDraft: "a new draft", composerInclude: "Include this file", composerLane: "Branch",
@@ -113,6 +121,14 @@ export const GIT_MESSAGES = {
     paneBranchAt: "at {h} · {when}", paneShowAll: "All {n} commits in the graph",
   },
   ptAO: {
+    toCommit: "{n} alteração(ões) por commitar",
+    committed: "Trabalho commitado no ramo",
+    finishKind: "Finalizar {kind}",
+    versionPh: "Versão da release (ex.: 0.3.0)",
+    namePh: "Nome da {kind} (ex.: exportar-relatorio)",
+    startKind: "Iniciar {kind}",
+    branchCreated: "Ramo criado: {name}",
+    branchIs: "Ramo: {name}",
     composerTitle: "Commit Composer", composerLede: "As tuas alterações como rascunhos de commit: acaba cada mensagem, muda ficheiros de rascunho ou deixa-os de fora, e faz os commits por ordem (cada um só com os seus ficheiros; dá para desfazer).",
     composerLanesOn: "As lanes estão ligadas: um rascunho pode ir para outro ramo sem checkout.", composerAskBtn: "✦ Pedir ao Co-Dev para agrupar", composerCommit: "Fazer os commits",
     composerMove: "Mudar para outro rascunho", composerNewDraft: "um rascunho novo", composerInclude: "Incluir este ficheiro", composerLane: "Ramo",
