@@ -539,6 +539,8 @@ export interface CodevDesktop {
   updateAgentUI?(virtual: () => void): void;
   /** «Test connection» contra o modelo real */
   testProv?(k: string, btn: HTMLElement, virtual: (k: string, btn: HTMLElement) => void): unknown;
+  /** o endereço que a pessoa pôs num fornecedor («» = o de origem), para o backend o usar (só o do Ollama) */
+  saveEndpoint?(k: string, ep: string): Promise<void>;
   /** estado de cada provedor (local / live / no key) */
   provState?(k: string, virtual: (k: string) => string): string;
   /** a página Settings com as chaves reais (providers.json) e as capacidades do backend */

@@ -41,7 +41,7 @@ function provider(t: T, p: SettingsData["providers"][number]): string {
     p.ready ? " live" : ""
   }">${esc(p.state)}</span><button class="sw${p.on ? " on" : ""}" role="switch" aria-checked="${p.on}" title="${esc(t("use", { name: p.name }))}" data-action="toggle-prov" data-on="${id}"></button></div>
     ${row(t("model"), "", `<input value="${esc(p.model)}" aria-label="${esc(`${p.name}: ${t("model")}`)}" data-action="set-prov-model" data-on="${id}">`)}${key}
-    <details class="set-more"><summary>${t("server")}</summary>${row(t("server"), t("serverSub"), `<input value="${esc(p.ep)}" aria-label="${esc(`${p.name}: ${t("server")}`)}" data-action="set-prov-ep" data-on="${id}">`)}</details>
+    <details class="set-more"><summary>${t("server")}</summary>${row(t("server"), t(p.local ? "serverLocalSub" : "serverSub"), `<input value="${esc(p.ep)}" aria-label="${esc(`${p.name}: ${t("server")}`)}" data-action="set-prov-ep" data-on="${id}">`)}</details>
     <div class="set-foot"><button class="mini" data-action="test-prov" data-on="${id}">${t("test")}</button><div class="pd"></div></div></div>`;
 }
 

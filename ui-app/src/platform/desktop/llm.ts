@@ -17,7 +17,7 @@ import type { DesktopContext } from "./context";
 import { translator } from "../../app/i18n";
 import { LLM_MESSAGES } from "./llm.messages";
 import { STOP } from "../../features/codev";
-import { agentStore } from "../../app/store";
+import { agentStore, restoreEndpoint } from "../../app/store";
 import { services } from "../../app/services";
 import { LS } from "../../app/store/storage";
 import { GATEWAY_MESSAGES } from "./gateway-messages";
@@ -50,6 +50,8 @@ async function loadKeys(): Promise<void> {
   try {
     CFG = await providers.getConfig();
     R.keys = { claude: CFG.anthropicKey || "", codex: CFG.openaiKey || "", gemini: CFG.geminiKey || "", gateway: CFG.gatewayKey || "" };
+    // o endereço do Ollama que o agente, o revisor e as mensagens de commit usam: a página mostra esse
+    restoreEndpoint("ollama", CFG.ollamaHost || "");
   } catch { CFG = null; R.keys = {}; }
   try { PROVCAPS = await providers.list(); } catch { PROVCAPS = []; }
 }
@@ -309,6 +311,18 @@ async testProv(k, btn) {
     o.innerHTML = `<span class="set-ok">✓</span> ${escH(ptxt("answered", { model: P.model, text: r.text.slice(0, 60) }))}`;
   } catch (e) { o.innerHTML = `<span class="set-bad">✖</span> ${escH(String(e).slice(0, 240))}`; }
   btn.textContent = ptxt("test");
+},
+/* Só o do Ollama chega às conversas: não leva chave. O dos outros enviaria a chave da pessoa para o servidor escrito. */
+async saveEndpoint(k, ep) {
+  if (k !== "ollama") return;
+  try {
+    // lida agora: uma chave guardada entretanto não se perde
+    await providers.saveConfig({ ...(await providers.getConfig()), ollamaHost: ep });
+    toast(ptxt("addressSaved", { name: PROV[k].name }));
+  } catch (e) { toast(ptxt("addressFailed", { e: String(e) })); }
+  await loadKeys(); // o que ficou mesmo guardado, e se o Ollama responde lá
+  if (cur === "settings") show(cur);
+  updateAgentUI();
 },
 settings(t, host, _settings) {
   _settings(t, host);

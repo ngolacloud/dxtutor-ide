@@ -7,5 +7,5 @@ export { editorStore } from "./editor";
 export { workspaceStore } from "./workspace";
 export { LS } from "./storage";
 export { RP, VIEW } from "./registry";
-export { save, loadCfg, setEndpoint } from "./config";
+export { save, loadCfg, setEndpoint, restoreEndpoint } from "./config";
 export { bus } from "../bus";
