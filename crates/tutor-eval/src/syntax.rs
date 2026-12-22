@@ -5,10 +5,10 @@
 //! Comments are not tokens of a Rust program (`rustc` drops them); a doc comment is, as an attribute.
 
 use proc_macro2::{Delimiter, LineColumn, Spacing, Span, TokenStream, TokenTree};
+use quote::ToTokens;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::process::{Command, Stdio};
-use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -47,10 +47,14 @@ pub struct Syntax {
 pub const MAX_ROWS: usize = 60_000;
 /// The longest token or name kept.
 const MAX_TEXT: usize = 120;
+/// Nodes deeper than this are not shown.
+const MAX_DEPTH: u32 = 400;
+/// Only what is used of it takes memory.
+const STACK: usize = 256 << 20;
 
 pub fn syntax(language: &str, code: &str) -> Syntax {
     let mut s = match language {
-        "rust" => rust(code),
+        "rust" => deep(code),
         "python" => python(code),
         other => failed(format!("no syntax tree for {other}")),
     };
@@ -118,6 +122,19 @@ fn rust(code: &str) -> Syntax {
     }
 }
 
+/// The parser goes as deep as the code does: with a small stack a long generated expression would end the whole IDE.
+/// A thread of its own also frees what `proc_macro2` keeps of each file it reads.
+fn deep(code: &str) -> Syntax {
+    std::thread::scope(|s| {
+        std::thread::Builder::new()
+            .stack_size(STACK)
+            .spawn_scoped(s, || rust(code))
+            .map_err(|e| e.to_string())
+            .and_then(|t| t.join().map_err(|_| "the parser stopped".into()))
+    })
+    .unwrap_or_else(failed)
+}
+
 fn char_at(lines: &[&str], at: LineColumn) -> Option<char> {
     lines.get(at.line.checked_sub(1)?)?.chars().nth(at.column)
 }
@@ -178,7 +195,18 @@ fn lex(ts: TokenStream, lines: &[&str], out: &mut Vec<Token>) {
                 if p.as_char() == '#' && char_at(lines, p.span().start()) == Some('/') =>
             {
                 let at = p.span().start();
-                let text: String = lines[at.line - 1].chars().skip(at.column).collect();
+                // `/** x */ a: u32`: only the comment
+                let end = p.span().end();
+                let upto = if end.line == at.line {
+                    end.column
+                } else {
+                    usize::MAX
+                };
+                let text: String = lines[at.line - 1]
+                    .chars()
+                    .take(upto)
+                    .skip(at.column)
+                    .collect();
                 push(p.span(), "doc", text.trim_end(), out);
                 while i + 1 < tts.len() && tts[i + 1].span().start() == at {
                     i += 1;
@@ -213,7 +241,26 @@ struct Walk {
 }
 
 impl Walk {
-    fn node(&mut self, span: Span, kind: &str, name: String, inside: impl FnOnce(&mut Self)) {
+    /// From its first word, not from the comments and attributes above it.
+    fn node(
+        &mut self,
+        of: &impl ToTokens,
+        kind: &str,
+        name: String,
+        inside: impl FnOnce(&mut Self),
+    ) {
+        if self.depth > MAX_DEPTH {
+            return;
+        }
+        let mut tts = of.to_token_stream().into_iter().peekable();
+        while matches!(tts.peek(), Some(TokenTree::Punct(p)) if p.as_char() == '#') {
+            tts.nth(1);
+        }
+        let Some(first) = tts.next().map(|t| t.span()) else {
+            return inside(self); // nothing written: the type of a function that returns none
+        };
+        let span = first.join(tts.last().map_or(first, |t| t.span()));
+        let span = span.unwrap_or(first);
         self.nodes.push(Node {
             line: span.start().line as u32,
             end_line: span.end().line as u32,
@@ -235,11 +282,29 @@ fn path(p: &syn::Path) -> String {
         .join("::")
 }
 
-fn op(o: &impl quote::ToTokens) -> String {
+fn op(o: &impl ToTokens) -> String {
     o.to_token_stream().to_string().replace(' ', "")
 }
 
+/// As it is written, on one line.
+fn written(o: &impl ToTokens) -> String {
+    let mut tts = o.to_token_stream().into_iter();
+    let Some(first) = tts.next().map(|t| t.span()) else {
+        return String::new();
+    };
+    let text = first
+        .join(tts.last().map_or(first, |t| t.span()))
+        .and_then(|s| s.source_text())
+        .unwrap_or_else(|| o.to_token_stream().to_string());
+    if !text.contains('\n') {
+        return text;
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 impl<'a> Visit<'a> for Walk {
+    /// A doc comment is an attribute, with its text as a literal: a token, not a node.
+    fn visit_attribute(&mut self, _: &'a syn::Attribute) {}
     fn visit_item(&mut self, i: &'a syn::Item) {
         use syn::Item as I;
         let (kind, name) = match i {
@@ -256,10 +321,10 @@ impl<'a> Visit<'a> for Walk {
             I::Trait(x) => ("Trait", x.ident.to_string()),
             I::Type(x) => ("TypeAlias", x.ident.to_string()),
             I::Union(x) => ("Union", x.ident.to_string()),
-            I::Use(x) => ("Use", op(&x.tree)),
+            I::Use(x) => ("Use", written(&x.tree)),
             _ => ("Item", String::new()),
         };
-        self.node(i.span(), kind, name, |w| visit::visit_item(w, i));
+        self.node(i, kind, name, |w| visit::visit_item(w, i));
     }
     fn visit_impl_item(&mut self, i: &'a syn::ImplItem) {
         let (kind, name) = match i {
@@ -268,7 +333,7 @@ impl<'a> Visit<'a> for Walk {
             syn::ImplItem::Type(x) => ("TypeAlias", x.ident.to_string()),
             _ => ("ImplItem", String::new()),
         };
-        self.node(i.span(), kind, name, |w| visit::visit_impl_item(w, i));
+        self.node(i, kind, name, |w| visit::visit_impl_item(w, i));
     }
     fn visit_trait_item(&mut self, i: &'a syn::TraitItem) {
         let (kind, name) = match i {
@@ -277,32 +342,30 @@ impl<'a> Visit<'a> for Walk {
             syn::TraitItem::Type(x) => ("TypeAlias", x.ident.to_string()),
             _ => ("TraitItem", String::new()),
         };
-        self.node(i.span(), kind, name, |w| visit::visit_trait_item(w, i));
+        self.node(i, kind, name, |w| visit::visit_trait_item(w, i));
     }
     fn visit_fn_arg(&mut self, a: &'a syn::FnArg) {
-        self.node(a.span(), "Param", String::new(), |w| {
-            visit::visit_fn_arg(w, a)
-        });
+        self.node(a, "Param", String::new(), |w| visit::visit_fn_arg(w, a));
     }
     fn visit_field(&mut self, f: &'a syn::Field) {
         let name = f.ident.as_ref().map(|i| i.to_string()).unwrap_or_default();
-        self.node(f.span(), "Field", name, |w| visit::visit_field(w, f));
+        self.node(f, "Field", name, |w| visit::visit_field(w, f));
     }
     fn visit_variant(&mut self, v: &'a syn::Variant) {
-        self.node(v.span(), "Variant", v.ident.to_string(), |w| {
+        self.node(v, "Variant", v.ident.to_string(), |w| {
             visit::visit_variant(w, v)
         });
     }
     fn visit_local(&mut self, l: &'a syn::Local) {
-        self.node(l.span(), "Let", String::new(), |w| visit::visit_local(w, l));
+        self.node(l, "Let", String::new(), |w| visit::visit_local(w, l));
     }
     fn visit_stmt_macro(&mut self, m: &'a syn::StmtMacro) {
-        self.node(m.span(), "MacroCall", path(&m.mac.path), |w| {
+        self.node(m, "MacroCall", path(&m.mac.path), |w| {
             visit::visit_stmt_macro(w, m)
         });
     }
     fn visit_arm(&mut self, a: &'a syn::Arm) {
-        self.node(a.span(), "Arm", String::new(), |w| visit::visit_arm(w, a));
+        self.node(a, "Arm", String::new(), |w| visit::visit_arm(w, a));
     }
     fn visit_pat(&mut self, p: &'a syn::Pat) {
         let (kind, name) = match p {
@@ -312,17 +375,17 @@ impl<'a> Visit<'a> for Walk {
             syn::Pat::TupleStruct(x) => ("PatTupleStruct", path(&x.path)),
             syn::Pat::Struct(x) => ("PatStruct", path(&x.path)),
             syn::Pat::Path(x) => ("PatPath", path(&x.path)),
-            syn::Pat::Lit(x) => ("PatLit", op(x)),
+            syn::Pat::Lit(x) => ("PatLit", written(x)),
             syn::Pat::Or(_) => ("PatOr", String::new()),
             syn::Pat::Reference(_) => ("PatReference", String::new()),
             // the pattern of `x: T` is the one inside
             syn::Pat::Type(_) => return visit::visit_pat(self, p),
             _ => ("Pat", String::new()),
         };
-        self.node(p.span(), kind, name, |w| visit::visit_pat(w, p));
+        self.node(p, kind, name, |w| visit::visit_pat(w, p));
     }
     fn visit_type(&mut self, t: &'a syn::Type) {
-        self.node(t.span(), "Type", op(t), |_| ());
+        self.node(t, "Type", written(t), |_| ());
     }
     fn visit_expr(&mut self, e: &'a syn::Expr) {
         use syn::Expr as E;
@@ -343,7 +406,7 @@ impl<'a> Visit<'a> for Walk {
             E::If(_) => ("If", String::new()),
             E::Index(_) => ("Index", String::new()),
             E::Let(_) => ("LetCondition", String::new()),
-            E::Lit(x) => ("Lit", op(&x.lit)),
+            E::Lit(x) => ("Lit", written(&x.lit)),
             E::Loop(_) => ("Loop", String::new()),
             E::Macro(x) => ("MacroCall", path(&x.mac.path)),
             E::Match(_) => ("Match", String::new()),
@@ -365,7 +428,7 @@ impl<'a> Visit<'a> for Walk {
             E::While(_) => ("While", String::new()),
             _ => ("Expr", String::new()),
         };
-        self.node(e.span(), kind, name, |w| visit::visit_expr(w, e));
+        self.node(e, kind, name, |w| visit::visit_expr(w, e));
     }
 }
 
@@ -497,6 +560,45 @@ mod tests {
             l4.contains(&(2, "Type", "Vec<Vec<u8>>")) && l4.contains(&(2, "Call", "")),
             "{l4:?}"
         );
+    }
+
+    #[test]
+    fn names_are_as_written_and_a_node_starts_at_its_first_word() {
+        let s = syntax(
+            "rust",
+            "use a::b as c;\n/// Doc.\n#[test]\npub fn f(x: &'a mut T, y: &dyn Display) {\n    g(\"hello world\", ' ');\n}\nstruct S {\n    /** é */ pub a: u32,\n}\n",
+        );
+        assert!(s.ok, "{}", s.notes);
+        assert_eq!(at(&s, 1), [(0, "Use", "a::b as c")]);
+        assert_eq!((at(&s, 2), at(&s, 3)), (vec![], vec![]));
+        let l4 = at(&s, 4);
+        assert_eq!(l4[0], (0, "Fn", "f"));
+        assert!(
+            l4.contains(&(2, "Type", "&'a mut T")) && l4.contains(&(2, "Type", "&dyn Display"))
+        );
+        assert!(
+            at(&s, 5).contains(&(2, "Lit", "\"hello world\""))
+                && at(&s, 5).contains(&(2, "Lit", "' '")),
+            "{:?}",
+            at(&s, 5)
+        );
+        assert_eq!(at(&s, 8)[0], (1, "Field", "a"));
+        assert_eq!(texts(&s, 8)[..2], [("doc", "/** é */"), ("keyword", "pub")]);
+    }
+
+    /// The caller's thread has a small stack: the code read must not be able to end it.
+    #[test]
+    fn deep_code_does_not_overflow_the_stack() {
+        let long = format!("const A: u64 = {}1;\n", "1 + ".repeat(5000));
+        let nested = format!(
+            "const A: u64 = {}1{};\n",
+            "(".repeat(2000),
+            ")".repeat(2000)
+        );
+        for code in [long, nested] {
+            let s = syntax("rust", &code);
+            assert!(s.ok && s.nodes.len() > 400, "{}", s.notes);
+        }
     }
 
     #[test]
