@@ -11,7 +11,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
 - [Project](#project) — 18 acções
-- [Testes](#testes) — 6 acções
+- [Testes](#testes) — 7 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
 - [Protecção de dados — nenhum segredo sai da máquina](#proteccao-de-dados-nenhum-segredo-sai-da-maquina) — 5 acções
@@ -1844,6 +1844,7 @@ Os testes do projecto correm à vista, no separador «Tests» do painel inferior
 | [Correr os benchmarks e os testes de carga](#correr-os-benchmarks-e-os-testes-de-carga) | barra de actividade › Testing › um runner com benchmarks › o botão do pulso · barra de actividade › Testing › um script do k6 |
 | [Correr os testes de ponta a ponta do Playwright e ver o que deixaram](#correr-os-testes-de-ponta-a-ponta-do-playwright-e-ver-o-que-deixaram) | barra de actividade › Testing › playwright |
 | [Correr só os testes de uma etiqueta](#correr-so-os-testes-de-uma-etiqueta) | barra de actividade › Testing › um runner com etiquetas |
+| [Watch: correr os testes quando os ficheiros mudam](#watch-correr-os-testes-quando-os-ficheiros-mudam) | barra de actividade › Testing › «Watch» |
 
 ### Separador «Tests»: a corrida ao vivo
 
@@ -2017,6 +2018,33 @@ Por baixo do comando do runner aparecem as etiquetas do projecto; clicar numa co
 - O cargo e o Go não têm etiquetas.
 
 <sub>Cobre: `runner-tag`</sub>
+
+### Watch: correr os testes quando os ficheiros mudam
+
+**Onde:** barra de actividade › Testing › «Watch»
+
+Ligado, corre os testes afectados sempre que um ficheiro do projecto muda no disco: uma gravação do editor, uma mudança do Co-Dev, um comando num terminal ou uma troca de ramo.
+
+**Como usar**
+
+1. Liga o interruptor por baixo dos runners. Fica ligado até o desligares ou abrires outra pasta.
+
+**Fluxo (por dentro)**
+
+1. `test_watch` liga o vigia (`tutor_eval::testrun::watch`), que junta as mudanças seguidas e emite `tests://changed` sem os ficheiros que o git ignora.
+2. Cada volta chama `test_run` com o âmbito `changed` e esses ficheiros. O que muda durante uma volta espera pela seguinte.
+
+**Dicas**
+
+- Se os testes escrevem ficheiros no projecto, põe-nos no `.gitignore`.
+
+**Limites**
+
+- Um ficheiro que muda em duas voltas seguidas, enquanto os testes correm, não conta na segunda: seria a corrida a chamar-se a si própria. As gravações do editor contam sempre.
+- Numa pasta com mais de 5000 pastas (Linux) contam só as gravações do editor.
+- Não corre testes de ponta a ponta nem de carga.
+
+<sub>Cobre: `watch`</sub>
 
 ---
 

@@ -891,6 +891,15 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         if (!/playwright is not installed/.test(e2e?.textContent || "")) throw new Error("playwright: " + (e2e ? e2e.textContent : "not listed"));
         const refused = await invoke("test_artifact", { root: R.root, path: "probe_e2e/a.spec.ts" }).then(() => "", (e) => String(e));
         if (!/not a PNG/.test(refused)) throw new Error("test_artifact: " + refused);
+        // ADR-0018 G7: a file written by another program is told while «Watch» is on
+        const seen: string[] = [];
+        const stop = await listen("tests://changed", (p) => { seen.push(...((p as { files?: string[] }).files ?? [])); });
+        await invoke("test_watch", { root: R.root, on: true });
+        await invoke("exec", { program: "cp", args: [`${R.root}/probe_e2e/a.spec.ts`, `${R.root}/probe_e2e/b.spec.ts`], cwd: null, env: null, stdin: null, timeoutMs: 10000 });
+        const told = await wait(() => seen.includes("probe_e2e/b.spec.ts"), 10000);
+        await invoke("test_watch", { root: R.root, on: false }); stop();
+        await invoke("exec", { program: "rm", args: [`${R.root}/probe_e2e/b.spec.ts`], cwd: null, env: null, stdin: null, timeoutMs: 10000 });
+        if (!told) throw new Error("test_watch: " + JSON.stringify(seen));
         return { detected, ran, ok, bad, single: single && !!one, kept, coverage };
       } finally {
         delete FS[toml]; delete FS[lib]; delete FS[k6]; delete FS[pw]; delete FS[spec]; flushSave(); await idle();

@@ -210,7 +210,7 @@ use commands::study::{
 };
 use commands::tests::{
     list_tests, run_all_tests, run_path, run_test, run_tests, test_artifact, test_history,
-    test_run, test_runners,
+    test_run, test_runners, test_watch,
 };
 use commands::vault::{
     vault_dynamic, vault_kv_meta, vault_lease_revoke, vault_login_oidc, vault_login_token,
@@ -341,6 +341,7 @@ pub fn run() {
         .manage(debug::DebugSessions::default())
         .manage(debug::DapSessions::default())
         .manage(pair::Pair::default())
+        .manage(commands::tests::TestWatch::default())
         .setup(|_app| {
             // the window is built here, not by Tauri (`create: false` in tauri.conf.json): a self-test run gets an
             // ephemeral web store, so it never writes the localStorage of the person's own dev app (the last folder,
@@ -454,6 +455,7 @@ pub fn run() {
             test_run,
             test_history,
             test_artifact,
+            test_watch,
             search_project,
             list_files,
             git_changes,

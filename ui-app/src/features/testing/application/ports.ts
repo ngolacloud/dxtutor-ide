@@ -30,6 +30,8 @@ export interface RunnersPort {
   history(root: string): Promise<TestHistory>;
   /** Uma captura de um teste, como URL `data:`. */
   artifact?(root: string, path: string): Promise<string>;
+  /** Liga ou desliga o aviso dos ficheiros que mudam no disco (chegam a `Runs.changed`). */
+  watch?(root: string, on: boolean): Promise<unknown>;
 }
 
 /** A6: pedir ao Co-Dev (o `codev.ask` partilhado). */

@@ -31,6 +31,7 @@ use crate::runner::{configure_cargo_env, run_guarded};
 mod bench;
 mod coverage;
 mod playwright;
+pub mod watch;
 pub use bench::Bench;
 pub use coverage::{Coverage, FileCoverage};
 pub use playwright::{parse_playwright, Artifact, ArtifactKind};

@@ -102,3 +102,14 @@ e o que falhou vê-se à primeira. É uma mudança VISUAL aprovada (o markup das
 - **As etiquetas** (`Runner.tags`, âmbito `{kind:"tag"}`): as do código no Playwright, as declaradas em `markers` no pytest. O backend só aceita uma que o runner tem.
 - **O nextest** corre em vez do `cargo test` quando a pasta tem `.config/nextest.toml` e o `cargo-nextest` está instalado. Não corre os testes de documentação.
 - Provado com o Playwright 1.66 real (`-- --ignored real_playwright`, sem browser); o nextest e o `pytest -m` só com texto de exemplo e a documentação.
+
+## O vigia de ficheiros do «Watch» (ADR-0018 G7)
+
+- **`tutor_eval::testrun::watch`** (sobre o `notify`) diz os ficheiros que mudam no disco, sem os que o git ignora; o `test_watch` liga-o e emite
+  `tests://changed`. Há um só, e só com o «Watch» ligado. No macOS e no Windows a pasta vigia-se de uma vez; em Linux, pasta a pasta, porque o
+  modo recursivo do `notify` entraria no `node_modules` e no `target`.
+- **GOTCHA: a corrida que se chama a si própria.** Testes que escrevem ficheiros não ignorados disparariam o «Watch» sem fim. O serviço guarda o que mudou durante
+  cada volta (`echo`) e não repete, na seguinte, o que mudou nas duas. As gravações do editor (`dx:saved`) contam sempre; a mesma gravação vista
+  pelo disco não conta outra vez.
+- **Sem vigia, ficam as gravações do editor** (o `test_watch` falhou).
+- Provas: `cargo test -p tutor-eval testrun::watch` no macOS e em Linux (contentor).

@@ -157,6 +157,37 @@ pub async fn test_artifact(root: String, path: String) -> Result<String, String>
     .map_err(|e| e.to_string())?
 }
 
+/// The folder «Watch» is on for (ADR-0018 G7): one at a time.
+#[derive(Default)]
+pub struct TestWatch(std::sync::Mutex<Option<tutor_eval::testrun::watch::Watch>>);
+
+/// «Watch» on or off: while it is on, `tests://changed` tells the files of `root` that changed on disk, whoever wrote them.
+#[tauri::command]
+pub async fn test_watch(app: tauri::AppHandle, root: String, on: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::{Emitter, Manager};
+        let state = app.state::<TestWatch>();
+        let mut now = state.0.lock().map_err(|e| e.to_string())?;
+        *now = None;
+        if on {
+            let to = app.clone();
+            let folder = root.clone();
+            *now = Some(tutor_eval::testrun::watch::start(
+                std::path::Path::new(root.trim()),
+                move |files| {
+                    let _ = to.emit(
+                        "tests://changed",
+                        serde_json::json!({"root": folder, "files": files}),
+                    );
+                },
+            )?);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Runs one runner on a scope (`{kind:"all"}`, `{kind:"coverage"}` — everything, measuring it —, `{kind:"bench"}` — the benchmarks —, `{kind:"tag", name}`, `{kind:"case", name}`, or
 /// `{kind:"changed", files}` — empty `files` = the files git sees as changed) and returns the
 /// per-test results. The run is kept in the project database (the Testing pane's history).
