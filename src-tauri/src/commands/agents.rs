@@ -177,13 +177,15 @@ pub async fn agents_worktree_remove(
 
 /// W4: lança o ponto de entrada ACP do agente `agent` na pasta `root` (a aberta) e abre uma sessão. Só corre
 /// se `command` for a linha que a pessoa aprovou (o `agents_detect` mostra-a); cada escrita do agente vem
-/// depois ao editor como hunks, no evento `acp://event`.
+/// depois ao editor como hunks, no evento `acp://event`. Com `issue` (ADR-0010 G2a: o Co-Dev de uma issue na própria
+/// pasta), os blocos aceites ficam ligados a ela no Project.
 #[tauri::command]
 pub async fn agents_acp_start(
     app: AppHandle,
     root: String,
     agent: String,
     command: String,
+    issue: Option<String>,
 ) -> Result<crate::acp_host::Started, String> {
     blocking(move || {
         let (_, _, shown) = crate::acp_host::command_line(&agent, &login_path())?;
@@ -199,7 +201,13 @@ pub async fn agents_acp_start(
             use tauri::Emitter;
             let _ = app.emit("acp://event", v);
         });
-        crate::acp_host::start(&agent, Path::new(root.trim()), emit, data.as_deref())
+        crate::acp_host::start(
+            &agent,
+            Path::new(root.trim()),
+            emit,
+            data.as_deref(),
+            issue.as_deref(),
+        )
     })
     .await
 }

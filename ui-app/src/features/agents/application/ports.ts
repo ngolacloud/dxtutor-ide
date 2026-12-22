@@ -91,7 +91,8 @@ export interface AcpStarted {
 /** W4: os comandos `agents_acp_*` e o evento `acp://event`. */
 export interface AcpBackend {
   available(): boolean;
-  start(root: string, agent: string, command: string): Promise<AcpStarted>;
+  /** ADR-0010 G2a: com `issue`, os blocos aceites ficam ligados a ela no Project. */
+  start(root: string, agent: string, command: string, issue?: string | null): Promise<AcpStarted>;
   prompt(run: string, text: string): Promise<string>;
   cancel(run: string): Promise<void>;
   review(run: string, call: string, decisions: Array<{ hunk: string; accept: boolean; reason?: string }>): Promise<void>;

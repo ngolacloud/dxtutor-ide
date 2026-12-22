@@ -240,6 +240,44 @@ pub fn project_log(agent: &str, root: &Path, data: Option<&Path>) -> DecisionLog
     })
 }
 
+/// ADR-0010 G2a: the accepted blocks of a run of `agent` that works on `issue`, as change sets of the Project (the
+/// same rows the Co-Dev's own accepted hunks make, so the issue counts them). Without a data folder, nothing.
+pub fn project_changes(
+    agent: &str,
+    root: &Path,
+    data: Option<&Path>,
+    issue: &str,
+) -> crate::acp_host::ChangeLog {
+    let session = format!("acp:{agent}");
+    let root = root.display().to_string();
+    let issue = issue.to_string();
+    let db = data.map(|d| d.join("board.sqlite3"));
+    Arc::new(move |changed| {
+        let db = db.as_ref().ok_or("the app has no data folder")?;
+        let mut store = ProjectStore::open(db)?;
+        let now = crate::board::now_ms();
+        for c in changed {
+            let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+            let cs = tutor_board::project::NewChangeSet {
+                session: session.clone(),
+                call: c.call.clone(),
+                hunk: c.hunk.clone(),
+                path: c.path.clone(),
+                start: n(c.start),
+                end: n(c.end),
+                added: n(c.added),
+                removed: n(c.removed),
+                decided_by: "human".into(),
+                issue_key: Some(issue.clone()),
+            };
+            store
+                .record_change_set(&root, &cs, now)
+                .map_err(|e| e.message)?;
+        }
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -309,6 +347,44 @@ mod tests {
         // no data folder: nothing can be recorded
         let none = project_log("gemini-cli", root.path(), None);
         assert!(none(&review("a", None)).is_err());
+    }
+
+    #[test]
+    fn g2a_the_accepted_blocks_of_an_issue_are_its_change_sets() {
+        let (root, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let changes = project_changes("claude-code", root.path(), Some(data.path()), "DX-7");
+        let c = crate::acp_host::Changed {
+            call: "w1".into(),
+            hunk: "w1:1".into(),
+            path: "src/a.rs".into(),
+            start: 3,
+            end: 4,
+            added: 2,
+            removed: 1,
+        };
+        changes(std::slice::from_ref(&c)).unwrap();
+        let st = ProjectStore::open(&data.path().join("board.sqlite3")).unwrap();
+        let groups = st
+            .change_sets_since(&root.path().display().to_string(), 0)
+            .unwrap();
+        assert_eq!(groups.len(), 1, "{groups:?}");
+        assert_eq!(groups[0].issue_key.as_deref(), Some("DX-7"));
+        let r = &groups[0].rows[0];
+        assert_eq!(
+            (
+                r.session.as_str(),
+                r.path.as_str(),
+                r.start,
+                r.end,
+                r.added,
+                r.removed,
+                r.decided_by.as_str()
+            ),
+            ("acp:claude-code", "src/a.rs", 3, 4, 2, 1, "human")
+        );
+        // no data folder: not linked, and the caller says so
+        let none = project_changes("claude-code", root.path(), None, "DX-7");
+        assert!(none(&[c]).is_err());
     }
 
     fn option(name: &str, kind: &str) -> PermissionOption {

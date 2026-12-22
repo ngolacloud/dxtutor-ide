@@ -6,7 +6,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 20 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 21 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
@@ -64,6 +64,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
 | [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes da tua conta (experimental) › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
 | [Quem faz cada papel: o Coder e o Planner num agente da tua conta](#quem-faz-cada-papel-o-coder-e-o-planner-num-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel |
+| [Uma issue do Project no agente da tua conta](#uma-issue-do-project-no-agente-da-tua-conta) | Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Issues |
 
 ### Especificar antes do código (/spec)
 
@@ -649,7 +650,7 @@ Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalad
 **Limites**
 
 - Só na app desktop, com uma pasta aberta.
-- As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, uma issue, uma worktree, a arquitectura, «/retomar») continuam no agente v2.
+- As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, uma issue numa worktree, a arquitectura, «/retomar») continuam no agente v2; uma issue na própria pasta vai ao agente da conta só se o escolheres no papel Issues.
 - O programa do agente corre fora da política, da sandbox e da redacção do dxtutor; os comandos que ele corre sozinho não passam pela revisão de blocos.
 - O dxtutor não mede o uso do teu plano: o contador de custo não conta estas conversas.
 
@@ -680,10 +681,40 @@ Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cad
 **Limites**
 
 - Vale para as conversas novas: um /plano numa conversa já aberta fica no motor dela.
-- O revisor independente, as issues e as worktrees, /backlog, /project, /debug e /pricing ficam no modelo com chave de API.
+- O revisor independente, uma issue numa worktree, /backlog, /project, /debug e /pricing ficam no modelo com chave de API.
 - O «Routing by role» mais abaixo nas Definições ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.
 
 <sub>Cobre: `codev:engine-role-code`, `codev:engine-role-plan`</sub>
+
+### Uma issue do Project no agente da tua conta
+
+**Onde:** Definições › Agentes da tua conta (experimental) › Quem faz cada papel › Issues
+
+Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente), na própria pasta. A conversa recebe o pedido que o IDE monta da issue; cada bloco que aceitas no editor fica ligado à issue, como com o modelo com chave, e entra nas alterações dela. Por omissão as issues ficam no modelo com chave.
+
+**Como usar**
+
+1. Em «Issues», escolhe o agente instalado (ou «O modelo com chave de API» para voltar).
+2. No Project, começa a issue com o ⚡ Agente: a conversa abre nesse agente e o primeiro aviso diz em que issue trabalha.
+3. Quando acabar, move tu a issue para Review no Project: o agente da conta não o faz.
+
+**Fluxo (por dentro)**
+
+1. `roleOf` dá o papel «issue» a um arranque com `issue` fora de uma worktree; `engineForRole` só dá um agente escolhido para ele (`dx2.codevIssueEngine`) e ainda instalado.
+2. `agents_acp_start` recebe a issue; o `acp_host` guarda os blocos de cada revisão e, depois da linha da auditoria, grava os aceites como change sets da issue (`acp_audit::project_changes`, sessão `acp:<agente>`, decidido por `human`).
+3. Se a issue não os puder contar (sem base, um erro), o bloco fica escrito e a conversa diz porquê (`change_unlinked`).
+
+**Dicas**
+
+- Sem chave de API, o ⚡ Agente de uma issue também começa, desde que o papel Issues tenha um agente da conta.
+
+**Limites**
+
+- Uma issue numa worktree (com outra sessão aberta, ou que já tem worktree) continua no modelo com chave.
+- O agente da conta não tem as ferramentas do Co-Dev que fecham a issue, a bloqueiam com uma dúvida ou provam o TDD: isso fica contigo, no Project.
+- Os comandos que o agente corre sozinho na shell dele não passam pela revisão de blocos nem contam para a issue.
+
+<sub>Cobre: `codev:engine-role-issue`</sub>
 
 ---
 

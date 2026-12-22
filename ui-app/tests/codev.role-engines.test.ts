@@ -52,6 +52,25 @@ test("as Definições: «Quem faz cada papel» só com o interruptor ligado e ag
   expect(code.value).toBe("");
   expect(plan.value).toBe("claude-code");
   expect(doc.body.textContent).toContain("Who does each role");
-  expect(doc.body.textContent).toContain("The independent reviewer, issues and worktrees");
+  expect(doc.body.textContent).toContain("The independent reviewer, an issue in a worktree");
   expect(doc.body.textContent).toContain("Installed: Claude Code, Gemini CLI");
+});
+
+test("ADR-0010 G2a: o papel Issues — só um agente escolhido para ele e ainda instalado; senão o modelo com chave", () => {
+  const installed = (id: string) => id === "claude-code";
+  expect(roleOf({ issue: true, planning: true })).toBe("issue");
+  expect(engineForRole("issue", "gemini-cli", PLAN_SAME, installed)).toBeNull(); // o Coder não decide as issues
+  expect(engineForRole("issue", null, PLAN_SAME, installed, "claude-code")).toBe("claude-code");
+  expect(engineForRole("issue", null, PLAN_SAME, installed, "codex-cli")).toBeNull();
+  expect(engineForRole("issue", null, PLAN_SAME, installed, PLAN_MODEL)).toBeNull();
+});
+
+test("ADR-0010 G2a: a linha das Issues nas Definições, com o modelo com chave por omissão", () => {
+  const agents = [{ id: "claude-code", label: "Claude Code" }];
+  const doc = new DOMParser().parseFromString(acpSettingsHtml(t, true, agents, { code: "", plan: "", issue: "claude-code" }), "text/html");
+  const issue = doc.querySelector<HTMLSelectElement>('[data-action="engine-role-issue"]')!;
+  expect([...issue.options].map((o) => o.value)).toEqual(["", "claude-code"]);
+  expect(issue.value).toBe("claude-code");
+  const none = new DOMParser().parseFromString(acpSettingsHtml(t, true, agents, { code: "", plan: "" }), "text/html");
+  expect(none.querySelector<HTMLSelectElement>('[data-action="engine-role-issue"]')!.value).toBe("");
 });

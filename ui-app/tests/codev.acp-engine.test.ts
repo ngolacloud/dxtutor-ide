@@ -73,8 +73,8 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string } = {}
   let reviewer: ((call: string, d: Array<{ hunk: string; accept: boolean }>) => Promise<void>) | null = null;
   const backend: AcpEngineBackend = {
     available: () => true,
-    start: async (root, agent, command) => {
-      calls.push(`start ${root} ${agent} ${command}`);
+    start: async (root, agent, command, issue) => {
+      calls.push(`start ${root} ${agent} ${command}${issue ? ` issue ${issue}` : ""}`);
       return { run: "r1", label: "Gemini CLI", command, root };
     },
     prompt: async (run, t) => {
@@ -267,6 +267,38 @@ test("ADR-0010 G1: o encaminhador escolhe pelo papel — o /plano vai ao motor d
   expect(await g.start({ ...o, planning: true })).toBe("codev-acp:r1");
   // as sessões com ferramentas do dxtutor ficam no v2, mesmo do Planner (e nem se pergunta o motor)
   expect(await g.start({ ...o, planning: true, backlog: true })).toBe("v2-1");
-  expect(asked).toEqual([{ mode: "assist", planning: undefined }, { mode: "assist", planning: true }]);
+  expect(asked).toEqual([{ mode: "assist", planning: undefined, issue: false }, { mode: "assist", planning: true, issue: false }]);
   expect(v2opts.every((x) => !("planning" in x))).toBe(true);
+});
+
+test("ADR-0010 G2a: uma issue na própria pasta vai ao motor do papel Issues, com a chave; numa worktree fica no v2", async () => {
+  const r = rig();
+  const v2opts: Array<Record<string, unknown>> = [];
+  const v2 = {
+    available: () => true,
+    start: async (o: Record<string, unknown>) => (v2opts.push(o), "v2-1"),
+    subscribe: async () => () => undefined,
+  } as unknown as AgentGateway;
+  const g = routedGateway(v2, r.engine, (o) => (o?.issue ? "gemini" : null), () => null);
+  const o = { root: "/w", provider: "claude", model: "m", effort: "high", testCmd: null, lintCmd: null, mode: "assist" };
+  expect(await g.start({ ...o, issue: "DX-7", worktree: true })).toBe("v2-1");
+  const s = await g.start({ ...o, issue: "DX-7" });
+  expect(s).toBe("codev-acp:r1");
+  expect(r.calls).toContain("start /w gemini /usr/bin/gemini --experimental-acp issue DX-7");
+  // o 1.º turno diz o que conta para a issue e o que fica para a pessoa
+  await g.send(s, "faz a DX-7");
+  const notices = r.events.filter(([, e]) => e.kind === "notice").map(([, e]) => (e as { text: string }).text);
+  expect(notices.some((t) => t.startsWith("acpIssue") && t.includes("DX-7"))).toBe(true);
+  // um bloco aceite que a issue não conta: a conversa diz porquê
+  r.emit({ run: "r1", kind: "notice", code: "change_unlinked", error: "sem base" });
+  expect(r.events.at(-1)?.[1]).toMatchObject({ kind: "notice", text: expect.stringContaining("acpUnlinked") });
+  expect((r.events.at(-1)?.[1] as { text: string }).text).toContain("sem base");
+});
+
+test("ADR-0010 G2a: uma conversa sem issue não leva issue ao arranque nem o aviso dela", async () => {
+  const r = rig();
+  const s = await r.start();
+  await r.engine.gateway.send(s, "olá");
+  expect(r.calls.find((c) => c.startsWith("start "))).not.toContain("issue");
+  expect(r.events.some(([, e]) => e.kind === "notice" && (e as { text: string }).text.startsWith("acpIssue"))).toBe(false);
 });

@@ -48,7 +48,8 @@ export const tauriAudit = (inv: Invoker = invoke): AuditPort => {
 /** W4: os agentes externos pelo Agent Client Protocol (`agents_acp_*`, `acp://event`). */
 export const tauriAcp = (desktop: () => boolean, inv: Invoker = invoke): AcpBackend => ({
   available: () => isDesktop() && desktop(),
-  start: (root, agent, command) => inv<AcpStarted>("agents_acp_start", { root, agent, command }),
+  // ADR-0010 G2a: `issue` liga os blocos aceites à issue do Project (o separador não a passa)
+  start: (root, agent, command, issue) => inv<AcpStarted>("agents_acp_start", { root, agent, command, issue: issue ?? null }),
   prompt: (run, text) => inv<string>("agents_acp_prompt", { run, text }),
   cancel: (run) => inv<void>("agents_acp_cancel", { run }),
   review: (run, call, decisions) => inv<void>("agents_acp_review", { run, call, decisions }),

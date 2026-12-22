@@ -256,6 +256,7 @@ export const setAcpEngineOn = (on: boolean): void => {
       localStorage.removeItem("dx2.codevAcp");
       localStorage.removeItem("dx2.codevEngine");
       localStorage.removeItem("dx2.codevPlanEngine");
+      localStorage.removeItem("dx2.codevIssueEngine");
     }
   } catch {
     /* armazenamento indisponível: vale só nesta execução */
@@ -290,6 +291,22 @@ export const setPlanEngine = (v: string): void => {
   try {
     if (v) localStorage.setItem("dx2.codevPlanEngine", v);
     else localStorage.removeItem("dx2.codevPlanEngine");
+  } catch {
+    /* armazenamento indisponível */
+  }
+};
+/** ADR-0010 G2a: o agente da conta que faz o papel Issues (`""`: o modelo com chave). Só com o interruptor ligado. */
+export const issueEngine = (): string => {
+  try {
+    return acpEngineOn() ? (localStorage.getItem("dx2.codevIssueEngine") ?? "") : "";
+  } catch {
+    return "";
+  }
+};
+export const setIssueEngine = (v: string): void => {
+  try {
+    if (v) localStorage.setItem("dx2.codevIssueEngine", v);
+    else localStorage.removeItem("dx2.codevIssueEngine");
   } catch {
     /* armazenamento indisponível */
   }

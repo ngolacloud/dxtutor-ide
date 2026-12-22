@@ -318,9 +318,12 @@ const accountEngine = (): string | null => bridge.codevEngine() || null;
 const accountLabel = (id: string): string => acpAgentsKnown().find((a) => a.id === id)?.label ?? id;
 /** ADR-0010 G1: o motor de cada arranque pelo papel — o Planner (o `/plano`) pode ter o seu; o Coder é o do chip. */
 const installedAccount = (id: string): boolean => acpAgentsKnown().some((a) => a.id === id && !!a.command);
-const engineOf = (o?: { mode?: string; planning?: boolean }): string | null =>
-  engineForRole(roleOf(o ?? {}), accountEngine(), bridge.planEngine(), installedAccount);
-const codevGateway = routedGateway(agentGateway, acpEngine, engineOf, () => (!bridge.isDesktop() ? "browser" : !bridge.diskRoot() ? "folder" : null));
+const engineOf = (o?: { mode?: string; planning?: boolean; issue?: boolean }): string | null =>
+  engineForRole(roleOf(o ?? {}), accountEngine(), bridge.planEngine(), installedAccount, parsePlanChoice(bridge.issueEngine()));
+const acpReady = () => (!bridge.isDesktop() ? "browser" : !bridge.diskRoot() ? "folder" : null);
+const codevGateway = routedGateway(agentGateway, acpEngine, engineOf, acpReady);
+/** G2a: uma issue (fora de uma worktree) pode começar sem chave, quando o papel Issues tem um agente da conta pronto. */
+const issueOnAccount = (): boolean => engineOf({ issue: true }) !== null && acpReady() === null;
 /** O compositor: a secção dos agentes da conta (só com o interruptor ligado, no desktop). */
 export const accountChoices = () => {
   if (!bridge.acpEngineOn() || !bridge.isDesktop()) return null;
@@ -343,7 +346,7 @@ if (bridge.acpEngineOn() && bridge.isDesktop()) void acpAgents();
 const acpSettingsSection = (host: HTMLElement): void => {
   if (!bridge.isDesktop()) return;
   const draw = (list: Array<{ id: string; label: string }> | null): void => {
-    host.innerHTML = acpSettingsHtml(acpT, bridge.acpEngineOn(), list, { code: bridge.codevEngine(), plan: parsePlanChoice(bridge.planEngine()) });
+    host.innerHTML = acpSettingsHtml(acpT, bridge.acpEngineOn(), list, { code: bridge.codevEngine(), plan: parsePlanChoice(bridge.planEngine()), issue: parsePlanChoice(bridge.issueEngine()) });
   };
   draw(null);
   void acpAgents(true).then((all) => draw(all.filter((a) => a.command).map((a) => ({ id: a.id, label: a.label }))), () => draw([]));
@@ -842,7 +845,7 @@ export const codevEngine = {
   /** F4: «Work on it with Co-Dev» sends the issue's exact prompt (from `project_issue_prompt`). Multi Co-Dev
    *  (phase 2): another issue opens another session — only when its scope overlaps no running issue's. */
   agentIssue: (r: { key: string; text: string; scope: string[]; template: string; project?: string }): Promise<boolean> | null =>
-    agentChat().available() ? codevSessions.issue(r) : null,
+    agentChat().available() || issueOnAccount() ? codevSessions.issue(r) : null,
   /** `/backlog <contexto>` and `/project <contexto>` (toolset 11): a backlog session. `null` without the agent v2. */
   agentBacklog: (q: string): Promise<boolean> | null => (agentChat().available() ? backlogOrDraftFirst(q) : null),
   /** `/debug <symptom>` (A1, toolset 22): a debugging session with the real debugger. `null` without the agent v2. */
@@ -891,9 +894,10 @@ export const codevEngine = {
   account: accountChoices,
   selectAccount,
   /** ADR-0010 G1: quem faz cada papel (as Definições): o Coder é a mesma escolha do chip; o Planner, a sua */
-  setRole: (role: "code" | "plan", value: string): void => {
+  setRole: (role: "code" | "plan" | "issue", value: string): void => {
     if (role === "code") bridge.setCodevEngine(value);
-    else bridge.setPlanEngine(parsePlanChoice(value));
+    else if (role === "plan") bridge.setPlanEngine(parsePlanChoice(value));
+    else bridge.setIssueEngine(parsePlanChoice(value) === "model" ? "" : parsePlanChoice(value));
     refreshComposer();
   },
 };

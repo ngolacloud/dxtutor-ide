@@ -39,10 +39,29 @@ use crate::codev_agent::HunkVerdict;
 /// Where a run's events go (the app emits them on `acp://event`; the tests collect them).
 pub type Emit = Arc<dyn Fn(Value) + Send + Sync>;
 
-/// What a run tells the IDE: its events, and the audit of what the person decided about the agent.
+/// One accepted block of an ACP agent, as the Project links it to an issue (ADR-0010 G2a).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Changed {
+    pub call: String,
+    pub hunk: String,
+    /// relative to the folder
+    pub path: String,
+    pub start: usize,
+    pub end: usize,
+    pub added: usize,
+    pub removed: usize,
+}
+
+/// Where the accepted blocks of a run that works on an issue go (the Project's change sets). `Err`: not linked —
+/// a notice, never a refusal: the change itself was decided and audited.
+pub type ChangeLog = Arc<dyn Fn(&[Changed]) -> Result<(), String> + Send + Sync>;
+
+/// What a run tells the IDE: its events, the audit of what the person decided about the agent and, when it
+/// works on an issue, the accepted blocks linked to it.
 pub struct Wires {
     pub emit: Emit,
     pub log: DecisionLog,
+    pub changes: Option<ChangeLog>,
 }
 
 /// A write waiting for the person: its blocks and where the decision goes.
@@ -55,6 +74,9 @@ pub struct RunHost {
     writes: EditorWrites,
     emit: Emit,
     log: DecisionLog,
+    changes: Option<ChangeLog>,
+    /// block → what the Project keeps of it, until the review it belongs to is decided (only with `changes`)
+    metas: Mutex<HashMap<String, Changed>>,
     /// block → its lines, until the review it belongs to is decided
     ranges: Mutex<HashMap<String, String>>,
     /// call → (its hunks, where the decision goes)
@@ -81,6 +103,8 @@ impl RunHost {
             writes: EditorWrites::new(root),
             emit: wires.emit,
             log: wires.log,
+            changes: wires.changes,
+            metas: Mutex::new(HashMap::new()),
             ranges: Mutex::new(HashMap::new()),
             hunks: Mutex::new(HashMap::new()),
             perms: Mutex::new(HashMap::new()),
@@ -130,13 +154,30 @@ impl RunHost {
         let decision = rx
             .recv()
             .unwrap_or_else(|_| Decision::Deny(DeniedBy::Rule, "the run stopped".into()));
+        let metas: Vec<Changed> = {
+            let accepted = match &decision {
+                Decision::Hunks { accepted, .. } => accepted.clone(),
+                _ => vec![],
+            };
+            let all = self.hunks_of(call, &accepted);
+            let mut m = self.metas.lock().unwrap();
+            all.iter()
+                .filter_map(|h| m.remove(h).filter(|_| accepted.contains(h)))
+                .collect()
+        };
         let lines = (!lines.is_empty()).then(|| lines.join(","));
         let Some(row) = Reviewed::of(rel, lines, &decision, whole) else {
             return decision;
         };
         let cancelled = row.cancelled;
+        let allowed = row.outcome != "denied";
         match (self.log)(&Decided::Review(row)) {
-            Ok(()) => decision,
+            Ok(()) => {
+                if allowed {
+                    self.link(&metas);
+                }
+                decision
+            }
             // a stopped run is refused already
             Err(_) if cancelled => decision,
             Err(e) => Decision::Deny(
@@ -181,13 +222,72 @@ impl RunHost {
     }
 
     fn event(&self, e: &AgentEvent) {
-        if let AgentEvent::HunkStart { hunk, range, .. } = e {
-            self.ranges
-                .lock()
-                .unwrap()
-                .insert(hunk.clone(), format!("{}-{}", range.start, range.end));
+        match e {
+            AgentEvent::HunkStart {
+                hunk,
+                call,
+                path,
+                range,
+                ..
+            } => {
+                self.ranges
+                    .lock()
+                    .unwrap()
+                    .insert(hunk.clone(), format!("{}-{}", range.start, range.end));
+                if self.changes.is_some() {
+                    self.metas.lock().unwrap().insert(
+                        hunk.clone(),
+                        Changed {
+                            call: call.clone(),
+                            hunk: hunk.clone(),
+                            path: self.rel(path),
+                            start: range.start,
+                            end: range.end,
+                            added: 0,
+                            removed: 0,
+                        },
+                    );
+                }
+            }
+            AgentEvent::HunkEnd { hunk, lines, .. } => {
+                if let Some(m) = self.metas.lock().unwrap().get_mut(hunk) {
+                    m.added = lines.added;
+                    m.removed = lines.removed;
+                }
+            }
+            _ => {}
         }
         self.send("hunk", json!({ "event": e }));
+    }
+
+    /// The blocks of `call` this host still keeps (the decided ones and the ones nobody decided, which count as
+    /// rejected): all of them leave `metas` when the review ends.
+    fn hunks_of(&self, call: &str, accepted: &[String]) -> Vec<String> {
+        let mut v: Vec<String> = self
+            .metas
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, m)| m.call == call)
+            .map(|(h, _)| h.clone())
+            .collect();
+        for h in accepted {
+            if !v.contains(h) {
+                v.push(h.clone());
+            }
+        }
+        v
+    }
+
+    /// ADR-0010 G2a: the accepted blocks go to the issue the run works on; a failure is said, never fatal.
+    fn link(&self, metas: &[Changed]) {
+        let Some(changes) = &self.changes else { return };
+        if metas.is_empty() {
+            return;
+        }
+        if let Err(e) = changes(metas) {
+            self.send("notice", json!({ "code": "change_unlinked", "error": e }));
+        }
     }
 
     /// The person decided the blocks of `call`. The last decision about a block wins; a block without one
@@ -479,7 +579,16 @@ pub fn start_with(
 /// Starts the catalogue's ACP entry point of `agent` in `root`, with the login shell's environment. With `data`
 /// (the app's data folder, where the Project store lives) the session gets the IDE's MCP server: the agent may
 /// read the specification, the Project and git the way the Co-Dev does, every call audited (ADR-0010 A4).
-pub fn start(agent: &str, root: &Path, emit: Emit, data: Option<&Path>) -> Result<Started, String> {
+///
+/// With `issue` (ADR-0010 G2a: a Project issue the run works on, in the folder itself — never a worktree) the
+/// accepted blocks are linked to it, as the Co-Dev's are.
+pub fn start(
+    agent: &str,
+    root: &Path,
+    emit: Emit,
+    data: Option<&Path>,
+    issue: Option<&str>,
+) -> Result<Started, String> {
     let env = crate::shellenv::get();
     let path = env.get("PATH").cloned().unwrap_or_default();
     let (program, args, shown) = command_line(agent, &path)?;
@@ -497,7 +606,19 @@ pub fn start(agent: &str, root: &Path, emit: Emit, data: Option<&Path>) -> Resul
     };
     // the folder as the Project store knows it (the path the person opened)
     let log = crate::acp_audit::project_log(agent, root, data);
-    start_with(agent, label, root, cmd, shown, Wires { emit, log }, mcp)
+    let changes = issue
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+        .map(|k| crate::acp_audit::project_changes(agent, root, data, k));
+    start_with(
+        agent,
+        label,
+        root,
+        cmd,
+        shown,
+        Wires { emit, log, changes },
+        mcp,
+    )
 }
 
 fn get(run: &str) -> Result<Arc<Run>, String> {
@@ -565,7 +686,14 @@ mod tests {
             r.lock().unwrap().push(x.clone());
             Ok(())
         });
-        (Wires { emit, log }, rows)
+        (
+            Wires {
+                emit,
+                log,
+                changes: None,
+            },
+            rows,
+        )
     }
 
     /// The rows of the decisions about blocks, and those of the plain permissions.
@@ -795,6 +923,125 @@ for line in sys.stdin:
         assert!(prompt(&started.run, "again").is_err());
     }
 
+    /// ADR-0010 G2a: one turn of the fake agent on an issue — the block of `a.txt` decided `accept`, the permission
+    /// allowed — with `changes` as where the accepted blocks go. The events of the run.
+    fn issue_turn(accept: bool, changes: ChangeLog) -> (tempfile::TempDir, Vec<Value>) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.txt"), "hello\nthere\n").unwrap();
+        let (tx, rx) = mpsc::channel::<Value>();
+        let tx = Mutex::new(tx);
+        let emit: Emit = Arc::new(move |v| {
+            let _ = tx.lock().unwrap().send(v);
+        });
+        let (mut wires, _) = wires(emit);
+        wires.changes = Some(changes);
+        let started = start_with(
+            "claude-code",
+            "Fake",
+            dir.path(),
+            fake(dir.path()),
+            "fake".into(),
+            wires,
+            vec![],
+        )
+        .unwrap();
+        let run = started.run.clone();
+        let turn = std::thread::spawn(move || prompt(&run, "fix it"));
+        let mut seen = vec![];
+        loop {
+            let v = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+            seen.push(v.clone());
+            if v["kind"] == "hunk" && v["event"]["kind"] == "hunk_review" {
+                let call = v["event"]["call"].as_str().unwrap().to_string();
+                let verdicts: Vec<HunkVerdict> = v["event"]["hunks"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|h| HunkVerdict {
+                        hunk: h.as_str().unwrap().to_string(),
+                        accept,
+                        reason: (!accept).then(|| "no".into()),
+                    })
+                    .collect();
+                review_ok(&started.run, &call, &verdicts);
+            }
+            if v["kind"] == "permission" {
+                permission(
+                    &started.run,
+                    v["request"].as_str().unwrap(),
+                    Some("y".into()),
+                )
+                .unwrap();
+                break;
+            }
+        }
+        // a refused write ends the fake's turn with `refusal`
+        let end = turn.join().unwrap().unwrap();
+        assert_eq!(end, if accept { "end_turn" } else { "refusal" });
+        while let Ok(v) = rx.recv_timeout(std::time::Duration::from_millis(200)) {
+            seen.push(v);
+        }
+        stop(&started.run).unwrap();
+        (dir, seen)
+    }
+
+    #[test]
+    fn on_an_issue_the_accepted_blocks_are_linked_to_it_and_the_rejected_are_not() {
+        if Command::new("python3").arg("-V").output().is_err() {
+            return;
+        }
+        let linked: Arc<Mutex<Vec<Changed>>> = Arc::default();
+        let l = linked.clone();
+        let changes: ChangeLog = Arc::new(move |c| {
+            l.lock().unwrap().extend_from_slice(c);
+            Ok(())
+        });
+        let (dir, _) = issue_turn(true, changes.clone());
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a.txt")).unwrap(),
+            "hello\nworld\n"
+        );
+        let got = linked.lock().unwrap().clone();
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(
+            (
+                got[0].path.as_str(),
+                got[0].start,
+                got[0].end,
+                got[0].added,
+                got[0].removed
+            ),
+            ("a.txt", 2, 2, 1, 1)
+        );
+        // refused: nothing to link
+        linked.lock().unwrap().clear();
+        let (dir, _) = issue_turn(false, changes);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a.txt")).unwrap(),
+            "hello\nthere\n"
+        );
+        assert!(linked.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_block_that_cannot_be_linked_to_the_issue_is_still_written_and_the_person_is_told() {
+        if Command::new("python3").arg("-V").output().is_err() {
+            return;
+        }
+        let changes: ChangeLog = Arc::new(|_| Err("no such issue".into()));
+        let (dir, seen) = issue_turn(true, changes);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a.txt")).unwrap(),
+            "hello\nworld\n"
+        );
+        assert!(
+            seen.iter().any(|v| v["kind"] == "notice"
+                && v["code"] == "change_unlinked"
+                && v["error"] == "no such issue"),
+            "{seen:?}"
+        );
+    }
+
     fn review_err(run: &str, call: &str, hunk: &str) -> bool {
         review(
             run,
@@ -873,7 +1120,11 @@ for line in sys.stdin:
             dir.path(),
             fake(dir.path()),
             "fake".into(),
-            Wires { emit, log },
+            Wires {
+                emit,
+                log,
+                changes: None,
+            },
             vec![],
         )
         .unwrap();
