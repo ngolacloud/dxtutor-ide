@@ -6,7 +6,7 @@
    PURO: sem DOM, sem `window`, sem Tauri. */
 
 import { rustMatch, testKey } from "./results";
-import type { AskContext, Bench, CaseResult, CaseStat, RunRow, RunnerKind, TestItem, TestRunReport, TestState } from "./types";
+import type { AskContext, Bench, CaseResult, CaseStat, Runner, RunRow, RunnerKind, TestItem, TestRunReport, TestState } from "./types";
 
 const reEscape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -38,9 +38,23 @@ export function caseFilter(kind: RunnerKind, c: CaseResult): string | null {
     case "vitest":
     case "jest":
       return `^${reEscape(c.name)}$`;
+    case "playwright":
+      // a linha escolhe o teste em todos os browsers do projecto
+      return c.file && c.line ? `${c.file}:${c.line}` : null;
     default:
       return null;
   }
+}
+
+/** Os runners dos testes do código: um teste de ponta a ponta ou de carga não corre a cada gravação. */
+export const isUnit = (kind: RunnerKind): boolean => kind !== "k6" && kind !== "playwright";
+
+/** O comando que abre um rasto do Playwright, com o programa do próprio projecto; null se o caminho não é seguro numa shell. */
+export function traceCommand(r: Pick<Runner, "id" | "command">, path: string): string | null {
+  const config = r.id.replace(/^playwright:/, ""), shown = r.command.split(" --config ")[1] ?? "";
+  if (!shown || !config.endsWith(shown)) return null;
+  const bin = `${config.slice(0, config.length - shown.length)}node_modules/.bin/playwright`;
+  return /["`$\\!%\n]/.test(bin + path) ? null : `"${bin}" show-trace "${path}"`;
 }
 
 /** A percentagem coberta, por defeito: 100% só quando nada ficou por correr. */
@@ -117,6 +131,7 @@ export function failureContext(rep: Pick<TestRunReport, "command" | "kind">, c: 
     `teste: ${c.suite ? c.suite + " › " : ""}${c.name}`,
     c.file ? `ficheiro: ${c.file}` : "",
     c.message ? `mensagem: ${c.message}` : "",
+    c.artifacts?.length ? `ficheiros do teste: ${c.artifacts.map((a) => a.path).join(", ")}` : "",
     c.output ? `saída:\n${tail(c.output, 4000)}` : "",
   ]
     .filter(Boolean)

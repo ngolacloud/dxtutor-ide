@@ -11,7 +11,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
 - [Project](#project) — 18 acções
-- [Testes](#testes) — 4 acções
+- [Testes](#testes) — 6 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
 - [Protecção de dados — nenhum segredo sai da máquina](#proteccao-de-dados-nenhum-segredo-sai-da-maquina) — 5 acções
@@ -1842,6 +1842,8 @@ Os testes do projecto correm à vista, no separador «Tests» do painel inferior
 | [Pane «Testing»: o resumo e os filtros](#pane-testing-o-resumo-e-os-filtros) | barra de actividade › Testing |
 | [Medir a cobertura dos testes](#medir-a-cobertura-dos-testes) | barra de actividade › Testing › um runner › o botão das camadas |
 | [Correr os benchmarks e os testes de carga](#correr-os-benchmarks-e-os-testes-de-carga) | barra de actividade › Testing › um runner com benchmarks › o botão do pulso · barra de actividade › Testing › um script do k6 |
+| [Correr os testes de ponta a ponta do Playwright e ver o que deixaram](#correr-os-testes-de-ponta-a-ponta-do-playwright-e-ver-o-que-deixaram) | barra de actividade › Testing › playwright |
+| [Correr só os testes de uma etiqueta](#correr-so-os-testes-de-uma-etiqueta) | barra de actividade › Testing › um runner com etiquetas |
 
 ### Separador «Tests»: a corrida ao vivo
 
@@ -1963,6 +1965,58 @@ Mostra quanto demora cada benchmark (criterion em Rust, `go test -bench` em Go) 
 - Uma corrida pára aos 30 minutos.
 
 <sub>Cobre: `runner-bench`</sub>
+
+### Correr os testes de ponta a ponta do Playwright e ver o que deixaram
+
+**Onde:** barra de actividade › Testing › playwright
+
+Um projecto com um `playwright.config` ganha um runner próprio. Cada teste mostra o resultado, a linha onde começa e o que deixou: as capturas abrem no próprio painel, o rasto abre no visualizador do Playwright e o vídeo no programa do sistema.
+
+**Como usar**
+
+1. Corre todos no cartão «playwright», ou um só com o botão da linha.
+2. Clica num teste que falhou e depois no nome da captura para a ver; outro clique fecha-a.
+3. «Abrir o rasto» corre `playwright show-trace` num terminal.
+
+**Fluxo (por dentro)**
+
+1. `test_run` corre o Playwright do `node_modules` do projecto com o relatório JSON (`tutor_eval::testrun::playwright`); a configuração do projecto manda no resto.
+2. A captura vem pelo comando `test_artifact`, que só lê imagens dentro da pasta aberta.
+
+**Dicas**
+
+- As capturas, os vídeos e os rastos só existem se a configuração os pedir (`screenshot`, `video`, `trace` em `use`).
+
+**Limites**
+
+- O dxtutor não instala o Playwright nem os browsers dele.
+- «Watch» não corre testes de ponta a ponta: demoram e podem precisar de um servidor.
+- Correr um só teste corre-o em todos os browsers da configuração.
+- Ainda não lê o Cypress.
+
+<sub>Cobre: `shot-toggle`, `trace-open`, `video-open`</sub>
+
+### Correr só os testes de uma etiqueta
+
+**Onde:** barra de actividade › Testing › um runner com etiquetas
+
+Por baixo do comando do runner aparecem as etiquetas do projecto; clicar numa corre só os testes dela.
+
+**Como usar**
+
+1. No Playwright, marca o teste com `{ tag: "@lento" }` ou `@lento` no título.
+2. No pytest, declara o marcador em `markers`, na configuração.
+
+**Fluxo (por dentro)**
+
+1. `test_run` com o âmbito `tag`: `playwright test --grep` ou `pytest -m`. O backend recusa uma etiqueta que o runner não tem.
+
+**Limites**
+
+- Os marcadores do pytest só aparecem se estiverem declarados na configuração.
+- O cargo e o Go não têm etiquetas.
+
+<sub>Cobre: `runner-tag`</sub>
 
 ---
 

@@ -337,3 +337,8 @@
 #pane-test .tr-bn .pth,#pane-test .tr-ch{flex:none;font-family:var(--font-mono);font-size:var(--fs-sm)}
 #pane-test .tr-ch{color:var(--fg-muted)}#pane-test .tr-ch.slower{color:var(--red)}#pane-test .tr-ch.faster{color:var(--green)}
 #pane-test .tr-bm{color:var(--fg-muted);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* as etiquetas de um runner e as capturas de um teste (ADR-0018 G7) */
+#pane-test .tr-tags{display:flex;flex-wrap:wrap;gap:2px 8px;padding:0 var(--gut) 6px}
+#pane-test .tr-tag{padding:0;border:0;background:transparent;color:var(--fg-muted);font-family:var(--font-mono);font-size:var(--fs-sm);cursor:pointer}
+#pane-test .tr-tag:hover:not(:disabled){color:var(--fg);text-decoration:underline}#pane-test .tr-tag:disabled{opacity:.5;cursor:default}
+#pane-test .tr-shot{display:block;max-width:100%;height:auto;margin:4px 0;border:1px solid var(--seam)}

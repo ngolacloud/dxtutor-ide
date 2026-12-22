@@ -8,6 +8,7 @@ import { editorStore } from "../../../app/store/editor";
 import { services } from "../../../app/services";
 
 interface Dxr {
+  info?: { os?: string };
   root?: string | null; projectCmd?: (kind: "test" | "lint") => { cmd: string } | null; flush?: () => void; idle?: () => Promise<unknown>;
   streamCmd?: (line: string, o: { line: (l: string, err?: boolean) => void; onId?: (id: string) => void }) => Promise<number>;
   killCmd?: (id: string) => Promise<boolean>;
@@ -27,6 +28,7 @@ const dxr = (): Dxr | undefined => G.DXR;
 
 /** A pasta aberta no desktop (null sem pasta e no browser). */
 export const root = (): string | null => dxr()?.root ?? null;
+export const os = (): string => dxr()?.info?.os ?? "linux";
 /** O comando de testes detectado no projecto aberto (null se nenhum). */
 export const projectTestCmd = (): string | null => dxr()?.projectCmd?.("test")?.cmd ?? null;
 

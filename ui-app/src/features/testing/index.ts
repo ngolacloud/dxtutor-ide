@@ -16,13 +16,13 @@
 import { $ } from "../../core";
 import { RP } from "../../app/store/registry";
 import { countStates, statusBarText, testKey } from "./domain/results";
-import { statesFromReport } from "./domain/runs";
+import { statesFromReport, traceCommand } from "./domain/runs";
 import { makeTesting } from "./application/testing-service";
 import { makeRuns } from "./application/runs-service";
 import { renderTesting } from "./ui/testing-view";
 import { renderHistory, renderRuns } from "./ui/runs-view";
 import { bindActions, type ActionTable } from "./ui/actions";
-import { tauriRunners, tauriTests, tauriResults } from "./infrastructure/tauri";
+import { openInSystem, tauriRunners, tauriTests, tauriResults } from "./infrastructure/tauri";
 import * as L from "./infrastructure/legacy-bridge";
 import { requestApproval } from "../../app/approval";
 import { auditClient } from "../../platform/tauri/audit";
@@ -213,6 +213,10 @@ const ACTIONS: ActionTable = {
   "runner-changed": { on: "click", run: (e) => { void runs.run(e.on, { kind: "changed", files: [] }); } },
   "runner-coverage": { on: "click", run: (e) => { void runs.run(e.on, { kind: "coverage" }); } },
   "runner-bench": { on: "click", run: (e) => { void runs.run(e.on, { kind: "bench" }); } },
+  "runner-tag": { on: "click", run: (e) => { const i = e.on.indexOf("|"); void runs.run(e.on.slice(i + 1), { kind: "tag", name: e.on.slice(0, i) }); } },
+  "shot-toggle": { on: "click", run: (e) => { void runs.showShot(e.on); } },
+  "trace-open": { on: "click", run: (e) => { const i = e.on.indexOf("|"), r = runs.state().runners.find((x) => x.id === e.on.slice(0, i)), c = r && traceCommand(r, e.on.slice(i + 1)); if (c) L.runTask(c); } },
+  "video-open": { on: "click", run: (e) => { const root = L.root(); if (root) openInSystem(`${root}/${e.on}`, L.os()); } },
   "cov-open": { on: "click", run: (e) => { const i = e.on.indexOf("|"); L.openFile(e.on.slice(i + 1), +e.on.slice(0, i)); } },
   "case-select": { on: "click", run: (e) => runs.select(e.on) },
   "case-open": { on: "click", run: (e) => L.openFile(e.on, 1) },

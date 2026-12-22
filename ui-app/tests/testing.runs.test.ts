@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
-import { caseFilter, benchChange, fmtNs, counts, coveredPct, missedText, failureContext, flakyCases, flakyContext, fmtMs, groupBySuite, passRateTrend, slowestCases, statesFromReport } from "../src/features/testing/domain/runs";
+import { caseFilter, traceCommand, benchChange, fmtNs, counts, coveredPct, missedText, failureContext, flakyCases, flakyContext, fmtMs, groupBySuite, passRateTrend, slowestCases, statesFromReport } from "../src/features/testing/domain/runs";
 import { renderRuns } from "../src/features/testing/ui/runs-view";
 import { makeRuns } from "../src/features/testing/application/runs-service";
 import type { Bench, CaseResult, CaseStat, RunRow, TestRunReport, TestScope } from "../src/features/testing/domain/types";
@@ -275,6 +275,62 @@ beforeEach(async () => {
 afterEach(() => {
   delete w.__TAURI__;
   delete w.DXR;
+});
+
+describe("Playwright e etiquetas (ADR-0018 G7)", () => {
+  const pw = { id: "playwright:web/e2e/playwright.config.ts", kind: "playwright" as const, dir: "web/e2e", command: "playwright test --config e2e/playwright.config.ts", available: true, reason: "", tags: ["fast"] };
+  const failed = res({
+    id: "pw1", name: "pays <b>", suite: "web/e2e/a.spec.ts", file: "web/e2e/a.spec.ts", line: 5, status: "failed", message: "boom",
+    artifacts: [{ name: "screenshot", path: "web/out/s.png", kind: "image" }, { name: "trace", path: "web/out/trace.zip", kind: "trace" }, { name: "video", path: "web/out/v.webm", kind: "video" }, { name: "error-context", path: "web/out/e.md", kind: "other" }],
+  });
+  const make = (artifact: (root: string, path: string) => Promise<string>) => {
+    const ran: Array<[string, TestScope]> = [];
+    const r = makeRuns({
+      runners: { runners: async () => [pw], run: async (_r, id, scope) => { ran.push([id, scope]); return { runner: id, kind: "playwright", command: "x", ran: true, ok: false, durationMs: 1, results: [failed], output: "", note: "" }; }, history: async () => ({ runs: [], cases: [] }), artifact },
+      workspace: { root: () => "/p" }, codev: { available: () => false, ask: () => undefined },
+      debounce: (fn) => { fn(); return () => undefined; },
+    });
+    return { r, ran };
+  };
+  const view = (r: ReturnType<typeof make>["r"]) => renderRuns({ state: r.state(), canAsk: false, now: 0 });
+
+  it("um teste pela linha, o rasto pelo Playwright do projecto, e nunca um caminho que a shell interprete", () => {
+    expect(caseFilter("playwright", failed)).toBe("web/e2e/a.spec.ts:5");
+    expect(caseFilter("playwright", { ...failed, line: null })).toBeNull();
+    expect(traceCommand(pw, "web/out/trace.zip")).toBe('"web/node_modules/.bin/playwright" show-trace "web/out/trace.zip"');
+    for (const bad of ['a";id;".zip', "$(id).zip", "`id`.zip", "a\nb.zip"]) expect(traceCommand(pw, bad)).toBeNull();
+    expect(failureContext({ kind: "playwright", command: "x" }, failed).text).toContain("web/out/e.md");
+  });
+
+  it("corre uma etiqueta; a captura abre, fecha e não sobrevive a outra corrida; «Watch» não o corre", async () => {
+    const { r, ran } = make(async () => "data:image/png;base64,AA==");
+    await r.reload();
+    expect(view(r)).toContain('data-action="runner-tag" data-on="fast|playwright:web/e2e/playwright.config.ts"');
+    await r.run(pw.id, { kind: "tag", name: "fast" });
+    expect(ran).toEqual([[pw.id, { kind: "tag", name: "fast" }]]);
+    r.select(`${pw.id}|pw1`);
+    let h = view(r);
+    expect(h).toContain('data-action="cov-open" data-on="5|web/e2e/a.spec.ts"');
+    expect(h).toContain("trace-open"); expect(h).toContain("video-open");
+    expect(h).not.toContain("web/out/e.md"); expect(h).not.toContain("pays <b>");
+    await r.showShot("web/out/s.png");
+    expect(view(r)).toContain('<img class="tr-shot" src="data:image/png;base64,AA=="');
+    await r.showShot("web/out/s.png");
+    expect(view(r)).not.toContain("<img");
+    await r.showShot("web/out/s.png");
+    r.setWatch(true); r.saved(["web/e2e/a.spec.ts"]);
+    expect(ran).toHaveLength(1);
+    await r.run(pw.id, { kind: "all" });
+    h = view(r);
+    expect(h).not.toContain("<img");
+  });
+
+  it("uma captura que não se lê diz porquê", async () => {
+    const { r } = make(async () => { throw new Error("too big <x>"); });
+    await r.reload(); await r.run(pw.id, { kind: "all" }); r.select(`${pw.id}|pw1`);
+    await r.showShot("web/out/s.png");
+    expect(view(r)).toContain("too big &lt;x&gt;");
+  });
 });
 
 describe("ligação: o pane com os runners reais", () => {

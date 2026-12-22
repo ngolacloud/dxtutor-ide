@@ -30,8 +30,10 @@ use crate::runner::{configure_cargo_env, run_guarded};
 
 mod bench;
 mod coverage;
+mod playwright;
 pub use bench::Bench;
 pub use coverage::{Coverage, FileCoverage};
+pub use playwright::{parse_playwright, Artifact, ArtifactKind};
 
 /// Wall-clock cap for one run (the first build can be slow).
 pub const RUN_TIMEOUT: Duration = Duration::from_secs(600);
@@ -51,6 +53,7 @@ pub enum RunnerKind {
     Gradle,
     /// A load test: only `Scope::Bench` runs it.
     K6,
+    Playwright,
 }
 
 /// A runner found in the project.
@@ -72,6 +75,8 @@ pub struct Runner {
     pub benches: bool,
     /// The addresses a k6 script puts under load.
     pub addresses: Vec<String>,
+    /// The tags (Playwright) or declared markers (pytest) its tests can be chosen by.
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,6 +103,12 @@ pub struct CaseResult {
     pub message: Option<String>,
     /// The test's own output, when the runner separates it.
     pub output: Option<String>,
+    /// The line the test starts at, when the runner says it.
+    #[serde(default)]
+    pub line: Option<u32>,
+    /// The screenshots, videos and traces it left.
+    #[serde(default)]
+    pub artifacts: Vec<Artifact>,
 }
 
 /// What to run.
@@ -117,6 +128,10 @@ pub enum Scope {
     Coverage,
     /// The benchmarks, no tests (ADR-0018 G8).
     Bench,
+    /// The tests with one tag (one of `Runner::tags`).
+    Tag {
+        name: String,
+    },
 }
 
 /// A finished run.
@@ -147,6 +162,9 @@ impl TestRunReport {
         (c(Status::Passed), c(Status::Failed), c(Status::Skipped))
     }
 }
+
+/// What a project with a `.config/nextest.toml` runs its tests with.
+const NEXTEST: &str = "cargo nextest run --no-fail-fast";
 
 // ───── detection ─────
 
@@ -238,6 +256,7 @@ fn runner(
         },
         benches: false,
         addresses: vec![],
+        tags: vec![],
     }
 }
 
@@ -249,11 +268,16 @@ pub fn detect_runners(root: &Path) -> Vec<Runner> {
     for dir in candidate_dirs(root) {
         let is_root = dir == root;
         if dir.join("Cargo.toml").is_file() && (is_root || !root_is_cargo) {
+            let nextest = dir.join(".config/nextest.toml").is_file() && on_path("cargo-nextest");
             out.push(runner(
                 root,
                 &dir,
                 RunnerKind::Cargo,
-                "cargo test --no-fail-fast",
+                if nextest {
+                    NEXTEST
+                } else {
+                    "cargo test --no-fail-fast"
+                },
                 on_path("cargo"),
                 "cargo is not installed",
             ));
@@ -319,6 +343,9 @@ pub fn detect_runners(root: &Path) -> Vec<Runner> {
                     ok,
                     "pytest is not installed for python3",
                 ));
+                if let Some(r) = out.last_mut() {
+                    r.tags = pytest_markers(&py_cfg);
+                }
             } else {
                 out.push(runner(
                     root,
@@ -356,7 +383,9 @@ pub fn detect_runners(root: &Path) -> Vec<Runner> {
             ));
         }
     }
-    bench::detect(root, &mut out);
+    let files = bench::files(root);
+    playwright::detect(root, &files, &mut out);
+    bench::detect(root, &files, &mut out);
     out
 }
 
@@ -436,6 +465,8 @@ pub fn parse_libtest(text: &str) -> Vec<CaseResult> {
                     duration_ms: None,
                     message: None,
                     output: None,
+                    line: None,
+                    artifacts: vec![],
                 });
             }
         }
@@ -517,6 +548,8 @@ pub fn parse_go_json(text: &str) -> Vec<CaseResult> {
                     duration_ms: e.elapsed.map(|s| (s * 1000.0).round() as u64),
                     message,
                     output: (!o.is_empty()).then(|| clip(&o, 8 * 1024)),
+                    line: None,
+                    artifacts: vec![],
                 });
             }
             _ => {}
@@ -617,12 +650,94 @@ pub fn parse_junit(xml: &str, kind: &str) -> Vec<CaseResult> {
             duration_ms,
             message,
             output,
+            line: None,
+            artifacts: vec![],
         });
         rest = &rest[body_end.min(rest.len())..];
         if body_end == 0 {
             break;
         }
     }
+    out
+}
+
+/// `cargo nextest` lines: `        PASS [   0.004s] (1/20) my-crate::api tests::adds`. A failed test is written again in the
+/// summary, and one that passes on a retry was first written as `TRY 1 FAIL`.
+pub fn parse_nextest(text: &str) -> Vec<CaseResult> {
+    let re = regex::Regex::new(
+        r"^\s*(?:TRY (?P<try>\d+) )?(?P<st>[A-Z][A-Z-]*)(?: \d+/\d+)? \[\s*>?(?P<s>[\d.]+)s\]\s+(?:\(\s*\d+/\d+\)\s+)?(?P<suite>\S+)\s+(?P<name>\S.*)$",
+    )
+    .expect("a fixed pattern");
+    let mut out: Vec<CaseResult> = vec![];
+    for l in text.lines() {
+        let Some(c) = re.captures(l) else { continue };
+        let status = match &c["st"] {
+            "PASS" | "FLAKY" | "LEAK" => Status::Passed,
+            "FAIL" | "ABORT" | "TIMEOUT" | "TMT" | "LEAK-FAIL" => Status::Failed,
+            s if s.starts_with("SIG") => Status::Failed,
+            // SLOW, RETRY… say how it is going, not how it ended
+            _ => continue,
+        };
+        let (suite, name) = (c["suite"].to_string(), c["name"].trim().to_string());
+        let id = format!("cargo:{suite}::{name}");
+        let case = CaseResult {
+            id: id.clone(),
+            name,
+            suite,
+            file: None,
+            status,
+            duration_ms: c["s"].parse::<f64>().ok().map(|s| (s * 1000.0) as u64),
+            message: None,
+            output: None,
+            line: None,
+            artifacts: vec![],
+        };
+        match out.iter_mut().find(|o| o.id == id) {
+            Some(o) => *o = case,
+            None => out.push(case),
+        }
+    }
+    out
+}
+
+/// The markers a project declares for pytest: `markers =` in an ini file, or the list in `pyproject.toml`.
+pub fn pytest_markers(config: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut on = false;
+    for l in config.lines() {
+        let t = l.trim();
+        let mut rest = t;
+        if let Some(r) = t
+            .strip_prefix("markers")
+            .and_then(|r| r.trim_start().strip_prefix('='))
+        {
+            on = true;
+            rest = r.trim();
+        } else if !on || (!l.starts_with([' ', '\t']) && !t.is_empty() && !t.starts_with(']')) {
+            on = false;
+            continue;
+        }
+        // `"slow: takes long",` or `slow: takes long`; a list may be on one line
+        let parts: Vec<&str> = if rest.contains('"') || rest.contains('\'') {
+            rest.split(['"', '\''])
+                .enumerate()
+                .filter_map(|(i, p)| (i % 2 == 1).then_some(p))
+                .collect()
+        } else {
+            vec![rest]
+        };
+        for p in parts {
+            let n = p.split([':', '(']).next().unwrap_or("").trim();
+            if !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                out.push(n.to_string());
+            }
+        }
+        if t.ends_with(']') {
+            on = false;
+        }
+    }
+    out.sort();
+    out.dedup();
     out
 }
 
@@ -673,6 +788,8 @@ pub fn parse_jest_json(json: &str, kind: &str, root: &Path) -> Vec<CaseResult> {
                     .find(|l| !l.trim().is_empty())
                     .map(|l| l.trim().to_string()),
                 output: (!text.is_empty()).then(|| clip(&text, 8 * 1024)),
+                line: None,
+                artifacts: vec![],
             });
         }
     }
@@ -727,6 +844,8 @@ pub fn parse_unittest(text: &str) -> Vec<CaseResult> {
                 duration_ms: None,
                 message: None,
                 output: None,
+                line: None,
+                artifacts: vec![],
             });
         }
     }
@@ -817,7 +936,12 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
     if matches!(scope, Scope::Bench) {
         return bench::run(root, r);
     }
-    let dir = if r.dir == "." {
+    if let Scope::Tag { name } = scope {
+        if !r.tags.contains(name) {
+            return fail(r, String::new(), format!("this runner has no tag {name}"));
+        }
+    }
+    let mut dir = if r.dir == "." {
         root.to_path_buf()
     } else {
         root.join(&r.dir)
@@ -853,8 +977,15 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
     }
     let (prog, mut args): (String, Vec<String>) = match r.kind {
         RunnerKind::Cargo => {
+            let nextest = r.command == NEXTEST && !matches!(scope, Scope::Coverage);
             let mut a = vec!["test".to_string(), "--no-fail-fast".into()];
+            if nextest {
+                a = NEXTEST.split(' ').skip(1).map(String::from).collect();
+            }
             match scope {
+                Scope::Case { name } if nextest => {
+                    a.extend(["-E".into(), format!("test(={name})")])
+                }
                 Scope::Case { name } => a.extend([name.clone(), "--".into(), "--exact".into()]),
                 Scope::Changed { files } => {
                     let mut pk: Vec<String> = files
@@ -877,7 +1008,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                         a.extend(["-p".into(), p]);
                     }
                 }
-                Scope::All | Scope::Coverage | Scope::Bench => {}
+                Scope::All | Scope::Coverage | Scope::Bench | Scope::Tag { .. } => {}
             }
             ("cargo".into(), a)
         }
@@ -899,7 +1030,9 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                     }
                     a.extend(pk);
                 }
-                Scope::All | Scope::Coverage | Scope::Bench => a.push("./...".into()),
+                Scope::All | Scope::Coverage | Scope::Bench | Scope::Tag { .. } => {
+                    a.push("./...".into())
+                }
             }
             ("go".into(), a)
         }
@@ -910,8 +1043,10 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                 "-q".into(),
                 format!("--junitxml={}", report.display()),
             ];
-            if let Scope::Case { name } = scope {
-                a.push(name.clone());
+            match scope {
+                Scope::Case { name } => a.push(name.clone()),
+                Scope::Tag { name } => a.extend(["-m".into(), name.clone()]),
+                _ => {}
             }
             ("python3".into(), a)
         }
@@ -946,7 +1081,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                         .iter()
                         .map(|f| f.replace(".ts", "").replace(".js", "")),
                 ),
-                Scope::All | Scope::Coverage | Scope::Bench => {}
+                Scope::All | Scope::Coverage | Scope::Bench | Scope::Tag { .. } => {}
             }
             (
                 dir.join("node_modules/.bin/vitest").display().to_string(),
@@ -964,7 +1099,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
                     a.push("--findRelatedTests".into());
                     a.extend(rel_files.iter().cloned());
                 }
-                Scope::All | Scope::Coverage | Scope::Bench => {}
+                Scope::All | Scope::Coverage | Scope::Bench | Scope::Tag { .. } => {}
             }
             (dir.join("node_modules/.bin/jest").display().to_string(), a)
         }
@@ -985,6 +1120,13 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
             } else {
                 "gradle".into()
             };
+            (prog, a)
+        }
+        RunnerKind::Playwright => {
+            let Some((prog, a, home)) = playwright::command(root, r, scope) else {
+                return fail(r, r.command.clone(), r.reason.clone());
+            };
+            dir = home;
             (prog, a)
         }
         RunnerKind::K6 => {
@@ -1029,6 +1171,9 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
     let mut cmd = Command::new(&prog);
     cmd.args(&args).current_dir(&dir);
     base_env(&mut cmd, r.kind);
+    if r.kind == RunnerKind::Playwright {
+        playwright::env(&mut cmd, &report);
+    }
     if cover {
         coverage::env(&mut cmd, r.kind, scratch.path());
     }
@@ -1050,6 +1195,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
         return rep;
     }
     let results = match r.kind {
+        RunnerKind::Cargo if args[0] == "nextest" => parse_nextest(&combined),
         RunnerKind::Cargo => parse_libtest(&combined),
         RunnerKind::Go => parse_go_json(&o.stdout),
         RunnerKind::Pytest => parse_junit(&read(&report), "pytest"),
@@ -1057,6 +1203,7 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
         RunnerKind::Vitest => parse_jest_json(&read(&report), "vitest", &dir),
         RunnerKind::Jest => parse_jest_json(&read(&report), "jest", &dir),
         RunnerKind::K6 => vec![],
+        RunnerKind::Playwright => parse_playwright(&read(&report), root),
         RunnerKind::Maven | RunnerKind::Gradle => {
             let kind = if r.kind == RunnerKind::Maven {
                 "maven"
@@ -1202,6 +1349,40 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
         );
         assert!(r[1].output.as_deref().unwrap().contains("right: 2"));
         assert_eq!(r[0].id, "cargo:src/lib.rs::tests::numbers");
+    }
+
+    #[test]
+    fn nextest_lines_keep_the_last_word_on_each_test() {
+        let r = parse_nextest(
+            "    Starting 4 tests across 2 binaries\n        PASS [   0.004s] (1/4) lexer tests::numbers\n        SLOW [> 60.000s] lexer::api slow\n  TRY 1 FAIL [   0.010s] lexer::api flaky\n  TRY 2 PASS [   0.012s] lexer::api flaky\n        FAIL [   1.500s] (3/4) lexer::api tests::moved\n     SIGABRT [   0.020s] lexer::api boom\n     Summary [   1.6s] 4 tests run: 2 passed, 2 failed, 1 skipped\n        FAIL [   1.500s] (3/4) lexer::api tests::moved\n",
+        );
+        let st: Vec<_> = r
+            .iter()
+            .map(|c| (c.suite.as_str(), c.name.as_str(), c.status, c.duration_ms))
+            .collect();
+        assert_eq!(
+            st,
+            [
+                ("lexer", "tests::numbers", Status::Passed, Some(4)),
+                ("lexer::api", "flaky", Status::Passed, Some(12)),
+                ("lexer::api", "tests::moved", Status::Failed, Some(1500)),
+                ("lexer::api", "boom", Status::Failed, Some(20)),
+            ]
+        );
+    }
+
+    #[test]
+    fn pytest_markers_from_ini_and_toml() {
+        assert_eq!(
+            pytest_markers("[pytest]\nmarkers =\n    slow: takes long\n    db(name): uses it\naddopts = -q\n  no: more\n"),
+            ["db", "slow"]
+        );
+        assert_eq!(
+            pytest_markers("[tool.pytest.ini_options]\nmarkers = [\n  \"slow: takes long\",\n  'net',\n]\nx = [\"y\"]\n"),
+            ["net", "slow"]
+        );
+        assert_eq!(pytest_markers("markers = [\"a: b\", \"c\"]\n"), ["a", "c"]);
+        assert!(pytest_markers("[project]\nname = \"m\"\n").is_empty());
     }
 
     #[test]

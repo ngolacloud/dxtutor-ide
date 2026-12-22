@@ -61,7 +61,7 @@ impl Bench {
 // ───── detection ─────
 
 /// The project's files, new ones included, ignored ones not.
-fn files(root: &Path) -> Vec<String> {
+pub(super) fn files(root: &Path) -> Vec<String> {
     let git = Command::new("git")
         .args([
             "ls-files",
@@ -83,8 +83,7 @@ fn files(root: &Path) -> Vec<String> {
 }
 
 /// Marks the cargo and go runners that have benchmarks, and adds the k6 scripts.
-pub(super) fn detect(root: &Path, runners: &mut Vec<Runner>) {
-    let files = files(root);
+pub(super) fn detect(root: &Path, files: &[String], runners: &mut Vec<Runner>) {
     let small = |f: &str| {
         let p = root.join(f);
         if std::fs::metadata(&p).is_ok_and(|m| m.len() < 256 * 1024) {
@@ -137,6 +136,7 @@ pub(super) fn detect(root: &Path, runners: &mut Vec<Runner>) {
             coverage_missing: "a load test measures no coverage".into(),
             benches: k6,
             addresses: addresses(&text),
+            tags: vec![],
         });
     }
 }

@@ -73,7 +73,7 @@ pub(super) fn missing(kind: RunnerKind, dir: &Path) -> String {
             }),
             "@vitest/coverage-v8 is not installed (npm install -D @vitest/coverage-v8)",
         ),
-        RunnerKind::Maven | RunnerKind::Gradle | RunnerKind::K6 => (
+        RunnerKind::Maven | RunnerKind::Gradle | RunnerKind::K6 | RunnerKind::Playwright => (
             false,
             "coverage of Maven and Gradle projects is not read yet",
         ),
@@ -117,7 +117,7 @@ pub(super) fn instrument(kind: RunnerKind, args: &mut Vec<String>, out: &Path) {
             "--coverageReporters=lcovonly".into(),
             format!("--coverageDirectory={}", out.join("cov").display()),
         ]),
-        RunnerKind::Maven | RunnerKind::Gradle | RunnerKind::K6 => {}
+        RunnerKind::Maven | RunnerKind::Gradle | RunnerKind::K6 | RunnerKind::Playwright => {}
     }
 }
 
@@ -446,6 +446,7 @@ esac; done
             coverage_missing: String::new(),
             benches: false,
             addresses: vec![],
+            tags: vec![],
         };
         let rep = run(r, &u, &Scope::Coverage);
         assert_eq!(rep.counts(), (1, 0, 0), "{rep:?}");

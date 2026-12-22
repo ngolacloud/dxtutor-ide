@@ -209,7 +209,8 @@ use commands::study::{
     list_courses, list_phases, request_fix, request_hint, request_plan, study_policy, submit_step,
 };
 use commands::tests::{
-    list_tests, run_all_tests, run_path, run_test, run_tests, test_history, test_run, test_runners,
+    list_tests, run_all_tests, run_path, run_test, run_tests, test_artifact, test_history,
+    test_run, test_runners,
 };
 use commands::vault::{
     vault_dynamic, vault_kv_meta, vault_lease_revoke, vault_login_oidc, vault_login_token,
@@ -446,6 +447,7 @@ pub fn run() {
             test_runners,
             test_run,
             test_history,
+            test_artifact,
             search_project,
             list_files,
             git_changes,

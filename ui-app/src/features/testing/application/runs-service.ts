@@ -10,7 +10,7 @@
    nunca pinta a nova; um erro de IPC fica no estado do runner em vez de rebentar. As
    gravações que chegam durante uma corrida esperam por ela. */
 
-import { caseFilter, failureContext, flakyContext } from "../domain/runs";
+import { caseFilter, failureContext, flakyContext, isUnit } from "../domain/runs";
 import type { Bench, CaseResult, Coverage, Runner, TestHistory, TestRunReport, TestScope } from "../domain/types";
 import type { CodevPort, LoadPort, ResultsPort, RunnersPort, WorkspacePort } from "./ports";
 import { ptCopy, type RunsCopy } from "./messages";
@@ -26,7 +26,9 @@ export interface RunsState {
   coverage: Record<string, { at: number; cov: Coverage }>;
   /** a última corrida dos benchmarks de cada runner, e as medidas da anterior */
   benches: Record<string, { at: number; rep: TestRunReport; prev: Bench[] | null }>;
-  /** o runner a correr e o quê («all», «changed», «coverage» ou o nome do teste); null = nada */
+  /** a captura aberta: o caminho, a imagem quando chegou, ou porque não */
+  shot: { path: string; url?: string; error?: string } | null;
+  /** o runner a correr e o quê («all», «changed», «coverage», «@etiqueta» ou o nome do teste); null = nada */
   running: { runner: string; what: string } | null;
   errors: Record<string, string>;
   history: TestHistory | null;
@@ -47,6 +49,8 @@ export interface Runs {
   /** Corre só o teste `<runner id>|<case id>`, com o nome que o runner precisa. */
   runCase(key: string): Promise<void>;
   select(key: string): void;
+  /** Mostra (ou esconde) a captura de um teste. */
+  showShot(path: string): Promise<void>;
   setWatch(on: boolean): void;
   /** O editor gravou estes ficheiros (relativos à pasta). */
   saved(files: string[]): void;
@@ -57,7 +61,7 @@ export interface Runs {
   subscribe(fn: () => void): () => void;
 }
 
-const fresh = (root: string | null): RunsState => ({ root, runners: [], loaded: false, loading: false, reports: {}, coverage: {}, benches: {}, running: null, errors: {}, history: null, selected: null, watch: false });
+const fresh = (root: string | null): RunsState => ({ root, runners: [], loaded: false, loading: false, reports: {}, coverage: {}, benches: {}, shot: null, running: null, errors: {}, history: null, selected: null, watch: false });
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const split = (s: string): [string, string] => { const i = s.indexOf("|"); return i < 0 ? [s, ""] : [s.slice(0, i), s.slice(i + 1)]; };
 
@@ -145,8 +149,9 @@ export function makeRuns(deps: {
     if (r.kind === "k6") {
       if (scope.kind !== "bench" || !(await approveLoad(root, r)) || st.root !== root || busy()) return;
     }
-    st.running = { runner: id, what: scope.kind === "case" ? scope.name : scope.kind };
+    st.running = { runner: id, what: scope.kind === "case" ? scope.name : scope.kind === "tag" ? `@${scope.name}` : scope.kind };
     delete st.errors[id];
+    st.shot = null; // a corrida volta a escrever as capturas
     emit();
     try {
       await workspace.save?.();
@@ -188,7 +193,7 @@ export function makeRuns(deps: {
     if (busy()) return; // a corrida em curso volta a chamar no fim
     const files = [...pending]; pending = new Set();
     if (!files.length) return;
-    const hit = st.runners.filter((r) => r.available && r.kind !== "k6" && (r.dir === "." || files.some((f) => f.startsWith(r.dir + "/"))));
+    const hit = st.runners.filter((r) => r.available && isUnit(r.kind) && (r.dir === "." || files.some((f) => f.startsWith(r.dir + "/"))));
     void (async () => { for (const r of hit) await run(r.id, { kind: "changed", files }); })();
   }
 
@@ -213,6 +218,15 @@ export function makeRuns(deps: {
       await run(f.r.id, { kind: "case", name });
     },
     select: (key) => { st.selected = st.selected === key ? null : key; emit(); },
+    showShot: async (path) => {
+      const root = sync();
+      if (!root || !port.artifact) return;
+      if (st.shot?.path === path) { st.shot = null; emit(); return; }
+      const shot: NonNullable<RunsState["shot"]> = { path };
+      st.shot = shot; emit();
+      try { shot.url = await port.artifact(root, path); } catch (e) { shot.error = msg(e); }
+      if (st.shot === shot) emit();
+    },
     setWatch: (on) => { st.watch = on; if (!on) { pending = new Set(); cancelWatch?.(); cancelWatch = null; } emit(); },
     saved: (files) => {
       sync();
@@ -236,7 +250,7 @@ export function makeRuns(deps: {
     writeMissingTest: () => {
       if (!codev.available()) return;
       const f = workspace.currentFile?.() ?? null;
-      const r = st.runners.find((x) => x.available && x.kind !== "k6");
+      const r = st.runners.find((x) => x.available && isUnit(x.kind));
       const how = r ? copy("how", { kind: r.kind, command: r.command }) : "";
       codev.ask({
         intent: "change",

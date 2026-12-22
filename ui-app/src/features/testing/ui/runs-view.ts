@@ -35,21 +35,38 @@ const ago = (ms: number, now: number): string => {
   return m < 1 ? tp("justNow") : m < 60 ? tp("minAgo", { n: m }) : m < 1440 ? tp("hAgo", { n: Math.round(m / 60) }) : tp("dAgo", { n: Math.round(m / 1440) });
 };
 
+/** Abre o ficheiro do teste, na linha dele quando se sabe. */
+const openCase = (c: CaseResult): string =>
+  c.line ? `data-action="cov-open" data-on="${c.line}|${esc(c.file ?? "")}"` : `data-action="case-open" data-on="${esc(c.file ?? "")}"`;
+
+/** As etiquetas de um runner: cada uma corre só os testes dela. */
+function tagRow(r: Runner, dis: string): string {
+  if (!r.available || !r.tags?.length) return "";
+  return `<div class="tr-tags">${r.tags.slice(0, 24).map((t) => `<button class="tr-tag notr" title="${esc(tp("runTag", { tag: t }))}" data-action="runner-tag" data-on="${esc(`${t}|${r.id}`)}"${dis}>@${esc(t)}</button>`).join("")}</div>`;
+}
+
 function caseRow(m: RunsViewModel, rid: string, kind: RunnerKind, c: CaseResult): string {
   const st = m.state, k = `${rid}|${c.id}`, open = st.selected === k;
   const dis = st.running ? " disabled" : "";
   const running = st.running?.runner === rid && st.running.what === caseFilter(kind, c);
   const tone: Tone = running ? "run" : TONE[c.status];
   const label = tp(c.status === "passed" ? "cPassed" : c.status === "failed" ? "cFailed" : "cSkipped");
-  let h = `<div class="scm-row tr-case ${c.status}${running ? " is-running" : ""}${open ? " cur" : ""}" data-action="case-select" data-on="${esc(k)}" role="button" tabindex="0" title="${esc(c.name)}" aria-expanded="${open}">${statusIcon(tone, label)}${testName(c.name)}<span class="pth${c.durationMs !== null && c.durationMs >= 1000 ? " slow" : ""}">${esc(fmtMs(c.durationMs))}</span><span class="ra">${c.file ? `<button title="${esc(tp("openEditor"))}" aria-label="${esc(tp("openEditor"))}" data-action="case-open" data-on="${esc(c.file)}">${svg("popout")}</button>` : ""}${caseFilter(kind, c) ? `<button title="${esc(tp("runOne"))}" aria-label="${esc(tp("runOne"))}" data-action="case-run" data-on="${esc(k)}"${dis}>${svg("run")}</button>` : ""}</span></div>`;
+  let h = `<div class="scm-row tr-case ${c.status}${running ? " is-running" : ""}${open ? " cur" : ""}" data-action="case-select" data-on="${esc(k)}" role="button" tabindex="0" title="${esc(c.name)}" aria-expanded="${open}">${statusIcon(tone, label)}${testName(c.name)}<span class="pth${c.durationMs !== null && c.durationMs >= 1000 ? " slow" : ""}">${esc(fmtMs(c.durationMs))}</span><span class="ra">${c.file ? `<button title="${esc(tp("openEditor"))}" aria-label="${esc(tp("openEditor"))}" ${openCase(c)}>${svg("popout")}</button>` : ""}${caseFilter(kind, c) ? `<button title="${esc(tp("runOne"))}" aria-label="${esc(tp("runOne"))}" data-action="case-run" data-on="${esc(k)}"${dis}>${svg("run")}</button>` : ""}</span></div>`;
   if (open) {
     const asks = c.status === "failed" && m.canAsk
       ? `<div class="tr-acts"><button class="btn ghost" data-action="ask-failure" data-on="explain|${esc(k)}">${svg("bulb")}<span>${esc(tp("explain"))}</span></button><button class="btn ghost" data-action="ask-failure" data-on="fix|${esc(k)}">${svg("sparkle")}<span>${esc(tp("fix"))}</span></button></div>`
       : "";
+    const files = (c.artifacts ?? []).filter((a) => a.kind !== "other").map((a) => {
+      const shot = a.kind === "image" && st.shot?.path === a.path ? st.shot : null;
+      const [act, icon, text] = a.kind === "image" ? ["shot-toggle", "eye", a.name] : a.kind === "trace" ? ["trace-open", "history", tp("openTrace")] : ["video-open", "run", tp("openVideo")];
+      const on = a.kind === "trace" ? `${rid}|${a.path}` : a.path;
+      return `<button class="tr-file" title="${esc(a.path)}" data-action="${act}" data-on="${esc(on)}"${a.kind === "image" ? ` aria-expanded="${!!shot}"` : ""}>${svg(icon)}${esc(text)}</button>`
+        + (shot ? shot.url ? `<img class="tr-shot" src="${esc(shot.url)}" alt="${esc(a.name)}">` : `<div class="tr-note">${esc(shot.error ?? tp("loading"))}</div>` : "");
+    }).join("");
     const message = c.message
       ? `<div class="tr-msg notr">${esc(c.message)}</div>`
       : c.status === "failed" ? `<div class="tr-msg tr-nomsg">${esc(tp("noMessage"))}</div>` : "";
-    h += `<div class="tr-detail ${c.status}">${message}${c.output ? `<pre class="tr-out notr">${detailLines(tail(c.output, 6000).split("\n"))}</pre>` : ""}${c.file ? `<button class="tr-file notr" data-action="case-open" data-on="${esc(c.file)}">${svg("popout")}${esc(c.file)}</button>` : ""}${asks}</div>`;
+    h += `<div class="tr-detail ${c.status}">${message}${c.output ? `<pre class="tr-out notr">${detailLines(tail(c.output, 6000).split("\n"))}</pre>` : ""}${c.file ? `<button class="tr-file notr" ${openCase(c)}>${svg("popout")}${esc(c.file)}${c.line ? `:${c.line}` : ""}</button>` : ""}${files}${asks}</div>`;
   }
   return h;
 }
@@ -116,6 +133,7 @@ function runnerBlock(m: RunsViewModel, r: Runner): string {
   const state = !r.available ? "off" : busy ? "busy" : rep ? (rep.ok ? "ok" : "bad") : "idle";
   let h = `<div class="tr-runner st-${state}"><div class="tr-rhd" title="${esc(r.command)}"><span class="tr-kind k-${esc(r.kind)}">${esc(r.kind)}</span>${r.dir !== "." ? `<span class="tr-dir notr">${esc(r.dir)}</span>` : ""}<code class="tr-cmd notr">${esc(r.command)}</code>${btns}</div>`;
   if (!r.available) h += `<div class="tr-off">${r.reason ? `<span class="notr">${esc(r.reason)}</span>` : esc(tp("notAvailable"))}</div>`;
+  h += tagRow(r, dis);
   if (busy) {
     const what = busy === "all" ? tp("runningAll") : busy === "changed" ? tp("runningChanged") : busy === "coverage" ? tp("runningCoverage") : busy === "bench" ? tp("runningBench") : tp("runningOne", { name: busy });
     h += `<div class="tr-busy"><div class="tr-busy-t"><i class="tx-spin" aria-hidden="true"></i><span class="notr">${esc(what)}</span></div>${segBar({ pass: 0, fail: 0, skip: 0, running: true, indeterminate: true, size: "sm", label: what })}</div>`;
