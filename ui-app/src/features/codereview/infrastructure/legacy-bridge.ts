@@ -1,4 +1,5 @@
 import { services } from "../../../app/services";
+import { agentStore } from "../../../app/store";
 import { composeServices as composeServicesImpl } from "../../stack";
 /* ═════════ dxtutor IDE — feature `codereview`: legacy bridge (ADR-0002, Fase 1) ═════════
    O ÚNICO ficheiro da feature `codereview` (Explain · Code review · Under the hood)
@@ -43,8 +44,8 @@ export const openTab = (...args: [t: ReviewTab & { id: string }, act?: boolean])
 export const openPath = (...args: [p: string, line?: number]): void => services.tabs!.openPath(...args);
 
 /* ───── agente / conversa (publicados por `features/codev.ts`; resolvidos por `G`) ───── */
-export const focusAgent = (nofocus?: boolean): void => G.focusAgent(nofocus);
-export const liveChat = (q: string): void => G.liveChat(q);
+export const focusAgent = (nofocus?: boolean): void => services.codev!.focusAgent(nofocus);
+export const liveChat = (q: string): void => void services.codev!.liveChat(q);
 
 /* ───── diagnósticos (os reais do painel Problems no desktop; tipados em `core.ts`) ───── */
 export const diagnostics = (): { p: string; line: number; sev: string; msg: string }[] => services.diagnostics!.diagnostics();
@@ -66,8 +67,7 @@ export const writeFile = (p: string, content: string): void => services.workspac
 /** Há um modelo pronto: no desktop, o amostrador real e algum provider ligado; no browser, o Claude ao vivo. */
 export const aiReady = (): boolean => {
   if (!G.SAMPLE) return false;
-  const P = G.PROV as Record<string, { on?: boolean }> | undefined;
-  if (!P) return false;
+  const P = agentStore.providers;
   return G.DXR ? ["claude", "codex", "gemini", "ollama"].some((k) => !!P[k]?.on) : !!P.claude?.on;
 };
 /** Pede texto ao modelo, sem ferramentas (no desktop: o streaming real `assistant_chat_stream`). */

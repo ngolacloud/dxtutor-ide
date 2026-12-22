@@ -41,6 +41,7 @@ import { VISUALIZER_MESSAGES } from "./visualizer/ui/messages";
 import { md } from "./codev";
 import { services } from "../app/services";
 import { VIEW } from "../app/store/registry";
+import { agentStore } from "../app/store";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(VISUALIZER_MESSAGES);
 export {};
@@ -89,7 +90,7 @@ function vzQuestion(i: number): VzQuestion|null{const e=VZ.res!.steps[i].ev.find
   if(!/^-?\d+(\.\d+)?$/.test(e.val as string))return null;return{q:`What will \`${e.name}\` be after line ${VZ.res!.steps[i].line}?`,a:e.val as string};}
 function vzAnswer(){const v=(($('#vz-guess') as HTMLInputElement|null)||({} as {value?: string})).value;if(v==null||v==='')return;const p=VZ.pending!,ok=v.trim()===p.q.a;VZ.ans={ok,v,a:p.q.a};VZ.score=VZ.score||{ok:0,n:0};VZ.score.n++;if(ok)VZ.score.ok++;VZ.i=p.i;VZ.pending=null;vzRender();}
 function vzPlay(){if(!VZ)return;if(VZ.timer){clearInterval(VZ.timer);VZ.timer=null;vzRender();return;}if(VZ.predict){VZ.predict=false;LS.set('vzpred',false);}if(VZ.i>=VZ.res!.steps.length-1)VZ.i=0;VZ.timer=setInterval(()=>{if(!VZ||VZ.i>=VZ.res!.steps.length-1){clearInterval(VZ.timer!);VZ.timer=null;vzRender();return;}VZ.i++;vzRender();},1300-VZ.speed*115);vzRender();}
-async function vzAsk(){const st=VZ.res!.steps[VZ.i],box=$('#vz-askout')!;if(!SAMPLE||!PROV.claude.on){box.innerHTML='<p>Live answers need Claude, which is available when this page is opened in claude.ai. The notes above are what the model of Rust knows about this step.</p>';return;}
+async function vzAsk(){const st=VZ.res!.steps[VZ.i],box=$('#vz-askout')!;if(!SAMPLE||!agentStore.providers.claude.on){box.innerHTML='<p>Live answers need Claude, which is available when this page is opened in claude.ai. The notes above are what the model of Rust knows about this step.</p>';return;}
   const fr=st.frames.map(f=>`${f.fn}: `+f.slots.map(s=>`${s.name}: ${s.ty} = ${s.st==='moved'?'(moved)':s.val}`).join(', ')).join(' | '),notes=(VZ.notes[VZ.i]||[]).map(n=>(n.t||'').replace(/<[^>]+>/g,'')).join(' ');
   box.innerHTML='<span class="spin"></span> thinking…';try{const r=await SAMPLE(`You are a senior Rust engineer teaching. Program:\n${VZ.src}\nCurrent step ${VZ.i+1}, line ${st.line}. Frames: ${fr}. What happened: ${notes}\nExplain what is really happening in memory and on the CPU at this step, and one thing a senior would notice. Be concrete and short (under 120 words). Answer in ${LOCALE==='en'?'English':'Portuguese (Angola)'}.`,{cache:false,modelTier:'quick',onText:({text}: {text: string})=>{box.innerHTML=md(text);}});box.innerHTML=md(r.text as string);}catch{box.innerHTML='<p>Could not get an answer right now.</p>';}}
 function vzRender(){const o=$('#viz');if(!o||!VZ)return;const R=VZ.res,n=R?R.steps.length:0,st=R?R.steps[VZ.i]:null,lines=VZ.src.split('\n'),errL=VZ.err?VZ.err.vline:(R&&R.end&&(R.end.comp||R.end.panic)?R.end.line:0);

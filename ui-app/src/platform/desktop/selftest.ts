@@ -52,7 +52,7 @@ import { currentLocale } from "../../app/i18n";
 import { mkIssue, delegate, BL } from "../../features/board";
 import { badges } from "../../features/shell";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
-import { STOP, provState } from "../../features/codev";
+import { STOP, newChat, provState } from "../../features/codev";
 import { SLASH_ACTIONS } from "../../features/codev/domain/composer";
 import { composerText } from "../../features/codev/ui/composer-messages";
 import { agentStore, editorStore } from "../../app/store";
@@ -284,7 +284,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (Object.values(out).some(v => v !== true)) throw new Error("output door: " + JSON.stringify(out));
     return out;
   });
-  await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof SAMPLE, provState: Object.keys(PROV).map(provState) }));
+  await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof SAMPLE, provState: Object.keys(agentStore.providers).map(provState) }));
   /* U7p17 do ADR-0004: a navegação de painéis saiu do `window`. Prova na app real que os três caminhos continuam a
      levar ao mesmo sítio: o import (a função chamada directamente), o despachante partilhado da moldura pelo registo
      (`#tgl-side`, `#tgl-panel`, `#st-prob` → `services.shell`) e os atalhos globais, que eram leitores de uma SEGUNDA
@@ -1313,6 +1313,29 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (Object.values(out).some(v => !v)) throw new Error("terminal door: " + JSON.stringify({ ...out, left }));
       return out;
     });
+    // ADR-0011 U7p24: the chat, its modes and its providers off the window — the person's prompt through the registry, a mode
+    // changed by the real button, and the providers one object for the store and the pane
+    await step("codevDoor", async () => {
+      const W = window as unknown as Record<string, unknown>, codev = services.codev!;
+      const left = ["user", "card", "ask", "handlePrompt", "liveChat", "focusAgent", "PROV", "updateAgentUI", "setMode", "codevAgentStory", "codevAgentAvailable"].filter(n => W[n] !== undefined);
+      const mode = agentStore.mode, other = mode === "manual" ? "assist" : "manual";
+      const button = (m: string) => document.querySelector<HTMLElement>(`#modebar [data-action="set-mode"][data-on="${m}"]`);
+      button(other)?.click();
+      const byButton = agentStore.mode === other && !!button(other)?.classList.contains("on");
+      codev.setMode(mode);
+      const byRegistry = agentStore.mode === mode && !!button(mode)?.classList.contains("on");
+      const p = agentStore.providers[agentStore.provider], model = p.model;
+      p.model = "selftest-model"; codev.updateAgentUI();
+      const label = (document.getElementById("ag-model-l")?.textContent ?? "").includes("selftest-model");
+      p.model = model; codev.updateAgentUI();
+      codev.user("codev-door"); codev.card("co-dev", "<p>codev-door-card</p>");
+      const text = document.getElementById("ag-msgs")?.textContent ?? "";
+      const chat = text.includes("codev-door-card") && text.replace("codev-door-card", "").includes("codev-door");
+      newChat();
+      const out = { noGlobals: !left.length, byButton, byRegistry, label, chat, providers: Object.keys(agentStore.providers).length >= 4 };
+      if (Object.values(out).some(v => !v)) throw new Error("codev door: " + JSON.stringify({ ...out, left }));
+      return out;
+    });
     await step("terminalUI", async () => { await realTerm("echo ui-line"); await new Promise(r => setTimeout(r, 300)); return [...document.querySelectorAll("#term .line")].some(d => d.textContent === "ui-line"); });
     // feature `termgit` (migrada de app.ts para features/termgit.ts nesta sessão): handler
     // `git` do terminal (XC.git). Só os sub-comandos de leitura — status/log/branch/diff/push
@@ -1337,9 +1360,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       // qualquer ficheiro aberto do disco serve — escolhe-se um que esteja mesmo em FS.
       const p = Object.keys(FS).find(k => k.startsWith(ROOT)) || "";
       const findings = reviewFindings(p);
-      const claudeBefore = PROV.claude.on; PROV.claude.on = false;
+      const claudeBefore = agentStore.providers.claude.on; agentStore.providers.claude.on = false;
       explainCmd();
-      PROV.claude.on = claudeBefore;
+      agentStore.providers.claude.on = claudeBefore;
       const hostR = document.createElement("div");
       renderCreviewView({ path: p }, hostR);
       const hostH = document.createElement("div");
@@ -1506,10 +1529,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
       writeFile(ROOT + ".dxtutor/commands.json", JSON.stringify({ test: "python3 -m unittest -k test_soma test_dx_selftest" }) + "\n");
       commit("chore: comandos do projecto para o selftest"); await idle(); await idle();
-      const G = window as unknown as { codevAgentAvailable?: unknown; codevAgentStory?: unknown };
-      const prevA = G.codevAgentAvailable, prevS = G.codevAgentStory;
-      G.codevAgentAvailable = () => true;
-      G.codevAgentStory = async () => { writeFile(ROOT + "src/board_selftest.py", "def ok():\n    return True\n"); flushSave(); await idle(); };
+      const codev = services.codev! as { -readonly [K in "agentAvailable" | "agentStory"]: NonNullable<typeof services.codev>[K] }, prevA = codev.agentAvailable, prevS = codev.agentStory;
+      codev.agentAvailable = () => true;
+      codev.agentStory = async () => { writeFile(ROOT + "src/board_selftest.py", "def ok():\n    return True\n"); flushSave(); await idle(); };
       try {
         const it = mkIssue({ title: "Selftest do board", agent: "be", sprint: 0, stage: "todo" });
         await delegate(it.id);
@@ -1539,7 +1561,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         return { stage: it.stage, note: it.note, branch: it.branch, committed: log.includes(`feat: Selftest do board (${it.id})`), head: (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim(),
           persisted: st ? { stage: st.stage, agent: st.meta?.agent } : null, reloaded: reloaded?.stage ?? null,
           badgeFromImport: badge, inTasksPaneFromRegistry: inTasksPane };
-      } finally { G.codevAgentAvailable = prevA; G.codevAgentStory = prevS; }
+      } finally { codev.agentAvailable = prevA; codev.agentStory = prevS; }
     });
     // equipa (ADR-0006, R3c): os escopos vêm da estrutura da pasta (o package.json do passo
     // `run` dá um frontend na raiz) e o .dxtutor/team.json do projecto manda; gravar a equipa

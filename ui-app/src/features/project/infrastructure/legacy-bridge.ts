@@ -26,8 +26,6 @@ const G = window as unknown as {
   };
   ROOT?: string;
   toast?: (m: string) => void;
-  codevAgentStory?: (s: { id: string; title: string; type: string; pts: number; note?: string }) => Promise<void> | null;
-  codevAgentAvailable?: () => boolean;
 };
 
 const gitc = gitClient();
@@ -66,12 +64,12 @@ export const git: Git = {
 };
 
 export const codev: CodevPort = {
-  available: () => typeof G.codevAgentAvailable === "function" && G.codevAgentAvailable(),
+  available: () => !!services.codev?.agentAvailable(),
   work(i: Issue, p: Project) {
     const note = [i.description, ...i.acceptance.map((c) => `- [${c.done ? "x" : " "}] ${c.text}`), p.dod.length ? `Definition of Done: ${p.dod.join("; ")}` : ""]
       .filter(Boolean)
       .join("\n");
-    void G.codevAgentStory?.({ id: i.key, title: i.title, type: i.kind === "bug" ? "fix" : "feature", pts: i.points ?? 0, note });
+    void services.codev?.agentStory({ id: i.key, title: i.title, type: i.kind === "bug" ? "fix" : "feature", pts: i.points ?? 0, note });
   },
   workWith(i: Issue, prompt: IssuePrompt, project?: string) {
     // H2: the session is of the issue's project, even if it starts later (it may wait)

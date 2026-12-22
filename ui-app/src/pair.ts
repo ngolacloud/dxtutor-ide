@@ -122,11 +122,6 @@ declare global {
   const $: (s: string) => HTMLElement | null;
   // Helpers do monólito (app.ts) publicados no window, usados por nome livre pelas features-folha.
   var connected: () => string[];
-  // `ask` (dono = features/codev.ts): porta de aprovação humana — lido por nome livre
-  // pela feature `checkpoint` (gfAsk) e por v5.ts/board.ts. `v`/`pri` são polimórficos
-  // (número 0/1 ou o próprio candidato escolhido): quem lê a resposta estreita-a.
-  const ask: (host: HTMLElement, btns: Array<{ l: string; v: unknown; pri?: unknown; done?: string }>) => Promise<unknown>;
-  const setMode: (m: string) => void;
   // Globais do i18n (i18n.ts): LOCALE window-backed (var → também em window.LOCALE);
   // __seen/__miss são instrumentação opcional de tradução (podem não existir).
   var LOCALE: string;
@@ -135,12 +130,6 @@ declare global {
   // Estado do desenho do Studio (studio.ts), window-backed (var → também em window.X);
   // o resíduo/onclicks inline e generators.ts escrevem/lêem por global.
   var SD: { nodes: Array<{ id: string; tech: string; n: string; x: number; y: number; st: string }>; edges: string[][] };
-  // Globais lidos pela feature Learning Track (learn.ts). mdFull/miniOff/
-  // user/liveChat/agentPill/focusAgent/RP/LF/PANE vivem em app.ts (@ts-nocheck) e são
-  // publicados no window; ONB/LT_HOOD são donos de learn.ts (window-backed → var).
-  const user: (msg: string) => void;
-  const liveChat: (msg: string) => void;
-  const focusAgent: (x?: boolean) => void;
   const RP: Record<string, () => void>;
   var PANE: string;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.

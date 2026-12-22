@@ -22,6 +22,7 @@ import { workspaceStore } from "../../app/store";
 import { TREE } from "../../boot";
 import { cwd, echo, newInput } from "../../features/terminal";
 import { buildMenubar, type MenuItem } from "../../features/menus";
+import { card } from "../../features/codev";
 import { translator } from "../../app/i18n";
 import { SHELL_MESSAGES } from "../../features/shell.messages";
 

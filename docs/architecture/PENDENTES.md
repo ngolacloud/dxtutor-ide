@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | # | Fatia | ADR | O que é | Ainda por fazer se |
 |---|---|---|---|---|
-| 1 | U7p24 → U7p27 | [0011](ADR-0011-fecho-da-ui-limpa.md) | As outras globais, dono a dono (61 hoje) | `bash scripts/ui-metrics.sh` dá mais de 0 globais |
+| 1 | U7p25 → U7p27 | [0011](ADR-0011-fecho-da-ui-limpa.md) | As outras globais, dono a dono (46 hoje) | `bash scripts/ui-metrics.sh` dá mais de 0 globais |
 | 3 | C2g4 → C2h | 0011 | Os textos por chave que faltam: o Project, a revisão de código, o resto; depois sai o motor (249 pares hoje) | a métrica U6 do `ui-metrics.sh` |
 | 4 | P4b | [0014](ADR-0014-project-backlog-colaboracao.md) | O quadro Tasks passa a vista sobre o Project e sai o `tasks.sqlite3` | `grep -n board_load src-tauri/src/lib.rs` responde |
 | 6 | B5b | 0012 | Partir o `board.rs` (2369), depois da P4b, que lhe tira código | idem |

@@ -24,8 +24,8 @@ it("mudar o modo no dono actualiza a barra de estado e o compositor", () => {
   expect($("#st-mode").textContent).toBe("Co-Dev: Manual");
 });
 
-it("mudar o provedor pelo window actualiza o chip do modelo", () => {
-  w.PROV.gemini.model = "gemini-2.5-pro";
+it("mudar o provedor pelo window actualiza o chip do modelo", async () => {
+  (await import("../src/app/store")).agentStore.providers.gemini.model = "gemini-2.5-pro";
   w.ACTIVE = "gemini";
   expect($("#st-model-l").textContent).toBe("Gemini");
   expect($("#cc-model").textContent).toContain("Gemini 2.5 Pro");
@@ -46,7 +46,7 @@ it("os donos guardam os MESMOS objectos que o app.ts criou (adopção, sem cópi
   const { workspaceStore, agentStore } = await import("../src/app/store");
   expect(workspaceStore.files).toBe(w.FS);
   expect(workspaceStore.root).toBe("dxtutor/");
-  expect(agentStore.providers).toBe(w.PROV);
+  expect(agentStore.providers).toBe((await import("../src/core")).prov());
   // a conversa e a execução são as do features/codev.ts (o RUN de lá traz o pend/abort), já sem o window (U7i)
   expect(Array.isArray(agentStore.chat)).toBe(true);
   expect(agentStore.run).toHaveProperty("pend", null);
@@ -79,7 +79,7 @@ it("runState emite agent:run e o compositor troca enviar↔parar sem ser chamado
 it("mudar o modelo de um provedor emite agent:providers e redesenha o chip", async () => {
   const { agentStore } = await import("../src/app/store");
   w.ACTIVE = "claude";
-  w.PROV.claude.model = "claude-sonnet-5-5";
+  (await import("../src/app/store")).agentStore.providers.claude.model = "claude-sonnet-5-5";
   agentStore.providerChanged("claude");
   expect($("#cc-model").textContent).toContain("Sonnet 5.5");
 });

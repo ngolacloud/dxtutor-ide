@@ -23,6 +23,7 @@ import { installExt } from "./platform/desktop/ext";
 import { installRemote } from "./platform/desktop/remote";
 import { installZoom } from "./platform/desktop/zoom";
 import { mountBuildBadge } from "./app/build-info";
+import { updateAgentUI } from "./features/codev";
 
 (() => {
 if (!window.__TAURI__ || !window.__TAURI__.core) return;

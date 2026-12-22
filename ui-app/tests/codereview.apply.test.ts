@@ -204,7 +204,7 @@ describe("o painel (harness): aplicar uma sugestão do Explain", () => {
     CRM = await import("../src/features/codereview");
     w.FS[P] = { content: RS, orig: RS };
     tabs().openPath(P);
-    w.PROV.claude.on = true;
+    (await import("../src/app/store")).agentStore.providers.claude.on = true;
     const replies = [
       "## Suggestions\nUse an iterator:\n\n```rust\nfn total(v: &[u32]) -> u32 {\n    v.iter().sum()\n}\n```\n\n```bash\ncargo test\n```",
       "## What changes\n- L1-L5 use `iter().sum()`\n\n```rust improved\nfn total(v: &[u32]) -> u32 {\n    v.iter().sum()\n}\n```",

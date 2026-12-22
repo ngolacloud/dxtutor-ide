@@ -77,14 +77,11 @@ declare global {
   const GIT: GitState;
   const COMMITS: { h: string; m: string }[];
   const LS: { get: <T = unknown>(k: string, d?: T) => T; set: (k: string, v: unknown) => void };
-  const PROV: Record<string, Prov>;
   const ENVS: Envs;
   var ACTIVE: string;
   const use: (p: string, tok: number) => void;
   let SAMPLE: ((input: string | SampleMsg[], o?: SampleOpts) => Promise<SampleOutput>) | null;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
-  var card: (w: string, html: string) => { el: HTMLElement; bd: HTMLElement; tools: HTMLElement };
-  var updateAgentUI: (...a: unknown[]) => void;
   var JSZip: unknown;
   // Donas de features/codereview.ts, lidas pelo selftest (passo `codereview`).
 }

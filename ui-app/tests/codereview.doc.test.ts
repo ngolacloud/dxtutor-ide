@@ -378,7 +378,7 @@ describe("o painel ao lado do código (harness)", () => {
   });
 
   it("uma sugestão com linhas: números reais, o rótulo leva ao sítio e «Rever no código» vai ao editor", async () => {
-    w.PROV.claude.on = true;
+    (await import("../src/app/store")).agentStore.providers.claude.on = true;
     let end!: (t: string) => void;
     w.SAMPLE = () => new Promise((res) => { end = (t: string) => res({ text: t }); });
     CRM.explainCmd();
@@ -402,7 +402,7 @@ describe("o painel ao lado do código (harness)", () => {
   });
 
   it("Explain com modelo: o texto chega ao painel como documento com realce e linhas clicáveis", async () => {
-    w.PROV.claude.on = true;
+    (await import("../src/app/store")).agentStore.providers.claude.on = true;
     let push!: (t: string) => void, end!: (t: string) => void;
     w.SAMPLE = (_q: string, o: { onText: (e: { text: string }) => void }) => new Promise((res) => { push = (t) => o.onText({ text: t }); end = (t) => res({ text: t }); });
     CRM.explainCmd();
@@ -446,7 +446,7 @@ describe("o painel ao lado do código (harness)", () => {
   });
 
   it("revisão com IA: o código melhorado com diferenças e Apply; Close fecha o painel", async () => {
-    w.PROV.claude.on = true;
+    (await import("../src/app/store")).agentStore.providers.claude.on = true;
     const reply = "## Verdict\n80\n\n```rust improved\nfn load() -> Result<V, E> {\n    let v = parse()?;\n    Ok(v)\n}\n```";
     w.SAMPLE = async () => ({ text: reply });
     CRM.reviewCmd();

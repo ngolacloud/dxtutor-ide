@@ -11,7 +11,6 @@ import type { PalItem } from "../../palette";
 
 interface Globals {
   CMD?: [string, string, () => unknown][];
-  focusAgent?: () => void;
 }
 const G = window as unknown as Globals;
 
@@ -32,4 +31,4 @@ export function pickFrom(title: string, items: PalItem[]): void {
 export const showTab = (id: string): void => services.tabs?.show(id);
 export const goPane = (p: string): void => shellGoPane(p);
 /** Mostra a conversa do Co-Dev (a faixa «Co-Devs» tem as issues à espera). */
-export const focusCodev = (): void => G.focusAgent?.();
+export const focusCodev = (): void => services.codev?.focusAgent();

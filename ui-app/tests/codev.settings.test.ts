@@ -109,9 +109,9 @@ describe("Definições", () => {
     change(" http://10.0.0.5:11434 ");
     expect(cfg().ollama.ep).toBe("http://10.0.0.5:11434");
     expect(cfg().claude.ep).toBeUndefined();
-    w.PROV.ollama.ep = was; // como num arranque novo
+    (await import("../src/app/store")).agentStore.providers.ollama.ep = was; // como num arranque novo
     loadCfg();
-    expect(w.PROV.ollama.ep).toBe("http://10.0.0.5:11434");
+    expect((await import("../src/app/store")).agentStore.providers.ollama.ep).toBe("http://10.0.0.5:11434");
     change("");
     expect(input.value).toBe(was);
     expect(cfg().ollama.ep).toBeUndefined();

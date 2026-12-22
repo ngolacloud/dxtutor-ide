@@ -44,8 +44,6 @@ declare global {
     toast: (m: string) => void;
     /* superfície que a feature `theme` ainda resolve via window (shim transitório) */
     save: () => void;
-    /* feature `account`: mapa vivo de provedores + estado por provedor (dono = monólito) + delegação do pane */
-    PROV: Record<string, Prov>;
     /* feature `search`: sistema de ficheiros virtual + ícone/refresh (dono = monólito),
        leaves migrados (resolvidos por nome livre: `onclick="replaceAll()"` e o comando
        Todo Tree em v6.ts chamam `doSearch`) + delegação do pane. */
@@ -77,11 +75,8 @@ declare global {
        hoodCmd/reviewFindings) são publicadas por `Object.assign(window,…)` sem entrada
        aqui — só o resíduo @ts-nocheck de v6.ts as chama por nome livre. As entradas
        abaixo são fachadas que a feature CONSOME doutras features/do monólito (o `symbols` lê-se por
-       `services.explorer` desde a U7p12 e o `selText` por `services.editor` desde a U7p14): `updateAgentUI` (codev.ts), `composeServices`
-       (stack.ts). */
-    updateAgentUI: () => void;
+       `services.explorer` desde a U7p12 e o `selText` por `services.editor` desde a U7p14): `composeServices` (stack.ts). */
     SD: StudioDesign;
-    setMode: (m: string) => void;
     /* feature `infra` (migrada de v5.ts base + v6.ts decoração): pane «Infra» (runtime
        de contentores, dev container, Kubernetes, environments). Base v5 + decoração v6
        dobradas num só render; a feature é agora dona dos dois motores (DEVC/K8S/STACK
@@ -103,9 +98,8 @@ export interface Prov {
 }
 
 /** Mapa vivo de provedores de LLM indexado por chave (`claude`/`gemini`/…).
- *  Fachada: lê `window.PROV` NO ACTO da chamada — nunca captura no eval do módulo,
- *  porque o monólito só publica `window.PROV` depois das features carregarem. */
-export const prov = (): Record<string, Prov> => window.PROV;
+ *  Lê-o do `agentStore` NO ACTO da chamada: o features/codev.ts adopta-o lá ao avaliar, depois do core. */
+export const prov = (): Record<string, Prov> => agentStore.providers as Record<string, Prov>;
 
 /** Rótulo do estado de um provedor ligado (ex. «ao vivo», «local · simulado»).
  *  Corpo no monólito; fachada resolve `window.provState` no acto. */

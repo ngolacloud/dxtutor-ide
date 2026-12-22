@@ -154,7 +154,7 @@ describe("3. skip vs reject: skip devolve null (não false), rejeição devolve 
 describe("4. janela de histórico do live chat (últimas 9, sem líder não-user, prompt de sistema prefixado)", () => {
   it("corta para 9 mensagens, remove não-user à cabeça e prefixa o sistema na 1a", async () => {
     w.ACTIVE = "claude";
-    w.PROV.claude.on = true;
+    (await import("../src/app/store")).agentStore.providers.claude.on = true;
     let captured: any[] = [];
     w.SAMPLE = vi.fn(async (msgs: any[]) => {
       captured = msgs;
@@ -165,7 +165,7 @@ describe("4. janela de histórico do live chat (últimas 9, sem líder não-user
     for (let i = 0; i < 10; i++) {
       AS.chat.push({ role: i % 2 === 0 ? "assistant" : "user", content: "msg" + i });
     }
-    await resolved(w.liveChat("pergunta final"));
+    await resolved((await import("../src/features/codev")).liveChat("pergunta final"));
     expect(captured.length).toBeLessThanOrEqual(9);
     expect(captured[0].role).toBe("user");
     expect(captured[0].content).toContain("———");

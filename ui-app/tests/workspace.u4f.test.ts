@@ -49,16 +49,16 @@ it("save/loadCfg: ida e volta do modo, provedor, limiar e modelo — pelos donos
   AS.mode = "manual";
   w.ACTIVE = "gemini";
   AS.threshold = 70;
-  w.PROV.gemini.model = "gemini-2.5-pro";
+  (await import("../src/app/store")).agentStore.providers.gemini.model = "gemini-2.5-pro";
   w.save();
   AS.mode = "assist";
   w.ACTIVE = "claude";
   AS.threshold = 85;
-  w.PROV.gemini.model = "outro";
+  (await import("../src/app/store")).agentStore.providers.gemini.model = "outro";
   const seen: string[] = [];
   bus.on("agent:mode", (p) => seen.push(p.mode));
   (await import("../src/app/store/config")).loadCfg();
-  expect([AS.mode, w.ACTIVE, AS.threshold, w.PROV.gemini.model]).toEqual(["manual", "gemini", 70, "gemini-2.5-pro"]);
+  expect([AS.mode, w.ACTIVE, AS.threshold, (await import("../src/app/store")).agentStore.providers.gemini.model]).toEqual(["manual", "gemini", 70, "gemini-2.5-pro"]);
   expect(seen).toEqual(["manual"]);
   // nada guardado → não mexe
   localStorage.clear();
@@ -73,8 +73,8 @@ it("use conta chamadas/tokens; connected lista os provedores ligados", async () 
   w.use("claude", 120);
   expect(agentStore.usage.claude).toEqual({ calls: before.calls + 1, tok: before.tok + 120 });
   expect("USAGE" in w).toBe(false);
-  w.PROV.codex.on = false;
+  (await import("../src/app/store")).agentStore.providers.codex.on = false;
   expect(w.connected()).not.toContain("codex");
-  w.PROV.codex.on = true;
+  (await import("../src/app/store")).agentStore.providers.codex.on = true;
   expect(w.connected()).toContain("codex");
 });

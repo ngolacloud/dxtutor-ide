@@ -17,7 +17,7 @@ import { openVault } from "../features/vault/index";
 import { openDeploy } from "../features/deploy/index";
 import { openDeps, openOnboarding } from "../features/codebase/index";
 import { dbgAttach, dbgTest, dbgRecordTest, dbgRestart, dbgRunToCursor, dbgStepOut } from "../features/debug";
-import { openSettings, MODES, CKPT, pickModel, assistantCenter, openManager, newChat, agCtl, toggleAgent, toggleChat } from "../features/codev";
+import { openSettings, MODES, CKPT, pickModel, assistantCenter, openManager, newChat, agCtl, toggleAgent, toggleChat, focusAgent, setMode } from "../features/codev";
 import { edCmd } from "../features/editor";
 import { stepTab, closeTab, openPath, openTab, tabOf } from "../features/tabs";
 import { restoreCkpt } from "../features/checkpoint";

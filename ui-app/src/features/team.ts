@@ -27,7 +27,7 @@
 
 import { esc, S, log } from "../core";
 import { VIEW } from "../app/store/registry";
-import { registerActions, callGlobal } from "../app/actions";
+import { registerActions } from "../app/actions";
 import { applyDrawnStyles } from "../app/drawn-styles";
 import type { Tab } from "../app/store/editor";
 import { CAPL, CAP, TASKP, type Capability, type TaskKind } from "./router/domain/model-routing";
@@ -41,7 +41,7 @@ import { diffLines } from "./diff/domain/diff";
 import { hlLine } from "./syntax";
 import { TEAM_DESKTOP_MESSAGES } from "./team.desktop-messages";
 import { agentStore } from "../app/store";
-import { MODES, DECS } from "./codev";
+import { MODES, DECS, card, focusAgent, handlePrompt, user, updateAgentUI } from "./codev";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const msg = translator({ en: { ...TEAM_MESSAGES.en, ...TEAM_NEW_MESSAGES.en }, ptAO: { ...TEAM_MESSAGES.ptAO, ...TEAM_NEW_MESSAGES.ptAO } });
 const notice = translator(TEAM_NOTICE_MESSAGES);
@@ -229,9 +229,9 @@ function renderTeamView(_t:unknown,host:HTMLElement){
   <h2>${msg("assistants")}</h2><div class="pgrid tm-agents">${Object.entries(AGENTS).map(([k,a])=>`<div class="pcard"><div class="ph"><span class="av" data-sty-bg="${a.col}">${a.av}</span>${a.n}${agentStore.persona===k?`<span class="tag acc">${msg("inTheConversation")}</span>`:`<button class="mini u-mla" data-action="team:talk" data-on="${esc(k)}">${msg("talk")}</button>`}</div><div class="pd">${a.d}</div>
     <div><label>${msg("mayWriteToOne")}</label><textarea rows="2" data-action="team:paths" data-on="${esc(k)}">${esc(a.paths.join('\n'))}</textarea></div>
     <div><label>${msg("allowedCommands")}</label><textarea rows="2" data-action="team:cmds" data-on="${esc(k)}">${esc(a.cmds.join('\n'))}</textarea></div>
-    <div class="tm-model"><div><label>${msg("model")}</label><select data-action="team:model" data-on="${esc(k)}"><option value="auto"${a.model==='auto'?' selected':''}>${msg("automaticRouter")}</option>${Object.entries(PROV).map(([p,v])=>`<option value="${p}"${a.model===p?' selected':''}>${v.name}</option>`).join('')}</select></div><div><label>${msg("maxFiles")}</label><input type="number" min="0" max="50" value="${a.max}" data-action="team:max" data-on="${esc(k)}"></div></div></div>`).join('')}</div>
-  <h2>${msg("modelRouter")}</h2><div class="sub">${msg("withTheModelSet")}</div><div class="tbl-wrap"><table class="tbl"><tr><th>${msg("provider")}</th>${(Object.keys(CAPL) as Capability[]).map(c=>`<th>${msg(`cap_${c}`)}</th>`).join('')}</tr>${Object.entries(PROV).map(([p,v])=>`<tr><td><span class="pdot${v.on?'':' off'}" data-sty-bg="${v.col}"></span> ${v.name}</td>${(Object.keys(CAPL) as Capability[]).map(c=>`<td class="c">${CAP[p][c]}</td>`).join('')}</tr>`).join('')}</table></div>
-  <div class="tbl-wrap u-mt10">${Object.entries(TASKP).map(([k,p])=>{const r=rankModels(k);return `<div class="rowline"><b class="tm-kw">${msg(`task_${k as TaskKind}`)}</b><span class="u-muted">${Object.entries(p.w).map(([c,w])=>msg(`cap_${c as Capability}`)+' ×'+w).join(' · ')}</span><span class="sp"></span>${r.length?`<span class="pdot" data-sty-bg="${PROV[r[0].p].col}"></span>${PROV[r[0].p].name}`:'—'}</div>`;}).join('')}</div></div>`;}
+    <div class="tm-model"><div><label>${msg("model")}</label><select data-action="team:model" data-on="${esc(k)}"><option value="auto"${a.model==='auto'?' selected':''}>${msg("automaticRouter")}</option>${Object.entries(agentStore.providers).map(([p,v])=>`<option value="${p}"${a.model===p?' selected':''}>${v.name}</option>`).join('')}</select></div><div><label>${msg("maxFiles")}</label><input type="number" min="0" max="50" value="${a.max}" data-action="team:max" data-on="${esc(k)}"></div></div></div>`).join('')}</div>
+  <h2>${msg("modelRouter")}</h2><div class="sub">${msg("withTheModelSet")}</div><div class="tbl-wrap"><table class="tbl"><tr><th>${msg("provider")}</th>${(Object.keys(CAPL) as Capability[]).map(c=>`<th>${msg(`cap_${c}`)}</th>`).join('')}</tr>${Object.entries(agentStore.providers).map(([p,v])=>`<tr><td><span class="pdot${v.on?'':' off'}" data-sty-bg="${v.col}"></span> ${v.name}</td>${(Object.keys(CAPL) as Capability[]).map(c=>`<td class="c">${CAP[p][c]}</td>`).join('')}</tr>`).join('')}</table></div>
+  <div class="tbl-wrap u-mt10">${Object.entries(TASKP).map(([k,p])=>{const r=rankModels(k);return `<div class="rowline"><b class="tm-kw">${msg(`task_${k as TaskKind}`)}</b><span class="u-muted">${Object.entries(p.w).map(([c,w])=>msg(`cap_${c as Capability}`)+' ×'+w).join(' · ')}</span><span class="sp"></span>${r.length?`<span class="pdot" data-sty-bg="${agentStore.providers[r[0].p].col}"></span>${agentStore.providers[r[0].p].name}`:'—'}</div>`;}).join('')}</div></div>`;}
 
 /** «Escrever código é teu» (o direito `code` é humano neste harness): em vez de delegar,
  *  correr um sprint ou uma missão, o Co-Dev explica que não edita ficheiros e oferece os
@@ -259,11 +259,10 @@ VIEW.review = reviewView;
 /** Abre o separador «Team & harness». */
 export function openTeam(): void { services.tabs!.openTab({ id: 'team', title: 'Team & harness', kind: 'team' }); }
 
-const CG = window as unknown as { focusAgent: (nofocus?: boolean) => void; user: (t: string) => void; card: (who: string, html: string) => unknown };
 export function codeGuard(what: string): boolean {
   if (!isHuman('code')) return false;
-  CG.focusAgent(true); CG.user(what);
-  CG.card('co-dev', `<p>In this project <b>writing code is yours</b> (harness: ${HT[HARN.tpl].n}). I will not edit files.</p><p>I can explain the problem, review what you write, and run the tests when you are ready. Ask in the box below, or change the harness in <b>Team &amp; harness</b>.</p><div class="gate"><button class="gb" data-action="team:runTests">${msg("runTheTests")}</button><button class="gb" data-action="team:openTeam">${msg("openHarness")}</button></div>`);
+  focusAgent(true); user(what);
+  card('co-dev', `<p>In this project <b>writing code is yours</b> (harness: ${HT[HARN.tpl].n}). I will not edit files.</p><p>I can explain the problem, review what you write, and run the tests when you are ready. Ask in the box below, or change the harness in <b>Team &amp; harness</b>.</p><div class="gate"><button class="gb" data-action="team:runTests">${msg("runTheTests")}</button><button class="gb" data-action="team:openTeam">${msg("openHarness")}</button></div>`);
   return true;
 }
 
@@ -296,6 +295,6 @@ registerActions({
   "team:max": { change: (c) => { AGENTS[c.on].max = +c.value; saveTeam(); } },
   "team:approve": { click: (c) => { services.board!.approveIssue(c.on); services.tabs!.closeTab('review'); } },
   "team:reject": { click: (c) => void services.board!.rejectIssue(c.on) },
-  "team:runTests": { click: () => void callGlobal('handlePrompt', '/test') },
+  "team:runTests": { click: () => handlePrompt('/test') },
   "team:openTeam": { click: () => openTeam() },
 });

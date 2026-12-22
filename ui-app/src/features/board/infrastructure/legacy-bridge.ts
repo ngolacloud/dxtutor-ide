@@ -63,12 +63,12 @@ export interface OpenTabArg { id: string; title?: string; kind?: string }
    resíduo IMPORTA esta ponte: um import ao contrário fechava o ciclo. ───── */
 export const backlog = (): Backlog => services.board!.BL;
 /** Opção 2 (ADR-0003): o agente Co-Dev v2 está disponível (desktop + pasta real + provedor com agente, F8)? */
-export const agentAvailable = (): boolean => typeof G.codevAgentAvailable === "function" && !!G.codevAgentAvailable();
+export const agentAvailable = (): boolean => services.codev!.agentAvailable();
 /** Lança o agente Co-Dev, em modo plano, com o pedido de uma issue: a promessa resolve no fim da
  *  volta (ADR-0006, R3a — o runner espera por ela para commitar e testar). `null` se não está
  *  disponível ou não aceitou. */
 export const agentStory = (s: { id: string; title: string; type: string; pts: number; note?: string }): Promise<void> | null =>
-  typeof G.codevAgentStory === "function" ? ((G.codevAgentStory(s) as Promise<void> | null) ?? null) : null;
+  services.codev!.agentStory(s as never) ?? null;
 /** A pasta aberta no desktop (a chave do backlog no backend); null sem pasta e no browser. */
 export const boardRoot = (): string | null => (G.DXR && G.DXR.root) || null;
 /** Os ficheiros com alterações por commitar (motor scm). U7p16a: por import (o scm avalia antes do quadro). */
@@ -81,7 +81,7 @@ export const stages = (): Stage[] => services.board!.STAGES as Stage[];
 /* ───── sistema de ficheiros virtual + catálogo de agentes/provedores/tarefas ───── */
 export const files = (): Record<string, FileEntry> => G.FS;
 export const agents = (): Record<string, Agent> => services.team!.AGENTS;
-export const provs = (): Record<string, Prov> => G.PROV;
+export const provs = (): Record<string, Prov> => agentStore.providers as Record<string, Prov>;
 export const taskProfiles = (): Record<string, { l: string }> => TASKP;
 
 /* ───── estado da execução / autoria / ramo / agente activo / pane / modo ───── */
@@ -118,18 +118,18 @@ export const nodeSlug = (n: unknown): string => slImpl(n as never);
 export const appDir = (n: unknown): string => appDirImpl(n as never);
 
 /* ───── helpers de conversa do Co-Dev (cartões, passos, perguntas, ritmo) ───── */
-export const card = (label: string, html: string): Card => G.card(label, html);
+export const card = (label: string, html: string): Card => services.codev!.card(label, html);
 export const tl = (host: HTMLElement, name: string, arg: unknown): HTMLElement => tlImpl(host, name, arg) as HTMLElement;
-export const ask = (host: HTMLElement, btns: AskBtn[]): Promise<number> => G.ask(host, btns);
+export const ask = (host: HTMLElement, btns: AskBtn[]): Promise<number> => services.codev!.ask(host, btns);
 export const beat = (ms: number): Promise<void> => beatImpl(ms);
 export const sleep = (ms: number): Promise<void> => G.sleep(ms);
-export const user = (t: string): void => G.user(t);
+export const user = (t: string): void => services.codev!.user(t);
 export const note = (m: string): void => noteImpl(m);
 export const runLabel = (): void => runLabelImpl();
 export const runState = (on: boolean, label?: string): void => runStateImpl(on, label);
-export const focusAgent = (nofocus?: boolean): void => G.focusAgent(nofocus);
+export const focusAgent = (nofocus?: boolean): void => services.codev!.focusAgent(nofocus);
 export const agentPill = (): void => agentPillImpl();
-export const handlePrompt = (q: string): void => G.handlePrompt(q);
+export const handlePrompt = (q: string): void => services.codev!.handlePrompt(q);
 export const scrollMsgs = (): void => scrollMsgsImpl();
 
 /* ───── terminal + testes + variáveis CSS + aplicação de uma ferramenta ───── */

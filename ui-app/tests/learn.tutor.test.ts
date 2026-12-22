@@ -72,7 +72,7 @@ describe("na cadeia real (desktop com um backend falso)", () => {
   it("com outro fornecedor que não o Claude responde na mesma, sem o trocar, e a pergunta seguinte sabe do que se fala", async () => {
     const prompts: string[] = [];
     w.SAMPLE = vi.fn(async (q: string) => { prompts.push(q); return { text: "What does the caller expect back?" }; });
-    w.PROV.claude.on = false;
+    store.providers.claude.on = false;
     store.active = "ollama";
     click('#lt-res [data-action="learn:ask"]');
     await vi.waitFor(() => expect(chat()).toContain("What does the caller expect back?"));

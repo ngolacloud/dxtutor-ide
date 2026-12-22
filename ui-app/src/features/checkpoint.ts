@@ -18,7 +18,7 @@ import { translator } from "../app/i18n";
 import { CHECKPOINT_MESSAGES } from "./checkpoint.messages";
 import { services } from "../app/services";
 import { agentStore } from "../app/store";
-import { CKPT } from "./codev";
+import { CKPT, ask } from "./codev";
 import { gfFinish, stOf } from "./scm";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(CHECKPOINT_MESSAGES);

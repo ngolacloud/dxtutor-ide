@@ -91,7 +91,7 @@ describe("engine reason: na app, no browser", () => {
     vi.useFakeTimers();
     w = await bootApp();
     w.ACTIVE = "claude";
-    w.PROV.claude.on = true;
+    (await import("../src/app/store")).agentStore.providers.claude.on = true;
     w.SAMPLE = vi.fn(async () => ({ text: "resposta" }));
   });
   afterEach(() => vi.useRealTimers());
@@ -99,7 +99,7 @@ describe("engine reason: na app, no browser", () => {
   const reasons = (): Element[] => [...document.querySelectorAll("#ag-msgs .cdv-engine-reason")];
 
   it("a razão diz-se uma vez por conversa, a seguir à mensagem e antes da resposta", async () => {
-    const p = w.handlePrompt("explica este ficheiro");
+    const p = (await import("../src/features/codev")).handlePrompt("explica este ficheiro");
     await vi.runAllTimersAsync();
     await p;
     expect(reasons()).toHaveLength(1);
@@ -109,15 +109,15 @@ describe("engine reason: na app, no browser", () => {
     expect(msgs.split("explica este ficheiro")).toHaveLength(2); // the message is shown once
     expect(w.SAMPLE).toHaveBeenCalledTimes(1);
 
-    const q = w.handlePrompt("e agora?");
+    const q = (await import("../src/features/codev")).handlePrompt("e agora?");
     await vi.runAllTimersAsync();
     await q;
     expect(reasons()).toHaveLength(1);
   });
 
   it("o /backlog e o /debug dizem que correm no agente e a razão (no browser, sem botão)", async () => {
-    w.handlePrompt("/backlog uma loja");
-    w.handlePrompt("/debug o total");
+    (await import("../src/features/codev")).handlePrompt("/backlog uma loja");
+    (await import("../src/features/codev")).handlePrompt("/debug o total");
     await vi.runAllTimersAsync();
     const r = reasons().map((e) => e.textContent);
     expect(r[0]).toContain("/backlog runs in the Co-Dev with tools.");

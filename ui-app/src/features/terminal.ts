@@ -12,7 +12,7 @@ import { translator } from "../app/i18n";
 import { TERMINAL_MESSAGES } from "./terminal.messages";
 import { EMULATED_TERMINAL_MESSAGES } from "./emulated-terminal-messages";
 import { agentStore } from "../app/store";
-import { MODES, CKPT } from "./codev";
+import { MODES, CKPT, setMode } from "./codev";
 import { ownedValue } from "../app/store/owned";
 import { TREE } from "../boot";
 import { services } from "../app/services";
@@ -49,7 +49,7 @@ export const XC={
   /* `git`: o handler é o features/termgit.ts (`XC.git=(a,raw)=>window.gitCmd(a,raw)` no app.ts); a
      base simulada que vivia aqui (lista fixa BRANCHES, log do COMMITS) era código morto e saiu (ADR-0006, R1d). */
   dx(a:string[]){const s=a[0];
-    if(s==='status'){echo(`modo <span class="ac">${MODES[agentStore.mode].l}</span> ${txt("model")} <span class="ac">${PROV[ACTIVE].name}</span> · checkpoints ${CKPT.length}`);return;}
+    if(s==='status'){echo(`modo <span class="ac">${MODES[agentStore.mode].l}</span> ${txt("model")} <span class="ac">${agentStore.providers[ACTIVE].name}</span> · checkpoints ${CKPT.length}`);return;}
     if(s==='modo'&&MODES[a[1]]){setMode(a[1]);echo('modo: '+MODES[a[1]].l);return;}
     echo('<span class="dim">dx: status | modo manual|assist|auto</span>');},
 };

@@ -4,7 +4,7 @@
    `app.ts` como `RP.account`.
 
    Diferente do `remote` (render puro): lê o mapa vivo de provedores `prov()` e o
-   rótulo de estado `provState(k)` (fachadas do core sobre `window.PROV`/
+   rótulo de estado `provState(k)` (fachadas do core sobre o `agentStore`/
    `window.provState`, cujos donos continuam no monólito). As acções
    `openSettings()`/`openManager()` são `onclick=` inline, resolvidas em `window`
    no clique — não são dependências de import.

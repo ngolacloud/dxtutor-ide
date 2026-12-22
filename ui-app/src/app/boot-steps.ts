@@ -27,7 +27,7 @@ import { closePal, palDraw, palRun, PITEMS, palState } from "../features/palette
 import { loadCfg } from "./store/config";
 import { resetWorkspace, refresh } from "../features/workspace";
 import { buildActivity } from "../features/shell";
-import { openSettings, runLabel, assistantCenter, newChat } from "../features/codev";
+import { openSettings, runLabel, assistantCenter, newChat, updateAgentUI } from "../features/codev";
 import { layoutStore, editorStore } from "./store";
 import { syncTree } from "../features/explorer";
 import { setTheme } from "../features/theme";

@@ -244,7 +244,7 @@ export interface ChatPresenter {
   ): { settle(label: string): void; unblock?(adr: string): void };
 }
 
-/** The approval gate: the human say-so on edits, commands and plans. Backed by `window.ask` (shared with board.ts), so its cancellation
+/** The approval gate: the human say-so on edits, commands and plans. Backed by the transcript's `ask` (shared with board.ts), so its cancellation
  *  stays on the legacy `RUN.pend` path rather than taking a signal. */
 export interface ApprovalGate {
   ask<T>(host: ToolHost, btns: Array<{ l: string; v: T; pri?: unknown; done?: string }>): Promise<T>;

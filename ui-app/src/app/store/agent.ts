@@ -19,11 +19,12 @@ provider.set("claude");
 /* colecções (U3c): o app.ts cria-as e publica-as; o acessor adopta o mesmo objecto */
 export interface Provider {
   name: string;
+  vendor?: string;
   model: string;
-  ep?: string;
-  on?: boolean;
+  ep: string;
+  on: boolean;
+  col: string;
   local?: boolean;
-  col?: string;
 }
 export interface ChatMessage {
   role: string;
@@ -37,7 +38,7 @@ export interface RunState {
   t0: number;
   [k: string]: unknown;
 }
-const providers = ownedGlobal<Record<string, Provider>>("PROV", {});
+const providers = ownedValue<Record<string, Provider>>({});
 const chat = ownedValue<ChatMessage[]>([]);
 const run = ownedValue<RunState>({ active: false, paused: false, stop: false, label: "", t0: 0 });
 /** Chamadas e tokens por provedor nesta sessão (o painel de custos, o custo por issue). */
@@ -83,6 +84,10 @@ export const agentStore = {
   /** Os provedores (nome, modelo, endpoint, ligado). Mudar um → `providerChanged(k)`. */
   get providers(): Record<string, Provider> {
     return providers.get();
+  },
+  /** O features/codev.ts cria os provedores e adopta-os aqui (ADR-0011, U7p24 — era a publicação no window). */
+  set providers(v: Record<string, Provider>) {
+    providers.set(v);
   },
   /** A configuração do provedor `k` mudou no lugar (modelo, ligado/desligado). */
   providerChanged(k: string): void {

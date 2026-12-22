@@ -98,7 +98,7 @@ export function askCodev(text: string): void {
     return;
   }
   try {
-    G.focusAgent(true);
+    services.codev!.focusAgent(true);
   } catch {
     /* sem Co-Dev */
   }
@@ -107,7 +107,7 @@ export function askCodev(text: string): void {
     ta.value = text;
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     agSend();
-  } else if (typeof G.handlePrompt === "function") G.handlePrompt(text);
+  } else if (services.codev) services.codev.handlePrompt(text);
   else toast("Co-Dev is not available");
 }
 
