@@ -49,14 +49,15 @@ chat; 4: pré-visualização localhost e quotas).
   escreve-a toda de uma vez); quando a chamada acaba, `finish_edit` confere o disco (`hunk_applied`; outra coisa =
   `hunk_stale` + aviso `notice` `edit_differs`), e uma edição que acabou sem ninguém ser perguntado (as definições do
   agente deixam) é dita (`notice` `edit_unreviewed`). **O que a shell do próprio agente escreve (2026-12-22, ADR-0010 A2d):** o estado da
-  árvore (`bash_review::Before`) guarda-se quando uma chamada `execute` é anunciada (`tool_call`) ou pede permissão; quando
+  árvore (`bash_review::Before`) guarda-se quando uma chamada `execute` é anunciada (`tool_call`) e outra vez quando pede permissão; quando
   acaba (`completed`/`failed`), cada ficheiro de texto que mudou é reposto e proposto em blocos pelo mesmo `EditorWrites`
   (a revisão diz «mudou X pela shell (comando)»), espera-se a decisão no fio que lê o agente (o pedido seguinte dele fica à
   espera, como o turno do v2) e o agente lê o que ficou no início do pedido seguinte (`RunHost::take_notes`, em inglês). A
   UI diz-o (`notice` `shell_reviewed`, com o que ficou sem revisão; `shell_unreviewable` uma vez, numa pasta sem git).
   **GOTCHA:** o ACP não deixa emendar o resultado do comando: até ao pedido seguinte o agente julga que o ficheiro tem o
-  que ele escreveu; um comando que corre antes de o dxtutor o ouvir não se revê (o «antes» já tem a escrita), e uma
-  edição revista em paralelo com o comando conta como do comando. **Uma edição que acaba sem ninguém ser perguntado** (as
+  que ele escreveu; um comando que corre antes de o dxtutor o ouvir não se revê (o «antes» já tem a escrita). O
+  Claude Code anuncia uma edição e um comando na MESMA mensagem (A6.5, medido em 2026-12-22): o que a pessoa já decidiu
+  entra no «antes» dos comandos ainda abertos (`RunHost::decided`), senão o bloco aceite voltava como do comando. **Uma edição que acaba sem ninguém ser perguntado** (as
   definições do agente deixam) passa pelo mesmo caminho: o estado guarda-se no anúncio da chamada `edit` e, no fim, o
   ficheiro é reposto e proposto (`shell_reviewed` com `by: "edit"`); só quando o «antes» já tinha a escrita (o agente
   escreveu antes de o dxtutor ouvir a chamada) fica o aviso `edit_unreviewed`. **Sem atribuição a IA:** o `session/new`

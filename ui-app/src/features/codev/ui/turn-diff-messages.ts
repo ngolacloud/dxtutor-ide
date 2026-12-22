@@ -22,6 +22,9 @@ export const CODEV_TURN_DIFF_MESSAGES = {
     sideLabel: "Co-Dev turn (checkpoint {id})",
     sideTurn: "Co-Dev turn {id}",
     resize: "Drag to resize",
+    debugSteps: "{n} debugging steps",
+    debugStep: "1 debugging step",
+    debugBefore: "the run before: {value}",
   },
   ptAO: {
     filesChanged: "{n} ficheiros alterados",
@@ -43,5 +46,8 @@ export const CODEV_TURN_DIFF_MESSAGES = {
     sideLabel: "Turno do Co-Dev (checkpoint {id})",
     sideTurn: "Turno {id} do Co-Dev",
     resize: "Arrasta para mudar a largura",
+    debugSteps: "{n} passos de depuração",
+    debugStep: "1 passo de depuração",
+    debugBefore: "na corrida anterior: {value}",
   },
 } satisfies Messages<string>;

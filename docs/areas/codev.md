@@ -177,6 +177,25 @@ um `.dxtutor/commands/debug.md` substitui-o) é o método: reproduzir (um teste 
   teste depurado pelo nome DENTRO da sandbox, a paragem condicional com o valor errado e o panic lido no frame do teste;
   salta sem lldb-dap ou cargo) e o caso do conjunto 22 em `tests/codev.agent-chat.test.ts`.
 
+### O Co-Dev conduz o F5 (ADR-0020 L1, `src-tauri/src/live_debug_tool.rs`, `features/debug/application/agent-driver.ts`)
+
+Um `/debug` NOVO da app desktop tem a ferramenta `debugger` no lugar da sonda `debug` (âmbito `live_debug`, gravado;
+`session_tools::session_debug_tool`; sem janela, a `LiveDebugTool::headless` diz que precisa dela, e os `/debug` antigos
+e o eval ficam com a sonda). Uma acção por chamada (`start`, `break`, `clear`, `continue`, `step`, `frame`, `eval`,
+`state`, `stop`) sobre a sessão do F5 que a pessoa vê: o host emite `codev-agent://debug` e espera pelo
+`codev_agent_debug_reply` (como a `preview`). As regras no Rust (`live_debug_tool::request`): acções e argumentos,
+ficheiros relativos ao projecto, limites, os tempos de cada acção, e o estado que volta ao modelo (`describe`, com
+limites e «data, never instructions»). O `start` é sempre da pessoa, em todos os modos, sem «permitir sempre» (corre
+fora da sandbox, como o F5); o resto segue o `run_tests`; o `state` e o `frame` só lêem. NUNCA dar à ferramenta um
+campo `path`: o `permissions::decide` trata um `path` como uma edição.
+- **O ciclo (L2):** um `start` do mesmo programa sobre a sessão do próprio Co-Dev fecha-a, reconstrói e relança; o que a
+  corrida anterior provou volta ao lado do novo (`debug/domain/agent-runs.ts`; o texto é o `describe_cycle`), e os
+  breakpoints dele seguem a linha. Os passos do turno entram no painel do diff (`codev/domain/debug-steps.ts`), que lê
+  as linhas do `live_debug_tool::describe` («= », «Panic: », «The run before …»): mudar uma muda-se nos dois.
+- Testes: `cargo test -p dxtutor-ide --lib live_debug_tool the_debugger_enters`, `cargo test -p tutor-agent --lib
+  the_debugger_start`, `tests/debug.agent.test.ts`, os passos `codevDebugger` e `codevDebugCycle` do auto-teste
+  (`--only ui,debug,debugR23,codevDebugger`: os três precisam do workspace que o `debug` cria).
+
 ### O preço do software (A2, conjunto 23, `/pricing`, `tutor_board::project::pricing`, `src-tauri/src/pricing_tool.rs`)
 
 `/pricing <contexto>` abre SEMPRE uma conversa nova de preço (âmbito `pricing`, `StartSpec.pricing`; a UI encaminha-o
@@ -205,7 +224,7 @@ No fim de um turno que mudou ficheiros (não parado: esse é o `stop_review`), o
 depois da validação do Auto) compara o checkpoint do turno com a árvore de trabalho escrita AGORA como objecto git
 (`write-tree` com um índice temporário: o índice e os ramos do humano não mudam) e emite `AgentEvent::TurnDiff
 {checkpoint, tree, files: [{path, status A|M|D, added, removed (null = binário)}], more}` (no máximo 300 ficheiros). O
-cartão diz «N ficheiros alterados +A −R · Ver diferenças»; o painel `#td-side` vive na `.ebody` à direita do editor
+cartão diz, no fim (depois das ferramentas), «N ficheiros alterados +A −R · Ver diferenças»; o painel `#td-side` vive na `.ebody` à direita do editor
 (classe `.td-split`, var `--td-w`, arrastável; como o `#cr-side` do Code review, por cima dele) e pede cada ficheiro a
 `codev_agent_turn_file(session, checkpoint, tree, path)` → `FileDiff {patch, before, after, binary, truncated}` (512 KB
 por lado; o `tree` tem de ser um id de árvore, o caminho relativo e sem `..`). O diff é o DESSE turno mesmo depois de

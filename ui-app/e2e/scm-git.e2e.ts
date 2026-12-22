@@ -7,6 +7,7 @@
    worktrees; «Stash changes» asks the backend; and the interactive rebase runs only the plan
    the human edited and approved. */
 import { test, expect, type Page } from "@playwright/test";
+import { openFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -109,7 +110,7 @@ const calls = (page: Page, cmd: string) =>
 
 test("blame on the caret line, the line's history, stashes, worktrees and the interactive rebase", async ({ page }) => {
   await boot(page);
-  await page.evaluate(() => (window as unknown as { openPath: (p: string, l?: number) => void; ROOT: string }).openPath((window as unknown as { ROOT: string }).ROOT + "src/lib.rs", 4));
+  await openFile(page, "src/lib.rs", 4);
   const ta = page.locator("#ed-ta");
   await ta.click();
   await page.evaluate(() => { const t = document.getElementById("ed-ta") as HTMLTextAreaElement; const i = t.value.split("\n").slice(0, 3).join("\n").length + 2; t.setSelectionRange(i, i); t.dispatchEvent(new KeyboardEvent("keyup")); });
@@ -180,7 +181,9 @@ test("RF-E08: the Co-Dev change sets of the working tree, by issue — Stage sug
 
 test("r23 F3: the Commit Graph — the refs sidebar, ref labels, search with highlight and filter", async ({ page }) => {
   await boot(page);
-  await page.evaluate(() => (window as unknown as { openGraph: () => void }).openGraph());
+  // U7p16b: `openGraph` left the window — the pane's own button opens the graph
+  await page.locator('#activity .act[data-pane="scm"]').first().click();
+  await page.locator('#pane-scm .sc-more[data-action="open-graph"]').click();
   const gl = page.locator(".gl-screen");
   await expect(gl.locator(".gl-sec summary")).toHaveText(["Branches2", "Remotes2", "Tags1", "Stashes1", "Worktrees1", "Contributors2"]);
   await expect(gl.locator('.gl-row[data-on="ddddddd"] .gl-ref')).toHaveText(["● develop"]);

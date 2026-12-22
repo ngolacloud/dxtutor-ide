@@ -85,7 +85,8 @@ fn a_worktree_is_created_only_with_the_approved_commands_and_reused_after() {
     assert!(!at.exists());
     let w = create(r.path(), base.path(), "DX-1", BRANCH, &p.command).unwrap();
     assert_eq!(w.branch.as_deref(), Some(BRANCH));
-    assert_eq!(w.dir, p.path);
+    // git records the folder with its links resolved (macOS's temporary folder is behind one)
+    assert_eq!(Path::new(&w.dir), at.canonicalize().unwrap());
     assert!(w.dirty.is_empty() && w.changed.is_empty());
     assert_eq!(
         std::fs::read_to_string(at.join("src/cart.rs")).unwrap(),
@@ -240,6 +241,28 @@ fn a_worktree_whose_folder_vanished_is_listed_and_pruned() {
             .removed
     );
     assert!(list(r.path(), base.path()).unwrap().is_empty());
+}
+
+/// The app's data folder behind a link (a `/home` that is one; macOS's `/var`): git records the resolved path,
+/// and a worktree whose folder is gone is still recognised by it.
+#[cfg(unix)]
+#[test]
+fn a_vanished_worktree_is_recognised_when_its_base_is_behind_a_link() {
+    let r = repo();
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir(d.path().join("real")).unwrap();
+    std::os::unix::fs::symlink(d.path().join("real"), d.path().join("link")).unwrap();
+    let base = d.path().join("link/worktrees");
+    let p = plan(r.path(), &base, "DX-1", BRANCH).unwrap();
+    let w = create(r.path(), &base, "DX-1", BRANCH, &p.command).unwrap();
+    std::fs::remove_dir_all(&w.path).unwrap();
+    let again = plan(r.path(), &base, "DX-1", BRANCH).unwrap();
+    assert!(
+        again.command.contains("worktree prune\n"),
+        "{}",
+        again.command
+    );
+    create(r.path(), &base, "DX-1", BRANCH, &again.command).unwrap();
 }
 
 #[test]

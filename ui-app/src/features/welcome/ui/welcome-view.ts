@@ -47,7 +47,7 @@ export function renderWelcome(t: T, ic: Icon, m: WelcomeModel): string {
     : `<p class="wel-dim">${esc(m.desktop ? t("noRecentDesktop") : t("noRecentBrowser"))}</p>`;
   const walks = m.walks.map(({ w, progress, fresh }) =>
     `<button class="wel-walk" data-action="welcome:openWalk" data-on="${w.id}"><span class="wel-walk-ic">${ic(w.icon)}</span><span class="wel-walk-b"><b>${esc(t(k(`${w.id}.title`)))}${fresh ? ` <span class="wel-new">${esc(t("fresh"))}</span>` : ""}</b><small>${esc(t(k(`${w.id}.desc`)))}</small>` +
-    `<span class="wel-bar" title="${esc(t("progress", { done: progress.done, total: progress.total }))}"><span style="width:${progress.pct}%"></span></span></span></button>`).join("");
+    (progress.done ? `<span class="wel-bar" title="${esc(t("progress", { done: progress.done, total: progress.total }))}"><span style="width:${progress.pct}%"></span></span>` : "") + `</span></button>`).join("");
   const missing = m.missing
     ? `<div class="wel-missing" role="alert"><b>${esc(t("missingTitle"))}</b><p>${esc(t("missingBody", { path: m.missing.path }))}</p>` +
       (m.missing.error ? `<p class="wel-dim">${esc(m.missing.error)}</p>` : "") +

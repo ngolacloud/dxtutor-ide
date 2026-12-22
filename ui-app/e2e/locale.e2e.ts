@@ -27,20 +27,24 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   expect(await page.evaluate(() => document.documentElement.lang)).toBe("pt-AO");
   expect(await boardTitle()).toBe("Quadro");
   // ADR-0011 C2c: o que o `boot()` desenha (a entrada do Co-Dev e o modo) já nasce em português, sem par no motor
-  await expect(page.locator("#ag-intro .i-s")).toContainText("Entendo requisitos");
+  await expect(page.locator("#ag-intro .i-s")).toContainText("Pergunta sobre o código");
   await expect(page.locator("#ag-intro .chip b").first()).toHaveText("Explica o ficheiro activo");
   // ADR-0011 C2d: os rótulos da barra de menus vêm do catálogo — em pt-AO o menu Help abre em português
   await page.locator("#menubar .menu-top", { hasText: "Help" }).click();
   await expect(page.locator(".menu-pop"), "o menu Help em pt-AO").toContainText("Atalhos de teclado");
   await page.keyboard.press("Escape");
-  await page.evaluate(() => { const w = window as unknown as { openTab: (t: unknown) => void }; w.openTab({ id: "settings", title: "Definições", kind: "settings" }); });
-  await expect(page.locator(".page h2", { hasText: "Modelos e provedores" })).toBeVisible();
+  await page.keyboard.press("Control+,");
+  // as Definições abrem numa categoria de cada vez; a tabela da autonomia está recolhida no Co-Dev
+  await page.locator(".set-nav button", { hasText: "Modelos" }).click();
+  await expect(page.locator(".page h1", { hasText: "Modelos" })).toBeVisible();
+  await page.locator('.set-nav button[data-on="codev"]').click();
+  await page.locator(".set-more summary", { hasText: "O que cada modo decide sozinho" }).click();
   await expect(page.locator(".page table.tbl td", { hasText: "Push e acções destrutivas" })).toBeVisible();
   await expect(page.locator(".page table.tbl td", { hasText: "Co-Dev se confiança ≥ 80%; senão pergunta" })).toBeVisible();
 
   await Promise.all([page.waitForEvent("load"), page.evaluate(() => (window as unknown as { setLocale: (l: string) => void }).setLocale("en"))]);
   await page.waitForFunction(() => typeof (window as unknown as { setLocale?: unknown }).setLocale === "function");
   expect(await boardTitle()).toBe("Board");
-  await expect(page.locator("#ag-intro .i-s")).toContainText("I understand requirements");
+  await expect(page.locator("#ag-intro .i-s")).toContainText("Ask about the code");
   expect(errors).toEqual([]);
 });

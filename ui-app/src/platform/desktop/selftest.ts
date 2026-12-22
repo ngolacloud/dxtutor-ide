@@ -6,6 +6,8 @@
    hover e F12), e grava o relatório. Era a função `selftest` do bridge.ts, verbatim (os passos
    `lsp-*` e os do ADR-0006 vieram depois). */
 
+import { writeFile } from "../../features/workspace";
+import { openPath, show, closeTab } from "../../features/tabs";
 import type { DesktopContext } from "./context";
 import { desktopPorts } from "../../app/desktop";
 import { RP } from "../../app/store/registry";
@@ -15,6 +17,7 @@ import { services } from "../../app/services";
 import { log } from "../../core";
 import { gitClient } from "../tauri/git";
 import { gitExtras } from "../../features/scm/extras";
+import { git as projectGit } from "../../features/project/infrastructure/legacy-bridge";
 import { tauriGitExtras } from "../../features/scm/infrastructure/tauri";
 import { tauriHood } from "../../features/hood/infrastructure/tauri";
 import { tauriOps } from "../../features/ops/infrastructure/tauri";
@@ -47,12 +50,12 @@ import { renderSearchPane } from "../../features/search";
 import { renderAccountPane } from "../../features/account";
 import { renderGraphView, graphScreen } from "../../features/scm/graph-screen";
 import { rtConnect, k8sConnect, dxDeploy, drawRemote, dcAttach, dcDetach, OBS, openObserve, ENVX, envState, devc, pDc, KCTX, hydrateEnvs } from "../../features/infra";
-import { stage, gitMerge, changes } from "../../features/scm";
+import { stage, gitMerge, changes, commit, checkout, gfStart, gfFinish } from "../../features/scm";
 import { hunks, undo, merge3, sync, launchpad, composer } from "../../features/scm/extras";
 import { setLanes } from "../../features/scm/infrastructure/legacy-bridge";
 import { clLog, clShow } from "../../features/changelog";
 import { gitCmd } from "../../features/termgit";
-import { startDebug, dbgStep, dbgCurrent, toggleBp, dbgBreaks, dbgTest, dbgRunToCursor, dbgStop, dbgRecordTest, dbgStepBack, dbgOrigin, dbgChanges, dbgTravel, dbgReplayState } from "../../features/debug";
+import { startDebug, dbgStep, dbgCurrent, toggleBp, dbgBreaks, dbgTest, dbgRunToCursor, dbgAgentAct, dbgStop, dbgRecordTest, dbgStepBack, dbgOrigin, dbgChanges, dbgTravel, dbgReplayState } from "../../features/debug";
 import { reviewFindings, explainCmd, renderCreviewView, renderHoodView } from "../../features/codereview";
 import { dxRun, dxStop, stackState } from "../../features/stack";
 import { diagnostics } from "../../features/diagnostics";
@@ -199,6 +202,50 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   });
   /* U7p20: a porta do canal Output já não é o `window`. O `log` do core (o registo) e o `say` da camada desktop, que
      engole o erro quando o `log` falta, têm de chegar às linhas que a pessoa vê, cada um no seu canal. */
+  /* U7p21: the tabs left `window`. The editor's action bar (Explain, Code review, Debug, RUN…) belongs to the composed
+     `show`: with the plain one it would be gone without an error. The other two are actions that looked the names up
+     on `window`: a diff's «open the file» and a problem's row. */
+  await step("tabsDoor", async () => {
+    const W = window as unknown as Record<string, unknown>;
+    const left = ["openTab", "openPath", "tabOf", "show"].filter(n => W[n] !== undefined);
+    const before = W.cur as string | null, key = Object.keys(FS)[0];
+    if (!key) throw new Error("tabs door: the project has no file to open");
+    const press = (action: string, on: string) => { const b = document.createElement("button"); b.dataset.action = action; b.dataset.on = on; document.body.appendChild(b); b.click(); b.remove(); };
+    const bar = () => document.querySelectorAll("#breadcrumbs .ed-acts button").length;
+    openPath(key);
+    const byImport = W.cur === key && bar() >= 5;
+    services.tabs!.openTab({ id: "tabs-door", title: "door", kind: "welcome" });
+    const away = W.cur === "tabs-door";
+    press("diff:open", key);
+    const fromDiff = W.cur === key && bar() >= 5;
+    show("tabs-door");
+    press("diagnostics:open", JSON.stringify([key, 1]));
+    const fromProblem = W.cur === key;
+    closeTab("tabs-door"); show(before);
+    const out = { noGlobals: !left.length, byImport, away, fromDiff, fromProblem, back: W.cur === before };
+    if (Object.values(out).some(v => !v)) throw new Error("tabs door: " + JSON.stringify({ ...out, left }));
+    return out;
+  });
+  /* U7p22 do ADR-0011: o `writeFile`, o `refresh`, o `extOf` e o `short` saíram do window. Na app real, um ficheiro escrito
+     pelo import aparece no explorador, e o botão «refresh» da moldura (pelo registo) volta a desenhá-lo. */
+  await step("workspaceDoor", async () => {
+    const W = window as unknown as Record<string, unknown>, WS = services.workspace!;
+    const left = ["writeFile", "refresh", "extOf", "short"].filter(n => W[n] !== undefined);
+    const key = (W.ROOT as string) + "workspace-door.md";
+    const shown = () => (document.getElementById("pane-explorer")?.textContent ?? "").includes("workspace-door.md");
+    writeFile(key, "# door\n");
+    const byImport = FS[key]?.content === "# door\n" && shown();
+    delete FS[key];
+    const btn = document.querySelector<HTMLElement>('#pane-explorer [data-ic="refresh"]');
+    btn?.click();
+    let byButton = false;
+    for (let i = 0; i < 30 && !byButton; i++) { byButton = !!btn && !shown(); if (!byButton) await new Promise(r => setTimeout(r, 100)); }
+    if (FS[key]) delete FS[key];
+    WS.refresh(false, true);
+    const out = { noGlobals: !left.length, byImport, byButton, extOf: WS.extOf(key) === "md", short: WS.short(key) === "workspace-door.md", clean: !shown() };
+    if (Object.values(out).some(v => !v)) throw new Error("workspace door: " + JSON.stringify({ ...out, left }));
+    return out;
+  });
   await step("outputDoor", async () => {
     const closed = getVar("--panel-h") === "0px";
     const mark = "output-door-" + Date.now();
@@ -652,7 +699,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     });
     // A0.5 (docs/v2/UI-AUDIT.md): the pane's OWN buttons must reach real git (before, only the
     // published globals did). Clicks the real Commit button and a branch row, and starts a
-    // gitflow branch through the published gfStart, then checks git itself.
+    // gitflow branch through the exported gfStart, then checks git itself.
     await step("scmPaneButtons", async () => {
       const errBefore = R.errors.length, click = (el: Element | null) => { if (!el) throw new Error("button not found"); el.dispatchEvent(new MouseEvent("click", { bubbles: true })); };
       const rel = "notes/pane-button.txt", msg = "test: commit from the Source Control button";
@@ -669,6 +716,30 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const backViaRow = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim() === start;
       await git("branch", "-D", flow); await ctx.syncGit();
       return { committed, flowInGit, backViaRow, errBefore, errAfter: R.errors.length };
+    });
+    /* U7p16b: the scm functions left `window`. Four callers looked them up there by name and would have gone silent: the
+       graph's «To develop» and «Finish», the graph button of the board's cards, and the Project's «create branch». */
+    await step("scmDoor", async () => {
+      const head = async () => (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim(), start = await head();
+      const press = (action: string) => { const b = document.createElement("button"); b.dataset.action = action; b.dataset.on = ""; document.body.appendChild(b); b.click(); b.remove(); };
+      const W = window as unknown as Record<string, unknown>;
+      const left = ["commit", "checkout", "gfStart", "gfFinish", "stOf", "openGraph"].filter(n => W[n] !== undefined);
+      const flow = gfStart("fix", "scm-door"); await idle(); await idle();
+      press("graph:toDevelop"); await idle(); await idle();
+      const toDevelop = await head() === "develop";
+      checkout(flow); await idle();
+      writeFile(ROOT + "notes/scm-door.txt", "d\n"); flushSave(); commit("fix: scm door"); await idle(); await idle();
+      press("graph:gfFinish"); await idle(); await idle(); await idle();
+      const finished = await head() === "develop" && (await git("branch", "--list", flow)).stdout.trim() === "" && (await git("cat-file", "-e", "HEAD:notes/scm-door.txt")).code === 0;
+      await projectGit.branch("feature/scm-door-project"); await idle(); await idle();
+      const projectBranch = await head() === "feature/scm-door-project";
+      checkout(start); await idle(); await idle();
+      await git("branch", "-D", "feature/scm-door-project"); await ctx.syncGit();
+      press("board:openGraph");
+      const graph = cur === "graph";
+      const out = { noGlobals: !left.length, toDevelop, finished, projectBranch, graph, back: await head() === start };
+      if (Object.values(out).some(v => !v)) throw new Error("scm door: " + JSON.stringify({ ...out, left }));
+      return out;
     });
     // A4: git beyond the basics against the real repository (features/scm/extras): the blame of a
     // committed line (author, summary), that file's history and one commit's diff, a stash pushed,
@@ -1198,6 +1269,90 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const out = { ...first, picked2, atBp: atBp?.line, bpLine, atCursor: atCursor?.line, assertLine, passed, timeTravel: host.timeTravel.reason };
       if (!picked || !first.leftRight || !first.at?.startsWith("lib.rs:") || toolbar.includes("back") || !missing || !/= 2|2$/.test(conOut) || !atBp || atBp.line !== bpLine || atCursor?.line !== assertLine || !passed)
         throw new Error("debugR23: " + JSON.stringify(out));
+      return out;
+    });
+    // ADR-0020 L1: o Co-Dev conduz a sessão do F5. Os pedidos chegam como os da ferramenta `debugger`
+    // (`codev-agent://debug`, aqui emitidos pela página: o lado do Rust que espera tem os testes dele) e correm pelo
+    // MESMO motor do pane: o breakpoint entra no gutter, o teste da LRU (com o bug) lança-se pelo nome sem a paleta, pára
+    // no breakpoint com o pane a dizer que é o Co-Dev, o `eval` aparece na consola, um passo, o `continue` pára no
+    // panic, e o `stop` fecha. O comando da resposta existe e diz `false` a um pedido que já ninguém espera.
+    await step("codevDebugger", async () => {
+      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+      const T = window.__TAURI__ as unknown as { core: { invoke(c: string, a?: Record<string, unknown>): Promise<unknown> }; event: { emit(n: string, p: unknown): Promise<void> } };
+      const host = await T.core.invoke("debug_capabilities") as { available: boolean };
+      if (!host.available) return { skipped: "no DAP adapter (lldb-dap)" };
+      const lib = ROOT + "dbglru/src/lib.rs";
+      if (!FS[lib]) return { skipped: "debugR23 did not write the LRU crate" };
+      if (dbgCurrent()) await dbgStop();
+      writeFile(lib, LRU_SRC);
+      flushSave(); await idle();
+      const pane = () => document.getElementById("pane-debug")?.textContent || "";
+      const conLines = () => [...document.querySelectorAll("#pane-debug .dbg-cl")].map((e) => e.textContent || "");
+      let seq = 0;
+      const ask = (action: string, a: Record<string, unknown> = {}) => T.event.emit("codev-agent://debug", { session: null, request: `selftest-dbg-${++seq}`, action, ...a });
+      const lines = LRU_SRC.split("\n"), bpLine = lines.findIndex((l) => /^\s*c\.get\("a"\);/.test(l)) + 1;
+      const nobody = await T.core.invoke("codev_agent_debug_reply", { request: "selftest-nobody", state: null, error: "x" });
+      await ask("break", { file: "dbglru/src/lib.rs", line: bpLine, condition: null });
+      const inGutter = await wait(() => dbgBreaks.has(lib + ":" + bpLine), 10000);
+      await ask("start", { test: "evicts_least_recently_used", target: null, args: [] });
+      const atBp = await wait(() => dbgCurrent()?.line === bpLine, 240000);
+      const drives = /Co-Dev/.test(pane());
+      await ask("eval", { expression: "c.cap" });
+      await wait(() => conLines().some((l) => /2/.test(l) && !/^c\.cap$/.test(l)), 15000);
+      const evaluated = conLines().slice(-2);
+      await ask("step", { kind: "over" });
+      const stepped = await wait(() => (dbgCurrent()?.line ?? 0) > bpLine, 20000);
+      await ask("continue");
+      await wait(() => /right/.test(document.getElementById("dbg-exc")?.textContent || ""), 60000);
+      const panicCard = (document.getElementById("dbg-exc")?.textContent || "").slice(0, 160);
+      const palette = !!document.querySelector("#pal.show");
+      await ask("clear", { file: "dbglru/src/lib.rs", line: bpLine });
+      await ask("stop");
+      const stopped = await wait(() => !dbgCurrent() && !dbgBreaks.has(lib + ":" + bpLine), 20000);
+      const out = { nobody, inGutter, atBp, drives, evaluated, stepped, panicCard, palette, stopped };
+      if (nobody !== false || !inGutter || !atBp || !drives || !evaluated.some((l) => /2/.test(l)) || !stepped || !/right/.test(panicCard) || palette || !stopped)
+        throw new Error("codevDebugger: " + JSON.stringify(out));
+      return out;
+    });
+    // ADR-0020 L2: o ciclo inteiro, como o agente o faz — lê o valor errado, chega ao panic, corrige (com uma linha a
+    // mais ACIMA do breakpoint), lança o MESMO teste sem fechar a sessão: recompila, o breakpoint segue a linha dele, o
+    // valor volta ao lado do que dava antes, e a corrida que dava panic acaba com o código 0.
+    await step("codevDebugCycle", async () => {
+      const host = await window.__TAURI__!.core.invoke("debug_capabilities") as { available: boolean };
+      if (!host.available) return { skipped: "no DAP adapter (lldb-dap)" };
+      const lib = ROOT + "dbglru/src/lib.rs", file = "dbglru/src/lib.rs", expression = "c.order.head";
+      if (!FS[lib]) return { skipped: "debugR23 did not write the LRU crate" };
+      if (dbgCurrent()) await dbgStop();
+      writeFile(lib, LRU_SRC);
+      flushSave(); await idle();
+      const act = (action: Parameters<typeof dbgAgentAct>[0]["action"], a: object = {}) => dbgAgentAct({ request: "selftest-cycle", action, ...a });
+      const line = LRU_SRC.split("\n").findIndex((l) => /assert_eq!\(c\.get\("a"\), Some\(1\)\)/.test(l)) + 1;
+      const start = { test: "evicts_least_recently_used" };
+      // the assertion's line has more than one location in the binary: lldb can stop there again before going on
+      const go = async (at: number) => { let a = await act("continue"); for (let i = 0; i < 4 && a.state.stop?.line === at && !a.state.panic; i++) a = await act("continue"); return a; };
+      await act("break", { file, line });
+      const one = await act("start", start), bad = await act("eval", { expression }), panic = await go(line);
+      const fixed = LRU_SRC.replace("            let old = self.order.pop_back()", "            // the least recently used is at the front\n            let old = self.order.pop_front()");
+      writeFile(lib, fixed);
+      flushSave(); await idle();
+      const two = await act("start", start), good = await act("eval", { expression });
+      const pane = (document.getElementById("pane-debug")?.textContent || "").match(/Co-Dev[^.]*/)?.[0] ?? "";
+      const end = await go(line + 1);
+      const gutter = [...dbgBreaks].filter((b) => b.startsWith(lib));
+      await act("clear", { file, line: line + 1 });
+      if (dbgCurrent()) await dbgStop();
+      writeFile(lib, LRU_SRC);
+      flushSave(); await idle();
+      const errors = [one, bad, panic, two, good, end].map((a) => a.error).filter(Boolean);
+      const out = {
+        errors, line, first: one.state.stop?.line, bad: bad.state.value, panic: (panic.state.panic ?? "").slice(0, 300),
+        run: (two.state.run ?? 0) - (one.state.run ?? 1), second: two.state.stop?.line, moved: two.state.moved, recheck: two.state.recheck, good: good.state.value, before: good.state.valueBefore,
+        pane, end: end.state.status, exit: end.state.exitCode, outcomeBefore: (end.state.outcomeBefore ?? "").slice(0, 80), gutter, left: [...dbgBreaks].filter((b) => b.startsWith(lib)),
+      };
+      if (errors.length || out.first !== line || !/left/.test(out.panic) || out.run !== 1 || out.second !== line + 1 || out.moved?.length !== 1 || !out.recheck?.length
+        || !out.before || !out.good || out.good.endsWith(out.before.split(" ").pop()!) || out.end !== "ended" || out.exit !== 0 || !out.outcomeBefore.startsWith("panic")
+        || !gutter.includes(`${lib}:${line + 1}`) || out.left.length)
+        throw new Error("codevDebugCycle: " + JSON.stringify(out));
       return out;
     });
     // r23 F2b: gravar e reproduzir (rr). O mesmo teste da LRU, com o bug, gravado e reproduzido até ao
@@ -2271,14 +2426,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const box = frame?.getBoundingClientRect();
       const shown = { layer: !!layer && !layer.hidden, w: Math.round(box?.width ?? 0), h: Math.round(box?.height ?? 0) };
       /* outro separador e de volta: a mesma moldura, sem segunda carga */
-      const G = window as unknown as { FS?: Record<string, unknown>; openPath?: (p: string) => void; show?: (id: string | null) => void };
+      const G = window as unknown as { FS?: Record<string, unknown>; };
       const file = Object.keys(G.FS ?? {}).find((k) => !k.endsWith("/"));
       let kept: boolean | null = null, hiddenAway: boolean | null = null;
-      if (file && id && G.openPath && G.show) {
-        G.openPath(file);
+      if (file && id) {
+        openPath(file);
         await new Promise((r) => setTimeout(r, 300));
         hiddenAway = !!layer?.hidden;
-        G.show(id);
+        show(id);
         await new Promise((r) => setTimeout(r, 1500));
         kept = document.querySelector("#pv-layer iframe") === frame && !!frame?.isConnected && msgs.length === 1;
       }
@@ -3404,8 +3559,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     writeFile(key, "export const answer: number = 42;\nexport function twice(n: number): number { return n * 2; }\n");
     flushSave(); await idle();
     const out: Record<string, unknown> = {};
-    const W = window as unknown as { openPath: (k: string) => void };
-    W.openPath(key);
+    openPath(key);
     const first = await until(async () => (await list()).find((s) => s.documents.includes(path) && s.pid), 90_000);
     if (!first) return { ...out, opened: "FAIL: the server never listed the file" };
     out.opened = { pid: !!first.pid, state: first.state };
@@ -3496,7 +3650,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      uma chamada cuja definição está noutro ficheiro (Java) ou mais acima (Kotlin). */
   async function lspProbe(lang: "java" | "kotlin"): Promise<unknown> {
     const W = window as unknown as {
-      cur: string | null; openPath: (k: string, line?: number) => void;
+      cur: string | null;
       diagnostics: () => { p: string; line: number; sev: string; msg: string }[];
       toast: (m: string) => void;
     };
@@ -3535,13 +3689,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     flushSave(); await idle();
     if (!serverPath) {
       /* sem servidor: o editor tem de o dizer (o aviso no topo da vista do ficheiro) */
-      W.openPath(main);
+      openPath(main);
       const notice = await until(() => document.getElementById("lsp-missing")?.textContent, 15_000);
       return { skipped: `${server} não encontrado no PATH${lang === "java" ? " nem em $HOME/.local/share/jdtls/bin" : ""} — com um HOME temporário, põe a pasta dele no PATH`, editorNotice: notice ? notice.replace(/\s+/g, " ").slice(0, 160) : null };
     }
 
     const t0 = Date.now();
-    W.openPath(main);
+    openPath(main);
     const ta = () => document.getElementById("ed-ta") as HTMLTextAreaElement | null;
     // 1) diagnósticos: o servidor publica o erro de tipo, o painel junta-o, o editor pinta o gutter
     const diag = await until(() => diagnostics().find(d => d.p === main && d.sev === "e"), 180_000, 500);
@@ -3573,7 +3727,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const arrived = () => (lang === "java" ? W.cur === defKey : W.cur === defKey && caretLineNow() === defLine);
     const jumped = await until(() => {
       if (arrived()) return true;
-      if (W.cur !== main) W.openPath(main);
+      if (W.cur !== main) openPath(main);
       const el = ta()!; const o = offsetOf(callLine, callWord); el.focus(); el.setSelectionRange(o, o);
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "F12", bubbles: true }));
       return null;
@@ -3581,7 +3735,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const caretLine = caretLineNow(), defFile = W.cur;
     // 3b) completion: numa linha nova escreve `Util.` (Java) / `gre` (Kotlin), a lista abre
     //     sozinha, Enter aceita a sugestão; no fim o ficheiro volta ao que era.
-    if (W.cur !== main) W.openPath(main);
+    if (W.cur !== main) openPath(main);
     const original = ta()!.value;
     const typed = lang === "java" ? "\n        int again = Util." : "\n    val again = gre";
     const lineEnd = original.split("\n").slice(0, callLine + 1).join("\n").length;
@@ -3684,7 +3838,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const symbolList = await until(() => {
       const rows = symRows();
       if (rows.some(r => r.includes("main"))) return rows;
-      if (W.cur !== main) W.openPath(main);
+      if (W.cur !== main) openPath(main);
       if (!document.getElementById("lsp-symbols")) {
         const el = ta()!; el.focus(); el.setSelectionRange(0, 0);
         el.dispatchEvent(new KeyboardEvent("keydown", { key: "O", code: "KeyO", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
@@ -3716,7 +3870,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const rows = wsRows();
       if (inp && inp.value === wsQuery && rows.some(r => r.includes(` ${wsWant} `))) return rows;
       if (!inp) {
-        if (W.cur !== main) W.openPath(main);
+        if (W.cur !== main) openPath(main);
         const el = ta()!; el.focus();
         el.dispatchEvent(new KeyboardEvent("keydown", { key: "t", code: "KeyT", ctrlKey: true, bubbles: true, cancelable: true }));
       } else {
@@ -3738,7 +3892,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     //     não a suporta — o editor tem de o dizer.
     const typeRowsNow = () => [...document.querySelectorAll("#lsp-types .lsp-type")].map(r => `${r.querySelector(".lsp-act-kind")?.textContent} ${r.querySelector(".lsp-sym-n")?.textContent}`);
     const shiftAltT = (key: string, word: string) => {
-      if (W.cur !== key) W.openPath(key);
+      if (W.cur !== key) openPath(key);
       const el = ta()!; const o = el.value.indexOf(word) + 1; el.focus(); el.setSelectionRange(o, o);
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "T", code: "KeyT", shiftKey: true, altKey: true, bubbles: true, cancelable: true }));
     };
@@ -3778,7 +3932,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       }, 30_000, 3000);
     }
     // 4) Shift+F12 na chamada → a lista de referências (a declaração e a chamada)
-    const caretOn = (line: number, word: string) => { if (W.cur !== main) W.openPath(main); const el = ta()!; const o = offsetOf(line, word); el.focus(); el.setSelectionRange(o, o); return el; };
+    const caretOn = (line: number, word: string) => { if (W.cur !== main) openPath(main); const el = ta()!; const o = offsetOf(line, word); el.focus(); el.setSelectionRange(o, o); return el; };
     const refRows = await until(() => {
       const rows = [...document.querySelectorAll("#lsp-refs .lsp-ref")].map(b => b.textContent ?? "");
       if (rows.length >= 2) return rows;

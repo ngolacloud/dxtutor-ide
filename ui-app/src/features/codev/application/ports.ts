@@ -18,6 +18,7 @@
    `features/board.ts`, a separate feature not covered by this ADR; see
    `../index.ts`.) */
 
+import type { DebugStep } from "../domain/debug-steps";
 import type { TurnDiffInfo, TurnFileDiff } from "../domain/turn-diff";
 import type {
   Mode,
@@ -233,7 +234,7 @@ export interface ChatPresenter {
    *  checkpoint). `settle` replaces the bar with the outcome. */
   stopReview?(ref: CardRef, info: { checkpoint: number; files: string[] }, on: { keep(): void; discard(): void }): { settle(label: string): void };
   /** Phase 3: «N files changed +A −R · Open diff» at the end of the turn's card. */
-  turnDiff?(ref: CardRef, info: TurnDiffInfo, open: () => void): void;
+  turnDiff?(ref: CardRef, info: TurnDiffInfo, open: () => void, steps?: DebugStep[]): void;
   hunkReview?(
     ref: ToolRef,
     /** `outside`: RF-G08 — blocks of the call outside the lines the plan gave for the file (a warning, never a block).
@@ -415,7 +416,7 @@ export interface AgentChatDeps {
   /** The Agent map: what this chat asked each session, and when a session closes. */
   agentMap?: AgentMapSink;
   /** Phase 3: the panel beside the editor with a turn's diff (absent: the card has no «Open diff»). */
-  turnDiff?: { open(session: string, info: TurnDiffInfo): void };
+  turnDiff?: { open(session: string, info: TurnDiffInfo, steps?: DebugStep[]): void };
 }
 
 /** What the agent chat tells the Agent map (the events themselves it hears by itself). */

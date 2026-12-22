@@ -44,9 +44,9 @@ export interface Services {
   /** as línguas da interface (features/i18n.ts), lidas pela secção Language das Definições (U7h) */
   i18n: Pick<typeof I18n, "LOCALES">;
   /** os caminhos do workspace (features/workspace.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
-  workspace: Pick<typeof Workspace, "norm" | "LF">;
+  workspace: Pick<typeof Workspace, "norm" | "LF" | "writeFile" | "refresh" | "extOf" | "short">;
   /** os separadores (features/tabs.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
-  tabs: Pick<typeof Tabs, "miniOff" | "closeTab" | "rerender" | "EACT">;
+  tabs: Pick<typeof Tabs, "miniOff" | "closeTab" | "rerender" | "EACT" | "tabOf" | "openTab" | "openPath" | "show">;
   /** restaurar um checkpoint (features/checkpoint.ts), da ponte do Co-Dev (U7h) */
   checkpoint: Pick<typeof Checkpoint, "restoreCkpt">;
   /** abrir a vista de uma issue do quadro Tasks (features/tasks.ts), do quadro (U7p9) */
@@ -82,7 +82,7 @@ export interface Services {
   infra: Pick<typeof Infra, "needRt" | "infraDraw" | "projectContext" | "infraRunChanged">;
   /** o merge publicado (a porta desktop), o discard e as cores das faixas (features/scm.ts): a ponte do scm, que avalia antes (U7p3) */
   /** U7p16a: o `changes` junta-se-lhes — a ponte do Code review avalia ANTES do scm */
-  scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE" | "changes">;
+  scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE" | "changes" | "checkout" | "gfFinish" | "openGraph">;
   /** os problemas (features/diagnostics.ts, com o painel real por cima no desktop): o editor, o workspace e os geradores (U7p6) */
   diagnostics: Pick<typeof Diagnostics, "diagnostics" | "drawProblems" | "has">;
   /** o atalho «a tecla é da shell» do terminal real (o painel, só no desktop): os atalhos globais (U7p6) */

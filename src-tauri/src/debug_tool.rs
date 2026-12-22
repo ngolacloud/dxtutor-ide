@@ -427,6 +427,27 @@ mod tests {
             eprintln!("skip: no lldb-dap or cargo");
             return;
         }
+        // the fixture builds in its own `target/`: a `CARGO_TARGET_DIR` of whoever runs the tests points
+        // outside its folder, where the sandbox (rightly) refuses to write. Without it, in a process of its own
+        // (the environment is every test's)
+        if std::env::var_os("CARGO_TARGET_DIR").is_some() {
+            let o = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "debug_tool::tests::a_rust_test_debugged_by_name_in_the_sandbox",
+                    "--nocapture",
+                ])
+                .env_remove("CARGO_TARGET_DIR")
+                .output()
+                .unwrap();
+            let out = String::from_utf8_lossy(&o.stdout);
+            assert!(
+                o.status.success() && out.contains("1 passed"),
+                "{out}\n{}",
+                String::from_utf8_lossy(&o.stderr)
+            );
+            return;
+        }
         let d = tempfile::tempdir().unwrap();
         let root = std::fs::canonicalize(d.path()).unwrap();
         std::fs::create_dir_all(root.join("src")).unwrap();

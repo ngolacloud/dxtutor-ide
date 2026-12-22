@@ -1,13 +1,13 @@
 /* ═════════ feature `deploy` — a ponte legada (r23 F4c2) ═════════
    O ÚNICO ficheiro da subárvore que toca em `window` (A8): a pasta aberta (DXR), o kubeconfig do pane Infra
    (ENVS.kube), os separadores. Lido NO ACTO. A paleta como campo de texto vem por import (U7p19). */
+import { services } from "../../../app/services";
 import { toast } from "../../../core";
 import { palette } from "../../palette";
 
 interface Globals {
   DXR?: { root?: string | null };
   ENVS?: { kube?: string };
-  openTab: (t: { id: string; title: string; kind: string }) => void;
 }
 const G = window as unknown as Globals;
 
@@ -20,4 +20,4 @@ export const textPrompt = (ph: string, initial = ""): Promise<string | null> =>
     const watch = setInterval(() => { const pal = document.getElementById("pal"); if (done) { clearInterval(watch); return; } if (!pal || !pal.classList.contains("show")) { clearInterval(watch); res(null); } }, 300);
   });
 export const notify = (m: string): void => toast(m);
-export const openTab = (kind: string, title: string): void => G.openTab({ id: kind, title, kind });
+export const openTab = (kind: string, title: string): void => services.tabs!.openTab({ id: kind, title, kind });

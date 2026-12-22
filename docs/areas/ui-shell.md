@@ -3,6 +3,26 @@
 > Parte do `CLAUDE.md`, lida quando a tarefa toca esta área (`platform/desktop/`, `app/actions.ts`, atalhos e zoom, `features/titlebar`/`layout`, ícones, CSS por feature, i18n, `app/services.ts`). As regras e os invariantes
 > de todo o repositório continuam no `CLAUDE.md` (ADR-0009 H9.6).
 
+## A escala visual (`app/styles/theme.css`, 2026-12-22)
+
+A UI tinha nove raios, meios píxeis na letra (10,5; 11,5; 12,5) e 56 títulos em maiúsculas espaçadas. Agora há uma escala
+só, em tokens, e o `tests/visual-scale.test.ts` reprova um número solto:
+
+- **Raios:** `--r-ctl` (4, controlos e etiquetas), `--r-card` (6, cartões), `--r-pop` (8, janelas, menus e o composer),
+  `--r-pill` (contadores e interruptores, mais nada). Até 3 px (marcas dentro de texto) fica o número.
+- **Letra:** `--fs-xs` 10, `--fs-sm` 11, `--fs-md` 12, `--fs-base` 13, `--fs-lg` 15, `--fs-xl` 17, `--fs-2xl` 22. O editor, o
+  terminal, o diff, o LSP e os comentários de linha ficam de fora: a letra deles bate com a grelha do código.
+- **Títulos sem maiúsculas.** A hierarquia faz-se com tamanho, peso e cor. Os catálogos têm títulos que começam por
+  minúscula: a regra `::first-letter` do `base.css` põe a primeira letra grande (uma classe de título nova entra lá).
+- **Acento plano:** `--accent-grad` é a cor `--accent` sem gradiente e as sombras `--sh-acc`/`--sh-card` são discretas; um tema
+  só redefine as cores.
+- **Estados vazios:** centrados no espaço que ocupam (a entrada do Co-Dev, o editor sem separadores, o Studio e o painel
+  inferior), com um título e uma frase que diz o que aparece ali ou o que fazer a seguir. Texto em catálogo. Nas árvores
+  das barras laterais ficam alinhados com as linhas.
+- **Definições** (`codev/ui/settings-view.ts`): uma categoria de cada vez, uma linha por opção. Uma opção nova entra numa
+  categoria, com uma frase que diz o que faz; `openSettings("models")` abre na certa.
+- **Foco do teclado** comum no `base.css`, com `:where` (peso zero): uma feature pode afiná-lo, nunca tirá-lo.
+
 ## A camada desktop (`ui-app/src/platform/desktop/`, ADR-0004 U4h)
 
 O que só existe na app Tauri (pastas no disco, autosave, terminal e git reais, modelos reais,
@@ -248,6 +268,26 @@ nunca ao avaliar. Nos testes, o módulo vem fresco da cadeia do `bootApp` (`M = 
 `window`. Antes de despublicar um nome, procura também os acessos dinâmicos (`callGlobal("x")`, `globalCalls`,
 `window[nome]`) e os testes de outras sessões que o troquem.
 
+### O workspace saiu do `window`, e a guarda das fachadas (U7p22, 2026-12-22)
+
+O `writeFile`, o `refresh`, o `extOf` e o `short` importam-se do `features/workspace.ts` (quem avalia depois dele) ou
+lêem-se no acto pelo `services.workspace`. Nos testes, `workspaceApi()` do `harness.ts` dá essa API.
+
+**`tests/window-facades.test.ts` guarda o que o `tsc` não vê:** arranca a app e confirma que cada nome lido do `window`
+(fachada, cast, `callGlobal`, `declare global`) existe lá. O `FROM_OUTSIDE` é só para o que vem do Tauri, do browser ou de
+uma biblioteca; o `KNOWN_BROKEN` são defeitos já anotados e só encolhe. Um nome que falte corrige-se no leitor (lição L29).
+
+### Os separadores saíram do `window` (U7p21, 2026-12-22)
+
+O `openTab`, o `openPath`, o `tabOf` e o `show` importam-se do `features/tabs.ts` (quem avalia depois dele) ou lêem-se no
+acto pelo `services.tabs` (as pontes, a equipa, o Learning Track). **O `show` exportado é o composto com a barra de
+acções** (Explain, Code review, Debug, RUN, Under the hood); o de dentro do ficheiro só desenha e não se exporta — com ele
+a barra desapareceria sem erro. Nos testes, `tabs()` do `harness.ts` dá essa API, e é lá que se troca (`vi.spyOn(tabs(),
+"openPath")`); no e2e abre-se um ficheiro pela paleta (`openFile` do `e2e/open-file.ts`).
+
+O `tsc` não acusou quem os lia por `callGlobal`, por uma fachada na própria linha (`board.ts`), por `(G.openPath as …)(…)`
+(o grafo) ou como opcional (lsp, runner, project, arch, jump): o `tabs.no-window.test.ts` carrega em cada um.
+
 ### A navegação de painéis saiu do `window` (U7p17, 2026-12-21)
 
 O `goPane`, o `toggleSide`, o `togglePanel` e o `setPanelTab` são da `features/shell.ts` e já **não** estão no
@@ -345,7 +385,8 @@ título mostrava os menus duas vezes.
   são substituídos, por isso a janela repete-se inteira) dá a moldura do sistema com a barra por cima
   (`titleBarStyle: Overlay`, título escondido, semáforos em 14,19). A porta `FramePort.nativeControls()` diz que os
   controlos são do sistema e a vista só põe `body.frame-native` (78 px à esquerda para os semáforos, barra de 38 px,
-  menus a 13 px) — sem os nossos três botões nem as pegas. Linux e Windows ficam como estavam (`decorations: false`).
+  menus a 13 px; os semáforos não seguem o zoom, por isso os 78 e os 38 px dividem-se por `--zoom`, que o
+  `platform/desktop/zoom.ts` põe) — sem os nossos três botões nem as pegas. Linux e Windows ficam como estavam (`decorations: false`).
 - Bordas mais calmas: o painel inferior e o cabeçalho do Co-Dev passaram de `--border` para `--seam`.
 - **Provas:** `tests/window-fit.test.ts` (as regras, lidas do CSS), `e2e/layout.e2e.ts` (1024×700, 1280×800 e
   1650×1040: as quatro colunas encostam-se sem se sobrepor e nada do editor passa para o Co-Dev), e a app real no

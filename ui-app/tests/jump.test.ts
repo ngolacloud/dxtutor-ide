@@ -144,12 +144,12 @@ test("the real chain: Ctrl+Shift+J opens the palette, the filter reads the descr
   // o arranque (que não corre no harness) liga o `input` e o clique da paleta a estas duas
   const { palDraw, palRun } = await import("../src/features/palette");
   expect(services.jump).toBeTruthy();
-  const G = window as unknown as { CMD: [string, string, () => unknown][]; show: (id: string | null) => void };
+  const G = window as unknown as { CMD: [string, string, () => unknown][] };
   expect(G.CMD.find((c) => c[0] === "Go: Jump To…")?.[1]).toBe("Ctrl+Shift+J");
 
   const shownTabs: Array<string | null> = [];
-  const realShow = G.show;
-  G.show = (id) => void shownTabs.push(id);
+  const realShow = services.tabs!.show; // U7p21: era `window.show`
+  services.tabs!.show = (id) => void shownTabs.push(id);
   const shownCodev: number[] = [];
   services.codevWork = {
     slots: () => [codev({ id: 7, request: "Tighten the address validation", state: "waiting", started: Date.now() - 60_000 })],
@@ -199,7 +199,7 @@ test("the real chain: Ctrl+Shift+J opens the palette, the filter reads the descr
     palRun(0);
     expect(shownCodev).toEqual([7]);
   } finally {
-    G.show = realShow;
+    services.tabs!.show = realShow;
     editorStore.tabs = [];
     editorStore.currentTabId = null;
   }

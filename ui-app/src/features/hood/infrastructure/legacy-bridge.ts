@@ -3,13 +3,12 @@
    monólito e o separador actual), abrir um ficheiro numa linha, abrir um separador, um aviso. Tudo
    lido NO ACTO. */
 
+import { services } from "../../../app/services";
 import { toast } from "../../../core";
 import { editorStore } from "../../../app/store/editor";
 
 interface Globals {
   FS: Record<string, { content: string } | undefined>;
-  openPath: (p: string, line?: number) => void;
-  openTab: (t: { id: string; title?: string; kind?: string }) => void;
 }
 const G = window as unknown as Globals;
 
@@ -21,6 +20,6 @@ export const currentFile = (): { path: string; text: string } | null => {
   const f = p ? G.FS[p] : undefined;
   return p && f ? { path: p, text: f.content } : null;
 };
-export const openAt = (path: string, line: number): void => G.openPath(path, line);
-export const openTab = (id: string, title: string, kind: string): void => G.openTab({ id, title, kind });
+export const openAt = (path: string, line: number): void => services.tabs!.openPath(path, line);
+export const openTab = (id: string, title: string, kind: string): void => services.tabs!.openTab({ id, title, kind });
 export const notify = (m: string): void => toast(m);

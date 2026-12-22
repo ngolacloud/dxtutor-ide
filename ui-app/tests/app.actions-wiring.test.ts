@@ -4,7 +4,7 @@
 // inline restante, todo o `dono:nome` do markup tem acção registada, e alguns cliques fazem o mesmo
 // que o inline fazia (os goldens tiram data-action/data-on, por isso não o provam).
 import { beforeEach, describe, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 type W = Window & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 let w: W;
@@ -88,7 +88,7 @@ describe("cablagem das acções partilhadas (U5b)", () => {
 
   it("os payloads de várias partes chegam com os mesmos tipos (caminho + linha numérica)", async () => {
     const calls: unknown[][] = [];
-    w.openPath = (...a: unknown[]) => calls.push(a);
+    tabs().openPath = (...a: unknown[]) => calls.push(a);
     const { services } = await import("../src/app/services");
     services.editor!.gotoLine = (...a: unknown[]) => { calls.push(["gotoLine", ...a]); };
     /* os resultados da pesquisa e o Outline têm listeners próprios desde o ADR-0006 (R2b/R2c, data-p/data-on;
@@ -100,7 +100,7 @@ describe("cablagem das acções partilhadas (U5b)", () => {
 
   it("graph: o botão do ficheiro pára a borbulha (não selecciona o commit), como o event.stopPropagation()", async () => {
     const opened: unknown[] = [];
-    w.openPath = (p: unknown) => opened.push(p);
+    tabs().openPath = (p: unknown) => opened.push(p);
     const SCMG = await import("../src/features/scm");
     SCMG.setGraphSel(null);
     w.FS[w.ROOT + "x/y.rs"] = { content: "" }; // r23 F3: o botão leva o caminho do repositório (do `git show`)
@@ -129,7 +129,7 @@ describe("cablagem das acções partilhadas (U5b)", () => {
   it("board (U5c): os botões que o motor emite chamam a API registada, com o sprint como número", () => {
     const calls: unknown[][] = [];
     services.board = { ...services.board!, runSprint: (...a: unknown[]) => calls.push(["runSprint", ...a]) } as typeof services.board;
-    w.openGraph = (...a: unknown[]) => calls.push(["openGraph", ...a]);
+    services.scm = { ...services.scm!, openGraph: (...a: unknown[]) => { calls.push(["openGraph", ...a]); } };
     document.body.insertAdjacentHTML("beforeend", `<div class="gate"><button id="rs" class="gb" data-action="board:runSprint" data-on="0"></button><button id="og" class="gb" data-action="board:openGraph"></button></div>`);
     click(document.getElementById("rs"));
     click(document.getElementById("og"));

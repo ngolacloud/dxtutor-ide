@@ -8,7 +8,7 @@
 import { bus } from "../../app/bus";
 import { tabHostLive } from "../../app/tab-host";
 import { VIEW } from "../../app/store/registry";
-import { registerActions, globalCalls, callGlobal } from "../../app/actions";
+import { registerActions } from "../../app/actions";
 import { services } from "../../app/services";
 import { translator } from "../../app/i18n";
 import { LANE, authorOf, isFlow, graphLayout, graphSel, setGraphSel, gfPrompt, pickBranch, setPaneTrack } from "../scm";
@@ -157,10 +157,10 @@ const select = (h: string | null): void => {
 };
 
 registerActions({
-  ...globalCalls("graph", ["gfFinish"]),
+  "graph:gfFinish": { click: () => void services.scm!.gfFinish() },
   "graph:pickBranch": { click: () => pickBranch() },
   "graph:gfPrompt": { click: (c) => gfPrompt(c.on as Parameters<typeof gfPrompt>[0]) },
-  "graph:toDevelop": { click: () => { callGlobal("checkout", "develop"); services.tabs!.rerender("graph"); } },
+  "graph:toDevelop": { click: () => { services.scm!.checkout("develop"); services.tabs!.rerender("graph"); } },
   "graph:select": { click: (c) => select(graphSel() === c.on ? null : c.on) },
   "graph:goto": { click: (c) => {
     const h = c.on.slice(0, 7);

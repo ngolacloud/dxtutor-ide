@@ -34,7 +34,7 @@
 
 import { $, esc, nfmt } from "../core";
 import { bus } from "../app/bus";
-import { registerActions, globalCalls } from "../app/actions";
+import { registerActions } from "../app/actions";
 import { projectInbox } from "../app/project-inbox";
 import { VIEW } from "../app/store/registry";
 import { services } from "../app/services";
@@ -222,7 +222,7 @@ bindActions(ACTIONS);
 const XCB=XCImport as Record<string, (a: string[], v?: string) => unknown>;
 const _dx=XCB.dx;XCB.dx=(a: string[])=>{if(a[0]==='test'&&a[1]){const it=BL.issues.find(i=>i.id.toLowerCase()===a[1].toLowerCase());if(!it){echo('<span class="er">issue desconhecida</span>');return;}dropIssue(it.id,'test');return;}if(a[0]==='sprint'){runSprintGuarded((+a[1]||1)-1);return;}return _dx(a);};
 /* redesenha o quadro aberto quando o workspace muda (ADR-0004, U4j4a — era um subscritor do app.ts) */
-bus.on('workspace:changed',({fromEditor:a})=>{if(!a){const t=(window as unknown as { tabOf: (id: string | null) => { kind?: string } | undefined; cur: string | null }).tabOf((window as unknown as { cur: string | null }).cur);if(t&&t.kind==='board'){const top=$('#ebody')!.scrollTop;(window as unknown as { show: (id: string | null) => void }).show((window as unknown as { cur: string | null }).cur);$('#ebody')!.scrollTop=top;}}});
+bus.on('workspace:changed',({fromEditor:a})=>{if(!a){const t=services.tabs!.tabOf((window as unknown as { cur: string | null }).cur);if(t&&t.kind==='board'){const top=$('#ebody')!.scrollTop;services.tabs!.show((window as unknown as { cur: string | null }).cur);$('#ebody')!.scrollTop=top;}}});
 
 /* ═══════════ políticas que decoram o runner e o quadro (ADR-0004, U4g3) ═══════════
    Viviam como decorações no app.ts, v5.ts e v6.ts, por esta ordem (de dentro para fora);
@@ -347,7 +347,7 @@ services.board = {
    U7p15: estes são os pontos de entrada do markup de OUTRAS features, por isso continuam a resolver a API NO
    ACTO — agora pelo registo `services.board` em vez do window (é lá que o harness a troca). */
 registerActions({
-  ...globalCalls("board", ["openGraph"]),
+  "board:openGraph": { click: () => services.scm!.openGraph() },
   "board:openBoard": { click: () => services.board!.openBoard() },
   "board:runSprint": { click: (c) => services.board!.runSprint(Number(c.on)) },
   "board:reviewIssue": { click: (c) => reviewIssue(c.on) },

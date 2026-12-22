@@ -6,9 +6,9 @@
    tem dono — `editorStore.tabs` (global `TB`) — e o separador activo também
    (`editorStore.currentTabId`, global `cur`, que emite `editor:tab` no bus).
 
-   Avalia ANTES do app.ts (ordem do main.ts) e publica as funções no window, como o
-   app.ts fazia: o resto do monólito (app/v5/v6/bridge/pair) e os onclick inline chamam-
-   -nas por nome. O `show` publicado é o composto com a barra de acções (fim do ficheiro).
+   As funções já não vão ao window (ADR-0011, U7p21): quem avalia depois importa-as; quem avalia antes (as pontes das
+   features, a equipa, o Learning Track) lê o `services.tabs` no acto. O `show` que se exporta e se regista é o composto
+   com a barra de acções (fim do ficheiro).
    O registo dos renderers por tipo (`VIEW`) vem de app/store/registry.ts. O que ainda
    vive no monólito (`hydrate`, `drawOutline`, `markActive`,
    `ctxPill`, `setVar`, `short`, `fIcon`, `gotoLine`, `stLang`) lê-se em runtime pela
@@ -21,6 +21,7 @@ import { bus } from "../app/bus";
 import { VIEW } from "../app/store/registry";
 import { translator } from "../app/i18n";
 import { isStateFile } from "./protect/domain/report";
+import { TABS_MESSAGES } from "./tabs.messages";
 import { PROTECT_MESSAGES } from "./protect/ui/messages";
 import { registerActions, callGlobal } from "../app/actions";
 import { services } from "../app/services";
@@ -32,8 +33,6 @@ import { runProject } from "../app/run-keys";
 
 interface LegacyGlobals {
   FS: Record<string, { content: string; orig: string | null }>;
-  short: (p: string) => string;
-  show: (id: string | null) => void;
 }
 const G = window as unknown as LegacyGlobals;
 
@@ -41,12 +40,13 @@ const TB = (): Tab[] => editorStore.tabs;
 
 const tabOf = (id: string | null): Tab | undefined => TB().find((o) => o.id === id);
 
-function openTab(t: Tab, act?: boolean): void {
+/** Abre o separador, ou completa e mostra o que já existe com esse `id` (por isso o resto pode vir em falta). */
+function openTab(t: { id: string; title?: string; kind?: string; path?: string } | (Partial<Tab> & { id: string }), act?: boolean): void {
   const x = tabOf(t.id);
   if (x) Object.assign(x, t);
-  else TB().push(t);
+  else TB().push(t as Tab);
   if (act === false) drawTabs();
-  else G.show(t.id);
+  else services.tabs!.show(t.id);
 }
 
 const tp = translator(PROTECT_MESSAGES);
@@ -58,7 +58,7 @@ function openPath(p: string, line?: number): void {
     return;
   }
   if (!G.FS[p]) {
-    toast("Ficheiro não existe: " + G.short(p));
+    toast("Ficheiro não existe: " + services.workspace!.short(p));
     return;
   }
   openTab({ id: p, title: p.split("/").pop() as string, kind: "file", path: p });
@@ -71,7 +71,7 @@ function openFile(name: string): void {
 }
 
 function setActive(id: string): void {
-  if (tabOf(id)) G.show(id);
+  if (tabOf(id)) services.tabs!.show(id);
 }
 
 function tabIc(t: Tab): string {
@@ -101,7 +101,7 @@ function drawTabs(): void {
   TB().forEach((t) => {
     const el = document.createElement("div");
     el.className = "tab" + (t.id === cur ? " active" : "");
-    el.title = t.path ? G.short(t.path) : t.title;
+    el.title = t.path ? services.workspace!.short(t.path) : t.title;
     const dup = t.path && TB().some((o) => o !== t && o.kind === "file" && o.title === t.title);
     el.innerHTML = `${tabIc(t)}<span class="nm">${esc(t.title)}${
       dup ? ` <span style="color:var(--fg-muted)">${esc((t.path as string).split("/").slice(-3, -2)[0] || "")}</span>` : ""
@@ -112,7 +112,7 @@ function drawTabs(): void {
         closeTab(t.id);
         return;
       }
-      G.show(t.id);
+      services.tabs!.show(t.id);
     };
     el.onauxclick = (e) => {
       if (e.button === 1) closeTab(t.id);
@@ -137,6 +137,10 @@ function miniOff(): void {
 }
 
 /** Mostra o separador `id` (`null` = nenhum: o ecrã vazio com os atalhos). */
+const tt = translator(TABS_MESSAGES);
+/** Os atalhos do editor vazio, por ordem de uso. */
+const START_KEYS = [["goFile", "Ctrl+P"], ["commands", "Ctrl+Shift+P"], ["codev", "Ctrl+L"], ["terminal", "Ctrl+`"]] as const;
+
 function show(id: string | null): void {
   const t = tabOf(id),
     host = $("#ebody") as HTMLElement;
@@ -149,7 +153,7 @@ function show(id: string | null): void {
     drawTabs();
     miniOff();
     ($("#breadcrumbs") as HTMLElement).innerHTML = "";
-    host.innerHTML = `<div class="empty"><div><b style="color:var(--fg-dim);font-size:14px">dxtutor IDE</b><br><kbd>Ctrl+P</kbd> ir para ficheiro &nbsp; <kbd>Ctrl+Shift+P</kbd> comandos<br><kbd>Ctrl+L</kbd> falar com o Co-Dev &nbsp; <kbd>Ctrl+\`</kbd> terminal</div></div>`;
+    host.innerHTML = `<div class="empty"><div class="ed-start"><b>dxtutor IDE</b>${START_KEYS.map(([k, keys]) => `<span>${tt(k)}</span><kbd>${keys}</kbd>`).join("")}</div></div>`;
     services.explorer!.drawOutline();
     stLang();
     return;
@@ -181,7 +185,7 @@ function closeTab(id: string): void {
     services.shell!.setVar("--agent-w", "380px");
     ($("#tgl-agent") as HTMLElement).classList.add("on");
   }
-  if (editorStore.currentTabId === id) G.show(TB().length ? TB()[Math.max(0, i - 1)].id : null);
+  if (editorStore.currentTabId === id) services.tabs!.show(TB().length ? TB()[Math.max(0, i - 1)].id : null);
   else drawTabs();
 }
 
@@ -189,14 +193,14 @@ function closeTab(id: string): void {
 function stepTab(d: number): void {
   if (!TB().length) return;
   const i = TB().findIndex((t) => t.id === editorStore.currentTabId);
-  G.show(TB()[(i + d + TB().length) % TB().length].id);
+  services.tabs!.show(TB()[(i + d + TB().length) % TB().length].id);
 }
 
 /* ───── a barra de acções do editor (ADR-0004, U4g5 — era a decoração do v6.ts) ─────
    Nos separadores de ficheiro e de diff, os breadcrumbs ganham Explain / Code review /
    Debug / RUN / Under the hood (o visualizer acrescenta «Visualize» ao `EACT` no boot7). O
-   `show` publicado é este; as chamadas internas acima passam pelo `window.show`, como
-   faziam antes da U4b (o `show` era `window.show` no app.ts) — a U4b tinha-as tornado
+   `show` exportado e o do `services.tabs` são este, e as chamadas internas acima passam pelo registo; o `show` de cima
+   é só o desenho e não se exporta. Antes da U4b passavam pelo `window.show` — a U4b tinha-as tornado
    locais e a barra deixara de aparecer ao abrir um ficheiro (regressão corrigida aqui). */
 const EACT: [string, string, string, string][] = [['bulb', 'Explain', 'Ctrl+K E', 'explainCmd'], ['review', 'Code review', 'Ctrl+K R', 'reviewCmd'], ['bug', 'Debug', 'F5', 'startDebug'], ['run', 'RUN', 'Ctrl+F5', 'dxRun'], ['eye', 'Under the hood', 'Ctrl+K U', 'hoodCmd']];
 /* os botões da barra de acções do editor chamam a função publicada, no acto (eram `onclick="f()"` — ADR-0004, U5a) */
@@ -210,13 +214,11 @@ function showWithActions(id: string | null): void {
   b.insertAdjacentHTML("beforeend", `<span class="ed-acts">${EACT.map((a) => `<button title="${a[1]} (${a[2]})" data-action="tabs:${a[3]}">${svg(a[0])}<span>${a[1]}</span></button>`).join("")}</span>`);
 }
 
-/* publicação transitória no window (o monólito e os onclick inline chamam por nome) */
 /** Volta a desenhar o separador activo se for do tipo `kind`, mantendo o scroll (era do app.ts,
  *  ADR-0004 U4j3; como lá, usa o `show` publicado — o da barra de acções). */
-function rerender(kind: string): void { const t=tabOf(editorStore.currentTabId);if(t&&t.kind===kind){const top=$('#ebody')!.scrollTop;G.show(editorStore.currentTabId);$('#ebody')!.scrollTop=top;} }
+function rerender(kind: string): void { const t=tabOf(editorStore.currentTabId);if(t&&t.kind===kind){const top=$('#ebody')!.scrollTop;services.tabs!.show(editorStore.currentTabId);$('#ebody')!.scrollTop=top;} }
 
-Object.assign(window, { tabOf, openTab, openPath, show: showWithActions });
-
-export { EACT, rerender, tabOf, openTab, openPath, openFile, setActive, tabIc, drawTabs, parkAgent, miniOff, show, closeTab, stepTab };
-/* o que a ponte do Co-Dev, a equipa e o Learning Track lêem — avaliam antes (ADR-0004, U7h) */
-services.tabs = { miniOff, closeTab, rerender, EACT };
+export { EACT, rerender, tabOf, openTab, openPath, openFile, setActive, tabIc, drawTabs, parkAgent, miniOff, showWithActions as show, closeTab, stepTab };
+/* o que as pontes, a equipa e o Learning Track lêem no acto — avaliam antes (ADR-0004, U7h; ADR-0011, U7p21). As chamadas
+   deste módulo ao `show` passam também por aqui, e é aqui que os testes o trocam */
+services.tabs = { miniOff, closeTab, rerender, EACT, tabOf, openTab, openPath, show: showWithActions };

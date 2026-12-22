@@ -3,6 +3,7 @@
    das CLIs (`agents_detect`): só as que falam ACP e estão instaladas entram no compositor. O comando é a linha do
    catálogo que o backend aceita (`acpCommand`); a UI nunca o compõe de outra forma. */
 
+import { bus } from "../../../app/bus";
 import { acpCommand, parseAuthRefusal } from "../../agents/domain/acp";
 import type { AgentCli } from "../../agents/domain/agents";
 import { tauriAcp, tauriAgents, tauriSetup } from "../../agents/infrastructure/tauri";
@@ -26,7 +27,13 @@ export function acpAgents(force = false): Promise<AcpEngineAgent[]> {
     loading = tauriAgents(() => true)
       .detect()
       .then((list) => (known = (Array.isArray(list) ? list : []).map(toAgent).filter((a): a is AcpEngineAgent => !!a)))
-      .catch(() => (known = []));
+      .catch(() => (known = []))
+      .then((list) => {
+        // o nome do agente escolhido só se conhece agora: o compositor e a conversa vazia já se tinham desenhado com o id
+        const id = bridge.codevEngine();
+        if (id) bus.emit("agent:account", { id });
+        return list;
+      });
   return loading;
 }
 /** O que já se sabe, sem esperar (o compositor desenha-se de forma síncrona). */

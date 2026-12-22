@@ -19,6 +19,7 @@ import { CHECKPOINT_MESSAGES } from "./checkpoint.messages";
 import { services } from "../app/services";
 import { agentStore } from "../app/store";
 import { CKPT } from "./codev";
+import { gfFinish, stOf } from "./scm";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(CHECKPOINT_MESSAGES);
 
@@ -43,7 +44,7 @@ export function restoreCkpt(id: number, silent?: boolean): void {
   const el = $("#st-branch-l");
   if (el) el.textContent = BRANCH;
   STAGED.clear();
-  refresh(false, true);
+  services.workspace!.refresh(false, true);
   services.terminal!.termRefreshPrompt();
   log("checkpoint", "restaurado: " + c.label);
   if (!silent) toast("Restaurado: " + c.label);

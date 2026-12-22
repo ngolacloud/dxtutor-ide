@@ -670,12 +670,27 @@ mod tests {
     use super::*;
 
     /// A folder the sandbox does not make writable. Under Seatbelt the temporary folders are the
-    /// person's and stay writable, so the fake HOME lives in the build's `target/` there.
+    /// person's and stay writable, so the fake HOME lives in the checkout's `target/` there — or, for a
+    /// checkout that is itself in a temporary folder, in the person's caches (the tests give the sandbox a
+    /// fake HOME, so the real caches are not writable in it). The checkout is the one cargo runs the test
+    /// for: with a target folder shared between worktrees, `env!` can name another one (seen: a worktree in
+    /// `/private/tmp`, where the write «escaped» because the sandbox allows it there).
     fn outside_tmp() -> tempfile::TempDir {
         if cfg!(target_os = "macos") {
-            let t = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/sandbox-tests");
-            std::fs::create_dir_all(&t).unwrap();
-            tempfile::tempdir_in(t).unwrap()
+            let checkout = std::env::var_os("CARGO_MANIFEST_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+            let home = PathBuf::from(std::env::var_os("HOME").expect("HOME"));
+            [
+                checkout.join("../../target/sandbox-tests"),
+                home.join("Library/Caches/dxtutor-sandbox-tests"),
+            ]
+            .iter()
+            .filter(|t| std::fs::create_dir_all(t).is_ok())
+            .map(|t| std::fs::canonicalize(t).unwrap())
+            .find(|t| !t.starts_with("/private/tmp") && !t.starts_with("/private/var/folders"))
+            .map(|t| tempfile::tempdir_in(t).unwrap())
+            .expect("a folder outside the temporary ones")
         } else {
             tempfile::tempdir().unwrap()
         }

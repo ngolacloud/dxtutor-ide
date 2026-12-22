@@ -278,7 +278,8 @@ challenges `package student` with `go test`. `courses/python` (every unit) is th
 same in Python: the lesson programs run with `python3`, the challenges are graded by hidden `unittest` cases.
 `courses/typescript` (every unit) is the same in TypeScript: the lesson
 programs run with `node --experimental-transform-types`, so a type error is explained in the text (Node.js strips the
-types without checking them) and the programs that fail on purpose fail at run time; the challenges are graded by hidden
+types without checking them; Node.js 26 no longer has the option, so there an `enum` or a `namespace` is refused and the
+rest runs without it) and the programs that fail on purpose fail at run time; the challenges are graded by hidden
 `dxt.test` cases.
 `courses/java` (`java-u01-hello` to `java-u34-recursion-dp`) is the same in Java: the lesson programs run with
 `java Main.java`, so a compile error stops the whole program before any line runs, and the challenges are graded by
@@ -357,7 +358,7 @@ Project steps are graded only for languages whose evaluator can run a project:
   `test*.py` files (in a folder, the folder needs an `__init__.py`), and a test file that
   defines no test fails.
 - **TypeScript:** every hidden `*.test.ts` file (outside `node_modules`) runs with
-  `node --experimental-transform-types --test`, so the tests use `node:test` and
+  `node --experimental-transform-types --test` (without the option on a Node.js that no longer has it), so the tests use `node:test` and
   `node:assert/strict` and import the learner's files with their extension
   (`import { total } from "./src/cart.ts"`). A step with no `*.test.ts` file fails. The
   evaluator writes `package.json` with `{"type":"module"}` unless the step has one.

@@ -66,7 +66,7 @@ function onResultClick(e: Event): void {
   const row = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-p],[data-unloaded]");
   if (!row) return;
   if (row.dataset.unloaded) { toast(txd("notLoaded")); return; }
-  window.openPath(row.dataset.p as string, row.dataset.l ? +row.dataset.l : undefined);
+  services.tabs!.openPath(row.dataset.p as string, row.dataset.l ? +row.dataset.l : undefined);
 }
 
 /** Procura nos ficheiros carregados na IDE (o browser, ou o desktop sem pasta). */
@@ -137,7 +137,7 @@ function replaceAll(): void {
       window.FS[p].content = c.split(q).join(r);
     }
   });
-  window.refresh();
+  services.workspace!.refresh();
   doSearch();
   toast(n ? txd("replaced", { n }) : "Nada para substituir");
 }

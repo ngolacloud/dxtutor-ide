@@ -4,6 +4,7 @@
    depois de todos os donos publicarem os seus. Ajustam ACTS/MENUS/CMD, que se dissolvem quando
    cada feature registar os seus comandos (U7). O CMD e o buildMenus importam-se do
    app/commands.ts: são as mesmas ligações locais que estes passos usavam no app.ts. */
+import { show, tabOf } from "../features/tabs";
 import { setVar, hydrate, log, mkRz, badges, goPane, setPanelTab } from "../features/shell";
 import { openArch } from "../features/arch/index";
 import { openProject } from "../features/project/index";
@@ -22,7 +23,7 @@ import { loadSD, openStudio, setDrift } from "../features/studio";
 import { openBoard, genBacklog } from "../features/board";
 import { closePal, palDraw, palRun, PITEMS, palState } from "../features/palette";
 import { loadCfg } from "./store/config";
-import { resetWorkspace } from "../features/workspace";
+import { resetWorkspace, refresh } from "../features/workspace";
 import { buildActivity } from "../features/shell";
 import { openSettings, runLabel, assistantCenter, newChat } from "../features/codev";
 import { layoutStore, editorStore } from "./store";
@@ -30,7 +31,7 @@ import { syncTree } from "../features/explorer";
 import { setTheme } from "../features/theme";
 import { termClear } from "../features/terminal";
 import { rtConnect, k8sConnect, dxDeploy, dcAttach, drawRemote, promote, openEnvs } from "../features/infra";
-import { gfPrompt } from "../features/scm";
+import { gfPrompt, gfFinish, openGraph } from "../features/scm";
 import { buildMenubar } from "../features/menus";
 import { dbgStep, dbgStepInto, toggleBp, drawDbg } from "../features/debug";
 import { explainCmd, reviewCmd } from "../features/codereview";

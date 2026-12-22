@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs as tabsApi, workspaceApi } from "./harness";
 
 /* A1 — PairCode sharing (docs/v2/UI-AUDIT.md, items 1–2). The filter is on what is SENT:
    private files never reach the guest (snapshot, sync, view, tabs), .env and keys are always
@@ -54,7 +54,7 @@ describe("the host shares everything but its private files", () => {
     expect(JSON.stringify(sent)).not.toContain("s3cret");
 
     // the host opens the note: it is a shared tab, marked, and the guest is told
-    w.openPath(R + "notes/plan.md");
+    tabsApi().openPath(R + "notes/plan.md");
     vi.advanceTimersByTime(250);
     await flush();
     expect(last("tabs")!.tabs).toContain(R + "notes/plan.md");
@@ -76,7 +76,7 @@ describe("the host shares everything but its private files", () => {
 
     // edits to a private file are never synced
     w.FS[R + "notes/plan.md"].content = "# secret plan";
-    w.refresh(true);
+    workspaceApi().refresh(true);
     vi.advanceTimersByTime(200);
     await flush();
     expect(JSON.stringify(sent)).not.toContain("secret plan");
@@ -121,7 +121,7 @@ describe("the guest mirrors only the shared tabs", () => {
   it("every Source Control operation of the guest stops, and says whose machine the git is on", async () => {
     const R = w.ROOT as string;
     const { desktopPorts } = await import("../src/app/desktop");
-    const { gitMerge, commitGit } = await import("../src/features/scm");
+    const { gitMerge, commitGit, commit, checkout, gfStart, gfFinish } = await import("../src/features/scm");
     const ran: string[] = [];
     const op = (name: string) => (): never => { ran.push(name); return null as never; };
     desktopPorts.scm = { commit: op("commit"), checkout: op("checkout"), gitMerge: op("gitMerge"), gfStart: op("gfStart"), gfFinish: op("gfFinish") };
@@ -136,8 +136,8 @@ describe("the guest mirrors only the shared tabs", () => {
       await flush();
       const said: string[] = [];
       w.toast = (m: string) => { said.push(m); };
-      // the functions still on `window` AND those that left it (the merge lost the old guard that way, in U7p3)
-      const results = [w.commit("m"), commitGit("m"), w.checkout("main"), gitMerge("main"), w.gfStart("feature", "x"), w.gfFinish()];
+      // all of them left `window` (the merge lost the old guard that way, in U7p3)
+      const results = [commit("m"), commitGit("m"), checkout("main"), gitMerge("main"), gfStart("feature", "x"), gfFinish()];
       expect(results.some(Boolean)).toBe(false);
       expect(said).toHaveLength(6);
       expect(new Set(said).size).toBe(1);

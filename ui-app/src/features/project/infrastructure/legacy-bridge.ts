@@ -23,11 +23,8 @@ const G = window as unknown as {
     idle?: () => Promise<unknown>;
     projectCmd?: (kind: "test" | "lint") => { cmd: string } | null;
   };
-  openTab?: (t: { id: string; title: string; kind: string }) => void;
   ROOT?: string;
-  openPath?: (p: string, line?: number) => void;
   toast?: (m: string) => void;
-  checkout?: (branch: string, create?: boolean) => unknown;
   codevAgentStory?: (s: { id: string; title: string; type: string; pts: number; note?: string }) => Promise<void> | null;
   codevAgentAvailable?: () => boolean;
 };
@@ -56,8 +53,9 @@ export async function loadMe(root: string): Promise<void> {
 export const git: Git = {
   available: () => !!G.DXR?.git,
   async branch(name) {
-    if (typeof G.checkout !== "function") throw new Error(translator(PROJECT_ENGINE_MESSAGES)("noScm"));
-    await G.checkout(name, true);
+    const scm = services.scm;
+    if (!scm) throw new Error(translator(PROJECT_ENGINE_MESSAGES)("noScm"));
+    await scm.checkout(name, true);
   },
   async log(): Promise<Commit[]> {
     const root = G.DXR?.root;
@@ -87,17 +85,17 @@ export const dialog: Dialog = {
 
 export const notify: Notifier = { toast: (m) => (G.toast ? G.toast(m) : undefined) };
 
-export const openTab = (t: { id: string; title: string; kind: string }): void => G.openTab?.(t);
+export const openTab = (t: { id: string; title: string; kind: string }): void => services.tabs?.openTab(t);
 
 /** RF-B04: opens a file of the open folder in the editor (after the disk is read again, so a file
  *  just written is there). */
 export async function openProjectFile(rel: string): Promise<void> {
   await G.DXR?.reloadDisk?.();
-  G.openPath?.((G.ROOT ?? "") + rel);
+  services.tabs?.openPath((G.ROOT ?? "") + rel);
 }
 
 /** RF-A05: opens a file of the open folder at a line. */
-export const openAt = (rel: string, line: number): void => G.openPath?.((G.ROOT ?? "") + rel, line);
+export const openAt = (rel: string, line: number): void => services.tabs?.openPath((G.ROOT ?? "") + rel, line);
 
 /** Writes what the editor has to disk and waits for the write queue (before a commit). */
 export async function saveEditor(): Promise<void> {

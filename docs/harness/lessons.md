@@ -393,7 +393,19 @@ só do auto-teste: quem abria um ficheiro depois do Commit Graph perdia o editor
 **Verifica-se:** `ui-app/tests/tab-host.test.ts`; e o auto-teste, depois de cada passo, regista um erro no passo que
 deixou um separador de ficheiro sem editor — o culpado, não o passo seguinte que tropeça nele.
 
-## L29 — Um passo que espera por uma pessoa leva o relatório inteiro do auto-teste
+## L29 — Tirar um nome do `window` parte em silêncio quem o lê por uma fachada
+
+**Aconteceu:** em 2026-12-22, na U7p22 do ADR-0011, viu-se que quatro leitores estavam partidos na `develop` havia
+fatias: o `runTask` (os botões que correm um comando no terminal), a escolha do servidor da pré-visualização, abrir uma
+unidade do Learning Track e o registo do bloqueio do harness. Liam o nome por `const G = window as unknown as {…}`: o
+`tsc` acredita na fachada, e nenhum teste fazia o gesto.
+
+**Regra:** ao tirar um nome do `window`, a procura é pelo NOME em todas as fachadas, casts e `callGlobal`, não pelos erros
+do `tsc`. Um leitor que a guarda aponte corrige-se; não se acrescenta à lista do que vem de fora.
+
+**Verifica-se:** `ui-app/tests/window-facades.test.ts` arranca a app e confirma cada nome lido do `window`.
+
+## L30 — Um passo que espera por uma pessoa leva o relatório inteiro do auto-teste
 
 **Aconteceu:** em 2026-12-22 o auto-teste inteiro parou no `llmLoop`, num Mac com o Ollama. O modelo local, a quem se
 pediu a lista dos ficheiros, pediu também `run_command` (`ls -la`); a app mostrou o cartão «permitir / recusar» e ninguém
