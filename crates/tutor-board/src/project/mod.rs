@@ -42,6 +42,7 @@ pub mod risks;
 pub mod runbooks;
 pub mod schema;
 pub mod spec;
+pub mod team;
 pub mod testhist;
 
 use std::collections::{BTreeMap, HashMap};
@@ -1771,6 +1772,28 @@ impl ProjectStore {
         limit: usize,
     ) -> Result<testhist::TestHistory, ProjectError> {
         testhist::history(&self.conn, root, limit)
+    }
+
+    /// The running sprint of `root` in one line (the status bar). Never creates a Project.
+    pub fn sprint_now(
+        &self,
+        root: &str,
+        now: i64,
+    ) -> Result<Option<team::SprintNow>, ProjectError> {
+        Ok(self.read(root)?.and_then(|p| team::sprint_now(&p, now)))
+    }
+
+    /// What each person did since `since`, what they have now, and who pairs with whom ([`team`]). Never creates a
+    /// Project.
+    pub fn team(
+        &self,
+        root: &str,
+        since: i64,
+        now: i64,
+    ) -> Result<Option<team::Team>, ProjectError> {
+        self.read(root)?
+            .map(|p| team::compute(&self.conn, &p, since, now))
+            .transpose()
     }
 
     pub fn reports(&self, root: &str, now: i64) -> Result<reports::Reports, ProjectError> {

@@ -1045,6 +1045,50 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (!out.none || out.path !== ".dxtutor/board.json" || out.issues !== a.issues.length || !out.same || out.removed.join() !== lost || out.stale !== "stale" || out.back.length !== a.issues.length || !out.back.includes("selftest exported") || !out.backup) throw new Error("board file: " + JSON.stringify(out));
       return out;
     });
+    /* ADR-0018 G5a: a sprint a decorrer na barra de estado, e o Daily e a «Team & pairs» desenhados do que a base real
+       gravou. Acaba com o método que havia, sem a sprint a decorrer nem a issue. */
+    await step("projectTeam", async () => {
+      const pc = projectClient(), root = R.root as string;
+      const { projectService, refreshSprint } = await import("../../features/project");
+      type P = { method: string; issues: Array<{ key: string; title: string }>; sprints: Array<{ id: string; name: string; state: string }> };
+      const op = async (o: Record<string, unknown>) => (await pc.apply(root, o)) as P;
+      const wait = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); return f(); };
+      const bar = () => document.getElementById("st-sprint")?.textContent ?? "";
+      const method = ((await pc.load(root)) as P).method, day = 86_400_000, now = Date.now();
+      await op({ op: "settings", method: "scrum" });
+      const sprint = (await op({ op: "create_sprint", name: "Selftest sprint", goal: "g", start: now, end: now + 5 * day, capacity: null })).sprints.find((s) => s.name === "Selftest sprint")!.id;
+      await op({ op: "start_sprint", id: sprint });
+      const key = (await op({ op: "create_issue", title: "selftest team", points: 5, sprint, reason: "selftest" })).issues.find((i) => i.title === "selftest team")!.key;
+      await op({ op: "update_issue", key, assignee: "Ana", pair: "Rui" });
+      await op({ op: "move", key, to: "progress", reason: "selftest" });
+      try {
+        await projectService.open();
+        await wait(() => bar().includes("0/5"));
+        const before = bar();
+        (document.getElementById("st-sprint") as HTMLElement | null)?.click();
+        const opened = await wait(() => !!document.querySelector('.pj-tab.on[data-on="board"]'));
+        const go = (v: string) => (document.querySelector(`.pj-tab[data-on="${v}"]`) as HTMLElement | null)?.click();
+        go("daily");
+        const daily = await wait(() => document.querySelectorAll(`.pj-tm-day .pj-row[data-on="${key}"]`).length >= 2);
+        const people = [...document.querySelectorAll(".pj-tm-day .pj-tm-who b")].map((x) => x.textContent);
+        go("team");
+        const pair = await wait(() => !!document.querySelector(`.pj-tm-pair .pj-tm-key[data-on="${key}"]`));
+        const pairText = document.querySelector(".pj-tm-pair b")?.textContent ?? "";
+        for (const to of ["review", "accept", "done"]) await op({ op: "move", key, to, reason: "selftest" });
+        await projectService.open();
+        const done = await wait(() => bar().includes("5/5"));
+        const out = { before, opened, daily, people, pair, pairText, after: bar(), done };
+        if (!opened || !daily || !pair || !done || !people.includes("Ana") || !people.includes("Rui") || pairText !== "Ana + Rui") throw new Error("projectTeam: " + JSON.stringify(out));
+        return out;
+      } finally {
+        await op({ op: "delete_issue", key });
+        await op({ op: "close_sprint", id: sprint, carry_to: null });
+        await op({ op: "settings", method });
+        projectService.setView("board");
+        await projectService.open(); await refreshSprint();
+        closeTab("project");
+      }
+    });
     // An issue that enters Testing has its tests run by the real command, and goes back without a green run: red, none at
     // all, and green — through the Project's own move.
     await step("projectTesting", async () => {

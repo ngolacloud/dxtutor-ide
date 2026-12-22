@@ -14,8 +14,9 @@ use std::sync::{Mutex, OnceLock};
 
 use tauri::AppHandle;
 use tutor_board::project::{
-    reports::Reports, AuditEntry, ChangeSetGroup, IssueDetail, Op, Project, ProjectError,
-    ProjectStore, TestResult,
+    reports::Reports,
+    team::{SprintNow, Team},
+    AuditEntry, ChangeSetGroup, IssueDetail, Op, Project, ProjectError, ProjectStore, TestResult,
 };
 use tutor_board::{Backlog, BoardStore};
 
@@ -453,6 +454,27 @@ fn head_commit_ms(root: &Path) -> i64 {
 pub async fn project_reports(app: AppHandle, root: String) -> Result<Reports, ProjectError> {
     let root = root_of(&root)?;
     open(&app)?.reports(&root, now_ms())
+}
+
+/// A sprint a decorrer numa linha, para a barra de estado (ADR-0018 G5a). Sem Project, ou em Kanban: `null`; nunca cria um.
+#[tauri::command]
+pub async fn project_sprint(
+    app: AppHandle,
+    root: String,
+) -> Result<Option<SprintNow>, ProjectError> {
+    let root = root_of(&root)?;
+    open(&app)?.sprint_now(&root, now_ms())
+}
+
+/// O que cada pessoa fez desde `since` (ms), o que tem agora e quem trabalha com quem (ADR-0018 G5a). Só leitura.
+#[tauri::command]
+pub async fn project_team(
+    app: AppHandle,
+    root: String,
+    since: i64,
+) -> Result<Option<Team>, ProjectError> {
+    let root = root_of(&root)?;
+    open(&app)?.team(&root, since, now_ms())
 }
 
 /// O registo de auditoria do Co-Dev (RF-T01): de uma issue (`issue`) ou da pasta toda (com os projectos

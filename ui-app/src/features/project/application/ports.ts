@@ -18,6 +18,10 @@ export interface ProjectGateway {
    *  `{outcome, summary, commands, project}`. */
   testIssue?(root: string, key: string, workspace?: string): Promise<unknown>;
   reports(root: string): Promise<unknown>;
+  /** ADR-0018 G5a: the running sprint in one line (`project_sprint`; `null`: none, and no Project is created). */
+  sprint?(root: string): Promise<unknown>;
+  /** ADR-0018 G5a: what each person did since `since`, has now and shares (`project_team`, read-only). */
+  team?(root: string, since: number): Promise<unknown>;
   /** The exact prompt the issue goes to Co-Dev with (RF-B03): `{text, lang, source, version, tokens}`. */
   issuePrompt?(root: string, key: string): Promise<unknown>;
   /** The Co-Dev audit log (RF-T01) of one issue, or of the folder with `null`. */

@@ -128,6 +128,19 @@ um motivo, gravado como `override` («excepção (código): motivo») na activid
   `test_first` do `project::tests`), `cargo test -p tutor-agent` (`issue_prompt`, `finish_v10`), os `codev_agent::tests`
   de início, `held` e passo vermelho, e `tests/project.methods.test.ts`.
 
+## A sprint na barra de estado, o Daily e a «Team & pairs» (ADR-0018 G5a, 2026-12-23)
+
+- `tutor_board::project::team` (só leitura, puro sobre o Project e o registo de actividade): `sprint_now` e `compute`. Os
+  comandos `project_sprint` e `project_team` usam o `read`, que **nunca cria um Project**: a barra de estado pergunta em
+  cada pasta aberta.
+- Uma issue é do responsável e do par que tem AGORA. O histórico de pares não existe na base: contam-se issues
+  partilhadas, e a vista di-lo. Sem responsável fica num grupo sem nome, nunca com quem moveu o cartão.
+- O período é da UI (`domain/team.ts::spanStart`, no fuso da pessoa): desde o último dia útil, ou 7 dias.
+- `#st-sprint` (`ui/sprint-status.ts`) só existe com uma sprint a decorrer. Relê-se com o Project, ao mudar de pasta e
+  quando a janela volta (os dias que faltam mudam de um dia para o outro).
+- Por fazer (G5b): o planning poker; falta decidir como votam várias pessoas.
+- Testes: `cargo test -p tutor-board project::team`, `tests/project.team.test.ts`, passo `projectTeam` do auto-teste.
+
 ## Métricas honestas e insights do Project (Board A)
 
 Os relatórios da sprint já não reescrevem o passado. A migração 16 da base do Project grava o histórico: `sprint_scope`

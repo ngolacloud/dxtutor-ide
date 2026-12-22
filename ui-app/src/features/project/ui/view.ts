@@ -33,6 +33,7 @@ import {
 import { STATES, type Issue, type Project, type State } from "../domain/types";
 import { renderPanel } from "./panels";
 import { specView } from "./spec-view";
+import { dailyView, teamView } from "./team-view";
 import { KIND_MARK, avatar } from "./format";
 import { issuePanel } from "./issue-view";
 import { applyDrawnStyles } from "../../../app/drawn-styles";
@@ -71,7 +72,7 @@ function header(st: ProjectState, p: Project, now: number): string {
     <span class="pj-method" title="${esc(m.desc)}">${esc(m.name)}</span>
   </div>
   <div class="pj-nav">${viewsFor(p.method)
-    .map((v) => `<button class="pj-tab${st.view === v ? " on" : ""}" data-action="pj-view" data-on="${v}"><span>${VIEW_LABEL[v]}</span>${v === "backlog" && p.inbox.length ? ` <span class="pj-count">${p.inbox.length}</span>` : ""}</button>`)
+    .map((v) => `<button class="pj-tab${st.view === v ? " on" : ""}" data-action="pj-view" data-on="${v}"><span>${esc(VIEW_LABEL[v])}</span>${v === "backlog" && p.inbox.length ? ` <span class="pj-count">${p.inbox.length}</span>` : ""}</button>`)
     .join("")}</div>`;
 }
 
@@ -159,6 +160,8 @@ export function renderProject(st: ProjectState, now: number): string {
   const panel = issuePanel(st, p, now);
   const body: Record<View, () => string> = {
     board: () => board(st, p, now),
+    daily: () => dailyView(st, p, now),
+    team: () => teamView(st),
     backlog: () => backlogView(p),
     planning: () => renderPanel("planning", st, p, now),
     releases: () => renderPanel("releases", st, p, now),
