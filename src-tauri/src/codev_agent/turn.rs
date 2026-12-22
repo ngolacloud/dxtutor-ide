@@ -615,7 +615,7 @@ pub fn send_with_images(
     // what the turn did. The transcript is never edited: the next turn gets it as a note, so the model knows what the
     // person read
     let msgs = t.messages();
-    if matches!(&r, Ok(TurnOutcome::Done { .. }))
+    if matches!(&r, Ok(TurnOutcome::Done { .. } | TurnOutcome::IterationLimit))
         && !wrote_text(&msgs[turn_start.get().min(msgs.len())..])
     {
         let todos = s.flow.todos.lock().unwrap().clone();
