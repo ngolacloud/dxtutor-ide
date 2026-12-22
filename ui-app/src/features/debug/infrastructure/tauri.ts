@@ -14,6 +14,7 @@ import { invoke, isDesktop, listen, type Invoker } from "../../../platform/tauri
 import type { DebugPort, DebugTarget, ProjectDebugPort } from "../application/ports";
 import type { Frame, Stop, Var } from "../domain/session";
 import type { BpMeta, DapThread, DataBp, LaunchInfo, VarNode } from "../domain/dap";
+import type { Usage } from "../domain/usage";
 import type { HostCaps } from "../domain/caps";
 import type { TestBinary } from "../domain/console";
 import type { Position, Recording, WriteHit } from "../domain/replay";
@@ -52,6 +53,7 @@ export const tauriDebug = (inv: Invoker = invoke, desktop: () => boolean = isDes
   lastWrite: (id, frame, expression) => inv<Stop>("debug_last_write", { id, frame, expression }),
   writes: (id, frame, expression, max) => inv<WriteHit[]>("debug_writes", max === undefined ? { id, frame, expression } : { id, frame, expression, max }),
   pause: (id) => inv<void>("debug_pause", { id }),
+  usage: (id) => inv<Usage | null>("debug_usage", { id }),
   attachTargets: (target) => inv<{ ok: boolean; places: string[]; processes: Array<{ pid: number; command: string }>; adapter: string | null; notes: string }>("debug_attach_targets", { target }),
   attach: (id, target, pid, adapter, root, remoteRoot) => inv<LaunchInfo>("debug_attach", { id, target, pid, adapter, root, remoteRoot }),
   onOutput: (f) => {

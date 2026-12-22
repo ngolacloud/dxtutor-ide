@@ -19,6 +19,8 @@ export interface DebugTarget { id: string; kind: string; label: string; program:
 import type { ConsoleLine, TestBinary } from "../domain/console";
 import type { Position, Recording, WriteHit } from "../domain/replay";
 import type { DebugCopy } from "./messages";
+import type { Meter, Usage } from "../domain/usage";
+import type { MeterOff } from "./resource-meter";
 
 /** O motor de depuração do backend (gdb/MI), por sessão. */
 export interface DebugPort {
@@ -63,6 +65,8 @@ export interface DebugPort {
   lastWrite?(id: string, frame: number, expression: string): Promise<Stop>;
   writes?(id: string, frame: number, expression: string, max?: number): Promise<WriteHit[]>;
   pause?(id: string): Promise<void>;
+  /** o que o processo depurado gastou até agora; null: não é um processo desta máquina */
+  usage?(id: string): Promise<Usage | null>;
   /** the program's output as it comes (unsubscribe with the returned function) */
   onOutput?(f: (id: string, category: string, text: string) => void): void;
   /* ── A10: attach to a running process (local, in a container or a pod) ── */
@@ -152,6 +156,8 @@ export interface Picker {
 /** As funções de desenho, donas do DOM (vivem no resíduo). */
 export interface DebugView {
   refresh(): void;
+  /** só os números dos recursos mudaram (a correr, de 400 em 400 ms): não redesenha o resto */
+  usage?(): void;
 }
 
 export interface Notifier { toast(m: string): void }
@@ -178,6 +184,8 @@ export interface DebugDeps {
   kubeTarget?: () => { context: string; namespace: string; kubeconfig: string } | null;
   /** the texts of the A7 messages (the view's catalog) */
   say?: (key: string, params?: Record<string, string | number>) => string;
+  /** uma anomalia dos recursos em palavras (o título, a evidência, o conselho) */
+  finding?: (f: import("../domain/usage").Finding) => { title: string; evidence: string; hint: string };
   /** the texts of the session messages in the interface language (`./messages`); without it, Portuguese */
   copy?: DebugCopy;
   /* r23 F2 (optional: the older tests do not give them) */
@@ -246,6 +254,8 @@ export interface DebugEngine {
   toggleJmc(): void;
   openLibFrames(from: number): void;
   askPanic(): void;
+  /** pede ao Co-Dev a optimização da anomalia `i`, com os números e o sítio */
+  askOptimise(i: number): void;
   /** ADR-0020 L3: hands the stopped session to the Co-Dev, in a `/debug` conversation */
   investigate(): Promise<void>;
   copyPanic(): void;
@@ -264,5 +274,5 @@ export interface DebugEngine {
   /** every change to an expression in the selected frame, as marks */
   changesOf(expression: string): Promise<void>;
   /** what the view reads besides the session */
-  extra(): { watches: Watch[]; output: string[]; stopOnPanic: boolean; expanded: Set<number>; host: HostCaps | null; console: ConsoleLine[]; groupsOff: Set<string>; jmc: boolean; libOpen: Set<number>; exceptionFilters: Set<string> };
+  extra(): { watches: Watch[]; output: string[]; stopOnPanic: boolean; expanded: Set<number>; host: HostCaps | null; console: ConsoleLine[]; groupsOff: Set<string>; jmc: boolean; libOpen: Set<number>; exceptionFilters: Set<string>; meter: Meter | null; meterOff: MeterOff };
 }

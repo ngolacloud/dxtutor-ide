@@ -20,7 +20,7 @@ import { statesFromReport } from "./domain/runs";
 import { makeTesting } from "./application/testing-service";
 import { makeRuns } from "./application/runs-service";
 import { renderTesting } from "./ui/testing-view";
-import { renderRuns } from "./ui/runs-view";
+import { renderHistory, renderRuns } from "./ui/runs-view";
 import { bindActions, type ActionTable } from "./ui/actions";
 import { tauriRunners, tauriTests, tauriResults } from "./infrastructure/tauri";
 import * as L from "./infrastructure/legacy-bridge";
@@ -59,8 +59,9 @@ function renderTestPane(): void {
   if (open) testing.ensure();
   /* os runners carregam depois da descoberta (que é o que o pane mostra primeiro) */
   if (open && testing.state().loaded) runs.ensure();
-  const extra = open ? renderRuns({ state: runs.state(), canAsk: codevAsk.available(), now: Date.now(), filter: PANE_UI.filter }) : "";
-  el.innerHTML = renderTesting({ open, state: testing.state(), projectCmd: open ? L.projectTestCmd() : null, filter: PANE_UI.filter, ...(extra ? { runs: extra } : {}) });
+  const rvm = { state: runs.state(), canAsk: codevAsk.available(), now: Date.now(), filter: PANE_UI.filter };
+  const extra = open ? renderRuns(rvm) : "", history = open ? renderHistory(rvm) : "";
+  el.innerHTML = renderTesting({ open, state: testing.state(), projectCmd: open ? L.projectTestCmd() : null, filter: PANE_UI.filter, ...(extra ? { runs: extra } : {}), ...(history ? { history } : {}) });
 }
 
 /** O `#st-tests`: vazio sem resultados; contagens reais depois de correr. */

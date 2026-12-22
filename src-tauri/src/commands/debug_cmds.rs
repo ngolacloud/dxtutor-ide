@@ -157,6 +157,18 @@ pub async fn debug_launch(
     })
 }
 
+/// What the debugged program uses now — CPU, memory, disk, energy, GPU and NPU, as the kernel counts them
+/// (`tutor_eval::procusage`); two readings give what a step cost. `None`: not a process of this machine (a container, a
+/// pod, a recording) or the adapter has not said which one it is.
+#[tauri::command]
+pub async fn debug_usage(
+    dap: tauri::State<'_, DapSessions>,
+    id: String,
+) -> Result<Option<tutor_eval::procusage::Usage>, String> {
+    let s = need_dap(&dap, &id)?;
+    blocking(move || s.local_pid().map(tutor_eval::procusage::read).transpose()).await
+}
+
 fn dap_of(dap: &DapSessions, id: &str) -> Option<Arc<DapSession>> {
     dap.get(id)
 }
