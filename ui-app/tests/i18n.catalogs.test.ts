@@ -36,6 +36,7 @@ import { LLM_MESSAGES } from "../src/platform/desktop/llm.messages";
 import { PROJECT_VIEW_MESSAGES } from "../src/features/project/ui/view-messages";
 import { CODEV_SETTINGS_MESSAGES } from "../src/features/codev/ui/settings-messages";
 import { MENUS_MESSAGES } from "../src/app/menus-messages";
+import { LABELS_MESSAGES } from "../src/app/labels-messages";
 
 type W = Window & { trText: (s: string, toEn?: boolean) => string | null; LOCALE: string; RP: Record<string, () => void> } & Record<string, unknown>;
 let w: W;
@@ -54,7 +55,7 @@ const pruned = (m: Map<string, string>, s: string) => {
 const toEn = (s: string) => I18.trText(s, true) ?? pruned(PRUNED_PT2EN, s) ?? s;
 const toPt = (s: string) => I18.trText(s, false) ?? pruned(PRUNED_EN2PT, s) ?? s;
 /* parâmetros de exemplo para as entradas com {nome} */
-const SAMPLE: Record<string, Record<string, string>> = { commit: { staged: " (staged)", branch: "develop" }, calls: { n: "3", k: "1.2" } };
+const SAMPLE: Record<string, Record<string, string>> = { projectRunSprint: { n: "1" }, ready: { n: "3" }, commit: { staged: " (staged)", branch: "develop" }, calls: { n: "3", k: "1.2" } };
 /* os catálogos de texto MIGRADO (valores tirados do motor) — cada entrada tem de ser um par do motor */
 const CATALOGS: Record<string, Messages<string>> = {
   scm: SCM_MESSAGES,
@@ -88,6 +89,7 @@ const CATALOGS: Record<string, Messages<string>> = {
   project_view: PROJECT_VIEW_MESSAGES,
   codev_settings: CODEV_SETTINGS_MESSAGES,
   menus: MENUS_MESSAGES,
+  labels: LABELS_MESSAGES,
 };
 
 describe("translator", () => {

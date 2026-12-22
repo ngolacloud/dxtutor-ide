@@ -33,8 +33,9 @@ import { goPane, toggleSide, togglePanel, setPanelTab, getVar, setVar, sideOpen 
 /* U7p19: a paleta saiu do window — o auto-teste importa-a, como quem avalia depois dela */
 import { palette, closePal } from "../../features/palette";
 /* ADR-0011 C2d: os rótulos da barra de menus vêm de um catálogo por chave — o auto-teste reconstrói-os nas duas línguas */
-import { buildMenus } from "../../app/commands";
+import { buildMenus, CMD } from "../../app/commands";
 import { MENUS_MESSAGES } from "../../app/menus-messages";
+import { LABELS_MESSAGES } from "../../app/labels-messages";
 import { currentLocale } from "../../app/i18n";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
@@ -327,6 +328,33 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       count: labels.length,
     };
     if (!out.fromCatalog || !out.sameInBoth || !out.restored || out.keys < 40 || out.count < 40) throw new Error("menu texts: " + JSON.stringify(out));
+    return out;
+  });
+  /* ADR-0011 C2e: os comandos da paleta vêm do catálogo `app/labels-messages.ts`. Prova que, depois do arranque inteiro,
+     cada rótulo do catálogo com «Área: …» está na paleta na língua ACTUAL, que se encontra pelo texto que se vê (antes a
+     procura era feita no texto em português, mesmo com a interface em inglês), que os dois comandos que o arranque
+     encontrava pelo rótulo continuam certos (a tecla do RUN; «Run and Debug» uma só vez) e que o Ctrl+Shift+F abre a
+     pesquisa sem passar pelo rótulo. */
+  await step("paletteTexts", () => {
+    const loc = currentLocale(), M = LABELS_MESSAGES[loc], names = CMD.map(c => c[0]);
+    const want = Object.values(M).filter(v => /^[^:]+: /.test(v)).map(v => v.replace("{n}", "1"));
+    const missing = want.filter(v => !names.includes(v));
+    const pane0 = (window as unknown as { PANE?: string }).PANE ?? "explorer", side0 = sideOpen();
+    let found = "", search = false;
+    try {
+      palette(">" + M.gitSwitchBranch);
+      found = document.querySelector("#pal-list .pi span")?.textContent ?? "";
+      closePal();
+      goPane("explorer");
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "F", ctrlKey: true, shiftKey: true, bubbles: true }));
+      search = !!document.getElementById("pane-search")?.classList.contains("show");
+    } finally { closePal(); goPane(pane0); if (sideOpen() !== side0) toggleSide(); }
+    const out = {
+      locale: loc, commands: names.length, fromCatalog: want.length, missing, found, search,
+      runKey: CMD.find(c => c[0] === M.projectRunWholeStack)?.[1],
+      runAndDebug: names.filter(n => n === M.viewRunAndDebug).length,
+    };
+    if (missing.length || want.length < 46 || found !== M.gitSwitchBranch || !search || out.runKey !== "Ctrl+F5" || out.runAndDebug !== 1) throw new Error("palette texts: " + JSON.stringify(out));
     return out;
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());

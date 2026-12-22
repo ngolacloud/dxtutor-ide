@@ -1738,5 +1738,329 @@
 [
 "Definições do Co-Dev",
 "Co-Dev settings"
+],
+[
+"Execução, checkpoints e permissões",
+"Run, checkpoints and permissions"
+],
+[
+"Quadro, backlog e sprints",
+"Board, backlog and sprints"
+],
+[
+"Studio de arquitectura",
+"Architecture Studio"
+],
+[
+"Mais vistas…",
+"More views…"
+],
+[
+"pronto · # provedores ligados",
+"ready · # providers connected"
+],
+[
+"Conhecimento do projecto",
+"Project knowledge"
+],
+[
+"Novo ficheiro…",
+"New file…"
+],
+[
+"Nova pasta…",
+"New folder…"
+],
+[
+"Abrir ficheiro…",
+"Open file…"
+],
+[
+"Tema",
+"Theme"
+],
+[
+"Enviar selecção ao Co-Dev",
+"Send selection to Co-Dev"
+],
+[
+"Barra lateral",
+"Sidebar"
+],
+[
+"Painel inferior",
+"Bottom panel"
+],
+[
+"Output do Co-Dev",
+"Co-Dev output"
+],
+[
+"Ir para ficheiro…",
+"Go to file…"
+],
+[
+"Ir para a linha…",
+"Go to line…"
+],
+[
+"▶ RUN — correr a stack toda",
+"▶ RUN the whole stack"
+],
+[
+"Parar a stack",
+"Stop the stack"
+],
+[
+"Focar a conversa",
+"Focus the conversation"
+],
+[
+"Escolher modelo…",
+"Choose model…"
+],
+[
+"Modo Manual",
+"Manual mode"
+],
+[
+"Modo Assistido",
+"Assisted mode"
+],
+[
+"Modo Auto",
+"Auto mode"
+],
+[
+"Quadro (kanban)",
+"Board (kanban)"
+],
+[
+"Gerar backlog a partir do Studio",
+"Generate backlog from the Studio"
+],
+[
+"Equipa e harness",
+"Team and harness"
+],
+[
+"Finalizar ramo actual",
+"Finish current branch"
+],
+[
+"Atalhos de teclado",
+"Keyboard shortcuts"
+],
+[
+"Mostrar todos os comandos",
+"Show all commands"
+],
+[
+"Ir para o próximo problema",
+"Go to next problem"
+],
+[
+"Ficheiro: Novo ficheiro…",
+"File: New file…"
+],
+[
+"Ficheiro: Nova pasta…",
+"File: New folder…"
+],
+[
+"Ver: Explorer",
+"View: Explorer"
+],
+[
+"Ver: Pesquisa",
+"View: Search"
+],
+[
+"Ver: Source Control",
+"View: Source Control"
+],
+[
+"Ver: Run and Debug",
+"View: Run and Debug"
+],
+[
+"Ver: Testing",
+"View: Testing"
+],
+[
+"Ver: Extensions",
+"View: Extensions"
+],
+[
+"Ver: Alternar barra lateral",
+"View: Toggle sidebar"
+],
+[
+"Ver: Alternar painel",
+"View: Toggle panel"
+],
+[
+"Ver: Terminal",
+"View: Terminal"
+],
+[
+"Ver: Problemas",
+"View: Problems"
+],
+[
+"Ver: Output do Co-Dev",
+"View: Co-Dev output"
+],
+[
+"Co-Dev: Focar a conversa",
+"Co-Dev: Focus the conversation"
+],
+[
+"Co-Dev: Abrir no centro",
+"Co-Dev: Open in the centre"
+],
+[
+"Co-Dev: Painel de conhecimento",
+"Co-Dev: Knowledge panel"
+],
+[
+"Co-Dev: Gestor de missões",
+"Co-Dev: Mission manager"
+],
+[
+"Co-Dev: Nova conversa",
+"Co-Dev: New conversation"
+],
+[
+"Co-Dev: Escolher modelo…",
+"Co-Dev: Choose model…"
+],
+[
+"Co-Dev: Modo Manual",
+"Co-Dev: Manual mode"
+],
+[
+"Co-Dev: Modo Assistido",
+"Co-Dev: Assisted mode"
+],
+[
+"Co-Dev: Modo Auto",
+"Co-Dev: Auto mode"
+],
+[
+"Co-Dev: Parar execução",
+"Co-Dev: Stop execution"
+],
+[
+"Co-Dev: Restaurar último checkpoint",
+"Co-Dev: Restore last checkpoint"
+],
+[
+"Git: Mudar de ramo…",
+"Git: Switch branch…"
+],
+[
+"Preferências: Definições",
+"Preferences: Settings"
+],
+[
+"Ajuda: Bem-vindo",
+"Help: Welcome"
+],
+[
+"Projecto: Studio de arquitectura",
+"Project: Architecture Studio"
+],
+[
+"Projecto: Quadro (kanban)",
+"Project: Board (kanban)"
+],
+[
+"Projecto: Gerar backlog a partir do Studio",
+"Project: Generate backlog from the Studio"
+],
+[
+"Projecto: Executar Sprint #",
+"Project: Run Sprint #"
+],
+[
+"Projecto: Nova issue…",
+"Project: New issue…"
+],
+[
+"Equipa: Assistentes e harness",
+"Team: Assistants and harness"
+],
+[
+"Equipa: Escolher assistente da conversa…",
+"Team: Choose the conversation assistant…"
+],
+[
+"Git: Grafo de commits",
+"Git: Commit graph"
+],
+[
+"Gitflow: Iniciar feature…",
+"Gitflow: Start feature…"
+],
+[
+"Gitflow: Iniciar fix…",
+"Gitflow: Start fix…"
+],
+[
+"Gitflow: Iniciar release…",
+"Gitflow: Start release…"
+],
+[
+"Gitflow: Finalizar ramo actual",
+"Gitflow: Finish current branch"
+],
+[
+"Tutor: Continuar a aprender",
+"Learning Track: Resume"
+],
+[
+"Percurso: Continuar",
+"Learning Track: Continue"
+],
+[
+"Percurso: Mudar de linguagem ou nível…",
+"Learning Track: Change language or level…"
+],
+[
+"Projecto: RUN — correr a stack toda",
+"Project: RUN the whole stack"
+],
+[
+"Projecto: Parar a stack",
+"Project: Stop the stack"
+],
+[
+"Preferências: Idioma — English",
+"Preferences: Language — English"
+],
+[
+"Preferências: Idioma — Português (Angola)",
+"Preferences: Language — Português (Angola)"
+],
+[
+"Auto Save activo — já está guardado",
+"Auto Save is on — already saved"
+],
+[
+"Sem checkpoints",
+"No checkpoints"
+],
+[
+"Ramo finalizado",
+"Branch finished"
+],
+[
+"Não estás num ramo de gitflow",
+"You are not on a gitflow branch"
+],
+[
+"Ligar este projecto a um contentor",
+"Attach project to a container"
 ]
 ]

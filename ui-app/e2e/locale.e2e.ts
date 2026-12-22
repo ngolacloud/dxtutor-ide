@@ -21,6 +21,16 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
     return page.locator(".kb-bar b").first().textContent();
   };
   expect(await boardTitle()).toBe("Board");
+  // ADR-0011 C2e: a paleta procura no texto que se vê, na língua da interface
+  const paletteFinds = async (typed: string) => {
+    await page.keyboard.press("F1");
+    await page.locator("#pal-in").fill(">" + typed);
+    const first = await page.locator("#pal-list .pi span").first().textContent();
+    await page.keyboard.press("Escape");
+    return first;
+  };
+  expect(await paletteFinds("switch branch")).toBe("Git: Switch branch…");
+  expect(await paletteFinds("project tests")).toBe("Run: Project tests");
 
   await Promise.all([page.waitForEvent("load"), page.evaluate(() => (window as unknown as { setLocale: (l: string) => void }).setLocale("ptAO"))]);
   await page.waitForFunction(() => typeof (window as unknown as { setLocale?: unknown }).setLocale === "function");
@@ -32,6 +42,11 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   // ADR-0011 C2d: os rótulos da barra de menus vêm do catálogo — em pt-AO o menu Help abre em português
   await page.locator("#menubar .menu-top", { hasText: "Help" }).click();
   await expect(page.locator(".menu-pop"), "o menu Help em pt-AO").toContainText("Atalhos de teclado");
+  await page.keyboard.press("Escape");
+  // ADR-0011 C2e
+  expect(await paletteFinds("mudar de ramo")).toBe("Git: Mudar de ramo…");
+  await page.locator("#menubar .menu-top", { hasText: /^Co-Dev$/ }).click();
+  await expect(page.locator(".menu-pop")).toContainText("Modo Assistido");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+,");
   // as Definições abrem numa categoria de cada vez; a tabela da autonomia está recolhida no Co-Dev

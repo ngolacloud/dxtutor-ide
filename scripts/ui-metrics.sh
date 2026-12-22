@@ -112,7 +112,9 @@ metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
 # ADR-0011 C2c: os 50 das Definições, do Gestor de missões, dos modos e da entrada do Co-Dev passaram ao catálogo CODEV_SETTINGS_MESSAGES (631 → 581).
 # ADR-0011 C2d: os 40 rótulos da barra de menus passaram ao catálogo MENUS_MESSAGES; 11 pares saem do motor (581 → 570), os
 # outros 29 ficam porque o mesmo texto ainda aparece noutro código (o boot, o index.html, outras features).
-metric "pares de texto do motor de tradução (U6)" 570 0 \
+# ADR-0011 C2e: a paleta e o arranque passaram ao catálogo LABELS_MESSAGES; 81 pares saem do motor (570 → 489), incluindo os
+# da barra de menus que só estes dois ficheiros ainda usavam.
+metric "pares de texto do motor de tradução (U6)" 489 0 \
   "$(( $(grep -o '"\], \["' "$SRC/features/i18n.ts" | count) + 1 ))"
 metric "invoke cru inv(\"…\") fora de platform/ (U2)" 0 0 \
   "$(grep -rhoE '\binv\("' "$SRC" --include=*.ts --exclude-dir=platform | count)"

@@ -359,6 +359,11 @@ View, Go, Run, Co-Dev, Terminal, Help). No desktop a barra é outra (File, Edit,
 Help): quem chamar `buildMenus` para inspeccionar tem de guardar o `MENUS` de antes e repô-lo — é o que o passo
 `menuTexts` do auto-teste faz, e a sua asserção `restored` prova-o.
 
+**A paleta e o arranque (C2e):** os rótulos do `CMD`, da barra de actividade e dos menus que o arranque monta vêm do
+`app/labels-messages.ts` (`tlb("chave")`). **Um rótulo não identifica um comando**: muda com a língua. Quem quer correr
+o que um comando faz chama a função; quem tem mesmo de o encontrar compara com `tlb("chave")`. O passo `paletteTexts`
+do auto-teste prova que todos chegam à paleta e que se encontram pelo texto que se vê.
+
 Um rótulo que ainda aparece noutro código (o `boot.ts`, o `index.html`, outra feature) mantém o par no motor de
 tradução: o catálogo resolve a barra, o motor continua a servir o outro sítio. Por isso a métrica dos pares desce
 menos do que o número de chaves.
