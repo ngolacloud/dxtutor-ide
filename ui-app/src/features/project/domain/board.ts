@@ -188,11 +188,18 @@ export function startWipRefusal(p: Project, i: Issue): { count: number; limit: n
 /** The items of the project's own DoR not ticked on the issue (Board B). */
 export const dorOpen = (i: Issue, p: Project): string[] => p.dor.filter((_, k) => !i.dorDone[k]);
 
-/** Definition of Done progress of an issue: criteria met and DoD items checked. */
-export function doneProgress(i: Issue, p: Project): { done: number; total: number } {
-  const crit = i.acceptance.filter((c) => c.done).length;
-  const dod = p.dod.filter((_, k) => i.dodDone[k]).length;
-  return { done: crit + dod, total: i.acceptance.length + p.dod.length };
+export interface Progress {
+  done: number;
+  total: number;
+}
+
+/** What an issue still owes before it is done: its criteria and the project's DoD items, counted APART — the card and
+ *  the panel show the same two counts (one sum of both read as a different number of criteria). */
+export function doneProgress(i: Issue, p: Project): { criteria: Progress; dod: Progress } {
+  return {
+    criteria: { done: i.acceptance.filter((c) => c.done).length, total: i.acceptance.length },
+    dod: { done: p.dod.filter((_, k) => i.dodDone[k]).length, total: p.dod.length },
+  };
 }
 
 /** A git branch name for an issue (`feature/dx-12-short-title`, `fix/…` for bugs). */

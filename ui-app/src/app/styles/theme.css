@@ -22,5 +22,7 @@
        (GitHub Dark, One Dark Pro, Dracula, Tokyo Night, Catppuccin). Medidas no fundo do editor. */
     --syn-fg:#c9ccd3; --syn-cm:#878d98; --syn-kw:#c4a1f0; --syn-fn:#82b4f5; --syn-ty:#72cfc2;
     --syn-str:#a3d18c; --syn-num:#e5bd7e; --syn-mac:#ef9f78;
+    /* raios: controlo, cartão, janela. Uma regra nova usa um destes três */
+    --r-ctl:4px; --r-card:6px; --r-pop:8px;
     --side-w:250px; --agent-w:380px; --panel-h:230px;
   }

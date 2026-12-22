@@ -6,7 +6,8 @@ import type { Messages } from "../../../app/i18n";
 export const PROJECT_PROCESS_MESSAGES = {
   en: {
     section: "Process",
-    hint: "Where the issue is, step by step, read from what the IDE recorded: the specification, Co-Dev's changes, the test runs, the review and the gate now. Nothing is estimated.",
+    hint: "Read from what the IDE recorded: the specification, the changes, the test runs and the review.",
+    more: "See each step",
     reload: "Reload",
     loading: "Reading the process…",
     error: "Could not read the process: {error}",
@@ -58,7 +59,7 @@ export const PROJECT_PROCESS_MESSAGES = {
     NOTHING_TO_DOCUMENT: "No production change to document yet.",
     REVIEW_RUNNING: "A review is running.",
     NO_REVIEW: "No integration review yet.",
-    NO_BRANCH: "No branch yet: the review needs one.",
+    NO_BRANCH: "The review starts once the issue has a branch.",
     REVIEW: "Last review: {state} · {when}",
     VERDICT: "Reviewer: {a0}/{a1} criteria met",
     SECURITY_HIGH: "High security weakness: {subject}",
@@ -80,7 +81,8 @@ export const PROJECT_PROCESS_MESSAGES = {
   },
   ptAO: {
     section: "Processo",
-    hint: "Onde a issue está, passo a passo, lido do que o IDE gravou: a especificação, as mudanças do Co-Dev, as corridas dos testes, a revisão e a porta de agora. Nada é estimado.",
+    hint: "Lido do que o IDE gravou: a especificação, as mudanças, as corridas dos testes e a revisão.",
+    more: "Ver cada passo",
     reload: "Recarregar",
     loading: "A ler o processo…",
     error: "Não foi possível ler o processo: {error}",
@@ -132,7 +134,7 @@ export const PROJECT_PROCESS_MESSAGES = {
     NOTHING_TO_DOCUMENT: "Ainda não há mudança de produção para documentar.",
     REVIEW_RUNNING: "Está a correr uma revisão.",
     NO_REVIEW: "Ainda não há revisão de integração.",
-    NO_BRANCH: "Ainda sem ramo: a revisão precisa de um.",
+    NO_BRANCH: "A revisão começa quando a issue tiver um ramo.",
     REVIEW: "Última revisão: {state} · {when}",
     VERDICT: "Revisor: {a0}/{a1} critérios cumpridos",
     SECURITY_HIGH: "Fraqueza de segurança alta: {subject}",
