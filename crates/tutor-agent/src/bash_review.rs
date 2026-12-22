@@ -8,8 +8,8 @@
 //! back as it was ([`restore`]) and proposed as hunks — only the lines that changed — for the human
 //! to accept or reject in the editor; the accepted ones are written by [`crate::hunks::apply`].
 //!
-//! What git does not see is not reviewed: ignored files (build output, `node_modules`) and folders
-//! that are not a git repository. Nor is the usual tools' build output when no `.gitignore` covers it
+//! What git does not see is not reviewed: ignored files (build output, `node_modules`). A folder that is not a
+//! repository is read whole instead, by the same rules ([`plain`], ADR-0014 P7b), unless it is too large. Nor is the usual tools' build output when no `.gitignore` covers it
 //! yet ([`is_build_output`]: Cargo's `target/`, `node_modules/`, `__pycache__/`…). Binary or large
 //! files, deleted files and a command that changed too many files keep what the command did, and the
 //! model and the human are told which.
@@ -17,12 +17,18 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 /// Text files larger than this are kept as the command left them (the review would not help).
 pub const MAX_BYTES: usize = 768 * 1024;
 /// A command that changed more text files than this (a formatter over the whole tree, a lock file
 /// rewrite) keeps them; the human is told to review them in Source Control.
 pub const MAX_FILES: usize = 30;
+/// A folder without git with more than this (files, bytes of the ones read, time to list it) is not reviewed: it would
+/// be read whole before every command.
+const PLAIN_FILES: usize = 3000;
+const PLAIN_BYTES: usize = 48 * 1024 * 1024;
+const PLAIN_TIME: Duration = Duration::from_secs(5);
 
 /// A file as it was before the command.
 #[derive(Debug, Clone, PartialEq)]
@@ -34,10 +40,12 @@ enum Snap {
 }
 
 /// The working tree before a command: the content of every file git already saw as changed (the
-/// others are as the index has them).
+/// others are as the index has them), or of every file in a folder without git.
 #[derive(Debug)]
 pub struct Before {
     dirty: HashMap<String, Snap>,
+    /// not a repository: `dirty` has every file, and one that is not there did not exist
+    plain: bool,
 }
 
 /// One file the command changed. `None` = the file did not exist (before) or no longer does (after).
@@ -148,6 +156,45 @@ fn status(root: &Path) -> Option<Vec<String>> {
     )
 }
 
+/// Every file of a folder that is not a git repository, relative to it: what git would list as new. A `.gitignore`
+/// counts even before `git init`; a repository inside the folder is not entered. `None`: too many files, or too long
+/// to list (someone's whole home folder).
+fn plain(root: &Path) -> Option<Vec<String>> {
+    let (base, start) = (root.to_path_buf(), Instant::now());
+    let walk = ignore::WalkBuilder::new(root)
+        .hidden(false)
+        .ignore(false)
+        .parents(false)
+        .require_git(false)
+        .filter_entry(move |e| {
+            let dir = e.depth() > 0 && e.file_type().is_some_and(|t| t.is_dir());
+            !dir || {
+                let rel = e.path().strip_prefix(&base).unwrap_or(e.path());
+                e.file_name() != ".git"
+                    && !e.path().join(".git").exists()
+                    && !is_build_output(&base, &format!("{}/x", rel.to_string_lossy()))
+            }
+        })
+        .build();
+    let mut files = vec![];
+    for e in walk {
+        if files.len() > PLAIN_FILES || start.elapsed() > PLAIN_TIME {
+            return None;
+        }
+        let Ok(e) = e else { continue };
+        if e.file_type().is_some_and(|t| t.is_file()) {
+            let rel = e.path().strip_prefix(root).ok()?;
+            let rel = rel.to_string_lossy();
+            files.push(if cfg!(windows) {
+                rel.replace('\\', "/")
+            } else {
+                rel.into()
+            });
+        }
+    }
+    (files.len() <= PLAIN_FILES).then_some(files)
+}
+
 fn snap(root: &Path, path: &str) -> Snap {
     let p = root.join(path);
     match std::fs::metadata(&p) {
@@ -164,16 +211,29 @@ fn indexed(root: &Path, path: &str) -> Option<Vec<u8>> {
 }
 
 impl Before {
-    /// `None` when the folder is not a git repository (nothing can be reviewed there).
+    /// `None` when nothing can be reviewed there: a folder without git that is too large.
     pub fn capture(root: &Path) -> Option<Before> {
-        let dirty = status(root)?
+        let (paths, plain) = match status(root) {
+            Some(p) => (p, false),
+            None => (plain(root)?, true),
+        };
+        if plain {
+            let size = |p: &String| match std::fs::metadata(root.join(p)) {
+                Ok(m) if m.is_file() && m.len() as usize <= MAX_BYTES => m.len() as usize,
+                _ => 0,
+            };
+            if paths.iter().map(size).sum::<usize>() > PLAIN_BYTES {
+                return None;
+            }
+        }
+        let dirty = paths
             .into_iter()
             .map(|p| {
                 let s = snap(root, &p);
                 (p, s)
             })
             .collect();
-        Some(Before { dirty })
+        Some(Before { dirty, plain })
     }
 
     /// `path` changed since by someone else than the command (an edit the person already decided): what it holds now
@@ -185,7 +245,12 @@ impl Before {
 
 /// The files the command changed, by path; `None` when git cannot say.
 pub fn changes(before: &Before, root: &Path) -> Option<Vec<FileChange>> {
-    let now = status(root)?;
+    // the same way as before the command, even when it ran `git init`
+    let now = if before.plain {
+        plain(root)?
+    } else {
+        status(root)?
+    };
     let paths: BTreeSet<String> = now
         .into_iter()
         .chain(before.dirty.keys().cloned())
@@ -212,6 +277,7 @@ pub fn changes(before: &Before, root: &Path) -> Option<Vec<FileChange>> {
             Some(Snap::Bytes(b)) => Some(b.clone()),
             Some(Snap::Missing) => None,
             Some(Snap::Large) => continue, // large before: never reviewed
+            None if before.plain => None,
             None => indexed(root, &path),
         };
         if was != after {
@@ -533,7 +599,7 @@ mod tests {
     }
 
     #[test]
-    fn many_files_are_kept_and_outside_git_nothing_is_seen() {
+    fn many_files_are_kept() {
         let changes: Vec<FileChange> = (0..=MAX_FILES)
             .map(|i| FileChange {
                 path: format!("f{i}"),
@@ -546,8 +612,70 @@ mod tests {
         assert!(s.review.is_empty());
         assert_eq!(s.kept.len(), MAX_FILES + 1);
         assert!(s.kept.iter().all(|(_, k)| *k == Kept::TooMany));
+    }
+
+    /// ADR-0014 P7b: a new project before `git init` — what a command writes there is reviewed too.
+    #[test]
+    fn a_folder_without_git_is_reviewed() {
         let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        std::fs::write(root.join(".gitignore"), "dist/\n").unwrap();
+        std::fs::write(root.join("a.py"), "a = 1\n").unwrap();
+        std::fs::write(root.join("same.py"), "s\n").unwrap();
+        std::fs::write(root.join("gone.py"), "g\n").unwrap();
+        let before = Before::capture(root).unwrap();
+        assert!(
+            !root.join(".git").exists(),
+            "nothing is written in the folder"
+        );
+        std::fs::write(root.join("a.py"), "a = 2\n").unwrap();
+        std::fs::remove_file(root.join("gone.py")).unwrap();
+        for f in [
+            "src/ã b.py",
+            "dist/out.js",
+            "node_modules/x/i.js",
+            "dep/.git/HEAD",
+            "dep/x.py",
+        ] {
+            std::fs::create_dir_all(root.join(f).parent().unwrap()).unwrap();
+            std::fs::write(root.join(f), "n\n").unwrap();
+        }
+        // the command may start the repository itself: what it wrote is still told apart
+        for init in [false, true] {
+            if init {
+                git(root, &["init", "-q"]);
+            }
+            let s = sort(changes(&before, root).unwrap());
+            assert_eq!(
+                s.review,
+                [
+                    (
+                        "a.py".to_string(),
+                        Some("a = 1\n".to_string()),
+                        "a = 2\n".to_string()
+                    ),
+                    ("src/ã b.py".to_string(), None, "n\n".to_string()),
+                ]
+            );
+            assert_eq!(s.kept, [("gone.py".to_string(), Kept::Deleted)]);
+        }
+        assert_eq!(put_back(&before, root), ["a.py", "src/ã b.py"]);
+        assert_eq!(
+            std::fs::read_to_string(root.join("a.py")).unwrap(),
+            "a = 1\n"
+        );
+        assert!(!root.join("src/ã b.py").exists());
+    }
+
+    #[test]
+    fn a_large_folder_without_git_is_not_read() {
+        let d = tempfile::tempdir().unwrap();
+        for i in 0..=PLAIN_FILES {
+            std::fs::write(d.path().join(format!("f{i}")), "").unwrap();
+        }
         assert!(Before::capture(d.path()).is_none());
+        std::fs::remove_file(d.path().join("f0")).unwrap();
+        assert!(Before::capture(d.path()).is_some());
     }
 
     #[test]

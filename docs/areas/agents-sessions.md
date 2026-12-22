@@ -53,7 +53,7 @@ chat; 4: pré-visualização localhost e quotas).
   acaba (`completed`/`failed`), cada ficheiro de texto que mudou é reposto e proposto em blocos pelo mesmo `EditorWrites`
   (a revisão diz «mudou X pela shell (comando)»), espera-se a decisão no fio que lê o agente (o pedido seguinte dele fica à
   espera, como o turno do v2) e o agente lê o que ficou no início do pedido seguinte (`RunHost::take_notes`, em inglês). A
-  UI diz-o (`notice` `shell_reviewed`, com o que ficou sem revisão; `shell_unreviewable` uma vez, numa pasta sem git).
+  UI diz-o (`notice` `shell_reviewed`, com o que ficou sem revisão; `shell_unreviewable` uma vez, numa pasta sem git com mais de 3000 ficheiros ou 48 MB).
   **GOTCHA:** o ACP não deixa emendar o resultado do comando: até ao pedido seguinte o agente julga que o ficheiro tem o
   que ele escreveu; um comando que corre antes de o dxtutor o ouvir não se revê (o «antes» já tem a escrita). O
   Claude Code anuncia uma edição e um comando na MESMA mensagem (A6.5, medido em 2026-12-22): o que a pessoa já decidiu

@@ -35,7 +35,8 @@ AUDIT-harness-2, e a validação do PairCode em duas máquinas.
 | P4b | Q3 fase 5: o quadro Tasks lê e escreve no Project (as issues já lá estão); os dados do `tasks.sqlite3` copiam-se uma vez, conferem-se, e o ficheiro antigo fica no disco sem ser lido; saem o `board_load`/`board_save` e a linha deles na `IPC-MATRIX.md`. Parte-se em fatias: ler, escrever, migrar e tirar | por fazer |
 | P5 | Q7: exportar e importar o Project em `.dxtutor/board.json`, ida e volta sem perdas | por fazer |
 | P6 | Comentários do Co-Dev ancorados às linhas do diff de um PR | por fazer |
-| P7 | `ltAsk`/`agentStory` e os limites I8 | por fazer |
+| P7 | `ltAsk` (P7a, #522) e `agentStory` (com a P4b: o quadro antigo é quem o chama) | por fazer |
+| P7c | Os limites I8, a parte das pastas sem git: o que um comando do Co-Dev escreve num projecto antes do `git init` também se revê no editor | em PR (2026-12-23): `cargo test -p tutor-agent bash_review` e o anfitrião ACP com um agente falso; ficheiros apagados, binários e mais de 30 de uma vez continuam como o comando os deixou |
 | P8 | Validação do PairCode em duas máquinas | por fazer (**dono**) |
 
 ## Critério de pronto

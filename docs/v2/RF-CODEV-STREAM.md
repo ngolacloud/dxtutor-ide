@@ -288,7 +288,9 @@ inteiro para mudar uma parte. Decisão: «recusar sempre».
   protegidos, reservas, regras do arquitecto), a mesma revisão e o mesmo `apply`. Fica só o que o humano
   aceita; o resultado do `bash` leva uma nota para o modelo. Ficam como o comando os deixou (e a nota
   di-lo): o que o git ignora (build, `node_modules`), binários, ficheiros com mais de 768 KB, ficheiros
-  apagados, mais de 30 ficheiros de uma vez, e pastas sem git.
+  apagados e mais de 30 ficheiros de uma vez. **Pastas sem git (P7b do ADR-0014, 2026-12-23):** a pasta inteira
+  é lida antes e depois (o `.gitignore` conta na mesma; `bash_review::plain`), por isso um projecto novo também se
+  revê; acima de 3000 ficheiros ou 48 MB fica como o comando a deixou.
 - **I9 — W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`): nenhuma escrita fora do editor.** O mesmo vale para toda
   a ferramenta que corre um processo (`Tool::writes_by_process`: `bash`, `run_tests`, `lint`, as ferramentas MCP) e
   para os hooks do projecto: o `post_tool` corre logo a seguir à chamada e o que escreve é proposto como `<id>~h<n>`;
