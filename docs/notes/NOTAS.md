@@ -2771,8 +2771,8 @@ Mostra o diff de um PR e «Antes do merge»: o CI, o plano, a política e o cust
 
 1. Dá o número do PR.
 2. Lê as verificações e o diff; «✦ Review with Co-Dev» pede-lhe que comente as linhas que importam.
-3. Cada comentário aparece por baixo da sua linha do diff; «Include in the review» junta-o à revisão que vais publicar.
-4. «Approve…», «Request changes…» ou «Comment…» publicam a revisão depois de aprovares o comando `gh` exacto.
+3. Cada comentário aparece por baixo da sua linha do diff; «Include in the review» junta-o à revisão que vais publicar, na mesma linha do PR no GitHub.
+4. «Approve…», «Request changes…» ou «Comment…» publicam a revisão, com os comentários incluídos, depois de aprovares o comando `gh` exacto.
 
 **Fluxo (por dentro)**
 

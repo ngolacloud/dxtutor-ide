@@ -9,7 +9,7 @@
      summary, judge the top cause; the confidence comes from the backend; Co-Dev drafts the postmortem in the editor.
    No DOM, no window. */
 import { timelineText, type Incident, type IncidentView, type PrReview, type Queue } from "../domain/platform-types";
-import { advicePrompt, numbered, parseDiff, readAdvice, reviewBody, type PrAdvice } from "../domain/pr-comments";
+import { advicePrompt, numbered, parseDiff, readAdvice, repoOf, reviewParts, shownCommand, type Decision, type LineComment, type PrAdvice } from "../domain/pr-comments";
 import type { ApprovalRequest, ApprovalDecision, CodevPort } from "./ports";
 
 export interface PlatformPort {
@@ -17,7 +17,7 @@ export interface PlatformPort {
   verify(root: string, id: string, title: string): Promise<{ done: boolean; proof: string | null }>;
   handover(root: string, id: string, title: string, recipient: string, reason: string): Promise<number>;
   review(root: string, pr: number): Promise<PrReview>;
-  submit(root: string, pr: number, decision: string, body: string, reason: string | null): Promise<string>;
+  submit(root: string, pr: number, decision: string, body: string, reason: string | null, comments: LineComment[]): Promise<string>;
   incidents(root: string): Promise<Incident[]>;
   incident(root: string, id: number): Promise<IncidentView>;
   open(root: string, title: string, severity: string): Promise<Incident>;
@@ -129,26 +129,27 @@ export function makePlatform(deps: {
     if (!Number.isInteger(n) || n <= 0) { human.toast(say("badPr")); return; }
     await openReview(n);
   }
-  /** Posts the review: the shared dialog shows the exact `gh pr review`; approving with a failing check asks a reason
+  /** Posts the review: the shared dialog shows the exact command, with every comment; approving with a failing check asks a reason
    *  (the backend refuses without one). */
-  async function submit(decision: "approve" | "request-changes" | "comment"): Promise<void> {
+  async function submit(decision: Decision): Promise<void> {
     const r = root(), rv = st.review;
     if (!r || !rv) return;
-    let body = "";
+    let typed = "";
     if (decision !== "approve") {
       const b = await human.text(say(decision === "comment" ? "commentPh" : "changesPh"));
       if (b === null) return;
-      body = reviewBody(b, st.advice);
-      if (!body) return;
+      typed = b;
     }
+    const { body, comments } = reviewParts(typed, st.advice, repoOf(rv.url) !== null, (n) => say("onLines", { n }));
+    if (decision !== "approve" && !body) return;
     const failing = decision === "approve" && rv.failing.length > 0;
     const d = await human.approve({
       title: say(decision === "approve" ? "approveWhat" : decision === "comment" ? "commentWhat" : "changesWhat", { n: rv.number }),
-      command: `gh pr review ${rv.number} --${decision} --body ${JSON.stringify(body)}${failing ? `\n# ${say("failingNote", { l: rv.failing.join(", ") })}` : ""}`,
+      command: `${shownCommand(rv, decision, body, comments)}${failing ? `\n# ${say("failingNote", { l: rv.failing.join(", ") })}` : ""}`,
       scope: rv.url, reasonRequired: failing,
     });
     if (!d.approved) return;
-    const out = await busy("submit", () => port.submit(r, rv.number, decision, body, failing ? d.reason : null));
+    const out = await busy("submit", () => port.submit(r, rv.number, decision, body, failing ? d.reason : null, comments));
     if (out !== null) { human.toast(say("posted", { n: rv.number })); await loadQueue(); }
   }
   /** Co-Dev's comments land on the lines of the diff shown here; without a model to answer, the question goes to the chat. */

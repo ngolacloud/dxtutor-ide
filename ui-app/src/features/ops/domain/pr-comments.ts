@@ -123,8 +123,32 @@ export function readAdvice(answer: string, rows: readonly DiffRow[], cut: boolea
 
 export const whereOf = (c: PrComment): string => (c.path ? `${c.path}${c.line ? `:${c.line}` : ""}` : "");
 
-/** What is posted: what the person wrote and the comments they kept, each with its file and line. */
-export function reviewBody(typed: string, advice: PrAdvice | null): string {
-  const kept = (advice?.comments ?? []).filter((c) => c.keep).map((c) => { const w = whereOf(c); return `- ${w ? `\`${w}\` — ` : ""}${c.text.replace(/\s*\n\s*/g, " ")}`; });
-  return [typed.trim(), kept.join("\n")].filter(Boolean).join("\n\n");
+/** A comment as GitHub takes it, on a line of the diff (`review::LineComment`). */
+export interface LineComment { path: string; line: number; side: "new" | "old"; text: string }
+
+/** `repos/owner/repo` of a PR's address and its host; null: not one, and the comments go in the text. */
+export function repoOf(url: string): { host: string; repo: string } | null {
+  const m = /^https:\/\/([\w.-]+)\/([\w.-]+\/[\w.-]+)\/pull\/\d+/.exec(url);
+  return m ? { host: m[1], repo: m[2] } : null;
+}
+
+/** What is posted: what the person wrote, and the comments they kept — on their lines, or in the text (with the file
+ *  and line named) when they have none in the diff. `onLines` says it when there is no other text: GitHub wants one. */
+export function reviewParts(typed: string, advice: PrAdvice | null, inline: boolean, onLines: (n: number) => string): { body: string; comments: LineComment[] } {
+  const kept = (advice?.comments ?? []).filter((c) => c.keep);
+  const at = inline ? kept.filter((c) => c.row !== null) : [];
+  const loose = kept.filter((c) => !at.includes(c)).map((c) => { const w = whereOf(c); return `- ${w ? `\`${w}\` — ` : ""}${c.text.replace(/\s*\n\s*/g, " ")}`; });
+  const body = [typed.trim(), loose.join("\n")].filter(Boolean).join("\n\n");
+  return { body: body || (at.length ? onLines(at.length) : ""), comments: at.map(({ path, line, side, text }) => ({ path, line, side, text })) };
+}
+
+const EVENT = { approve: "APPROVE", "request-changes": "REQUEST_CHANGES", comment: "COMMENT" } as const;
+export type Decision = keyof typeof EVENT;
+
+/** The command the person approves: the same one the backend runs (`review::submission`). */
+export function shownCommand(pr: { number: number; url: string; headSha: string }, decision: Decision, body: string, comments: readonly LineComment[]): string {
+  const at = repoOf(pr.url);
+  if (!comments.length || !at) return `gh pr review ${pr.number} --${decision} --body ${JSON.stringify(body)}`;
+  const input = { commit_id: pr.headSha, event: EVENT[decision], body, comments: comments.map((c) => ({ path: c.path, line: c.line, side: c.side === "old" ? "LEFT" : "RIGHT", body: c.text })) };
+  return `gh api --hostname ${at.host} --method POST repos/${at.repo}/pulls/${pr.number}/reviews --input -\n${JSON.stringify(input, null, 2)}`;
 }
