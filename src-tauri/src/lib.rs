@@ -301,6 +301,18 @@ pub(crate) fn config_dir<R: tauri::Runtime, M: tauri::Manager<R>>(
     }
 }
 
+/// Keeps the page of a self-test run awake. With the Mac's display off the window counts as occluded, and macOS suspends
+/// WebKit's page process whenever nothing calls into it: a step that only waits (a timer) then never goes on, with no
+/// error (measured on 2026-12-23: the process frozen inside a timer's callback). A call from the app wakes it.
+#[cfg(target_os = "macos")]
+fn keep_page_awake(window: tauri::WebviewWindow) {
+    std::thread::spawn(move || {
+        while window.eval("void 0").is_ok() {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    });
+}
+
 fn main_window(app: &tauri::App) -> tauri::Result<()> {
     let config = app
         .config()
@@ -310,9 +322,13 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
         .find(|w| w.label == "main")
         .cloned()
         .unwrap_or_default();
-    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+    let _window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
         .incognito(ephemeral_web_store())
         .build()?;
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("DXTUTOR_SELFTEST").is_some() {
+        keep_page_awake(_window);
+    }
     Ok(())
 }
 
