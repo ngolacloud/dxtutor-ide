@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs as tabsApi, workspaceApi, store } from "./harness";
+import { bootApp, tabs as tabsApi, workspaceApi, store, toastSpy } from "./harness";
 
 /* A1 — PairCode sharing (docs/v2/UI-AUDIT.md, items 1–2). The filter is on what is SENT:
    private files never reach the guest (snapshot, sync, view, tabs), .env and keys are always
@@ -9,6 +9,7 @@ import { bootApp, tabs as tabsApi, workspaceApi, store } from "./harness";
 
 type Listener = (e: { payload: unknown }) => void;
 let w: Window & Record<string, any>;
+let PAIR: any; // a sessão da cadeia do bootApp (`services.pair`, U7p27)
 let L: Record<string, Listener>;
 let sent: Array<Record<string, any>>;
 
@@ -34,6 +35,7 @@ beforeEach(async () => {
     media: () => null,
   };
   await import("../src/pair.ts");
+  PAIR = (await import("../src/app/services")).services.pair!;
 });
 afterEach(() => vi.useRealTimers());
 
@@ -43,7 +45,7 @@ describe("the host shares everything but its private files", () => {
     store().workspaceStore.files[R + ".env"] = { content: "API_KEY=s3cret", orig: null };
     store().workspaceStore.files[R + "deploy/id_ed25519"] = { content: "KEY", orig: null };
     store().workspaceStore.files[R + "notes/plan.md"] = { content: "# plan", orig: null };
-    w.PAIR.ui.start();
+    PAIR.ui.start();
     await flush();
     status("connected");
     await flush();
@@ -84,12 +86,12 @@ describe("the host shares everything but its private files", () => {
 
   it("a guest driving cannot write private paths on the host", async () => {
     const R = store().workspaceStore.root as string;
-    w.PAIR.ui.start();
+    PAIR.ui.start();
     await flush();
     status("connected");
     await flush();
     msg({ t: "ctl", driver: "guest" }); // the host only accepts this back from a driving guest
-    w.PAIR.driver = "guest";
+    PAIR.driver = "guest";
     msg({ t: "files", set: { [R + ".env"]: "API_KEY=x" }, del: [] });
     await flush();
     expect(store().workspaceStore.files[R + ".env"]).toBeUndefined();
@@ -99,10 +101,9 @@ describe("the host shares everything but its private files", () => {
 describe("the guest mirrors only the shared tabs", () => {
   it("opens the host's shared tabs and closes a tab whose file stops being shared", async () => {
     const R = store().workspaceStore.root as string;
-    w.PAIR.ui.join = w.PAIR.ui.join; // (the panel input is empty: join through the client directly)
-    await w.PAIR.ui.tab("join");
+    await PAIR.ui.tab("join");
     (document.getElementById("pair-in") as HTMLTextAreaElement).value = "dxp_token";
-    await w.PAIR.ui.join();
+    await PAIR.ui.join();
     status("connected");
     await flush();
     msg({ t: "hello", name: "Walter" });
@@ -126,22 +127,21 @@ describe("the guest mirrors only the shared tabs", () => {
     const op = (name: string) => (): never => { ran.push(name); return null as never; };
     desktopPorts.scm = { commit: op("commit"), checkout: op("checkout"), gitMerge: op("gitMerge"), gfStart: op("gfStart"), gfFinish: op("gfFinish") };
     try {
-      await w.PAIR.ui.tab("join");
+      await PAIR.ui.tab("join");
       (document.getElementById("pair-in") as HTMLTextAreaElement).value = "dxp_token";
-      await w.PAIR.ui.join();
+      await PAIR.ui.join();
       status("connected");
       await flush();
       msg({ t: "hello", name: "Walter" });
       msg({ t: "snap", name: "proj", branch: "main", files: { [R + "a.rs"]: "a" }, orig: {}, driver: "guest", view: null });
       await flush();
-      const said: string[] = [];
-      w.toast = (m: string) => { said.push(m); };
+      const said = toastSpy();
       // all of them left `window` (the merge lost the old guard that way, in U7p3)
       const results = [commit("m"), commitGit("m"), checkout("main"), gitMerge("main"), gfStart("feature", "x"), gfFinish()];
       expect(results.some(Boolean)).toBe(false);
-      expect(said).toHaveLength(6);
-      expect(new Set(said).size).toBe(1);
-      expect(said[0]).toContain("Walter");
+      expect(said).toHaveBeenCalledTimes(6);
+      expect(new Set(said.mock.calls.flat()).size).toBe(1);
+      expect(said.mock.calls[0][0]).toContain("Walter");
       expect(ran).toEqual([]);
       // the session ends: the port is asked again
       status("ended");
@@ -153,9 +153,9 @@ describe("the guest mirrors only the shared tabs", () => {
 
   it("drops a message that is not the protocol's, whole (ADR-0011 C3f)", async () => {
     const R = store().workspaceStore.root as string;
-    await w.PAIR.ui.tab("join");
+    await PAIR.ui.tab("join");
     (document.getElementById("pair-in") as HTMLTextAreaElement).value = "dxp_token";
-    await w.PAIR.ui.join();
+    await PAIR.ui.join();
     status("connected");
     await flush();
     msg({ t: "snap", name: "proj", branch: "main", files: { [R + "a.rs"]: "a" }, orig: {}, driver: "host" });
@@ -178,7 +178,7 @@ describe("the guest mirrors only the shared tabs", () => {
 
 describe("the call lives in the side bar", () => {
   it("with no room in the side bar, the status item offers to show the call", async () => {
-    w.PAIR.ui.start();
+    PAIR.ui.start();
     await flush();
     status("connected");
     msg({ t: "hello", name: "Ana" });
@@ -202,13 +202,13 @@ describe("the shared terminal (ADR-0011 U7p23: through the terminal's port, not 
   it("while the guest drives, the host's Enter runs nothing and the guest's command runs", async () => {
     const { newInput } = await import("../src/features/terminal");
     newInput();
-    w.PAIR.ui.start();
+    PAIR.ui.start();
     await flush();
     status("connected");
     await flush();
     enter("echo from-host-driving");
     expect(ran("from-host-driving")).toBe(true);
-    w.PAIR.driver = "guest";
+    PAIR.driver = "guest";
     enter("echo from-host-blocked");
     expect(ran("from-host-blocked")).toBe(false);
     msg({ t: "cmd", line: "echo from-guest" });

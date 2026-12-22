@@ -15,6 +15,7 @@ import type { Issue, Project } from "../domain/types";
 import { askConfirm, askText } from "../../../app/ask";
 import { services } from "../../../app/services";
 import { workspaceStore } from "../../../app/store/workspace";
+import { toast } from "../../../core";
 
 const G = window as unknown as {
   DXR?: {
@@ -25,7 +26,6 @@ const G = window as unknown as {
     idle?: () => Promise<unknown>;
     projectCmd?: (kind: "test" | "lint") => { cmd: string } | null;
   };
-  toast?: (m: string) => void;
 };
 
 const gitc = gitClient();
@@ -82,7 +82,7 @@ export const dialog: Dialog = {
   confirm: askConfirm,
 };
 
-export const notify: Notifier = { toast: (m) => (G.toast ? G.toast(m) : undefined) };
+export const notify: Notifier = { toast };
 
 export const openTab = (t: { id: string; title: string; kind: string }): void => services.tabs?.openTab(t);
 

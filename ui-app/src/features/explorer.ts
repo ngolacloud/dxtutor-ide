@@ -22,7 +22,7 @@
 
 import { openFolderButton } from "../app/open-folder";
 import { openPath, tabOf } from "./tabs";
-import { $, $$, esc, svg } from "../core";
+import { $, $$, esc, svg, toast } from "../core";
 import { desktopPorts } from "../app/desktop";
 import { codeintelClient, type SymbolRange } from "../platform/tauri/codeintel";
 import { translator } from "../app/i18n";

@@ -24,6 +24,7 @@ import { echo, echoCmd, newInput } from "../../features/terminal";
 import { k8s, setK8s, devc, setDevc, pDc, RTN, KCTX, needRt, infraDraw, k8sDocs, saveEnv, hydrateEnvs, devcontainerJson, ENVS } from "../../features/infra";
 import { stackState, setStackState, drawStack } from "../../features/stack";
 import { workspaceStore } from "../../app/store/workspace";
+import { toast } from "../../core";
 
 const tdk = translator(DESKTOP_MESSAGES);
 /** os erros das amostras de observabilidade na língua da interface (o domínio recebe-os por parâmetro) */

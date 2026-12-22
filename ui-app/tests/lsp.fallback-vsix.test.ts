@@ -2,7 +2,7 @@
 // que vem com o dxtutor para a mesma linguagem, e a gramática real do Perl (vscode.perl) já não deixa um comentário `#`
 // correr para as linhas seguintes (o tokenizador lê cada linha com o seu `\n` e ancora o `\G`).
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { bootApp, tabs, store } from "./harness";
+import { bootApp, tabs, store, toastSpy } from "./harness";
 import { vsixZip } from "./fixtures/vsix";
 
 let w: any;
@@ -15,7 +15,7 @@ beforeEach(async () => {
   X = await import("../src/features/ext"); // a superfície da feature, fresca da cadeia do bootApp (U7p7: já não no window)
   DP = (await import("../src/app/desktop")).desktopPorts;
   FB = await import("../src/features/lsp/fallback");
-  vi.spyOn(w, "toast").mockImplementation(() => {});
+  toastSpy();
 }, 60_000);
 afterEach(() => vi.restoreAllMocks());
 

@@ -6,7 +6,7 @@
    `services.terminal`. A pasta actual é o `cwd` daqui (U7j); o `run`/`termExec`/`promptHTML` consultam a porta
    desktop (U4h3) e, por fora dela, a do PairCode (`shareTerminal`); desde a U7p23 nenhum vai ao window. */
 
-import { esc } from "../core";
+import { esc, $ } from "../core";
 import { hlLine } from "./syntax";
 import { translator } from "../app/i18n";
 import { TERMINAL_MESSAGES } from "./terminal.messages";

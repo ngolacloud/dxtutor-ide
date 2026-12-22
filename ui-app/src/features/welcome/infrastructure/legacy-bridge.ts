@@ -9,11 +9,11 @@ import { openBoard as boardOpen } from "../../board";
 import { hoodCmd } from "../../codereview"; /* U7p25 */
 /* U7p19: a paleta vem por import (o `features/palette.ts` avalia antes desta feature) */
 import { palette as palOpen } from "../../palette";
+import { services } from "../../../app/services";
 
 interface PaletteItem { l: string; d?: string; run: () => void }
 interface Globals {
   DXR?: { open?: (path?: string) => Promise<void> | void; info?: { home?: string }; reopenFailed?: { path: string; error: string } | null };
-  PAIR?: { ui?: { open: () => void; tab: (t: "start" | "join") => void } };
 }
 const G = window as unknown as Globals;
 
@@ -32,6 +32,6 @@ export const textPrompt = (ph: string, initial = ""): Promise<string | null> =>
     const watch = setInterval(() => { const pal = document.getElementById("pal"); if (done) { clearInterval(watch); return; } if (!pal || !pal.classList.contains("show")) { clearInterval(watch); res(null); } }, 300);
   });
 
-export const pair = (tab: "start" | "join"): void => { const ui = G.PAIR?.ui; if (!ui) return; ui.open(); ui.tab(tab); };
+export const pair = (tab: "start" | "join"): void => { const ui = services.pair?.ui; if (!ui) return; ui.open(); ui.tab(tab); };
 export const openBoard = (): void => { boardOpen(); };
 export const hood = (): void => { hoodCmd(); };

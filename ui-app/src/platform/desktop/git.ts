@@ -26,6 +26,7 @@ const failureText = (e: unknown): string => {
 import { services } from "../../app/services";
 import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
 import { workspaceStore } from "../../app/store/workspace";
+import { $, toast } from "../../core";
 
 export function installGit(ctx: DesktopContext): void {
 const { R, gitc, enqueue, isReal, relOf, say } = ctx;

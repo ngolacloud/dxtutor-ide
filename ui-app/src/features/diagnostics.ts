@@ -14,7 +14,7 @@
 
 import { short } from "./workspace";
 import { openPath } from "./tabs";
-import { esc } from "../core";
+import { esc, $, toast } from "../core";
 import { registerActions, args } from "../app/actions";
 import { translator } from "../app/i18n";
 import { DIAGNOSTICS_MESSAGES } from "./diagnostics.messages";

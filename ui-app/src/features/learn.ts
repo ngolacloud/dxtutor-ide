@@ -12,7 +12,7 @@
    além de LS, já publicado pelo boot). ONB/LT_HOOD window-puros (reatribuídos/escritos por
    onclicks inline); LTS é const mutado em sítio; LT_SUB é local (só a feature o escreve). */
 
-import { $, esc, svg, mdFull } from "../core";
+import { $, esc, svg, mdFull, toast } from "../core";
 import { fenceHl, hlLine, hlLines } from "./syntax";
 import { VIEW, RP } from "../app/store/registry";
 import type { Tab } from "../app/store/editor";

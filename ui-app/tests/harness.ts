@@ -96,3 +96,16 @@ export function golden(el: Element): string {
   }
   return clone.innerHTML;
 }
+
+/** Os avisos que a app mostra: um espião chamado com cada texto escrito no `#toast` (o `toast` saiu do window na U7p27, e quem
+ *  o chama importa-o do `core`). Pede-se depois do `bootApp`, que faz o DOM de novo. */
+export function toastSpy() {
+  const spy = vi.fn<(m: string) => void>(), bar = document.getElementById("toast")!;
+  const text = Object.getOwnPropertyDescriptor(Node.prototype, "textContent")!;
+  Object.defineProperty(bar, "textContent", {
+    configurable: true,
+    get() { return text.get!.call(bar); },
+    set(m: string) { spy(m); text.set!.call(bar, m); },
+  });
+  return spy;
+}

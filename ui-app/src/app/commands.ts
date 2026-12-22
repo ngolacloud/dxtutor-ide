@@ -39,6 +39,7 @@ import { gfPrompt, pickBranch, openGraph, gfFinish } from "../features/scm";
 import { CMD, MENUS } from "./store/commands";
 import { editorStore } from "./store/editor";
 import { workspaceStore } from "./store/workspace";
+import { $, toast } from "../core";
 
 const tcm = translator(COMMANDS_MESSAGES);
 /* ADR-0011 C2d: os rótulos da barra de menus por chave (os iguais nas duas línguas ficam literais) */

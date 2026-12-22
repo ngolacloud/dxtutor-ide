@@ -25,7 +25,7 @@
    aqui dentro). `RUN`/`DECS` não tinham contrato ambiente em pair.ts — acrescentados; `BL`
    lê-se via `window.BL` como tasks.ts já fazia (sem novo ambiente). */
 
-import { esc, S, log } from "../core";
+import { esc, S, log, $, toast } from "../core";
 import { VIEW } from "../app/store/registry";
 import { registerActions } from "../app/actions";
 import { applyDrawnStyles } from "../app/drawn-styles";

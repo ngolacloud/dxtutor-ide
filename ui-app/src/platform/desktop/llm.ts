@@ -28,6 +28,7 @@ import { PROVIDER_MESSAGES } from "./provider-messages";
 import { allowedBy, providerOrder, routesHtml, sectionHtml } from "./gateway";
 import { save as saveConfig } from "../../app/store/config";
 import { editorStore } from "../../app/store/editor";
+import { $, toast } from "../../core";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(LLM_MESSAGES);
 const gtxt = translator(GATEWAY_MESSAGES);

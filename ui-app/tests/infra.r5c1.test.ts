@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs, gitState, store } from "./harness";
+import { bootApp, tabs, gitState, store, toastSpy } from "./harness";
 
 /* ADR-0006, R5c1: os ambientes vêm do cluster real. Cada ambiente é um contexto do kubeconfig +
  * um namespace; o estado de staging/production lê-se do cluster pela porta desktop
@@ -50,14 +50,14 @@ describe("no browser (sem cluster)", () => {
   });
 
   it("promover sem o local deployado pede o deploy primeiro", () => {
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     INF.promote("staging");
     expect(toast).toHaveBeenCalledWith("Deploy to Local first");
   });
 
   it("promover sem contexto escolhido para o ambiente pede para o escolher", () => {
     deployLocal();
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     INF.promote("staging");
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Escolhe o contexto e o namespace de Staging/));
   });
@@ -65,7 +65,7 @@ describe("no browser (sem cluster)", () => {
   it("promover diz que precisa da app desktop e não regista nada (sem diálogo de segredos)", () => {
     deployLocal();
     INF.ENVX.ctx.staging = "kind-staging";
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     INF.promote("staging");
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/precisa da app desktop/));
     expect(document.getElementById("dlg")?.classList.contains("show") ?? false).toBe(false);

@@ -92,7 +92,9 @@ facade_writes() {
 # U7p25 (2026-12-22): o estado do git, o `ENVS`, o `hoodCmd` e o `boot7` saíram, e as pontes deixaram de ter `publish` (46 → 35).
 # U7p26a (2026-12-23): a paleta, os menus, os registos de vistas, o `LS`, o desenho do Studio, o amostrador, o `use`/`connected`/`save` e o i18n saíram (35 → 21).
 # U7p26b (2026-12-23): os seis shims de estado saíram, e a língua (21 → 16).
-metric "globais publicadas no window (U3/U4/U7)" 16 0 \
+# U7p27 (2026-12-23): as bases do boot, os passos do arranque e a sessão PairCode saíram (16 → 1). Fica o `DXR`, da camada desktop
+# (o porquê está no ADR-0011, U7p27): o alvo passa a 1.
+metric "globais publicadas no window (U3/U4/U7)" 1 1 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)

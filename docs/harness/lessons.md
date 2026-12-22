@@ -455,3 +455,13 @@ noite, o passo `panel` deixou de acabar com o ecrã do Mac bloqueado, também na
 anterior antes de se culpar o código, em grupos pequenos e com tempo limite.
 
 **Verifica-se:** o relatório traz o passo novo da fatia; `readlink target` não aponta para uma pasta partilhada.
+
+## L34 — O WebKit continua a dar um nome que já saiu do `window`
+
+**Aconteceu:** em 2026-12-23, na U7p27, o `toast` saiu do `window` e os testes no jsdom confirmavam-no, mas na app real o
+`window.toast` continuava lá: um elemento com `id="toast"` é, no browser, uma propriedade do `window`.
+
+**Regra:** «já não está no `window`» prova-se com o tipo: um `Element` não conta. Um leitor antigo de um nome que é também um
+`id` não dá `undefined`; dá o elemento, e só falha quando se chama.
+
+**Verifica-se:** o passo `baseDoor` do auto-teste.

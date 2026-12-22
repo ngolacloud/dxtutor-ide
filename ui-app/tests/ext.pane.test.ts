@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 /* O painel das extensões, a barra lateral e os menus de topo nas duas línguas, e instalar por um id escrito na pesquisa. */
 let w: any;
@@ -7,7 +7,7 @@ let X: typeof import("../src/features/ext");
 const pane = () => document.querySelector("#pane-ext")!;
 const boot = async (locale: string) => {
   w = await bootApp();
-  w.LOCALE = locale;
+  store().layoutStore.locale = locale;
   X = await import("../src/features/ext");
 };
 beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); });
@@ -51,7 +51,7 @@ describe("a moldura", () => {
     (ACTS as any[]).splice(0, ACTS.length, { ic: "search", pane: "search", title: "Search (Ctrl+Shift+F)" }, { ic: "layers", pane: "sessions", title: "Sessions and worktrees" }, { ic: "cube", title: "Studio", run: () => {} });
     buildActivity();
     expect([...document.querySelectorAll<HTMLElement>("#activity .act")].map((a) => a.title)).toEqual(["Pesquisa (Ctrl+Shift+F)", "Sessões e worktrees", "Studio"]);
-    w.MENUS = [{ t: "File", items: [] }, { t: "Co-Dev", items: [] }, { t: "Help", items: [] }];
+    store().MENUS.splice(0, Infinity, ...[{ t: "File", items: [] }, { t: "Co-Dev", items: [] }, { t: "Help", items: [] }]);
     buildMenubar();
     expect([...document.querySelectorAll("#menubar .menu-top")].map((m) => m.textContent)).toEqual(["Ficheiro", "Co-Dev", "Ajuda"]);
   });

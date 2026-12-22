@@ -150,9 +150,6 @@ describe("caso de uso", () => {
   });
 });
 
-/* os ícones vêm do `svg` do núcleo, que na app nasce no arranque */
-(window as unknown as { svg: (n: string) => string }).svg = (n) => `<svg data-ic="${n}"></svg>`;
-
 describe("vista", () => {
   const extras = { run: null, runAvailable: true, devc: null, engine: { name: "docker", on: false }, deploys: [], now: 0, codev: true };
   const view = async (codev: boolean) => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, store } from "./harness";
+import { bootApp, store, toastSpy } from "./harness";
 
 /* ADR-0006, R5b: o dev container e o escalar/apagar no cluster deixam de ser simulados. No browser,
  * o «attach» só escreve o devcontainer.json (sem um DEVC inventado) e o scale/delete dizem que
@@ -26,7 +26,7 @@ afterEach(() => {
 describe("no browser", () => {
   it("attach escreve o devcontainer.json do projecto e não finge um contentor a correr", () => {
     delete store().workspaceStore.files[P_DC()];
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     INF.dcAttach();
     expect(store().workspaceStore.files[P_DC()]?.content).toMatch(/"name"/);
     expect(INF.devc() == null).toBe(true);
@@ -49,7 +49,7 @@ describe("no browser", () => {
   it("scale e delete dizem que precisam do kubectl real e não mexem no estado do cluster", () => {
     const k8s = { ctx: "kind-dx", ns: "dx", deps: [{ n: "api", ready: 1, want: 1 }] };
     INF.setK8s(k8s);
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     INF.k8sScale("api", 1);
     INF.k8sDown();
     expect(INF.k8s()).toBe(k8s);
@@ -75,7 +75,7 @@ describe("no desktop (porta)", () => {
 
   it("uma porta sem os métodos do R5b cai na versão de base", () => {
     desktopPorts.infra = { rtConnect: vi.fn(), k8sConnect: vi.fn(), dxDeploy: vi.fn() };
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     INF.k8sDown();
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Apagar do cluster/));
   });

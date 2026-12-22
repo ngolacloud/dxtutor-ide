@@ -3,7 +3,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { COMMANDS_MESSAGES } from "../src/app/commands-messages";
 import { LABELS_MESSAGES } from "../src/app/labels-messages";
 import { arrangeCommands, COMMAND_PT, labelPairs, paletteCommands, pushRecent, rankCommand, splitLabel } from "../src/features/palette.commands";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 /* A paleta de comandos: uma só língua, a procura nas duas, por relevância, com os usados há pouco no topo. */
 type Cmd = [string, string, () => unknown];
@@ -61,11 +61,11 @@ describe("comandos da paleta", () => {
 describe("na app", () => {
   let w: Window & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   beforeEach(async () => { w = (await bootApp()) as typeof w; localStorage.removeItem("dx2.cmdRecent"); });
-  afterEach(() => { w.LOCALE = "en"; });
+  afterEach(() => { store().layoutStore.locale = "en"; });
 
   it("nenhum comando registado fica em inglês com a interface em português", async () => {
     const { trText } = await import("../src/features/i18n");
-    const same = paletteCommands(w.CMD as Cmd[], false, (s) => trText(s, false), labelPairs(LABELS_MESSAGES, COMMANDS_MESSAGES)).filter((c) => /\b(the|and|with|your|open|new|run|show|close|review|create|start|stop|toggle|select|changes|from)\b/i.test(c.title) && !/[ãáàâéêíóôõúç]|\b(de|da|do|para|com|os|as|um|uma)\b/i.test(c.title));
+    const same = paletteCommands(store().CMD as Cmd[], false, (s) => trText(s, false), labelPairs(LABELS_MESSAGES, COMMANDS_MESSAGES)).filter((c) => /\b(the|and|with|your|open|new|run|show|close|review|create|start|stop|toggle|select|changes|from)\b/i.test(c.title) && !/[ãáàâéêíóôõúç]|\b(de|da|do|para|com|os|as|um|uma)\b/i.test(c.title));
     expect(same.map((c) => c.source)).toEqual([]);
     expect(Object.values(COMMAND_PT).every((t) => t.trim().length > 1)).toBe(true);
   });
@@ -73,7 +73,7 @@ describe("na app", () => {
   it("correr um comando põe-no no topo da próxima vez", async () => {
     const { palette, palRun, palDraw, PITEMS } = await import("../src/features/palette");
     const run = vi.fn();
-    w.CMD.push(["Teste: Comando de prova", "", run]);
+    store().CMD.push(["Teste: Comando de prova", "", run]);
     palette(">prova");
     expect(PITEMS).toBeDefined();
     palRun(0);
@@ -82,6 +82,6 @@ describe("na app", () => {
     const list = document.querySelector("#pal-list")!;
     expect(list.querySelector(".pi")!.textContent).toContain("Teste: Comando de prova");
     expect(list.querySelectorAll(".pal-sec")).toHaveLength(2);
-    w.CMD.pop();
+    store().CMD.pop();
   });
 });

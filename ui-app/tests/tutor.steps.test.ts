@@ -3,13 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
 import { plugin, rustCourse, serve } from "./learn-backend";
 
-const w = window as unknown as Parameters<typeof serve>[0] & { LOCALE: string };
+const w = window as unknown as Parameters<typeof serve>[0];
 let LM: typeof import("../src/features/learn");
 
 beforeEach(async () => {
   await bootApp();
   LM = await import("../src/features/learn");
-  w.LOCALE = "en";
+  (await import("../src/app/store/layout")).layoutStore.locale = "en";
   const b = serve(w, [rustCourse()], [plugin("rust", "Rust")]);
   LM.ltOnboard(1);
   await vi.waitFor(() => expect(b.calls.some(([c]) => c === "get_course")).toBe(true));
@@ -42,9 +42,9 @@ it("cada linha é estado, nome e pontos; o resto está na dica", async () => {
 });
 
 it("uma lição de leitura não oferece «Visualize»; um exercício oferece", async () => {
-  await import("../src/features/visualizer");
+  const { boot7 } = await import("../src/features/visualizer");
   if (!document.getElementById("menubar")) document.body.insertAdjacentHTML("beforeend", '<div id="menubar"></div>');
-  (window as unknown as { boot7: () => void }).boot7(); // o arranque que decora a vista com o «Visualize»
+  boot7(); // o arranque que decora a vista com o «Visualize»
   LM.LTS.lang = "rust";
   LM.LTS.levels = ["basic", "intermediate", "advanced"];
   const steps = LM.ltSeq(), lesson = steps.find((s) => s.lesson)!, code = steps.find((s) => s.kind === "challenge")!;

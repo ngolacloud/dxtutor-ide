@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden, tabs, store } from "./harness";
+import { bootApp, golden, tabs, store, toastSpy } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature `ext` / Open VSX) para
  * `ui-app/src/features/ext.ts`, via o harness que carrega a cadeia real de
@@ -94,7 +94,7 @@ describe("o pane real (ADR-0006, R6b)", () => {
   });
 
   it("no browser, Install diz que precisa da app desktop e não instala nada", async () => {
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     X.renderExtPane();
     click(document.querySelector('#pane-ext [data-action="ext-install"]')!);
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/needs the desktop app/)));

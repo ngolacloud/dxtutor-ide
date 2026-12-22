@@ -33,8 +33,11 @@ import type * as CodevIndex from "../features/codev/index";
 import type { DeployRecord } from "../features/deploy/domain/types";
 import type { BacklogCreated, BacklogCreateRequest } from "../features/project/domain/backlog";
 import type { RunCard } from "../features/panel/domain/run-card";
+import type { PairState } from "../pair";
 
 export interface Services {
+  /** a sessão PairCode e os comandos do painel dela (pair.ts, só na app desktop), lidos pela página de boas-vindas */
+  pair: PairState;
   /** o Learning Track (features/learn.ts), lido pelo pane do tutor, que avalia antes */
   learn: Pick<typeof Learn, "LTS" | "saveLT" | "LT_BADGE" | "course" | "ltUnits" | "ltDone" | "ltSeq" | "ltPts" | "stars" | "ltOnboard" | "ltOpen" | "wantsCompletion" | "completeOpen">;
   /** o harness do projecto (features/team.ts): o Co-Dev (o resíduo e a ponte) e as tarefas lêem-no (U7h) */

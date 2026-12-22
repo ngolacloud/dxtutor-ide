@@ -5,8 +5,7 @@
 
      • `S` — o modo e o limiar do agente, por acessores sobre o `agentStore` (os donos do estado são os `app/store`).
      • helpers puros (`esc`,`$`,`$$`) — implementados aqui, para as features os importarem.
-     • helpers acoplados ao monólito (`svg`,`show`,`log`,`toast`,`writeFile`,`rerender`)
-       — fachada tipada sobre `window` enquanto o corpo vive no monólito (shim transitório).
+     • helpers partilhados (`svg`,`show`,`log`,`toast`,`writeFile`,`rerender`), por import: nada disto está no window.
 
    Estratégia strangler-fig: o monólito continua a resolver tudo via `window`; as features
    novas consomem este core. À medida que cada corpo migra para cá, a fachada vira dono e
@@ -26,46 +25,6 @@ export interface ClCommit {
   author: string;
   date: string;
   refs: string[];
-}
-
-declare global {
-  interface Window {
-    /* helpers cujo corpo ainda vive no monólito (fachada tipada) */
-    svg: (name: string, cls?: string) => string;
-    toast: (m: string) => void;
-    /* feature `search`: sistema de ficheiros virtual + ícone/refresh (dono = monólito),
-       leaves migrados (resolvidos por nome livre: `onclick="replaceAll()"` e o comando
-       Todo Tree em v6.ts chamam `doSearch`) + delegação do pane. */
-    /* feature `debug`: os breakpoints (`BPS`, window-backed) e o pane (RP.debug →
-       window.renderDebugPane). A sessão simulada (`DBG`) e os lançadores saíram (ADR-0006, R1c2). */
-    /* feature `scm` (migrada de app.ts): Source Control + grafo/gitflow resumidos.
-       Dados/helpers donos do monólito, lidos por fachada; estado primitivo (BRANCH,
-       COMMIT_MSG) é window-backed (nomes livres do monólito aliasam estas props). */
-    /* feature `diff`: corpo do renderer da tab `diff` (VIEW.diff → window.renderDiffView). */
-    /* feature `changelog` (harvest da ui-next): vista «O que mudou e porquê» = timeline
-       git. A fonte de dados é window-resolved para a bridge poder trocar o simulado
-       (GIT.c/COMMITS, dono = scm.ts) pelo real (git_log/git_show) em desktop. O residual
-       (menu Help + paleta) delega o render por nome (VIEW.analysis → renderChangelogPage). */
-    /* feature `tasks` (migrada de v6.ts): pane «Tasks» (backlog/sprints) + vista de
-       detalhe da issue (VIEW.issue). O backlog (BL) e os estágios (STAGES) saíram do window na U7p18
-       (import do `features/board`, ou `services.board` para quem avalia antes dele); os agentes (AGENTS) são do
-       `services.team`; nfmt é do core (import). TK/STC/ownerName/openIssue/advice/costAvg/usd são da própria feature. */
-    /* feature `team` (motor do harness de projecto, migrado de v5.ts): `applyTemplate`
-       é reatribuído por inteiro por v6.ts (como dxRun/dxStop/setMode em app.ts), por
-       isso fica `window.applyTemplate=` directo em vez de `export`/`Object.assign`. */
-    /* feature `codereview` (migrada de v6.ts): Explain / Code review / Under the hood.
-       `renderCreviewView`/`renderHoodView` são donas destas duas tabs (VIEW.creview/
-       VIEW.hood ficam shim em v6.ts). As restantes peças (curFile/explainCmd/reviewCmd/
-       hoodCmd/reviewFindings) são publicadas por `Object.assign(window,…)` sem entrada
-       aqui — só o resíduo @ts-nocheck de v6.ts as chama por nome livre. As entradas
-       abaixo são fachadas que a feature CONSOME doutras features/do monólito (o `symbols` lê-se por
-       `services.explorer` desde a U7p12 e o `selText` por `services.editor` desde a U7p14): `composeServices` (stack.ts). */
-    /* feature `infra` (migrada de v5.ts base + v6.ts decoração): pane «Infra» (runtime
-       de contentores, dev container, Kubernetes, environments). Base v5 + decoração v6
-       dobradas num só render; a feature é agora dona dos dois motores (DEVC/K8S/STACK
-       continuam window-backed por causa de bridge.ts/stack.ts; ENVS/RTN/KCTX/k8sDocs e
-       ENVL/ENVX/envHealth/envState/openObserve nascem e vivem em features/infra.ts). */
-  }
 }
 
 /* ───── provedores de LLM (tipo partilhado; dono do dado = monólito) ───── */
@@ -176,10 +135,10 @@ export const hhmm = (): string => {
 export const hd = (t: string, acts?: string): string =>
   `<div class="side-hd"><span class="t">${t}</span><span class="acts">${acts || ""}</span></div>`;
 
-/* ───── helpers acoplados ao monólito (fachada tipada → window; migram depois) ───── */
+/* ───── helpers partilhados (o corpo de cada um está no seu dono, lido no acto) ───── */
 
-/** SVG de ícone (corpo em boot.ts; usa a biblioteca `P`). */
-export const svg = (name: string, cls?: string): string => window.svg(name, cls);
+/** SVG de ícone (a biblioteca está em `app/icons.ts`). */
+export { svg } from "./app/icons";
 
 /** Renderiza o separador `id` no editor. */
 export const show = (id: string): void => services.tabs!.show(id);
@@ -187,8 +146,15 @@ export const show = (id: string): void => services.tabs!.show(id);
 /** Linha de log no canal Output (corpo em features/shell.ts; lido no acto pelo registo — U7p20). */
 export const log = (src: string, msg: string): void => services.shell!.log(src, msg);
 
-/** Notificação efémera (toast). */
-export const toast = (m: string): void => window.toast(m);
+/** Notificação efémera, no `#toast`. Era do boot.ts, por `window.toast` (U7p27 do ADR-0011). */
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+export function toast(m: string): void {
+  const t = $("#toast")!;
+  t.textContent = m;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 1600);
+}
 
 /** Opções do diálogo modal: título e corpo em HTML, campo de texto opcional (`input` é o
  *  placeholder) com validação, rótulo do botão e bloqueio do OK. */

@@ -10,7 +10,7 @@
    resultado. Os comandos resolvem-se pelo window no acto. */
 
 import { isLetter } from "../app/keys";
-import { $ } from "../core";
+import { $, toast } from "../core";
 import { codevAsk } from "../app/codev-ask";
 import { closePal, palette } from "./palette";
 import { closeMenus } from "./menus";
@@ -86,18 +86,12 @@ export {};
    F1/Ctrl+Shift+P, F8, Ctrl+Shift+E/F/G/M/A/J (o J é a paleta de salto, features/jump), Ctrl+P/B/J/`/,/L/G/S e o Escape (fecha a paleta, os menus e as
    notificações). Listener de captura no document, registado a seguir ao de cima — entre este módulo e o app.ts
    nenhum outro regista teclado, por isso a ordem dos dois é a mesma; as teclas tratadas são disjuntas. Cada
-   acção lê a função publicada no acto (fachada `KW`), como o app.ts fazia por nome livre. Os `go(f)` com uma
-   referência (nextProblem, …) lêem-na ao premir, como o original (que resolvia o global ao premir).
-   U7p17 e U7p19: a navegação de painéis e a paleta saíram do `window` e entram por import (os atalhos avaliam DEPOIS
-   delas) — eram leitores desta fachada E da `G` lá em cima: um ficheiro pode ter duas, e o inventário tem de ver as
-   duas. */
-const KW = window as unknown as {
-  toast: (m: string) => void;
-};
+   acção lê-se por import. Os `go(f)` com uma
+   referência (nextProblem, …) lêem-na ao premir, como o original (que resolvia o global ao premir). */
 document.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey,go=(f: () => unknown)=>{e.preventDefault();f();};
   if(services.panel?.termOwnsKey(e))return;/* foco num terminal real (features/panel): a tecla é da shell */
   if(e.key==='Escape'){if($('#pal')!.classList.contains('show'))closePal();closeMenus();$('#notes')!.classList.remove('show');return;}
   if(e.key==='F1'||(c&&e.shiftKey&&k==='p'))go(()=>palette('>'));else if(e.key==='F8')go(nextProblem);
   else if(c&&e.shiftKey){if(k==='e')go(()=>goPane('explorer'));else if(k==='f')go(()=>{goPane('search');$('#s-q')!.focus();});else if(k==='g')go(()=>goPane('scm'));else if(k==='m')go(()=>setPanelTab('problems'));else if(k==='a'&&!inFileEditor(e))go(()=>goPane('codev'));else if(k==='j')go(()=>services.jump?.open());}
-  else if(c){if(k==='p')go(()=>palette(''));else if(k==='b')go(toggleSide);else if(k==='j')go(togglePanel);else if(k==='`'||e.code==='Backquote')go(()=>setPanelTab('terminal'));else if(k===',')go(openSettings);else if(k==='l')go(toggleChat);else if(k==='g')go(()=>palette(':'));else if(k==='s')go(()=>KW.toast(tlb('alreadySaved')));}
+  else if(c){if(k==='p')go(()=>palette(''));else if(k==='b')go(toggleSide);else if(k==='j')go(togglePanel);else if(k==='`'||e.code==='Backquote')go(()=>setPanelTab('terminal'));else if(k===',')go(openSettings);else if(k==='l')go(toggleChat);else if(k==='g')go(()=>palette(':'));else if(k==='s')go(()=>toast(tlb('alreadySaved')));}
 },true);

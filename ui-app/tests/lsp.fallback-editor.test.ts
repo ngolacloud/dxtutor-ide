@@ -3,7 +3,7 @@
 // palavras (a mesma lista e teclas, marcada como palavras; nunca misturada com as do servidor), o Toggle Block
 // Comment (Ctrl+Shift+A) e o Ctrl+/ com o comentário de bloco, e o «Format Document» que diz o que fez.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs, store } from "./harness";
+import { bootApp, tabs, store, toastSpy } from "./harness";
 import { bindCompletionHooks } from "../src/features/lsp/ui/completion-hooks";
 import { completionItems } from "../src/features/lsp/domain/completion";
 import { hlLine } from "../src/features/syntax";
@@ -96,7 +96,7 @@ describe("comentários de bloco", () => {
   });
 
   it("numa linguagem sem comentário de bloco (Python), diz que não há e não mexe no texto", () => {
-    const toast = vi.spyOn(w, "toast").mockImplementation(() => {});
+    const toast = toastSpy();
     const ta = open("src/calc.py", PY);
     ta.setSelectionRange(0, 3);
     key(ta, "A", { ctrlKey: true, shiftKey: true, code: "KeyA" });
@@ -116,7 +116,7 @@ describe("comentários de bloco", () => {
 
 describe("«Format Document» sem servidor (Shift+Alt+F)", () => {
   it("só arruma o que é seguro, no estilo do ficheiro, e o aviso diz o que fez", () => {
-    const toast = vi.spyOn(w, "toast").mockImplementation(() => {});
+    const toast = toastSpy();
     const ta = open("src/util.py", "def f():\n    a = 1   \n    b = 2\n\tc = 3");
     ta.focus();
     key(ta, "F", { shiftKey: true, altKey: true, code: "KeyF" });

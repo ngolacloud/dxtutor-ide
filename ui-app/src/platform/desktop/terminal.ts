@@ -11,6 +11,7 @@ import { desktopPorts } from "../../app/desktop";
 import type { DesktopContext } from "./context";
 import { scrollTerm, cwd, echoCmd, newInput, termRefreshPrompt } from "../../features/terminal";
 import { gitStore } from "../../app/store/git";
+import { $, toast } from "../../core";
 
 export function installTerminal(ctx: DesktopContext): void {
 const { R, shell, fsx, sh, stream, escH, ansi } = ctx;

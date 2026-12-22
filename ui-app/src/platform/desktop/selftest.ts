@@ -18,7 +18,7 @@ import { RP, VIEW } from "../../app/store/registry";
 import { projectClient } from "../tauri/project";
 import { auditClient } from "../tauri/audit";
 import { services } from "../../app/services";
-import { log } from "../../core";
+import { log, toast } from "../../core";
 import { gitClient } from "../tauri/git";
 import { gitExtras } from "../../features/scm/extras";
 import { git as projectGit, dialog as projectDialog } from "../../features/project/infrastructure/legacy-bridge";
@@ -81,6 +81,7 @@ import { MENUS, CMD, setCommand } from "../../app/store/commands";
 import { loadCfg, save as saveConfig } from "../../app/store/config";
 import { workspaceStore } from "../../app/store/workspace";
 import { layoutStore } from "../../app/store/layout";
+import { pair as openPair } from "../../features/welcome/infrastructure/legacy-bridge";
 
 /* r23 F2: the cache of the brief's acceptance test, with its bug (eviction takes the newest end) */
 const LRU_SRC = `use std::collections::{HashMap, VecDeque};
@@ -1409,6 +1410,23 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (tab0) services.tabs!.show(tab0);
       const out = { noGlobals: !left.length, tab, text, pane, locale: currentLocale() === layoutStore.locale };
       if (Object.values(out).some(v => !v)) throw new Error("shims door: " + JSON.stringify({ ...out, left, key, pane0 }));
+      return out;
+    });
+    // ADR-0011 U7p27: the closure — the base helpers, the boot steps and the PairCode session off the window. A notice still
+    // shows, an icon still draws, and the welcome page's «Join a PairCode Session…» still opens the panel
+    await step("baseDoor", async () => {
+      const W = window as unknown as Record<string, unknown>;
+      const left = ["$", "$$", "P", "svg", "toast", "boot", "boot3", "boot4", "boot5", "boot6", "PAIR"].filter(n => W[n] !== undefined && !(W[n] instanceof Element)); // o WebKit dá `window.toast`: é o `#toast` do DOM
+      const bar = document.getElementById("toast")!;
+      toast("selftest: base door");
+      const notice = bar.textContent === "selftest: base door" && bar.classList.contains("show");
+      const icons = [...document.querySelectorAll("#activity .act svg.ico")].every(i => i.childElementCount > 0) && !!document.querySelector("#activity .act svg.ico");
+      openPair("join");
+      const modal = document.getElementById("pair-modal");
+      const pair = !!modal?.classList.contains("on") && !!document.getElementById("pair-in");
+      services.pair?.ui?.close();
+      const out = { noGlobals: !left.length, desktop: window.DXR === R, notice, icons, pair, pairClosed: !modal?.classList.contains("on") };
+      if (Object.values(out).some(v => !v)) throw new Error("base door: " + JSON.stringify({ ...out, left }));
       return out;
     });
     await step("terminalUI", async () => { await realTerm("echo ui-line"); await new Promise(r => setTimeout(r, 300)); return [...document.querySelectorAll("#term .line")].some(d => d.textContent === "ui-line"); });
@@ -4484,14 +4502,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   /* Uma linguagem no editor real: ficheiros com um erro de tipo, um símbolo para o hover e
      uma chamada cuja definição está noutro ficheiro (Java) ou mais acima (Kotlin). */
   async function lspProbe(lang: "java" | "kotlin"): Promise<unknown> {
-    const W = window as unknown as {
-      diagnostics: () => { p: string; line: number; sev: string; msg: string }[];
-      toast: (m: string) => void;
-    };
     // os avisos da feature (rename aplicado, «still indexing», erros) entram no relatório
-    const toasts: string[] = [], realToast = W.toast;
-    W.toast = (m: string) => { toasts.push(m); realToast(m); };
-    try { return await probe(); } finally { W.toast = realToast; }
+    const toasts: string[] = [], bar = document.getElementById("toast")!;
+    const watch = new MutationObserver(() => { toasts.push(bar.textContent ?? ""); });
+    watch.observe(bar, { childList: true, characterData: true, subtree: true });
+    try { return await probe(); } finally { watch.disconnect(); }
     async function probe(): Promise<unknown> {
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
     const until = async <T>(f: () => T | null | undefined | false, ms: number, every = 250): Promise<T | null> => {

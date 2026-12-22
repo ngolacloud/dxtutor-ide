@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden, gitState } from "./harness";
+import { bootApp, golden, gitState, toastSpy } from "./harness";
 
 /* ADR-0006, R1d — sem git simulado. O harness liga o espelho com o histórico da fixture
  * (tests/fixtures/sample-history.ts, `REPO = true`); aqui desliga-se para provar o que a
@@ -60,7 +60,7 @@ describe("sem repositório git", () => {
 
   it("commit/checkout/merge/gitflow recusam com aviso e não inventam commits nem ramos", () => {
     noRepo();
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     expect(SCMM.commitGit("feat: x")).toBe(null);
     expect(SCMM.commit("feat: x")).toBe(null);
     expect(SCMM.checkout("develop")).toBe(false);

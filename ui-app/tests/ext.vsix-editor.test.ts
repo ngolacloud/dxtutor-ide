@@ -3,7 +3,7 @@
 // nome na barra de estado, o realce da gramática, o Ctrl+/ com o `#` do language-configuration; a página da extensão diz
 // o que ela acrescenta (e que não há servidor); desinstalar tira tudo. E o VSIX do Go mostra o gopls para o go.mod.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs, store } from "./harness";
+import { bootApp, tabs, store, toastSpy } from "./harness";
 import { vsixZip, type VsixId } from "./fixtures/vsix";
 
 let w: any;
@@ -22,7 +22,7 @@ afterEach(() => {
 
 async function installVsix(id: VsixId): Promise<void> {
   DP.ext = { loadJSZip: async () => ({ loadAsync: async () => vsixZip(id) }) };
-  vi.spyOn(w, "toast").mockImplementation(() => {});
+  toastSpy();
   await X.loadVsix(new Uint8Array());
 }
 

@@ -26,6 +26,7 @@ import { card } from "../../features/codev";
 import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
 import { CMD, MENUS } from "../../app/store/commands";
 import { LS } from "../../app/store/storage";
+import { $, toast } from "../../core";
 import { translator } from "../../app/i18n";
 import { SHELL_MESSAGES } from "../../features/shell.messages";
 

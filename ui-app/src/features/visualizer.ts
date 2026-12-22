@@ -60,11 +60,6 @@ interface VzOverlay {
   res: VzRunResult | null; err: VizError | null; notes: Record<number, VzNote[]>;
   pending?: { i: number; q: VzQuestion } | null; score?: { ok: number; n: number };
 }
-declare global {
-  const P: Record<string, string>;
-}
-
-P.film='<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M5 2.5v11M11 2.5v11M2 5.5h3M2 8h3M2 10.5h3M11 5.5h3M11 8h3M11 10.5h3"/>';
 
 /* ───── motor (lexer/parser/hints/interpretador/narração/exemplos) extraído para
    `visualizer/domain/` (ADR-0002, Fase 2): PURO, importado acima e re-publicado no

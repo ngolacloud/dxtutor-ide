@@ -61,8 +61,9 @@ async function host(page: Page): Promise<void> {
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
   await waitForFile(page, "src/main.rs");
-  await page.evaluate(() => (window as unknown as { PAIR: { ui: { start(): void } } }).PAIR.ui.start());
-  await page.waitForFunction(() => (window as unknown as { PAIR: { state: string } }).PAIR.state === "connected");
+  await page.keyboard.press("Control+Alt+p");
+  await page.locator('#pair-pm [data-action="pair:start"]').click();
+  await expect(page.locator("#st-pair")).toContainText("Ana");
   await page.keyboard.press("Escape");
 }
 

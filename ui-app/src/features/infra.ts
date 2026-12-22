@@ -347,7 +347,7 @@ const ACTIONS: ActionTable = {
   "k8s-scale": { on: "click", run: e => { const [n, d] = e.on.split("|"); k8sScalePublished(n, +d); } },
   "k8s-down": { on: "click", run: () => k8sDownPublished() },
   /* ADR-0006, R6c: no desktop abre um terminal com `ssh <host>` (features/remote.ts); no browser diz que não há como */
-  "ssh-open": { on: "click", run: e => { if (!openSsh(e.on)) window.toast("SSH terminals need the desktop app"); } },
+  "ssh-open": { on: "click", run: e => { if (!openSsh(e.on)) toast("SSH terminals need the desktop app"); } },
   "ssh-del": { on: "click", run: e => { ENVS.ssh.splice(+e.on, 1); saveEnv(); infraDraw(); } },
   "ssh-add": { on: "change", run: e => { if (e.value.trim()) { ENVS.ssh.push(e.value.trim()); saveEnv(); infraDraw(); } } },
   "env-chip": { on: "click", run: e => { ENVX.cur = e.on; saveEnvx(); infraDraw(); void refreshEnvs(); } },

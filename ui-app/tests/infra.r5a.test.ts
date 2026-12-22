@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, store } from "./harness";
+import { bootApp, store, toastSpy } from "./harness";
 
 /* ADR-0006, R5a: fora da app desktop, a Infra não finge ligar o runtime/cluster, correr a stack
  * nem fazer deploy; os erros reais (falta o compose, faltam Dockerfiles, falta deploy/k8s) ficam. */
@@ -18,7 +18,7 @@ beforeEach(async () => {
 
 describe("no browser", () => {
   it("ligar o cluster diz que precisa da app desktop e não liga", () => {
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     INF.k8sConnect();
     expect(INF.ENVS.k8sOn).toBe(false);
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/needs the desktop app/));

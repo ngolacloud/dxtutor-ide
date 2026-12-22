@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden, gitState, store } from "./harness";
+import { bootApp, golden, gitState, store, toastSpy } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature Infra) para
  * `ui-app/src/features/infra.ts`, via o harness que carrega a cadeia real de
@@ -231,7 +231,7 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
   /* ADR-0006, R5a: no browser não há runtime a que ligar — o clique diz que precisa da app desktop
      (era um interruptor «simulated»); uma ligação presa de uma sessão antiga desliga-se */
   it("rt-connect: no browser não finge a ligação; uma ligação presa desliga-se", () => {
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     INF.renderInfraPane();
     expect(INF.ENVS.rtOn).toBe(false);
     click(q('[data-action="rt-connect"]'));

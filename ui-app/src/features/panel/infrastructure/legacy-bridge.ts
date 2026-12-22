@@ -19,6 +19,7 @@ import { setDrawStackOverride, stackState, dxRun, dxStop } from "../../stack";
 import { agSend } from "../../codev";
 import { setPanelTab as shellSetPanelTab, togglePanel as shellTogglePanel } from "../../shell";
 import { workspaceStore } from "../../../app/store/workspace";
+import { pairState } from "../../../app/pair-state";
 
 export { esc, svg, toast };
 
@@ -144,7 +145,7 @@ export const runShowLog = (service: string | null, level: "error" | "warn" | nul
 export const runStart = (): void => { void services.runner?.run(); };
 export const runStop = (): void => { void services.runner?.stop(); };
 
-export const pairLive = (): boolean => (G.PAIR as { state?: string } | undefined)?.state === "connected";
+export const pairLive = (): boolean => pairState.view() !== null;
 
 /* ───── publicação ───── */
 

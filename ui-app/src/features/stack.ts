@@ -8,7 +8,7 @@
    (`stackState()`/`setStackState`) são exports; o painel real instala o seu desenho dos serviços por
    `setDrawStackOverride`, e o desktop entra pela porta `desktopPorts.stack` (U4h4). */
 
-import { esc } from "../core";
+import { esc, $, toast } from "../core";
 import { desktopPorts } from "../app/desktop";
 import { registerActions } from "../app/actions";
 import { translator } from "../app/i18n";

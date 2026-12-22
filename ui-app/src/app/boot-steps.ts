@@ -42,6 +42,7 @@ import { runProject, runOrDebug, stopRunOrDebug } from "./run-keys";
 import { designStore } from "./store/design";
 import { RP } from "./store/registry";
 import { MENUS } from "./store/commands";
+import { $, svg, toast, $$ } from "../core";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(BOOT_MESSAGES);
 const tmn = translator(MENUS_MESSAGES);
@@ -107,4 +108,4 @@ function boot6(){ACTS.length=0;ACTS.push({ic:'explorer',pane:'explorer',title:'E
    ['View: Tasks','Ctrl+Shift+T',()=>goPane('tasks')],[tlb('viewRunAndDebug'),'Ctrl+Shift+D',()=>goPane('debug')],[tlb('viewExtensions'),'Ctrl+Shift+X',()=>goPane('ext')],['Extensions: Install from VSIX…','',()=>{goPane('ext');$('#vsix-in')!.click();}],['Environments: Open','',openEnvs],['Environments: Promote Local → Staging','',()=>promote('staging')],['Environments: Promote Staging → Production','',()=>promote('production')],['Studio: Compare design with Local','',()=>{setDrift('local');openStudio();}],['Project: System architecture','',openArch],['Co-Dev: Run, checkpoints and permissions','',openCodevRun],['Project: Board','',()=>openProject('board')],['Project: Backlog','',()=>openProject('backlog')],['Project: Reports','',()=>openProject('reports')]);
   CMD.forEach(c=>{if(c[0]===tlb('projectRunWholeStack'))c[1]='Ctrl+F5';});services.ext?.cmds();refresh(false,true);show(editorStore.currentTabId);badges();}
 
-Object.assign(window, { boot, boot3, boot4, boot5, boot6 });
+export { boot, boot3, boot4, boot5, boot6 };

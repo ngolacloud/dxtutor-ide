@@ -7,16 +7,15 @@
 
    Fase 2 da componentização: este é o primeiro módulo TypeScript do ui-app, servido como
    <script type="module"> no FIM da cadeia boot.js → app.js (clássicos) → bridge.ts (módulo).
-   O contrato com os scripts clássicos mantém-se o do pair.js: lê as globais lexicais (FS, ROOT, BRANCH, CWD,
-   OPEN, cur, VIEW, MENUS, CMD, $, tabOf); o terminal decora-se pela porta
-   `shareTerminal` (ADR-0011, U7p23), não pelo window. As declarações em `declare global` abaixo são esse contrato, tipado. */
+   O resto da app lê-se por import (os stores, os separadores, o editor) e o terminal decora-se pela porta
+   `shareTerminal` (ADR-0011, U7p23); do window só vêm o Tauri, o `DXR` e, nos testes, o `__PAIRSIM__`. */
 import { isLetter } from "./app/keys";
 import { refresh, writeFile } from "./features/workspace";
 import type { Invoker } from "./platform/tauri/core";
 import { pairClient } from "./platform/tauri/pair";
 import { shellClient } from "./platform/tauri/shell";
 import { appClient } from "./platform/tauri/app";
-import { log } from "./core"; /* U7p20: sem o import, o try/catch do `say` engolia o ReferenceError */
+import { log, $, toast } from "./core"; /* U7p20: sem o import, o try/catch do `say` engolia o ReferenceError */
 import { bus } from "./app/bus";
 import { registerActions } from "./app/actions";
 import { tabMarks } from "./app/tab-marks";
@@ -31,6 +30,7 @@ import { VIEW } from "./app/store/registry";
 import { setPanelTab, toggleSide } from "./features/shell";
 import { gitStore } from "./app/store/git";
 import { CMD, MENUS } from "./app/store/commands";
+import { services } from "./app/services";
 
 export {};
 
@@ -62,7 +62,7 @@ interface PairUi {
   request(): void; give(): void; take(): void; answer(ok: boolean): void; min(): void;
 }
 
-interface PairState {
+export interface PairState {
   role: Role | null;
   state: "idle" | "waiting" | "joining" | "connected";
   token: string | null;
@@ -112,15 +112,9 @@ interface PairState {
 }
 
 declare global {
-  // Globais lexicais (let/const top-level em boot.js/app.js): visíveis por nome, não no window.
-  const $: (s: string) => HTMLElement | null;
-  // Helpers do monólito (app.ts) publicados no window, usados por nome livre pelas features-folha.
   // __seen/__miss são instrumentação opcional de tradução (podem não existir).
   var __seen: Set<string> | undefined;
   var __miss: Set<string> | undefined;
-  // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
-  var toast: (m: string) => void;
-  var PAIR: PairState;
   var __TAURI__: TauriFull | undefined;
   var __PAIRSIM__: PairSim | undefined;
   var DXR: Dxr | undefined;
@@ -142,7 +136,7 @@ const P: PairState = {
   role: null, state: "idle", token: null, peer: null, peerName: "", driver: "host", follow: true, sent: {}, backup: null,
   rtc: null, local: null, callReady: null, cands: [], mic: true, cam: true, mediaErr: null, lastView: "", pendingReq: false, min: false, log: [],
 };
-window.PAIR = P;
+services.pair = P; // a página de boas-vindas abre o painel por aqui (avalia antes deste módulo)
 const myName = () => R.user || "me";
 const other = (r: Role): Role => (r === "host" ? "guest" : "host");
 const amDriver = () => !!P.role && P.driver === P.role;
@@ -975,8 +969,8 @@ P.ui = {
   min: () => { P.min = !P.min; drawDock(); },
 };
 
-/* os botões do painel, da doca e da barra de estado chamam `PAIR.ui` no acto (eram `onclick="PAIR.ui.f()"` — ADR-0004, U5b) */
-const ui = (): PairUi => window.PAIR.ui!;
+/* os botões do painel, da doca e da barra de estado chamam o `ui` no acto (ADR-0004, U5b) */
+const ui = (): PairUi => P.ui!;
 registerActions({
   "pair:close": { click: (c) => { if (c.ev.target === c.el) ui().close(); } },
   ...Object.fromEntries((["copy", "end", "start", "join", "min", "mic", "cam", "follow", "give", "request", "take", "open"] as const)

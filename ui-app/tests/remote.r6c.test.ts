@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, store } from "./harness";
+import { bootApp, store, toastSpy } from "./harness";
 import { parseSshConfig, sshTarget } from "../src/features/remote-config";
 
 /* ADR-0006, R6c: o Remote Explorer deixa os hosts fixos («delonix», kaeso-preprod,
@@ -112,7 +112,7 @@ describe("Remote Explorer", () => {
     INF.ENVS.ssh = ["dev@edge-01"];
     if (!document.getElementById("pane-infra")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-infra"></div>'); // nasce no boot5, fora do harness
     INF.renderInfraPane();
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     const rowEl = () => document.querySelector('#pane-infra [data-action="ssh-open"]') as HTMLElement | null;
     expect(rowEl()).toBeTruthy();
     rowEl()!.click();
