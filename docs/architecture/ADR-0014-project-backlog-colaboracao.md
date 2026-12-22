@@ -35,7 +35,8 @@ AUDIT-harness-2, e a validação do PairCode em duas máquinas.
 | P4b | Q3 fase 5: o quadro Tasks lê e escreve no Project (as issues já lá estão); os dados do `tasks.sqlite3` copiam-se uma vez, conferem-se, e o ficheiro antigo fica no disco sem ser lido; saem o `board_load`/`board_save` e a linha deles na `IPC-MATRIX.md`. Parte-se em fatias: ler, escrever, migrar e tirar | por fazer |
 | P5 | Q7: exportar e importar o Project em `.dxtutor/board.json`, ida e volta sem perdas | por fazer |
 | P6 | Comentários do Co-Dev ancorados às linhas do diff de um PR | por fazer |
-| P7 | `ltAsk`/`agentStory` e os limites I8 | por fazer |
+| P7a | `ltAsk`: «Perguntar ao Tutor» responde com o modelo em uso, de qualquer fornecedor (só o Claude respondia; com outro via-se a introdução do passo), pelo `codev.ask`, com o enunciado, o código e a avaliação falhada | em PR (2026-12-23): testes do domínio e da cadeia real (`learn.tutor.test.ts`); falta vê-lo na app com um curso instalado e um modelo |
+| P7b | `agentStory` (com a P4b: o quadro antigo é quem o chama) e os limites I8 (o que um `bash` escreve e não volta pelo editor) | por fazer |
 | P8 | Validação do PairCode em duas máquinas | por fazer (**dono**) |
 
 ## Critério de pronto

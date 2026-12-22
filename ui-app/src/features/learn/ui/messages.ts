@@ -20,7 +20,6 @@ export const LEARN_MESSAGES = {
     theBrowserCannotCompile: "). The browser cannot compile, so this prototype only checks that you replaced the starter with a real implementation.",
     askTheTutor: "Ask the Tutor",
     theTutorExplainsAnd: "The Tutor explains and hints; you write the final code.",
-    withClaudeLiveThe: "With Claude live, the Tutor answers questions about your own code instead of showing the step's background.",
   },
   ptAO: {
     whatDoYouWant: "O que queres aprender?",
@@ -39,6 +38,5 @@ export const LEARN_MESSAGES = {
     theBrowserCannotCompile: "). O browser não compila, por isso este protótipo só verifica que substituíste o ponto de partida por uma implementação real.",
     askTheTutor: "Perguntar ao Tutor",
     theTutorExplainsAnd: "O Tutor explica e dá pistas; o código final escreves tu.",
-    withClaudeLiveThe: "Com o Claude ao vivo, o Tutor responde a perguntas sobre o teu código em vez de mostrar o contexto do passo.",
   },
 } satisfies Messages<string>;

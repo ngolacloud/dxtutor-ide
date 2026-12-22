@@ -245,6 +245,19 @@ export const LEARN_NOTES: FeatureNotes = {
       covers: ["lb-hint"],
     },
     {
+      title: "Perguntar ao Tutor",
+      where: ["Learning Track › qualquer passo › «Perguntar ao Tutor», no fundo do painel"],
+      what: "O Tutor dá-te uma pista ou uma pergunta sobre o passo aberto, a partir do que já escreveste. Responde o modelo que estiver em uso no Co-Dev, de qualquer fornecedor. Só explica: não escreve no teu editor, e os pontos do passo não mudam.",
+      howTo: ["Carrega em «Perguntar ao Tutor».", "Lê a resposta na conversa do Co-Dev; se quiseres saber mais, escreve a pergunta seguinte ali mesmo."],
+      flow: [
+        "Vão no pedido o enunciado do passo, o teu código (num projecto, os ficheiros do passo) e, se a última avaliação falhou, o que ela disse. A solução e os testes ocultos nunca vão: a página não os tem.",
+        "O pedido segue pelo `codevAsk` com a intenção `explain`, sem ferramentas; a pergunta e a resposta ficam na conversa.",
+      ],
+      tips: ["Depois de um «Submit» que não passou, pergunta logo: o Tutor lê o que falhou."],
+      limits: ["Precisa de um fornecedor com chave, ou do Ollama; se o modelo não responder, o cartão diz porquê.", "Um passo muito grande vai cortado (12 000 caracteres de código, 4000 da avaliação)."],
+      covers: ["learn:ask"],
+    },
+    {
       title: "Completar o exercício com o Co-Dev (sem pontos)",
       where: ["Learning Track › um desafio por passar › «✦ Completar com o Co-Dev»", "o chat, com o exercício aberto: «completa o exercício», «delega ao Co-Dev escrever o código no editor», «implementa a função»"],
       what: "O Co-Dev escreve o que falta no editor do exercício, bloco a bloco, para aceitares ou rejeitares; depois carregas em «Submit» como sempre. Se os testes ocultos passarem com blocos do Co-Dev, avanças para o passo seguinte, mas o passo vale 0 pontos. «Tentar sozinho» volta ao código inicial e passar sem ajuda dá os pontos.",
