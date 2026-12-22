@@ -35,6 +35,8 @@ import { AGENT_TASKS_MESSAGES } from "../src/platform/desktop/agent-tasks.messag
 import { LLM_MESSAGES } from "../src/platform/desktop/llm.messages";
 import { PROJECT_VIEW_MESSAGES } from "../src/features/project/ui/view-messages";
 import { CODEV_SETTINGS_MESSAGES } from "../src/features/codev/ui/settings-messages";
+import { CODEV_COMPOSER_MESSAGES } from "../src/features/codev/ui/composer-messages";
+import { CODEV_CHAT_VIEW_MESSAGES } from "../src/features/codev/ui/chat-view-messages";
 import { MENUS_MESSAGES } from "../src/app/menus-messages";
 import { LABELS_MESSAGES } from "../src/app/labels-messages";
 
@@ -55,7 +57,7 @@ const pruned = (m: Map<string, string>, s: string) => {
 const toEn = (s: string) => I18.trText(s, true) ?? pruned(PRUNED_PT2EN, s) ?? s;
 const toPt = (s: string) => I18.trText(s, false) ?? pruned(PRUNED_EN2PT, s) ?? s;
 /* parâmetros de exemplo para as entradas com {nome} */
-const SAMPLE: Record<string, Record<string, string>> = { projectRunSprint: { n: "1" }, ready: { n: "3" }, commit: { staged: " (staged)", branch: "develop" }, calls: { n: "3", k: "1.2" } };
+const SAMPLE: Record<string, Record<string, string>> = { projectRunSprint: { n: "1" }, ready: { n: "3" }, commit: { staged: " (staged)", branch: "develop" }, calls: { n: "3", k: "1.2" }, agentOne: { n: "1" }, agentMany: { n: "2" }, queued: { n: "2" } };
 /* os catálogos de texto MIGRADO (valores tirados do motor) — cada entrada tem de ser um par do motor */
 const CATALOGS: Record<string, Messages<string>> = {
   scm: SCM_MESSAGES,
@@ -88,6 +90,8 @@ const CATALOGS: Record<string, Messages<string>> = {
   llm: LLM_MESSAGES,
   project_view: PROJECT_VIEW_MESSAGES,
   codev_settings: CODEV_SETTINGS_MESSAGES,
+  codev_composer: CODEV_COMPOSER_MESSAGES,
+  codev_chat_view: CODEV_CHAT_VIEW_MESSAGES,
   menus: MENUS_MESSAGES,
   labels: LABELS_MESSAGES,
 };

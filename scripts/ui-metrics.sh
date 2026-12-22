@@ -112,8 +112,11 @@ metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
 # outros 29 ficam porque o mesmo texto ainda aparece noutro código (o boot, o index.html, outras features).
 # ADR-0011 C2e: a paleta e o arranque passaram ao catálogo LABELS_MESSAGES; 81 pares saem do motor (570 → 489), incluindo os
 # da barra de menus que só estes dois ficheiros ainda usavam.
-metric "pares de texto do motor de tradução (U6)" 489 0 \
-  "$(( $(grep -o '"\], \["' "$SRC/features/i18n.ts" | count) + 1 ))"
+# ADR-0011 C2f: a medida só via os pares separados por «], [» na mesma linha; os 131 dos PAIRS.push (um por linha) não
+# contavam, por isso os 489 da C2e eram 620. O Co-Dev passou aos catálogos CODEV_COMPOSER_MESSAGES e CODEV_CHAT_VIEW_MESSAGES
+# e 86 pares saem do motor (620 → 534).
+metric "pares de texto do motor de tradução (U6)" 534 0 \
+  "$(grep -oE '\["([^"\\]|\\.)*", ?"([^"\\]|\\.)*"\]' "$SRC/features/i18n.ts" | count)"
 metric "invoke cru inv(\"…\") fora de platform/ (U2)" 0 0 \
   "$(grep -rhoE '\binv\("' "$SRC" --include=*.ts --exclude-dir=platform | count)"
 

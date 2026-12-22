@@ -11,7 +11,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 | 0 | L3 → L4 | [0020](ADR-0020-codev-conduz-o-f5.md) | O Co-Dev conduz o F5: «investiga daqui», hover e `setVariable` (pedido do dono, 2026-12-22, passa à frente) | a linha do ADR |
 | 1 | U7p23 → U7p27 | [0011](ADR-0011-fecho-da-ui-limpa.md) | As outras globais, dono a dono (65 hoje) | `bash scripts/ui-metrics.sh` dá mais de 0 globais |
 | 2 | B6b, B6c | [0012](ADR-0012-backend-limpo.md) | Os `style="…"` das vistas SEM golden (291 no total hoje) | a métrica B6 do `ui-metrics.sh` |
-| 3 | C2f → C2h | 0011 | Os textos por chave, módulo a módulo (489 pares hoje) | a métrica U6 do `ui-metrics.sh` |
+| 3 | C2g → C2h | 0011 | Os textos por chave, módulo a módulo (534 pares hoje) | a métrica U6 do `ui-metrics.sh` |
 | 4 | P4b | [0014](ADR-0014-project-backlog-colaboracao.md) | O quadro Tasks passa a vista sobre o Project e sai o `tasks.sqlite3` | `grep -n board_load src-tauri/src/lib.rs` responde |
 | 5 | B5a, B5c | 0012 | Partir o `lsp.rs` (3361 linhas) e o `codev_review.rs` (1848) | `wc -l` acima de 1500 |
 | 6 | B5b | 0012 | Partir o `board.rs` (2369), depois da P4b, que lhe tira código | idem |

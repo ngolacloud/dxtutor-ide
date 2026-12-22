@@ -103,7 +103,7 @@ describe("as barras", () => {
     const gate = document.querySelector(".hk-gate")!;
     expect(gate.classList.contains("hk-violation")).toBe(true);
     expect(gate.querySelector(".hk-rules")!.textContent).toBe("breaks the rules: biblioteca proibida: moment");
-    const accept = [...gate.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Aceitar todas")!;
+    const accept = [...gate.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Accept all")!;
     expect(accept.disabled).toBe(true);
     [...gate.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Override (ADR)…")!.click();
     expect(calls).toEqual(["override"]);

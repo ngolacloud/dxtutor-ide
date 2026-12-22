@@ -363,6 +363,11 @@ Help): quem chamar `buildMenus` para inspeccionar tem de guardar o `MENUS` de an
 o que um comando faz chama a função; quem tem mesmo de o encontrar compara com `tlb("chave")`. O passo `paletteTexts`
 do auto-teste prova que todos chegam à paleta e que se encontram pelo texto que se vê.
 
+**O compositor do Co-Dev (C2f):** o `domain/composer.ts` só tem identificadores; o texto de uma acção do «/» é o
+`act_<id>` do `codev/ui/composer-messages.ts`, o de um modo o `mode_<id>`, o de um modelo o `model_<desc>` (`composerText`).
+Uma acção nova no `SLASH_ACTIONS` só compila com o seu `act_<id>`. **Um módulo que desenha ao avaliar** (o `codev.ts` monta
+o compositor assim) importa o `features/i18n` primeiro: é ele que lê a língua guardada. Passo `composerTexts`.
+
 Um rótulo que ainda aparece noutro código (o `boot.ts`, o `index.html`, outra feature) mantém o par no motor de
 tradução: o catálogo resolve a barra, o motor continua a servir o outro sítio. Por isso a métrica dos pares desce
 menos do que o número de chaves.
