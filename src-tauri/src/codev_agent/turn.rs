@@ -134,6 +134,28 @@ pub fn send_with_images(
                 None => {}
             }
         }
+        // toolset 26: an issue the person accepted in this conversation (`ide project.next`/`project.start`) stays
+        // its work across their requests — its criteria (cleared above) come back, so finish_issue can end it. Not
+        // once it left the work (Review or later)
+        if o.as_ref().and_then(|o| o.issue.as_ref()).is_none() {
+            let accepted = match &*s.bound.lock().unwrap() {
+                Some(crate::ide_tool::WorkBinding::Issue { key, .. }) => Some(key.clone()),
+                _ => None,
+            };
+            if let Some(k) = accepted {
+                let open = project_of(&s)
+                    .and_then(|p| {
+                        p.issues
+                            .iter()
+                            .find(|i| i.key == k)
+                            .map(|i| i.state.clone())
+                    })
+                    .is_some_and(|st| matches!(st.as_str(), "todo" | "progress"));
+                if open {
+                    adopt_issue(&s, &k);
+                }
+            }
+        }
         // RF-T03: the budget of the issue (or its sprint) this request may spend
         let budget = o
             .as_ref()
