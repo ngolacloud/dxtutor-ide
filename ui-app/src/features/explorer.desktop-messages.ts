@@ -3,6 +3,16 @@
 import type { Messages } from "../app/i18n";
 
 export const EXPLORER_DESKTOP_MESSAGES = {
-  en: { noFolder: "No folder open.", emptyFolder: "empty folder", readingSymbols: "Reading the symbols…" },
-  ptAO: { noFolder: "Nenhuma pasta aberta.", emptyFolder: "pasta vazia", readingSymbols: "A ler os símbolos…" },
+  en: {
+    newFolderPath: "Name of the new folder (relative to dxtutor/)",
+    createFolder: "Create folder",
+    folderCreated: "Folder created: {name}",
+    noSymbols: "No symbols in this file.",
+    noFolder: "No folder open.", emptyFolder: "empty folder", readingSymbols: "Reading the symbols…" },
+  ptAO: {
+    newFolderPath: "Nome da nova pasta (relativo a dxtutor/)",
+    createFolder: "Criar pasta",
+    folderCreated: "Pasta criada: {name}",
+    noSymbols: "Sem símbolos neste ficheiro.",
+    noFolder: "Nenhuma pasta aberta.", emptyFolder: "pasta vazia", readingSymbols: "A ler os símbolos…" },
 } satisfies Messages<string>;

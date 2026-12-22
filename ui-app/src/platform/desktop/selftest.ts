@@ -39,6 +39,8 @@ import { buildMenus, CMD } from "../../app/commands";
 import { MENUS_MESSAGES } from "../../app/menus-messages";
 import { LABELS_MESSAGES } from "../../app/labels-messages";
 import { TEAM_MESSAGES, TEAM_NEW_MESSAGES } from "../../features/team.messages";
+import { CODEV_RUN_MESSAGES, CODEV_RUN_NEW_MESSAGES } from "../../features/codev/ui/run-messages";
+import { openCodevRun } from "../../features/codev/index";
 import { currentLocale } from "../../app/i18n";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
@@ -395,7 +397,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const want = [M.teamOfAssistants, M.tpl_pair, M.tplD_critical, M.right_code, M.youDecide, M.harnessIntro, M.explainFirst, M.task_db, M.cap_reason];
     const missing = want.filter((x) => !text.includes(x));
     if (missing.length) throw new Error("feature texts: " + JSON.stringify({ loc, missing }));
-    return { locale: loc, checked: want.length };
+    /* C2g2: o separador «Co-Dev run» (as secções aparecem sempre; o conteúdo depende da conversa) */
+    const R2 = { ...CODEV_RUN_MESSAGES[loc], ...CODEV_RUN_NEW_MESSAGES[loc] };
+    let run = "";
+    try { openCodevRun(); run = document.querySelector(".hx-run")?.textContent ?? ""; } finally { closeTab("codev-run"); }
+    const wantRun = run.includes(R2.needsDesktop) ? [R2.run] : [R2.run, R2.lastTurn, R2.permissions, R2.mcpHooks, R2.refresh];
+    const missingRun = wantRun.filter((x) => !run.includes(x));
+    if (missingRun.length) throw new Error("run texts: " + JSON.stringify({ loc, missingRun }));
+    return { locale: loc, checked: want.length + wantRun.length };
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,

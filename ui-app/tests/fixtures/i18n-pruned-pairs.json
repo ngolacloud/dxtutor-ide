@@ -2594,5 +2594,105 @@
 [
 "Um módulo de cada vez: modelos, vistas, segurança e migrações têm cada um o seu dono; os upgrades és tu que corres.",
 "One module at a time: models, views, security and migrations each have an owner; upgrades are yours to run."
+],
+[
+"Último turno",
+"Last turn"
+],
+[
+"MCP e hooks",
+"MCP and hooks"
+],
+[
+"confiados ✓",
+"trusted ✓"
+],
+[
+"O medidor de contexto enche-se com o primeiro turno.",
+"The context meter fills in with the first turn."
+],
+[
+"O Co-Dev lista aqui os passos quando o trabalho tem vários.",
+"Co-Dev lists its steps here when the work has several."
+],
+[
+"Os sub-agentes (explorador, revisor, testador, arquitecto) aparecem aqui quando o Co-Dev lhes delega trabalho.",
+"Sub-agents (explorer, reviewer, tester, architect) appear here when Co-Dev delegates to them."
+],
+[
+"Depois de um turno que altere ficheiros ou corra comandos, o seu relatório (feito do que aconteceu de facto) aparece aqui.",
+"After a turn that changes files or runs commands, its report (built from what really happened) shows here."
+],
+[
+"Ainda não há checkpoints nesta conversa. Existem em repositórios git, um por turno que altera ficheiros.",
+"No checkpoints in this conversation yet. They exist in git repositories, one per turn that changes files."
+],
+[
+"Os ficheiros voltam a como estavam antes deste pedido",
+"The files go back to how they were before this request"
+],
+[
+"Os ficheiros e a conversa voltam a antes deste pedido",
+"The files and the conversation go back to before this request"
+],
+[
+"a escrever…",
+"writing…"
+],
+[
+"Mais rápido",
+"Faster"
+],
+[
+"a aguardar decisão…",
+"waiting for a decision…"
+],
+[
+"Voltar ao Co-Dev",
+"Back to Co-Dev"
+],
+[
+"Caminho do novo ficheiro (relativo a dxtutor/) — ex.: desktop/src/novo.ts",
+"Path of the new file (relative to dxtutor/) — e.g. desktop/src/new.ts"
+],
+[
+"Runtimes de aplicação",
+"Application runtimes"
+],
+[
+"Clica no componente que depende de outro.",
+"Click the component that depends on another."
+],
+[
+"Agora clica naquilo de que ele depende.",
+"Now click what it depends on."
+],
+[
+"Já existe",
+"Already exists"
+],
+[
+"Ainda não há nada para correr — gera e valida o projecto primeiro",
+"Nothing to run yet — generate and validate the project first"
+],
+[
+"Runtime de contentores",
+"Container runtime"
+],
+[
+"Ligar socket",
+"Connect socket"
+],
+[
+"Ainda sem manifestos — a issue de plataforma do Studio cria-os.",
+"No manifests yet — the platform issue from the Studio creates them."
+],
+[
+"Aponta primeiro o socket dos contentores",
+"Point the container socket first"
+],
+[
+"Reverter ficheiros",
+"Rewind files"
 ]
 ]
