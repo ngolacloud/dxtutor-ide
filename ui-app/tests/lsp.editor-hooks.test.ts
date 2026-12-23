@@ -76,6 +76,29 @@ describe("ganchos LSP no editor", () => {
     expect(card.classList.contains("hidden")).toBe(true);
   });
 
+  it("parado no depurador, o valor vem primeiro e não espera pelo servidor; os dois ficam no mesmo cartão", async () => {
+    vi.useFakeTimers();
+    let answer: (b: { code: boolean; text: string }[]) => void = () => undefined;
+    const asked: Array<[number, string]> = [];
+    bindEditorHooks(deps({ valueAt: async (o, t) => (asked.push([o, t]), [{ code: true, text: "x = 7" }]), hoverAt: () => new Promise((r) => { answer = r; }) }));
+    const move = () => ta.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 6.5 * 7.8, clientY: 5 }));
+    move();
+    await vi.advanceTimersByTimeAsync(500);
+    const card = document.getElementById("lsp-hover")!;
+    expect(asked).toEqual([[6, "class Main { int x; }"]]);
+    expect(card.textContent).toBe("x = 7");
+    answer([{ code: true, text: "int x" }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...card.children].map((c) => c.textContent)).toEqual(["x = 7", "int x"]);
+    // o rato saiu antes de a resposta chegar: nada aparece
+    move();
+    await vi.advanceTimersByTimeAsync(500);
+    ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    answer([{ code: true, text: "tarde" }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(card.classList.contains("hidden")).toBe(true);
+  });
+
   it("Shift+F12 lista as referências; clicar abre-a; a que está fora da pasta fica desactivada", async () => {
     ta.setSelectionRange(8, 8);
     ta.dispatchEvent(new KeyboardEvent("keydown", { key: "F12", shiftKey: true, bubbles: true }));

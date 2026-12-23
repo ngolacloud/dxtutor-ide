@@ -90,6 +90,7 @@
 .dv .dvw-a{display:none;flex:none;margin-left:4px;border:0;background:transparent;color:var(--fg-dim);cursor:pointer;font-size:var(--fs-md)}
 .dv:hover .dvw-a{display:inline-block}
 .dv .dvw-a:hover{color:var(--accent-hover)}
+.dv .dbg-var-in{width:100%;min-width:60px;padding:0 4px;font-family:var(--font-mono);font-size:inherit}
 .bpd.k-data{border-radius:50%;background:transparent;border:2px solid var(--red)}
 .dbg-mem{margin:4px 10px 8px;font-family:var(--font-mono);font-size:var(--fs-sm);line-height:1.5;overflow:auto}
 .dbg-hex{display:flex;gap:12px;white-space:pre}
