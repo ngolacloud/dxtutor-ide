@@ -7,6 +7,7 @@
    `lsp-*` e os do ADR-0006 vieram depois). */
 
 import { framesWithoutPaint } from "./frames";
+import { baseImage } from "./base-image";
 import { writeFile } from "../../features/workspace";
 import { openPath, show, closeTab } from "../../features/tabs";
 import type { DesktopContext } from "./context";
@@ -2359,8 +2360,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // um devcontainer.json com uma imagem que já existe nesta máquina (sem descarregar nada).
     await step("devcontainer", async () => {
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 200)); return f(); };
-      const img = ((await sh("docker", ["images", "--format", "{{.Repository}}:{{.Tag}}"])).stdout.trim().split("\n").filter(x => x && !x.includes("<none>"))[0]) || "";
-      if (!img) return { skipped: "sem imagens locais" };
+      const img = baseImage((await sh("docker", ["images", "--format", "{{.Repository}}:{{.Tag}}"])).stdout);
+      if (!img) return { skipped: "sem uma imagem de base local (alpine, debian, …)" };
       writeFile(pDc(), JSON.stringify({ name: "selftest", image: img }) + "\n"); flushSave(); await idle();
       dcAttach();
       const up = await wait(() => !!devc(), 60000);
@@ -2374,14 +2375,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (!up || !inPs || !down || !gone) throw new Error("devcontainer: " + JSON.stringify(out));
       return out;
     });
-    // observabilidade (ADR-0006, R5c2): uma stack de um serviço (nome de projecto único, a primeira
-    // imagem local, um entrypoint que escreve linhas conhecidas), observada pela porta real —
+    // observabilidade (ADR-0006, R5c2): uma stack de um serviço (nome de projecto único, uma
+    // imagem de base local, um entrypoint que escreve linhas conhecidas), observada pela porta real —
     // `stats` e `compose logs` —, e depois `compose down`.
     await step("observe", async () => {
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 250)); return f(); };
       const W = window as unknown as { ROOT: string; STACK: Array<{ name: string }> | null; OBS: Record<string, { polled: boolean; logs: Array<{ m: string }>; cpu: number[]; mem: number[]; sampleErr: string; logErr: string }>; dxRun: () => unknown; dxStop: () => unknown; openObserve: (e: string, n: string) => void; ENVS: { rtOn: boolean } };
-      const img = ((await sh("docker", ["images", "--format", "{{.Repository}}:{{.Tag}}"])).stdout.trim().split("\n").filter(x => x && !x.includes("<none>"))[0]) || "";
-      if (!img || !W.ENVS.rtOn) return { skipped: !img ? "sem imagens locais" : "runtime desligado" };
+      const img = baseImage((await sh("docker", ["images", "--format", "{{.Repository}}:{{.Tag}}"])).stdout);
+      if (!img || !W.ENVS.rtOn) return { skipped: !img ? "sem uma imagem de base local (alpine, debian, …)" : "runtime desligado" };
       const proj = "dxtutor-selftest-" + Date.now().toString(36);
       writeFile(W.ROOT + "docker-compose.yml", `name: ${proj}\nservices:\n  obs:\n    image: ${img}\n    entrypoint: ["sh", "-c", "echo dxtutor-selftest up; while true; do echo tick; sleep 1; done"]\n`);
       flushSave(); await idle();
