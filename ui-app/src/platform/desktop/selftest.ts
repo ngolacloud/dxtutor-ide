@@ -1826,13 +1826,21 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const badge = (document.querySelector('.act[data-pane="tasks"] .badge') as HTMLElement | null)?.textContent ?? "";
         const sameBoard = services.board!.BL === BL;
         it.stage = was;
+        /* ADR-0012 B6f: the board's markup has no style attribute — the sprint tag, the points and the colours come from a
+           class or are set once drawn */
+        const host = document.createElement("div"); document.body.appendChild(host);
+        BL.view = -1; renderBoardView({}, host);
+        const css = (s: string, k: string) => { const el = host.querySelector(s); return el ? getComputedStyle(el).getPropertyValue(k) : "missing"; };
+        const styles = { points: css(".kb-pts", "font-size"), avatar: css(".kc .av", "background-color"), bar: host.querySelector<HTMLElement>(".kb-prog i")?.style.width ?? "missing", tag: Math.round((host.querySelector(".kc-m")?.getBoundingClientRect().right ?? 0) - (host.querySelector(".kc-m .tag")?.getBoundingClientRect().right ?? -99)) };
+        host.remove();
+        if (styles.points !== "12px" || styles.avatar === "rgba(0, 0, 0, 0)" || styles.avatar === "missing" || styles.bar !== "0%" || styles.tag !== 0) throw new Error("board styles: " + JSON.stringify(styles));
         // ADR-0014 P4b4: este quadro é só memória. Ao reabrir a pasta fica vazio, e não há nada antigo a passar
         const inv = window.__TAURI__!.core.invoke as (c: string, a: Record<string, unknown>) => Promise<unknown>;
         document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
         await idle();
         if (BL.issues.length) throw new Error("the in-memory board survived reopening the folder");
         if ((await inv("board_move_to_project", { root: R.root, project: R.root, lang: "en" })) !== null) throw new Error("something moved from an old board that does not exist");
-        return { stage, gitSame, sprintEnds, badgeFromImport: badge, sameBoardFromRegistry: sameBoard };
+        return { stage, gitSame, sprintEnds, badgeFromImport: badge, sameBoardFromRegistry: sameBoard, styles };
       } finally { codev.agentAvailable = prevA; }
     });
     // equipa (ADR-0006, R3c): os escopos vêm da estrutura da pasta (o package.json do passo

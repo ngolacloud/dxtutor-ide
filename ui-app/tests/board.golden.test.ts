@@ -243,3 +243,29 @@ describe("caracterização do motor — produtor Studio→backlog (a extrair)", 
     expect(BMod.BL.issues.length).toBe(2);
   });
 });
+
+describe("o que o quadro acrescenta ao corpo base (ADR-0012 B6f)", () => {
+  it("uma issue tua leva o «Y» e o sprint à direita", () => {
+    seedRichBoard();
+    BMod.BL.issues[0].owner = "you";
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    STORE.VIEW.board({}, host);
+    const who = host.querySelector(".kc-m")!;
+    expect(who.querySelector(".av")!.textContent).toBe("Y");
+    expect(who.querySelector(".tag")!.textContent).toBe("S1");
+    host.remove();
+  });
+
+  it("validar com o harness «explain» pede a explicação, com o título da issue por baixo", () => {
+    seedRichBoard();
+    const h = TMod.HARN, prev = { ...h };
+    Object.assign(h, { explain: true, review: false });
+    try {
+      BMod.BL.issues[3].title = "The issue's title";
+      BMod.approveIssue("DX-4");
+      const ps = [...document.querySelectorAll("p")].filter((p) => p.textContent === "The issue's title");
+      expect(ps).toHaveLength(1);
+    } finally { Object.assign(h, prev); }
+  });
+});

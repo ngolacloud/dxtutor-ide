@@ -41,8 +41,8 @@ describe("applyDrawnStyles", () => {
   });
 });
 
-/* As que têm golden (B6f em diante) e o auto-teste, que serve uma página dele. A lista só encolhe. */
-const STILL = /^(features\/(infra|visualizer|codev|board)\.ts|features\/(scm|infra|visualizer|codev|board|debug)\/|platform\/desktop\/selftest\.ts|app\/drawn-styles\.ts)/;
+/* As que têm golden (B6g em diante) e o auto-teste, que serve uma página dele. A lista só encolhe. */
+const STILL = /^(features\/(infra|visualizer|codev)\.ts|features\/(scm|infra|visualizer|codev|debug)\/|platform\/desktop\/selftest\.ts|app\/drawn-styles\.ts)/;
 
 describe("o código que desenha", () => {
   it("não tem atributos style fora das vistas com golden", () => {
