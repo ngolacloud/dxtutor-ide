@@ -1278,7 +1278,7 @@ Abre uma tab que mostra o que acontece ao ficheiro por baixo: as fases do compil
 
 O backlog da actividade Tasks e o quadro kanban: as issues de cada sprint, que o agente implementa quando as delegas. **Cada issue pertence a um projecto**: o quadro vive com a pasta aberta (gravado por pasta, na app desktop) e, sem pasta, não se criam issues.
 
-<sub>Código: `ui-app/src/features/board.ts`, `ui-app/src/features/board/application/board-engine.ts`, `ui-app/src/features/board/domain/persist.ts`, `src-tauri/src/board.rs` · revisto em 2026-12-23</sub>
+<sub>Código: `ui-app/src/features/board.ts`, `ui-app/src/features/board/application/board-engine.ts`, `src-tauri/src/board.rs` · revisto em 2026-12-23</sub>
 
 | Acção | Onde |
 |---|---|

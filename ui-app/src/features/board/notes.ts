@@ -13,7 +13,6 @@ export const BOARD_NOTES: FeatureNotes = {
   code: [
     "ui-app/src/features/board.ts",
     "ui-app/src/features/board/application/board-engine.ts",
-    "ui-app/src/features/board/domain/persist.ts",
     "src-tauri/src/board.rs",
   ],
   updated: "2026-12-23",
