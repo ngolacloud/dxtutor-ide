@@ -10,7 +10,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 20 acções
+- [Project](#project) — 21 acções
 - [Testes](#testes) — 7 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 14 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
@@ -1387,6 +1387,7 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 | [Co-Devs da sprint](#co-devs-da-sprint) | Project › Planning › cartão da sprint, campo «Co-Devs» |
 | [Plano paralelo](#plano-paralelo) | Project › Planning › cartão da sprint, botão «Parallel plan» |
 | [Daily, Team & pairs e a sprint na barra de estado](#daily-team-pairs-e-a-sprint-na-barra-de-estado) | Barra de estado, ao lado dos testes · Project › Daily · Project › Team & pairs (Scrum, XP e Scrum + XP) |
+| [Planning poker](#planning-poker) | Project › painel da issue › Properties › Points › Estimate… |
 | [Burndown, burnup e velocidade](#burndown-burnup-e-velocidade) | Project › Reports (Scrum, XP e Scrum + XP) |
 | [Insights para o gestor](#insights-para-o-gestor) | Project › Reports, painel «Insights» (no topo, em todos os métodos) |
 | [Verificações obrigatórias](#verificacoes-obrigatorias) | Project › Settings › «Mandatory checks» |
@@ -1686,6 +1687,38 @@ A barra de estado mostra a sprint a decorrer: o nome, os dias que faltam e os po
 - Em Kanban não há sprint, nem estas duas vistas.
 
 <sub>Cobre: `project_team`, `project_sprint`, `pj-team-span`, `pj-team-reload`, `pj-sprint-open`</sub>
+
+### Planning poker
+
+**Onde:** Project › painel da issue › Properties › Points › Estimate…
+
+Estima uma issue com cartas (0, 1, 2, 3, 5, 8, 13, 21 e «?»). Sozinho, escolhes a carta e vês as estimativas das issues terminadas parecidas. Numa sessão PairCode, a outra pessoa vota na máquina dela, e nenhum dos dois vê o voto do outro antes de ambos votarem.
+
+**Como usar**
+
+1. Abre a issue, abre as propriedades e carrega em «Estimate…» ao lado dos pontos.
+2. Escolhe uma carta. Numa sessão PairCode, o convidado recebe a votação sozinho, mesmo sem o Project aberto.
+3. Com os dois votos à vista, grava o valor em que estão de acordo, escolhe outra carta depois de conversarem, ou carrega em «Vote again».
+
+**Fluxo (por dentro)**
+
+1. Ao votar, cada máquina diz só que votou. A carta só é enviada quando as duas pessoas já votaram, por isso nem o canal a leva antes.
+2. Quem abre a votação e grava é o anfitrião, que tem o Project. A estimativa passa pelas regras do costume (a capacidade da sprint) e fica no histórico das estimativas.
+3. As issues parecidas são as terminadas e estimadas do mesmo componente, com ficheiros do âmbito em comum ou com palavras do título em comum.
+
+**Dicas**
+
+- Até a outra pessoa votar, podes mudar a tua carta.
+- Um «?» diz que falta saber mais: não se grava.
+
+**Limites**
+
+- O PairCode junta duas pessoas: votam no máximo duas.
+- O convidado recebe o título, a descrição (até 2000 caracteres) e os critérios da issue em votação, e mais nada do Project.
+- As issues parecidas mostram a estimativa que tiveram, não o tempo que demoraram. Numa votação a dois só aparecem ao anfitrião, depois dos votos.
+- A outra pessoa precisa de uma versão do dxtutor com o planning poker: uma anterior ignora a votação.
+
+<sub>Cobre: `pj-poker`, `pj-poker-card`, `pj-poker-again`, `pj-poker-save`, `pj-poker-close`</sub>
 
 ### Burndown, burnup e velocidade
 

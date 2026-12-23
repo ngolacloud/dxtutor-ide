@@ -204,7 +204,7 @@ releases nem cerimónias. Sem migrações (`CREATE IF NOT EXISTS`, sem `user_ver
 planning (sprints e capacidade), releases, reports do histórico, retro e settings (PROJ-02/03/05), o painel da
 issue com Development real (PROJ-04: ramo pelo comando git exacto, commits que citam a chave, change sets do
 Co-Dev) e a ligação dos commits por "Sync commits" (PROJ-06). A sprint na barra de estado
-(PROJ-06) e as vistas Daily e Team & pairs (PROJ-05): ADR-0018 G5a. Por fazer: o planning poker (PROJ-05, G5b) e
+(PROJ-06) e as vistas Daily e Team & pairs (PROJ-05): ADR-0018 G5a. O planning poker (PROJ-05): ADR-0018 G5b. Por fazer:
 exportar/importar `.dxtutor/board.json` (Q7). O painel "Tasks" (o quadro simulado antigo) continua
 como estava, à espera da Q3.
 
