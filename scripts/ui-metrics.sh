@@ -106,7 +106,8 @@ metric "handlers inline on*=\"…\" (U5)" 0 0 \
 # B6b (2026-12-22): o pane Testing e o separador «Tests» redesenhados, sem estilos no markup (281 → 261).
 # 2026-12-22: a Team, o PairCode, o Studio e o changelog (261 → 199; 9 já tinham saído sem baixar o limite).
 # B6c (2026-12-22): o resto das vistas sem golden (199 → 124, e 123 com o Studio redesenhado); ficam as que têm golden, o depurador e o #toast.
-metric "atributos style=\"…\" no markup (B6)" 123 0 \
+# B6d (2026-12-23): as extensões (109 → 99; 14 já tinham saído sem baixar o limite).
+metric "atributos style=\"…\" no markup (B6)" 99 0 \
   "$({ grep -rhoE '[ `]style="' "$SRC" --include=*.ts; grep -oE ' style="' "$UI/index.html"; } | count)"
 # o CSP da app desktop sem 'unsafe-inline' no script-src (U5e): os handlers inline voltariam a ser precisos
 metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \

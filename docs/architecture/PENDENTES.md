@@ -6,8 +6,13 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 ## 1. Prontas a começar (por esta ordem)
 
-Nenhuma: o que falta espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da
-secção 2 traz a fatia dela para aqui.
+| Fatia | O que é | Ainda por fazer se |
+|---|---|---|
+| B6e → B6j ([0012](ADR-0012-backend-limpo.md)) | Os `style="…"` das vistas com golden passam a classes, uma vista por fatia: Code review, quadro, infra, Co-Dev, visualizador, Source Control e o depurador. O dono aprovou a troca; cada diff mostra-se antes | `scripts/ui-metrics.sh` dá mais de 0 na linha «(B6)» |
+| B7 ([0012](ADR-0012-backend-limpo.md)) | `style-src 'self'` no CSP, depois da B6j | o `tauri.conf.json` ainda tem `'unsafe-inline'` no `style-src` |
+
+O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
+fatia dela para aqui.
 
 ## 2. À espera de uma decisão do dono
 
@@ -15,7 +20,6 @@ Uma pergunta de cada vez, com a recomendação primeiro. Nada disto se começa s
 
 | Pergunta | Trava | Recomendação |
 |---|---|---|
-| Os goldens podem mudar de `style="margin-left:auto"` para `class="u-mla"`? Cada diff mostra-se antes | B6d → B6j, e depois a B7 (`style-src 'self'`) | Sim: a aparência fica igual, prova-se pelos estilos calculados no Chromium |
 | Onde vivem os desenhos dos Studios (Q6)? | P1 (0014) | `.dxtutor/` no projecto, versionado com o código |
 | Que lints do `clippy` contam na revisão do candidato, e a revisão compila-o? | S6.2b ([0013](ADR-0013-seguranca-residual.md)) | Uma lista fechada, a compilar só dentro da sandbox e sem rede |
 | Em que registo se publica a imagem do `dx-secret-check`? | O6 (0015) | O mesmo GHCR das imagens dos cursos |
