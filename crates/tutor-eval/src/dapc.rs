@@ -388,6 +388,8 @@ pub struct SessionCaps {
     pub data_breakpoints: bool,
     pub read_memory: bool,
     pub restart_frame: bool,
+    /// ADR-0020 L4: a variable's value can be changed while the program is stopped
+    pub set_variable: bool,
     pub exception_filters: Vec<ExceptionFilter>,
 }
 
@@ -399,6 +401,7 @@ impl SessionCaps {
             data_breakpoints: on("supportsDataBreakpoints"),
             read_memory: on("supportsReadMemoryRequest"),
             restart_frame: on("supportsRestartFrame"),
+            set_variable: on("supportsSetVariable"),
             exception_filters: b["exceptionBreakpointFilters"]
                 .as_array()
                 .map(|a| {
@@ -1125,6 +1128,23 @@ impl DapSession {
         let mut v = body.clone();
         v["name"] = json!(expression);
         Ok(self.node(&mut s, &format!("watch:{}", f.func), &v))
+    }
+
+    /// Changes the variable `name` of the scope or variable `reference` (ADR-0020 L4); the value it has after.
+    /// A recording is what already happened: it is never changed.
+    pub fn set_variable(&self, reference: i64, name: &str, value: &str) -> Result<String, String> {
+        if !self.caps.set_variable || self.is_replay() {
+            return Err(format!("{} cannot change a variable here", self.adapter));
+        }
+        let value = value.trim();
+        if value.is_empty() || value.len() > 4096 || value.contains(['\n', '\r', '\0']) {
+            return Err("the new value is one line, not empty".into());
+        }
+        let body = self.client.request(
+            "setVariable",
+            json!({"variablesReference": reference, "name": name, "value": value}),
+        )?;
+        Ok(body["value"].as_str().unwrap_or(value).to_string())
     }
 
     /// What this adapter can do (its `initialize` answer).
@@ -2128,6 +2148,23 @@ mod tests {
         assert_eq!(get(&kids, "y").value, "2");
         assert_eq!(s.evaluate("total * 2", 0).unwrap().value, "6");
         assert!(!s.threads().unwrap().is_empty());
+        // ADR-0020 L4: change `total` while stopped; what is not a value is refused and changes nothing
+        assert!(s.caps().set_variable, "{:?}", s.caps());
+        let scope = s
+            .variables(0, None)
+            .unwrap()
+            .into_iter()
+            .find(|x| x.name.to_lowercase().contains("local"))
+            .unwrap();
+        assert_eq!(
+            s.set_variable(scope.reference, "total", "40").unwrap(),
+            "40"
+        );
+        assert_eq!(s.evaluate_in("total", 0, "hover").unwrap().value, "40");
+        assert!(s.set_variable(scope.reference, "total", "nope").is_err());
+        assert!(s.set_variable(scope.reference, "total", " ").is_err());
+        assert_eq!(s.evaluate("total", 0).unwrap().value, "40");
+        s.set_variable(scope.reference, "total", "3").unwrap();
         // step over the call: total changes and is flagged
         let st2 = s.step("over").unwrap();
         assert!(st2.stopped);

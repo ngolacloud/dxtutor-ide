@@ -15,6 +15,8 @@ export interface SessionCaps {
   dataBreakpoints: boolean;
   readMemory: boolean;
   restartFrame: boolean;
+  /** ADR-0020 L4: a variable's value can be changed while stopped */
+  setVariable?: boolean;
   exceptionFilters: Array<{ filter: string; label: string; default: boolean }>;
 }
 
