@@ -2236,6 +2236,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const at = dbgCurrent()?.line, before = await hover(/cap = 2/);
         if (!rowOf("cap")) rowOf("c")?.click();
         await wait(() => !!rowOf("cap"), 10000);
+        /* ADR-0012 B6k: a field sits one level further in than the variable it belongs to */
+        const pad = (n: string) => { const e = rowOf(n); return e ? parseFloat(getComputedStyle(e).paddingLeft) : NaN; };
+        const indent = { c: pad("c"), cap: pad("cap") };
+        if (!(indent.c > 0) || Math.abs(indent.cap - indent.c - 14) > 0.5) throw new Error("debugInteractive indent: " + JSON.stringify(indent));
         rowOf("cap")?.querySelector<HTMLElement>('[data-action="dbg-set"]')?.click();
         const input = document.querySelector<HTMLInputElement>("#pane-debug .dbg-var-in");
         if (input) { input.value = "7"; input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }
@@ -2247,7 +2251,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         document.querySelector<HTMLElement>('#dbg-tb [data-on="restart"]')?.click();
         await wait(() => !stops(), 10000);
         const again = await wait(stops, 240000), rebuilt = await hover(/cap = 3/);
-        const out = { line, at, before, edited: !!input, row, after, again, rebuilt };
+        const out = { line, at, indent, before, edited: !!input, row, after, again, rebuilt };
         if (at !== line || !/cap = 2/.test(before) || !input || !/7/.test(row) || !/cap = 7/.test(after) || !again || !/cap = 3/.test(rebuilt)) throw new Error("debugInteractive: " + JSON.stringify(out));
         return out;
       } finally {

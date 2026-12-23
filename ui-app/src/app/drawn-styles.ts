@@ -1,5 +1,5 @@
 /* ═══════════ os valores CALCULADOS dos estilos, postos depois de desenhar (ADR-0012 B6) ═══════════
-   Um atributo `style="…"` no markup obriga o CSP a `style-src 'unsafe-inline'`. Um valor fixo é uma classe; um que
+   Um atributo de estilo escrito no markup obriga o CSP a `style-src 'unsafe-inline'`. Um valor fixo é uma classe; um que
    só se sabe ao desenhar (a cor de um assistente, a largura de uma barra) viaja num `data-sty-*` e esta função
    põe-no no elemento pelo CSSOM, que o CSP não trava. Quem desenha chama-a logo a seguir ao `innerHTML`. */
 const SET: Record<string, (el: HTMLElement, value: string) => void> = {

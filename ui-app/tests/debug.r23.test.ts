@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { applyDrawnStyles } from "../src/app/drawn-styles";
 import { bpActive, bpGroups, isPlain, type BpMeta, type SessionCaps, type VarNode } from "../src/features/debug/domain/dap";
 import { timeTravelWhy, toolbarFor, type HostCaps } from "../src/features/debug/domain/caps";
 import { firstUserFrame, isUserFrame, perfTip, stackRows } from "../src/features/debug/domain/frames";
@@ -308,6 +309,7 @@ describe("a vista (r23 F2)", () => {
     };
     const el = document.createElement("div");
     el.innerHTML = dapStopped(tx as never, s, { watches: [], output: [], stopOnPanic: true, expanded: new Set([10]) }, true, false, { tx: tx as never, root: "/w", jmc: true, libOpen: new Set(), console: [] });
+    applyDrawnStyles(el);
     expect(el.querySelector(".dbg-lib")!.textContent).toBe("▸ libFrames:2");
     expect(el.querySelector('.dv.top[data-action="frame"]')!.getAttribute("data-on")).toBe("2");
     expect(el.querySelector('[data-action="dbg-data"]')!.getAttribute("data-on")).toBe("0|total");

@@ -137,13 +137,13 @@ export function timelineBlock(t: TX, r: ReplayState): string {
   const p = r.position;
   if (!p) return "";
   const kinds = { stop: t("markStop"), write: t("markWrite"), panic: t("markPanic") };
-  const marks = r.marks.map((m, i) => `<button class="mk ${m.kind}" style="left:${pct(p, m.event).toFixed(2)}%" data-action="dbg-travel" data-on="${i}" title="${esc(`${kinds[m.kind]} · ${m.label}${m.line ? ` (${m.file.split("/").pop()}:${m.line})` : ""}`)}"></button>`).join("");
+  const marks = r.marks.map((m, i) => `<button class="mk ${m.kind}" data-sty-l="${pct(p, m.event).toFixed(2)}%" data-action="dbg-travel" data-on="${i}" title="${esc(`${kinds[m.kind]} · ${m.label}${m.line ? ` (${m.file.split("/").pop()}:${m.line})` : ""}`)}"></button>`).join("");
   const q = r.query;
   const hits = q && q.hits.length
     ? `<div class="scm-grp">${esc(t("changesOf", { e: q.expression }))}<span class="cnt">${q.hits.length}</span></div>`
       + q.hits.map((h) => { const i = r.marks.findIndex((m) => m.event === h.event && m.ticks === h.ticks); return `<div class="dv"${i >= 0 ? ` data-action="dbg-travel" data-on="${i}"` : ""}><span class="k notr">${esc((h.file.split("/").pop() || "") + ":" + h.line)}</span><span class="v notr">${esc(h.values)}</span></div>`; }).join("")
     : "";
   return `<div class="scm-grp">${esc(t("timeline"))}<span class="cnt notr">${esc(t("tb-pos", { n: p.event, total: p.endEvent }))}</span><button class="dbg-mini" data-action="dbg-travel-start">⏮ ${esc(t("timelineStart"))}</button></div>`
-    + `<div class="dbg-tl"><div class="bar">${marks}<span class="now" style="left:${pct(p, p.event).toFixed(2)}%"></span></div></div>`
+    + `<div class="dbg-tl"><div class="bar">${marks}<span class="now" data-sty-l="${pct(p, p.event).toFixed(2)}%"></span></div></div>`
     + `<input class="inp dbg-writes-in notr" data-action="dbg-writes" placeholder="${esc(t("writesPh"))}">` + hits;
 }
