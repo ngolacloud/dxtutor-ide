@@ -168,7 +168,7 @@ export function methodPreviewBox(p: Project, ch: MethodChange): string {
     `<div class="pj-li${kept ? " pj-dim" : ""}"><b>${esc(fieldName(p, c.field))}</b>: ${kept ? esc(shown(c.field, c.from)) : `${esc(shown(c.field, c.from))} → ${esc(shown(c.field, c.to))}`}</div>`;
   const changes = ch.changes.length ? `<div class="pj-dim">${esc(mt("previewChanges"))}</div>${ch.changes.map((c) => row(c, false)).join("")}` : `<div class="pj-dim">${esc(mt("previewNothing"))}</div>`;
   const kept = ch.kept.length ? `<div class="pj-dim">${esc(mt("previewKept"))}</div>${ch.kept.map((c) => row(c, true)).join("")}` : "";
-  return `<div class="pj-card-box accent pj-method-preview"><div class="pj-sec"><span>${esc(mt("previewTitle", { method: METHOD_INFO[ch.to].name }))}</span></div>
+  return `<div class="pj-card-box pj-method-preview"><div class="pj-sec"><span>${esc(mt("previewTitle", { method: METHOD_INFO[ch.to].name }))}</span></div>
     <div class="pj-dim">${esc(mt(RULES[ch.to]))}</div>${changes}${kept}<div class="pj-dim">${esc(mt("previewNote"))}</div>
     <button class="pj-btn pri" data-action="pj-method-apply"><span>${esc(mt("previewApply"))}</span></button> <button class="pj-btn" data-action="pj-method-cancel"><span>${esc(mt("previewCancel"))}</span></button></div>`;
 }

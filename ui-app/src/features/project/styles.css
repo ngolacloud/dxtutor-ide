@@ -51,6 +51,7 @@
   /* o nome da secção é o que se procura: em destaque, com os números ao lado em cinzento */
   .pj-sec{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:var(--fs-md);color:var(--fg-muted);margin:22px 0 8px}
   .pj-sec>span:first-child{font-size:var(--fs-base);font-weight:600}.pj-sec:not([class*=" r-"])>span:first-child{color:var(--fg-bright)}
+  .pj-card-box.pj-method-preview{border-color:var(--accent)}
   .pj-body>.pj-sec:first-child,.pj-card-box>.pj-sec:first-child{margin-top:0}
   .pj-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--border);font-size:var(--fs-base);cursor:pointer}.pj-row:hover{background:var(--bg-hover)}
   .pj-card-box .pj-row{margin:0 -8px}.pj-card-box .pj-row:last-child{border-bottom:0}.pj-row .pj-pts{flex:none;min-width:22px;text-align:center}.pj-row .pj-state{flex:none}
