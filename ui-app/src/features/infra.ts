@@ -60,10 +60,12 @@ import { INFRA_DESKTOP_ENGINE_MESSAGES, type InfraDesktopKey } from "./infra/app
 const txen = translator(INFRA_ENGINE_MESSAGES), txde = translator(INFRA_DESKTOP_ENGINE_MESSAGES);
 import { INFRA_MESSAGES } from "./infra/ui/messages";
 import { INFRA_DESKTOP_MESSAGES } from "./infra/ui/desktop-messages";
+import { ENVS_MESSAGES } from "./infra/ui/envs-messages";
 import { EMULATED_TERMINAL_MESSAGES } from "./emulated-terminal-messages";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(INFRA_MESSAGES);
 const txd = translator(INFRA_DESKTOP_MESSAGES);
+const te = translator(ENVS_MESSAGES);
 const txe = translator(EMULATED_TERMINAL_MESSAGES);
 
 /* ═══════════ estado window-backed (o resíduo é dono) ═══════════
@@ -253,22 +255,37 @@ document.addEventListener("dx:workspace", () => {
   project.open(r);
 });
 
-/** Corpo de VIEW.envs — exportado; v6.ts importa e delega (porta tipada, ADR passo 6). */
-export function renderEnvsView(_t: unknown, host: HTMLElement) { initSecrets(); const L = localSecrets(), mask = (v: string) => v === '' ? '<span class="sec-empty-v">empty</span>' : SHOWSEC ? esc(v) : '••••••' + esc(String(v).slice(-4));
+/** Corpo de VIEW.envs: a página Ambientes. */
+export function renderEnvsView(_t: unknown, host: HTMLElement) {
+  initSecrets();
+  const L = localSecrets(), mask = (v: string) => v === '' ? `<span class="sec-empty-v">${te('empty')}</span>` : SHOWSEC ? esc(v) : '••••••' + esc(String(v).slice(-4));
+  const field = (label: string, value: string) => `<div class="env-f"><span>${label}</span>${value}</div>`;
   /* o cluster de staging/production escolhe-se entre os contextos reais do kubeconfig (ADR-0006, R5c1) */
-  const where = (e: string) => e === 'local'
-    ? `<div class="st-kv"><span>cluster</span><code class="notr">${esc(ENVS.ctx)} / ${esc(ENVS.ns)}</code></div>`
-    : `<div class="st-kv"><span>cluster</span><select class="inp notr" style="margin:0" data-action="env-ctx" data-on="${esc(e)}"><option value=""${ENVX.ctx[e] ? '' : ' selected'}>—</option>${[...new Set([...KCTX, ...(project.state().contexts?.list ?? []), ...(ENVX.ctx[e] ? [ENVX.ctx[e]] : [])])].map(c => `<option${c === ENVX.ctx[e] ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div><div class="st-kv"><span>namespace</span><input class="inp notr" style="margin:0" value="${esc(ENVX.ns[e] || '')}" data-action="env-ns" data-on="${esc(e)}"></div>`;
-  const card = (e: string) => { const s = envState(e), h = envHealth(e); return `<div class="pcard env-c"><div class="ph"><span class="pdot${h === 'off' ? ' off' : ''}" style="background:${h === 'bad' ? 'var(--red)' : 'var(--green)'}"></span>${ENVL[e]}${ENVX.cur === e ? '<span class="tag acc">selected</span>' : ''}</div>
-    ${where(e)}<div class="st-kv"><span>version</span><code class="notr">${s ? esc(s.ver || 'unknown') + (s.at ? ' · ' + rel(s.at) : '') : 'not deployed'}</code></div>
-    ${s ? `<div class="st-kv"><span>workloads</span><code>${s.deps.filter(d => d.status === 'ok' && d.ready >= d.rep).length}/${s.deps.length} ready</code></div>${s.deps.filter(d => d.status === 'crash').map(d => `<div class="env-bad notr">✖ ${esc(d.n)} · ${esc(d.err)}</div>`).join('')}` : ''}
-    <div class="env-a">${e === 'local' ? `<button class="mini pri" data-action="deploy-envs">⎈ Deploy</button>` : `<button class="mini pri" data-action="promote" data-on="${esc(e)}">Promote from ${e === 'staging' ? 'Local' : 'Staging'} →</button>${s ? `<button class="mini" data-action="redeploy" data-on="${esc(e)}">Redeploy</button>` : ''}`}<button class="mini" data-action="env-select" data-on="${esc(e)}">Select</button></div></div>`; };
-  host.innerHTML = `<div class="page" style="max-width:1000px"><h1>Environments</h1><div class="sub">One design, three environments. Only the secrets and the cluster change. Promotion always moves a version that already ran in the previous environment, and it never happens without your approval.</div>
-   <div class="pgrid" style="grid-template-columns:repeat(3,1fr)">${['local', 'staging', 'production'].map(card).join('')}</div>
-   <h2>Secrets<button class="mini" style="float:right;text-transform:none;letter-spacing:0" data-action="toggle-sec">${SHOWSEC ? 'Hide values' : 'Show values'}</button></h2>
-   <div class="sub">Local values come from the compose wiring. Staging and production values never come through the IDE: they live in Vault and the cluster reads them (Vault Secrets Operator). A deploy checks that they are there — names and metadata only — in <b>Deploy</b>.</div>
-   ${Object.keys(L).length ? `<div class="tbl-wrap"><table class="tbl sec-t"><tr><th>Workload · key</th><th>Local</th><th>Staging</th><th>Production</th></tr>${Object.entries(L).map(([a, kv]) => Object.keys(kv).map(k => `<tr><td class="notr"><b>${esc(a)}</b><br><code>${esc(k)}</code></td><td class="c notr">${mask(kv[k])}</td>${['staging', 'production'].map(() => `<td class="sec-vault">Vault</td>`).join('')}</tr>`).join('')).join('')}</table></div>` : '<div class="sub">The design has no applications yet.</div>'}
-   <h2>Deploys</h2><div class="tbl-wrap">${(services.deploy?.recent() ?? []).slice(0, 10).map(r => `<div class="rowline"><span><b>${esc(ENVL[r.env] ?? r.env)}</b> ${r.ok ? '✓' : '✗'}</span><code class="notr">${esc(r.version.slice(0, 10))}</code><span class="sp"></span><span style="color:var(--fg-muted)" class="notr">${esc(r.actor)}${r.approver ? ' · approved by ' + esc(r.approver) : ''} · ${rel(r.at)}</span></div>`).join('') || '<div class="rowline" style="color:var(--fg-muted)">No deploys yet.</div>'}</div></div>`; }
+  const where = (e: EnvName | 'local') => {
+    if (e === 'local') return field(te('cluster'), `<code class="notr">${esc(ENVS.ctx)} / ${esc(ENVS.ns)}</code>`);
+    const all = [...new Set([...KCTX, ...(project.state().contexts?.list ?? []), ...(ENVX.ctx[e] ? [ENVX.ctx[e]] : [])])];
+    return `<label class="env-f"><span>${te('cluster')}</span><select class="inp notr" data-action="env-ctx" data-on="${esc(e)}"><option value=""${ENVX.ctx[e] ? '' : ' selected'}>${te('noCluster')}</option>${all.map(c => `<option${c === ENVX.ctx[e] ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label class="env-f"><span>${te('namespace')}</span><input class="inp notr" value="${esc(ENVX.ns[e] || '')}" data-action="env-ns" data-on="${esc(e)}" spellcheck="false"></label>`;
+  };
+  const card = (e: EnvName | 'local') => {
+    const s = envState(e), h = envHealth(e), here = ENVX.cur === e;
+    const ver = s ? `<code class="notr">${esc(s.ver || te('unknown'))}</code>${s.at ? `<small>${rel(s.at)}</small>` : ''}` : `<span class="env-none">${te('notDeployed')}</span>`;
+    const acts = e === 'local' ? `<button class="mini pri" data-action="deploy-envs">${te('deploy')}</button>`
+      : `<button class="mini pri" data-action="promote" data-on="${esc(e)}">${te('promote', { env: te(e === 'staging' ? 'local' : 'staging') })}</button>${s ? `<button class="mini" data-action="redeploy" data-on="${esc(e)}">${te('redeploy')}</button>` : ''}`;
+    return `<div class="pcard env-c${here ? ' on' : ''}"><div class="ph"><span class="pdot ${h === 'off' ? 'off' : h === 'bad' ? 'bad' : 'ok'}"></span>${te(e)}${here ? `<span class="tag acc">${te('selected')}</span>` : `<button class="env-pick" title="${te('selectTip', { env: te(e) })}" data-action="env-select" data-on="${esc(e)}">${te('select')}</button>`}</div>
+      ${where(e)}${field(te('version'), ver)}
+      ${s ? field(te('workloads'), `<span>${te('ready', { n: s.deps.filter(d => d.status === 'ok' && d.ready >= d.rep).length, total: s.deps.length })}</span>`) + s.deps.filter(d => d.status === 'crash').map(d => `<div class="env-bad notr">✖ ${esc(d.n)} · ${esc(d.err)}</div>`).join('') : ''}
+      <div class="env-a">${acts}</div></div>`;
+  };
+  const rows = Object.entries(L).flatMap(([a, kv]) => Object.keys(kv).map(k => `<tr><td class="notr"><b>${esc(a)}</b><br><code>${esc(k)}</code></td><td class="c notr">${mask(kv[k])}</td><td class="sec-vault">Vault</td><td class="sec-vault">Vault</td></tr>`));
+  const deploys = (services.deploy?.recent() ?? []).slice(0, 10).map(r => `<div class="rowline"><span><b>${isEnvName(r.env) ? te(r.env) : esc(r.env)}</b> <span class="${r.ok ? 'env-ok' : 'env-ko'}">${r.ok ? '✓' : '✗'}</span></span><code class="notr">${esc(r.version.slice(0, 10))}</code><span class="sp"></span><span class="u-muted">${esc(r.actor)}${r.approver ? ' · ' + te('approvedBy', { who: esc(r.approver) }) : ''} · ${rel(r.at)}</span></div>`);
+  host.innerHTML = `<div class="page env-page"><h1>${te('title')}</h1><div class="sub">${te('sub')}</div>
+    <div class="env-grid">${(['local', 'staging', 'production'] as const).map(card).join('')}</div>
+    <h2 class="env-h"><span>${te('secrets')}</span>${rows.length ? `<button class="mini" data-action="toggle-sec">${SHOWSEC ? te('hide') : te('show')}</button>` : ''}</h2>
+    <div class="sub">${te('secretsSub')}</div>
+    ${rows.length ? `<div class="tbl-wrap"><table class="tbl sec-t"><tr><th>${te('secretCol')}</th><th>${te('local')}</th><th>${te('staging')}</th><th>${te('production')}</th></tr>${rows.join('')}</table></div>` : `<div class="env-none">${te('noApps')}</div>`}
+    <h2>${te('deploys')}</h2>${deploys.length ? `<div class="tbl-wrap">${deploys.join('')}</div>` : `<div class="env-none">${te('noDeploys')}</div>`}</div>`;
+}
 
 /* ── observabilidade (ADR-0006, R5c2): as métricas e os logs REAIS do workload ──
    Na app desktop, a porta `desktopPorts.infra.obs` lê `docker`/`podman stats` + `compose logs`
@@ -294,14 +311,14 @@ let obsBusy = false;
 export function renderObserveView(t: ObserveTab, host: HTMLElement) {
   const env = t.env as string, src = desktopPorts.infra?.obs, target = obsTargetOf(env, t.name);
   const dep = (envState(env)?.deps || []).find(d => d.n === t.name), k = env + ':' + t.name;
-  const bar = (live: boolean) => `<div class="gl-bar"><b class="notr">${esc(t.name)}</b><span class="tag">${ENVL[env]}</span>${dep && dep.status === 'crash' ? `<span class="tag bad">${esc(String(dep.err || '').split(/[\s:(]/)[0])}</span>` : ''}${live ? '<span class="tag live">live</span>' : ''}<span class="sp"></span>${live ? `<button class="mini" data-action="obs-follow" data-on="${esc(k)}">Follow in terminal</button><button class="mini" data-action="obs-clear" data-on="${esc(k)}">${txt("clear")}</button>` : ''}</div>`;
+  const bar = (live: boolean) => `<div class="gl-bar"><b class="notr">${esc(t.name)}</b><span class="tag">${ENVL[env]}</span>${dep && dep.status === 'crash' ? `<span class="tag bad">${esc(String(dep.err || '').split(/[\s:(]/)[0])}</span>` : ''}${live ? `<span class="tag live">${te('live')}</span>` : ''}<span class="sp"></span>${live ? `<button class="mini" data-action="obs-follow" data-on="${esc(k)}">${te('follow')}</button><button class="mini" data-action="obs-clear" data-on="${esc(k)}">${txt("clear")}</button>` : ''}</div>`;
   clearInterval(OBST!);
   if (!src) { host.innerHTML = `<div class="obs">${bar(false)}<div class="sec-empty" style="margin:12px">As métricas e os logs vêm do runtime de contentores e do cluster reais (<code>docker stats</code> / <code>kubectl top</code> e os logs) — na app desktop.</div></div>`; return; }
   if (!target) { host.innerHTML = `<div class="obs">${bar(false)}<div class="sec-empty" style="margin:12px">Não sei onde corre <b class="notr">${esc(t.name)}</b> em ${ENVL[env]}: ${env === 'local' ? 'corre a stack (▶ RUN) ou liga o cluster em Infra' : `liga o cluster em Infra e escolhe o contexto de ${ENVL[env]} em Environments`}.</div></div>`; return; }
   const o = OBS[k] ||= emptyObs(env, t.name), last = (a: number[]) => a.length ? a[a.length - 1] : null;
   const chart = (l: string, u: string, a: number[], c: string) => { const v = last(a); return `<div class="obs-c"><div class="obs-h"><span>${l}</span><b>${v == null ? '—' : v.toFixed(u === '%' ? 1 : 0) + ' ' + u}</b></div>${a.length > 1 ? spark(a, c) : `<div class="sub notr" style="padding:8px 0">${esc(o.sampleErr || (o.polled ? 'a recolher…' : 'a ler…'))}</div>`}</div>`; };
   host.innerHTML = `<div class="obs">${bar(true)}<div class="sub notr" style="margin:6px 12px 0"><code>${esc(src.command(target))}</code></div>
-   <div class="obs-m">${chart('CPU', '%', o.cpu, 'var(--accent)')}${chart('Memory', 'MiB', o.mem, 'var(--blue)')}</div>
+   <div class="obs-m">${chart('CPU', '%', o.cpu, 'var(--accent)')}${chart(te('memory'), 'MiB', o.mem, 'var(--blue)')}</div>
    <div class="obs-l" id="obs-l">${o.logErr ? `<div class="ll ERROR"><span class="notr">${esc(o.logErr)}</span></div>` : ''}${o.logs.map(x => `<div class="ll ${x.lv}"><span class="ts">${x.ts}</span><span class="lv">${x.lv}</span><span class="notr">${esc(x.m)}</span></div>`).join('')}${!o.logs.length && !o.logErr ? `<div class="ll"><span class="notr">${txd(o.polled ? "noLogLines" : "readingLogs")}</span></div>` : ''}</div></div>`;
   const lg = $('#obs-l'); if (lg) lg.scrollTop = lg.scrollHeight;
   const still = () => { const tt = services.tabs!.tabOf(cur) as unknown as (ObserveTab & { kind?: string }) | null; return !!tt && tt.kind === 'observe' && tt.env === env && tt.name === t.name; };

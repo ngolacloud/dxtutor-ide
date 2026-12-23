@@ -195,7 +195,7 @@ export function makeInfraEngine(deps: InfraDeps): InfraEngine {
     wizard(to);
   }
   function redeployEnv(env: string): void { wizard(env); }
-  function openEnvs(): void { initSecrets(); nav.openTab({ id: "envs", title: "Environments", kind: "envs" }); void refreshEnvs(); }
+  function openEnvs(): void { initSecrets(); nav.openTab({ id: "envs", title: copy("envsTitle"), kind: "envs" }); void refreshEnvs(); }
   function openObserve(env: string, n: string): void {
     nav.openTab({ id: "obs:" + env + ":" + n, title: n + " · " + ENVL[env], kind: "observe", env, name: n });
   }

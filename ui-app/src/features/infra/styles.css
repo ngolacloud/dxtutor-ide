@@ -5,7 +5,15 @@
   .env-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:4px 10px}
   .env-chips button{display:flex;align-items:center;justify-content:center;gap:5px;font-size:var(--fs-md);padding:5px 0;border-radius:var(--r-ctl);border:1px solid var(--border);color:var(--fg-dim)}
   .env-chips button.on{border-color:var(--accent);color:var(--fg);background:var(--accent-soft)}
-  .env-c .st-kv{margin-top:2px}.env-a{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px}.env-bad{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--red)}
+  /* a página Ambientes: os três cartões passam para a linha de baixo quando não cabem, nunca para fora do ecrã */
+  .page.env-page{max-width:1000px}.env-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;margin-top:16px}
+  .env-c{gap:12px;padding:14px 16px}.env-c.on{border-color:var(--accent)}.env-c .pdot.ok{background:var(--green)}.env-c .pdot.bad{background:var(--red)}
+  .env-pick{margin-left:auto;font-size:var(--fs-md);font-weight:400;color:var(--fg-muted)}.env-pick:hover{color:var(--accent-hover)}
+  .env-f{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:var(--fs-md)}.pcard label.env-f{display:flex;margin:0}.env-f>span:first-child{font-size:var(--fs-sm);color:var(--fg-muted)}
+  .env-f .inp{width:100%;margin:0}.env-f code{font-family:var(--font-mono);font-size:var(--fs-md);color:var(--fg);overflow-wrap:anywhere}.env-f small{font-size:var(--fs-sm);color:var(--fg-muted)}
+  .env-none{color:var(--fg-muted);font-size:var(--fs-md)}.env-ok{color:var(--green)}.env-ko{color:var(--red)}
+  .env-page h2.env-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .env-a{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:4px}.env-bad{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--red)}
   /* observe */
   .obs{display:flex;flex-direction:column;height:100%}
   .obs-m{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px 14px;flex:none}
