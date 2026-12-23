@@ -3,7 +3,7 @@
    growth series, the call stack and the changed locals at a step of a real trace, the output up to a
    step, and a memory sparkline. PURE: no DOM, no window, no Tauri. */
 
-import type { Lang, LineCode, LineOps, ThreadLane, ThreadSpan, TraceStep, TraceVar } from "./types";
+import type { Lang, LineCode, LineOps, SyntaxNode, ThreadLane, ThreadSpan, TraceStep, TraceVar } from "./types";
 
 export function langOf(path: string): Lang | null {
   if (/\.rs$/i.test(path)) return "rust";
@@ -20,6 +20,11 @@ export function heatByLine(lines: Array<LineCode | LineOps>): Map<number, number
   for (const l of lines) count.set(l.line, (count.get(l.line) ?? 0) + ("instructions" in l ? l.instructions.length : l.ops.length));
   const max = Math.max(1, ...count.values());
   return new Map([...count].map(([k, v]) => [k, v / max]));
+}
+
+/** The tree seen from a line: the nodes that start on it, under the ones that began before and still hold it. */
+export function treeAt(nodes: SyntaxNode[], line: number): Array<{ node: SyntaxNode; here: boolean }> {
+  return nodes.filter((n) => n.line <= line && n.endLine >= line).map((node) => ({ node, here: node.line === line }));
 }
 
 /** «1000, 2k, 4000 8000» → [1000, 2000, 4000, 8000] (k = ×1000, M = ×1 000 000), sorted and unique. */

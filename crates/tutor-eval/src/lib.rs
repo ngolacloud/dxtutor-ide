@@ -60,6 +60,7 @@ pub mod rust_tracer;
 pub mod search;
 pub mod secscan;
 pub mod seed;
+pub mod syntax;
 pub mod testbins;
 pub mod testnav;
 pub mod testrun;

@@ -29,7 +29,8 @@ que falta. As regras vivem no Rust; a UI nunca compõe um comando que corre.
 | G6 | Cobertura dos testes: `cargo llvm-cov`, `c8`, `coverage.py`, `go test -cover` (TEST-03) | por fazer |
 | G7 | Testes: `cargo nextest`, etiquetas, os artefactos do Playwright, e a repetição pelo vigia de ficheiros do backend (TEST-02) | por fazer |
 | G8 | Latências dos benchmarks: `criterion`, `go test -bench`, `k6` | por fazer |
-| G9 | Visualizador: o bytecode da JVM, os tokens ligados às linhas (VIZ-03) | os tokens em PR (G9a, #528); o resto por fazer |
+| G9a | «Under the hood (real)»: os tokens e a árvore sintáctica ligados às linhas, em Rust (`proc_macro2` + `syn`) e Python (`tokenize` + `ast`) (VIZ-03) | em PR (2026-12-23): `tutor-eval syntax` 5/5, `hood.test.ts`, passo `hoodSyntax` do auto-teste |
+| G9b | O bytecode da JVM (`javap -c`) — provar numa máquina com um JDK | por fazer |
 | G9c | Visualizador: a linha temporal das threads (VIZ-04) | em PR (2026-12-23): «Threads over time» no traço de execução, Python e Rust. ui:test 2409/2409; cargo test do `tutor-eval` e da app; os `trace_*` reais na máquina e no Docker; passo `traceThreads` PASS; checklist ao vivo não se aplica (`docs/areas/codereview.md`) |
 | G9d | Visualizador: o heap real (VIZ-03) | em PR (2026-12-23): o cartão «Heap» no traço de execução, Python e Rust; o traço do Rust deixa de perder as variáveis com referências e valores movidos. ui:test 2412/2412; cargo test do `tutor-eval` e da app 981/981; os `trace_*` reais na máquina e no Docker; passo `traceHeap` PASS; checklist ao vivo não se aplica (`docs/areas/codereview.md`) |
 | G10 | Flame graph com o `perf` | por fazer (**dono**: autorizar o `perf` na máquina) |

@@ -25,6 +25,15 @@ pub async fn hood_python_bytecode(code: String) -> Result<tutor_eval::hood::Byte
     blocking(move || tutor_eval::hood::python_bytecode(&code)).await
 }
 
+/// Os tokens e a árvore sintáctica de um ficheiro Rust ou Python, cada um com a sua linha (não corre o programa).
+#[tauri::command]
+pub async fn hood_syntax(
+    language: String,
+    code: String,
+) -> Result<tutor_eval::syntax::Syntax, String> {
+    blocking(move || tutor_eval::syntax::syntax(&language, &code)).await
+}
+
 /// Constrói o programa uma vez e corre-o com cada `n` (o primeiro argumento), mede o tempo e
 /// ajusta-o a uma classe de complexidade.
 #[tauri::command]

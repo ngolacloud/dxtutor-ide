@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { changedAt, fmtMs, heatByLine, isProgram, langOf, parseSizes, sparkPoints, spanAt, stackAt, stdoutAt } from "../src/features/hood/domain/rules";
+import { changedAt, fmtMs, heatByLine, isProgram, langOf, parseSizes, sparkPoints, spanAt, stackAt, stdoutAt, treeAt } from "../src/features/hood/domain/rules";
 import { heapAt, heapView, shortType } from "../src/features/hood/domain/heap";
 import { makeHood } from "../src/features/hood/application/hood-service";
 import type { HoodPort } from "../src/features/hood/application/ports";
@@ -45,6 +45,7 @@ function fakes() {
     lineAsm: async (...a) => { calls.push(["lineAsm", a]); return { ok: true, profile: a[1] ? "release" : "debug", total: a[1] ? 3 : 9, lines: [{ line: 2, funcs: ["main::add"], instructions: a[1] ? ["xor %rsi,%rax"] : ["mov %rdi,%rax", "xor %rsi,%rax", "ret"] }], notes: "" }; },
     pipeline: async (...a) => { calls.push(["pipeline", a]); return { mir: "", llvmIr: "define i64 @add", asm: "add:\n xor", binaryBytes: 4000, disasm: "", notes: "MIR não disponível" }; },
     bytecode: async () => ({ ok: true, version: "3.12.3", lines: [{ line: 2, scope: "add", ops: ["LOAD_FAST a", "BINARY_OP +"] }], notes: "" }),
+    syntax: async (...a) => { calls.push(["syntax", a]); return { ok: true, notes: "", tokens: [{ line: 2, kind: "ident", text: "a" }, { line: 2, kind: "op", text: "<" }], nodes: [{ line: 1, endLine: 3, depth: 0, kind: "Fn", name: "add" }, { line: 2, endLine: 2, depth: 1, kind: "Binary", name: "<" }, { line: 4, endLine: 6, depth: 0, kind: "Fn", name: "main" }] }; },
     measured: async () => ({ run: { ok: true, stdout: "3\n", stderr: "" }, telemetry: { wallMs: 2.5, cpuUserMs: 1, cpuSysMs: 0.5, peakRssKb: 2048, ioReadBlocks: 0, ioWriteBlocks: 0, exitCode: 0, samples: [{ tMs: 0, rssKb: 1000 }, { tMs: 2, rssKb: 2048 }] } }),
     growth: async (_c, sizes) => { calls.push(["growth", [sizes]]); return { ok: true, samples: sizes.map((n) => ({ n, ms: (n * n) / 1e6 })), bigO: "O(n²)", rSquared: 0.99, confidence: "high", ranking: [], baselineMs: 1.2, notes: "" }; },
     trace: async (lang) => ({ supported: true, notes: "", stdout: "3\n", threads: [], steps: [step(4, "main", 0, [], "call"), step(5, "main", 0, [["x", "3"]], "line", 2)].map((s) => ({ ...s, func: lang === "rust" ? s.func : s.func })) }),
@@ -249,5 +250,35 @@ describe("o heap", () => {
     expect(hostile.querySelector("img, b.x")).toBeNull();
     expect(hostile.querySelector(".hp")?.textContent).toContain("<img src=x>");
     expect(show([{ name: "n", value: "3", ty: "int" }], []).querySelector(".hp")).toBeNull();
+  });
+});
+
+describe("os tokens e a árvore sintáctica (ADR-0018 G9a)", () => {
+  it("a árvore vista de uma linha: o que começa nela, por baixo do que a contém", () => {
+    const nodes = [{ line: 1, endLine: 5, depth: 0, kind: "Fn", name: "f" }, { line: 2, endLine: 2, depth: 1, kind: "Let", name: "" }, { line: 3, endLine: 4, depth: 1, kind: "If", name: "" }];
+    expect(treeAt(nodes, 4).map((x) => [x.node.kind, x.here])).toEqual([["Fn", false], ["If", false]]);
+    expect(treeAt(nodes, 2).map((x) => [x.node.kind, x.here])).toEqual([["Fn", false], ["Let", true]]);
+    expect(treeAt(nodes, 9)).toEqual([]);
+  });
+
+  it("pede-se uma vez, só quando se abre; a linha mostra os tokens e o seu lugar na árvore, com o código escapado", async () => {
+    const f = fakes();
+    const t = (k: string, p?: Record<string, string | number>) => (p ? `${k}:${Object.values(p).join(",")}` : k);
+    const draw = (): HTMLElement => { const d = document.createElement("div"); d.innerHTML = renderHood(t as never, f.h.hood(), true); return d; };
+    await f.h.openHood();
+    expect(f.calls.filter(([c]) => c === "syntax")).toHaveLength(0);
+    await f.h.setStage("syntax");
+    await f.h.setStage("machine");
+    await f.h.setStage("syntax");
+    expect(f.calls.filter(([c]) => c === "syntax")).toEqual([["syntax", ["rust", f.h.hood()!.text]]]);
+    expect(draw().textContent).toContain("syntaxTotal:2,3");
+    expect(draw().textContent).toContain("pickSyntax");
+    f.h.selectLine(2);
+    const d = draw();
+    expect([...d.querySelectorAll(".hd-tok")].map((e) => e.textContent)).toEqual(["a", "<"]);
+    expect([...d.querySelectorAll(".hd-node")].map((e) => [e.textContent, e.classList.contains("up")])).toEqual([["Fn add 1–3", true], ["  Binary <", false]]);
+    f.h.selectLine(7);
+    expect(draw().textContent).toContain("noTokens");
+    expect(draw().textContent).toContain("noNodes");
   });
 });

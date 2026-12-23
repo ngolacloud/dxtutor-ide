@@ -10,6 +10,12 @@ export interface LineAsm { ok: boolean; profile: string; lines: LineCode[]; tota
 export interface LineOps { line: number; scope: string; ops: string[] }
 export interface Bytecode { ok: boolean; version: string; lines: LineOps[]; notes: string }
 
+/** What the compiler reads (`hood_syntax`, G9a): every token and node of the tree with its line; the nodes come in the
+ *  order they are written, a node's parent is the last one before it with a smaller depth. */
+export interface SyntaxToken { line: number; kind: string; text: string }
+export interface SyntaxNode { line: number; endLine: number; depth: number; kind: string; name: string }
+export interface Syntax { ok: boolean; tokens: SyntaxToken[]; nodes: SyntaxNode[]; notes: string }
+
 export interface GrowthSample { n: number; ms: number }
 export interface Growth {
   ok: boolean;
