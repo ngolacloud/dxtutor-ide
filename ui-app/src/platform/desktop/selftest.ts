@@ -47,6 +47,7 @@ import { REVIEW_TAB_MESSAGES } from "../../features/codereview/ui/tab-messages";
 import { CODEREVIEW_MESSAGES } from "../../features/codereview/ui/messages";
 import { PROJECT_LABEL_MESSAGES } from "../../features/project/ui/label-messages";
 import { FRAME_MESSAGES } from "../../app/frame-messages";
+import { CODEV_ENGINE_MESSAGES } from "../../features/codev/application/messages";
 import { TABS_MESSAGES } from "../../features/tabs.messages";
 import { TEAM_MESSAGES, TEAM_NEW_MESSAGES } from "../../features/team.messages";
 import { CODEV_RUN_MESSAGES, CODEV_RUN_NEW_MESSAGES } from "../../features/codev/ui/run-messages";
@@ -3989,6 +3990,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
       /* the agent asks a permission: the «Permitir / Recusar» of the conversation */
       const asked = await wait(() => !!document.querySelector("#ag-msgs .gate .gb.pri"), 15000);
+      /* C2g4f: com o turno a correr, o uso que o backend manda escreve-se no rodapé na língua da interface */
+      const turnSession = codevSessions.slots().find((x) => x.selected)?.session ?? null;
+      const U = { input_tokens: 2000, output_tokens: 300, cache_read_input_tokens: 10000, cache_creation_input_tokens: 0 };
+      await (window.__TAURI__ as unknown as { event: { emit(n: string, p: unknown): Promise<void> } }).event.emit("codev-agent://event", { session: turnSession, event: { kind: "usage", request: U, turn: U } });
+      const T = CODEV_ENGINE_MESSAGES[currentLocale()], wantUsage = `${T.usageIn.replace("{n}", "12k")} (${T.usageCached.replace("{n}", "10k")}) · ${T.usageOut.replace("{n}", "300")}`;
+      const usageText = await wait(() => [...document.querySelectorAll('#ag-msgs .agent-notes [data-k="usage"]')].some((n) => n.textContent?.startsWith(wantUsage)), 3000);
       const gateText = document.querySelector("#ag-msgs .gate")?.closest(".tool, .msg, div")?.textContent?.slice(0, 300) ?? "";
       document.querySelector<HTMLElement>("#ag-msgs .gate .gb.pri")?.click();
       /* the write comes to the editor as blocks: accepted, it reaches the disk */
@@ -4015,7 +4022,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         prompt: prompt.prompt?.map((p) => p.text).join(" ")?.slice(-200), perm: prompt.perm,
         ideContext: /^\[dxtutor\] You are running inside the dxtutor IDE/.test(prompt.prompt?.[0]?.text ?? "") && (prompt.prompt?.[0]?.text ?? "").includes(root), writeErr: prompt.write?.error ?? null,
         account: /tua conta|your account/.test(msgs), fakeText: msgs.includes("Fake gemini: writing hello.txt."),
-        audited, okRow, reviewRow, permRow, slot: slot ? { session: slot.session, running: slot.running } : null, inSessions,
+        audited, okRow, reviewRow, permRow, usageText, slot: slot ? { session: slot.session, running: slot.running } : null, inSessions,
       };
     } finally {
       codevEngine.agentReset();
@@ -4027,7 +4034,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (out.offAccount !== null || !/Gemini/.test(String(out.settings)) || !out.offered || !/tua conta|your account/.test(String(out.chip))
       || !out.cmdOk || !String(out.startCmd).includes("dxtutor-fake-agent/gemini --acp") || !out.asked || !out.inReview || out.before !== ""
       || out.after !== "hello from the fake agent\n" || !out.ended || !String(out.prompt).includes("hello.txt") || (out.perm as { optionId?: string } | undefined)?.optionId !== "y"
-      || out.writeErr !== null || !out.ideContext || !out.account || !out.fakeText || (out.audited as number) < 2 || !out.okRow || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected"
+      || out.writeErr !== null || !out.ideContext || !out.account || !out.fakeText || !out.usageText || (out.audited as number) < 2 || !out.okRow || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected"
       || out.permRow !== "allowed: agent gemini-cli: execute → Allow (allow_once) «run the tests» by human"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));

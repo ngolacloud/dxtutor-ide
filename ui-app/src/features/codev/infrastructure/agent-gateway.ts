@@ -4,6 +4,8 @@
    (pasta real, provedor activo, flag do harness antigo) lê-se pelo `legacy-bridge`, o
    único sítio da feature que toca no window (regra A8). */
 
+import { translator } from "../../../app/i18n";
+import { CODEV_ENGINE_MESSAGES } from "../application/messages";
 import { parseTurnFile } from "../domain/turn-diff";
 import { parseSubagentEvent } from "../domain/agent-map";
 import { parseFetched, parsePlugins } from "../domain/plugins";
@@ -99,7 +101,7 @@ export const agentGateway: AgentGateway = {
         if (m) h.approval(m.session, m.request);
       }),
       ipc.onAgentError((p) => {
-        const m = parseAgentError(p);
+        const m = parseAgentError(p, translator(CODEV_ENGINE_MESSAGES)("unknownError"));
         if (m) h.error(m.session, m.error);
       }),
     ]);
