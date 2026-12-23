@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { arrangeCommands, COMMAND_PT, paletteCommands, pushRecent, rankCommand, splitLabel } from "../src/features/palette.commands";
+import { COMMANDS_MESSAGES } from "../src/app/commands-messages";
+import { LABELS_MESSAGES } from "../src/app/labels-messages";
+import { arrangeCommands, COMMAND_PT, labelPairs, paletteCommands, pushRecent, rankCommand, splitLabel } from "../src/features/palette.commands";
 import { bootApp } from "./harness";
 
 /* A paleta de comandos: uma só língua, a procura nas duas, por relevância, com os usados há pouco no topo. */
@@ -36,6 +38,21 @@ describe("comandos da paleta", () => {
     expect(pushRecent(["a", "b", "c"], "c", 3)).toEqual(["c", "a", "b"]);
   });
 
+  it("um rótulo que vem de um catálogo lê-se na língua da interface e encontra-se nas duas", () => {
+    const pairs = labelPairs({ en: { a: "File: New file…" }, ptAO: { a: "Ficheiro: Novo ficheiro…" } });
+    for (const born of ["File: New file…", "Ficheiro: Novo ficheiro…"]) {
+      const [pt] = paletteCommands([[born, "", vi.fn()]], false, no, pairs), [en] = paletteCommands([[born, "", vi.fn()]], true, no, pairs);
+      expect(names([pt, en])).toEqual(["Ficheiro: Novo ficheiro…", "File: New file…"]);
+      for (const c of [pt, en]) for (const q of ["new file", "novo fich", "file: new"]) expect(rankCommand(q, c), q).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("um rótulo de catálogo com um número também muda de língua", () => {
+    const pairs = labelPairs({ en: { s: "Project: Run Sprint {n}" }, ptAO: { s: "Projecto: Correr o Sprint {n}" } });
+    expect(names(paletteCommands([["Project: Run Sprint 2", "", vi.fn()]], false, no, pairs))).toEqual(["Projecto: Correr o Sprint 2"]);
+    expect(pairs("Project: Run the Tests")).toBeUndefined();
+  });
+
   it("um rótulo sem grupo não perde nada", () => {
     expect(splitLabel("Go to Symbol in Editor…")).toEqual({ group: "", title: "Go to Symbol in Editor…" });
   });
@@ -48,9 +65,8 @@ describe("na app", () => {
 
   it("nenhum comando registado fica em inglês com a interface em português", async () => {
     const { trText } = await import("../src/features/i18n");
-    const same = paletteCommands(w.CMD as Cmd[], false, (s) => trText(s, false)).filter((c) => /\b(the|and|with|your|open|new|run|show|close|review|create|start|stop|toggle|select|changes|from)\b/i.test(c.title) && !/[ãáàâéêíóôõúç]|\b(de|da|do|para|com|os|as|um|uma)\b/i.test(c.title));
-    /* este rótulo nasce de um catálogo na língua do arranque, e o arranque de teste é em inglês */
-    expect(same.map((c) => c.source).filter((l) => l !== "Co-Dev: Open or close the conversation")).toEqual([]);
+    const same = paletteCommands(w.CMD as Cmd[], false, (s) => trText(s, false), labelPairs(LABELS_MESSAGES, COMMANDS_MESSAGES)).filter((c) => /\b(the|and|with|your|open|new|run|show|close|review|create|start|stop|toggle|select|changes|from)\b/i.test(c.title) && !/[ãáàâéêíóôõúç]|\b(de|da|do|para|com|os|as|um|uma)\b/i.test(c.title));
+    expect(same.map((c) => c.source)).toEqual([]);
     expect(Object.values(COMMAND_PT).every((t) => t.trim().length > 1)).toBe(true);
   });
 

@@ -18,7 +18,11 @@ import { PALETTE_MESSAGES } from "./palette.messages";
 import { services } from "../app/services";
 import { LS } from "../app/store";
 import { trText } from "./i18n";
-import { arrangeCommands, PALETTE_LIST_MESSAGES, paletteCommands, pushRecent, type PaletteCmd } from "./palette.commands";
+import { arrangeCommands, labelPairs, PALETTE_LIST_MESSAGES, paletteCommands, pushRecent, type PaletteCmd } from "./palette.commands";
+import { LABELS_MESSAGES } from "../app/labels-messages";
+import { COMMANDS_MESSAGES } from "../app/commands-messages";
+/* os comandos cujo rótulo vem de um catálogo: a paleta lê-os e procura-os nas duas línguas */
+const PAIRS=labelPairs(LABELS_MESSAGES,COMMANDS_MESSAGES);
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(PALETTE_MESSAGES), tl = translator(PALETTE_LIST_MESSAGES);
 
@@ -42,7 +46,7 @@ function words(q: string,s: string){const h=s.toLowerCase();const t=q.toLowerCas
 function fuzzy(q: string,s: string){q=q.toLowerCase();s=s.toLowerCase();let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return true;}return!q.length;}
 /** Os comandos para a paleta (`palette.commands.ts`); correr um põe-no no topo da próxima vez. */
 function commandItems(q: string): PalItem[]{
-  const en=currentLocale()==='en',used=LS.get<string[]>('cmdRecent',[]),{recent,rest}=arrangeCommands(q,paletteCommands(CMD,en,s=>trText(s,en)),used);
+  const en=currentLocale()==='en',used=LS.get<string[]>('cmdRecent',[]),{recent,rest}=arrangeCommands(q,paletteCommands(CMD,en,s=>trText(s,en),PAIRS),used);
   const item=(c: PaletteCmd,i: number,sec: string): PalItem=>({l:c.title,group:c.group,k:c.key,...(i===0&&recent.length?{sec}:{}),run:()=>{LS.set('cmdRecent',pushRecent(LS.get<string[]>('cmdRecent',[]),c.source));c.run();}});
   return [...recent.map((c,i)=>item(c,i,tl('recent'))),...rest.map((c,i)=>item(c,i,tl('all')))];}
 export function palDraw(){const q=($('#pal-in') as HTMLInputElement|null)?.value||'';

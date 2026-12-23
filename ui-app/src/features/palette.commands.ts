@@ -21,6 +21,8 @@ const GROUPS_EN: Readonly<Record<string, string>> = Object.fromEntries(Object.en
 
 /** O título em português dos comandos registados em inglês, pelo rótulo com que se registam. */
 export const COMMAND_PT: Readonly<Record<string, string>> = {
+  "Git: Merge or Rebase with a Branch…": "Juntar ou rebasear com um ramo…",
+  "Git: Find the Commit That Broke a Test (bisect)…": "Encontrar o commit que partiu um teste (bisect)…",
   "PairCode: Host a session": "Abrir uma sessão",
   "PairCode: Join with a token": "Entrar com um token",
   "PairCode: Request control": "Pedir o controlo",
@@ -130,15 +132,38 @@ export function splitLabel(l: string): { group: string; title: string } {
   return m ? { group: m[1], title: m[2] } : { group: "", title: l };
 }
 
-export interface PaletteCmd { source: string; group: string; title: string; key: string; run: () => void }
+export interface PaletteCmd { source: string; group: string; title: string; key: string; run: () => void; /** o mesmo rótulo na outra língua, se vem de um catálogo */ other?: string }
+/** Os rótulos que já nascem de um catálogo, na língua do arranque: um texto → o par [en, pt], para o ler e procurar nas duas.
+    Um rótulo com parâmetro («Run Sprint {n}») encontra-se pelo texto já preenchido. */
+export type LabelPairs = (label: string) => readonly [string, string] | undefined;
+export function labelPairs(...ms: Messages<string>[]): LabelPairs {
+  const exact = new Map<string, readonly [string, string]>(), filled: Array<{ re: RegExp; pair: readonly [string, string] }> = [];
+  const quote = (x: string): string => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const m of ms) for (const k of Object.keys(m.en)) {
+    const pair = [m.en[k], m.ptAO[k]] as const;
+    for (const text of pair) {
+      if (/\{\w+\}/.test(text)) filled.push({ re: new RegExp(`^${text.split(/(\{\w+\})/).map((x) => (/^\{\w+\}$/.test(x) ? `(?<${x.slice(1, -1)}>.+)` : quote(x))).join("")}$`), pair });
+      else exact.set(text, pair);
+    }
+  }
+  return (label) => {
+    const hit = exact.get(label);
+    if (hit) return hit;
+    for (const { re, pair } of filled) {
+      const g = re.exec(label)?.groups;
+      if (g) return [0, 1].map((n) => pair[n].replace(/\{(\w+)\}/g, (all, x: string) => g[x] ?? all)) as unknown as readonly [string, string];
+    }
+    return undefined;
+  };
+}
 /** O que a paleta mostra: cada comando na língua `en`/pt, sem repetidos. `tr` é o motor de tradução (`trText`). */
-export function paletteCommands(cmds: readonly AppCmd[], en: boolean, tr: (s: string) => string | null): PaletteCmd[] {
+export function paletteCommands(cmds: readonly AppCmd[], en: boolean, tr: (s: string) => string | null, pairs: LabelPairs = () => undefined): PaletteCmd[] {
   const out = new Map<string, PaletteCmd>();
   for (const [source, key, run] of cmds) {
-    const known = !en && own(COMMAND_PT, source);
-    const { group: g, title } = splitLabel(known ? source : tr(source) || source);
+    const known = !en && own(COMMAND_PT, source), pair = pairs(source);
+    const { group: g, title } = splitLabel(known ? source : pair ? pair[en ? 0 : 1] : tr(source) || source);
     const groups = en ? GROUPS_EN : GROUPS;
-    const c: PaletteCmd = { source, group: own(groups, g) ? groups[g] : g, title: known ? COMMAND_PT[source] : title, key, run };
+    const c: PaletteCmd = { source, group: own(groups, g) ? groups[g] : g, title: known ? COMMAND_PT[source] : title, key, run, other: pair?.[en ? 1 : 0] };
     const id = `${c.group}: ${c.title}`.toLowerCase(), had = out.get(id);
     if (!had) out.set(id, c);
     else if (!had.key && c.key) had.key = c.key;
@@ -150,8 +175,8 @@ const fold = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/
 const subsequence = (q: string, s: string): boolean => { let i = 0; for (const c of s) if (c === q[i] && ++i === q.length) return true; return !q.length; };
 /** Quão bem um comando responde à pesquisa: 0 é o melhor, −1 é não responder. Vale o texto mostrado e o do registo. */
 export function rankCommand(query: string, c: PaletteCmd): number {
-  const q = fold(query.trim()), title = fold(c.title), shown = fold(c.group ? `${c.group}: ${c.title}` : c.title), src = fold(c.source);
-  if (title.startsWith(q) || shown.startsWith(q) || src.startsWith(q)) return 0;
+  const q = fold(query.trim()), title = fold(c.title), shown = fold(c.group ? `${c.group}: ${c.title}` : c.title), src = fold(c.other ? `${c.source}\n${c.other}` : c.source), other = fold(c.other ?? "");
+  if (title.startsWith(q) || shown.startsWith(q) || src.startsWith(q) || (other && other.startsWith(q))) return 0;
   if (shown.includes(q) || src.includes(q)) return 1;
   const ws = q.split(/\s+/);
   if (ws.every((w) => shown.includes(w)) || ws.every((w) => src.includes(w))) return 2;
