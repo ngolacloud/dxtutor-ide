@@ -46,8 +46,8 @@ export function makeCodebase(deps: { port: CodebasePort; world: WorldPort; human
     const d = e?.outdated.find((x) => x.name === name);
     return e && d ? { e, d } : null;
   }
-  function run(what: string, cmd: string): void {
-    if (!human.confirm(say("confirmCmd", { what, cmd }))) return;
+  async function run(what: string, cmd: string): Promise<void> {
+    if (!await human.confirm(say("confirmCmd", { what, cmd }))) return;
     world.runInTerminal(cmd);
     st.ran = cmd; emit();
   }
@@ -60,7 +60,7 @@ export function makeCodebase(deps: { port: CodebasePort; world: WorldPort; human
       const f = find(eco, name);
       if (!f) return;
       const cmd = latest ? upgradeLatest(f.e, f.d) : updateCompatible(f.e, f.d);
-      if (cmd) run(say(latest ? "upgradeWhat" : "updateWhat", { n: name, v: (latest ? f.d.latest : f.d.compatible) ?? "" }), cmd);
+      if (cmd) void run(say(latest ? "upgradeWhat" : "updateWhat", { n: name, v: (latest ? f.d.latest : f.d.compatible) ?? "" }), cmd);
     },
     planUpgrade: (eco: number, name: string) => {
       const f = find(eco, name);
@@ -78,7 +78,7 @@ export function makeCodebase(deps: { port: CodebasePort; world: WorldPort; human
     },
     runEntry: (i: number) => {
       const e = st.map?.entries[i];
-      if (e?.run) run(say("runWhat", { n: e.name }), e.run);
+      if (e?.run) void run(say("runWhat", { n: e.name }), e.run);
     },
     open: (rel: string) => world.open(rel),
     showTests: () => world.showTests(),

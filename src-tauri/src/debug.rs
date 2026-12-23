@@ -368,8 +368,8 @@ pub fn available() -> bool {
 /// o grupo `debug` passa a atravessar `crate::debug` por inteiro — adaptador IPC e teste
 /// integrado alcançam a detecção sem ver `tutor_eval` directamente. Detecta, não arranca nada.
 pub use tutor_eval::dap::DebugCapability;
-pub fn capabilities() -> DebugCapability {
-    tutor_eval::dap::detect_debug_adapter()
+pub fn capabilities(root: Option<&std::path::Path>) -> DebugCapability {
+    tutor_eval::dap::detect_debug_adapter(root)
 }
 
 /// Core driver API — thin wrappers the Tauri commands call. Pure enough to unit-test with a
@@ -450,7 +450,7 @@ mod tests {
     #[test]
     fn capabilities_are_honest_and_consistent_with_available() {
         // Detecção determinística a partir do PATH; nunca entra em pânico e a nota nunca é vazia.
-        let cap = capabilities();
+        let cap = capabilities(None);
         assert!(
             !cap.note.is_empty(),
             "a nota de capacidade explica sempre o estado"

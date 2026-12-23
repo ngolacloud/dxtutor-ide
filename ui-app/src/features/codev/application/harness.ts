@@ -19,7 +19,7 @@ export interface HarnessDeps {
   reloadFromDisk(): Promise<void>;
   /** Opens a project file (relative path) at a line. */
   open(path: string, line?: number): void;
-  confirm(message: string): boolean;
+  confirm(message: string): Promise<boolean>;
   notify(message: string): void;
   /** Os textos para o humano na língua da interface (`./messages`); sem ela, os de antes (português). */
   copy?: CodevCopy;
@@ -146,7 +146,7 @@ export function makeHarness(deps: HarnessDeps) {
       const s = deps.session();
       if (!s) return;
       const what = copy(conversation ? "rewindAll" : "rewindFiles");
-      if (!deps.confirm(copy("rewindConfirm", { what, id }))) return;
+      if (!await deps.confirm(copy("rewindConfirm", { what, id }))) return;
       try {
         const msg = await deps.gateway.rewind(s, id, conversation);
         await deps.reloadFromDisk().catch(() => undefined);
@@ -179,7 +179,7 @@ export function makeHarness(deps: HarnessDeps) {
         ask = { reason: d.reason?.trim() || undefined, fingerprint: report.fingerprint };
       } else if (kind.startsWith("skill:") || kind.startsWith("command:") || kind.startsWith("agent:")) {
         return; // nothing to review: they load without a trust
-      } else if (!deps.confirm(copy(kind === "hooks" ? "trustHooksConfirm" : kind === "mcp" ? "trustMcpConfirm" : kind === "llm" ? "trustLlmConfirm" : kind === "permissions" ? "trustPermissionsConfirm" : "trustSandboxConfirm"))) return;
+      } else if (!await deps.confirm(copy(kind === "hooks" ? "trustHooksConfirm" : kind === "mcp" ? "trustMcpConfirm" : kind === "llm" ? "trustLlmConfirm" : kind === "permissions" ? "trustPermissionsConfirm" : "trustSandboxConfirm"))) return;
       try {
         await (ask ? deps.gateway.trust(deps.root(), kind, ask) : deps.gateway.trust(deps.root(), kind));
         set({ extensions: await deps.gateway.extensions(deps.root()), ...(kind === "permissions" ? { permissions: await deps.gateway.permissions(deps.root()) } : {}) });
@@ -201,7 +201,7 @@ export function makeHarness(deps: HarnessDeps) {
       await refreshExtensions();
     },
     async mcpSignOut(server: string): Promise<void> {
-      if (!deps.gateway.mcpSignOut || !deps.confirm(copy("mcpSignOutConfirm", { server }))) return;
+      if (!deps.gateway.mcpSignOut || !await deps.confirm(copy("mcpSignOutConfirm", { server }))) return;
       try {
         await deps.gateway.mcpSignOut(deps.root(), server);
         deps.notify(copy("mcpSignedOut", { server }));
@@ -236,7 +236,7 @@ export function makeHarness(deps: HarnessDeps) {
       return fetchPlugin(o.url ?? st.offers.source, o.path, o.ref);
     },
     async pluginRemove(name: string): Promise<void> {
-      if (!deps.gateway.pluginRemove || !deps.confirm(copy("pluginRemoveConfirm", { name }))) return;
+      if (!deps.gateway.pluginRemove || !await deps.confirm(copy("pluginRemoveConfirm", { name }))) return;
       try {
         if (await deps.gateway.pluginRemove(deps.root(), name)) deps.notify(copy("pluginRemoved", { name }));
       } catch (e) {

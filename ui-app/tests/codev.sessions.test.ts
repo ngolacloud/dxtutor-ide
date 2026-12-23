@@ -64,7 +64,7 @@ function fakes(clash: Record<string, Array<{ other: string; paths: string[]; tot
     },
     overlap: vi.fn(async (key: string) => clash[key] ?? []),
     hunks: { setHidden: (f) => (hidden.f = f), visibilityChanged: vi.fn(), forget: vi.fn() },
-    confirm: vi.fn(() => confirm),
+    confirm: vi.fn(async () => confirm),
     notify: (m) => notes.push(m),
   };
   const s = makeCodevSessions(deps);

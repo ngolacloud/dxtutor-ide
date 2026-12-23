@@ -10,6 +10,10 @@ import { fixedCopy } from "../../../app/i18n-copy";
 
 export const CODEV_ENGINE_MESSAGES = {
   en: {
+    questionNote: "Co-Dev's question (answer in your next message): {text}", planProposed: "proposed plan", agentProposal: "the agent's proposal",
+    pairOnlyDriver: "Only whoever drives the PairCode session approves the Co-Dev's proposals: this request was refused. Ask for control and try again.",
+    planApprove: "Approve plan", planApproved: "✓ plan approved — running it", planKeep: "Keep planning", planKept: "↺ still planning",
+    allow: "Allow", allowed: "✓ authorised by you", allowAlways: "Always allow", deny: "Deny", denied: "✗ denied by you",
     validRunning: "Validating the provisional changes ({cmds})…", validBaseline: "Measuring the baseline before the changes (tests/lint)…",
     validPassed: "Validation passed ({cmds}): the provisional changes stay.", validFailed: "Validation failed: {list}", validSkipped: "Validation did not run.", validRestored: "The checks wrote {files}: put back as they were (the validation never changes the project).",
     checkpointSaved: "Checkpoint {id} saved before the changes — /reverter to go back.",
@@ -103,6 +107,10 @@ export const CODEV_ENGINE_MESSAGES = {
     mcpPending: "{n} tool(s) with a new definition waiting for your review ({list})",
   },
   ptAO: {
+    questionNote: "Pergunta do Co-Dev (responde na próxima mensagem): {text}", planProposed: "plano proposto", agentProposal: "proposta do agente",
+    pairOnlyDriver: "Só quem conduz a sessão PairCode aprova as propostas do Co-Dev: este pedido foi recusado. Pede o controlo e repete.",
+    planApprove: "Aprovar plano", planApproved: "✓ plano aprovado — a executar", planKeep: "Continuar a planear", planKept: "↺ continuar a planear",
+    allow: "Permitir", allowed: "✓ autorizado por ti", allowAlways: "Permitir sempre", deny: "Recusar", denied: "✗ recusado por ti",
     validRunning: "A validar as alterações provisórias ({cmds})…", validBaseline: "A medir a base antes das alterações (testes/lint)…",
     validPassed: "Validação passou ({cmds}): as alterações provisórias ficam.", validFailed: "Validação falhou: {list}", validSkipped: "Validação não correu.", validRestored: "Os testes/lint escreveram {files}: repostos como estavam (a validação nunca muda o projecto).",
     checkpointSaved: "Checkpoint {id} guardado antes das alterações — /reverter para voltar atrás.",

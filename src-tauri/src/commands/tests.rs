@@ -124,7 +124,71 @@ fn changed_files(root: &std::path::Path) -> Vec<String> {
     v
 }
 
-/// Runs one runner on a scope (`{kind:"all"}`, `{kind:"case", name}`, or
+/// The biggest screenshot the pane loads.
+const MAX_IMAGE: u64 = 10 * 1024 * 1024;
+
+/// A picture a test left inside the project, as a `data:` URL.
+fn image_url(root: &std::path::Path, path: &str) -> Result<String, String> {
+    let root = root.canonicalize().map_err(|e| e.to_string())?;
+    // the links are resolved first: a picture outside the folder is not read
+    let file = root.join(path).canonicalize().map_err(|e| e.to_string())?;
+    if !file.starts_with(&root) {
+        return Err(format!("{path} is outside the project folder"));
+    }
+    let meta = file.metadata().map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() > MAX_IMAGE {
+        return Err(format!("{path} is too big to show here"));
+    }
+    let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
+    let kind = tutor_agent::types::Image::sniff(&bytes)
+        .ok_or_else(|| format!("{path} is not a PNG, JPEG, GIF or WebP image"))?;
+    use base64::Engine;
+    let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Ok(format!("data:{kind};base64,{data}"))
+}
+
+/// ADR-0018 G7: a screenshot of a test run (`testrun::Artifact`, kind `image`), for the Testing pane.
+#[tauri::command]
+pub async fn test_artifact(root: String, path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        image_url(std::path::Path::new(root.trim()), &path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The folder «Watch» is on for (ADR-0018 G7): one at a time.
+#[derive(Default)]
+pub struct TestWatch(std::sync::Mutex<Option<tutor_eval::testrun::watch::Watch>>);
+
+/// «Watch» on or off: while it is on, `tests://changed` tells the files of `root` that changed on disk, whoever wrote them.
+#[tauri::command]
+pub async fn test_watch(app: tauri::AppHandle, root: String, on: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::{Emitter, Manager};
+        let state = app.state::<TestWatch>();
+        let mut now = state.0.lock().map_err(|e| e.to_string())?;
+        *now = None;
+        if on {
+            let to = app.clone();
+            let folder = root.clone();
+            *now = Some(tutor_eval::testrun::watch::start(
+                std::path::Path::new(root.trim()),
+                move |files| {
+                    let _ = to.emit(
+                        "tests://changed",
+                        serde_json::json!({"root": folder, "files": files}),
+                    );
+                },
+            )?);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Runs one runner on a scope (`{kind:"all"}`, `{kind:"coverage"}` — everything, measuring it —, `{kind:"bench"}` — the benchmarks —, `{kind:"tag", name}`, `{kind:"case", name}`, or
 /// `{kind:"changed", files}` — empty `files` = the files git sees as changed) and returns the
 /// per-test results. The run is kept in the project database (the Testing pane's history).
 #[tauri::command]
@@ -167,9 +231,12 @@ pub async fn test_run(
                         runner: rep.runner.clone(),
                         command: rep.command.clone(),
                         scope: match &scope {
-                            Scope::All => "all",
+                            Scope::All | Scope::Coverage => "all",
                             Scope::Case { .. } => "case",
                             Scope::Changed { .. } => "changed",
+                            // measures, never test results: not kept
+                            Scope::Bench => "bench",
+                            Scope::Tag { .. } => "tag",
                         }
                         .into(),
                         ok: rep.ok,
@@ -209,4 +276,38 @@ pub async fn test_history(
     let db = crate::board::db_path(&app)?;
     let s = tutor_board::project::ProjectStore::open(&db)?;
     s.test_history(root.trim(), 30).map_err(|e| e.message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::image_url;
+
+    #[test]
+    fn only_an_image_inside_the_folder_is_read() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("proj");
+        std::fs::create_dir_all(root.join("out")).unwrap();
+        let png = b"\x89PNG\r\n\x1a\nrest";
+        std::fs::write(root.join("out/s.png"), png).unwrap();
+        std::fs::write(root.join("out/fake.png"), "secret text").unwrap();
+        std::fs::write(d.path().join("other.png"), png).unwrap();
+        let url = image_url(&root, "out/s.png").unwrap();
+        assert!(
+            url.starts_with("data:image/png;base64,iVBORw0KGgpyZXN0"),
+            "{url}"
+        );
+        assert!(image_url(&root, "out/fake.png").is_err());
+        assert!(image_url(&root, "../other.png")
+            .unwrap_err()
+            .contains("outside"));
+        assert!(image_url(&root, "out").is_err());
+        assert!(image_url(&root, "missing.png").is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(d.path().join("other.png"), root.join("out/l.png")).unwrap();
+            assert!(image_url(&root, "out/l.png")
+                .unwrap_err()
+                .contains("outside"));
+        }
+    }
 }

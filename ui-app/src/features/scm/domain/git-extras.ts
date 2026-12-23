@@ -99,6 +99,8 @@ export interface RebasePlan {
   dirty: boolean;
   published: boolean;
   branch: string;
+  /** commits of `onto` the branch does not have (an older backend says nothing) */
+  behind?: number;
 }
 
 export type RebaseOp = { op: "plan"; onto: string } | { op: "run"; onto: string; steps: RebaseStep[] };
@@ -135,9 +137,9 @@ export function planProblem(steps: RebaseStep[]): string | null {
   return null;
 }
 
-/** The plan changes nothing (all picks in the original order). */
+/** The plan changes nothing: all picks in the original order, on a base that has nothing new. */
 export const planIsNoop = (p: RebasePlan, steps: RebaseStep[]): boolean =>
-  steps.length === p.commits.length && steps.every((s, i) => s.action === "pick" && s.hash === p.commits[i].hash);
+  !p.behind && steps.length === p.commits.length && steps.every((s, i) => s.action === "pick" && s.hash === p.commits[i].hash);
 
 /** The command the plan amounts to, with its todo (what the human approves). */
 export function rebaseCommand(onto: string, steps: RebaseStep[], short: (h: string) => string = (h) => h.slice(0, 8)): string {

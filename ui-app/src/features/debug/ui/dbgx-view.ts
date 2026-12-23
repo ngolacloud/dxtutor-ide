@@ -67,10 +67,10 @@ export function consoleBlock(t: TX, output: string[], lines: ConsoleLine[], enab
 }
 
 /** Exception settings: Rust panic (a function breakpoint on `rust_panic`) and the adapter's filters. */
-export function exceptionsBlock(t: TX, stopOnPanic: boolean, filters: SessionCaps["exceptionFilters"], on: ReadonlySet<string>): string {
+export function exceptionsBlock(t: TX, stopOnPanic: boolean, filters: SessionCaps["exceptionFilters"], on: ReadonlySet<string>, language?: string): string {
   const row = (f: string, label: string, checked: boolean) =>
     `<label class="dbg-exc"><input type="checkbox" data-action="dbg-exc" data-on="${esc(f)}"${checked ? " checked" : ""}> <span>${esc(label)}</span></label>`;
-  return `<div class="scm-grp">${esc(t("exceptions"))}</div><div class="dbg-excs">${row("rust_panic", t("excPanic"), stopOnPanic)}${filters.map((f) => row(f.filter, f.label, on.has(f.filter))).join("")}</div>`;
+  return `<div class="scm-grp">${esc(t("exceptions"))}</div><div class="dbg-excs">${row("rust_panic", t(language === "python" || language === "go" ? "excFailure" : "excPanic"), stopOnPanic)}${filters.map((f) => row(f.filter, f.label, on.has(f.filter))).join("")}</div>`;
 }
 
 /** The call stack with Just My Code: library frames collapsed into one row that opens. */
@@ -78,7 +78,7 @@ export function stackBlock(t: TX, s: Session, root: string, jmc: boolean, libOpe
   const files = s.stack.map((f) => f.file);
   const sel = s.frame ?? 0;
   const rows = stackRows(files, root, jmc, libOpen, sel).map((r) => {
-    if (r.kind === "lib") return `<div class="dv dbg-lib" data-action="dbg-lib" data-on="${r.from}"><span class="k">▸ ${esc(t("libFrames", { n: r.count }))}</span></div>`;
+    if (r.kind === "lib") return `<div class="dv dbg-lib" data-action="dbg-lib" data-on="${r.from}"><span class="k">▸ ${esc(r.count === 1 ? t("libFrames1") : t("libFrames", { n: r.count }))}</span></div>`;
     const f = s.stack[r.index];
     const lib = jmc && !isUserFrame(files[r.index] ?? "", root) ? " lib" : "";
     return `<div class="dv fr${sel === r.index ? " top" : ""}${lib}" data-action="frame" data-on="${r.index}" title="${esc(f.func)}"><span class="k notr">${esc(f.func)}</span>${f.file ? `<span class="v notr">${esc(f.file.split("/").pop() || "")}:${f.line}</span>` : ""}</div>`;
@@ -125,7 +125,7 @@ export function exceptionCardHtml(t: TX, p: Panic, frames: Array<{ level: number
     ? `<div class="lr"><span>${esc(t("panicLeft"))}</span><code>${esc(p.left)}</code><span>${esc(t("panicRight"))}</span><code>${esc(p.right ?? "")}</code></div>`
     : "";
   const stack = frames.slice(0, 4).map((f, i) => `<div data-action="frame" data-on="${f.level}"><i>${i + 1}</i><code>${esc(f.func)}</code><span>${esc((f.file.split("/").pop() || "") + (f.line ? ":" + f.line : ""))}</span></div>`).join("");
-  return `<div class="h">${icon("bolt", 14)}<b>${esc(t("panic"))}</b><span class="notr">${esc(t("panicThread", { thread: p.thread }))}</span><button data-action="dbg-exc-close" title="${esc(t("close"))}">×</button></div>`
+  return `<div class="h">${icon("bolt", 14)}<b>${esc(t(p.language === "python" ? "exception" : "panic"))}</b>${p.language ? "" : `<span class="notr">${esc(t("panicThread", { thread: p.thread }))}</span>`}<button data-action="dbg-exc-close" title="${esc(t("close"))}">×</button></div>`
     + `<div class="msg notr">${esc(p.message)}</div>${lr}`
     + `<div class="chain"><div class="k">${esc(t("panicNoChain"))}</div>${stack}</div>`
     + `<div class="acts">${canInvestigate ? `<button class="ai" data-action="dbg-investigate">${icon("spark", 13)} ${esc(t("investigateBtn"))}</button>` : ""}${rr.inReplay ? `<button data-action="dbg-origin-ask">↶ ${esc(t("originAsk"))}</button>` : rr.canReplay ? `<button data-action="dbg-replay-run">${icon("back", 13)} ${esc(t("replayRun"))}</button>` : ""}${canAsk ? `<button class="ai" data-action="dbg-ask-panic">${icon("spark", 13)} ${esc(t("askPanicBtn"))}</button>` : ""}<button data-action="dbg-copy-panic">${icon("copy", 13)} ${esc(t("copy"))}</button></div>`;

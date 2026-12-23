@@ -38,6 +38,8 @@ export interface AskRequest {
   scope?: "selection" | "file" | "project";
   /** Send at once (true) or leave it in the composer for the human to complete. */
   send?: boolean;
+  /** `explain`: the question and its answer stay in the conversation, so a follow-up knows what it is about. */
+  remember?: boolean;
 }
 
 /** The question when the caller gives none. */

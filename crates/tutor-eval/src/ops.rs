@@ -74,13 +74,14 @@ pub fn iac_tool() -> Option<&'static str> {
 }
 
 /// The folders (relative to `root`, `.` for the root) the pipeline can run in, up to 4 levels deep:
-/// those with `.tf` files, and those with a Helm chart (`Chart.yaml`) — a chart's own `charts/`
+/// those with `.tf` files, the Terragrunt units (up to 6 levels: `live/<account>/<region>/<env>/<unit>`), and those with
+/// a Helm chart (`Chart.yaml`) — a chart's own `charts/`
 /// (its vendored dependencies) and `templates/` are not folders of their own.
 pub fn iac_dirs(root: &Path) -> Vec<String> {
     dirs_of(root, true)
 }
 
-/// Only the Terraform folders. What a question about `.tf` means — the drift of an environment,
+/// Only the Terraform folders, Terragrunt units included. What a question about `.tf` means — the drift of an environment,
 /// the state — and never a chart: a chart has no state and nothing drifts from it.
 pub fn tf_dirs(root: &Path) -> Vec<String> {
     dirs_of(root, false)
@@ -92,13 +93,13 @@ fn dirs_of(root: &Path, charts: bool) -> Vec<String> {
         let Ok(rd) = std::fs::read_dir(dir) else {
             return;
         };
-        let (mut has_tf, mut has_chart) = (false, false);
+        let (mut has_tf, mut has_chart, mut has_unit) = (false, false, false);
         let mut subs = vec![];
         for e in rd.flatten() {
             let p = e.path();
             let name = e.file_name().to_string_lossy().to_string();
             if p.is_dir() {
-                if depth < 4 && !name.starts_with('.') && name != "node_modules" && name != "target"
+                if depth < 6 && !name.starts_with('.') && name != "node_modules" && name != "target"
                 {
                     subs.push(p);
                 }
@@ -106,6 +107,8 @@ fn dirs_of(root: &Path, charts: bool) -> Vec<String> {
                 has_tf = true;
             } else if name == "Chart.yaml" || name == "Chart.yml" {
                 has_chart = true;
+            } else if name == crate::terragrunt::FILE {
+                has_unit = true;
             }
         }
         if has_chart {
@@ -118,7 +121,8 @@ fn dirs_of(root: &Path, charts: bool) -> Vec<String> {
                 )
             });
         }
-        if has_tf || (has_chart && charts) {
+        let shallow = depth <= 4 && (has_tf || (has_chart && charts));
+        if shallow || (has_unit && crate::terragrunt::is_unit(dir)) {
             let rel = dir
                 .strip_prefix(root)
                 .map(|r| r.to_string_lossy().replace('\\', "/"))
@@ -529,6 +533,23 @@ pub fn iac_plan(root: &Path, dir: &str, refresh_only: bool) -> IacPlan {
             ..base
         };
     }
+    let unit = crate::terragrunt::is_unit(&wd);
+    if unit && !has(crate::terragrunt::TOOL) {
+        return IacPlan {
+            notes: crate::iac::install_hint(crate::terragrunt::TOOL).into(),
+            ..base
+        };
+    }
+    let (tool, base) = if unit {
+        let tool = crate::terragrunt::TOOL;
+        let base = IacPlan {
+            tool: tool.into(),
+            ..base
+        };
+        (tool, base)
+    } else {
+        (tool, base)
+    };
     let tmp = match tempfile::tempdir() {
         Ok(t) => t,
         Err(e) => {
@@ -546,6 +567,7 @@ pub fn iac_plan(root: &Path, dir: &str, refresh_only: bool) -> IacPlan {
             .env("TF_IN_AUTOMATION", "1")
             .env("TF_INPUT", "0")
             .env("NO_COLOR", "1");
+        crate::terragrunt::quiet(&mut c);
         c
     };
     let init = run(&mut cmd(&["init", "-input=false", "-no-color"]));
@@ -584,7 +606,11 @@ pub fn iac_plan(root: &Path, dir: &str, refresh_only: bool) -> IacPlan {
             ..base
         };
     }
-    match parse_plan(&show.stdout) {
+    match parse_plan(if unit {
+        crate::terragrunt::json_doc(&show.stdout)
+    } else {
+        &show.stdout
+    }) {
         Ok((changes, drift)) => {
             let n = |a: &str| changes.iter().filter(|c| c.action == a).count();
             let (add, change, destroy) = (

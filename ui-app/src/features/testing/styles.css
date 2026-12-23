@@ -320,3 +320,25 @@
 #pane-test .tx-row,#pane-test .tr-case{min-height:21px}
 #pane-test .tr-sum{gap:2px 9px}#pane-test .tr-sum .sp{display:none}#pane-test .tr-sum .tr-dur{margin-left:auto}
 #pane-test .tr-sum .tr-dur svg{display:none}
+/* a cobertura de uma corrida (ADR-0018 G6): o total e os ficheiros, os menos cobertos primeiro */
+#pane-test .tr-cov{border-top:1px solid var(--seam);margin-top:6px;padding:6px 0 4px}
+#pane-test .tr-cov-hd{display:flex;align-items:center;flex-wrap:wrap;gap:2px 7px;padding:0 var(--gut) 4px;font-size:var(--fs-md)}
+#pane-test .tr-cov-hd .sp{display:none}
+#pane-test .tr-cov-hd .tr-dim{flex:none}#pane-test .tr-cov-hd .tr-dim:last-child{margin-left:auto}
+#pane-test .tr-cov-row{padding-left:var(--gut);min-height:21px}
+#pane-test .tr-cov-row .nm{flex:0 1 auto;max-width:none}
+#pane-test .tr-cov-row .tx-mod{flex:1 20 0}
+#pane-test .tr-cov-row .tx-bar-sm{width:36px;height:3px;flex:none}
+#pane-test .tr-cov-row .pth{flex:none;width:34px;text-align:right;font-family:var(--font-mono);font-size:var(--fs-sm)}
+/* os benchmarks de um runner (ADR-0018 G8): o tempo de cada um e quanto mudou */
+#pane-test .tr-bench .tr-out{margin:4px var(--gut)}
+#pane-test .tr-bn{padding:2px var(--gut) 3px;font-size:var(--fs-md)}
+#pane-test .tr-bn .sp{flex:1}
+#pane-test .tr-bn .pth,#pane-test .tr-ch{flex:none;font-family:var(--font-mono);font-size:var(--fs-sm)}
+#pane-test .tr-ch{color:var(--fg-muted)}#pane-test .tr-ch.slower{color:var(--red)}#pane-test .tr-ch.faster{color:var(--green)}
+#pane-test .tr-bm{color:var(--fg-muted);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* as etiquetas de um runner e as capturas de um teste (ADR-0018 G7) */
+#pane-test .tr-tags{display:flex;flex-wrap:wrap;gap:2px 8px;padding:0 var(--gut) 6px}
+#pane-test .tr-tag{padding:0;border:0;background:transparent;color:var(--fg-muted);font-family:var(--font-mono);font-size:var(--fs-sm);cursor:pointer}
+#pane-test .tr-tag:hover:not(:disabled){color:var(--fg);text-decoration:underline}#pane-test .tr-tag:disabled{opacity:.5;cursor:default}
+#pane-test .tr-shot{display:block;max-width:100%;height:auto;margin:4px 0;border:1px solid var(--seam)}

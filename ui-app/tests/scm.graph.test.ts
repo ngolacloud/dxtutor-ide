@@ -122,6 +122,33 @@ describe("na cadeia real (desktop com IPC falso)", () => {
     expect(calls.some(([c, a]) => c === "git_show" && a.hash === "0000aaa")).toBe(true);
   });
 
+  it("ADR-0018 G3: largar a etiqueta de um ramo noutra abre a escolha; um arrastar qualquer não conta", async () => {
+    w.BRANCH = "main";
+    const h = document.createElement("div");
+    document.body.appendChild(h);
+    w.VIEW.graph({ id: "graph", kind: "graph" }, h);
+    await vi.waitFor(() => expect(h.querySelector(".gl-conf")).not.toBeNull());
+    const data = new Map<string, string>();
+    const dt = { get types() { return [...data.keys()]; }, setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? "" };
+    const fire = (el: Element, type: string) => { const ev = Object.assign(new window.Event(type, { bubbles: true, cancelable: true }), { dataTransfer: dt }); el.dispatchEvent(ev); return ev; };
+    const pill = (name: string) => h.querySelector(`.gl-refs [data-action="graph:branch"][data-on="${name}"]`)!;
+    const side = h.querySelector('.gl-side [data-action="graph:branch"][data-on="feature/x"]')!;
+    expect(side.getAttribute("draggable")).toBe("true");
+    expect(h.querySelector(".gl-ref.tagr")!.hasAttribute("draggable")).toBe(false);
+    data.set("text/plain", "feature/x");
+    expect(fire(pill("main"), "dragover").defaultPrevented).toBe(false);
+    data.clear();
+    fire(side, "dragstart");
+    expect(fire(pill("main"), "dragover").defaultPrevented).toBe(true);
+    expect(pill("main").classList.contains("drop")).toBe(true);
+    fire(pill("main"), "drop");
+    expect(pill("main").classList.contains("drop")).toBe(false);
+    const items = [...document.querySelectorAll("#pal-list .pi")].map((e) => e.textContent);
+    expect(items[0]).toBe("Merge feature/x into mainwould conflict in 1 file(s)");
+    expect(items[1]).toContain("Rebase main onto feature/x");
+    document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+
   it("seleccionar um commit só muda a marca da linha e o painel de baixo (o ecrã fica igual a um desenho inteiro)", async () => {
     const M = await import("../src/features/scm/graph-screen");
     const { services } = await import("../src/app/services");

@@ -16,6 +16,8 @@ import { bindActions } from "../src/features/arch/ui/actions";
 import { archActions } from "../src/features/arch/ui/table";
 import { fakeFiles, fakeRenderer, ioGateway } from "./fixtures/arch-fakes";
 
+const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
 const inside = (inner: Rect, outer: Rect): boolean =>
   inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
 
@@ -171,7 +173,7 @@ function studioWith(prompts: string[] = []) {
   const saved: Record<string, unknown> = {};
   const gateway: ArchGateway = { available: () => false, validate: async () => [], preview: async () => [], scaffold: async () => [], ...ioGateway };
   const queue = [...prompts];
-  const workspace = { root: () => "/p", confirm: () => true, prompt: () => queue.shift() ?? null };
+  const workspace = { root: () => "/p", confirm: async () => true, prompt: async () => queue.shift() ?? null };
   let view: ReturnType<typeof makeArchView> | null = null;
   const st = makeArchStudio({
     gateway, workspace, renderer: fakeRenderer, files: fakeFiles(), repaint: (s: Repaint) => view?.repaint(s),
@@ -357,9 +359,10 @@ describe("vista", () => {
     expect(host.querySelector('[data-e="0"] text')!.textContent).toBe("gRPC CRI");
   });
 
-  test("+ Group e + Panel pela barra; o inspector do grupo muda o rótulo e o contorno", () => {
+  test("+ Group e + Panel pela barra; o inspector do grupo muda o rótulo e o contorno", async () => {
     const { st } = mounted(["Host", "Docker"]);
     (host.querySelector('[data-action="arch-add-group"]') as HTMLElement).click();
+    await tick();
     const g = st.state().design.groups[0].id;
     expect(st.state().sel).toEqual({ t: "group", id: g });
     const lab = host.querySelector('[data-action="arch-group-label"]') as HTMLInputElement;
@@ -371,6 +374,7 @@ describe("vista", () => {
     expect(st.state().design.groups[0]).toMatchObject({ label: "Host Linux", style: "solid" });
     expect(host.querySelector("[data-g] rect")!.hasAttribute("stroke-dasharray")).toBe(false);
     (host.querySelector('[data-action="arch-add-view"]') as HTMLElement).click();
+    await tick();
     expect(st.state().design.views.map((v) => v.title)).toEqual(["Docker"]);
   });
 

@@ -101,10 +101,10 @@ async function drawContainers(): Promise<void> {
     sh(rtBin(), ["ps", "-a", "--format", "json"], { env: envFor(), timeout: 20000 }).catch((e): ExecResult => ({ code: -1, stdout: "", stderr: String(e) })),
     sh(rtBin(), ["images", "--format", "json"], { env: envFor(), timeout: 20000 }).catch((e): ExecResult => ({ code: -1, stdout: "", stderr: String(e) })),
   ]);
-  if (ps.code !== 0) { host.innerHTML = `<div class="sec-empty" style="color:var(--red)">${escH(String(ps.stderr || "o runtime não respondeu").trim().split("\n")[0])}</div>`; imgs.innerHTML = ""; return; }
+  if (ps.code !== 0) { host.innerHTML = `<div class="sec-empty u-red">${escH(String(ps.stderr || "o runtime não respondeu").trim().split("\n")[0])}</div>`; imgs.innerHTML = ""; return; }
   const rows = jsonRows<ContainerRow>(ps.stdout).map((c) => ({ name: Array.isArray(c.Names) ? c.Names[0] : String(c.Names || c.Name || c.ID || ""), image: String(c.Image || ""), state: String(c.State || "").toLowerCase(), status: String(c.Status || c.State || "") }));
   host.innerHTML = rows.length
-    ? rows.map(c => `<div class="row dk-row sub" title="${escH(c.image)}"><span class="ct-dot" style="background:${c.state === "running" ? "var(--green)" : "var(--fg-muted)"}"></span><span class="nm dk-fixed notr">${escH(c.name)}</span><span class="pth dk-path notr">${escH(c.image)} · ${escH(c.status)}</span></div>`).join("")
+    ? rows.map(c => `<div class="row dk-row sub" title="${escH(c.image)}"><span class="ct-dot ${c.state === "running" ? "u-bg-green" : "u-bg-muted"}"></span><span class="nm dk-fixed notr">${escH(c.name)}</span><span class="pth dk-path notr">${escH(c.image)} · ${escH(c.status)}</span></div>`).join("")
     : `<div class="sec-empty">${tdk("noContainers")}</div>`;
   const irows = im.code === 0 ? jsonRows<ImageRow>(im.stdout).map((x) => ({ name: x.Repository ? `${x.Repository}:${x.Tag}` : Array.isArray(x.Names) && x.Names[0] ? x.Names[0] : String(x.Id || x.ID || "").slice(0, 19), size: human(x.Size) })) : [];
   imgs.innerHTML = irows.length

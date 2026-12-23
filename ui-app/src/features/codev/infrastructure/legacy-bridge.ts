@@ -19,6 +19,7 @@
 
 import { S, prov, provState, show, toast, log, writeFile, rerender, hhmm } from "../../../core";
 import type { Prov } from "../../../core";
+import { askConfirm, askText } from "../../../app/ask";
 import { agentStore, editorStore, layoutStore } from "../../../app/store";
 
 export type { Prov };
@@ -370,8 +371,8 @@ export const closeTab = (id: string): void => services.tabs!.closeTab(id);
 export const openDiff = (...args: [p: string, a?: string, b?: string, label?: string]): void => services.diff!.openDiff(...args);
 export const openPath = (...args: [p: string, line?: number]): void => services.tabs!.openPath(...args);
 /** A yes/no question to the human (the harness: rewind, trust). */
-export const confirm = (message: string): boolean => window.confirm(message);
-export const prompt = (message: string, initial = ""): string | null => window.prompt(message, initial);
+export const confirm = askConfirm;
+export const prompt = askText;
 
 /* ───── workspace / diagnostics / tests ───── */
 export const shortPath = (p: string): string => services.workspace!.short(p);

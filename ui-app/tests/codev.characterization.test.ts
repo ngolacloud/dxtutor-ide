@@ -125,7 +125,7 @@ describe("2. edição sem alterações nunca pede aprovação (invariante #1)", 
       const p = CMD.doTool({ t: "edit", p: LX, content: same }, h);
       expect(gate(h)).toBeNull();
       expect(await resolved(p)).toBe(true);
-      expect(h.textContent).toContain("sem alterações");
+      expect(h.textContent).toContain("no changes");
     }
   });
 });

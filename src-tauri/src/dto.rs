@@ -323,6 +323,8 @@ struct VarDto {
     name: String,
     value: String,
     ty: String,
+    /// the heap object it leads to
+    at: Option<String>,
 }
 
 /// One step of the execution trace: the line about to run (or the call/return),
@@ -337,6 +339,11 @@ struct TraceStepDto {
     depth: u32,
     locals: Vec<VarDto>,
     stdout_len: u32,
+    /// The thread it ran in (0 = the main one) and when, since the program started.
+    thread: u32,
+    t_us: u64,
+    /// The heap objects its variables lead to; `null`: those of the previous step of the same thread.
+    heap: Option<Vec<tutor_eval::tracer::HeapObject>>,
 }
 
 /// A full step-through trace of a program's REAL execution (Python-Tutor style).
@@ -349,6 +356,8 @@ pub(crate) struct ExecutionTraceDto {
     notes: String,
     steps: Vec<TraceStepDto>,
     stdout: String,
+    /// One lane per thread: the lines it was on and for how long.
+    threads: Vec<tutor_eval::timeline::Lane>,
 }
 
 // ── Conversions ───────────────────────────────────────────────────────────────
@@ -617,12 +626,17 @@ pub(crate) fn execution_trace_dto(t: ExecutionTrace) -> ExecutionTraceDto {
                         name: v.name,
                         value: v.value,
                         ty: v.ty,
+                        at: v.at,
                     })
                     .collect(),
                 stdout_len: s.stdout_len,
+                thread: s.mark.thread,
+                t_us: s.mark.t_us,
+                heap: s.heap,
             })
             .collect(),
         stdout: t.stdout,
+        threads: t.threads,
     }
 }
 

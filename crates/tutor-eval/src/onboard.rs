@@ -94,7 +94,7 @@ const SKIP: &[&str] = &[
     ".next",
 ];
 
-fn files(root: &Path) -> (Vec<String>, bool) {
+pub(crate) fn files(root: &Path) -> (Vec<String>, bool) {
     if let Some(out) = git(root, &["ls-files", "-z"]) {
         return (
             out.split('\0')

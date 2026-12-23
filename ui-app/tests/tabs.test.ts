@@ -25,6 +25,17 @@ it("a lista de separadores tem dono: o editorStore.tabs, já sem o TB no window 
   expect(editorStore.tabs[0].id).toBe("x");
 });
 
+it("a linha do caminho só existe para ficheiros e diffs: noutro separador sai e o conteúdo sobe", () => {
+  const p = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
+  const mid = $(".mid"), api = tabsApi();
+  api.openTab({ id: "@w", title: "Welcome", kind: "welcome" });
+  expect(mid.classList.contains("no-crumbs")).toBe(true);
+  expect($("#breadcrumbs").textContent).toBe("");
+  api.openPath(p);
+  expect(mid.classList.contains("no-crumbs")).toBe(false);
+  expect(document.querySelector("#breadcrumbs .crumb.cur")?.textContent).toBe("lib.rs");
+});
+
 it("openPath abre e activa; o ecrã vazio volta quando se fecha o último", () => {
   const p = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
   tabsApi().openPath(p);

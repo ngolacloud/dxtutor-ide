@@ -214,23 +214,23 @@ describe("caso de uso: ⇅ Arrange", () => {
       renderer: fakeRenderer,
       files: fakeFiles(),
       store: { load: () => reference(), save: (k, d) => { saved[k] = d; } },
-      workspace: { root: () => null, confirm: () => confirm, prompt: () => null },
+      workspace: { root: () => null, confirm: async () => confirm, prompt: async () => null },
       repaint: () => {},
     });
     st.ensureLoaded();
     return st;
   }
 
-  test("sem confirmação não mexe em nada", () => {
+  test("sem confirmação não mexe em nada", async () => {
     const st = studio(false);
     const before = JSON.stringify(st.state().design);
-    expect(st.arrange()).toBe(false);
+    expect(await st.arrange()).toBe(false);
     expect(JSON.stringify(st.state().design)).toBe(before);
   });
 
-  test("com confirmação arruma (o mesmo que autoLayout) e guarda", () => {
+  test("com confirmação arruma (o mesmo que autoLayout) e guarda", async () => {
     const st = studio(true);
-    expect(st.arrange()).toBe(true);
+    expect(await st.arrange()).toBe(true);
     expect(JSON.stringify(st.state().design)).toBe(JSON.stringify(autoLayout(reference())));
   });
 });

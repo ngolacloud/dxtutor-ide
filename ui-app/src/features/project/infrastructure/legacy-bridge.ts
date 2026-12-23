@@ -12,6 +12,7 @@ import { isDesktop } from "../../../platform/tauri/core";
 import type { CodevPort, Commit, Dialog, Git, IssuePrompt, Notifier, Workspace } from "../application/ports";
 import { codevIssue } from "../../../app/codev-issue";
 import type { Issue, Project } from "../domain/types";
+import { askConfirm, askText } from "../../../app/ask";
 import { services } from "../../../app/services";
 
 const G = window as unknown as {
@@ -79,8 +80,8 @@ export const codev: CodevPort = {
 };
 
 export const dialog: Dialog = {
-  prompt: (m, initial) => window.prompt(m, initial),
-  confirm: (m) => window.confirm(m),
+  prompt: askText,
+  confirm: askConfirm,
 };
 
 export const notify: Notifier = { toast: (m) => (G.toast ? G.toast(m) : undefined) };
