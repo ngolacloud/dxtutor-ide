@@ -43,7 +43,7 @@ export function bindWorkspaceSymbolHooks(d: WorkspaceSymbolHooksDeps): () => voi
 
   const onKey = (e: KeyboardEvent): void => {
     if (!d.enabled() || !ownsKey(e.target)) return;
-    if (!(e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && (e.key.toLowerCase() === "t" || e.code === "KeyT"))) return;
+    if (!((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key.toLowerCase() === "t" || e.code === "KeyT"))) return;
     e.preventDefault();
     e.stopPropagation();
     open();

@@ -9,6 +9,7 @@
    cada um não impede o outro (mesmo nó), por isso a troca de ordem com o app.ts não muda o
    resultado. Os comandos resolvem-se pelo window no acto. */
 
+import { isLetter } from "../app/keys";
 import { $ } from "../core";
 import { codevAsk } from "../app/codev-ask";
 import { closePal, palette } from "./palette";
@@ -80,7 +81,7 @@ document.addEventListener("keydown", (e) => {
   /* Format Document do dxtutor, sempre (era só com o «Prettier» instalado — ADR-0006, R6b). No editor de um ficheiro, com o
      formatador do servidor de linguagem ligado (desktop com pasta), a tecla é dele — que cai neste quando não há servidor
      (LSP P5; antes corriam os dois: este primeiro, porque o listener dele vem depois deste no mesmo nó) */
-  if (e.shiftKey && e.altKey && k === "f") { if (inFileEditor(e) && services.lspFormat?.handles()) return; return go(() => services.ext?.format()); }
+  if (e.shiftKey && e.altKey && isLetter(e, "f")) { if (inFileEditor(e) && services.lspFormat?.handles()) return; return go(() => services.ext?.format()); }
 }, true);
 
 export {};

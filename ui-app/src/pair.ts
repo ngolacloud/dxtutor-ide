@@ -11,6 +11,7 @@
    OPEN, cur, VIEW, MENUS, CMD, $, tabOf) e re-atribui as globais function-declaradas
    via binding do window (refresh, promptHTML, window.run, …). As
    declarações em `declare global` abaixo são esse contrato, tipado. */
+import { isLetter } from "./app/keys";
 import { refresh, writeFile } from "./features/workspace";
 import type { Invoker } from "./platform/tauri/core";
 import { pairClient } from "./platform/tauri/pair";
@@ -1031,7 +1032,7 @@ CMD.unshift(
   ["PairCode: End session", "", () => end()],
 );
 document.addEventListener("keydown", e => {
-  if (e.ctrlKey && e.altKey && (e.key === "p" || e.key === "P")) { e.preventDefault(); openPanel(); }
+  if ((e.ctrlKey || e.metaKey) && e.altKey && isLetter(e, "p")) { e.preventDefault(); openPanel(); }
 }, true);
 drawStatus();
 
