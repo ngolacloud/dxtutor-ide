@@ -101,9 +101,9 @@ export function providerErrorHtml(msg: string, active?: string | null): string {
   if (!e) return tc("noAnswer", { msg: esc(msg) });
   const { title, hint } = providerErrorText(e);
   const actions = e.kind === "credit" || e.kind === "auth" || e.kind === "nokey" || e.kind === "model"
-    ? `<div style="margin-top:8px"><button class="mini" data-action="open-settings" data-on="models">${tc("openSettings")}</button></div>`
+    ? `<div class="u-mt8"><button class="mini" data-action="open-settings" data-on="models">${tc("openSettings")}</button></div>`
     : "";
-  return `<b>${esc(title)}</b><div style="margin-top:4px">${esc(hint)}</div>${e.url ? `<div style="margin-top:6px">${tc("fixHere")} <code>${esc(e.url)}</code></div>` : ""}${actions}<details style="margin-top:8px;color:var(--fg-muted)"><summary>${tc("details")}</summary><code style="white-space:pre-wrap;word-break:break-word">${esc(e.detail)}</code></details>`;
+  return `<b>${esc(title)}</b><div class="u-mt4">${esc(hint)}</div>${e.url ? `<div class="u-mt6">${tc("fixHere")} <code>${esc(e.url)}</code></div>` : ""}${actions}<details class="u-mt8 u-muted"><summary>${tc("details")}</summary><code class="cd-raw">${esc(e.detail)}</code></details>`;
 }
 
 /** O balão do humano. `into`: o transcript de uma sessão Co-Dev que não está à vista (Multi Co-Dev). */
