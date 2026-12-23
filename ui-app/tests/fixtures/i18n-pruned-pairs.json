@@ -3690,5 +3690,117 @@
 [
 "Recolher pastas",
 "Collapse Folders"
+],
+[
+"Planeamento",
+"Planning"
+],
+[
+"Relatórios",
+"Reports"
+],
+[
+"Retrospectiva",
+"Retro"
+],
+[
+"Por fazer",
+"To Do"
+],
+[
+"Pronta",
+"Ready"
+],
+[
+"Em revisão",
+"In Review"
+],
+[
+"Pares (TDD)",
+"Pairing (TDD)"
+],
+[
+"Aceitação",
+"Acceptance"
+],
+[
+"Testes de aceitação",
+"Acceptance tests"
+],
+[
+"não pronta",
+"not ready"
+],
+[
+"Caixa de entrada",
+"Inbox"
+],
+[
+"Criar",
+"Create"
+],
+[
+"Iniciar",
+"Start"
+],
+[
+"Fechar",
+"Close"
+],
+[
+"Apagar",
+"Delete"
+],
+[
+"Change sets do Co-Dev",
+"Co-Dev change sets"
+],
+[
+"Burndown",
+"Burndown"
+],
+[
+"Velocidade",
+"Velocity"
+],
+[
+"Acções",
+"Actions"
+],
+[
+"Método",
+"Method"
+],
+[
+"Duração da iteração (dias)",
+"Iteration length (days)"
+],
+[
+"sem limite",
+"no limit"
+],
+[
+"Fluxo contínuo",
+"Continuous flow"
+],
+[
+"Tentar de novo",
+"Try again"
+],
+[
+"Candidatas",
+"Candidates"
+],
+[
+"Aceitar",
+"Accept"
+],
+[
+"Planeado",
+"Planned"
+],
+[
+"Projecto",
+"Project"
 ]
 ]

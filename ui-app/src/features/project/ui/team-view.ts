@@ -5,7 +5,7 @@
 import { esc } from "../../../core";
 import { translator } from "../../../app/i18n";
 import type { ProjectState } from "../application/project-service";
-import { METHOD_INFO } from "../domain/board";
+import { stateLabels } from "./labels";
 import { SPANS, type Person, type Team, type TeamItem } from "../domain/team";
 import type { Project } from "../domain/types";
 import { avatar, fmtDate } from "./format";
@@ -15,7 +15,7 @@ const t = translator(PROJECT_TEAM_MESSAGES);
 const DAY = 86_400_000;
 
 function row(p: Project, i: TeamItem, now: number, live: boolean): string {
-  const name = METHOD_INFO[p.method].labels;
+  const name = stateLabels(p.method);
   const days = Math.max(0, Math.floor((now - i.entered) / DAY));
   const meta = [
     i.from ? `${esc(name[i.from])} → ${esc(name[i.state])}` : live && i.state !== "todo" ? esc(name[i.state]) : "",

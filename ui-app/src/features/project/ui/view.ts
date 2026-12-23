@@ -17,7 +17,6 @@ import { esc } from "../../../core";
 import type { ProjectService, ProjectState } from "../application/project-service";
 import {
   METHOD_INFO,
-  VIEW_LABEL,
   backlog,
   boardIssues,
   daysIn,
@@ -36,6 +35,7 @@ import { specView } from "./spec-view";
 import { dailyView, teamView } from "./team-view";
 import { KIND_MARK, avatar } from "./format";
 import { issuePanel } from "./issue-view";
+import { iterates, lb, methodDesc, stateLabels, viewLabel } from "./labels";
 import { applyDrawnStyles } from "../../../app/drawn-styles";
 
 /** Só o que foge ao normal leva marca: uma prioridade média em todos os cartões não diz nada. */
@@ -51,13 +51,13 @@ function card(i: Issue, p: Project, now: number, open: boolean, testing: boolean
     <div class="pj-card-top"><span class="pj-kind k-${i.kind}" title="${esc(i.kind)}">${KIND_MARK[i.kind]}</span><span class="pj-key">${esc(i.key)}</span>${
       i.cos === "expedite" ? `<span class="pj-flag exp" title="${esc(mt("expediteTitle"))}"><span>⚡ ${esc(mt("expedite"))}</span></span>` : ""
     }${testing ? `<span class="pj-flag exp"><span>${esc(mt("testing"))}</span></span>` : ""}${
-      i.blocked ? `<span class="pj-flag bad" title="${esc(i.blocked)}"><span>blocked</span></span>` : !i.ready && i.state === "todo" && p.method !== "kanban" ? `<span class="pj-flag"><span>not ready</span></span>` : ""
+      i.blocked ? `<span class="pj-flag bad" title="${esc(i.blocked)}"><span>${esc(lb("blocked"))}</span></span>` : !i.ready && i.state === "todo" && p.method !== "kanban" ? `<span class="pj-flag"><span>${esc(lb("notReady"))}</span></span>` : ""
     }</div>
     <div class="pj-title">${esc(i.title)}</div>
     <div class="pj-card-foot">${PRI_MARK[i.priority] ? `<span class="pj-pri p-${i.priority}" title="${esc(i.priority)}">${PRI_MARK[i.priority]}</span>` : ""}${
       i.points !== null ? `<span class="pj-pts">${i.points}</span>` : ""
-    }${days ? `<span class="pj-age" title="${esc(bt("daysHere"))}">${days}d</span>` : ""}${commits ? `<span class="pj-meta" title="commits">⎇ ${commits}</span>` : ""}${
-      i.changeSets ? `<span class="pj-meta" title="Co-Dev change sets">✦ ${i.changeSets}</span>` : ""
+    }${days ? `<span class="pj-age" title="${esc(bt("daysHere"))}">${days}d</span>` : ""}${commits ? `<span class="pj-meta" title="${esc(lb("commits"))}">⎇ ${commits}</span>` : ""}${
+      i.changeSets ? `<span class="pj-meta" title="${esc(lb("changeSets"))}">✦ ${i.changeSets}</span>` : ""
     }${count(dp.criteria, "✓", vt("acceptance"))}${count(dp.dod, "DoD", "Definition of Done")}<span class="sp"></span>${avatar(i.assignee)}${avatar(i.pair)}</div>
   </div>`;
 }
@@ -66,20 +66,20 @@ function header(st: ProjectState, p: Project, now: number): string {
   const s = summary(p, now);
   const m = METHOD_INFO[p.method];
   return `<div class="pj-head">
-    <div class="pj-head-l"><div class="pj-h1"><span>${esc(s.title)}</span>${s.daysLeft !== null ? ` · <span class="pj-dim">${s.daysLeft} days left</span>` : ""}</div>
+    <div class="pj-head-l"><div class="pj-h1"><span>${esc(s.title ?? lb(!m.box ? "flow" : iterates(p.method) ? "noIteration" : "noSprint"))}</span>${s.daysLeft !== null ? ` · <span class="pj-dim">${esc(lb("daysLeft", { n: s.daysLeft }))}</span>` : ""}</div>
       ${s.goal ? `<div class="pj-goal">${esc(s.goal)}</div>` : ""}
-      ${p.issues.length ? `<div class="pj-dim"><span>${s.donePoints} of ${s.points} points done</span> · <span>${p.issues.length} issues</span></div>` : ""}</div>
-    <span class="pj-method" title="${esc(m.desc)}">${esc(m.name)}</span>
+      ${p.issues.length ? `<div class="pj-dim"><span>${esc(lb("pointsDone", { done: s.donePoints, total: s.points }))}</span> · <span>${esc(lb("issues", { n: p.issues.length }))}</span></div>` : ""}</div>
+    <span class="pj-method" title="${esc(methodDesc(p.method))}">${esc(m.name)}</span>
   </div>
   <div class="pj-nav">${viewsFor(p.method)
-    .map((v) => `<button class="pj-tab${st.view === v ? " on" : ""}" data-action="pj-view" data-on="${v}"><span>${esc(VIEW_LABEL[v])}</span>${v === "backlog" && p.inbox.length ? ` <span class="pj-count">${p.inbox.length}</span>` : ""}</button>`)
+    .map((v) => `<button class="pj-tab${st.view === v ? " on" : ""}" data-action="pj-view" data-on="${v}"><span>${esc(viewLabel(v))}</span>${v === "backlog" && p.inbox.length ? ` <span class="pj-count">${p.inbox.length}</span>` : ""}</button>`)
     .join("")}</div>`;
 }
 
 function board(st: ProjectState, p: Project, now: number): string {
   const issues = boardIssues(p, st.filters);
   const ls = lanes(issues, st.swim, p.method);
-  const labels = METHOD_INFO[p.method].labels;
+  const labels = stateLabels(p.method);
   const chip = (action: string, on: string, label: string, active: boolean) =>
     `<button class="pj-chip${active ? " on" : ""}" aria-pressed="${active}" data-action="${action}" data-on="${on}"><span>${label}</span></button>`;
   if (!p.issues.length) {
@@ -113,38 +113,42 @@ function board(st: ProjectState, p: Project, now: number): string {
 const newIssue = (sprint: string | null): string =>
   `<div class="pj-new"><input class="pj-input" placeholder="${vt("newIssue")}" data-action="pj-new" data-on="${esc(sprint ?? "")}"></div>`;
 
+const planned = (capacity: number | null, issues: readonly Issue[]): string => {
+  const n = issues.reduce((sum, i) => sum + (i.points ?? 0), 0);
+  return capacity ? lb("ptsOf", { n, total: capacity }) : lb("pts", { n });
+};
+
 function backlogView(p: Project): string {
   const b = backlog(p);
+  const labels = stateLabels(p.method);
   const sprintOpts = (i: Issue) =>
     p.method === "kanban"
       ? ""
-      : `<select class="pj-select" data-action="pj-plan" data-on="${esc(i.key)}"><option value="">Backlog</option>${p.sprints
+      : `<select class="pj-select" data-action="pj-plan" data-on="${esc(i.key)}"><option value="">${esc(lb("v_backlog"))}</option>${p.sprints
           .filter((s) => s.state !== "closed")
           .map((s) => `<option value="${esc(s.id)}"${i.sprint === s.id ? " selected" : ""}>${esc(s.name)}</option>`)
           .join("")}</select>`;
   const row = (i: Issue, k: number, list: Issue[]) => `<div class="pj-row" data-action="pj-open" data-on="${esc(i.key)}">
       <span class="pj-kind k-${i.kind}">${KIND_MARK[i.kind]}</span><span class="pj-key">${esc(i.key)}</span><span class="pj-row-t">${esc(i.title)}</span>
-      ${i.ready && i.state === "todo" ? `<span class="pj-flag ok"><span>ready</span></span>` : ""}<span class="pj-pts">${i.points ?? "–"}</span>
-      <span class="pj-state">${esc(METHOD_INFO[p.method].labels[i.state])}</span>${sprintOpts(i)}
-      <button class="pj-icon" title="Move up" data-action="pj-up" data-on="${esc(i.key)}|${esc(list[k - 1]?.key ?? "")}"${k === 0 ? " disabled" : ""}>↑</button>
-      <button class="pj-icon" title="Move down" data-action="pj-down" data-on="${esc(i.key)}|${esc(list[k + 2]?.key ?? "")}"${k === list.length - 1 ? " disabled" : ""}>↓</button>
+      ${i.ready && i.state === "todo" ? `<span class="pj-flag ok"><span>${esc(lb("ready"))}</span></span>` : ""}<span class="pj-pts">${i.points ?? "–"}</span>
+      <span class="pj-state">${esc(labels[i.state])}</span>${sprintOpts(i)}
+      <button class="pj-icon" title="${esc(lb("moveUp"))}" data-action="pj-up" data-on="${esc(i.key)}|${esc(list[k - 1]?.key ?? "")}"${k === 0 ? " disabled" : ""}>↑</button>
+      <button class="pj-icon" title="${esc(lb("moveDown"))}" data-action="pj-down" data-on="${esc(i.key)}|${esc(list[k + 2]?.key ?? "")}"${k === list.length - 1 ? " disabled" : ""}>↓</button>
     </div>`;
   const inbox = p.inbox.length
-    ? `<div class="pj-card-box pj-inbox"><div class="pj-sec"><span>Inbox</span> <span class="pj-dim">${vt("inboxHint")}</span></div>${p.inbox
+    ? `<div class="pj-card-box pj-inbox"><div class="pj-sec"><span>${esc(lb("inbox"))}</span> <span class="pj-dim">${vt("inboxHint")}</span></div>${p.inbox
         .map(
           (x) => `<div class="pj-row"><span class="pj-kind k-${x.kind}">${KIND_MARK[x.kind]}</span><span class="pj-row-t">${esc(x.title)}</span><span class="pj-dim">${esc(x.source)}</span><span class="pj-pts">${x.points ?? "–"}</span>
-          <button class="pj-btn pri" data-action="pj-accept" data-on="${x.id}"><span>Accept</span></button><button class="pj-btn" data-action="pj-dismiss" data-on="${x.id}"><span>Dismiss</span></button></div>`,
+          <button class="pj-btn pri" data-action="pj-accept" data-on="${x.id}"><span>${esc(lb("accept"))}</span></button><button class="pj-btn" data-action="pj-dismiss" data-on="${x.id}"><span>${esc(lb("dismiss"))}</span></button></div>`,
         )
         .join("")}</div>`
     : "";
   const sections = b.bySprint
     .map(
-      ({ sprint, issues }) => `<div class="pj-sec"><span>${esc(sprint.name)}</span> <span class="pj-dim">${sprint.state} · ${issues.reduce((n, i) => n + (i.points ?? 0), 0)} pts${
-        sprint.capacity ? " of " + sprint.capacity : ""
-      }</span></div>${issues.map((i, k) => row(i, k, issues)).join("") || `<div class="pj-dim pj-pad">${vt("nothingPlanned")}</div>`}`,
+      ({ sprint, issues }) => `<div class="pj-sec"><span>${esc(sprint.name)}</span> <span class="pj-dim">${esc(lb(`st_${sprint.state}`))} · ${esc(planned(sprint.capacity, issues))}</span></div>${issues.map((i, k) => row(i, k, issues)).join("") || `<div class="pj-dim pj-pad">${vt("nothingPlanned")}</div>`}`,
     )
     .join("");
-  return `${inbox}${sections}<div class="pj-sec"><span>Backlog</span> <span class="pj-dim">${b.unplanned.length} issues · ranked</span></div>${
+  return `${inbox}${sections}<div class="pj-sec"><span>${esc(lb("v_backlog"))}</span> <span class="pj-dim">${esc(lb("issuesRanked", { n: b.unplanned.length }))}</span></div>${
     b.unplanned.map((i, k) => row(i, k, b.unplanned)).join("") || `<div class="pj-dim pj-pad">${vt("backlogEmpty")}</div>`
   }${newIssue(null)}`;
 }
@@ -152,9 +156,9 @@ function backlogView(p: Project): string {
 /** The whole tab for the current state. */
 export function renderProject(st: ProjectState, now: number): string {
   if (st.status === "unavailable") {
-    return `<div class="pj"><div class="pj-empty"><b>Project</b><p>${vt("browserOnly")}</p></div></div>`;
+    return `<div class="pj"><div class="pj-empty"><b>${esc(lb("project"))}</b><p>${vt("browserOnly")}</p></div></div>`;
   }
-  if (st.status === "error") return `<div class="pj"><div class="pj-empty"><b>${vt("openFailed")}</b><p>${esc(st.error ?? "")}</p><button class="pj-btn" data-action="pj-reload"><span>Try again</span></button></div></div>`;
+  if (st.status === "error") return `<div class="pj"><div class="pj-empty"><b>${vt("openFailed")}</b><p>${esc(st.error ?? "")}</p><button class="pj-btn" data-action="pj-reload"><span>${esc(lb("tryAgain"))}</span></button></div></div>`;
   const p = st.project;
   if (!p) return `<div class="pj"><div class="pj-empty pj-dim">${vt("opening")}</div></div>`;
   const panel = issuePanel(st, p, now);

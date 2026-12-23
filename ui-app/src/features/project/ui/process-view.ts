@@ -6,7 +6,7 @@
 import { esc } from "../../../core";
 import { translator } from "../../../app/i18n";
 import type { ProjectState } from "../application/project-service";
-import { METHOD_INFO } from "../domain/board";
+import { stateLabels } from "./labels";
 import { currentStep, type ProcessItem, type ProcessStep } from "../domain/process";
 import { STATES, type Project, type State } from "../domain/types";
 import { PROJECT_PROCESS_MESSAGES } from "./process-messages";
@@ -30,7 +30,7 @@ export function itemText(it: ProcessItem, p: Project, fmt: (ms: number) => strin
   switch (it.code) {
     case "NOT_RECORDED": {
       const st = it.args[0] ?? "";
-      params.a0 = (STATES as readonly string[]).includes(st) ? METHOD_INFO[p.method].labels[st as State] : st;
+      params.a0 = (STATES as readonly string[]).includes(st) ? stateLabels(p.method)[st as State] : st;
       break;
     }
     case "RUN":

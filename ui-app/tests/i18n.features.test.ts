@@ -174,3 +174,40 @@ describe("a moldura", () => {
     store().layoutStore.locale = "ptAO"; expect(rel(at)).toBe("há 5 min");
   });
 });
+
+// C2g4c: o Project era só inglês, com umas palavras soltas que o motor traduzia
+describe("Project", () => {
+  const NOW = Date.UTC(2026, 10, 24, 12), DAY = 86_400_000;
+  const issue = (key: string, state: string, over: Record<string, unknown> = {}) => ({ key, title: key, kind: "story", priority: "medium", points: 3, assignee: "", pair: "", epic: "E", cos: "standard", blocked: null, rank: 0, state, sprint: null, ready: false, missing: [], dorDone: [], dodDone: [], criteria: [], links: [], comments: [], ...over });
+  const tab = async (locale: string, method: string, view: string): Promise<string> => {
+    store().layoutStore.locale = locale;
+    const { parseProject } = await import("../src/features/project/domain/types");
+    const { renderProject } = await import("../src/features/project/ui/view");
+    const project = parseProject({
+      root: "/p", keyPrefix: "P", method, iterDays: 14, wip: {}, dor: [], dod: [], releases: [{ version: "1.0", date: NOW, goal: "g", epic: "E" }], retro: [], checks: [],
+      issues: [issue("P-1", "progress", { sprint: "S1" }), issue("P-2", "todo"), issue("P-3", "todo", { ready: true })],
+      sprints: [{ id: "S1", name: "S", goal: "", start: NOW - DAY, end: NOW + 7 * DAY, state: "active", capacity: 10 }, { id: "S2", name: "T", goal: "", start: NOW, end: NOW + DAY, state: "planned", capacity: 5 }],
+      inbox: [{ id: 1, title: "x", kind: "story", points: 1, source: "studio", detail: "", created: NOW }],
+    });
+    expect(project).toBeTruthy();
+    const d = document.createElement("div");
+    d.innerHTML = renderProject({ status: "ready", project, view, swim: "none", filters: { q: "", quick: [], me: "" }, selected: null, detail: null, reports: null, error: null, prompt: null } as never, NOW);
+    return [...d.querySelectorAll("[title],[placeholder]")].map((e) => `${e.getAttribute("title") ?? ""} ${e.getAttribute("placeholder") ?? ""}`).join("\n") + "\n" + (d.textContent ?? "");
+  };
+  const CASES: [string, string, string[], string[]][] = [
+    ["scrum", "board", ["To Do", "In Review", "Testing", "Reports", "7 days left", "0 of 3 points done"], ["Por fazer", "Em revisão", "Em teste", "Relatórios", "faltam 7 dias", "0 de 3 pontos feitos"]],
+    ["xp", "board", ["Pairing (TDD)", "Acceptance tests", "Short iterations"], ["Pares (TDD)", "Testes de aceitação", "Iterações curtas"]],
+    ["kanban", "board", ["Continuous flow", "Ready"], ["Fluxo contínuo", "Pronta"]],
+    ["scrum", "backlog", ["Inbox", "Accept", "Dismiss", "Move up", "issues · ranked", "active · 3 pts of 10"], ["Caixa de entrada", "Aceitar", "Descartar", "Subir", "issues · por ordem", "activa · 3 pts de 10"]],
+    ["scrum", "planning", ["New sprint", "3 points planned of 10 capacity", "Candidates", "Add to T", "not ready", "Back to the backlog"], ["Nova sprint", "3 pontos planeados de 10 de capacidade", "Candidatas", "Juntar a T", "não pronta", "Voltar ao backlog"]],
+    ["xp", "planning", ["New iteration"], ["Nova iteração"]],
+    ["scrum", "releases", ["E · 0/3 done", "Epic it delivers (optional)"], ["E · 0/3 feitas", "Épico que entrega (opcional)"]],
+    ["scrum", "retro", ["Actions"], ["Acções"]],
+    ["scrum", "settings", ["Iteration length (days)", "WIP limit · In Progress", "no limit", "Save"], ["Duração da iteração (dias)", "Limite de WIP · Em curso", "sem limite", "Guardar"]],
+  ];
+  it.each(CASES)("%s · %s na língua da interface", async (method, view, en, pt) => {
+    const e = await tab("en", method, view), p = await tab("ptAO", method, view);
+    for (const x of en) { expect(e).toContain(x); expect(p).not.toContain(x); }
+    for (const x of pt) { expect(p).toContain(x); expect(e).not.toContain(x); }
+  });
+});

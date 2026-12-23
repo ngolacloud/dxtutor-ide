@@ -22,6 +22,7 @@ import { parseChecks } from "./domain/gate";
 import { projectInbox } from "../../app/project-inbox";
 import { NAVIGATOR_MESSAGE, pairState } from "../../app/pair-state";
 import { currentLocale, translator } from "../../app/i18n";
+import { lb } from "./ui/labels";
 import { PROJECT_ENGINE_MESSAGES } from "./application/messages";
 import { requestApproval } from "../../app/approval";
 
@@ -83,7 +84,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) void
 /** Opens (or focuses) the Project tab. */
 export function openProject(sub?: View): void {
   if (sub) projectService.setView(sub);
-  openTab({ id: "project", title: "Project", kind: "project" });
+  openTab({ id: "project", title: lb("project"), kind: "project" });
 }
 /* the Welcome walkthroughs open it; they evaluate before this module (r23 F6). Co-Dev's `/project` card creates the
    Project from the backlog and hands an issue to Co-Dev through it (Co-Dev evaluates before this module too). */
@@ -247,13 +248,13 @@ const table: ActionTable = {
     click: async (e) => {
       const id = e.on, p = projectService.state().project;
       const next = p?.sprints.find((s) => s.state === "planned" && s.id !== id) ?? null;
-      const where = next ? next.name : "o backlog";
-      if (await dialog.confirm(`Fechar a sprint? O trabalho por terminar passa para ${where}.`)) {
+      const where = next ? next.name : lb("theBacklog");
+      if (await dialog.confirm(lb("closeSprint", { where }))) {
         void projectService.apply({ op: "close_sprint", id, carry_to: next?.id ?? null });
       }
     },
   },
-  "pj-rel-del": { click: async (e) => { const version = e.on; if (await dialog.confirm(`Apagar a release ${version}?`)) void projectService.apply({ op: "delete_release", version }); } },
+  "pj-rel-del": { click: async (e) => { const version = e.on; if (await dialog.confirm(lb("deleteRelease", { version }))) void projectService.apply({ op: "delete_release", version }); } },
   "pj-retro-add": {
     keydown: enter((e) => {
       const active = projectService.state().project?.sprints.find((s) => s.state === "active");

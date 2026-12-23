@@ -43,6 +43,7 @@ import { palette, closePal } from "../../features/palette";
 import { buildMenus } from "../../app/commands";
 import { MENUS_MESSAGES } from "../../app/menus-messages";
 import { LABELS_MESSAGES } from "../../app/labels-messages";
+import { PROJECT_LABEL_MESSAGES } from "../../features/project/ui/label-messages";
 import { FRAME_MESSAGES } from "../../app/frame-messages";
 import { TEAM_MESSAGES, TEAM_NEW_MESSAGES } from "../../features/team.messages";
 import { CODEV_RUN_MESSAGES, CODEV_RUN_NEW_MESSAGES } from "../../features/codev/ui/run-messages";
@@ -1106,6 +1107,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const sets = await tauriGitExtras().changeSets(root);
       await pc.apply(root, { op: "delete_issue", key });
       const out = { empty: p0.issues.length === 0, moved: p2.issues.find((i) => i.key === key)?.state, refused: refused.code, overridable: refused.overridable, activity: detail.activity.map((a) => a.kind), usageTurns: detail.usage?.turns, changeSets: sets.length, template: prompt.source === "builtin" && !!prompt.template?.includes("{{id}}"), component, inPrompt: /^(Component|Componente): orders-api$/m.test(prompt.text ?? "") };
+      // ADR-0011 C2g4c: the tab itself, with the views and the columns named in the interface's language
+      const L = PROJECT_LABEL_MESSAGES[currentLocale()];
+      services.project!.openProject("board"); await new Promise((r) => setTimeout(r, 300));
+      const nav = [...document.querySelectorAll(".pj-nav .pj-tab > span:first-child")].map((x) => x.textContent);
+      const names = [L.v_board, L.v_backlog, L.v_reports, L.v_settings].every((x) => nav.includes(x));
+      closeTab("project");
+      Object.assign(out, { nav });
+      if (!names) throw new Error("project labels: " + JSON.stringify({ nav, want: L.v_reports }));
       if (out.component !== "orders-api" || !out.inPrompt || out.moved !== "progress" || out.refused !== "step" || out.overridable !== true || !out.activity.includes("moved") || out.usageTurns !== 0 || out.changeSets !== 0 || !out.template) throw new Error("project store: " + JSON.stringify(out));
       return out;
     });
