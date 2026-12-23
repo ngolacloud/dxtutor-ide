@@ -67,7 +67,7 @@
     #pane-infra .ip .scm-row{height:auto;min-height:var(--row-h);flex-wrap:wrap;gap:2px 8px;padding-top:3px;padding-bottom:3px}
     #pane-infra .ip .scm-row .nm{flex:1 1 auto;max-width:100%}
     #pane-infra .ip .scm-row .pth{margin-left:0;white-space:normal}
-    #pane-infra .ip-miss>span{display:none}#pane-infra .ip-miss .ip-ask{margin-left:auto}
+    #pane-infra .ip-miss:has(.ip-ask)>span{display:none}#pane-infra .ip-miss .ip-ask{margin-left:auto}
     #pane-infra .ip-line{gap:8px}#pane-infra .ip-line .mini svg.ico{display:none}
     #pane-infra .ip-env{margin:8px 12px}#pane-infra .ip-env-h .sp{display:none}
   }
