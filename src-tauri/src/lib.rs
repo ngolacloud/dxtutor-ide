@@ -135,8 +135,9 @@ use commands::debug_cmds::{
     debug_evaluate, debug_exception_filters, debug_last_write, debug_launch, debug_locals,
     debug_pause, debug_position, debug_read_memory, debug_record, debug_replay,
     debug_restart_frame, debug_reverse, debug_run, debug_run_to, debug_set_breakpoints,
-    debug_snapshot, debug_stack, debug_step, debug_stop, debug_stop_on_panic, debug_targets,
-    debug_test_targets, debug_threads, debug_travel, debug_usage, debug_variables, debug_writes,
+    debug_set_variable, debug_snapshot, debug_stack, debug_step, debug_stop, debug_stop_on_panic,
+    debug_targets, debug_test_targets, debug_threads, debug_travel, debug_usage, debug_variables,
+    debug_writes,
 };
 use commands::deploy::{
     deploy_canary_abort, deploy_canary_plan, deploy_canary_promote, deploy_canary_start,
@@ -660,6 +661,7 @@ pub fn run() {
             debug_threads,
             debug_variables,
             debug_evaluate,
+            debug_set_variable,
             debug_pause,
             debug_run_to,
             debug_restart_frame,
