@@ -28,6 +28,7 @@
        chama `services.ext` no acto: `builtinOn(key)`, `format()` (=formatDoc), `cmds()` (=extCmds),
        `highlight`/`snippet`/`toggleComment` (as contribuições da Fase 4). */
 
+import { adoptStyle, type AdoptedStyle } from "../app/adopted-styles";
 import { $, hd, svg, esc } from "../core";
 import { RP, VIEW } from "../app/store/registry";
 import { applyDrawnStyles } from "../app/drawn-styles";
@@ -116,9 +117,10 @@ let EXQ = "";
 publishJSZipLoader();
 
 /* ── Fase 4 (ADR-0005): contribuições declarativas dos VSIX (temas, gramáticas TextMate,
-   snippets, language-configuration). Guardadas em LS; o tema activo vive numa <style>
+   snippets, language-configuration). Guardadas em LS; o tema activo vive numa folha
    própria confinada ao editor (`.ed`). ── */
 const CONTRIB_KEY = "vsx-contrib";
+let themeStyle: AdoptedStyle | null = null;
 /* LSP P4: as linguagens que os VSIX instalados (e ligados) contribuem entram no registo de linguagens por
    baixo dele (o editor, o explorador e o cliente LSP perguntam lá); quem quer saber que mudaram ouve
    `ext:languages` (o cliente LSP manda-as ao backend e fecha os documentos que perderam o servidor). */
@@ -141,15 +143,7 @@ const contrib = makeContribEngine({
     },
   },
   style: {
-    set: css => {
-      let el = document.getElementById("vsx-theme");
-      if (!el) {
-        el = document.createElement("style");
-        el.id = "vsx-theme";
-        document.head.appendChild(el);
-      }
-      el.textContent = css;
-    },
+    set: css => (themeStyle ??= adoptStyle()).set(css),
   },
   prefs: {
     get: k => {

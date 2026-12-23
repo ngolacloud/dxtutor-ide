@@ -6,9 +6,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 ## 1. Prontas a começar (por esta ordem)
 
-| Fatia | O que é | Ainda por fazer se |
-|---|---|---|
-| B7 ([0012](ADR-0012-backend-limpo.md)) | `style-src 'self'` no CSP (a B6 está feita) | o `tauri.conf.json` ainda tem `'unsafe-inline'` no `style-src` |
+Nenhuma, desde 2026-12-24.
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.

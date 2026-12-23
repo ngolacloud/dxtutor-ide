@@ -491,6 +491,9 @@ a11=""
 csp=$(grep -oE '"csp"[[:space:]]*:[[:space:]]*"[^"]*"' "$conf")
 script_src=$(printf '%s\n' "$csp" | grep -oE "script-src[^;\"]*" | sed 's/[[:space:]]*$//')
 [ "$script_src" = "script-src 'self'" ] || a11="$a11       script-src devia ser só 'self' e é: ${script_src:-(nenhum)}\n"
+style_src=$(printf '%s\n' "$csp" | grep -oE "style-src[^;\"]*" | sed 's/[[:space:]]*$//')
+[ "$style_src" = "style-src 'self'" ] || a11="$a11       style-src devia ser só 'self' (ADR-0012 B7) e é: ${style_src:-(nenhum)}\n"
+grep -q dangerousDisableAssetCspModification "$conf" && a11="$a11       $conf desliga a alteração do CSP pelo Tauri (ADR-0012 B7)\n"
 frame_src=$(printf '%s\n' "$csp" | grep -oE "frame-src[^;\"]*" | sed 's/^frame-src//')
 set -f
 for src in $frame_src; do
@@ -503,7 +506,7 @@ for cap in src-tauri/capabilities/*.json; do
   grep -qE '"windows"[[:space:]]*:[[:space:]]*\[[[:space:]]*"main"[[:space:]]*\]' "$cap" || a11="$a11       $cap não é só da janela main\n"
 done
 if [ -z "$a11" ]; then
-  pass "script-src 'self', frame-src só desta máquina, o IPC só na janela main"
+  pass "script-src e style-src 'self', frame-src só desta máquina, o IPC só na janela main"
 else
   bad "o CSP ou as capacidades abrem a página a um script de fora:"; printf '%b' "$a11"
 fi

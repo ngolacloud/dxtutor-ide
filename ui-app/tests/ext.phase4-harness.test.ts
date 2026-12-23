@@ -51,6 +51,7 @@ describe("Fase 4 — extensões VS Code", () => {
     const toast = toastSpy();
     host.querySelector<HTMLButtonElement>('[data-action="vsx-theme"]')!.click();
     expect(toast).toHaveBeenCalledWith("Color theme: Night Owl");
+    expect(document.head.querySelector("style")).toBeNull(); // ADR-0012 B7: o CSP não deixa criar um <style>
     host.remove();
   });
 

@@ -5,15 +5,14 @@
    compositor do Co-Dev respondem. Corre sobre o `dist` (modo browser, sem Tauri). */
 import { test, expect, type Page } from "@playwright/test";
 
-/** Erros de página e `console.error`, menos o ruído de rede de recursos externos (tipos de
- *  letra do Google, que o CI pode não alcançar). */
+/** Erros de página e `console.error`, menos os de um recurso que não carregou. */
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => {
     if (m.type() !== "error") return;
     const t = m.text();
-    if (/fonts\.(googleapis|gstatic)\.com|Failed to load resource/.test(t)) return;
+    if (/Failed to load resource/.test(t)) return;
     errors.push(`console.error: ${t}`);
   });
   return errors;

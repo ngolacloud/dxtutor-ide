@@ -9,6 +9,7 @@
    <script type="module"> no FIM da cadeia boot.js → app.js (clássicos) → bridge.ts (módulo).
    O resto da app lê-se por import (os stores, os separadores, o editor) e o terminal decora-se pela porta
    `shareTerminal` (ADR-0011, U7p23); do window só vêm o Tauri, o `DXR` e, nos testes, o `__PAIRSIM__`. */
+import { adoptStyle } from "./app/adopted-styles";
 import { isLetter } from "./app/keys";
 import { refresh, writeFile } from "./features/workspace";
 import type { Invoker } from "./platform/tauri/core";
@@ -786,7 +787,7 @@ function toggleCam(): void {
 }
 
 /* ───── UI: panel (start / join), floating call dock, status item ───── */
-document.head.insertAdjacentHTML("beforeend", `<style>
+adoptStyle(`
 #pair-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;place-items:center;z-index:900}
 #pair-modal.on{display:grid}
 #pair-modal .pm{width:min(560px,92vw);background:var(--bg-elevated);border:1px solid var(--border);border-radius:12px;padding:18px 20px;box-shadow:var(--sh-pop);color:var(--fg)}
@@ -821,7 +822,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .pair-legend{align-self:center;margin-left:auto;padding:1px 9px;border-radius:9px;font-size:11px;white-space:nowrap;background:rgba(92,201,167,.14);color:var(--green)}
 #exp-sections .row.pair-private .nm{font-style:italic;color:var(--fg-muted)}#exp-sections .row.pair-private .nm::after{content:" · private";font-style:normal;font-size:10.5px;color:var(--fg-muted)}
 #st-pair{display:none}
-</style>`);
+`);
 document.body.insertAdjacentHTML("beforeend", `<div id="pair-modal" data-action="pair:close"><div class="pm" id="pair-pm"></div></div><div id="pair-dock"></div>`);
 $("#pair-dock")!.style.display = "none"; // só com um par ligado (drawDock)
 let tab: "start" | "join" = "start";

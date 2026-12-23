@@ -61,7 +61,7 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   vai num `spawn_blocking` quando é longo). Ficam síncronos só os que dependem da ORDEM de chegada (teclas e tamanho do
   terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
 - **A11** — o CSP é a barreira entre um script e a shell da pessoa (o terminal, o `exec` e o `run_shell`): o
-  `script-src` é só `'self'`, o `frame-src` só desta máquina e o IPC só na janela `main` (sem `remote`). O passo `csp` do
+  `script-src` e o `style-src` são só `'self'` (nenhum estilo no markup nem `<style>` criado em execução: ADR-0012 B7), o `frame-src` só desta máquina e o IPC só na janela `main` (sem `remote`). O passo `csp` do
   auto-teste prova-o na app (inline, `eval`, `new Function`, `blob:`, `data:`, `javascript:` — nenhum corre). ADR-0013 S6.5.
 - **A12** — a página não corre `git` pelo `exec`: o git da UI vai pelos comandos `git_*` (as regras no backend) e o
   `exec` recusa-o (`GIT_VIA_EXEC`) fora do auto-teste. ADR-0012 B3.
@@ -260,7 +260,7 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
 - `docs/architecture/ADR-0011`…`ADR-0016` — UI limpa, backend limpo, segurança residual, Project/colaboração,
   Platform/SRE, depurador Python/Go.
 - `docs/plugins/README.md` — guia para quem escreve cursos (em inglês, para contribuidores).
-- `docs/architecture/ARCHITECTURE.md` — visão geral; §6 (CSP) liga a migração dos
-  `onclick` inline ao endurecimento de `script-src 'unsafe-inline'`.
+- `docs/architecture/ARCHITECTURE.md` — visão geral; §6 (CSP) o `script-src` e o `style-src`
+  só com `'self'`.
 - `docs/architecture/IPC-MATRIX.md` / `MIGRATION.md` — backend (comandos Tauri).
 - Contratos de sessão em `.claude/sessions/` (ver protocolo de sessão).
