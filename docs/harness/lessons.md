@@ -476,3 +476,12 @@ certa: o passo contava com o `sqls` instalado, e sem um programa que exista não
 que existe sempre (o `sh`), ou salta-se e di-lo.
 
 **Verifica-se:** `bash scripts/selftest.test.sh`; `sh scripts/selftest.sh --only lspOverrides` numa máquina sem o `sqls`.
+
+## L36 — O primeiro erro do servidor de linguagem pode ser de passagem
+
+**Aconteceu:** em 2026-12-23, num Mac, o auto-teste inteiro reprovou o `lsp-java`: o passo aceitou, ao fim de 0,5 s, o
+«Util cannot be resolved» que o jdtls publica enquanto ainda lê a pasta. Sozinho, o passo lia aos 3 s o erro certo e passava.
+
+**Regra:** um passo que espera por um diagnóstico espera pelo que o ficheiro tem de propósito (a linha), não pelo primeiro.
+
+**Verifica-se:** `sh scripts/selftest.sh --only lsp-java,lsp-kotlin`, e a corrida inteira.
