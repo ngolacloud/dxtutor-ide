@@ -6,6 +6,7 @@ import { esc } from "../../../core";
 import { elapsed, headline, ordered, untilReset, usedNow, windowKind, type QuotaSnapshot, type QuotaWindow } from "../domain/quota";
 import type { QuotaService } from "../application/quota-service";
 import { QUOTA_MESSAGES, type QuotaKey } from "./messages";
+import { applyDrawnStyles } from "../../../app/drawn-styles";
 
 type T = (key: QuotaKey, params?: Record<string, string | number>) => string;
 
@@ -79,7 +80,7 @@ export function makeQuotaView(svc: QuotaService, t: T, active: () => string) {
     if (!u.reset && w.remaining !== null) bits.push(w.limit !== null ? t("left", { remaining: w.remaining, limit: w.limit }) : t("leftOnly", { remaining: w.remaining }));
     const until = untilReset(w.resetsAt, now);
     bits.push(u.reset ? t("wasReset") : until && w.resetsAt !== null ? t("resets", { until, clock: clock(w.resetsAt, now) }) : t("noReset"));
-    const bar = u.used !== null ? `<span class="qt-bar"><span style="width:${Math.min(100, Math.max(0, u.used))}%"></span></span>` : "";
+    const bar = u.used !== null ? `<span class="qt-bar"><span data-sty-w="${Math.min(100, Math.max(0, u.used))}%"></span></span>` : "";
     return `<div class="qt-win"><div class="qt-wname">${esc(windowName(w))}</div>${bar}<div class="qt-wdet">${esc(bits.join(" · "))}</div></div>`;
   };
 
@@ -96,6 +97,7 @@ export function makeQuotaView(svc: QuotaService, t: T, active: () => string) {
     const now = svc.now();
     const snaps = ordered(svc.snapshots(), active());
     pop.innerHTML = `<div class="qt-head"><b>${esc(t("title"))}</b><button class="mini" data-action="quota:close" title="${esc(t("close"))}">✕</button></div>${snaps.map((s) => sourceBlock(s, now)).join("")}<p class="qt-note">${esc(t("notReported"))}</p>`;
+    applyDrawnStyles(pop);
     const b = document.getElementById("st-quota");
     if (b) {
       const r = b.getBoundingClientRect();

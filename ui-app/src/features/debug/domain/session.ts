@@ -55,6 +55,9 @@ export interface Session {
   stops?: number;
   /** r23 F2b: a replay of a recording (rr): where it is, the timeline's marks, the last query */
   replay?: import("./replay").ReplayState | null;
+  /** L5: what the program is written in, and the test it runs (when it was launched as one) */
+  language?: import("./dap").Language;
+  test?: string;
   /** «Debug Test…»: stop on panic in this session (and when it restarts) */
   panicOnStart?: boolean;
   /** the panic the program stopped on (read from its output) */

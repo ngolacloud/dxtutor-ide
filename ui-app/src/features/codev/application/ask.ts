@@ -19,6 +19,10 @@ export interface AskDeps {
   focus(): void;
   /** Puts the request in the composer (chips + text), sending it when `send`. */
   compose(text: string, context: AskRequest["context"], send: boolean, images?: AskRequest["images"]): void;
+  /** Keeps a question (with its context) and its answer in the conversation the chat reads (`remember`). */
+  remember?(question: string, answer: string): void;
+  /** The conversation on screen now: an answer that comes after it was cleared is not kept. */
+  conversation?(): unknown;
   /** The default questions in the interface language (`./messages`); without it, Portuguese. */
   copy?: CodevCopy;
   /** The interface language: the model answers in it; without it, Portuguese. */
@@ -40,9 +44,12 @@ export function makeAsk(deps: AskDeps) {
     const labels = r.context.map((c) => c.label).join(", ");
     p.userMessage(askText(r, fallback(r)) + (labels ? ` (${labels})` : ""));
     const card = p.thinking(deps.speaker());
+    const prompt = explainPrompt(r, replyRule(deps.replyLanguage?.() ?? "ptAO"), fallback(r));
+    const here = deps.conversation?.();
     try {
-      const res = await sample(explainPrompt(r, replyRule(deps.replyLanguage?.() ?? "ptAO"), fallback(r)), { cache: false, onText: ({ text }) => p.assistantText(card, text) });
+      const res = await sample(prompt, { cache: false, onText: ({ text }) => p.assistantText(card, text) });
       if (typeof res.text === "string" && res.text) p.assistantText(card, res.text);
+      if (r.remember && res.text && deps.conversation?.() === here) deps.remember?.(prompt, res.text);
     } catch (e: unknown) {
       p.liveError(card, false, undefined, e instanceof Error ? e.message : String(e));
     } finally {

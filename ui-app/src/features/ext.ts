@@ -66,10 +66,22 @@ import {
 import { translator } from "../app/i18n";
 import { EXT_MESSAGES } from "./ext/ui/messages";
 import { EXT_LANGUAGE_MESSAGES } from "./ext/ui/language-messages";
+import { EXT_PANE_MESSAGES } from "./ext/ui/pane-messages";
+import { EXT_ENGINE_MESSAGES } from "./ext/application/messages";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(EXT_MESSAGES);
 /** Os textos das linguagens de um VSIX (LSP P4, texto novo). */
 const ltxt = translator(EXT_LANGUAGE_MESSAGES);
+const etxt = translator(EXT_ENGINE_MESSAGES);
+/** Os textos do painel e da página de uma extensão (2026-12-23). */
+const px = translator(EXT_PANE_MESSAGES);
+type PaneKey = keyof (typeof EXT_PANE_MESSAGES)["en"];
+/** Porque se recomenda, e o nome e o que faz cada funcionalidade do dxtutor (as chaves são as do domínio). */
+const WHY: Record<string, PaneKey> = { rust: "whyRust", go: "whyGo", python: "whyPython", node: "whyNode", compose: "whyCompose", k8s: "whyK8s" };
+const BUILTIN_TEXT: Record<string, { n: PaneKey; d: PaneKey; tip?: PaneKey }> = {
+  "inline-diagnostics": { n: "inlineName", d: "inlineText" },
+  yaml: { n: "yamlName", d: "yamlText", tip: "yamlTip" },
+};
 
 /* ── ADR-0006, R6b: já não há catálogo fixo. O que se conhece sem estar instalado vem do Open VSX
    real (a pesquisa, na app desktop) e das recomendações pela pilha do projecto
@@ -77,7 +89,8 @@ const ltxt = translator(EXT_LANGUAGE_MESSAGES);
    passam a dizer-se assim (`BUILTINS`). ── */
 const OVSX: { q: string; items: ExtItem[]; loading: boolean; err: string } = { q: "", items: [], loading: false, err: "" };
 let ovsxT: ReturnType<typeof setTimeout> | undefined, ovsxSeq = 0;
-const recs = (): ExtItem[] => recommendationsFor(projectContext().map(c => c[0]), id => !!EXS.inst[id]);
+const recs = (): ExtItem[] => recommendationsFor(projectContext().map(c => c[0]), id => !!EXS.inst[id])
+  .map(x => { const k = WHY[x.ctx[0]]; return k ? { ...x, why: px(k) } : x; });
 
 /* ── estado instalado: deste módulo, nasce vazio (o rust-analyzer «bundled» nunca foi instalado — ADR-0006, R6b) e hidrata de LS preguiçosamente (app.ts ainda não correu). A chave passa a
    `ext7`: a `ext6` misturava o catálogo fixo com os VSIX reais — migra-se uma vez. ── */
@@ -209,7 +222,7 @@ export function vsxHighlight(ext: string, lines: string[], path?: string): strin
 /** Aplica um tema de cor de uma extensão (ou `null` para o tema do dxtutor) e repinta. */
 export function vsxApplyTheme(label: string | null) {
   contrib.applyTheme(label);
-  toast(label ? `Color theme: ${label}` : "Color theme: dxtutor default");
+  toast(label ? etxt("theme", { name: label }) : etxt("themeDefault"));
   rerExt();
 }
 
@@ -243,19 +256,19 @@ export function rerExt(){ if(pane()==='ext')panes().ext();rerender('extd');refre
 const extIcon = (x: ExtItem, big = false) => `<span class="ex-ic${big ? " big" : ""}" style="background:hsl(${[...x.id].reduce((a,c)=>a+c.charCodeAt(0),0)%360} 45% 45%)">${esc(x.n.charAt(0))}</span>`;
 const nfmt = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
 export function extRow(x: ExtItem){ const i=EXS.inst[x.id];
-  const meta=x.remote?` · ${nfmt(x.remote.downloads)} downloads${x.remote.verified?' · verified':''}`:x.vsix?' · VSIX':'';
-  return `<div class="ex-row" data-action="ext-open" data-on="${esc(x.id)}">${extIcon(x)}<div class="ex-t"><b class="notr">${esc(x.n)}</b><small class="notr">${esc(x.why || x.d)}</small><span class="notr">${esc(x.pub)}${meta}</span></div>${i?`<button class="mini" data-action="ext-toggle" data-on="${esc(x.id)}">${i.on?'Disable':'Enable'}</button>`:`<button class="mini pri" data-action="ext-install" data-on="${esc(x.id)}">Install</button>`}</div>`; }
+  const meta=x.remote?` · ${px("downloads", { n: nfmt(x.remote.downloads) })}${x.remote.verified?` · ${px("verified")}`:''}`:x.vsix?' · VSIX':'';
+  return `<div class="ex-row" data-action="ext-open" data-on="${esc(x.id)}">${extIcon(x)}<div class="ex-t"><b class="notr">${esc(x.n)}</b><small class="notr">${esc(x.why || x.d)}</small><span class="notr">${esc(x.pub)}${meta}</span></div>${i?`<button class="mini" data-action="ext-toggle" data-on="${esc(x.id)}">${px(i.on ? "disable" : "enable")}</button>`:`<button class="mini" data-action="ext-install" data-on="${esc(x.id)}">${px("install")}</button>`}</div>`; }
 
 /* ── corpo do tab de detalhe (VIEW.extd) — publicado; v6 mantém o shim. ── */
-export function renderExtd(t: { ext?: string }, host: HTMLElement){ hydrateExs(); const x=extAll().find(e=>e.id===t.ext);if(!x){host.innerHTML='<div class="empty">Extension removed.</div>';return;}const i=EXS.inst[x.id];
+export function renderExtd(t: { ext?: string }, host: HTMLElement){ hydrateExs(); const x=extAll().find(e=>e.id===t.ext);if(!x){host.innerHTML=`<div class="empty">${px("removed")}</div>`;return;}const i=EXS.inst[x.id];
   const about = x.vsix && x.contrib ? contribSection(x)
-    : x.vsix ? `<h2>What this extension adds here</h2><div class="adv mix">${svg('bulb')}<div>Installed from a VSIX. Its own JavaScript does not run: there is no VS Code extension host in dxtutor.</div></div>`
-    : `<h2>Before you install</h2><div class="adv mix">${svg('bulb')}<div>${x.why ? `Recommended because of this project: ${esc(x.why)}. ` : ''}Installing downloads the VSIX from Open VSX${isDesktop() ? '' : ' (in the desktop app)'}. dxtutor applies what it contributes declaratively — colour themes, TextMate grammars, snippets, language settings, and a known language server when it is on your PATH; its JavaScript does not run.</div></div>`;
-  host.innerHTML=`<div class="page" style="max-width:760px"><div style="display:flex;gap:16px;align-items:center">${extIcon(x, true)}<div><h1 class="notr" style="margin:0">${esc(x.n)}</h1><div class="sub notr" style="margin:0">${esc(x.pub)} · <code>${esc(x.id)}</code>${x.ver?' · v'+esc(x.ver):''}${x.remote?` · ${nfmt(x.remote.downloads)} downloads${x.remote.verified?' · verified publisher':''}`:''}</div></div></div>
-   ${x.d?`<div class="sub" style="margin-top:12px">${esc(x.d)}</div>`:''}<div style="display:flex;gap:8px;margin:12px 0">${i?`<button class="mini" data-action="ext-toggle" data-on="${esc(x.id)}">${i.on?'Disable':'Enable'}</button><button class="mini" data-action="ext-remove" data-on="${esc(x.id)}">Uninstall</button>`:`<button class="mini pri" data-action="ext-install" data-on="${esc(x.id)}">Install</button>`}</div>
+    : x.vsix ? `<h2>${px("addsHere")}</h2><div class="adv mix">${svg('bulb')}<div>${px("vsixNote")}</div></div>`
+    : `<h2>${px("before")}</h2><div class="adv mix">${svg('bulb')}<div>${x.why ? esc(px("because", { why: x.why })) : ""}${px(isDesktop() ? "beforeText" : "beforeTextWeb")}</div></div>`;
+  host.innerHTML=`<div class="page" style="max-width:760px"><div style="display:flex;gap:16px;align-items:center">${extIcon(x, true)}<div><h1 class="notr" style="margin:0">${esc(x.n)}</h1><div class="sub notr" style="margin:0">${esc(x.pub)} · <code>${esc(x.id)}</code>${x.ver?' · v'+esc(x.ver):''}${x.remote?` · ${px("downloads", { n: nfmt(x.remote.downloads) })}${x.remote.verified?` · ${px("verifiedPublisher")}`:''}`:''}</div></div></div>
+   ${x.d?`<div class="sub" style="margin-top:12px">${esc(x.d)}</div>`:''}<div style="display:flex;gap:8px;margin:12px 0">${i?`<button class="mini" data-action="ext-toggle" data-on="${esc(x.id)}">${px(i.on ? "disable" : "enable")}</button><button class="mini" data-action="ext-remove" data-on="${esc(x.id)}">${px("uninstall")}</button>`:`<button class="mini pri" data-action="ext-install" data-on="${esc(x.id)}">${px("install")}</button>`}</div>
    ${about}
    ${x.cmds&&x.cmds.length?`<h2>${txt("commands")}</h2><div class="tbl-wrap">${x.cmds.map(c=>`<div class="rowline"><span class="notr">${esc(c[0])}</span><span class="sp"></span>${c[1]?`<kbd>${esc(c[1])}</kbd>`:''}</div>`).join('')}</div>`:''}
-   ${x.cfg&&x.cfg.length?`<h2>${txt("settings")}</h2><div class="tbl-wrap">${x.cfg.map(c=>`<div class="rowline"><code class="notr">${esc(c)}</code></div>`).join('')}</div>`:''}${x.engines?`<div class="sub" style="margin-top:12px">Requires VS Code API <code>${esc(x.engines)}</code>.</div>`:''}</div>`; }
+   ${x.cfg&&x.cfg.length?`<h2>${txt("settings")}</h2><div class="tbl-wrap">${x.cfg.map(c=>`<div class="rowline"><code class="notr">${esc(c)}</code></div>`).join('')}</div>`:''}${x.engines?`<div class="sub" style="margin-top:12px">${px("requires")} <code>${esc(x.engines)}</code>.</div>`:''}</div>`; }
 
 /** Fase 4: o que uma extensão instalada por VSIX contribui e o dxtutor aplica — e, com
  *  honestidade, o que não corre (o JavaScript da extensão: não há extension host). */
@@ -263,16 +276,16 @@ function contribSection(x: ExtItem): string {
   const c = x.contrib!;
   const active = contrib.activeTheme();
   const rows: string[] = [];
-  c.themes.forEach(label => rows.push(`<div class="rowline"><span>Color theme <b class="notr">${esc(label)}</b></span><span class="sp"></span>${active === label ? `<span class="tag live">${txt("active")}</span>` : `<button class="mini" data-action="vsx-theme" data-on="${esc(label)}">Apply</button>`}</div>`));
-  if (c.grammars.length) rows.push(`<div class="rowline"><span>Syntax highlighting (TextMate) for <span class="notr">${c.grammars.map(esc).join(", ")}</span></span></div>`);
-  if (c.snippets) rows.push(`<div class="rowline"><span>${c.snippets} snippet${c.snippets === 1 ? "" : "s"} — type the prefix and press <kbd>Tab</kbd></span></div>`);
+  c.themes.forEach(label => rows.push(`<div class="rowline"><span>${px("colorTheme")} <b class="notr">${esc(label)}</b></span><span class="sp"></span>${active === label ? `<span class="tag live">${txt("active")}</span>` : `<button class="mini" data-action="vsx-theme" data-on="${esc(label)}">${px("apply")}</button>`}</div>`));
+  if (c.grammars.length) rows.push(`<div class="rowline"><span>${px("highlighting")} <span class="notr">${c.grammars.map(esc).join(", ")}</span></span></div>`);
+  if (c.snippets) rows.push(`<div class="rowline"><span>${c.snippets === 1 ? px("snippetOne") : px("snippets", { n: c.snippets })} <kbd>Tab</kbd></span></div>`);
   const stored = contrib.get(x.id);
   if (stored && stored.languages.length) rows.push(...languageRows(stored));
-  else if (c.languages.length) rows.push(`<div class="rowline"><span>Languages <span class="notr">${c.languages.map(esc).join(", ")}</span> (file extensions, comments: <kbd>Ctrl+/</kbd>)</span></div>`);
-  if (c.lsp) rows.push(`<div class="rowline"><span>Language server: dxtutor runs <code>${esc(c.lsp)}</code> for this language when it is installed</span></div>`);
+  else if (c.languages.length) rows.push(`<div class="rowline"><span>${px("languages")} <span class="notr">${c.languages.map(esc).join(", ")}</span> (${px("languagesTail")} <kbd>Ctrl+/</kbd>)</span></div>`);
+  if (c.lsp) rows.push(`<div class="rowline"><span>${px("server")} <code>${esc(c.lsp)}</code> ${px("serverTail")}</span></div>`);
   const warn = c.warnings.length ? `<div class="sub" style="margin-top:8px">${c.warnings.map(w => `⚠ ${esc(w)}`).join("<br>")}</div>` : "";
-  return `<h2>What this extension adds here</h2><div class="adv agent">${svg("check")}<div>dxtutor applies the extension's declarative contributions below. Its own JavaScript code does not run: there is no VS Code extension host, so commands that need it are listed but inactive.</div></div>
-   ${rows.length ? `<div class="tbl-wrap">${rows.join("")}</div>` : '<div class="sub">This extension has no declarative contributions dxtutor can use.</div>'}${warn}`;
+  return `<h2>${px("addsHere")}</h2><div class="adv agent">${svg("check")}<div>${px("contribNote")}</div></div>
+   ${rows.length ? `<div class="tbl-wrap">${rows.join("")}</div>` : `<div class="sub">${px("contribNone")}</div>`}${warn}`;
 }
 
 /** LSP P4: cada linguagem do VSIX — nova no editor ou já do dxtutor, os ficheiros que reconhece, o servidor
@@ -297,19 +310,12 @@ function languageRows(c: ExtensionContributions): string[] {
   return out;
 }
 
-/** Fase 4: instalar do Open VSX pelo id (`publisher.name`). Só no desktop: o download é do
- *  backend (o browser não tem como). Vazio no protótipo de browser. */
-function openVsxRow(): string {
-  if (!isDesktop()) return "";
-  return `<div class="ovsx-row"><input class="inp notr" id="ovsx-id" placeholder="Install from Open VSX: publisher.name" spellcheck="false"><button class="mini" data-action="vsx-open-vsx">Install</button></div>`;
-}
-
-/** Instala pelo id escrito na caixa (o mesmo caminho do botão Install: descarrega o VSIX real). */
-export async function vsxInstallOpenVsx(): Promise<void> {
-  const input = $("#ovsx-id") as HTMLInputElement | null;
-  const id = (input ? input.value : "").trim();
-  if (!id) { toast("Type an extension id, e.g. llvm-vs-code-extensions.vscode-clangd"); return; }
-  await extInstall(id);
+/** Um id exacto (`publisher.name`) escrito na pesquisa instala-se logo, sem passar pelos resultados. Só no desktop:
+ *  o download é do backend (o browser não tem como). */
+const EXACT_ID = /^[a-z0-9][\w-]*\.[a-z0-9][\w-]*$/i;
+function installIdRow(known: (id: string) => boolean): string {
+  const id = EXQ.trim();
+  return isDesktop() && EXACT_ID.test(id) && !known(id.toLowerCase()) ? `<div class="ex-id"><button class="mini" data-action="vsx-open-vsx" data-on="${esc(id)}">${esc(px("installId", { id }))}</button></div>` : "";
 }
 
 /** Pesquisa no Open VSX (desktop), com debounce; uma resposta atrasada não pinta por cima. */
@@ -332,15 +338,17 @@ export function renderExtPane(){
   const el = $("#pane-ext"), q = EXQ.toLowerCase(), desk = isDesktop();
   const { inst, rec, rest } = sectionsFor(EXS.vsix, recs(), OVSX.items, id => !!EXS.inst[id], q);
   if (!el) return;
-  const results = !desk ? "" : OVSX.loading ? '<div class="sec-empty">Searching Open VSX…</div>' : OVSX.err ? `<div class="sec-empty" style="color:var(--red)">Open VSX: ${esc(OVSX.err)}</div>` : EXQ.trim().length >= 2 ? (rest.length ? rest.map(extRow).join("") : '<div class="sec-empty">No results on Open VSX.</div>') : '<div class="sec-empty">Type to search Open VSX.</div>';
-  const builtins = BUILTINS.map(b => `<div class="ex-row"><div class="ex-t"><b>${esc(b.n)}</b><small>${esc(b.d)}</small><span>dxtutor</span></div><button class="mini" data-action="builtin-toggle" data-on="${esc(b.key)}">${builtinOn(EXS, b.key) ? "Disable" : "Enable"}</button></div>`).join("")
-    + '<div class="ex-row"><div class="ex-t"><b>Format Document</b><small>Shift+Alt+F trims trailing spaces, normalises indentation and the final newline.</small><span>dxtutor · always on</span></div></div>';
-  el.innerHTML = hd("Extensions", `<button title="Install from VSIX…" data-action="vsix-pick">${svg("plus")}</button>`) + `<div class="sections"><input class="inp" id="ex-q" placeholder="${desk ? "Search extensions in Open VSX" : "Filter installed extensions"}" value="${esc(EXQ)}"><input type="file" id="vsix-in" accept=".vsix" style="display:none">${openVsxRow()}
-   <div class="scm-grp">Installed<span class="cnt">${inst.length}</span></div>${inst.map(extRow).join("") || '<div class="sec-empty">None. Install from Open VSX or from a .vsix file (+).</div>'}
-   ${rec.length ? `<div class="scm-grp">Recommended for this project<span class="cnt">${rec.length}</span></div>${rec.map(extRow).join("")}` : ""}
-   ${desk ? `<div class="scm-grp">Open VSX</div>${results}` : ""}
-   <div class="scm-grp">Built into dxtutor</div>${builtins}
-   <div class="sec-empty">Extensions come from Open VSX — the Microsoft Marketplace terms only allow Microsoft's own products. dxtutor applies what an extension contributes declaratively (themes, grammars, snippets, language settings, known language servers); there is no VS Code extension host, so extension code does not run.${desk ? "" : " Searching and installing from Open VSX needs the desktop app."}</div></div>`;
+  const searching = desk && EXQ.trim().length >= 2, note = (t: string, bad = false) => `<div class="sec-empty${bad ? " ex-bad" : ""}">${esc(t)}</div>`;
+  const results = OVSX.loading ? note(px("searching")) : OVSX.err ? note(`Open VSX: ${OVSX.err}`, true) : rest.length ? rest.map(extRow).join("") : note(px("noResults"));
+  const builtins = BUILTINS.map(b => { const x = BUILTIN_TEXT[b.key]; return `<div class="ex-row own"${x.tip ? ` title="${esc(px(x.tip))}"` : ""}><div class="ex-t"><b>${esc(px(x.n))}</b><small>${esc(px(x.d))}</small></div><button class="mini" data-action="builtin-toggle" data-on="${esc(b.key)}">${px(builtinOn(EXS, b.key) ? "disable" : "enable")}</button></div>`; }).join("")
+    + `<div class="ex-row own"><div class="ex-t"><b>${px("formatName")}</b><small>${px("formatText")}</small></div><span class="ex-on">${px("alwaysOn")}</span></div>`;
+  const known = (id: string) => [...EXS.vsix, ...recs(), ...OVSX.items].some(x => x.id.toLowerCase() === id);
+  el.innerHTML = hd(px("title"), `<button title="${px("fromVsix")}" data-action="vsix-pick">${svg("plus")}</button>`) + `<div class="sections"><input class="inp" id="ex-q" placeholder="${px(desk ? "searchDesk" : "searchWeb")}"${desk ? ` title="${px("searchDeskTip")}"` : ""} value="${esc(EXQ)}" spellcheck="false"><input type="file" id="vsix-in" accept=".vsix" style="display:none">${installIdRow(known)}
+   ${searching ? `<div class="scm-grp">Open VSX</div>${results}` : ""}
+   <div class="scm-grp">${px("installed")}<span class="cnt">${inst.length}</span></div>${inst.map(extRow).join("") || note(px(q && EXS.vsix.length ? "noneMatch" : "noneInstalled"))}
+   ${rec.length ? `<div class="scm-grp">${px("recommended")}<span class="cnt">${rec.length}</span></div>${rec.map(extRow).join("")}` : ""}
+   <div class="scm-grp">${px("builtin")}</div>${builtins}
+   <div class="sec-empty ex-about" title="${esc(px("aboutTip"))}">${px("about")}${desk ? "" : ` ${px("aboutWeb")}`}</div></div>`;
   const qi = $("#ex-q") as HTMLInputElement | null;
   if (qi) qi.oninput = () => { EXQ = qi.value; searchSoon(EXQ); renderExtPane(); const n = $("#ex-q") as HTMLInputElement | null; if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
   const vi = $("#vsix-in") as HTMLInputElement | null;
@@ -366,7 +374,7 @@ services.ext = {
 /* Fase 4: os botões novos usam o listener delegado (data-action), não onclick inline. */
 bindActions({
   "vsx-theme": { on: "click", run: e => vsxApplyTheme(e.on) },
-  "vsx-open-vsx": { on: "click", run: () => { void vsxInstallOpenVsx(); } },
+  "vsx-open-vsx": { on: "click", run: ({ on }) => { void extInstall(on); } },
   /* ADR-0006, R6b: as linhas e o detalhe deixam os onclick inline */
   "ext-open": { on: "click", run: e => { const x = extAll().find(y => y.id === e.on); openTab({ id: `extd:${e.on}`, title: x ? x.n : e.on, kind: "extd", ext: e.on }); } },
   "ext-install": { on: "click", run: e => { void extInstall(e.on); } },

@@ -21,6 +21,16 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
     return page.locator(".kb-bar b").first().textContent();
   };
   expect(await boardTitle()).toBe("Board");
+  // ADR-0011 C2e: a paleta procura no texto que se vê, na língua da interface
+  const paletteFinds = async (typed: string) => {
+    await page.keyboard.press("F1");
+    await page.locator("#pal-in").fill(">" + typed);
+    const first = await page.locator("#pal-list .pi span").first().textContent();
+    await page.keyboard.press("Escape");
+    return first;
+  };
+  expect(await paletteFinds("switch branch")).toBe("Git: Switch branch…");
+  expect(await paletteFinds("project tests")).toBe("Run: Project tests");
 
   await Promise.all([page.waitForEvent("load"), page.evaluate(() => (window as unknown as { setLocale: (l: string) => void }).setLocale("ptAO"))]);
   await page.waitForFunction(() => typeof (window as unknown as { setLocale?: unknown }).setLocale === "function");
@@ -29,9 +39,37 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   // ADR-0011 C2c: o que o `boot()` desenha (a entrada do Co-Dev e o modo) já nasce em português, sem par no motor
   await expect(page.locator("#ag-intro .i-s")).toContainText("Pergunta sobre o código");
   await expect(page.locator("#ag-intro .chip b").first()).toHaveText("Explica o ficheiro activo");
-  // ADR-0011 C2d: os rótulos da barra de menus vêm do catálogo — em pt-AO o menu Help abre em português
-  await page.locator("#menubar .menu-top", { hasText: "Help" }).click();
-  await expect(page.locator(".menu-pop"), "o menu Help em pt-AO").toContainText("Atalhos de teclado");
+  // ADR-0011 C2f: o compositor monta-se quando o módulo avalia, antes do arranque — e já na língua guardada
+  await expect(page.locator("#ag-input")).toHaveAttribute("placeholder", "Pede ao Co-Dev…");
+  await expect(page.locator("#cc-plus")).toHaveAttribute("title", "Anexar e contexto");
+  await page.locator("#cc-slash").click();
+  await page.locator("#cc-filter").fill("retomar");
+  await expect(page.locator('#cc-pop [data-action="cc-do"]')).toHaveCount(1);
+  await expect(page.locator("#cc-pop")).toContainText("Retomar conversa");
+  await page.locator("#cc-filter").press("Escape");
+  // ADR-0011 C2g1: Team & harness nasce em português, também o que nunca teve par no motor
+  await page.evaluate(() => {
+    const b = document.createElement("button");
+    b.setAttribute("data-action", "team:openTeam");
+    document.body.appendChild(b);
+    b.click();
+    b.remove();
+  });
+  await expect(page.locator(".page h1", { hasText: "Equipa de assistentes" })).toBeVisible();
+  await expect(page.locator(".page")).toContainText("O harness é o contrato do projecto");
+  await expect(page.locator(".page")).toContainText("Escrever código");
+  // ADR-0011 C2d: os rótulos da barra de menus vêm do catálogo — em pt-AO o menu Ajuda abre em português
+  await page.locator("#menubar .menu-top", { hasText: "Ajuda" }).click();
+  await expect(page.locator(".menu-pop"), "o menu Ajuda em pt-AO").toContainText("Atalhos de teclado");
+  await page.keyboard.press("Escape");
+  // ADR-0011 C2e
+  expect(await paletteFinds("mudar de ramo")).toBe("Git: Mudar de ramo…");
+  await page.locator("#menubar .menu-top", { hasText: /^Co-Dev$/ }).click();
+  await expect(page.locator(".menu-pop")).toContainText("Modo Assistido");
+  // ADR-0011 C2g2: o separador «Co-Dev run» em português (no browser só diz que precisa da app desktop)
+  await page.locator(".menu-pop").getByText("Execução, checkpoints e permissões").click();
+  await expect(page.locator(".hx-run")).toContainText("O plano, as tarefas, os checkpoints");
+  await page.locator("#menubar .menu-top", { hasText: /^Co-Dev$/ }).click();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+,");
   // as Definições abrem numa categoria de cada vez; a tabela da autonomia está recolhida no Co-Dev
@@ -46,5 +84,6 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   await page.waitForFunction(() => typeof (window as unknown as { setLocale?: unknown }).setLocale === "function");
   expect(await boardTitle()).toBe("Board");
   await expect(page.locator("#ag-intro .i-s")).toContainText("Ask about the code");
+  await expect(page.locator("#cc-plus")).toHaveAttribute("title", "Attach and context");
   expect(errors).toEqual([]);
 });

@@ -5,6 +5,7 @@
    inspector (código, rótulo, estilo), ⇅ Arrange e ⇄ Import / Export → SVG. No fim, o
    desenho que o Studio guardou é verificado com o próprio domínio: nenhuma seta atravessa
    um cartão ou uma pílula. As capturas (SVG e PNG exportados) ficam em test-results. */
+import { answer } from "./ask";
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { parseDesign } from "../src/features/arch/domain/design";
@@ -13,8 +14,6 @@ import { crossings, routeAll } from "../src/features/arch/domain/routing";
 
 test("recria «Docker vs Kubernetes» pela UI e exporta-o sem setas a atravessar cartões", async ({ page }) => {
   test.setTimeout(180_000);
-  const answers: string[] = [];
-  page.on("dialog", (d) => void (d.type() === "prompt" ? d.accept(answers.shift() ?? "") : d.accept()));
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1800, height: 1100 });
@@ -27,13 +26,13 @@ test("recria «Docker vs Kubernetes» pela UI e exporta-o sem setas a atravessar
   const svg = page.locator(".arch-studio svg[data-arch-svg]");
   await expect(svg).toBeVisible();
 
-  const bar = (action: string, answer?: string) => {
-    if (answer !== undefined) answers.push(answer);
-    return page.locator(`.arch-studio [data-action="${action}"]`).click();
+  const bar = async (action: string, text?: string) => {
+    await page.locator(`.arch-studio [data-action="${action}"]`).click();
+    if (text !== undefined) await answer(page, "ok", text);
   };
   const add = async (kind: string, name: string) => {
-    answers.push(name);
     await page.locator(`.arch-studio [data-action="arch-add"][data-on="${kind}"]`).click();
+    await answer(page, "ok", name);
   };
   /** Selecciona um grupo: pela pílula, ou (corpo de painel, sem pílula) pelo canto do rectângulo. */
   const selectGroup = async (id: string, body = false) => {
@@ -79,6 +78,7 @@ test("recria «Docker vs Kubernetes» pela UI e exporta-o sem setas a atravessar
 
   // ── setas (⤳ Connect: origem, destino) ──
   await bar("arch-arrange"); // arruma antes de ligar: os cartões ficam visíveis e sem sobreposições
+  await answer(page, "ok");
   const connect = async (from: string, to: string, opts: { label?: string; data?: boolean } = {}) => {
     await bar("arch-link");
     await svg.locator(`[data-n="${from}"]`).click();
@@ -97,6 +97,7 @@ test("recria «Docker vs Kubernetes» pela UI e exporta-o sem setas a atravessar
   for (const [a, b] of [["client", "ingress"], ["ingress", "service"], ["service", "pod-a"], ["service", "pod-c"]]) await connect(a, b, { data: true });
   await expect(svg.locator("[data-e]")).toHaveCount(19);
   await bar("arch-arrange"); // arruma de novo, agora com as setas (camadas de cima para baixo)
+  await answer(page, "ok");
 
   // ── o que o Studio guardou: o modelo certo e nenhuma seta por cima de um cartão ──
   const design = parseDesign(JSON.parse((await page.evaluate(() => localStorage.getItem("dxnext-studio:default")))!));

@@ -680,7 +680,7 @@ fn the_list_shows_each_server_with_its_files_idle_time_and_memory() {
     assert_eq!(x.state, "ready");
     assert!(x.documents.is_empty());
     assert!(x.stops_in_secs.is_some_and(|t| t <= 600));
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     assert!(x.memory_kib.is_some_and(|k| k > 0), "{:?}", x.memory_kib);
     // with a file open: no idle countdown, the file listed
     ensure_doc_open(&s.session, &path).unwrap();

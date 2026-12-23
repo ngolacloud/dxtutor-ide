@@ -30,6 +30,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::ops::{self, IacPlan};
+use crate::terragrunt;
 
 /// How long a reviewed plan can be applied.
 pub const PLAN_TTL: Duration = Duration::from_secs(24 * 3600);
@@ -112,7 +113,8 @@ impl Stage {
 pub struct PipelineRun {
     /// the plan's id (the SHA-256 of its file); empty without a plan
     pub id: String,
-    /// what the folder holds: `terraform` (the default) or `helm` (a chart: no plan, no apply)
+    /// what the folder holds: `terraform` (the default), `terragrunt` (a unit: the same stages, through it) or
+    /// `helm` (a chart: no plan, no apply)
     #[serde(default)]
     pub kind: String,
     pub tool: String,
@@ -150,6 +152,7 @@ pub struct Ctx<'a> {
 pub fn install_hint(tool: &str) -> &'static str {
     match tool {
         "tofu" => "Install OpenTofu (opentofu.org/docs/intro/install) or Terraform.",
+        "terragrunt" => "Install Terragrunt (docs.terragrunt.com): this folder is one of its units, and OpenTofu alone would ignore its inputs and its state.",
         "tflint" => "Install TFLint: curl -s https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash",
         "checkov" => "Install Checkov: pipx install checkov",
         "trivy" => "Install Trivy (aquasecurity.github.io/trivy): apt install trivy, or brew install trivy",
@@ -169,6 +172,29 @@ pub fn tool_of(has: &dyn Fn(&str) -> bool) -> Option<&'static str> {
     ["tofu", "terraform"].into_iter().find(|t| has(t))
 }
 
+/// The tool that answers for a folder: Terragrunt for one of its units (it runs OpenTofu or Terraform, which must be
+/// there too), else [`tool_of`]. `Err`: what to install. Never `tofu` alone in a unit.
+pub fn tool_for(wd: &Path, has: &dyn Fn(&str) -> bool) -> Result<&'static str, String> {
+    let tool = tool_of(has).ok_or_else(|| install_hint("tofu").to_string())?;
+    if !terragrunt::is_unit(wd) {
+        return Ok(tool);
+    }
+    if has(terragrunt::TOOL) {
+        Ok(terragrunt::TOOL)
+    } else {
+        Err(install_hint(terragrunt::TOOL).into())
+    }
+}
+
+/// The JSON a tool printed.
+fn json_of<'a>(tool: &str, out: &'a str) -> &'a str {
+    if tool == terragrunt::TOOL {
+        terragrunt::json_doc(out)
+    } else {
+        out
+    }
+}
+
 // ───── running the tools ─────
 
 struct Out {
@@ -184,6 +210,7 @@ fn exec(mut c: Command, wd: &Path) -> Out {
         .env("NO_COLOR", "1")
         .env("CHECKOV_RUN_SCA_PACKAGE_SCAN_V2", "false")
         .stdin(Stdio::null());
+    terragrunt::quiet(&mut c);
     match c.output() {
         Ok(o) => Out {
             code: o.status.code().unwrap_or(-1),
@@ -920,9 +947,18 @@ pub fn parse_state(json: &str) -> Result<ParsedState, String> {
     ))
 }
 
+/// Where the tool works: the folder, or the copy Terragrunt made of a unit's module.
+fn home_of(wd: &Path) -> PathBuf {
+    if terragrunt::is_unit(wd) {
+        terragrunt::work_home(wd)
+    } else {
+        wd.to_path_buf()
+    }
+}
+
 /// The backend the folder was initialised with (`.terraform/terraform.tfstate`), `local` otherwise.
 fn backend_of(wd: &Path) -> String {
-    std::fs::read_to_string(wd.join(".terraform/terraform.tfstate"))
+    std::fs::read_to_string(home_of(wd).join(".terraform/terraform.tfstate"))
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .and_then(|v| v["backend"]["type"].as_str().map(String::from))
@@ -954,7 +990,7 @@ fn pull(c: &Ctx, tool: &str, wd: &Path) -> Result<String, String> {
     if out.code != 0 {
         return Err(format!("{tool} state pull failed:\n{}", words(&out.stderr)));
     }
-    Ok(out.stdout)
+    Ok(json_of(tool, &out.stdout).to_string())
 }
 
 fn with(c: &Ctx, tool: &str, args: &[&str]) -> Command {
@@ -966,24 +1002,25 @@ fn with(c: &Ctx, tool: &str, args: &[&str]) -> Command {
 /// The state of a folder: addresses and ids, the backend, serial and lineage, the lock (local
 /// backend) and the backup. Nothing secret leaves this function.
 pub fn state(c: &Ctx) -> IacState {
-    let Some(tool) = tool_of(c.has) else {
-        return IacState {
-            dir: c.dir.into(),
-            notes: install_hint("tofu").into(),
-            ..Default::default()
-        };
+    let nothing = |notes: String| IacState {
+        dir: c.dir.into(),
+        notes,
+        ..Default::default()
+    };
+    let wd = match work_dir(c.root, c.dir) {
+        Ok(w) => w,
+        Err(e) => return nothing(e),
+    };
+    let tool = match tool_for(&wd, c.has) {
+        Ok(t) => t,
+        Err(e) => return nothing(e),
     };
     let base = IacState {
         tool: tool.into(),
         dir: c.dir.into(),
         ..Default::default()
     };
-    let wd = match work_dir(c.root, c.dir) {
-        Ok(w) => w,
-        Err(e) => return IacState { notes: e, ..base },
-    };
     let backend = backend_of(&wd);
-    let local = backend == "local";
     let pulled = match pull(c, tool, &wd) {
         Ok(p) => p,
         Err(e) => {
@@ -994,14 +1031,17 @@ pub fn state(c: &Ctx) -> IacState {
             }
         }
     };
+    // after `state pull`: it may have initialised the folder (and made a unit's copy)
+    let home = home_of(&wd);
+    let backend = backend_of(&wd);
+    let local = backend == "local";
     match parse_state(&pulled) {
         Ok((serial, lineage, resources)) => IacState {
             ok: true,
-            backend: backend_of(&wd),
-            lock: if local { read_lock(&wd) } else { None },
+            lock: if local { read_lock(&home) } else { None },
             lock_readable: local,
             backup_serial: if local {
-                std::fs::read_to_string(wd.join("terraform.tfstate.backup"))
+                std::fs::read_to_string(home.join("terraform.tfstate.backup"))
                     .ok()
                     .and_then(|t| serde_json::from_str::<Value>(&t).ok())
                     .and_then(|v| v["serial"].as_u64())
@@ -1015,6 +1055,7 @@ pub fn state(c: &Ctx) -> IacState {
             } else {
                 String::new()
             },
+            backend,
             serial,
             lineage,
             resources,
@@ -1049,6 +1090,10 @@ fn declared(dir: &str, wd: &Path, address: &str) -> (String, u32) {
             }
         }
     }
+    // a unit's resources are in its module: what the human edits here is the unit
+    if terragrunt::is_unit(wd) {
+        return (rel(dir, terragrunt::FILE), 1);
+    }
     (dir.into(), 0)
 }
 
@@ -1065,11 +1110,27 @@ struct PlanMeta {
     destroy: usize,
 }
 
+/// The configuration a plan of `wd` was made from, hashed. A unit takes it from all over the project (the files it
+/// includes, a local module, the units it depends on): there every `.tf` and `.hcl` of the project counts, so an edit
+/// elsewhere may ask for a new plan that was not needed, and never lets an old one through. What a unit reads from other
+/// files (`file("x.yaml")`) or from outside the project is not seen.
+fn plan_config(root: &Path, wd: &Path) -> String {
+    if terragrunt::is_unit(wd) {
+        hash_of(root, 12, true)
+    } else {
+        config_hash(wd)
+    }
+}
+
 /// The hash of the folder's configuration (`.tf`, `.tf.json`, `.tfvars`, the lock file), so a plan
 /// made before an edit is not applied after it.
 pub fn config_hash(wd: &Path) -> String {
+    hash_of(wd, 6, false)
+}
+
+fn hash_of(wd: &Path, levels: usize, hcl: bool) -> String {
     let mut files = vec![];
-    fn walk(dir: &Path, base: &Path, out: &mut Vec<PathBuf>, depth: usize) {
+    fn walk(dir: &Path, base: &Path, out: &mut Vec<PathBuf>, levels: usize, hcl: bool) {
         let Ok(rd) = std::fs::read_dir(dir) else {
             return;
         };
@@ -1077,19 +1138,20 @@ pub fn config_hash(wd: &Path) -> String {
             let p = e.path();
             let name = e.file_name().to_string_lossy().to_string();
             if p.is_dir() {
-                if depth < 6 && !name.starts_with('.') {
-                    walk(&p, base, out, depth + 1);
+                if levels > 0 && !name.starts_with('.') && !(hcl && name == "node_modules") {
+                    walk(&p, base, out, levels - 1, hcl);
                 }
             } else if name.ends_with(".tf")
                 || name.ends_with(".tf.json")
                 || name.ends_with(".tfvars")
                 || name == ".terraform.lock.hcl"
+                || (hcl && name.ends_with(".hcl"))
             {
                 out.push(p.strip_prefix(base).unwrap_or(&p).to_path_buf());
             }
         }
     }
-    walk(wd, wd, &mut files, 0);
+    walk(wd, wd, &mut files, levels, hcl);
     files.sort();
     let mut h = Sha256::new();
     for f in files {
@@ -1191,7 +1253,7 @@ pub fn apply_command(root: &Path, dir: &str, id: &str, plans: &Path) -> Result<A
     if age > PLAN_TTL {
         return Err("this plan is more than a day old: run the pipeline again".into());
     }
-    if config_hash(&wd) != meta.config {
+    if plan_config(root, &wd) != meta.config {
         return Err("the configuration changed after this plan: run the pipeline again".into());
     }
     let path = file.to_string_lossy().to_string();
@@ -1240,8 +1302,8 @@ fn millis(t: Instant) -> u64 {
 /// What changed outside the code in a folder (`init` + `plan -refresh-only` + `show -json`): the
 /// drifted addresses (r23 F4c2: the deploy's «plan applied without drift» gate). Nothing is kept.
 pub fn drift(c: &Ctx) -> Result<Vec<String>, String> {
-    let tool = tool_of(c.has).ok_or_else(|| install_hint("tofu").to_string())?;
     let wd = work_dir(c.root, c.dir)?;
+    let tool = tool_for(&wd, c.has)?;
     let init = exec(with(c, tool, &["init", "-input=false", "-no-color"]), &wd);
     if init.code != 0 {
         return Err(format!("{tool} init failed:\n{}", words(&init.stderr)));
@@ -1272,8 +1334,63 @@ pub fn drift(c: &Ctx) -> Result<Vec<String>, String> {
     }
     let file = out.to_string_lossy().to_string();
     let show = exec(with(c, tool, &["show", "-json", &file]), &wd);
-    let (_, drift) = ops::parse_plan(&show.stdout)?;
+    let (_, drift) = ops::parse_plan(json_of(tool, &show.stdout))?;
     Ok(drift.into_iter().map(|d| d.address).collect())
+}
+
+/// A unit's `fmt`: its `terragrunt.hcl` by Terragrunt, and the `.tf` files beside it by OpenTofu or Terraform.
+fn fmt_unit(c: &Ctx, wd: &Path) -> Stage {
+    let hcl = ["hcl", "fmt", "--check", "--file", terragrunt::FILE];
+    let o = exec(with(c, terragrunt::TOOL, &hcl), wd);
+    let mut command = shown(terragrunt::TOOL, &hcl);
+    let mut detail = String::new();
+    let finding = |file: String, fix: String| Finding {
+        source: "fmt".into(),
+        rule: "fmt".into(),
+        file: rel(c.dir, &file),
+        severity: "error".into(),
+        message: format!("not formatted: run `{fix}` in {}", c.dir),
+        resource: Some(file),
+        ..Default::default()
+    };
+    let mut found = vec![];
+    if o.code != 0 {
+        // the same exit code for a file to format and for one it could not read: its words say which
+        detail = words(&format!("{}\n{}", o.stderr, o.stdout));
+        found.push(finding(
+            terragrunt::FILE.into(),
+            format!("terragrunt hcl fmt --file {}", terragrunt::FILE),
+        ));
+    }
+    if let Some(tool) = tool_of(c.has).filter(|_| has_tf(wd)) {
+        let args = ["fmt", "-check", "-recursive", "-list=true", "-no-color"];
+        let o = exec(with(c, tool, &args), wd);
+        command = format!("{command} && {}", shown(tool, &args));
+        let files: Vec<&str> = o
+            .stdout
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect();
+        if o.code != 0 && files.is_empty() {
+            return Stage {
+                command,
+                detail: words(&o.stderr),
+                ..Stage::new("fmt", Status::Failed, "fmt could not read the files")
+            };
+        }
+        found.extend(
+            files
+                .into_iter()
+                .map(|f| finding(f.into(), format!("{tool} fmt -recursive"))),
+        );
+    }
+    judged(Stage {
+        command,
+        detail,
+        findings: keyed(c.root, c.accepted, found),
+        ..Stage::new("fmt", Status::Ok, "")
+    })
 }
 
 /// Runs the pipeline in `ctx.dir`, telling `on` about each stage as it starts and ends. Keeps the
@@ -1287,19 +1404,12 @@ pub fn run(c: &Ctx, on: &mut dyn FnMut(&Stage)) -> PipelineRun {
     };
     // a folder with no Terraform but a chart in it is a chart (with both, Terraform: nothing changes)
     if let Ok(wd) = work_dir(c.root, c.dir) {
-        if !has_tf(&wd) {
+        if !has_tf(&wd) && !terragrunt::is_unit(&wd) {
             if let Some(chart) = chart_of(&wd) {
                 return run_helm(c, run, &wd, &chart, on);
             }
         }
     }
-    let Some(tool) = tool_of(c.has) else {
-        run.notes = install_hint("tofu").into();
-        run.blocked = true;
-        run.blockers = vec!["init".into()];
-        return run;
-    };
-    run.tool = tool.into();
     let wd = match work_dir(c.root, c.dir) {
         Ok(w) => w,
         Err(e) => {
@@ -1308,6 +1418,22 @@ pub fn run(c: &Ctx, on: &mut dyn FnMut(&Stage)) -> PipelineRun {
             return run;
         }
     };
+    let unit = terragrunt::is_unit(&wd);
+    if unit {
+        run.kind = terragrunt::TOOL.into();
+    }
+    let tool = match tool_for(&wd, c.has) {
+        Ok(t) => t,
+        Err(e) => {
+            run.notes = e;
+            run.blocked = true;
+            run.blockers = vec!["init".into()];
+            return run;
+        }
+    };
+    run.tool = tool.into();
+    // the scanners read `.tf` files: a unit whose module is elsewhere has none, and «no findings» would be a lie
+    let no_tf = unit && !has_tf(&wd);
     if let Some(t) = c.target {
         if !valid_target(t) {
             run.notes = format!("not a resource address: {t}");
@@ -1315,7 +1441,7 @@ pub fn run(c: &Ctx, on: &mut dyn FnMut(&Stage)) -> PipelineRun {
             return run;
         }
     }
-    let config = config_hash(&wd);
+    let mut config = plan_config(c.root, &wd);
     let tmp = match tempfile::tempdir() {
         Ok(t) => t,
         Err(e) => {
@@ -1342,6 +1468,8 @@ pub fn run(c: &Ctx, on: &mut dyn FnMut(&Stage)) -> PipelineRun {
             "init" => {
                 let args = ["init", "-input=false", "-no-color"];
                 let o = exec(with(c, tool, &args), &wd);
+                // `init` writes the lock file: it is part of what this plan is made from
+                config = plan_config(c.root, &wd);
                 Stage {
                     command: shown(tool, &args),
                     detail: words(if o.code == 0 { &o.stdout } else { &o.stderr }),
@@ -1360,6 +1488,7 @@ pub fn run(c: &Ctx, on: &mut dyn FnMut(&Stage)) -> PipelineRun {
                     )
                 }
             }
+            "fmt" if unit => fmt_unit(c, &wd),
             "fmt" => {
                 let args = ["fmt", "-check", "-recursive", "-list=true", "-no-color"];
                 let o = exec(with(c, tool, &args), &wd);
@@ -1396,7 +1525,7 @@ pub fn run(c: &Ctx, on: &mut dyn FnMut(&Stage)) -> PipelineRun {
             "validate" => {
                 let args = ["validate", "-json", "-no-color"];
                 let o = exec(with(c, tool, &args), &wd);
-                let f = parse_validate(&o.stdout, c.dir);
+                let f = parse_validate(json_of(tool, &o.stdout), c.dir);
                 if o.code != 0 && f.is_empty() {
                     Stage {
                         command: shown(tool, &args),
@@ -1412,7 +1541,11 @@ pub fn run(c: &Ctx, on: &mut dyn FnMut(&Stage)) -> PipelineRun {
                 }
             }
             "rules" => {
-                let found: Vec<Finding> = crate::iacfind::tf_files(&wd)
+                let mut files = crate::iacfind::tf_files(&wd);
+                if unit {
+                    files.push(terragrunt::FILE.into());
+                }
+                let found: Vec<Finding> = files
                     .iter()
                     .flat_map(|f| {
                         let t = std::fs::read_to_string(wd.join(f)).unwrap_or_default();
@@ -1434,6 +1567,11 @@ pub fn run(c: &Ctx, on: &mut dyn FnMut(&Stage)) -> PipelineRun {
                     ..Stage::new(id, Status::Ok, "")
                 })
             }
+            "tflint" | "checkov" | "trivy" if no_tf => Stage::new(
+                id,
+                Status::Skipped,
+                "no .tf files here: run the pipeline in the module's own folder",
+            ),
             "tflint" if !(c.has)("tflint") => not_installed(id, "tflint"),
             "tflint" => {
                 let args = ["--format=json", "--no-color"];
@@ -1545,10 +1683,10 @@ pub fn run(c: &Ctx, on: &mut dyn FnMut(&Stage)) -> PipelineRun {
                 } else {
                     let file = out.to_string_lossy().to_string();
                     let show = exec(with(c, tool, &["show", "-json", &file]), &wd);
-                    match ops::parse_plan(&show.stdout) {
+                    match ops::parse_plan(json_of(tool, &show.stdout)) {
                         Ok((changes, drift)) if show.code == 0 => {
                             let jp = tmp.path().join("plan.json");
-                            let _ = private_write(&jp, show.stdout.as_bytes());
+                            let _ = private_write(&jp, json_of(tool, &show.stdout).as_bytes());
                             plan_json = Some(jp);
                             plan_file = Some(out.clone());
                             let n = |a: &str| changes.iter().filter(|x| x.action == a).count();
@@ -1756,7 +1894,7 @@ pub fn chart_of(wd: &Path) -> Option<String> {
 }
 
 /// Is there Terraform here? (a folder with both is Terraform's: nothing about today's pipeline changes)
-fn has_tf(wd: &Path) -> bool {
+pub(crate) fn has_tf(wd: &Path) -> bool {
     std::fs::read_dir(wd)
         .map(|rd| {
             rd.flatten()

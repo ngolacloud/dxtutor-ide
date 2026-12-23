@@ -80,7 +80,7 @@ function deps(process?: (root: string, key: string) => Promise<unknown>) {
     workspace: { root: () => "/shop", me: () => "Ana" },
     git: { available: () => true, branch: vi.fn(async () => undefined), log: vi.fn(async () => []) },
     codev: { available: () => true, work: vi.fn() },
-    dialog: { prompt: () => null, confirm: () => true },
+    dialog: { prompt: async () => null, confirm: async () => true },
     notify: { toast: vi.fn() },
     now: () => NOW,
     openAt: vi.fn(),

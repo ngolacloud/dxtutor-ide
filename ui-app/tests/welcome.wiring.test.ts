@@ -45,7 +45,7 @@ describe("no desktop", () => {
   it("um walkthrough abre no seu separador, «Mark done» avança e o progresso fica guardado; a escolha do arranque também", async () => {
     const h = host();
     w.VIEW.welcome({ id: "welcome", kind: "welcome" }, h);
-    expect(h.querySelector('[data-action="welcome:openWalk"][data-on="quality"] .wel-new')).not.toBeNull();
+    expect(h.querySelector(".wel-new")).toBeNull(); // na primeira vez são todos novos: marcá-los a todos não diz nada
     click(h.querySelector('[data-action="welcome:openWalk"][data-on="quality"]'));
     const tab = (await import("../src/app/store")).editorStore.tabs;
     expect(tab.some((t: { id: string; kind: string }) => t.id === "walk:quality" && t.kind === "walk")).toBe(true);
@@ -80,5 +80,13 @@ describe("os adaptadores Tauri", () => {
       ["git_clone", { url: "https://h/r.git", parentDir: "/w" }],
       ["audit_record", { root: "/w/r", entry: { feature: "welcome", action: "git.clone", command: "git -C /w clone -- https://h/r.git r", scope: "/w/r", approved: true, reason: undefined, decidedAt: 3, outcome: "ok" } }],
     ]);
+  });
+
+  it("«New» marca um guia só quando a maioria já foi vista", () => {
+    localStorage.setItem("dx2.wel.v1", JSON.stringify({ done: [], opened: ["start", "build", "codev", "project", "pair", "learn"] }));
+    const h = host();
+    w.VIEW.welcome({ id: "welcome", kind: "welcome" }, h);
+    const news = [...h.querySelectorAll(".wel-new")].map((e) => e.closest<HTMLElement>(".wel-walk")!.dataset.on);
+    expect(news.every((id) => id === "quality")).toBe(true);
   });
 });

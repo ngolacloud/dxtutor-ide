@@ -946,7 +946,7 @@ test("RF-G07: depois do Stop, a barra mantém ou descarta (volta ao checkpoint d
   expect(parseAgentEvent({ session: "S1", event: { kind: "stop_review", checkpoint: 3, files: ["a.rs"] } })?.event).toEqual({ kind: "stop_review", checkpoint: 3, files: ["a.rs"] });
   expect(parseAgentEvent({ session: "S1", event: { kind: "stop_review", checkpoint: "3", files: [] } })).toBeNull();
   let answer = false;
-  const t = setup("allow", { confirm: () => answer });
+  const t = setup("allow", { confirm: async () => answer });
   const bars: Array<{ on: { keep(): void; discard(): void }; settled: string[] }> = [];
   (t.deps.presenter as unknown as Record<string, unknown>).stopReview = (_c: unknown, info: { checkpoint: number; files: string[] }, on: { keep(): void; discard(): void }) => {
     t.calls.push(`stopReview ${info.checkpoint} ${info.files.join(",")}`);
@@ -1031,12 +1031,11 @@ test("H7: uma mensagem escrita a meio do turno vai ao turno em curso e aparece c
   const interject = vi.fn(async () => true);
   t.gateway.interject = interject;
   expect(await t.chat.interject("antes de começar")).toBe(false); // no turn yet
-  let finish: () => void = () => undefined;
-  t.setScript(() => {
-    finish = () => t.emit(done());
-  });
+  const finish = () => t.emit(done());
+  // the turn is running once the gateway has the message (a fixed wait lost the race on a busy machine)
+  const running = new Promise<void>((ok) => t.setScript(() => ok()));
   const turn = t.chat.send("faz x");
-  await new Promise((r) => setTimeout(r, 5));
+  await running;
   expect(await t.chat.interject("  usa tabs ")).toBe(true);
   expect(interject).toHaveBeenCalledWith("S1", "usa tabs");
   expect(said).toEqual(["faz x", "usa tabs"]);

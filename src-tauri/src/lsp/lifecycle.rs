@@ -910,7 +910,7 @@ pub(super) fn restart_key(map: &SessionMap, emit: &Emit, key: &str) -> Result<()
     }
 }
 
-/// Resident memory from `/proc` (Linux; nothing elsewhere).
+/// Resident memory (`tutor_eval::procinfo`: Linux and macOS; nothing elsewhere).
 mod memory {
     use std::collections::HashMap;
 
@@ -922,44 +922,18 @@ mod memory {
     }
 
     impl Tree {
-        #[cfg(target_os = "linux")]
         pub fn read() -> Tree {
+            use tutor_eval::procinfo;
             let mut t = Tree::default();
-            let Ok(dir) = std::fs::read_dir("/proc") else {
-                return t;
-            };
-            for e in dir.flatten() {
-                let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else {
-                    continue;
-                };
-                // /proc/<pid>/stat: `pid (comm) state ppid …` — comm may hold spaces and `)`
-                let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
-                    continue;
-                };
-                let ppid = stat
-                    .rsplit_once(')')
-                    .and_then(|(_, rest)| rest.split_whitespace().nth(1))
-                    .and_then(|p| p.parse::<u32>().ok());
-                if let Some(pp) = ppid {
-                    t.children.entry(pp).or_default().push(pid);
+            for pid in procinfo::pids() {
+                if let Some(i) = procinfo::info(pid) {
+                    t.children.entry(i.ppid).or_default().push(pid);
                 }
-                if let Ok(status) = std::fs::read_to_string(format!("/proc/{pid}/status")) {
-                    if let Some(kib) = status
-                        .lines()
-                        .find_map(|l| l.strip_prefix("VmRSS:"))
-                        .and_then(|v| v.split_whitespace().next())
-                        .and_then(|v| v.parse::<u64>().ok())
-                    {
-                        t.rss.insert(pid, kib);
-                    }
+                if let Some(kib) = procinfo::rss_kb(pid) {
+                    t.rss.insert(pid, kib);
                 }
             }
             t
-        }
-
-        #[cfg(not(target_os = "linux"))]
-        pub fn read() -> Tree {
-            Tree::default()
         }
 
         /// The resident memory of `pid` and every process under it, in KiB.

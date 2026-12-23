@@ -4,7 +4,7 @@
 //! asked for a path, with no hint. Now the backend lists the programs: every binary and example of the Cargo
 //! packages in the folder (through `cargo metadata`, so workspaces, subfolders and `CARGO_TARGET_DIR` count), every
 //! `main` package of a Go module (built without optimisations, so the debugger sees the variables), and — when there
-//! is neither — the executables already in the folder. The build command is the backend's: the UI asks for a target by
+//! is neither — the executables already in the folder. Python's programs are its scripts (ADR-0016 D1): nothing to build. The build command is the backend's: the UI asks for a target by
 //! its id and never sends a command.
 
 use std::collections::{BTreeSet, HashMap};
@@ -20,7 +20,7 @@ use serde_json::Value;
 pub struct Target {
     /// stable: what the UI sends back to build it
     pub id: String,
-    /// `cargo`, `cargo-example`, `go`, `exe`
+    /// `cargo`, `cargo-example`, `go`, `python`, `exe`
     pub kind: String,
     /// what the person reads (`app`, `app (example)`, `./cmd/server`)
     pub label: String,
@@ -47,7 +47,7 @@ const SKIP: &[&str] = &[
 ];
 
 /// The files called `name` at the root and up to `depth` folders down (the root's first).
-fn manifests(root: &Path, name: &str, depth: usize) -> Vec<PathBuf> {
+pub(crate) fn manifests(root: &Path, name: &str, depth: usize) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut level = vec![root.to_path_buf()];
     for d in 0..=depth {
@@ -92,7 +92,7 @@ fn run(argv: &[&str], cwd: &Path, env: &HashMap<String, String>) -> Option<Strin
         .then(|| String::from_utf8_lossy(&o.stdout).to_string())
 }
 
-fn rel(root: &Path, p: &Path) -> String {
+pub(crate) fn rel(root: &Path, p: &Path) -> String {
     p.strip_prefix(root).unwrap_or(p).display().to_string()
 }
 
@@ -161,6 +161,113 @@ pub fn cargo_targets(root: &Path, meta: &Value, exe_suffix: &str) -> Vec<Target>
     out
 }
 
+/// Six hexadecimal digits of `s`: tells apart two packages with the same last segment.
+pub(crate) fn short_hash(s: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(s.as_bytes())[..3]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The `.py` files in `root`, `depth` levels (the root is one), in order.
+pub(crate) fn python_files(root: &Path, depth: usize) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut level = vec![root.to_path_buf()];
+    for _ in 0..depth {
+        let mut next = Vec::new();
+        for dir in level {
+            let mut es: Vec<_> = std::fs::read_dir(&dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .collect();
+            es.sort_by_key(|e| e.file_name());
+            for e in es {
+                let n = e.file_name().to_string_lossy().to_string();
+                if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                    if !n.starts_with('.') && !SKIP.contains(&n.as_str()) {
+                        next.push(e.path());
+                    }
+                } else if n.ends_with(".py") {
+                    out.push(e.path());
+                }
+            }
+        }
+        level = next;
+    }
+    out
+}
+
+/// The Python programs of `project` (in the open folder `root`): the scripts that say they are one (`if __name__ == "__main__"`), or — with
+/// none — the scripts beside its manifest. Not the tests («Debug Test…» has them). At most 30.
+pub fn python_targets(root: &Path, project: &Path) -> Vec<Target> {
+    let name = |p: &Path| {
+        p.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string()
+    };
+    let files: Vec<PathBuf> = python_files(project, 3)
+        .into_iter()
+        .filter(|p| {
+            let n = name(p);
+            !n.starts_with("test_")
+                && !n.ends_with("_test.py")
+                // `__main__.py` is run as its package (`python -m`), not as a file
+                && !["conftest.py", "setup.py", "__init__.py", "__main__.py"].contains(&n.as_str())
+        })
+        .collect();
+    let says_main = |p: &&PathBuf| {
+        std::fs::read_to_string(p).is_ok_and(|s| {
+            s.lines()
+                .any(|l| l.starts_with("if ") && l.contains("__name__") && l.contains("__main__"))
+        })
+    };
+    let mut mains: Vec<&PathBuf> = files.iter().filter(says_main).collect();
+    if mains.is_empty() {
+        mains = files
+            .iter()
+            .filter(|p| p.parent() == Some(project))
+            .collect();
+    }
+    mains
+        .into_iter()
+        .take(30)
+        .map(|p| Target {
+            id: format!("python:{}", rel(root, p)),
+            kind: "python".into(),
+            label: rel(root, p),
+            program: p.display().to_string(),
+            cwd: project.display().to_string(),
+            build: None,
+        })
+        .collect()
+}
+
+/// The Python projects of the folder: the folder itself when it says it is one, or the ones up to two folders down. In
+/// a Rust or Go one with none, a helper script is not what F5 is for.
+pub(crate) fn python_projects(root: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = [
+        "pyproject.toml",
+        "requirements.txt",
+        "setup.py",
+        "setup.cfg",
+        "Pipfile",
+        "manage.py",
+    ]
+    .iter()
+    .flat_map(|f| manifests(root, f, 2))
+    .filter_map(|m| m.parent().map(Path::to_path_buf))
+    .collect();
+    out.sort();
+    out.dedup();
+    if out.iter().any(|d| d == root) {
+        return vec![root.to_path_buf()];
+    }
+    out
+}
+
 /// The `main` packages of a Go module (`go list -f '{{if eq .Name "main"}}{{.ImportPath}}|{{.Dir}}{{end}}' ./...`),
 /// built without optimisations into `bin_dir`.
 pub fn go_targets(
@@ -176,14 +283,7 @@ pub fn go_targets(
         .map(|(import, dir)| {
             let base = import.rsplit('/').next().unwrap_or(import);
             // two packages may share a last segment: the program's name carries a short hash of the import path
-            let h = {
-                use sha2::{Digest, Sha256};
-                let d = Sha256::digest(import.as_bytes());
-                d[..3]
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect::<String>()
-            };
+            let h = short_hash(import);
             let program = bin_dir.join(format!("{base}-{h}{exe_suffix}"));
             let r = rel(root, Path::new(dir));
             Target {
@@ -324,6 +424,13 @@ pub fn targets(root: &Path, env: &HashMap<String, String>, bin_dir: &Path) -> Ve
         ) {
             out.extend(go_targets(root, dir, &l, bin_dir, suffix));
         }
+    }
+    let mut projects = python_projects(root);
+    if projects.is_empty() && out.is_empty() {
+        projects.push(root.to_path_buf());
+    }
+    for p in projects {
+        out.extend(python_targets(root, &p));
     }
     if out.is_empty() {
         out = executables(root);
@@ -518,5 +625,27 @@ mod tests {
         let b = build(&ts[0], &env);
         assert!(b.ok, "{}", b.out);
         assert!(Path::new(&ts[0].program).is_file());
+    }
+
+    #[test]
+    fn python_scripts_are_programs_and_a_helper_in_a_rust_project_is_not() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path();
+        let w = |f: &str, s: &str| {
+            std::fs::create_dir_all(p.join(f).parent().unwrap()).unwrap();
+            std::fs::write(p.join(f), s).unwrap();
+        };
+        let ids = |v: Vec<Target>| v.into_iter().map(|t| t.id).collect::<Vec<_>>();
+        w("lib.py", "X = 1\n");
+        w("test_lib.py", "if __name__ == \"__main__\":\n    pass\n");
+        w(".venv/x.py", "if __name__ == '__main__':\n    pass\n");
+        assert_eq!(ids(python_targets(p, p)), ["python:lib.py"]);
+        w("tools/run.py", "if __name__ == '__main__':\n    pass\n");
+        assert_eq!(ids(python_targets(p, p)), ["python:tools/run.py"]);
+        assert!(python_projects(p).is_empty());
+        w("api/pyproject.toml", "");
+        assert_eq!(python_projects(p), [p.join("api")]);
+        w("requirements.txt", "");
+        assert_eq!(python_projects(p), [p.to_path_buf()]);
     }
 }

@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import { buildTree, projectOfDir, projectOfLabel, waitingCount, type CodevInput, type TreeInput } from "../src/features/sessions/domain/tree";
 import { makeSessions } from "../src/features/sessions/application/sessions-service";
 import type { AgentRun } from "../src/features/agents/domain/agents";
+import { renderSessions } from "../src/features/sessions/ui/view";
 import { bootApp } from "./harness";
 
 const ROOT = "/w/shop";
@@ -171,8 +172,20 @@ test("the pane in the real chain: empty without a folder; with services it draws
   const row = pane.querySelector<HTMLElement>('.sx-item[data-action="sessions:open"]')!;
   expect(row.textContent).toContain("Tighten the address validation");
   expect(row.textContent).toContain("49m");
+  expect(row.querySelector(".sx-s")!.textContent).toBe("needs you"); // o estado escrito, não só a cor do ponto
+  expect(pane.querySelectorAll('.side-hd [data-action="sessions:filter"] svg, .sx-co-h .sx-i svg')).toHaveLength(2);
   expect(row.className).toContain("st-waiting");
   expect(document.querySelector<HTMLElement>('.act[data-pane="sessions"] .badge')!.textContent).toBe("1");
   row.click();
   expect(shown).toEqual([7]);
+});
+
+test("inside its project's group an issue does not repeat the project; the tooltip keeps the full name", async () => {
+  await bootApp();
+  const groups = buildTree(input({ projects: [{ name: "shop", path: "." }, { name: "web", path: "apps/web" }], codev: [codev({ id: 1, issue: "DX-1 (apps/web)", project: "apps/web" })], queued: [{ key: "DX-3", label: "DX-3 (apps/web)", blockers: ["DX-1 (apps/web)"] }] }));
+  const host = document.createElement("div");
+  host.innerHTML = renderSessions({ groups, activeOnly: false, canStartAgent: false, groupOpen: () => true, checkoutOpen: () => true }, (k, p) => (p?.keys ? `${k} ${p.keys}` : k), (t) => t);
+  expect([...host.querySelectorAll(".sx-t")].map((e) => e.textContent)).toEqual(["Co-Dev · DX-3", "Co-Dev · DX-1"]);
+  expect(host.querySelector(".k-queued .sx-s")!.textContent).toBe("queued DX-1");
+  expect(host.querySelector<HTMLElement>(".sx-item.k-codev")!.title).toContain("DX-1 (apps/web)");
 });

@@ -34,6 +34,7 @@ pub mod legacy;
 pub mod methods;
 pub mod next;
 pub mod plan;
+pub mod portable;
 pub mod pricing;
 pub mod process;
 pub mod reports;
@@ -42,6 +43,7 @@ pub mod risks;
 pub mod runbooks;
 pub mod schema;
 pub mod spec;
+pub mod team;
 pub mod testhist;
 
 use std::collections::{BTreeMap, HashMap};
@@ -1548,6 +1550,39 @@ impl ProjectStore {
         has.then(|| read_project(&self.conn, root)).transpose()
     }
 
+    /// ADR-0014 P5: the Project of `root` as the text of `.dxtutor/board.json` (`None`: the folder has none).
+    pub fn export_board(&self, root: &str) -> Result<Option<String>, ProjectError> {
+        portable::export(&self.conn, root)
+    }
+
+    /// What importing `text` into `root` would change. Nothing is written.
+    pub fn preview_board(
+        &self,
+        root: &str,
+        text: &str,
+    ) -> Result<portable::ImportPreview, ProjectError> {
+        portable::preview(&self.conn, root, &portable::parse(&self.conn, text)?)
+    }
+
+    /// Replaces the Project of `root` by the one in `text`, in one transaction. `keep` gets what was there, as the
+    /// same file, before it is lost: when it fails nothing changes.
+    pub fn import_board(
+        &mut self,
+        root: &str,
+        text: &str,
+        keep: &dyn Fn(&str) -> Result<(), String>,
+    ) -> Result<Project, ProjectError> {
+        let board = portable::parse(&self.conn, text)?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if let Some(before) = portable::import(&tx, root, &board)? {
+            keep(&before).map_err(|e| err("backup", e))?;
+        }
+        tx.commit()?;
+        read_project(&self.conn, root)
+    }
+
     /// The folders whose log has the row of a Co-Dev worktree made at `path` (`worktree.create`, done), the
     /// most recent first: the first is the Project whose issue it was made for.
     pub fn worktree_owners(&self, path: &str) -> Result<Vec<String>, ProjectError> {
@@ -1738,6 +1773,28 @@ impl ProjectStore {
         limit: usize,
     ) -> Result<testhist::TestHistory, ProjectError> {
         testhist::history(&self.conn, root, limit)
+    }
+
+    /// The running sprint of `root` in one line (the status bar). Never creates a Project.
+    pub fn sprint_now(
+        &self,
+        root: &str,
+        now: i64,
+    ) -> Result<Option<team::SprintNow>, ProjectError> {
+        Ok(self.read(root)?.and_then(|p| team::sprint_now(&p, now)))
+    }
+
+    /// What each person did since `since`, what they have now, and who pairs with whom ([`team`]). Never creates a
+    /// Project.
+    pub fn team(
+        &self,
+        root: &str,
+        since: i64,
+        now: i64,
+    ) -> Result<Option<team::Team>, ProjectError> {
+        self.read(root)?
+            .map(|p| team::compute(&self.conn, &p, since, now))
+            .transpose()
     }
 
     pub fn reports(&self, root: &str, now: i64) -> Result<reports::Reports, ProjectError> {
@@ -3713,5 +3770,7 @@ pub fn day_of(ms: i64) -> i64 {
     ms.div_euclid(DAY_MS)
 }
 
+#[cfg(test)]
+mod portable_tests;
 #[cfg(test)]
 mod tests;

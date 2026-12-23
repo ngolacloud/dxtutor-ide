@@ -105,6 +105,7 @@
   .sec-hd:hover .acts{display:flex}
   .sec-body{display:none;overflow:auto;padding-bottom:6px}.sec-body.show{display:block}
   .section.flexible .sec-body.show{flex:1}
+  .open-folder{align-self:flex-start;padding:4px 12px}.sec-empty+.open-folder{margin:0 var(--gut) 12px}.tx-empty .open-folder{margin-top:12px}
   .sec-empty{color:var(--fg-muted);font-size:var(--fs-md);padding:4px var(--gut) 12px;line-height:1.55}
 
   /* bottom panel */
@@ -158,15 +159,16 @@
   .si.remote .rl{font-size:var(--fs-md);font-weight:600}
   .sec-t td{font-family:var(--font-mono);font-size:var(--fs-sm)}.sec-t td input{width:100%;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:3px 6px;font-family:var(--font-mono);font-size:var(--fs-sm);outline:none}
   .sec-t code{color:var(--fg-muted)}.sec-empty-v{color:var(--red)}
-  .panel-tools{align-items:center;min-width:0;flex:1 1 0;justify-content:flex-end;overflow:hidden}
+  .panel-tools{align-items:center;flex:1 0 auto;justify-content:flex-end}
   .panel-tools>button{flex:none}
   .panel-tabs .ptab{flex:none;white-space:nowrap}
   /* painel estreito: os separadores deslizam (sem barra à vista) em vez de ficarem cortados por baixo das ferramentas */
-  .panel-tabs{min-width:0;overflow-x:auto;scrollbar-width:none}.panel-tabs::-webkit-scrollbar{display:none}
-  .panel-tools{min-width:64px;position:sticky;right:0;background:var(--bg-panel)}
+  .panel-tabs{min-width:0;overflow:auto hidden;scrollbar-width:none;scroll-padding-right:200px}.panel-tabs::-webkit-scrollbar{display:none}
+  /* as acções ficam sempre inteiras à direita; os separadores que não cabem passam por baixo delas */
+  .panel-tools{min-width:64px;position:sticky;right:-8px;margin-right:-8px;padding-right:8px;background:var(--bg-panel);box-shadow:-10px 0 8px -2px var(--bg-panel)}
   .panel-tools [data-action="xt-profiles"] svg.ico{transform:rotate(90deg)}
   .panel-tools .pt-sep{width:1px;height:16px;background:var(--border);margin:0 4px}
-  .panel-tools .pt-filter{flex:1 1 auto;width:0;max-width:220px;min-width:60px;height:22px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:0 8px;font-size:var(--fs-md);outline:none;margin-right:4px}
+  .panel-tools .pt-filter{flex:1 1 auto;width:0;max-width:220px;min-width:90px;height:22px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:0 8px;font-size:var(--fs-md);outline:none;margin-right:4px}
   .panel-tools .pt-filter:focus{border-color:var(--blue)}
   .panel-tools .pt-sel{height:22px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:0 6px;font-size:var(--fs-md);margin-right:4px;outline:none}
   .panel-tools .pt-tg{font-size:var(--fs-sm);opacity:.45}.panel-tools .pt-tg.on{opacity:1}

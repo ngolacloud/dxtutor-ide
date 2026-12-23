@@ -62,7 +62,7 @@ export const USAGE_MESSAGES = {
     optimise: "Optimizar com o Co-Dev",
     askOptimise: "Durante a depuração, as medições abaixo mostram uma anomalia: {what}. Encontra a causa no código que correu nesse troço, explica-a com os números e propõe a menor optimização como alteração. Se os números são os esperados para o que este código faz, di-lo em vez de o mudar.",
     evidence: "Medido pelo sistema operativo no processo depurado:",
-    investigateShort: "Investigar a partir daqui", explainShort: "Explicar", testShort: "Criar teste", snapshotShort: "Snapshot",
+    investigateShort: "Investigar daqui", explainShort: "Explicar", testShort: "Criar teste", snapshotShort: "Snapshot",
     secOpen: "Mostrar ou esconder esta secção", introShort: "Põe um breakpoint com F9 ou na margem e carrega em F5.",
     introMore: "Os projectos Rust e Go são construídos primeiro; em C e C++ escolhes o executável.",
   },

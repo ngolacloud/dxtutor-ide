@@ -104,7 +104,7 @@ function editor(over: Partial<RulesGateway> = {}, answers: { confirm?: boolean; 
   const prompts: Array<[string, string]> = [];
   const ed = makeRulesEditor({
     gateway: g.gateway,
-    workspace: { root: () => "/p", confirm: () => answers.confirm ?? true, prompt: (m, i) => { prompts.push([m, i]); return answers.prompt === undefined ? i : answers.prompt; } },
+    workspace: { root: () => "/p", confirm: async () => answers.confirm ?? true, prompt: async (m, i) => { prompts.push([m, i]); return answers.prompt === undefined ? i : answers.prompt; } },
     design: layered,
     repaint,
   });
@@ -175,7 +175,7 @@ describe("caso de uso", () => {
     expect(ed.state().draft.layers[0].mayUse).toBeNull();
     ed.setLayerFree(0, false);
     expect(ed.state().draft.layers[0].mayUse).toEqual([]);
-    const none = makeRulesEditor({ gateway: fakeGateway().gateway, workspace: { root: () => "/p", confirm: () => true, prompt: () => null }, design: () => fromArchitecture({ components: [], connections: [], groups: [], views: [] }), repaint: () => undefined });
+    const none = makeRulesEditor({ gateway: fakeGateway().gateway, workspace: { root: () => "/p", confirm: async () => true, prompt: async () => null }, design: () => fromArchitecture({ components: [], connections: [], groups: [], views: [] }), repaint: () => undefined });
     none.fromDesign();
     expect(none.state().message).toContain("make a group of kind «Layer»");
   });
@@ -190,14 +190,14 @@ describe("o painel no Studio", () => {
     const st = makeArchStudio({
       gateway, renderer: fakeRenderer, files: fakeFiles(),
       store: { load: () => layered(), save: () => undefined },
-      workspace: { root: () => "/p", confirm: () => true, prompt: () => "x" },
+      workspace: { root: () => "/p", confirm: async () => true, prompt: async () => "x" },
       repaint: (s) => view?.repaint(s),
     });
-    const rules = makeRulesEditor({ gateway: g.gateway, workspace: { root: () => "/p", confirm: () => true, prompt: (_m, i) => i }, design: () => st.state().design, repaint: () => view?.repaint("all") });
+    const rules = makeRulesEditor({ gateway: g.gateway, workspace: { root: () => "/p", confirm: async () => true, prompt: async (_m, i) => i }, design: () => st.state().design, repaint: () => view?.repaint("all") });
     document.body.innerHTML = "<div id=h></div>";
     const host = document.getElementById("h")!;
     view = makeArchView({ studio: st, rules, root: () => "/p", savesToProject: () => true });
-    bindActions(archActions(st, () => "x", rules));
+    bindActions(archActions(st, async () => "x", rules));
     view.mount(host);
     return { host, st, rules, ...g };
   }

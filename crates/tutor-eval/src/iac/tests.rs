@@ -978,3 +978,252 @@ fn a_chart_that_does_not_render_fails() {
         "{t:#?}"
     );
 }
+
+// ───── Terragrunt (ADR-0015 O5): a fake `terragrunt` and `tofu`, as the documentation says they behave ─────
+
+/// A project with a unit whose module is elsewhere, the file it includes, and tools that write what they were called with
+/// to `calls`. `init` leaves a lock file in the unit and the module's copy (with a local state) in the cache.
+#[cfg(unix)]
+struct Grunt {
+    dir: tempfile::TempDir,
+    plans: tempfile::TempDir,
+    script: PathBuf,
+    _bin: tempfile::TempDir,
+}
+
+#[cfg(unix)]
+impl Grunt {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = tempfile::tempdir().unwrap();
+        let r = dir.path();
+        std::fs::create_dir_all(r.join("live/prod/app")).unwrap();
+        std::fs::create_dir_all(r.join("modules/app")).unwrap();
+        std::fs::write(r.join("root.hcl"), "remote_state {}\n").unwrap();
+        std::fs::write(
+            r.join("live/prod/app/terragrunt.hcl"),
+            "include \"root\" {\n  path = find_in_parent_folders(\"root.hcl\")\n}\n\nterraform {\n  source = \"../../../modules/app\"\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            r.join("modules/app/main.tf"),
+            "resource \"terraform_data\" \"a\" {}\n",
+        )
+        .unwrap();
+        let script = bin.path().join("tool.sh");
+        std::fs::write(
+            &script,
+            r#"tool=$1; shift
+echo "$tool $* | bootstrap=$TG_BACKEND_BOOTSTRAP forward=$TG_TF_FORWARD_STDOUT ask=$TG_NON_INTERACTIVE" >> "$CALLS"
+copy=.terragrunt-cache/h1/h2
+[ -f "$CALLS.fail-$1" ] && { echo "it failed: $1" >&2; exit 1; }
+case "$1" in
+  init) mkdir -p $copy/.terraform; echo locked > .terraform.lock.hcl
+        echo '{"backend":{"type":"local"}}' > $copy/.terraform/terraform.tfstate
+        echo '{"ID":"l1","Who":"ana","Operation":"plan","Created":"now"}' > $copy/.terraform.tfstate.lock.info
+        echo "Initializing the backend..." ;;
+  validate) [ $tool = terragrunt ] && echo "Initializing..."; echo '{"valid":true,"diagnostics":[]}' ;;
+  state) echo '{"version":4,"serial":7,"lineage":"l","resources":[{"mode":"managed","type":"terraform_data","name":"a","instances":[{"attributes":{"id":"i-1"}}]}]}' ;;
+  plan) for a in "$@"; do case "$a" in -out=*) echo reviewed > "${a#-out=}" ;; esac; done ;;
+  show) [ $tool = terragrunt ] && echo "a line of the tool"; echo '{"resource_changes":[{"address":"terraform_data.a","change":{"actions":["update"],"before":{"input":"1"},"after":{"input":"2"}}}],"resource_drift":[{"address":"terraform_data.d","change":{"actions":["update"],"before":{},"after":{}}}]}' ;;
+esac
+"#,
+        )
+        .unwrap();
+        Grunt {
+            dir,
+            plans: tempfile::tempdir().unwrap(),
+            script,
+            _bin: bin,
+        }
+    }
+    fn calls(&self) -> String {
+        std::fs::read_to_string(self.script.with_extension("calls")).unwrap_or_default()
+    }
+    fn fail(&self, sub: &str, on: bool) {
+        let f = PathBuf::from(format!(
+            "{}.fail-{sub}",
+            self.script.with_extension("calls").display()
+        ));
+        if on {
+            std::fs::write(f, "").unwrap();
+        } else {
+            std::fs::remove_file(f).unwrap();
+        }
+    }
+    fn with<T>(&self, has: &dyn Fn(&str) -> bool, f: impl FnOnce(&Ctx) -> T) -> T {
+        self.within("live/prod/app", has, f)
+    }
+    fn within<T>(&self, dir: &str, has: &dyn Fn(&str) -> bool, f: impl FnOnce(&Ctx) -> T) -> T {
+        let accepted: HashSet<String> = [drift_key(dir, "terraform_data.d")].into_iter().collect();
+        let calls = self.script.with_extension("calls");
+        let cmd = |tool: &str| {
+            let mut c = Command::new("sh");
+            c.arg(&self.script).arg(tool).env("CALLS", &calls);
+            c
+        };
+        f(&Ctx {
+            root: self.dir.path(),
+            dir,
+            target: None,
+            plans: self.plans.path(),
+            accepted: &accepted,
+            cmd: &cmd,
+            has,
+        })
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_terragrunt_unit_runs_every_stage_through_terragrunt() {
+    let g = Grunt::new();
+    let root = g.dir.path();
+    let has = |t: &str| ["terragrunt", "tofu", "trivy", "checkov"].contains(&t);
+    assert_eq!(
+        crate::ops::iac_dirs(root),
+        vec!["live/prod/app", "modules/app"]
+    );
+    assert_eq!(crate::ops::tf_dirs(root), crate::ops::iac_dirs(root));
+    let r = g.with(&has, |c| run(c, &mut |_: &Stage| {}));
+    assert_eq!(
+        (r.kind.as_str(), r.tool.as_str()),
+        ("terragrunt", "terragrunt")
+    );
+    assert_eq!(
+        r.stages.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+        ORDER.to_vec()
+    );
+    assert!(!r.blocked, "{r:#?}");
+    for (id, st) in [
+        ("init", Status::Ok),
+        ("fmt", Status::Ok),
+        ("validate", Status::Ok),
+        ("rules", Status::Ok),
+        ("tflint", Status::Skipped),
+        // installed, but there is no `.tf` here to read: never green
+        ("checkov", Status::Skipped),
+        ("trivy", Status::Skipped),
+        ("state", Status::Ok),
+        ("plan", Status::Ok),
+        ("drift", Status::Ok),
+    ] {
+        assert_eq!(status(&r, id), st, "{id}: {:#?}", r.stages);
+    }
+    let p = r.plan.as_ref().unwrap();
+    assert_eq!((p.change, p.drift.len()), (1, 1));
+    let found = &r.stages.iter().find(|s| s.id == "drift").unwrap().findings[0];
+    assert_eq!(found.file, "live/prod/app/terragrunt.hcl");
+    // only Terragrunt ran, never asking and never creating the state's bucket
+    let calls = g.calls();
+    assert!(calls.contains("terragrunt hcl fmt --check --file terragrunt.hcl"));
+    assert!(
+        calls.lines().all(|l| l.starts_with("terragrunt ")
+            && l.ends_with("bootstrap=false forward=true ask=true")),
+        "{calls}"
+    );
+
+    // the apply is Terragrunt's, of the reviewed file (the lock file `init` wrote does not count as an edit)
+    let apply = || apply_command(root, "live/prod/app", &r.id, g.plans.path());
+    let a = apply().unwrap();
+    assert_eq!(a.tool, "terragrunt");
+    assert!(
+        a.command
+            .starts_with("cd live/prod/app && terragrunt apply -input=false "),
+        "{}",
+        a.command
+    );
+    assert_eq!(std::fs::read_to_string(&a.plan_file).unwrap(), "reviewed\n");
+    // an edit in what the unit takes from elsewhere asks for a new plan
+    for f in ["root.hcl", "modules/app/main.tf"] {
+        let before = std::fs::read_to_string(root.join(f)).unwrap();
+        std::fs::write(root.join(f), format!("{before}# edited\n")).unwrap();
+        assert!(
+            apply().unwrap_err().contains("configuration changed"),
+            "{f}"
+        );
+        std::fs::write(root.join(f), before).unwrap();
+    }
+    assert!(apply().is_ok());
+
+    // the state and its lock are the ones of the copy Terragrunt works in
+    let st = g.with(&has, state);
+    assert!(st.ok && st.lock_readable, "{st:?}");
+    assert_eq!((st.tool.as_str(), st.serial), ("terragrunt", Some(7)));
+    assert_eq!(st.lock.unwrap().who, "ana");
+    assert_eq!(g.with(&has, drift).unwrap(), vec!["terraform_data.d"]);
+}
+
+/// The first `init` of a folder with a provider writes `.terraform.lock.hcl`. It is part of what the plan was made from,
+/// not an edit made after it: the first plan can be applied, and a lock file that changes later still refuses it.
+#[cfg(unix)]
+#[test]
+fn the_first_plan_of_a_folder_can_be_applied() {
+    let g = Grunt::new();
+    let (root, dir) = (g.dir.path(), "modules/app");
+    let lock = root.join(dir).join(".terraform.lock.hcl");
+    assert!(!lock.exists());
+    let r = g.within(dir, &|t| t == "tofu", |c| run(c, &mut |_: &Stage| {}));
+    assert_eq!((r.kind.as_str(), r.tool.as_str()), ("terraform", "tofu"));
+    assert!(lock.exists() && !r.blocked, "{r:#?}");
+    let apply = || apply_command(root, dir, &r.id, g.plans.path());
+    assert_eq!(apply().map(|a| a.tool), Ok("tofu".to_string()));
+    std::fs::write(&lock, "another version\n").unwrap();
+    assert!(apply().unwrap_err().contains("configuration changed"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_terragrunt_stage_blocks_and_a_missing_one_never_falls_back_to_tofu() {
+    let g = Grunt::new();
+    let has = |t: &str| ["terragrunt", "tofu"].contains(&t);
+    for (sub, stage) in [("hcl", "fmt"), ("init", "init"), ("plan", "plan")] {
+        g.fail(sub, true);
+        let r = g.with(&has, |c| run(c, &mut |_: &Stage| {}));
+        assert!(
+            r.blocked && r.blockers.contains(&stage.to_string()),
+            "{sub}: {:?}",
+            r.blockers
+        );
+        let s = r.stages.iter().find(|s| s.id == stage).unwrap();
+        assert!(s.detail.contains("it failed"), "{s:?}");
+        assert!(apply_command(g.dir.path(), "live/prod/app", &r.id, g.plans.path()).is_err());
+        g.fail(sub, false);
+    }
+
+    let before = g.calls();
+    for has in [&|t: &str| t == "tofu", &|t: &str| t == "terragrunt"] as [&dyn Fn(&str) -> bool; 2]
+    {
+        let r = g.with(has, |c| run(c, &mut |_: &Stage| {}));
+        assert!(r.blocked && r.stages.is_empty(), "{r:?}");
+        assert!(r.notes.contains("Install"), "{}", r.notes);
+        assert!(!g.with(has, state).ok);
+        assert!(g.with(has, drift).is_err());
+    }
+    assert_eq!(g.calls(), before, "nothing ran");
+}
+
+/// The same with a `.tf` beside the `terragrunt.hcl`: OpenTofu formats it, and the scanners have something to read.
+#[cfg(unix)]
+#[test]
+fn a_unit_with_its_own_tf_files_is_scanned_and_its_inputs_are_checked() {
+    let g = Grunt::new();
+    let unit = g.dir.path().join("live/prod/app");
+    std::fs::write(unit.join("main.tf"), "").unwrap();
+    std::fs::write(
+        unit.join("terragrunt.hcl"),
+        "inputs = {\n  password = \"hunter2-not-real\"\n}\n",
+    )
+    .unwrap();
+    let has = |t: &str| ["terragrunt", "tofu", "trivy"].contains(&t);
+    let r = g.with(&has, |c| run(c, &mut |_: &Stage| {}));
+    assert_eq!(r.kind, "terragrunt");
+    assert_eq!(status(&r, "trivy"), Status::Ok);
+    assert!(g.calls().contains("tofu fmt -check"));
+    let f = &r.stages.iter().find(|s| s.id == "rules").unwrap().findings;
+    assert_eq!(
+        (f[0].file.as_str(), f[0].line),
+        ("live/prod/app/terragrunt.hcl", 2)
+    );
+    assert!(r.blockers.contains(&"rules".to_string()));
+}

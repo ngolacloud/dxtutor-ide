@@ -65,3 +65,51 @@ e o que falhou vê-se à primeira. É uma mudança VISUAL aprovada (o markup das
 - **2.ª volta (2026-12-22, pedido do dono: «estão muito feios»)**: o pane deixou de ter caixas dentro de caixas (o resumo, os
   runners e o histórico são secções à largura do pane, separadas por uma linha), as contagens são texto sem moldura e o nome do
   teste vem antes do módulo (`testName` em `ui/bits.ts`): num pane estreito corta-se o módulo, nunca o nome.
+
+## Cobertura (ADR-0018 G6)
+
+- **Um âmbito, não um comando novo:** `test_run` com `{kind:"coverage"}` corre a suite inteira com a ferramenta de cobertura do
+  runner (`tutor_eval::testrun::coverage`): `cargo llvm-cov`, `go test -coverprofile`, `coverage.py`, `@vitest/coverage-*`,
+  `jest --coverage`. O `c8` não entra: os runners de JS que a app conhece trazem a cobertura deles. Fica no histórico
+  como uma corrida «all».
+- **Nada se instala:** o `Runner.coverageMissing` diz o que falta e o botão fica apagado com esse texto. O `cargo llvm-cov` com `CI=1`
+  (que o `base_env` põe) descarregaria as ferramentas do LLVM sem perguntar: por isso o `CARGO_LLVM_COV_SETUP=no`.
+- **Os relatórios ficam na pasta temporária da corrida**, nunca no projecto. Lêem-se dois formatos: o lcov e o perfil do Go (que conta
+  instruções, não linhas: a `unit` di-lo).
+- **A última cobertura de cada runner fica à vista** (`RunsState.coverage`) quando se corre outra coisa; a hora diz de quando é.
+- Provado com o `go` real; o jest, o vitest e o `coverage.py` com substitutos nos testes; o `cargo llvm-cov` só pela documentação.
+
+## Benchmarks e testes de carga (ADR-0018 G8)
+
+- **Outro âmbito do `test_run`:** `{kind:"bench"}` (`tutor_eval::testrun::bench`). Lê o `estimates.json` do criterion (a pasta `target` vem do
+  `cargo metadata`, e só conta o que esta corrida escreveu), as linhas `Benchmark…` do Go e o resumo exportado do k6. Não vai
+  para o histórico dos testes.
+- **Um script do k6 é um runner próprio** (`k6:<ficheiro>`) que só aceita este âmbito: o backend recusa os outros, e o
+  «correr todos» e o «Watch» saltam-no. Manda carga para os endereços do script: pede aprovação com eles à vista e audita (`k6.run`);
+  sem auditoria não corre.
+- **A comparação:** a do criterion é dele (`change/estimates.json`); a do Go e do k6 é com a corrida anterior em memória
+  (`RunsState.benches`). Abaixo de 5% (`BENCH_NOISE`) não se pinta.
+- Provado com o `go` real e com o criterion 0.5 real (`-- --ignored real_criterion`, compila-o do registo local); o k6 só pela documentação.
+
+## Playwright, etiquetas e nextest (ADR-0018 G7)
+
+- **O Playwright é um runner** (`playwright:<configuração>`), com o programa do `node_modules` mais próximo dentro da pasta
+  (`tutor_eval::testrun::playwright`). O relatório JSON vai para a pasta temporária; as capturas ficam onde a configuração as põe. O `CI` sai do
+  ambiente: muda as repetições e recusa o servidor que já está de pé.
+- **As capturas vêm pelo `test_artifact`**: só imagens (pelos bytes, não pela extensão), até 10 MB, com as ligações resolvidas e dentro da pasta. Um
+  ficheiro que o relatório ponha fora da pasta não se oferece. Uma corrida nova fecha a captura aberta, porque o ficheiro muda.
+- **O «Watch» salta o Playwright e o k6** (`isUnit`).
+- **As etiquetas** (`Runner.tags`, âmbito `{kind:"tag"}`): as do código no Playwright, as declaradas em `markers` no pytest. O backend só aceita uma que o runner tem.
+- **O nextest** corre em vez do `cargo test` quando a pasta tem `.config/nextest.toml` e o `cargo-nextest` está instalado. Não corre os testes de documentação.
+- Provado com o Playwright 1.66 real (`-- --ignored real_playwright`, sem browser); o nextest e o `pytest -m` só com texto de exemplo e a documentação.
+
+## O vigia de ficheiros do «Watch» (ADR-0018 G7)
+
+- **`tutor_eval::testrun::watch`** (sobre o `notify`) diz os ficheiros que mudam no disco, sem os que o git ignora; o `test_watch` liga-o e emite
+  `tests://changed`. Há um só, e só com o «Watch» ligado. No macOS e no Windows a pasta vigia-se de uma vez; em Linux, pasta a pasta, porque o
+  modo recursivo do `notify` entraria no `node_modules` e no `target`.
+- **GOTCHA: a corrida que se chama a si própria.** Testes que escrevem ficheiros não ignorados disparariam o «Watch» sem fim. O serviço guarda o que mudou durante
+  cada volta (`echo`) e não repete, na seguinte, o que mudou nas duas. As gravações do editor (`dx:saved`) contam sempre; a mesma gravação vista
+  pelo disco não conta outra vez.
+- **Sem vigia, ficam as gravações do editor** (o `test_watch` falhou).
+- Provas: `cargo test -p tutor-eval testrun::watch` no macOS e em Linux (contentor).

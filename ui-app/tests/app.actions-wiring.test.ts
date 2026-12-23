@@ -46,10 +46,11 @@ describe("cablagem das acções partilhadas (U5b)", () => {
   });
 
   it("tasks: o filtro de sprint escreve TK.sprint (número) e redesenha", async () => {
-    /* os botões de sprint vêm do backlog (ADR-0006, R3c): sem issues só há «All» */
+    /* os botões de sprint vêm do backlog (ADR-0006, R3c) e só aparecem quando há mais de um sprint */
     const agent = Object.keys((await import("../src/features/team")).AGENTS).find((k) => k !== "lead" && k !== "tutor")!;
     /* U7p18: o backlog saiu do `window` — vem do módulo do quadro, da cadeia deste `bootApp` */
     (await import("../src/features/board")).BL.issues.push({ id: "DX-1", title: "x", type: "feature", pts: 1, stage: "todo", sprint: 0, agent, attempts: 0, tests: [], res: "", note: "" } as never);
+    (await import("../src/features/board")).BL.issues.push({ id: "DX-2", title: "x", type: "feature", pts: 1, stage: "todo", sprint: 1, agent, attempts: 0, tests: [], res: "", note: "" } as never);
     w.RP.tasks();
     click(document.querySelector('#pane-tasks [data-action="tasks:sprint"][data-on="0"]'));
     expect(TKM.TK.sprint).toBe(0);
@@ -76,7 +77,9 @@ describe("cablagem das acções partilhadas (U5b)", () => {
 
   it("studio: o separador do catálogo escreve SCAT e o «Connect» alterna SLINK", async () => {
     const h = host(); w.VIEW.studio({ id: "studio", kind: "studio" }, h);
-    click(h.querySelector('[data-action="studio:cat"][data-on="gcp"]'));
+    const cat = h.querySelector<HTMLSelectElement>('[data-action="studio:cat"]')!;
+    cat.value = "gcp";
+    cat.dispatchEvent(new window.Event("change", { bubbles: true }));
     const SM = await import("../src/features/studio");
     expect(SM.SCAT).toBe("gcp");
     click(h.querySelector('[data-action="studio:link"]'));

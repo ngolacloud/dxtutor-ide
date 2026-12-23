@@ -7,7 +7,6 @@ export const PROJECT_VIEW_MESSAGES = {
   en: {
     searchIssues: "Search issues",
     onlyMine: "Only my issues",
-    swimlanes: "Swimlanes",
     syncCommits: "Sync commits",
     syncCommitsTitle: "Link the commits that cite issue keys",
     noIssues: "No issues yet.",
@@ -48,7 +47,6 @@ export const PROJECT_VIEW_MESSAGES = {
   ptAO: {
     searchIssues: "Procurar issues",
     onlyMine: "Só as minhas",
-    swimlanes: "Faixas",
     syncCommits: "Sincronizar commits",
     syncCommitsTitle: "Ligar os commits que citam chaves de issues",
     noIssues: "Ainda não há issues.",

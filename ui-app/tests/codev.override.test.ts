@@ -103,7 +103,7 @@ describe("as barras", () => {
     const gate = document.querySelector(".hk-gate")!;
     expect(gate.classList.contains("hk-violation")).toBe(true);
     expect(gate.querySelector(".hk-rules")!.textContent).toBe("breaks the rules: biblioteca proibida: moment");
-    const accept = [...gate.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Aceitar todas")!;
+    const accept = [...gate.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Accept all")!;
     expect(accept.disabled).toBe(true);
     [...gate.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Override (ADR)…")!.click();
     expect(calls).toEqual(["override"]);
@@ -130,7 +130,7 @@ describe("as barras", () => {
     const barEl = host.wrap.querySelector(".hk-bar")!;
     expect(barEl.querySelector(".hk-tag-bad")!.textContent).toBe("breaks the rules");
     expect(barEl.querySelector('[data-action="hunk-accept"]')).toBeNull();
-    expect((barEl.querySelector("button[disabled]") as HTMLButtonElement).textContent).toBe("Aceitar");
+    expect((barEl.querySelector("button[disabled]") as HTMLButtonElement).textContent).toBe("Accept");
     expect(barEl.querySelector('[data-action="hunk-override"]')?.getAttribute("data-on")).toBe("c:1");
     // after the override: the usual bar
     await r.sink.override!("c");

@@ -3,6 +3,7 @@
    secundária) é desta feature; o Ctrl+B, o Ctrl+J, o F11 e o Ctrl+K Z continuam onde as teclas globais
    vivem (`features/shortcuts.ts`), que pergunta por nós no acto (`services.layout`). */
 
+import { isLetter } from "../../../app/keys";
 import { hasAction, registerActions } from "../../../app/actions";
 import { translator } from "../../../app/i18n";
 import type { PanelAlignment, RowId, SideBarSide, QuickInputPosition, ToggleKey } from "../domain/layout";
@@ -76,7 +77,7 @@ export function bindLayout(layout: Layout): LayoutUi {
       close();
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key.toLowerCase() === "b") {
+    if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && isLetter(e, "b")) {
       e.preventDefault();
       e.stopPropagation();
       layout.toggleShell("secondary");

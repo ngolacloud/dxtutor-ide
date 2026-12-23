@@ -26,16 +26,17 @@ export const OPS_NOTES: FeatureNotes = {
     {
       title: "Pipeline de IaC",
       where: ["Ops › Infraestrutura como código › Pipeline", "pane Infra › Entrega e operação › uma pasta de IaC (abre o Ops com ela escolhida)"],
-      what: "Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segredos guardados no estado, o plano, o drift, conftest e infracost sobre a pasta escolhida. Cada etapa diz ok, falhou, não instalado (com como instalar), não ligado ou saltado — uma ferramenta em falta nunca aparece a verde. Uma pasta que seja um chart do Helm corre as etapas dele: lint, template (o desenho é o plano que lês), checkov, trivy e conftest.",
+      what: "Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segredos guardados no estado, o plano, o drift, conftest e infracost sobre a pasta escolhida. Cada etapa diz ok, falhou, não instalado (com como instalar), não ligado ou saltado — uma ferramenta em falta nunca aparece a verde. Uma pasta que seja um chart do Helm corre as etapas dele: lint, template (o desenho é o plano que lês), checkov, trivy e conftest. Numa unidade do Terragrunt (uma pasta com um `terragrunt.hcl` que inclui outro ou diz que módulo usa) as etapas são as mesmas, mas quem corre o init, o validate, o plano, o estado e o apply é o `terragrunt`.",
       howTo: ["Escolhe a pasta de IaC na lista (as pastas com um `Chart.yaml` também aparecem lá).", "Carrega em «Run the pipeline» e vê as etapas a chegar.", "Clica numa etapa para ver o comando, a dica e a saída."],
       flow: [
         "O backend (`iac_pipeline_run`) corre as ferramentas no ambiente da shell de login e emite `iac://stage` ao começar e acabar cada etapa.",
         "O plano fica guardado na pasta de dados da app com o hash do ficheiro e da configuração (0600, apagado ao fim de um dia).",
         "Uma etapa falhada bloqueia o apply — no Rust, não na interface.",
+        "Numa unidade do Terragrunt nada corre pelo `tofu` directamente, salvo a formatação dos `.tf` que lá estejam: sozinho, ele ignoraria os inputs e o estado da unidade. O pipeline nunca cria o bucket do estado.",
         "Num chart, o `helm template` escreve o que desenhou num ficheiro temporário e é esse YAML que o conftest lê; o checkov e o trivy lêem o chart e desenham-no eles mesmos.",
       ],
       tips: ["Um ficheiro por formatar falha o `fmt`: corre `tofu fmt -recursive` na pasta.", "As ferramentas em falta não bloqueiam o pipeline; instala-as para teres as verificações.", "Num chart com dependências, corre `helm dependency build` antes: sem elas o `template` falha (a dica di-lo)."],
-      limits: ["O Terragrunt ainda não entra no pipeline.", "Um chart não se aplica aqui: isso é o deploy guiado.", "Cada corrida faz `init`, que pode descarregar providers.", "Um chart desenha-se com os `values.yaml` dele — não com os valores de um ambiente."],
+      limits: ["Uma unidade do Terragrunt sem `.tf` seus salta o tflint, o checkov e o trivy: corre o pipeline na pasta do módulo.", "O Terragrunt executa os comandos que os ficheiros dele nomeiam (`run_cmd`, hooks): por isso a revisão de um PR não o corre, di-lo.", "Numa unidade, uma mudança em qualquer `.tf` ou `.hcl` do projecto pede um plano novo antes do apply.", "Um chart não se aplica aqui: isso é o deploy guiado.", "Cada corrida faz `init`, que pode descarregar providers.", "Um chart desenha-se com os `values.yaml` dele — não com os valores de um ambiente."],
       covers: ["ops-dir", "ops-tab", "ops-run", "ops-res"],
     },
     {
@@ -178,13 +179,14 @@ export const PLATFORM_NOTES: FeatureNotes = {
       title: "Revisão de PR de infra",
       where: ["paleta: «Platform: Review an Infrastructure PR…»", "a fila › «Review the PR»"],
       what: "Mostra o diff de um PR e «Antes do merge»: o CI, o plano, a política e o custo (o pipeline de IaC sobre a cabeça do PR), a janela de mudança, o rollback e incidentes semelhantes; a capacidade do cluster e o orçamento de erro de cada SLO (pelo Prometheus; sem ele, «não ligados»); o on-call aparece «não ligado». Cada verificação diz de onde vem.",
-      howTo: ["Dá o número do PR.", "Lê as verificações e o diff; «✦ Review with Co-Dev» pede-lhe um comentário.", "«Approve…», «Request changes…» ou «Comment…» publicam a revisão depois de aprovares o comando `gh` exacto."],
+      howTo: ["Dá o número do PR.", "Lê as verificações e o diff; «✦ Review with Co-Dev» pede-lhe que comente as linhas que importam.", "Cada comentário aparece por baixo da sua linha do diff; «Include in the review» junta-o à revisão que vais publicar, na mesma linha do PR no GitHub.", "«Approve…», «Request changes…» ou «Comment…» publicam a revisão, com os comentários incluídos, depois de aprovares o comando `gh` exacto."],
       flow: [
         "O backend busca a cabeça do PR para uma worktree temporária, corre o pipeline nas pastas de IaC que ele toca e remove-a.",
         "Aprovar com uma verificação a falhar exige um motivo (no Rust), que vai para o PR; um PR que mudou depois da revisão é recusado. Fica no registo antes e com o resultado.",
+        "O diff vai ao modelo em uso com o número de cada linha; a resposta volta com o ficheiro e a linha de cada comentário. Um comentário a uma linha que não está no diff fica à parte, nunca noutra linha.",
       ],
-      limits: ["Os comentários do Co-Dev vêm no chat, não ancorados às linhas do diff."],
-      covers: ["pf:ask-pr", "pf:submit", "pf:ask-codev-pr", "cmd:Platform: Review an Infrastructure PR…"],
+      limits: ["Os comentários incluídos vão no texto da revisão, com o ficheiro e a linha; no GitHub não ficam presos à linha.", "Num diff longo, o Co-Dev lê só os primeiros 60 000 caracteres, e a vista di-lo.", "Aprovar não leva os comentários incluídos: usa «Comment…» ou «Request changes…»."],
+      covers: ["pf:ask-pr", "pf:submit", "pf:ask-codev-pr", "pf:keep", "cmd:Platform: Review an Infrastructure PR…"],
     },
     {
       title: "Incidentes",
