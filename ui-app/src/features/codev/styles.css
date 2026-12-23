@@ -75,7 +75,7 @@
   /* boot.ts: cartão de boas-vindas (chat-tab) */
   .wlc{max-width:620px;margin:50px auto;padding:0 24px}
   .wlc-head{display:flex;align-items:center;gap:14px;margin-bottom:8px}
-  .wlc-logo{width:40px;height:40px;display:grid;place-items:center;background:var(--accent-grad);border-radius:var(--r-card);color:var(--fg-bright);box-shadow:var(--sh-acc)}
+  .wlc-logo{width:40px;height:40px;display:grid;place-items:center;background:var(--accent-grad);border-radius:var(--r-card);color:#fff;box-shadow:var(--sh-acc)}
   .wlc-title{font-size:26px;font-weight:300;letter-spacing:.4px}
   .wlc-title b{font-weight:600}
   .wlc-sub{color:var(--fg-dim);font-size:var(--fs-base);line-height:1.7;margin-bottom:26px}

@@ -154,6 +154,9 @@ features/layout/
   menu pelo nome em inglês (`MENUS.find(m => m.t === "File")`): só o que se lê muda.
   O mesmo vale para os itens: o rótulo no código fica, o que se lê vem de `features/menu-items.messages.ts` (na janela e na
   barra do macOS). Um item novo com rótulo literal entra em `MENU_ITEM_KEYS`; sem isso aparece igual nas duas línguas.
+- **O tema claro (2026-12-23)** redefine em `features/theme.ts` todas as cores de texto, incluindo as do código (`--syn-*`), que no
+  `theme.css` são para fundo escuro. Cada uma tem pelo menos 4,5:1 nos fundos da app (`tests/theme.contrast.test.ts`). Uma cor
+  escrita à mão numa regra não muda com o tema: usa um token.
 - **A moldura passou a ter medidas variáveis:** `--act-w` (barra de actividade), `--status-h` (barra de estado) e
   `--title-h` no `shell.css`; esconder uma barra é pôr a variável a `0px` e `display:none`. O `#rsz-side` lê o
   `--act-w`.
