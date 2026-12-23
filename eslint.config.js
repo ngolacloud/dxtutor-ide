@@ -58,6 +58,18 @@ export default tseslint.config(
   ...asWarnings(recommended).map((c) => ({ ...c, files: STRICT_EXCEPT })),
   ...recommended.map((c) => ({ ...c, files: STRICT, ignores: STRICT_EXCEPT })),
   {
+    // docs/areas/security.md: na app, o `confirm` devolve uma promessa (sempre «sim» num `if`) e o `prompt` não existe no macOS.
+    // As perguntas vão por `app/ask.ts` (askConfirm/askText) ou, para o que corre um comando, por `app/approval.ts`.
+    files: ["ui-app/src/**/*.ts"],
+    rules: {
+      "no-restricted-globals": ["error", "confirm", "prompt", "alert"],
+      "no-restricted-properties": [
+        "error",
+        ...["confirm", "prompt", "alert"].map((property) => ({ object: "window", property })),
+      ],
+    },
+  },
+  {
     // ADR-0011: a mesma convenção do perímetro estrito (um `_` à frente = não usado de propósito) no resto da UI
     files: ["ui-app/src/**/*.ts"],
     ignores: STRICT,

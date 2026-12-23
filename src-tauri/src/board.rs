@@ -14,8 +14,9 @@ use std::sync::{Mutex, OnceLock};
 
 use tauri::AppHandle;
 use tutor_board::project::{
-    reports::Reports, AuditEntry, ChangeSetGroup, IssueDetail, Op, Project, ProjectError,
-    ProjectStore, TestResult,
+    reports::Reports,
+    team::{SprintNow, Team},
+    AuditEntry, ChangeSetGroup, IssueDetail, Op, Project, ProjectError, ProjectStore, TestResult,
 };
 use tutor_board::{Backlog, BoardStore};
 
@@ -41,11 +42,11 @@ fn db_err(e: String) -> ProjectError {
     }
 }
 
-fn open(app: &AppHandle) -> Result<ProjectStore, ProjectError> {
+pub(crate) fn open(app: &AppHandle) -> Result<ProjectStore, ProjectError> {
     ProjectStore::open(&db_path(app).map_err(db_err)?).map_err(db_err)
 }
 
-fn root_of(root: &str) -> Result<String, ProjectError> {
+pub(crate) fn root_of(root: &str) -> Result<String, ProjectError> {
     let r = root.trim();
     if r.is_empty() {
         return Err(ProjectError {
@@ -463,6 +464,27 @@ pub async fn project_reports(app: AppHandle, root: String) -> Result<Reports, Pr
     open(&app)?.reports(&root, now_ms())
 }
 
+/// A sprint a decorrer numa linha, para a barra de estado (ADR-0018 G5a). Sem Project, ou em Kanban: `null`; nunca cria um.
+#[tauri::command]
+pub async fn project_sprint(
+    app: AppHandle,
+    root: String,
+) -> Result<Option<SprintNow>, ProjectError> {
+    let root = root_of(&root)?;
+    open(&app)?.sprint_now(&root, now_ms())
+}
+
+/// O que cada pessoa fez desde `since` (ms), o que tem agora e quem trabalha com quem (ADR-0018 G5a). Só leitura.
+#[tauri::command]
+pub async fn project_team(
+    app: AppHandle,
+    root: String,
+    since: i64,
+) -> Result<Option<Team>, ProjectError> {
+    let root = root_of(&root)?;
+    open(&app)?.team(&root, since, now_ms())
+}
+
 /// O registo de auditoria do Co-Dev (RF-T01): de uma issue (`issue`) ou da pasta toda (com os projectos
 /// do workspace que tem dentro), por ordem, com os segredos já mascarados. É o que «Exportar registo» grava em JSON.
 #[tauri::command]
@@ -578,7 +600,7 @@ pub fn audit_for(app: &AppHandle, root: &str) -> impl Fn(&IdeAudit) -> Result<()
 const IDE_OUTCOMES: [&str; 3] = ["sent", "ok", "failed"];
 const IDE_MAX_COMMAND: usize = 8 * 1024;
 
-fn invalid(message: String) -> ProjectError {
+pub(crate) fn invalid(message: String) -> ProjectError {
     ProjectError {
         code: "invalid".into(),
         message,

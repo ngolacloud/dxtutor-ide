@@ -68,15 +68,18 @@ function sidebar(t: T, vm: GraphVm): string {
     const tr = trackOf(b);
     const track = tr ? (tr.gone ? `<span class="gl-gone">${esc(t("gone"))}</span>` : `${tr.ahead ? `<span class="gl-ab" title="${esc(t("ahead", { n: tr.ahead }))}">↑${tr.ahead}</span>` : ""}${tr.behind ? `<span class="gl-ab" title="${esc(t("behind", { n: tr.behind }))}">↓${tr.behind}</span>` : ""}`) : "";
     const pr = vm.predictions[b.name], warn = pr && !pr.clean && !pr.error ? `<span class="gl-conf" title="${esc(t("conflictTip", { b: b.name, files: pr.files.join(", ") }))}">⚠</span>` : "";
-    return go(b.sha, `${svg("branch-sm")}<span class="gl-nm${b.current ? " cur" : ""}">${b.current ? "● " : ""}${esc(b.name)}</span>${track}${warn}`, b.upstream ?? "");
+    return go(b.sha, `${svg("branch-sm")}<span class="gl-nm${b.current ? " cur" : ""}"${dragBranch(t, b.name)}>${b.current ? "● " : ""}${esc(b.name)}</span>${track}${warn}`, b.upstream ?? "");
   }).join("");
-  const remotes = remoteGroups(r).map((g) => `<div class="gl-grp">${esc(g.remote)}</div>${g.branches.map((b) => go(b.sha, `${svg("cloud")}<span class="gl-nm">${esc(b.name)}</span>`)).join("")}`).join("");
+  const remotes = remoteGroups(r).map((g) => `<div class="gl-grp">${esc(g.remote)}</div>${g.branches.map((b) => go(b.sha, `${svg("cloud")}<span class="gl-nm"${dragBranch(t, `${b.remote}/${b.name}`)}>${esc(b.name)}</span>`)).join("")}`).join("");
   const tags = r.tags.map((x) => go(x.sha, `${svg("tag")}<span class="gl-nm">${esc(x.name)}</span>`)).join("");
   const stashes = r.stashes.map((s) => `<div class="gl-item" title="${esc(s.message)}">${svg("stash")}<span class="gl-nm">stash@{${s.index}}</span><span class="gl-dim">${esc(s.message)}</span></div>`).join("");
   const wts = r.worktrees.map((w) => `<div class="gl-item" title="${esc(w.path)}">${svg("folder")}<span class="gl-nm${w.current ? " cur" : ""}">${esc(w.branch ?? w.head.slice(0, 7))}</span><span class="gl-dim">${esc(w.path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? w.path)}</span></div>`).join("");
   const people = r.contributors.map((c) => `<button class="gl-item" data-action="graph:token" data-on="${esc(tokenFor("author", c.name))}" title="${esc(c.email)}"><i class="gl-av av-${avatarOf(c.name)}">${esc(initialOf(c.name))}</i><span class="gl-nm">${esc(c.name)}</span><span class="gl-dim">${esc(t("commitsBy", { n: c.commits }))}</span></button>`).join("");
   return `<aside class="gl-side">${sec(t("branches"), r.branches.length, branches)}${sec(t("remotes"), r.remoteBranches.length, remotes)}${sec(t("tags"), r.tags.length, tags)}${sec(t("stashes"), r.stashes.length, stashes)}${sec(t("worktrees"), r.worktrees.length, wts)}${sec(t("contributors"), r.contributors.length, people)}</aside>`;
 }
+
+/** A branch label that can be dragged onto another (ADR-0018 G3): only in a real repository. */
+const dragBranch = (t: T, name: string): string => ` draggable="true" data-action="graph:branch" data-on="${esc(name)}" title="${esc(`${name} — ${t("dragTip")}`)}"`;
 
 const initialOf = (n: string): string => (n.trim().charAt(0) || "?").toUpperCase();
 
@@ -172,7 +175,7 @@ export function renderGraphScreen(t: T, vm: GraphVm): string {
     const labels = labelsOf(r.h);
     /* GitLens-like pills (2026-12-22): an icon per kind (branch, remote, tag); HEAD stays the filled one with its dot */
     const refsHtml = labels.map((l) => l.kind === "tag" ? `<span class="gl-ref tagr">${svg("tag")}${esc(l.name)}</span>`
-      : `<span class="gl-ref${l.kind === "head" ? " head" : l.kind === "remote" ? " remote" : ""}">${l.kind === "head" ? "● " : svg(l.kind === "remote" ? "cloud" : "branch-sm")}${esc(l.name)}</span>`).join("") + (labels.length > 1 ? `<span class="gl-more">+${labels.length - 1}</span>` : "");
+      : `<span class="gl-ref${l.kind === "head" ? " head" : l.kind === "remote" ? " remote" : ""}"${vm.refs ? dragBranch(t, l.name) : ""}>${l.kind === "head" ? "● " : svg(l.kind === "remote" ? "cloud" : "branch-sm")}${esc(l.name)}</span>`).join("") + (labels.length > 1 ? `<span class="gl-more">+${labels.length - 1}</span>` : "");
     const chips = `${c.type ? `<button class="gl-chip t-${esc(c.type)}" data-action="graph:token" data-on="${esc(tokenFor("type", c.type))}">${esc(c.type)}</button>` : ""}${c.issue ? `<button class="gl-chip gl-issue" data-action="graph:token" data-on="${esc(tokenFor("issue", c.issue))}">${esc(c.issue)}</button>` : ""}`;
     return `<div class="gl-row ${laneClass(r.col)}${sel ? " sel" : ""}${c.match ? "" : " dim"}" data-action="graph:select" data-on="${esc(r.h)}"><span class="gl-refs">${refsHtml}</span><span class="gl-lane"></span><span class="gl-msg${c.p.length > 1 ? " merge" : ""}" title="${esc(c.m)}">${chips}${c.type ? subject(c.m) : esc(c.m)}</span><span class="gl-au"><i class="gl-av av-${avatarOf(c.author.n)}">${esc(initialOf(c.author.n))}</i><span>${esc(c.author.n)}</span></span><span class="gl-h">${esc(r.h)}</span><span class="gl-t">${esc(c.time)}</span></div>`;
   }).join("");

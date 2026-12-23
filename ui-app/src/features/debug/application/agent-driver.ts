@@ -4,7 +4,7 @@
    (`agentState`), ou com o motivo por que não a fez. Deps injectadas; sem DOM e sem window. */
 
 import { bpKey, bpLine, bpPath } from "../domain/breakpoints";
-import { testArgs, testPicks } from "../domain/console";
+import { testArgs, testErrors, testPicks } from "../domain/console";
 import { agentLabel, agentState, pickTarget, pickTestByName, type AgentRequest, type AgentState } from "../domain/agent";
 import { beginRun, followLine, launchedBy, launchedOf, plainValue, readValue, sameLaunch, settleRun, type AgentRuns } from "../domain/agent-runs";
 import { isPanicStop, panicText } from "../domain/exception";
@@ -34,7 +34,7 @@ export interface AgentDriverDeps {
   anomalies?(): string[];
   wait(ms: number): Promise<void>;
   guarded(f: () => Promise<void>): Promise<void>;
-  launch(program: string, args: string[], cwd: string, panic: boolean): Promise<void>;
+  launch(program: string, args: string[], cwd: string, panic: boolean, test?: string): Promise<void>;
   frameVars(s: Session): Array<{ name: string; value: string; type?: string }>;
   /** an expression in the console, as the person types it there (with the answer): `value` or `error` */
   evaluate(expr: string): Promise<{ value: string } | { error: string }>;
@@ -114,9 +114,9 @@ export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Pro
   const keyOf = (file: string, line: number): string => bpKey(d.workspace.fsRoot() + file, line);
 
   /** Launches, inside `guarded`: from here on it is a run of the Co-Dev's. */
-  async function run(r: AgentRequest, program: string, args: string[], cwd: string): Promise<void> {
+  async function run(r: AgentRequest, program: string, args: string[], cwd: string, test?: string): Promise<void> {
     runs = beginRun(runs, launchedOf(r));
-    try { await d.launch(program, args, cwd, true); } finally { mine = d.session()?.id ?? null; }
+    try { await d.launch(program, args, cwd, true, test); } finally { mine = d.session()?.id ?? null; }
   }
 
   async function start(r: AgentRequest): Promise<{ error?: string; targets?: DebugTarget[]; moved?: string[]; lost?: string[] }> {
@@ -126,7 +126,7 @@ export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Pro
     if (s0 && !again) return { error: `a debugging session is open (${s0.program.split("/").pop()}, ${s0.status}): use it, or \`stop\` it first` };
     const root = d.workspace.root();
     if (!root) return { error: "no folder is open in the IDE" };
-    if (!(await d.dbg.available())) return { error: "no debugger is installed (lldb-dap or gdb): the Run and Debug pane says what to install" };
+    if (!(await d.dbg.available(root))) return { error: "no debugger is installed (lldb-dap or gdb; debugpy for Python, dlv for Go): the Run and Debug pane says what to install" };
     if (again) await d.stop();
     const followed = await followBreakpoints();
     d.goPane();
@@ -134,13 +134,13 @@ export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Pro
     await d.guarded(async () => {
       try {
         if (r.test) {
-          if (!d.dbg.testTargets) { error = "debugging a test needs lldb-dap"; return; }
-          const picks = testPicks(await d.dbg.testTargets(root));
+          if (!d.dbg.testTargets) { error = "debugging a test needs a DAP debugger"; return; }
+          const bins = await d.dbg.testTargets(root), picks = testPicks(bins);
           /* again: the same binary first — another crate may have a test with the same name */
           const near = again ? pickTestByName(picks.filter((p) => p.binary.executable === s0.program), r.test) : null;
           const pick = near && "pick" in near ? near : pickTestByName(picks, r.test);
-          if ("error" in pick) { error = pick.error; return; }
-          await run(r, pick.pick.binary.executable, testArgs(pick.pick.name), pick.pick.binary.cwd || root);
+          if ("error" in pick) { error = [pick.error, ...testErrors(bins)].join("\n").slice(0, 2000); return; }
+          await run(r, pick.pick.binary.executable, testArgs(pick.pick), pick.pick.binary.cwd || root, pick.pick.name);
         } else {
           const ts = d.dbg.targets ? await d.dbg.targets(root) : [];
           const chosen = pickTarget(ts, r.target);
@@ -246,7 +246,7 @@ export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Pro
     });
     const ended = !s && (launched || (!!before && r.action !== "stop" && r.action !== "start"));
     /* L2: how this run ended, next to how the one before did */
-    const outcome = s?.panic ? `panic: ${panicText(s.panic)}` : ended ? (d.exitCode() != null ? `exit code ${d.exitCode()}` : "ended") : null;
+    const outcome = s?.panic ? `${s.panic.language ? "" : "panic: "}${panicText(s.panic)}` : ended ? (d.exitCode() != null ? `exit code ${d.exitCode()}` : "ended") : null;
     const mineNow = !!runs && (s ? s.id === mine : launched || (ended && before === mine));
     if (runs && mineNow && outcome) runs = settleRun(runs, outcome);
     const cycle: Partial<AgentState> = runs && mineNow && runs.n > 1 ? {

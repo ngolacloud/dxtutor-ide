@@ -15,6 +15,10 @@
 
 import type { ExtItem, ExtCmd, VsixManifest } from "../domain/types";
 import type { ExtDeps } from "./ports";
+import { translator } from "../../../app/i18n";
+import { EXT_ENGINE_MESSAGES } from "./messages";
+
+const copy = translator(EXT_ENGINE_MESSAGES);
 
 /** A superfície pública do motor — o resíduo liga estes nomes ao `window`
  *  (os `onclick` inline e o resíduo de `v6.ts` resolvem-nos por global). */
@@ -55,7 +59,7 @@ export function makeExtEngine(deps: ExtDeps): ExtEngine {
           CMD.push([
             c[0],
             c[1],
-            c[2] || (() => notifier.toast(`${c[0]} needs a VS Code extension host, which dxtutor does not have`)),
+            c[2] || (() => notifier.toast(copy("needsHost", { name: c[0] }))),
             "ext",
           ]),
         ),
@@ -65,7 +69,7 @@ export function makeExtEngine(deps: ExtDeps): ExtEngine {
       const themes = contrib.themes().filter(t => extOn(t.extId));
       const apply = (label: string | null) => () => {
         contrib.applyTheme(label);
-        notifier.toast(label ? `Color theme: ${label}` : "Color theme: dxtutor default");
+        notifier.toast(label ? copy("theme", { name: label }) : copy("themeDefault"));
         rerender();
       };
       themes.forEach(t => CMD.push([`Color Theme: ${t.label}`, "", apply(t.label), "ext"]));
@@ -83,8 +87,8 @@ export function makeExtEngine(deps: ExtDeps): ExtEngine {
    *  (ADR-0006, R6b — antes só marcava a extensão como instalada). */
   async function extInstall(id: string): Promise<void> {
     const r = remote();
-    if (!r) { notifier.toast("Installing from Open VSX needs the desktop app — or install a .vsix file with +"); return; }
-    notifier.toast(`Downloading ${id} from Open VSX…`);
+    if (!r) { notifier.toast(copy("needsDesktop")); return; }
+    notifier.toast(copy("downloading", { id }));
     try { await loadVsix(await r.fetch(id)); } catch (e) { notifier.toast(`Open VSX: ${(e as Error).message || e}`); }
   }
 
@@ -158,7 +162,7 @@ export function makeExtEngine(deps: ExtDeps): ExtEngine {
       s.inst[id] = { on: 1 };
       saveExt();
       rerender();
-      notifier.toast(`Installed ${x.n} ${x.ver || ""} from VSIX`);
+      notifier.toast(copy("installedVsix", { name: `${x.n} ${x.ver || ""}`.trim() }));
       tabs.open({ id: "extd:" + id, title: x.n, kind: "extd", ext: id });
     } catch (e) {
       notifier.toast("VSIX: " + (e as Error).message);
@@ -171,7 +175,7 @@ export function makeExtEngine(deps: ExtDeps): ExtEngine {
   function formatDoc(): void {
     const t = editor.tabOf(editor.current());
     if (!t || t.kind !== "file" || !t.path) {
-      notifier.toast("Open a file first");
+      notifier.toast(copy("openFirst"));
       return;
     }
     const f = editor.files()[t.path];

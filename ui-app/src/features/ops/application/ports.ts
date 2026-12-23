@@ -82,4 +82,6 @@ export interface AuditPort {
 export interface CodevPort {
   available(): boolean;
   ask(r: { intent: "explain" | "change"; text: string; context: Array<{ kind: "problem" | "file"; label: string; text: string; path?: string }>; send?: boolean }): void;
+  /** the model's whole answer, for the view that asked (not the chat); null: no model to ask here */
+  answer?(prompt: string): Promise<string> | null;
 }

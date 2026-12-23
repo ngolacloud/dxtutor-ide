@@ -203,7 +203,7 @@ python3 -I scripts/selftest-store.py snapshot "$G/store-before.json" || echo "se
 # no setting of the person's), and so does the login keychain on macOS (the run has its own service in it); the git
 # identity is the run's. XDG_*, ZDOTDIR, CODEX_HOME and DXTUTOR_USER_DIR would point past the HOME: not given
 mkdir -p "$G/data" "$G/config" "$G/home/.local/share" "$G/home/Library"
-for d in .cargo .rustup go .nvm .sdkman .pyenv .bun .deno .ghcup .dotnet .gradle .m2 .npm .local/bin .local/share/jdtls .local/share/dxtutor/whisper; do
+for d in .cargo .rustup go .nvm .sdkman .pyenv .bun .deno .ghcup .dotnet .gradle .m2 .npm .local/bin .local/share/jdtls .local/share/dxtutor/whisper .local/share/dxtutor/debugpy; do
   if [ -e "$HOME/$d" ] && [ ! -e "$G/home/$d" ]; then mkdir -p "$(dirname "$G/home/$d")"; ln -s "$HOME/$d" "$G/home/$d"; fi
 done
 [ -d "$HOME/Library/Keychains" ] && ln -s "$HOME/Library/Keychains" "$G/home/Library/Keychains"

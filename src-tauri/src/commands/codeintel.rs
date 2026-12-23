@@ -27,6 +27,26 @@ pub async fn symbol_relations(
     .map_err(|e| e.to_string())
 }
 
+/// How often each function of the Rust file `file` is used across `root`, for the count at the end of the line
+/// that defines it. `code` is the text on screen. By name, like `symbol_relations`, which lists the uses.
+/// Runs off the UI thread; the first call of a project parses all of it.
+#[tauri::command]
+pub async fn file_usages(
+    root: String,
+    file: String,
+    code: String,
+) -> Result<Vec<tutor_eval::codemap::FnUsage>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        tutor_eval::codemap::file_usages(
+            std::path::Path::new(&root),
+            std::path::Path::new(&file),
+            &code,
+        )
+    })
+    .await
+    .map_err(|e| format!("file_usages task failed: {e}"))
+}
+
 /// Add-entrypoint: propose the idiomatic `main` for `lang` given `code`, or `None` when one
 /// already exists. The UI appends the snippet as a reviewed localized edit. Pure.
 #[tauri::command]

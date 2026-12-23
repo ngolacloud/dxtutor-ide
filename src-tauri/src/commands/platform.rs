@@ -223,7 +223,7 @@ pub async fn pr_infra_review(
     .map_err(|e| format!("review task failed: {e}"))?
 }
 
-/// Posts the review on the PR (`gh pr review`): approving with a failing check needs a reason (refused here
+/// Posts the review on the PR (`gh pr review`, or GitHub's API when it has comments on lines): approving with a failing check needs a reason (refused here
 /// otherwise), which is posted with it; audited first.
 #[tauri::command]
 pub async fn pr_review_submit(
@@ -233,6 +233,7 @@ pub async fn pr_review_submit(
     decision: String,
     body: String,
     reason: Option<String>,
+    comments: Option<Vec<tutor_platform::review::LineComment>>,
 ) -> Result<String, String> {
     let rp = PathBuf::from(root.trim());
     let none = HashSet::new();
@@ -247,18 +248,15 @@ pub async fn pr_review_submit(
         };
         tutor_platform::review::head_now(&c, pr)?
     };
-    let args = tutor_platform::review::submit_args(pr, &head, &decision, &body, reason.as_deref())?;
-    let shown = format!(
-        "gh {}",
-        args.iter()
-            .map(|a| if a.contains(' ') || a.contains('\n') {
-                format!("{a:?}")
-            } else {
-                a.clone()
-            })
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
+    let send = tutor_platform::review::submission(
+        pr,
+        &head,
+        &decision,
+        &body,
+        reason.as_deref(),
+        &comments.unwrap_or_default(),
+    )?;
+    let shown = send.shown();
     crate::board::audit_backend(&app, &root, "review", &decision, &shown, reason.as_deref())
         .map_err(|e| {
             format!(
@@ -267,31 +265,19 @@ pub async fn pr_review_submit(
             )
         })?;
     let out = tauri::async_runtime::spawn_blocking(move || {
-        crate::shellenv::command("gh")
-            .args(&args)
-            .current_dir(&rp)
-            .output()
+        tutor_platform::review::post(&rp, &crate::shellenv::command, &send)
     })
     .await
-    .map_err(|e| format!("review task failed: {e}"))?
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| format!("review task failed: {e}"))?;
     let _ = crate::board::audit_backend(
         &app,
         &root,
         "review",
-        if out.status.success() {
-            "posted"
-        } else {
-            "post-failed"
-        },
+        if out.is_ok() { "posted" } else { "post-failed" },
         &shown,
         None,
     );
-    if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-    }
+    out
 }
 
 /// Opens a local incident (no pager source: a person opens it); I am its commander.

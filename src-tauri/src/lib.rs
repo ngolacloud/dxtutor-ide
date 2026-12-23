@@ -20,6 +20,7 @@ pub mod arch_rules;
 pub mod assistant;
 pub mod backlog;
 mod board;
+mod board_file;
 mod bridge;
 pub mod codeintel;
 pub mod codev;
@@ -99,7 +100,7 @@ use commands::assistant::{
 };
 use commands::codebase::{deps_report, onboard_map};
 use commands::codeintel::{
-    diff_lines, file_outline, list_symbols, project_entrypoint, propose_entrypoint,
+    diff_lines, file_outline, file_usages, list_symbols, project_entrypoint, propose_entrypoint,
     resolve_definition, resolve_hover, resolve_references, symbol_ranges, symbol_relations,
 };
 use commands::codev::{
@@ -164,7 +165,8 @@ use commands::git::{
     git_undo_list, git_undo_plan, git_undo_restore, git_undo_snapshot, git_unstage, git_worktree,
 };
 use commands::git_ai::{git_ai_commit_message, git_ai_pr_message};
-use commands::hood::{hood_line_asm, hood_python_bytecode, measure_growth};
+use commands::git_bisect::{git_bisect_plan, git_bisect_start, git_bisect_step, git_bisect_stop};
+use commands::hood::{hood_line_asm, hood_python_bytecode, hood_syntax, measure_growth};
 use commands::iac::{iac_apply_command, iac_pipeline_run, iac_state};
 use commands::llm_policy::{llm_gateway_routes, llm_policy_status, quota_status};
 use commands::lsp_install::{lsp_install_download, lsp_install_plan};
@@ -210,7 +212,8 @@ use commands::study::{
     list_courses, list_phases, request_fix, request_hint, request_plan, study_policy, submit_step,
 };
 use commands::tests::{
-    list_tests, run_all_tests, run_path, run_test, run_tests, test_history, test_run, test_runners,
+    list_tests, run_all_tests, run_path, run_test, run_tests, test_artifact, test_history,
+    test_run, test_runners, test_watch,
 };
 use commands::vault::{
     vault_dynamic, vault_kv_meta, vault_lease_revoke, vault_login_oidc, vault_login_token,
@@ -301,6 +304,18 @@ pub(crate) fn config_dir<R: tauri::Runtime, M: tauri::Manager<R>>(
     }
 }
 
+/// Keeps the page of a self-test run awake. With the Mac's display off the window counts as occluded, and macOS suspends
+/// WebKit's page process whenever nothing calls into it: a step that only waits (a timer) then never goes on, with no
+/// error (measured on 2026-12-23: the process frozen inside a timer's callback). A call from the app wakes it.
+#[cfg(target_os = "macos")]
+fn keep_page_awake(window: tauri::WebviewWindow) {
+    std::thread::spawn(move || {
+        while window.eval("void 0").is_ok() {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    });
+}
+
 fn main_window(app: &tauri::App) -> tauri::Result<()> {
     let config = app
         .config()
@@ -310,9 +325,20 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
         .find(|w| w.label == "main")
         .cloned()
         .unwrap_or_default();
-    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
-        .incognito(ephemeral_web_store())
-        .build()?;
+    let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .incognito(ephemeral_web_store());
+    // macOS 14+ suspends the page of a window nobody sees (the screen locked, another window over it) after about 10 s:
+    // a self-test left alone stopped half way and never wrote its report. Only there: the person's app keeps the default
+    if ephemeral_web_store() {
+        window = window
+            .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+    }
+    let _window = window.build()?;
+    // and a page the system still stops wakes with a call from here twice a second
+    #[cfg(target_os = "macos")]
+    if ephemeral_web_store() {
+        keep_page_awake(_window);
+    }
     Ok(())
 }
 
@@ -335,6 +361,7 @@ pub fn run() {
         .manage(debug::DebugSessions::default())
         .manage(debug::DapSessions::default())
         .manage(pair::Pair::default())
+        .manage(commands::tests::TestWatch::default())
         .setup(|_app| {
             // the window is built here, not by Tauri (`create: false` in tauri.conf.json): a self-test run gets an
             // ephemeral web store, so it never writes the localStorage of the person's own dev app (the last folder,
@@ -433,6 +460,7 @@ pub fn run() {
             study_policy,
             codev_policy,
             symbol_relations,
+            file_usages,
             list_symbols,
             symbol_ranges,
             file_outline,
@@ -447,6 +475,8 @@ pub fn run() {
             test_runners,
             test_run,
             test_history,
+            test_artifact,
+            test_watch,
             search_project,
             list_files,
             git_changes,
@@ -481,6 +511,10 @@ pub fn run() {
             git_conflict_stages,
             git_sync_plan,
             git_sync,
+            git_bisect_plan,
+            git_bisect_start,
+            git_bisect_step,
+            git_bisect_stop,
             git_pr_plan,
             git_pr_create,
             gh_status,
@@ -682,6 +716,7 @@ pub fn run() {
             breakpoints_save,
             hood_line_asm,
             hood_python_bytecode,
+            hood_syntax,
             measure_growth,
             ops_iac_dirs,
             ops_iac_plan,
@@ -831,6 +866,8 @@ pub fn run() {
             board::project_issue,
             board::project_change_sets,
             board::project_reports,
+            board::project_sprint,
+            board::project_team,
             board::project_audit,
             board::audit_record,
             board::test_results_record,
@@ -844,6 +881,9 @@ pub fn run() {
             board::audit_export_evidence,
             board::project_issue_prompt,
             board::project_create_from_backlog,
+            board_file::project_export,
+            board_file::project_import_preview,
+            board_file::project_import,
             project_templates,
             project_new_plan,
             project_new,

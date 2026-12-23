@@ -183,14 +183,14 @@ function renderDebugPane(): void {
     : `<div class="dbg-intro"><p>${esc(tU("introShort"))}</p><p>${esc(tU("introMore"))}</p></div>`;
   const msg = MSG ? paneMessage(MSG) : "";
   /* r23 F2: the exception settings (desktop, or in a DAP session) and the breakpoint groups (when there are) */
-  const exc = isDesktop() || dap ? exceptionsBlock(tX, x.stopOnPanic, s?.caps?.exceptionFilters ?? [], x.exceptionFilters) : "";
+  const exc = isDesktop() || dap ? exceptionsBlock(tX, x.stopOnPanic, s?.caps?.exceptionFilters ?? [], x.exceptionFilters, s?.language) : "";
   const groups = groupsBlock(tX, bpGroups(BPMETA.values()), x.groupsOff);
   /* the console's input survives the repaint (the output comes every 120 ms) */
   const ci = document.getElementById("dbg-con-in") as HTMLInputElement | null, cv = ci?.value ?? "", cf = !!ci && document.activeElement === ci;
   /* D1: no session and no lldb-dap — what is missing and the command that installs it (desktop: the host is known) */
   const tools = s ? "" : toolsNoticeHtml(tT, toolsNotice(x.host));
   const bps = [...BPS, ...[...BPMETA.keys()].filter((k) => !BPS.has(k))].map((b) => ({ key: b, file: bpPath(b).split("/").pop() ?? "", line: bpLine(b), meta: BPMETA.get(b) }));
-  el.innerHTML = hd("Run and Debug", "") + `<div class="sections">${ctl}${tools}${msg}${where}${fold("bps", bpList(tD, tX, bps, groups))}${fold("exc", exc)}</div>`;
+  el.innerHTML = hd(tD("paneTitle"), "") + `<div class="sections">${ctl}${tools}${msg}${where}${fold("bps", bpList(tD, tX, bps, groups))}${fold("exc", exc)}</div>`;
   const sc = el.querySelector(".sections"); if (sc && scroll) sc.scrollTop = scroll;
   const ni = document.getElementById("dbg-con-in") as HTMLInputElement | null;
   if (ni && cv) ni.value = cv;
@@ -338,7 +338,7 @@ bindConsoleKeys({ evaluate: (e) => { void engine.consoleEval(e); }, history: (d)
 /* A7: ao abrir uma pasta no desktop, os breakpoints guardados do projecto voltam ao gutter */
 /* r23 F2: e o que o host sabe fazer (adaptador, rr) — perguntado uma vez, para a barra dizer porquê falta algo */
 /* (depois dos outros donos da abertura da pasta: o quadro carrega primeiro) */
-document.addEventListener("dx:workspace", () => { void engine.loadKept(); setTimeout(() => { void engine.host().then(() => { if (SESSION) drawFloating(); }); }, 0); });
+document.addEventListener("dx:workspace", () => { void engine.loadKept(); setTimeout(() => { void engine.host(true).then(() => { if (SESSION) drawFloating(); }); }, 0); });
 
 /* ───── tabela de acções (ADR-0002, Fase 4) ─────
    Liga o nome de acção (emitido como `data-action` por renderDebugPane) ao efeito,
@@ -452,12 +452,21 @@ export { renderDebugPane, BPS as dbgBreaks, dbgCurrent, startDebug, dbgContinue,
 /* O RUN (R2): o F5 depura quando há o que depurar e, senão, corre o projecto. */
 /** Há uma sessão de depuração (a correr ou parada)? O F5/Shift+F5 do RUN e o F11 (step into a depurar, ecrã inteiro sem sessão). */
 export const dbgActive = (): boolean => !!SESSION;
+/** L5: um programa Go ou Python, com o depurador dele instalado (sem ele o F5 continua a correr o projecto). Um projecto
+ *  Django corre-se com o RUN: o `manage.py` sem argumentos não faz nada. */
+function dbgHasScripted(python: boolean | undefined, go: boolean | undefined): boolean {
+  const pre = fsRoot(), has = (re: RegExp, text: RegExp): boolean => fsKeys().some((k) => k.startsWith(pre) && re.test(k) && text.test(content(k) || ""));
+  if (go && content(pre + "go.mod") != null && has(/(?<!_test)\.go$/, /^package main\b/m)) return true;
+  return !!python && content(pre + "manage.py") == null && content(pre + "Cargo.toml") == null
+    && has(/(^|\/)(?!test_)[^/]*\.py$/, /^if .*__name__.*__main__/m);
+}
 /** Há um programa para o F5 depurar na pasta? Um projecto Cargo com binários na raiz (o que o F5 constrói e lança),
  *  ou um CMake (o F5 pergunta pelo executável). */
 export function dbgHasTarget(): boolean {
   if (!root()) return false;
   /* sem depurador nenhum neste sistema (nem lldb-dap nem gdb), o F5 não fica num beco: corre o projecto (o RUN) */
   const h = engine.extra().host;
+  if (dbgHasScripted(h?.python, h?.go)) return true;
   if (h && !h.available && !h.gdbPath) return false;
   const pre = fsRoot();
   if (content(pre + "CMakeLists.txt") != null) return true;

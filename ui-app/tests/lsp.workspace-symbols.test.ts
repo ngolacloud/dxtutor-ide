@@ -184,6 +184,11 @@ describe("símbolos da pasta — Ctrl+T", () => {
     document.getElementById("lsp-wsymbols")?.remove();
   });
 
+  it("⌘T, no Mac, é o mesmo atalho", () => {
+    ta.dispatchEvent(new KeyboardEvent("keydown", { key: "t", code: "KeyT", metaKey: true, bubbles: true, cancelable: true }));
+    expect(document.querySelector("#lsp-wsymbols")).not.toBeNull();
+  });
+
   it("Ctrl+T no editor abre a pesquisa (já com uma primeira lista) e não chega ao atalho global", async () => {
     ctrlT();
     await wait();

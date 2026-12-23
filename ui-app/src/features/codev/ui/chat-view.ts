@@ -31,12 +31,17 @@ import { plannedLabel, rangeLabel, type LinesCheck, type PlanPlace } from "../do
 import { codevAsk } from "../../../app/codev-ask";
 import { proposalHtml } from "./backlog-view";
 import { CODEV_TURN_DIFF_MESSAGES } from "./turn-diff-messages";
+import { CODEV_CHAT_VIEW_MESSAGES } from "./chat-view-messages";
 import type { DebugStep } from "../domain/debug-steps";
 import { summarizeTurn, type TurnDiffInfo } from "../domain/turn-diff";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
 const ts = translator(CODEV_STREAM_MESSAGES);
 const tdf = translator(CODEV_TURN_DIFF_MESSAGES);
+const tv = translator(CODEV_CHAT_VIEW_MESSAGES);
+
+/** O botão da tecla «p» na barra da execução: pausar, ou retomar se está em pausa. */
+const pauseKey = (paused: boolean): string => `<kbd>p</kbd> ${tv(paused ? "resume" : "pause")}`;
 import type {
   ApprovalGate,
   CardRef,
@@ -106,7 +111,7 @@ export function user(t: string, into?: HTMLElement): void {
   if (i) i.remove();
   (into ?? $("#ag-msgs")!).insertAdjacentHTML(
     "beforeend",
-    `<div class="m user"><div class="bub"><div class="bh"><span class="br2">tu</span><span class="bt">${bridge.hhmm()}</span></div><div class="bd">${userHtml(t)}</div></div></div>`,
+    `<div class="m user"><div class="bub"><div class="bh"><span class="br2">${tv("you")}</span><span class="bt">${bridge.hhmm()}</span></div><div class="bd">${userHtml(t)}</div></div></div>`,
   );
   scrollMsgs();
 }
@@ -173,7 +178,7 @@ export function runState(on: boolean, label?: string): void {
     RUN.M = null;
   }
   $("#ag-runctl")!.classList.toggle("hidden", !on);
-  $("#rc-pause")!.innerHTML = "<kbd>p</kbd> pausar";
+  $("#rc-pause")!.innerHTML = pauseKey(false);
   runLabel();
   bridge.badges();
   // U3c: quem precisa de saber (o compositor: enviar↔parar e a fila) subscreve o bus
@@ -183,7 +188,7 @@ export function runState(on: boolean, label?: string): void {
 export function runLabel(): void {
   const RUN = bridge.run();
   if (!RUN.active) return;
-  $("#rc-lbl")!.textContent = (RUN.paused ? "em pausa · " : "") + RUN.label;
+  $("#rc-lbl")!.textContent = (RUN.paused ? tv("paused") + " · " : "") + RUN.label;
   const s = Math.round((Date.now() - RUN.t0) / 1000);
   $("#rc-el")!.textContent = s < 60 ? s + "s" : Math.floor(s / 60) + "m" + String(s % 60).padStart(2, "0") + "s";
 }
@@ -193,7 +198,7 @@ export function agCtl(a: string): void {
   if (!RUN.active) return;
   if (a === "pause") {
     RUN.paused = !RUN.paused;
-    $("#rc-pause")!.innerHTML = RUN.paused ? "<kbd>p</kbd> retomar" : "<kbd>p</kbd> pausar";
+    $("#rc-pause")!.innerHTML = pauseKey(RUN.paused);
     runLabel();
   } else if (a === "stop" || a === "esc") {
     // RF-G07: Esc stops Co-Dev like the Stop button (boot.ts sends "esc" outside text fields)
@@ -207,19 +212,19 @@ export function agCtl(a: string): void {
 }
 
 /** What the run bar says while a decision waits for the human. */
-export const WAITING = "à espera da tua decisão";
+export const waitingLabel = (): string => tv("waiting");
 
 export function waiting(): void {
   const RUN = bridge.run();
-  if (RUN.label !== WAITING) RUN.resume = RUN.label;
-  RUN.label = WAITING;
+  if (RUN.label !== waitingLabel()) RUN.resume = RUN.label;
+  RUN.label = waitingLabel();
   runLabel();
-  bridge.note("O Co-Dev precisa da tua decisão");
+  bridge.note(tv("needsYou"));
 }
 
 /** A decision was taken: the run bar stops saying it waits, unless another decision is still open. */
 export function decided(rs: { label: string; resume?: string; pend: (() => void) | null } = bridge.run()): void {
-  if (rs.label !== WAITING || rs.pend) return;
+  if (rs.label !== waitingLabel() || rs.pend) return;
   const R = bridge.run();
   if (rs === R && document.querySelector("#ag-msgs .gate button")) return;
   rs.label = rs.resume ?? "";
@@ -297,7 +302,7 @@ export function applyRun(r: RunRecord): void {
   if (!r.active) R.M = null;
   $("#ag-runctl")?.classList.toggle("hidden", !r.active);
   const p = $("#rc-pause");
-  if (p) p.innerHTML = r.paused ? "<kbd>p</kbd> retomar" : "<kbd>p</kbd> pausar";
+  if (p) p.innerHTML = pauseKey(r.paused);
   runLabel();
   bridge.badges();
   bus.emit("agent:run", { active: r.active, label: r.label });
@@ -319,7 +324,7 @@ export function ctxPill(): void {
   const t = tab && tab.kind !== "codev-new" ? tab : undefined;
   const pill = $("#pill-ctx");
   if (!pill) return;
-  pill.textContent = "@ " + (t && t.path ? t.title : "sem ficheiro");
+  pill.textContent = "@ " + (t && t.path ? t.title : tc("noFile"));
   pill.classList.toggle("on", bridge.monolith.contextEnabled && !!(t && t.path));
   composerContext(t && t.path ? (t.title ?? t.path) : null);
   /* o `ctx` da barra de estado já não é uma percentagem de um orçamento inventado (caracteres/4
@@ -362,11 +367,11 @@ export const presenter: ChatPresenter = {
     el(ref).querySelector(".tr")!.innerHTML = '<span class="okc">✓</span>';
   },
   toolNoChange(host: ToolHost, shortPath: string) {
-    tl(host, "edit_file", shortPath).querySelector(".tr")!.textContent = "sem alterações";
+    tl(host, "edit_file", shortPath).querySelector(".tr")!.textContent = tv("noChanges");
   },
   toolEdit(host, o) {
     const d = tl(host, o.create ? "create_file" : "edit_file", o.shortPath);
-    d.querySelector(".tr")!.innerHTML = `<span class="pls">+${o.add}</span><span class="mns">−${o.del}</span><button class="lnk">ver diff</button>`;
+    d.querySelector(".tr")!.innerHTML = `<span class="pls">+${o.add}</span><span class="mns">−${o.del}</span><button class="lnk">${tv("viewDiff")}</button>`;
     (d.querySelector(".lnk") as HTMLElement).onclick = () => o.onDiff();
     return d;
   },
@@ -416,7 +421,7 @@ export const presenter: ChatPresenter = {
     card("sistema", tc("liveUnavailable"));
   },
   thinking(speaker: string): CardRef {
-    return card(speaker, '<span class="spin"></span> a pensar…');
+    return card(speaker, `<span class="spin"></span> ${tv("thinking")}`);
   },
   speaks(ref: CardRef, speaker: string) {
     const w = asCard(ref).el.querySelector(".br2");
@@ -443,7 +448,7 @@ export const presenter: ChatPresenter = {
   liveError(ref: CardRef, aborted: boolean, code: string | undefined, msg: string) {
     asCard(ref).bd.innerHTML =
       bridge.run().stop || aborted
-        ? "Resposta interrompida."
+        ? tv("interrupted")
         : code === "not_granted"
           ? tc("notGranted")
           : code === "rate_limited"
@@ -520,7 +525,7 @@ export const presenter: ChatPresenter = {
     }
     const done = todos.filter((t) => t.status === "completed").length;
     box.innerHTML =
-      `<div class="at-h">Tarefas · ${done}/${todos.length}</div>` +
+      `<div class="at-h">${tv("todos")} · ${done}/${todos.length}</div>` +
       todos
         .map((t) => {
           const mark = t.status === "completed" ? "☑" : t.status === "in_progress" ? "◐" : "☐";
@@ -573,7 +578,7 @@ export const presenter: ChatPresenter = {
   toolDiffLink(ref: ToolRef, onDiff: () => void) {
     const b = document.createElement("button");
     b.className = "lnk";
-    b.textContent = "ver diff";
+    b.textContent = tv("viewDiff");
     b.onclick = onDiff;
     el(ref).querySelector(".tr")!.appendChild(b);
   },
@@ -724,14 +729,14 @@ export const presenter: ChatPresenter = {
       w.textContent = ts("violatesRules") + ": " + info.violations.join("; ");
       bar.appendChild(w);
     }
-    btn("Aceitar todas", true, () => on.acceptAll());
+    btn(tv("acceptAll"), true, () => on.acceptAll());
     const acceptAll = bar.querySelector<HTMLButtonElement>("button.gb.pri");
     if (info.violations?.length && acceptAll) {
       acceptAll.disabled = true;
       acceptAll.title = ts("acceptNeedsOverride");
     }
-    btn("Rejeitar todas", false, () => on.rejectAll());
-    btn("Ver no editor", false, () => on.open());
+    btn(tv("rejectAll"), false, () => on.rejectAll());
+    btn(tv("showInEditor"), false, () => on.open());
     const ov = on.override;
     if (info.violations?.length && ov) btn(ts("overrideAdr"), false, () => ov());
     t.appendChild(bar);

@@ -93,7 +93,7 @@ function deps(answers: Array<string | null>) {
     workspace: { root: () => "/shop", me: () => "Ana", testCommand: () => "cargo test" },
     git: { available: () => true, branch: vi.fn(async () => undefined), log: vi.fn(async () => []) },
     codev: { available: () => true, work: vi.fn() },
-    dialog: { prompt: () => answers.shift() ?? null, confirm: () => true },
+    dialog: { prompt: async () => answers.shift() ?? null, confirm: async () => true },
     notify: { toast: (m) => toasts.push(m) },
     now: () => NOW,
   };

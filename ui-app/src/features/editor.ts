@@ -25,6 +25,7 @@ import { bus } from "../app/bus";
 import { VIEW } from "../app/store/registry";
 import { editorOverlay, type OverlayView } from "../app/editor-overlay";
 import { lineAnnotation } from "../app/line-annotation";
+import { lineLens } from "../app/line-lens";
 import { inlineValues } from "../app/inline-values";
 import { codevUndo } from "../app/codev-undo";
 import { makeEditHistory, type Sel } from "../app/edit-history";
@@ -34,6 +35,7 @@ import { services } from "../app/services";
 import { languageFor } from "./lsp/domain/registry";
 import { fallbackHighlighter, fallbackCopy } from "./lsp/fallback";
 import { autoEditKey } from "./editing/ui/keys";
+import { applyDrawnStyles } from "../app/drawn-styles";
 
 /* ───── overlay (RF-CODEV-STREAM §8): live Co-Dev hunks drawn over the file ─────
    With an overlay view, the textarea shows the view's text (the file plus the proposed
@@ -143,7 +145,7 @@ function patchRows(box:HTMLElement,next:string[]):void{
   if(mid.length){const ref=kids[a];if(ref)ref.insertAdjacentHTML('beforebegin',mid.join(''));else box.insertAdjacentHTML('beforeend',mid.join(''));}}
 /** tira o que se pôs por cima da última pintura (o paintEdFull e o annotateLine voltam a pô-lo) */
 function clearMarks(gut:Element,hl:Element):void{
-  hl.querySelectorAll('.dv-inline,.el,.bl-inline').forEach(n=>n.remove());
+  hl.querySelectorAll('.dv-inline,.el,.bl-inline,.us-inline').forEach(n=>n.remove());
   [...gut.querySelectorAll('.bp,.dbg-cur'),...hl.querySelectorAll(':scope>.dbg-cur')].forEach(n=>{n.classList.remove('bp','dbg-cur');if(!n.classList.length)n.removeAttribute('class');});}
 /** o realce de sempre é por linha e puro: guarda-se o de cada linha (o mesmo texto não se volta a analisar) */
 const HL=new Map<string,string>();
@@ -217,9 +219,9 @@ function paintEd(p:string){lastPainted=p;editHistory.observe(p,FS[p].content);co
   const hRow=(i:number)=>`<div class="l${dg[i+1]?' d-'+dg[i+1]:''}${hk(i)}">${drawn[i]?(tm?.[i]??hlCached(lines[i],ext,bs()[i]===1))||' ':''}</div>`;
   patchRows(hl,lines.map((_,i)=>hRow(i)));DRAWN.set(hl,{path:p,lines,drawn,gRow,hRow});
   const mm=$('#minimap')!;mm.classList.remove('hidden');$('#ebody')!.classList.add('with-mm');
-  const mmHtml='<div class="mm-view"></div>'+lines.slice(0,120).map((l,i)=>`<div class="mm-line${dg[i+1]==='e'?' err':''}" style="width:${l.trim()?Math.max(6,Math.min(52,l.length*.9)):0}px"></div>`).join('');
-  if(MM.get(mm)!==mmHtml){mm.innerHTML=mmHtml;MM.set(mm,mmHtml);}
-  const ov=editorOverlay.get(),wrap=$('#ed-hl')!.parentElement;if(ov&&wrap)ov.decorate(p,{wrap,hl:$('#ed-hl')!,gut:$('#ed-gut')!},v??null);annotateLine();}
+  const mmHtml='<div class="mm-view"></div>'+lines.slice(0,120).map((l,i)=>`<div class="mm-line${dg[i+1]==='e'?' err':''}" data-sty-w="${l.trim()?Math.max(6,Math.min(52,l.length*.9)):0}px"></div>`).join('');
+  if(MM.get(mm)!==mmHtml){mm.innerHTML=mmHtml;applyDrawnStyles(mm);MM.set(mm,mmHtml);}
+  const ov=editorOverlay.get(),wrap=$('#ed-hl')!.parentElement;if(ov&&wrap)ov.decorate(p,{wrap,hl:$('#ed-hl')!,gut:$('#ed-gut')!},v??null);drawLens(p,lines);annotateLine();}
 
 /* ───── ajudantes da barra de estado ───── */
 export function gotoLine(n:number){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta)return;const ls=ta.value.split('\n');n=Math.max(1,Math.min(ls.length,n|0));let o=0;for(let i=0;i<n-1;i++)o+=ls[i].length+1;ta.focus({preventScroll:true});ta.setSelectionRange(o,o+ls[n-1].length);$('#ebody')!.scrollTop=Math.max(0,(n-1)*22-90);stPos();}
@@ -271,6 +273,23 @@ function annotateLine(): void {
   blame();
 }
 lineAnnotation.onRedraw(() => annotateLine());
+/* ADR-0018 G2: as notas de várias linhas (quantas vezes se usa cada função). Antes das outras marcas do fim da linha, e
+   nunca sobre uma proposta do Co-Dev, que tem outras linhas. */
+function drawLens(p: string, lines: readonly string[]): void {
+  const hl = $('#ed-hl');
+  if (!hl || VIEWS.get(p)) return;
+  for (const n of lineLens.of(p, lines)) {
+    const row = hl.children[n.line - 1], mark = row?.querySelector(':scope>.el,:scope>.dv-inline,:scope>.bl-inline');
+    const html = `<span class="us-inline" data-lens="${esc(n.id)}">${esc(n.text)}</span>`;
+    if (mark) mark.insertAdjacentHTML('beforebegin', html); else row?.insertAdjacentHTML('beforeend', html);
+  }
+}
+lineLens.onRedraw(() => {
+  const hl = $('#ed-hl'), p = ($('#ed-ta') as HTMLTextAreaElement | null)?.dataset.path;
+  if (!hl || !p || !FS[p] || p !== lastPainted) return;
+  hl.querySelectorAll('.us-inline').forEach((x) => x.remove());
+  drawLens(p, FS[p].content.split('\n'));
+});
 function blame(): void{const BG=window as unknown as { GIT: { order: string[]; c: Record<string, { a: string; t: number; m: string; h: string; files: string[] }> } };const GIT=BG.GIT;const el=$('#st-blame'),t=services.tabs!.tabOf(cur);if(!el)return;if(!t||!t.path||t.kind!=='file'){el.textContent='';return;}const la=lineAnnotation.get();if(la){const ta=$('#ed-ta') as HTMLTextAreaElement|null,ln=ta&&ta.dataset.path===t.path?ta.value.slice(0,ta.selectionStart).split('\n').length:1,st=la.status(t.path,ln);if(st){el.textContent=st.text;el.title=st.title;el.onclick=st.open;return;}}const h=GIT.order.find(x=>GIT.c[x]&&GIT.c[x].files.includes(t.path!)),c=h?GIT.c[h]:null;if(!c){/* nenhum commit do espelho toca o ficheiro (o syncGit dá files:[]; sem repo não há commits): só o estado local — ADR-0006, R1d */el.textContent=stOf(t.path)?'Tu · alterações por commitar':'';el.onclick=null;return;}el.textContent=stOf(t.path)?'Tu · alterações por commitar':`${authorOf(c.a).n}, ${rel(c.t)} · ${c.m.slice(0,38)}`;el.onclick=()=>openGraph(c.h);}
 function stLangWithBlame(): void { stLang(); blame(); }
 /* e corre a cada mudança do workspace (era o fim do subscritor do app.ts) */

@@ -62,6 +62,16 @@ fn unavailable(e: &keyring::Error) -> String {
     format!("the OS keychain is not available ({e}): on Linux it needs a Secret Service (GNOME Keyring or KWallet) running and unlocked")
 }
 
+/// Whether what the keychain gives back is what went in. `keyring` built without this system's backend falls back
+/// to a store that accepts a secret and forgets it.
+fn kept(back: Option<&str>, secret: &str) -> Result<(), String> {
+    if back == Some(secret) {
+        Ok(())
+    } else {
+        Err("the OS keychain accepted the secret but did not keep it".into())
+    }
+}
+
 impl Store for OsStore {
     fn get(&self, account: &str) -> Result<Option<String>, String> {
         match self.entry(account)?.get_password() {
@@ -74,7 +84,9 @@ impl Store for OsStore {
     fn set(&self, account: &str, secret: &str) -> Result<(), String> {
         self.entry(account)?
             .set_password(secret)
-            .map_err(|e| unavailable(&e))
+            .map_err(|e| unavailable(&e))?;
+        // read back through a new entry: whoever is told «kept» deletes the other copy of the key
+        kept(self.get(account)?.as_deref(), secret)
     }
 
     fn delete(&self, account: &str) -> Result<(), String> {
@@ -116,6 +128,24 @@ mod tests {
         s.delete("a").unwrap();
         s.delete("a").unwrap();
         assert_eq!(s.get("a").unwrap(), None);
+    }
+
+    #[test]
+    fn a_secret_that_does_not_come_back_was_not_kept() {
+        assert!(kept(Some("k"), "k").is_ok());
+        assert!(kept(None, "k").is_err());
+        assert!(kept(Some("old"), "k").is_err());
+    }
+
+    /// The mock store of `keyring` never comes back into a build for the systems dxtutor supports.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn this_system_has_a_real_keychain() {
+        use keyring::credential::CredentialPersistence as P;
+        assert!(matches!(
+            keyring::default::default_credential_builder().persistence(),
+            P::UntilDelete | P::UntilReboot
+        ));
     }
 
     /// The real keychain of this session, under a service of its own (removed at the end). Skipped

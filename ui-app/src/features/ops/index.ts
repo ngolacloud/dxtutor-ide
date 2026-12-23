@@ -127,7 +127,7 @@ export const platform = makePlatform({
     openDeploy: (env) => { services.deploy?.open(env); },
   },
   human: { approve: (r) => requestApproval(r), text: (ph, i) => B.textPrompt(ph, i), toast: (m) => B.notify(m) },
-  codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); } },
+  codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); }, answer: (p) => codevAsk.answer(p) },
   say: (k, p) => tp(k as PlatformKey, p),
 });
 let pfHost: HTMLElement | null = null;
@@ -158,7 +158,8 @@ registerActions({
   "pf:handover": { click: (c) => { void platform.handover(c.on); } },
   "pf:ask-pr": { click: () => { void platform.askPr(); } },
   "pf:submit": { click: (c) => { void platform.submit(c.on as "approve" | "request-changes" | "comment"); } },
-  "pf:ask-codev-pr": { click: () => platform.askCodevPr() },
+  "pf:ask-codev-pr": { click: () => { void platform.askCodevPr(); } },
+  "pf:keep": { click: (c) => platform.keepComment(Number(c.on)) },
   "pf:new-incident": { click: () => { void platform.newIncident(); } },
   "pf:reload-incidents": { click: () => { void platform.loadIncidents(); } },
   "pf:incident": { click: (c) => { void platform.openIncident(Number(c.on)); } },

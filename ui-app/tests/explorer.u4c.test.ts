@@ -58,7 +58,7 @@ it("sem pasta aberta no desktop: «Abrir pasta…» chama o DXR.open", () => {
     EM.syncTree();
     EM.buildExplorer();
     const btn = document.querySelector("#exp-sections .tree button") as HTMLButtonElement;
-    expect(btn.textContent).toBe("Abrir pasta…");
+    expect(btn.textContent).toBe("Open Folder…"); // era um texto fixo em português; agora segue a língua
     btn.click();
     expect(opened).toBe(1);
   } finally {

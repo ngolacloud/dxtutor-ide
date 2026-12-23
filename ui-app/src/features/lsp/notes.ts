@@ -177,12 +177,12 @@ export const LSP_NOTES: FeatureNotes = {
         "«Show log» abre o canal «Language servers» do Output: o que cada servidor escreveu (erros, avisos) e quando arrancou, parou e porquê.",
       ],
       flow: [
-        "`lsp_servers` devolve a lista (`src-tauri/src/lsp/lifecycle.rs::list`); a memória é a do servidor e dos processos que ele arrancou, lida do `/proc` (só em Linux). O ecrã (`ui/servers-view.ts`) relê-a de 2 em 2 s e logo que o backend avisa que mudou (`lsp://servers`).",
+        "`lsp_servers` devolve a lista (`src-tauri/src/lsp/lifecycle.rs::list`); a memória é a do servidor e dos processos que ele arrancou, lida ao sistema (`tutor_eval::procinfo`, em Linux e macOS). O ecrã (`ui/servers-view.ts`) relê-a de 2 em 2 s e logo que o backend avisa que mudou (`lsp://servers`).",
         "«Stop» (`lsp_server_stop`) e «Restart» (`lsp_server_restart`) param o servidor como o protocolo pede: `shutdown`, depois `exit`, e o processo é recolhido; se não sair a tempo (2 s + 1 s), é morto com o que arrancou (o grupo de processos dele).",
         "O registo de cada servidor (stderr e as mensagens `logMessage` de erro, aviso e informação) fica no backend num anel limitado (500 linhas, 256 KiB), mascarado pelas regras de protecção de dados antes de sair; chega ao Output pelo evento `lsp://log` e lê-se de novo com `lsp_server_log` (por exemplo, depois de mudares de língua).",
       ],
       tips: ["Um servidor que morre sozinho também aparece no registo, com o código de saída, e arranca de novo no pedido seguinte."],
-      limits: ["A memória só se mostra em Linux.", "Parar um servidor não o desliga: o próximo pedido de um ficheiro da linguagem dele arranca-o outra vez. Para o desligar de vez, usa `\"server\": null` na linguagem, no teu `lsp.json`."],
+      limits: ["A memória só se mostra em Linux e macOS.", "Parar um servidor não o desliga: o próximo pedido de um ficheiro da linguagem dele arranca-o outra vez. Para o desligar de vez, usa `\"server\": null` na linguagem, no teu `lsp.json`."],
       covers: ["lsp:cmd-servers", "lsp:servers-restart", "lsp:servers-stop", "lsp:servers-log"],
     },
     {
@@ -274,6 +274,26 @@ export const LSP_NOTES: FeatureNotes = {
         "Um ficheiro sem estilo dominante (tantas linhas com tabs como com espaços) não é re-indentado.",
       ],
       covers: ["lsp:format-fallback"],
+    },
+    {
+      title: "Quem usa cada função (Rust)",
+      where: ["editor: no fim da linha que define a função", "paleta: «Rust: Who Uses This Function»", "paleta: «Rust: Show or Hide the Uses of Each Function»"],
+      what: "Num ficheiro Rust, cada função mostra no fim da linha dela quantas vezes o nome aparece no projecto. Um clique abre a lista dos sítios, e escolher um leva-te lá.",
+      howTo: [
+        "Abre um ficheiro `.rs` de uma pasta e clica na nota («3 uses»). Pelo teclado: põe o cursor na linha da função e escolhe «Rust: Who Uses This Function» na paleta.",
+        "Para as esconder, «Rust: Show or Hide the Uses of Each Function». A escolha fica guardada.",
+      ],
+      flow: [
+        "O `file_usages` (`tutor_eval::codemap`) conta o nome em todos os `.rs` da pasta, com o texto que tens no ecrã; guarda a conta de cada ficheiro até ele mudar. O editor pede-a quando o ficheiro abre e 1,2 s depois de parares de escrever.",
+        "A lista vem do `symbol_relations`, com a mesma regra, por isso os dois números batem certo.",
+      ],
+      tips: ["O Shift+F12 pergunta ao servidor de linguagem, que distingue duas funções com o mesmo nome."],
+      limits: [
+        "É por nome: com duas funções `new`, a nota diz «deste nome» e quantas definições há.",
+        "Só Rust. A `main` e os testes não levam nota: quem os chama é o Rust, não o teu código.",
+        "«sem usos encontrados» não quer dizer que se pode apagar: um método de um trait ou uma função exportada podem ser chamados de fora.",
+      ],
+      covers: ["lsp:usages"],
     },
   ],
 };
