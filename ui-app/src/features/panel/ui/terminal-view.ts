@@ -65,7 +65,7 @@ export function themeFromTokens(): ITheme {
     magenta: css("--purple", "#c678dd"),
     cyan: css("--cyan", "#5fcad6"),
     white: light ? "#6e6e75" : "#d6d6d9",
-    brightBlack: css("--fg-muted", "#85858d"),
+    brightBlack: css("--fg-muted", "#86868e"),
     brightRed: css("--red", "#f1707a"),
     brightGreen: css("--git-u", "#73c991"),
     brightYellow: css("--yellow", "#e0b64a"),
