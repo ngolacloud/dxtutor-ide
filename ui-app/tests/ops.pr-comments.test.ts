@@ -111,7 +111,7 @@ describe("a resposta", () => {
     const pr = { number: 49, url: "https://github.com/o/r/pull/49", headSha: "abc" };
     expect(shownCommand(pr, "comment", "x", [])).toBe('gh pr review 49 --comment --body "x"');
     const [cmd, ...json] = shownCommand(pr, "request-changes", "x", [{ path: "a.tf", line: 3, side: "old", text: "t" }]).split("\n");
-    expect(cmd).toBe("gh api --hostname github.com --method POST repos/o/r/pulls/49/reviews --input -");
+    expect(cmd).toBe("gh api --hostname github.com --method POST repos/o/r/pulls/49/reviews --input - --jq .html_url");
     expect(JSON.parse(json.join("\n"))).toEqual({ commit_id: "abc", event: "REQUEST_CHANGES", body: "x", comments: [{ path: "a.tf", line: 3, side: "LEFT", body: "t" }] });
     expect([repoOf("https://git.example.com/o/r.x/pull/7/files"), repoOf("https://github.com/o/r/issues/7"), repoOf("")]).toEqual([{ host: "git.example.com", repo: "o/r.x" }, null, null]);
   });
@@ -163,9 +163,10 @@ describe("a revisão com o Co-Dev", () => {
     await f.p.submit("comment");
     expect(f.confirms[0].command).toContain('"body": "Open to <the> internet."');
     expect(f.posted).toEqual(["49 comment onLines @infra/main.tf:12"]);
-    f.p.keepComment(2); // a linha dele não está no diff: vai no texto, também ao aprovar
+    // o que já foi não volta a ir; e a linha do 2 não está no diff: vai no texto, também ao aprovar
+    f.p.keepComment(2);
     await f.p.submit("approve");
-    expect(f.posted[1]).toBe("49 approve - `x.tf:9` — Loose. @infra/main.tf:12");
+    expect(f.posted[1]).toBe("49 approve - `x.tf:9` — Loose.");
     f.type(null);
     await f.p.submit("comment"); // desistiu no texto
     expect(f.posted).toHaveLength(2);

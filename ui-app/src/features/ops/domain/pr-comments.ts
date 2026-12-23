@@ -170,5 +170,5 @@ export function shownCommand(pr: { number: number; url: string; headSha: string 
   const at = repoOf(pr.url);
   if (!comments.length || !at) return `gh pr review ${pr.number} --${decision} --body ${JSON.stringify(body)}`;
   const input = { commit_id: pr.headSha, event: EVENT[decision], body, comments: comments.map((c) => ({ path: c.path, line: c.line, side: c.side === "old" ? "LEFT" : "RIGHT", body: c.text })) };
-  return `gh api --hostname ${at.host} --method POST repos/${at.repo}/pulls/${pr.number}/reviews --input -\n${JSON.stringify(input, null, 2)}`;
+  return `gh api --hostname ${at.host} --method POST repos/${at.repo}/pulls/${pr.number}/reviews --input - --jq .html_url\n${JSON.stringify(input, null, 2)}`;
 }
