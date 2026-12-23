@@ -60,3 +60,18 @@
   #pane-infra .ip-ask{color:var(--accent-hover)}#pane-infra .ip-ask.hot{border-color:var(--accent)}
   #pane-infra .scm-row .ip-ask{margin-left:4px;padding:0 6px;flex:none}
   #pane-infra .ip-foot{padding:12px 0 24px}#pane-infra .ip-foot .btn{display:flex;align-items:center;justify-content:center;gap:6px;width:auto;margin:0 16px 6px}
+  /* A barra lateral estreita (2026-12-23): o detalhe de uma linha passa para baixo do nome em vez de ficar em reticências,
+     e o que falta diz só o nome e o «Propor» (a frase inteira está na dica) */
+  #pane-infra .ip{container:infra-pane/inline-size}
+  @container infra-pane (max-width:260px){
+    #pane-infra .ip .scm-row{height:auto;min-height:var(--row-h);flex-wrap:wrap;gap:2px 8px;padding-top:3px;padding-bottom:3px}
+    #pane-infra .ip .scm-row .nm{flex:1 1 auto;max-width:100%}
+    #pane-infra .ip .scm-row .pth{margin-left:0;white-space:normal}
+    #pane-infra .ip-miss>span{display:none}#pane-infra .ip-miss .ip-ask{margin-left:auto}
+    #pane-infra .ip-line{gap:8px}#pane-infra .ip-line .mini svg.ico{display:none}
+    #pane-infra .ip-env{margin:8px 12px}#pane-infra .ip-env-h .sp{display:none}
+  }
+  @container infra-pane (max-width:215px){
+    #pane-infra .ip-env{margin:8px 10px}#pane-infra .ip-env-h,#pane-infra .ip-target,#pane-infra .ip-env .sec-empty,#pane-infra .ip-env .scm-row{padding-left:8px;padding-right:8px}
+    #pane-infra .ip-env-h{column-gap:4px}#pane-infra .ip-miss .ip-ask svg.ico{display:none}
+  }

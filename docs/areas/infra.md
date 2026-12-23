@@ -93,6 +93,8 @@ Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operaçã
   linhas; o que NÃO tem é uma linha só (`absent`: o nome, o porquê e «Propor», com o caminho no `title`), nunca um título, uma
   frase e um botão largo. O «Deploy…» só é o botão de destaque quando o ambiente tem contexto e namespace. O botão «Ops — IaC ·
   Kubernetes · Cloud» do topo só existe sem estas secções (a entrada é o «Ops» da Entrega e operação).
+- **Barra lateral estreita (2026-12-23):** abaixo de 260 px (`@container infra-pane`) o detalhe de cada linha passa para baixo do
+  nome, e uma linha «falta» mostra só o nome e o «Propor» (a frase fica na dica).
 - **I3 — Entrega e operação** (só desktop, a mesma composição): o último deploy de cada ambiente (o registo do deploy
   guiado, `services.deploy.recent()`; o painel ouve o `services.deploy.subscribe`, ligado no primeiro desenho porque o
   deploy avalia depois), as pastas de IaC, os runbooks (título, passos, `schedule`), os SLO e a fonte de métricas (do

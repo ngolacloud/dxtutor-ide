@@ -20,3 +20,9 @@ it("o nome de uma extensão parte de linha em vez de ser cortado", () => {
   expect(name).toContain("overflow-wrap:anywhere");
   expect(name).not.toContain("nowrap");
 });
+
+it("em Infra, o que se perde na barra estreita lê-se na dica; nomes e acções ficam", () => {
+  const narrow = css("infra").split("@container infra-pane (max-width:260px){")[1];
+  expect(narrow).toContain(".ip-miss>span{display:none}");
+  expect(narrow).not.toMatch(/\.(nm|ip-ask|mini)\{[^}]*display:none/);
+});
