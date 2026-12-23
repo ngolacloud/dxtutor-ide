@@ -20,9 +20,11 @@ import { ALL, type ProblemFilter } from "./domain/problems";
 import { translator } from "../../app/i18n";
 import { PANEL_SCOPE_MESSAGES } from "./ui/scope-messages";
 import { PANEL_TOOLBAR_MESSAGES } from "./ui/toolbar-messages";
+import { PANEL_VIEWS_MESSAGES, type PanelViewKey } from "./ui/views-messages";
 import { problemsScope } from "../../app/problems-scope";
 const scopeText = translator(PANEL_SCOPE_MESSAGES);
 const tip = translator(PANEL_TOOLBAR_MESSAGES);
+const vt = translator(PANEL_VIEWS_MESSAGES);
 const lspLogCopy = translator(PANEL_LSP_LOG_MESSAGES);
 import { makeOutput } from "./application/output";
 import { makeTerminals, TASKS_CHANNEL } from "./application/terminals";
@@ -152,14 +154,14 @@ function boot(): void {
     }
     // O `#st-tests` é do features/testing (resultados reais das corridas; ADR-0006, R2a).
     const el = $("#pc-problems");
-    if (el) renderProblems(el, { state: problems.state(), problems: all, filter, collapsed, root: L.root() });
+    if (el) renderProblems(el, { state: problems.state(), problems: all, filter, collapsed, root: L.root(), t: vt, chev: L.svg("chev") });
     if (activeTab() === "dbg") drawAssistant();
   }
 
   function drawOutput(): void {
     const chs = output.channels();
     if (!channelPicked || !channel || !chs.includes(channel)) channel = chs[0] ?? null;
-    if (outEl) renderOutput(outEl, output, channel);
+    if (outEl) renderOutput(outEl, output, channel, vt);
     drawToolbarIfChannelsChanged();
   }
   output.subscribe((c) => {
@@ -199,7 +201,7 @@ function boot(): void {
   const tRun = translator(PANEL_RUN_CARD_MESSAGES);
   function drawServices(): void {
     const el = $("#pc-services");
-    if (el) renderServices(el, svc, runCardHtml(L.runCard(), svc.ports, tRun));
+    if (el) renderServices(el, svc, vt, runCardHtml(L.runCard(), svc.ports, tRun));
   }
 
   const dbgEl = (): HTMLElement | null => $("#pc-dbg");
@@ -229,7 +231,7 @@ function boot(): void {
     } else if (pt === "problems") {
       const tg = (k: keyof ProblemFilter, ic: string, t: string) => `<button class="pt-tg${filter[k] ? " on" : ""}" data-action="pb-sev" data-on="${k}" title="${t}">${ic}</button>`;
       const scope = filter.scope ? `<button class="pt-scope" data-action="pb-clear-scope" title="${L.esc(scopeText("pbScopeTitle", { n: filter.files?.length ?? 0 }))}">${L.esc(scopeText("pbScope", { scope: filter.scope }))} ✕</button>` : "";
-      left = scope + `<input class="pt-filter" id="pb-filter" placeholder="${tip("filter")}" data-action="pb-filter" value="${L.esc(filter.text)}">` + tg("errors", "✖", tip("errors")) + tg("warnings", "⚠", tip("warnings")) + tg("infos", "ℹ", tip("infos")) + b("pb-collapse", L.svg("collapse"), tip("collapse")) + b("pb-rescan", L.svg("refresh"), tip("rescan"));
+      left = scope + `<input class="pt-filter" id="pb-filter" placeholder="${tip("filter")}" title="${tip("filterTip")}" data-action="pb-filter" value="${L.esc(filter.text)}">` + tg("errors", "✖", tip("errors")) + tg("warnings", "⚠", tip("warnings")) + tg("infos", "ℹ", tip("infos")) + b("pb-collapse", L.svg("collapse"), tip("collapse")) + b("pb-rescan", L.svg("refresh"), tip("rescan"));
     } else if (pt === "output") {
       const chs = output.channels();
       left = `<select class="pt-sel" id="op-channel" data-action="op-channel">${chs.map((c) => `<option${c === channel ? " selected" : ""}>${L.esc(c)}</option>`).join("")}</select>` + b("op-clear", L.svg("trash"), tip("clearOutput"));
@@ -298,7 +300,7 @@ function boot(): void {
     "sv-all": { on: "click", run: () => { svc.showAll = true; drawServices(); } },
     "sv-open": { on: "click", run: (e) => workspace.openUrl(e.on) },
     "sv-preview": { on: "click", run: (e) => { if (!L.previewOpen(e.on)) workspace.openUrl(e.on); } },
-    "sv-copy": { on: "click", run: (e) => { void copyText(e.on).then((ok) => L.toast(ok ? `Copied ${e.on}` : e.on)); } },
+    "sv-copy": { on: "click", run: (e) => { void copyText(e.on).then((ok) => L.toast(ok ? vt("copied", { url: e.on }) : e.on)); } },
     "sv-up": { on: "click", run: () => { L.composeUp(); } },
     "sv-run-log": { on: "click", run: (e) => { const [service, level] = e.on.split("|"); L.runShowLog(service || null, level === "error" || level === "warn" ? level : null); } },
     "sv-run-stop": { on: "click", run: () => L.runStop() },
@@ -327,8 +329,16 @@ function boot(): void {
   bindActions(ACTIONS);
 
   /* ───── mudança de separador (setPanelTab do monólito alterna .on nas .ptab) ───── */
+  /* o nome de cada separador na língua da interface: vêm do index.html e do arranque, uns antes e outros depois disto */
+  function nameTabs(): void {
+    document.querySelectorAll<HTMLElement>(".panel-tabs .ptab").forEach((b) => {
+      const k = `tab_${b.dataset.pt ?? ""}` as PanelViewKey, label = b.firstChild;
+      if (k in PANEL_VIEWS_MESSAGES.en && label?.nodeType === 3 && label.nodeValue!.trim() !== vt(k)) label.nodeValue = b.childNodes.length > 1 ? `${vt(k)} ` : vt(k);
+    });
+  }
   let lastTab = "";
   function onTab(): void {
+    nameTabs();
     const pt = activeTab();
     if (pt === lastTab) return;
     lastTab = pt;
@@ -343,6 +353,7 @@ function boot(): void {
     else if (pt === "dbg") drawAssistant();
   }
   const tabs = $(".panel-tabs");
+  nameTabs();
   if (tabs) new MutationObserver(onTab).observe(tabs, { subtree: true, attributes: true, attributeFilter: ["class"], childList: true });
 
   /* a demo do monólito volta a desenhar o #pc-dbg vazio: com pasta real, repõe o real */

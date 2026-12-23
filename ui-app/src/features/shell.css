@@ -166,7 +166,7 @@
   .panel-tools{min-width:64px;position:sticky;right:0;background:var(--bg-panel)}
   .panel-tools [data-action="xt-profiles"] svg.ico{transform:rotate(90deg)}
   .panel-tools .pt-sep{width:1px;height:16px;background:var(--border);margin:0 4px}
-  .panel-tools .pt-filter{flex:1 1 auto;width:0;max-width:220px;min-width:60px;height:22px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:0 8px;font-size:var(--fs-md);outline:none;margin-right:4px}
+  .panel-tools .pt-filter{flex:1 1 auto;width:0;max-width:220px;min-width:90px;height:22px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:0 8px;font-size:var(--fs-md);outline:none;margin-right:4px}
   .panel-tools .pt-filter:focus{border-color:var(--blue)}
   .panel-tools .pt-sel{height:22px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:0 6px;font-size:var(--fs-md);margin-right:4px;outline:none}
   .panel-tools .pt-tg{font-size:var(--fs-sm);opacity:.45}.panel-tools .pt-tg.on{opacity:1}
