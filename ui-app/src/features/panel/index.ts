@@ -19,8 +19,10 @@ import type { Problem, ShellProfile } from "./domain/types";
 import { ALL, type ProblemFilter } from "./domain/problems";
 import { translator } from "../../app/i18n";
 import { PANEL_SCOPE_MESSAGES } from "./ui/scope-messages";
+import { PANEL_TOOLBAR_MESSAGES } from "./ui/toolbar-messages";
 import { problemsScope } from "../../app/problems-scope";
 const scopeText = translator(PANEL_SCOPE_MESSAGES);
+const tip = translator(PANEL_TOOLBAR_MESSAGES);
 const lspLogCopy = translator(PANEL_LSP_LOG_MESSAGES);
 import { makeOutput } from "./application/output";
 import { makeTerminals, TASKS_CHANNEL } from "./application/terminals";
@@ -223,18 +225,18 @@ function boot(): void {
     const b = (action: string, icon: string, title: string, on = "") => `<button data-action="${action}"${on ? ` data-on="${on}"` : ""} title="${title}">${icon}</button>`;
     let left = "";
     if (pt === "terminal") {
-      left = b("xt-new", L.svg("plus"), "New Terminal (Ctrl+Shift+`)") + b("xt-profiles", L.svg("chev"), "Launch Profile…") + b("xt-split", L.svg("split"), "Split Terminal (Ctrl+Shift+5)") + b("xt-kill", L.svg("trash"), "Kill Terminal") + b("xt-clear", L.svg("collapse"), "Clear Terminal");
+      left = b("xt-new", L.svg("plus"), tip("newTerminal")) + b("xt-profiles", L.svg("chev"), tip("profiles")) + b("xt-split", L.svg("split"), tip("split")) + b("xt-kill", L.svg("trash"), tip("kill")) + b("xt-clear", L.svg("collapse"), tip("clearTerminal"));
     } else if (pt === "problems") {
       const tg = (k: keyof ProblemFilter, ic: string, t: string) => `<button class="pt-tg${filter[k] ? " on" : ""}" data-action="pb-sev" data-on="${k}" title="${t}">${ic}</button>`;
       const scope = filter.scope ? `<button class="pt-scope" data-action="pb-clear-scope" title="${L.esc(scopeText("pbScopeTitle", { n: filter.files?.length ?? 0 }))}">${L.esc(scopeText("pbScope", { scope: filter.scope }))} ✕</button>` : "";
-      left = scope + `<input class="pt-filter" id="pb-filter" placeholder="Filter (e.g. text, !exclude)" data-action="pb-filter" value="${L.esc(filter.text)}">` + tg("errors", "✖", "Show Errors") + tg("warnings", "⚠", "Show Warnings") + tg("infos", "ℹ", "Show Infos") + b("pb-collapse", L.svg("collapse"), "Collapse All") + b("pb-rescan", L.svg("refresh"), "Check the workspace again");
+      left = scope + `<input class="pt-filter" id="pb-filter" placeholder="${tip("filter")}" data-action="pb-filter" value="${L.esc(filter.text)}">` + tg("errors", "✖", tip("errors")) + tg("warnings", "⚠", tip("warnings")) + tg("infos", "ℹ", tip("infos")) + b("pb-collapse", L.svg("collapse"), tip("collapse")) + b("pb-rescan", L.svg("refresh"), tip("rescan"));
     } else if (pt === "output") {
       const chs = output.channels();
-      left = `<select class="pt-sel" id="op-channel" data-action="op-channel">${chs.map((c) => `<option${c === channel ? " selected" : ""}>${L.esc(c)}</option>`).join("")}</select>` + b("op-clear", L.svg("trash"), "Clear Output");
+      left = `<select class="pt-sel" id="op-channel" data-action="op-channel">${chs.map((c) => `<option${c === channel ? " selected" : ""}>${L.esc(c)}</option>`).join("")}</select>` + b("op-clear", L.svg("trash"), tip("clearOutput"));
     } else if (pt === "services") {
-      left = b("sv-refresh", L.svg("refresh"), "Refresh");
+      left = b("sv-refresh", L.svg("refresh"), tip("refresh"));
     }
-    tools.innerHTML = left + `<span class="pt-sep"></span>` + b("panel-close", L.svg("close"), "Close Panel");
+    tools.innerHTML = left + `<span class="pt-sep"></span>` + b("panel-close", L.svg("close"), tip("close"));
   }
 
   /* ───── menu de perfis (shells do SO) ───── */

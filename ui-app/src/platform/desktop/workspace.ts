@@ -22,6 +22,10 @@ import { workspaceStore } from "../../app/store";
 import { TREE } from "../../boot";
 import { cwd, echo, newInput } from "../../features/terminal";
 import { buildMenubar, type MenuItem } from "../../features/menus";
+import { translator } from "../../app/i18n";
+import { SHELL_MESSAGES } from "../../features/shell.messages";
+
+const menuText = translator(SHELL_MESSAGES);
 
 export function installWorkspace(ctx: DesktopContext): void {
 const { R, fsx, gitc, enqueue, escH, isReal, relOf, say } = ctx;
@@ -159,10 +163,10 @@ R.close = closeFolder;
 function fileItems(): MenuItem[] {
   const rec = LS.get("dx-recent", []) as string[];
   return [
-    { l: "New Project…", act: () => openNewProject() },
-    { l: "Open Folder…", k: "Ctrl+O", act: () => openFolder() },
-    { l: "Open Recent Folder", sub: rec.length ? rec.map(p => ({ l: p, act: () => openFolder(p) })) : [{ l: "(none yet)" }] },
-    { l: "Close Folder", act: closeFolder },
+    { l: menuText("newProject"), act: () => openNewProject() },
+    { l: menuText("openFolder"), k: "Ctrl+O", act: () => openFolder() },
+    { l: menuText("recentFolders"), sub: rec.length ? rec.map(p => ({ l: p, act: () => openFolder(p) })) : [{ l: menuText("noRecent") }] },
+    { l: menuText("closeFolder"), act: closeFolder },
     { sep: true },
   ];
 }

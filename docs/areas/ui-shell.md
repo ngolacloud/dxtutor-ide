@@ -165,6 +165,9 @@ features/layout/
   Só o que é novo (barra de menus, barra de actividade, barra de estado, lado da barra lateral, posição da caixa
   de comandos, centrado, Zen) é estado desta feature, guardado em `dx-layout` — **menos o Zen**, que nunca volta
   guardado (uma app a abrir em Zen esconderia tudo sem explicação).
+- **Os nomes da moldura (2026-12-23):** as vistas da barra lateral, os menus de topo e as pastas do menu Ficheiro vêm de
+  `features/shell.messages.ts`; os botões do painel inferior, de `panel/ui/toolbar-messages.ts`. O código continua a procurar um
+  menu pelo nome em inglês (`MENUS.find(m => m.t === "File")`): só o que se lê muda.
 - **A moldura passou a ter medidas variáveis:** `--act-w` (barra de actividade), `--status-h` (barra de estado) e
   `--title-h` no `shell.css`; esconder uma barra é pôr a variável a `0px` e `display:none`. O `#rsz-side` lê o
   `--act-w`.

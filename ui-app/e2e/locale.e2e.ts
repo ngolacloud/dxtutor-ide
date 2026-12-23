@@ -58,9 +58,9 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   await expect(page.locator(".page h1", { hasText: "Equipa de assistentes" })).toBeVisible();
   await expect(page.locator(".page")).toContainText("O harness é o contrato do projecto");
   await expect(page.locator(".page")).toContainText("Escrever código");
-  // ADR-0011 C2d: os rótulos da barra de menus vêm do catálogo — em pt-AO o menu Help abre em português
-  await page.locator("#menubar .menu-top", { hasText: "Help" }).click();
-  await expect(page.locator(".menu-pop"), "o menu Help em pt-AO").toContainText("Atalhos de teclado");
+  // ADR-0011 C2d: os rótulos da barra de menus vêm do catálogo — em pt-AO o menu Ajuda abre em português
+  await page.locator("#menubar .menu-top", { hasText: "Ajuda" }).click();
+  await expect(page.locator(".menu-pop"), "o menu Ajuda em pt-AO").toContainText("Atalhos de teclado");
   await page.keyboard.press("Escape");
   // ADR-0011 C2e
   expect(await paletteFinds("mudar de ramo")).toBe("Git: Mudar de ramo…");
