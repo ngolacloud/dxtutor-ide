@@ -41,11 +41,11 @@ describe("applyDrawnStyles", () => {
   });
 });
 
-/* As que têm golden (B6k) e o auto-teste, que serve uma página dele. A lista só encolhe. */
-const STILL = /^(features\/debug\/|platform\/desktop\/selftest\.ts|app\/drawn-styles\.ts)/;
+/* Só o auto-teste, que serve uma página dele (não é a interface). A lista só encolhe. */
+const STILL = /^platform\/desktop\/selftest\.ts$/;
 
 describe("o código que desenha", () => {
-  it("não tem atributos style fora das vistas com golden", () => {
+  it("não tem atributos style em nenhuma vista", () => {
     const src = resolve(__dirname, "../src");
     const bad = (readdirSync(src, { recursive: true }) as string[]).map((f) => f.replace(/\\/g, "/"))
       .filter((f) => f.endsWith(".ts") && !STILL.test(f) && /style="/.test(readFileSync(resolve(src, f), "utf8")));
