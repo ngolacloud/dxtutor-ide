@@ -228,3 +228,19 @@ details[open]>summary>.pj-chev{transform:rotate(90deg)}
   .pj-tm-pair{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);font-size:var(--fs-base)}
   .pj-tm-key{background:none;border:0;padding:0;cursor:pointer;color:var(--accent-hover);font:var(--fs-sm) var(--font-mono)}.pj-tm-key:hover{text-decoration:underline}.pj-tm-key.bad{color:var(--red)}
   #st-sprint.late{color:var(--red)}
+  /* planning poker (ADR-0018 G5b): o modal da votação, também no convidado do PairCode, que não tem o Project aberto */
+  .pj-est{display:flex;gap:6px;min-width:0}.pj-est .pj-input{flex:1;min-width:0}.pj-est .pj-btn{flex:none}
+  #pj-poker{position:fixed;inset:0;z-index:470;background:rgba(0,0,0,.6);display:none;place-items:center;padding:16px}
+  #pj-poker.show{display:grid}
+  .pj-pk{outline:none}.pj-pk .pj-key{color:var(--fg-dim)}
+  .pj-pk-desc{white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto}
+  .pj-pk-crit{margin:0;padding-left:18px;max-height:140px;overflow:auto}
+  .pj-pk-votes{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+  .pj-pk-vote{flex:1;min-width:120px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:8px 12px;border:1px solid var(--border);border-radius:var(--r-ctl)}
+  .pj-pk-vote b{font-size:var(--fs-xl);color:var(--fg-bright);font-variant-numeric:tabular-nums}
+  .pj-pk-cards{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 8px}
+  .pj-pk-card{min-width:44px;height:56px;padding:0 10px;border:1px solid var(--border-strong);border-radius:var(--r-ctl);background:var(--bg-input);color:var(--fg);font-size:var(--fs-lg);font-variant-numeric:tabular-nums;cursor:pointer}
+  .pj-pk-card:hover:not(:disabled),.pj-pk-card:focus-visible{border-color:var(--accent)}
+  .pj-pk-card.on{border-color:var(--accent);background:var(--accent);color:var(--on-accent,#fff)}
+  .pj-pk-card:disabled{cursor:default}.pj-pk-card:disabled:not(.on){opacity:.45}
+  .pj-pk-like{display:flex;gap:8px;align-items:baseline;padding:4px 0;border-bottom:1px solid var(--border)}

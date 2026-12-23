@@ -178,6 +178,8 @@ const amDriver = () => !!P.role && P.driver === P.role;
 pairState.register(() => (P.role ? { inSession: P.state === "connected", driver: P.driver, me: P.role, peer: P.peerName } : null));
 /* RF-S09: the host mirrors Co-Dev's live hunks to the guest (same stream, same highlight) */
 pairState.registerCodevSend((e) => { if (P.role === "host" && P.state === "connected") void send({ t: "codev", e }); });
+/* ADR-0018 G5b: the planning poker votes */
+pairState.registerPokerSend((m) => { void send(m); });
 const live = () => P.state === "connected";
 /* ───── what the host shares (UI-PAIR-01) ─────
    Private paths never leave the host's machine: the filter is applied to what is SENT (the
@@ -332,6 +334,8 @@ async function handle(m: PeerMsg): Promise<void> {
       // RF-S09: the host's Co-Dev writes; the guest's editor shows it live, read-only
       if (P.role === "guest") pairState.codevIn(m.e);
       break;
+    /* ADR-0018 G5b: a vote of the planning poker; who may send what is the round's (`features/project`) */
+    case "poker": pairState.pokerIn(m); break;
     case "hello":
       P.peerName = m.name || P.peerName; P.peerRtc = m.rtc;
       toast(`${P.peerName} joined — PairCode`); say(P.peerName + " joined");
@@ -978,6 +982,7 @@ function drawStatus(): void {
   s.style.display = P.role ? "inline-flex" : "none";
   s.textContent = P.role ? (live() ? `👥 ${P.peerName || "pair"} · ${amDriver() ? "driving" : "navigating"}${P.sideHidden ? " · show call" : ""}` : "👥 waiting for pair…") : "";
   s.title = live() && P.sideHidden ? "The call is in the side bar — show it" : "PairCode";
+  pairState.changed();
 }
 function drawAll(): void { drawPanel(); drawDock(); drawStatus(); redrawMarks(); }
 
@@ -1109,6 +1114,18 @@ void (async () => {
       await new Promise(r => setTimeout(r, 4000));
       return true;
     });
+    /* ADR-0018 G5b: a vote over the real channel — the host's card is not on the guest's machine until the guest votes */
+    await step("poker", async () => {
+      const { poker } = await import("./features/project");
+      poker.open({ key: "PT-1", title: "pairtest vote", description: "", acceptance: [] } as unknown as Parameters<typeof poker.open>[0]);
+      poker.pick("5");
+      await wait(() => poker.round()?.theirs, 30000);
+      const { mine, theirs } = poker.round()!;
+      await new Promise(r => setTimeout(r, 1000));
+      poker.close();
+      if (theirs !== "8") throw new Error("the guest's card is " + theirs);
+      return { mine, theirs };
+    });
     await step("video", () => ({
       rtc: !!window.RTCPeerConnection, media: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
       state: P.rtc && P.rtc.connectionState, mode: P.mode, framesIn: P.frames || 0, audioIn: P.audioIn || 0, audioOut: P.sentAudio || 0,
@@ -1172,6 +1189,18 @@ void (async () => {
     await step("hostEditArrives", async () => {
       await wait(() => FS[ROOT + "host-note.md"]);
       return { content: FS[ROOT + "host-note.md"].content.trim(), driver: P.driver };
+    });
+    await step("poker", async () => {
+      const { poker } = await import("./features/project");
+      await wait(() => poker.round()?.peerVoted, 30000);
+      await new Promise(r => setTimeout(r, 1000));
+      const hidden = poker.round()!.theirs === null, shown = !!$("#pj-poker.show");
+      poker.pick("8");
+      await wait(() => poker.round()?.theirs);
+      const { mine, theirs } = poker.round()!;
+      await wait(() => !poker.round());
+      if (!hidden || !shown || theirs !== "5") throw new Error(JSON.stringify({ hidden, shown, theirs }));
+      return { hidden, mine, theirs, closedByHost: true };
     });
     await step("video", () => ({
       rtc: !!window.RTCPeerConnection, media: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),

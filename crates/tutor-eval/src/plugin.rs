@@ -251,6 +251,13 @@ impl LanguagePlugin {
     }
 }
 
+/// Where a registered language's tools may be besides the `PATH` (its `host_path_hints` that exist).
+pub(crate) fn hint_dirs_of(language: &str) -> Vec<PathBuf> {
+    find_plugin(language)
+        .map(|p| p.hint_dirs())
+        .unwrap_or_default()
+}
+
 /// Expand one `host_path_hints` entry (see [`LanguagePlugin::hint_dirs`]).
 fn expand_hint(hint: &str) -> Option<PathBuf> {
     let path = match hint.strip_prefix("~/") {

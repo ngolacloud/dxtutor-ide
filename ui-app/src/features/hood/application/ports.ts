@@ -8,6 +8,8 @@ export interface HoodPort {
   lineAsm(code: string, release: boolean): Promise<LineAsm>;
   pipeline(code: string): Promise<Pipeline>;
   bytecode(code: string): Promise<Bytecode>;
+  /** `name`: the file's own name (a public class needs it). */
+  javaBytecode(name: string, code: string): Promise<Bytecode>;
   syntax(language: string, code: string): Promise<Syntax>;
   measured(code: string): Promise<Measured>;
   growth(code: string, sizes: number[]): Promise<Growth>;
