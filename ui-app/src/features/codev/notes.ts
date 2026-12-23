@@ -278,16 +278,16 @@ export const CODEV_NOTES: FeatureNotes = {
         "Uma categoria de cada vez: Geral (língua e tema), Modelos (os serviços que respondem, as chaves e o gateway da organização), Co-Dev (autonomia, pasta dos projectos e papéis), Agentes (só na app desktop) e Atalhos (com pesquisa).",
       howTo: [
         "Escolhe a categoria à esquerda; num editor estreito, as categorias passam para cima.",
-        "Em Modelos, liga o fornecedor, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».",
+        "Em Modelos, cada fornecedor é uma linha com o modelo e o estado: carrega nela para a abrir, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».",
         "O endereço do servidor de cada fornecedor está recolhido: só se muda para usar um proxy ou um servidor teu. Guarda-se quando sais do campo; vazio, volta ao de origem. Por agora só o «Testar ligação» o usa: as conversas do Co-Dev falam com o servidor de origem.",
         "Em Co-Dev, «O que cada modo decide sozinho» abre a tabela completa da autonomia.",
       ],
       flow: [
         "`openSettings(categoria)` abre na categoria pedida: um erro de chave na conversa e os passos das boas-vindas levam logo à certa. A categoria aberta mantém-se quando a página se redesenha.",
       ],
-      tips: ["A etiqueta de cada fornecedor diz o estado (pronto, falta a chave, parado) e, por baixo, só aparece o que falta fazer."],
+      tips: ["Cada linha diz o estado do fornecedor (pronto, falta a chave, parado); aberta, diz o que falta fazer. Ligar um fornecedor abre-o."],
       limits: ["O «Fornecedor de cada papel» serve para a cor e a estimativa de uso; ainda não escolhe o modelo que responde."],
-      covers: ["codev:set-cat", "codev:set-find"],
+      covers: ["codev:set-cat", "codev:set-find", "codev:set-prov-open"],
     },
     {
       title: "Usar o gateway de IA da organização",

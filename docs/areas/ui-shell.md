@@ -23,7 +23,8 @@ só, em tokens, e o `tests/visual-scale.test.ts` reprova um número solto:
   inferior), com um título e uma frase que diz o que aparece ali ou o que fazer a seguir. Texto em catálogo. Nas árvores
   das barras laterais ficam alinhados com as linhas.
 - **Definições** (`codev/ui/settings-view.ts`): uma categoria de cada vez, uma linha por opção. Uma opção nova entra numa
-  categoria, com uma frase que diz o que faz; `openSettings("models")` abre na certa.
+  categoria, com uma frase que diz o que faz; `openSettings("models")` abre na certa. Em «Models» (2026-12-23) cada fornecedor
+  é uma linha (modelo, estado, interruptor) que se abre; o que está aberto sobrevive a um redesenho.
 - **Foco do teclado** comum no `base.css`, com `:where` (peso zero): uma feature pode afiná-lo, nunca tirá-lo.
 
 ## A camada desktop (`ui-app/src/platform/desktop/`, ADR-0004 U4h)

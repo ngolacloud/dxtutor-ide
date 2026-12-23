@@ -47,7 +47,7 @@ import { CODEV_CHAT_MESSAGES } from "./codev/ui/chat-messages";
 import { CODEV_SETTINGS_MESSAGES } from "./codev/ui/settings-messages";
 import { CODEV_INTRO_MESSAGES } from "./codev/ui/intro-messages";
 import { SETTINGS_PAGE_MESSAGES } from "./codev/ui/settings-page-messages";
-import { filterShortcuts, settingsCat, settingsPageHtml, showSettingsCat, type SettingsCat } from "./codev/ui/settings-view";
+import { filterShortcuts, settingsCat, settingsPageHtml, showProvider, showSettingsCat, type SettingsCat } from "./codev/ui/settings-view";
 import { COMMANDS_MESSAGES, THEME_LABEL } from "../app/commands-messages";
 import { HUNK_BAR_MESSAGES } from "./codev/ui/hunk-bar-messages";
 import { backlogCommand } from "./codev/domain/backlog";
@@ -150,7 +150,7 @@ async function harnessDoTool(t: DoToolArgs[0], host: DoToolArgs[1], role?: DoToo
 window.setMode = function (m) { if (HS().MORD.indexOf(m) > HS().MORD.indexOf(HS().HARN.ceiling)) { bridge.toast(`This project's harness caps autonomy at ${MODES[HS().HARN.ceiling].l}`); return; } bridge.monolith.mode = m; bridge.save(); bridge.toast('Modo ' + MODES[m].l); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); };
 function cycleMode() { const k = Object.keys(MODES); window.setMode(k[(k.indexOf(bridge.monolith.mode) + 1) % k.length]); }
 function pickModel() { bridge.palette('', { ph: ts('pickModel'), items: Object.entries(bridge.providers()).map(([k, p]) => ({ l: `${p.name} — ${p.model}`, d: p.on ? bridge.provState(k) : 'desligado', run: () => { if (!p.on) { bridge.toast(p.name + ' está desligado — liga-o nas Definições'); return; } bridge.monolith.activeProvider = k; bridge.save(); } })) }); }
-function toggleProv(k: string) { const p = bridge.providers(); p[k].on = !p[k].on; bridge.save(); agentStore.providerChanged(k); const panes = bridge.panes(); if (panes[bridge.monolith.pane]) panes[bridge.monolith.pane](); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); }
+function toggleProv(k: string) { const p = bridge.providers(); p[k].on = !p[k].on; if (p[k].on) provOpen.add(k); else provOpen.delete(k); bridge.save(); agentStore.providerChanged(k); const panes = bridge.panes(); if (panes[bridge.monolith.pane]) panes[bridge.monolith.pane](); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); }
 function newChat() {
   if (bridge.run().active) { bridge.toast(ts('stopFirst')); return; }
   bridge.chat().length = 0;
@@ -336,6 +336,8 @@ const testProv = function (k: string, btn: HTMLElement): unknown { const d = des
 const POLICY = [['polClarify', 'polYou', 'polIfSure', 'polAssume'], ['polProposals', 'polYouJudge', 'polJudge', 'polJudge'], ['polPlan', 'polYou', 'polAuto', 'polAuto'], ['polEdit', 'polEachEdit', 'polAutoDiff', 'polAutoDiff'], ['polTests', 'polApprove', 'polAuto', 'polAuto'], ['polCommands', 'polApprove', 'polApprove', 'polAuto'], ['polFix', 'polApprove', 'polAutoMax', 'polAutoMax'], ['polCommit', 'polApprove', 'polApprove', 'polAuto'], ['polPush', 'polApprove', 'polApprove', 'polAlways']] as const;
 /* as Definições (ui/settings-view.ts): a categoria aberta sobrevive a um redesenho (ligar um fornecedor, mudar o tema) */
 let settingsOpen: SettingsCat = 'general';
+/* os fornecedores abertos em «Modelos»: também sobrevivem a um redesenho (gravar uma chave redesenha a página) */
+const provOpen = new Set<string>();
 const SWATCH: Record<string, string> = { 'Grafite laranja': 'grafite', 'Slate índigo': 'slate', 'Papel claro': 'papel' };
 export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
   const PROV = bridge.providers();
@@ -343,7 +345,7 @@ export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
     cat: settingsOpen, desktop: bridge.isDesktop(),
     locales: services.i18n!.LOCALES.map((l) => ({ id: l[0], label: l[1], on: currentLocale() === l[0] })),
     themes: Object.keys(bridge.themes()).map((n) => ({ id: n, label: THEME_LABEL[n] ? tcm(THEME_LABEL[n]) : n, swatch: SWATCH[n] ?? '', on: n === bridge.monolith.theme })),
-    providers: Object.entries(PROV).map(([id, p]) => ({ id, name: p.name, vendor: p.vendor ?? '', model: p.model, ep: p.ep, on: !!p.on, local: !!p.local, col: p.col, state: bridge.provState(id), ready: id === 'claude' && !!bridge.sample() })),
+    providers: Object.entries(PROV).map(([id, p]) => ({ id, name: p.name, vendor: p.vendor ?? '', model: p.model, ep: p.ep, on: !!p.on, local: !!p.local, col: p.col, state: bridge.provState(id), ready: id === 'claude' && !!bridge.sample(), open: provOpen.has(id) })),
     modes: Object.entries(MODES).map(([id, m]) => ({ id, label: m.l, desc: m.d, on: id === bridge.monolith.mode })),
     policy: POLICY.map((r) => r.map((k) => ts(k))),
     roles: Object.keys(ROUTE).map((r) => ({ id: r, label: ROLE[r], desc: roleDesc(r), col: PROV[bridge.provFor(r)].col, provider: ROUTE[r] })),
@@ -479,7 +481,15 @@ const ACTIONS: ActionTable = {
   /* change — espelha os antigos onchange */
   "set-prov-model": {
     on: "change",
-    run: (e) => { bridge.providers()[e.on].model = e.value; bridge.save(); agentStore.providerChanged(e.on); },
+    run: (e) => { bridge.providers()[e.on].model = e.value; const m = e.el.closest('.set-prov')?.querySelector('.set-model'); if (m) m.textContent = e.value; bridge.save(); agentStore.providerChanged(e.on); },
+  },
+  "set-prov-open": {
+    on: "click",
+    run: (e) => {
+      const open = !provOpen.has(e.on);
+      if (open) provOpen.add(e.on); else provOpen.delete(e.on);
+      showProvider(e.el.closest<HTMLElement>(".set-prov")!, open);
+    },
   },
   "set-prov-ep": { on: "change", run: (e) => { (e.el as HTMLInputElement).value = setEndpoint(e.on, e.value); } },
   "set-route": {

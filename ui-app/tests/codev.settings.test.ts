@@ -38,6 +38,25 @@ describe("Definições", () => {
     expect(shown()).toEqual(["models"]);
     sw().click();
   });
+  it("cada fornecedor é uma linha que se abre, e fica aberta depois de um redesenho", () => {
+    C.openSettings("models");
+    const card = (): HTMLElement => host().querySelector<HTMLElement>('[data-action="set-prov-open"][data-on="claude"]')!.closest<HTMLElement>(".set-prov")!;
+    const body = (): HTMLElement => card().querySelector<HTMLElement>(".set-body")!;
+    expect(body().hidden).toBe(true);
+    card().querySelector<HTMLElement>(".set-open")!.click();
+    expect(body().hidden).toBe(false);
+    C.openSettings("models");
+    expect(body().hidden).toBe(false);
+    expect(card().querySelector(".set-open")!.getAttribute("aria-expanded")).toBe("true");
+    const model = card().querySelector<HTMLInputElement>('[data-action="set-prov-model"]')!, was = model.value;
+    model.value = "outro-modelo";
+    model.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(card().querySelector(".set-model")!.textContent).toBe("outro-modelo");
+    model.value = was;
+    model.dispatchEvent(new Event("change", { bubbles: true }));
+    card().querySelector<HTMLElement>(".set-open")!.click();
+    expect(body().hidden).toBe(true);
+  });
   it("mudar o modo marca o novo e fica no Co-Dev", () => {
     C.openSettings("codev");
     const mode = (id: string): HTMLElement => host().querySelector<HTMLElement>(`.set-mode[data-on="${id}"]`)!;
