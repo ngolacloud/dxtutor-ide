@@ -3347,13 +3347,14 @@ Mostra as 10 linguagens oficiais e, numa secção à parte, os frameworks e as f
 
 - Um framework ou ferramenta instala-se como uma linguagem: em «Course plugins», escreve o id (`django`) para o plugin oficial, ou `owner/repo` para outro.
 - No primeiro passo, «About» mostra a documentação oficial e o que instalar para praticar.
+- A escolha fecha-se no botão do canto, com Esc ou com um clique fora da caixa; volta a abrir-se em «Choose what to learn».
 
 **Limites**
 
 - No browser não há cursos: os cartões ficam desactivados, «In the desktop app».
 - Instalar precisa de rede (o GitHub); depois, o curso prepara-se uma vez (ver «Preparar um curso»).
 
-<sub>Cobre: `lt-pick`, `lt-onboard`, `lt-install`, `lt-get`, `lt-remove`</sub>
+<sub>Cobre: `lt-pick`, `lt-onboard`, `lt-install`, `lt-get`, `lt-remove`, `learn:close`</sub>
 
 ### Passo de projecto: vários ficheiros
 

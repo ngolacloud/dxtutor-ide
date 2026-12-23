@@ -129,22 +129,27 @@ const ltSeq=()=>ltUnits().flatMap((u:Unit)=>u.steps);
 const ltProg=(id:string):Progress=>({done:ltDone(id),assisted:!!LTS.assisted[dk(id)],redo:!!LTS.redo[dk(id)]});
 const ltPts=()=>ltSeq().reduce((a:number,s:Step)=>a+pointsOf(ltProg(s.id),s.points),0);
 function stars(d:number,kind?:string){if(kind==='concept'||!d)return'';const n=d<=3?1:d<=7?2:d<=12?3:d<=18?4:5;return `<span class="lt-stars" title="${tt("difficulty", {n})}">${'★'.repeat(n)}<i>${'★'.repeat(5-n)}</i></span>`;}
-function ltOnboard(step?:number){hydrateLT();let o=$('#onb');if(!o){document.body.insertAdjacentHTML('beforeend','<div id="onb"></div>');o=$('#onb')!;o.onclick=e=>{if(e.target===o&&LTS.lang)o!.classList.remove('show');};}
+const onbHead=():string=>`<div class="onb-brand">${svg('sparkle')} Learning Track<button class="ib onb-x" title="${tt("close")}" aria-label="${tt("close")}" data-action="learn:close">${svg('close')}</button></div>`;
+const onbClose=():void=>{$('#onb')?.classList.remove('show');};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#onb')?.classList.contains('show')){e.preventDefault();onbClose();}});
+function ltOnboard(step?:number){hydrateLT();let o=$('#onb');if(!o){document.body.insertAdjacentHTML('beforeend','<div id="onb"></div>');o=$('#onb')!;o.onclick=e=>{if(e.target===o)onbClose();};}
+  /* redesenhar no mesmo passo (um curso a instalar, no fundo da lista) não volta ao topo */
+  const at=o.classList.contains('show')&&ONB_STEP===(step===2?2:1)?o.querySelector('.onb-box')?.scrollTop||0:0;
   ONB_STEP=step===2?2:1;
   if(step===1||!step){ONB={lang:LTS.lang,levels:LTS.levels.slice()};if(CATALOG==='idle')refreshCatalog();
     const canInstall=tauriCourseGateway.available();
     const cards=languageCards(COURSES,PLUGINS,canInstall).map(cd=>onbCard(cd.language.id,cd.language.icon,cd.language.name,cd)).join('');
     /* Frameworks e ferramentas: categoria à parte, com o mesmo cartão das linguagens. */
     const fw=subjectCards(COURSES,PLUGINS,canInstall).map(cd=>onbCard(cd.subject.id,cd.subject.icon,cd.subject.name,cd)).join('');
-    o.innerHTML=`<div class="onb-box"><div class="onb-brand">${svg('sparkle')} Delonix Tutor</div><h2>${txt("whatDoYouWant")}</h2><p>${txt("pickALanguageAnd")}</p><div class="onb-langs">${cards}</div><h3 class="onb-sec">${tt("frameworksAndTools")}</h3><p class="onb-hint onb-sec-hint">${tt("frameworksHint")}</p><div class="onb-langs onb-fw">${fw}</div>${ltPluginPanel()}</div>`;}
-  else o.innerHTML=`<div class="onb-box"><div class="onb-brand">${svg('sparkle')} Delonix Tutor</div><h2>${txt("whatSYourLevel")}</h2><p>${txt("pickOneOrMore")}</p>${LT_LEVELS.map(l=>`<button class="onb-lvl${ONB.levels.includes(l)?' on':''}" data-action="learn:level" data-on="${esc(l)}"><span><b>${txt(`level_${l}`)}</b><small>${txt(`levelD_${l}`)}</small></span><i>${ONB.levels.includes(l)?'✓':''}</i></button>`).join('')}<div class="onb-foot"><button class="lnk" data-action="learn:back">${txt("back")}</button><button class="mini pri" ${ONB.levels.length?'':'disabled'} data-action="learn:start">${txt("start")}</button></div></div>`;
-  o.classList.add('show');}
+    o.innerHTML=`<div class="onb-box">${onbHead()}<h2>${txt("whatDoYouWant")}</h2><p>${txt("pickALanguageAnd")}${canInstall?` ${tt("officialSource")}`:''}</p><div class="onb-langs">${cards}</div><h3 class="onb-sec">${tt("frameworksAndTools")}</h3><p class="onb-hint onb-sec-hint">${tt("frameworksHint")}</p><div class="onb-langs onb-fw">${fw}</div>${ltPluginPanel()}</div>`;}
+  else o.innerHTML=`<div class="onb-box">${onbHead()}<h2>${txt("whatSYourLevel")}</h2><p>${txt("pickOneOrMore")}</p>${LT_LEVELS.map(l=>`<button class="onb-lvl${ONB.levels.includes(l)?' on':''}" data-action="learn:level" data-on="${esc(l)}"><span><b>${txt(`level_${l}`)}</b><small>${txt(`levelD_${l}`)}</small></span><i>${ONB.levels.includes(l)?'✓':''}</i></button>`).join('')}<div class="onb-foot"><button class="lnk" data-action="learn:back">${txt("back")}</button><button class="mini pri" ${ONB.levels.length?'':'disabled'} data-action="learn:start">${txt("start")}</button></div></div>`;
+  o.classList.add('show');if(at)o.querySelector('.onb-box')!.scrollTop=at;}
 /** Um cartão do selector: com curso, escolhe-o; um oficial por instalar instala-o do seu repositório (desktop); no
  *  browser, diz que os cursos se instalam na app (ADR-0008: nenhum vem com ela, e o browser não avalia). */
 function onbCard(id:string,icon:string,name:string,cd:{state:CardState;summary:string;community:boolean}):string{
   const head=`<span class="g">${icon}</span><b>${esc(name)}</b>`;
-  if(cd.state==='available')return `<button class="onb-lang" data-action="lt-pick" data-on="${esc(id)}">${head}<small class="notr">${esc(cd.summary.slice(0,58))}${cd.summary.length>58?'…':''}</small><span class="tag live">${cd.community?tt("community"):txt("available")}</span></button>`;
-  if(cd.state==='install'){const busy=LT_PLUG.busy;return `<button class="onb-lang get" data-action="lt-get" data-on="${esc(id)}" ${busy?'disabled':''}>${head}<small>${tt("installHint")}</small><span class="tag">${busy&&LT_PLUG.id===id?tt("installing"):tt("install")}</span></button>`;}
+  if(cd.state==='available')return `<button class="onb-lang" data-action="lt-pick" data-on="${esc(id)}">${head}<small class="notr" title="${esc(cd.summary)}">${esc(cd.summary)}</small><span class="tag live">${cd.community?tt("community"):txt("available")}</span></button>`;
+  if(cd.state==='install'){const busy=LT_PLUG.busy;return `<button class="onb-lang get" data-action="lt-get" data-on="${esc(id)}" ${busy?'disabled':''}>${head}<span class="tag">${busy&&LT_PLUG.id===id?tt("installing"):tt("install")}</span></button>`;}
   return `<button class="onb-lang soon" disabled>${head}<span class="tag">${tt("desktopOnly")}</span></button>`;
 }
 /* ───── plugins de curso: carregar, instalar, remover (casos de uso em learn/application) ───── */
@@ -486,6 +491,7 @@ VIEW.lt = renderLtView;
    despachante partilhado, que faz o mesmo no acto. */
 registerActions({
   "learn:level": { click: (c) => { const o = ONB.levels; if (o.includes(c.on)) o.splice(o.indexOf(c.on), 1); else o.push(c.on); ltOnboard(2); } },
+  "learn:close": { click: onbClose },
   "learn:back": { click: () => void ltOnboard(1) },
   "learn:start": { click: () => void ltStart() },
   "learn:hood": { click: () => { LT_HOOD = !LT_HOOD; ltRes(); } },

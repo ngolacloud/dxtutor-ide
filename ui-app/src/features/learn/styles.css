@@ -10,13 +10,16 @@
   /* onboarding */
   #onb{position:fixed;inset:0;z-index:450;background:rgba(0,0,0,.72);display:none;place-items:center;padding:16px}
   #onb.show{display:grid}
-  .onb-box{width:min(680px,100%);max-height:100%;overflow:auto;background:var(--bg-elevated);border:1px solid var(--border-strong);border-radius:var(--r-pop);box-shadow:var(--sh-pop);padding:34px 36px}
-  .onb-brand{display:flex;align-items:center;gap:8px;color:var(--fg-dim);font-size:var(--fs-lg);margin-bottom:26px}.onb-brand svg{color:var(--accent-hover)}
-  .onb-box h2{font-size:24px;font-weight:600;margin-bottom:8px}.onb-box>p{color:var(--fg-dim);font-size:var(--fs-base);line-height:1.55;margin-bottom:22px}
-  .onb-langs{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
-  .onb-lang{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;border:1px solid var(--border);border-radius:var(--r-card);padding:16px 12px;background:var(--bg-editor)}
-  .onb-lang:hover:not(.soon){border-color:var(--accent)}.onb-lang.soon{opacity:.55;cursor:default}
-  .onb-lang .g{font-size:30px;line-height:1.2}.onb-lang b{font-size:var(--fs-lg)}.onb-lang small{color:var(--fg-muted);font-size:var(--fs-sm);line-height:1.4}
+  .onb-box{width:min(680px,100%);max-height:100%;overflow:auto;background:var(--bg-elevated);border:1px solid var(--border-strong);border-radius:var(--r-pop);box-shadow:var(--sh-pop);padding:20px 28px 28px}
+  .onb-brand{display:flex;align-items:center;gap:8px;color:var(--fg-dim);font-size:var(--fs-base);margin-bottom:18px}.onb-brand .onb-x{margin-left:auto}.onb-brand>svg{color:var(--accent-hover)}
+  .onb-box h2{font-size:var(--fs-2xl);font-weight:600;margin-bottom:6px}.onb-box>p{color:var(--fg-dim);font-size:var(--fs-base);line-height:1.55;margin-bottom:18px}
+  /* uma linha por curso: ícone, nome, o que fazer. O curso instalado leva também o resumo */
+  .onb-langs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+  .onb-lang{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:2px 10px;text-align:left;min-height:42px;border:1px solid var(--border);border-radius:var(--r-card);padding:8px 12px;background:var(--bg-editor)}
+  .onb-lang:hover:not(.soon):not(:disabled){background:var(--bg-hover);border-color:var(--border-strong)}.onb-lang.soon,.onb-lang:disabled{opacity:.6;cursor:default}
+  .onb-lang .g{font-size:var(--fs-2xl);line-height:1;text-align:center}.onb-lang b{font-size:var(--fs-base);font-weight:500}
+  .onb-lang small{grid-column:2/-1;grid-row:2;color:var(--fg-muted);font-size:var(--fs-md);line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .onb-lang .tag{border:0;padding:0;font-family:var(--font-ui);font-size:var(--fs-md)}.onb-lang.get .tag{color:var(--fg-muted)}.onb-lang.get:hover .tag{color:var(--accent-hover)}
   .onb-lvl{display:flex;align-items:center;width:100%;text-align:left;border:1px solid var(--border);border-radius:var(--r-card);padding:14px 16px;margin-bottom:10px;background:var(--bg-editor)}
   .onb-lvl:hover,.onb-lvl.on{border-color:var(--accent)}.onb-lvl.on{background:var(--accent-soft)}
   .onb-lvl span{flex:1}.onb-lvl b{display:block;font-size:var(--fs-lg);margin-bottom:3px}.onb-lvl small{color:var(--fg-dim);font-size:var(--fs-md)}
