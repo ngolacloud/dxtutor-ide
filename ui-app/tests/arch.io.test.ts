@@ -5,7 +5,8 @@ import { describe, test, expect, beforeEach, afterEach } from "vitest";
 import { addComponent, connect, emptyDesign, fromArchitecture } from "../src/features/arch/domain/design";
 import { defaultExportName, designFile, isSafeRel, mermaidBlocks, readDesignFile } from "../src/features/arch/domain/files";
 import { layout } from "../src/features/arch/domain/geometry";
-import { makeArchStudio, NEEDS_DESKTOP } from "../src/features/arch/application/studio";
+import { makeArchStudio } from "../src/features/arch/application/studio";
+import { ARCH_ENGINE_MESSAGES } from "../src/features/arch/application/messages";
 import type { ArchGateway } from "../src/features/arch/application/ports";
 import type { Design } from "../src/features/arch/domain/types";
 import { makeRenderer, standaloneSvg } from "../src/features/arch/ui/export";
@@ -133,7 +134,7 @@ describe("caso de uso: exportar", () => {
     expect(await t.st.exportAs("svg")).toBe("docker-vs-kubernetes.svg");
     expect(t.files.downloads[0]).toMatchObject({ name: "docker-vs-kubernetes.svg", mime: "image/svg+xml" });
     expect(await t.st.exportAs("mermaid")).toBeNull();
-    expect(t.st.state().ioError).toBe(NEEDS_DESKTOP);
+    expect(t.st.state().ioError).toBe(ARCH_ENGINE_MESSAGES.en.needsDesktop);
   });
 
   test("um desenho vazio não se exporta", async () => {
@@ -190,7 +191,7 @@ describe("caso de uso: importar", () => {
     expect(bad.st.state().ioError).toMatch(/not a flowchart/);
     const browser = studio({ desktop: false });
     expect(await browser.st.importMermaid("graph TB")).toBe(false);
-    expect(browser.st.state().ioError).toBe(NEEDS_DESKTOP);
+    expect(browser.st.state().ioError).toBe(ARCH_ENGINE_MESSAGES.en.needsDesktop);
   });
 
   test("abrir do projecto: .arch.json com posições; um Markdown com vários diagramas deixa escolher", async () => {
