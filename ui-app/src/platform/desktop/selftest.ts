@@ -1150,6 +1150,43 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         closeTab("project");
       }
     });
+    // ADR-0018 G5b: alone, the card chosen in the dialog is the estimate the real Project records, and a finished issue of
+    // the same component shows as a reference (two real instances voting: scripts/pairtest.sh)
+    await step("projectPoker", async () => {
+      const pc = projectClient(), root = R.root as string;
+      const { projectService, openProject } = await import("../../features/project");
+      type I = { key: string; title: string; points: number | null };
+      const op = async (o: Record<string, unknown>) => (await pc.apply(root, o)) as { issues: I[] };
+      const wait = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); return f(); };
+      const make = async (title: string, more: Record<string, unknown> = {}) => (await op({ op: "create_issue", title, reason: "selftest", ...more })).issues.find((i) => i.title === title)!.key;
+      const old = await make("selftest poker finished", { points: 3 }), key = await make("selftest poker");
+      const q = <T extends HTMLElement>(s: string) => document.querySelector<T>(s);
+      try {
+        for (const k of [old, key]) await op({ op: "update_issue", key: k, component: "selftest-poker" });
+        for (const to of ["progress", "review", "accept", "done"]) await op({ op: "move", key: old, to, reason: "selftest" });
+        openProject("board");
+        await projectService.open();
+        projectService.select(key);
+        const button = await wait(() => !!q('.pj-issue [data-action="pj-poker"]'));
+        q('.pj-issue [data-action="pj-poker"]')?.click();
+        const dialog = await wait(() => !!q("#pj-poker.show .pj-pk"));
+        const like = [...document.querySelectorAll("#pj-poker .pj-pk-like .pj-key")].map((x) => x.textContent);
+        const saveOff = q<HTMLButtonElement>('#pj-poker [data-action="pj-poker-save"]')?.disabled ?? null;
+        q('#pj-poker [data-action="pj-poker-card"][data-on="8"]')?.click();
+        q('#pj-poker [data-action="pj-poker-save"]')?.click();
+        const closed = await wait(() => !q("#pj-poker.show"));
+        const points = ((await pc.load(root)) as { issues: I[] }).issues.find((i) => i.key === key)?.points ?? null;
+        const out = { button, dialog, like, saveOff, closed, points };
+        if (!button || !dialog || !like.includes(old) || saveOff !== true || !closed || points !== 8) throw new Error("projectPoker: " + JSON.stringify(out));
+        return out;
+      } finally {
+        q('#pj-poker [data-action="pj-poker-close"]')?.click();
+        for (const k of [key, old]) await op({ op: "delete_issue", key: k });
+        projectService.select(null);
+        await projectService.open();
+        closeTab("project");
+      }
+    });
     // An issue that enters Testing has its tests run by the real command, and goes back without a green run: red, none at
     // all, and green — through the Project's own move.
     await step("projectTesting", async () => {
