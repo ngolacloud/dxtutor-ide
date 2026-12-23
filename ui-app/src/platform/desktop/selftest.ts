@@ -415,11 +415,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      língua guardada. Só abre e fecha o separador; não aplica nada. */
   await step("featureTexts", () => {
     const loc = currentLocale(), M = { ...TEAM_MESSAGES[loc], ...TEAM_NEW_MESSAGES[loc] };
-    let text = "";
-    try { openTeam(); text = document.querySelector(".page")?.textContent ?? ""; } finally { closeTab("team"); }
-    const want = [M.teamOfAssistants, M.tpl_pair, M.tplD_critical, M.right_code, M.youDecide, M.harnessIntro, M.explainFirst, M.task_db, M.cap_reason, M.agent_arq, M.agentD_db];
+    let text = "", letters: string;
+    try { openTeam(); text = document.querySelector(".page")?.textContent ?? ""; letters = [...document.querySelectorAll(".tm-agents .av")].map((x) => x.textContent).join(""); } finally { closeTab("team"); }
+    const want = [M.teamOfAssistants, M.tpl_pair, M.tplD_critical, M.right_code, M.youDecide, M.harnessIntro, M.explainFirst, M.task_db, M.cap_reason, M.agent_arq, M.agentD_db, M.agentD_be, M.agentD_ops];
     const missing = want.filter((x) => !text.includes(x));
-    if (missing.length) throw new Error("feature texts: " + JSON.stringify({ loc, missing }));
+    if (missing.length || letters !== (loc === "en" ? "CABDFQPT" : "CABBFQPT")) throw new Error("feature texts: " + JSON.stringify({ loc, missing, letters }));
     /* C2g2: o separador «Co-Dev run» (as secções aparecem sempre; o conteúdo depende da conversa) */
     const R2 = { ...CODEV_RUN_MESSAGES[loc], ...CODEV_RUN_NEW_MESSAGES[loc] };
     let run = "";
@@ -456,7 +456,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       rolesText = document.querySelector(".page.set")?.textContent ?? "";
     } finally { closeTab("settings"); }
     if (labels.join() !== roles.join() || !roles.every((r) => rolesText.includes(r))) throw new Error("role texts: " + JSON.stringify({ loc, labels }));
-    return { locale: loc, checked: want.length + wantRun.length + wantArch.length + frame.length + 1 + (file ? 2 : 0) + roles.length, roles: labels };
+    return { locale: loc, checked: want.length + wantRun.length + wantArch.length + frame.length + 1 + (file ? 2 : 0) + roles.length, roles: labels, letters };
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,
