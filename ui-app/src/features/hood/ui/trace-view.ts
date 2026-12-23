@@ -20,9 +20,9 @@ function threadsCard(t: T, tr: Trace, st: TraceStep | undefined): string {
     const now = st ? spanAt(l, st.tUs) : null;
     const blocks = l.spans.map((s) => {
       const k = spanState(s), what = [t("laneLine", { n: s.line }), fmtMs((s.toUs - s.fromUs) / 1000), t(`lane_${k}`), s.count > 1 ? t("laneMany", { n: s.count }) : ""].filter(Boolean).join(" · ");
-      return `<button class="tr-span ${k}" style="left:${pct(s.fromUs)}%;width:${pct(s.toUs - s.fromUs)}%" data-action="tr-step" data-on="${s.step}" title="${esc(what)}" aria-label="${esc(what)}"></button>`;
+      return `<button class="tr-span ${k}" data-sty-l="${pct(s.fromUs)}%" data-sty-w="${pct(s.toUs - s.fromUs)}%" data-action="tr-step" data-on="${s.step}" title="${esc(what)}" aria-label="${esc(what)}"></button>`;
     }).join("");
-    return `<span class="tr-name notr${st && l.id === st.thread ? " on" : ""}">${esc(l.name)}</span><span class="tr-at">${now ? esc(t("laneLine", { n: now.line })) : ""}</span><div class="tr-lane">${blocks}${st ? `<i class="tr-now" style="left:${pct(Math.min(st.tUs, end))}%"></i>` : ""}</div>`;
+    return `<span class="tr-name notr${st && l.id === st.thread ? " on" : ""}">${esc(l.name)}</span><span class="tr-at">${now ? esc(t("laneLine", { n: now.line })) : ""}</span><div class="tr-lane">${blocks}${st ? `<i class="tr-now" data-sty-l="${pct(Math.min(st.tUs, end))}%"></i>` : ""}</div>`;
   }).join("");
   const legend = (["run", "idle", "stuck", "unknown"] as const).filter((k) => seen.has(k)).map((k) => `<span><i class="tr-key ${k}"></i>${t(`lane_${k}`)}</span>`).join("");
   return `<div class="hd-card tr-threads"><div class="hd-ct">${t("threads")}<span class="hd-sp"></span><span class="notr">${fmtMs(end / 1000)}</span></div><div class="tr-lanes">${lanes}</div><div class="hd-meta tr-legend">${legend}</div><div class="hd-meta">${t("threadsNote")}</div></div>`;

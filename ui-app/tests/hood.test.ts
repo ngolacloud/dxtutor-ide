@@ -5,6 +5,7 @@ import { makeHood } from "../src/features/hood/application/hood-service";
 import type { HoodPort } from "../src/features/hood/application/ports";
 import type { HeapObject, Trace, TraceStep } from "../src/features/hood/domain/types";
 import { renderHood } from "../src/features/hood/ui/hood-view";
+import { applyDrawnStyles } from "../src/app/drawn-styles";
 import { renderTrace } from "../src/features/hood/ui/trace-view";
 
 /* A8 (docs/v2/UI-AUDIT.md item 7): o «Under the hood» real (código máquina por linha, bytecode Python,
@@ -175,6 +176,7 @@ describe("as threads", () => {
     const state = { path: "/R/a.py", lang: "python" as const, text: "a\nb", trace, i: 3, loading: false, playing: false, error: "" };
     const host = document.createElement("div");
     host.innerHTML = renderTrace(t as never, state, true);
+    applyDrawnStyles(host);
     expect([...host.querySelectorAll(".tr-name")].map((n) => n.textContent)).toEqual(["MainThread", "<w>"]);
     expect(host.querySelector(".tr-name.on")?.textContent).toBe("<w>");
     expect([...host.querySelectorAll(".tr-span")].map((b) => [b.className, b.getAttribute("data-on")])).toEqual([["tr-span run", "0"], ["tr-span idle", "2"], ["tr-span unknown", "1"], ["tr-span stuck", "3"]]);

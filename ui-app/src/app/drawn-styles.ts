@@ -9,6 +9,8 @@ const SET: Record<string, (el: HTMLElement, value: string) => void> = {
   "data-sty-fg": (el, v) => { el.style.color = v; },
   /** a largura (as barras) */
   "data-sty-w": (el, v) => { el.style.width = v; },
+  /** a posição a partir da esquerda (as faixas das threads) */
+  "data-sty-l": (el, v) => { el.style.left = v; },
   /** o recuo à esquerda (uma árvore) */
   "data-sty-pl": (el, v) => { el.style.paddingLeft = v; },
   /** a parte da linha (um segmento de uma barra) */
