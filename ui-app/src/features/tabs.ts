@@ -88,11 +88,33 @@ function tabIc(t: Tab): string {
     graph: "scm",
     team: "account",
     studio: "cube",
-    board: "split",
+    board: "kanban",
+    project: "kanban",
+    issue: "tasks",
+    ops: "cloud",
+    platform: "pulse",
+    observe: "pulse",
+    vault: "lock",
+    deploy: "rocket",
+    envs: "container",
+    arch: "layers",
+    hood: "eye",
+    "hood-real": "eye",
+    "exec-trace": "eye",
+    review: "review",
+    creview: "review",
+    extd: "ext",
+    walk: "book",
+    "codebase-deps": "ext",
+    "codebase-map": "book",
+    "codev-run": "sparkle",
+    "codev-new": "sparkle",
+    "codev-wt": "scm",
     xagent: "runcircle",
+    xacp: "runcircle",
     preview: "network",
   };
-  return `<span class="ic acc">${svg(m[t.kind] || "file")}</span>`;
+  return `<span class="ic acc">${svg(m[t.kind] || (t.kind.startsWith("git-") ? "scm" : "file"))}</span>`;
 }
 
 function drawTabs(): void {
@@ -122,7 +144,13 @@ function drawTabs(): void {
     host.appendChild(el);
   });
   tabMarks.after(host);
-  const a = host.querySelector(".active");
+  revealActive();
+  /* outra vez no frame seguinte: o motor de tradução alonga os títulos depois de desenhados («Platform» → «Plataforma»)
+     e o separador activo ficava com o × fora da barra */
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(revealActive);
+}
+function revealActive(): void {
+  const a = document.querySelector("#tabs .active");
   if (a && a.scrollIntoView) a.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 

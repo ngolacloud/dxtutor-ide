@@ -1,6 +1,6 @@
 /* feature ops — A9 (docs/v2/UI-AUDIT.md item 10): o separador Ops (features/ops/ui/ops-view.ts). Prefixo ops- próprio (o .op e o .op-l/.op-t já são do Output e do editor). */
 .ops{height:100%;overflow:auto;padding:24px max(24px,calc((100% - 900px)/2)) 40px;box-sizing:border-box;font-family:var(--font-ui);color:var(--fg);font-size:var(--fs-base)}
-.ops-top{display:flex;align-items:flex-start;gap:24px;margin-bottom:8px}.ops-top>div{flex:1;min-width:0}.ops-top b{display:block;margin-bottom:4px;font-size:var(--fs-2xl);font-weight:600;color:var(--fg-bright)}.ops-top .ops-dim{line-height:1.5}.ops-top .btn{flex:none}
+.ops-top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 24px;margin-bottom:8px}.ops-top>div{flex:1 1 320px;min-width:0}.ops-top b{display:block;margin-bottom:4px;font-size:var(--fs-2xl);font-weight:600;color:var(--fg-bright)}.ops-top .ops-dim{line-height:1.5}.ops-top .btn{flex:none}
 .ops-dim{color:var(--fg-muted);font-size:var(--fs-md)}
 .ops-sp{flex:1}
 .ops-ran{font-family:var(--font-mono);font-size:var(--fs-sm);background:var(--bg-panel);border:1px solid var(--seam);border-radius:var(--r-ctl);padding:4px 8px;margin-bottom:8px;color:var(--fg-dim)}

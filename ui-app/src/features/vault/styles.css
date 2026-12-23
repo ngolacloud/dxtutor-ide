@@ -1,13 +1,14 @@
 /* feature vault — r23 F4c: o separador Vault (features/vault/ui/view.ts) e o #st-vault. Prefixo vt- próprio. */
-.vt{height:100%;overflow:auto;padding:14px 20px 28px;box-sizing:border-box;font-family:var(--font-ui);color:var(--fg);font-size:var(--fs-base)}
-.vt-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}.vt-top b{font-size:var(--fs-lg);color:var(--fg-bright)}
+/* a mesma página do Ops e da Plataforma: margem, título e a frase por baixo */
+.vt{height:100%;overflow:auto;padding:24px max(24px,calc((100% - 900px)/2)) 40px;box-sizing:border-box;font-family:var(--font-ui);color:var(--fg);font-size:var(--fs-base)}
+.vt-top{margin-bottom:16px}.vt-top b{display:block;margin-bottom:4px;font-size:var(--fs-2xl);font-weight:600;color:var(--fg-bright)}.vt-top .vt-dim{line-height:1.5}
 .vt-dim{color:var(--fg-muted);font-size:var(--fs-md)}.vt-ok{color:var(--green)}.vt-bad{color:var(--red)}
 .vt-sp{flex:1}
-.vt-sec{border:1px solid var(--seam);border-radius:var(--r-card);padding:8px 12px;margin-bottom:12px;background:var(--bg-panel)}
+.vt-sec{border:1px solid var(--seam);border-radius:var(--r-card);padding:14px 16px;margin-bottom:14px;background:var(--bg-panel)}
 .vt-sec h3{margin:2px 0 8px;font-size:var(--fs-md);color:var(--fg-muted)}
-.vt-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
-.vt-f{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-sm);color:var(--fg-muted)}.vt-f .inp{margin:0;font-family:var(--font-mono);font-size:var(--fs-md)}
-.vt-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}.vt-bar .vt-f{min-width:140px}
+.vt-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px 16px}
+.vt-f{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:var(--fs-sm);color:var(--fg-muted)}.vt-f .inp{width:100%;margin:0;font-family:var(--font-mono);font-size:var(--fs-md)}
+.vt-bar{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin:6px 0}.vt-bar .vt-f{min-width:140px}
 .vt .btn{display:inline-block;width:auto;margin:0;padding:4px 10px;font-size:var(--fs-md)}
 .vt-card{margin-top:8px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--bg)}
 .vt-path{flex:1;min-width:200px;margin:0;font-family:var(--font-mono);font-size:var(--fs-md)}

@@ -1,5 +1,5 @@
 // U4b (ADR-0004): separadores do editor em features/tabs.ts, com a lista TB com dono.
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { bootApp, tabs as tabsApi } from "./harness";
 
 let w: Window & Record<string, any>;
@@ -92,4 +92,28 @@ it("fechar um separador emite editor:tab-closed com a chave do ficheiro (o didCl
     { id: a, path: a },
     { id: "welcome", path: null },
   ]);
+});
+
+it("cada ferramenta tem o seu ícone no separador; o de ficheiro fica para os ficheiros (2026-12-23)", async () => {
+  const { VIEW } = await import("../src/app/store/registry");
+  const icon = (kind: string): string => TM.tabIc({ id: kind, title: kind, kind });
+  const generic = icon("um-tipo-que-nao-existe");
+  const without = Object.keys(VIEW).filter((k) => k !== "file" && icon(k) === generic);
+  expect(without).toEqual([]);
+});
+
+it("o separador activo volta a ser posto à vista depois de os títulos serem traduzidos (2026-12-23)", async () => {
+  const seen = vi.fn();
+  const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
+  const before = proto.scrollIntoView;
+  proto.scrollIntoView = seen;
+  try {
+    TM.openTab({ id: "welcome", title: "Welcome", kind: "welcome" });
+    const now = seen.mock.calls.length;
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(now).toBeGreaterThan(0);
+    expect(seen.mock.calls.length).toBeGreaterThan(now);
+  } finally {
+    proto.scrollIntoView = before;
+  }
 });
