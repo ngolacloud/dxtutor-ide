@@ -13,7 +13,6 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 | 4 | P4b2 → P4b4 | [0014](ADR-0014-project-backlog-colaboracao.md) | O quadro Tasks escreve no Project, as issues antigas passam para lá e sai o `tasks.sqlite3` (a leitura é a P4b1) | `grep -n board_load src-tauri/src/lib.rs` responde |
 | 6 | B5b | 0012 | Partir o `board.rs` (2369), depois da P4b, que lhe tira código | idem |
 | 8 | P7b | 0014 | `agentStory`, com a P4b (o quadro antigo é quem o chama) | a linha do ADR |
-| 10 | G9b | [0018](ADR-0018-lacunas-da-ui.md) | O bytecode da JVM no visualizador (precisa de um JDK na máquina) | a linha do ADR |
 
 ## 2. À espera de uma decisão do dono
 
@@ -29,9 +28,7 @@ Uma pergunta de cada vez, com a recomendação primeiro. Nada disto se começa s
 | Por que ordem se convertem os cursos que faltam em lições? | [0019](ADR-0019-cursos-em-licoes.md) | C#, Kotlin, C++, SQL, Swift; depois Django e Docker |
 | O agente da conta pode usar as acções do `ide` que mudam algo e o `backlog_propose`, pela aprovação da janela? | as fatias depois da A2d ([0010](ADR-0010-ia-pela-conta-da-pessoa.md), «Paridade com o agente v2») | Só leitura até a A6.5 mostrar que o agente usa o `ide`; depois o `backlog_propose` primeiro |
 | Os termos da Anthropic, da Google e da OpenAI permitem o motor «a tua conta» numa versão publicada? | A0 ([0010](ADR-0010-ia-pela-conta-da-pessoa.md)) | Ler as três páginas; até lá fica atrás do interruptor experimental |
-| Como votam várias pessoas no planning poker? | G5b (0018) | Pelo PairCode: cada um vota na sua máquina e os votos mostram-se juntos |
 | O rascunho da versão v0.8.0 publica-se ou é substituído? | a próxima versão | Substituir por uma versão nova a partir da main: o rascunho é de 2026-12-16 |
-| No planning poker, como votam várias pessoas? | G5b ([0018](ADR-0018-lacunas-da-ui.md)) | Pelo PairCode, com os votos escondidos até todos votarem; sozinho, a pessoa estima e o histórico das issues parecidas ajuda |
 | O TLS passa do `ring` para o `aws-lc`? | nada, por agora | Esperar: o `ring` só está marcado como a descontinuar |
 
 ## 3. Provas ao vivo que só o dono corre

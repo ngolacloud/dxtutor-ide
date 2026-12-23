@@ -1,12 +1,12 @@
 /* ═══════════ feature `hood` — ui: «Under the hood (real)» (A8, docs/v2/UI-AUDIT.md item 7) ═══════════
    The source with each line's heat (its share of the machine code or bytecode); for the selected line,
-   the instructions (Rust, debug or release) or the bytecode per function (Python); the compiler's stages
+   the instructions (Rust, debug or release) or the bytecode per function (Python) or method (Java); the compiler's stages
    (LLVM IR, assembly, MIR, disassembly — from `compile_pipeline`); a measured run with the memory curve;
    and the growth with N with the complexity class it fits. Texts from the catalog (t), the rest escaped.
    Actions: data-action="hd-…" + data-on. No window. */
 
 import { esc } from "../../../core";
-import { fmtMs, heatByLine, sparkPoints, treeAt } from "../domain/rules";
+import { fmtMs, heatByLine, isTraced, sparkPoints, treeAt } from "../domain/rules";
 import type { HoodState, Stage } from "../application/hood-service";
 import type { HoodKey } from "./messages";
 
@@ -38,7 +38,7 @@ function machinePanel(t: T, h: HoodState, canAsk: boolean): string {
   const b = h.bytecode;
   if (!b) return "";
   if (!b.ok) return `<pre class="hd-err notr">${esc(b.notes)}</pre>`;
-  const head = `<div class="hd-meta">${t("pyVersion", { v: b.version })}</div>`;
+  const head = `<div class="hd-meta">${t(h.lang === "java" ? "javaVersion" : "pyVersion", { v: b.version })}</div>`;
   if (h.selected === null) return head + `<div class="sec-empty">${t("pickLine")}</div>`;
   const ls = b.lines.filter((l) => l.line === h.selected);
   if (!ls.length) return head + `<div class="sec-empty">${t("noCode")}</div>`;
@@ -92,7 +92,7 @@ function growthCard(t: T, h: HoodState, canAsk: boolean): string {
 
 export function renderHood(t: T, h: HoodState | null, canAsk: boolean): string {
   if (!h) return `<div class="hd"><div class="sec-empty">${t("needFile")}</div></div>`;
-  const stages: Stage[] = h.lang === "rust" ? ["machine", "syntax", "llvm", "asm", "mir", "disasm"] : ["machine", "syntax"];
+  const stages: Stage[] = h.lang === "rust" ? ["machine", "syntax", "llvm", "asm", "mir", "disasm"] : isTraced(h.lang) ? ["machine", "syntax"] : ["machine"];
   const tabs = stages.map((s) => `<button class="hd-tab${h.stage === s ? " on" : ""}" data-action="hd-stage" data-on="${s}">${s === "machine" ? (h.lang === "rust" ? t("machine") : t("bytecode")) : t(s)}</button>`).join("");
   const prof = h.lang === "rust" ? `<span class="hd-seg">${btn("hd-profile", t("debug"), "debug", h.release ? "hd-tab" : "hd-tab on")}${btn("hd-profile", t("release"), "release", h.release ? "hd-tab on" : "hd-tab")}</span>` : "";
   return `<div class="hd"><div class="hd-top"><b>${t("title")}</b><span class="hd-chip notr">${esc(h.path.split("/").slice(-2).join("/"))}</span>${prof}<span class="hd-sp"></span></div>

@@ -19,6 +19,9 @@ import type { QuickFilter, Swim, View } from "./domain/board";
 import { parseError, type Method, type State } from "./domain/types";
 import { parseSprintNow, type Span } from "./domain/team";
 import { drawSprint } from "./ui/sprint-status";
+import { makePoker } from "./application/poker";
+import { similar } from "./domain/poker";
+import { drawPoker, pokerText } from "./ui/poker-view";
 import { parseCodevs } from "./domain/plan";
 import { parseChecks } from "./domain/gate";
 import { projectInbox } from "../../app/project-inbox";
@@ -81,6 +84,21 @@ projectService.onChange(() => {
   void refreshSprint();
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) void refreshSprint(); });
+
+/* ADR-0018 G5b: planning poker. The host of a PairCode session opens the vote and saves; the guest votes in the same
+   dialog, without the Project. */
+export const poker = makePoker({
+  session: () => {
+    const v = pairState.view();
+    return v && { me: v.me, peer: v.peer || "PairCode" };
+  },
+  send: (m) => pairState.pokerOut(m),
+  save: (key, points) => projectService.update(key, { points }),
+  changed: (r) => drawPoker(r, r?.role === "host" ? similar(projectService.state().project?.issues ?? [], r.topic.key) : [], () => poker.close()),
+  ended: (k, p) => notify.toast(p === null ? pokerText("ended", { k }) : pokerText("endedPoints", { k, p })),
+  newId: () => crypto.randomUUID(),
+});
+pairState.onPoker((m) => poker.receive(m), () => poker.sessionChanged());
 
 /** Opens (or focuses) the Project tab. */
 export function openProject(sub?: View): void {
@@ -304,6 +322,11 @@ const table: ActionTable = {
   "pj-method": { click: (e) => void projectService.chooseMethod(e.on as Method) },
   "pj-method-apply": { click: () => void projectService.applyMethod() },
   "pj-method-cancel": { click: () => projectService.cancelMethod() },
+  "pj-poker": { click: () => { const i = projectService.state().project?.issues.find((x) => x.key === sel()); if (i) poker.open(i); } },
+  "pj-poker-card": { click: (e) => poker.pick(e.on) },
+  "pj-poker-again": { click: () => poker.again() },
+  "pj-poker-save": { click: () => void poker.save() },
+  "pj-poker-close": { click: () => poker.close() },
   "pj-team-span": { click: (e) => void projectService.loadTeam(e.on as Span) },
   "pj-team-reload": { click: () => void projectService.loadTeam() },
   "pj-sprint-open": { click: () => openProject("board") },

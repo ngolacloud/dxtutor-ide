@@ -26,6 +26,11 @@ describe("the messages the IDE sends are accepted as they are", () => {
     [{ t: "af", d: "AAEC" }],
     [{ t: "bye" }],
     [{ t: "codev", e: { kind: "hunk_chunk", hunk: "c:1", text: "x" } }],
+    [{ t: "poker", k: "open", id: "r1", key: "P-1", title: "Login", description: "", criteria: ["a"] }],
+    [{ t: "poker", k: "voted", id: "r1" }],
+    [{ t: "poker", k: "value", id: "r1", v: "?" }],
+    [{ t: "poker", k: "close", id: "r1", points: 5 }],
+    [{ t: "poker", k: "close", id: "r1" }],
   ])("%j", (m) => {
     expect(p(m)).toEqual(m);
   });
@@ -88,5 +93,16 @@ describe("what is kept is only what the protocol reads", () => {
 
   it("tabs keep only the paths", () => {
     expect(p({ t: "tabs", tabs: ["a", 1, null, "b"] })).toEqual({ t: "tabs", tabs: ["a", "b"] });
+  });
+});
+
+describe("a vote of the planning poker", () => {
+  it.each([
+    [{ k: "voted" }], [{ k: "voted", id: "" }], [{ k: "x", id: "r" }], [{ k: "value", id: "r", v: "<b>" }], [{ k: "value", id: "r", v: 5 }], [{ k: "value", id: "r", v: "100" }],
+    [{ k: "close", id: "r", points: -1 }], [{ k: "close", id: "r", points: 1.5 }],
+    [{ k: "open", id: "r", key: "P-1", title: "t", description: "d" }], [{ k: "open", id: "r", key: "P-1", title: "t", description: "x".repeat(5000), criteria: [] }],
+    [{ k: "open", id: "r", key: "P-1", title: "t", description: "", criteria: [1] }], [{ k: "open", id: "r", key: "P-1", title: "t", description: "", criteria: Array(51).fill("c") }],
+  ])("%j is dropped", (m) => {
+    expect(p({ t: "poker", ...m })).toBeNull();
   });
 });

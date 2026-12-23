@@ -1150,6 +1150,43 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         closeTab("project");
       }
     });
+    // ADR-0018 G5b: alone, the card chosen in the dialog is the estimate the real Project records, and a finished issue of
+    // the same component shows as a reference (two real instances voting: scripts/pairtest.sh)
+    await step("projectPoker", async () => {
+      const pc = projectClient(), root = R.root as string;
+      const { projectService, openProject } = await import("../../features/project");
+      type I = { key: string; title: string; points: number | null };
+      const op = async (o: Record<string, unknown>) => (await pc.apply(root, o)) as { issues: I[] };
+      const wait = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); return f(); };
+      const make = async (title: string, more: Record<string, unknown> = {}) => (await op({ op: "create_issue", title, reason: "selftest", ...more })).issues.find((i) => i.title === title)!.key;
+      const old = await make("selftest poker finished", { points: 3 }), key = await make("selftest poker");
+      const q = <T extends HTMLElement>(s: string) => document.querySelector<T>(s);
+      try {
+        for (const k of [old, key]) await op({ op: "update_issue", key: k, component: "selftest-poker" });
+        for (const to of ["progress", "review", "accept", "done"]) await op({ op: "move", key: old, to, reason: "selftest" });
+        openProject("board");
+        await projectService.open();
+        projectService.select(key);
+        const button = await wait(() => !!q('.pj-issue [data-action="pj-poker"]'));
+        q('.pj-issue [data-action="pj-poker"]')?.click();
+        const dialog = await wait(() => !!q("#pj-poker.show .pj-pk"));
+        const like = [...document.querySelectorAll("#pj-poker .pj-pk-like .pj-key")].map((x) => x.textContent);
+        const saveOff = q<HTMLButtonElement>('#pj-poker [data-action="pj-poker-save"]')?.disabled ?? null;
+        q('#pj-poker [data-action="pj-poker-card"][data-on="8"]')?.click();
+        q('#pj-poker [data-action="pj-poker-save"]')?.click();
+        const closed = await wait(() => !q("#pj-poker.show"));
+        const points = ((await pc.load(root)) as { issues: I[] }).issues.find((i) => i.key === key)?.points ?? null;
+        const out = { button, dialog, like, saveOff, closed, points };
+        if (!button || !dialog || !like.includes(old) || saveOff !== true || !closed || points !== 8) throw new Error("projectPoker: " + JSON.stringify(out));
+        return out;
+      } finally {
+        q('#pj-poker [data-action="pj-poker-close"]')?.click();
+        for (const k of [key, old]) await op({ op: "delete_issue", key: k });
+        projectService.select(null);
+        await projectService.open();
+        closeTab("project");
+      }
+    });
     // An issue that enters Testing has its tests run by the real command, and goes back without a green run: red, none at
     // all, and green — through the Project's own move.
     await step("projectTesting", async () => {
@@ -2559,6 +2596,29 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const bad = await hd.syntax("rust", "fn main( {");
       if (bad.ok || !/line 1/.test(bad.notes)) throw new Error("a syntax error: " + JSON.stringify(bad));
       return { toks, nodes: rs.nodes.length, python: pyOk };
+    });
+    // ADR-0018 G9b: the JVM bytecode of each line, from this machine's JDK; with none, the app says so
+    await step("hoodJava", async () => {
+      const hd = tauriHood();
+      const src = "public class Till {\n    static int total(int a, int b) {\n        return a * b;\n    }\n}\n";
+      const r = await hd.javaBytecode("Till.java", src);
+      if (!r.ok) { if (/No JDK/.test(r.notes)) return { jdk: false, says: r.notes }; throw new Error(r.notes); }
+      const l3 = r.lines.find((l) => l.line === 3);
+      const bad = await hd.javaBytecode("Till.java", "class Till { int x = \"no\"; }");
+      if (l3?.scope !== "Till.total(int, int)" || !l3.ops.some((o) => o.endsWith("imul")) || bad.ok || !bad.notes.includes("Till.java:1")) throw new Error(JSON.stringify({ l3, bad }));
+      const key = ROOT + "hood-java/Till.java";
+      try {
+        writeFile(key, src); flushSave(); await idle();
+        services.tabs!.openPath(key, 1); await idle();
+        await hood.openHood();
+        (document.querySelector('.hd-l[data-on="3"]') as HTMLElement | null)?.click();
+        const shown = document.querySelector(".hd .hd-code")?.textContent ?? "";
+        if (!shown.includes("imul")) throw new Error("the view does not show the bytecode: " + shown.slice(0, 200));
+        return { jdk: r.version, ops: l3.ops, shown: true };
+      } finally {
+        for (const id of ["hood-real", key]) services.tabs!.closeTab(id);
+        delete FS[key]; flushSave(); await idle();
+      }
     });
     await step("hoodReal", async () => {
       const hd = tauriHood();

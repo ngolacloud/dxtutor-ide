@@ -1,14 +1,14 @@
 /* ═══════════ feature `hood` — application: the real «under the hood» and the execution trace (A8) ═══════════
    State and use cases over the backend (ports.ts):
    - «Under the hood (real)» for the file on screen: the machine code each line becomes (Rust, debug
-     or release) or its bytecode (Python), the compiler's stages (LLVM IR, assembly, MIR, disassembly),
+     or release) or its bytecode (Python, Java), the compiler's stages (LLVM IR, assembly, MIR, disassembly),
      a measured run (time, CPU, peak memory, the memory curve) and the measured growth with N.
    - «Execution trace»: the real execution step by step (Python via settrace, Rust by instrumentation),
      with the line, the stack, the locals that changed and the output so far.
    - Co-Dev with what the view shows as context.
    No DOM, no window. A newer request for a view wins over an older answer still on its way. */
 
-import { isProgram, langOf, parseSizes, spanAt, spanState } from "../domain/rules";
+import { isProgram, isTraced, langOf, parseSizes, spanAt, spanState } from "../domain/rules";
 import type { Bytecode, Growth, Lang, LineAsm, Measured, Pipeline, Syntax, Trace, TraceStep } from "../domain/types";
 import type { CodevPort, HoodPort, NotifierPort, SourcePort, TabsPort } from "./ports";
 
@@ -55,7 +55,7 @@ export function makeHood(deps: { hood: HoodPort; source: SourcePort; codev: Code
   const subs = new Set<() => void>();
   const emit = (): void => { subs.forEach((f) => f()); };
 
-  /** The file on screen, if it is a Rust program or a Python file. */
+  /** The file on screen, if it is a Rust program, a Python file or a Java file. */
   function pick(): { path: string; text: string; lang: Lang } | null {
     const c = source.current();
     const lang = c ? langOf(c.path) : null;
@@ -68,7 +68,7 @@ export function makeHood(deps: { hood: HoodPort; source: SourcePort; codev: Code
     h.busy.code = true; emit();
     try {
       if (h.lang === "rust") { const r = await hood.lineAsm(h.text, h.release); if (H === h) h.lineAsm = r; }
-      else { const r = await hood.bytecode(h.text); if (H === h) h.bytecode = r; }
+      else { const r = await (h.lang === "java" ? hood.javaBytecode(h.path.split("/").pop() ?? "", h.text) : hood.bytecode(h.text)); if (H === h) h.bytecode = r; }
     } catch (e) { if (H === h) h.error = msg(e); }
     if (H === h) { h.busy.code = false; emit(); }
   }
@@ -130,6 +130,7 @@ export function makeHood(deps: { hood: HoodPort; source: SourcePort; codev: Code
   async function openTrace(): Promise<void> {
     const c = pick();
     if (!c) return;
+    if (!isTraced(c.lang)) { notifier.toast(say("noTrace")); return; }
     stopPlay?.(); stopPlay = null;
     const t: TraceState = { ...c, trace: null, i: 0, loading: true, playing: false, error: "" };
     T = t;
@@ -165,7 +166,7 @@ export function makeHood(deps: { hood: HoodPort; source: SourcePort; codev: Code
     const code = h.lang === "rust"
       ? (h.lineAsm?.lines.find((l) => l.line === h.selected)?.instructions ?? []).join("\n")
       : (h.bytecode?.lines.filter((l) => l.line === h.selected).map((l) => `# ${l.scope}\n${l.ops.join("\n")}`) ?? []).join("\n");
-    const what = h.lang === "rust" ? `${h.release ? "release" : "debug"} x86-64` : `CPython ${h.bytecode?.version ?? ""} bytecode`;
+    const what = h.lang === "rust" ? `${h.release ? "release" : "debug"} x86-64` : `${h.lang === "java" ? "JVM bytecode, javac" : "CPython bytecode,"} ${h.bytecode?.version ?? ""}`;
     codev.ask({ intent: "explain", text: say("askLineText"), context: [{ kind: "selection", label: `${h.path.split("/").pop()}:${h.selected}`, text: `${src.trim()}\n\n${what}:\n${code || "(no code for this line)"}`, path: h.path }], send: true });
   }
   function askGrowth(): void {
