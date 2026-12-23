@@ -193,3 +193,6 @@ cpp, sql.
 - **«Perguntar ao Tutor» (`ltAsk`, P7a do ADR-0014):** vai pelo `codevAsk` (`explain`, `remember`) ao modelo em uso, com
   o contexto de `learn/domain/tutor.ts`: enunciado, código do aluno e a avaliação falhada, com tectos. Nunca a solução nem
   os testes ocultos, e nada se propõe no editor. Teste: `tests/learn.tutor.test.ts`.
+
+**A lista de passos (`features/tutor.ts`, 2026-12-23):** cada linha é o estado (feito, fechado, por fazer), o nome e os pontos. O tipo e a dificuldade vão na
+dica: em linha, as estrelas e a etiqueta deixavam o nome em «Two r…». O «Visualize» só aparece nos exercícios (uma lição de leitura não tem programa).
