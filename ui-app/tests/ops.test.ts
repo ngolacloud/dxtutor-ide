@@ -363,6 +363,21 @@ describe("o serviço", () => {
 });
 
 describe("a vista", () => {
+  it("a cloud é uma linha por CLI, com os comandos em letra de código e sem HTML do backend", async () => {
+    const f = fakes();
+    await f.o.refresh();
+    const st = f.o.state();
+    const aws = st.cloud.status!.find((c) => !c.installed)!;
+    aws.notes = "Run `aws configure` <img src=x>";
+    const host = document.createElement("div");
+    host.innerHTML = renderOps(((k: string) => k) as never, st, true, true);
+    const row = [...host.querySelectorAll(".ops-card")].find((c) => c.querySelector("b")!.textContent === aws.provider)!;
+    expect(row.querySelector("code")!.textContent).toBe("aws configure");
+    expect(row.querySelector("img")).toBeNull();
+    expect(row.querySelector('[data-action="ops-inventory"]')).toBeNull();
+    expect(host.querySelector(".ops-more")!.textContent).toContain("pipelineDetail");
+  });
+
   it("desenha o plano com atributos, os pods com problemas e as acções, e as CLIs", async () => {
     const f = fakes();
     await f.o.refresh();
