@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* ADR-0011, U7p21: o `openTab`, o `openPath`, o `tabOf` e o `show` saíram do window. Quem os procurava lá por nome, por
    uma fachada na própria linha ou como opcional ficaria sem efeito, sem o `tsc` acusar: aqui carrega-se em cada um. */
@@ -17,7 +17,7 @@ const bar = () => [...document.querySelectorAll<HTMLElement>("#breadcrumbs .ed-a
 
 beforeEach(async () => {
   w = await bootApp();
-  KEY = Object.keys(w.FS)[0];
+  KEY = Object.keys(store().workspaceStore.files)[0];
 });
 afterEach(() => { delete w.DXR; vi.restoreAllMocks(); });
 
@@ -45,8 +45,8 @@ describe("os separadores fora do window", () => {
     press("diff:open", KEY);
     press("diagnostics:open", JSON.stringify([KEY, 3]));
     press("team:openHarness");
-    expect(open.mock.calls).toEqual([[KEY], [KEY, 3], [w.ROOT + ".dxtutor/harness.toml"]]);
-    w.cur = KEY;
+    expect(open.mock.calls).toEqual([[KEY], [KEY, 3], [store().workspaceStore.root + ".dxtutor/harness.toml"]]);
+    store().editorStore.currentTabId = KEY;
     press("team:talk", "be");
     expect(show).toHaveBeenLastCalledWith(KEY);
   });
@@ -77,7 +77,7 @@ describe("os separadores fora do window", () => {
     const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     const openTab = vi.spyOn(tabs(), "openTab").mockImplementation(() => {});
     const show = vi.spyOn(tabs(), "show").mockImplementation(() => {});
-    const rel = KEY.slice(w.ROOT.length);
+    const rel = KEY.slice(store().workspaceStore.root.length);
     const [lsp, runner, project, arch, jump, scm] = [
       await import("../src/features/lsp/infrastructure/legacy-bridge"), await import("../src/features/runner/infrastructure/legacy-bridge"),
       await import("../src/features/project/infrastructure/legacy-bridge"), await import("../src/features/arch/infrastructure/legacy-bridge"),

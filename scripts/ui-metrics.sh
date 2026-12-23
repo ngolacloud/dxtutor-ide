@@ -87,7 +87,14 @@ facade_writes() {
 # U7p16b (2026-12-22): o `commit`, o `checkout`, o `gfStart`, o `gfFinish`, o `stOf` e o `openGraph` do scm saíram (80 → 74).
 # U7p21 (2026-12-22): o `openTab`, o `openPath`, o `tabOf` e o `show` dos separadores saíram (74 → 70).
 # U7p22 (2026-12-22): o `writeFile`, o `refresh`, o `extOf` e o `short` do workspace saíram, e o `cur` que ele escrevia lê-se do store (70 → 65).
-metric "globais publicadas no window (U3/U4/U7)" 65 0 \
+# U7p23 (2026-12-22): o `run`, o `runTask` e o `promptHTML` do terminal saíram; o PairCode decora por `shareTerminal` (65 → 61).
+# U7p24 (2026-12-22): os onze nomes do Co-Dev saíram (61 → 46: a contagem via também os valores `codevEngine.x` da publicação).
+# U7p25 (2026-12-22): o estado do git, o `ENVS`, o `hoodCmd` e o `boot7` saíram, e as pontes deixaram de ter `publish` (46 → 35).
+# U7p26a (2026-12-23): a paleta, os menus, os registos de vistas, o `LS`, o desenho do Studio, o amostrador, o `use`/`connected`/`save` e o i18n saíram (35 → 21).
+# U7p26b (2026-12-23): os seis shims de estado saíram, e a língua (21 → 16).
+# U7p27 (2026-12-23): as bases do boot, os passos do arranque e a sessão PairCode saíram (16 → 1). Fica o `DXR`, da camada desktop
+# (o porquê está no ADR-0011, U7p27): o alvo passa a 1.
+metric "globais publicadas no window (U3/U4/U7)" 1 1 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)
@@ -119,7 +126,10 @@ metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
 # e 86 pares saem do motor (620 → 534).
 # ADR-0011 C2g1: a equipa (com o router de modelos), o Learning Track e o guia do gitflow lêem os catálogos; 47 pares saem (534 → 487).
 # ADR-0011 C2g2: o «Co-Dev run», as barras dos blocos no editor, a Infra, a stack, o Studio e o Explorador; 25 pares saem (487 → 462).
-metric "pares de texto do motor de tradução (U6)" 462 0 \
+# ADR-0011 C2g4b: a moldura (o index.html), a paleta, o editor, a conta, o terminal emulado e os avisos do git; 39 pares saem (249 → 210).
+# ADR-0011 C2g4c: o Project (as colunas de cada método, as vistas, os painéis e os avisos); 28 pares saem (210 → 182).
+# ADR-0011 C2g4e: as últimas palavras soltas fora do quadro antigo; 15 pares saem (182 → 167).
+metric "pares de texto do motor de tradução (U6)" 167 0 \
   "$(grep -oE '\["([^"\\]|\\.)*", ?"([^"\\]|\\.)*"\]' "$SRC/features/i18n.ts" | count)"
 metric "invoke cru inv(\"…\") fora de platform/ (U2)" 0 0 \
   "$(grep -rhoE '\binv\("' "$SRC" --include=*.ts --exclude-dir=platform | count)"
@@ -129,7 +139,7 @@ declare -a INFO
 info() { INFO+=("$1|$2|$3"); }
 # os shims de estado que ainda vão ao window (ownedGlobal, U3): os que outras sessões lêem; os outros já são
 # ownedValue (U7i). Desde o fecho da U7 é uma métrica que só desce (era informativa)
-metric "shims de estado no window (ownedGlobal, U3→U7)" 7 0 \
+metric "shims de estado no window (ownedGlobal, U3→U7)" 0 0 \
   "$(grep -rhoE '= ownedGlobal<' "$SRC" --include=*.ts | count)"
 
 printf '\n== Métricas da migração da ui-app (ADR-0004) ==\n'

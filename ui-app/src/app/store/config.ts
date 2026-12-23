@@ -30,10 +30,21 @@ const ownEp = (k: string): { ep?: string } => {
   return k !== "gateway" && ep && ep !== original(k) ? { ep } : {};
 };
 
+/* sem esquema o pedido falha: o Ollama fala http, os outros https */
+const withScheme = (k: string, v: string): string =>
+  !v || /^[a-z][a-z0-9+.-]*:\/\//i.test(v) ? v : `${k === "ollama" ? "http" : "https"}://${v}`;
+
+/** Repõe um endereço guardado fora daqui (o do Ollama vive no providers.json); vazio é o de origem. Não grava. */
+export function restoreEndpoint(k: string, saved: string): void {
+  const fallback = original(k);
+  agentStore.providers[k].ep = saved.trim() || fallback;
+  agentStore.providerChanged(k);
+}
+
 /** Muda e grava o endereço do servidor de um fornecedor; vazio volta ao de origem. Devolve o que ficou. */
 export function setEndpoint(k: string, value: string): string {
   const fallback = original(k);
-  const ep = value.trim() || fallback;
+  const ep = withScheme(k, value.trim().replace(/\/+$/, "")) || fallback;
   agentStore.providers[k].ep = ep;
   save();
   agentStore.providerChanged(k);
@@ -73,5 +84,3 @@ export function loadCfg(): void {
     }
   });
 }
-
-Object.assign(window, { save });

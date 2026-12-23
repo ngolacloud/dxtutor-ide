@@ -25,7 +25,7 @@ import { RP, VIEW } from "../app/store/registry";
 import * as bridge from "./codev/infrastructure/legacy-bridge";
 import { bindActions, type ActionTable } from "./codev/ui/actions";
 import { bus } from "../app/bus";
-import { registerActions, callGlobal } from "../app/actions";
+import { registerActions } from "../app/actions";
 import { desktopPorts } from "../app/desktop";
 import { agentStore, setEndpoint } from "../app/store";
 import { composerActions, composerAsk, mountComposer, refreshComposer, resetComposer, submit, type ComposerHost, type SpeechLike } from "./codev/ui/composer";
@@ -59,6 +59,7 @@ import { SETTINGS_PAGE_MESSAGES } from "./codev/ui/settings-page-messages";
 import { filterShortcuts, settingsCat, settingsPageHtml, showProvider, showSettingsCat, type SettingsCat } from "./codev/ui/settings-view";
 import { COMMANDS_MESSAGES, THEME_LABEL } from "../app/commands-messages";
 import { HUNK_BAR_MESSAGES } from "./codev/ui/hunk-bar-messages";
+import { CODEV_ROUTING_MESSAGES } from "./codev/ui/pane-messages";
 import { backlogCommand } from "./codev/domain/backlog";
 import { debugCommand } from "./codev/domain/debug";
 import { pricingCommand } from "./codev/domain/pricing-command";
@@ -96,6 +97,7 @@ const tv = translator(CODEV_CHAT_VIEW_MESSAGES);
 const tp = translator(SETTINGS_PAGE_MESSAGES);
 const tcm = translator(COMMANDS_MESSAGES);
 const tHunkBar = translator(HUNK_BAR_MESSAGES);
+const trt = translator(CODEV_ROUTING_MESSAGES);
 
 /* ───── dados de config/estado do Co-Dev: exportados; o config e a ponte (avaliam antes) lêem-nos pelo registo (U7j) ───── */
 /* os nomes dos papéis ficam em português, no motor de tradução: o `aria-label` do «Provider for each role» está no golden em
@@ -127,17 +129,16 @@ function updateAgentUIBase(): void {
   ctxPill();
   refreshComposer();
 }
-/* ADR-0004, U4h5: o updateAgentUI e o testProv PUBLICADOS consultam a porta desktop (o runMission saiu — ADR-0006, R1b)
-   (`desktopPorts.codev`, injectada por platform/desktop/llm.ts e demos.ts); antes o desktop
-   reatribuía-os no `window`. Os chamadores internos já usavam o `window.X`. */
-window.updateAgentUI = function () { const d = desktopPorts.codev; if (d && d.updateAgentUI) d.updateAgentUI(updateAgentUIBase); else updateAgentUIBase(); };
+/* ADR-0004, U4h5: o updateAgentUI consulta a porta desktop (`desktopPorts.codev`, injectada por
+   platform/desktop/llm.ts). Quem avalia depois importa-o; antes, `services.codev` (ADR-0011, U7p24). */
+export function updateAgentUI(): void { const d = desktopPorts.codev; if (d && d.updateAgentUI) d.updateAgentUI(updateAgentUIBase); else updateAgentUIBase(); }
 /* U3b (ADR-0004): o Co-Dev reage às mudanças de estado pelo bus, venham de onde vierem
    (modebar, compositor, paleta, Definições, harness do projecto, restauro no arranque) —
    em vez de cada sítio que muda o modo/provedor/contexto chamar updateAgentUI/ctxPill. */
-bus.on('agent:mode', ({ mode }) => { codevEngine.agentModeChanged(mode); window.updateAgentUI(); });
-bus.on('agent:provider', () => window.updateAgentUI());
-bus.on('agent:providers', () => window.updateAgentUI());
-bus.on('agent:account', () => window.updateAgentUI());
+bus.on('agent:mode', ({ mode }) => { codevEngine.agentModeChanged(mode); updateAgentUI(); });
+bus.on('agent:provider', () => updateAgentUI());
+bus.on('agent:providers', () => updateAgentUI());
+bus.on('agent:account', () => updateAgentUI());
 bus.on('agent:context', () => ctxPill());
 bus.on('editor:tab', () => ctxPill());
 /* ───── políticas do harness do projecto sobre o Co-Dev (ADR-0004, U4g4) ─────
@@ -155,12 +156,12 @@ async function harnessDoTool(t: DoToolArgs[0], host: DoToolArgs[1], role?: DoToo
     const p = String((t as { p?: unknown }).p);
     if (HS().isHuman('code') && !/\/learn\//.test(p)) { (tl(host, 'harness', services.workspace!.short(p)).querySelector('.tr') as HTMLElement).innerHTML = '<span class="bad">✖ writing code is yours in this project</span>'; services.shell!.log('harness', 'edit blocked: code is human-only'); return false; }
     const r = Object.keys(HS().RIGHT_RE).find((k) => HS().isHuman(k) && HS().RIGHT_RE[k].test(p));
-    if (r && agentStore.mode !== 'manual') { const d = tl(host, 'your call', HS().RIGHTS[r] + ' · ' + services.workspace!.short(p)); const v = await ask(d, [{ l: 'Approve', v: 1, pri: 1, done: '✓ approved by you' }, { l: 'Reject', v: 0, done: '✗ rejected by you' }]); if (!v) { services.shell!.log('humano', 'rejected ' + services.workspace!.short(p)); return false; } }
+    if (r && agentStore.mode !== 'manual') { const d = tl(host, 'your call', HS().RIGHTS[r] + ' · ' + services.workspace!.short(p)); const v = await ask(d, [{ l: tv('approve'), v: 1, pri: 1, done: tv('approvedByYou') }, { l: tHunkBar('reject'), v: 0, done: tHunkBar('rejectedByYou') }]); if (!v) { services.shell!.log('humano', 'rejected ' + services.workspace!.short(p)); return false; } }
   }
   return codevEngine.doTool(t, host, role);
 }
-window.setMode = function (m) { if (HS().MORD.indexOf(m) > HS().MORD.indexOf(HS().HARN.ceiling)) { bridge.toast(`This project's harness caps autonomy at ${MODES[HS().HARN.ceiling].l}`); return; } bridge.monolith.mode = m; bridge.save(); bridge.toast('Modo ' + MODES[m].l); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); };
-function cycleMode() { const k = Object.keys(MODES); window.setMode(k[(k.indexOf(bridge.monolith.mode) + 1) % k.length]); }
+export function setMode(m: string): void { if (HS().MORD.indexOf(m) > HS().MORD.indexOf(HS().HARN.ceiling)) { bridge.toast(`This project's harness caps autonomy at ${MODES[HS().HARN.ceiling].l}`); return; } bridge.monolith.mode = m; bridge.save(); bridge.toast('Modo ' + MODES[m].l); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); }
+function cycleMode() { const k = Object.keys(MODES); setMode(k[(k.indexOf(bridge.monolith.mode) + 1) % k.length]); }
 function pickModel() { bridge.palette('', { ph: ts('pickModel'), items: Object.entries(bridge.providers()).map(([k, p]) => ({ l: `${p.name} — ${p.model}`, d: p.on ? bridge.provState(k) : tv('off'), run: () => { if (!p.on) { bridge.toast(tc('providerOffToast', { name: p.name })); return; } bridge.monolith.activeProvider = k; bridge.save(); } })) }); }
 function toggleProv(k: string) { const p = bridge.providers(); p[k].on = !p[k].on; bridge.save(); agentStore.providerChanged(k); const panes = bridge.panes(); if (panes[bridge.monolith.pane]) panes[bridge.monolith.pane](); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); }
 function newChat() {
@@ -170,7 +171,7 @@ function newChat() {
   resetComposer();
   $('#ag-msgs')!.innerHTML = `<div class="intro" id="ag-intro"><div class="i-t">Co-Dev</div><div class="i-s">${ti('lead')}</div>
   <button class="chip" data-action="handle-prompt" data-on="Explica o ficheiro activo e aponta riscos de arquitectura."><b>${ti('explain')}</b><small>${ti('explainSub')}</small></button>
-  <div class="i-n" id="live-note"></div></div>`; window.updateAgentUI();
+  <div class="i-n" id="live-note"></div></div>`; updateAgentUI();
 }
 
 /* ───── `ctx` da barra de estado: o uso real da conversa (ADR-0006, R2e1) ─────
@@ -208,9 +209,8 @@ document.addEventListener('dx:llm-usage', (e) => {
 const _newChatBase = newChat;
 function newChatWithCtx() { _newChatBase(); Object.assign(CTX, { turns: 0, last: 0, lastOut: 0, inTotal: 0, outTotal: 0, cacheIn: 0, cacheRead: 0, cacheWrite: 0, cost: 0, priced: false }); drawCtx(); }
 
-/* publica no window os helpers de transcript/UI (donos agora do chat-view) + a cola local
-   de modos/providers, p/ o resíduo app.ts, os onclick inline e as outras features (board) */
-Object.assign(window, { user, card, ask });
+/* os helpers do transcript (donos: o chat-view): por import, ou `services.codev` para quem avalia antes (ADR-0011, U7p24) */
+export { user, card, ask };
 
 /* o doTool com o gate de direitos do harness acima: exportado (ADR-0004, U7k — era publicado no window, que só os
    testes liam). O motor de missões guionadas e os cenários de demonstração foram removidos (ADR-0006, R1b). */
@@ -300,10 +300,10 @@ export function toggleChat(): void {
   (document.getElementById('ed-ta') as HTMLTextAreaElement | null)?.focus();
 }
 function focusAgent(nofocus?: boolean) { if (bridge.tabOf('agent')) { if (bridge.monolith.currentTabId !== 'agent') bridge.show('agent'); } else if (bridge.getVar('--agent-w') === '0px') toggleAgent(); if (!nofocus) ($('#ag-input') as HTMLElement)!.focus(); }
-/* publica o ponto de entrada de conversa livre + posicionamento; VIEW.agent fica como shim em app.ts (VIEW nasce depois) */
-Object.assign(window, { handlePrompt, liveChat: codevEngine.liveChat, focusAgent });
-/* Board (opção 2 do ADR-0003): o Board pede ao Co-Dev pelo seu legacy-bridge, sem importar a feature */
-Object.assign(window, { codevAgentStory: codevEngine.agentStory, codevAgentAvailable: codevEngine.agentAvailable });
+export { handlePrompt, focusAgent };
+export const liveChat = codevEngine.liveChat;
+/* Board (opção 2 do ADR-0003): o Board pede ao Co-Dev por `services.codev`, no seu legacy-bridge */
+export const agentStory = codevEngine.agentStory, agentAvailable = codevEngine.agentAvailable;
 
 /* ───── codev.ask (A2.4): the one way other features ask Co-Dev ─────
    `explain` answers straight away in the chat; the rest lands in the composer as chips +
@@ -401,7 +401,7 @@ export function renderCodevPane(): void {
   el.innerHTML = hd("Co-Dev", `<button title="${ts('managerH')}" data-action="open-manager">${svg("graph")}</button><button title="${ts('settingsH')}" data-action="open-settings">${svg("settings")}</button>`) + `<div class="sections">
    ${kn.length ? `<div class="scm-grp">${ts('knowledgeH')}<span class="cnt">${kn.length}</span></div>` : ""}${kn.map(p => `<div class="scm-row" data-action="open-path" data-on="${esc(p)}">${bridge.fIcon(p)}<span class="nm" style="max-width:none">${esc((p.split("/").pop() as string).replace(".md", ""))}</span></div>`).join("")}
    <div class="scm-grp">Checkpoints${CKPT.length ? `<span class="cnt">${CKPT.length}</span>` : ""}</div>${CKPT.slice(0, 6).map((c) => `<div class="scm-row" style="cursor:default"><span class="ic">${svg("history")}</span><span class="nm">${esc(c.label)}</span><span class="ra" style="display:flex"><button title="${ts('restore')}" data-action="restore-ckpt" data-on="${c.id}">↶</button></span></div>`).join("") || `<div class="sec-empty">${ts('noCkptAuto')}</div>`}
-   <div class="scm-grp">Routing</div>${Object.keys(ROUTE).map(r => `<div class="kv"><span class="pdot" style="background:${PROV[bridge.provFor(r)].col}"></span>${ROLE[r]}<span class="v">${PROV[bridge.provFor(r)].name}</span></div>`).join("")}</div>`;
+   <div class="scm-grp">${trt("routing")}</div>${Object.keys(ROUTE).map(r => `<div class="kv"><span class="pdot" style="background:${PROV[bridge.provFor(r)].col}"></span>${ROLE[r]}<span class="v">${PROV[bridge.provFor(r)].name}</span></div>`).join("")}</div>`;
   // ── decoração v4 (Equipa / Backlog / Studio) ──
   const sec = $("#pane-codev .sections");
   if (sec) sec.insertAdjacentHTML("afterbegin", `<div class="scm-grp">${tv("team")}<span class="cnt">${Object.keys(agents).length}</span></div>${Object.entries(agents).map(([, a]) => `<div class="scm-row" data-action="open-team" title="${esc(a.d)}"><span class="pdot" style="background:${a.col}"></span><span class="nm">${a.n}</span><span class="pth"${a.paths.length ? ` title="${esc(a.paths.join(", "))}"` : ""}>${esc(scopeLabel(a.paths))}</span></div>`).join("")}<div class="scm-grp">Backlog</div><div class="scm-row" data-action="open-board"><span class="ic">${svg("split")}</span><span class="nm">${tv("board")}</span><span class="pth">${esc(backlogLabel(backlog.issues.map((i) => i.stage)))}</span></div><div class="scm-row" data-action="open-studio"><span class="ic">${svg("cube")}</span><span class="nm">Studio</span><span class="pth">${esc(plannedLabel(studio.nodes.filter((n) => n.st === "plan").length))}</span></div>`);
@@ -423,7 +423,7 @@ VIEW.manager = renderManagerPage;
    inputs de texto, como era `onchange`). */
 const ACTIONS: ActionTable = {
   /* click */
-  "set-mode": { on: "click", run: (e) => window.setMode(e.on) },
+  "set-mode": { on: "click", run: (e) => setMode(e.on) },
   "handle-prompt": { on: "click", run: (e) => handlePrompt(e.on) },
   "toggle-prov": {
     on: "click",
@@ -516,7 +516,11 @@ const ACTIONS: ActionTable = {
       showProvider(e.el.closest<HTMLElement>(".set-prov")!, open);
     },
   },
-  "set-prov-ep": { on: "change", run: (e) => { (e.el as HTMLInputElement).value = setEndpoint(e.on, e.value); } },
+  "set-prov-ep": { on: "change", run: (e) => {
+    const typed = e.value.trim(), ep = setEndpoint(e.on, typed);
+    (e.el as HTMLInputElement).value = ep;
+    void desktopPorts.codev?.saveEndpoint?.(e.on, typed ? ep : "");
+  } },
   "set-route": {
     on: "change",
     run: (e) => { ROUTE[e.on] = e.value; bridge.save(); bridge.show(bridge.monolith.currentTabId as string); },
@@ -547,7 +551,7 @@ const composerHost: ComposerHost = {
   // o compositor monta antes de o app.ts criar RUN/PROV: tolera-os ainda por definir
   running: () => !!bridge.run()?.active,
   mode: () => bridge.monolith.mode,
-  setMode: (m) => window.setMode(m),
+  setMode: (m) => setMode(m),
   provider: () => bridge.monolith.activeProvider,
   model: () => bridge.providers()?.[bridge.monolith.activeProvider]?.model ?? '',
   providers: () => Object.entries(bridge.providers() ?? {}).map(([key, p]) => ({ key, name: p.name, model: p.model, on: !!p.on })),
@@ -593,7 +597,6 @@ mountComposer(composerHost);
    fim); o agentStore adopta os objectos ao publicá-los. O MODE/ACTIVE/THRESH/CTX_ON nascem no agentStore
    com os mesmos valores que o app.ts lhes voltava a atribuir. Seguem o STOP/SAFE/DANGER, o provFor/who, o
    provState com a porta desktop e o VIEW.settings com a porta. */
-const CW = window as unknown as { connected: () => string[]; LOCALE: string; SAMPLE: unknown };
 const PROV: Record<string, { name: string; vendor: string; model: string; ep: string; on: boolean; local?: boolean; col: string }>={
   claude:{name:'Claude',vendor:'Anthropic',model:'claude-opus-5-5',ep:'https://api.anthropic.com',on:true,col:'var(--accent-hover)'},
   gemini:{name:'Gemini',vendor:'Google',model:'gemini-pro',ep:'https://generativelanguage.googleapis.com',on:true,col:'var(--blue)'},
@@ -603,18 +606,21 @@ const PROV: Record<string, { name: string; vendor: string; model: string; ep: st
 const CHAT: unknown[]=[];
 const RUN={active:false,paused:false,stop:false,pend:null,abort:null,label:'',t0:0};
 export const STOP='__STOP__',SAFE=/^(cargo (test|build|clippy)|dx lint|npm run lint)/,DANGER=/git push|rm -rf|drop table|--force/i;
-Object.assign(window, { PROV });
+agentStore.providers = PROV;
 /* a conversa e a execução vão para o dono, sem o window (ADR-0004, U7i) */
 agentStore.chat = CHAT as ChatMessage[];
 agentStore.run = RUN;
-CW.SAMPLE = null;
-export const provFor=(r: string): string=>PROV[ROUTE[r]].on?ROUTE[r]:(CW.connected()[0]||ROUTE[r]);
+agentStore.sampler = null;
+export const provFor=(r: string): string=>PROV[ROUTE[r]].on?ROUTE[r]:(agentStore.connectedProviders()[0]||ROUTE[r]);
 export const who=(r: string): string=>`${ROLE[r].split(' ')[0].toLowerCase()} · ${PROV[provFor(r)].name.toLowerCase()}`;
-const provStateBase=(k: string): string=>k==='claude'?(CW.SAMPLE?tc('live'):tv('liveUnavailable')):PROV[k].local?tv('localSimulated'):tv('simulated');
+const provStateBase=(k: string): string=>k==='claude'?(agentStore.sampler?tc('live'):tv('liveUnavailable')):PROV[k].local?tv('localSimulated'):tv('simulated');
 export const provState=(k: string): string=>{const d=desktopPorts.codev;return d&&d.provState?d.provState(k,provStateBase):provStateBase(k);};
 VIEW.settings=(t,host)=>{const d=desktopPorts.codev;if(d&&d.settings)d.settings(t,host,renderSettingsPage);else renderSettingsPage(t,host);};
 /* o que a ponte do Co-Dev e a conta lêem (ADR-0004, U7h): avaliam antes deste módulo, por isso usam o registo */
-services.codev = { STOP, SAFE, DANGER, provFor, who, openSettings, MODES, ROUTE, provState, agCtl, openManager };
+services.codev = {
+  STOP, SAFE, DANGER, provFor, who, openSettings, MODES, ROUTE, provState, agCtl, openManager,
+  user, card, ask, handlePrompt, liveChat, focusAgent, updateAgentUI, setMode, agentStory, agentAvailable,
+};
 /* a barra lateral «Sessions» (features/sessions): as conversas abertas com o que o mapa de agentes sabe delas
    (pedido, modelo, quando), as issues à espera e as worktrees do Co-Dev; «show» mostra a conversa no painel */
 services.codevWork = {
@@ -635,4 +641,4 @@ services.codevWork = {
   },
 };
 /* a escolha da língua nas Definições chama o setLocale publicado, no acto (era `onclick` inline — ADR-0004, U5c) */
-registerActions({ "codev:setLocale": { click: (c) => void callGlobal("setLocale", c.on) } });
+registerActions({ "codev:setLocale": { click: (c) => services.i18n!.setLocale(c.on) } });

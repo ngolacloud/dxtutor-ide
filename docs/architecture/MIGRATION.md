@@ -79,7 +79,7 @@ Registados em `src-tauri/src/lib.rs:784` (`tauri::generate_handler!`).
 | `fsops.rs` | 10 | `pick_folder`, `list_dir`, `read_text_file`, `write_text_file`, `create_path`, `delete_path`, `rename_path`, `workspace_tree`, `workspace_action`, `workspace_resolve` |
 | `lsp.rs` | 8 | `lsp_start/did_open/did_change/definition/references/hover/rename/prepare_rename` |
 | `pty.rs` | 4 | `pty_spawn`, `pty_spawn_in_session`, `pty_write`, `pty_resize` |
-| `board.rs` | 2 | `board_load`, `board_save` |
+| `board.rs` | 2 | `board_load`, `board_save` (retirados na P4b4 do ADR-0014) |
 
 > A matriz detalhada (args, retorno, erro, evento, consumidor na UI, política)
 > é entregável da Etapa 1 — ver **`docs/architecture/IPC-MATRIX.md`** (133
@@ -948,13 +948,13 @@ detalhe de cada fase está no
 | Ficheiros com `// @ts-nocheck` | 21 (E05/§3) | 0 (U4) |
 | `invoke` cru fora de `platform/` | 44 | 0 (U2: clientes tipados em `platform/tauri/`) |
 | Handlers inline `on*="…"` | 165 | 0 (U5; CSP `script-src` sem `'unsafe-inline'`) |
-| Globais publicadas no `window` | 286 no início da U7e (o `boot.ts` sozinho publicava 63 na §4) | 130 pela medida antiga; **291** pela medida corrigida no início da U7p, que conta também as superfícies `publish({…})` das pontes e as escritas por fachada (ADR-0004, «U7p — correcção da medida») |
-| Shims de estado `ownedGlobal` | 17 (U3) | 7 |
+| Globais publicadas no `window` | 286 no início da U7e (o `boot.ts` sozinho publicava 63 na §4) | 130 pela medida antiga; **291** pela medida corrigida no início da U7p, que conta também as superfícies `publish({…})` das pontes e as escritas por fachada (ADR-0004, «U7p — correcção da medida»); **1** no fecho, o `DXR` (U7p27 do ADR-0011) |
+| Shims de estado `ownedGlobal` | 17 (U3) | 0 (U7p26b do ADR-0011) |
 | `v5.ts`/`v6.ts`/`app.ts` (substituições em tempo de execução) | 3 ficheiros | 0 (U4: as features são donas; o desktop entra por portas `app/desktop.ts`) |
 
 Regras que impedem a regressão (`npm run arch:check`): as métricas do `scripts/ui-metrics.sh` só descem; A7/A8
 (domínio puro, `window` só nas pontes das features em camadas); **A9** — só os ficheiros da lista `A9_ALLOW` do
 `arch-check.sh` publicam no `window` (código novo lê por import, pelo store de `app/store` ou pelo registo
 `app/services.ts`; um ficheiro que deixa de publicar sai da lista). O que fica no `window`, porquê e que sessão o
-desbloqueia: ADR-0004, «U7 — fecho». A etapa 6 (consolidação) herda esse inventário.
+desbloqueia: ADR-0004, «U7 — fecho»; esse inventário fechou na U7p27 do ADR-0011 (fica o `DXR`).
 

@@ -12,7 +12,7 @@
    vazio e a `bridge.ts` (só em desktop, que carrega DEPOIS) troca-o pelo real
    (`git_log`/`git_show`). */
 
-import { $, type ClCommit } from "../core";
+import { $, type ClCommit, svg } from "../core";
 import { tabHostLive } from "../app/tab-host";
 import { VIEW } from "../app/store/registry";
 import { desktopPorts } from "../app/desktop";
@@ -88,7 +88,7 @@ function draw(): void {
     ? CL.commits
         .map(
           () => `<div class="scm-row cl-row">
-            <span class="ic">${window.svg("history")}</span>
+            <span class="ic">${svg("history")}</span>
             <span class="nm cl-subject"></span>
             <span class="tag cl-refs" hidden></span>
             <span class="pth cl-meta"></span>

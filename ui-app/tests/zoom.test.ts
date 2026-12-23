@@ -1,6 +1,6 @@
 /* O zoom da janela (app/zoom.ts) e a sua ligação ao desktop (platform/desktop/zoom.ts), com o IPC do Tauri falso. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import { makeZoom, zoomFactor, zoomKey, zoomPercent, ZOOM_MAX, ZOOM_MIN } from "../src/app/zoom";
 
 const key = (k: string, o: Partial<KeyboardEvent> = {}) => ({ key: k, code: "", ctrlKey: true, metaKey: false, altKey: false, ...o });
@@ -143,7 +143,7 @@ describe("no desktop", () => {
     await settle();
     expect(z.level()).toBe(0);
     // os três comandos na paleta, com as teclas
-    expect(w.CMD.filter((c: [string, string]) => ["Ctrl+=", "Ctrl+-", "Ctrl+0"].includes(c[1])).map((c: [string]) => c[0])).toEqual([
+    expect(store().CMD.filter((c: [string, string]) => ["Ctrl+=", "Ctrl+-", "Ctrl+0"].includes(c[1])).map((c: [string]) => c[0])).toEqual([
       "View: Zoom In",
       "View: Zoom Out",
       "View: Reset Zoom",

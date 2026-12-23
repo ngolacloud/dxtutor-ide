@@ -20,8 +20,8 @@ import { fullscreenPort, localStore, shellPort } from "./infrastructure/shell";
 import { bindLayout } from "./ui/actions";
 import { LAYOUT_MESSAGES } from "./ui/messages";
 import type { AppMenu } from "../../app/ide-globals";
+import { MENUS } from "../../app/store/commands";
 
-declare const MENUS: AppMenu[];
 
 const t = translator(LAYOUT_MESSAGES);
 

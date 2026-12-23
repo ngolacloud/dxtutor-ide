@@ -9,8 +9,8 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 24 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
-- [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 20 acções
+- [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 3 acções
+- [Project](#project) — 21 acções
 - [Testes](#testes) — 7 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 14 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
@@ -29,6 +29,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
 - [Pré-visualização: a página do teu servidor ao lado do código](#pre-visualizacao-a-pagina-do-teu-servidor-ao-lado-do-codigo) — 3 acções
 - [Quotas dos fornecedores na barra de estado](#quotas-dos-fornecedores-na-barra-de-estado) — 1 acção
+- [Actualizações do dxtutor IDE](#actualizacoes-do-dxtutor-ide) — 1 acção
 - [Worktrees prontas a usar: o que cada worktree nova recebe](#worktrees-prontas-a-usar-o-que-cada-worktree-nova-recebe) — 3 acções
 - [A caixa «Precisa de ti»](#a-caixa-precisa-de-ti) — 2 acções
 - [Agentes agendados: o Co-Dev a trabalhar sozinho, a horas certas](#agentes-agendados-o-co-dev-a-trabalhar-sozinho-a-horas-certas) — 3 acções
@@ -404,7 +405,7 @@ Uma categoria de cada vez: Geral (língua e tema), Modelos (os serviços que res
 
 1. Escolhe a categoria à esquerda; num editor estreito, as categorias passam para cima.
 2. Em Modelos, cada fornecedor é uma linha com o modelo e o estado: carrega nela para a abrir, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».
-3. O endereço do servidor de cada fornecedor está recolhido: só se muda para usar um proxy ou um servidor teu. Guarda-se quando sais do campo; vazio, volta ao de origem. Por agora só o «Testar ligação» o usa: as conversas do Co-Dev falam com o servidor de origem.
+3. O endereço do servidor de cada fornecedor está recolhido. O do Ollama diz onde ele corre (esta máquina ou outra) e o Co-Dev passa a usá-lo; o dos outros só serve, por agora, ao «Testar ligação». Guarda-se quando sais do campo; vazio, volta ao de origem (no Ollama, ao `OLLAMA_HOST`, se existir).
 4. Em Co-Dev, «O que cada modo decide sozinho» abre a tabela completa da autonomia.
 
 **Fluxo (por dentro)**
@@ -1026,8 +1027,8 @@ Ajuda a perceber e a melhorar o ficheiro aberto sem sair do editor. O Explain e 
 
 | Acção | Onde |
 |---|---|
-| [Explain](#explain) | barra do editor «Explain» · Ctrl+K E · paleta: «Co-Dev: Explain» |
-| [Code review](#code-review) | barra do editor «Code review» · Ctrl+K R · paleta: «Co-Dev: Code Review» |
+| [Explain](#explain) | barra do editor «Explicar» · Ctrl+K E · paleta: «Co-Dev: Explain» |
+| [Code review](#code-review) | barra do editor «Rever» · Ctrl+K R · paleta: «Co-Dev: Code Review» |
 | [Revisão com IA](#revisao-com-ia) | painel Code review › separador «Revisão com IA» · tab de Code review › «Rever com IA» |
 | [Corrigir com IA (um achado)](#corrigir-com-ia-um-achado) | cartão de um achado › «Corrigir com IA» |
 | [Rever uma sugestão no código](#rever-uma-sugestao-no-codigo) | documento do Explain › bloco de código com linhas (L12–L20) › «Rever no código» |
@@ -1035,11 +1036,11 @@ Ajuda a perceber e a melhorar o ficheiro aberto sem sair do editor. O Explain e 
 | [Código melhorado: Rever no editor, Diferenças / Código, Copiar, Aceitar, Recusar, Reverter](#codigo-melhorado-rever-no-editor-diferencas-codigo-copiar-aceitar-recusar-reverter) | cartão «Código melhorado» no painel |
 | [Aceitar e testar: onde quebrou e como corrigir](#aceitar-e-testar-onde-quebrou-e-como-corrigir) | cartão «Código melhorado» › «Aceitar e testar» · «Correr os testes outra vez» |
 | [Barra do painel de documento](#barra-do-painel-de-documento) | cabeçalho do painel |
-| [Under the hood](#under-the-hood) | barra do editor «Under the hood» · Ctrl+K U · paleta: «Co-Dev: Under the Hood» |
+| [Under the hood](#under-the-hood) | barra do editor «Por baixo do capô» · Ctrl+K U · paleta: «Co-Dev: Under the Hood» |
 
 ### Explain
 
-**Onde:** barra do editor «Explain» · Ctrl+K E · paleta: «Co-Dev: Explain»
+**Onde:** barra do editor «Explicar» · Ctrl+K E · paleta: «Co-Dev: Explain»
 
 Explica o ficheiro aberto — ou só a selecção — num documento markdown no painel à direita: resumo, como funciona, peças principais, a que ter atenção e sugestões.
 
@@ -1074,13 +1075,13 @@ Explica o ficheiro aberto — ou só a selecção — num documento markdown no 
 
 ### Code review
 
-**Onde:** barra do editor «Code review» · Ctrl+K R · paleta: «Co-Dev: Code Review»
+**Onde:** barra do editor «Rever» · Ctrl+K R · paleta: «Co-Dev: Code Review»
 
 Abre a revisão interactiva do ficheiro no painel: pontuação, achados das regras por severidade com o excerto do código, os analisadores do projecto e a revisão com IA.
 
 **Como usar**
 
-1. Com o ficheiro aberto, carrega em «Code review» (ou Ctrl+K R).
+1. Com o ficheiro aberto, carrega em «Rever» (ou Ctrl+K R).
 2. Vê a pontuação e filtra por severidade (bug, risk, perf, style) nos botões por cima da lista.
 3. Em cada achado: «Ir para a linha», «Corrigir com IA» ou «Descartar».
 4. Passa para «Revisão com IA» para uma revisão sénior com o ficheiro melhorado.
@@ -1288,13 +1289,14 @@ Controla o documento: ver formatado ou o markdown, copiar, parar, gerar de novo,
 
 ### Under the hood
 
-**Onde:** barra do editor «Under the hood» · Ctrl+K U · paleta: «Co-Dev: Under the Hood»
+**Onde:** barra do editor «Por baixo do capô» · Ctrl+K U · paleta: «Co-Dev: Under the Hood»
 
 Abre uma tab que mostra o que acontece ao ficheiro por baixo: as fases do compilador (Rust), o plano de uma query SQL, o build e o runtime (TS/JS), as camadas de uma imagem (Dockerfile) ou a ordem de arranque (docker-compose).
 
 **Como usar**
 
 1. Com o ficheiro aberto, carrega em «Under the hood» (ou Ctrl+K U).
+2. Na app desktop, num ficheiro Java, «Bytecode per line (real)» mostra o bytecode da JVM em que cada linha se transforma, por método. Precisa de um JDK na máquina e compila só esse ficheiro.
 
 **Fluxo (por dentro)**
 
@@ -1309,16 +1311,42 @@ Abre uma tab que mostra o que acontece ao ficheiro por baixo: as fases do compil
 
 O backlog da actividade Tasks e o quadro kanban: as issues de cada sprint, que o agente implementa quando as delegas. **Cada issue pertence a um projecto**: o quadro vive com a pasta aberta (gravado por pasta, na app desktop) e, sem pasta, não se criam issues.
 
-<sub>Código: `ui-app/src/features/board.ts`, `ui-app/src/features/board/application/board-engine.ts`, `ui-app/src/features/board/domain/persist.ts`, `src-tauri/src/board.rs` · revisto em 2026-11-26</sub>
+<sub>Código: `ui-app/src/features/board.ts`, `ui-app/src/features/board/application/board-engine.ts`, `src-tauri/src/board.rs` · revisto em 2026-12-23</sub>
 
 | Acção | Onde |
 |---|---|
-| [Nova issue](#nova-issue) | botão «+ Issue» do quadro · «+» e «New issue…» do painel Tasks · paleta: «Projecto: Nova issue…» |
+| [Ver as issues do Project no painel Tasks](#ver-as-issues-do-project-no-painel-tasks) | ícone Tasks da barra de actividade, com uma pasta que tenha um Project |
+| [Nova issue](#nova-issue) | botão «+ Issue» do quadro · «+» e «Nova issue…» do painel Tarefas · paleta: «Projecto: Nova issue…» |
 | [Gerar backlog a partir do Studio](#gerar-backlog-a-partir-do-studio) | botão «Generate backlog & delegate →» do Studio · botão do quadro vazio · menu Projecto · paleta: «Projecto: Gerar backlog a partir do Studio» |
+
+### Ver as issues do Project no painel Tasks
+
+**Onde:** ícone Tasks da barra de actividade, com uma pasta que tenha um Project
+
+O painel mostra as issues do Project da pasta, agrupadas pelo estado, com os pontos feitos e as que esperam pela tua validação.
+
+**Como usar**
+
+1. Abre a pasta do projecto e carrega em Tasks (Ctrl+Shift+T).
+2. Carrega no nome de um estado para o recolher ou abrir. As feitas começam recolhidas.
+3. Carrega numa issue para a abrir no Project, onde a mudas.
+
+**Fluxo (por dentro)**
+
+1. O painel pede a lista por `services.project.tasks()`, que lê o Project com o `project_peek`. Esta leitura nunca cria um Project.
+2. Relê depois de cada mudança no Project e, ao desenhar, se a última leitura tiver mais de 2 segundos.
+3. Se a pasta tinha issues no quadro antigo, passam para o Project na primeira vez que a abres, e um aviso diz quantas. As que lá já existiam com o mesmo título não se duplicam.
+4. Se a passagem falhar, um aviso diz porquê. As issues continuam no ficheiro antigo, e a app volta a tentar quando abrires a pasta de novo.
+
+**Limites**
+
+- No painel só se lê: o estado, o dono e o resto mudam-se no Project.
+
+<sub>Cobre: `tasks:openProjectIssue`</sub>
 
 ### Nova issue
 
-**Onde:** botão «+ Issue» do quadro · «+» e «New issue…» do painel Tasks · paleta: «Projecto: Nova issue…»
+**Onde:** botão «+ Issue» do quadro · «+» e «Nova issue…» do painel Tarefas · paleta: «Projecto: Nova issue…»
 
 Cria uma issue no backlog do projecto aberto a partir de um título (o prefixo «fix:» faz dela uma correcção).
 
@@ -1326,18 +1354,18 @@ Cria uma issue no backlog do projecto aberto a partir de um título (o prefixo �
 
 1. Abre a pasta do projecto (File → Open Folder…, na app desktop).
 2. Carrega em «+ Issue» (ou usa a paleta) e escreve o título.
-3. A issue entra em «A fazer» no sprint que estás a ver.
+3. Na app desktop, a issue nasce no Project da pasta, fora de qualquer sprint, e um aviso diz a chave dela.
 
 **Fluxo (por dentro)**
 
 1. O motor (`board-engine.ts`, `newIssue`) confirma que há uma pasta de projecto aberta (porta `store.project()`).
 2. Sem pasta, mostra o aviso e não cria nada — nenhuma issue fica fora de um projecto.
-3. Com pasta, abre a paleta, cria a issue (`mkIssue`) e o quadro grava-se por pasta (`board_save`).
+3. Com pasta, abre a paleta e cria a issue no Project (`services.project.createIssue`). As regras do Project valem: se ele recusar, um aviso diz porquê e nada se cria.
 
 **Limites**
 
 - No browser não há pastas: o quadro mostra-se, mas não cria issues.
-- O backend recusa ler ou gravar um backlog sem pasta (já não há um backlog «default»).
+- No browser o quadro só existe enquanto a página está aberta.
 
 <sub>Cobre: `board:new-issue`, `tasks:newIssue`, `cmd:Projecto: Nova issue…`</sub>
 
@@ -1357,11 +1385,12 @@ Cria as issues dos componentes planeados no Studio (o ADR, um serviço, aplicaç
 
 1. O motor (`genBacklog`) recusa sem pasta de projecto aberta, com o aviso.
 2. Recusa também um desenho com erros ou sem componentes planeados novos.
-3. Cria as issues (`genBacklogIssues`), marca os componentes como em curso e manda as propostas à caixa de entrada do Project (`projectInbox.propose`).
+3. Prepara as issues (`genBacklogIssues`), manda-as como propostas à caixa de entrada do Project (`projectInbox.propose`), marca os componentes como em curso e abre-a.
+4. Se alguma proposta não chegar, uma mensagem diz quantas chegaram e os componentes continuam planeados, para gerares de novo.
 
 **Dicas**
 
-- O contexto de cada componente vai na nota da issue, que segue para o agente.
+- O contexto de cada componente (tecnologia, pasta e ligações) passa a ser a descrição da issue quando a aceitas.
 
 <sub>Cobre: `board:gen-backlog`, `studio:genBacklog`, `cmd:Projecto: Gerar backlog a partir do Studio`</sub>
 
@@ -1386,6 +1415,7 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 | [Co-Devs da sprint](#co-devs-da-sprint) | Project › Planning › cartão da sprint, campo «Co-Devs» |
 | [Plano paralelo](#plano-paralelo) | Project › Planning › cartão da sprint, botão «Parallel plan» |
 | [Daily, Team & pairs e a sprint na barra de estado](#daily-team-pairs-e-a-sprint-na-barra-de-estado) | Barra de estado, ao lado dos testes · Project › Daily · Project › Team & pairs (Scrum, XP e Scrum + XP) |
+| [Planning poker](#planning-poker) | Project › painel da issue › Properties › Points › Estimate… |
 | [Burndown, burnup e velocidade](#burndown-burnup-e-velocidade) | Project › Reports (Scrum, XP e Scrum + XP) |
 | [Insights para o gestor](#insights-para-o-gestor) | Project › Reports, painel «Insights» (no topo, em todos os métodos) |
 | [Verificações obrigatórias](#verificacoes-obrigatorias) | Project › Settings › «Mandatory checks» |
@@ -1685,6 +1715,38 @@ A barra de estado mostra a sprint a decorrer: o nome, os dias que faltam e os po
 - Em Kanban não há sprint, nem estas duas vistas.
 
 <sub>Cobre: `project_team`, `project_sprint`, `pj-team-span`, `pj-team-reload`, `pj-sprint-open`</sub>
+
+### Planning poker
+
+**Onde:** Project › painel da issue › Properties › Points › Estimate…
+
+Estima uma issue com cartas (0, 1, 2, 3, 5, 8, 13, 21 e «?»). Sozinho, escolhes a carta e vês as estimativas das issues terminadas parecidas. Numa sessão PairCode, a outra pessoa vota na máquina dela, e nenhum dos dois vê o voto do outro antes de ambos votarem.
+
+**Como usar**
+
+1. Abre a issue, abre as propriedades e carrega em «Estimate…» ao lado dos pontos.
+2. Escolhe uma carta. Numa sessão PairCode, o convidado recebe a votação sozinho, mesmo sem o Project aberto.
+3. Com os dois votos à vista, grava o valor em que estão de acordo, escolhe outra carta depois de conversarem, ou carrega em «Vote again».
+
+**Fluxo (por dentro)**
+
+1. Ao votar, cada máquina diz só que votou. A carta só é enviada quando as duas pessoas já votaram, por isso nem o canal a leva antes.
+2. Quem abre a votação e grava é o anfitrião, que tem o Project. A estimativa passa pelas regras do costume (a capacidade da sprint) e fica no histórico das estimativas.
+3. As issues parecidas são as terminadas e estimadas do mesmo componente, com ficheiros do âmbito em comum ou com palavras do título em comum.
+
+**Dicas**
+
+- Até a outra pessoa votar, podes mudar a tua carta.
+- Um «?» diz que falta saber mais: não se grava.
+
+**Limites**
+
+- O PairCode junta duas pessoas: votam no máximo duas.
+- O convidado recebe o título, a descrição (até 2000 caracteres) e os critérios da issue em votação, e mais nada do Project.
+- As issues parecidas mostram a estimativa que tiveram, não o tempo que demoraram. Numa votação a dois só aparecem ao anfitrião, depois dos votos.
+- A outra pessoa precisa de uma versão do dxtutor com o planning poker: uma anterior ignora a votação.
+
+<sub>Cobre: `pj-poker`, `pj-poker-card`, `pj-poker-again`, `pj-poker-save`, `pj-poker-close`</sub>
 
 ### Burndown, burnup e velocidade
 
@@ -3715,7 +3777,7 @@ Ctrl+R (ou Ctrl+F5) lê a pasta — devcontainer, docker-compose/compose, Deloni
 
 | Acção | Onde |
 |---|---|
-| [Correr o projecto](#correr-o-projecto) | Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor › RUN · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project |
+| [Correr o projecto](#correr-o-projecto) | Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor «Executar» · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project |
 | [Ver o registo da corrida («Run log»)](#ver-o-registo-da-corrida-run-log) | painel inferior › separador Run log (nasce no primeiro RUN) · paleta › View: Run log |
 | [Registos de debug (modo dev/debug)](#registos-de-debug-modo-devdebug) | Run log › 🐞 Debug logs · paleta › Run: Toggle Debug Logs |
 | [O RUN na barra de estado e no Services](#o-run-na-barra-de-estado-e-no-services) | barra de estado › ▶ Run · painel › Services › Run |
@@ -3723,7 +3785,7 @@ Ctrl+R (ou Ctrl+F5) lê a pasta — devcontainer, docker-compose/compose, Deloni
 
 ### Correr o projecto
 
-**Onde:** Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor › RUN · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project
+**Onde:** Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor «Executar» · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project
 
 Corre o projecto pela configuração escolhida para esta pasta. Da primeira vez mostra as maneiras que encontrou (a recomendada primeiro) e lembra a que escolheres. Cada comando pede aprovação da primeira vez, e outra vez só se o comando ou o texto que o define mudar.
 
@@ -4478,6 +4540,49 @@ O item diz a percentagem gasta da janela mais apertada do fornecedor activo do C
 - O Ollama (local) não tem quota. No browser o item não existe.
 
 <sub>Cobre: `quota:toggle`, `quota:close`, `quota_status`</sub>
+
+---
+
+## Actualizações do dxtutor IDE
+
+O IDE procura sozinho uma versão nova, publicada e assinada, e mostra-a na barra de estado. Instalar é sempre decisão tua: vês o que muda, aprovas, e o IDE descarrega, verifica a assinatura e reinicia.
+
+<sub>Código: `ui-app/src/features/update/`, `src-tauri/src/commands/update.rs`, `.github/workflows/build.yml` · revisto em 2026-12-21</sub>
+
+| Acção | Onde |
+|---|---|
+| [Ver e instalar uma versão nova](#ver-e-instalar-uma-versao-nova) | barra de estado › «Actualizar para …» (antes do ctx) · paleta › «dxtutor: Procurar actualizações» |
+
+### Ver e instalar uma versão nova
+
+**Onde:** barra de estado › «Actualizar para …» (antes do ctx) · paleta › «dxtutor: Procurar actualizações»
+
+Com uma versão nova à vista, a barra de estado mostra-a. Um clique abre a versão, a data e as notas da release, com «Instalar e reiniciar» e «Mais tarde». Instalar pede a aprovação do costume, descarrega com o progresso na barra, verifica a assinatura e reinicia o IDE.
+
+**Como usar**
+
+1. Espera pelo aviso na barra de estado (o IDE pergunta 30 s depois de abrir e de 6 em 6 horas) ou corre «dxtutor: Procurar actualizações» na paleta.
+2. Clica no aviso para ler as notas da versão.
+3. Carrega em «Instalar e reiniciar» e aprova no diálogo. Grava o trabalho antes: o IDE reinicia no fim.
+
+**Fluxo (por dentro)**
+
+1. O `app_update_check` pergunta ao `latest.json` da última release PUBLICADA do repositório no GitHub; uma release em rascunho não conta.
+2. O endereço e a chave pública vêm da build; a página não escolhe nada. Uma build sem chave (desenvolvimento) não pergunta à rede e diz que as actualizações chegam com a próxima release assinada.
+3. O `app_update_install` volta a perguntar, descarrega (evento `update://progress`), verifica a assinatura minisign e a versão que ela assina (`requireSignedVersion`: não se instala uma versão antiga com um número novo), instala e reinicia.
+4. A decisão vai para o registo de auditoria da pasta aberta (`audit_record`, feature `update`, acção `app.update`); uma falha fica com o resultado `failed`.
+
+**Dicas**
+
+- Esc, ✕, «Mais tarde» ou um clique fora fecham o aviso; ele volta na próxima verificação.
+
+**Limites**
+
+- No Linux só o AppImage se actualiza sozinho: um .deb ou .rpm actualiza-se pelo gestor de pacotes do sistema.
+- Sem pasta aberta, a aprovação é pedida mas não há registo de projecto onde a escrever.
+- No browser não existe.
+
+<sub>Cobre: `update:toggle`, `update:close`, `update:install`, `app_update_check`, `app_update_install`</sub>
 
 ---
 

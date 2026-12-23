@@ -7,7 +7,7 @@ import { makeWorktreeSetup } from "../src/features/worktrees/application/setup-s
 import { renderSetup } from "../src/features/worktrees/ui/view";
 import { translator } from "../src/app/i18n";
 import { WORKTREES_MESSAGES } from "../src/features/worktrees/ui/messages";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 const t = translator(WORKTREES_MESSAGES);
 const STATE = {
@@ -79,7 +79,7 @@ test("in the app chain: the palette command, the modal and saving through the IP
   const M = await import("../src/features/worktrees/index");
   const { hasAction } = await import("../src/app/actions");
   expect(hasAction("worktrees:save") && hasAction("worktrees:close")).toBe(true);
-  const labels = ((W as unknown as { CMD: [string][] }).CMD ?? []).map((c) => c[0]);
+  const labels = store().CMD.map((c) => c[0]);
   expect(labels).toContain("Worktrees: Configure Setup…");
   expect(await M.openSetup()).toBe(false); // no browser: sem backend nem pasta
   const calls: [string, Record<string, unknown>][] = [];

@@ -1,8 +1,8 @@
 //! Comandos Tauri do Project (docs/v2/UI-AUDIT.md, item 5) — adaptadores finos sobre o
 //! store SQLite [`tutor_board::project`]. Um projecto por *workspace* (a raiz aberta). A base
 //! vive no directório de dados local da app (`app_local_data_dir/board.sqlite3`); a
-//! migração 1 importa o Board antigo que lá estava. O quadro Tasks (ADR-0006, R3b) continua com
-//! `board_load`/`board_save`, num ficheiro próprio (`tasks.sqlite3`, fim deste módulo).
+//! migração 1 importa o Board antigo que lá estava. O quadro Tasks antigo
+//! (`tasks.sqlite3`) só se lê, para passar as issues dele para o Project (fim deste módulo).
 //!
 //! As regras (um passo de cada vez, WIP, DoR, DoD, bloqueio) são verificadas no store, numa
 //! transacção por operação; aqui só se abre a base, se identifica quem age e se devolve o
@@ -18,7 +18,7 @@ use tutor_board::project::{
     team::{SprintNow, Team},
     AuditEntry, ChangeSetGroup, IssueDetail, Op, Project, ProjectError, ProjectStore, TestResult,
 };
-use tutor_board::{Backlog, BoardStore};
+use tutor_board::BoardStore;
 
 /// Caminho do ficheiro SQLite do projecto, criando o directório se preciso.
 pub fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -100,6 +100,14 @@ pub fn actor(root: &str) -> String {
 pub async fn project_load(app: AppHandle, root: String) -> Result<Project, ProjectError> {
     let root = root_of(&root)?;
     open(&app)?.load(&root, now_ms())
+}
+
+/// ADR-0014 P4b1: o Project da pasta, ou `null` se ela não tem nenhum — ao contrário do `project_load`, nunca o
+/// cria. É a leitura do painel Tasks, que se abre em qualquer pasta.
+#[tauri::command]
+pub async fn project_peek(app: AppHandle, root: String) -> Result<Option<Project>, ProjectError> {
+    let root = root_of(&root)?;
+    open(&app)?.read(&root)
 }
 
 /// Aplica uma operação (`{op: "move", key, to, reason?}`, `{op: "create_issue", …}`, …) de
@@ -1321,42 +1329,47 @@ pub fn scope_overlap_from(
     })
 }
 
-// ── O quadro Tasks (ADR-0006, R3b) ─────────────────────────────────────────────────────────
-// O quadro da actividade Tasks continua a gravar o backlog inteiro (`tutor_board::Backlog`) por
-// pasta. Vive num ficheiro próprio: o `board.sqlite3` é do Project, cuja migração 1 renomeia as
-// tabelas do Board antigo para `legacy_*` (e o `sprints` do Project tem outro esquema). A Q3
-// (docs/v2/QUESTIONS.md) decidiu juntá-los no Project; até à fase 5 os dois quadros coexistem.
+// ── O quadro Tasks antigo (ADR-0014 P4b3 e P4b4) ───────────────────────────────────────────
+// Até à P4b o quadro da actividade Tasks gravava um backlog por pasta num ficheiro próprio (`tasks.sqlite3`). As issues
+// são agora do Project: ao abrir uma pasta, as que lá estejam passam uma vez. O ficheiro só se lê, e fica no disco.
 
 /// Caminho do SQLite do quadro Tasks, criando o directório se preciso.
 fn tasks_db_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(db_path(app)?.with_file_name("tasks.sqlite3"))
 }
 
-/// Chave de workspace: a raiz aberta. Sem pasta não há backlog (backlog fase 1, Q3): cada issue
-/// pertence a um projecto — nada de um backlog `"default"` solto.
-fn tasks_key(root: Option<String>) -> Result<String, String> {
-    match root {
-        Some(r) if !r.trim().is_empty() => Ok(r),
-        _ => Err("no project folder is open: the backlog belongs to a project".to_string()),
-    }
-}
-
-/// Lê o backlog persistido de `root` (ou `null` se ainda não existe).
+/// ADR-0014 P4b3: passa as issues do quadro antigo da pasta `root` para o Project — o dela, ou o de `project` (H2: um
+/// projecto dentro dela). Lê-as do disco, nunca da página. `null`: não havia nada, ou já tinham passado.
 #[tauri::command]
-pub async fn board_load(app: AppHandle, root: Option<String>) -> Result<Option<Backlog>, String> {
-    let key = tasks_key(root)?;
-    let store = BoardStore::open(&tasks_db_path(&app)?).map_err(|e| e.to_string())?;
-    store.load_board(&key).map_err(|e| e.to_string())
-}
-
-/// Grava (substitui atomicamente) o backlog de `root`. Idempotente.
-#[tauri::command]
-pub fn board_save(app: AppHandle, root: Option<String>, backlog: Backlog) -> Result<(), String> {
-    let key = tasks_key(root)?;
-    let mut store = BoardStore::open(&tasks_db_path(&app)?).map_err(|e| e.to_string())?;
-    store
-        .save_board(&key, &backlog, now_ms())
-        .map_err(|e| e.to_string())
+pub async fn board_move_to_project(
+    app: AppHandle,
+    root: String,
+    project: Option<String>,
+    lang: String,
+) -> Result<Option<tutor_board::project::legacy::Moved>, ProjectError> {
+    let from = root_of(&root)?;
+    let to = match project.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => root_of(p)?,
+        None => from.clone(),
+    };
+    crate::place::Place::within(&from, &to).map_err(|message| ProjectError {
+        code: "invalid".into(),
+        message,
+        overridable: false,
+    })?;
+    let failed = |message: String| ProjectError {
+        code: "db".into(),
+        message,
+        overridable: false,
+    };
+    // the old board is kept under the folder as the page gave it
+    let old = BoardStore::open(&tasks_db_path(&app).map_err(failed)?)
+        .and_then(|s| s.load_board(&root))
+        .map_err(|e| failed(e.to_string()))?;
+    let Some(old) = old else {
+        return Ok(None);
+    };
+    open(&app)?.move_legacy_board(&root, &to, &actor(&to), now_ms(), &old, &lang)
 }
 
 #[cfg(test)]
@@ -1885,11 +1898,12 @@ mod tests {
         assert_eq!(head_commit_ms(d.path()), 1_763_000_000_000);
     }
 
+    /// The backlog belongs to a project: without a folder there is no board to move.
     #[test]
-    fn the_tasks_board_has_no_backlog_without_a_project_folder() {
-        assert_eq!(tasks_key(Some("/w/app".into())).unwrap(), "/w/app");
-        for none in [None, Some(String::new()), Some("   ".into())] {
-            assert!(tasks_key(none).unwrap_err().contains("no project folder"));
+    fn without_a_folder_there_is_no_board() {
+        assert!(root_of("/w/app").is_ok());
+        for none in ["", "  "] {
+            assert!(root_of(none).is_err());
         }
     }
 

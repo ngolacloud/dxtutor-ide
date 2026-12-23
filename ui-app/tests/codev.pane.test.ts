@@ -1,9 +1,10 @@
 // O painel lateral «Co-Dev» diz em palavras o que eram padrões e contagens sem nome (2026-12-22).
 import { beforeEach, expect, it } from "vitest";
 import { backlogLabel, plannedLabel, scopeLabel } from "../src/features/codev/ui/pane-view";
+import { layoutStore } from "../src/app/store/layout";
 
 beforeEach(() => {
-  (window as unknown as { LOCALE: string }).LOCALE = "en";
+  layoutStore.locale = "en";
 });
 
 it("o alcance de cada membro: tudo, só leitura, ou as pastas sem os padrões", () => {

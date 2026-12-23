@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden, workspaceApi } from "./harness";
+import { bootApp, golden, workspaceApi, gitState, store } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature backlog/sprints/kanban) para
  * `ui-app/src/features/board.ts`, via o harness que carrega a cadeia real de
@@ -25,6 +25,7 @@ import { bootApp, golden, workspaceApi } from "./harness";
 let w: any;
 let STORE: any, ES: any, ES_A: any; // eslint-disable-line @typescript-eslint/no-explicit-any — os stores da cadeia do bootApp (U7i)
 let TMod: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7h)
+let services: typeof import("../src/app/services").services;
 let BMod: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo do quadro: as funções saíram do window (U7p15)
 
 /** Projecção serializável de uma issue: os campos que a LÓGICA DO BOARD decide
@@ -61,6 +62,7 @@ beforeEach(async () => {
   TMod = await import("../src/features/team");
   // U7p15: mkIssue/delegate/genBacklogIssues/renderBoardView são exports do módulo, já não globais
   BMod = await import("../src/features/board");
+  ({ services } = await import("../src/app/services"));
   STORE = await import("../src/app/store");
   ES = STORE.editorStore;
   ES_A = STORE.agentStore;
@@ -121,9 +123,9 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
      o agente escreve → commit do que mudou → testes do projecto → validação funcional. */
   it("delegate: com agente, cria o ramo, o agente implementa, commita e passa nos testes do projecto → func", async () => {
     const it = BMod.mkIssue({ title: "Lista de encomendas", agent: "be", sprint: 0, stage: "todo" });
-    const story = vi.fn(async () => { workspaceApi().writeFile(w.ROOT + "src/orders.rs", "pub fn list() {}\n"); });
-    w.codevAgentAvailable = () => true;
-    w.codevAgentStory = story;
+    const story = vi.fn(async () => { workspaceApi().writeFile(store().workspaceStore.root + "src/orders.rs", "pub fn list() {}\n"); });
+    vi.spyOn(services.codev!, "agentAvailable").mockReturnValue(true);
+    vi.spyOn(services.codev!, "agentStory").mockImplementation(story as never);
     w.DXR = { root: "/proj", git: true, projectCmd: (k: string) => (k === "test" ? { cmd: "cargo test" } : null), exec: vi.fn(async () => ({ ok: true })) };
     try {
       BMod.BL.view = -1; const host = renderInto();
@@ -131,11 +133,11 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
       await vi.waitFor(() => expect(it.stage).toBe("func"));
       expect(story).toHaveBeenCalledWith({ id: it.id, title: "Lista de encomendas", type: "feature", pts: it.pts, note: "" });
       expect(it.branch).toMatch(/^feature\/dx-\d+-lista-de-encomendas/);
-      expect(w.GIT.c[w.GIT.order[0]].m).toBe(`feat: Lista de encomendas (${it.id})`);
-      expect(w.GIT.c[w.GIT.order[0]].files).toEqual([w.ROOT + "src/orders.rs"]);
+      expect(gitState().GIT.c[gitState().GIT.order[0]].m).toBe(`feat: Lista de encomendas (${it.id})`);
+      expect(gitState().GIT.c[gitState().GIT.order[0]].files).toEqual([store().workspaceStore.root + "src/orders.rs"]);
       expect(w.DXR.exec).toHaveBeenCalledWith("cargo test");
-      expect(w.BRANCH).toBe("develop"); // volta a develop no fim
-    } finally { delete w.codevAgentAvailable; delete w.codevAgentStory; delete w.DXR; }
+      expect(gitState().gitStore.branch).toBe("develop"); // volta a develop no fim
+    } finally { vi.restoreAllMocks(); delete w.DXR; }
   });
 
   it("entrar em Teste sem um comando de testes devolve a issue, com o porquê — um lint não é um teste", async () => {
@@ -151,40 +153,37 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
 
   it("delegate: o agente não mudou nada → fica em dev com a nota, sem commit", async () => {
     const it = BMod.mkIssue({ title: "nada", agent: "be", sprint: 0, stage: "todo" });
-    w.codevAgentAvailable = () => true;
-    w.codevAgentStory = async () => {};
-    const before = w.GIT.order.length;
+    vi.spyOn(services.codev!, "agentAvailable").mockReturnValue(true);
+    vi.spyOn(services.codev!, "agentStory").mockImplementation((async () => {}) as never);
+    const before = gitState().GIT.order.length;
     try {
       await BMod.delegate(it.id);
       expect(it.stage).toBe("dev");
       expect(it.note).toBe("o agente não alterou ficheiros");
-      expect(w.GIT.order.length).toBe(before);
-    } finally { delete w.codevAgentAvailable; delete w.codevAgentStory; }
+      expect(gitState().GIT.order.length).toBe(before);
+    } finally { vi.restoreAllMocks(); }
   });
 
   /* 2026-12-22: one board — with the agent, the folder's board is the Project's (what `/backlog` + `/project` fill) */
   it("com agente, o Quadro abre o Project e o «Gerar backlog» nunca pára no desenho (vem da pasta)", async () => {
-    const { services } = await import("../src/app/services");
     const openProject = vi.fn();
     const prev = services.project;
     services.project = { ...(prev ?? {}), openProject } as typeof services.project;
     const prompt = vi.fn();
-    const prevPrompt = w.handlePrompt;
-    w.codevAgentAvailable = () => true;
-    w.handlePrompt = prompt;
-    const nodes = w.SD.nodes;
+    vi.spyOn(services.codev!, "agentAvailable").mockReturnValue(true);
+    vi.spyOn(services.codev!, "handlePrompt").mockImplementation(prompt);
+    const nodes = store().designStore.current.nodes;
     try {
       BMod.openBoard();
       expect(openProject).toHaveBeenCalledWith("board");
       // a design with no application (the «no application to build» error): the backlog from the folder alone
-      w.SD.nodes = [{ id: "db1", n: "db", tech: "postgres", st: "plan", x: 0, y: 0 }];
+      store().designStore.current.nodes = [{ id: "db1", n: "db", tech: "postgres", st: "plan", x: 0, y: 0 }];
       await BMod.genBacklog();
       expect(prompt).toHaveBeenCalledWith("/backlog from the code of this folder");
     } finally {
-      w.SD.nodes = nodes;
+      store().designStore.current.nodes = nodes;
       services.project = prev;
-      w.handlePrompt = prevPrompt;
-      delete w.codevAgentAvailable;
+      vi.restoreAllMocks();
     }
   });
 
@@ -240,7 +239,7 @@ describe("políticas compostas pelo board (ADR-0004, U4g3)", () => {
 describe("caracterização do motor — produtor Studio→backlog (a extrair)", () => {
   it("genBacklogIssues: uma issue por componente planeado (sem código: o contexto vai na nota)", () => {
     // O seed deixa os 8 componentes do design em estado `plan`. Decompomos todos.
-    const plan = w.SD.nodes.filter((n: any) => n.st === "plan");
+    const plan = store().designStore.current.nodes.filter((n: any) => n.st === "plan");
     expect(plan.length).toBe(8);
     const made = BMod.genBacklogIssues(plan);
     expect(made.map(projectIssue)).toMatchSnapshot("genBacklogIssues-seed");

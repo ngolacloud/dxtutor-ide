@@ -69,6 +69,7 @@ import "../features/sessions/styles.css";
 /* a pré-visualização localhost (prefixo pv-); a posição não decide nada */
 import "../features/preview/styles.css";
 import "../features/quota/styles.css";
+import "../features/update/styles.css";
 import "../features/worktrees/styles.css";
 import "../features/inbox/styles.css";
 import "../features/schedules/styles.css";

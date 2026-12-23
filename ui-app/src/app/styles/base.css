@@ -41,6 +41,7 @@
      !important para sobreviver ao `background:` abreviado das classes (.mini, .inp, .pj-select, ...). */
   select{-webkit-appearance:none;appearance:none;background-color:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:4px 8px;cursor:pointer;outline:none}
   select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5l3 3 3-3' fill='none' stroke='%238a8a90' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 7px center!important;background-size:10px 10px!important;padding-right:24px!important}
+  select{text-overflow:ellipsis}
   select:focus-visible{border-color:var(--accent)} select:disabled{opacity:.5;cursor:default}
   select option{background:var(--bg-panel);color:var(--fg)}
   .x-rs{color:#dea584}.x-ts{color:var(--blue)}.x-css{color:var(--purple)}.x-json,.x-toml{color:var(--yellow)}.x-md{color:var(--cyan)}.x-sql{color:var(--green)}.x-html{color:var(--accent-hover)}.tab,.scm-row,.prob,.sec-hd{cursor:pointer}

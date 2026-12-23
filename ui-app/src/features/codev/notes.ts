@@ -279,7 +279,7 @@ export const CODEV_NOTES: FeatureNotes = {
       howTo: [
         "Escolhe a categoria à esquerda; num editor estreito, as categorias passam para cima.",
         "Em Modelos, cada fornecedor é uma linha com o modelo e o estado: carrega nela para a abrir, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».",
-        "O endereço do servidor de cada fornecedor está recolhido: só se muda para usar um proxy ou um servidor teu. Guarda-se quando sais do campo; vazio, volta ao de origem. Por agora só o «Testar ligação» o usa: as conversas do Co-Dev falam com o servidor de origem.",
+        "O endereço do servidor de cada fornecedor está recolhido. O do Ollama diz onde ele corre (esta máquina ou outra) e o Co-Dev passa a usá-lo; o dos outros só serve, por agora, ao «Testar ligação». Guarda-se quando sais do campo; vazio, volta ao de origem (no Ollama, ao `OLLAMA_HOST`, se existir).",
         "Em Co-Dev, «O que cada modo decide sozinho» abre a tabela completa da autonomia.",
       ],
       flow: [

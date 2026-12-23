@@ -150,9 +150,6 @@ describe("caso de uso", () => {
   });
 });
 
-/* os ícones vêm do `svg` do núcleo, que na app nasce no arranque */
-(window as unknown as { svg: (n: string) => string }).svg = (n) => `<svg data-ic="${n}"></svg>`;
-
 describe("vista", () => {
   const extras = { run: null, runAvailable: true, devc: null, engine: { name: "docker", on: false }, deploys: [], now: 0, codev: true };
   const view = async (codev: boolean) => {
@@ -188,7 +185,7 @@ describe("vista", () => {
 
 describe("na cadeia real (app desktop com IPC falso)", () => {
   it("o ✦ de um workload pergunta ao Co-Dev e não abre os logs; propor deixa o pedido no compositor", async () => {
-    const { bootApp } = await import("./harness");
+    const { bootApp, store } = await import("./harness");
     const w = (await bootApp()) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     w.__TAURI__ = { core: { invoke: async (cmd: string) => {
       if (cmd === "infra_overview") return JSON.parse(JSON.stringify(overview()));
@@ -207,7 +204,7 @@ describe("na cadeia real (app desktop com IPC falso)", () => {
       desktopPorts.infra = { ...(prevInfra ?? {}), contexts: async () => ({ list: ["prod"], current: "prod" }), cluster: { read: async () => sick } } as typeof desktopPorts.infra;
       try {
         if (!document.getElementById("pane-infra")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-infra"></div>');
-        w.LS.set("infra-targets", { "/w/shop": { production: target } });
+        store().LS.set("infra-targets", { "/w/shop": { production: target } });
         w.DXR = { root: "/w/shop" };
         document.dispatchEvent(new window.CustomEvent("dx:workspace", { detail: { root: "/w/shop" } }));
         const btn = () => document.querySelector('#pane-infra [data-action="infra:ask-workload"]') as HTMLElement | null;
@@ -216,10 +213,10 @@ describe("na cadeia real (app desktop com IPC falso)", () => {
         expect(asks).toHaveLength(1);
         expect(asks[0]).toMatchObject({ intent: "explain", send: true });
         expect(asks[0].context[0].label).toBe("api · production");
-        expect(String(w.cur)).not.toMatch(/^obs:/); // a linha (que abre os logs e as métricas) não recebeu o clique
+        expect(String(store().editorStore.currentTabId)).not.toMatch(/^obs:/); // a linha (que abre os logs e as métricas) não recebeu o clique
         /* o mesmo clique na linha abre-os: a verificação de cima vale */
         (document.querySelector('#pane-infra [data-action="infra:observe"][data-on="production|api"]') as HTMLElement).click();
-        expect(w.cur).toBe("obs:production:api");
+        expect(store().editorStore.currentTabId).toBe("obs:production:api");
         (document.querySelector('#pane-infra [data-action="infra:propose"][data-on="slo"]') as HTMLElement).click();
         expect(asks[1]).toMatchObject({ intent: "change", send: false });
       } finally { desktopPorts.infra = prevInfra; }

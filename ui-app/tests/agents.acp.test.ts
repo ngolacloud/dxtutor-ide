@@ -2,7 +2,7 @@
 // auditar antes de lançar, o comando EXACTO, as escritas na revisão de hunks, as permissões, o fim do turno, parar)
 // e a vista do separador (a caixa de texto sobrevive a cada actualização).
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import { acpCommand, MAX_ENTRIES, parseAuthRefusal, parsePermission, reduceUpdate, speaksAcp, stopNote, type AcpEntry } from "../src/features/agents/domain/acp";
 import { makeAcpRuns } from "../src/features/agents/application/acp-service";
 import type { AcpBackend } from "../src/features/agents/application/ports";
@@ -219,7 +219,7 @@ describe("ACP hunks in the real review (harness)", () => {
     vi.useFakeTimers();
     w = await bootApp();
     CI = await import("../src/features/codev/index");
-    w.FS[w.ROOT + "src/a.rs"] = { content: "fn a() {}\n", orig: "fn a() {}\n" };
+    store().workspaceStore.files[store().workspaceStore.root + "src/a.rs"] = { content: "fn a() {}\n", orig: "fn a() {}\n" };
   });
   afterEach(() => vi.useRealTimers());
 
@@ -237,7 +237,7 @@ describe("ACP hunks in the real review (harness)", () => {
     await vi.advanceTimersByTimeAsync(50);
     expect(decided).toEqual([["acp-1", [{ hunk: "acp-1:h1", accept: true }]]]);
     // nothing was written by the UI: the agent's backend applies the accepted blocks
-    expect(w.FS[w.ROOT + "src/a.rs"].content).toBe("fn a() {}\n");
+    expect(store().workspaceStore.files[store().workspaceStore.root + "src/a.rs"].content).toBe("fn a() {}\n");
     h.close();
   });
 });

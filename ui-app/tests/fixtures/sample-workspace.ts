@@ -30,13 +30,13 @@ export const SAMPLE_FILES: Record<string, string> = {
 };
 
 interface SampleWindow {
-  FS: Record<string, { content: string; orig: string | null }>;
-  ROOT: string;
+  files: Record<string, { content: string; orig: string | null }>;
+  root: string;
 }
 
 /** Escreve o projecto-exemplo no FS da app já arrancada (depois do `resetWorkspace`). */
 export function applySampleWorkspace(w: SampleWindow): void {
-  const { FS, ROOT } = w;
+  const { files: FS, root: ROOT } = w;
   Object.entries(SAMPLE_FILES).forEach(([p, c]) => {
     FS[ROOT + p] = { content: c, orig: c };
   });

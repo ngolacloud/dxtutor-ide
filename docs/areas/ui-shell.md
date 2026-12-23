@@ -304,6 +304,13 @@ nunca ao avaliar. Nos testes, o módulo vem fresco da cadeia do `bootApp` (`M = 
 `window`. Antes de despublicar um nome, procura também os acessos dinâmicos (`callGlobal("x")`, `globalCalls`,
 `window[nome]`) e os testes de outras sessões que o troquem.
 
+### O terminal saiu do `window` (U7p23, 2026-12-22)
+
+O `run`, o `runTask` e o `promptHTML` são exports do `features/terminal.ts`; as pontes correm um comando pelo
+`services.terminal!.runTask(cmd)`, que só leva o comando (com pasta, ambiente ou Vault é o `DXR.term.runTask`). A ordem é
+**PairCode → desktop → emulado**: o PairCode regista-se no `shareTerminal({ run, promptHTML })` e recebe em `next` a versão
+de baixo. No e2e, o que chegou ao terminal lê-se no `pty_spawn` do backend falso, nunca trocando a função.
+
 ### O workspace saiu do `window`, e a guarda das fachadas (U7p22, 2026-12-22)
 
 O `writeFile`, o `refresh`, o `extOf` e o `short` importam-se do `features/workspace.ts` (quem avalia depois dele) ou
@@ -489,3 +496,10 @@ Só um separador com caminho (ficheiro, diff) tem a linha do caminho e as acçõ
 `no-crumbs` na `.mid`, o `--crumb-h` passa a 0 e o conteúdo começa por baixo do separador: «dxtutor › Settings» repetia o
 título. As três grelhas (a `.edit` e as do `layout/styles.css`) lêem o `--crumb-h`. A linha fica na grelha com altura 0,
 porque um `display:none` punha o conteúdo na faixa dela.
+
+**Separadores e páginas de ferramenta (2026-12-23):** cada `kind` com `VIEW` tem o seu ícone no `tabIc` (o de ficheiro é só
+dos ficheiros; `tests/tabs.test.ts` reprova uma vista nova sem ícone). O `drawTabs` põe o separador activo à vista duas
+vezes: logo e no frame seguinte, porque o motor de tradução alonga os títulos depois de desenhados e o × ficava fora da
+barra. Vault, Deploy, Dependências e Onboarding usam a página do Ops: a mesma margem, o título e a frase por baixo.
+
+O cabeçalho de um painel lateral (`.side-hd`) tem sempre 42 px, com ou sem botões: o título não salta ao trocar de painel.

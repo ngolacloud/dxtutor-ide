@@ -84,9 +84,9 @@ function fakeBackend(): void {
       case "git_show":
         return `commit ${args.hash}\n\n src/lib.rs | 2 +-\ndiff --git a/src/lib.rs b/src/lib.rs\n`;
       case "git_opened":
-        return { prefix: "", entries: [] };
+        return { prefix: "", entries: (window as unknown as { __dirty?: boolean }).__dirty ? [{ xy: " M", path: "src/lib.rs" }] : [] };
       case "git_head_texts":
-        return ((args.paths as string[]) || []).map(() => null);
+        return ((args.paths as string[]) || []).map(() => "pub fn lex(s: &str) -> Vec<Tok> {\n    let mut out = vec![];\n    for c in s.chars() { out.push(tok(c)) }\n    out\n}\n");
       case "git_changes":
         return [{ path: "src/lib.rs", status: "M" }];
       case "project_change_sets":
@@ -162,6 +162,7 @@ test("blame on the caret line, the line's history, stashes, worktrees and the in
 });
 
 test("RF-E08: the Co-Dev change sets of the working tree, by issue — Stage suggests the message with the key", async ({ page }) => {
+  await page.addInitScript(() => { (window as unknown as { __dirty: boolean }).__dirty = true; }); // the file differs from HEAD
   await boot(page);
   await page.locator('#activity .act[data-pane="scm"]').first().click();
   const pane = page.locator("#pane-scm");
@@ -174,8 +175,9 @@ test("RF-E08: the Co-Dev change sets of the working tree, by issue — Stage sug
   await head.hover(); // the row's actions show on hover, as in the other rows
   await pane.locator('[data-action="gx-cs-stage"][data-on="PRJ-3"]').click();
   await expect(page.locator("#scm-msg")).toHaveValue("Lex the digits (PRJ-3)");
-  // the editor's file keys are ROOT + the project path
-  await expect.poll(() => page.evaluate(() => { const w = window as unknown as { STAGED: Set<string>; ROOT: string }; return [...w.STAGED].map((k) => k.replace(w.ROOT, "")); })).toEqual(["src/lib.rs"]);
+  // the file is in the staged section now (its row's button takes it out)
+  await expect(pane.locator('.sc-file:has(button[data-action="stage"][title="Unstage"])')).toHaveCount(1);
+  await expect(pane.locator('.sc-file:has(button[data-action="stage"][title="Unstage"]) .nm')).toHaveText("lib.rs");
   // the file opens its diff
   await page.locator('#pane-scm [data-action="gx-cs-open"]').click();
   await expect(page.locator(".tab.active")).toContainText("lib.rs");

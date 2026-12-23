@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /* O Studio de arquitectura fala a língua da interface: nenhum texto da app fica em inglês num ecrã em português. */
+import { layoutStore } from "../src/app/store/layout";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { ARCH_ENGINE_MESSAGES } from "../src/features/arch/application/messages";
@@ -9,8 +10,7 @@ import { ARCH_MESSAGES } from "../src/features/arch/ui/messages";
 import { makeArchView } from "../src/features/arch/ui/view";
 import { fakeFiles, fakeRenderer, ioGateway } from "./fixtures/arch-fakes";
 
-const W = window as unknown as { LOCALE?: string };
-afterEach(() => { W.LOCALE = "en"; document.body.innerHTML = ""; });
+afterEach(() => { layoutStore.locale = "en"; document.body.innerHTML = ""; });
 
 function mount(): { st: ReturnType<typeof makeArchStudio>; host: HTMLElement } {
   let view: ReturnType<typeof makeArchView> | null = null;
@@ -30,7 +30,7 @@ function mount(): { st: ReturnType<typeof makeArchStudio>; host: HTMLElement } {
 
 describe("a língua do Studio de arquitectura", () => {
   it("em português: a barra, o catálogo, o detalhe e os avisos", async () => {
-    W.LOCALE = "ptAO";
+    layoutStore.locale = "ptAO";
     const { st, host } = mount();
     const bar = host.querySelector("[data-arch-bar]")!.textContent!, cat = host.querySelector(".st-cat")!.textContent!;
     for (const w of ["Arquitectura", "Ligar", "Grupo", "Painel", "Arrumar", "Importar / Exportar"]) expect(bar).toContain(w);

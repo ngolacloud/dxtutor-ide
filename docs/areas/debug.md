@@ -275,3 +275,4 @@ contadores DRM do `fdinfo` (GPU, e NPU pelos drivers `accel`). Só este processo
 **Painéis estreitos (2026-12-23).** O assistente (`#pc-dbg`) decide pela largura DELE (`@container pcdbg`), não pela da janela:
 abaixo de 620 px a coluna da sessão passa para baixo do diário, abaixo de 420 px a etiqueta fica por cima do texto. Na barra
 lateral os títulos das secções nunca quebram nem centram. O separador escolhido do painel inferior entra sempre todo à vista.
+Com menos de 215 px, o «Começar a depurar (F5)» usa letra e margens menores, para não partir em duas linhas.

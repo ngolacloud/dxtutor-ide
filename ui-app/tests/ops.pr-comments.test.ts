@@ -6,7 +6,7 @@ import { makePlatform, type PlatformPort } from "../src/features/ops/application
 import { renderPlatform } from "../src/features/ops/ui/platform-view";
 import type { ApprovalRequest } from "../src/features/ops/application/ports";
 import type { PrReview } from "../src/features/ops/domain/platform-types";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 const DIFF = `diff --git a/infra/main.tf b/infra/main.tf
 index 111..222 100644
@@ -201,14 +201,14 @@ describe("na página real", () => {
   /* eslint-disable @typescript-eslint/no-explicit-any */
   let w: any;
   beforeEach(async () => { w = await bootApp(); });
-  afterEach(() => { w.SAMPLE = null; });
+  afterEach(() => { (store().agentStore as any).sampler = null; });
   it("o registo pergunta ao modelo em uso, fora da conversa e na língua da interface; sem modelo não há resposta", async () => {
     const { codevAsk } = await import("../src/app/codev-ask");
     expect(codevAsk.answer("q")).toBeNull();
-    w.SAMPLE = vi.fn(async () => ({ text: "{}" }));
+    (store().agentStore as any).sampler = vi.fn(async () => ({ text: "{}" }));
     const before = document.getElementById("ag-msgs")!.innerHTML;
     expect(await codevAsk.answer("the question")).toBe("{}");
-    expect(w.SAMPLE.mock.calls[0][0]).toMatch(/^the question\n\n(Answer the human in English|Responde em português)/);
+    expect((store().agentStore as any).sampler.mock.calls[0][0]).toMatch(/^the question\n\n(Answer the human in English|Responde em português)/);
     expect(document.getElementById("ag-msgs")!.innerHTML).toBe(before);
   });
 });

@@ -1,3 +1,4 @@
+import { layoutStore } from "../src/app/store/layout";
 import { afterEach, describe, expect, it } from "vitest";
 import { renderProblems } from "../src/features/panel/ui/problems-view";
 import { renderServices, type ServicesModel } from "../src/features/panel/ui/services-view";
@@ -8,7 +9,7 @@ import type { PortInfo, Problem } from "../src/features/panel/domain/types";
 
 /* O Problems e o Services: uma só margem, textos nas duas línguas e um «Down» que só existe quando há o que parar. */
 const t = translator(PANEL_VIEWS_MESSAGES);
-const lang = (l: string) => { (window as unknown as { LOCALE: string }).LOCALE = l; };
+const lang = (l: string) => { layoutStore.locale = l; };
 afterEach(() => lang("en"));
 const el = () => document.createElement("div");
 const problem: Problem = { file: "src/main.rs", line: 17, col: 24, severity: "error", message: "mismatched types", code: "E0308", source: "cargo check" };

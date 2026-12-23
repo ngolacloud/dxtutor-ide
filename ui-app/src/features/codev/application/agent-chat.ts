@@ -115,7 +115,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
   let unsubscribe: (() => void) | null = null;
 
   // the chat keeps prose: long code blocks go to the editor, not the reply (RF-CODEV-STREAM §7)
-  const text = (t: Turn): string => proseOnly(t.segments.filter((s) => s !== "").join("\n\n"));
+  const text = (t: Turn): string => proseOnly(t.segments.filter((s) => s !== "").join("\n\n"), copy("codeInEditor"));
 
   const toolRef = (t: Turn, id: string, name: string, label: string): ToolRef => {
     let r = t.tools.get(id);
@@ -224,7 +224,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
         // o pedido vai ser repetido: o parcial deste pedido é descartado
         if (t.segments.length) t.segments[t.segments.length - 1] = "";
         presenter.assistantText(t.card, text(t) || "…");
-        presenter.agentNote?.(t.card, "retry", `A repetir o pedido (${e.reason})…`);
+        presenter.agentNote?.(t.card, "retry", copy("retrying", { reason: e.reason }));
         break;
       case "tool_start":
         if (e.name === "exit_plan") {
@@ -252,10 +252,10 @@ export function makeAgentChat(deps: AgentChatDeps) {
         // an error goes back to the model, which corrects itself: kept whole but quiet, folded to one line (it asks
         // nothing of the human — a red ✖ on every slip read as a decision to take, 2026-12-22)
         // a call refused before it ran has no card yet: name it by the file its blocks were for
-        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, t.hunkPaths.get(e.id) ?? ""), !e.is_error, summarizeResult(e.content, e.is_error ? 600 : 140), { quiet: e.is_error });
+        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, t.hunkPaths.get(e.id) ?? ""), !e.is_error, summarizeResult(e.content, copy, e.is_error ? 600 : 140), { quiet: e.is_error });
         break;
       case "usage":
-        presenter.agentNote?.(t.card, "usage", formatUsage(deps.model(), e.turn));
+        presenter.agentNote?.(t.card, "usage", formatUsage(deps.model(), e.turn, copy));
         deps.onUsage?.(e.request.input_tokens + e.request.cache_read_input_tokens + e.request.cache_creation_input_tokens, e.request.output_tokens, {
           cacheRead: e.request.cache_read_input_tokens,
           cacheWrite: e.request.cache_creation_input_tokens,
@@ -267,7 +267,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
         break;
       case "done": {
         if (!text(t)) presenter.assistantText(t.card, e.outcome.type === "done" ? copy("noText") : "");
-        const n = e.outcome.type === "cancelled" ? copy("cancelled") : outcomeNotice(e.outcome);
+        const n = outcomeNotice(e.outcome, copy);
         if (n) presenter.agentNote?.(t.card, "outcome", n);
         t.finish();
         break;
@@ -471,7 +471,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       }
       presenter.assistantText(card, copy("pickSession"));
       const now = deps.nowSecs();
-      const btns = list.slice(0, 6).map((s, i) => ({ l: describeSession(s, now), v: s.id, pri: i === 0 }));
+      const btns = list.slice(0, 6).map((s, i) => ({ l: describeSession(s, now, copy), v: s.id, pri: i === 0 }));
       const pick = await gate.ask<string>(card.tools, [...btns, { l: copy("cancel"), v: "" }]).catch(() => "");
       if (!pick) return;
       if (session && session !== pick) {
@@ -533,7 +533,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       }
       presenter.assistantText(card, copy("pickCheckpoint"));
       const now = deps.nowSecs();
-      const btns = [...list].reverse().slice(0, 8).map((c) => ({ l: `#${c.id} · ${c.label} · ${ago(c.created, now)}`, v: c.id }));
+      const btns = [...list].reverse().slice(0, 8).map((c) => ({ l: `#${c.id} · ${c.label} · ${ago(c.created, now, copy)}`, v: c.id }));
       const pick = await gate.ask<number>(card.tools, [...btns, { l: copy("cancel"), v: 0 }]).catch(() => 0);
       if (!pick || !session) return;
       const msg = await gateway.rewind(session, pick);

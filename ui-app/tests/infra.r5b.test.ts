@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store, toastSpy } from "./harness";
 
 /* ADR-0006, R5b: o dev container e o escalar/apagar no cluster deixam de ser simulados. No browser,
  * o «attach» só escreve o devcontainer.json (sem um DEVC inventado) e o scale/delete dizem que
@@ -9,13 +9,13 @@ import { bootApp } from "./harness";
 let w: any;
 let INF: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da infra da cadeia do bootApp (U7p2)
 let desktopPorts: Record<string, unknown>; // a MESMA instância que a app usa (o harness reimporta a cadeia)
-const P_DC = () => w.ROOT + ".devcontainer/devcontainer.json";
+const P_DC = () => store().workspaceStore.root + ".devcontainer/devcontainer.json";
 
 beforeEach(async () => {
   w = await bootApp();
   INF = await import("../src/features/infra");
   desktopPorts = (await import("../src/app/desktop")).desktopPorts as Record<string, unknown>;
-  w.ENVS.rtOn = true; w.ENVS.k8sOn = false; INF.setDevc(null); INF.setK8s(null);
+  INF.ENVS.rtOn = true; INF.ENVS.k8sOn = false; INF.setDevc(null); INF.setK8s(null);
 });
 
 afterEach(() => {
@@ -25,19 +25,19 @@ afterEach(() => {
 
 describe("no browser", () => {
   it("attach escreve o devcontainer.json do projecto e não finge um contentor a correr", () => {
-    delete w.FS[P_DC()];
-    const toast = vi.spyOn(w, "toast");
+    delete store().workspaceStore.files[P_DC()];
+    const toast = toastSpy();
     INF.dcAttach();
-    expect(w.FS[P_DC()]?.content).toMatch(/"name"/);
+    expect(store().workspaceStore.files[P_DC()]?.content).toMatch(/"name"/);
     expect(INF.devc() == null).toBe(true);
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/precisa da app desktop/));
   });
 
   it("attach sem runtime ligado não escreve nada", () => {
-    w.ENVS.rtOn = false;
-    delete w.FS[P_DC()];
+    INF.ENVS.rtOn = false;
+    delete store().workspaceStore.files[P_DC()];
     INF.dcAttach();
-    expect(w.FS[P_DC()]).toBeUndefined();
+    expect(store().workspaceStore.files[P_DC()]).toBeUndefined();
   });
 
   it("detach limpa o DEVC", () => {
@@ -49,7 +49,7 @@ describe("no browser", () => {
   it("scale e delete dizem que precisam do kubectl real e não mexem no estado do cluster", () => {
     const k8s = { ctx: "kind-dx", ns: "dx", deps: [{ n: "api", ready: 1, want: 1 }] };
     INF.setK8s(k8s);
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     INF.k8sScale("api", 1);
     INF.k8sDown();
     expect(INF.k8s()).toBe(k8s);
@@ -75,7 +75,7 @@ describe("no desktop (porta)", () => {
 
   it("uma porta sem os métodos do R5b cai na versão de base", () => {
     desktopPorts.infra = { rtConnect: vi.fn(), k8sConnect: vi.fn(), dxDeploy: vi.fn() };
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     INF.k8sDown();
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Apagar do cluster/));
   });

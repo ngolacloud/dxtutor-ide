@@ -3,41 +3,42 @@
    `features/ext.ts` importa tudo o que precisa daqui (em vez de usar nomes globais
    livres), por isso passa a tipar-se em estrito como o `core.ts` — sem `@ts-nocheck`.
 
-   Como o bridge do Co-Dev, todos os acessores lêem `window`/`G` NO ACTO da chamada,
+   Como o bridge do Co-Dev, todos os acessores lêem o `window` NO ACTO da chamada,
    nunca no import: `ext.ts` avalia ANTES de `app.ts` publicar os seus globais
    (`CMD`/`RP`/`FS`/`tabOf`/`openTab`/… saem do `Object.assign(window,{…})` no fim do
    `app.ts`, depois de cada feature importada — incluindo esta — já ter avaliado).
    Capturar um valor ansiosamente aqui (`const x = window.x`) congelaria em `undefined`.
    Funções e getters são seguros porque só correm depois do arranque.
 
-   `G` é a válvula de escape deliberada: a maioria dos globais do monólito é declarada
-   como `let`/`const`/`var` soltos (não como membros de `interface Window`), logo
-   `window.x` não tipa para eles. Cada acessor exportado tem mesmo assim uma assinatura
-   concreta e não-`any` — o `any` fica confinado a este ficheiro (regra «zero any fora
-   do bridge»). */
+   Do `window` só se lê o `DXR`, tipado pelo `app/dxr.ts`: nenhum `any` neste ficheiro (ADR-0011, C4). */
 
 import { toast, rerender } from "../../../core";
 import { desktopPorts } from "../../../app/desktop";
 import { services } from "../../../app/services";
+import { RP } from "../../../app/store/registry";
+import { LS } from "../../../app/store/storage";
+import { CMD } from "../../../app/store/commands";
+import { layoutStore } from "../../../app/store/layout";
+import { workspaceStore } from "../../../app/store/workspace";
+import { editorStore } from "../../../app/store/editor";
 export { toast, rerender };
 
-const G = window as unknown as Record<string, any>;
 
 /* ───── armazenamento persistente (`LS`, dono do monólito; leitura preguiçosa em ext.ts) ───── */
-export const lsGet = <T>(key: string, def: T): T => G.LS.get(key, def);
-export const lsSet = (key: string, value: unknown): void => G.LS.set(key, value);
+export const lsGet = <T>(key: string, def: T): T => LS.get(key, def);
+export const lsSet = (key: string, value: unknown): void => LS.set(key, value);
 
 /* ───── paleta de comandos (`CMD`): array mutado em sítio (splice/push) pelo motor ───── */
 export type CmdEntry = [string, string, (() => unknown)?, string?];
-export const commands = (): CmdEntry[] => G.CMD;
+export const commands = (): CmdEntry[] => CMD;
 
 /* ───── registo de panes / pane activo ───── */
-export const panes = (): Record<string, () => void> => G.RP;
-export const pane = (): string => window.PANE;
+export const panes = (): Record<string, () => void> => RP;
+export const pane = (): string => layoutStore.pane;
 
 /* ───── sistema de ficheiros virtual + separadores ───── */
-export const files = (): Record<string, { content: string; orig: string | null }> => window.FS;
-export const cur = (): string | null => window.cur;
+export const files = (): Record<string, { content: string; orig: string | null }> => workspaceStore.files;
+export const cur = (): string | null => editorStore.currentTabId;
 /** `tabOf` tipado mais rico que o de `core` (precisamos de `.path` além de `.kind`). */
 export const tabOf = (id: string | null): { kind?: string; path?: string } | null => services.tabs!.tabOf(id) ?? null;
 export interface OpenTabArg { id: string; title?: string; kind?: string; ext?: string }
@@ -61,11 +62,11 @@ export interface JSZipLib { loadAsync(data: unknown): Promise<JSZipArchive> }
  *  isso vive aqui, na infra, e não em `ext.ts`. No desktop, `bridge.ts` sobrepõe
  *  `window.loadJSZip` por uma versão que embarca o JSZip com a app. */
 const cdnLoader = (): Promise<JSZipLib> => {
-  if (G.JSZip) return Promise.resolve(G.JSZip as JSZipLib);
+  if (window.JSZip) return Promise.resolve(window.JSZip as JSZipLib);
   return new Promise<JSZipLib>((ok, no) => {
     const s = document.createElement("script");
     s.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
-    s.onload = () => ok(G.JSZip as JSZipLib);
+    s.onload = () => ok(window.JSZip as JSZipLib);
     s.onerror = () => no(new Error("could not load the unzip library"));
     document.head.appendChild(s);
   });

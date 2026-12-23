@@ -23,8 +23,8 @@ Code e o Co-Dev (`/debug`) passam a valer nessas linguagens. Os extras entram de
 
 | Id | O quê | Estado |
 |---|---|---|
-| D1 | Python com o `debugpy` (encontrar, lançar, testes do pytest/unittest pelo nome) | feita ([#542](https://github.com/ngolacloud/dxtutor-ide/pull/542), 2026-12-23; provas na linha da L5 do 0020). Falta a prova ao vivo do dono |
-| D2 | Go com o `dlv dap` (os alvos do `go list` já construídos com `-N -l`; testes pelo nome) | feita ([#542](https://github.com/ngolacloud/dxtutor-ide/pull/542), 2026-12-23; provas na linha da L5 do 0020). Falta a prova ao vivo do dono |
+| D1 | Python com o `debugpy` (encontrar, lançar, testes do pytest/unittest pelo nome) | feita ([#542](https://github.com/ngolacloud/dxtutor-ide/pull/542), 2026-12-23; provas na linha da L5 do 0020). Prova ao vivo do dono feita (2026-12-23) |
+| D2 | Go com o `dlv dap` (os alvos do `go list` já construídos com `-N -l`; testes pelo nome) | feita ([#542](https://github.com/ngolacloud/dxtutor-ide/pull/542), 2026-12-23; provas na linha da L5 do 0020). Prova ao vivo do dono feita (2026-12-23) |
 | D3 | O `/debug` do Co-Dev nas duas | feita ([#542](https://github.com/ngolacloud/dxtutor-ide/pull/542), 2026-12-23): pela ferramenta `debugger`, a sessão que a pessoa vê |
 | D4 | Watches fixos no código e «condition insights» | por fazer |
 | D5 | Parallel Stacks, vistas de deque, layout de memória e heap | por fazer |

@@ -42,3 +42,6 @@ forma declarativa é aplicado por código tipado em `features/ext/`, governado p
   editor real) e `lsp.vsix.test.ts`, com VSIX reais em miniatura em `tests/fixtures/vsix/` (golang.go, Apache com
   `.tmLanguage` plist, Perl, ms-python; MIT). A página de detalhe só muda para itens VSIX, por isso os
   goldens do catálogo ficam intactos.
+
+**A linha de uma extensão (2026-12-23):** é uma grelha: o nome e o botão na primeira linha, o texto e o autor por baixo à
+largura toda. O `.ex-t` é `display:contents`, por isso o markup (e o golden) não mudou.

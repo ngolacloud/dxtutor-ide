@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import { caseFilter, traceCommand, benchChange, fmtNs, counts, coveredPct, missedText, failureContext, flakyCases, flakyContext, fmtMs, groupBySuite, passRateTrend, slowestCases, statesFromReport } from "../src/features/testing/domain/runs";
 import { renderRuns } from "../src/features/testing/ui/runs-view";
 import { makeRuns } from "../src/features/testing/application/runs-service";
@@ -399,8 +399,8 @@ describe("«Watch» com o vigia do disco (ADR-0018 G7)", () => {
 
 describe("ligação: o pane com os runners reais", () => {
   it("descobre primeiro, depois mostra os runners (e porque um não está disponível)", async () => {
-    w.PANE = "test";
-    w.RP.test();
+    store().layoutStore.pane = "test";
+    store().RP.test();
     await vi.waitFor(() => expect(pane().querySelector('[data-action="runner-all"][data-on="cargo:."]')).toBeTruthy());
     expect(ipc[0][0]).toBe("list_tests");
     expect(pane().textContent).toContain("mvn not installed");
@@ -410,8 +410,8 @@ describe("ligação: o pane com os runners reais", () => {
   });
 
   it("corre um runner: resultados por suite, a falha aberta, o Co-Dev e os cartões; acende a lista", async () => {
-    w.PANE = "test";
-    w.RP.test();
+    store().layoutStore.pane = "test";
+    store().RP.test();
     await vi.waitFor(() => expect(pane().querySelector('[data-action="runner-all"][data-on="cargo:."]')).toBeTruthy());
     click(pane().querySelector('[data-action="runner-all"][data-on="cargo:."]')!);
     await vi.waitFor(() => expect(pane().querySelectorAll(".tr-case")).toHaveLength(2));
@@ -430,8 +430,8 @@ describe("ligação: o pane com os runners reais", () => {
   it("«Watch» corre os afectados de cada gravação", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      w.PANE = "test";
-      w.RP.test();
+      store().layoutStore.pane = "test";
+      store().RP.test();
       await vi.waitFor(() => expect(pane().querySelector('[data-action="watch"]')).toBeTruthy());
       const box = pane().querySelector<HTMLInputElement>('[data-action="watch"]')!;
       box.checked = true;
@@ -450,8 +450,8 @@ describe("ligação: o pane com os runners reais", () => {
       if (cmd === "list_tests") return [];
       throw new Error("comando inesperado: " + cmd);
     };
-    w.PANE = "test";
-    w.RP.test();
+    store().layoutStore.pane = "test";
+    store().RP.test();
     await vi.waitFor(() => expect(ipc.some(([c]) => c === "test_runners")).toBe(true));
     await Promise.resolve();
     expect(pane().textContent).not.toContain("Runners");

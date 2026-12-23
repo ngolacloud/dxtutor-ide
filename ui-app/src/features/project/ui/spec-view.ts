@@ -9,7 +9,7 @@
 import { esc } from "../../../core";
 import { translator } from "../../../app/i18n";
 import type { ProjectState } from "../application/project-service";
-import { METHOD_INFO } from "../domain/board";
+import { stateLabels } from "./labels";
 import { STATES, type Issue, type Project, type State } from "../domain/types";
 import { SPEC_KINDS, issueRequirementIds, priorityOf, problemsOf, specIds, statusOf, type SpecItem, type SpecKind, type SpecView } from "../domain/spec";
 import { PROJECT_SPEC_MESSAGES } from "./spec-messages";
@@ -23,7 +23,7 @@ const openLink = (file: string, line: number, label: string): string =>
   file ? `<span class="pj-link" data-action="pj-spec-open" data-on="${esc(at(file, line))}" title="${esc(t("openTitle", { file, line }))}">${label}</span>` : label;
 
 function stateLabel(p: Project, s: string): string {
-  return (STATES as readonly string[]).includes(s) ? METHOD_INFO[p.method].labels[s as State] : s;
+  return (STATES as readonly string[]).includes(s) ? stateLabels(p.method)[s as State] : s;
 }
 
 function issueChips(p: Project, s: SpecView, id: string): string {

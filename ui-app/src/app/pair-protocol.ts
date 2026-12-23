@@ -48,7 +48,16 @@ export type PeerMsg =
   | { t: "rtc"; sdp?: PeerSdp; cand?: PeerCandidate }
   | { t: "av"; mic: boolean; cam: boolean }
   | { t: "bye" }
-  | { t: "codev"; e: unknown };
+  | { t: "codev"; e: unknown }
+  | PokerMsg;
+
+/** Planning poker (ADR-0018 G5b): the host opens a vote on an issue, each one says «I have voted», and a value is only
+ *  sent once both have. */
+export type PokerMsg =
+  | { t: "poker"; k: "open"; id: string; key: string; title: string; description: string; criteria: string[] }
+  | { t: "poker"; k: "voted"; id: string }
+  | { t: "poker"; k: "value"; id: string; v: string }
+  | { t: "poker"; k: "close"; id: string; points?: number };
 
 export type PeerMsgOf<T extends PeerMsg["t"]> = Extract<PeerMsg, { t: T }>;
 
@@ -121,6 +130,33 @@ function name(v: unknown): string | undefined {
   if (!isStr(v)) return undefined;
   const n = v.replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
   return n || undefined;
+}
+
+/** The texts of a vote are shown in a dialog: bounded, so a peer cannot fill the page. */
+const MAX_TEXT = 4_000;
+const MAX_ITEMS = 50;
+const short = (v: unknown, max: number): v is string => isStr(v) && v.length <= max;
+
+function poker(m: Obj): PokerMsg | null {
+  const { id } = m;
+  if (!short(id, 64) || !id) return null;
+  switch (m.k) {
+    case "open": {
+      const { key, title, description, criteria } = m;
+      if (!short(key, 64) || !short(title, MAX_TEXT) || !short(description, MAX_TEXT)) return null;
+      if (!Array.isArray(criteria) || criteria.length > MAX_ITEMS || !criteria.every((c): c is string => short(c, MAX_TEXT))) return null;
+      return { t: "poker", k: "open", id, key, title, description, criteria };
+    }
+    case "voted":
+      return { t: "poker", k: "voted", id };
+    case "value":
+      return isStr(m.v) && /^(\d{1,2}|\?)$/.test(m.v) ? { t: "poker", k: "value", id, v: m.v } : null;
+    case "close":
+      if (m.points === undefined) return { t: "poker", k: "close", id };
+      return isNum(m.points) && Number.isInteger(m.points) && m.points >= 0 && m.points <= 99 ? { t: "poker", k: "close", id, points: m.points } : null;
+    default:
+      return null;
+  }
 }
 
 /** The message a peer sent, or `null` when the text is not one of the protocol's messages. */
@@ -199,6 +235,8 @@ export function parsePeerMsg(raw: string): PeerMsg | null {
       return typeof m.mic === "boolean" && typeof m.cam === "boolean" ? { t: "av", mic: m.mic, cam: m.cam } : null;
     case "codev":
       return { t: "codev", e: m.e };
+    case "poker":
+      return poker(m);
     case "ctl-deny":
     case "termclear":
     case "rtc-ready":

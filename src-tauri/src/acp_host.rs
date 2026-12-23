@@ -139,6 +139,9 @@ pub struct RunHost {
     asked: Mutex<HashSet<String>>,
     /// tool call → the file of an edit the agent announced
     edit_calls: Mutex<HashMap<String, String>>,
+    /// tool call → what an announced edit said of itself, until it ends: a permission request is an update of that
+    /// call and may leave out what was already said (Codex puts the `diff` only in the announcement)
+    announced: Mutex<HashMap<String, Value>>,
     /// tool call → the title it was announced with, until it ends
     titles: Mutex<HashMap<String, String>>,
     /// `execute` call → the working tree before it ran (what its shell writes is reviewed when it ends)
@@ -171,6 +174,7 @@ impl RunHost {
             edits: Mutex::new(HashMap::new()),
             asked: Mutex::new(HashSet::new()),
             edit_calls: Mutex::new(HashMap::new()),
+            announced: Mutex::new(HashMap::new()),
             titles: Mutex::new(HashMap::new()),
             shells: Mutex::new(HashMap::new()),
             notes: Mutex::new(vec![]),
@@ -309,6 +313,7 @@ impl RunHost {
         let title = self.titles.lock().unwrap().remove(id);
         let before = self.shells.lock().unwrap().remove(id);
         let path = self.edit_calls.lock().unwrap().remove(id);
+        self.announced.lock().unwrap().remove(id);
         let asked = self.asked.lock().unwrap().remove(id);
         let pending = self.edits.lock().unwrap().remove(id);
         if let Some(p) = pending {
@@ -577,7 +582,49 @@ impl RunHost {
         self.hunks.lock().unwrap().clear();
         self.perms.lock().unwrap().clear();
         self.edits.lock().unwrap().clear();
+        self.announced.lock().unwrap().clear();
     }
+
+    /// Keeps what an edit says of itself in its announcement and updates (a later one replaces an earlier one).
+    fn announce(&self, update: &Value) {
+        let Some(id) = update["toolCallId"].as_str() else {
+            return;
+        };
+        let mut calls = self.announced.lock().unwrap();
+        if update["kind"] == "edit" {
+            calls.entry(id.to_string()).or_insert_with(|| json!({}));
+        }
+        if let Some(known) = calls.get_mut(id) {
+            for k in ANNOUNCED {
+                if said(&update[k]) {
+                    known[k] = update[k].clone();
+                }
+            }
+        }
+    }
+
+    /// The tool call of a permission request with what its announcement already said.
+    fn whole_call(&self, tool_call: &Value) -> Value {
+        let mut call = tool_call.clone();
+        let calls = self.announced.lock().unwrap();
+        let known = tool_call["toolCallId"].as_str().and_then(|i| calls.get(i));
+        if let (Some(known), true) = (known, call.is_object()) {
+            for k in ANNOUNCED {
+                if !said(&call[k]) && said(&known[k]) {
+                    call[k] = known[k].clone();
+                }
+            }
+        }
+        call
+    }
+}
+
+/// The fields of an edit's tool call a permission request may leave to its announcement.
+const ANNOUNCED: [&str; 4] = ["kind", "content", "locations", "rawInput"];
+
+/// A field that says something (absent, `null` and an empty list say nothing).
+fn said(v: &Value) -> bool {
+    !v.is_null() && v.as_array().is_none_or(|a| !a.is_empty())
 }
 
 impl Host for RunHost {
@@ -631,6 +678,7 @@ impl Host for RunHost {
         tool_call: &Value,
         options: &[PermissionOption],
     ) -> Option<String> {
+        let tool_call = &self.whole_call(tool_call);
         if let Some(id) = tool_call["toolCallId"].as_str() {
             self.asked.lock().unwrap().insert(id.to_string());
         }
@@ -713,6 +761,7 @@ impl Host for RunHost {
 
     fn update(&self, _session: &str, update: &Value) {
         self.prose.lock().unwrap().update(update);
+        self.announce(update);
         if let (Some(id), Some(title)) = (update["toolCallId"].as_str(), update["title"].as_str()) {
             let mut titles = self.titles.lock().unwrap();
             titles.insert(id.to_string(), title.to_string());
@@ -1823,6 +1872,35 @@ for line in sys.stdin:
 
     /// Runs the self-writer, answering the review with `accept` per block; the events seen.
     fn self_writer(accept: bool) -> (tempfile::TempDir, Vec<Value>, String, Vec<Reviewed>) {
+        self_writer_of(SELF_WRITER, accept)
+    }
+
+    /// The same agent, saying the edit as Codex's adapter does (`codex-acp` 2.17.0, measured 2026-12-22): the diff
+    /// and the path come with the announcement, and the permission request names only the call.
+    fn codex_like() -> String {
+        let said = SELF_WRITER
+            .replace(
+                r#""title": "Edit", "status": "pending", "locations": []}"#,
+                r#""title": "Editing files", "status": "in_progress", "locations": [{"path": f}], "content": diff}"#,
+            )
+            .replace(
+                r#""toolCall": {"toolCallId": "e1", "kind": "edit",
+                "title": "Edit notes.txt", "content": diff, "rawInput": {"replace_all": False}}"#,
+                r#""toolCall": {"toolCallId": "e1", "kind": "edit", "status": "pending",
+                "title": "Edit files", "locations": [{"path": f}]}"#,
+            );
+        assert_eq!(
+            said.matches("diff").count(),
+            3,
+            "the diff is only announced"
+        );
+        said
+    }
+
+    fn self_writer_of(
+        script: &str,
+        accept: bool,
+    ) -> (tempfile::TempDir, Vec<Value>, String, Vec<Reviewed>) {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("notes.txt"), "alpha\n2\ngamma\n").unwrap();
         let (tx, rx) = mpsc::channel::<Value>();
@@ -1831,7 +1909,7 @@ for line in sys.stdin:
             let _ = tx.lock().unwrap().send(v);
         });
         let mut cmd = Command::new("python3");
-        cmd.arg("-c").arg(SELF_WRITER).current_dir(dir.path());
+        cmd.arg("-c").arg(script).current_dir(dir.path());
         let (wires, rows) = wires(emit);
         let started = start_with(
             "claude-code",
@@ -1942,6 +2020,29 @@ for line in sys.stdin:
             (rows[0].outcome, rows[0].reason.as_deref()),
             ("denied", Some("keep the digit"))
         );
+    }
+
+    #[test]
+    fn an_edit_whose_diff_came_only_with_its_announcement_is_reviewed_as_hunks() {
+        if Command::new("python3").arg("-V").output().is_err() {
+            return;
+        }
+        for (accept, stop_reason, text, outcome) in [
+            (true, "end_turn", "alpha\nbeta\ngamma\n", "allowed"),
+            (false, "refusal", "alpha\n2\ngamma\n", "denied"),
+        ] {
+            // `self_writer_of` fails on a plain permission
+            let (dir, _, reason, rows) = self_writer_of(&codex_like(), accept);
+            assert_eq!(reason, stop_reason);
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join("notes.txt")).unwrap(),
+                text
+            );
+            assert_eq!(
+                (rows[0].path.as_str(), rows[0].outcome),
+                ("notes.txt", outcome)
+            );
+        }
     }
 
     /// A fake agent that changes files with its OWN shell, as the owner saw Claude Code do on 2026-12-22

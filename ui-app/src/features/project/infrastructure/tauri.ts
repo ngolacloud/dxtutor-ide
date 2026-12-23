@@ -12,6 +12,7 @@ const client = projectClient();
 export const tauriProjectGateway: ProjectGateway = {
   available: () => isDesktop(),
   load: (root) => client.load(root),
+  peek: (root) => client.peek(root),
   apply: (root, op, workspace) => client.apply(root, op, workspace),
   issue: (root, key) => client.issue(root, key),
   linkHead: (root, lane) => client.linkHead(root, lane),

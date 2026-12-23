@@ -6,7 +6,7 @@
 import { esc } from "../../../core";
 import { translator } from "../../../app/i18n";
 import type { ProjectState } from "../application/project-service";
-import { METHOD_INFO } from "../domain/board";
+import { stateLabels } from "./labels";
 import { MAX_CODEVS, laneCells, type LeftOut, type Overlap, type PlannedIssue, type SprintPlan } from "../domain/plan";
 import type { Project, Sprint, State } from "../domain/types";
 import { PROJECT_PLAN_MESSAGES } from "./plan-messages";
@@ -38,7 +38,7 @@ function reason(l: LeftOut, p: Project): string {
       return esc(t("reasonNotReady", { missing: l.missing.join("; ") }));
     case "in_flow": {
       const s = l.keys[0] as State | undefined;
-      return esc(t("reasonInFlow", { state: s ? (METHOD_INFO[p.method].labels[s] ?? s) : "" }));
+      return esc(t("reasonInFlow", { state: s ? (stateLabels(p.method)[s] ?? s) : "" }));
     }
     case "blocked_by_deps":
       return t("reasonBlocked", { keys: keyList(l.keys) });

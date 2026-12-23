@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store, toastSpy } from "./harness";
 import { parseSshConfig, sshTarget } from "../src/features/remote-config";
 
 /* ADR-0006, R6c: o Remote Explorer deixa os hosts fixos («delonix», kaeso-preprod,
@@ -71,7 +71,7 @@ describe("Remote Explorer", () => {
   it("no desktop: os hosts do ~/.ssh/config e os do Infra; terminal e teste de ligação", async () => {
     const connect = vi.fn(), test = vi.fn(async () => ({ ok: false, message: "Connection refused" }));
     desktopPorts.remote = { config: async () => ({ text: "Host prod\n  HostName 10.0.0.5\n  User deploy\n" }), connect, test, local: () => "me@box" };
-    w.ENVS.ssh = ["dev@edge-01"];
+    INF.ENVS.ssh = ["dev@edge-01"];
     (await import("../src/features/remote")).renderRemotePane();
     await vi.waitFor(() => expect(pane().textContent).toMatch(/deploy@10\.0\.0\.5/));
     expect(pane().textContent).toMatch(/me@box/);
@@ -79,40 +79,40 @@ describe("Remote Explorer", () => {
     (pane().querySelector('[data-remote="connect"][data-host="prod"]') as HTMLElement).click();
     expect(connect).toHaveBeenCalledWith("prod");
     (pane().querySelector('[data-remote="test"][data-host="prod"]') as HTMLElement).click();
-    expect(pane().textContent).toMatch(/a testar/);
+    expect(pane().textContent).toMatch(/testing…/);
     await vi.waitFor(() => expect(pane().textContent).toMatch(/✖ Connection refused/));
     expect(test).toHaveBeenCalledWith("prod");
   });
 
   it("I2: os hosts à mão acrescentam-se e tiram-se aqui (o Infra do desktop já não os tem)", async () => {
     desktopPorts.remote = { config: async () => ({ text: "" }), connect: vi.fn(), test: vi.fn(), local: () => "me@box" };
-    w.ENVS.ssh = [];
-    const saveEnv = vi.spyOn(w.LS, "set").mockImplementation(() => undefined); // o localStorage do jsdom fica entre testes
+    INF.ENVS.ssh = [];
+    const saveEnv = vi.spyOn(store().LS, "set").mockImplementation(() => undefined); // o localStorage do jsdom fica entre testes
     (await import("../src/features/remote")).renderRemotePane();
     await vi.waitFor(() => expect(pane().textContent).toMatch(/No hosts in ~\/\.ssh\/config\. Add one below/));
     const add = pane().querySelector("#remote-add") as HTMLInputElement;
     add.value = " ops@edge-02 ";
     add.dispatchEvent(new Event("change"));
-    expect(w.ENVS.ssh).toEqual(["ops@edge-02"]);
+    expect(INF.ENVS.ssh).toEqual(["ops@edge-02"]);
     expect(saveEnv).toHaveBeenCalledWith("env5", expect.objectContaining({ ssh: ["ops@edge-02"] }));
     expect(pane().textContent).toMatch(/ops@edge-02.*added by hand/);
     (pane().querySelector('[data-remote="del"][data-host="ops@edge-02"]') as HTMLElement).click();
-    expect(w.ENVS.ssh).toEqual([]);
+    expect(INF.ENVS.ssh).toEqual([]);
     expect(pane().querySelector('[data-remote="del"]')).toBeNull();
   });
 
   it("sem ~/.ssh/config, diz que não há hosts; um erro de leitura diz-se", async () => {
     desktopPorts.remote = { config: async () => ({ text: null, error: "Permission denied" }), connect: vi.fn(), test: vi.fn(), local: () => "me@box" };
-    w.ENVS.ssh = [];
+    INF.ENVS.ssh = [];
     (await import("../src/features/remote")).renderRemotePane();
     await vi.waitFor(() => expect(pane().textContent).toMatch(/Permission denied/));
   });
 
   it("Infra: clicar num host abre o terminal SSH no desktop; no browser diz que não há como", () => {
-    w.ENVS.ssh = ["dev@edge-01"];
+    INF.ENVS.ssh = ["dev@edge-01"];
     if (!document.getElementById("pane-infra")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-infra"></div>'); // nasce no boot5, fora do harness
     INF.renderInfraPane();
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     const rowEl = () => document.querySelector('#pane-infra [data-action="ssh-open"]') as HTMLElement | null;
     expect(rowEl()).toBeTruthy();
     rowEl()!.click();

@@ -63,7 +63,7 @@ describe("the snapshot and the board selectors", () => {
     expect(wipOf(p, p.issues, "progress")).toEqual({ count: 2, limit: 1, over: true });
     expect(wipOf(p, p.issues, "accept")).toEqual({ count: 0, limit: null, over: false });
     expect(summary(p, NOW)).toEqual({ title: "Sprint 1", goal: "The lexer compiles", daysLeft: 7, points: 5, donePoints: 0 });
-    expect(summary(parseProject(raw({ method: "kanban" }))!, NOW).title).toBe("Continuous flow");
+    expect(summary(parseProject(raw({ method: "kanban" }))!, NOW).title).toBeNull();
     expect(doneProgress(p.issues[0], p)).toEqual({ criteria: { done: 1, total: 1 }, dod: { done: 1, total: 2 } });
   });
 
@@ -514,12 +514,12 @@ describe("the Project markup", () => {
     await s.editTemplate();
     expect(files.write).toHaveBeenCalledWith("/proj", ".dxtutor/prompts/issue.pt.md", "# Papel\n{{id}} — {{titulo}}");
     expect(files.open).toHaveBeenCalledWith(".dxtutor/prompts/issue.pt.md");
-    expect(toasts.at(-1)).toContain("«View prompt» shows the new version");
+    expect(toasts.at(-1)).toContain("mostra a versão nova");
     // F4.4: now it is the project's template, with its own commit (only that file)
     expect(renderProject(s.state(), NOW)).toContain('data-action="pj-template-commit"');
     expect(await s.commitTemplate()).toBe("abc1234");
     expect(files.commit).toHaveBeenCalledWith("/proj", ".dxtutor/prompts/issue.pt.md", "docs(prompt): update the issue template (pt)");
-    expect(toasts.at(-1)).toBe(".dxtutor/prompts/issue.pt.md committed (abc1234)");
+    expect(toasts.at(-1)).toBe("Commit de .dxtutor/prompts/issue.pt.md feito (abc1234)");
     message = " "; // an empty message does not commit
     expect(await s.commitTemplate()).toBeNull();
     expect(files.commit).toHaveBeenCalledTimes(1);

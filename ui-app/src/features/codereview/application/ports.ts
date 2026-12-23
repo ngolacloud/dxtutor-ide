@@ -15,6 +15,7 @@
    colhe os factos e entrega-os à porta `DocPort`, o painel de documento ao lado do
    código (a resposta já não vai para o chat do Co-Dev). */
 
+import type { RuleCopy } from "../domain/review";
 import type { Finding } from "../domain/types";
 
 /* ───────── formas que atravessam as portas ───────── */
@@ -92,6 +93,9 @@ export interface ReviewDeps {
   diagnostics: Diagnostics;
   code: Code;
   doc: DocPort;
+  /** O texto de cada regra e o título dos separadores, na língua da interface. */
+  say: RuleCopy;
+  title(kind: "review" | "hood"): string;
 }
 
 export type { Finding };

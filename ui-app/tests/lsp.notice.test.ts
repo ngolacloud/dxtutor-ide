@@ -1,11 +1,11 @@
 // O aviso de servidor de linguagem em falta, no editor real (cadeia de módulos do harness).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 let w: any;
 let bridge: typeof import("../src/features/lsp/infrastructure/legacy-bridge");
 let bus: typeof import("../src/app/bus").bus;
-const KEY = () => w.ROOT + "crates/lexer/src/lib.rs";
+const KEY = () => store().workspaceStore.root + "crates/lexer/src/lib.rs";
 const notice = { title: "No Rust language server", detail: "dxtutor looked for rust-analyzer and did not find it.", install: "rustup component add rust-analyzer" };
 
 beforeEach(async () => {
@@ -40,7 +40,7 @@ describe("aviso de servidor em falta", () => {
 
   it("não aparece noutro ficheiro, e null tira-o", () => {
     tabs().openPath(KEY());
-    bridge.editor.notice(w.ROOT + "outro.rs", notice);
+    bridge.editor.notice(store().workspaceStore.root + "outro.rs", notice);
     expect(document.getElementById("lsp-missing")).toBe(null);
     bridge.editor.notice(KEY(), notice);
     bridge.editor.notice(KEY(), null);

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* ADR-0006, R5c2: a vista de observabilidade mostra as métricas e os logs REAIS de um workload,
  * pela porta `desktopPorts.infra.obs` (falsa aqui): `stats`/`compose logs` para um serviço do
@@ -15,9 +15,9 @@ const click = (el: Element) => el.dispatchEvent(new window.MouseEvent("click", {
 const open = (env: string, name: string) => {
   const t = { id: `obs:${env}:${name}`, kind: "observe", env, name };
   vi.spyOn(tabs(), "tabOf").mockReturnValue(t);
-  w.cur = t.id;
-  vi.spyOn(tabs(), "show").mockImplementation(() => w.VIEW.observe(t, host));
-  w.VIEW.observe(t, host);
+  store().editorStore.currentTabId = t.id;
+  vi.spyOn(tabs(), "show").mockImplementation(() => store().VIEW.observe(t, host));
+  store().VIEW.observe(t, host);
 };
 
 beforeEach(async () => {
@@ -27,7 +27,7 @@ beforeEach(async () => {
   desktopPorts = (await import("../src/app/desktop")).desktopPorts as Record<string, any>;
   host = document.createElement("div"); document.body.appendChild(host);
   Object.keys(INF.OBS).forEach((k) => delete INF.OBS[k]);
-  (await import("../src/features/stack")).setStackState(null); INF.setK8s(null); w.ENVS.k8sOn = false;
+  (await import("../src/features/stack")).setStackState(null); INF.setK8s(null); INF.ENVS.k8sOn = false;
   INF.ENVX.ctx = { staging: "", production: "" }; INF.ENVX.ns = { staging: "dx-stg", production: "dx" };
 });
 
@@ -40,7 +40,7 @@ afterEach(() => {
 describe("no browser", () => {
   it("diz que as métricas e os logs vêm da app desktop; nada semeado nem «simulated»", () => {
     open("local", "orders-api");
-    expect(host.textContent).toMatch(/na app desktop/);
+    expect(host.textContent).toMatch(/Only in the desktop app/);
     expect(host.textContent).not.toMatch(/simulated/);
     expect(host.querySelector(".obs-c")).toBe(null);
     expect(host.querySelector(".ll")).toBe(null);
@@ -72,7 +72,7 @@ describe("no desktop (porta obs falsa)", () => {
   });
 
   it("staging: o Deployment no contexto/namespace do ambiente (não no do local)", async () => {
-    w.ENVS.k8sOn = true; w.ENVS.ctx = "kind-local"; w.ENVS.ns = "dx";
+    INF.ENVS.k8sOn = true; INF.ENVS.ctx = "kind-local"; INF.ENVS.ns = "dx";
     INF.ENVX.ctx.staging = "stg-ctx";
     open("staging", "api");
     await vi.waitFor(() => expect(obs.logs).toHaveBeenCalled());
@@ -81,12 +81,26 @@ describe("no desktop (porta obs falsa)", () => {
 
   it("sem saber onde corre (ambiente sem contexto) di-lo em vez de inventar", () => {
     open("production", "api");
-    expect(host.textContent).toMatch(/Não sei onde corre/);
+    expect(host.textContent).toMatch(/No known place where api runs in Production/);
     expect(obs.sample).not.toHaveBeenCalled();
   });
 
+  it("em português a vista inteira fala português, com o nome do ambiente", () => {
+    store().layoutStore.locale = "ptAO";
+    open("production", "api");
+    expect(host.querySelector(".obs-none")!.textContent).toBe("Não sei onde corre api em ProduçãoLiga o cluster no painel Infra e escolhe um contexto para Produção.");
+    expect(host.querySelector(".gl-bar .tag")!.textContent).toBe("Produção");
+    const openTab = vi.spyOn(tabs(), "openTab").mockImplementation(() => undefined as never);
+    INF.openObserve("production", "api");
+    expect(openTab.mock.calls[0][0]).toMatchObject({ title: "api · Produção" });
+    INF.ENVX.ctx.production = "prd";
+    open("production", "api");
+    expect([...host.querySelectorAll(".obs-c .sub")].map((e) => e.textContent)).toEqual(["A ler…", "A ler…"]);
+    expect(host.querySelector(".obs-lh code")!.textContent).toBe("logs kubectl api");
+  });
+
   it("sem métricas (p.ex. sem metrics-server) mostra porquê; um erro de logs aparece nos logs", async () => {
-    w.ENVS.k8sOn = true;
+    INF.ENVS.k8sOn = true;
     obs.sample.mockResolvedValue({ error: "Metrics API not available" });
     obs.logs.mockRejectedValue(new Error("deployments.apps \"api\" not found"));
     open("local", "api");

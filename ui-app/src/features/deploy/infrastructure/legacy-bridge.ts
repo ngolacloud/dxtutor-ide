@@ -4,15 +4,15 @@
 import { services } from "../../../app/services";
 import { toast } from "../../../core";
 import { palette } from "../../palette";
+import { ENVS } from "../../infra";
 
 interface Globals {
   DXR?: { root?: string | null };
-  ENVS?: { kube?: string };
 }
 const G = window as unknown as Globals;
 
 export const root = (): string | null => G.DXR?.root ?? null;
-export const kubeconfig = (): string | null => (G.ENVS?.kube || "").trim() || null;
+export const kubeconfig = (): string | null => ENVS.kube.trim() || null;
 export const textPrompt = (ph: string, initial = ""): Promise<string | null> =>
   new Promise((res) => {
     let done = false;

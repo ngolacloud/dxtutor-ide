@@ -26,6 +26,13 @@
       "dangerousDisableAssetCspModification": true
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/ngolacloud/dxtutor-ide/releases/latest/download/latest.json"],
+      "pubkey": "",
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

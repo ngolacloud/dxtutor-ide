@@ -168,7 +168,7 @@ ${af ? `\nFicheiro activo (${workspace.shortPath(af)}):\n${fs[af].content.slice(
       messages.pop();
       const err = e as { code?: string; message?: string } | null | undefined;
       const code = err ? err.code : undefined;
-      presenter.liveError(c, e === presenter.stopValue() || signal.aborted, code, (err && err.message) || code || "erro");
+      presenter.liveError(c, e === presenter.stopValue() || signal.aborted, code, (err && err.message) || code || deps.unknownError?.() || "erro");
     } finally {
       presenter.endRun();
       deps.refresh();

@@ -237,6 +237,30 @@ export const PROJECT_NOTES: FeatureNotes = {
       covers: ["project_team", "project_sprint", "pj-team-span", "pj-team-reload", "pj-sprint-open"],
     },
     {
+      title: "Planning poker",
+      where: ["Project › painel da issue › Properties › Points › Estimate…"],
+      what:
+        "Estima uma issue com cartas (0, 1, 2, 3, 5, 8, 13, 21 e «?»). Sozinho, escolhes a carta e vês as estimativas das issues terminadas parecidas. Numa sessão PairCode, a outra pessoa vota na máquina dela, e nenhum dos dois vê o voto do outro antes de ambos votarem.",
+      howTo: [
+        "Abre a issue, abre as propriedades e carrega em «Estimate…» ao lado dos pontos.",
+        "Escolhe uma carta. Numa sessão PairCode, o convidado recebe a votação sozinho, mesmo sem o Project aberto.",
+        "Com os dois votos à vista, grava o valor em que estão de acordo, escolhe outra carta depois de conversarem, ou carrega em «Vote again».",
+      ],
+      flow: [
+        "Ao votar, cada máquina diz só que votou. A carta só é enviada quando as duas pessoas já votaram, por isso nem o canal a leva antes.",
+        "Quem abre a votação e grava é o anfitrião, que tem o Project. A estimativa passa pelas regras do costume (a capacidade da sprint) e fica no histórico das estimativas.",
+        "As issues parecidas são as terminadas e estimadas do mesmo componente, com ficheiros do âmbito em comum ou com palavras do título em comum.",
+      ],
+      tips: ["Até a outra pessoa votar, podes mudar a tua carta.", "Um «?» diz que falta saber mais: não se grava."],
+      limits: [
+        "O PairCode junta duas pessoas: votam no máximo duas.",
+        "O convidado recebe o título, a descrição (até 2000 caracteres) e os critérios da issue em votação, e mais nada do Project.",
+        "As issues parecidas mostram a estimativa que tiveram, não o tempo que demoraram. Numa votação a dois só aparecem ao anfitrião, depois dos votos.",
+        "A outra pessoa precisa de uma versão do dxtutor com o planning poker: uma anterior ignora a votação.",
+      ],
+      covers: ["pj-poker", "pj-poker-card", "pj-poker-again", "pj-poker-save", "pj-poker-close"],
+    },
+    {
       title: "Burndown, burnup e velocidade",
       where: ["Project › Reports (Scrum, XP e Scrum + XP)"],
       what:

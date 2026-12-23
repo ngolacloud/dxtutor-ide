@@ -166,7 +166,9 @@ use commands::git::{
 };
 use commands::git_ai::{git_ai_commit_message, git_ai_pr_message};
 use commands::git_bisect::{git_bisect_plan, git_bisect_start, git_bisect_step, git_bisect_stop};
-use commands::hood::{hood_line_asm, hood_python_bytecode, hood_syntax, measure_growth};
+use commands::hood::{
+    hood_java_bytecode, hood_line_asm, hood_python_bytecode, hood_syntax, measure_growth,
+};
 use commands::iac::{iac_apply_command, iac_pipeline_run, iac_state};
 use commands::llm_policy::{llm_gateway_routes, llm_policy_status, quota_status};
 use commands::lsp_install::{lsp_install_download, lsp_install_plan};
@@ -215,6 +217,7 @@ use commands::tests::{
     list_tests, run_all_tests, run_path, run_test, run_tests, test_artifact, test_history,
     test_run, test_runners, test_watch,
 };
+use commands::update::{app_update_check, app_update_install};
 use commands::vault::{
     vault_dynamic, vault_kv_meta, vault_lease_revoke, vault_login_oidc, vault_login_token,
     vault_renew, vault_reveal_local, vault_reveal_read, vault_revoke, vault_status,
@@ -354,6 +357,8 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // the IDE's own updates: off (and never asking the network) without the release's public key
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(preview_design::plugin())
         .manage(pty::PtyState::default())
         .manage(lsp::LspState::default())
@@ -714,6 +719,7 @@ pub fn run() {
             debug_snapshot,
             breakpoints_load,
             breakpoints_save,
+            hood_java_bytecode,
             hood_line_asm,
             hood_python_bytecode,
             hood_syntax,
@@ -753,6 +759,9 @@ pub fn run() {
             llm_gateway_routes,
             quota_status,
             notify_desktop,
+            // ── as actualizações do próprio IDE (commands/update.rs) ──
+            app_update_check,
+            app_update_install,
             preview_snapshot,
             schedules_status,
             schedule_plan,
@@ -855,9 +864,9 @@ pub fn run() {
             lsp::lsp_server_restart,
             // LSP P4: the languages the installed VS Code extensions contribute
             lsp::lsp_contributions,
-            board::board_load,
-            board::board_save,
+            board::board_move_to_project,
             board::project_load,
+            board::project_peek,
             board::project_apply,
             board::project_link_head,
             board::project_test_issue,

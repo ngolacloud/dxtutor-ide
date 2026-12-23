@@ -39,6 +39,7 @@ import {
   parseReports,
   type Issue,
   type IssueDetail,
+  type Kind,
   type Method,
   type MethodChange,
   type Project,
@@ -371,6 +372,14 @@ export function makeProjectService(deps: ProjectDeps) {
       if (!title.trim()) return Promise.resolve(false);
       return apply({ op: "create_issue", title: title.trim(), sprint: sprint ?? null });
     },
+    /** ADR-0014 P4b2: creates an issue outside any sprint and gives its key (the newest with that title). */
+    async createIssue(title: string, kind: Kind): Promise<string | null> {
+      const t = title.trim();
+      if (!t || !(await apply({ op: "create_issue", title: t, kind }))) return null;
+      const n = (key: string): number => Number(key.slice(key.lastIndexOf("-") + 1)) || 0;
+      const made = (st.project?.issues ?? []).filter((i) => i.title === t).sort((a, b) => n(b.key) - n(a.key))[0];
+      return made?.key ?? null;
+    },
     update: (key: string, patch: Record<string, unknown>): Promise<boolean> => apply({ op: "update_issue", key, ...patch }),
     toggleCriterion(key: string, idx: number): Promise<boolean> {
       const i = issue(key);
@@ -434,7 +443,7 @@ export function makeProjectService(deps: ProjectDeps) {
       return apply({ op: "update_issue", key, dod_done: flags });
     },
     async remove(key: string): Promise<boolean> {
-      if (!await deps.dialog.confirm(`Apagar ${key}? A actividade fica registada.`)) return false;
+      if (!await deps.dialog.confirm(copy("deleteConfirm", { key }))) return false;
       const ok = await apply({ op: "delete_issue", key });
       if (ok && st.selected === key) set({ selected: null, detail: null, process: null });
       return ok;
@@ -449,13 +458,13 @@ export function makeProjectService(deps: ProjectDeps) {
     async exportAudit(key: string): Promise<void> {
       const r = root();
       if (!r || !deps.gateway.audit || !deps.download) {
-        deps.notify.toast("O registo de auditoria só existe na app desktop, com uma pasta aberta");
+        deps.notify.toast(copy("auditDesktop"));
         return;
       }
       try {
         const rows = await deps.gateway.audit(r, key);
         if (!Array.isArray(rows) || !rows.length) {
-          deps.notify.toast(`Ainda não há registo do Co-Dev para ${key}`);
+          deps.notify.toast(copy("auditEmpty", { key }));
           return;
         }
         deps.download(`audit-${key}.json`, JSON.stringify(rows, null, 2) + "\n");
@@ -617,13 +626,13 @@ export function makeProjectService(deps: ProjectDeps) {
         return;
       }
       if (deps.canDrive && !deps.canDrive()) {
-        deps.notify.toast(deps.navigatorMessage ?? "Só quem conduz a sessão PairCode executa issues com o Co-Dev");
+        deps.notify.toast(deps.navigatorMessage ?? copy("pairDriver"));
         return;
       }
       const r = root();
       if (r && deps.gateway.issuePrompt && deps.codev.workWith) {
         if (i.missing.length) {
-          deps.notify.toast(`${key} ainda não está Ready — falta: ${i.missing.join("; ")}`);
+          deps.notify.toast(copy("notReady", { key, missing: i.missing.join("; ") }));
           return;
         }
         // Board B: the issue goes to In progress by the normal move when its Co-Dev session really starts
@@ -637,7 +646,7 @@ export function makeProjectService(deps: ProjectDeps) {
         }
         try {
           const p = parsePrompt(await deps.gateway.issuePrompt(r, key));
-          if (!p) throw new Error("o prompt da issue veio vazio");
+          if (!p) throw new Error(copy("promptEmpty"));
           // the project is the one the prompt was read from: another may have been picked meanwhile
           const ws = deps.workspace.workspaceRoot?.()?.replace(/\/+$/, "");
           deps.codev.workWith(i, p, ...(ws && r.startsWith(`${ws}/`) ? [r.slice(ws.length + 1)] : []));
@@ -652,7 +661,7 @@ export function makeProjectService(deps: ProjectDeps) {
     async viewPrompt(key: string): Promise<void> {
       const r = root();
       if (!r || !deps.gateway.issuePrompt) {
-        deps.notify.toast("O prompt da issue é montado pela app desktop, com uma pasta aberta");
+        deps.notify.toast(copy("promptDesktop"));
         return;
       }
       try {
@@ -681,16 +690,16 @@ export function makeProjectService(deps: ProjectDeps) {
     async editTemplate(): Promise<void> {
       const r = root(), p = st.prompt, files = deps.templates;
       if (!r || !p || !files) {
-        deps.notify.toast("O template edita-se na app desktop, com uma pasta aberta");
+        deps.notify.toast(copy("templateDesktop"));
         return;
       }
       const lang = p.lang === "pt" ? "pt" : "en";
       const rel = p.source && p.source !== "builtin" ? p.source : `.dxtutor/prompts/issue.${lang}.md`;
       try {
         if (!p.source || p.source === "builtin") {
-          if (!p.template.trim()) throw new Error("o backend não mandou o texto do template");
+          if (!p.template.trim()) throw new Error(copy("templateBad"));
           const ok = await deps.dialog.confirm(
-            `Create ${rel} from the built-in template?\n\nIt becomes this project's template: commit it with the code. Changes to it are the architect's or the tech lead's.`,
+            copy("templateCreate", { file: rel }),
           );
           if (!ok) return;
           await files.write(r, rel, p.template);
@@ -698,7 +707,7 @@ export function makeProjectService(deps: ProjectDeps) {
           if (st.prompt) set({ prompt: { ...st.prompt, source: rel } });
         }
         await files.open(rel);
-        deps.notify.toast(`${rel}: edit it and save — «View prompt» shows the new version`);
+        deps.notify.toast(copy("templateOpened", { file: rel }));
       } catch (e: unknown) {
         deps.notify.toast(parseError(e).message);
       }
@@ -708,11 +717,11 @@ export function makeProjectService(deps: ProjectDeps) {
       const r = root(), p = st.prompt, files = deps.templates;
       if (!r || !p || !files || !p.source || p.source === "builtin") return null;
       const lang = p.lang === "pt" ? "pt" : "en";
-      const message = await deps.dialog.prompt(`Commit only ${p.source}. Message:`, `docs(prompt): update the issue template (${lang})`);
+      const message = await deps.dialog.prompt(copy("templateCommit", { file: p.source }), `docs(prompt): update the issue template (${lang})`);
       if (!message || !message.trim()) return null;
       try {
         const hash = await files.commit(r, p.source, message.trim());
-        deps.notify.toast(`${p.source} committed (${hash})`);
+        deps.notify.toast(copy("templateCommitted", { file: p.source, hash }));
         return hash;
       } catch (e: unknown) {
         deps.notify.toast(parseError(e).message);

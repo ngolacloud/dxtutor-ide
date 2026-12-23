@@ -8,23 +8,14 @@
 
    Chamar DEPOIS de `applySampleWorkspace` (as árvores de main/develop vêm do FS) e de `gitInit`. */
 
+import type * as GitStore from "../../src/app/store/git";
+
 interface HistoryWindow {
-  FS: Record<string, { content: string; orig: string | null }>;
-  GIT: {
-    c: Record<string, { h: string; m: string; p: string[]; b: string; a: string; t: number; files: string[] }>;
-    order: string[];
-    refs: Record<string, string>;
-    trees: Record<string, Record<string, string>>;
-    base: Record<string, Record<string, string>>;
-    tags: Record<string, string>;
-  };
-  COMMITS: Array<{ h: string; m: string; n?: number }>;
-  BRANCH: string;
   REPO?: boolean;
 }
 
-export function applySampleHistory(w: HistoryWindow): void {
-  const git = w.GIT, FS = w.FS, now = Date.now();
+export function applySampleHistory(w: HistoryWindow, FS: Record<string, { content: string; orig: string | null }>, store: typeof GitStore): void {
+  const git = store.GIT, now = Date.now();
   Object.assign(git, { c: {}, order: [], refs: {}, trees: {}, base: {}, tags: {} });
   const tree: Record<string, string> = {};
   Object.keys(FS).forEach((p) => { if (FS[p].orig != null) tree[p] = FS[p].orig as string; });
@@ -38,8 +29,8 @@ export function applySampleHistory(w: HistoryWindow): void {
   add("s2a5b0d", "feat(arch): double-click a node to delete it", ["s164943"], "feature/studio-canvas", 90); add("s3c638e", "feat(arch): persist the Studio design", ["s2a5b0d"], "feature/studio-canvas", 60);
   add("d5f2b66", "Merge feature/studio-canvas em develop", ["d4e1a55", "s3c638e"], "develop", 30);
   git.refs = { main: "m2f0e11", develop: "d5f2b66" }; git.tags = { m2f0e11: "v0.2.0", "1a2b3c4": "v0.1.0" }; git.trees = { main: { ...tree }, develop: { ...tree } };
-  w.BRANCH = "develop";
+  store.gitStore.branch = "develop";
   const label = document.getElementById("st-branch-l"); if (label) label.textContent = "develop";
-  w.COMMITS.length = 0; git.order.slice(0, 6).forEach((h) => w.COMMITS.push({ h, m: git.c[h].m }));
+  store.COMMITS.length = 0; git.order.slice(0, 6).forEach((h) => store.COMMITS.push({ h, m: git.c[h].m }));
   w.REPO = true;
 }

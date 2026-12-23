@@ -14,12 +14,14 @@ import { matchesFilter, passRate, type ResultFilter } from "../domain/detail";
 import type { TestStatus } from "../domain/types";
 import type { TestingState } from "../application/testing-service";
 import { translator } from "../../../app/i18n";
+import { SHELL_MESSAGES } from "../../shell.messages";
 import { TESTING_MESSAGES } from "./messages";
 import { PANE_MESSAGES } from "./pane-messages";
 import { chip, detailLines, segBar, statusIcon, testName, type Tone } from "./bits";
 
 const tx = translator(TESTING_MESSAGES);
 const tp = translator(PANE_MESSAGES);
+const ts = translator(SHELL_MESSAGES);
 
 export interface TestingViewModel {
   /** Há pasta aberta (no desktop). */
@@ -52,7 +54,7 @@ export function renderTesting(m: TestingViewModel): string {
   const acts = m.open
     ? `<button title="${esc(tp("runAll"))}" aria-label="${esc(tp("runAll"))}" data-action="run-all"${dis || (st.items.length ? "" : " disabled")}>${svg("run")}</button><button title="${esc(tp("refresh"))}" aria-label="${esc(tp("refresh"))}" data-action="refresh"${dis}>${svg("refresh")}</button>`
     : "";
-  if (!m.open) return hd("Testing", "") + `<div class="sections tx"><div class="tx-empty"><span class="tx-empty-ic" aria-hidden="true">${svg("test")}</span><p>${tx("noFolder")}</p>${openFolderButton()}</div></div>`;
+  if (!m.open) return hd(ts("view_test"), "") + `<div class="sections tx"><div class="tx-empty"><span class="tx-empty-ic" aria-hidden="true">${svg("test")}</span><p>${tx("noFolder")}</p>${openFolderButton()}</div></div>`;
 
   const parts: string[] = [];
   if (m.runs) parts.push(m.runs);
@@ -109,5 +111,5 @@ export function renderTesting(m: TestingViewModel): string {
     parts.push(`<div class="sec-empty">${tx("noCommand", { file: "<code>.dxtutor/commands.json</code>" })}</div>`);
   }
 
-  return hd("Testing", acts) + `<div class="sections tx">${parts.join("")}</div>`;
+  return hd(ts("view_test"), acts) + `<div class="sections tx">${parts.join("")}</div>`;
 }

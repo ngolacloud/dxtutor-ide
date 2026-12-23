@@ -34,16 +34,16 @@ export function renderTutorPane(): void {
   if (!el) return;
   if (LTS.lang && !course()) {
     // Língua escolhida mas sem curso carregado: plugin ainda a carregar (desktop) ou removido.
-    el.innerHTML = hd("Learning Track") + `<div class="sections"><div class="sec-empty">The ${esc(LTS.lang)} course is loading or is no longer installed.</div><button class="btn" data-action="lt-onboard">${txt("chooseWhatToLearn")}</button></div>`;
+    el.innerHTML = hd(txt("track")) + `<div class="sections"><div class="sec-empty">The ${esc(LTS.lang)} course is loading or is no longer installed.</div><button class="btn" data-action="lt-onboard">${txt("chooseWhatToLearn")}</button></div>`;
     return;
   }
   if (!LTS.lang) {
-    el.innerHTML = hd("Learning Track") + `<div class="sections"><div class="sec-empty">${txt("pickALanguageAnd")}</div><button class="btn" data-action="tutor:onboard">${txt("chooseWhatToLearn")}</button></div>`;
+    el.innerHTML = hd(txt("track")) + `<div class="sections"><div class="sec-empty">${txt("pickALanguageAnd")}</div><button class="btn" data-action="tutor:onboard">${txt("chooseWhatToLearn")}</button></div>`;
     return;
   }
   const c = course(), seq = ltSeq(), tot = seq.reduce((a: number, s) => a + s.points, 0);
   let lvl = "";
-  el.innerHTML = hd("Learning Track", `<button title="${txt("changeLanguageOrLevel")}" data-action="tutor:onboard">${svg("settings")}</button>`) + `<div class="sections"><div class="lt-course notr">${esc(c.title)}</div><div class="lt-tot"><span class="lp-bar u-grow u-m0"><i data-sty-w="${tot ? ltPts() / tot * 100 : 0}%"></i></span><span>${ltPts()} / ${tot} pts</span></div>
+  el.innerHTML = hd(txt("track"), `<button title="${txt("changeLanguageOrLevel")}" data-action="tutor:onboard">${svg("settings")}</button>`) + `<div class="sections"><div class="lt-course notr">${esc(c.title)}</div><div class="lt-tot"><span class="lp-bar u-grow u-m0"><i data-sty-w="${tot ? ltPts() / tot * 100 : 0}%"></i></span><span>${ltPts()} / ${tot} pts</span></div>
    ${ltUnits().map((u) => { const open = !!LTS.open[u.id], dn = u.steps.filter((s) => ltDone(s.id)).length, h = u.level !== lvl ? `<div class="lt-lvl notr">${esc(level(u.level))}</div>` : ""; lvl = u.level;
      return h + `<div class="lt-unit${open ? " open" : ""}" data-action="tutor:unit" data-on="${esc(u.id)}" title="${esc([u.title, effort(stars(u.difficulty))].filter(Boolean).join(" · "))}"><span class="chev">${svg("chev")}</span><span class="nm notr">${esc(u.title)}</span><span class="cnt">${dn}/${u.steps.length}</span></div>` + (open ? u.steps.map((s, i: number) => { const done = ltDone(s.id), lock = i > 0 && !ltDone(u.steps[i - 1].id);
        const tip = [s.title, effort(stars(s.difficulty, s.kind)) || step(s.kind), step("points", { n: s.points }), done ? step("done") : lock ? step("locked") : ""].filter(Boolean).join(" · ");
@@ -55,9 +55,9 @@ export function renderTutorPane(): void {
 RP.tutor = renderTutorPane;
 
 /* acções do pane (ADR-0004, U5b): eram `onclick="…"` inline, que resolviam os nomes no window ao clicar; as acções chamam o mesmo, no acto. */
-const UA = window as unknown as { LTS: { open: Record<string, boolean> }; RP: Record<string, () => void> };
+const UA = window as unknown as { LTS: { open: Record<string, boolean> } };
 registerActions({
   "tutor:onboard": { click: () => void services.learn!.ltOnboard(1) },
-  "tutor:unit": { click: (c) => { UA.LTS.open[c.on] = !UA.LTS.open[c.on]; services.learn!.saveLT(); UA.RP.tutor(); } },
+  "tutor:unit": { click: (c) => { UA.LTS.open[c.on] = !UA.LTS.open[c.on]; services.learn!.saveLT(); RP.tutor(); } },
   "tutor:open": { click: (c) => void services.learn!.ltOpen(c.on) },
 });

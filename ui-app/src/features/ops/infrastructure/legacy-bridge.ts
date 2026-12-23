@@ -7,36 +7,34 @@ import { toast } from "../../../core";
 import { services } from "../../../app/services"; /* U7p19: a paleta no acto pelo registo (o Ops avalia antes dela) */
 import type { KubeTarget } from "../domain/types";
 import type { PalCfg } from "../../palette";
+import { ENVS } from "../../infra";
+import { workspaceStore } from "../../../app/store/workspace";
 
 interface Globals {
   DXR?: { root?: string | null };
-  ENVS?: { kube?: string; ctx?: string; ns?: string; k8sOn?: boolean };
-  runTask: (cmd: string) => unknown;
-  ROOT?: string;
-  FS?: Record<string, { content: string; orig?: string }>;
 }
 const G = window as unknown as Globals;
 
 export const root = (): string | null => G.DXR?.root ?? null;
 /** O kubeconfig/contexto/namespace do pane Infra, quando o cluster está ligado lá. */
 export const kubeTarget = (): KubeTarget | null => {
-  const e = G.ENVS;
-  return e && e.k8sOn && e.ctx ? { kubeconfig: (e.kube || "").trim(), context: e.ctx, namespace: (e.ns || "default").trim() || "default" } : null;
+  const e = ENVS;
+  return e.k8sOn && e.ctx ? { kubeconfig: (e.kube || "").trim(), context: e.ctx, namespace: (e.ns || "default").trim() || "default" } : null;
 };
 /** Corre num terminal de tarefa; resolve com o código de saída quando o terminal o dá (PTY real). */
 export const runInTerminal = (cmd: string): Promise<number> | void => {
-  const r = G.runTask(cmd);
+  const r = services.terminal!.runTask(cmd);
   return r && typeof (r as Promise<unknown>).then === "function" ? (r as Promise<unknown>).then((c) => (typeof c === "number" ? c : -1)) : undefined;
 };
 /** r23 F5a: um ficheiro que o backend acabou de escrever na pasta (as evidências) entra no editor tal como está no
  *  disco (sem alterações por gravar) e abre-se. */
 export const showFile = (rel: string, content: string): void => {
-  const key = (G.ROOT ?? "") + rel;
-  if (G.FS) G.FS[key] = { content, orig: content };
+  const key = (workspaceStore.root ?? "") + rel;
+  if (workspaceStore.files) workspaceStore.files[key] = { content, orig: content };
   services.tabs!.openPath(key, 1);
 };
 /** Abre um ficheiro do projecto (relativo à pasta aberta) numa linha. */
-export const openFile = (rel: string, line: number): void => services.tabs!.openPath((G.ROOT ?? "") + rel, line);
+export const openFile = (rel: string, line: number): void => services.tabs!.openPath((workspaceStore.root ?? "") + rel, line);
 export const textPrompt = (ph: string, initial = ""): Promise<string | null> =>
   new Promise((res) => {
     let done = false;

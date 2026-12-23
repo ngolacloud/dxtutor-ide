@@ -4,6 +4,7 @@
    comandos do backend; uma recusa não chama nada; os botões seguem o tráfego (com ele na versão nova não há «deitar
    fora»); voltar atrás e concluir. */
 import { test, expect, type Page } from "@playwright/test";
+import { waitForFile } from "./open-file";
 
 function fakeBackend(): void {
   const calls: Array<{ cmd: string; args: Record<string, unknown> }> = [];
@@ -51,7 +52,7 @@ const wrote = (page: Page) =>
 test("blue-green: preparar, mandar o tráfego, voltar atrás e concluir, só com os comandos aprovados", async ({ page }) => {
   await page.addInitScript(fakeBackend);
   await page.goto("/index.html");
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((f) => f.endsWith("deploy/k8s/app.yaml")));
+  await waitForFile(page, "deploy/k8s/app.yaml");
   await page.keyboard.press("Control+Shift+P");
   await page.locator("#pal-in").fill(">Deploy: Guided Deploy");
   await page.locator("#pal-list .pi").first().click();

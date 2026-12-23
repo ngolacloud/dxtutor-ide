@@ -1,6 +1,6 @@
 /* ═════════ feature `project` — methods and board selectors (PROJ-02/03) ═════════
-   The four methods share the five canonical states; each names them, limits them and
-   brings its own practices and views. The selectors turn a project into what the board
+   The four methods share the five canonical states; each brings its own time box and views
+   (their names are in `ui/labels.ts`, in the interface's language). The selectors turn a project into what the board
    draws: columns, swimlanes, quick filters, WIP status, the sprint summary. Pure. */
 
 import { STATES, type Cos, type Issue, type Method, type Project, type Sprint, type State } from "./types";
@@ -9,34 +9,24 @@ export interface MethodInfo {
   name: string;
   /** What a time box is called (`Sprint`, `Iteration`), or `null` for continuous flow. */
   box: string | null;
-  labels: Record<State, string>;
-  desc: string;
 }
 
 export const METHOD_INFO: Record<Method, MethodInfo> = {
   kanban: {
     name: "Kanban",
     box: null,
-    labels: { todo: "Ready", progress: "In Progress", review: "Review", accept: "Testing", done: "Done" },
-    desc: "Continuous flow. WIP limits per column, classes of service, lead and cycle time, cumulative flow.",
   },
   scrum: {
     name: "Scrum",
     box: "Sprint",
-    labels: { todo: "To Do", progress: "In Progress", review: "In Review", accept: "Testing", done: "Done" },
-    desc: "Time-boxed sprints with a goal. Planning, daily, review and retrospective; burndown and velocity.",
   },
   xp: {
     name: "XP",
     box: "Iteration",
-    labels: { todo: "Planned", progress: "Pairing (TDD)", review: "Review", accept: "Acceptance tests", done: "Done" },
-    desc: "Short iterations and the planning game. Pair programming, TDD, acceptance tests, small releases.",
   },
   scrumxp: {
     name: "Scrum + XP",
     box: "Sprint",
-    labels: { todo: "To Do", progress: "Pairing (TDD)", review: "In Review", accept: "Acceptance", done: "Done" },
-    desc: "Scrum for the process (sprints, roles, events), XP for engineering (pairing, TDD, CI, acceptance tests).",
   },
 };
 
@@ -50,19 +40,6 @@ export function viewsFor(m: Method): View[] {
   v.push("settings");
   return v;
 }
-
-export const VIEW_LABEL: Record<View, string> = {
-  board: "Board",
-  daily: "Daily",
-  team: "Team & pairs",
-  backlog: "Backlog",
-  planning: "Planning",
-  releases: "Releases",
-  reports: "Reports",
-  spec: "Spec",
-  retro: "Retro",
-  settings: "Settings",
-};
 
 export const stepOf = (s: State): number => STATES.indexOf(s);
 export const nextState = (s: State): State | null => STATES[stepOf(s) + 1] ?? null;
@@ -150,7 +127,8 @@ const DAY = 86_400_000;
 export const daysIn = (i: Issue, now: number): number => Math.max(0, Math.floor((now - i.since) / DAY));
 
 export interface SprintSummary {
-  title: string;
+  /** The running sprint's name; `null`: none is running (or the method has no time box). */
+  title: string | null;
   goal: string;
   daysLeft: number | null;
   points: number;
@@ -159,12 +137,11 @@ export interface SprintSummary {
 
 /** The header of the board: the running sprint, or the flow for Kanban / no sprint yet. */
 export function summary(p: Project, now: number): SprintSummary {
-  const box = METHOD_INFO[p.method].box;
   const s = p.method === "kanban" ? null : activeSprint(p);
   const items = s ? p.issues.filter((i) => i.sprint === s.id) : p.issues.filter((i) => i.state !== "done");
   const points = items.reduce((n, i) => n + (i.points ?? 0), 0);
   const donePoints = items.filter((i) => i.state === "done").reduce((n, i) => n + (i.points ?? 0), 0);
-  if (!s) return { title: box ? `No active ${box.toLowerCase()}` : "Continuous flow", goal: "", daysLeft: null, points, donePoints };
+  if (!s) return { title: null, goal: "", daysLeft: null, points, donePoints };
   return { title: s.name, goal: s.goal, daysLeft: Math.max(0, Math.ceil((s.end - now) / DAY)), points, donePoints };
 }
 

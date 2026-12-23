@@ -28,7 +28,7 @@ features/infra/
                    __infraActionHandler__).
   infrastructure/  legacy-bridge.ts — ÚNICO ficheiro que toca window.*.
 features/infra.ts  RESÍDUO strangler (tipado desde a U4i1 do ADR-0004; FORA da subárvore) + raiz de composição:
-                   DONO do estado (ENVS/ENVX/K8S/DEVC/OBS window-backed) e do DOM
+                   DONO do estado (ENVS/ENVX/K8S/DEVC/OBS, nada no window) e do DOM
                    (renderInfraPane base v5+decoração v6 dobradas, renderEnvsView,
                    renderObserveView, drawRemote/infraDraw, cache OBS/polling); compõe o
                    motor com os adaptadores do bridge, tem a tabela ACTIONS, e re-publica
@@ -85,7 +85,7 @@ Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operaçã
   declara com o que o cluster diz (`EnvCluster.read`, só leitura; um clique abre os logs e as métricas) e «Deploy…»
   (o deploy guiado). Sem −/+, «Delete from cluster», socket, KUBECONFIG, ▶/⎈ do Studio nem hosts SSH (passaram para a
   vista Remote, que os acrescenta e tira: `features/remote.ts`, guardados no mesmo `ENVS.ssh`). GOTCHA-ordem: abrir uma
-  pasta só passa os alvos ao `ENVX` (o `board_load` tem de ser a primeira chamada: `board.persist.test`); o painel lê o
+  pasta só passa os alvos ao `ENVX`; o painel lê o
   projecto, os contextos e os ambientes na primeira vez que se mostra (`ensure`), no «⟳» e ao mudar um alvo — abrir
   uma pasta sem abrir o Infra não toca em nenhum cluster. Testes: `tests/infra.project.test.ts`, `tests/remote.r6c.test.ts`
   e o passo `infraProject` do auto-teste (kubeconfig temporário com um contexto falso, nunca os clusters do utilizador).
@@ -93,6 +93,10 @@ Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operaçã
   linhas; o que NÃO tem é uma linha só (`absent`: o nome, o porquê e «Propor», com o caminho no `title`), nunca um título, uma
   frase e um botão largo. O «Deploy…» só é o botão de destaque quando o ambiente tem contexto e namespace. O botão «Ops — IaC ·
   Kubernetes · Cloud» do topo só existe sem estas secções (a entrada é o «Ops» da Entrega e operação).
+- **Barra lateral estreita (2026-12-23):** abaixo de 260 px (`@container infra-pane`) o detalhe de cada linha passa para baixo do
+  nome, e uma linha «falta» mostra só o nome e o «Propor» (a frase fica na dica; sem «Propor», a frase continua à vista).
+- **A vista de um workload (`VIEW.observe`, 2026-12-23):** textos por chave (`ui/observe-messages.ts`), os dois gráficos a toda a
+  largura, e o comando que lê os logs no título deles. Sem onde ler, diz o que falta e onde se resolve.
 - **I3 — Entrega e operação** (só desktop, a mesma composição): o último deploy de cada ambiente (o registo do deploy
   guiado, `services.deploy.recent()`; o painel ouve o `services.deploy.subscribe`, ligado no primeiro desenho porque o
   deploy avalia depois), as pastas de IaC, os runbooks (título, passos, `schedule`), os SLO e a fonte de métricas (do
@@ -121,3 +125,7 @@ Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operaçã
   do `docker`, a máquina ou o `info` do `podman`) e escreve-o no campo; um caminho escrito pela pessoa nunca se troca. O
   auto-teste dá o `DOCKER_HOST` e os plugins do `docker` ao HOME da corrida; o `containers`, o `devcontainer` e o `observe`
   falham se o Docker responde e a app não o usa. Testes: `tests/infra.runtime-socket.test.ts`.
+
+**A página Ambientes (2026-12-23):** `renderEnvsView` (`features/infra.ts`), textos em `infra/ui/envs-messages.ts` (en e pt-AO).
+Os três cartões passam para a linha de baixo quando não cabem; o ambiente escolhido tem a borda acesa e não mostra o
+«Escolher». Prova-a `tests/infra.envs-page.test.ts`.

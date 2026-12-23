@@ -7,7 +7,7 @@
    the threads, the watch, the output; the editor shows the values inline; step out goes to the
    adapter; and the snapshot is kept with the chosen issue. */
 import { test, expect, type Page } from "@playwright/test";
-import { openFile } from "./open-file";
+import { openFile, waitForFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -86,7 +86,7 @@ async function boot(page: Page): Promise<void> {
   await page.addInitScript(fakeBackend);
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("src/main.rs")));
+  await waitForFile(page, "src/main.rs");
 }
 
 const calls = (page: Page, cmd: string) =>

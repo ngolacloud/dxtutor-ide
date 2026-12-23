@@ -19,16 +19,14 @@ import { commandsFor, type ProjectFiles } from "./run-commands";
 import { translator } from "../app/i18n";
 import { RUN_MESSAGES } from "./run.messages";
 import { services } from "../app/services";
+import { workspaceStore } from "../app/store/workspace";
+import { layoutStore } from "../app/store/layout";
 
 const txr = translator(RUN_MESSAGES);
 
 interface Term { runTask?: (cmd: string, o?: { cwd?: string; label?: string }) => unknown }
 interface Globals {
   DXR?: { root?: string | null; term?: Term };
-  FS: Record<string, { content: string }>;
-  ROOT: string;
-  PANE: string;
-  runTask: (cmd: string) => unknown;
 }
 const G = window as unknown as Globals;
 const root = (): string | null => G.DXR?.root ?? null;
@@ -38,8 +36,8 @@ const relOf = (r: string, abs: string): string => (abs === r ? "" : abs.startsWi
 
 /** Os ficheiros de um projecto, pelo FS carregado (chaves `ROOT + caminho relativo`). */
 function filesOf(rel: string): ProjectFiles {
-  const base = G.ROOT + (rel ? rel + "/" : "");
-  return { has: (f) => !!G.FS[base + f], read: (f) => G.FS[base + f]?.content ?? null };
+  const base = workspaceStore.root + (rel ? rel + "/" : "");
+  return { has: (f) => !!workspaceStore.files[base + f], read: (f) => workspaceStore.files[base + f]?.content ?? null };
 }
 
 let state: { root: string | null; loading: boolean; projects: ProjectInfo[] | null; error: string | null } = { root: null, loading: false, projects: null, error: null };
@@ -49,14 +47,14 @@ function load(r: string): void {
   projectsClient().detect(r).then(
     (ps) => { if (state.root === r) state = { root: r, loading: false, projects: ps, error: null }; },
     (e) => { if (state.root === r) state = { root: r, loading: false, projects: null, error: e instanceof Error ? e.message : String(e) }; },
-  ).finally(() => { if (state.root === r && G.PANE === "run") renderRunPane(); });
+  ).finally(() => { if (state.root === r && layoutStore.pane === "run") renderRunPane(); });
 }
 
 /** Corre `cmd` na pasta `cwd`: num terminal de tarefa (PTY) quando há, senão com `cd`. */
 function runIn(cmd: string, cwd: string): void {
   const t = G.DXR?.term;
   if (t && t.runTask) { services.shell!.setPanelTab("terminal"); void t.runTask(cmd, { cwd, label: cmd }); return; }
-  G.runTask(cwd && cwd !== root() ? `cd '${cwd.replace(/'/g, "'\\''")}' && ${cmd}` : cmd);
+  services.terminal!.runTask(cwd && cwd !== root() ? `cd '${cwd.replace(/'/g, "'\\''")}' && ${cmd}` : cmd);
 }
 
 /** Renderiza o pane «Run»: os projectos detectados e os seus comandos. */

@@ -79,6 +79,6 @@ describe("Conta: a identidade real", () => {
   it("sem user.name no git, di-lo", async () => {
     w.DXR = { user: "ana", host: "portatil" };
     (await import("../src/features/account")).renderAccountPane();
-    expect(pane().textContent).toMatch(/sem user\.name configurado/);
+    expect(pane().textContent).toMatch(/user\.name not set/);
   });
 });

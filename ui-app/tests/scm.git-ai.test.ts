@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import { abortCommand, conflictBlocks, continueCommand, draftUsage, messageRows, readFailure, sideNames, type CommitDraft } from "../src/features/scm/domain/git-ai";
 import { makeGitAi } from "../src/features/scm/application/git-ai";
 import { makeMerge3 } from "../src/features/scm/application/merge3";
@@ -211,7 +211,7 @@ describe("wiring", () => {
     const had = services.codevReview;
     services.codevReview = { reviewer: () => ({ provider: "claude", model: "claude-opus-5-5" }), closeSession: () => false };
     try {
-      w.RP.scm();
+      store().RP.scm();
       const pane = document.getElementById("pane-scm")!;
       expect(pane.querySelector("textarea#scm-msg")).not.toBeNull();
       (pane.querySelector('[data-action="gx-ai-message"]') as HTMLButtonElement).click();
@@ -235,7 +235,7 @@ describe("wiring", () => {
 
   it("in the browser (no repository) the pane keeps its one-line input", async () => {
     delete w.DXR;
-    w.RP.scm();
+    store().RP.scm();
     const pane = document.getElementById("pane-scm")!;
     expect(pane.querySelector("input#scm-msg")).not.toBeNull();
     expect(pane.querySelector('[data-action="gx-ai-message"]')).toBeNull();

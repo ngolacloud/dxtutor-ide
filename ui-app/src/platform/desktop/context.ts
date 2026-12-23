@@ -13,8 +13,9 @@ import { gitClient } from "../tauri/git";
 import { providersClient, type ProviderInfo } from "../tauri/providers";
 import { agentTasksClient } from "../tauri/agent-tasks";
 import { appClient } from "../tauri/app";
-import { log } from "../../core"; /* U7p20: sem o import, o try/catch do `say` engolia o ReferenceError */
+import { log, toast } from "../../core"; /* U7p20: sem o import, o try/catch do `say` engolia o ReferenceError */
 import type { Desktop, SampleMsg, SampleOpts } from "./types";
+import { workspaceStore } from "../../app/store/workspace";
 
 export interface RunOpts { echo?: boolean; env?: Record<string, string>; cwd?: string; errRed?: boolean }
 
@@ -30,8 +31,8 @@ window.addEventListener("unhandledrejection", e => R.errors.push("promise: " + S
 const escH = (s: unknown): string => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] ?? c));
 // eslint-disable-next-line no-control-regex -- the ESC of an ANSI sequence is what it removes
 const ansi = (s: string): string => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
-const relOf = (p: string): string => (p.startsWith(ROOT) ? p.slice(ROOT.length) : p);
-const isReal = (k: string): boolean => k.startsWith(ROOT) && !k.startsWith(ROOT + "learn/");
+const relOf = (p: string): string => (p.startsWith(workspaceStore.root) ? p.slice(workspaceStore.root.length) : p);
+const isReal = (k: string): boolean => k.startsWith(workspaceStore.root) && !k.startsWith(workspaceStore.root + "learn/");
 const base = (p: string) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
 const say = (m: string) => { try { log("desktop", m); } catch { /* sem painel de output */ } };
 

@@ -2,7 +2,7 @@
 // that run through `learn_run`, and the aids of a challenge. The content is the backend's DTO of two units of the real Rust
 // course (`tests/fixtures/learn/rust-course.json`); what every unit of a course must have is checked on the Rust side.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import { fromCourseDto } from "../src/features/learn/domain/course-adapter";
 import { plugin, rustCourse, serve } from "./learn-backend";
 import { cleanError, codeText, localizeBlock, localizeCourse, pick, readingMinutes, sections, type Block, type BlockIn } from "../src/features/learn/domain/lesson";
@@ -259,7 +259,7 @@ describe("the lesson in the Learning Track", () => {
   });
   afterEach(() => {
     delete w.__TAURI__;
-    w.LOCALE = "en";
+    store().layoutStore.locale = "en";
     document.getElementById("onb")?.remove();
   });
   const at = (sel: string) => document.querySelector<HTMLElement>(sel)!;
@@ -317,7 +317,7 @@ describe("the lesson in the Learning Track", () => {
   });
 
   it("follows the IDE's language", () => {
-    w.LOCALE = "ptAO";
+    store().layoutStore.locale = "ptAO";
     LM.ltOpen("c6-ownership");
     expect(at(".lb header h2").textContent).toBe("Um valor, um dono");
     expect(at(".lb-toc").textContent).toContain("Nesta lição");
@@ -343,7 +343,7 @@ describe("the lesson in the Learning Track", () => {
   });
 
   it("the solution's reason comes in the IDE's language, only after passing", async () => {
-    w.LOCALE = "ptAO";
+    store().layoutStore.locale = "ptAO";
     LM.LTS.done["rust:c6-ownership"] = 1;
     LM.ltOpen("ch6-two-copies");
     expect(at("#lt-res").textContent).not.toContain("porque sim");

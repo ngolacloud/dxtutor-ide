@@ -2,11 +2,12 @@
 // regista chamadas e gate que escolhe um botão. Sem DOM, sem Tauri.
 import { test, expect, vi } from "vitest";
 import { translator } from "../src/app/i18n";
-import { CODEV_ENGINE_MESSAGES } from "../src/features/codev/application/messages";
+import { fixedCopy } from "../src/app/i18n-copy";
+import { CODEV_ENGINE_MESSAGES, ptCopy } from "../src/features/codev/application/messages";
 import { makeAgentChat } from "../src/features/codev/application/agent-chat";
 import type { AgentChatDeps, AgentGateway } from "../src/features/codev/application/ports";
 import type { AgentEvent, ApprovalRequest, HistoryItem, SessionSummary } from "../src/features/codev/domain/agent-events";
-import { isAgentProvider, isNoToolsError, parseAgentEvent, parseApproval, describeCall, summarizeResult, describeSession, parseSessions, parseHistory, ago, parseExtensions } from "../src/features/codev/domain/agent-events";
+import { isAgentProvider, isNoToolsError, parseAgentEvent, parseApproval, describeCall, outcomeNotice, summarizeResult, describeSession, parseSessions, parseHistory, ago, parseExtensions } from "../src/features/codev/domain/agent-events";
 import { cacheHitPercent, costUSD, formatUsage } from "../src/features/codev/domain/pricing";
 import { architectureSession, isArchitectureRequest } from "../src/features/codev/domain/session-kind";
 
@@ -314,12 +315,12 @@ test("rótulos, resumos e custo", () => {
   expect(describeCall("bash", { command: "ls -la" })).toBe("$ ls -la");
   expect(describeCall("task", { role: "reviewer", description: "check the diff" })).toBe("reviewer · check the diff");
   expect(describeCall("task", { agent: "db-expert", prompt: "look at the schema\nmore" })).toBe("db-expert · look at the schema");
-  expect(summarizeResult("\nlinha 1\nlinha 2\n")).toBe("linha 1 (mais 1 linha)");
+  expect(summarizeResult("\nlinha 1\nlinha 2\n", ptCopy)).toBe("linha 1 (mais 1 linha)");
   // a JSON answer is said by its shape, never by its lone first «{»
-  expect(summarizeResult('{\n  "requirements": [],\n  "rules": []\n}')).toBe("{ requirements, rules } · 4 linhas");
-  expect(summarizeResult('[1, 2, 3]')).toBe("3 itens");
-  expect(summarizeResult('{"a":1,"b":2,"c":3,"d":4,"e":5}')).toBe("{ a, b, c, d, … }");
-  expect(summarizeResult("{ not json")).toBe("{ not json");
+  expect(summarizeResult('{\n  "requirements": [],\n  "rules": []\n}', ptCopy)).toBe("{ requirements, rules } · 4 linhas");
+  expect(summarizeResult('[1, 2, 3]', ptCopy)).toBe("3 itens");
+  expect(summarizeResult('{"a":1,"b":2,"c":3,"d":4,"e":5}', ptCopy)).toBe("{ a, b, c, d, … }");
+  expect(summarizeResult("{ not json", ptCopy)).toBe("{ not json");
   // Opus 5.5: $4/M entrada, $20/M saída, $0.20/M leitura de cache, escrita 1.25×
   expect(costUSD("claude-opus-5-5", u(1_000_000, 0))).toBeCloseTo(4);
   expect(costUSD("claude-opus-5-5", u(0, 1_000_000))).toBeCloseTo(20);
@@ -327,7 +328,7 @@ test("rótulos, resumos e custo", () => {
   expect(costUSD("modelo-desconhecido", u(1, 1))).toBeNull();
   // H7: each web search of the server's tool is a cent on top of the tokens
   expect(costUSD("claude-opus-5-5", { ...u(1_000_000, 0), web_search_requests: 3 })).toBeCloseTo(4.03);
-  expect(formatUsage("claude-opus-5-5", u(2000, 300, 10_000))).toBe("12k entrada (10k da cache) · 300 saída · $0.016");
+  expect(formatUsage("claude-opus-5-5", u(2000, 300, 10_000), ptCopy)).toBe("12k entrada (10k da cache) · 300 saída · $0.016");
 });
 
 test("/retomar: lista as conversas, abre a escolhida com resume (sem criar outra) e redesenha-a", async () => {
@@ -344,7 +345,7 @@ test("/retomar: lista as conversas, abre a escolhida com resume (sem criar outra
   await t.chat.resumeMenu();
   expect(t.gateway.sessions).toHaveBeenCalledWith("/proj");
   // rótulos em texto simples (o gate insere-os como texto, não HTML)
-  expect(t.gateButtons[0]).toEqual(["corrige o <b>lexer</b> · há 2 h · 6 mensagens", "primeira · há 0 dias · 2 mensagens".replace("há 0 dias", ago(1, 10_000)), "Cancelar"]);
+  expect(t.gateButtons[0]).toEqual(["corrige o <b>lexer</b> · há 2 h · 6 mensagens", "primeira · há 0 dias · 2 mensagens".replace("há 0 dias", ago(1, 10_000, ptCopy)), "Cancelar"]);
   expect(t.gateway.start).toHaveBeenCalledTimes(1);
   expect(t.gateway.start).toHaveBeenCalledWith(expect.objectContaining({ resume: "sess-b", mode: "assist" }));
   expect(t.calls).toContain("text Feito.");
@@ -370,10 +371,10 @@ test("parse e rótulos das sessões", () => {
   expect(parseSessions([{ id: "a", title: "t", messages: 1, model: "m", created: 1, updated: 2 }, { id: 3 }, null]).length).toBe(1);
   expect(parseSessions("nada")).toEqual([]);
   expect(parseHistory([{ role: "user", text: "olá" }, { role: "system", text: "x" }])).toEqual([{ role: "user", text: "olá", tools: [] }]);
-  expect(ago(100, 130)).toBe("agora");
-  expect(ago(0, 600)).toBe("há 10 min");
-  expect(ago(0, 86_400)).toBe("há 1 dia");
-  expect(describeSession({ id: "a", title: "x".repeat(80), messages: 3, model: "m", created: 0, updated: 0 }, 0)).toMatch(/^x{59}… · agora · 3 mensagens$/);
+  expect(ago(100, 130, ptCopy)).toBe("agora");
+  expect(ago(0, 600, ptCopy)).toBe("há 10 min");
+  expect(ago(0, 86_400, ptCopy)).toBe("há 1 dia");
+  expect(describeSession({ id: "a", title: "x".repeat(80), messages: 3, model: "m", created: 0, updated: 0 }, 0, ptCopy)).toMatch(/^x{59}… · agora · 3 mensagens$/);
 });
 
 test("F6: checklist de tarefas, aviso de checkpoint e diff no pedido de aprovação de uma edição", async () => {
@@ -1059,4 +1060,19 @@ test("ADR-0017 D4: outra pasta aberta é outra sessão, lá; a mesma pasta conti
   expect(t.gateway.start).toHaveBeenCalledTimes(2);
   expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ root: "/h/Projects/stocks" }));
   expect(t.gateway.close).toHaveBeenCalledWith("S1");
+});
+
+test("C2g4f: o resumo de um resultado, o uso e o fim do turno saem na língua da interface", () => {
+  const en = fixedCopy(CODEV_ENGINE_MESSAGES.en);
+  expect(summarizeResult("a\nb", en)).toBe("a (1 more line)");
+  expect(summarizeResult("a\nb\nc", en)).toBe("a (2 more lines)");
+  expect(summarizeResult("[1, 2, 3]", en)).toBe("3 items");
+  expect(summarizeResult("[\n1\n]", en)).toBe("1 item · 3 lines");
+  expect(outcomeNotice({ type: "refused", details: { category: "cyber" } } as never, en)).toBe("The model refused this request (category: cyber). Nothing in this answer was run.");
+  expect(outcomeNotice({ type: "refused" } as never, ptCopy)).toBe("O modelo recusou este pedido. Nada desta resposta foi executado.");
+  expect(outcomeNotice({ type: "iteration_limit" } as never, en)).toContain("step limit");
+  expect(outcomeNotice({ type: "done", truncated: false } as never, en)).toBeNull();
+  expect(outcomeNotice({ type: "done", truncated: true } as never, en)).toContain("token limit");
+  const usage = { input_tokens: 2000, output_tokens: 300, cache_read_input_tokens: 10_000, cache_creation_input_tokens: 0 } as never;
+  expect(formatUsage("claude-opus-5-5", usage, en)).toMatch(/^12k in \(10k cached\) · 300 out/);
 });

@@ -95,7 +95,7 @@ export function bpLabel(t: T, m?: BpMeta, tx?: TX): string {
   if (tx && m.trigger?.trim()) parts.push(tx("after", { where: `${m.trigger.split("/").pop()}` }));
   if (tx && m.group?.trim()) parts.push(tx("inGroup", { g: m.group.trim() }));
   const txt = parts.filter(Boolean).join(" · ");
-  return txt ? `<span class="bpm notr">${esc(txt)}</span>` : "";
+  return txt ? `<span class="bpm notr" title="${esc(txt)}">${esc(txt)}</span>` : "";
 }
 
 /** The gutter's breakpoint menu for `key` (`path:line`). */

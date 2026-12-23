@@ -9,7 +9,7 @@ import { baseRefs } from "../src/features/worktrees/domain/bases";
 import { renderStrip } from "../src/features/agents/ui/strip-view";
 import { translator } from "../src/app/i18n";
 import { AGENTS_MESSAGES } from "../src/features/agents/ui/messages";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 const t = translator(AGENTS_MESSAGES);
 const run = (o: Partial<AgentRun> = {}): AgentRun => ({
@@ -199,7 +199,7 @@ test("in the browser the feature is quiet: no strip, the palette has its command
   document.dispatchEvent(new Event("dx:workspace"));
   await new Promise((r) => setTimeout(r, 0));
   expect(document.getElementById("ag-agents")).toBeNull();
-  const labels = ((W as unknown as { CMD: [string][] }).CMD ?? []).map((c) => c[0]);
+  const labels = store().CMD.map((c) => c[0]);
   expect(labels).toContain("Agents: Start an Agent…");
 });
 

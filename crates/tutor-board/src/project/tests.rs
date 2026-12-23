@@ -2831,3 +2831,31 @@ fn the_red_runs_of_an_issue_give_their_test_files() {
     );
     assert!(s.tdd_reds(ROOT, "PRJ-9").unwrap().is_empty());
 }
+
+/// ADR-0014 P4b1: the Tasks pane reads the Project of any folder that opens; reading never creates one.
+#[test]
+fn reading_the_project_of_a_folder_never_creates_it() {
+    let mut s = ProjectStore::in_memory().unwrap();
+    assert_eq!(s.read(ROOT).unwrap(), None);
+    assert_eq!(
+        s.read(ROOT).unwrap(),
+        None,
+        "the first read created nothing"
+    );
+    s.apply(
+        ROOT,
+        "W",
+        T0,
+        Op::LinkCommits {
+            commits: Vec::new(),
+        },
+    )
+    .unwrap();
+    let loaded = s.load(ROOT, T0).unwrap();
+    assert_eq!(
+        s.read(ROOT).unwrap(),
+        Some(loaded),
+        "the same Project `load` gives"
+    );
+    assert_eq!(s.read("/elsewhere").unwrap(), None);
+}

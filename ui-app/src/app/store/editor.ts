@@ -1,15 +1,10 @@
 /* ═════════ estado do editor (ADR-0004, U3/U4b) ═════════
    Dono do separador activo (`cur`) e da lista de separadores abertos (`TB`). O app.ts
-   reatribui a lista no arranque (`TB=[…]`) e mexe-lhe no lugar; ao deixar de a declarar,
-   todas essas escritas passam pelo acessor. */
+   reatribuía a lista no arranque e mexia-lhe no lugar; hoje quem lê ou escreve passa por este store. */
 import { bus } from "../bus";
-import { ownedGlobal, ownedValue } from "./owned";
+import { ownedValue } from "./owned";
 
-const current = ownedGlobal<string | null>("cur", null, (next, prev) => bus.emit("editor:tab", { id: next, prev }));
-/* cada avaliação começa no valor inicial (ADR-0004, U4j5a): numa reavaliação (o harness dos testes reavalia os módulos
-   a cada teste) o acessor herdaria o valor que ficou no window; era o app.ts que o repunha no arranque. Na app, que
-   avalia uma vez, é o valor que já tem — sem efeito. */
-current.set(null);
+const current = ownedValue<string | null>(null, (next, prev) => bus.emit("editor:tab", { id: next, prev }));
 
 /** Um separador do editor (ficheiro, diff, vista). `kind` escolhe o renderer em `VIEW`. */
 export interface Tab {

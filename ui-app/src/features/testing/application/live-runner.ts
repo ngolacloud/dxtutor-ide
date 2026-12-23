@@ -23,6 +23,8 @@ export interface LiveDeps {
   /** mostra o separador «Tests» do painel */
   reveal(): void;
   render(run: LiveRun | null): void;
+  /** o nome de quem corre a suite quando ninguém o disse (o separador «Testes»), na língua da interface */
+  source?: () => string;
   /** o relógio (os testes passam um fixo) */
   now?: () => number;
 }
@@ -95,7 +97,7 @@ export function makeLiveRunner(deps: LiveDeps) {
     start,
     stop,
     /** corre outra vez o mesmo pedido */
-    rerun: (): Promise<LiveResult> => start(lastOpts.source ? lastOpts : { source: "Tests" }),
+    rerun: (): Promise<LiveResult> => start(lastOpts.source ? lastOpts : { source: deps.source?.() ?? "Testes" }),
     state: (): LiveRun | null => run,
     running: (): boolean => !!run && (run.phase === "starting" || run.phase === "building" || run.phase === "running"),
   };

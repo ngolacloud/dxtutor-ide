@@ -12,6 +12,10 @@ export const CODEV_CHAT_VIEW_MESSAGES = {
     localSimulated: "local · simulated", liveUnavailable: "live unavailable here",
     team: "Team", readOnly: "read-only", board: "Board", emptyChat: "The conversation is empty",
     explainHunk: "Explain this proposed change: what it changes and why.",
+    runTab: "Co-Dev run",
+    turnReport: "Turn report",
+    approve: "Approve",
+    approvedByYou: "✓ approved by you",
   },
   ptAO: {
     you: "tu", pause: "pausar", resume: "retomar", paused: "em pausa", waiting: "à espera da tua decisão",
@@ -21,5 +25,9 @@ export const CODEV_CHAT_VIEW_MESSAGES = {
     localSimulated: "local · simulado", liveUnavailable: "ao vivo indisponível aqui",
     team: "Equipa", readOnly: "só leitura", board: "Quadro", emptyChat: "A conversa está vazia",
     explainHunk: "Explica esta alteração proposta: o que muda e porquê.",
+    runTab: "Execução do Co-Dev",
+    turnReport: "Relatório do turno",
+    approve: "Aprovar",
+    approvedByYou: "✓ aprovada por ti",
   },
 } satisfies Messages<string>;

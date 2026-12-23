@@ -9,7 +9,7 @@ import type { PreviewDeps } from "../src/features/preview/application/ports";
 import { makePreviewView } from "../src/features/preview/ui/view";
 import { translator } from "../src/app/i18n";
 import { PREVIEW_MESSAGES } from "../src/features/preview/ui/messages";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 const t = translator(PREVIEW_MESSAGES);
 const ok = (s: string) => {
@@ -183,7 +183,7 @@ test("a port with nothing listening shows the reason instead of an empty frame",
 test("in the app chain: the palette command, the tab, its title and closing it", async () => {
   const W = await bootApp();
   const M = await import("../src/features/preview/index");
-  const labels = ((W as unknown as { CMD: [string][] }).CMD ?? []).map((c) => c[0]);
+  const labels = store().CMD.map((c) => c[0]);
   expect(labels).toContain("Preview: Open Localhost…");
   const { services } = await import("../src/app/services");
   expect(services.preview?.open("javascript:alert(1)")).toBe(false);

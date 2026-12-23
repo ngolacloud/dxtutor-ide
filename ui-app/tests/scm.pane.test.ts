@@ -2,7 +2,7 @@
    dos autores, as secções que recolhem, «tudo para o stage» e o teclado nas linhas. Os goldens do pane
    (scm.golden.test.ts) fixam o markup; aqui prova-se o comportamento. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, gitState } from "./harness";
 import { lineDelta } from "../src/features/scm/domain/status";
 import { avatarOf, laneClass } from "../src/features/scm/ui/pane-view";
 
@@ -69,13 +69,13 @@ describe("o pane", () => {
     const sec = pane().querySelector<HTMLElement>('[data-action="scm-sec"][data-on="commits"]')!;
     key(sec, "Enter"); // um <button>: o browser já o activa; o atalho do teclado ignora-o
     expect(pane().querySelectorAll(".sc-log").length).toBeGreaterThan(0);
-    const before = SCMM.changes().filter((p: string) => (window as unknown as { STAGED: Set<string> }).STAGED.has(p)).length;
+    const before = SCMM.changes().filter((p: string) => gitState().STAGED.has(p)).length;
     const btn = pane().querySelector<HTMLElement>('.sc-file [data-action="stage"]')!;
     key(btn, "Enter");
-    expect(SCMM.changes().filter((p: string) => (window as unknown as { STAGED: Set<string> }).STAGED.has(p)).length).toBe(before);
+    expect(SCMM.changes().filter((p: string) => gitState().STAGED.has(p)).length).toBe(before);
     const main = [...pane().querySelectorAll<HTMLElement>('.sc-branch[role="button"]')].find((r) => r.dataset.on === "main")!;
     main.focus();
     key(main, " ");
-    expect((window as unknown as { BRANCH: string }).BRANCH).toBe("main");
+    expect(gitState().gitStore.branch).toBe("main");
   });
 });

@@ -16,3 +16,9 @@ export const SEARCH_MESSAGES = {
     replaceWith: "Substituir por…",
   },
 } satisfies Messages<string>;
+
+/** O campo da pesquisa (2026-12-23): «Procurar em todos os ficheiros» não cabia na barra lateral. Texto novo, sem par no motor. */
+export const SEARCH_BOX_MESSAGES = {
+  en: { query: "Search in all files" },
+  ptAO: { query: "Procurar nos ficheiros" },
+} satisfies Messages<string>;

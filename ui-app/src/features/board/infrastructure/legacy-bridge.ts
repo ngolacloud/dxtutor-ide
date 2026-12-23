@@ -4,17 +4,14 @@
    em vez de usar nomes globais livres, por isso deixa de ser `@ts-nocheck`: cada acesso
    fica tipado e o `any` confina-se a este ficheiro (regra «zero any fora do bridge»).
 
-   Como os bridges do Co-Dev/scm/debug, os acessores lêem `window`/`G` NO ACTO da chamada,
+   Como os bridges do Co-Dev/scm/debug, os acessores lêem o `window` NO ACTO da chamada,
    nunca no import: `board.ts` avalia ANTES de `app.ts`/`v5.ts`/`v6.ts` publicarem os seus
    globais (FS/AGENTS/PROV/RUN/GIT/STAGED/SD/TECH, os geradores, os helpers do co-dev
    card/tl/ask/beat/…). Capturar um valor ansiosamente aqui (`const x = window.x`)
    congelaria em `undefined`. Funções e getters são seguros porque só correm depois do
    arranque (cliques, delegações, execução de sprints).
 
-   `G` é a válvula de escape deliberada: a maioria dos globais do monólito/camadas é
-   declarada como `let`/`const`/`function` solta (não em `interface Window`), logo
-   `window.x` não tipa. Cada acessor exportado tem mesmo assim uma assinatura concreta
-   e não-`any`.
+   Do `window` só se lê o `DXR`, tipado pelo `app/dxr.ts`: nenhum `any` neste ficheiro (ADR-0011, C4).
 
    GOTCHA-decoração (particularidade do board), RESOLVIDA na U7p15: `runIssue`/`delegate`/
    `runSprint`/`approveIssue` eram DECORADAS em runtime pelo monólito (app.ts infra, v5.ts
@@ -42,10 +39,9 @@ import { services } from "../../../app/services";
 export { toast, log, rerender };
 export type { Backlog, Stage, Issue, Design, TechSpec };
 
-const G = window as unknown as Record<string, any>;
 
 /* ───── formas do monólito que o board lê (tipos locais do bridge) ───── */
-export interface Agent { n: string; col: string; max: number; task: string }
+export interface Agent { n: string; av: string; col: string; max: number; task: string }
 export interface Prov { name: string }
 export interface Run { active: boolean; label: string }
 export interface GitRefs { refs: Record<string, string> }
@@ -54,6 +50,12 @@ export interface Card { tools: HTMLElement; bd: HTMLElement }
 export interface AskBtn { l: string; v: number; pri?: number; done?: string }
 /* U7p19: os tipos da paleta são os dela (vêm por `import type`, que não muda a ordem de avaliação) */
 import type { PalItem, PalCfg } from "../../palette";
+import { GIT, STAGED, gitStore } from "../../../app/store/git";
+import { RP } from "../../../app/store/registry";
+import { designStore } from "../../../app/store/design";
+import { workspaceStore } from "../../../app/store/workspace";
+import { layoutStore } from "../../../app/store/layout";
+import { dxr } from "../../../app/dxr";
 export type { PalItem, PalCfg };
 export interface OpenTabArg { id: string; title?: string; kind?: string }
 
@@ -63,43 +65,43 @@ export interface OpenTabArg { id: string; title?: string; kind?: string }
    resíduo IMPORTA esta ponte: um import ao contrário fechava o ciclo. ───── */
 export const backlog = (): Backlog => services.board!.BL;
 /** Opção 2 (ADR-0003): o agente Co-Dev v2 está disponível (desktop + pasta real + provedor com agente, F8)? */
-export const agentAvailable = (): boolean => typeof G.codevAgentAvailable === "function" && !!G.codevAgentAvailable();
+export const agentAvailable = (): boolean => services.codev!.agentAvailable();
 /** Lança o agente Co-Dev, em modo plano, com o pedido de uma issue: a promessa resolve no fim da
  *  volta (ADR-0006, R3a — o runner espera por ela para commitar e testar). `null` se não está
  *  disponível ou não aceitou. */
 export const agentStory = (s: { id: string; title: string; type: string; pts: number; note?: string }): Promise<void> | null =>
-  typeof G.codevAgentStory === "function" ? ((G.codevAgentStory(s) as Promise<void> | null) ?? null) : null;
+  services.codev!.agentStory(s as never) ?? null;
 /** A pasta aberta no desktop (a chave do backlog no backend); null sem pasta e no browser. */
-export const boardRoot = (): string | null => (G.DXR && G.DXR.root) || null;
+export const boardRoot = (): string | null => dxr()?.root || null;
 /** Os ficheiros com alterações por commitar (motor scm). U7p16a: por import (o scm avalia antes do quadro). */
 export const changes = (): string[] => scmChanges();
 /** Espera pela fila de operações do desktop (git, gravação no disco): `DXR.idle()`, duas vezes
  *  para apanhar o que a primeira volta acrescentou (ex.: o reread depois do checkout). */
-export const settle = async (): Promise<void> => { const d = G.DXR; if (d && typeof d.idle === "function") { await d.idle(); await d.idle(); } };
+export const settle = async (): Promise<void> => { const d = dxr(); if (d && typeof d.idle === "function") { await d.idle(); await d.idle(); } };
 export const stages = (): Stage[] => services.board!.STAGES as Stage[];
 
 /* ───── sistema de ficheiros virtual + catálogo de agentes/provedores/tarefas ───── */
-export const files = (): Record<string, FileEntry> => G.FS;
+export const files = (): Record<string, FileEntry> => workspaceStore.files;
 export const agents = (): Record<string, Agent> => services.team!.AGENTS;
-export const provs = (): Record<string, Prov> => G.PROV;
+export const provs = (): Record<string, Prov> => agentStore.providers as Record<string, Prov>;
 export const taskProfiles = (): Record<string, { l: string }> => TASKP;
 
 /* ───── estado da execução / autoria / ramo / agente activo / pane / modo ───── */
 export const run = (): Run => agentStore.run as unknown as Run;
-export const author = (): string => G.AUTHOR;
-export const setAuthor = (a: string): void => { G.AUTHOR = a; };
-export const branch = (): string => G.BRANCH;
+export const author = (): string => gitStore.author;
+export const setAuthor = (a: string): void => { gitStore.author = a; };
+export const branch = (): string => gitStore.branch;
 export const setAgent = (a: string): void => { agentStore.persona = a; };
-export const pane = (): string => G.PANE;
+export const pane = (): string => layoutStore.pane;
 export const mode = (): string => agentStore.mode;
-export const panes = (): Record<string, () => void> => G.RP;
-export const root = (): string => G.ROOT;
+export const panes = (): Record<string, () => void> => RP;
+export const root = (): string => workspaceStore.root;
 /** A sentinela de cancelamento do co-dev (`throw STOP` / `e === STOP`). */
 export const stopSignal = (): unknown => STOP;
 
 /* ───── git/scm (motor da feature scm, lido por global) ───── */
-export const git = (): GitRefs => G.GIT;
-export const staged = (): Set<string> => G.STAGED;
+export const git = (): GitRefs => GIT;
+export const staged = (): Set<string> => STAGED;
 export { gfStart, stOf, openGraph };
 export const gfFinish = (b?: string, a?: string): { h: string } | null => scmGfFinish(b, a);
 export const commitGit = (msg: string, a?: string): { h: string } | null => scmCommitGit(msg, a);
@@ -107,7 +109,7 @@ export const checkout = (b: string, create?: boolean): void => { scmCheckout(b, 
 
 /* ───── design do Studio + catálogo + geradores (ficam donos do monólito; o produtor
    genBacklogIssues lê-os por global — decisão do dono: geradores FICAM) ───── */
-export const design = (): Design => G.SD;
+export const design = (): Design => designStore.current as Design;
 export const saveDesign = (): void => saveSDImpl();
 export const validateDesign = (): Array<[string, string]> => validateDesignImpl() as Array<[string, string]>;
 export const tech = (): Record<string, TechSpec> => TECHImpl as Record<string, TechSpec>;
@@ -118,18 +120,17 @@ export const nodeSlug = (n: unknown): string => slImpl(n as never);
 export const appDir = (n: unknown): string => appDirImpl(n as never);
 
 /* ───── helpers de conversa do Co-Dev (cartões, passos, perguntas, ritmo) ───── */
-export const card = (label: string, html: string): Card => G.card(label, html);
+export const card = (label: string, html: string): Card => services.codev!.card(label, html);
 export const tl = (host: HTMLElement, name: string, arg: unknown): HTMLElement => tlImpl(host, name, arg) as HTMLElement;
-export const ask = (host: HTMLElement, btns: AskBtn[]): Promise<number> => G.ask(host, btns);
+export const ask = (host: HTMLElement, btns: AskBtn[]): Promise<number> => services.codev!.ask(host, btns);
 export const beat = (ms: number): Promise<void> => beatImpl(ms);
-export const sleep = (ms: number): Promise<void> => G.sleep(ms);
-export const user = (t: string): void => G.user(t);
+export const user = (t: string): void => services.codev!.user(t);
 export const note = (m: string): void => noteImpl(m);
 export const runLabel = (): void => runLabelImpl();
 export const runState = (on: boolean, label?: string): void => runStateImpl(on, label);
-export const focusAgent = (nofocus?: boolean): void => G.focusAgent(nofocus);
+export const focusAgent = (nofocus?: boolean): void => services.codev!.focusAgent(nofocus);
 export const agentPill = (): void => agentPillImpl();
-export const handlePrompt = (q: string): void => G.handlePrompt(q);
+export const handlePrompt = (q: string): void => services.codev!.handlePrompt(q);
 export const scrollMsgs = (): void => scrollMsgsImpl();
 
 /* ───── terminal + testes + variáveis CSS + aplicação de uma ferramenta ───── */
@@ -141,13 +142,13 @@ export const getVar = (k: string): string => services.shell!.getVar(k);
 /** Testes e lint do projecto aberto pelos comandos detectados (`DXR.projectCmd`), corridos a sério
  *  (`DXR.exec`, código de saída real). Sem desktop ou sem pasta, não há testes: `[]`. */
 export const projectTests = async (): Promise<Array<{ n: string; ok: boolean }>> => {
-  const dxr = G.DXR;
-  if (!dxr || !dxr.root || typeof dxr.exec !== "function" || typeof dxr.projectCmd !== "function") return [];
-  if (!dxr.projectCmd("test")) return []; // a lint alone is not a test
+  const d = dxr();
+  if (!d || !d.root || typeof d.exec !== "function" || typeof d.projectCmd !== "function") return [];
+  if (!d.projectCmd("test")) return []; // a lint alone is not a test
   const out: Array<{ n: string; ok: boolean }> = [];
-  for (const kind of ["test", "lint"]) {
-    const c = dxr.projectCmd(kind) as { cmd: string } | null;
-    if (c) out.push({ n: c.cmd, ok: !!(await dxr.exec(c.cmd)).ok });
+  for (const kind of ["test", "lint"] as const) {
+    const c = d.projectCmd(kind);
+    if (c) out.push({ n: c.cmd, ok: !!(await d.exec(c.cmd)).ok });
   }
   return out;
 };
@@ -172,11 +173,11 @@ export const harness = (): Harness => HARN as Harness;
 export const reviewIssue = (id: string): void => reviewIssueImpl(id);
 export const codeGuard = (what: string): boolean => codeGuardImpl(what);
 export const openIssue = (id: string): void => services.tasks!.openIssue(id);
-export const studioNodes = (): StudioNode[] => G.SD.nodes;
+export const studioNodes = (): StudioNode[] => designStore.current.nodes;
 export const saveSD = (): void => saveSDImpl();
 export const dlg = (o: DlgOpts): void => coreDlg(o);  /* o diálogo é do core (era window.dlg do v6.ts; ADR-0004, U4g7) */
 export const usage = (): Record<string, { tok: number }> => agentStore.usage;
-export const commitNotes = (): Record<string, { note?: string }> => G.GIT.c;
+export const commitNotes = (): Record<string, { note?: string }> => GIT.c as Record<string, { note?: string }>;
 
 /* A publicação da superfície no `window` desapareceu: as funções saíram na U7p15 e o estado (`BL`/`STAGES`) na
    U7p18. Esta ponte já não escreve no `window` — saiu da lista `A9_ALLOW` do `arch-check.sh`. */

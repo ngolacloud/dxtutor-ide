@@ -548,6 +548,14 @@ const MIGRATIONS: &[&str] = &[
         instr(char(10) || description, char(10) || 'Componente do Studio: ') + 23)
         WHERE component = '' AND instr(char(10) || description, char(10) || 'Componente do Studio: ') > 0;
     UPDATE issues SET component = trim(substr(component, 1, instr(component, char(10)) - 1)) WHERE component <> '';",
+    // 26 — ADR-0014 P4b3: the folders whose old Tasks board (`tasks.sqlite3`) moved to a Project (`project`), when and
+    // how many issues it had. That file is not read again.
+    "CREATE TABLE legacy_moved (
+        root    TEXT PRIMARY KEY,
+        project TEXT NOT NULL,
+        at      INTEGER NOT NULL,
+        issues  INTEGER NOT NULL
+    );",
 ];
 
 /// The schema version this code expects.
@@ -922,7 +930,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 25);
+        assert_eq!(SCHEMA_VERSION, 26);
     }
 
     #[test]

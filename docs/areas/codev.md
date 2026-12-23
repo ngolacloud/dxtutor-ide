@@ -294,6 +294,9 @@ um TECTO de 28 KB (system + ferramentas; medido a 2026-12-16: 30 528 bytes antes
 - **Ollama**: o agente usa a API nativa (`/api/chat`) com `num_ctx` por degraus (16k→128k); o
   endpoint OpenAI-compatível ignora o `num_ctx` e o contexto por omissão cortava o prompt. Com o esforço «Baixo» manda `think: false`;
   os outros não mandam nada (decide o modelo: um que só sabe raciocinar, como o qwen3:4b, escrevia o raciocínio na resposta).
+  O endereço é o `ollamaHost` do `providers.json` (→ `OLLAMA_HOST` → `localhost:11434`), escrito nas Definições
+  (`CodevDesktop.saveEndpoint`) e lido em cada chamada pelo agente, o revisor e as mensagens de commit. O endereço dos
+  fornecedores com chave NÃO vai para o backend: enviaria a chave da pessoa para o servidor escrito.
 
 ### As perguntas do Co-Dev ao humano (RF-G06, `ask_human`, `domain/question.ts`)
 

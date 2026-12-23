@@ -27,8 +27,9 @@
    U7p11 do ADR-0004. */
 
 import { rankProviders } from "./router/domain/model-routing";
+import { agentStore } from "../app/store";
 
 /* perfis e pontuação: domain/model-routing.ts (puro, testado); aqui só o lado com efeitos */
-export function rankModels(task: string){return rankProviders(task,connected());}
+export function rankModels(task: string){return rankProviders(task,agentStore.connectedProviders());}
 
 /* (ADR-0004, U7d) já não publica nada no window: o team importa o rankModels e os perfis vêm do domínio */
