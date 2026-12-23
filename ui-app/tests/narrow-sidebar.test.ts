@@ -27,3 +27,10 @@ it("em Infra, o que se perde na barra estreita lê-se na dica; nomes e acções 
   expect(narrow).toContain(".ip-miss:has(.ip-ask)>span{display:none}");
   expect(narrow).not.toMatch(/\.(nm|ip-ask|mini)\{[^}]*display:none/);
 });
+
+it("num commit, a mensagem fica com a linha toda e as refs passam para baixo", () => {
+  const narrow = css("scm").split("@container scm-pane (max-width:260px){")[1].split("@container")[0];
+  expect(narrow).toContain(".sc-msg{flex:1 0 100%}");
+  expect(narrow).toContain(".sc-cm{flex-wrap:wrap");
+  expect(css("scm")).not.toMatch(/\.sc-(msg|ref)\{[^}]*display:none/);
+});

@@ -255,6 +255,20 @@
 #pane-scm .sc{container:scm-pane/inline-size}
 @container scm-pane (max-width:300px){#pane-scm .sc-branch .sc-subj{display:none}}
 @container scm-pane (max-width:220px){#pane-scm .sc-branch .sc-when,#pane-scm .sc-branch .sc-pill.head,#pane-scm .sc-dot{display:none}#pane-scm .sc-repo-sub{flex-direction:column;align-items:flex-start}#pane-scm .sc-branch .nm{flex:1 1 auto}}
+/* um commit diz primeiro a mensagem: os ramos e as etiquetas passam para a linha de baixo em vez de a taparem; a data, no
+   pane mais estreito, fica no cartão. As acções do git são uma lista à largura do pane. */
+@container scm-pane (max-width:260px){
+  #pane-scm .sc-log{height:auto;min-height:30px;padding-top:4px;padding-bottom:4px}
+  #pane-scm .sc-rail{margin:-4px 0}
+  #pane-scm .sc-cm{flex-wrap:wrap;row-gap:3px}#pane-scm .sc-msg{flex:1 0 100%}#pane-scm .sc-cm .sc-ref{max-width:100%}
+  #pane-scm .sc-sec:not(:has(.cnt)){padding-right:4px}#pane-scm .sc-sec .sc-tog{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@container scm-pane (max-width:220px){
+  #pane-scm .sc-log .sc-cm+.sc-when{display:none}
+  #pane-scm .sc-sec:not(:has(.cnt)) .sc-tog{padding-left:2px;padding-right:0;margin-left:2px}
+  #pane-scm .gx-bar{flex-direction:column;align-items:stretch;flex-wrap:nowrap}#pane-scm .gx-bar .btn{text-align:left}
+  #pane-scm .btn.ghost.sc-more{font-size:var(--fs-md);padding:6px 4px;white-space:nowrap}
+}
 
 /* ADR-0018 G4: the commit that broke a test */
 .bs{max-width:860px}

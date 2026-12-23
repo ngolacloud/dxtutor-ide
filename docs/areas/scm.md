@@ -283,5 +283,8 @@ merge mexia no espelho em memória do convidado.
 A regra fica: **um nome que sai do `window` deixa qualquer decorador que o procure lá mudo, sem erro
 nenhum** — é isso que o `if (typeof f === "function")` esconde.
 
+**Os commits no pane estreito (2026-12-23):** abaixo de 260 px a mensagem ocupa a linha e as refs passam para baixo dela;
+abaixo de 220 px a data fica só no cartão e as acções do git são uma lista à largura do pane.
+
 **O pane estreito (2026-12-23):** o `.sc` é um contentor (`scm-pane`); abaixo de 300 px a linha de um ramo perde o resumo do
 commit, e abaixo de 220 px a etiqueta HEAD e a data: o nome do ramo é o último a ceder.
