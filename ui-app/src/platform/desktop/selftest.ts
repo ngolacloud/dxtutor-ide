@@ -6,6 +6,7 @@
    hover e F12), e grava o relatório. Era a função `selftest` do bridge.ts, verbatim (os passos
    `lsp-*` e os do ADR-0006 vieram depois). */
 
+import { framesWithoutPaint } from "./frames";
 import { writeFile } from "../../features/workspace";
 import { openPath, show, closeTab } from "../../features/tabs";
 import type { DesktopContext } from "./context";
@@ -122,6 +123,7 @@ mod tests {
 
 export async function selftest(ctx: DesktopContext): Promise<void> {
 const { R, sh, stream, gitc, providers, tasks, app, idle } = ctx;
+framesWithoutPaint(window);
 /* the self-test checks what the app did to the repository with git itself, an independent reader: the backend lets
    `exec` run git only here (`DXTUTOR_SELFTEST`; ADR-0012 B3) */
 const git = (...args: string[]) => sh("git", args);

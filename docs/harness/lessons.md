@@ -425,6 +425,7 @@ O ecrã estava bloqueado: o WebKit suspende a página de uma janela que ninguém
 passava, uma maior nunca acabava, e parecia um defeito do passo.
 
 **Regra:** a janela do auto-teste (`DXTUTOR_SELFTEST`) desliga essa suspensão (`background_throttling`, macOS 14+). A
-app da pessoa mantém o comportamento do sistema.
+app da pessoa mantém o comportamento do sistema. E sem ecrã não há frames: a página do auto-teste dá por
+chegada uma frame que não vem em 100 ms (`platform/desktop/frames.ts`); o `acpAuth` esperava por uma para sempre.
 
 **Verifica-se:** com o ecrã bloqueado, uma corrida de mais de 10 s acaba e escreve o relatório.
