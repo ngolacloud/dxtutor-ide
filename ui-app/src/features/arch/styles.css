@@ -1,5 +1,7 @@
 /* ═════════ feature `arch` — o Studio de arquitectura de sistema (ADR-0012 B…) ═════════
    O que estava em atributos `style`; o resto do Studio usa as regras `.st-*` do features/studio.css. */
+/* os tipos têm um ícone à frente: alinham ao centro, e não pela linha do texto como no catálogo do outro Studio */
+.arch-studio .st-tech { align-items: center; }
 .arch-studio .arch-in { margin: 0 0 4px; width: 100%; }
 .arch-studio .arch-in6 { margin: 0 0 6px; width: 100%; }
 .arch-studio .arch-area { width: 100%; resize: vertical; }

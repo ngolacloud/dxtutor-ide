@@ -356,7 +356,16 @@ pub struct Growth {
 /// Wall-clock cap for one run of the growth series.
 const RUN_CAP: Duration = Duration::from_secs(10);
 
-fn run_once(bin: &Path, n: u64) -> Result<f64, String> {
+/// Cap for the first run of the program just built, which is never timed. macOS checks a new executable the first
+/// time it starts: 0.6–11 s on a loaded machine (15 builds measured, 2026-12-22), then 2–20 ms for every other run.
+/// Elsewhere there is no such check.
+const FIRST_RUN_CAP: Duration = if cfg!(target_os = "macos") {
+    Duration::from_secs(60)
+} else {
+    RUN_CAP
+};
+
+fn run_once(bin: &Path, n: u64, cap: Duration) -> Result<f64, String> {
     let t0 = Instant::now();
     let mut child = Command::new(bin)
         .arg(n.to_string())
@@ -380,9 +389,10 @@ fn run_once(bin: &Path, n: u64) -> Result<f64, String> {
             }
             return Ok(ms);
         }
-        if t0.elapsed() > RUN_CAP {
+        if t0.elapsed() > cap {
             let _ = child.kill();
-            return Err(format!("n = {n} took more than {} s", RUN_CAP.as_secs()));
+            let _ = child.wait();
+            return Err(format!("n = {n} took more than {} s", cap.as_secs()));
         }
         std::thread::sleep(Duration::from_millis(2));
     }
@@ -450,8 +460,14 @@ pub fn measure_growth(code: &str, sizes: &[u64]) -> Growth {
     // starting a process costs a few ms whatever n is: measured once and taken off each run, or the
     // small sizes would look flat and a quadratic loop would fit n log n
     let mut baseline = f64::INFINITY;
+    if let Err(e) = run_once(&bin, 1, FIRST_RUN_CAP) {
+        return Growth {
+            notes: e,
+            ..Default::default()
+        };
+    }
     for _ in 0..3 {
-        match run_once(&bin, 1) {
+        match run_once(&bin, 1, RUN_CAP) {
             Ok(ms) => baseline = baseline.min(ms),
             Err(e) => {
                 return Growth {
@@ -465,7 +481,7 @@ pub fn measure_growth(code: &str, sizes: &[u64]) -> Growth {
     for &n in &sizes {
         let mut best = f64::INFINITY;
         for _ in 0..3 {
-            match run_once(&bin, n) {
+            match run_once(&bin, n, RUN_CAP) {
                 Ok(ms) => best = best.min(ms),
                 Err(e) => {
                     let notes = if samples.is_empty() {
@@ -668,6 +684,18 @@ mod tests {
         );
         assert!(!few.ok);
         assert!(few.notes.contains("Give larger sizes"), "{}", few.notes);
+    }
+
+    /// The first run has its own cap; the timed ones keep theirs, and a program that does not end is still stopped.
+    #[cfg(unix)]
+    #[test]
+    fn a_run_over_its_cap_is_stopped_and_says_the_cap() {
+        let slow = Path::new("/bin/sleep");
+        let t = Instant::now();
+        let e = run_once(slow, 20, Duration::from_secs(1)).unwrap_err();
+        assert_eq!(e, "n = 20 took more than 1 s");
+        assert!(t.elapsed() < Duration::from_secs(10));
+        assert!(run_once(slow, 1, FIRST_RUN_CAP).unwrap() >= 1000.0);
     }
 
     #[test]

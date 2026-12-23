@@ -34,6 +34,9 @@ pub struct DebugCapability {
     pub gdb_path: Option<String>,
     /// What installs the missing ones on this system (`dbgtools::install_hints`; shown, never run).
     pub install: Vec<crate::dbgtools::InstallHint>,
+    /// The debuggers of Python and Go (ADR-0020 L5): `debugpy` for the folder's interpreter, and Delve.
+    pub python: bool,
+    pub go: bool,
     /// Recording and replay (rr) — r23 F2: why not, when not.
     pub time_travel: TimeTravel,
 }
@@ -113,7 +116,8 @@ fn on_path(tool: &str) -> Option<PathBuf> {
 }
 
 /// Detect the host's debug capability. Deterministic from `PATH`; never panics.
-pub fn detect_debug_adapter() -> DebugCapability {
+/// `root` is the open folder: its virtual environment may be the one with `debugpy`.
+pub fn detect_debug_adapter(root: Option<&std::path::Path>) -> DebugCapability {
     let adapter_path = crate::dbgtools::lldb_dap();
     let gdb_path = crate::dbgtools::gdb();
     let adapter = adapter_path.as_ref().and_then(|p| {
@@ -159,6 +163,8 @@ pub fn detect_debug_adapter() -> DebugCapability {
         note,
         adapter_path: adapter_path.map(|p| p.display().to_string()),
         gdb_path: gdb_path.as_ref().map(|p| p.display().to_string()),
+        python: crate::dbglang::any_debugpy(root),
+        go: crate::dbglang::dlv().is_some(),
         install: crate::dbgtools::install_hints_here(available, gdb_path.is_some()),
         time_travel: detect_time_travel(),
     }
@@ -170,7 +176,7 @@ mod tests {
 
     #[test]
     fn detection_is_honest_and_total() {
-        let cap = detect_debug_adapter();
+        let cap = detect_debug_adapter(None);
         // The note always explains the situation (and never claims a debugger we lack).
         assert!(!cap.note.is_empty());
         // `available` is true only when an adapter was actually found.

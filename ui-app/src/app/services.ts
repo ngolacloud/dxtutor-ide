@@ -93,6 +93,8 @@ export interface Services {
     showLspLog?: () => void;
     /** o Services volta a desenhar-se (o cartão do RUN mudou, R4); só quando está à vista */
     redrawServices?: () => void;
+    /** os terminais abertos, o activo primeiro (a menção «@terminal» do Co-Dev lê-os no acto) */
+    terminals?: () => Array<{ label: string; text(): string; selection(): string }>;
   };
   /** abrir o Project (features/project/index.ts, que avalia depois das boas-vindas — r23 F6) */
   project: Pick<typeof Project, "openProject"> & {
@@ -114,7 +116,7 @@ export interface Services {
    *  e o hook de pre-commit (endurecimento r23), pedido pela paleta */
   protect: Pick<typeof Protect.protect, "guard" | "installHook">;
   /** o runner ao vivo do separador «Tests» do painel (features/testing, só no desktop): o «Accept & test» do Code review */
-  tests: Pick<typeof Testing, "runLive">;
+  tests: Pick<typeof Testing, "runLive" | "known">;
   /** propostas de ficheiro inteiro revistas no editor, bloco a bloco (features/codev/index.ts): o painel Explain / Code review */
   proposals: Pick<typeof CodevIndex, "proposeInEditor" | "externalHunks">;
   /** r23 F4c2: o deploy guiado (features/deploy, que avalia depois da infra): o «Promote»/«Redeploy» abrem-no */

@@ -19,6 +19,10 @@ import { ACTS, OVERFLOW } from "../boot";
 import { BL } from "./board";
 /* U7p16a: o contador do Source Control vinha de `window.changes()`; o scm avalia antes do shell */
 import { changes } from "./scm";
+import { translator } from "../app/i18n";
+import { SHELL_MESSAGES, type ShellKey } from "./shell.messages";
+
+const shellText = translator(SHELL_MESSAGES);
 
 interface Act {
   ic: string;
@@ -102,6 +106,8 @@ function togglePanel(): void {
 function setPanelTab(pt: string, nofocus?: boolean): void {
   if (getVar("--panel-h") === "0px") togglePanel();
   $$(".ptab").forEach((b) => b.classList.toggle("on", (b as HTMLElement).dataset.pt === pt));
+  /* painel estreito: o separador escolhido entra todo à vista (o jsdom não tem scrollIntoView) */
+  $(".ptab.on")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   $$(".pcontent").forEach((c) => c.classList.remove("show"));
   const el = $("#pc-" + pt);
   if (el) el.classList.add("show");
@@ -114,15 +120,22 @@ function setPanelTab(pt: string, nofocus?: boolean): void {
   }
 }
 
+/** O nome da vista na língua da interface; o atalho entre parênteses é o que quem a registou pôs. */
+function viewTitle(a: Act): string {
+  const k = `view_${a.pane ?? ""}` as ShellKey;
+  return k in SHELL_MESSAGES.en ? shellText(k) + (a.title.match(/ \([^)]*\)$/)?.[0] ?? "") : a.title;
+}
+
 function buildActivity(): void {
   const bar = $("#activity") as HTMLElement;
   bar.innerHTML = "";
   (ACTS as unknown as Act[]).forEach((a) => {
     const el = document.createElement("button");
     el.className = "act" + (a.spacer ? " spacer" : "") + (a.sep ? " sep" : "");
-    el.title = a.title;
+    el.title = viewTitle(a);
     el.dataset.pane = a.pane || "";
-    el.innerHTML = svg(a.ic) + `<span class="badge${a.acc ? " acc" : ""}" style="display:none"></span>`;
+    el.innerHTML = svg(a.ic) + `<span class="badge${a.acc ? " acc" : ""}"></span>`;
+    el.querySelector<HTMLElement>(".badge")!.style.display = "none";
     el.onclick = (e) => {
       e.stopPropagation();
       if (a.overflow) openOverflow(el);

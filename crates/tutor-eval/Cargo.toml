@@ -31,13 +31,16 @@ serde.workspace = true
 toml.workspace = true
 serde_json = "1"
 libc = "0.2"
+# ADR-0018 G7: the files changed on disk, for the tests «Watch» re-runs
+notify = "8.2"
+ignore = "0.4"
 # Motor JS embebido (QuickJS). Sem bindgen/clang: usa bindings pré-gerados e compila
 # o QuickJS a partir da fonte com o `cc` do sistema. Sem browser, sem Node.
 rquickjs = "0.15"
 # Traçador de Rust por instrumentação de código-fonte: parse-se o programa do
 # aluno com `syn`, injectam-se chamadas de traço com `quote` e lê-se a posição
 # (linha) original via `proc-macro2` com `span-locations`.
-syn = { version = "3", features = ["full", "visit-mut"] }
+syn = { version = "3", features = ["full", "visit", "visit-mut"] }
 quote = "1"
 proc-macro2 = { version = "1", features = ["span-locations"] }
 

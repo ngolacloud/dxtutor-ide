@@ -9,6 +9,7 @@
    cada um não impede o outro (mesmo nó), por isso a troca de ordem com o app.ts não muda o
    resultado. Os comandos resolvem-se pelo window no acto. */
 
+import { isLetter } from "../app/keys";
 import { $ } from "../core";
 import { codevAsk } from "../app/codev-ask";
 import { closePal, palette } from "./palette";
@@ -19,8 +20,12 @@ import { vizFromEditor } from "./visualizer";
 import { startDebug, dbgStep, dbgStepInto, toggleBp, dbgStepOut, dbgRunToCursor, dbgStepBack, dbgReverseContinue, dbgRestart, dbgActive } from "./debug";
 import { explainCmd, reviewCmd } from "./codereview";
 import { services } from "../app/services";
+import { translator } from "../app/i18n";
+import { LABELS_MESSAGES } from "../app/labels-messages";
 import { goPane, setPanelTab, toggleSide, togglePanel } from "./shell";
 import { runProject, runOrDebug, stopRunOrDebug } from "../app/run-keys";
+
+const tlb = translator(LABELS_MESSAGES);
 
 interface ShortcutGlobals {
   hoodCmd: () => void;
@@ -76,7 +81,7 @@ document.addEventListener("keydown", (e) => {
   /* Format Document do dxtutor, sempre (era só com o «Prettier» instalado — ADR-0006, R6b). No editor de um ficheiro, com o
      formatador do servidor de linguagem ligado (desktop com pasta), a tecla é dele — que cai neste quando não há servidor
      (LSP P5; antes corriam os dois: este primeiro, porque o listener dele vem depois deste no mesmo nó) */
-  if (e.shiftKey && e.altKey && k === "f") { if (inFileEditor(e) && services.lspFormat?.handles()) return; return go(() => services.ext?.format()); }
+  if (e.shiftKey && e.altKey && isLetter(e, "f")) { if (inFileEditor(e) && services.lspFormat?.handles()) return; return go(() => services.ext?.format()); }
 }, true);
 
 export {};
@@ -91,13 +96,12 @@ export {};
    delas) — eram leitores desta fachada E da `G` lá em cima: um ficheiro pode ter duas, e o inventário tem de ver as
    duas. */
 const KW = window as unknown as {
-  CMD: [string, string, () => unknown][];
   toast: (m: string) => void;
 };
-document.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey,go=(f: () => unknown)=>{e.preventDefault();f();};const cmd=(l: string)=>()=>KW.CMD.find(x=>x[0]===l)![2]();
+document.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey,go=(f: () => unknown)=>{e.preventDefault();f();};
   if(services.panel?.termOwnsKey(e))return;/* foco num terminal real (features/panel): a tecla é da shell */
   if(e.key==='Escape'){if($('#pal')!.classList.contains('show'))closePal();closeMenus();$('#notes')!.classList.remove('show');return;}
   if(e.key==='F1'||(c&&e.shiftKey&&k==='p'))go(()=>palette('>'));else if(e.key==='F8')go(nextProblem);
-  else if(c&&e.shiftKey){if(k==='e')go(()=>goPane('explorer'));else if(k==='f')go(cmd('Ver: Pesquisa'));else if(k==='g')go(()=>goPane('scm'));else if(k==='m')go(()=>setPanelTab('problems'));else if(k==='a'&&!inFileEditor(e))go(()=>goPane('codev'));else if(k==='j')go(()=>services.jump?.open());}
-  else if(c){if(k==='p')go(()=>palette(''));else if(k==='b')go(toggleSide);else if(k==='j')go(togglePanel);else if(k==='`'||e.code==='Backquote')go(()=>setPanelTab('terminal'));else if(k===',')go(openSettings);else if(k==='l')go(toggleChat);else if(k==='g')go(()=>palette(':'));else if(k==='s')go(()=>KW.toast('Auto Save activo — já está guardado'));}
+  else if(c&&e.shiftKey){if(k==='e')go(()=>goPane('explorer'));else if(k==='f')go(()=>{goPane('search');$('#s-q')!.focus();});else if(k==='g')go(()=>goPane('scm'));else if(k==='m')go(()=>setPanelTab('problems'));else if(k==='a'&&!inFileEditor(e))go(()=>goPane('codev'));else if(k==='j')go(()=>services.jump?.open());}
+  else if(c){if(k==='p')go(()=>palette(''));else if(k==='b')go(toggleSide);else if(k==='j')go(togglePanel);else if(k==='`'||e.code==='Backquote')go(()=>setPanelTab('terminal'));else if(k===',')go(openSettings);else if(k==='l')go(toggleChat);else if(k==='g')go(()=>palette(':'));else if(k==='s')go(()=>KW.toast(tlb('alreadySaved')));}
 },true);

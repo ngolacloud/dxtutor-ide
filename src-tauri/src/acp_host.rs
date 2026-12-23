@@ -368,7 +368,7 @@ impl RunHost {
             Some(b) => {
                 self.shells.lock().unwrap().insert(id.to_string(), b);
             }
-            // not a git repository: git cannot say what the command wrote (said once per run; an edit nobody was
+            // a large folder without git: nobody can say what the command wrote (said once per run; an edit nobody was
             // asked about is said when it ends, as before)
             None if kind == "execute" && !self.unreviewable.swap(true, Ordering::Relaxed) => {
                 self.send(
@@ -2020,11 +2020,16 @@ for line in sys.stdin:
             up({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": p["prompt"][0]["text"]}})
         else:
             f = cwd + "/greet.txt"
+            def write():
+                with open(f, "w") as o: o.write("hello\nthere\nworld\n")
+            # the real agent streams the file's content after announcing it, hence the pause; FAKE_RACE is the call
+            # dxtutor hears of only after the write: written first, so that it never depends on who is faster
+            late = os.environ.get("FAKE_RACE")
+            if late: write()
             up({"sessionUpdate": "tool_call", "toolCallId": "w1", "kind": "edit", "title": "Write greet.txt", "status": "pending", "locations": [{"path": f}]})
-            # the real agent streams the file's content after announcing it; without the pause dxtutor may hear of
-            # the call after the write (then it is only said: the next test)
-            if not os.environ.get("FAKE_RACE"): time.sleep(0.5)
-            open(f, "w").write("hello\nthere\nworld\n")
+            if not late:
+                time.sleep(0.5)
+                write()
             up({"sessionUpdate": "tool_call_update", "toolCallId": "w1", "status": "completed"})
         send({"jsonrpc": "2.0", "id": m["id"], "result": {"stopReason": "end_turn"}})
 "#;
@@ -2286,19 +2291,18 @@ for line in sys.stdin:
         assert!(echoed.contains("never the shell"), "{echoed}");
         assert!(echoed.ends_with("and now?"), "{echoed}");
 
-        // not a git repository: git cannot say what the command wrote — it stays, and the person is told
-        let (dir, seen, rows, echoed) = shell_writer(false, |_| true);
+        // a folder without git: the same review (ADR-0014 P7b)
+        let (dir, seen, rows, _) = shell_writer(false, |p| p == "greet.txt");
         assert_eq!(
             std::fs::read_to_string(dir.path().join("greet.txt")).unwrap(),
             "hello\nthere\nworld\n"
         );
-        assert!(dir.path().join("new.txt").exists());
-        assert!(rows.is_empty(), "{rows:?}");
+        assert!(!dir.path().join("new.txt").exists());
+        assert_eq!(rows.len(), 2, "{rows:?}");
         assert!(
-            seen.iter().any(|v| v["code"] == "shell_unreviewable"),
+            seen.iter().all(|v| v["code"] != "shell_unreviewable"),
             "{seen:?}"
         );
-        assert_eq!(echoed, "and now?");
     }
 
     #[test]

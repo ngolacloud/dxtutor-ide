@@ -92,6 +92,7 @@ const imageCopy = translator(CODEV_IMAGE_MESSAGES);
 const replyLanguage = currentLocale;
 import type { Decision, Mode } from "./domain/types";
 import { makeTurnDiffPanel } from "./ui/turn-diff-panel";
+import { makeAside } from "./application/aside";
 import { makeAutoProject } from "./application/auto-project";
 import { autoProjectGateway } from "./infrastructure/auto-project";
 import { autoProjectStatus } from "./ui/auto-project-view";
@@ -572,7 +573,7 @@ export const worktrees = makeWorktrees({
   guard: (f) => (services.protect ? services.protect.guard(f) : f()),
   openReadOnly: (abs, before, after, label) => bridge.openDiff(abs, before, after, label),
   review: (session, ref, rel, file) => openWtReview(session, ref, rel, file),
-  ask: async (q, initial) => bridge.prompt(q, initial),
+  ask: (q, initial) => bridge.prompt(q, initial),
   notify: (m) => bridge.toast(m),
   /* ADR-0014 P2b: the Rust linked the worktree's commit to its issue; the Project on screen reads it again */
   committed: () => services.project?.refresh(),
@@ -798,6 +799,8 @@ const autoProjectCommand = (q: string, rerun: () => void): boolean => {
   return true;
 };
 
+const aside = makeAside();
+
 /** Conversa livre: o agente v2 quando disponível (desktop + pasta real + Claude/Codex/
  *  Gemini/Ollama), senão o harness antigo (protótipo, a flag `dx2.codevLegacy`, ou um modelo
  *  sem tool calling nativo — descoberto no 1.º pedido, a mensagem é reenviada por aqui). Sem pasta
@@ -825,6 +828,7 @@ const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
   if (!c.available() && onlyFolderMissing()) {
     const r = await autoProject.prepare(q, { showUser: true });
     if (r.kind === "opened") {
+      aside.take(q); // already in the history
       await agentChat().send(q, images, { echoed: true, text: continuation(q, r.made, r.history) });
       return;
     }
@@ -845,7 +849,8 @@ const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
     chatCard("co-dev", engineReasonHtml(reasonT, r, reasonParams()));
     return liveChat(q, { echoed: true });
   }
-  if (await c.send(q, images)) return;
+  const text = aside.take(q);
+  if (await (text ? c.send(q, images, { text }) : c.send(q, images))) return;
   notice.first("tools"); // the agent said the model has no tools (`noNativeTools`)
   return liveChat(q, { echoed: true }); // o agente já mostrou a mensagem
 };
@@ -911,7 +916,14 @@ export const codevEngine = {
   chat,
   /** A modebar mudou: vale para todas as sessões abertas (o modo é um só). */
   agentModeChanged: (mode: string): void => codevSessions.chats().forEach((c) => c.modeChanged(mode)),
+  /** A question answered beside the agent: kept for the old chat and for the agent's next message. */
+  remember: (q: string, a: string): void => {
+    bridge.chat().push({ role: "user", content: q }, { role: "assistant", content: a });
+    aside.add(q, a);
+  },
+  conversation: aside.conversation,
   agentReset: (): void => {
+    aside.reset();
     notice.reset();
     codevSessions.resetCurrent();
   },

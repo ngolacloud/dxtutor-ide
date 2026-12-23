@@ -27,7 +27,7 @@ chamava os comandos `lsp_*` (quem os usava era a `ui-next`, apagada em `e2a89b3`
   ele as mutações do boot4/boot6). Uma linguagem nova é uma entrada no JSON; `langreg::validate` (teste
   `the_bundled_registry_is_well_formed`) reprova ids repetidos, uma extensão/nome em duas linguagens, um servidor
   inexistente, quirks/resolvers desconhecidos e campos com erros de escrita.
-- **Encontrar o servidor** (`lsp.rs::resolve_server`, com um `Host` injectável nos testes): o PATH é o da shell de
+- **Encontrar o servidor** (`lsp/resolver.rs::resolve_server`, com um `Host` injectável nos testes): o PATH é o da shell de
   login (`shellenv`) + o da app + `/usr/local/go/bin` e `~/go/bin`, juntos com `join_paths` (sem versão do node
   escrita no código); um servidor node arranca com a pasta dele à frente do PATH (o `node` com que foi instalado)
   e o `NODE_PATH` é o `lib/node_modules` ao lado dele. O rust-analyzer vem de uma toolchain (`rustup which
@@ -50,7 +50,7 @@ chamava os comandos `lsp_*` (quem os usava era a `ui-next`, apagada em `e2a89b3`
   (`settings`/`initOptions` juntam-se chave a chave, `null` repõe o valor por omissão); um id novo é uma entrada
   inteira. Cada ficheiro junta-se e passa pelo `langreg::validate` SOZINHO (`langreg::apply_overlay`): inválido →
   ignorado inteiro, os de baixo ficam, e o `FileReport` diz o ficheiro e o sítio (`servers[1] (rust): unknown field
-  comand`, `line 4 column 3`). O `lsp.rs` guarda o registo efectivo por pasta (`effective`), um fio vê as datas dos
+  comand`, `line 4 column 3`). O `lsp/config.rs` guarda o registo efectivo por pasta (`effective`), um fio vê as datas dos
   ficheiros de 2 em 2 s (`init`, `reload_changed`) e `reconcile` pára o servidor que saiu, reinicia o que mudou de
   arranque (`fingerprint`: comando, args, resolver, pastas, initOptions, marcadores, quirks) e manda
   `workspace/didChangeConfiguration` ao que só mudou de definições; o evento `lsp://config` avisa a UI. O
@@ -63,7 +63,7 @@ chamava os comandos `lsp_*` (quem os usava era a `ui-next`, apagada em `e2a89b3`
   `command`/`args`/`resolver`/`searchDirs`/`envOverride` muda em relação ao valor confiado (embutido + utilizador;
   `LAUNCH_FIELDS`), não arranca; (2) `settings`/`initOptions` diferentes das de confiança (`CONFIG_FIELDS`; p.ex. o
   `check.overrideCommand` do rust-analyzer corre um comando) não se aplicam — o servidor arranca com as de confiança
-  (`Effective::trusted_config`) para a linguagem continuar a funcionar. `lsp.rs::gate` decide (em `open_session`,
+  (`Effective::trusted_config`) para a linguagem continuar a funcionar. `lsp/sessions.rs::gate` decide (em `open_session`,
   `lsp_start`, `restart` e `reconcile`); `lsp_server_status` devolve o `approval` (programa resolvido, args, pasta,
   ficheiro, campos mudados, `blocksStart`, `config` — as definições/initOptions do projecto e o que substituem —,
   hash); a faixa do editor tem «Review…», o diálogo partilhado mostra o comando e as definições, e
@@ -219,7 +219,7 @@ chamava os comandos `lsp_*` (quem os usava era a `ui-next`, apagada em `e2a89b3`
   pedidos em corrida esperem pelo mesmo arranque em vez de lançar cada um o seu processo. O stderr e o
   `window/logMessage` (≤ info) vão mascarados (`tutor_protect`) para um anel por servidor (500 linhas/256 KiB) com os
   eventos do ciclo de vida: `lsp://log` → canal «Language servers» do Output (o painel junta o `lsp_server_log`
-  pelo `seq`); a paleta «LSP: Show Running Language Servers» lista os vivos (`lsp_servers`, memória do `/proc`).
+  pelo `seq`); a paleta «LSP: Show Running Language Servers» lista os vivos (`lsp_servers`, memória do `tutor_eval::procinfo`, Linux e macOS).
   Uma chave de sessão leva `\0`: nunca num atributo HTML (vira U+FFFD) — a lista usa o índice.
   Testes: `cargo test -p dxtutor-ide --lib lifecycle` (servidor falso em Python), `tests/lsp.resources.test.ts`,
   `tests/panel.lsp-log.test.ts` e o passo `lspResources` do auto-teste.
@@ -229,3 +229,13 @@ chamava os comandos `lsp_*` (quem os usava era a `ui-next`, apagada em `e2a89b3`
   abre sessão (sem erro). Correndo o auto-teste com um HOME temporário, põe essa pasta no PATH
   (`PATH="$HOME/.local/share/jdtls/bin:$PATH" HOME=/tmp/… DXTUTOR_SELFTEST=…`) — senão o passo
   `lsp-java` diz que o servidor não foi encontrado (e verifica que o editor mostra o aviso).
+- **Quem usa cada função (ADR-0018 G2).** Só Rust e por NOME, sem servidor: `file_usages`
+  (`tutor_eval::codemap::file_usages`) dá a conta de cada função com o texto do ecrã, e o `symbol_relations` a lista; a
+  mesma regra nos dois, para os números baterem certo. Cada ficheiro do projecto guarda a sua conta até a data ou o
+  tamanho mudarem (este repositório, 505 ficheiros em debug: 3,5 s da primeira vez, 78 ms depois). O pedido é ao abrir e
+  após uma pausa na escrita, nunca a cada tecla; entretanto `domain/usages.ts::placeUsages` põe cada conta na linha onde
+  a função está agora. A nota é uma `.us-inline` do realce (`app/line-lens.ts`; entra no `clearMarks`), por baixo da
+  textarea: o clique procura-a com `elementsFromPoint`. Não há espaço por cima da linha porque a textarea tem de ter as
+  mesmas linhas do realce. Testes: `cargo test -p tutor-eval codemap`, `tests/lsp.usages.test.ts`, passo `usages`.
+  Uma worktree do mesmo repositório dentro da pasta (`.worktrees/`) não conta; um submódulo conta. Um nome escrito num
+  atributo (`#[serde(default = "f")]`) é um uso, e um método de `impl Trait for` sem usos por nome não leva nota.

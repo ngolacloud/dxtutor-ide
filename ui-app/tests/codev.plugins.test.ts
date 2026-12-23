@@ -104,7 +104,7 @@ function deps() {
     root: () => "/p",
     reloadFromDisk: vi.fn(async () => undefined),
     open: vi.fn(),
-    confirm: vi.fn(() => true),
+    confirm: vi.fn(async () => true),
     notify: (m: string) => notes.push(m),
     approve,
     copy,
@@ -139,7 +139,7 @@ describe("the use case", () => {
     await h.pluginFetch("o/review-kit");
     expect(gateway.pluginInstall).toHaveBeenCalledTimes(2);
     // remove asks first
-    d.confirm.mockReturnValueOnce(false);
+    d.confirm.mockResolvedValueOnce(false);
     await h.pluginRemove("review-kit");
     expect(gateway.pluginRemove).not.toHaveBeenCalled();
     await h.pluginRemove("review-kit");

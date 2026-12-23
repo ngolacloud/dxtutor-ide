@@ -36,6 +36,7 @@ import { tauriAudit, tauriGit } from "./infrastructure/tauri";
 import * as B from "./infrastructure/legacy-bridge";
 import { WELCOME_UI_MESSAGES, type WelcomeKey } from "./ui/messages";
 import { renderWalk, renderWelcome } from "./ui/welcome-view";
+import { applyDrawnStyles } from "../../app/drawn-styles";
 
 const t = translator(WELCOME_UI_MESSAGES);
 const tagline = translator(WELCOME_MESSAGES);
@@ -96,6 +97,7 @@ function paintWelcome(): void {
     desktop: welcome.desktop(), cloning: welcome.cloning(), tagline: tagline("youDecideTheAssistants"),
     missing: welcome.missing(), recent: all.slice(0, RECENT_SHOWN), moreRecent: all.length > RECENT_SHOWN, walks: welcome.walkthroughs(), show: welcome.state().show,
   });
+  applyDrawnStyles(welcomeHost);
 }
 function paintWalk(id: string): void {
   const h = walkHosts.get(id), w = walkthrough(id);
@@ -103,6 +105,7 @@ function paintWalk(id: string): void {
   if (!tabHostLive(h, "walk", `walk:${id}`)) { walkHosts.delete(id); return; }
   const p = welcome.walkthroughs().find((x) => x.w.id === id)!.progress;
   h.innerHTML = renderWalk(t, svg, w, welcome.state(), welcome.selected(id), p, welcome.desktop());
+  applyDrawnStyles(h);
 }
 welcome.subscribe(() => { paintWelcome(); [...walkHosts.keys()].forEach(paintWalk); });
 /* the last session's folder did not reopen at startup: the Welcome page comes to the front and says so */

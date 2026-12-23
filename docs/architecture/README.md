@@ -42,7 +42,7 @@ fica escrita com o que falhou até ser corrigida.
 | [0013](ADR-0013-seguranca-residual.md) | A segurança que falta | **em curso** |
 | [0014](ADR-0014-project-backlog-colaboracao.md) | Project, backlog e colaboração | **em curso** |
 | [0015](ADR-0015-platform-sre.md) | Platform, DevOps e SRE | **em curso** |
-| [0016](ADR-0016-depurador-python-go.md) | O depurador para Python e Go | aceite, por começar |
+| [0016](ADR-0016-depurador-python-go.md) | O depurador para Python e Go | **em curso** (D1–D3 feitas em 2026-12-23, com a L5 do 0020) |
 | [0017](ADR-0017-codev-abre-o-projecto.md) | O Co-Dev abre a pasta do projecto sozinho e a conversa continua | **pronto** (2026-12-21; passou à frente: o Co-Dev parava sem pasta aberta) |
 | [0018](ADR-0018-lacunas-da-ui.md) | As funcionalidades que o levantamento da UI deixou por fazer | proposto (2026-12-21) |
 | [0019](ADR-0019-cursos-em-licoes.md) | Os cursos que faltam em lições interactivas | proposto (2026-12-21) |

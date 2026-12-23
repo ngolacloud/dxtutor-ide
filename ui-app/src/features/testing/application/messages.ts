@@ -12,6 +12,10 @@ export const RUNS_MESSAGES = {
     how: " with {kind} (the project runs `{command}`)",
     missingTestFor: "Write the missing test for {path}{how}: cover the behaviour the current tests do not check.",
     missingTest: "Write the missing test{how}.",
+    loadTitle: "Run this load test",
+    loadHeading: "Addresses in the script",
+    loadNone: "None written in the script: it may read them from the environment.",
+    loadNote: "The script sends requests to these addresses. Make sure they are yours and can take the load.",
   },
   ptAO: {
     explainFailure: "Explica porque é que este teste falha.",
@@ -20,6 +24,10 @@ export const RUNS_MESSAGES = {
     how: " com {kind} (o projecto corre `{command}`)",
     missingTestFor: "Escreve o teste em falta para {path}{how}: cobre o comportamento que os testes actuais não verificam.",
     missingTest: "Escreve o teste em falta{how}.",
+    loadTitle: "Correr este teste de carga",
+    loadHeading: "Endereços no script",
+    loadNone: "Nenhum escrito no script: pode lê-los do ambiente.",
+    loadNote: "O script manda pedidos para estes endereços. Confirma que são teus e que aguentam a carga.",
   },
 } satisfies Messages<string>;
 

@@ -715,7 +715,7 @@ pub async fn pty_shells() -> Vec<ShellProfile> {
 }
 
 /// What terminal `id` is running now: its shell, and the foreground process with its cwd
-/// (Linux reads `/proc`; elsewhere the process name comes from `ps` and cwd stays unknown).
+/// (the name from `/proc` or `ps`, the cwd from `tutor_eval::procinfo`).
 #[tauri::command]
 pub fn pty_info(state: State<'_, PtyState>, id: String) -> Result<PtyInfo, String> {
     let map = state.0.lock().map_err(|_| "pty lock poisoned")?;
@@ -758,9 +758,7 @@ fn process_name(pid: u32) -> Option<String> {
 
 #[cfg(unix)]
 fn process_cwd(pid: u32) -> Option<String> {
-    std::fs::read_link(format!("/proc/{pid}/cwd"))
-        .ok()
-        .map(|p| p.to_string_lossy().into_owned())
+    tutor_eval::procinfo::cwd(pid).map(|p| p.to_string_lossy().into_owned())
 }
 
 impl Drop for Session {

@@ -53,7 +53,7 @@ function deps(over: Partial<ProjectDeps> = {}, refuse: (op: Record<string, unkno
     workspace: { root: () => "/proj", me: () => "Ana" },
     git: { available: () => false, branch: vi.fn(), log: vi.fn(async () => []) },
     codev: { available: () => true, work: vi.fn(), workWith: vi.fn() },
-    dialog: { prompt: vi.fn(() => "the PO asked"), confirm: () => true },
+    dialog: { prompt: vi.fn(async () => "the PO asked"), confirm: async () => true },
     notify: { toast: vi.fn() },
     now: () => NOW,
     lang: () => "en",
@@ -122,7 +122,7 @@ describe("Board B — the use case", () => {
 
   it("Co-Dev: a full In progress asks for a reason first; otherwise the backend moves it when the session starts", async () => {
     // In progress holds 3 of 3: PRJ-4 would be refused
-    const { d, calls } = deps({ dialog: { prompt: vi.fn(() => null), confirm: () => true } });
+    const { d, calls } = deps({ dialog: { prompt: vi.fn(async () => null), confirm: async () => true } });
     const s = makeProjectService(d);
     await s.open();
     expect(startWipRefusal(s.state().project!, s.state().project!.issues[3])).toEqual({ count: 3, limit: 3 });

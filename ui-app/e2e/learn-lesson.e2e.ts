@@ -42,7 +42,7 @@ async function open(page: Page, locale: string): Promise<void> {
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
   /* o comando da paleta «Tutor: Continuar a aprender» (o `openLesson` já não está no window desde a U7p10) */
   await page.evaluate(() => {
-    const cmd = (window as unknown as { CMD: [string, string, () => void][] }).CMD.find((c) => c[0] === "Tutor: Continuar a aprender");
+    const cmd = (window as unknown as { CMD: [string, string, () => void][] }).CMD.find((c) => ["Learning Track: Resume", "Tutor: Continuar a aprender"].includes(c[0]));
     if (!cmd) throw new Error("no Tutor command in the palette");
     cmd[2]();
   });

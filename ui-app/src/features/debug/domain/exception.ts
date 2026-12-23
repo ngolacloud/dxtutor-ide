@@ -15,6 +15,8 @@ export interface Panic {
   message: string;
   left?: string;
   right?: string;
+  /** L5: a Python exception or a Go panic: its text comes from the debugger (no thread, no column) */
+  language?: "python" | "go";
 }
 
 const NEW = /thread '([^']*)'(?: \(\d+\))? panicked at ([^\n]+?):(\d+):(\d+):\n([\s\S]*?)(?=\nnote: |\nthread '|\nstack backtrace:|\n\s*$|$)/g;
@@ -45,6 +47,12 @@ function withSides(p: Panic): Panic {
   return { ...p, message: head, left: left[1].trim(), right: right[1].trim() };
 }
 
+/** L5: where Python or Go stopped on a failure: the debugger says what it was, the frame says where. */
+export function failureAt(st: { reason: string; description?: string | null }, language: string | undefined, at: { file: string; line: number }): Panic | null {
+  if (st.reason !== "exception" || !st.description || (language !== "python" && language !== "go")) return null;
+  return { thread: "", file: at.file, line: at.line, column: 0, message: st.description, language };
+}
+
 /** Did the program stop because of a panic? (a frame in the panic machinery near the top) */
 export function isPanicStop(funcs: string[]): boolean {
   return funcs.slice(0, 12).some((f) => /\brust_panic\b|panicking::|begin_panic|panic_fmt|assert_failed/.test(f));
@@ -52,6 +60,7 @@ export function isPanicStop(funcs: string[]): boolean {
 
 /** The panic as text (Copy, and the context Co-Dev gets). */
 export function panicText(p: Panic): string {
+  if (p.language) return `${p.message}\n  at ${p.file}:${p.line}`;
   return [
     `thread '${p.thread}' panicked at ${p.file}:${p.line}:${p.column}:`,
     p.message,
