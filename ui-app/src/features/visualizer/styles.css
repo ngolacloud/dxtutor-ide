@@ -50,3 +50,7 @@
   .vz-cnt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.vz-cnt div{display:flex;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:var(--r-ctl);background:var(--bg-base);font-size:var(--fs-md);color:var(--fg-dim)}.vz-cnt b{font-family:var(--font-mono);color:var(--fg)}
   .vz-foot{display:flex;gap:8px;align-items:center;padding:7px 16px;border-top:1px solid var(--seam);font-size:var(--fs-sm);color:var(--fg-muted)}.vz-foot svg{width:13px;height:13px;flex:none}
   @media(max-width:1000px){#viz{padding:8px}.vz-main{grid-template-columns:1fr;grid-template-rows:38% 1fr}.vz-code{border-right:0;border-bottom:1px solid var(--seam)}.vz-mem{grid-template-columns:1fr;gap:12px}}
+  /* ADR-0012 B6i: o campo da previsão, as notas de «vazio» (frame, buffer e heap) e o botão no «Under the hood» */
+  #vz-guess{margin:0;width:140px}
+  .vz-none{padding:6px 8px}.vz-nobuf{padding:4px 8px}.vz-noheap{padding:6px 2px}
+  .vz-hoodb{margin:4px 0 8px}
