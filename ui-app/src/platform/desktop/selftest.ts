@@ -4578,6 +4578,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       out.deliveryText = dl?.textContent?.replace(/\s+/g, " ").slice(0, 400) ?? null;
       out.iacRow = dl?.querySelector('[data-action="infra:iac"]')?.getAttribute("data-on") ?? null;
       out.runbookRow = dl?.querySelector('[data-action="infra:runbook"]')?.getAttribute("data-on") ?? null;
+      /* ADR-0012 B6g: the pane's markup has no style attribute — a dot that is off stays grey, a row that opens nothing keeps
+         the arrow cursor */
+      const shown = (el: Element | null | undefined, k: string) => (el ? getComputedStyle(el).getPropertyValue(k) : "missing");
+      const grey = document.createElement("i"); grey.style.color = "var(--fg-muted)"; pane()!.appendChild(grey);
+      out.styles = { still: shown(dl?.querySelector(".scm-row.ip-still"), "cursor"), off: shown(pane()!.querySelector(".pdot.off"), "background-color"), grey: shown(grey, "color"), inline: pane()!.querySelectorAll(".pdot[style], .scm-row[style]").length };
+      grey.remove();
       out.nsPlaceholder = (p.querySelector('[data-action="infra:ns"][data-on="staging"]') as HTMLInputElement | null)?.placeholder ?? null;
       const kubectl = text().includes("kubectl is not on the PATH") || text().includes("O kubectl não está no PATH") ? false : true;
       out.kubectl = kubectl;
@@ -4627,6 +4633,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (kubectl && out.proposeButtons !== 0) bad.push("propose buttons for what the project has");
       if (!out.delivery || out.iacRow !== "infra/prod" || out.runbookRow !== "runbooks/restart.md") bad.push("delivery rows");
       if (!/Restart the API/.test(String(out.deliveryText)) || !/99\.9% \/ 30d/.test(String(out.deliveryText)) || !/never deployed|nunca instalado/.test(String(out.deliveryText))) bad.push("delivery text");
+      const st = out.styles as { still: string; off: string; grey: string; inline: number };
+      if (st.still !== "default" || st.off !== st.grey || st.inline !== 0) bad.push("styles");
       if (!out.runbookOpens || !out.queueOpens) bad.push("delivery links");
       if (!out.restored) bad.push("the previous folder's targets did not come back");
       if (bad.length) throw new Error(bad.join("; ") + " — " + JSON.stringify(out));
