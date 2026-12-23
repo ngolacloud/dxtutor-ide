@@ -1,160 +1,81 @@
-/* ═════════ dxtutor IDE — feature: i18n / motor de tradução (engine) ═════════
-   Feature-folha que passou a DONA de todo o motor de internacionalização que
-   vivia no fim de `app.ts` (secção «wiring» + bloco i18n). Como o motor cruza o
-   monólito @ts-nocheck (PAIRS/RULES e as funções de tradução leem/escrevem globais
-   do núcleo via window), a feature assume `@ts-nocheck` como `scm.ts`/`debug.ts`.
+/* ═════════ dxtutor IDE — feature: a língua da interface ═════════
+   Os textos têm chave: cada feature lê os seus do catálogo dela com `translator` (`app/i18n.ts`). Aqui fica só o que é da
+   língua como um todo: as línguas que há, a guardada, e mudar para outra. O motor que trocava textos depois de desenhados
+   (`PAIRS`, `RULES`, `trText`) saiu na C2h do ADR-0011.
 
-   Fronteira: a feature DETÉM os dados (PAIRS, NM/MN, PT2EN/EN2PT, RULES, LOCALES,
-   TR_SKIP) e as funções (nm/tx, trText/trAttrs/trNode, setLocale, i18nBoot) +
-   o estado `LOCALE` (no `layoutStore`, lido do `LS`). Os CONSUMIDORES ficam no monólito e lêem por
-   global: `VIEW.settings` (secção Língua lê LOCALE/LOCALES/setLocale), as entradas
-   `setLocale` do `CMD` (boot4) e `startup.ts` → `i18nBoot()`.
+   Também aqui, porque se aplica a tudo o que se desenha: no macOS as teclas de um texto («Ctrl+P») passam a «⌘P»
+   (`app/keys.ts`). Os textos escrevem-se uma vez, com «Ctrl+…», para todos os sistemas. Noutro sistema nada se percorre
+   nem se observa.
 
-   Nota LOCALE: lê-se do `LS` quando este módulo avalia (o `app/store` publica-o primeiro; ADR-0011 C2c). Antes só
-   se lia no `i18nBoot`, o último passo do arranque: um texto com chave desenhado no `boot()` nascia em inglês com a
-   interface em português, e só o par do motor o corrigia. As entradas setLocale/i18nBoot continuam a pedi-lo. */
-export {};
+   A língua lê-se do `LS` quando este módulo avalia (o `app/store` vem antes; ADR-0011 C2c): quem desenha ao avaliar
+   importa-o primeiro, senão nasce em inglês com a interface em português. */
 import { isMac, keyLabels } from "../app/keys";
-import { TR_SKIP } from "./i18n/skip";
-import { services } from "../app/services";
 import { LS } from "../app/store/storage";
 import { layoutStore } from "../app/store/layout";
+import { services } from "../app/services";
+import { KEY_SKIP } from "./i18n/skip";
 
-const PAIRS=[["Tarefas", "Tasks"], ["Voltar até aqui", "Rewind to here"], ["Permitir", "Allow"], ["Bloqueadas", "Blocked"], ["épico", "epic"], ["responsável", "assignee"], ["nenhuma", "none"], ["Revisão", "Review"], ["Em teste", "Testing"], ["pronta", "ready"], ["Classe de serviço", "Class of service"], ["Par", "Pair"], ["Épico", "Epic"], ["Bloqueada", "Blocked"], ["# de # pontos feitos", "# of # points done"], ["# issues", "# issues"], ["# dias restantes", "# days left"], ["# propostas enviadas para a caixa de entrada do Project", "# proposals sent to the Project inbox"], ["modo Assistido: aceitas cada alteração no editor", "Assisted mode: you accept each change in the editor"], ["modo Manual: aceitas cada alteração no editor", "Manual mode: you accept each change in the editor"], ["O código é aplicado no editor — pede ao Co-Dev para fazer a alteração.", "Code is applied in the editor — ask Co-Dev to make the change."], ["Explicar", "Explain"], ["em pausa", "paused"], ["# passados", "# passed"], ["# falhados", "# failed"], ["Correr de novo os # falhados", "Re-run the # failed"], ["Correr este teste", "Run this test"], ["Quadro", "Board"], ["Actualizar", "Refresh"], ["Assistido", "Assisted"], ["simulado", "simulated"], ["Incluir o ficheiro activo como contexto", "Include the active file as context"], ["Enviar", "Send"], ["Problemas", "Problems"], ["Testes", "Tests"], ["Correr todos os testes", "Run every test"], ["Correr todos", "Run all"], ["só leitura", "read-only"], ["# planeados", "# planned"], ["Anular", "Undo"], ["Refazer", "Redo"], ["Co-Dev: Missão — corrigir E#", "Co-Dev: Mission — fix E#"], ["actual", "current"], ["Versão da release (ex.: #.#)", "Release version (e.g. #.#)"], ["Título da issue (prefixo \"fix:\" para correcções)", "Issue title (prefix \"fix:\" for fixes)"], ["Modelo", "Model"], ["Grafite laranja", "Graphite orange"], ["Slate índigo", "Slate indigo"], ["Papel claro", "Light paper"], ["Quem", "Who"], ["Estado", "Status"], ["Tudo", "All"], ["Rejeitar", "Reject"], ["✖ #/# testes", "✖ #/# tests"], ["Executar", "Run"], ["✖ # passados · # falhados", "✖ # passed · # failed"], ["✓ #/# testes", "✓ #/# tests"], ["✓ # passados · # falhados", "✓ # passed · # failed"], ["Fazer commit", "Commit"], ["ADR-#: dados locais em SQLite", "ADR-#: local data in SQLite"], ["ADR-#: só o crate", "ADR-#: only the crate"], ["Migração nova, trait no crate store, UI atrás de um comando Tauri. Respeita ADR-# e ADR-#.", "New migration, trait in the store crate, UI behind a Tauri command. Respects ADR-# and ADR-#."], ["ADR-#: a interface não contém SQL", "ADR-#: the interface contains no SQL"], ["concluída", "completed"], ["agente", "agent"], ["válida", "valid"], ["pressuposto", "assumption"], ["Executar o Sprint #", "Run Sprint #"], ["A fazer", "To do"], ["Em desenvolvimento", "In development"], ["Teste automático", "Automatic test"], ["Validação funcional", "Functional validation"], ["Concluído", "Done"], ["Executa o Sprint #.", "Run Sprint #."], ["DX-# · disparado ao entrar em Teste", "DX-# · triggered on entering Test"], ["testes passaram", "tests passed"], ["implementação", "implementation"], ["teste falhou", "test failed"], [": # issues trabalhadas.", ": # issues worked on."], ["Porque rejeitas? (fica como nota na issue)", "Why do you reject it? (kept as a note on the issue)"], ["DX-#: testes passaram → validação funcional", "DX-#: tests passed → functional validation"], ["Só passa a Concluído depois da validação funcional", "It only moves to Done after functional validation"], ["DX-# validada · merge em develop", "DX-# validated · merged into develop"], ["Delegar", "Delegate"], ["Parar o sprint", "Stop the sprint"], ["Sprint parado a teu pedido.", "Sprint stopped at your request."], ["▶ # serviços", "▶ # services"], ["# serviços em execução", "# services running"], ["Por baixo do capô", "Under the hood"], ["retomar", "resume"], ["tu", "you"], ["humano", "human"], ["Abre um ficheiro primeiro", "Open a file first"], ["Há uma execução em curso", "Something is already running"], ["Espera que a execução termine", "Wait for the run to finish"], ["Execução parada a teu pedido.", "Run stopped at your request."], ["em curso", "running"], ["parada", "stopped"], ["bloqueada", "blocked"], ["erro", "error"], ["activo", "active"], ["em", "in"], ["ficheiros", "files"], ["Antes da validação funcional correm os testes automáticos", "The automatic tests run before functional validation"], ["está", "is"], ["Contentores", "Containers"], ["aplicado", "applied"], ["sugerido", "suggested"], ["Rever diff", "Review diff"], ["Revê o diff antes de validar", "Review the diff before validating"]];
-const NM:Record<string,string>={'Arquitecto':'Architect','Base de dados':'Database','Plataforma':'Platform','arquitecto':'architect','base de dados':'database','plataforma':'platform','Assistido':'Assisted'};
-const nm=(x:string)=>NM[x]||x,tx=(x:string,toEn?:boolean)=>{const m=toEn===false?EN2PT:PT2EN;if(m.has(x))return m.get(x);const ns:string[]=[],k=x.replace(/\d+(?:[.,]\d+)?/g,(d:string)=>{ns.push(d);return'#';});if(ns.length&&m.has(k)){let i=0;return m.get(k).replace(/#/g,()=>ns[i++]);}return x;};
-type Rep = string | ((...g: string[]) => string);
-const RULES: Array<[RegExp, Rep] | [RegExp, Rep, RegExp, Rep]> = [
- [/^origin\/(.+) \(o protótipo não tem remoto\)$/,'origin/$1 (the prototype has no remote)'],
- [/^design-system: cor fixa (#\w+) — usar um token \((.+)\)$/,'design-system: fixed colour $1 — use a token ($2)'],
- [/^Antes de «(.+)»$/,(_m,a)=>'Before “'+tx(a)+'”'],[/^Antes da correcção (\d+) · (.+)$/,(_m,a,b)=>`Before fix ${a} · ${tx(b)}`],[/^Entrega · (.+)$/,(_m,a)=>'Delivery · '+tx(a)],
- [/^neste protótipo: a página não pode chamar (.+)\. Para uma resposta real muda para Claude, ou corre uma missão guionada:$/,'in this prototype: the page cannot call $1. For a real answer switch to Claude, or run a scripted mission:'],
- [/^tarefa de (.+): pesa mais (.+) e (.+)$/,(_m,a,b,c)=>`${tx(a)} task: weighs ${tx(b[0].toUpperCase()+b.slice(1)).toLowerCase()} and ${tx(c[0].toUpperCase()+c.slice(1)).toLowerCase()} most`],
- [/^([✗✓★▶✖●]) (.+)$/,(_m,a,b)=>a+' '+tx(b),/^([✗✓★▶✖●]) (.+)$/,(_m,a,b)=>a+' '+tx(b,false)],
- [/^▶ Delegar a (.+)$/,(_m,a)=>'▶ Delegate to '+nm(a)],
- [/^Delegar a (.+)$/,(_m,a)=>'Delegate to '+nm(a)],
- [/^Delega (DX-\d+) a (.+)\.$/,(_m,a,b)=>`Delegate ${a} to ${nm(b)}.`],
- [/^✓ Commit( \(staged\))? em (.+)$/,'✓ Commit$1 to $2'],
- [/^Commit (\w+) em (.+) · (\d+) ficheiro\(s\)$/,'Commit $1 on $2 · $3 file(s)'],
- [/^(DX-\d+) · (Arquitecto|Base de dados|Plataforma)$/,(_m,a,b)=>a+' · '+nm(b)],
- [/^Proposta ([A-D]) · (.+)$/,'Proposal $1 · $2'],
- [/^Plano · (.+)$/,(_m,a)=>'Plan · '+tx(a)],
- [/^([A-D]) — (.+)$/,(_m,a,b)=>a+' — '+tx(b)],
- [/^(?:★ )?Escolher a proposta ([A-D])$/,'Choose proposal $1'],
- [/^✓ escolhida por ti: proposta ([A-D])$/,'✓ chosen by you: proposal $1'],
- [/^Missão (concluída|bloqueada): (.+?)( \(.+\))?$/,(_m,a,b,c)=>`Mission ${a==='concluída'?'completed':'blocked'}: ${tx(b)}${c||''}`],
- [/^modo (\w+) · (\d+) decisões(?: · (\d+) correcção\(ões\))?(?: · (\d+)s)?$/,(_m,a,b,c,d)=>`${nm(a)} mode · ${b} decisions${c?` · ${c} fix(es)`:''}${d?` · ${d}s`:''}`],
- [/^(.+), há (\d+) (d|h|min) · (.*)$/,'$1, $2 $3 ago · $4'],
- [/^há (\d+) (d|h|min)$/,'$1 $2 ago'],
- [/^reprovado em teste: (.+)$/,'failed in test: $1'],
- [/^rejeitada na validação funcional(.*)$/,'rejected in functional validation$1'],
- [/^passou à (\d+)\.ª tentativa$/,'passed on attempt $1'],
- [/^critérios falhados: (.+)$/,'failed criteria: $1'],
- [/^base: (.+)$/,(_m,a)=>'basis: '+tx(a)],
- [/^Modo (Manual|Assistido|Auto)$/,(_m,a)=>nm(a)+' mode'],[/^Restaurado: (.+)$/,'Restored: $1'],
- [/^Alterações descartadas: (.+)$/,'Changes discarded: $1'],[/^Ficheiro não existe: (.+)$/,'File does not exist: $1'],
- [/^(.+): testes passaram → validação funcional$/,'$1: tests passed → functional validation'],[/^(.+): testes falharam → volta a desenvolvimento$/,'$1: tests failed → back to development'],
- [/^(.+) validada · merge em develop$/,'$1 validated · merged into develop'],[/^Não há issues por fazer no Sprint (\d+)$/,'No issues left to do in Sprint $1'],
- [/^Executa o Sprint (\d+)\.$/,'Run Sprint $1.'],
- [/^Co-Dev: (Manual|Assistido|Auto)$/,(_m,a)=>'Co-Dev: '+nm(a)],
- [/^(\d+) passados · (\d+) falhados$/,'$1 passed · $2 failed'],[/^build falhou \((.+)\)$/,'build failed ($1)'],[/^(\d+) violação\(ões\)$/,'$1 violation(s)'],[/^(\d+) violações$/,'$1 violations'],
-];
+const LOCALES = [["en", "English"], ["ptAO", "Português (Angola)"]];
 
-/* ═════════ i18n: English by default, Português (Angola) in Settings ═════════ */
-export const LOCALES=[['en','English','Default language of the interface.'],['ptAO','Português (Angola)','Ortografia de Angola (pré-AO90).']];
-/* a língua actual vive no `layoutStore`, lida do LS pelo hydrateLocale() — ver rodapé. */
-/* compositor do Co-Dev (features/codev/ui/composer.ts) */
-PAIRS.push(
- ["Pede ao Co-Dev…", "Ask Co-Dev…"],
- ["Parar", "Stop"],
- ["Remover", "Remove"],
- ["# agentes", "# agents"],
- ["# agente", "# agent"],
- ["# na fila", "# queued"],
- ["Baixo", "Low"],
- ["Médio", "Medium"],
- ["Alto", "High"],
- ["Máximo", "Max"],
- ["(só Claude)", "(Claude only)"],
- ["Esforço", "Effort"],
- ["Modos", "Modes"],
- ["muda", "to switch"],
- ["Plano", "Plan"],
- ["Modelo", "Model"],
- ["Agente", "Agent"],
- ["concluído", "done"],
- ["falhou", "failed"],
- [").", ")."],
- ["Automática", "Automatic"],
-);
-RULES.push(
- [/^(.+) · desligado$/, '$1 · off'],
-);
-/* A6 — o pane Testing com runners reais, resultados por teste e histórico (features/test.ts) */
-PAIRS.push(
- ["Histórico", "History"],
- ["Testes no código", "Tests in the code"],
- ["Vigiar", "Watch"],
- ["Escrever o teste em falta", "Write a missing test"],
- ["Explicar a falha", "Explain failure"],
- ["Corrigir com o Co-Dev", "Fix with Co-Dev"],
- ["Última execução", "Last run"],
- ["Taxa de sucesso", "Pass rate"],
- ["Instáveis", "Flaky"],
- ["Mais lentos", "Slowest"],
- ["# ignorados", "# skipped"],
- ["✓ passou", "✓ passed"],
- ["✖ falhou", "✖ failed"],
- ["agora mesmo", "just now"],
- ["há # min", "# min ago"],
- ["há # h", "# h ago"],
- ["Últimas # execuções", "Last # runs"],
- ["A correr todos os testes…", "Running all tests…"],
- ["A correr os testes afectados…", "Running the affected tests…"],
- ["Indisponível.", "Not available."],
- ["Correr este teste", "Run this test"],
- ["Correr os testes afectados pelos ficheiros alterados desde o último commit", "Run the tests affected by the files changed since the last commit"],
- ["A cada gravação, corre os testes afectados pelos ficheiros gravados", "On every save, run the tests affected by the saved files"],
- ["Perguntar ao Co-Dev a causa provável", "Ask Co-Dev for the likely cause"],
- ["Resultados recentes, o mais recente primeiro", "Recent results, newest first"],
- ["Ainda não há execuções guardadas. Os cartões enchem-se com as execuções que fizeres aqui (guardadas na base de dados do projecto).", "No runs kept yet. The cards fill in from the runs you make here (kept in the project database)."],
- ["Nenhuma execução correu testes ainda.", "No run has run tests yet."],
- ["Nenhum: nenhum teste mudou de resultado sem motivo nas últimas execuções.", "None: no test has changed result without reason in the last runs."],
- ["O runner não dá a duração de cada teste.", "The runner reports no per-test durations."],
- ["O runner não deu mensagem para esta falha; vê a saída da execução abaixo.", "The runner gave no message for this failure; see the run output below."],
- ["Nenhum runner de testes nesta pasta. Detectados: Cargo, módulos Go, pytest/unittest, vitest/jest (instalados em node_modules), Maven e Gradle.", "No test runner found in this folder. Detected: Cargo, Go modules, pytest/unittest, vitest/jest (installed in node_modules), Maven and Gradle."],
-);
-const PT2EN=new Map(),EN2PT=new Map();PAIRS.forEach(([p,e])=>{PT2EN.set(p,e);EN2PT.set(e,p);});
-export function trText(s:string,toEn?:boolean){const m=s.match(/^(\s*)([\s\S]*?)(\s*)$/)!,core=m[2];if(!core)return null;if(window.__seen)window.__seen.add(core.replace(/\d+(?:[.,]\d+)?/g,'#'));const map=toEn?PT2EN:EN2PT;let r=map.get(core);
-  if(r==null){const nums:string[]=[],k=core.replace(/\d+(?:[.,]\d+)?/g,(x:string)=>{nums.push(x);return'#';}),tpl=nums.length?map.get(k):null;if(tpl!=null){let i=0;r=tpl.replace(/#/g,()=>nums[i++]);}}
-  if(r==null)for(const[pt,en,ept,pte]of RULES){const re=toEn?pt:ept,rep=toEn?en:pte;if(re&&rep!=null&&re.test(core)){const x=typeof rep==='string'?core.replace(re,rep):core.replace(re,rep);if(x!==core){r=x;break;}}}
-  if(r==null&&toEn&&window.__miss&&/[ãõçáéíóúâêôà]|\b(de|do|da|dos|das|em|para|com|não|uma?|os|as|que|por|ao|ficheiros?|ramo|sem|mais)\b/i.test(core))window.__miss.add(core);
-  return r==null?null:m[1]+r+m[3];}
-/* o texto de origem e o traduzido de cada atributo e de cada nó de texto, guardados no próprio nó */
-type TrEl = Element & { _ta?: Record<string, string>; _oa?: Record<string, string> };
-type TrText = Node & { _t?: string; _o?: string };
-function trAttrs(el:TrEl){for(const a of['title','placeholder']){if(!el.hasAttribute(a))continue;const v=el.getAttribute(a)!;el._ta=el._ta||{};el._oa=el._oa||{};if(el._ta[a]!==v)el._oa[a]=v;const r=keyLabels(trText(el._oa[a],layoutStore.locale==='en')||el._oa[a]);el._ta[a]=r;if(v!==r)el.setAttribute(a,r);}}
-function trNode(n:Node){if(n.nodeType===3){const t=n as TrText,v=t.nodeValue!;if(t._t!==v)t._o=v;if(!/[A-Za-zÀ-ÿ]/.test(t._o!))return;const r=keyLabels(trText(t._o!,layoutStore.locale==='en')||t._o!);t._t=r;if(v!==r)t.nodeValue=r;}
-  else if(n.nodeType===1&&!(n as Element).matches(TR_SKIP)){trAttrs(n as TrEl);for(const c of n.childNodes)trNode(c);}}
-/* Mudar de língua recarrega a interface (ADR-0004, U6c lote 3 — decisão do dono): os textos com chave nascem já na
-   língua nova e os pares do motor só servem o texto que ainda não tem chave. Antes de recarregar, grava o que o desktop
-   tiver por gravar (autosave); a pasta aberta volta a abrir no arranque (dx-last-folder). Era: traduzir no sítio. */
-function setLocale(l:string){hydrateLocale();layoutStore.locale=l;LS.set('locale',l);document.documentElement.lang=l==='en'?'en':'pt-AO';
-  const d=(window as unknown as {DXR?:{flush?:()=>void;idle?:()=>Promise<unknown>}}).DXR;
-  Promise.resolve().then(()=>{if(d&&d.flush)d.flush();return d&&d.idle?d.idle():undefined;}).catch(()=>undefined).then(()=>location.reload());}
-function i18nBoot(){hydrateLocale();document.body.classList.toggle('mac-keys',isMac());document.documentElement.lang=layoutStore.locale==='en'?'en':'pt-AO';trNode(document.body);
-  new MutationObserver(ms=>{for(const m of ms){if(m.type==='childList')m.addedNodes.forEach(n=>{const p=(n.nodeType===1?n:n.parentElement) as Element|null;if(p&&!p.closest(TR_SKIP))trNode(n);});else{const p=(m.target.nodeType===1?m.target:m.target.parentElement) as Element|null;if(!p||p.closest(TR_SKIP))continue;if(m.type==='characterData')trNode(m.target);else trAttrs(m.target as TrEl);}}}).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','placeholder']});}
-
-/* ── a língua guardada, lida do LS ao avaliar (ver nota no cabeçalho) ── */
-let _locHyd = false;
-function hydrateLocale() {
-  if (_locHyd) return;
-  _locHyd = true;
-  try { let l = LS ? LS.get("locale", "en") : "en"; if (!LOCALES.some(x => x[0] === l)) l = "en"; layoutStore.locale = l; } catch { /* sem LS: fica «en» */ }
+/* ── as teclas do macOS ── */
+const KEY_ATTRS = ["title", "placeholder"];
+function keyAttrs(el: Element): void {
+  for (const a of KEY_ATTRS) {
+    const v = el.getAttribute(a), k = v === null ? v : keyLabels(v);
+    if (k !== null && k !== v) el.setAttribute(a, k);
+  }
 }
-hydrateLocale();
+/** Escreve as teclas de `n` (e do que tem dentro) como no macOS; noutros sistemas não muda nada. */
+function markKeys(n: Node): void {
+  if (n.nodeType === Node.TEXT_NODE) {
+    const v = n.nodeValue!, k = keyLabels(v);
+    if (k !== v) n.nodeValue = k;
+  } else if (n.nodeType === Node.ELEMENT_NODE && !(n as Element).matches(KEY_SKIP)) {
+    keyAttrs(n as Element);
+    n.childNodes.forEach(markKeys);
+  }
+}
+function watchKeys(): void {
+  markKeys(document.body);
+  const skipped = (n: Node): boolean => {
+    const el = n.nodeType === Node.ELEMENT_NODE ? (n as Element) : n.parentElement;
+    return !el || !!el.closest(KEY_SKIP);
+  };
+  new MutationObserver((ms) => {
+    for (const m of ms) {
+      if (m.type === "childList") m.addedNodes.forEach((n) => { if (!skipped(n)) markKeys(n); });
+      else if (skipped(m.target)) continue;
+      else if (m.type === "characterData") markKeys(m.target);
+      else keyAttrs(m.target as Element);
+    }
+  }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: KEY_ATTRS });
+}
 
-/* ── o arranque chama o i18nBoot por import (`startup.ts`); o resto lê-se por `services.i18n` (U7p26a do ADR-0011) ── */
-export { i18nBoot };
-/* as línguas que a secção Language das Definições (features/codev.ts, que avalia antes) lê (ADR-0004, U7h) */
-services.i18n = { LOCALES, setLocale, trNode };
+/* ── a língua ── */
+const htmlLang = (l: string): string => (l === "en" ? "en" : "pt-AO");
+
+/** Muda a língua e recarrega a interface (ADR-0004, U6c lote 3 — decisão do dono): os textos nascem já na língua nova.
+ *  Antes de recarregar, grava o que o desktop tiver por gravar (autosave); a pasta aberta volta a abrir no arranque. */
+function setLocale(l: string): void {
+  layoutStore.locale = l;
+  LS.set("locale", l);
+  document.documentElement.lang = htmlLang(l);
+  const d = (window as unknown as { DXR?: { flush?: () => void; idle?: () => Promise<unknown> } }).DXR;
+  Promise.resolve()
+    .then(() => { d?.flush?.(); return d?.idle?.(); })
+    .catch(() => undefined)
+    .then(() => location.reload());
+}
+
+/** O último passo do arranque (`startup.ts`). */
+export function i18nBoot(): void {
+  document.body.classList.toggle("mac-keys", isMac());
+  document.documentElement.lang = htmlLang(layoutStore.locale);
+  if (isMac()) watchKeys();
+}
+
+const saved = LS.get("locale", "en");
+layoutStore.locale = LOCALES.some(([id]) => id === saved) ? saved : "en";
+
+/* as línguas que a secção Language das Definições (features/codev.ts) lê, e as teclas (o auto-teste e os testes) */
+services.i18n = { LOCALES, setLocale, markKeys };

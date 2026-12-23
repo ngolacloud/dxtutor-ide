@@ -30,7 +30,7 @@ export const RUN_MESSAGES = {
     openHint: "Open {file}",
   },
   ptAO: {
-    stRun: "Run", stIdle: "Correr o projecto (Ctrl+R)", stLive: "{label} está a correr — mostrar o Run log",
+    stRun: "Executar", stIdle: "Correr o projecto (Ctrl+R)", stLive: "{label} está a correr — mostrar o Run log",
     stFailed: "{label} saiu com o código {code} — mostrar o Run log",
     cmdRun: "Run: Run Project", cmdSelect: "Run: Select Configuration…", cmdStop: "Run: Stop",
     pickFirst: "Como corre este projecto? (fica lembrado para esta pasta — muda-se em «Run: Select Configuration…»)",

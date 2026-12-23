@@ -16,6 +16,8 @@ export const BOARD_MESSAGES = {
     openTheStudio: "Open the Studio",
     generateFromTheCurrent: "Generate from the current design",
     reviewDiff: "Review diff",
+    tests: "tests", all: "All", you: "You", agent: "⚡ Agent", delegateTo: "▶ Delegate to {name}",
+    agentTitle: "The agent investigates, proposes a plan for you to approve, and implements it",
   },
   ptAO: {
     resume: "▶ Retomar",
@@ -30,5 +32,7 @@ export const BOARD_MESSAGES = {
     openTheStudio: "Abrir o Studio",
     generateFromTheCurrent: "Gerar a partir do desenho actual",
     reviewDiff: "Rever diff",
+    tests: "testes", all: "Tudo", you: "Tu", agent: "⚡ Agente", delegateTo: "▶ Delegar a {name}",
+    agentTitle: "O agente investiga, propõe um plano para aprovares e implementa",
   },
 } satisfies Messages<string>;

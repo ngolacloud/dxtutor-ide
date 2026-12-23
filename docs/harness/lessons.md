@@ -485,3 +485,14 @@ que existe sempre (o `sh`), ou salta-se e di-lo.
 **Regra:** um passo que espera por um diagnóstico espera pelo que o ficheiro tem de propósito (a linha), não pelo primeiro.
 
 **Verifica-se:** `sh scripts/selftest.sh --only lsp-java,lsp-kotlin`, e a corrida inteira.
+
+## L37 — Um motor que corrige textos por trás esconde os que faltam
+
+**Aconteceu:** em 2026-12-23, ao tirar o motor de tradução, os testes e a leitura do código davam a lista por fechada, e o
+auto-teste em português ainda achou quatro palavras que só ele traduzia («Pair», «Run», «running», «▶ 1 services»). Achou-as
+o próprio motor, posto só a observar na app real, sem mudar nada. O passo `usages` também só esperava o texto inglês.
+
+**Regra:** antes de tirar uma peça que actua sobre tudo, mede-se na app real o que ela ainda faria, nas duas línguas. Dois
+auto-testes completos correm um a seguir ao outro: ao mesmo tempo, os dois saíram sem escrever o relatório.
+
+**Verifica-se:** o passo `noEngine` e a corrida inteira do auto-teste em `en` e em `ptAO`.

@@ -57,7 +57,9 @@ import { openCodevRun } from "../../features/codev/index";
 import { currentLocale } from "../../app/i18n";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
-import { mkIssue, delegate, runSprint, BL } from "../../features/board";
+import { mkIssue, renderBoardView, delegate, runSprint, BL } from "../../features/board";
+import { BOARD_ENGINE_MESSAGES } from "../../features/board/application/messages";
+import { BOARD_MESSAGES } from "../../features/board/ui/messages";
 import { badges } from "../../features/shell";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
 import { STOP, newChat, provState } from "../../features/codev";
@@ -413,6 +415,27 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   });
   /* ADR-0011 C2g1: o separador Team & harness desenha os templates, os direitos e o router com os textos do catálogo, na
      língua guardada. Só abre e fecha o separador; não aplica nada. */
+  // ADR-0011 C2h: the translation engine is gone — a text on the page stays as it was written (these had a pair in it), the
+  // old board, which leaned on it, says its columns, buttons and refusals in the interface's language, and on macOS the
+  // keys of any text or tooltip still read «⌘P» (not inside code)
+  await step("noEngine", async () => {
+    const loc = currentLocale(), M = BOARD_ENGINE_MESSAGES[loc], B = BOARD_MESSAGES[loc], mac = R.info.os === "macos";
+    const probe = document.createElement("div");
+    probe.innerHTML = '<b>Tarefas</b><i>Tasks</i><u title="Actualizar (Ctrl+P)">Ctrl+Shift+F</u><code>Ctrl+P</code>';
+    document.body.appendChild(probe);
+    await new Promise((r) => setTimeout(r, 50)); // the observer's turn
+    const u = probe.querySelector("u")!, got = [probe.querySelector("b")!, probe.querySelector("i")!, u, probe.querySelector("code")!].map((x) => x.textContent).concat(u.title);
+    probe.remove();
+    const want = ["Tarefas", "Tasks", mac ? "⇧⌘F" : "Ctrl+Shift+F", "Ctrl+P", mac ? "Actualizar (⌘P)" : "Actualizar (Ctrl+P)"];
+    if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error("a text changed after it was drawn: " + JSON.stringify({ got, want }));
+    const host = document.createElement("div"), it = mkIssue({ title: "Selftest", agent: "be", sprint: 0, stage: "todo" });
+    let board = "";
+    try { renderBoardView(null, host); board = host.textContent ?? ""; } finally { BL.issues.splice(BL.issues.indexOf(it), 1); }
+    const words = [M.stage_todo, M.stage_dev, M.stage_test, M.stage_func, M.stage_done, B.all, B.runSprint, B.delegateTo.replace("{name}", "Backend")];
+    const missing = words.filter((x) => !board.includes(x));
+    if (missing.length) throw new Error("old board texts: " + JSON.stringify({ loc, missing }));
+    return { loc, untouched: got.length, board: words.length, keys: got[2] };
+  });
   await step("featureTexts", () => {
     const loc = currentLocale(), M = { ...TEAM_MESSAGES[loc], ...TEAM_NEW_MESSAGES[loc] };
     let text = "", letters: string;
@@ -1712,7 +1735,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const listed = [...document.querySelectorAll("#lsp-refs .lsp-ref-w")].map(e => e.textContent || "").sort();
       document.getElementById("lsp-refs")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       const out = { texts, listed, closed: !document.getElementById("lsp-refs") };
-      if (texts[0] !== "2 uses" || texts[1] !== "no uses found" || listed.join() !== "notes/usages.rs:2,notes/usages_caller.rs:1") throw new Error("usages: " + JSON.stringify(out));
+      const want = currentLocale() === "ptAO" ? ["2 usos", "sem usos encontrados"] : ["2 uses", "no uses found"];
+      if (texts[0] !== want[0] || texts[1] !== want[1] || listed.join() !== "notes/usages.rs:2,notes/usages_caller.rs:1") throw new Error("usages: " + JSON.stringify(out));
       return out;
     });
     // editing (2026-12-02): pares, aspas e a indentação do Enter na textarea real do WebKitGTK — o `insertText`
@@ -4736,8 +4760,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const settled = () => mainErrors().find(d => d.line === onPurpose || (lang === "kotlin" && /built-in declaration/.test(d.msg)));
     const first = await until(() => mainErrors()[0], 180_000, 500);
     const diag = first && (await until(settled, 60_000, 500) || first);
-    const gutterErr = !!document.querySelector("#ed-gut .g-e");
     const diagMs = Date.now() - t0;
+    // the editor repaints its margin after the problem list has the error, not in the same instant (2026-12-23)
+    const gutterErr = !!(await until(() => document.querySelector("#ed-gut .g-e"), 5_000, 50));
+    const gutterMs = Date.now() - t0 - diagMs;
     /* P3: sem diagnósticos o servidor não está a servir o ficheiro aberto — o resto do passo só esgotaria os tempos
        (17 min numa corrida de 2026-11-26, o jdtls parado sem CPU e as respostas a chegar no passo seguinte) */
     if (!diag) throw new Error(`${server}: no diagnostics for ${main.slice(workspaceStore.root.length)} in ${Math.round(diagMs / 1000)} s — the server is not serving the open file`);
@@ -5012,7 +5038,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const noStdlib = lang === "kotlin" && mainErrors().some(d => /built-in declaration/.test(d.msg));
     const out = {
       server: serverPath,
-      diagnostic: diag ? `${diag.line}: ${diag.msg.slice(0, 90)}` : null, gutterErr, diagMs,
+      diagnostic: diag ? `${diag.line}: ${diag.msg.slice(0, 90)}` : null, gutterErr, diagMs, gutterMs,
       ...(lang === "kotlin" ? { stdlib: !noStdlib } : {}),
       hover: hoverText ? hoverText.replace(/\s+/g, " ").slice(0, 120) : null,
       definition: { jumped: !!jumped, file: defFile, caretLine, expectedLine: defLine },

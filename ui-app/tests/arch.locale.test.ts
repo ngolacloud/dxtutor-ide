@@ -42,7 +42,7 @@ describe("a língua do Studio de arquitectura", () => {
     for (const w of ["Componente", "Nome", "Tipo", "Origem", "Apagar componente"]) expect(insp).toContain(w);
   });
 
-  it("o motor de tradução não mexe nos nomes que a pessoa deu, dentro do desenho", () => {
+  it("o que está dentro do desenho (os nomes que a pessoa deu) leva a marca `notr`", () => {
     expect(mount().host.querySelector("svg[data-arch-svg]")!.closest(".notr")).not.toBeNull();
   });
 

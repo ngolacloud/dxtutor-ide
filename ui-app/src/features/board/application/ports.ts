@@ -21,6 +21,7 @@
    dropIssue→approveIssue) passam pela porta `orchestration`, backed pela versão
    DECORADA por window (decoratedRunIssue/decoratedApproveIssue do bridge). */
 import type { BoardDesktopKey } from "./desktop-messages";
+import type { BoardEngineKey } from "./messages";
 
 import type { Backlog, Issue, Design, DesignNode, TechSpec } from "../domain/types";
 
@@ -142,7 +143,7 @@ export interface Orchestration {
 export interface BoardDeps {
   /** Os textos que o motor emite, na língua da interface (ADR-0004, U6c): a composição injecta `translator(…)`;
    *  o motor não conhece o `window` nem o motor de tradução. */
-  copy: (key: BoardDesktopKey, params?: Record<string, string | number>) => string;
+  copy: (key: BoardDesktopKey | BoardEngineKey, params?: Record<string, string | number>) => string;
   store: Store;
   catalog: Catalog;
   generators: Generators;

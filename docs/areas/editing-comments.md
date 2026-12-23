@@ -35,7 +35,7 @@ features/comments/
   ui/                        view.ts (botão e caixa DENTRO da .ed-wrap, fora do #ed-gut/#ed-hl que o
                              paintEd redesenha — e longe dos cliques de breakpoint da margem),
                              hooks.ts (rato, teclado, acções `comments:*` no despachante partilhado),
-                             messages.ts (en/ptAO: o `.ed` está no TR_SKIP do motor de tradução).
+                             messages.ts (en/ptAO).
   infrastructure/editor.ts   a textarea `#ed-ta` e a raiz do workspaceStore (sem window).
   index.ts                   raiz de composição (corre no browser e na app).
 ```

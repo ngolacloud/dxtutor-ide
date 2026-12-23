@@ -7,7 +7,6 @@
 import type * as Learn from "../features/learn";
 import type * as Team from "../features/team";
 import type * as Codev from "../features/codev";
-import type * as I18n from "../features/i18n";
 import type * as Workspace from "../features/workspace";
 import type * as Tabs from "../features/tabs";
 import type * as Checkpoint from "../features/checkpoint";
@@ -47,7 +46,7 @@ export interface Services {
   codev: Pick<typeof Codev, "STOP" | "SAFE" | "DANGER" | "provFor" | "who" | "openSettings" | "MODES" | "ROUTE" | "provState" | "agCtl" | "openManager"
     | "user" | "card" | "ask" | "handlePrompt" | "liveChat" | "focusAgent" | "updateAgentUI" | "setMode" | "agentAvailable">;
   /** as línguas da interface (features/i18n.ts), lidas pela secção Language das Definições (U7h) */
-  i18n: Pick<typeof I18n, "LOCALES"> & { setLocale: (l: string) => void; trNode: (n: Node) => void };
+  i18n: { LOCALES: string[][]; setLocale: (l: string) => void; markKeys: (n: Node) => void };
   /** os caminhos do workspace (features/workspace.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
   workspace: Pick<typeof Workspace, "norm" | "LF" | "writeFile" | "refresh" | "extOf" | "short">;
   /** os separadores (features/tabs.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */

@@ -62,7 +62,7 @@ export const INFRA_PROJECT_MESSAGES = {
     loading: "A ler o projecto…",
     unreadable: "Não consegui ler o projecto: {error}",
     local: "Local", envs: "Ambientes",
-    run: "Run", runIdle: "Ainda não correu.", runNone: "Não encontrei nada para correr nesta pasta.",
+    run: "Executar", runIdle: "Ainda não correu.", runNone: "Não encontrei nada para correr nesta pasta.",
     runStart: "Correr", runStop: "Parar", runLog: "Run log", runAgain: "Correr outra vez",
     starting: "a arrancar", running: "a correr", up: "de pé", exited: "saiu ({code})", stopped: "parado",
     errors: "{n} erros", warnings: "{n} avisos",

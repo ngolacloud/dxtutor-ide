@@ -408,7 +408,7 @@ pairState.onCodev((e) => {
 });
 codevUndo.setRel(relPath);
 hunkReview.readFrom((rel) => bridge.files()[bridge.root() + rel]?.content ?? null);
-const hunkView = makeHunkOverlayView(hunkReview, (el) => bridge.translate(el));
+const hunkView = makeHunkOverlayView(hunkReview);
 reveal = hunkView.reveal;
 
 /* W3 (docs/v2/AUDIT-harness-2.md F6): a new file is followed live in a tab of its own (`codev-new`) — it is not

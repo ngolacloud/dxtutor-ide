@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STAGES, makeIssue } from "../src/features/board/domain/issue";
+import { STAGE_KEYS, makeIssue } from "../src/features/board/domain/issue";
 import { inView, points, nodeStatus, autoSprint } from "../src/features/board/domain/kanban";
 import type { Issue } from "../src/features/board/domain/types";
 
@@ -34,9 +34,9 @@ describe("makeIssue (fábrica pura)", () => {
   });
 });
 
-describe("STAGES", () => {
+describe("STAGE_KEYS", () => {
   it("as 6 colunas por ordem", () => {
-    expect(STAGES.map(([k]) => k)).toEqual(["backlog", "todo", "dev", "test", "func", "done"]);
+    expect([...STAGE_KEYS]).toEqual(["backlog", "todo", "dev", "test", "func", "done"]);
   });
 });
 

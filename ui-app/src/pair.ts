@@ -112,9 +112,6 @@ export interface PairState {
 }
 
 declare global {
-  // __seen/__miss são instrumentação opcional de tradução (podem não existir).
-  var __seen: Set<string> | undefined;
-  var __miss: Set<string> | undefined;
   var __TAURI__: TauriFull | undefined;
   var __PAIRSIM__: PairSim | undefined;
   var DXR: Dxr | undefined;
