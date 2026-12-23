@@ -30,13 +30,13 @@
    só são tocados DENTRO das funções, pelo bridge, depois do arranque). Os primitivos
    BRANCH/COMMIT_MSG/GSEL/AUTHOR são window-backed (o resíduo também os ESCREVE).
 
-   GOTCHA-commit preservado: o BOTÃO «Commit» usa `onclick="commit()"` → `window.commit`
-   (v2, só FS+COMMITS). O onkeydown Ctrl+Enter e os auto-commits do monólito (co-dev,
-   terminal, agentes) usam o commit v4 git-aware → publicado como `window.commitGit`. */
+   GOTCHA-commit preservado: o BOTÃO «Commit» usa o `commit` exportado (v2, só FS+COMMITS; era
+   `window.commit`). O onkeydown Ctrl+Enter e os auto-commits do monólito (co-dev,
+   terminal, agentes) usam o commit v4 git-aware → exportado como `commitGit` (U7p16a; era `window.commitGit`). */
 
 import { $, hd, svg, esc } from "../core";
 import { RP } from "../app/store/registry";
-import type { GitState, Status, GraphLayout, Author, FlowKind } from "./scm/domain/types";
+import type { Status, GraphLayout, Author, FlowKind } from "./scm/domain/types";
 import { computeGraphLayout } from "./scm/domain/graph";
 import { statusOf, listChanges } from "./scm/domain/status";
 import { resolveAuthor } from "./scm/domain/author";
@@ -45,32 +45,32 @@ import { makeScmEngine } from "./scm/application/scm-engine";
 import { SCM_ENGINE_MESSAGES } from "./scm/application/messages";
 import type { CommitResult, MergeResult } from "./scm/application/ports";
 import { desktopPorts } from "../app/desktop";
+import { pairState } from "../app/pair-state";
 import { bindActions, type ActionTable } from "./scm/ui/actions";
 import { translator } from "../app/i18n";
 import { SCM_MESSAGES } from "./scm/ui/messages";
 import { GIT_MESSAGES } from "./scm/ui/git-messages";
 import { messageRows } from "./scm/domain/git-ai";
-import { GIT_ACTIONS, sideSections, hunkButton, hunkBox, discardWithUndo, commitBox, commitFailureCard } from "./scm/extras";
+import { GIT_ACTIONS, sideSections, hunkButton, hunkBox, discardWithUndo, commitBox, commitFailureCard, sync } from "./scm/extras";
+import { lineDelta } from "./scm/domain/status";
+import { ago as agoText } from "./scm/ui/git-views";
+import { renderPane, avatarOf, type PaneVm, type PaneFile, type PaneBranch, type PaneCommit, type PaneRef, type PaneTrack } from "./scm/ui/pane-view";
 
 /* os textos do motor do git na língua da interface (i18n dos motores) */
 const tse = translator(SCM_ENGINE_MESSAGES);
 import {
   toast, log, rerender,
-  files, agents, fIcon, short, rel,
-  goPane, openTab, palette, refresh, termRefreshPrompt, panes,
+  files, agents, fIcon, short,
+  openTab, palette, refresh, termRefreshPrompt, panes,
   branch, setBranch, commitMsg, setCommitMsg, setGraphSel, author,
-  openDiff, openPath, publish,
-  repo, desktopFolder, gitInitFolder, decoratedCheckout, decoratedMerge,
+  openDiff, openPath,
+  repo, desktopFolder, gitInitFolder, decoratedCheckout, decoratedMerge, projectName,
 } from "./scm/infrastructure/legacy-bridge";
 import { services } from "../app/services";
+import { GIT, STAGED, COMMITS } from "../app/store/git";
 
-/* ───── estado git/scm (window-backed via publish; o resíduo do monólito e as
-   camadas v5/v6/bridge/pair aliasam estes nomes livres como globais) ───── */
-const GIT: GitState = { c: {}, order: [], refs: {}, trees: {}, base: {}, tags: {} };
+/* ───── estado git/scm: do `app/store/git` (U7p25) ───── */
 const LANE = ["#e08a5b", "#6ea8ff", "#5cc9a7", "#c678dd", "#e0b64a", "#5fcad6", "#f1707a"];
-const STAGED = new Set<string>();
-const COMMITS: Array<{ h: string; m: string; n?: number }> = [];
-publish({ GIT, STAGED, COMMITS, BRANCH: "", AUTHOR: "w" });
 
 /* ───── wrappers de domínio: mantêm as assinaturas window que o golden e o monólito
    chamam, injectando o `FS`/`AGENTS`/`GIT` vivos ───── */
@@ -82,7 +82,7 @@ const graphLayout = (): GraphLayout => computeGraphLayout(GIT);
 /* mini-timeline (DOM): dono do resíduo; injectada no motor como `view.drawTimeline` */
 function drawTimeline(): void {
   const o = $("#timeline"); if (!o) return;
-  o.innerHTML = GIT.order.slice(0, 6).map((h) => `<div class="s-hit" style="padding-left:16px" data-action="open-graph-sel" data-on="${esc(h)}"><span style="color:var(--accent-hover)">${h}</span><span>${esc(GIT.c[h].m)}</span></div>`).join("");
+  o.innerHTML = GIT.order.slice(0, 6).map((h) => `<div class="s-hit sc-tl" data-action="open-graph-sel" data-on="${esc(h)}"><span class="sc-tl-h">${h}</span><span>${esc(GIT.c[h].m)}</span></div>`).join("");
 }
 
 /* ───── raiz de composição: liga os adaptadores do bridge (infra) às portas do motor
@@ -110,7 +110,7 @@ const { gitInit, commit, commitV2, checkout, gitMerge, gfStart, gfFinish, stage,
     rerender: (kind) => rerender(kind),
     rerenderPane: () => panes().scm(),
     drawTimeline: () => drawTimeline(),
-    focusCommitInput: () => { goPane("scm"); const i = $("#scm-msg"); if (i) i.focus(); },
+    focusCommitInput: () => { services.shell!.goPane("scm"); const i = $("#scm-msg"); if (i) i.focus(); },
   },
   terminal: { refreshPrompt: () => termRefreshPrompt() },
   clock: { now: () => Date.now() },
@@ -124,56 +124,84 @@ const { gitInit, commit, commitV2, checkout, gitMerge, gfStart, gfFinish, stage,
    A0.5 (docs/v2/UI-AUDIT.md): as acções do pane, a paleta de ramos, o prompt de gitflow e o
    Ctrl+Enter passam a usar estas versões, por isso no desktop vão ao git real (era o bug
    aberto desde f07dbc1). Dentro do motor, gfStart/gfFinish chamam o checkout/merge locais;
-   no desktop a porta refaz a operação com os globais publicados. Desde o ADR-0006 (R1d, «git
+   no desktop a porta refaz a operação com as versões publicadas (as exportadas). Desde o ADR-0006 (R1d, «git
    só real») o motor encadeia esse checkout/merge pela porta `flow`, ligada às versões
    publicadas, e sem repositório recusa em vez de inventar commits. */
-const commitPublished = (msg?: string, author?: string): CommitResult | null => { const d = desktopPorts.scm; return d ? d.commit(msg, author, commitV2) : commitV2(msg); };
+/* PairCode: o convidado trabalha no repositório do anfitrião, por isso estas operações param aqui e dizem-no. Antes
+   era o `pair.ts` a trocá-las no `window`: os botões do pane, a paleta e o gitflow, que as chamam por dentro, nunca lá
+   passavam, e o `gitMerge` deixou de passar quando saiu do `window` (U7p3). */
+const atHost = (): boolean => { const peer = pairState.gitAt(); if (peer === null) return false; toast(tse("gitAtHost", { peer })); return true; };
+const commitPublished = (msg?: string, author?: string): CommitResult | null => { if (atHost()) return null; const d = desktopPorts.scm; return d ? d.commit(msg, author, commitV2) : commitV2(msg); };
 /* o commit v4 git-aware (board, terminal, agentes) passa pela MESMA porta que o botão: no
    desktop com repo, commit real (antes ficava só no espelho em memória — ADR-0006, R1d). */
-const commitGitPublished = (msg?: string, author?: string): CommitResult | null => { const d = desktopPorts.scm; return d ? d.commit(msg, author, commit) : commit(msg, author); };
-const checkoutPublished = (b: string, create?: boolean): boolean => { const d = desktopPorts.scm; return d ? d.checkout(b, create, checkout) : checkout(b, create); };
-const gitMergePublished = (src: string, author?: string): MergeResult | null => { const d = desktopPorts.scm; return d ? d.gitMerge(src, author, gitMerge) : gitMerge(src, author); };
-const gfStartPublished = (kind: string, name: string): string => { const d = desktopPorts.scm; return d ? d.gfStart(kind, name, gfStart) : gfStart(kind, name); };
-const gfFinishPublished = (b?: string, author?: string): MergeResult | null => { const d = desktopPorts.scm; return d ? d.gfFinish(b, author, gfFinish) : gfFinish(b, author); };
+const commitGitPublished = (msg?: string, author?: string): CommitResult | null => { if (atHost()) return null; const d = desktopPorts.scm; return d ? d.commit(msg, author, commit) : commit(msg, author); };
+const checkoutPublished = (b: string, create?: boolean): boolean => { if (atHost()) return false; const d = desktopPorts.scm; return d ? d.checkout(b, create, checkout) : checkout(b, create); };
+const gitMergePublished = (src: string, author?: string): MergeResult | null => { if (atHost()) return null; const d = desktopPorts.scm; return d ? d.gitMerge(src, author, gitMerge) : gitMerge(src, author); };
+const gfStartPublished = (kind: string, name: string): string => { if (atHost()) return ""; const d = desktopPorts.scm; return d ? d.gfStart(kind, name, gfStart) : gfStart(kind, name); };
+const gfFinishPublished = (b?: string, author?: string): MergeResult | null => { if (atHost()) return null; const d = desktopPorts.scm; return d ? d.gfFinish(b, author, gfFinish) : gfFinish(b, author); };
 
 /* ───── UI que abre a paleta (prompts gitflow / mudar de ramo) — chama o motor ───── */
 function gfPrompt(kind: FlowKind): void {
-  palette("", { ph: kind === "release" ? "Versão da release (ex.: 0.3.0)" : `Nome da ${kind} (ex.: exportar-relatorio)`, verb: "Iniciar " + kind, text: (q: string) => { if (!q.trim()) return; if (!gfStartPublished(kind, q.trim())) return; toast("Ramo criado: " + branch()); rerender("graph"); } });
+  palette("", { ph: kind === "release" ? tg("versionPh") : tg("namePh", { kind }), verb: tg("startKind", { kind }), text: (q: string) => { if (!q.trim()) return; if (!gfStartPublished(kind, q.trim())) return; toast(tg("branchCreated", { name: branch() })); rerender("graph"); } });
 }
 function pickBranch(): void {
   if (!repo()) { toast(tse("noRepo")); return; }
-  palette("", { ph: "Mudar de ramo…", items: Object.keys(GIT.refs).map((b) => ({ l: b, d: b === branch() ? "actual" : GIT.c[GIT.refs[b]].m, run: () => { checkoutPublished(b); toast("Ramo: " + b); rerender("graph"); } })) });
+  palette("", { ph: t("switchBranch"), items: Object.keys(GIT.refs).map((b) => ({ l: b, d: b === branch() ? t("current") : GIT.c[GIT.refs[b]].m, run: () => { checkoutPublished(b); toast(tg("branchIs", { name: b })); rerender("graph"); } })) });
 }
 function gfGuide(): string {
-  const b = branch(), n = changes().length, step = (ok: number | boolean, t: string): string => `<div class="gf-s${ok ? " ok" : ""}"><span>${ok ? "✓" : "○"}</span><div>${t}</div></div>`;
-  if (/^(feature|fix)\//.test(b)) { const ahead = GIT.c[GIT.refs[b]].b === b; return step(1, `Ramo <b>${esc(b)}</b> criado a partir de develop`) + step(ahead && !n, ahead ? (n ? `${n} alteração(ões) por commitar` : "Trabalho commitado no ramo") : "Faz o primeiro commit neste ramo") + step(0, "Finalizar: merge em develop e apagar o ramo") + `<button class="btn" data-action="gf-finish-feature">Finalizar ${esc(b.split("/")[0])}</button>`; }
-  if (/^(release|hotfix)\//.test(b)) return step(1, `Ramo <b>${esc(b)}</b>`) + step(0, "Finalizar: merge em main com tag e de volta a develop") + `<button class="btn" data-action="gf-finish-release">Finalizar ${esc(b.split("/")[0])}</button>`;
-  if (b === "develop") return `<div class="sec-empty">Em <b>develop</b>: cada tarefa começa num ramo próprio.</div><button class="btn ghost" data-action="gf-prompt" data-on="feature">Iniciar feature…</button><button class="btn ghost" data-action="gf-prompt" data-on="fix">Iniciar fix…</button><button class="btn ghost" data-action="gf-prompt" data-on="release">Iniciar release…</button>`;
-  return `<div class="sec-empty"><b>main</b> só recebe releases e hotfixes.</div><button class="btn ghost" data-action="checkout" data-on="develop">Ir para develop</button><button class="btn ghost" data-action="gf-prompt" data-on="hotfix">Iniciar hotfix…</button>`;
+  const b = branch(), n = changes().length, step = (ok: number | boolean, text: string): string => `<div class="gf-s${ok ? " ok" : ""}"><span>${ok ? "✓" : "○"}</span><div>${text}</div></div>`;
+  if (/^(feature|fix)\//.test(b)) { const ahead = GIT.c[GIT.refs[b]].b === b; return step(1, `${t("branchWord")} <b>${esc(b)}</b> ${t("createdFrom")}`) + step(ahead && !n, ahead ? (n ? tg("toCommit", { n }) : tg("committed")) : t("firstCommit")) + step(0, t("finishMerge")) + `<button class="btn" data-action="gf-finish-feature">${tg("finishKind", { kind: esc(b.split("/")[0]) })}</button>`; }
+  if (/^(release|hotfix)\//.test(b)) return step(1, `${t("branchWord")} <b>${esc(b)}</b>`) + step(0, t("finishRelease")) + `<button class="btn" data-action="gf-finish-release">${tg("finishKind", { kind: esc(b.split("/")[0]) })}</button>`;
+  if (b === "develop") return `<div class="sec-empty">${t("onWord")} <b>develop</b>${t("ownBranch")}</div><button class="btn ghost" data-action="gf-prompt" data-on="feature">${t("startFeature")}</button><button class="btn ghost" data-action="gf-prompt" data-on="fix">${t("startFix")}</button><button class="btn ghost" data-action="gf-prompt" data-on="release">${t("startRelease")}</button>`;
+  return `<div class="sec-empty"><b>main</b> ${t("onlyReceives")}</div><button class="btn ghost" data-action="checkout" data-on="develop">${t("goDevelop")}</button><button class="btn ghost" data-action="gf-prompt" data-on="hotfix">${t("startHotfix")}</button>`;
 }
-function openGraph(sel?: string): void { if (sel) setGraphSel(sel); openTab({ id: "graph", title: "Grafo de commits", kind: "graph" }); }
+function openGraph(sel?: string): void { if (sel) setGraphSel(sel); openTab({ id: "graph", title: t("graph"), kind: "graph" }); }
 
 /** Renderiza o pane «Source Control»: mensagem de commit, staged/alterações,
  *  próximo passo gitflow, ramos e commits recentes. */
 /** Os textos do pane vêm do catálogo (ADR-0004, U6b — o piloto dos textos por chave). */
 const t = translator(SCM_MESSAGES);
 const tg = translator(GIT_MESSAGES);
+/* ───── o pane à GitLens (2026-12-22, ui/pane-view.ts): este lado só monta o modelo da vista ───── */
+/** As secções recolhidas pela pessoa (sobrevivem aos redesenhos do pane, não ao arranque). */
+const FOLDED = new Set<string>();
+/** O ramo actual face ao upstream: vem das refs do Commit Graph (graph-screen.ts liga-o), só no desktop com repositório. */
+let paneTrack: () => PaneTrack | null = () => null;
+export const setPaneTrack = (f: () => PaneTrack | null): void => { paneTrack = f; };
+const ago = (ms: number): string => agoText(tg, ms / 1000, Date.now());
+function paneFile(p: string): PaneFile {
+  const parts = short(p).split("/"), d = lineDelta(files()[p]), st = stOf(p);
+  return { key: p, name: p.split("/").pop() ?? p, dir: parts.slice(0, -1).join("/"), st: st === "U" ? "U" : "M", add: d.add, del: d.del, icon: fIcon(p), hunkBtn: hunkButton(p), hunkBox: hunkBox(p) };
+}
+function paneModel(): PaneVm {
+  const ch = changes(), lay = graphLayout(), b = branch();
+  const colOf = (h: string): number => { const r = lay.rows.find((x) => x.h === h); return r ? r.col : 0; };
+  const refsAt = (h: string): PaneRef[] => [
+    ...Object.keys(GIT.refs).filter((rb) => GIT.refs[rb] === h).map((rb): PaneRef => ({ kind: rb === b ? "head" : "branch", name: rb })).sort((x) => (x.kind === "head" ? -1 : 0)),
+    ...(GIT.tags[h] ? [{ kind: "tag" as const, name: GIT.tags[h] }] : []),
+  ];
+  const commits = GIT.order.slice(0, 7).map((h): PaneCommit => {
+    const c = GIT.c[h], a = authorOf(c.a);
+    return { h, m: c.m, author: a.n, av: avatarOf(a.n), when: ago(c.t), lane: colOf(h), merge: c.p.length > 1, refs: refsAt(h) };
+  });
+  const branches = Object.keys(GIT.refs).map((rb): PaneBranch => { const c = GIT.c[GIT.refs[rb]]; return { name: rb, lane: colOf(GIT.refs[rb]), head: rb === b, subject: c ? c.m : "", when: c ? ago(c.t) : "" }; });
+  return {
+    project: desktopFolder() ? projectName() : "dxtutor", branch: b,
+    staged: ch.filter((p) => STAGED.has(p)).map(paneFile), changes: ch.filter((p) => !STAGED.has(p)).map(paneFile),
+    branches, commits, total: GIT.order.length, folded: FOLDED,
+    commitBox: commitBox(commitMsg(), t("message")), message: commitMsg(), failure: commitFailureCard(),
+    flow: gfGuide(), side: sideSections(), track: paneTrack(),
+  };
+}
 function renderScmPane(): void {
-  const el = $("#pane-scm"), ch = changes(), st = ch.filter((p) => STAGED.has(p)), un = ch.filter((p) => !STAGED.has(p)), lay = graphLayout();
+  const el = $("#pane-scm");
   if (!el) return;
   if (!repo()) {
     const folder = desktopFolder();
     el.innerHTML = hd(t("title"), "") + `<div class="sections"><div class="sec-empty">${tg(folder ? "notARepo" : "noRepo")}</div>${folder ? '<button class="btn" data-action="git-init">git init</button>' : ""}</div>`;
     return;
   }
-  const b = branch();
-  const row = (p: string, s: number): string => `<div class="scm-row" data-action="open-diff" data-on="${esc(p)}">${fIcon(p)}<span class="nm">${esc(p.split("/").pop())}</span><span class="pth">${esc(short(p).split("/").slice(0, -1).join("/"))}</span><span class="ra"><button title="${t("openFile")}" data-action="open-path" data-on="${esc(p)}">↗</button><button title="${t("discard")}" data-action="discard" data-on="${esc(p)}">↶</button><button title="${s ? t("unstage") : "Stage"}" data-action="stage" data-on="${esc(p)}">${s ? "−" : "+"}</button>${hunkButton(p)}</span><span class="g ${stOf(p)}">${stOf(p)}</span></div>${hunkBox(p)}`;
-  el.innerHTML = hd(t("title"), `<button title="${t("graph")}" data-action="open-graph">${svg("graph")}</button><button title="${t("refresh")}" data-action="refresh">${svg("refresh")}</button>`) + `<div class="sections"><div class="scm-grp">dxtutor · ${esc(b)}<span class="cnt">${ch.length}</span></div>
-    ${commitBox(commitMsg(), t("message")) || `<input class="inp" id="scm-msg" placeholder="${t("message")}" value="${esc(commitMsg())}">`}<button class="btn" data-action="commit">${t("commit", { staged: st.length ? " (staged)" : "", branch: esc(b) })}</button>${commitFailureCard()}
-    ${st.length ? `<div class="scm-grp">${t("staged")}<span class="cnt">${st.length}</span></div>` + st.map((p) => row(p, 1)).join("") : ""}<div class="scm-grp">${t("changes")}<span class="cnt">${un.length}</span></div>${un.map((p) => row(p, 0)).join("") || `<div class="sec-empty">${t("clean")}</div>`}
-    <div class="scm-grp">${t("gitflowNext")}</div>${gfGuide()}
-    <div class="scm-grp">${t("branches")}<span class="cnt">${Object.keys(GIT.refs).length}</span></div>${Object.keys(GIT.refs).map((rb) => { const r = lay.rows.find((x) => x.h === GIT.refs[rb]); return `<div class="scm-row" data-action="checkout" data-on="${esc(rb)}"><span class="pdot" style="background:${LANE[(r ? r.col : 0) % LANE.length]}"></span><span class="nm" style="max-width:none${rb === b ? ";font-weight:600" : ""}">${esc(rb)}</span>${rb === b ? '<span class="tag acc" style="margin-left:auto">HEAD</span>' : ""}</div>`; }).join("")}
-    <div class="scm-grp">${t("commits")}</div>${GIT.order.slice(0, 7).map((h) => { const c = GIT.c[h], a = authorOf(c.a); return `<div class="s-hit" style="padding-left:12px" data-action="open-graph-sel" data-on="${esc(h)}" title="${esc(a.n)} · ${rel(c.t)}"><span class="pdot" style="background:${a.col}"></span><span style="color:var(--accent-hover)">${h}</span><span>${esc(c.m)}</span></div>`; }).join("")}<button class="btn ghost" data-action="open-graph">${t("openGraph")}</button>${sideSections()}</div>`;
+  el.innerHTML = hd(t("title"), `<button title="${t("graph")}" data-action="open-graph">${svg("graph")}</button><button title="${t("refresh")}" data-action="refresh">${svg("refresh")}</button>`) + renderPane(t, tg, paneModel());
   const i = $("#scm-msg") as HTMLInputElement | HTMLTextAreaElement | null;
   if (i) { i.oninput = () => { setCommitMsg(i.value); if (i instanceof HTMLTextAreaElement) i.rows = messageRows(i.value); }; i.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) commitGitPublished(); }; }
 }
@@ -188,7 +216,7 @@ function renderScmPane(): void {
    `onclick` — o vector de injecção que o ADR apontou); nos dados actuais (caminhos de
    ficheiro, ramos gitflow, hashes hex) `esc` é no-op, logo a saída visível não muda.
      • open-graph / open-graph-sel — abre o grafo (sel = hash no data-on)
-     • refresh / commit            — actualizar / commit v2 (window.commit)
+     • refresh / commit            — actualizar / commit v2
      • open-diff/open-path/discard/stage — acções por ficheiro (data-on = caminho)
      • checkout                    — mudar de ramo (data-on = ramo)
      • gf-prompt                   — prompt gitflow (data-on = feature|fix|release|hotfix)
@@ -207,26 +235,32 @@ const ACTIONS: ActionTable = {
   stage: { on: "click", run: (e) => stage(e.on) },
   checkout: { on: "click", run: (e) => checkoutPublished(e.on) },
   "gf-prompt": { on: "click", run: (e) => gfPrompt(e.on as FlowKind) },
-  "gf-finish-feature": { on: "click", run: () => { if (gfFinishPublished()) toast("Merge em develop feito"); } },
-  "gf-finish-release": { on: "click", run: () => { if (gfFinishPublished()) toast("Release publicada em main"); } },
+  "gf-finish-feature": { on: "click", run: () => { if (gfFinishPublished()) toast(t("mergedDevelop")); } },
+  "gf-finish-release": { on: "click", run: () => { if (gfFinishPublished()) toast(t("releasePublished")); } },
   "git-init": { on: "click", run: () => gitInitFolder() },
+  /* o pane à GitLens: recolher uma secção, tudo para o stage ou fora dele, e o sync do upstream (o mesmo do grafo) */
+  "scm-sec": { on: "click", run: (e) => { if (FOLDED.has(e.on)) FOLDED.delete(e.on); else FOLDED.add(e.on); renderScmPane(); } },
+  "scm-stage-all": { on: "click", run: () => { changes().filter((p) => !STAGED.has(p)).forEach((p) => stage(p)); } },
+  "scm-unstage-all": { on: "click", run: () => { changes().filter((p) => STAGED.has(p)).forEach((p) => stage(p)); } },
+  "scm-sync": { on: "click", run: (e) => { void sync.run(e.on as "fetch" | "pull" | "push"); } },
 };
 /* A4 (docs/v2/UI-AUDIT.md item 9): as acções `gx-*` do trabalho git novo (features/scm/extras.ts) */
 bindActions({ ...ACTIONS, ...GIT_ACTIONS });
 
-/* ── publicação no window (via bridge): nomes que o resíduo (app.ts/v5/v6/bridge/
-   pair) e os consumidores VIEW.graph/XC.git/checkpoint resolvem como globais. RP.scm
-   (app.ts) delega em renderScmPane (lazy, no switch de pane). `commit` v2 (botão) e
-   `commitGit` v4 git-aware ficam distintos (GOTCHA-commit). ── */
-publish({
-  commitGit: commitGitPublished, commit: commitPublished, checkout: checkoutPublished, gfFinish: gfFinishPublished,
-  gitInit, stOf, changes, gfStart: gfStartPublished, openGraph, renderScmPane,
-});
+/* As funções já não vão ao window (U7p3, U7p16a, U7p16b): lê-se por import, ou pelo `services.scm` no acto. Ficam lá só o
+   estado (GIT, STAGED, COMMITS, BRANCH, AUTHOR, no topo). `commit` v2 (botão) e `commitGit` v4 git-aware ficam distintos
+   (GOTCHA-commit). */
 /* lidos por import desde a U7p3 do ADR-0004 (a ponte do scm, que avalia antes, usa o registo): o gitMerge exportado é o
-   publicado de antes (a porta desktop), o gitflow encadeia-o pela porta flow; o COMMIT_MSG e o GSEL são da ponte */
+   publicado de antes (a porta desktop), o gitflow encadeia-o pela porta flow; o COMMIT_MSG e o GSEL são da ponte.
+   U7p16a: mais o gitInit, o changes, o commitGit (a versão PUBLICADA, com a porta desktop) e o renderScmPane */
 export { gitMergePublished as gitMerge, authorOf, isFlow, gfPrompt, gfGuide, pickBranch, drawTimeline, graphLayout, stage, discard, LANE };
+export { commitGitPublished as commitGit, gitInit, changes, renderScmPane };
 export { commitMsg, setCommitMsg, graphSel, setGraphSel } from "./scm/infrastructure/legacy-bridge";
-services.scm = { gitMerge: gitMergePublished, discard, LANE };
+/* U7p16b: o resto da superfície. São as versões PUBLICADAS (o guarda do PairCode e a porta desktop), nunca as do motor */
+export { commitPublished as commit, checkoutPublished as checkout, gfStartPublished as gfStart, gfFinishPublished as gfFinish, stOf, openGraph };
+/* lido no acto: a ponte do scm (que avalia antes) encadeia por aqui o checkout e o merge do gitflow, e as acções do grafo
+   e do quadro e a ponte do Project também — é aqui que os testes trocam a API */
+services.scm = { gitMerge: gitMergePublished, discard, LANE, changes, checkout: checkoutPublished, gfFinish: gfFinishPublished, openGraph };
 
 /* registo da vista pela própria feature (ADR-0004, U4j2 — era um shim no app.ts) */
 RP.scm = renderScmPane;

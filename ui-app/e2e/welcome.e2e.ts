@@ -3,6 +3,7 @@
    folder from the Welcome opens the right workspace — and that «Clone Git Repository…» shows the exact
    command the backend built, runs only once approved, is audited, and opens the new folder. */
 import { test, expect, type Page } from "@playwright/test";
+import { runCommand } from "./palette";
 
 function fakeBackend(): void {
   const calls: Array<{ cmd: string; args: Record<string, unknown> }> = [];
@@ -47,7 +48,7 @@ test("the Welcome: a recent folder opens that workspace; walkthroughs keep progr
   await expect(page).toHaveTitle(/^beta — dxtutor IDE$/);
 
   // a walkthrough: its own tab, the first step, «Mark done» moves on
-  await page.evaluate(() => (window as unknown as { show: (id: string) => void }).show("welcome"));
+  await page.locator("#tabs .tab", { hasText: /Welcome|Bem-vindo/ }).click();
   await page.locator('.wel [data-action="welcome:openWalk"][data-on="quality"]').click();
   const walk = page.locator(".wel-walkpage");
   await expect(walk.locator(".wel-step.on")).toContainText("Run tests with the native tools");
@@ -86,7 +87,7 @@ test("«Show welcome page on startup» off: the app starts on an empty editor", 
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
   await expect(page.locator("#st-build")).toBeVisible();
   await expect(page.locator(".wel")).toHaveCount(0);
-  await page.evaluate(() => { const c = (window as unknown as { CMD: Array<[string, string, () => void]> }).CMD.find((x) => x[0] === "Help: Welcome"); c![2](); });
+  await runCommand(page, "Help: Welcome");
   await expect(page.locator(".wel")).toBeVisible();
   await expect(page.locator('.wel [data-action="welcome:toggleShow"]')).not.toBeChecked();
 });

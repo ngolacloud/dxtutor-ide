@@ -12,7 +12,7 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
   tal como gravadas; confiar aplica-as já às sessões abertas). O «permitir sempre» grava no `folder-permissions.json` do
   utilizador (ao lado do `trusted.json`, por pasta), NUNCA no repositório (`Rules::remember(folder_file, root, regra)`).
 - **A confiança é SHA-256** (`trust::fingerprint`, `sha256:…`); uma gravada com o FNV antigo pede confiança outra vez.
-- **Sem sandbox do sistema** (`Policy::sandboxed = false`: macOS, Windows, sem bubblewrap), um comando que lê fora do
+- **Sem sandbox do sistema** (`Policy::sandboxed = false`: Windows, Linux sem bubblewrap, macOS com o IDE já numa sandbox), um comando que lê fora do
   projecto (`Assessment::reads_outside`: caminho num argumento, no valor de uma opção, num `<`, num `cd`; `printenv`/`env`)
   pergunta em todos os modos, sem «permitir sempre».
 - **O git do IDE não corre comandos do `.git/config` de uma pasta recebida:** `tutor_eval::git::harden_process_env` no
@@ -116,10 +116,27 @@ o comando EXACTO e vai para o registo de auditoria.
 - **`app/approval.ts`** — o único diálogo para isso (`requestApproval(pedido)` → decisão; não corre nada).
   Título, comando, onde corre, motivo obrigatório e palavra a escrever opcionais. Uma feature declara na
   sua porta um `approve(pedido)` com a mesma forma (tipagem estrutural, sem importar `app/` na aplicação)
-  e a composição liga-o. Nada de `window.confirm` novo; o Ops já migrou, os outros migram nas suas fases.
+  e a composição liga-o.
+- **`app/ask.ts`** — as perguntas simples, sem comando nem motivo: `askConfirm(texto)` e `askText(texto, inicial)`, na
+  língua da interface, com o foco em «Cancelar» (Esc e clicar fora também recusam). São promessas: quem chama espera. O
+  `confirm`, o `prompt` e o `alert` do browser estão proibidos (ESLint). GOTCHA (provado na app em 2026-12-23): o
+  `tauri-plugin-dialog` troca o `window.confirm` por uma função assíncrona, e uma promessa num `if` vale sempre «sim»:
+  dezasseis perguntas (apagar uma issue, voltar a um checkpoint, confiar nos hooks) avançavam antes da resposta. O `prompt`
+  não existe no WebKit do macOS e dava logo `null`. Nem o `tsc` nem os testes o viam: a resposta simulada de um teste
+  também é uma promessa. Provam-no `tests/ask.test.ts` e, na app real, o passo `askWaits` do auto-teste.
 - **`audit_record`** (`board.rs`, cliente `platform/tauri/audit.ts`) — a mesma tabela do registo do
   Co-Dev, origem `ide` (`tool` = feature, `call` = acção, `path` = onde). Quem e quando decide-os o
   backend; os segredos mascaram-se no Rust. A aprovação que não se consegue auditar não corre.
+- **A actualização do próprio IDE** (`features/update`, `commands/update.rs`) pede a mesma aprovação (de que versão
+  para que versão, e que o IDE reinicia) e audita na pasta aberta (`feature: update`, `action: app.update`). É a
+  ÚNICA excepção à regra de cima: sem pasta aberta não há registo de projecto, e a aprovação basta — o que corre não
+  vem da página (endereço e chave pública fixos na build) e cada download verifica-se pela assinatura e pela versão
+  assinada (`requireSignedVersion`).
+- **O browser do agente** (`tutor_agent::browser`, H8) só chega a esta máquina: a regra é do próprio Chromium (proxy
+  morto para tudo menos o loopback, nenhum nome resolvido além de `localhost`, WebRTC só pelo proxy), por isso nem um
+  link ou um script da página sai. Perfil descartável (sem os cookies e logins da pessoa), transferências recusadas, um
+  `confirm`/`prompt` recusado, refs num mundo isolado que a página não vê. Testado com o browser real
+  (`the_real_browser_never_leaves_this_machine`).
 
 ## Protecção de dados (r23 F4a, `crates/tutor-protect`, `ui-app/src/features/protect/`)
 

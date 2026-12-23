@@ -32,14 +32,22 @@ use crate::debug::{self, DapSessions, DebugSessions};
 /// true only when a real DAP adapter is installed; otherwise the note points at the
 /// instrumentation tracer (Visualize) as the fallback. Detection only, starts nothing.
 #[tauri::command]
-pub async fn debug_capabilities() -> debug::DebugCapability {
-    debug::capabilities()
+pub async fn debug_capabilities(root: Option<String>) -> Result<debug::DebugCapability, String> {
+    blocking(move || {
+        Ok(debug::capabilities(
+            root.as_deref().map(std::path::Path::new),
+        ))
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn debug_available() -> bool {
-    tauri::async_runtime::spawn_blocking(|| {
-        debug::available() || tutor_eval::dapc::find_adapter().is_some()
+pub async fn debug_available(root: Option<String>) -> bool {
+    tauri::async_runtime::spawn_blocking(move || {
+        debug::available()
+            || tutor_eval::dapc::find_adapter().is_some()
+            || tutor_eval::dbglang::dlv().is_some()
+            || tutor_eval::dbglang::any_debugpy(root.as_deref().map(std::path::Path::new))
     })
     .await
     .unwrap_or(false)
@@ -48,11 +56,9 @@ pub async fn debug_available() -> bool {
 /// Where the Go programs F5 builds go (the app's, never the project's).
 fn debug_bin_dir(app: &tauri::AppHandle, root: &str) -> Result<std::path::PathBuf, String> {
     use sha2::{Digest, Sha256};
-    use tauri::Manager;
     let d = Sha256::digest(root.as_bytes());
     let h: String = d[..6].iter().map(|b| format!("{b:02x}")).collect();
-    app.path()
-        .app_local_data_dir()
+    crate::local_data_dir(app)
         .map(|p| p.join("debug-bin").join(h))
         .map_err(|e| format!("no data folder: {e}"))
 }
@@ -103,6 +109,8 @@ pub struct LaunchInfo {
     pub adapter: String,
     /// what the adapter can do (DAP; none for gdb) — r23 F2
     pub caps: Option<SessionCaps>,
+    /// `native`, `python` or `go` (ADR-0020 L5)
+    pub language: tutor_eval::dbglang::Language,
 }
 
 #[derive(Clone, Serialize)]
@@ -122,9 +130,14 @@ pub async fn debug_launch(
     cwd: Option<String>,
     engine: Option<String>,
     args: Option<Vec<String>>,
+    root: Option<String>,
 ) -> Result<LaunchInfo, String> {
     let args = args.unwrap_or_default();
-    if engine.as_deref() != Some("gdb") && tutor_eval::dapc::find_adapter().is_some() {
+    // Python and Go have their own debuggers, with or without lldb-dap (ADR-0020 L5)
+    let p = program.clone();
+    let own = blocking(move || Ok(tutor_eval::dbglang::language_of(&p))).await?
+        != tutor_eval::dbglang::Language::Native;
+    if engine.as_deref() != Some("gdb") && (own || tutor_eval::dapc::find_adapter().is_some()) {
         let (sid, app2) = (id.clone(), app.clone());
         let on_output: tutor_eval::dapc::OnOutput = Arc::new(move |category: &str, text: &str| {
             let _ = app2.emit(
@@ -138,17 +151,25 @@ pub async fn debug_launch(
             );
         });
         let s = tauri::async_runtime::spawn_blocking(move || {
-            DapSession::launch(&program, &args, cwd.as_deref(), Some(on_output))
+            DapSession::launch_any(
+                &program,
+                &args,
+                cwd.as_deref(),
+                root.as_deref(),
+                Some(on_output),
+            )
         })
         .await
         .map_err(|e| format!("debug task failed: {e}"))??;
         let adapter = s.adapter.clone();
         let caps = Some(s.caps());
+        let language = s.language();
         dap.insert(id, s)?;
         return Ok(LaunchInfo {
             engine: "dap".into(),
             adapter,
             caps,
+            language,
         });
     }
     debug::driver::launch(&sessions, id, program, args, cwd)?;
@@ -156,7 +177,20 @@ pub async fn debug_launch(
         engine: "gdb".into(),
         adapter: "gdb".into(),
         caps: None,
+        language: Default::default(),
     })
+}
+
+/// What the debugged program uses now — CPU, memory, disk, energy, GPU and NPU, as the kernel counts them
+/// (`tutor_eval::procusage`); two readings give what a step cost. `None`: not a process of this machine (a container, a
+/// pod, a recording) or the adapter has not said which one it is.
+#[tauri::command]
+pub async fn debug_usage(
+    dap: tauri::State<'_, DapSessions>,
+    id: String,
+) -> Result<Option<tutor_eval::procusage::Usage>, String> {
+    let s = need_dap(&dap, &id)?;
+    blocking(move || s.local_pid().map(tutor_eval::procusage::read).transpose()).await
 }
 
 fn dap_of(dap: &DapSessions, id: &str) -> Option<Arc<DapSession>> {
@@ -317,16 +351,7 @@ pub async fn debug_stop_on_panic(
     on: bool,
 ) -> Result<bool, String> {
     let s = need_dap(&dap, &id)?;
-    blocking(move || {
-        // lldb resolves `rust_panic`; gdb (a replay, r23 F2b) only `__rustc::rust_panic`, the
-        // symbol's full name in current Rust. Both name the same place: the program stops once.
-        Ok(s.set_function_breakpoints(&if on {
-            vec!["rust_panic".to_string(), "__rustc::rust_panic".to_string()]
-        } else {
-            vec![]
-        })? > 0)
-    })
-    .await
+    blocking(move || s.stop_on_failure(on)).await
 }
 
 #[tauri::command]
@@ -362,6 +387,19 @@ pub async fn debug_evaluate(
     let s = need_dap(&dap, &id)?;
     let ctx = context.unwrap_or_else(|| "watch".into());
     blocking(move || s.evaluate_in(&expression, frame, &ctx)).await
+}
+
+/// Changes a variable of the stopped program (ADR-0020 L4): `name` in the scope or variable `reference`; its value after.
+#[tauri::command]
+pub async fn debug_set_variable(
+    dap: tauri::State<'_, DapSessions>,
+    id: String,
+    reference: i64,
+    name: String,
+    value: String,
+) -> Result<String, String> {
+    let s = need_dap(&dap, &id)?;
+    blocking(move || s.set_variable(reference, &name, &value)).await
 }
 
 /// Run to the cursor (r23 F2): a temporary breakpoint on `line` of `file`, continue, and the
@@ -489,6 +527,7 @@ pub async fn debug_replay(
         engine: "dap".into(),
         adapter,
         caps,
+        language: Default::default(),
     })
 }
 
@@ -560,11 +599,14 @@ pub async fn debug_writes(
 /// «Debug this test» (r23 F2): builds the project's test binaries and lists their tests.
 #[tauri::command]
 pub async fn debug_test_targets(
+    app: tauri::AppHandle,
     root: String,
 ) -> Result<Vec<tutor_eval::testbins::TestBinary>, String> {
+    let bin = debug_bin_dir(&app, root.trim())?;
     blocking(move || {
         tutor_eval::testbins::test_targets(
             std::path::Path::new(root.trim()),
+            &bin,
             &crate::shellenv::command,
         )
     })
@@ -684,5 +726,6 @@ pub async fn debug_attach(
         engine: "dap".into(),
         adapter: label,
         caps,
+        language: Default::default(),
     })
 }

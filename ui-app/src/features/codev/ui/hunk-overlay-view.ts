@@ -9,13 +9,16 @@
 
 import { esc } from "../../../core";
 import type { HunkReview } from "../application/hunk-review";
-import { activeHunk, blockedReview, type HunkState, type OverlayState, type VView } from "../domain/hunk-overlay";
+import { activeHunk, blockedReview, undecided, type HunkState, type OverlayState, type VView } from "../domain/hunk-overlay";
 import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import { CODEV_STREAM_MESSAGES } from "./stream-messages";
+import { HUNK_BAR_MESSAGES, HUNK_STATE_MESSAGES } from "./hunk-bar-messages";
 
 const tc = translator(CODEV_CHAT_MESSAGES);
 const ts = translator(CODEV_STREAM_MESSAGES);
+const tb = translator(HUNK_BAR_MESSAGES);
+const th = translator(HUNK_STATE_MESSAGES);
 
 const LINE_PX = 22;
 
@@ -24,32 +27,48 @@ function bar(h: HunkState, typing: boolean, paused: boolean, s?: OverlayState): 
     `<button class="hk-btn${pri ? " pri" : ""}" data-action="${action}" data-on="${esc(h.id)}"><span>${label}</span></button>`;
   if (typing) {
     return (
-      `<span class="hk-tag">Co-Dev</span><span class="hk-state">${paused ? "em pausa" : "a escrever…"}</span>` +
-      btn("hunk-pause", paused ? "Continuar" : "Pausar") +
-      btn("hunk-faster", "Mais rápido") +
-      btn("hunk-stop", "Parar")
+      `<span class="hk-tag">Co-Dev</span><span class="hk-state">${th(paused ? "paused" : "writing")}</span>` +
+      btn("hunk-pause", th(paused ? "resume" : "pause")) +
+      btn("hunk-faster", th("faster")) +
+      btn("hunk-stop", th("stop"))
     );
   }
   if (h.status === "review") {
+    /* the change goes to the agent only once all its blocks are decided: say how many are left, and take the
+       person to them (or decide them all at once) */
+    const left = s ? undecided(s, h.id) : [];
     if (h.choice) {
-      return `<span class="hk-tag">Co-Dev</span><span class="hk-state">${tc("hunkWaiting", { state: tc(h.choice === "accept" ? "hunkAccepted" : "hunkRejected") })}</span>`;
+      const state = tc(h.choice === "accept" ? "hunkAccepted" : "hunkRejected");
+      if (!left.length) return `<span class="hk-tag">Co-Dev</span><span class="hk-state">${tc("hunkWaiting", { state })}</span>`;
+      return (
+        `<span class="hk-tag">Co-Dev</span><span class="hk-state">${esc(tb(left.length === 1 ? "leftOne" : "leftMany", { state, n: left.length }))}</span>` +
+        btn("hunk-next", tb("next"), true) +
+        // a block left may be impossible to show (its lines changed under it): the change must still be decidable here
+        btn("hunk-accept-rest", esc(tb("acceptRest", { n: left.length }))) +
+        btn("hunk-reject-rest", esc(tb("rejectRest")))
+      );
     }
+    const all =
+      left.length > 1
+        ? `<button class="hk-btn" data-action="hunk-accept-all" data-on="${esc(h.call)}"><span>${esc(tb("acceptAll", { n: left.length }))}</span></button>` +
+          `<button class="hk-btn" data-action="hunk-reject-all" data-on="${esc(h.call)}"><span>${esc(tb("rejectAll"))}</span></button>`
+        : "";
     // RF-A03/A04: breaks the architect's rules — red, «accept» off until the architect's override
     const blocked = s ? blockedReview(s, h.id) : null;
     if (blocked) {
       const why = esc((blocked.violations ?? []).map((v) => v.message).join("; "));
       return (
         `<span class="hk-tag hk-tag-bad" title="${why}">${ts("violatesRules")}</span>` +
-        `<button class="hk-btn" disabled title="${esc(ts("acceptNeedsOverride"))}"><span>Aceitar</span></button>` +
-        btn("hunk-reject", "Rejeitar") + btn("hunk-override", ts("overrideAdr")) + btn("hunk-explain", "Explicar")
+        `<button class="hk-btn" disabled title="${esc(ts("acceptNeedsOverride"))}"><span>${th("accept")}</span></button>` +
+        btn("hunk-reject", th("reject")) + btn("hunk-override", ts("overrideAdr")) + btn("hunk-explain", th("explain"))
       );
     }
     // W3: why the block, in the model's words (the human decides knowing what AND why)
     const why = s?.reviews.find((r) => r.hunks.includes(h.id))?.why;
     const whyTag = why ? `<span class="hk-why notr" title="${esc(why)}">${esc(why)}</span>` : "";
-    return `<span class="hk-tag">Co-Dev</span>` + whyTag + btn("hunk-accept", "Aceitar", true) + btn("hunk-reject", "Rejeitar") + btn("hunk-explain", "Explicar");
+    return `<span class="hk-tag">Co-Dev</span>` + whyTag + btn("hunk-accept", th("accept"), true) + btn("hunk-reject", th("reject")) + all + btn("hunk-explain", th("explain"));
   }
-  return `<span class="hk-tag">Co-Dev</span><span class="hk-state">a aguardar decisão…</span>` + btn("hunk-explain", "Explicar");
+  return `<span class="hk-tag">Co-Dev</span><span class="hk-state">${th("waiting")}</span>` + btn("hunk-explain", th("explain"));
 }
 
 /** The overlay's `decorate`, the scroll and key handling, bound to one HunkReview. */
@@ -110,7 +129,7 @@ export function makeHunkOverlayView(review: HunkReview, translate: (el: HTMLElem
       el.id = "hk-back";
       el.className = "hk-back";
       el.dataset.action = "hunk-back";
-      el.innerHTML = "<span>Voltar ao Co-Dev</span>";
+      el.innerHTML = `<span>${th("back")}</span>`;
       document.body.appendChild(el);
       translate(el);
     } else if (!want && el) el.remove();

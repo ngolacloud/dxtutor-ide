@@ -8,6 +8,7 @@
    long code block in the reply is not drawn); Accept writes the file, Reject leaves it.
    Texts are matched in both languages: the browser runs the i18n layer (en by default). */
 import { test, expect, type Page } from "@playwright/test";
+import { waitForFile } from "./open-file";
 
 const LIB = "fn count(chars: Vec<char>) -> usize {\n    let mut n = 0;\n    for c in chars {\n        n += 1;\n    }\n    n\n}\n";
 
@@ -78,6 +79,8 @@ function fakeBackend(lib: string): void {
         return null;
       case "keys_status":
         return {};
+      case "list_symbols":
+        return [{ name: "count", kind: "function", file: "src/lib.rs", line: 1, col: 4 }];
       default:
         return null;
     }
@@ -100,7 +103,7 @@ async function boot(page: Page): Promise<void> {
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
   // the desktop boot opened the fake folder
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("src/lib.rs")));
+  await waitForFile(page, "src/lib.rs");
 }
 
 async function askCodev(page: Page, text: string): Promise<void> {
@@ -124,7 +127,7 @@ test("a hunk streams into the editor and Accept writes it", async ({ page }) => 
   await expect(accept).toBeVisible();
   // the bar over the editor follows the app's language too
   await expect(accept).toHaveText(/^(Aceitar|Accept)$/);
-  expect(await page.evaluate(() => (window as unknown as { LOCALE?: string }).LOCALE === "en")).toBe(
+  expect(await page.evaluate(() => document.documentElement.lang === "en")).toBe(
     (await accept.textContent()) === "Accept",
   );
   await expect(page.locator(".hk-gate")).toContainText(/1 (alteração\(ões\) no editor|change\(s\) in the editor)/);
@@ -203,3 +206,19 @@ test("RF-E07: Ctrl+Z right after the accepted block puts back exactly the text f
   await expect.poll(() => page.evaluate(() => (window as unknown as { __fake: { files: Record<string, string> } }).__fake.files["src/lib.rs"])).toBe(LIB);
 });
 
+test("ADR-0018 G1: @symbol puts the code of a function in the message to the agent", async ({ page }) => {
+  await boot(page);
+  const input = page.locator("#ag-input");
+  await input.click();
+  await input.pressSequentially("explica @s");
+  await expect(page.locator('#cc-pop [data-action="cc-at"]').first()).toHaveAttribute("data-on", "symbol");
+  await input.press("Enter");
+  await page.locator("#pal-list .pi", { hasText: "count" }).click();
+  await expect(page.locator("#cc-attl .cc-att")).toHaveCount(1);
+  await expect(input).toHaveValue("explica ");
+  await input.press("Enter");
+  const sent = async (): Promise<string> =>
+    page.evaluate(() => JSON.stringify((window as unknown as { __fake: { calls: Array<{ cmd: string; args: unknown }> } }).__fake.calls.find((c) => c.cmd === "codev_agent_send")?.args ?? ""));
+  await expect.poll(sent).toContain("let mut n = 0;");
+  expect(await sent()).toContain('tipo=\\"symbol\\"');
+});

@@ -251,6 +251,13 @@ impl LanguagePlugin {
     }
 }
 
+/// Where a registered language's tools may be besides the `PATH` (its `host_path_hints` that exist).
+pub(crate) fn hint_dirs_of(language: &str) -> Vec<PathBuf> {
+    find_plugin(language)
+        .map(|p| p.hint_dirs())
+        .unwrap_or_default()
+}
+
 /// Expand one `host_path_hints` entry (see [`LanguagePlugin::hint_dirs`]).
 fn expand_hint(hint: &str) -> Option<PathBuf> {
     let path = match hint.strip_prefix("~/") {
@@ -819,9 +826,11 @@ timeout_secs = 60
 "##;
 
 /// The built-in **TypeScript** descriptor (the official TypeScript course). Runs on Node.js ≥ 22.18
-/// with its built-in type stripping (`--experimental-transform-types` also covers `enum` and
-/// `namespace`), so grading needs no `tsc`. The student file and the tests are concatenated into
-/// one ES module, after a tiny harness: hidden tests are written as
+/// with its built-in type stripping, so grading needs no `tsc`. `--experimental-transform-types` also
+/// covers `enum` and `namespace`; Node.js 26 no longer has it (`bad option`), so each command asks the
+/// `node` it runs with, and there only the types that can be erased work (Node.js says so for an
+/// `enum`). The student file and the tests are concatenated into one ES module, after a tiny harness:
+/// hidden tests are written as
 ///
 /// ```ts
 /// dxt.test("adds small numbers", () => { dxt.equal(add(2, 3), 5); dxt.check(add(-1, 1) === 0); });
@@ -917,9 +926,9 @@ const dxt = (() => {
 // ── end of harness ─────────────────────────────────────────────────────────────────────
 '''
 
-run_cmd  = "printf '{\"type\":\"module\"}' > package.json && node --experimental-transform-types --no-warnings {file}"
-test_cmd = "printf '{\"type\":\"module\"}' > package.json && cat {file} {test_file} > run.ts && node --experimental-transform-types --no-warnings run.ts"
-project_test_cmd = '''[ -f package.json ] || printf '{"type":"module"}' > package.json; set -- $(find . -name node_modules -prune -o -type f -name '*.test.ts' -print | sort); if [ $# -eq 0 ]; then echo 'no hidden *.test.ts files'; exit 1; fi; node --experimental-transform-types --no-warnings --test --test-reporter=spec "$@"'''
+run_cmd  = "T=--experimental-transform-types; node $T -e 0 2>/dev/null || T=; printf '{\"type\":\"module\"}' > package.json && node $T --no-warnings {file}"
+test_cmd = "T=--experimental-transform-types; node $T -e 0 2>/dev/null || T=; printf '{\"type\":\"module\"}' > package.json && cat {file} {test_file} > run.ts && node $T --no-warnings run.ts"
+project_test_cmd = '''[ -f package.json ] || printf '{"type":"module"}' > package.json; set -- $(find . -name node_modules -prune -o -type f -name '*.test.ts' -print | sort); if [ $# -eq 0 ]; then echo 'no hidden *.test.ts files'; exit 1; fi; T=--experimental-transform-types; node $T -e 0 2>/dev/null || T=; node $T --no-warnings --test --test-reporter=spec "$@"'''
 version_cmd = "node --version"
 diag_cmd = '''if command -v tsc >/dev/null 2>&1; then tsc --noEmit --pretty false --strict --target es2022 --module nodenext --allowImportingTsExtensions --skipLibCheck {file} | grep -v -e TS2307 -e TS2580 -e TS2591 | sed -E 's/^([^(]+)\(([0-9]+),([0-9]+)\): error (TS[0-9]+): (.*)$/\1:\2:\3: error: \5 (\4)/'; fi'''
 
@@ -1701,16 +1710,36 @@ fn bin_on_path(bin: &str) -> bool {
     find_on_path(bin).is_some()
 }
 
-/// Where `bin` resolves on the caller's `PATH` (or itself, if absolute and present).
+/// Where `bin` resolves on the caller's `PATH` (or itself, if absolute and present). macOS's stand-in for
+/// a missing JDK does not count ([`missing_jdk`]).
 pub(crate) fn find_on_path(bin: &str) -> Option<PathBuf> {
     let p = Path::new(bin);
     if p.is_absolute() {
-        return p.is_file().then(|| p.to_path_buf());
+        return (p.is_file() && !missing_jdk(p)).then(|| p.to_path_buf());
     }
     let paths = std::env::var_os("PATH")?;
     std::env::split_paths(&paths)
         .map(|dir| dir.join(bin))
-        .find(|f| f.is_file())
+        .find(|f| f.is_file() && !missing_jdk(f))
+}
+
+/// macOS always has `/usr/bin/java` and `/usr/bin/javac`: they start the installed JDK, or say «Unable to
+/// locate a Java Runtime» when there is none. `/usr/libexec/java_home` finds the same JDKs, and fails then.
+#[cfg(target_os = "macos")]
+fn missing_jdk(bin: &Path) -> bool {
+    use std::process::{Command, Stdio};
+    (bin == Path::new("/usr/bin/java") || bin == Path::new("/usr/bin/javac"))
+        && !Command::new("/usr/libexec/java_home")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn missing_jdk(_bin: &Path) -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -2117,7 +2146,28 @@ mod tests {
         let mut phase = c_add_phase();
         phase.language = "typescript".into();
         phase.tests = "dxt.test(\"adds\", async () => {\n  dxt.equal(add(2, 3), 5);\n  dxt.equal(new Map([[\"k\", [1]]]), new Map([[\"k\", [1]]]));\n});\n".into();
-        let good = "enum Op { Plus }\nexport function add(a: number, b: number): number {\n  return Op.Plus === 0 ? a + b : 0;\n}\n";
+        let with_enum = "enum Op { Plus }\nexport function add(a: number, b: number): number {\n  return Op.Plus === 0 ? a + b : 0;\n}\n";
+        // Node.js 26 took the transform away: an `enum` is refused there, and says so; the rest is graded
+        let dir = tempfile::tempdir().unwrap();
+        let has = runner
+            .run_host(
+                dir.path(),
+                "node -p 'process.allowedNodeEnvironmentFlags.has(\"--experimental-transform-types\")'",
+                &None,
+            )
+            .unwrap();
+        assert!(has.ok, "{has:?}");
+        let good = if has.stdout.trim() == "true" {
+            with_enum
+        } else {
+            let refused = runner.check_correctness(&phase, with_enum).unwrap();
+            assert!(
+                !refused.passed && refused.raw.contains("enum is not supported"),
+                "{}",
+                refused.raw
+            );
+            "export function add(a: number, b: number): number {\n  return a + b;\n}\n"
+        };
         let ok = runner.check_correctness(&phase, good).unwrap();
         assert!(
             ok.passed && ok.raw.contains("1 tests, 0 failures"),
@@ -2337,6 +2387,19 @@ mod tests {
         assert!(ok.passed, "{}", ok.raw);
         let d = runner.diagnostics("SELECT 1;\nSELEC 2;\n").unwrap();
         assert_eq!(d.first().map(|d| d.line), Some(2), "{d:?}");
+    }
+
+    /// `/usr/bin/java` is on every Mac: it counts as a JDK exactly when it can start one.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_macos_java_stub_is_not_a_jdk() {
+        for bin in ["/usr/bin/java", "/usr/bin/javac"] {
+            let runs = std::process::Command::new(bin)
+                .arg("-version")
+                .output()
+                .is_ok_and(|o| o.status.success());
+            assert_eq!(find_on_path(bin).is_some(), runs, "{bin}");
+        }
     }
 
     /// Real end-to-end on the host's JDK (skipped where `java` is missing): imports from both files

@@ -6,7 +6,7 @@ import { makeDocSession, type DocState } from "../src/features/codereview/applic
 import { DOC_COPY } from "../src/features/codereview/application/messages";
 import { DOC_MESSAGES } from "../src/features/codereview/ui/doc-messages";
 import { docTargets, markdownHtml } from "../src/features/codereview/ui/doc-view";
-import { bootApp } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* O Explain e o Code review respondem num painel de documento ao lado do código (não no chat):
  * o domínio (markdown, código melhorado, pedidos), o caso de uso (`doc-session`, com portas
@@ -355,12 +355,12 @@ describe("o painel ao lado do código (harness)", () => {
   beforeEach(async () => {
     w = await bootApp();
     CRM = await import("../src/features/codereview");
-    w.FS[P] = { content: RS, orig: RS };
-    w.openPath(P);
+    store().workspaceStore.files[P] = { content: RS, orig: RS };
+    tabs().openPath(P);
   });
   afterEach(() => {
     CRM.closePanel();
-    w.SAMPLE = null;
+    store().agentStore.sampler = null;
     vi.restoreAllMocks();
   });
 
@@ -378,9 +378,9 @@ describe("o painel ao lado do código (harness)", () => {
   });
 
   it("uma sugestão com linhas: números reais, o rótulo leva ao sítio e «Rever no código» vai ao editor", async () => {
-    w.PROV.claude.on = true;
+    (await import("../src/app/store")).agentStore.providers.claude.on = true;
     let end!: (t: string) => void;
-    w.SAMPLE = () => new Promise((res) => { end = (t: string) => res({ text: t }); });
+    store().agentStore.sampler = () => new Promise((res) => { end = (t: string) => res({ text: t }); });
     CRM.explainCmd();
     await new Promise((r) => setTimeout(r, 20));
     end("## Suggestions\n\nUnwrap at L2 can panic:\n\n```rust L2-L3\n    parse().unwrap_or_default()\n```");
@@ -393,7 +393,7 @@ describe("o painel ao lado do código (harness)", () => {
 
     const svc = (await import("../src/app/services")).services;
     const propose = vi.spyOn(svc.proposals!, "proposeInEditor").mockResolvedValue({ applied: 1, rejected: 0, stale: 0, total: 1, before: RS, after: RS });
-    const open = vi.spyOn(w, "openPath").mockImplementation(() => {});
+    const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     side.querySelector<HTMLElement>('[data-action="cr:block-review"]')!.click();
     await new Promise((r) => setTimeout(r, 20));
     expect(open).toHaveBeenCalledWith(P, 2);
@@ -402,9 +402,9 @@ describe("o painel ao lado do código (harness)", () => {
   });
 
   it("Explain com modelo: o texto chega ao painel como documento com realce e linhas clicáveis", async () => {
-    w.PROV.claude.on = true;
+    (await import("../src/app/store")).agentStore.providers.claude.on = true;
     let push!: (t: string) => void, end!: (t: string) => void;
-    w.SAMPLE = (_q: string, o: { onText: (e: { text: string }) => void }) => new Promise((res) => { push = (t) => o.onText({ text: t }); end = (t) => res({ text: t }); });
+    store().agentStore.sampler = (_q: string, o: { onText: (e: { text: string }) => void }) => new Promise((res) => { push = (t) => o.onText({ text: t }); end = (t) => res({ text: t }); });
     CRM.explainCmd();
     await new Promise((r) => setTimeout(r, 20));
     expect(document.querySelector("#cr-side .cr-st")!.textContent).toMatch(/Writing/);
@@ -415,7 +415,7 @@ describe("o painel ao lado do código (harness)", () => {
     const side = document.querySelector("#cr-side")!;
     expect(side.querySelector(".cr-md h3")!.textContent).toBe("Summary");
     expect(side.querySelector(".cr-code .kw")!.textContent).toBe("fn");
-    const open = vi.spyOn(w, "openPath").mockImplementation(() => {});
+    const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     side.querySelector<HTMLElement>(".cr-ln")!.click();
     expect(open).toHaveBeenCalledWith(P, 2);
     side.querySelector<HTMLElement>('[data-action="cr:view"][data-on="markdown"]')!.click();
@@ -446,9 +446,9 @@ describe("o painel ao lado do código (harness)", () => {
   });
 
   it("revisão com IA: o código melhorado com diferenças e Apply; Close fecha o painel", async () => {
-    w.PROV.claude.on = true;
+    (await import("../src/app/store")).agentStore.providers.claude.on = true;
     const reply = "## Verdict\n80\n\n```rust improved\nfn load() -> Result<V, E> {\n    let v = parse()?;\n    Ok(v)\n}\n```";
-    w.SAMPLE = async () => ({ text: reply });
+    store().agentStore.sampler = async () => ({ text: reply });
     CRM.reviewCmd();
     await new Promise((r) => setTimeout(r, 20));
     document.querySelector<HTMLElement>('#cr-side [data-action="cr:tab"][data-on="ai"]')!.click();
@@ -462,9 +462,9 @@ describe("o painel ao lado do código (harness)", () => {
     expect(side.querySelectorAll(".cr-diff .cr-cl.add").length).toBeGreaterThan(0);
     side.querySelector<HTMLElement>('[data-action="cr:accept"]')!.click();
     await new Promise((r) => setTimeout(r, 20));
-    expect(w.FS[P].content).toContain("parse()?");
+    expect(store().workspaceStore.files[P].content).toContain("parse()?");
     side.querySelector<HTMLElement>('[data-action="cr:revert"]')!.click();
-    expect(w.FS[P].content).toBe(RS);
+    expect(store().workspaceStore.files[P].content).toBe(RS);
     side.querySelector<HTMLElement>('[data-action="cr:close"]')!.click();
     expect(document.querySelector("#cr-side")).toBe(null);
     expect(document.querySelector(".ebody.cr-split")).toBe(null);

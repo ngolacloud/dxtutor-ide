@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { newRun, feed, finish, liveCommand, liveCounts, progress, findTestDef, testFnName } from "../src/features/testing/domain/live";
 import { makeLiveRunner } from "../src/features/testing/application/live-runner";
 import { renderLive } from "../src/features/testing/ui/live-view";
 import { LIVE_MESSAGES } from "../src/features/testing/ui/live-messages";
-import { bootApp } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* O separador «Tests» do painel: a saída da suite lida linha a linha (cargo, go -v, pytest -v,
  * unittest -v, vitest, jest), o runner com um processo falso, e a vista. */
@@ -124,19 +124,20 @@ describe("caso de uso — o runner ao vivo", () => {
 });
 
 describe("vista", () => {
+  beforeAll(async () => { await bootApp(); }); // o `svg()` dos ícones é do arranque
   it("a correr: spinner, o que está a acontecer, contadores e Parar; acabada: o resumo e Correr de novo", () => {
     const r = newRun("cargo test", "Code review", 0);
     ["   Compiling lexer v0.1.0", "running 2 tests", "test a ... ok"].forEach((l) => feed(r, l));
     const h = document.createElement("div");
-    h.innerHTML = renderLive(r, { filter: "all", log: false }, t, 3000);
+    h.innerHTML = renderLive(r, { filter: "all", log: false, closed: new Set<number>() }, t, 3000);
     expect(h.querySelector(".tl-spin")).not.toBe(null);
-    expect(h.querySelector(".tl-now")!.textContent).toBe("a");
+    expect(h.querySelector(".tl-now .tl-now-name")!.textContent).toBe("a");
     expect(h.querySelector(".tl-counts")!.textContent).toContain("1/2");
     expect(h.querySelector('[data-action="live:stop"]')).not.toBe(null);
     expect(h.querySelector(".tl-time")!.textContent).toBe("00:03");
     feed(r, "test b ... FAILED");
     finish(r, 101, 4000);
-    h.innerHTML = renderLive(r, { filter: "failed", log: false }, t, 4000);
+    h.innerHTML = renderLive(r, { filter: "failed", log: false, closed: new Set<number>() }, t, 4000);
     expect(h.querySelectorAll(".tl-row").length).toBe(1);
     expect(h.querySelector(".tl-sum")!.textContent).toContain("2 tests · 1 passed · 1 failed");
     expect(h.querySelector('[data-action="live:rerun"]')).not.toBe(null);
@@ -153,7 +154,7 @@ describe("o separador «Tests» no harness (desktop falso)", () => {
     const T = await import("../src/features/testing/index");
     let push!: (l: string) => void, end!: (c: number) => void;
     w.DXR = { root: "/p", projectCmd: () => ({ cmd: "cargo test" }), streamCmd: (_l: string, o: { line: (l: string) => void; onId: (id: string) => void }) => { push = o.line; o.onId("x"); return new Promise((r) => { end = r; }); }, killCmd: async () => true };
-    w.FS[w.ROOT + "src/lib.rs"] = { content: "#[test]\nfn lex_ab() {}\n", orig: "" };
+    store().workspaceStore.files[store().workspaceStore.root + "src/lib.rs"] = { content: "#[test]\nfn lex_ab() {}\n", orig: "" };
     const done = T.runLive({ source: "Tests" });
     await new Promise((r) => setTimeout(r, 20));
     expect(document.querySelector('.ptab[data-pt="tests"]')).not.toBe(null);
@@ -165,8 +166,8 @@ describe("o separador «Tests» no harness (desktop falso)", () => {
     const row = document.querySelector<HTMLElement>("#pc-tests .tl-row.pass")!;
     expect(row.textContent).toContain("tests::lex_ab");
     const opened: unknown[] = [];
-    w.openPath = (...a: unknown[]) => opened.push(a);
+    tabs().openPath = (...a: unknown[]) => opened.push(a);
     row.click();
-    expect(opened).toEqual([[w.ROOT + "src/lib.rs", 2]]);
+    expect(opened).toEqual([[store().workspaceStore.root + "src/lib.rs", 2]]);
   });
 });

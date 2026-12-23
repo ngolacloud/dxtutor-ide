@@ -9,18 +9,16 @@
    dono do estado (ENVS/ENVX/K8S/STACK/DEVC/OBS window-backed) e do DOM, e COMPÕE
    o motor com os adaptadores daqui.
 
-   Como os bridges do Co-Dev/scm/debug/board, os acessores lêem `window`/`G` NO ACTO
+   Como os bridges do Co-Dev/scm/debug/board, os acessores lêem o `window` NO ACTO
    da chamada, nunca no import: `infra.ts` e a sua subárvore avaliam ANTES de
    `app.ts`/`v5.ts`/`v6.ts` publicarem os seus globais (FS/SD/TECH/KIND/GIT, os
    helpers goPane/dlg/echo/…). Capturar um valor ansiosamente aqui congelaria em
    `undefined`. Funções e getters são seguros porque só correm depois do arranque
    (cliques, delegações, deploys).
 
-   `G` é a válvula de escape deliberada: a maioria dos globais do monólito é `let`/
-   `const`/`function` solta (não em `interface Window`), logo `window.x` não tipa.
-   Cada acessor exportado tem mesmo assim uma assinatura concreta e não-`any`. */
+   Do `window` só se lê o `DXR`, tipado pelo `app/dxr.ts`: nenhum `any` neste ficheiro (ADR-0011, C4). */
 
-import { toast, log, rerender, writeFile, svg, esc, show, dlg as coreDlg } from "../../../core";
+import { toast, log, rerender, writeFile, svg, esc, show, dlg as coreDlg, rel as relCore } from "../../../core";
 import type {
   Design, Files, Envs, EnvX, K8sState, Commit, TechSpec, KindSpec, DesignNode,
   Devc, StackItem, ComposeSvc, DlgCfg, OpenTabArg,
@@ -30,6 +28,11 @@ import { echo as echoImpl, echoCmd as echoCmdImpl, newInput as newInputImpl } fr
 import { note as noteImpl } from "../../notifications";
 import { services } from "../../../app/services";
 import { stackState, setStackState, composeServices as composeServicesImpl, drawStack as drawStackImpl } from "../../stack";
+import { GIT } from "../../../app/store/git";
+import { designStore } from "../../../app/store/design";
+import { LS } from "../../../app/store/storage";
+import { workspaceStore } from "../../../app/store/workspace";
+import { dxr } from "../../../app/dxr";
 
 export { toast, log, rerender, writeFile, svg, esc, show };
 export type {
@@ -37,10 +40,12 @@ export type {
   Devc, StackItem, ComposeSvc, DlgCfg, OpenTabArg,
 };
 
-const G = window as unknown as Record<string, any>;
 
 /* ───── estado window-backed (o resíduo é dono; aqui só os acessores) ───── */
-export const envs = (): Envs => G.ENVS;
+let ENVS_REF: Envs;
+/** O estado do runtime e do cluster: o `features/infra.ts` é o dono e dá a referência (saiu do window na U7p25). */
+export const setEnvsRef = (e: Envs): void => { ENVS_REF = e; };
+export const envs = (): Envs => ENVS_REF;
 /* o ENVX/K8S/DEVC/P_DC são deste módulo desde a U7p2 do ADR-0004 (eram window.*): o resíduo dá a referência do
    ENVX ao avaliar, e o desktop, o auto-teste e os testes lêem-nos e escrevem-nos por estes acessores */
 let ENVX_REF: EnvX;
@@ -59,9 +64,9 @@ export const pDc = (): string => P_DC as string;
 export const setPDc = (v: string): void => { P_DC = v; };
 
 /* ───── design do Studio + catálogo + FS + raiz (donos do monólito/studio) ───── */
-export const design = (): Design => G.SD;
-export const files = (): Files => G.FS;
-export const root = (): string => G.ROOT;
+export const design = (): Design => designStore.current as Design;
+export const files = (): Files => workspaceStore.files;
+export const root = (): string => workspaceStore.root;
 export const tech = (): Record<string, TechSpec> => services.studio!.TECH as Record<string, TechSpec>;
 export const kind = (): Record<string, KindSpec> => services.studio!.KIND as Record<string, KindSpec>;
 export const isApp = (n: DesignNode): boolean => services.studio!.isApp(n as never);
@@ -69,34 +74,34 @@ export const nodeSlug = (n: DesignNode): string => services.studio!.sl(n as neve
 export const composeServices = (): ComposeSvc[] | null => composeServicesImpl() as ComposeSvc[] | null;
 
 /* ───── git (promoções lêem as refs + o grafo de commits) ───── */
-export const gitRefs = (): Record<string, string> => G.GIT.refs;
-export const gitCommits = (): Record<string, Commit> => G.GIT.c;
+export const gitRefs = (): Record<string, string> => GIT.refs;
+export const gitCommits = (): Record<string, Commit> => GIT.c;
 
 /* ───── persistência (porta de infra: LS é inoperante em headless) ───── */
-export const lsGet = <T,>(k: string, d: T): T => G.LS.get(k, d);
-export const lsSet = (k: string, v: unknown): void => { G.LS.set(k, v); };
+export const lsGet = <T,>(k: string, d: T): T => LS.get(k, d);
+export const lsSet = (k: string, v: unknown): void => { LS.set(k, v); };
 
 /* ───── navegação / separadores / painel / diálogo ───── */
-export const goPane = (p: string): void => { G.goPane(p); };
-export const openPath = (p: string): void => { G.openPath(p); };
-export const openTab = (t: OpenTabArg): void => { G.openTab(t); };
+export const goPane = (p: string): void => { services.shell!.goPane(p); };
+export const openPath = (p: string): void => { services.tabs!.openPath(p); };
+export const openTab = (t: OpenTabArg): void => { services.tabs!.openTab(t); };
 export const dlg = (cfg: DlgCfg): void => { coreDlg(cfg); };  /* o diálogo é do core (era window.dlg do v6.ts; ADR-0004, U4g7) */
 
 /* ───── terminal (saída simulada no browser) ───── */
 export const echo = (html: string): void => { echoImpl(html); };
 export const echoCmd = (cmd: string): void => { echoCmdImpl(cmd); };
 export const newInput = (nofocus?: boolean): void => { newInputImpl(nofocus); };
-export const setPanelTab = (tab: string, nofocus?: boolean): void => { G.setPanelTab(tab, nofocus); };
+export const setPanelTab = (tab: string, nofocus?: boolean): void => { services.shell!.setPanelTab(tab, nofocus); };
 export const getVar = (k: string): string => services.shell!.getVar(k);
 
 /* ───── estado da vista + notificações ───── */
 export const drawStack = (): void => { drawStackImpl(); };
 export const note = (m: string): void => { noteImpl(m); };
-export const rel = (at: number): string => G.rel(at);
+export const rel = (at: number): string => relCore(at);
 
 
 /* ───── o painel do projecto aberto (I2) ───── */
 /** A pasta aberta no disco (null no browser ou sem pasta). */
-export const projectRoot = (): string | null => (G.DXR?.root as string | undefined) || null;
+export const projectRoot = (): string | null => dxr()?.root || null;
 /** Abre um ficheiro do projecto pelo caminho relativo à pasta. */
-export const openRel = (p: string): void => { if (p) G.openPath((G.ROOT ?? "") + p); };
+export const openRel = (p: string): void => { if (p) services.tabs!.openPath((workspaceStore.root ?? "") + p); };

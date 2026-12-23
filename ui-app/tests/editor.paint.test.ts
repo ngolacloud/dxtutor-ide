@@ -3,22 +3,24 @@
 // debugger stopped on, the inline values and the inline diagnostics — so they vanished at every key
 // until something else repainted. In the real editor of the harness.
 import { beforeEach, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 let w: any; // eslint-disable-line @typescript-eslint/no-explicit-any — the harness window
+let ED: NonNullable<typeof import("../src/app/services").services.editor>; // o editor da cadeia do bootApp (U7p14)
 let DM: typeof import("../src/features/debug");
 
 beforeEach(async () => {
   w = await bootApp();
+  ED = (await import("../src/app/services")).services.editor!;
   DM = await import("../src/features/debug");
-  w.LS.set("bps6", []); // the breakpoints are kept in LS, which outlives a test in this jsdom
+  store().LS.set("bps6", []); // the breakpoints are kept in LS, which outlives a test in this jsdom
 });
 
 it("a breakpoint stays in the margin while the human types", () => {
-  const p = w.ROOT + "crates/lexer/src/lib.rs";
-  w.openPath(p);
+  const p = store().workspaceStore.root + "crates/lexer/src/lib.rs";
+  tabs().openPath(p);
   DM.toggleBp(p, 2);
-  w.paintEd(p); // the published painter (the full one)
+  ED.paintEd(p); // the published painter (the full one)
   const gut = (): Element[] => [...document.getElementById("ed-gut")!.children];
   expect(gut()[1].classList.contains("bp")).toBe(true);
   const ta = document.getElementById("ed-ta") as HTMLTextAreaElement;

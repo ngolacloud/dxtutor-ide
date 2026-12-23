@@ -38,6 +38,44 @@ o mesmo nome substitui-as) e duas ferramentas do anfitrião (`src-tauri/src/back
   (`the_ide_commands_expand…`, `a_scope_file_that_does_not_exist_yet…`), `tests/codev.backlog.test.ts`,
   `tests/project.backlog.test.ts` e o caso do conjunto 11 em `tests/codev.agent-chat.test.ts`.
 
+## O quadro (`ui/view.ts`, 2026-12-22)
+
+- **A barra:** procura e filtros à esquerda (o que se vê), «Group by» num controlo segmentado à direita (como se vê) e o
+  «Sync commits» discreto. Cada grupo quebra inteiro. Sem issues não há barra nem contagem: só o passo seguinte, ao centro.
+- **O cartão marca só o que foge ao normal:** a prioridade média e os «0 dias» não aparecem; o tipo está no ícone, sem
+  risca lateral. Os textos novos nascem no `ui/board-messages.ts` (o `view-messages.ts` só tem os que vieram do motor).
+
+## O backlog, o planeamento e os relatórios (2026-12-23)
+
+- O nome da secção (`.pj-sec`) é o texto em destaque; os números ao lado ficam em cinzento. Só os botões que decidem são laranja.
+- «ready» aparece só numa issue em To Do: depois disso já não decide nada. As etiquetas são um fundo leve, sem moldura, e num
+  cartão estreito passam para a linha de baixo.
+- Os gráficos vão dois a dois; uma barra tem no máximo 32 unidades e, no Velocity, o feito é verde como na legenda (`legendRow`).
+
+## O painel da issue (`ui/issue-view.ts`, 2026-12-22)
+
+- **Ao lado do quadro, nunca por cima:** o `.pj` é um contentor CSS (`pj`). Até 1200 px com o painel aberto as colunas
+  empilham-se (o nome vem do `data-label`; uma coluna vazia continua a aceitar um cartão largado); até 600 px o painel
+  ocupa o separador e fechá-lo devolve o quadro.
+- **Do que importa para o que raramente se lê:** estado, título e passo seguinte; descrição; critérios; processo; e o
+  resto em secções recolhidas (`fold`), cada uma com um resumo de uma linha e uma frase de contexto. Um campo novo entra
+  numa secção, não solto no painel.
+- **Um critério aparece uma só vez**, com a resposta e a prova do Co-Dev juntas pelo TEXTO (`domain/criteria.ts`), nunca
+  pela posição; uma resposta a um critério que mudou fica à parte.
+- **As secções guardam o estado entre pinturas** (`data-sec` + `data-was`, em `makeProjectView`), por issue: uma secção
+  nova precisa de um `data-sec` único.
+- Testes: `tests/project.issue-panel.test.ts`, `tests/project.test.ts`, `e2e/project.e2e.ts` e `e2e/acceptance.e2e.ts`.
+
+## Os testes ao entrar em Testing (`src-tauri/src/issue_tests.rs`, 2026-12-22)
+
+- Um `move` da pessoa para `accept` chama o `project_test_issue` (`projectService.move`, depois de gravar o editor): as
+  verificações obrigatórias do Project ou o comando detectado correm onde o ramo da issue está aberto. Passou = fica;
+  falhou ou **não há testes** = `TestsRun` com `passed: false` (Em curso; à segunda, bloqueada); tempo esgotado ou ramo
+  não aberto = volta a Review com o motivo, porque nada se sabe dos testes. Uma excepção com motivo ao mover não salta os testes.
+- Quem a mover entretanto fica com o que escolheu, menos em Done: aí o resultado conta na mesma.
+- A porta de integração leva a issue a `accept` pelo store, com as suas próprias verificações: não passa por aqui.
+- Provas: `issue_tests::tests`, `tests/project.test.ts`, passo `projectTesting` do auto-teste.
+
 ## Os commits ligados às issues (ADR-0014, Q3 fases 2 e 3)
 
 - **Pelo ramo** (`project_link_head(root)`, `board.rs`): depois de cada commit do desktop (`scmDesktop.commit`: o pane,
@@ -52,6 +90,10 @@ o mesmo nome substitui-as) e duas ferramentas do anfitrião (`src-tauri/src/back
   depois dos change sets do Co-Dev, os ficheiros que os commits ligados mudaram de facto, relativos ao projecto e só
   os dele (no workspace H2); fora de um repositório, ou com um commit desconhecido, nada. Os testes por issue já vinham
   dos commits ligados (o Process).
+- **O componente do Studio** (P4a, Q3 fase 4): `issues.component` (migração 25, que copiou a linha «Componente do
+  Studio: …» das descrições antigas e as deixou como estavam). Preenche-o o `/backlog` (`DraftIssue.component`) ou o
+  campo «Component» do painel (`update_issue`); vai no bloco «Ligações da issue» do prompt. É um nome livre: o desenho
+  vive fora do Project (Q6).
 - Testes: `cargo test -p tutor-board` (ramo, ramo registado, assunto, sem Project), `cargo test -p dxtutor-ide --lib
   board:: issue_prompt` (repositórios reais), `cargo test -p tutor-eval gitwork::`, `tests/project.test.ts` e o passo
   `projectLinkHead` do auto-teste.
@@ -86,6 +128,30 @@ um motivo, gravado como `override` («excepção (código): motivo») na activid
   `test_first` do `project::tests`), `cargo test -p tutor-agent` (`issue_prompt`, `finish_v10`), os `codev_agent::tests`
   de início, `held` e passo vermelho, e `tests/project.methods.test.ts`.
 
+## A sprint na barra de estado, o Daily e a «Team & pairs» (ADR-0018 G5a, 2026-12-23)
+
+- `tutor_board::project::team` (só leitura, puro sobre o Project e o registo de actividade): `sprint_now` e `compute`. Os
+  comandos `project_sprint` e `project_team` usam o `read`, que **nunca cria um Project**: a barra de estado pergunta em
+  cada pasta aberta.
+- Uma issue é do responsável e do par que tem AGORA. O histórico de pares não existe na base: contam-se issues
+  partilhadas, e a vista di-lo. Sem responsável fica num grupo sem nome, nunca com quem moveu o cartão.
+- O período é da UI (`domain/team.ts::spanStart`, no fuso da pessoa): desde o último dia útil, ou 7 dias.
+- `#st-sprint` (`ui/sprint-status.ts`) só existe com uma sprint a decorrer. Relê-se com o Project, ao mudar de pasta e
+  quando a janela volta (os dias que faltam mudam de um dia para o outro).
+- Testes: `cargo test -p tutor-board project::team`, `tests/project.team.test.ts`, passo `projectTeam` do auto-teste.
+
+## O planning poker (ADR-0018 G5b, 2026-12-23)
+
+- **O segredo é a ordem das mensagens** (`application/poker.ts`): `voted` diz só «já votei»; o `value` sai quando os DOIS
+  votaram. Um `value` que chega antes do meu voto não se guarda. Votar outra vez é uma ronda nova (`id`), e uma mensagem de
+  outra ronda não conta.
+- O anfitrião tem o Project: só ele abre a votação e grava (`update_issue`, com as regras da capacidade). O convidado vota no
+  `#pj-poker`, um modal fora do separador, e só recebe o `topicOf` (título, descrição cortada, critérios).
+- As mensagens `poker` passam pelo `parsePeerMsg`, com limites de tamanho; a ponte é o `pairState` (`pokerOut`/`onPoker`/`changed`).
+- As issues parecidas (`domain/poker.ts::similar`) são uma referência, não uma regra. A dois só aparecem depois dos votos.
+- Testes: `tests/project.poker.test.ts`, `tests/pair.protocol.test.ts`, `e2e/project.e2e.ts`, passo `projectPoker` do auto-teste e o
+  passo `poker` do `scripts/pairtest.sh` (duas instâncias reais).
+
 ## Métricas honestas e insights do Project (Board A)
 
 Os relatórios da sprint já não reescrevem o passado. A migração 16 da base do Project grava o histórico: `sprint_scope`
@@ -104,3 +170,14 @@ um com gravidade, código, parâmetros e chaves, ou um `Withheld` com o que falt
 cada código em `ui/reports-messages.ts` (en + ptAO) e desenha-os em `ui/reports-view.ts`; uma chave abre a issue
 (`pj-open`). Testes: `cargo test -p tutor-board` (`insights::`, `tests::sprint_scope_…`, `the_burndown_…`,
 `velocity_…`, `a_sprint_started_before_…`, `schema::tests`) e `tests/project.reports.test.ts`.
+
+## O Project num ficheiro: `.dxtutor/board.json` (ADR-0014 P5)
+
+- `tutor_board::project::portable` lê as colunas das tabelas pelo esquema: uma coluna nova vai sozinha; uma TABELA nova tem
+  de entrar em `TABLES` (vai no ficheiro) ou em `LOCAL_TABLES` (fica nesta máquina), senão um teste falha. Uma coluna
+  com JSON entra no `JSON_COLUMNS`.
+- O ficheiro não é de confiança: o `parse` verifica-o inteiro antes de tocar em nada, e o que ele decide (verificações
+  obrigatórias, porta guiada, aprovações funcionais) aparece no diálogo. Um campo novo com esse peso entra no `ImportPreview`.
+- Importar SUBSTITUI o Project numa transacção e só na versão que a pessoa viu; o de agora fica em `board-backups/`, na
+  pasta de dados. O `board_file.rs` mascara os segredos à saída e nunca segue uma ligação para fora da pasta.
+- Testes: `portable_tests.rs`, `board_file::tests`, `tests/project.board-file.test.ts`, passo `projectBoardFile` do auto-teste.

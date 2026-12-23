@@ -4,7 +4,7 @@
    `app.ts` como `RP.account`.
 
    Diferente do `remote` (render puro): lê o mapa vivo de provedores `prov()` e o
-   rótulo de estado `provState(k)` (fachadas do core sobre `window.PROV`/
+   rótulo de estado `provState(k)` (fachadas do core sobre o `agentStore`/
    `window.provState`, cujos donos continuam no monólito). As acções
    `openSettings()`/`openManager()` são `onclick=` inline, resolvidas em `window`
    no clique — não são dependências de import.
@@ -25,6 +25,7 @@ import { translator } from "../app/i18n";
 import { ACCOUNT_MESSAGES } from "./account.messages";
 import { services } from "../app/services";
 import { ACCOUNT_DESKTOP_MESSAGES } from "./account.desktop-messages";
+import { applyDrawnStyles } from "../app/drawn-styles";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(ACCOUNT_MESSAGES);
 const txd = translator(ACCOUNT_DESKTOP_MESSAGES);
@@ -41,16 +42,17 @@ function renderAccountPane(): void {
   const PROV = prov(), id = dxr();
   const who = id
     ? `<div class="kv"><span class="ic">${svg("account")}</span><b class="notr">${esc(id.user || "?")}</b><span class="v notr">${esc(id.host || "")}</span></div>` +
-      `<div class="kv"><span class="ic">${svg("branch-sm")}</span>git<span class="v notr">${id.gitName ? esc(id.gitName) + (id.gitEmail ? " &lt;" + esc(id.gitEmail) + "&gt;" : "") : "sem user.name configurado"}</span></div>`
+      `<div class="kv"><span class="ic">${svg("branch-sm")}</span>git<span class="v notr">${id.gitName ? esc(id.gitName) + (id.gitEmail ? " &lt;" + esc(id.gitEmail) + "&gt;" : "") : txd("noGitName")}</span></div>`
     : `<div class="sec-empty">${txd('noSession')}</div>`;
   el.innerHTML =
-    hd("Conta") +
+    hd(txd("account")) +
     `<div class="sections">${who}<div class="scm-grp">${txt("providers")}</div>${Object.entries(PROV)
       .map(
         ([k, p]) =>
-          `<div class="kv"><span class="pdot${p.on ? "" : " off"}" style="background:${p.col}"></span>${p.name}<span class="v">${p.on ? provState(k) : "desligado"}</span></div>`,
+          `<div class="kv"><span class="pdot${p.on ? "" : " off"}" data-sty-bg="${p.col}"></span>${p.name}<span class="v">${p.on ? provState(k) : txd("off")}</span></div>`,
       )
-      .join("")}<button class="btn ghost" data-action="account:openSettings">${txt("openSettings")}</button><button class="btn ghost" data-action="account:openManager">Uso</button></div>`;
+      .join("")}<button class="btn ghost" data-action="account:openSettings">${txt("openSettings")}</button><button class="btn ghost" data-action="account:openManager">${txd("usage")}</button></div>`;
+  applyDrawnStyles(el);
 }
 
 /* ── publicação transitória no window (shim para o residual: RP.account delega aqui) ── */

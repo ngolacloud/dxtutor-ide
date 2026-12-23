@@ -6,6 +6,7 @@
    compile_pipeline; the measured run and the growth with N are drawn; and the execution trace
    steps through the real execution with the locals that changed. */
 import { test, expect, type Page } from "@playwright/test";
+import { openFile, waitForFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -19,12 +20,14 @@ function fakeBackend(): void {
       case "exec":
         return String(args.program) === "git" ? { code: 128, stdout: "", stderr: "" } : { code: 0, stdout: "", stderr: "" };
       case "load_workspace":
-        return { root: "/proj", name: "proj", skipped: 0, truncated: false, files: [{ path: "src/main.rs", content: "fn sum(n: u64) -> u64 {\n    let mut s = 0;\n    for i in 0..n { s += i; }\n    s\n}\nfn main() {\n    let n: u64 = std::env::args().nth(1).map(|a| a.parse().unwrap()).unwrap_or(10);\n    println!(\"{}\", sum(n));\n}\n" }] };
+        return { root: "/proj", name: "proj", skipped: 0, truncated: false, files: [{ path: "src/Till.java", content: "class Till {\n    static int total(int a, int b) {\n        return a * b;\n    }\n}\n" }, { path: "src/main.rs", content: "fn sum(n: u64) -> u64 {\n    let mut s = 0;\n    for i in 0..n { s += i; }\n    s\n}\nfn main() {\n    let n: u64 = std::env::args().nth(1).map(|a| a.parse().unwrap()).unwrap_or(10);\n    println!(\"{}\", sum(n));\n}\n" }] };
       case "get_providers_config":
         return { anthropicKey: "sk-e2e" };
       case "list_providers":
       case "list_tests":
         return [];
+      case "hood_java_bytecode":
+        return { ok: true, version: "21.0.1", notes: "", lines: [{ line: 3, scope: "Till.total(int, int)", ops: ["0: iload_0", "1: iload_1", "2: imul", "3: ireturn"] }] };
       case "hood_line_asm":
         return args.release
           ? { ok: true, profile: "release", total: 4, lines: [{ line: 3, funcs: ["main::sum"], instructions: ["lea -0x1(%rdi),%rax", "imul %rdi,%rax", "shr %rax", "ret"] }], notes: "" }
@@ -38,12 +41,13 @@ function fakeBackend(): void {
       case "trace_execution":
         return {
           supported: true, notes: "", stdout: "45\n",
+          threads: [{ id: 0, name: "main", spans: [] }],
           steps: [
-            { line: 6, event: "call", func: "main", depth: 0, locals: [], stdoutLen: 0 },
-            { line: 2, event: "call", func: "sum", depth: 1, locals: [{ name: "n", value: "10", ty: "u64" }], stdoutLen: 0 },
-            { line: 3, event: "line", func: "sum", depth: 1, locals: [{ name: "n", value: "10", ty: "u64" }, { name: "s", value: "0", ty: "u64" }], stdoutLen: 0 },
-            { line: 4, event: "line", func: "sum", depth: 1, locals: [{ name: "n", value: "10", ty: "u64" }, { name: "s", value: "45", ty: "u64" }], stdoutLen: 0 },
-            { line: 8, event: "line", func: "main", depth: 0, locals: [{ name: "n", value: "10", ty: "u64" }], stdoutLen: 3 },
+            { line: 6, event: "call", func: "main", depth: 0, locals: [], stdoutLen: 0, thread: 0, tUs: 0 },
+            { line: 2, event: "call", func: "sum", depth: 1, locals: [{ name: "n", value: "10", ty: "u64" }], stdoutLen: 0, thread: 0, tUs: 10 },
+            { line: 3, event: "line", func: "sum", depth: 1, locals: [{ name: "n", value: "10", ty: "u64" }, { name: "s", value: "0", ty: "u64" }], stdoutLen: 0, thread: 0, tUs: 20 },
+            { line: 4, event: "line", func: "sum", depth: 1, locals: [{ name: "n", value: "10", ty: "u64" }, { name: "s", value: "45", ty: "u64", at: "0x10" }], stdoutLen: 0, thread: 0, tUs: 30, heap: [{ id: "0x10", ty: "Box<u64>", note: "8 bytes", items: [{ key: "", value: "45", to: null }], more: 0 }] },
+            { line: 8, event: "line", func: "main", depth: 0, locals: [{ name: "n", value: "10", ty: "u64" }], stdoutLen: 3, thread: 0, tUs: 40 },
           ],
         };
       default:
@@ -59,18 +63,16 @@ async function boot(page: Page): Promise<void> {
   await page.addInitScript(fakeBackend);
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("src/main.rs")));
+  await waitForFile(page, "src/main.rs");
 }
 
 const calls = (page: Page, cmd: string) =>
   page.evaluate((cmd) => (window as unknown as { __fake: { calls: Array<{ cmd: string; args: Record<string, unknown> }> } }).__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args), cmd);
 
-const openHoodPage = (page: Page) =>
-  page.evaluate(() => {
-    const w = window as unknown as { openPath: (p: string) => void; ROOT: string; hoodCmd: () => void };
-    w.openPath(w.ROOT + "src/main.rs");
-    w.hoodCmd();
-  });
+const openHoodPage = async (page: Page) => {
+  await openFile(page, "src/main.rs");
+  await page.locator('#breadcrumbs [data-action="tabs:hoodCmd"]').click(); // o botão da barra do editor (o nome saiu do window, U7p25)
+};
 
 test("machine code per line (debug and release), the compiler's stages, measured run, growth, and the real execution trace", async ({ page }) => {
   await boot(page);
@@ -106,6 +108,7 @@ test("machine code per line (debug and release), the compiler's stages, measured
   await tr.locator('[data-action="tr-step"][data-on="1"]').click();
   await tr.locator('[data-action="tr-step"][data-on="2"]').click();
   await tr.locator('[data-action="tr-step"][data-on="3"]').click();
+  await expect(tr.locator(".hp-box")).toHaveCount(1);
   await expect(tr.locator(".hd-l.sel")).toHaveAttribute("data-on", "4");
   await expect(tr.locator(".hd-var.chg")).toContainText("45");
   await expect(tr.locator(".hd-card").first()).toContainText("sum");
@@ -113,4 +116,20 @@ test("machine code per line (debug and release), the compiler's stages, measured
   await expect(tr.locator(".hd-card").last()).toContainText("45");
   await page.screenshot({ path: test.info().outputPath("a8-trace.png") });
   expect((await calls(page, "trace_execution")).at(-1)).toMatchObject({ language: "rust" });
+});
+
+/* ADR-0018 G9b: a Java file shows the JVM bytecode of each line, and none of the views that only Rust or Python have */
+test("the JVM bytecode of a line of Java", async ({ page }) => {
+  await boot(page);
+  await openFile(page, "src/Till.java");
+  await page.locator('#breadcrumbs [data-action="tabs:hoodCmd"]').click();
+  await expect(page.locator('[data-action="hd-open-trace"]')).toHaveCount(0);
+  await page.locator('[data-action="hd-open-real"]').click();
+  const hd = page.locator(".hd").filter({ has: page.locator(".hd-src") }).first();
+  await hd.locator('.hd-l[data-on="3"]').click();
+  await expect(hd.locator(".hd-code")).toContainText("2: imul");
+  await expect(hd).toContainText("Till.total(int, int)");
+  await expect(hd.locator(".hd-tab")).toHaveCount(1);
+  expect((await calls(page, "hood_java_bytecode")).map((a) => a.name)).toEqual(["Till.java"]);
+  await page.screenshot({ path: test.info().outputPath("g9b-java.png") });
 });

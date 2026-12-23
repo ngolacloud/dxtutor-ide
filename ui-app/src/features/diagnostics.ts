@@ -12,15 +12,18 @@
    Mecânica: avalia ANTES de `app.ts` e publica no `window`; os nomes livres do monólito
    (`FS`, `$`, `short`, `openPath`, `toast`) só se tocam DENTRO das funções. */
 
-import { esc } from "../core";
-import { registerActions, callGlobal, args } from "../app/actions";
+import { short } from "./workspace";
+import { openPath } from "./tabs";
+import { esc, $, toast } from "../core";
+import { registerActions, args } from "../app/actions";
 import { translator } from "../app/i18n";
 import { DIAGNOSTICS_MESSAGES } from "./diagnostics.messages";
 import { services } from "../app/services";
+import { workspaceStore } from "../app/store/workspace";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(DIAGNOSTICS_MESSAGES);
 
-const has = (p: string, re: RegExp) => !!FS[p] && re.test(FS[p].content);
+const has = (p: string, re: RegExp) => !!workspaceStore.files[p] && re.test(workspaceStore.files[p].content);
 /* Sem verificador real no browser, a base não tem diagnósticos: a regra do E0382, o lint de
    cores do `desktop/src/` e os testes derivados dos caminhos do projecto de demonstração saíram
    (ADR-0006, R1c1). No desktop, o painel (features/panel) substitui `diagnostics`/
@@ -33,10 +36,10 @@ type Diag = { p: string; line: number; sev: string; msg: string };
 const diagnosticsBase = function (): Diag[] {
   const d: { p: string; line: number; sev: string; msg: string }[] = [];
   if (!builtinOn('yaml')) return d; /* «YAML checks», do dxtutor (era a extensão YAML a fingir — ADR-0006, R6b) */
-  Object.keys(FS).filter((p) => /\.ya?ml$/.test(p)).forEach((p) => {
-    const ls = FS[p].content.split('\n');
+  Object.keys(workspaceStore.files).filter((p) => /\.ya?ml$/.test(p)).forEach((p) => {
+    const ls = workspaceStore.files[p].content.split('\n');
     ls.forEach((l, i) => { if (/^\t/.test(l)) d.push({ p, line: i + 1, sev: 'e', msg: 'yaml: tabs are not allowed for indentation' }); });
-    if (/deploy\/k8s\//.test(p)) FS[p].content.split(/^---$/m).reduce((off, doc) => { if (/^kind:\s*Deployment/m.test(doc) && !/resources:/.test(doc)) { const ln = off + doc.split('\n').findIndex((l) => /^kind:\s*Deployment/.test(l)) + 1; d.push({ p, line: Math.max(1, ln), sev: 'w', msg: 'yaml(k8s): Deployment without resources.requests/limits' }); } return off + doc.split('\n').length; }, 0);
+    if (/deploy\/k8s\//.test(p)) workspaceStore.files[p].content.split(/^---$/m).reduce((off, doc) => { if (/^kind:\s*Deployment/m.test(doc) && !/resources:/.test(doc)) { const ln = off + doc.split('\n').findIndex((l) => /^kind:\s*Deployment/.test(l)) + 1; d.push({ p, line: Math.max(1, ln), sev: 'w', msg: 'yaml(k8s): Deployment without resources.requests/limits' }); } return off + doc.split('\n').length; }, 0);
   });
   return d;
 };
@@ -53,7 +56,7 @@ function drawProblemsBase() {
   $('#pb-prob')!.textContent = String(d.length); const s = $('#st-prob')!; s.innerHTML = `✖ ${e} ⚠ ${w}`; s.style.color = e ? 'var(--red)' : w ? 'var(--yellow)' : 'var(--git-u)';
 }
 let NP = -1;
-function nextProblem() { const d = diagnostics(); if (!d.length) { toast('Sem problemas'); return; } NP = (NP + 1) % d.length; openPath(d[NP].p, d[NP].line); }
+function nextProblem() { const d = diagnostics(); if (!d.length) { toast(txt("noProblems")); return; } NP = (NP + 1) % d.length; openPath(d[NP].p, d[NP].line); }
 
 /* ── publicação no window (residual do monólito + features lêem por nome livre) ── */
 /* o editor, o workspace e os geradores (avaliam antes) usam o registo; o painel e o auto-teste importam (U7p6) */
@@ -62,4 +65,4 @@ services.diagnostics = { diagnostics, drawProblems, has };
 export { nextProblem, has };
 
 /* acções do pane (ADR-0004, U5b): eram `onclick="…"` inline, que resolviam os nomes no window ao clicar; as acções chamam o mesmo, no acto. */
-registerActions({ "diagnostics:open": { click: (c) => void callGlobal("openPath", ...args<[string, number]>(c)) } });
+registerActions({ "diagnostics:open": { click: (c) => void services.tabs!.openPath(...args<[string, number]>(c)) } });

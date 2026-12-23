@@ -8,13 +8,22 @@ export interface ProjectGateway {
   /** Desktop with the store available. */
   available(): boolean;
   load(root: string): Promise<unknown>;
+  /** ADR-0014 P4b1: the folder's Project or `null`; unlike `load`, never creates it. */
+  peek?(root: string): Promise<unknown>;
   /** `workspace` (H2): the open folder, when the Project is the one of a project inside it. */
   apply(root: string, op: Record<string, unknown>, workspace?: string): Promise<unknown>;
   issue(root: string, key: string): Promise<unknown>;
   /** ADR-0014 P2: links the commit at `HEAD` to its issues by subject and branch (`project_link_head`); `null` when the
    *  folder has no Project — none is created. P2b: `lane`, the branch a lane commit went to (its tip is the commit). */
   linkHead?(root: string, lane?: string): Promise<unknown>;
+  /** Runs the tests of an issue that entered Testing and gives it its verdict (`project_test_issue`):
+   *  `{outcome, summary, commands, project}`. */
+  testIssue?(root: string, key: string, workspace?: string): Promise<unknown>;
   reports(root: string): Promise<unknown>;
+  /** ADR-0018 G5a: the running sprint in one line (`project_sprint`; `null`: none, and no Project is created). */
+  sprint?(root: string): Promise<unknown>;
+  /** ADR-0018 G5a: what each person did since `since`, has now and shares (`project_team`, read-only). */
+  team?(root: string, since: number): Promise<unknown>;
   /** The exact prompt the issue goes to Co-Dev with (RF-B03): `{text, lang, source, version, tokens}`. */
   issuePrompt?(root: string, key: string): Promise<unknown>;
   /** The Co-Dev audit log (RF-T01) of one issue, or of the folder with `null`. */
@@ -32,6 +41,10 @@ export interface ProjectGateway {
   /** `/project`: creates the Project from `.dxtutor/backlog.json` and the plan Co-Dev proposed
    *  (`project_create_from_backlog`; the file must still be the one the plan was made from — `hash`). */
   createFromBacklog?(root: string, hash: string, plan: unknown, ready: boolean, lang: string, draftRoot?: string | null, done?: boolean): Promise<unknown>;
+  /** ADR-0014 P5: the Project in `.dxtutor/board.json` (`project_export`, `project_import_preview`, `project_import`). */
+  exportBoard?(root: string): Promise<unknown>;
+  importPreview?(root: string): Promise<unknown>;
+  importBoard?(root: string, hash: string): Promise<unknown>;
 }
 
 export interface Workspace {
@@ -43,6 +56,8 @@ export interface Workspace {
   me(): string;
   /** The folder's detected test command (`cargo test`, `npm test`…): the default mandatory check. */
   testCommand?(): string | null;
+  /** Writes what the editor still holds: the tests run on the disk. */
+  save?(): Promise<void>;
 }
 
 export interface Commit {
@@ -91,8 +106,8 @@ export interface TemplateFiles {
 }
 
 export interface Dialog {
-  prompt(message: string, initial?: string): string | null;
-  confirm(message: string): boolean;
+  prompt(message: string, initial?: string): Promise<string | null>;
+  confirm(message: string): Promise<boolean>;
 }
 
 export interface Notifier {
@@ -101,7 +116,7 @@ export interface Notifier {
 
 /** The shared approval dialog (`app/approval.ts`), by its shape: the human confirms the exact action. */
 export interface HumanPort {
-  approve(req: { title: string; command: string; scope?: string; list?: { heading: string; items: string[]; note?: string } }): Promise<{ approved: boolean }>;
+  approve(req: { title: string; command: string; scope?: string; destructive?: boolean; list?: { heading: string; items: string[]; note?: string } }): Promise<{ approved: boolean }>;
 }
 
 export interface ProjectDeps {

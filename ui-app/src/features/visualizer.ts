@@ -24,7 +24,6 @@
    @ts-nocheck) — só anotações, casts e declarações: o JavaScript emitido é o mesmo. */
 import { $, esc, svg, show, toast } from "../core";
 import { hlLine } from "./syntax";
-import { publish } from "./visualizer/infrastructure/legacy-bridge";
 import { vzErr, vzLex } from "./visualizer/domain/lexer";
 import { vzParse } from "./visualizer/domain/parser";
 import { vzHints } from "./visualizer/domain/hints";
@@ -41,6 +40,12 @@ import { VISUALIZER_MESSAGES } from "./visualizer/ui/messages";
 import { md } from "./codev";
 import { services } from "../app/services";
 import { VIEW } from "../app/store/registry";
+import { agentStore } from "../app/store";
+import { LS } from "../app/store/storage";
+import { CMD, MENUS } from "../app/store/commands";
+import { workspaceStore } from "../app/store/workspace";
+import { editorStore } from "../app/store/editor";
+import { layoutStore } from "../app/store/layout";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(VISUALIZER_MESSAGES);
 export {};
@@ -55,11 +60,6 @@ interface VzOverlay {
   res: VzRunResult | null; err: VizError | null; notes: Record<number, VzNote[]>;
   pending?: { i: number; q: VzQuestion } | null; score?: { ok: number; n: number };
 }
-declare global {
-  const P: Record<string, string>;
-}
-
-P.film='<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M5 2.5v11M11 2.5v11M2 5.5h3M2 8h3M2 10.5h3M11 5.5h3M11 8h3M11 10.5h3"/>';
 
 /* ───── motor (lexer/parser/hints/interpretador/narração/exemplos) extraído para
    `visualizer/domain/` (ADR-0002, Fase 2): PURO, importado acima e re-publicado no
@@ -79,9 +79,9 @@ function vizOpen(src: string,title: string,origin?: string|null){let o=$('#viz')
   VZ.res=c.res;VZ.err=c.err;VZ.notes=c.notes;
   o!.classList.add('show');vzRender();}
 function vizClose(){const o=$('#viz');if(o)o.classList.remove('show');if(VZ)clearInterval(VZ.timer!);}
-function vizFromEditor(){const t=tabOf(cur) as { kind?: string; path?: string } | undefined;let p=t&&t.path&&FS[t.path]?t.path:null;if(t&&t.kind==='lt')p=t.path!;
+function vizFromEditor(){const t=services.tabs!.tabOf(editorStore.currentTabId) as { kind?: string; path?: string } | undefined;let p=t&&t.path&&workspaceStore.files[t.path]?t.path:null;if(t&&t.kind==='lt')p=t.path!;
   if(p&&/\.go$/.test(p)){toast('The visualizer runs a Rust subset; Go is not supported yet — showing a Rust example');vizOpen(VZS.sum[1],VZS.sum[0]);return;}
-  if(p&&/\.rs$/.test(p)&&/fn\s+main\s*\(/.test(FS[p].content)){vizOpen(FS[p].content,short(p),p);return;}
+  if(p&&/\.rs$/.test(p)&&/fn\s+main\s*\(/.test(workspaceStore.files[p].content)){vizOpen(workspaceStore.files[p].content,services.workspace!.short(p),p);return;}
   if(p&&/\.rs$/.test(p))toast('This file has no fn main — opening an example');vizOpen(VZS.sum[1],VZS.sum[0]);}
 function vzGo(i: number){if(!VZ||!VZ.res)return;const n=VZ.res.steps.length;i=Math.max(0,Math.min(n-1,i));if(VZ.predict&&i===VZ.i+1&&!VZ.pending){const q=vzQuestion(i);if(q){VZ.pending={i,q};VZ.ans=null;vzRender();return;}}VZ.pending=null;VZ.i=i;vzRender();}
 function vzQuestion(i: number): VzQuestion|null{const e=VZ.res!.steps[i].ev.find(x=>x.k==='set'||(x.k==='bind'&&/^-?\d+(\.\d+)?$/.test(x.val as string))||(x.k==='push')||x.k==='grow');if(!e)return null;
@@ -89,9 +89,9 @@ function vzQuestion(i: number): VzQuestion|null{const e=VZ.res!.steps[i].ev.find
   if(!/^-?\d+(\.\d+)?$/.test(e.val as string))return null;return{q:`What will \`${e.name}\` be after line ${VZ.res!.steps[i].line}?`,a:e.val as string};}
 function vzAnswer(){const v=(($('#vz-guess') as HTMLInputElement|null)||({} as {value?: string})).value;if(v==null||v==='')return;const p=VZ.pending!,ok=v.trim()===p.q.a;VZ.ans={ok,v,a:p.q.a};VZ.score=VZ.score||{ok:0,n:0};VZ.score.n++;if(ok)VZ.score.ok++;VZ.i=p.i;VZ.pending=null;vzRender();}
 function vzPlay(){if(!VZ)return;if(VZ.timer){clearInterval(VZ.timer);VZ.timer=null;vzRender();return;}if(VZ.predict){VZ.predict=false;LS.set('vzpred',false);}if(VZ.i>=VZ.res!.steps.length-1)VZ.i=0;VZ.timer=setInterval(()=>{if(!VZ||VZ.i>=VZ.res!.steps.length-1){clearInterval(VZ.timer!);VZ.timer=null;vzRender();return;}VZ.i++;vzRender();},1300-VZ.speed*115);vzRender();}
-async function vzAsk(){const st=VZ.res!.steps[VZ.i],box=$('#vz-askout')!;if(!SAMPLE||!PROV.claude.on){box.innerHTML='<p>Live answers need Claude, which is available when this page is opened in claude.ai. The notes above are what the model of Rust knows about this step.</p>';return;}
+async function vzAsk(){const st=VZ.res!.steps[VZ.i],box=$('#vz-askout')!;if(!agentStore.sampler||!agentStore.providers.claude.on){box.innerHTML='<p>Live answers need Claude, which is available when this page is opened in claude.ai. The notes above are what the model of Rust knows about this step.</p>';return;}
   const fr=st.frames.map(f=>`${f.fn}: `+f.slots.map(s=>`${s.name}: ${s.ty} = ${s.st==='moved'?'(moved)':s.val}`).join(', ')).join(' | '),notes=(VZ.notes[VZ.i]||[]).map(n=>(n.t||'').replace(/<[^>]+>/g,'')).join(' ');
-  box.innerHTML='<span class="spin"></span> thinking…';try{const r=await SAMPLE(`You are a senior Rust engineer teaching. Program:\n${VZ.src}\nCurrent step ${VZ.i+1}, line ${st.line}. Frames: ${fr}. What happened: ${notes}\nExplain what is really happening in memory and on the CPU at this step, and one thing a senior would notice. Be concrete and short (under 120 words). Answer in ${LOCALE==='en'?'English':'Portuguese (Angola)'}.`,{cache:false,modelTier:'quick',onText:({text}: {text: string})=>{box.innerHTML=md(text);}});box.innerHTML=md(r.text as string);}catch{box.innerHTML='<p>Could not get an answer right now.</p>';}}
+  box.innerHTML=`<span class="spin"></span> ${txt("thinking")}`;try{const r=await agentStore.sampler(`You are a senior Rust engineer teaching. Program:\n${VZ.src}\nCurrent step ${VZ.i+1}, line ${st.line}. Frames: ${fr}. What happened: ${notes}\nExplain what is really happening in memory and on the CPU at this step, and one thing a senior would notice. Be concrete and short (under 120 words). Answer in ${layoutStore.locale==='en'?'English':'Portuguese (Angola)'}.`,{cache:false,modelTier:'quick',onText:({text}: {text: string})=>{box.innerHTML=md(text);}});box.innerHTML=md(r.text as string);}catch{box.innerHTML='<p>Could not get an answer right now.</p>';}}
 function vzRender(){const o=$('#viz');if(!o||!VZ)return;const R=VZ.res,n=R?R.steps.length:0,st=R?R.steps[VZ.i]:null,lines=VZ.src.split('\n'),errL=VZ.err?VZ.err.vline:(R&&R.end&&(R.end.comp||R.end.panic)?R.end.line:0);
   const hits: Record<number, number>={};if(R)for(let k=0;k<=VZ.i;k++){const l=R.steps[k].line;hits[l]=(hits[l]||0)+1;}const hmax=Math.max(1,...Object.values(hits));const prevL=R&&VZ.i>0?R.steps[VZ.i-1].line:0;
   const code=lines.map((l,k)=>{const ln=k+1,curL=st&&st.line===ln;return `<div class="vl${curL?' cur':''}${ln===prevL&&!curL?' prev':''}${errL===ln&&(!R||VZ.i===n-1)?' err':''}" id="vl-${ln}"><span class="va">${curL?'▶':''}</span><span class="vn">${ln}</span><span class="vh" title="${hits[ln]||0} time(s) so far"><i style="width:${(hits[ln]||0)/hmax*100}%"></i></span><span class="vc">${hlLine(l,'rs')||' '}</span></div>`;}).join('');
@@ -116,8 +116,8 @@ function vzRender(){const o=$('#viz');if(!o||!VZ)return;const R=VZ.res,n=R?R.ste
         ${st!.ro.length?`<div class="vz-t" style="margin-top:12px">Read-only data</div>${st!.ro.map(r=>`<div class="vz-blk ro" id="vr-${r.id}"><div class="vz-sh"><b>${esc(JSON.stringify(r.s))}</b><span class="ad">${D==='machine'?hex(r.addr)+' · ':''}${r.len} B</span></div></div>`).join('')}`:''}</div></div>`;}
     right+=`<div class="vz-sec"><div class="vz-t">Output</div><pre class="vz-out">${esc(st!.out)}${st!.err?`<span class="e">${esc(st!.err)}</span>`:''}</pre></div>`;
     if(D==='machine'){const c=st!.cnt;right+=`<div class="vz-sec"><div class="vz-t">Counters so far</div><div class="vz-cnt">${[['calls',c.calls],['max stack depth',c.maxDepth],['heap allocations',c.allocs],['reallocations',c.reallocs],['frees',c.frees],['live heap',c.live+' B'],['peak heap',c.peak+' B'],['bytes copied',c.copied+' B'],['moves',c.moves],['bounds checks',c.bounds],['overflow checks',c.ovf],['write syscalls',c.writes]].map(x=>`<div><span>${x[0]}</span><b>${x[1]}</b></div>`).join('')}</div><p class="vz-mute">Counted by the model as a debug build would do them; the optimiser removes many checks and frames in release.</p></div>`;}}
-  const smp=`<select class="mini" data-action="vz-pick">${VZ.origin?`<option value="__ed" selected>${esc(short(VZ.origin))}</option>`:''}${Object.entries(VZS).map(([k,v])=>`<option value="${k}"${!VZ.origin&&VZ.src===v[1]?' selected':''}>${v[0]}</option>`).join('')}</select>`;
-  o.innerHTML=`<div class="vz-box"><div class="vz-top">${svg('film')}<b>Visualize execution</b><span class="tag live">STEP BY STEP</span>${smp}<div class="seg vz-depth">${[['basic','Basic'],['memory','Memory'],['machine','Machine']].map(([k,l])=>`<button class="${D===k?'on':''}" data-action="vz-depth" data-on="${k}">${l}</button>`).join('')}</div><label class="vz-pl"><input type="checkbox" ${VZ.predict?'checked':''} data-action="vz-predict"> Predict mode</label><span class="sp"></span>${VZ.origin?`<button class="mini pri" data-action="vz-rerun">▶ Re-run</button>`:''}<button class="vz-x" title="Close (Esc)" data-action="vz-close">×</button></div>
+  const smp=`<select class="mini" data-action="vz-pick">${VZ.origin?`<option value="__ed" selected>${esc(services.workspace!.short(VZ.origin))}</option>`:''}${Object.entries(VZS).map(([k,v])=>`<option value="${k}"${!VZ.origin&&VZ.src===v[1]?' selected':''}>${v[0]}</option>`).join('')}</select>`;
+  o.innerHTML=`<div class="vz-box"><div class="vz-top">${svg('film')}<b>Visualize execution</b><span class="tag live">STEP BY STEP</span>${smp}<div class="seg vz-depth">${[['basic',txt('basic')],['memory','Memory'],['machine','Machine']].map(([k,l])=>`<button class="${D===k?'on':''}" data-action="vz-depth" data-on="${k}">${l}</button>`).join('')}</div><label class="vz-pl"><input type="checkbox" ${VZ.predict?'checked':''} data-action="vz-predict"> Predict mode</label><span class="sp"></span>${VZ.origin?`<button class="mini pri" data-action="vz-rerun">▶ Re-run</button>`:''}<button class="vz-x" title="Close (Esc)" data-action="vz-close">×</button></div>
    ${R?`<div class="vz-bar"><button class="mini" data-action="vz-back" title="Step back (←)">◀ Step back</button><button class="mini pri" data-action="vz-play" title="Play / pause (Space)">${VZ.timer?'❙❙ Pause':'▶ Play'}</button><button class="mini" data-action="vz-step" title="Step (→)">Step ▶</button><span class="vz-sl">${txt("speed")}<input type="range" min="1" max="10" value="${VZ.speed}" data-action="vz-speed"></span><span class="vz-pg">${VZ.i+1} / ${n}</span><div class="vz-prog" data-action="vz-seek" data-on="${n}"><i style="width:${n>1?VZ.i/(n-1)*100:100}%"></i>${R.steps.map((s,k)=>s.ev.some(e=>['alloc','grow','free'].includes(e.k))?`<b style="left:${n>1?k/(n-1)*100:0}%" class="m"></b>`:s.ev.some(e=>['panic','comp'].includes(e.k))?`<b style="left:${n>1?k/(n-1)*100:0}%" class="x"></b>`:'').join('')}</div></div>`:''}
    <div class="vz-main"><div class="vz-code" id="vz-code">${code}</div><div class="vz-right" id="vz-right">${right}</div></div>
    <div class="vz-foot">${svg('layers')} A model of a debug build, run in your browser: values and control flow are exact for this Rust subset; addresses are illustrative and the machine notes describe typical x86-64 output.</div></div>`;
@@ -135,9 +135,9 @@ function boot7(){services.tabs!.EACT.splice(4,0,['film','Visualize','Ctrl+K V','
   const cm=MENUS.find(m=>m.t==='Co-Dev');if(cm){const ds=Object.getOwnPropertyDescriptor(cm,'items')!,g=()=>ds.get?ds.get.call(cm):ds.value;Object.defineProperty(cm,'items',{configurable:true,get:()=>{const a=g();a.splice(4,0,{l:'Visualize Execution',k:'Ctrl+K V',act:vizFromEditor});return a;}});}
   const rm=MENUS.find(m=>m.t==='Run');if(rm)rm.items!.splice(2,0,{l:'Visualize Execution',k:'Ctrl+K V',act:vizFromEditor});$('#menubar')!.innerHTML='';services.menus!.buildMenubar();
   CMD.push(['Co-Dev: Visualize Execution','Ctrl+K V',vizFromEditor],...Object.entries(VZS).map(([_k,v])=>['Visualize: '+v[0],'',()=>vizOpen(v[1],v[0])] as [string, string, () => void]));
-  const _lt=VIEW.lt;VIEW.lt=(t,host)=>{_lt(t,host);const b=host.querySelector('.lt-bar .mini');if(b&&services.learn!.LTS.lang==='rust')b.insertAdjacentHTML('beforebegin',`<button class="mini" data-action="vz-from-editor" title="Visualize execution (Ctrl+K V)">${svg('film')} Visualize</button>`);};
-  const _hood=VIEW.hood;VIEW.hood=(t,host)=>{_hood(t,host);if(/\.rs$/.test(t.path!))host.querySelector('.page h1')!.insertAdjacentHTML('afterend',`<button class="mini pri" style="margin:4px 0 8px" data-action="vz-hood" data-on="${/fn\s+main\s*\(/.test(FS[t.path!].content)?'ed':'sum'}">${svg('film')} Visualize execution step by step</button>`);};
-  show(cur!);}
+  const _lt=VIEW.lt;VIEW.lt=(t,host)=>{_lt(t,host);const b=host.querySelector('.lt-bar .mini');/* uma lição de leitura não tem programa: o ficheiro dela é só um comentário */if(b&&services.learn!.LTS.lang==='rust'&&!host.querySelector('.lt-read-only'))b.insertAdjacentHTML('beforebegin',`<button class="mini" data-action="vz-from-editor" title="Visualize execution (Ctrl+K V)">${svg('film')} Visualize</button>`);};
+  const _hood=VIEW.hood;VIEW.hood=(t,host)=>{_hood(t,host);if(/\.rs$/.test(t.path!))host.querySelector('.page h1')!.insertAdjacentHTML('afterend',`<button class="mini pri" style="margin:4px 0 8px" data-action="vz-hood" data-on="${/fn\s+main\s*\(/.test(workspaceStore.files[t.path!].content)?'ed':'sum'}">${svg('film')} Visualize execution step by step</button>`);};
+  show(editorStore.currentTabId!);}
 
 /* ── tabela de acções do overlay (ADR-0002, Fase 4): os efeitos dos antigos onclick/
    onchange/oninput inline, agora servidos por um só listener delegado (ui/actions.ts).
@@ -152,7 +152,7 @@ bindActions({
   'vz-pick':        {on:'change', run:({el})=>{const v=(el as HTMLSelectElement).value;if(v==='__ed')vizFromEditor();else if(VZS[v])vizOpen(VZS[v][1],VZS[v][0]);}},
   'vz-depth':       {on:'click',  run:({on})=>{VZ.depth=on;LS.set('vzdepth',on);vzRender();}},
   'vz-predict':     {on:'change', run:({el})=>{VZ.predict=(el as HTMLInputElement).checked;LS.set('vzpred',(el as HTMLInputElement).checked);}},
-  'vz-rerun':       {on:'click',  run:()=>vizOpen(FS[VZ.origin!].content,VZ.title,VZ.origin)},
+  'vz-rerun':       {on:'click',  run:()=>vizOpen(workspaceStore.files[VZ.origin!].content,VZ.title,VZ.origin)},
   'vz-close':       {on:'click',  run:()=>vizClose()},
   'vz-back':        {on:'click',  run:()=>vzGo(VZ.i-1)},
   'vz-play':        {on:'click',  run:()=>vzPlay()},
@@ -163,9 +163,5 @@ bindActions({
   'vz-hood':        {on:'click',  run:({on})=>{if(on==='ed')vizFromEditor();else vizOpen(VZS.sum[1],VZS.sum[0]);}},
 });
 
-/* ── publicação no window: os nomes que boot.ts / handlers inline / app.ts (arranque)
-   / i18n consomem. Internos (hex, VZR, VZSEEN, VZSZ) ficam léxicos ao módulo. ── */
-publish({ boot7 });
-/* o resto lê-se por import desde a U7p4 do ADR-0004 (os atalhos e os testes); o boot7 fica no window porque o
-   startup.ts chama os passos do arranque por nome */
-export { VZS, vizClose, vizFromEditor, vizOpen, vzAnswer, vzArrows, vzAsk, vzErr, vzGo, vzHints, vzLex, vzParse, vzPlay, vzQuestion, vzRender, vzRun, vzTell };
+/* nada vai ao window: lê-se tudo por import (U7p4 do ADR-0004; o boot7, que o startup.ts chama, na U7p25 do ADR-0011) */
+export { boot7, VZS, vizClose, vizFromEditor, vizOpen, vzAnswer, vzArrows, vzAsk, vzErr, vzGo, vzHints, vzLex, vzParse, vzPlay, vzQuestion, vzRender, vzRun, vzTell };

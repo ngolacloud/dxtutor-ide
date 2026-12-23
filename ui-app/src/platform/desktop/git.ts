@@ -4,6 +4,7 @@
    git real quando a pasta é um repositório. Era a secção «git» do bridge.ts, verbatim; ainda
    decora commit/checkout/gitMerge/gfFinish (U4h2+: injecção no dono, o scm). */
 
+import { refresh } from "../../features/workspace";
 import type { CommitNode } from "./types";
 import type { ScmDesktop } from "../../features/scm/application/ports";
 import { slug } from "../../features/scm/domain/gitflow";
@@ -12,7 +13,7 @@ import { agentStore } from "../../app/store/agent";
 import { assistTrailers } from "../../features/scm/domain/trailers";
 import type { DesktopContext } from "./context";
 import { rerender } from "../../features/tabs";
-import { gitMerge, isFlow, commitMsg } from "../../features/scm";
+import { gitMerge, isFlow, commitMsg, setCommitMsg, changes, checkout, stOf } from "../../features/scm";
 import { undo, merge3, gitAi } from "../../features/scm/extras";
 
 /** What a failed commit said, whole: the backend's error under a refusal (`cause`), git's full output (`output`). */
@@ -23,6 +24,9 @@ const failureText = (e: unknown): string => {
   return x && typeof x.message === "string" ? x.message : String(e);
 };
 import { services } from "../../app/services";
+import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
+import { workspaceStore } from "../../app/store/workspace";
+import { $, toast } from "../../core";
 
 export function installGit(ctx: DesktopContext): void {
 const { R, gitc, enqueue, isReal, relOf, say } = ctx;
@@ -63,15 +67,15 @@ async function syncGit(): Promise<void> {
   const tg: Record<string, string> = {};
   G.tags.forEach(({ name, sha }) => { const h = s(sha); if (c[h]) tg[h] = name; });
   const tree: Record<string, string> = {};
-  Object.keys(FS).forEach(k => { if (isReal(k) && FS[k].orig != null) tree[k] = FS[k].orig!; });
+  Object.keys(workspaceStore.files).forEach(k => { if (isReal(k) && workspaceStore.files[k].orig != null) tree[k] = workspaceStore.files[k].orig!; });
   const trees: Record<string, Record<string, string>> = {};
   Object.keys(refs).forEach(n => trees[n] = n === head ? tree : (GIT.trees[n] || {}));
   Object.assign(GIT, { c, order, refs, tags: tg, trees, base: {} });
-  BRANCH = head === "HEAD" ? "(detached)" : head;
+  gitStore.branch = head === "HEAD" ? "(detached)" : head;
   COMMITS.length = 0;
   order.slice(0, 6).forEach(h => COMMITS.push({ h, m: c[h].m }));
-  try { $("#st-branch-l")!.textContent = BRANCH; } catch { /* sem status bar */ }
-  try { termRefreshPrompt(); } catch { /* sem terminal */ }
+  try { $("#st-branch-l")!.textContent = gitStore.branch; } catch { /* sem status bar */ }
+  try { services.terminal!.termRefreshPrompt(); } catch { /* sem terminal */ }
   try { rerender("graph"); } catch { /* sem graph */ }
   refresh(false, true);
 }
@@ -86,8 +90,16 @@ desktopPorts.changelog = { log: async () => (R.root ? gitc.log(R.root, 30) : [])
 R.termLine = (t, e) => termLine(t, e);
 R.envFor = () => envFor();
 R.gitInit = () => enqueue(async () => { flushSave(); await gitRun("init", () => gitc.init(R.root!)); R.git = true; R.prefix = ""; await markChanged(); await syncGit(); toast("git repository created on main"); });
+/* `_commit` marks the files as committed and empties the message at once, before git answers: a refused commit (a hook,
+   the secret scan) gives the pane back what it had — the changes against the real HEAD, what was staged, and the message
+   that was in the box, unless the person already wrote another */
+async function keepAfterRefusal(staged: string[], message: string): Promise<void> {
+  if (message && !commitMsg().trim()) setCommitMsg(message);
+  await markChanged();
+  staged.filter(p => workspaceStore.files[p] && stOf(p)).forEach(p => STAGED.add(p));
+}
 function realMerge(src: string, author?: string): CommitNode {
-  const dst = BRANCH, m = `Merge ${src} into ${dst}`;
+  const dst = gitStore.branch, m = `Merge ${src} into ${dst}`;
   enqueue(async () => {
     await undo.snapshot(`merge ${src} into ${dst}`);
     /* ADR-0012: the backend merges (`git_merge_branch`, rules in `tutor_eval::git::merge_branch`) — r23 F3
@@ -103,14 +115,15 @@ function realMerge(src: string, author?: string): CommitNode {
 /* a porta desktop do scm (ADR-0004, U4h2): o scm.ts consulta-a nas versões publicadas do
    commit/checkout/gitMerge/gfFinish — antes estas quatro eram reatribuídas no `window`. Os
    corpos são os mesmos; a versão simulada chega como último argumento (`_commit`, …). Dentro
-   do gfFinish, `checkout(…)`/`gitMerge(…)` continuam a ser os globais publicados (que voltam
-   a passar por esta porta), como antes eram os decorados. */
+   do gfFinish, `checkout(…)`/`gitMerge(…)` são os exportados do scm.ts (que voltam a
+   passar por esta porta; U7p16b), como antes eram os decorados. */
 const scmDesktop: ScmDesktop = {
 commit(msg, author, _commit) {
   if (!R.git) return _commit(msg, author);
   const m = (msg || commitMsg() || "").trim();
   const fileStaged = STAGED.size > 0;
-  const list = (fileStaged ? [...STAGED] : changes()).filter(p => FS[p] && stOf(p));
+  const list = (fileStaged ? [...STAGED] : changes()).filter(p => workspaceStore.files[p] && stOf(p));
+  const staged = [...STAGED];
   const r = _commit(msg, author);
   if (!r) return r;
   flushSave();
@@ -134,7 +147,9 @@ commit(msg, author, _commit) {
       c = await (services.protect ? services.protect.guard(run) : run());
     } catch (e) {
       /* UI phase 7a: the refusal stays under the button with «Fix with AI» (the toast of `enqueue` still says it) */
+      await keepAfterRefusal(staged, msg ? "" : m).catch((x: unknown) => say(String(x)));
       gitAi.commitFailed(failureText(e), rels);
+      await syncGit().catch((x: unknown) => say(String(x)));
       throw e;
     }
     gitAi.committed();
@@ -151,33 +166,33 @@ checkout(b, create, _checkout) {
   if (!create && !GIT.refs[b] && !/^(main|develop)$/.test(b)) { toast("Unknown branch: " + b); return false; }
   if (!create && !GIT.refs[b]) create = true;
   flushSave();
-  if (create) { GIT.refs[b] = GIT.refs[BRANCH]; GIT.trees[b] = { ...(GIT.trees[BRANCH] || {}) }; }
-  BRANCH = b;
+  if (create) { GIT.refs[b] = GIT.refs[gitStore.branch]; GIT.trees[b] = { ...(GIT.trees[gitStore.branch] || {}) }; }
+  gitStore.branch = b;
   try { $("#st-branch-l")!.textContent = b; } catch { /* sem status bar */ }
   STAGED.clear();
   enqueue(async () => { await undo.snapshot(`checkout ${create ? "-b " : ""}${b}`); await gitRun("checkout", () => (create ? gitc.createBranch(R.root!, b) : gitc.checkout(R.root!, b))); await reloadDisk(); await syncGit(); })
-    .then(() => { if (R.git) void gitc.branch(R.root!).then(h => { if ((h || "").trim() !== BRANCH) void syncGit(); }); });
+    .then(() => { if (R.git) void gitc.branch(R.root!).then(h => { if ((h || "").trim() !== gitStore.branch) void syncGit(); }); });
   return true;
 },
 gitMerge(src, author, _gitMerge) {
   if (!R.git) return _gitMerge(src, author);
-  if (!GIT.refs[src] || src === BRANCH) return null;
+  if (!GIT.refs[src] || src === gitStore.branch) return null;
   flushSave();
   return realMerge(src, author);
 },
 gfStart(kind, name, _gfStart) {
   if (!R.git) return _gfStart(kind, name);
   /* the same branch name and base as the simulated engine, created in the real repository;
-     `checkout(…)` is the published global, so it goes back through this port */
+     `checkout(…)` is the one scm.ts exports, so it goes back through this port */
   const b = kind + "/" + slug(name), base = kind === "hotfix" ? (GIT.refs.main ? "main" : GIT.refs.master ? "master" : "main") : "develop";
-  if (BRANCH !== base) checkout(base);
+  if (gitStore.branch !== base) checkout(base);
   if (GIT.refs[b]) checkout(b); else checkout(b, true);
   say(`gitflow: started ${b} from ${base}`);
   return b;
 },
 gfFinish(b, author, _gfFinish) {
   if (!R.git) return _gfFinish(b, author);
-  const bn = b || BRANCH;
+  const bn = b || gitStore.branch;
   if (!isFlow(bn) || !GIT.refs[bn]) return null;
   flushSave();
   const rel = /^(release|hotfix)\//.test(bn), tag = "v" + bn.split("/")[1], main = GIT.refs.main ? "main" : GIT.refs.master ? "master" : "main";

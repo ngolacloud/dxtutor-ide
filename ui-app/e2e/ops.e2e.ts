@@ -9,6 +9,7 @@
    tfplan`), and only reaches the terminal once approved (a refusal sends nothing and is audited); rolling back is
    the same; reading logs goes straight to the terminal; the cloud inventory comes from the CLI that is installed. */
 import { test, expect, type Page } from "@playwright/test";
+import { waitForFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -80,26 +81,23 @@ function fakeBackend(): void {
 
 async function boot(page: Page): Promise<void> {
   await page.addInitScript(fakeBackend);
+  // the cluster the Infra pane is connected to: the saved state it reads the first time it draws
+  await page.addInitScript(() => localStorage.setItem("dx2.env5", JSON.stringify({ k8sOn: true, ctx: "kind-dev", ns: "shop", kube: "" })));
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("infra/main.tf")));
-  // the cluster the Infra pane is connected to, and a recorder for what would reach the terminal
-  await page.evaluate(() => {
-    const w = window as unknown as { ENVS: Record<string, unknown>; runTask: (c: string) => void; __ran: string[] };
-    Object.assign(w.ENVS, { k8sOn: true, ctx: "kind-dev", ns: "shop", kube: "" });
-    w.__ran = [];
-    w.runTask = (c: string) => { w.__ran.push(c); };
-  });
+  await waitForFile(page, "infra/main.tf");
 }
 
-const ran = (page: Page) => page.evaluate(() => (window as unknown as { __ran: string[] }).__ran);
+/** Os comandos que chegaram a um terminal de tarefa: o `pty_spawn` que o backend recebeu (as shells vão sem comando). */
+const ran = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __fake: { calls: Array<{ cmd: string; args: Record<string, unknown> }> } }).__fake.calls.filter((c) => c.cmd === "pty_spawn" && c.args.command).map((c) => c.args.command));
 const calls = (page: Page, cmd: string) =>
   page.evaluate((cmd) => (window as unknown as { __fake: { calls: Array<{ cmd: string; args: Record<string, unknown> }> } }).__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args), cmd);
 
 test("the Ops tab: IaC plan diff, the namespace with its actions, cloud CLIs — changes only through approved commands", async ({ page }) => {
   await boot(page);
   await page.locator('#activity .act[data-pane="infra"]').first().click();
-  await page.locator('[data-action="ops-open"]').click();
+  await page.locator('#pane-infra [data-action="ops-open"], #pane-infra .ip-acts [data-action="infra:ops-open"]').first().click();
   const ops = page.locator(".ops");
   await expect(ops).toBeVisible();
   // r23 F1: the status bar shows the build — the desktop app's version (app_info) with the commit it was built from

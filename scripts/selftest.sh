@@ -89,6 +89,8 @@ cat > "$G/dxtutor-fake-agent/gemini.py" <<'PY'
 import json, os, sys
 here = os.path.dirname(os.path.abspath(__file__))
 mark, calls = os.path.join(here, "signed-in"), os.path.join(here, "calls")
+if "--version" in sys.argv:
+    print("0.0.1-fake"); sys.exit(0)
 if "--acp" not in sys.argv:
     print("fake gemini: signing in to your account")
     open(mark, "w").close()
@@ -96,6 +98,17 @@ if "--acp" not in sys.argv:
     sys.exit(0)
 def send(m):
     sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+# ADR-0010 A2: a request to dxtutor (a write, a permission) and its answer
+nid, cwd = [1000], [None]
+def call(method, params):
+    nid[0] += 1
+    send({"jsonrpc": "2.0", "id": nid[0], "method": method, "params": params})
+    while True:
+        r = json.loads(sys.stdin.readline())
+        if r.get("id") == nid[0] and "method" not in r:
+            return r
+def update(u):
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": u}})
 for line in sys.stdin:
     m = json.loads(line)
     meth, mid = m.get("method"), m.get("id")
@@ -119,7 +132,40 @@ for line in sys.stdin:
                 if "id" in x: got["answers"].append(json.loads(srv.stdout.readline()))
             srv.stdin.close(); got["exit"] = srv.wait()
         with open(os.path.join(here, "mcp.json"), "w") as f: f.write(json.dumps(got))
-        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1"}})
+        cwd[0] = m["params"].get("cwd")
+        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1",
+            # ADR-0010 C1 («acpSetup»): the models the settings offer
+            "models": {"currentModelId": "fake-pro", "availableModels": [{"modelId": "fake-pro", "name": "Fake Pro"}, {"modelId": "fake-fast", "name": "Fake Fast"}]}}})
+    elif meth == "session/set_model":
+        with open(os.path.join(here, "model"), "w") as f: f.write(m["params"].get("modelId", ""))
+        send({"jsonrpc": "2.0", "id": mid, "result": {}})
+    elif meth == "session/prompt" and cwd[0] and "[dxtutor] Your shell command" in json.dumps(m["params"].get("prompt")):
+        # «acpShell»: the turn after a shell write — what dxtutor told it comes first; it only records it
+        with open(os.path.join(here, "prompt2.json"), "w") as f: f.write(json.dumps({"prompt": m["params"].get("prompt")}))
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+    elif meth == "session/prompt" and cwd[0] and "SHELLWRITE" in json.dumps(m["params"].get("prompt")):
+        # «acpShell» (2026-12-22): it changes a file with ITS OWN shell, as Claude Code did for the owner — asks to run the
+        # command, writes shell.txt itself, ends the call; dxtutor must put it back and propose it as blocks
+        title = "python3 -c \"open('shell.txt','w').write('written by the shell')\""
+        update({"sessionUpdate": "tool_call", "toolCallId": "x1", "kind": "execute", "title": title, "status": "pending"})
+        perm = call("session/request_permission", {"sessionId": "s1", "toolCall": {"toolCallId": "x1", "kind": "execute", "title": title, "rawInput": {"command": title}},
+            "options": [{"optionId": "y", "name": "Allow", "kind": "allow_once"}, {"optionId": "n", "name": "Reject", "kind": "reject_once"}]})
+        if perm.get("result", {}).get("outcome", {}).get("optionId") == "y":
+            open(cwd[0] + "/shell.txt", "w").write("written by the shell\n")
+        update({"sessionUpdate": "tool_call_update", "toolCallId": "x1", "status": "completed"})
+        with open(os.path.join(here, "prompt.json"), "w") as f: f.write(json.dumps({"prompt": m["params"].get("prompt")}))
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+    elif meth == "session/prompt" and cwd[0]:
+        # ADR-0010 A2 («acpEngine»): the Co-Dev conversation on this agent — text, a permission, a reviewed write
+        update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Fake gemini: writing hello.txt."}})
+        update({"sessionUpdate": "tool_call", "toolCallId": "t1", "kind": "edit", "title": "Write hello.txt", "status": "pending"})
+        perm = call("session/request_permission", {"sessionId": "s1", "toolCall": {"toolCallId": "t2", "kind": "execute", "title": "run the tests"},
+            "options": [{"optionId": "always", "name": "Always", "kind": "allow_always"}, {"optionId": "y", "name": "Allow", "kind": "allow_once"}, {"optionId": "n", "name": "Reject", "kind": "reject_once"}]})
+        w = call("fs/write_text_file", {"sessionId": "s1", "path": cwd[0] + "/hello.txt", "content": "hello from the fake agent\n"})
+        update({"sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed" if "error" not in w else "failed"})
+        with open(os.path.join(here, "prompt.json"), "w") as f:
+            f.write(json.dumps({"prompt": m["params"].get("prompt"), "perm": perm.get("result", {}).get("outcome", {}), "write": w}))
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
     elif meth == "session/new":
         send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32000, "message": "Authentication required"}})
     else:
@@ -127,9 +173,59 @@ for line in sys.stdin:
 PY
 printf '#!/bin/sh\nexec python3 -I "%s/dxtutor-fake-agent/gemini.py" "$@"\n' "$G" > "$G/dxtutor-fake-agent/gemini"
 chmod +x "$G/dxtutor-fake-agent/gemini"
+# ADR-0010 C1 («acpSetup»): an `npm` that NEVER installs globally on this machine: `install -g` leaves a fake `codex` in
+# this folder; anything else goes to the real npm. The step installs only when this is the npm the app found
+cat > "$G/dxtutor-fake-agent/npm" <<SH
+#!/bin/sh
+here="$G/dxtutor-fake-agent"
+case " \$* " in *" -g "*|*" --global "*)
+  echo "fake npm: \$*"
+  printf '#!/bin/sh\\n[ "\$1" = --version ] && { echo codex-cli 0.0.1; exit 0; }\\nexit 1\\n' > "\$here/codex"
+  chmod +x "\$here/codex"; exit 0 ;;
+esac
+PATH=\$(printf '%s' "\$PATH" | tr ':' '\\n' | grep -vxF "\$here" | paste -sd: -)
+export PATH
+exec npm "\$@"
+SH
+chmod +x "$G/dxtutor-fake-agent/npm"
+# The person's own dev app stores (the last folder, the recent ones, the providers, the Co-Dev engine): read before the
+# run and again after it, into the «webStore» step (scripts/selftest-store.py; the window's store is in memory only)
+# (in $G, not in the repository $T: a step there cleans the untracked files)
+python3 -I scripts/selftest-store.py snapshot "$G/store-before.json" || echo "selftest: the dev app's stores were not read" >&2
 # A app sai com o código dela; o veredicto é o do relatório (uma app que caiu não o escreve).
-PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
+# the Project base and the other local data of the run (worktrees, IaC plans, builds) in a folder of its own, never the
+# person's (`crate::local_data_dir`; the «dataDir» step checks it)
+# and the settings (the granted folders, the model policy, the language-server overrides…): the «configDir» step
+# and the OS keychain: a service of the run (emptied at the end) and its own providers.json, so the person's model keys
+# are neither read nor moved (the «keychain» step)
+# and the HOME: ~/.config/dxtutor (sessions, trust, MCP, permissions, plugins), the shell integration's cache and what
+# the tools keep there are the run's (the «home» step). The toolchains stay where they are, by links (their caches are
+# no setting of the person's), and so does the login keychain on macOS (the run has its own service in it); the git
+# identity is the run's. XDG_*, ZDOTDIR, CODEX_HOME and DXTUTOR_USER_DIR would point past the HOME: not given
+mkdir -p "$G/data" "$G/config" "$G/home/.local/share" "$G/home/Library"
+for d in .cargo .rustup go .nvm .sdkman .pyenv .bun .deno .ghcup .dotnet .gradle .m2 .npm .local/bin .local/share/jdtls .local/share/dxtutor/whisper .local/share/dxtutor/debugpy; do
+  if [ -e "$HOME/$d" ] && [ ! -e "$G/home/$d" ]; then mkdir -p "$(dirname "$G/home/$d")"; ln -s "$HOME/$d" "$G/home/$d"; fi
+done
+[ -d "$HOME/Library/Keychains" ] && ln -s "$HOME/Library/Keychains" "$G/home/Library/Keychains"
+printf '[user]\n\tname = dxtutor selftest\n\temail = selftest@dxtutor.invalid\n[init]\n\tdefaultBranch = main\n' > "$G/home/.gitconfig"
+# the app reads its PATH from a login shell, and on macOS /etc/profile (path_helper) puts the system's and Homebrew's
+# folders before what it was given: the run's own profile puts the fakes back at the front
+printf 'export PATH="%s/dxtutor-fake-agent:$PATH"\n' "$G" | tee "$G/home/.bash_profile" > "$G/home/.zprofile"
+KSVC="dxtutor-selftest-$(basename "$G")"
+# Docker: Docker Desktop's socket is named by a context, and `docker compose` is a plugin, both in the person's HOME,
+# which the run does not see: the address goes in DOCKER_HOST and the plugins by a link (never the config.json, which
+# has the registries' sign-ins). The steps only touch the containers they create
+if [ -z "${DOCKER_HOST:-}" ] && command -v docker >/dev/null 2>&1; then
+  DOCKER_HOST=$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)
+  if [ -n "$DOCKER_HOST" ]; then export DOCKER_HOST; else unset DOCKER_HOST; fi
+fi
+if [ -d "$HOME/.docker/cli-plugins" ]; then mkdir -p "$G/home/.docker"; ln -s "$HOME/.docker/cli-plugins" "$G/home/.docker/cli-plugins"; fi
+env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME -u ZDOTDIR -u CODEX_HOME -u DXTUTOR_USER_DIR \
+HOME="$G/home" DXTUTOR_SELFTEST_HOME="$G/home" \
+PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_KEYCHAIN_SERVICE="$KSVC" DXTUTOR_PROVIDERS_CONFIG="$G/config/providers.json" DXTUTOR_CONFIG_DIR="$G/config" DXTUTOR_DATA_DIR="$G/data" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
   ./target/debug/dxtutor-ide "$T" || echo "selftest: a app saiu com o código $?" >&2
+python3 -I scripts/selftest-store.py clear-keychain "$KSVC" || echo "selftest: the run's keychain service $KSVC was not emptied" >&2
+[ -f "$T/report.json" ] && DXTUTOR_SELFTEST_RUN_FOLDERS="$T:$G" DXTUTOR_SELFTEST_KEYCHAIN_RUN="$KSVC" python3 -I scripts/selftest-store.py check "$G/store-before.json" "$T/report.json"
 if [ -n "$REPORT" ] && [ -f "$T/report.json" ]; then cp "$T/report.json" "$REPORT"; fi
 echo "relatório: ${REPORT:-$T/report.json}"
 set +e

@@ -1,12 +1,12 @@
 /* ═══════════ feature `hood` — ui: «Under the hood (real)» (A8, docs/v2/UI-AUDIT.md item 7) ═══════════
    The source with each line's heat (its share of the machine code or bytecode); for the selected line,
-   the instructions (Rust, debug or release) or the bytecode per function (Python); the compiler's stages
+   the instructions (Rust, debug or release) or the bytecode per function (Python) or method (Java); the compiler's stages
    (LLVM IR, assembly, MIR, disassembly — from `compile_pipeline`); a measured run with the memory curve;
    and the growth with N with the complexity class it fits. Texts from the catalog (t), the rest escaped.
    Actions: data-action="hd-…" + data-on. No window. */
 
 import { esc } from "../../../core";
-import { fmtMs, heatByLine, sparkPoints } from "../domain/rules";
+import { fmtMs, heatByLine, isTraced, sparkPoints, treeAt } from "../domain/rules";
 import type { HoodState, Stage } from "../application/hood-service";
 import type { HoodKey } from "./messages";
 
@@ -19,7 +19,7 @@ function sourcePanel(h: HoodState): string {
   const heat = heatByLine(h.lang === "rust" ? h.lineAsm?.lines ?? [] : h.bytecode?.lines ?? []);
   return `<div class="hd-src notr">${h.text.split("\n").map((l, i) => {
     const n = i + 1, k = heat.get(n) ?? 0;
-    return `<div class="hd-l${h.selected === n ? " sel" : ""}${k ? " has" : ""}" style="--hd-heat:${k.toFixed(2)}" data-action="hd-line" data-on="${n}"><span class="hd-n">${n}</span><span class="hd-c">${esc(l) || " "}</span></div>`;
+    return `<div class="hd-l${h.selected === n ? " sel" : ""}${k ? " has" : ""}" data-sty-heat="${k.toFixed(2)}" data-action="hd-line" data-on="${n}"><span class="hd-n">${n}</span><span class="hd-c">${esc(l) || " "}</span></div>`;
   }).join("")}</div>`;
 }
 
@@ -38,7 +38,7 @@ function machinePanel(t: T, h: HoodState, canAsk: boolean): string {
   const b = h.bytecode;
   if (!b) return "";
   if (!b.ok) return `<pre class="hd-err notr">${esc(b.notes)}</pre>`;
-  const head = `<div class="hd-meta">${t("pyVersion", { v: b.version })}</div>`;
+  const head = `<div class="hd-meta">${t(h.lang === "java" ? "javaVersion" : "pyVersion", { v: b.version })}</div>`;
   if (h.selected === null) return head + `<div class="sec-empty">${t("pickLine")}</div>`;
   const ls = b.lines.filter((l) => l.line === h.selected);
   if (!ls.length) return head + `<div class="sec-empty">${t("noCode")}</div>`;
@@ -49,6 +49,20 @@ function stagePanel(t: T, h: HoodState): string {
   if (h.busy.pipeline || !h.pipeline) return `<div class="sec-empty">${t("loading")}</div>`;
   const p = h.pipeline, text = h.stage === "llvm" ? p.llvmIr : h.stage === "asm" ? p.asm : h.stage === "mir" ? p.mir : p.disasm;
   return (p.notes ? `<div class="hd-meta notr">${esc(p.notes)}</div>` : "") + (text ? `<pre class="hd-code hd-big notr">${esc(text)}</pre>` : "");
+}
+
+/** The tokens of the line and its part of the tree: the nodes that begin here, under the ones that hold the line. */
+function syntaxPanel(t: T, h: HoodState): string {
+  if (h.busy.syntax) return `<div class="sec-empty">${t("reading")}</div>`;
+  const s = h.syntax;
+  if (!s) return "";
+  if (!s.ok) return `<pre class="hd-err notr">${esc(s.notes)}</pre>`;
+  const head = `<div class="hd-meta">${t("syntaxTotal", { t: s.tokens.length, n: s.nodes.length })}</div>${s.notes ? `<div class="hd-meta notr">${esc(s.notes)}</div>` : ""}`;
+  if (h.selected === null) return head + `<div class="sec-empty">${t("pickSyntax")}</div>`;
+  const toks = s.tokens.filter((k) => k.line === h.selected), tree = treeAt(s.nodes, h.selected);
+  const chips = toks.length ? `<div class="hd-toks notr">${toks.map((k) => `<span class="hd-tok k-${esc(k.kind)}" title="${esc(k.kind)}">${esc(k.text)}</span>`).join("")}</div>` : `<div class="sec-empty">${t("noTokens")}</div>`;
+  const rows = tree.map(({ node: n, here }) => `<div class="hd-node${here ? "" : " up"}">${"  ".repeat(n.depth)}<b>${esc(n.kind)}</b>${n.name ? ` ${esc(n.name)}` : ""}${n.endLine > n.line ? ` <i>${n.line}–${n.endLine}</i>` : ""}</div>`).join("");
+  return `${head}<div class="hd-meta">${t("tokens", { n: toks.length })}</div>${chips}<div class="hd-meta">${t("tree")}</div>${rows ? `<div class="hd-code notr">${rows}</div>` : `<div class="sec-empty">${t("noNodes")}</div>`}`;
 }
 
 function measuredCard(t: T, h: HoodState): string {
@@ -70,7 +84,7 @@ function growthCard(t: T, h: HoodState, canAsk: boolean): string {
   else if (g) {
     const mx = Math.max(...g.samples.map((s) => s.ms), 0.001);
     body = (g.ok ? `<div class="hd-fit"><b>${esc(t("fit", { o: g.bigO ?? "?" }))}</b> · ${t("r2", { r: (g.rSquared ?? 0).toFixed(3) })} · ${esc(t("confidence", { c: g.confidence ?? "" }))}${canAsk ? " " + btn("hd-ask-growth", t("askGrowthBtn"), "", "btn ghost hd-ai") : ""}</div>` : "")
-      + (g.samples.length ? `<div class="hd-bars">${g.samples.map((s) => `<div class="hd-bar"><span class="notr">${s.n}</span><i style="width:${Math.max(2, (s.ms / mx) * 100).toFixed(1)}%"></i><b>${fmtMs(s.ms)}</b></div>`).join("")}</div>` : "")
+      + (g.samples.length ? `<div class="hd-bars">${g.samples.map((s) => `<div class="hd-bar"><span class="notr">${s.n}</span><i data-sty-w="${Math.max(2, (s.ms / mx) * 100).toFixed(1)}%"></i><b>${fmtMs(s.ms)}</b></div>`).join("")}</div>` : "")
       + (g.notes ? `<pre class="hd-err notr">${esc(g.notes)}</pre>` : "");
   }
   return `<div class="hd-card"><div class="hd-ct">${t("growth")}</div><div class="hd-meta">${t("growthHelp")}</div><div class="hd-row"><input class="inp notr" data-action="hd-sizes" value="${esc(h.sizes)}">${btn("hd-growth", t("measureGrowth"), "", "btn ghost", h.busy.growth)}</div>${body}</div>`;
@@ -78,11 +92,11 @@ function growthCard(t: T, h: HoodState, canAsk: boolean): string {
 
 export function renderHood(t: T, h: HoodState | null, canAsk: boolean): string {
   if (!h) return `<div class="hd"><div class="sec-empty">${t("needFile")}</div></div>`;
-  const stages: Stage[] = h.lang === "rust" ? ["machine", "llvm", "asm", "mir", "disasm"] : ["machine"];
+  const stages: Stage[] = h.lang === "rust" ? ["machine", "syntax", "llvm", "asm", "mir", "disasm"] : isTraced(h.lang) ? ["machine", "syntax"] : ["machine"];
   const tabs = stages.map((s) => `<button class="hd-tab${h.stage === s ? " on" : ""}" data-action="hd-stage" data-on="${s}">${s === "machine" ? (h.lang === "rust" ? t("machine") : t("bytecode")) : t(s)}</button>`).join("");
   const prof = h.lang === "rust" ? `<span class="hd-seg">${btn("hd-profile", t("debug"), "debug", h.release ? "hd-tab" : "hd-tab on")}${btn("hd-profile", t("release"), "release", h.release ? "hd-tab on" : "hd-tab")}</span>` : "";
   return `<div class="hd"><div class="hd-top"><b>${t("title")}</b><span class="hd-chip notr">${esc(h.path.split("/").slice(-2).join("/"))}</span>${prof}<span class="hd-sp"></span></div>
     ${h.error ? `<pre class="hd-err notr">${esc(h.error)}</pre>` : ""}
-    <div class="hd-cols"><div class="hd-col">${sourcePanel(h)}</div><div class="hd-col"><div class="hd-tabs">${tabs}</div>${h.stage === "machine" ? machinePanel(t, h, canAsk) : stagePanel(t, h)}</div></div>
+    <div class="hd-cols"><div class="hd-col">${sourcePanel(h)}</div><div class="hd-col"><div class="hd-tabs">${tabs}</div>${h.stage === "machine" ? machinePanel(t, h, canAsk) : h.stage === "syntax" ? syntaxPanel(t, h) : stagePanel(t, h)}</div></div>
     ${h.lang === "rust" ? `<div class="hd-cards">${measuredCard(t, h)}${growthCard(t, h, canAsk)}</div>` : ""}</div>`;
 }

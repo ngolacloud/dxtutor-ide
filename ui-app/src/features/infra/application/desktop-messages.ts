@@ -6,6 +6,8 @@ import type { Messages } from "../../../app/i18n";
 
 export const INFRA_DESKTOP_ENGINE_MESSAGES = {
   en: {
+    envsTitle: "Environments", envLocal: "Local", envStaging: "Staging", envProduction: "Production",
+    deployFirst: "Deploy to {env} first", chooseTarget: "Choose the context and the namespace of {env} in Environments",
     k8sNeedsDesktop: "Connecting the cluster needs the desktop app (the real kubectl with your KUBECONFIG)",
     deployReady: "{n} deployment(s) in deploy/k8s, ready to apply to {target}.",
     deployNeedsDesktop: "The deploy needs the desktop app with the folder open (real docker/podman and kubectl).",
@@ -14,6 +16,8 @@ export const INFRA_DESKTOP_ENGINE_MESSAGES = {
     notStarting: "{env}: {name} does not start — {error}",
   },
   ptAO: {
+    envsTitle: "Ambientes", envLocal: "Local", envStaging: "Staging", envProduction: "Produção",
+    deployFirst: "Faz primeiro o deploy em {env}", chooseTarget: "Escolhe o contexto e o namespace de {env} em Ambientes",
     k8sNeedsDesktop: "Ligar o cluster precisa da app desktop (o kubectl real com o teu KUBECONFIG)",
     deployReady: "{n} deployment(s) em deploy/k8s, prontos a aplicar em {target}.",
     deployNeedsDesktop: "O deploy precisa da app desktop com a pasta aberta (docker/podman e kubectl reais).",

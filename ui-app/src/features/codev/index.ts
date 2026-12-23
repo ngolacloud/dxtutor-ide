@@ -38,7 +38,7 @@ import { makeHarnessView } from "./ui/harness-view";
 import { makeAgentMapStore } from "./application/agent-map";
 import { agentMapGateway } from "./infrastructure/agent-map-gateway";
 import { makeAgentMapView } from "./ui/agent-map-view";
-import { composerAsk, setAgentCount } from "./ui/composer";
+import { composerAsk, refreshComposer, setAgentCount } from "./ui/composer";
 import { makeCodevSessions } from "./application/codev-sessions";
 import { makeSessionView } from "./ui/session-view";
 import { makeCodevsView } from "./ui/codevs-view";
@@ -54,6 +54,13 @@ import { makeWorktrees } from "./application/worktrees";
 import { CODEV_WORKTREE_MESSAGES } from "./application/worktree-messages";
 import { branchLabel, type WorktreeRef } from "./domain/worktrees";
 import { requestApproval } from "../../app/approval";
+import { makeAcpEngine, routedGateway } from "./application/acp-engine";
+import { acpAgent, acpAgents, acpAgentsKnown, acpAuthMessage, acpBackend, acpSignedIn } from "./infrastructure/acp-gateway";
+import { AGENTS_MESSAGES, type AgentsKey } from "../agents/ui/messages";
+import { pick as pickOne } from "../agents/infrastructure/legacy-bridge";
+import { makeRoleChoice } from "./application/role-choice";
+import { CODEV_ACP_MESSAGES, type CodevAcpKey } from "./ui/acp-engine-messages";
+import { acpSettingsHtml } from "./ui/acp-engine-view";
 import { auditClient } from "../../platform/tauri/audit";
 import { VIEW } from "../../app/store/registry";
 import type {
@@ -77,6 +84,7 @@ import { makeLocalProposals, type ProposalResult } from "./application/local-pro
 import { services } from "../../app/services";
 import { workspaceProjects } from "../../app/workspace-projects";
 import { CODEV_ENGINE_MESSAGES } from "./application/messages";
+import { CODEV_CHAT_VIEW_MESSAGES } from "./ui/chat-view-messages";
 import { CODEV_IMAGE_MESSAGES } from "./ui/image-messages";
 
 /* os textos dos casos de uso na língua da interface, e a língua em que o modelo responde (i18n dos motores) */
@@ -85,20 +93,23 @@ const imageCopy = translator(CODEV_IMAGE_MESSAGES);
 const replyLanguage = currentLocale;
 import type { Decision, Mode } from "./domain/types";
 import { makeTurnDiffPanel } from "./ui/turn-diff-panel";
+import { makeAside } from "./application/aside";
 import { makeAutoProject } from "./application/auto-project";
 import { autoProjectGateway } from "./infrastructure/auto-project";
 import { autoProjectStatus } from "./ui/auto-project-view";
 import { CODEV_AUTO_PROJECT_MESSAGES } from "./ui/auto-project-messages";
-import { besideContext, continuation, wantsNewProject, type CreatedProject } from "./domain/auto-project";
+import { besideContext, continuation, mayCreateFolder, wantsNewProject, type CreatedProject } from "./domain/auto-project";
+import { CODEV_LIVE_MESSAGES } from "./ui/live-chat-messages";
 import { esc } from "../../core";
-import { BACKLOG_DRAFT, makeNoticeOnce, parseEngineReason } from "./domain/engine-reason";
+import { BACKLOG_DRAFT, makeNoticeOnce, parseEngineReason, reasonFor } from "./domain/engine-reason";
+import { engineForRole, parsePlanChoice, PLAN_MODEL, reviewerAgent, roleOf } from "./domain/role-engines";
 import { backlogCommand } from "./domain/backlog";
 import { CODEV_ENGINE_REASON_MESSAGES } from "./ui/engine-reason-messages";
 import { engineReasonHtml, projectNeedsBacklogHtml, projectsHomeHtml } from "./ui/engine-reason-view";
 
 /* fase 3: o diff de um turno, num painel à direita do editor (um só para todas as conversas) */
 const turnDiffPanel = makeTurnDiffPanel({
-  file: (s, cp, tree, path) => agentGateway.turnFile!(s, cp, tree, path),
+  file: (s, cp, tree, path) => codevGateway.turnFile!(s, cp, tree, path),
   sideBySide: (path, before, after, label) => bridge.openDiff(bridge.root() + path, before, after, label),
 });
 
@@ -188,6 +199,7 @@ const doTool = makeDoTool({ workspace, terminal, providers, notifier, presenter,
   /* em Manual/Assistido a edição é revista no editor, bloco a bloco */
   proposals: { propose: (p, content, reason, opts) => proposeInEditor(p, content, reason, opts) } });
 
+const liveT = translator(CODEV_LIVE_MESSAGES);
 const liveChat = makeLiveChat({
   replyLanguage,
   workspace,
@@ -207,6 +219,9 @@ const liveChat = makeLiveChat({
     bridge.refresh();
   },
   tool: doTool,
+  noFolder: () => bridge.isDesktop() && !bridge.diskRoot(),
+  answeredBy: (used, chosen) => liveT("answeredBy", { used, chosen }),
+  unknownError: () => liveT("error"),
 });
 
 /* ───── live hunks in the editor (RF-CODEV-STREAM §8) ─────
@@ -292,6 +307,98 @@ export function externalHunks(session: string, review: (call: string, d: HunkDec
   };
 }
 services.proposals = { proposeInEditor, externalHunks };
+
+/* ADR-0010 A2: a conversa pode correr num agente da conta da pessoa (ACP), com o interruptor «experimental» ligado —
+   a mesma revisão de blocos (`externalHunks`), o arranque aprovado e auditado como no separador de agentes. */
+const acpT = translator(CODEV_ACP_MESSAGES);
+const chatViewT = translator(CODEV_CHAT_VIEW_MESSAGES);
+const agentsT = translator(AGENTS_MESSAGES);
+const acpAudits = auditClient();
+export const acpEngine = makeAcpEngine({
+  backend: acpBackend,
+  agent: acpAgent,
+  approve: (r) => requestApproval(r),
+  audit: (root, e) => acpAudits.record(root, { feature: "codev", ...e }),
+  hunks: (s, review) => externalHunks(s, review),
+  authRefusal: acpAuthMessage,
+  copy: (k, p) => (k in CODEV_ACP_MESSAGES.en ? acpT(k as CodevAcpKey, p) : agentsT(k as AgentsKey, p)),
+});
+/** O agente da conta escolhido (`null`: o agente v2), só quando ainda está instalado. */
+const accountEngine = (): string | null => bridge.codevEngine() || null;
+const accountLabel = (id: string): string => acpAgentsKnown().find((a) => a.id === id)?.label ?? id;
+/** ADR-0010 G1: o motor de cada arranque pelo papel — o Planner (o `/plano`) pode ter o seu; o Coder é o do chip. */
+const installedAccount = (id: string): boolean => acpAgentsKnown().some((a) => a.id === id && !!a.command);
+const engineOf = (o?: { mode?: string; planning?: boolean; issue?: boolean }): string | null =>
+  engineForRole(roleOf(o ?? {}), accountEngine(), parsePlanChoice(bridge.planEngine()), parsePlanChoice(bridge.issueEngine()));
+const acpReady = () => (!bridge.isDesktop() ? "browser" : !bridge.diskRoot() ? "folder" : null);
+/** ADR-0010 C2: o agente do papel falta ou precisa de entrar — a pessoa escolhe; nunca se troca calado. */
+const roleChoice = makeRoleChoice({
+  agents: () => acpAgents(true),
+  signedIn: acpSignedIn,
+  pick: pickOne,
+  signIn: async (id) => { await services.agents?.signIn(id); },
+  setup: () => bridge.openTab({ id: "settings", title: chatViewT("settings"), kind: "settings" }),
+  keyReady: () => agentGateway.available() && !agentGateway.missing?.(),
+  copy: (k, p) => acpT(k, p),
+});
+const codevGateway = routedGateway(agentGateway, acpEngine, engineOf, acpReady, roleChoice);
+/** G2a: uma issue (fora de uma worktree) pode começar sem chave, quando o papel Issues tem um agente da conta pronto. */
+const issueOnAccount = (): boolean => engineOf({ issue: true }) !== null && acpReady() === null;
+/** O compositor: a secção dos agentes da conta (só com o interruptor ligado, no desktop). */
+export const accountChoices = () => {
+  if (!bridge.acpEngineOn() || !bridge.isDesktop()) return null;
+  if (!acpAgentsKnown().length) void acpAgents();
+  const current = bridge.codevEngine();
+  return {
+    title: acpT("section"),
+    hint: acpT("sectionHint"),
+    items: acpAgentsKnown()
+      .filter((a) => a.command)
+      .map((a) => ({ id: a.id, label: a.label, desc: acpT("pickHint") })),
+    current,
+    chip: current ? acpT("chip", { label: accountLabel(current) }) : null,
+  };
+};
+/** O nome do agente da conta que responde na conversa (`null`: o modelo escolhido). */
+export const accountName = (): string | null => {
+  const id = bridge.isDesktop() ? accountEngine() : null;
+  return id ? accountLabel(id) : null;
+};
+export const selectAccount = (id: string): void => bridge.setCodevEngine(id);
+// the composer draws the menu at once: with the switch on, the installed agents are read when the app opens
+if (bridge.acpEngineOn() && bridge.isDesktop()) void acpAgents();
+/** As Definições: o interruptor (o host é preenchido depois de ler as CLIs instaladas; só no desktop). */
+let acpSettingsHost: HTMLElement | null = null;
+let acpSettingsRead = false;
+const drawAcpSettings = (): void => {
+  const host = acpSettingsHost;
+  if (!host) return;
+  // C2: o estado de cada agente é o do ecrã «Configurar os agentes» (features/agents)
+  const states = new Map((services.agents?.states() ?? []).map((s) => [s.id, s.state]));
+  const list = acpSettingsRead ? acpAgentsKnown().map((a) => ({ id: a.id, label: a.label, state: states.get(a.id), missing: !a.command })) : null;
+  const focused = host.contains(document.activeElement) ? document.activeElement?.getAttribute("data-action") : null;
+  host.innerHTML = acpSettingsHtml(acpT, bridge.acpEngineOn(), list, { code: bridge.codevEngine(), plan: parsePlanChoice(bridge.planEngine()), issue: parsePlanChoice(bridge.issueEngine()), review: parsePlanChoice(bridge.reviewEngine()) });
+  if (focused) host.querySelector<HTMLElement>(`[data-action="${focused}"]`)?.focus();
+};
+let followingStates = false;
+const acpSettingsSection = (host: HTMLElement): void => {
+  if (!bridge.isDesktop()) return;
+  acpSettingsHost = host;
+  acpSettingsRead = false;
+  drawAcpSettings();
+  const read = (): void => { void acpAgents(true).then(() => { acpSettingsRead = true; drawAcpSettings(); }); };
+  if (!followingStates && services.agents) {
+    followingStates = true;
+    // um agente instalado ou desinstalado relê a lista; o resto (entrou, respondeu) só redesenha
+    let had = "";
+    services.agents.onConfig(() => {
+      if (!acpSettingsHost?.isConnected) return;
+      const has = (services.agents?.states() ?? []).map((s) => `${s.id}:${s.state === "missing" || s.state === "adapter"}`).join();
+      if (has !== had) { had = has; read(); } else drawAcpSettings();
+    });
+  }
+  read();
+};
 
 /* RF-S09: in a PairCode session the guest mirrors the host's live hunks (read-only there: the
    decisions belong to the host's agent session) */
@@ -429,7 +536,7 @@ VIEW["codev-run"] = (_t, host) => {
 };
 /** Opens (or focuses) the «Co-Dev run» tab. */
 export function openCodevRun(): void {
-  bridge.openTab({ id: "codev-run", title: "Co-Dev run", kind: "codev-run" });
+  bridge.openTab({ id: "codev-run", title: chatViewT("runTab"), kind: "codev-run" });
 }
 
 /* ───── the Agent map: every agent session and its sub-agents (the composer's «● N agents» chip) ───── */
@@ -469,7 +576,7 @@ export const worktrees = makeWorktrees({
   guard: (f) => (services.protect ? services.protect.guard(f) : f()),
   openReadOnly: (abs, before, after, label) => bridge.openDiff(abs, before, after, label),
   review: (session, ref, rel, file) => openWtReview(session, ref, rel, file),
-  ask: async (q, initial) => bridge.prompt(q, initial),
+  ask: (q, initial) => bridge.prompt(q, initial),
   notify: (m) => bridge.toast(m),
   /* ADR-0014 P2b: the Rust linked the worktree's commit to its issue; the Project on screen reads it again */
   committed: () => services.project?.refresh(),
@@ -518,10 +625,20 @@ export const codevSessions = makeCodevSessions({
       firstSession,
     );
     firstSession = false;
+    // C2: quem responde nesta conversa é quem a abriu, não o das Definições (`undefined`: ainda não abriu)
+    let answers: string | null | undefined;
     const chat = makeAgentChat({
       copy,
       confirm: (m) => bridge.confirm(m),
-      gateway: agentGateway,
+      gateway: {
+        ...codevGateway,
+        start: async (o) => {
+          const s = await codevGateway.start(o);
+          answers = acpEngine.labelOf(s);
+          return s;
+        },
+      },
+      engine: () => bridge.codevEngine(),
       presenter: view.presenter,
       gate: view.gate,
       verify,
@@ -535,7 +652,11 @@ export const codevSessions = makeCodevSessions({
         return (active && active.model) || "";
       },
       mode: () => bridge.monolith.mode,
-      speaker: () => bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() + " · agente",
+      speaker: () => {
+        const e = bridge.codevEngine();
+        const label = answers === undefined ? (e ? accountLabel(e) : null) : answers;
+        return label ? acpT("speaker", { label }) : acpT("speakerAgent", { name: bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() });
+      },
       nowSecs: () => Math.floor(Date.now() / 1000),
       openDiff: (path, before, after, label) => bridge.openDiff(bridge.root() + path, before, after, label),
       /* fase 3: «Ver diferenças» no fim do turno abre o painel ao lado do editor */
@@ -619,11 +740,29 @@ export const codevsView = makeCodevsView(codevSessions, agentMapStore, {
 
 /* Multi Co-Dev (fase 4): o painel de revisão corre o revisor com o provedor e o modelo do Co-Dev, e fecha a sessão
    de uma issue integrada (as reservas voltam e a worktree sai se estiver limpa — as regras da fase 3) */
+/** ADR-0010 C2: quem faz a revisão que está a ser pedida, quando o Revisor escolhido não está pronto (`""`: o modelo
+ *  com chave; `undefined`: o das Definições) */
+let reviewOnce: string | undefined;
 services.codevReview = {
+  ready: async () => {
+    reviewOnce = undefined;
+    const wanted = bridge.isDesktop() ? parsePlanChoice(bridge.reviewEngine()) : "";
+    if (!wanted || wanted === PLAN_MODEL) return true;
+    try {
+      const got = await roleChoice.resolve("review", wanted);
+      if (got !== wanted) reviewOnce = got ?? "";
+      return true;
+    } catch (e) {
+      bridge.toast(e instanceof Error ? e.message : String(e));
+      return false;
+    }
+  },
   reviewer: () => {
     const p = bridge.providers() as unknown as Record<string, { model?: string }>;
     const provider = bridge.monolith.activeProvider;
-    return { provider, model: p[provider]?.model || "" };
+    // ADR-0010 G2c: o papel Revisor num agente da conta (instalado, no desktop) revê em vez do modelo com chave
+    const account = bridge.isDesktop() ? reviewerAgent(reviewOnce ?? parsePlanChoice(bridge.reviewEngine()), installedAccount) : null;
+    return { provider, model: p[provider]?.model || "", ...(account ? { account } : {}) };
   },
   closeSession: (session) => {
     const slot = codevSessions.slots().find((s) => s.session === session);
@@ -649,17 +788,21 @@ const autoProject = makeAutoProject({
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 });
 /** Só falta a pasta: o resto (desktop, fornecedor com agente, o agente v2 ligado) está lá. */
-const onlyFolderMissing = (): boolean => agentGateway.missing?.() === "folder";
+const onlyFolderMissing = (): boolean => codevGateway.missing?.() === "folder";
 
 /** ADR-0017: a `/comando` que precisa do agente e não tem pasta → cria-a e volta a correr o comando (`rerun`).
  *  `false` quando falta outra coisa que a pasta (quem chama diz porquê). */
 const autoProjectCommand = (q: string, rerun: () => void): boolean => {
-  if (!onlyFolderMissing()) return false;
+  // ADR-0010: with an agent of the person's account, the project is not made by a keyed model — `whyNot` asks for the folder;
+  // `/project` needs the open project: why not, said
+  if (!onlyFolderMissing() || accountEngine() || !mayCreateFolder(q)) return false;
   void autoProject.prepare(q, { showUser: false }).then((r) => {
     if (r.kind === "opened") rerun();
   });
   return true;
 };
+
+const aside = makeAside();
 
 /** Conversa livre: o agente v2 quando disponível (desktop + pasta real + Claude/Codex/
  *  Gemini/Ollama), senão o harness antigo (protótipo, a flag `dx2.codevLegacy`, ou um modelo
@@ -678,13 +821,25 @@ const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
     if (await agentChat().send(q, images, { echoed: true })) return; // not a new project after all: here
     return liveChat(q, { echoed: true });
   }
+  // ADR-0010: an agent of the person's account and no folder — the intent and the old chat need an API key: ask for the folder
+  if (!c.available() && reasonFor(c.missing() ?? "browser", accountEngine()) === "accountFolder") {
+    userBubble(q);
+    notice.first("accountFolder");
+    chatCard("co-dev", engineReasonHtml(reasonT, "accountFolder", reasonParams()));
+    return;
+  }
   if (!c.available() && onlyFolderMissing()) {
     const r = await autoProject.prepare(q, { showUser: true });
     if (r.kind === "opened") {
+      aside.take(q); // already in the history
       await agentChat().send(q, images, { echoed: true, text: continuation(q, r.made, r.history) });
       return;
     }
-    if (r.kind === "question") return liveChat(q, { echoed: true }); // a pergunta solta: respondida sem criar nada
+    if (r.kind === "question") {
+      // a pergunta solta: respondida sem criar nada — e, uma vez por conversa, que não há pasta aberta (com o botão)
+      if (notice.first("folder")) chatCard("co-dev", engineReasonHtml(reasonT, "folder", reasonParams()));
+      return liveChat(q, { echoed: true });
+    }
     return; // falhou (o cartão diz porquê) ou já há uma a preparar
   }
   // H5c: images go only to the agent v2 (the old harness is text): said, and the text goes on
@@ -697,7 +852,8 @@ const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
     chatCard("co-dev", engineReasonHtml(reasonT, r, reasonParams()));
     return liveChat(q, { echoed: true });
   }
-  if (await c.send(q, images)) return;
+  const text = aside.take(q);
+  if (await (text ? c.send(q, images, { text }) : c.send(q, images))) return;
   notice.first("tools"); // the agent said the model has no tools (`noNativeTools`)
   return liveChat(q, { echoed: true }); // o agente já mostrou a mensagem
 };
@@ -763,7 +919,14 @@ export const codevEngine = {
   chat,
   /** A modebar mudou: vale para todas as sessões abertas (o modo é um só). */
   agentModeChanged: (mode: string): void => codevSessions.chats().forEach((c) => c.modeChanged(mode)),
+  /** A question answered beside the agent: kept for the old chat and for the agent's next message. */
+  remember: (q: string, a: string): void => {
+    bridge.chat().push({ role: "user", content: q }, { role: "assistant", content: a });
+    aside.add(q, a);
+  },
+  conversation: aside.conversation,
   agentReset: (): void => {
+    aside.reset();
     notice.reset();
     codevSessions.resetCurrent();
   },
@@ -782,11 +945,13 @@ export const codevEngine = {
   /** F4: «Work on it with Co-Dev» sends the issue's exact prompt (from `project_issue_prompt`). Multi Co-Dev
    *  (phase 2): another issue opens another session — only when its scope overlaps no running issue's. */
   agentIssue: (r: { key: string; text: string; scope: string[]; template: string; project?: string }): Promise<boolean> | null =>
-    agentChat().available() ? codevSessions.issue(r) : null,
+    agentChat().available() || issueOnAccount() ? codevSessions.issue(r) : null,
   /** `/backlog <contexto>` and `/project <contexto>` (toolset 11): a backlog session. `null` without the agent v2. */
   agentBacklog: (q: string): Promise<boolean> | null => (agentChat().available() ? backlogOrDraftFirst(q) : null),
   /** `/debug <symptom>` (A1, toolset 22): a debugging session with the real debugger. `null` without the agent v2. */
   agentDebug: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.debug(q) : null),
+  /** ADR-0020 L3: a `/debug` asked from the debugger, never over a conversation that is going on. */
+  agentInvestigate: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.investigate(q) : null),
   /** `/pricing <context>` (A2, toolset 23): a pricing session. `null` without the agent v2. */
   agentPricing: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.pricing(q) : null),
   /** ADR-0017: a `/comando` sem pasta aberta → o Co-Dev cria a pasta do projecto e volta a correr o comando. */
@@ -798,7 +963,7 @@ export const codevEngine = {
   besidePrepare: (q: string) => newProjectBeside(q),
   /** D3: a `/comando` que precisa do agente e não o tem: o que faz e porque não corre aqui, com a acção. */
   whyNot: (command: string): string => {
-    const r = agentChat().missing() ?? "browser";
+    const r = reasonFor(agentChat().missing() ?? "browser", accountEngine());
     notice.first(r);
     return engineReasonHtml(reasonT, r, { ...reasonParams(), command });
   },
@@ -809,7 +974,7 @@ export const codevEngine = {
     else if (r === "legacy") {
       bridge.enableAgentV2();
       bridge.toast(reasonT("agentOn"));
-    } else if (r === "folder") void bridge.pickAndOpenFolder();
+    } else if (r === "folder" || r === "accountFolder") void bridge.pickAndOpenFolder();
   },
   /** D3: «Escrever /backlog» — o texto no compositor, para a pessoa acrescentar o contexto. */
   prefill: (text: string): void => composerAsk(text, [], false),
@@ -819,6 +984,27 @@ export const codevEngine = {
   resetProjectsHome: (): void => {
     autoProjectGateway.resetHome();
     redrawProjectsHome();
+  },
+  /** ADR-0010 A2: o interruptor «Agentes da tua conta (experimental)» das Definições (só no desktop). */
+  acpSettings: acpSettingsSection,
+  toggleAcp: (on: boolean): void => {
+    bridge.setAcpEngineOn(on);
+    const host = document.querySelector<HTMLElement>(".cdv-acp-engine-host");
+    if (host) acpSettingsSection(host);
+  },
+  /** o compositor: os agentes da conta e a escolha */
+  account: accountChoices,
+  selectAccount,
+  /** ADR-0010 G1: quem faz cada papel (as Definições): o Coder é a mesma escolha do chip; o Planner, a sua */
+  setRole: (role: "code" | "plan" | "issue" | "review", value: string): void => {
+    const account = parsePlanChoice(value) === "model" ? "" : parsePlanChoice(value);
+    if (role === "code") bridge.setCodevEngine(value);
+    else if (role === "plan") bridge.setPlanEngine(parsePlanChoice(value));
+    else if (role === "review") bridge.setReviewEngine(account);
+    else bridge.setIssueEngine(account);
+    reviewOnce = undefined;
+    drawAcpSettings();
+    refreshComposer();
   },
 };
 
@@ -857,7 +1043,6 @@ export {
   runState,
   runLabel,
   agCtl,
-  waiting,
   ask,
   tl,
   ctxPill,

@@ -10,7 +10,8 @@
      approveIssue/rejectIssue/dropIssue/newIssue/openBoard/genBacklog/genBacklogIssues)
      saiu para `features/board/application/board-engine.ts`, com deps injectadas por porta
      (`application/ports.ts`). Este ficheiro COMPÕE o motor com os adaptadores do bridge, é
-     DONO do DOM (renderBoardView) e do estado (BL/STAGES), e RE-PUBLICA a superfície.
+     DONO do DOM (renderBoardView) e do estado (BL/STAGES). A superfície das funções saiu do
+     window na U7p15; só BL/STAGES continuam publicados.
 
    Fronteira (decisão do dono «geradores FICAM»): os GERADORES de projecto (composeYaml/
    appFiles/k8sYaml/cloudMap/k8sInfra) e o catálogo do Studio (TECH/KIND/CLOUD/isApp/sl/
@@ -19,28 +20,31 @@
    revisão e explicação antes de validar, «o código é teu», dono humano, custo medido,
    duplo-clique/custo nos cartões) são compostas aqui desde a U4g3 do ADR-0004.
 
-   Mecânica: avalia ANTES de `app.ts` (ordem do index.html). Publica o estado (via `publish`)
-   e, no fim, as funções — os nomes livres do monólito resolvem no escopo GLOBAL em runtime.
+   Mecânica: avalia ANTES de `app.ts` (ordem do index.html). Publica o estado (via `publish`);
+   as FUNÇÕES saíram do window na U7p15 do ADR-0004 — são exports deste módulo e o registo
+   `services.board` para quem avalia antes.
    Nada é lido ansiosamente no eval (FS/AGENTS/… só são tocados DENTRO das funções, pelo
    bridge, depois do arranque). BL/STAGES são window-backed (o resíduo é dono).
 
-   GOTCHA-decoração: runIssue/delegate/runSprint/approveIssue publicam-se já compostos com
-   as políticas (abaixo), e o bridge.ts ainda decora o runSprint por cima; as arestas
-   internas passam pela porta `orchestration` → versão do window no acto
-   (decoratedRunIssue/decoratedApproveIssue). O VIEW.board regista-se aqui, composto;
+   GOTCHA-decoração: runIssue/delegate/runSprint/approveIssue EXPORTAM-SE já compostos com as
+   políticas (abaixo) e as arestas internas (a porta `orchestration`, a tabela de acções, o
+   `dx` do terminal) chamam essas versões compostas — era a versão do window no acto, pelos
+   `decoratedX` da ponte, que saíram na U7p15 porque mais ninguém as decorava. O VIEW.board regista-se aqui, composto;
    `renderBoardView` (publicado) é o corpo base, que os goldens caracterizam. */
 
 import { $, esc, nfmt } from "../core";
 import { bus } from "../app/bus";
-import { registerActions, globalCalls, callGlobal } from "../app/actions";
+import { registerActions } from "../app/actions";
 import { projectInbox } from "../app/project-inbox";
 import { VIEW } from "../app/store/registry";
+import { services } from "../app/services";
 import type { Backlog, Issue } from "./board/domain/types";
 import { STAGES } from "./board/domain/issue";
 import { inView, points, autoSprint } from "./board/domain/kanban";
 import { makeBoardEngine } from "./board/application/board-engine";
-import { toBacklogDto, fromBacklogDto } from "./board/domain/persist";
 import { studioBacklogRequest, studioComponents } from "./board/domain/backlog-context";
+import { workspaceProjects } from "../app/workspace-projects";
+import { isDesktop } from "../platform/tauri/core";
 import { tauriBoard } from "./board/infrastructure/tauri";
 import { bindActions, type ActionTable } from "./board/ui/actions";
 import {
@@ -48,15 +52,14 @@ import {
   run, setAuthor, branch, setAgent, pane, mode, panes, root, stopSignal,
   git, staged, gfStart, gfFinish, commitGit, checkout, stOf,
   validateDesign, tech, kindTable, cloudTable, isApp, nodeSlug, appDir,
-  card, tl, ask, beat, sleep, user, note, runLabel, runState, focusAgent, agentPill, handlePrompt, scrollMsgs,
+  card, tl, ask, beat, user, note, runLabel, runState, focusAgent, agentPill, handlePrompt, scrollMsgs,
   echo, echoCmd, newInput, setPanelTab, getVar, projectTests, changes, settle, boardRoot,
   openTab, openStudio, palette, refresh,
   toast, log, rerender,
-  decoratedRunIssue, decoratedApproveIssue, decoratedDelegate, decoratedRunSprint, publish,
   harness, reviewIssue, codeGuard, openIssue, studioNodes, saveSD, dlg, usage, commitNotes,
   agentAvailable, agentStory,
 } from "./board/infrastructure/legacy-bridge";
-import { translator } from "../app/i18n";
+import { currentLocale, translator } from "../app/i18n";
 import { BOARD_ENGINE_MESSAGES, type BoardEngineKey } from "./board/application/messages";
 import { BOARD_DESKTOP_MESSAGES, type BoardDesktopKey } from "./board/application/desktop-messages";
 
@@ -64,51 +67,47 @@ import { BOARD_DESKTOP_MESSAGES, type BoardDesktopKey } from "./board/applicatio
 const tbe = translator(BOARD_ENGINE_MESSAGES), tbd = translator(BOARD_DESKTOP_MESSAGES);
 import { BOARD_MESSAGES } from "./board/ui/messages";
 import { XC as XCImport } from "./terminal";
+import { editorStore } from "../app/store/editor";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(BOARD_MESSAGES);
 
-/* estado — window-backed (publicado via bridge; onclick inline `BL.view=…` resolve em
-   window.BL no escopo global). STAGES vem do domínio puro e publica-se para o monólito/v6. */
+/* estado — a feature é dona. Era window-backed (publicado pela ponte, porque os onclick inline resolviam
+   `window.BL` no escopo global); desde a U7p18 do ADR-0004 o `BL` é um objecto do módulo e quem o lê recebe a MESMA
+   referência: por import quem avalia depois do quadro (o shell, o auto-teste e os testes), pelo `services.board`
+   quem avalia antes (as tarefas, a equipa e a ponte do Co-Dev). O `STAGES` vem do domínio puro. */
 const BL: Backlog = { issues: [], seq: 11, mig: 3, adr: 4, view: -1 };
-publish({ BL, STAGES });
 
-/* ───── o backlog por pasta (ADR-0006, R3b) ─────
-   No desktop com pasta aberta, o quadro vem do backend (`board_load`, um backlog por pasta,
-   num SQLite da app) quando a pasta abre, e grava-se (`board_save`) quando muda: depois de cada
-   interacção no IDE (clique/alteração/largar) e de cada passo do runner, uma verificação com
-   debounce compara o backlog serializado com o último gravado e só grava se mudou — as
-   mutações vivem em vários sítios (motor, políticas, Tasks, revisão), por isso detecta-se a
-   mudança em vez de a perseguir. Nunca se grava o quadro de uma pasta sobre outra: só depois de
-   carregar a pasta actual. No browser o quadro fica em memória. */
-let boardLoadedFor: string | null = null, boardSaved = "", boardSaveT: ReturnType<typeof setTimeout> | undefined;
-async function loadBoardForFolder(): Promise<void> {
-  const r = boardRoot();
-  boardLoadedFor = null;
+/* ───── uma pasta abre (ADR-0014 P4b4) ─────
+   No desktop as issues são do Project da pasta: este quadro fica vazio e só em memória (o do browser, e a fábrica do
+   auto-teste). O que uma versão antiga lá deixou (`tasks.sqlite3`) passa para o Project uma vez: o backend lê-o do disco,
+   confere a cópia e marca a pasta. Espera-se pelos projectos da pasta (H2: o Project é o do projecto actual) e pede-se uma
+   vez por abertura; se falhar, o ficheiro fica como estava e volta a tentar-se quando a pasta se abrir de novo. */
+let moveAskedFor: string | null = null;
+document.addEventListener("dx:workspace", () => {
+  moveAskedFor = null;
   BL.issues.length = 0; BL.seq = 11;
-  if (!r) { rerender("board"); return; }
-  try {
-    const dto = await tauriBoard().load(r);
-    if (boardRoot() !== r) return; // a pasta mudou entretanto
-    if (dto) { const got = fromBacklogDto(dto); BL.issues.push(...got.issues); BL.seq = got.seq; }
-    boardSaved = JSON.stringify(toBacklogDto(BL));
-    boardLoadedFor = r;
-  } catch (e) { log("board", tbd("readFail", { error: e instanceof Error ? e.message : String(e) })); }
+  redrawBoard();
+});
+workspaceProjects.onChange(() => { void moveOldBoard(); });
+function redrawBoard(): void {
   rerender("board");
   if (pane() === "tasks" && panes().tasks) panes().tasks();
 }
-function saveBoardSoon(): void {
-  clearTimeout(boardSaveT);
-  boardSaveT = setTimeout(() => {
-    const r = boardRoot();
-    if (!r || r !== boardLoadedFor) return;
-    const dto = toBacklogDto(BL), json = JSON.stringify(dto);
-    if (json === boardSaved) return;
-    boardSaved = json;
-    tauriBoard().save(r, dto).catch((e) => { boardSaved = ""; log("board", tbd("saveFail", { error: e instanceof Error ? e.message : String(e) })); });
-  }, 400);
+async function moveOldBoard(): Promise<void> {
+  const r = boardRoot();
+  if (!isDesktop() || !r || r === moveAskedFor || !workspaceProjects.ready(r)) return;
+  moveAskedFor = r;
+  try {
+    const moved = await tauriBoard().move(r, workspaceProjects.currentDir() ?? r, currentLocale() === "ptAO" ? "pt" : "en");
+    if (!moved) return;
+    const n = moved.created.length + moved.present.length, present = moved.present.length;
+    toast(present ? tbd("oldBoardMovedPresent", { n, present }) : tbd("oldBoardMoved", { n }));
+    services.project?.refresh();
+  } catch (e) {
+    const error = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String(e.message) : String(e);
+    toast(tbd("moveFail", { error })); log("board", tbd("moveFail", { error }));
+  }
 }
-document.addEventListener("dx:workspace", () => { void loadBoardForFolder(); });
-for (const ev of ["click", "change", "drop"]) document.addEventListener(ev, saveBoardSoon, true);
 
 /* ───── raiz de composição: liga os adaptadores do bridge (infra) às portas do motor
    (application). O motor fica puro (sem window/DOM); o `window`/DOM ficam deste lado. O
@@ -128,43 +127,57 @@ const engine = makeBoardEngine({
     cardAppend: (bd, html) => { (bd as HTMLElement).insertAdjacentHTML("beforeend", html); },
     cardSet: (bd, html) => { (bd as HTMLElement).innerHTML = html; },
     ask: (host, btns) => ask(host as HTMLElement, btns),
-    beat: (ms) => beat(ms), sleep: (ms) => sleep(ms), user: (t) => user(t),
+    beat: (ms) => beat(ms), user: (t) => user(t),
     focusAgent: (nf) => focusAgent(nf), agentPill: () => agentPill(), handlePrompt: (q) => handlePrompt(q), scrollMsgs: () => scrollMsgs(),
   },
   agent: { available: () => agentAvailable(), story: (st) => agentStory(st) },
   terminal: { echo: (h) => echo(h), echoCmd: (c) => echoCmd(c), newInput: (nf) => newInput(nf), setPanelTab: (t, nf) => setPanelTab(t, nf), getVar: (k) => getVar(k), projectTests: () => projectTests() },
-  view: { rerender: (k) => { rerender(k); if (k === "board") saveBoardSoon(); }, refresh: () => refresh(), rerenderCodev: () => { if (pane() === "codev" && panes().codev) panes().codev(); } },
+  view: { rerender: (k) => { rerender(k); if (k === "board") { if (pane() === "tasks") panes().tasks?.(); } }, refresh: () => refresh(), rerenderCodev: () => { if (pane() === "codev" && panes().codev) panes().codev(); } },
   notifier: { toast: (m) => toast(m), note: (m) => note(m), log: (s, m) => log(s, m) },
   nav: { openTab: (t) => openTab(t), palette: (pre, cfg) => palette(pre, cfg) },
-  orchestration: { runIssue: (it) => decoratedRunIssue(it), approveIssue: (id) => decoratedApproveIssue(id) },
+  orchestration: { runIssue: (it) => runIssueCosted(it), approveIssue: (id) => approveExplained(id) },
+  project: {
+    available: () => projectAvailable(),
+    create: (title, kind) => services.project!.createIssue(title, kind),
+    propose: (items) => projectInbox.propose(
+      items.map((i) => ({
+        title: i.title,
+        kind: i.type === "fix" ? "bug" : i.infra ? "task" : "story",
+        points: i.pts,
+        source: "studio",
+        // the design's context (component, technology, folder, links): it becomes the issue's description
+        detail: i.note || `Proposed by the Studio's «Generate backlog» (${i.agent}).`,
+      })),
+    ),
+    openInbox: () => services.project!.openProject("backlog"),
+  },
 });
-const { mkIssue, setStage, autoTest, runIssue, delegate, runSprint, approveIssue, rejectIssue, dropIssue, newIssue, openBoard, genBacklog: genBacklogBase, genBacklogIssues } = engine;
+/* ADR-0014 P4b2: the desktop app with a folder open — the issues of that folder live in its Project */
+function projectAvailable(): boolean { return isDesktop() && !!boardRoot() && !!services.project; }
+const { mkIssue, setStage, autoTest, runIssue, delegate, runSprint, approveIssue, rejectIssue, dropIssue, newIssue, openBoard: openLegacyBoard, genBacklog: genBacklogBase, genBacklogIssues } = engine;
 
-/* A5 (PROJ-01): what the Studio generates also goes, as proposals, to the inbox of the real
-   Project (desktop, folder open), where a human accepts or dismisses each one. The board
-   above keeps working as before. */
+/* One board: with the agent (desktop, a folder open) the folder's board is the Project's — the one `/backlog` and
+   `/project` fill. This «Quadro» keeps its own store and never saw those issues: opening it there showed an empty
+   board after the backlog was created (2026-12-22). In the browser there is no Project: it stays here. */
+function openBoard(): void {
+  if (services.project && (agentAvailable() || projectAvailable())) return services.project.openProject("board");
+  openLegacyBoard();
+}
+
+/* A5 (PROJ-01) and ADR-0014 P4b2: what the Studio generates goes, as proposals, to the inbox of the folder's Project
+   (desktop), where a human accepts or dismisses each one. Only in the browser do the issues stay on the board above. */
 async function genBacklog(): Promise<void> {
   // with the agent (desktop, a folder open): Co-Dev drafts the backlog from the folder and the design, for the
   // folder's Project (`/backlog`, then `/project`) — each issue scoped to real files, worked by «Work on it with Co-Dev»
   if (agentAvailable()) {
-    if (validateDesign().some((f) => f[0] === "e")) return void genBacklogBase(); // the card with the design's errors
+    // a design with errors (or none: «no application to build») is no reason to stop — the backlog comes from the
+    // folder alone then, as `/backlog` does; only a sound design adds its components (2026-12-22)
     const D = design();
-    handlePrompt(studioBacklogRequest(studioComponents(D, (k) => (tech()[k] || { n: k }).n, (n) => appDir(n))));
+    const sound = !validateDesign().some((f) => f[0] === "e");
+    handlePrompt(studioBacklogRequest(sound ? studioComponents(D, (k) => (tech()[k] || { n: k }).n, (n) => appDir(n)) : []));
     return;
   }
-  const before = new Set(BL.issues.map((i) => i.id));
-  await genBacklogBase();
-  const made = BL.issues.filter((i) => !before.has(i.id));
-  const n = await projectInbox.propose(
-    made.map((i) => ({
-      title: i.title,
-      kind: i.type === "fix" ? "bug" : i.infra ? "task" : "story",
-      points: i.pts,
-      source: "studio",
-      detail: `Proposed by the Studio's «Generate backlog» (${i.agent}).`,
-    })),
-  );
-  if (n) toast(`${n} proposals sent to the Project inbox`);
+  await genBacklogBase(); // with a Project the engine sends the issues to its inbox (the `project` port)
 }
 
 /* corpo da vista — era `VIEW.board=(t,host)=>{…}` eager; aqui como função + shim em app.ts.
@@ -173,7 +186,7 @@ function renderBoardView(_t: unknown, host: HTMLElement): void {
   const v = BL.view, list = inView(BL.issues, v), { total: pts, done } = points(list);
   const agentOn = agentAvailable();
   const cardH = (i: typeof BL.issues[number]): string => { const a = agents()[i.agent], tr = i.res ? `<span class="${i.res.every((r) => r.ok) ? "okc" : "bad"}">${i.res.every((r) => r.ok) ? "✓" : "✖"} ${i.res.filter((r) => r.ok).length}/${i.res.length} testes</span>` : "";
-    return `<div class="kc" draggable="true" data-action="board:card" data-on="${esc(i.id)}"><div class="kc-h"><span class="kc-id">${i.id}</span><span class="tag ${i.type === "fix" ? "bad" : ""}">${i.type}</span><span class="kc-p">${i.pts}</span></div><div class="kc-t">${esc(i.title)}</div><div class="kc-m"><span class="av" style="background:${a.col}">${a.n.charAt(0)}</span>${a.n}${i.model ? ` · ${provs()[i.model].name}` : ""}<span class="tag" style="margin-left:auto">S${i.sprint + 1}</span></div>${i.branch && i.stage !== "done" ? `<div class="kc-b">⎇ ${esc(i.branch)}</div>` : ""}${i.merged ? `<div class="kc-b">merge ${i.merged} em develop</div>` : ""}${tr || i.note ? `<div class="kc-n">${tr}${i.note ? `<span>${esc(i.note)}</span>` : ""}</div>` : ""}
+    return `<div class="kc" draggable="true" data-action="board:card" data-on="${esc(i.id)}"><div class="kc-h"><span class="kc-id">${i.id}</span><span class="tag ${i.type === "fix" ? "bad" : ""}">${i.type}</span><span class="kc-p">${i.pts}</span></div><div class="kc-t">${esc(i.title)}</div><div class="kc-m"><span class="av" style="background:${a.col}">${a.av}</span>${a.n}${i.model ? ` · ${provs()[i.model].name}` : ""}<span class="tag" style="margin-left:auto">S${i.sprint + 1}</span></div>${i.branch && i.stage !== "done" ? `<div class="kc-b">⎇ ${esc(i.branch)}</div>` : ""}${i.merged ? `<div class="kc-b">merge ${i.merged} em develop</div>` : ""}${tr || i.note ? `<div class="kc-n">${tr}${i.note ? `<span>${esc(i.note)}</span>` : ""}</div>` : ""}
      ${agentOn && ["backlog", "todo", "dev"].includes(i.stage) ? `<button class="mini pri" data-action="agent-story" data-on="${esc(i.id)}" title="O agente investiga, propõe um plano para aprovares e implementa">⚡ Agente</button>` : ""}${i.stage === "backlog" || i.stage === "todo" ? `<button class="mini" data-action="delegate" data-on="${esc(i.id)}">▶ Delegar a ${a.n}</button>` : i.stage === "dev" && !run().active ? `<button class="mini" data-action="delegate" data-on="${esc(i.id)}">${txt("resume")}</button>` : i.stage === "func" ? `<div class="kc-a"><button class="mini pri" data-action="approve" data-on="${esc(i.id)}">${txt("validate")}</button><button class="mini" data-action="reject" data-on="${esc(i.id)}">${txt("reject")}</button></div>` : ""}</div>`; };
   host.innerHTML = `<div class="kb"><div class="kb-bar"><b style="font-size:15px">${txt("board")}</b>${[-1, 0, 1].map((s) => `<button class="mini${v === s ? " pri" : ""}" data-action="view" data-on="${s}">${s < 0 ? "Tudo" : "Sprint " + (s + 1)}</button>`).join("")}<span class="kb-prog"><i style="width:${pts ? done / pts * 100 : 0}%"></i></span><span style="color:var(--fg-muted);font-size:11.5px">${done}/${pts} pts</span><span class="sp"></span><button class="mini" data-action="new-issue">+ Issue</button><button class="mini" data-action="open-studio">Studio</button><button class="mini pri" data-action="run-sprint" data-on="${v < 0 ? autoSprint(BL.issues) : v}">${txt("runSprint")}</button></div>
    ${BL.issues.length ? `<div class="kb-cols">${STAGES.map(([k, l]) => { const xs = list.filter((i) => i.stage === k); return `<div class="kcol" data-action="board:col" data-on="${esc(k)}"><div class="kcol-h">${l}<span class="cnt">${xs.length}</span></div>${k === "test" ? `<div class="kcol-d">${txt("testsRunByThemselves")}</div>` : k === "func" ? `<div class="kcol-d">${txt("onlyWhatPassedThe")}</div>` : ""}${xs.map(cardH).join("")}</div>`; }).join("")}</div>`
@@ -192,24 +205,24 @@ function renderBoardView(_t: unknown, host: HTMLElement): void {
    resolviam `window.X` ao clicar; reject/new-issue/gen-backlog/view não são decoradas. */
 const ACTIONS: ActionTable = {
   view: { on: "click", run: (e) => { BL.view = +e.on; rerender("board"); } },
-  delegate: { on: "click", run: (e) => decoratedDelegate(e.on) },
+  delegate: { on: "click", run: (e) => delegateOwned(e.on) },
   /* opção 2 do ADR-0003: o «⚡ Agente» é o mesmo que «Delegar» desde a R3a (ADR-0006) — o
      runner corre a issue com o agente real, commita e corre os testes */
-  "agent-story": { on: "click", run: (e) => decoratedDelegate(e.on) },
-  approve: { on: "click", run: (e) => decoratedApproveIssue(e.on) },
+  "agent-story": { on: "click", run: (e) => delegateOwned(e.on) },
+  approve: { on: "click", run: (e) => approveExplained(e.on) },
   reject: { on: "click", run: (e) => rejectIssue(e.on) },
   "new-issue": { on: "click", run: () => newIssue() },
   "open-studio": { on: "click", run: () => openStudio() },
-  "run-sprint": { on: "click", run: (e) => decoratedRunSprint(+e.on) },
+  "run-sprint": { on: "click", run: (e) => runSprintGuarded(+e.on) },
   "gen-backlog": { on: "click", run: () => genBacklog() },
 };
 bindActions(ACTIONS);
-/* `dx test <ISSUE>` e `dx sprint <n>` no terminal (ADR-0004, U4j4a — eram do app.ts): chamam o dropIssue/runSprint
-   PUBLICADOS (o runSprint com as guardas e a porta desktop), como o app.ts chamava pelo global. */
+/* `dx test <ISSUE>` e `dx sprint <n>` no terminal (ADR-0004, U4j4a — eram do app.ts): chamam o dropIssue e o
+   runSprint DESTE módulo (o runSprint com as guardas), que eram os publicados (U7p15). */
 const XCB=XCImport as Record<string, (a: string[], v?: string) => unknown>;
-const _dx=XCB.dx;XCB.dx=(a: string[])=>{if(a[0]==='test'&&a[1]){const it=(window as unknown as { BL: Backlog }).BL.issues.find(i=>i.id.toLowerCase()===a[1].toLowerCase());if(!it){(window as unknown as { echo: (h: string) => void }).echo('<span class="er">issue desconhecida</span>');return;}(window as unknown as { dropIssue: (id: string, st: string) => void }).dropIssue(it.id,'test');return;}if(a[0]==='sprint'){(window as unknown as { runSprint: (s: number) => unknown }).runSprint((+a[1]||1)-1);return;}return _dx(a);};
+const _dx=XCB.dx;XCB.dx=(a: string[])=>{if(a[0]==='test'&&a[1]){const it=BL.issues.find(i=>i.id.toLowerCase()===a[1].toLowerCase());if(!it){echo('<span class="er">issue desconhecida</span>');return;}dropIssue(it.id,'test');return;}if(a[0]==='sprint'){runSprintGuarded((+a[1]||1)-1);return;}return _dx(a);};
 /* redesenha o quadro aberto quando o workspace muda (ADR-0004, U4j4a — era um subscritor do app.ts) */
-bus.on('workspace:changed',({fromEditor:a})=>{if(!a){const t=(window as unknown as { tabOf: (id: string | null) => { kind?: string } | undefined; cur: string | null }).tabOf((window as unknown as { cur: string | null }).cur);if(t&&t.kind==='board'){const top=$('#ebody')!.scrollTop;(window as unknown as { show: (id: string | null) => void }).show((window as unknown as { cur: string | null }).cur);$('#ebody')!.scrollTop=top;}}});
+bus.on('workspace:changed',({fromEditor:a})=>{if(!a){const t=services.tabs!.tabOf(editorStore.currentTabId);if(t&&t.kind==='board'){const top=$('#ebody')!.scrollTop;services.tabs!.show(editorStore.currentTabId);$('#ebody')!.scrollTop=top;}}});
 
 /* ═══════════ políticas que decoram o runner e o quadro (ADR-0004, U4g3) ═══════════
    Viviam como decorações no app.ts, v5.ts e v6.ts, por esta ordem (de dentro para fora);
@@ -243,7 +256,7 @@ function approveExplained(id: string): void {
       input: "e.g. Adds the orders table with an index on created_at so the list query does not scan the table…",
       ok: "Validate and merge",
       validate: (v) => (v.split(/\s+/).filter(Boolean).length < 8 ? "Write at least one full sentence (8 words or more)." : ""),
-      onOk: (v) => { it.explain = v; decoratedApproveIssue(id); },
+      onOk: (v) => { it.explain = v; approveExplained(id); },
     });
     return;
   }
@@ -310,21 +323,33 @@ function boardView(t: unknown, host: HTMLElement): void {
 }
 VIEW.board = boardView;
 
-/* ── publicação no window (via bridge): estado + funções que o resíduo (app.ts/v5/v6/
-   bridge/pair), os onclick inline e os consumidores (studio/router/codev/tasks) resolvem
-   como globais. runIssue/delegate/runSprint/approveIssue saem já compostos com as
-   políticas acima. ── */
-publish({
-  mkIssue, openBoard, setStage, autoTest, rejectIssue, dropIssue, newIssue, genBacklog, genBacklogIssues,
-  runIssue: runIssueCosted, delegate: delegateOwned, runSprint: runSprintGuarded, approveIssue: approveExplained, renderBoardView,
-});
+/* ── a API do quadro (U7p15: era a superfície `publish({ … })` no window) ──
+   Os nomes saem por EXPORT, com runIssue/delegate/runSprint/approveIssue já compostos com as políticas acima
+   (eram as versões publicadas, que o bridge resolvia no acto por `decoratedX`). Quem avalia DEPOIS importa-os
+   (`app/commands.ts`, `app/boot-steps.ts`, a ponte das boas-vindas, o auto-teste); quem avalia ANTES — as tarefas,
+   a equipa, o Studio e a ponte do Co-Dev — lê-os no acto pelo registo `services.board`. Desde a U7p18 o ESTADO
+   (`BL`/`STAGES`) sai pelos mesmos dois caminhos: o `BL` exportado é a MESMA referência que o módulo muta, por isso
+   quem o importa vê sempre o backlog a sério. ── */
+export {
+  mkIssue, openBoard, setStage, autoTest, rejectIssue, dropIssue, newIssue, genBacklog, genBacklogIssues, renderBoardView,
+  runIssueCosted as runIssue, delegateOwned as delegate, runSprintGuarded as runSprint, approveExplained as approveIssue,
+  BL, STAGES,
+};
+services.board = {
+  mkIssue, openBoard, rejectIssue, dropIssue, newIssue, genBacklog,
+  runIssue: runIssueCosted, delegate: delegateOwned, runSprint: runSprintGuarded, approveIssue: approveExplained,
+  BL, STAGES,
+};
 
 /* o «Review diff» dos cartões e os botões dos cartões do Co-Dev que o motor emite (abrir o quadro/o grafo,
-   correr o sprint) chamam a função publicada, no acto (eram `onclick` inline — ADR-0004, U5c). Vão pelo
-   despachante partilhado, não pela tabela do board. */
+   correr o sprint) chamam a API do quadro, no acto (eram `onclick` inline — ADR-0004, U5c). Vão pelo
+   despachante partilhado, não pela tabela do board.
+   U7p15: estes são os pontos de entrada do markup de OUTRAS features, por isso continuam a resolver a API NO
+   ACTO — agora pelo registo `services.board` em vez do window (é lá que o harness a troca). */
 registerActions({
-  ...globalCalls("board", ["openBoard", "openGraph"]),
-  "board:runSprint": { click: (c) => void callGlobal("runSprint", Number(c.on)) },
+  "board:openGraph": { click: () => services.scm!.openGraph() },
+  "board:openBoard": { click: () => services.board!.openBoard() },
+  "board:runSprint": { click: (c) => services.board!.runSprint(Number(c.on)) },
   "board:reviewIssue": { click: (c) => reviewIssue(c.on) },
 });
 
@@ -336,6 +361,6 @@ registerActions({
   "board:col": {
     dragover: (c) => { c.ev.preventDefault(); c.el.classList.add("over"); },
     dragleave: (c) => c.el.classList.remove("over"),
-    drop: (c) => { c.ev.preventDefault(); c.el.classList.remove("over"); callGlobal("dropIssue", drag(c).getData("text/plain"), c.on); },
+    drop: (c) => { c.ev.preventDefault(); c.el.classList.remove("over"); services.board!.dropIssue(drag(c).getData("text/plain"), c.on); },
   },
 });

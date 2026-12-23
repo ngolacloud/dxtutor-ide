@@ -3,11 +3,17 @@
    assistente da conversa. Antes: primitivos soltos no window, escritos pelo app.ts, pelo
    legacy-bridge do Co-Dev e por onclick inline. */
 import { bus } from "../bus";
-import { ownedGlobal, ownedValue } from "./owned";
+import { ownedValue } from "./owned";
 
 const mode = ownedValue<string>("assist", (next, prev) => bus.emit("agent:mode", { mode: next, prev }));
 const threshold = ownedValue<number>(85, (next, prev) => bus.emit("agent:threshold", { value: next, prev }));
-const provider = ownedGlobal<string>("ACTIVE", "claude", (next, prev) => bus.emit("agent:provider", { provider: next, prev }));
+/** Pede texto a um modelo, com ou sem ferramentas; `onText` recebe a resposta a chegar. */
+export type Sampler = (
+  input: string | { role: string; content?: unknown }[],
+  o?: { tools?: unknown[]; signal?: AbortSignal | null; onText?: (x: { text: string }) => void; step?: string | null; cache?: boolean; modelTier?: string; modelHint?: string },
+) => Promise<{ text?: string; [k: string]: unknown }>;
+const sampler = ownedValue<Sampler | null>(null);
+const provider = ownedValue<string>("claude", (next, prev) => bus.emit("agent:provider", { provider: next, prev }));
 const context = ownedValue<boolean>(true, (next) => bus.emit("agent:context", { enabled: next }));
 const persona = ownedValue<string>("lead", (next, prev) => bus.emit("agent:persona", { persona: next, prev }));
 /* cada avaliação começa no valor inicial (ADR-0004, U4j5a): numa reavaliação (o harness dos testes reavalia os módulos
@@ -19,11 +25,12 @@ provider.set("claude");
 /* colecções (U3c): o app.ts cria-as e publica-as; o acessor adopta o mesmo objecto */
 export interface Provider {
   name: string;
+  vendor?: string;
   model: string;
-  ep?: string;
-  on?: boolean;
+  ep: string;
+  on: boolean;
+  col: string;
   local?: boolean;
-  col?: string;
 }
 export interface ChatMessage {
   role: string;
@@ -37,7 +44,7 @@ export interface RunState {
   t0: number;
   [k: string]: unknown;
 }
-const providers = ownedGlobal<Record<string, Provider>>("PROV", {});
+const providers = ownedValue<Record<string, Provider>>({});
 const chat = ownedValue<ChatMessage[]>([]);
 const run = ownedValue<RunState>({ active: false, paused: false, stop: false, label: "", t0: 0 });
 /** Chamadas e tokens por provedor nesta sessão (o painel de custos, o custo por issue). */
@@ -84,9 +91,20 @@ export const agentStore = {
   get providers(): Record<string, Provider> {
     return providers.get();
   },
+  /** O features/codev.ts cria os provedores e adopta-os aqui (ADR-0011, U7p24 — era a publicação no window). */
+  set providers(v: Record<string, Provider>) {
+    providers.set(v);
+  },
   /** A configuração do provedor `k` mudou no lugar (modelo, ligado/desligado). */
   providerChanged(k: string): void {
     bus.emit("agent:providers", { provider: k });
+  },
+  /** O modelo ao vivo (o amostrador do desktop ou o Claude do browser); `null` sem nenhum. Era `window.SAMPLE`. */
+  get sampler(): Sampler | null {
+    return sampler.get();
+  },
+  set sampler(v: Sampler | null) {
+    sampler.set(v);
   },
   get chat(): ChatMessage[] {
     return chat.get();
@@ -118,11 +136,3 @@ export const agentStore = {
   },
 };
 
-/* publicação transitória (o monólito e as features chamam use/connected por nome) */
-function use(p: string, tok: number): void {
-  agentStore.recordUsage(p, tok);
-}
-function connected(): string[] {
-  return agentStore.connectedProviders();
-}
-Object.assign(window, { use, connected });

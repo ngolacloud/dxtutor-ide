@@ -7,6 +7,7 @@
    worktrees; «Stash changes» asks the backend; and the interactive rebase runs only the plan
    the human edited and approved. */
 import { test, expect, type Page } from "@playwright/test";
+import { openFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -61,6 +62,8 @@ function fakeBackend(): void {
         return { stashes: [{ index: 0, message: "On develop: lexer experiment", time: now - 7200 }], output: "" };
       case "git_worktree":
         return [{ path: "/proj", head: "dddddddd", branch: "develop", locked: false, prunable: false, current: true }, { path: "/proj-feature-parser", head: "eeeeeeee", branch: "feature/parser", locked: false, prunable: false, current: false }];
+      case "git_merge_branch":
+        return { kind: "merged" };
       case "git_rebase":
         return (args.op as { op: string }).op === "run" ? { ...plan, commits: [commits[1]] } : plan;
       // RF-E08: the working tree has a Co-Dev block of PRJ-3 not committed yet
@@ -81,9 +84,9 @@ function fakeBackend(): void {
       case "git_show":
         return `commit ${args.hash}\n\n src/lib.rs | 2 +-\ndiff --git a/src/lib.rs b/src/lib.rs\n`;
       case "git_opened":
-        return { prefix: "", entries: [] };
+        return { prefix: "", entries: (window as unknown as { __dirty?: boolean }).__dirty ? [{ xy: " M", path: "src/lib.rs" }] : [] };
       case "git_head_texts":
-        return ((args.paths as string[]) || []).map(() => null);
+        return ((args.paths as string[]) || []).map(() => "pub fn lex(s: &str) -> Vec<Tok> {\n    let mut out = vec![];\n    for c in s.chars() { out.push(tok(c)) }\n    out\n}\n");
       case "git_changes":
         return [{ path: "src/lib.rs", status: "M" }];
       case "project_change_sets":
@@ -109,7 +112,7 @@ const calls = (page: Page, cmd: string) =>
 
 test("blame on the caret line, the line's history, stashes, worktrees and the interactive rebase", async ({ page }) => {
   await boot(page);
-  await page.evaluate(() => (window as unknown as { openPath: (p: string, l?: number) => void; ROOT: string }).openPath((window as unknown as { ROOT: string }).ROOT + "src/lib.rs", 4));
+  await openFile(page, "src/lib.rs", 4);
   const ta = page.locator("#ed-ta");
   await ta.click();
   await page.evaluate(() => { const t = document.getElementById("ed-ta") as HTMLTextAreaElement; const i = t.value.split("\n").slice(0, 3).join("\n").length + 2; t.setSelectionRange(i, i); t.dispatchEvent(new KeyboardEvent("keyup")); });
@@ -159,6 +162,7 @@ test("blame on the caret line, the line's history, stashes, worktrees and the in
 });
 
 test("RF-E08: the Co-Dev change sets of the working tree, by issue — Stage suggests the message with the key", async ({ page }) => {
+  await page.addInitScript(() => { (window as unknown as { __dirty: boolean }).__dirty = true; }); // the file differs from HEAD
   await boot(page);
   await page.locator('#activity .act[data-pane="scm"]').first().click();
   const pane = page.locator("#pane-scm");
@@ -171,8 +175,9 @@ test("RF-E08: the Co-Dev change sets of the working tree, by issue — Stage sug
   await head.hover(); // the row's actions show on hover, as in the other rows
   await pane.locator('[data-action="gx-cs-stage"][data-on="PRJ-3"]').click();
   await expect(page.locator("#scm-msg")).toHaveValue("Lex the digits (PRJ-3)");
-  // the editor's file keys are ROOT + the project path
-  await expect.poll(() => page.evaluate(() => { const w = window as unknown as { STAGED: Set<string>; ROOT: string }; return [...w.STAGED].map((k) => k.replace(w.ROOT, "")); })).toEqual(["src/lib.rs"]);
+  // the file is in the staged section now (its row's button takes it out)
+  await expect(pane.locator('.sc-file:has(button[data-action="stage"][title="Unstage"])')).toHaveCount(1);
+  await expect(pane.locator('.sc-file:has(button[data-action="stage"][title="Unstage"]) .nm')).toHaveText("lib.rs");
   // the file opens its diff
   await page.locator('#pane-scm [data-action="gx-cs-open"]').click();
   await expect(page.locator(".tab.active")).toContainText("lib.rs");
@@ -180,7 +185,9 @@ test("RF-E08: the Co-Dev change sets of the working tree, by issue — Stage sug
 
 test("r23 F3: the Commit Graph — the refs sidebar, ref labels, search with highlight and filter", async ({ page }) => {
   await boot(page);
-  await page.evaluate(() => (window as unknown as { openGraph: () => void }).openGraph());
+  // U7p16b: `openGraph` left the window — the pane's own button opens the graph
+  await page.locator('#activity .act[data-pane="scm"]').first().click();
+  await page.locator('#pane-scm .sc-more[data-action="open-graph"]').click();
   const gl = page.locator(".gl-screen");
   await expect(gl.locator(".gl-sec summary")).toHaveText(["Branches2", "Remotes2", "Tags1", "Stashes1", "Worktrees1", "Contributors2"]);
   await expect(gl.locator('.gl-row[data-on="ddddddd"] .gl-ref')).toHaveText(["● develop"]);
@@ -195,4 +202,19 @@ test("r23 F3: the Commit Graph — the refs sidebar, ref labels, search with hig
   await gl.locator('.gl-row[data-on="ccccccc"]').click();
   await expect(gl.locator(".gl-det")).toContainText("src/lib.rs");
   await page.screenshot({ path: test.info().outputPath("f3-graph-filter.png") });
+});
+
+test("ADR-0018 G3: a branch dragged onto the current one is merged after its command is approved", async ({ page }) => {
+  await boot(page);
+  await page.locator('#activity .act[data-pane="scm"]').first().click();
+  await page.locator('#pane-scm .sc-more[data-action="open-graph"]').click();
+  const gl = page.locator(".gl-screen");
+  // row to row: at this width the refs sidebar is hidden (`@container glview`)
+  await gl.locator('.gl-row [data-action="graph:branch"][data-on="main"]').dragTo(gl.locator('.gl-row [data-action="graph:branch"][data-on="develop"]'));
+  await expect(page.locator("#pal-list .pi")).toHaveCount(2);
+  await page.locator("#pal-list .pi", { hasText: "Merge main into develop" }).click();
+  await expect(page.locator("#approval .appr-cmd")).toHaveText('git merge --no-ff -m "Merge main into develop" -- main');
+  expect(await calls(page, "git_merge_branch")).toEqual([]);
+  await page.locator("#approval #appr-ok").click();
+  await expect.poll(() => calls(page, "git_merge_branch")).toEqual([{ root: "/proj", src: "main", message: "Merge main into develop" }]);
 });

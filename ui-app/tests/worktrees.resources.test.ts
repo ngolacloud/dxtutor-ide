@@ -8,7 +8,7 @@ import { makeResources, nameOf } from "../src/features/worktrees/application/res
 import { renderResources } from "../src/features/worktrees/ui/resources-view";
 import { translator } from "../src/app/i18n";
 import { RESOURCES_MESSAGES } from "../src/features/worktrees/application/resources-messages";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 const t = translator(RESOURCES_MESSAGES);
 const DAY = 86_400_000;
@@ -136,7 +136,7 @@ test("in the app chain: the palette, the modal and removing through the approval
   const M = await import("../src/features/worktrees/index");
   const { hasAction } = await import("../src/app/actions");
   expect(["res-refresh", "res-close", "res-remove", "res-sleep"].every((a) => hasAction(`worktrees:${a}`))).toBe(true);
-  const labels = ((W as unknown as { CMD: [string][] }).CMD ?? []).map((c) => c[0]);
+  const labels = store().CMD.map((c) => c[0]);
   expect(labels).toContain("Worktrees: Manage Worktrees…");
   expect(await M.openResources()).toBe(false); // no browser
   const calls: [string, Record<string, unknown> | undefined][] = [];

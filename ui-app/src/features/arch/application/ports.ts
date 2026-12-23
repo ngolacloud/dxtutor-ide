@@ -2,6 +2,7 @@
    O que o caso de uso precisa do mundo, injectado por argumento. Os adaptadores vivem em
    `infrastructure/` (o gateway sobre os comandos Tauri; o resto sobre o `window`). */
 
+import type { ArchCopy } from "./messages";
 import type { Architecture, ArchFinding, Design } from "../domain/types";
 import type { Adr, ArchRules, RulesDoc } from "../domain/rules";
 
@@ -72,8 +73,8 @@ export interface DesignStore {
 export interface Workspace {
   /** A pasta aberta, ou `null` sem pasta. */
   root(): string | null;
-  confirm(message: string): boolean;
-  prompt(message: string, initial: string): string | null;
+  confirm(message: string): Promise<boolean>;
+  prompt(message: string, initial: string): Promise<string | null>;
 }
 
 /** Quem desenha. `all` = tudo; `canvas` = só o SVG; `drag` = só o SVG, a meio de um arrasto
@@ -81,6 +82,8 @@ export interface Workspace {
 export type Repaint = "all" | "canvas" | "drag" | "inspector";
 
 export interface ArchStudioDeps {
+  /** Os textos na língua da interface; sem ela, em inglês. */
+  copy?: ArchCopy;
   gateway: ArchGateway;
   store: DesignStore;
   workspace: Workspace;

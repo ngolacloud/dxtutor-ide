@@ -1,11 +1,11 @@
 // O aviso de servidor de linguagem em falta, no editor real (cadeia de módulos do harness).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 let w: any;
 let bridge: typeof import("../src/features/lsp/infrastructure/legacy-bridge");
 let bus: typeof import("../src/app/bus").bus;
-const KEY = () => w.ROOT + "crates/lexer/src/lib.rs";
+const KEY = () => store().workspaceStore.root + "crates/lexer/src/lib.rs";
 const notice = { title: "No Rust language server", detail: "dxtutor looked for rust-analyzer and did not find it.", install: "rustup component add rust-analyzer" };
 
 beforeEach(async () => {
@@ -19,12 +19,12 @@ describe("aviso de servidor em falta", () => {
   it("o editor anuncia cada desenho da vista de um ficheiro (editor:file-view)", () => {
     const seen: string[] = [];
     bus.on("editor:file-view", ({ path }) => void seen.push(path));
-    w.openPath(KEY());
+    tabs().openPath(KEY());
     expect(seen).toContain(KEY());
   });
 
   it("aparece por cima do editor do ficheiro aberto, com o que falta e como instalar; Dismiss tira-o", () => {
-    w.openPath(KEY());
+    tabs().openPath(KEY());
     const dismissed = vi.fn();
     bridge.editor.notice(KEY(), notice, dismissed);
     const el = document.getElementById("lsp-missing")!;
@@ -39,8 +39,8 @@ describe("aviso de servidor em falta", () => {
   });
 
   it("não aparece noutro ficheiro, e null tira-o", () => {
-    w.openPath(KEY());
-    bridge.editor.notice(w.ROOT + "outro.rs", notice);
+    tabs().openPath(KEY());
+    bridge.editor.notice(store().workspaceStore.root + "outro.rs", notice);
     expect(document.getElementById("lsp-missing")).toBe(null);
     bridge.editor.notice(KEY(), notice);
     bridge.editor.notice(KEY(), null);
@@ -48,7 +48,7 @@ describe("aviso de servidor em falta", () => {
   });
 
   it("a faixa de aprovação (LSP P2): o pedido do projecto, a linha a mais e «Review…»", () => {
-    w.openPath(KEY());
+    tabs().openPath(KEY());
     const review = vi.fn(), dismissed = vi.fn();
     bridge.editor.notice(KEY(), { kind: "approval", title: "zls is waiting for your approval", detail: "This project's .dxtutor/lsp.json asks dxtutor to run /p/bin/zls.", hint: "The program is inside the project folder." }, dismissed, { review });
     const el = document.getElementById("lsp-missing")!;
@@ -63,7 +63,7 @@ describe("aviso de servidor em falta", () => {
   });
 
   it("a faixa de servidor em falta lembra os overrides e «Configure…» abre o lsp.json", () => {
-    w.openPath(KEY());
+    tabs().openPath(KEY());
     const configure = vi.fn();
     bridge.editor.notice(KEY(), { ...notice, kind: "missing", hint: "Have the server somewhere else, or want another one? Set it in your lsp.json." }, undefined, { configure });
     const el = document.getElementById("lsp-missing")!;
@@ -76,7 +76,7 @@ describe("aviso de servidor em falta", () => {
   });
 
   it("as maneiras de instalar (LSP P3): escolher troca o comando e a frase; «Install» só para as que o dxtutor corre", () => {
-    w.openPath(KEY());
+    tabs().openPath(KEY());
     const install = vi.fn(), copy = vi.fn(), recheck = vi.fn();
     const ways = [
       { id: "rustup", label: "rustup", shown: "/u/.cargo/bin/rustup component add rust-analyzer", runnable: true, available: true, note: "Adds the component to your Rust toolchain." },

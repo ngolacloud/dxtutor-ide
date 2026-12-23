@@ -25,10 +25,31 @@ export const PROJECT_NOTES: FeatureNotes = {
     "ui-app/src/features/project/ui/plan-view.ts",
     "ui-app/src/features/project/ui/reports-view.ts",
     "ui-app/src/features/project/domain/gate.ts",
+    "ui-app/src/features/project/domain/criteria.ts",
+    "ui-app/src/features/project/ui/issue-view.ts",
     "src-tauri/src/roles.rs (functional_check)",
   ],
-  updated: "2026-11-26",
+  updated: "2026-12-22",
   actions: [
+    {
+      title: "Ler uma issue no painel",
+      where: ["Project › clicar num cartão ou numa linha"],
+      what:
+        "O painel abre ao lado do quadro, que continua utilizável: sem espaço para as cinco colunas, elas passam a uma lista, uma por baixo da outra. No topo estão o estado, o título e o passo seguinte. Depois vêm a descrição e os critérios de aceitação, cada um com a resposta do Co-Dev e a prova. O resto está recolhido, com um resumo de uma linha.",
+      howTo: [
+        "Clica num cartão do quadro ou numa linha do backlog.",
+        "Num critério, carrega em «Co-Dev's proof» para ver a prova.",
+        "Carrega no título de uma secção para a abrir ou fechar.",
+        "Fecha o painel no X para voltares ao quadro inteiro.",
+      ],
+      flow: [
+        "A resposta do Co-Dev (`criteriaReport`) junta-se ao critério com o mesmo texto (`domain/criteria.ts`), nunca pela posição: um critério mudado depois da resposta aparece sem ela, e a resposta antiga fica em «Answers to earlier criteria».",
+        "O que falta para a issue estar pronta vem do Rust (`readiness`); o painel escreve cada item na língua da interface.",
+      ],
+      tips: ["As secções ficam como as deixaste enquanto a issue estiver aberta.", "Um critério por cumprir mostra logo a prova."],
+      limits: ["Com o separador muito estreito, o painel ocupa-o todo: fecha-o para voltares ao quadro."],
+      covers: ["pj-card", "pj-open", "pj-close", "pj-crit"],
+    },
     {
       title: "Escolher o método",
       where: ["Project › Settings › cartões «Method»"],
@@ -50,10 +71,10 @@ export const PROJECT_NOTES: FeatureNotes = {
     },
     {
       title: "Definition of Ready do projecto, por issue",
-      where: ["Project › painel da issue › secção «Definition of Ready»"],
+      where: ["Project › painel da issue › secção «Ready to start»"],
       what:
         "Os itens da Definition of Ready que o projecto escreveu nas definições aparecem em cada issue com uma caixa a marcar, como os da Definition of Done. Fazem parte do «Ready»: sem eles marcados a issue não fica Ready nem sai de To Do (Scrum e XP), e o Co-Dev não trabalha nela.",
-      howTo: ["Abre a issue.", "Marca cada item da Definition of Ready que a issue já cumpre.", "Marca «Ready to start» quando a lista de «Missing for Ready» ficar vazia."],
+      howTo: ["Abre a issue.", "Marca cada item da Definition of Ready que a issue já cumpre.", "Marca «A person approves the start» quando a lista «Still missing» ficar vazia."],
       flow: [
         "A caixa manda `update_issue` com `dor_done` (uma marca por item, coluna `issues.dor_done`, migração 17).",
         "A prontidão (`readiness`) junta às verificações fixas um «DoR: «item»» por cada item por marcar; o «Ready» só se aprova sem nada em falta.",
@@ -96,6 +117,38 @@ export const PROJECT_NOTES: FeatureNotes = {
       ],
       limits: ["O trabalho feito à mão, sem alterações do Co-Dev, não tem como provar o teste primeiro: não é verificado."],
       covers: ["pj-col", "pj-move"],
+    },
+    {
+      title: "Os testes ao entrar em Testing",
+      where: ["Project › Board, coluna «Testing» («Acceptance tests» no XP, «Acceptance» no Scrum + XP)"],
+      what:
+        "Quando moves uma issue para Testing, os testes do projecto correm sozinhos. Se passarem, a issue fica. Se falharem, ou se não houver testes, é rejeitada e volta a Em curso, com o motivo na actividade; à segunda rejeição seguida fica bloqueada até alguém ajudar.",
+      howTo: ["Arrasta o cartão para Testing, ou usa o botão de estado no painel da issue.", "O cartão diz «a testar» enquanto correm; no fim, um aviso diz o resultado."],
+      flow: [
+        "O `project_test_issue` corre as verificações obrigatórias das definições do Project ou, sem nenhuma, o comando de testes detectado na pasta.",
+        "Correm na pasta onde o ramo da issue está aberto (a do projecto ou uma worktree); sem ramo, na pasta do projecto.",
+        "O resultado é a operação `tests_run`. Um comando que acaba bem mas diz que não correu nenhum teste conta como «sem testes».",
+      ],
+      limits: [
+        "Se o ramo da issue não está aberto em nenhuma pasta, ou se os testes passam dos 30 minutos, nada se sabe sobre eles: a issue volta a Review, com o motivo.",
+        "Se fechares a app a meio, a issue fica em Testing sem resultado: move-a para Review e outra vez para Testing.",
+        "«Nenhum teste correu» só se reconhece nas mensagens do cargo, go, pytest, unittest, vitest, jest, mocha e npm.",
+      ],
+      covers: ["project_test_issue"],
+    },
+    {
+      title: "Componente do Studio na issue",
+      where: ["Project › painel da issue › secção «Properties», campo «Component»"],
+      what:
+        "Diz a que componente do desenho (Studio de arquitectura) a issue pertence. O backlog gerado a partir do Studio preenche-o; podes mudá-lo no painel da issue. O Co-Dev recebe-o no prompt, com o ramo, o épico e os ficheiros, e a pesquisa do quadro também o encontra.",
+      howTo: ["Abre a issue.", "Escreve o nome do componente no campo «Component» (vazio = nenhum)."],
+      flow: [
+        "O campo manda `update_issue` com `component` (coluna `issues.component`, migração 25); o `/backlog` grava nela o `component` de cada issue do rascunho, que antes ia como uma linha da descrição.",
+        "A migração 25 copiou para a coluna a linha «Componente do Studio: …» das issues que já existiam, sem mexer na descrição.",
+        "O bloco «Ligações da issue» do prompt (`project_issue_prompt`) escreve «Componente: …».",
+      ],
+      limits: ["É um nome livre: mudar o nome de um componente no Studio não muda as issues."],
+      covers: ["pj-field"],
     },
     {
       title: "Trabalhar com o Co-Dev no método",
@@ -162,6 +215,52 @@ export const PROJECT_NOTES: FeatureNotes = {
       covers: ["pj-sprint-plan", "pj-plan-close"],
     },
     {
+      title: "Daily, Team & pairs e a sprint na barra de estado",
+      where: ["Barra de estado, ao lado dos testes", "Project › Daily", "Project › Team & pairs (Scrum, XP e Scrum + XP)"],
+      what:
+        "A barra de estado mostra a sprint a decorrer: o nome, os dias que faltam e os pontos feitos (ou as issues, sem estimativas). O «Daily» mostra, por pessoa, o que terminou e o que avançou desde o último dia útil, o que tem em curso e o que vem a seguir, com as issues bloqueadas no topo. A «Team & pairs» mostra o que cada pessoa tem em curso, os pontos da sprint, quem trabalha com quem e quem ainda não partilhou uma issue.",
+      howTo: [
+        "Dá um responsável e, se for caso disso, um par às issues, no painel de cada uma.",
+        "Abre o «Daily» na reunião da manhã; «Last 7 days» mostra a semana.",
+        "Clica na sprint da barra de estado para abrir o quadro; clica numa issue para abrir o painel dela.",
+      ],
+      flow: [
+        "O `project_team` (`tutor_board::project::team`) lê as mudanças de estado e os commits ligados desde o início do período, e o responsável e o par de cada issue. Uma issue que foi e voltou ao mesmo estado não conta como avanço.",
+        "O `project_sprint` dá a linha da barra de estado quando a pasta abre, quando o Project muda e quando a janela volta a estar à vista. Nenhum dos dois cria um Project.",
+      ],
+      tips: ["À segunda-feira o período começa na sexta, e inclui o fim-de-semana.", "O trabalho sem responsável fica num grupo à parte: não é dado a quem moveu o cartão."],
+      limits: [
+        "Cada issue conta para o responsável e o par que tem agora: quem fazia par antes de uma mudança não fica guardado.",
+        "Os feriados não se conhecem: contam como dias úteis.",
+        "Em Kanban não há sprint, nem estas duas vistas.",
+      ],
+      covers: ["project_team", "project_sprint", "pj-team-span", "pj-team-reload", "pj-sprint-open"],
+    },
+    {
+      title: "Planning poker",
+      where: ["Project › painel da issue › Properties › Points › Estimate…"],
+      what:
+        "Estima uma issue com cartas (0, 1, 2, 3, 5, 8, 13, 21 e «?»). Sozinho, escolhes a carta e vês as estimativas das issues terminadas parecidas. Numa sessão PairCode, a outra pessoa vota na máquina dela, e nenhum dos dois vê o voto do outro antes de ambos votarem.",
+      howTo: [
+        "Abre a issue, abre as propriedades e carrega em «Estimate…» ao lado dos pontos.",
+        "Escolhe uma carta. Numa sessão PairCode, o convidado recebe a votação sozinho, mesmo sem o Project aberto.",
+        "Com os dois votos à vista, grava o valor em que estão de acordo, escolhe outra carta depois de conversarem, ou carrega em «Vote again».",
+      ],
+      flow: [
+        "Ao votar, cada máquina diz só que votou. A carta só é enviada quando as duas pessoas já votaram, por isso nem o canal a leva antes.",
+        "Quem abre a votação e grava é o anfitrião, que tem o Project. A estimativa passa pelas regras do costume (a capacidade da sprint) e fica no histórico das estimativas.",
+        "As issues parecidas são as terminadas e estimadas do mesmo componente, com ficheiros do âmbito em comum ou com palavras do título em comum.",
+      ],
+      tips: ["Até a outra pessoa votar, podes mudar a tua carta.", "Um «?» diz que falta saber mais: não se grava."],
+      limits: [
+        "O PairCode junta duas pessoas: votam no máximo duas.",
+        "O convidado recebe o título, a descrição (até 2000 caracteres) e os critérios da issue em votação, e mais nada do Project.",
+        "As issues parecidas mostram a estimativa que tiveram, não o tempo que demoraram. Numa votação a dois só aparecem ao anfitrião, depois dos votos.",
+        "A outra pessoa precisa de uma versão do dxtutor com o planning poker: uma anterior ignora a votação.",
+      ],
+      covers: ["pj-poker", "pj-poker-card", "pj-poker-again", "pj-poker-save", "pj-poker-close"],
+    },
+    {
       title: "Burndown, burnup e velocidade",
       where: ["Project › Reports (Scrum, XP e Scrum + XP)"],
       what:
@@ -224,6 +323,30 @@ export const PROJECT_NOTES: FeatureNotes = {
       covers: ["pj-submit"],
     },
     {
+      title: "Exportar e importar o Project",
+      where: ["Project › Settings › «Project file»"],
+      what:
+        "Guarda o Project da pasta em `.dxtutor/board.json` (definições, issues com critérios e actividade, sprints, releases, retrospectiva e caixa de entrada), para ir num commit com o código ou para outra máquina, e lê-o de volta sem perdas.",
+      howTo: [
+        "«Export…»: o diálogo diz o que vai no ficheiro e o que ele substitui; depois de aprovares, faz commit do ficheiro.",
+        "Na outra máquina, com o ficheiro na pasta, «Import…»: o diálogo diz o que é novo, o que muda, o que só existe aqui e se perde, e o que o ficheiro decide (verificações obrigatórias, porta guiada desligada, aprovações funcionais).",
+        "Para voltar atrás depois de importar, copia para `.dxtutor/board.json` a cópia que a mensagem indica e importa outra vez.",
+      ],
+      flow: [
+        "`project_export` lê todas as colunas das tabelas do Project (`tutor_board::project::portable`), mascara os segredos (os padrões conhecidos e os valores dos `.env`) e escreve o ficheiro inteiro ou nada, nunca por uma ligação para fora da pasta.",
+        "`project_import_preview` verifica o ficheiro todo e compara-o com o Project, sem escrever nada; `project_import` só aceita a versão que viste (`hash`), guarda o Project de agora em `board-backups/`, na pasta de dados da app, e substitui-o numa só transacção.",
+        "As duas acções ficam no registo de auditoria; com pessoas definidas em `.dxtutor/team.json`, importar é do Product Owner ou do Tech Lead.",
+      ],
+      tips: ["O mesmo Project dá sempre o mesmo texto: o diff do ficheiro no git mostra só o que mudou."],
+      limits: [
+        "Importar substitui, não junta: duas pessoas que mudem o Project ao mesmo tempo têm de resolver o conflito no git antes de importar.",
+        "O registo de auditoria, os change sets, as corridas de testes, as revisões e as entregas ficam nesta máquina; o gasto do Co-Dev por issue vem da auditoria, por isso também não vai.",
+        "O ficheiro leva os nomes das pessoas: lê-o antes de o publicares.",
+        "Se o `.gitignore` do repositório ignora `.dxtutor/`, o ficheiro não entra no commit sem uma excepção.",
+      ],
+      covers: ["pj-board-export", "pj-board-import"],
+    },
+    {
       title: "Co-Dev guiado (porta guiada)",
       where: ["Project › Settings › «Co-Dev guided»"],
       what:
@@ -269,7 +392,7 @@ export const PROJECT_NOTES: FeatureNotes = {
     },
     {
       title: "Ligar uma issue a requisitos",
-      where: ["Project › painel da issue › «Requirements»"],
+      where: ["Project › painel da issue › secção «Story and scope», «Requirements»"],
       what:
         "Diz que requisitos da especificação a issue implementa. Contam os que ligas aqui e os que o título, a história, a descrição ou os critérios nomeiam (`RF-3`, `RN-1`…). Um id que a especificação não tem aparece a vermelho. A revisão de integração usa esta lista para confirmar que a especificação acompanhou a mudança, e o revisor recebe os critérios desses requisitos.",
       howTo: [
@@ -292,7 +415,7 @@ export const PROJECT_NOTES: FeatureNotes = {
       what:
         "Mostra onde a issue está no percurso requisitos → arquitectura → implementação → testes → documentação → revisão. Cada passo diz se está feito, em curso, por fazer ou se precisa de ti, e porquê: os requisitos que a especificação tem (ou não), as decisões (ADR) que os nomeiam e as regras do arquitecto, as mudanças do Co-Dev e os commits, os testes mudados, a prova do teste primeiro, as corridas dos testes e as verificações da revisão, se a especificação regista o código que mudou, a última revisão, a aprovação funcional e a porta de integração de agora. Nada é estimado: um passo sem dados diz que não há nada gravado.",
       howTo: [
-        "Abre uma issue no Project: a secção «Process» aparece por baixo de «Requirements».",
+        "Abre uma issue no Project: a secção «Process» aparece por baixo dos critérios: a barra diz o estado dos seis passos e a frase diz qual é o próximo; «See each step» mostra tudo.",
         "A faixa de cima diz o estado de cada passo e o próximo por fazer; por baixo, cada passo com o que o compõe (verde: bom; vermelho: a corrigir ou decidir).",
         "«⟳» lê outra vez (depois de uma revisão, de um commit ou de mudar a especificação).",
       ],
@@ -308,7 +431,7 @@ export const PROJECT_NOTES: FeatureNotes = {
     },
     {
       title: "Aprovação funcional",
-      where: ["Project › painel da issue › secção «Functional approval»"],
+      where: ["Project › painel da issue › secção «Review and approval»"],
       what:
         "O responsável pela issue regista que ela faz o que os critérios de aceitação pedem. Fica na issue quem aprovou, quando e a nota, e vai para o registo de auditoria. É a terceira condição da porta de integração: uma mudança só é integrada quando todas as verificações obrigatórias passam no commit actual, o revisor Co-Dev confirma os critérios e o responsável registou a aprovação funcional.",
       howTo: [

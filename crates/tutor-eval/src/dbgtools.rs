@@ -70,6 +70,26 @@ pub fn extra_dirs(home: Option<&Path>, usr_lib: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// Where Apple puts `lldb-dap` on macOS: the Command Line Tools and every Xcode in `/Applications` (`Xcode.app`,
+/// `Xcode-beta.app`, …). `/usr/bin` only has the `lldb` shim — `lldb-dap` has none, so with the Command Line Tools
+/// installed (`xcrun -f lldb-dap` finds it) the pane still said «no DAP adapter» and F5 did nothing on a Mac.
+pub fn apple_dirs(applications: &Path, developer: &Path) -> Vec<PathBuf> {
+    let mut out = vec![developer.join("CommandLineTools/usr/bin")];
+    let mut xcodes: Vec<PathBuf> = std::fs::read_dir(applications)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            let n = e.file_name().to_string_lossy().to_string();
+            n.starts_with("Xcode") && n.ends_with(".app")
+        })
+        .map(|e| e.path().join("Contents/Developer/usr/bin"))
+        .collect();
+    xcodes.sort();
+    out.extend(xcodes);
+    out
+}
+
 /// `name` in the `PATH`'s folders, then in `extra`.
 pub fn find_in(name: &str, path: &OsStr, extra: &[PathBuf]) -> Option<PathBuf> {
     std::env::split_paths(path)
@@ -117,10 +137,14 @@ pub fn lldb_dap_in(path: &OsStr, extra: &[PathBuf]) -> Option<PathBuf> {
 
 /// The `lldb-dap` this app uses.
 pub fn lldb_dap() -> Option<PathBuf> {
-    lldb_dap_in(
-        &search_path(),
-        &extra_dirs(home().as_deref(), Path::new("/usr/lib")),
-    )
+    let mut extra = extra_dirs(home().as_deref(), Path::new("/usr/lib"));
+    if cfg!(target_os = "macos") {
+        extra.extend(apple_dirs(
+            Path::new("/Applications"),
+            Path::new("/Library/Developer"),
+        ));
+    }
+    lldb_dap_in(&search_path(), &extra)
 }
 
 /// The `gdb` this app uses.
@@ -243,6 +267,27 @@ mod tests {
         // and the PATH's before everything
         exe(&bin.join("lldb-dap"));
         assert_eq!(lldb_dap_in(&path, &extra()), Some(bin.join("lldb-dap")));
+    }
+
+    #[test]
+    fn on_a_mac_the_command_line_tools_and_xcode_count() {
+        let t = tempfile::tempdir().unwrap();
+        let (apps, dev) = (t.path().join("Applications"), t.path().join("Developer"));
+        std::fs::create_dir_all(apps.join("Safari.app")).unwrap();
+        let path = t.path().join("bin").into_os_string();
+        assert_eq!(lldb_dap_in(&path, &apple_dirs(&apps, &dev)), None);
+        // only Xcode-beta has it
+        exe(&apps.join("Xcode-beta.app/Contents/Developer/usr/bin/lldb-dap"));
+        assert_eq!(
+            lldb_dap_in(&path, &apple_dirs(&apps, &dev)),
+            Some(apps.join("Xcode-beta.app/Contents/Developer/usr/bin/lldb-dap"))
+        );
+        // the Command Line Tools (what `xcode-select --install` gives) come first
+        exe(&dev.join("CommandLineTools/usr/bin/lldb-dap"));
+        assert_eq!(
+            lldb_dap_in(&path, &apple_dirs(&apps, &dev)),
+            Some(dev.join("CommandLineTools/usr/bin/lldb-dap"))
+        );
     }
 
     #[test]

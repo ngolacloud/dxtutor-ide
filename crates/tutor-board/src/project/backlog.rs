@@ -282,6 +282,13 @@ pub fn validate(d: &Draft) -> Vec<String> {
         if i.points.is_some_and(|v| v > MAX_POINTS) {
             p.push(format!("{at}: at most {MAX_POINTS} points (split it)"));
         }
+        // every issue still to build is estimated (what is already built is not planned): without points the
+        // capacity of a sprint, the order of the work and the size of each step are guesses (2026-12-22)
+        if i.done.is_none() && i.points.is_none_or(|v| v == 0) {
+            p.push(format!(
+                "{at}: estimate it — `points` (1, 2, 3, 5, 8 or 13: the effort against the others)"
+            ));
+        }
         if !i.epic.trim().is_empty() && !epics.contains(i.epic.trim()) {
             p.push(format!(
                 "{at}: the epic «{}» is not in `epics`",
@@ -574,17 +581,10 @@ pub fn validate_plan(d: &Draft, plan: &Plan) -> Vec<String> {
     p
 }
 
-/// The description an issue is created with: the draft's, and the Studio component it implements.
+/// The description an issue is created with: the draft's, and the evidence of one already built. The Studio
+/// component goes to its own column (ADR-0014 P4a).
 fn description_of(i: &DraftIssue, lang: &str) -> String {
-    let c = i.component.trim();
     let mut parts: Vec<String> = vec![i.description.trim().to_string()];
-    if !c.is_empty() {
-        parts.push(if lang == "pt" {
-            format!("Componente do Studio: {c}")
-        } else {
-            format!("Studio component: {c}")
-        });
-    }
     if let Some(e) = &i.done {
         parts.push(evidence_text(e, lang));
     }
@@ -742,7 +742,7 @@ impl ProjectStore {
                 (_, s) => s,
             };
             tx.execute(
-                "UPDATE issues SET story_as = ?3, story_want = ?4, story_so = ?5, scope = ?6, deps = ?7, updated = ?8 WHERE root = ?1 AND key = ?2",
+                "UPDATE issues SET story_as = ?3, story_want = ?4, story_so = ?5, scope = ?6, deps = ?7, updated = ?8, component = ?9 WHERE root = ?1 AND key = ?2",
                 params![
                     root,
                     keys[r],
@@ -751,7 +751,8 @@ impl ProjectStore {
                     i.story_so.trim(),
                     json(&scope),
                     json(&deps),
-                    now
+                    now,
+                    i.component.trim()
                 ],
             )?;
         }
@@ -992,6 +993,26 @@ mod tests {
     }
 
     #[test]
+    fn every_issue_still_to_build_is_estimated() {
+        // the backlog of 2026-12-22 went through with no points at all: «10 issues, 0 points»
+        let mut d = draft();
+        d.issues[0].points = None;
+        d.issues[1].points = Some(0);
+        let p = validate(&d).join("\n");
+        assert!(p.contains("issues[0] (B1): estimate it — `points`"), "{p}");
+        assert!(p.contains("issues[1] (B2): estimate it — `points`"), "{p}");
+        // what is already built is not planned: it needs no estimate
+        let mut d = draft();
+        d.issues[0].points = None;
+        d.issues[0].done = Some(Evidence {
+            files: vec!["src/orders/new.rs".into()],
+            tests: vec![],
+            note: "built".into(),
+        });
+        assert!(!validate(&d).join("\n").contains("estimate it"));
+    }
+
+    #[test]
     fn a_dependency_cycle_is_found() {
         let mut d = draft();
         d.issues[0].deps = vec!["B2".into()];
@@ -1157,16 +1178,28 @@ mod tests {
     }
 
     #[test]
-    fn the_component_goes_into_the_description() {
-        let mut i = issue("B1", "x");
-        i.component = "orders-api".into();
-        i.description = "Build it.".into();
+    fn the_component_goes_into_its_own_column() {
+        let mut s = ProjectStore::in_memory().unwrap();
+        let mut d = draft();
+        d.issues[0].component = " orders-api ".into();
+        d.issues[0].description = "Build it.".into();
+        s.create_from_backlog("/w", "ana", 1, &d, &Plan::default(), "en", false, false)
+            .unwrap();
+        let p = s.load("/w", 2).unwrap();
+        let i = p
+            .issues
+            .iter()
+            .find(|i| i.title == d.issues[0].title)
+            .unwrap();
         assert_eq!(
-            description_of(&i, "pt"),
-            "Build it.\n\nComponente do Studio: orders-api"
+            (i.component.as_str(), i.description.as_str()),
+            ("orders-api", "Build it.")
         );
-        i.description.clear();
-        assert_eq!(description_of(&i, "en"), "Studio component: orders-api");
+        assert!(p
+            .issues
+            .iter()
+            .filter(|x| x.key != i.key)
+            .all(|x| x.component.is_empty()));
     }
 
     fn built(r: &str, title: &str, files: &[&str], tests: &[&str]) -> DraftIssue {

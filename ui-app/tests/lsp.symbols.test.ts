@@ -5,7 +5,7 @@ import { filterSymbols, flattenSymbols, kindLabel, type SymbolEntry } from "../s
 import { makeLspClient } from "../src/features/lsp/application/lsp-client";
 import type { EditorPort, LspPort, WorkspacePort } from "../src/features/lsp/application/ports";
 import { bindSymbolHooks } from "../src/features/lsp/ui/symbol-hooks";
-import { bootApp } from "./harness";
+import { bootApp, tabs, workspaceApi, store } from "./harness";
 
 const r = (line: number, character: number, endChar = character + 3) => ({ start: { line, character }, end: { line, character: endChar } });
 
@@ -167,6 +167,12 @@ describe("símbolos — Go to Symbol (Ctrl+Shift+O)", () => {
     document.getElementById("lsp-symbols")?.remove();
   });
 
+  it("⇧⌘O, no Mac, é o mesmo atalho", async () => {
+    ta.dispatchEvent(new KeyboardEvent("keydown", { key: "o", code: "KeyO", metaKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+    await flush();
+    expect(log).toContain("symbols p/Util.java");
+  });
+
   it("lista os símbolos indentados, com o campo de filtro focado; a tecla não chega ao atalho global", async () => {
     ta.focus();
     ctrlShiftO();
@@ -241,9 +247,9 @@ describe("símbolos — Outline pela porta desktopPorts.outline", () => {
       covers: (p: string) => p.endsWith(".java"),
       symbols: async (p: string) => (asked.push(p), [{ k: "class", n: "Util", line: 1, d: 0 }, { k: "method", n: "add(int, int)", line: 4, d: 1 }]),
     };
-    const key = w.ROOT + "src/Util.java";
-    w.writeFile(key, "class Util {\n\n\n  static int add(int a, int b) { return a + b; }\n}\n");
-    w.openPath(key);
+    const key = store().workspaceStore.root + "src/Util.java";
+    workspaceApi().writeFile(key, "class Util {\n\n\n  static int add(int a, int b) { return a + b; }\n}\n");
+    tabs().openPath(key);
     expect(outline().textContent).toMatch(/Reading the symbols/);
     await vi.advanceTimersByTimeAsync(450);
     expect(asked).toEqual([key]);
@@ -253,14 +259,14 @@ describe("símbolos — Outline pela porta desktopPorts.outline", () => {
   it("sem resposta do servidor (null) fica a extracção local; Markdown não vai ao servidor", async () => {
     const asked: string[] = [];
     desktopPorts.outline = { covers: (p: string) => p.endsWith(".java"), symbols: async (p: string) => (asked.push(p), null) };
-    const key = w.ROOT + "src/Util.java";
-    w.writeFile(key, "class Util {}\n");
-    w.openPath(key);
+    const key = store().workspaceStore.root + "src/Util.java";
+    workspaceApi().writeFile(key, "class Util {}\n");
+    tabs().openPath(key);
     await vi.advanceTimersByTimeAsync(450);
     expect(asked).toEqual([key]);
     expect(outline().textContent).not.toMatch(/Reading the symbols/);
-    const md = Object.keys(w.FS).find((k: string) => k.endsWith(".md"))!;
-    w.openPath(md);
+    const md = Object.keys(store().workspaceStore.files).find((k: string) => k.endsWith(".md"))!;
+    tabs().openPath(md);
     await vi.advanceTimersByTimeAsync(450);
     expect(asked).toEqual([key]);
   });

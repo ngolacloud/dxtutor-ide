@@ -15,10 +15,15 @@ export interface SessionCaps {
   dataBreakpoints: boolean;
   readMemory: boolean;
   restartFrame: boolean;
+  /** ADR-0020 L4: a variable's value can be changed while stopped */
+  setVariable?: boolean;
   exceptionFilters: Array<{ filter: string; label: string; default: boolean }>;
 }
 
-export interface LaunchInfo { engine: Engine; adapter: string; caps?: SessionCaps | null }
+/** ADR-0020 L5: what the program is written in (`dbglang::Language`). */
+export type Language = "native" | "python" | "go";
+
+export interface LaunchInfo { engine: Engine; adapter: string; caps?: SessionCaps | null; language?: Language }
 
 /** A data breakpoint (`dapc::DataBreakpoint`): stop when a variable's bytes are written. */
 export interface DataBp { dataId: string; description: string; accessType: string; verified: boolean; message: string | null }

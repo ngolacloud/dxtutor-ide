@@ -7,33 +7,36 @@
 
    Fase 2 da componentização: este é o primeiro módulo TypeScript do ui-app, servido como
    <script type="module"> no FIM da cadeia boot.js → app.js (clássicos) → bridge.ts (módulo).
-   O contrato com os scripts clássicos mantém-se o do pair.js: lê as globais lexicais (FS, ROOT, BRANCH, CWD,
-   OPEN, cur, VIEW, MENUS, CMD, $, tabOf) e re-atribui as globais function-declaradas
-   via binding do window (refresh, promptHTML, window.run, commit, checkout, …). As
-   declarações em `declare global` abaixo são esse contrato, tipado. */
+   O resto da app lê-se por import (os stores, os separadores, o editor) e o terminal decora-se pela porta
+   `shareTerminal` (ADR-0011, U7p23); do window só vêm o Tauri, o `DXR` e, nos testes, o `__PAIRSIM__`. */
+import { isLetter } from "./app/keys";
+import { refresh, writeFile } from "./features/workspace";
 import type { Invoker } from "./platform/tauri/core";
 import { pairClient } from "./platform/tauri/pair";
 import { shellClient } from "./platform/tauri/shell";
 import { appClient } from "./platform/tauri/app";
+import { log, $, toast } from "./core"; /* U7p20: sem o import, o try/catch do `say` engolia o ReferenceError */
 import { bus } from "./app/bus";
 import { registerActions } from "./app/actions";
 import { tabMarks } from "./app/tab-marks";
 import { editorStore } from "./app/store/editor";
-import { drawTabs, closeTab } from "./features/tabs";
-import { scrollTerm, cwd, echo, newInput } from "./features/terminal";
+import { drawTabs, closeTab, openPath, openTab, show, tabOf } from "./features/tabs";
+import { scrollTerm, cwd, echo, newInput, run, shareTerminal } from "./features/terminal";
 import { pairState } from "./app/pair-state";
 import { parsePeerMsg, type PeerMsg, type PeerMsgOf, type PeerView, type Role } from "./app/pair-protocol";
 import { workspaceStore } from "./app/store";
 import { buildMenubar } from "./features/menus";
 import { VIEW } from "./app/store/registry";
+import { setPanelTab, toggleSide } from "./features/shell";
+import { gitStore } from "./app/store/git";
+import { CMD, MENUS } from "./app/store/commands";
+import { services } from "./app/services";
 
 export {};
 
 interface FsEntry { content: string; orig: string | null }
 interface Tab { id: string; title?: string; kind?: string; path?: string; fixed?: boolean; a?: string; b?: string; label?: string; issue?: string }
 interface MenuItem { l: string; k?: string; act?: () => unknown }
-interface Menu { t: string; items?: MenuItem[] }
-type CmdEntry = [string, string, () => unknown];
 
 /** Where the driver is (the PairCode protocol's view, `app/pair-protocol.ts`). */
 type ViewMsg = PeerView;
@@ -59,7 +62,7 @@ interface PairUi {
   request(): void; give(): void; take(): void; answer(ok: boolean): void; min(): void;
 }
 
-interface PairState {
+export interface PairState {
   role: Role | null;
   state: "idle" | "waiting" | "joining" | "connected";
   token: string | null;
@@ -109,57 +112,9 @@ interface PairState {
 }
 
 declare global {
-  // Globais lexicais (let/const top-level em boot.js/app.js): visíveis por nome, não no window.
-  let BRANCH: string;
-  const cur: string | null;
-  const FS: Record<string, FsEntry>;
-  const ROOT: string;
-  const MENUS: Menu[];
-  const CMD: CmdEntry[];
-  const $: (s: string) => HTMLElement | null;
-  const tabOf: (id: string | null) => Tab | undefined;
-  // Helpers do monólito (app.ts) publicados no window, usados por nome livre pelas features-folha.
-  const short: (p: string) => string;
-  const extOf: (p: string) => string;
-  var openTab: (t: Partial<Tab> & { id: string }, act?: boolean) => void;
-  var gotoLine: (n: number) => void;
-  var connected: () => string[];
-  const palette: (pre?: string, cfg?: unknown) => void;
-  // `ask` (dono = features/codev.ts): porta de aprovação humana — lido por nome livre
-  // pela feature `checkpoint` (gfAsk) e por v5.ts/board.ts. `v`/`pri` são polimórficos
-  // (número 0/1 ou o próprio candidato escolhido): quem lê a resposta estreita-a.
-  const ask: (host: HTMLElement, btns: Array<{ l: string; v: unknown; pri?: unknown; done?: string }>) => Promise<unknown>;
-  var commitGit: (msg?: string, author?: string) => { h: string; n: number } | null; // var: o bridge.ts liga-o ao git real (ADR-0006, R1d)
-  const setMode: (m: string) => void;
-  // Globais do i18n (i18n.ts): LOCALE window-backed (var → também em window.LOCALE);
   // __seen/__miss são instrumentação opcional de tradução (podem não existir).
-  var LOCALE: string;
   var __seen: Set<string> | undefined;
   var __miss: Set<string> | undefined;
-  // Estado do desenho do Studio (studio.ts), window-backed (var → também em window.X);
-  // o resíduo/onclicks inline e generators.ts escrevem/lêem por global.
-  var SD: { nodes: Array<{ id: string; tech: string; n: string; x: number; y: number; st: string }>; edges: string[][] };
-  // Globais lidos pela feature Learning Track (learn.ts). mdFull/paintEd/miniOff/stPos/
-  // user/liveChat/agentPill/focusAgent/RP/LF/PANE vivem em app.ts (@ts-nocheck) e são
-  // publicados no window; ONB/LT_HOOD são donos de learn.ts (window-backed → var).
-  const paintEd: (p: string) => void;
-  const stPos: () => void;
-  const user: (msg: string) => void;
-  const liveChat: (msg: string) => void;
-  const focusAgent: (x?: boolean) => void;
-  const RP: Record<string, () => void>;
-  var PANE: string;
-  // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
-  var refresh: (fromEd?: boolean, force?: boolean) => unknown;
-  var promptHTML: () => string;
-  var show: (id: string | null) => void;
-  var openPath: (p: string, line?: number) => void;
-  var setPanelTab: (pt: string, nofocus?: boolean) => void;
-  var writeFile: (p: string, content: string) => void;
-  var toast: (m: string) => void;
-  var log: (src: string, msg: string) => void;
-  var run: (raw?: string) => unknown;
-  var PAIR: PairState;
   var __TAURI__: TauriFull | undefined;
   var __PAIRSIM__: PairSim | undefined;
   var DXR: Dxr | undefined;
@@ -181,14 +136,16 @@ const P: PairState = {
   role: null, state: "idle", token: null, peer: null, peerName: "", driver: "host", follow: true, sent: {}, backup: null,
   rtc: null, local: null, callReady: null, cands: [], mic: true, cam: true, mediaErr: null, lastView: "", pendingReq: false, min: false, log: [],
 };
-window.PAIR = P;
+services.pair = P; // a página de boas-vindas abre o painel por aqui (avalia antes deste módulo)
 const myName = () => R.user || "me";
 const other = (r: Role): Role => (r === "host" ? "guest" : "host");
 const amDriver = () => !!P.role && P.driver === P.role;
 /* RF-P03/P04: Co-Dev and the Project read who drives (no window global) */
-pairState.register(() => (P.role ? { inSession: P.state === "connected", driver: P.driver, me: P.role } : null));
+pairState.register(() => (P.role ? { inSession: P.state === "connected", driver: P.driver, me: P.role, peer: P.peerName } : null));
 /* RF-S09: the host mirrors Co-Dev's live hunks to the guest (same stream, same highlight) */
 pairState.registerCodevSend((e) => { if (P.role === "host" && P.state === "connected") void send({ t: "codev", e }); });
+/* ADR-0018 G5b: the planning poker votes */
+pairState.registerPokerSend((m) => { void send(m); });
 const live = () => P.state === "connected";
 /* ───── what the host shares (UI-PAIR-01) ─────
    Private paths never leave the host's machine: the filter is applied to what is SENT (the
@@ -209,7 +166,7 @@ function togglePrivate(key: string): void {
   if (isSecret(key)) { toast("Secret files (.env, keys) are always private"); return; }
   const was = priv.has(key);
   if (was) priv.delete(key); else priv.add(key);
-  const name = key.endsWith("/") ? key.slice(ROOT.length, -1) + "/" : key.slice(ROOT.length);
+  const name = key.endsWith("/") ? key.slice(workspaceStore.root.length, -1) + "/" : key.slice(workspaceStore.root.length);
   toast(was ? `Shared again: ${name}` : `Private: ${name} is no longer shared`);
   say((was ? "shared " : "private ") + name);
   syncOut(); sendTabs(true); redrawMarks();
@@ -220,7 +177,7 @@ const sharedView = (v: ViewMsg): ViewMsg =>
 /* the editor's tabs (`editorStore.tabs`; the old `TABS` global is always empty) */
 const openTabs = (): Tab[] => editorStore.tabs as Tab[];
 function sharedTabs(): string[] {
-  return openTabs().filter(t => t.kind === "file" && t.path && FS[t.path] && !isPrivate(t.path)).map(t => t.path as string);
+  return openTabs().filter(t => t.kind === "file" && t.path && workspaceStore.files[t.path] && !isPrivate(t.path)).map(t => t.path as string);
 }
 let lastTabs = "";
 /** Host → guest: the open tabs it shares (the guest mirrors exactly these). */
@@ -301,7 +258,7 @@ function cleanup(): void {
   stopCall();
   if (P.role === "guest") leaveRemote();
   P.role = null; P.state = "idle"; P.token = null; P.peer = null; P.peerName = ""; P.driver = "host"; P.pendingReq = false;
-  try { show(cur); } catch { /* sem tab activa */ }
+  try { show(editorStore.currentTabId); } catch { /* sem tab activa */ }
   drawDock(); drawPanel(); drawStatus();
 }
 
@@ -311,7 +268,7 @@ void T.event.listen("pair-status", e => {
     if (P.role === "host" && P.state === "connected") {
       toast((P.peerName || "Your pair") + " left the session");
       stopCall(); P.driver = "host";
-      try { show(cur); } catch { /* */ }
+      try { show(editorStore.currentTabId); } catch { /* */ }
     }
     P.state = P.role === "host" ? "waiting" : P.state;
     P.peerName = P.role === "host" ? "" : P.peerName;
@@ -343,6 +300,8 @@ async function handle(m: PeerMsg): Promise<void> {
       // RF-S09: the host's Co-Dev writes; the guest's editor shows it live, read-only
       if (P.role === "guest") pairState.codevIn(m.e);
       break;
+    /* ADR-0018 G5b: a vote of the planning poker; who may send what is the round's (`features/project`) */
+    case "poker": pairState.pokerIn(m); break;
     case "hello":
       P.peerName = m.name || P.peerName; P.peerRtc = m.rtc;
       toast(`${P.peerName} joined — PairCode`); say(P.peerName + " joined");
@@ -358,7 +317,7 @@ async function handle(m: PeerMsg): Promise<void> {
     case "files": if (P.role === "guest" || P.driver === "guest") applyFiles(m); break;
     /* os separadores partilhados pelo anfitrião (UI-PAIR-02): só chegam caminhos do snapshot */
     case "tabs":
-      if (P.role === "guest") applyTabs(m.tabs.filter(p => !!FS[p]));
+      if (P.role === "guest") applyTabs(m.tabs.filter(p => !!workspaceStore.files[p]));
       break;
     case "view":
       P.peerView = m;
@@ -371,7 +330,7 @@ async function handle(m: PeerMsg): Promise<void> {
     case "ctl":
       if (P.role === "host" && !(P.driver === "guest" && m.driver === "host")) break;
       P.driver = m.driver; P.pendingReq = false;
-      try { show(cur); } catch { /* */ }
+      try { show(editorStore.currentTabId); } catch { /* */ }
       toast(amDriver() ? "You have control — you are driving" : `${P.peerName} is driving — you are navigating`);
       drawAll(); break;
     case "ctl-deny":
@@ -386,7 +345,7 @@ async function handle(m: PeerMsg): Promise<void> {
       if (P.role === "host" && P.driver === "guest") {
         setPanelTab("terminal", true);
         applyingCmd = true;
-        try { await window.run(m.line); } finally { applyingCmd = false; }
+        try { await run(m.line); } finally { applyingCmd = false; }
       }
       break;
     case "rtc-ready": if (P.role === "host") void offer(); break;
@@ -401,28 +360,28 @@ async function handle(m: PeerMsg): Promise<void> {
 /* ───── workspace: host is the source of truth ───── */
 function realFiles(): Record<string, string> {
   const o: Record<string, string> = {};
-  Object.keys(FS).forEach(k => { if (k.startsWith(ROOT) && !k.startsWith(ROOT + "learn/") && !isPrivate(k)) o[k] = FS[k].content; });
+  Object.keys(workspaceStore.files).forEach(k => { if (k.startsWith(workspaceStore.root) && !k.startsWith(workspaceStore.root + "learn/") && !isPrivate(k)) o[k] = workspaceStore.files[k].content; });
   return o;
 }
 function sendSnapshot(): void {
   P.sent = realFiles();
   const orig: Record<string, string | null> = {};
-  Object.keys(P.sent).forEach(k => { if (FS[k].orig !== FS[k].content) orig[k] = FS[k].orig; });
-  void send({ t: "snap", name: R.name || "workspace", branch: BRANCH, files: P.sent, orig, driver: P.driver, view: sharedView(viewNow()) });
+  Object.keys(P.sent).forEach(k => { if (workspaceStore.files[k].orig !== workspaceStore.files[k].content) orig[k] = workspaceStore.files[k].orig; });
+  void send({ t: "snap", name: R.name || "workspace", branch: gitStore.branch, files: P.sent, orig, driver: P.driver, view: sharedView(viewNow()) });
   sendTabs(true);
 }
 function enterRemote(m: PeerMsgOf<"snap">): void {
   if (!P.backup) {
     try { R.flush?.(); } catch { /* */ }
-    P.backup = { fs: Object.assign({}, FS), root: R.root, name: R.name, git: R.git, branch: BRANCH, cwd: cwd.get().slice() };
+    P.backup = { fs: Object.assign({}, workspaceStore.files), root: R.root, name: R.name, git: R.git, branch: gitStore.branch, cwd: cwd.get().slice() };
   }
   R.root = null; R.git = false; R.remote = true; R.name = m.name;
   try { openTabs().filter(t => t.kind === "file" || t.path).map(t => t.id).forEach(id => closeTab(id)); } catch { /* */ }
-  Object.keys(FS).forEach(k => { if (!k.startsWith(ROOT + "learn/")) delete FS[k]; });
-  Object.entries(m.files).forEach(([k, c]) => { FS[k] = { content: c, orig: k in m.orig ? m.orig[k] : c }; });
+  Object.keys(workspaceStore.files).forEach(k => { if (!k.startsWith(workspaceStore.root + "learn/")) delete workspaceStore.files[k]; });
+  Object.entries(m.files).forEach(([k, c]) => { workspaceStore.files[k] = { content: c, orig: k in m.orig ? m.orig[k] : c }; });
   P.sent = Object.assign({}, m.files);
-  BRANCH = m.branch || "remote";
-  try { $("#st-branch-l")!.textContent = BRANCH; } catch { /* */ }
+  gitStore.branch = m.branch || "remote";
+  try { $("#st-branch-l")!.textContent = gitStore.branch; } catch { /* */ }
   cwd.set([m.name]); workspaceStore.openDirs.clear(); workspaceStore.openDirs.add("dxtutor"); P.driver = m.driver || "host";
   document.title = `${m.name} (PairCode with ${P.peerName}) — dxtutor IDE`;
   const t = $("#term");
@@ -441,10 +400,10 @@ function leaveRemote(): void {
   if (!b) return;
   P.backup = null; R.remote = false;
   try { openTabs().filter(t => t.kind === "file" || t.path).map(t => t.id).forEach(id => closeTab(id)); } catch { /* */ }
-  Object.keys(FS).forEach(k => delete FS[k]);
-  Object.assign(FS, b.fs);
-  R.root = b.root; R.name = b.name; R.git = b.git; BRANCH = b.branch; cwd.set(b.cwd);
-  try { $("#st-branch-l")!.textContent = BRANCH; } catch { /* */ }
+  Object.keys(workspaceStore.files).forEach(k => delete workspaceStore.files[k]);
+  Object.assign(workspaceStore.files, b.fs);
+  R.root = b.root; R.name = b.name; R.git = b.git; gitStore.branch = b.branch; cwd.set(b.cwd);
+  try { $("#st-branch-l")!.textContent = gitStore.branch; } catch { /* */ }
   document.title = (R.name ? R.name + " — " : "") + "dxtutor IDE";
   refresh(false, true);
   if (R.root) void R.reloadDisk?.();
@@ -481,12 +440,12 @@ function applyFiles(m: PeerMsgOf<"files">): void {
   }
   applying = true;
   try {
-    const t = tabOf(cur), open = t && t.path;
+    const t = tabOf(editorStore.currentTabId), open = t && t.path;
     let touched = false;
     Object.entries(m.set).forEach(([k, c]) => {
-      if (FS[k]) FS[k].content = c;
+      if (workspaceStore.files[k]) workspaceStore.files[k].content = c;
       else {
-        FS[k] = { content: c, orig: null };
+        workspaceStore.files[k] = { content: c, orig: null };
         const d = k.split("/"); d.pop();
         while (d.length) { workspaceStore.openDirs.add(d.join("/")); d.pop(); }
       }
@@ -494,10 +453,10 @@ function applyFiles(m: PeerMsgOf<"files">): void {
       if (k === open) touched = true;
     });
     /* um ficheiro que deixou de ser partilhado (ou foi apagado) fecha também o seu separador */
-    m.del.forEach(k => { delete FS[k]; delete P.sent[k]; if (P.role === "guest" && tabOf(k)) { try { closeTab(k); } catch { /* */ } } });
+    m.del.forEach(k => { delete workspaceStore.files[k]; delete P.sent[k]; if (P.role === "guest" && tabOf(k)) { try { closeTab(k); } catch { /* */ } } });
     if (touched && !amDriver()) {
       const eb = $("#ebody"), top = eb ? eb.scrollTop : 0;
-      refresh(false, true); show(cur);
+      refresh(false, true); show(editorStore.currentTabId);
       const e2 = $("#ebody"); if (e2) e2.scrollTop = top;
     } else refresh(true, true);
     if (P.peerView) drawCaret(P.peerView);
@@ -506,7 +465,7 @@ function applyFiles(m: PeerMsgOf<"files">): void {
 
 /* ───── follow the driver: open file, scroll and cursor ───── */
 function viewNow(): ViewMsg {
-  const t = tabOf(cur), ta = $("#ed-ta") as HTMLTextAreaElement | null, eb = $("#ebody");
+  const t = tabOf(editorStore.currentTabId), ta = $("#ed-ta") as HTMLTextAreaElement | null, eb = $("#ebody");
   return {
     path: (t && t.path) || null,
     top: eb ? Math.round(eb.scrollTop) : 0,
@@ -527,14 +486,14 @@ window.setInterval(() => {
 }, 200);
 function applyView(v: ViewMsg, force?: boolean): void {
   if (!P.follow && !force) return;
-  if (v.path && FS[v.path]) { const t = tabOf(cur); if (!t || t.path !== v.path) openPath(v.path); }
+  if (v.path && workspaceStore.files[v.path]) { const t = tabOf(editorStore.currentTabId); if (!t || t.path !== v.path) openPath(v.path); }
   const eb = $("#ebody");
   if (eb && v.path) eb.scrollTop = v.top;
   drawCaret(v);
 }
 function drawCaret(v: ViewMsg): void {
   document.querySelectorAll(".pair-caret").forEach(x => x.remove());
-  const t = tabOf(cur);
+  const t = tabOf(editorStore.currentTabId);
   if (!live() || !t || t.path !== v.path || !v.line) return;
   const ta = $("#ed-ta"), wrap = ta && ta.parentElement;
   if (!ta || !wrap) return;
@@ -584,7 +543,7 @@ function giveControl(): void {
   if (!live() || !amDriver()) return;
   P.driver = other(P.role!);
   void send({ t: "ctl", driver: P.driver });
-  try { show(cur); } catch { /* */ }
+  try { show(editorStore.currentTabId); } catch { /* */ }
   toast(`${P.peerName} is driving now`);
   drawAll();
 }
@@ -592,7 +551,7 @@ function takeBack(): void {
   if (P.role !== "host" || !live()) return;
   P.driver = "host";
   void send({ t: "ctl", driver: "host" });
-  try { show(cur); } catch { /* */ }
+  try { show(editorStore.currentTabId); } catch { /* */ }
   toast("You took control back");
   drawAll();
 }
@@ -629,13 +588,13 @@ function mirrorLine(m: PeerMsgOf<"term">): void {
   else t.appendChild(d);
   scrollTerm();
 }
-const _promptHTML = promptHTML;
-promptHTML = function () {
-  if (!R.remote) return _promptHTML();
-  return `<span class="pr"><span>${escH(P.peerName || "host")}</span><span class="at">:</span><span class="pth">${escH(cwd.get().join("/"))}</span><span class="br"> (${escH(BRANCH)})</span><span class="at">$</span></span> `;
-};
-const _run = window.run;
-window.run = function (raw?: string) {
+/* por cima do terminal do dono, com a porta desktop já dentro (ADR-0011, U7p23: antes reescrevia-os no window) */
+shareTerminal({
+promptHTML(next) {
+  if (!R.remote) return next();
+  return `<span class="pr"><span>${escH(P.peerName || "host")}</span><span class="at">:</span><span class="pth">${escH(cwd.get().join("/"))}</span><span class="br"> (${escH(gitStore.branch)})</span><span class="at">$</span></span> `;
+},
+run(raw, next) {
   if (P.role === "guest" && live()) {
     const v = (raw || "").trim();
     if (!v) { newInput(); return; }
@@ -646,21 +605,11 @@ window.run = function (raw?: string) {
     return;
   }
   if (P.role === "host" && live() && P.driver === "guest" && !applyingCmd) { nudge(); newInput(); return; }
-  return _run(raw);
-};
-let applyingCmd = false;
-/* git stays on the host's machine */
-(["commit", "checkout", "gitMerge", "gfStart", "gfFinish"] as const).forEach(n => {
-  const W = window as unknown as Record<string, unknown>, f = W[n];
-  if (typeof f !== "function") return;
-  W[n] = function (this: unknown, ...a: unknown[]) {
-    if (P.role === "guest" && live()) {
-      toast(`git runs on ${P.peerName}'s machine — use the shared terminal while you drive`);
-      return null;
-    }
-    return f.apply(this, a);
-  };
+  return next(raw);
+},
 });
+let applyingCmd = false;
+/* git stays on the host's machine: the Source Control operations ask `pairState.gitAt()` (features/scm.ts) */
 
 /* ───── video call (WebRTC; signalling inside PairCode) ───── */
 async function startCall(): Promise<void> {
@@ -845,6 +794,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 #pair-modal.on{display:grid}
 #pair-modal .pm{width:min(560px,92vw);background:var(--bg-elevated);border:1px solid var(--border);border-radius:12px;padding:18px 20px;box-shadow:var(--sh-pop);color:var(--fg)}
 #pair-modal h3{margin:0 0 4px;font-size:16px}#pair-modal .dim{color:var(--fg-muted);font-size:12px}
+#pair-modal .dim.pair-demo{margin:0 0 8px;color:#e0b64a}
 #pair-modal textarea,#pair-modal input{width:100%;box-sizing:border-box;background:var(--bg-input);color:inherit;border:1px solid var(--border);border-radius:8px;padding:8px;font:12px var(--font-mono)}
 #pair-modal textarea{height:74px;resize:none;word-break:break-all}
 #pair-modal .row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
@@ -856,8 +806,12 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 #pair-dock video{width:100%;height:100%;object-fit:cover;display:block}
 #pair-dock #pair-self{position:absolute;right:6px;bottom:6px;width:64px;height:48px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:#000;object-fit:cover}
 #pair-dock .vl{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.55);padding:2px 6px;border-radius:5px}
+#pair-dock #pair-remote-img{width:100%;height:100%;object-fit:cover;display:block}
+#pair-dock .vl.pair-relay{left:auto;right:88px;top:6px;bottom:auto}
+#pair-dock .pdot.pair-on{background:var(--green,#5cc9a7)}#pair-dock .pdot.pair-wait{background:#e0b64a}
 #pair-dock .nov{position:absolute;inset:0;display:grid;place-items:center;color:var(--fg-muted);text-align:center;padding:10px}
 #pair-dock .ctl{display:flex;gap:4px;padding:6px;flex-wrap:wrap}#pair-dock .ctl .mini{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pair-dock .ctl.pair-turn{padding-top:0}#pair-dock .ctl.pair-answer{padding:6px 0 0}
 #pair-dock .ask{padding:8px;background:var(--accent-soft);border-top:1px solid var(--border)}
 #pair-dock.min .vid,#pair-dock.min .ctl{display:none}
 .pair-badge{padding:1px 6px;border-radius:9px;font-size:10.5px;background:rgba(92,201,167,.18);color:var(--green)}
@@ -871,7 +825,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 #exp-sections .row.pair-private .nm{font-style:italic;color:var(--fg-muted)}#exp-sections .row.pair-private .nm::after{content:" · private";font-style:normal;font-size:10.5px;color:var(--fg-muted)}
 #st-pair{display:none}
 </style>`);
-document.body.insertAdjacentHTML("beforeend", `<div id="pair-modal" data-action="pair:close"><div class="pm" id="pair-pm"></div></div><div id="pair-dock" style="display:none"></div>`);
+document.body.insertAdjacentHTML("beforeend", `<div id="pair-modal" data-action="pair:close"><div class="pm" id="pair-pm"></div></div><div id="pair-dock"></div>`);
+$("#pair-dock")!.style.display = "none"; // só com um par ligado (drawDock)
 let tab: "start" | "join" = "start";
 function openPanel(t?: "start" | "join"): void {
   if (t) tab = t;
@@ -883,7 +838,7 @@ function drawPanel(): void {
   drawPanel0();
   if (SIM) {
     const el = $("#pair-pm");
-    if (el) el.insertAdjacentHTML("afterbegin", '<div class="dim" style="margin:0 0 8px;color:#e0b64a">Browser demo — the other developer is simulated. The desktop app connects for real.</div>');
+    if (el) el.insertAdjacentHTML("afterbegin", '<div class="dim pair-demo">Browser demo — the other developer is simulated. The desktop app connects for real.</div>');
   }
 }
 function drawPanel0(): void {
@@ -892,12 +847,12 @@ function drawPanel0(): void {
   if (P.role === "host") {
     el.innerHTML = `<h3>PairCode — you are hosting</h3><div class="dim">Send this token to the other developer. It works once per session and holds the key that encrypts everything you share.</div>
     <div class="row"><textarea id="pair-tok" readonly>${escH(P.token || "")}</textarea></div>
-    <div class="row"><button class="mini pri" data-action="pair:copy">Copy token</button><span class="dim">${live() ? `<b>${escH(P.peerName)}</b> is connected` : "waiting for your pair to join…"}</span><span style="flex:1"></span><button class="mini" data-action="pair:end">End session</button></div>
-    <div class="dim" style="margin-top:10px">Both machines must reach each other: same network, or a VPN such as Tailscale/WireGuard. Across the internet without a VPN, forward TCP port ${escH((P.token && decodeTok(P.token).port) || 47821)} on the host's router and the guest uses "via".</div>`;
+    <div class="row"><button class="mini pri" data-action="pair:copy">Copy token</button><span class="dim">${live() ? `<b>${escH(P.peerName)}</b> is connected` : "waiting for your pair to join…"}</span><span class="u-grow"></span><button class="mini" data-action="pair:end">End session</button></div>
+    <div class="dim u-mt10">Both machines must reach each other: same network, or a VPN such as Tailscale/WireGuard. Across the internet without a VPN, forward TCP port ${escH((P.token && decodeTok(P.token).port) || 47821)} on the host's router and the guest uses "via".</div>`;
     return;
   }
   if (P.role === "guest") {
-    el.innerHTML = `<h3>PairCode — ${live() ? "connected to " + escH(P.peerName) : "joining…"}</h3><div class="dim">You see ${escH(P.peerName || "the host")}'s workspace. ${amDriver() ? "You are driving." : "You are navigating — request control to type."}</div><div class="row"><span style="flex:1"></span><button class="mini" data-action="pair:end">Leave session</button></div>`;
+    el.innerHTML = `<h3>PairCode — ${live() ? "connected to " + escH(P.peerName) : "joining…"}</h3><div class="dim">You see ${escH(P.peerName || "the host")}'s workspace. ${amDriver() ? "You are driving." : "You are navigating — request control to type."}</div><div class="row"><span class="u-grow"></span><button class="mini" data-action="pair:end">Leave session</button></div>`;
     return;
   }
   el.innerHTML = `<h3>PairCode</h3><div class="dim">Pair programming: one drives, the other navigates. The guest sees the host's project live, both see and hear each other, and control changes hands on request.</div>
@@ -919,13 +874,14 @@ function drawDock(): void {
     peerCam = (!P.peerAv || P.peerAv.cam) && (!relay || !!P.frames);
   const st = relay ? "relayed" : P.rtc ? P.rtc.connectionState : "";
   const keepSelf = $("#pair-self") as HTMLVideoElement | null, keepRemote = $("#pair-remote") as HTMLVideoElement | null;
-  d.innerHTML = `<div class="ph" id="pair-drag"><span class="pdot" style="background:${remoteOn ? "var(--green,#5cc9a7)" : "#e0b64a"}"></span><b>${escH(P.peerName || "pair")}</b><span class="pair-badge ${amDriver() ? "" : "nav"}">${amDriver() ? "driving" : "navigating"}</span><button class="mini" title="Minimise" data-action="pair:min">${P.min ? "▢" : "–"}</button></div>
-   <div class="vid">${relay ? `<img id="pair-remote-img" style="width:100%;height:100%;object-fit:cover;display:block" ${P.lastFrameData ? `src="${P.lastFrameData}"` : ""}>` : '<video id="pair-remote" autoplay playsinline></video>'}${!remoteOn || !peerCam ? `<div class="nov">${!remoteOn ? "connecting call… " + escH(st) : P.peerAv && !P.peerAv.cam ? escH(P.peerName) + " turned the camera off" : "no video from " + escH(P.peerName) + (relay ? " (audio only)" : "")}</div>` : ""}${relay ? '<span class="vl" style="left:auto;right:88px;top:6px;bottom:auto" title="No WebRTC on one side: video and audio go through the encrypted PairCode channel">relay</span>' : ""}
-   <video id="pair-self" autoplay playsinline muted ${P.local && P.cam ? "" : 'style="display:none"'}></video><span class="vl">${escH(P.peerName)}${P.peerAv && !P.peerAv.mic ? " 🔇" : ""}</span></div>
+  d.innerHTML = `<div class="ph" id="pair-drag"><span class="pdot ${remoteOn ? "pair-on" : "pair-wait"}"></span><b>${escH(P.peerName || "pair")}</b><span class="pair-badge ${amDriver() ? "" : "nav"}">${amDriver() ? "driving" : "navigating"}</span><button class="mini" title="Minimise" data-action="pair:min">${P.min ? "▢" : "–"}</button></div>
+   <div class="vid">${relay ? `<img id="pair-remote-img" ${P.lastFrameData ? `src="${P.lastFrameData}"` : ""}>` : '<video id="pair-remote" autoplay playsinline></video>'}${!remoteOn || !peerCam ? `<div class="nov">${!remoteOn ? "connecting call… " + escH(st) : P.peerAv && !P.peerAv.cam ? escH(P.peerName) + " turned the camera off" : "no video from " + escH(P.peerName) + (relay ? " (audio only)" : "")}</div>` : ""}${relay ? '<span class="vl pair-relay" title="No WebRTC on one side: video and audio go through the encrypted PairCode channel">relay</span>' : ""}
+   <video id="pair-self" autoplay playsinline muted></video><span class="vl">${escH(P.peerName)}${P.peerAv && !P.peerAv.mic ? " 🔇" : ""}</span></div>
    <div class="ctl"><button class="mini" title="${P.mic ? "Mute" : "Unmute"}" data-action="pair:mic" ${P.local ? "" : "disabled"}>${P.mic ? "🎙" : "🔇"}</button><button class="mini" title="${P.cam ? "Turn camera off" : "Turn camera on"}" data-action="pair:cam" ${P.local && P.local.getVideoTracks().length ? "" : "disabled"}>${P.cam ? "📷" : "🚫"}</button>
    <button class="mini" title="Follow the driver's file and cursor" data-action="pair:follow">${P.follow ? "◉ Follow" : "○ Follow"}</button><button class="mini" data-action="pair:end">${P.role === "host" ? "End" : "Leave"}</button></div>
-   <div class="ctl" style="padding-top:0">${amDriver() ? `<button class="mini pri" data-action="pair:give">Give control to ${escH(P.peerName)}</button>` : `<button class="mini pri" data-action="pair:request" ${P.pendingReq ? "disabled" : ""}>${P.pendingReq ? "Waiting for an answer…" : "Request control"}</button>`}${P.role === "host" && !amDriver() ? `<button class="mini" data-action="pair:take">Take back</button>` : ""}</div>
-   ${P.ask ? `<div class="ask"><b>${escH(P.peerName)}</b> asks for control of mouse and keyboard.<div class="ctl" style="padding:6px 0 0"><button class="mini pri" data-action="pair:answer" data-on="1">Give control</button><button class="mini" data-action="pair:answer" data-on="0">Not now</button></div></div>` : ""}`;
+   <div class="ctl pair-turn">${amDriver() ? `<button class="mini pri" data-action="pair:give">Give control to ${escH(P.peerName)}</button>` : `<button class="mini pri" data-action="pair:request" ${P.pendingReq ? "disabled" : ""}>${P.pendingReq ? "Waiting for an answer…" : "Request control"}</button>`}${P.role === "host" && !amDriver() ? `<button class="mini" data-action="pair:take">Take back</button>` : ""}</div>
+   ${P.ask ? `<div class="ask"><b>${escH(P.peerName)}</b> asks for control of mouse and keyboard.<div class="ctl pair-answer"><button class="mini pri" data-action="pair:answer" data-on="1">Give control</button><button class="mini" data-action="pair:answer" data-on="0">Not now</button></div></div>` : ""}`;
+  $("#pair-self")!.style.display = P.local && P.cam ? "" : "none";
   /* keep the live video elements so the picture does not flash on every redraw */
   if (keepSelf && keepSelf.srcObject) {
     $("#pair-self")!.replaceWith(keepSelf);
@@ -993,6 +949,7 @@ function drawStatus(): void {
   s.style.display = P.role ? "inline-flex" : "none";
   s.textContent = P.role ? (live() ? `👥 ${P.peerName || "pair"} · ${amDriver() ? "driving" : "navigating"}${P.sideHidden ? " · show call" : ""}` : "👥 waiting for pair…") : "";
   s.title = live() && P.sideHidden ? "The call is in the side bar — show it" : "PairCode";
+  pairState.changed();
 }
 function drawAll(): void { drawPanel(); drawDock(); drawStatus(); redrawMarks(); }
 
@@ -1017,8 +974,8 @@ P.ui = {
   min: () => { P.min = !P.min; drawDock(); },
 };
 
-/* os botões do painel, da doca e da barra de estado chamam `PAIR.ui` no acto (eram `onclick="PAIR.ui.f()"` — ADR-0004, U5b) */
-const ui = (): PairUi => window.PAIR.ui!;
+/* os botões do painel, da doca e da barra de estado chamam o `ui` no acto (ADR-0004, U5b) */
+const ui = (): PairUi => P.ui!;
 registerActions({
   "pair:close": { click: (c) => { if (c.ev.target === c.el) ui().close(); } },
   ...Object.fromEntries((["copy", "end", "start", "join", "min", "mic", "cam", "follow", "give", "request", "take", "open"] as const)
@@ -1047,7 +1004,7 @@ CMD.unshift(
   ["PairCode: End session", "", () => end()],
 );
 document.addEventListener("keydown", e => {
-  if (e.ctrlKey && e.altKey && (e.key === "p" || e.key === "P")) { e.preventDefault(); openPanel(); }
+  if ((e.ctrlKey || e.metaKey) && e.altKey && isLetter(e, "p")) { e.preventDefault(); openPanel(); }
 }, true);
 drawStatus();
 
@@ -1092,12 +1049,12 @@ void (async () => {
   if (role === "host") {
     await step("host", async () => {
       /* UI-PAIR-01: a secret and a private folder that must never reach the guest */
-      writeFile(ROOT + ".env", "API_KEY=pairtest-secret\n");
-      writeFile(ROOT + "notes/private.md", "# host only\n");
+      writeFile(workspaceStore.root + ".env", "API_KEY=pairtest-secret\n");
+      writeFile(workspaceStore.root + "notes/private.md", "# host only\n");
       R.flush!(); await R.idle!();
       await start();
-      togglePrivate(ROOT + "notes/");
-      openPath(ROOT + "main.rs");
+      togglePrivate(workspaceStore.root + "notes/");
+      openPath(workspaceStore.root + "main.rs");
       /* the token goes to the guest through the test's own folder, which no one opened in the IDE (since the folder
          grants of the S5 `write_file` refuses it): the same `exec` the guest reads it back with */
       const wrote = await shellc.exec({ program: "sh", args: ["-c", "cat > token.txt"], cwd: dir, stdin: P.token as string });
@@ -1109,7 +1066,7 @@ void (async () => {
     if (slow) { await pause(1500); closePanel(); }
     await step("controlGiven", async () => { await wait(() => P.driver === "guest"); return true; });
     await step("guestEditOnDisk", async () => {
-      await wait(() => FS[ROOT + "main.rs"] && FS[ROOT + "main.rs"].content.includes("from guest"));
+      await wait(() => workspaceStore.files[workspaceStore.root + "main.rs"] && workspaceStore.files[workspaceStore.root + "main.rs"].content.includes("from guest"));
       R.flush!(); await R.idle!();
       return (await shellc.exec({ program: "cat", args: ["main.rs"], cwd: R.root })).stdout.trim();
     });
@@ -1120,9 +1077,21 @@ void (async () => {
     await step("hostEditReachesGuest", async () => {
       takeBack();
       await new Promise(r => setTimeout(r, 300));
-      writeFile(ROOT + "host-note.md", "# from host\n");
+      writeFile(workspaceStore.root + "host-note.md", "# from host\n");
       await new Promise(r => setTimeout(r, 4000));
       return true;
+    });
+    /* ADR-0018 G5b: a vote over the real channel — the host's card is not on the guest's machine until the guest votes */
+    await step("poker", async () => {
+      const { poker } = await import("./features/project");
+      poker.open({ key: "PT-1", title: "pairtest vote", description: "", acceptance: [] } as unknown as Parameters<typeof poker.open>[0]);
+      poker.pick("5");
+      await wait(() => poker.round()?.theirs, 30000);
+      const { mine, theirs } = poker.round()!;
+      await new Promise(r => setTimeout(r, 1000));
+      poker.close();
+      if (theirs !== "8") throw new Error("the guest's card is " + theirs);
+      return { mine, theirs };
     });
     await step("video", () => ({
       rtc: !!window.RTCPeerConnection, media: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
@@ -1140,25 +1109,25 @@ void (async () => {
         if (!tok) await new Promise(r2 => setTimeout(r2, 300));
       }
       await join(tok);
-      await wait(() => live() && FS[ROOT + "main.rs"]);
-      return { peer: P.peerName, files: Object.keys(FS).filter(k => !k.includes("/learn/")).map(k => k.slice(ROOT.length)), driver: P.driver };
+      await wait(() => live() && workspaceStore.files[workspaceStore.root + "main.rs"]);
+      return { peer: P.peerName, files: Object.keys(workspaceStore.files).filter(k => !k.includes("/learn/")).map(k => k.slice(workspaceStore.root.length)), driver: P.driver };
     });
     await step("privateNotShared", async () => {
-      const files = Object.keys(FS).filter(k => !k.includes("/learn/")).map(k => k.slice(ROOT.length));
+      const files = Object.keys(workspaceStore.files).filter(k => !k.includes("/learn/")).map(k => k.slice(workspaceStore.root.length));
       const leaked = files.filter(f => f === ".env" || f.startsWith("notes/"));
       if (leaked.length) throw new Error("private files reached the guest: " + leaked.join(", "));
       return { files: files.length, leaked: 0 };
     });
     await step("sharedTabs", async () => {
-      await wait(() => (P.peerTabs || []).includes(ROOT + "main.rs"));
-      return { tabs: (P.peerTabs || []).map(p => p.slice(ROOT.length)), legend: ($("#tabs .pair-legend") || { textContent: "" }).textContent };
+      await wait(() => (P.peerTabs || []).includes(workspaceStore.root + "main.rs"));
+      return { tabs: (P.peerTabs || []).map(p => p.slice(workspaceStore.root.length)), legend: ($("#tabs .pair-legend") || { textContent: "" }).textContent };
     });
     await step("readOnlyWhileNavigating", async () => {
-      openPath(ROOT + "main.rs");
+      openPath(workspaceStore.root + "main.rs");
       await new Promise(r => setTimeout(r, 200));
       return ($("#ed-ta") as HTMLTextAreaElement).readOnly;
     });
-    await step("followsHost", () => { const t = tabOf(cur); return t && t.path; });
+    await step("followsHost", () => { const t = tabOf(editorStore.currentTabId); return t && t.path; });
     await step("control", async () => {
       requestControl();
       await wait(() => amDriver());
@@ -1167,26 +1136,38 @@ void (async () => {
     });
     await step("edit", async () => {
       if (slow) {
-        const base = FS[ROOT + "main.rs"].content, txt = "// from guest: pairing with PairCode\n";
+        const base = workspaceStore.files[workspaceStore.root + "main.rs"].content, txt = "// from guest: pairing with PairCode\n";
         for (let i = 1; i <= txt.length; i += 2) {
-          FS[ROOT + "main.rs"].content = txt.slice(0, i) + base;
+          workspaceStore.files[workspaceStore.root + "main.rs"].content = txt.slice(0, i) + base;
           refresh(false, true);
           await new Promise(r => setTimeout(r, 70));
         }
       }
-      FS[ROOT + "main.rs"].content = "// from guest\nfn main() {}\n" + (slow ? "\n// navigator: add a test for main next\n" : "");
+      workspaceStore.files[workspaceStore.root + "main.rs"].content = "// from guest\nfn main() {}\n" + (slow ? "\n// navigator: add a test for main next\n" : "");
       refresh(true);
       await new Promise(r => setTimeout(r, 600));
       return true;
     });
     await step("sharedTerminal", async () => {
-      void window.run("echo shared-term > shared.txt && echo done-on-host");
+      void run("echo shared-term > shared.txt && echo done-on-host");
       await wait(() => [...document.querySelectorAll("#term .line")].some(d => (d.textContent || "").trim() === "done-on-host"));
       return true;
     });
     await step("hostEditArrives", async () => {
-      await wait(() => FS[ROOT + "host-note.md"]);
-      return { content: FS[ROOT + "host-note.md"].content.trim(), driver: P.driver };
+      await wait(() => workspaceStore.files[workspaceStore.root + "host-note.md"]);
+      return { content: workspaceStore.files[workspaceStore.root + "host-note.md"].content.trim(), driver: P.driver };
+    });
+    await step("poker", async () => {
+      const { poker } = await import("./features/project");
+      await wait(() => poker.round()?.peerVoted, 30000);
+      await new Promise(r => setTimeout(r, 1000));
+      const hidden = poker.round()!.theirs === null, shown = !!$("#pj-poker.show");
+      poker.pick("8");
+      await wait(() => poker.round()?.theirs);
+      const { mine, theirs } = poker.round()!;
+      await wait(() => !poker.round());
+      if (!hidden || !shown || theirs !== "5") throw new Error(JSON.stringify({ hidden, shown, theirs }));
+      return { hidden, mine, theirs, closedByHost: true };
     });
     await step("video", () => ({
       rtc: !!window.RTCPeerConnection, media: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
@@ -1198,7 +1179,7 @@ void (async () => {
     await step("leave", async () => {
       await end();
       await new Promise(r => setTimeout(r, 300));
-      return { restored: !R.remote, files: Object.keys(FS).length };
+      return { restored: !R.remote, files: Object.keys(workspaceStore.files).length };
     });
   }
   await pause(3000);

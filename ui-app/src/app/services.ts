@@ -12,12 +12,15 @@ import type * as Workspace from "../features/workspace";
 import type * as Tabs from "../features/tabs";
 import type * as Checkpoint from "../features/checkpoint";
 import type * as Tasks from "../features/tasks";
+import type * as Board from "../features/board";
 import type * as Diff from "../features/diff";
 import type * as Studio from "../features/studio";
 import type * as Shell from "../features/shell";
 import type * as Menus from "../features/menus";
 import type * as Explorer from "../features/explorer";
+import type * as Palette from "../features/palette";
 import type * as Terminal from "../features/terminal";
+import type * as Editor from "../features/editor";
 import type * as Theme from "../features/theme";
 import type * as Infra from "../features/infra";
 import type * as Scm from "../features/scm";
@@ -28,44 +31,63 @@ import type * as Protect from "../features/protect/index";
 import type * as Testing from "../features/testing/index";
 import type * as CodevIndex from "../features/codev/index";
 import type { DeployRecord } from "../features/deploy/domain/types";
+import type { TaskList } from "../features/project/domain/task-list";
 import type { BacklogCreated, BacklogCreateRequest } from "../features/project/domain/backlog";
 import type { RunCard } from "../features/panel/domain/run-card";
+import type { PairState } from "../pair";
 
 export interface Services {
+  /** a sessão PairCode e os comandos do painel dela (pair.ts, só na app desktop), lidos pela página de boas-vindas */
+  pair: PairState;
   /** o Learning Track (features/learn.ts), lido pelo pane do tutor, que avalia antes */
   learn: Pick<typeof Learn, "LTS" | "saveLT" | "LT_BADGE" | "course" | "ltUnits" | "ltDone" | "ltSeq" | "ltPts" | "stars" | "ltOnboard" | "ltOpen" | "wantsCompletion" | "completeOpen">;
   /** o harness do projecto (features/team.ts): o Co-Dev (o resíduo e a ponte) e as tarefas lêem-no (U7h) */
   team: Pick<typeof Team, "AGENTS" | "HARN" | "MORD" | "RIGHTS" | "RIGHT_RE" | "isHuman" | "harnessCheck" | "harnessCmd" | "agentSys" | "agentPill" | "openTeam" | "reviewIssue" | "pickAgent">;
   /** a sentinela e as regras de comandos, o routing e as Definições (features/codev.ts): a ponte do Co-Dev e a conta (U7h) */
-  codev: Pick<typeof Codev, "STOP" | "SAFE" | "DANGER" | "provFor" | "who" | "openSettings" | "MODES" | "ROUTE" | "provState" | "agCtl" | "openManager">;
+  codev: Pick<typeof Codev, "STOP" | "SAFE" | "DANGER" | "provFor" | "who" | "openSettings" | "MODES" | "ROUTE" | "provState" | "agCtl" | "openManager"
+    | "user" | "card" | "ask" | "handlePrompt" | "liveChat" | "focusAgent" | "updateAgentUI" | "setMode" | "agentStory" | "agentAvailable">;
   /** as línguas da interface (features/i18n.ts), lidas pela secção Language das Definições (U7h) */
-  i18n: Pick<typeof I18n, "LOCALES">;
+  i18n: Pick<typeof I18n, "LOCALES"> & { setLocale: (l: string) => void; trNode: (n: Node) => void };
   /** os caminhos do workspace (features/workspace.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
-  workspace: Pick<typeof Workspace, "norm" | "LF">;
+  workspace: Pick<typeof Workspace, "norm" | "LF" | "writeFile" | "refresh" | "extOf" | "short">;
   /** os separadores (features/tabs.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
-  tabs: Pick<typeof Tabs, "miniOff" | "closeTab" | "rerender" | "EACT">;
+  tabs: Pick<typeof Tabs, "miniOff" | "closeTab" | "rerender" | "EACT" | "tabOf" | "openTab" | "openPath" | "show">;
   /** restaurar um checkpoint (features/checkpoint.ts), da ponte do Co-Dev (U7h) */
   checkpoint: Pick<typeof Checkpoint, "restoreCkpt">;
   /** abrir a vista de uma issue do quadro Tasks (features/tasks.ts), do quadro (U7p9) */
   tasks: Pick<typeof Tasks, "openIssue">;
+  /** o quadro (features/board.ts, U7p15): as tarefas, a equipa, o Studio e a ponte do Co-Dev avaliam antes dele e
+   *  chamam-no no acto. `runIssue`/`delegate`/`runSprint`/`approveIssue` são as versões COMPOSTAS com as políticas
+   *  (o que o window publicava) */
+  board: Pick<typeof Board, "mkIssue" | "openBoard" | "rejectIssue" | "dropIssue" | "newIssue" | "genBacklog" | "runIssue" | "delegate" | "runSprint" | "approveIssue" | "BL" | "STAGES">;
   /** abrir o separador de diferenças (features/diff.ts): Source Control, Co-Dev e Project (U7p9) */
   diff: Pick<typeof Diff, "openDiff">;
   /** abrir o Studio (features/studio.ts), da ponte do Co-Dev e das tarefas (U7h) */
   studio: Pick<typeof Studio, "openStudio" | "TECH" | "KIND" | "isApp" | "sl">;
-  /** o layout (features/shell.ts): o boot, os separadores e a ponte do Co-Dev (U7h) */
-  shell: Pick<typeof Shell, "hydrate" | "setVar" | "badges" | "getVar">;
+  /** o layout (features/shell.ts): o boot, os separadores e a ponte do Co-Dev (U7h); a navegação de painéis, de
+   *  quem avalia antes do shell e do despachante partilhado das acções da moldura (U7p17); o `log` do canal Output,
+   *  que o `core.ts` dá a toda a gente (U7p20) */
+  shell: Pick<typeof Shell, "hydrate" | "setVar" | "badges" | "getVar" | "goPane" | "toggleSide" | "togglePanel" | "setPanelTab" | "log">;
   /** fechar os menus (features/menus.ts): o boot, a paleta e o shell (U7h) */
   menus: Pick<typeof Menus, "closeMenus" | "buildMenubar">;
+  /** a paleta de comandos (features/palette.ts, U7p19): as pontes do debug, do scm, do Co-Dev, do quadro e do Ops, o
+   *  scm, a equipa, o quadro, os projectos do workspace e as acções da moldura avaliam antes dela e abrem-na no acto */
+  palette: { open: typeof Palette.palette };
   /** a árvore, o Outline, os símbolos e os ícones (features/explorer.ts): quem avalia antes (U7l, U7p12) */
   explorer: Pick<typeof Explorer, "syncTree" | "drawOutline" | "markActive" | "buildExplorer" | "symbols" | "fIcon">;
-  /** o comando do terminal com a porta desktop (features/terminal.ts), da ponte do Co-Dev (U7m) */
-  terminal: Pick<typeof Terminal, "termExec" | "echo" | "echoCmd" | "newInput">;
+  /** o comando do terminal com a porta desktop (features/terminal.ts), da ponte do Co-Dev (U7m); o prompt outra vez, da
+   *  ponte do scm e do checkpoint (U7p14) */
+  terminal: Pick<typeof Terminal, "termExec" | "echo" | "echoCmd" | "newInput" | "termRefreshPrompt" | "runTask">;
+  /** o pintor (com os breakpoints e a linha do depurador), o ir para a linha, a posição na barra de estado e a selecção
+   *  (features/editor.ts): quem avalia antes dele e as pontes (U7p14) */
+  editor: Pick<typeof Editor, "gotoLine" | "stPos" | "selText"> & { paintEd: typeof Editor.paintEdFull };
   /** os temas (features/theme.ts), lidos pelo config ao restaurar (U7m) */
   theme: Pick<typeof Theme, "THEMES">;
   /** o runtime, o desenho do pane e o contexto do projecto (features/infra.ts): o stack, a equipa e a ponte da ext (U7p2) */
-  infra: Pick<typeof Infra, "needRt" | "infraDraw" | "projectContext" | "infraRunChanged">;
+  infra: Pick<typeof Infra, "ENVS" | "needRt" | "infraDraw" | "projectContext" | "infraRunChanged">;
   /** o merge publicado (a porta desktop), o discard e as cores das faixas (features/scm.ts): a ponte do scm, que avalia antes (U7p3) */
-  scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE">;
+  /** U7p16a: o `changes` junta-se-lhes — a ponte do Code review avalia ANTES do scm */
+  scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE" | "changes" | "checkout" | "gfFinish" | "openGraph">;
   /** os problemas (features/diagnostics.ts, com o painel real por cima no desktop): o editor, o workspace e os geradores (U7p6) */
   diagnostics: Pick<typeof Diagnostics, "diagnostics" | "drawProblems" | "has">;
   /** o atalho «a tecla é da shell» do terminal real (o painel, só no desktop): os atalhos globais (U7p6) */
@@ -75,6 +97,8 @@ export interface Services {
     showLspLog?: () => void;
     /** o Services volta a desenhar-se (o cartão do RUN mudou, R4); só quando está à vista */
     redrawServices?: () => void;
+    /** os terminais abertos, o activo primeiro (a menção «@terminal» do Co-Dev lê-os no acto) */
+    terminals?: () => Array<{ label: string; text(): string; selection(): string }>;
   };
   /** abrir o Project (features/project/index.ts, que avalia depois das boas-vindas — r23 F6) */
   project: Pick<typeof Project, "openProject"> & {
@@ -82,6 +106,12 @@ export interface Services {
     createFromBacklog(o: BacklogCreateRequest): Promise<BacklogCreated | null>;
     /** hands a Project issue to Co-Dev («Work on it with Co-Dev») */
     workOn(key: string): Promise<void>;
+    /** ADR-0014 P4b1: the issues of the folder's Project for the Tasks pane; `null` without a Project or without issues */
+    tasks(): TaskList | null;
+    /** ADR-0014 P4b2: creates an issue in the folder's Project; its key, or `null` when the store refused it (said in a toast) */
+    createIssue(title: string, kind: "story" | "bug"): Promise<string | null>;
+    /** opens the Project on an issue */
+    openIssue(key: string): Promise<void>;
     /** Multi Co-Dev (phase 4): reads the Project again, when it is open (an integration moved an issue) */
     refresh(): void;
     /** ADR-0014 P2: the app made a commit — link it to its issues by subject and branch (only with a Project); P2b: a
@@ -92,7 +122,7 @@ export interface Services {
    *  e o hook de pre-commit (endurecimento r23), pedido pela paleta */
   protect: Pick<typeof Protect.protect, "guard" | "installHook">;
   /** o runner ao vivo do separador «Tests» do painel (features/testing, só no desktop): o «Accept & test» do Code review */
-  tests: Pick<typeof Testing, "runLive">;
+  tests: Pick<typeof Testing, "runLive" | "known">;
   /** propostas de ficheiro inteiro revistas no editor, bloco a bloco (features/codev/index.ts): o painel Explain / Code review */
   proposals: Pick<typeof CodevIndex, "proposeInEditor" | "externalHunks">;
   /** r23 F4c2: o deploy guiado (features/deploy, que avalia depois da infra): o «Promote»/«Redeploy» abrem-no */
@@ -123,7 +153,8 @@ export interface Services {
   /** Multi Co-Dev (fase 4): o que o painel de revisão precisa do Co-Dev (features/codev/index.ts) — o provedor e o
    *  modelo com que o revisor corre, e fechar a sessão de uma issue integrada (as reservas e a worktree saem pelas
    *  regras da fase 3) */
-  codevReview: { reviewer(): { provider: string; model: string }; closeSession(session: string): boolean };
+  /** `ready`: ADR-0010 C2, o Revisor escolhido está pronto ou a pessoa disse quem revê (`false`: nada começa) */
+  codevReview: { ready(): Promise<boolean>; reviewer(): { provider: string; model: string; account?: string }; closeSession(session: string): boolean };
   /** Multi Co-Dev (fase 4): o painel «Rever e integrar» de uma issue (features/integration, que avalia depois da faixa
    *  «Co-Devs» e do Project, que o abrem no acto) */
   integration: {
@@ -139,6 +170,13 @@ export interface Services {
     open: (id: string) => void;
     start: (agent?: string) => Promise<void>;
     onChange: (f: () => void) => () => boolean;
+    /** ADR-0010 C1: desenha a configuração dos agentes ACP em `host` (as Definições) */
+    config: (host: HTMLElement) => void;
+    /** ADR-0010 C2: o estado de cada agente ACP que esse ecrã já conhece (`null`: ainda não perguntou) */
+    states: () => { id: string; label: string; state: import("../features/agents/domain/setup").SetupState }[] | null;
+    onConfig: (f: () => void) => unknown;
+    /** abre a entrada na conta de um agente (aprovada e auditada), num terminal */
+    signIn: (agent: string) => Promise<void>;
     /** as worktrees de agente sem nenhum a correr nelas (a barra lateral «Sessions») */
     leftovers: () => import("../features/agents/domain/agents").AgentWorktree[];
   };

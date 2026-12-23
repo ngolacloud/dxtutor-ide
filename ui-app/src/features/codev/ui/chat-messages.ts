@@ -24,6 +24,7 @@ export const CODEV_CHAT_MESSAGES = {
     networkHintLocal: "Check that Ollama is running (ollama serve) and that it has a model (ollama pull qwen3).",
     networkHint: "Check the internet connection (or the proxy) and try again.",
     fixHere: "Fix it here:", openSettings: "Open Settings", details: "Details",
+    noFile: "no file", live: "live",
     noAnswer: "Could not get an answer from the model ({msg}).",
     providerOff: "{name} is turned off. Turn it on in Settings or pick another model.",
     providerNeedsDesktop: "{name} only answers in the desktop app: this page cannot call {ep}. Open the dxtutor IDE desktop, or switch to Claude.",
@@ -48,6 +49,9 @@ export const CODEV_CHAT_MESSAGES = {
     testSimulated: "— the page cannot call {ep}; the real call is made by the application's backend.",
     textOnly: "{name}: the agent only takes text files for now", providerOffToast: "{name} is turned off — turn it on in Settings",
     hunkWaiting: "{state} — waiting for the others", hunkAccepted: "accepted", hunkRejected: "rejected",
+    questionTitle: "Co-Dev needs a decision from you",
+    questionHint: "Answer in the box below; nothing changes until you do.",
+    questionHintOptions: "Pick an option or answer in the box below; nothing changes until you do.",
   },
   ptAO: {
     theProvider: "O provedor",
@@ -68,6 +72,7 @@ export const CODEV_CHAT_MESSAGES = {
     networkHintLocal: "Confirma que o Ollama está a correr (ollama serve) e que tem um modelo (ollama pull qwen3).",
     networkHint: "Confirma a ligação à internet (ou o proxy) e tenta de novo.",
     fixHere: "Resolve aqui:", openSettings: "Abrir Definições", details: "Detalhes",
+    noFile: "sem ficheiro", live: "ao vivo",
     noAnswer: "Não consegui obter resposta do modelo ({msg}).",
     providerOff: "{name} está desligado. Liga-o nas Definições ou escolhe outro modelo.",
     providerNeedsDesktop: "{name} só responde na app desktop: esta página não pode chamar {ep}. Abre o dxtutor IDE desktop, ou muda para Claude.",
@@ -92,6 +97,9 @@ export const CODEV_CHAT_MESSAGES = {
     testSimulated: "— a página não pode chamar {ep}; a chamada real é feita pelo backend da aplicação.",
     textOnly: "{name}: o agente ainda só recebe ficheiros de texto", providerOffToast: "{name} está desligado — liga-o nas Definições",
     hunkWaiting: "{state} — à espera das outras", hunkAccepted: "aceite", hunkRejected: "rejeitada",
+    questionTitle: "O Co-Dev precisa de uma decisão tua",
+    questionHint: "Responde na caixa em baixo; nada muda até responderes.",
+    questionHintOptions: "Escolhe uma opção ou responde na caixa em baixo; nada muda até responderes.",
   },
 } satisfies Messages<string>;
 export type CodevChatKey = keyof typeof CODEV_CHAT_MESSAGES.en;

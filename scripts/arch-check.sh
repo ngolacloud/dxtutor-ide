@@ -41,7 +41,7 @@ strip_comments() {
 }
 
 # Baseline esperada (Etapa 0 — MIGRATION §2/§3). Actualizar DELIBERADAMENTE.
-EXPECT_TOTAL=418
+EXPECT_TOTAL=453
 # @ts-nocheck: contamos a DIRECTIVA real (linha-comentário `// @ts-nocheck`), não
 # a palavra por substring (A6 antigo contava 24 com `grep -rl`, inflado por 13
 # ficheiros que só a mencionam em prosa/JSDoc). Baseline = 0 desde a U4j5b do ADR-0004
@@ -218,7 +218,29 @@ EXPECT_TSNOCHECK=0
 # ADR-0012 (a identidade e os commits do Project): commands/git.rs ganha git_identity e git_stamps (51→53): 413 + 2 = 415.
 # ADR-0017 D1 (o Co-Dev abre a pasta do projecto): commands/scaffold.rs ganha codev_project_home e codev_project_create (3→5): 415 + 2 = 417.
 # ADR-0017 D2 (o fluxo automático): commands/scaffold.rs ganha codev_project_intent (5→6): 417 + 1 = 418.
-declare -A EXPECT_PER_FILE=( [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=10 [commands/tests.rs]=8 [commands/git.rs]=53 [commands/codev.rs]=5 [commands/codev_agent.rs]=29 [commands/codev_worktree.rs]=9 [commands/agents.rs]=12 [commands/codev_review.rs]=7 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=36 [commands/hood.rs]=3 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=6 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=26 )
+# ADR-0015 (blue-green): commands/deploy_green.rs (novo) com deploy_green_plan/_start/_status/_switch/_back/_finish/_discard: 418 + 7 = 425.
+# ADR-0010 A2e (o diff do turno de um agente da conta): commands/agents.rs ganha agents_acp_turn_diff e agents_acp_turn_file (12→14): 425 + 2 = 427.
+# ADR-0010 C1 (os agentes ACP nas Definições): commands/agents.rs ganha agents_install, agents_check, agents_acp_test e
+# agents_options_save: 427 + 4 = 431.
+# ADR-0010 C3 (um agente ACP da própria pessoa): commands/agents.rs ganha agents_own_save e agents_own_remove (18→20): 431 + 2 = 433.
+# ADR-0020 L1 (o Co-Dev conduz o F5): commands/codev_agent.rs ganha codev_agent_debug_reply (29→30): 433 + 1 = 434.
+# O depurador mede o programa (CPU, memória, disco, GPU, NPU): commands/debug_cmds.rs ganha debug_usage (36→37): 434 + 1 = 435.
+# Os testes ao entrar em Testing: board.rs ganha project_test_issue (26→27): 435 + 1 = 436.
+# ADR-0018 G7 (as capturas dos testes de ponta a ponta): commands/tests.rs ganha test_artifact (8→9): 436 + 1 = 437.
+# ADR-0018 G7 (o vigia de ficheiros do «Watch»): commands/tests.rs ganha test_watch (9→10): 437 + 1 = 438.
+# ADR-0018 G4 (git bisect assistido): commands/git_bisect.rs (novo) com git_bisect_plan/start/step/stop: 436 + 4 = 440.
+# ADR-0018 G2 (quem usa cada função): commands/codeintel.rs ganha file_usages (10→11): 436 + 1 = 437.
+# ADR-0014 P5 (o Project em .dxtutor/board.json): board_file.rs (novo) com project_export, project_import_preview e project_import: 436 + 3 = 439.
+# ADR-0018 G5a: board.rs ganha project_sprint e project_team (27→29): 436 + 2 = 438.
+# ADR-0018 G9b (bytecode da JVM por linha): commands/hood.rs ganha hood_java_bytecode (4→5): 450 + 1 = 451.
+# ADR-0018 G9a (tokens e árvore sintáctica por linha): commands/hood.rs ganha hood_syntax (3→4): 436 + 1 = 437.
+# ADR-0020 L4 (mudar uma variável na paragem): commands/debug_cmds.rs ganha debug_set_variable (37→38): 435 + 1 = 436.
+# ADR-0014 P4b1 (o painel Tasks lê o Project sem o criar): board.rs ganha project_peek (29→30): 450 + 1 = 451.
+# ADR-0014 P4b3 (as issues do quadro antigo passam para o Project): board.rs ganha board_move_to_project (30→31): 451 + 1 = 452.
+# ADR-0014 P4b4 (o quadro antigo já não se lê nem se escreve pela página): board.rs perde board_load e board_save (31→29): 452 − 2 = 450.
+# As actualizações do próprio IDE (tauri-plugin-updater): commands/update.rs (novo) com app_update_check e
+# app_update_install: 451 + 2 = 453.
+declare -A EXPECT_PER_FILE=( [commands/update.rs]=2 [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=11 [commands/tests.rs]=10 [commands/git.rs]=53 [commands/codev.rs]=5 [commands/codev_agent.rs]=30 [commands/codev_worktree.rs]=9 [commands/agents.rs]=20 [commands/codev_review.rs]=7 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=38 [commands/hood.rs]=5 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=6 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/deploy_green.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=29 [commands/git_bisect.rs]=4 [board_file.rs]=3 )
 
 echo "== A1 · comandos registados em generate_handler! =="
 # Extrai o bloco generate_handler!, remove comentários //, apanha os identificadores
@@ -237,7 +259,7 @@ fi
 
 echo "== A2 · #[tauri::command] por ficheiro =="
 sum=0
-for f in lib.rs commands/review.rs commands/codeintel.rs commands/tests.rs commands/git.rs commands/codev.rs commands/codev_agent.rs commands/codev_worktree.rs commands/agents.rs commands/codev_review.rs commands/codev_autonomy.rs commands/dictation.rs commands/search.rs commands/agent.rs commands/assistant.rs commands/debug_cmds.rs commands/hood.rs commands/ops.rs commands/codebase.rs commands/devcontainer.rs commands/sandbox.rs commands/scaffold.rs commands/pair.rs commands/plugins.rs commands/study.rs commands/missions.rs bridge.rs fsops.rs lsp.rs pty.rs commands/panel.rs commands/protect.rs commands/iac.rs commands/vault.rs commands/deploy.rs commands/runbook.rs commands/platform.rs commands/metrics.rs commands/lsp_install.rs commands/llm_policy.rs commands/notify.rs commands/preview.rs commands/git_ai.rs commands/schedules.rs commands/worktree_resources.rs board.rs; do
+for f in lib.rs commands/update.rs commands/review.rs commands/codeintel.rs commands/tests.rs commands/git.rs commands/codev.rs commands/codev_agent.rs commands/codev_worktree.rs commands/agents.rs commands/codev_review.rs commands/codev_autonomy.rs commands/dictation.rs commands/search.rs commands/agent.rs commands/assistant.rs commands/debug_cmds.rs commands/hood.rs commands/ops.rs commands/codebase.rs commands/devcontainer.rs commands/sandbox.rs commands/scaffold.rs commands/pair.rs commands/plugins.rs commands/study.rs commands/missions.rs bridge.rs fsops.rs lsp.rs pty.rs commands/panel.rs commands/protect.rs commands/iac.rs commands/vault.rs commands/deploy.rs commands/deploy_green.rs commands/runbook.rs commands/platform.rs commands/metrics.rs commands/lsp_install.rs commands/llm_policy.rs commands/notify.rs commands/preview.rs commands/git_ai.rs commands/schedules.rs commands/worktree_resources.rs board.rs commands/git_bisect.rs board_file.rs; do
   # `grep -c` imprime 0 E sai com status 1 quando não há matches (ex. lib.rs após o 13º
   # grupo sair), por isso NÃO encadeamos `|| echo 0` (duplicaria para "0\n0" e partia a
   # aritmética); normalizamos o vazio para 0 à parte.
@@ -333,7 +355,7 @@ fi
 # O resíduo strangler `features/<f>.ts` (publica os shims window.*) está FORA
 # desta subárvore e não é governado por A7/A8 — é transitório (ADR, passo 6).
 # A7/A8 cobrem CADA feature nesta lista (codev + ext; a próxima acrescenta-se aqui).
-FEATURES="codev ext codereview scm debug board visualizer infra learn panel arch testing lsp project hood ops codebase comments welcome protect vault deploy newproject integration titlebar layout runner editing explorer-menu agents sessions preview quota worktrees inbox schedules jump"
+FEATURES="codev ext codereview scm debug board visualizer infra learn panel arch testing lsp project hood ops codebase comments welcome protect vault deploy newproject integration titlebar layout runner editing explorer-menu agents sessions preview quota update worktrees inbox schedules jump"
 FEAT_ROOT=ui-app/src/features
 
 echo "== A7 · domínio não importa application/ui/infrastructure =="
@@ -394,19 +416,7 @@ echo "== A9 · só os ficheiros da lista publicam no window (fecho da U7) =="
 # import, pelo store ou pelo registo `app/services.ts`. A lista só encolhe — quando um ficheiro deixa de publicar,
 # sai daqui (o A9 avisa).
 A9_ALLOW="
-  app/boot-steps.ts app/commands.ts app/globals.ts app/store/agent.ts app/store/config.ts
-  app/store/registry.ts app/store/storage.ts boot.ts features/board.ts
-  features/board/infrastructure/legacy-bridge.ts features/codereview.ts
-  features/codereview/infrastructure/legacy-bridge.ts features/codev.ts
-  features/codev/infrastructure/legacy-bridge.ts features/debug/infrastructure/legacy-bridge.ts
-  features/editor.ts
-  features/i18n.ts features/infra.ts
-  features/palette.ts features/panel/index.ts features/scm.ts
-  features/scm/infrastructure/legacy-bridge.ts features/shell.ts features/studio.ts
-  features/tabs.ts features/terminal.ts
-  features/testing/infrastructure/legacy-bridge.ts features/visualizer.ts
-  features/visualizer/infrastructure/legacy-bridge.ts features/workspace.ts pair.ts
-  platform/desktop/context.ts platform/desktop/selftest.ts
+  platform/desktop/context.ts
 "
 # publica = `Object.assign(window, …)`, `window.X = …`, uma superfície `publish({ … })` (as pontes das features fazem
 # `Object.assign(window, surface)`) ou uma escrita por uma fachada do window (`const G = window as …; G.X = …`) —
@@ -453,7 +463,7 @@ codev_agent_send codev_agent_approve codev_agent_review codev_agent_override cod
 codev_agent_cancel codev_agent_set_plan codev_agent_live
 assistant_chat_stream assistant_cancel
 dictation_status dictation_start dictation_cancel
-board_save breakpoints_save debug_stop kill_shell agent_task_cancel agent_task_status
+breakpoints_save debug_stop kill_shell agent_task_cancel agent_task_status
 app_info expand_path codev_policy study_policy llm_plan selftest_report
 "
 a10bad=""; a10stale=""

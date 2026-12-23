@@ -4,7 +4,7 @@ import { CODEV_ENGINE_MESSAGES } from "../src/features/codev/application/message
 import { translator } from "../src/app/i18n";
 import { explainPrompt, hunkContext, selectionContext } from "../src/features/codev/domain/ask";
 import { buildPrompt } from "../src/features/codev/domain/composer";
-import { bootApp } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* codev.ask (A2.4): the one way features ask Co-Dev — intent + context + scope. Explain is
    answered in the chat straight away; the rest lands in the composer as removable chips. */
@@ -113,8 +113,8 @@ describe("codev.ask in the app", () => {
   afterEach(() => vi.useRealTimers());
 
   it("Ctrl+I puts the editor's selection in the composer as a removable chip", () => {
-    const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
-    w.openPath(key);
+    const key = Object.keys(store().workspaceStore.files).find((k: string) => k.endsWith("/lib.rs"))!;
+    tabs().openPath(key);
     const ta = document.getElementById("ed-ta") as HTMLTextAreaElement;
     const end = ta.value.indexOf("\n");
     ta.setSelectionRange(0, end);

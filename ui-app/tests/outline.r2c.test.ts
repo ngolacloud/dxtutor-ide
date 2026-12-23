@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* Outline (ADR-0006, R2c): no browser, a extracção local; no desktop com pasta, o backend
  * `file_outline` (IPC falso aqui), com cache por conteúdo e debounce. */
@@ -15,7 +15,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   w = await bootApp();
   calls = [];
-  LX = w.ROOT + "crates/lexer/src/lib.rs";
+  LX = store().workspaceStore.root + "crates/lexer/src/lib.rs";
   (await import("../src/features/explorer")).buildExplorer(); // a da cadeia do bootApp (U7p12); o arranque (que monta o Explorer com o #outline) não corre no harness
 });
 
@@ -28,14 +28,15 @@ afterEach(() => {
 
 describe("browser (sem pasta)", () => {
   it("a extracção local dá os símbolos do ficheiro aberto e não chama o backend", () => {
-    w.openPath(LX);
+    tabs().openPath(LX);
     expect(names()).toEqual(expect.arrayContaining(["tokenize", "Token"]));
     expect(calls).toEqual([]);
   });
 
-  it("clicar num símbolo vai para a linha (sem onclick inline)", () => {
-    const go = vi.spyOn(w, "gotoLine").mockImplementation(() => {});
-    w.openPath(LX);
+  it("clicar num símbolo vai para a linha (sem onclick inline)", async () => {
+    const { services } = await import("../src/app/services");
+    const go = vi.spyOn(services.editor!, "gotoLine").mockImplementation(() => {});
+    tabs().openPath(LX);
     const hit = outline().querySelector<HTMLElement>(".s-hit")!;
     expect(hit.getAttribute("onclick")).toBe(null);
     hit.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
@@ -62,24 +63,24 @@ describe("desktop com pasta: file_outline", () => {
   });
 
   it("mostra os símbolos do backend com a língua, a pasta e o caminho absoluto", async () => {
-    w.openPath(LX);
+    tabs().openPath(LX);
     expect(outline().textContent).toMatch(/Reading the symbols/);
     await vi.advanceTimersByTimeAsync(450);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ lang: "rust", root: "/proj", file: "/proj/crates/lexer/src/lib.rs" });
-    expect(calls[0].code).toBe(w.FS[LX].content);
+    expect(calls[0].code).toBe(store().workspaceStore.files[LX].content);
     expect(names()).toEqual(["Lexer", "tokenize", "peek"]);
     const kinds = [...outline().querySelectorAll(".s-hit span:first-child")].map((s) => s.textContent);
     expect(kinds).toEqual(["struct", "fn", "method"]);
   });
 
   it("redesenhar com o mesmo conteúdo usa a cache; mudar o texto pede de novo", async () => {
-    w.openPath(LX);
+    tabs().openPath(LX);
     await vi.advanceTimersByTimeAsync(450);
     (await import("../src/features/explorer")).drawOutline(); (await import("../src/features/explorer")).drawOutline();
     await vi.advanceTimersByTimeAsync(450);
     expect(calls).toHaveLength(1);
-    w.FS[LX].content += "\nfn mais() {}\n";
+    store().workspaceStore.files[LX].content += "\nfn mais() {}\n";
     (await import("../src/features/explorer")).drawOutline();
     expect(names()).toEqual(["Lexer", "tokenize", "peek"]); // o último resultado fica à vista
     await vi.advanceTimersByTimeAsync(450);
@@ -87,15 +88,15 @@ describe("desktop com pasta: file_outline", () => {
   });
 
   it("Markdown/SQL não vão ao backend (fica a extracção local)", async () => {
-    const md = Object.keys(w.FS).find((k: string) => k.endsWith(".md"))!;
-    w.openPath(md);
+    const md = Object.keys(store().workspaceStore.files).find((k: string) => k.endsWith(".md"))!;
+    tabs().openPath(md);
     await vi.advanceTimersByTimeAsync(450);
     expect(calls).toEqual([]);
   });
 
   it("com o backend em erro, cai na extracção local", async () => {
     w.__TAURI__.core.invoke = async () => { throw new Error("file_outline task failed"); };
-    w.openPath(LX);
+    tabs().openPath(LX);
     await vi.advanceTimersByTimeAsync(450);
     expect(names()).toEqual(expect.arrayContaining(["tokenize"]));
   });

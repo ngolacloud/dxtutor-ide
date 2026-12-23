@@ -8,7 +8,7 @@ features em Clean Architecture (`ui-app/src/features/codev/`,
 
 ## Como se trabalha: `/adr` (ADR-0009, 2026-12-16)
 
-O trabalho que falta vive em ADRs (`docs/architecture/README.md`: a ordem 0009 → 0016 e a definição de «pronto» —
+O trabalho que falta está na fila `docs/architecture/PENDENTES.md` e nos ADRs (`docs/architecture/README.md`: a definição de «pronto» —
 testes automáticos, passo do auto-teste na app real fora do ecrã, e2e quando há UI, checklist ao vivo do dono quando
 precisa de conta/crédito/hardware). A skill `/adr [n]` (`.claude/skills/adr/SKILL.md`) leva um ADR até lá, uma fatia
 por PR para a `develop`, numa worktree própria, sem trailers de IA e sem merge. Os ADR-0001…0008 são histórico.
@@ -42,7 +42,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 418 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 453 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -137,7 +137,7 @@ e auditoria).
 | [Explain · Code review · Under the hood](docs/areas/codereview.md) | `features/codereview/`, o painel `#cr-side` |
 | [Source Control, git real e IA nas acções git](docs/areas/scm.md) | `features/scm/`, `tutor_eval::gitwork`, mensagens de commit e pull requests |
 | [Run and Debug, o depurador real e o rr](docs/areas/debug.md) | `features/debug/`, `dapc`, `dbgtools`, `rr` |
-| [Quadro Tasks: backlog, sprints e kanban](docs/areas/board.md) | `features/board/` (o quadro antigo, não o Project) |
+| [Quadro Tasks: backlog, sprints e kanban](docs/areas/board.md) | `features/board/` (o painel Tasks e o quadro do browser, não o Project) |
 | [Multi Co-Dev: plano paralelo, sessões, worktrees, porta de integração e autonomia](docs/areas/multi-codev.md) | várias sessões Co-Dev, worktrees por issue, revisor, porta de integração, autonomia e PRs |
 | [Project: /backlog, /project, métodos e métricas](docs/areas/project.md) | `tutor_board::project`, métodos (Scrum/XP/Kanban), relatórios e insights |
 | [Visualize execution](docs/areas/visualizer.md) | `features/visualizer/` |
@@ -155,7 +155,7 @@ e auditoria).
 | [Segurança do dxtutor, aprovação e auditoria, protecção de dados](docs/areas/security.md) | S1–S5, `app/approval.ts`, `audit_record`, `tutor_protect` |
 | [Ops e Platform: IaC, Vault, deploy guiado, runbooks, incidentes, métricas e logs](docs/areas/ops.md) | `tutor_eval::iac`, `tutor_platform`, `features/ops`/`vault`/`deploy` |
 | [Novo projecto (templates do Delonix)](docs/areas/newproject.md) | `crates/tutor-scaffold`, `features/newproject/` |
-| [O harness do Co-Dev: gateway, sandbox, workspace, web, compactação, imagens, hooks, MCP, plugins, `ide`, sem janela e medição](docs/areas/harness.md) | `tutor_agent` (sandbox, MCP, hooks, plugins), `llm_policy`, `headless`, `ide_tool`, `evals/` |
+| [O harness do Co-Dev: gateway, sandbox, workspace, web, browser, compactação, imagens, hooks, MCP, plugins, `ide`, sem janela e medição](docs/areas/harness.md) | `tutor_agent` (sandbox, browser, MCP, hooks, plugins), `llm_policy`, `headless`, `ide_tool`, `evals/` |
 | [Boas-vindas e walkthroughs](docs/areas/welcome.md) | `features/welcome/` |
 
 ## Notas para a documentação oficial (`docs/notes/NOTAS.md`)
@@ -195,6 +195,11 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
 - **SQLite** (`tutor_board::project::tune`): WAL, `synchronous=NORMAL` (um commit não faz `fsync`; um crash pode perder os
   últimos commits, nunca corromper a base), `busy_timeout` de 5 s; cada comando abre a sua ligação (barato), as
   migrações correm uma vez por processo e, depois, cada abertura só recusa uma base mais nova (`schema::refuse_newer`).
+  Vários comandos abrem a base ao mesmo tempo no arranque: a passagem a WAL repete-se enquanto estiver ocupada (o SQLite
+  recusa-a logo, sem o `busy_timeout`), cada migração relê a versão já com o lock de escrita, e uma transacção que lê antes
+  de escrever abre-se `Immediate` (senão dá `database is locked` em 1 ms) — `crates/tutor-board/tests/first_open.rs`.
+  Quem ABRE espera até 60 s (`OPEN_WAIT`): num disco saturado o SQLite faz `fsync` com a base trancada ao passar a WAL e ao
+  fechar a última ligação (`tests/first_open_slow_disk.rs`, ADR-0012 B8).
 - **Ambiente da shell de login** (`shellenv::get`, `bash -ilc env`: 0,4 s, segundos com carga) aquecido numa thread no
   `setup`.
 - **Keychain**: o `keys_status` lê-o fora da thread da UI; a configuração antiga só é lida para os fornecedores que lá têm
@@ -247,6 +252,8 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
 - `docs/architecture/ADR-0006-ide-real.md` — o fim dos dados de demonstração e cada feature no backend real (R0–R6).
 - `docs/architecture/ADR-0007-studio-arquitectura-sistema.md` — o Studio de arquitectura de sistema (painéis, grupos, setas, Mermaid, o agente propõe).
 - `docs/architecture/ADR-0008-cursos-no-devcontainer.md` — a avaliação dos cursos no devcontainer do curso (`dxtutor-grade`), nada embutido na IDE.
+- `docs/architecture/PENDENTES.md` — a fila única do que falta: o que se começa já, o que espera pelo dono, o que está travado.
+- `docs/architecture/ADR-0017`…`ADR-0019` — o Co-Dev abre o projecto; as lacunas da UI; os cursos em lições.
 - `docs/architecture/README.md` — o índice dos ADRs, a ordem e a definição de «pronto».
 - `docs/architecture/ADR-0009-harness-do-projecto.md` — `/adr`, a verificação por caminhos, as lições, os hooks.
 - `docs/architecture/ADR-0010-ia-pela-conta-da-pessoa.md` — o ACP como motor do Co-Dev com a conta da pessoa.

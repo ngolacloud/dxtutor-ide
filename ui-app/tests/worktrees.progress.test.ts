@@ -1,7 +1,7 @@
 // Worktrees em fundo (fase 5b): o evento de cada passo, as criações (em curso, falhada à espera da pessoa, acabada), a
 // lista do setup para a aprovação, os pontos de partida, o cartão e a cadeia real (o registo em `services`, as acções
 // com dono, «Tentar outra vez»/«Cancelar» pelo despachante partilhado, o escolhedor pela paleta e o `git_refs`).
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { applyProgress, creationId, parseProgress, setupFailures, started, summary } from "../src/features/worktrees/domain/progress";
 import { baseRefs, fromOf } from "../src/features/worktrees/domain/bases";
 import { planList } from "../src/features/worktrees/domain/plan-list";
@@ -115,7 +115,7 @@ test("the card: each step with its state, the error, and the person's choices on
   expect(document.querySelector("[data-action]")).toBeNull();
 });
 
-let W: (Window & { __TAURI__?: unknown; DXR?: unknown; palette?: unknown }) | null = null;
+let W: (Window & { __TAURI__?: unknown; DXR?: unknown }) | null = null;
 afterEach(() => {
   if (W) {
     delete W.__TAURI__;
@@ -125,7 +125,7 @@ afterEach(() => {
 });
 
 test("in the app chain: services.worktrees, the card through the shared dispatcher, and the starting point from the palette", async () => {
-  W = (await bootApp()) as unknown as Window & { __TAURI__?: unknown; DXR?: unknown; palette?: unknown };
+  W = (await bootApp()) as unknown as Window & { __TAURI__?: unknown; DXR?: unknown };
   const M = await import("../src/features/worktrees/index");
   const { services } = await import("../src/app/services");
   const { hasAction } = await import("../src/app/actions");
@@ -150,13 +150,13 @@ test("in the app chain: services.worktrees, the card through the shared dispatch
   // the starting point: git_refs, then the palette (one ref only: the current branch, nothing asked)
   let refs: Record<string, unknown> = { head: "main", branches: [{ name: "main" }, { name: "feature/base" }] };
   W.__TAURI__ = { core: { invoke: async (cmd: string) => (cmd === "git_refs" ? refs : null) } };
-  const shown: string[] = [];
-  W.palette = (_pre: string, cfg: { items: { l: string; run: () => void }[] }) => {
-    shown.push(...cfg.items.map((i) => i.l));
-    cfg.items[1].run();
-  };
-  expect(await s.chooseFrom("/p")).toEqual({ from: "feature/base" });
-  expect(shown).toEqual(["From main (the current branch)", "From feature/base"]);
+  /* U7p19: a paleta é a real (saiu do window): lê-se a lista que ela desenhou e corre-se o item escolhido */
+  const Pal = await import("../src/features/palette");
+  const chosen = s.chooseFrom("/p");
+  await vi.waitFor(() => expect(Pal.PITEMS.length).toBe(2));
+  expect(Pal.PITEMS.map((i) => i.l)).toEqual(["From main (the current branch)", "From feature/base"]);
+  Pal.palRun(1);
+  expect(await chosen).toEqual({ from: "feature/base" });
   refs = { head: "main", branches: [{ name: "main" }] };
   expect(await s.chooseFrom("/p")).toEqual({ from: null });
 });

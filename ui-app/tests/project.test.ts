@@ -63,8 +63,8 @@ describe("the snapshot and the board selectors", () => {
     expect(wipOf(p, p.issues, "progress")).toEqual({ count: 2, limit: 1, over: true });
     expect(wipOf(p, p.issues, "accept")).toEqual({ count: 0, limit: null, over: false });
     expect(summary(p, NOW)).toEqual({ title: "Sprint 1", goal: "The lexer compiles", daysLeft: 7, points: 5, donePoints: 0 });
-    expect(summary(parseProject(raw({ method: "kanban" }))!, NOW).title).toBe("Continuous flow");
-    expect(doneProgress(p.issues[0], p)).toEqual({ done: 2, total: 3 });
+    expect(summary(parseProject(raw({ method: "kanban" }))!, NOW).title).toBeNull();
+    expect(doneProgress(p.issues[0], p)).toEqual({ criteria: { done: 1, total: 1 }, dod: { done: 1, total: 2 } });
   });
 
   it("names branches and finds keys; each method has its views", () => {
@@ -99,7 +99,7 @@ function deps(over: Partial<ProjectDeps> = {}) {
     workspace: { root: () => "/proj", me: () => "Ana" },
     git: { available: () => true, branch: vi.fn(async () => undefined), log: vi.fn(async () => [{ hash: "abc", subject: "PRJ-1 x", at: NOW }]) },
     codev: { available: () => true, work: vi.fn() },
-    dialog: { prompt: vi.fn(() => "production is down"), confirm: () => true },
+    dialog: { prompt: vi.fn(async () => "production is down"), confirm: async () => true },
     notify: { toast: (m) => toasts.push(m) },
     now: () => NOW,
     ...over,
@@ -128,8 +128,44 @@ describe("the Project use case", () => {
     ]);
   });
 
+  it("entering Testing runs the tests, says so on the card's state, and takes the verdict", async () => {
+    const back = { ...raw(), issues: raw().issues.map((i) => (i.key === "PRJ-1" ? { ...i, state: "progress" } : i)) };
+    for (const [outcome, said] of [["passed", /passaram/], ["failed", /falharam.*3 != 4/], ["no_tests", /não ter testes/], ["not_run", /não correram/]] as const) {
+      const { d, toasts } = deps();
+      const order: string[] = [];
+      let end: (v: unknown) => void = () => undefined;
+      const testIssue = vi.fn(() => { order.push("test"); return new Promise((ok) => (end = ok)); });
+      d.gateway.testIssue = testIssue;
+      d.workspace.save = async () => void order.push("save");
+      const s = makeProjectService(d);
+      await s.open();
+      expect(await s.move("PRJ-1", "accept")).toBe(true);
+      await vi.waitFor(() => expect(testIssue).toHaveBeenCalledWith("/proj", "PRJ-1"));
+      expect(order).toEqual(["save", "test"]);
+      expect(s.state().testing).toEqual(["PRJ-1"]);
+      end({ outcome, summary: "soma: 3 != 4", commands: ["npm test"], project: back });
+      await vi.waitFor(() => expect(s.state().testing).toEqual([]));
+      expect(s.state().project?.issues.find((i) => i.key === "PRJ-1")?.state).toBe("progress");
+      expect(toasts.at(-1)).toMatch(said);
+    }
+  });
+
+  it("only a move that enters Testing runs the tests; a run that cannot start is said", async () => {
+    const { d, toasts } = deps();
+    const testIssue = vi.fn(async () => { throw { code: "tests", message: "sem store", overridable: false }; });
+    d.gateway.testIssue = testIssue;
+    const s = makeProjectService(d);
+    await s.open();
+    await s.move("PRJ-1", "review");
+    expect(await s.move("PRJ-1", "done")).toBe(false);
+    expect(testIssue).not.toHaveBeenCalled();
+    await s.move("PRJ-1", "accept");
+    await vi.waitFor(() => expect(toasts.at(-1)).toMatch(/sem store/));
+    expect(s.state().testing).toEqual([]);
+  });
+
   it("no reason, no move; errors that cannot be overridden become a toast", async () => {
-    const { d, calls, toasts } = deps({ dialog: { prompt: () => null, confirm: () => true } });
+    const { d, calls, toasts } = deps({ dialog: { prompt: async () => null, confirm: async () => true } });
     const s = makeProjectService(d);
     await s.open();
     expect(await s.move("PRJ-3", "progress")).toBe(false);
@@ -192,6 +228,26 @@ describe("the Project use case", () => {
   });
 });
 
+describe("ADR-0014 P4a: the issue's Studio component", () => {
+  it("comes from the store (a snapshot without it has none), is searched and is edited in the panel", async () => {
+    const r = raw();
+    (r.issues[0] as Record<string, unknown>).component = "lexer-core";
+    const p = parseProject(r)!;
+    expect(p.issues.map((i) => i.component)).toEqual(["lexer-core", "", ""]);
+    expect(boardIssues(p, { q: "Lexer-Core", quick: [], me: "" }).map((i) => i.key)).toEqual(["PRJ-1"]);
+    const { d } = deps();
+    d.gateway.load = async () => r;
+    const s = makeProjectService(d);
+    await s.open();
+    s.select("PRJ-1");
+    await vi.waitFor(() => expect(s.state().detail).not.toBeNull());
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    const input = host.querySelector<HTMLInputElement>('.pj-issue [data-action="pj-field"][data-on="component"]')!;
+    expect(input.value).toBe("lexer-core");
+  });
+});
+
 describe("the Project markup", () => {
   it("draws the method's columns, WIP over the limit, cards and the inbox count", async () => {
     const { d } = deps();
@@ -208,6 +264,56 @@ describe("the Project markup", () => {
     expect(host.querySelector(".pj-h1")?.textContent).toContain("Sprint 1");
   });
 
+  it("the backlog shows the waiting proposals in the inbox box, with Accept and Dismiss", async () => {
+    const { d } = deps();
+    const s = makeProjectService(d);
+    await s.open();
+    s.setView("backlog");
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    const inbox = host.querySelector(".pj-inbox")!; // the e2e finds the box by this name
+    expect(inbox.textContent).toContain("API gateway");
+    expect(inbox.querySelectorAll('[data-action="pj-accept"][data-on="4"], [data-action="pj-dismiss"][data-on="4"]')).toHaveLength(2);
+  });
+
+  it("the bar groups its controls, says which is on, and a card only marks what is not the norm", async () => {
+    const { d } = deps();
+    const s = makeProjectService(d);
+    await s.open();
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    expect([...host.querySelectorAll(".pj-seg .pj-chip")].map((e) => e.textContent)).toEqual(["Epic", "Assignee", "None"]);
+    expect(host.querySelectorAll('.pj-seg [aria-pressed="true"]')).toHaveLength(1);
+    expect(host.querySelector(".pj-pri.p-medium")).toBeNull();
+    expect([...host.querySelectorAll(".pj-age")].some((e) => e.textContent === "0d")).toBe(false);
+  });
+
+  it("the backlog only says «ready» where it still decides something: an issue in To Do", async () => {
+    const { d } = deps();
+    const r = raw() as { issues: Array<{ ready: boolean }> };
+    r.issues[2].ready = true;
+    d.gateway.load = async () => r;
+    const s = makeProjectService(d);
+    await s.open();
+    s.setView("backlog");
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    const flagged = [...host.querySelectorAll(".pj-row")].filter((e) => e.querySelector(".pj-flag.ok")).map((e) => e.querySelector(".pj-key")!.textContent);
+    expect(flagged).toEqual(["PRJ-3"]);
+  });
+
+  it("a project without issues shows the next step, not filters with nothing to filter", async () => {
+    const { d } = deps();
+    d.gateway.load = async () => ({ ...(raw() as object), issues: [] });
+    const s = makeProjectService(d);
+    await s.open();
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    expect(host.querySelector(".pj-tools")).toBeNull();
+    expect(host.querySelector('.pj-empty [data-action="pj-new"]')).not.toBeNull();
+    expect(host.querySelector(".pj-head-l .pj-dim")?.textContent ?? "").not.toContain("0 of 0");
+  });
+
   it("the issue panel shows criteria, DoD, development and activity", async () => {
     const { d } = deps();
     const s = makeProjectService(d);
@@ -217,7 +323,7 @@ describe("the Project markup", () => {
     const host = document.createElement("div");
     host.innerHTML = renderProject(s.state(), NOW);
     const panel = host.querySelector(".pj-issue")!;
-    expect(panel.querySelector(".pj-issue-title")?.getAttribute("value")).toBe("Tokenize numbers");
+    expect(panel.querySelector(".pj-issue-title")?.textContent).toBe("Tokenize numbers");
     expect(panel.textContent).toContain("123 is one token");
     expect(panel.textContent).toContain("git checkout -b feature/prj-1-tokenize-numbers");
     expect(panel.textContent).toContain("abc1234");
@@ -375,7 +481,7 @@ describe("the Project markup", () => {
     // the panel: what is missing, the button off, and the prompt as it is sent
     await s.select("PRJ-3");
     let html = renderProject(s.state(), NOW);
-    expect(html).toContain("Missing for Ready");
+    expect(html).toContain("Still missing");
     expect(html).toMatch(/data-action="pj-work" disabled/);
     await s.select("PRJ-1");
     await s.viewPrompt("PRJ-1");
@@ -392,7 +498,7 @@ describe("the Project markup", () => {
     let answer = false;
     const issuePrompt = vi.fn(async () => builtin);
     let message: string | null = null;
-    const { d, toasts } = deps({ gateway: { ...deps().d.gateway, issuePrompt }, templates: files, dialog: { prompt: (_m, initial) => message ?? initial ?? null, confirm: () => answer } });
+    const { d, toasts } = deps({ gateway: { ...deps().d.gateway, issuePrompt }, templates: files, dialog: { prompt: async (_m, initial) => message ?? initial ?? null, confirm: async () => answer } });
     const s = makeProjectService(d);
     await s.open();
     await s.select("PRJ-1");
@@ -408,12 +514,12 @@ describe("the Project markup", () => {
     await s.editTemplate();
     expect(files.write).toHaveBeenCalledWith("/proj", ".dxtutor/prompts/issue.pt.md", "# Papel\n{{id}} — {{titulo}}");
     expect(files.open).toHaveBeenCalledWith(".dxtutor/prompts/issue.pt.md");
-    expect(toasts.at(-1)).toContain("«View prompt» shows the new version");
+    expect(toasts.at(-1)).toContain("mostra a versão nova");
     // F4.4: now it is the project's template, with its own commit (only that file)
     expect(renderProject(s.state(), NOW)).toContain('data-action="pj-template-commit"');
     expect(await s.commitTemplate()).toBe("abc1234");
     expect(files.commit).toHaveBeenCalledWith("/proj", ".dxtutor/prompts/issue.pt.md", "docs(prompt): update the issue template (pt)");
-    expect(toasts.at(-1)).toBe(".dxtutor/prompts/issue.pt.md committed (abc1234)");
+    expect(toasts.at(-1)).toBe("Commit de .dxtutor/prompts/issue.pt.md feito (abc1234)");
     message = " "; // an empty message does not commit
     expect(await s.commitTemplate()).toBeNull();
     expect(files.commit).toHaveBeenCalledTimes(1);
@@ -448,7 +554,7 @@ describe("the Project markup", () => {
     const s = makeProjectService(d);
     await s.open();
     await s.select("PRJ-1");
-    expect(renderProject(s.state(), NOW)).toContain("spent $0.75 of $1.00");
+    expect(renderProject(s.state(), NOW)).toContain("$0.75 of $1.00");
     s.setView("planning");
     const html = renderProject(s.state(), NOW);
     expect(html).toContain("Co-Dev $5.20 of $5.00 budget");

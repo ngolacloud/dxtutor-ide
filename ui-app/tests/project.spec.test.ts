@@ -113,7 +113,7 @@ function deps(spec: unknown = SPEC) {
     workspace: { root: () => "/shop", me: () => "Ana" },
     git: { available: () => true, branch: vi.fn(async () => undefined), log: vi.fn(async () => []) },
     codev: { available: () => true, work: vi.fn() },
-    dialog: { prompt: () => null, confirm: () => true },
+    dialog: { prompt: async () => null, confirm: async () => true },
     notify: { toast: (m) => toasts.push(m) },
     now: () => NOW,
     openAt: vi.fn(),
@@ -233,7 +233,7 @@ describe("the markup", () => {
     s.select("SH-1");
     await flush();
     const html = renderProject(s.state(), NOW);
-    expect(html).toContain("Requirements</span>");
+    expect(html).toContain("Requirements</div>");
     expect(html).toMatch(/<span class="pj-req linked" title="Title of RF-1">RF-1<button class="pj-icon" title="Unlink" data-action="pj-req-del" data-on="RF-1">/);
     expect(html).toContain('<span class="pj-req" title="Title of RN-1 · named in the issue&#39;s text">RN-1</span>');
     expect(html).toMatch(/<span class="pj-req bad" title="named in the issue&#39;s text · not in the specification">RF-9<\/span>/);

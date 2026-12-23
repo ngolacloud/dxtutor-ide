@@ -1,7 +1,10 @@
 # Decisões de arquitectura (ADR) do dxtutor-ide
 
 Este ficheiro é o índice dos ADR e a regra de quando um está **pronto**. Trabalha-se um ADR com a skill
-`/adr <número>` (ou `/adr` sem número: o próximo da ordem abaixo) — `.claude/skills/adr/SKILL.md`.
+`/adr <número>` (ou `/adr` sem número: a primeira linha da fila) — `.claude/skills/adr/SKILL.md`.
+
+**O que falta, por ordem, está em [PENDENTES.md](PENDENTES.md):** o que se pode começar já, o que espera pelo dono, o que só
+se prova ao vivo e o que está travado por terceiros.
 
 ## O que é «pronto» (decisão do dono, 2026-12-16)
 
@@ -39,10 +42,14 @@ fica escrita com o que falhou até ser corrigida.
 | [0013](ADR-0013-seguranca-residual.md) | A segurança que falta | **em curso** |
 | [0014](ADR-0014-project-backlog-colaboracao.md) | Project, backlog e colaboração | **em curso** |
 | [0015](ADR-0015-platform-sre.md) | Platform, DevOps e SRE | **em curso** |
-| [0016](ADR-0016-depurador-python-go.md) | O depurador para Python e Go | aceite, por começar |
-| [0017](ADR-0017-codev-abre-o-projecto.md) | O Co-Dev abre a pasta do projecto sozinho e a conversa continua | **em curso** (passou à frente: o Co-Dev parava sem pasta aberta, 2026-12-20) |
+| [0016](ADR-0016-depurador-python-go.md) | O depurador para Python e Go | **em curso** (D1–D3 feitas em 2026-12-23, com a L5 do 0020) |
+| [0017](ADR-0017-codev-abre-o-projecto.md) | O Co-Dev abre a pasta do projecto sozinho e a conversa continua | **pronto** (2026-12-21; passou à frente: o Co-Dev parava sem pasta aberta) |
+| [0018](ADR-0018-lacunas-da-ui.md) | As funcionalidades que o levantamento da UI deixou por fazer | proposto (2026-12-21) |
+| [0019](ADR-0019-cursos-em-licoes.md) | Os cursos que faltam em lições interactivas | proposto (2026-12-21) |
+| [0020](ADR-0020-codev-conduz-o-f5.md) | O Co-Dev conduz o depurador do F5 (a sessão que a pessoa vê) | **em curso** (L1–L5 feitas e provadas ao vivo em 2026-12-23; falta só um pormenor da L2) |
 
-**Ordem** (decisão do dono, 2026-12-16): 0009 → 0010 → 0011 → 0012 → 0013 → 0014 → 0015 → 0016. Uma fatia de outro
+**Ordem** (decisão do dono, 2026-12-16): 0009 → 0010 → 0011 → 0012 → 0013 → 0014 → 0015 → 0016; o 0018 e o 0019 vêm
+depois. A ordem fatia a fatia, com o que está travado posto de lado, é a do `PENDENTES.md`. Uma fatia de outro
 ADR pode passar à frente quando é um defeito que bloqueia o trabalho; diz-se no PR.
 
 ## Como se escreve um ADR novo

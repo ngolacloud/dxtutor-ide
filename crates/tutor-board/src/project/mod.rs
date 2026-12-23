@@ -30,8 +30,11 @@ pub mod evidence;
 pub mod incidents;
 pub mod insights;
 pub mod integration;
+pub mod legacy;
 pub mod methods;
+pub mod next;
 pub mod plan;
+pub mod portable;
 pub mod pricing;
 pub mod process;
 pub mod reports;
@@ -40,6 +43,7 @@ pub mod risks;
 pub mod runbooks;
 pub mod schema;
 pub mod spec;
+pub mod team;
 pub mod testhist;
 
 use std::collections::{BTreeMap, HashMap};
@@ -105,6 +109,8 @@ pub struct Issue {
     pub assignee: String,
     pub pair: String,
     pub epic: String,
+    /// The Studio component it implements (ADR-0014 P4a, migration 25); empty: none.
+    pub component: String,
     pub cos: String,
     pub blocked: Option<String>,
     pub rank: f64,
@@ -576,6 +582,9 @@ pub enum Op {
         pair: Option<String>,
         #[serde(default)]
         epic: Option<String>,
+        /// The Studio component it implements; empty: none.
+        #[serde(default)]
+        component: Option<String>,
         #[serde(default)]
         cos: Option<String>,
         #[serde(default, deserialize_with = "double")]
@@ -852,12 +861,11 @@ static MIGRATED: std::sync::OnceLock<
 /// WAL with `synchronous=NORMAL` (a commit writes the log without `fsync`; durable at the checkpoint — a crash
 /// can lose the last commits, never corrupt the base), and a 5 s `busy_timeout` (two writers wait their turn
 /// instead of failing with `SQLITE_BUSY`). `journal_mode=WAL` is kept in the file.
+///
+/// The connection comes out still waiting [`OPEN_WAIT`]: once the schema is there, the opener calls [`opened`].
 pub fn tune(conn: &Connection) -> Result<(), String> {
-    conn.busy_timeout(std::time::Duration::from_secs(5))
-        .map_err(|e| e.to_string())?;
-    let mode: String = conn
-        .query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+    conn.busy_timeout(OPEN_WAIT).map_err(|e| e.to_string())?;
+    let mode = switch_to_wal(conn).map_err(|e| e.to_string())?;
     if !mode.eq_ignore_ascii_case("wal") && !mode.eq_ignore_ascii_case("memory") {
         return Err(format!(
             "SQLite would not switch to WAL (journal_mode={mode})"
@@ -865,6 +873,38 @@ pub fn tune(conn: &Connection) -> Result<(), String> {
     }
     conn.pragma_update(None, "synchronous", "NORMAL")
         .map_err(|e| e.to_string())
+}
+
+/// How long a connection waits for another one's write.
+const BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// How long a connection waits while it OPENS the base. SQLite syncs to disk with the whole file held in two places
+/// (measured with a slow `fsync`, ADR-0012 B8): the switch of a new file to WAL (4 `fsync`s) and the close of the
+/// last connection (2). On a saturated disk each takes seconds, more than a write should ever wait; both only stop
+/// who is opening, never a connection already open.
+const OPEN_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The base is open and has its schema: from here on a write waits its turn for [`BUSY_WAIT`].
+pub(crate) fn opened(conn: &Connection) -> rusqlite::Result<()> {
+    conn.busy_timeout(BUSY_WAIT)
+}
+
+/// The switch of a NEW file to WAL is the one step SQLite refuses at once, without the `busy_timeout`, while
+/// another connection is on the file (the app's start: several commands open the base together). It is tried
+/// again for as long as an open waits; once the file is in WAL it needs no lock.
+fn switch_to_wal(conn: &Connection) -> rusqlite::Result<String> {
+    let until = std::time::Instant::now() + OPEN_WAIT;
+    loop {
+        match conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0)) {
+            Err(e)
+                if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy)
+                    && std::time::Instant::now() < until =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            r => return r,
+        }
+    }
 }
 
 impl ProjectStore {
@@ -886,6 +926,7 @@ impl ProjectStore {
             // migrated by this process already: only refuse a base another (newer) app migrated since
             schema::refuse_newer(&conn)?;
         }
+        opened(&conn).map_err(|e| e.to_string())?;
         Ok(Self { conn })
     }
 
@@ -1509,6 +1550,39 @@ impl ProjectStore {
         has.then(|| read_project(&self.conn, root)).transpose()
     }
 
+    /// ADR-0014 P5: the Project of `root` as the text of `.dxtutor/board.json` (`None`: the folder has none).
+    pub fn export_board(&self, root: &str) -> Result<Option<String>, ProjectError> {
+        portable::export(&self.conn, root)
+    }
+
+    /// What importing `text` into `root` would change. Nothing is written.
+    pub fn preview_board(
+        &self,
+        root: &str,
+        text: &str,
+    ) -> Result<portable::ImportPreview, ProjectError> {
+        portable::preview(&self.conn, root, &portable::parse(&self.conn, text)?)
+    }
+
+    /// Replaces the Project of `root` by the one in `text`, in one transaction. `keep` gets what was there, as the
+    /// same file, before it is lost: when it fails nothing changes.
+    pub fn import_board(
+        &mut self,
+        root: &str,
+        text: &str,
+        keep: &dyn Fn(&str) -> Result<(), String>,
+    ) -> Result<Project, ProjectError> {
+        let board = portable::parse(&self.conn, text)?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if let Some(before) = portable::import(&tx, root, &board)? {
+            keep(&before).map_err(|e| err("backup", e))?;
+        }
+        tx.commit()?;
+        read_project(&self.conn, root)
+    }
+
     /// The folders whose log has the row of a Co-Dev worktree made at `path` (`worktree.create`, done), the
     /// most recent first: the first is the Project whose issue it was made for.
     pub fn worktree_owners(&self, path: &str) -> Result<Vec<String>, ProjectError> {
@@ -1699,6 +1773,28 @@ impl ProjectStore {
         limit: usize,
     ) -> Result<testhist::TestHistory, ProjectError> {
         testhist::history(&self.conn, root, limit)
+    }
+
+    /// The running sprint of `root` in one line (the status bar). Never creates a Project.
+    pub fn sprint_now(
+        &self,
+        root: &str,
+        now: i64,
+    ) -> Result<Option<team::SprintNow>, ProjectError> {
+        Ok(self.read(root)?.and_then(|p| team::sprint_now(&p, now)))
+    }
+
+    /// What each person did since `since`, what they have now, and who pairs with whom ([`team`]). Never creates a
+    /// Project.
+    pub fn team(
+        &self,
+        root: &str,
+        since: i64,
+        now: i64,
+    ) -> Result<Option<team::Team>, ProjectError> {
+        self.read(root)?
+            .map(|p| team::compute(&self.conn, &p, since, now))
+            .transpose()
     }
 
     pub fn reports(&self, root: &str, now: i64) -> Result<reports::Reports, ProjectError> {
@@ -2234,6 +2330,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             assignee,
             pair,
             epic,
+            component,
             cos,
             blocked,
             ready,
@@ -2326,6 +2423,10 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             if let Some(e) = &epic {
                 set("epic", e)?;
                 changed.push("épico");
+            }
+            if let Some(v) = &component {
+                set("component", &v.trim())?;
+                changed.push("componente");
             }
             if let Some(v) = &cos {
                 one_of(v, &COS, "classe de serviço")?;
@@ -3474,7 +3575,7 @@ fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
     let mut st = c.prepare(
         "SELECT key, title, kind, priority, points, assignee, pair, epic, cos, blocked, rank, state, sprint, ready, description, branch, dod_done, created, updated,
                 story_as, story_want, story_so, scope, deps, ready_by, attempts, criteria_report, template_version, budget_usd,
-                functional_by, functional_at, functional_note, dor_done, requirements
+                functional_by, functional_at, functional_note, dor_done, requirements, component
          FROM issues WHERE root = ?1 ORDER BY rank, key",
     )?;
     let issues = st
@@ -3490,6 +3591,7 @@ fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
                 assignee: r.get(5)?,
                 pair: r.get(6)?,
                 epic: r.get(7)?,
+                component: r.get(34)?,
                 cos: r.get(8)?,
                 blocked: r.get(9)?,
                 rank: r.get(10)?,
@@ -3668,5 +3770,7 @@ pub fn day_of(ms: i64) -> i64 {
     ms.div_euclid(DAY_MS)
 }
 
+#[cfg(test)]
+mod portable_tests;
 #[cfg(test)]
 mod tests;

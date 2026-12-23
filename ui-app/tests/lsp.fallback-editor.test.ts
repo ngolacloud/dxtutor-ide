@@ -3,21 +3,22 @@
 // palavras (a mesma lista e teclas, marcada como palavras; nunca misturada com as do servidor), o Toggle Block
 // Comment (Ctrl+Shift+A) e o Ctrl+/ com o comentário de bloco, e o «Format Document» que diz o que fez.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs, store, toastSpy } from "./harness";
 import { bindCompletionHooks } from "../src/features/lsp/ui/completion-hooks";
 import { completionItems } from "../src/features/lsp/domain/completion";
 import { hlLine } from "../src/features/syntax";
 
 type W = Window & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- a janela do harness
 let w: W;
+let ED: NonNullable<typeof import("../src/app/services").services.editor>; // o editor da cadeia do bootApp (U7p14)
 let FB: typeof import("../src/features/lsp/fallback");
 
 const PY = "import os\n\n\ndef compute_total(values):\n    # soma\n    return sum(values)\n";
 
 function open(rel: string, content: string): HTMLTextAreaElement {
-  const key = w.ROOT + rel;
-  w.FS[key] = { content, orig: content };
-  w.openPath(key);
+  const key = store().workspaceStore.root + rel;
+  store().workspaceStore.files[key] = { content, orig: content };
+  tabs().openPath(key);
   return document.getElementById("ed-ta") as HTMLTextAreaElement;
 }
 const key = (ta: HTMLElement, k: string, o: KeyboardEventInit = {}): KeyboardEvent => {
@@ -29,6 +30,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 beforeEach(async () => {
   w = (await bootApp()) as unknown as W;
+  ED = (await import("../src/app/services")).services.editor!;
   FB = await import("../src/features/lsp/fallback");
 });
 afterEach(() => {
@@ -61,7 +63,7 @@ describe("realce sem extensão: a gramática que vem com o dxtutor", () => {
     open("src/calc.py", PY);
     await FB.fallbackHighlighter.idle();
     vi.spyOn((await import("../src/app/services")).services.ext!, "highlight").mockImplementation(((_ext: string, lines: string[]) => lines.map(() => '<span class="ty">vsx</span>')) as never);
-    w.paintEd(w.ROOT + "src/calc.py");
+    ED.paintEd(store().workspaceStore.root + "src/calc.py");
     expect(document.querySelector("#ed-hl > .l")!.innerHTML).toBe('<span class="ty">vsx</span>');
   });
 
@@ -74,15 +76,15 @@ describe("realce sem extensão: a gramática que vem com o dxtutor", () => {
 describe("comentários de bloco", () => {
   it("Ctrl+Shift+A no editor comenta a selecção com o comentário de bloco da linguagem — e não abre o assistente", () => {
     const ta = open("src/lib.rs", "let x = a + b;\n");
-    const pane = w.PANE;
+    const pane = store().layoutStore.pane;
     ta.focus();
     ta.setSelectionRange(8, 13);
     const e = key(ta, "A", { ctrlKey: true, shiftKey: true, code: "KeyA" });
     expect(e.defaultPrevented).toBe(true);
     expect(ta.value).toBe("let x = /* a + b */;\n");
-    expect(w.FS[w.ROOT + "src/lib.rs"].content).toBe("let x = /* a + b */;\n");
+    expect(store().workspaceStore.files[store().workspaceStore.root + "src/lib.rs"].content).toBe("let x = /* a + b */;\n");
     expect([ta.selectionStart, ta.selectionEnd]).toEqual([11, 16]);
-    expect(w.PANE).toBe(pane);
+    expect(store().layoutStore.pane).toBe(pane);
     // Shift+Alt+A (o do VS Code no Windows/macOS) descomenta
     key(ta, "A", { altKey: true, shiftKey: true, code: "KeyA" });
     expect(ta.value).toBe("let x = a + b;\n");
@@ -90,11 +92,11 @@ describe("comentários de bloco", () => {
 
   it("fora do editor, Ctrl+Shift+A continua a abrir o assistente", () => {
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "A", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
-    expect(w.PANE).toBe("codev");
+    expect(store().layoutStore.pane).toBe("codev");
   });
 
   it("numa linguagem sem comentário de bloco (Python), diz que não há e não mexe no texto", () => {
-    const toast = vi.spyOn(w, "toast").mockImplementation(() => {});
+    const toast = toastSpy();
     const ta = open("src/calc.py", PY);
     ta.setSelectionRange(0, 3);
     key(ta, "A", { ctrlKey: true, shiftKey: true, code: "KeyA" });
@@ -114,11 +116,11 @@ describe("comentários de bloco", () => {
 
 describe("«Format Document» sem servidor (Shift+Alt+F)", () => {
   it("só arruma o que é seguro, no estilo do ficheiro, e o aviso diz o que fez", () => {
-    const toast = vi.spyOn(w, "toast").mockImplementation(() => {});
+    const toast = toastSpy();
     const ta = open("src/util.py", "def f():\n    a = 1   \n    b = 2\n\tc = 3");
     ta.focus();
     key(ta, "F", { shiftKey: true, altKey: true, code: "KeyF" });
-    expect(w.FS[w.ROOT + "src/util.py"].content).toBe("def f():\n    a = 1\n    b = 2\n    c = 3\n");
+    expect(store().workspaceStore.files[store().workspaceStore.root + "src/util.py"].content).toBe("def f():\n    a = 1\n    b = 2\n    c = 3\n");
     // (o harness reavalia os atalhos globais a cada teste e o document guarda os listeners antigos: o formatador corre
     // mais de uma vez aqui; o primeiro formata, os outros dizem que já está)
     expect(toast).toHaveBeenNthCalledWith(1, 
@@ -143,7 +145,7 @@ describe("completion por palavras", () => {
     expect(rows).toEqual([["compute_total", "word"], ["continue", "keyword"]]);
     key(ta, "Enter");
     expect(ta.value.endsWith("\ncompute_total")).toBe(true);
-    expect(w.FS[w.ROOT + "src/calc.py"].content.endsWith("\ncompute_total")).toBe(true);
+    expect(store().workspaceStore.files[store().workspaceStore.root + "src/calc.py"].content.endsWith("\ncompute_total")).toBe(true);
     expect(document.getElementById("lsp-complete")).toBeNull();
   });
 });

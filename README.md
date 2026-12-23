@@ -44,7 +44,7 @@ As chaves ficam em `keys.json` na pasta de configuração da aplicação (só le
 | Gemini | `GEMINI_API_KEY` | endpoint compatível com OpenAI da Google |
 | Ollama | — (local, `http://localhost:11434`) | OpenAI Chat Completions |
 
-O modelo e o endpoint de cada provedor editam-se nas Definições (por omissão: `claude-opus-5-5`, `gpt-4.1`, `gemini-2.5-flash`, `qwen2.5-coder:14b`).
+O modelo e o endpoint de cada provedor editam-se nas Definições (por omissão: `claude-opus-5-5`, `gpt-4.1`, `gemini-2.5-flash`, `qwen3.5:9b`).
 
 ## O que é real e o que continua a ser protótipo
 
@@ -121,6 +121,29 @@ scripts/pairtest.sh    duas instâncias emparelhadas, com câmara e microfone fa
 .github/workflows/     builds para Linux, Windows e macOS (instaladores numa release em rascunho)
 ```
 
+## Releases: assinatura, notarização e actualizações
+
+Uma tag `v*` corre o `build.yml` nos três sistemas e cria a release **em rascunho**. Cada peça só entra quando os
+segredos dela existem (`scripts/release-config.mjs` diz no log o que entrou e o que faltou; `scripts/release-tauri.sh`
+passa ao Tauri só os segredos com valor):
+
+| Peça | Segredos (`Settings → Secrets → Actions`) | Variáveis (`… → Variables`) |
+|---|---|---|
+| **Actualizações** (minisign do Tauri, `latest.json`) | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | `TAURI_UPDATER_PUBKEY` |
+| **macOS**: Developer ID | `APPLE_CERTIFICATE` (o `.p12` em base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (`Developer ID Application: Nome (TEAMID)`) | — |
+| **macOS**: notarização (API do App Store Connect) | `APPLE_API_ISSUER`, `APPLE_API_KEY` (o id), `APPLE_API_KEY_P8` (o conteúdo do `AuthKey_<id>.p8`) | — |
+| **Windows**: Authenticode pelo Azure Artifact Signing | `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID` (uma app registada com o papel *Artifact Signing Certificate Profile Signer*) | `AZURE_SIGNING_ENDPOINT` (`https://<região>.codesigning.azure.net`), `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE` |
+| **Exigir tudo** numa tag (falta de uma peça falha o build) | — | `REQUIRE_SIGNING=true` |
+
+- **A chave das actualizações** gera-se uma vez, fora do repositório: `npx tauri signer generate -w ~/.tauri/dxtutor.key`.
+  O conteúdo do ficheiro vai para `TAURI_SIGNING_PRIVATE_KEY`, o do `.pub` para `TAURI_UPDATER_PUBKEY`. **Perder a chave
+  privada deixa as instalações existentes sem actualizações**: guarda-a num cofre.
+- **Publicar é a decisão:** a app pergunta pelo `latest.json` da última release **publicada**; um rascunho não chega a
+  ninguém. Cada download verifica-se pela assinatura e pela versão que ela assina (`requireSignedVersion`, sem
+  downgrades). No Linux só o AppImage se actualiza sozinho.
+- Depois de cada build assinada, o workflow prova-o: `codesign --verify`, `spctl --assess` e `stapler validate` no
+  macOS, `Get-AuthenticodeSignature` no Windows.
+
 ## Teste de fumo
 
 `sh scripts/selftest.sh` cria um repositório temporário, abre-o na aplicação e percorre os passos do auto-teste; no Linux corre sempre fora do ecrã (dentro do `xvfb-run`, sem `WAYLAND_DISPLAY`; `--on-screen` para usar o ecrã) e acaba com o veredicto lido do relatório JSON (0 passou, 1 falhou, 3 um passo pedido não correu). `--only passo,passo` corre só esses (`--list` mostra os nomes), `--report FICHEIRO` guarda o relatório, `--no-build` usa o binário que já existe.
@@ -191,7 +214,8 @@ A CSP só permite scripts da própria aplicação; o protótipo usa scripts e ha
   visível, compactação automática de conversas longas e fallback do servidor; a primeira
   resposta de outro provedor diz o que falta. Modelos do Ollama sem suporte a ferramentas
   (ex.: `gemma2:2b`) passam sozinhos ao modo de texto; para o agente completo usa um com
-  ferramentas (`qwen2.5-coder`, `llama3.1`, `qwen3`).
+  chamadas de ferramentas nativas (`qwen3.5:9b`, o de omissão, `qwen3`, `llama3.1`). O `qwen2.5-coder` diz que as
+  tem, mas escreve a chamada como texto JSON e o agente não age.
 - **Board → agente.** Num cartão do Board, «⚡ Agente» entrega a issue ao Co-Dev: investiga,
   propõe um plano para aprovares e implementa.
 - **Voltar ao harness antigo do Co-Dev.** Na consola da página:

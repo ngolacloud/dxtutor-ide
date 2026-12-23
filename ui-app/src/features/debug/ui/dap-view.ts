@@ -12,13 +12,18 @@ import type { Session } from "../domain/session";
 import type { DapKey } from "./dap-messages";
 import { consoleBlock, dataBpsBlock, icon, memoryBlock, stackBlock, timelineBlock, varActions, type TX } from "./dbgx-view";
 import type { ConsoleLine } from "../domain/console";
+import type { TU } from "./usage-text";
 
 export type T = (k: DapKey, p?: Record<string, string | number>) => string;
 
 export interface DapExtra { watches: Watch[]; output: string[]; stopOnPanic: boolean; expanded: Set<number> }
 
+/** Uma secção do pane (`<div class="scm-grp">` + corpo) que se abre e fecha pelo título. */
+export type Fold = (id: string, html: string) => string;
+const twist = (open: boolean): string => `<span class="dvt${open ? " open" : ""}">${icon("chev", 10)}</span>`;
+
 /** r23 F2: what the stopped view adds when the composition gives it (the older callers do not). */
-export interface DapMore { tx: TX; root: string; jmc: boolean; libOpen: ReadonlySet<number>; console: ConsoleLine[] }
+export interface DapMore { tx: TX; root: string; jmc: boolean; libOpen: ReadonlySet<number>; console: ConsoleLine[]; tu?: TU; fold?: Fold; investigate?: boolean }
 
 /** The extra buttons of a DAP session (after step into): step out and pause. */
 export function dapButtons(t: T, s: Session): string {
@@ -35,7 +40,7 @@ function varRows(t: T, s: Session, nodes: VarNode[], expanded: Set<number>, dept
   return nodes.map((v) => {
     const open = v.reference > 0 && expanded.has(v.reference);
     const kids = open ? s.children?.[v.reference] : undefined;
-    const tw = v.reference > 0 ? `<span class="dvt">${open ? "▾" : "▸"}</span>` : `<span class="dvt"></span>`;
+    const tw = v.reference > 0 ? twist(open) : `<span class="dvt"></span>`;
     return `<div class="dv dvx${v.changed ? " chg" : ""}" style="padding-left:${10 + depth * 14}px"${v.reference > 0 ? ` data-action="var-toggle" data-on="${v.reference}"` : ""} title="${esc(v.type)}${v.changed ? " · " + t("changed") : ""}">${tw}<span class="k notr">${esc(v.name)}</span><span class="v notr">${esc(v.value)}</span>${more ? varActions(more.tx, s.caps, v, !!s.replay) : ""}</div>`
       + (open ? (kids ? varRows(t, s, kids, expanded, depth + 1, more) : `<div class="sec-empty" style="padding-left:${24 + depth * 14}px">…</div>`) : "");
   }).join("");
@@ -51,7 +56,9 @@ export function dapStopped(t: T, s: Session, x: DapExtra, canAsk: boolean, canSn
     ? scopes.map((sc) => {
         const open = sc.reference > 0 && x.expanded.has(sc.reference);
         const kids = open ? s.children?.[sc.reference] ?? [] : [];
-        return `<div class="dv dvs" data-action="var-toggle" data-on="${sc.reference}"><span class="dvt">${open ? "▾" : "▸"}</span><span class="k notr">${esc(sc.name)}</span></div>${open ? varRows(t, s, kids, x.expanded, 1, more) : ""}`;
+        /* aberto e sem filhos (as Locals numa chaveta de fecho): di-lo, em vez de uma secção vazia */
+        const body = !open ? "" : kids.length ? varRows(t, s, kids, x.expanded, 1, more) : `<div class="sec-empty dvs-empty">${/local/i.test(sc.name) ? esc(t("noLocals")) : "—"}</div>`;
+        return `<div class="dv dvs" data-action="var-toggle" data-on="${sc.reference}">${twist(open)}<span class="k notr">${esc(sc.name)}</span></div>${body}`;
       }).join("")
     : `<div class="sec-empty">—</div>`;
   const stack = s.stack.map((f, i) => `<div class="dv${(s.frame ?? 0) === i ? " top" : ""}" data-action="frame" data-on="${i}"><span class="k notr">${esc(f.func)}${f.file ? ` · ${esc(f.file.split("/").pop() || "")}:${f.line}` : ""}</span></div>`).join("");
@@ -59,11 +66,15 @@ export function dapStopped(t: T, s: Session, x: DapExtra, canAsk: boolean, canSn
     + x.watches.map((w, i) => `<div class="dv dvx${w.changed ? " chg" : ""}"><span class="k notr">${esc(w.expr)}</span><span class="v notr">${w.error ? `<i>${esc(w.error)}</i>` : esc(w.value ?? "")}</span><button class="dvw-x" title="×" data-action="watch-del" data-on="${i}">×</button></div>`).join("")
     + `<input class="inp dbg-watch-in" data-action="watch-add" placeholder="${t("addWatch")}">`;
   const st = s.stop;
-  const why = st && st.description ? `<div class="sec-empty notr dbg-why">${esc(st.description)}</div>` : "";
-  const asks = `<div class="dbg-acts">${canAsk ? `<button class="btn ghost dbg-ai" data-action="ask-explain">${t("askExplain")}</button><button class="btn ghost dbg-ai" data-action="ask-test">${t("askTest")}</button>` : ""}${canSnapshot ? `<button class="btn ghost" data-action="snapshot">${t("snapshot")}</button>` : ""}</div>`;
+  /* «breakpoint 1.1» não diz nada a ninguém: a descrição só interessa quando não foi um breakpoint nem um passo */
+  const why = st && st.description && !/^(breakpoint|step|entry|goto|pause)/i.test(st.reason) ? `<div class="sec-empty notr dbg-why">${esc(st.description)}</div>` : "";
+  const asks = `<div class="dbg-acts">${more?.investigate ? `<button class="btn dbg-ai" data-action="dbg-investigate" title="${esc(t("investigateTitle"))}">${t("investigate")}</button>` : ""}${canAsk ? `<button class="btn ghost dbg-ai" data-action="ask-explain">${t("askExplain")}</button><button class="btn ghost dbg-ai" data-action="ask-test">${t("askTest")}</button>` : ""}${canSnapshot ? `<button class="btn ghost" data-action="snapshot">${t("snapshot")}</button>` : ""}</div>`;
   if (more) {
-    return why + asks + (s.replay ? timelineBlock(more.tx, s.replay) : "") + threads + `<div class="scm-grp">${t("variables")}</div>${vars}` + (s.memory ? memoryBlock(more.tx, s.memory) : "")
-      + stackBlock(more.tx, s, more.root, more.jmc, more.libOpen) + watch + dataBpsBlock(more.tx, s.dataBps ?? []) + consoleBlock(more.tx, x.output, more.console, true);
+    const fold = more.fold ?? ((_id: string, h: string) => h), tu = more.tu;
+    const act = (action: string, ic: "spark" | "bolt" | "copy", label: string, title: string): string => `<button class="mini" data-action="${action}" title="${esc(title.replace(/^✦\s*/, ""))}">${icon(ic, 12)} ${esc(label)}</button>`;
+    const quick = tu ? `${more.investigate ? `<button class="btn ghost dbg-ai dbg-inv" data-action="dbg-investigate" title="${esc(t("investigateTitle"))}">${icon("spark", 12)} ${esc(tu("investigateShort"))}</button>` : ""}<div class="dbg-acts">${canAsk ? act("ask-explain", "spark", tu("explainShort"), t("askExplain")) + act("ask-test", "bolt", tu("testShort"), t("askTest")) : ""}${canSnapshot ? act("snapshot", "copy", tu("snapshotShort"), t("snapshot")) : ""}</div>` : asks;
+    return why + quick + (s.replay ? timelineBlock(more.tx, s.replay) : "") + fold("vars", `<div class="scm-grp">${t("variables")}</div>${vars}`) + (s.memory ? memoryBlock(more.tx, s.memory) : "")
+      + fold("watch", watch) + fold("stack", stackBlock(more.tx, s, more.root, more.jmc, more.libOpen)) + (threads && fold("threads", threads)) + dataBpsBlock(more.tx, s.dataBps ?? []) + fold("console", consoleBlock(more.tx, x.output, more.console, true));
   }
   return why + asks + threads + `<div class="scm-grp">${t("variables")}</div>${vars}` + `<div class="scm-grp">${t("callStack")}</div>${stack}` + watch + outputBlock(t, x.output);
 }
@@ -84,7 +95,7 @@ export function bpLabel(t: T, m?: BpMeta, tx?: TX): string {
   if (tx && m.trigger?.trim()) parts.push(tx("after", { where: `${m.trigger.split("/").pop()}` }));
   if (tx && m.group?.trim()) parts.push(tx("inGroup", { g: m.group.trim() }));
   const txt = parts.filter(Boolean).join(" · ");
-  return txt ? `<span class="bpm notr">${esc(txt)}</span>` : "";
+  return txt ? `<span class="bpm notr" title="${esc(txt)}">${esc(txt)}</span>` : "";
 }
 
 /** The gutter's breakpoint menu for `key` (`path:line`). */

@@ -160,7 +160,7 @@ describe("na cadeia real (desktop com um backend falso)", () => {
     await vi.waitFor(() => expect(b.calls.some(([c]) => c === "course_prepare_status")).toBe(true));
     await new Promise((r) => setTimeout(r, 0));
     b.answer = (cmd) => (cmd === "learn_complete" ? completion({ code: SOLVED, note: "Formats the greeting." }) : undefined);
-    w.handlePrompt("delega ao Co-Dev escrever o código no editor");
+    (await import("../src/features/codev")).handlePrompt("delega ao Co-Dev escrever o código no editor");
     await vi.waitFor(() => expect(document.querySelector('[data-action="hunk-accept"]')).not.toBeNull(), { timeout: 20000 });
     expect(b.calls.filter(([c]) => c === "learn_complete")).toHaveLength(1);
     expect((at("#ed-ta") as HTMLTextAreaElement).value).toContain('format!("Hello, {name}!")');

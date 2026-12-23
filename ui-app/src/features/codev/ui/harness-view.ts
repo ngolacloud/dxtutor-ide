@@ -6,6 +6,7 @@
    with nothing there, each section says why. Buttons carry `data-action` (+ `data-on`). */
 
 import { esc } from "../../../core";
+import { tabHostLive } from "../../../app/tab-host";
 import type { HarnessState } from "../application/harness";
 import { contextPct, contextWindow } from "../domain/run-state";
 import { md } from "./chat-view";
@@ -14,15 +15,17 @@ import { translator } from "../../../app/i18n";
 import { CODEV_MCP_MESSAGES } from "./mcp-messages";
 import { CODEV_INTEGRITY_MESSAGES } from "./integrity-messages";
 import { CODEV_PLUGIN_MESSAGES } from "./plugin-messages";
+import { CODEV_RUN_MESSAGES, CODEV_RUN_NEW_MESSAGES } from "./run-messages";
 import { loadsOf } from "../domain/plugins";
 
 const tm = translator(CODEV_MCP_MESSAGES);
 const ti = translator(CODEV_INTEGRITY_MESSAGES);
 const tp = translator(CODEV_PLUGIN_MESSAGES);
+const tr = translator({ en: { ...CODEV_RUN_MESSAGES.en, ...CODEV_RUN_NEW_MESSAGES.en }, ptAO: { ...CODEV_RUN_MESSAGES.ptAO, ...CODEV_RUN_NEW_MESSAGES.ptAO } });
 
 const ago = (ms: number, now: number): string => {
   const m = Math.max(0, Math.round((now - ms) / 60000));
-  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+  return m < 1 ? tr("justNow") : m < 60 ? tr("minAgo", { n: m }) : tr("hAgo", { n: Math.round(m / 60) });
 };
 
 const sec = (title: string, body: string, extra = ""): string =>
@@ -35,9 +38,9 @@ function runSection(st: HarnessState, model: string): string {
   const pct = contextPct(r, model);
   const win = contextWindow(model);
   const meter = r.context
-    ? `<div class="hx-meter" title="Tokens the model read in the last request (prompt, history and cache)"><div class="hx-gauge"><div class="hx-gauge-fill${pct !== null && pct > 80 ? " hot" : ""}" style="width:${pct ?? 0}%"></div></div>
-       <span>${r.context.input.toLocaleString("en-GB")} tokens in context${win ? ` of ${win.toLocaleString("en-GB")} (${pct}%)` : ""}</span></div>`
-    : empty("The context meter fills in with the first turn.");
+    ? `<div class="hx-meter" title="${tr("meterTitle")}"><div class="hx-gauge"><div class="hx-gauge-fill${pct !== null && pct > 80 ? " hot" : ""}" style="width:${pct ?? 0}%"></div></div>
+       <span>${win ? tr("meterOf", { n: r.context.input.toLocaleString("en-GB"), win: win.toLocaleString("en-GB"), pct: String(pct) }) : tr("meter", { n: r.context.input.toLocaleString("en-GB") })}</span></div>`
+    : empty(tr("meterEmpty"));
   const plan = r.plan
     ? `<div class="hx-md">${md(r.plan.markdown)}</div>${
         r.plan.steps.length
@@ -50,24 +53,24 @@ function runSection(st: HarnessState, model: string): string {
               .join("")}</ol>`
           : ""
       }`
-    : empty("No plan yet. Start with <code>/plano &lt;request&gt;</code>: Co-Dev investigates read-only and proposes a plan for you to approve.");
+    : empty(tr("noPlan"));
   const todos = r.todos.length
     ? `<ul class="hx-todos">${r.todos.map((t) => `<li class="t-${t.status}"><span class="hx-tick">${t.status === "completed" ? "✓" : t.status === "in_progress" ? "◐" : "○"}</span><span>${esc(t.content)}</span></li>`).join("")}</ul>`
-    : empty("Co-Dev lists its steps here when the work has several.");
+    : empty(tr("tasksEmpty"));
   const subs = r.subagents.length
     ? r.subagents
-        .map((a) => `<div class="hx-sub"><span class="hx-role r-${esc(a.role)}">${esc(a.role)}</span><span>${esc(a.description)}</span><span class="hx-state s-${a.state}">${a.state}</span></div>`)
+        .map((a) => `<div class="hx-sub"><span class="hx-role r-${esc(a.role)}">${esc(a.role)}</span><span>${esc(a.description)}</span><span class="hx-state s-${a.state}">${esc(tr(`state_${a.state}`))}</span></div>`)
         .join("")
-    : empty("Sub-agents (explorer, reviewer, tester, architect) appear here when Co-Dev delegates to them.");
+    : empty(tr("subsEmpty"));
   const report = r.report
     ? `<div class="hx-report"><div class="hx-dim">${esc(r.report.title)}</div><div class="hx-md">${md(r.report.markdown)}</div></div>`
-    : empty("After a turn that changes files or runs commands, its report (built from what really happened) shows here.");
+    : empty(tr("reportEmpty"));
   return (
-    sec("Context", meter) +
-    sec("Plan", plan) +
-    sec("Tasks", todos, r.todos.length ? `<span class="hx-dim">${r.todos.filter((t) => t.status === "completed").length}/${r.todos.length}</span>` : "") +
-    sec("Sub-agents", subs) +
-    sec("Last turn", report)
+    sec(tr("context"), meter) +
+    sec(tr("plan"), plan) +
+    sec(tr("tasks"), todos, r.todos.length ? `<span class="hx-dim">${r.todos.filter((t) => t.status === "completed").length}/${r.todos.length}</span>` : "") +
+    sec(tr("subagents"), subs) +
+    sec(tr("lastTurn"), report)
   );
 }
 
@@ -77,36 +80,36 @@ function checkpointsSection(st: HarnessState, now: number): string {
         .reverse()
         .map(
           (c) => `<div class="hx-cp"><span class="hx-cpid">#${c.id}</span><span class="hx-cpl">${esc(c.label)}</span><span class="hx-dim">${ago(c.created * 1000, now)}</span>
-          <button class="hx-btn" data-action="hx-rewind" data-on="${c.id}|0" title="The files go back to how they were before this request"><span>Rewind files</span></button>${
+          <button class="hx-btn" data-action="hx-rewind" data-on="${c.id}|0" title="${tr("rewindFilesTitle")}"><span>${tr("rewindFiles")}</span></button>${
             c.conversation
-              ? `<button class="hx-btn pri" data-action="hx-rewind" data-on="${c.id}|1" title="The files and the conversation go back to before this request"><span>Rewind to here</span></button>`
+              ? `<button class="hx-btn pri" data-action="hx-rewind" data-on="${c.id}|1" title="${tr("rewindHereTitle")}"><span>${tr("rewindHere")}</span></button>`
               : ""
           }</div>`,
         )
         .join("")
-    : empty("No checkpoints in this conversation yet. They exist in git repositories, one per turn that changes files.");
-  return sec("Checkpoints", list);
+    : empty(tr("noCheckpoints"));
+  return sec(tr("checkpoints"), list);
 }
 
 function permissionsSection(st: HarnessState): string {
   const p = st.permissions;
-  if (!p) return sec("Permissions", empty("Loading…"));
+  if (!p) return sec(tr("permissions"), empty(tr("loading")));
   const ta = (name: string, v: string[]) => `<textarea class="hx-ta" name="${name}" rows="5" spellcheck="false">${esc(v.join("\n"))}</textarea>`;
   const codes = (v: string[]) => v.map((r) => `<code>${esc(r)}</code>`).join(" ") || "—";
   const user = p.user.allow.length || p.user.deny.length
-    ? `<div class="hx-dim">Your rules for every project (${esc(p.userFile ?? "")}): allow ${codes(p.user.allow)} · deny ${codes(p.user.deny)}</div>`
+    ? `<div class="hx-dim">${tr("userRules")} (${esc(p.userFile ?? "")}): ${tr("allowWord")} ${codes(p.user.allow)} · ${tr("denyWord")} ${codes(p.user.deny)}</div>`
     : "";
   const folder = p.folder.allow.length || p.folder.deny.length
-    ? `<div class="hx-dim">Your «Allow always» for this folder (${esc(p.folderFile ?? "")}, never in the repository): allow ${codes(p.folder.allow)}</div>`
+    ? `<div class="hx-dim">${tr("folderRules")} (${esc(p.folderFile ?? "")}, ${tr("neverInRepo")}): ${tr("allowWord")} ${codes(p.folder.allow)}</div>`
     : "";
   const trust = p.project.allow.length && !p.projectTrusted
-    ? `<div class="hx-row"><span class="hx-warn">The allow rules above came with the repository and do not count until you trust them.</span> <button class="hx-btn" data-action="hx-trust" data-on="permissions"><span>Trust</span></button></div>`
+    ? `<div class="hx-row"><span class="hx-warn">${tr("untrusted")}</span> <button class="hx-btn" data-action="hx-trust" data-on="permissions"><span>${tr("trust")}</span></button></div>`
     : "";
   return sec(
-    "Permissions",
-    `<div class="hx-dim">This project's rules, in <code>${esc(p.projectFile)}</code> — shared with the team through the repository. One rule per line: a tool name (<code>edit</code>, <code>run_tests</code>) or <code>bash:</code> and the start of a command (<code>bash:cargo test</code>). Deny wins over allow and always counts; the allow rules count once trusted (saving here trusts them as saved). Protected files and dangerous commands always ask.</div>
-     <div class="hx-form" data-action="hx-perm-form"><label><span>Allow</span>${ta("allow", p.project.allow)}</label><label><span>Deny</span>${ta("deny", p.project.deny)}</label></div>${trust}
-     <button class="hx-btn pri" data-action="hx-perm-save"><span>Save rules</span></button>${folder}${user}`,
+    tr("permissions"),
+    `<div class="hx-dim">${tr("rulesIn")} <code>${esc(p.projectFile)}</code> — ${tr("rulesHelp")}</div>
+     <div class="hx-form" data-action="hx-perm-form"><label><span>${tr("allow")}</span>${ta("allow", p.project.allow)}</label><label><span>${tr("deny")}</span>${ta("deny", p.project.deny)}</label></div>${trust}
+     <button class="hx-btn pri" data-action="hx-perm-save"><span>${tr("saveRules")}</span></button>${folder}${user}`,
   );
 }
 
@@ -175,18 +178,18 @@ export function mcpRows(servers: McpServerInfo[]): string {
 
 function extensionsSection(st: HarnessState): string {
   const x = st.extensions;
-  if (!x) return sec("MCP and hooks", empty("Loading…"));
+  if (!x) return sec(tr("mcpHooks"), empty(tr("loading")));
   const trust = (f: { present: boolean; trusted: boolean }, kind: TrustKind) =>
-    !f.present ? `<span class="hx-dim">not defined</span>` : f.trusted ? `<span class="hx-ok">trusted ✓</span>` : `<button class="hx-btn" data-action="hx-trust" data-on="${kind}"><span>Trust</span></button>`;
+    !f.present ? `<span class="hx-dim">${tr("notDefined")}</span>` : f.trusted ? `<span class="hx-ok">${tr("trusted")}</span>` : `<button class="hx-btn" data-action="hx-trust" data-on="${kind}"><span>${tr("trust")}</span></button>`;
   return sec(
-    "MCP and hooks",
+    tr("mcpHooks"),
     `<div class="hx-row"><b>Hooks</b> <code>.dxtutor/hooks.json</code> ${trust(x.hooks, "hooks")}</div>
-     <div class="hx-row"><b>MCP servers</b> ${x.mcpServers.length ? x.mcpServers.map((s) => `<code>${esc(s)}</code>`).join(" ") : `<span class="hx-dim">none</span>`} · project <code>.dxtutor/mcp.json</code> ${trust(x.mcp, "mcp")}</div>${mcpRows(x.mcpDetails ?? [])}
+     <div class="hx-row"><b>${tr("mcpServers")}</b> ${x.mcpServers.length ? x.mcpServers.map((s) => `<code>${esc(s)}</code>`).join(" ") : `<span class="hx-dim">${tr("none")}</span>`} · ${tr("project")} <code>.dxtutor/mcp.json</code> ${trust(x.mcp, "mcp")}</div>${mcpRows(x.mcpDetails ?? [])}
      ${x.sandbox?.present ? `<div class="hx-row"><b>Sandbox</b> <code>.dxtutor/sandbox.json</code> ${trust(x.sandbox, "sandbox")}</div>` : ""}
-     ${x.llm?.present ? `<div class="hx-row"><b>AI gateway</b> <code>.dxtutor/llm.json</code> ${trust(x.llm, "llm")}</div>` : ""}
-     <div class="hx-row"><b>Commands</b> ${x.commands.length ? x.commands.map((c) => `<code title="${esc(c.description)}">/${esc(c.name)}</code>`).join(" ") : `<span class="hx-dim">none — add <code>.dxtutor/commands/&lt;name&gt;.md</code></span>`}</div>
-     <div class="hx-row"><b>Skills</b> ${x.skills.length ? x.skills.map((k) => `<code title="${esc(k.description)}">${esc(k.name)}</code>`).join(" ") : `<span class="hx-dim">none</span>`}</div>
-     <div class="hx-dim">Hooks and MCP servers run commands defined by the repository: trust them only if you know the project. Trust stops counting if the file changes.</div>${integrityRows(x.integrity ?? [])}`,
+     ${x.llm?.present ? `<div class="hx-row"><b>${tr("gateway")}</b> <code>.dxtutor/llm.json</code> ${trust(x.llm, "llm")}</div>` : ""}
+     <div class="hx-row"><b>${tr("commands")}</b> ${x.commands.length ? x.commands.map((c) => `<code title="${esc(c.description)}">/${esc(c.name)}</code>`).join(" ") : `<span class="hx-dim">${tr("noCommands")} <code>.dxtutor/commands/&lt;name&gt;.md</code></span>`}</div>
+     <div class="hx-row"><b>Skills</b> ${x.skills.length ? x.skills.map((k) => `<code title="${esc(k.description)}">${esc(k.name)}</code>`).join(" ") : `<span class="hx-dim">${tr("none")}</span>`}</div>
+     <div class="hx-dim">${tr("trustNote")}</div>${integrityRows(x.integrity ?? [])}`,
   );
 }
 
@@ -229,9 +232,9 @@ export function pluginsSection(st: HarnessState): string {
 
 export function renderHarness(st: HarnessState, model: string, now: number): string {
   if (!st.available) {
-    return `<div class="hx-run"><div class="hx-empty"><b>Co-Dev run</b><p>The agent's plan, tasks, checkpoints, permissions and extensions live in the desktop app, with a folder open and a provider with an agent (Claude, Codex, Gemini or Ollama).</p></div></div>`;
+    return `<div class="hx-run"><div class="hx-empty"><b>${tr("run")}</b><p>${tr("needsDesktop")}</p></div></div>`;
   }
-  return `<div class="hx-run"><div class="hx-top"><b>Co-Dev run</b>${st.run.running ? `<span class="hx-live">running</span>` : ""}<span class="hx-sp"></span><button class="hx-btn" data-action="hx-refresh"><span>Refresh</span></button></div>
+  return `<div class="hx-run"><div class="hx-top"><b>${tr("run")}</b>${st.run.running ? `<span class="hx-live">${tr("running")}</span>` : ""}<span class="hx-sp"></span><button class="hx-btn" data-action="hx-refresh"><span>${tr("refresh")}</span></button></div>
     <div class="hx-cols"><div class="hx-col">${runSection(st, model)}</div><div class="hx-col">${checkpointsSection(st, now)}${permissionsSection(st)}${extensionsSection(st)}${pluginsSection(st)}</div></div></div>`;
 }
 
@@ -239,7 +242,7 @@ export function renderHarness(st: HarnessState, model: string, now: number): str
 export function makeHarnessView(state: () => HarnessState, onChange: (f: () => void) => void, model: () => string, now: () => number) {
   let host: HTMLElement | null = null;
   const paint = (): void => {
-    if (!host || !host.isConnected) return;
+    if (!tabHostLive(host, "codev-run")) return;
     // never repaint under a rule or a plugin source being typed (the field would lose its text)
     const a = document.activeElement;
     if (a && host.contains(a) && (a.tagName === "TEXTAREA" || a.tagName === "INPUT")) return;

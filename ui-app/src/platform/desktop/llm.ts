@@ -5,6 +5,7 @@
    connection» e da página Settings. Eram as secções «LLM providers» (e a parte de UI que
    vinha depois da delegação) do bridge.ts, verbatim. */
 
+import { show } from "../../features/tabs";
 import { detectCommands, summarizeRun, type VerifyKind } from "../../features/codev/domain/project-commands";
 import type { ProvidersConfig, ProviderInfo, LlmPolicy } from "../tauri/providers";
 import type { Tool, SampleOpts, SampleMsg, VerifyOutcome } from "./types";
@@ -15,15 +16,23 @@ import type { Desktop } from "./types";
 import type { DesktopContext } from "./context";
 import { translator } from "../../app/i18n";
 import { LLM_MESSAGES } from "./llm.messages";
-import { STOP } from "../../features/codev";
-import { agentStore } from "../../app/store";
+import { STOP, card, updateAgentUI } from "../../features/codev";
+import { agentStore, restoreEndpoint } from "../../app/store";
 import { services } from "../../app/services";
 import { LS } from "../../app/store/storage";
 import { GATEWAY_MESSAGES } from "./gateway-messages";
+import { CODEV_INTRO_MESSAGES } from "../../features/codev/ui/intro-messages";
+import { answering } from "../../features/codev/domain/answering";
+import { accountName } from "../../features/codev/index";
+import { PROVIDER_MESSAGES } from "./provider-messages";
 import { allowedBy, providerOrder, routesHtml, sectionHtml } from "./gateway";
+import { save as saveConfig } from "../../app/store/config";
+import { editorStore } from "../../app/store/editor";
+import { $, toast } from "../../core";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(LLM_MESSAGES);
 const gtxt = translator(GATEWAY_MESSAGES);
+const ptxt = translator(PROVIDER_MESSAGES), itxt = translator(CODEV_INTRO_MESSAGES);
 
 export function installLlm(ctx: DesktopContext): void {
 const { T, R, providers, sh, escH, ansi, idle } = ctx;
@@ -44,6 +53,8 @@ async function loadKeys(): Promise<void> {
   try {
     CFG = await providers.getConfig();
     R.keys = { claude: CFG.anthropicKey || "", codex: CFG.openaiKey || "", gemini: CFG.geminiKey || "", gateway: CFG.gatewayKey || "" };
+    // o endereço do Ollama que o agente, o revisor e as mensagens de commit usam: a página mostra esse
+    restoreEndpoint("ollama", CFG.ollamaHost || "");
   } catch { CFG = null; R.keys = {}; }
   try { PROVCAPS = await providers.list(); } catch { PROVCAPS = []; }
 }
@@ -52,7 +63,7 @@ let POLICY: LlmPolicy | null = null;
 /** O `PROV.gateway` existe só quando a política tem um gateway (nunca no browser: os goldens ficam iguais). O
  *  `loadCfg` corre antes dele existir, por isso o modelo (a rota), o ligado e o activo guardados repõem-se aqui. */
 function syncGatewayProv(): void {
-  const P = PROV as Record<string, typeof PROV[string]>;
+  const P = agentStore.providers as Record<string, typeof agentStore.providers[string]>;
   const gw = POLICY?.gateway;
   if (gw) {
     if (!P.gateway) {
@@ -78,9 +89,9 @@ async function refreshPolicy(): Promise<void> {
   syncGatewayProv();
   try { updateAgentUI(); } catch { /* o Co-Dev ainda não montou */ }
 }
-const usable = (k: string) => !!(PROV[k] && PROV[k].on && allowedBy(POLICY, k) && (PROV[k].local || R.keys[k]));
+const usable = (k: string) => !!(agentStore.providers[k] && agentStore.providers[k].on && allowedBy(POLICY, k) && (agentStore.providers[k].local || R.keys[k]));
 function pickProv(): string {
-  if (usable(ACTIVE)) return ACTIVE;
+  if (usable(agentStore.provider)) return agentStore.provider;
   const k = providerOrder(POLICY).find(usable);
   if (!k && POLICY?.requireGateway) throw new Error(gtxt("noneUsable"));
   if (!k) throw new Error("No model is configured — add an API key in Settings, or start Ollama.");
@@ -89,14 +100,14 @@ function pickProv(): string {
 const approvals: Record<string, { ok: (v: boolean) => void; el: HTMLElement }> = {};
 R.approve = (id, ok) => {
   const a = approvals[id];
-  if (a) { delete approvals[id]; a.el.innerHTML = ok ? '<span class="okc">✓ allowed</span>' : '<span style="color:var(--red)">✖ denied</span>'; a.ok(ok); }
+  if (a) { delete approvals[id]; a.el.innerHTML = ok ? '<span class="okc">✓ allowed</span>' : '<span class="u-red">✖ denied</span>'; a.ok(ok); }
 };
 function askApproval(cmd: string): Promise<boolean> {
   // unguessable and unique: two approvals in the same millisecond shared an id, and an id that can be guessed can be
   // answered by markup that is not this card (S1 #9, docs/v2/AUDIT-security.md)
   const id = "a" + crypto.randomUUID();
   return new Promise(ok => {
-    const c = card("approval", `Run in <b>${escH(R.name)}</b>?<pre style="white-space:pre-wrap;margin:6px 0">${escH(cmd)}</pre><span><button class="mini pri" data-action="desktop:approve" data-on="${escH(JSON.stringify([id, true]))}">${txt("allow")}</button> <button class="mini" data-action="desktop:approve" data-on="${escH(JSON.stringify([id, false]))}">${txt("deny")}</button></span>`);
+    const c = card("approval", `Run in <b>${escH(R.name)}</b>?<pre class="u-prewrap u-my6">${escH(cmd)}</pre><span><button class="mini pri" data-action="desktop:approve" data-on="${escH(JSON.stringify([id, true]))}">${txt("allow")}</button> <button class="mini" data-action="desktop:approve" data-on="${escH(JSON.stringify([id, false]))}">${txt("deny")}</button></span>`);
     approvals[id] = { ok, el: (c.bd.querySelector("span:last-child") as HTMLElement | null) || c.bd };
   });
 }
@@ -175,7 +186,7 @@ async function streamChat(k: string, msgs: { role: string; content: string }[], 
   offs.push((await T.event.listen("llm://error", e => { const p = mine(e); if (!p) return; cleanup(); settleErr(new Error(String(p.error ?? "erro do modelo"))); })) as () => void);
   if (o.signal) { if (o.signal.aborted) { onAbort(); return done; } o.signal.addEventListener("abort", onAbort); }
   const mode = R.root ? "project" : "study";
-  void providers.chatStream({ messages: msgs, provider: prov, model: PROV[k].model, requestId: id, mode, stepId: o.step ?? null })
+  void providers.chatStream({ messages: msgs, provider: prov, model: agentStore.providers[k].model, requestId: id, mode, stepId: o.step ?? null })
     .catch(e => { cleanup(); settleErr(e); });
   return done;
 }
@@ -189,7 +200,7 @@ async function desktopSample(input: string | SampleMsg[], o: SampleOpts = {}) {
       ? [{ role: "user", content: input }]
       : input.map(m => ({ role: m.role, content: typeof m.content === "string" ? m.content : JSON.stringify(m.content) }));
     const r = await streamChat(k, msgs, o);
-    try { use(k, r.inputTokens + r.outputTokens); } catch { /* sem contador de uso */ }
+    try { agentStore.recordUsage(k, r.inputTokens + r.outputTokens); } catch { /* sem contador de uso */ }
     return r;
   }
   // ── Protocolo de acção estruturada: streaming + ferramentas no MESMO canal ──
@@ -266,11 +277,13 @@ async function desktopSample(input: string | SampleMsg[], o: SampleOpts = {}) {
     convo.push({ role: "assistant", content: r.text });
     convo.push({ role: "user", content: "[dxcontinue] Resultados das acções:\n" + results.map((x, i) => `${i + 1}. ${x}`).join("\n") });
   }
-  try { use(k, tin + tout); } catch { /* sem contador de uso */ }
+  try { agentStore.recordUsage(k, tin + tout); } catch { /* sem contador de uso */ }
   return { text: total, provider: k, inputTokens: tin, outputTokens: tout };
 }
-SAMPLE = desktopSample;
+agentStore.sampler = desktopSample as NonNullable<typeof agentStore.sampler>;
 /** UI prov-key → campo da config real (camelCase). Ollama não tem chave (é local). */
+/** A variável de ambiente que também serve de chave (a mesma que o `tutor_llm` lê). */
+const KEY_ENV: Record<string, string> = { claude: "ANTHROPIC_API_KEY", codex: "OPENAI_API_KEY", gemini: "GEMINI_API_KEY", gateway: "DXTUTOR_GATEWAY_KEY" };
 const CFG_FIELD: Record<string, "anthropicKey" | "openaiKey" | "geminiKey" | "gatewayKey"> = { claude: "anthropicKey", codex: "openaiKey", gemini: "geminiKey", gateway: "gatewayKey" };
 /* a porta desktop do Co-Dev (ADR-0004, U4h5): o codev.ts consulta-a no updateAgentUI/testProv que
    publica e o app.ts no provState/VIEW.settings — antes eram reatribuídos no `window`. Corpos
@@ -278,39 +291,56 @@ const CFG_FIELD: Record<string, "anthropicKey" | "openaiKey" | "geminiKey" | "ga
    usaram; o updateAgentUI real deixa de passar argumentos à base, que não os lê). O SAMPLE acima
    é estado que o desktop configura, não uma decoração. */
 const codevLlm: CodevDesktop = {
-provState(k) { return !allowedBy(POLICY, k) ? gtxt("blocked") : PROV[k].local ? "local" : R.keys[k] ? "live" : "no key"; },
+provState(k) { return !allowedBy(POLICY, k) ? gtxt("blocked") : agentStore.providers[k].local ? "local" : R.keys[k] ? "live" : "no key"; },
 updateAgentUI(_updateAgentUI) {
   _updateAgentUI();
   const n = $("#live-note");
-  if (n) n.innerHTML = `<span class="tag live">desktop</span> free-form questions go to the selected model (${providerOrder(POLICY).filter(usable).map(k => PROV[k].name).join(", ") || "none configured — add a key in Settings"}), with access to the files of ${R.root ? "<b>" + escH(R.name) + "</b>" : "this workspace"}${R.root ? " and to the terminal" : ""}.`;
+  if (!n) return;
+  // uma chave só no ambiente também serve ao agente (`providers.list` conta-a; o `R.keys` só tem as guardadas)
+  const inEnv = (k: string) => !!(agentStore.providers[k] && agentStore.providers[k].on && allowedBy(POLICY, k) && PROVCAPS.find(c => c.id === STREAM_PROV[k])?.available);
+  const a = answering({ account: accountName(), chosen: agentStore.provider, ready: k => usable(k) || inEnv(k), name: k => agentStore.providers[k]?.name ?? k, providers: providerOrder(POLICY) });
+  const link = `<a data-action="open-settings" data-on="models">${itxt("connect")}</a>`;
+  if (a.kind === "none") { n.innerHTML = `${itxt("noModel")} ${link}`; return; }
+  const model = escH(a.name);
+  n.innerHTML = a.kind === "notConnected" ? `${itxt("notConnected", { model })} ${link}`
+    : R.root ? itxt("answers", { model, project: `<b class="notr">${escH(R.name)}</b>` }) : itxt("answersNoFolder", { model });
 },
 async testProv(k, btn) {
-  btn.textContent = "testing…";
+  btn.textContent = ptxt("testing");
   const o = btn.parentElement!.querySelector(".pd")!;
-  const P = PROV[k];
+  const P = agentStore.providers[k];
   try {
     const r = await providers.llmChat({ provider: k, endpoint: P.ep, model: P.model, messages: [{ role: "user", text: "Reply with the single word OK." }], maxTokens: 16 });
-    o.innerHTML = `<span style="color:var(--green)">✓ ${escH(P.model)}</span> answered: ${escH(r.text.slice(0, 60))}`;
-  } catch (e) { o.innerHTML = `<span style="color:var(--red)">✖</span> ${escH(String(e).slice(0, 240))}`; }
-  btn.textContent = "Test connection";
+    o.innerHTML = `<span class="set-ok">✓</span> ${escH(ptxt("answered", { model: P.model, text: r.text.slice(0, 60) }))}`;
+  } catch (e) { o.innerHTML = `<span class="set-bad">✖</span> ${escH(String(e).slice(0, 240))}`; }
+  btn.textContent = ptxt("test");
+},
+/* Só o do Ollama chega às conversas: não leva chave. O dos outros enviaria a chave da pessoa para o servidor escrito. */
+async saveEndpoint(k, ep) {
+  if (k !== "ollama") return;
+  try {
+    // lida agora: uma chave guardada entretanto não se perde
+    await providers.saveConfig({ ...(await providers.getConfig()), ollamaHost: ep });
+    toast(ptxt("addressSaved", { name: agentStore.providers[k].name }));
+  } catch (e) { toast(ptxt("addressFailed", { e: String(e) })); }
+  await loadKeys(); // o que ficou mesmo guardado, e se o Ollama responde lá
+  // sem redesenhar a página: o campo fica aberto e no mesmo sítio
+  const input = [...document.querySelectorAll<HTMLInputElement>('#ebody input[data-action="set-prov-ep"]')].find((i) => i.dataset.on === k);
+  if (input) { input.value = agentStore.providers[k].ep || ""; paintState(input.closest(".pcard")!, k); }
+  updateAgentUI();
 },
 settings(t, host, _settings) {
   _settings(t, host);
-  /* A grelha dos provedores é a que tem campos de chave — NÃO a primeira .pgrid: o app.ts
-     insere a secção «Language» (também .pgrid/.pcard) antes dela, e ligar pela posição
-     deixava os campos de chave sem handler (colar a chave não gravava nada). Cada cartão
+  /* A grelha dos provedores é a que tem campos de chave, nunca uma posição na página. Cada cartão
      identifica o seu provedor pelo data-on do «Testar ligação», não pela ordem. */
   const grid = [...host.querySelectorAll(".pgrid")].find((g) => g.querySelector("input[type=password]"));
   if (grid) grid.querySelectorAll(".pcard").forEach((cd) => {
     const k = (cd.querySelector('[data-action="test-prov"]') as HTMLElement | null)?.dataset.on ?? "";
-    if (!PROV[k]) return;
-    // Capacidades honestas do backend (streaming/cancel/disponível) por baixo de cada provider.
-    const cap = PROVCAPS.find(c => c.id === STREAM_PROV[k]);
-    const pd = cd.querySelector(".pd");
-    if (pd && cap) pd.innerHTML = `<span class="tag ${cap.available ? "live" : ""}">${cap.available ? "disponível" : (PROV[k].local ? "inactivo" : "sem chave")}</span> ${[cap.streaming && "streaming", cap.cancel && "cancelável"].filter(Boolean).join(" · ")} — ${escH(cap.note)}`;
+    if (!agentStore.providers[k]) return;
+    paintState(cd, k);
     const inp = cd.querySelector<HTMLInputElement>("input[type=password]");
-    if (!inp || PROV[k].local) return;
-    inp.placeholder = R.keys[k] ? "guardada ✓ — escreve para substituir" : "cola a chave da API";
+    if (!inp || agentStore.providers[k].local) return;
+    inp.placeholder = ptxt(R.keys[k] ? "keySaved" : "keyPaste");
     inp.onchange = async () => {
       const v = inp.value.trim();
       const field = CFG_FIELD[k];
@@ -319,23 +349,29 @@ settings(t, host, _settings) {
         const base: ProvidersConfig = CFG || (await providers.getConfig());
         await providers.saveConfig({ ...base, [field]: v });
         await loadKeys(); inp.value = "";
-        toast(v ? PROV[k].name + ": chave guardada" : PROV[k].name + ": chave removida");
-        show(cur); updateAgentUI();
-      } catch (e) { toast("Não consegui guardar a chave: " + e); }
+        toast(ptxt(v ? "stored" : "removed", { name: agentStore.providers[k].name }));
+        show(editorStore.currentTabId); updateAgentUI();
+      } catch (e) { toast(ptxt("storeFailed", { e: String(e) })); }
     };
   });
   gatewaySection(host, grid as HTMLElement | undefined);
-  const sub = host.querySelector(".sub");
-  if (sub) sub.textContent = `App desktop ${R.info.version || ""} · as chaves vivem em ~/.config/dxtutor/providers.json (só legível por ti, 0600), ou lidas de ANTHROPIC_API_KEY, OPENAI_API_KEY e GEMINI_API_KEY. O streaming e o tool-loop lêem a mesma config.`;
 },
 };
-/** A secção do gateway nas Definições (antes da grelha dos fornecedores): o aviso da política, o URL e a API
+/** O estado do fornecedor numa palavra; por baixo, só o que falta fazer. */
+function paintState(cd: Element, k: string): void {
+  const cap = PROVCAPS.find(c => c.id === STREAM_PROV[k]);
+  const free = allowedBy(POLICY, k), ready = free && (agentStore.providers[k].local ? !!cap?.available : !!(R.keys[k] || cap?.available));
+  const tag = cd.querySelector<HTMLElement>(".set-state"), pd = cd.querySelector<HTMLElement>(".pd");
+  if (tag) { tag.textContent = ptxt(!free ? "blocked" : ready ? "ready" : agentStore.providers[k].local ? "notRunning" : "needsKey"); tag.classList.toggle("live", ready); }
+  if (pd) pd.textContent = ready || !free ? "" : agentStore.providers[k].local ? ptxt("ollamaOff") : KEY_ENV[k] ? ptxt("keyEnv", { env: KEY_ENV[k] }) : "";
+}
+/** A secção do gateway nas Definições (depois da grelha dos fornecedores): o aviso da política, o URL e a API
  *  da própria pessoa (fechados quando vêm da organização ou do projecto), e as rotas. O cartão «Gateway» da
  *  grelha (só existe com um gateway) guarda a chave como os outros; o endpoint dele é o da política. */
 function gatewaySection(host: HTMLElement, grid: HTMLElement | undefined): void {
   if (!grid || !POLICY) return;
   const own = { url: CFG?.gatewayUrl || "", api: CFG?.gatewayApi || "anthropic" };
-  grid.insertAdjacentHTML("beforebegin", sectionHtml(POLICY, own, gtxt, escH));
+  grid.insertAdjacentHTML("afterend", sectionHtml(POLICY, own, gtxt, escH));
   const ep = [...grid.querySelectorAll<HTMLInputElement>('input[data-action="set-prov-ep"]')].find((i) => i.dataset.on === "gateway");
   if (ep) ep.disabled = true;
   const save = host.querySelector<HTMLButtonElement>("#gw-save");
@@ -347,7 +383,7 @@ function gatewaySection(host: HTMLElement, grid: HTMLElement | undefined): void 
       await providers.saveConfig({ ...base, gatewayUrl: url, gatewayApi: api });
       await loadKeys(); await refreshPolicy();
       toast(gtxt("saved"));
-      show(cur);
+      show(editorStore.currentTabId);
     } catch (e) { toast(gtxt("saveFailed", { e: String(e) })); }
   };
   const list = host.querySelector<HTMLElement>("#gw-route-list");
@@ -356,15 +392,15 @@ function gatewaySection(host: HTMLElement, grid: HTMLElement | undefined): void 
     list.textContent = gtxt("routesLoading");
     try {
       const routes = await providers.gatewayRoutes(R.root || null);
-      list.innerHTML = routesHtml(routes, PROV.gateway?.model || "", gtxt, escH);
+      list.innerHTML = routesHtml(routes, agentStore.providers.gateway?.model || "", gtxt, escH);
       list.querySelectorAll<HTMLButtonElement>("[data-gw-route]").forEach((b) => {
         b.onclick = () => {
-          if (!PROV.gateway) return;
-          PROV.gateway.model = b.dataset.gwRoute || "";
+          if (!agentStore.providers.gateway) return;
+          agentStore.providers.gateway.model = b.dataset.gwRoute || "";
           agentStore.providerChanged("gateway");
-          (window as unknown as { save?: () => void }).save?.();
-          toast(gtxt("routePicked", { route: PROV.gateway.model }));
-          show(cur);
+          saveConfig();
+          toast(gtxt("routePicked", { route: agentStore.providers.gateway.model }));
+          show(editorStore.currentTabId);
         };
       });
     } catch (e) { list.textContent = gtxt("routesFailed", { e: String(e) }); }
@@ -372,8 +408,8 @@ function gatewaySection(host: HTMLElement, grid: HTMLElement | undefined): void 
 }
 Object.assign((desktopPorts.codev ??= {}), codevLlm);
 /* sensible real model ids instead of the prototype's placeholders */
-if (PROV.gemini.model === "gemini-pro") PROV.gemini.model = "gemini-2.5-flash";
-if (PROV.codex.model === "gpt-codex") PROV.codex.model = "gpt-4.1";
+if (agentStore.providers.gemini.model === "gemini-pro") agentStore.providers.gemini.model = "gemini-2.5-flash";
+if (agentStore.providers.codex.model === "gpt-codex") agentStore.providers.codex.model = "gpt-4.1";
 ctx.loadKeys = loadKeys; ctx.desktopSample = desktopSample; ctx.provCaps = () => PROVCAPS;
 /* a política de chamadas a modelos (gateway da organização) é do Rust: ao abrir uma pasta, o
    backend fica a saber qual é, para o chat, o streaming e o estudo aplicarem a do projecto */

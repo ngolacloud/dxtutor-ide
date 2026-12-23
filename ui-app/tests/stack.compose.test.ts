@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 /* O `composeServices` lê o docker-compose.yml do projecto pela indentação (2 espaços o serviço, 4 as chaves dele, 6 as
  * portas e as dependências). Fixa o que ele tira, para que reescrever as regex (ADR-0011 C3g) não mude nada. */
@@ -33,7 +33,7 @@ volumes:
 describe("composeServices", () => {
   it("tira os serviços, as imagens, o build, as portas, as rotas, as dependências e o healthcheck", async () => {
     const w = await bootApp();
-    w.FS[w.ROOT + "docker-compose.yml"] = { content: COMPOSE, orig: null };
+    store().workspaceStore.files[store().workspaceStore.root + "docker-compose.yml"] = { content: COMPOSE, orig: null };
     const { composeServices } = await import("../src/features/stack");
     expect(composeServices()).toEqual([
       { name: "db", deps: [], image: "postgres:16", hc: true },
@@ -44,7 +44,7 @@ describe("composeServices", () => {
 
   it("sem docker-compose.yml não há serviços", async () => {
     const w = await bootApp();
-    delete w.FS[w.ROOT + "docker-compose.yml"];
+    delete store().workspaceStore.files[store().workspaceStore.root + "docker-compose.yml"];
     const { composeServices } = await import("../src/features/stack");
     expect(composeServices()).toBe(null);
   });

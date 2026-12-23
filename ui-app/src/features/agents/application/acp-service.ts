@@ -93,6 +93,7 @@ export function makeAcpRuns(d: AcpDeps) {
     runs.set(run.id, run);
     const h = d.hunks(`acp:${run.id}`, (call, decisions) => d.backend.review(run.id, call, decisions));
     if (h) reviews.set(run.id, h);
+    for (const o of started.optionsRefused ?? []) note(run.id, d.copy("acpOptionRefused", { label: cli.label, option: o.option, why: o.why }), "error");
     emit();
     return run;
   }
@@ -110,6 +111,13 @@ export function makeAcpRuns(d: AcpDeps) {
       const path = typeof e.path === "string" ? e.path : "";
       if (e.code === "edit_unreviewed") note(id, d.copy("acpEditUnreviewed", { path }), "error");
       else if (e.code === "edit_differs") note(id, d.copy("acpEditDiffers", { path }), "error");
+      // A2c: a permissão dada que a auditoria não registou não chega ao agente
+      else if (e.code === "permission_unrecorded") note(id, d.copy("acpNotRecorded", { title: path, error: String(e.error ?? "") }), "error");
+      else if (e.code === "shell_reviewed") {
+        const kept = String(e.kept ?? "");
+        if (path) note(id, d.copy(e.by === "edit" ? "acpEditPutBack" : "acpShellReviewed", { path }));
+        if (kept) note(id, d.copy("acpShellKept", { kept }), "error");
+      } else if (e.code === "shell_unreviewable") note(id, d.copy("acpShellUnreviewable"), "error");
     }
     else if (e.kind === "permission") {
       const p = parsePermission(e);

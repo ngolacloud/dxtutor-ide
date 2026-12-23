@@ -31,7 +31,6 @@ import "./app/styles";
 import "./app/actions";
 import "./app/store";
 import "./boot";
-import "./app/globals";
 import "./features/theme";
 import "./features/notifications";
 import "./features/remote";
@@ -112,6 +111,8 @@ import "./features/sessions/index";
 import "./features/preview/index";
 /* as quotas dos fornecedores na barra de estado (#st-quota): cabeçalhos de limite e o plano do Codex CLI (desktop) */
 import "./features/quota/index";
+/* as actualizações do próprio IDE (#st-update): a última release publicada e assinada (desktop) */
+import "./features/update/index";
 /* worktrees prontas a usar: o setup (ligar/copiar) que cada worktree nova do repositório recebe */
 import "./features/worktrees/index";
 /* os agentes agendados (H6c): o painel da paleta — estado, próxima execução, correr agora, pausar, acrescentar */

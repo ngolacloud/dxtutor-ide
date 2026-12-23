@@ -185,6 +185,15 @@ export const choose = (s: OverlayState, id: string, choice: "accept" | "reject")
   map(s, id, (h) => ({ ...h, choice }));
 
 /** The review a hunk belongs to, once every one of its hunks has a choice. */
+/** The blocks of `id`'s review still waiting for the human's choice (open, not chosen), in the order they came;
+ *  `id` itself among them while it is undecided. Empty when `id` is in no review. */
+export function undecided(s: OverlayState, id: string): HunkState[] {
+  const r = s.reviews.find((x) => x.hunks.includes(id));
+  if (!r) return [];
+  const byId = new Map(s.hunks.map((h) => [h.id, h]));
+  return r.hunks.map((h) => byId.get(h)).filter((h): h is HunkState => !!h && isOpen(h) && h.choice === null);
+}
+
 export function completeReview(s: OverlayState, id: string): ReviewState | null {
   const r = s.reviews.find((x) => x.hunks.includes(id));
   if (!r) return null;
@@ -245,11 +254,25 @@ function place(lines: string[], h: HunkState): number | null {
 export function virtualView(real: string, path: string, s: OverlayState): VView {
   const lines = real.split("\n");
   const active = activeHunk(s);
+  /* two blocks on the same lines cannot both be drawn: the one still waiting for a choice wins over one already
+     decided, or the bar said «N more blocks to decide» and «Next block» had nowhere to go (2026-12-22) */
+  const taken: Array<[number, number]> = [];
+  // [a, b) are the old lines a block replaces (a === b: an insertion, which only collides strictly inside a range)
+  const overlaps = (a: number, b: number, x: number, y: number) => (a === b ? a > x && a < y : x === y ? x > a && x < b : a < y && x < b);
+  const collides = (a: number, b: number) => taken.some(([x, y]) => overlaps(a, b, x, y));
   const placed = s.hunks
     .filter((h) => h.path === path && isOpen(h))
     .map((h) => ({ h, at: place(lines, h) }))
     .filter((x): x is { h: HunkState; at: number } => x.at !== null)
-    .sort((x, y) => x.at - y.at);
+    .sort((x, y) => Number(x.h.choice !== null) - Number(y.h.choice !== null))
+    .filter((x) => {
+      const to = x.at + linesOf(x.h.old).length;
+      if (x.h.choice !== null && collides(x.at, to)) return false;
+      taken.push([x.at, to]);
+      return true;
+    })
+    // at the same line an insertion goes first (it takes no old line, so the block after it still draws)
+    .sort((x, y) => x.at - y.at || Number(linesOf(x.h.old).length > 0) - Number(linesOf(y.h.old).length > 0));
   const out: VLine[] = [];
   const blocks: VBlock[] = [];
   let i = 0;

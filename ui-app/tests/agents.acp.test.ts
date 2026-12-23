@@ -2,7 +2,7 @@
 // auditar antes de lançar, o comando EXACTO, as escritas na revisão de hunks, as permissões, o fim do turno, parar)
 // e a vista do separador (a caixa de texto sobrevive a cada actualização).
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import { acpCommand, MAX_ENTRIES, parseAuthRefusal, parsePermission, reduceUpdate, speaksAcp, stopNote, type AcpEntry } from "../src/features/agents/domain/acp";
 import { makeAcpRuns } from "../src/features/agents/application/acp-service";
 import type { AcpBackend } from "../src/features/agents/application/ports";
@@ -107,7 +107,8 @@ test("starting asks with the exact command, audits before and with the result, a
   const r = await w.acp.start(CLI);
   expect(r?.id).toBe("acp-1");
   expect(w.approvals[0].command).toBe("/bin/gemini --acp");
-  expect(w.approvals[0].list!.items.join(" ")).toMatch(/NOT reviewed/);
+  // os comandos dele correm fora da sandbox; numa pasta git o que escrevem volta como blocos (2026-12-22)
+  expect(w.approvals[0].list!.items.join(" ")).toMatch(/outside dxtutor's sandbox\. In a git folder, the files a command changed are put back/);
   expect(w.audits.map((a) => [a.action, a.outcome])).toEqual([["agents.acp.start", undefined], ["agents.acp.start", "ok"]]);
   expect(w.log).toEqual(["start /w gemini-cli /bin/gemini --acp", "hunks acp:acp-1"]);
   // the writes go to the editor; the decisions back to this run
@@ -175,10 +176,12 @@ test("an edit the backend could not review is said in the transcript", async () 
   await w.acp.handle({ run: "acp-1", kind: "notice", code: "edit_unreviewed", path: "other.txt" });
   await w.acp.handle({ run: "acp-1", kind: "notice", code: "edit_differs", path: "notes.txt" });
   await w.acp.handle({ run: "acp-1", kind: "notice", code: "unknown", path: "x" });
+  await w.acp.handle({ run: "acp-1", kind: "notice", code: "permission_unrecorded", path: "cargo test", error: "disk full" });
   const notes = w.acp.get("acp-1")!.entries.filter((e) => e.kind === "note");
   expect(notes).toEqual([
     { kind: "note", text: expect.stringMatching(/^other\.txt: the agent changed this file without asking/), tone: "error" },
     { kind: "note", text: expect.stringMatching(/^notes\.txt: what the agent wrote is not what you accepted/), tone: "error" },
+    { kind: "note", text: expect.stringMatching(/^«cargo test» was refused: .*disk full/), tone: "error" },
   ]);
 });
 
@@ -216,7 +219,7 @@ describe("ACP hunks in the real review (harness)", () => {
     vi.useFakeTimers();
     w = await bootApp();
     CI = await import("../src/features/codev/index");
-    w.FS[w.ROOT + "src/a.rs"] = { content: "fn a() {}\n", orig: "fn a() {}\n" };
+    store().workspaceStore.files[store().workspaceStore.root + "src/a.rs"] = { content: "fn a() {}\n", orig: "fn a() {}\n" };
   });
   afterEach(() => vi.useRealTimers());
 
@@ -234,7 +237,7 @@ describe("ACP hunks in the real review (harness)", () => {
     await vi.advanceTimersByTimeAsync(50);
     expect(decided).toEqual([["acp-1", [{ hunk: "acp-1:h1", accept: true }]]]);
     // nothing was written by the UI: the agent's backend applies the accepted blocks
-    expect(w.FS[w.ROOT + "src/a.rs"].content).toBe("fn a() {}\n");
+    expect(store().workspaceStore.files[store().workspaceStore.root + "src/a.rs"].content).toBe("fn a() {}\n");
     h.close();
   });
 });

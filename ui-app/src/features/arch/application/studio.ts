@@ -10,6 +10,8 @@
    O desenho NASCE VAZIO (sem dados de demonstração) e guarda-se por raiz, na mesma chave
    do Studio original (`dxnext-studio:<raiz>`). Sem DOM e sem window: tudo passa pelas portas. */
 
+import { fixedCopy } from "../../../app/i18n-copy";
+import { ARCH_ENGINE_MESSAGES } from "./messages";
 import {
   addComponent, addGroup, addView, connect, descendants, emptyDesign, findGroup, findNode, findView,
   parseDesign, relationFor, relationTakesEvent, removeComponent, removeConnection, removeGroup, removeView,
@@ -57,14 +59,13 @@ export interface ArchStudioState {
 
 export const storageKey = (root: string | null): string => `dxnext-studio:${root ?? "default"}`;
 
-export const NEEDS_DESKTOP = "Validation and scaffolding run in the Rust backend: open the desktop app.";
-
 type ConnPatch = Partial<Pick<ArchConnection, "style" | "protocol" | "label" | "event" | "source">>;
 type GroupPatch = Partial<{ label: string; kind: GroupKind; style: GroupStyle; source: string }>;
 type ViewPatch = Partial<Pick<ArchView, "title" | "color" | "daemonless" | "strict">>;
 
 export function makeArchStudio(deps: ArchStudioDeps) {
   const { gateway, store, workspace, renderer, files, repaint } = deps;
+  const copy = deps.copy ?? fixedCopy(ARCH_ENGINE_MESSAGES.en);
   const s: ArchStudioState = {
     design: emptyDesign(), sel: null, linking: null, findings: [], validating: false,
     valError: "", preview: null, written: null, opError: "", notice: "",
@@ -99,7 +100,7 @@ export function makeArchStudio(deps: ArchStudioDeps) {
   async function validate(): Promise<ArchFinding[]> {
     if (!gateway.available()) {
       s.findings = [];
-      s.valError = NEEDS_DESKTOP;
+      s.valError = copy("needsDesktop");
       repaint("inspector");
       return [];
     }
@@ -134,11 +135,12 @@ export function makeArchStudio(deps: ArchStudioDeps) {
   const selectedGroup = (): string | undefined => (s.sel?.t === "group" ? s.sel.id : undefined);
 
   /** Liga dois componentes; pede o nome do evento quando a relação publica ou consome. */
-  function connectNodes(from: string, to: string): void {
+  async function connectNodes(from: string, to: string): Promise<void> {
     const a = node(from), b = node(to);
     if (!a || !b) return;
     const takesEvent = isEventKind(a.kind) && isEventKind(b.kind) && relationTakesEvent(relationFor(a.kind, b.kind));
-    const event = takesEvent ? (workspace.prompt("Event name (routing key):", "") ?? "").trim() : "";
+    const event = takesEvent ? (await workspace.prompt(copy("eventName"), "") ?? "").trim() : "";
+    if (!node(from) || !node(to)) return;  // apagados enquanto se perguntava
     if (connect(s.design, from, to, event)) s.sel = { t: "edge", i: s.design.connections.length - 1 };
     changed();
   }
@@ -148,7 +150,7 @@ export function makeArchStudio(deps: ArchStudioDeps) {
     s.written = null;
     if (!gateway.available()) {
       s.preview = null;
-      s.opError = NEEDS_DESKTOP;
+      s.opError = copy("needsDesktop");
       repaint("inspector");
       return [];
     }
@@ -172,9 +174,9 @@ export function makeArchStudio(deps: ArchStudioDeps) {
 
   /** Substitui o desenho por um importado (sem posições → auto-layout). Confirma se o
    *  desenho actual não está vazio. */
-  function replaceDesign(next: Design, positioned: boolean): boolean {
+  async function replaceDesign(next: Design, positioned: boolean): Promise<boolean> {
     const current = s.design.components.length + s.design.groups.length;
-    if (current && !workspace.confirm("Replace the current design with the imported one? The current design is not kept.")) return false;
+    if (current && !await workspace.confirm(copy("replaceDesign"))) return false;
     s.design = positioned ? next : autoLayout(next);
     s.sel = null;
     s.linking = null;
@@ -190,13 +192,13 @@ export function makeArchStudio(deps: ArchStudioDeps) {
 
   async function importSource(source: string): Promise<boolean> {
     s.ioError = ""; s.ioMessage = ""; s.importWarnings = [];
-    if (!gateway.available()) { ioFail(NEEDS_DESKTOP); return false; }
+    if (!gateway.available()) { ioFail(copy("needsDesktop")); return false; }
     try {
       const r = await gateway.importMermaid(source);
-      if (!replaceDesign(r.design, false)) { repaint("inspector"); return false; }
+      if (!await replaceDesign(r.design, false)) { repaint("inspector"); return false; }
       s.io = true;
       s.importWarnings = r.warnings;
-      s.ioMessage = `Imported ${r.design.components.length} components, ${r.design.connections.length} arrows and ${r.design.groups.length} groups.`;
+      s.ioMessage = copy("imported", { n: r.design.components.length, e: r.design.connections.length, g: r.design.groups.length });
       s.mdBlocks = null;
       repaint("inspector");
       return true;
@@ -249,33 +251,33 @@ export function makeArchStudio(deps: ArchStudioDeps) {
     async exportAs(format: ExportFormat): Promise<string | null> {
       s.ioError = ""; s.ioMessage = "";
       const d = s.design;
-      if (!d.components.length && !d.groups.length) { ioFail("The design is empty: nothing to export."); return null; }
+      if (!d.components.length && !d.groups.length) { ioFail(copy("emptyExport")); return null; }
       let bytes: Uint8Array;
       try {
         if (format === "svg") bytes = new TextEncoder().encode(renderer.svg(d));
         else if (format === "png") bytes = await renderer.png(d);
         else if (format === "json") bytes = new TextEncoder().encode(designFile(d));
         else {
-          if (!gateway.available()) { ioFail(NEEDS_DESKTOP); return null; }
+          if (!gateway.available()) { ioFail(copy("needsDesktop")); return null; }
           bytes = new TextEncoder().encode(await gateway.exportMermaid(toArchitecture(d)));
         }
       } catch (e) { ioFail(e); return null; }
       const name = `${defaultExportName(d)}.${EXPORT_EXT[format]}`;
       const root = workspace.root();
       if (gateway.available() && root) {
-        const rel = (workspace.prompt(`Save in the project folder (${root}) as:`, `${EXPORT_DIR}/${name}`) ?? "").trim();
+        const rel = (await workspace.prompt(copy("saveAs", { root }), `${EXPORT_DIR}/${name}`) ?? "").trim();
         if (!rel) return null;
-        if (!isSafeRel(rel)) { ioFail(`«${rel}» must be a path inside the project folder.`); return null; }
-        if (!workspace.confirm(`Write ${rel} in ${root}? An existing file with that name is replaced.`)) return null;
+        if (!isSafeRel(rel)) { ioFail(copy("unsafePath", { rel })); return null; }
+        if (!await workspace.confirm(copy("writeExport", { rel, root }))) return null;
         try {
           const written = await gateway.saveExport(root, rel, bytes);
-          s.ioMessage = `${written} written.`;
+          s.ioMessage = copy("written", { rel: written });
           repaint("inspector");
           return written;
         } catch (e) { ioFail(e); return null; }
       }
       files.download(name, bytes, EXPORT_MIME[format]);
-      s.ioMessage = `${name} downloaded.`;
+      s.ioMessage = copy("downloaded", { name });
       repaint("inspector");
       return name;
     },
@@ -286,24 +288,24 @@ export function makeArchStudio(deps: ArchStudioDeps) {
     async openFromProject(rel: string): Promise<void> {
       s.ioError = ""; s.ioMessage = ""; s.importWarnings = []; s.mdBlocks = null;
       const root = workspace.root();
-      if (!gateway.available()) { ioFail(NEEDS_DESKTOP); return; }
-      if (!root) { ioFail("Open a folder first: files are read from the project."); return; }
+      if (!gateway.available()) { ioFail(copy("needsDesktop")); return; }
+      if (!root) { ioFail(copy("openFolderRead")); return; }
       rel = rel.trim();
-      if (!isSafeRel(rel)) { ioFail(`«${rel}» must be a path inside the project folder.`); return; }
+      if (!isSafeRel(rel)) { ioFail(copy("unsafePath", { rel })); return; }
       let text: string;
       try { text = await gateway.readFile(root, rel); } catch (e) { ioFail(e); return; }
       if (/\.json$/i.test(rel)) {
         const design = readDesignFile(text);
-        if (!design) { ioFail(`${rel} is not a Studio design file.`); return; }
-        if (replaceDesign(design, true)) s.ioMessage = `${rel} opened.`;
+        if (!design) { ioFail(copy("notDesign", { rel })); return; }
+        if (await replaceDesign(design, true)) s.ioMessage = copy("opened", { rel });
         repaint("inspector");
         return;
       }
       const blocks = mermaidBlocks(text);
-      if (!blocks.length) { ioFail(`${rel} has no Mermaid graph/flowchart to import (sequence diagrams are not imported).`); return; }
+      if (!blocks.length) { ioFail(copy("noMermaid", { rel })); return; }
       if (blocks.length === 1) { await importSource(blocks[0].source); return; }
       s.mdBlocks = blocks;
-      s.ioMessage = `${rel} has ${blocks.length} diagrams: choose one.`;
+      s.ioMessage = copy("chooseDiagram", { rel, n: blocks.length });
       repaint("inspector");
     },
     async importBlock(i: number): Promise<void> {
@@ -416,7 +418,7 @@ export function makeArchStudio(deps: ArchStudioDeps) {
     },
     setGroupParent(id: string, parent: string | null): void {
       if (!setGroupParent(s.design, id, parent ?? undefined)) {
-        s.notice = "A group cannot be placed inside itself.";
+        s.notice = copy("groupInsideItself");
         repaint("inspector");
         return;
       }
@@ -441,7 +443,7 @@ export function makeArchStudio(deps: ArchStudioDeps) {
       ensureLoaded();
       const id = addView(s.design, title);
       if (!id) {
-        s.notice = "The comparison mode has at most two panels.";
+        s.notice = copy("maxPanels");
         repaint("inspector");
         return null;
       }
@@ -469,9 +471,9 @@ export function makeArchStudio(deps: ArchStudioDeps) {
     // ── auto-layout ──
     /** Arruma tudo por camadas, de cima para baixo. Substitui as posições à mão: pede
      *  confirmação quando já há componentes. */
-    arrange(confirmed = false): boolean {
+    async arrange(confirmed = false): Promise<boolean> {
       if (!s.design.components.length && !s.design.groups.length) return false;
-      if (!confirmed && !workspace.confirm("Lay out the whole design top to bottom? The positions you set by hand will be replaced.")) return false;
+      if (!confirmed && !await workspace.confirm(copy("arrange"))) return false;
       const next = autoLayout(s.design);
       s.design.components = next.components;
       s.design.groups = next.groups;
@@ -564,7 +566,7 @@ export function makeArchStudio(deps: ArchStudioDeps) {
       else if (s.linking !== id) {
         const from = s.linking;
         s.linking = null;
-        connectNodes(from, id);
+        void connectNodes(from, id);
         return;
       }
       repaint("all");
@@ -574,17 +576,17 @@ export function makeArchStudio(deps: ArchStudioDeps) {
      *  confirmação explícita (a pré-visualização mostra antes o que seria escrito). */
     async scaffold(): Promise<string[] | null> {
       const root = workspace.root();
-      if (!gateway.available()) { s.opError = NEEDS_DESKTOP; repaint("inspector"); return null; }
-      if (!root) { s.opError = "Open a folder first: the scaffold is written there."; repaint("inspector"); return null; }
+      if (!gateway.available()) { s.opError = copy("needsDesktop"); repaint("inspector"); return null; }
+      if (!root) { s.opError = copy("openFolderWrite"); repaint("inspector"); return null; }
       const findings = await validate();
       if (s.valError || findings.some((f) => f.severity === "error")) {
-        s.opError = "The design has errors: fix them before generating the scaffold.";
+        s.opError = copy("designErrors");
         repaint("inspector");
         return null;
       }
       const files = s.preview ?? (await preview());
       if (s.opError) return null;
-      if (!workspace.confirm(`Write ${files.length} files under ${root}? Existing files are never overwritten.`)) return null;
+      if (!await workspace.confirm(copy("writeScaffold", { n: files.length, root }))) return null;
       s.opError = "";
       try {
         s.written = await gateway.scaffold(root, toArchitecture(s.design));

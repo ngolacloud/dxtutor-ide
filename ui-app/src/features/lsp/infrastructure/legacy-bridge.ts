@@ -2,7 +2,7 @@
    O ÚNICO ficheiro da subárvore `features/lsp/` autorizado a ler `window.*` (A8 do
    arch-check). Lê o workspace aberto pelo desktop (`DXR.root`), o prefixo das chaves
    (`ROOT`), o `FS` em memória e o separador activo (`cur` + `tabOf`); chama o pintor
-   publicado (`paintEd`), o `openPath`, o `writeFile` (edições do rename; o autosave leva-as ao
+   do registo (`services.editor.paintEd`), o `openPath`, o `writeFile` (edições do rename; o autosave leva-as ao
    disco) e o `show` (volta a mostrar o ficheiro activo); acrescenta o «Go to Symbol» ao `CMD` da
    paleta. Não publica nada no `window`. Acessores lêem
    `window` NO ACTO (a pasta abre de forma assíncrona). */
@@ -13,68 +13,53 @@ import { translator } from "../../../app/i18n";
 import { positionToOffset } from "../domain/positions";
 import { LSP_OVERRIDE_MESSAGES } from "../application/override-messages";
 import type { EditorPort, WorkspacePort } from "../application/ports";
+import { workspaceStore } from "../../../app/store/workspace";
+import { editorStore } from "../../../app/store/editor";
 
-interface Tab {
-  kind?: string;
-  path?: string;
-}
 interface Globals {
   DXR?: { root?: string | null };
-  ROOT?: string;
-  FS?: Record<string, { content: string } | undefined>;
-  cur?: string | null;
-  tabOf?: (id: string | null) => Tab | null | undefined;
-  paintEd?: (key: string) => void;
-  openPath?: (key: string, line?: number) => void;
-  stPos?: () => void;
-  writeFile?: (key: string, content: string) => void;
-  show?: (id: string | null) => void;
-  CMD?: [string, string, () => void, string?][];
 }
 const G = window as unknown as Globals;
 const t = translator(LSP_OVERRIDE_MESSAGES);
 
-/** Acrescenta uma entrada à paleta de comandos (o array `CMD` já publicado; não cria globais). */
-export function addPaletteCommand(label: string, key: string, run: () => void): void {
-  const cmd = G.CMD;
-  if (cmd && !cmd.some((c) => c[0] === label)) cmd.push([label, key, run]);
-}
+/** Acrescenta uma entrada à paleta de comandos (se ainda não existe). */
+export { addCommand as addPaletteCommand } from "../../../app/store/commands";
 
 function fileKeyOfTab(tabId: string | null): string | null {
-  const t = G.tabOf?.(tabId);
+  const t = services.tabs?.tabOf(tabId);
   return t && t.kind === "file" && typeof t.path === "string" ? t.path : null;
 }
 
 export const workspace: WorkspacePort = {
   diskRoot: () => G.DXR?.root ?? null,
-  virtualPrefix: () => String(G.ROOT ?? ""),
+  virtualPrefix: () => String(workspaceStore.root ?? ""),
   fileKeyOfTab,
-  currentFileKey: () => fileKeyOfTab(G.cur ?? null),
-  text: (key) => G.FS?.[key]?.content ?? null,
+  currentFileKey: () => fileKeyOfTab(editorStore.currentTabId ?? null),
+  text: (key) => workspaceStore.files?.[key]?.content ?? null,
 };
 
 export const editor: EditorPort = {
   repaint: (key) => {
-    if (fileKeyOfTab(G.cur ?? null) === key && document.getElementById("ed-ta")) G.paintEd?.(key);
+    if (fileKeyOfTab(editorStore.currentTabId ?? null) === key && document.getElementById("ed-ta")) services.editor?.paintEd(key);
   },
   open: (key, line, character) => {
-    G.openPath?.(key, line);
+    services.tabs?.openPath(key, line);
     const ta = document.getElementById("ed-ta") as HTMLTextAreaElement | null;
     if (!ta) return;
     const o = positionToOffset(ta.value, { line: line - 1, character });
     ta.focus({ preventScroll: true });
     ta.setSelectionRange(o, o);
-    G.stPos?.();
+    services.editor?.stPos();
   },
   notify: (message) => toast(message),
-  writeFile: (key, text) => G.writeFile?.(key, text),
+  writeFile: (key, text) => services.workspace?.writeFile(key, text),
   reload: (key) => {
-    if (fileKeyOfTab(G.cur ?? null) === key) G.show?.(G.cur ?? null);
+    if (fileKeyOfTab(editorStore.currentTabId ?? null) === key) services.tabs?.show(editorStore.currentTabId ?? null);
   },
   replaceText: (key, text, caret) => {
     const ta = document.getElementById("ed-ta") as HTMLTextAreaElement | null;
-    if (!ta || fileKeyOfTab(G.cur ?? null) !== key) {
-      G.writeFile?.(key, text);
+    if (!ta || fileKeyOfTab(editorStore.currentTabId ?? null) !== key) {
+      services.workspace?.writeFile(key, text);
       return;
     }
     ta.value = text;
@@ -86,7 +71,7 @@ export const editor: EditorPort = {
   /* a faixa no topo da vista do ficheiro (antes do `.ed`): o servidor em falta, ou um servidor que o
      projecto pede e espera pela aprovação (`kind: "approval"`, com «Review…») */
   notice: (key, n, onDismiss, acts) => {
-    if (fileKeyOfTab(G.cur ?? null) !== key) return;
+    if (fileKeyOfTab(editorStore.currentTabId ?? null) !== key) return;
     const ed = document.getElementById("ed-ta")?.closest(".ed");
     if (!ed || !ed.parentElement) return;
     ed.parentElement.querySelector(":scope > #lsp-missing")?.remove();

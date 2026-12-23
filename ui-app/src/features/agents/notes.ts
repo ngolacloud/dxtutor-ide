@@ -7,8 +7,8 @@ export const AGENTS_NOTES: FeatureNotes = {
   title: "Agentes externos: outras CLIs de código ao lado do Co-Dev",
   summary:
     "Corre o Claude Code, o Codex CLI, o Gemini CLI, o Aider ou o OpenCode num terminal do dxtutor: na pasta aberta ou numa worktree git só desse agente, num ramo novo. A faixa «Agentes», por cima da conversa do Co-Dev, mostra cada um com o estado e há quanto tempo corre. O agente é o programa do fabricante, com a tua conta: corre fora da política, da sandbox e da redacção do dxtutor, e o diálogo de aprovação di-lo.",
-  code: ["src-tauri/src/agents.rs", "src-tauri/src/commands/agents.rs", "src-tauri/src/pty.rs", "src-tauri/src/acp_host.rs", "crates/tutor-agent/src/acp.rs", "ui-app/src/features/agents/"],
-  updated: "2026-12-16",
+  code: ["src-tauri/src/agents.rs", "src-tauri/src/agents_setup.rs", "src-tauri/src/commands/agents.rs", "src-tauri/src/pty.rs", "src-tauri/src/acp_host.rs", "crates/tutor-agent/src/acp.rs", "ui-app/src/features/agents/"],
+  updated: "2026-12-22",
   actions: [
     {
       title: "Lançar um agente",
@@ -109,6 +109,37 @@ export const AGENTS_NOTES: FeatureNotes = {
         "O Aider não fala ACP, por isso não tem esta entrada.",
       ],
       covers: ["agents:acp-login", "agents:acp-retry"],
+    },
+    {
+      title: "Configurar os agentes (instalar, entrar, testar, modelo)",
+      where: ["Definições › Agentes"],
+      what: "Mostra cada agente que o dxtutor sabe usar pelo Agent Client Protocol (Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, Copilot, Qwen Code, Mistral Vibe e goose) e em que estado está: não instalado, sem o adaptador, instalado, precisa de entrar, pronto ou não respondeu. Daqui instalas, entras na conta, testas a ligação e escolhes o modelo.",
+      howTo: [
+        "Abre a pasta do projecto e depois as Definições, na categoria Agentes.",
+        "Num agente por instalar, lê o comando do fabricante e carrega em «Instalar o …». Confirma no diálogo; a instalação corre num terminal à vista.",
+        "Se o estado for «precisa de entrar», carrega em «Entrar…» e entra no programa do fabricante, no terminal.",
+        "Carrega em «Testar a ligação». Se correr bem, o estado passa a «pronto» e aparecem os modelos que o agente oferece.",
+        "Escolhe o modelo. Vale para as sessões novas.",
+        "Para um agente que não está na lista, escreve em «Outro agente» um nome e o programa com os argumentos, carrega em «Acrescentar…» e confirma a linha no diálogo.",
+      ],
+      flow: [
+        "`agents_detect` dá o catálogo com o comando de instalação, a página oficial e o que falta para o correr; `agents_check` pergunta a versão e, quando o fabricante tem um comando para isso, se entraste. Só o código de saída é lido.",
+        "`agents_acp_test` corre a linha à vista, faz o `initialize`, o `auth/status` se o agente o tiver, e abre uma sessão vazia numa pasta temporária. Nenhum pedido vai ao modelo. Auditado como `agents.acp.test`.",
+        "`agents_install` só corre a linha aprovada, e só se for a do catálogo, na tua pasta pessoal. Auditado como `agents.install`, antes e com o resultado.",
+        "`agents_options_save` guarda as escolhas num ficheiro teu, fora do projecto. Cada sessão nova põe-nas; a que o agente já não aceitar é dita na conversa e ele corre com a dele.",
+        "`agents_own_save` diz primeiro a linha exacta, com o caminho do programa, e só guarda o agente se for essa a que aprovaste. Fica no mesmo ficheiro teu; `agents_own_remove` esquece-o. Auditados como `agents.own.add` e `agents.own.remove`.",
+      ],
+      tips: [
+        "Com uma conta Google pessoal (gratuita, AI Pro ou AI Ultra), usa o Antigravity CLI. O Gemini CLI serve para licenças do Gemini Code Assist Standard ou Enterprise e para chaves de API pagas.",
+        "O Claude Code e o Codex precisam de duas instalações: o programa e o adaptador do protocolo.",
+      ],
+      limits: [
+        "Sem uma pasta aberta só se vê o estado: instalar, entrar e testar ficam no registo de auditoria do projecto.",
+        "«Instalado» quer dizer que o programa não diz se entraste na conta. O teste pode abrir a sessão e o agente só pedir a entrada no primeiro pedido.",
+        "Num agente teu, nenhum argumento pode ter espaços nem parecer uma chave, e o dxtutor não o instala nem lhe pergunta a versão.",
+        "O modo do agente não se escolhe: ele pergunta sempre antes de editar, para as alterações chegarem ao editor em blocos.",
+      ],
+      covers: ["agents:cfg-refresh", "agents:cfg-test", "agents:cfg-login", "agents:cfg-install", "agents:cfg-option", "agents:cfg-own-add", "agents:cfg-own-remove"],
     },
   ],
 };

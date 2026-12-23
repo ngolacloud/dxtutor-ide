@@ -5,6 +5,7 @@
    Proves: updates and upgrades only reach the terminal once approved; the onboarding map opens files
    and runs entry points; a change is reviewed grouped by theme with each file's diff and «reviewed»
    marks; and attaching to a container picks the container and the process and runs over DAP. */
+import { answer } from "./ask";
 import { test, expect, type Page } from "@playwright/test";
 
 function fakeBackend(): void {
@@ -65,9 +66,10 @@ async function boot(page: Page): Promise<void> {
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
   await page.waitForFunction(() => (window as unknown as { DXR?: { git?: boolean } }).DXR?.git === true);
-  await page.evaluate(() => { const w = window as unknown as { runTask: (c: string) => void; __ran: string[] }; w.__ran = []; w.runTask = (c: string) => { w.__ran.push(c); }; });
 }
-const ran = (page: Page) => page.evaluate(() => (window as unknown as { __ran: string[] }).__ran);
+/** Os comandos que chegaram a um terminal de tarefa: o `pty_spawn` que o backend recebeu (as shells vão sem comando). */
+const ran = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __fake: { calls: Array<{ cmd: string; args: Record<string, unknown> }> } }).__fake.calls.filter((c) => c.cmd === "pty_spawn" && c.args.command).map((c) => c.args.command));
 const calls = (page: Page, cmd: string) => page.evaluate((cmd) => (window as unknown as { __fake: { calls: Array<{ cmd: string; args: Record<string, unknown> }> } }).__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args), cmd);
 const palette = async (page: Page, label: string) => {
   await page.keyboard.press("Control+Shift+P");
@@ -81,13 +83,11 @@ test("dependencies and the onboarding map", async ({ page }) => {
   const cb = page.locator(".cb").first();
   await expect(cb.locator(".cb-row.bad")).toContainText("zip 2.1.0");
   expect((await calls(page, "deps_report")).at(-1)).toEqual({ root: "/proj", online: false });
-  let asked = "";
-  page.once("dialog", (d) => { asked = d.message(); void d.dismiss(); });
   await cb.locator('[data-action="cb-upgrade"][data-on="0|ratatui"]').click();
-  await expect.poll(() => asked).toContain("cargo add ratatui@0.30.2");
+  expect(await answer(page, "no")).toContain("cargo add ratatui@0.30.2");
   expect(await ran(page)).toEqual([]);
-  page.once("dialog", (d) => void d.accept());
   await cb.locator('[data-action="cb-update"][data-on="0|hyper"]').click();
+  await answer(page, "ok");
   await expect.poll(() => ran(page)).toEqual(["cargo update -p hyper"]);
   await page.screenshot({ path: test.info().outputPath("a10-deps.png") });
 

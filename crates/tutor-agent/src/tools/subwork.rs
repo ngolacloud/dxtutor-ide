@@ -30,6 +30,11 @@ fn git(dir: &Path, args: &[&str], index: Option<&Path>) -> Result<String, String
     Ok(String::from_utf8_lossy(&o.stdout).trim_end().to_string())
 }
 
+/// Why an implementer cannot start outside a repository, and what the model does instead (a dead end otherwise:
+/// a small model then writes a made-up call as text).
+pub const NO_REPOSITORY: &str = "the project folder is not a git repository, and the implementer works in a git \
+     worktree. Do the change yourself with the file tools (write, edit), or ask the human to turn on git for the project.";
+
 /// A sub-agent's worktree: where it works and the commit its changes are measured against.
 pub struct SubWork {
     pub dir: PathBuf,
@@ -45,27 +50,26 @@ pub struct Changes {
 }
 
 impl SubWork {
-    /// The snapshot of `project` and a detached worktree on it.
+    /// The snapshot of `project` and a detached worktree on it. A repository with no commit yet (just made with
+    /// `git init`, as a new project is) works too: the snapshot is then a root commit of what the folder has.
     pub fn start(project: &Path) -> Result<SubWork, String> {
-        let head = git(project, &["rev-parse", "--verify", "HEAD"], None)
-            .map_err(|_| "the implementer needs a git repository with a commit".to_string())?;
+        if git(project, &["rev-parse", "--git-dir"], None).is_err() {
+            return Err(NO_REPOSITORY.to_string());
+        }
+        let head = git(project, &["rev-parse", "--verify", "-q", "HEAD"], None).ok();
         let index = super::unique_temp("dxtutor-subagent-index", "idx");
         let snap = (|| {
-            git(project, &["read-tree", &head], Some(&index))?;
+            if let Some(h) = &head {
+                git(project, &["read-tree", h], Some(&index))?;
+            }
             git(project, &["add", "-A"], Some(&index))?;
             let tree = git(project, &["write-tree"], Some(&index))?;
-            git(
-                project,
-                &[
-                    "commit-tree",
-                    &tree,
-                    "-p",
-                    &head,
-                    "-m",
-                    "dxtutor: sub-agent snapshot",
-                ],
-                None,
-            )
+            let mut args = vec!["commit-tree", tree.as_str()];
+            if let Some(h) = &head {
+                args.extend(["-p", h.as_str()]);
+            }
+            args.extend(["-m", "dxtutor: sub-agent snapshot"]);
+            git(project, &args, None)
         })();
         let _ = std::fs::remove_file(&index);
         let base = snap?;
@@ -210,11 +214,43 @@ mod tests {
         // nothing changed: no patch
         let w = SubWork::start(p).unwrap();
         assert!(w.changes("t2").unwrap().saved.is_none());
-        // no repository: said
+        // no repository: said, with what to do instead
         let e = tempfile::tempdir().unwrap();
-        assert!(SubWork::start(e.path())
-            .err()
-            .unwrap()
-            .contains("git repository"));
+        assert_eq!(
+            SubWork::start(e.path()).err().as_deref(),
+            Some(NO_REPOSITORY)
+        );
+    }
+
+    #[test]
+    fn a_repository_with_no_commit_yet_works_from_what_the_folder_has() {
+        // a new project: `git init` and files, no commit (the implementer refused it before)
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path();
+        git(p, &["init", "-q", "--initial-branch=main"], None).unwrap();
+        std::fs::write(p.join("Cargo.toml"), "[package]\nname = \"ping\"\n").unwrap();
+        let w = SubWork::start(p).unwrap();
+        assert!(w.dir.join("Cargo.toml").exists());
+        std::fs::create_dir_all(w.dir.join("src")).unwrap();
+        std::fs::write(w.dir.join("src/main.rs"), "fn main() {}\n").unwrap();
+        let c = w.changes("t1").unwrap();
+        assert!(c.stat.contains("src/main.rs"), "{}", c.stat);
+        let saved = c.saved.clone().unwrap();
+        drop(w);
+        // the person's repository still has no commit and the same index; the patch applies on the folder
+        assert!(git(p, &["rev-parse", "--verify", "-q", "HEAD"], None).is_err());
+        assert_eq!(
+            git(p, &["diff", "--cached", "--name-only"], None).unwrap(),
+            ""
+        );
+        git(p, &["apply", &saved.display().to_string()], None).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(p.join("src/main.rs")).unwrap(),
+            "fn main() {}\n"
+        );
+        // an empty new project too
+        let e = tempfile::tempdir().unwrap();
+        git(e.path(), &["init", "-q"], None).unwrap();
+        assert!(SubWork::start(e.path()).is_ok());
     }
 }

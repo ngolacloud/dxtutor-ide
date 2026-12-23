@@ -92,11 +92,10 @@ apresentar árvore e grafo sem ciclos. Não se cria uma crate por tipo/ficheiro.
 - **`platform/`**: `tauri/` (os clientes IPC tipados — 0 `invoke` cru fora daqui) e `desktop/` (o que só existe
   na app Tauri, instalado por `bridge.ts`; as features expõem portas em `app/desktop.ts`, que o desktop
   preenche — nada de reatribuir funções no `window`).
-- **O `window` (fecho da U7, medida corrigida na U7p):** 291 publicações contando as superfícies `publish({…})` das pontes e as escritas por fachada (a medida antiga, que só via `window.X =` e `Object.assign(window, {…})`, descera de 286 a 130) e 7 shims de estado `ownedGlobal`. Ficam as
-  que módulos ou testes de outras sessões ainda lêem, as decoradas em tempo de execução e as chamadas por nome
-  (os passos `boot…boot6`/`i18nBoot` do `startup.ts`); o inventário, com quem desbloqueia cada nome, está no
-  ADR-0004 («U7 — fecho»). Regras: só os ficheiros da lista A9 do `arch-check` publicam no `window`, e as
-  métricas do `ui-metrics.sh` (globais, shims) só descem.
+- **O `window` (fechado na U7p27 do ADR-0011, 2026-12-23):** a app publica lá um só nome, o `DXR`, no
+  `platform/desktop/context.ts` (o porquê está no ADR). O estado partilhado vive nos stores de `app/store`; nenhum tem
+  acessor no `window`. O A9 do `arch-check` recusa outro ficheiro a publicar, as métricas do `ui-metrics.sh` só descem, e
+  o `tests/window-facades.test.ts` recusa quem leia do `window` um nome que já lá não está.
 - **Como um módulo lê outro:** por import, se o dono avalia antes; pelo registo `app/services.ts` (chamado no
   acto, nunca ao avaliar) se o dono avalia depois — um import puxaria a avaliação do dono para mais cedo e
   trocaria a ordem dos efeitos. Estado partilhado lê-se no store de `app/store`.

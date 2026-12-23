@@ -44,16 +44,84 @@ quadro foram regenerados nessa altura (decisão do dono; o diff foi só a remoç
 genBacklogIssues/mkIssue, testes de dispatch delegado — o «Delegar» com agente falso) e
 `tests/board.domain.test.ts` (domínio puro). **Sem runner guionado (ADR-0006, R3a):** correr
 uma issue (Delegar, Sprint, ⚡ Agente) é ramo gitflow → o agente real implementa-a (porta
-`agent`, `codevAgentStory`, modo plano) → commit do que mudou → os testes do projecto
+`agent`, `services.codev.agentStory`, modo plano) → commit do que mudou → os testes do projecto
 (`projectTests`) → «Validação funcional» ou volta a desenvolvimento; a porta `scm.settle()`
 espera pela fila git/disco do desktop entre os passos. Sem agente, di-lo. Saíram os
 produtores `gen`/`fix` (templates dos geradores), os testes-predicado, o router e as pausas
 encenadas — e com eles o bug do `sleep(380)` global. O «Gerar backlog» do Studio cria issues
-só com o enunciado e o contexto do desenho na nota. **Backlog por pasta (R3b):** no desktop com pasta, o
-quadro carrega-se do backend ao abrir a pasta (`board_load`) e grava-se quando muda
-(`board_save`, por detecção de mudança com debounce — `board/domain/persist.ts` mapeia
-Issue ↔ Story, o que não tem coluna vai em `meta`); no browser fica em memória. **Equipa do
+só com o enunciado e o contexto do desenho na nota. **O quadro é só memória (ADR-0014 P4b4):** no
+desktop as issues são do Project; o `BL` esvazia-se ao abrir uma pasta e serve o browser e o auto-teste. **Equipa do
 projecto (R3c):** os escopos dos assistentes (onde escrevem, que comandos correm) derivam-se
 da estrutura da pasta aberta (`features/team-scopes.ts`, pura) e o `.dxtutor/team.json` do
 projecto manda; gravar a equipa escreve-o lá (sem pasta, no LS). O custo das issues vem do uso
 real do agente (porta `onUsage` do agente v2 → contador de uso e `ctx`).
+
+## A API do quadro saiu do `window` (U7p15, 2026-12-21)
+
+As 14 funções que o `features/board.ts` publicava (`mkIssue`, `openBoard`, `setStage`, `autoTest`, `rejectIssue`,
+`dropIssue`, `newIssue`, `genBacklog`, `genBacklogIssues`, `runIssue`, `delegate`, `runSprint`, `approveIssue`,
+`renderBoardView`) são **exports** do módulo. Só o **estado** continua publicado: `publish({ BL, STAGES })`.
+
+- **Quem avalia DEPOIS do quadro** (a ordem é a do `main.ts`: o quadro é o 65.º) **importa-as**: `app/commands.ts`,
+  `app/boot-steps.ts`, a ponte das boas-vindas, o auto-teste. Um import de um módulo já avaliado não muda a ordem.
+- **Quem avalia ANTES** chama `services.board` **no acto**: as tarefas (49), a ponte do Co-Dev (51), o Studio (61),
+  a equipa (60). Nunca por import — puxava a avaliação do quadro para mais cedo.
+- **`runIssue`/`delegate`/`runSprint`/`approveIssue` exportam-se COMPOSTAS** com as políticas da U4g3
+  (`runIssueCosted`/`delegateOwned`/`runSprintGuarded`/`approveExplained`), que é o que o `window` publicava. Quem
+  precisa da versão base pede-a ao motor (`board/application/board-engine.ts`), não ao módulo.
+- **GOTCHA-porta-trocável:** os pontos de entrada que o markup de OUTRAS features usa — `board:openBoard`,
+  `board:runSprint` e o largar de `board:col` — resolvem a API **no acto pelo `services.board`**, não pela função
+  local. É de propósito: era o `window` que dava esse ponto de troca, e é lá que o `tests/app.actions-wiring.test.ts`
+  a substitui para ver que argumentos lhe chegam. Quem mexer nesses três handlers e os ligar à função local parte
+  esse teste.
+- Os `decoratedRunIssue`/`decoratedApproveIssue`/`decoratedDelegate`/`decoratedRunSprint` da ponte **saíram**: liam
+  `window.X` no acto porque o monólito (app.ts/v5/v6) decorava estes nomes, e desde a U4g3 as políticas compõem-se
+  no `features/board.ts` e mais ninguém decora. As arestas internas chamam as compostas directamente.
+- **Os testes** lêem o módulo, não o `window`: `BMod = await import("../src/features/board")` depois do `bootApp()`
+  (`board.golden`, `board.persist`, `team.r3c`). O `w.BL` continua a valer enquanto o estado for publicado.
+
+### O estado do quadro saiu do `window` (U7p18, 2026-12-21)
+
+O `BL` (o backlog) e o `STAGES` já não estão no `window`: são exports do `features/board.ts` e entradas do
+`services.board`. O `BL` é um **objecto que o módulo muta** — quem o importa vê sempre o backlog a sério, é a mesma
+referência que o `publish({ BL, STAGES })` punha no `window`.
+
+- **Importam** (avaliam depois do quadro, 64): o `features/shell.ts` (o contador de issues à espera de validação, no
+  badge do Tasks) e o auto-teste.
+- **Lêem pelo registo, no acto** (avaliam antes): o `features/tasks.ts` (48), a ponte do Co-Dev (50) e o
+  `features/team.ts` (59).
+- **A ponte do quadro também lê pelo registo**, não por import: é o resíduo que importa a ponte, e um import ao
+  contrário fechava o ciclo.
+
+Com isto o `features/board.ts` **não publica nada** e saiu da lista `A9_ALLOW` do `arch-check.sh`; a função
+`publish` da ponte desapareceu.
+
+**GOTCHA-owner-nulo:** o «devolver a issue» (`tasks:giveBack`) escrevia `owner = null` através de uma fachada solta
+que declarava `owner: string | null`. O domínio diz `owner?: string`, e sem a fachada o `tsc` recusa: passa a
+`delete it.owner`. É equivalente: os filtros comparam `=== "you"`.
+
+## O painel Tasks lê o Project (ADR-0014 P4b1, 2026-12-23)
+
+Com um Project na pasta, o painel mostra as issues dele. Sem Project, ou com um vazio, mostra o quadro em memória (`BL`), o
+do browser.
+
+- **Quem lê é a feature `project`** (`application/task-feed.ts`, `domain/task-list.ts`), por `services.project.tasks()`;
+  quem desenha é o `features/tasks.ts` (`projectTasks`). O clique vai a `services.project.openIssue(key)`.
+- **GOTCHA — ler não pode criar:** o `project_load` insere o Project se ele não existir. O painel abre-se em qualquer
+  pasta, por isso lê pelo `project_peek` (`ProjectStore::read`), que devolve `null`.
+- **Quando relê:** depois de cada operação do Project na janela, ao mudar de pasta ou de projecto do workspace, e ao
+  desenhar o painel se a última leitura tem mais de 2 s (o Co-Dev e a porta de integração movem issues no backend). Só
+  redesenha se a lista mudou, senão o desenho e a leitura chamavam-se um ao outro.
+- **As issues antigas passam para o Project (P4b3):** o `moveOldBoard` (`features/board.ts`) pede-o ao backend uma vez por
+  abertura, quando os projectos da pasta já se conhecem (`workspaceProjects.ready`). O backend (`project::legacy`) lê o
+  `tasks.sqlite3`, confere e marca a pasta. **GOTCHA:** ninguém escreve nesse ficheiro desde a P4b4, mas o leitor
+  (`BoardStore::load_board`) tem de ficar: uma pasta que não se abriu desde então ainda lá tem as issues.
+- **Criar vai para o Project (P4b2):** o motor do quadro tem a porta `project` (`ProjectPort`), disponível só na app
+  desktop com pasta. A «Nova issue» chama `services.project.createIssue`; o «Gerar backlog» sem agente manda propostas
+  (`projectInbox`) e nada fica no `BL`; se não chegaram todas, di-lo e os componentes continuam planeados. O `mkIssue` continua a criar no `BL`: é a fábrica do auto-teste e do browser.
+- **O «Quadro»** abre o Project na app desktop com pasta; no browser abre o quadro em memória.
+- Testes: `tests/tasks.project.test.ts`, passo `tasksProject` do auto-teste, `e2e/project.e2e.ts`.
+
+**O painel Tarefas (2026-12-23):** os textos do painel e da página de uma issue vêm de `features/tasks-view.messages.ts`
+(en e pt-AO). O `rerender("board")` do motor redesenha também o painel quando está à vista: uma issue criada ali não
+aparecia sem sair e voltar. Prova-o `tests/tasks.locale.test.ts`.

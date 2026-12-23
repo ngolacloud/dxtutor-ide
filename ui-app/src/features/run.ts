@@ -11,23 +11,22 @@
 
    Regista o seu pane (`RP.run`, ADR-0004 U4j2) e publica `renderRunPane` no `window` (i18n). */
 
+import { openFolderButton } from "../app/open-folder";
 import { $, hd, svg, esc } from "../core";
 import { RP } from "../app/store/registry";
 import { projectsClient, type ProjectInfo } from "../platform/tauri/projects";
 import { commandsFor, type ProjectFiles } from "./run-commands";
 import { translator } from "../app/i18n";
 import { RUN_MESSAGES } from "./run.messages";
+import { services } from "../app/services";
+import { workspaceStore } from "../app/store/workspace";
+import { layoutStore } from "../app/store/layout";
 
 const txr = translator(RUN_MESSAGES);
 
 interface Term { runTask?: (cmd: string, o?: { cwd?: string; label?: string }) => unknown }
 interface Globals {
   DXR?: { root?: string | null; term?: Term };
-  FS: Record<string, { content: string }>;
-  ROOT: string;
-  PANE: string;
-  runTask: (cmd: string) => unknown;
-  setPanelTab: (t: string) => void;
 }
 const G = window as unknown as Globals;
 const root = (): string | null => G.DXR?.root ?? null;
@@ -37,8 +36,8 @@ const relOf = (r: string, abs: string): string => (abs === r ? "" : abs.startsWi
 
 /** Os ficheiros de um projecto, pelo FS carregado (chaves `ROOT + caminho relativo`). */
 function filesOf(rel: string): ProjectFiles {
-  const base = G.ROOT + (rel ? rel + "/" : "");
-  return { has: (f) => !!G.FS[base + f], read: (f) => G.FS[base + f]?.content ?? null };
+  const base = workspaceStore.root + (rel ? rel + "/" : "");
+  return { has: (f) => !!workspaceStore.files[base + f], read: (f) => workspaceStore.files[base + f]?.content ?? null };
 }
 
 let state: { root: string | null; loading: boolean; projects: ProjectInfo[] | null; error: string | null } = { root: null, loading: false, projects: null, error: null };
@@ -48,14 +47,14 @@ function load(r: string): void {
   projectsClient().detect(r).then(
     (ps) => { if (state.root === r) state = { root: r, loading: false, projects: ps, error: null }; },
     (e) => { if (state.root === r) state = { root: r, loading: false, projects: null, error: e instanceof Error ? e.message : String(e) }; },
-  ).finally(() => { if (state.root === r && G.PANE === "run") renderRunPane(); });
+  ).finally(() => { if (state.root === r && layoutStore.pane === "run") renderRunPane(); });
 }
 
 /** Corre `cmd` na pasta `cwd`: num terminal de tarefa (PTY) quando há, senão com `cd`. */
 function runIn(cmd: string, cwd: string): void {
   const t = G.DXR?.term;
-  if (t && t.runTask) { G.setPanelTab("terminal"); void t.runTask(cmd, { cwd, label: cmd }); return; }
-  G.runTask(cwd && cwd !== root() ? `cd '${cwd.replace(/'/g, "'\\''")}' && ${cmd}` : cmd);
+  if (t && t.runTask) { services.shell!.setPanelTab("terminal"); void t.runTask(cmd, { cwd, label: cmd }); return; }
+  services.terminal!.runTask(cwd && cwd !== root() ? `cd '${cwd.replace(/'/g, "'\\''")}' && ${cmd}` : cmd);
 }
 
 /** Renderiza o pane «Run»: os projectos detectados e os seus comandos. */
@@ -63,18 +62,18 @@ function renderRunPane(): void {
   const el = $("#pane-run");
   if (!el) return;
   const r = root();
-  if (!r) { el.innerHTML = hd("Run") + `<div class="sections"><div class="sec-empty">${txr("noFolder")}</div></div>`; return; }
+  if (!r) { el.innerHTML = hd("Run") + `<div class="sections"><div class="sec-empty">${txr("noFolder")}</div>${openFolderButton()}</div>`; return; }
   if (state.root !== r) load(r);
   const acts = `<button title="Voltar a detectar os projectos" data-run-refresh="1">${svg("refresh")}</button>`;
   let body: string;
   if (state.loading) body = '<div class="sec-empty">A detectar os projectos…</div>';
-  else if (state.error) body = `<div class="sec-empty" style="color:var(--red)">${txr("detectError", { error: esc(state.error) })}</div>`;
+  else if (state.error) body = `<div class="sec-empty u-red">${txr("detectError", { error: esc(state.error) })}</div>`;
   else if (!state.projects || !state.projects.length) body = `<div class="sec-empty">${txr("noProjects")}</div>`;
   else body = `<div class="sec-empty">${txr("eachCommand")}</div>` + state.projects.map((p) => {
     const rel = relOf(r, p.path), cmds = commandsFor(p.kind, filesOf(rel), txr);
-    return `<div class="scm-grp notr">${esc(p.name)}<span class="cnt">${esc(p.kind)}</span></div>${rel ? `<div class="sec-empty notr" style="padding-top:0">${esc(rel)}/</div>` : ""}` +
+    return `<div class="scm-grp notr">${esc(p.name)}<span class="cnt">${esc(p.kind)}</span></div>${rel ? `<div class="sec-empty notr u-pt0">${esc(rel)}/</div>` : ""}` +
       (cmds.length
-        ? cmds.map((c) => `<div class="scm-row" data-run-cmd="${esc(c.cmd)}" data-run-cwd="${esc(p.path)}" title="${esc(c.cmd)}"><span class="ic" style="color:var(--green)">${svg("run")}</span><span class="nm notr">${esc(c.cmd)}</span><span class="pth notr">${esc(c.label)}</span></div>`).join("")
+        ? cmds.map((c) => `<div class="scm-row" data-run-cmd="${esc(c.cmd)}" data-run-cwd="${esc(p.path)}" title="${esc(c.cmd)}"><span class="ic u-green">${svg("run")}</span><span class="nm notr">${esc(c.cmd)}</span><span class="pth notr">${esc(c.label)}</span></div>`).join("")
         : `<div class="sec-empty">${txr("noCommands")}</div>`);
   }).join("");
   el.innerHTML = hd("Run", acts) + `<div class="sections">${body}</div>`;

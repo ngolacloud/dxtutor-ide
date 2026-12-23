@@ -737,8 +737,7 @@ pub async fn codev_project_intent(
     provider: String,
     model: Option<String>,
 ) -> Result<crate::codev_project::Intent, String> {
-    use tauri::Manager;
-    let config = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let config = crate::config_dir(&app).map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         crate::codev_project::intent(
             &config,

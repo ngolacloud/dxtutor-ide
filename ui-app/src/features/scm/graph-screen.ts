@@ -6,16 +6,18 @@
    through the scm bridge, read at call time. */
 
 import { bus } from "../../app/bus";
+import { tabHostLive } from "../../app/tab-host";
 import { VIEW } from "../../app/store/registry";
-import { registerActions, globalCalls, callGlobal } from "../../app/actions";
+import { registerActions } from "../../app/actions";
 import { services } from "../../app/services";
 import { translator } from "../../app/i18n";
-import { LANE, authorOf, isFlow, graphLayout, graphSel, setGraphSel, gfPrompt, pickBranch } from "../scm";
+import { LANE, authorOf, isFlow, graphLayout, graphSel, setGraphSel, gfPrompt, pickBranch, setPaneTrack } from "../scm";
 import { makeGraphScreen } from "./application/graph-screen";
 import { tauriGitRefs, tauriLifecycle, openExternal } from "./infrastructure/tauri";
 import { lifecycleOf } from "./domain/lifecycle";
 import * as B from "./infrastructure/legacy-bridge";
-import { sync, setRemoteSource } from "./extras";
+import { gitExtras, sync, setRemoteSource } from "./extras";
+import { BRANCH_DRAG } from "../../app/drag";
 import { GRAPH_MESSAGES } from "./ui/graph.messages";
 import { GRAPH_SCREEN_MESSAGES } from "./ui/graph-screen-messages";
 import { renderGraphDetail, renderGraphScreen, type GraphCommitVm, type GraphVm } from "./ui/graph-view";
@@ -80,7 +82,7 @@ function model(): GraphVm {
   const selFiles = selectedFiles(sel);
   return {
     repo: G.order.length > 0 || !!B.gitRoot(),
-    layout: L, commits, lanes: LANE, branch: br,
+    layout: L, width: host?.clientWidth ?? 0, commits, lanes: LANE, branch: br,
     flow: br === "develop" ? "develop" : isFlow(br) ? "flow" : "other", goToDevelop: tg("goToDevelop"),
     selected: sel, files: selFiles, refs: st.refs, fallbackLabels,
     loading: st.loading, error: st.error, branchCount: st.refs ? st.refs.branches.length : Object.keys(G.refs).length,
@@ -94,11 +96,11 @@ function model(): GraphVm {
 }
 
 function paint(): void {
-  if (!host || !host.isConnected) return;
-  const body = host.querySelector(".gl-main"), top = body ? body.scrollTop : 0;
+  if (!tabHostLive(host, "graph")) return;
+  const body = host.querySelector(".gl-scroll"), top = body ? body.scrollTop : 0;
   const box = host.querySelector<HTMLInputElement>(".gl-search"), typing = !!box && document.activeElement === box, caret = box?.selectionStart ?? null;
   host.innerHTML = renderGraphScreen(t, model());
-  const nb = host.querySelector(".gl-main");
+  const nb = host.querySelector(".gl-scroll");
   if (nb) nb.scrollTop = top;
   if (typing) { const nbox = host.querySelector<HTMLInputElement>(".gl-search"); if (nbox) { nbox.focus(); if (caret !== null) nbox.setSelectionRange(caret, caret); } }
 }
@@ -107,32 +109,63 @@ function paint(): void {
    desktop app, and a click redrew it up to five times. Returns false when only a full redraw is right: no screen, a
    search on (the files take part in it, and a filtered commit has no row), or the selected row is not drawn. */
 function paintDetail(): boolean {
-  if (!host || !host.isConnected) return false;
+  if (!tabHostLive(host, "graph")) return false;
   const main = host.querySelector(".gl-main"), sel = graphSel(), G = B.git();
   if (!main || !isEmptyQuery(parseQuery(graphScreen.state().query))) return false;
   const row = sel ? Array.from(host.querySelectorAll<HTMLElement>(".gl-row[data-on]")).find((r) => r.dataset.on === sel) : null;
   if (sel && (!row || !G.c[sel])) return false;
   host.querySelectorAll<HTMLElement>(".gl-row.sel").forEach((r) => { if (r !== row) r.classList.remove("sel"); });
   row?.classList.add("sel");
-  const html = renderGraphDetail(t, { commit: sel ? G.c[sel] : undefined, files: selectedFiles(sel), lifecycle: selectedLifecycle(sel) });
+  const html = renderGraphDetail(t, { commit: sel ? { ...G.c[sel], author: authorOf(G.c[sel].a), time: B.rel(G.c[sel].t) } : undefined, files: selectedFiles(sel), lifecycle: selectedLifecycle(sel) });
   const old = main.querySelector(":scope > .gl-det");
   if (old) { if (html) old.outerHTML = html; else old.remove(); }
   else if (html) main.insertAdjacentHTML("beforeend", html);
   return true;
 }
-graphScreen.subscribe((what) => { if (what === "detail" && paintDetail()) return; paint(); });
-sync.subscribe(() => { paint(); if (!sync.busy()) graphScreen.invalidate(); });
+/* the Source Control pane shows the current branch against its upstream (GitLens-like), from these same refs: read once
+   when the pane draws in a desktop repository, and the pane redraws when they arrive (not while the message is typed) */
+setPaneTrack(() => {
+  const st = graphScreen.state();
+  if (!B.gitRoot()) return null;
+  if (!st.refs) { if (!st.loading && !st.error) void graphScreen.load(); return null; }
+  const cur = st.refs.branches.find((b) => b.current);
+  return cur ? { upstream: cur.upstream ?? null, ahead: cur.ahead, behind: cur.behind, gone: cur.gone, syncing: !!sync.busy() } : null;
+});
+let paneRefs: unknown = null;
+graphScreen.subscribe((what) => {
+  const refs = graphScreen.state().refs;
+  if (refs !== paneRefs) { paneRefs = refs; if (document.activeElement?.id !== "scm-msg") B.panes().scm?.(); }
+  if (what === "detail" && paintDetail()) return; paint();
+});
+sync.subscribe(() => { paint(); if (document.activeElement?.id !== "scm-msg") B.panes().scm?.(); if (!sync.busy()) graphScreen.invalidate(); });
+
+/* the graph column takes a share of the tab's width: draw again when that share changed (a drag of the side bar, the panel) */
+let watched: ResizeObserver | null = null;
+function watchWidth(h: HTMLElement): void {
+  watched?.disconnect();
+  if (typeof ResizeObserver === "undefined") return;
+  let step = Math.round(h.clientWidth / 60), timer = 0;
+  watched = new ResizeObserver(() => {
+    const now = Math.round(h.clientWidth / 60);
+    if (now === step || !h.clientWidth) return;
+    step = now;
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (host === h) paint(); }, 120) as unknown as number;
+  });
+  watched.observe(h);
+}
 
 /** The graph tab's renderer (was `renderGraphView`; the desktop self-test and the tests call it). */
 export function renderGraphView(_t: unknown, h: HTMLElement): void {
   host = h;
   paint();
+  watchWidth(h);
   if (B.gitRoot() && !graphScreen.state().refs && !graphScreen.state().loading) void graphScreen.load();
 }
 VIEW.graph = renderGraphView;
 
 /* the repository changed outside the editor (a commit, checkout, the desktop's syncGit): read the refs again */
-bus.on("workspace:changed", ({ fromEditor }) => { if (!fromEditor && host && host.isConnected) { graphScreen.invalidate(); paint(); } });
+bus.on("workspace:changed", ({ fromEditor }) => { if (!fromEditor && tabHostLive(host, "graph")) { graphScreen.invalidate(); paint(); } });
 
 const select = (h: string | null): void => {
   setGraphSel(h);
@@ -141,11 +174,28 @@ const select = (h: string | null): void => {
   if (!paintDetail()) services.tabs!.rerender("graph");
 };
 
+/* ADR-0018 G3: a branch label (on a row or in the sidebar) dragged onto another one. While dragging, the browser hides
+   what it carries: only its type says it is a branch */
+const dragOf = (ev: Event): DataTransfer | null => (ev as DragEvent).dataTransfer;
+const isBranchDrag = (ev: Event): boolean => Array.from(dragOf(ev)?.types ?? []).includes(BRANCH_DRAG);
+const clashOf = (b: string): string[] => { const p = graphScreen.state().predictions[b]; return p && !p.clean && !p.error ? p.files : []; };
+
 registerActions({
-  ...globalCalls("graph", ["gfFinish"]),
+  "graph:branch": {
+    dragstart: (c) => { const dt = dragOf(c.ev); if (dt) { dt.setData(BRANCH_DRAG, c.on); dt.effectAllowed = "link"; } },
+    dragover: (c) => { if (!isBranchDrag(c.ev)) return; c.ev.preventDefault(); dragOf(c.ev)!.dropEffect = "link"; c.el.classList.add("drop"); },
+    dragleave: (c) => c.el.classList.remove("drop"),
+    drop: (c) => {
+      c.el.classList.remove("drop");
+      if (!isBranchDrag(c.ev)) return;
+      c.ev.preventDefault();
+      void gitExtras.dropBranch(dragOf(c.ev)!.getData(BRANCH_DRAG), c.on, clashOf);
+    },
+  },
+  "graph:gfFinish": { click: () => void services.scm!.gfFinish() },
   "graph:pickBranch": { click: () => pickBranch() },
   "graph:gfPrompt": { click: (c) => gfPrompt(c.on as Parameters<typeof gfPrompt>[0]) },
-  "graph:toDevelop": { click: () => { callGlobal("checkout", "develop"); services.tabs!.rerender("graph"); } },
+  "graph:toDevelop": { click: () => { services.scm!.checkout("develop"); services.tabs!.rerender("graph"); } },
   "graph:select": { click: (c) => select(graphSel() === c.on ? null : c.on) },
   "graph:goto": { click: (c) => {
     const h = c.on.slice(0, 7);

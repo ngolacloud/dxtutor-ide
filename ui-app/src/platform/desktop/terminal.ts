@@ -5,10 +5,13 @@
    que o features/terminal.ts consulta (U4h3). */
 
 import type { RunOpts } from "./context";
+import { setPanelTab } from "../../features/shell";
 import type { TerminalDesktop } from "../../features/terminal";
 import { desktopPorts } from "../../app/desktop";
 import type { DesktopContext } from "./context";
-import { scrollTerm, cwd, echoCmd, newInput } from "../../features/terminal";
+import { scrollTerm, cwd, echoCmd, newInput, termRefreshPrompt } from "../../features/terminal";
+import { gitStore } from "../../app/store/git";
+import { $, toast } from "../../core";
 
 export function installTerminal(ctx: DesktopContext): void {
 const { R, shell, fsx, sh, stream, escH, ansi } = ctx;
@@ -80,7 +83,7 @@ termExec(v, _termExec) {
 },
 promptHTML(_promptHTML) {
   if (!R.root) return _promptHTML();
-  return `<span class="pr"><span>${escH(R.user || "you")}</span><span class="at">@</span><span>${escH(R.host || "local")}</span><span class="at">:</span><span class="pth">${escH(cwd.get().join("/"))}</span>${R.git ? `<span class="br"> (${escH(BRANCH)})</span>` : ""}<span class="at">$</span></span> `;
+  return `<span class="pr"><span>${escH(R.user || "you")}</span><span class="at">@</span><span>${escH(R.host || "local")}</span><span class="at">:</span><span class="pth">${escH(cwd.get().join("/"))}</span>${R.git ? `<span class="br"> (${escH(gitStore.branch)})</span>` : ""}<span class="at">$</span></span> `;
 },
 };
 desktopPorts.terminal = terminalDesktop;

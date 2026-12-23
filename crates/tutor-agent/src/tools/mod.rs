@@ -209,7 +209,13 @@ pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
 /// 25 = o `read` de um ficheiro com mais de 500 linhas, sem `offset`/`limit`, devolve o início e o mapa dos símbolos
 ///      (cada um com o intervalo de linhas, pelo mapa sintáctico do anfitrião) em vez das primeiras 500 linhas; o
 ///      modelo lê depois só o intervalo de que precisa. A descrição do `read` di-lo (só onde o anfitrião dá o mapa).
-pub const TOOLSET_VERSION: u32 = 25;
+/// 26 = o Co-Dev governa o backlog (decisão do dono, 2026-12-22): a `ide` ganha `project.next` (a issue em curso,
+///      a próxima que pode começar, o que espera pela pessoa, ou que o projecto TERMINOU) e `project.start` (pergunta
+///      SEMPRE à pessoa, com a story; no sim, o cartão passa a Em curso, a conversa fica ligada à issue e o modelo
+///      recebe o prompt só dela). A descrição da `ide` diz que o backlog conduz o trabalho e que o desenvolvimento é
+///      test-first. A 25 retoma com a `ide` da 21. Como uma issue pode começar a meio de uma conversa, o
+///      `finish_issue` passa a estar em todas as sessões (sem issue, diz que não há nada para fechar).
+pub const TOOLSET_VERSION: u32 = 26;
 
 /// O estado partilhado entre as ferramentas de fluxo e a sessão.
 #[derive(Clone, Default)]
@@ -288,13 +294,15 @@ pub fn agent_tools(
         }));
     }
     // toolset 7 (F4.5): the end of an issue, after the toolset 6 tools; from toolset 9 only in
-    // the sessions that work on an issue
-    if version >= 7 && (version < 9 || opts.issue) {
+    // the sessions that work on an issue; from toolset 26 in every session (an issue may start mid-conversation,
+    // `ide project.next`; without one, `finish_issue` says there is nothing to close)
+    if version >= 7 && (version < 9 || opts.issue || version >= 26) {
         v.push(Arc::new(flow::FinishIssue {
             criteria: flow_state.criteria.clone(),
             finished: flow_state.finished.clone(),
             dod: (version >= 10).then(|| flow_state.dod.clone()),
             gate: flow_state.finish_gate.clone(),
+            next_hint: version >= 26,
         }));
     }
     // toolset 8 (F2.1): line edits anchored on the lines' text

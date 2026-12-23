@@ -8,7 +8,8 @@
 import { esc } from "../core";
 import { isDesktop } from "../platform/tauri/core";
 import { workspaceProjects as fetchProjects } from "../platform/tauri/projects";
-import { callGlobal, registerActions } from "./actions";
+import { registerActions } from "./actions";
+import { services } from "./services"; /* U7p19: a paleta já não está no window; lê-se no acto (este módulo avalia antes dela) */
 
 export interface WsProject {
   name: string;
@@ -37,6 +38,7 @@ const KEY = (root: string): string => `dx-project:${root}`;
 let root: string | null = null;
 let projects: WsProject[] = [];
 let current = ".";
+let known = false;
 const listeners = new Set<() => void>();
 
 function remember(): void {
@@ -84,6 +86,8 @@ export const workspaceProjects = {
   currentPath: (): string => workspaceProjects.current()?.path ?? ".",
   /** The open workspace (absolute), or `null`. */
   root: (): string | null => root,
+  /** Whether the projects of the folder `r` have been read: before that `currentDir` is only the folder itself. */
+  ready: (r: string): boolean => known && root === r,
   /** The current project's folder (absolute), or `null` without a workspace. */
   currentDir: (): string | null => (root ? projectDir(root, workspaceProjects.currentPath()) : null),
   select(path: string): void {
@@ -99,6 +103,7 @@ export const workspaceProjects = {
   /** Reads the projects of `r` (the folder just opened). */
   async load(r: string, fetch: (root: string) => Promise<unknown> = fetchProjects): Promise<void> {
     root = r;
+    known = false;
     projects = [];
     current = ".";
     try {
@@ -109,6 +114,7 @@ export const workspaceProjects = {
     if (root !== r) return; // another folder opened meanwhile
     const saved = recall(r);
     current = saved && projects.some((p) => p.path === saved) ? saved : projects.find((p) => p.path === ".")?.path ?? projects[0]?.path ?? ".";
+    known = true;
     changed();
   },
 };
@@ -116,15 +122,15 @@ export const workspaceProjects = {
 registerActions({
   "workspace:pickProject": {
     click: () =>
-      void callGlobal("palette", "", {
+      services.palette!.open("", {
         ph: "Work in which project of this workspace?",
         items: projects.map((p) => ({ l: p.name, d: `${p.path === "." ? "(root)" : p.path}${p.language ? ` · ${p.language}` : ""}`, run: () => workspaceProjects.select(p.path) })),
       }),
   },
 });
 
-/* in a setTimeout(0), like the debugger's capabilities: the board loads first when a folder opens (its IPC order
-   is fixed by board.persist.test) */
+/* in a setTimeout(0), like the debugger's capabilities: whoever resets on `dx:workspace` does it before the projects
+   are known (the board asks for its move on `onChange`) */
 document.addEventListener("dx:workspace", (e) => {
   const r = (e as CustomEvent<{ root?: string }>).detail?.root;
   if (isDesktop() && r) setTimeout(() => void workspaceProjects.load(r), 0);

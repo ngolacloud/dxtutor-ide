@@ -1,12 +1,15 @@
 // Studio de arquitectura (F0): caso de uso com portas falsas, e a vista com o despacho
 // delegado real (eventos DOM verdadeiros sobre data-action).
 import { describe, test, expect, beforeEach } from "vitest";
-import { makeArchStudio, NEEDS_DESKTOP, storageKey } from "../src/features/arch/application/studio";
+import { makeArchStudio, storageKey } from "../src/features/arch/application/studio";
+import { ARCH_ENGINE_MESSAGES } from "../src/features/arch/application/messages";
 import type { ArchGateway, DesignStore, Repaint, Workspace } from "../src/features/arch/application/ports";
 import type { Architecture, ArchFinding } from "../src/features/arch/domain/types";
 import { makeArchView } from "../src/features/arch/ui/view";
 import { bindActions } from "../src/features/arch/ui/actions";
 import { fakeFiles, fakeRenderer, ioGateway } from "./fixtures/arch-fakes";
+
+const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 function fakes(o: { desktop?: boolean; root?: string | null; findings?: ArchFinding[]; confirm?: boolean; prompts?: string[]; saved?: Record<string, unknown> } = {}) {
   const calls: { validate: Architecture[]; preview: number; scaffold: [string, Architecture][] } = { validate: [], preview: 0, scaffold: [] };
@@ -24,8 +27,8 @@ function fakes(o: { desktop?: boolean; root?: string | null; findings?: ArchFind
   const store: DesignStore = { load: (k) => saved[k] ?? null, save: (k, d) => { saved[k] = JSON.parse(JSON.stringify(d)); } };
   const workspace: Workspace = {
     root: () => (o.root === undefined ? "/proj" : o.root),
-    confirm: (m) => { confirms.push(m); return o.confirm ?? true; },
-    prompt: () => prompts.shift() ?? null,
+    confirm: async (m) => { confirms.push(m); return o.confirm ?? true; },
+    prompt: async () => prompts.shift() ?? null,
   };
   return { gateway, store, workspace, calls, saved, confirms, repaints, renderer: fakeRenderer, files: fakeFiles(), repaint: (s: Repaint) => { repaints.push(s); } };
 }
@@ -66,7 +69,7 @@ describe("caso de uso", () => {
     expect(st.state().design.components.map((c) => c.id)).toEqual(["x"]);
   });
 
-  test("ligar a um broker pede o nome do evento", () => {
+  test("ligar a um broker pede o nome do evento", async () => {
     const f = fakes({ prompts: ["order.placed"] });
     const st = makeArchStudio(f);
     st.ensureLoaded();
@@ -76,6 +79,8 @@ describe("caso de uso", () => {
     st.linkClick("relay");
     st.linkClick("mq");
     expect(st.state().linking).toBeNull();
+    expect(st.state().design.connections).toEqual([]); // enquanto se pergunta, nada muda
+    await tick();
     expect(st.state().design.connections).toEqual([{ from: "relay", to: "mq", relation: "publishes", event: "order.placed" }]);
   });
 
@@ -85,7 +90,7 @@ describe("caso de uso", () => {
     st.ensureLoaded();
     st.add("service", "svc");
     await flush();
-    expect(st.state().valError).toBe(NEEDS_DESKTOP);
+    expect(st.state().valError).toBe(ARCH_ENGINE_MESSAGES.en.needsDesktop);
     expect(f.calls.validate.length).toBe(0);
     expect(await st.scaffold()).toBeNull();
     expect(f.calls.scaffold.length).toBe(0);
@@ -161,7 +166,7 @@ describe("vista + despacho delegado", () => {
     view = makeArchView({ studio: st, root: f.workspace.root, savesToProject: () => false });
     bindActions({
       "arch-link": { on: "click", run: () => st.toggleLinking() },
-      "arch-add": { on: "click", run: ({ on }) => { const n = f.workspace.prompt("", ""); if (n) st.add(on as "service", n); } },
+      "arch-add": { on: "click", run: async ({ on }) => { const n = await f.workspace.prompt("", ""); if (n) st.add(on as "service", n); } },
       "arch-name": { on: "change", run: ({ on, value }) => st.rename(on, value) },
       "arch-del": { on: "click", run: ({ on }) => st.remove(on) },
     });
@@ -179,6 +184,7 @@ describe("vista + despacho delegado", () => {
   test("acrescentar, renomear e apagar por data-action", async () => {
     const { st } = mount();
     (host.querySelector('[data-action="arch-add"][data-on="service"]') as HTMLElement).click();
+    await tick();
     expect(host.querySelectorAll("[data-n]").length).toBe(1);
     const inp = host.querySelector('[data-action="arch-name"]') as HTMLInputElement;
     inp.value = "Billing";

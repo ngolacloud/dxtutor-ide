@@ -8,9 +8,11 @@
 import type { AgentChatDeps, AgentImage, CardRef, ToolRef } from "./ports";
 import { ptCopy, type CodevCopy } from "./messages";
 import type { AgentEvent, ApprovalRequest, TrustKind } from "../domain/agent-events";
+import { DEBUG_TOOL, debugCall, debugResult, type DebugStep } from "../domain/debug-steps";
 import type { EngineReason } from "../domain/engine-reason";
 import { ago, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
 import type { BoardStory } from "../domain/agent-events";
+import { questionParts } from "../domain/question";
 import type { BacklogProposal } from "../domain/backlog";
 import { costUSD, formatUsage } from "../domain/pricing";
 import { proseOnly } from "../domain/prose";
@@ -29,6 +31,8 @@ interface Turn {
   noTools?: boolean;
   /** Live hunks: the file of each call that streams hunks. */
   hunkPaths: Map<string, string>;
+  /** ADR-0020 L2: what the Co-Dev did in the F5 session in this turn. */
+  debugSteps: DebugStep[];
   /** RF-G08: blocks of each call outside the lines the plan gave for their file */
   planOutside: Map<string, number>;
   /** What each sub-agent (`task` call) has done so far, for the line under its card. */
@@ -87,7 +91,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
   let sessionRoot: string | null = null;
   /** Provedor+modelo sem tool calling nativo (descoberto no 1.º pedido) → harness antigo. */
   const noTools = new Set<string>();
-  const key = (): string => `${deps.provider()}|${deps.model()}`;
+  const key = (): string => `${deps.provider()}|${deps.model()}${deps.engine ? `|${deps.engine()}` : ""}`;
   let turn: Turn | null = null;
   /* RF-S08 (F3.3): the plan `exit_plan` proposed in this session and the files written since it */
   let planSteps: PlanStep[] = [];
@@ -111,7 +115,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
   let unsubscribe: (() => void) | null = null;
 
   // the chat keeps prose: long code blocks go to the editor, not the reply (RF-CODEV-STREAM §7)
-  const text = (t: Turn): string => proseOnly(t.segments.filter((s) => s !== "").join("\n\n"));
+  const text = (t: Turn): string => proseOnly(t.segments.filter((s) => s !== "").join("\n\n"), copy("codeInEditor"));
 
   const toolRef = (t: Turn, id: string, name: string, label: string): ToolRef => {
     let r = t.tools.get(id);
@@ -175,8 +179,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
         const bar = presenter.stopReview(t.card, { checkpoint: cp, files: e.files }, {
           keep: () => bar.settle(copy("stopKept")),
           discard: () => {
-            if (deps.confirm && !deps.confirm(copy("stopDiscardConfirm", { n: e.files.length, id: cp }))) return;
             void (async () => {
+              if (deps.confirm && !await deps.confirm(copy("stopDiscardConfirm", { n: e.files.length, id: cp }))) return;
               try {
                 await gateway.rewind(sess, cp, false);
                 await deps.reloadFromDisk();
@@ -197,7 +201,10 @@ export function makeAgentChat(deps: AgentChatDeps) {
         const info = { checkpoint: e.checkpoint, tree: e.tree, files: e.files, more: e.more };
         const sess = s;
         const panel = deps.turnDiff;
-        presenter.turnDiff?.(t.card, info, () => panel?.open(sess, info));
+        // ADR-0020 L2: with the steps of the debugger that led to it
+        const steps = t.debugSteps;
+        if (steps.length) presenter.turnDiff?.(t.card, info, () => panel?.open(sess, info, steps), steps);
+        else presenter.turnDiff?.(t.card, info, () => panel?.open(sess, info));
         break;
       }
       case "stream": {
@@ -217,13 +224,14 @@ export function makeAgentChat(deps: AgentChatDeps) {
         // o pedido vai ser repetido: o parcial deste pedido é descartado
         if (t.segments.length) t.segments[t.segments.length - 1] = "";
         presenter.assistantText(t.card, text(t) || "…");
-        presenter.agentNote?.(t.card, "retry", `A repetir o pedido (${e.reason})…`);
+        presenter.agentNote?.(t.card, "retry", copy("retrying", { reason: e.reason }));
         break;
       case "tool_start":
         if (e.name === "exit_plan") {
           planSteps = parseSteps(e.input.steps);
           planTouched = [];
         }
+        if (e.name === DEBUG_TOOL) t.debugSteps = debugCall(t.debugSteps, e.id, e.input);
         if (e.name === "todo_write") presenter.agentTodos?.(t.card, parseTodos(e.input));
         else toolRef(t, e.id, e.name, describeCall(e.name, e.input));
         break;
@@ -235,16 +243,19 @@ export function makeAgentChat(deps: AgentChatDeps) {
         break;
       case "question":
         // RF-G06: the agent stopped to ask; the answer is the human's next message
-        presenter.agentNote?.(t.card, "question", `Pergunta do Co-Dev (responde na próxima mensagem): ${e.text}`);
+        if (presenter.agentQuestion) presenter.agentQuestion(t.card, questionParts(e.text));
+        else presenter.agentNote?.(t.card, "question", copy("questionNote", { text: e.text }));
         break;
       case "tool_result":
+        if (e.name === DEBUG_TOOL) t.debugSteps = debugResult(t.debugSteps, e.id, e.content, e.is_error);
         if (e.name === "task") subProgress(t, e.id, null, true);
-        // an error says why in full (the reason of a refusal is what the human has to read)
+        // an error goes back to the model, which corrects itself: kept whole but quiet, folded to one line (it asks
+        // nothing of the human — a red ✖ on every slip read as a decision to take, 2026-12-22)
         // a call refused before it ran has no card yet: name it by the file its blocks were for
-        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, t.hunkPaths.get(e.id) ?? ""), !e.is_error, summarizeResult(e.content, e.is_error ? 600 : 140));
+        if (e.name !== "todo_write") presenter.toolRunResult(toolRef(t, e.id, e.name, t.hunkPaths.get(e.id) ?? ""), !e.is_error, summarizeResult(e.content, copy, e.is_error ? 600 : 140), { quiet: e.is_error });
         break;
       case "usage":
-        presenter.agentNote?.(t.card, "usage", formatUsage(deps.model(), e.turn));
+        presenter.agentNote?.(t.card, "usage", formatUsage(deps.model(), e.turn, copy));
         deps.onUsage?.(e.request.input_tokens + e.request.cache_read_input_tokens + e.request.cache_creation_input_tokens, e.request.output_tokens, {
           cacheRead: e.request.cache_read_input_tokens,
           cacheWrite: e.request.cache_creation_input_tokens,
@@ -256,7 +267,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
         break;
       case "done": {
         if (!text(t)) presenter.assistantText(t.card, e.outcome.type === "done" ? copy("noText") : "");
-        const n = e.outcome.type === "cancelled" ? copy("cancelled") : outcomeNotice(e.outcome);
+        const n = outcomeNotice(e.outcome, copy);
         if (n) presenter.agentNote?.(t.card, "outcome", n);
         t.finish();
         break;
@@ -293,11 +304,11 @@ export function makeAgentChat(deps: AgentChatDeps) {
     const t = turn;
     if (!t || s !== session) return;
     const isPlan = r.call.name === "exit_plan";
-    const label = isPlan ? "plano proposto" : describeCall(r.call.name, r.call.input, r.call.command);
+    const label = isPlan ? copy("planProposed") : describeCall(r.call.name, r.call.input, r.call.command);
     const ref = toolRef(t, r.call.id, r.call.name, label);
     // RF-P03: in a PairCode session only the driver approves; refusing is always safe
     if (deps.canApprove && !deps.canApprove()) {
-      presenter.agentNote?.(t.card, "pair", "Só quem conduz a sessão PairCode aprova as propostas do Co-Dev: este pedido foi recusado. Pede o controlo e repete.");
+      presenter.agentNote?.(t.card, "pair", copy("pairOnlyDriver"));
       await gateway.approve(s, r.call.id, false, "na sessão PairCode só quem conduz aprova: o humano deste lado não conduz");
       return;
     }
@@ -305,8 +316,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
       presenter.agentPlan?.(ref, typeof r.call.input.plan === "string" ? r.call.input.plan : "");
       const ok = await gate
         .ask<boolean>(ref, [
-          { l: "Aprovar plano", v: true, pri: true, done: "✓ plano aprovado — a executar" },
-          { l: "Continuar a planear", v: false, done: "↺ continuar a planear" },
+          { l: copy("planApprove"), v: true, pri: true, done: copy("planApproved") },
+          { l: copy("planKeep"), v: false, done: copy("planKept") },
         ])
         .catch(() => false);
       await gateway.approve(s, r.call.id, ok, ok ? undefined : "o humano quer continuar a planear: ajusta o plano");
@@ -316,16 +327,16 @@ export function makeAgentChat(deps: AgentChatDeps) {
     presenter.toolReason?.(ref, copy("askedWhy", { reason: r.reason }), r.dangerous);
     const diff = callDiff(r.call.name, r.call.input);
     if (diff && diff.path) {
-      presenter.toolDiffLink?.(ref, () => deps.openDiff(diff.path, diff.before, diff.after, "proposta do agente"));
+      presenter.toolDiffLink?.(ref, () => deps.openDiff(diff.path, diff.before, diff.after, copy("agentProposal")));
     }
     type Choice = "allow" | "always" | "deny";
     const btns: Array<{ l: string; v: Choice; pri?: boolean; done: string }> = [
-      { l: "Permitir", v: "allow", pri: true, done: "✓ autorizado por ti" },
+      { l: copy("allow"), v: "allow", pri: true, done: copy("allowed") },
     ];
     if (r.suggestedRule && !r.dangerous) {
-      btns.push({ l: "Permitir sempre", v: "always", done: copy("allowedAlways", { rule: r.suggestedRule }) });
+      btns.push({ l: copy("allowAlways"), v: "always", done: copy("allowedAlways", { rule: r.suggestedRule }) });
     }
-    btns.push({ l: "Recusar", v: "deny", done: "✗ recusado por ti" });
+    btns.push({ l: copy("deny"), v: "deny", done: copy("denied") });
     // parado enquanto esperava (o gate rejeita) → recusa
     const v: Choice = await gate.ask<Choice>(ref, btns).catch((): Choice => "deny");
     await gateway.approve(s, r.call.id, v !== "deny", v === "deny" ? "o humano recusou" : undefined, v === "always");
@@ -356,7 +367,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
     }
   }
 
-  async function ensureSession(firstRequest = ""): Promise<string> {
+  async function ensureSession(firstRequest = "", planning = false): Promise<string> {
     await ensureSubscribed();
     if (session && (sessionKey !== key() || sessionRoot !== deps.workspace.root())) {
       // o seletor de modelo mudou, ou a pasta: outra sessão, do mesmo tipo
@@ -384,6 +395,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
         backlog: backlogScope,
         ...(toolScope ? { [toolScope]: true } : {}),
         ...(inWorktree ? { worktree: true } : {}),
+        // ADR-0010 G1: a conversa que o `/plano` abre é do Planner (numa conversa já aberta, fica nela)
+        ...(planning ? { planning: true } : {}),
       });
     }
     return session;
@@ -402,6 +415,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
     const signal = presenter.startAbort();
     try {
       const id = await ensureSession(q);
+      presenter.speaks?.(card, deps.speaker());
       deps.agentMap?.turn(id, { request: q, model: deps.model(), issue: issueKey });
       await new Promise<void>((resolve) => {
         const tt: Turn = {
@@ -409,7 +423,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
           segments: [],
           reasoning: "",
           tools: new Map(),
-          hunkPaths: new Map(),
+          hunkPaths: new Map(), debugSteps: [],
           subs: new Map(),
           planOutside: new Map(),
           finish: () => {
@@ -457,7 +471,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       }
       presenter.assistantText(card, copy("pickSession"));
       const now = deps.nowSecs();
-      const btns = list.slice(0, 6).map((s, i) => ({ l: describeSession(s, now), v: s.id, pri: i === 0 }));
+      const btns = list.slice(0, 6).map((s, i) => ({ l: describeSession(s, now, copy), v: s.id, pri: i === 0 }));
       const pick = await gate.ask<string>(card.tools, [...btns, { l: copy("cancel"), v: "" }]).catch(() => "");
       if (!pick) return;
       if (session && session !== pick) {
@@ -498,7 +512,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
   /** `/plano <pedido>`: liga o modo plano (só leitura até o plano ser aprovado) e envia. */
   async function plan(q: string): Promise<void> {
     try {
-      const id = await ensureSession(q);
+      const id = await ensureSession(q, true);
       await gateway.setPlan(id, true);
     } catch (e: unknown) {
       const c = presenter.thinking(deps.speaker());
@@ -519,7 +533,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       }
       presenter.assistantText(card, copy("pickCheckpoint"));
       const now = deps.nowSecs();
-      const btns = [...list].reverse().slice(0, 8).map((c) => ({ l: `#${c.id} · ${c.label} · ${ago(c.created, now)}`, v: c.id }));
+      const btns = [...list].reverse().slice(0, 8).map((c) => ({ l: `#${c.id} · ${c.label} · ${ago(c.created, now, copy)}`, v: c.id }));
       const pick = await gate.ask<number>(card.tools, [...btns, { l: copy("cancel"), v: 0 }]).catch(() => 0);
       if (!pick || !session) return;
       const msg = await gateway.rewind(session, pick);

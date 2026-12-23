@@ -23,13 +23,21 @@
 //!   whole, and when the call ends the file is checked against what was accepted
 //!   ([`EditorWrites::finish_edit`]).
 //!
+//! - **No terminal** (ADR-0010 A3, measured on 2026-12-22 by reading the published packages): none of the
+//!   catalogue's adapters calls `terminal/create` — `@agentclientprotocol/claude-agent-acp` 0.119.1 runs
+//!   Claude Code's own Bash, `@google/gemini-cli` 0.74.1 (`--acp`) reads only `clientCapabilities.fs`, and
+//!   `@agentclientprotocol/codex-acp` 2.16.1 runs the commands in Codex and reports them as display terminals
+//!   (`_meta.terminal_info`/`terminal_output`). Offering `terminal` would change nothing they do, so it stays
+//!   `false` and the UI says the commands run in the agent's own shell; a command it asks permission for
+//!   is answered by the person ([`Host::request_permission`]).
+//!
 //! What this does NOT cover (said in the audit): an agent that runs a shell command writes with it (the
 //! client offers no terminal, so the agent runs it itself), and an agent that writes the disk directly
 //! without asking (its own settings may allow edits without a question): the host says so when such an
 //! edit ends. The agent is the vendor's program with the person's
 //! credentials, outside dxtutor's sandbox — the UI says so when it starts.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -86,6 +94,16 @@ pub fn new_session_params(cwd: &Path, mcp: &[McpStdio]) -> Value {
         .map(|m| json!({"name": m.name, "command": m.command, "args": m.args, "env": []}))
         .collect();
     json!({"cwd": cwd.display().to_string(), "mcpServers": servers})
+}
+
+/// [`new_session_params`] with the agent's own `_meta` (an option the adapter documents, e.g. Claude Code's
+/// `claudeCode.options`); `None` sends none.
+pub fn new_session_params_meta(cwd: &Path, mcp: &[McpStdio], meta: Option<&Value>) -> Value {
+    let mut v = new_session_params(cwd, mcp);
+    if let (Some(m), Some(o)) = (meta, v.as_object_mut()) {
+        o.insert("_meta".into(), m.clone());
+    }
+    v
 }
 
 /// One choice of a permission request.
@@ -274,8 +292,8 @@ impl Client {
         )
     }
 
-    /// `initialize`: the client reads and writes files for the agent (no terminal). Refuses another
-    /// major version of the protocol.
+    /// `initialize`: the client reads and writes files for the agent (no terminal: no adapter of the
+    /// catalogue uses it, see the module's notes). Refuses another major version of the protocol.
     pub fn initialize(&self) -> Result<Value, String> {
         let r = self.request(
             "initialize",
@@ -307,19 +325,124 @@ impl Client {
     /// it — an agent that writes the disk itself (Claude Code's adapter does) then asks first, and the
     /// host shows the edit as hunks ([`edit_of`]). A switch the agent refuses fails the session.
     pub fn new_session_with(&self, cwd: &Path, mcp: &[McpStdio]) -> Result<String, String> {
-        let r = self.request("session/new", new_session_params(cwd, mcp))?;
+        self.new_session_meta(cwd, mcp, None)
+    }
+
+    /// [`Client::new_session_with`] with the agent's own `_meta` ([`new_session_params_meta`]).
+    pub fn new_session_meta(
+        &self,
+        cwd: &Path,
+        mcp: &[McpStdio],
+        meta: Option<&Value>,
+    ) -> Result<String, String> {
+        Ok(self.open_session(cwd, mcp, meta)?.0)
+    }
+
+    /// [`Client::new_session_meta`] with what the agent answered too: its modes, its models and its
+    /// configuration options ([`config_options`]).
+    pub fn open_session(
+        &self,
+        cwd: &Path,
+        mcp: &[McpStdio],
+        meta: Option<&Value>,
+    ) -> Result<(String, Value), String> {
+        let r = self.request("session/new", new_session_params_meta(cwd, mcp, meta))?;
         let session = r["sessionId"]
             .as_str()
             .map(str::to_string)
             .ok_or_else(|| "the agent did not give a session id".to_string())?;
-        if let Some(mode) = asking_mode(&r) {
-            self.request(
-                "session/set_mode",
-                json!({"sessionId": session, "modeId": mode}),
-            )
-            .map_err(|e| format!("the agent did not switch to the mode «{mode}», which asks before each edit: {e}"))?;
+        let switched = match (asking_mode(&r), asking_option(&r)) {
+            (Some(mode), _) => Some((
+                mode.clone(),
+                self.request(
+                    "session/set_mode",
+                    json!({"sessionId": session, "modeId": mode}),
+                ),
+            )),
+            // an agent that only offers its modes as a configuration option (the protocol drops `modes`)
+            (None, Some((id, mode))) => Some((
+                mode.clone(),
+                self.request(
+                    "session/set_config_option",
+                    json!({"sessionId": session, "configId": id, "value": mode}),
+                ),
+            )),
+            (None, None) => None,
+        };
+        if let Some((mode, Err(e))) = switched {
+            return Err(format!(
+                "the agent did not switch to the mode «{mode}», which asks before each edit: {e}"
+            ));
         }
-        Ok(session)
+        Ok((session, r))
+    }
+
+    /// Sets the options the person chose for this agent (`id → value`) on `session`, whose `session/new`
+    /// answered `opened`. Only options the agent offers now ([`config_options`]), with a value it offers now:
+    /// the others are returned with why, and never fail the session. The model goes first: another option's
+    /// values may depend on it, so each answer replaces what is known.
+    pub fn set_options(
+        &self,
+        session: &str,
+        opened: &Value,
+        chosen: &BTreeMap<String, String>,
+    ) -> Vec<(String, String)> {
+        let mut now = opened.clone();
+        let mut refused = vec![];
+        let mut order: Vec<_> = chosen.iter().collect();
+        order.sort_by_key(|(id, _)| {
+            config_options(opened)
+                .iter()
+                .find(|o| &o.id == *id)
+                .map_or(2, |o| u8::from(o.category != "model"))
+        });
+        for (id, value) in order {
+            let offered = config_options(&now);
+            let Some(o) = offered.iter().find(|o| &o.id == id) else {
+                refused.push((id.clone(), "the agent no longer offers this option".into()));
+                continue;
+            };
+            if &o.current == value {
+                continue;
+            }
+            if !o.values.iter().any(|v| &v.value == value) {
+                refused.push((id.clone(), format!("the agent no longer offers «{value}»")));
+                continue;
+            }
+            let r = if o.legacy_model {
+                self.request(
+                    "session/set_model",
+                    json!({"sessionId": session, "modelId": value}),
+                )
+            } else {
+                self.request(
+                    "session/set_config_option",
+                    json!({"sessionId": session, "configId": id, "value": value}),
+                )
+            };
+            match r {
+                Ok(r) if r["configOptions"].is_array() => {
+                    now["configOptions"] = r["configOptions"].clone()
+                }
+                Ok(_) => {}
+                Err(e) => refused.push((id.clone(), e)),
+            }
+        }
+        refused
+    }
+
+    /// `auth/status`, for an agent that says it answers it (`agentCapabilities.auth.status`): is the person
+    /// signed in? `None`: it does not say. Only the state is read: the answer may also name the account, which
+    /// dxtutor neither keeps nor shows (ADR-0010 D2).
+    pub fn signed_in(&self, init: &Value) -> Option<bool> {
+        if !init["agentCapabilities"]["auth"]["status"].is_object() {
+            return None;
+        }
+        match self.request("auth/status", json!({})).ok()?["state"].as_str()? {
+            "authenticated" | "not_required" => Some(true),
+            "unauthenticated" => Some(false),
+            _ => None,
+        }
     }
 
     /// `session/prompt` with a text: the `stopReason` (blocks for the whole turn).
@@ -537,12 +660,16 @@ impl Prose {
     }
 }
 
+/// The number of the next reviewed call, for the whole process: the editor's review finds a block by its id
+/// (`<call>:<n>`), and two runs that both started at `acp-1` sent a decision to the older one (the self-test's
+/// `acpShell` after `acpEngine` found it, 2026-12-22).
+static NEXT_CALL: AtomicU64 = AtomicU64::new(0);
+
 /// The files side of an ACP host: reads inside the session's folder, writes reviewed as hunks.
 pub struct EditorWrites {
     root: PathBuf,
     files: Arc<FileState>,
     tracker: Mutex<HunkTracker>,
-    seq: AtomicU64,
 }
 
 impl EditorWrites {
@@ -552,7 +679,6 @@ impl EditorWrites {
             root: root.to_path_buf(),
             tracker: Mutex::new(HunkTracker::new(root, files.clone())),
             files,
-            seq: AtomicU64::new(0),
         }
     }
 
@@ -601,7 +727,7 @@ impl EditorWrites {
         if old.as_deref() == Some(content) {
             return Ok(());
         }
-        let call = format!("acp-{}", self.seq.fetch_add(1, Ordering::Relaxed) + 1);
+        let call = format!("acp-{}", NEXT_CALL.fetch_add(1, Ordering::Relaxed) + 1);
         let plan =
             self.tracker
                 .lock()
@@ -668,9 +794,18 @@ impl EditorWrites {
     }
 }
 
-/// The session modes that ask the person before each edit, by agent: Claude Code's adapter calls its
-/// `default` (it starts in `auto`, which asks nothing).
-const ASKING_MODES: &[&str] = &["default"];
+/// The session modes that ask the person before each edit, by agent: Claude Code's adapter and the Gemini CLI
+/// call theirs `default` (the first starts in `auto`, which asks nothing); Codex's adapter calls its own
+/// `read-only` («requires approval to edit files»; read in its source on 2026-12-22) and starts in `agent`,
+/// where Codex itself reviews and the person is not asked.
+const ASKING_MODES: &[&str] = &["default", "read-only"];
+
+fn asking<'a>(offered: &[&'a str], current: &str) -> Option<&'a str> {
+    let mode = ASKING_MODES
+        .iter()
+        .find_map(|m| offered.iter().find(|o| *o == m).copied())?;
+    (mode != current).then_some(mode)
+}
 
 /// The mode to switch a new session to (its `session/new` answer), when the agent offers one that asks
 /// before each edit and is not in it yet.
@@ -682,11 +817,117 @@ pub fn asking_mode(new_session: &Value) -> Option<String> {
         .iter()
         .filter_map(|m| m["id"].as_str())
         .collect();
-    ASKING_MODES
+    asking(&offered, current).map(str::to_string)
+}
+
+/// The same, for an agent whose modes are only a configuration option (category `mode`): the option and the
+/// value to set.
+fn asking_option(new_session: &Value) -> Option<(String, String)> {
+    if new_session["modes"]["availableModes"].is_array() {
+        return None;
+    }
+    let o = new_session["configOptions"]
+        .as_array()?
         .iter()
-        .find(|m| offered.contains(m))
-        .filter(|m| **m != current)
-        .map(|m| m.to_string())
+        .find(|o| o["category"] == "mode")?;
+    let values = select_values(&o["options"]);
+    let offered: Vec<&str> = values.iter().map(|v| v.value.as_str()).collect();
+    let mode = asking(&offered, o["currentValue"].as_str().unwrap_or(""))?;
+    Some((o["id"].as_str()?.to_string(), mode.to_string()))
+}
+
+/// A value of a [`ConfigOption`].
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ConfigValue {
+    pub value: String,
+    pub name: String,
+}
+
+/// Something of the agent the person may choose: its model, how much it thinks.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ConfigOption {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub current: String,
+    pub values: Vec<ConfigValue>,
+    /// the agent offers its models the older way (`models`, set with `session/set_model`)
+    #[serde(skip)]
+    pub legacy_model: bool,
+}
+
+/// The categories of options the person may choose here. Never `mode`: the mode decides whether the agent asks
+/// before it edits, and dxtutor keeps it in the one that asks ([`asking_mode`]). An option without a known
+/// category is left to the agent's own settings: dxtutor cannot say what it allows.
+const CHOOSABLE: &[&str] = &["model", "thought_level", "model_config"];
+
+fn select_values(options: &Value) -> Vec<ConfigValue> {
+    let mut out = vec![];
+    for o in options.as_array().into_iter().flatten() {
+        if o["group"].is_string() {
+            out.extend(select_values(&o["options"]));
+        } else if let Some(v) = o["value"].as_str() {
+            out.push(ConfigValue {
+                value: v.into(),
+                name: o["name"].as_str().unwrap_or(v).into(),
+            });
+        }
+    }
+    out
+}
+
+/// What the person may choose of an agent, from its `session/new` answer: the `configOptions` of a known
+/// category or, when it offers none for the model, the older `models`.
+pub fn config_options(new_session: &Value) -> Vec<ConfigOption> {
+    let mut out: Vec<ConfigOption> = new_session["configOptions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|o| o["type"] == "select")
+        .filter_map(|o| {
+            let category = o["category"].as_str()?;
+            let values = select_values(&o["options"]);
+            (CHOOSABLE.contains(&category) && !values.is_empty()).then_some(())?;
+            let id = o["id"].as_str()?;
+            Some(ConfigOption {
+                id: id.into(),
+                name: o["name"].as_str().unwrap_or(id).into(),
+                category: category.into(),
+                current: o["currentValue"].as_str().unwrap_or("").into(),
+                values,
+                legacy_model: false,
+            })
+        })
+        .collect();
+    if !out.iter().any(|o| o.category == "model") {
+        let m = &new_session["models"];
+        let values: Vec<ConfigValue> = m["availableModels"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| {
+                let id = x["modelId"].as_str()?;
+                Some(ConfigValue {
+                    value: id.into(),
+                    name: x["name"].as_str().unwrap_or(id).into(),
+                })
+            })
+            .collect();
+        if !values.is_empty() {
+            out.insert(
+                0,
+                ConfigOption {
+                    id: "model".into(),
+                    name: "Model".into(),
+                    category: "model".into(),
+                    current: m["currentModelId"].as_str().unwrap_or("").into(),
+                    values,
+                    legacy_model: true,
+                },
+            );
+        }
+    }
+    out
 }
 
 /// An edit the agent asks permission for (`session/request_permission` of a tool call of kind `edit`
@@ -783,6 +1024,13 @@ pub struct PendingEdit {
     expected: String,
 }
 
+impl PendingEdit {
+    /// The file, relative to the folder.
+    pub fn path(&self) -> &str {
+        &self.plan.path
+    }
+}
+
 impl EditorWrites {
     /// An edit the agent asks permission for, shown as the hunks of a write ([`HunkTracker::propose`], the
     /// same events) and decided by `decide`; nothing is written here (the agent writes it once allowed).
@@ -804,7 +1052,7 @@ impl EditorWrites {
         if original.as_deref() == Some(expected.as_str()) {
             return Ok(EditReview::Unchanged);
         }
-        let call = format!("acp-{}", self.seq.fetch_add(1, Ordering::Relaxed) + 1);
+        let call = format!("acp-{}", NEXT_CALL.fetch_add(1, Ordering::Relaxed) + 1);
         let plan = self.tracker.lock().unwrap().propose(
             &call,
             &abs,
@@ -921,6 +1169,11 @@ mod tests {
             command: "/bin/dx".into(),
             args: vec!["mcp-serve".into(), "--root".into(), "/p".into()],
         };
+        let with = new_session_params_meta(Path::new("/p"), &[], Some(&json!({"x": 1})));
+        assert_eq!(with["_meta"], json!({"x": 1}));
+        assert!(new_session_params_meta(Path::new("/p"), &[], None)
+            .get("_meta")
+            .is_none());
         let v = new_session_params(Path::new("/p"), &[m]);
         assert_eq!(
             v["mcpServers"],
@@ -1005,6 +1258,45 @@ mod tests {
             asking_mode(&json!({"modes": {"currentModeId": "a", "availableModes": [{"id": "a"}]}})),
             None
         );
+    }
+
+    #[test]
+    fn codex_is_put_in_the_mode_that_asks_even_when_modes_are_only_an_option() {
+        // the ids of `codex-acp` 2.17.0 (src/AgentMode.ts): it starts in `agent`, reviewed by Codex itself
+        let codex = json!({"modes": {"currentModeId": "agent", "availableModes": [
+            {"id": "read-only"}, {"id": "workspace-write"}, {"id": "agent"}, {"id": "agent-full-access"}]}});
+        assert_eq!(asking_mode(&codex).as_deref(), Some("read-only"));
+        assert_eq!(asking_option(&codex), None);
+        let mode = |current: &str| {
+            json!({"configOptions": [{"id": "m", "category": "mode", "type": "select", "currentValue": current,
+                "options": [{"group": "g", "name": "G", "options": [{"value": "agent", "name": "A"}, {"value": "read-only", "name": "R"}]}]}]})
+        };
+        assert_eq!(
+            asking_option(&mode("agent")),
+            Some(("m".into(), "read-only".into()))
+        );
+        assert_eq!(asking_option(&mode("read-only")), None);
+        assert_eq!(asking_option(&json!({})), None);
+    }
+
+    #[test]
+    fn the_person_may_choose_the_model_and_never_the_mode() {
+        let r = json!({"configOptions": [
+            {"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": "x", "options": [{"value": "x", "name": "X"}]},
+            {"id": "yolo", "name": "Yolo", "type": "select", "currentValue": "x", "options": [{"value": "x", "name": "X"}]},
+            {"id": "fast", "name": "Fast", "category": "model_config", "type": "boolean", "currentValue": true},
+            {"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "a",
+             "options": [{"value": "a", "name": "A"}, {"value": "b"}]}],
+            "models": {"currentModelId": "old", "availableModels": [{"modelId": "old", "name": "Old"}]}});
+        let o = config_options(&r);
+        assert_eq!(o.len(), 1);
+        assert_eq!((o[0].id.as_str(), o[0].current.as_str()), ("model", "a"));
+        assert_eq!(o[0].values[1].name, "b");
+        assert!(!o[0].legacy_model);
+        // the Gemini CLI offers its models the older way
+        let o = config_options(&json!({"models": r["models"]}));
+        assert!(o[0].legacy_model && o[0].id == "model" && o[0].current == "old");
+        assert!(config_options(&json!({"sessionId": "s"})).is_empty());
     }
 
     #[test]
@@ -1154,6 +1446,23 @@ mod tests {
         assert!(w
             .review_edit(&missing, &mut |_| {}, &mut |c, h| accept(c, h))
             .is_err());
+    }
+
+    #[test]
+    fn two_hosts_never_name_a_reviewed_call_alike() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut calls = vec![];
+        for d in [&a, &b] {
+            let root = d.path().canonicalize().unwrap();
+            let w = EditorWrites::new(&root);
+            let f = root.join("x.txt").display().to_string();
+            let _ = w.write(&f, "x\n", &mut |_| {}, &mut |call, _| {
+                calls.push(call.to_string());
+                Decision::Deny(DeniedBy::Human, "no".into())
+            });
+        }
+        assert_eq!(calls.len(), 2);
+        assert_ne!(calls[0], calls[1]);
     }
 
     #[test]

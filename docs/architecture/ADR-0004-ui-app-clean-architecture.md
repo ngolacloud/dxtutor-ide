@@ -1,7 +1,7 @@
 # ADR-0004 — Migração da ui-app para Clean Architecture (Etapa 4 do MIGRATION)
 
 - **Estado (2026-12-16):** histórico — fechado a 2026-12-16 (índice em [README](README.md)); a U6 (textos por chave) e a U7p (globais) passaram para o [ADR-0011](ADR-0011-fecho-da-ui-limpa.md). O estado abaixo é o da data em que fechou.
-- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 122 depois da U7p13, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
+- **Estado:** aceite (recomendações do §9 aceites a 2026-11-23); U0–U3 feitas, U4 feita (U4a–U4j5: o v5/v6 e o app.ts já não existem; nenhum ficheiro com @ts-nocheck); U5 feita (U5a–U5e: 0 handlers inline, `script-src` sem `'unsafe-inline'`); U6 em curso (U6a–U6c; falta o texto dos módulos ainda em desenvolvimento noutras sessões); U7 feita no que não depende de outras sessões (U7a–U7o: 286 → 130 pela medida antiga); U7p em curso nas features paradas, com a medida corrigida (291 no início → 82 depois da U7p18, contando as superfícies `publish({…})` e as escritas por fachada que a antiga não via; o que falta e quem o desbloqueia está em «U7 — fecho»)
 - **Data:** 2026-11-23
 - **Decisor:** responsável do projecto
 - **Relacionado:** `MIGRATION.md` §6–§7 (Etapa 4 «UI»: estado por proprietário, bootstrap,
@@ -1378,3 +1378,98 @@ U6: uma a duas cada. U7: uma. Cada fase fecha com commit próprio e verificaçã
   (`core.ts`, `platform/desktop/types.ts`). Os testes importam o módulo da cadeia do `bootApp`. Nenhum
   `callGlobal`/`globalCalls`, `EACT`, e2e, `index.html` nem o backend o nomeava (o `AGENTS.md` do Rust é outra coisa). O
   `features/team.ts` sai da lista do A9 (33). Globais publicadas 123 → 122.
+  **U7p15 — o quadro: as 14 funções da superfície (2026-12-21).** A superfície `publish({ … })` do
+  `features/board.ts` tinha 16 nomes; saem as 14 FUNÇÕES (`mkIssue`, `openBoard`, `setStage`, `autoTest`,
+  `rejectIssue`, `dropIssue`, `newIssue`, `genBacklog`, `genBacklogIssues`, `runIssue`, `delegate`, `runSprint`,
+  `approveIssue`, `renderBoardView`) e ficam o `BL` e o `STAGES` — o ESTADO window-backed, lido pelas pontes do
+  Co-Dev e do shell e pelas tarefas, que é a fatia seguinte. As quatro funções compostas com as políticas da U4g3
+  (`runIssueCosted`/`delegateOwned`/`runSprintGuarded`/`approveExplained`) exportam-se com o nome publicado, por
+  isso quem as chama continua a apanhar as políticas. Quem avalia DEPOIS do `features/board.ts` importa-as
+  (`app/commands.ts` e `app/boot-steps.ts` — eram nomes livres declarados no `app/ide-globals.d.ts`, que perde
+  quatro declarações —, a ponte das boas-vindas e o auto-teste); quem avalia ANTES chama o registo novo
+  `services.board` no acto (as tarefas, a equipa, o Studio e a ponte do Co-Dev). Os pontos de entrada que o markup
+  de OUTRAS features usa (`board:openBoard`, `board:runSprint`, o largar de `board:col`) continuam a resolver a API
+  no ACTO, agora pelo registo — é lá que o `app.actions-wiring.test.ts` a troca para ver o que lhe chega, como
+  trocava o `window`. Nenhum nome de acção muda, por isso o markup é o mesmo: zero diff de golden. Os `decoratedX`
+  da ponte do quadro saem: liam a versão do `window` no acto porque o monólito a decorava, e desde a U4g3 mais
+  ninguém a decora — as arestas internas (a porta `orchestration`, a tabela de acções do pane, o `dx test`/`dx
+  sprint` do terminal) chamam as compostas directamente. O e2e da língua abria o quadro por `window.openBoard`:
+  passa a clicar um botão com `data-action="board:openBoard"`, o mesmo caminho dos cartões do Co-Dev. Globais
+  publicadas 109 → 92 (medido com a U7p14 já na develop): 14 da superfície e 3 FALSOS POSITIVOS que as mesmas edições levaram — um `window.X=f`
+  dentro de um comentário da ponte e dois `it.X =` que contavam como escrita por fachada porque o `dx` do terminal
+  declarava `const it=(window as …).BL.issues.find(…)`. O `features/board.ts` continua na lista do A9 (publica o
+  estado).
+  **U7p16a — o Source Control: `gitInit`, `changes`, `commitGit`, `renderScmPane` (2026-12-21).** A superfície do
+  `features/scm.ts` tinha dez nomes; saem estes quatro, por exports (o `commitGit` é a versão PUBLICADA, com a porta
+  desktop) e, para o `changes`, também pelo `services.scm` — a ponte do Code review avalia ANTES do scm (44 contra 46).
+  Os outros leitores avaliam todos depois e importam: o `workspace.ts` (`gitInit`), o `shell.ts` (o contador do pane),
+  o explorador, o `termgit.ts`, a ponte do quadro, o `platform/desktop/git.ts` e o auto-teste. Saem as declarações do
+  global: `changes` e `stOf` estavam em DOIS sítios (o `interface Window` do `core.ts` e um `const` solto no
+  `platform/desktop/types.ts`), e o `commitGit` tinha ainda um `var` no `pair.ts`; o `ide-globals.d.ts` não os tinha —
+  é por isso que o `tsc` aceitava os nomes livres em cinco módulos que o primeiro inventário não viu. Os testes lêem o
+  módulo (`SCMM`), e o harness dos goldens também (chamava `w.gitInit()` dentro do `bootApp`). O `boot.e2e.ts` tinha o
+  `renderScmPane` na lista de «globais de que o resto da app depende»: em vez do nome, passa a abrir o pane do Source
+  Control e a exigir que ele tenha desenhado — prova melhor com menos acoplamento. Globais publicadas 92 → 88
+  (medido com a U7p15 já na `develop`; sozinha a fatia dava 109 → 105).
+  **FICAM para a U7p16b** o `commit`, o `checkout`, o `gfStart` e o `gfFinish` — o `pair.ts` TROCA-OS no `window`
+  (o guarda «o git corre na máquina do anfitrião» do PairCode) e tirá-los exige passar esse guarda a porta — e o
+  `stOf`/`openGraph`, que o `blame` do editor lê por fachada (e o editor está em mãos noutra sessão).
+  **Defeito encontrado, NÃO corrigido aqui (reporta-se, ADR-0002/regra 3):** esse guarda do `pair.ts` percorre
+  `["commit", "checkout", "gitMerge", "gfStart", "gfFinish"]` e, para cada um, só o decora `if (typeof f ===
+  "function")`. Desde a U7p3 o `gitMerge` já não está no `window` (é export e `services.scm`), por isso o `forEach`
+  salta-o em silêncio. **Medido o efeito real: NÃO é um buraco de segurança.** O guarda corre no lado do CONVIDADO
+  (`P.role === "guest" && live()`), e ao entrar na sessão o `enterRemote` do `pair.ts` põe `R.root = null` e
+  `R.git = false`; com isso o `repo()` da ponte do scm (`G.DXR ? !!G.DXR.git : G.REPO === true`) dá falso na app
+  desktop, a porta desktop cai no motor em memória (`if (!R.git) return _gitMerge(…)`) e o `noRepo()` do motor
+  recusa. O que a decoração dava e se perdeu é a MENSAGEM: em vez de «o git corre na máquina do <par> — usa o
+  terminal partilhado enquanto conduzes», o convidado recebe o «sem repositório» genérico. No browser (sem `DXR`,
+  com `REPO === true`) o merge do convidado ainda mexeria no espelho em memória dele e dessincronizava a vista
+  partilhada — é esse o resto do efeito. O `if (typeof f === "function")` continua a ser o problema de fundo: um
+  nome que sai do `window` deixa o decorador mudo, sem erro nenhum. A U7p16b resolve-o ao pôr o guarda numa porta do scm, e entretanto o dono decide se quer a correcção
+  antes disso.
+  **U7p17 — a navegação de painéis: `goPane`, `toggleSide`, `togglePanel`, `setPanelTab` (2026-12-21).** Quatro dos
+  cinco nomes que o `features/shell.ts` ainda publicava saem; fica o `log` (o canal Output), chamado por nome livre
+  em dezenas de ficheiros — fatia própria. O shell avalia no meio do `main.ts` (74), por isso a fatia usa as DUAS
+  saídas da U7p: quem avalia DEPOIS importa (`app/commands.ts`, `app/boot-steps.ts`, `features/shortcuts.ts`,
+  `features/welcome`, o `pair.ts`, as pontes do painel, do runner e do salto, e a camada desktop —
+  `platform/desktop/infra.ts`, `terminal.ts`, `remote.ts`); quem avalia ANTES lê no acto pelo `services.shell`, que
+  ganha os quatro nomes (`features/run.ts`, `stack.ts`, `learn.ts`, `scm.ts`, `infra.ts` e as pontes do debug, do
+  scm, do Co-Dev, da infra, do quadro, do testing e do codebase). O despachante partilhado `app/chrome-actions.ts`
+  também vai pelo registo, de propósito: é lá que o `tests/app.actions.test.ts` troca a API para ver que botão
+  chamou o quê (a mesma GOTCHA-porta-trocável da U7p15). Saem as declarações do global, que estavam em TRÊS sítios
+  outra vez: o `const goPane` do `platform/desktop/types.ts`, o `var setPanelTab` do `pair.ts` e o `togglePanel`/
+  `toggleSide` do `app/ide-globals.d.ts`. O `boot.e2e.ts` tinha o `goPane` na lista de globais obrigatórios: sai,
+  porque o teste seguinte já CLICA em cada item da barra de actividade e exige o pane dele. Globais publicadas
+  88 → 84. **Lição L20:** o `features/shortcuts.ts` tinha DUAS fachadas do `window` (`G` e `KW`, 70 linhas abaixo),
+  e o `tsc` não acusa um campo de fachada que já saiu do `window` — quem apanhou foi um teste de comportamento.
+
+  **U7p18 — o estado do quadro: `BL` e `STAGES` (2026-12-21).** Os dois nomes que a U7p15 deixou de pé. O `BL` é um
+  objecto que o módulo muta, por isso quem o importa vê sempre o backlog a sério — a mesma referência que o
+  `publish({ BL, STAGES })` punha no `window`. Pela ordem do `main.ts`: o `features/shell.ts` (74) e o auto-teste
+  importam; as tarefas (48), a ponte do Co-Dev (50) e a equipa (59) lêem pelo `services.board`, que ganha os dois
+  nomes; e a PRÓPRIA ponte do quadro passa a lê-los pelo registo e não por import, porque é o resíduo que a importa
+  (um import ao contrário fechava o ciclo). Saem as duas declarações do `interface Window` do `core.ts` — e com elas
+  o `import type { Backlog }` que o core só tinha para isso. **O `features/board.ts` deixa de publicar seja o que
+  for e sai da lista `A9_ALLOW`**, e a função `publish` da ponte desaparece. Um detalhe de tipos que valeu a pena: o
+  «devolver a issue» escrevia `owner = null` pela fachada solta (`owner: string | null`), mas o domínio diz
+  `owner?: string`; passa a `delete`, que o `toBacklogDto` já trata igual (`v !== undefined && v !== null`). Globais
+  publicadas 84 → 82.
+
+  **U7p19 — a paleta de comandos (2026-12-21).** O `features/palette.ts` publicava um só nome, a `palette`, mas era
+  a porta de QUINZE módulos: a paleta é o campo de texto e a lista de escolha de meia app (novo ficheiro e nova
+  pasta, mudar de ramo, iniciar uma gitflow, escolher assistente, o endereço do Vault, o deploy, a tarefa do RUN, o
+  agente externo, a worktree de onde parte o ramo, o salto, as boas-vindas, o depurador, o Ops e o projecto do
+  workspace). Quem avalia DEPOIS dela (posição 71 no `main.ts`) importa-a: os atalhos (F1, Ctrl+Shift+P, Ctrl+P,
+  Ctrl+G — a fachada `KW` perde a `palette`), o explorador (`newFile`/`newFolder`), os comandos e os menus
+  (`app/commands.ts`), as pontes das boas-vindas, do Vault, do deploy, do runner, dos agentes, das worktrees e do
+  salto, e o próprio auto-teste. Quem avalia ANTES chama-a no acto pelo registo `services.palette.open`: as pontes
+  do depurador (42), do scm (45), do Co-Dev (50), do Ops (55) e do quadro (64), e o `app/workspace-projects.ts`, que
+  qualquer uma delas puxa. O despachante da moldura (`app/chrome-actions.ts`) também lê pelo registo, de propósito —
+  é a porta que o teste das acções troca (GOTCHA-porta-trocável da U7p17). Os tipos `PalItem`/`PalCfg` passam a ser
+  os da paleta: as pontes do scm e do quadro declaravam cópias com o `run` opcional e agora re-exportam os dela por
+  `import type` (que não muda a ordem de avaliação). Saem as duas declarações do global (o `interface Window` do
+  `core.ts` e o `const` do contrato ambiente do `pair.ts`) e o `features/palette.ts` sai da lista do A9. Três testes
+  liam a porta pelo `window` (`w.palette = …`): o das acções passa a trocar o registo, e os outros dois — o amend do
+  `scm.git-extras` e o ponto de partida das worktrees — passam a usar a paleta REAL (escrevem no `#pal-in` e correm
+  o item com `palDraw`/`palRun`), que prova mais com menos encenação. Globais
+  publicadas 82 → 81.

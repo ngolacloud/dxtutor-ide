@@ -190,9 +190,9 @@ export const NO_TOOLS_MARK = "[sem-ferramentas] ";
 export const isNoToolsError = (e: string): boolean => e.startsWith(NO_TOOLS_MARK);
 
 /** `{session, error}` do evento `codev-agent://error`. */
-export function parseAgentError(payload: unknown): { session: string; error: string } | null {
+export function parseAgentError(payload: unknown, unknown = "erro desconhecido"): { session: string; error: string } | null {
   if (!isObj(payload) || !str(payload.session)) return null;
-  return { session: payload.session, error: str(payload.error) ? payload.error : "erro desconhecido" };
+  return { session: payload.session, error: str(payload.error) ? payload.error : unknown };
 }
 
 /** Rótulo curto de uma chamada para a linha de ferramenta: `$ cargo test`, `src/a.rs`, … */
@@ -213,9 +213,9 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
     case "write":
       return s("path");
     case "glob":
-      return s("pattern") + (s("path") ? ` em ${s("path")}` : "");
+      return s("pattern") + (s("path") ? ` · ${s("path")}` : "");
     case "grep":
-      return `/${s("pattern")}/` + (s("glob") ? ` ${s("glob")}` : "") + (s("path") ? ` em ${s("path")}` : "");
+      return `/${s("pattern")}/` + (s("glob") ? ` ${s("glob")}` : "") + (s("path") ? ` · ${s("path")}` : "");
     case "git_diff":
       return (input.staged === true ? "--staged " : "") + s("path");
     case "backlog_propose":
@@ -235,12 +235,19 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
     case "project_propose":
       return `${s("method") || "—"} · ${Array.isArray(input.sprints) ? input.sprints.length : 0} sprints`;
     default:
-      return "";
+      // ADR-0010 A2: a tool of an agent of the person's account (ACP) — its own title says what it does
+      return name.startsWith("acp_") ? s("description") || s("path") : "";
   }
 }
 
+/** As frases do resultado de uma ferramenta e do fim de um turno, na língua da interface (a composição dá-as). */
+export type TurnTextKey =
+  | "resultLines" | "resultMoreOne" | "resultMore" | "itemOne" | "itemMany" | "cutByTokens" | "modelRefused" | "modelRefusedWhy"
+  | "cancelled" | "stepLimit";
+export type TurnCopy = (key: TurnTextKey, params?: Record<string, string | number>) => string;
+
 /** A JSON answer said by its shape (`{ items, total }`, `3 itens`): its first line alone is a lone `{`. */
-function jsonShape(content: string): string | null {
+function jsonShape(content: string, say: TurnCopy): string | null {
   const t = content.trim();
   if (!/^[[{]/.test(t)) return null;
   let v: unknown;
@@ -249,38 +256,34 @@ function jsonShape(content: string): string | null {
   } catch {
     return null;
   }
-  if (Array.isArray(v)) return `${v.length} ${v.length === 1 ? "item" : "itens"}`;
+  if (Array.isArray(v)) return v.length === 1 ? say("itemOne") : say("itemMany", { n: v.length });
   if (!v || typeof v !== "object") return null;
   const keys = Object.keys(v);
   return keys.length ? `{ ${keys.slice(0, 4).join(", ")}${keys.length > 4 ? ", …" : ""} }` : "{}";
 }
 
 /** Uma linha de resumo do resultado de uma ferramenta (o detalhe fica no histórico). */
-export function summarizeResult(content: string, max = 140): string {
+export function summarizeResult(content: string, say: TurnCopy, max = 140): string {
   const rows = content.split("\n").filter((l) => l.trim() !== "");
   const lines = rows.length;
-  const shape = jsonShape(content);
-  if (shape) return lines > 1 ? `${shape} · ${lines} linhas` : shape;
+  const shape = jsonShape(content, say);
+  if (shape) return lines > 1 ? say("resultLines", { shape, n: lines }) : shape;
   const first = rows[0] ?? "";
   const head = first.length > max ? first.slice(0, max - 1) + "…" : first;
-  return lines > 1 ? `${head} (mais ${lines - 1} ${lines - 1 === 1 ? "linha" : "linhas"})` : head;
+  return lines > 2 ? say("resultMore", { head, n: lines - 1 }) : lines > 1 ? say("resultMoreOne", { head }) : head;
 }
 
 /** Texto para o fim de um turno que não terminou normalmente (ou `null` se terminou). */
-export function outcomeNotice(o: TurnOutcome): string | null {
+export function outcomeNotice(o: TurnOutcome, say: TurnCopy): string | null {
   switch (o.type) {
     case "done":
-      return o.truncated ? "A resposta foi cortada pelo limite de tokens." : null;
+      return o.truncated ? say("cutByTokens") : null;
     case "refused":
-      return (
-        "O modelo recusou este pedido" +
-        (o.details && o.details.category ? ` (categoria: ${o.details.category})` : "") +
-        ". Nada desta resposta foi executado."
-      );
+      return o.details && o.details.category ? say("modelRefusedWhy", { category: o.details.category }) : say("modelRefused");
     case "cancelled":
-      return "Interrompido por ti. O histórico ficou consistente: podes continuar.";
+      return say("cancelled");
     case "iteration_limit":
-      return "Atingido o limite de passos deste turno. Envia «continua» para o agente prosseguir.";
+      return say("stepLimit");
   }
 }
 
@@ -327,20 +330,23 @@ export function parseHistory(v: unknown): HistoryItem[] {
     });
 }
 
-/** Há quanto tempo, em português: «agora», «há 5 min», «há 3 h», «há 2 dias». */
-export function ago(thenSecs: number, nowSecs: number): string {
+/** Os textos do tempo relativo e da linha de uma sessão: quem chama dá os da língua da interface. */
+export type WhenCopy = (key: "agoNow" | "agoMin" | "agoH" | "agoDay" | "agoDays" | "sessionLine", params?: Record<string, string | number>) => string;
+
+/** Há quanto tempo: «agora», «há 5 min», «há 3 h», «há 2 dias». */
+export function ago(thenSecs: number, nowSecs: number, copy: WhenCopy): string {
   const d = Math.max(0, nowSecs - thenSecs);
-  if (d < 60) return "agora";
-  if (d < 3600) return `há ${Math.floor(d / 60)} min`;
-  if (d < 86400) return `há ${Math.floor(d / 3600)} h`;
+  if (d < 60) return copy("agoNow");
+  if (d < 3600) return copy("agoMin", { n: Math.floor(d / 60) });
+  if (d < 86400) return copy("agoH", { n: Math.floor(d / 3600) });
   const days = Math.floor(d / 86400);
-  return `há ${days} dia${days === 1 ? "" : "s"}`;
+  return copy(days === 1 ? "agoDay" : "agoDays", { n: days });
 }
 
 /** Rótulo de uma sessão na lista de retoma (texto simples). */
-export function describeSession(s: SessionSummary, nowSecs: number): string {
+export function describeSession(s: SessionSummary, nowSecs: number, copy: WhenCopy): string {
   const t = s.title.length > 60 ? s.title.slice(0, 59) + "…" : s.title;
-  return `${t} · ${ago(s.updated, nowSecs)} · ${s.messages} mensagens`;
+  return copy("sessionLine", { title: t, when: ago(s.updated, nowSecs, copy), n: s.messages });
 }
 
 /** Uma tarefa da lista do agente (`todo_write`). */

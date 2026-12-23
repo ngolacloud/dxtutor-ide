@@ -136,6 +136,7 @@ pub fn builtin(file: &str, text: &str) -> Vec<IacFinding> {
 
 const SKIP: &[&str] = &[
     ".terraform",
+    ".terragrunt-cache",
     ".git",
     "node_modules",
     "target",

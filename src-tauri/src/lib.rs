@@ -10,13 +10,17 @@
 //! the curated gabarito when they passed. `request_hint` uses the offline-safe
 //! provider when no API key is present.
 
+mod acp_audit;
 mod acp_host;
+mod acp_turn;
 pub mod agent;
 mod agents;
+mod agents_setup;
 pub mod arch_rules;
 pub mod assistant;
 pub mod backlog;
 mod board;
+mod board_file;
 mod bridge;
 pub mod codeintel;
 pub mod codev;
@@ -43,8 +47,10 @@ pub mod gitops;
 mod grants;
 pub mod headless;
 pub mod ide_tool;
+mod issue_tests;
 mod keys;
 mod learn_complete;
+mod live_debug_tool;
 mod llm;
 mod llm_policy;
 mod lsp;
@@ -83,8 +89,10 @@ use commands::agent::{
 };
 use commands::agents::{
     agents_acp_cancel, agents_acp_permission, agents_acp_prompt, agents_acp_review,
-    agents_acp_start, agents_acp_stop, agents_detect, agents_spawn, agents_worktree_create,
-    agents_worktree_plan, agents_worktree_remove, agents_worktrees,
+    agents_acp_start, agents_acp_stop, agents_acp_test, agents_acp_turn_diff, agents_acp_turn_file,
+    agents_check, agents_detect, agents_install, agents_options_save, agents_own_remove,
+    agents_own_save, agents_spawn, agents_worktree_create, agents_worktree_plan,
+    agents_worktree_remove, agents_worktrees,
 };
 use commands::assistant::{
     assistant_cancel, assistant_chat, assistant_chat_stream, assistant_models, get_diagnostics,
@@ -92,7 +100,7 @@ use commands::assistant::{
 };
 use commands::codebase::{deps_report, onboard_map};
 use commands::codeintel::{
-    diff_lines, file_outline, list_symbols, project_entrypoint, propose_entrypoint,
+    diff_lines, file_outline, file_usages, list_symbols, project_entrypoint, propose_entrypoint,
     resolve_definition, resolve_hover, resolve_references, symbol_ranges, symbol_relations,
 };
 use commands::codev::{
@@ -101,13 +109,13 @@ use commands::codev::{
 };
 use commands::codev_agent::{
     codev_agent_approve, codev_agent_cancel, codev_agent_checkpoints, codev_agent_close,
-    codev_agent_elicit_reply, codev_agent_extensions, codev_agent_history, codev_agent_interject,
-    codev_agent_live, codev_agent_override, codev_agent_permissions, codev_agent_preview_reply,
-    codev_agent_review, codev_agent_rewind, codev_agent_save_permissions, codev_agent_send,
-    codev_agent_sessions, codev_agent_set_mode, codev_agent_set_plan, codev_agent_start,
-    codev_agent_trust, codev_agent_turn_file, codev_mcp_approve_tool, codev_mcp_sign_in,
-    codev_mcp_sign_out, codev_plugin_fetch, codev_plugin_install, codev_plugin_remove,
-    codev_plugins,
+    codev_agent_debug_reply, codev_agent_elicit_reply, codev_agent_extensions, codev_agent_history,
+    codev_agent_interject, codev_agent_live, codev_agent_override, codev_agent_permissions,
+    codev_agent_preview_reply, codev_agent_review, codev_agent_rewind,
+    codev_agent_save_permissions, codev_agent_send, codev_agent_sessions, codev_agent_set_mode,
+    codev_agent_set_plan, codev_agent_start, codev_agent_trust, codev_agent_turn_file,
+    codev_mcp_approve_tool, codev_mcp_sign_in, codev_mcp_sign_out, codev_plugin_fetch,
+    codev_plugin_install, codev_plugin_remove, codev_plugins,
 };
 use commands::codev_autonomy::{
     codev_autonomy_grant, codev_autonomy_pause, codev_autonomy_revoke, codev_autonomy_state,
@@ -128,12 +136,17 @@ use commands::debug_cmds::{
     debug_evaluate, debug_exception_filters, debug_last_write, debug_launch, debug_locals,
     debug_pause, debug_position, debug_read_memory, debug_record, debug_replay,
     debug_restart_frame, debug_reverse, debug_run, debug_run_to, debug_set_breakpoints,
-    debug_snapshot, debug_stack, debug_step, debug_stop, debug_stop_on_panic, debug_targets,
-    debug_test_targets, debug_threads, debug_travel, debug_variables, debug_writes,
+    debug_set_variable, debug_snapshot, debug_stack, debug_step, debug_stop, debug_stop_on_panic,
+    debug_targets, debug_test_targets, debug_threads, debug_travel, debug_usage, debug_variables,
+    debug_writes,
 };
 use commands::deploy::{
     deploy_canary_abort, deploy_canary_plan, deploy_canary_promote, deploy_canary_start,
     deploy_canary_status, deploy_plan, deploy_rollout,
+};
+use commands::deploy_green::{
+    deploy_green_back, deploy_green_discard, deploy_green_finish, deploy_green_plan,
+    deploy_green_start, deploy_green_status, deploy_green_switch,
 };
 use commands::devcontainer::{
     devcontainer_exec, devcontainer_info, devcontainer_session_down, devcontainer_session_exec,
@@ -152,7 +165,10 @@ use commands::git::{
     git_undo_list, git_undo_plan, git_undo_restore, git_undo_snapshot, git_unstage, git_worktree,
 };
 use commands::git_ai::{git_ai_commit_message, git_ai_pr_message};
-use commands::hood::{hood_line_asm, hood_python_bytecode, measure_growth};
+use commands::git_bisect::{git_bisect_plan, git_bisect_start, git_bisect_step, git_bisect_stop};
+use commands::hood::{
+    hood_java_bytecode, hood_line_asm, hood_python_bytecode, hood_syntax, measure_growth,
+};
 use commands::iac::{iac_apply_command, iac_pipeline_run, iac_state};
 use commands::llm_policy::{llm_gateway_routes, llm_policy_status, quota_status};
 use commands::lsp_install::{lsp_install_download, lsp_install_plan};
@@ -198,8 +214,10 @@ use commands::study::{
     list_courses, list_phases, request_fix, request_hint, request_plan, study_policy, submit_step,
 };
 use commands::tests::{
-    list_tests, run_all_tests, run_path, run_test, run_tests, test_history, test_run, test_runners,
+    list_tests, run_all_tests, run_path, run_test, run_tests, test_artifact, test_history,
+    test_run, test_runners, test_watch,
 };
+use commands::update::{app_update_check, app_update_install};
 use commands::vault::{
     vault_dynamic, vault_kv_meta, vault_lease_revoke, vault_login_oidc, vault_login_token,
     vault_renew, vault_reveal_local, vault_reveal_read, vault_revoke, vault_status,
@@ -255,9 +273,82 @@ pub fn trim_soon() {
     });
 }
 
+/// A self-test run (`DXTUTOR_SELFTEST`) keeps its web storage in memory only: nothing it stores reaches the disk,
+/// and it starts with an empty store (never the person's settings). `incognito` works on macOS, Linux and Windows;
+/// a per-run `data_store_identifier` is macOS 14+ only and would leave one store on disk per run.
+pub(crate) fn ephemeral_web_store() -> bool {
+    std::env::var_os("DXTUTOR_SELFTEST").is_some()
+}
+
+/// The app's local data folder: the Project base (`board.sqlite3`), the Co-Dev and agent worktrees, the integration
+/// worktrees, the IaC plans, the debugger's builds, the managed language servers. `DXTUTOR_DATA_DIR` replaces it (the
+/// same variable the window-less mode reads, `headless::data_dir`): `scripts/selftest.sh` gives each run its own, so a
+/// self-test never migrates or fills the person's base. Every caller goes through here, never `app_local_data_dir`.
+pub(crate) fn local_data_dir<R: tauri::Runtime, M: tauri::Manager<R>>(
+    app: &M,
+) -> tauri::Result<std::path::PathBuf> {
+    match std::env::var_os("DXTUTOR_DATA_DIR") {
+        Some(d) if !d.is_empty() => Ok(std::path::PathBuf::from(d)),
+        _ => app.path().app_local_data_dir(),
+    }
+}
+
+/// The app's config folder: the granted folders, the model-call policy and gateway, the language-server overrides and
+/// trust, the Co-Dev agent's settings, the keys that are not in the keychain yet. `DXTUTOR_CONFIG_DIR` replaces it (the
+/// same variable `headless::config_dir` reads): `scripts/selftest.sh` gives each run its own, so a self-test never
+/// writes the person's settings. Every caller goes through here, never `app_config_dir`. The keys in the OS keychain
+/// stay the person's: a self-test reads them and never saves one.
+pub(crate) fn config_dir<R: tauri::Runtime, M: tauri::Manager<R>>(
+    app: &M,
+) -> tauri::Result<std::path::PathBuf> {
+    match std::env::var_os("DXTUTOR_CONFIG_DIR") {
+        Some(d) if !d.is_empty() => Ok(std::path::PathBuf::from(d)),
+        _ => app.path().app_config_dir(),
+    }
+}
+
+/// Keeps the page of a self-test run awake. With the Mac's display off the window counts as occluded, and macOS suspends
+/// WebKit's page process whenever nothing calls into it: a step that only waits (a timer) then never goes on, with no
+/// error (measured on 2026-12-23: the process frozen inside a timer's callback). A call from the app wakes it.
+#[cfg(target_os = "macos")]
+fn keep_page_awake(window: tauri::WebviewWindow) {
+    std::thread::spawn(move || {
+        while window.eval("void 0").is_ok() {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    });
+}
+
+fn main_window(app: &tauri::App) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .cloned()
+        .unwrap_or_default();
+    let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .incognito(ephemeral_web_store());
+    // macOS 14+ suspends the page of a window nobody sees (the screen locked, another window over it) after about 10 s:
+    // a self-test left alone stopped half way and never wrote its report. Only there: the person's app keeps the default
+    if ephemeral_web_store() {
+        window = window
+            .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+    }
+    let _window = window.build()?;
+    // and a page the system still stops wakes with a call from here twice a second
+    #[cfg(target_os = "macos")]
+    if ephemeral_web_store() {
+        keep_page_awake(_window);
+    }
+    Ok(())
+}
+
 pub fn run() {
     // Default the desktop to running student/user code inside Delonix containers
-    // (real isolation + package caches). The user can switch at runtime via
+    // (real isolation + package caches); `settle_default_engine` (in `setup`) moves this to Docker or Podman when
+    // Delonix is not installed. The user can switch at runtime via
     // `set_sandbox_engine`. The env var still wins if it was set explicitly first:
     // only default to Delonix when nothing was requested through the environment.
     if std::env::var(tutor_eval::container::ENGINE_ENV).is_err() {
@@ -266,6 +357,8 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // the IDE's own updates: off (and never asking the network) without the release's public key
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(preview_design::plugin())
         .manage(pty::PtyState::default())
         .manage(lsp::LspState::default())
@@ -273,19 +366,29 @@ pub fn run() {
         .manage(debug::DebugSessions::default())
         .manage(debug::DapSessions::default())
         .manage(pair::Pair::default())
+        .manage(commands::tests::TestWatch::default())
         .setup(|_app| {
+            // the window is built here, not by Tauri (`create: false` in tauri.conf.json): a self-test run gets an
+            // ephemeral web store, so it never writes the localStorage of the person's own dev app (the last folder,
+            // the recent folders, the providers, the Co-Dev engine). Every unbundled `target/debug` run shares one
+            // store on disk; a self-test left its temporary folder as the folder to reopen (2026-12-22)
+            main_window(_app)?;
             #[cfg(target_os = "linux")]
             enable_media(_app);
             // S5: the folders the human opened — only Rust writes the list; every command checks it
             use tauri::Manager;
             // (the self-test's temporary folders never go into the person's list)
-            let grants = match _app.path().app_config_dir() {
+            let grants = match crate::config_dir(_app) {
                 Ok(_) if std::env::var_os("DXTUTOR_SELFTEST").is_some() => grants::Grants::in_memory(),
                 Ok(dir) => grants::Grants::load(dir.join("granted-folders.json")),
                 Err(_) => grants::Grants::in_memory(),
             };
             grants::grant_command_line(&grants);
             _app.manage(grants);
+            // ADR-0010 C1: what the person chose for each agent of their account
+            if let Ok(dir) = crate::config_dir(_app) {
+                agents_setup::set_store(dir.join("acp-agents.json"));
+            }
             // the login shell's environment (`bash -ilc env`, nvm and all: 0.4 s on an idle machine, seconds under
             // load) is resolved once, by whoever asks first — warm it here, off the UI thread
             std::thread::spawn(|| {
@@ -293,6 +396,10 @@ pub fn run() {
             });
             // the debuggers are looked up in the login shell's PATH (an lldb-dap from swiftly, ~/.local/bin…)
             tutor_eval::dbgtools::set_search_path(lsp::login_path);
+            // without Delonix the code runs in the Docker or Podman this machine has (looked up in that same PATH)
+            std::thread::spawn(|| {
+                let _ = tutor_eval::container::settle_default_engine();
+            });
             // LSP P2: where the user's override file and the approvals live; reload on change
             lsp::init(_app.handle());
             // Learn P3b: practice clusters idle for 20 min (or left by an earlier run) are deleted
@@ -358,6 +465,7 @@ pub fn run() {
             study_policy,
             codev_policy,
             symbol_relations,
+            file_usages,
             list_symbols,
             symbol_ranges,
             file_outline,
@@ -372,6 +480,8 @@ pub fn run() {
             test_runners,
             test_run,
             test_history,
+            test_artifact,
+            test_watch,
             search_project,
             list_files,
             git_changes,
@@ -406,6 +516,10 @@ pub fn run() {
             git_conflict_stages,
             git_sync_plan,
             git_sync,
+            git_bisect_plan,
+            git_bisect_start,
+            git_bisect_step,
+            git_bisect_stop,
             git_pr_plan,
             git_pr_create,
             gh_status,
@@ -452,6 +566,7 @@ pub fn run() {
             codev_agent_send,
             codev_agent_approve,
             codev_agent_preview_reply,
+            codev_agent_debug_reply,
             codev_agent_elicit_reply,
             codev_agent_review,
             codev_agent_override,
@@ -480,6 +595,12 @@ pub fn run() {
             codev_plugin_remove,
             // Agentes externos (commands/agents.rs)
             agents_detect,
+            agents_install,
+            agents_check,
+            agents_acp_test,
+            agents_options_save,
+            agents_own_save,
+            agents_own_remove,
             agents_spawn,
             agents_worktree_plan,
             agents_worktree_create,
@@ -492,6 +613,8 @@ pub fn run() {
             agents_acp_review,
             agents_acp_permission,
             agents_acp_stop,
+            agents_acp_turn_diff,
+            agents_acp_turn_file,
             // Multi Co-Dev, fase 3 — worktrees e reservas de ficheiros (commands/codev_worktree.rs)
             codev_worktree_plan,
             codev_worktree_create,
@@ -577,6 +700,7 @@ pub fn run() {
             debug_threads,
             debug_variables,
             debug_evaluate,
+            debug_set_variable,
             debug_pause,
             debug_run_to,
             debug_restart_frame,
@@ -591,11 +715,14 @@ pub fn run() {
             debug_travel,
             debug_last_write,
             debug_writes,
+            debug_usage,
             debug_snapshot,
             breakpoints_load,
             breakpoints_save,
+            hood_java_bytecode,
             hood_line_asm,
             hood_python_bytecode,
+            hood_syntax,
             measure_growth,
             ops_iac_dirs,
             ops_iac_plan,
@@ -632,6 +759,9 @@ pub fn run() {
             llm_gateway_routes,
             quota_status,
             notify_desktop,
+            // ── as actualizações do próprio IDE (commands/update.rs) ──
+            app_update_check,
+            app_update_install,
             preview_snapshot,
             schedules_status,
             schedule_plan,
@@ -674,6 +804,13 @@ pub fn run() {
             deploy_canary_status,
             deploy_canary_promote,
             deploy_canary_abort,
+            deploy_green_plan,
+            deploy_green_start,
+            deploy_green_status,
+            deploy_green_switch,
+            deploy_green_back,
+            deploy_green_finish,
+            deploy_green_discard,
             runbook_list,
             runbook_parse,
             runbook_step,
@@ -727,14 +864,17 @@ pub fn run() {
             lsp::lsp_server_restart,
             // LSP P4: the languages the installed VS Code extensions contribute
             lsp::lsp_contributions,
-            board::board_load,
-            board::board_save,
+            board::board_move_to_project,
             board::project_load,
+            board::project_peek,
             board::project_apply,
             board::project_link_head,
+            board::project_test_issue,
             board::project_issue,
             board::project_change_sets,
             board::project_reports,
+            board::project_sprint,
+            board::project_team,
             board::project_audit,
             board::audit_record,
             board::test_results_record,
@@ -748,6 +888,9 @@ pub fn run() {
             board::audit_export_evidence,
             board::project_issue_prompt,
             board::project_create_from_backlog,
+            board_file::project_export,
+            board_file::project_import_preview,
+            board_file::project_import,
             project_templates,
             project_new_plan,
             project_new,
@@ -769,4 +912,37 @@ pub fn run() {
                 acp_host::stop_all();
             }
         });
+}
+
+#[cfg(test)]
+mod platform_window_config {
+    /// `main_window` builds the `main` window itself (the web store per run, #455): every platform file that
+    /// replaces the `windows` list (a JSON merge patch replaces arrays whole) must keep `label: main` and
+    /// `create: false`, or Tauri creates a second `main` and the app panics at startup (macOS, 2026-12-22).
+    #[test]
+    fn every_platform_config_keeps_main_uncreated() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut seen = 0;
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            let name = p.file_name().unwrap().to_string_lossy().to_string();
+            if !(name.starts_with("tauri.") && name.ends_with(".conf.json")) {
+                continue;
+            }
+            let v: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+            let Some(ws) = v["app"]["windows"].as_array() else {
+                continue;
+            };
+            for w in ws {
+                assert_eq!(w["label"], "main", "{name}: a window without label main");
+                assert_eq!(
+                    w["create"], false,
+                    "{name}: main must not be created by Tauri"
+                );
+                seen += 1;
+            }
+        }
+        assert!(seen >= 2, "tauri.conf.json and tauri.macos.conf.json");
+    }
 }

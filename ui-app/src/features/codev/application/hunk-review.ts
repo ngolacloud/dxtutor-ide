@@ -16,7 +16,7 @@ import type { AgentEvent } from "../domain/agent-events";
 import type { HunkReviewDeps, HunkSink } from "./ports";
 import { ptCopy } from "./messages";
 import { applyEdits } from "../domain/worktrees";
-import { activeHunk, choose, completeReview, initialOverlay, isOpen, mapEdit, openPaths, reduceOverlay, revealAll, revealStep, setPaused, shiftAnchors, virtualView, type OverlayState, type VView, blockedReview, overrideReview } from "../domain/hunk-overlay";
+import { activeHunk, choose, completeReview, undecided, initialOverlay, isOpen, mapEdit, openPaths, reduceOverlay, revealAll, revealStep, setPaused, shiftAnchors, virtualView, type OverlayState, type VView, blockedReview, overrideReview } from "../domain/hunk-overlay";
 
 /** How often the typing advances. */
 const TICK_MS = 50;
@@ -215,7 +215,7 @@ export function makeHunkReview(deps: HunkReviewDeps) {
     const session = sessionOfCall(call);
     const r = session ? overlay(session).reviews.find((x) => x.call === call) : undefined;
     if (!session || !r?.violations?.length || !deps.override || !deps.askAdr) return false;
-    const adr = deps.askAdr(r.violations.map((v) => v.message).join("; "))?.trim();
+    const adr = (await deps.askAdr(r.violations.map((v) => v.message).join("; ")))?.trim();
     if (!adr) return false;
     try {
       await deps.override(session, call, adr);
@@ -225,7 +225,7 @@ export function makeHunkReview(deps: HunkReviewDeps) {
     }
     set(session, overrideReview(overlay(session), call, adr));
     overridden.get(call)?.(adr);
-    deps.notify(`Override com o ${adr}: já podes aceitar.`);
+    deps.notify(copy("overrideOk", { adr }));
     return true;
   }
 
@@ -234,6 +234,39 @@ export function makeHunkReview(deps: HunkReviewDeps) {
     if (!s) return;
     if (accept && refuseBlocked(id)) return;
     set(s, choose(overlay(s), id, accept ? "accept" : "reject"));
+    const r = completeReview(overlay(s), id);
+    if (r) void send(r.call);
+    // the change goes to the agent only once every block of it is decided: show the next one (it may be lower in
+    // this file or in another file), or the choice looks like it did nothing (2026-12-22)
+    else next(id);
+  }
+
+  /** Takes the human to the first block of `id`'s review still waiting for a choice that the editor can draw: its
+   *  file, at its lines. False when none of them can be drawn (its old lines are no longer in the file): the caller
+   *  says so and offers to decide the rest at once — before, «Next block» did nothing (2026-12-22). */
+  function next(id: string): boolean {
+    const s = sessionOfHunk(id);
+    for (const h of s ? undecided(overlay(s), id) : []) {
+      const isNew = creating(h.path);
+      const v = isNew ? view(h.path, "") : viewOf(h.path);
+      const b = v?.blocks.find((x) => x.hunk === h.id);
+      if (!b) continue;
+      if (deps.editor.current() !== h.path) (isNew ? deps.editor.openNew : deps.editor.open)(h.path);
+      deps.editor.reveal(b.from);
+      return true;
+    }
+    return false;
+  }
+
+  /** Decides every block of `id`'s review still waiting for a choice, and sends the change (the ones already decided
+   *  keep their choice). */
+  function decideRest(id: string, accept: boolean): void {
+    const s = sessionOfHunk(id);
+    if (!s) return;
+    if (accept && refuseBlocked(id)) return;
+    let st = overlay(s);
+    for (const h of undecided(st, id)) st = choose(st, h.id, accept ? "accept" : "reject");
+    set(s, st);
     const r = completeReview(overlay(s), id);
     if (r) void send(r.call);
   }
@@ -278,6 +311,8 @@ export function makeHunkReview(deps: HunkReviewDeps) {
     edit,
     decide,
     decideAll,
+    next,
+    decideRest,
     override,
     togglePause(): void {
       const paused = !state.paused;

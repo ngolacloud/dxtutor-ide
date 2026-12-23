@@ -7,12 +7,13 @@ import type { ArchStudio } from "../application/studio";
 import type { RulesEditor } from "../application/rules";
 import { splitList } from "../domain/rules";
 import type { ActionTable } from "./actions";
+import { t } from "./messages";
 
 /** As acções que contam enquanto há uma proposta do agente à espera (o resto fica parado,
  *  para nada mudar às escondidas por baixo da proposta). */
 const WHILE_PROPOSAL = new Set(["arch-accept", "arch-discard", "arch-peek"]);
 
-export function archActions(studio: ArchStudio, prompt: (message: string, initial: string) => string | null, rules?: RulesEditor): ActionTable {
+export function archActions(studio: ArchStudio, prompt: (message: string, initial: string) => Promise<string | null>, rules?: RulesEditor): ActionTable {
   const table = { ...actions(studio, prompt, rules), ...(rules ? rulesActions(studio, rules) : {}) };
   return Object.fromEntries(Object.entries(table).map(([name, spec]) => [name, {
     on: spec.on,
@@ -47,8 +48,8 @@ function rulesActions(studio: ArchStudio, rules: RulesEditor): ActionTable {
   };
 }
 
-function actions(studio: ArchStudio, prompt: (message: string, initial: string) => string | null, rules?: RulesEditor): ActionTable {
-  const ask = (m: string): string => (prompt(m, "") ?? "").trim();
+function actions(studio: ArchStudio, prompt: (message: string, initial: string) => Promise<string | null>, rules?: RulesEditor): ActionTable {
+  const ask = async (m: string, then: (v: string) => void): Promise<void> => { const v = (await prompt(m, ""))?.trim(); if (v) then(v); };
   const idx = (on: string): number => Number(on);
   return {
     "arch-accept": { on: "click", run: () => studio.acceptProposal() },
@@ -61,12 +62,11 @@ function actions(studio: ArchStudio, prompt: (message: string, initial: string) 
       on: "click",
       run: ({ on }) => {
         if (!isKind(on)) return;
-        const name = ask("Component name:");
-        if (name) studio.add(on, name);
+        void ask(t("askComponent"), (name) => studio.add(on, name));
       },
     },
-    "arch-add-group": { on: "click", run: () => { const l = ask("Group label (e.g. Host, Control Plane, Node 1):"); if (l) studio.addGroup(l); } },
-    "arch-arrange": { on: "click", run: () => studio.arrange() },
+    "arch-add-group": { on: "click", run: () => void ask(t("askGroup"), (l) => studio.addGroup(l)) },
+    "arch-arrange": { on: "click", run: () => void studio.arrange() },
     "arch-io": { on: "click", run: () => { rules?.close(); studio.toggleIo(); } },
     "arch-export": { on: "click", run: ({ on }) => { if (on === "svg" || on === "png" || on === "mermaid" || on === "json") void studio.exportAs(on); } },
     "arch-import-mermaid": {
@@ -84,7 +84,7 @@ function actions(studio: ArchStudio, prompt: (message: string, initial: string) 
       },
     },
     "arch-import-block": { on: "click", run: ({ on }) => void studio.importBlock(idx(on)) },
-    "arch-add-view": { on: "click", run: () => { const t = ask("Panel title (e.g. Docker, Delonix):"); if (t) studio.addView(t); } },
+    "arch-add-view": { on: "click", run: () => void ask(t("askPanel"), (title) => studio.addView(title)) },
 
     // componente
     "arch-name": { on: "change", run: ({ on, value }) => studio.rename(on, value) },

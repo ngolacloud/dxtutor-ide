@@ -5,6 +5,7 @@
    sem window, sem Tauri. */
 
 import type { AgentCli } from "./agents";
+import type { Recipe } from "./setup";
 
 /** O ponto de entrada ACP de uma CLI do catálogo (o backend diz-o no `agents_detect`). */
 export interface AcpCli {
@@ -13,6 +14,8 @@ export interface AcpCli {
   /** onde está no PATH da shell de login; `null`: não instalado */
   found: string | null;
   install: string;
+  /** ADR-0010 C1: de onde vem o comando de instalação e se pode correr aqui */
+  recipe?: Recipe | null;
 }
 
 /** A linha que corre, tal como o backend a compõe (o `agents_acp_start` só corre se for a aprovada). */

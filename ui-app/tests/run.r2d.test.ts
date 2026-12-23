@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import { commandsFor, nodePm, type ProjectFiles } from "../src/features/run-commands";
 
 /* Run (ADR-0006, R2d): os projectos da pasta pelo backend (`detect_projects`, IPC falso aqui)
@@ -57,11 +57,11 @@ describe("o pane Run na cadeia real", () => {
 
   it("menus e paleta abrem o pane em vez de correrem comandos fixos", () => {
     CMM.buildMenus(); // o que o arranque monta (o boot não corre no harness)
-    const run = w.MENUS.find((m: any) => m.t === "Run");
+    const run = store().MENUS.find((m: any) => m.t === "Run");
     const labels = run.items.map((i: any) => i.l);
     expect(labels).toContain("Run Project…");
     expect(labels.join(" ")).not.toMatch(/dx lint|cargo/);
-    expect(w.CMD.map((c: any) => c[0]).join(" ")).not.toMatch(/Tarefa: (cargo|dx lint)/);
+    expect(store().CMD.map((c: any) => c[0]).join(" ")).not.toMatch(/Tarefa: (cargo|dx lint)/);
   });
 
   describe("com pasta (desktop, IPC falso)", () => {
@@ -69,7 +69,7 @@ describe("o pane Run na cadeia real", () => {
     beforeEach(() => {
       runTask.mockReset();
       w.DXR = { root: "/proj", term: { runTask } };
-      w.FS[w.ROOT + "web/package.json"] = { content: JSON.stringify({ scripts: { dev: "vite" } }), orig: null };
+      store().workspaceStore.files[store().workspaceStore.root + "web/package.json"] = { content: JSON.stringify({ scripts: { dev: "vite" } }), orig: null };
       w.__TAURI__ = {
         core: {
           invoke: async (cmd: string, args: Record<string, unknown>) => {
@@ -84,7 +84,7 @@ describe("o pane Run na cadeia real", () => {
     });
 
     it("lista os projectos detectados e os comandos de cada um", async () => {
-      w.PANE = "run";
+      store().layoutStore.pane = "run";
       (await import("../src/features/run")).renderRunPane();
       expect(pane().textContent).toMatch(/A detectar/);
       await vi.waitFor(() => expect(pane().textContent).toMatch(/npm run dev/));
@@ -95,7 +95,7 @@ describe("o pane Run na cadeia real", () => {
     });
 
     it("clicar num comando corre-o num terminal de tarefa na pasta do projecto", async () => {
-      w.PANE = "run";
+      store().layoutStore.pane = "run";
       (await import("../src/features/run")).renderRunPane();
       await vi.waitFor(() => expect(pane().querySelector('[data-run-cmd="npm run dev"]')).toBeTruthy());
       click(pane().querySelector('[data-run-cmd="npm run dev"] .nm')!);
@@ -104,8 +104,8 @@ describe("o pane Run na cadeia real", () => {
 
     it("sem terminal de tarefa, corre pelo runTask com cd para a sub-pasta", async () => {
       delete w.DXR.term;
-      const rt = vi.spyOn(w, "runTask").mockImplementation(() => {});
-      w.PANE = "run";
+      const rt = vi.spyOn((await import("../src/app/services")).services.terminal!, "runTask").mockImplementation(() => {});
+      store().layoutStore.pane = "run";
       (await import("../src/features/run")).renderRunPane();
       await vi.waitFor(() => expect(pane().querySelector('[data-run-cmd="npm run dev"]')).toBeTruthy());
       click(pane().querySelector('[data-run-cmd="npm run dev"]')!);
@@ -114,7 +114,7 @@ describe("o pane Run na cadeia real", () => {
 
     it("um erro do backend diz-se no pane", async () => {
       w.__TAURI__.core.invoke = async () => { throw new Error("detect failed"); };
-      w.PANE = "run";
+      store().layoutStore.pane = "run";
       (await import("../src/features/run")).renderRunPane();
       await vi.waitFor(() => expect(pane().textContent).toMatch(/Could not detect the projects: detect failed/));
     });

@@ -2,11 +2,11 @@
    conversa, «o ficheiro não existe»), a vista (a razão, o botão, o escape) e, com a app arrancada no browser, a razão
    dita uma vez antes da resposta e o `/backlog`, `/project`… que dizem porque não correm aqui. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { engineFix, isMissingFileError, makeNoticeOnce, parseEngineReason } from "../src/features/codev/domain/engine-reason";
+import { engineFix, isMissingFileError, makeNoticeOnce, parseEngineReason, reasonFor } from "../src/features/codev/domain/engine-reason";
 import { CODEV_ENGINE_REASON_MESSAGES } from "../src/features/codev/ui/engine-reason-messages";
 import { engineReasonHtml, projectNeedsBacklogHtml, projectsHomeHtml } from "../src/features/codev/ui/engine-reason-view";
 import { translator } from "../src/app/i18n";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 const t = translator(CODEV_ENGINE_REASON_MESSAGES);
 
@@ -19,6 +19,15 @@ describe("engine reason: domínio", () => {
     expect(engineFix("browser")).toBeNull();
     expect(parseEngineReason("legacy")).toBe("legacy");
     expect(parseEngineReason("rm -rf")).toBeNull();
+  });
+
+  it("ADR-0010: sem pasta e com um agente da conta, só se pede a pasta (nada pelo modelo com chave)", () => {
+    expect(reasonFor("folder", "claude-code")).toBe("accountFolder");
+    expect(reasonFor("folder", null)).toBe("folder"); // the keyed agent: it may still create the project
+    expect(reasonFor("browser", "claude-code")).toBe("browser");
+    expect(reasonFor("provider", "claude-code")).toBe("provider");
+    expect(engineFix("accountFolder")).toBe("openFolder");
+    expect(parseEngineReason("accountFolder")).toBe("accountFolder");
   });
 
   it("diz-se uma vez por razão, e a nova conversa volta a dizer", () => {
@@ -53,6 +62,10 @@ describe("engine reason: vista", () => {
     expect(engineReasonHtml(t, "browser")).not.toContain("data-action");
     expect(engineReasonHtml(t, "legacy")).toContain("Use the agent");
     expect(engineReasonHtml(t, "folder")).toContain("Open Folder…");
+    const a = engineReasonHtml(t, "accountFolder", { command: "/backlog" });
+    expect(a).toContain("the agent of your account");
+    expect(a).toContain('data-action="engine-fix" data-on="accountFolder"');
+    expect(a).toContain("Open Folder…");
     expect(engineReasonHtml(t, "tools", { model: "gemma2:2b" })).toContain("<b>gemma2:2b</b> does not call tools");
   });
 
@@ -77,16 +90,16 @@ describe("engine reason: na app, no browser", () => {
   beforeEach(async () => {
     vi.useFakeTimers();
     w = await bootApp();
-    w.ACTIVE = "claude";
-    w.PROV.claude.on = true;
-    w.SAMPLE = vi.fn(async () => ({ text: "resposta" }));
+    store().agentStore.provider = "claude";
+    (await import("../src/app/store")).agentStore.providers.claude.on = true;
+    store().agentStore.sampler = vi.fn(async () => ({ text: "resposta" }));
   });
   afterEach(() => vi.useRealTimers());
 
   const reasons = (): Element[] => [...document.querySelectorAll("#ag-msgs .cdv-engine-reason")];
 
   it("a razão diz-se uma vez por conversa, a seguir à mensagem e antes da resposta", async () => {
-    const p = w.handlePrompt("explica este ficheiro");
+    const p = (await import("../src/features/codev")).handlePrompt("explica este ficheiro");
     await vi.runAllTimersAsync();
     await p;
     expect(reasons()).toHaveLength(1);
@@ -94,17 +107,17 @@ describe("engine reason: na app, no browser", () => {
     const msgs = document.getElementById("ag-msgs")!.textContent!;
     expect(msgs.indexOf("explica este ficheiro")).toBeLessThan(msgs.indexOf("browser preview"));
     expect(msgs.split("explica este ficheiro")).toHaveLength(2); // the message is shown once
-    expect(w.SAMPLE).toHaveBeenCalledTimes(1);
+    expect(store().agentStore.sampler).toHaveBeenCalledTimes(1);
 
-    const q = w.handlePrompt("e agora?");
+    const q = (await import("../src/features/codev")).handlePrompt("e agora?");
     await vi.runAllTimersAsync();
     await q;
     expect(reasons()).toHaveLength(1);
   });
 
   it("o /backlog e o /debug dizem que correm no agente e a razão (no browser, sem botão)", async () => {
-    w.handlePrompt("/backlog uma loja");
-    w.handlePrompt("/debug o total");
+    (await import("../src/features/codev")).handlePrompt("/backlog uma loja");
+    (await import("../src/features/codev")).handlePrompt("/debug o total");
     await vi.runAllTimersAsync();
     const r = reasons().map((e) => e.textContent);
     expect(r[0]).toContain("/backlog runs in the Co-Dev with tools.");

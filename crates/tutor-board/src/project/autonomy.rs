@@ -467,7 +467,11 @@ impl ProjectStore {
         mut audit: AuditEntry,
     ) -> Result<(Delegation, i64), ProjectError> {
         let g = validate_grant(g)?;
-        let tx = self.conn.transaction()?;
+        // it reads before it writes: the write is asked for from the start, or another writer in between makes
+        // SQLite refuse it at once
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let exists: bool = if g.scope == "issue" {
             issue_scope(&tx, root, &g.target)?.is_some()
         } else {
@@ -543,7 +547,11 @@ impl ProjectStore {
         now: i64,
         mut audit: AuditEntry,
     ) -> Result<(Delegation, i64), ProjectError> {
-        let tx = self.conn.transaction()?;
+        // it reads before it writes: the write is asked for from the start, or another writer in between makes
+        // SQLite refuse it at once
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let d = delegation(&tx, root, id)?
             .ok_or_else(|| err("not_found", format!("a delegação #{id} não existe")))?;
         if !d.active(now) {

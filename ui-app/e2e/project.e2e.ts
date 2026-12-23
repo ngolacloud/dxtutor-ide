@@ -5,11 +5,15 @@
    store. The rules themselves are tested in Rust (tutor-board); this proves the UI: the
    Project activity, creating issues, moving a card by dragging it, the issue panel, the
    override that asks for a reason and retries with it, and reports that say what they need. */
+import { answer } from "./ask";
 import { test, expect, type Page } from "@playwright/test";
+import { waitForFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
   const listeners: Record<string, Handler[]> = {};
+  const pairSent: Array<Record<string, unknown>> = [];
+  const emit = (event: string, payload: unknown) => (listeners[event] || []).forEach((h) => h({ payload }));
   const calls: Array<{ cmd: string; args: Record<string, unknown> }> = [];
   const now = Date.now();
   const P = {
@@ -43,6 +47,11 @@ function fakeBackend(): void {
         i.since = Date.now();
         return snapshot();
       }
+      case "update_issue": {
+        const { op: _op, key, ...patch } = op;
+        Object.assign(P.issues.find((x) => x.key === key)!, patch);
+        return snapshot();
+      }
       case "propose":
         P.inbox.push({ id: P.inbox.length + 1, title: op.title, kind: op.kind ?? "story", points: op.points ?? null, source: op.source, detail: op.detail ?? "", created: now });
         return snapshot();
@@ -63,10 +72,29 @@ function fakeBackend(): void {
         return { anthropicKey: "sk-e2e" };
       case "list_providers":
         return [];
+      case "project_peek": // the folder has a Project once something is in it
+        return snapshot().issues.length ? snapshot() : null;
+      // PairCode: the guest «Ana» is played by the test through `__fake.peer`
+      case "pair_host":
+        setTimeout(() => {
+          emit("pair-status", { state: "connected", peer: "guest" });
+          emit("pair-msg", JSON.stringify({ t: "hello", name: "Ana", rtc: false }));
+        }, 100);
+        return "dxp_e2e_token";
+      case "pair_send":
+        pairSent.push(JSON.parse(String(args.msg)));
+        return null;
       case "project_load":
         return snapshot();
       case "project_apply":
         return apply(args.op as Record<string, unknown>);
+      // ADR-0014 P5: a file with one issue less than the board and another mandatory check
+      case "project_import_preview":
+        return { path: ".dxtutor/board.json", hash: "v1", issues: 1, sprints: 0, added: [], changed: [], removed: ["PRJ-1"], settingsChanged: true, planningChanged: false, checks: [{ name: "tests", command: "make check" }], guidedOff: false, approvals: [], same: false };
+      case "project_export":
+        return { path: ".dxtutor/board.json", issues: 1, masked: 0 };
+      case "project_import":
+        return { project: { ...(snapshot() as object), issues: [] }, backup: "/data/board-backups/proj-1.json" };
       case "project_issue":
         // RF-B08: PRJ-2 had Co-Dev turns and an accepted block
         return String(args.key) === "PRJ-2"
@@ -95,18 +123,24 @@ function fakeBackend(): void {
       },
     },
   };
-  w.__fake = { calls };
+  w.__fake = { calls, pairSent, peer: (m: unknown) => emit("pair-msg", JSON.stringify(m)) };
 }
 
 async function boot(page: Page): Promise<void> {
   await page.addInitScript(fakeBackend);
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("README.md")));
+  await waitForFile(page, "README.md");
 }
 
 const sent = (page: Page, op: string) =>
   page.evaluate((op) => (window as unknown as { __fake: { calls: Array<{ cmd: string; args: { op?: { op?: string } } }> } }).__fake.calls.filter((c) => c.cmd === "project_apply" && c.args.op?.op === op).map((c) => c.args.op), op);
+
+/** Opens a folded section of the issue panel (they start with a one-line summary). */
+async function openSection(page: Page, id: string): Promise<void> {
+  const s = page.locator(`.pj-issue details[data-sec="${id}"]`);
+  if (!(await s.evaluate((d) => (d as HTMLDetailsElement).open))) await s.locator("> summary").click();
+}
 
 test("the Project activity: create, drag a card one step, the issue panel and the WIP override", async ({ page }) => {
   await boot(page);
@@ -130,8 +164,8 @@ test("the Project activity: create, drag a card one step, the issue panel and th
   await page.screenshot({ path: test.info().outputPath("a5-board.png") });
 
   // the second one hits the WIP limit (1): the store refuses, the UI asks for a reason and retries
-  page.once("dialog", (d) => void d.accept("production is down"));
   await page.locator('.pj-card[data-on="PRJ-2"]').dragTo(cols.nth(1));
+  await answer(page, "ok", "production is down");
   await expect(cols.nth(1).locator(".pj-card")).toHaveCount(2);
   await expect(page.locator(".pj-colhead.over")).toHaveCount(1);
   const moves = await sent(page, "move");
@@ -142,6 +176,13 @@ test("the Project activity: create, drag a card one step, the issue panel and th
   await page.locator('.pj-card[data-on="PRJ-2"]').click();
   await expect(page.locator(".pj-issue")).toBeVisible();
   await expect(page.locator(".pj-issue .pj-act").first()).toContainText("production is down");
+  // ADR-0014 P4a: the Studio component is a field of the issue, stored in its own column
+  await openSection(page, "props");
+  const component = page.locator('.pj-issue [data-action="pj-field"][data-on="component"]');
+  await component.fill("orders-api");
+  await component.press("Tab");
+  await expect.poll(() => sent(page, "update_issue")).toEqual([{ op: "update_issue", key: "PRJ-2", component: "orders-api" }]);
+  await openSection(page, "dev");
   // RF-B08: what Co-Dev used on it, and its change set opens the diff
   await expect(page.locator(".pj-issue .pj-usage")).toContainText("2 turns in 1 session");
   await expect(page.locator(".pj-issue .pj-usage")).toContainText("5.4k in / 900 out tokens · $0.12");
@@ -153,6 +194,28 @@ test("the Project activity: create, drag a card one step, the issue panel and th
   await expect(page.locator(".pt-scope")).toContainText("Issue PRJ-2");
   await page.locator('.pj-issue [data-action="pj-diff"][data-on="src/iter.rs"]').click();
   await expect(page.locator(".tab.active")).toContainText("iter.rs");
+});
+
+test("the Tasks pane lists the Project's issues and opens them there", async ({ page }) => {
+  await boot(page);
+  await page.locator('#activity .act[data-pane="tasks"]').click();
+  await expect(page.locator("#pane-tasks")).toContainText(/No tasks yet|Ainda não há/);
+  await page.locator('#activity .act[title="Project"]').click();
+  const add = page.locator('.pj-new [data-action="pj-new"]').first();
+  await add.fill("Tokenize numbers");
+  await add.press("Enter");
+  await expect(page.locator(".pj-card")).toHaveCount(1);
+  // the Project opens as a tab and the side bar stays on Tasks (a second click on its icon would fold it)
+  const row = page.locator('#pane-tasks .tk-row[data-on="PRJ-1"]');
+  await expect(row).toContainText("Tokenize numbers");
+  await row.click();
+  await expect(page.locator(".pj-issue")).toBeVisible();
+  // ADR-0014 P4b2: «New issue» of the pane creates it in the Project
+  await page.locator('#pane-tasks [data-action="tasks:newIssue"]').first().click();
+  await page.locator("#pal-in").fill("fix: moved iterator");
+  await page.locator("#pal-in").press("Enter");
+  await expect(page.locator('#pane-tasks .tk-row[data-on="PRJ-2"]')).toContainText("moved iterator");
+  expect((await sent(page, "create_issue")).at(-1)).toEqual({ op: "create_issue", title: "moved iterator", kind: "bug" });
 });
 
 test("reports without history say what they need; Studio proposals wait in the inbox", async ({ page }) => {
@@ -174,5 +237,84 @@ test("reports without history say what they need; Studio proposals wait in the i
   await page.evaluate(() => document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: "/proj" } })));
   await expect(page.locator('.pj-tab[data-on="backlog"] .pj-count')).toHaveText("1");
   await page.locator('.pj-tab[data-on="backlog"]').click();
-  await expect(page.locator(".pj-card-box.accent")).toContainText("API gateway");
+  await expect(page.locator(".pj-inbox")).toContainText("API gateway");
+});
+
+test("ADR-0014 P5: the Project file — what an import takes away is read before it happens", async ({ page }) => {
+  await boot(page);
+  await page.locator('#activity .act[title="Project"]').click();
+  const add = page.locator('.pj-new [data-action="pj-new"]').first();
+  await add.fill("Tokenize numbers");
+  await add.press("Enter");
+  await expect(page.locator(".pj-card")).toHaveCount(1);
+  const did = (cmd: string) => page.evaluate((cmd) => (window as unknown as { __fake: { calls: Array<{ cmd: string; args: unknown }> } }).__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args), cmd);
+
+  await page.locator('[data-action="pj-view"][data-on="settings"]').click();
+  await page.locator('[data-action="pj-board-export"]').click();
+  await expect(page.locator("#approval")).toContainText(".dxtutor/board.json");
+  await page.locator("#appr-ok").click();
+  await expect.poll(() => did("project_export")).toHaveLength(1);
+
+  await page.locator('[data-action="pj-board-import"]').click();
+  await expect(page.locator("#approval .appr-list li").first()).toContainText("PRJ-1");
+  await expect(page.locator("#approval .appr-list")).toContainText("make check");
+  await page.screenshot({ path: test.info().outputPath("p5-import.png") });
+  await page.locator("#appr-no").click();
+  expect(await did("project_import")).toHaveLength(0);
+  await page.locator('[data-action="pj-board-import"]').click();
+  await page.locator("#appr-ok").click();
+  await expect.poll(() => did("project_import")).toEqual([expect.objectContaining({ root: "/proj", hash: "v1" })]);
+  await page.screenshot({ path: test.info().outputPath("p5-settings.png"), fullPage: true });
+  await page.locator('[data-action="pj-view"][data-on="board"]').click();
+  await expect(page.locator(".pj-card")).toHaveCount(0);
+});
+
+/* ADR-0018 G5b: planning poker. Alone the card is the estimate; over PairCode nobody's card leaves before both voted. */
+test("planning poker: alone, then a hidden vote with the PairCode guest", async ({ page }) => {
+  type Fake = { pairSent: Array<Record<string, unknown>>; peer(m: unknown): void };
+  const votes = () => page.evaluate(() => (window as unknown as { __fake: Fake }).__fake.pairSent.filter((m) => m.t === "poker"));
+  const peer = (m: Record<string, unknown>) => page.evaluate((x) => (window as unknown as { __fake: Fake }).__fake.peer(x), m);
+  await boot(page);
+  await page.locator('#activity .act[title="Project"]').click();
+  const add = page.locator('.pj-new [data-action="pj-new"]').first();
+  await add.fill("Pay by card");
+  await add.press("Enter");
+  await page.locator(".pj-card").click();
+  await openSection(page, "props");
+  const dialog = page.locator("#pj-poker");
+  const card = (c: string) => dialog.locator(`.pj-pk-card[data-on="${c}"]`);
+  const save = dialog.locator('[data-action="pj-poker-save"]');
+
+  await page.locator('.pj-issue [data-action="pj-poker"]').click();
+  await expect(save).toBeDisabled();
+  await card("5").click();
+  await expect(card("5")).toBeFocused();
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => sent(page, "update_issue")).toEqual([{ op: "update_issue", key: "PRJ-1", points: 5 }]);
+  expect(await votes()).toEqual([]);
+
+  await page.keyboard.press("Control+Alt+p");
+  await page.locator('#pair-pm [data-action="pair:start"]').click();
+  await expect(page.locator("#st-pair")).toContainText("Ana");
+  await page.keyboard.press("Escape");
+  await page.locator('.pj-issue [data-action="pj-poker"]').click();
+  await card("3").click();
+  await expect(dialog.locator(".pj-pk-st")).toContainText("Ana");
+  const [open, voted, ...rest] = await votes();
+  expect(open).toMatchObject({ k: "open", key: "PRJ-1", title: "Pay by card" });
+  expect(voted).toEqual({ t: "poker", k: "voted", id: open.id });
+  expect(rest).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath("g5b-waiting.png") });
+
+  await peer({ t: "poker", k: "voted", id: open.id });
+  await expect.poll(async () => (await votes()).at(-1)).toEqual({ t: "poker", k: "value", id: open.id, v: "3" });
+  await peer({ t: "poker", k: "value", id: open.id, v: "8" });
+  await expect(dialog.locator(".pj-pk-vote b")).toHaveText(["3", "8"]);
+  await expect(save).toBeDisabled();
+  await page.screenshot({ path: test.info().outputPath("g5b-revealed.png") });
+  await card("8").click();
+  await save.click();
+  await expect.poll(async () => (await votes()).at(-1)).toEqual({ t: "poker", k: "close", id: open.id, points: 8 });
+  await expect.poll(async () => (await sent(page, "update_issue")).at(-1)).toEqual({ op: "update_issue", key: "PRJ-1", points: 8 });
 });

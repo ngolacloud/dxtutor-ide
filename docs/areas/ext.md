@@ -14,7 +14,7 @@ forma declarativa é aplicado por código tipado em `features/ext/`, governado p
   comentário, `KNOWN_LANGUAGE_SERVERS`).
 - **`application/contributions-engine.ts`:** lê o VSIX, guarda (LS `vsx-contrib`) e serve ao
   editor. O resíduo `ext.ts` publica `vsxHighlight` (usado pelo `paintEd`), `vsxSnippet`
-  (Tab), `vsxToggleComment` (Ctrl+/), `vsxApplyTheme` e `vsxInstallOpenVsx`.
+  (Tab), `vsxToggleComment` (Ctrl+/), e `vsxApplyTheme`.
 - **`ui/actions.ts`:** listener delegado da `ext` (chave `__extActionHandler__`). Os botões da
   Fase 4 (`vsx-theme`, `vsx-open-vsx`) e, desde a R6b do ADR-0006, as linhas, o detalhe e o «+»
   usam `data-action`.
@@ -23,6 +23,9 @@ forma declarativa é aplicado por código tipado em `features/ext/`, governado p
   desktop); instalar descarrega o VSIX. Error Lens/YAML/Prettier eram código do dxtutor: são as
   funcionalidades «Built into dxtutor» (`window.builtinOn(key)`, lido pelo editor e pelos
   diagnósticos); Shift+Alt+F formata sempre.
+- **O painel (2026-12-23):** uma só caixa; um id exacto (`editor.nome`) escrito nela dá um botão «Instalar» com esse id, e os
+  resultados do Open VSX aparecem logo abaixo, só durante a pesquisa. Os textos vêm por chave de `ui/pane-messages.ts` e
+  `application/messages.ts`; o domínio guarda só as chaves e os textos em inglês que os testes conhecem. O golden mudou de propósito.
 - **Backend:** `vsix_fetch_open_vsx` e `vsix_search_open_vsx` (só open-vsx.org) e os servidores LSP das linguagens novas
   em `lsp.rs`.
 - **Linguagens de um VSIX (LSP P4):** lêem-se `extensions`, `filenames`, `filenamePatterns`, `firstLine` e `aliases`
@@ -39,3 +42,6 @@ forma declarativa é aplicado por código tipado em `features/ext/`, governado p
   editor real) e `lsp.vsix.test.ts`, com VSIX reais em miniatura em `tests/fixtures/vsix/` (golang.go, Apache com
   `.tmLanguage` plist, Perl, ms-python; MIT). A página de detalhe só muda para itens VSIX, por isso os
   goldens do catálogo ficam intactos.
+
+**A linha de uma extensão (2026-12-23):** é uma grelha: o nome e o botão na primeira linha, o texto e o autor por baixo à
+largura toda. O `.ex-t` é `display:contents`, por isso o markup (e o golden) não mudou.

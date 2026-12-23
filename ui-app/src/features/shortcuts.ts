@@ -9,24 +9,25 @@
    cada um não impede o outro (mesmo nó), por isso a troca de ordem com o app.ts não muda o
    resultado. Os comandos resolvem-se pelo window no acto. */
 
-import { $ } from "../core";
+import { isLetter } from "../app/keys";
+import { $, toast } from "../core";
 import { codevAsk } from "../app/codev-ask";
-import { closePal } from "./palette";
+import { closePal, palette } from "./palette";
 import { closeMenus } from "./menus";
 import { openSettings, toggleChat } from "./codev";
 import { nextProblem } from "./diagnostics";
 import { vizFromEditor } from "./visualizer";
 import { startDebug, dbgStep, dbgStepInto, toggleBp, dbgStepOut, dbgRunToCursor, dbgStepBack, dbgReverseContinue, dbgRestart, dbgActive } from "./debug";
-import { explainCmd, reviewCmd } from "./codereview";
+import { explainCmd, reviewCmd, hoodCmd } from "./codereview";
 import { services } from "../app/services";
+import { translator } from "../app/i18n";
+import { LABELS_MESSAGES } from "../app/labels-messages";
+import { goPane, setPanelTab, toggleSide, togglePanel } from "./shell";
 import { runProject, runOrDebug, stopRunOrDebug } from "../app/run-keys";
+import { editorStore } from "../app/store/editor";
 
-interface ShortcutGlobals {
-  hoodCmd: () => void;
-  goPane: (p: string) => void;
-  tabOf: (id: string | null) => { path?: string } | undefined; cur: string | null;
-}
-const G = window as unknown as ShortcutGlobals;
+const tlb = translator(LABELS_MESSAGES);
+
 
 /** O foco está no editor de um ficheiro (a textarea da vista `file`, com a chave em `data-path`): aí o Ctrl+Shift+A
  *  é o Toggle Block Comment do editor (LSP P5), como no VS Code no Linux (noutro sítio abre o assistente), e o
@@ -50,7 +51,7 @@ document.addEventListener("keydown", (e) => {
   if (services.panel?.termOwnsKey(e)) return; /* foco num terminal real (features/panel): a tecla é da shell */
   if (CHORD && Date.now() - CHORD < 1600) {
     CHORD = 0; chordLabel("");
-    if (k === "e") return go(() => explainCmd()); if (k === "r") return go(reviewCmd); if (k === "u") return go(G.hoodCmd);
+    if (k === "e") return go(() => explainCmd()); if (k === "r") return go(reviewCmd); if (k === "u") return go(hoodCmd);
     if (k === "d") return go(() => startDebug()); if (k === "v") return go(() => vizFromEditor());
     /* Ctrl+K Z: o modo Zen (features/layout) */
     if (k === "z") return go(() => services.layout?.toggleZen());
@@ -71,12 +72,12 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "F5") return go(runOrDebug); if (e.key === "F10") return go(dbgStep);
   /* F11: a depurar é o «step into»; sem sessão é o ecrã inteiro, como no VS Code (features/layout) */
   if (e.key === "F11") return go(() => { if (dbgActive() || !services.layout?.fullscreenAvailable()) dbgStepInto(); else services.layout.toggleFullscreen(); });
-  if (e.key === "F9") { const t = G.tabOf(G.cur), ta = $("#ed-ta") as HTMLTextAreaElement | null; if (t && t.path && ta) go(() => toggleBp(t.path as string, ta.value.slice(0, ta.selectionStart).split("\n").length)); return; }
-  if (c && e.shiftKey && k === "d") return go(() => G.goPane("debug")); if (c && e.shiftKey && k === "x") return go(() => G.goPane("ext")); if (c && e.shiftKey && k === "t") return go(() => G.goPane("tasks"));
+  if (e.key === "F9") { const t = services.tabs!.tabOf(editorStore.currentTabId), ta = $("#ed-ta") as HTMLTextAreaElement | null; if (t && t.path && ta) go(() => toggleBp(t.path as string, ta.value.slice(0, ta.selectionStart).split("\n").length)); return; }
+  if (c && e.shiftKey && k === "d") return go(() => goPane("debug")); if (c && e.shiftKey && k === "x") return go(() => goPane("ext")); if (c && e.shiftKey && k === "t") return go(() => goPane("tasks"));
   /* Format Document do dxtutor, sempre (era só com o «Prettier» instalado — ADR-0006, R6b). No editor de um ficheiro, com o
      formatador do servidor de linguagem ligado (desktop com pasta), a tecla é dele — que cai neste quando não há servidor
      (LSP P5; antes corriam os dois: este primeiro, porque o listener dele vem depois deste no mesmo nó) */
-  if (e.shiftKey && e.altKey && k === "f") { if (inFileEditor(e) && services.lspFormat?.handles()) return; return go(() => services.ext?.format()); }
+  if (e.shiftKey && e.altKey && isLetter(e, "f")) { if (inFileEditor(e) && services.lspFormat?.handles()) return; return go(() => services.ext?.format()); }
 }, true);
 
 export {};
@@ -85,18 +86,12 @@ export {};
    F1/Ctrl+Shift+P, F8, Ctrl+Shift+E/F/G/M/A/J (o J é a paleta de salto, features/jump), Ctrl+P/B/J/`/,/L/G/S e o Escape (fecha a paleta, os menus e as
    notificações). Listener de captura no document, registado a seguir ao de cima — entre este módulo e o app.ts
    nenhum outro regista teclado, por isso a ordem dos dois é a mesma; as teclas tratadas são disjuntas. Cada
-   acção lê a função publicada no acto (fachada `KW`), como o app.ts fazia por nome livre. Os `go(f)` com uma
-   referência (nextProblem, toggleSide, …) lêem-na ao premir, como o original (que resolvia o global ao premir). */
-const KW = window as unknown as {
-  CMD: [string, string, () => unknown][];
-  closePal: () => void; palette: (q: string) => void;
-  goPane: (p: string) => void; setPanelTab: (pt: string) => void; toggleSide: () => void; togglePanel: () => void;
-  toast: (m: string) => void;
-};
-document.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey,go=(f: () => unknown)=>{e.preventDefault();f();};const cmd=(l: string)=>()=>KW.CMD.find(x=>x[0]===l)![2]();
+   acção lê-se por import. Os `go(f)` com uma
+   referência (nextProblem, …) lêem-na ao premir, como o original (que resolvia o global ao premir). */
+document.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey,go=(f: () => unknown)=>{e.preventDefault();f();};
   if(services.panel?.termOwnsKey(e))return;/* foco num terminal real (features/panel): a tecla é da shell */
   if(e.key==='Escape'){if($('#pal')!.classList.contains('show'))closePal();closeMenus();$('#notes')!.classList.remove('show');return;}
-  if(e.key==='F1'||(c&&e.shiftKey&&k==='p'))go(()=>KW.palette('>'));else if(e.key==='F8')go(nextProblem);
-  else if(c&&e.shiftKey){if(k==='e')go(()=>KW.goPane('explorer'));else if(k==='f')go(cmd('Ver: Pesquisa'));else if(k==='g')go(()=>KW.goPane('scm'));else if(k==='m')go(()=>KW.setPanelTab('problems'));else if(k==='a'&&!inFileEditor(e))go(()=>KW.goPane('codev'));else if(k==='j')go(()=>services.jump?.open());}
-  else if(c){if(k==='p')go(()=>KW.palette(''));else if(k==='b')go(KW.toggleSide);else if(k==='j')go(KW.togglePanel);else if(k==='`'||e.code==='Backquote')go(()=>KW.setPanelTab('terminal'));else if(k===',')go(openSettings);else if(k==='l')go(toggleChat);else if(k==='g')go(()=>KW.palette(':'));else if(k==='s')go(()=>KW.toast('Auto Save activo — já está guardado'));}
+  if(e.key==='F1'||(c&&e.shiftKey&&k==='p'))go(()=>palette('>'));else if(e.key==='F8')go(nextProblem);
+  else if(c&&e.shiftKey){if(k==='e')go(()=>goPane('explorer'));else if(k==='f')go(()=>{goPane('search');$('#s-q')!.focus();});else if(k==='g')go(()=>goPane('scm'));else if(k==='m')go(()=>setPanelTab('problems'));else if(k==='a'&&!inFileEditor(e))go(()=>goPane('codev'));else if(k==='j')go(()=>services.jump?.open());}
+  else if(c){if(k==='p')go(()=>palette(''));else if(k==='b')go(toggleSide);else if(k==='j')go(togglePanel);else if(k==='`'||e.code==='Backquote')go(()=>setPanelTab('terminal'));else if(k===',')go(openSettings);else if(k==='l')go(toggleChat);else if(k==='g')go(()=>palette(':'));else if(k==='s')go(()=>toast(tlb('alreadySaved')));}
 },true);

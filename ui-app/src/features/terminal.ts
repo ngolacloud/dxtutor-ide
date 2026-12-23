@@ -3,16 +3,16 @@
    comandos `XC` (help/cat/git/dx). Os outros módulos acrescentam comandos ao `XC` por import (o termgit põe o
    `git`, o board o `dx test`, a infra o `docker`/`kubectl`/`devcontainer`) — desde a U7p1 do ADR-0004 o `XC`, o
    `echo`/`echoCmd`/`newInput` já não vão ao window; o stack, que avalia antes, escreve pelo registo
-   `services.terminal`. A pasta actual é o `cwd` daqui (U7j); o `run`/`termExec`/`promptHTML` publicados consultam
-   a porta desktop (U4h3). */
+   `services.terminal`. A pasta actual é o `cwd` daqui (U7j); o `run`/`termExec`/`promptHTML` consultam a porta
+   desktop (U4h3) e, por fora dela, a do PairCode (`shareTerminal`); desde a U7p23 nenhum vai ao window. */
 
-import { esc } from "../core";
+import { esc, $ } from "../core";
 import { hlLine } from "./syntax";
 import { translator } from "../app/i18n";
 import { TERMINAL_MESSAGES } from "./terminal.messages";
 import { EMULATED_TERMINAL_MESSAGES } from "./emulated-terminal-messages";
 import { agentStore } from "../app/store";
-import { MODES, CKPT } from "./codev";
+import { MODES, CKPT, setMode } from "./codev";
 import { ownedValue } from "../app/store/owned";
 import { TREE } from "../boot";
 import { services } from "../app/services";
@@ -20,54 +20,55 @@ import { services } from "../app/services";
 const txt = translator(TERMINAL_MESSAGES);
 const txe = translator(EMULATED_TERMINAL_MESSAGES);
 import { desktopPorts } from "../app/desktop"; // marca o ficheiro como MÓDULO (não script) — mantém newInput/termRefreshPrompt com
+import { gitStore } from "../app/store/git";
+import { workspaceStore } from "../app/store/workspace";
            // escopo de módulo, sem colidir com os `declare global { var … }` de bridge.ts/pair.ts.
 
 /* ADR-0004, U4h3: o prompt e o termExec PUBLICADOS consultam a porta desktop (`desktopPorts.terminal`,
    injectada por platform/desktop/terminal.ts na app Tauri: pasta aberta → shell e prompt reais);
-   antes o desktop reatribuía-os no `window`. O pair.ts continua a decorar `promptHTML`/`run` por
-   cima, como antes decorava as versões do desktop. */
-function promptBase(): string {return `<span class="pr"><span>${USER}</span><span class="at">@</span><span>${HOST}</span><span class="at">:</span><span class="pth">${cwd.get().join('/')}</span><span class="br"> (${esc(BRANCH)})</span><span class="at">$</span></span> `;}
-window.promptHTML = function(){const d=desktopPorts.terminal;return d?d.promptHTML(promptBase):promptBase();};
+   antes o desktop reatribuía-os no `window`. O pair.ts decora o prompt e o `run` por cima dela pela porta
+   `shareTerminal` (ADR-0011, U7p23; antes reescrevia-os no `window`). */
+function promptBase(): string {return `<span class="pr"><span>${USER}</span><span class="at">@</span><span>${HOST}</span><span class="at">:</span><span class="pth">${cwd.get().join('/')}</span><span class="br"> (${esc(gitStore.branch)})</span><span class="at">$</span></span> `;}
+/** O terminal partilhado do PairCode: cada operação recebe a do terminal (`next`) e decide se a chama. */
+export interface TerminalShare {
+  run(raw: string | undefined, next: (raw?: string) => unknown): unknown;
+  promptHTML(next: () => string): string;
+}
+let share: TerminalShare | null = null;
+export function shareTerminal(s: TerminalShare): void { share = s; }
+const promptDesktop = (): string => {const d=desktopPorts.terminal;return d?d.promptHTML(promptBase):promptBase();};
+export function promptHTML(): string { return share ? share.promptHTML(promptDesktop) : promptDesktop(); }
 export function newInput(nofocus?:boolean){const t=$('#term'),old=$('#inputwrap');if(old)old.remove();const w=document.createElement('div');w.id='inputwrap';w.className='line inputline';w.innerHTML=promptHTML()+'<input id="cmd" autocomplete="off" spellcheck="false"/>';if(!t)return;t.appendChild(w);const c=$('#cmd');if(c){c.onkeydown=onKey;if(!nofocus)c.focus({preventScroll:true});}scrollTerm();}
-function termRefreshPrompt(){const c=$('#cmd') as HTMLInputElement|null,v=c?c.value:'';newInput(true);const n=$('#cmd') as HTMLInputElement|null;if(n)n.value=v;}
+export function termRefreshPrompt(){const c=$('#cmd') as HTMLInputElement|null,v=c?c.value:'';newInput(true);const n=$('#cmd') as HTMLInputElement|null;if(n)n.value=v;}
 function termExecBase(v: string): unknown {echoCmd(v);const[cmd,...a]=v.trim().split(/\s+/);const xc=XC as Record<string,((a:string[],v:string)=>unknown)|undefined>;let r=null;if(xc[cmd])r=xc[cmd]!(a,v);else echo('<span class="er">'+txe('notFound',{cmd:esc(cmd)})+'</span> <span class="dim">'+txe('notFoundNote')+'</span>');newInput(true);return r;}
 /* o comando com a porta desktop (U4h3): exportado e registado — só a ponte do Co-Dev (avalia antes) o usa (ADR-0004, U7m) */
 export const termExec = function(v: string): unknown {const d=desktopPorts.terminal;return d?d.termExec(v,termExecBase):termExecBase(v);};
 /* o stack (avalia antes) escreve no terminal pelo registo (ADR-0004, U7p1) */
-services.terminal = { termExec, echo, echoCmd, newInput };
+services.terminal = { termExec, echo, echoCmd, newInput, termRefreshPrompt, runTask };
 export const XC={
   help(){echo(`<span class="ac">${txt("files")}</span>  <span class="ok">ls</span> <span class="ok">cd</span> <span class="ok">pwd</span> <span class="ok">cat</span> <span class="ok">tree</span>\n<span class="ac">git</span>        <span class="ok">git</span> status | add . | commit -m "msg" | log | branch | checkout &lt;ramo&gt; | diff\n<span class="ac">co-dev</span>     <span class="ok">dx</span> status | modo manual|assist|auto\n<span class="ac">outros</span>     <span class="ok">echo</span> <span class="ok">whoami</span> <span class="ok">date</span> <span class="ok">history</span> <span class="ok">clear</span>`);},
-  cat(a:string[]){if(!a[0]){echo('<span class="er">'+txe('catMissing')+'</span>');return;}const rel=cwd.get().slice(4).concat(a[0].split('/')).join('/');const p=FS[rel]?rel:Object.keys(FS).find(k=>k.endsWith('/'+a[0].split('/').pop()));if(!p){echo('<span class="er">'+txe('catNotFound',{file:esc(a[0])})+'</span>');return;}echo(FS[p].content.split('\n').map(l=>hlLine(l,extOf(p))).join('\n'));},
+  cat(a:string[]){if(!a[0]){echo('<span class="er">'+txe('catMissing')+'</span>');return;}const rel=cwd.get().slice(4).concat(a[0].split('/')).join('/');const p=workspaceStore.files[rel]?rel:Object.keys(workspaceStore.files).find(k=>k.endsWith('/'+a[0].split('/').pop()));if(!p){echo('<span class="er">'+txe('catNotFound',{file:esc(a[0])})+'</span>');return;}echo(workspaceStore.files[p].content.split('\n').map(l=>hlLine(l,services.workspace!.extOf(p))).join('\n'));},
   /* `git`: o handler é o features/termgit.ts (`XC.git=(a,raw)=>window.gitCmd(a,raw)` no app.ts); a
      base simulada que vivia aqui (lista fixa BRANCHES, log do COMMITS) era código morto e saiu (ADR-0006, R1d). */
   dx(a:string[]){const s=a[0];
-    if(s==='status'){echo(`modo <span class="ac">${MODES[agentStore.mode].l}</span> ${txt("model")} <span class="ac">${PROV[ACTIVE].name}</span> · checkpoints ${CKPT.length}`);return;}
+    if(s==='status'){echo(`modo <span class="ac">${MODES[agentStore.mode].l}</span> ${txt("model")} <span class="ac">${agentStore.providers[agentStore.provider].name}</span> · checkpoints ${CKPT.length}`);return;}
     if(s==='modo'&&MODES[a[1]]){setMode(a[1]);echo('modo: '+MODES[a[1]].l);return;}
     echo('<span class="dim">dx: status | modo manual|assist|auto</span>');},
 };
-
-Object.assign(window, { termRefreshPrompt });
 
 /* ═════════ U4e (ADR-0004): o terminal emulado de base (era do boot.ts) ═════════
    Os primitivos do ciclo de input (`echo`/`echoCmd`/`scrollTerm`/`termClear`/`termNew`/
    `onKey`/`complete`), a navegação na árvore (`dirAt`/`curDir`) e o interpretador de base
    `run` (com os comandos `ls`/`cd`/`pwd`/`cat`/`tree`/… e o registo `XC`
    acima por cima). O histórico (`HIST`/`hidx`) passou a estado deste módulo.
-   O `run` e o `promptHTML` publicados consultam a porta desktop (U4h3) e são decorados depois
-   pelo pair.ts (PairCode): por isso o Enter chama `G.run` e o prompt `G.promptHTML` em
-   runtime — a versão decorada, como antes. O resto chama-se directamente. */
+   O Enter chama o `runShared` e o eco o `promptHTML`: as versões com a porta desktop (U4h3) e a do PairCode
+   (`shareTerminal`) por cima. O resto chama-se directamente. */
 
 interface TreeEntry {
   dir?: number;
   t?: string;
   children?: Record<string, TreeEntry>;
 }
-interface TerminalGlobals {
-  run: (raw: string) => void;
-  promptHTML: () => string;
-  setPanelTab: (pt: string, nofocus?: boolean) => void;
-}
-const TG = window as unknown as TerminalGlobals;
 
 /* identidade neutra do terminal emulado do browser; no desktop o bridge põe o utilizador e a
    máquina reais (ADR-0006, R1c1 — era «walter@delonix») */
@@ -110,7 +111,7 @@ function onKey(e: KeyboardEvent): void {
   const c = e.target as HTMLInputElement;
   if (e.key === "Enter") {
     const v = c.value;
-    TG.run(v);
+    runShared(v);
     if (v.trim()) HIST.push(v);
     hidx = HIST.length;
   } else if (e.key === "ArrowUp") {
@@ -170,7 +171,7 @@ function complete(c: HTMLInputElement): void {
 export function echoCmd(v: string): void {
   const w = $("#inputwrap");
   if (w) w.remove();
-  echo(TG.promptHTML() + '<span class="cmd">' + (v || "").replace(/</g, "&lt;") + "</span>");
+  echo(promptHTML() + '<span class="cmd">' + (v || "").replace(/</g, "&lt;") + "</span>");
 }
 
 /** O interpretador de base do terminal emulado: o registo `XC` primeiro, depois estes. */
@@ -269,12 +270,13 @@ export interface TerminalDesktop {
   termExec(v: string, virtual: (v: string) => unknown): unknown;
   promptHTML(virtual: () => string): string;
 }
-/* o `run` publicado consulta a porta (o desktop passava `raw` tal-e-qual, undefined incluído) */
+/* o `run` exportado consulta a porta (o desktop passava `raw` tal-e-qual, undefined incluído) */
 const runVirtual = run as (raw?: string) => unknown;
-const runPublished = (raw?: string): unknown => { const d = desktopPorts.terminal; return d ? d.run(raw, runVirtual) : runVirtual(raw); };
+const runDesktop = (raw?: string): unknown => { const d = desktopPorts.terminal; return d ? d.run(raw, runVirtual) : runVirtual(raw); };
+const runShared = (raw?: string): unknown => (share ? share.run(raw, runDesktop) : runDesktop(raw));
 
 /** Corre um comando no terminal (mostra-o): era o `runTask` do app.ts (ADR-0004, U4j3). Chama o
- *  `termExec` PUBLICADO, que consulta a porta desktop (tarefa num PTY na app). */
-function runTask(c: string): unknown { TG.setPanelTab('terminal'); return termExec(c); }
+ *  `termExec` exportado, que consulta a porta desktop (tarefa num PTY na app). */
+export function runTask(c: string): unknown { services.shell!.setPanelTab('terminal'); return termExec(c); }
 
-Object.assign(window, { complete, run: runPublished, runTask });
+export { runShared as run };

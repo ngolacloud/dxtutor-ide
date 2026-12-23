@@ -18,6 +18,7 @@
    `features/board.ts`, a separate feature not covered by this ADR; see
    `../index.ts`.) */
 
+import type { DebugStep } from "../domain/debug-steps";
 import type { TurnDiffInfo, TurnFileDiff } from "../domain/turn-diff";
 import type {
   Mode,
@@ -25,6 +26,7 @@ import type {
 } from "../domain/types";
 import type { VerifyCommand, VerifyKind } from "../domain/project-commands";
 import type { ReplyLanguage } from "../domain/reply-language";
+import type { AgentQuestion } from "../domain/question";
 import type { CodevCopy } from "./messages";
 import type { AgentEvent, AgentOrigin, ApprovalRequest, Checkpoint, ExtensionsStatus, HistoryItem, Permissions, SessionSummary, Todo, TrustAsk, TrustKind } from "../domain/agent-events";
 import type { LinesCheck, PlanPlace } from "../domain/plan-order";
@@ -187,13 +189,17 @@ export interface ChatPresenter {
   toolNoChange(host: ToolHost, shortPath: string): void;
   toolEdit(host: ToolHost, o: { create: boolean; shortPath: string; add: number; del: number; onDiff: () => void }): ToolRef;
   toolRun(host: ToolHost, cmd: string): ToolRef;
-  toolRunResult(ref: ToolRef, ok: boolean, sum: string): void;
+  /** `quiet`: an error the agent gets back to correct itself (a bad input, a stale read, a rule's refusal) — shown
+   *  discreetly, folded to one line, as it asks nothing of the human. */
+  toolRunResult(ref: ToolRef, ok: boolean, sum: string, opts?: { quiet?: boolean }): void;
 
   /* live chat */
   providerOff(name: string): void;
   providerNeedsDesktop(name: string, ep: string): void;
   liveUnavailable(): void;
   thinking(speaker: string): CardRef;
+  /** ADR-0010 C2: quem responde, dito depois de a sessão abrir (a pessoa pode ter escolhido outro ao começar) */
+  speaks?(ref: CardRef, speaker: string): void;
   assistantText(ref: CardRef, text: string): void;
   liveError(ref: CardRef, aborted: boolean, code: string | undefined, msg: string): void;
   refreshCtx(): void;
@@ -202,6 +208,8 @@ export interface ChatPresenter {
   agentReasoning?(ref: CardRef, text: string): void;
   /** Nota no rodapé do cartão: uso/custo, fallback, repetição, fim anormal. */
   agentNote?(ref: CardRef, key: string, text: string): void;
+  /** RF-G06: the question the agent stopped on, shown apart (the answer is the human's next message). */
+  agentQuestion?(ref: CardRef, q: AgentQuestion): void;
   /** Porque é que uma chamada pede aprovação (`dangerous`: piso de segurança). */
   toolReason?(ref: ToolRef, reason: string, dangerous: boolean): void;
   /** What a sub-agent (`task`) is doing now: one line under its card, replaced on every step. */
@@ -226,7 +234,7 @@ export interface ChatPresenter {
    *  checkpoint). `settle` replaces the bar with the outcome. */
   stopReview?(ref: CardRef, info: { checkpoint: number; files: string[] }, on: { keep(): void; discard(): void }): { settle(label: string): void };
   /** Phase 3: «N files changed +A −R · Open diff» at the end of the turn's card. */
-  turnDiff?(ref: CardRef, info: TurnDiffInfo, open: () => void): void;
+  turnDiff?(ref: CardRef, info: TurnDiffInfo, open: () => void, steps?: DebugStep[]): void;
   hunkReview?(
     ref: ToolRef,
     /** `outside`: RF-G08 — blocks of the call outside the lines the plan gave for the file (a warning, never a block).
@@ -236,7 +244,7 @@ export interface ChatPresenter {
   ): { settle(label: string): void; unblock?(adr: string): void };
 }
 
-/** The approval gate: the human say-so on edits, commands and plans. Backed by `window.ask` (shared with board.ts), so its cancellation
+/** The approval gate: the human say-so on edits, commands and plans. Backed by the transcript's `ask` (shared with board.ts), so its cancellation
  *  stays on the legacy `RUN.pend` path rather than taking a signal. */
 export interface ApprovalGate {
   ask<T>(host: ToolHost, btns: Array<{ l: string; v: T; pri?: unknown; done?: string }>): Promise<T>;
@@ -302,6 +310,8 @@ export interface AgentGateway {
     project?: string | null;
     /** Multi Co-Dev (phase 3): the issue's session works in its worktree (the backend finds it). */
     worktree?: boolean;
+    /** ADR-0010 G1: `/plano` — a conversa é do papel Planner (o motor dele escolhe-se à parte; o agente v2 ignora-o). */
+    planning?: boolean;
   }): Promise<string>;
   /** Decides the hunks of a `hunk_review` (hunks without a decision count as rejected). */
   review(session: string, call: string, decisions: Array<{ hunk: string; accept: boolean; reason?: string }>): Promise<void>;
@@ -359,7 +369,7 @@ export interface UsageDetail {
 
 export interface AgentChatDeps {
   /** Asks the human before something that cannot be undone from the chat (RF-G07: discarding a stopped turn). */
-  confirm?(message: string): boolean;
+  confirm?(message: string): Promise<boolean>;
   /** Multi Co-Dev (fase 3): onde a sessão trabalha, quando não é a árvore principal («⎇ ramo · worktree»):
    *  a revisão de hunks di-lo. */
   where?(): string | null;
@@ -379,6 +389,9 @@ export interface AgentChatDeps {
   model(): string;
   mode(): string;
   speaker(): string;
+  /** ADR-0010 A2: the agent of the person's account the conversation runs on (`""`: the agent v2) — another one is
+   *  another session. */
+  engine?(): string;
   /** Segundos desde a época (relógio injectado para os testes). */
   nowSecs(): number;
   /** Abre um diff (antes/depois) numa tab do editor. */
@@ -403,7 +416,7 @@ export interface AgentChatDeps {
   /** The Agent map: what this chat asked each session, and when a session closes. */
   agentMap?: AgentMapSink;
   /** Phase 3: the panel beside the editor with a turn's diff (absent: the card has no «Open diff»). */
-  turnDiff?: { open(session: string, info: TurnDiffInfo): void };
+  turnDiff?: { open(session: string, info: TurnDiffInfo, steps?: DebugStep[]): void };
 }
 
 /** What the agent chat tells the Agent map (the events themselves it hears by itself). */
@@ -450,7 +463,7 @@ export interface HunkReviewDeps {
   /** RF-A03/A04: the architect's override of a call that breaks the rules (`codev_agent_override`). */
   override?(session: string, call: string, adr: string): Promise<void>;
   /** Asks the human for the accepted ADR that allows the deviation; `null` when cancelled. */
-  askAdr?(violations: string): string | null;
+  askAdr?(violations: string): Promise<string | null>;
   flush(): Promise<void>;
   reloadFromDisk(): Promise<void>;
   editor: {
@@ -489,6 +502,13 @@ export interface LiveDeps {
   tool: (t: RuntimeTool, host: ToolHost, role?: string, signal?: AbortSignal) => Promise<unknown>;
   /** A língua da interface: o modelo responde nela (`domain/reply-language`); sem ela, português. */
   replyLanguage?(): ReplyLanguage;
+  /** Na app desktop sem pasta aberta: `true` — o modelo é avisado de que não há ficheiros (não «o workspace está
+   *  vazio») e o `list_files` di-lo. Omisso (o browser, os testes antigos): o FS da página é o workspace. */
+  noFolder?(): boolean;
+  /** O texto que diz que outro fornecedor respondeu (o escolhido não pode: sem chave ou desligado). */
+  answeredBy?(used: string, chosen: string): string;
+  /** O que se mostra quando o fornecedor falha sem dizer porquê. */
+  unknownError?(): string;
 }
 
 
@@ -521,6 +541,8 @@ export interface CodevDesktop {
   updateAgentUI?(virtual: () => void): void;
   /** «Test connection» contra o modelo real */
   testProv?(k: string, btn: HTMLElement, virtual: (k: string, btn: HTMLElement) => void): unknown;
+  /** o endereço que a pessoa pôs num fornecedor («» = o de origem), para o backend o usar (só o do Ollama) */
+  saveEndpoint?(k: string, ep: string): Promise<void>;
   /** estado de cada provedor (local / live / no key) */
   provState?(k: string, virtual: (k: string) => string): string;
   /** a página Settings com as chaves reais (providers.json) e as capacidades do backend */

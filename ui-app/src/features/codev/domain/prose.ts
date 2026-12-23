@@ -10,7 +10,8 @@ export const CODE_IN_EDITOR = "O código é aplicado no editor — pede ao Co-De
 /** Most lines a fenced block may have and still be shown in the chat. */
 export const MAX_CHAT_CODE_LINES = 3;
 
-export function proseOnly(md: string): string {
+/** `note`: a linha que fica no lugar do código, na língua da interface (sem ela, em português). */
+export function proseOnly(md: string, note = CODE_IN_EDITOR): string {
   const lines = md.split("\n");
   const out: string[] = [];
   let i = 0;
@@ -25,7 +26,7 @@ export function proseOnly(md: string): string {
     while (j < lines.length && !lines[j].trim().startsWith(fence)) j++;
     const body = lines.slice(i + 1, j);
     const closed = j < lines.length;
-    if (body.length > MAX_CHAT_CODE_LINES) out.push(CODE_IN_EDITOR);
+    if (body.length > MAX_CHAT_CODE_LINES) out.push(note);
     else out.push(...lines.slice(i, closed ? j + 1 : j));
     i = closed ? j + 1 : j;
   }

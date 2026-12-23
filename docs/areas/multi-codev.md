@@ -104,7 +104,7 @@ verificações ou dos critérios torna a revisão velha (`stale_*`); sem verific
   pasta do projecto tem em uso — sem tocar em nada (`git merge-tree --write-tree` + `commit-tree`, pais: base e
   cabeça), guardado em `refs/dxtutor/review/<KEY>`; conflito = os ficheiros e nada mais. Destacado numa worktree
   temporária em `app_local_data_dir/integration/<repo>/<KEY>` (removida no fim da revisão, é da app).
-- **«Pedir revisão»** (`codev_review_request`, caso de uso `src-tauri/src/codev_review.rs`): só o plano aprovado
+- **«Pedir revisão»** (`codev_review_request`, caso de uso `src-tauri/src/codev_review.rs`, com o revisor, a integração e os riscos aceites em `codev_review/`): só o plano aprovado
   (`codev_review_state` dá o texto exacto), auditado antes (`review.request`) e com o resultado. Corre cada verificação
   lá (todas; comando, exit, tempo, fim da saída mascarado; ambiente da shell de login, sem `GIT_*`), as regras do
   arquitecto da pasta sobre os ficheiros que o candidato muda e o secret scan do que ele traz (`Scope::Between`). Só
@@ -115,6 +115,12 @@ verificações ou dos critérios torna a revisão velha (`stale_*`); sem verific
   correu) e o `overall` tem de bater com os critérios; o que falha volta-lhe. Sem veredicto depois de lhe pedir duas
   vezes = `failed`. Provedor e modelo: os do Co-Dev (`services.codevReview`). Tudo em `integration_reviews`
   (migração 19) com as pontas, o commit e a árvore.
+- **O revisor num agente da conta (ADR-0010 G2c, `codev_review/account.rs`):** com `account`, o plano aprovado ganha a
+  linha do comando exacto do agente e só o `request_on_account` o corre; o agente corre na worktree temporária SÓ de
+  leitura (`acp_host::start_reviewer`, `Wires.read_only`: escritas e permissões recusadas pelo anfitrião, auditadas)
+  e devolve o veredicto num bloco ```json, verificado pelo MESMO `ReviewVerdictTool`. GOTCHA: a evidência verifica-se
+  contra o commit do candidato (objectos git), nunca contra os ficheiros da worktree — um agente que escrevesse lá
+  apesar da recusa não muda o que conta. A autonomia (fase 5) nunca usa o agente da conta: ninguém aprova o comando.
 - **«Integrar»** (`codev_review_integrate`): porta outra vez → comando aprovado → auditoria `review.integrate` antes →
   `undo_snapshot` → secret scan (bloqueado → o `guard` partilhado pede motivo) → `git merge --ff-only <candidato>` na
   pasta do projecto (pára com alterações que o git sobreporia; nunca push nem force) → auditoria com o resultado →

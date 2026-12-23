@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, gitState, store } from "./harness";
 import { filesOfShow, refLabelsAt, remoteGroups, trackOf, type RefsSnapshot } from "../src/features/scm/domain/refs";
 import { makeGraphScreen } from "../src/features/scm/application/graph-screen";
 
@@ -94,18 +94,18 @@ describe("na cadeia real (desktop com IPC falso)", () => {
       throw new Error("inesperado: " + cmd);
     } } };
     w.DXR = { root: "/w/repo", git: true };
-    Object.assign(w.GIT, {
+    Object.assign(gitState().GIT, {
       c: { a1b2c3d: { h: "a1b2c3d", m: "feat: lib", p: ["0000aaa"], b: "main", a: "Ana", t: 1, files: [] }, "0000aaa": { h: "0000aaa", m: "init", p: [], b: "main", a: "Ana", t: 0, files: [] } },
       order: ["a1b2c3d", "0000aaa"], refs: { main: "a1b2c3d" }, tags: {},
     });
   });
-  afterEach(() => { delete w.__TAURI__; delete w.DXR; Object.assign(w.GIT, { c: {}, order: [], refs: {}, tags: {} }); });
+  afterEach(() => { delete w.__TAURI__; delete w.DXR; Object.assign(gitState().GIT, { c: {}, order: [], refs: {}, tags: {} }); });
 
   it("o separador lê o git_refs, mostra a barra lateral e as etiquetas, e um commit mostra os seus ficheiros", async () => {
     const M = await import("../src/features/scm/graph-screen");
     const h = document.createElement("div");
     document.body.appendChild(h);
-    w.VIEW.graph({ id: "graph", kind: "graph" }, h);
+    store().VIEW.graph({ id: "graph", kind: "graph" }, h);
     await vi.waitFor(() => expect(h.querySelector(".gl-side .gl-sec")).not.toBeNull());
     expect(calls[0]).toEqual(["git_refs", { root: "/w/repo" }]);
     expect([...h.querySelectorAll(".gl-sec summary")].map((s) => s.textContent)).toEqual(["Branches3", "Remotes2", "Tags1", "Stashes1", "Worktrees1", "Contributors1"]);
@@ -122,14 +122,41 @@ describe("na cadeia real (desktop com IPC falso)", () => {
     expect(calls.some(([c, a]) => c === "git_show" && a.hash === "0000aaa")).toBe(true);
   });
 
+  it("ADR-0018 G3: largar a etiqueta de um ramo noutra abre a escolha; um arrastar qualquer não conta", async () => {
+    (await import("../src/app/store/git")).gitStore.branch = "main";
+    const h = document.createElement("div");
+    document.body.appendChild(h);
+    store().VIEW.graph({ id: "graph", kind: "graph" }, h);
+    await vi.waitFor(() => expect(h.querySelector(".gl-conf")).not.toBeNull());
+    const data = new Map<string, string>();
+    const dt = { get types() { return [...data.keys()]; }, setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? "" };
+    const fire = (el: Element, type: string) => { const ev = Object.assign(new window.Event(type, { bubbles: true, cancelable: true }), { dataTransfer: dt }); el.dispatchEvent(ev); return ev; };
+    const pill = (name: string) => h.querySelector(`.gl-refs [data-action="graph:branch"][data-on="${name}"]`)!;
+    const side = h.querySelector('.gl-side [data-action="graph:branch"][data-on="feature/x"]')!;
+    expect(side.getAttribute("draggable")).toBe("true");
+    expect(h.querySelector(".gl-ref.tagr")!.hasAttribute("draggable")).toBe(false);
+    data.set("text/plain", "feature/x");
+    expect(fire(pill("main"), "dragover").defaultPrevented).toBe(false);
+    data.clear();
+    fire(side, "dragstart");
+    expect(fire(pill("main"), "dragover").defaultPrevented).toBe(true);
+    expect(pill("main").classList.contains("drop")).toBe(true);
+    fire(pill("main"), "drop");
+    expect(pill("main").classList.contains("drop")).toBe(false);
+    const items = [...document.querySelectorAll("#pal-list .pi")].map((e) => e.textContent);
+    expect(items[0]).toBe("Merge feature/x into mainwould conflict in 1 file(s)");
+    expect(items[1]).toContain("Rebase main onto feature/x");
+    document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+
   it("seleccionar um commit só muda a marca da linha e o painel de baixo (o ecrã fica igual a um desenho inteiro)", async () => {
     const M = await import("../src/features/scm/graph-screen");
     const { services } = await import("../src/app/services");
     M.graphScreen.setQuery(""); M.graphScreen.setMode("highlight");
-    w.GIT.c.a1b2c3d.files = ["src/a.rs"]; // o `git log --name-only` já os trouxe
+    gitState().GIT.c.a1b2c3d.files = ["src/a.rs"]; // o `git log --name-only` já os trouxe
     const h = document.createElement("div");
     document.body.appendChild(h);
-    w.VIEW.graph({ id: "graph", kind: "graph" }, h);
+    store().VIEW.graph({ id: "graph", kind: "graph" }, h);
     await vi.waitFor(() => expect(h.querySelector(".gl-side .gl-sec")).not.toBeNull());
     const rerender = vi.spyOn(services.tabs!, "rerender");
     const body = h.querySelector(".gl-body");
@@ -187,7 +214,7 @@ describe("a pesquisa na cadeia real", () => {
   let w: any;
   beforeEach(async () => {
     w = await bootApp();
-    Object.assign(w.GIT, {
+    Object.assign(gitState().GIT, {
       c: {
         c3: { h: "c3", m: "fix: off by one (DX-2)", p: ["c2"], b: "main", a: "Rui", t: 3, files: ["src/a.rs"] },
         c2: { h: "c2", m: "docs: readme", p: ["c1"], b: "main", a: "Ana", t: 2, files: ["README.md"] },
@@ -196,14 +223,14 @@ describe("a pesquisa na cadeia real", () => {
       order: ["c3", "c2", "c1"], refs: { main: "c3" }, tags: {},
     });
   });
-  afterEach(() => { Object.assign(w.GIT, { c: {}, order: [], refs: {}, tags: {} }); });
+  afterEach(() => { Object.assign(gitState().GIT, { c: {}, order: [], refs: {}, tags: {} }); });
 
   it("realçar esbate, filtrar esconde; as etiquetas de tipo e de issue juntam um token", async () => {
     const M = await import("../src/features/scm/graph-screen");
     M.graphScreen.setQuery(""); M.graphScreen.setMode("highlight");
     const h = document.createElement("div");
     document.body.appendChild(h);
-    w.VIEW.graph({ id: "graph", kind: "graph" }, h);
+    store().VIEW.graph({ id: "graph", kind: "graph" }, h);
     expect([...h.querySelectorAll(".gl-row .gl-chip")].map((e) => e.textContent)).toEqual(["fix", "DX-2", "docs", "feat"]);
     h.querySelector<HTMLElement>('.gl-chip[data-on="type:docs"]')!.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     expect(M.graphScreen.state().query).toBe("type:docs");
@@ -231,18 +258,21 @@ describe("o minimapa e a linha WIP", () => {
     const w = (await bootApp()) as unknown as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
     w.DXR = { root: "/w/repo", git: true };
     w.__TAURI__ = { core: { invoke: async () => { throw new Error("offline"); } } };
-    Object.assign(w.GIT, {
+    Object.assign(gitState().GIT, {
       c: { b2: { h: "b2", m: "feat: two", p: ["b1"], b: "main", a: "Ana", t: 2_000_000_000, files: [] }, b1: { h: "b1", m: "feat: one", p: [], b: "main", a: "Ana", t: 1_000_000_000, files: [] } },
       order: ["b2", "b1"], refs: { main: "b2" }, tags: {},
     });
-    const key = w.ROOT + "wip.txt";
-    w.FS[key] = { content: "new", orig: "old" };
+    const key = store().workspaceStore.root + "wip.txt";
+    store().workspaceStore.files[key] = { content: "new", orig: "old" };
     const panes: string[] = [];
-    w.goPane = (p: string) => panes.push(p);
+    /* a U7p17 tirou o `goPane` do window: a ponte do scm lê-o no registo (o scm avalia antes do shell) */
+    const { services } = await import("../src/app/services");
+    const realGoPane = services.shell!.goPane;
+    services.shell!.goPane = ((p: string) => panes.push(p)) as typeof realGoPane;
     try {
       const h = document.createElement("div");
       document.body.appendChild(h);
-      w.VIEW.graph({ id: "graph", kind: "graph" }, h);
+      store().VIEW.graph({ id: "graph", kind: "graph" }, h);
       const wip = h.querySelector(".gl-wip")!;
       expect(wip.textContent).toMatch(/Uncommitted changes \(\d+ files\)/);
       wip.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
@@ -253,8 +283,8 @@ describe("o minimapa e a linha WIP", () => {
       const M = await import("../src/features/scm");
       expect(M.graphSel()).toBe("b1");
     } finally {
-      delete w.FS[key]; delete w.DXR; delete w.__TAURI__; delete w.goPane;
-      Object.assign(w.GIT, { c: {}, order: [], refs: {}, tags: {} });
+      delete store().workspaceStore.files[key]; delete w.DXR; delete w.__TAURI__; services.shell!.goPane = realGoPane;
+      Object.assign(gitState().GIT, { c: {}, order: [], refs: {}, tags: {} });
     }
   });
 });
@@ -316,10 +346,10 @@ describe("staging por hunk (UI-SCM-10)", () => {
   it("no pane real: só no desktop com repositório aparece o botão; abrir mostra os hunks e marcar chama o git_stage_hunks", async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const w = (await bootApp()) as unknown as Record<string, any>;
-    const key = w.ROOT + "src/x.rs";
-    w.FS[key] = { content: "new", orig: "old" };
+    const key = store().workspaceStore.root + "src/x.rs";
+    store().workspaceStore.files[key] = { content: "new", orig: "old" };
     try {
-      w.RP.scm();
+      store().RP.scm();
       expect(document.querySelector('[data-action="scm-hunks"]')).toBeNull(); // the browser (and the goldens): nothing
       const calls: string[] = [];
       w.DXR = { root: "/w/repo", git: true };
@@ -329,7 +359,7 @@ describe("staging por hunk (UI-SCM-10)", () => {
         if (cmd === "git_stage_hunks") return { path: a.path, staged: false, binary: false, hunks: [] };
         throw new Error(cmd);
       } } };
-      w.RP.scm();
+      store().RP.scm();
       const btn = document.querySelector<HTMLElement>('[data-action="scm-hunks"][data-on="src/x.rs"]');
       expect(btn).not.toBeNull();
       btn!.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
@@ -338,7 +368,7 @@ describe("staging por hunk (UI-SCM-10)", () => {
       box.checked = true;
       box.dispatchEvent(new window.Event("change", { bubbles: true }));
       await vi.waitFor(() => expect(calls).toContain("git_stage_hunks:src/x.rs:false"));
-    } finally { delete w.FS[key]; delete w.DXR; delete w.__TAURI__; }
+    } finally { delete store().workspaceStore.files[key]; delete w.DXR; delete w.__TAURI__; }
   });
 });
 

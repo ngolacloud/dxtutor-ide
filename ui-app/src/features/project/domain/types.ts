@@ -35,6 +35,8 @@ export interface Issue {
   assignee: string;
   pair: string;
   epic: string;
+  /** The Studio component it implements (ADR-0014 P4a); empty: none. */
+  component: string;
   cos: Cos;
   blocked: string | null;
   rank: number;
@@ -306,6 +308,7 @@ function parseIssue(o: Record<string, unknown>): Issue {
     assignee: str(o.assignee),
     pair: str(o.pair),
     epic: str(o.epic),
+    component: str(o.component),
     cos: oneOf(o.cos, COS, "standard"),
     blocked: strOrNull(o.blocked),
     rank: num(o.rank),
@@ -337,6 +340,18 @@ function parseIssue(o: Record<string, unknown>): Issue {
     spentUsd: num(o.spentUsd),
     functional: isObj(o.functional) && typeof o.functional.by === "string" ? { by: o.functional.by, at: num(o.functional.at), note: str(o.functional.note) } : null,
   };
+}
+
+/** What the tests of an issue in Testing said: `passed` stays there, `failed`/`no_tests` go back to In progress,
+ *  `not_run` (timed out, or its branch is checked out nowhere) to Review; `moved`: a person moved it meanwhile. */
+export const TEST_OUTCOMES = ["passed", "failed", "no_tests", "not_run", "moved"] as const;
+export type TestOutcome = (typeof TEST_OUTCOMES)[number];
+export interface TestVerdict { outcome: TestOutcome; summary: string; project: Project }
+
+export function parseTestVerdict(v: unknown): TestVerdict | null {
+  const o = (v ?? {}) as { outcome?: unknown; summary?: unknown; project?: unknown };
+  const outcome = TEST_OUTCOMES.find((x) => x === o.outcome), project = parseProject(o.project);
+  return outcome && project ? { outcome, summary: typeof o.summary === "string" ? o.summary : "", project } : null;
 }
 
 export function parseProject(v: unknown): Project | null {

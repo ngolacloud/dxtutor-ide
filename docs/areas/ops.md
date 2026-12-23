@@ -5,6 +5,10 @@
 
 ## Pipeline de IaC, plano revisto, drift e estado (r23 F4b, `tutor_eval::iac`, `features/ops`)
 
+**A página (2026-12-23):** cada parte é um título e o seu conteúdo, separadas por uma linha, sem caixas dentro de caixas; uma linha por CLI de
+cloud; a lista do que o pipeline corre está recolhida em «What it runs». O Platform segue a mesma forma: a fila e os incidentes são uma lista só, com a urgência num ponto e as acções
+à direita; a cronologia de um incidente vem antes dos botões que lhe juntam provas.
+
 O separador IaC do Ops tem Pipeline · Plano · Segurança e política · Drift · Estado. As regras vivem no Rust
 (`crates/tutor-eval/src/iac.rs`, ferramentas pela fábrica `shellenv::command` que o `commands/iac.rs` injecta):
 - **Etapas:** init → fmt → validate → regras internas (`iacfind`) → tflint → checkov → trivy → segredos guardados no
@@ -45,11 +49,22 @@ O separador IaC do Ops tem Pipeline · Plano · Segurança e política · Drift 
   tira-se, `fix_chart_paths`); o `conftest` recebe o YAML desenhado, não o chart; o `helm lint` lê-se da saída
   (`parse_helm_lint`: `[ERROR]`/`[WARNING]` com as linhas indentadas a seguir no mesmo achado, `[INFO]` não é achado) e o
   código de saída dele não é de fiar. Um `template` que falha bloqueia e deixa os scanners `skipped`; dependências não
-  vendoradas dão a dica `helm dependency build`. O Terragrunt continua fora do pipeline.
+  vendoradas dão a dica `helm dependency build`.
+- **Terragrunt (ADR-0015 O5, `tutor_eval::terragrunt`):** uma pasta com um `terragrunt.hcl` que tem `include`, um
+  `terraform { source }` ou `.tf` ao lado é uma UNIDADE (`is_unit`; o pai que os outros só incluem não é), e o
+  `kind` da corrida é `terragrunt`. As etapas são as do Terraform, pelo `terragrunt` (`iac::tool_for`, também no `drift`,
+  no `state` e no `ops::iac_plan`); sem ele instalado a corrida bloqueia e diz como instalar, NUNCA corre o `tofu` sozinho
+  (ignorava os inputs e o estado da unidade). O `fmt` é o `hcl fmt --check --file terragrunt.hcl` mais o `tofu fmt` dos
+  `.tf` da pasta; sem `.tf`, o tflint, o checkov e o trivy ficam `skipped` (o módulo verifica-se na pasta dele). O bucket
+  do estado nunca se cria (`TG_BACKEND_BOOTSTRAP=false`). O hash da configuração cobre todos os `.tf` e `.hcl` do projecto
+  (a unidade herda de fora da pasta) e lê-se DEPOIS do `init`, que escreve o ficheiro de lock. O estado local e o lock dele
+  estão na cópia em `.terragrunt-cache` (`work_home`). A revisão de um PR não corre o Terragrunt (`run_cmd` e hooks executam
+  o que o PR escreveu): a verificação fica `not_connected` e di-lo. Provado com um `terragrunt` falso, escrito pela
+  documentação; o real está na checklist do ADR.
   GOTCHA-pastas: `ops::iac_dirs` é a lista do PIPELINE (charts incluídos; é a dela que o painel Infra faz linhas) e
   `ops::tf_dirs` é só o Terraform — quem pergunta por `.tf` usa o segundo (o portão de drift do deploy: um chart não tem
   estado, e com o `iac_dirs` um projecto só com chart ficava «não ligado» e BLOQUEAVA a produção).
-- Testes: `cargo test -p tutor-eval iac::` (parsers dos scanners, raio de impacto, e um pipeline real com o `tofu`:
+- Testes: `cargo test -p tutor-eval --lib -- iac:: terragrunt` (parsers dos scanners, raio de impacto, e um pipeline real com o `tofu`:
   apply do ficheiro revisto, bloqueio, aceitação, segredo no estado; `real_pipeline_with_a_helm_chart` e
   `a_chart_that_does_not_render_fails` com um chart real), `cargo test -p tutor-board accepted_risks`,
   `tests/ops.test.ts` e o passo `iac` do auto-teste.
@@ -79,7 +94,10 @@ correr). Nenhum comando os devolve à UI. Regras (no Rust, com testes):
   `llm:claude`/`llm:codex`/`llm:gemini`): uma chave no ficheiro passa para o keychain sem substituir uma que lá esteja,
   gravar põe-nas no keychain (uma apagada sai dele) e o ficheiro fica sem chaves.
 - GOTCHA-keychain: o serviço é `dxtutor`, ou `DXTUTOR_KEYCHAIN_SERVICE` — o auto-teste usa um seu (o HOME temporário
-  não isola o keychain, que é da sessão D-Bus). GOTCHA-dev: `vault server -dev` escreve `~/.vault-token`; os testes
+  não isola o keychain, que é da sessão D-Bus): o `selftest.sh` dá `dxtutor-selftest-<corrida>` e esvazia-o no fim
+  (`selftest-store.py clear-keychain`, que recusa outro nome). Com um serviço próprio também tem de ter o seu
+  `providers.json` (`DXTUTOR_PROVIDERS_CONFIG`): senão uma chave no ficheiro da pessoa passava para o serviço da corrida
+  e saía do ficheiro, e perdia-se com ele. GOTCHA-dev: `vault server -dev` escreve `~/.vault-token`; os testes
   correm-no com um HOME temporário.
 - Testes: `cargo test -p tutor-platform` (keychain real com serviço próprio; Vault real em modo dev: token, metadados,
   recusa de produção/staging, revelar local, renovar, sair; OIDC e credenciais dinâmicas com um servidor falso),
@@ -101,7 +119,7 @@ Oito passos — Destino, Identidade, Segredos, Verificações, Estratégia, Apro
   (trivy/grype), secrets, secret-check (`dx-secret-check`: «not available» até a imagem existir), drift (IaC do
   ambiente: `iac::drift`), admission (`apply --dry-run=server`), slo («not connected»), window (janelas UTC), migrations,
   staging (produção: saudável e com esta versão) e approver.
-- Rollout (rolling, ou o canary abaixo; blue-green depois): namespace, `apply -f -` sem os Secrets, anotação
+- Rollout (rolling, ou o canary e o blue-green abaixo): namespace, `apply -f -` sem os Secrets, anotação
   `dxtutor.io/version`, `rollout status`; linhas pelo `deploy://output`. Auditado antes e com o resultado; registo na
   base do Project (migração 11, `deploys`), que alimenta a coluna «environments» do ciclo de vida do commit (F3).
 - Testes: `cargo test -p tutor-platform deploy` (kubectl e gh falsos por scripts, repositório git real),
@@ -125,6 +143,9 @@ pod, atrás do Service que já serve o workload. Regras, todas no Rust:
   um ponto sem dados prende a promoção (excepção com motivo); em staging avisa. `may_promote` decide.
 - **O cluster é a verdade:** encontram-se pelo rótulo `dxtutor.io/canary=<12 hex da versão>` (sobrevive a fechar a IDE).
   Começar/promover/abortar: diálogo partilhado + auditoria antes e com o resultado.
+- **As excepções contam também ao começar** (2026-12-21): o plano do canary lê-se com o deploy bloqueado (`deploy::kept`,
+  só mostra) e o `_start` passa pela porta com as excepções dadas, que ficam no diálogo e na auditoria. Antes ignorava-as:
+  em produção, com uma verificação dispensada, não se conseguia começar um canary.
 - GOTCHA-ETXTBSY (medido aqui, 1 em ~10 corridas de `cargo test -p tutor-platform`): num binário de teste com várias
   threads, escrever um executável falso e correr-se logo dá «Text file busy» — o `fork` de outra thread herda o
   descritor de escrita ainda aberto e o `execve` recusa enquanto esse filho viver. Todo o programa falso dos testes
@@ -136,6 +157,26 @@ pod, atrás do Service que já serve o workload. Regras, todas no Rust:
   deploy::canary` (cluster falso: a aceitação de 1 pod em 4, cada recusa, o veredicto, o abort), `tests/deploy.test.ts`
   e o passo `deploy` do auto-teste (sem cluster: o plano bloqueado, começar recusado SEM auditoria, promover recusado
   por não haver canary, e o abort auditado antes de tentar).
+
+### Blue-green (ADR-0015, `tutor_platform::deploy::green`)
+
+A versão nova inteira num Deployment à parte (`<nome>-dxt-green`, com os pods que o blue tem agora), igual ao manifesto
+salvo UM rótulo dos pods: um que todos os Services em frente do workload seleccionam, com outro valor (`<valor>-dxt-green`).
+Sem tráfego até o humano o mandar, e o tráfego muda por um campo do selector. Regras, todas no Rust:
+- **Mandar o tráfego** (`may_switch`): todos os pods prontos e da versão do plano, sem excepção possível, e a porta do
+  deploy (produção: motivo e `production`). O patch leva um `test` do valor que substitui; se um Service falha, os que já
+  mudaram voltam. **Voltar atrás** não tem porta nem plano. **Deitar fora** é recusado enquanto algum Service lhe manda
+  tráfego (lido dos próprios Services, não da anotação).
+- **Concluir** (`Way::Green` do `roll`): `settle` — com o tráfego no green, `apply` de tudo menos os Services mudados,
+  espera pelo blue, os Services voltam — e só depois o `rollout` normal (que regista) e o apagar do green. Uma falha no
+  `settle` fica no registo como passo «blue side» e o tráfego fica no green.
+- **Recusas** (`Refusal`): `no-stable`, `no-service`, `no-label`, `network-policy` (também quando não se lêem),
+  `label-too-long`, `shared-volume`, `other-workload`, `other-namespace`, `name-taken`, `canary-running`, `bad-manifest`.
+- **O cluster é a verdade:** rótulo `dxtutor.io/green=<12 hex>` e a anotação `dxtutor.io/green-switch` (validada: o que não
+  são nomes do Kubernetes nunca chega a um comando).
+- O plano mostra-se com o `deploy::kept` (sem veredicto: só lê); o que escreve passa pelo `check` com as excepções.
+- Comandos: `commands/deploy_green.rs` (7). Testes: `cargo test -p tutor-platform deploy::green` (cluster falso que GUARDA o
+  estado: a ordem prova-se), `tests/deploy.test.ts` e o passo `deploy` do auto-teste (sem cluster).
 
 ### Credenciais curtas do Vault para o cluster (NOTAS-r23 ponto 4, `tutor_platform::deploy::creds`)
 
@@ -208,6 +249,13 @@ vista `ui/platform-view.ts`, acções `pf:*` no despachante partilhado):
   no fim), window, rollback (migrações), incidentes locais semelhantes, capacity/error budget/on-call «not connected»;
   cada uma com a fonte. `pr_review_submit`: o PR tem de ser o revisto (mesma cabeça); aprovar com uma verificação a
   falhar exige motivo (no Rust), que vai para o PR; auditado antes e com o resultado.
+  **Comentários do Co-Dev nas linhas (P6 do ADR-0014, `ops/domain/pr-comments.ts`):** o diff vai numerado ao modelo em
+  uso por `codevAsk.answer` (fora da conversa; sem modelo, a pergunta vai ao chat) e a resposta em JSON casa-se com as
+  linhas: cada comentário por baixo da sua, e um cuja linha não está no diff fica à parte, nunca noutra. Nada se publica
+  sem a pessoa o incluir (`keep`). **P6b:** os incluídos vão para as linhas do PR num só pedido
+  (`gh api …/pulls/N/reviews`, preso ao commit revisto: publica-se tudo ou nada), também ao aprovar; os que não têm linha
+  no diff vão no texto. O pedido inteiro está na aprovação (`shownCommand`) e é o que o `review::submission` monta: muda um,
+  muda o outro. Teste: `tests/ops.pr-comments.test.ts`.
 - **Incidentes locais** (migração 13: `incidents`, `incident_events`, `queue_events`; decisão §5 Q9): abrir (INC-n),
   evidência, verificações feitas e NÃO feitas (com porquê), mitigar, resolver (com resumo), «a causa principal estava
   certa?» (uma vez; precisão do Co-Dev). A confiança nunca passa de «low» sem uma fonte de métricas. O Co-Dev ordena

@@ -3,7 +3,7 @@
 // (app/edit-history.ts): o domínio puro e, no editor real do harness, as teclas.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { diff, makeEditHistory } from "../src/app/edit-history";
-import { bootApp } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 describe("o histórico (puro)", () => {
   it("a diferença é o maior início e fim comuns", () => {
@@ -56,7 +56,8 @@ describe("o histórico (puro)", () => {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let w: any;
-const KEY = () => w.ROOT + "crates/lexer/src/lib.rs";
+let ED: NonNullable<typeof import("../src/app/services").services.editor>; // o editor da cadeia do bootApp (U7p14)
+const KEY = () => store().workspaceStore.root + "crates/lexer/src/lib.rs";
 const ta = () => document.getElementById("ed-ta") as HTMLTextAreaElement;
 function type(next: string, caret = next.length): void {
   const t = ta();
@@ -74,50 +75,51 @@ const key = (k: string, o: KeyboardEventInit = {}) => {
 describe("no editor: Ctrl+Z, Ctrl+Shift+Z e Ctrl+Y", () => {
   beforeEach(async () => {
     w = await bootApp();
-    w.openPath(KEY());
+    ED = (await import("../src/app/services")).services.editor!;
+    tabs().openPath(KEY());
   });
 
   it("anula a escrita e refaz; o ficheiro e a textarea seguem, com o cursor onde estava", () => {
-    const orig = w.FS[KEY()].content as string;
+    const orig = store().workspaceStore.files[KEY()].content as string;
     ta().setSelectionRange(0, 0);
     type("// a\n" + orig, 4);
     const z = key("z");
     expect(z.defaultPrevented).toBe(true); // nunca o anular nativo por cima
-    expect(w.FS[KEY()].content).toBe(orig);
+    expect(store().workspaceStore.files[KEY()].content).toBe(orig);
     expect(ta().value).toBe(orig);
     expect([ta().selectionStart, ta().selectionEnd]).toEqual([0, 0]);
     key("z", { shiftKey: true });
-    expect(w.FS[KEY()].content).toBe("// a\n" + orig);
+    expect(store().workspaceStore.files[KEY()].content).toBe("// a\n" + orig);
     key("z");
     key("y");
     expect(ta().value).toBe("// a\n" + orig);
   });
 
   it("o histórico sobrevive à troca de separador", () => {
-    const orig = w.FS[KEY()].content as string;
+    const orig = store().workspaceStore.files[KEY()].content as string;
     type(orig + "\n// fim");
-    w.openPath(w.ROOT + "README.md");
-    w.openPath(KEY());
+    tabs().openPath(store().workspaceStore.root + "README.md");
+    tabs().openPath(KEY());
     key("z");
-    expect(w.FS[KEY()].content).toBe(orig);
+    expect(store().workspaceStore.files[KEY()].content).toBe(orig);
   });
 
   it("uma mudança feita por outro caminho (o Co-Dev, o disco) também se anula", () => {
-    const orig = w.FS[KEY()].content as string;
-    w.FS[KEY()].content = orig.replace("pub", "pub(crate)");
-    w.paintEd(KEY());
+    const orig = store().workspaceStore.files[KEY()].content as string;
+    store().workspaceStore.files[KEY()].content = orig.replace("pub", "pub(crate)");
+    ED.paintEd(KEY());
     key("z");
-    expect(w.FS[KEY()].content).toBe(orig);
+    expect(store().workspaceStore.files[KEY()].content).toBe(orig);
   });
 
   it("o menu Edit › Anular faz o mesmo que a tecla", async () => {
-    const orig = w.FS[KEY()].content as string;
+    const orig = store().workspaceStore.files[KEY()].content as string;
     const { edCmd } = await import("../src/features/editor");
     type(orig + "x");
     edCmd("undo");
-    expect(w.FS[KEY()].content).toBe(orig);
+    expect(store().workspaceStore.files[KEY()].content).toBe(orig);
     edCmd("redo");
-    expect(w.FS[KEY()].content).toBe(orig + "x");
+    expect(store().workspaceStore.files[KEY()].content).toBe(orig + "x");
   });
 
   it("noutros campos de texto, Ctrl+Z e Ctrl+Y vão ao anular do campo", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { explainProviderError } from "../src/features/codev/domain/provider-errors";
 import { providerErrorHtml, providerErrorText } from "../src/features/codev/ui/chat-view";
+import { layoutStore } from "../src/app/store";
 
 const ANTHROPIC_CREDIT =
   'Anthropic returned 400: {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."},"request_id":"req_011ChLYcBFN8gjGbfrMTgBQv"}';
@@ -60,9 +61,8 @@ describe("erros dos provedores", () => {
   });
 
   it("em ptAO o cartão sai em português, com os textos de antes", () => {
-    const w = window as unknown as { LOCALE?: string };
-    const prev = w.LOCALE;
-    w.LOCALE = "ptAO";
+    const prev = layoutStore.locale;
+    layoutStore.locale = "ptAO";
     try {
       const h = providerErrorHtml(ANTHROPIC_CREDIT);
       expect(h).toContain("<b>Claude (Anthropic): a conta da API não tem créditos.</b>");
@@ -71,7 +71,7 @@ describe("erros dos provedores", () => {
       expect(providerErrorText(explainProviderError("Could not reach Anthropic: dns error")!).title).toBe("Claude (Anthropic): não consegui chegar ao serviço.");
       expect(providerErrorText(explainProviderError("HTTP 429 (rate_limit_error): slow down")!).title).toBe("O provedor: limite de pedidos atingido.");
     } finally {
-      w.LOCALE = prev;
+      layoutStore.locale = prev;
     }
   });
 });

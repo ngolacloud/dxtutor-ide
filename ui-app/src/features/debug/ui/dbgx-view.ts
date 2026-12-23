@@ -19,7 +19,7 @@ import type { DbgxKey } from "./dbgx-messages";
 export type TX = (k: DbgxKey, p?: Record<string, string | number>) => string;
 
 /* 16×16 icons, stroke = currentColor */
-const P: Record<ToolKey | "grip" | "bolt" | "copy" | "spark" | "pause", string> = {
+const P: Record<ToolKey | "grip" | "bolt" | "copy" | "spark" | "pause" | "chev", string> = {
   cont: '<path d="M5 3.5v9l7-4.5z" fill="currentColor" stroke="none"/>',
   over: '<path d="M3 9a5 5 0 0 1 10 0"/><path d="M13 5.5V9H9.5"/><circle cx="8" cy="13" r="1.3" fill="currentColor"/>',
   into: '<path d="M8 2v7M5 6.5L8 9.5 11 6.5"/><circle cx="8" cy="13" r="1.3" fill="currentColor"/>',
@@ -34,6 +34,7 @@ const P: Record<ToolKey | "grip" | "bolt" | "copy" | "spark" | "pause", string> 
   grip: '<circle cx="6" cy="4" r="1" fill="currentColor"/><circle cx="10" cy="4" r="1" fill="currentColor"/><circle cx="6" cy="8" r="1" fill="currentColor"/><circle cx="10" cy="8" r="1" fill="currentColor"/><circle cx="6" cy="12" r="1" fill="currentColor"/><circle cx="10" cy="12" r="1" fill="currentColor"/>',
   bolt: '<path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z"/>',
   copy: '<rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.5C3 3 3.4 2.5 4 2.5h6.5"/>',
+  chev: '<path d="M6 4l4 4-4 4"/>',
   spark: '<path d="M8 1.5l1.4 4.1L13.5 7l-4.1 1.4L8 12.5 6.6 8.4 2.5 7l4.1-1.4z"/>',
 };
 export const icon = (k: keyof typeof P, s = 15): string =>
@@ -66,10 +67,10 @@ export function consoleBlock(t: TX, output: string[], lines: ConsoleLine[], enab
 }
 
 /** Exception settings: Rust panic (a function breakpoint on `rust_panic`) and the adapter's filters. */
-export function exceptionsBlock(t: TX, stopOnPanic: boolean, filters: SessionCaps["exceptionFilters"], on: ReadonlySet<string>): string {
+export function exceptionsBlock(t: TX, stopOnPanic: boolean, filters: SessionCaps["exceptionFilters"], on: ReadonlySet<string>, language?: string): string {
   const row = (f: string, label: string, checked: boolean) =>
     `<label class="dbg-exc"><input type="checkbox" data-action="dbg-exc" data-on="${esc(f)}"${checked ? " checked" : ""}> <span>${esc(label)}</span></label>`;
-  return `<div class="scm-grp">${esc(t("exceptions"))}</div><div class="dbg-excs">${row("rust_panic", t("excPanic"), stopOnPanic)}${filters.map((f) => row(f.filter, f.label, on.has(f.filter))).join("")}</div>`;
+  return `<div class="scm-grp">${esc(t("exceptions"))}</div><div class="dbg-excs">${row("rust_panic", t(language === "python" || language === "go" ? "excFailure" : "excPanic"), stopOnPanic)}${filters.map((f) => row(f.filter, f.label, on.has(f.filter))).join("")}</div>`;
 }
 
 /** The call stack with Just My Code: library frames collapsed into one row that opens. */
@@ -77,10 +78,10 @@ export function stackBlock(t: TX, s: Session, root: string, jmc: boolean, libOpe
   const files = s.stack.map((f) => f.file);
   const sel = s.frame ?? 0;
   const rows = stackRows(files, root, jmc, libOpen, sel).map((r) => {
-    if (r.kind === "lib") return `<div class="dv dbg-lib" data-action="dbg-lib" data-on="${r.from}"><span class="k">▸ ${esc(t("libFrames", { n: r.count }))}</span></div>`;
+    if (r.kind === "lib") return `<div class="dv dbg-lib" data-action="dbg-lib" data-on="${r.from}"><span class="k">▸ ${esc(r.count === 1 ? t("libFrames1") : t("libFrames", { n: r.count }))}</span></div>`;
     const f = s.stack[r.index];
     const lib = jmc && !isUserFrame(files[r.index] ?? "", root) ? " lib" : "";
-    return `<div class="dv${sel === r.index ? " top" : ""}${lib}" data-action="frame" data-on="${r.index}"><span class="k notr">${esc(f.func)}${f.file ? ` · ${esc(f.file.split("/").pop() || "")}:${f.line}` : ""}</span></div>`;
+    return `<div class="dv fr${sel === r.index ? " top" : ""}${lib}" data-action="frame" data-on="${r.index}" title="${esc(f.func)}"><span class="k notr">${esc(f.func)}</span>${f.file ? `<span class="v notr">${esc(f.file.split("/").pop() || "")}:${f.line}</span>` : ""}</div>`;
   }).join("");
   return `<div class="scm-grp">${esc(t("callStack"))}<label class="dbg-jmc" title="${esc(t("jmcTitle"))}"><input type="checkbox" data-action="dbg-jmc"${jmc ? " checked" : ""}> ${esc(t("jmc"))}</label></div>${rows}`;
 }
@@ -102,6 +103,7 @@ export function memoryBlock(t: TX, m: { name: string; address: string; bytes: nu
 export function varActions(t: TX, caps: SessionCaps | null | undefined, v: { name: string; reference: number; path: string; memoryReference?: string | null }, replay = false): string {
   const out: string[] = [];
   if (replay) out.push(`<button class="dvw-a" title="${esc(t("origin"))}" data-action="dbg-origin" data-on="${esc(v.path)}">↶</button>`);
+  if (caps?.setVariable && !replay && v.reference === 0) out.push(`<button class="dvw-a" title="${esc(t("setVar"))}" data-action="dbg-set" data-on="${esc(v.path)}">✎</button>`);
   if (caps?.dataBreakpoints) out.push(`<button class="dvw-a" title="${esc(t("breakOnWrite"))}" data-action="dbg-data" data-on="${esc(v.reference + "|" + v.name)}">⦿</button>`);
   if (caps?.readMemory && v.memoryReference) out.push(`<button class="dvw-a" title="${esc(t("viewMemory"))}" data-action="dbg-mem" data-on="${esc(v.path)}">▦</button>`);
   return out.join("");
@@ -118,15 +120,15 @@ export const perfTipText = (t: TX, ms: number | undefined): string | null => (ms
 
 /** The exception helper card: the panic, left/right of an assertion, the stack's top frames
  *  (no cause chain without a recording), and its actions. */
-export function exceptionCardHtml(t: TX, p: Panic, frames: Array<{ level: number; func: string; file: string; line: number }>, canAsk: boolean, rr: { canReplay: boolean; inReplay: boolean } = { canReplay: false, inReplay: false }): string {
+export function exceptionCardHtml(t: TX, p: Panic, frames: Array<{ level: number; func: string; file: string; line: number }>, canAsk: boolean, rr: { canReplay: boolean; inReplay: boolean } = { canReplay: false, inReplay: false }, canInvestigate = false): string {
   const lr = p.left !== undefined
     ? `<div class="lr"><span>${esc(t("panicLeft"))}</span><code>${esc(p.left)}</code><span>${esc(t("panicRight"))}</span><code>${esc(p.right ?? "")}</code></div>`
     : "";
   const stack = frames.slice(0, 4).map((f, i) => `<div data-action="frame" data-on="${f.level}"><i>${i + 1}</i><code>${esc(f.func)}</code><span>${esc((f.file.split("/").pop() || "") + (f.line ? ":" + f.line : ""))}</span></div>`).join("");
-  return `<div class="h">${icon("bolt", 14)}<b>${esc(t("panic"))}</b><span class="notr">${esc(t("panicThread", { thread: p.thread }))}</span><button data-action="dbg-exc-close" title="${esc(t("close"))}">×</button></div>`
+  return `<div class="h">${icon("bolt", 14)}<b>${esc(t(p.language === "python" ? "exception" : "panic"))}</b>${p.language ? "" : `<span class="notr">${esc(t("panicThread", { thread: p.thread }))}</span>`}<button data-action="dbg-exc-close" title="${esc(t("close"))}">×</button></div>`
     + `<div class="msg notr">${esc(p.message)}</div>${lr}`
     + `<div class="chain"><div class="k">${esc(t("panicNoChain"))}</div>${stack}</div>`
-    + `<div class="acts">${rr.inReplay ? `<button data-action="dbg-origin-ask">↶ ${esc(t("originAsk"))}</button>` : rr.canReplay ? `<button data-action="dbg-replay-run">${icon("back", 13)} ${esc(t("replayRun"))}</button>` : ""}${canAsk ? `<button class="ai" data-action="dbg-ask-panic">${icon("spark", 13)} ${esc(t("askPanicBtn"))}</button>` : ""}<button data-action="dbg-copy-panic">${icon("copy", 13)} ${esc(t("copy"))}</button></div>`;
+    + `<div class="acts">${canInvestigate ? `<button class="ai" data-action="dbg-investigate">${icon("spark", 13)} ${esc(t("investigateBtn"))}</button>` : ""}${rr.inReplay ? `<button data-action="dbg-origin-ask">↶ ${esc(t("originAsk"))}</button>` : rr.canReplay ? `<button data-action="dbg-replay-run">${icon("back", 13)} ${esc(t("replayRun"))}</button>` : ""}${canAsk ? `<button class="ai" data-action="dbg-ask-panic">${icon("spark", 13)} ${esc(t("askPanicBtn"))}</button>` : ""}<button data-action="dbg-copy-panic">${icon("copy", 13)} ${esc(t("copy"))}</button></div>`;
 }
 
 /** The recording's timeline: the bar with the marks (stops, writes, the panic) and «now», the

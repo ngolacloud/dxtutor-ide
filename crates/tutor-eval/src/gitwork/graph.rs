@@ -63,11 +63,13 @@ pub fn graph(root: &Path, max: usize) -> Graph {
         .trim()
         .to_string();
     let n = max.to_string();
+    let [skip, all] = crate::git::ALL_REFS;
     let log = out(
         root,
         &[
             "log",
-            "--all",
+            skip,
+            all,
             "--date-order",
             "-n",
             &n,

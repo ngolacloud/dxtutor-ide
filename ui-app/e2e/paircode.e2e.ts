@@ -6,6 +6,7 @@
    are marked shared/private with the legend, the call sits at the bottom of the side bar at
    its full width (36 px minimised), and with the side bar hidden it lives in the status bar. */
 import { test, expect, type Page } from "@playwright/test";
+import { openFile, waitForFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -59,9 +60,10 @@ async function host(page: Page): Promise<void> {
   await page.addInitScript(fakeBackend);
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("src/main.rs")));
-  await page.evaluate(() => (window as unknown as { PAIR: { ui: { start(): void } } }).PAIR.ui.start());
-  await page.waitForFunction(() => (window as unknown as { PAIR: { state: string } }).PAIR.state === "connected");
+  await waitForFile(page, "src/main.rs");
+  await page.keyboard.press("Control+Alt+p");
+  await page.locator('#pair-pm [data-action="pair:start"]').click();
+  await expect(page.locator("#st-pair")).toContainText("Ana");
   await page.keyboard.press("Escape");
 }
 
@@ -69,14 +71,16 @@ const sent = (page: Page) => page.evaluate(() => (window as unknown as { __fake:
 
 test("the host shares tabs but never private files; the call docks in the side bar", async ({ page }) => {
   await host(page);
-  const root = await page.evaluate(() => (window as unknown as { ROOT: string }).ROOT);
   // the snapshot never carried the secret
   const snap = (await sent(page)).find((m) => m.t === "snap") as { files: Record<string, string> };
-  expect(Object.keys(snap.files)).toContain(root + "src/main.rs");
+  const main = Object.keys(snap.files).find((k) => k.endsWith("src/main.rs"))!;
+  expect(main).toBeTruthy();
+  const root = main.slice(0, -"src/main.rs".length);
   expect(Object.keys(snap.files)).not.toContain(root + ".env");
   expect(JSON.stringify(await sent(page))).not.toContain("e2e-secret");
 
-  await page.evaluate((r) => { const w = window as unknown as { openPath: (p: string) => void }; w.openPath(r + "notes/plan.md"); w.openPath(r + "src/main.rs"); }, root);
+  await openFile(page, "notes/plan.md");
+  await openFile(page, "src/main.rs");
   await expect(page.locator("#tabs .pair-legend")).toHaveText(/Shared with Ana · 2 tabs/);
   await expect(page.locator("#tabs .tab.pair-shared")).toHaveCount(2);
 
@@ -105,7 +109,8 @@ test("the host shares tabs but never private files; the call docks in the side b
 
 test("with the side bar hidden the call lives in the status bar, which brings it back", async ({ page }) => {
   await host(page);
-  await page.evaluate(() => (window as unknown as { toggleSide: () => void }).toggleSide());
+  /* U7p17: o `toggleSide` saiu do window — esconde-se a barra lateral como a pessoa faz, pelo botão da moldura */
+  await page.locator("#tgl-side").click();
   await expect(page.locator("#pair-dock")).toBeHidden();
   await expect(page.locator("#st-pair")).toContainText("show call");
   await page.screenshot({ path: test.info().outputPath("a1-status.png") });

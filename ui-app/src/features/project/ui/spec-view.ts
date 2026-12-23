@@ -9,7 +9,7 @@
 import { esc } from "../../../core";
 import { translator } from "../../../app/i18n";
 import type { ProjectState } from "../application/project-service";
-import { METHOD_INFO } from "../domain/board";
+import { stateLabels } from "./labels";
 import { STATES, type Issue, type Project, type State } from "../domain/types";
 import { SPEC_KINDS, issueRequirementIds, priorityOf, problemsOf, specIds, statusOf, type SpecItem, type SpecKind, type SpecView } from "../domain/spec";
 import { PROJECT_SPEC_MESSAGES } from "./spec-messages";
@@ -23,7 +23,7 @@ const openLink = (file: string, line: number, label: string): string =>
   file ? `<span class="pj-link" data-action="pj-spec-open" data-on="${esc(at(file, line))}" title="${esc(t("openTitle", { file, line }))}">${label}</span>` : label;
 
 function stateLabel(p: Project, s: string): string {
-  return (STATES as readonly string[]).includes(s) ? METHOD_INFO[p.method].labels[s as State] : s;
+  return (STATES as readonly string[]).includes(s) ? stateLabels(p.method)[s as State] : s;
 }
 
 function issueChips(p: Project, s: SpecView, id: string): string {
@@ -113,6 +113,6 @@ export function requirementsBlock(st: ProjectState, i: Issue): string {
         .join(" ")
     : `<span class="pj-dim">${esc(t("issueNone"))}</span>`;
   const options = s && s.exists ? `<datalist id="pj-req-ids">${specIds(s).map((id) => `<option value="${esc(id)}">${esc(titleOf(id))}</option>`).join("")}</datalist>` : "";
-  return `<div class="pj-sec"><span>${esc(t("issueSection"))}</span></div><div class="pj-dim">${esc(t("issueHint"))}</div><div class="pj-reqs">${chips}</div>
+  return `<div class="pj-sub">${esc(t("issueSection"))}</div><p class="pj-hint">${esc(t("issueHint"))}</p><div class="pj-reqs">${chips}</div>
     <input class="pj-input" list="pj-req-ids" placeholder="${esc(t("issueAdd"))}" data-action="pj-req-add">${options}`;
 }

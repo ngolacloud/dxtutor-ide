@@ -29,10 +29,12 @@ import { services } from "../app/services";
 import { searchClient, type SearchHit } from "../platform/tauri/search";
 import { registerActions } from "../app/actions";
 import { translator } from "../app/i18n";
-import { SEARCH_MESSAGES } from "./search.messages";
+import { SEARCH_BOX_MESSAGES, SEARCH_MESSAGES } from "./search.messages";
 import { SEARCH_DESKTOP_MESSAGES } from "./search.desktop-messages";
+import { workspaceStore } from "../app/store/workspace";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(SEARCH_MESSAGES);
+const tb = translator(SEARCH_BOX_MESSAGES);
 const txd = translator(SEARCH_DESKTOP_MESSAGES);
 
 /** Uma ocorrência numa linha: nº da linha (1-based), a linha, o offset do match nela. */
@@ -43,7 +45,7 @@ interface FileHits { label: string; key: string | null; hits: Hit[] }
 /** Máximo de ocorrências pedidas ao backend (o resto diz-se, não se esconde). */
 const MAX_HITS = 2000;
 
-const G = window as unknown as { DXR?: { root?: string | null }; ROOT: string };
+const G = window as unknown as { DXR?: { root?: string | null } };
 const dxr = (): { root?: string | null } | undefined => G.DXR;
 
 /** O offset do match na linha, sem distinguir maiúsculas (a coluna do backend é em bytes). */
@@ -55,10 +57,10 @@ function paint(res: HTMLElement, q: string, groups: FileHits[], capped: boolean)
   const h = groups.map((g) => {
     /* sem handlers inline: a linha leva o destino em data-*; um só listener em #s-res abre-a */
     const open = (line?: number): string => g.key ? `data-p="${esc(g.key)}"${line ? ` data-l="${line}"` : ""}` : `data-unloaded="1" title="${esc(txd("notLoadedTitle"))}"`;
-    return `<div class="row" style="padding-left:8px${g.key ? "" : ";opacity:.6"}" ${open()}>${services.explorer!.fIcon(g.label)}<span class="nm">${esc(g.label.split("/").pop())}</span><span class="deco" style="color:var(--fg-muted)">${g.hits.length}</span></div>` +
-      g.hits.slice(0, 30).map((x) => `<div class="s-hit" ${open(x.line)}><span class="n">${x.line}</span><span>${esc(x.text.slice(Math.max(0, x.at - 18), x.at))}<mark>${esc(x.text.substr(x.at, q.length))}</mark>${esc(x.text.slice(x.at + q.length, x.at + q.length + 60))}</span></div>`).join("");
+    return `<div class="row${g.key ? "" : " off"}" ${open()}>${services.explorer!.fIcon(g.label)}<span class="nm">${esc(g.label.split("/").pop())}</span><span class="deco">${g.hits.length}</span></div>` +
+      g.hits.slice(0, 30).map((x) => `<div class="s-hit" ${open(x.line)}><span class="n">${x.line}</span><span>${x.at > 18 ? "…" : ""}${esc(x.text.slice(Math.max(0, x.at - 18), x.at))}<mark>${esc(x.text.substr(x.at, q.length))}</mark>${esc(x.text.slice(x.at + q.length, x.at + q.length + 60))}</span></div>`).join("");
   }).join("");
-  res.innerHTML = `<div class="sec-empty"><b style="color:var(--accent-hover)">${n}</b> ${txt("resultsIn")} <b style="color:var(--accent-hover)">${groups.length}</b> ${txd("files")}${capped ? txd("capped", { n: MAX_HITS }) : ""}</div><div class="tree">${h}</div>`;
+  res.innerHTML = `<div class="s-head"><span><b>${n}</b> ${txt("resultsIn")} <b>${groups.length}</b> ${txd("files")}${capped ? txd("capped", { n: MAX_HITS }) : ""}</span>${n ? `<button class="mini" data-action="search:replaceAll">${txt("replaceAll")}</button>` : ""}</div><div class="tree">${h}</div>`;
 }
 
 /** Clicar num resultado abre o ficheiro (na linha); um ficheiro não carregado explica-se. */
@@ -66,15 +68,15 @@ function onResultClick(e: Event): void {
   const row = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-p],[data-unloaded]");
   if (!row) return;
   if (row.dataset.unloaded) { toast(txd("notLoaded")); return; }
-  window.openPath(row.dataset.p as string, row.dataset.l ? +row.dataset.l : undefined);
+  services.tabs!.openPath(row.dataset.p as string, row.dataset.l ? +row.dataset.l : undefined);
 }
 
 /** Procura nos ficheiros carregados na IDE (o browser, ou o desktop sem pasta). */
 function searchLoaded(q: string): FileHits[] {
   const lq = q.toLowerCase(), out: FileHits[] = [];
-  Object.keys(window.FS).sort().forEach((p) => {
+  Object.keys(workspaceStore.files).sort().forEach((p) => {
     const hits: Hit[] = [];
-    window.FS[p].content.split("\n").forEach((l, i) => { const k = l.toLowerCase().indexOf(lq); if (k >= 0) hits.push({ line: i + 1, text: l, at: k }); });
+    workspaceStore.files[p].content.split("\n").forEach((l, i) => { const k = l.toLowerCase().indexOf(lq); if (k >= 0) hits.push({ line: i + 1, text: l, at: k }); });
     if (hits.length) out.push({ label: p, key: p, hits });
   });
   return out;
@@ -82,10 +84,10 @@ function searchLoaded(q: string): FileHits[] {
 
 /** Agrupa as ocorrências do backend por ficheiro (chegam pela ordem da travessia). */
 function groupHits(hits: SearchHit[], q: string): FileHits[] {
-  const by = new Map<string, FileHits>(), root = G.ROOT;
+  const by = new Map<string, FileHits>(), root = workspaceStore.root;
   for (const x of hits) {
     let g = by.get(x.file);
-    if (!g) { const key = root + x.file; g = { label: x.file, key: window.FS[key] ? key : null, hits: [] }; by.set(x.file, g); }
+    if (!g) { const key = root + x.file; g = { label: x.file, key: workspaceStore.files[key] ? key : null, hits: [] }; by.set(x.file, g); }
     g.hits.push({ line: x.line, text: x.text, at: findAt(x.text, q) });
   }
   const out = [...by.values()].sort((a, b) => a.label.localeCompare(b.label));
@@ -113,7 +115,7 @@ function doSearch(): void {
   timer = setTimeout(() => {
     searchClient().project(root, q, MAX_HITS, true).then(
       (hits) => { if (my === seq) paint(res, q, groupHits(hits, q), hits.length >= MAX_HITS); },
-      (e) => { if (my === seq) res.innerHTML = `<div class="sec-empty" style="color:var(--red)">A pesquisa falhou: ${esc(e instanceof Error ? e.message : String(e))}</div>`; },
+      (e) => { if (my === seq) res.innerHTML = `<div class="sec-empty u-red">A pesquisa falhou: ${esc(e instanceof Error ? e.message : String(e))}</div>`; },
     );
   }, 200);
 }
@@ -126,20 +128,20 @@ function replaceAll(): void {
   const q = qel.value,
     r = rel.value;
   if (!q) {
-    toast("Indica o texto a procurar");
+    toast(txd("enterText"));
     return;
   }
   let n = 0;
-  Object.keys(window.FS).forEach((p) => {
-    const c = window.FS[p].content;
+  Object.keys(workspaceStore.files).forEach((p) => {
+    const c = workspaceStore.files[p].content;
     if (c.includes(q)) {
       n += c.split(q).length - 1;
-      window.FS[p].content = c.split(q).join(r);
+      workspaceStore.files[p].content = c.split(q).join(r);
     }
   });
-  window.refresh();
+  services.workspace!.refresh();
   doSearch();
-  toast(n ? txd("replaced", { n }) : "Nada para substituir");
+  toast(n ? txd("replaced", { n }) : txd("nothingToReplace"));
 }
 
 /** Renderiza o pane «Pesquisa»: monta os inputs uma vez (`dataset.b`) e procura. */
@@ -149,8 +151,8 @@ function renderSearchPane(): void {
   if (!el.dataset.b) {
     el.dataset.b = "1";
     el.innerHTML =
-      hd("Pesquisa") +
-      `<div class="sections"><input class="inp" id="s-q" placeholder="${txt("searchInAllFiles")}"><input class="inp" id="s-r" placeholder="${txt("replaceWith")}"><button class="btn ghost" data-action="search:replaceAll">${txt("replaceAll")}</button><div id="s-res"></div></div>`;
+      hd(txd("search")) +
+      `<div class="sections"><input class="inp" id="s-q" placeholder="${tb("query")}"><input class="inp" id="s-r" placeholder="${txt("replaceWith")}"><div id="s-res"></div></div>`;
     const qel = $("#s-q") as HTMLInputElement | null;
     if (qel) qel.oninput = doSearch;
     $("#s-res")?.addEventListener("click", onResultClick);

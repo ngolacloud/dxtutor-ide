@@ -38,13 +38,13 @@ function setup(initial: Design | null = reference()) {
   const st = makeArchStudio({
     gateway, renderer: fakeRenderer, files: fakeFiles(),
     store: { load: () => initial, save: (_k, d) => { saves.push(JSON.parse(JSON.stringify(d))); } },
-    workspace: { root: () => "/p", confirm: () => true, prompt: (m) => { prompts.push(m); return "x"; } },
+    workspace: { root: () => "/p", confirm: async () => true, prompt: async (m) => { prompts.push(m); return "x"; } },
     repaint: (s) => view?.repaint(s),
   });
   document.body.innerHTML = "<div id=h></div>";
   const host = document.getElementById("h")!;
   view = makeArchView({ studio: st, root: () => "/p", savesToProject: () => true });
-  bindActions(archActions(st, (m) => { prompts.push(m); return "x"; }));
+  bindActions(archActions(st, async (m) => { prompts.push(m); return "x"; }));
   view.mount(host);
   return { st, host, saves, prompts };
 }
@@ -92,7 +92,7 @@ describe("caso de uso", () => {
       gateway: { available: () => true, validate: async () => [], preview: async () => [], scaffold: async () => [], ...ioGateway },
       renderer: fakeRenderer, files: fakeFiles(), repaint: () => {},
       store: { load: () => reference(), save: (_k, d) => saves.push(d) },
-      workspace: { root: () => "/p", confirm: () => true, prompt: () => null },
+      workspace: { root: () => "/p", confirm: async () => true, prompt: async () => null },
     });
     st.receiveProposal(proposal());
     expect(st.state().design.components).toHaveLength(21); // não começou vazio

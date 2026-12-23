@@ -4,6 +4,9 @@ import type { Messages } from "../app/i18n";
 
 export const STUDIO_MESSAGES = {
   en: {
+    pickSource: "Click the component that depends on another.",
+    pickTarget: "Now click what it depends on.",
+    appRuntimes: "Application runtimes",
     connect: "⤳ Connect",
     connect2: "Connect",
     component: "Component",
@@ -25,6 +28,9 @@ export const STUDIO_MESSAGES = {
     theDesignIsConsistent: "The design is consistent.",
   },
   ptAO: {
+    pickSource: "Clica no componente que depende de outro.",
+    pickTarget: "Agora clica naquilo de que ele depende.",
+    appRuntimes: "Runtimes de aplicação",
     connect: "⤳ Ligar",
     connect2: "Ligar",
     component: "Componente",

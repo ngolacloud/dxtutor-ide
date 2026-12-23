@@ -103,18 +103,25 @@ describe("despachante partilhado", () => {
 });
 
 describe("moldura do IDE (index.html) — U5a", () => {
-  it("não tem handlers inline; os botões dos nomes publicados chamam a função do window, com o mesmo argumento", async () => {
-    const w = await bootApp();
+  it("não tem handlers inline; os botões chamam a função certa, com o mesmo argumento (window ou registo)", async () => {
+    await bootApp();
     expect(document.querySelectorAll("[onclick],[onchange],[oninput]").length).toBe(0);
-    const W = w as unknown as Record<string, unknown>;
     const calls: string[] = [];
-    for (const f of ["toggleSide", "togglePanel", "refresh", "palette", "goPane", "setPanelTab"])
-      W[f] = (...a: unknown[]) => calls.push(`${f}(${a.map((x) => JSON.stringify(x)).join(",")})`);
+    const spy = (f: string) => (...a: unknown[]) => calls.push(`${f}(${a.map((x) => JSON.stringify(x)).join(",")})`);
+    /* a navegação de painéis (U7p17), a paleta (U7p19) e o `refresh` (U7p22) saíram do window e trocam-se no registo,
+       que é por onde o despachante da moldura os resolve no acto */
+    const { services } = await import("../src/app/services");
+    services.workspace = { ...services.workspace!, refresh: spy("refresh") as typeof services.workspace.refresh };
+    services.shell = { ...services.shell!, toggleSide: spy("toggleSide"), togglePanel: spy("togglePanel"),
+      goPane: spy("goPane") as typeof services.shell.goPane, setPanelTab: spy("setPanelTab") as typeof services.shell.setPanelTab };
+    const palBefore = services.palette;
+    services.palette = { open: (...a: unknown[]) => calls.push(`palette(${a.filter((x) => x !== undefined).map((x) => JSON.stringify(x)).join(",")})`) } as typeof services.palette;
     const clickSel = (s: string) => click(document.querySelector(s)!);
     clickSel(".cmd-center"); clickSel("#tgl-side"); clickSel("#tgl-panel"); clickSel('.tb-ic[data-ic="account"]');
     clickSel('#pane-explorer [data-ic="refresh"]'); clickSel("#st-prob"); clickSel("#st-tests"); clickSel("#st-pos");
     expect(calls).toEqual(['palette("")', "toggleSide()", "togglePanel()", 'goPane("account")',
       "refresh(false,true)", 'setPanelTab("problems")', 'goPane("test")', 'palette(":")']);
+    services.palette = palBefore;
   });
 
   it("os botões das funções importadas (U7n) fazem o efeito da função: Co-Dev, execução, modo e sino", async () => {
@@ -131,12 +138,10 @@ describe("moldura do IDE (index.html) — U5a", () => {
     clickSel("#rc-pause");
     expect(agentStore.run.paused).toBe(true);
     agentStore.run.active = false; agentStore.run.paused = false;
-    // #st-mode → cycleMode: pede o modo seguinte ao setMode publicado
-    const modes: string[] = [];
-    W.setMode = (m: string) => modes.push(m);
+    // #st-mode → cycleMode: o modo seguinte, pelo setMode (tecto do harness incluído)
     agentStore.mode = "manual";
     clickSel("#st-mode");
-    expect(modes).toEqual(["assist"]);
+    expect(agentStore.mode).toBe("assist");
     // #st-bell → toggleNotes: abre o painel de notificações
     clickSel("#st-bell");
     expect(document.getElementById("notes")!.classList.contains("show")).toBe(true);

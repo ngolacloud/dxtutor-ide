@@ -7,6 +7,7 @@
    O Project avalia DEPOIS desta feature (importado pelo boot-steps): lê-se pelo registo `services`, no acto. */
 
 import { openNewProject } from "../newproject/index";
+import { tabHostLive } from "../../app/tab-host";
 import { svg, toast } from "../../core";
 import { VIEW } from "../../app/store/registry";
 import { LS } from "../../app/store/storage";
@@ -35,14 +36,19 @@ import { tauriAudit, tauriGit } from "./infrastructure/tauri";
 import * as B from "./infrastructure/legacy-bridge";
 import { WELCOME_UI_MESSAGES, type WelcomeKey } from "./ui/messages";
 import { renderWalk, renderWelcome } from "./ui/welcome-view";
+import { applyDrawnStyles } from "../../app/drawn-styles";
 
 const t = translator(WELCOME_UI_MESSAGES);
 const tagline = translator(WELCOME_MESSAGES);
 const tcm = translator(COMMANDS_MESSAGES);
 const RECENT_SHOWN = 5;
 
+/** the missing folder the person took out of Recent: its notice does not come back */
+let forgotten: string | null = null;
 export const welcome = makeWelcome({
-  workspace: { desktop: () => B.desktop(), home: () => B.home(), recent: () => LS.get<string[]>("dx-recent", []), open: (p) => B.openFolder(p) },
+  workspace: { desktop: () => B.desktop(), home: () => B.home(), recent: () => LS.get<string[]>("dx-recent", []), open: (p) => B.openFolder(p),
+    missing: () => { const m = B.reopenFailed(); return m && m.path !== forgotten ? m : null; },
+    forget: (p) => { LS.set("dx-recent", LS.get<string[]>("dx-recent", []).filter((x) => x !== p)); forgotten = p; } },
   git: tauriGit(),
   human: { approve: (r) => requestApproval(r), text: (ph, initial) => B.textPrompt(ph, initial), toast: (m) => toast(m) },
   audit: tauriAudit(),
@@ -54,6 +60,8 @@ export const welcome = makeWelcome({
 const STEP: Record<StepAction, () => void> = {
   themes: () => B.pick(t("themePh"), Object.keys(THEMES).map((n) => ({ l: THEME_LABEL[n] ? tcm(THEME_LABEL[n]) : n, run: () => setTheme(n) }))),
   settings: () => openSettings(),
+  settingsModels: () => openSettings('models'),
+  settingsCodev: () => openSettings('codev'),
   openFolder: () => { void welcome.openFolder(); },
   explorer: () => goPane("explorer"),
   palette: () => B.palette(">"),
@@ -83,21 +91,27 @@ let welcomeHost: HTMLElement | null = null;
 const walkHosts = new Map<string, HTMLElement>();
 
 function paintWelcome(): void {
-  if (!welcomeHost || !welcomeHost.isConnected) return;
+  if (!tabHostLive(welcomeHost, "welcome")) return;
   const all = welcome.recent();
   welcomeHost.innerHTML = renderWelcome(t, svg, {
     desktop: welcome.desktop(), cloning: welcome.cloning(), tagline: tagline("youDecideTheAssistants"),
-    recent: all.slice(0, RECENT_SHOWN), moreRecent: all.length > RECENT_SHOWN, walks: welcome.walkthroughs(), show: welcome.state().show,
+    missing: welcome.missing(), recent: all.slice(0, RECENT_SHOWN), moreRecent: all.length > RECENT_SHOWN, walks: welcome.walkthroughs(), show: welcome.state().show,
   });
+  applyDrawnStyles(welcomeHost);
 }
 function paintWalk(id: string): void {
   const h = walkHosts.get(id), w = walkthrough(id);
   if (!h || !w) return;
-  if (!h.isConnected) { walkHosts.delete(id); return; }
+  if (!tabHostLive(h, "walk", `walk:${id}`)) { walkHosts.delete(id); return; }
   const p = welcome.walkthroughs().find((x) => x.w.id === id)!.progress;
   h.innerHTML = renderWalk(t, svg, w, welcome.state(), welcome.selected(id), p, welcome.desktop());
+  applyDrawnStyles(h);
 }
 welcome.subscribe(() => { paintWelcome(); [...walkHosts.keys()].forEach(paintWalk); });
+/* the last session's folder did not reopen at startup: the Welcome page comes to the front and says so */
+document.addEventListener("dx:reopen-failed", () => { openWelcome(); paintWelcome(); });
+/* a folder opened: the notice goes */
+document.addEventListener("dx:workspace", () => paintWelcome());
 
 VIEW.welcome = (_t, host) => { welcomeHost = host; paintWelcome(); };
 VIEW.walk = (tab, host) => { const id = String(tab.id).replace(/^walk:/, ""); walkHosts.set(id, host); paintWalk(id); };
@@ -133,6 +147,7 @@ registerActions({
     { l: t("connSsh"), run: () => toast(t("sshNA")) },
   ]) },
   "welcome:pairJoin": { click: () => B.pair("join") },
+  "welcome:forgetMissing": { click: () => welcome.forgetMissing() },
   "welcome:openRecent": { click: (c) => { void welcome.openRecent(c.on); } },
   "welcome:moreRecent": { click: () => B.pick(t("recentPh"), welcome.recent().map((r) => ({ l: r.name, d: r.parent, run: () => { void welcome.openRecent(r.path); } }))) },
   "welcome:openWalk": { click: (c) => openWalk(c.on) },

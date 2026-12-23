@@ -7,10 +7,11 @@
    aqui (só pelo bridge). */
 
 import { VIEW } from "../../app/store/registry";
+import { tabHostLive } from "../../app/tab-host";
 import { codevAsk } from "../../app/codev-ask";
 import { translator } from "../../app/i18n";
 import { isDesktop } from "../../platform/tauri/core";
-import { langOf } from "./domain/rules";
+import { isTraced, langOf } from "./domain/rules";
 import { makeHood, type Stage } from "./application/hood-service";
 import { tauriHood } from "./infrastructure/tauri";
 import * as B from "./infrastructure/legacy-bridge";
@@ -18,6 +19,7 @@ import { HOOD_MESSAGES, type HoodKey } from "./ui/messages";
 import { renderHood } from "./ui/hood-view";
 import { renderTrace } from "./ui/trace-view";
 import { bindActions, type ActionTable } from "./ui/actions";
+import { applyDrawnStyles } from "../../app/drawn-styles";
 
 const t = translator(HOOD_MESSAGES);
 
@@ -35,14 +37,15 @@ const RENDER: Record<string, () => string> = {
   "hood-real": () => renderHood(t, hood.hood(), codevAsk.available()),
   "exec-trace": () => renderTrace(t, hood.trace(), codevAsk.available()),
 };
+const draw = (kind: string, h: HTMLElement): void => { h.innerHTML = RENDER[kind](); applyDrawnStyles(h); };
 function paint(kind: string): void {
   const h = hosts[kind];
-  if (!h || !h.isConnected) return;
+  if (!tabHostLive(h, kind)) return;
   const a = document.activeElement;
   if (a && h.contains(a) && a.tagName === "INPUT" && (a as HTMLInputElement).type !== "range") return;
-  h.innerHTML = RENDER[kind]();
+  draw(kind, h);
 }
-for (const kind of Object.keys(RENDER)) VIEW[kind] = (_t, host) => { hosts[kind] = host; host.innerHTML = RENDER[kind](); };
+for (const kind of Object.keys(RENDER)) VIEW[kind] = (_t, host) => { hosts[kind] = host; draw(kind, host); };
 hood.subscribe(() => Object.keys(RENDER).forEach(paint));
 
 const desktopOnly = (f: () => unknown) => (): void => { if (!isDesktop()) { B.notify(t("needDesktop")); return; } void f(); };
@@ -51,14 +54,15 @@ export const openHoodReal = desktopOnly(() => hood.openHood());
 /** Abre o traço de execução real do ficheiro no ecrã. */
 export const openTrace = desktopOnly(() => hood.openTrace());
 
-/* o «Under the hood» existente ganha, no desktop e para Rust/Python, os botões para as vistas reais */
+/* o «Under the hood» existente ganha, no desktop e para Rust, Python e Java, os botões para as vistas reais */
 const prevHood = VIEW.hood;
 if (prevHood) {
   VIEW.hood = (tab, host) => {
     prevHood(tab, host);
     const p = (tab as { path?: string }).path ?? "";
-    if (!isDesktop() || !langOf(p)) return;
-    host.querySelector(".page h1")?.insertAdjacentHTML("afterend", `<div class="hd-entry"><button class="mini pri" data-action="hd-open-real">${t("openReal")}</button><button class="mini" data-action="hd-open-trace">${t("openTrace")}</button></div>`);
+    const lang = langOf(p);
+    if (!isDesktop() || !lang) return;
+    host.querySelector(".page h1")?.insertAdjacentHTML("afterend", `<div class="hd-entry"><button class="mini pri" data-action="hd-open-real">${t(lang === "java" ? "openRealBytecode" : "openReal")}</button>${isTraced(lang) ? `<button class="mini" data-action="hd-open-trace">${t("openTrace")}</button>` : ""}</div>`);
   };
 }
 

@@ -25,7 +25,7 @@ const OFF_CENTRE = 0.8; // quanto o centro da tinta pode fugir de (8,8)
 const SMALL = 0.72; // fracção da mediana abaixo da qual o ícone é pequeno demais
 const BIG = 1.28;
 /** Estes são estreitos/pequenos por natureza (uma seta e um X), como no VS Code: não são defeitos. */
-const THIN = new Set(["chev", "close", "win-close", "win-min", "dots"]);
+const THIN = new Set(["chev", "close", "win-close", "win-min", "dots", "minus", "commit"]);
 
 const lines = readFileSync(resolve(ROOT, "ui-app/src/boot.ts"), "utf8").split("\n");
 const end = lines.findIndex((l) => l.includes("window.svg = function"));

@@ -166,14 +166,25 @@ fn pid_in(log: &Path, tag: &str) -> u32 {
     found.unwrap_or_else(|| panic!("no `{tag}` in {:?}", lines(log)))
 }
 
+/// The state of a process (`S`, `Z`…); `None` when it does not exist, not even as a zombie.
+fn state(pid: u32) -> Option<String> {
+    if cfg!(target_os = "linux") {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        let (_, rest) = stat.rsplit_once(')')?;
+        return rest.split_whitespace().next().map(String::from);
+    }
+    // no /proc on macOS
+    let o = std::process::Command::new("/bin/ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .expect("ps");
+    let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    (!s.is_empty()).then_some(s)
+}
+
 /// The process is gone (or a zombie someone else reaps).
 fn gone(pid: u32) -> bool {
-    match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-        Err(_) => true,
-        Ok(stat) => stat
-            .rsplit_once(')')
-            .is_some_and(|(_, rest)| rest.trim_start().starts_with('Z')),
-    }
+    state(pid).is_none_or(|s| s.starts_with('Z'))
 }
 
 fn in_map(map: &SessionMap, key: &str) -> bool {
@@ -224,10 +235,7 @@ fn a_stop_sends_shutdown_then_exit_and_reaps_the_server() {
     assert!(at("shutdown") < at("exit"));
     assert!(l.contains(&"bye".to_string()), "it exited on `exit`");
     // reaped by us: not even a zombie is left
-    assert!(
-        !Path::new(&format!("/proc/{pid}")).exists(),
-        "pid {pid} still exists"
-    );
+    assert!(state(pid).is_none(), "pid {pid} still exists");
     let g = s.session.lock().unwrap();
     assert!(g.stopping && g.pid.is_none() && g.child.is_none());
     drop(g);
@@ -262,7 +270,7 @@ fn a_server_that_ignores_shutdown_and_exit_is_killed_with_what_it_started() {
         took >= SHUTDOWN_WAIT && took < SHUTDOWN_WAIT + EXIT_WAIT + Duration::from_secs(2),
         "{took:?}"
     );
-    assert!(!Path::new(&format!("/proc/{pid}")).exists());
+    assert!(state(pid).is_none(), "pid {pid} still exists");
     // its child went with it (the process group), and someone reaps it
     assert!(
         wait_until(|| gone(kid), Duration::from_secs(3)),
@@ -503,10 +511,7 @@ fn a_server_that_dies_leaves_the_map_is_reaped_and_says_so() {
     let pid = pid_in(&s.log, "pid");
     let _ = session_notify(&s.session, "fake/crash", json!({}));
     assert!(wait_until(|| !in_map(&map, &s.key), Duration::from_secs(5)));
-    assert!(wait_until(
-        || !Path::new(&format!("/proc/{pid}")).exists(),
-        Duration::from_secs(3)
-    ));
+    assert!(wait_until(|| state(pid).is_none(), Duration::from_secs(3)));
     let crashed = events(&s.key, "crashed");
     assert_eq!(crashed.len(), 1);
     assert_eq!(crashed[0].detail["exitCode"], 3);
@@ -675,7 +680,7 @@ fn the_list_shows_each_server_with_its_files_idle_time_and_memory() {
     assert_eq!(x.state, "ready");
     assert!(x.documents.is_empty());
     assert!(x.stops_in_secs.is_some_and(|t| t <= 600));
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     assert!(x.memory_kib.is_some_and(|k| k > 0), "{:?}", x.memory_kib);
     // with a file open: no idle countdown, the file listed
     ensure_doc_open(&s.session, &path).unwrap();

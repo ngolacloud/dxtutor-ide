@@ -337,6 +337,30 @@ describe("the review use case", () => {
     expect(h.gateway.request).toHaveBeenCalledWith("/p", "DX-2", "git -C /p merge-tree …", 42, { provider: "claude", model: "claude-opus-5-5", language: "en" });
   });
 
+  it("ADR-0010 G2c: with the Reviewer on an agent of the account, the plan to approve is the one for it and the request names it", async () => {
+    const h = harness();
+    h.deps.reviewer = () => ({ provider: "claude", model: "claude-opus-5-5", language: "en", account: "claude-code" });
+    await h.svc.open("DX-2");
+    expect(h.gateway.state).toHaveBeenCalledWith("/p", "DX-2", undefined, "claude-code");
+    await h.svc.request("DX-2");
+    expect(h.gateway.request).toHaveBeenCalledWith("/p", "DX-2", "git -C /p merge-tree …", 42, expect.objectContaining({ account: "claude-code" }));
+  });
+
+  it("ADR-0010 C2: with the Reviewer not ready the person is asked before the plan; closing the question asks for no review", async () => {
+    const h = harness();
+    await h.svc.open("DX-2");
+    const order: string[] = [];
+    h.deps.reviewerReady = async () => (order.push("ready"), false);
+    await h.svc.request("DX-2");
+    expect(h.deps.approve).not.toHaveBeenCalled();
+    expect(h.gateway.request).not.toHaveBeenCalled();
+    // the answer (another agent, this time) is the one of the plan and of the request
+    h.deps.reviewerReady = async () => ((h.deps.reviewer = () => ({ provider: "claude", model: "m", language: "en", account: "opencode" })), true);
+    await h.svc.request("DX-2");
+    expect(h.gateway.state).toHaveBeenLastCalledWith("/p", "DX-2", undefined, "opencode");
+    expect(h.gateway.request).toHaveBeenCalledWith("/p", "DX-2", "git -C /p merge-tree …", 42, expect.objectContaining({ account: "opencode" }));
+  });
+
   it("a refused request or integration runs nothing and is audited", async () => {
     const h = harness({}, false);
     await h.svc.open("DX-2");

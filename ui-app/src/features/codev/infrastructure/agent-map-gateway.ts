@@ -4,6 +4,8 @@
    sessões abertas (`codev_agent_live`). Os payloads estreitam-se pelo domínio. Só na app
    desktop: no browser não há backend (`available()` é falso). */
 
+import { translator } from "../../../app/i18n";
+import { CODEV_ENGINE_MESSAGES } from "../application/messages";
 import * as ipc from "../../../platform/tauri/codev-agent";
 import { isDesktop } from "../../../platform/tauri/core";
 import type { AgentMapGateway } from "../application/ports";
@@ -24,7 +26,7 @@ export const agentMapGateway: AgentMapGateway = {
         if (m) h.event(m.session, m.event, null);
       }),
       ipc.onAgentError((p) => {
-        const m = parseAgentError(p);
+        const m = parseAgentError(p, translator(CODEV_ENGINE_MESSAGES)("unknownError"));
         if (m) h.error(m.session, m.error);
       }),
     ]);

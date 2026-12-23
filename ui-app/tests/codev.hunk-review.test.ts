@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeHunkReview } from "../src/features/codev/application/hunk-review";
 import type { AgentEvent } from "../src/features/codev/domain/agent-events";
-import { bootApp } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* Live hunks (docs/v2/RF-CODEV-STREAM.md §8). First the use case with fakes: typing pace,
    following the hunk, decisions sent after the autosave, reload after apply, the chat bar
@@ -98,6 +98,50 @@ describe("the live-hunk use case", () => {
     ]);
   });
 
+  it("a choice that leaves blocks of the change undecided takes the human to the next one, in its file (2026-12-22)", () => {
+    // a change with blocks in two files: accepting the first sent nothing and the other block was out of sight —
+    // the Accept looked like it did nothing
+    const { r, deps, log } = fakes();
+    r.sink.event("s", start("c:1", "src/a.rs", 1, "one\n"));
+    r.sink.event("s", start("c:2", "src/b.rs", 1, ""));
+    r.sink.event("s", { kind: "hunk_review", call: "c", hunks: ["c:1", "c:2"], reason: "Assistido" });
+    r.readFrom((p) => ({ "src/a.rs": "one\ntwo\nthree\n", "src/b.rs": "x\n" })[p] ?? null);
+    deps.editor.open("src/a.rs"); // the human is looking at the first block
+    log.length = 0;
+    r.decide("c:1", true);
+    expect(deps.review).not.toHaveBeenCalled();
+    expect(log).toContain("open src/b.rs");
+    expect(log.some((l) => l.startsWith("reveal "))).toBe(true);
+    // «Next block» does the same; once all are decided there is nothing to go to
+    log.length = 0;
+    r.next("c:1");
+    expect(log.filter((l) => l.startsWith("open")).length).toBe(0); // already there
+    expect(log.some((l) => l.startsWith("reveal "))).toBe(true);
+    r.decide("c:2", true);
+    log.length = 0;
+    r.next("c:1");
+    expect(log).toEqual([]);
+  });
+
+  it("«Next block» with no block left that the editor can draw says so, and the rest is decided at once (2026-12-22)", async () => {
+    // the owner's report: the bar said «2 more blocks to decide» and «Next block» did nothing — those blocks' old
+    // lines were no longer in the file, so they had no place in the editor and the change could never be sent
+    const { r, deps, log } = fakes();
+    r.sink.event("s", start("c:1", "src/a.rs", 1, "one\n"));
+    r.sink.event("s", start("c:2", "src/a.rs", 2, "gone\n"));
+    r.sink.event("s", start("c:3", "src/a.rs", 3, "also gone\n"));
+    r.sink.event("s", { kind: "hunk_review", call: "c", hunks: ["c:1", "c:2", "c:3"], reason: "Assistido" });
+    r.decide("c:1", true);
+    log.length = 0;
+    expect(r.next("c:1")).toBe(false);
+    expect(log.filter((l) => l.startsWith("reveal") || l.startsWith("open"))).toEqual([]);
+    expect(deps.review).not.toHaveBeenCalled();
+    r.decideRest("c:1", false);
+    await vi.waitFor(() => expect(deps.review).toHaveBeenCalled());
+    // the one already decided keeps its choice; only the rest is rejected
+    expect((deps.review.mock.calls[0][2] as Array<{ hunk: string; accept: boolean }>).map((d) => [d.hunk, d.accept])).toEqual([["c:1", true], ["c:2", false], ["c:3", false]]);
+  });
+
   it("reloads the file after a hunk is applied and settles the chat bar", async () => {
     const { r, deps } = fakes();
     const labels: string[] = [];
@@ -157,10 +201,10 @@ describe("the real editor draws the proposal", () => {
   afterEach(() => vi.useRealTimers());
 
   it("shows the hunk in the textarea, maps edits outside it and refuses edits on it", async () => {
-    const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
-    const rel = key.slice(w.ROOT.length);
-    w.openPath(key);
-    const original: string = w.FS[key].content;
+    const key = Object.keys(store().workspaceStore.files).find((k: string) => k.endsWith("/lib.rs"))!;
+    const rel = key.slice(store().workspaceStore.root.length);
+    tabs().openPath(key);
+    const original: string = store().workspaceStore.files[key].content;
     const lines = original.split("\n");
     const target = lines.findIndex((l) => l.trim().length > 0);
     const { hunkReview } = await import("../src/features/codev/index");
@@ -171,7 +215,7 @@ describe("the real editor draws the proposal", () => {
 
     const ta = document.getElementById("ed-ta") as HTMLTextAreaElement;
     expect(ta.value).toContain("// proposed by Co-Dev");
-    expect(w.FS[key].content).toBe(original); // I1: the file is untouched
+    expect(store().workspaceStore.files[key].content).toBe(original); // I1: the file is untouched
     expect(document.querySelectorAll("#ed-hl .l.hk-new").length).toBe(1);
     expect(document.querySelectorAll("#ed-hl .l.hk-old").length).toBe(1);
     const bar = document.querySelector(".hk-bar")!;
@@ -180,14 +224,14 @@ describe("the real editor draws the proposal", () => {
     // an edit on the last line (outside the hunk) reaches the real file
     ta.value = ta.value + "// human";
     ta.dispatchEvent(new window.Event("input"));
-    expect(w.FS[key].content).toBe(original + "// human");
+    expect(store().workspaceStore.files[key].content).toBe(original + "// human");
 
     // an edit on the proposed line is refused and the view is restored
     const before = ta.value;
     ta.value = ta.value.replace("// proposed by Co-Dev", "// changed");
     ta.dispatchEvent(new window.Event("input"));
     expect(ta.value).toBe(before);
-    expect(w.FS[key].content).toBe(original + "// human");
+    expect(store().workspaceStore.files[key].content).toBe(original + "// human");
 
     // choosing on the bar records the decision
     // (the bar is redrawn on every paint: query it again)
@@ -200,11 +244,63 @@ describe("the real editor draws the proposal", () => {
     expect((document.getElementById("ed-ta") as HTMLTextAreaElement).value).toBe(original + "// human");
   });
 
+  it("a change with several blocks: the bar offers all at once, then says how many are left and goes to the next", async () => {
+    const key = Object.keys(store().workspaceStore.files).find((k: string) => k.endsWith("/lib.rs"))!;
+    const rel = key.slice(store().workspaceStore.root.length);
+    tabs().openPath(key);
+    const lines = (store().workspaceStore.files[key].content as string).split("\n");
+    const full = lines.map((l, i) => [l, i] as const).filter(([l]) => l.trim().length > 0).map(([, i]) => i);
+    const [a, b] = [full[0], full[full.length - 1]];
+    const { hunkReview } = await import("../src/features/codev/index");
+    for (const [id, line] of [["m:1", a], ["m:2", b]] as const) {
+      hunkReview.sink.event("s", start(id, rel, line + 1, lines[line] + "\n"));
+      hunkReview.sink.event("s", { kind: "hunk_chunk", hunk: id, text: "// new " + id + "\n" });
+    }
+    hunkReview.faster();
+    hunkReview.sink.event("s", { kind: "hunk_review", call: "m", hunks: ["m:1", "m:2"], reason: "Assistido" });
+    const click = (sel: string): void =>
+      (document.querySelector(sel) as HTMLElement).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+
+    const all = document.querySelectorAll('.hk-bar [data-action="hunk-accept-all"]');
+    expect(all.length).toBe(2);
+    expect(all[0].textContent).toMatch(/\(2\)/);
+    expect((all[0] as HTMLElement).dataset.on).toBe("m");
+
+    click('.hk-bar [data-action="hunk-accept"][data-on="m:1"]');
+    expect(hunkReview.state().hunks.find((h) => h.id === "m:1")!.choice).toBe("accept");
+    // the decided block says one is left and offers to go there; the other has no «all» any more (one left)
+    expect(document.querySelector('.hk-bar [data-action="hunk-next"]')).not.toBeNull();
+    // and the rest can be decided from here even if it cannot be shown
+    expect(document.querySelector('.hk-bar [data-action="hunk-reject-rest"][data-on="m:1"]')).not.toBeNull();
+    expect(document.querySelectorAll('.hk-bar [data-action="hunk-accept-all"]').length).toBe(0);
+
+    click('.hk-bar [data-action="hunk-reject"][data-on="m:2"]');
+    expect(hunkReview.state().hunks.find((h) => h.id === "m:2")!.choice).toBe("reject");
+    expect(document.querySelector('.hk-bar [data-action="hunk-next"]')).toBeNull();
+  });
+
+  it("«Accept all» on the bar decides every block of the change", async () => {
+    const key = Object.keys(store().workspaceStore.files).find((k: string) => k.endsWith("/lib.rs"))!;
+    const rel = key.slice(store().workspaceStore.root.length);
+    tabs().openPath(key);
+    const lines = (store().workspaceStore.files[key].content as string).split("\n");
+    const full = lines.map((l, i) => [l, i] as const).filter(([l]) => l.trim().length > 0).map(([, i]) => i);
+    const { hunkReview } = await import("../src/features/codev/index");
+    for (const [id, line] of [["n:1", full[0]], ["n:2", full[full.length - 1]]] as const) {
+      hunkReview.sink.event("s", start(id, rel, line + 1, lines[line] + "\n"));
+      hunkReview.sink.event("s", { kind: "hunk_chunk", hunk: id, text: "// new " + id + "\n" });
+    }
+    hunkReview.faster();
+    hunkReview.sink.event("s", { kind: "hunk_review", call: "n", hunks: ["n:1", "n:2"], reason: "Assistido" });
+    (document.querySelector('.hk-bar [data-action="hunk-accept-all"]') as HTMLElement).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    expect(hunkReview.state().hunks.filter((h) => h.call === "n").map((h) => h.choice)).toEqual(["accept", "accept"]);
+  });
+
   it("W3: each block of a review says why, in the model's own words (never translated)", async () => {
-    const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
-    const rel = key.slice(w.ROOT.length);
-    w.openPath(key);
-    const lines = (w.FS[key].content as string).split("\n");
+    const key = Object.keys(store().workspaceStore.files).find((k: string) => k.endsWith("/lib.rs"))!;
+    const rel = key.slice(store().workspaceStore.root.length);
+    tabs().openPath(key);
+    const lines = (store().workspaceStore.files[key].content as string).split("\n");
     const target = lines.findIndex((l) => l.trim().length > 0);
     const { hunkReview } = await import("../src/features/codev/index");
     hunkReview.sink.event("s", start("y:1", rel, target + 1, lines[target] + "\n"));
@@ -237,7 +333,7 @@ describe("the real editor draws the proposal", () => {
     expect(prop.querySelectorAll(".hk-bar [data-action='hunk-accept']")).toHaveLength(2);
     expect(prop.querySelector(".hk-bar .hk-why")!.textContent).toBe("Upper case for the ledger.");
     // the project's own file is never touched by another tree's blocks
-    expect(Object.keys(w.FS).some((k: string) => k.endsWith("/src/pay.rs"))).toBe(false);
+    expect(Object.keys(store().workspaceStore.files).some((k: string) => k.endsWith("/src/pay.rs"))).toBe(false);
 
     (prop.querySelector(".hk-bar [data-action='hunk-accept']") as HTMLElement).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     expect(hunkReview.overlayOf("wt-1").hunks.find((h) => h.id === "k:1")!.choice).toBe("accept");
@@ -253,14 +349,14 @@ describe("the real editor draws the proposal", () => {
   it("W3: a new file grows live in its own tab, with the bars, and becomes the file once accepted", async () => {
     const { hunkReview } = await import("../src/features/codev/index");
     const rel = "src/fresh.rs";
-    const key = w.ROOT + rel;
-    expect(w.FS[key]).toBeUndefined();
+    const key = store().workspaceStore.root + rel;
+    expect(store().workspaceStore.files[key]).toBeUndefined();
     hunkReview.sink.event("s", { kind: "hunk_start", hunk: "n:1", call: "n", path: rel, op: "create", range: { start: 1, end: 0 }, base: null, old: "" });
     hunkReview.sink.event("s", { kind: "hunk_chunk", hunk: "n:1", text: "fn fresh() {}\n// second line\n" });
     vi.advanceTimersByTime(200); // a few ticks of typing
     const tab = document.querySelector(".cdv-prop");
     expect(tab).not.toBeNull();
-    expect(w.FS[key]).toBeUndefined(); // I1: nothing on disk, nothing in the editor's files
+    expect(store().workspaceStore.files[key]).toBeUndefined(); // I1: nothing on disk, nothing in the editor's files
     const typed = [...document.querySelectorAll(".cdv-prop .ed-hl .l.hk-new")].map((n) => n.textContent).join("\n");
     expect(typed.length).toBeGreaterThan(0);
     expect("fn fresh() {}\n// second line".startsWith(typed.replace(/ $/, ""))).toBe(true);
@@ -274,7 +370,7 @@ describe("the real editor draws the proposal", () => {
     expect(document.querySelector(".cdv-prop .hk-bar [data-action='hunk-accept']")).not.toBeNull();
 
     // accepted: the backend wrote it, the reload brought it into the editor — the tab becomes the file's
-    w.FS[key] = { content: "fn fresh() {}\n// second line\n", orig: null };
+    store().workspaceStore.files[key] = { content: "fn fresh() {}\n// second line\n", orig: null };
     hunkReview.sink.event("s", { kind: "hunk_applied", hunk: "n:1", provisional: false, fingerprint: "f" });
     await vi.waitFor(() => expect(document.querySelector(".cdv-prop")).toBeNull());
     expect((document.getElementById("ed-ta") as HTMLTextAreaElement).dataset.path).toBe(key);

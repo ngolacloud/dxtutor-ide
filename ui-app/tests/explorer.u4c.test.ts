@@ -1,6 +1,6 @@
 // U4c (ADR-0004): syncTree/fIcon (eram do app.ts) e sel (era do boot.ts) em features/explorer.ts.
 import { beforeEach, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 let w: Window & Record<string, any>;
 let WSM: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7f)
@@ -12,8 +12,8 @@ beforeEach(async () => {
 });
 
 it("syncTree reconstrói a árvore a partir do FS: pastas primeiro, por nome", async () => {
-  w.FS["dxtutor/zz/novo.rs"] = { content: "", orig: null };
-  w.FS["dxtutor/aa.md"] = { content: "", orig: null };
+  store().workspaceStore.files["dxtutor/zz/novo.rs"] = { content: "", orig: null };
+  store().workspaceStore.files["dxtutor/aa.md"] = { content: "", orig: null };
   EM.syncTree();
   const root = (await import("../src/boot")).TREE.projects.children.dxtutor;
   const keys = Object.keys(root.children);
@@ -58,7 +58,7 @@ it("sem pasta aberta no desktop: «Abrir pasta…» chama o DXR.open", () => {
     EM.syncTree();
     EM.buildExplorer();
     const btn = document.querySelector("#exp-sections .tree button") as HTMLButtonElement;
-    expect(btn.textContent).toBe("Abrir pasta…");
+    expect(btn.textContent).toBe("Open Folder…"); // era um texto fixo em português; agora segue a língua
     btn.click();
     expect(opened).toBe(1);
   } finally {
@@ -68,7 +68,7 @@ it("sem pasta aberta no desktop: «Abrir pasta…» chama o DXR.open", () => {
 
 it("fase 8: ficheiros e pastas arrastam-se com o caminho (para o compositor do Co-Dev)", async () => {
   const { PATH_DRAG, parsePathDrag } = await import("../src/app/drag");
-  w.FS["dxtutor/zz/novo.rs"] = { content: "", orig: null };
+  store().workspaceStore.files["dxtutor/zz/novo.rs"] = { content: "", orig: null };
   EM.syncTree();
   EM.buildExplorer();
   const drag = (row: HTMLElement) => {

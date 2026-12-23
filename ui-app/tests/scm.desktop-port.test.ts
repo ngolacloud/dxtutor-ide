@@ -9,6 +9,7 @@ import { bootApp } from "./harness";
 
 let w: any;
 let calls: string[];
+let SCMM: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo do scm (U7p16a: commitGit/renderScmPane saíram do window)
 
 const click = (el: Element) => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
 
@@ -16,6 +17,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
   w = await bootApp();
+  SCMM = await import("../src/features/scm");
   calls = [];
   const { desktopPorts } = await import("../src/app/desktop");
   desktopPorts.scm = {
@@ -25,7 +27,7 @@ beforeEach(async () => {
     gfStart: (kind, name) => { calls.push(`gfStart:${kind}:${name}`); return `${kind}/${name}`; },
     gfFinish: (b) => { calls.push(`gfFinish:${b ?? ""}`); return { h: "real", m: "merge" }; },
   };
-  w.renderScmPane();
+  SCMM.renderScmPane();
 });
 
 afterEach(async () => {
@@ -53,17 +55,17 @@ describe("Source Control on the desktop goes through the real-git port", () => {
     expect(calls).toEqual(["commit::"]);
   });
 
-  it("the published globals used by the monolith and the agents use the port", () => {
-    w.commitGit("feat: x", "lead");
-    w.gfStart("feature", "export-report");
-    w.gfFinish("feature/export-report");
+  it("the published functions used by the monolith and the agents use the port", () => {
+    SCMM.commitGit("feat: x", "lead");
+    SCMM.gfStart("feature", "export-report");
+    SCMM.gfFinish("feature/export-report");
     expect(calls).toEqual(["commit:feat: x:lead", "gfStart:feature:export-report", "gfFinish:feature/export-report"]);
   });
 
   it("finishing a feature from the pane uses the port", () => {
-    w.checkout("feature/x", true);
+    SCMM.checkout("feature/x", true);
     calls = [];
-    w.renderScmPane();
+    SCMM.renderScmPane();
     click(document.querySelector('#pane-scm [data-action="gf-finish-feature"]')!);
     expect(calls).toEqual(["gfFinish:"]);
   });

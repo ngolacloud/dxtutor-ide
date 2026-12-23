@@ -25,16 +25,24 @@ import { explainProviderError, type ProviderError } from "../domain/provider-err
 import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import { CODEV_STREAM_MESSAGES } from "./stream-messages";
-import { CODE_IN_EDITOR } from "../domain/prose";
+import { CODEV_ENGINE_MESSAGES } from "../application/messages";
+import type { AgentQuestion } from "../domain/question";
 import { plannedLabel, rangeLabel, type LinesCheck, type PlanPlace } from "../domain/plan-order";
 import { codevAsk } from "../../../app/codev-ask";
 import { proposalHtml } from "./backlog-view";
 import { CODEV_TURN_DIFF_MESSAGES } from "./turn-diff-messages";
+import { CODEV_CHAT_VIEW_MESSAGES } from "./chat-view-messages";
+import type { DebugStep } from "../domain/debug-steps";
 import { summarizeTurn, type TurnDiffInfo } from "../domain/turn-diff";
 
+const te = translator(CODEV_ENGINE_MESSAGES);
 const tc = translator(CODEV_CHAT_MESSAGES);
 const ts = translator(CODEV_STREAM_MESSAGES);
 const tdf = translator(CODEV_TURN_DIFF_MESSAGES);
+const tv = translator(CODEV_CHAT_VIEW_MESSAGES);
+
+/** O botão da tecla «p» na barra da execução: pausar, ou retomar se está em pausa. */
+const pauseKey = (paused: boolean): string => `<kbd>p</kbd> ${tv(paused ? "resume" : "pause")}`;
 import type {
   ApprovalGate,
   CardRef,
@@ -93,7 +101,7 @@ export function providerErrorHtml(msg: string, active?: string | null): string {
   if (!e) return tc("noAnswer", { msg: esc(msg) });
   const { title, hint } = providerErrorText(e);
   const actions = e.kind === "credit" || e.kind === "auth" || e.kind === "nokey" || e.kind === "model"
-    ? `<div style="margin-top:8px"><button class="mini" data-action="open-settings">${tc("openSettings")}</button></div>`
+    ? `<div style="margin-top:8px"><button class="mini" data-action="open-settings" data-on="models">${tc("openSettings")}</button></div>`
     : "";
   return `<b>${esc(title)}</b><div style="margin-top:4px">${esc(hint)}</div>${e.url ? `<div style="margin-top:6px">${tc("fixHere")} <code>${esc(e.url)}</code></div>` : ""}${actions}<details style="margin-top:8px;color:var(--fg-muted)"><summary>${tc("details")}</summary><code style="white-space:pre-wrap;word-break:break-word">${esc(e.detail)}</code></details>`;
 }
@@ -104,7 +112,7 @@ export function user(t: string, into?: HTMLElement): void {
   if (i) i.remove();
   (into ?? $("#ag-msgs")!).insertAdjacentHTML(
     "beforeend",
-    `<div class="m user"><div class="bub"><div class="bh"><span class="br2">tu</span><span class="bt">${bridge.hhmm()}</span></div><div class="bd">${userHtml(t)}</div></div></div>`,
+    `<div class="m user"><div class="bub"><div class="bh"><span class="br2">${tv("you")}</span><span class="bt">${bridge.hhmm()}</span></div><div class="bd">${userHtml(t)}</div></div></div>`,
   );
   scrollMsgs();
 }
@@ -171,7 +179,7 @@ export function runState(on: boolean, label?: string): void {
     RUN.M = null;
   }
   $("#ag-runctl")!.classList.toggle("hidden", !on);
-  $("#rc-pause")!.innerHTML = "<kbd>p</kbd> pausar";
+  $("#rc-pause")!.innerHTML = pauseKey(false);
   runLabel();
   bridge.badges();
   // U3c: quem precisa de saber (o compositor: enviar↔parar e a fila) subscreve o bus
@@ -181,7 +189,7 @@ export function runState(on: boolean, label?: string): void {
 export function runLabel(): void {
   const RUN = bridge.run();
   if (!RUN.active) return;
-  $("#rc-lbl")!.textContent = (RUN.paused ? "em pausa · " : "") + RUN.label;
+  $("#rc-lbl")!.textContent = (RUN.paused ? tv("paused") + " · " : "") + RUN.label;
   const s = Math.round((Date.now() - RUN.t0) / 1000);
   $("#rc-el")!.textContent = s < 60 ? s + "s" : Math.floor(s / 60) + "m" + String(s % 60).padStart(2, "0") + "s";
 }
@@ -191,7 +199,7 @@ export function agCtl(a: string): void {
   if (!RUN.active) return;
   if (a === "pause") {
     RUN.paused = !RUN.paused;
-    $("#rc-pause")!.innerHTML = RUN.paused ? "<kbd>p</kbd> retomar" : "<kbd>p</kbd> pausar";
+    $("#rc-pause")!.innerHTML = pauseKey(RUN.paused);
     runLabel();
   } else if (a === "stop" || a === "esc") {
     // RF-G07: Esc stops Co-Dev like the Stop button (boot.ts sends "esc" outside text fields)
@@ -205,19 +213,19 @@ export function agCtl(a: string): void {
 }
 
 /** What the run bar says while a decision waits for the human. */
-export const WAITING = "à espera da tua decisão";
+export const waitingLabel = (): string => tv("waiting");
 
 export function waiting(): void {
   const RUN = bridge.run();
-  if (RUN.label !== WAITING) RUN.resume = RUN.label;
-  RUN.label = WAITING;
+  if (RUN.label !== waitingLabel()) RUN.resume = RUN.label;
+  RUN.label = waitingLabel();
   runLabel();
-  bridge.note("O Co-Dev precisa da tua decisão");
+  bridge.note(tv("needsYou"));
 }
 
 /** A decision was taken: the run bar stops saying it waits, unless another decision is still open. */
 export function decided(rs: { label: string; resume?: string; pend: (() => void) | null } = bridge.run()): void {
-  if (rs.label !== WAITING || rs.pend) return;
+  if (rs.label !== waitingLabel() || rs.pend) return;
   const R = bridge.run();
   if (rs === R && document.querySelector("#ag-msgs .gate button")) return;
   rs.label = rs.resume ?? "";
@@ -295,7 +303,7 @@ export function applyRun(r: RunRecord): void {
   if (!r.active) R.M = null;
   $("#ag-runctl")?.classList.toggle("hidden", !r.active);
   const p = $("#rc-pause");
-  if (p) p.innerHTML = r.paused ? "<kbd>p</kbd> retomar" : "<kbd>p</kbd> pausar";
+  if (p) p.innerHTML = pauseKey(r.paused);
   runLabel();
   bridge.badges();
   bus.emit("agent:run", { active: r.active, label: r.label });
@@ -317,7 +325,7 @@ export function ctxPill(): void {
   const t = tab && tab.kind !== "codev-new" ? tab : undefined;
   const pill = $("#pill-ctx");
   if (!pill) return;
-  pill.textContent = "@ " + (t && t.path ? t.title : "sem ficheiro");
+  pill.textContent = "@ " + (t && t.path ? t.title : tc("noFile"));
   pill.classList.toggle("on", bridge.monolith.contextEnabled && !!(t && t.path));
   composerContext(t && t.path ? (t.title ?? t.path) : null);
   /* o `ctx` da barra de estado já não é uma percentagem de um orçamento inventado (caracteres/4
@@ -360,19 +368,33 @@ export const presenter: ChatPresenter = {
     el(ref).querySelector(".tr")!.innerHTML = '<span class="okc">✓</span>';
   },
   toolNoChange(host: ToolHost, shortPath: string) {
-    tl(host, "edit_file", shortPath).querySelector(".tr")!.textContent = "sem alterações";
+    tl(host, "edit_file", shortPath).querySelector(".tr")!.textContent = tv("noChanges");
   },
   toolEdit(host, o) {
     const d = tl(host, o.create ? "create_file" : "edit_file", o.shortPath);
-    d.querySelector(".tr")!.innerHTML = `<span class="pls">+${o.add}</span><span class="mns">−${o.del}</span><button class="lnk">ver diff</button>`;
+    d.querySelector(".tr")!.innerHTML = `<span class="pls">+${o.add}</span><span class="mns">−${o.del}</span><button class="lnk">${tv("viewDiff")}</button>`;
     (d.querySelector(".lnk") as HTMLElement).onclick = () => o.onDiff();
     return d;
   },
   toolRun: (host, cmd) => tl(host, "$", cmd),
-  toolRunResult(ref: ToolRef, ok: boolean, sum: string) {
+  toolRunResult(ref: ToolRef, ok: boolean, sum: string, opts?: { quiet?: boolean }) {
     const t = el(ref);
     if (ok) {
       t.querySelector(".tr")!.innerHTML = `<span class="okc" title="${esc(sum || "")}">✓ ${esc(sum || "")}</span>`;
+      return;
+    }
+    if (opts?.quiet) {
+      // the agent's own slip, sent back for it to correct: grey, one line, the whole reason a click away
+      t.classList.add("quiet");
+      t.querySelector(".tr")!.innerHTML = '<span class="qmark">✕</span>';
+      if (sum) {
+        const w = document.createElement("span");
+        w.className = "why quiet tres";
+        w.textContent = sum; // text, never HTML
+        w.title = sum;
+        w.onclick = () => w.classList.toggle("open");
+        t.appendChild(w);
+      }
       return;
     }
     // a refusal or an error says why: on a line of its own, wrapped — never cut off at the card's edge
@@ -400,15 +422,20 @@ export const presenter: ChatPresenter = {
     card("sistema", tc("liveUnavailable"));
   },
   thinking(speaker: string): CardRef {
-    return card(speaker, '<span class="spin"></span> a pensar…');
+    return card(speaker, `<span class="spin"></span> ${tv("thinking")}`);
+  },
+  speaks(ref: CardRef, speaker: string) {
+    const w = asCard(ref).el.querySelector(".br2");
+    if (w && speaker) w.textContent = speaker;
   },
   assistantText(ref: CardRef, text: string) {
     const bd = asCard(ref).bd;
     bd.innerHTML = md(text);
     // RF-S01 (F3.2): where a long code block was left out of the chat, a button asks Co-Dev to make
     // the change in the editor (edit_lines/edit) instead
-    if (text.includes(CODE_IN_EDITOR)) {
-      bd.innerHTML = bd.innerHTML.split(esc(CODE_IN_EDITOR)).join(`<span class="cd-code-ed">${esc(CODE_IN_EDITOR)}</span>`);
+    const code = te("codeInEditor");
+    if (text.includes(code)) {
+      bd.innerHTML = bd.innerHTML.split(esc(code)).join(`<span class="cd-code-ed">${esc(code)}</span>`);
       bd.querySelectorAll<HTMLElement>(".cd-code-ed").forEach((span) => {
         const b = document.createElement("button");
         b.className = "mini cd-apply";
@@ -423,7 +450,7 @@ export const presenter: ChatPresenter = {
   liveError(ref: CardRef, aborted: boolean, code: string | undefined, msg: string) {
     asCard(ref).bd.innerHTML =
       bridge.run().stop || aborted
-        ? "Resposta interrompida."
+        ? tv("interrupted")
         : code === "not_granted"
           ? tc("notGranted")
           : code === "rate_limited"
@@ -462,6 +489,34 @@ export const presenter: ChatPresenter = {
     n.textContent = text;
     scrollMsgs();
   },
+  agentQuestion(ref: CardRef, q: AgentQuestion) {
+    // RF-G06: the agent stopped to ask — a box of its own, with each option as an answer in one click
+    const c = asCard(ref);
+    let box = c.el.querySelector(".agent-question") as HTMLElement | null;
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "agent-question";
+      c.el.querySelector(".bub")!.appendChild(box);
+    }
+    box.innerHTML =
+      `<div class="aq-h">${esc(tc("questionTitle"))}</div><div class="aq-q">${esc(q.question)}</div>` +
+      (q.options.length ? `<div class="aq-opts"></div>` : "") +
+      `<div class="aq-hint">${esc(tc(q.options.length ? "questionHintOptions" : "questionHint"))}</div>`;
+    const opts = box.querySelector(".aq-opts");
+    for (const o of q.options) {
+      const b = document.createElement("button");
+      b.className = "mini aq-opt";
+      b.textContent = o;
+      b.disabled = !codevAsk.available();
+      b.onclick = () => {
+        box!.querySelectorAll<HTMLButtonElement>(".aq-opt").forEach((x) => { x.disabled = true; });
+        b.classList.add("on");
+        void codevAsk.ask({ intent: "chat", text: o, context: [], send: true });
+      };
+      opts!.appendChild(b);
+    }
+    scrollMsgs();
+  },
   agentTodos(ref: CardRef, todos: Array<{ content: string; status: string }>) {
     const c = asCard(ref);
     let box = c.el.querySelector(".agent-todos") as HTMLElement | null;
@@ -472,7 +527,7 @@ export const presenter: ChatPresenter = {
     }
     const done = todos.filter((t) => t.status === "completed").length;
     box.innerHTML =
-      `<div class="at-h">Tarefas · ${done}/${todos.length}</div>` +
+      `<div class="at-h">${tv("todos")} · ${done}/${todos.length}</div>` +
       todos
         .map((t) => {
           const mark = t.status === "completed" ? "☑" : t.status === "in_progress" ? "◐" : "☐";
@@ -488,7 +543,7 @@ export const presenter: ChatPresenter = {
     d.className = "agent-report";
     const sum = document.createElement("summary");
     const b = document.createElement("span");
-    b.textContent = "Turn report";
+    b.textContent = tv("turnReport");
     sum.appendChild(b);
     const t = document.createElement("span");
     t.className = "ar-t";
@@ -506,7 +561,13 @@ export const presenter: ChatPresenter = {
     const c = asCard(ref);
     const box = document.createElement("div");
     box.innerHTML = proposalHtml(proposal);
-    c.el.querySelector(".bub")!.appendChild(box.firstElementChild!);
+    const card = box.firstElementChild!;
+    /* the same proposal again (the model called the tool twice for the same file): one card, the latest — two cards
+       made the person create the Project twice (2026-12-22) */
+    const key = proposal.kind + ":" + proposal.hash;
+    const same = [...c.el.querySelectorAll<HTMLElement>(".bl-card[data-proposal]")].find((x) => x.dataset.proposal === key);
+    if (same) same.replaceWith(card);
+    else c.el.querySelector(".bub")!.appendChild(card);
     scrollMsgs();
   },
   agentPlan(ref: ToolRef, markdown: string) {
@@ -519,7 +580,7 @@ export const presenter: ChatPresenter = {
   toolDiffLink(ref: ToolRef, onDiff: () => void) {
     const b = document.createElement("button");
     b.className = "lnk";
-    b.textContent = "ver diff";
+    b.textContent = tv("viewDiff");
     b.onclick = onDiff;
     el(ref).querySelector(".tr")!.appendChild(b);
   },
@@ -573,7 +634,7 @@ export const presenter: ChatPresenter = {
     };
   },
   /* phase 3: what the turn changed, under its reply */
-  turnDiff(ref: CardRef, info: TurnDiffInfo, open: () => void) {
+  turnDiff(ref: CardRef, info: TurnDiffInfo, open: () => void, steps: DebugStep[] = []) {
     const c = asCard(ref);
     const sum = summarizeTurn(info);
     const line = document.createElement("div");
@@ -591,8 +652,16 @@ export const presenter: ChatPresenter = {
     b.className = "lnk td-open";
     b.textContent = tdf("openDiff");
     b.onclick = open;
-    line.append(n, " ", add, " ", del, " · ", b);
-    c.bd.after(line);
+    line.append(n, " ", add, " ", del, " · ");
+    if (steps.length) {
+      const d = document.createElement("span");
+      d.className = "td-dbg-n";
+      d.textContent = steps.length === 1 ? tdf("debugStep") : tdf("debugSteps", { n: steps.length });
+      line.append(d, " · ");
+    }
+    line.append(b);
+    // at the end of the card, after its tools (A6.5: after the text it was out of sight in a long turn)
+    c.el.querySelector(".bub")!.appendChild(line);
     scrollMsgs();
   },
   hunkWriting(ref: CardRef, info: { path: string; start: number; end: number; place: PlanPlace; lines?: LinesCheck }, open: () => void) {
@@ -662,14 +731,14 @@ export const presenter: ChatPresenter = {
       w.textContent = ts("violatesRules") + ": " + info.violations.join("; ");
       bar.appendChild(w);
     }
-    btn("Aceitar todas", true, () => on.acceptAll());
+    btn(tv("acceptAll"), true, () => on.acceptAll());
     const acceptAll = bar.querySelector<HTMLButtonElement>("button.gb.pri");
     if (info.violations?.length && acceptAll) {
       acceptAll.disabled = true;
       acceptAll.title = ts("acceptNeedsOverride");
     }
-    btn("Rejeitar todas", false, () => on.rejectAll());
-    btn("Ver no editor", false, () => on.open());
+    btn(tv("rejectAll"), false, () => on.rejectAll());
+    btn(tv("showInEditor"), false, () => on.open());
     const ov = on.override;
     if (info.violations?.length && ov) btn(ts("overrideAdr"), false, () => ov());
     t.appendChild(bar);

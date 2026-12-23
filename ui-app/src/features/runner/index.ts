@@ -42,10 +42,15 @@ function ensureTab(): boolean {
   view = mountRunLog(pc, t);
   return true;
 }
-let raf = 0;
+let raf = 0, fallback: ReturnType<typeof setTimeout> | null = null;
 function schedule(): void {
   if (raf || !view) return;
   const run = (): void => {
+    /* 2026-12-22: o WebKit pausa o requestAnimationFrame com a janela tapada (no macOS, atrás de outra) — o pedido
+       ficava pendente, o `raf` nunca voltava a 0 e o Run log deixava de desenhar até ao fim da corrida. Um
+       temporizador de reserva desenha na mesma; o primeiro dos dois que chegar anula o outro. */
+    if (fallback) { clearTimeout(fallback); fallback = null; }
+    if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
     raf = 0;
     const s = runLog.state();
     view?.draw(s);
@@ -57,6 +62,7 @@ function schedule(): void {
     }
   };
   raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame(run) : (setTimeout(run, 16) as unknown as number);
+  fallback = setTimeout(run, 250);
 }
 runLog.subscribe(schedule);
 

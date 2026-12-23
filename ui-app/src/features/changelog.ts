@@ -12,7 +12,8 @@
    vazio e a `bridge.ts` (só em desktop, que carrega DEPOIS) troca-o pelo real
    (`git_log`/`git_show`). */
 
-import { $, type ClCommit } from "../core";
+import { $, type ClCommit, svg } from "../core";
+import { tabHostLive } from "../app/tab-host";
 import { VIEW } from "../app/store/registry";
 import { desktopPorts } from "../app/desktop";
 import { translator } from "../app/i18n";
@@ -75,7 +76,7 @@ async function openCommit(hash: string): Promise<void> {
 
 function draw(): void {
   const host = CL.host;
-  if (!host) return;
+  if (!tabHostLive(host, "analysis")) return;
   if (CL.error) {
     host.innerHTML = `<div class="page"><h1>${txd("title")}</h1>
       <div class="sub">${txd("readError")}</div>
@@ -86,10 +87,10 @@ function draw(): void {
   const rows = CL.commits.length
     ? CL.commits
         .map(
-          () => `<div class="scm-row cl-row" style="cursor:pointer">
-            <span class="ic">${window.svg("history")}</span>
-            <span class="nm cl-subject" style="max-width:none"></span>
-            <span class="tag cl-refs" style="display:none"></span>
+          () => `<div class="scm-row cl-row">
+            <span class="ic">${svg("history")}</span>
+            <span class="nm cl-subject"></span>
+            <span class="tag cl-refs" hidden></span>
             <span class="pth cl-meta"></span>
           </div>`,
         )
@@ -98,10 +99,10 @@ function draw(): void {
   host.innerHTML = `<div class="page"><h1>${txd("title")}</h1>
     <div class="sub">${txd("sub")}</div>
     <div class="scm-grp">Commits<span class="cnt">${CL.commits.length}</span>
-      <button class="mini" id="cl-refresh" style="margin-left:8px">${txt("refresh")}</button></div>
+      <button class="mini" id="cl-refresh">${txt("refresh")}</button></div>
     <div class="sections">${rows}</div>
-    <div class="scm-grp cl-diff-head" style="display:${CL.selected ? "flex" : "none"}">Diff de <span class="cl-diff-hash" style="font-family:var(--font-mono);margin-left:6px;color:var(--accent-hover)"></span></div>
-    <pre class="cl-diff" style="display:${CL.selected ? "block" : "none"};font-family:var(--font-mono);font-size:12.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;color:var(--fg-dim);padding:10px 2px 40px;margin:0"></pre></div>`;
+    <div class="scm-grp cl-diff-head"${CL.selected ? "" : " hidden"}>Diff de <span class="cl-diff-hash"></span></div>
+    <pre class="cl-diff"${CL.selected ? "" : " hidden"}></pre></div>`;
 
   const refresh = $("#cl-refresh") as HTMLButtonElement | null;
   if (refresh) refresh.onclick = () => void load();
@@ -114,7 +115,7 @@ function draw(): void {
     const refs = row.querySelector(".cl-refs") as HTMLElement;
     if (c.refs.length) {
       refs.textContent = c.refs.join(", ");
-      refs.style.display = "";
+      refs.hidden = false;
     }
     const merge = c.parents.length > 1 ? " · merge" : "";
     (row.querySelector(".cl-meta") as HTMLElement).textContent =

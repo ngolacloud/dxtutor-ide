@@ -4,6 +4,7 @@
    regista o VIEW «ops», as acções `op-*` e, no desktop, um botão no pane Infra. Sem `window` aqui. */
 
 import { VIEW, RP } from "../../app/store/registry";
+import { tabHostLive } from "../../app/tab-host";
 import { codevAsk } from "../../app/codev-ask";
 import { translator } from "../../app/i18n";
 import { requestApproval } from "../../app/approval";
@@ -39,7 +40,7 @@ export const ops = makeOps({
 });
 
 let host: HTMLElement | null = null;
-const paint = (): void => { if (host && host.isConnected) host.innerHTML = renderOps(t, ops.state(), codevAsk.available(), isDesktop() && !!B.root()); };
+const paint = (): void => { if (tabHostLive(host, "ops")) host.innerHTML = renderOps(t, ops.state(), codevAsk.available(), isDesktop() && !!B.root()); };
 VIEW.ops = (_t, h) => { host = h; paint(); if (isDesktop() && B.root()) void ops.refresh(); };
 ops.subscribe(paint);
 /* r23 F4b: outra pasta — o pipeline, o drift agendado e o estado da anterior não valem para esta */
@@ -57,7 +58,8 @@ if (prevInfra) {
     prevInfra();
     if (!isDesktop()) return;
     const sec = document.querySelector("#pane-infra .sections");
-    if (sec && !sec.querySelector('[data-action="ops-open"]')) sec.insertAdjacentHTML("afterbegin", `<button class="btn ghost ops-entry" data-action="ops-open">${t("tab")} — IaC · Kubernetes · Cloud</button>`);
+    /* o painel do projecto aberto já tem o seu «Ops» na Entrega e operação */
+    if (sec && !sec.querySelector('[data-action="ops-open"], .ip-sec')) sec.insertAdjacentHTML("afterbegin", `<button class="btn ghost ops-entry" data-action="ops-open">${t("tab")} — IaC · Kubernetes · Cloud</button>`);
   };
 }
 
@@ -125,11 +127,11 @@ export const platform = makePlatform({
     openDeploy: (env) => { services.deploy?.open(env); },
   },
   human: { approve: (r) => requestApproval(r), text: (ph, i) => B.textPrompt(ph, i), toast: (m) => B.notify(m) },
-  codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); } },
+  codev: { available: () => codevAsk.available(), ask: (r) => { void codevAsk.ask(r); }, answer: (p) => codevAsk.answer(p) },
   say: (k, p) => tp(k as PlatformKey, p),
 });
 let pfHost: HTMLElement | null = null;
-const pfPaint = (): void => { if (pfHost && pfHost.isConnected) pfHost.innerHTML = renderPlatform(tp, platform.state(), codevAsk.available(), isDesktop() && !!B.root()); };
+const pfPaint = (): void => { if (tabHostLive(pfHost, "platform")) pfHost.innerHTML = renderPlatform(tp, platform.state(), codevAsk.available(), isDesktop() && !!B.root()); };
 VIEW.platform = (_t, h) => { pfHost = h; pfPaint(); if (isDesktop() && B.root() && !platform.state().queue) void platform.refresh(); };
 platform.subscribe(pfPaint);
 document.addEventListener("dx:workspace", () => platform.workspaceChanged());
@@ -156,7 +158,8 @@ registerActions({
   "pf:handover": { click: (c) => { void platform.handover(c.on); } },
   "pf:ask-pr": { click: () => { void platform.askPr(); } },
   "pf:submit": { click: (c) => { void platform.submit(c.on as "approve" | "request-changes" | "comment"); } },
-  "pf:ask-codev-pr": { click: () => platform.askCodevPr() },
+  "pf:ask-codev-pr": { click: () => { void platform.askCodevPr(); } },
+  "pf:keep": { click: (c) => platform.keepComment(Number(c.on)) },
   "pf:new-incident": { click: () => { void platform.newIncident(); } },
   "pf:reload-incidents": { click: () => { void platform.loadIncidents(); } },
   "pf:incident": { click: (c) => { void platform.openIncident(Number(c.on)); } },

@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 use crate::agents;
 use crate::pty::PtyState;
@@ -14,9 +14,7 @@ use tutor_eval::gitwork::codev::{self, Removal, WorktreeInfo, WorktreePlan};
 
 /// As worktrees dos agentes externos, à parte das do Co-Dev.
 pub fn base(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_local_data_dir()
+    Ok(crate::local_data_dir(app)
         .map_err(|e| format!("sem directório de dados: {e}"))?
         .join("agent-worktrees"))
 }
@@ -29,17 +27,17 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| format!("agent task failed: {e}"))?
 }
 
-fn login_path() -> String {
-    crate::shellenv::get()
-        .get("PATH")
-        .cloned()
-        .unwrap_or_default()
-}
-
 /// As CLIs de agentes do catálogo e onde estão no PATH da shell de login. SÓ LEITURA.
 #[tauri::command]
 pub async fn agents_detect() -> Result<Vec<agents::AgentCli>, String> {
-    blocking(|| Ok(agents::detect(&login_path()))).await
+    blocking(|| {
+        let mut list = agents::detect(&agents::search_path());
+        for a in &mut list {
+            a.chosen = crate::agents_setup::chosen(&a.id);
+        }
+        Ok(list)
+    })
+    .await
 }
 
 /// Lança o agente `agent` no terminal `id`, na pasta `cwd` (a aberta ou uma worktree de agente dela). A saída vai
@@ -63,12 +61,12 @@ pub async fn agents_spawn(
     let s = agents::spec(&agent)?;
     let (program, args) = match login {
         None => (
-            agents::find_on(&login_path(), s.program)
+            agents::find_on(&agents::search_path(), s.program)
                 .ok_or_else(|| format!("{} is not installed: {}", s.label, s.install))?,
             vec![],
         ),
         Some(approved) => {
-            let (program, args, shown) = agents::login_command(&agent, &login_path())?;
+            let (program, args, shown) = agents::login_command(&agent, &agents::search_path())?;
             if shown != approved.trim() {
                 return Err(format!(
                     "the command changed since it was approved: {shown}"
@@ -85,6 +83,77 @@ pub async fn agents_spawn(
         app, state, id, rows, cols, &program, &args, s.label, dir, on_data,
     )?;
     Ok(program.display().to_string())
+}
+
+/// ADR-0010 C1: corre num terminal à vista a instalação do programa do agente `agent` (`part`: `cli`, o programa do
+/// fabricante, ou `acp`, o adaptador que fala o protocolo), a pedido da pessoa. O comando é o do catálogo
+/// (`agents::Recipe`, da documentação do fabricante) e só corre se `command` for a linha que ela aprovou; corre na pasta
+/// pessoal, nunca na do projecto (um `.npmrc` do projecto mudaria de onde o pacote vem). O código de saída vem no fim
+/// do canal; quem confirma que ficou instalado é o `agents_detect` seguinte.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn agents_install(
+    app: AppHandle,
+    state: State<'_, PtyState>,
+    id: String,
+    rows: u16,
+    cols: u16,
+    agent: String,
+    part: String,
+    command: String,
+    on_data: Channel<crate::pty::ChannelMsg>,
+) -> Result<(), String> {
+    let i = crate::agents_setup::installer(&agent, &part, &command, &agents::env())?;
+    crate::pty::spawn_agent(
+        app, state, id, rows, cols, &i.program, &i.args, &i.label, &i.dir, on_data,
+    )
+}
+
+/// ADR-0010 C1: a versão do programa do agente e se a pessoa entrou na conta, ditos pelo próprio programa (`--version`
+/// e o comando de estado que o fabricante documenta: só o código de saída, nunca o que escreve). Sem rede nossa e sem
+/// falar com o modelo.
+#[tauri::command]
+pub async fn agents_check(agent: String) -> Result<crate::agents_setup::Check, String> {
+    blocking(move || crate::agents_setup::check(&agent)).await
+}
+
+/// ADR-0010 C1: experimenta a ligação ao agente `agent`: arranca o ponto de entrada ACP (só a linha que a UI mostrou,
+/// `command`), faz o `initialize`, abre uma sessão vazia numa pasta temporária e fecha. NENHUM pedido vai ao modelo.
+#[tauri::command]
+pub async fn agents_acp_test(
+    agent: String,
+    command: String,
+) -> Result<crate::agents_setup::Tested, String> {
+    blocking(move || crate::agents_setup::test(&agent, &command)).await
+}
+
+/// ADR-0010 C1: guarda o que a pessoa escolheu para o agente (`opção → valor`: o modelo…); vazio = o do agente.
+/// Aplica-se às sessões novas. O modo não se escolhe aqui: fica sempre o que pergunta antes de cada edição.
+#[tauri::command]
+pub async fn agents_options_save(
+    agent: String,
+    options: std::collections::BTreeMap<String, String>,
+) -> Result<(), String> {
+    blocking(move || crate::agents_setup::choose(&agent, options)).await
+}
+
+/// ADR-0010 C3: um agente ACP da própria pessoa. Sem `command` só diz a linha exacta que passará a correr (o plano, para
+/// a aprovação); com ele guarda o agente, se a linha ainda for essa. Fica na configuração da pessoa, nunca num projecto.
+#[tauri::command]
+pub async fn agents_own_save(
+    label: String,
+    program: String,
+    args: Vec<String>,
+    command: Option<String>,
+) -> Result<crate::agents_setup::OwnPlan, String> {
+    blocking(move || crate::agents_setup::own_save(&label, &program, args, command.as_deref()))
+        .await
+}
+
+/// ADR-0010 C3: esquece um agente que a pessoa acrescentou (o programa fica onde está).
+#[tauri::command]
+pub async fn agents_own_remove(agent: String) -> Result<(), String> {
+    blocking(move || crate::agents_setup::own_remove(&agent)).await
 }
 
 /// A worktree nova para o agente `agent` no repositório `root`: o nome, o ramo novo `agent/<nome>` e os
@@ -177,16 +246,29 @@ pub async fn agents_worktree_remove(
 
 /// W4: lança o ponto de entrada ACP do agente `agent` na pasta `root` (a aberta) e abre uma sessão. Só corre
 /// se `command` for a linha que a pessoa aprovou (o `agents_detect` mostra-a); cada escrita do agente vem
-/// depois ao editor como hunks, no evento `acp://event`.
+/// depois ao editor como hunks, no evento `acp://event`. Com `issue` (ADR-0010 G2a: o Co-Dev de uma issue na própria
+/// pasta), os blocos aceites ficam ligados a ela no Project e os ficheiros que muda ficam reservados. Com
+/// `worktree` (G2b), o agente corre na worktree da issue — a que a app criou, nunca um caminho da interface.
 #[tauri::command]
 pub async fn agents_acp_start(
     app: AppHandle,
     root: String,
     agent: String,
     command: String,
+    issue: Option<String>,
+    worktree: Option<bool>,
+    project: Option<String>,
 ) -> Result<crate::acp_host::Started, String> {
+    let tree = super::codev_agent::issue_worktree(
+        &app,
+        root.trim(),
+        project.as_deref(),
+        worktree,
+        issue.as_deref(),
+    )
+    .await?;
     blocking(move || {
-        let (_, _, shown) = crate::acp_host::command_line(&agent, &login_path())?;
+        let (_, _, shown) = crate::acp_host::command_line(&agent, &agents::search_path())?;
         if shown != command.trim() {
             return Err(format!(
                 "the command changed since it was approved: {shown}"
@@ -199,7 +281,14 @@ pub async fn agents_acp_start(
             use tauri::Emitter;
             let _ = app.emit("acp://event", v);
         });
-        crate::acp_host::start(&agent, Path::new(root.trim()), emit, data.as_deref())
+        crate::acp_host::start(
+            &agent,
+            Path::new(root.trim()),
+            tree.as_deref(),
+            emit,
+            data.as_deref(),
+            issue.as_deref(),
+        )
     })
     .await
 }
@@ -238,6 +327,28 @@ pub async fn agents_acp_permission(
 
 /// W4: pára o agente ACP `run` (o processo sai; o que esperava é recusado).
 #[tauri::command]
-pub async fn agents_acp_stop(run: String) -> Result<(), String> {
-    blocking(move || crate::acp_host::stop(&run)).await
+pub async fn agents_acp_stop(run: String, keep_worktree: Option<bool>) -> Result<(), String> {
+    // ADR-0010 G2b: a run in a worktree removes it when clean, unless the same issue starts again in it
+    blocking(move || crate::acp_host::stop_keeping(&run, keep_worktree.unwrap_or(false))).await
+}
+
+/// ADR-0010 A2e: what the turn that just ended in the ACP run `run` changed (given once; `None`: no file, or no
+/// git) — asked by the Co-Dev when `agents_acp_prompt` answers.
+#[tauri::command]
+pub async fn agents_acp_turn_diff(
+    run: String,
+) -> Result<Option<tutor_agent::checkpoint::TurnDiff>, String> {
+    blocking(move || crate::acp_host::turn_diff(&run)).await
+}
+
+/// ADR-0010 A2e: one file of a turn's diff in the ACP run `run`, from its start (`checkpoint`) to the `tree` its diff
+/// named (only a tree, only a path inside the folder).
+#[tauri::command]
+pub async fn agents_acp_turn_file(
+    run: String,
+    checkpoint: u32,
+    tree: String,
+    path: String,
+) -> Result<tutor_agent::checkpoint::FileDiff, String> {
+    blocking(move || crate::acp_host::turn_file(&run, checkpoint, &tree, &path)).await
 }

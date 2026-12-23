@@ -33,12 +33,18 @@ test("arranca sem erros e desenha a estrutura principal", async ({ page }) => {
   for (const sel of ["#menubar", "#activity", "#pane-explorer", "#tabs", "#panel", "#agent", "#ag-compose #cc", ".status"]) {
     await expect(page.locator(sel).first(), sel).toBeVisible();
   }
-  // os globais de que o resto da app depende existem (a ordem das tags foi respeitada)
-  const globals = await page.evaluate(() => {
-    const w = window as unknown as Record<string, unknown>;
-    return ["svg", "goPane", "palette", "handlePrompt", "updateAgentUI", "setMode", "renderScmPane"].filter((k) => typeof w[k] !== "function");
-  });
-  expect(globals, "globais em falta").toEqual([]);
+  // U7p24: o Co-Dev saiu do window — o que prova que ele arrancou é o que desenha: o modelo e os três modos
+  await expect(page.locator("#ag-model-l")).not.toBeEmpty();
+  await expect(page.locator('#modebar [data-action="set-mode"]')).toHaveCount(3);
+  /* U7p19: a `palette` saiu do window — o que prova que a porta está composta é a tecla abrir a paleta com itens
+     (o `shortcuts.e2e.ts` corre as 31 teclas anunciadas; aqui basta uma). */
+  await page.keyboard.press("Control+Shift+P");
+  await expect(page.locator("#pal.show #pal-list .pi").first(), "a paleta abriu com comandos").toBeVisible();
+  await page.keyboard.press("Escape");
+  /* U7p16a: o `renderScmPane` saiu do window; o que prova que o pane do Source Control está composto é o que ele
+     desenhou — o `RP.scm` corre-o quando o pane abre. */
+  await page.locator('.act[data-pane="scm"]').click();
+  await expect(page.locator("#pane-scm .gf-s, #pane-scm .sec-empty, #pane-scm .scm-row").first(), "o pane do Source Control desenhou").toBeVisible();
   await page.screenshot({ path: test.info().outputPath("arranque.png") });
   expect(errors).toEqual([]);
 });
@@ -78,6 +84,12 @@ test("painel inferior, paleta de comandos e compositor do Co-Dev respondem", asy
     await page.locator("#ag-msgs").click({ position: { x: 5, y: 5 } });
     await expect(page.locator("#cc-pop"), `${id} fecha`).toBeHidden();
   }
+  // ADR-0018 G1: «@» abre as menções com o foco na caixa, e o Esc fecha-as sem tirar o texto
+  await page.locator("#ag-input").pressSequentially("explica @");
+  await expect(page.locator('#cc-pop [data-action="cc-at"]')).toHaveCount(6);
+  await page.locator("#ag-input").press("Escape");
+  await expect(page.locator("#cc-pop")).toBeHidden();
+  await expect(page.locator("#ag-input")).toHaveValue("explica @");
   // escrever e mudar de modo pelo teclado
   await page.locator("#ag-input").fill("olá");
   await page.locator("#ag-input").press("Shift+Tab");

@@ -2,11 +2,12 @@
 // regista chamadas e gate que escolhe um botão. Sem DOM, sem Tauri.
 import { test, expect, vi } from "vitest";
 import { translator } from "../src/app/i18n";
-import { CODEV_ENGINE_MESSAGES } from "../src/features/codev/application/messages";
+import { fixedCopy } from "../src/app/i18n-copy";
+import { CODEV_ENGINE_MESSAGES, ptCopy } from "../src/features/codev/application/messages";
 import { makeAgentChat } from "../src/features/codev/application/agent-chat";
 import type { AgentChatDeps, AgentGateway } from "../src/features/codev/application/ports";
 import type { AgentEvent, ApprovalRequest, HistoryItem, SessionSummary } from "../src/features/codev/domain/agent-events";
-import { isAgentProvider, isNoToolsError, parseAgentEvent, parseApproval, describeCall, summarizeResult, describeSession, parseSessions, parseHistory, ago, parseExtensions } from "../src/features/codev/domain/agent-events";
+import { isAgentProvider, isNoToolsError, parseAgentEvent, parseApproval, describeCall, outcomeNotice, summarizeResult, describeSession, parseSessions, parseHistory, ago, parseExtensions } from "../src/features/codev/domain/agent-events";
 import { cacheHitPercent, costUSD, formatUsage } from "../src/features/codev/domain/pricing";
 import { architectureSession, isArchitectureRequest } from "../src/features/codev/domain/session-kind";
 
@@ -56,10 +57,11 @@ function setup(choice: unknown = "allow", extra: Partial<AgentChatDeps> = {}) {
         return `ref:${name}`;
       },
       assistantText: (_c: unknown, t: string) => log(`text ${t}`),
-      toolRunResult: (_r: unknown, ok: boolean, s: string) => log(`result ${ok} ${s}`),
+      toolRunResult: (_r: unknown, ok: boolean, s: string, o?: { quiet?: boolean }) => log(`result ${ok}${o?.quiet ? " quiet" : ""} ${s}`),
       toolReason: (_r: unknown, why: string, d: boolean) => log(`reason ${d} ${why}`),
       toolProgress: (_r: unknown, text: string, d: boolean) => log(`progress ${d} ${text}`),
       agentNote: (_c: unknown, k: string, t: string) => log(`note ${k} ${t}`),
+      agentQuestion: (_c: unknown, q: { question: string; options: string[] }) => log(`question ${q.question} [${q.options.join("|")}]`),
       agentReasoning: (_c: unknown, t: string) => log(`reasoning ${t}`),
       agentTodos: (_c: unknown, todos: Array<{ content: string; status: string }>) =>
         log(`todos ${todos.map((x) => `${x.status}:${x.content}`).join("|")}`),
@@ -175,6 +177,21 @@ test("aprovação: razão, «Permitir sempre» quando a política sugere regra, 
   // a mesma linha de ferramenta recebe o resultado (não se duplica)
   expect(t.calls.filter((c) => c.startsWith("toolLine")).length).toBe(1);
   expect(t.calls).toContain("result true exit 0 (mais 2 linhas)");
+});
+
+test("a tool error goes back to the model and is shown quietly (it asks nothing of the human)", async () => {
+  const t = setup("always");
+  t.setScript(() => {
+    setTimeout(() => {
+      t.emit({ kind: "tool_start", id: "e1", name: "edit", input: { path: "src/lib.rs" } });
+      t.emit({ kind: "tool_result", id: "e1", name: "edit", is_error: true, content: "src/lib.rs: old_string e new_string são iguais: nada a mudar" });
+      t.emit({ kind: "tool_result", id: "e2", name: "read", is_error: false, content: "fn main() {}" });
+      t.emit(done());
+    }, 5);
+  });
+  await t.chat.send("muda");
+  expect(t.calls).toContain("result false quiet src/lib.rs: old_string e new_string são iguais: nada a mudar");
+  expect(t.calls.some((c) => c.startsWith("result true quiet"))).toBe(false);
 });
 
 test("a sub-agent works in sight: its card says its role and task, then each step, then the total", async () => {
@@ -298,12 +315,12 @@ test("rótulos, resumos e custo", () => {
   expect(describeCall("bash", { command: "ls -la" })).toBe("$ ls -la");
   expect(describeCall("task", { role: "reviewer", description: "check the diff" })).toBe("reviewer · check the diff");
   expect(describeCall("task", { agent: "db-expert", prompt: "look at the schema\nmore" })).toBe("db-expert · look at the schema");
-  expect(summarizeResult("\nlinha 1\nlinha 2\n")).toBe("linha 1 (mais 1 linha)");
+  expect(summarizeResult("\nlinha 1\nlinha 2\n", ptCopy)).toBe("linha 1 (mais 1 linha)");
   // a JSON answer is said by its shape, never by its lone first «{»
-  expect(summarizeResult('{\n  "requirements": [],\n  "rules": []\n}')).toBe("{ requirements, rules } · 4 linhas");
-  expect(summarizeResult('[1, 2, 3]')).toBe("3 itens");
-  expect(summarizeResult('{"a":1,"b":2,"c":3,"d":4,"e":5}')).toBe("{ a, b, c, d, … }");
-  expect(summarizeResult("{ not json")).toBe("{ not json");
+  expect(summarizeResult('{\n  "requirements": [],\n  "rules": []\n}', ptCopy)).toBe("{ requirements, rules } · 4 linhas");
+  expect(summarizeResult('[1, 2, 3]', ptCopy)).toBe("3 itens");
+  expect(summarizeResult('{"a":1,"b":2,"c":3,"d":4,"e":5}', ptCopy)).toBe("{ a, b, c, d, … }");
+  expect(summarizeResult("{ not json", ptCopy)).toBe("{ not json");
   // Opus 5.5: $4/M entrada, $20/M saída, $0.20/M leitura de cache, escrita 1.25×
   expect(costUSD("claude-opus-5-5", u(1_000_000, 0))).toBeCloseTo(4);
   expect(costUSD("claude-opus-5-5", u(0, 1_000_000))).toBeCloseTo(20);
@@ -311,7 +328,7 @@ test("rótulos, resumos e custo", () => {
   expect(costUSD("modelo-desconhecido", u(1, 1))).toBeNull();
   // H7: each web search of the server's tool is a cent on top of the tokens
   expect(costUSD("claude-opus-5-5", { ...u(1_000_000, 0), web_search_requests: 3 })).toBeCloseTo(4.03);
-  expect(formatUsage("claude-opus-5-5", u(2000, 300, 10_000))).toBe("12k entrada (10k da cache) · 300 saída · $0.016");
+  expect(formatUsage("claude-opus-5-5", u(2000, 300, 10_000), ptCopy)).toBe("12k entrada (10k da cache) · 300 saída · $0.016");
 });
 
 test("/retomar: lista as conversas, abre a escolhida com resume (sem criar outra) e redesenha-a", async () => {
@@ -328,7 +345,7 @@ test("/retomar: lista as conversas, abre a escolhida com resume (sem criar outra
   await t.chat.resumeMenu();
   expect(t.gateway.sessions).toHaveBeenCalledWith("/proj");
   // rótulos em texto simples (o gate insere-os como texto, não HTML)
-  expect(t.gateButtons[0]).toEqual(["corrige o <b>lexer</b> · há 2 h · 6 mensagens", "primeira · há 0 dias · 2 mensagens".replace("há 0 dias", ago(1, 10_000)), "Cancelar"]);
+  expect(t.gateButtons[0]).toEqual(["corrige o <b>lexer</b> · há 2 h · 6 mensagens", "primeira · há 0 dias · 2 mensagens".replace("há 0 dias", ago(1, 10_000, ptCopy)), "Cancelar"]);
   expect(t.gateway.start).toHaveBeenCalledTimes(1);
   expect(t.gateway.start).toHaveBeenCalledWith(expect.objectContaining({ resume: "sess-b", mode: "assist" }));
   expect(t.calls).toContain("text Feito.");
@@ -354,10 +371,10 @@ test("parse e rótulos das sessões", () => {
   expect(parseSessions([{ id: "a", title: "t", messages: 1, model: "m", created: 1, updated: 2 }, { id: 3 }, null]).length).toBe(1);
   expect(parseSessions("nada")).toEqual([]);
   expect(parseHistory([{ role: "user", text: "olá" }, { role: "system", text: "x" }])).toEqual([{ role: "user", text: "olá", tools: [] }]);
-  expect(ago(100, 130)).toBe("agora");
-  expect(ago(0, 600)).toBe("há 10 min");
-  expect(ago(0, 86_400)).toBe("há 1 dia");
-  expect(describeSession({ id: "a", title: "x".repeat(80), messages: 3, model: "m", created: 0, updated: 0 }, 0)).toMatch(/^x{59}… · agora · 3 mensagens$/);
+  expect(ago(100, 130, ptCopy)).toBe("agora");
+  expect(ago(0, 600, ptCopy)).toBe("há 10 min");
+  expect(ago(0, 86_400, ptCopy)).toBe("há 1 dia");
+  expect(describeSession({ id: "a", title: "x".repeat(80), messages: 3, model: "m", created: 0, updated: 0 }, 0, ptCopy)).toMatch(/^x{59}… · agora · 3 mensagens$/);
 });
 
 test("F6: checklist de tarefas, aviso de checkpoint e diff no pedido de aprovação de uma edição", async () => {
@@ -799,7 +816,15 @@ test("RF-G06: a pergunta do Co-Dev aparece no chat e o evento é reconhecido", a
     t.emit(done());
   });
   await t.chat.send("pagina a API");
-  expect(t.calls).toContain("note question Pergunta do Co-Dev (responde na próxima mensagem): cursor ou página?");
+  expect(t.calls).toContain("question cursor ou página? []");
+  // the options come apart, for the view to show them as answers
+  const t2 = setup();
+  t2.setScript(() => {
+    t2.emit({ kind: "question", text: "Uso clap ou argumentos à mão? (clap / à mão)" });
+    t2.emit(done());
+  });
+  await t2.chat.send("cria o CLI");
+  expect(t2.calls).toContain("question Uso clap ou argumentos à mão? [clap|à mão]");
 });
 
 test("RF-P03: numa sessão PairCode, quem não conduz não aprova — o pedido é recusado com aviso", async () => {
@@ -922,7 +947,7 @@ test("RF-G07: depois do Stop, a barra mantém ou descarta (volta ao checkpoint d
   expect(parseAgentEvent({ session: "S1", event: { kind: "stop_review", checkpoint: 3, files: ["a.rs"] } })?.event).toEqual({ kind: "stop_review", checkpoint: 3, files: ["a.rs"] });
   expect(parseAgentEvent({ session: "S1", event: { kind: "stop_review", checkpoint: "3", files: [] } })).toBeNull();
   let answer = false;
-  const t = setup("allow", { confirm: () => answer });
+  const t = setup("allow", { confirm: async () => answer });
   const bars: Array<{ on: { keep(): void; discard(): void }; settled: string[] }> = [];
   (t.deps.presenter as unknown as Record<string, unknown>).stopReview = (_c: unknown, info: { checkpoint: number; files: string[] }, on: { keep(): void; discard(): void }) => {
     t.calls.push(`stopReview ${info.checkpoint} ${info.files.join(",")}`);
@@ -969,6 +994,27 @@ test("fase 3: o turno que mudou ficheiros acaba com o resumo, e «Open diff» ab
   expect(opened).toEqual([["S1", info]]);
 });
 
+test("ADR-0020 L2: os passos do depurador vão com o diff do turno, e o turno seguinte começa sem eles", async () => {
+  const opened: unknown[][] = [];
+  const t = setup("allow", { turnDiff: { open: (...a: unknown[]) => opened.push(a) } });
+  const seen: Array<{ open: () => void; steps?: Array<{ action: string; outcome: string }> }> = [];
+  (t.deps.presenter as unknown as Record<string, unknown>).turnDiff = (_c: unknown, _i: unknown, open: () => void, steps?: never) => seen.push({ open, steps });
+  const diff = { kind: "turn_diff", checkpoint: 2, tree: "b".repeat(40), files: [{ path: "a.rs", status: "M", added: 1, removed: 0 }], more: 0 } as AgentEvent;
+  t.setScript(() => {
+    t.emit({ kind: "tool_start", id: "d1", name: "debugger", input: { action: "eval", expression: "x" } });
+    t.emit({ kind: "tool_result", id: "d1", name: "debugger", is_error: false, content: "Stopped: f\n= 3" });
+    t.emit(diff);
+    t.emit(done());
+  });
+  await t.chat.send("/debug isto");
+  expect(seen[0].steps).toEqual([{ id: "d1", action: "eval x", outcome: "3", error: false }]);
+  seen[0].open();
+  expect(opened[0][2]).toBe(seen[0].steps);
+  t.setScript(() => { t.emit(diff); t.emit(done()); });
+  await t.chat.send("mais uma");
+  expect(seen[1].steps).toBeUndefined();
+});
+
 test("H5c: as imagens anexadas seguem com a mensagem para o gateway, e a conversa mostra-as", async () => {
   const t = setup();
   const shown: string[] = [];
@@ -986,12 +1032,11 @@ test("H7: uma mensagem escrita a meio do turno vai ao turno em curso e aparece c
   const interject = vi.fn(async () => true);
   t.gateway.interject = interject;
   expect(await t.chat.interject("antes de começar")).toBe(false); // no turn yet
-  let finish: () => void = () => undefined;
-  t.setScript(() => {
-    finish = () => t.emit(done());
-  });
+  const finish = () => t.emit(done());
+  // the turn is running once the gateway has the message (a fixed wait lost the race on a busy machine)
+  const running = new Promise<void>((ok) => t.setScript(() => ok()));
   const turn = t.chat.send("faz x");
-  await new Promise((r) => setTimeout(r, 5));
+  await running;
   expect(await t.chat.interject("  usa tabs ")).toBe(true);
   expect(interject).toHaveBeenCalledWith("S1", "usa tabs");
   expect(said).toEqual(["faz x", "usa tabs"]);
@@ -1015,4 +1060,19 @@ test("ADR-0017 D4: outra pasta aberta é outra sessão, lá; a mesma pasta conti
   expect(t.gateway.start).toHaveBeenCalledTimes(2);
   expect(t.gateway.start).toHaveBeenLastCalledWith(expect.objectContaining({ root: "/h/Projects/stocks" }));
   expect(t.gateway.close).toHaveBeenCalledWith("S1");
+});
+
+test("C2g4f: o resumo de um resultado, o uso e o fim do turno saem na língua da interface", () => {
+  const en = fixedCopy(CODEV_ENGINE_MESSAGES.en);
+  expect(summarizeResult("a\nb", en)).toBe("a (1 more line)");
+  expect(summarizeResult("a\nb\nc", en)).toBe("a (2 more lines)");
+  expect(summarizeResult("[1, 2, 3]", en)).toBe("3 items");
+  expect(summarizeResult("[\n1\n]", en)).toBe("1 item · 3 lines");
+  expect(outcomeNotice({ type: "refused", details: { category: "cyber" } } as never, en)).toBe("The model refused this request (category: cyber). Nothing in this answer was run.");
+  expect(outcomeNotice({ type: "refused" } as never, ptCopy)).toBe("O modelo recusou este pedido. Nada desta resposta foi executado.");
+  expect(outcomeNotice({ type: "iteration_limit" } as never, en)).toContain("step limit");
+  expect(outcomeNotice({ type: "done", truncated: false } as never, en)).toBeNull();
+  expect(outcomeNotice({ type: "done", truncated: true } as never, en)).toContain("token limit");
+  const usage = { input_tokens: 2000, output_tokens: 300, cache_read_input_tokens: 10_000, cache_creation_input_tokens: 0 } as never;
+  expect(formatUsage("claude-opus-5-5", usage, en)).toMatch(/^12k in \(10k cached\) · 300 out/);
 });

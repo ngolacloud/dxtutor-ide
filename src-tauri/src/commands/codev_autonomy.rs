@@ -10,7 +10,6 @@
 
 use std::path::PathBuf;
 
-use tauri::Manager;
 use tutor_board::project::autonomy::{Delegation, Grant, Switch};
 
 use crate::codev_autonomy as au;
@@ -43,7 +42,7 @@ pub fn gh_program() -> String {
 /// construir o revisor de uma delegação e como avisar a interface.
 pub fn install(app: &tauri::AppHandle) -> Result<(), String> {
     use tauri::Emitter;
-    let config = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let config = crate::config_dir(app).map_err(|e| e.to_string())?;
     let review_app = app.clone();
     let notify_app = app.clone();
     au::install(au::Runtime {

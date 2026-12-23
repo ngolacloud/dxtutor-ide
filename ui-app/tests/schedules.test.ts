@@ -9,7 +9,7 @@ import type { Approval } from "../src/features/schedules/application/ports";
 import { renderPanel, emptyForm, formOf } from "../src/features/schedules/ui/view";
 import { translator } from "../src/app/i18n";
 import { SCHEDULES_MESSAGES } from "../src/features/schedules/application/messages";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 const t = translator(SCHEDULES_MESSAGES);
 
@@ -156,7 +156,7 @@ test("in the app chain: the palette, the modal, a template added through the app
   const M = await import("../src/features/schedules/index");
   const { hasAction } = await import("../src/app/actions");
   expect(["add", "run", "pause", "resume", "remove", "template", "close"].every((a) => hasAction(`schedules:${a}`))).toBe(true);
-  const labels = ((W as unknown as { CMD: [string][] }).CMD ?? []).map((c) => c[0]);
+  const labels = store().CMD.map((c) => c[0]);
   expect(labels).toContain("Agents: Scheduled Agents…");
   expect(await M.openSchedules()).toBe(false); // no browser
   const calls: [string, Record<string, unknown> | undefined][] = [];

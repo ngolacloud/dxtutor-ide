@@ -21,6 +21,8 @@ import "../features/lsp/styles.css";
 import "../features/terminal.css";
 import "../features/diagnostics.css";
 import "../features/codev/styles.css";
+/* as Definições: afinam o .page/.pcard/.sub do base.css */
+import "../features/codev/settings.css";
 import "../features/project/styles.css";
 import "../features/diff/styles.css";
 import "../features/welcome/styles.css";
@@ -30,6 +32,8 @@ import "../features/notifications.css";
 import "../features/scm/styles.css";
 import "../features/scm/graph.css";
 import "../features/studio.css";
+/* o Studio de arquitectura: afina as regras .st-* do studio.css, por isso depois delas */
+import "../features/arch/styles.css";
 import "../features/board/styles.css";
 import "../features/learn/styles.css";
 import "../features/ext/styles.css";
@@ -37,6 +41,8 @@ import "../features/stack.css";
 import "../features/infra/styles.css";
 import "../features/team.css";
 import "../features/tasks.css";
+/* o changelog afina linhas .scm-row/.scm-grp do Source Control: depois dele, com o prefixo cl- */
+import "../features/changelog.css";
 import "../features/debug/styles.css";
 import "../features/codereview/styles.css";
 import "../features/visualizer/styles.css";
@@ -63,7 +69,10 @@ import "../features/sessions/styles.css";
 /* a pré-visualização localhost (prefixo pv-); a posição não decide nada */
 import "../features/preview/styles.css";
 import "../features/quota/styles.css";
+import "../features/update/styles.css";
 import "../features/worktrees/styles.css";
 import "../features/inbox/styles.css";
 import "../features/schedules/styles.css";
 import "../features/jump/styles.css";
+/* as utilitárias ganham pela prioridade (!important), não pela posição */
+import "./styles/util.css";

@@ -9,11 +9,21 @@ export const SCM_ENGINE_MESSAGES = {
     noRepo: "No git repository — open a folder with git in the desktop app",
     committed: "Commit {h} on {b} · {n} file(s)", branchExists: "The branch already exists: {b}",
     flowStart: "start of {b} from {from}", discarded: "Changes discarded: {name}",
+    gitAtHost: "git runs on {peer}'s machine — use the shared terminal while you drive",
+    nothingToCommit: "Nothing to commit",
+    writeMessage: "Write the commit message",
+    unknownBranch: "Unknown branch: {b}",
+    committedShort: "Commit {h} · {n} file(s)",
   },
   ptAO: {
     noRepo: "Sem repositório git — abre uma pasta com git na app desktop",
     committed: "Commit {h} em {b} · {n} ficheiro(s)", branchExists: "O ramo já existe: {b}",
     flowStart: "início de {b} a partir de {from}", discarded: "Alterações descartadas: {name}",
+    gitAtHost: "O git corre na máquina de {peer} — usa o terminal partilhado enquanto conduzes",
+    nothingToCommit: "Nada para commitar",
+    writeMessage: "Escreve a mensagem de commit",
+    unknownBranch: "Ramo desconhecido: {b}",
+    committedShort: "Commit {h} · {n} ficheiro(s)",
   },
 } satisfies Messages<string>;
 

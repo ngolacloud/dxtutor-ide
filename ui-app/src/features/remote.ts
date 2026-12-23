@@ -12,7 +12,7 @@ import { desktopPorts } from "../app/desktop";
 import { parseSshConfig, sshTarget, type SshHost } from "./remote-config";
 import { translator } from "../app/i18n";
 import { REMOTE_MESSAGES } from "./remote-messages";
-import { hydrateEnvs, saveEnv } from "./infra";
+import { hydrateEnvs, saveEnv, ENVS } from "./infra";
 
 const t = translator(REMOTE_MESSAGES);
 
@@ -32,7 +32,7 @@ const S: { loaded: boolean; loading: boolean; hosts: SshHost[]; includes: string
   { loaded: false, loading: false, hosts: [], includes: [], error: "", status: {} };
 
 /** Os hosts acrescentados à mão (`ENVS.ssh`, p.ex. `user@host`; a infra é dona do estado e grava-o). */
-const sshList = (): string[] => { hydrateEnvs(); return (window as unknown as { ENVS?: { ssh?: string[] } }).ENVS?.ssh ?? []; };
+const sshList = (): string[] => { hydrateEnvs(); return ENVS.ssh; };
 const manualHosts = (): string[] => sshList().filter(Boolean);
 
 async function load(d: RemoteDesktop): Promise<void> {
@@ -48,9 +48,9 @@ async function load(d: RemoteDesktop): Promise<void> {
 
 const row = (name: string, detail: string, manual = false) => {
   const st = S.status[name];
-  const stTxt = st === "testing" ? "a testar…" : st ? (st.ok ? "✓ " : "✖ ") + st.message : detail;
-  const dot = st && st !== "testing" ? (st.ok ? "var(--green)" : "var(--red)") : "";
-  return `<div class="scm-row" style="cursor:default" title="${esc(detail)}"><span class="pdot${dot ? "" : " off"}"${dot ? ` style="background:${dot}"` : ""}></span><span class="nm notr">${esc(name)}</span><span class="pth notr">${esc(stTxt)}</span><span class="ra" style="display:flex"><button title="Open an SSH terminal" data-remote="connect" data-host="${esc(name)}">⌁</button><button title="Test the connection (BatchMode, no prompts)" data-remote="test" data-host="${esc(name)}">✓?</button>${manual ? `<button title="${esc(t("remove"))}" data-remote="del" data-host="${esc(name)}">×</button>` : ""}</span></div>`;
+  const stTxt = st === "testing" ? t("testing") : st ? (st.ok ? "✓ " : "✖ ") + st.message : detail;
+  const dot = st && st !== "testing" ? (st.ok ? "u-bg-green" : "u-bg-red") : "";
+  return `<div class="scm-row u-default" title="${esc(detail)}"><span class="pdot ${dot || "off"}"></span><span class="nm notr">${esc(name)}</span><span class="pth notr">${esc(stTxt)}</span><span class="ra u-flex"><button title="Open an SSH terminal" data-remote="connect" data-host="${esc(name)}">⌁</button><button title="Test the connection (BatchMode, no prompts)" data-remote="test" data-host="${esc(name)}">✓?</button>${manual ? `<button title="${esc(t("remove"))}" data-remote="del" data-host="${esc(name)}">×</button>` : ""}</span></div>`;
 };
 
 /** Renderiza o pane «Remote Explorer». */
@@ -59,7 +59,7 @@ function renderRemotePane(): void {
   if (!el) return;
   const d = desktopPorts.remote;
   if (!d) {
-    el.innerHTML = hd("Remote Explorer") + `<div class="sections"><div class="scm-grp">Local</div><div class="scm-row" style="cursor:default"><span class="pdot" style="background:var(--green)"></span><span class="nm">this browser</span></div><div class="scm-grp">SSH</div><div class="sec-empty">The SSH hosts come from <code>~/.ssh/config</code> in the desktop app, which opens real SSH terminals.</div></div>`;
+    el.innerHTML = hd("Remote Explorer") + `<div class="sections"><div class="scm-grp">Local</div><div class="scm-row u-default"><span class="pdot u-bg-green"></span><span class="nm">this browser</span></div><div class="scm-grp">SSH</div><div class="sec-empty">The SSH hosts come from <code>~/.ssh/config</code> in the desktop app, which opens real SSH terminals.</div></div>`;
     return;
   }
   if (!S.loaded && !S.loading) void load(d);
@@ -68,7 +68,7 @@ function renderRemotePane(): void {
     : S.hosts.map((h) => row(h.name, sshTarget(h))).join("") + manual.map((h) => row(h, t("manual"), true)).join("")
       || `<div class="sec-empty">${S.error ? `Não consegui ler o ~/.ssh/config: ${esc(S.error)}` : esc(t("none"))}</div>`;
   el.innerHTML = hd("Remote Explorer", `<button title="Re-read ~/.ssh/config" data-remote="refresh">⟳</button>`) +
-    `<div class="sections"><div class="scm-grp">Local</div><div class="scm-row" style="cursor:default"><span class="pdot" style="background:var(--green)"></span><span class="nm notr">${esc(d.local())}</span><span class="pth">this computer</span></div>
+    `<div class="sections"><div class="scm-grp">Local</div><div class="scm-row u-default"><span class="pdot u-bg-green"></span><span class="nm notr">${esc(d.local())}</span><span class="pth">this computer</span></div>
      <div class="scm-grp">SSH<span class="cnt">${S.hosts.length + manual.length}</span></div>${list}<input class="inp notr" id="remote-add" placeholder="${esc(t("add"))}" title="${esc(t("addTitle"))}">
      ${S.includes.length ? `<div class="sec-empty">Not read: <code class="notr">Include ${esc(S.includes.join(" "))}</code>.</div>` : ""}</div>`;
   el.querySelectorAll<HTMLElement>("[data-remote]").forEach((b) => {

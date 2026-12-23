@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { proposalHunks, applyAccepted } from "../src/features/codev/domain/proposal";
 import { makeDocSession } from "../src/features/codereview/application/doc-session";
 import { DOC_COPY } from "../src/features/codereview/application/messages";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 /* As propostas de ficheiro inteiro (o chat antigo, o painel Explain / Code review) revistas no editor
  * com as mesmas hunks do agente v2: só as linhas que mudam, no sítio, Aceitar / Rejeitar cada bloco. */
@@ -31,12 +31,12 @@ describe("domínio — os blocos de uma proposta", () => {
 describe("propostas locais na cadeia real (harness)", () => {
   let w: any;
   let CI: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp
-  const KEY = () => w.ROOT + "src/lib.rs";
+  const KEY = () => store().workspaceStore.root + "src/lib.rs";
   beforeEach(async () => {
     vi.useFakeTimers();
     w = await bootApp();
     CI = await import("../src/features/codev/index");
-    w.FS[KEY()] = { content: BASE, orig: BASE };
+    store().workspaceStore.files[KEY()] = { content: BASE, orig: BASE };
   });
   afterEach(() => vi.useRealTimers());
 
@@ -44,7 +44,7 @@ describe("propostas locais na cadeia real (harness)", () => {
     const p = CI.proposeInEditor(KEY(), NEW, "Code review");
     const st = CI.hunkReview.state();
     expect(st.hunks.map((h: { op: string; status: string }) => [h.op, h.status])).toEqual([["replace", "review"], ["insert", "review"]]);
-    expect(w.FS[KEY()].content).toBe(BASE); // nada escrito antes da decisão
+    expect(store().workspaceStore.files[KEY()].content).toBe(BASE); // nada escrito antes da decisão
     await vi.advanceTimersByTimeAsync(400);
     expect(document.querySelector("#ed-ta")).not.toBe(null); // o ficheiro abriu no editor
     const [h1, h2] = st.hunks;
@@ -53,7 +53,7 @@ describe("propostas locais na cadeia real (harness)", () => {
     await vi.advanceTimersByTimeAsync(10);
     const r = await p;
     expect(r).toMatchObject({ applied: 1, rejected: 1, stale: 0, total: 2, before: BASE });
-    expect(w.FS[KEY()].content).toBe(BASE.replace("    1\n", "    10\n"));
+    expect(store().workspaceStore.files[KEY()].content).toBe(BASE.replace("    1\n", "    10\n"));
     expect(CI.hunkReview.state().hunks.filter((h: { status: string }) => h.status === "review")).toEqual([]);
   });
 
@@ -62,7 +62,7 @@ describe("propostas locais na cadeia real (harness)", () => {
   it("auto: os blocos aplicam-se no editor sem revisão, e só as linhas que mudam", async () => {
     const r = await CI.proposeInEditor(KEY(), NEW, "chat", { auto: true });
     expect(r).toMatchObject({ applied: 2, rejected: 0, stale: 0, total: 2, before: BASE, after: NEW });
-    expect(w.FS[KEY()].content).toBe(NEW);
+    expect(store().workspaceStore.files[KEY()].content).toBe(NEW);
     const st = CI.hunkReview.state();
     expect(st.reviews).toEqual([]); // nenhuma barra à espera do humano
     expect(st.hunks.map((h: { op: string; status: string }) => [h.op, h.status])).toEqual([["replace", "applied"], ["insert", "applied"]]);
@@ -73,25 +73,25 @@ describe("propostas locais na cadeia real (harness)", () => {
     const CMD = await import("../src/features/codev");
     for (const mode of ["auto", "assist"]) {
       AS.mode = mode;
-      w.FS[KEY()] = { content: BASE, orig: BASE };
+      store().workspaceStore.files[KEY()] = { content: BASE, orig: BASE };
       const p = CMD.doTool({ t: "edit", p: KEY(), content: NEW }, document.createElement("div"));
       await vi.runAllTimersAsync();
       expect(await p).toBe(true);
-      expect(w.FS[KEY()].content).toBe(NEW);
+      expect(store().workspaceStore.files[KEY()].content).toBe(NEW);
       const applied = CI.hunkReview.state().hunks.filter((h: { status: string; path: string }) => h.status === "applied");
       expect(applied.length, mode).toBeGreaterThanOrEqual(2);
     }
   });
 
   it("um ficheiro novo é um bloco «create»; rejeitado, não é criado", async () => {
-    const key = w.ROOT + "src/new.rs";
+    const key = store().workspaceStore.root + "src/new.rs";
     const p = CI.proposeInEditor(key, "fn n() {}\n", "Co-Dev");
     const h = CI.hunkReview.state().hunks.at(-1);
     expect(h.op).toBe("create");
     CI.hunkReview.decide(h.id, false);
     await vi.advanceTimersByTimeAsync(10);
     expect((await p).applied).toBe(0);
-    expect(w.FS[key]).toBeUndefined();
+    expect(store().workspaceStore.files[key]).toBeUndefined();
   });
 });
 

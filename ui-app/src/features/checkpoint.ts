@@ -18,7 +18,10 @@ import { translator } from "../app/i18n";
 import { CHECKPOINT_MESSAGES } from "./checkpoint.messages";
 import { services } from "../app/services";
 import { agentStore } from "../app/store";
-import { CKPT } from "./codev";
+import { CKPT, ask } from "./codev";
+import { gfFinish, stOf } from "./scm";
+import { GIT, STAGED, gitStore } from "../app/store/git";
+import { workspaceStore } from "../app/store/workspace";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(CHECKPOINT_MESSAGES);
 
@@ -26,7 +29,7 @@ let CID = 0;
 
 /** Tira uma fotografia de FS+GIT+BRANCH, identificada por `label`; devolve o id. */
 export function checkpoint(label: string): number {
-  const c = { id: ++CID, label, t: hhmm(), fs: JSON.stringify(FS), git: JSON.stringify(GIT), br: BRANCH };
+  const c = { id: ++CID, label, t: hhmm(), fs: JSON.stringify(workspaceStore.files), git: JSON.stringify(GIT), br: gitStore.branch };
   CKPT.unshift(c);
   log("checkpoint", label);
   return c.id;
@@ -36,15 +39,15 @@ export function checkpoint(label: string): number {
 export function restoreCkpt(id: number, silent?: boolean): void {
   const c = CKPT.find((x) => x.id === id);
   if (!c) return;
-  Object.keys(FS).forEach((k) => delete FS[k]);
-  Object.assign(FS, JSON.parse(c.fs));
+  Object.keys(workspaceStore.files).forEach((k) => delete workspaceStore.files[k]);
+  Object.assign(workspaceStore.files, JSON.parse(c.fs));
   Object.assign(GIT, JSON.parse(c.git));
-  BRANCH = c.br;
+  gitStore.branch = c.br;
   const el = $("#st-branch-l");
-  if (el) el.textContent = BRANCH;
+  if (el) el.textContent = gitStore.branch;
   STAGED.clear();
-  refresh(false, true);
-  termRefreshPrompt();
+  services.workspace!.refresh(false, true);
+  services.terminal!.termRefreshPrompt();
   log("checkpoint", "restaurado: " + c.label);
   if (!silent) toast("Restaurado: " + c.label);
 }
@@ -57,15 +60,15 @@ interface GfAskMission {
 /** No fim de uma missão entregue num ramo gitflow, propõe fechar o ramo — ou avisa
  *  que fica aberto se ainda houver alterações por commitar. */
 export async function gfAsk(host: HTMLElement, M: GfAskMission): Promise<void> {
-  const b = BRANCH;
+  const b = gitStore.branch;
   if (!/^(feature|fix)\//.test(b)) return;
   if ([...M.files].some((p) => stOf(p))) {
     host.insertAdjacentHTML("beforeend", `<p>${txt("gitflowTheBranch")} <code>${esc(b)}</code> ${txt("staysOpenWithUncommitted")}</p>`);
     return;
   }
   const go = agentStore.mode === "auto" ? 1 : await ask(host, [
-    { l: `Finalizar: merge de ${b} em develop`, v: 1, pri: 1, done: "✓ merge aprovado por ti" },
-    { l: "Manter o ramo aberto", v: 0, done: "ramo mantido" },
+    { l: `Finalizar: merge de ${b} em develop`, v: 1, pri: 1, done: txt("mergeApproved") },
+    { l: txt("keepOpen"), v: 0, done: "ramo mantido" },
   ]);
   if (go) {
     const m = gfFinish(b);

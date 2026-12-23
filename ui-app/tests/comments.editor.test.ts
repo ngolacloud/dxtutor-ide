@@ -1,11 +1,11 @@
 // feature `comments` no editor real (cadeia de módulos do harness): o botão na margem, a caixa
 // «Start discussion» e o pedido que chega ao `codev.ask` — pelo despachante de acções e pelo teclado.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 let w: any;
 let ask: ReturnType<typeof vi.fn>;
-const KEY = () => w.ROOT + "crates/lexer/src/lib.rs";
+const KEY = () => store().workspaceStore.root + "crates/lexer/src/lib.rs";
 
 const move = (target: Element, clientY: number): void => {
   target.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientY }));
@@ -21,7 +21,7 @@ beforeEach(async () => {
   vi.spyOn(codevAsk, "ask").mockImplementation(ask as never);
   vi.spyOn(codevAsk, "available").mockReturnValue(true);
   await import("../src/features/comments/index");
-  w.openPath(KEY());
+  tabs().openPath(KEY());
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -93,7 +93,7 @@ describe("comentários de linha", () => {
     move(document.getElementById("ed-ta")!, 5);
     (document.querySelector("#cmt-gutter button") as HTMLButtonElement).click();
     expect(document.getElementById("cmt-box")!.hidden).toBe(false);
-    w.openPath(KEY()); // redesenha a vista: os nós antigos saem
+    tabs().openPath(KEY()); // redesenha a vista: os nós antigos saem
     const box = document.getElementById("cmt-box");
     expect(!box || box.hidden).toBe(true);
   });

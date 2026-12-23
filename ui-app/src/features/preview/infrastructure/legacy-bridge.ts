@@ -8,7 +8,6 @@ interface PalItem { l: string; d?: string; run: () => void }
 interface Globals {
   DXR?: { root?: string; info?: { os?: string } };
   palette?: (pre: string, cfg: { ph?: string; items?: PalItem[] }) => void;
-  CMD?: [string, string, () => unknown][];
 }
 const G = window as unknown as Globals;
 
@@ -20,13 +19,7 @@ export const workspacePort = (desktop: () => boolean): WorkspacePort => ({
 export const os = (): string => G.DXR?.info?.os ?? "linux";
 
 /** Acrescenta (ou substitui) uma entrada da paleta. */
-export function paletteCommand(label: string, keys: string, run: () => void): void {
-  const cmd = G.CMD;
-  if (!cmd) return;
-  const i = cmd.findIndex((c) => c[0] === label);
-  if (i >= 0) cmd[i] = [label, keys, run];
-  else cmd.push([label, keys, run]);
-}
+export { setCommand as paletteCommand } from "../../../app/store/commands";
 
 /** A paleta como lista de escolhas. */
 export function pickFrom(title: string, items: { label: string; detail?: string; run: () => void }[]): void {

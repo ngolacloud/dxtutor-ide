@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* Code review (ADR-0006, R2e2): no desktop com pasta, a tab junta às regras locais os
  * analisadores reais do projecto (`review_code`, IPC falso aqui). No browser nada muda. */
@@ -40,7 +40,7 @@ beforeEach(async () => {
   w = await bootApp();
   CRM = await import("../src/features/codereview");
   calls = [];
-  LX = w.ROOT + "crates/lexer/src/lib.rs";
+  LX = store().workspaceStore.root + "crates/lexer/src/lib.rs";
 });
 afterEach(() => {
   delete w.__TAURI__;
@@ -71,16 +71,16 @@ describe("desktop com pasta: review_code", () => {
     const sec = h.querySelector(".cr-analyzers")!;
     expect(sec.textContent).toMatch(/borrow of moved value/);
     expect(sec.textContent).toMatch(/rustc · E0382/);
-    expect(sec.textContent).toMatch(/Se ficar: does not compile/);
-    expect(sec.textContent).toMatch(/Verificar: cargo check/);
+    expect(sec.textContent).toMatch(/If it stays: does not compile/);
+    expect(sec.textContent).toMatch(/Verify: cargo check/);
     const tags = [...sec.querySelectorAll(".rv .tag")].map((t) => t.textContent);
-    expect(tags).toEqual(["bug", "oportunidade"]);
-    expect(sec.textContent).toMatch(/clippy · correu/);
-    expect(sec.textContent).toMatch(/ruff · não instalado/);
+    expect(tags).toEqual(["bug", "opportunity"]);
+    expect(sec.textContent).toMatch(/clippy · ran/);
+    expect(sec.textContent).toMatch(/ruff · not installed/);
   });
 
   it("«line N» abre o ficheiro na linha do achado", async () => {
-    const open = vi.spyOn(w, "openPath").mockImplementation(() => {});
+    const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     const h = host();
     CRM.renderCreviewView({ path: LX }, h);
     await flush();
@@ -111,6 +111,6 @@ describe("desktop com pasta: review_code", () => {
     const h2 = host();
     CRM.renderCreviewView({ path: LX }, h2);
     await flush();
-    expect(h2.querySelector(".cr-analyzers")!.textContent).toMatch(/A revisão falhou: review task failed: x/);
+    expect(h2.querySelector(".cr-analyzers")!.textContent).toMatch(/The review failed: review task failed: x/);
   });
 });

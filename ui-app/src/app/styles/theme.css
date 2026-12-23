@@ -5,16 +5,18 @@
     --bg-tab-inactive:#19191b; --bg-input:#202023; --bg-hover:#242428;
     --bg-sel:#2a2a30; --bg-sel-inactive:#26262a; --bg-menu:#1d1d20;
     --border:#2a2a2e; --border-strong:#37373c; --seam:#202023; --guide:#2f2f34;
-    --fg:#e8e8ea; --fg-dim:#8a8a90; --fg-muted:#6e6e75; --fg-bright:#fff;
-    --accent:#e06c3b; --accent-hover:#f08a4b; --accent-grad:linear-gradient(135deg,#e06c3b,#f08a4b);
+    --fg:#e8e8ea; --fg-dim:#a0a0a7; --fg-muted:#86868e; --fg-bright:#fff;
+    --accent:#e06c3b; --accent-hover:#f08a4b; --accent-grad:linear-gradient(var(--accent),var(--accent));
     --accent-soft:rgba(224,108,59,.12); --blue:#4a9eff;
     --green:#5cc9a7; --git-u:#73c991; --git-m:#d7a860; --git-d:#f1707a;
     --red:#f1707a; --yellow:#e0b64a; --cyan:#5fcad6; --purple:#c678dd;
     --folder:#8a8f9c;
+    --on-green:#0c1a14; --minimap-bg:rgba(0,0,0,.14); --gut-op:.55; /* o texto sobre verde, o fundo do minimapa, a força dos números de linha */
+    --lane-ink:100%; /* quanto da cor de um ramo entra no nome dele; num tema claro o resto é a cor do texto */
     --font-ui:"Inter",-apple-system,"Segoe UI",system-ui,Roboto,sans-serif;
     --font-mono:"Cascadia Code","JetBrains Mono","Fira Code","SF Mono",Menlo,Consolas,monospace;
-    --sh-card:0 1px 2px rgba(0,0,0,.45),0 8px 28px rgba(0,0,0,.35);
-    --sh-acc:0 4px 14px rgba(224,108,59,.3);
+    --sh-card:0 1px 2px rgba(0,0,0,.3);
+    --sh-acc:0 1px 2px rgba(0,0,0,.25);
     --sh-pop:0 10px 34px rgba(0,0,0,.55);
     /* realce de sintaxe (2026-12-01): texto ~11:1 (não o branco puro, que encandeia num fundo escuro), comentários
        5,4:1 (legíveis, mas recuados), e as cores dos tokens com a MESMA luminosidade e pouca saturação (OKLCH L
@@ -22,5 +24,14 @@
        (GitHub Dark, One Dark Pro, Dracula, Tokyo Night, Catppuccin). Medidas no fundo do editor. */
     --syn-fg:#c9ccd3; --syn-cm:#878d98; --syn-kw:#c4a1f0; --syn-fn:#82b4f5; --syn-ty:#72cfc2;
     --syn-str:#a3d18c; --syn-num:#e5bd7e; --syn-mac:#ef9f78;
+    /* A ESCALA (guardada por tests/visual-scale.test.ts). Uma regra nova usa estes valores, nunca um número solto.
+       Raios: controlo, cartão, janela; `pill` só para contadores e interruptores. */
+    --r-ctl:4px; --r-card:6px; --r-pop:8px; --r-pill:99px;
+    /* Letra: contadores, legendas, texto de painel, corpo, título de cartão, título de janela, título de página.
+       Sem meios píxeis e sem títulos em maiúsculas: a hierarquia faz-se com o tamanho, o peso e a cor. */
+    --fs-xs:10px; --fs-sm:11px; --fs-md:12px; --fs-base:13px; --fs-lg:15px; --fs-xl:17px; --fs-2xl:22px;
+    /* Espaço: a margem lateral de um painel (o texto, as linhas, os campos e os botões alinham todos nela) e a altura de
+       uma linha de lista. As distâncias são múltiplos de 4px. */
+    --gut:16px; --row-h:26px;
     --side-w:250px; --agent-w:380px; --panel-h:230px;
   }

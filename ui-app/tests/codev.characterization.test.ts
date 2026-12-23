@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 /* Testes de caracterização do motor Co-Dev ACTUAL (features/codev.ts), antes de
  * qualquer extracção para Clean Architecture. Não tocam em código-fonte: só o
@@ -20,7 +20,7 @@ beforeEach(async () => {
   w = await bootApp();
   AS = (await import("../src/app/store")).agentStore;
   CMD = await import("../src/features/codev");
-  LX = w.ROOT + "crates/lexer/src/lib.rs";
+  LX = store().workspaceStore.root + "crates/lexer/src/lib.rs";
 });
 
 afterEach(() => {
@@ -89,7 +89,7 @@ describe("1. política de aprovação por modo (doTool)", () => {
     const p = CMD.doTool({ t: "run", cmd }, h);
     if (expectGate) {
       expect(gate(h)).not.toBeNull();
-      clickByLabel(h, "Executar");
+      clickByLabel(h, "Run");
     } else {
       expect(gate(h)).toBeNull();
     }
@@ -100,7 +100,7 @@ describe("1. política de aprovação por modo (doTool)", () => {
     for (const mode of ["assist", "auto"]) {
       AS.mode = mode;
       const h = host();
-      const p = CMD.doTool({ t: "edit", p: LX, content: w.FS[LX].content + "\n// x" }, h);
+      const p = CMD.doTool({ t: "edit", p: LX, content: store().workspaceStore.files[LX].content + "\n// x" }, h);
       expect(gate(h)).toBeNull();
       expect(await resolved(p)).toBe(true);
     }
@@ -108,11 +108,11 @@ describe("1. política de aprovação por modo (doTool)", () => {
        linhas que mudam, e o humano aceita ou rejeita cada bloco (as hunks do agente v2) */
     AS.mode = "manual";
     const h = host();
-    const p = CMD.doTool({ t: "edit", p: LX, content: w.FS[LX].content + "\n// y" }, h);
+    const p = CMD.doTool({ t: "edit", p: LX, content: store().workspaceStore.files[LX].content + "\n// y" }, h);
     expect(gate(h)).toBeNull();
     await decideInEditor(true);
     expect(await resolved(p)).toBe(true);
-    expect(w.FS[LX].content).toContain("// y");
+    expect(store().workspaceStore.files[LX].content).toContain("// y");
   });
 });
 
@@ -121,11 +121,11 @@ describe("2. edição sem alterações nunca pede aprovação (invariante #1)", 
     for (const mode of ["manual", "assist", "auto"]) {
       AS.mode = mode;
       const h = host();
-      const same = w.FS[LX].content;
+      const same = store().workspaceStore.files[LX].content;
       const p = CMD.doTool({ t: "edit", p: LX, content: same }, h);
       expect(gate(h)).toBeNull();
       expect(await resolved(p)).toBe(true);
-      expect(h.textContent).toContain("sem alterações");
+      expect(h.textContent).toContain("no changes");
     }
   });
 });
@@ -134,18 +134,18 @@ describe("3. skip vs reject: skip devolve null (não false), rejeição devolve 
   it("edit rejeitado em manual -> false, FS não é escrito", async () => {
     AS.mode = "manual";
     const h = host();
-    const before = w.FS[LX].content;
+    const before = store().workspaceStore.files[LX].content;
     const p = CMD.doTool({ t: "edit", p: LX, content: before + "\n// rejected" }, h);
     await decideInEditor(false);
     expect(await resolved(p)).toBe(false);
-    expect(w.FS[LX].content).toBe(before);
+    expect(store().workspaceStore.files[LX].content).toBe(before);
   });
 
   it("run saltado em assist (comando não-SAFE) -> null, não false", async () => {
     AS.mode = "assist";
     const h = host();
     const p = CMD.doTool({ t: "run", cmd: "curl example.org" }, h);
-    clickByLabel(h, "Saltar");
+    clickByLabel(h, "Skip");
     expect(await resolved(p)).toBeNull();
   });
 
@@ -153,10 +153,10 @@ describe("3. skip vs reject: skip devolve null (não false), rejeição devolve 
 
 describe("4. janela de histórico do live chat (últimas 9, sem líder não-user, prompt de sistema prefixado)", () => {
   it("corta para 9 mensagens, remove não-user à cabeça e prefixa o sistema na 1a", async () => {
-    w.ACTIVE = "claude";
-    w.PROV.claude.on = true;
+    store().agentStore.provider = "claude";
+    (await import("../src/app/store")).agentStore.providers.claude.on = true;
     let captured: any[] = [];
-    w.SAMPLE = vi.fn(async (msgs: any[]) => {
+    store().agentStore.sampler = vi.fn(async (msgs: any[]) => {
       captured = msgs;
       return { text: "resposta" };
     });
@@ -165,7 +165,7 @@ describe("4. janela de histórico do live chat (últimas 9, sem líder não-user
     for (let i = 0; i < 10; i++) {
       AS.chat.push({ role: i % 2 === 0 ? "assistant" : "user", content: "msg" + i });
     }
-    await resolved(w.liveChat("pergunta final"));
+    await resolved((await import("../src/features/codev")).liveChat("pergunta final"));
     expect(captured.length).toBeLessThanOrEqual(9);
     expect(captured[0].role).toBe("user");
     expect(captured[0].content).toContain("———");

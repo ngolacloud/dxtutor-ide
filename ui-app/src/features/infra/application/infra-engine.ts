@@ -12,7 +12,7 @@
    provam a identidade da saída (geradores, drift, secrets, terminal simulado). */
 
 import { esc } from "../../../core";
-import { RTN, ENVL } from "../domain/constants";
+import { RTN } from "../domain/constants";
 import {
   projectContext as domProjectContext, devcontainerJson as domDevcontainerJson,
   appEnv as domAppEnv, k8sInfra as domK8sInfra, k8sDocs as domK8sDocs,
@@ -56,7 +56,7 @@ export function makeInfraEngine(deps: InfraDeps): InfraEngine {
   function needRt(): boolean {
     hydrateEnvs();
     if (state.envs().rtOn) return true;
-    nav.goPane("infra"); notifier.toast("Point the container socket first"); return false;
+    nav.goPane("infra"); notifier.toast(copy("socketFirst")); return false;
   }
   /* ADR-0006, R5a: fora da app desktop não há runtime de contentores nem cluster a que ligar —
      as versões de base deixam de fingir a ligação (eram um interruptor com «(simulated)» no log).
@@ -96,7 +96,7 @@ export function makeInfraEngine(deps: InfraDeps): InfraEngine {
   function dxDeploy(): DeployResult {
     if (!needRt()) return { ok: false };
     const e = state.envs();
-    if (!e.k8sOn) { nav.goPane("infra"); notifier.toast("Point KUBECONFIG and connect the cluster first"); return { ok: false }; }
+    if (!e.k8sOn) { nav.goPane("infra"); notifier.toast(copy("clusterFirst")); return { ok: false }; }
     terminal.setPanelTab("terminal", true);
     const docs = k8sDocs();
     terminal.echoCmd(`dx deploy --context ${e.ctx}`);
@@ -184,9 +184,9 @@ export function makeInfraEngine(deps: InfraDeps): InfraEngine {
 
   function promote(to: string): void {
     const from = to === "staging" ? "local" : "staging", src = envState(from);
-    if (!src) { notifier.toast(`Deploy to ${ENVL[from]} first`); openEnvs(); return; }
+    if (!src) { notifier.toast(copy("deployFirst", { env: envName(from) })); openEnvs(); return; }
     const t = target(to);
-    if (!t.ctx || !t.ns) { notifier.toast(`Escolhe o contexto e o namespace de ${ENVL[to]} em Environments`); openEnvs(); return; }
+    if (!t.ctx || !t.ns) { notifier.toast(copy("chooseTarget", { env: envName(to) })); openEnvs(); return; }
     if (to === "production" && envHealth("staging") === "bad") {
       const bad = src.deps.filter((d) => d.status === "crash");
       nav.dlg({ title: "Production is blocked", body: `<p>Staging has failing workloads. Fix staging before promoting:</p>${bad.map((d) => `<div class="fixl"><b>✖ ${esc(d.n)}</b><span class="notr">${esc(d.err)}</span></div>`).join("")}<p style="margin-top:10px">The logs show why: <b>Observe → ${esc(bad[0].n)} (staging)</b>.</p>`, ok: "Open the logs", onOk: () => { openObserve("staging", bad[0].n); } });
@@ -195,9 +195,11 @@ export function makeInfraEngine(deps: InfraDeps): InfraEngine {
     wizard(to);
   }
   function redeployEnv(env: string): void { wizard(env); }
-  function openEnvs(): void { initSecrets(); nav.openTab({ id: "envs", title: "Environments", kind: "envs" }); void refreshEnvs(); }
+  /** O nome de um ambiente na língua da interface. */
+  function envName(env: string): string { return copy(env === "staging" ? "envStaging" : env === "production" ? "envProduction" : "envLocal"); }
+  function openEnvs(): void { initSecrets(); nav.openTab({ id: "envs", title: copy("envsTitle"), kind: "envs" }); void refreshEnvs(); }
   function openObserve(env: string, n: string): void {
-    nav.openTab({ id: "obs:" + env + ":" + n, title: n + " · " + ENVL[env], kind: "observe", env, name: n });
+    nav.openTab({ id: "obs:" + env + ":" + n, title: n + " · " + envName(env), kind: "observe", env, name: n });
   }
 
   return {

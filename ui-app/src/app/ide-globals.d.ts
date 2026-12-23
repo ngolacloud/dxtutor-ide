@@ -1,24 +1,11 @@
-/* ═════════ tipos dos globais lidos pelos comandos e pelo arranque (ADR-0004, U4j5c) ═════════
-   Eram declarados no topo do app.ts (U4j5b), que se dividiu em app/commands.ts e app/boot-steps.ts.
-   Os nomes livres continuam a resolver o global NO ACTO (a versão publicada, eventualmente decorada):
-   declaram-se aqui os que ainda não tinham tipo global, sem importar — um import trocaria a resolução
-   tardia pela função local do módulo. Só tipos: não há código a correr. */
+/* ═════════ os tipos dos comandos, dos menus e da barra de actividade ═════════
+   Nasceram no topo do app.ts (ADR-0004, U4j5). Já não há aqui nomes livres: o que se lê vem por import (U7p27 do
+   ADR-0011). O `claude` do window é o do anfitrião de demonstração, que o põe lá. */
+import type { Sampler } from "./store/agent";
 export interface AppAct { ic: string; pane?: string; title: string; run?: () => void; overflow?: number; spacer?: number; sep?: number; acc?: number; badge?: string; accBadge?: number }
-export interface AppMenuItem { l?: string; k?: string; act?: () => unknown; sub?: AppMenuItem[]; sep?: number; on?: boolean }
+export interface AppMenuItem { l?: string; k?: string; act?: () => unknown; sub?: AppMenuItem[]; sep?: boolean | number; on?: boolean | number; check?: boolean }
 export type AppCmd = [string, string, () => unknown];
-export interface AppMenu { t: string; items?: AppMenuItem[] }
+export interface AppMenu { t: string; items: AppMenuItem[] }
 declare global {
-  interface Window { claude?: { use: (k: string) => Promise<typeof SAMPLE> } }
-  const $$: (s: string) => HTMLElement[];
-  const genBacklog: () => void;
-  const hoodCmd: () => void;
-  const newIssue: () => void;
-  const openBoard: () => void;
-  const openGraph: (h?: string) => void;
-  const runSprint: (s: number) => unknown;
-  const runTask: (c: string) => unknown;
-  const selText: () => string;
-  const setLocale: (l: string) => void;
-  const togglePanel: () => void;
-  const toggleSide: () => void;
+  interface Window { claude?: { use: (k: string) => Promise<Sampler | null> } }
 }

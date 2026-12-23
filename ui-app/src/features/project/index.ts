@@ -6,20 +6,28 @@
 
 import { services } from "../../app/services";
 import { workspaceProjects } from "../../app/workspace-projects";
-import { VIEW } from "../../app/store/registry";
+import { RP, VIEW } from "../../app/store/registry";
+import { layoutStore } from "../../app/store/layout";
 import { makeProjectService } from "./application/project-service";
+import { makeTaskFeed } from "./application/task-feed";
 import { makeProjectView } from "./ui/view";
 import { bindActions, type ActionEvent, type ActionTable } from "./ui/actions";
 import { commitProjectFile, tauriProjectGateway, writeProjectFile } from "./infrastructure/tauri";
 import { codev, dialog, git, loadMe, notify, openAt, openDiff, openProjectFile, openTab, saveEditor, workspace } from "./infrastructure/legacy-bridge";
 import { problemsScope } from "../../app/problems-scope";
 import type { QuickFilter, Swim, View } from "./domain/board";
-import type { Method, State } from "./domain/types";
+import { parseError, type Method, type State } from "./domain/types";
+import { parseSprintNow, type Span } from "./domain/team";
+import { drawSprint } from "./ui/sprint-status";
+import { makePoker } from "./application/poker";
+import { similar } from "./domain/poker";
+import { drawPoker, pokerText } from "./ui/poker-view";
 import { parseCodevs } from "./domain/plan";
 import { parseChecks } from "./domain/gate";
 import { projectInbox } from "../../app/project-inbox";
 import { NAVIGATOR_MESSAGE, pairState } from "../../app/pair-state";
 import { currentLocale, translator } from "../../app/i18n";
+import { lb } from "./ui/labels";
 import { PROJECT_ENGINE_MESSAGES } from "./application/messages";
 import { requestApproval } from "../../app/approval";
 
@@ -28,7 +36,7 @@ const copy = translator(PROJECT_ENGINE_MESSAGES);
 export const projectService = makeProjectService({
   copy,
   gateway: tauriProjectGateway,
-  workspace,
+  workspace: { ...workspace, save: saveEditor },
   git,
   codev,
   dialog,
@@ -60,11 +68,65 @@ const view = makeProjectView(projectService, () => Date.now());
 
 VIEW.project = (_t, host) => view.mount(host);
 
+/* PROJ-06 (ADR-0018 G5a): the running sprint in the status bar — read when a folder opens, when the Project changes, and
+   when the window comes back (the days left change overnight). Reading it never creates a Project. */
+let sprintSeq = 0;
+export async function refreshSprint(): Promise<void> {
+  const r = workspace.root();
+  const seq = ++sprintSeq;
+  const s = r && tauriProjectGateway.available() ? parseSprintNow(await tauriProjectGateway.sprint?.(r).catch(() => null)) : null;
+  if (seq === sprintSeq) drawSprint(s);
+}
+let drawn: unknown = null;
+projectService.onChange(() => {
+  const p = projectService.state().project;
+  if (p === drawn) return;
+  drawn = p;
+  void refreshSprint();
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) void refreshSprint(); });
+
+/* ADR-0018 G5b: planning poker. The host of a PairCode session opens the vote and saves; the guest votes in the same
+   dialog, without the Project. */
+export const poker = makePoker({
+  session: () => {
+    const v = pairState.view();
+    return v && { me: v.me, peer: v.peer || "PairCode" };
+  },
+  send: (m) => pairState.pokerOut(m),
+  save: (key, points) => projectService.update(key, { points }),
+  changed: (r) => drawPoker(r, r?.role === "host" ? similar(projectService.state().project?.issues ?? [], r.topic.key) : [], () => poker.close()),
+  ended: (k, p) => notify.toast(p === null ? pokerText("ended", { k }) : pokerText("endedPoints", { k, p })),
+  newId: () => crypto.randomUUID(),
+});
+pairState.onPoker((m) => poker.receive(m), () => poker.sessionChanged());
+
 /** Opens (or focuses) the Project tab. */
 export function openProject(sub?: View): void {
   if (sub) projectService.setView(sub);
-  openTab({ id: "project", title: "Project", kind: "project" });
+  openTab({ id: "project", title: lb("project"), kind: "project" });
 }
+/* ADR-0014 P4b1: the Tasks pane lists the Project's issues. It reads them here and draws them itself (features/tasks.ts). */
+const tasks = makeTaskFeed({
+  available: () => tauriProjectGateway.available(),
+  root: () => workspace.root(),
+  peek: (r) => tauriProjectGateway.peek!(r),
+  now: () => Date.now(),
+  changed: () => {
+    services.shell?.badges();
+    if (layoutStore.pane === "tasks") RP.tasks?.();
+  },
+  failed: (e) => services.shell?.log("project", copy("tasksReadFail", { error: parseError(e).message })),
+});
+/* every operation on the Project gives the service another snapshot: the pane reads the store again */
+let lastProject = projectService.state().project;
+projectService.onChange(() => {
+  const p = projectService.state().project;
+  if (p === lastProject) return;
+  lastProject = p;
+  void tasks.refresh();
+});
+
 /* the Welcome walkthroughs open it; they evaluate before this module (r23 F6). Co-Dev's `/project` card creates the
    Project from the backlog and hands an issue to Co-Dev through it (Co-Dev evaluates before this module too). */
 services.project = {
@@ -76,8 +138,17 @@ services.project = {
     await projectService.work(key);
   },
   linkHead: (lane?: string) => projectService.linkHead(lane),
+  tasks: () => tasks.current(),
+  createIssue: (title, kind) => projectService.createIssue(title, kind),
+  openIssue: async (key) => {
+    openProject("board");
+    if (projectService.state().status !== "ready") await projectService.open();
+    projectService.select(key);
+  },
   refresh: () => {
+    void tasks.refresh();
     if (projectService.state().status !== "idle") void projectService.open();
+    else void refreshSprint();
   },
 };
 
@@ -135,6 +206,7 @@ function field(e: ActionEvent): void {
   if (!key) return;
   const f = e.on;
   let value: unknown = e.value;
+  if (f === "title") value = e.value.replace(/\s*\n\s*/g, " ").trim();
   if (f === "points") value = e.value === "" ? null : Math.max(0, Math.round(Number(e.value)));
   if (f === "blocked") value = e.value.trim() ? e.value.trim() : null;
   if (f === "scope" || f === "deps") value = e.value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
@@ -176,7 +248,11 @@ const table: ActionTable = {
   "pj-accept": { click: (e) => void projectService.accept(Number(e.on)) },
   "pj-dismiss": { click: (e) => void projectService.dismiss(Number(e.on)) },
   "pj-move": { click: (e) => { const k = sel(); if (k) void projectService.move(k, e.on as State); } },
-  "pj-field": { change: field },
+  "pj-field": {
+    change: field,
+    // the title wraps in the panel, but it is one line: Enter keeps it
+    keydown: (e) => { if (e.on === "title" && (e.ev as KeyboardEvent).key === "Enter") { e.ev.preventDefault(); e.el.blur(); } },
+  },
   "pj-crit": { change: (e) => { const k = sel(); if (k) void projectService.toggleCriterion(k, Number(e.on)); } },
   "pj-crit-del": { click: (e) => { const k = sel(); if (k) void projectService.removeCriterion(k, Number(e.on)); } },
   "pj-crit-add": { keydown: enter((e) => { const k = sel(); if (k) void projectService.addCriterion(k, e.value); }) },
@@ -195,6 +271,9 @@ const table: ActionTable = {
   "pj-plan-close": { click: () => projectService.closePlan() },
   "pj-sprint-budget": { change: (e) => void projectService.apply({ op: "set_sprint_budget", id: e.on, budget_usd: e.value.trim() === "" ? null : Math.max(0, Number(e.value)) }) },
   /* Multi Co-Dev (the integration gate): the functional approval of the selected issue */
+  /* ADR-0014 P5: the Project in `.dxtutor/board.json` */
+  "pj-board-export": { click: () => void projectService.exportBoard() },
+  "pj-board-import": { click: () => void projectService.importBoard() },
   "pj-functional-approve": { click: () => { const k = sel(); if (k) void projectService.approveFunctional(k); } },
   "pj-functional-revoke": { click: () => { const k = sel(); if (k) void projectService.revokeFunctional(k); } },
   /* Multi Co-Dev (fase 4): o painel «Rever e integrar» da issue (features/integration, no acto) */
@@ -215,16 +294,16 @@ const table: ActionTable = {
   "pj-submit": { click: submit },
   "pj-sprint-start": { click: (e) => void projectService.apply({ op: "start_sprint", id: e.on }) },
   "pj-sprint-close": {
-    click: (e) => {
-      const p = projectService.state().project;
-      const next = p?.sprints.find((s) => s.state === "planned" && s.id !== e.on) ?? null;
-      const where = next ? next.name : "o backlog";
-      if (dialog.confirm(`Fechar a sprint? O trabalho por terminar passa para ${where}.`)) {
-        void projectService.apply({ op: "close_sprint", id: e.on, carry_to: next?.id ?? null });
+    click: async (e) => {
+      const id = e.on, p = projectService.state().project;
+      const next = p?.sprints.find((s) => s.state === "planned" && s.id !== id) ?? null;
+      const where = next ? next.name : lb("theBacklog");
+      if (await dialog.confirm(lb("closeSprint", { where }))) {
+        void projectService.apply({ op: "close_sprint", id, carry_to: next?.id ?? null });
       }
     },
   },
-  "pj-rel-del": { click: (e) => { if (dialog.confirm(`Apagar a release ${e.on}?`)) void projectService.apply({ op: "delete_release", version: e.on }); } },
+  "pj-rel-del": { click: async (e) => { const version = e.on; if (await dialog.confirm(lb("deleteRelease", { version }))) void projectService.apply({ op: "delete_release", version }); } },
   "pj-retro-add": {
     keydown: enter((e) => {
       const active = projectService.state().project?.sprints.find((s) => s.state === "active");
@@ -245,6 +324,14 @@ const table: ActionTable = {
   "pj-method": { click: (e) => void projectService.chooseMethod(e.on as Method) },
   "pj-method-apply": { click: () => void projectService.applyMethod() },
   "pj-method-cancel": { click: () => projectService.cancelMethod() },
+  "pj-poker": { click: () => { const i = projectService.state().project?.issues.find((x) => x.key === sel()); if (i) poker.open(i); } },
+  "pj-poker-card": { click: (e) => poker.pick(e.on) },
+  "pj-poker-again": { click: () => poker.again() },
+  "pj-poker-save": { click: () => void poker.save() },
+  "pj-poker-close": { click: () => poker.close() },
+  "pj-team-span": { click: (e) => void projectService.loadTeam(e.on as Span) },
+  "pj-team-reload": { click: () => void projectService.loadTeam() },
+  "pj-sprint-open": { click: () => openProject("board") },
   "pj-reload": { click: () => void projectService.open() },
   /* E2b: the specification view and the issue's requirements */
   "pj-spec-reload": { click: () => void projectService.loadSpec() },
@@ -270,12 +357,15 @@ projectInbox.register(async (items) => {
 
 /* H2: another project of the workspace picked (status bar): the board is that project's */
 workspaceProjects.onChange(() => {
+  void refreshSprint();
+  void tasks.refresh();
   if (projectService.state().status !== "idle") void projectService.open();
 });
 
 /* another folder opened in the desktop app: the project is that folder's */
 document.addEventListener("dx:workspace", () => {
   const r = workspace.root();
+  void refreshSprint();
   if (!r) return;
   void loadMe(r).then(() => {
     if (projectService.state().status !== "idle") void projectService.open();

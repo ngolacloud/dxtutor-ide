@@ -31,7 +31,9 @@ export function makeReviewService(deps: ReviewDeps) {
     if (!root) return null;
     try {
       const at = parseRef(key);
-      const s = await deps.gateway.state(root, at.key, ...tail(at.project));
+      // ADR-0010 G2c: com o revisor num agente da conta, o plano a aprovar diz o comando dele
+      const account = deps.reviewer().account;
+      const s = account ? await deps.gateway.state(root, at.key, at.project || undefined, account) : await deps.gateway.state(root, at.key, ...tail(at.project));
       states.set(key, s);
       errors.delete(key);
       if (!s.running) stages.delete(key);
@@ -112,6 +114,8 @@ export function makeReviewService(deps: ReviewDeps) {
     return once(key, async () => {
       const root = deps.root();
       const at = parseRef(key);
+      // antes do plano: é ele que diz quem revê
+      if (root && deps.reviewerReady && !(await deps.reviewerReady())) return;
       const s = await refresh(key);
       if (!root || !s || !s.request) return;
       const target = s.tips?.target ?? "?";

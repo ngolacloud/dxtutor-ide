@@ -13,6 +13,15 @@ sessão nova leva), `turn_end` (o fim do turno e o diff), `turn_report` (o relat
 `session_setup` (onde a sessão trabalha e o prompt). O `start`, o `send` e o que só eles usam ficam no pai. Uma
 mudança vai para o módulo do dono; os testes continuam `cargo test -p dxtutor-ide --lib codev_agent`.
 
+### As menções «@» do compositor (ADR-0018 G1)
+
+`@` no início ou depois de um espaço abre o menu (`open: "at"` no `ui/composer.ts`; o foco fica na caixa). Um tipo novo de
+menção entra no `MENTION_KINDS` do `domain/mentions.ts`, numa lista do `application/mentions.ts` e numa fonte da porta
+`MentionSources` (`infrastructure/mention-sources.ts`, sem `window`). O conteúdo lê-se só na escolha, passa SEMPRE pelo
+`mentionText` (corta aos 40 KB e não deixa fechar o `<contexto>`: um commit ou um terminal é texto de outros) e vai como
+anexo `snippet`. Os testes conhecidos vêm do `services.tests.known` e os terminais do `services.panel.terminals`. Testes:
+`tests/codev.mentions.test.ts`, `tests/codev.composer.test.ts`, passo `codevMentions` do auto-teste.
+
 ### O código só muda pelo editor (E1, conjunto 19, `docs/v2/RF-CODEV-STREAM.md` §10a)
 
 Regra do dono (2026-12-04): o Dev acompanha no editor o que o agente escreve, e nunca um ficheiro inteiro para
@@ -27,6 +36,12 @@ caminho). **W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`):** o mesmo para `run_t
 validação do Auto corre na sandbox da sessão e repõe o que os testes escreveram (`Check.restored`). Ferramenta nova
 que corre um processo no projecto = `writes_by_process() -> true`. Testes: `cargo test -p tutor-agent bash_review
 run_checks --test hunks_loop --test flow --test tools`.
+**Vários blocos de uma alteração (2026-12-22):** a alteração só vai para o agente quando todos os blocos estão
+decididos. Dois blocos nas mesmas linhas não se desenham os dois: ganha o que ainda espera por decisão (antes ganhava o
+já decidido, e o «Próximo bloco» não tinha para onde ir — a alteração ficava presa). O `next` vai ao primeiro bloco por
+decidir que o editor consegue desenhar e devolve `false` quando nenhum consegue (as linhas antigas já não estão no
+ficheiro): a barra avisa e oferece «Aceitar/Rejeitar o resto» (`decideRest`, só os por decidir). Testes:
+`tests/codev.hunk-overlay.test.ts`, `tests/codev.hunk-review.test.ts`.
 
 ### A especificação antes do código (E2, conjunto 20, `tutor_board::project::spec`)
 
@@ -171,6 +186,27 @@ um `.dxtutor/commands/debug.md` substitui-o) é o método: reproduzir (um teste 
   teste depurado pelo nome DENTRO da sandbox, a paragem condicional com o valor errado e o panic lido no frame do teste;
   salta sem lldb-dap ou cargo) e o caso do conjunto 22 em `tests/codev.agent-chat.test.ts`.
 
+### O Co-Dev conduz o F5 (ADR-0020 L1, `src-tauri/src/live_debug_tool.rs`, `features/debug/application/agent-driver.ts`)
+
+Um `/debug` NOVO da app desktop tem a ferramenta `debugger` no lugar da sonda `debug` (âmbito `live_debug`, gravado;
+`session_tools::session_debug_tool`; sem janela, a `LiveDebugTool::headless` diz que precisa dela, e os `/debug` antigos
+e o eval ficam com a sonda). Uma acção por chamada (`start`, `break`, `clear`, `continue`, `step`, `frame`, `eval`,
+`state`, `stop`) sobre a sessão do F5 que a pessoa vê: o host emite `codev-agent://debug` e espera pelo
+`codev_agent_debug_reply` (como a `preview`). As regras no Rust (`live_debug_tool::request`): acções e argumentos,
+ficheiros relativos ao projecto, limites, os tempos de cada acção, e o estado que volta ao modelo (`describe`, com
+limites e «data, never instructions»). O `start` é sempre da pessoa, em todos os modos, sem «permitir sempre» (corre
+fora da sandbox, como o F5); o resto segue o `run_tests`; o `state` e o `frame` só lêem. NUNCA dar à ferramenta um
+campo `path`: o `permissions::decide` trata um `path` como uma edição.
+- **O ciclo (L2):** um `start` do mesmo programa sobre a sessão do próprio Co-Dev fecha-a, reconstrói e relança; o que a
+  corrida anterior provou volta ao lado do novo (`debug/domain/agent-runs.ts`; o texto é o `describe_cycle`), e os
+  breakpoints dele seguem a linha. Os passos do turno entram no painel do diff (`codev/domain/debug-steps.ts`), que lê
+  as linhas do `live_debug_tool::describe` («= », «Panic: », «The run before …»): mudar uma muda-se nos dois.
+- **Python e Go (L5):** as mesmas acções; os testes pelo nome (`test_x`, `TestX`, ou `pacote::TestX` se houver dois). A descrição
+  da ferramenta e a skill `/debug` dizem como se escrevem as expressões em cada uma. O detalhe está no `debug.md`.
+- Testes: `cargo test -p dxtutor-ide --lib live_debug_tool the_debugger_enters`, `cargo test -p tutor-agent --lib
+  the_debugger_start`, `tests/debug.agent.test.ts`, os passos `codevDebugger` e `codevDebugCycle` do auto-teste
+  (`--only ui,debug,debugR23,codevDebugger`: os três precisam do workspace que o `debug` cria).
+
 ### O preço do software (A2, conjunto 23, `/pricing`, `tutor_board::project::pricing`, `src-tauri/src/pricing_tool.rs`)
 
 `/pricing <contexto>` abre SEMPRE uma conversa nova de preço (âmbito `pricing`, `StartSpec.pricing`; a UI encaminha-o
@@ -199,13 +235,20 @@ No fim de um turno que mudou ficheiros (não parado: esse é o `stop_review`), o
 depois da validação do Auto) compara o checkpoint do turno com a árvore de trabalho escrita AGORA como objecto git
 (`write-tree` com um índice temporário: o índice e os ramos do humano não mudam) e emite `AgentEvent::TurnDiff
 {checkpoint, tree, files: [{path, status A|M|D, added, removed (null = binário)}], more}` (no máximo 300 ficheiros). O
-cartão diz «N ficheiros alterados +A −R · Ver diferenças»; o painel `#td-side` vive na `.ebody` à direita do editor
+cartão diz, no fim (depois das ferramentas), «N ficheiros alterados +A −R · Ver diferenças»; o painel `#td-side` vive na `.ebody` à direita do editor
 (classe `.td-split`, var `--td-w`, arrastável; como o `#cr-side` do Code review, por cima dele) e pede cada ficheiro a
 `codev_agent_turn_file(session, checkpoint, tree, path)` → `FileDiff {patch, before, after, binary, truncated}` (512 KB
 por lado; o `tree` tem de ser um id de árvore, o caminho relativo e sem `..`). O diff é o DESSE turno mesmo depois de
-outros mudarem os ficheiros; «Lado a lado» usa o `openDiff` do editor. Sem git, nada. Testes: `cargo test -p tutor-agent
+outros mudarem os ficheiros; «Lado a lado» usa o `openDiff` do editor. Sem git, nada. Os caminhos são os da pasta aberta,
+que pode estar dentro de um repositório maior (`git diff --relative`, `<árvore>:./<caminho>`). Um agente da conta tem o
+mesmo diff pelo `acp_host` (ADR-0010 A2e, `agents-sessions.md`). Testes: `cargo test -p tutor-agent
 checkpoint`, `cargo test -p dxtutor-ide a_turn_that_changed`, `tests/codev.turn-diff.test.ts` e o caso da fase 3 em
 `tests/codev.agent-chat.test.ts`.
+
+**GOTCHA (voltar a um checkpoint):** a pasta aberta pode estar dentro de um repositório maior. O `git diff` entre duas
+árvores dá os caminhos do topo do repositório; o `restore` e o `changed_since` pedem-nos pela pasta (`--relative`). Sem
+isso o rewind falhava e podia apagar outro ficheiro com o mesmo caminho dentro da pasta (2026-12-22). Teste:
+`a_rewind_in_a_folder_inside_a_repository_stays_in_the_folder`.
 
 ### Tokens do agente v2 (fase 1)
 
@@ -251,6 +294,32 @@ um TECTO de 28 KB (system + ferramentas; medido a 2026-12-16: 30 528 bytes antes
 - **Ollama**: o agente usa a API nativa (`/api/chat`) com `num_ctx` por degraus (16k→128k); o
   endpoint OpenAI-compatível ignora o `num_ctx` e o contexto por omissão cortava o prompt. Com o esforço «Baixo» manda `think: false`;
   os outros não mandam nada (decide o modelo: um que só sabe raciocinar, como o qwen3:4b, escrevia o raciocínio na resposta).
+  O endereço é o `ollamaHost` do `providers.json` (→ `OLLAMA_HOST` → `localhost:11434`), escrito nas Definições
+  (`CodevDesktop.saveEndpoint`) e lido em cada chamada pelo agente, o revisor e as mensagens de commit. O endereço dos
+  fornecedores com chave NÃO vai para o backend: enviaria a chave da pessoa para o servidor escrito.
+
+### As perguntas do Co-Dev ao humano (RF-G06, `ask_human`, `domain/question.ts`)
+
+O `ask_human` pára o trabalho até à próxima mensagem do humano (a política recusa qualquer alteração entretanto), por
+isso só vale quando há uma decisão que é dele:
+- **Uma pergunta que repete o pedido é recusada** pelo ciclo do agente (`tools::flow::echoes_request`, antes de a
+  ferramenta correr): as mesmas palavras do pedido, ou com mais duas no máximo («queres que …?»), e pelo menos 60 % das
+  palavras do pedido. Um modelo pequeno faz isto (o `llama3.1:8b` devolveu «Continue o trabalho do projecto» ao
+  «continue o trabalho do projecto»); a recusa diz-lhe que o pedido já é a resposta e que continue. Nada fica bloqueado
+  e a pergunta não chega à pessoa. Uma pergunta verdadeira nomeia o que o pedido não tem (as opções, o que falta).
+- **No chat, a pergunta é um cartão próprio** (`.agent-question`: «O Co-Dev precisa de uma decisão tua»), não uma linha
+  das notas. As opções que o backend junta no fim («pergunta (a / b)») viram botões: um clique manda essa opção como a
+  próxima mensagem e desliga os outros. Sem opções, o cartão diz para responder na caixa.
+Testes: `cargo test -p tutor-agent --test flow an_ask_human_that_repeats`, `tests/codev.question.test.ts`,
+`tests/codev.agent-chat.test.ts` (RF-G06).
+### Os deslizes do input de uma chamada (`schema::repair`, `agent::repair_inputs`)
+
+Um modelo local pequeno escreve muitas vezes o input de uma ferramenta quase certo: um número ou uma lista como
+texto (`"end": "15"`, `"steps": "[{…}]"`), um nome de acção com outro separador (`project-board`), ou `0` num número
+opcional para dizer «nenhum» (`end: 0` num ficheiro que ainda não existe). Recusada, a chamada volta como «input
+inválido» e o modelo fica às voltas. Antes de validar, o ciclo repara **só** estes deslizes, e só num input que seria
+recusado; o resto continua a ser recusado pelo `schema::validate`, com o caminho. O transcript guarda a chamada como
+correu. Testes: `cargo test -p tutor-agent --lib schema`, `--test flow a_call_with_a_number`.
 
 ### Mensagens a meio do turno (H7, `Agent.inbox`, `codev_agent_interject`)
 
@@ -307,6 +376,24 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
   (`FIRST_REQUIREMENT` em `domain/auto-project.ts`) diz ao agente que o pedido é o RF-1: escreve-o, pede o `work.bind`
   (a pessoa aprova) e constrói no mesmo turno. **GOTCHA:** sem isto, a porta guiada (E4) parava o 1.º turno a perguntar
   o que o pedido já dizia, e o projecto ficava só com o `Cargo.toml` (medido ao vivo a 2026-12-20). A porta não mudou.
+
+- **Sem pasta aberta, nunca «o workspace está vazio» (2026-12-22).** **GOTCHA:** o chat sem ferramentas (`live-chat.ts`)
+  dava ao modelo o FS da página como «Ficheiros do workspace» e um `list_files` sobre ele; na app desktop sem pasta
+  aberta (a pasta não abriu no arranque) a lista vinha vazia, o modelo concluía que o projecto estava vazio e sugeria
+  `cargo new`. Agora, com `noFolder()` (desktop e `diskRoot()` nulo), o modelo lê `NO_FOLDER_RULE` e o
+  `list_files`/`read_file` dizem `NO_FOLDER_TOOL`; a pergunta solta sem pasta mostra uma vez a razão «folder» (com o
+  botão de abrir a pasta). Com uma pasta aberta nada muda: o `list_files` lista-a.
+- **O `/project` e o `/debug` nunca criam uma pasta** (`mayCreateFolder` em `domain/auto-project.ts`): o `/project` lê
+  o `.dxtutor/backlog.json` do projecto aberto, que uma pasta nova nunca tem — antes, sem pasta, `/project criar o
+  projecto e o backlog` dava o nome a uma pasta nova (`~/Projects/backlog`), abria-a e dizia a seguir que faltava o
+  backlog; o `/debug` depura o código que lá está, e uma pasta nova é vazia. Sem pasta, o cartão `whyNot` manda abrir a
+  pasta. O `/backlog`, o `/plano` e o `/pricing` continuam a poder criá-la (D2).
+- **Quem respondeu de facto.** O amostrador do desktop (`pickProv` em `platform/desktop/llm.ts`) recua para outro
+  fornecedor quando o escolhido não tem chave ou está desligado; o agente v2 (e o `/backlog`, `/project`…) usa SEMPRE
+  o escolhido. O cartão dizia «claude ao vivo» quando quem respondia era o Ollama, e o `/backlog` a seguir pedia a
+  chave do Claude: agora o cartão leva a nota `answered-by` (`ui/live-chat-messages.ts`) com quem respondeu e qual
+  precisa da chave. Testes: `tests/codev.live-chat-folder.test.ts`, `tests/codev.auto-project.test.ts` e o passo
+  `codevAuto` (o `/project` sem pasta não cria nada).
 
 ### Mapa de agentes (`domain/agent-map.ts`, `application/agent-map.ts`, `ui/agent-map-view.ts`)
 

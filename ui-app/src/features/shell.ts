@@ -4,15 +4,11 @@
    registo de renderers `RP` vem de app/store/registry.ts —, o cabeçalho `hd`), a barra lateral e o painel inferior
    (`toggleSide`, `togglePanel`, `setPanelTab`, `sideOpen`) e os separadores
    redimensionáveis (`mkRz`). Vivia repartida entre o app.ts e o boot.ts (@ts-nocheck);
-   aqui é tipada. O painel activo tem dono (`layoutStore.pane`, global `PANE`).
+   aqui é tipada. O painel activo tem dono (`layoutStore.pane`).
 
-   Avalia ANTES do app.ts e publica tudo no window: o app.ts e o v6 registam os seus
-   renderers em `RP` por nome (`RP.search = …`) logo ao carregar, e o resto do monólito
-   e os onclick inline chamam estas funções por nome. O que ainda é do monólito
-   (`ACTS`/`OVERFLOW`, `getVar`/`setVar`, `hydrate`, `closeMenus`, `scrollTerm`,
-   `openSettings`, `changes`) lê-se em runtime pela fachada `G`. */
+   Não publica nada no window (U7p20): lê-se por import ou pelo `services.shell`. */
 
-import { $, $$, hd, svg, toast, esc, hhmm } from "../core";
+import { $, $$, svg, toast, esc, hhmm } from "../core";
 import { agentStore } from "../app/store/agent";
 import { layoutStore } from "../app/store/layout";
 import { RP } from "../app/store/registry";
@@ -20,6 +16,13 @@ import { scrollTerm } from "./terminal";
 import { services } from "../app/services";
 import { openSettings } from "./codev";
 import { ACTS, OVERFLOW } from "../boot";
+import { BL } from "./board";
+/* U7p16a: o contador do Source Control vinha de `window.changes()`; o scm avalia antes do shell */
+import { changes } from "./scm";
+import { translator } from "../app/i18n";
+import { SHELL_MESSAGES, type ShellKey } from "./shell.messages";
+
+const shellText = translator(SHELL_MESSAGES);
 
 interface Act {
   ic: string;
@@ -36,13 +39,6 @@ interface OverflowItem {
   pane?: string;
   sep?: boolean;
 }
-interface LegacyGlobals {
-  scrollTerm: () => void;
-  changes: () => string[];
-  BL: { issues: { stage: string }[] };
-}
-const G = window as unknown as LegacyGlobals;
-
 /* ───── variáveis CSS do layout, ícones por data-ic e o canal Output (ADR-0004, U4j3 — eram do app.ts) ───── */
 const setVar = (k: string, v: string): void => document.body.style.setProperty(k, v);
 const getVar = (k: string): string => getComputedStyle(document.body).getPropertyValue(k).trim();
@@ -63,13 +59,13 @@ function badges(): void {
       b.style.display = v ? "grid" : "none";
     }
   };
-  set("scm", G.changes().length || "");
+  set("scm", changes().length || "");
   set("codev", agentStore.run && agentStore.run.active ? "●" : "");
   /* Tasks: issues à espera de validação. Era a decoração do v6.ts (ADR-0004, U4g5) — o badges
      não tem chamadas internas, por isso dobra-se aqui. (O contador do Debug contava os
      lançadores de crash dos ambientes simulados; saiu com eles, ADR-0006 R1c2.) */
   const b = $('.act[data-pane="tasks"] .badge') as HTMLElement | null;
-  if (b) { const n = G.BL.issues.filter((i) => i.stage === "func").length; b.textContent = String(n || ""); b.style.display = n ? "grid" : "none"; }
+  if (b) { const n = BL.issues.filter((i) => i.stage === "func").length + (services.project?.tasks?.()?.waiting.length ?? 0); b.textContent = String(n || ""); b.style.display = n ? "grid" : "none"; }
 }
 
 /** Abre o painel lateral `p`; com `tgl === true`, clicar no activo recolhe a barra. */
@@ -110,6 +106,8 @@ function togglePanel(): void {
 function setPanelTab(pt: string, nofocus?: boolean): void {
   if (getVar("--panel-h") === "0px") togglePanel();
   $$(".ptab").forEach((b) => b.classList.toggle("on", (b as HTMLElement).dataset.pt === pt));
+  /* painel estreito: o separador escolhido entra todo à vista (o jsdom não tem scrollIntoView) */
+  $(".ptab.on")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   $$(".pcontent").forEach((c) => c.classList.remove("show"));
   const el = $("#pc-" + pt);
   if (el) el.classList.add("show");
@@ -122,15 +120,22 @@ function setPanelTab(pt: string, nofocus?: boolean): void {
   }
 }
 
+/** O nome da vista na língua da interface; o atalho entre parênteses é o que quem a registou pôs. */
+function viewTitle(a: Act): string {
+  const k = `view_${a.pane ?? ""}` as ShellKey;
+  return k in SHELL_MESSAGES.en ? shellText(k) + (a.title.match(/ \([^)]*\)$/)?.[0] ?? "") : a.title;
+}
+
 function buildActivity(): void {
   const bar = $("#activity") as HTMLElement;
   bar.innerHTML = "";
   (ACTS as unknown as Act[]).forEach((a) => {
     const el = document.createElement("button");
     el.className = "act" + (a.spacer ? " spacer" : "") + (a.sep ? " sep" : "");
-    el.title = a.title;
+    el.title = viewTitle(a);
     el.dataset.pane = a.pane || "";
-    el.innerHTML = svg(a.ic) + `<span class="badge${a.acc ? " acc" : ""}" style="display:none"></span>`;
+    el.innerHTML = svg(a.ic) + `<span class="badge${a.acc ? " acc" : ""}"></span>`;
+    el.querySelector<HTMLElement>(".badge")!.style.display = "none";
     el.onclick = (e) => {
       e.stopPropagation();
       if (a.overflow) openOverflow(el);
@@ -178,13 +183,17 @@ function openOverflow(btn: HTMLElement): void {
   pop.style.top = y + "px";
 }
 
-/** Torna `el` um separador arrastável que ajusta a variável CSS `v` entre `min` e `max`. */
-function mkRz(el: HTMLElement, v: string, base: number, min: number, max: number, inv?: boolean | (() => boolean)): void {
+/** Torna `el` um separador arrastável que ajusta a variável CSS `v` entre `min` e `max`. `panel` é o painel que a
+ *  variável dimensiona: numa janela pequena o CSS desenha-o mais estreito do que o pedido (`--side-x`/`--agent-x` no
+ *  shell.css), e o arrasto parte da largura À VISTA — senão os primeiros píxeis do arrasto não mexiam nada. */
+function mkRz(el: HTMLElement, v: string, base: number, min: number, max: number, inv?: boolean | (() => boolean), panel?: string): void {
   el.onmousedown = (e) => {
     e.preventDefault();
     el.classList.add("drag");
+    const asked = parseInt(getComputedStyle(document.body).getPropertyValue(v)) || base;
+    const shown = panel ? document.querySelector<HTMLElement>(panel)?.getBoundingClientRect().width : undefined;
     const sx = e.clientX,
-      start = parseInt(getComputedStyle(document.body).getPropertyValue(v)) || base;
+      start = shown ? Math.min(asked, Math.round(shown)) : asked;
     const mv = (ev: MouseEvent): void => {
       let d = ev.clientX - sx;
       /* lido NO ACTO: com a barra lateral primária à direita (features/layout) o arrasto inverte-se */
@@ -201,9 +210,10 @@ function mkRz(el: HTMLElement, v: string, base: number, min: number, max: number
   };
 }
 
-/* publicação transitória no window (o monólito, o v6 e os onclick inline usam por nome) */
-Object.assign(window, { hd, log, goPane, toggleSide, togglePanel, setPanelTab });
-
+/* nada vai ao window: a navegação de painéis saiu na U7p17 e o `log` (o canal Output) na U7p20. Quem avalia depois do
+   shell importa; quem avalia antes (as features e as pontes até ao `board`) lê pelo `services.shell`, e o despachante
+   partilhado (`app/chrome-actions.ts`) também — é lá que os testes trocam a API. O `log` chega a todos pelo `core.ts`. */
 export { RP, setVar, getVar, hydrate, log, badges, sideOpen, setPane, goPane, toggleSide, togglePanel, setPanelTab, buildActivity, openOverflow, mkRz };
-/* o que o boot, os separadores e a ponte do Co-Dev lêem — avaliam antes (ADR-0004, U7h) */
-services.shell = { hydrate, setVar, badges, getVar };
+/* o que o boot, os separadores e a ponte do Co-Dev lêem — avaliam antes (ADR-0004, U7h); a navegação de painéis
+   junta-se-lhes na U7p17 (o `goPane`, o `toggleSide`, o `togglePanel` e o `setPanelTab`) */
+services.shell = { hydrate, setVar, badges, getVar, goPane, toggleSide, togglePanel, setPanelTab, log };

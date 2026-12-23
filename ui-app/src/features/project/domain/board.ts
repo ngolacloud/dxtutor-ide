@@ -1,6 +1,6 @@
 /* ═════════ feature `project` — methods and board selectors (PROJ-02/03) ═════════
-   The four methods share the five canonical states; each names them, limits them and
-   brings its own practices and views. The selectors turn a project into what the board
+   The four methods share the five canonical states; each brings its own time box and views
+   (their names are in `ui/labels.ts`, in the interface's language). The selectors turn a project into what the board
    draws: columns, swimlanes, quick filters, WIP status, the sprint summary. Pure. */
 
 import { STATES, type Cos, type Issue, type Method, type Project, type Sprint, type State } from "./types";
@@ -9,59 +9,37 @@ export interface MethodInfo {
   name: string;
   /** What a time box is called (`Sprint`, `Iteration`), or `null` for continuous flow. */
   box: string | null;
-  labels: Record<State, string>;
-  desc: string;
 }
 
 export const METHOD_INFO: Record<Method, MethodInfo> = {
   kanban: {
     name: "Kanban",
     box: null,
-    labels: { todo: "Ready", progress: "In Progress", review: "Review", accept: "Testing", done: "Done" },
-    desc: "Continuous flow. WIP limits per column, classes of service, lead and cycle time, cumulative flow.",
   },
   scrum: {
     name: "Scrum",
     box: "Sprint",
-    labels: { todo: "To Do", progress: "In Progress", review: "In Review", accept: "Testing", done: "Done" },
-    desc: "Time-boxed sprints with a goal. Planning, daily, review and retrospective; burndown and velocity.",
   },
   xp: {
     name: "XP",
     box: "Iteration",
-    labels: { todo: "Planned", progress: "Pairing (TDD)", review: "Review", accept: "Acceptance tests", done: "Done" },
-    desc: "Short iterations and the planning game. Pair programming, TDD, acceptance tests, small releases.",
   },
   scrumxp: {
     name: "Scrum + XP",
     box: "Sprint",
-    labels: { todo: "To Do", progress: "Pairing (TDD)", review: "In Review", accept: "Acceptance", done: "Done" },
-    desc: "Scrum for the process (sprints, roles, events), XP for engineering (pairing, TDD, CI, acceptance tests).",
   },
 };
 
-export type View = "board" | "backlog" | "planning" | "releases" | "reports" | "spec" | "retro" | "settings";
+export type View = "board" | "daily" | "team" | "backlog" | "planning" | "releases" | "reports" | "spec" | "retro" | "settings";
 
 /** The views a method uses, in nav order. */
 export function viewsFor(m: Method): View[] {
-  const v: View[] = ["board", "backlog"];
-  if (m !== "kanban") v.push("planning");
+  const v: View[] = m === "kanban" ? ["board", "backlog"] : ["board", "daily", "backlog", "planning"];
   v.push("releases", "reports", "spec");
-  if (m !== "kanban") v.push("retro");
+  if (m !== "kanban") v.push("team", "retro");
   v.push("settings");
   return v;
 }
-
-export const VIEW_LABEL: Record<View, string> = {
-  board: "Board",
-  backlog: "Backlog",
-  planning: "Planning",
-  releases: "Releases",
-  reports: "Reports",
-  spec: "Spec",
-  retro: "Retro",
-  settings: "Settings",
-};
 
 export const stepOf = (s: State): number => STATES.indexOf(s);
 export const nextState = (s: State): State | null => STATES[stepOf(s) + 1] ?? null;
@@ -84,7 +62,7 @@ export function boardIssues(p: Project, f: Filters): Issue[] {
   const q = f.q.trim().toLowerCase();
   return p.issues.filter((i) => {
     if (sprint && i.sprint !== sprint.id) return false;
-    if (q && !`${i.key} ${i.title} ${i.epic} ${i.assignee}`.toLowerCase().includes(q)) return false;
+    if (q && !`${i.key} ${i.title} ${i.epic} ${i.component} ${i.assignee}`.toLowerCase().includes(q)) return false;
     if (f.quick.includes("mine") && i.assignee !== f.me && i.pair !== f.me) return false;
     if (f.quick.includes("bugs") && i.kind !== "bug") return false;
     if (f.quick.includes("blocked") && !i.blocked) return false;
@@ -149,7 +127,8 @@ const DAY = 86_400_000;
 export const daysIn = (i: Issue, now: number): number => Math.max(0, Math.floor((now - i.since) / DAY));
 
 export interface SprintSummary {
-  title: string;
+  /** The running sprint's name; `null`: none is running (or the method has no time box). */
+  title: string | null;
   goal: string;
   daysLeft: number | null;
   points: number;
@@ -158,12 +137,11 @@ export interface SprintSummary {
 
 /** The header of the board: the running sprint, or the flow for Kanban / no sprint yet. */
 export function summary(p: Project, now: number): SprintSummary {
-  const box = METHOD_INFO[p.method].box;
   const s = p.method === "kanban" ? null : activeSprint(p);
   const items = s ? p.issues.filter((i) => i.sprint === s.id) : p.issues.filter((i) => i.state !== "done");
   const points = items.reduce((n, i) => n + (i.points ?? 0), 0);
   const donePoints = items.filter((i) => i.state === "done").reduce((n, i) => n + (i.points ?? 0), 0);
-  if (!s) return { title: box ? `No active ${box.toLowerCase()}` : "Continuous flow", goal: "", daysLeft: null, points, donePoints };
+  if (!s) return { title: null, goal: "", daysLeft: null, points, donePoints };
   return { title: s.name, goal: s.goal, daysLeft: Math.max(0, Math.ceil((s.end - now) / DAY)), points, donePoints };
 }
 
@@ -188,11 +166,18 @@ export function startWipRefusal(p: Project, i: Issue): { count: number; limit: n
 /** The items of the project's own DoR not ticked on the issue (Board B). */
 export const dorOpen = (i: Issue, p: Project): string[] => p.dor.filter((_, k) => !i.dorDone[k]);
 
-/** Definition of Done progress of an issue: criteria met and DoD items checked. */
-export function doneProgress(i: Issue, p: Project): { done: number; total: number } {
-  const crit = i.acceptance.filter((c) => c.done).length;
-  const dod = p.dod.filter((_, k) => i.dodDone[k]).length;
-  return { done: crit + dod, total: i.acceptance.length + p.dod.length };
+export interface Progress {
+  done: number;
+  total: number;
+}
+
+/** What an issue still owes before it is done: its criteria and the project's DoD items, counted APART — the card and
+ *  the panel show the same two counts (one sum of both read as a different number of criteria). */
+export function doneProgress(i: Issue, p: Project): { criteria: Progress; dod: Progress } {
+  return {
+    criteria: { done: i.acceptance.filter((c) => c.done).length, total: i.acceptance.length },
+    dod: { done: p.dod.filter((_, k) => i.dodDone[k]).length, total: p.dod.length },
+  };
 }
 
 /** A git branch name for an issue (`feature/dx-12-short-title`, `fix/…` for bugs). */

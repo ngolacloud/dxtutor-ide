@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs as tabsApi, workspaceApi, store, toastSpy } from "./harness";
 
 /* A1 — PairCode sharing (docs/v2/UI-AUDIT.md, items 1–2). The filter is on what is SENT:
    private files never reach the guest (snapshot, sync, view, tabs), .env and keys are always
@@ -9,6 +9,7 @@ import { bootApp } from "./harness";
 
 type Listener = (e: { payload: unknown }) => void;
 let w: Window & Record<string, any>;
+let PAIR: any; // a sessão da cadeia do bootApp (`services.pair`, U7p27)
 let L: Record<string, Listener>;
 let sent: Array<Record<string, any>>;
 
@@ -34,16 +35,17 @@ beforeEach(async () => {
     media: () => null,
   };
   await import("../src/pair.ts");
+  PAIR = (await import("../src/app/services")).services.pair!;
 });
 afterEach(() => vi.useRealTimers());
 
 describe("the host shares everything but its private files", () => {
   it("never sends .env or key files, and a tab made private leaves the guest", async () => {
-    const R = w.ROOT as string;
-    w.FS[R + ".env"] = { content: "API_KEY=s3cret", orig: null };
-    w.FS[R + "deploy/id_ed25519"] = { content: "KEY", orig: null };
-    w.FS[R + "notes/plan.md"] = { content: "# plan", orig: null };
-    w.PAIR.ui.start();
+    const R = store().workspaceStore.root as string;
+    store().workspaceStore.files[R + ".env"] = { content: "API_KEY=s3cret", orig: null };
+    store().workspaceStore.files[R + "deploy/id_ed25519"] = { content: "KEY", orig: null };
+    store().workspaceStore.files[R + "notes/plan.md"] = { content: "# plan", orig: null };
+    PAIR.ui.start();
     await flush();
     status("connected");
     await flush();
@@ -54,7 +56,7 @@ describe("the host shares everything but its private files", () => {
     expect(JSON.stringify(sent)).not.toContain("s3cret");
 
     // the host opens the note: it is a shared tab, marked, and the guest is told
-    w.openPath(R + "notes/plan.md");
+    tabsApi().openPath(R + "notes/plan.md");
     vi.advanceTimersByTime(250);
     await flush();
     expect(last("tabs")!.tabs).toContain(R + "notes/plan.md");
@@ -75,34 +77,33 @@ describe("the host shares everything but its private files", () => {
     expect(document.querySelector("#tabs .pair-legend")!.textContent).toMatch(/· 0 tabs$/);
 
     // edits to a private file are never synced
-    w.FS[R + "notes/plan.md"].content = "# secret plan";
-    w.refresh(true);
+    store().workspaceStore.files[R + "notes/plan.md"].content = "# secret plan";
+    workspaceApi().refresh(true);
     vi.advanceTimersByTime(200);
     await flush();
     expect(JSON.stringify(sent)).not.toContain("secret plan");
   });
 
   it("a guest driving cannot write private paths on the host", async () => {
-    const R = w.ROOT as string;
-    w.PAIR.ui.start();
+    const R = store().workspaceStore.root as string;
+    PAIR.ui.start();
     await flush();
     status("connected");
     await flush();
     msg({ t: "ctl", driver: "guest" }); // the host only accepts this back from a driving guest
-    w.PAIR.driver = "guest";
+    PAIR.driver = "guest";
     msg({ t: "files", set: { [R + ".env"]: "API_KEY=x" }, del: [] });
     await flush();
-    expect(w.FS[R + ".env"]).toBeUndefined();
+    expect(store().workspaceStore.files[R + ".env"]).toBeUndefined();
   });
 });
 
 describe("the guest mirrors only the shared tabs", () => {
   it("opens the host's shared tabs and closes a tab whose file stops being shared", async () => {
-    const R = w.ROOT as string;
-    w.PAIR.ui.join = w.PAIR.ui.join; // (the panel input is empty: join through the client directly)
-    await w.PAIR.ui.tab("join");
+    const R = store().workspaceStore.root as string;
+    await PAIR.ui.tab("join");
     (document.getElementById("pair-in") as HTMLTextAreaElement).value = "dxp_token";
-    await w.PAIR.ui.join();
+    await PAIR.ui.join();
     status("connected");
     await flush();
     msg({ t: "hello", name: "Walter" });
@@ -118,17 +119,50 @@ describe("the guest mirrors only the shared tabs", () => {
     expect(titles()).toEqual(["a.rs"]);
   });
 
+  it("every Source Control operation of the guest stops, and says whose machine the git is on", async () => {
+    const R = store().workspaceStore.root as string;
+    const { desktopPorts } = await import("../src/app/desktop");
+    const { gitMerge, commitGit, commit, checkout, gfStart, gfFinish } = await import("../src/features/scm");
+    const ran: string[] = [];
+    const op = (name: string) => (): never => { ran.push(name); return null as never; };
+    desktopPorts.scm = { commit: op("commit"), checkout: op("checkout"), gitMerge: op("gitMerge"), gfStart: op("gfStart"), gfFinish: op("gfFinish") };
+    try {
+      await PAIR.ui.tab("join");
+      (document.getElementById("pair-in") as HTMLTextAreaElement).value = "dxp_token";
+      await PAIR.ui.join();
+      status("connected");
+      await flush();
+      msg({ t: "hello", name: "Walter" });
+      msg({ t: "snap", name: "proj", branch: "main", files: { [R + "a.rs"]: "a" }, orig: {}, driver: "guest", view: null });
+      await flush();
+      const said = toastSpy();
+      // all of them left `window` (the merge lost the old guard that way, in U7p3)
+      const results = [commit("m"), commitGit("m"), checkout("main"), gitMerge("main"), gfStart("feature", "x"), gfFinish()];
+      expect(results.some(Boolean)).toBe(false);
+      expect(said).toHaveBeenCalledTimes(6);
+      expect(new Set(said.mock.calls.flat()).size).toBe(1);
+      expect(said.mock.calls[0][0]).toContain("Walter");
+      expect(ran).toEqual([]);
+      // the session ends: the port is asked again
+      status("ended");
+      await flush();
+      gitMerge("main");
+      expect(ran).toEqual(["gitMerge"]);
+    } finally { delete desktopPorts.scm; }
+  });
+
   it("drops a message that is not the protocol's, whole (ADR-0011 C3f)", async () => {
-    const R = w.ROOT as string;
-    await w.PAIR.ui.tab("join");
+    const R = store().workspaceStore.root as string;
+    await PAIR.ui.tab("join");
     (document.getElementById("pair-in") as HTMLTextAreaElement).value = "dxp_token";
-    await w.PAIR.ui.join();
+    await PAIR.ui.join();
     status("connected");
     await flush();
     msg({ t: "snap", name: "proj", branch: "main", files: { [R + "a.rs"]: "a" }, orig: {}, driver: "host" });
     await flush();
     const said: string[] = [];
-    w.log = (_src: string, m: string) => said.push(m);
+    const { services } = await import("../src/app/services"); // U7p20: o `log` saiu do window
+    services.shell!.log = (_src: string, m: string) => { said.push(m); };
     // one file whose content is not text: nothing of the sync applies (before, "b.rs" became an object in the editor)
     msg({ t: "files", set: { [R + "a.rs"]: "changed", [R + "b.rs"]: { evil: 1 } }, del: [] });
     // a terminal line that is not text, and a frame that is not an image
@@ -136,15 +170,15 @@ describe("the guest mirrors only the shared tabs", () => {
     msg({ t: "vf", d: "javascript:alert(1)" });
     L["pair-msg"]({ payload: "not json" });
     await flush();
-    expect(w.FS[R + "a.rs"].content).toBe("a");
-    expect(w.FS[R + "b.rs"]).toBeUndefined();
+    expect(store().workspaceStore.files[R + "a.rs"].content).toBe("a");
+    expect(store().workspaceStore.files[R + "b.rs"]).toBeUndefined();
     expect(said.filter((l) => /not a PairCode message/.test(l)).length).toBe(4);
   });
 });
 
 describe("the call lives in the side bar", () => {
   it("with no room in the side bar, the status item offers to show the call", async () => {
-    w.PAIR.ui.start();
+    PAIR.ui.start();
     await flush();
     status("connected");
     msg({ t: "hello", name: "Ana" });
@@ -154,5 +188,31 @@ describe("the call lives in the side bar", () => {
     expect(document.getElementById("pair-dock")!.style.display).toBe("none");
     expect(document.getElementById("st-pair")!.textContent).toContain("show call");
     expect(document.documentElement.style.getPropertyValue("--pair-dock-h")).toBe("0px");
+  });
+});
+
+describe("the shared terminal (ADR-0011 U7p23: through the terminal's port, not the window)", () => {
+  const enter = (v: string) => {
+    const c = document.getElementById("cmd") as HTMLInputElement;
+    c.value = v;
+    c.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  };
+  const ran = (v: string) => [...document.querySelectorAll("#term .line")].some((l) => l.textContent === v);
+
+  it("while the guest drives, the host's Enter runs nothing and the guest's command runs", async () => {
+    const { newInput } = await import("../src/features/terminal");
+    newInput();
+    PAIR.ui.start();
+    await flush();
+    status("connected");
+    await flush();
+    enter("echo from-host-driving");
+    expect(ran("from-host-driving")).toBe(true);
+    PAIR.driver = "guest";
+    enter("echo from-host-blocked");
+    expect(ran("from-host-blocked")).toBe(false);
+    msg({ t: "cmd", line: "echo from-guest" });
+    await flush();
+    expect(ran("from-guest")).toBe(true);
   });
 });

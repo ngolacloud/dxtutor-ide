@@ -7,7 +7,7 @@ import type { AgentRun } from "../src/features/agents/domain/agents";
 import { entryText, jumpEntries, type JumpWords } from "../src/features/jump/domain/jump";
 import { makeJump } from "../src/features/jump/application/jump-service";
 import type { PickItem } from "../src/features/jump/application/ports";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 const ROOT = "/w/shop";
 const codev = (o: Partial<CodevInput> & { id: number }): CodevInput => ({ session: `s${o.id}`, issue: null, project: ".", request: "", model: "opus-5.5", started: 1_000, ended: null, state: "done", selected: false, worktree: null, ...o });
@@ -144,12 +144,11 @@ test("the real chain: Ctrl+Shift+J opens the palette, the filter reads the descr
   // o arranque (que não corre no harness) liga o `input` e o clique da paleta a estas duas
   const { palDraw, palRun } = await import("../src/features/palette");
   expect(services.jump).toBeTruthy();
-  const G = window as unknown as { CMD: [string, string, () => unknown][]; show: (id: string | null) => void };
-  expect(G.CMD.find((c) => c[0] === "Go: Jump To…")?.[1]).toBe("Ctrl+Shift+J");
+  expect(store().CMD.find((c) => c[0] === "Go: Jump To…")?.[1]).toBe("Ctrl+Shift+J");
 
   const shownTabs: Array<string | null> = [];
-  const realShow = G.show;
-  G.show = (id) => void shownTabs.push(id);
+  const realShow = services.tabs!.show; // U7p21: era `window.show`
+  services.tabs!.show = (id) => void shownTabs.push(id);
   const shownCodev: number[] = [];
   services.codevWork = {
     slots: () => [codev({ id: 7, request: "Tighten the address validation", state: "waiting", started: Date.now() - 60_000 })],
@@ -199,7 +198,7 @@ test("the real chain: Ctrl+Shift+J opens the palette, the filter reads the descr
     palRun(0);
     expect(shownCodev).toEqual([7]);
   } finally {
-    G.show = realShow;
+    services.tabs!.show = realShow;
     editorStore.tabs = [];
     editorStore.currentTabId = null;
   }

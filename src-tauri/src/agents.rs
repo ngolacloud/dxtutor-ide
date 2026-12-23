@@ -22,8 +22,9 @@ pub struct AgentSpec {
     pub label: &'static str,
     /// the program looked up on the login shell's PATH
     pub program: &'static str,
-    /// how to install it, shown when it is missing (text only: dxtutor never runs it)
-    pub install: &'static str,
+    /// how its vendor says to install it: shown when it is missing, and run in a terminal of dxtutor only when the
+    /// person asks for it and approves this exact line (ADR-0010 C1)
+    pub install: Recipe,
     /// W4: how the agent speaks the Agent Client Protocol, when it does — then its writes come to the
     /// editor as hunks ([`crate::acp_host`]) instead of reaching the disk behind the Dev's back
     pub acp: Option<AcpSpec>,
@@ -31,6 +32,46 @@ pub struct AgentSpec {
     /// vendor's own flow, in a terminal of dxtutor (`[]`: the program itself asks on its first run, or
     /// with `/login`). dxtutor never reads, keeps or passes the account's tokens.
     pub login: Option<&'static [&'static str]>,
+    /// ADR-0010 C1: the arguments of `program` that only say whether the person is signed in, by the exit code
+    /// (0: yes, 1: no), as the vendor documents it. Only the code is read, never what it prints (it may name the
+    /// account). `None`: the vendor documents no such command.
+    pub signed_in: Option<&'static [&'static str]>,
+}
+
+/// The vendor's own command that installs a program, as its documentation gives it (`source`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Recipe {
+    pub command: &'static str,
+    /// the program it needs on the PATH (`npm`, `curl`, `brew`)
+    pub needs: &'static str,
+    /// the vendor's page with this command
+    pub source: &'static str,
+    /// the oldest Node.js major version the package accepts, when it says one
+    pub node: Option<u32>,
+}
+
+impl std::fmt::Display for Recipe {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.command)
+    }
+}
+
+const fn npm(command: &'static str, source: &'static str, node: Option<u32>) -> Recipe {
+    Recipe {
+        command,
+        needs: "npm",
+        source,
+        node,
+    }
+}
+
+const fn script(command: &'static str, source: &'static str) -> Recipe {
+    Recipe {
+        command,
+        needs: "curl",
+        source,
+        node: None,
+    }
 }
 
 /// The ACP entry point of an agent: a program (the agent itself with a flag, or its adapter) and its
@@ -39,73 +80,225 @@ pub struct AgentSpec {
 pub struct AcpSpec {
     pub program: &'static str,
     pub args: &'static [&'static str],
-    /// how to install the adapter when it is a separate program (text only)
-    pub install: &'static str,
+    /// how to install the adapter when it is a separate program
+    pub install: Recipe,
 }
 
-/// The agents dxtutor starts. A new one is a row here (and its name in the UI catalogue).
+// The install commands, as each vendor's page gave them on 2026-12-22 (ADR-0010 C1): never from memory, and never
+// from the UI. The entry points were checked against the vendors' pages and the protocol's registry
+// (https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json).
+const CLAUDE: Recipe = npm(
+    "npm install -g @anthropic-ai/claude-code@latest",
+    "https://code.claude.com/docs/en/setup",
+    Some(18),
+);
+const CLAUDE_ACP: Recipe = npm(
+    "npm install -g @agentclientprotocol/claude-agent-acp",
+    "https://github.com/agentclientprotocol/claude-agent-acp",
+    Some(22),
+);
+const CODEX: Recipe = npm(
+    "npm install -g @openai/codex",
+    "https://github.com/openai/codex",
+    Some(16),
+);
+const CODEX_ACP: Recipe = npm(
+    "npm install -g @agentclientprotocol/codex-acp",
+    "https://github.com/agentclientprotocol/codex-acp",
+    None,
+);
+const ANTIGRAVITY: Recipe = script(
+    "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+    "https://antigravity.google/docs/getting-started/?tab=cli",
+);
+const GEMINI: Recipe = npm(
+    "npm install -g @google/gemini-cli",
+    "https://github.com/google-gemini/gemini-cli",
+    Some(20),
+);
+const OPENCODE: Recipe = npm(
+    "npm i -g @opencode/cli@latest",
+    "https://github.com/anomalyco/opencode",
+    None,
+);
+const COPILOT: Recipe = npm(
+    "npm install -g @github/copilot",
+    "https://github.com/github/copilot-cli",
+    None,
+);
+const QWEN: Recipe = npm(
+    "npm install -g @qwen-code/qwen-code@latest",
+    "https://github.com/QwenLM/qwen-code",
+    Some(22),
+);
+const VIBE: Recipe = script(
+    "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
+    "https://github.com/mistralai/mistral-vibe",
+);
+const GOOSE: Recipe = Recipe {
+    command: "brew install block-goose-cli",
+    needs: "brew",
+    source: "https://goose-docs.ai/docs/getting-started/installation/",
+    node: None,
+};
+const AIDER: Recipe = Recipe {
+    command: "python3 -m pip install --user aider-install && aider-install",
+    needs: "python3",
+    source: "https://aider.chat/docs/install.html",
+    node: None,
+};
+
+/// The agents dxtutor starts. A new one is a row here.
+///
+/// Google's personal accounts (free, AI Pro, AI Ultra) left the Gemini CLI for the Antigravity CLI on 2026-06-18 (the
+/// Gemini CLI's own README): the Gemini CLI stays for Gemini Code Assist licences and API keys.
 pub const CATALOG: &[AgentSpec] = &[
     AgentSpec {
         id: "claude-code",
         label: "Claude Code",
         program: "claude",
-        install: "npm install -g @anthropic-ai/claude-code",
+        install: CLAUDE,
         acp: Some(AcpSpec {
             program: "claude-agent-acp",
             args: &[],
-            install: "npm install -g @agentclientprotocol/claude-agent-acp",
+            install: CLAUDE_ACP,
         }),
         login: Some(&[]),
+        signed_in: Some(&["auth", "status"]),
     },
     AgentSpec {
         id: "codex-cli",
         label: "Codex CLI",
         program: "codex",
-        install: "npm install -g @openai/codex",
+        install: CODEX,
         acp: Some(AcpSpec {
             program: "codex-acp",
             args: &[],
-            install: "npm install -g @agentclientprotocol/codex-acp",
+            install: CODEX_ACP,
         }),
         login: Some(&["login"]),
+        signed_in: Some(&["login", "status"]),
+    },
+    AgentSpec {
+        id: "antigravity-cli",
+        label: "Antigravity CLI",
+        program: "agy",
+        install: ANTIGRAVITY,
+        acp: Some(AcpSpec {
+            program: "agy",
+            args: &["acp"],
+            install: ANTIGRAVITY,
+        }),
+        login: Some(&["login"]),
+        signed_in: Some(&["login", "--status"]),
     },
     AgentSpec {
         id: "gemini-cli",
         label: "Gemini CLI",
         program: "gemini",
-        install: "npm install -g @google/gemini-cli",
+        install: GEMINI,
         acp: Some(AcpSpec {
             program: "gemini",
             args: &["--acp"],
-            install: "npm install -g @google/gemini-cli",
+            install: GEMINI,
         }),
         login: Some(&[]),
-    },
-    AgentSpec {
-        id: "aider",
-        label: "Aider",
-        program: "aider",
-        install: "python3 -m pip install --user aider-install && aider-install",
-        acp: None,
-        login: None,
+        signed_in: None,
     },
     AgentSpec {
         id: "opencode",
         label: "OpenCode",
         program: "opencode",
-        install: "npm install -g opencode-ai",
+        install: OPENCODE,
         acp: Some(AcpSpec {
             program: "opencode",
             args: &["acp"],
-            install: "npm install -g opencode-ai",
+            install: OPENCODE,
         }),
         login: Some(&["auth", "login"]),
+        signed_in: None,
+    },
+    AgentSpec {
+        id: "copilot-cli",
+        label: "GitHub Copilot CLI",
+        program: "copilot",
+        install: COPILOT,
+        acp: Some(AcpSpec {
+            program: "copilot",
+            args: &["--acp"],
+            install: COPILOT,
+        }),
+        login: Some(&["login"]),
+        signed_in: None,
+    },
+    AgentSpec {
+        id: "qwen-code",
+        label: "Qwen Code",
+        program: "qwen",
+        install: QWEN,
+        acp: Some(AcpSpec {
+            program: "qwen",
+            args: &["--acp"],
+            install: QWEN,
+        }),
+        login: Some(&[]),
+        signed_in: None,
+    },
+    AgentSpec {
+        id: "mistral-vibe",
+        label: "Mistral Vibe",
+        program: "vibe",
+        install: VIBE,
+        acp: Some(AcpSpec {
+            program: "vibe-acp",
+            args: &[],
+            install: VIBE,
+        }),
+        login: Some(&[]),
+        signed_in: None,
+    },
+    AgentSpec {
+        id: "goose",
+        label: "goose",
+        program: "goose",
+        install: GOOSE,
+        acp: Some(AcpSpec {
+            program: "goose",
+            args: &["acp"],
+            install: GOOSE,
+        }),
+        login: Some(&["configure"]),
+        signed_in: None,
+    },
+    AgentSpec {
+        id: "aider",
+        label: "Aider",
+        program: "aider",
+        install: AIDER,
+        acp: None,
+        login: None,
+        signed_in: None,
     },
 ];
 
+/// The catalogue, then the agents the person added (ADR-0010 C3: [`crate::agents_setup::own_specs`]).
+fn all() -> impl Iterator<Item = &'static AgentSpec> {
+    CATALOG.iter().chain(crate::agents_setup::own_specs())
+}
+
+/// No recipe: the person's own agents (ADR-0010 C3) are installed by the person.
+pub const NO_RECIPE: Recipe = Recipe {
+    command: "",
+    needs: "",
+    source: "",
+    node: None,
+};
+
+/// How the id of an agent the person added starts (no agent of the catalogue does).
+pub const OWN_PREFIX: &str = "own-";
+
 pub fn spec(id: &str) -> Result<&'static AgentSpec, String> {
-    CATALOG
-        .iter()
+    all()
         .find(|s| s.id == id)
         .ok_or_else(|| format!("unknown agent: {id:?}"))
 }
@@ -120,12 +313,50 @@ pub struct AgentCli {
     /// the absolute path on the login shell's PATH; `None`: not installed
     pub found: Option<String>,
     pub install: String,
+    /// ADR-0010 C1: the vendor's page with the install command, and whether it can run here
+    pub recipe: RecipeInfo,
     /// W4: the ACP entry point, when the agent has one
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acp: Option<AcpCli>,
     /// ADR-0010 A1: the arguments that open the vendor's sign-in (`None`: the agent has none here)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub login: Option<Vec<String>>,
+    /// ADR-0010 C1: what the person chose for it (`option → value`), for the settings screen
+    pub chosen: std::collections::BTreeMap<String, String>,
+    /// ADR-0010 C3: an agent the person added
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
+}
+
+/// What the person sees of a [`Recipe`] before asking for it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecipeInfo {
+    pub source: String,
+    pub needs: String,
+    /// the program it needs is here (and this system has the shell its command is written for)
+    pub available: bool,
+    /// where that program is: what the installation runs with
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runner: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<u32>,
+}
+
+impl RecipeInfo {
+    fn of(r: &Recipe, path: &str) -> Self {
+        let runner = (!r.needs.is_empty())
+            .then(|| find_on(path, r.needs))
+            .flatten()
+            .map(|p| p.display().to_string());
+        RecipeInfo {
+            source: r.source.into(),
+            needs: r.needs.into(),
+            available: (cfg!(unix) || !r.command.contains('|')) && runner.is_some(),
+            runner,
+            node: r.node,
+        }
+    }
 }
 
 /// An agent's ACP entry point and where it was found.
@@ -136,6 +367,42 @@ pub struct AcpCli {
     pub args: Vec<String>,
     pub found: Option<String>,
     pub install: String,
+    pub recipe: RecipeInfo,
+}
+
+/// The login shell's environment with `~/.local/bin` at the end of its PATH: where the vendors' install scripts put
+/// their program. The shell's environment is read once per run of the app, so a program installed meanwhile whose
+/// folder the script has just added to the person's PATH is found without starting dxtutor again.
+pub fn env() -> std::collections::HashMap<String, String> {
+    let mut env = crate::shellenv::get().clone();
+    let path = with_local_bin(
+        env.get("PATH").map(String::as_str).unwrap_or(""),
+        env.get("HOME").map(String::as_str),
+    );
+    env.insert("PATH".into(), path);
+    env
+}
+
+/// The PATH of [`env`].
+pub fn search_path() -> String {
+    env().remove("PATH").unwrap_or_default()
+}
+
+fn with_local_bin(path: &str, home: Option<&str>) -> String {
+    let Some(home) = home.filter(|h| Path::new(h).is_absolute()) else {
+        return path.into();
+    };
+    let bin = Path::new(home).join(".local").join("bin");
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(path)
+        .filter(|d| !d.as_os_str().is_empty())
+        .collect();
+    if !dirs.contains(&bin) {
+        dirs.push(bin);
+    }
+    std::env::join_paths(dirs)
+        .ok()
+        .and_then(|p| p.into_string().ok())
+        .unwrap_or_else(|| path.into())
 }
 
 /// `program` on `path` (a PATH value), as the shell would find it: the first executable file.
@@ -158,23 +425,26 @@ fn is_executable(p: &Path) -> bool {
     }
 }
 
-/// Every agent of the catalogue, found or not, against a PATH value.
+/// Every agent of the catalogue and of the person, found or not, against a PATH value.
 pub fn detect(path: &str) -> Vec<AgentCli> {
-    CATALOG
-        .iter()
+    all()
         .map(|s| AgentCli {
             id: s.id.into(),
             label: s.label.into(),
             program: s.program.into(),
             found: find_on(path, s.program).map(|p| p.display().to_string()),
-            install: s.install.into(),
+            install: s.install.command.into(),
+            recipe: RecipeInfo::of(&s.install, path),
             acp: s.acp.map(|a| AcpCli {
                 program: a.program.into(),
                 args: a.args.iter().map(|x| x.to_string()).collect(),
                 found: find_on(path, a.program).map(|p| p.display().to_string()),
-                install: a.install.into(),
+                install: a.install.command.into(),
+                recipe: RecipeInfo::of(&a.install, path),
             }),
             login: s.login.map(|l| l.iter().map(|x| x.to_string()).collect()),
+            chosen: Default::default(),
+            own: s.id.starts_with(OWN_PREFIX),
         })
         .collect()
 }
@@ -243,10 +513,11 @@ pub fn worktree_plan(
 
 /// A worktree key of ours: `<agent id>-<n>`.
 pub fn check_agent_key(key: &str) -> Result<(), String> {
-    let ok = CATALOG.iter().any(|s| {
-        key.strip_prefix(s.id)
-            .and_then(|r| r.strip_prefix('-'))
-            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    let ok = key.rsplit_once('-').is_some_and(|(id, n)| {
+        !n.is_empty()
+            && n.chars().all(|c| c.is_ascii_digit())
+            // the worktree of an agent the person has since removed can still be cleaned
+            && (CATALOG.iter().any(|s| s.id == id) || crate::agents_setup::is_own_id(id))
     });
     if ok {
         Ok(())
@@ -263,6 +534,7 @@ mod tests {
     fn the_catalogue_never_reuses_a_provider_id() {
         for s in CATALOG {
             assert!(!["claude", "codex", "gemini", "ollama", "gateway"].contains(&s.id));
+            assert!(!s.id.starts_with(OWN_PREFIX));
             assert!(tutor_eval::gitwork::codev::check_key(&format!("{}-1", s.id)).is_ok());
         }
         assert!(spec("claude-code").is_ok());
@@ -298,10 +570,40 @@ mod tests {
             .contains("not installed"));
         assert!(login_command("aider", &path).is_err());
         assert!(login_command("sh -c x", &path).is_err());
-        // every agent that speaks ACP can be signed in to
+        // every agent that speaks ACP can be signed in to, and only the documented ones say whether you are
         for s in CATALOG {
             assert_eq!(s.acp.is_some(), s.login.is_some(), "{}", s.id);
         }
+    }
+
+    #[test]
+    fn an_install_command_is_one_documented_line_and_says_what_it_needs() {
+        for s in CATALOG {
+            for r in std::iter::once(s.install).chain(s.acp.map(|a| a.install)) {
+                assert!(r.source.starts_with("https://"), "{}", s.id);
+                assert!(
+                    !r.command.contains('\n') && !r.command.contains("sudo"),
+                    "{r}"
+                );
+                assert!(r.command.starts_with(r.needs), "{r}");
+                // a script comes over https, from the vendor
+                assert!(!r.command.contains("http://"), "{r}");
+            }
+        }
+        // nothing to install with: said, not hidden
+        let none = detect("/nonexistent");
+        assert!(none.iter().all(|a| !a.recipe.available));
+    }
+
+    #[test]
+    fn the_search_path_ends_in_the_folder_of_the_install_scripts() {
+        assert_eq!(with_local_bin("/a:/b", Some("/h")), "/a:/b:/h/.local/bin");
+        assert_eq!(
+            with_local_bin("/h/.local/bin:/b", Some("/h")),
+            "/h/.local/bin:/b"
+        );
+        assert_eq!(with_local_bin("/a", None), "/a");
+        assert_eq!(with_local_bin("/a", Some("relative")), "/a");
     }
 
     #[test]
@@ -338,6 +640,9 @@ mod tests {
         assert!(check_agent_key("claude-code-12").is_ok());
         assert!(check_agent_key("claude-code-").is_err());
         assert!(check_agent_key("DX-1").is_err());
+        assert!(check_agent_key("own-my-agent-3").is_ok());
+        assert!(check_agent_key("own--3").is_err());
+        assert!(check_agent_key("own-../x-3").is_err());
     }
 
     #[test]

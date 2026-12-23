@@ -9,6 +9,8 @@
    corre o arranque. Avalia depois do startup (a app já arrancou) e antes do pair.ts. */
 
 export {};
+import { services } from "./app/services";
+import { show, tabOf } from "./features/tabs";
 import "./platform/desktop/types";
 import { createDesktopContext } from "./platform/desktop/context";
 import { installTerminal } from "./platform/desktop/terminal";
@@ -21,6 +23,9 @@ import { installExt } from "./platform/desktop/ext";
 import { installRemote } from "./platform/desktop/remote";
 import { installZoom } from "./platform/desktop/zoom";
 import { mountBuildBadge } from "./app/build-info";
+import { updateAgentUI } from "./features/codev";
+import { LS } from "./app/store/storage";
+import { editorStore } from "./app/store/editor";
 
 (() => {
 if (!window.__TAURI__ || !window.__TAURI__.core) return;
@@ -54,9 +59,18 @@ void (async () => {
   } catch { /* sem git */ }
   await ctx.loadKeys();
   try { updateAgentUI(); } catch { /* painel ainda não montado */ }
-  const start = R.info.openAtStart || LS.get("dx-last-folder", "");
-  if (start) await ctx.openFolder(start);
-  try { if (tabOf("welcome") && cur === "welcome") show("welcome"); } catch { /* sem tab welcome */ }
+  const last = LS.get("dx-last-folder", "") as string;
+  const start = R.info.openAtStart || last;
+  if (start && !(await ctx.openFolder(start)) && start === last && !R.info.openAtStart) {
+    /* the folder of the last session is gone (moved, deleted, a temporary folder): a toast is easy to miss and the
+       app would go on with no folder open, so the Welcome page says it and offers a way on; it is not retried */
+    R.reopenFailed = { path: start, error: R.openError || "" };
+    LS.set("dx-last-folder", "");
+    document.dispatchEvent(new CustomEvent("dx:reopen-failed", { detail: R.reopenFailed }));
+  }
+  /* o Explorer desenhou-se antes de haver desktop: sem pasta, volta a desenhar-se para ter o «Open Folder…» */
+  if (!R.root) services.explorer?.buildExplorer();
+  try { if (tabOf("welcome") && editorStore.currentTabId === "welcome") show("welcome"); } catch { /* sem tab welcome */ }
   /* P2: o auto-teste (85 KB) só se carrega quando é pedido (DXTUTOR_SELFTEST): um chunk à parte, fora do arranque */
   if (R.info.selftest && !R.info.pairtest) void import("./platform/desktop/selftest").then(m => m.selftest(ctx));
   R.ready = true;

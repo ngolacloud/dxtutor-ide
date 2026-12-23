@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden } from "./harness";
+import { bootApp, golden, tabs, store, toastSpy } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature `ext` / Open VSX) para
  * `ui-app/src/features/ext.ts`, via o harness que carrega a cadeia real de
@@ -94,7 +94,7 @@ describe("o pane real (ADR-0006, R6b)", () => {
   });
 
   it("no browser, Install diz que precisa da app desktop e não instala nada", async () => {
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     X.renderExtPane();
     click(document.querySelector('#pane-ext [data-action="ext-install"]')!);
     await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/needs the desktop app/)));
@@ -109,13 +109,13 @@ describe("o pane real (ADR-0006, R6b)", () => {
     expect(calls).toEqual(["vsix_fetch_open_vsx:rust-lang.rust-analyzer"]);
     expect(X.EXS.inst["rust-lang.rust-analyzer"]).toEqual({ on: 1 });
     expect(X.EXS.vsix[0]).toMatchObject({ id: "rust-lang.rust-analyzer", ver: "0.4.1", vsix: 1 });
-    expect(w.CMD.some((c: any) => c[0] === "rust-analyzer: Restart server" && c[3] === "ext")).toBe(true);
+    expect(store().CMD.some((c: any) => c[0] === "rust-analyzer: Restart server" && c[3] === "ext")).toBe(true);
   });
 
   it("no desktop, a pesquisa vai ao Open VSX (com debounce) e mostra os resultados com os números reais", async () => {
     const calls: string[] = [];
     w.__TAURI__ = { core: { invoke: async (cmd: string, a: any) => { calls.push(cmd + ":" + a.query); return [{ id: "golang.go", name: "Go", publisher: "golang", description: "Rich Go language support", version: "0.1.0", downloads: 1234567, verified: true }]; } } };
-    w.PANE = "ext";
+    store().layoutStore.pane = "ext";
     X.renderExtPane();
     const qi = document.getElementById("ex-q") as HTMLInputElement;
     qi.value = "go"; qi.oninput!(new Event("input"));
@@ -147,18 +147,18 @@ describe("o pane real (ADR-0006, R6b)", () => {
      sempre). Aqui a única linha indentada usa um tab — o estilo do ficheiro —, por isso fica; num ficheiro de espaços,
      o tab passa a espaços. O resto (espaços finais, a última linha) é como antes. */
   it("formatDoc (Format Document do dxtutor) apara espaços finais, re-indenta no estilo do ficheiro e a última linha", () => {
-    w.FS["scratch.ts"] = { content: "const a=1   \n\tb\n\n\n" };
-    w.openTab({ id: "f:scratch.ts", path: "scratch.ts", kind: "file", title: "scratch.ts" }, false);
-    (window as any).cur = "f:scratch.ts";
+    store().workspaceStore.files["scratch.ts"] = { content: "const a=1   \n\tb\n\n\n" };
+    tabs().openTab({ id: "f:scratch.ts", path: "scratch.ts", kind: "file", title: "scratch.ts" }, false);
+    store().editorStore.currentTabId = "f:scratch.ts";
     X.formatDoc();
-    expect(w.FS["scratch.ts"].content).toBe("const a=1\n\tb\n");
-    w.FS["scratch.ts"].content = "if (x) {\n    a();\n    c();\n\tb();\n}";
+    expect(store().workspaceStore.files["scratch.ts"].content).toBe("const a=1\n\tb\n");
+    store().workspaceStore.files["scratch.ts"].content = "if (x) {\n    a();\n    c();\n\tb();\n}";
     X.formatDoc();
-    expect(w.FS["scratch.ts"].content).toBe("if (x) {\n    a();\n    c();\n    b();\n}\n");
+    expect(store().workspaceStore.files["scratch.ts"].content).toBe("if (x) {\n    a();\n    c();\n    b();\n}\n");
   });
 
   it("formatDoc sem ficheiro aberto não altera nada nem rebenta (guarda)", () => {
-    (window as any).cur = null;
+    store().editorStore.currentTabId = null;
     expect(() => X.formatDoc()).not.toThrow();
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs as tabsApi, store } from "./harness";
 import { blocked, chosenBase, defaultTitle, fileRow, type PrDraft, type PrOpened, type PrPlan } from "../src/features/scm/domain/pr-new";
 import { makePrNew, type PrNewPort } from "../src/features/scm/application/pr-new";
 import { renderPrNew } from "../src/features/scm/ui/pr-new-view";
@@ -213,10 +213,10 @@ afterEach(() => { delete w.__TAURI__; delete w.DXR; delete w.REPO; });
 
 describe("wiring", () => {
   it("the palette opens the tab, which plans the branch; choosing a base plans again", async () => {
-    expect(w.CMD.some((c: unknown[]) => c[0] === "Git: Create Pull Request…")).toBe(true);
+    expect(store().CMD.some((c: unknown[]) => c[0] === "Git: Create Pull Request…")).toBe(true);
     const host = document.createElement("div");
     document.body.appendChild(host);
-    w.openTab = (tab: { kind: string }) => { w.VIEW[tab.kind]({}, host); };
+    tabsApi().openTab = (tab: { kind: string }) => { store().VIEW[tab.kind]({}, host); };
     const { prNew } = await import("../src/features/scm/extras");
     await prNew.open();
     await vi.waitFor(() => expect(host.textContent).toContain("feat: c on top of b"));

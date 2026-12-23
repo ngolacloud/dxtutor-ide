@@ -50,7 +50,8 @@ fn tool(name: &str) -> bool {
 }
 
 /// Parses `objdump -d -l -C --no-show-raw-insn` output: instructions after a `…/main.rs:N` marker
-/// belong to line N, until another file/line marker.
+/// belong to line N, until another file/line marker. Both formats: GNU binutils, and LLVM's (the macOS one), which
+/// writes the markers as comments (`; …/main.rs:N`) and pads the address with spaces before the tab.
 pub fn parse_objdump_lines(text: &str, source_name: &str) -> Vec<LineCode> {
     let mut by: std::collections::BTreeMap<u32, LineCode> = std::collections::BTreeMap::new();
     let mut func = String::new();
@@ -68,8 +69,16 @@ pub fn parse_objdump_lines(text: &str, source_name: &str) -> Vec<LineCode> {
                 continue;
             }
         }
+        // instruction: `  401136:\tpush   %rbp`, or LLVM's `1000009e8:     \tsub\tsp, sp, #0x60`
+        let ins = l.split_once(':').filter(|(a, rest)| {
+            let a = a.trim_start();
+            !a.is_empty()
+                && a.bytes().all(|b| b.is_ascii_hexdigit())
+                && rest.trim_start_matches(' ').starts_with('\t')
+        });
         // line marker: `/tmp/x/main.rs:12` (optionally ` (discriminator 1)`)
-        if !l.starts_with(' ') && !l.starts_with('\t') && l.contains(':') {
+        let l = l.strip_prefix("; ").unwrap_or(l);
+        if ins.is_none() && !l.starts_with(' ') && !l.starts_with('\t') && l.contains(':') {
             let marker = l.split(" (").next().unwrap_or(l);
             if let Some((file, n)) = marker.rsplit_once(':') {
                 if let Ok(n) = n.trim().parse::<u32>() {
@@ -86,8 +95,7 @@ pub fn parse_objdump_lines(text: &str, source_name: &str) -> Vec<LineCode> {
                 continue;
             }
         }
-        // instruction: `  401136:\tpush   %rbp`
-        if let (Some(n), Some((_, ins))) = (cur, l.split_once(":\t")) {
+        if let (Some(n), Some((_, ins))) = (cur, ins) {
             let ins = ins.split_whitespace().collect::<Vec<_>>().join(" ");
             if ins.is_empty() {
                 continue;
@@ -348,7 +356,16 @@ pub struct Growth {
 /// Wall-clock cap for one run of the growth series.
 const RUN_CAP: Duration = Duration::from_secs(10);
 
-fn run_once(bin: &Path, n: u64) -> Result<f64, String> {
+/// Cap for the first run of the program just built, which is never timed. macOS checks a new executable the first
+/// time it starts: 0.6–11 s on a loaded machine (15 builds measured, 2026-12-22), then 2–20 ms for every other run.
+/// Elsewhere there is no such check.
+const FIRST_RUN_CAP: Duration = if cfg!(target_os = "macos") {
+    Duration::from_secs(60)
+} else {
+    RUN_CAP
+};
+
+fn run_once(bin: &Path, n: u64, cap: Duration) -> Result<f64, String> {
     let t0 = Instant::now();
     let mut child = Command::new(bin)
         .arg(n.to_string())
@@ -372,9 +389,10 @@ fn run_once(bin: &Path, n: u64) -> Result<f64, String> {
             }
             return Ok(ms);
         }
-        if t0.elapsed() > RUN_CAP {
+        if t0.elapsed() > cap {
             let _ = child.kill();
-            return Err(format!("n = {n} took more than {} s", RUN_CAP.as_secs()));
+            let _ = child.wait();
+            return Err(format!("n = {n} took more than {} s", cap.as_secs()));
         }
         std::thread::sleep(Duration::from_millis(2));
     }
@@ -442,8 +460,14 @@ pub fn measure_growth(code: &str, sizes: &[u64]) -> Growth {
     // starting a process costs a few ms whatever n is: measured once and taken off each run, or the
     // small sizes would look flat and a quadratic loop would fit n log n
     let mut baseline = f64::INFINITY;
+    if let Err(e) = run_once(&bin, 1, FIRST_RUN_CAP) {
+        return Growth {
+            notes: e,
+            ..Default::default()
+        };
+    }
     for _ in 0..3 {
-        match run_once(&bin, 1) {
+        match run_once(&bin, 1, RUN_CAP) {
             Ok(ms) => baseline = baseline.min(ms),
             Err(e) => {
                 return Growth {
@@ -457,7 +481,7 @@ pub fn measure_growth(code: &str, sizes: &[u64]) -> Growth {
     for &n in &sizes {
         let mut best = f64::INFINITY;
         for _ in 0..3 {
-            match run_once(&bin, n) {
+            match run_once(&bin, n, RUN_CAP) {
                 Ok(ms) => best = best.min(ms),
                 Err(e) => {
                     let notes = if samples.is_empty() {
@@ -554,6 +578,26 @@ mod tests {
     }
 
     #[test]
+    fn parses_the_line_blocks_of_llvm_objdump() {
+        // Apple's objdump (LLVM 21, arm64)
+        let dump = "00000001000009e8 <main::sum>:\n; main::sum():\n; /private/tmp/a/main.rs:1\n1000009e8:     \tsub\tsp, sp, #0x60\n1000009fc:     \tmov\tx0, #0x0                ; =0\n; /private/tmp/a/main.rs:3\n100000a04:     \tbl\t0x100000b28 <<core::ops::range::Range<u64>>::next>\n; /Users/x/library/core/src/num/uint_macros.rs:2682\n100000a4c:     \tadd\tx8, x8, x9\n; /private/tmp/a/main.rs:3\n100000a50:     \tstr\tx8, [sp, #0x8]\n";
+        let l = parse_objdump_lines(dump, "/main.rs");
+        assert_eq!(l.iter().map(|x| x.line).collect::<Vec<_>>(), [1, 3]);
+        assert_eq!(l[0].funcs, ["main::sum"]);
+        assert_eq!(
+            l[0].instructions,
+            ["sub sp, sp, #0x60", "mov x0, #0x0 ; =0"]
+        );
+        assert_eq!(
+            l[1].instructions,
+            [
+                "bl 0x100000b28 <<core::ops::range::Range<u64>>::next>",
+                "str x8, [sp, #0x8]"
+            ]
+        );
+    }
+
+    #[test]
     fn real_line_asm_debug_and_release() {
         if !tool("rustc") || !tool("objdump") {
             eprintln!("skipped: no rustc/objdump");
@@ -640,6 +684,18 @@ mod tests {
         );
         assert!(!few.ok);
         assert!(few.notes.contains("Give larger sizes"), "{}", few.notes);
+    }
+
+    /// The first run has its own cap; the timed ones keep theirs, and a program that does not end is still stopped.
+    #[cfg(unix)]
+    #[test]
+    fn a_run_over_its_cap_is_stopped_and_says_the_cap() {
+        let slow = Path::new("/bin/sleep");
+        let t = Instant::now();
+        let e = run_once(slow, 20, Duration::from_secs(1)).unwrap_err();
+        assert_eq!(e, "n = 20 took more than 1 s");
+        assert!(t.elapsed() < Duration::from_secs(10));
+        assert!(run_once(slow, 1, FIRST_RUN_CAP).unwrap() >= 1000.0);
     }
 
     #[test]

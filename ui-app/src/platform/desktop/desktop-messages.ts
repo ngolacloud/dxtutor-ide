@@ -14,6 +14,9 @@ export const DESKTOP_MESSAGES = {
     sshOk: "connection and authentication without prompts",
     obsNoSample: "no sample", obsBadStats: "unexpected response from stats", obsNoCpuMem: "stats returned neither CPU nor memory", obsNoPods: "no pod with metrics",
     lastEnd: "last exit",
+    dcAttached: "Project attached to the dev container",
+    dcFailed: "The dev container did not start",
+    clusterFirst: "Point KUBECONFIG and connect the cluster first",
   },
   ptAO: {
     noRuntime: "Sem runtime de contentores ligado. Liga o socket do Docker ou do Podman em Infra.", noContainers: "Nenhum contentor.", noImages: "Nenhuma imagem.",
@@ -26,5 +29,8 @@ export const DESKTOP_MESSAGES = {
     sshOk: "ligação e autenticação sem perguntas",
     obsNoSample: "sem amostra", obsBadStats: "resposta inesperada do stats", obsNoCpuMem: "o stats não trouxe CPU nem memória", obsNoPods: "nenhum pod com métricas",
     lastEnd: "último fim",
+    dcAttached: "Projecto ligado ao dev container",
+    dcFailed: "O dev container não arrancou",
+    clusterFirst: "Aponta o KUBECONFIG e liga o cluster primeiro",
   },
 } satisfies Messages<string>;

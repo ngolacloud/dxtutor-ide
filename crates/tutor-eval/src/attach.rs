@@ -141,43 +141,22 @@ pub fn targets(t: &Target) -> Targets {
     match t.kind.as_str() {
         "local" => {
             // the user's own processes on this machine
+            use crate::procinfo;
             let me = std::process::id();
-            let uid = std::fs::read_to_string("/proc/self/status")
-                .ok()
-                .and_then(|s| {
-                    s.lines().find_map(|l| {
-                        l.strip_prefix("Uid:")
-                            .map(|r| r.split_whitespace().next().unwrap_or("").to_string())
-                    })
-                });
-            let mut procs = vec![];
-            for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-                let Ok(pid) = e.file_name().to_string_lossy().parse::<u32>() else {
-                    continue;
-                };
-                let st = std::fs::read_to_string(e.path().join("status")).unwrap_or_default();
-                let owner = st.lines().find_map(|l| {
-                    l.strip_prefix("Uid:")
-                        .map(|r| r.split_whitespace().next().unwrap_or("").to_string())
-                });
-                if owner != uid || pid == me {
-                    continue;
-                }
-                let cmd = std::fs::read(e.path().join("cmdline"))
-                    .map(|b| {
-                        String::from_utf8_lossy(&b)
-                            .replace('\0', " ")
-                            .trim()
-                            .to_string()
-                    })
-                    .unwrap_or_default();
-                if !cmd.is_empty() {
-                    procs.push(Proc {
+            let uid = procinfo::info(me).map(|i| i.uid);
+            let mut procs: Vec<Proc> = procinfo::pids()
+                .into_iter()
+                .filter(|pid| *pid != me)
+                .filter(|pid| procinfo::info(*pid).is_some_and(|i| Some(i.uid) == uid && !i.zombie))
+                .filter_map(|pid| {
+                    let command = procinfo::command(pid)?;
+                    // `[name]`: it has no command line of its own
+                    (!command.starts_with('[')).then(|| Proc {
                         pid,
-                        command: cmd.chars().take(200).collect(),
-                    });
-                }
-            }
+                        command: command.chars().take(200).collect(),
+                    })
+                })
+                .collect();
             procs.sort_by_key(|p| p.pid);
             let adapter = crate::dapc::find_adapter().map(|p| p.display().to_string());
             let scope =
@@ -349,7 +328,33 @@ mod tests {
         );
     }
 
-    /// A real attach with lldb-dap to a running process that allows it (ptrace_scope 1): breakpoint
+    /// This machine's list: the person's own processes, never this one.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn the_local_list_has_the_persons_processes() {
+        let mut c = Command::new("sleep").arg("31").spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let t = targets(&Target {
+            kind: "local".into(),
+            name: String::new(),
+            context: String::new(),
+            namespace: String::new(),
+            kubeconfig: String::new(),
+        });
+        let _ = c.kill();
+        let _ = c.wait();
+        assert!(t.ok);
+        assert!(
+            t.processes
+                .iter()
+                .any(|p| p.pid == c.id() && p.command == "sleep 31"),
+            "{:?}",
+            t.processes
+        );
+        assert!(t.processes.iter().all(|p| p.pid != std::process::id()));
+    }
+
+    /// A real attach with lldb-dap to a running process that allows it (Linux's ptrace_scope 1): breakpoint
     /// in its loop, stop there, read a local, then detach — the process keeps running.
     #[test]
     fn real_local_attach() {
@@ -361,7 +366,16 @@ mod tests {
         }
         let d = tempfile::tempdir().unwrap();
         let src = d.path().join("w.c");
-        std::fs::write(&src, "#include <sys/prctl.h>\n#include <unistd.h>\n#include <stdio.h>\nvolatile int ticks = 0;\nvoid tick(int n) {\n  ticks += n;\n}\nint main(void) {\n  prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);\n  for (;;) { tick(1); usleep(20000); }\n  return 0;\n}\n").unwrap();
+        // only Linux has prctl; one line for one line, so the breakpoint's line is the same everywhere
+        let (header, allow) = if cfg!(target_os = "linux") {
+            (
+                "#include <sys/prctl.h>",
+                "prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);",
+            )
+        } else {
+            ("", "")
+        };
+        std::fs::write(&src, format!("{header}\n#include <unistd.h>\n#include <stdio.h>\nvolatile int ticks = 0;\nvoid tick(int n) {{\n  ticks += n;\n}}\nint main(void) {{\n  {allow}\n  for (;;) {{ tick(1); usleep(20000); }}\n  return 0;\n}}\n")).unwrap();
         let bin = d.path().join("w");
         assert!(Command::new("cc")
             .args(["-g", "-O0", "-o"])

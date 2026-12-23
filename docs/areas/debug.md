@@ -71,6 +71,83 @@ juntou-se o `pane-stopped-gdb`, que faltava — o pane parado não tinha rede. O
 prova o que o golden não prova: as acções nos elementos certos, os botões desligados fora de uma paragem,
 nenhum `style=` de volta, e nenhum texto à mão (o `t` dos testes devolve a chave).
 
+### O F5 no macOS e o assistente como no protótipo (2026-12-22)
+
+Pedido do dono: «o modo Debug não está a funcionar, o RUN não está a funcionar, o estilo do modo debug não está igual ao
+protótipo».
+
+- **O `lldb-dap` do macOS não se encontrava.** Vem com as Command Line Tools (`xcrun -f lldb-dap` →
+  `/Library/Developer/CommandLineTools/usr/bin/lldb-dap`) e com cada Xcode, mas o `/usr/bin` só tem o atalho do `lldb`, não
+  o do `lldb-dap`, e o Mac não tem gdb: o `debug_capabilities` dizia `available: false`, o pane só mandava correr o
+  `xcode-select --install` (já instalado) e o F5 num projecto Cargo ficava parado no depurador. `dbgtools::apple_dirs`
+  acrescenta (só no macOS) as Command Line Tools e os `/Applications/Xcode*.app` aos sítios onde se procura. Medido nesta
+  máquina: os passos `debug` e `debugR23` do auto-teste passaram de «sem adaptador» a PASS (sessão DAP real, breakpoint,
+  variáveis, passo, fim; o teste LRU que falha, run to cursor). Teste: `cargo test -p tutor-eval dbgtools`.
+- **O F5 sem depurador nenhum corre o projecto.** `dbgHasTarget` responde «não» quando o host disse que não há nem
+  `lldb-dap` nem gdb: o F5 deixa de ficar num beco e faz o RUN (a decisão do dono de 2026-12-01: F5 = depurar quando há o
+  que depurar, senão RUN).
+- **O auto-teste no macOS:** o `mktemp -d` dá `/var/folders/…`, mas a raiz aberta chega canónica (`/private/var/…`), e o
+  passo `run` falhava com «the temporary folder did not open» sem nada estar partido. As pastas temporárias dos passos
+  passam por `pwd -P`.
+- **O «Debug assistant» (#pc-dbg) na disposição do protótipo.** Era um cartão `.dbg-empty` com onde parou. Passa a ter,
+  como o protótipo, o diário da sessão à esquerda (`.dbg-feed`: a faixa «Agora em…» e uma entrada por acontecimento —
+  começou, a correr, parou, excepção/panic, fim — com a etiqueta colorida pelo tipo e a hora) e, à direita, a sessão, as
+  variáveis do ponto e os próximos passos (`.dbg-p`: Continuar, Step over, Step into, Perguntar ao Co-Dev, Parar, com as
+  teclas). O diário nasce das mudanças da sessão REAL (`domain/feed.ts::feedStep`), nunca de hipóteses inventadas; acabada
+  a sessão, fica à vista com «começar outra». Markup em `ui/assist-view.ts`, textos `DAP_MESSAGES` (en + ptAO).
+  Goldens regenerados DE PROPÓSITO: `feed-no-session` (o texto já não diz só «gdb» e ganhou o botão de começar) e
+  `pane-no-session`/`pane-breakpoints` (a introdução diz «lldb-dap ou gdb»). Testes: `tests/debug.feed.test.ts`; o passo
+  `debug` do auto-teste prova o diário numa sessão DAP real (começou, parou, os passos ligados e o fim).
+- **Um projecto que não compila (relato do dono: «o debug ainda não funciona no meu projecto»).** O F5 compila antes de
+  depurar; quando a compilação falhava, o erro ia só para o pane lateral «Run and Debug» e o assistente de baixo ficava
+  igual — o F5 parecia não fazer nada. Agora o assistente mostra «A compilação falhou», cada erro como uma entrada que abre
+  a linha no editor (`domain/build-errors.ts::parseBuildErrors`: o formato longo e o curto do rustc, o do gcc/clang/go; os
+  avisos e as notas das bibliotecas ficam de fora), a saída do compilador e os próximos passos (pedir ao Co-Dev para
+  corrigir, tentar de novo, limpar). Só a mensagem `buildFailed`/`buildFailedCmd` do motor conta
+  (`splitBuildMessage`). Testes: `tests/debug.build.test.ts`; o passo `debug` do auto-teste parte o `main.rs`, carrega
+  em F5 e exige o erro em `dbgself/src/main.rs:2`, sem sessão.
+- **As Locals vazias e as «3 variables in scope» (relato do dono, no ping).** Um passo a partir do `return` pára na
+  chaveta que fecha o `main`: aí o `lldb-dap` já não tem variáveis locais (o `args` saiu de cena; medido com o mesmo
+  binário, fora da app: `Locals` → `[]` na linha 58, `[args]` na 17). A árvore estava certa; o diário contava, quando não
+  havia locais, os GRUPOS (Locals, Globals, Registers) — `vars: locals.length || scopes.length`. Agora conta só as locais e,
+  sem nenhuma, diz-o (`feedAtNoVars`); e um grupo aberto sem filhos mostra «Sem variáveis locais neste ponto» (ou «—»
+  nos outros grupos) em vez de ficar vazio. Testes: `tests/debug.feed.test.ts`, `tests/debug.dap.test.ts`.
+
+### O Co-Dev conduz esta sessão (ADR-0020 L1)
+
+Os pedidos da ferramenta `debugger` do Co-Dev (`codev-agent://debug`) chegam ao `debug.ts`, que os passa um de cada vez
+ao `engine.agentAct` (`application/agent-driver.ts`) e responde com `codev_agent_debug_reply`. O driver usa as MESMAS
+funções dos botões (o breakpoint entra no gutter e na base, o `start` usa o `launchSession` com o alvo pelo id ou o teste
+pelo nome — `domain/agent.ts::pickTarget`/`pickTestByName`, nunca a paleta —, e pára no panic), por isso a pessoa vê
+cada passo; o pane diz «Co-Dev is driving this session — last: …» (`Session.agent`, só quando o Co-Dev agiu: os goldens
+sem ele não mudam). GOTCHA-busy: com outra operação a correr (`guarded`), o pedido volta com «busy» em vez de esperar —
+o clique da pessoa e o do agente nunca se cruzam. O estado que volta tem os caminhos relativos à pasta
+(`agentState`). A mensagem do pane (um erro de construção, «o programa terminou») vai com ele: o motor guarda a última
+(`lastMsg`, por cima do `store.setMessage`).
+
+L2: o motor guarda a sessão que o Co-Dev lançou (`agent-driver.ts`); um `start` do mesmo programa fecha essa, e só essa,
+e relança. Só os breakpoints que ele pôs seguem a linha quando o código muda: os da pessoa ficam na linha onde os pôs.
+O passo `codevDebugCycle` do auto-teste faz o ciclo na LRU, do valor errado ao código 0.
+- **As anomalias chegam ao Co-Dev (2026-12-22):** quando é ele a conduzir, a resposta da ferramenta `debugger` traz as anomalias de
+  recursos medidas nesta sessão (`AgentState.anomalies`, as frases do `findingText`) com o pedido de as ligar ao código e sugerir
+  uma optimização. O que cresce a cada volta diz-se uma vez (`memGrowth`), não uma vez por volta.
+
+L3: «Co-Dev, investiga daqui» (`dbg-investigate`: a paragem, o separador do depurador e o cartão do panic) entrega a sessão
+da pessoa (`engine.investigate` → `agent.handOver`) e abre um `/debug` pelo registo `codevAsk.investigate`. A partir daí o
+Co-Dev pode relançar esse mesmo programa (`launchedBy`), e só esse. GOTCHA: no auto-teste o agente troca-se com
+`registerInvestigator` (devolve o anterior, para o repor), senão o clique corria um turno do modelo. Passo `codevInvestigate`.
+
+### O depurador interactivo (ADR-0020 L4)
+
+- **O valor ao passar o rato:** o cartão é o do `lsp` (`#lsp-hover`); o `debug.ts` regista em `app/hover-value.ts` quem sabe o
+  valor (`engine.hoverValue`), e o `lsp/index.ts` passa-o aos ganchos (`valueAt`). Só nomes e campos (`domain/hover.ts`).
+- **Mudar uma variável:** `debug_set_variable` (`dapc::set_variable`; só com `supportsSetVariable`, nunca numa reprodução).
+  O «✎» e o duplo clique abrem o campo na linha (`ui/var-edit.ts`); depois relê-se o frame inteiro.
+- **Restart** (`rebuilt`): o `launchedBy` diz que teste ou alvo lançou a sessão; reconstrói-o antes de lançar. Com o programa a
+  correr, espera que a operação em curso acabe (`busy`) — antes disso o `guarded` engolia o relançamento.
+- GOTCHA: a seguir a uma paragem o editor desloca-se até à linha, e um deslocamento fecha o cartão. O passo
+  `debugInteractive` espera meio segundo antes de mexer o rato.
+
 ### Depurador real da r23 F2a (`features/debug/`, `tutor_eval::dapc`)
 
 O que o adaptador sabe fazer vem do `initialize` (`dapc::SessionCaps` no `LaunchInfo.caps`) e o que o host
@@ -115,9 +192,35 @@ Regras:
   módulo Go (`go list`, construídos com `-gcflags=all=-N -l` para `app_local_data_dir/debug-bin/<hash>`) ou, sem nada
   disso, os executáveis ELF/Mach-O da pasta. Um só = esse; vários = a pessoa escolhe; nenhum = pergunta o caminho a dizer
   que não encontrou nada. `debug_build(root, id)` constrói pelo id com o comando do backend (a UI nunca manda um), no
-  ambiente da shell de login. Python e o `dlv` do Go ficam para uma fase seguinte.
+  ambiente da shell de login. Python e Go: a secção seguinte.
 - Testes: `cargo test -p tutor-eval dbgtools dbgtargets` (um workspace Cargo real), `tests/debug.find.test.ts`,
   `tests/debug.golden.test.ts` (a sessão real agora lista e constrói pelo backend).
+
+### Python e Go (ADR-0016 D1–D3, ADR-0020 L5, `tutor_eval::dbglang`)
+
+- **A linguagem sai do programa** (`language_of`): `python:<pytest|unittest>` ou um `.py` é Python; um binário com a marca do
+  Go é Go; o resto vai para o lldb-dap. O `dapc::launch_any` escolhe o adaptador: o debugpy fala por stdio, o dlv liga-se
+  de volta a uma porta nossa (`spawn_connecting`, `--client-addr`).
+- **O debugpy:** o do projecto (`.venv`/`venv`), senão o de `~/.local/share/dxtutor/debugpy`. Sem ele, o erro traz o comando
+  que o instala; o dxtutor não o corre. O `debug_capabilities(root)` depende da pasta (`python`, `go`): pergunta-se outra vez
+  quando ela muda. Como corre ao ABRIR a pasta, só olha para os ficheiros do venv: nunca corre o `python` da pasta (podia vir
+  com um repositório de outra pessoa). Esse só corre quando a pessoa ou o Co-Dev lança ou lista os testes.
+- **Os testes** (`testbins`): `TestBinary.args` é um molde com `{test}`. Um módulo que não carrega ou um pacote que não compila
+  vem em `error` e diz-se; os outros continuam a listar-se. O mesmo nome em dois pacotes pede `pacote::Teste`.
+- **Uma falha pára por omissão** (`stop_on_failure`; a caixa do painel desliga-o), e o texto vem do `exceptionInfo`. O «Just My Code» salta o `site-packages`,
+  o venv e a biblioteca do Go.
+- **Passar o rato em Python** lê um campo do `__dict__` do objecto (`pythonField`): `a.b` podia ser uma `property`, que corre
+  código. O objecto não se abre no cartão pela mesma razão; escrevê-lo usa o `__repr__` dele, como no painel.
+- **O F5** só escolhe estes programas quando o depurador deles existe; com um `Cargo.toml` na pasta ou um Django
+  (`manage.py`) nada muda.
+- GOTCHA: a marca do Go está escrita ao contrário no `go_mark()`, senão o nosso próprio binário passava por Go.
+- GOTCHA: a pasta pode ser um link (`/tmp` no macOS) e os adaptadores devolvem o caminho real: o `Folder` traduz.
+- GOTCHA do auto-teste: a corrida tem um HOME só dela; o `selftest.sh` liga lá o venv do debugpy. Com o ecrã do Mac
+  apagado a janela conta como tapada e o macOS suspende o processo da página ~1 s depois da última chamada da app: um passo
+  que só espera nunca continuava, sem erro. O `keep_page_awake` (`lib.rs`, só no auto-teste) chama-a de meio em meio
+  segundo; o `backgroundThrottling` do Tauri não o evita (medido em 2026-12-23).
+- Testes: `cargo test -p tutor-eval --lib dbglang testbins dbgtargets dapc`, `tests/debug.languages.test.ts`, os passos
+  `debugPython` e `debugGo`. Sem debugpy ou dlv, os testes reais saltam.
 
 ### Gravar e reproduzir da r23 F2b (`tutor_eval::rr`, `dapc::DapSession::replay`)
 
@@ -145,3 +248,31 @@ com as palavras do rr. Medido no spike e nos testes reais (`dapc::tests::real_re
 - A reprodução começa, para o humano, em `main` (um breakpoint-guarda); no fim, `continue` fica no fim.
 - Um erro numa consulta ou viagem não fecha a reprodução (`guarded(…, keep)`).
 - Testes: `cargo test -p tutor-eval -- rr:: dapc::`, `tests/debug.rr.test.ts` e o passo `debugRR` do auto-teste.
+
+### O que o programa gasta, e as anomalias (2026-12-22, pedido do dono)
+
+O F5 conta o que se passou e o que custou. O `debug_usage` (`tutor_eval::procusage`) lê o processo que o adaptador disse
+(`systemProcessId` do evento `process`): no macOS o `proc_pid_rusage` v6 (CPU, `phys_footprint`, disco, energia, memória no
+Neural Engine) e o tempo de GPU no registo de E/S (`ioreg`, `AGXDeviceUserClient`, ~22 ms); no Linux o `/proc/<pid>` e os
+contadores DRM do `fdinfo` (GPU, e NPU pelos drivers `accel`). Só este processo, sem os filhos.
+- **Nada é estimado.** O que o sistema não conta fica `null` e o pane di-lo («not measured here»); um contentor, um pod e uma
+  gravação não se medem (o pid não é desta máquina), e a sessão gdb também não. É a memória que o processo ocupa, não a contagem
+  de cada `malloc`.
+- **Quando se lê:** de 400 em 400 ms só com o programa a CORRER e uma vez em cada paragem (`application/resource-meter.ts`);
+  parado não há temporizador. A leitura a correr só muda `.ru-box` (`view.usage`), não o pane. Uma leitura que chega depois da
+  paragem é deitada fora; uma que falha não dá custo nenhum a esse troço nem ao seguinte.
+- **Troços e anomalias** (`domain/usage.ts`, puro): o tempo é o que o programa correu. Cada paragem leva o custo desde a
+  anterior. As anomalias (memória que só cresce, alocação grande, um núcleo cheio, muito disco, GPU cheia, à espera) têm os
+  limites em `LIMITS`; a mesma do mesmo sítio diz-se uma vez. Um limite só muda com um caso real que o justifique.
+- **O Co-Dev sugere, a pessoa decide:** a anomalia aparece sozinha (no pane e no diário) com a evidência e um conselho fixo; o
+  pedido ao modelo (`dbg-optimise` → `askOptimise`) é um clique, porque gasta o crédito da pessoa.
+- **O pane:** secções que se fecham (`foldSection`, guardado em `dbgsec`; as excepções nascem fechadas), a função antes do
+  ficheiro na pilha, e a descrição da paragem só quando não é um breakpoint nem um passo.
+- **Goldens regenerados de propósito** (mudança de UI pedida pelo dono): `pane-no-session`, `pane-breakpoints` e
+  `pane-stopped-gdb`. Testes: `tests/debug.usage.test.ts`, `cargo test -p tutor-eval procusage`, e o
+  `real_session_with_lldb_dap` lê o processo real parado.
+
+**Painéis estreitos (2026-12-23).** O assistente (`#pc-dbg`) decide pela largura DELE (`@container pcdbg`), não pela da janela:
+abaixo de 620 px a coluna da sessão passa para baixo do diário, abaixo de 420 px a etiqueta fica por cima do texto. Na barra
+lateral os títulos das secções nunca quebram nem centram. O separador escolhido do painel inferior entra sempre todo à vista.
+Com menos de 215 px, o «Começar a depurar (F5)» usa letra e margens menores, para não partir em duas linhas.

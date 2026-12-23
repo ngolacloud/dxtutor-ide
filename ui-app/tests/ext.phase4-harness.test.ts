@@ -2,7 +2,7 @@
 // instalada por VSIX mostra o que ela contribui (e é honesta sobre o que não corre), e o
 // editor ganha o toggle de comentário (Ctrl+/) e os snippets (Tab) publicados pela feature.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, toastSpy } from "./harness";
 
 let w: any;
 let X: typeof import("../src/features/ext");
@@ -48,7 +48,7 @@ describe("Fase 4 — extensões VS Code", () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     X.renderExtd({ ext: "acme.night" }, host);
-    const toast = vi.spyOn(w, "toast").mockImplementation(() => {});
+    const toast = toastSpy();
     host.querySelector<HTMLButtonElement>('[data-action="vsx-theme"]')!.click();
     expect(toast).toHaveBeenCalledWith("Color theme: Night Owl");
     host.remove();

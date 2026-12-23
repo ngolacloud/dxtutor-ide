@@ -14,14 +14,15 @@ import { invoke, isDesktop, listen, type Invoker } from "../../../platform/tauri
 import type { DebugPort, DebugTarget, ProjectDebugPort } from "../application/ports";
 import type { Frame, Stop, Var } from "../domain/session";
 import type { BpMeta, DapThread, DataBp, LaunchInfo, VarNode } from "../domain/dap";
+import type { Usage } from "../domain/usage";
 import type { HostCaps } from "../domain/caps";
 import type { TestBinary } from "../domain/console";
 import type { Position, Recording, WriteHit } from "../domain/replay";
 
 export const tauriDebug = (inv: Invoker = invoke, desktop: () => boolean = isDesktop): DebugPort => ({
-  available: async () => (desktop() ? inv<boolean>("debug_available") : false),
-  launch: (id, program, cwd, args) => inv<LaunchInfo | null>("debug_launch", args && args.length ? { id, program, cwd, args } : { id, program, cwd }).then((r) => r ?? undefined),
-  capabilities: () => inv<HostCaps>("debug_capabilities"),
+  available: async (root) => (desktop() ? inv<boolean>("debug_available", { root: root ?? null }) : false),
+  launch: (id, program, cwd, args, root) => inv<LaunchInfo | null>("debug_launch", { id, program, cwd, ...(args?.length ? { args } : {}), ...(root ? { root } : {}) }).then((r) => r ?? undefined),
+  capabilities: (root) => inv<HostCaps>("debug_capabilities", { root: root ?? null }),
   /* D1: what F5 can debug in the folder, and building it (by id: the command is the backend's) */
   targets: (root) => (desktop() ? inv<DebugTarget[]>("debug_targets", { root }) : Promise.resolve([])),
   build: (root, id) => inv<{ ok: boolean; out: string }>("debug_build", { root, id }),
@@ -40,6 +41,7 @@ export const tauriDebug = (inv: Invoker = invoke, desktop: () => boolean = isDes
   runTo: (id, file, line) => inv<Stop>("debug_run_to", { id, file, line }),
   restartFrame: (id, frame) => inv<Stop>("debug_restart_frame", { id, frame }),
   dataBreakpoints: (id, add, remove) => inv<DataBp[]>("debug_data_breakpoints", { id, add, remove }),
+  setVariable: (id, reference, name, value) => inv<string>("debug_set_variable", { id, reference, name, value }),
   readMemory: (id, memoryReference, offset, count) => inv<{ address: string; bytes: number[]; unreadable: number }>("debug_read_memory", { id, memoryReference, offset, count }),
   exceptionFilters: (id, filters) => inv<string[]>("debug_exception_filters", { id, filters }),
   testTargets: (root) => inv<TestBinary[]>("debug_test_targets", { root }),
@@ -51,6 +53,7 @@ export const tauriDebug = (inv: Invoker = invoke, desktop: () => boolean = isDes
   lastWrite: (id, frame, expression) => inv<Stop>("debug_last_write", { id, frame, expression }),
   writes: (id, frame, expression, max) => inv<WriteHit[]>("debug_writes", max === undefined ? { id, frame, expression } : { id, frame, expression, max }),
   pause: (id) => inv<void>("debug_pause", { id }),
+  usage: (id) => inv<Usage | null>("debug_usage", { id }),
   attachTargets: (target) => inv<{ ok: boolean; places: string[]; processes: Array<{ pid: number; command: string }>; adapter: string | null; notes: string }>("debug_attach_targets", { target }),
   attach: (id, target, pid, adapter, root, remoteRoot) => inv<LaunchInfo>("debug_attach", { id, target, pid, adapter, root, remoteRoot }),
   onOutput: (f) => {
@@ -73,3 +76,11 @@ export const tauriProjectDebug = (inv: Invoker = invoke): ProjectDebugPort => ({
     return (p.issues ?? []).filter((i) => i.state !== "done").map((i) => ({ key: i.key, title: i.title }));
   },
 });
+
+/** ADR-0020 L1: os pedidos da ferramenta `debugger` do Co-Dev (`codev-agent://debug`) e a resposta — o estado da
+ *  sessão depois da acção, ou o motivo (`codev_agent_debug_reply`). Só na app desktop. */
+export const listenAgentDebug = (handler: (payload: unknown) => void, desktop: () => boolean = isDesktop): Promise<() => void> =>
+  desktop() ? listen("codev-agent://debug", handler) : Promise.resolve(() => undefined);
+export const tauriAgentDebugReply = (inv: Invoker = invoke) =>
+  (request: string, r: { state: unknown; error?: string }): Promise<boolean> =>
+    inv<boolean>("codev_agent_debug_reply", { request, state: r.state ?? null, error: r.error ?? null });

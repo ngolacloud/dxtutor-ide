@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden } from "./harness";
+import { bootApp, golden, workspaceApi, gitState, store } from "./harness";
 
 /* Rede de segurança (Fase 0 da extracção da feature backlog/sprints/kanban) para
  * `ui-app/src/features/board.ts`, via o harness que carrega a cadeia real de
@@ -25,6 +25,8 @@ import { bootApp, golden } from "./harness";
 let w: any;
 let STORE: any, ES: any, ES_A: any; // eslint-disable-line @typescript-eslint/no-explicit-any — os stores da cadeia do bootApp (U7i)
 let TMod: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo da cadeia do bootApp (U7h)
+let services: typeof import("../src/app/services").services;
+let BMod: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o módulo do quadro: as funções saíram do window (U7p15)
 
 /** Projecção serializável de uma issue: os campos que a LÓGICA DO BOARD decide
  *  (agente/pts/sprint/stage/testes) + os caminhos que `gen()` constrói. O CONTEÚDO
@@ -42,7 +44,7 @@ function projectIssue(it: any): any {
 /** Constrói, por campos explícitos (sem passar por mkIssue, para controlar ids e
  *  cobrir todos os ramos), um backlog que exercita cada caminho de `cardH`. */
 function seedRichBoard(): void {
-  w.BL.issues = [
+  BMod.BL.issues = [
     { id: "DX-1", type: "feature", pts: 3, stage: "backlog", attempts: 0, res: null, note: "", model: null, branch: null, agent: "be", sprint: 0 },
     { id: "DX-2", type: "fix", pts: 2, stage: "dev", attempts: 1, res: [{ n: "a::x", ok: false }], note: "reprovado em teste: a::x", model: "claude", branch: "fix/dx-2-corrige", agent: "fe", sprint: 0 },
     { id: "DX-3", type: "feature", pts: 5, stage: "test", attempts: 0, res: null, note: "", model: "gemini", branch: "feature/dx-3-skeleton", agent: "be", sprint: 1 },
@@ -54,12 +56,13 @@ function seedRichBoard(): void {
 beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
-  // O `window` persiste entre testes no jsdom; `board.ts` reutiliza o `window.BL`
-  // ao reavaliar. O boot reimporta a cadeia (board.ts re-cria `BL` fresco), mas
-  // repomos por segurança para cada teste arrancar com um backlog vazio.
-  (window as any).BL = undefined;
+  // U7p18: o `BL` saiu do `window` — cada `bootApp` reimporta a cadeia e o `board.ts` cria um `BL` fresco, que
+  // este ficheiro lê pelo módulo (`BMod.BL`). Já não há nada a repor no `window` entre testes.
   w = await bootApp();
   TMod = await import("../src/features/team");
+  // U7p15: mkIssue/delegate/genBacklogIssues/renderBoardView são exports do módulo, já não globais
+  BMod = await import("../src/features/board");
+  ({ services } = await import("../src/app/services"));
   STORE = await import("../src/app/store");
   ES = STORE.editorStore;
   ES_A = STORE.agentStore;
@@ -73,25 +76,25 @@ afterEach(() => {
 
 describe("golden de DOM — Quadro (renderBoardView)", () => {
   it("backlog vazio: empty state (desenhar no Studio / gerar)", () => {
-    expect(w.BL.issues).toEqual([]);
+    expect(BMod.BL.issues).toEqual([]);
     const host = document.createElement("div");
-    w.renderBoardView(null, host);
+    BMod.renderBoardView(null, host);
     expect(golden(host)).toMatchSnapshot("board-empty");
   });
 
   it("backlog povoado (view=Tudo): um cartão por ramo de cardH", () => {
     seedRichBoard();
-    w.BL.view = -1;
+    BMod.BL.view = -1;
     const host = document.createElement("div");
-    w.renderBoardView(null, host);
+    BMod.renderBoardView(null, host);
     expect(golden(host)).toMatchSnapshot("board-all");
   });
 
   it("backlog povoado filtrado por Sprint 1 (view=0)", () => {
     seedRichBoard();
-    w.BL.view = 0;
+    BMod.BL.view = 0;
     const host = document.createElement("div");
-    w.renderBoardView(null, host);
+    BMod.renderBoardView(null, host);
     expect(golden(host)).toMatchSnapshot("board-sprint0");
   });
 });
@@ -105,65 +108,99 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
   const click = (el: Element) => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
   function renderInto(): HTMLElement {
     const host = document.createElement("div"); host.id = "board-host"; document.body.appendChild(host);
-    w.renderBoardView(null, host); return host;
+    BMod.renderBoardView(null, host); return host;
   }
 
   it("view: clicar «Sprint 1» muda BL.view e re-renderiza", () => {
-    seedRichBoard(); w.BL.view = -1; const host = renderInto();
+    seedRichBoard(); BMod.BL.view = -1; const host = renderInto();
     const btn = host.querySelector('[data-action="view"][data-on="0"]')!;
     expect(btn).toBeTruthy();
     click(btn);
-    expect(w.BL.view).toBe(0);
+    expect(BMod.BL.view).toBe(0);
   });
 
   /* ADR-0006, R3a: «Delegar» corre a issue com o agente real (aqui, falso): ramo gitflow →
      o agente escreve → commit do que mudou → testes do projecto → validação funcional. */
   it("delegate: com agente, cria o ramo, o agente implementa, commita e passa nos testes do projecto → func", async () => {
-    const it = w.mkIssue({ title: "Lista de encomendas", agent: "be", sprint: 0, stage: "todo" });
-    const story = vi.fn(async () => { w.writeFile(w.ROOT + "src/orders.rs", "pub fn list() {}\n"); });
-    w.codevAgentAvailable = () => true;
-    w.codevAgentStory = story;
+    const it = BMod.mkIssue({ title: "Lista de encomendas", agent: "be", sprint: 0, stage: "todo" });
+    const story = vi.fn(async () => { workspaceApi().writeFile(store().workspaceStore.root + "src/orders.rs", "pub fn list() {}\n"); });
+    vi.spyOn(services.codev!, "agentAvailable").mockReturnValue(true);
+    vi.spyOn(services.codev!, "agentStory").mockImplementation(story as never);
     w.DXR = { root: "/proj", git: true, projectCmd: (k: string) => (k === "test" ? { cmd: "cargo test" } : null), exec: vi.fn(async () => ({ ok: true })) };
     try {
-      w.BL.view = -1; const host = renderInto();
+      BMod.BL.view = -1; const host = renderInto();
       click(host.querySelector(`[data-action="delegate"][data-on="${it.id}"]`)!);
       await vi.waitFor(() => expect(it.stage).toBe("func"));
       expect(story).toHaveBeenCalledWith({ id: it.id, title: "Lista de encomendas", type: "feature", pts: it.pts, note: "" });
       expect(it.branch).toMatch(/^feature\/dx-\d+-lista-de-encomendas/);
-      expect(w.GIT.c[w.GIT.order[0]].m).toBe(`feat: Lista de encomendas (${it.id})`);
-      expect(w.GIT.c[w.GIT.order[0]].files).toEqual([w.ROOT + "src/orders.rs"]);
+      expect(gitState().GIT.c[gitState().GIT.order[0]].m).toBe(`feat: Lista de encomendas (${it.id})`);
+      expect(gitState().GIT.c[gitState().GIT.order[0]].files).toEqual([store().workspaceStore.root + "src/orders.rs"]);
       expect(w.DXR.exec).toHaveBeenCalledWith("cargo test");
-      expect(w.BRANCH).toBe("develop"); // volta a develop no fim
-    } finally { delete w.codevAgentAvailable; delete w.codevAgentStory; delete w.DXR; }
+      expect(gitState().gitStore.branch).toBe("develop"); // volta a develop no fim
+    } finally { vi.restoreAllMocks(); delete w.DXR; }
+  });
+
+  it("entrar em Teste sem um comando de testes devolve a issue, com o porquê — um lint não é um teste", async () => {
+    const it = BMod.mkIssue({ title: "sem testes", agent: "be", sprint: 0, stage: "dev" });
+    const exec = vi.fn(async () => ({ ok: true }));
+    w.DXR = { root: "/proj", git: true, projectCmd: (k: string) => (k === "lint" ? { cmd: "npm run lint" } : null), exec };
+    try {
+      await BMod.dropIssue(it.id, "test");
+      expect([it.stage, it.note]).toEqual(["dev", "sem testes do projecto"]);
+      expect(exec).not.toHaveBeenCalled();
+    } finally { delete w.DXR; }
   });
 
   it("delegate: o agente não mudou nada → fica em dev com a nota, sem commit", async () => {
-    const it = w.mkIssue({ title: "nada", agent: "be", sprint: 0, stage: "todo" });
-    w.codevAgentAvailable = () => true;
-    w.codevAgentStory = async () => {};
-    const before = w.GIT.order.length;
+    const it = BMod.mkIssue({ title: "nada", agent: "be", sprint: 0, stage: "todo" });
+    vi.spyOn(services.codev!, "agentAvailable").mockReturnValue(true);
+    vi.spyOn(services.codev!, "agentStory").mockImplementation((async () => {}) as never);
+    const before = gitState().GIT.order.length;
     try {
-      await w.delegate(it.id);
+      await BMod.delegate(it.id);
       expect(it.stage).toBe("dev");
       expect(it.note).toBe("o agente não alterou ficheiros");
-      expect(w.GIT.order.length).toBe(before);
-    } finally { delete w.codevAgentAvailable; delete w.codevAgentStory; }
+      expect(gitState().GIT.order.length).toBe(before);
+    } finally { vi.restoreAllMocks(); }
+  });
+
+  /* 2026-12-22: one board — with the agent, the folder's board is the Project's (what `/backlog` + `/project` fill) */
+  it("com agente, o Quadro abre o Project e o «Gerar backlog» nunca pára no desenho (vem da pasta)", async () => {
+    const openProject = vi.fn();
+    const prev = services.project;
+    services.project = { ...(prev ?? {}), openProject } as typeof services.project;
+    const prompt = vi.fn();
+    vi.spyOn(services.codev!, "agentAvailable").mockReturnValue(true);
+    vi.spyOn(services.codev!, "handlePrompt").mockImplementation(prompt);
+    const nodes = store().designStore.current.nodes;
+    try {
+      BMod.openBoard();
+      expect(openProject).toHaveBeenCalledWith("board");
+      // a design with no application (the «no application to build» error): the backlog from the folder alone
+      store().designStore.current.nodes = [{ id: "db1", n: "db", tech: "postgres", st: "plan", x: 0, y: 0 }];
+      await BMod.genBacklog();
+      expect(prompt).toHaveBeenCalledWith("/backlog from the code of this folder");
+    } finally {
+      store().designStore.current.nodes = nodes;
+      services.project = prev;
+      vi.restoreAllMocks();
+    }
   });
 
   it("delegate: sem agente (browser), di-lo e não mexe na issue", async () => {
-    const it = w.mkIssue({ title: "sem agente", agent: "be", sprint: 0, stage: "todo" });
-    await w.delegate(it.id);
+    const it = BMod.mkIssue({ title: "sem agente", agent: "be", sprint: 0, stage: "todo" });
+    await BMod.delegate(it.id);
     expect(it.stage).toBe("todo");
     expect(document.getElementById("ag-msgs")!.textContent).toMatch(/There is no agent available/);
   });
 
   it("approve: clicar «Validar» numa issue func já revista → done (gfFinish + setStage)", () => {
-    const it = w.mkIssue({ title: "val", agent: "be", sprint: 0, stage: "func", res: [{ n: "t", ok: true }] });
+    const it = BMod.mkIssue({ title: "val", agent: "be", sprint: 0, stage: "func", res: [{ n: "t", ok: true }] });
     // O harness por omissão pede a revisão do diff antes de validar (HARN.review). Desde a
     // U4g3 do ADR-0004 essa política é composta pelo board.ts e entra no harness de testes
     // (antes vivia no v5.ts, fora dele) — a issue tem de estar revista, como na app real.
     it.reviewed = true;
-    w.BL.view = -1; const host = renderInto();
+    BMod.BL.view = -1; const host = renderInto();
     const btn = host.querySelector(`[data-action="approve"][data-on="${it.id}"]`)!;
     expect(btn).toBeTruthy();
     click(btn);
@@ -175,13 +212,13 @@ describe("políticas compostas pelo board (ADR-0004, U4g3)", () => {
   const click = (el: Element) => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
   function renderInto(): HTMLElement {
     const host = document.createElement("div"); host.id = "board-host"; document.body.appendChild(host);
-    w.renderBoardView(null, host); return host;
+    BMod.renderBoardView(null, host); return host;
   }
 
   it("revisão antes de validar: «Validar» sem revisão abre a revisão e a issue fica em func", () => {
-    const it = w.mkIssue({ title: "rev", agent: "be", sprint: 0, stage: "func", res: [{ n: "t", ok: true }] });
+    const it = BMod.mkIssue({ title: "rev", agent: "be", sprint: 0, stage: "func", res: [{ n: "t", ok: true }] });
     expect(TMod.HARN.review).toBe(true);
-    w.BL.view = -1; const host = renderInto();
+    BMod.BL.view = -1; const host = renderInto();
     click(host.querySelector(`[data-action="approve"][data-on="${it.id}"]`)!);
     expect(it.stage).toBe("func");
     expect(it.reviewed).toBe(true);
@@ -189,11 +226,11 @@ describe("políticas compostas pelo board (ADR-0004, U4g3)", () => {
   });
 
   it("dono humano: delegar uma issue tua não a move", async () => {
-    const it = w.mkIssue({ title: "mine", agent: "lead", sprint: 0, stage: "todo", custom: true });
+    const it = BMod.mkIssue({ title: "mine", agent: "lead", sprint: 0, stage: "todo", custom: true });
     it.owner = "you";
     const { services } = await import("../src/app/services"); // a da cadeia do bootApp (U7p9)
     services.tasks = { openIssue: () => {} }; // a vista de issue não interessa aqui
-    w.BL.view = -1; const host = renderInto();
+    BMod.BL.view = -1; const host = renderInto();
     click(host.querySelector(`[data-action="delegate"][data-on="${it.id}"]`)!);
     expect(it.stage).toBe("todo");
   });
@@ -202,19 +239,19 @@ describe("políticas compostas pelo board (ADR-0004, U4g3)", () => {
 describe("caracterização do motor — produtor Studio→backlog (a extrair)", () => {
   it("genBacklogIssues: uma issue por componente planeado (sem código: o contexto vai na nota)", () => {
     // O seed deixa os 8 componentes do design em estado `plan`. Decompomos todos.
-    const plan = w.SD.nodes.filter((n: any) => n.st === "plan");
+    const plan = store().designStore.current.nodes.filter((n: any) => n.st === "plan");
     expect(plan.length).toBe(8);
-    const made = w.genBacklogIssues(plan);
+    const made = BMod.genBacklogIssues(plan);
     expect(made.map(projectIssue)).toMatchSnapshot("genBacklogIssues-seed");
   });
 
   it("mkIssue: ids sequenciais (DX-seq) e defaults da fábrica", () => {
-    const a = w.mkIssue({ title: "primeira", agent: "be" });
-    const b = w.mkIssue({ title: "segunda", agent: "fe", type: "fix", pts: 8, stage: "todo" });
+    const a = BMod.mkIssue({ title: "primeira", agent: "be" });
+    const b = BMod.mkIssue({ title: "segunda", agent: "fe", type: "fix", pts: 8, stage: "todo" });
     expect(projectIssue(a)).toMatchSnapshot("mkIssue-default");
     expect(projectIssue(b)).toMatchSnapshot("mkIssue-override");
     expect(a.id).toBe("DX-11");
     expect(b.id).toBe("DX-12");
-    expect(w.BL.issues.length).toBe(2);
+    expect(BMod.BL.issues.length).toBe(2);
   });
 });

@@ -33,7 +33,8 @@ chat; 4: pré-visualização localhost e quotas).
 - **Pelo editor (W4, `tutor_agent::acp`, `src-tauri/src/acp_host.rs`):** um agente que fala o Agent Client Protocol
   (o `AgentSpec.acp` do catálogo: `gemini --acp`, `opencode acp`, os adaptadores `claude-agent-acp` e `codex-acp`; o Aider
   não) corre sem terminal, na pasta aberta (nunca numa worktree). O cliente anuncia `fs.readTextFile`/`fs.writeTextFile` e
-  nenhum terminal; cada `fs/write_text_file` é diffado contra o disco pelo MESMO `HunkTracker` do Co-Dev, vai ao
+  nenhum terminal (ADR-0010 A3: medido a 2026-12-22, nenhum adaptador do catálogo chama `terminal/create`: os comandos
+  correm na shell do agente e o separador e o primeiro aviso do Co-Dev dizem-no); cada `fs/write_text_file` é diffado contra o disco pelo MESMO `HunkTracker` do Co-Dev, vai ao
   `acp://event` (`{run, kind: update|hunk|permission}`) e a UI dá-o à revisão de hunks do editor como a sessão `acp:<run>`
   (`codev/index.ts::externalHunks`: as decisões voltam ao `agents_acp_review`, nunca ao backend do Co-Dev); só os blocos
   aceites são escritos e o agente recebe erro quando nem tudo foi aceite. Fora da pasta, recusado. O `why` é o que o agente
@@ -47,12 +48,49 @@ chat; 4: pré-visualização localhost e quotas).
   inteiro, senão é uma permissão simples): tudo aceite = `allow_once`, um bloco recusado recusa a edição inteira (o agente
   escreve-a toda de uma vez); quando a chamada acaba, `finish_edit` confere o disco (`hunk_applied`; outra coisa =
   `hunk_stale` + aviso `notice` `edit_differs`), e uma edição que acabou sem ninguém ser perguntado (as definições do
-  agente deixam) é dita (`notice` `edit_unreviewed`). NÃO coberto (dito no diálogo e no separador): o que o agente corre
-  na própria shell, e o que ele edita sem perguntar (só se diz depois). Parar recusa o que esperava. Comandos
+  agente deixam) é dita (`notice` `edit_unreviewed`). **GOTCHA:** o pedido de permissão é uma actualização da chamada já
+  anunciada e pode não repetir o que ela disse (o `codex-acp` 2.17.0 só põe o `diff` no `tool_call`): o
+  `RunHost::whole_call` completa-o com o anúncio antes do `edit_of`. Uma edição de vários ficheiros numa só chamada
+  continua a ser uma permissão simples. **O que a shell do próprio agente escreve (2026-12-22, ADR-0010 A2d):** o estado da
+  árvore (`bash_review::Before`) guarda-se quando uma chamada `execute` é anunciada (`tool_call`) e outra vez quando pede permissão; quando
+  acaba (`completed`/`failed`), cada ficheiro de texto que mudou é reposto e proposto em blocos pelo mesmo `EditorWrites`
+  (a revisão diz «mudou X pela shell (comando)»), espera-se a decisão no fio que lê o agente (o pedido seguinte dele fica à
+  espera, como o turno do v2) e o agente lê o que ficou no início do pedido seguinte (`RunHost::take_notes`, em inglês). A
+  UI diz-o (`notice` `shell_reviewed`, com o que ficou sem revisão; `shell_unreviewable` uma vez, numa pasta sem git com mais de 3000 ficheiros ou 48 MB).
+  **GOTCHA:** o ACP não deixa emendar o resultado do comando: até ao pedido seguinte o agente julga que o ficheiro tem o
+  que ele escreveu; um comando que corre antes de o dxtutor o ouvir não se revê (o «antes» já tem a escrita). O
+  Claude Code anuncia uma edição e um comando na MESMA mensagem (A6.5, medido em 2026-12-22): o que a pessoa já decidiu
+  entra no «antes» dos comandos ainda abertos (`RunHost::decided`), senão o bloco aceite voltava como do comando. A pasta
+  aberta pode estar dentro de um repositório maior: os caminhos do `bash_review` são relativos à pasta (o `git status -z`
+  dá-os do topo; tira-se o `--show-prefix` e lê-se o índice com `:./`) e o que o comando escreve fora dela não se revê.
+  **Uma edição que acaba sem ninguém ser perguntado** (as
+  definições do agente deixam) passa pelo mesmo caminho: o estado guarda-se no anúncio da chamada `edit` e, no fim, o
+  ficheiro é reposto e proposto (`shell_reviewed` com `by: "edit"`); só quando o «antes» já tinha a escrita (o agente
+  escreveu antes de o dxtutor ouvir a chamada) fica o aviso `edit_unreviewed`. **Sem atribuição a IA:** o `session/new`
+  do Claude Code leva `_meta.claudeCode.options.settings.attribution = {commit: "", pr: ""}` (`acp_host::session_meta`;
+  a opção `settings` do Agent SDK, medida no `claude-agent-acp` 0.119.1; os ficheiros da pessoa não mudam). NÃO coberto:
+  o comando corre fora da sandbox (A3). Parar recusa o que esperava. Comandos
   `agents_acp_start/prompt/cancel/review/permission/stop` (397). Testes: `cargo test -p tutor-agent acp --test acp_client`,
   `cargo test -p dxtutor-ide --lib acp_host` (agentes ACP falsos em Python, um deles que escreve sozinho como o do
   Claude), `tests/agents.acp.test.ts`. **Com o agente real** (a conta da pessoa: gasta crédito): `DXTUTOR_REAL_ACP=<o
   comando do adaptador> cargo test -p tutor-agent --test acp_real -- --ignored --nocapture --test-threads=1`.
+- **Uma issue no agente da conta (ADR-0010 G2a):** o `agents_acp_start` aceita `issue` (o separador não a passa; o Co-Dev
+  só a dá fora de uma worktree). Com ela, o `RunHost` guarda o caminho, as linhas e o `+/−` de cada bloco (`Changed`) e,
+  depois da linha da auditoria, grava os aceites como change sets da issue (`Wires.changes`,
+  `acp_audit::project_changes`); uma falha é o `notice` `change_unlinked`, nunca uma recusa (a decisão já foi auditada).
+  Numa edição que o agente escreve inteira, um bloco recusado recusa-a toda: nada se liga.
+- **Uma issue numa worktree no agente da conta (ADR-0010 G2b):** o `agents_acp_start` aceita `worktree`/`project` e
+  encontra a worktree pela issue (`commands::codev_agent::issue_worktree`, o mesmo do v2; nunca um caminho da UI). O
+  agente corre lá (`current_dir`, a raiz dos blocos); a auditoria, a issue, as reservas e o MCP ficam na pasta aberta.
+  `Wires.claims` reserva cada ficheiro antes da revisão (`acp_audit::project_claims`, claimant `acp:<corrida>`): recusado,
+  não há revisão nem escrita, a linha é `denied` e o `notice` `claim_held`. GOTCHA: uma corrida aberta tem de contar como
+  viva em TRÊS sítios — `claim_abandoned` (`acp_host::live_claimant`), `codev_worktree::session_in` e o `close_worktree` do
+  v2 (`acp_host::running_in`) —, senão o v2 toma-lhe as reservas ou remove-lhe a worktree. O `stop_keeping` corre o
+  `Wires.on_close` (`acp_audit::project_close`: as reservas voltam; a worktree limpa sai, sob o `worktree_lock`, auditada);
+  o `stop_all` (sair da app) deixa todas as worktrees.
+- **Uma corrida que só lê (ADR-0010 G2c):** `Wires.read_only` faz o anfitrião recusar sozinho cada
+  `fs/write_text_file` (linha `denied`, `ONLY_READS`) e cada `session/request_permission` (o `reject_once`, auditado),
+  sem eventos `hunk` nem `permission` para a UI. Só o `start_reviewer` (o revisor independente, multi-codev.md) a usa.
 - **O que o dxtutor sabe, para o agente (ADR-0010 A4, `src-tauri/src/mcp_serve.rs`):** cada `session/new` leva o
   servidor MCP do IDE (`acp::McpStdio`: `dxtutor-ide mcp-serve --root <pasta> --data <dados da app> --agent <id>`, stdio;
   o `main.rs` decide antes da janela). Uma só ferramenta, `ide`, com SÓ as acções que lêem (`mcp_serve::allowed`: as do
@@ -71,6 +109,54 @@ chat; 4: pré-visualização localhost e quotas).
   (`agents.login`). **O dxtutor nunca chama `authenticate` nem lê, guarda ou passa os tokens da conta.** Testes: o
   agente falso que recusa até entrar (`--test acp_client`, `acp_host`), `tests/agents.acp.test.ts` e o passo `acpAuth`
   do auto-teste (só com o `gemini` falso do `scripts/selftest.sh`).
+- **Os agentes ACP nas Definições (ADR-0010 C1, `src-tauri/src/agents_setup.rs`, `setup-service.ts`, `ui/config-view.ts`):**
+  a página das Definições (`features/codev.ts`) só dá o sítio (`services.agents.config(host)`). O comando de instalação é
+  o do catálogo (`agents::Recipe`: a linha, a página oficial, o programa de que precisa); a UI manda o id, a parte
+  (`cli`/`acp`) e a linha aprovada, que o Rust compara. Corre na pasta pessoal, nunca na do projecto. O estado da conta é
+  só o código de saída do comando do fabricante e o `state` do `auth/status`: o que imprimem não se lê. O teste
+  (`agents_acp_test`) nunca manda um `session/prompt`. As escolhas (`acp-agents.json`, 0600) entram em `Wires.options`; o
+  modo não se escolhe. **GOTCHA:** um agente novo no catálogo leva a página oficial onde o comando está escrito, e o
+  `~/.local/bin` entra no fim do PATH (`agents::env`), senão o que um script instala só aparece ao reiniciar a app.
+  Testes: `cargo test -p dxtutor-ide --lib agents`, `tests/agents.setup.test.ts`, passo `acpSetup`.
+- **Um agente ACP da própria pessoa (ADR-0010 C3, `agents_setup.rs`):** vive em `<config>/acp-agents.json` (`own`), com o id
+  `own-<nome>`; o `agents::spec`/`detect` juntam-no ao catálogo, por isso o resto da app trata-o como os outros. **Nunca** se
+  lê de um projecto, nunca tem variáveis de ambiente, e o `check` não lhe corre `--version` (a pessoa aprovou a linha dele, não
+  essa). Na UI, `cli.own` tira a instalação e o terminal simples: só se lança pelo editor. O formulário desenha-se uma vez,
+  fora da lista que se redesenha, para não se perder o que se escreve.
+- **O agente de um papel não está pronto (ADR-0010 C2, `codev/application/role-choice.ts`):** o `engineForRole` dá o que
+  a pessoa ESCOLHEU, instalado ou não; o `routedGateway` passa-o ao `roleChoice.resolve` antes de começar, e ao
+  `signedOut` quando o arranque recusa por falta de conta (o erro traz `signIn: <id>`). Quem escolhe é a pessoa; nunca se
+  passa calado para outro agente nem para o modelo com chave. O revisor faz o mesmo em `services.codevReview.ready()`,
+  antes de o plano se ler. Testes: `tests/codev.role-choice.test.ts`, passo `acpRoles`.
+- **Cada decisão sobre os blocos fica na auditoria (ADR-0010 A2b, `src-tauri/src/acp_audit.rs`):** `acp`/`hunks.review`
+  com o ficheiro, `agent <id>: N accepted, M rejected`, o desfecho (`allowed`, `partial`, `denied`) e quem decidiu. A
+  linha escreve-se ANTES de o texto aceite chegar ao disco; se a base não abre, a alteração é recusada (só uma corrida
+  parada, que não escreve nada, segue sem ela). Vale para o separador e para o Co-Dev: o ponto é o `wait_review` do
+  `acp_host`. Um host novo passa o `Wires { emit, log }`.
+- **A resposta a uma permissão simples também (A2c):** `acp`/`permission`, com o tipo, a opção escolhida (um «sempre» diz-se
+  como tal), o título, o comando (`rawInput.command`) e o ficheiro. Escreve-se ANTES de a resposta chegar ao agente: se não
+  se puder escrever, um «sim» passa a «não» (o `reject_once` do agente, senão cancelado) e a conversa di-lo
+  (`permission_unrecorded`); um «não» segue. Os segredos tapam-se antes de cortar o texto, para o corte não deixar meio.
+- **O Co-Dev num agente da conta (ADR-0010 A2, `codev/application/acp-engine.ts`):** com o interruptor «Agentes da tua
+  conta (experimental)» (`dx2.codevAcp`) o menu do modelo oferece os agentes instalados que falam ACP; escolhido um
+  (`dx2.codevEngine`), `routedGateway` abre as conversas simples nele (`codev-acp:<run>`) e as que precisam das
+  ferramentas do dxtutor no agente v2. Os mesmos `agents_acp_*`, o mesmo arranque aprovado e auditado. **GOTCHA:** o
+  `acp://event` tem dois ouvintes (o separador e o Co-Dev): cada um ignora as corridas que não abriu — um terceiro tem
+  de fazer o mesmo. **GOTCHA:** a revisão do editor encontra um bloco pelo id (`<chamada>:<n>`), por isso as chamadas revistas
+  numeram-se uma vez por processo (`acp::NEXT_CALL`), não por corrida: duas conversas seguidas que começavam ambas em
+  `acp-1` mandavam a decisão da segunda à primeira (o passo `acpShell` depois do `acpEngine` mostrou-o, 2026-12-22). Uma permissão responde-se com `allow_once`/`reject_once`, nunca «sempre»; o uso não é medido (sem
+  `usage`), e a conversa diz no 1.º turno que conta no plano da pessoa. **O 1.º pedido leva o contexto do IDE**
+  (`domain/acp-engine::acpIdeContext`, A2d): a pasta aberta, mudar ficheiros só pela ferramenta de edição dele (vem em
+  blocos), nunca pela shell, e a ferramenta `ide` do servidor `dxtutor`; o que a pessoa vê na conversa é só o pedido dela.
+  **O diff do turno (A2e, `src-tauri/src/acp_turn.rs`):** o `prompt` do `acp_host` escreve a árvore de trabalho antes de o
+  pedido sair e depois de acabar (também parado ou falhado; nunca no revisor só de leitura) e compara-as com o mesmo
+  `Checkpoints` do v2, por `mark` (sem commit nem ref: não há volta atrás). A linha «N ficheiros alterados» e o painel são
+  os do v2. **GOTCHA:** a página PEDE-O (`agents_acp_turn_diff`) quando o `agents_acp_prompt` responde, em vez de o
+  receber por evento: o evento e a resposta do comando não têm ordem garantida, e o turno fecha com a resposta.
+  O que fica do agente v2 sem par (as acções do `ide` que mudam, o `backlog_propose`, os modos) espera
+  pela decisão do dono no ADR-0010 («Paridade com o agente v2»). Testes: `tests/codev.acp-engine.test.ts`,
+  `e2e/codev-acp-engine.e2e.ts` e os passos `acpEngine` (o `gemini` falso responde ao `session/prompt`; o contexto no 1.º
+  pedido) e `acpShell` (ele muda um ficheiro pela própria shell).
 - Testes: `cargo test -p dxtutor-ide --lib agents::` (um repositório real: ramo novo, ramo antigo saltado),
   `tests/agents.test.ts` e o passo `agents` do auto-teste (um `claude` FALSO numa pasta `dxtutor-fake-agent` do PATH —
   o `scripts/selftest.sh` põe-no; sem ele o passo não corre, para nunca lançar o verdadeiro).
@@ -86,6 +172,8 @@ e os agentes externos, com ponto de estado, modelo/agente e idade. Feature tipad
   `show(id)` mostra a conversa no painel) e `services.agents` (+ `leftovers`). `domain/tree.ts` (PURO) arruma: uma
   conversa vai para o projecto da issue, um agente para o projecto da pasta onde corre (a raiz, numa worktree); primeiro
   o que precisa da pessoa, depois o que trabalha. Uma conversa vazia (nunca correu, sem issue) não aparece.
+- **Uma sessão são duas linhas (2026-12-23):** o nome por cima; por baixo o estado por palavras («needs you», «working») e o modelo; a idade à direita.
+  Na linha única, o modelo e a idade deixavam ~60 px ao nome, e o estado era só a cor do ponto. Os ícones são os da app (`svg`), não caracteres.
 - «Por ler» (negrito): acabou depois da última vez que se abriu; a conversa à vista nunca está por ler. O contador da
   barra de actividade conta as decisões à espera. O que está aberto/fechado e o filtro «só o activo» não se gravam.
 - Redesenha-se no máximo a cada 50 ms (o mapa de agentes muda a cada evento) e de segundo a segundo enquanto algo
@@ -140,7 +228,9 @@ editor (`kind: "preview"`) com a página que um servidor DESTA máquina serve. F
   (dentro do `with_webview`, à espera num `spawn_blocking`, 10 s), cortada pela região em píxeis do ecrã (`k = largura da
   imagem ÷ largura CSS`), ARGB32 pré-multiplicado → RGBA, o lado maior ≤ 1600 e o PNG ≤ 3,75 MB (o `MAX_IMAGE_BYTES` do
   H5c; reduz para metade até caber) — tudo puro em `preview_design.rs` (`crop_of`, `rgba_of_argb32`, `fit`, `png_shot`).
-  Fora do Linux, `PREVIEW_SNAPSHOT_UNSUPPORTED` e o botão não aparece. O PNG entra no compositor pelo `codev.ask` (que
+  Fora do Linux, `PREVIEW_SNAPSHOT_UNSUPPORTED` e o botão não aparece. GOTCHA: pergunta-se o sistema no acto
+  (`canCapture`), nunca ao carregar o módulo — a app só o diz depois, e até lá o `os()` responde «linux». Fora do Linux o
+  `previewShot` prova que nada é oferecido e diz que saltou. O PNG entra no compositor pelo `codev.ask` (que
   ganhou `images`) com as regras de uma imagem colada (`imageKindOf` lê o tipo dos bytes) e um chip `screenshot` que diz
   que o que se vê é da página. Os bytes de uma imagem nunca passam pela redacção (H5c): a nota di-lo à pessoa. Medido na
   app real (passo `previewShot`, Xvfb, escala 2): uma região de 120×60 CSS sobre um bloco vermelho chega como PNG
@@ -220,14 +310,14 @@ externo) recebe da árvore principal, além do checkout, o que a PESSOA configur
 (`git worktree list`: a principal, as do Co-Dev, as dos agentes — pela pasta de cada um, `codev::repo_dir` — e outras):
 tamanho (`resources::size_of`, sem seguir ligações, ≤ 400 000 entradas → `partial`), alterações por commitar, último
 commit e última mudança (o índice da worktree e os ficheiros por commitar), a issue e a sessão Co-Dev, e os processos
-cujo `cwd` está nela (`/proc`, só Linux, o mais interior ganha; nunca a IDE nem os antepassados). Comandos (389):
+cujo `cwd` está nela (`tutor_eval::procinfo`, Linux e macOS; o mais interior ganha; nunca a IDE nem os antepassados). Comandos (389):
 - `worktrees_overview(root)` (só leitura); `worktree_remove(root, path, command, decided_at)`: só uma worktree ligada do
   `git worktree list`, com o comando aprovado (`resources::remove_path`: `git worktree remove`, nunca `--force`; `prune`
   sem pasta; alterações por commitar mantêm-na; o ramo fica); recusa com sessão Co-Dev ou processos lá dentro; uma do
   Co-Dev vai pelo `codev_worktree::remove` (o registo da issue), as outras pelo `board::audited` (`worktree.remove`).
 - `worktree_sleep(root, path, targets: [{pid, start}])`: «adormecer» = SIGTERM só aos processos aprovados, cada um
-  verificado outra vez (pid + hora de arranque do `/proc/<pid>/stat`, ainda lá dentro), espera ≤ 5 s; a worktree fica;
-  auditado (`worktree.sleep`) com as linhas de comando. Fora do Linux recusa.
+  verificado outra vez (pid + hora de arranque, `procinfo::Info::start`, ainda lá dentro), espera ≤ 5 s; a worktree fica;
+  auditado (`worktree.sleep`) com as linhas de comando. Noutros sistemas recusa.
 - `board::audited`/`board::audit_for` são o auxiliar partilhado («sent» antes — sem ele nada corre — e o resultado);
   os agendamentos (10a) usam-no também.
 - Testes: `cargo test -p tutor-eval gitwork::resources`, `cargo test -p dxtutor-ide --lib -- worktree_resources`,

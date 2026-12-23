@@ -17,7 +17,7 @@ export const THEME_VARS = [
 /** Os valores do tema escuro por omissão (styles.css), para quando o tema não responde. */
 const FALLBACK: Record<string, string> = {
   "--bg-base": "#0f0f11", "--bg-elevated": "#1b1b1e", "--bg-hover": "#242428", "--border-strong": "#37373c",
-  "--fg": "#e8e8ea", "--fg-dim": "#8a8a90", "--fg-muted": "#6e6e75", "--accent": "#e06c3b", "--green": "#5cc9a7",
+  "--fg": "#e8e8ea", "--fg-dim": "#a0a0a7", "--fg-muted": "#86868e", "--accent": "#e06c3b", "--green": "#5cc9a7",
   "--guide": "#2f2f34", "--font-ui": "Inter, -apple-system, 'Segoe UI', system-ui, Roboto, sans-serif",
   "--font-mono": "'Cascadia Code', 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace",
 };
@@ -31,7 +31,7 @@ export function standaloneSvg(d: Design, vars: Record<string, string>): { svg: s
     .replace(/<rect [^>]*fill="url\(#arch-grid\)"\/>/, "")
     .replace(/<path [^>]*stroke="transparent"[^>]*\/>/g, "")
     .replace(/ data-[a-z]+="[^"]*"/g, "")
-    .replace(/ style="cursor:[^"]*"/g, "")
+    .replace(/ cursor="[^"]*"/g, "")
     .replace(/var\((--[a-z-]+)\)/g, (_, n: string) => value(n));
   const out = `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<svg xmlns="http://www.w3.org/2000/svg" width="${b.w}" height="${b.h}" viewBox="${b.x} ${b.y} ${b.w} ${b.h}">` +

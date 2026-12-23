@@ -665,6 +665,50 @@ fn the_preview_tool_enters_new_desktop_sessions_and_a_resume_keeps_it() {
 }
 
 #[test]
+fn the_browser_tool_enters_new_desktop_sessions_and_a_resume_keeps_it() {
+    let proj = tempfile::tempdir().unwrap();
+    let base = tempfile::tempdir().unwrap().keep();
+    let names = |id: &str| -> Vec<String> {
+        get(id)
+            .unwrap()
+            .agent
+            .tool_defs()
+            .into_iter()
+            .map(|d| d.name)
+            .collect()
+    };
+    let spec = |browser: bool, resume: Option<String>| StartSpec {
+        root: proj.path().display().to_string(),
+        sessions_base: Some(base.clone()),
+        provider: Some("ollama".into()),
+        model: Some("qwen3:4b".into()),
+        sandbox: Some(false),
+        browser,
+        resume,
+        ..Default::default()
+    };
+    let id = start(spec(true, None), &key("sk"), None).unwrap();
+    assert!(names(&id).iter().any(|n| n == tutor_agent::browser::NAME));
+    close(&id);
+    // resumed by the headless agent (no window): the recorded scope keeps the tool, which needs no window
+    let rid = start(spec(false, Some(id.clone())), &key("sk"), None).unwrap();
+    assert!(names(&rid).iter().any(|n| n == tutor_agent::browser::NAME));
+    close(&rid);
+    let other = start(spec(false, None), &key("sk"), None).unwrap();
+    assert!(!names(&other)
+        .iter()
+        .any(|n| n == tutor_agent::browser::NAME));
+    close(&other);
+    let meta: SessionMeta = serde_json::from_value(serde_json::json!({
+        "id": "s", "root": "/p", "model": "m", "effort": "high", "system": [],
+        "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1,
+        "toolset": 8, "scopes": [],
+    }))
+    .unwrap();
+    assert!(session_browser_tool(&meta).is_none());
+}
+
+#[test]
 fn the_debug_tool_enters_only_debugging_sessions_of_toolset_22() {
     let spec = StartSpec {
         debug: true,
@@ -678,7 +722,7 @@ fn the_debug_tool_enters_only_debugging_sessions_of_toolset_22() {
             "toolset": v, "scopes": scopes,
         }))
         .unwrap();
-        session_debug_tool(&meta, &None).map(|t| t.name().to_string())
+        session_debug_tool(&meta, &None, None).map(|t| t.name().to_string())
     };
     assert_eq!(tool(22, &["debug"]).as_deref(), Some("debug"));
     assert_eq!(
@@ -690,6 +734,65 @@ fn the_debug_tool_enters_only_debugging_sessions_of_toolset_22() {
     assert_eq!(tool(22, &["backlog"]), None);
     assert_eq!(tool(21, &["debug"]), None);
     assert_eq!(tool(8, &[]), None);
+    // ADR-0020 L1: a debugging session created in the window drives the IDE's debugger instead, in the same place
+    assert_eq!(
+        tool(TOOLSET_VERSION, &["debug", "live_debug"]).as_deref(),
+        Some(crate::live_debug_tool::NAME)
+    );
+    // `live_debug` alone (not a debugging session) gives nothing
+    assert_eq!(tool(TOOLSET_VERSION, &["live_debug"]), None);
+}
+
+/// ADR-0020 L1: a NEW `/debug` session of the window records `live_debug` and has the `debugger` (not the probe); a
+/// resume without the window keeps the same tool list; a non-debugging session never gets it.
+#[test]
+fn the_debugger_enters_new_debugging_sessions_of_the_window_and_a_resume_keeps_it() {
+    let proj = tempfile::tempdir().unwrap();
+    let base = tempfile::tempdir().unwrap().keep();
+    let names = |id: &str| -> Vec<String> {
+        get(id)
+            .unwrap()
+            .agent
+            .tool_defs()
+            .into_iter()
+            .map(|d| d.name)
+            .collect()
+    };
+    let tool: Arc<dyn Tool> = Arc::new(crate::live_debug_tool::LiveDebugTool::new(
+        Arc::new(|_| {}),
+        Default::default(),
+    ));
+    let spec = |debug: bool, live: Option<Arc<dyn Tool>>, resume: Option<String>| StartSpec {
+        root: proj.path().display().to_string(),
+        sessions_base: Some(base.clone()),
+        provider: Some("ollama".into()),
+        model: Some("qwen3:4b".into()),
+        sandbox: Some(false),
+        debug,
+        live_debug: live,
+        resume,
+        ..Default::default()
+    };
+    let id = start(spec(true, Some(tool.clone()), None), &key("sk"), None).unwrap();
+    let n = names(&id);
+    assert!(n.iter().any(|n| n == crate::live_debug_tool::NAME), "{n:?}");
+    assert!(!n.iter().any(|n| n == crate::debug_tool::NAME), "{n:?}");
+    close(&id);
+    let rid = start(spec(true, None, Some(id.clone())), &key("sk"), None).unwrap();
+    assert_eq!(names(&rid), n, "a resume keeps the tool list");
+    close(&rid);
+    // without the window (headless, the eval) a `/debug` keeps the sandboxed probe
+    let headless = start(spec(true, None, None), &key("sk"), None).unwrap();
+    assert!(names(&headless)
+        .iter()
+        .any(|n| n == crate::debug_tool::NAME));
+    close(&headless);
+    // a session that is not a debugging one never gets it
+    let other = start(spec(false, Some(tool), None), &key("sk"), None).unwrap();
+    assert!(!names(&other)
+        .iter()
+        .any(|n| n == crate::live_debug_tool::NAME || n == crate::debug_tool::NAME));
+    close(&other);
 }
 
 #[test]
@@ -749,6 +852,7 @@ fn backlog_tools_enter_only_backlog_sessions_of_toolset_11() {
         host_tools_v14: vec![Arc::new(T("ide14"))],
         host_tools_v20: vec![Arc::new(T("ide20"))],
         host_tools_v21: vec![Arc::new(T("ide21"))],
+        host_tools_v26: vec![Arc::new(T("ide26"))],
         backlog: true,
         ..Default::default()
     };
@@ -959,13 +1063,11 @@ fn toolset_9_sessions_get_the_tools_of_their_kind_and_resume_with_them() {
             .map(|d| d.name)
             .collect()
     };
-    // a plain chat: neither arch_propose nor finish_issue
+    // a plain chat: no arch_propose; from toolset 26 finish_issue too (an issue may start mid-conversation)
     let chat = start(spec(false, None, None), &key("sk"), None).unwrap();
     let n = names(&chat);
-    assert!(
-        !n.iter().any(|t| t == "arch_propose" || t == "finish_issue"),
-        "{n:?}"
-    );
+    assert!(!n.iter().any(|t| t == "arch_propose"), "{n:?}");
+    assert!(n.iter().any(|t| t == "finish_issue"), "{n:?}");
     assert!(n.iter().any(|t| t == "ask_human") && n.iter().any(|t| t == "suggest"));
     // the Claude prefix lives an hour (the review pauses)
     assert_eq!(get(&chat).unwrap().agent.cfg.cache_ttl, CacheTtl::OneHour);
@@ -976,7 +1078,6 @@ fn toolset_9_sessions_get_the_tools_of_their_kind_and_resume_with_them() {
     let arch = start(spec(true, None, None), &key("sk"), None).unwrap();
     let before = names(&arch);
     assert!(before.iter().any(|t| t == "arch_propose"));
-    assert!(!before.iter().any(|t| t == "finish_issue"));
     // a resume keeps the saved kind, whatever the UI says now
     close(&arch);
     let again = start(spec(false, None, Some(arch.clone())), &key("sk"), None).unwrap();
@@ -1207,6 +1308,122 @@ fn the_guided_gate_asks_for_an_issue_or_a_requirement_before_production_code() {
     )
     .unwrap();
     assert!(!guided_on(&get(&id2).unwrap()));
+}
+
+#[test]
+fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_on_it() {
+    let proj = tempfile::tempdir().unwrap();
+    let db = proj.path().join("board.sqlite3");
+    let spec = StartSpec {
+        root: proj.path().display().to_string(),
+        mode: Some("auto".into()),
+        sessions_base: Some(proj.path().join(".s")),
+        provider: Some("ollama".into()),
+        ollama_host: Some("http://127.0.0.1:9".into()),
+        change_log: Some(db.clone()),
+        ..Default::default()
+    };
+    let id = start(spec, &key("sk"), None).unwrap();
+    let s = get(&id).unwrap();
+    assert!(s.toolset >= 26);
+    chat_request(&s);
+    let start_call = |k: &str| PendingCall {
+        id: "c".into(),
+        name: "ide".into(),
+        input: serde_json::json!({"action": "project.start", "args": {"key": k}}),
+        read_only: false,
+        command: None,
+        hunks: vec![],
+        hook: None,
+        why: None,
+    };
+    let gate = |c: &PendingCall| guided_gate(&s, c, Verdict::Allow, &HashMap::new());
+    // no Project yet: refused, the backlog comes first
+    assert!(
+        matches!(gate(&start_call("DX-1")), Verdict::Deny { reason } if reason.contains("/backlog"))
+    );
+    let root = s.board_root.display().to_string();
+    let mut st = tutor_board::project::ProjectStore::open(&db).unwrap();
+    let p = st
+        .apply(
+            &root,
+            "ana",
+            1,
+            serde_json::from_value(serde_json::json!({"op": "create_issue", "title": "Ping a host", "points": 3, "acceptance": ["Dado um host, quando o pingo, então vejo o tempo"]})).unwrap(),
+        )
+        .unwrap();
+    let k = p.issues[0].key.clone();
+    // not Ready but for the person's yes (no story, no scope): refused, with what it lacks
+    assert!(
+        matches!(gate(&start_call(&k)), Verdict::Deny { reason } if reason.contains("not Ready") && reason.contains("âmbito"))
+    );
+    st.apply(
+        &root,
+        "ana",
+        1,
+        serde_json::from_value(serde_json::json!({"op": "update_issue", "key": k, "story_as": "admin", "story_want": "ping", "story_so": "know", "scope": ["src/**"]})).unwrap(),
+    )
+    .unwrap();
+    // even in Auto, starting an issue asks the person, with its story and criteria
+    match gate(&start_call(&k)) {
+        Verdict::Ask { reason, .. } => assert!(
+            reason.contains(&format!("{k} — Ping a host"))
+                && reason.contains("Aceitas?")
+                && reason.contains("Dado um host"),
+            "{reason}"
+        ),
+        v => panic!("{v:?}"),
+    }
+    assert!(matches!(gate(&start_call("DX-99")), Verdict::Deny { .. }));
+    // «continua o projecto»: project.next asks the person itself, with the story (the model need not remember to)
+    let next_call = PendingCall {
+        input: serde_json::json!({"action": "project.next"}),
+        ..start_call(&k)
+    };
+    match gate(&next_call) {
+        Verdict::Ask { reason, .. } => assert!(
+            reason.contains(&format!("{k} — Ping a host")) && reason.contains("Aceitas?"),
+            "{reason}"
+        ),
+        v => panic!("{v:?}"),
+    }
+    // yes: the conversation works on the issue (production code may change; the flow tools are about it)
+    let b = binding_asked(&s, &start_call(&k)).unwrap();
+    adopt_issue(&s, &k);
+    *s.bound.lock().unwrap() = Some(b);
+    assert_eq!(s.issue_key.lock().unwrap().as_deref(), Some(k.as_str()));
+    assert_eq!(s.flow.criteria.lock().unwrap().len(), 1);
+    // the person's next request keeps the issue's work: its criteria are there for finish_issue (they were
+    // cleared with every new request, and finish_issue said «não é uma issue com critérios»)
+    let _ = send(&id, Some("continua".into()), None, &mut |_| {}, &mut |_| {});
+    assert_eq!(s.issue_key.lock().unwrap().as_deref(), Some(k.as_str()));
+    assert_eq!(s.flow.criteria.lock().unwrap().len(), 1);
+    let edit = PendingCall {
+        id: "e".into(),
+        name: "edit".into(),
+        input: serde_json::json!({"path": "src/main.rs"}),
+        read_only: false,
+        command: None,
+        hunks: vec![],
+        hook: None,
+        why: None,
+    };
+    assert_eq!(gate(&edit), Verdict::Allow);
+    // working on it: project.next only reads (nothing more to ask)
+    assert_eq!(gate(&next_call), Verdict::Allow);
+    // answered (finish_issue): until the turn ends the board still shows it In progress, so project.next would give
+    // it back — a loop the model never leaves. Refused instead, with what to do: end the turn in words
+    *s.flow.finished.lock().unwrap() = Some(serde_json::json!({"criteria": []}));
+    for call in [&next_call, &start_call(&k)] {
+        match gate(call) {
+            Verdict::Deny { reason } => assert!(
+                reason.contains(&format!("{k} is done for this turn"))
+                    && reason.contains("end your turn with a written answer"),
+                "{reason}"
+            ),
+            v => panic!("{v:?}"),
+        }
+    }
 }
 
 #[test]
@@ -2530,7 +2747,8 @@ fn an_issue_session_is_held_on_a_high_security_finding_and_every_session_is_advi
     };
     let chat = start(spec(None), &key("sk"), None).unwrap();
     let c = get(&chat).unwrap();
-    assert!(c.flow.finish_gate.lock().unwrap().is_none());
+    // toolset 26: a chat may start an issue (`ide project.next`), so it is held like an issue session
+    assert!(c.flow.finish_gate.lock().unwrap().is_some());
     let advise = c.agent.advisor.clone().expect("every session is advised");
     let note = advise(
         "write",
@@ -2595,6 +2813,48 @@ fn the_criteria_table_sends_the_issue_to_review_and_failing_tests_send_it_back()
             .collect();
         assert_eq!(kinds, ["finish", "tests"]);
     }
+}
+
+#[test]
+fn checks_that_do_not_finish_leave_the_issue_in_review_and_say_so() {
+    let (d, _id, s, root) = issue_session("sleep 30");
+    *s.issue_key.lock().unwrap() = Some("DX-1".into());
+    assert!(start_work(&s, "DX-1", None).is_ok());
+    *s.flow.finished.lock().unwrap() =
+        Some(serde_json::json!({"criteria": [{"index": 1, "met": true, "evidence": "t"}]}));
+    // the person stopped the turn while the checks ran (a timeout is the same: unfinished)
+    s.agent.ctx.cancel.store(true, Ordering::SeqCst);
+    let evs = RefCell::new(vec![]);
+    let t0 = std::time::Instant::now();
+    settle_flow(&s, &|e| evs.borrow_mut().push(e));
+    assert!(t0.elapsed() < std::time::Duration::from_secs(20));
+    let st = tutor_board::project::ProjectStore::open(&d.path().join("board.sqlite3")).unwrap();
+    let i = st
+        .load(&root, 3)
+        .unwrap()
+        .issues
+        .into_iter()
+        .find(|i| i.key == "DX-1")
+        .unwrap();
+    // not «os testes falharam»: the issue stays in Review, with no failed attempt
+    assert_eq!((i.state.as_str(), i.attempts), ("review", 0));
+    let audit = st.audit(&root, Some("DX-1")).unwrap();
+    assert_eq!(audit.last().unwrap().outcome.as_deref(), Some("unfinished"));
+    let notes: Vec<String> = evs
+        .borrow()
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::Notice { text } => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("não chegaram ao fim") && n.contains("Review")),
+        "{notes:?}"
+    );
+    assert!(!notes.iter().any(|n| n.contains("falharam")), "{notes:?}");
 }
 
 #[test]
@@ -3417,4 +3677,160 @@ fn a_turn_that_changed_files_ends_with_its_diff() {
     assert!(f.patch.contains("+mais"));
     assert!(turn_file(&id, cp, tree, "/etc/passwd").is_err());
     assert!(turn_file("nenhuma", cp, tree, "a.txt").is_err());
+}
+
+#[test]
+fn a_turn_the_model_ended_without_a_word_is_one_the_harness_closes() {
+    use super::turn::wrote_text;
+    use tutor_agent::Role;
+    let msg = |role: Role, content: Vec<serde_json::Value>| Message { role, content };
+    let tool = serde_json::json!({"type": "tool_use", "id": "t", "name": "read", "input": {}});
+    let result = serde_json::json!({"type": "tool_result", "tool_use_id": "t", "content": "x"});
+    let t = vec![
+        msg(
+            Role::User,
+            vec![serde_json::json!({"type": "text", "text": "sim quero"})],
+        ),
+        msg(Role::Assistant, vec![tool]),
+        msg(Role::User, vec![result]),
+        msg(Role::Assistant, vec![]),
+    ];
+    assert!(!wrote_text(&t));
+    // blank text is no answer; a word anywhere in the turn is
+    assert!(!wrote_text(&[msg(
+        Role::Assistant,
+        vec![serde_json::json!({"type": "text", "text": "  "})]
+    )]));
+    assert!(wrote_text(&[msg(
+        Role::Assistant,
+        vec![serde_json::json!({"type": "text", "text": "Feito."})]
+    )]));
+    // the person's words are not the model's
+    assert!(!wrote_text(&t[..1]));
+}
+
+/// Serve the chat requests of Ollama's native API (`/api/chat`, NDJSON) from `replies`, one per request, in order;
+/// the other paths get 404. The handle returns the chat requests' bodies.
+fn serve_chat(replies: Vec<&'static str>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let handle = std::thread::spawn(move || {
+        let mut replies = replies.into_iter();
+        let mut asked = vec![];
+        // at most a few connections, and none after 20 s: a test that goes wrong fails, it does not hang
+        listener.set_nonblocking(true).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        for _ in 0..8 {
+            let mut sock = loop {
+                match listener.accept() {
+                    Ok((sock, _)) => break sock,
+                    Err(_) if std::time::Instant::now() < deadline => {
+                        std::thread::sleep(std::time::Duration::from_millis(10))
+                    }
+                    Err(_) => return asked,
+                }
+            };
+            sock.set_nonblocking(false).unwrap();
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 65536];
+            let (head, body) = loop {
+                let n = sock.read(&mut chunk).unwrap_or(0);
+                buf.extend_from_slice(&chunk[..n]);
+                let text = String::from_utf8_lossy(&buf).to_string();
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let len = text[..end]
+                        .lines()
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                        })
+                        .unwrap_or(0);
+                    if buf.len() >= end + 4 + len || n == 0 {
+                        break (text[..end].to_string(), text[end + 4..].to_string());
+                    }
+                }
+                if n == 0 {
+                    break (text, String::new());
+                }
+            };
+            if !head.contains("/api/chat") {
+                let _ = sock.write_all(
+                    b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+                );
+                continue;
+            }
+            asked.push(body);
+            let Some(reply) = replies.next() else {
+                let _ = sock.write_all(b"HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+                break;
+            };
+            let _ = sock.write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/x-ndjson\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
+                    reply.len()
+                )
+                .as_bytes(),
+            );
+            if replies.len() == 0 {
+                break;
+            }
+        }
+        asked
+    });
+    (url, handle)
+}
+
+#[test]
+fn a_model_that_ends_its_turn_without_a_word_gets_one_more_go_with_a_note() {
+    let silent = concat!(
+        r#"{"model":"m","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+        "\n"
+    );
+    let words = concat!(
+        r#"{"model":"m","message":{"role":"assistant","content":"Fiz o teste do PING-3."},"done":false}"#,
+        "\n",
+        r#"{"model":"m","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+        "\n"
+    );
+    let (url, server) = serve_chat(vec![silent, words]);
+    let proj = tempfile::tempdir().unwrap();
+    let base = tempfile::tempdir().unwrap();
+    let spec = StartSpec {
+        root: proj.path().display().to_string(),
+        sessions_base: Some(base.path().to_path_buf()),
+        provider: Some("ollama".into()),
+        ollama_host: Some(url),
+        ..Default::default()
+    };
+    let id = start(spec, &key("sk"), None).unwrap();
+    let mut text = String::new();
+    let r = send(
+        &id,
+        Some("continua o projecto".into()),
+        None,
+        &mut |e| {
+            if let AgentEvent::Stream {
+                event: tutor_agent::StreamEvent::TextDelta { text: t, .. },
+            } = e
+            {
+                text.push_str(&t);
+            }
+        },
+        &mut |_| {},
+    );
+    let asked = server.join().unwrap();
+    assert!(r.is_ok(), "{r:?}");
+    assert_eq!(asked.len(), 2, "one more request, and only one");
+    assert!(!asked[0].contains("Acabaste o turno sem escrever"));
+    assert!(
+        asked[1].contains("Acabaste o turno sem escrever"),
+        "{}",
+        asked[1]
+    );
+    // the model's words reached the person, and the harness had nothing to close
+    assert!(text.contains("Fiz o teste do PING-3."), "{text}");
+    assert!(!text.contains("sem resposta escrita"), "{text}");
+    close(&id);
 }

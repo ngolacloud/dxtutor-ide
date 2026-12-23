@@ -973,7 +973,12 @@ fn toolset_9_offers_finish_issue_only_to_issue_sessions_and_keeps_8_as_it_was() 
     assert_eq!(names(&tools(23, true)), n15);
     // toolset 25: the same tools (only the `read` of a long file changes, with an outliner — tests/tools.rs)
     assert_eq!(names(&tools(25, true)), n24);
-    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 25);
+    // toolset 26: the same tools in an issue session; `finish_issue` now in every session too (an issue
+    // may start mid-conversation, `ide project.next`), so a session without an issue gets the same list
+    assert_eq!(names(&tools(26, true)), n24);
+    assert_eq!(names(&tools(26, false)), n24);
+    assert!(!names(&tools(25, false)).contains(&"finish_issue".to_string()));
+    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 26);
 }
 
 /// H7 (toolset 24): `task` runs one of the project's agents — its prompt and only the read tools it names; an
@@ -1143,4 +1148,129 @@ fn a_session_rewritten_to_a_prefix_reopens_with_it() {
         2
     );
     assert!(!d.path().join("s1.jsonl.tmp").exists());
+}
+
+#[test]
+fn an_ask_human_that_repeats_the_request_is_refused_and_the_work_goes_on() {
+    use tutor_agent::tools::flow::{echoes_request, ASK_HUMAN};
+    // the words of the request again (case, punctuation, a word or so) are not a question; a real one is
+    for (q, r) in [
+        (
+            "Continue o trabalho do projecto",
+            "continue o trabalho do projecto",
+        ),
+        (
+            "Continue o trabalho do projecto?",
+            "continue o trabalho do projecto",
+        ),
+        (
+            "Queres que continue o trabalho do projecto?",
+            "continue o trabalho do projecto",
+        ),
+        (
+            "criar um projecto de ping em Rust",
+            "/project criar um projecto de ping comand CLI em Rust",
+        ),
+    ] {
+        assert!(echoes_request(q, r), "{q} ← {r}");
+    }
+    for (q, r) in [
+        (
+            "Uso clap ou argumentos à mão?",
+            "cria um CLI de ping em Rust",
+        ),
+        (
+            "Qual é o host por omissão: localhost ou 8.8.8.8?",
+            "continue o trabalho do projecto",
+        ),
+        ("", "x"),
+        ("Apago o ficheiro?", "apaga o ficheiro velho"),
+        ("Corrijo o bug no lexer ou no parser?", "corrige o bug"),
+    ] {
+        assert!(!echoes_request(q, r), "{q} ← {r}");
+    }
+
+    let d = tempfile::tempdir().unwrap();
+    let fs = FlowState::default();
+    let provider = scripted(vec![
+        // a small model hands the request back as a question: refused, nothing is blocked
+        step(
+            StopReason::ToolUse,
+            vec![tool(
+                "q1",
+                ASK_HUMAN,
+                json!({"question": "Continue o trabalho do projecto"}),
+            )],
+        ),
+        // it carries on, then asks a real question
+        step(
+            StopReason::ToolUse,
+            vec![tool(
+                "q2",
+                ASK_HUMAN,
+                json!({"question": "Uso clap ou argumentos à mão?", "options": ["clap", "à mão"]}),
+            )],
+        ),
+        step(StopReason::EndTurn, vec![text("pergunto antes de seguir")]),
+    ]);
+    let seen = provider.clone();
+    let tools = agent_tools(&ToolsetOptions::default(), 6, &fs, None, vec![]);
+    let agent = Agent::new(provider, tools, AgentConfig::new("m"), ctx(d.path()));
+    let mut t = Transcript::new();
+    agent
+        .run_turn(
+            &mut t,
+            Some(Message::user_text("continue o trabalho do projecto")),
+            &mut |_| {},
+            &mut |_| Decision::Allow,
+        )
+        .unwrap();
+    // the model was told why, and to go on
+    let second = seen.seen.lock().unwrap()[1].clone();
+    let told = serde_json::to_string(&second.messages).unwrap();
+    assert!(
+        told.contains("ask_human recusado") && told.contains("continua o"),
+        "{told}"
+    );
+    // only the real question reached the human
+    assert_eq!(
+        fs.question.lock().unwrap().as_deref(),
+        Some("Uso clap ou argumentos à mão? (clap / à mão)")
+    );
+}
+
+#[test]
+fn a_call_with_a_number_written_as_text_runs_instead_of_coming_back_refused() {
+    // a small local model writes `"limit": "1"` (seen with llama3.1:8b and qwen3.5:9b, 2026-12-22)
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("a.txt"), "um\ndois\n").unwrap();
+    let provider = scripted(vec![
+        step(
+            StopReason::ToolUse,
+            vec![tool("r", "read", json!({"path": "a.txt", "limit": "1"}))],
+        ),
+        step(StopReason::EndTurn, vec![text("lido")]),
+    ]);
+    let tools = agent_tools(
+        &ToolsetOptions::default(),
+        6,
+        &FlowState::default(),
+        None,
+        vec![],
+    );
+    let agent = Agent::new(provider, tools, AgentConfig::new("m"), ctx(d.path()));
+    let mut t = Transcript::new();
+    agent
+        .run_turn(
+            &mut t,
+            Some(Message::user_text("lê o a.txt")),
+            &mut |_| {},
+            &mut |_| Decision::Allow,
+        )
+        .unwrap();
+    let all = serde_json::to_string(t.messages()).unwrap();
+    assert!(!all.contains("input inválido"), "{all}");
+    assert!(all.contains("um") && !all.contains("dois"), "{all}");
+    // the transcript keeps the call as it ran
+    assert!(all.contains(r#""limit":1"#), "{all}");
 }

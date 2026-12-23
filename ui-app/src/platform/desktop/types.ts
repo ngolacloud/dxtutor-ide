@@ -38,6 +38,10 @@ export interface Desktop {
   termLine?: (t: string, e?: boolean) => void; envFor?: () => Record<string, string>;
   gitInit?: () => unknown; approve?: (id: string, ok: boolean) => void;
   open?: (p?: string) => unknown; close?: () => void;
+  /** why the last `openFolder` failed (the folder was moved or deleted…), until the next one opens */
+  openError?: string;
+  /** the folder of the last session that did not reopen at startup: the Welcome page says so (and offers a way on) */
+  reopenFailed?: { path: string; error: string } | null;
   delegate?: (writes: [string, string][], o?: { signal?: AbortSignal | null; onStatus?: (s: string) => void }) => Promise<DelegateResult>;
   cancelTask?: (id: string) => Promise<boolean>;
   exec?: (cmd: string) => Promise<VerifyOutcome>;
@@ -69,27 +73,7 @@ export type DelegateResult = AgentTask;
 
 declare global {
   // Globais lexicais (let/const em boot.js/app.js) que o pair.ts não declara.
-  const STAGED: Set<string>;
-  const GIT: GitState;
-  const COMMITS: { h: string; m: string }[];
-  const LS: { get: <T = unknown>(k: string, d?: T) => T; set: (k: string, v: unknown) => void };
-  const PROV: Record<string, Prov>;
-  const ENVS: Envs;
-  var ACTIVE: string;
-  const rel: (t: number) => string;
-  const changes: () => string[];
-  const stOf: (p: string) => unknown;
-  const use: (p: string, tok: number) => void;
-  const goPane: (p: string) => void;
-  let SAMPLE: ((input: string | SampleMsg[], o?: SampleOpts) => Promise<SampleOutput>) | null;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
-  var termRefreshPrompt: () => void;
-  var card: (w: string, html: string) => { el: HTMLElement; bd: HTMLElement; tools: HTMLElement };
-  var commit: (msg?: string, author?: string) => unknown;
-  var checkout: (b: string, create?: boolean) => boolean;
-  var gfStart: (kind: string, name: string) => string;
-  var gfFinish: (b?: string, author?: string) => CommitNode | null;
-  var updateAgentUI: (...a: unknown[]) => void;
   var JSZip: unknown;
   // Donas de features/codereview.ts, lidas pelo selftest (passo `codereview`).
 }

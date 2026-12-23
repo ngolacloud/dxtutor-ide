@@ -12,7 +12,10 @@ import { isDesktop } from "../../../platform/tauri/core";
 import type { CodevPort, Commit, Dialog, Git, IssuePrompt, Notifier, Workspace } from "../application/ports";
 import { codevIssue } from "../../../app/codev-issue";
 import type { Issue, Project } from "../domain/types";
+import { askConfirm, askText } from "../../../app/ask";
 import { services } from "../../../app/services";
+import { workspaceStore } from "../../../app/store/workspace";
+import { toast } from "../../../core";
 
 const G = window as unknown as {
   DXR?: {
@@ -23,13 +26,6 @@ const G = window as unknown as {
     idle?: () => Promise<unknown>;
     projectCmd?: (kind: "test" | "lint") => { cmd: string } | null;
   };
-  openTab?: (t: { id: string; title: string; kind: string }) => void;
-  ROOT?: string;
-  openPath?: (p: string, line?: number) => void;
-  toast?: (m: string) => void;
-  checkout?: (branch: string, create?: boolean) => unknown;
-  codevAgentStory?: (s: { id: string; title: string; type: string; pts: number; note?: string }) => Promise<void> | null;
-  codevAgentAvailable?: () => boolean;
 };
 
 const gitc = gitClient();
@@ -56,8 +52,9 @@ export async function loadMe(root: string): Promise<void> {
 export const git: Git = {
   available: () => !!G.DXR?.git,
   async branch(name) {
-    if (typeof G.checkout !== "function") throw new Error(translator(PROJECT_ENGINE_MESSAGES)("noScm"));
-    await G.checkout(name, true);
+    const scm = services.scm;
+    if (!scm) throw new Error(translator(PROJECT_ENGINE_MESSAGES)("noScm"));
+    await scm.checkout(name, true);
   },
   async log(): Promise<Commit[]> {
     const root = G.DXR?.root;
@@ -67,12 +64,12 @@ export const git: Git = {
 };
 
 export const codev: CodevPort = {
-  available: () => typeof G.codevAgentAvailable === "function" && G.codevAgentAvailable(),
+  available: () => !!services.codev?.agentAvailable(),
   work(i: Issue, p: Project) {
     const note = [i.description, ...i.acceptance.map((c) => `- [${c.done ? "x" : " "}] ${c.text}`), p.dod.length ? `Definition of Done: ${p.dod.join("; ")}` : ""]
       .filter(Boolean)
       .join("\n");
-    void G.codevAgentStory?.({ id: i.key, title: i.title, type: i.kind === "bug" ? "fix" : "feature", pts: i.points ?? 0, note });
+    void services.codev?.agentStory({ id: i.key, title: i.title, type: i.kind === "bug" ? "fix" : "feature", pts: i.points ?? 0, note });
   },
   workWith(i: Issue, prompt: IssuePrompt, project?: string) {
     // H2: the session is of the issue's project, even if it starts later (it may wait)
@@ -81,23 +78,23 @@ export const codev: CodevPort = {
 };
 
 export const dialog: Dialog = {
-  prompt: (m, initial) => window.prompt(m, initial),
-  confirm: (m) => window.confirm(m),
+  prompt: askText,
+  confirm: askConfirm,
 };
 
-export const notify: Notifier = { toast: (m) => (G.toast ? G.toast(m) : undefined) };
+export const notify: Notifier = { toast };
 
-export const openTab = (t: { id: string; title: string; kind: string }): void => G.openTab?.(t);
+export const openTab = (t: { id: string; title: string; kind: string }): void => services.tabs?.openTab(t);
 
 /** RF-B04: opens a file of the open folder in the editor (after the disk is read again, so a file
  *  just written is there). */
 export async function openProjectFile(rel: string): Promise<void> {
   await G.DXR?.reloadDisk?.();
-  G.openPath?.((G.ROOT ?? "") + rel);
+  services.tabs?.openPath((workspaceStore.root ?? "") + rel);
 }
 
 /** RF-A05: opens a file of the open folder at a line. */
-export const openAt = (rel: string, line: number): void => G.openPath?.((G.ROOT ?? "") + rel, line);
+export const openAt = (rel: string, line: number): void => services.tabs?.openPath((workspaceStore.root ?? "") + rel, line);
 
 /** Writes what the editor has to disk and waits for the write queue (before a commit). */
 export async function saveEditor(): Promise<void> {
@@ -106,4 +103,4 @@ export async function saveEditor(): Promise<void> {
 }
 
 /** RF-B08: the diff of a file of the open folder (path relative to it), as Source Control opens it. */
-export const openDiff = (rel: string): void => services.diff?.openDiff((G.ROOT ?? "") + rel);
+export const openDiff = (rel: string): void => services.diff?.openDiff((workspaceStore.root ?? "") + rel);

@@ -2,7 +2,7 @@
 // qualquer sítio (aqui directamente no window, como o monólito faz) actualiza a barra de
 // estado, o compositor e o chip de contexto, sem ninguém chamar updateAgentUI/ctxPill.
 import { beforeEach, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, workspaceApi, store } from "./harness";
 
 let w: Window & Record<string, any>;
 let AS: any; // eslint-disable-line @typescript-eslint/no-explicit-any — o agentStore da cadeia do bootApp (U7i)
@@ -12,7 +12,7 @@ beforeEach(async () => {
   w = (await bootApp()) as Window & Record<string, any>;
   AS = (await import("../src/app/store")).agentStore;
   AS.mode = "assist";
-  w.ACTIVE = "claude";
+  store().agentStore.provider = "claude";
   AS.contextEnabled = true;
 });
 
@@ -24,9 +24,9 @@ it("mudar o modo no dono actualiza a barra de estado e o compositor", () => {
   expect($("#st-mode").textContent).toBe("Co-Dev: Manual");
 });
 
-it("mudar o provedor pelo window actualiza o chip do modelo", () => {
-  w.PROV.gemini.model = "gemini-2.5-pro";
-  w.ACTIVE = "gemini";
+it("mudar o provedor pelo window actualiza o chip do modelo", async () => {
+  (await import("../src/app/store")).agentStore.providers.gemini.model = "gemini-2.5-pro";
+  store().agentStore.provider = "gemini";
   expect($("#st-model-l").textContent).toBe("Gemini");
   expect($("#cc-model").textContent).toContain("Gemini 2.5 Pro");
 });
@@ -44,9 +44,9 @@ it("ligar/desligar o contexto do editor actualiza o chip de contexto", () => {
 
 it("os donos guardam os MESMOS objectos que o app.ts criou (adopção, sem cópia)", async () => {
   const { workspaceStore, agentStore } = await import("../src/app/store");
-  expect(workspaceStore.files).toBe(w.FS);
+  expect(workspaceStore.files).toBe(store().workspaceStore.files);
   expect(workspaceStore.root).toBe("dxtutor/");
-  expect(agentStore.providers).toBe(w.PROV);
+  expect(agentStore.providers).toBe((await import("../src/core")).prov());
   // a conversa e a execução são as do features/codev.ts (o RUN de lá traz o pend/abort), já sem o window (U7i)
   expect(Array.isArray(agentStore.chat)).toBe(true);
   expect(agentStore.run).toHaveProperty("pend", null);
@@ -58,14 +58,14 @@ it("refresh() emite workspace:changed (quem decorava o refresh subscreve agora)"
   const { bus } = await import("../src/app/bus");
   const seen: Array<{ fromEditor: boolean; force: boolean }> = [];
   bus.on("workspace:changed", (p) => seen.push(p));
-  w.refresh();
-  w.refresh(true, true);
+  workspaceApi().refresh();
+  workspaceApi().refresh(true, true);
   expect(seen).toEqual([
     { fromEditor: false, force: false },
     { fromEditor: true, force: true },
   ]);
   // writeFile chama o refresh → o mesmo sinal
-  w.writeFile(w.ROOT + "notes/u3c.md", "olá");
+  workspaceApi().writeFile(store().workspaceStore.root + "notes/u3c.md", "olá");
   expect(seen.length).toBe(3);
 });
 
@@ -78,8 +78,8 @@ it("runState emite agent:run e o compositor troca enviar↔parar sem ser chamado
 
 it("mudar o modelo de um provedor emite agent:providers e redesenha o chip", async () => {
   const { agentStore } = await import("../src/app/store");
-  w.ACTIVE = "claude";
-  w.PROV.claude.model = "claude-sonnet-5-5";
+  store().agentStore.provider = "claude";
+  (await import("../src/app/store")).agentStore.providers.claude.model = "claude-sonnet-5-5";
   agentStore.providerChanged("claude");
   expect($("#cc-model").textContent).toContain("Sonnet 5.5");
 });

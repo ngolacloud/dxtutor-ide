@@ -15,5 +15,7 @@ export function tauriFrame(client: FrameClient = frameClient()): FramePort {
     startResize: (edge) => client.startResizeDragging(edge),
     maximized: () => client.isMaximized(),
     onGeometryChange: (handler) => client.onResize(handler),
+    /* só o macOS: lá a janela abre com os semáforos do sistema por cima da barra (`src-tauri/tauri.macos.conf.json`) */
+    nativeControls: () => typeof navigator !== "undefined" && /Mac OS X|Macintosh/.test(navigator.userAgent),
   };
 }

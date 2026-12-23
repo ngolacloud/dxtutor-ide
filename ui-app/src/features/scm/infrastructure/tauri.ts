@@ -5,10 +5,13 @@
    `git_diff`. Não toca em `window` (o cliente tipado é que o faz, fora da subárvore). */
 
 import type { PrNewPort } from "../application/pr-new";
+import type { BisectPort } from "../application/bisect";
+import type { BisectPlan, BisectRunner, BisectState } from "../domain/bisect";
 import type { PrDraft, PrOpened, PrPlan } from "../domain/pr-new";
 import { invoke, type Invoker } from "../../../platform/tauri/core";
 import type { GhPort, GhRun, GhStatusData, LifecyclePort, SyncOp, SyncPlanData, SyncPort, ConflictPrediction, ConflictStagesData, MergePort, MergeStateData, FileHunksData, GitExtrasPort, GitRefsPort, HunksPort, UndoEntryData, UndoPlanData, UndoPort } from "../application/extras-ports";
 import { auditClient } from "../../../platform/tauri/audit";
+import { gitClient } from "../../../platform/tauri/git";
 import { shellClient } from "../../../platform/tauri/shell";
 import type { RefsSnapshot } from "../domain/refs";
 import type { Pr } from "../domain/launchpad";
@@ -27,6 +30,7 @@ export const tauriGitExtras = (inv: Invoker = invoke): GitExtrasPort => ({
   stash: (root, op) => inv<StashResult>("git_stash", { root, op }),
   worktree: (root, op) => inv<Worktree[]>("git_worktree", { root, op }),
   rebase: (root, op) => inv<RebasePlan>("git_rebase", { root, op }),
+  mergeBranch: (root, src, message) => gitClient(inv).mergeBranch(root, src, message),
   amend: (root, message, allowPublished) => inv<string>("git_amend", { root, message, allowPublished }),
   changes: (root) => inv<Array<{ path: string; status: string }>>("git_changes", { root }),
   worktreeDiff: (root, path) => inv<string>("git_diff", { root, file: path, staged: false }),
@@ -114,4 +118,15 @@ export const tauriPrNew = (inv: Invoker = invoke): PrNewPort => ({
   plan: (root, base, title, draft) => inv<PrPlan>("git_pr_plan", { root, base, title, draft }),
   create: (root, base, title, body, draft, expected) => inv<PrOpened>("git_pr_create", { root, base, title, body, draft, expected }),
   draft: (root, base, provider, model) => inv<PrDraft>("git_ai_pr_message", { root, base, provider, model }),
+});
+
+/** ADR-0018 G4: the commit that broke a test — the plan, the approved start, one commit per step, and stop. */
+export const tauriBisect = (inv: Invoker = invoke): BisectPort => ({
+  runners: (root) => inv<BisectRunner[]>("test_runners", { root }),
+  refs: (root) => inv<RefsSnapshot>("git_refs", { root }),
+  show: (root, hash) => inv<string>("git_show", { root, hash }),
+  plan: (root, request) => inv<BisectPlan>("git_bisect_plan", { root, request }),
+  start: (root, request, expected) => inv<BisectState>("git_bisect_start", { root, request, expected }),
+  step: (root) => inv<BisectState>("git_bisect_step", { root }),
+  stop: (root) => inv<boolean>("git_bisect_stop", { root }),
 });

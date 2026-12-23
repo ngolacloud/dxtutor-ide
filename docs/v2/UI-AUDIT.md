@@ -131,7 +131,7 @@ sub-agentes com papéis (explorer/reviewer/tester/architect, todos só leitura),
 painel da issue), os checkpoints com «Rewind to here» (ficheiros e conversa: o JSONL da sessão é reescrito),
 as regras de permissões do projecto (`codev_agent_permissions`/`codev_agent_save_permissions`) e MCP/hooks/
 comandos/skills, e `DELONIX.md` nas instruções. Por fazer: chips @symbol/@test/@issue/@commit/@terminal no
-compositor (HARNESS-04), execuções de sub-agentes em segundo plano em worktrees (`codev_session_*`, HARNESS-06),
+compositor (HARNESS-04; feito na G1 do ADR-0018), execuções de sub-agentes em segundo plano em worktrees (`codev_session_*`, HARNESS-06),
 a lista de tarefas no painel Tasks antigo (Q3), e as secções nas Definições (estão no separador, para não mexer
 nos goldens das Definições — decisão do dono). Uma sessão retomada só volta os ficheiros, não a conversa.
 
@@ -173,8 +173,8 @@ bisect. Dos 13 comandos `git_*`, a UI usa 3 (`git_log`, `git_show`, `git_changes
 - **Onde aparece:** tudo só no desktop com repositório; no browser e nos goldens o pane fica igual. Os textos nascem com
   chave (`features/scm/ui/git-messages.ts`, en + ptAO). Também se corrigiu o encolher das linhas do pane quando
   transborda.
-- **Por fazer:** SCM-02 (CodeLens sobre blame + `symbol_relations`), SCM-03 (pesquisa e filtros no grafo, arrastar um
-  ramo para merge/rebase), bisect assistido, e abrir uma worktree numa janela nova.
+- **Por fazer:** SCM-02 (CodeLens sobre blame + `symbol_relations`), SCM-03 (feito: a pesquisa na r23, arrastar um
+  ramo na G3 do ADR-0018), e abrir uma worktree numa janela nova. (O bisect assistido: ADR-0018 G4.)
 
 ### Item 5 · Project: Kanban, Scrum, XP ou Scrum + XP
 
@@ -203,9 +203,9 @@ releases nem cerimónias. Sem migrações (`CREATE IF NOT EXISTS`, sem `user_ver
 `project_load/apply/issue/reports`, a actividade "Project" (PROJ-01) com quadro, backlog + caixa de entrada,
 planning (sprints e capacidade), releases, reports do histórico, retro e settings (PROJ-02/03/05), o painel da
 issue com Development real (PROJ-04: ramo pelo comando git exacto, commits que citam a chave, change sets do
-Co-Dev) e a ligação dos commits por "Sync commits" (PROJ-06). Por fazer: sprint na barra de estado e ligação
-automática dos commits (hook pós-commit) (PROJ-06), as vistas Daily e Team & pairs e o planning poker
-(PROJ-05), exportar/importar `.dxtutor/board.json` (Q7). O painel "Tasks" (o quadro simulado antigo) continua
+Co-Dev) e a ligação dos commits por "Sync commits" (PROJ-06). A sprint na barra de estado
+(PROJ-06) e as vistas Daily e Team & pairs (PROJ-05): ADR-0018 G5a. O planning poker (PROJ-05): ADR-0018 G5b. Por fazer:
+exportar/importar `.dxtutor/board.json` (Q7). O painel "Tasks" (o quadro simulado antigo) continua
 como estava, à espera da Q3.
 
 Nota: o protótipo HTML (`project.js`) é uma boa referência visual, mas os relatórios dele usam séries
@@ -242,9 +242,9 @@ teste só, «Watch» (os afectados a cada gravação), e pede ao Co-Dev pelo `co
 provável de um teste instável. Vive na feature `features/testing/` (PR #6, ADR-0006 R2a): `domain/runs.ts`,
 `application/runs-service.ts` (uma corrida de cada vez, também contra as da descoberta), `ui/runs-view.ts`,
 `styles.css`; a lista sintáctica (`list_tests`) fica por baixo como «Tests in the code» e acende-se com os
-resultados dos runners. Sem runners (ou com um backend sem os comandos), o pane fica exactamente como antes. Por fazer: TEST-02 (registo de comandos e snapshots dos artefactos do Playwright/Cypress),
-cobertura (`cargo llvm-cov`/`c8`/`coverage.py`/`go test -cover`) e latências (`criterion`/`k6`/`-bench`) do
-TEST-03, `cargo nextest`, `odoo --test-tags`, tags, e o watch pelo watcher de ficheiros do backend (hoje é pelas
+resultados dos runners. Sem runners (ou com um backend sem os comandos), o pane fica exactamente como antes. O TEST-02 lê os artefactos do Playwright (ADR-0018 G7). Por fazer: os do Cypress,
+a cobertura do Maven e do Gradle (a dos outros runners está feita: ADR-0018 G6) do
+TEST-03 (as latências estão feitas: ADR-0018 G8), `cargo nextest`, `odoo --test-tags`, tags, e o watch pelo watcher de ficheiros do backend (hoje é pelas
 gravações do editor).
 
 ### Item 4 · Debug que resolve as maiores dores
@@ -324,14 +324,18 @@ só no desktop (no browser e nos goldens nada muda):
 - **VIZ-05:** «Run & measure» com o `run_measured` (tempo real, CPU, memória de pico, curva de memória) e «Growth with
   N» (`measure_growth`): o programa é construído uma vez e corrido com N crescente, com o tempo de arranque descontado,
   e o `complexity::estimate` dá a classe, o R² e a confiança.
+- **VIZ-03, o heap (ADR-0018 G9d, 2026-12-23):** o cartão «Heap» no traço de execução: os objectos a que as variáveis do passo
+  chegam e quem aponta para quem, lidos do programa a correr (Python e Rust); uma caixa realçada tem mais de uma referência.
+- **VIZ-04 (ADR-0018 G9c, 2026-12-23):** «Threads over time» no traço de execução: uma faixa por thread com as linhas em que
+  esteve, quanto tempo e se estava a correr ou parada (o relógio contra o CPU dessa thread). Sem palpites de deadlock: uma
+  linha que não acabou quando o traço parou di-lo.
 - **VIZ-07:** «Explicar o código desta linha», «Porquê este crescimento?» e «Explicar este passo» pelo `codev.ask`.
 - **Por fazer:**
   - o flame graph — o `perf` está bloqueado nesta máquina (`perf_event_paranoid=4`, precisa de root ou de baixar o
     limite); py-spy e pprof não estão instalados;
-  - VIZ-04: a linha temporal de threads;
   - o grafo de heap real (estender os tracers);
-  - o bytecode JVM (`javap`);
-  - tokens/AST ligados às linhas (VIZ-03 parcial: só MIR/IR/asm).
+  - o bytecode JVM (`javap`): ADR-0018 G9b, só o do ficheiro no ecrã;
+  - ~~tokens/AST ligados às linhas~~ — feito na G9a do ADR-0018 (separador «Tokens and tree»).
 
 ### Item 10 · DevOps, platform engineering e SRE com AWS, GCP e Azure
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden } from "./harness";
+import { bootApp, golden, tabs, store } from "./harness";
 
 /* Rede de segurança da feature Run and Debug (`ui-app/src/features/debug.ts`), via o
  * harness que carrega a cadeia real de módulos.
@@ -43,9 +43,9 @@ beforeEach(async () => {
   DM = await import("../src/features/debug");
   // `toggleBp` grava em LS («bps6»), que sobrevive entre testes neste jsdom; a hidratação
   // é preguiçosa (na primeira entrada), por isso esvaziar aqui chega.
-  w.LS.set("bps6", []);
+  store().LS.set("bps6", []);
   provideV6Fixtures();
-  LX = w.ROOT + "crates/lexer/src/lib.rs";
+  LX = store().workspaceStore.root + "crates/lexer/src/lib.rs";
 });
 
 afterEach(() => {
@@ -112,11 +112,11 @@ describe("sessão real (gdb, IPC falso)", () => {
   });
 
   it("constrói, lança o gdb, põe os breakpoints, corre e pára: variáveis, pilha, editor na linha; step; até ao fim", async () => {
-    w.FS[w.ROOT + "crates/app/Cargo.toml"] = { content: '[package]\nname = "app"\n', orig: null };
-    w.FS[w.ROOT + "crates/app/src/main.rs"] = { content: "fn main() {\n    let x = 1;\n    println!(\"{x}\");\n}\n", orig: null };
+    store().workspaceStore.files[store().workspaceStore.root + "crates/app/Cargo.toml"] = { content: '[package]\nname = "app"\n', orig: null };
+    store().workspaceStore.files[store().workspaceStore.root + "crates/app/src/main.rs"] = { content: "fn main() {\n    let x = 1;\n    println!(\"{x}\");\n}\n", orig: null };
     w.DXR = { root: "/proj", exec: vi.fn(async () => ({ ok: true, out: "Finished" })) };
-    DM.toggleBp(w.ROOT + "crates/app/src/main.rs", 2);
-    const open = vi.spyOn(w, "openPath").mockImplementation(() => {});
+    DM.toggleBp(store().workspaceStore.root + "crates/app/src/main.rs", 2);
+    const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     stops = [
       { stopped: true, reason: "breakpoint-hit", func: "app::main", file: "/proj/crates/app/src/main.rs", line: 2, exited: false, exitCode: null },
       { stopped: true, reason: "end-stepping-range", func: "app::main", file: "/proj/crates/app/src/main.rs", line: 3, exited: false, exitCode: null },
@@ -131,7 +131,7 @@ describe("sessão real (gdb, IPC falso)", () => {
       debug_locals: () => [{ name: "x", value: "1" }], debug_stack: () => [{ level: 0, func: "app::main", file: "/proj/crates/app/src/main.rs", line: 2 }],
       debug_stop: () => null,
     });
-    w.PANE = "debug";
+    store().layoutStore.pane = "debug";
     await DM.startDebug();
     expect(w.DXR.exec).not.toHaveBeenCalled();
     expect(calls.map((c) => c[0])).toEqual(["debug_available", "debug_targets", "debug_build", "debug_launch", "debug_break", "debug_run", "debug_locals", "debug_stack"]);
@@ -142,8 +142,8 @@ describe("sessão real (gdb, IPC falso)", () => {
     expect(msg()).toMatch(/Stopped atbreakpoint-hitapp::mainmain\.rs:2/);
     expect(paneGolden()).toMatchSnapshot("pane-stopped-gdb");
     expect(msg()).toMatch(/x1/); // a variável local
-    expect(open).toHaveBeenCalledWith(w.ROOT + "crates/app/src/main.rs", 2);
-    expect(DM.dbgCurrent()).toEqual({ path: w.ROOT + "crates/app/src/main.rs", line: 2 });
+    expect(open).toHaveBeenCalledWith(store().workspaceStore.root + "crates/app/src/main.rs", 2);
+    expect(DM.dbgCurrent()).toEqual({ path: store().workspaceStore.root + "crates/app/src/main.rs", line: 2 });
 
     await DM.dbgStep();
     expect(calls.some((c) => c[0] === "debug_step" && c[1].into === false)).toBe(true);
@@ -157,8 +157,8 @@ describe("sessão real (gdb, IPC falso)", () => {
   });
 
   it("um erro do gdb diz-se e fecha a sessão", async () => {
-    w.FS[w.ROOT + "crates/app/Cargo.toml"] = { content: '[package]\nname = "app"\n', orig: null };
-    w.FS[w.ROOT + "crates/app/src/main.rs"] = { content: "fn main() {}\n", orig: null };
+    store().workspaceStore.files[store().workspaceStore.root + "crates/app/Cargo.toml"] = { content: '[package]\nname = "app"\n', orig: null };
+    store().workspaceStore.files[store().workspaceStore.root + "crates/app/src/main.rs"] = { content: "fn main() {}\n", orig: null };
     w.DXR = { root: "/proj", exec: vi.fn(async () => ({ ok: true })) };
     ipc({ debug_available: () => true, debug_launch: () => { throw new Error("gdb not found on PATH"); }, debug_stop: () => null });
     await DM.startDebug();
@@ -183,7 +183,7 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
   });
 
   it("open-bp: clicar a linha abre o ficheiro na linha do breakpoint", () => {
-    const open = vi.spyOn(w, "openPath").mockImplementation(() => {});
+    const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     DM.toggleBp(LX, 7);
     DM.renderDebugPane();
     click(document.querySelector(`#pane-debug .scm-row[data-on="${LX}:7"] .nm`)!);

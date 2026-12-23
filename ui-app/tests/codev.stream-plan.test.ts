@@ -4,7 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
 import { linesInPlan, planFiles, placeInPlan, plannedLabel, plannedLines, rangeLabel, PLAN_LINE_SLACK } from "../src/features/codev/domain/plan-order";
-import { CODE_IN_EDITOR, proseOnly } from "../src/features/codev/domain/prose";
+import { proseOnly } from "../src/features/codev/domain/prose";
+import { CODEV_ENGINE_MESSAGES } from "../src/features/codev/application/messages";
 import type { PlanStep } from "../src/features/codev/domain/run-state";
 
 const steps: PlanStep[] = [
@@ -118,20 +119,50 @@ describe("a vista do chat", () => {
     expect(ok.querySelector(".tres")).toBeNull();
   });
 
+  it("an error the agent corrects itself is quiet: grey, folded to one line, opened with a click", async () => {
+    const { presenter } = await import("../src/features/codev/ui/chat-view");
+    const card = presenter.thinking("co-dev");
+    const line = presenter.toolLine(card.tools, "edit", "src/lib.rs") as HTMLElement;
+    const why = "src/lib.rs: old_string e new_string são iguais: nada a mudar <b>";
+    presenter.toolRunResult(line, false, why, { quiet: true });
+    expect(line.classList.contains("quiet")).toBe(true);
+    expect(line.querySelector(".bad")).toBeNull(); // no red
+    expect(line.querySelector(".tr")!.textContent).toBe("✕");
+    const w = line.querySelector(".why.quiet") as HTMLElement;
+    expect(w.textContent).toBe(why); // whole, as text
+    expect(w.querySelector("b")).toBeNull();
+    w.click();
+    expect(w.classList.contains("open")).toBe(true);
+  });
+
+  it("the same backlog proposal twice in a turn leaves one card (the latest); another version gets its own", async () => {
+    const { presenter } = await import("../src/features/codev/ui/chat-view");
+    const card = presenter.thinking("co-dev");
+    const draft = { title: "Ping", summary: "", epics: [], issues: [] };
+    const plan = (method: string) => ({ method, iterDays: 7, keyPrefix: "PING", dor: null, dod: null, sprints: [] });
+    const proposal = (hash: string, method: string) => ({ kind: "project" as const, path: ".dxtutor/backlog.json", hash, draft, plan: plan(method), rawPlan: plan(method) });
+    presenter.backlogProposal!(card, proposal("h1", "kanban"));
+    presenter.backlogProposal!(card, proposal("h1", "scrum"));
+    const cards = () => [...document.querySelectorAll<HTMLElement>(".bl-card")].filter((x) => x.dataset.proposal?.startsWith("project:"));
+    expect(cards().length).toBe(1);
+    presenter.backlogProposal!(card, proposal("h2", "kanban"));
+    expect(cards().length).toBe(2);
+  });
+
   it("after the decision the run bar no longer says it waits for one", async () => {
-    const { presenter, gate, WAITING } = await import("../src/features/codev/ui/chat-view");
+    const { presenter, gate, waitingLabel } = await import("../src/features/codev/ui/chat-view");
     presenter.beginRun("Agente Co-Dev");
     const lbl = () => document.getElementById("rc-lbl")!.textContent;
     const card = presenter.thinking("co-dev");
     const ref = presenter.toolLine(card.tools, "bash", "$ rustc x.rs");
     const first = gate.ask(ref, [{ l: "Permitir", v: 1 }]);
     const second = gate.ask(ref, [{ l: "Permitir", v: 2 }]);
-    expect(lbl()).toContain(WAITING);
+    expect(lbl()).toContain(waitingLabel());
     const [a, b] = [...document.querySelectorAll<HTMLButtonElement>("#ag-msgs .gate button")];
     a.click();
     await first;
     // another decision is still open: it still waits
-    expect(lbl()).toContain(WAITING);
+    expect(lbl()).toContain(waitingLabel());
     b.click();
     await second;
     expect(lbl()).toBe("Agente Co-Dev");
@@ -175,12 +206,13 @@ describe("a vista do chat", () => {
     const asked: unknown[] = [];
     codevAsk.register(async (r) => { asked.push(r); }, () => undefined);
     const card = presenter.thinking("co-dev");
-    const text = proseOnly("Aqui está:\n```rust\nfn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n```\nE pronto.");
-    expect(text).toContain(CODE_IN_EDITOR);
+    const note = CODEV_ENGINE_MESSAGES.en.codeInEditor;
+    const text = proseOnly("Aqui está:\n```rust\nfn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n```\nE pronto.", note);
+    expect(text).toContain(note);
     presenter.assistantText(card, text);
     const btn = document.querySelector<HTMLButtonElement>(".cd-apply")!;
     expect(btn.textContent).toBe("Ask Co-Dev to make the change");
-    expect(document.querySelector(".cd-code-ed")!.textContent).toBe(CODE_IN_EDITOR);
+    expect(document.querySelector(".cd-code-ed")!.textContent).toBe(note);
     btn.click();
     expect(asked).toEqual([{ intent: "chat", text: expect.stringContaining("edit_lines"), context: [], send: true }]);
     expect(btn.disabled).toBe(true); // once

@@ -108,7 +108,6 @@ export interface Chat {
   cardSet(bd: Host, html: string): void;
   ask(host: Host, btns: Array<{ l: string; v: number; pri?: number; done?: string }>): Promise<number>;
   beat(ms: number): Promise<void>;
-  sleep(ms: number): Promise<void>;
   user(t: string): void;
   focusAgent(nofocus?: boolean): void;
   agentPill(): void;
@@ -180,6 +179,19 @@ export interface BoardDeps {
   notifier: Notifier;
   nav: Nav;
   orchestration: Orchestration;
+  /** ADR-0014 P4b2: o Project da pasta. Ausente, ou sem ele disponível (browser), as issues ficam no quadro. */
+  project?: ProjectPort;
+}
+
+/** O Project da pasta aberta, onde as issues novas nascem na app desktop. */
+export interface ProjectPort {
+  available(): boolean;
+  /** Cria a issue; devolve a chave dela, ou `null` se o Project recusou (quem recusa di-lo). */
+  create(title: string, kind: "story" | "bug"): Promise<string | null>;
+  /** Manda as issues como propostas para a caixa de entrada; devolve quantas lá chegaram. */
+  propose(items: Issue[]): Promise<number>;
+  /** Abre a caixa de entrada (o Backlog do Project). */
+  openInbox(): void;
 }
 
 /** A superfície que o motor devolve (os casos de uso do board). */
@@ -195,7 +207,7 @@ export interface BoardEngine {
   dropIssue(id: string, st: string): Promise<void>;
   newIssue(): void;
   openBoard(): void;
-  genBacklog(): void;
+  genBacklog(): Promise<void>;
   genBacklogIssues(plan: DesignNode[]): Issue[];
 }
 

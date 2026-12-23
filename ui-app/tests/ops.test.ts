@@ -363,6 +363,21 @@ describe("o serviço", () => {
 });
 
 describe("a vista", () => {
+  it("a cloud é uma linha por CLI, com os comandos em letra de código e sem HTML do backend", async () => {
+    const f = fakes();
+    await f.o.refresh();
+    const st = f.o.state();
+    const aws = st.cloud.status!.find((c) => !c.installed)!;
+    aws.notes = "Run `aws configure` <img src=x>";
+    const host = document.createElement("div");
+    host.innerHTML = renderOps(((k: string) => k) as never, st, true, true);
+    const row = [...host.querySelectorAll(".ops-card")].find((c) => c.querySelector("b")!.textContent === aws.provider)!;
+    expect(row.querySelector("code")!.textContent).toBe("aws configure");
+    expect(row.querySelector("img")).toBeNull();
+    expect(row.querySelector('[data-action="ops-inventory"]')).toBeNull();
+    expect(host.querySelector(".ops-more")!.textContent).toContain("pipelineDetail");
+  });
+
   it("desenha o plano com atributos, os pods com problemas e as acções, e as CLIs", async () => {
     const f = fakes();
     await f.o.refresh();
@@ -409,6 +424,23 @@ describe("a vista", () => {
     // a faixa dos scanners (as etapas com estado) inclui o `lint` do chart
     expect([...host.querySelectorAll(".ops-chip")].filter((c) => /\bs-/.test(c.className)).map((c) => c.textContent?.split(" ·")[0]))
       .toEqual(["lint", "checkov", "trivy", "conftest"]);
+  });
+
+  it("ADR-0015 O5: uma unidade do Terragrunt mostra as etapas do Terraform e oferece o apply do plano revisto; sem ele, só diz o que instalar", async () => {
+    const f = fakes();
+    await f.o.refresh();
+    const t = (k: string) => k;
+    const host = document.createElement("div");
+    const draw = (): void => { host.innerHTML = renderOps(t as never, f.o.state(), true, true); };
+    f.runs((dir, target) => ({ ...RUN_OK(dir, target), kind: "terragrunt", tool: "terragrunt" }));
+    await f.o.runPipeline();
+    draw();
+    expect(host.querySelector('[data-action="ops-apply"]')).not.toBeNull();
+    f.runs((dir, target) => ({ ...RUN_OK(dir, target), id: "", kind: "terragrunt", tool: "", stages: [], plan: null, blocked: true, blockers: ["init"], notes: "Install Terragrunt" }));
+    await f.o.runPipeline();
+    draw();
+    expect(host.textContent).toContain("Install Terragrunt");
+    expect(host.querySelector('[data-action="ops-apply"]')).toBeNull();
   });
 
   it("r23 F4b: as etapas «não instalado» com a dica, nunca verdes; o veredicto bloqueado; achados, drift e estado nos seus separadores", async () => {
