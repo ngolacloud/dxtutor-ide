@@ -47,6 +47,7 @@ export const CODEV_ACP_MESSAGES = {
     altWaitInstall: "Nothing started. Install {label} in the settings that opened, then ask again.",
     altNothing: "Nothing started: {label} is not ready.",
     rolesNote: "Applies to new conversations and reviews. /backlog, /project, /debug, /pricing and the reviews the autonomy asks for stay on the model with an API key.",
+    speakerAgent: "{name} · agent",
   },
   ptAO: {
     acpAccount: "Esta conversa corre no {label} com a tua conta: o uso conta no teu plano, não como custo do dxtutor (o dxtutor não o mede). Os comandos que ele corre vão na shell dele, fora da sandbox e da política do dxtutor: quando ele pergunta antes, respondes aqui.",
@@ -92,6 +93,7 @@ export const CODEV_ACP_MESSAGES = {
     altWaitInstall: "Nada começou. Instala o {label} nas Definições que abriram e pede outra vez.",
     altNothing: "Nada começou: o {label} não está pronto.",
     rolesNote: "Vale para as conversas e as revisões novas. O /backlog, o /project, o /debug, o /pricing e as revisões que a autonomia pede ficam no modelo com chave de API.",
+    speakerAgent: "{name} · agente",
   },
 } satisfies Messages<string>;
 

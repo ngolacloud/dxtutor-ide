@@ -47,18 +47,19 @@ const msg = translator({ en: { ...TEAM_MESSAGES.en, ...TEAM_NEW_MESSAGES.en }, p
 const notice = translator(TEAM_NOTICE_MESSAGES);
 const mdk = translator(TEAM_DESKTOP_MESSAGES);
 
-interface Agent { n: string; d: string; col: string; paths: string[]; cmds: string[]; task: string; model: string; max: number }
+/* o nome e o papel de cada assistente na língua da interface, lidos no acto (ADR-0011, C2g4a) */
+interface Agent { readonly n: string; readonly d: string; /** a letra do avatar: a mesma nas duas línguas */ av: string; col: string; paths: string[]; cmds: string[]; task: string; model: string; max: number }
 // cores em var(--token) do tema (theme.ts) em vez de hex fixo — mudam ao trocar de tema;
 // excepção: `be` fica no hex de marca do Rust (cor da linguagem no GitHub), não é um token de tema.
 export const AGENTS: Record<string, Agent> = {
-  lead:{n:'Co-Dev',d:'Orquestrador: decompõe, delega e integra',col:'var(--accent)',paths:[],cmds:[],task:'arch',model:'auto',max:20},
-  arq:{n:'Arquitecto',d:'Requisitos, arquitectura, ADRs e backlog',col:'var(--accent-hover)',paths:[],cmds:[],task:'arch',model:'auto',max:4},
-  be:{n:'Backend',d:'Serviços, APIs e lógica do backend',col:'#dea584',paths:[],cmds:[],task:'code',model:'auto',max:6},
-  db:{n:'Base de dados',d:'Esquema, migrações e índices',col:'var(--green)',paths:[],cmds:[],task:'db',model:'auto',max:3},
-  fe:{n:'Frontend',d:'Interface e Design System',col:'var(--blue)',paths:[],cmds:[],task:'ui',model:'auto',max:6},
-  qa:{n:'QA',d:'Testes automáticos',col:'var(--yellow)',paths:[],cmds:[],task:'test',model:'auto',max:6},
-  ops:{n:'Plataforma',d:'Infra, CI/CD e deploy',col:'var(--purple)',paths:[],cmds:[],task:'ops',model:'auto',max:4},
-  tutor:{n:'Tutor',d:'Explica e orienta; nunca escreve por ti',col:'var(--cyan)',paths:[],cmds:[],task:'teach',model:'auto',max:0}};
+  lead:{get n(){return msg('agent_lead');},get d(){return msg('agentD_lead');},av:'C',col:'var(--accent)',paths:[],cmds:[],task:'arch',model:'auto',max:20},
+  arq:{get n(){return msg('agent_arq');},get d(){return msg('agentD_arq');},av:'A',col:'var(--accent-hover)',paths:[],cmds:[],task:'arch',model:'auto',max:4},
+  be:{get n(){return msg('agent_be');},get d(){return msg('agentD_be');},av:'B',col:'#dea584',paths:[],cmds:[],task:'code',model:'auto',max:6},
+  db:{get n(){return msg('agent_db');},get d(){return msg('agentD_db');},av:'B',col:'var(--green)',paths:[],cmds:[],task:'db',model:'auto',max:3},
+  fe:{get n(){return msg('agent_fe');},get d(){return msg('agentD_fe');},av:'F',col:'var(--blue)',paths:[],cmds:[],task:'ui',model:'auto',max:6},
+  qa:{get n(){return msg('agent_qa');},get d(){return msg('agentD_qa');},av:'Q',col:'var(--yellow)',paths:[],cmds:[],task:'test',model:'auto',max:6},
+  ops:{get n(){return msg('agent_ops');},get d(){return msg('agentD_ops');},av:'P',col:'var(--purple)',paths:[],cmds:[],task:'ops',model:'auto',max:4},
+  tutor:{get n(){return msg('agent_tutor');},get d(){return msg('agentD_tutor');},av:'T',col:'var(--cyan)',paths:[],cmds:[],task:'teach',model:'auto',max:0}};
 /* os escopos (onde escreve, que comandos corre) vêm do projecto (ADR-0006, R3c): sem pasta, os
    padrões genéricos; ao abrir uma pasta, derivados da estrutura dela (applyProjectTeam) e o
    `.dxtutor/team.json` do projecto por cima. Eram os do projecto de demonstração. */
@@ -73,7 +74,9 @@ const canRun=(a:string,cmd:string)=>AGENTS[a].cmds.some(c=>c==='*'||cmd.startsWi
 const ownerOf=(p:string)=>Object.keys(AGENTS).find(k=>k!=='lead'&&inScope(k,p))||'lead';
 export function harnessCheck(p:string){if(!inScope(agentStore.persona,p)){const o=ownerOf(p);throw new Error(mdk('outOfScope',{name:AGENTS[agentStore.persona].n,paths:AGENTS[agentStore.persona].paths.join(', ')||mdk('nothing'),owner:AGENTS[o].n}));}}
 export function harnessCmd(c:string){if(!canRun(agentStore.persona,c))throw new Error(mdk('noPermission',{name:AGENTS[agentStore.persona].n,cmd:c}));}
-export const agentSys=()=>{const a=AGENTS[agentStore.persona];return `\nÉs o assistente «${a.n}» (${a.d}). Harness: só podes escrever em [${a.paths.join(', ')||'nenhum caminho'}] e correr [${a.cmds.join(', ')||'nenhum comando'}]. Se a tarefa exigir sair deste escopo, não o faças: diz que assistente da equipa (${Object.values(AGENTS).map(x=>x.n).join(', ')}) deve tratar dessa parte.`+(agentStore.persona==='tutor'?'\nComo Tutor: não dês a solução completa. Faz perguntas, explica o conceito, dá pistas graduais e pede ao aluno que tente. Se o aluno pedir que completes o exercício do Learning Track, diz-lhe que o botão «✦ Completar com o Co-Dev» do passo (ou escrever «completa o exercício» com o exercício aberto) escreve o que falta no editor para ele aceitar, e que passar assim vale 0 pontos.':'');};
+/* o pedido ao modelo e o harness.toml ficam em português, seja qual for a língua da interface */
+const ptMsg=TEAM_MESSAGES.ptAO,ptName=(k:string):string=>ptMsg[`agent_${k}` as keyof typeof ptMsg],ptRole=(k:string):string=>ptMsg[`agentD_${k}` as keyof typeof ptMsg];
+export const agentSys=()=>{const a=AGENTS[agentStore.persona];return `\nÉs o assistente «${ptName(agentStore.persona)}» (${ptRole(agentStore.persona)}). Harness: só podes escrever em [${a.paths.join(', ')||'nenhum caminho'}] e correr [${a.cmds.join(', ')||'nenhum comando'}]. Se a tarefa exigir sair deste escopo, não o faças: diz que assistente da equipa (${Object.keys(AGENTS).map(ptName).join(', ')}) deve tratar dessa parte.`+(agentStore.persona==='tutor'?'\nComo Tutor: não dês a solução completa. Faz perguntas, explica o conceito, dá pistas graduais e pede ao aluno que tente. Se o aluno pedir que completes o exercício do Learning Track, diz-lhe que o botão «✦ Completar com o Co-Dev» do passo (ou escrever «completa o exercício» com o exercício aberto) escreve o que falta no editor para ele aceitar, e que passar assim vale 0 pontos.':'');};
 /** A equipa da pasta aberta: os escopos derivados da estrutura dela e dos comandos detectados, e
  *  o `.dxtutor/team.json` por cima (ADR-0006, R3c). Passam a ser os defaults que os templates
  *  de harness repõem (AG0). */
@@ -89,7 +92,7 @@ function applyProjectTeam(): void {
     if (d) { a.paths = d.paths; a.cmds = d.cmds; }
     if (o.paths) a.paths = o.paths; if (o.cmds) a.cmds = o.cmds; if (o.max != null) a.max = o.max; if (o.model) a.model = o.model;
   });
-  Object.keys(AGENTS).forEach((k) => { AG0[k] = JSON.parse(JSON.stringify(AGENTS[k])); });
+  Object.keys(AGENTS).forEach((k) => { AG0[k] = scopeOf(AGENTS[k]); });
   if (FS[ROOT + '.dxtutor/team.json'] && !tj) log('team', mdk('teamJsonInvalid'));
   try { agentPill(); services.tabs!.rerender('team'); } catch { /* ainda sem UI */ }
 }
@@ -127,7 +130,9 @@ export const HT: Record<string, HarnessTemplate> = {
 /** O harness do projecto: o template, o tecto da autonomia, o que é do humano, a revisão do diff e o «explain before validating». */
 interface ProjectHarness { tpl: string; ceiling: string; human: string[]; review: boolean; explain?: boolean }
 export const HARN: ProjectHarness = { tpl: 'pair', ceiling: 'assist', human: ['arch', 'schema', 'deps'], review: true };
-const AG0 = JSON.parse(JSON.stringify(AGENTS));
+/* o que um template repõe: os escopos e os limites, sem o nome nem o papel (são só de leitura) */
+const scopeOf = (a: Agent): Partial<Agent> => { const { n: _n, d: _d, ...scope } = a; return JSON.parse(JSON.stringify(scope)); };
+const AG0: Record<string, Partial<Agent>> = Object.fromEntries(Object.entries(AGENTS).map(([k, a]) => [k, scopeOf(a)]));
 /* HARN nasce com os defaults; `LS.get` só é chamado DENTRO de hydrateHarn (guard-once),
    porque team.ts avalia ANTES de app.ts — que é quem define `LS` (padrão hidratação
    preguiçosa das features-folha, como BPS em debug.ts / tasks.ts). */
@@ -163,7 +168,7 @@ self_evaluation_threshold = ${S.THRESH}
 ${Object.keys(RIGHTS).map(r => `${r} = ${isHuman(r)}`).join('\n')}
 
 ${Object.entries(AGENTS).filter(([k]) => k !== 'lead').map(([k, a]) => `[assistant.${k}]
-role = "${a.d}"
+role = "${ptRole(k)}"
 write = [${a.paths.map(p => `"${p}"`).join(', ')}]
 run = [${a.cmds.map(p => `"${p}"`).join(', ')}]
 max_files = ${a.max}
@@ -221,7 +226,7 @@ function renderTeamView(_t:unknown,host:HTMLElement){
   <h2>${msg("whoDecides")}</h2><div class="sub">${msg("theAssistantsAccelerateThe")}</div><div class="tbl-wrap">${Object.entries(RIGHTS).map(([r,l])=>`<div class="rowline"><span>${l}</span><span class="sp"></span><span class="tm-note">${msg(isHuman(r)?"youDecide":"assistantInScope")}</span><button class="sw${isHuman(r)?' on':''}${ALWAYS.includes(r)?' tm-always':''}" ${ALWAYS.includes(r)?'disabled':''} data-action="team:toggleRight" data-on="${esc(r)}"></button></div>`).join('')}<div class="rowline"><span>${msg("reviewTheDiffBefore")}</span><span class="sp"></span><button class="sw${HARN.review?' on':''}" data-action="team:review"></button></div></div>
   <h2>${msg("whoDidTheWork")}</h2><div class="tbl-wrap"><div class="rowline"><b class="tm-k">Commits</b><span class="hx-bar"><i data-sty-w="${au.h/tot*100}%"></i></span><span>${msg("youAndAssistants",{h:au.h,a:au.a})}</span></div><div class="rowline"><b class="tm-k">${msg("decisions")}</b><span class="hx-bar"><i data-sty-w="${au.dh/Math.max(1,au.dh+au.da)*100}%"></i></span><span>${msg("youAndAssistants",{h:au.dh,a:au.da})}</span></div></div>
   <h2>${msg("testTheScope")}</h2><div class="tbl-wrap"><div class="rowline"><input class="inp tm-probe" placeholder="ex.: db/migrations/0005_x.sql" data-action="team:probe"><span id="probe-out" class="u-dim"></span></div></div>
-  <h2>${msg("assistants")}</h2><div class="pgrid tm-agents">${Object.entries(AGENTS).map(([k,a])=>`<div class="pcard"><div class="ph"><span class="av" data-sty-bg="${a.col}">${a.n.charAt(0)}</span>${a.n}${agentStore.persona===k?`<span class="tag acc">${msg("inTheConversation")}</span>`:`<button class="mini u-mla" data-action="team:talk" data-on="${esc(k)}">${msg("talk")}</button>`}</div><div class="pd">${a.d}</div>
+  <h2>${msg("assistants")}</h2><div class="pgrid tm-agents">${Object.entries(AGENTS).map(([k,a])=>`<div class="pcard"><div class="ph"><span class="av" data-sty-bg="${a.col}">${a.av}</span>${a.n}${agentStore.persona===k?`<span class="tag acc">${msg("inTheConversation")}</span>`:`<button class="mini u-mla" data-action="team:talk" data-on="${esc(k)}">${msg("talk")}</button>`}</div><div class="pd">${a.d}</div>
     <div><label>${msg("mayWriteToOne")}</label><textarea rows="2" data-action="team:paths" data-on="${esc(k)}">${esc(a.paths.join('\n'))}</textarea></div>
     <div><label>${msg("allowedCommands")}</label><textarea rows="2" data-action="team:cmds" data-on="${esc(k)}">${esc(a.cmds.join('\n'))}</textarea></div>
     <div class="tm-model"><div><label>${msg("model")}</label><select data-action="team:model" data-on="${esc(k)}"><option value="auto"${a.model==='auto'?' selected':''}>${msg("automaticRouter")}</option>${Object.entries(PROV).map(([p,v])=>`<option value="${p}"${a.model===p?' selected':''}>${v.name}</option>`).join('')}</select></div><div><label>${msg("maxFiles")}</label><input type="number" min="0" max="50" value="${a.max}" data-action="team:max" data-on="${esc(k)}"></div></div></div>`).join('')}</div>

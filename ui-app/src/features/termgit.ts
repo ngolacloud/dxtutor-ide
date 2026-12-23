@@ -63,7 +63,7 @@ export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
       return;
     }
     const c = commitGit(msg);
-    echo(c ? `[${esc(BRANCH)} <span class="ac">${c.h}</span>] ${esc(msg)}` : '<span class="dim">nada para commitar</span>');
+    echo(c ? `[${esc(BRANCH)} <span class="ac">${c.h}</span>] ${esc(msg)}` : `<span class="dim">${txe("nothingToCommit")}</span>`);
     return { ok: !!c };
   }
   if (s === "log") {

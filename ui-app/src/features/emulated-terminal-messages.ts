@@ -13,6 +13,7 @@ export const EMULATED_TERMINAL_MESSAGES = {
     noRemotes: "the emulated terminal does not talk to remotes — push from the real terminal of the desktop app",
     noCluster: "the emulated terminal does not talk to the cluster — the real kubectl runs in the desktop app's terminal",
     noContainers: "the emulated terminal does not start containers — use «Attach» in Infra in the desktop app",
+    nothingToCommit: "nothing to commit",
   },
   ptAO: {
     banner: "terminal emulado", bannerNote: "· só os ficheiros e o git deste workspace · o terminal real está na app desktop · ",
@@ -23,5 +24,6 @@ export const EMULATED_TERMINAL_MESSAGES = {
     noRemotes: "o terminal emulado não fala com remotos — faz o push no terminal real da app desktop",
     noCluster: "o terminal emulado não fala com o cluster — o kubectl real corre no terminal da app desktop",
     noContainers: "o terminal emulado não arranca contentores — usa «Attach» em Infra na app desktop",
+    nothingToCommit: "nada para commitar",
   },
 } satisfies Messages<string>;

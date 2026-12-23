@@ -400,7 +400,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const loc = currentLocale(), M = { ...TEAM_MESSAGES[loc], ...TEAM_NEW_MESSAGES[loc] };
     let text = "";
     try { openTeam(); text = document.querySelector(".page")?.textContent ?? ""; } finally { closeTab("team"); }
-    const want = [M.teamOfAssistants, M.tpl_pair, M.tplD_critical, M.right_code, M.youDecide, M.harnessIntro, M.explainFirst, M.task_db, M.cap_reason];
+    const want = [M.teamOfAssistants, M.tpl_pair, M.tplD_critical, M.right_code, M.youDecide, M.harnessIntro, M.explainFirst, M.task_db, M.cap_reason, M.agent_arq, M.agentD_db];
     const missing = want.filter((x) => !text.includes(x));
     if (missing.length) throw new Error("feature texts: " + JSON.stringify({ loc, missing }));
     /* C2g2: o separador «Co-Dev run» (as secções aparecem sempre; o conteúdo depende da conversa) */

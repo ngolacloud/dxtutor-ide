@@ -45,7 +45,7 @@ export type { Backlog, Stage, Issue, Design, TechSpec };
 const G = window as unknown as Record<string, any>;
 
 /* ───── formas do monólito que o board lê (tipos locais do bridge) ───── */
-export interface Agent { n: string; col: string; max: number; task: string }
+export interface Agent { n: string; av: string; col: string; max: number; task: string }
 export interface Prov { name: string }
 export interface Run { active: boolean; label: string }
 export interface GitRefs { refs: Record<string, string> }

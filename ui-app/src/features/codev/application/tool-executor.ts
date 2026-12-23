@@ -72,8 +72,8 @@ export function makeDoTool(deps: ToolDeps) {
       const need = approvalFor(mode, { kind: "run", cmd: t.cmd }, rules) === "ask";
       if (need) {
         const v = await gate.ask(d, [
-          { l: "Executar", v: 1, pri: 1, done: "✓ autorizado por ti" },
-          { l: "Saltar", v: 0, done: copy("notRun") },
+          { l: copy("runCommand"), v: 1, pri: 1, done: copy("allowed") },
+          { l: copy("skipCommand"), v: 0, done: copy("notRun") },
         ]);
         if (!v) return null;
       }

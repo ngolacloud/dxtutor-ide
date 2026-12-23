@@ -89,7 +89,7 @@ describe("1. política de aprovação por modo (doTool)", () => {
     const p = CMD.doTool({ t: "run", cmd }, h);
     if (expectGate) {
       expect(gate(h)).not.toBeNull();
-      clickByLabel(h, "Executar");
+      clickByLabel(h, "Run");
     } else {
       expect(gate(h)).toBeNull();
     }
@@ -145,7 +145,7 @@ describe("3. skip vs reject: skip devolve null (não false), rejeição devolve 
     AS.mode = "assist";
     const h = host();
     const p = CMD.doTool({ t: "run", cmd: "curl example.org" }, h);
-    clickByLabel(h, "Saltar");
+    clickByLabel(h, "Skip");
     expect(await resolved(p)).toBeNull();
   });
 

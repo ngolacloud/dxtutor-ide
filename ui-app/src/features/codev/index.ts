@@ -652,7 +652,7 @@ export const codevSessions = makeCodevSessions({
       speaker: () => {
         const e = bridge.codevEngine();
         const label = answers === undefined ? (e ? accountLabel(e) : null) : answers;
-        return label ? acpT("speaker", { label }) : bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() + " · agente";
+        return label ? acpT("speaker", { label }) : acpT("speakerAgent", { name: bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() });
       },
       nowSecs: () => Math.floor(Date.now() / 1000),
       openDiff: (path, before, after, label) => bridge.openDiff(bridge.root() + path, before, after, label),

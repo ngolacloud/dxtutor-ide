@@ -48,7 +48,7 @@ async function load(d: RemoteDesktop): Promise<void> {
 
 const row = (name: string, detail: string, manual = false) => {
   const st = S.status[name];
-  const stTxt = st === "testing" ? "a testar…" : st ? (st.ok ? "✓ " : "✖ ") + st.message : detail;
+  const stTxt = st === "testing" ? t("testing") : st ? (st.ok ? "✓ " : "✖ ") + st.message : detail;
   const dot = st && st !== "testing" ? (st.ok ? "u-bg-green" : "u-bg-red") : "";
   return `<div class="scm-row u-default" title="${esc(detail)}"><span class="pdot ${dot || "off"}"></span><span class="nm notr">${esc(name)}</span><span class="pth notr">${esc(stTxt)}</span><span class="ra u-flex"><button title="Open an SSH terminal" data-remote="connect" data-host="${esc(name)}">⌁</button><button title="Test the connection (BatchMode, no prompts)" data-remote="test" data-host="${esc(name)}">✓?</button>${manual ? `<button title="${esc(t("remove"))}" data-remote="del" data-host="${esc(name)}">×</button>` : ""}</span></div>`;
 };

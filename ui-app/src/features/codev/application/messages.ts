@@ -105,6 +105,8 @@ export const CODEV_ENGINE_MESSAGES = {
     mcpAttention: "**MCP «{server}»**: {what} — the «Co-Dev run» tab has the actions.",
     mcpNeedsSignIn: "needs sign-in",
     mcpPending: "{n} tool(s) with a new definition waiting for your review ({list})",
+    runCommand: "Run",
+    skipCommand: "Skip",
   },
   ptAO: {
     questionNote: "Pergunta do Co-Dev (responde na próxima mensagem): {text}", planProposed: "plano proposto", agentProposal: "proposta do agente",
@@ -202,6 +204,8 @@ export const CODEV_ENGINE_MESSAGES = {
     mcpAttention: "**MCP «{server}»**: {what} — o separador «Co-Dev run» tem as acções.",
     mcpNeedsSignIn: "precisa de entrar",
     mcpPending: "{n} ferramenta(s) com uma definição nova à espera da tua revisão ({list})",
+    runCommand: "Executar",
+    skipCommand: "Saltar",
   },
 } satisfies Messages<string>;
 

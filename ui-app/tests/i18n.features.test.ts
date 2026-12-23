@@ -119,3 +119,29 @@ describe("Studio de arquitectura (C2g3)", () => {
     for (const text of [en, pt]) { expect(text).toContain(">Nome</text>"); expect(text).toContain(">Validation</text>"); }
   });
 });
+
+describe("assistentes, terminal emulado e pesquisa (C2g4a)", () => {
+  it("o nome e o papel seguem a língua da interface; o pedido ao modelo, o avatar e o harness.toml não mudam", async () => {
+    const { AGENTS, agentSys } = await import("../src/features/team");
+    const { agentStore } = await import("../src/app/store/agent");
+    agentStore.persona = "arq";
+    const seen = (l: string) => { w.LOCALE = l; return { names: [AGENTS.arq.n, AGENTS.db.n, AGENTS.ops.n, AGENTS.db.d], av: Object.values(AGENTS).map((a) => a.av).join(""), sys: agentSys() }; };
+    const en = seen("en"), pt = seen("ptAO");
+    expect(en.names).toEqual(["Architect", "Database", "Platform", "Schema, migrations and indexes"]);
+    expect(pt.names).toEqual(["Arquitecto", "Base de dados", "Plataforma", "Esquema, migrações e índices"]);
+    expect(en.av).toBe(pt.av);
+    expect(en.sys).toBe(pt.sys);
+    expect(en.sys).toContain("És o assistente «Arquitecto» (Requisitos, arquitectura, ADRs e backlog)");
+    expect(en.sys).toContain("Co-Dev, Arquitecto, Backend, Base de dados, Frontend, QA, Plataforma, Tutor");
+    agentStore.persona = "lead";
+  });
+  it("aplicar um template repõe os escopos e deixa o nome intacto", async () => {
+    const { AGENTS } = await import("../src/features/team");
+    const b = document.createElement("button"); b.dataset.action = "team:applyTemplate"; b.dataset.on = "pair"; document.body.append(b);
+    w.LOCALE = "en";
+    AGENTS.db.paths = ["zzz/**"];
+    b.click(); b.remove();
+    expect(AGENTS.db.n).toBe("Database");
+    expect(AGENTS.db.paths).not.toContain("zzz/**");
+  });
+});

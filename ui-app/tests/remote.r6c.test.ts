@@ -79,7 +79,7 @@ describe("Remote Explorer", () => {
     (pane().querySelector('[data-remote="connect"][data-host="prod"]') as HTMLElement).click();
     expect(connect).toHaveBeenCalledWith("prod");
     (pane().querySelector('[data-remote="test"][data-host="prod"]') as HTMLElement).click();
-    expect(pane().textContent).toMatch(/a testar/);
+    expect(pane().textContent).toMatch(/testing…/);
     await vi.waitFor(() => expect(pane().textContent).toMatch(/✖ Connection refused/));
     expect(test).toHaveBeenCalledWith("prod");
   });

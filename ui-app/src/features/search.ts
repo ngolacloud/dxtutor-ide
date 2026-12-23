@@ -126,7 +126,7 @@ function replaceAll(): void {
   const q = qel.value,
     r = rel.value;
   if (!q) {
-    toast("Indica o texto a procurar");
+    toast(txd("enterText"));
     return;
   }
   let n = 0;
@@ -139,7 +139,7 @@ function replaceAll(): void {
   });
   services.workspace!.refresh();
   doSearch();
-  toast(n ? txd("replaced", { n }) : "Nada para substituir");
+  toast(n ? txd("replaced", { n }) : txd("nothingToReplace"));
 }
 
 /** Renderiza o pane «Pesquisa»: monta os inputs uma vez (`dataset.b`) e procura. */

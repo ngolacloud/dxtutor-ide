@@ -2746,5 +2746,125 @@
 [
 "Arquitectura",
 "Architecture"
+],
+[
+"Explica isto.",
+"Explain this."
+],
+[
+"Corrige isto.",
+"Fix this."
+],
+[
+"Revê isto.",
+"Review this."
+],
+[
+"Propõe um plano para isto.",
+"Propose a plan for this."
+],
+[
+"Orquestrador: decompõe, delega e integra",
+"Orchestrator: decomposes, delegates and integrates"
+],
+[
+"Requisitos, arquitectura, ADRs e backlog",
+"Requirements, architecture, ADRs and backlog"
+],
+[
+"Arquitecto",
+"Architect"
+],
+[
+"Esquema, migrações e índices",
+"Schema, migrations and indexes"
+],
+[
+"Base de dados",
+"Database"
+],
+[
+"Interface e Design System",
+"Interface and Design System"
+],
+[
+"Testes automáticos",
+"Automated tests"
+],
+[
+"Plataforma",
+"Platform"
+],
+[
+"Explica e orienta; nunca escreve por ti",
+"Explains and guides; never writes for you"
+],
+[
+"Raciocínio",
+"Reasoning"
+],
+[
+"Código",
+"Code"
+],
+[
+"Rapidez",
+"Speed"
+],
+[
+"Economia",
+"Economy"
+],
+[
+"Privacidade",
+"Privacy"
+],
+[
+"Contexto",
+"Context"
+],
+[
+"Arquitectura e decomposição",
+"Architecture and decomposition"
+],
+[
+"Implementação",
+"Implementation"
+],
+[
+"Modelação de dados",
+"Data modelling"
+],
+[
+"Infra e pipelines",
+"Infra and pipelines"
+],
+[
+"Explicação e tutoria",
+"Explanation and tutoring"
+],
+[
+"Dados sensíveis",
+"Sensitive data"
+],
+[
+"a testar…",
+"testing…"
+],
+[
+"Saltar",
+"Skip"
+],
+[
+"✓ autorizado por ti",
+"✓ authorised by you"
+],
+[
+"Indica o texto a procurar",
+"Enter the text to search for"
+],
+[
+"Nada para substituir",
+"Nothing to replace"
 ]
 ]

@@ -58,6 +58,9 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   await expect(page.locator(".page h1", { hasText: "Equipa de assistentes" })).toBeVisible();
   await expect(page.locator(".page")).toContainText("O harness é o contrato do projecto");
   await expect(page.locator(".page")).toContainText("Escrever código");
+  // ADR-0011 C2g4a: os assistentes, com o nome e o papel do catálogo
+  await expect(page.locator(".page")).toContainText("Arquitecto");
+  await expect(page.locator(".page")).toContainText("Esquema, migrações e índices");
   // ADR-0011 C2g3: o Studio de arquitectura, que só existia em inglês
   await page.keyboard.press("F1");
   await page.locator("#pal-in").fill(">system architecture");
