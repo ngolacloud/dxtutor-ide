@@ -7,6 +7,7 @@ import type { ArchStudio } from "../application/studio";
 import type { RulesEditor } from "../application/rules";
 import { splitList } from "../domain/rules";
 import type { ActionTable } from "./actions";
+import { t } from "./messages";
 
 /** As acções que contam enquanto há uma proposta do agente à espera (o resto fica parado,
  *  para nada mudar às escondidas por baixo da proposta). */
@@ -61,10 +62,10 @@ function actions(studio: ArchStudio, prompt: (message: string, initial: string) 
       on: "click",
       run: ({ on }) => {
         if (!isKind(on)) return;
-        void ask("Component name:", (name) => studio.add(on, name));
+        void ask(t("askComponent"), (name) => studio.add(on, name));
       },
     },
-    "arch-add-group": { on: "click", run: () => void ask("Group label (e.g. Host, Control Plane, Node 1):", (l) => studio.addGroup(l)) },
+    "arch-add-group": { on: "click", run: () => void ask(t("askGroup"), (l) => studio.addGroup(l)) },
     "arch-arrange": { on: "click", run: () => void studio.arrange() },
     "arch-io": { on: "click", run: () => { rules?.close(); studio.toggleIo(); } },
     "arch-export": { on: "click", run: ({ on }) => { if (on === "svg" || on === "png" || on === "mermaid" || on === "json") void studio.exportAs(on); } },
@@ -83,7 +84,7 @@ function actions(studio: ArchStudio, prompt: (message: string, initial: string) 
       },
     },
     "arch-import-block": { on: "click", run: ({ on }) => void studio.importBlock(idx(on)) },
-    "arch-add-view": { on: "click", run: () => void ask("Panel title (e.g. Docker, Delonix):", (t) => studio.addView(t)) },
+    "arch-add-view": { on: "click", run: () => void ask(t("askPanel"), (title) => studio.addView(title)) },
 
     // componente
     "arch-name": { on: "change", run: ({ on, value }) => studio.rename(on, value) },

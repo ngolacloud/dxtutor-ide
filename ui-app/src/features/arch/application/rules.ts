@@ -3,6 +3,8 @@
    camadas do desenho, grava pelo backend (que valida e só deixa o Arquitecto), aceita ADRs e
    propõe o commit do arquitecto só com os ficheiros que mudaram. Sem DOM e sem window. */
 
+import { fixedCopy } from "../../../app/i18n-copy";
+import { ARCH_ENGINE_MESSAGES, type ArchCopy } from "./messages";
 import { RULES_FILE, emptyRules, layersFromDesign, type Adr, type ArchRules, type RulesDoc, type RulesLayer } from "../domain/rules";
 import type { Design } from "../domain/types";
 import type { RulesGateway } from "./ports";
@@ -27,6 +29,8 @@ export interface RulesDeps {
   /** O desenho do Studio (para as camadas que nascem dele). */
   design(): Design;
   repaint(): void;
+  /** Os textos na língua da interface; sem ela, em inglês. */
+  copy?: ArchCopy;
 }
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : typeof e === "string" ? e : JSON.stringify(e));
@@ -34,6 +38,7 @@ const clone = (r: ArchRules): ArchRules => JSON.parse(JSON.stringify(r)) as Arch
 
 export function makeRulesEditor(deps: RulesDeps) {
   const { gateway, workspace, repaint } = deps;
+  const copy = deps.copy ?? fixedCopy(ARCH_ENGINE_MESSAGES.en);
   const s: RulesState = { open: false, loading: false, doc: null, draft: emptyRules(), dirty: false, adrs: [], changed: [], error: "", message: "" };
   const say = (m: string, err = ""): void => { s.message = m; s.error = err; };
   const touched = (path: string): void => { if (!s.changed.includes(path)) s.changed.push(path); };
@@ -92,13 +97,13 @@ export function makeRulesEditor(deps: RulesDeps) {
     fromDesign(): void {
       const r = layersFromDesign(deps.design(), s.draft);
       if (!r.added.length && !r.uses.length) {
-        say("Nothing new in the drawing: make a group of kind «Layer» for each layer, and draw the arrows between their components.");
+        say(copy("nothingInDrawing"));
         repaint();
         return;
       }
       s.draft = r.rules;
       s.dirty = true;
-      say([r.added.length ? `New layers: ${r.added.join(", ")} (check their paths).` : "", r.uses.length ? `May use: ${r.uses.join("; ")}.` : ""].filter(Boolean).join(" "));
+      say([r.added.length ? copy("newLayers", { names: r.added.join(", ") }) : "", r.uses.length ? copy("mayUse", { uses: r.uses.join("; ") }) : ""].filter(Boolean).join(" "));
       repaint();
     },
 
@@ -121,7 +126,7 @@ export function makeRulesEditor(deps: RulesDeps) {
         s.draft = clone(doc.rules);
         s.dirty = false;
         touched(RULES_FILE);
-        say(`Saved ${RULES_FILE}. Commit it when you are done.`);
+        say(copy("savedRules", { file: RULES_FILE }));
         repaint();
         return true;
       } catch (e) {
@@ -136,12 +141,12 @@ export function makeRulesEditor(deps: RulesDeps) {
       const root = workspace.root();
       const a = s.adrs.find((x) => x.path === path);
       if (!root || !a || a.accepted) return;
-      if (!await workspace.confirm(`Accept ${a.id} — ${a.title}?\n\nIts status becomes accepted and your name is written under it. Deviations that name it start to pass the architecture checks.`)) return;
+      if (!await workspace.confirm(copy("acceptAdr", { id: a.id, title: a.title }))) return;
       try {
         const next = await gateway.acceptAdr(root, path);
         s.adrs = s.adrs.map((x) => (x.path === path ? next : x));
         touched(path);
-        say(`${next.id} accepted. Commit it when you are done.`);
+        say(copy("adrAccepted", { id: next.id }));
       } catch (e) {
         say("", msg(e));
       }
@@ -155,12 +160,12 @@ export function makeRulesEditor(deps: RulesDeps) {
       const onlyAdrs = !s.changed.includes(RULES_FILE);
       const ids = s.adrs.filter((a) => s.changed.includes(a.path)).map((a) => a.id);
       const initial = onlyAdrs ? `docs(adr): accept ${ids.join(", ")}` : ids.length ? `docs(arch): update the architect's rules; accept ${ids.join(", ")}` : "docs(arch): update the architect's rules";
-      const message = await workspace.prompt(`Commit only:\n${s.changed.join("\n")}\n\nMessage:`, initial);
+      const message = await workspace.prompt(copy("commitOnly", { files: s.changed.join("\n") }), initial);
       if (!message || !message.trim()) return null;
       try {
         const hash = await gateway.commit(root, [...s.changed], message.trim());
         s.changed = [];
-        say(`Committed ${hash}.`);
+        say(copy("committed", { hash }));
         repaint();
         return hash;
       } catch (e) {

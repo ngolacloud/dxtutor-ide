@@ -335,8 +335,8 @@ describe("Seiva — o mesmo módulo (diagrama real)", () => {
     // as dependências entre crates têm o seu estilo e a legenda explica-as
     expect(d.connections.filter((c) => c.style === "depends")).toHaveLength(12);
     const { svg } = canvasSvg(d, {}, null);
-    expect(svg).toContain(">depende de</text>");
-    expect(svg).toContain(">controlo (cor do painel)</text>");
+    expect(svg).toContain(">depends on</text>");
+    expect(svg).toContain(">control (panel colour)</text>");
     for (const c of ["interface", "application", "facade", "domain", "infrastructure"]) {
       const a = l.nodes.get(`m-${c}`)!, b = l.nodes.get(`s-${c}`)!;
       expect([a.x - m.x, a.y - m.y]).toEqual([b.x - s.x, b.y - s.y]);
