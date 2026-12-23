@@ -85,7 +85,7 @@ Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operaçã
   declara com o que o cluster diz (`EnvCluster.read`, só leitura; um clique abre os logs e as métricas) e «Deploy…»
   (o deploy guiado). Sem −/+, «Delete from cluster», socket, KUBECONFIG, ▶/⎈ do Studio nem hosts SSH (passaram para a
   vista Remote, que os acrescenta e tira: `features/remote.ts`, guardados no mesmo `ENVS.ssh`). GOTCHA-ordem: abrir uma
-  pasta só passa os alvos ao `ENVX` (o `board_load` tem de ser a primeira chamada: `board.persist.test`); o painel lê o
+  pasta só passa os alvos ao `ENVX`; o painel lê o
   projecto, os contextos e os ambientes na primeira vez que se mostra (`ensure`), no «⟳» e ao mudar um alvo — abrir
   uma pasta sem abrir o Infra não toca em nenhum cluster. Testes: `tests/infra.project.test.ts`, `tests/remote.r6c.test.ts`
   e o passo `infraProject` do auto-teste (kubeconfig temporário com um contexto falso, nunca os clusters do utilizador).

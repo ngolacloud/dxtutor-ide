@@ -30,6 +30,7 @@ pub mod evidence;
 pub mod incidents;
 pub mod insights;
 pub mod integration;
+pub mod legacy;
 pub mod methods;
 pub mod next;
 pub mod plan;

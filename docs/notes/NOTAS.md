@@ -9,8 +9,8 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 24 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
-- [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 20 acções
+- [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 3 acções
+- [Project](#project) — 21 acções
 - [Testes](#testes) — 7 acções
 - [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 14 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
@@ -1295,6 +1295,7 @@ Abre uma tab que mostra o que acontece ao ficheiro por baixo: as fases do compil
 **Como usar**
 
 1. Com o ficheiro aberto, carrega em «Under the hood» (ou Ctrl+K U).
+2. Na app desktop, num ficheiro Java, «Bytecode per line (real)» mostra o bytecode da JVM em que cada linha se transforma, por método. Precisa de um JDK na máquina e compila só esse ficheiro.
 
 **Fluxo (por dentro)**
 
@@ -1309,12 +1310,38 @@ Abre uma tab que mostra o que acontece ao ficheiro por baixo: as fases do compil
 
 O backlog da actividade Tasks e o quadro kanban: as issues de cada sprint, que o agente implementa quando as delegas. **Cada issue pertence a um projecto**: o quadro vive com a pasta aberta (gravado por pasta, na app desktop) e, sem pasta, não se criam issues.
 
-<sub>Código: `ui-app/src/features/board.ts`, `ui-app/src/features/board/application/board-engine.ts`, `ui-app/src/features/board/domain/persist.ts`, `src-tauri/src/board.rs` · revisto em 2026-11-26</sub>
+<sub>Código: `ui-app/src/features/board.ts`, `ui-app/src/features/board/application/board-engine.ts`, `src-tauri/src/board.rs` · revisto em 2026-12-23</sub>
 
 | Acção | Onde |
 |---|---|
+| [Ver as issues do Project no painel Tasks](#ver-as-issues-do-project-no-painel-tasks) | ícone Tasks da barra de actividade, com uma pasta que tenha um Project |
 | [Nova issue](#nova-issue) | botão «+ Issue» do quadro · «+» e «New issue…» do painel Tasks · paleta: «Projecto: Nova issue…» |
 | [Gerar backlog a partir do Studio](#gerar-backlog-a-partir-do-studio) | botão «Generate backlog & delegate →» do Studio · botão do quadro vazio · menu Projecto · paleta: «Projecto: Gerar backlog a partir do Studio» |
+
+### Ver as issues do Project no painel Tasks
+
+**Onde:** ícone Tasks da barra de actividade, com uma pasta que tenha um Project
+
+O painel mostra as issues do Project da pasta, agrupadas pelo estado, com os pontos feitos e as que esperam pela tua validação.
+
+**Como usar**
+
+1. Abre a pasta do projecto e carrega em Tasks (Ctrl+Shift+T).
+2. Carrega no nome de um estado para o recolher ou abrir. As feitas começam recolhidas.
+3. Carrega numa issue para a abrir no Project, onde a mudas.
+
+**Fluxo (por dentro)**
+
+1. O painel pede a lista por `services.project.tasks()`, que lê o Project com o `project_peek`. Esta leitura nunca cria um Project.
+2. Relê depois de cada mudança no Project e, ao desenhar, se a última leitura tiver mais de 2 segundos.
+3. Se a pasta tinha issues no quadro antigo, passam para o Project na primeira vez que a abres, e um aviso diz quantas. As que lá já existiam com o mesmo título não se duplicam.
+4. Se a passagem falhar, um aviso diz porquê. As issues continuam no ficheiro antigo, e a app volta a tentar quando abrires a pasta de novo.
+
+**Limites**
+
+- No painel só se lê: o estado, o dono e o resto mudam-se no Project.
+
+<sub>Cobre: `tasks:openProjectIssue`</sub>
 
 ### Nova issue
 
@@ -1326,18 +1353,18 @@ Cria uma issue no backlog do projecto aberto a partir de um título (o prefixo �
 
 1. Abre a pasta do projecto (File → Open Folder…, na app desktop).
 2. Carrega em «+ Issue» (ou usa a paleta) e escreve o título.
-3. A issue entra em «A fazer» no sprint que estás a ver.
+3. Na app desktop, a issue nasce no Project da pasta, fora de qualquer sprint, e um aviso diz a chave dela.
 
 **Fluxo (por dentro)**
 
 1. O motor (`board-engine.ts`, `newIssue`) confirma que há uma pasta de projecto aberta (porta `store.project()`).
 2. Sem pasta, mostra o aviso e não cria nada — nenhuma issue fica fora de um projecto.
-3. Com pasta, abre a paleta, cria a issue (`mkIssue`) e o quadro grava-se por pasta (`board_save`).
+3. Com pasta, abre a paleta e cria a issue no Project (`services.project.createIssue`). As regras do Project valem: se ele recusar, um aviso diz porquê e nada se cria.
 
 **Limites**
 
 - No browser não há pastas: o quadro mostra-se, mas não cria issues.
-- O backend recusa ler ou gravar um backlog sem pasta (já não há um backlog «default»).
+- No browser o quadro só existe enquanto a página está aberta.
 
 <sub>Cobre: `board:new-issue`, `tasks:newIssue`, `cmd:Projecto: Nova issue…`</sub>
 
@@ -1357,11 +1384,12 @@ Cria as issues dos componentes planeados no Studio (o ADR, um serviço, aplicaç
 
 1. O motor (`genBacklog`) recusa sem pasta de projecto aberta, com o aviso.
 2. Recusa também um desenho com erros ou sem componentes planeados novos.
-3. Cria as issues (`genBacklogIssues`), marca os componentes como em curso e manda as propostas à caixa de entrada do Project (`projectInbox.propose`).
+3. Prepara as issues (`genBacklogIssues`), manda-as como propostas à caixa de entrada do Project (`projectInbox.propose`), marca os componentes como em curso e abre-a.
+4. Se alguma proposta não chegar, uma mensagem diz quantas chegaram e os componentes continuam planeados, para gerares de novo.
 
 **Dicas**
 
-- O contexto de cada componente vai na nota da issue, que segue para o agente.
+- O contexto de cada componente (tecnologia, pasta e ligações) passa a ser a descrição da issue quando a aceitas.
 
 <sub>Cobre: `board:gen-backlog`, `studio:genBacklog`, `cmd:Projecto: Gerar backlog a partir do Studio`</sub>
 
@@ -1386,6 +1414,7 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 | [Co-Devs da sprint](#co-devs-da-sprint) | Project › Planning › cartão da sprint, campo «Co-Devs» |
 | [Plano paralelo](#plano-paralelo) | Project › Planning › cartão da sprint, botão «Parallel plan» |
 | [Daily, Team & pairs e a sprint na barra de estado](#daily-team-pairs-e-a-sprint-na-barra-de-estado) | Barra de estado, ao lado dos testes · Project › Daily · Project › Team & pairs (Scrum, XP e Scrum + XP) |
+| [Planning poker](#planning-poker) | Project › painel da issue › Properties › Points › Estimate… |
 | [Burndown, burnup e velocidade](#burndown-burnup-e-velocidade) | Project › Reports (Scrum, XP e Scrum + XP) |
 | [Insights para o gestor](#insights-para-o-gestor) | Project › Reports, painel «Insights» (no topo, em todos os métodos) |
 | [Verificações obrigatórias](#verificacoes-obrigatorias) | Project › Settings › «Mandatory checks» |
@@ -1685,6 +1714,38 @@ A barra de estado mostra a sprint a decorrer: o nome, os dias que faltam e os po
 - Em Kanban não há sprint, nem estas duas vistas.
 
 <sub>Cobre: `project_team`, `project_sprint`, `pj-team-span`, `pj-team-reload`, `pj-sprint-open`</sub>
+
+### Planning poker
+
+**Onde:** Project › painel da issue › Properties › Points › Estimate…
+
+Estima uma issue com cartas (0, 1, 2, 3, 5, 8, 13, 21 e «?»). Sozinho, escolhes a carta e vês as estimativas das issues terminadas parecidas. Numa sessão PairCode, a outra pessoa vota na máquina dela, e nenhum dos dois vê o voto do outro antes de ambos votarem.
+
+**Como usar**
+
+1. Abre a issue, abre as propriedades e carrega em «Estimate…» ao lado dos pontos.
+2. Escolhe uma carta. Numa sessão PairCode, o convidado recebe a votação sozinho, mesmo sem o Project aberto.
+3. Com os dois votos à vista, grava o valor em que estão de acordo, escolhe outra carta depois de conversarem, ou carrega em «Vote again».
+
+**Fluxo (por dentro)**
+
+1. Ao votar, cada máquina diz só que votou. A carta só é enviada quando as duas pessoas já votaram, por isso nem o canal a leva antes.
+2. Quem abre a votação e grava é o anfitrião, que tem o Project. A estimativa passa pelas regras do costume (a capacidade da sprint) e fica no histórico das estimativas.
+3. As issues parecidas são as terminadas e estimadas do mesmo componente, com ficheiros do âmbito em comum ou com palavras do título em comum.
+
+**Dicas**
+
+- Até a outra pessoa votar, podes mudar a tua carta.
+- Um «?» diz que falta saber mais: não se grava.
+
+**Limites**
+
+- O PairCode junta duas pessoas: votam no máximo duas.
+- O convidado recebe o título, a descrição (até 2000 caracteres) e os critérios da issue em votação, e mais nada do Project.
+- As issues parecidas mostram a estimativa que tiveram, não o tempo que demoraram. Numa votação a dois só aparecem ao anfitrião, depois dos votos.
+- A outra pessoa precisa de uma versão do dxtutor com o planning poker: uma anterior ignora a votação.
+
+<sub>Cobre: `pj-poker`, `pj-poker-card`, `pj-poker-again`, `pj-poker-save`, `pj-poker-close`</sub>
 
 ### Burndown, burnup e velocidade
 

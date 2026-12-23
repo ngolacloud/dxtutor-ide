@@ -39,6 +39,7 @@ import {
   parseReports,
   type Issue,
   type IssueDetail,
+  type Kind,
   type Method,
   type MethodChange,
   type Project,
@@ -370,6 +371,14 @@ export function makeProjectService(deps: ProjectDeps) {
     create(title: string, sprint?: string | null): Promise<boolean> {
       if (!title.trim()) return Promise.resolve(false);
       return apply({ op: "create_issue", title: title.trim(), sprint: sprint ?? null });
+    },
+    /** ADR-0014 P4b2: creates an issue outside any sprint and gives its key (the newest with that title). */
+    async createIssue(title: string, kind: Kind): Promise<string | null> {
+      const t = title.trim();
+      if (!t || !(await apply({ op: "create_issue", title: t, kind }))) return null;
+      const n = (key: string): number => Number(key.slice(key.lastIndexOf("-") + 1)) || 0;
+      const made = (st.project?.issues ?? []).filter((i) => i.title === t).sort((a, b) => n(b.key) - n(a.key))[0];
+      return made?.key ?? null;
     },
     update: (key: string, patch: Record<string, unknown>): Promise<boolean> => apply({ op: "update_issue", key, ...patch }),
     toggleCriterion(key: string, idx: number): Promise<boolean> {

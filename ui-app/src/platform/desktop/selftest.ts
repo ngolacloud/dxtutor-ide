@@ -1150,6 +1150,43 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         closeTab("project");
       }
     });
+    // ADR-0018 G5b: alone, the card chosen in the dialog is the estimate the real Project records, and a finished issue of
+    // the same component shows as a reference (two real instances voting: scripts/pairtest.sh)
+    await step("projectPoker", async () => {
+      const pc = projectClient(), root = R.root as string;
+      const { projectService, openProject } = await import("../../features/project");
+      type I = { key: string; title: string; points: number | null };
+      const op = async (o: Record<string, unknown>) => (await pc.apply(root, o)) as { issues: I[] };
+      const wait = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); return f(); };
+      const make = async (title: string, more: Record<string, unknown> = {}) => (await op({ op: "create_issue", title, reason: "selftest", ...more })).issues.find((i) => i.title === title)!.key;
+      const old = await make("selftest poker finished", { points: 3 }), key = await make("selftest poker");
+      const q = <T extends HTMLElement>(s: string) => document.querySelector<T>(s);
+      try {
+        for (const k of [old, key]) await op({ op: "update_issue", key: k, component: "selftest-poker" });
+        for (const to of ["progress", "review", "accept", "done"]) await op({ op: "move", key: old, to, reason: "selftest" });
+        openProject("board");
+        await projectService.open();
+        projectService.select(key);
+        const button = await wait(() => !!q('.pj-issue [data-action="pj-poker"]'));
+        q('.pj-issue [data-action="pj-poker"]')?.click();
+        const dialog = await wait(() => !!q("#pj-poker.show .pj-pk"));
+        const like = [...document.querySelectorAll("#pj-poker .pj-pk-like .pj-key")].map((x) => x.textContent);
+        const saveOff = q<HTMLButtonElement>('#pj-poker [data-action="pj-poker-save"]')?.disabled ?? null;
+        q('#pj-poker [data-action="pj-poker-card"][data-on="8"]')?.click();
+        q('#pj-poker [data-action="pj-poker-save"]')?.click();
+        const closed = await wait(() => !q("#pj-poker.show"));
+        const points = ((await pc.load(root)) as { issues: I[] }).issues.find((i) => i.key === key)?.points ?? null;
+        const out = { button, dialog, like, saveOff, closed, points };
+        if (!button || !dialog || !like.includes(old) || saveOff !== true || !closed || points !== 8) throw new Error("projectPoker: " + JSON.stringify(out));
+        return out;
+      } finally {
+        q('#pj-poker [data-action="pj-poker-close"]')?.click();
+        for (const k of [key, old]) await op({ op: "delete_issue", key: k });
+        projectService.select(null);
+        await projectService.open();
+        closeTab("project");
+      }
+    });
     // An issue that enters Testing has its tests run by the real command, and goes back without a green run: red, none at
     // all, and green — through the Project's own move.
     await step("projectTesting", async () => {
@@ -1209,6 +1246,38 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const out = { menu, row: !!row, chip: chip ? { kind: chip.context, diff: /\+fn main/.test(chip.content ?? "") } : null, left, chips, symbol: symbol?.detail, code: code.includes("fn main() {}"), tests, terminals };
       if (menu.join() !== "commit" || !row || chip?.context !== "commit" || !out.chip?.diff || left !== "vê " || !out.code) throw new Error("mentions: " + JSON.stringify(out));
       return out;
+    });
+    // ADR-0014 P4b1: the Tasks pane lists the Project's issues, from the real store; reading never creates a Project
+    await step("tasksProject", async () => {
+      const pc = projectClient();
+      const root = R.root as string;
+      let born: string | null = null;
+      const none = await pc.peek(root + "/notes");
+      const again = await pc.peek(root + "/notes");
+      if (none !== null || again !== null) throw new Error("project_peek created a Project in a folder without one");
+      const made = (await pc.apply(root, { op: "create_issue", title: "selftest tasks pane" })) as { issues: Array<{ key: string; title: string }> };
+      const key = made.issues.find((i) => i.title === "selftest tasks pane")!.key;
+      const row = (): HTMLElement | null => document.querySelector(`#pane-tasks .tk-row[data-action="tasks:openProjectIssue"][data-on="${key}"]`);
+      try {
+        goPane("tasks");
+        services.project!.refresh();
+        for (let i = 0; i < 50 && !row(); i++) await new Promise((r) => setTimeout(r, 100));
+        if (!row()) throw new Error(`the Tasks pane does not list ${key}`);
+        row()!.click();
+        for (let i = 0; i < 50 && !document.querySelector(".pj-issue"); i++) await new Promise((r) => setTimeout(r, 100));
+        if (!document.querySelector(".pj-issue")) throw new Error("the row did not open the issue in the Project");
+        // P4b2: an issue made from the pane is born in the Project, and the old board does not get it
+        const old = BL.issues.length;
+        born = await services.project!.createIssue("selftest born in the Project", "bug");
+        if (!born || !((await pc.peek(root)) as { issues: Array<{ key: string; kind: string }> }).issues.some((i) => i.key === born && i.kind === "bug")) throw new Error("the issue is not in the Project");
+        if (BL.issues.length !== old) throw new Error("the issue also went to the old board");
+      } finally {
+        await pc.apply(root, { op: "delete_issue", key });
+        if (born) await pc.apply(root, { op: "delete_issue", key: born });
+        services.project!.refresh();
+        goPane("explorer");
+      }
+      return { key, born };
     });
     // ADR-0014 P2: a commit the app makes on an issue's branch is linked to it by the branch's name (the subject cites
     // nothing); a folder without a Project gets nothing (`null`). Through the real commit of the pane and the real command.
@@ -1484,29 +1553,23 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await wait(() => it.stage === "func" || it.stage === "dev", 60000);
         await idle(); await idle();
         const log = (await git("log", "--all", "--format=%s")).stdout;
-        // R3b: o quadro grava-se no backend (board_save) e volta ao reabrir a pasta (board_load)
-        await new Promise(r => setTimeout(r, 900));
-        const inv = window.__TAURI__!.core.invoke as (c: string, a: Record<string, unknown>) => Promise<{ stories: Array<{ id: string; stage: string; meta?: { agent?: string } }> } | null>;
-        const saved = await inv("board_load", { root: R.root });
-        if (!saved?.stories.some(x => x.id === it.id)) throw new Error(`the board was not saved: board_load has no ${it.id}`);
-        const st = saved?.stories.find(x => x.id === it.id);
-        const BLw = BL;
-        BLw.issues.length = 0;
-        document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
-        await wait(() => BLw.issues.some(x => x.id === it.id), 5000);
         /* U7p18 do ADR-0004: o `BL` saiu do `window`. Prova que os dois caminhos chegam ao MESMO backlog:
-           o badge do Tasks é do `features/shell.ts`, que IMPORTA o `BL` (avalia depois do quadro), e o pane Tasks é
-           do `features/tasks.ts`, que o lê pelo registo `services.board` (avalia antes). */
-        const reloaded = BLw.issues.find(x => x.id === it.id);
-        if (reloaded) reloaded.stage = "func";
+           o badge do Tasks é do `features/shell.ts`, que IMPORTA o `BL` (avalia depois do quadro), e o
+           `features/tasks.ts` lê-o pelo registo `services.board` (avalia antes; com um Project o pane não o mostra). */
+        const was = it.stage;
+        it.stage = "func";
         badges();
         const badge = (document.querySelector('.act[data-pane="tasks"] .badge') as HTMLElement | null)?.textContent ?? "";
-        RP.tasks?.();
-        const inTasksPane = (document.getElementById("pane-tasks")?.textContent ?? "").includes(it.id);
-        if (reloaded) reloaded.stage = st?.stage ?? reloaded.stage;
+        const sameBoard = services.board!.BL === BL;
+        it.stage = was;
+        // ADR-0014 P4b4: este quadro é só memória. Ao reabrir a pasta fica vazio, e não há nada antigo a passar
+        const inv = window.__TAURI__!.core.invoke as (c: string, a: Record<string, unknown>) => Promise<unknown>;
+        document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
+        await idle();
+        if (BL.issues.length) throw new Error("the in-memory board survived reopening the folder");
+        if ((await inv("board_move_to_project", { root: R.root, project: R.root, lang: "en" })) !== null) throw new Error("something moved from an old board that does not exist");
         return { stage: it.stage, note: it.note, branch: it.branch, committed: log.includes(`feat: Selftest do board (${it.id})`), head: (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim(),
-          persisted: st ? { stage: st.stage, agent: st.meta?.agent } : null, reloaded: reloaded?.stage ?? null,
-          badgeFromImport: badge, inTasksPaneFromRegistry: inTasksPane };
+          badgeFromImport: badge, sameBoardFromRegistry: sameBoard };
       } finally { G.codevAgentAvailable = prevA; G.codevAgentStory = prevS; }
     });
     // equipa (ADR-0006, R3c): os escopos vêm da estrutura da pasta (o package.json do passo
@@ -2534,6 +2597,29 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const bad = await hd.syntax("rust", "fn main( {");
       if (bad.ok || !/line 1/.test(bad.notes)) throw new Error("a syntax error: " + JSON.stringify(bad));
       return { toks, nodes: rs.nodes.length, python: pyOk };
+    });
+    // ADR-0018 G9b: the JVM bytecode of each line, from this machine's JDK; with none, the app says so
+    await step("hoodJava", async () => {
+      const hd = tauriHood();
+      const src = "public class Till {\n    static int total(int a, int b) {\n        return a * b;\n    }\n}\n";
+      const r = await hd.javaBytecode("Till.java", src);
+      if (!r.ok) { if (/No JDK/.test(r.notes)) return { jdk: false, says: r.notes }; throw new Error(r.notes); }
+      const l3 = r.lines.find((l) => l.line === 3);
+      const bad = await hd.javaBytecode("Till.java", "class Till { int x = \"no\"; }");
+      if (l3?.scope !== "Till.total(int, int)" || !l3.ops.some((o) => o.endsWith("imul")) || bad.ok || !bad.notes.includes("Till.java:1")) throw new Error(JSON.stringify({ l3, bad }));
+      const key = ROOT + "hood-java/Till.java";
+      try {
+        writeFile(key, src); flushSave(); await idle();
+        services.tabs!.openPath(key, 1); await idle();
+        await hood.openHood();
+        (document.querySelector('.hd-l[data-on="3"]') as HTMLElement | null)?.click();
+        const shown = document.querySelector(".hd .hd-code")?.textContent ?? "";
+        if (!shown.includes("imul")) throw new Error("the view does not show the bytecode: " + shown.slice(0, 200));
+        return { jdk: r.version, ops: l3.ops, shown: true };
+      } finally {
+        for (const id of ["hood-real", key]) services.tabs!.closeTab(id);
+        delete FS[key]; flushSave(); await idle();
+      }
     });
     await step("hoodReal", async () => {
       const hd = tauriHood();
@@ -3589,7 +3675,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       invoke("keys_status"),
       invoke("workspace_tree", { root, maxDepth: 6, maxEntries: 2000 }),
       invoke("list_dir", { path: root + "/perf-out" }),
-      invoke("board_load", { root }),
+      invoke("project_peek", { root }),
     ].map(p => p.catch(() => null)));
     while (Date.now() - t0 < 3000) await sleep(100);
     on = false; await pinger; clearInterval(iv);

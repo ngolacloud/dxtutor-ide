@@ -8,6 +8,8 @@ export interface ProjectGateway {
   /** Desktop with the store available. */
   available(): boolean;
   load(root: string): Promise<unknown>;
+  /** ADR-0014 P4b1: the folder's Project or `null`; unlike `load`, never creates it. */
+  peek?(root: string): Promise<unknown>;
   /** `workspace` (H2): the open folder, when the Project is the one of a project inside it. */
   apply(root: string, op: Record<string, unknown>, workspace?: string): Promise<unknown>;
   issue(root: string, key: string): Promise<unknown>;

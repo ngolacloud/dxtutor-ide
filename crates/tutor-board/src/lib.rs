@@ -1,16 +1,9 @@
-//! `tutor-board` — persistência SQLite do Board (kanban) do dxtutor.
+//! `tutor-board` — o Project ([`project`], `board.sqlite3`) e o que resta do quadro Tasks antigo.
 //!
-//! O Board deixou de ser estado só-cliente (localStorage) e passa a ter um backend durável:
-//! um backlog por *workspace* (chaveado pela raiz da pasta aberta, ou `"default"` sem pasta),
-//! estruturado em **sprints** e **user stories** — nunca épicos. Cada story carrega a sua
-//! narrativa (papel/quero/para-quê), critérios de aceitação, e um **prompt-template de
-//! execução** (context engineering) que o assistente usará para implementar a feature.
-//!
-//! Propriedades centrais (como o [`tutor_track`](../tutor_track) irmão):
-//! - **Durabilidade**: sobrevive ao reinício da app.
-//! - **Idempotência**: `save_board` substitui atomicamente o estado de uma raiz; reaplicar o
-//!   mesmo backlog deixa a base exactamente igual (sem duplicar stories).
-//! - **Isolamento por workspace**: cada raiz vê apenas o seu backlog.
+//! O quadro antigo guardava um backlog por *workspace* (chaveado pela raiz da pasta aberta) em `tasks.sqlite3`:
+//! [`Backlog`], com sprints e stories. Desde a P4b do ADR-0014 a app já não o escreve: o [`BoardStore`] fica para o LER,
+//! enquanto houver pastas por abrir cujas issues ainda não passaram para o Project ([`project::legacy`]). O
+//! [`BoardStore::save_board`] só serve os testes, que com ele fazem um ficheiro como os que a app deixou.
 
 pub mod project;
 

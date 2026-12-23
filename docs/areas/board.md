@@ -49,10 +49,8 @@ uma issue (Delegar, Sprint, ⚡ Agente) é ramo gitflow → o agente real implem
 espera pela fila git/disco do desktop entre os passos. Sem agente, di-lo. Saíram os
 produtores `gen`/`fix` (templates dos geradores), os testes-predicado, o router e as pausas
 encenadas — e com eles o bug do `sleep(380)` global. O «Gerar backlog» do Studio cria issues
-só com o enunciado e o contexto do desenho na nota. **Backlog por pasta (R3b):** no desktop com pasta, o
-quadro carrega-se do backend ao abrir a pasta (`board_load`) e grava-se quando muda
-(`board_save`, por detecção de mudança com debounce — `board/domain/persist.ts` mapeia
-Issue ↔ Story, o que não tem coluna vai em `meta`); no browser fica em memória. **Equipa do
+só com o enunciado e o contexto do desenho na nota. **O quadro é só memória (ADR-0014 P4b4):** no
+desktop as issues são do Project; o `BL` esvazia-se ao abrir uma pasta e serve o browser e o auto-teste. **Equipa do
 projecto (R3c):** os escopos dos assistentes (onde escrevem, que comandos correm) derivam-se
 da estrutura da pasta aberta (`features/team-scopes.ts`, pura) e o `.dxtutor/team.json` do
 projecto manda; gravar a equipa escreve-o lá (sem pasta, no LS). O custo das issues vem do uso
@@ -100,5 +98,26 @@ Com isto o `features/board.ts` **não publica nada** e saiu da lista `A9_ALLOW` 
 
 **GOTCHA-owner-nulo:** o «devolver a issue» (`tasks:giveBack`) escrevia `owner = null` através de uma fachada solta
 que declarava `owner: string | null`. O domínio diz `owner?: string`, e sem a fachada o `tsc` recusa: passa a
-`delete it.owner`. É equivalente, porque o `toBacklogDto` nunca guardou nenhum dos dois
-(`v !== undefined && v !== null`) e os filtros comparam `=== "you"`.
+`delete it.owner`. É equivalente: os filtros comparam `=== "you"`.
+
+## O painel Tasks lê o Project (ADR-0014 P4b1, 2026-12-23)
+
+Com um Project na pasta, o painel mostra as issues dele. Sem Project, ou com um vazio, mostra o quadro em memória (`BL`), o
+do browser.
+
+- **Quem lê é a feature `project`** (`application/task-feed.ts`, `domain/task-list.ts`), por `services.project.tasks()`;
+  quem desenha é o `features/tasks.ts` (`projectTasks`). O clique vai a `services.project.openIssue(key)`.
+- **GOTCHA — ler não pode criar:** o `project_load` insere o Project se ele não existir. O painel abre-se em qualquer
+  pasta, por isso lê pelo `project_peek` (`ProjectStore::read`), que devolve `null`.
+- **Quando relê:** depois de cada operação do Project na janela, ao mudar de pasta ou de projecto do workspace, e ao
+  desenhar o painel se a última leitura tem mais de 2 s (o Co-Dev e a porta de integração movem issues no backend). Só
+  redesenha se a lista mudou, senão o desenho e a leitura chamavam-se um ao outro.
+- **As issues antigas passam para o Project (P4b3):** o `moveOldBoard` (`features/board.ts`) pede-o ao backend uma vez por
+  abertura, quando os projectos da pasta já se conhecem (`workspaceProjects.ready`). O backend (`project::legacy`) lê o
+  `tasks.sqlite3`, confere e marca a pasta. **GOTCHA:** ninguém escreve nesse ficheiro desde a P4b4, mas o leitor
+  (`BoardStore::load_board`) tem de ficar: uma pasta que não se abriu desde então ainda lá tem as issues.
+- **Criar vai para o Project (P4b2):** o motor do quadro tem a porta `project` (`ProjectPort`), disponível só na app
+  desktop com pasta. A «Nova issue» chama `services.project.createIssue`; o «Gerar backlog» sem agente manda propostas
+  (`projectInbox`) e nada fica no `BL`; se não chegaram todas, di-lo e os componentes continuam planeados. O `mkIssue` continua a criar no `BL`: é a fábrica do auto-teste e do browser.
+- **O «Quadro»** abre o Project na app desktop com pasta; no browser abre o quadro em memória.
+- Testes: `tests/tasks.project.test.ts`, passo `tasksProject` do auto-teste, `e2e/project.e2e.ts`.

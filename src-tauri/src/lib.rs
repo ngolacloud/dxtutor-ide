@@ -166,7 +166,9 @@ use commands::git::{
 };
 use commands::git_ai::{git_ai_commit_message, git_ai_pr_message};
 use commands::git_bisect::{git_bisect_plan, git_bisect_start, git_bisect_step, git_bisect_stop};
-use commands::hood::{hood_line_asm, hood_python_bytecode, hood_syntax, measure_growth};
+use commands::hood::{
+    hood_java_bytecode, hood_line_asm, hood_python_bytecode, hood_syntax, measure_growth,
+};
 use commands::iac::{iac_apply_command, iac_pipeline_run, iac_state};
 use commands::llm_policy::{llm_gateway_routes, llm_policy_status, quota_status};
 use commands::lsp_install::{lsp_install_download, lsp_install_plan};
@@ -714,6 +716,7 @@ pub fn run() {
             debug_snapshot,
             breakpoints_load,
             breakpoints_save,
+            hood_java_bytecode,
             hood_line_asm,
             hood_python_bytecode,
             hood_syntax,
@@ -855,9 +858,9 @@ pub fn run() {
             lsp::lsp_server_restart,
             // LSP P4: the languages the installed VS Code extensions contribute
             lsp::lsp_contributions,
-            board::board_load,
-            board::board_save,
+            board::board_move_to_project,
             board::project_load,
+            board::project_peek,
             board::project_apply,
             board::project_link_head,
             board::project_test_issue,

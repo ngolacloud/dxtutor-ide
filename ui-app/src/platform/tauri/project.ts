@@ -7,6 +7,8 @@ import { invoke, listen, type Invoker } from "./core";
 
 export const projectClient = (inv: Invoker = invoke) => ({
   load: (root: string): Promise<unknown> => inv<unknown>("project_load", { root }),
+  /** ADR-0014 P4b1: the folder's Project, or `null` without one — never creates it (`load` does). */
+  peek: (root: string): Promise<unknown> => inv<unknown>("project_peek", { root }),
   /** Uma operação atómica (`{op: "move", key, to, reason?}`, `{op: "create_issue", …}`, …). */
   /** H2: `workspace` — a pasta aberta, quando o Project (`root`) é o de um projecto dentro dela. */
   apply: (root: string, op: Record<string, unknown>, workspace?: string | null): Promise<unknown> =>

@@ -26,7 +26,7 @@ import { nodeStatus, sprintCounts } from "../domain/kanban";
 import type { BoardDeps, BoardEngine, Host } from "./ports";
 
 export function makeBoardEngine(deps: BoardDeps): BoardEngine {
-  const { store, catalog, generators, directory, scm, runctl, chat, agent, terminal, view, notifier, nav, orchestration, copy } = deps;
+  const { store, catalog, generators, directory, scm, runctl, chat, agent, terminal, view, notifier, nav, orchestration, copy, project } = deps;
   const BL = () => store.backlog();
 
   function mkIssue(o: Partial<Issue>): Issue { const it = makeIssue(BL().seq++, o); BL().issues.push(it); return it; }
@@ -129,7 +129,10 @@ export function makeBoardEngine(deps: BoardDeps): BoardEngine {
 
   function newIssue(): void {
     if (!hasProject()) return;
-    nav.palette("", { ph: 'Título da issue (prefixo "fix:" para correcções)', verb: "Criar issue", text: (q) => { q = q.trim(); if (!q) return; const fx = /^fix:/i.test(q); mkIssue({ custom: true, type: fx ? "fix" : "feature", title: q.replace(/^fix:\s*/i, ""), agent: "lead", sprint: BL().view < 0 ? 0 : BL().view, stage: "todo", pts: 2 }); view.rerender("board"); } });
+    nav.palette("", { ph: 'Título da issue (prefixo "fix:" para correcções)', verb: "Criar issue", text: (q) => { q = q.trim(); if (!q) return; const fx = /^fix:/i.test(q), inProject = project?.available() ? project : null;
+      /* ADR-0014 P4b2: na app desktop a issue nasce no Project da pasta, não no quadro antigo */
+      if (inProject) { void inProject.create(q.replace(/^fix:\s*/i, ""), fx ? "bug" : "story").then((key) => { if (key) notifier.toast(copy("issueCreated", { key })); }); return; }
+      mkIssue({ custom: true, type: fx ? "fix" : "feature", title: q.replace(/^fix:\s*/i, ""), agent: "lead", sprint: BL().view < 0 ? 0 : BL().view, stage: "todo", pts: 2 }); view.rerender("board"); } });
   }
 
   /** As issues de um conjunto de componentes planeados no Studio — a mesma decomposição de
@@ -156,7 +159,7 @@ export function makeBoardEngine(deps: BoardDeps): BoardEngine {
   }
 
   /** «Gerar backlog»: as issues dos componentes planeados no Studio (ver genBacklogIssues). */
-  function genBacklog(): void {
+  async function genBacklog(): Promise<void> {
     if (runctl.active()) { notifier.toast("Há uma execução em curso"); return; }
     if (!hasProject()) return;
     const plan = store.design().nodes.filter((n) => n.st === "plan" && !BL().issues.some((i) => i.node === n.id)), errs = generators.validateDesign().filter((f) => f[0] === "e");
@@ -164,9 +167,22 @@ export function makeBoardEngine(deps: BoardDeps): BoardEngine {
     if (errs.length) { chat.card("quadro", `<p>O desenho tem erros, por isso não gero issues a partir dele:</p>${errs.map((e) => `<div class="fixl"><b>✖</b><span>${esc(e[1])}</span></div>`).join("")}`); return; }
     if (!plan.length) { chat.card("quadro", "Não há componentes <b>planeados</b> novos no desenho. Acrescenta um no Studio (contorno tracejado) e gera de novo."); return; }
     const made = genBacklogIssues(plan);
+    /* ADR-0014 P4b2 e P4b4: com um Project, as issues vão só como propostas e nada fica neste quadro, que lá não se
+       grava. Os componentes só passam a «em curso» se chegaram todas: assim podem gerar-se de novo. */
+    const inProject = project?.available() ? project : null;
+    if (inProject) {
+      const ids = new Set(made.map((i) => i.id)), sent = await inProject.propose(made);
+      BL().issues.splice(0, BL().issues.length, ...BL().issues.filter((i) => !ids.has(i.id)));
+      if (sent < made.length) { chat.card("quadro", `<p>${esc(copy("proposalsFailed", { sent, n: made.length }))}</p>`); return; }
+    }
     plan.forEach((n) => { store.design().nodes.find((x) => x.id === n.id)!.st = "wip"; });
-    made.forEach((i) => { i.stage = i.sprint === 0 ? "todo" : "backlog"; });
     store.saveDesign();
+    if (inProject) {
+      chat.card("quadro", `<p>${esc(copy("proposalsSent", { n: made.length }))}</p>${made.map((i) => `<div class="fixl"><span>${esc(i.title)}</span></div>`).join("")}`);
+      inProject.openInbox();
+      return;
+    }
+    made.forEach((i) => { i.stage = i.sprint === 0 ? "todo" : "backlog"; });
     chat.card("quadro", `<p>Criei <b>${made.length}</b> issues a partir de <b>${plan.length}</b> componentes planeados no Studio. Cada uma é implementada pelo agente quando a delegares (o plano passa por ti).</p>${made.map((i) => `<div class="fixl"><code>${i.id}</code><span>${esc(i.title)} → ${esc((directory.agents()[i.agent] || { n: i.agent }).n)}</span></div>`).join("")}`);
     notifier.log("quadro", `backlog gerado do Studio: ${made.length} issues`); view.rerender("board"); openBoard();
   }

@@ -206,7 +206,10 @@ export const CODEREVIEW_NOTES: FeatureNotes = {
       title: "Under the hood",
       where: ["barra do editor «Under the hood»", "Ctrl+K U", "paleta: «Co-Dev: Under the Hood»"],
       what: "Abre uma tab que mostra o que acontece ao ficheiro por baixo: as fases do compilador (Rust), o plano de uma query SQL, o build e o runtime (TS/JS), as camadas de uma imagem (Dockerfile) ou a ordem de arranque (docker-compose).",
-      howTo: ["Com o ficheiro aberto, carrega em «Under the hood» (ou Ctrl+K U)."],
+      howTo: [
+        "Com o ficheiro aberto, carrega em «Under the hood» (ou Ctrl+K U).",
+        "Na app desktop, num ficheiro Java, «Bytecode per line (real)» mostra o bytecode da JVM em que cada linha se transforma, por método. Precisa de um JDK na máquina e compila só esse ficheiro.",
+      ],
       flow: [
         "Deriva tudo do código do workspace: o plano da query vem do WHERE e dos CREATE INDEX das migrações; as camadas, das instruções do Dockerfile.",
         "Não dá nada por verificado: para confirmar, compila ou corre `EXPLAIN QUERY PLAN` na base de dados.",

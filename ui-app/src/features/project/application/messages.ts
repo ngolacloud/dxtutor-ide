@@ -6,6 +6,7 @@ import { fixedCopy } from "../../../app/i18n-copy";
 
 export const PROJECT_ENGINE_MESSAGES = {
   en: {
+    tasksReadFail: "The Tasks pane could not read the Project: {error}",
     badResponse: "invalid response from the project store",
     overrideReason: "{error}\n\nTo carry on anyway, write the reason (it is recorded in the issue's activity):",
     notARepo: "This folder is not a git repository",
@@ -66,6 +67,7 @@ export const PROJECT_ENGINE_MESSAGES = {
     backlogBuiltTodoNote: "You chose not to import them as Done: they are created in To do, with the evidence in the description.",
   },
   ptAO: {
+    tasksReadFail: "O painel Tasks não conseguiu ler o Project: {error}",
     badResponse: "resposta inválida do store do projecto",
     overrideReason: "{error}\n\nPara avançar mesmo assim, escreve o motivo (fica registado na actividade da issue):",
     notARepo: "Esta pasta não é um repositório git",

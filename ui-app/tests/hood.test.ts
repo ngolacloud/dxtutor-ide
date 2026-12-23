@@ -16,7 +16,7 @@ const step = (line: number, func: string, depth: number, locals: Array<[string, 
 
 describe("domínio", () => {
   it("linguagem, programa completo, calor por linha, tamanhos e formatação", () => {
-    expect([langOf("src/a.rs"), langOf("x.py"), langOf("a.ts")]).toEqual(["rust", "python", null]);
+    expect([langOf("src/a.rs"), langOf("x.py"), langOf("a.ts"), langOf("A.java")]).toEqual(["rust", "python", null, "java"]);
     expect(isProgram("rust", "pub fn x() {}")).toBe(false);
     expect(isProgram("rust", "fn main() {}")).toBe(true);
     expect(isProgram("python", "x = 1")).toBe(true);
@@ -46,6 +46,7 @@ function fakes() {
     lineAsm: async (...a) => { calls.push(["lineAsm", a]); return { ok: true, profile: a[1] ? "release" : "debug", total: a[1] ? 3 : 9, lines: [{ line: 2, funcs: ["main::add"], instructions: a[1] ? ["xor %rsi,%rax"] : ["mov %rdi,%rax", "xor %rsi,%rax", "ret"] }], notes: "" }; },
     pipeline: async (...a) => { calls.push(["pipeline", a]); return { mir: "", llvmIr: "define i64 @add", asm: "add:\n xor", binaryBytes: 4000, disasm: "", notes: "MIR não disponível" }; },
     bytecode: async () => ({ ok: true, version: "3.12.3", lines: [{ line: 2, scope: "add", ops: ["LOAD_FAST a", "BINARY_OP +"] }], notes: "" }),
+    javaBytecode: async (...a) => { calls.push(["javaBytecode", a]); return { ok: true, version: "21.0.1", lines: [{ line: 2, scope: "Till.total(int)", ops: ["0: iload_0", "1: ireturn"] }], notes: "" }; },
     syntax: async (...a) => { calls.push(["syntax", a]); return { ok: true, notes: "", tokens: [{ line: 2, kind: "ident", text: "a" }, { line: 2, kind: "op", text: "<" }], nodes: [{ line: 1, endLine: 3, depth: 0, kind: "Fn", name: "add" }, { line: 2, endLine: 2, depth: 1, kind: "Binary", name: "<" }, { line: 4, endLine: 6, depth: 0, kind: "Fn", name: "main" }] }; },
     measured: async () => ({ run: { ok: true, stdout: "3\n", stderr: "" }, telemetry: { wallMs: 2.5, cpuUserMs: 1, cpuSysMs: 0.5, peakRssKb: 2048, ioReadBlocks: 0, ioWriteBlocks: 0, exitCode: 0, samples: [{ tMs: 0, rssKb: 1000 }, { tMs: 2, rssKb: 2048 }] } }),
     growth: async (_c, sizes) => { calls.push(["growth", [sizes]]); return { ok: true, samples: sizes.map((n) => ({ n, ms: (n * n) / 1e6 })), bigO: "O(n²)", rSquared: 0.99, confidence: "high", ranking: [], baselineMs: 1.2, notes: "" }; },
@@ -93,6 +94,24 @@ describe("o serviço", () => {
     await f.h.openHood();
     expect(f.h.hood()!.bytecode?.lines[0].ops).toContain("BINARY_OP +");
     expect(f.calls.some(([c]) => c === "lineAsm")).toBe(false);
+  });
+
+  it("Java dá o bytecode da JVM com o nome do ficheiro; não tem traço, tokens nem corrida medida", async () => {
+    const f = fakes();
+    f.setFile({ path: "/R/src/Till.java", text: "class Till {\n  static int total(int a) { return a; }\n}\n" });
+    await f.h.openHood();
+    expect(f.calls).toEqual([["javaBytecode", ["Till.java", "class Till {\n  static int total(int a) { return a; }\n}\n"]]]);
+    f.h.selectLine(2);
+    const d = document.createElement("div");
+    d.innerHTML = renderHood((k, p) => (p ? `${k} ${Object.values(p).join(" ")}` : k), f.h.hood(), true);
+    expect(d.textContent).toContain("javaVersion 21.0.1");
+    expect(d.textContent).toContain("Till.total(int)");
+    expect([...d.querySelectorAll(".hd-tab")].map((x) => (x as HTMLElement).dataset.on)).toEqual(["machine"]);
+    expect(d.querySelector(".hd-cards")).toBeNull();
+    f.h.askLine();
+    expect(JSON.stringify(f.asked.at(-1))).toContain("JVM bytecode, javac 21.0.1");
+    await f.h.openTrace();
+    expect(f.toasts.at(-1)).toBe("noTrace"); expect(f.h.trace()).toBeNull();
   });
 
   it("a execução medida e o crescimento com N (pelo menos quatro tamanhos)", async () => {
