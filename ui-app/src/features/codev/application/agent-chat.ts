@@ -11,7 +11,6 @@ import type { AgentEvent, ApprovalRequest, TrustKind } from "../domain/agent-eve
 import { DEBUG_TOOL, debugCall, debugResult, type DebugStep } from "../domain/debug-steps";
 import type { EngineReason } from "../domain/engine-reason";
 import { ago, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
-import type { BoardStory } from "../domain/agent-events";
 import { questionParts } from "../domain/question";
 import type { BacklogProposal } from "../domain/backlog";
 import { costUSD, formatUsage } from "../domain/pricing";
@@ -72,12 +71,6 @@ function validationStatus(e: Extract<AgentEvent, { kind: "validation" }>, copy: 
     case "skipped":
       return copy("validSkipped");
   }
-}
-
-/** O pedido ao agente para implementar uma issue do Board (começa em modo plano), na língua da interface. */
-function storyText(s: BoardStory, copy: CodevCopy): string {
-  const note = s.note && s.note.trim() ? copy("storyNote", { note: s.note.trim() }) : "";
-  return copy("story", { id: s.id, title: s.title, kind: copy(s.type === "fix" ? "storyFix" : "storyFeature"), pts: s.pts, note });
 }
 
 export function makeAgentChat(deps: AgentChatDeps) {
@@ -607,14 +600,6 @@ export function makeAgentChat(deps: AgentChatDeps) {
     }
   }
 
-  /** Opção 2 do Board: abrir uma issue lança o agente, em modo plano, com o pedido dela. */
-  function story(s: BoardStory): Promise<void> {
-    // a new session that knows the issue: its accepted changes count for it (A5)
-    reset();
-    issueKey = s.id;
-    return plan(storyText(s, copy));
-  }
-
   /** F4 (RF-B03): an issue goes to the agent with the exact prompt the IDE assembled from the
    *  project's template, its scope and the template version — in a new session that knows it. */
   function issue(r: { key: string; text: string; scope: string[]; template: string; project?: string }, where?: { worktree?: boolean; keepWorktree?: boolean }): Promise<boolean> {
@@ -694,7 +679,6 @@ export function makeAgentChat(deps: AgentChatDeps) {
     plan,
     rewindMenu,
     commandsMenu,
-    story,
     issue,
     backlog,
     debug,

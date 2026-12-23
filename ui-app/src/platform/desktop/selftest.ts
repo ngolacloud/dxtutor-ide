@@ -55,7 +55,7 @@ import { openCodevRun } from "../../features/codev/index";
 import { currentLocale } from "../../app/i18n";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
-import { mkIssue, delegate, BL } from "../../features/board";
+import { mkIssue, delegate, runSprint, BL } from "../../features/board";
 import { badges } from "../../features/shell";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
 import { STOP, newChat, provState } from "../../features/codev";
@@ -1194,6 +1194,49 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         closeTab("project");
       }
     });
+    // ADR-0014 P7b: the one way an issue goes to Co-Dev — the panel's button, only when it is Ready, with the prompt the
+    // backend assembled from the project's template. The Co-Dev is a recorder here: no model turn runs
+    await step("projectWork", async () => {
+      const pc = projectClient(), root = R.root as string;
+      const { projectService, openProject } = await import("../../features/project");
+      const { codevIssue } = await import("../../app/codev-issue");
+      const { codevEngine } = await import("../../features/codev/index");
+      type I = { key: string; title: string; missing: string[] };
+      const op = async (o: Record<string, unknown>) => (await pc.apply(root, o)) as { issues: I[] };
+      const wait = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); return f(); };
+      const button = () => document.querySelector<HTMLButtonElement>('.pj-issue [data-action="pj-work"]');
+      const codev = services.codev! as { -readonly [K in "agentAvailable"]: NonNullable<typeof services.codev>[K] }, prevA = codev.agentAvailable;
+      const sent: Array<{ key: string; text: string; scope: string[]; template: string }> = [];
+      const key = (await op({ op: "create_issue", title: "selftest work", reason: "selftest", acceptance: ["Dado um ficheiro, quando o abro, então vejo-o"] })).issues.find((i) => i.title === "selftest work")!.key;
+      codev.agentAvailable = () => true;
+      codevIssue.register((r) => { sent.push(r); return Promise.resolve(true); });
+      try {
+        openProject("board");
+        await projectService.open();
+        await projectService.select(key);
+        const offWhenNotReady = await wait(() => button()?.disabled === true);
+        await projectService.work(key); // the rule, not only the button
+        const heldBack = sent.length === 0;
+        const dor = ((await pc.load(root)) as { dor?: string[] }).dor ?? [];
+        const ready = (await op({ op: "update_issue", key, story_as: "programador", story_want: "abrir o ficheiro", story_so: "o ler", scope: ["src/**"], points: 1, dor_done: dor.map(() => true), ready: true })).issues.find((i) => i.key === key)!;
+        await projectService.open();
+        await projectService.select(key);
+        const on = await wait(() => button()?.disabled === false);
+        button()?.click();
+        const got = await wait(() => sent.length === 1);
+        const r = sent[0];
+        const out = { offWhenNotReady, heldBack, missing: ready.missing, on, got, key: r?.key === key, title: !!r?.text.includes("selftest work"), criterion: !!r?.text.includes("então vejo-o"), scope: r?.scope, template: !!r?.template, oneWay: !("agentStory" in services.codev!) };
+        if (!offWhenNotReady || !heldBack || !on || !got || !out.key || !out.title || !out.criterion || r.scope.join() !== "src/**" || !out.template || !out.oneWay) throw new Error("projectWork: " + JSON.stringify(out));
+        return out;
+      } finally {
+        codev.agentAvailable = prevA;
+        codevIssue.register((r) => codevEngine.agentIssue(r));
+        await op({ op: "delete_issue", key });
+        await projectService.select(null);
+        await projectService.open();
+        closeTab("project");
+      }
+    });
     // ADR-0018 G5b: alone, the card chosen in the dialog is the estimate the real Project records, and a finished issue of
     // the same component shows as a reference (two real instances voting: scripts/pairtest.sh)
     await step("projectPoker", async () => {
@@ -1714,23 +1757,22 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       host.remove();
       return r;
     });
-    // board (ADR-0006, R3a): «Delegar» corre a issue com o agente — aqui um agente FALSO (o
-    // selftest não tem modelo) que escreve um ficheiro; o resto é real: ramo gitflow, commit
-    // pela porta do git, os testes do projecto (.dxtutor/commands.json → unittest) e a issue
-    // em «Validação funcional»; no fim o repositório volta a develop.
+    // board (ADR-0014 P7b): o quadro antigo não corre issues, nem com o agente disponível — di-lo, a issue fica onde estava
+    // e o git não muda; o sprint di-lo uma vez e acaba. Quem entrega uma issue ao Co-Dev é o Project (passo `projectWork`).
     await step("board", async () => {
-      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
       writeFile(workspaceStore.root + ".dxtutor/commands.json", JSON.stringify({ test: "python3 -m unittest -k test_soma test_dx_selftest" }) + "\n");
       commit("chore: comandos do projecto para o selftest"); await idle(); await idle();
-      const codev = services.codev! as { -readonly [K in "agentAvailable" | "agentStory"]: NonNullable<typeof services.codev>[K] }, prevA = codev.agentAvailable, prevS = codev.agentStory;
+      const codev = services.codev! as { -readonly [K in "agentAvailable"]: NonNullable<typeof services.codev>[K] }, prevA = codev.agentAvailable;
       codev.agentAvailable = () => true;
-      codev.agentStory = async () => { writeFile(workspaceStore.root + "src/board_selftest.py", "def ok():\n    return True\n"); flushSave(); await idle(); };
       try {
+        const state = async () => (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim() + " " + (await git("for-each-ref", "--format=%(refname) %(objectname)")).stdout.trim();
         const it = mkIssue({ title: "Selftest do board", agent: "be", sprint: 0, stage: "todo" });
+        const gitBefore = await state();
         await delegate(it.id);
-        await wait(() => it.stage === "func" || it.stage === "dev", 60000);
+        const sprintEnds = await Promise.race([Promise.resolve(runSprint(0)).then(() => true), new Promise<boolean>(r => setTimeout(() => r(false), 10000))]);
         await idle(); await idle();
-        const log = (await git("log", "--all", "--format=%s")).stdout;
+        const gitAfter = await state(), gitSame = gitAfter === gitBefore, stage = it.stage;
+        if (stage !== "todo" || it.branch || !gitSame || !sprintEnds) throw new Error("the old board ran an issue: " + JSON.stringify({ stage, branch: it.branch, gitBefore, gitAfter, sprintEnds }));
         /* U7p18 do ADR-0004: o `BL` saiu do `window`. Prova que os dois caminhos chegam ao MESMO backlog:
            o badge do Tasks é do `features/shell.ts`, que IMPORTA o `BL` (avalia depois do quadro), e o
            `features/tasks.ts` lê-o pelo registo `services.board` (avalia antes; com um Project o pane não o mostra). */
@@ -1746,9 +1788,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await idle();
         if (BL.issues.length) throw new Error("the in-memory board survived reopening the folder");
         if ((await inv("board_move_to_project", { root: R.root, project: R.root, lang: "en" })) !== null) throw new Error("something moved from an old board that does not exist");
-        return { stage: it.stage, note: it.note, branch: it.branch, committed: log.includes(`feat: Selftest do board (${it.id})`), head: (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim(),
-          badgeFromImport: badge, sameBoardFromRegistry: sameBoard };
-      } finally { codev.agentAvailable = prevA; codev.agentStory = prevS; }
+        return { stage, gitSame, sprintEnds, badgeFromImport: badge, sameBoardFromRegistry: sameBoard };
+      } finally { codev.agentAvailable = prevA; }
     });
     // equipa (ADR-0006, R3c): os escopos vêm da estrutura da pasta (o package.json do passo
     // `run` dá um frontend na raiz) e o .dxtutor/team.json do projecto manda; gravar a equipa

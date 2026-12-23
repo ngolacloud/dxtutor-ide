@@ -469,29 +469,18 @@ test("F7: /comandos lista comandos, skills, hooks e MCP; confiar nos hooks fecha
   expect(t.calls.some((c) => c.startsWith("note trusted Hooks confiados"))).toBe(true);
 });
 
-test("F7: Board opção 2 — a issue vai ao agente em modo plano com o pedido dela", async () => {
-  const t = setup();
-  t.setScript(() => t.emit(done()));
-  await t.chat.story({ id: "DX-12", title: "Paginação na API", type: "feature", pts: 3, note: "usar cursor" });
-  expect(t.gateway.setPlan).toHaveBeenCalledWith("S1", true);
-  const sent = (t.gateway.send as ReturnType<typeof vi.fn>).mock.calls[0][1] as string;
-  expect(sent).toContain("Implementa a issue DX-12 do Board: «Paginação na API» (funcionalidade, 3 pontos).");
-  expect(sent).toContain("Nota da issue: usar cursor");
-  expect(sent).toContain("exit_plan");
-});
-
-test("A5: a story opens a session that knows the issue (its accepted changes count for it)", async () => {
+test("A5: an issue opens a session that knows the issue (its accepted changes count for it)", async () => {
   const t = setup();
   t.setScript(() => t.emit(done()));
   await t.chat.send("olá");
   t.setScript(() => t.emit(done()));
-  await t.chat.story({ id: "PRJ-7", title: "x", type: "feature", pts: 1 });
+  await t.chat.issue({ key: "PRJ-7", text: "x", scope: [], template: "v1" });
   const starts = (t.gateway.start as ReturnType<typeof vi.fn>).mock.calls.map((c) => (c[0] as { issue?: string | null }).issue);
   expect(starts).toEqual([null, "PRJ-7"]);
   expect(t.gateway.close).toHaveBeenCalledWith("S1");
-  // RF-G01: the chat message answers a chat request; the story's turn answers the issue
+  // RF-G01: the chat message answers a chat request; the issue's turn answers the issue
   const origins = (t.gateway.send as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[2]);
-  expect(origins).toEqual([{ kind: "chat" }, { kind: "issue", issue: "PRJ-7" }]);
+  expect(origins).toEqual([{ kind: "chat" }, { kind: "issue", issue: "PRJ-7", scope: [], template: "v1" }]);
 });
 
 test("F7: parse do estado das extensões e pedido de uma correcção", () => {
@@ -506,24 +495,12 @@ test("F7: parse do estado das extensões e pedido de uma correcção", () => {
   expect(parseExtensions({ llm: { present: true, trusted: false } }).llm).toEqual({ present: true, trusted: false });
 });
 
-test("i18n: com a porta copy (a interface em inglês), o pedido da issue e as notas saem em inglês", async () => {
+test("i18n: com a porta copy (a interface em inglês), as notas saem em inglês", async () => {
   const copy = translator(CODEV_ENGINE_MESSAGES);
   const t = setup("allow", { copy });
-  t.setScript(() => t.emit(done()));
-  await t.chat.story({ id: "DX-1", title: "t", type: "fix", pts: 1 });
-  const sent = (t.gateway.send as ReturnType<typeof vi.fn>).mock.calls[0][1] as string;
-  expect(sent).toContain("Implement issue DX-1 from the Board: «t» (fix, 1 points).");
-  expect(sent).toContain("exit_plan");
   t.setScript(() => t.emit({ kind: "done", outcome: { type: "cancelled" } } as AgentEvent));
   await t.chat.send("x");
   expect(t.calls).toContain("note outcome Interrupted by you. The history is consistent: you can carry on.");
-});
-
-test("sem a porta copy (fakes antigos), os textos ficam os de antes: uma correcção é «correcção»", async () => {
-  const t = setup();
-  t.setScript(() => t.emit(done()));
-  await t.chat.story({ id: "DX-1", title: "t", type: "fix", pts: 1 });
-  expect((t.gateway.send as ReturnType<typeof vi.fn>).mock.calls[0][1]).toContain("(correcção, 1 pontos)");
 });
 
 test("F8: o provedor activo vai ao backend e mudar de modelo abre outra sessão", async () => {

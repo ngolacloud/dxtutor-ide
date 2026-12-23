@@ -5,28 +5,25 @@
 
    O motor constrói as STRINGS de HTML (dados) mas nunca lê/escreve o DOM — segura os
    handles opacos devolvidos por `chat.card`/`chat.tl` e devolve-os a
-   `toolResult`/`cardAppend`/`cardSet`. As arestas internas decoradas (delegate→runIssue,
+   `toolResult`. As arestas internas decoradas (delegate→runIssue,
    runSprint→runIssue, dropIssue→approveIssue) passam por `orchestration`.
 
    ADR-0006, R3a: sem runner guionado. Saem os produtores de ficheiros das issues (`gen`/`fix`
    sobre os geradores de templates), os testes-predicado sobre o FS, o encaminhamento de modelo
    e as contagens de tokens inventadas, as pausas encenadas e as sub-issues «fora do escopo».
-   Correr uma issue (Delegar, Sprint) é: ramo gitflow (git real) → o agente real implementa-a
-   (`agent.story`, modo plano: o humano aprova o plano) → commit do que o agente mudou → os
-   testes do projecto (`projectTests`) → validação funcional ou volta a desenvolvimento. Sem
-   agente (browser, sem pasta, provedor sem ferramentas), di-lo e não corre. «Gerar backlog»
+   Correr uma issue (Delegar, Sprint) também já não é daqui (ADR-0014 P7b): quem a entrega ao Co-Dev é o
+   Project; este quadro diz que não há agente e deixa a issue como está. «Gerar backlog»
    cria issues simples a partir dos componentes planeados no Studio — sem código: quem as
    implementa é o agente. */
 
 import { esc } from "../../../core";
 import type { Issue, DesignNode, TechSpec } from "../domain/types";
-import { slug } from "../domain/slug";
 import { makeIssue } from "../domain/issue";
-import { nodeStatus, sprintCounts } from "../domain/kanban";
+import { nodeStatus } from "../domain/kanban";
 import type { BoardDeps, BoardEngine, Host } from "./ports";
 
 export function makeBoardEngine(deps: BoardDeps): BoardEngine {
-  const { store, catalog, generators, directory, scm, runctl, chat, agent, terminal, view, notifier, nav, orchestration, copy, project } = deps;
+  const { store, catalog, generators, directory, scm, runctl, chat, terminal, view, notifier, nav, orchestration, copy, project } = deps;
   const BL = () => store.backlog();
 
   function mkIssue(o: Partial<Issue>): Issue { const it = makeIssue(BL().seq++, o); BL().issues.push(it); return it; }
@@ -58,58 +55,26 @@ export function makeBoardEngine(deps: BoardDeps): BoardEngine {
     if (d) chat.toolResult(d, `<span class="${ok ? "okc" : "bad"}">${ok ? "✓" : "✖"} ${res.length - f}/${res.length}</span>`); notifier.log("auto-test", `${it.id}: ${res.length - f}/${res.length} ${ok ? "— passa para validação funcional" : "— volta a desenvolvimento"}`); return ok;
   }
 
-  /** Corre uma issue com o agente real: ramo → implementação (o humano aprova o plano) →
-   *  commit do que o agente mudou → testes do projecto → validação ou volta a desenvolvimento. */
+  /** Este quadro não corre issues: quem as entrega ao Co-Dev é o Project (`project_issue_prompt`, com o prompt exacto da
+   *  issue; ADR-0014 P7b). No desktop não há issues aqui (P4b4) e no browser não há agente: di-lo, e a issue fica como está. */
   async function runIssue(it: Issue): Promise<void> {
-    const ag = directory.agents()[it.agent] || { n: it.agent, col: "var(--fg-muted)", max: 0, task: "" };
+    const ag = directory.agents()[it.agent] || { n: it.agent };
     runctl.setAuthor(it.agent); runctl.label(`${it.id} · ${ag.n}`);
-    const c = chat.card(ag.n.toLowerCase(), `<p><code>${it.id}</code> <b>${esc(it.title)}</b></p>`);
-    if (!agent.available()) {
-      chat.cardAppend(c.bd, `<p>${copy("noAgent")}</p>`);
-      return;
-    }
-    const b = scm.gfStart(it.type === "fix" ? "fix" : "feature", it.id + "-" + slug(it.title).slice(0, 22));
-    it.branch = b || null;
-    if (b) chat.toolResult(chat.tl(c.tools, "gitflow", "checkout -b " + b), '<span class="okc">✓</span>');
-    setStage(it, "dev");
-    try {
-      await scm.settle(); /* o checkout do ramo tem de acontecer ANTES de o agente escrever */
-      const before = new Set(scm.changes());
-      const run = agent.story({ id: it.id, title: it.title, type: it.type, pts: it.pts, note: it.note });
-      if (!run) { chat.cardAppend(c.bd, `<p>${copy("agentRefused")}</p>`); return; }
-      await run;
-      await scm.settle();
-      const changed = scm.changes().filter((p) => !before.has(p));
-      if (!changed.length) {
-        it.note = "o agente não alterou ficheiros";
-        chat.cardAppend(c.bd, `<p><span class="tag">${copy("noChanges")}</span> o agente terminou sem mudar ficheiros — a issue fica em desenvolvimento.</p>`);
-        return;
-      }
-      scm.staged().clear(); changed.forEach((p) => scm.staged().add(p));
-      const msg = `${it.type === "fix" ? "fix" : "feat"}: ${it.title} (${it.id})`, k = scm.commit(msg, it.agent);
-      if (k) chat.toolResult(chat.tl(c.tools, "git commit", msg), `<span class="okc">${esc(k.h)}</span>`);
-      await scm.settle(); /* os testes correm sobre o disco: o commit (e a gravação) primeiro */
-      setStage(it, "test");
-      const ok = await autoTest(it, c.tools);
-      if (ok) { it.note = ""; setStage(it, "func"); chat.cardAppend(c.bd, `<p><span class="tag live">${copy("testsPassed")}</span> ${copy("waitingForYourFunctional")}</p>`); }
-      else { const bad = (it.res || []).filter((x) => !x.ok).map((x) => x.n).join(", "); it.note = bad ? "reprovado em teste: " + bad : "sem testes do projecto"; setStage(it, "dev"); chat.cardAppend(c.bd, '<p><span class="tag bad">testes falharam</span> a issue volta a desenvolvimento.</p>'); }
-    } finally {
-      if (it.branch && scm.branch() !== "develop") scm.checkout("develop");
-      runctl.setAuthor("w");
-    }
+    chat.card(ag.n.toLowerCase(), `<p><code>${it.id}</code> <b>${esc(it.title)}</b></p><p>${copy("noAgent")}</p>`);
   }
 
   async function delegate(id: string): Promise<void> {
     if (runctl.active()) { notifier.toast("Há uma execução em curso"); return; } const it = BL().issues.find((i) => i.id === id); if (!it) return; chat.focusAgent(true);
-    chat.user(`Delega ${it.id} a ${directory.agents()[it.agent].n}.`); runctl.setActive(true, it.id); try { await orchestration.runIssue(it); } catch (e) { if (e === runctl.stop()) chat.card("co-dev", "Execução parada a teu pedido."); else { console.error(e); chat.card("sistema", "Erro: " + esc((e as { message?: unknown }).message || e)); } } finally { if (scm.branch() !== "develop") scm.checkout("develop"); runctl.setAuthor("w"); runctl.setActive(false); view.refresh(); view.rerender("board"); chat.scrollMsgs(); }
+    chat.user(`Delega ${it.id} a ${directory.agents()[it.agent].n}.`); runctl.setActive(true, it.id); try { await orchestration.runIssue(it); } catch (e) { console.error(e); chat.card("sistema", "Erro: " + esc((e as { message?: unknown }).message || e)); } finally { runctl.setAuthor("w"); runctl.setActive(false); view.refresh(); view.rerender("board"); chat.scrollMsgs(); }
   }
 
+  /** O sprint inteiro também não corre aqui: di-lo uma vez, na primeira issue por fazer (a issue não muda de coluna,
+   *  por isso percorrê-las não acabava). */
   async function runSprint(s: number): Promise<void> {
-    if (runctl.active()) { notifier.toast("Há uma execução em curso"); return; } BL().issues.forEach((i) => { if (i.sprint === s && i.stage === "backlog") i.stage = "todo"; }); view.rerender("board"); const todo = (): Issue | undefined => BL().issues.find((i) => i.sprint === s && i.stage === "todo");
-    if (!todo()) { notifier.toast("Não há issues por fazer no Sprint " + (s + 1)); return; } chat.focusAgent(true); chat.user(`Executa o Sprint ${s + 1}.`); runctl.setActive(true, "Sprint " + (s + 1)); let n = 0;
-    try { let it: Issue | undefined; while ((it = todo())) { if (runctl.mode() === "manual") { const c = chat.card("co-dev", `<p>${copy("nextIssue")} <code>${it.id}</code> ${esc(it.title)} → <b>${directory.agents()[it.agent].n}</b></p>`); const v = await chat.ask(c.bd, [{ l: "Delegar", v: 1, pri: 1, done: "✓ delegada por ti" }, { l: "Parar o sprint", v: 0 }]); if (!v) throw runctl.stop(); } await orchestration.runIssue(it); n++; }
-      const { func: f, dev: b } = sprintCounts(BL().issues, s); chat.card("co-dev", `<p><b>Sprint ${s + 1}</b>: ${n} issues trabalhadas. <b>${f}</b> passaram nos testes automáticos e esperam a tua validação funcional${b ? `; <b>${b}</b> ficaram bloqueadas em desenvolvimento` : ""}.</p><p style="color:var(--fg-dim)">${copy("eachIssueIsOn")} <code>feature/…</code>${copy("theMergeInto")} <code>develop</code> ${copy("happensWhenYouValidate")}</p><div class="gate"><button class="gb pri" data-action="board:openBoard">${copy("validateOnTheBoard")}</button><button class="gb" data-action="board:openGraph">${copy("viewTheGraph")}</button></div>`); notifier.note(`Sprint ${s + 1}: ${f} issues à espera de validação funcional`);
-    } catch (e) { if (e === runctl.stop()) chat.card("co-dev", "Sprint parado a teu pedido."); else { console.error(e); chat.card("sistema", "Erro: " + esc((e as { message?: unknown }).message || e)); } } finally { if (scm.branch() !== "develop") scm.checkout("develop"); runctl.setAuthor("w"); runctl.setActive(false); view.refresh(); view.rerender("board"); chat.scrollMsgs(); }
+    if (runctl.active()) { notifier.toast("Há uma execução em curso"); return; } BL().issues.forEach((i) => { if (i.sprint === s && i.stage === "backlog") i.stage = "todo"; }); view.rerender("board");
+    const it = BL().issues.find((i) => i.sprint === s && i.stage === "todo");
+    if (!it) { notifier.toast("Não há issues por fazer no Sprint " + (s + 1)); return; } chat.focusAgent(true); chat.user(`Executa o Sprint ${s + 1}.`); runctl.setActive(true, "Sprint " + (s + 1));
+    try { await orchestration.runIssue(it); } catch (e) { console.error(e); chat.card("sistema", "Erro: " + esc((e as { message?: unknown }).message || e)); } finally { runctl.setAuthor("w"); runctl.setActive(false); view.refresh(); view.rerender("board"); chat.scrollMsgs(); }
   }
 
   function approveIssue(id: string): void {

@@ -8,7 +8,6 @@ import type { Messages } from "../src/app/i18n";
 import { SCM_MESSAGES } from "../src/features/scm/ui/messages";
 import { BOOT_MESSAGES } from "../src/app/boot-steps.messages";
 import { ACCOUNT_MESSAGES } from "../src/features/account.messages";
-import { BOARD_ENGINE_MESSAGES } from "../src/features/board/application/messages";
 import { BOARD_MESSAGES } from "../src/features/board/ui/messages";
 import { CHANGELOG_MESSAGES } from "../src/features/changelog.messages";
 import { CHECKPOINT_MESSAGES } from "../src/features/checkpoint.messages";
@@ -65,7 +64,6 @@ const CATALOGS: Record<string, Messages<string>> = {
   scm: SCM_MESSAGES,
   boot: BOOT_MESSAGES,
   account: ACCOUNT_MESSAGES,
-  board_engine: BOARD_ENGINE_MESSAGES,
   board: BOARD_MESSAGES,
   changelog: CHANGELOG_MESSAGES,
   checkpoint: CHECKPOINT_MESSAGES,

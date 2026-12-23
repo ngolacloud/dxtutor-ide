@@ -1,6 +1,6 @@
 /* ═════════ feature `project` — ports (what the use case needs from the world) ═════════ */
 
-import type { Issue, Project } from "../domain/types";
+import type { Issue } from "../domain/types";
 import type { ProjectCopy } from "./messages";
 
 /** The project store (Tauri commands `project_*`); payloads are narrowed by the domain. */
@@ -78,10 +78,9 @@ export interface Git {
 /** Co-Dev works on an issue (an agent turn that knows the issue key). */
 export interface CodevPort {
   available(): boolean;
-  work(issue: Issue, project: Project): void;
   /** F4: sends the issue with its exact prompt (template rendered by the backend). H2: `project` — the project
    *  of the workspace the issue is in (unset: the workspace's own). */
-  workWith?(issue: Issue, prompt: IssuePrompt, project?: string): void;
+  workWith(issue: Issue, prompt: IssuePrompt, project?: string): void;
 }
 
 /** The prompt an issue goes to Co-Dev with (`project_issue_prompt`, RF-B03/B04). */

@@ -119,25 +119,26 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
     expect(BMod.BL.view).toBe(0);
   });
 
-  /* ADR-0006, R3a: «Delegar» corre a issue com o agente real (aqui, falso): ramo gitflow →
-     o agente escreve → commit do que mudou → testes do projecto → validação funcional. */
-  it("delegate: com agente, cria o ramo, o agente implementa, commita e passa nos testes do projecto → func", async () => {
+  /* ADR-0014 P7b: quem entrega uma issue ao Co-Dev é o Project; este quadro di-lo e não mexe em nada, haja agente ou não */
+  it("delegate: mesmo com agente, diz que não corre aqui — sem ramo, sem commit, a issue onde estava", async () => {
     const it = BMod.mkIssue({ title: "Lista de encomendas", agent: "be", sprint: 0, stage: "todo" });
-    const story = vi.fn(async () => { workspaceApi().writeFile(store().workspaceStore.root + "src/orders.rs", "pub fn list() {}\n"); });
     vi.spyOn(services.codev!, "agentAvailable").mockReturnValue(true);
-    vi.spyOn(services.codev!, "agentStory").mockImplementation(story as never);
-    w.DXR = { root: "/proj", git: true, projectCmd: (k: string) => (k === "test" ? { cmd: "cargo test" } : null), exec: vi.fn(async () => ({ ok: true })) };
+    const before = gitState().GIT.order.length, branch = gitState().gitStore.branch;
     try {
       BMod.BL.view = -1; const host = renderInto();
       click(host.querySelector(`[data-action="delegate"][data-on="${it.id}"]`)!);
-      await vi.waitFor(() => expect(it.stage).toBe("func"));
-      expect(story).toHaveBeenCalledWith({ id: it.id, title: "Lista de encomendas", type: "feature", pts: it.pts, note: "" });
-      expect(it.branch).toMatch(/^feature\/dx-\d+-lista-de-encomendas/);
-      expect(gitState().GIT.c[gitState().GIT.order[0]].m).toBe(`feat: Lista de encomendas (${it.id})`);
-      expect(gitState().GIT.c[gitState().GIT.order[0]].files).toEqual([store().workspaceStore.root + "src/orders.rs"]);
-      expect(w.DXR.exec).toHaveBeenCalledWith("cargo test");
-      expect(gitState().gitStore.branch).toBe("develop"); // volta a develop no fim
-    } finally { vi.restoreAllMocks(); delete w.DXR; }
+      await vi.waitFor(() => expect(document.getElementById("ag-msgs")!.textContent).toMatch(/There is no agent available/));
+      expect([it.stage, it.branch ?? null, gitState().GIT.order.length, gitState().gitStore.branch]).toEqual(["todo", null, before, branch]);
+    } finally { vi.restoreAllMocks(); }
+  });
+
+  it("run-sprint: di-lo uma vez e acaba (percorrer issues que não mudam de coluna não acabava)", async () => {
+    document.getElementById("ag-msgs")!.innerHTML = "";
+    BMod.BL.issues.length = 0;
+    const a = BMod.mkIssue({ title: "um", agent: "be", sprint: 0, stage: "backlog" }), b = BMod.mkIssue({ title: "dois", agent: "fe", sprint: 0, stage: "todo" });
+    await BMod.runSprint(0);
+    expect(document.getElementById("ag-msgs")!.textContent!.match(/There is no agent available/g)).toHaveLength(1);
+    expect([a.stage, b.stage]).toEqual(["todo", "todo"]);
   });
 
   it("entrar em Teste sem um comando de testes devolve a issue, com o porquê — um lint não é um teste", async () => {
@@ -149,19 +150,6 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
       expect([it.stage, it.note]).toEqual(["dev", "sem testes do projecto"]);
       expect(exec).not.toHaveBeenCalled();
     } finally { delete w.DXR; }
-  });
-
-  it("delegate: o agente não mudou nada → fica em dev com a nota, sem commit", async () => {
-    const it = BMod.mkIssue({ title: "nada", agent: "be", sprint: 0, stage: "todo" });
-    vi.spyOn(services.codev!, "agentAvailable").mockReturnValue(true);
-    vi.spyOn(services.codev!, "agentStory").mockImplementation((async () => {}) as never);
-    const before = gitState().GIT.order.length;
-    try {
-      await BMod.delegate(it.id);
-      expect(it.stage).toBe("dev");
-      expect(it.note).toBe("o agente não alterou ficheiros");
-      expect(gitState().GIT.order.length).toBe(before);
-    } finally { vi.restoreAllMocks(); }
   });
 
   /* 2026-12-22: one board — with the agent, the folder's board is the Project's (what `/backlog` + `/project` fill) */

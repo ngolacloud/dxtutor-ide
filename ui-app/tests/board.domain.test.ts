@@ -1,31 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { slug } from "../src/features/board/domain/slug";
 import { STAGES, makeIssue } from "../src/features/board/domain/issue";
-import { inView, points, nodeStatus, autoSprint, sprintCounts } from "../src/features/board/domain/kanban";
+import { inView, points, nodeStatus, autoSprint } from "../src/features/board/domain/kanban";
 import type { Issue } from "../src/features/board/domain/types";
 
 /* Testes unitários do domínio PURO da feature backlog/sprints/kanban (ADR-0002,
- * Fase 2). Cobrem o slug, a fábrica de issues, as colunas e os selectores do
+ * Fase 2). Cobrem a fábrica de issues, as colunas e os selectores do
  * quadro — tudo sem DOM/window. A caracterização do PRODUTOR (genBacklogIssues) e
  * o golden do pane vivem em board.golden.test.ts; aqui prova-se a semântica pura
  * que esses dois dependem. */
 
 /** Issue mínima para os selectores (só os campos que eles lêem). */
 const mk = (o: Partial<Issue>): Issue => makeIssue(0, { title: "t", agent: "be", sprint: 0, ...o });
-
-describe("slug", () => {
-  it("minúsculas, acentos removidos, separadores colapsados", () => {
-    expect(slug("Exportar Relatório")).toBe("exportar-relatorio");
-    expect(slug("Órders API — v2")).toBe("orders-api-v2");
-  });
-  it("apara traços nas pontas e colapsa símbolos", () => {
-    expect(slug("  ##Olá, Mundo!!  ")).toBe("ola-mundo");
-    expect(slug("a___b   c")).toBe("a-b-c");
-  });
-  it("tudo não-alfanumérico → string vazia", () => {
-    expect(slug("—/—")).toBe("");
-  });
-});
 
 describe("makeIssue (fábrica pura)", () => {
   it("defaults + id a partir do seq", () => {
@@ -90,8 +75,4 @@ describe("selectores do quadro", () => {
     expect(autoSprint([mk({ sprint: 0, stage: "dev" })])).toBe(1);
   });
 
-  it("sprintCounts: func vs dev por sprint", () => {
-    expect(sprintCounts(issues, 0)).toEqual({ func: 1, dev: 1 });
-    expect(sprintCounts(issues, 1)).toEqual({ func: 0, dev: 0 });
-  });
 });

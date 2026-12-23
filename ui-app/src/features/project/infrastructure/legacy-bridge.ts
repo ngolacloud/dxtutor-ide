@@ -11,7 +11,7 @@ import { PROJECT_ENGINE_MESSAGES } from "../application/messages";
 import { isDesktop } from "../../../platform/tauri/core";
 import type { CodevPort, Commit, Dialog, Git, IssuePrompt, Notifier, Workspace } from "../application/ports";
 import { codevIssue } from "../../../app/codev-issue";
-import type { Issue, Project } from "../domain/types";
+import type { Issue } from "../domain/types";
 import { askConfirm, askText } from "../../../app/ask";
 import { services } from "../../../app/services";
 import { workspaceStore } from "../../../app/store/workspace";
@@ -65,12 +65,6 @@ export const git: Git = {
 
 export const codev: CodevPort = {
   available: () => !!services.codev?.agentAvailable(),
-  work(i: Issue, p: Project) {
-    const note = [i.description, ...i.acceptance.map((c) => `- [${c.done ? "x" : " "}] ${c.text}`), p.dod.length ? `Definition of Done: ${p.dod.join("; ")}` : ""]
-      .filter(Boolean)
-      .join("\n");
-    void services.codev?.agentStory({ id: i.key, title: i.title, type: i.kind === "bug" ? "fix" : "feature", pts: i.points ?? 0, note });
-  },
   workWith(i: Issue, prompt: IssuePrompt, project?: string) {
     // H2: the session is of the issue's project, even if it starts later (it may wait)
     void codevIssue.run({ key: i.key, text: prompt.text, scope: i.scope, template: prompt.version, ...(project ? { project } : {}) });

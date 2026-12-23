@@ -303,7 +303,7 @@ function focusAgent(nofocus?: boolean) { if (bridge.tabOf('agent')) { if (bridge
 export { handlePrompt, focusAgent };
 export const liveChat = codevEngine.liveChat;
 /* Board (opção 2 do ADR-0003): o Board pede ao Co-Dev por `services.codev`, no seu legacy-bridge */
-export const agentStory = codevEngine.agentStory, agentAvailable = codevEngine.agentAvailable;
+export const agentAvailable = codevEngine.agentAvailable;
 
 /* ───── codev.ask (A2.4): the one way other features ask Co-Dev ─────
    `explain` answers straight away in the chat; the rest lands in the composer as chips +
@@ -619,7 +619,7 @@ VIEW.settings=(t,host)=>{const d=desktopPorts.codev;if(d&&d.settings)d.settings(
 /* o que a ponte do Co-Dev e a conta lêem (ADR-0004, U7h): avaliam antes deste módulo, por isso usam o registo */
 services.codev = {
   STOP, SAFE, DANGER, provFor, who, openSettings, MODES, ROUTE, provState, agCtl, openManager,
-  user, card, ask, handlePrompt, liveChat, focusAgent, updateAgentUI, setMode, agentStory, agentAvailable,
+  user, card, ask, handlePrompt, liveChat, focusAgent, updateAgentUI, setMode, agentAvailable,
 };
 /* a barra lateral «Sessions» (features/sessions): as conversas abertas com o que o mapa de agentes sabe delas
    (pedido, modelo, quando), as issues à espera e as worktrees do Co-Dev; «show» mostra a conversa no painel */
