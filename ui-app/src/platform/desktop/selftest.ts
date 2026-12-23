@@ -84,7 +84,7 @@ import { dxRun, dxStop, stackState } from "../../features/stack";
 import { diagnostics } from "../../features/diagnostics";
 import { providersClient } from "../tauri/providers";
 import { renderTestPane } from "../../features/testing/index";
-import { EXS, extInstall, extRemove } from "../../features/ext";
+import { EXS, extInstall, extRemove, renderExtd, renderExtPane } from "../../features/ext";
 import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
 import { designStore } from "../../app/store/design";
 import { MENUS, CMD, setCommand } from "../../app/store/commands";
@@ -3706,6 +3706,34 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const out = { waited, refused, field: !!field, text, closed: !box() };
     if (!waited || refused !== false || text !== "because" || !out.closed) throw new Error("askWaits: " + JSON.stringify(out));
     return out;
+  });
+  /* ADR-0012 B6d: the Extensions pane and page carry no style attribute in their markup. What a class or a computed colour replaced must still
+     reach the element. No network: an extension that exists only while the step runs. */
+  await step("extStyles", async () => {
+    const id = "selftest.styles", hue = [...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+    const host = document.createElement("div"), probe = document.createElement("i");
+    probe.style.background = `hsl(${hue} 45% 45%)`;
+    document.body.append(host, probe);
+    EXS.vsix.push({ id, n: "Styles", pub: "selftest", d: "A description", ctx: [], vsix: 1, engines: "^1.0.0" });
+    EXS.inst[id] = { on: true };
+    try {
+      renderExtd({ ext: id }, host); renderExtPane();
+      const css = (el: Element | null | undefined, k: string) => (el ? getComputedStyle(el).getPropertyValue(k) : "missing");
+      const q = (s: string) => host.querySelector(s);
+      const row = document.querySelector(`#pane-ext .ex-row[data-on="${id}"] .ex-ic`);
+      const got = {
+        page: css(q(".page"), "max-width"), head: css(q(".ex-head"), "display"), title: css(q("h1"), "margin-bottom"),
+        text: css(q(".page > .sub"), "margin-top"), acts: css(q(".ex-acts"), "margin-top"), file: css(document.querySelector("#vsix-in"), "display"),
+        icon: css(q(".ex-ic"), "background-color"), row: css(row, "background-color"),
+      };
+      const colour = css(probe, "background-color");
+      const want = { page: "760px", head: "flex", title: "0px", text: "12px", acts: "12px", file: "none", icon: colour, row: colour };
+      if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error("extStyles: " + JSON.stringify({ got, want }));
+      return got;
+    } finally {
+      EXS.vsix.splice(EXS.vsix.findIndex((v) => v.id === id), 1); delete EXS.inst[id];
+      host.remove(); probe.remove(); renderExtPane();
+    }
   });
   /* sem handlers inline em lado nenhum do DOM vivo (depois de o auto-teste ter aberto as vistas) e sem violações do CSP */
   await step("csp", async () => {

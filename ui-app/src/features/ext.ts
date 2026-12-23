@@ -30,6 +30,7 @@
 
 import { $, hd, svg, esc } from "../core";
 import { RP, VIEW } from "../app/store/registry";
+import { applyDrawnStyles } from "../app/drawn-styles";
 import { type ExtItem, type ExsState } from "./ext/domain/types";
 import { sectionsFor } from "./ext/domain/policy";
 import { recommendationsFor, fromHit, BUILTINS, builtinOn, migrateExs } from "./ext/domain/recommend";
@@ -253,7 +254,7 @@ export const { extAll, extOn, extCmds, saveExt, extInstall, extRemove, extToggle
 
 /* ── re-render da UI de extensões (dono do DOM): injectado no motor como `rerender`. ── */
 export function rerExt(){ if(pane()==='ext')panes().ext();rerender('extd');refresh(true);const t=tabOf(cur());if(t&&t.kind==='file'&&t.path)paintEd(t.path); }
-const extIcon = (x: ExtItem, big = false) => `<span class="ex-ic${big ? " big" : ""}" style="background:hsl(${[...x.id].reduce((a,c)=>a+c.charCodeAt(0),0)%360} 45% 45%)">${esc(x.n.charAt(0))}</span>`;
+const extIcon = (x: ExtItem, big = false) => `<span class="ex-ic${big ? " big" : ""}" data-sty-bg="hsl(${[...x.id].reduce((a,c)=>a+c.charCodeAt(0),0)%360} 45% 45%)">${esc(x.n.charAt(0))}</span>`;
 const nfmt = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
 export function extRow(x: ExtItem){ const i=EXS.inst[x.id];
   const meta=x.remote?` · ${px("downloads", { n: nfmt(x.remote.downloads) })}${x.remote.verified?` · ${px("verified")}`:''}`:x.vsix?' · VSIX':'';
@@ -264,11 +265,12 @@ export function renderExtd(t: { ext?: string }, host: HTMLElement){ hydrateExs()
   const about = x.vsix && x.contrib ? contribSection(x)
     : x.vsix ? `<h2>${px("addsHere")}</h2><div class="adv mix">${svg('bulb')}<div>${px("vsixNote")}</div></div>`
     : `<h2>${px("before")}</h2><div class="adv mix">${svg('bulb')}<div>${x.why ? esc(px("because", { why: x.why })) : ""}${px(isDesktop() ? "beforeText" : "beforeTextWeb")}</div></div>`;
-  host.innerHTML=`<div class="page" style="max-width:760px"><div style="display:flex;gap:16px;align-items:center">${extIcon(x, true)}<div><h1 class="notr" style="margin:0">${esc(x.n)}</h1><div class="sub notr" style="margin:0">${esc(x.pub)} · <code>${esc(x.id)}</code>${x.ver?' · v'+esc(x.ver):''}${x.remote?` · ${px("downloads", { n: nfmt(x.remote.downloads) })}${x.remote.verified?` · ${px("verifiedPublisher")}`:''}`:''}</div></div></div>
-   ${x.d?`<div class="sub" style="margin-top:12px">${esc(x.d)}</div>`:''}<div style="display:flex;gap:8px;margin:12px 0">${i?`<button class="mini" data-action="ext-toggle" data-on="${esc(x.id)}">${px(i.on ? "disable" : "enable")}</button><button class="mini" data-action="ext-remove" data-on="${esc(x.id)}">${px("uninstall")}</button>`:`<button class="mini pri" data-action="ext-install" data-on="${esc(x.id)}">${px("install")}</button>`}</div>
+  host.innerHTML=`<div class="page ex-page"><div class="ex-head">${extIcon(x, true)}<div><h1 class="notr u-m0">${esc(x.n)}</h1><div class="sub notr u-m0">${esc(x.pub)} · <code>${esc(x.id)}</code>${x.ver?' · v'+esc(x.ver):''}${x.remote?` · ${px("downloads", { n: nfmt(x.remote.downloads) })}${x.remote.verified?` · ${px("verifiedPublisher")}`:''}`:''}</div></div></div>
+   ${x.d?`<div class="sub u-mt12">${esc(x.d)}</div>`:''}<div class="ex-acts">${i?`<button class="mini" data-action="ext-toggle" data-on="${esc(x.id)}">${px(i.on ? "disable" : "enable")}</button><button class="mini" data-action="ext-remove" data-on="${esc(x.id)}">${px("uninstall")}</button>`:`<button class="mini pri" data-action="ext-install" data-on="${esc(x.id)}">${px("install")}</button>`}</div>
    ${about}
    ${x.cmds&&x.cmds.length?`<h2>${txt("commands")}</h2><div class="tbl-wrap">${x.cmds.map(c=>`<div class="rowline"><span class="notr">${esc(c[0])}</span><span class="sp"></span>${c[1]?`<kbd>${esc(c[1])}</kbd>`:''}</div>`).join('')}</div>`:''}
-   ${x.cfg&&x.cfg.length?`<h2>${txt("settings")}</h2><div class="tbl-wrap">${x.cfg.map(c=>`<div class="rowline"><code class="notr">${esc(c)}</code></div>`).join('')}</div>`:''}${x.engines?`<div class="sub" style="margin-top:12px">${px("requires")} <code>${esc(x.engines)}</code>.</div>`:''}</div>`; }
+   ${x.cfg&&x.cfg.length?`<h2>${txt("settings")}</h2><div class="tbl-wrap">${x.cfg.map(c=>`<div class="rowline"><code class="notr">${esc(c)}</code></div>`).join('')}</div>`:''}${x.engines?`<div class="sub u-mt12">${px("requires")} <code>${esc(x.engines)}</code>.</div>`:''}</div>`;
+  applyDrawnStyles(host); }
 
 /** Fase 4: o que uma extensão instalada por VSIX contribui e o dxtutor aplica — e, com
  *  honestidade, o que não corre (o JavaScript da extensão: não há extension host). */
@@ -283,7 +285,7 @@ function contribSection(x: ExtItem): string {
   if (stored && stored.languages.length) rows.push(...languageRows(stored));
   else if (c.languages.length) rows.push(`<div class="rowline"><span>${px("languages")} <span class="notr">${c.languages.map(esc).join(", ")}</span> (${px("languagesTail")} <kbd>Ctrl+/</kbd>)</span></div>`);
   if (c.lsp) rows.push(`<div class="rowline"><span>${px("server")} <code>${esc(c.lsp)}</code> ${px("serverTail")}</span></div>`);
-  const warn = c.warnings.length ? `<div class="sub" style="margin-top:8px">${c.warnings.map(w => `⚠ ${esc(w)}`).join("<br>")}</div>` : "";
+  const warn = c.warnings.length ? `<div class="sub u-mt8">${c.warnings.map(w => `⚠ ${esc(w)}`).join("<br>")}</div>` : "";
   return `<h2>${px("addsHere")}</h2><div class="adv agent">${svg("check")}<div>${px("contribNote")}</div></div>
    ${rows.length ? `<div class="tbl-wrap">${rows.join("")}</div>` : `<div class="sub">${px("contribNone")}</div>`}${warn}`;
 }
@@ -343,12 +345,13 @@ export function renderExtPane(){
   const builtins = BUILTINS.map(b => { const x = BUILTIN_TEXT[b.key]; return `<div class="ex-row own"${x.tip ? ` title="${esc(px(x.tip))}"` : ""}><div class="ex-t"><b>${esc(px(x.n))}</b><small>${esc(px(x.d))}</small></div><button class="mini" data-action="builtin-toggle" data-on="${esc(b.key)}">${px(builtinOn(EXS, b.key) ? "disable" : "enable")}</button></div>`; }).join("")
     + `<div class="ex-row own"><div class="ex-t"><b>${px("formatName")}</b><small>${px("formatText")}</small></div><span class="ex-on">${px("alwaysOn")}</span></div>`;
   const known = (id: string) => [...EXS.vsix, ...recs(), ...OVSX.items].some(x => x.id.toLowerCase() === id);
-  el.innerHTML = hd(px("title"), `<button title="${px("fromVsix")}" data-action="vsix-pick">${svg("plus")}</button>`) + `<div class="sections"><input class="inp" id="ex-q" placeholder="${px(desk ? "searchDesk" : "searchWeb")}"${desk ? ` title="${px("searchDeskTip")}"` : ""} value="${esc(EXQ)}" spellcheck="false"><input type="file" id="vsix-in" accept=".vsix" style="display:none">${installIdRow(known)}
+  el.innerHTML = hd(px("title"), `<button title="${px("fromVsix")}" data-action="vsix-pick">${svg("plus")}</button>`) + `<div class="sections"><input class="inp" id="ex-q" placeholder="${px(desk ? "searchDesk" : "searchWeb")}"${desk ? ` title="${px("searchDeskTip")}"` : ""} value="${esc(EXQ)}" spellcheck="false"><input type="file" id="vsix-in" accept=".vsix" class="hidden">${installIdRow(known)}
    ${searching ? `<div class="scm-grp">Open VSX</div>${results}` : ""}
    <div class="scm-grp">${px("installed")}<span class="cnt">${inst.length}</span></div>${inst.map(extRow).join("") || note(px(q && EXS.vsix.length ? "noneMatch" : "noneInstalled"))}
    ${rec.length ? `<div class="scm-grp">${px("recommended")}<span class="cnt">${rec.length}</span></div>${rec.map(extRow).join("")}` : ""}
    <div class="scm-grp">${px("builtin")}</div>${builtins}
    <div class="sec-empty ex-about" title="${esc(px("aboutTip"))}">${px("about")}${desk ? "" : ` ${px("aboutWeb")}`}</div></div>`;
+  applyDrawnStyles(el);
   const qi = $("#ex-q") as HTMLInputElement | null;
   if (qi) qi.oninput = () => { EXQ = qi.value; searchSoon(EXQ); renderExtPane(); const n = $("#ex-q") as HTMLInputElement | null; if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
   const vi = $("#vsix-in") as HTMLInputElement | null;
