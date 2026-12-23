@@ -49,22 +49,20 @@ import { tauriBoard } from "./board/infrastructure/tauri";
 import { bindActions, type ActionTable } from "./board/ui/actions";
 import {
   backlog, design, saveDesign, agents, provs, taskProfiles,
-  run, setAuthor, branch, setAgent, pane, mode, panes, root, stopSignal,
-  git, staged, gfStart, gfFinish, commitGit, checkout, stOf,
+  run, setAuthor, branch, setAgent, pane, panes, root,
+  git, gfFinish, checkout, stOf,
   validateDesign, tech, kindTable, cloudTable, isApp, nodeSlug, appDir,
-  card, tl, ask, beat, user, note, runLabel, runState, focusAgent, agentPill, handlePrompt, scrollMsgs,
-  echo, echoCmd, newInput, setPanelTab, getVar, projectTests, changes, settle, boardRoot,
+  card, tl, beat, user, runLabel, runState, focusAgent, agentPill, handlePrompt, scrollMsgs,
+  echo, echoCmd, newInput, setPanelTab, getVar, projectTests, boardRoot,
   openTab, openStudio, palette, refresh,
   toast, log, rerender,
   harness, reviewIssue, codeGuard, openIssue, studioNodes, saveSD, dlg, usage, commitNotes,
-  agentAvailable, agentStory,
+  agentAvailable,
 } from "./board/infrastructure/legacy-bridge";
 import { currentLocale, translator } from "../app/i18n";
-import { BOARD_ENGINE_MESSAGES, type BoardEngineKey } from "./board/application/messages";
 import { BOARD_DESKTOP_MESSAGES, type BoardDesktopKey } from "./board/application/desktop-messages";
 
-/* o motor recebe uma só porta `copy`: os textos migrados (pares do motor) e os novos (desktop) */
-const tbe = translator(BOARD_ENGINE_MESSAGES), tbd = translator(BOARD_DESKTOP_MESSAGES);
+const tbd = translator(BOARD_DESKTOP_MESSAGES);
 import { BOARD_MESSAGES } from "./board/ui/messages";
 import { XC as XCImport } from "./terminal";
 import { editorStore } from "../app/store/editor";
@@ -113,27 +111,23 @@ async function moveOldBoard(): Promise<void> {
    (application). O motor fica puro (sem window/DOM); o `window`/DOM ficam deste lado. O
    estado BL é a MESMA referência que `backlog()` do bridge devolve (window.BL). ───── */
 const engine = makeBoardEngine({
-  copy: (k, p) => (k in BOARD_DESKTOP_MESSAGES.en ? tbd(k as BoardDesktopKey, p) : tbe(k as BoardEngineKey, p)),
+  copy: (k, p) => tbd(k as BoardDesktopKey, p),
   store: { backlog: () => backlog(), design: () => design(), saveDesign: () => saveDesign(), project: () => boardRoot() },
   catalog: { tech: () => tech(), kind: () => kindTable(), cloud: () => cloudTable(), isApp: (n) => isApp(n), nodeSlug: (n) => nodeSlug(n), appDir: (n) => appDir(n), root: () => root() },
   generators: { validateDesign: () => validateDesign() },
   directory: { agents: () => agents(), provs: () => provs(), taskProfiles: () => taskProfiles() },
-  scm: { gfStart: (k, n) => gfStart(k, n), gfFinish: (b, a) => gfFinish(b, a), commit: (m, a) => commitGit(m, a), checkout: (b) => checkout(b), branch: () => branch(), staged: () => staged(), statusOf: (p) => stOf(p), refs: () => git().refs, changes: () => changes(), settle: () => settle() },
-  runctl: { active: () => run().active, setActive: (on, label) => runState(on, label), label: (text) => { run().label = text; runLabel(); }, setAuthor: (a) => setAuthor(a), setAgent: (a) => setAgent(a), mode: () => mode(), stop: () => stopSignal() },
+  scm: { gfFinish: (b, a) => gfFinish(b, a), checkout: (b) => checkout(b), branch: () => branch(), statusOf: (p) => stOf(p), refs: () => git().refs },
+  runctl: { active: () => run().active, setActive: (on, label) => runState(on, label), label: (text) => { run().label = text; runLabel(); }, setAuthor: (a) => setAuthor(a), setAgent: (a) => setAgent(a) },
   chat: {
     card: (label, html) => card(label, html),
     tl: (host, name, arg) => tl(host as HTMLElement, name, arg),
     toolResult: (row, html) => { (row as HTMLElement).querySelector(".tr")!.innerHTML = html; },
-    cardAppend: (bd, html) => { (bd as HTMLElement).insertAdjacentHTML("beforeend", html); },
-    cardSet: (bd, html) => { (bd as HTMLElement).innerHTML = html; },
-    ask: (host, btns) => ask(host as HTMLElement, btns),
     beat: (ms) => beat(ms), user: (t) => user(t),
     focusAgent: (nf) => focusAgent(nf), agentPill: () => agentPill(), handlePrompt: (q) => handlePrompt(q), scrollMsgs: () => scrollMsgs(),
   },
-  agent: { available: () => agentAvailable(), story: (st) => agentStory(st) },
   terminal: { echo: (h) => echo(h), echoCmd: (c) => echoCmd(c), newInput: (nf) => newInput(nf), setPanelTab: (t, nf) => setPanelTab(t, nf), getVar: (k) => getVar(k), projectTests: () => projectTests() },
   view: { rerender: (k) => { rerender(k); if (k === "board") { if (pane() === "tasks") panes().tasks?.(); } }, refresh: () => refresh(), rerenderCodev: () => { if (pane() === "codev" && panes().codev) panes().codev(); } },
-  notifier: { toast: (m) => toast(m), note: (m) => note(m), log: (s, m) => log(s, m) },
+  notifier: { toast: (m) => toast(m), log: (s, m) => log(s, m) },
   nav: { openTab: (t) => openTab(t), palette: (pre, cfg) => palette(pre, cfg) },
   orchestration: { runIssue: (it) => runIssueCosted(it), approveIssue: (id) => approveExplained(id) },
   project: {
@@ -206,8 +200,7 @@ function renderBoardView(_t: unknown, host: HTMLElement): void {
 const ACTIONS: ActionTable = {
   view: { on: "click", run: (e) => { BL.view = +e.on; rerender("board"); } },
   delegate: { on: "click", run: (e) => delegateOwned(e.on) },
-  /* opção 2 do ADR-0003: o «⚡ Agente» é o mesmo que «Delegar» desde a R3a (ADR-0006) — o
-     runner corre a issue com o agente real, commita e corre os testes */
+  /* o «⚡ Agente» é o mesmo que «Delegar» desde a R3a (ADR-0006) */
   "agent-story": { on: "click", run: (e) => delegateOwned(e.on) },
   approve: { on: "click", run: (e) => approveExplained(e.on) },
   reject: { on: "click", run: (e) => rejectIssue(e.on) },

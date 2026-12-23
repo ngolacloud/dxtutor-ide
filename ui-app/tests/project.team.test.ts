@@ -32,7 +32,7 @@ function service(team: (since: number) => Promise<unknown>, method = "scrum") {
     gateway: { available: () => true, load: async () => raw(method), apply: async () => raw(method), issue: async () => ({ activity: [], changeSets: [] }), reports: async () => ({}), team: (_r, since) => { seen.push(since); return team(since); } },
     workspace: { root: () => "/proj", me: () => "Ana" },
     git: { available: () => false, branch: async () => undefined, log: async () => [] },
-    codev: { available: () => false, work: vi.fn() },
+    codev: { available: () => false, workWith: vi.fn() },
     dialog: { prompt: () => null, confirm: () => true },
     notify: { toast: () => undefined },
     now: () => NOW,

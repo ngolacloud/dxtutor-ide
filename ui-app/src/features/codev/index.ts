@@ -937,8 +937,6 @@ export const codevEngine = {
   agentRewind: (): Promise<void> | null => (agentChat().available() ? agentChat().rewindMenu() : null),
   agentCommands: (): Promise<void> | null => (agentChat().available() ? agentChat().commandsMenu() : null),
   /** Board (opção 2): a issue vai ao agente em modo plano. `null` se o agente v2 não está disponível. */
-  agentStory: (s: { id: string; title: string; type: string; pts: number; note?: string }): Promise<void> | null =>
-    agentChat().available() ? agentChat().story(s) : null,
   agentAvailable: (): boolean => agentChat().available(),
   /** H7: a message written while the visible conversation's turn runs enters it. */
   agentInterject: (q: string): Promise<boolean> => (agentChat().available() ? agentChat().interject(q) : Promise.resolve(false)),

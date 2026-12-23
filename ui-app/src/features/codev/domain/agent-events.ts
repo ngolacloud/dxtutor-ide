@@ -622,12 +622,3 @@ export interface AgentOrigin {
 export const originFor = (issueKey: string | null): AgentOrigin =>
   issueKey ? { kind: "issue", issue: issueKey } : { kind: "chat" };
 
-/** Uma issue do Board, na forma mínima que o agente precisa. */
-export interface BoardStory {
-  id: string;
-  title: string;
-  type: string;
-  pts: number;
-  note?: string;
-}
-

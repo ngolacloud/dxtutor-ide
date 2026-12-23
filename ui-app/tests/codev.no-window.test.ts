@@ -48,7 +48,6 @@ describe("o Co-Dev fora do window", () => {
     const focus = vi.spyOn(codev, "focusAgent").mockImplementation(() => undefined);
     const prompt = vi.spyOn(codev, "handlePrompt").mockImplementation((() => undefined) as never);
     const live = vi.spyOn(codev, "liveChat").mockImplementation((() => undefined) as never);
-    const story = vi.spyOn(codev, "agentStory").mockImplementation((() => null) as never);
     vi.spyOn(codev, "agentAvailable").mockReturnValue(true);
     const [board, review, project, jump, explorer] = await Promise.all([
       import("../src/features/board/infrastructure/legacy-bridge"), import("../src/features/codereview/infrastructure/legacy-bridge"),
@@ -62,9 +61,6 @@ describe("o Co-Dev fora do window", () => {
     review.liveChat("c");
     expect(live).toHaveBeenCalledWith("c");
     expect([board.agentAvailable(), project.codev.available()]).toEqual([true, true]);
-    board.agentStory({ id: "1", title: "t", type: "feature", pts: 1 });
-    project.codev.work({ key: "P-1", title: "t", kind: "bug", points: 2, description: "", acceptance: [] } as never, { dod: [] } as never);
-    expect(story.mock.calls.map((c) => (c[0] as { id: string }).id)).toEqual(["1", "P-1"]);
     expect(board.provs()).toBe(agentStore.providers);
   });
 });
