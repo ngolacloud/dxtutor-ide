@@ -2020,11 +2020,16 @@ for line in sys.stdin:
             up({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": p["prompt"][0]["text"]}})
         else:
             f = cwd + "/greet.txt"
+            def write():
+                with open(f, "w") as o: o.write("hello\nthere\nworld\n")
+            # the real agent streams the file's content after announcing it, hence the pause; FAKE_RACE is the call
+            # dxtutor hears of only after the write: written first, so that it never depends on who is faster
+            late = os.environ.get("FAKE_RACE")
+            if late: write()
             up({"sessionUpdate": "tool_call", "toolCallId": "w1", "kind": "edit", "title": "Write greet.txt", "status": "pending", "locations": [{"path": f}]})
-            # the real agent streams the file's content after announcing it; without the pause dxtutor may hear of
-            # the call after the write (then it is only said: the next test)
-            if not os.environ.get("FAKE_RACE"): time.sleep(0.5)
-            open(f, "w").write("hello\nthere\nworld\n")
+            if not late:
+                time.sleep(0.5)
+                write()
             up({"sessionUpdate": "tool_call_update", "toolCallId": "w1", "status": "completed"})
         send({"jsonrpc": "2.0", "id": m["id"], "result": {"stopReason": "end_turn"}})
 "#;
