@@ -53,6 +53,7 @@ import { TABS_MESSAGES } from "../../features/tabs.messages";
 import { TEAM_MESSAGES, TEAM_NEW_MESSAGES } from "../../features/team.messages";
 import { CODEV_ROLE_MESSAGES } from "../../features/codev/ui/settings-messages";
 import { openSettings, renderCodevPane } from "../../features/codev";
+import { VZ, VZS, vizClose, vizOpen, vzGo } from "../../features/visualizer";
 import { providerErrorHtml } from "../../features/codev/ui/chat-view";
 import { CODEV_RUN_MESSAGES, CODEV_RUN_NEW_MESSAGES } from "../../features/codev/ui/run-messages";
 import { openCodevRun } from "../../features/codev/index";
@@ -500,6 +501,21 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const out = { settings: settings.length, pane: pane.length, distinct: new Set(pane).size, error };
     if (!settings.length || !pane.length || [...settings, ...pane].some((c) => c === none || c === "missing") || out.distinct < 3 || error.wrap !== "preserve" || error.gap !== "8px" || error.inline) throw new Error("codevStyles: " + JSON.stringify({ ...out, colours: [settings, pane] }));
     return out;
+  });
+  /* ADR-0012 B6i: the visualizer draws no style attribute in its markup — at the last step the progress bar is full, its marks
+     are spread along it, and the line that ran most has the longest bar */
+  await step("visualizerStyles", () => {
+    vizOpen(VZS.grow[1], VZS.grow[0]);
+    try {
+      const px = (sel: string, k: "width" | "left") => [...document.querySelectorAll("#viz " + sel)].map((e) => e.getBoundingClientRect()[k]);
+      const start = px(".vz-prog>i", "width")[0];
+      vzGo(VZ.res!.steps.length - 1);
+      const whole = px(".vz-prog", "width")[0], done = px(".vz-prog>i", "width")[0], marks = px(".vz-prog b", "left"), hits = px(".vh i", "width");
+      const bare = [...document.querySelectorAll("#viz [style]")].filter((e) => ![...e.attributes].some((a) => a.name.startsWith("data-sty-"))).length;
+      const out = { start, whole, done, marks: new Set(marks.map(Math.round)).size, hits: [Math.min(...hits), Math.max(...hits)], bare };
+      if (start !== 0 || !(whole > 50) || Math.abs(whole - done) > 1 || out.marks < 2 || !(out.hits[1] > out.hits[0]) || bare) throw new Error("visualizerStyles: " + JSON.stringify(out));
+      return out;
+    } finally { vizClose(); }
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,
