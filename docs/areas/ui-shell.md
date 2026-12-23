@@ -173,6 +173,10 @@ features/layout/
 - **O tema claro (2026-12-23)** redefine em `features/theme.ts` todas as cores de texto, incluindo as do código (`--syn-*`), que no
   `theme.css` são para fundo escuro. Cada uma tem pelo menos 4,5:1 nos fundos da app (`tests/theme.contrast.test.ts`). Uma cor
   escrita à mão numa regra não muda com o tema: usa um token.
+- **A paleta de comandos (2026-12-23)** mostra uma só língua (`features/palette.commands.ts`): o rótulo com que um comando se
+  regista em `CMD` não muda, porque há código que o procura. Um comando novo registado em inglês precisa do título em
+  `COMMAND_PT`. A procura vale nas duas línguas e ordena por relevância; sem pesquisa vêm os cinco últimos usados
+  (`dx2.cmdRecent`) e depois todos por ordem alfabética.
 - **A moldura passou a ter medidas variáveis:** `--act-w` (barra de actividade), `--status-h` (barra de estado) e
   `--title-h` no `shell.css`; esconder uma barra é pôr a variável a `0px` e `display:none`. O `#rsz-side` lê o
   `--act-w`.
