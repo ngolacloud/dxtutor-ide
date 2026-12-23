@@ -215,10 +215,14 @@ fn indexed(root: &Path, path: &str) -> Option<Vec<u8>> {
     git_out(root, &["show", &format!(":./{path}")])
 }
 
+/// Linux stamps a file with the time of the last timer tick, up to 10 ms behind the clock: without this, a file that a
+/// quick command had just created looked older than the command and stayed on the disk, never reviewed.
+const CLOCK_LAG: Duration = Duration::from_millis(20);
+
 impl Before {
     /// `None` when nothing can be reviewed there: a folder without git that is too large.
     pub fn capture(root: &Path) -> Option<Before> {
-        let at = SystemTime::now();
+        let at = SystemTime::now() - CLOCK_LAG;
         let (paths, plain) = match status(root) {
             Some(p) => (p, false),
             None => (plain(root)?, true),
@@ -484,6 +488,32 @@ pub fn hook_notice(event: &str, reviewed: &[String], kept: &[(String, Kept)]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_stamped_a_tick_before_the_command_is_still_new() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join("a.txt"), "a\n").unwrap();
+        let before = Before::capture(root).unwrap();
+        let stamp = |name: &str, ago: Duration| {
+            let f = std::fs::File::create(root.join(name)).unwrap();
+            f.set_modified(before.at + CLOCK_LAG - ago).unwrap();
+        };
+        stamp("tick.txt", Duration::from_millis(10));
+        stamp("older.txt", Duration::from_secs(60));
+        let keep: Vec<_> = changes(&before, root)
+            .unwrap()
+            .into_iter()
+            .map(|c| (c.path, c.keep))
+            .collect();
+        assert_eq!(
+            keep,
+            [
+                ("older.txt".to_string(), Some(Kept::Existed)),
+                ("tick.txt".to_string(), None)
+            ]
+        );
+    }
 
     fn git(root: &Path, args: &[&str]) {
         let ok = Command::new("git")
