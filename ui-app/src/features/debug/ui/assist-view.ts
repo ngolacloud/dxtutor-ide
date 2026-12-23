@@ -68,7 +68,7 @@ export function assistSession(t: T, tx: TX, s: Session, feed: FeedEntry[], o: { 
   return `<div class="dbg dbg-live"><div class="dbg-feed" id="dbg-feed">${focus}${list}</div>`
     + `<div class="dbg-side"><div class="dbg-t">${esc(t("session"))}</div>`
     + `<div class="dbg-sum"><span class="pdot st-${s.status}"></span><b class="notr">${esc(s.program.split("/").pop() || s.program)}</b><span class="dbg-state">${esc(state)}</span></div>`
-    + `<div class="dbg-sum2"><span>${esc(t("stopsN", { n: s.stops ?? 0 }))}</span><span class="notr">${esc(s.engine === "dap" ? s.adapter || "lldb-dap" : "gdb")}</span></div>`
+    + `<div class="dbg-sum2"><span>${esc(s.stops === 1 ? t("stops1") : t("stopsN", { n: s.stops ?? 0 }))}</span><span class="notr">${esc(s.engine === "dap" ? s.adapter || "lldb-dap" : "gdb")}</span></div>`
     + (o.usage && o.tu ? `<div class="dbg-t">${esc(o.tu("resources"))}</div>${o.usage}` : "")
     + `<div class="dbg-t">${esc(t("variables"))}</div>${kv}`
     + `<div class="dbg-t">${esc(t("next"))}</div>${steps}</div></div>`;

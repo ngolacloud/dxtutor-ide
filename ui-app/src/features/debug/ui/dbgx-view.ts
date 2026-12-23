@@ -78,7 +78,7 @@ export function stackBlock(t: TX, s: Session, root: string, jmc: boolean, libOpe
   const files = s.stack.map((f) => f.file);
   const sel = s.frame ?? 0;
   const rows = stackRows(files, root, jmc, libOpen, sel).map((r) => {
-    if (r.kind === "lib") return `<div class="dv dbg-lib" data-action="dbg-lib" data-on="${r.from}"><span class="k">▸ ${esc(t("libFrames", { n: r.count }))}</span></div>`;
+    if (r.kind === "lib") return `<div class="dv dbg-lib" data-action="dbg-lib" data-on="${r.from}"><span class="k">▸ ${esc(r.count === 1 ? t("libFrames1") : t("libFrames", { n: r.count }))}</span></div>`;
     const f = s.stack[r.index];
     const lib = jmc && !isUserFrame(files[r.index] ?? "", root) ? " lib" : "";
     return `<div class="dv fr${sel === r.index ? " top" : ""}${lib}" data-action="frame" data-on="${r.index}" title="${esc(f.func)}"><span class="k notr">${esc(f.func)}</span>${f.file ? `<span class="v notr">${esc(f.file.split("/").pop() || "")}:${f.line}</span>` : ""}</div>`;

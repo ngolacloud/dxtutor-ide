@@ -163,7 +163,7 @@
   .panel-tools>button{flex:none}
   .panel-tabs .ptab{flex:none;white-space:nowrap}
   /* painel estreito: os separadores deslizam (sem barra à vista) em vez de ficarem cortados por baixo das ferramentas */
-  .panel-tabs{min-width:0;overflow-x:auto;scrollbar-width:none}.panel-tabs::-webkit-scrollbar{display:none}
+  .panel-tabs{min-width:0;overflow-x:auto;scrollbar-width:none;scroll-padding-right:72px}.panel-tabs::-webkit-scrollbar{display:none}
   .panel-tools{min-width:64px;position:sticky;right:0;background:var(--bg-panel)}
   .panel-tools [data-action="xt-profiles"] svg.ico{transform:rotate(90deg)}
   .panel-tools .pt-sep{width:1px;height:16px;background:var(--border);margin:0 4px}
