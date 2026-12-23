@@ -5,6 +5,9 @@
 
 ## Pipeline de IaC, plano revisto, drift e estado (r23 F4b, `tutor_eval::iac`, `features/ops`)
 
+**A página (2026-12-23):** cada parte é um título e o seu conteúdo, separadas por uma linha, sem caixas dentro de caixas; uma linha por CLI de
+cloud; a lista do que o pipeline corre está recolhida em «What it runs».
+
 O separador IaC do Ops tem Pipeline · Plano · Segurança e política · Drift · Estado. As regras vivem no Rust
 (`crates/tutor-eval/src/iac.rs`, ferramentas pela fábrica `shellenv::command` que o `commands/iac.rs` injecta):
 - **Etapas:** init → fmt → validate → regras internas (`iacfind`) → tflint → checkov → trivy → segredos guardados no
