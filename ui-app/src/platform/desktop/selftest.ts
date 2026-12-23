@@ -30,6 +30,8 @@ import { listen, invoke } from "../tauri/core";
 import { codevAsk } from "../../app/codev-ask";
 import { tauriLspConfig } from "../../features/lsp/infrastructure/tauri";
 import { tauriVault } from "../../features/vault/infrastructure/tauri";
+import { openArch } from "../../features/arch";
+import { ARCH_MESSAGES } from "../../features/arch/ui/messages";
 import { tauriRulesGateway } from "../../features/arch/infrastructure/tauri";
 import { gfAsk } from "../../features/checkpoint";
 import { sdAdd } from "../../features/studio";
@@ -408,7 +410,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const wantRun = run.includes(R2.needsDesktop) ? [R2.run] : [R2.run, R2.lastTurn, R2.permissions, R2.mcpHooks, R2.refresh];
     const missingRun = wantRun.filter((x) => !run.includes(x));
     if (missingRun.length) throw new Error("run texts: " + JSON.stringify({ loc, missingRun }));
-    return { locale: loc, checked: want.length + wantRun.length };
+    /* C2g3: o Studio de arquitectura, vazio ou com o desenho guardado desta pasta */
+    const A = ARCH_MESSAGES[loc];
+    let arch = "";
+    try { openArch(); arch = document.querySelector(".arch-studio")?.textContent ?? ""; } finally { closeTab("arch"); }
+    const wantArch = ["⤳ " + A.connect, "＋ " + A.group, A.system, A.events, A.design, A.validation, A.target];
+    const missingArch = wantArch.filter((x) => !arch.includes(x));
+    if (missingArch.length) throw new Error("architecture texts: " + JSON.stringify({ loc, missingArch }));
+    return { locale: loc, checked: want.length + wantRun.length + wantArch.length };
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,

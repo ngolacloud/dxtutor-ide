@@ -58,6 +58,12 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   await expect(page.locator(".page h1", { hasText: "Equipa de assistentes" })).toBeVisible();
   await expect(page.locator(".page")).toContainText("O harness é o contrato do projecto");
   await expect(page.locator(".page")).toContainText("Escrever código");
+  // ADR-0011 C2g3: o Studio de arquitectura, que só existia em inglês
+  await page.keyboard.press("F1");
+  await page.locator("#pal-in").fill(">system architecture");
+  await page.locator("#pal-in").press("Enter");
+  await expect(page.locator(".arch-studio [data-arch-bar]")).toContainText("⤳ Ligar");
+  await expect(page.locator(".arch-studio [data-arch-insp]")).toContainText("nenhuma pasta aberta");
   // ADR-0011 C2d: os rótulos da barra de menus vêm do catálogo — em pt-AO o menu Ajuda abre em português
   await page.locator("#menubar .menu-top", { hasText: "Ajuda" }).click();
   await expect(page.locator(".menu-pop"), "o menu Ajuda em pt-AO").toContainText("Atalhos de teclado");

@@ -88,3 +88,34 @@ describe("Co-Dev run (C2g2)", () => {
     }
   });
 });
+
+describe("Studio de arquitectura (C2g3)", () => {
+  it("a barra, o catálogo, os inspectores e a legenda na língua da interface; o texto da pessoa não muda", async () => {
+    const { VIEW } = await import("../src/app/store");
+    const { archStudio } = await import("../src/features/arch");
+    const see = (locale: string): string => {
+      w.LOCALE = locale;
+      document.body.innerHTML = "<div id=h></div>";
+      const host = document.getElementById("h")!;
+      VIEW.arch({ id: "arch", title: "", kind: "arch" }, host);
+      let text = host.innerHTML;
+      for (const act of [() => archStudio.select({ t: "node", id: "nome" }), () => archStudio.select({ t: "edge", i: 0 }), () => archStudio.select(null), () => archStudio.toggleIo(), () => archStudio.toggleIo()]) { act(); text += host.innerHTML; }
+      return text;
+    };
+    w.LOCALE = "en";
+    document.body.innerHTML = "<div id=h></div>";
+    VIEW.arch({ id: "arch", title: "", kind: "arch" }, document.getElementById("h")!);
+    archStudio.add("cli", "Nome");
+    archStudio.add("daemon", "Validation");
+    archStudio.toggleLinking();
+    archStudio.linkClick("nome"); archStudio.linkClick("validation");
+    archStudio.updateConnection(0, { style: "depends" });
+    const en = see("en"), pt = see("ptAO");
+    for (const [e, p] of [["⤳ Connect", "⤳ Ligar"], ["＋ Group", "＋ Grupo"], [">System<", ">Sistema<"], ["Delete component", "Apagar componente"], ["Depends on (static)", "Depende de (estática)"],
+      ["Delete connection", "Apagar ligação"], [">Validation</h3>", ">Validação</h3>"], ["Import Mermaid", "Importar Mermaid"], [">depends on<", ">depende de<"], ["no folder open", "nenhuma pasta aberta"]]) {
+      expect(en).toContain(e); expect(en).not.toContain(p);
+      expect(pt).toContain(p); expect(pt).not.toContain(e);
+    }
+    for (const text of [en, pt]) { expect(text).toContain(">Nome</text>"); expect(text).toContain(">Validation</text>"); }
+  });
+});
