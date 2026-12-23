@@ -516,7 +516,11 @@ const ACTIONS: ActionTable = {
       showProvider(e.el.closest<HTMLElement>(".set-prov")!, open);
     },
   },
-  "set-prov-ep": { on: "change", run: (e) => { (e.el as HTMLInputElement).value = setEndpoint(e.on, e.value); } },
+  "set-prov-ep": { on: "change", run: (e) => {
+    const typed = e.value.trim(), ep = setEndpoint(e.on, typed);
+    (e.el as HTMLInputElement).value = ep;
+    void desktopPorts.codev?.saveEndpoint?.(e.on, typed ? ep : "");
+  } },
   "set-route": {
     on: "change",
     run: (e) => { ROUTE[e.on] = e.value; bridge.save(); bridge.show(bridge.monolith.currentTabId as string); },
