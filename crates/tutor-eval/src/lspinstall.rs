@@ -754,12 +754,10 @@ mod tests {
     /// A fake package manager: a script that records its arguments (one per line) and exits 0.
     fn fake(dir: &Path, name: &str) -> PathBuf {
         let p = dir.join(name);
-        std::fs::write(
+        tutor_testkit::write_exec(
             &p,
             "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done > \"$0.args\"\n",
-        )
-        .unwrap();
-        set_mode(&p, 0o755);
+        );
         p
     }
 

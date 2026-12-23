@@ -356,12 +356,7 @@ fn a_real_candidate_only_its_added_lines_and_the_packages_it_adds() {
         {"advisory": {"id": "RUSTSEC-2025-0002", "title": "old"}, "package": {"name": "url", "version": "2.5.9"}, "versions": {"patched": []}}
     ]}});
     let script = bin.path().join("cargo");
-    std::fs::write(&script, format!("#!/bin/sh\ncat <<'J'\n{audit}\nJ\n")).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    tutor_testkit::write_exec(&script, &format!("#!/bin/sh\ncat <<'J'\n{audit}\nJ\n"));
     let has = |p: &str| p == "cargo-audit";
     let fake = move |p: &str| {
         Command::new(if p == "cargo" {

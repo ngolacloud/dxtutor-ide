@@ -1132,7 +1132,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_refused_pane_commit_leaves_the_index_as_it_was() {
-        use std::os::unix::fs::PermissionsExt;
         let r = repo();
         let p = r.path();
         let run = |a: &[&str]| {
@@ -1149,8 +1148,7 @@ mod tests {
         run(&["config", "core.hooksPath", ".git/hooks"]);
         let hook = p.join(".git/hooks/pre-commit");
         std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
-        std::fs::write(&hook, "#!/bin/sh\n! git grep -q --cached BAD\n").unwrap();
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        tutor_testkit::write_exec(&hook, "#!/bin/sh\n! git grep -q --cached BAD\n");
         let paths = ["f.txt".to_string(), "n.txt".to_string()];
         std::fs::write(p.join("f.txt"), "BAD\n").unwrap();
         std::fs::write(p.join("n.txt"), "n\n").unwrap();
