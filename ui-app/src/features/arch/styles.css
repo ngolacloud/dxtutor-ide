@@ -4,7 +4,7 @@
 .arch-studio .st-tech { align-items: center; }
 .arch-studio .arch-in { margin: 0 0 4px; width: 100%; }
 .arch-studio .arch-in6 { margin: 0 0 6px; width: 100%; }
-.arch-studio .arch-area { width: 100%; resize: vertical; }
+.arch-studio .arch-area { margin: 0 0 4px; width: 100%; resize: vertical; }
 .arch-studio .arch-mono { font-family: var(--font-mono); font-size:var(--fs-sm); }
 .arch-studio .st-insp label.arch-chk { text-transform: none; letter-spacing: 0; font-size:var(--fs-md); color: var(--fg); }
 .arch-studio .arch-row { display: flex; gap: 6px; flex-wrap: wrap; }

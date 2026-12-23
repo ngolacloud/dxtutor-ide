@@ -18,10 +18,6 @@ export const GROUP_KINDS: readonly GroupKind[] = ["host", "plane", "node", "modu
 export const PROTOCOLS: readonly Protocol[] = ["grpc", "http", "unix-socket", "fork-exec", "syscall", "fs", "ssh", "event"];
 export const EDGE_STYLES: readonly EdgeStyle[] = ["control", "data", "optional", "depends"];
 
-/** O texto de cada estilo na legenda do desenho (pt-AO, como o resto do diagrama). */
-export const EDGE_STYLE_LEGEND: Record<EdgeStyle, string> = {
-  control: "controlo", data: "dados e pedidos", optional: "opcional", depends: "depende de",
-};
 const RELATIONS: readonly ArchRelation[] = ["writes", "reads", "publishes", "consumes", "routes-to"];
 
 /** Cor de cada Kind de eventos (o desenho de eventos não tem painéis). */
@@ -32,16 +28,6 @@ export const KIND_COLOR: Record<EventKind, string> = {
   consumer: "#7aa2f7",
   relay: "#b48ead",
   gateway: "#e06c3b",
-};
-
-export const KIND_LABEL: Record<ArchKind, string> = {
-  service: "Service", store: "Store", broker: "Broker", consumer: "Consumer", relay: "Relay", gateway: "Gateway",
-  cli: "CLI", process: "Process", daemon: "Daemon", runtime: "Runtime", socket: "Socket", state: "State",
-  kernel: "Kernel", external: "External", client: "Client", worker: "Worker", port: "Port", adapter: "Adapter",
-};
-
-export const GROUP_LABEL: Record<GroupKind, string> = {
-  host: "Host", plane: "Plane", node: "Node", module: "Module", layer: "Layer", boundary: "Boundary",
 };
 
 export const PROTOCOL_LABEL: Record<Protocol, string> = {
