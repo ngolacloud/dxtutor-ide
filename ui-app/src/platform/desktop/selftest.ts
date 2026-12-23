@@ -43,6 +43,8 @@ import { palette, closePal } from "../../features/palette";
 import { buildMenus } from "../../app/commands";
 import { MENUS_MESSAGES } from "../../app/menus-messages";
 import { LABELS_MESSAGES } from "../../app/labels-messages";
+import { REVIEW_TAB_MESSAGES } from "../../features/codereview/ui/tab-messages";
+import { CODEREVIEW_MESSAGES } from "../../features/codereview/ui/messages";
 import { PROJECT_LABEL_MESSAGES } from "../../features/project/ui/label-messages";
 import { FRAME_MESSAGES } from "../../app/frame-messages";
 import { TEAM_MESSAGES, TEAM_NEW_MESSAGES } from "../../features/team.messages";
@@ -1480,7 +1482,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       return {
         file: p, findingsIsArray: Array.isArray(findings), findingsCount: findings.length,
         hasScore: /class="score/.test(hostR.innerHTML),
-        hasHood: /Under the hood/.test(hostH.innerHTML),
+        hasHood: hostH.textContent!.includes(CODEREVIEW_MESSAGES[currentLocale()].underTheHood),
+        // ADR-0011 C2g4d: both tabs in the interface's language
+        texts: hostH.textContent!.includes(REVIEW_TAB_MESSAGES[currentLocale()].derived) && hostR.textContent!.includes(REVIEW_TAB_MESSAGES[currentLocale()].analyzers),
         errBefore, errAfter: R.errors.length,
       };
     });

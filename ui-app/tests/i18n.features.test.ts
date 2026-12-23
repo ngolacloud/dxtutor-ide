@@ -211,3 +211,42 @@ describe("Project", () => {
     for (const x of pt) { expect(p).toContain(x); expect(e).not.toContain(x); }
   });
 });
+
+// C2g4d: as regras do Code review e o «Under the hood» eram só ingleses; os analisadores, só portugueses
+describe("Code review e Under the hood", () => {
+  const FILES: Record<string, string> = {
+    "a/load.rs": 'fn f() { for t in it.clone() {} x.unwrap(); }\nconst Q: &str = "SELECT id FROM t WHERE a = ? LIMIT 5";',
+    "a/w.ts": "const v: any = 1;\nel.innerHTML = `${v}`;\nawait invoke<string>('x');\nconst c = '#ff0000';",
+    "a/s.sql": "CREATE TABLE x (\n  y_id INT REFERENCES y(id)\n);\nSELECT * FROM x WHERE y_id = 1",
+    "a/Dockerfile": "FROM rust:latest\nCOPY src src\nRUN cargo build",
+    "a/docker-compose.yml": "services:\n  web:\n    image: a\n    depends_on:\n      - db\n  db:\n    image: b\n",
+    "deploy/k8s/a.yaml": "kind: Deployment\n---\nkind: Secret\nstringData:\n  a: b",
+    "a/x.txt": "x",
+  };
+  it("cada frase só na sua língua", async () => {
+    const CR = await import("../src/features/codereview");
+    const { RULE_MESSAGES } = await import("../src/features/codereview/application/rule-messages");
+    const { workspaceStore } = await import("../src/app/store/workspace");
+    const files = workspaceStore.files;
+    for (const [k, content] of Object.entries(FILES)) files[k] = { content } as never;
+    const all = (locale: string) => {
+      store().layoutStore.locale = locale;
+      const out: Record<string, string> = {};
+      for (const k of Object.keys(FILES)) { const h = document.createElement("div"); CR.renderHoodView({ path: k }, h); out[k] = h.innerHTML; }
+      return { hood: out, found: Object.keys(FILES).flatMap((k) => CR.reviewFindings(k)) };
+    };
+    const en = all("en"), pt = all("ptAO");
+    expect(en.found.length).toBeGreaterThanOrEqual(13);
+    expect(pt.found.map((f) => [f.l, f.sev])).toEqual(en.found.map((f) => [f.l, f.sev]));
+    const plain = (s: string) => s.replace(/\{\w+\}.*/, "");
+    for (const [i, f] of en.found.entries()) expect([f.t, f.why]).not.toEqual([pt.found[i].t, pt.found[i].why]);
+    expect(Object.values(RULE_MESSAGES.ptAO).some((x) => pt.found[0].t.startsWith(plain(x)))).toBe(true);
+    for (const [k, e, p] of [
+      ["a/load.rs", "Compiler pipeline", "As fases do compilador"], ["a/load.rs", "Query plan", "Plano da consulta"], ["a/w.ts", "Build &amp; runtime", "Build e execução"],
+      ["a/s.sql", "no index on x(y_id)", "sem índice em x(y_id)"], ["a/Dockerfile", "base layer", "camada de base"], ["a/docker-compose.yml", "Start order", "Ordem de arranque"], ["a/x.txt", "No deeper view", "Ainda não há uma vista"],
+    ]) {
+      expect(en.hood[k]).toContain(e); expect(en.hood[k]).not.toContain(p);
+      expect(pt.hood[k]).toContain(p); expect(pt.hood[k]).not.toContain(e);
+    }
+  });
+});

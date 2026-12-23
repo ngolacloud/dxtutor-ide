@@ -51,7 +51,7 @@ export function makeReviewEngine(deps: ReviewDeps): ReviewEngine {
       path: p,
       content: f.content,
       ext: workspace.extOf(p),
-    });
+    }, deps.say);
   }
 
   /** Code review: abre a revisão interactiva no painel ao lado do código (as regras, os
@@ -64,13 +64,13 @@ export function makeReviewEngine(deps: ReviewDeps): ReviewEngine {
 
   /** A revisão em tab inteira (o «Open as tab» do painel e as sessões antigas). */
   function reviewTab(p: string): void {
-    workspace.open({ id: "creview:" + p, title: "Review · " + p.split("/").pop(), kind: "creview", path: p });
+    workspace.open({ id: "creview:" + p, title: `${deps.title("review")} · ` + p.split("/").pop(), kind: "creview", path: p });
   }
 
   function hoodCmd(): void {
     const p = curFile();
     if (!p) return;
-    workspace.open({ id: "hood:" + p, title: "Under the hood · " + p.split("/").pop(), kind: "hood", path: p });
+    workspace.open({ id: "hood:" + p, title: `${deps.title("hood")} · ` + p.split("/").pop(), kind: "hood", path: p });
   }
 
   /** Explain: a resposta abre no painel de documento ao lado do código (não no chat). Com
