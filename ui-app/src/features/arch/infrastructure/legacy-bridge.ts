@@ -1,13 +1,14 @@
 /* ═════════ feature `arch`: legacy bridge (ADR-0002) ═════════
    O ÚNICO ficheiro da subárvore `features/arch/` autorizado a tocar no `window` (A8).
    Lê a pasta aberta pelo desktop (`DXR.root`), abre separadores pelo `openTab` do
-   monólito, guarda o desenho no `localStorage`, mostra os diálogos do humano, descarrega
+   monólito, guarda o desenho na pasta aberta (ou no `localStorage`, sem pasta), mostra os diálogos do humano, descarrega
    ficheiros no browser e lê as cores do tema (para a exportação SVG/PNG). Não
    publica nada no `window`: quem abre o Studio importa `openArch` (features/arch/index). */
 
 import { askConfirm, askText } from "../../../app/ask";
 import { services } from "../../../app/services";
-import type { DesignStore, Files, Workspace } from "../application/ports";
+import { workspaceStore } from "../../../app/store/workspace";
+import type { DesignStore, Files, ProjectFiles, Workspace } from "../application/ports";
 
 const G = window as unknown as {
   DXR?: { root?: string | null };
@@ -35,7 +36,20 @@ export const designStore: DesignStore = {
       /* sem storage: o desenho vive só nesta sessão */
     }
   },
+  remove(key) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      /* sem storage: não há o que tirar */
+    }
+  },
 };
+
+const projectFiles: ProjectFiles = {
+  read: (rel) => workspaceStore.files[workspaceStore.root + rel]?.content ?? null,
+  write: (rel, text) => services.workspace!.writeFile(workspaceStore.root + rel, text),
+};
+export const project = (): ProjectFiles | null => (G.DXR?.root ? projectFiles : null);
 
 export const openTab = (t: { id: string; title: string; kind: string }): void => services.tabs?.openTab(t);
 

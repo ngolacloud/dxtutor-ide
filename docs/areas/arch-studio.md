@@ -25,6 +25,11 @@ features/arch/
   index.ts         raiz de composição; quem abre o separador importa `openArch`.
 ```
 
+- **Onde vive o desenho (ADR-0014 P1, 2026-12-24):** com uma pasta aberta, em `.dxtutor/arch.json` (o formato do
+  `.arch.json`, modelo e posições), versionado com o código; gravado a cada alteração pelo autosave, nunca só por abrir. Sem
+  pasta, no cliente. O desenho que uma pasta tinha no cliente abre com um aviso e passa ao ficheiro na primeira alteração.
+  O ficheiro que muda por fora (`workspace:changed` → `syncFile`) troca o desenho; um que não se lê (um conflito de merge)
+  nunca é escrito por cima. A app carrega sempre a pasta `.dxtutor/`, mesmo que o git a ignore.
 - **O modelo e as regras são do Rust:** `crates/tutor-eval/src/arch.rs` (Kind de eventos e
   de sistema, `groups`, `views`, `source`; regras com testes) e `arch/mermaid.rs` (ida e
   volta exacta via linhas `%% dxt:`). Nunca validar nem fazer parse de Mermaid no cliente.

@@ -12,7 +12,7 @@ O Project (`board.sqlite3`) é o backlog a sério; o quadro Tasks antigo (`tasks
 `src-tauri/src/board.rs` ~L1161) ainda existe ao lado. A Q3 (fases 2–5) decidiu juntá-los: ligação automática dos
 commits pelo ramo, ficheiros e testes por issue a partir dos commits ligados, a coluna «componente» vinda do Studio, e
 um só backlog. A Q7 deixou a exportação para `.dxtutor/board.json` para depois; a Q6 (onde vivem os desenhos dos
-Studios: ficheiro do projecto ou SQLite) está por responder. Ficaram também: os comentários do Co-Dev ancorados às
+Studios: ficheiro do projecto ou SQLite) respondeu-se em 2026-12-24 (P1). Ficaram também: os comentários do Co-Dev ancorados às
 linhas do diff de um PR, os `ltAsk`/`agentStory` e os limites I8 do RF-CODEV-STREAM, os fluxos de vários agentes do
 AUDIT-harness-2, e a validação do PairCode em duas máquinas.
 
@@ -21,13 +21,13 @@ AUDIT-harness-2, e a validação do PairCode em duas máquinas.
 1. Um só backlog: o quadro Tasks passa a ser uma vista sobre o Project e o `tasks.sqlite3` sai (com a migração dos dados
    que lá estejam, e os comandos fora da `IPC-MATRIX.md`).
 2. A exportação/importação do Project para um ficheiro versionado (`.dxtutor/board.json`), reversível.
-3. A Q6 decide-se no início da fatia que a toca (recomendação: `.dxtutor/` no projecto).
+3. A Q6 decide-se no início da fatia que a toca (recomendação: `.dxtutor/` no projecto; aceite pelo dono em 2026-12-24).
 
 ## Fatias (a detalhar quando começar)
 
 | Id | O quê | Estado |
 |---|---|---|
-| P1 | Q6: a decisão do dono sobre os desenhos dos Studios | por fazer (**dono**) |
+| P1 | Q6, decidida pelo dono em 2026-12-24: os desenhos dos Studios vivem em `.dxtutor/`, versionados com o código. O do catálogo já lá estava (`studio.json`); o de arquitectura passa a `arch.json`. O que só estava no computador abre com um aviso e passa ao ficheiro na primeira alteração; o que muda no disco troca o desenho; um ficheiro que não se lê (conflito de merge) nunca é escrito por cima. A app passa a carregar `.dxtutor/` mesmo que o git a ignore: antes, dava o ficheiro por inexistente e a primeira edição escrevia-lhe por cima | em PR (2026-12-24): ui:test 2774/2774, nenhum golden mudou; `cargo test -p dxtutor-ide workspace::` 11/11; auto-teste na app real (macOS): `ui`, `studio`, `archFile` (novo), `archRules` e `csp` PASS; e2e `arch*`, `boot`, `acceptance`, `csp` e `layout` 14/14; ao vivo: não se aplica |
 | P2 | Q3 fase 2: os commits da app ligam-se às issues pelo ramo (`project_link_head`) | feita (#339, 2026-12-17) |
 | P3 | Q3 fase 3: o prompt da issue lista os ficheiros dos commits ligados | feita (#345, 2026-12-17) |
 | P2b | Os commits do Co-Dev numa worktree, do Composer e das lanes também se ligam | feita (#355, 2026-12-18) |

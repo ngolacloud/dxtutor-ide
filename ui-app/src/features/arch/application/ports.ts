@@ -63,10 +63,17 @@ export interface Files {
   download(name: string, bytes: Uint8Array, mime: string): void;
 }
 
-/** Persistência do desenho (estado de cliente), por chave. */
+/** O desenho sem pasta aberta (estado de cliente), por chave. */
 export interface DesignStore {
   load(key: string): unknown;
   save(key: string, design: unknown): void;
+  remove(key: string): void;
+}
+
+/** Os ficheiros da pasta aberta, por caminho relativo; `write` grava no disco como qualquer edição. */
+export interface ProjectFiles {
+  read(rel: string): string | null;
+  write(rel: string, text: string): void;
 }
 
 /** O workspace e os diálogos do humano. */
@@ -86,6 +93,8 @@ export interface ArchStudioDeps {
   copy?: ArchCopy;
   gateway: ArchGateway;
   store: DesignStore;
+  /** A pasta aberta, onde o desenho vive (`.dxtutor/arch.json`); `null` sem pasta: fica no `store`. */
+  project?: () => ProjectFiles | null;
   workspace: Workspace;
   renderer: Renderer;
   files: Files;

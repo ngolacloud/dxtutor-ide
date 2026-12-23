@@ -177,7 +177,7 @@ function studioWith(prompts: string[] = []) {
   let view: ReturnType<typeof makeArchView> | null = null;
   const st = makeArchStudio({
     gateway, workspace, renderer: fakeRenderer, files: fakeFiles(), repaint: (s: Repaint) => view?.repaint(s),
-    store: { load: (k) => saved[k] ?? null, save: (k, d) => { saved[k] = JSON.parse(JSON.stringify(d)); } },
+    store: { load: (k) => saved[k] ?? null, save: (k, d) => { saved[k] = JSON.parse(JSON.stringify(d)); }, remove: () => {} },
   });
   st.ensureLoaded();
   return { st, saved, workspace, setView: (v: ReturnType<typeof makeArchView>) => { view = v; } };

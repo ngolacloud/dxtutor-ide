@@ -8,6 +8,7 @@
    do antigo ui-next (removido em e2a89b3), agora tipado e em camadas. */
 
 import { VIEW } from "../../app/store/registry";
+import { bus } from "../../app/bus";
 import { translator } from "../../app/i18n";
 import { ARCH_ENGINE_MESSAGES } from "./application/messages";
 import { makeArchStudio } from "./application/studio";
@@ -18,7 +19,7 @@ import { bindActions } from "./ui/actions";
 import { archActions } from "./ui/table";
 import { t } from "./ui/messages";
 import { tauriArchGateway, tauriProposals, tauriRulesGateway } from "./infrastructure/tauri";
-import { designStore, files, openTab, themeVars, workspace } from "./infrastructure/legacy-bridge";
+import { designStore, files, openTab, project, themeVars, workspace } from "./infrastructure/legacy-bridge";
 import { THEME_VARS, makeRenderer } from "./ui/export";
 
 const copy = translator(ARCH_ENGINE_MESSAGES);
@@ -26,6 +27,7 @@ let view: ReturnType<typeof makeArchView> | null = null;
 const studio = makeArchStudio({
   gateway: tauriArchGateway,
   store: designStore,
+  project,
   workspace,
   copy,
   renderer: makeRenderer(() => themeVars(THEME_VARS)),
@@ -35,6 +37,9 @@ const studio = makeArchStudio({
 /* F5.2/F5.5: o painel «Rules» — as regras do arquitecto e os ADR */
 const rules = makeRulesEditor({ copy, gateway: tauriRulesGateway, workspace, design: () => studio.state().design, repaint: () => view?.repaint("all") });
 view = makeArchView({ studio, rules, root: workspace.root, savesToProject: () => tauriArchGateway.available() && !!workspace.root() });
+
+/* o ficheiro do desenho mudou por fora (um `git pull`, outro ramo, o editor), ou abriu-se outra pasta */
+bus.on("workspace:changed", () => studio.syncFile());
 
 VIEW.arch = (_t, host) => view!.mount(host);
 
