@@ -78,12 +78,9 @@ export const TEAM_MESSAGES = {
     agent_tutor: "Tutor",
     agentD_lead: "Orchestrator: decomposes, delegates and integrates",
     agentD_arq: "Requirements, architecture, ADRs and backlog",
-    /* a do Backend e a da Plataforma nunca tiveram tradução e os goldens guardam-no: traduzi-las é decisão do dono (ADR-0011, C2g4) */
-    agentD_be: "Serviços, APIs e lógica do backend",
     agentD_db: "Schema, migrations and indexes",
     agentD_fe: "Interface and Design System",
     agentD_qa: "Automated tests",
-    agentD_ops: "Infra, CI/CD e deploy",
     agentD_tutor: "Explains and guides; never writes for you",
   },
   ptAO: {
@@ -161,11 +158,9 @@ export const TEAM_MESSAGES = {
     agent_tutor: "Tutor",
     agentD_lead: "Orquestrador: decompõe, delega e integra",
     agentD_arq: "Requisitos, arquitectura, ADRs e backlog",
-    agentD_be: "Serviços, APIs e lógica do backend",
     agentD_db: "Esquema, migrações e índices",
     agentD_fe: "Interface e Design System",
     agentD_qa: "Testes automáticos",
-    agentD_ops: "Infra, CI/CD e deploy",
     agentD_tutor: "Explica e orienta; nunca escreve por ti",
   },
 } satisfies Messages<string>;
@@ -173,6 +168,8 @@ export const TEAM_MESSAGES = {
 /** Os textos de Team & harness que nunca tiveram par no motor (só existiam numa das línguas) ou que ele fazia por uma regra (ADR-0011, C2g). */
 export const TEAM_NEW_MESSAGES = {
   en: {
+    agentD_be: "Services, APIs and backend logic",
+    agentD_ops: "Infra, CI/CD and deploy",
     decisions: "Decisions",
     youAndAssistants: "you {h} · assistants {a}",
     harnessIntro: "The harness is the project's contract: what the assistants may touch, how far they may go on their own, and which decisions stay with you. It is derived from the project context and saved as",
@@ -188,6 +185,8 @@ export const TEAM_NEW_MESSAGES = {
     openHarness: "Open the harness",
   },
   ptAO: {
+    agentD_be: "Serviços, APIs e lógica do backend",
+    agentD_ops: "Infra, CI/CD e deploy",
     decisions: "Decisões",
     youAndAssistants: "tu {h} · assistentes {a}",
     harnessIntro: "O harness é o contrato do projecto: o que os assistentes podem tocar, até onde vão sozinhos e que decisões ficam contigo. Deriva do contexto do projecto e guarda-se em",

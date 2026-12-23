@@ -38,6 +38,23 @@ describe("Team & harness", () => {
   });
 });
 
+describe("os papéis do Co-Dev (C2g4g)", () => {
+  const ROLES = { en: ["Planner", "Coder", "Reviewer", "Judge", "Private / offline"], ptAO: ["Planeador", "Programador", "Revisor", "Juiz", "Privado / offline"] };
+  it("nas Definições, o texto e o rótulo do leitor de ecrã na língua da interface; na conversa, quem fala", async () => {
+    const { renderSettingsPage, openSettings, who } = await import("../src/features/codev");
+    openSettings("models");
+    for (const loc of ["en", "ptAO"] as const) {
+      store().layoutStore.locale = loc;
+      const host = document.createElement("div");
+      renderSettingsPage(null, host);
+      const selects = [...host.querySelectorAll('[data-action="set-route"]')];
+      expect(selects.map((x) => x.getAttribute("aria-label"))).toEqual(ROLES[loc]);
+      for (const r of ROLES[loc]) expect(host.textContent).toContain(r);
+      expect(who("plan")).toMatch(loc === "en" ? /^planner · / : /^planeador · /);
+    }
+  });
+});
+
 describe("Learning Track", () => {
   const levels = async (locale: string): Promise<string> => {
     store().layoutStore.locale = locale;
@@ -121,15 +138,15 @@ describe("Studio de arquitectura (C2g3)", () => {
 });
 
 describe("assistentes, terminal emulado e pesquisa (C2g4a)", () => {
-  it("o nome e o papel seguem a língua da interface; o pedido ao modelo, o avatar e o harness.toml não mudam", async () => {
+  it("o nome e o papel seguem a língua da interface; o pedido ao modelo e o harness.toml não mudam", async () => {
     const { AGENTS, agentSys } = await import("../src/features/team");
     const { agentStore } = await import("../src/app/store/agent");
     agentStore.persona = "arq";
-    const seen = (l: string) => { store().layoutStore.locale = l; return { names: [AGENTS.arq.n, AGENTS.db.n, AGENTS.ops.n, AGENTS.db.d], av: Object.values(AGENTS).map((a) => a.av).join(""), sys: agentSys() }; };
+    const seen = (l: string) => { store().layoutStore.locale = l; return { names: [AGENTS.arq.n, AGENTS.db.n, AGENTS.ops.n, AGENTS.db.d, AGENTS.be.d, AGENTS.ops.d], av: Object.values(AGENTS).map((a) => a.av).join(""), sys: agentSys() }; };
     const en = seen("en"), pt = seen("ptAO");
-    expect(en.names).toEqual(["Architect", "Database", "Platform", "Schema, migrations and indexes"]);
-    expect(pt.names).toEqual(["Arquitecto", "Base de dados", "Plataforma", "Esquema, migrações e índices"]);
-    expect(en.av).toBe(pt.av);
+    expect(en.names).toEqual(["Architect", "Database", "Platform", "Schema, migrations and indexes", "Services, APIs and backend logic", "Infra, CI/CD and deploy"]);
+    expect(pt.names).toEqual(["Arquitecto", "Base de dados", "Plataforma", "Esquema, migrações e índices", "Serviços, APIs e lógica do backend", "Infra, CI/CD e deploy"]);
+    expect([en.av, pt.av]).toEqual(["CABDFQPT", "CABBFQPT"]); // a «Database» é «D»; a «Base de dados», «B»
     expect(en.sys).toBe(pt.sys);
     expect(en.sys).toContain("És o assistente «Arquitecto» (Requisitos, arquitectura, ADRs e backlog)");
     expect(en.sys).toContain("Co-Dev, Arquitecto, Backend, Base de dados, Frontend, QA, Plataforma, Tutor");

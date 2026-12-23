@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | # | Fatia | ADR | O que é | Ainda por fazer se |
 |---|---|---|---|---|
-| 3 | C2g4 → C2h | 0011 | Os textos por chave que faltam: os papéis (`ROLE`), o que os goldens fixam em português e o quadro antigo (P4b); depois sai o motor (167 pares hoje), que também escreve as teclas do macOS (`keyLabels`) | a métrica U6 do `ui-metrics.sh` |
+| 3 | C2h | 0011 | Sai o motor de tradução (162 pares hoje), que também escreve as teclas do macOS (`keyLabels`). Antes, os textos que ainda dependem dele, com o quadro antigo à cabeça | a métrica U6 do `ui-metrics.sh` |
 
 ## 2. À espera de uma decisão do dono
 
@@ -17,7 +17,6 @@ Uma pergunta de cada vez, com a recomendação primeiro. Nada disto se começa s
 | Pergunta | Trava | Recomendação |
 |---|---|---|
 | Os goldens podem mudar de `style="margin-left:auto"` para `class="u-mla"`? Cada diff mostra-se antes | B6d → B6j, e depois a B7 (`style-src 'self'`) | Sim: a aparência fica igual, prova-se pelos estilos calculados no Chromium |
-| Com a interface em inglês, os nomes dos papéis (Planeador, Programador, Revisor, Juiz), as descrições do Backend e da Plataforma e a letra do avatar da «Database» podem passar a inglês? Muda goldens; cada diff mostra-se antes | os papéis da C2g4 e, com eles, o fim do motor de tradução (C2h) ([0011](ADR-0011-fecho-da-ui-limpa.md)) | Sim: é o que o utilizador espera ver em inglês |
 | Onde vivem os desenhos dos Studios (Q6)? | P1 (0014) | `.dxtutor/` no projecto, versionado com o código |
 | Que lints do `clippy` contam na revisão do candidato, e a revisão compila-o? | S6.2b ([0013](ADR-0013-seguranca-residual.md)) | Uma lista fechada, a compilar só dentro da sandbox e sem rede |
 | Em que registo se publica a imagem do `dx-secret-check`? | O6 (0015) | O mesmo GHCR das imagens dos cursos |

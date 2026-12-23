@@ -53,14 +53,14 @@ const notice = translator(TEAM_NOTICE_MESSAGES);
 const mdk = translator(TEAM_DESKTOP_MESSAGES);
 
 /* o nome e o papel de cada assistente na língua da interface, lidos no acto (ADR-0011, C2g4a) */
-interface Agent { readonly n: string; readonly d: string; /** a letra do avatar: a mesma nas duas línguas */ av: string; col: string; paths: string[]; cmds: string[]; task: string; model: string; max: number }
+interface Agent { readonly n: string; readonly d: string; /** a letra do avatar: a inicial do nome na língua da interface (o Co-Dev é «C») */ readonly av: string; col: string; paths: string[]; cmds: string[]; task: string; model: string; max: number }
 // cores em var(--token) do tema (theme.ts) em vez de hex fixo — mudam ao trocar de tema;
 // excepção: `be` fica no hex de marca do Rust (cor da linguagem no GitHub), não é um token de tema.
 export const AGENTS: Record<string, Agent> = {
   lead:{get n(){return msg('agent_lead');},get d(){return msg('agentD_lead');},av:'C',col:'var(--accent)',paths:[],cmds:[],task:'arch',model:'auto',max:20},
   arq:{get n(){return msg('agent_arq');},get d(){return msg('agentD_arq');},av:'A',col:'var(--accent-hover)',paths:[],cmds:[],task:'arch',model:'auto',max:4},
   be:{get n(){return msg('agent_be');},get d(){return msg('agentD_be');},av:'B',col:'#dea584',paths:[],cmds:[],task:'code',model:'auto',max:6},
-  db:{get n(){return msg('agent_db');},get d(){return msg('agentD_db');},av:'B',col:'var(--green)',paths:[],cmds:[],task:'db',model:'auto',max:3},
+  db:{get n(){return msg('agent_db');},get d(){return msg('agentD_db');},get av(){return msg('agent_db')[0];},col:'var(--green)',paths:[],cmds:[],task:'db',model:'auto',max:3},
   fe:{get n(){return msg('agent_fe');},get d(){return msg('agentD_fe');},av:'F',col:'var(--blue)',paths:[],cmds:[],task:'ui',model:'auto',max:6},
   qa:{get n(){return msg('agent_qa');},get d(){return msg('agentD_qa');},av:'Q',col:'var(--yellow)',paths:[],cmds:[],task:'test',model:'auto',max:6},
   ops:{get n(){return msg('agent_ops');},get d(){return msg('agentD_ops');},av:'P',col:'var(--purple)',paths:[],cmds:[],task:'ops',model:'auto',max:4},
@@ -80,7 +80,7 @@ const ownerOf=(p:string)=>Object.keys(AGENTS).find(k=>k!=='lead'&&inScope(k,p))|
 export function harnessCheck(p:string){if(!inScope(agentStore.persona,p)){const o=ownerOf(p);throw new Error(mdk('outOfScope',{name:AGENTS[agentStore.persona].n,paths:AGENTS[agentStore.persona].paths.join(', ')||mdk('nothing'),owner:AGENTS[o].n}));}}
 export function harnessCmd(c:string){if(!canRun(agentStore.persona,c))throw new Error(mdk('noPermission',{name:AGENTS[agentStore.persona].n,cmd:c}));}
 /* o pedido ao modelo e o harness.toml ficam em português, seja qual for a língua da interface */
-const ptMsg=TEAM_MESSAGES.ptAO,ptName=(k:string):string=>ptMsg[`agent_${k}` as keyof typeof ptMsg],ptRole=(k:string):string=>ptMsg[`agentD_${k}` as keyof typeof ptMsg];
+const ptMsg={...TEAM_MESSAGES.ptAO,...TEAM_NEW_MESSAGES.ptAO},ptName=(k:string):string=>ptMsg[`agent_${k}` as keyof typeof ptMsg],ptRole=(k:string):string=>ptMsg[`agentD_${k}` as keyof typeof ptMsg];
 export const agentSys=()=>{const a=AGENTS[agentStore.persona];return `\nÉs o assistente «${ptName(agentStore.persona)}» (${ptRole(agentStore.persona)}). Harness: só podes escrever em [${a.paths.join(', ')||'nenhum caminho'}] e correr [${a.cmds.join(', ')||'nenhum comando'}]. Se a tarefa exigir sair deste escopo, não o faças: diz que assistente da equipa (${Object.keys(AGENTS).map(ptName).join(', ')}) deve tratar dessa parte.`+(agentStore.persona==='tutor'?'\nComo Tutor: não dês a solução completa. Faz perguntas, explica o conceito, dá pistas graduais e pede ao aluno que tente. Se o aluno pedir que completes o exercício do Learning Track, diz-lhe que o botão «✦ Completar com o Co-Dev» do passo (ou escrever «completa o exercício» com o exercício aberto) escreve o que falta no editor para ele aceitar, e que passar assim vale 0 pontos.':'');};
 /** A equipa da pasta aberta: os escopos derivados da estrutura dela e dos comandos detectados, e
  *  o `.dxtutor/team.json` por cima (ADR-0006, R3c). Passam a ser os defaults que os templates
@@ -136,7 +136,7 @@ export const HT: Record<string, HarnessTemplate> = {
 interface ProjectHarness { tpl: string; ceiling: string; human: string[]; review: boolean; explain?: boolean }
 export const HARN: ProjectHarness = { tpl: 'pair', ceiling: 'assist', human: ['arch', 'schema', 'deps'], review: true };
 /* o que um template repõe: os escopos e os limites, sem o nome nem o papel (são só de leitura) */
-const scopeOf = (a: Agent): Partial<Agent> => { const { n: _n, d: _d, ...scope } = a; return JSON.parse(JSON.stringify(scope)); };
+const scopeOf = (a: Agent): Partial<Agent> => { const { n: _n, d: _d, av: _av, ...scope } = a; return JSON.parse(JSON.stringify(scope)); };
 const AG0: Record<string, Partial<Agent>> = Object.fromEntries(Object.entries(AGENTS).map(([k, a]) => [k, scopeOf(a)]));
 /* HARN nasce com os defaults; `LS.get` só é chamado DENTRO de hydrateHarn (guard-once),
    porque team.ts avalia ANTES de app.ts — que é quem define `LS` (padrão hidratação
