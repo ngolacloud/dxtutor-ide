@@ -44,6 +44,7 @@ import { buildMenus } from "../../app/commands";
 import { MENUS_MESSAGES } from "../../app/menus-messages";
 import { LABELS_MESSAGES } from "../../app/labels-messages";
 import { REVIEW_TAB_MESSAGES } from "../../features/codereview/ui/tab-messages";
+import { ANALYZER_MESSAGES } from "../../features/codereview/ui/analyzer-messages";
 import { CODEREVIEW_MESSAGES } from "../../features/codereview/ui/messages";
 import { PROJECT_LABEL_MESSAGES } from "../../features/project/ui/label-messages";
 import { FRAME_MESSAGES } from "../../app/frame-messages";
@@ -1788,10 +1789,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       document.body.appendChild(host);
       renderCreviewView({ path: workspaceStore.root + "test_dx_selftest.py" }, host);
       const sec = () => host.querySelector(".cr-analyzers");
-      const done = await wait(() => !!sec() && !/A correr os analisadores/.test(sec()!.textContent || ""), 120000);
-      const r = { done, analyzers: [...(sec()?.querySelectorAll(".tag") || [])].map(t => t.textContent).filter(t => t && t.includes("·")), findings: sec()?.querySelectorAll(".rv").length || 0, failed: /A revisão falhou/.test(sec()?.textContent || "") };
+      const done = await wait(() => !!sec() && !(sec()!.textContent || "").includes(ANALYZER_MESSAGES[currentLocale()].running), 120000);
+      const r = { done, analyzers: [...(sec()?.querySelectorAll(".tag") || [])].map(t => t.textContent).filter(t => t && t.includes("·")), findings: sec()?.querySelectorAll(".rv").length || 0, failed: (sec()?.textContent || "").includes(REVIEW_TAB_MESSAGES[currentLocale()].reviewFailed.split("{")[0]) };
+      /* ADR-0012 B6e: the markup has no style attribute — the arc of the score, the row of analyzers and the colour of one
+         that ran come from a class or are set once drawn */
+      const css = (s: string, k: string) => { const el = host.querySelector(s); return el ? getComputedStyle(el).getPropertyValue(k) : "missing"; };
+      const styles = { arc: css(".cr-ring", "--deg"), title: css("h1", "margin-bottom"), runs: css(".cr-runs", "display"), ran: css(".cr-analyzers .tag.live", "color"), green: "" };
+      const probe = document.createElement("i"); probe.style.color = "var(--green)"; host.appendChild(probe); styles.green = getComputedStyle(probe).color;
       host.remove();
-      return r;
+      if (!done || r.failed || !/^[\d.]+deg$/.test(styles.arc) || styles.title !== "0px" || styles.runs !== "flex" || (styles.ran !== "missing" && styles.ran !== styles.green)) // "missing": no analyzer for this file is installed here
+        throw new Error("review: " + JSON.stringify({ ...r, styles }));
+      return { ...r, styles };
     });
     // board (ADR-0014 P7b): o quadro antigo não corre issues, nem com o agente disponível — di-lo, a issue fica onde estava
     // e o git não muda; o sprint di-lo uma vez e acaba. Quem entrega uma issue ao Co-Dev é o Project (passo `projectWork`).

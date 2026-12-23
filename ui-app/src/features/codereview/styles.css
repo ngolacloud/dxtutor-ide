@@ -49,6 +49,11 @@
   .cr-tabs b{font-weight:600;font-size:var(--fs-sm);background:var(--bg-input);border-radius:var(--r-pill);padding:0 6px}
   .cr-body{flex:1;overflow:auto;padding:14px 16px 28px;min-height:0}
   /* o score em anel (painel e tab) */
+  /* os analisadores: os que correram, a cor de cada classe de achado e a evidência */
+  .cr-runs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+  .rv-h .tag.opp{color:var(--blue);border-color:var(--blue)}.rv-h .tag.other{color:var(--fg-muted);border-color:var(--fg-muted)}
+  .rv-b .rv-ev{font-size:var(--fs-sm);white-space:pre-wrap}
+  .page.cr-page{max-width:900px}.page.cr-hood{max-width:860px}
   .score.cr-ring{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;align-content:center;font-size:var(--fs-2xl);padding:0;background:radial-gradient(closest-side,var(--bg-side) 78%,transparent 80%),conic-gradient(currentColor var(--deg),var(--border) 0)}
   .cr-page .score.cr-ring{width:72px;height:72px;font-size:24px;background:radial-gradient(closest-side,var(--bg-editor) 78%,transparent 80%),conic-gradient(currentColor var(--deg),var(--border) 0)}
   .score.cr-ring small{font-size:var(--fs-xs);margin-top:-2px}
