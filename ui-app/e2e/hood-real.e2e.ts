@@ -39,12 +39,13 @@ function fakeBackend(): void {
       case "trace_execution":
         return {
           supported: true, notes: "", stdout: "45\n",
+          threads: [{ id: 0, name: "main", spans: [] }],
           steps: [
-            { line: 6, event: "call", func: "main", depth: 0, locals: [], stdoutLen: 0 },
-            { line: 2, event: "call", func: "sum", depth: 1, locals: [{ name: "n", value: "10", ty: "u64" }], stdoutLen: 0 },
-            { line: 3, event: "line", func: "sum", depth: 1, locals: [{ name: "n", value: "10", ty: "u64" }, { name: "s", value: "0", ty: "u64" }], stdoutLen: 0 },
-            { line: 4, event: "line", func: "sum", depth: 1, locals: [{ name: "n", value: "10", ty: "u64" }, { name: "s", value: "45", ty: "u64" }], stdoutLen: 0 },
-            { line: 8, event: "line", func: "main", depth: 0, locals: [{ name: "n", value: "10", ty: "u64" }], stdoutLen: 3 },
+            { line: 6, event: "call", func: "main", depth: 0, locals: [], stdoutLen: 0, thread: 0, tUs: 0 },
+            { line: 2, event: "call", func: "sum", depth: 1, locals: [{ name: "n", value: "10", ty: "u64" }], stdoutLen: 0, thread: 0, tUs: 10 },
+            { line: 3, event: "line", func: "sum", depth: 1, locals: [{ name: "n", value: "10", ty: "u64" }, { name: "s", value: "0", ty: "u64" }], stdoutLen: 0, thread: 0, tUs: 20 },
+            { line: 4, event: "line", func: "sum", depth: 1, locals: [{ name: "n", value: "10", ty: "u64" }, { name: "s", value: "45", ty: "u64" }], stdoutLen: 0, thread: 0, tUs: 30 },
+            { line: 8, event: "line", func: "main", depth: 0, locals: [{ name: "n", value: "10", ty: "u64" }], stdoutLen: 3, thread: 0, tUs: 40 },
           ],
         };
       default:
