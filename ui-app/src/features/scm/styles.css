@@ -168,7 +168,7 @@
 /* cabeçalhos das secções */
 #pane-scm .sc-sec{padding:12px var(--gut) 4px 10px;gap:4px;position:relative}
 #pane-scm .sc-sec+.sc-sec{border-top:1px solid var(--seam)}
-#pane-scm .sc-tog{display:inline-flex;align-items:center;gap:4px;min-width:0;padding:1px 4px;border-radius:var(--r-ctl);color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
+#pane-scm .sc-tog{text-align:left;display:inline-flex;align-items:center;gap:4px;min-width:0;padding:1px 4px;border-radius:var(--r-ctl);color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
 #pane-scm .sc-tog:hover{color:var(--fg)}
 #pane-scm .sc-tog:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--accent)}
 #pane-scm .sc-chev{transform:rotate(90deg);transition:transform .12s ease;width:11px!important;height:11px!important;stroke-width:1.8!important}
@@ -225,7 +225,7 @@
 #pane-scm .sc-av{width:18px;height:18px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--av);color:#14110f;font-size:var(--fs-xs);font-weight:700}
 #pane-scm .sc-cm{flex:1;min-width:0;display:flex;align-items:center;gap:5px;overflow:hidden}
 #pane-scm .sc-msg{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}
-#pane-scm .sc-ref{flex:none;display:inline-flex;align-items:center;gap:3px;max-width:120px;padding:0 6px 0 4px;border-radius:var(--r-ctl);border:1px solid color-mix(in srgb,var(--ln,var(--accent)) 60%,transparent);color:var(--ln,var(--accent-hover));font-family:var(--font-mono);font-size:var(--fs-xs);line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pane-scm .sc-ref{flex:none;display:inline-flex;align-items:center;gap:3px;max-width:120px;padding:0 6px 0 4px;border-radius:var(--r-ctl);border:1px solid color-mix(in srgb,var(--ln,var(--accent)) 60%,transparent);color:color-mix(in srgb,var(--ln,var(--accent-hover)) var(--lane-ink),var(--fg));font-family:var(--font-mono);font-size:var(--fs-xs);line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pane-scm .sc-ref svg.ico{width:10px;height:10px;flex:none;stroke-width:1.8}
 #pane-scm .sc-ref.head{background:var(--ln,var(--accent));color:#14110f;font-weight:700;border-color:transparent}
 #pane-scm .sc-ref.tag{border-style:dashed;color:var(--yellow);border-color:color-mix(in srgb,var(--yellow) 60%,transparent)}
@@ -249,3 +249,17 @@
 #pane-scm .sc-br{flex:0 1 auto;max-width:100%}
 #pane-scm .sc-ab{flex:none}
 #pane-scm .sc-sync{flex:none;margin-left:auto}
+
+/* ADR-0018 G4: the commit that broke a test */
+.bs{max-width:860px}
+.bs-form{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 10px;align-items:center;margin:12px 0 8px}
+.bs-form .inp{margin:0;width:100%;box-sizing:border-box}
+.bs-lbl{font-size:var(--fs-base);color:var(--fg-dim)}
+.bs-row{display:flex;align-items:baseline;gap:8px;padding:4px 0;font-size:var(--fs-base)}
+.bs-row .gx-subj{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bs-v{min-width:64px;text-align:right}
+.bs-good{color:var(--green)}.bs-bad{color:var(--red)}.bs-skip{color:var(--fg-dim)}
+.bs-note{font-family:var(--font-mono);font-size:var(--fs-md);color:var(--fg-dim);padding:0 0 4px;overflow-wrap:anywhere}
+.bs-now{display:flex;align-items:baseline;gap:8px;margin:10px 0;padding:8px;border-radius:var(--r-ctl);background:var(--bg-input);font-size:var(--fs-base)}
+.bs-answer{margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:var(--r-ctl);font-size:var(--fs-base)}
+.bs-found{border-color:var(--red)}

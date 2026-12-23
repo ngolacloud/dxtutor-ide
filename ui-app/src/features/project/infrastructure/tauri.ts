@@ -15,7 +15,10 @@ export const tauriProjectGateway: ProjectGateway = {
   apply: (root, op, workspace) => client.apply(root, op, workspace),
   issue: (root, key) => client.issue(root, key),
   linkHead: (root, lane) => client.linkHead(root, lane),
+  testIssue: (root, key, workspace) => client.testIssue(root, key, workspace),
   reports: (root) => client.reports(root),
+  sprint: (root) => client.sprint(root),
+  team: (root, since) => client.team(root, since),
   audit: (root, issue) => client.audit(root, issue),
   issuePrompt: (root, key) => client.issuePrompt(root, key, workspaceProjects.root()),
   conformance: (root) => client.conformance(root),
@@ -29,6 +32,9 @@ export const tauriProjectGateway: ProjectGateway = {
   },
   methodPreview: (root, method, lang) => client.methodPreview(root, method, lang),
   createFromBacklog: (root, hash, plan, ready, lang, draftRoot, done) => client.createFromBacklog(root, hash, plan, ready, lang, draftRoot ?? null, done ?? false),
+  exportBoard: (root) => client.exportBoard(root, workspaceProjects.root()),
+  importPreview: (root) => client.importPreview(root),
+  importBoard: (root, hash) => client.importBoard(root, hash, workspaceProjects.root()),
 };
 
 /** RF-B04: writes a template file inside the open folder (`write_file`). */

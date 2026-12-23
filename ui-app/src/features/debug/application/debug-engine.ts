@@ -12,14 +12,16 @@
 
 import { makeResourceMeter } from "./resource-meter";
 import { makeAgentDriver } from "./agent-driver";
+import { launchedBy } from "../domain/agent-runs";
+import { hoverExpression, hoverText, pythonField } from "../domain/hover";
 import { bpKey, bpLine, bpPath } from "../domain/breakpoints";
 import { cargoTargets, fsKeyFor, relOf, type Session, type Stop } from "../domain/session";
 import { bpActive, isPlain, sessionMarkdown, specsFor, type BpMeta, type VarNode, type Watch } from "../domain/dap";
 import { timeTravelWhy, type HostCaps } from "../domain/caps";
 import { firstUserFrame, isUserFrame } from "../domain/frames";
-import { isPanicStop, panicText, parsePanic } from "../domain/exception";
+import { failureAt, isPanicStop, panicText, parsePanic } from "../domain/exception";
 import { makeOutputCleaner } from "../domain/output";
-import { historyStep, remember, testArgs, testPicks, type ConsoleLine, type TestPick } from "../domain/console";
+import { historyStep, remember, testArgs, testErrors, testPicks, type ConsoleLine, type TestPick } from "../domain/console";
 import { addMark, expressionOf, writeMarks } from "../domain/replay";
 import type { AttachTarget, DebugDeps, DebugEngine, DebugSettings, DebugTarget } from "./ports";
 import { ptCopy } from "./messages";
@@ -88,7 +90,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   /** The host's capabilities: asked once, kept (null without the command or on failure). */
   function host(fresh = false): Promise<HostCaps | null> {
     if (fresh) hostP = null;
-    if (!hostP) hostP = (dbg.capabilities ? Promise.resolve().then(() => dbg.capabilities!()).catch(() => null) : Promise.resolve(null)).then((h) => { hostCaps = h; return h; });
+    if (!hostP) hostP = (dbg.capabilities ? Promise.resolve().then(() => dbg.capabilities!(workspace.root())).catch(() => null) : Promise.resolve(null)).then((h) => { hostCaps = h; return h; });
     return hostP;
   }
 
@@ -148,14 +150,17 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
       const label = await picker.choose(copy("whichProgram"), ts.map((x) => x.label));
       t = ts.find((x) => x.label === label);
     }
-    if (!t) return null;
-    if (t.build && dbg.build) {
-      const cmd = t.build.join(" ");
-      store.setMessage(copy("building", { cmd })); view.refresh();
-      const b = await dbg.build(root, t.id);
-      if (!b.ok) { store.setMessage(copy("buildFailedCmd", { cmd, out: b.out.slice(-2000) })); return null; }
-    }
-    return t.program;
+    return t && (await buildTarget(root, t)) ? t.program : null;
+  }
+
+  /** Builds a target (when it has a build); `false`: it failed, and the pane says why. */
+  async function buildTarget(root: string, t: DebugTarget): Promise<boolean> {
+    if (!t.build || !dbg.build) return true;
+    const cmd = t.build.join(" ");
+    store.setMessage(copy("building", { cmd })); view.refresh();
+    const b = await dbg.build(root, t.id);
+    if (!b.ok) { store.setMessage(copy("buildFailedCmd", { cmd, out: b.out.slice(-2000) })); view.refresh(); }
+    return b.ok;
   }
 
   /** Depois de cada paragem: o programa saiu, ou mostra onde parou com as variáveis e a pilha. */
@@ -178,9 +183,12 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
        the first frame of the human's code when it stopped inside a library (a panic stops in std) */
     const perfMs = resumedAt != null ? Math.max(0, clock() - resumedAt) : undefined;
     resumedAt = null;
-    const panic = isPanicStop([st.func, ...stack.map((f) => f.func)]) ? parsePanic(output.join("")) : null;
-    const user = jmc && !isUserFrame(st.file, root) ? firstUserFrame(stack.map((f) => f.file), root) : 0;
+    const own = firstUserFrame(stack.map((f) => f.file), root);
+    const user = jmc && !isUserFrame(st.file, root) ? own : 0;
     const sel = user > 0 ? user : 0;
+    const where = stack[Math.max(own, 0)] ?? st, base = root.replace(/\/$/, "") + "/";
+    const panic = failureAt(st, s.language, { file: where.file.startsWith(base) ? where.file.slice(base.length) : where.file, line: where.line })
+      ?? (isPanicStop([st.func, ...stack.map((f) => f.func)]) ? parsePanic(output.join("")) : null);
     store.setSession({ ...s, status: "stopped", stop: st, locals, stack, frame: sel, children: {}, perfMs, stops: (s.stops ?? 0) + 1, panic, memory: null });
     if (isDap(s)) await loadFrame(id, sel);
     store.setMessage(st.reason === "end-of-recording" ? say("replayEnd") : "");
@@ -252,7 +260,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     const root = workspace.root();
     if (!root) { store.setMessage(copy("openFolder")); view.refresh(); return; }
     await guarded(async () => {
-      if (!(await dbg.available())) {
+      if (!(await dbg.available(root))) {
         /* D1: ask the host again (it may have been installed since) — the pane shows what to install */
         const h = dbg.capabilities ? await host(true) : null;
         store.setMessage(copy(h ? "noDebugger" : "noGdb")); view.refresh(); return;
@@ -265,15 +273,18 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
 
   /** Launches `program` (with `args`, in `cwd`), sends the breakpoints and the exception settings,
    *  and runs to the first stop. Called inside `guarded`. */
-  async function launchSession(program: string, args: string[], cwd: string, panic = false, trace?: string): Promise<void> {
+  async function launchSession(program: string, args: string[], cwd: string, panic = false, trace?: string, test?: string): Promise<void> {
     panicThisSession = panic;
     const id = deps.newId();
     armed.clear(); pendingGdb.clear(); libOpen.clear(); consoleLines.length = 0;
-    store.setSession({ id, program, status: "starting", stop: null, locals: [], stack: [], args, cwd, stops: 0, panicOnStart: panic, ...(trace ? { replay: { trace, position: null, marks: [] } } : {}) }); store.setMessage(""); view.refresh();
+    store.setSession({ id, program, status: "starting", stop: null, locals: [], stack: [], args, cwd, stops: 0, panicOnStart: panic, ...(test ? { test } : {}), ...(trace ? { replay: { trace, position: null, marks: [] } } : {}) }); store.setMessage(""); view.refresh();
+    const folder = workspace.root(), away = folder && folder !== cwd ? folder : undefined;
     /* r23 F2b: a recording is replayed (rr + gdb) instead of launched */
-    const info = await (trace && dbg.replay ? dbg.replay(id, trace, program, cwd) : args.length ? dbg.launch(id, program, cwd, args) : dbg.launch(id, program, cwd));
+    const info = await (trace && dbg.replay ? dbg.replay(id, trace, program, cwd) : away ? dbg.launch(id, program, cwd, args, away) : args.length ? dbg.launch(id, program, cwd, args) : dbg.launch(id, program, cwd));
     const engine = info && info.engine === "dap" ? "dap" : "gdb";
-    store.setSession({ ...store.session()!, engine, adapter: info ? info.adapter : "gdb", caps: info ? info.caps ?? null : null });
+    store.setSession({ ...store.session()!, engine, adapter: info ? info.adapter : "gdb", caps: info ? info.caps ?? null : null, ...(info?.language ? { language: info.language } : {}) });
+    /* L5: Python and Go stop where they fail, as their debuggers do; the box in the pane turns it off */
+    if (info?.language && info.language !== "native") panicThisSession = true;
     meter.begin(id, { attached: false, off: engine !== "dap" ? "gdb" : trace ? "remote" : null });
     output.length = 0; outClean.reset();
     if (engine === "dap" && dbg.setBreakpoints) {
@@ -583,7 +594,31 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     store.setSession(null);
     const root = workspace.root();
     if (!root) return;
-    await guarded(() => launchSession(s.program, s.args ?? [], s.cwd ?? root, !!s.panicOnStart));
+    /* it was running: the operation in flight ends with the session it was waiting for */
+    for (let i = 0; busy && i < 150; i++) await new Promise((r) => setTimeout(r, 20));
+    await guarded(async () => {
+      const program = await rebuilt(s, root);
+      if (program) await launchSession(program, s.args ?? [], s.cwd ?? root, !!s.panicOnStart, undefined, s.test);
+    });
+  }
+
+  /** ADR-0020 L4: Restart runs the code as it is now — the test's binaries or the target are built again first. The
+   *  program to launch, or `null` (it does not build, or the test is gone: the pane says so). What the IDE does not
+   *  know how to build (a path given by hand) is launched as it is. */
+  async function rebuilt(s: Session, root: string): Promise<string | null> {
+    const targets = dbg.targets ? await dbg.targets(root).catch(() => [] as DebugTarget[]) : [];
+    const how = launchedBy(s, targets, root);
+    if (how?.test && dbg.testTargets) {
+      store.setMessage(say("buildingTests")); view.refresh();
+      let picks: TestPick[];
+      try { picks = testPicks(await dbg.testTargets(root)).filter((p) => p.name === how.test); }
+      catch (e) { store.setMessage(e instanceof Error ? e.message : String(e)); view.refresh(); return null; }
+      const pick = picks.find((p) => p.binary.executable === s.program) ?? picks.find((p) => (p.binary.cwd || root) === s.cwd);
+      if (!pick) { store.setMessage(say("restartTestGone", { test: how.test })); view.refresh(); return null; }
+      return pick.binary.executable;
+    }
+    const t = targets.find((x) => x.id === how?.target);
+    return t && !(await buildTarget(root, t)) ? null : s.program;
   }
 
   async function runToCursor(path: string, line: number): Promise<void> {
@@ -636,12 +671,13 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
 
   /** Builds the tests and asks which one (null: none, or the human gave up). Inside `guarded`. */
   async function pickTest(root: string): Promise<TestPick | null> {
-    if (!(await dbg.available())) { store.setMessage(copy("noGdb")); view.refresh(); return null; }
+    if (!(await dbg.available(root))) { store.setMessage(copy("noGdb")); view.refresh(); return null; }
     store.setMessage(say("buildingTests")); view.refresh();
     let bins;
     try { bins = await dbg.testTargets!(root); } catch (e) { store.setMessage(e instanceof Error ? e.message : String(e)); view.refresh(); return null; }
-    const picks = testPicks(bins);
+    const picks = testPicks(bins), odd = testErrors(bins);
     store.setMessage("");
+    if (odd.length) notifier.toast(odd[0]!.split("\n")[0]!);
     if (!picks.length) { store.setMessage(say("noTests")); view.refresh(); return null; }
     const label = await picker.choose(say("whichTest"), picks.map((p) => p.label));
     const pick = picks.find((p) => p.label === label) ?? null;
@@ -666,7 +702,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     await guarded(async () => {
       const pick = await pickTest(root);
       /* a failing test panics: stop there (this session only; the setting stays as the human left it) */
-      if (pick) await launchSession(pick.binary.executable, testArgs(pick.name), pick.binary.cwd || root, true);
+      if (pick) await launchSession(pick.binary.executable, testArgs(pick), pick.binary.cwd || root, true, undefined, pick.name);
     });
   }
 
@@ -681,12 +717,12 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
   }
 
   /** Records `program args` with rr, then replays the recording to its first stop. Inside `guarded`. */
-  async function recordAndReplay(program: string, args: string[], cwd: string, panic: boolean): Promise<void> {
+  async function recordAndReplay(program: string, args: string[], cwd: string, panic: boolean, test?: string): Promise<void> {
     store.setMessage(say("recording")); view.refresh();
     let rec;
     try { rec = await dbg.record!(deps.newId(), program, args, cwd); } catch (e) { store.setMessage(e instanceof Error ? e.message : String(e)); view.refresh(); return; }
     store.setMessage(say("replaying")); view.refresh();
-    await launchSession(program, args, cwd, panic, rec.trace);
+    await launchSession(program, args, cwd, panic, rec.trace, test);
   }
 
   async function recordTest(): Promise<void> {
@@ -694,7 +730,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     if (!root || !(await canRecord())) return;
     await guarded(async () => {
       const pick = await pickTest(root);
-      if (pick) await recordAndReplay(pick.binary.executable, testArgs(pick.name), pick.binary.cwd || root, true);
+      if (pick) await recordAndReplay(pick.binary.executable, testArgs(pick), pick.binary.cwd || root, true, pick.name);
     });
   }
 
@@ -705,7 +741,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     if (!(await canRecord())) return;
     await dbg.stop(s.id).catch(() => undefined);
     store.setSession(null);
-    await guarded(() => recordAndReplay(s.program, s.args ?? [], s.cwd ?? root, !!s.panicOnStart || stopOnPanic));
+    await guarded(() => recordAndReplay(s.program, s.args ?? [], s.cwd ?? root, !!s.panicOnStart || stopOnPanic, s.test));
   }
 
   const replaying = (): Session | null => { const s = stopped(); if (!s || !s.replay) { notifier.toast(say("needsReplay")); return null; } return s; };
@@ -812,6 +848,45 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     } catch (e) { notifier.toast(e instanceof Error ? e.message : String(e)); }
     view.refresh();
   }
+  /* ───── ADR-0020 L4: change a variable; the value under the mouse ───── */
+
+  async function setVariable(path: string, value: string): Promise<void> {
+    const s = needStopped();
+    if (!s) return;
+    const hit = nodeByPath(s, path), level = s.frame ?? 0;
+    if (!hit || hit.parent == null || !s.caps?.setVariable || !dbg.setVariable || s.replay) { notifier.toast(say("noSetVar")); view.refresh(); return; }
+    if (busy) { view.refresh(); return; }
+    busy = true;
+    try {
+      await dbg.setVariable(s.id, hit.parent, hit.node.name, value);
+      /* everything that shows values reads them again: the tree, the watches, the inline values, the summary */
+      const locals = level === 0 ? await dbg.locals(s.id).catch(() => s.locals) : s.locals;
+      const cur = store.session();
+      if (cur && cur.id === s.id) { store.setSession({ ...cur, locals }); await loadFrame(s.id, level); }
+    } catch (e) { notifier.toast(say("setVarFailed", { name: hit.node.name, error: e instanceof Error ? e.message : String(e) })); }
+    finally { busy = false; }
+    view.refresh();
+  }
+
+  async function hoverValue(path: string, text: string, offset: number): Promise<{ text: string; func: string } | null> {
+    const s = stopped(), level = s?.frame ?? 0, f = s?.stack[level];
+    if (!s || !f || !isDap(s) || !dbg.evaluate || busy || fsKeyFor(f.file, workspace.root() || "", workspace.fsRoot()) !== path) return null;
+    const py = s.language === "python", at = hoverExpression(text, offset, py);
+    if (!at) return null;
+    const kidsOf = (n: VarNode): Promise<VarNode[]> => (n.reference > 0 && dbg.variables ? dbg.variables(s.id, level, n.reference).catch(() => []) : Promise.resolve([]));
+    let node: VarNode | null = await dbg.evaluate(s.id, py ? pythonField(at.parts) : at.expression, level, "hover").catch(() => null);
+    if (!node && !py && at.parts.length > 1) {
+      /* a field through a reference (`self.order`): the adapter wants `->`; the tree follows it by name */
+      node = await dbg.evaluate(s.id, at.parts[0]!, level, "hover").catch(() => null);
+      for (const name of at.parts.slice(1)) node = node ? (await kidsOf(node)).find((k) => k.name === name) ?? null : null;
+    }
+    if (!node) return null;
+    /* in Python the value is the object written out; opening it would read its properties, which is code */
+    const kids = py ? [] : await kidsOf(node), now = stopped();
+    if (!now || now.id !== s.id || now.stop !== s.stop) return null; // it went on meanwhile
+    return { text: hoverText(at.expression, node, kids), func: f.func };
+  }
+
   function closeMemory(): void { const s = store.session(); if (s) store.setSession({ ...s, memory: null }); view.refresh(); }
 
   async function setTrigger(key: string, trigger: string | null): Promise<void> {
@@ -887,7 +962,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     session: () => store.session(), setSession: (s) => store.setSession(s), breakpoints: () => store.breakpoints(), meta,
     hydrate: () => { store.hydrate(); settings(); }, dbg, workspace, goPane: () => shell.goPane("debug"), refresh: () => view.refresh(),
     message: () => lastMsg, output: () => output.join(""), busy: () => busy, anomalies: () => (deps.finding ? (meter.state().meter?.findings ?? []).map((f) => { const w = deps.finding!(f); return `${w.title}: ${w.evidence}`; }) : []), exitCode: () => lastExit, wait: (ms) => new Promise((r) => setTimeout(r, ms)), guarded: (f) => guarded(f),
-    launch: (program, args, cwd, panic) => { lastMsg = ""; lastExit = null; return launchSession(program, args, cwd, panic); },
+    launch: (program, args, cwd, panic, test) => { lastMsg = ""; lastExit = null; return launchSession(program, args, cwd, panic, undefined, test); },
     frameVars: (s) => frameVars(s),
     evaluate: async (expr) => {
       const s = stopped();
@@ -906,7 +981,7 @@ export function makeDebugEngine(deps: DebugDeps): DebugEngine {
     startDebug, dbgContinue, dbgStep, dbgStop, toggleBp,
     dbgStepOut, dbgPause, toggleVar, selectFrame, selectThread, addWatch, removeWatch, setStopOnPanic, editBreakpoint, removeBreakpoint, loadKept, askCodev, snapshot, attach,
     restart, runToCursor, restartFrame, stepBack, reverseContinue, consoleEval, consoleHistory, consoleClear, debugTest, setExceptionFilter,
-    addDataBreakpoint, removeDataBreakpoint, viewMemory, closeMemory, setTrigger, setGroup, toggleGroup, toggleJmc, openLibFrames, askPanic, askOptimise, investigate, copyPanic, host,
+    addDataBreakpoint, removeDataBreakpoint, viewMemory, setVariable, hoverValue, closeMemory, setTrigger, setGroup, toggleGroup, toggleJmc, openLibFrames, askPanic, askOptimise, investigate, copyPanic, host,
     recordTest, replayThisRun, travelTo, travelStart, originOf, changesOf,
     extra: () => ({ watches, output, stopOnPanic: stopOnPanic || (panicThisSession && !!store.session()), expanded, host: hostCaps, console: consoleLines, groupsOff, jmc, libOpen, exceptionFilters: excFilters, meter: meter.state().meter, meterOff: meter.state().off }),
   };

@@ -56,7 +56,7 @@ pub(crate) fn trimmed(root: &Path, args: &[&str]) -> Option<String> {
 }
 
 /// The repository's common git dir (the same for every worktree of it), absolute.
-fn common_dir(root: &Path) -> Result<PathBuf, String> {
+pub(super) fn common_dir(root: &Path) -> Result<PathBuf, String> {
     let d = trimmed(root, &["rev-parse", "--git-common-dir"])
         .ok_or_else(|| format!("not a git repository: {}", root.display()))?;
     let p = PathBuf::from(&d);

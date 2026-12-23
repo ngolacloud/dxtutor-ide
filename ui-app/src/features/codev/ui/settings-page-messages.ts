@@ -6,7 +6,7 @@ export const SETTINGS_PAGE_MESSAGES = {
   en: {
     nav: "Settings categories",
     general: "General", generalSub: "The language and the colours of the app.",
-    models: "Models", modelsSub: "The services that answer in the chat. Turn on the ones you want to use.",
+    models: "Models", modelsSub: "The services that answer in the chat. Turn on the ones you want to use, and open one to set its model and key.",
     codev: "Co-Dev", codevSub: "How far Co-Dev goes before it asks you, and where it creates projects.",
     agents: "Agents", shortcuts: "Shortcuts", shortcutsSub: "The keys for each command. Use the search to find one.",
     language: "Language", languageSub: "Menus, panels and messages. The app reloads when you change it.",
@@ -21,11 +21,12 @@ export const SETTINGS_PAGE_MESSAGES = {
     table: "What each mode decides on its own", action: "Action",
     roles: "Provider for each role", rolesSub: "Used for the colour and the usage estimate of each role. It does not choose the model that answers yet.",
     off: "{name} (off)", find: "Search shortcuts", findNone: "No shortcut matches.",
+    keys_go: "Go to", keys_view: "View", keys_codev: "Co-Dev", keys_run: "Run and debug", keys_general: "General",
   },
   ptAO: {
     nav: "Categorias das Definições",
     general: "Geral", generalSub: "A língua e as cores da aplicação.",
-    models: "Modelos", modelsSub: "Os serviços que respondem na conversa. Liga os que queres usar.",
+    models: "Modelos", modelsSub: "Os serviços que respondem na conversa. Liga os que queres usar e abre um para lhe pores o modelo e a chave.",
     codev: "Co-Dev", codevSub: "Até onde o Co-Dev vai antes de te perguntar, e onde cria os projectos.",
     agents: "Agentes", shortcuts: "Atalhos", shortcutsSub: "As teclas de cada comando. Usa a pesquisa para encontrar um.",
     language: "Língua", languageSub: "Menus, painéis e mensagens. A aplicação recarrega quando a mudas.",
@@ -40,5 +41,6 @@ export const SETTINGS_PAGE_MESSAGES = {
     table: "O que cada modo decide sozinho", action: "Acção",
     roles: "Fornecedor de cada papel", rolesSub: "Serve para a cor e a estimativa de uso de cada papel. Ainda não escolhe o modelo que responde.",
     off: "{name} (desligado)", find: "Procurar atalhos", findNone: "Nenhum atalho corresponde.",
+    keys_go: "Ir para", keys_view: "Ver", keys_codev: "Co-Dev", keys_run: "Correr e depurar", keys_general: "Geral",
   },
 } satisfies Messages<string>;

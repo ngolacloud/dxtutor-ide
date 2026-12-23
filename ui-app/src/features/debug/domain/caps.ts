@@ -16,6 +16,9 @@ export interface HostCaps {
   /** where lldb-dap and gdb were found (the login shell's PATH, a versioned name, a toolchain's folder) */
   adapterPath?: string | null;
   gdbPath?: string | null;
+  /** L5: the debuggers of Python (debugpy, for this folder) and Go (Delve) are installed */
+  python?: boolean;
+  go?: boolean;
   /** what installs the missing ones on this system (shown, never run: it asks for sudo) */
   install?: InstallHint[];
 }

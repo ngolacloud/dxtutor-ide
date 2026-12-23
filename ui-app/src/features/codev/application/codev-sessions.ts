@@ -67,7 +67,7 @@ export interface CodevSessionsDeps {
   overlap?(key: string, running: string[], where?: { own: string; running: string[] }): Promise<ScopeClash[]>;
   /** Os hunks no editor: quais sessões não se desenham e quando isso muda. */
   hunks: { setHidden(f: (session: string) => boolean): void; visibilityChanged(): void; forget(session: string): void };
-  confirm(message: string): boolean;
+  confirm(message: string): Promise<boolean>;
   notify(message: string): void;
 }
 
@@ -216,7 +216,7 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
       if (found.length) {
         const others = [...new Set(found.map((c) => c.other))];
         const ask = copy("overlapAsk", { key: run.key, list: clashLines(found), others: others.join(", ") });
-        if (deps.confirm(ask)) {
+        if (await deps.confirm(ask)) {
           if (!queue.some((q) => q.run.key === run.key && q.run.project === run.project)) queue.push({ run, blockers: others });
           deps.notify(copy("overlapQueued", { key: run.key, others: others.join(", ") }));
           changed();

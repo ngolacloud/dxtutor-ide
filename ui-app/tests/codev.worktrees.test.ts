@@ -54,7 +54,7 @@ function fakes(place: (key: string, needed: boolean) => Placement, clash: Record
     },
     overlap: vi.fn(async (key: string) => clash[key] ?? []),
     hunks: { setHidden: (f) => (hidden.f = f), visibilityChanged: vi.fn(), forget: vi.fn() },
-    confirm: vi.fn(() => false),
+    confirm: vi.fn(async () => false),
     notify: (m) => notes.push(m),
     worktree: { prepare: vi.fn(async (k: string, needed: boolean) => place(k, needed)), sessionClosed: (r) => void closedRefs.push(r) },
   };

@@ -25,3 +25,33 @@ export const HUNK_BAR_MESSAGES = {
     nextGone: "Os blocos que faltam já não se podem mostrar: o ficheiro mudou por baixo deles. Decide-os nesta barra com «Aceitar o resto» ou «Rejeitar o resto».",
   },
 } satisfies Messages<string>;
+
+/** Os botões e o estado de um bloco: tinham par no motor de tradução (ADR-0011, C2g2). */
+export const HUNK_STATE_MESSAGES = {
+  en: {
+    accept: "Accept",
+    reject: "Reject",
+    explain: "Explain",
+    writing: "writing…",
+    paused: "paused",
+    pause: "Pause",
+    resume: "Resume",
+    faster: "Faster",
+    stop: "Stop",
+    waiting: "waiting for a decision…",
+    back: "Back to Co-Dev",
+  },
+  ptAO: {
+    accept: "Aceitar",
+    reject: "Rejeitar",
+    explain: "Explicar",
+    writing: "a escrever…",
+    paused: "em pausa",
+    pause: "Pausar",
+    resume: "Continuar",
+    faster: "Mais rápido",
+    stop: "Parar",
+    waiting: "a aguardar decisão…",
+    back: "Voltar ao Co-Dev",
+  },
+} satisfies Messages<string>;

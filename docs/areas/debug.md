@@ -137,6 +137,17 @@ da pessoa (`engine.investigate` → `agent.handOver`) e abre um `/debug` pelo re
 Co-Dev pode relançar esse mesmo programa (`launchedBy`), e só esse. GOTCHA: no auto-teste o agente troca-se com
 `registerInvestigator` (devolve o anterior, para o repor), senão o clique corria um turno do modelo. Passo `codevInvestigate`.
 
+### O depurador interactivo (ADR-0020 L4)
+
+- **O valor ao passar o rato:** o cartão é o do `lsp` (`#lsp-hover`); o `debug.ts` regista em `app/hover-value.ts` quem sabe o
+  valor (`engine.hoverValue`), e o `lsp/index.ts` passa-o aos ganchos (`valueAt`). Só nomes e campos (`domain/hover.ts`).
+- **Mudar uma variável:** `debug_set_variable` (`dapc::set_variable`; só com `supportsSetVariable`, nunca numa reprodução).
+  O «✎» e o duplo clique abrem o campo na linha (`ui/var-edit.ts`); depois relê-se o frame inteiro.
+- **Restart** (`rebuilt`): o `launchedBy` diz que teste ou alvo lançou a sessão; reconstrói-o antes de lançar. Com o programa a
+  correr, espera que a operação em curso acabe (`busy`) — antes disso o `guarded` engolia o relançamento.
+- GOTCHA: a seguir a uma paragem o editor desloca-se até à linha, e um deslocamento fecha o cartão. O passo
+  `debugInteractive` espera meio segundo antes de mexer o rato.
+
 ### Depurador real da r23 F2a (`features/debug/`, `tutor_eval::dapc`)
 
 O que o adaptador sabe fazer vem do `initialize` (`dapc::SessionCaps` no `LaunchInfo.caps`) e o que o host
@@ -181,9 +192,35 @@ Regras:
   módulo Go (`go list`, construídos com `-gcflags=all=-N -l` para `app_local_data_dir/debug-bin/<hash>`) ou, sem nada
   disso, os executáveis ELF/Mach-O da pasta. Um só = esse; vários = a pessoa escolhe; nenhum = pergunta o caminho a dizer
   que não encontrou nada. `debug_build(root, id)` constrói pelo id com o comando do backend (a UI nunca manda um), no
-  ambiente da shell de login. Python e o `dlv` do Go ficam para uma fase seguinte.
+  ambiente da shell de login. Python e Go: a secção seguinte.
 - Testes: `cargo test -p tutor-eval dbgtools dbgtargets` (um workspace Cargo real), `tests/debug.find.test.ts`,
   `tests/debug.golden.test.ts` (a sessão real agora lista e constrói pelo backend).
+
+### Python e Go (ADR-0016 D1–D3, ADR-0020 L5, `tutor_eval::dbglang`)
+
+- **A linguagem sai do programa** (`language_of`): `python:<pytest|unittest>` ou um `.py` é Python; um binário com a marca do
+  Go é Go; o resto vai para o lldb-dap. O `dapc::launch_any` escolhe o adaptador: o debugpy fala por stdio, o dlv liga-se
+  de volta a uma porta nossa (`spawn_connecting`, `--client-addr`).
+- **O debugpy:** o do projecto (`.venv`/`venv`), senão o de `~/.local/share/dxtutor/debugpy`. Sem ele, o erro traz o comando
+  que o instala; o dxtutor não o corre. O `debug_capabilities(root)` depende da pasta (`python`, `go`): pergunta-se outra vez
+  quando ela muda. Como corre ao ABRIR a pasta, só olha para os ficheiros do venv: nunca corre o `python` da pasta (podia vir
+  com um repositório de outra pessoa). Esse só corre quando a pessoa ou o Co-Dev lança ou lista os testes.
+- **Os testes** (`testbins`): `TestBinary.args` é um molde com `{test}`. Um módulo que não carrega ou um pacote que não compila
+  vem em `error` e diz-se; os outros continuam a listar-se. O mesmo nome em dois pacotes pede `pacote::Teste`.
+- **Uma falha pára por omissão** (`stop_on_failure`; a caixa do painel desliga-o), e o texto vem do `exceptionInfo`. O «Just My Code» salta o `site-packages`,
+  o venv e a biblioteca do Go.
+- **Passar o rato em Python** lê um campo do `__dict__` do objecto (`pythonField`): `a.b` podia ser uma `property`, que corre
+  código. O objecto não se abre no cartão pela mesma razão; escrevê-lo usa o `__repr__` dele, como no painel.
+- **O F5** só escolhe estes programas quando o depurador deles existe; com um `Cargo.toml` na pasta ou um Django
+  (`manage.py`) nada muda.
+- GOTCHA: a marca do Go está escrita ao contrário no `go_mark()`, senão o nosso próprio binário passava por Go.
+- GOTCHA: a pasta pode ser um link (`/tmp` no macOS) e os adaptadores devolvem o caminho real: o `Folder` traduz.
+- GOTCHA do auto-teste: a corrida tem um HOME só dela; o `selftest.sh` liga lá o venv do debugpy. Com o ecrã do Mac
+  apagado a janela conta como tapada e o macOS suspende o processo da página ~1 s depois da última chamada da app: um passo
+  que só espera nunca continuava, sem erro. O `keep_page_awake` (`lib.rs`, só no auto-teste) chama-a de meio em meio
+  segundo; o `backgroundThrottling` do Tauri não o evita (medido em 2026-12-23).
+- Testes: `cargo test -p tutor-eval --lib dbglang testbins dbgtargets dapc`, `tests/debug.languages.test.ts`, os passos
+  `debugPython` e `debugGo`. Sem debugpy ou dlv, os testes reais saltam.
 
 ### Gravar e reproduzir da r23 F2b (`tutor_eval::rr`, `dapc::DapSession::replay`)
 
@@ -234,3 +271,7 @@ contadores DRM do `fdinfo` (GPU, e NPU pelos drivers `accel`). Só este processo
 - **Goldens regenerados de propósito** (mudança de UI pedida pelo dono): `pane-no-session`, `pane-breakpoints` e
   `pane-stopped-gdb`. Testes: `tests/debug.usage.test.ts`, `cargo test -p tutor-eval procusage`, e o
   `real_session_with_lldb_dap` lê o processo real parado.
+
+**Painéis estreitos (2026-12-23).** O assistente (`#pc-dbg`) decide pela largura DELE (`@container pcdbg`), não pela da janela:
+abaixo de 620 px a coluna da sessão passa para baixo do diário, abaixo de 420 px a etiqueta fica por cima do texto. Na barra
+lateral os títulos das secções nunca quebram nem centram. O separador escolhido do painel inferior entra sempre todo à vista.

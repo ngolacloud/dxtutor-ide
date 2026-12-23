@@ -1738,5 +1738,961 @@
 [
 "Definições do Co-Dev",
 "Co-Dev settings"
+],
+[
+"Execução, checkpoints e permissões",
+"Run, checkpoints and permissions"
+],
+[
+"Quadro, backlog e sprints",
+"Board, backlog and sprints"
+],
+[
+"Studio de arquitectura",
+"Architecture Studio"
+],
+[
+"Mais vistas…",
+"More views…"
+],
+[
+"pronto · # provedores ligados",
+"ready · # providers connected"
+],
+[
+"Conhecimento do projecto",
+"Project knowledge"
+],
+[
+"Novo ficheiro…",
+"New file…"
+],
+[
+"Nova pasta…",
+"New folder…"
+],
+[
+"Abrir ficheiro…",
+"Open file…"
+],
+[
+"Tema",
+"Theme"
+],
+[
+"Enviar selecção ao Co-Dev",
+"Send selection to Co-Dev"
+],
+[
+"Barra lateral",
+"Sidebar"
+],
+[
+"Painel inferior",
+"Bottom panel"
+],
+[
+"Output do Co-Dev",
+"Co-Dev output"
+],
+[
+"Ir para ficheiro…",
+"Go to file…"
+],
+[
+"Ir para a linha…",
+"Go to line…"
+],
+[
+"▶ RUN — correr a stack toda",
+"▶ RUN the whole stack"
+],
+[
+"Parar a stack",
+"Stop the stack"
+],
+[
+"Focar a conversa",
+"Focus the conversation"
+],
+[
+"Escolher modelo…",
+"Choose model…"
+],
+[
+"Modo Manual",
+"Manual mode"
+],
+[
+"Modo Assistido",
+"Assisted mode"
+],
+[
+"Modo Auto",
+"Auto mode"
+],
+[
+"Quadro (kanban)",
+"Board (kanban)"
+],
+[
+"Gerar backlog a partir do Studio",
+"Generate backlog from the Studio"
+],
+[
+"Equipa e harness",
+"Team and harness"
+],
+[
+"Finalizar ramo actual",
+"Finish current branch"
+],
+[
+"Atalhos de teclado",
+"Keyboard shortcuts"
+],
+[
+"Mostrar todos os comandos",
+"Show all commands"
+],
+[
+"Ir para o próximo problema",
+"Go to next problem"
+],
+[
+"Ficheiro: Novo ficheiro…",
+"File: New file…"
+],
+[
+"Ficheiro: Nova pasta…",
+"File: New folder…"
+],
+[
+"Ver: Explorer",
+"View: Explorer"
+],
+[
+"Ver: Pesquisa",
+"View: Search"
+],
+[
+"Ver: Source Control",
+"View: Source Control"
+],
+[
+"Ver: Run and Debug",
+"View: Run and Debug"
+],
+[
+"Ver: Testing",
+"View: Testing"
+],
+[
+"Ver: Extensions",
+"View: Extensions"
+],
+[
+"Ver: Alternar barra lateral",
+"View: Toggle sidebar"
+],
+[
+"Ver: Alternar painel",
+"View: Toggle panel"
+],
+[
+"Ver: Terminal",
+"View: Terminal"
+],
+[
+"Ver: Problemas",
+"View: Problems"
+],
+[
+"Ver: Output do Co-Dev",
+"View: Co-Dev output"
+],
+[
+"Co-Dev: Focar a conversa",
+"Co-Dev: Focus the conversation"
+],
+[
+"Co-Dev: Abrir no centro",
+"Co-Dev: Open in the centre"
+],
+[
+"Co-Dev: Painel de conhecimento",
+"Co-Dev: Knowledge panel"
+],
+[
+"Co-Dev: Gestor de missões",
+"Co-Dev: Mission manager"
+],
+[
+"Co-Dev: Nova conversa",
+"Co-Dev: New conversation"
+],
+[
+"Co-Dev: Escolher modelo…",
+"Co-Dev: Choose model…"
+],
+[
+"Co-Dev: Modo Manual",
+"Co-Dev: Manual mode"
+],
+[
+"Co-Dev: Modo Assistido",
+"Co-Dev: Assisted mode"
+],
+[
+"Co-Dev: Modo Auto",
+"Co-Dev: Auto mode"
+],
+[
+"Co-Dev: Parar execução",
+"Co-Dev: Stop execution"
+],
+[
+"Co-Dev: Restaurar último checkpoint",
+"Co-Dev: Restore last checkpoint"
+],
+[
+"Git: Mudar de ramo…",
+"Git: Switch branch…"
+],
+[
+"Preferências: Definições",
+"Preferences: Settings"
+],
+[
+"Ajuda: Bem-vindo",
+"Help: Welcome"
+],
+[
+"Projecto: Studio de arquitectura",
+"Project: Architecture Studio"
+],
+[
+"Projecto: Quadro (kanban)",
+"Project: Board (kanban)"
+],
+[
+"Projecto: Gerar backlog a partir do Studio",
+"Project: Generate backlog from the Studio"
+],
+[
+"Projecto: Executar Sprint #",
+"Project: Run Sprint #"
+],
+[
+"Projecto: Nova issue…",
+"Project: New issue…"
+],
+[
+"Equipa: Assistentes e harness",
+"Team: Assistants and harness"
+],
+[
+"Equipa: Escolher assistente da conversa…",
+"Team: Choose the conversation assistant…"
+],
+[
+"Git: Grafo de commits",
+"Git: Commit graph"
+],
+[
+"Gitflow: Iniciar feature…",
+"Gitflow: Start feature…"
+],
+[
+"Gitflow: Iniciar fix…",
+"Gitflow: Start fix…"
+],
+[
+"Gitflow: Iniciar release…",
+"Gitflow: Start release…"
+],
+[
+"Gitflow: Finalizar ramo actual",
+"Gitflow: Finish current branch"
+],
+[
+"Tutor: Continuar a aprender",
+"Learning Track: Resume"
+],
+[
+"Percurso: Continuar",
+"Learning Track: Continue"
+],
+[
+"Percurso: Mudar de linguagem ou nível…",
+"Learning Track: Change language or level…"
+],
+[
+"Projecto: RUN — correr a stack toda",
+"Project: RUN the whole stack"
+],
+[
+"Projecto: Parar a stack",
+"Project: Stop the stack"
+],
+[
+"Preferências: Idioma — English",
+"Preferences: Language — English"
+],
+[
+"Preferências: Idioma — Português (Angola)",
+"Preferences: Language — Português (Angola)"
+],
+[
+"Auto Save activo — já está guardado",
+"Auto Save is on — already saved"
+],
+[
+"Sem checkpoints",
+"No checkpoints"
+],
+[
+"Ramo finalizado",
+"Branch finished"
+],
+[
+"Não estás num ramo de gitflow",
+"You are not on a gitflow branch"
+],
+[
+"Ligar este projecto a um contentor",
+"Attach project to a container"
+],
+[
+"Explica esta alteração proposta: o que muda e porquê.",
+"Explain this proposed change: what it changes and why."
+],
+[
+"Aceitar todas",
+"Accept all"
+],
+[
+"Rejeitar todas",
+"Reject all"
+],
+[
+"Ver no editor",
+"Show in the editor"
+],
+[
+"Assistente da conversa",
+"Assistant for this conversation"
+],
+[
+"ao vivo indisponível aqui",
+"live unavailable here"
+],
+[
+"local · simulado",
+"local · simulated"
+],
+[
+"à espera da tua decisão",
+"waiting for your decision"
+],
+[
+"O Co-Dev precisa da tua decisão",
+"Co-Dev needs your decision"
+],
+[
+"Fixar à direita",
+"Dock to the right"
+],
+[
+"Resposta interrompida.",
+"Answer interrupted."
+],
+[
+"Põe outra mensagem na fila…",
+"Queue another message…"
+],
+[
+"O que queres planear?",
+"What should we plan?"
+],
+[
+"Ditar (voz)",
+"Dictate (voice)"
+],
+[
+"Anexar e contexto",
+"Attach and context"
+],
+[
+"Acções ( / )",
+"Actions ( / )"
+],
+[
+"Sub-agentes desta conversa",
+"Sub-agents in this conversation"
+],
+[
+"Modelo e esforço",
+"Model and effort"
+],
+[
+"Modo (Shift+Tab muda)",
+"Mode (Shift+Tab switches)"
+],
+[
+"Enviar (Enter)",
+"Send (Enter)"
+],
+[
+"Muito alto",
+"Extra high"
+],
+[
+"(Baixo)",
+"(Low)"
+],
+[
+"(Médio)",
+"(Medium)"
+],
+[
+"(Alto)",
+"(High)"
+],
+[
+"(Muito alto)",
+"(Extra high)"
+],
+[
+"(Máximo)",
+"(Max)"
+],
+[
+"Escolhe um modelo",
+"Select a model"
+],
+[
+"O esforço vale para novas conversas.",
+"Effort applies to new conversations."
+],
+[
+"Pede a tua aprovação antes de cada alteração e cada comando",
+"Asks for your approval before each edit and each command"
+],
+[
+"Faz o que é seguro e reversível; pergunta quando há risco ou dúvida",
+"Does what is safe and reversible; asks when there is risk or doubt"
+],
+[
+"Explora o código só com leitura e apresenta um plano antes de editar",
+"Explores the code read-only and presents a plan before editing"
+],
+[
+"Aprova o que passa a verificação de segurança e pára no que é arriscado",
+"Approves actions that pass a safety check and pauses for anything risky"
+],
+[
+"Para trabalho complexo e o dia-a-dia · recomendado",
+"For complex work and everyday tasks · recommended"
+],
+[
+"Para trabalho complexo e o dia-a-dia",
+"For complex work and everyday tasks"
+],
+[
+"Para os desafios mais difíceis",
+"For your toughest challenges"
+],
+[
+"Mais eficiente para tarefas simples",
+"Most efficient for simpler tasks"
+],
+[
+"O mais rápido, para respostas curtas",
+"Fastest for quick answers"
+],
+[
+"OpenAI — bom equilíbrio para código · recomendado",
+"OpenAI — good balance for code · recommended"
+],
+[
+"OpenAI — bom equilíbrio para código",
+"OpenAI — good balance for code"
+],
+[
+"OpenAI — raciocínio mais forte",
+"OpenAI — stronger reasoning"
+],
+[
+"Google — rápido · recomendado",
+"Google — fast · recommended"
+],
+[
+"Google — rápido",
+"Google — fast"
+],
+[
+"Google — mais capaz",
+"Google — most capable"
+],
+[
+"Configurado nas Definições",
+"Configured in Settings"
+],
+[
+"Modelo configurado nas Definições",
+"Model configured in Settings"
+],
+[
+"Carregar do computador",
+"Upload from computer"
+],
+[
+"Ficheiros de texto ou código",
+"Text or code files"
+],
+[
+"Mencionar ficheiro do projecto",
+"Mention a project file"
+],
+[
+"O agente lê-o antes de responder",
+"The agent reads it before answering"
+],
+[
+"Incluir o ficheiro activo",
+"Include the active file"
+],
+[
+"Contexto do editor",
+"Editor context"
+],
+[
+"Filtrar acções…",
+"Filter actions…"
+],
+[
+"Anexar ficheiro…",
+"Attach file…"
+],
+[
+"Mencionar ficheiro do projecto…",
+"Mention file from this project…"
+],
+[
+"Limpar conversa",
+"Clear conversation"
+],
+[
+"Retomar conversa",
+"Resume conversation"
+],
+[
+"Exportar conversa",
+"Export conversation"
+],
+[
+"Mudar de modelo…",
+"Switch model…"
+],
+[
+"Planear antes de editar",
+"Plan before editing"
+],
+[
+"Comandos e extensões do projecto",
+"Project commands and extensions"
+],
+[
+"Correr o lint",
+"Run lint"
+],
+[
+"Nenhuma acção",
+"No actions"
+],
+[
+"Mapa de agentes",
+"Agent map"
+],
+[
+"a investigar…",
+"investigating…"
+],
+[
+"Ainda sem sub-agentes nesta conversa. O agente lança-os (ferramenta",
+"No sub-agents in this conversation yet. The agent launches them (the"
+],
+[
+") para investigar em paralelo, só com leitura.",
+") tool to investigate in parallel, read-only."
+],
+[
+"Ditado indisponível: o motor web desta plataforma não tem reconhecimento de voz",
+"Dictation unavailable: this platform's web engine has no speech recognition"
+],
+[
+"Sem acesso ao microfone",
+"No access to the microphone"
+],
+[
+"Abre uma pasta para mencionar ficheiros",
+"Open a folder to mention files"
+],
+[
+"A conversa está vazia",
+"The conversation is empty"
+],
+[
+"Mencionar ficheiro…",
+"Mention file…"
+],
+[
+"Ficheiro activo como contexto (clica para ligar/desligar)",
+"Active file as context (click to toggle)"
+],
+[
+"Outros provedores…",
+"Other providers…"
+],
+[
+"Definições de modelos",
+"Model settings"
+],
+[
+"Mudar de modo…",
+"Change mode…"
+],
+[
+"Assistente da conversa…",
+"Conversation assistant…"
+],
+[
+"A ouvir… clica no microfone para terminar",
+"Listening… click the microphone to finish"
+],
+[
+"A transcrever…",
+"Transcribing…"
+],
+[
+"Parar e transcrever",
+"Stop and transcribe"
+],
+[
+"Não percebi nada — tenta outra vez, mais perto do microfone",
+"I didn't catch anything — try again, closer to the microphone"
+],
+[
+"Ditado indisponível",
+"Dictation unavailable"
+],
+[
+"Instalado no Ollama",
+"Installed in Ollama"
+],
+[
+"Sem modelos instalados no Ollama (ex.:",
+"No models installed in Ollama (e.g."
+],
+[
+"Sem modelos.",
+"No models."
+],
+[
+"Língua do ditado…",
+"Dictation language…"
+],
+[
+"o whisper detecta-a (pior em frases curtas)",
+"whisper detects it (worse on short phrases)"
+],
+[
+"Grafo de commits",
+"Commit graph"
+],
+[
+": cada tarefa começa num ramo próprio.",
+": every task starts on its own branch."
+],
+[
+"Iniciar feature…",
+"Start feature…"
+],
+[
+"Iniciar fix…",
+"Start fix…"
+],
+[
+"Iniciar release…",
+"Start release…"
+],
+[
+"Com que assistente queres falar?",
+"Which assistant do you want to talk to?"
+],
+[
+"Mudar de ramo…",
+"Switch branch…"
+],
+[
+"Router de modelos",
+"Model router"
+],
+[
+"criado a partir de develop",
+"created from develop"
+],
+[
+"Faz o primeiro commit neste ramo",
+"Make the first commit on this branch"
+],
+[
+"Finalizar: merge em develop e apagar o ramo",
+"Finish: merge into develop and delete the branch"
+],
+[
+"# alteração(ões) por commitar",
+"# change(s) to commit"
+],
+[
+"só recebe releases e hotfixes.",
+"only receives releases and hotfixes."
+],
+[
+"Ir para develop",
+"Go to develop"
+],
+[
+"Iniciar hotfix…",
+"Start hotfix…"
+],
+[
+"Finalizar: merge em main com tag e de volta a develop",
+"Finish: merge into main with a tag and back into develop"
+],
+[
+"Começa do zero — sintaxe e primeiros programas.",
+"Start from the ground up — syntax and first programs."
+],
+[
+"Constrói sobre as bases com padrões do mundo real.",
+"Build on the basics with real-world patterns."
+],
+[
+"Aprofundamento, desempenho e os cantos difíceis.",
+"Deep dives, performance and the tricky corners."
+],
+[
+"Continuar →",
+"Continue →"
+],
+[
+"TREINO",
+"DRILL"
+],
+[
+"Verificar ▷",
+"Check ▷"
+],
+[
+"# de # linhas coincidem — continua a escrever",
+"# of # lines match — keep typing"
+],
+[
+"Submeter ▷",
+"Submit ▷"
+],
+[
+"✗ Ainda não",
+"✗ Not yet"
+],
+[
+"Merge em develop feito",
+"Merged into develop"
+],
+[
+"Release publicada em main",
+"Release published to main"
+],
+[
+"Termina o passo anterior para desbloquear este",
+"Finish the previous step to unlock this one"
+],
+[
+"Percurso concluído",
+"Track complete"
+],
+[
+"Voltar a aplicar",
+"Re-apply"
+],
+[
+"Quem decide",
+"Who decides"
+],
+[
+"Quem fez o trabalho",
+"Who did the work"
+],
+[
+"assistente, dentro do seu escopo",
+"assistant, inside its scope"
+],
+[
+"Decisões de arquitectura (ADRs)",
+"Architecture decisions (ADRs)"
+],
+[
+"Alterações ao esquema da base de dados",
+"Database schema changes"
+],
+[
+"Adicionar dependências",
+"Adding dependencies"
+],
+[
+"Merge em develop",
+"Merge into develop"
+],
+[
+"Release para main",
+"Release to main"
+],
+[
+"Push para o remoto",
+"Push to remote"
+],
+[
+"Equipa cloud-native",
+"Cloud-native team"
+],
+[
+"Sistemas críticos",
+"Critical systems"
+],
+[
+"Módulo ERP (Odoo)",
+"ERP module (Odoo)"
+],
+[
+"Escreves todas as linhas. Os assistentes explicam, dão pistas e revêem — nunca editam ficheiros.",
+"You write every line. The assistants explain, hint and review — they never edit files."
+],
+[
+"Os assistentes propõem e editam dentro do seu escopo; tu decides arquitectura, esquema e dependências.",
+"The assistants propose and edit inside their scope; you decide architecture, schema and dependencies."
+],
+[
+"Os assistentes executam issues inteiras em ramos de feature. Tu aprovas a arquitectura, revês cada merge e disparas os deploys.",
+"Assistants run whole issues on feature branches. You approve the architecture, review every merge and trigger deploys."
+],
+[
+"Para código regulado ou relevante para a segurança. Cada edição é aprovada uma a uma, a fasquia é mais alta e nada corre sem supervisão.",
+"For regulated or safety-relevant code. Every edit is approved one by one, the bar is higher and nothing runs unattended."
+],
+[
+"Um módulo de cada vez: modelos, vistas, segurança e migrações têm cada um o seu dono; os upgrades és tu que corres.",
+"One module at a time: models, views, security and migrations each have an owner; upgrades are yours to run."
+],
+[
+"Último turno",
+"Last turn"
+],
+[
+"MCP e hooks",
+"MCP and hooks"
+],
+[
+"confiados ✓",
+"trusted ✓"
+],
+[
+"O medidor de contexto enche-se com o primeiro turno.",
+"The context meter fills in with the first turn."
+],
+[
+"O Co-Dev lista aqui os passos quando o trabalho tem vários.",
+"Co-Dev lists its steps here when the work has several."
+],
+[
+"Os sub-agentes (explorador, revisor, testador, arquitecto) aparecem aqui quando o Co-Dev lhes delega trabalho.",
+"Sub-agents (explorer, reviewer, tester, architect) appear here when Co-Dev delegates to them."
+],
+[
+"Depois de um turno que altere ficheiros ou corra comandos, o seu relatório (feito do que aconteceu de facto) aparece aqui.",
+"After a turn that changes files or runs commands, its report (built from what really happened) shows here."
+],
+[
+"Ainda não há checkpoints nesta conversa. Existem em repositórios git, um por turno que altera ficheiros.",
+"No checkpoints in this conversation yet. They exist in git repositories, one per turn that changes files."
+],
+[
+"Os ficheiros voltam a como estavam antes deste pedido",
+"The files go back to how they were before this request"
+],
+[
+"Os ficheiros e a conversa voltam a antes deste pedido",
+"The files and the conversation go back to before this request"
+],
+[
+"a escrever…",
+"writing…"
+],
+[
+"Mais rápido",
+"Faster"
+],
+[
+"a aguardar decisão…",
+"waiting for a decision…"
+],
+[
+"Voltar ao Co-Dev",
+"Back to Co-Dev"
+],
+[
+"Caminho do novo ficheiro (relativo a dxtutor/) — ex.: desktop/src/novo.ts",
+"Path of the new file (relative to dxtutor/) — e.g. desktop/src/new.ts"
+],
+[
+"Runtimes de aplicação",
+"Application runtimes"
+],
+[
+"Clica no componente que depende de outro.",
+"Click the component that depends on another."
+],
+[
+"Agora clica naquilo de que ele depende.",
+"Now click what it depends on."
+],
+[
+"Já existe",
+"Already exists"
+],
+[
+"Ainda não há nada para correr — gera e valida o projecto primeiro",
+"Nothing to run yet — generate and validate the project first"
+],
+[
+"Runtime de contentores",
+"Container runtime"
+],
+[
+"Ligar socket",
+"Connect socket"
+],
+[
+"Ainda sem manifestos — a issue de plataforma do Studio cria-os.",
+"No manifests yet — the platform issue from the Studio creates them."
+],
+[
+"Aponta primeiro o socket dos contentores",
+"Point the container socket first"
+],
+[
+"Reverter ficheiros",
+"Rewind files"
 ]
 ]

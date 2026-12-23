@@ -167,6 +167,12 @@ describe("símbolos — Go to Symbol (Ctrl+Shift+O)", () => {
     document.getElementById("lsp-symbols")?.remove();
   });
 
+  it("⇧⌘O, no Mac, é o mesmo atalho", async () => {
+    ta.dispatchEvent(new KeyboardEvent("keydown", { key: "o", code: "KeyO", metaKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+    await flush();
+    expect(log).toContain("symbols p/Util.java");
+  });
+
   it("lista os símbolos indentados, com o campo de filtro focado; a tecla não chega ao atalho global", async () => {
     ta.focus();
     ctrlShiftO();

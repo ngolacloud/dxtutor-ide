@@ -278,16 +278,16 @@ export const CODEV_NOTES: FeatureNotes = {
         "Uma categoria de cada vez: Geral (língua e tema), Modelos (os serviços que respondem, as chaves e o gateway da organização), Co-Dev (autonomia, pasta dos projectos e papéis), Agentes (só na app desktop) e Atalhos (com pesquisa).",
       howTo: [
         "Escolhe a categoria à esquerda; num editor estreito, as categorias passam para cima.",
-        "Em Modelos, liga o fornecedor, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».",
+        "Em Modelos, cada fornecedor é uma linha com o modelo e o estado: carrega nela para a abrir, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».",
         "O endereço do servidor de cada fornecedor está recolhido. O do Ollama diz onde ele corre (esta máquina ou outra) e o Co-Dev passa a usá-lo; o dos outros só serve, por agora, ao «Testar ligação». Guarda-se quando sais do campo; vazio, volta ao de origem (no Ollama, ao `OLLAMA_HOST`, se existir).",
         "Em Co-Dev, «O que cada modo decide sozinho» abre a tabela completa da autonomia.",
       ],
       flow: [
         "`openSettings(categoria)` abre na categoria pedida: um erro de chave na conversa e os passos das boas-vindas levam logo à certa. A categoria aberta mantém-se quando a página se redesenha.",
       ],
-      tips: ["A etiqueta de cada fornecedor diz o estado (pronto, falta a chave, parado) e, por baixo, só aparece o que falta fazer."],
+      tips: ["Cada linha diz o estado do fornecedor (pronto, falta a chave, parado); aberta, diz o que falta fazer. Ligar um fornecedor abre-o."],
       limits: ["O «Fornecedor de cada papel» serve para a cor e a estimativa de uso; ainda não escolhe o modelo que responde."],
-      covers: ["codev:set-cat", "codev:set-find"],
+      covers: ["codev:set-cat", "codev:set-find", "codev:set-prov-open"],
     },
     {
       title: "Usar o gateway de IA da organização",
@@ -417,6 +417,28 @@ export const CODEV_NOTES: FeatureNotes = {
         "Só com o Co-Dev carregado. Os cabeçalhos dos blocos («@@ …») não se comentam; trocar de ficheiro no painel ou de separador fecha a caixa.",
       ],
       covers: ["comments:diff-open", "comments:diff-add", "comments:diff-discard"],
+    },
+    {
+      title: "Mencionar com «@»: símbolo, teste, issue, commit ou terminal",
+      where: ["compositor do Co-Dev › escrever «@»", "compositor do Co-Dev › «+» › «Mencionar símbolo, teste, issue, commit ou terminal»"],
+      what:
+        "Junta ao pedido uma coisa do projecto, sem a copiar: o código de uma função ou de um tipo, um teste com o último resultado e a saída, uma issue do Project com os critérios, um commit com o diff, ou o fim da saída de um terminal (ou o que lá está seleccionado).",
+      howTo: [
+        "Escreve «@» no início ou depois de um espaço. O menu acompanha o que escreves: «@te» deixa Teste e Terminal; «@lexer» oferece também os ficheiros com esse nome.",
+        "Escolhe com as setas e Enter (ou Tab); Esc fecha o menu e deixa o «@» no texto.",
+        "Na lista que abre, procura e escolhe. Fica um chip na caixa, com o tamanho; o × tira-o.",
+      ],
+      flow: [
+        "O `domain/mentions.ts` lê o «@…» à esquerda do cursor; o `application/mentions.ts` faz as listas sobre as fontes do `infrastructure/mention-sources.ts`: `list_symbols` (Rust, Go, Python) e as declarações das outras linguagens nos ficheiros abertos na app, os testes que o pane Testing conhece (`services.tests.known`), `project_load`, `git_log`/`git_show` e os terminais do painel (`services.panel.terminals`).",
+        "O conteúdo lê-se no momento da escolha e segue num bloco `<contexto>` do pedido, no máximo 40 KB; o que um terminal ou um commit traz não consegue fechar esse bloco.",
+      ],
+      tips: ["Os testes que falharam vêm primeiro na lista.", "O código do símbolo é o do editor, também com alterações por gravar."],
+      limits: [
+        "O fim do bloco de um símbolo encontra-se pela indentação: em código mal indentado pode vir a mais ou a menos.",
+        "Uma menção não vai com um `/comando`: fica na caixa para a mensagem seguinte.",
+        "Testes, issues, commits e terminais só existem na app de desktop com uma pasta aberta.",
+      ],
+      covers: ["codev:cc-at", "codev:mention-kinds"],
     },
     {
       title: "Arrastar ficheiros e pastas para o compositor",

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
-import { caseFilter, counts, failureContext, flakyCases, flakyContext, fmtMs, groupBySuite, passRateTrend, slowestCases, statesFromReport } from "../src/features/testing/domain/runs";
+import { caseFilter, traceCommand, benchChange, fmtNs, counts, coveredPct, missedText, failureContext, flakyCases, flakyContext, fmtMs, groupBySuite, passRateTrend, slowestCases, statesFromReport } from "../src/features/testing/domain/runs";
+import { renderRuns } from "../src/features/testing/ui/runs-view";
 import { makeRuns } from "../src/features/testing/application/runs-service";
-import type { CaseResult, CaseStat, RunRow, TestRunReport, TestScope } from "../src/features/testing/domain/types";
+import type { Bench, CaseResult, CaseStat, RunRow, TestRunReport, TestScope } from "../src/features/testing/domain/types";
 
 /* A6 (docs/v2/UI-AUDIT.md item 3) na feature `testing`: os runners que o projecto tem de facto
  * (`test_runners`), as corridas com resultado por teste (`test_run`: todos, um, afectados,
@@ -89,6 +90,109 @@ function fakes() {
   return { runs, calls, asked, watch: () => flushWatch?.() };
 }
 
+describe("ADR-0018 G6: a cobertura", () => {
+  const cov = { unit: "lines" as const, covered: 5, total: 8, files: [{ file: "src/a<b>.rs", covered: 1, total: 4, missed: [[3, 5]] as Array<[number, number]> }, { file: "lib.rs", covered: 4, total: 4, missed: [] }] };
+
+  it("a percentagem não arredonda para 100 e as linhas por correr lêem-se", () => {
+    expect([coveredPct({ covered: 999, total: 1000 }), coveredPct({ covered: 4, total: 4 }), coveredPct({ covered: 0, total: 0 })]).toEqual([99, 100, 0]);
+    expect(missedText([[3, 5], [9, 9]])).toBe("3-5, 9");
+    expect(missedText([[1, 1], [3, 3], [5, 5]], 2)).toBe("1, 3…");
+  });
+
+  it("fica à vista depois de uma corrida sem cobertura; sem a ferramenta o botão diz o que falta", async () => {
+    const recorded: unknown[] = [];
+    const runners = [{ ...RUNNERS[0], coverageMissing: "" }, { ...RUNNERS[0], id: "vitest:web", kind: "vitest" as const, coverageMissing: "@vitest/coverage-v8 is not installed" }, { ...RUNNERS[0], id: "go:old", kind: "go" as const }];
+    const runs = makeRuns({
+      runners: { runners: async () => runners, run: async (_r, _id, scope) => ({ ...report(scope), coverage: scope.kind === "coverage" ? cov : null }), history: async () => ({ runs: [], cases: [] }) },
+      workspace: { root: () => "/proj" },
+      codev: { available: () => false, ask: () => undefined },
+      results: { record: async (_r, run) => { recorded.push(run); } },
+    });
+    await runs.reload();
+    await runs.run("cargo:.", { kind: "coverage" });
+    expect(recorded).toHaveLength(1); // correu a suite inteira
+    await runs.run("cargo:.", { kind: "changed", files: [] });
+    expect(runs.state().coverage["cargo:."].cov).toBe(cov);
+    const host = document.createElement("div");
+    host.innerHTML = renderRuns({ state: runs.state(), canAsk: false, now: Date.now() });
+    expect(host.querySelector(".tr-cov-hd b")?.textContent).toBe("62%");
+    const rows = [...host.querySelectorAll<HTMLElement>(".tr-cov-row")];
+    expect(rows.map((r) => r.dataset.on)).toEqual(["3|src/a<b>.rs", "1|lib.rs"]);
+    expect(rows[0].title).toContain("3-5");
+    const btns = [...host.querySelectorAll<HTMLButtonElement>('[data-action="runner-coverage"]')];
+    expect(btns.map((b) => [b.dataset.on, b.disabled])).toEqual([["cargo:.", false], ["vitest:web", true]]);
+    expect(btns[1].title).toContain("@vitest/coverage-v8");
+  });
+});
+
+describe("ADR-0018 G8: os benchmarks", () => {
+  const bench = (o: Partial<Bench>): Bench => ({ name: "Sum", suite: "ex/m", ns: 1000, low: null, high: null, p95: null, bytes: null, allocs: null, change: null, ...o });
+
+  it("o tempo na unidade que se lê e a mudança contra a corrida anterior", () => {
+    expect([fmtNs(0.25), fmtNs(1042), fmtNs(12_500_000), fmtNs(345_678_000), fmtNs(2e9)]).toEqual(["0.25 ns", "1.04 µs", "12.5 ms", "346 ms", "2 s"]);
+    expect(benchChange(bench({ ns: 1200 }), [bench({})])).toBeCloseTo(20);
+    expect(benchChange(bench({ change: -3 }), [bench({ ns: 1 })])).toBe(-3); // a ferramenta comparou
+    expect(benchChange(bench({}), null)).toBeNull();
+    expect(benchChange(bench({ suite: "other" }), [bench({})])).toBeNull();
+  });
+
+  function setup(approved: boolean, auditFails = false) {
+    const ran: string[] = [], audited: Array<{ approved: boolean; scope: string }> = [];
+    let ns = 1000;
+    const runners = [{ ...RUNNERS[0], benches: true, coverageMissing: "" }, { ...RUNNERS[0], id: "k6:load.js", kind: "k6" as const, dir: "load.js", command: "k6 run load.js", addresses: ["http://localhost:8080"] }];
+    const runs = makeRuns({
+      runners: { runners: async () => runners, run: async (_r, id, scope) => { ran.push(`${id} ${scope.kind}`); ns *= 1.5; return { ...report(scope), ok: true, results: scope.kind === "bench" ? [] : report(scope).results, benches: scope.kind === "bench" ? [bench({ ns })] : [] }; }, history: async () => ({ runs: [], cases: [] }) },
+      workspace: { root: () => "/proj" },
+      codev: { available: () => false, ask: () => undefined },
+      load: { approve: async (r) => { expect(r.command).toBe("k6 run load.js"); expect(r.list?.items).toEqual(["http://localhost:8080"]); return { approved, reason: "", decidedAt: 1 }; }, record: async (_r, e) => { if (auditFails) throw new Error("no audit"); audited.push(e); } },
+      debounce: (f) => { f(); return () => undefined; },
+    });
+    const draw = () => { const h = document.createElement("div"); h.innerHTML = renderRuns({ state: runs.state(), canAsk: false, now: Date.now() }); return h; };
+    return { runs, ran, audited, draw };
+  }
+
+  it("ficam ao lado dos resultados dos testes e comparam-se com a corrida anterior", async () => {
+    const { runs, draw } = setup(true);
+    await runs.reload();
+    await runs.run("cargo:.", { kind: "all" });
+    await runs.run("cargo:.", { kind: "bench" });
+    expect(runs.state().reports["cargo:."].results).toHaveLength(2);
+    expect(draw().querySelector(".tr-ch")).toBeNull();
+    await runs.run("cargo:.", { kind: "bench" });
+    const ch = draw().querySelector(".tr-ch");
+    expect(ch?.textContent).toBe("+50.0%");
+    expect(ch?.classList.contains("slower")).toBe(true);
+  });
+
+  it("um teste de carga só corre aprovado e auditado, nunca pelo «correr todos» nem pelo «Watch»", async () => {
+    const yes = setup(true);
+    await yes.runs.reload();
+    await yes.runs.runAll();
+    yes.runs.setWatch(true);
+    yes.runs.saved(["load.js"]);
+    await vi.waitFor(() => expect(yes.runs.busy()).toBe(false));
+    await yes.runs.run("k6:load.js", { kind: "all" });
+    expect(yes.ran.filter((r) => r.startsWith("k6"))).toEqual([]);
+    await yes.runs.run("k6:load.js", { kind: "bench" });
+    expect(yes.ran.at(-1)).toBe("k6:load.js bench");
+    expect(yes.audited).toMatchObject([{ approved: true, scope: "http://localhost:8080" }]);
+    const k6 = yes.draw().querySelectorAll(".tr-runner")[1];
+    expect([...k6.querySelectorAll<HTMLElement>(".tr-btns button")].map((b) => b.dataset.action)).toEqual(["runner-bench"]);
+
+    const no = setup(false);
+    await no.runs.reload();
+    await no.runs.run("k6:load.js", { kind: "bench" });
+    expect(no.ran).toEqual([]);
+    expect(no.audited).toMatchObject([{ approved: false }]);
+
+    const blind = setup(true, true);
+    await blind.runs.reload();
+    await blind.runs.run("k6:load.js", { kind: "bench" });
+    expect(blind.ran).toEqual([]);
+    expect(blind.runs.state().errors["k6:load.js"]).toBe("no audit");
+  });
+});
+
 describe("aplicação: o serviço das corridas", () => {
   it("carrega os runners e o histórico; corre todos, um teste no seu lugar e os afectados", async () => {
     const { runs, calls } = fakes();
@@ -171,6 +275,126 @@ beforeEach(async () => {
 afterEach(() => {
   delete w.__TAURI__;
   delete w.DXR;
+});
+
+describe("Playwright e etiquetas (ADR-0018 G7)", () => {
+  const pw = { id: "playwright:web/e2e/playwright.config.ts", kind: "playwright" as const, dir: "web/e2e", command: "playwright test --config e2e/playwright.config.ts", available: true, reason: "", tags: ["fast"] };
+  const failed = res({
+    id: "pw1", name: "pays <b>", suite: "web/e2e/a.spec.ts", file: "web/e2e/a.spec.ts", line: 5, status: "failed", message: "boom",
+    artifacts: [{ name: "screenshot", path: "web/out/s.png", kind: "image" }, { name: "trace", path: "web/out/trace.zip", kind: "trace" }, { name: "video", path: "web/out/v.webm", kind: "video" }, { name: "error-context", path: "web/out/e.md", kind: "other" }],
+  });
+  const make = (artifact: (root: string, path: string) => Promise<string>) => {
+    const ran: Array<[string, TestScope]> = [];
+    const r = makeRuns({
+      runners: { runners: async () => [pw], run: async (_r, id, scope) => { ran.push([id, scope]); return { runner: id, kind: "playwright", command: "x", ran: true, ok: false, durationMs: 1, results: [failed], output: "", note: "" }; }, history: async () => ({ runs: [], cases: [] }), artifact },
+      workspace: { root: () => "/p" }, codev: { available: () => false, ask: () => undefined },
+      debounce: (fn) => { fn(); return () => undefined; },
+    });
+    return { r, ran };
+  };
+  const view = (r: ReturnType<typeof make>["r"]) => renderRuns({ state: r.state(), canAsk: false, now: 0 });
+
+  it("um teste pela linha, o rasto pelo Playwright do projecto, e nunca um caminho que a shell interprete", () => {
+    expect(caseFilter("playwright", failed)).toBe("web/e2e/a.spec.ts:5");
+    expect(caseFilter("playwright", { ...failed, line: null })).toBeNull();
+    expect(traceCommand(pw, "web/out/trace.zip")).toBe('"web/node_modules/.bin/playwright" show-trace "web/out/trace.zip"');
+    for (const bad of ['a";id;".zip', "$(id).zip", "`id`.zip", "a\nb.zip"]) expect(traceCommand(pw, bad)).toBeNull();
+    expect(failureContext({ kind: "playwright", command: "x" }, failed).text).toContain("web/out/e.md");
+  });
+
+  it("corre uma etiqueta; a captura abre, fecha e não sobrevive a outra corrida; «Watch» não o corre", async () => {
+    const { r, ran } = make(async () => "data:image/png;base64,AA==");
+    await r.reload();
+    expect(view(r)).toContain('data-action="runner-tag" data-on="fast|playwright:web/e2e/playwright.config.ts"');
+    await r.run(pw.id, { kind: "tag", name: "fast" });
+    expect(ran).toEqual([[pw.id, { kind: "tag", name: "fast" }]]);
+    r.select(`${pw.id}|pw1`);
+    let h = view(r);
+    expect(h).toContain('data-action="cov-open" data-on="5|web/e2e/a.spec.ts"');
+    expect(h).toContain("trace-open"); expect(h).toContain("video-open");
+    expect(h).not.toContain("web/out/e.md"); expect(h).not.toContain("pays <b>");
+    await r.showShot("web/out/s.png");
+    expect(view(r)).toContain('<img class="tr-shot" src="data:image/png;base64,AA=="');
+    await r.showShot("web/out/s.png");
+    expect(view(r)).not.toContain("<img");
+    await r.showShot("web/out/s.png");
+    r.setWatch(true); r.saved(["web/e2e/a.spec.ts"]);
+    expect(ran).toHaveLength(1);
+    await r.run(pw.id, { kind: "all" });
+    h = view(r);
+    expect(h).not.toContain("<img");
+  });
+
+  it("uma captura que não se lê diz porquê", async () => {
+    const { r } = make(async () => { throw new Error("too big <x>"); });
+    await r.reload(); await r.run(pw.id, { kind: "all" }); r.select(`${pw.id}|pw1`);
+    await r.showShot("web/out/s.png");
+    expect(view(r)).toContain("too big &lt;x&gt;");
+  });
+});
+
+describe("«Watch» com o vigia do disco (ADR-0018 G7)", () => {
+  const cargo = (dir: string) => ({ id: `cargo:${dir}`, kind: "cargo" as const, dir, command: "cargo test", available: true, reason: "" });
+  const tick = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+  let now = 0;
+  beforeEach(() => { now = 1_000_000; vi.spyOn(Date, "now").mockImplementation(() => now); });
+  afterEach(() => { vi.restoreAllMocks(); });
+  async function make(o: { runners?: ReturnType<typeof cargo>[]; during?: (r: ReturnType<typeof makeRuns>) => void } = {}) {
+    const ran: string[][] = [], who: string[] = [], watch = vi.fn(async () => undefined);
+    let root = "/p";
+    const r: ReturnType<typeof makeRuns> = makeRuns({
+      runners: {
+        runners: async () => o.runners ?? [cargo(".")], watch,
+        run: async (_r, id, scope) => { who.push(id); ran.push(scope.kind === "changed" ? scope.files : [scope.kind]); await Promise.resolve(); o.during?.(r); return { runner: id, kind: "cargo", command: "x", ran: true, ok: true, durationMs: 1, results: [], output: "", note: "" }; },
+        history: async () => ({ runs: [], cases: [] }),
+      },
+      workspace: { root: () => root }, codev: { available: () => false, ask: () => undefined },
+      debounce: (fn) => { fn(); return () => undefined; },
+    });
+    await r.reload();
+    return { r, ran, who, watch, move: (to: string) => { root = to; } };
+  }
+
+  it("liga e desliga o vigia, e corre o que outros escreveram só nesta pasta e com ele ligado", async () => {
+    const { r, ran, watch, move } = await make();
+    r.changed("/p", ["a.rs"]); await tick();
+    expect(ran).toEqual([]);
+    r.setWatch(true);
+    r.changed("/other", ["a.rs"]); r.changed("/p", ["a.rs"]); await tick();
+    expect(ran).toEqual([["a.rs"]]);
+    r.setWatch(false); r.setWatch(true); move("/q"); r.ensure(); await tick();
+    expect(watch.mock.calls).toEqual([["/p", true], ["/p", false], ["/p", true], ["/p", false]]);
+  });
+
+  it("a gravação do editor vista outra vez pelo disco não corre duas vezes", async () => {
+    const { r, ran } = await make();
+    r.setWatch(true); r.saved(["a.rs"]); await tick();
+    now += 1000; r.changed("/p", ["a.rs"]); await tick();
+    expect(ran).toEqual([["a.rs"]]);
+    now += 6000; r.changed("/p", ["a.rs"]); await tick();
+    expect(ran).toHaveLength(2);
+  });
+
+  it("uma corrida que escreve no projecto não se repete sem fim, mesmo com o aviso atrasado", async () => {
+    const inside = await make({ during: (r) => r.changed("/p", ["snap.txt"]) });
+    inside.r.setWatch(true); inside.r.changed("/p", ["a.rs"]); await tick(); await tick();
+    expect(inside.ran).toEqual([["a.rs"], ["snap.txt"]]);
+    const late = await make();
+    late.r.setWatch(true); late.r.changed("/p", ["a.rs"]); await tick();
+    for (let i = 0; i < 5; i++) { now += 500; late.r.changed("/p", ["snap.txt"]); await tick(); }
+    expect(late.ran.length).toBeLessThanOrEqual(3);
+    // mais tarde, a mesma mudança vinda de fora volta a contar
+    const n = late.ran.length; now += 10_000; late.r.changed("/p", ["snap.txt"]); await tick();
+    expect(late.ran).toHaveLength(n + 1);
+  });
+
+  it("o que muda a meio de uma volta espera, e nenhum runner da volta fica por correr", async () => {
+    let once = true;
+    const { r, ran, who } = await make({ runners: [cargo("a"), cargo("b")], during: (r) => { if (once) { once = false; r.changed("/p", ["b/y.rs"]); } } });
+    r.setWatch(true); r.changed("/p", ["a/x.rs", "b/x.rs"]); await tick(); await tick();
+    expect(who).toEqual(["cargo:a", "cargo:b", "cargo:b"]);
+    expect(ran[2]).toEqual(["b/y.rs"]);
+  });
 });
 
 describe("ligação: o pane com os runners reais", () => {

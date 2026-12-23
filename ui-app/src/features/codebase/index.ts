@@ -13,6 +13,7 @@ import * as B from "./infrastructure/legacy-bridge";
 import { CODEBASE_MESSAGES, type CodebaseKey } from "./ui/messages";
 import { renderDeps, renderMap } from "./ui/codebase-view";
 import { bindActions, type ActionTable } from "./ui/actions";
+import { applyDrawnStyles } from "../../app/drawn-styles";
 
 const t = translator(CODEBASE_MESSAGES);
 export const codebase = makeCodebase({
@@ -29,9 +30,10 @@ const RENDER: Record<string, () => string> = {
   "codebase-deps": () => renderDeps(t, codebase.state(), codevAsk.available(), desktop()),
   "codebase-map": () => renderMap(t, codebase.state(), codevAsk.available(), desktop()),
 };
-const paint = (kind: string): void => { const h = hosts[kind]; if (tabHostLive(h, kind)) h.innerHTML = RENDER[kind](); };
-VIEW["codebase-deps"] = (_t, h) => { hosts["codebase-deps"] = h; h.innerHTML = RENDER["codebase-deps"](); if (desktop() && !codebase.state().deps) void codebase.loadDeps(false); };
-VIEW["codebase-map"] = (_t, h) => { hosts["codebase-map"] = h; h.innerHTML = RENDER["codebase-map"](); if (desktop() && !codebase.state().map) void codebase.loadMap(); };
+const draw = (kind: string, h: HTMLElement): void => { h.innerHTML = RENDER[kind](); applyDrawnStyles(h); };
+const paint = (kind: string): void => { const h = hosts[kind]; if (tabHostLive(h, kind)) draw(kind, h); };
+VIEW["codebase-deps"] = (_t, h) => { hosts["codebase-deps"] = h; draw("codebase-deps", h); if (desktop() && !codebase.state().deps) void codebase.loadDeps(false); };
+VIEW["codebase-map"] = (_t, h) => { hosts["codebase-map"] = h; draw("codebase-map", h); if (desktop() && !codebase.state().map) void codebase.loadMap(); };
 codebase.subscribe(() => Object.keys(RENDER).forEach(paint));
 document.addEventListener("dx:workspace", () => { const s = codebase.state(); s.deps = null; s.map = null; });
 

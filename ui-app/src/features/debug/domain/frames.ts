@@ -10,8 +10,9 @@
 export function isUserFrame(file: string, root: string): boolean {
   if (!file || !root) return false;
   const r = root.replace(/\/$/, "") + "/";
-  if (!file.startsWith("/")) return !/^(target|\.cargo)\//.test(file);
-  return file.startsWith(r) && !file.slice(r.length).startsWith("target/");
+  if (file.includes("/site-packages/")) return false; // a virtual environment inside the folder (L5)
+  if (!file.startsWith("/")) return !/^(target|\.cargo|\.venv|venv)\//.test(file);
+  return file.startsWith(r) && !/^(target|\.venv|venv)\//.test(file.slice(r.length));
 }
 
 /** The first frame of the human's code (-1: none). */

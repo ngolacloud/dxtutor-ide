@@ -369,7 +369,7 @@ export interface UsageDetail {
 
 export interface AgentChatDeps {
   /** Asks the human before something that cannot be undone from the chat (RF-G07: discarding a stopped turn). */
-  confirm?(message: string): boolean;
+  confirm?(message: string): Promise<boolean>;
   /** Multi Co-Dev (fase 3): onde a sessão trabalha, quando não é a árvore principal («⎇ ramo · worktree»):
    *  a revisão de hunks di-lo. */
   where?(): string | null;
@@ -463,7 +463,7 @@ export interface HunkReviewDeps {
   /** RF-A03/A04: the architect's override of a call that breaks the rules (`codev_agent_override`). */
   override?(session: string, call: string, adr: string): Promise<void>;
   /** Asks the human for the accepted ADR that allows the deviation; `null` when cancelled. */
-  askAdr?(violations: string): string | null;
+  askAdr?(violations: string): Promise<string | null>;
   flush(): Promise<void>;
   reloadFromDisk(): Promise<void>;
   editor: {

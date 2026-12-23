@@ -14,7 +14,7 @@ use std::process::Command;
 /// `debug_capabilities`/`debug_available`, atravessada pelo crate de teste sem ver `tutor_eval`.
 #[test]
 fn capabilities_and_available_are_reachable_and_honest() {
-    let cap = debug::capabilities();
+    let cap = debug::capabilities(None);
     assert!(
         !cap.note.is_empty(),
         "a nota de capacidade nunca é vazia: {cap:?}"

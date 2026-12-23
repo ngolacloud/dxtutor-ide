@@ -6,7 +6,7 @@
    PURO: sem DOM, sem `window`, sem Tauri. */
 
 import { rustMatch, testKey } from "./results";
-import type { AskContext, CaseResult, CaseStat, RunRow, RunnerKind, TestItem, TestRunReport, TestState } from "./types";
+import type { AskContext, Bench, CaseResult, CaseStat, Runner, RunRow, RunnerKind, TestItem, TestRunReport, TestState } from "./types";
 
 const reEscape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -38,10 +38,47 @@ export function caseFilter(kind: RunnerKind, c: CaseResult): string | null {
     case "vitest":
     case "jest":
       return `^${reEscape(c.name)}$`;
+    case "playwright":
+      // a linha escolhe o teste em todos os browsers do projecto
+      return c.file && c.line ? `${c.file}:${c.line}` : null;
     default:
       return null;
   }
 }
+
+/** Os runners dos testes do código: um teste de ponta a ponta ou de carga não corre a cada gravação. */
+export const isUnit = (kind: RunnerKind): boolean => kind !== "k6" && kind !== "playwright";
+
+/** O comando que abre um rasto do Playwright, com o programa do próprio projecto; null se o caminho não é seguro numa shell. */
+export function traceCommand(r: Pick<Runner, "id" | "command">, path: string): string | null {
+  const config = r.id.replace(/^playwright:/, ""), shown = r.command.split(" --config ")[1] ?? "";
+  if (!shown || !config.endsWith(shown)) return null;
+  const bin = `${config.slice(0, config.length - shown.length)}node_modules/.bin/playwright`;
+  return /["`$\\!%\n]/.test(bin + path) ? null : `"${bin}" show-trace "${path}"`;
+}
+
+/** A percentagem coberta, por defeito: 100% só quando nada ficou por correr. */
+export const coveredPct = (c: { covered: number; total: number }): number => (c.total ? Math.floor((c.covered / c.total) * 100) : 0);
+
+/** «12-15, 20» — as linhas por correr, até `max` intervalos. */
+export const missedText = (m: Array<[number, number]>, max = 6): string =>
+  m.slice(0, max).map(([a, b]) => (a === b ? String(a) : `${a}-${b}`)).join(", ") + (m.length > max ? "…" : "");
+
+/** «1.04 µs» — três algarismos significativos na unidade que os lê melhor. */
+export function fmtNs(ns: number): string {
+  const [v, u] = ns < 1e3 ? [ns, "ns"] : ns < 1e6 ? [ns / 1e3, "µs"] : ns < 1e9 ? [ns / 1e6, "ms"] : [ns / 1e9, "s"];
+  return `${v >= 100 ? Math.round(v) : Number(v.toPrecision(3))} ${u}`;
+}
+
+/** Quanto mudou (em %) contra a corrida anterior: o que a ferramenta comparou, senão a corrida anterior desta sessão. */
+export function benchChange(b: Bench, prev: Bench[] | null): number | null {
+  if (b.change !== null) return b.change;
+  const p = prev?.find((x) => x.name === b.name && x.suite === b.suite);
+  return p && p.ns > 0 ? (b.ns / p.ns - 1) * 100 : null;
+}
+
+/** Abaixo disto a diferença é ruído: não se pinta. */
+export const BENCH_NOISE = 5;
 
 /** The results by suite, failures first (then the suite name). */
 export function groupBySuite(results: CaseResult[]): Array<{ suite: string; cases: CaseResult[]; failed: number }> {
@@ -94,6 +131,7 @@ export function failureContext(rep: Pick<TestRunReport, "command" | "kind">, c: 
     `teste: ${c.suite ? c.suite + " › " : ""}${c.name}`,
     c.file ? `ficheiro: ${c.file}` : "",
     c.message ? `mensagem: ${c.message}` : "",
+    c.artifacts?.length ? `ficheiros do teste: ${c.artifacts.map((a) => a.path).join(", ")}` : "",
     c.output ? `saída:\n${tail(c.output, 4000)}` : "",
   ]
     .filter(Boolean)

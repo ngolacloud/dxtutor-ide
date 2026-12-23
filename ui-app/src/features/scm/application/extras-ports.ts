@@ -88,6 +88,8 @@ export interface GitExtrasPort {
   worktree(root: string, op: WorktreeOp): Promise<Worktree[]>;
   rebase(root: string, op: RebaseOp): Promise<RebasePlan>;
   amend(root: string, message: string | null, allowPublished: boolean): Promise<string>;
+  /** merge `src` into the current branch (`git_merge_branch`); conflicts leave the merge in progress */
+  mergeBranch(root: string, src: string, message: string): Promise<{ kind: "merged" } | { kind: "conflicts"; files: string[] }>;
   /* A10 — reviewing a change */
   /** the working tree's changed files (`git_changes`) */
   changes(root: string): Promise<Array<{ path: string; status: string }>>;

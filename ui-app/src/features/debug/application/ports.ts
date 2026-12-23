@@ -25,11 +25,12 @@ import type { MeterOff } from "./resource-meter";
 /** O motor de depuração do backend (gdb/MI), por sessão. */
 export interface DebugPort {
   /** Há um motor instalado (o gdb no PATH)? */
-  available(): Promise<boolean>;
+  available(root?: string | null): Promise<boolean>;
   /** Starts a session: DAP when an adapter is installed, gdb otherwise (A7); `args` for the program (r23 F2). */
-  launch(id: string, program: string, cwd: string, args?: string[]): Promise<LaunchInfo | void>;
+  /** `root`: the open folder, when it is not `cwd` (breakpoints are relative to it). */
+  launch(id: string, program: string, cwd: string, args?: string[], root?: string): Promise<LaunchInfo | void>;
   /** r23 F2: what this host can do (an adapter; rr for time travel), asked once */
-  capabilities?(): Promise<HostCaps>;
+  capabilities?(root?: string | null): Promise<HostCaps>;
   /** D1: what F5 can debug in the folder, and building one of them (the backend's command, by id) */
   targets?(root: string): Promise<DebugTarget[]>;
   build?(root: string, id: string): Promise<{ ok: boolean; out: string }>;
@@ -45,7 +46,9 @@ export interface DebugPort {
   stopOnPanic?(id: string, on: boolean): Promise<boolean>;
   threads?(id: string): Promise<DapThread[]>;
   variables?(id: string, frame: number, reference?: number): Promise<VarNode[]>;
-  evaluate?(id: string, expression: string, frame: number, context?: "watch" | "repl"): Promise<VarNode>;
+  evaluate?(id: string, expression: string, frame: number, context?: "watch" | "repl" | "hover"): Promise<VarNode>;
+  /** ADR-0020 L4: changes the variable `name` of the scope or variable `reference`; the value it has now */
+  setVariable?(id: string, reference: number, name: string, value: string): Promise<string>;
   /* ── r23 F2 ── */
   runTo?(id: string, file: string, line: number): Promise<Stop>;
   restartFrame?(id: string, frame: number): Promise<Stop>;
@@ -241,6 +244,10 @@ export interface DebugEngine {
   addDataBreakpoint(reference: number, name: string): Promise<void>;
   removeDataBreakpoint(dataId: string): Promise<void>;
   viewMemory(path: string): Promise<void>;
+  /** ADR-0020 L4: changes a variable (by its path) of the stopped program */
+  setVariable(path: string, value: string): Promise<void>;
+  /** ADR-0020 L4: what the name at `offset` of the editor's `text` (the file `path`) is worth in the selected frame */
+  hoverValue(path: string, text: string, offset: number): Promise<{ text: string; func: string } | null>;
   closeMemory(): void;
   setTrigger(key: string, trigger: string | null): Promise<void>;
   setGroup(key: string, group: string | null): Promise<void>;
