@@ -32,6 +32,7 @@
    `decoratedX` da ponte, que saíram na U7p15 porque mais ninguém as decorava. O VIEW.board regista-se aqui, composto;
    `renderBoardView` (publicado) é o corpo base, que os goldens caracterizam. */
 
+import { applyDrawnStyles } from "../app/drawn-styles";
 import { $, esc, nfmt } from "../core";
 import { bus } from "../app/bus";
 import { registerActions } from "../app/actions";
@@ -185,11 +186,12 @@ function renderBoardView(_t: unknown, host: HTMLElement): void {
   const v = BL.view, list = inView(BL.issues, v), { total: pts, done } = points(list);
   const agentOn = agentAvailable();
   const cardH = (i: typeof BL.issues[number]): string => { const a = agents()[i.agent], tr = i.res ? `<span class="${i.res.every((r) => r.ok) ? "okc" : "bad"}">${i.res.every((r) => r.ok) ? "✓" : "✖"} ${i.res.filter((r) => r.ok).length}/${i.res.length} ${txt("tests")}</span>` : "";
-    return `<div class="kc" draggable="true" data-action="board:card" data-on="${esc(i.id)}"><div class="kc-h"><span class="kc-id">${i.id}</span><span class="tag ${i.type === "fix" ? "bad" : ""}">${i.type}</span><span class="kc-p">${i.pts}</span></div><div class="kc-t">${esc(i.title)}</div><div class="kc-m"><span class="av" style="background:${a.col}">${a.av}</span>${a.n}${i.model ? ` · ${provs()[i.model].name}` : ""}<span class="tag" style="margin-left:auto">S${i.sprint + 1}</span></div>${i.branch && i.stage !== "done" ? `<div class="kc-b">⎇ ${esc(i.branch)}</div>` : ""}${i.merged ? `<div class="kc-b">merge ${i.merged} em develop</div>` : ""}${tr || i.note ? `<div class="kc-n">${tr}${i.note ? `<span>${esc(i.note)}</span>` : ""}</div>` : ""}
+    return `<div class="kc" draggable="true" data-action="board:card" data-on="${esc(i.id)}"><div class="kc-h"><span class="kc-id">${i.id}</span><span class="tag ${i.type === "fix" ? "bad" : ""}">${i.type}</span><span class="kc-p">${i.pts}</span></div><div class="kc-t">${esc(i.title)}</div><div class="kc-m"><span class="av" data-sty-bg="${a.col}">${a.av}</span>${a.n}${i.model ? ` · ${provs()[i.model].name}` : ""}<span class="tag u-mla">S${i.sprint + 1}</span></div>${i.branch && i.stage !== "done" ? `<div class="kc-b">⎇ ${esc(i.branch)}</div>` : ""}${i.merged ? `<div class="kc-b">merge ${i.merged} em develop</div>` : ""}${tr || i.note ? `<div class="kc-n">${tr}${i.note ? `<span>${esc(i.note)}</span>` : ""}</div>` : ""}
      ${agentOn && ["backlog", "todo", "dev"].includes(i.stage) ? `<button class="mini pri" data-action="agent-story" data-on="${esc(i.id)}" title="${txt("agentTitle")}">${txt("agent")}</button>` : ""}${i.stage === "backlog" || i.stage === "todo" ? `<button class="mini" data-action="delegate" data-on="${esc(i.id)}">${txt("delegateTo", { name: a.n })}</button>` : i.stage === "dev" && !run().active ? `<button class="mini" data-action="delegate" data-on="${esc(i.id)}">${txt("resume")}</button>` : i.stage === "func" ? `<div class="kc-a"><button class="mini pri" data-action="approve" data-on="${esc(i.id)}">${txt("validate")}</button><button class="mini" data-action="reject" data-on="${esc(i.id)}">${txt("reject")}</button></div>` : ""}</div>`; };
-  host.innerHTML = `<div class="kb"><div class="kb-bar"><b style="font-size:15px">${txt("board")}</b>${[-1, 0, 1].map((s) => `<button class="mini${v === s ? " pri" : ""}" data-action="view" data-on="${s}">${s < 0 ? txt("all") : "Sprint " + (s + 1)}</button>`).join("")}<span class="kb-prog"><i style="width:${pts ? done / pts * 100 : 0}%"></i></span><span style="color:var(--fg-muted);font-size:11.5px">${done}/${pts} pts</span><span class="sp"></span><button class="mini" data-action="new-issue">+ Issue</button><button class="mini" data-action="open-studio">Studio</button><button class="mini pri" data-action="run-sprint" data-on="${v < 0 ? autoSprint(BL.issues) : v}">${txt("runSprint")}</button></div>
+  host.innerHTML = `<div class="kb"><div class="kb-bar"><b class="u-fs14">${txt("board")}</b>${[-1, 0, 1].map((s) => `<button class="mini${v === s ? " pri" : ""}" data-action="view" data-on="${s}">${s < 0 ? txt("all") : "Sprint " + (s + 1)}</button>`).join("")}<span class="kb-prog"><i data-sty-w="${pts ? done / pts * 100 : 0}%"></i></span><span class="kb-pts">${done}/${pts} pts</span><span class="sp"></span><button class="mini" data-action="new-issue">+ Issue</button><button class="mini" data-action="open-studio">Studio</button><button class="mini pri" data-action="run-sprint" data-on="${v < 0 ? autoSprint(BL.issues) : v}">${txt("runSprint")}</button></div>
    ${BL.issues.length ? `<div class="kb-cols">${STAGES.map(([k, l]) => { const xs = list.filter((i) => i.stage === k); return `<div class="kcol" data-action="board:col" data-on="${esc(k)}"><div class="kcol-h">${l}<span class="cnt">${xs.length}</span></div>${k === "test" ? `<div class="kcol-d">${txt("testsRunByThemselves")}</div>` : k === "func" ? `<div class="kcol-d">${txt("onlyWhatPassedThe")}</div>` : ""}${xs.map(cardH).join("")}</div>`; }).join("")}</div>`
-   : `<div class="empty" style="height:60%"><div><b style="color:var(--fg-dim);font-size:14px">${txt("emptyBacklog")}</b><br>${txt("designTheArchitectureIn")}<br><button class="mini pri" style="margin-top:10px" data-action="open-studio">${txt("openTheStudio")}</button> <button class="mini" data-action="gen-backlog">${txt("generateFromTheCurrent")}</button></div></div>`}</div>`;
+   : `<div class="empty kb-empty"><div><b class="u-dim u-fs14">${txt("emptyBacklog")}</b><br>${txt("designTheArchitectureIn")}<br><button class="mini pri u-mt10" data-action="open-studio">${txt("openTheStudio")}</button> <button class="mini" data-action="gen-backlog">${txt("generateFromTheCurrent")}</button></div></div>`}</div>`;
+  applyDrawnStyles(host);
 }
 
 /* ───── tabela de acções (ADR-0002, Fase 4) ─────
@@ -250,7 +252,7 @@ function approveExplained(id: string): void {
   if (it && it.stage === "func" && H.explain && !it.explain && (!H.review || it.reviewed)) {
     dlg({
       title: tbd("explainTitle", { id: it.id }),
-      body: `<p>${tbd("explainBody")}</p><p style="color:var(--fg-muted)">${esc(it.title)}</p>`,
+      body: `<p>${tbd("explainBody")}</p><p class="u-muted">${esc(it.title)}</p>`,
       input: tbd("explainPh"),
       ok: tbd("explainOk"),
       validate: (v) => (v.split(/\s+/).filter(Boolean).length < 8 ? tbd("explainShort") : ""),
@@ -313,7 +315,7 @@ function boardView(t: unknown, host: HTMLElement): void {
     (k as HTMLElement).ondblclick = () => openIssue(id);
     if (i.owner === "you") {
       const m = k.querySelector(".kc-m");
-      if (m) m.innerHTML = `<span class="av" style="background:#8a8f9c">Y</span>${txt("you")}<span class="tag" style="margin-left:auto">S${i.sprint + 1}</span>`;
+      if (m) m.innerHTML = `<span class="av kc-you">Y</span>${txt("you")}<span class="tag u-mla">S${i.sprint + 1}</span>`;
       k.querySelectorAll(".mini").forEach((b) => { if (/delegate/.test(b.getAttribute("onclick") || "")) b.remove(); });
     }
     if (i.cost) (k.querySelector(".kc-m") as HTMLElement).insertAdjacentHTML("beforeend", `<span class="tk-c" title="${nfmt(i.cost.tok)} tokens">${nfmt(i.cost.tok)}</span>`);
