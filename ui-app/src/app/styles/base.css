@@ -108,7 +108,7 @@
   .pcard textarea:focus{border-color:var(--accent)}
   .scm-row.cur{background:var(--bg-sel)}
   /* ═════════ v4 ═════════ */
-  .mini.run{background:var(--green);border-color:transparent;color:#0c1a14;font-weight:700}
+  .mini.run{background:var(--green);border-color:transparent;color:var(--on-green);font-weight:700}
   /* ═════════ v5 ═════════ */
   .scm-grp>.pdot{margin-left:auto}
   .pcard>.mini{align-self:flex-start;margin-top:auto}
