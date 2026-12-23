@@ -207,7 +207,8 @@ test("ADR-0018 G3: a branch dragged onto the current one is merged after its com
   await page.locator('#activity .act[data-pane="scm"]').first().click();
   await page.locator('#pane-scm .sc-more[data-action="open-graph"]').click();
   const gl = page.locator(".gl-screen");
-  await gl.locator('.gl-side [data-action="graph:branch"][data-on="main"]').dragTo(gl.locator('.gl-row [data-action="graph:branch"][data-on="develop"]'));
+  // row to row: at this width the refs sidebar is hidden (`@container glview`)
+  await gl.locator('.gl-row [data-action="graph:branch"][data-on="main"]').dragTo(gl.locator('.gl-row [data-action="graph:branch"][data-on="develop"]'));
   await expect(page.locator("#pal-list .pi")).toHaveCount(2);
   await page.locator("#pal-list .pi", { hasText: "Merge main into develop" }).click();
   await expect(page.locator("#approval .appr-cmd")).toHaveText('git merge --no-ff -m "Merge main into develop" -- main');
