@@ -102,3 +102,7 @@ Com isto o `features/board.ts` **não publica nada** e saiu da lista `A9_ALLOW` 
 que declarava `owner: string | null`. O domínio diz `owner?: string`, e sem a fachada o `tsc` recusa: passa a
 `delete it.owner`. É equivalente, porque o `toBacklogDto` nunca guardou nenhum dos dois
 (`v !== undefined && v !== null`) e os filtros comparam `=== "you"`.
+
+**O painel Tarefas (2026-12-23):** os textos do painel e da página de uma issue vêm de `features/tasks-view.messages.ts`
+(en e pt-AO). O `rerender("board")` do motor redesenha também o painel quando está à vista: uma issue criada ali não
+aparecia sem sair e voltar. Prova-o `tests/tasks.locale.test.ts`.

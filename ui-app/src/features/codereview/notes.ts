@@ -21,7 +21,7 @@ export const CODEREVIEW_NOTES: FeatureNotes = {
   actions: [
     {
       title: "Explain",
-      where: ["barra do editor «Explain»", "Ctrl+K E", "paleta: «Co-Dev: Explain»"],
+      where: ["barra do editor «Explicar»", "Ctrl+K E", "paleta: «Co-Dev: Explain»"],
       what: "Explica o ficheiro aberto — ou só a selecção — num documento markdown no painel à direita: resumo, como funciona, peças principais, a que ter atenção e sugestões.",
       howTo: [
         "Abre um ficheiro. Para explicar só um excerto, selecciona-o primeiro.",
@@ -50,10 +50,10 @@ export const CODEREVIEW_NOTES: FeatureNotes = {
     },
     {
       title: "Code review",
-      where: ["barra do editor «Code review»", "Ctrl+K R", "paleta: «Co-Dev: Code Review»"],
+      where: ["barra do editor «Rever»", "Ctrl+K R", "paleta: «Co-Dev: Code Review»"],
       what: "Abre a revisão interactiva do ficheiro no painel: pontuação, achados das regras por severidade com o excerto do código, os analisadores do projecto e a revisão com IA.",
       howTo: [
-        "Com o ficheiro aberto, carrega em «Code review» (ou Ctrl+K R).",
+        "Com o ficheiro aberto, carrega em «Rever» (ou Ctrl+K R).",
         "Vê a pontuação e filtra por severidade (bug, risk, perf, style) nos botões por cima da lista.",
         "Em cada achado: «Ir para a linha», «Corrigir com IA» ou «Descartar».",
         "Passa para «Revisão com IA» para uma revisão sénior com o ficheiro melhorado.",
@@ -204,7 +204,7 @@ export const CODEREVIEW_NOTES: FeatureNotes = {
     },
     {
       title: "Under the hood",
-      where: ["barra do editor «Under the hood»", "Ctrl+K U", "paleta: «Co-Dev: Under the Hood»"],
+      where: ["barra do editor «Por baixo do capô»", "Ctrl+K U", "paleta: «Co-Dev: Under the Hood»"],
       what: "Abre uma tab que mostra o que acontece ao ficheiro por baixo: as fases do compilador (Rust), o plano de uma query SQL, o build e o runtime (TS/JS), as camadas de uma imagem (Dockerfile) ou a ordem de arranque (docker-compose).",
       howTo: ["Com o ficheiro aberto, carrega em «Under the hood» (ou Ctrl+K U)."],
       flow: [
