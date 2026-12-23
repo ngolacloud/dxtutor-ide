@@ -151,7 +151,7 @@ async function harnessDoTool(t: DoToolArgs[0], host: DoToolArgs[1], role?: DoToo
 window.setMode = function (m) { if (HS().MORD.indexOf(m) > HS().MORD.indexOf(HS().HARN.ceiling)) { bridge.toast(`This project's harness caps autonomy at ${MODES[HS().HARN.ceiling].l}`); return; } bridge.monolith.mode = m; bridge.save(); bridge.toast('Modo ' + MODES[m].l); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); };
 function cycleMode() { const k = Object.keys(MODES); window.setMode(k[(k.indexOf(bridge.monolith.mode) + 1) % k.length]); }
 function pickModel() { bridge.palette('', { ph: ts('pickModel'), items: Object.entries(bridge.providers()).map(([k, p]) => ({ l: `${p.name} — ${p.model}`, d: p.on ? bridge.provState(k) : 'desligado', run: () => { if (!p.on) { bridge.toast(p.name + ' está desligado — liga-o nas Definições'); return; } bridge.monolith.activeProvider = k; bridge.save(); } })) }); }
-function toggleProv(k: string) { const p = bridge.providers(); p[k].on = !p[k].on; if (p[k].on) provOpen.add(k); else provOpen.delete(k); bridge.save(); agentStore.providerChanged(k); const panes = bridge.panes(); if (panes[bridge.monolith.pane]) panes[bridge.monolith.pane](); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); }
+function toggleProv(k: string) { const p = bridge.providers(); p[k].on = !p[k].on; bridge.save(); agentStore.providerChanged(k); const panes = bridge.panes(); if (panes[bridge.monolith.pane]) panes[bridge.monolith.pane](); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); }
 function newChat() {
   if (bridge.run().active) { bridge.toast(ts('stopFirst')); return; }
   bridge.chat().length = 0;
@@ -407,7 +407,13 @@ const ACTIONS: ActionTable = {
   /* click */
   "set-mode": { on: "click", run: (e) => window.setMode(e.on) },
   "handle-prompt": { on: "click", run: (e) => handlePrompt(e.on) },
-  "toggle-prov": { on: "click", run: (e) => toggleProv(e.on) },
+  "toggle-prov": {
+    on: "click",
+    run: (e) => {
+      if (bridge.providers()[e.on].on) provOpen.delete(e.on); else provOpen.add(e.on); // ligá-lo abre-o
+      toggleProv(e.on);
+    },
+  },
   "test-prov": { on: "click", run: (e) => testProv(e.on, e.el as HTMLElement) },
   "set-theme": { on: "click", run: (e) => bridge.setTheme(e.on) },
   "restore-ckpt": { on: "click", run: (e) => bridge.restoreCkpt(+e.on) },

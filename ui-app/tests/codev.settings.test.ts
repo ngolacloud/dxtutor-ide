@@ -38,6 +38,9 @@ describe("Definições", () => {
     expect(sw().getAttribute("aria-checked")).not.toBe(before);
     expect(shown()).toEqual(["models"]);
     sw().click();
+    // ligá-lo abre-o; desligá-lo fecha-o
+    const body = (): HTMLElement => sw().closest(".set-prov")!.querySelector<HTMLElement>(".set-body")!;
+    expect(body().hidden).toBe(sw().getAttribute("aria-checked") !== "true");
   });
   it("cada fornecedor é uma linha que se abre, e fica aberta depois de um redesenho", () => {
     C.openSettings("models");
