@@ -20,6 +20,7 @@ import { gitExtras, sync, setRemoteSource } from "./extras";
 import { BRANCH_DRAG } from "../../app/drag";
 import { GRAPH_MESSAGES } from "./ui/graph.messages";
 import { GRAPH_SCREEN_MESSAGES } from "./ui/graph-screen-messages";
+import { applyDrawnStyles } from "../../app/drawn-styles";
 import { renderGraphDetail, renderGraphScreen, type GraphCommitVm, type GraphVm } from "./ui/graph-view";
 import { refLabelsAt, type RefLabel } from "./domain/refs";
 import { computeGraphLayout } from "./domain/graph";
@@ -100,6 +101,7 @@ function paint(): void {
   const body = host.querySelector(".gl-scroll"), top = body ? body.scrollTop : 0;
   const box = host.querySelector<HTMLInputElement>(".gl-search"), typing = !!box && document.activeElement === box, caret = box?.selectionStart ?? null;
   host.innerHTML = renderGraphScreen(t, model());
+  applyDrawnStyles(host);
   const nb = host.querySelector(".gl-scroll");
   if (nb) nb.scrollTop = top;
   if (typing) { const nbox = host.querySelector<HTMLInputElement>(".gl-search"); if (nbox) { nbox.focus(); if (caret !== null) nbox.setSelectionRange(caret, caret); } }

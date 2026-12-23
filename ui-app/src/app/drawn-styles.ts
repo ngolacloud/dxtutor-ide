@@ -9,6 +9,8 @@ const SET: Record<string, (el: HTMLElement, value: string) => void> = {
   "data-sty-fg": (el, v) => { el.style.color = v; },
   /** a largura (as barras) */
   "data-sty-w": (el, v) => { el.style.width = v; },
+  /** a altura (as colunas de um gráfico) */
+  "data-sty-ht": (el, v) => { el.style.height = v; },
   /** a posição a partir da esquerda (as faixas das threads) */
   "data-sty-l": (el, v) => { el.style.left = v; },
   /** o recuo à esquerda (uma árvore) */
@@ -20,6 +22,9 @@ const SET: Record<string, (el: HTMLElement, value: string) => void> = {
   /** o matiz de um serviço (`var(--h)`) e o calor de uma linha (`var(--hd-heat)`) */
   "data-sty-h": (el, v) => { el.style.setProperty("--h", v); },
   "data-sty-heat": (el, v) => { el.style.setProperty("--hd-heat", v); },
+  /** a idade de um bloco do blame e a largura do desenho do Commit Graph, que o CSS lê em `var(…)` */
+  "data-sty-gx-heat": (el, v) => { el.style.setProperty("--gx-heat", v); },
+  "data-sty-gw": (el, v) => { el.style.setProperty("--gw", v); },
   /** o arco de um anel (a nota da revisão) */
   "data-sty-deg": (el, v) => { el.style.setProperty("--deg", v); },
   /** a cor que o CSS da feature lê em `var(--c)` */
