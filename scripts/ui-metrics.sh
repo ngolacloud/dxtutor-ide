@@ -129,7 +129,8 @@ metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
 # ADR-0011 C2g4b: a moldura (o index.html), a paleta, o editor, a conta, o terminal emulado e os avisos do git; 39 pares saem (249 → 210).
 # ADR-0011 C2g4c: o Project (as colunas de cada método, as vistas, os painéis e os avisos); 28 pares saem (210 → 182).
 # ADR-0011 C2g4e: as últimas palavras soltas fora do quadro antigo; 15 pares saem (182 → 167).
-metric "pares de texto do motor de tradução (U6)" 167 0 \
+# ADR-0011 C2g4g: os nomes dos papéis do Co-Dev; 5 pares saem (167 → 162).
+metric "pares de texto do motor de tradução (U6)" 162 0 \
   "$(grep -oE '\["([^"\\]|\\.)*", ?"([^"\\]|\\.)*"\]' "$SRC/features/i18n.ts" | count)"
 metric "invoke cru inv(\"…\") fora de platform/ (U2)" 0 0 \
   "$(grep -rhoE '\binv\("' "$SRC" --include=*.ts --exclude-dir=platform | count)"

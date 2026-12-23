@@ -3,6 +3,12 @@
    contra os pares do motor. */
 import type { Messages } from "../../../app/i18n";
 
+/** Os nomes dos papéis do Co-Dev (`ROLE`), nas Definições, no pane e na conversa (ADR-0011, C2g4g). */
+export const CODEV_ROLE_MESSAGES = {
+  en: { plan: "Planner", code: "Coder", review: "Reviewer", judge: "Judge", local: "Private / offline" },
+  ptAO: { plan: "Planeador", code: "Programador", review: "Revisor", judge: "Juiz", local: "Privado / offline" },
+} satisfies Messages<string>;
+
 export const CODEV_SETTINGS_MESSAGES = {
   en: {
     rolePlanD: "requirements, architecture, plan",

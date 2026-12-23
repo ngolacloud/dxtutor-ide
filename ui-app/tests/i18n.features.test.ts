@@ -38,6 +38,23 @@ describe("Team & harness", () => {
   });
 });
 
+describe("os papéis do Co-Dev (C2g4g)", () => {
+  const ROLES = { en: ["Planner", "Coder", "Reviewer", "Judge", "Private / offline"], ptAO: ["Planeador", "Programador", "Revisor", "Juiz", "Privado / offline"] };
+  it("nas Definições, o texto e o rótulo do leitor de ecrã na língua da interface; na conversa, quem fala", async () => {
+    const { renderSettingsPage, openSettings, who } = await import("../src/features/codev");
+    openSettings("models");
+    for (const loc of ["en", "ptAO"] as const) {
+      store().layoutStore.locale = loc;
+      const host = document.createElement("div");
+      renderSettingsPage(null, host);
+      const selects = [...host.querySelectorAll('[data-action="set-route"]')];
+      expect(selects.map((x) => x.getAttribute("aria-label"))).toEqual(ROLES[loc]);
+      for (const r of ROLES[loc]) expect(host.textContent).toContain(r);
+      expect(who("plan")).toMatch(loc === "en" ? /^planner · / : /^planeador · /);
+    }
+  });
+});
+
 describe("Learning Track", () => {
   const levels = async (locale: string): Promise<string> => {
     store().layoutStore.locale = locale;

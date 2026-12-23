@@ -53,7 +53,7 @@ import { trText } from "./i18n";
 import { CODEV_ENGINE_MESSAGES } from "./codev/application/messages";
 import { CODEV_CHAT_MESSAGES } from "./codev/ui/chat-messages";
 import { backlogLabel, plannedLabel, scopeLabel } from "./codev/ui/pane-view";
-import { CODEV_SETTINGS_MESSAGES } from "./codev/ui/settings-messages";
+import { CODEV_ROLE_MESSAGES, CODEV_SETTINGS_MESSAGES } from "./codev/ui/settings-messages";
 import { CODEV_INTRO_MESSAGES } from "./codev/ui/intro-messages";
 import { SETTINGS_PAGE_MESSAGES } from "./codev/ui/settings-page-messages";
 import { filterShortcuts, settingsCat, settingsPageHtml, showProvider, showSettingsCat, type SettingsCat } from "./codev/ui/settings-view";
@@ -93,6 +93,7 @@ import type { ChatMessage } from "../app/store/agent";
 const tc = translator(CODEV_CHAT_MESSAGES);
 const ti = translator(CODEV_INTRO_MESSAGES);
 const ts = translator(CODEV_SETTINGS_MESSAGES);
+const tRole = translator(CODEV_ROLE_MESSAGES);
 const tv = translator(CODEV_CHAT_VIEW_MESSAGES);
 const tp = translator(SETTINGS_PAGE_MESSAGES);
 const tcm = translator(COMMANDS_MESSAGES);
@@ -100,9 +101,11 @@ const tHunkBar = translator(HUNK_BAR_MESSAGES);
 const trt = translator(CODEV_ROUTING_MESSAGES);
 
 /* ───── dados de config/estado do Co-Dev: exportados; o config e a ponte (avaliam antes) lêem-nos pelo registo (U7j) ───── */
-/* os nomes dos papéis ficam em português, no motor de tradução: o `aria-label` do «Provider for each role» está no golden em
-   português (o motor não traduz `aria-label`) — passá-los a chave muda o golden, que é decisão do dono (ADR-0011, C2f) */
-export const ROLE: Record<string, string> = { plan: 'Planeador', code: 'Programador', review: 'Revisor', judge: 'Juiz', local: 'Privado / offline' };
+/** O nome de cada papel, na língua da interface (lido no acto; ADR-0011, C2g4g). */
+export const ROLE: Readonly<Record<string, string>> = {
+  get plan() { return tRole('plan'); }, get code() { return tRole('code'); }, get review() { return tRole('review'); },
+  get judge() { return tRole('judge'); }, get local() { return tRole('local'); },
+};
 /** O que cada papel faz, na língua da interface (lido ao desenhar). */
 const roleDesc = (r: string): string => { const k = ({ plan: 'rolePlanD', code: 'roleCodeD', review: 'roleReviewD', judge: 'roleJudgeD', local: 'roleLocalD' } as const)[r]; return k ? ts(k) : ''; };
 export const ROUTE: Record<string, string> = { plan: 'claude', code: 'codex', review: 'gemini', judge: 'claude', local: 'ollama' };

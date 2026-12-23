@@ -50,6 +50,8 @@ import { FRAME_MESSAGES } from "../../app/frame-messages";
 import { CODEV_ENGINE_MESSAGES } from "../../features/codev/application/messages";
 import { TABS_MESSAGES } from "../../features/tabs.messages";
 import { TEAM_MESSAGES, TEAM_NEW_MESSAGES } from "../../features/team.messages";
+import { CODEV_ROLE_MESSAGES } from "../../features/codev/ui/settings-messages";
+import { openSettings } from "../../features/codev";
 import { CODEV_RUN_MESSAGES, CODEV_RUN_NEW_MESSAGES } from "../../features/codev/ui/run-messages";
 import { openCodevRun } from "../../features/codev/index";
 import { currentLocale } from "../../app/i18n";
@@ -444,7 +446,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (file) { openPath(file); acts = document.querySelector("#breadcrumbs .ed-acts")?.textContent ?? ""; }
     const badActs = file ? [B.explain, B.hood].filter((x) => !acts.includes(x)) : [];
     if (badActs.length) throw new Error("editor action texts: " + JSON.stringify({ loc, badActs, acts }));
-    return { locale: loc, checked: want.length + wantRun.length + wantArch.length + frame.length + 1 + (file ? 2 : 0) };
+    /* C2g4g: os papéis nas Definições — o texto e o `aria-label`, que o motor de tradução nunca tocava */
+    const roles: string[] = Object.values(CODEV_ROLE_MESSAGES[loc]);
+    let labels: (string | null)[], rolesText: string;
+    try {
+      openSettings("models");
+      const selects = [...document.querySelectorAll('.set [data-action="set-route"]')];
+      labels = selects.map((x) => x.getAttribute("aria-label"));
+      rolesText = document.querySelector(".page.set")?.textContent ?? "";
+    } finally { closeTab("settings"); }
+    if (labels.join() !== roles.join() || !roles.every((r) => rolesText.includes(r))) throw new Error("role texts: " + JSON.stringify({ loc, labels }));
+    return { locale: loc, checked: want.length + wantRun.length + wantArch.length + frame.length + 1 + (file ? 2 : 0) + roles.length, roles: labels };
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,
@@ -4236,7 +4248,6 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       return ok ? cmd : null;
     };
     const { agents, acp } = await import("../../features/agents/index");
-    const { openSettings } = await import("../../features/codev");
     const list = await agents.detect(true);
     const cli = list.find((c) => c.id === "gemini-cli");
     if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };

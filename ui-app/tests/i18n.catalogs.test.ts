@@ -33,7 +33,7 @@ import { WELCOME_MESSAGES } from "../src/features/welcome.messages";
 import { AGENT_TASKS_MESSAGES } from "../src/platform/desktop/agent-tasks.messages";
 import { LLM_MESSAGES } from "../src/platform/desktop/llm.messages";
 import { PROJECT_VIEW_MESSAGES } from "../src/features/project/ui/view-messages";
-import { CODEV_SETTINGS_MESSAGES } from "../src/features/codev/ui/settings-messages";
+import { CODEV_ROLE_MESSAGES, CODEV_SETTINGS_MESSAGES } from "../src/features/codev/ui/settings-messages";
 import { CODEV_COMPOSER_MESSAGES } from "../src/features/codev/ui/composer-messages";
 import { CODEV_CHAT_VIEW_MESSAGES } from "../src/features/codev/ui/chat-view-messages";
 import { CODEV_RUN_MESSAGES } from "../src/features/codev/ui/run-messages";
@@ -89,6 +89,7 @@ const CATALOGS: Record<string, Messages<string>> = {
   agent_tasks: AGENT_TASKS_MESSAGES,
   llm: LLM_MESSAGES,
   project_view: PROJECT_VIEW_MESSAGES,
+  codev_role: CODEV_ROLE_MESSAGES,
   codev_settings: CODEV_SETTINGS_MESSAGES,
   codev_composer: CODEV_COMPOSER_MESSAGES,
   codev_chat_view: CODEV_CHAT_VIEW_MESSAGES,

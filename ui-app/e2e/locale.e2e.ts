@@ -36,9 +36,16 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   };
   expect(await paletteFinds("switch branch")).toBe("Git: Switch branch…");
   expect(await paletteFinds("project tests")).toBe("Run: Project tests");
+  // ADR-0011 C2g4g: os papéis nas Definições, no rótulo que o leitor de ecrã lê
+  const roles = async () => {
+    await press("open-settings", "models");
+    return page.locator('.set [data-action="set-route"]').evaluateAll((l) => l.map((x) => x.getAttribute("aria-label")));
+  };
+  expect(await roles()).toEqual(["Planner", "Coder", "Reviewer", "Judge", "Private / offline"]);
 
   await Promise.all([page.waitForEvent("load"), press("codev:setLocale", "ptAO")]);
   await ready();
+  expect(await roles()).toEqual(["Planeador", "Programador", "Revisor", "Juiz", "Privado / offline"]);
   expect(await page.evaluate(() => document.documentElement.lang)).toBe("pt-AO");
   expect(await boardTitle()).toBe("Quadro");
   // ADR-0011 C2c: o que o `boot()` desenha (a entrada do Co-Dev e o modo) já nasce em português, sem par no motor
