@@ -16,6 +16,9 @@ export interface Investigator {
   start(request: string): Promise<boolean> | null;
 }
 let investigator: Investigator | null = null;
+/** One question to the model in use, with no tools; its whole answer goes to who asked. `null`: no model here. */
+export type Answerer = (prompt: string) => Promise<string> | null;
+let answerer: Answerer | null = null;
 
 export const codevAsk = {
   /** Co-Dev: registers the implementation. */
@@ -32,6 +35,14 @@ export const codevAsk = {
   },
   canInvestigate: (): boolean => investigator?.available() ?? false,
   investigate: (request: string): Promise<boolean> | null => investigator?.start(request) ?? null,
+  /** Co-Dev: registers who answers outside the chat; gives back the previous one (the self-test puts it back). */
+  registerAnswerer(a: Answerer | null): Answerer | null {
+    const before = answerer;
+    answerer = a;
+    return before;
+  },
+  /** An answer for a view of the feature that asks (ADR-0014 P6: the comments on a PR's lines), not for the chat. */
+  answer: (prompt: string): Promise<string> | null => answerer?.(prompt) ?? null,
   /** Ask Co-Dev: intent + context + scope (see features/codev/domain/ask.ts). */
   ask(r: AskRequest): Promise<void> {
     return impl ? impl(r) : Promise.resolve();

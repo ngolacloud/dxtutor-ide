@@ -1,19 +1,20 @@
 //! UI phase 10b: the processes that run in a worktree, and putting a worktree to sleep — stopping them while the
 //! worktree stays. A process is a worktree's when its working directory is inside it (a dev server, an external
-//! agent's CLI, a watcher, a shell): read from `/proc` (Linux; elsewhere nothing is measured and nothing is
-//! stopped). The IDE itself and its ancestors are never listed. Stopping sends SIGTERM only to the processes the
+//! agent's CLI, a watcher, a shell): read by `tutor_eval::procinfo` (Linux and macOS; elsewhere nothing is measured
+//! and nothing is stopped). The IDE itself and its ancestors are never listed. Stopping sends SIGTERM only to the processes the
 //! person approved, each checked again (the same pid, the same start time, still inside) right before.
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use tutor_eval::procinfo;
 
 /// A process running in a worktree.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Proc {
     pub pid: u32,
-    /// its start time (clock ticks since boot): with the pid, it names THIS process (a pid is reused)
+    /// its start time (`procinfo::Info::start`): with the pid, it names THIS process (a pid is reused)
     pub start: u64,
     /// its command line, cut
     pub command: String,
@@ -41,81 +42,33 @@ pub struct Slept {
 }
 
 /// Are processes measured on this system?
-pub const MEASURED: bool = cfg!(target_os = "linux");
+pub const MEASURED: bool = procinfo::AVAILABLE;
 
 const COMMAND_MAX: usize = 200;
 
-#[cfg(target_os = "linux")]
-mod linux {
-    use super::*;
-
-    /// (ppid, start) of a process, from `/proc/<pid>/stat` (the name may hold spaces and parentheses).
-    pub fn stat(pid: u32) -> Option<(u32, u64)> {
-        let s = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-        let rest = &s[s.rfind(')')? + 2..];
-        let f: Vec<&str> = rest.split_whitespace().collect();
-        Some((f.get(1)?.parse().ok()?, f.get(19)?.parse().ok()?))
+/// A process's command line, cut.
+fn command(pid: u32) -> String {
+    let s = procinfo::command(pid).unwrap_or_default();
+    if s.chars().count() > COMMAND_MAX {
+        return s.chars().take(COMMAND_MAX - 1).collect::<String>() + "…";
     }
+    s
+}
 
-    pub fn cwd(pid: u32) -> Option<PathBuf> {
-        std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
-    }
-
-    pub fn command(pid: u32) -> String {
-        let raw = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-        let mut s = raw
-            .split(|b| *b == 0)
-            .filter(|p| !p.is_empty())
-            .map(|p| String::from_utf8_lossy(p).into_owned())
-            .collect::<Vec<_>>()
-            .join(" ");
-        if s.is_empty() {
-            s = std::fs::read_to_string(format!("/proc/{pid}/comm"))
-                .map(|c| format!("[{}]", c.trim()))
-                .unwrap_or_default();
-        }
-        if s.chars().count() > COMMAND_MAX {
-            s = s.chars().take(COMMAND_MAX - 1).collect::<String>() + "…";
-        }
-        s
-    }
-
-    pub fn rss_kb(pid: u32) -> u64 {
-        std::fs::read_to_string(format!("/proc/{pid}/status"))
-            .ok()
-            .and_then(|s| {
-                s.lines()
-                    .find(|l| l.starts_with("VmRSS:"))
-                    .and_then(|l| l.split_whitespace().nth(1)?.parse().ok())
-            })
-            .unwrap_or(0)
-    }
-
-    pub fn pids() -> Vec<u32> {
-        std::fs::read_dir("/proc")
-            .map(|rd| {
-                rd.flatten()
-                    .filter_map(|e| e.file_name().to_str()?.parse().ok())
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    /// This process and its ancestors (never stopped: stopping them would stop the IDE).
-    pub fn own_line() -> Vec<u32> {
-        let mut v = vec![std::process::id()];
-        let mut p = std::process::id();
-        for _ in 0..64 {
-            match stat(p) {
-                Some((pp, _)) if pp > 1 && !v.contains(&pp) => {
-                    v.push(pp);
-                    p = pp;
-                }
-                _ => break,
+/// This process and its ancestors (never stopped: stopping them would stop the IDE).
+fn own_line() -> Vec<u32> {
+    let mut v = vec![std::process::id()];
+    let mut p = std::process::id();
+    for _ in 0..64 {
+        match procinfo::info(p) {
+            Some(i) if i.ppid > 1 && !v.contains(&i.ppid) => {
+                v.push(i.ppid);
+                p = i.ppid;
             }
+            _ => break,
         }
-        v
     }
+    v
 }
 
 fn canon(p: &Path) -> PathBuf {
@@ -126,34 +79,33 @@ fn canon(p: &Path) -> PathBuf {
 /// innermost one's.
 pub fn processes_in(dirs: &[PathBuf]) -> Vec<Vec<Proc>> {
     let mut out: Vec<Vec<Proc>> = vec![vec![]; dirs.len()];
-    #[cfg(target_os = "linux")]
-    {
-        let tops: Vec<PathBuf> = dirs.iter().map(|d| canon(d)).collect();
-        let own = linux::own_line();
-        for pid in linux::pids() {
-            if own.contains(&pid) {
-                continue;
-            }
-            let Some(cwd) = linux::cwd(pid) else { continue };
-            let best = tops
-                .iter()
-                .enumerate()
-                .filter(|(_, t)| cwd.starts_with(t))
-                .max_by_key(|(_, t)| t.as_os_str().len())
-                .map(|(i, _)| i);
-            let (Some(i), Some((_, start))) = (best, linux::stat(pid)) else {
-                continue;
-            };
-            out[i].push(Proc {
-                pid,
-                start,
-                command: linux::command(pid),
-                rss_kb: linux::rss_kb(pid),
-            });
+    let tops: Vec<PathBuf> = dirs.iter().map(|d| canon(d)).collect();
+    let own = own_line();
+    for pid in procinfo::pids() {
+        if own.contains(&pid) {
+            continue;
         }
-        for v in &mut out {
-            v.sort_by_key(|p| p.pid);
-        }
+        let Some(cwd) = procinfo::cwd(pid) else {
+            continue;
+        };
+        let best = tops
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| cwd.starts_with(t))
+            .max_by_key(|(_, t)| t.as_os_str().len())
+            .map(|(i, _)| i);
+        let (Some(i), Some(info)) = (best, procinfo::info(pid)) else {
+            continue;
+        };
+        out[i].push(Proc {
+            pid,
+            start: info.start,
+            command: command(pid),
+            rss_kb: procinfo::rss_kb(pid).unwrap_or(0),
+        });
+    }
+    for v in &mut out {
+        v.sort_by_key(|p| p.pid);
     }
     out
 }
@@ -165,53 +117,46 @@ pub fn sleep(top: &Path, targets: &[Target], wait: std::time::Duration) -> Resul
         return Err("processes are not measured on this system: nothing was stopped".into());
     }
     let mut r = Slept::default();
-    #[cfg(target_os = "linux")]
-    {
-        let top = canon(top);
-        let own = linux::own_line();
-        let mut sent = vec![];
-        for t in targets {
-            let same = linux::stat(t.pid).is_some_and(|(_, s)| s == t.start);
-            let inside = linux::cwd(t.pid).is_some_and(|c| c.starts_with(&top));
-            if own.contains(&t.pid) || !same || !inside {
-                r.skipped.push(t.pid);
-                continue;
-            }
-            // SAFETY: a plain signal to a pid we have just checked
-            if unsafe { libc::kill(t.pid as libc::pid_t, libc::SIGTERM) } == 0 {
-                sent.push(*t);
-            } else {
-                r.skipped.push(t.pid);
-            }
-        }
-        let alive =
-            |t: &Target| linux::stat(t.pid).is_some_and(|(_, s)| s == t.start) && !zombie(t.pid);
-        let until = std::time::Instant::now() + wait;
-        while sent.iter().any(alive) && std::time::Instant::now() < until {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        for t in sent {
-            if alive(&t) {
-                r.remaining.push(t.pid);
-            } else {
-                r.stopped.push(t.pid);
-            }
+    let top = canon(top);
+    let own = own_line();
+    let mut sent = vec![];
+    for t in targets {
+        let same = procinfo::info(t.pid).is_some_and(|i| i.start == t.start);
+        let inside = procinfo::cwd(t.pid).is_some_and(|c| c.starts_with(&top));
+        if !own.contains(&t.pid) && same && inside && terminate(t.pid) {
+            sent.push(*t);
+        } else {
+            r.skipped.push(t.pid);
         }
     }
-    #[cfg(not(target_os = "linux"))]
-    let _ = (top, targets, wait);
+    let alive = |t: &Target| procinfo::info(t.pid).is_some_and(|i| i.start == t.start && !i.zombie);
+    let until = std::time::Instant::now() + wait;
+    while sent.iter().any(alive) && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    for t in sent {
+        if alive(&t) {
+            r.remaining.push(t.pid);
+        } else {
+            r.stopped.push(t.pid);
+        }
+    }
     Ok(r)
 }
 
-#[cfg(target_os = "linux")]
-fn zombie(pid: u32) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/stat"))
-        .ok()
-        .and_then(|s| s.rfind(')').map(|i| s[i + 2..].starts_with('Z')))
-        .unwrap_or(false)
+/// SIGTERM to a pid that has just been checked; was it sent?
+#[cfg(unix)]
+fn terminate(pid: u32) -> bool {
+    // SAFETY: a plain signal
+    unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) == 0 }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(not(unix))]
+fn terminate(_pid: u32) -> bool {
+    false
+}
+
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 mod tests {
     use super::*;
     use std::process::Command;

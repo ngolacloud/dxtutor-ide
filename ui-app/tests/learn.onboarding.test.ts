@@ -64,6 +64,33 @@ describe("no desktop: um curso instalado abre-se, um oficial por instalar instal
     }
   });
 
+  it("de onde vêm os cursos diz-se uma vez, e um curso por instalar é só o nome e o botão", () => {
+    const box = document.querySelector("#onb .onb-box")!;
+    expect(box.textContent!.match(/official GitHub repository/g)).toHaveLength(1);
+    expect(box.querySelectorAll(".onb-lang.get small")).toHaveLength(0);
+  });
+
+  it("fecha-se pelo botão, pelo Escape e fora da caixa, mesmo sem linguagem escolhida", () => {
+    const onb = document.getElementById("onb")!;
+    LM.LTS.lang = null;
+    for (const close of [
+      () => onb.querySelector<HTMLButtonElement>('[data-action="learn:close"]')!.click(),
+      () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })),
+      () => onb.click(),
+    ]) {
+      LM.ltOnboard(1);
+      expect(onb.classList.contains("show")).toBe(true);
+      close();
+      expect(onb.classList.contains("show")).toBe(false);
+    }
+  });
+
+  it("redesenhar a lista (um curso a instalar) não a leva ao topo", () => {
+    document.querySelector("#onb .onb-box")!.scrollTop = 240;
+    LM.ltOnboard(1);
+    expect(document.querySelector("#onb .onb-box")!.scrollTop).toBe(240);
+  });
+
   it("clicar num cartão disponível (data-action) passa ao passo do nível", () => {
     document.querySelector<HTMLButtonElement>('#onb [data-action="lt-pick"][data-on="rust"]')!.click();
     expect(LM.ONB.lang).toBe("rust");

@@ -116,7 +116,14 @@ o comando EXACTO e vai para o registo de auditoria.
 - **`app/approval.ts`** — o único diálogo para isso (`requestApproval(pedido)` → decisão; não corre nada).
   Título, comando, onde corre, motivo obrigatório e palavra a escrever opcionais. Uma feature declara na
   sua porta um `approve(pedido)` com a mesma forma (tipagem estrutural, sem importar `app/` na aplicação)
-  e a composição liga-o. Nada de `window.confirm` novo; o Ops já migrou, os outros migram nas suas fases.
+  e a composição liga-o.
+- **`app/ask.ts`** — as perguntas simples, sem comando nem motivo: `askConfirm(texto)` e `askText(texto, inicial)`, na
+  língua da interface, com o foco em «Cancelar» (Esc e clicar fora também recusam). São promessas: quem chama espera. O
+  `confirm`, o `prompt` e o `alert` do browser estão proibidos (ESLint). GOTCHA (provado na app em 2026-12-23): o
+  `tauri-plugin-dialog` troca o `window.confirm` por uma função assíncrona, e uma promessa num `if` vale sempre «sim»:
+  dezasseis perguntas (apagar uma issue, voltar a um checkpoint, confiar nos hooks) avançavam antes da resposta. O `prompt`
+  não existe no WebKit do macOS e dava logo `null`. Nem o `tsc` nem os testes o viam: a resposta simulada de um teste
+  também é uma promessa. Provam-no `tests/ask.test.ts` e, na app real, o passo `askWaits` do auto-teste.
 - **`audit_record`** (`board.rs`, cliente `platform/tauri/audit.ts`) — a mesma tabela do registo do
   Co-Dev, origem `ide` (`tool` = feature, `call` = acção, `path` = onde). Quem e quando decide-os o
   backend; os segredos mascaram-se no Rust. A aprovação que não se consegue auditar não corre.

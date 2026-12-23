@@ -40,6 +40,8 @@ export interface TerminalView {
   retheme(): void;
   /** Texto do buffer de uma instância (selftest / inspecção). */
   text(id: string): string;
+  /** O que está seleccionado nessa instância. */
+  selection(id: string): string;
 }
 
 const css = (name: string, fallback: string): string =>
@@ -53,6 +55,8 @@ export function themeFromTokens(): ITheme {
     cursor: css("--accent-hover", "#f08a4b"),
     cursorAccent: css("--bg-panel", "#161618"),
     selectionBackground: light ? "rgba(0,0,0,.18)" : "rgba(255,255,255,.18)",
+    // the marks of failed commands stay; the line xterm draws beside them (the text colour by default) does not; "transparent" is not a colour it reads
+    overviewRulerBorder: "rgba(0,0,0,0)",
     // the xterm.js 6 scroll bar, with the colours of the app's own (`app/styles/base.css`)
     scrollbarSliderBackground: "rgba(130,130,140,.3)",
     scrollbarSliderHoverBackground: "rgba(150,150,160,.45)",
@@ -361,6 +365,7 @@ export function mountTerminalView(deps: {
       for (let y = 0; y < b.length; y++) out.push(b.getLine(y)?.translateToString(true) ?? "");
       return out.join("\n").replace(/\n+$/, "");
     },
+    selection: (id) => panes.get(id)?.term.getSelection() ?? "",
   };
 }
 

@@ -5,6 +5,10 @@
 
 ## Pipeline de IaC, plano revisto, drift e estado (r23 F4b, `tutor_eval::iac`, `features/ops`)
 
+**A página (2026-12-23):** cada parte é um título e o seu conteúdo, separadas por uma linha, sem caixas dentro de caixas; uma linha por CLI de
+cloud; a lista do que o pipeline corre está recolhida em «What it runs». O Platform segue a mesma forma: a fila e os incidentes são uma lista só, com a urgência num ponto e as acções
+à direita; a cronologia de um incidente vem antes dos botões que lhe juntam provas.
+
 O separador IaC do Ops tem Pipeline · Plano · Segurança e política · Drift · Estado. As regras vivem no Rust
 (`crates/tutor-eval/src/iac.rs`, ferramentas pela fábrica `shellenv::command` que o `commands/iac.rs` injecta):
 - **Etapas:** init → fmt → validate → regras internas (`iacfind`) → tflint → checkov → trivy → segredos guardados no
@@ -45,11 +49,22 @@ O separador IaC do Ops tem Pipeline · Plano · Segurança e política · Drift 
   tira-se, `fix_chart_paths`); o `conftest` recebe o YAML desenhado, não o chart; o `helm lint` lê-se da saída
   (`parse_helm_lint`: `[ERROR]`/`[WARNING]` com as linhas indentadas a seguir no mesmo achado, `[INFO]` não é achado) e o
   código de saída dele não é de fiar. Um `template` que falha bloqueia e deixa os scanners `skipped`; dependências não
-  vendoradas dão a dica `helm dependency build`. O Terragrunt continua fora do pipeline.
+  vendoradas dão a dica `helm dependency build`.
+- **Terragrunt (ADR-0015 O5, `tutor_eval::terragrunt`):** uma pasta com um `terragrunt.hcl` que tem `include`, um
+  `terraform { source }` ou `.tf` ao lado é uma UNIDADE (`is_unit`; o pai que os outros só incluem não é), e o
+  `kind` da corrida é `terragrunt`. As etapas são as do Terraform, pelo `terragrunt` (`iac::tool_for`, também no `drift`,
+  no `state` e no `ops::iac_plan`); sem ele instalado a corrida bloqueia e diz como instalar, NUNCA corre o `tofu` sozinho
+  (ignorava os inputs e o estado da unidade). O `fmt` é o `hcl fmt --check --file terragrunt.hcl` mais o `tofu fmt` dos
+  `.tf` da pasta; sem `.tf`, o tflint, o checkov e o trivy ficam `skipped` (o módulo verifica-se na pasta dele). O bucket
+  do estado nunca se cria (`TG_BACKEND_BOOTSTRAP=false`). O hash da configuração cobre todos os `.tf` e `.hcl` do projecto
+  (a unidade herda de fora da pasta) e lê-se DEPOIS do `init`, que escreve o ficheiro de lock. O estado local e o lock dele
+  estão na cópia em `.terragrunt-cache` (`work_home`). A revisão de um PR não corre o Terragrunt (`run_cmd` e hooks executam
+  o que o PR escreveu): a verificação fica `not_connected` e di-lo. Provado com um `terragrunt` falso, escrito pela
+  documentação; o real está na checklist do ADR.
   GOTCHA-pastas: `ops::iac_dirs` é a lista do PIPELINE (charts incluídos; é a dela que o painel Infra faz linhas) e
   `ops::tf_dirs` é só o Terraform — quem pergunta por `.tf` usa o segundo (o portão de drift do deploy: um chart não tem
   estado, e com o `iac_dirs` um projecto só com chart ficava «não ligado» e BLOQUEAVA a produção).
-- Testes: `cargo test -p tutor-eval iac::` (parsers dos scanners, raio de impacto, e um pipeline real com o `tofu`:
+- Testes: `cargo test -p tutor-eval --lib -- iac:: terragrunt` (parsers dos scanners, raio de impacto, e um pipeline real com o `tofu`:
   apply do ficheiro revisto, bloqueio, aceitação, segredo no estado; `real_pipeline_with_a_helm_chart` e
   `a_chart_that_does_not_render_fails` com um chart real), `cargo test -p tutor-board accepted_risks`,
   `tests/ops.test.ts` e o passo `iac` do auto-teste.
@@ -234,6 +249,13 @@ vista `ui/platform-view.ts`, acções `pf:*` no despachante partilhado):
   no fim), window, rollback (migrações), incidentes locais semelhantes, capacity/error budget/on-call «not connected»;
   cada uma com a fonte. `pr_review_submit`: o PR tem de ser o revisto (mesma cabeça); aprovar com uma verificação a
   falhar exige motivo (no Rust), que vai para o PR; auditado antes e com o resultado.
+  **Comentários do Co-Dev nas linhas (P6 do ADR-0014, `ops/domain/pr-comments.ts`):** o diff vai numerado ao modelo em
+  uso por `codevAsk.answer` (fora da conversa; sem modelo, a pergunta vai ao chat) e a resposta em JSON casa-se com as
+  linhas: cada comentário por baixo da sua, e um cuja linha não está no diff fica à parte, nunca noutra. Nada se publica
+  sem a pessoa o incluir (`keep`). **P6b:** os incluídos vão para as linhas do PR num só pedido
+  (`gh api …/pulls/N/reviews`, preso ao commit revisto: publica-se tudo ou nada), também ao aprovar; os que não têm linha
+  no diff vão no texto. O pedido inteiro está na aprovação (`shownCommand`) e é o que o `review::submission` monta: muda um,
+  muda o outro. Teste: `tests/ops.pr-comments.test.ts`.
 - **Incidentes locais** (migração 13: `incidents`, `incident_events`, `queue_events`; decisão §5 Q9): abrir (INC-n),
   evidência, verificações feitas e NÃO feitas (com porquê), mitigar, resolver (com resumo), «a causa principal estava
   certa?» (uma vez; precisão do Co-Dev). A confiança nunca passa de «low» sem uma fonte de métricas. O Co-Dev ordena

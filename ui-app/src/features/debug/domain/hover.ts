@@ -10,7 +10,17 @@ const KEYWORDS = new Set((
 ).split(" "));
 
 /** Dentro de um comentário de linha ou de um texto entre aspas? */
-function quiet(before: string): boolean {
+function quiet(before: string, py: boolean): boolean {
+  if (py) {
+    let q = "";
+    for (let i = 0; i < before.length; i++) {
+      const c = before[i]!;
+      if (q) { if (c === "\\") i++; else if (c === q) q = ""; }
+      else if (c === '"' || c === "'") q = c;
+      else if (c === "#") return true;
+    }
+    return !!q;
+  }
   let str = false;
   for (let i = 0; i < before.length; i++) {
     const c = before[i];
@@ -21,8 +31,13 @@ function quiet(before: string): boolean {
   return str || /^\s*(\/\*|\*)/.test(before);
 }
 
-/** A expressão debaixo do carácter `offset` e os nomes que a compõem, ou `null`. */
-export function hoverExpression(text: string, offset: number): { expression: string; parts: string[] } | null {
+/** L5: o campo `a.b` em Python, lido do que o objecto guarda. `a.b` podia ser uma `property` (ou um `__getattr__`), que
+ *  corre código do programa; o que não está guardado no objecto não mostra valor. */
+export const pythonField = (parts: string[]): string =>
+  parts.slice(1).reduce((of, name) => `object.__getattribute__(${of}, "__dict__")["${name}"]`, parts[0]!);
+
+/** (`py`: em Python o comentário é `#` e o texto também se escreve entre plicas.) A expressão debaixo do carácter `offset` e os nomes que a compõem, ou `null`. */
+export function hoverExpression(text: string, offset: number, py = false): { expression: string; parts: string[] } | null {
   const from = text.lastIndexOf("\n", offset - 1) + 1, nl = text.indexOf("\n", offset);
   const line = text.slice(from, nl < 0 ? text.length : nl), at = offset - from;
   if (!WORD.test(line[at] ?? "")) return null;
@@ -43,7 +58,7 @@ export function hoverExpression(text: string, offset: number): { expression: str
     parts.unshift(line.slice(s, end));
     start = s;
   }
-  if (line.slice(0, start).endsWith("::") || parts.some((p) => /^\d/.test(p)) || KEYWORDS.has(parts[0]!) || quiet(line.slice(0, start))) return null;
+  if (line.slice(0, start).endsWith("::") || parts.some((p) => /^\d/.test(p)) || KEYWORDS.has(parts[0]!) || quiet(line.slice(0, start), py)) return null;
   return { expression: line.slice(start, b), parts };
 }
 

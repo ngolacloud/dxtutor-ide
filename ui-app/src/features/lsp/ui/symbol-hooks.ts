@@ -52,7 +52,7 @@ export function bindSymbolHooks(d: SymbolHooksDeps): () => void {
 
   const onKey = (e: KeyboardEvent): void => {
     if (!isEditor(e.target) || !d.enabled()) return;
-    if (!(e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && (e.key.toLowerCase() === "o" || e.code === "KeyO"))) return;
+    if (!((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key.toLowerCase() === "o" || e.code === "KeyO"))) return;
     e.preventDefault();
     e.stopPropagation();
     goToSymbol();

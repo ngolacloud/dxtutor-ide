@@ -687,6 +687,8 @@ pub struct RebasePlan {
     pub published: bool,
     /// the branch being rebased
     pub branch: String,
+    /// commits of `onto` the branch does not have: with some, keeping every commit as it is still moves the branch
+    pub behind: u32,
 }
 
 fn plan(root: &Path, onto: &str) -> Result<RebasePlan, String> {
@@ -709,7 +711,12 @@ fn plan(root: &Path, onto: &str) -> Result<RebasePlan, String> {
     let branch = git(root, &["rev-parse", "--abbrev-ref", "HEAD"])?
         .trim()
         .to_string();
+    let behind = git(root, &["rev-list", "--count", &format!("HEAD..{o}")])?
+        .trim()
+        .parse()
+        .unwrap_or(0);
     Ok(RebasePlan {
+        behind,
         onto: o.to_string(),
         commits,
         dirty,
@@ -1176,6 +1183,39 @@ mod tests {
         )
         .is_err());
         assert_eq!(git(d.path(), &["rev-parse", "HEAD"]).unwrap(), head_before);
+    }
+
+    #[test]
+    fn a_plain_rebase_moves_the_branch_onto_a_base_that_went_on() {
+        let d = repo();
+        let p = d.path();
+        commit(p, "Ana", "a.txt", "1\n", "base");
+        let main = git(p, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap();
+        let main = main.trim();
+        git(p, &["checkout", "-qb", "feature/x"]).unwrap();
+        commit(p, "Ana", "b.txt", "b\n", "add b");
+        git(p, &["checkout", "-q", main]).unwrap();
+        commit(p, "Ana", "c.txt", "c\n", "main went on");
+        git(p, &["checkout", "-q", "feature/x"]).unwrap();
+        let onto = || main.to_string();
+        let plan = rebase(p, &RebaseOp::Plan { onto: onto() }).unwrap();
+        assert_eq!((plan.commits.len(), plan.behind), (1, 1));
+        let steps = vec![RebaseStep {
+            action: RebaseAction::Pick,
+            hash: plan.commits[0].hash.clone(),
+            message: None,
+        }];
+        let after = rebase(
+            p,
+            &RebaseOp::Run {
+                onto: onto(),
+                steps,
+            },
+        )
+        .unwrap();
+        assert_eq!((after.commits.len(), after.behind), (1, 0));
+        let subjects = git(p, &["log", "--format=%s"]).unwrap();
+        assert_eq!(subjects.trim(), "add b\nmain went on\nbase");
     }
 
     #[test]

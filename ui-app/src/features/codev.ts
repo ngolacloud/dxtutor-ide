@@ -30,24 +30,33 @@ import { desktopPorts } from "../app/desktop";
 import { agentStore, setEndpoint } from "../app/store";
 import { composerActions, composerAsk, mountComposer, refreshComposer, resetComposer, submit, type ComposerHost, type SpeechLike } from "./codev/ui/composer";
 import { presenter } from "./codev/ui/chat-view";
+import { CODEV_CHAT_VIEW_MESSAGES } from "./codev/ui/chat-view-messages";
+import { composerText } from "./codev/ui/composer-messages";
 import { makeAsk } from "./codev/application/ask";
 import type { Sampler } from "./codev/application/ports";
 import type { TrustKind } from "./codev/domain/agent-events";
+import { replyRule } from "./codev/domain/reply-language";
 import { hunkContext, selectionContext, type AskContext, type AskRequest } from "./codev/domain/ask";
 import { codevAsk as codevAskRegistry } from "../app/codev-ask";
 import { codevIssue } from "../app/codev-issue";
 import { exportMarkdown, parseDictationLang, parseEffort } from "./codev/domain/composer";
+import { workspaceProjects } from "../app/workspace-projects";
+import { makeMentions } from "./codev/application/mentions";
+import { mentionSources } from "./codev/infrastructure/mention-sources";
 import { dictationGateway } from "./codev/infrastructure/dictation-gateway";
 import { ollamaModels } from "../platform/tauri/assistant";
 import { providersClient } from "../platform/tauri/providers";
 import { isDesktop } from "../platform/tauri/core";
 import { currentLocale, translator } from "../app/i18n";
+import "./i18n"; /* lê a língua guardada ANTES de o compositor montar aqui em baixo: os textos por chave dele nasceriam em inglês (ADR-0011, C2f) */
+import { trText } from "./i18n";
 import { CODEV_ENGINE_MESSAGES } from "./codev/application/messages";
 import { CODEV_CHAT_MESSAGES } from "./codev/ui/chat-messages";
+import { backlogLabel, plannedLabel, scopeLabel } from "./codev/ui/pane-view";
 import { CODEV_SETTINGS_MESSAGES } from "./codev/ui/settings-messages";
 import { CODEV_INTRO_MESSAGES } from "./codev/ui/intro-messages";
 import { SETTINGS_PAGE_MESSAGES } from "./codev/ui/settings-page-messages";
-import { filterShortcuts, settingsCat, settingsPageHtml, showSettingsCat, type SettingsCat } from "./codev/ui/settings-view";
+import { filterShortcuts, settingsCat, settingsPageHtml, showProvider, showSettingsCat, type SettingsCat } from "./codev/ui/settings-view";
 import { COMMANDS_MESSAGES, THEME_LABEL } from "../app/commands-messages";
 import { HUNK_BAR_MESSAGES } from "./codev/ui/hunk-bar-messages";
 import { backlogCommand } from "./codev/domain/backlog";
@@ -83,18 +92,21 @@ import type { ChatMessage } from "../app/store/agent";
 const tc = translator(CODEV_CHAT_MESSAGES);
 const ti = translator(CODEV_INTRO_MESSAGES);
 const ts = translator(CODEV_SETTINGS_MESSAGES);
+const tv = translator(CODEV_CHAT_VIEW_MESSAGES);
 const tp = translator(SETTINGS_PAGE_MESSAGES);
 const tcm = translator(COMMANDS_MESSAGES);
 const tHunkBar = translator(HUNK_BAR_MESSAGES);
 
 /* ───── dados de config/estado do Co-Dev: exportados; o config e a ponte (avaliam antes) lêem-nos pelo registo (U7j) ───── */
+/* os nomes dos papéis ficam em português, no motor de tradução: o `aria-label` do «Provider for each role» está no golden em
+   português (o motor não traduz `aria-label`) — passá-los a chave muda o golden, que é decisão do dono (ADR-0011, C2f) */
 export const ROLE: Record<string, string> = { plan: 'Planeador', code: 'Programador', review: 'Revisor', judge: 'Juiz', local: 'Privado / offline' };
 /** O que cada papel faz, na língua da interface (lido ao desenhar). */
 const roleDesc = (r: string): string => { const k = ({ plan: 'rolePlanD', code: 'roleCodeD', review: 'roleReviewD', judge: 'roleJudgeD', local: 'roleLocalD' } as const)[r]; return k ? ts(k) : ''; };
 export const ROUTE: Record<string, string> = { plan: 'claude', code: 'codex', review: 'gemini', judge: 'claude', local: 'ollama' };
 export const MODES: Record<string, { l: string; d: string }> = {
   manual: { l: 'Manual', get d() { return ts('modeManualD'); } },
-  assist: { l: 'Assistido', get d() { return ts('modeAssistD'); } },
+  assist: { get l() { return composerText('mode_assist'); }, get d() { return ts('modeAssistD'); } },
   auto: { l: 'Auto', get d() { return ts('modeAutoD'); } },
 };
 /* as decisões e os checkpoints: lidos por import (ADR-0004, U7j — eram window.DECS/window.CKPT) */
@@ -149,7 +161,7 @@ async function harnessDoTool(t: DoToolArgs[0], host: DoToolArgs[1], role?: DoToo
 }
 window.setMode = function (m) { if (HS().MORD.indexOf(m) > HS().MORD.indexOf(HS().HARN.ceiling)) { bridge.toast(`This project's harness caps autonomy at ${MODES[HS().HARN.ceiling].l}`); return; } bridge.monolith.mode = m; bridge.save(); bridge.toast('Modo ' + MODES[m].l); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); };
 function cycleMode() { const k = Object.keys(MODES); window.setMode(k[(k.indexOf(bridge.monolith.mode) + 1) % k.length]); }
-function pickModel() { bridge.palette('', { ph: ts('pickModel'), items: Object.entries(bridge.providers()).map(([k, p]) => ({ l: `${p.name} — ${p.model}`, d: p.on ? bridge.provState(k) : 'desligado', run: () => { if (!p.on) { bridge.toast(p.name + ' está desligado — liga-o nas Definições'); return; } bridge.monolith.activeProvider = k; bridge.save(); } })) }); }
+function pickModel() { bridge.palette('', { ph: ts('pickModel'), items: Object.entries(bridge.providers()).map(([k, p]) => ({ l: `${p.name} — ${p.model}`, d: p.on ? bridge.provState(k) : tv('off'), run: () => { if (!p.on) { bridge.toast(tc('providerOffToast', { name: p.name })); return; } bridge.monolith.activeProvider = k; bridge.save(); } })) }); }
 function toggleProv(k: string) { const p = bridge.providers(); p[k].on = !p[k].on; bridge.save(); agentStore.providerChanged(k); const panes = bridge.panes(); if (panes[bridge.monolith.pane]) panes[bridge.monolith.pane](); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); }
 function newChat() {
   if (bridge.run().active) { bridge.toast(ts('stopFirst')); return; }
@@ -275,7 +287,7 @@ function handlePrompt(q: string, images?: Array<{ name: string; data: string }>)
 function agSend() { submit(); }
 
 /* ───── posicionamento do painel ───── */
-const renderAgentView = (_t: unknown, host: HTMLElement): void => { host.innerHTML = `<div class="agent-center"><div class="ac-head"><div class="ag-mark">${svg('sparkle')}</div><div class="ag-name">Co-Dev</div><button class="ac-dock" data-action="assistant-dock">${svg('dock-right')} Fixar à direita</button></div><div class="ac-body"><div id="agent-slot"></div></div></div>`; $('#agent-slot')!.appendChild($('#ag-body')!); bridge.setVar('--agent-w', '0px'); $('#tgl-agent')!.classList.remove('on'); scrollMsgs(); };
+const renderAgentView = (_t: unknown, host: HTMLElement): void => { host.innerHTML = `<div class="agent-center"><div class="ac-head"><div class="ag-mark">${svg('sparkle')}</div><div class="ag-name">Co-Dev</div><button class="ac-dock" data-action="assistant-dock">${svg('dock-right')} ${tv('dock')}</button></div><div class="ac-body"><div id="agent-slot"></div></div></div>`; $('#agent-slot')!.appendChild($('#ag-body')!); bridge.setVar('--agent-w', '0px'); $('#tgl-agent')!.classList.remove('on'); scrollMsgs(); };
 function assistantCenter() { bridge.openTab({ id: 'agent', title: 'Co-Dev', kind: 'agent' }); }
 function assistantDock() { bridge.closeTab('agent'); }
 function toggleAgent() { if (bridge.tabOf('agent')) { bridge.closeTab('agent'); return; } const show = bridge.getVar('--agent-w') === '0px'; bridge.setVar('--agent-w', show ? '380px' : '0px'); $('#tgl-agent')!.classList.toggle('on', show); }
@@ -303,6 +315,8 @@ const codevAsk = makeAsk({
   presenter,
   speaker: () => bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() + " · " + tc("explanation"),
   focus: () => focusAgent(true),
+  remember: codevEngine.remember,
+  conversation: codevEngine.conversation,
   compose: (text, context, send, images) => composerAsk(text, context, send, images),
 });
 /** Ctrl+I / «Enviar selecção ao Co-Dev»: the editor's selection (or the file) as context. */
@@ -317,6 +331,11 @@ function codevAskFromEditor(): void {
   void codevAsk({ intent: 'chat', context: ctx, send: false });
 }
 codevAskRegistry.register((r: AskRequest) => codevAsk(r), codevAskFromEditor);
+/* ADR-0014 P6: an answer for another feature's own view, in the interface language */
+codevAskRegistry.registerAnswerer((prompt) => {
+  const sample = bridge.sample() as unknown as Sampler | null;
+  return sample ? sample(`${prompt}\n\n${replyRule(currentLocale())}`, { cache: false }).then((r) => r.text ?? '') : null;
+});
 /* ADR-0020 L3: «Co-Dev, investigate from here» — a `/debug` conversation on the open F5 session (only the desktop app) */
 codevAskRegistry.registerInvestigator({
   available: () => codevEngine.agentAvailable(),
@@ -327,15 +346,17 @@ codevIssue.register((r) => codevEngine.agentIssue(r));
 
 /* ───── páginas: boas-vindas, definições, gestor, análise ───── */
 /** Abre as Definições, na categoria pedida (sem ela, na primeira). */
-export function openSettings(cat?: unknown) { settingsOpen = settingsCat(cat); bridge.openTab({ id: 'settings', title: 'Definições', kind: 'settings' }); }
-function openManager() { bridge.openTab({ id: 'manager', title: 'Gestor de missões', kind: 'manager' }); }
+export function openSettings(cat?: unknown) { settingsOpen = settingsCat(cat); bridge.openTab({ id: 'settings', title: tv('settings'), kind: 'settings' }); }
+function openManager() { bridge.openTab({ id: 'manager', title: tv('manager'), kind: 'manager' }); }
 export function openAnalysis() { bridge.openTab({ id: 'analysis', title: tc('analysisTitle'), kind: 'analysis' }); }
-function testProvBase(k: string, btn: HTMLElement): void { btn.textContent = ts('testing'); setTimeout(() => { btn.textContent = ts('test'); const o = btn.parentElement!.querySelector('.pd')!; const PROV = bridge.providers(); o.innerHTML = k === 'claude' ? (bridge.sample() ? '<span style="color:var(--green)">✓ ao vivo</span> ' + tc('testLive') : tc('testLiveOff')) : `<span style="color:var(--yellow)">simulado</span> ${tc('testSimulated', { ep: esc(PROV[k].ep) })}`; }, 500); }
+function testProvBase(k: string, btn: HTMLElement): void { btn.textContent = ts('testing'); setTimeout(() => { btn.textContent = ts('test'); const o = btn.parentElement!.querySelector('.pd')!; const PROV = bridge.providers(); o.innerHTML = k === 'claude' ? (bridge.sample() ? `<span style="color:var(--green)">✓ ${tc('live')}</span> ` + tc('testLive') : tc('testLiveOff')) : `<span style="color:var(--yellow)">${tv('simulated')}</span> ${tc('testSimulated', { ep: esc(PROV[k].ep) })}`; }, 500); }
 const testProv = function (k: string, btn: HTMLElement): unknown { const d = desktopPorts.codev; return d && d.testProv ? d.testProv(k, btn, testProvBase) : testProvBase(k, btn); };
 /* a tabela da autonomia: a acção e quem decide em cada modo (as chaves do catálogo) */
 const POLICY = [['polClarify', 'polYou', 'polIfSure', 'polAssume'], ['polProposals', 'polYouJudge', 'polJudge', 'polJudge'], ['polPlan', 'polYou', 'polAuto', 'polAuto'], ['polEdit', 'polEachEdit', 'polAutoDiff', 'polAutoDiff'], ['polTests', 'polApprove', 'polAuto', 'polAuto'], ['polCommands', 'polApprove', 'polApprove', 'polAuto'], ['polFix', 'polApprove', 'polAutoMax', 'polAutoMax'], ['polCommit', 'polApprove', 'polApprove', 'polAuto'], ['polPush', 'polApprove', 'polApprove', 'polAlways']] as const;
 /* as Definições (ui/settings-view.ts): a categoria aberta sobrevive a um redesenho (ligar um fornecedor, mudar o tema) */
 let settingsOpen: SettingsCat = 'general';
+/* os fornecedores abertos em «Modelos»: também sobrevivem a um redesenho (gravar uma chave redesenha a página) */
+const provOpen = new Set<string>();
 const SWATCH: Record<string, string> = { 'Grafite laranja': 'grafite', 'Slate índigo': 'slate', 'Papel claro': 'papel' };
 export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
   const PROV = bridge.providers();
@@ -343,11 +364,11 @@ export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
     cat: settingsOpen, desktop: bridge.isDesktop(),
     locales: services.i18n!.LOCALES.map((l) => ({ id: l[0], label: l[1], on: currentLocale() === l[0] })),
     themes: Object.keys(bridge.themes()).map((n) => ({ id: n, label: THEME_LABEL[n] ? tcm(THEME_LABEL[n]) : n, swatch: SWATCH[n] ?? '', on: n === bridge.monolith.theme })),
-    providers: Object.entries(PROV).map(([id, p]) => ({ id, name: p.name, vendor: p.vendor ?? '', model: p.model, ep: p.ep, on: !!p.on, local: !!p.local, col: p.col, state: bridge.provState(id), ready: id === 'claude' && !!bridge.sample() })),
+    providers: Object.entries(PROV).map(([id, p]) => ({ id, name: p.name, vendor: p.vendor ?? '', model: p.model, ep: p.ep, on: !!p.on, local: !!p.local, col: p.col, state: bridge.provState(id), ready: id === 'claude' && !!bridge.sample(), open: provOpen.has(id) })),
     modes: Object.entries(MODES).map(([id, m]) => ({ id, label: m.l, desc: m.d, on: id === bridge.monolith.mode })),
     policy: POLICY.map((r) => r.map((k) => ts(k))),
     roles: Object.keys(ROUTE).map((r) => ({ id: r, label: ROLE[r], desc: roleDesc(r), col: PROV[bridge.provFor(r)].col, provider: ROUTE[r] })),
-    shortcuts: bridge.commands().filter((c) => c[1]).map((c) => ({ label: c[0], key: c[1] })),
+    shortcuts: bridge.commands().filter((c) => c[1]).map((c) => ({ id: c[0], label: trText(c[0], currentLocale() === "en") ?? c[0], key: c[1] })),
   });
   if (!bridge.isDesktop()) return;
   // ADR-0017 D3: a pasta dos projectos do Co-Dev; ADR-0010 A2: o interruptor «Agentes da tua conta (experimental)»
@@ -372,18 +393,18 @@ export const renderManagerPage = (_t: unknown, host: HTMLElement): void => {
 /** Renderiza o pane «Co-Dev»: base (conhecimento, checkpoints, routing) e,
  *  por cima, a camada v4 (equipa, backlog, studio). */
 export function renderCodevPane(): void {
-  const fs = bridge.files(), PROV = bridge.providers(), agents = bridge.agents(), backlog = bridge.backlog(), stages = bridge.stages(), studio = bridge.studioDesign();
+  const fs = bridge.files(), PROV = bridge.providers(), agents = bridge.agents(), backlog = bridge.backlog(), studio = bridge.studioDesign();
   // ── base v3 ──
   const kn = Object.keys(fs).filter(p => p.includes("/.dxtutor/")).sort();
   const el = $("#pane-codev");
   if (!el) return;
   el.innerHTML = hd("Co-Dev", `<button title="${ts('managerH')}" data-action="open-manager">${svg("graph")}</button><button title="${ts('settingsH')}" data-action="open-settings">${svg("settings")}</button>`) + `<div class="sections">
-   <div class="scm-grp">${ts('knowledgeH')}<span class="cnt">${kn.length}</span></div>${kn.map(p => `<div class="scm-row" data-action="open-path" data-on="${esc(p)}">${bridge.fIcon(p)}<span class="nm" style="max-width:none">${esc((p.split("/").pop() as string).replace(".md", ""))}</span></div>`).join("")}
-   <div class="scm-grp">Checkpoints<span class="cnt">${CKPT.length}</span></div>${CKPT.slice(0, 6).map((c) => `<div class="scm-row" style="cursor:default"><span class="ic">${svg("history")}</span><span class="nm">${esc(c.label)}</span><span class="ra" style="display:flex"><button title="${ts('restore')}" data-action="restore-ckpt" data-on="${c.id}">↶</button></span></div>`).join("") || `<div class="sec-empty">${ts('noCkptAuto')}</div>`}
+   ${kn.length ? `<div class="scm-grp">${ts('knowledgeH')}<span class="cnt">${kn.length}</span></div>` : ""}${kn.map(p => `<div class="scm-row" data-action="open-path" data-on="${esc(p)}">${bridge.fIcon(p)}<span class="nm" style="max-width:none">${esc((p.split("/").pop() as string).replace(".md", ""))}</span></div>`).join("")}
+   <div class="scm-grp">Checkpoints${CKPT.length ? `<span class="cnt">${CKPT.length}</span>` : ""}</div>${CKPT.slice(0, 6).map((c) => `<div class="scm-row" style="cursor:default"><span class="ic">${svg("history")}</span><span class="nm">${esc(c.label)}</span><span class="ra" style="display:flex"><button title="${ts('restore')}" data-action="restore-ckpt" data-on="${c.id}">↶</button></span></div>`).join("") || `<div class="sec-empty">${ts('noCkptAuto')}</div>`}
    <div class="scm-grp">Routing</div>${Object.keys(ROUTE).map(r => `<div class="kv"><span class="pdot" style="background:${PROV[bridge.provFor(r)].col}"></span>${ROLE[r]}<span class="v">${PROV[bridge.provFor(r)].name}</span></div>`).join("")}</div>`;
   // ── decoração v4 (Equipa / Backlog / Studio) ──
   const sec = $("#pane-codev .sections");
-  if (sec) sec.insertAdjacentHTML("afterbegin", `<div class="scm-grp">Equipa<span class="cnt">${Object.keys(agents).length}</span></div>${Object.entries(agents).map(([, a]) => `<div class="scm-row" data-action="open-team" title="${esc(a.d)}"><span class="pdot" style="background:${a.col}"></span><span class="nm">${a.n}</span><span class="pth">${esc(a.paths.join(", ") || "só leitura")}</span></div>`).join("")}<div class="scm-grp">Backlog<span class="cnt">${backlog.issues.length}</span></div><div class="scm-row" data-action="open-board"><span class="ic">${svg("split")}</span><span class="nm">Quadro</span><span class="pth">${stages.map(s => backlog.issues.filter((i) => i.stage === s[0]).length).join(" · ")}</span></div><div class="scm-row" data-action="open-studio"><span class="ic">${svg("cube")}</span><span class="nm">Studio</span><span class="pth">${studio.nodes.filter((n) => n.st === "plan").length} planeados</span></div>`);
+  if (sec) sec.insertAdjacentHTML("afterbegin", `<div class="scm-grp">${tv("team")}<span class="cnt">${Object.keys(agents).length}</span></div>${Object.entries(agents).map(([, a]) => `<div class="scm-row" data-action="open-team" title="${esc(a.d)}"><span class="pdot" style="background:${a.col}"></span><span class="nm">${a.n}</span><span class="pth"${a.paths.length ? ` title="${esc(a.paths.join(", "))}"` : ""}>${esc(scopeLabel(a.paths))}</span></div>`).join("")}<div class="scm-grp">Backlog</div><div class="scm-row" data-action="open-board"><span class="ic">${svg("split")}</span><span class="nm">${tv("board")}</span><span class="pth">${esc(backlogLabel(backlog.issues.map((i) => i.stage)))}</span></div><div class="scm-row" data-action="open-studio"><span class="ic">${svg("cube")}</span><span class="nm">Studio</span><span class="pth">${esc(plannedLabel(studio.nodes.filter((n) => n.st === "plan").length))}</span></div>`);
 }
 
 /* registo da vista pela própria feature (ADR-0004, U4j2 — era um shim no app.ts) */
@@ -404,7 +425,13 @@ const ACTIONS: ActionTable = {
   /* click */
   "set-mode": { on: "click", run: (e) => window.setMode(e.on) },
   "handle-prompt": { on: "click", run: (e) => handlePrompt(e.on) },
-  "toggle-prov": { on: "click", run: (e) => toggleProv(e.on) },
+  "toggle-prov": {
+    on: "click",
+    run: (e) => {
+      if (bridge.providers()[e.on].on) provOpen.delete(e.on); else provOpen.add(e.on); // ligá-lo abre-o
+      toggleProv(e.on);
+    },
+  },
   "test-prov": { on: "click", run: (e) => testProv(e.on, e.el as HTMLElement) },
   "set-theme": { on: "click", run: (e) => bridge.setTheme(e.on) },
   "restore-ckpt": { on: "click", run: (e) => bridge.restoreCkpt(+e.on) },
@@ -472,14 +499,22 @@ const ACTIONS: ActionTable = {
     on: "click",
     run: (e) => {
       const h = hunkReview.state().hunks.find((x) => x.id === e.on);
-      if (h) void codevAsk({ intent: 'explain', text: 'Explica esta alteração proposta: o que muda e porquê.', context: [hunkContext(h.path, h.anchor, h.old, h.text)], send: true });
+      if (h) void codevAsk({ intent: 'explain', text: tv('explainHunk'), context: [hunkContext(h.path, h.anchor, h.old, h.text)], send: true });
     },
   },
   "set-find": { on: "input", run: (e) => filterShortcuts(e.el.closest<HTMLElement>(".set-cat")!, e.value) },
   /* change — espelha os antigos onchange */
   "set-prov-model": {
     on: "change",
-    run: (e) => { bridge.providers()[e.on].model = e.value; bridge.save(); agentStore.providerChanged(e.on); },
+    run: (e) => { bridge.providers()[e.on].model = e.value; const m = e.el.closest('.set-prov')?.querySelector('.set-model'); if (m) m.textContent = e.value; bridge.save(); agentStore.providerChanged(e.on); },
+  },
+  "set-prov-open": {
+    on: "click",
+    run: (e) => {
+      const open = !provOpen.has(e.on);
+      if (open) provOpen.add(e.on); else provOpen.delete(e.on);
+      showProvider(e.el.closest<HTMLElement>(".set-prov")!, open);
+    },
   },
   "set-prov-ep": { on: "change", run: (e) => { (e.el as HTMLInputElement).value = setEndpoint(e.on, e.value); } },
   "set-route": {
@@ -495,7 +530,7 @@ function exportConversation() {
     who: m.querySelector('.br2')?.textContent || '',
     text: (m.querySelector('.bd') as HTMLElement | null)?.innerText ?? m.querySelector('.bd')?.textContent ?? '',
   })).filter((t) => t.text.trim());
-  if (!turns.length) { bridge.toast('A conversa está vazia'); return; }
+  if (!turns.length) { bridge.toast(tv('emptyChat')); return; }
   const when = new Date().toLocaleString('pt-PT');
   const blob = new Blob([exportMarkdown('Conversa Co-Dev', turns, when)], { type: 'text/markdown' });
   const a = document.createElement('a');
@@ -504,6 +539,7 @@ function exportConversation() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+const mentions = makeMentions(mentionSources);
 const composerHost: ComposerHost = {
   send: (q, images) => handlePrompt(q, images),
   interject: (q) => codevEngine.agentInterject(q),
@@ -525,6 +561,7 @@ const composerHost: ComposerHost = {
   toggleCtx: () => { bridge.monolith.contextEnabled = !bridge.monolith.contextEnabled; },
   projectFiles: () => Object.keys(bridge.files() ?? {}).map((p) => bridge.shortPath(p)),
   shortPath: (k) => bridge.shortPath(k),
+  mentions: { desktop: () => isDesktop() && !!workspaceProjects.root(), list: (k) => mentions.list(k) },
   palette: (ph, items) => bridge.palette('', { ph, items }),
   newChat: () => newChatWithCtx(),
   exportConversation,
@@ -573,7 +610,7 @@ agentStore.run = RUN;
 CW.SAMPLE = null;
 export const provFor=(r: string): string=>PROV[ROUTE[r]].on?ROUTE[r]:(CW.connected()[0]||ROUTE[r]);
 export const who=(r: string): string=>`${ROLE[r].split(' ')[0].toLowerCase()} · ${PROV[provFor(r)].name.toLowerCase()}`;
-const provStateBase=(k: string): string=>k==='claude'?(CW.SAMPLE?'ao vivo':'ao vivo indisponível aqui'):PROV[k].local?'local · simulado':'simulado';
+const provStateBase=(k: string): string=>k==='claude'?(CW.SAMPLE?tc('live'):tv('liveUnavailable')):PROV[k].local?tv('localSimulated'):tv('simulated');
 export const provState=(k: string): string=>{const d=desktopPorts.codev;return d&&d.provState?d.provState(k,provStateBase):provStateBase(k);};
 VIEW.settings=(t,host)=>{const d=desktopPorts.codev;if(d&&d.settings)d.settings(t,host,renderSettingsPage);else renderSettingsPage(t,host);};
 /* o que a ponte do Co-Dev e a conta lêem (ADR-0004, U7h): avaliam antes deste módulo, por isso usam o registo */

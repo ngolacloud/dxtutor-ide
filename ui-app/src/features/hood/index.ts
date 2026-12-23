@@ -19,6 +19,7 @@ import { HOOD_MESSAGES, type HoodKey } from "./ui/messages";
 import { renderHood } from "./ui/hood-view";
 import { renderTrace } from "./ui/trace-view";
 import { bindActions, type ActionTable } from "./ui/actions";
+import { applyDrawnStyles } from "../../app/drawn-styles";
 
 const t = translator(HOOD_MESSAGES);
 
@@ -36,14 +37,15 @@ const RENDER: Record<string, () => string> = {
   "hood-real": () => renderHood(t, hood.hood(), codevAsk.available()),
   "exec-trace": () => renderTrace(t, hood.trace(), codevAsk.available()),
 };
+const draw = (kind: string, h: HTMLElement): void => { h.innerHTML = RENDER[kind](); applyDrawnStyles(h); };
 function paint(kind: string): void {
   const h = hosts[kind];
   if (!tabHostLive(h, kind)) return;
   const a = document.activeElement;
   if (a && h.contains(a) && a.tagName === "INPUT" && (a as HTMLInputElement).type !== "range") return;
-  h.innerHTML = RENDER[kind]();
+  draw(kind, h);
 }
-for (const kind of Object.keys(RENDER)) VIEW[kind] = (_t, host) => { hosts[kind] = host; host.innerHTML = RENDER[kind](); };
+for (const kind of Object.keys(RENDER)) VIEW[kind] = (_t, host) => { hosts[kind] = host; draw(kind, host); };
 hood.subscribe(() => Object.keys(RENDER).forEach(paint));
 
 const desktopOnly = (f: () => unknown) => (): void => { if (!isDesktop()) { B.notify(t("needDesktop")); return; } void f(); };

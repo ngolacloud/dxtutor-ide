@@ -215,7 +215,7 @@ export function makeHunkReview(deps: HunkReviewDeps) {
     const session = sessionOfCall(call);
     const r = session ? overlay(session).reviews.find((x) => x.call === call) : undefined;
     if (!session || !r?.violations?.length || !deps.override || !deps.askAdr) return false;
-    const adr = deps.askAdr(r.violations.map((v) => v.message).join("; "))?.trim();
+    const adr = (await deps.askAdr(r.violations.map((v) => v.message).join("; ")))?.trim();
     if (!adr) return false;
     try {
       await deps.override(session, call, adr);

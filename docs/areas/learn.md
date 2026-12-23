@@ -5,6 +5,10 @@
 
 ## Learning Track + plugins de curso (`ui-app/src/features/learn/`, `crates/tutor-plugins/`)
 
+**A escolha de cursos (`#onb`, 2026-12-23):** uma linha por curso (ícone, nome, «Install» ou «Available»); só o instalado leva resumo, e de onde vêm os
+cursos diz-se uma vez, no topo. Fecha-se pelo botão, pelo Escape e fora da caixa, mesmo sem linguagem escolhida (antes ficava presa no ecrã), e
+redesenhar no mesmo passo mantém o scroll.
+
 ADR-0005. Os cursos de linguagem são **plugins** (dados, não código): um repo GitHub com
 `dxtutor-plugin.json` + cursos no formato `tutor_core::Course` (TOML/JSON), com
 `Course.overview` e `Unit.concepts` (o texto de leitura de cada tópico). Os oficiais vivem em
@@ -186,3 +190,9 @@ cpp, sql.
   `crates/tutor-plugins/tests/fixtures/framework-project` passa pelo `dxtutor-grade --check`
   (`tutor-grade/tests/project_fixture.rs`; o `dxt plugin test` recusa-o, não tem `.devcontainer/`), pelo `study`
   (`src-tauri/tests/learn_project_step.rs`) e pela UI. Guia de autoria: `docs/plugins/README.md`.
+- **«Perguntar ao Tutor» (`ltAsk`, P7a do ADR-0014):** vai pelo `codevAsk` (`explain`, `remember`) ao modelo em uso, com
+  o contexto de `learn/domain/tutor.ts`: enunciado, código do aluno e a avaliação falhada, com tectos. Nunca a solução nem
+  os testes ocultos, e nada se propõe no editor. Teste: `tests/learn.tutor.test.ts`.
+
+**A lista de passos (`features/tutor.ts`, 2026-12-23):** cada linha é o estado (feito, fechado, por fazer), o nome e os pontos. O tipo e a dificuldade vão na
+dica: em linha, as estrelas e a etiqueta deixavam o nome em «Two r…». O «Visualize» só aparece nos exercícios (uma lição de leitura não tem programa).

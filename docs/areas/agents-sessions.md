@@ -53,7 +53,7 @@ chat; 4: pré-visualização localhost e quotas).
   acaba (`completed`/`failed`), cada ficheiro de texto que mudou é reposto e proposto em blocos pelo mesmo `EditorWrites`
   (a revisão diz «mudou X pela shell (comando)»), espera-se a decisão no fio que lê o agente (o pedido seguinte dele fica à
   espera, como o turno do v2) e o agente lê o que ficou no início do pedido seguinte (`RunHost::take_notes`, em inglês). A
-  UI diz-o (`notice` `shell_reviewed`, com o que ficou sem revisão; `shell_unreviewable` uma vez, numa pasta sem git).
+  UI diz-o (`notice` `shell_reviewed`, com o que ficou sem revisão; `shell_unreviewable` uma vez, numa pasta sem git com mais de 3000 ficheiros ou 48 MB).
   **GOTCHA:** o ACP não deixa emendar o resultado do comando: até ao pedido seguinte o agente julga que o ficheiro tem o
   que ele escreveu; um comando que corre antes de o dxtutor o ouvir não se revê (o «antes» já tem a escrita). O
   Claude Code anuncia uma edição e um comando na MESMA mensagem (A6.5, medido em 2026-12-22): o que a pessoa já decidiu
@@ -169,6 +169,8 @@ e os agentes externos, com ponto de estado, modelo/agente e idade. Feature tipad
   `show(id)` mostra a conversa no painel) e `services.agents` (+ `leftovers`). `domain/tree.ts` (PURO) arruma: uma
   conversa vai para o projecto da issue, um agente para o projecto da pasta onde corre (a raiz, numa worktree); primeiro
   o que precisa da pessoa, depois o que trabalha. Uma conversa vazia (nunca correu, sem issue) não aparece.
+- **Uma sessão são duas linhas (2026-12-23):** o nome por cima; por baixo o estado por palavras («needs you», «working») e o modelo; a idade à direita.
+  Na linha única, o modelo e a idade deixavam ~60 px ao nome, e o estado era só a cor do ponto. Os ícones são os da app (`svg`), não caracteres.
 - «Por ler» (negrito): acabou depois da última vez que se abriu; a conversa à vista nunca está por ler. O contador da
   barra de actividade conta as decisões à espera. O que está aberto/fechado e o filtro «só o activo» não se gravam.
 - Redesenha-se no máximo a cada 50 ms (o mapa de agentes muda a cada evento) e de segundo a segundo enquanto algo
@@ -305,14 +307,14 @@ externo) recebe da árvore principal, além do checkout, o que a PESSOA configur
 (`git worktree list`: a principal, as do Co-Dev, as dos agentes — pela pasta de cada um, `codev::repo_dir` — e outras):
 tamanho (`resources::size_of`, sem seguir ligações, ≤ 400 000 entradas → `partial`), alterações por commitar, último
 commit e última mudança (o índice da worktree e os ficheiros por commitar), a issue e a sessão Co-Dev, e os processos
-cujo `cwd` está nela (`/proc`, só Linux, o mais interior ganha; nunca a IDE nem os antepassados). Comandos (389):
+cujo `cwd` está nela (`tutor_eval::procinfo`, Linux e macOS; o mais interior ganha; nunca a IDE nem os antepassados). Comandos (389):
 - `worktrees_overview(root)` (só leitura); `worktree_remove(root, path, command, decided_at)`: só uma worktree ligada do
   `git worktree list`, com o comando aprovado (`resources::remove_path`: `git worktree remove`, nunca `--force`; `prune`
   sem pasta; alterações por commitar mantêm-na; o ramo fica); recusa com sessão Co-Dev ou processos lá dentro; uma do
   Co-Dev vai pelo `codev_worktree::remove` (o registo da issue), as outras pelo `board::audited` (`worktree.remove`).
 - `worktree_sleep(root, path, targets: [{pid, start}])`: «adormecer» = SIGTERM só aos processos aprovados, cada um
-  verificado outra vez (pid + hora de arranque do `/proc/<pid>/stat`, ainda lá dentro), espera ≤ 5 s; a worktree fica;
-  auditado (`worktree.sleep`) com as linhas de comando. Fora do Linux recusa.
+  verificado outra vez (pid + hora de arranque, `procinfo::Info::start`, ainda lá dentro), espera ≤ 5 s; a worktree fica;
+  auditado (`worktree.sleep`) com as linhas de comando. Noutros sistemas recusa.
 - `board::audited`/`board::audit_for` são o auxiliar partilhado («sent» antes — sem ele nada corre — e o resultado);
   os agendamentos (10a) usam-no também.
 - Testes: `cargo test -p tutor-eval gitwork::resources`, `cargo test -p dxtutor-ide --lib -- worktree_resources`,

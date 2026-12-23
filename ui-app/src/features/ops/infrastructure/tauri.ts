@@ -23,7 +23,7 @@ export const tauriPlatform = (inv: Invoker = invoke): PlatformPort => ({
   verify: (root, id, title) => inv<{ done: boolean; proof: string | null }>("queue_verify", { root, id, title }),
   handover: (root, id, title, recipient, reason) => inv<number>("queue_handover", { root, id, title, recipient, reason }),
   review: (root, pr) => inv<PrReview>("pr_infra_review", { root, pr }),
-  submit: (root, pr, decision, body, reason) => inv<string>("pr_review_submit", { root, pr, decision, body, reason }),
+  submit: (root, pr, decision, body, reason, comments) => inv<string>("pr_review_submit", { root, pr, decision, body, reason, comments }),
   incidents: (root) => inv<Incident[]>("incident_list", { root }),
   incident: (root, id) => inv<IncidentView>("incident_get", { root, id }),
   open: (root, title, severity) => inv<Incident>("incident_open", { root, title, severity }),

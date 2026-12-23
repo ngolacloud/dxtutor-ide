@@ -26,7 +26,7 @@ function deps(approved = true) {
     workspace: { root: () => "/shop", me: () => "Ana" },
     git: { available: () => true, branch: vi.fn(async () => undefined), log: vi.fn(async () => []) },
     codev: { available: () => true, work: vi.fn() },
-    dialog: { prompt: () => null, confirm: () => true },
+    dialog: { prompt: async () => null, confirm: async () => true },
     notify: { toast: vi.fn() },
     human: {
       approve: vi.fn(async (req) => {

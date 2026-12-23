@@ -3,7 +3,8 @@
    desktop liga os campos de chave e insere o gateway, e a composição preenche os `set-host-*`. Cada linha diz o que é,
    o que faz e tem o controlo à direita. Só markup: os efeitos estão nas tabelas de acções. */
 
-import { esc } from "../../../core";
+import { groupShortcuts, type Shortcut } from "../domain/shortcut-groups";
+import { esc, svg } from "../../../core";
 import type { SETTINGS_PAGE_MESSAGES } from "./settings-page-messages";
 
 type T = (k: keyof typeof SETTINGS_PAGE_MESSAGES.en, p?: Record<string, string | number>) => string;
@@ -18,12 +19,12 @@ export interface SettingsData {
   desktop: boolean;
   locales: Array<{ id: string; label: string; on: boolean }>;
   themes: Array<{ id: string; label: string; swatch: string; on: boolean }>;
-  providers: Array<{ id: string; name: string; vendor: string; model: string; ep: string; on: boolean; local: boolean; col: string; state: string; ready: boolean }>;
+  providers: Array<{ id: string; name: string; vendor: string; model: string; ep: string; on: boolean; local: boolean; col: string; state: string; ready: boolean; open: boolean }>;
   modes: Array<{ id: string; label: string; desc: string; on: boolean }>;
   /** As linhas da tabela da autonomia: a acção e o que se faz em cada modo. */
   policy: string[][];
   roles: Array<{ id: string; label: string; desc: string; col: string; provider: string }>;
-  shortcuts: Array<{ label: string; key: string }>;
+  shortcuts: Shortcut[];
 }
 
 const row = (label: string, sub: string, control: string): string =>
@@ -37,12 +38,20 @@ function provider(t: T, p: SettingsData["providers"][number]): string {
   const key = p.local
     ? ""
     : row(t("key"), "", `<input type="password" autocomplete="off" aria-label="${esc(`${p.name}: ${t("key")}`)}" placeholder="${t("keyBrowser")}">`);
-  return `<div class="pcard set-prov${p.on ? "" : " off"}"><div class="ph"><span class="pdot${p.on ? "" : " off"}" style="background:${p.col}"></span>${esc(p.name)}<span class="set-dim">${esc(p.vendor)}</span><span class="tag set-state${
+  const body = `set-prov-${id}`;
+  return `<div class="pcard set-prov${p.on ? "" : " off"}${p.open ? " open" : ""}"><div class="ph"><button class="set-open" aria-expanded="${p.open}" aria-controls="${body}" data-action="set-prov-open" data-on="${id}"><span class="chev">${svg("chev")}</span><span class="pdot${p.on ? "" : " off"}" style="background:${p.col}"></span><span>${esc(p.name)}</span><span class="set-dim">${esc(p.vendor)}</span><span class="set-dim set-model notr">${esc(p.model)}</span></button><span class="set-state${
     p.ready ? " live" : ""
-  }">${esc(p.state)}</span><button class="sw${p.on ? " on" : ""}" role="switch" aria-checked="${p.on}" title="${esc(t("use", { name: p.name }))}" data-action="toggle-prov" data-on="${id}"></button></div>
-    ${row(t("model"), "", `<input value="${esc(p.model)}" aria-label="${esc(`${p.name}: ${t("model")}`)}" data-action="set-prov-model" data-on="${id}">`)}${key}
+  }">${esc(p.state)}</span><button class="sw${p.on ? " on" : ""}" role="switch" aria-checked="${p.on}" aria-label="${esc(t("use", { name: p.name }))}" title="${esc(t("use", { name: p.name }))}" data-action="toggle-prov" data-on="${id}"></button></div>
+    <div class="set-body" id="${body}"${p.open ? "" : " hidden"}>${row(t("model"), "", `<input value="${esc(p.model)}" aria-label="${esc(`${p.name}: ${t("model")}`)}" data-action="set-prov-model" data-on="${id}">`)}${key}
     <details class="set-more"><summary>${t("server")}</summary>${row(t("server"), t("serverSub"), `<input value="${esc(p.ep)}" aria-label="${esc(`${p.name}: ${t("server")}`)}" data-action="set-prov-ep" data-on="${id}">`)}</details>
-    <div class="set-foot"><button class="mini" data-action="test-prov" data-on="${id}">${t("test")}</button><div class="pd"></div></div></div>`;
+    <div class="set-foot"><button class="mini" data-action="test-prov" data-on="${id}">${t("test")}</button><div class="pd"></div></div></div></div>`;
+}
+
+/** Abre ou fecha o fornecedor sem redesenhar a página (uma chave a meio de se escrever não se perde). */
+export function showProvider(card: HTMLElement, open: boolean): void {
+  card.classList.toggle("open", open);
+  card.querySelector<HTMLElement>(".set-body")!.hidden = !open;
+  card.querySelector(".set-open")!.setAttribute("aria-expanded", String(open));
 }
 
 const table = (t: T, d: SettingsData): string => {
@@ -78,9 +87,13 @@ function body(t: T, d: SettingsData, cat: SettingsCat): string {
     case "agents":
       return `<div class="cdv-acp-engine-host"></div><div class="cdv-agents-config-host"></div>`;
     case "shortcuts":
-      return `<input class="inp set-find" type="search" placeholder="${t("find")}" aria-label="${t("find")}" data-action="set-find"><div class="set-box set-keys">${d.shortcuts
-        .map((s) => `<div class="rowline"><span>${s.label}</span><span class="sp"></span><kbd>${esc(s.key)}</kbd></div>`)
-        .join("")}</div><p class="set-note" hidden>${t("findNone")}</p>`;
+      return `<input class="inp set-find" type="search" placeholder="${t("find")}" aria-label="${t("find")}" data-action="set-find">${groupShortcuts(d.shortcuts)
+        .map(
+          (g) => `<div class="set-kgrp"><h2>${t(`keys_${g.group}`)}</h2><div class="set-box set-keys">${g.rows
+            .map((s) => `<div class="rowline" data-q="${esc(`${s.full} ${s.key}`)}"><span class="notr">${esc(s.label)}</span><span class="sp"></span><kbd>${esc(s.key)}</kbd></div>`)
+            .join("")}</div></div>`,
+        )
+        .join("")}<p class="set-note" hidden>${t("findNone")}</p>`;
   }
 }
 
@@ -107,14 +120,18 @@ export function showSettingsCat(page: HTMLElement, cat: SettingsCat): void {
   });
 }
 
-/** Deixa à vista só os atalhos que têm `q` no nome ou na tecla. */
+/** Deixa à vista só os atalhos que têm `q` no nome ou na tecla (escrita «Ctrl+P» ou como se vê), e os grupos com algum. */
 export function filterShortcuts(section: HTMLElement, q: string): void {
   const needle = q.trim().toLowerCase();
   let n = 0;
-  section.querySelectorAll<HTMLElement>(".set-keys .rowline").forEach((r) => {
-    r.hidden = !(r.textContent ?? "").toLowerCase().includes(needle);
-    if (!r.hidden) n++;
+  section.querySelectorAll<HTMLElement>(".set-kgrp").forEach((g) => {
+    let here = 0;
+    g.querySelectorAll<HTMLElement>(".rowline").forEach((r) => {
+      r.hidden = !`${r.dataset.q ?? ""} ${r.textContent ?? ""}`.toLowerCase().includes(needle);
+      if (!r.hidden) here++;
+    });
+    g.hidden = here === 0;
+    n += here;
   });
-  section.querySelector<HTMLElement>(".set-keys")!.hidden = n === 0;
   section.querySelector<HTMLElement>(".set-note")!.hidden = n !== 0;
 }

@@ -101,7 +101,7 @@ function service(reports: unknown, method = "scrum") {
     workspace: { root: () => "/proj", me: () => "Ana" },
     git: { available: () => false, branch: vi.fn(async () => undefined), log: vi.fn(async () => []) },
     codev: { available: () => false, work: vi.fn() },
-    dialog: { prompt: vi.fn(() => null), confirm: () => true },
+    dialog: { prompt: vi.fn(async () => null), confirm: async () => true },
     notify: { toast: () => undefined },
     now: () => NOW,
   };
@@ -224,6 +224,10 @@ describe("the Reports view", () => {
     // velocity: two bars for the recorded sprint, one (marked) for the partial one
     expect(document.querySelectorAll(".pj-bar.commit")).toHaveLength(1);
     expect(document.querySelectorAll(".pj-bar.partial")).toHaveLength(1);
+    // o feito é da cor que a legenda lhe dá, e uma barra não enche o gráfico quando há poucos sprints
+    expect(document.querySelectorAll(".pj-bar.v-done")).toHaveLength(2);
+    expect(Math.max(...[...document.querySelectorAll(".pj-bar")].map((b) => Number(b.getAttribute("width"))))).toBeLessThanOrEqual(32);
+    for (const dot of document.querySelectorAll(".pj-legend .pj-key-dot")) expect(dot.parentElement!.className).toBe("pj-leg");
     expect(html).toContain("Sprint 0*");
     expect(html).toContain("Sprint 1: committed 11, done 6 (3 of the commitment); +3 added, −3 removed, 5 carried over");
     expect(html).not.toContain("started before dxtutor recorded sprint history");

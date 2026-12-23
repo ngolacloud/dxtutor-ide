@@ -16,7 +16,8 @@ import { makeGraphScreen } from "./application/graph-screen";
 import { tauriGitRefs, tauriLifecycle, openExternal } from "./infrastructure/tauri";
 import { lifecycleOf } from "./domain/lifecycle";
 import * as B from "./infrastructure/legacy-bridge";
-import { sync, setRemoteSource } from "./extras";
+import { gitExtras, sync, setRemoteSource } from "./extras";
+import { BRANCH_DRAG } from "../../app/drag";
 import { GRAPH_MESSAGES } from "./ui/graph.messages";
 import { GRAPH_SCREEN_MESSAGES } from "./ui/graph-screen-messages";
 import { renderGraphDetail, renderGraphScreen, type GraphCommitVm, type GraphVm } from "./ui/graph-view";
@@ -173,7 +174,24 @@ const select = (h: string | null): void => {
   if (!paintDetail()) services.tabs!.rerender("graph");
 };
 
+/* ADR-0018 G3: a branch label (on a row or in the sidebar) dragged onto another one. While dragging, the browser hides
+   what it carries: only its type says it is a branch */
+const dragOf = (ev: Event): DataTransfer | null => (ev as DragEvent).dataTransfer;
+const isBranchDrag = (ev: Event): boolean => Array.from(dragOf(ev)?.types ?? []).includes(BRANCH_DRAG);
+const clashOf = (b: string): string[] => { const p = graphScreen.state().predictions[b]; return p && !p.clean && !p.error ? p.files : []; };
+
 registerActions({
+  "graph:branch": {
+    dragstart: (c) => { const dt = dragOf(c.ev); if (dt) { dt.setData(BRANCH_DRAG, c.on); dt.effectAllowed = "link"; } },
+    dragover: (c) => { if (!isBranchDrag(c.ev)) return; c.ev.preventDefault(); dragOf(c.ev)!.dropEffect = "link"; c.el.classList.add("drop"); },
+    dragleave: (c) => c.el.classList.remove("drop"),
+    drop: (c) => {
+      c.el.classList.remove("drop");
+      if (!isBranchDrag(c.ev)) return;
+      c.ev.preventDefault();
+      void gitExtras.dropBranch(dragOf(c.ev)!.getData(BRANCH_DRAG), c.on, clashOf);
+    },
+  },
   "graph:gfFinish": { click: () => void services.scm!.gfFinish() },
   "graph:pickBranch": { click: () => pickBranch() },
   "graph:gfPrompt": { click: (c) => gfPrompt(c.on as Parameters<typeof gfPrompt>[0]) },

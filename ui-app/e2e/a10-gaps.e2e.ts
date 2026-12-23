@@ -5,6 +5,7 @@
    Proves: updates and upgrades only reach the terminal once approved; the onboarding map opens files
    and runs entry points; a change is reviewed grouped by theme with each file's diff and «reviewed»
    marks; and attaching to a container picks the container and the process and runs over DAP. */
+import { answer } from "./ask";
 import { test, expect, type Page } from "@playwright/test";
 
 function fakeBackend(): void {
@@ -81,13 +82,11 @@ test("dependencies and the onboarding map", async ({ page }) => {
   const cb = page.locator(".cb").first();
   await expect(cb.locator(".cb-row.bad")).toContainText("zip 2.1.0");
   expect((await calls(page, "deps_report")).at(-1)).toEqual({ root: "/proj", online: false });
-  let asked = "";
-  page.once("dialog", (d) => { asked = d.message(); void d.dismiss(); });
   await cb.locator('[data-action="cb-upgrade"][data-on="0|ratatui"]').click();
-  await expect.poll(() => asked).toContain("cargo add ratatui@0.30.2");
+  expect(await answer(page, "no")).toContain("cargo add ratatui@0.30.2");
   expect(await ran(page)).toEqual([]);
-  page.once("dialog", (d) => void d.accept());
   await cb.locator('[data-action="cb-update"][data-on="0|hyper"]').click();
+  await answer(page, "ok");
   await expect.poll(() => ran(page)).toEqual(["cargo update -p hyper"]);
   await page.screenshot({ path: test.info().outputPath("a10-deps.png") });
 

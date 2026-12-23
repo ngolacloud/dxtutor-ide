@@ -5,6 +5,7 @@
    ficheiros no browser e lê as cores do tema (para a exportação SVG/PNG). Não
    publica nada no `window`: quem abre o Studio importa `openArch` (features/arch/index). */
 
+import { askConfirm, askText } from "../../../app/ask";
 import { services } from "../../../app/services";
 import type { DesignStore, Files, Workspace } from "../application/ports";
 
@@ -14,8 +15,8 @@ const G = window as unknown as {
 
 export const workspace: Workspace = {
   root: () => G.DXR?.root ?? null,
-  confirm: (message) => window.confirm(message),
-  prompt: (message, initial) => window.prompt(message, initial),
+  confirm: askConfirm,
+  prompt: askText,
 };
 
 export const designStore: DesignStore = {

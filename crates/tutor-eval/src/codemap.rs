@@ -11,7 +11,9 @@
 //! callers are matched by identifier name across the crate. Name matching cannot
 //! tell two same-named items apart — that is exactly what `rust-analyzer` will fix.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
 use proc_macro2::TokenTree;
@@ -77,6 +79,8 @@ struct FnDef {
     def_col: u32,
     start_line: u32,
     end_line: u32,
+    /// In an `impl Trait for …`: whoever knows the trait calls it (`drop`, `fmt`), often without naming it.
+    of_trait: bool,
 }
 
 struct FileIndex {
@@ -169,6 +173,153 @@ pub fn symbol_relations(root: &Path, symbol: &str) -> Result<Relations> {
         callers,
         ambiguous,
     })
+}
+
+/// How often one function of a file is used across the project (G2 of ADR-0018: the count the editor
+/// shows at the end of the line that defines it). Matched by name, like [`symbol_relations`].
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FnUsage {
+    pub name: String,
+    pub kind: SymbolKind,
+    /// 1-based line of the name in the definition.
+    pub line: u32,
+    /// Occurrences of the name outside its definitions.
+    pub uses: u32,
+    /// Definitions that share the name. Above 1 the uses cannot be attributed to this one.
+    pub definitions: u32,
+}
+
+/// Per file: how many times each identifier appears and how many definitions carry it. The keys are hashes:
+/// a big project has hundreds of thousands of names and only the ones of the open file are ever asked for.
+#[derive(Default)]
+struct NameCounts {
+    idents: HashMap<u64, u32>,
+    defs: HashMap<u64, u32>,
+}
+
+fn name_key(name: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    name.hash(&mut h);
+    h.finish()
+}
+
+/// What a file looked like when it was counted: a changed file has another key.
+type Stamp = (std::time::SystemTime, u64);
+type CountsByFile = HashMap<PathBuf, (Stamp, Option<Arc<NameCounts>>)>;
+
+/// Counting parses the whole project; between two calls most files are the same, so each one keeps its
+/// counts until its date or size changes. `None`: the file does not parse.
+static COUNTS: Mutex<Option<CountsByFile>> = Mutex::new(None);
+/// Above this the cache starts over (several big projects opened in one session).
+const COUNTS_MAX: usize = 6_000;
+
+fn name_counts(code: &str) -> Option<NameCounts> {
+    let idx = index_file("", code)?;
+    let mut out = NameCounts::default();
+    for (name, _, _) in idx.idents {
+        *out.idents.entry(name_key(&name)).or_default() += 1;
+    }
+    for name in idx
+        .fns
+        .into_iter()
+        .map(|f| f.name)
+        .chain(idx.types.into_iter().map(|t| t.name))
+    {
+        *out.defs.entry(name_key(&name)).or_default() += 1;
+    }
+    // proc_macro2 keeps the text of every file this thread parsed until it is told; no span is left by now
+    proc_macro2::extra::invalidate_current_thread_spans();
+    Some(out)
+}
+
+fn cached_counts(path: &Path) -> Option<Arc<NameCounts>> {
+    let meta = std::fs::metadata(path).ok()?;
+    let stamp = (meta.modified().ok()?, meta.len());
+    {
+        let guard = COUNTS.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((s, c)) = guard.as_ref().and_then(|m| m.get(path)) {
+            if *s == stamp {
+                return c.clone();
+            }
+        }
+    }
+    let counts = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|c| name_counts(&c))
+        .map(Arc::new);
+    let mut guard = COUNTS.lock().unwrap_or_else(|e| e.into_inner());
+    let map = guard.get_or_insert_with(HashMap::new);
+    if map.len() >= COUNTS_MAX {
+        map.clear();
+    }
+    map.insert(path.to_path_buf(), (stamp, counts.clone()));
+    counts
+}
+
+/// A function nobody calls by name on purpose: `main` and the tests. Saying «no uses» there is noise.
+fn called_by_the_toolchain(f: &FnDef, lines: &[&str]) -> bool {
+    let attrs =
+        lines.get(f.start_line.saturating_sub(1) as usize..f.def_line.saturating_sub(1) as usize);
+    f.name == "main"
+        || attrs.is_some_and(|ls| {
+            ls.iter()
+                .map(|l| l.trim_start())
+                .any(|l| l.starts_with("#[test") || (l.starts_with("#[") && l.contains("::test")))
+        })
+}
+
+/// The uses of every function and method of the Rust file `file` (its text on screen is `code`, which may
+/// not be saved yet) across the `.rs` files under `root`. Empty when `code` does not parse.
+pub fn file_usages(root: &Path, file: &Path, code: &str) -> Vec<FnUsage> {
+    let Some(idx) = index_file("", code) else {
+        return Vec::new();
+    };
+    let lines: Vec<&str> = code.lines().collect();
+    let fns: Vec<FnDef> = idx
+        .fns
+        .into_iter()
+        .filter(|f| !called_by_the_toolchain(f, &lines))
+        .collect();
+    if fns.is_empty() {
+        return Vec::new();
+    }
+    proc_macro2::extra::invalidate_current_thread_spans();
+    let mut totals: HashMap<u64, (u32, u32)> =
+        fns.iter().map(|f| (name_key(&f.name), (0, 0))).collect();
+    let mut add = |c: &NameCounts| {
+        for (name, t) in totals.iter_mut() {
+            t.0 += c.idents.get(name).copied().unwrap_or(0);
+            t.1 += c.defs.get(name).copied().unwrap_or(0);
+        }
+    };
+    if let Some(c) = name_counts(code) {
+        add(&c);
+    }
+    for path in rust_files(root) {
+        if path != file {
+            if let Some(c) = cached_counts(&path) {
+                add(&c);
+            }
+        }
+    }
+    fns.iter()
+        .map(|f| {
+            let (seen, defs) = totals[&name_key(&f.name)];
+            FnUsage {
+                name: f.name.clone(),
+                kind: f.kind,
+                line: f.def_line,
+                uses: seen.saturating_sub(defs),
+                definitions: defs,
+            }
+        })
+        .zip(&fns)
+        // `drop` or `fmt` with no uses by name: saying so is noise, as with `main`
+        .filter(|(u, f)| u.uses > 0 || !f.of_trait)
+        .map(|(u, _)| u)
+        .collect()
 }
 
 /// Every top-level symbol definition across the project (Rust via `syn`: fns, methods,
@@ -420,7 +571,9 @@ fn collect_items(
             syn::Item::Impl(imp) => {
                 for ii in &imp.items {
                     if let syn::ImplItem::Fn(m) = ii {
-                        fns.push(fn_def(&m.sig.ident, SymbolKind::Method, m.span()));
+                        let mut f = fn_def(&m.sig.ident, SymbolKind::Method, m.span());
+                        f.of_trait = imp.trait_.is_some();
+                        fns.push(f);
                     }
                 }
             }
@@ -460,6 +613,7 @@ fn fn_def(ident: &syn::Ident, kind: SymbolKind, whole: proc_macro2::Span) -> FnD
         def_col: ds.column as u32 + 1,
         start_line: start.line as u32,
         end_line: end.line as u32,
+        of_trait: false,
     }
 }
 
@@ -474,15 +628,41 @@ fn type_ref(file: &str, ident: &syn::Ident, kind: SymbolKind) -> SymbolRef {
     }
 }
 
-/// Walk a token stream collecting every identifier occurrence with its position.
+/// Walk a token stream collecting every identifier occurrence with its position. A path written as text in an
+/// attribute (`#[serde(default = "eight")]`) names its last segment.
 fn collect_idents(ts: proc_macro2::TokenStream, out: &mut Vec<(String, u32, u32)>) {
+    collect_in(ts, false, out);
+}
+
+fn collect_in(ts: proc_macro2::TokenStream, attribute: bool, out: &mut Vec<(String, u32, u32)>) {
+    let mut hash = false; // the token before was `#` (or `#!`)
     for tt in ts {
+        let after_hash = hash;
+        hash = matches!(&tt, TokenTree::Punct(p) if p.as_char() == '#' || after_hash && p.as_char() == '!');
         match tt {
             TokenTree::Ident(id) => {
                 let s = id.span().start();
                 out.push((id.to_string(), s.line as u32, s.column as u32 + 1));
             }
-            TokenTree::Group(g) => collect_idents(g.stream(), out),
+            TokenTree::Group(g) => {
+                // `#[doc = "…"]` is prose: a one-word comment is not a use
+                let doc = || matches!(g.stream().into_iter().next(), Some(TokenTree::Ident(i)) if i == "doc");
+                let inside = attribute
+                    || after_hash && g.delimiter() == proc_macro2::Delimiter::Bracket && !doc();
+                collect_in(g.stream(), inside, out)
+            }
+            TokenTree::Literal(l) if attribute => {
+                let text = l.to_string();
+                let path = text.strip_prefix('"').and_then(|t| t.strip_suffix('"'));
+                if let Some(p) = path.and_then(|p| syn::parse_str::<syn::Path>(p).ok()) {
+                    let name = p.segments.last().map(|x| x.ident.to_string());
+                    if let Some(n) = name.filter(|n| text.trim_end_matches('"').ends_with(n)) {
+                        let at = l.span().start();
+                        let col = at.column + text.chars().count() - 1 - n.chars().count();
+                        out.push((n, at.line as u32, col as u32 + 1));
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -507,6 +687,14 @@ pub(crate) fn rust_files(root: &Path) -> Vec<std::path::PathBuf> {
     files_with_ext(root, "rs")
 }
 
+/// Another checkout of the same repository inside the project (dxtutor puts its own in `.worktrees/`): the same code
+/// again. A submodule, or a repository of its own, is not one.
+fn is_linked_worktree(dir: &Path) -> bool {
+    let git = dir.join(".git");
+    git.is_file()
+        && std::fs::read_to_string(git).is_ok_and(|t| t.replace('\\', "/").contains("/worktrees/"))
+}
+
 /// Every file with extension `ext` under `root`, skipping heavy/VCS dirs, capped.
 pub(crate) fn files_with_ext(root: &Path, ext: &str) -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
@@ -526,7 +714,9 @@ pub(crate) fn files_with_ext(root: &Path, ext: &str) -> Vec<std::path::PathBuf> 
             if path.is_dir() {
                 let name = entry.file_name();
                 let name = name.to_string_lossy();
-                if matches!(name.as_ref(), "target" | ".git" | "node_modules" | "vendor") {
+                if matches!(name.as_ref(), "target" | ".git" | "node_modules" | "vendor")
+                    || is_linked_worktree(&path)
+                {
                     continue;
                 }
                 stack.push(path);
@@ -672,6 +862,99 @@ mod tests {
             !j.iter().any(|s| s.name == "if"),
             "control keywords excluded: {j:?}"
         );
+    }
+
+    #[test]
+    fn counts_the_uses_of_each_function_of_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let a = root.join("a.rs");
+        let on_screen = "pub fn helper() {}\nfn alone() {}\nstruct A;\nimpl A {\n    fn new() -> A { helper(); A }\n}\n#[test]\nfn checks() { helper(); }\nfn main() {}\n";
+        fs::write(&a, "pub fn helper() {}\n").unwrap();
+        fs::write(root.join("b.rs"), "// helper in a comment\nstruct B;\nimpl B { fn new() -> B { crate::a::helper(); B } }\nfn f() { B::new(); }\n").unwrap();
+        fs::write(root.join("broken.rs"), "fn helper( {").unwrap();
+        let got = |code: &str| -> Vec<(String, u32, u32, u32)> {
+            file_usages(root, &a, code)
+                .into_iter()
+                .map(|u| (u.name, u.line, u.uses, u.definitions))
+                .collect()
+        };
+        // the text on screen counts, not the one on disk; `main` and the tests are left out
+        assert_eq!(
+            got(on_screen),
+            vec![
+                ("helper".into(), 1, 3, 1),
+                ("alone".into(), 2, 0, 1),
+                ("new".into(), 5, 1, 2), // two definitions: the UI says so
+            ]
+        );
+        // a file that changed is counted again
+        fs::write(root.join("b.rs"), "fn f() {}\n").unwrap();
+        assert_eq!(got(on_screen)[0], ("helper".into(), 1, 2, 1));
+        assert!(got("fn broken( {").is_empty());
+        // the same matcher as `symbol_relations`, which lists them
+        fs::write(&a, on_screen).unwrap();
+        let rel = symbol_relations(root, "helper").unwrap();
+        assert_eq!(rel.references.len() - rel.definitions.len(), 2);
+    }
+
+    #[test]
+    fn a_name_in_an_attribute_is_a_use_and_a_worktree_is_not_the_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let a = root.join("a.rs");
+        let code = "fn eight() -> u8 { 8 }\n#[serde(default = \"crate::eight\")]\nstruct S;\n/// alone\nfn alone() {}\nimpl Drop for S { fn drop(&mut self) {} }\nimpl S { fn unused(&self) {} }\n";
+        fs::write(&a, code).unwrap();
+        // the worktree has the same code: not one use, nor one definition, more; a submodule counts
+        for (d, git) in [
+            (".worktrees/x", "gitdir: /r/.git/worktrees/x\n"),
+            ("sub", "gitdir: ../.git/modules/sub\n"),
+        ] {
+            fs::create_dir_all(root.join(d)).unwrap();
+            fs::write(root.join(d).join(".git"), git).unwrap();
+        }
+        fs::write(root.join(".worktrees/x/a.rs"), code).unwrap();
+        fs::write(root.join("sub/b.rs"), "fn f() { eight(); }\n").unwrap();
+        let got: Vec<(String, u32, u32)> = file_usages(root, &a, code)
+            .into_iter()
+            .map(|u| (u.name, u.uses, u.definitions))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("eight".into(), 2, 1),
+                ("alone".into(), 0, 1),
+                ("unused".into(), 0, 1)
+            ]
+        );
+        // the list has the same uses, and points at the name
+        let rel = symbol_relations(root, "eight").unwrap();
+        assert!(
+            rel.references.iter().any(|r| (r.line, r.col) == (2, 27)),
+            "{:?}",
+            rel.references
+        );
+    }
+
+    /// How long this repository takes (`cargo test -p tutor-eval -- --ignored --nocapture usages_of_this_repo`).
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn usages_of_this_repo() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .unwrap();
+        let file = root.join("crates/tutor-eval/src/codemap.rs");
+        let code = fs::read_to_string(&file).unwrap();
+        for round in ["cold", "warm"] {
+            let t = std::time::Instant::now();
+            let n = file_usages(&root, &file, &code).len();
+            println!(
+                "{round}: {n} functions, {} files, {:?}",
+                rust_files(&root).len(),
+                t.elapsed()
+            );
+        }
     }
 
     #[test]

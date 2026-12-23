@@ -9,15 +9,11 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 | # | Fatia | ADR | O que é | Ainda por fazer se |
 |---|---|---|---|---|
 | 1 | U7p23 → U7p27 | [0011](ADR-0011-fecho-da-ui-limpa.md) | As outras globais, dono a dono (65 hoje) | `bash scripts/ui-metrics.sh` dá mais de 0 globais |
-| 2 | B6b, B6c | [0012](ADR-0012-backend-limpo.md) | Os `style="…"` das vistas SEM golden (291 no total hoje) | a métrica B6 do `ui-metrics.sh` |
-| 3 | C2e → C2h | 0011 | Os textos por chave, módulo a módulo (570 pares hoje) | a métrica U6 do `ui-metrics.sh` |
+| 3 | C2g3, C2h | 0011 | Os textos por chave que faltam: o Project, a arquitectura, a revisão de código, o resto; depois sai o motor (462 pares hoje) | a métrica U6 do `ui-metrics.sh` |
 | 4 | P4b | [0014](ADR-0014-project-backlog-colaboracao.md) | O quadro Tasks passa a vista sobre o Project e sai o `tasks.sqlite3` | `grep -n board_load src-tauri/src/lib.rs` responde |
-| 5 | B5a, B5c | 0012 | Partir o `lsp.rs` (3361 linhas) e o `codev_review.rs` (1848) | `wc -l` acima de 1500 |
 | 6 | B5b | 0012 | Partir o `board.rs` (2369), depois da P4b, que lhe tira código | idem |
-| 7 | P5 | 0014 | Exportar e importar o Project em `.dxtutor/board.json` | não há comando de exportação na `IPC-MATRIX.md` |
-| 8 | P6, P7 | 0014 | Comentários do Co-Dev nas linhas do diff de um PR; `ltAsk`/`agentStory` e os limites I8 | a linha do ADR |
-| 9 | O5 | [0015](ADR-0015-platform-sre.md) | Terragrunt no pipeline de IaC (com um `terragrunt` falso nos testes) | `git grep -il terragrunt crates` vazio |
-| 10 | G1 → G9 | [0018](ADR-0018-lacunas-da-ui.md) | As funcionalidades que o levantamento da UI deixou por fazer | a linha do ADR |
+| 8 | P7b | 0014 | `agentStory`, com a P4b (o quadro antigo é quem o chama) | a linha do ADR |
+| 10 | G9b | [0018](ADR-0018-lacunas-da-ui.md) | O bytecode da JVM no visualizador (precisa de um JDK na máquina) | a linha do ADR |
 
 ## 2. À espera de uma decisão do dono
 
@@ -27,14 +23,15 @@ Uma pergunta de cada vez, com a recomendação primeiro. Nada disto se começa s
 |---|---|---|
 | Os goldens podem mudar de `style="margin-left:auto"` para `class="u-mla"`? Cada diff mostra-se antes | B6d → B6j, e depois a B7 (`style-src 'self'`) | Sim: a aparência fica igual, prova-se pelos estilos calculados no Chromium |
 | Onde vivem os desenhos dos Studios (Q6)? | P1 (0014) | `.dxtutor/` no projecto, versionado com o código |
-| Pode instalar-se o `debugpy` e o `dlv` na máquina de desenvolvimento? | D1 → D3 ([0016](ADR-0016-depurador-python-go.md)), e depois a L5 do [0020](ADR-0020-codev-conduz-o-f5.md) | Sim, num venv e em `~/go/bin`, sem tocar no sistema |
 | Que lints do `clippy` contam na revisão do candidato, e a revisão compila-o? | S6.2b ([0013](ADR-0013-seguranca-residual.md)) | Uma lista fechada, a compilar só dentro da sandbox e sem rede |
 | Em que registo se publica a imagem do `dx-secret-check`? | O6 (0015) | O mesmo GHCR das imagens dos cursos |
 | O que é um «golden path» neste produto? | O7 (0015) | Um modelo do Novo projecto com o pipeline e o deploy já ligados |
 | Por que ordem se convertem os cursos que faltam em lições? | [0019](ADR-0019-cursos-em-licoes.md) | C#, Kotlin, C++, SQL, Swift; depois Django e Docker |
 | O agente da conta pode usar as acções do `ide` que mudam algo e o `backlog_propose`, pela aprovação da janela? | as fatias depois da A2d ([0010](ADR-0010-ia-pela-conta-da-pessoa.md), «Paridade com o agente v2») | Só leitura até a A6.5 mostrar que o agente usa o `ide`; depois o `backlog_propose` primeiro |
 | Os termos da Anthropic, da Google e da OpenAI permitem o motor «a tua conta» numa versão publicada? | A0 ([0010](ADR-0010-ia-pela-conta-da-pessoa.md)) | Ler as três páginas; até lá fica atrás do interruptor experimental |
+| Como votam várias pessoas no planning poker? | G5b (0018) | Pelo PairCode: cada um vota na sua máquina e os votos mostram-se juntos |
 | O rascunho da versão v0.8.0 publica-se ou é substituído? | a próxima versão | Substituir por uma versão nova a partir da main: o rascunho é de 2026-12-16 |
+| No planning poker, como votam várias pessoas? | G5b ([0018](ADR-0018-lacunas-da-ui.md)) | Pelo PairCode, com os votos escondidos até todos votarem; sozinho, a pessoa estima e o histórico das issues parecidas ajuda |
 | O TLS passa do `ring` para o `aws-lc`? | nada, por agora | Esperar: o `ring` só está marcado como a descontinuar |
 
 ## 3. Provas ao vivo que só o dono corre
@@ -44,7 +41,7 @@ As listas estão no fim de cada ADR. Precisam de conta, crédito ou hardware; o 
 - **0010:** A6 (as CLIs reais, com a conta da pessoa; a A6.7 é uma linha por agente do ecrã das Definições), que mede o que a A3 precisa — a A6.5 diz se o Claude Code edita
   pela ferramenta dele depois do contexto do IDE e se a revisão da shell o apanha; A5 (Co-Dev com um modelo pago).
 - **0014:** P8, o PairCode em duas máquinas.
-- **0015:** OIDC e credenciais dinâmicas do Vault, canary e blue-green num cluster de staging, revisão de um PR de infra
+- **0015:** a O5 com um `terragrunt` real; OIDC e credenciais dinâmicas do Vault, canary e blue-green num cluster de staging, revisão de um PR de infra
   real, infracost com chave.
 - **0013:** a corrida real do `pip-audit` e do `osv-scanner`.
 

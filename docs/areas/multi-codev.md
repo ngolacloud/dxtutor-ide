@@ -104,7 +104,7 @@ verificações ou dos critérios torna a revisão velha (`stale_*`); sem verific
   pasta do projecto tem em uso — sem tocar em nada (`git merge-tree --write-tree` + `commit-tree`, pais: base e
   cabeça), guardado em `refs/dxtutor/review/<KEY>`; conflito = os ficheiros e nada mais. Destacado numa worktree
   temporária em `app_local_data_dir/integration/<repo>/<KEY>` (removida no fim da revisão, é da app).
-- **«Pedir revisão»** (`codev_review_request`, caso de uso `src-tauri/src/codev_review.rs`): só o plano aprovado
+- **«Pedir revisão»** (`codev_review_request`, caso de uso `src-tauri/src/codev_review.rs`, com o revisor, a integração e os riscos aceites em `codev_review/`): só o plano aprovado
   (`codev_review_state` dá o texto exacto), auditado antes (`review.request`) e com o resultado. Corre cada verificação
   lá (todas; comando, exit, tempo, fim da saída mascarado; ambiente da shell de login, sem `GIT_*`), as regras do
   arquitecto da pasta sobre os ficheiros que o candidato muda e o secret scan do que ele traz (`Scope::Between`). Só

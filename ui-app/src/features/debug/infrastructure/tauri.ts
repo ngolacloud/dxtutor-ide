@@ -20,9 +20,9 @@ import type { TestBinary } from "../domain/console";
 import type { Position, Recording, WriteHit } from "../domain/replay";
 
 export const tauriDebug = (inv: Invoker = invoke, desktop: () => boolean = isDesktop): DebugPort => ({
-  available: async () => (desktop() ? inv<boolean>("debug_available") : false),
-  launch: (id, program, cwd, args) => inv<LaunchInfo | null>("debug_launch", args && args.length ? { id, program, cwd, args } : { id, program, cwd }).then((r) => r ?? undefined),
-  capabilities: () => inv<HostCaps>("debug_capabilities"),
+  available: async (root) => (desktop() ? inv<boolean>("debug_available", { root: root ?? null }) : false),
+  launch: (id, program, cwd, args, root) => inv<LaunchInfo | null>("debug_launch", { id, program, cwd, ...(args?.length ? { args } : {}), ...(root ? { root } : {}) }).then((r) => r ?? undefined),
+  capabilities: (root) => inv<HostCaps>("debug_capabilities", { root: root ?? null }),
   /* D1: what F5 can debug in the folder, and building it (by id: the command is the backend's) */
   targets: (root) => (desktop() ? inv<DebugTarget[]>("debug_targets", { root }) : Promise.resolve([])),
   build: (root, id) => inv<{ ok: boolean; out: string }>("debug_build", { root, id }),
