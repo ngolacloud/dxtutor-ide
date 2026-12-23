@@ -21,6 +21,7 @@ export const SETTINGS_PAGE_MESSAGES = {
     table: "What each mode decides on its own", action: "Action",
     roles: "Provider for each role", rolesSub: "Used for the colour and the usage estimate of each role. It does not choose the model that answers yet.",
     off: "{name} (off)", find: "Search shortcuts", findNone: "No shortcut matches.",
+    keys_go: "Go to", keys_view: "View", keys_codev: "Co-Dev", keys_run: "Run and debug", keys_general: "General",
   },
   ptAO: {
     nav: "Categorias das Definições",
@@ -40,5 +41,6 @@ export const SETTINGS_PAGE_MESSAGES = {
     table: "O que cada modo decide sozinho", action: "Acção",
     roles: "Fornecedor de cada papel", rolesSub: "Serve para a cor e a estimativa de uso de cada papel. Ainda não escolhe o modelo que responde.",
     off: "{name} (desligado)", find: "Procurar atalhos", findNone: "Nenhum atalho corresponde.",
+    keys_go: "Ir para", keys_view: "Ver", keys_codev: "Co-Dev", keys_run: "Correr e depurar", keys_general: "Geral",
   },
 } satisfies Messages<string>;

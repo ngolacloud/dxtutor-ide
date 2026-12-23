@@ -3,6 +3,7 @@
    desktop liga os campos de chave e insere o gateway, e a composição preenche os `set-host-*`. Cada linha diz o que é,
    o que faz e tem o controlo à direita. Só markup: os efeitos estão nas tabelas de acções. */
 
+import { groupShortcuts, type Shortcut } from "../domain/shortcut-groups";
 import { esc, svg } from "../../../core";
 import type { SETTINGS_PAGE_MESSAGES } from "./settings-page-messages";
 
@@ -23,7 +24,7 @@ export interface SettingsData {
   /** As linhas da tabela da autonomia: a acção e o que se faz em cada modo. */
   policy: string[][];
   roles: Array<{ id: string; label: string; desc: string; col: string; provider: string }>;
-  shortcuts: Array<{ label: string; key: string }>;
+  shortcuts: Shortcut[];
 }
 
 const row = (label: string, sub: string, control: string): string =>
@@ -86,9 +87,13 @@ function body(t: T, d: SettingsData, cat: SettingsCat): string {
     case "agents":
       return `<div class="cdv-acp-engine-host"></div><div class="cdv-agents-config-host"></div>`;
     case "shortcuts":
-      return `<input class="inp set-find" type="search" placeholder="${t("find")}" aria-label="${t("find")}" data-action="set-find"><div class="set-box set-keys">${d.shortcuts
-        .map((s) => `<div class="rowline"><span>${s.label}</span><span class="sp"></span><kbd>${esc(s.key)}</kbd></div>`)
-        .join("")}</div><p class="set-note" hidden>${t("findNone")}</p>`;
+      return `<input class="inp set-find" type="search" placeholder="${t("find")}" aria-label="${t("find")}" data-action="set-find">${groupShortcuts(d.shortcuts)
+        .map(
+          (g) => `<div class="set-kgrp"><h2>${t(`keys_${g.group}`)}</h2><div class="set-box set-keys">${g.rows
+            .map((s) => `<div class="rowline" data-q="${esc(`${s.full} ${s.key}`)}"><span class="notr">${esc(s.label)}</span><span class="sp"></span><kbd>${esc(s.key)}</kbd></div>`)
+            .join("")}</div></div>`,
+        )
+        .join("")}<p class="set-note" hidden>${t("findNone")}</p>`;
   }
 }
 
@@ -115,14 +120,18 @@ export function showSettingsCat(page: HTMLElement, cat: SettingsCat): void {
   });
 }
 
-/** Deixa à vista só os atalhos que têm `q` no nome ou na tecla. */
+/** Deixa à vista só os atalhos que têm `q` no nome ou na tecla (escrita «Ctrl+P» ou como se vê), e os grupos com algum. */
 export function filterShortcuts(section: HTMLElement, q: string): void {
   const needle = q.trim().toLowerCase();
   let n = 0;
-  section.querySelectorAll<HTMLElement>(".set-keys .rowline").forEach((r) => {
-    r.hidden = !(r.textContent ?? "").toLowerCase().includes(needle);
-    if (!r.hidden) n++;
+  section.querySelectorAll<HTMLElement>(".set-kgrp").forEach((g) => {
+    let here = 0;
+    g.querySelectorAll<HTMLElement>(".rowline").forEach((r) => {
+      r.hidden = !`${r.dataset.q ?? ""} ${r.textContent ?? ""}`.toLowerCase().includes(needle);
+      if (!r.hidden) here++;
+    });
+    g.hidden = here === 0;
+    n += here;
   });
-  section.querySelector<HTMLElement>(".set-keys")!.hidden = n === 0;
   section.querySelector<HTMLElement>(".set-note")!.hidden = n !== 0;
 }

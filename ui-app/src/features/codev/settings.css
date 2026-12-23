@@ -55,7 +55,7 @@
   .set-mode.on>i{border:4px solid var(--accent);background:#fff}
   .set-mode b{display:block;font-weight:500}.set-mode b+span{display:block;margin-top:2px;font-size:var(--fs-md);line-height:1.45;color:var(--fg-dim)}
   .set-find{width:100%;margin:0 0 10px}
-  .set-keys .rowline{padding:6px 14px}
+  .set-keys .rowline{padding:6px 14px}.set-kgrp h2{margin:20px 0 8px}.set-find+.set-kgrp h2{margin-top:14px}
   /* os agentes da conta: o título é a categoria */
   .cdv-acp-engine-host>h2:first-child{margin-top:14px}
   .set-l>span::first-letter{text-transform:uppercase}
