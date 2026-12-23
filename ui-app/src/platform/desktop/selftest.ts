@@ -3307,7 +3307,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // para a definição), Shift+F12 (lista de referências) e F2 + nome novo + Enter (rename em
     // todos os ficheiros, gravado no disco); pelo meio completion, assinatura, code actions,
     // formatação, Go to Symbol (Ctrl+Shift+O + o Outline), Go to Symbol in Workspace (Ctrl+T) e a hierarquia de tipos (Shift+Alt+T). Só corre para as linguagens com servidor instalado.
-    for (const lang of ["java", "kotlin"] as const) await step("lsp-" + lang, () => lspProbe(lang));
+    await step("lsp-java", () => lspProbe("java")); // by name: `selftest.sh --only` reads the names from this file
+    await step("lsp-kotlin", () => lspProbe("kotlin"));
     // LSP P2: os overrides no backend real — o vigia vê o .dxtutor/lsp.json mudar (sem reiniciar), um ficheiro
     // inválido aparece no aviso, um comando do projecto espera pela aprovação (recusa e aprovação auditadas), as
     // definições do projecto também, e o lsp.json do utilizador grava-se e aplica-se. O comando do projecto é um `sh` que sai logo (nada corre).
@@ -3988,7 +3989,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       for (const w of [700, 305, 240]) {
         eb.style.width = `${w}px`;
         for (let i = 0; i < 12; i++) {
-          await new Promise(r => requestAnimationFrame(r));
+          /* a covered window is hardly painted: without the timer these 36 frames took 8 minutes */
+          await new Promise(r => { requestAnimationFrame(r); setTimeout(r, 250); });
           if (eb.scrollWidth > eb.clientWidth || eb.scrollHeight > eb.clientHeight) bars++;
           if (i > 5) widths.add(`${w}:${termBox.offsetWidth}x${termBox.offsetHeight}`);
         }
@@ -4947,9 +4949,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const res = await inv("lsp_rename", { path: abs, line: callLine, character, newName }).catch(e => `ERR ${e}`);
       probeRename = { cur: editorStore.currentTabId, abs, line: callLine, character, lineText: ls[callLine], res: JSON.stringify(res).slice(0, 300) };
     }
-    return {
+    /* the error the file has on purpose, not just any: a Kotlin file outside a project, on a machine with no kotlinc,
+       Gradle or Maven, has no standard library, and the server says that instead */
+    const errors = diagnostics().filter(d => d.p === main && d.sev === "e");
+    const noStdlib = lang === "kotlin" && errors.some(d => /built-in declaration/.test(d.msg));
+    const out = {
       server: serverPath,
       diagnostic: diag ? `${diag.line}: ${diag.msg.slice(0, 90)}` : null, gutterErr, diagMs,
+      ...(lang === "kotlin" ? { stdlib: !noStdlib } : {}),
       hover: hoverText ? hoverText.replace(/\s+/g, " ").slice(0, 120) : null,
       definition: { jumped: !!jumped, file: defFile, caretLine, expectedLine: defLine },
       completion: { suggestions: suggestions ? suggestions.slice(0, 6) : null, accepted: insertedLine.trim(), completed },
@@ -4963,6 +4970,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       rename: { placeholder, to: newName, applied: !!renamed, occurrencesOnDisk: onDisk, ...(probeRename ? { probe: probeRename } : {}) },
       toasts,
     };
+    /* what the server answered and the editor did: a `null` in the report is a feature that does not work */
+    const bad = Object.entries({
+      diagnostic: diag.line === brokenLine + 1 || noStdlib, gutter: gutterErr, hover: !!hoverText?.includes(callWord),
+      definition: !!jumped && caretLine === defLine, completion: completed, signature: !!firstSig && (lang !== "java" || !!secondSig),
+      codeAction: lang !== "java" || !!actionApplied, formatting: !!formattedLine && formattedLine !== uglyLine,
+      symbols: symbolJump === out.symbols.expectedLine, workspaceSymbols: wsLanded?.file === wsKey && wsLanded?.line === wsLine,
+      typeHierarchy: lang === "java" ? !!typeSubs && !!typeOpened && !!typeSupers : !!typeNotice, references: !!refRows, rename: !!renamed && onDisk === 2,
+    }).filter(([, ok]) => !ok).map(([k]) => k);
+    if (bad.length) throw new Error(`${server}: ${bad.join(", ")} — ${JSON.stringify(out)}`);
+    return out;
     }
   }
 }
