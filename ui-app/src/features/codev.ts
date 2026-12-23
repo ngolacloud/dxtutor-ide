@@ -49,6 +49,7 @@ import { providersClient } from "../platform/tauri/providers";
 import { isDesktop } from "../platform/tauri/core";
 import { currentLocale, translator } from "../app/i18n";
 import "./i18n"; /* lê a língua guardada ANTES de o compositor montar aqui em baixo: os textos por chave dele nasceriam em inglês (ADR-0011, C2f) */
+import { trText } from "./i18n";
 import { CODEV_ENGINE_MESSAGES } from "./codev/application/messages";
 import { CODEV_CHAT_MESSAGES } from "./codev/ui/chat-messages";
 import { backlogLabel, plannedLabel, scopeLabel } from "./codev/ui/pane-view";
@@ -365,7 +366,7 @@ export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
     modes: Object.entries(MODES).map(([id, m]) => ({ id, label: m.l, desc: m.d, on: id === bridge.monolith.mode })),
     policy: POLICY.map((r) => r.map((k) => ts(k))),
     roles: Object.keys(ROUTE).map((r) => ({ id: r, label: ROLE[r], desc: roleDesc(r), col: PROV[bridge.provFor(r)].col, provider: ROUTE[r] })),
-    shortcuts: bridge.commands().filter((c) => c[1]).map((c) => ({ label: c[0], key: c[1] })),
+    shortcuts: bridge.commands().filter((c) => c[1]).map((c) => ({ id: c[0], label: trText(c[0], currentLocale() === "en") ?? c[0], key: c[1] })),
   });
   if (!bridge.isDesktop()) return;
   // ADR-0017 D3: a pasta dos projectos do Co-Dev; ADR-0010 A2: o interruptor «Agentes da tua conta (experimental)»

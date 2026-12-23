@@ -1,4 +1,5 @@
 // A página das Definições: uma categoria de cada vez, que sobrevive a um redesenho, e os textos na língua certa.
+import { groupShortcuts } from "../src/features/codev/domain/shortcut-groups";
 import { settingsPageHtml } from "../src/features/codev/ui/settings-view";
 import { beforeEach, describe, expect, it } from "vitest";
 import { bootApp } from "./harness";
@@ -64,6 +65,18 @@ describe("Definições", () => {
     expect(rows()).toBe(0);
     expect(host().querySelector<HTMLElement>('[data-cat="shortcuts"] .set-note')!.hidden).toBe(false);
   });
+  it("os atalhos vêm por tema, sem repetir o tema em cada nome, e a pesquisa esconde os temas vazios", () => {
+    C.openSettings("shortcuts");
+    const groups = (): string[] => [...host().querySelectorAll<HTMLElement>(".set-kgrp")].filter((g) => !g.hidden).map((g) => g.querySelector("h2")!.textContent!);
+    expect(groups()).toEqual(["Go to", "View", "Co-Dev", "General"]);
+    const names = [...host().querySelectorAll(".set-keys .rowline > span:first-child")].map((e) => e.textContent!);
+    expect(names).toContain("Toggle sidebar");
+    expect(names.filter((n) => /^(View|Ver|Debug|Run|Co-Dev): /.test(n))).toEqual([]);
+    const find = host().querySelector<HTMLInputElement>(".set-find")!;
+    find.value = "view: toggle sidebar"; // o nome completo da paleta
+    find.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(groups()).toEqual(["View"]);
+  });
   it("o endereço do servidor fica gravado ao mudar; vazio volta ao de origem, e só o mudado se grava", async () => {
     const { loadCfg } = await import("../src/app/store/config");
     const cfg = (): Record<string, { ep?: string }> => JSON.parse(localStorage.getItem("dx2.cfg")!).prov;
@@ -97,4 +110,13 @@ it("na app desktop, «Agentes» tem o interruptor e, num host só dele, a config
   const agents = h.querySelector('.set-cat[data-cat="agents"]')!;
   expect(agents.hasAttribute("hidden")).toBe(false);
   expect(agents.querySelector(".cdv-acp-engine-host + .cdv-agents-config-host")).not.toBeNull();
+});
+
+describe("os atalhos por tema (puro)", () => {
+  it("escolhe o tema pelo nome registado, tira o prefixo traduzido e junta os repetidos", () => {
+    const s = (id: string, key: string, label = id) => ({ id, label, key });
+    expect(groupShortcuts([
+      s("Debug: Stop", "Shift+F5"), s("Run: Stop", "Shift+F5"), s("Ver: Pesquisa", "Ctrl+Shift+F", "View: Search"), s("Go: Jump To…", "Ctrl+Shift+J"), s("PairCode: Host a session", "Ctrl+Alt+P"),
+    ]).map((g) => [g.group, g.rows.map((r) => r.label)])).toEqual([["go", ["Jump To…"]], ["view", ["Search"]], ["run", ["Stop"]], ["general", ["PairCode: Host a session"]]]);
+  });
 });
