@@ -1,9 +1,10 @@
 /* Sessões — a vista: o markup do `#pane-sessions` (projecto → checkout → conversa/agente) e o contador da barra de
    actividade. Os cliques vão pelo despachante partilhado (`sessions:*`, `data-on`). Sem window (regra A8). */
 
-import { esc, svg } from "../../../core";
+import { esc } from "../../../core";
 import type { Checkout, Group, Item } from "../domain/tree";
 import type { SessionsView } from "../application/sessions-service";
+import { svg } from "../../../core";
 
 export type T = (key: string, params?: Record<string, string | number>) => string;
 
