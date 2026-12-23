@@ -156,12 +156,12 @@ export function labelPairs(...ms: Messages<string>[]): LabelPairs {
     return undefined;
   };
 }
-/** O que a paleta mostra: cada comando na língua `en`/pt, sem repetidos. `tr` é o motor de tradução (`trText`). */
-export function paletteCommands(cmds: readonly AppCmd[], en: boolean, tr: (s: string) => string | null, pairs: LabelPairs = () => undefined): PaletteCmd[] {
+/** O que a paleta mostra: cada comando na língua `en`/pt, sem repetidos. */
+export function paletteCommands(cmds: readonly AppCmd[], en: boolean, pairs: LabelPairs = () => undefined): PaletteCmd[] {
   const out = new Map<string, PaletteCmd>();
   for (const [source, key, run] of cmds) {
     const known = !en && own(COMMAND_PT, source), pair = pairs(source);
-    const { group: g, title } = splitLabel(known ? source : pair ? pair[en ? 0 : 1] : tr(source) || source);
+    const { group: g, title } = splitLabel(known ? source : pair ? pair[en ? 0 : 1] : source);
     const groups = en ? GROUPS_EN : GROUPS;
     const c: PaletteCmd = { source, group: own(groups, g) ? groups[g] : g, title: known ? COMMAND_PT[source] : title, key, run, other: pair?.[en ? 1 : 0] };
     const id = `${c.group}: ${c.title}`.toLowerCase(), had = out.get(id);

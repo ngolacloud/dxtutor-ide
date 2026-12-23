@@ -181,9 +181,9 @@ dentro, dicas e limites. **É gerada, não se edita à mão.** Cada feature desc
 `visualizer.golden.test.ts` e `infra.golden.test.ts` comparam o markup renderizado contra snapshots (`__snapshots__/`). O harness (`ui-app/tests/harness.ts`) **strippa exactamente**
 `onclick`/`onchange`/`oninput`/`data-action`/`data-on` antes de comparar — logo
 todo o payload de uma acção viaja em `data-on` (um `data-*` à medida vazaria para o
-snapshot e partia-o). Desde a U6b do ADR-0004 o `golden()` também passa o markup pelo motor de
-tradução para inglês (`trNode`, `LOCALE='en'`, respeitando o `TR_SKIP`): os goldens mostram o que o
-utilizador vê em inglês, e um texto que passa a `t("chave")` deixa-os iguais. Um diff de golden = **o código mudou de comportamento visual**:
+snapshot e partia-o). Os testes correm com a interface em inglês e os textos vêm dos
+catálogos: os goldens mostram o que o utilizador vê em inglês (o motor que traduzia o markup saiu na C2h do
+ADR-0011). Um diff de golden = **o código mudou de comportamento visual**:
 corrige o código, não o snapshot. Só se regenera um golden com decisão deliberada e
 registada (mudança de UI aprovada), nunca para «fazer passar».
 

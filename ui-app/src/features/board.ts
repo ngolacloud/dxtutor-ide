@@ -39,7 +39,8 @@ import { projectInbox } from "../app/project-inbox";
 import { VIEW } from "../app/store/registry";
 import { services } from "../app/services";
 import type { Backlog, Issue } from "./board/domain/types";
-import { STAGES } from "./board/domain/issue";
+import { STAGE_KEYS } from "./board/domain/issue";
+import type { Stage } from "./board/domain/types";
 import { inView, points, autoSprint } from "./board/domain/kanban";
 import { makeBoardEngine } from "./board/application/board-engine";
 import { studioBacklogRequest, studioComponents } from "./board/domain/backlog-context";
@@ -60,9 +61,11 @@ import {
   agentAvailable,
 } from "./board/infrastructure/legacy-bridge";
 import { currentLocale, translator } from "../app/i18n";
-import { BOARD_DESKTOP_MESSAGES, type BoardDesktopKey } from "./board/application/desktop-messages";
+import { BOARD_DESKTOP_MESSAGES } from "./board/application/desktop-messages";
+import { BOARD_ENGINE_MESSAGES } from "./board/application/messages";
 
-const tbd = translator(BOARD_DESKTOP_MESSAGES);
+const BOARD_COPY = { en: { ...BOARD_DESKTOP_MESSAGES.en, ...BOARD_ENGINE_MESSAGES.en }, ptAO: { ...BOARD_DESKTOP_MESSAGES.ptAO, ...BOARD_ENGINE_MESSAGES.ptAO } };
+const tbd = translator(BOARD_COPY);
 import { BOARD_MESSAGES } from "./board/ui/messages";
 import { XC as XCImport } from "./terminal";
 import { editorStore } from "../app/store/editor";
@@ -72,7 +75,9 @@ const txt = translator(BOARD_MESSAGES);
 /* estado — a feature é dona. Era window-backed (publicado pela ponte, porque os onclick inline resolviam
    `window.BL` no escopo global); desde a U7p18 do ADR-0004 o `BL` é um objecto do módulo e quem o lê recebe a MESMA
    referência: por import quem avalia depois do quadro (o shell, o auto-teste e os testes), pelo `services.board`
-   quem avalia antes (as tarefas, a equipa e a ponte do Co-Dev). O `STAGES` vem do domínio puro. */
+   quem avalia antes (as tarefas, a equipa e a ponte do Co-Dev). O `STAGES` vem do domínio puro, com o
+   nome de cada coluna lido no acto, na língua da interface. */
+const STAGES: Stage[] = STAGE_KEYS.map((k) => Object.defineProperty([k, ""] as Stage, 1, { enumerable: true, get: () => tbd(`stage_${k}`) }));
 const BL: Backlog = { issues: [], seq: 11, mig: 3, adr: 4, view: -1 };
 
 /* ───── uma pasta abre (ADR-0014 P4b4) ─────
@@ -111,7 +116,7 @@ async function moveOldBoard(): Promise<void> {
    (application). O motor fica puro (sem window/DOM); o `window`/DOM ficam deste lado. O
    estado BL é a MESMA referência que `backlog()` do bridge devolve (window.BL). ───── */
 const engine = makeBoardEngine({
-  copy: (k, p) => tbd(k as BoardDesktopKey, p),
+  copy: (k, p) => tbd(k, p),
   store: { backlog: () => backlog(), design: () => design(), saveDesign: () => saveDesign(), project: () => boardRoot() },
   catalog: { tech: () => tech(), kind: () => kindTable(), cloud: () => cloudTable(), isApp: (n) => isApp(n), nodeSlug: (n) => nodeSlug(n), appDir: (n) => appDir(n), root: () => root() },
   generators: { validateDesign: () => validateDesign() },
@@ -179,10 +184,10 @@ async function genBacklog(): Promise<void> {
 function renderBoardView(_t: unknown, host: HTMLElement): void {
   const v = BL.view, list = inView(BL.issues, v), { total: pts, done } = points(list);
   const agentOn = agentAvailable();
-  const cardH = (i: typeof BL.issues[number]): string => { const a = agents()[i.agent], tr = i.res ? `<span class="${i.res.every((r) => r.ok) ? "okc" : "bad"}">${i.res.every((r) => r.ok) ? "✓" : "✖"} ${i.res.filter((r) => r.ok).length}/${i.res.length} testes</span>` : "";
+  const cardH = (i: typeof BL.issues[number]): string => { const a = agents()[i.agent], tr = i.res ? `<span class="${i.res.every((r) => r.ok) ? "okc" : "bad"}">${i.res.every((r) => r.ok) ? "✓" : "✖"} ${i.res.filter((r) => r.ok).length}/${i.res.length} ${txt("tests")}</span>` : "";
     return `<div class="kc" draggable="true" data-action="board:card" data-on="${esc(i.id)}"><div class="kc-h"><span class="kc-id">${i.id}</span><span class="tag ${i.type === "fix" ? "bad" : ""}">${i.type}</span><span class="kc-p">${i.pts}</span></div><div class="kc-t">${esc(i.title)}</div><div class="kc-m"><span class="av" style="background:${a.col}">${a.av}</span>${a.n}${i.model ? ` · ${provs()[i.model].name}` : ""}<span class="tag" style="margin-left:auto">S${i.sprint + 1}</span></div>${i.branch && i.stage !== "done" ? `<div class="kc-b">⎇ ${esc(i.branch)}</div>` : ""}${i.merged ? `<div class="kc-b">merge ${i.merged} em develop</div>` : ""}${tr || i.note ? `<div class="kc-n">${tr}${i.note ? `<span>${esc(i.note)}</span>` : ""}</div>` : ""}
-     ${agentOn && ["backlog", "todo", "dev"].includes(i.stage) ? `<button class="mini pri" data-action="agent-story" data-on="${esc(i.id)}" title="O agente investiga, propõe um plano para aprovares e implementa">⚡ Agente</button>` : ""}${i.stage === "backlog" || i.stage === "todo" ? `<button class="mini" data-action="delegate" data-on="${esc(i.id)}">▶ Delegar a ${a.n}</button>` : i.stage === "dev" && !run().active ? `<button class="mini" data-action="delegate" data-on="${esc(i.id)}">${txt("resume")}</button>` : i.stage === "func" ? `<div class="kc-a"><button class="mini pri" data-action="approve" data-on="${esc(i.id)}">${txt("validate")}</button><button class="mini" data-action="reject" data-on="${esc(i.id)}">${txt("reject")}</button></div>` : ""}</div>`; };
-  host.innerHTML = `<div class="kb"><div class="kb-bar"><b style="font-size:15px">${txt("board")}</b>${[-1, 0, 1].map((s) => `<button class="mini${v === s ? " pri" : ""}" data-action="view" data-on="${s}">${s < 0 ? "Tudo" : "Sprint " + (s + 1)}</button>`).join("")}<span class="kb-prog"><i style="width:${pts ? done / pts * 100 : 0}%"></i></span><span style="color:var(--fg-muted);font-size:11.5px">${done}/${pts} pts</span><span class="sp"></span><button class="mini" data-action="new-issue">+ Issue</button><button class="mini" data-action="open-studio">Studio</button><button class="mini pri" data-action="run-sprint" data-on="${v < 0 ? autoSprint(BL.issues) : v}">${txt("runSprint")}</button></div>
+     ${agentOn && ["backlog", "todo", "dev"].includes(i.stage) ? `<button class="mini pri" data-action="agent-story" data-on="${esc(i.id)}" title="${txt("agentTitle")}">${txt("agent")}</button>` : ""}${i.stage === "backlog" || i.stage === "todo" ? `<button class="mini" data-action="delegate" data-on="${esc(i.id)}">${txt("delegateTo", { name: a.n })}</button>` : i.stage === "dev" && !run().active ? `<button class="mini" data-action="delegate" data-on="${esc(i.id)}">${txt("resume")}</button>` : i.stage === "func" ? `<div class="kc-a"><button class="mini pri" data-action="approve" data-on="${esc(i.id)}">${txt("validate")}</button><button class="mini" data-action="reject" data-on="${esc(i.id)}">${txt("reject")}</button></div>` : ""}</div>`; };
+  host.innerHTML = `<div class="kb"><div class="kb-bar"><b style="font-size:15px">${txt("board")}</b>${[-1, 0, 1].map((s) => `<button class="mini${v === s ? " pri" : ""}" data-action="view" data-on="${s}">${s < 0 ? txt("all") : "Sprint " + (s + 1)}</button>`).join("")}<span class="kb-prog"><i style="width:${pts ? done / pts * 100 : 0}%"></i></span><span style="color:var(--fg-muted);font-size:11.5px">${done}/${pts} pts</span><span class="sp"></span><button class="mini" data-action="new-issue">+ Issue</button><button class="mini" data-action="open-studio">Studio</button><button class="mini pri" data-action="run-sprint" data-on="${v < 0 ? autoSprint(BL.issues) : v}">${txt("runSprint")}</button></div>
    ${BL.issues.length ? `<div class="kb-cols">${STAGES.map(([k, l]) => { const xs = list.filter((i) => i.stage === k); return `<div class="kcol" data-action="board:col" data-on="${esc(k)}"><div class="kcol-h">${l}<span class="cnt">${xs.length}</span></div>${k === "test" ? `<div class="kcol-d">${txt("testsRunByThemselves")}</div>` : k === "func" ? `<div class="kcol-d">${txt("onlyWhatPassedThe")}</div>` : ""}${xs.map(cardH).join("")}</div>`; }).join("")}</div>`
    : `<div class="empty" style="height:60%"><div><b style="color:var(--fg-dim);font-size:14px">${txt("emptyBacklog")}</b><br>${txt("designTheArchitectureIn")}<br><button class="mini pri" style="margin-top:10px" data-action="open-studio">${txt("openTheStudio")}</button> <button class="mini" data-action="gen-backlog">${txt("generateFromTheCurrent")}</button></div></div>`}</div>`;
 }
@@ -213,7 +218,7 @@ bindActions(ACTIONS);
 /* `dx test <ISSUE>` e `dx sprint <n>` no terminal (ADR-0004, U4j4a — eram do app.ts): chamam o dropIssue e o
    runSprint DESTE módulo (o runSprint com as guardas), que eram os publicados (U7p15). */
 const XCB=XCImport as Record<string, (a: string[], v?: string) => unknown>;
-const _dx=XCB.dx;XCB.dx=(a: string[])=>{if(a[0]==='test'&&a[1]){const it=BL.issues.find(i=>i.id.toLowerCase()===a[1].toLowerCase());if(!it){echo('<span class="er">issue desconhecida</span>');return;}dropIssue(it.id,'test');return;}if(a[0]==='sprint'){runSprintGuarded((+a[1]||1)-1);return;}return _dx(a);};
+const _dx=XCB.dx;XCB.dx=(a: string[])=>{if(a[0]==='test'&&a[1]){const it=BL.issues.find(i=>i.id.toLowerCase()===a[1].toLowerCase());if(!it){echo('<span class="er">'+tbd("unknownIssue")+'</span>');return;}dropIssue(it.id,'test');return;}if(a[0]==='sprint'){runSprintGuarded((+a[1]||1)-1);return;}return _dx(a);};
 /* redesenha o quadro aberto quando o workspace muda (ADR-0004, U4j4a — era um subscritor do app.ts) */
 bus.on('workspace:changed',({fromEditor:a})=>{if(!a){const t=services.tabs!.tabOf(editorStore.currentTabId);if(t&&t.kind==='board'){const top=$('#ebody')!.scrollTop;services.tabs!.show(editorStore.currentTabId);$('#ebody')!.scrollTop=top;}}});
 
@@ -236,7 +241,7 @@ function approveSyncStudio(id: string): void {
 /** (v5) Com o harness «review the diff», validar sem rever abre a revisão em vez disso. */
 function approveReviewed(id: string): void {
   const it = issueOf(id);
-  if (it && it.stage === "func" && harness().review && !it.reviewed) { toast("Review the diff before validating"); reviewIssue(id); return; }
+  if (it && it.stage === "func" && harness().review && !it.reviewed) { toast(tbd("reviewFirst")); reviewIssue(id); return; }
   approveSyncStudio(id);
 }
 /** (v6) Com o harness «explain», validar pede primeiro a explicação, que fica no commit. */
@@ -244,11 +249,11 @@ function approveExplained(id: string): void {
   const it = issueOf(id), H = harness();
   if (it && it.stage === "func" && H.explain && !it.explain && (!H.review || it.reviewed)) {
     dlg({
-      title: `Explain ${it.id} before validating`,
-      body: `<p>This project asks you to say, in your own words, what the change does and why it is safe to merge. It is saved with the issue and the merge commit.</p><p style="color:var(--fg-muted)">${esc(it.title)}</p>`,
-      input: "e.g. Adds the orders table with an index on created_at so the list query does not scan the table…",
-      ok: "Validate and merge",
-      validate: (v) => (v.split(/\s+/).filter(Boolean).length < 8 ? "Write at least one full sentence (8 words or more)." : ""),
+      title: tbd("explainTitle", { id: it.id }),
+      body: `<p>${tbd("explainBody")}</p><p style="color:var(--fg-muted)">${esc(it.title)}</p>`,
+      input: tbd("explainPh"),
+      ok: tbd("explainOk"),
+      validate: (v) => (v.split(/\s+/).filter(Boolean).length < 8 ? tbd("explainShort") : ""),
       onOk: (v) => { it.explain = v; approveExplained(id); },
     });
     return;
@@ -260,17 +265,17 @@ function approveExplained(id: string): void {
 
 /** (v5) Com «writing code is yours» no harness, o Co-Dev não delega nem corre sprints. */
 function delegateGuarded(id: string): ReturnType<typeof delegate> | undefined {
-  if (codeGuard("Delegate " + id + ".")) return;
+  if (codeGuard(tbd("delegateTo", { id, name: agents()[issueOf(id)?.agent ?? "lead"].n }))) return;
   return delegate(id);
 }
 /** (v6) Uma issue cujo dono és tu não se delega: abre-a. */
 function delegateOwned(id: string): ReturnType<typeof delegate> | undefined {
   const i = issueOf(id);
-  if (i && i.owner === "you") { toast(`${id} is yours — move it to Test when your code is ready`); openIssue(id); return; }
+  if (i && i.owner === "you") { toast(tbd("yours", { id })); openIssue(id); return; }
   return delegateGuarded(id);
 }
 function runSprintGuarded(s: number): ReturnType<typeof runSprint> | undefined {
-  if (codeGuard("Run Sprint " + (s + 1) + ".")) return;
+  if (codeGuard(tbd("runSprintN", { n: s + 1 }))) return;
   return runSprint(s);
 }
 /* (a porta desktop do runSprint — ADR-0004 U4h5, «com pasta real a corrida é uma demo» — saiu: o
@@ -308,7 +313,7 @@ function boardView(t: unknown, host: HTMLElement): void {
     (k as HTMLElement).ondblclick = () => openIssue(id);
     if (i.owner === "you") {
       const m = k.querySelector(".kc-m");
-      if (m) m.innerHTML = `<span class="av" style="background:#8a8f9c">Y</span>You<span class="tag" style="margin-left:auto">S${i.sprint + 1}</span>`;
+      if (m) m.innerHTML = `<span class="av" style="background:#8a8f9c">Y</span>${txt("you")}<span class="tag" style="margin-left:auto">S${i.sprint + 1}</span>`;
       k.querySelectorAll(".mini").forEach((b) => { if (/delegate/.test(b.getAttribute("onclick") || "")) b.remove(); });
     }
     if (i.cost) (k.querySelector(".kc-m") as HTMLElement).insertAdjacentHTML("beforeend", `<span class="tk-c" title="${nfmt(i.cost.tok)} tokens">${nfmt(i.cost.tok)}</span>`);

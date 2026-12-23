@@ -1,5 +1,5 @@
-/* Textos da feature `comments` (ADR-0004, U6: textos por chave). O editor (`.ed`) está fora do
-   motor de tradução (TR_SKIP), por isso cada texto vem já na língua da interface. */
+/* Textos da feature `comments` (ADR-0004, U6: textos por chave). Cada texto vem já na língua da
+   interface. */
 import type { Messages } from "../../../app/i18n";
 
 export const COMMENT_MESSAGES = {

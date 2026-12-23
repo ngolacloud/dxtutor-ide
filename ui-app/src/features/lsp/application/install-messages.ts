@@ -1,7 +1,6 @@
 /* Textos da feature `lsp` para o aviso de servidor em falta e a instalação a partir das receitas do
    registo (LSP P3). Dados puros: a aplicação recebe-os por uma porta `copy(chave)` e a UI por
-   `translator`. O editor (`.ed`) está fora do motor de tradução (TR_SKIP), por isso cada texto vem já na
-   língua da interface. */
+   `translator`. Cada texto vem já na língua da interface. */
 import type { Messages } from "../../../app/i18n";
 
 export const LSP_INSTALL_MESSAGES = {

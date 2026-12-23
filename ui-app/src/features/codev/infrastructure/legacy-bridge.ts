@@ -114,11 +114,6 @@ export const flushSave = async (): Promise<void> => {
   d?.flush?.();
   await d?.idle?.();
 };
-/** Translates the text inside `el` to the current language (the i18n layer skips the editor,
- *  so what Co-Dev draws over it is translated explicitly). */
-export const translate = (el: Element): void => {
-  services.i18n?.trNode(el);
-};
 /** Relê o disco para o editor (o agente v2 escreve ficheiros directamente). */
 export const reloadDisk = (): Promise<void> =>
   dxr()?.reloadDisk?.() ?? Promise.resolve();

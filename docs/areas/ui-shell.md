@@ -282,12 +282,12 @@ conversão não muda nada, comparam-se no Chromium os estilos calculados de cada
 ## Textos por chave (`ui-app/src/app/i18n.ts`, ADR-0004 U6b)
 
 Texto novo da interface nasce com chave: um catálogo tipado por feature (`en` + `ptAO`, dados puros — p.ex.
-`features/scm/ui/messages.ts`) e `const t = translator(CATÁLOGO)` no módulo que desenha. Nada de pares novos no
-motor (`features/i18n.ts`, `PAIRS`): a métrica U6 do `ui-metrics.sh` só desce. Mudar de língua recarrega a interface
-(U6c lote 3), por isso um par que só sirva texto migrado sai do motor (vai para `tests/fixtures/i18n-pruned-pairs.json`,
-que continua a provar o catálogo). Ao migrar texto existente, os
-valores do catálogo são os que o motor produzia (gera-os com `trText`); `tests/i18n.catalogs.test.ts` confirma-os
-e os goldens provam o inglês. Parâmetros entram tal e qual — escapa-os (`esc`) se forem para HTML.
+`features/scm/ui/messages.ts`) e `const t = translator(CATÁLOGO)` no módulo que desenha. Não há outro caminho:
+o motor que traduzia a página depois de desenhada saiu na C2h do ADR-0011, por isso um texto escrito à mão no código
+aparece sempre nessa língua. Mudar de língua recarrega a interface (U6c lote 3). O `tests/i18n.catalogs.test.ts`
+verifica a estrutura de todos os catálogos (as mesmas chaves e os mesmos parâmetros, nada vazio) e o passo `noEngine` do
+auto-teste prova na app que nada muda um texto já desenhado. O `features/i18n.ts` só guarda e muda a língua, e escreve as
+teclas do macOS. Parâmetros entram tal e qual — escapa-os (`esc`) se forem para HTML.
 Texto emitido por `domain/`/`application/` não importa o `translator` (lê o `window`): o motor recebe uma porta
 `copy(chave)` declarada no seu `ports.ts`, com o catálogo em `application/messages.ts`, e a composição injecta
 `translator(CATÁLOGO)` (é assim no quadro e na infra). Catálogos de texto NOVO (sem par no motor) ficam num
@@ -412,10 +412,6 @@ o compositor assim) importa o `features/i18n` primeiro: é ele que lê a língua
 catálogo no acto; um valor calculado ao avaliar o módulo ficava na língua em que a página abriu. O que vai para o modelo
 (`agentSys`) e para o `harness.toml` não passa pelo catálogo. Passo `featureTexts`, `tests/i18n.features.test.ts`.
 
-Um rótulo que ainda aparece noutro código (o `boot.ts`, o `index.html`, outra feature) mantém o par no motor de
-tradução: o catálogo resolve a barra, o motor continua a servir o outro sítio. Por isso a métrica dos pares desce
-menos do que o número de chaves.
-
 ## Janelas pequenas: nenhum painel por cima de outro (2026-12-22)
 
 Relatório do dono (app macOS a ~1650×1040 e menos): o Co-Dev passava por cima do editor, o Explain tapava a conversa,
@@ -455,7 +451,7 @@ título mostrava os menus duas vezes.
 
 ## As teclas no macOS (`app/keys.ts`, 2026-12-23)
 
-Os textos escrevem-se com «Ctrl+…», uma só vez. Num Mac, o motor de textos (`trNode`/`trAttrs`) passa-os por `keyLabels`: «Ctrl+Shift+P»
+Os textos escrevem-se com «Ctrl+…», uma só vez. Num Mac, o `markKeys` do `features/i18n.ts` passa-os por `keyLabels`: «Ctrl+Shift+P»
 aparece «⇧⌘P». Ficam com ⌃ as que o sistema guarda para si (⌘`, ⌘Tab, ⌘Espaço, ⇧⌘3 a 6) e o Ctrl+C e Ctrl+D do terminal.
 **GOTCHA:** com Option, o Mac entrega outro carácter (⌥⇧F chega como «Ï»): um atalho com Alt compara com `isLetter`, não com `e.key`; e um atalho
 novo aceita `metaKey` além de `ctrlKey`, senão a etiqueta mente.
@@ -471,7 +467,7 @@ só lá e só no macOS; a permissão é a `core:menu:default`, dentro do `core:d
   Ocultar, Ocultar outras, Mostrar tudo, Sair), depois os nossos pela ordem, o Window do sistema (Minimizar, Zoom, Ecrã
   inteiro, Fechar) antes do Help. O Edit leva no fim Cortar/Copiar/Colar/Seleccionar tudo DO SISTEMA: sem eles o ⌘C/⌘V
   não chegam aos campos do WKWebView; um item nosso do Edit com a tecla de um deles (o «Select all», Ctrl+A) sai, para
-  não aparecer duas vezes. Os textos passam pelo motor de tradução (`trText`), como a barra da janela.
+  não aparecer duas vezes. Os textos vêm dos mesmos catálogos que os da barra da janela (`menuItemLabel`).
 - **Reconstrói-se** sempre que a barra da janela se redesenha (o `buildMenubar` chama `scheduleNativeMenus`), com 80 ms
   de pausa (o arranque redesenha-a meia dúzia de vezes); o menu anterior é libertado.
 - **Os vistos e as listas seguem o estado.** A barra do macOS não pergunta à app ao abrir um menu, e o ⌘B só muda o
@@ -499,7 +495,7 @@ porque um `display:none` punha o conteúdo na faixa dela.
 
 **Separadores e páginas de ferramenta (2026-12-23):** cada `kind` com `VIEW` tem o seu ícone no `tabIc` (o de ficheiro é só
 dos ficheiros; `tests/tabs.test.ts` reprova uma vista nova sem ícone). O `drawTabs` põe o separador activo à vista duas
-vezes: logo e no frame seguinte, porque o motor de tradução alonga os títulos depois de desenhados e o × ficava fora da
+vezes: logo e no frame seguinte, porque a largura dos títulos ainda muda depois de desenhados (as teclas do macOS, o tipo de letra) e o × ficava fora da
 barra. Vault, Deploy, Dependências e Onboarding usam a página do Ops: a mesma margem, o título e a frase por baixo.
 
 O cabeçalho de um painel lateral (`.side-hd`) tem sempre 42 px, com ou sem botões: o título não salta ao trocar de painel.

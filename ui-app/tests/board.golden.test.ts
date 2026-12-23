@@ -46,9 +46,9 @@ function projectIssue(it: any): any {
 function seedRichBoard(): void {
   BMod.BL.issues = [
     { id: "DX-1", type: "feature", pts: 3, stage: "backlog", attempts: 0, res: null, note: "", model: null, branch: null, agent: "be", sprint: 0 },
-    { id: "DX-2", type: "fix", pts: 2, stage: "dev", attempts: 1, res: [{ n: "a::x", ok: false }], note: "reprovado em teste: a::x", model: "claude", branch: "fix/dx-2-corrige", agent: "fe", sprint: 0 },
+    { id: "DX-2", type: "fix", pts: 2, stage: "dev", attempts: 1, res: [{ n: "a::x", ok: false }], note: "failed in test: a::x", model: "claude", branch: "fix/dx-2-corrige", agent: "fe", sprint: 0 },
     { id: "DX-3", type: "feature", pts: 5, stage: "test", attempts: 0, res: null, note: "", model: "gemini", branch: "feature/dx-3-skeleton", agent: "be", sprint: 1 },
-    { id: "DX-4", type: "feature", pts: 2, stage: "func", attempts: 0, res: [{ n: "t::a", ok: true }, { n: "t::b", ok: true }], note: "passou à 1.ª tentativa", model: "codex", branch: "feature/dx-4-web", agent: "fe", sprint: 1 },
+    { id: "DX-4", type: "feature", pts: 2, stage: "func", attempts: 0, res: [{ n: "t::a", ok: true }, { n: "t::b", ok: true }], note: "passed on attempt 1", model: "codex", branch: "feature/dx-4-web", agent: "fe", sprint: 1 },
     { id: "DX-5", type: "feature", pts: 3, stage: "done", attempts: 0, res: [{ n: "t::ok", ok: true }], note: "", model: "claude", branch: "feature/dx-5", merged: "a1b2c3d", agent: "db", sprint: 0 },
   ];
 }
@@ -147,7 +147,7 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
     w.DXR = { root: "/proj", git: true, projectCmd: (k: string) => (k === "lint" ? { cmd: "npm run lint" } : null), exec };
     try {
       await BMod.dropIssue(it.id, "test");
-      expect([it.stage, it.note]).toEqual(["dev", "sem testes do projecto"]);
+      expect([it.stage, it.note]).toEqual(["dev", "no project tests"]);
       expect(exec).not.toHaveBeenCalled();
     } finally { delete w.DXR; }
   });

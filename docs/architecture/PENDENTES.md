@@ -6,9 +6,8 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 ## 1. Prontas a começar (por esta ordem)
 
-| # | Fatia | ADR | O que é | Ainda por fazer se |
-|---|---|---|---|---|
-| 3 | C2h | 0011 | Sai o motor de tradução (162 pares hoje), que também escreve as teclas do macOS (`keyLabels`). Antes, os textos que ainda dependem dele, com o quadro antigo à cabeça | a métrica U6 do `ui-metrics.sh` |
+Nenhuma: o que falta espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da
+secção 2 traz a fatia dela para aqui.
 
 ## 2. À espera de uma decisão do dono
 

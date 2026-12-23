@@ -51,6 +51,14 @@ function tokensLabel(n: number): string {
   return n < 1000 ? String(n) : n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1)}M`;
 }
 
+/** Why the change waits for the person: the backend's two fixed sentences (`codev_agent/hunk_gate.rs`), in the interface's
+ *  language, also after «who wrote it — »; any other reason (a rule's, the policy's) goes as it came. */
+function reviewReason(reason: string, copy: CodevCopy): string {
+  return reason
+    .replace(/(^| — )modo Assistido: aceitas cada alteração no editor$/, (_all, by: string) => by + copy("reviewAssist"))
+    .replace(/(^| — )modo Manual: aceitas cada alteração no editor$/, (_all, by: string) => by + copy("reviewManual"));
+}
+
 /** One line for the validation of Auto's provisional changes. */
 function validationNote(e: Extract<AgentEvent, { kind: "validation" }>, copy: CodevCopy): string {
   const note = validationStatus(e, copy);
@@ -143,14 +151,15 @@ export function makeAgentChat(deps: AgentChatDeps) {
       case "hunk_review": {
         const path = t.hunkPaths.get(e.call) ?? "";
         const ref = toolRef(t, e.call, "edit", path);
-        presenter.toolReason?.(ref, e.reason, false);
+        const reason = reviewReason(e.reason, copy);
+        presenter.toolReason?.(ref, reason, false);
         const sink = deps.hunks;
         if (sink && presenter.hunkReview) {
           const n = t.planOutside.get(e.call) ?? 0;
           const outside = n ? { n, planned: plannedLabel(plannedLines(planSteps, path)) } : undefined;
           const violations = e.violations?.length ? e.violations.map((v) => v.message) : undefined;
           const where = deps.where?.() ?? undefined;
-          const bar = presenter.hunkReview(ref, { path, count: e.hunks.length, reason: e.reason, outside, violations, ...(where ? { where } : {}) }, {
+          const bar = presenter.hunkReview(ref, { path, count: e.hunks.length, reason, outside, violations, ...(where ? { where } : {}) }, {
             acceptAll: () => sink.decideAll(e.call, true),
             rejectAll: () => sink.decideAll(e.call, false),
             open: () => sink.open(path),

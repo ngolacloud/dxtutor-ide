@@ -1,6 +1,5 @@
 /* Os textos do quadro, do backlog, das releases, dos relatórios e das definições do Project, que o motor de pares
-   traduzia (ADR-0011 C2b, a U6 do ADR-0004): os valores são os que o motor produzia, e os pares saíram dele para a
-   fixture `i18n-pruned-pairs.json`, que continua a provar este catálogo. */
+   traduzia (ADR-0011 C2b, a U6 do ADR-0004): os valores são os que o motor produzia. */
 import type { Messages } from "../../../app/i18n";
 
 export const PROJECT_VIEW_MESSAGES = {

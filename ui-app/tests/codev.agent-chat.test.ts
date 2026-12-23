@@ -1053,3 +1053,20 @@ test("C2g4f: o resumo de um resultado, o uso e o fim do turno saem na língua da
   const usage = { input_tokens: 2000, output_tokens: 300, cache_read_input_tokens: 10_000, cache_creation_input_tokens: 0 } as never;
   expect(formatUsage("claude-opus-5-5", usage, en)).toMatch(/^12k in \(10k cached\) · 300 out/);
 });
+
+test("a revisão de um bloco: os motivos fixos do backend na língua da interface, os outros como vieram (ADR-0011 C2h)", async () => {
+  const t = setup("allow", { copy: translator(CODEV_ENGINE_MESSAGES) });
+  const review = (call: string, reason: string) => t.emit({ kind: "hunk_review", call, hunks: [`${call}:1`], reason });
+  t.gateway.send.mockImplementation(async () => {
+    review("a", "modo Assistido: aceitas cada alteração no editor");
+    review("b", "escrito pelo bash — modo Manual: aceitas cada alteração no editor");
+    review("c", "regra do projecto: migrations/");
+    t.emit(done());
+  });
+  await t.chat.send("change this");
+  expect(t.calls.filter((c) => c.startsWith("reason "))).toEqual([
+    "reason false Assisted mode: you accept each change in the editor",
+    "reason false escrito pelo bash — Manual mode: you accept each change in the editor",
+    "reason false regra do projecto: migrations/",
+  ]);
+});

@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { vi } from "vitest";
-import { TR_SKIP } from "../src/features/i18n/skip";
 import { applySampleWorkspace } from "./fixtures/sample-workspace";
 import { applySampleHistory } from "./fixtures/sample-history";
 import { applySampleDesign } from "./fixtures/sample-design";
@@ -47,7 +46,6 @@ export const gitState = (): GitApi => GITS!;
 type StoreApi = typeof import("../src/app/store");
 let STORE: StoreApi | undefined;
 export const store = (): StoreApi => STORE!;
-let TR_NODE: ((n: Node) => void) | undefined;
 
 export async function bootApp(): Promise<typeof window> {
   vi.resetModules();
@@ -68,7 +66,6 @@ export async function bootApp(): Promise<typeof window> {
   applySampleDesign(STORE.designStore); // o desenho do Studio do projecto-exemplo é dado de teste (ADR-0006, R6a)
   const { services } = await import("../src/app/services");
   ({ tabs: TABS, workspace: WORKSPACE } = services);
-  TR_NODE = services.i18n!.trNode;
   return window;
 }
 
@@ -80,19 +77,12 @@ export async function bootApp(): Promise<typeof window> {
  * isso fica — nada mais é normalizado. */
 const STRIPPED_ATTRS = ["onclick", "onchange", "oninput", "data-action", "data-on"];
 
-/** O markup como o utilizador o vê em inglês (ADR-0004, U6b — decisão do dono): o clone passa pelo motor de
- *  tradução (`trNode`) com a língua `en`, como na app depois do `i18nBoot`, salvo se um antepassado estiver no
- *  `TR_SKIP` (o motor também não o traduziria). Assim, um texto que passa a `t("chave")` deixa os goldens iguais
- *  — e o golden prova que o inglês da chave é o que o motor produzia. */
+/** O markup como o utilizador o vê em inglês (a língua dos testes), sem os atributos acima. Passava pelo motor de tradução
+ *  até ele sair (ADR-0011 C2h): os textos já nascem na língua da interface e os snapshots ficaram iguais. */
 export function golden(el: Element): string {
   const clone = el.cloneNode(true) as Element;
   for (const node of [clone, ...Array.from(clone.querySelectorAll("*"))]) {
     for (const attr of STRIPPED_ATTRS) node.removeAttribute(attr);
-  }
-  if (STORE && TR_NODE && !el.parentElement?.closest(TR_SKIP)) {
-    const { layoutStore } = STORE, prev = layoutStore.locale;
-    layoutStore.locale = "en";
-    try { TR_NODE(clone); } finally { layoutStore.locale = prev; }
   }
   return clone.innerHTML;
 }

@@ -267,3 +267,51 @@ describe("Code review e Under the hood", () => {
     }
   });
 });
+
+// ADR-0011 C2h: o quadro antigo, que ainda dependia do motor de tradução, e os dois motivos fixos que o backend manda.
+describe("sem o motor de tradução", () => {
+  it("o quadro (as colunas, os botões, os testes de um cartão) e as recusas dele, nas duas línguas", async () => {
+    const B = await import("../src/features/board");
+    const { toastSpy } = await import("./harness");
+    const toasts = toastSpy();
+    const it1 = B.mkIssue({ title: "Orders", agent: "be", sprint: 0, stage: "todo", res: [{ n: "a", ok: true }] });
+    const board = (locale: string) => {
+      store().layoutStore.locale = locale;
+      const host = document.createElement("div");
+      B.renderBoardView(null, host);
+      void B.dropIssue(it1.id, "done");
+      return host.textContent! + " " + toasts.mock.calls.at(-1)![0];
+    };
+    const en = board("en"), pt = board("ptAO");
+    for (const [e, p] of [
+      ["To do", "A fazer"], ["In development", "Em desenvolvimento"], ["Automatic test", "Teste automático"], ["Functional validation", "Validação funcional"],
+      ["Done", "Concluído"], ["All", "Tudo"], ["Delegate to Backend", "Delegar a Backend"], ["1/1 tests", "1/1 testes"],
+      ["It only moves to Done after", "Só passa a Concluído depois"],
+    ]) {
+      expect(en).toContain(e); expect(en).not.toContain(p);
+      expect(pt).toContain(p); expect(pt).not.toContain(e);
+    }
+  });
+
+  it("as palavras soltas que só o motor traduzia: a stack de pé, o menu Pair e o Run da barra de estado", async () => {
+    const { stackCount } = await import("../src/features/stack");
+    const { translator } = await import("../src/app/i18n");
+    const { SHELL_MESSAGES } = await import("../src/features/shell.messages");
+    const { RUN_MESSAGES } = await import("../src/features/runner/ui/messages");
+    const words = (locale: string) => { store().layoutStore.locale = locale; return [stackCount(2), translator(SHELL_MESSAGES)("menu_Pair"), translator(RUN_MESSAGES)("stRun")]; };
+    expect(words("en")).toEqual(["▶ 2 services", "Pair", "Run"]);
+    expect(words("ptAO")).toEqual(["▶ 2 serviços", "Par", "Executar"]);
+  });
+
+  it("um texto já desenhado não muda, em nenhuma das línguas", async () => {
+    const { services } = await import("../src/app/services");
+    for (const locale of ["en", "ptAO"]) {
+      store().layoutStore.locale = locale;
+      const d = document.createElement("div");
+      d.innerHTML = '<b title="Actualizar">Tarefas</b><i title="Refresh">Tasks</i>';
+      const before = d.innerHTML;
+      services.i18n!.markKeys(d);
+      expect(d.innerHTML).toBe(before);
+    }
+  });
+});
