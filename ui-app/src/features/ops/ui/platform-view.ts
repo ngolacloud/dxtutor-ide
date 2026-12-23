@@ -11,17 +11,18 @@ export type T = (k: PlatformKey, p?: Record<string, string | number>) => string;
 const btn = (act: string, label: string, on = "", cls = "btn ghost", dis = false): string =>
   `<button class="${cls}" data-action="pf:${act}"${on ? ` data-on="${esc(on)}"` : ""}${dis ? " disabled" : ""}>${label}</button>`;
 const ST: Record<CheckStatus, PlatformKey> = { ok: "stOk", failed: "stFailed", pending: "stPending", not_installed: "stNotInstalled", not_connected: "stNotConnected", skipped: "stSkipped" };
-const when = (ms: number): string => new Date(ms).toLocaleString();
+const when = (ms: number): string => new Date(ms).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+const timeOf = (ms: number, day: boolean): string => new Date(ms).toLocaleString([], { ...(day ? { day: "2-digit", month: "2-digit" } : {}), hour: "2-digit", minute: "2-digit" });
 
 function home(t: T, st: PlatformState): string {
   const q = st.queue;
   if (!q) return `<div class="sec-empty">${t("loading")}</div>`;
-  const items = q.items.length ? q.items.map((i) => `<div class="pf-item k-${esc(i.kind)}"><div class="pf-bar"><b class="notr">${esc(i.title)}</b><span class="pf-sp"></span>${btn("act", t(`act_${i.action.replace(/-/g, "_")}` as PlatformKey), i.id, "btn")}${btn("verify", t("verify"), i.id, "btn ghost", st.busy !== null)}${btn("handover", t("handover"), i.id)}</div><div class="pf-dim notr">${esc(t("why", { w: i.why }))}</div></div>`).join("") : `<div class="sec-empty">${t("empty")}</div>`;
+  const items = q.items.length ? q.items.map((i) => `<div class="pf-item k-${esc(i.kind)}"><i class="pf-dot"></i><div class="pf-what"><b class="notr">${esc(i.title)}</b><span class="pf-dim notr" title="${esc(t("why", { w: i.why }))}">${esc(i.why)}</span></div><div class="pf-acts">${btn("act", t(`act_${i.action.replace(/-/g, "_")}` as PlatformKey), i.id, "btn ghost pf-main")}${btn("verify", t("verify"), i.id, "btn ghost", st.busy !== null)}${btn("handover", t("handover"), i.id)}</div></div>`).join("") : `<div class="sec-empty">${t("empty")}</div>`;
   const done = q.done.slice(0, 10).map((e) => `<div class="pf-row"><span class="pf-ok">✓</span><span class="notr">${esc(e.title)}</span><span class="pf-dim notr">${esc(e.proof ?? "")} · ${esc(e.actor)} · ${esc(when(e.at))}</span></div>`).join("");
   const team = q.team.slice(0, 10).map((e) => `<div class="pf-row"><span class="notr">${esc(e.title)}</span><span class="pf-dim notr">${esc(e.actor)} → <b>${esc(e.recipient ?? "")}</b>: ${esc(e.reason ?? "")}</span></div>`).join("");
   const measured = `<div class="pf-ms">${q.measured.map(([k, v]) => `<div><b class="notr">${esc(v)}</b><span>${t(`m_${k}` as PlatformKey)}</span></div>`).join("")}</div>`;
   const missing = q.missing.length ? `<div class="pf-ct">${t("missing")}</div>${q.missing.map((m) => `<div class="pf-dim notr">${esc(m)}</div>`).join("")}` : "";
-  return `<div class="pf-bar"><span class="pf-chip notr">${esc(t("you", { n: q.me.gh ? `${q.me.name} (@${q.me.gh})` : q.me.name }))}</span><span class="pf-chip">${esc(t("openItems", { n: q.items.length }))}</span>${btn("reload", t("reload"), "", "btn ghost", st.busy !== null)}</div>${items}`
+  return `<div class="pf-bar"><b>${esc(t("openItems", { n: q.items.length }))}</b><span class="pf-dim notr">${esc(t("you", { n: q.me.gh ? `${q.me.name} (@${q.me.gh})` : q.me.name }))}</span><span class="pf-sp"></span>${btn("reload", t("reload"), "", "btn ghost", st.busy !== null)}</div>${q.items.length ? `<div class="pf-list">${items}</div>` : items}`
     + (done ? `<div class="pf-ct">${t("done")}</div>${done}` : "") + (team ? `<div class="pf-ct">${t("team")}</div>${team}` : "") + `<div class="pf-ct">${t("measured")}</div>${measured}${missing}`;
 }
 
@@ -67,20 +68,22 @@ function incident(t: T, v: IncidentView, canAsk: boolean, busy: string | null): 
   const acts = i.status === "investigating" ? btn("status", t("mitigate"), "mitigated") + btn("status", t("resolve"), "resolved") : i.status === "mitigated" ? btn("status", t("resolve"), "resolved", "btn") + btn("status", t("reopen"), "investigating") : "";
   const judged = v.events.some((e) => e.kind === "feedback");
   const fb = i.status !== "investigating" && !judged ? `<div class="pf-bar"><span>${t("topCause")}</span>${btn("feedback", t("yes"), "1")}${btn("feedback", t("no"), "0")}</div>` : "";
-  const add = i.status !== "resolved" ? `<div class="pf-bar">${btn("metrics", busy === "metrics" ? t("loading") : t("metricsCheck"), "", "btn", busy !== null)}${btn("logs", busy === "logs" ? t("loading") : t("logsCheck"), "", "btn", busy !== null)}${btn("add", t("addEvidence"), "evidence")}${btn("add", t("addChecked"), "checked")}${btn("add", t("addNotChecked"), "not-checked")}${btn("add", t("addNote"), "note")}</div>` : `<div class="pf-bar">${btn("add", t("addNote"), "note")}</div>`;
-  const tl = v.events.map((e) => `<div class="pf-row ev-${esc(e.kind)}"><span class="pf-dim">${esc(when(e.at))}</span><span class="pf-chip">${t(`ev_${e.kind}` as PlatformKey)}</span><span class="notr">${esc(e.text)}</span>${e.reason ? `<span class="pf-dim notr">— ${esc(e.reason)}</span>` : ""}<span class="pf-dim notr">${esc(e.actor)}</span></div>`).join("");
-  return `<div class="pf-inc"><div class="pf-bar"><b class="notr">${esc(i.key)} · ${esc(i.title)}</b><span class="pf-chip sev">${esc(i.severity)}</span><span class="pf-chip s-${i.status}">${esc(i.status)}</span><span class="pf-dim notr">${esc(t("commander", { c: i.commander }))} · ${esc(t("opened", { t: when(i.openedAt) }))}</span></div>`
+  const add = i.status !== "resolved" ? `<div class="pf-bar">${btn("metrics", busy === "metrics" ? t("loading") : t("metricsCheck"), "", "btn ghost", busy !== null)}${btn("logs", busy === "logs" ? t("loading") : t("logsCheck"), "", "btn ghost", busy !== null)}${btn("add", t("addEvidence"), "evidence")}${btn("add", t("addChecked"), "checked")}${btn("add", t("addNotChecked"), "not-checked")}${btn("add", t("addNote"), "note")}</div>` : `<div class="pf-bar">${btn("add", t("addNote"), "note")}</div>`;
+  // só a hora, a não ser que o incidente atravesse mais de um dia
+  const days = new Set(v.events.map((e) => new Date(e.at).toDateString())).size > 1;
+  const tl = v.events.map((e) => `<div class="pf-ev ev-${esc(e.kind)}" title="${esc(`${when(e.at)} · ${e.actor}`)}"><span class="pf-dim">${esc(timeOf(e.at, days))}</span><span class="pf-dim">${t(`ev_${e.kind}` as PlatformKey)}</span><span class="notr">${esc(e.text)}${e.reason ? ` <span class="pf-dim">— ${esc(e.reason)}</span>` : ""}</span><span class="pf-dim notr">${esc(e.actor)}</span></div>`).join("");
+  return `<div class="pf-inc"><div class="pf-inc-h"><div class="pf-what"><b class="notr">${esc(i.key)} · ${esc(i.title)}</b><span class="pf-dim notr">${esc(i.severity)} · ${esc(i.status)} · ${esc(t("commander", { c: i.commander }))} · ${esc(t("opened", { t: when(i.openedAt) }))}</span></div><div class="pf-acts">${acts}</div></div>`
     + `<div class="pf-conf c-${v.confidence.level}">${esc(t("confidence", { l: v.confidence.level }))} — <span class="notr">${esc(v.confidence.reasons.join("; "))}</span></div>`
-    + `<div class="pf-bar">${acts}${canAsk ? btn("ask-cause", t("askCauseBtn"), "", "btn ghost pf-ai") + btn("postmortem", t("postmortemBtn"), "", "btn ghost pf-ai") : ""}<span class="pf-sp"></span><span class="pf-dim">${esc(t("precision", { r: v.precision[0], n: v.precision[1] }))}</span></div>`
-    + fb + add + tl + `</div>`;
+    + `<div class="pf-bar">${canAsk ? btn("ask-cause", t("askCauseBtn"), "", "btn ghost pf-ai") + btn("postmortem", t("postmortemBtn"), "", "btn ghost pf-ai") : ""}<span class="pf-sp"></span><span class="pf-dim">${esc(t("precision", { r: v.precision[0], n: v.precision[1] }))}</span></div>`
+    + fb + `<div class="pf-tl${days ? " days" : ""}">${tl}</div>` + add + `</div>`;
 }
 
 function incidents(t: T, st: PlatformState, canAsk: boolean): string {
   const head = `<div class="pf-bar">${btn("new-incident", t("newIncident"), "", "btn")}${btn("reload-incidents", t("reload"))}</div>`;
   const l = st.incidents;
   if (!l) return head + `<div class="sec-empty">${t("loading")}</div>`;
-  const list = l.length ? l.map((i) => `<div class="pf-row pf-li${st.incident?.incident.id === i.id ? " on" : ""}" data-action="pf:incident" data-on="${i.id}"><b class="notr">${esc(i.key)}</b><span class="notr">${esc(i.title)}</span><span class="pf-chip sev">${esc(i.severity)}</span><span class="pf-chip s-${i.status}">${esc(i.status)}</span></div>`).join("") : `<div class="sec-empty">${t("noIncidents")}</div>`;
-  return head + list + (st.incident ? incident(t, st.incident, canAsk, st.busy) : "");
+  const list = l.length ? l.map((i) => `<div class="pf-row pf-li${st.incident?.incident.id === i.id ? " on" : ""}" data-action="pf:incident" data-on="${i.id}"><i class="pf-dot s-${i.status}"></i><b class="notr">${esc(i.key)}</b><span class="notr">${esc(i.title)}</span><span class="pf-sp"></span><span class="pf-dim notr">${esc(i.severity)} · ${esc(i.status)}</span></div>`).join("") : `<div class="sec-empty">${t("noIncidents")}</div>`;
+  return head + (l.length ? `<div class="pf-list">${list}</div>` : list) + (st.incident ? incident(t, st.incident, canAsk, st.busy) : "");
 }
 
 const TABS: Array<[PlatformState["tab"], PlatformKey]> = [["home", "tabHome"], ["review", "tabReview"], ["incidents", "tabIncidents"]];
