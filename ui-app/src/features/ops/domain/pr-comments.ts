@@ -36,30 +36,48 @@ export interface PrAdvice {
 export const MAX_DIFF = 60_000;
 export const MAX_COMMENTS = 40;
 
-const name = (s: string): string => s.replace(/\t.*$/, "").replace(/^"(.*)"$/, "$1").replace(/^[ab]\//, "");
+/** A path as git writes it in a header: one with accents or quotes comes quoted, each byte as `\\303`. */
+function unquote(s: string): string {
+  const q = /^"(.*)"$/.exec(s)?.[1];
+  if (q === undefined) return s;
+  const ESC: Record<string, number> = { n: 10, t: 9, r: 13, a: 7, b: 8, f: 12, v: 11 }, enc = new TextEncoder(), bytes: number[] = [];
+  for (const m of q.matchAll(/\\([0-7]{3})|\\(.)|([^\\]+)/gu)) bytes.push(...(m[1] ? [parseInt(m[1], 8)] : m[2] && ESC[m[2]] ? [ESC[m[2]]] : enc.encode(m[2] ?? m[3])));
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+const strip = (s: string): string => s.replace(/^[ab]\//, "");
+const name = (s: string): string => strip(unquote(s.replace(/\t.*$/, "")));
 
 /** One row per line of the text, in order. The counts of each `@@` say where a hunk ends, so a removed line that
- *  starts with `-- ` is not read as a file header. */
+ *  starts with `-- ` is not read as a file header. A hunk with fewer lines than it says (a masked secret took some
+ *  away, or the diff was cut) has no numbers at all: they could be wrong, and a comment would go to another line. */
 export function parseDiff(diff: string): DiffRow[] {
-  let path = "", o = 0, n = 0, left = 0, right = 0;
-  return diff.split("\n").map((text): DiffRow => {
-    const row = (kind: DiffRow["kind"], old: number | null, neu: number | null): DiffRow => ({ text, kind, path, old, new: neu });
+  let path = "", o = 0, n = 0, left = 0, right = 0, from = 0;
+  const rows: DiffRow[] = [];
+  const row = (text: string, kind: DiffRow["kind"], old: number | null, neu: number | null): void => { rows.push({ text, kind, path, old, new: neu }); };
+  const short = (): void => {
+    if (left > 0 || right > 0) for (let i = from; i < rows.length; i++) Object.assign(rows[i], { kind: null, old: null, new: null });
+    left = right = 0;
+  };
+  for (const text of diff.split("\n")) {
     if (left > 0 || right > 0) {
-      if (text[0] === "+") { right--; return row("add", null, n++); }
-      if (text[0] === "-") { left--; return row("del", o++, null); }
-      if (text[0] === "\\") return row(null, null, null);
-      if (text === "" || text[0] === " ") { left--; right--; return row("ctx", o++, n++); }
-      left = right = 0; // not a line of a hunk (a masked secret took lines away): read it as a header
+      if (text[0] === "+") { right--; row(text, "add", null, n++); continue; }
+      if (text[0] === "-") { left--; row(text, "del", o++, null); continue; }
+      if (text[0] === "\\") { row(text, null, null, null); continue; }
+      if (text === "" || text[0] === " ") { left--; right--; row(text, "ctx", o++, n++); continue; }
+      short();
     }
     const h = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
     if (h) {
       o = Number(h[1]); left = h[2] === undefined ? 1 : Number(h[2]);
       n = Number(h[3]); right = h[4] === undefined ? 1 : Number(h[4]);
+      from = rows.length + 1;
     } else if (text.startsWith("diff --git ")) path = "";
     else if (text.startsWith("--- ") && text !== "--- /dev/null") path = name(text.slice(4));
     else if (text.startsWith("+++ ") && text !== "+++ /dev/null") path = name(text.slice(4));
-    return row(null, null, null);
-  });
+    row(text, null, null, null);
+  }
+  short();
+  return rows;
 }
 
 /** The diff with each line's number, so the answer can name it: `+12|code`, `-8|code`, ` 12|code`. */
@@ -105,7 +123,7 @@ function readJson(answer: string): Record<string, unknown> | null {
 export function readAdvice(answer: string, rows: readonly DiffRow[], cut: boolean): PrAdvice {
   const j = readJson(answer);
   if (!j) return { summary: answer.trim(), comments: [], cut };
-  const at = new Map<string, number>();
+  const at = new Map<string, number>(), files = new Set(rows.map((r) => r.path));
   rows.forEach((r, i) => {
     if (r.new !== null) at.set(`new|${r.path}|${r.new}`, i);
     if (r.kind === "del") at.set(`old|${r.path}|${r.old}`, i);
@@ -115,7 +133,9 @@ export function readAdvice(answer: string, rows: readonly DiffRow[], cut: boolea
     const c = obj(raw);
     const text = typeof c?.text === "string" ? c.text.trim() : "";
     if (!c || !text || comments.length >= MAX_COMMENTS) continue;
-    const path = typeof c.file === "string" ? name(c.file.trim()) : "", line = Number(c.line) || 0, side = c.side === "old" ? "old" : "new";
+    const said = typeof c.file === "string" ? unquote(c.file.trim()) : "", line = Number(c.line) || 0, side = c.side === "old" ? "old" : "new";
+    // the path as said first: a project may have a folder called `a`
+    const path = files.has(said) ? said : strip(said);
     comments.push({ id: comments.length + 1, path, line, side, text, row: at.get(`${side}|${path}|${line}`) ?? null, keep: false });
   }
   return { summary: typeof j.summary === "string" ? j.summary.trim() : "", comments, cut };

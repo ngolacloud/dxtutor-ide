@@ -150,6 +150,8 @@ export function makePlatform(deps: {
     });
     if (!d.approved) return;
     const out = await busy("submit", () => port.submit(r, rv.number, decision, body, failing ? d.reason : null, comments));
+    // what went is not included again in the next review of this PR
+    if (out !== null && body) st.advice?.comments.forEach((c) => { c.keep = false; });
     if (out !== null) { human.toast(say("posted", { n: rv.number })); await loadQueue(); }
   }
   /** Co-Dev's comments land on the lines of the diff shown here; without a model to answer, the question goes to the chat. */
