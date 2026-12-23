@@ -4,6 +4,7 @@
    barra de título, grupos tracejados com pílula, os 21 cartões e as setas, sem erros de
    página; depois «⇅ Arrange» (auto-layout). As capturas ficam em test-results. Os dados vivem SÓ neste
    teste — a app nunca traz desenhos de demonstração. */
+import { answer } from "./ask";
 import { readFileSync } from "node:fs";
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { reference } from "../tests/fixtures/arch-reference";
@@ -46,8 +47,8 @@ test("desenha o desenho de referência «Docker vs Kubernetes» guardado", async
   await snapshot(page, svg, test.info().outputPath("docker-vs-kubernetes.png"));
 
   // ⇅ Arrange: o auto-layout arruma tudo de cima para baixo (confirma-se o diálogo)
-  page.once("dialog", (dlg) => void dlg.accept());
   await page.locator('[data-action="arch-arrange"]').click();
+  await answer(page, "ok");
   await expect(svg.locator("[data-n]")).toHaveCount(21);
   await snapshot(page, svg, test.info().outputPath("docker-vs-kubernetes-arranged.png"));
 

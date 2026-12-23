@@ -30,6 +30,7 @@
    completion por palavras dos ficheiros abertos quando o servidor não sugere nada (aqui), o realce pelas
    gramáticas do dxtutor (o editor), o «Format Document» seguro e os comentários de bloco (as extensões). */
 
+import { hoverValue } from "../../app/hover-value";
 import { isDesktop } from "../../platform/tauri/core";
 import { bus } from "../../app/bus";
 import { desktopPorts } from "../../app/desktop";
@@ -126,6 +127,7 @@ if (isDesktop()) {
   addPaletteCommand(serversCopy("cmdServers"), "", () => void runningServers.show());
   bindEditorHooks({
     hoverAt: client.hoverAt,
+    valueAt: (offset, text) => hoverValue.at(offset, text),
     definitionAt: client.definitionAt,
     referencesAt: client.referencesAt,
     prepareRenameAt: client.prepareRenameAt,

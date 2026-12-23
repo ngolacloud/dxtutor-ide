@@ -91,7 +91,7 @@ function studio(o: { desktop?: boolean; root?: string | null; prompts?: (string 
   const st = makeArchStudio({
     gateway, files,
     store: { load: () => o.initial ?? null, save: () => {} },
-    workspace: { root: () => (o.root === undefined ? "/p" : o.root), confirm: (m) => { confirms.push(m); return o.confirm ?? true; }, prompt: (_m, init) => (prompts.length ? prompts.shift()! : init) },
+    workspace: { root: () => (o.root === undefined ? "/p" : o.root), confirm: async (m) => { confirms.push(m); return o.confirm ?? true; }, prompt: async (_m, init) => (prompts.length ? prompts.shift()! : init) },
     renderer: makeRenderer(() => ({})),
     repaint: () => {},
   });
@@ -229,10 +229,10 @@ describe("vista: ⇄ Import / Export", () => {
     const live = makeArchStudio({
       gateway: { available: () => true, validate: async () => [], preview: async () => [], scaffold: async () => [], ...ioGateway, importMermaid: async (s) => { pasted = s; return { design: importedRuntime(), warnings: ["guessed"] }; } },
       store: { load: () => reference(), save: () => {} }, files, renderer: makeRenderer(() => ({})),
-      workspace: { root: () => null, confirm: () => true, prompt: () => null }, repaint: (s) => v?.repaint(s),
+      workspace: { root: () => null, confirm: async () => true, prompt: async () => null }, repaint: (s) => v?.repaint(s),
     });
     v = makeArchView({ studio: live, root: () => null, savesToProject: () => false });
-    bindActions(archActions(live, () => null));
+    bindActions(archActions(live, async () => null));
     v.mount(host);
     (host.querySelector('[data-action="arch-io"]') as HTMLElement).click();
     expect(host.querySelector("[data-arch-insp]")!.textContent).toMatch(/Downloaded by the browser/);

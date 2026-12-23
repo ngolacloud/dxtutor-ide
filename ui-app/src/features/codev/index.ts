@@ -572,7 +572,7 @@ export const worktrees = makeWorktrees({
   guard: (f) => (services.protect ? services.protect.guard(f) : f()),
   openReadOnly: (abs, before, after, label) => bridge.openDiff(abs, before, after, label),
   review: (session, ref, rel, file) => openWtReview(session, ref, rel, file),
-  ask: async (q, initial) => bridge.prompt(q, initial),
+  ask: (q, initial) => bridge.prompt(q, initial),
   notify: (m) => bridge.toast(m),
   /* ADR-0014 P2b: the Rust linked the worktree's commit to its issue; the Project on screen reads it again */
   committed: () => services.project?.refresh(),

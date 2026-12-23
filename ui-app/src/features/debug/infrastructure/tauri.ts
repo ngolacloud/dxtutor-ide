@@ -41,6 +41,7 @@ export const tauriDebug = (inv: Invoker = invoke, desktop: () => boolean = isDes
   runTo: (id, file, line) => inv<Stop>("debug_run_to", { id, file, line }),
   restartFrame: (id, frame) => inv<Stop>("debug_restart_frame", { id, frame }),
   dataBreakpoints: (id, add, remove) => inv<DataBp[]>("debug_data_breakpoints", { id, add, remove }),
+  setVariable: (id, reference, name, value) => inv<string>("debug_set_variable", { id, reference, name, value }),
   readMemory: (id, memoryReference, offset, count) => inv<{ address: string; bytes: number[]; unreadable: number }>("debug_read_memory", { id, memoryReference, offset, count }),
   exceptionFilters: (id, filters) => inv<string[]>("debug_exception_filters", { id, filters }),
   testTargets: (root) => inv<TestBinary[]>("debug_test_targets", { root }),

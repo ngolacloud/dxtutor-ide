@@ -13,7 +13,7 @@ export interface WorldPort {
   /** the Testing pane (to run the tests after an update) */
   showTests(): void;
 }
-export interface HumanPort { confirm(m: string): boolean; toast(m: string): void }
+export interface HumanPort { confirm(m: string): Promise<boolean>; toast(m: string): void }
 export interface CodevPort {
   available(): boolean;
   ask(r: { intent: "explain" | "change"; text: string; context: Array<{ kind: "file" | "problem"; label: string; text: string; path?: string }>; send?: boolean }): void;
