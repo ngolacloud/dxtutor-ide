@@ -179,7 +179,7 @@ test("the Tasks pane lists the Project's issues and opens them there", async ({ 
   await add.fill("Tokenize numbers");
   await add.press("Enter");
   await expect(page.locator(".pj-card")).toHaveCount(1);
-  await page.locator('#activity .act[data-pane="tasks"]').click();
+  // the Project opens as a tab and the side bar stays on Tasks (a second click on its icon would fold it)
   const row = page.locator('#pane-tasks .tk-row[data-on="PRJ-1"]');
   await expect(row).toContainText("Tokenize numbers");
   await row.click();
