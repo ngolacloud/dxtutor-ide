@@ -694,14 +694,19 @@ fn a_build_that_hangs_is_stopped_with_its_children() {
     let f = fixture(&good());
     let env = find(&f.store, "python-basics").unwrap().unwrap();
     let alive = f.bin.join("alive");
-    std::fs::write(
+    tutor_testkit::write_exec(
         &f.rt.program,
-        format!(
-            "#!/bin/sh\necho pulling\n(sleep 6; touch '{}') &\nsleep 60\n",
+        &format!(
+            "#!/bin/sh\n[ \"$1\" = warm ] && exit 0\necho pulling\n(sleep 6; touch '{}') &\nsleep 60\n",
             alive.display()
         ),
-    )
-    .unwrap();
+    );
+    // macOS can take seconds to start a program it has not seen; that is not part of the 2 s below
+    assert!(std::process::Command::new(&f.rt.program)
+        .arg("warm")
+        .status()
+        .unwrap()
+        .success());
     let started = Instant::now();
     let b = build(&f.rt, &env, &plan(&f.rt, &env), Duration::from_secs(2)).unwrap();
     assert!(started.elapsed() < Duration::from_secs(30));
@@ -719,7 +724,7 @@ fn a_build_that_hangs_is_stopped_with_its_children() {
 fn a_helper_that_keeps_the_output_open_does_not_hold_the_build() {
     let f = fixture(&good());
     let env = find(&f.store, "python-basics").unwrap().unwrap();
-    std::fs::write(&f.rt.program, "#!/bin/sh\necho done\nsleep 40 &\nexit 0\n").unwrap();
+    tutor_testkit::write_exec(&f.rt.program, "#!/bin/sh\necho done\nsleep 40 &\nexit 0\n");
     let started = Instant::now();
     let b = build(&f.rt, &env, &plan(&f.rt, &env), BUILD_TIMEOUT).unwrap();
     assert!(b.ok && b.output.contains("done"), "{}", b.output);
