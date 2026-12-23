@@ -8,7 +8,7 @@
    delegado em `actions.ts`); arrastar e redimensionar ligam-se aqui, ao SVG. Sem window. */
 
 import {
-  EDGE_STYLES, EDGE_STYLE_LEGEND, EVENT_KINDS, GROUP_KINDS, GROUP_LABEL, KIND_COLOR, KIND_LABEL, PROTOCOLS, PROTOCOL_LABEL, SYSTEM_KINDS,
+  EDGE_STYLES, EVENT_KINDS, GROUP_KINDS, KIND_COLOR, PROTOCOLS, PROTOCOL_LABEL, SYSTEM_KINDS,
   descendants, depth, findGroup, findNode, hasEventKinds, isEventKind, isPanelBody, relationTakesEvent, viewOfGroup, viewOfNode,
 } from "../domain/design";
 import { tabHostLive } from "../../../app/tab-host";
@@ -20,6 +20,7 @@ import type { RulesEditor } from "../application/rules";
 import { RULES_FILE, joinList } from "../domain/rules";
 import type { Repaint } from "../application/ports";
 import { ICONS } from "./icons";
+import { t } from "./messages";
 
 /** O ícone Tabler de cada Kind. */
 export const KIND_ICON: Record<ArchKind, string> = {
@@ -126,6 +127,8 @@ function edgeSvg(d: Design, c: ArchConnection, i: number, route: Route, labelAt:
   return out + `</g>`;
 }
 
+const LEGEND = { control: "legendControl", data: "legendData", optional: "legendOptional", depends: "legendDepends" } as const;
+
 /** A legenda das setas: só aparece quando há setas de dependência (que, sem ela, se
  *  confundiam com fluxos), e lista os estilos em uso com o aspecto real de cada um.
  *  Fica por baixo do desenho; os limites crescem para a conter. */
@@ -136,8 +139,8 @@ function legend(d: Design, b: Rect, marker: (color: string) => string): { svg: s
     const c = styled.find((x) => (x.style ?? "control") === st);
     if (!c) return [];
     // o controlo tem a cor do painel de onde sai: a amostra fica neutra e di-lo
-    if (st === "control") return [{ text: `${EDGE_STYLE_LEGEND.control} (cor do painel)`, look: { ...edgeLook(d, c), color: MUTED } }];
-    return [{ text: EDGE_STYLE_LEGEND[st], look: edgeLook(d, c) }];
+    if (st === "control") return [{ text: t("legendControl"), look: { ...edgeLook(d, c), color: MUTED } }];
+    return [{ text: t(LEGEND[st]), look: edgeLook(d, c) }];
   });
   const y = b.y + b.h, x0 = b.x + 24;
   let x = x0, out = "";
@@ -191,17 +194,17 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
   const q = <T extends Element>(sel: string): T | null => (host ? host.querySelector<T>(sel) : null);
 
   const catBtn = (k: ArchKind): string =>
-    `<button class="st-tech" data-action="arch-add" data-on="${k}" title="Add a ${KIND_LABEL[k]} (inside the selected group, if any)">` +
-    `<svg class="u-noflex" width="16" height="16" viewBox="0 0 16 16">${icon(KIND_ICON[k], 0, 0, 16, isEventKind(k) ? KIND_COLOR[k] : "var(--fg-dim)", 1.6)}</svg>${KIND_LABEL[k]}<i>＋</i></button>`;
+    `<button class="st-tech" data-action="arch-add" data-on="${k}" title="${t("addKind", { kind: t(`k_${k}`) })}">` +
+    `<svg class="u-noflex" width="16" height="16" viewBox="0 0 16 16">${icon(KIND_ICON[k], 0, 0, 16, isEventKind(k) ? KIND_COLOR[k] : "var(--fg-dim)", 1.6)}</svg>${t(`k_${k}`)}<i>＋</i></button>`;
 
   function renderShell(): void {
     if (!host) return;
     host.innerHTML = `<div class="studio arch-studio">
   <div class="st-bar" data-arch-bar></div>
   <div class="st-main">
-    <div class="st-cat"><div class="st-ct">System</div>${SYSTEM_KINDS.map(catBtn).join("")}
-      <div class="st-ct u-mt10">Events</div>${EVENT_KINDS.map(catBtn).join("")}</div>
-    <div class="st-canvas"><svg data-arch-svg></svg></div>
+    <div class="st-cat"><div class="st-ct">${t("system")}</div>${SYSTEM_KINDS.map(catBtn).join("")}
+      <div class="st-ct u-mt10">${t("events")}</div>${EVENT_KINDS.map(catBtn).join("")}</div>
+    <div class="st-canvas"><svg class="notr" data-arch-svg></svg></div>
     <div class="st-insp" data-arch-insp></div>
   </div>
 </div>`;
@@ -216,25 +219,25 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
     const canvas = q<HTMLElement>(".st-canvas");
     if (canvas) canvas.style.outline = s.proposal ? "2px dashed var(--accent)" : "";
     if (s.proposal) {
-      bar.innerHTML = `<b class="u-fs14">Architecture</b>
-    <span class="u-accent">Co-Dev proposes: <b>${esc(s.proposal.title)}</b>${s.showCurrent ? " · showing your current design" : ""}</span>
+      bar.innerHTML = `<b class="u-fs14">${t("title")}</b>
+    <span class="u-accent">${t("proposes", { title: esc(s.proposal.title) })}${s.showCurrent ? t("showingCurrent") : ""}</span>
     <span class="sp"></span>
-    <button class="mini" data-action="arch-peek">${s.showCurrent ? "Show the proposal" : "Show current design"}</button>
-    <button class="mini" data-action="arch-discard">Discard</button>
-    <button class="mini pri" data-action="arch-accept">Accept</button>`;
+    <button class="mini" data-action="arch-peek">${t(s.showCurrent ? "showProposal" : "showCurrent")}</button>
+    <button class="mini" data-action="arch-discard">${t("discard")}</button>
+    <button class="mini pri" data-action="arch-accept">${t("accept")}</button>`;
       return;
     }
     const scaffold = !d.components.length || hasEventKinds(d);
-    bar.innerHTML = `<b class="u-fs14">Architecture</b>
-    <button class="mini${s.linking !== null ? " pri" : ""}" data-action="arch-link">⤳ Connect</button>
-    <button class="mini" data-action="arch-add-group" title="A dashed boundary (inside the selected group, if any)">＋ Group</button>
-    <button class="mini" data-action="arch-add-view" title="Side-by-side comparison (at most two panels)">＋ Panel</button>
-    <button class="mini" data-action="arch-arrange" title="Lay everything out in layers, top to bottom">⇅ Arrange</button>
-    <button class="mini${s.io ? " pri" : ""}" data-action="arch-io" title="Export SVG, PNG or Mermaid; import Mermaid">⇄ Import / Export</button>
-    ${rules ? `<button class="mini${rules.state().open ? " pri" : ""}" data-action="arch-rules" title="The architect's rules (.dxtutor/architecture.toml) and the ADRs">§ Rules</button>` : ""}
+    bar.innerHTML = `<b class="u-fs14">${t("title")}</b>
+    <button class="mini${s.linking !== null ? " pri" : ""}" data-action="arch-link">⤳ ${t("connect")}</button>
+    <button class="mini" data-action="arch-add-group" title="${t("groupTip")}">＋ ${t("group")}</button>
+    <button class="mini" data-action="arch-add-view" title="${t("panelTip")}">＋ ${t("panel")}</button>
+    <button class="mini" data-action="arch-arrange" title="${t("arrangeTip")}">⇅ ${t("arrange")}</button>
+    <button class="mini${s.io ? " pri" : ""}" data-action="arch-io" title="${t("ioTip")}">⇄ ${t("io")}</button>
+    ${rules ? `<button class="mini${rules.state().open ? " pri" : ""}" data-action="arch-rules" title="${t("rulesTip")}">§ ${t("rules")}</button>` : ""}
     <span class="sp"></span>
-    ${scaffold ? `<button class="mini" data-action="arch-preview">Preview scaffold</button>
-    <button class="mini pri" data-action="arch-scaffold">Generate scaffold</button>` : ""}`;
+    ${scaffold ? `<button class="mini" data-action="arch-preview">${t("preview")}</button>
+    <button class="mini pri" data-action="arch-scaffold">${t("scaffold")}</button>` : ""}`;
   }
 
   function paintCanvas(fast = false): void {
@@ -263,10 +266,10 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
 
   function validationBlock(): string {
     const s = studio.state();
-    if (s.validating) return `<div class="st-f"><span>…</span><div>Validating…</div></div>`;
+    if (s.validating) return `<div class="st-f"><span>…</span><div>${t("validating")}</div></div>`;
     if (s.valError) return `<div class="st-f w"><span>⚠</span><div>${esc(s.valError)}</div></div>`;
-    if (!s.design.components.length && !s.design.groups.length) return `<div class="st-f"><span>·</span><div>The design is empty. Add a component from the list on the left.</div></div>`;
-    if (!s.findings.length) return `<div class="st-f ok"><span>✓</span><div>The architecture is consistent.</div></div>`;
+    if (!s.design.components.length && !s.design.groups.length) return `<div class="st-f"><span>·</span><div>${t("emptyDesign")}</div></div>`;
+    if (!s.findings.length) return `<div class="st-f ok"><span>✓</span><div>${t("consistent")}</div></div>`;
     return s.findings.map((f) =>
       `<div class="st-f ${f.severity === "error" ? "e" : "w"}"><span>${f.severity === "error" ? "✖" : "⚠"}</span>` +
       `<div>${esc(f.message)} <code>${esc(f.rule)}</code></div></div>`).join("");
@@ -278,14 +281,14 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
     if (s.written) {
       const list = s.written.length
         ? s.written.map((p) => `<div class="st-f ok"><span>✓</span><div><code>${esc(p)}</code></div></div>`).join("")
-        : `<div class="st-f"><span>·</span><div>Nothing written: every file already existed.</div></div>`;
-      return `<h3 class="u-mt14">Scaffold · ${s.written.length} written</h3>${list}`;
+        : `<div class="st-f"><span>·</span><div>${t("nothingWritten")}</div></div>`;
+      return `<h3 class="u-mt14">${t("writtenHead", { n: s.written.length })}</h3>${list}`;
     }
     if (s.preview) {
       const list = s.preview.length
         ? s.preview.map(([p]) => `<div class="st-f"><span>·</span><div><code>${esc(p)}</code></div></div>`).join("")
-        : `<div class="st-f w"><span>⚠</span><div>Nothing to generate: the design has errors or no live components.</div></div>`;
-      return `<h3 class="u-mt14">Preview · ${s.preview.length} files</h3><p>Nothing has been written yet.</p>${list}`;
+        : `<div class="st-f w"><span>⚠</span><div>${t("nothingToGenerate")}</div></div>`;
+      return `<h3 class="u-mt14">${t("previewHead", { n: s.preview.length })}</h3><p>${t("notWrittenYet")}</p>${list}`;
     }
     return "";
   }
@@ -300,56 +303,56 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
 
   function nodeInspector(d: Design, n: DesignNode): string {
     const name = (id: string): string => findNode(d, id)?.name.split("\n")[0] ?? id;
-    const kinds = `<optgroup label="System">${SYSTEM_KINDS.map((k) => opt(k, KIND_LABEL[k], n.kind === k)).join("")}</optgroup>` +
-      `<optgroup label="Events">${EVENT_KINDS.map((k) => opt(k, KIND_LABEL[k], n.kind === k)).join("")}</optgroup>`;
-    const groups = opt("", "— none —", !n.group) + d.groups.map((g) => opt(g.id, groupPath(d, g.id), n.group === g.id)).join("");
+    const kinds = `<optgroup label="${t("system")}">${SYSTEM_KINDS.map((k) => opt(k, t(`k_${k}`), n.kind === k)).join("")}</optgroup>` +
+      `<optgroup label="${t("events")}">${EVENT_KINDS.map((k) => opt(k, t(`k_${k}`), n.kind === k)).join("")}</optgroup>`;
+    const groups = opt("", t("none"), !n.group) + d.groups.map((g) => opt(g.id, groupPath(d, g.id), n.group === g.id)).join("");
     const conns = d.connections.map((c, i) => (c.from === n.id || c.to === n.id)
-      ? `<div class="st-e"><a class="u-pointer" data-action="arch-sel-edge" data-on="${i}">${esc(name(c.from))} → ${esc(name(c.to))}${c.relation ? ` (${esc(c.relation)})` : c.label ? ` (${esc(c.label)})` : ""}</a><button data-action="arch-del-conn" data-on="${i}" title="Remove">×</button></div>`
-      : "").join("") || "<p>No connections.</p>";
-    return `<h3>Component</h3>` +
-      field("Name", area("arch-name", n.id, n.name, 2)) +
-      field("Kind", `<select data-action="arch-kind" data-on="${esc(n.id)}">${kinds}</select>`) +
-      (n.kind === "store" ? check("arch-outbox", n.id, n.outbox, "Outbox table") : "") +
-      field("Group", `<select data-action="arch-node-group" data-on="${esc(n.id)}">${groups}</select>`) +
-      field("Code", area("arch-code", n.id, n.code ?? "", 2, true, "e.g. delonix run nginx")) +
-      field("Source", input("arch-source", n.id, n.source ?? "", "file or crate where it is confirmed")) +
-      field("Connections", conns) +
-      `<button class="mini u-mt10" data-action="arch-del" data-on="${esc(n.id)}">Delete component</button>`;
+      ? `<div class="st-e"><a class="u-pointer" data-action="arch-sel-edge" data-on="${i}">${esc(name(c.from))} → ${esc(name(c.to))}${c.relation ? ` (${esc(c.relation)})` : c.label ? ` (${esc(c.label)})` : ""}</a><button data-action="arch-del-conn" data-on="${i}" title="${t("remove")}">×</button></div>`
+      : "").join("") || `<p>${t("noConnections")}</p>`;
+    return `<h3>${t("component")}</h3>` +
+      field(t("name"), area("arch-name", n.id, n.name, 2)) +
+      field(t("kind"), `<select data-action="arch-kind" data-on="${esc(n.id)}">${kinds}</select>`) +
+      (n.kind === "store" ? check("arch-outbox", n.id, n.outbox, t("outbox")) : "") +
+      field(t("group"), `<select data-action="arch-node-group" data-on="${esc(n.id)}">${groups}</select>`) +
+      field(t("code"), area("arch-code", n.id, n.code ?? "", 2, true, t("codePh"))) +
+      field(t("source"), input("arch-source", n.id, n.source ?? "", t("sourceNodePh"))) +
+      field(t("connections"), conns) +
+      `<button class="mini u-mt10" data-action="arch-del" data-on="${esc(n.id)}">${t("deleteComponent")}</button>`;
   }
 
   function groupInspector(d: Design, g: DesignGroup): string {
     const inside = descendants(d, g.id);
-    const parents = opt("", "— none (top level) —", !g.parent) +
+    const parents = opt("", t("noneTop"), !g.parent) +
       d.groups.filter((x) => x.id !== g.id && !inside.has(x.id)).map((x) => opt(x.id, groupPath(d, x.id), g.parent === x.id)).join("");
     const panel = d.views.find((v) => v.roots.includes(g.id));
-    const panels = opt("", "— none —", !panel) + d.views.map((v) => opt(v.id, v.title, panel?.id === v.id)).join("");
+    const panels = opt("", t("none"), !panel) + d.views.map((v) => opt(v.id, v.title, panel?.id === v.id)).join("");
     const members = d.components.filter((c) => c.group === g.id).length;
-    return `<h3>Group</h3>` +
-      field("Label", input("arch-group-label", g.id, g.label)) +
-      field("Kind", `<select data-action="arch-group-kind" data-on="${esc(g.id)}">${GROUP_KINDS.map((k) => opt(k, GROUP_LABEL[k], g.kind === k)).join("")}</select>`) +
-      field("Border", `<select data-action="arch-group-style" data-on="${esc(g.id)}">${opt("dashed", "Dashed", g.style === "dashed")}${opt("solid", "Solid", g.style === "solid")}</select>`) +
-      field("Inside", `<select data-action="arch-group-parent" data-on="${esc(g.id)}">${parents}</select>`) +
-      (!g.parent && d.views.length ? field("Panel", `<select data-action="arch-group-view" data-on="${esc(g.id)}">${panels}</select>`) : "") +
-      field("Source", input("arch-group-source", g.id, g.source ?? "", "module or crate where it is confirmed")) +
-      `<div class="st-kv"><span>components</span><code>${members}</code></div>` +
-      (isPanelBody(d, g) ? `<p class="u-mt8">This group has the panel's name, so it is the panel's body: its border is not drawn and dragging it moves the panel. Rename it to show it as a boundary.</p>` : "") +
-      `<p class="u-mt8">With the group selected, the components you add go inside it. Drag cards in and out of it; drag the corner to resize.</p>` +
-      `<button class="mini u-mt6" data-action="arch-group-del" data-on="${esc(g.id)}">Delete group</button>`;
+    return `<h3>${t("group")}</h3>` +
+      field(t("label"), input("arch-group-label", g.id, g.label)) +
+      field(t("kind"), `<select data-action="arch-group-kind" data-on="${esc(g.id)}">${GROUP_KINDS.map((k) => opt(k, t(`g_${k}`), g.kind === k)).join("")}</select>`) +
+      field(t("border"), `<select data-action="arch-group-style" data-on="${esc(g.id)}">${opt("dashed", t("dashed"), g.style === "dashed")}${opt("solid", t("solid"), g.style === "solid")}</select>`) +
+      field(t("inside"), `<select data-action="arch-group-parent" data-on="${esc(g.id)}">${parents}</select>`) +
+      (!g.parent && d.views.length ? field(t("panel"), `<select data-action="arch-group-view" data-on="${esc(g.id)}">${panels}</select>`) : "") +
+      field(t("source"), input("arch-group-source", g.id, g.source ?? "", t("sourceGroupPh"))) +
+      `<div class="st-kv"><span>${t("components")}</span><code>${members}</code></div>` +
+      (isPanelBody(d, g) ? `<p class="u-mt8">${t("panelBody")}</p>` : "") +
+      `<p class="u-mt8">${t("groupHelp")}</p>` +
+      `<button class="mini u-mt6" data-action="arch-group-del" data-on="${esc(g.id)}">${t("deleteGroup")}</button>`;
   }
 
   function edgeInspector(d: Design, c: ArchConnection, i: number): string {
     const name = (id: string): string => findNode(d, id)?.name.split("\n")[0] ?? id;
-    const styles = opt("", c.relation ? "— event link —" : "Control (default)", !c.style) +
-      opt("control", "Control", c.style === "control") + opt("data", "Data / requests", c.style === "data") + opt("optional", "Optional", c.style === "optional") + opt("depends", "Depends on (static)", c.style === "depends");
+    const styles = opt("", c.relation ? t("eventLink") : t("controlDefault"), !c.style) +
+      opt("control", t("control"), c.style === "control") + opt("data", t("data"), c.style === "data") + opt("optional", t("optional"), c.style === "optional") + opt("depends", t("depends"), c.style === "depends");
     const protos = opt("", "—", !c.protocol) + PROTOCOLS.map((p) => opt(p, PROTOCOL_LABEL[p], c.protocol === p)).join("");
-    return `<h3>Connection</h3><p><b>${esc(name(c.from))}</b> → <b>${esc(name(c.to))}</b></p>` +
-      (c.relation ? `<div class="st-kv"><span>relation</span><code>${esc(c.relation)}</code></div>` : "") +
-      (c.relation && relationTakesEvent(c.relation) ? field("Event", input("arch-edge-event", String(i), c.event, "routing key")) : "") +
-      field("Style", `<select data-action="arch-edge-style" data-on="${i}">${styles}</select>`) +
-      field("Protocol", `<select data-action="arch-edge-protocol" data-on="${i}">${protos}</select>`) +
-      field("Label", input("arch-edge-label", String(i), c.label ?? "", "only when the meaning is not obvious")) +
-      field("Source", input("arch-edge-source", String(i), c.source ?? "", "file where the call is confirmed")) +
-      `<button class="mini u-mt10" data-action="arch-del-conn" data-on="${i}">Delete connection</button>`;
+    return `<h3>${t("connection")}</h3><p><b>${esc(name(c.from))}</b> → <b>${esc(name(c.to))}</b></p>` +
+      (c.relation ? `<div class="st-kv"><span>${t("relation")}</span><code>${esc(c.relation)}</code></div>` : "") +
+      (c.relation && relationTakesEvent(c.relation) ? field(t("event"), input("arch-edge-event", String(i), c.event, t("routingKey"))) : "") +
+      field(t("style"), `<select data-action="arch-edge-style" data-on="${i}">${styles}</select>`) +
+      field(t("protocol"), `<select data-action="arch-edge-protocol" data-on="${i}">${protos}</select>`) +
+      field(t("label"), input("arch-edge-label", String(i), c.label ?? "", t("edgeLabelPh"))) +
+      field(t("source"), input("arch-edge-source", String(i), c.source ?? "", t("sourceEdgePh"))) +
+      `<button class="mini u-mt10" data-action="arch-del-conn" data-on="${i}">${t("deleteConnection")}</button>`;
   }
 
   function proposalInspector(): string {
@@ -357,43 +360,43 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
     const errors = p.findings.filter((f) => f.severity === "error").length;
     const findings = p.findings.length
       ? p.findings.map((f) => `<div class="st-f ${f.severity === "error" ? "e" : "w"}"><span>${f.severity === "error" ? "✖" : "⚠"}</span><div>${esc(f.message)} <code>${esc(f.rule)}</code></div></div>`).join("")
-      : `<div class="st-f ok"><span>✓</span><div>The proposal is consistent.</div></div>`;
-    return `<h3>Proposal from Co-Dev</h3><p><b>${esc(p.title)}</b></p>` +
-      `<p>Your design does not change until you press <b>Accept</b>. Nothing is written to disk. If the agent proposes again, the new proposal replaces this one.</p>` +
-      `<div class="st-kv"><span>components</span><code>${d.components.length}</code></div>` +
-      `<div class="st-kv"><span>arrows</span><code>${d.connections.length}</code></div>` +
-      `<div class="st-kv"><span>groups</span><code>${d.groups.length}</code></div>` +
-      `<div class="st-kv"><span>panels</span><code>${d.views.length}</code></div>` +
-      `<h3 class="u-mt14">Validation${errors ? ` · ${errors} error(s)` : ""}</h3>${findings}`;
+      : `<div class="st-f ok"><span>✓</span><div>${t("proposalOk")}</div></div>`;
+    return `<h3>${t("proposalHead")}</h3><p><b>${esc(p.title)}</b></p>` +
+      `<p>${t("proposalHelp")}</p>` +
+      `<div class="st-kv"><span>${t("components")}</span><code>${d.components.length}</code></div>` +
+      `<div class="st-kv"><span>${t("arrows")}</span><code>${d.connections.length}</code></div>` +
+      `<div class="st-kv"><span>${t("groups")}</span><code>${d.groups.length}</code></div>` +
+      `<div class="st-kv"><span>${t("panelsCount")}</span><code>${d.views.length}</code></div>` +
+      `<h3 class="u-mt14">${t("validation")}${errors ? t("errors", { n: errors }) : ""}</h3>${findings}`;
   }
 
   function ioInspector(): string {
     const s = studio.state();
     const where = savesToProject()
-      ? `Saved in the project folder (<code>docs/architecture/</code> by default), after you confirm.`
-      : `Downloaded by the browser (open a folder in the desktop app to save into the project).`;
+      ? t("ioProject")
+      : t("ioDownload");
     const btn = (f: string, label: string): string => `<button class="mini" data-action="arch-export" data-on="${f}">${label}</button>`;
     const result = (s.ioError ? `<div class="st-f e"><span>✖</span><div>${esc(s.ioError)}</div></div>` : "") +
       (s.ioMessage ? `<div class="st-f ok"><span>✓</span><div>${esc(s.ioMessage)}</div></div>` : "") +
       s.importWarnings.map((w) => `<div class="st-f w"><span>⚠</span><div>${esc(w)}</div></div>`).join("") +
       (s.mdBlocks ?? []).map((b, i) => `<button class="st-tech" data-action="arch-import-block" data-on="${i}"><span class="arch-mono">${esc(b.label)}</span><i>⇣</i></button>`).join("");
     const sample = 'graph TB\n  subgraph HOST["Host Linux"]\n    CLI["delonix"] -- "fork" --> SHIM["log shim"]\n  end';
-    return `<h3>Export</h3><p>${where}</p>` +
-      `<div class="arch-row arch-row8">${btn("svg", "SVG")}${btn("png", "PNG")}${btn("mermaid", "Mermaid")}${btn("json", "Design file")}</div>` +
+    return `<h3>${t("export")}</h3><p>${where}</p>` +
+      `<div class="arch-row arch-row8">${btn("svg", "SVG")}${btn("png", "PNG")}${btn("mermaid", "Mermaid")}${btn("json", t("designFile"))}</div>` +
       result +
-      `<h3 class="u-mt14">Import Mermaid</h3><p>A <code>graph</code> or <code>flowchart</code>, with <code>subgraph</code>. Parsed by the Rust backend; the result is laid out top to bottom.</p>` +
+      `<h3 class="u-mt14">${t("importMermaid")}</h3><p>${t("importHelp")}</p>` +
       `<textarea class="inp arch-area arch-mono" data-arch-mermaid rows="7" placeholder="${esc(sample)}"></textarea>` +
-      `<button class="mini u-mt6" data-action="arch-import-mermaid">Import</button>` +
-      `<h3 class="u-mt14">Open from the project</h3><p>A <code>.arch.json</code> design file, a <code>.mmd</code>, or a Markdown file with Mermaid diagrams (e.g. <code>ARCHITECTURE.md</code>).</p>` +
-      `<input class="inp arch-in6" data-arch-open value="docs/architecture/"><button class="mini" data-action="arch-open">Open</button>`;
+      `<button class="mini u-mt6" data-action="arch-import-mermaid">${t("import")}</button>` +
+      `<h3 class="u-mt14">${t("openProject")}</h3><p>${t("openHelp")}</p>` +
+      `<input class="inp arch-in6" data-arch-open value="docs/architecture/"><button class="mini" data-action="arch-open">${t("open")}</button>`;
   }
 
   /* ───── as regras do arquitecto e os ADR (F5.2/F5.5) ───── */
   function rulesInspector(ed: RulesEditor): string {
     const r = ed.state();
-    const head = `<h3>Architect's rules</h3><p><code>${RULES_FILE}</code>${r.doc && !r.doc.exists ? " — not created yet" : ""}. Checked on every change of Co-Dev and in the Problems panel; a deviation passes only with an accepted ADR.</p>`;
-    if (!ed.available()) return head + `<div class="st-f"><span>·</span><div>The rules live in the project folder: open a folder in the desktop app to edit them.</div></div>`;
-    if (r.loading && !r.doc) return head + `<div class="st-f"><span>…</span><div>Loading…</div></div>`;
+    const head = `<h3>${t("rulesHead")}</h3><p><code>${RULES_FILE}</code>${r.doc && !r.doc.exists ? t("notCreated") : ""}. ${t("rulesHelp")}</p>`;
+    if (!ed.available()) return head + `<div class="st-f"><span>·</span><div>${t("rulesNoFolder")}</div></div>`;
+    if (r.loading && !r.doc) return head + `<div class="st-f"><span>…</span><div>${t("loading")}</div></div>`;
     const can = !!r.doc?.canEdit;
     const dis = can ? "" : " disabled";
     const txt = (action: string, on: string, value: string, ph: string): string =>
@@ -403,46 +406,46 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
       (r.message ? `<div class="st-f ok"><span>✓</span><div>${esc(r.message)}</div></div>` : "");
     const layers = r.draft.layers.map((l, i) =>
       `<div class="arch-rl arch-card">` +
-      field("Layer", txt("arch-rl-name", String(i), l.name, "domain")) +
-      field("Paths", txt("arch-rl-paths", String(i), joinList(l.paths), "src/domain/**")) +
-      check("arch-rl-free", String(i), l.mayUse === null, "May depend on any layer").replace("<input", `<input${dis}`) +
-      (l.mayUse === null ? "" : field("May use", txt("arch-rl-uses", String(i), joinList(l.mayUse), "nothing else"))) +
-      (can ? `<button class="mini" data-action="arch-rl-del" data-on="${i}">Remove layer</button>` : "") + `</div>`).join("") ||
-      `<p>No layers yet. Draw a group of kind «Layer» for each one and its arrows, then use <b>Layers from the drawing</b>.</p>`;
+      field(t("layer"), txt("arch-rl-name", String(i), l.name, "domain")) +
+      field(t("paths"), txt("arch-rl-paths", String(i), joinList(l.paths), "src/domain/**")) +
+      check("arch-rl-free", String(i), l.mayUse === null, t("anyLayer")).replace("<input", `<input${dis}`) +
+      (l.mayUse === null ? "" : field(t("mayUse"), txt("arch-rl-uses", String(i), joinList(l.mayUse), t("nothingElse")))) +
+      (can ? `<button class="mini" data-action="arch-rl-del" data-on="${i}">${t("removeLayer")}</button>` : "") + `</div>`).join("") ||
+      `<p>${t("noLayers")}</p>`;
     const naming = r.draft.naming.map((n, i) =>
       `<div class="u-my6">${txt("arch-rl-naming-paths", String(i), joinList(n.paths), "src/**/*.rs")}${txt("arch-rl-naming-pattern", String(i), n.pattern, "^[a-z0-9_]+\\.rs$")}` +
-      (can ? `<button class="mini" data-action="arch-rl-naming-del" data-on="${i}">Remove</button>` : "") + `</div>`).join("");
+      (can ? `<button class="mini" data-action="arch-rl-naming-del" data-on="${i}">${t("remove")}</button>` : "") + `</div>`).join("");
     const exceptions = r.draft.exceptions.map((x, i) =>
       `<div class="u-my6">${txt("arch-rl-exc-adr", String(i), x.adr, "ADR-0007")}${txt("arch-rl-exc-rule", String(i), x.rule, "library:moment")}` +
-      (can ? `<button class="mini" data-action="arch-rl-exc-del" data-on="${i}">Remove</button>` : "") + `</div>`).join("");
+      (can ? `<button class="mini" data-action="arch-rl-exc-del" data-on="${i}">${t("remove")}</button>` : "") + `</div>`).join("");
     const adrs = r.adrs.map((a) =>
-      `<div class="st-f${a.accepted ? " ok" : ""}"><span>${a.accepted ? "✓" : "·"}</span><div><b>${esc(a.id)}</b> ${esc(a.title)} <code>${esc(a.status || "no status")}</code>` +
-      (!a.accepted && can ? ` <button class="mini" data-action="arch-adr-accept" data-on="${esc(a.path)}">Accept</button>` : "") + `</div></div>`).join("") ||
-      `<p>No ADRs in <code>docs/adr/</code>, <code>docs/decisions/</code> or <code>docs/architecture/ADR-*</code>.</p>`;
+      `<div class="st-f${a.accepted ? " ok" : ""}"><span>${a.accepted ? "✓" : "·"}</span><div><b>${esc(a.id)}</b> ${esc(a.title)} <code>${esc(a.status || t("noStatus"))}</code>` +
+      (!a.accepted && can ? ` <button class="mini" data-action="arch-adr-accept" data-on="${esc(a.path)}">${t("accept")}</button>` : "") + `</div></div>`).join("") ||
+      `<p>${t("noAdrs")}</p>`;
     const commit = r.changed.length
-      ? `<h3 class="u-mt14">Commit</h3><p>Changed here: ${r.changed.map((p) => `<code>${esc(p)}</code>`).join(", ")}. The commit takes only these files.</p><button class="mini pri" data-action="arch-rl-commit"${dis}>Commit…</button>`
+      ? `<h3 class="u-mt14">Commit</h3><p>${t("changedHere", { files: r.changed.map((p) => `<code>${esc(p)}</code>`).join(", ") })}</p><button class="mini pri" data-action="arch-rl-commit"${dis}>Commit…</button>`
       : "";
     return head + note + status +
-      `<h3 class="u-mt14">Layers</h3>${layers}` +
-      (can ? `<div class="arch-row"><button class="mini" data-action="arch-rl-add">＋ Layer</button><button class="mini" data-action="arch-rl-from" title="A layer for each group of kind «Layer»; the arrows between them say who may use whom">Layers from the drawing</button></div>` : "") +
-      `<h3 class="u-mt14">Libraries</h3>` +
-      field("Forbidden", txt("arch-rl-lib", "forbidden", joinList(r.draft.libraries.forbidden), "lodash, moment")) +
-      field("Approved (only these, when set)", txt("arch-rl-lib", "approved", joinList(r.draft.libraries.approved), "any")) +
-      `<h3 class="u-mt14">File names</h3>${naming}` + (can ? `<button class="mini" data-action="arch-rl-naming-add">＋ Naming rule</button>` : "") +
-      `<h3 class="u-mt14">Exceptions (need an accepted ADR)</h3>${exceptions}` + (can ? `<button class="mini" data-action="arch-rl-exc-add">＋ Exception</button>` : "") +
-      `<div class="u-mt12"><button class="mini pri" data-action="arch-rl-save"${can ? "" : " disabled"}>Save rules${r.dirty ? " •" : ""}</button></div>` +
+      `<h3 class="u-mt14">${t("layers")}</h3>${layers}` +
+      (can ? `<div class="arch-row"><button class="mini" data-action="arch-rl-add">＋ ${t("layer")}</button><button class="mini" data-action="arch-rl-from" title="${t("fromDrawingTip")}">${t("fromDrawing")}</button></div>` : "") +
+      `<h3 class="u-mt14">${t("libraries")}</h3>` +
+      field(t("forbidden"), txt("arch-rl-lib", "forbidden", joinList(r.draft.libraries.forbidden), "lodash, moment")) +
+      field(t("approved"), txt("arch-rl-lib", "approved", joinList(r.draft.libraries.approved), t("any"))) +
+      `<h3 class="u-mt14">${t("fileNames")}</h3>${naming}` + (can ? `<button class="mini" data-action="arch-rl-naming-add">＋ ${t("namingRule")}</button>` : "") +
+      `<h3 class="u-mt14">${t("exceptions")}</h3>${exceptions}` + (can ? `<button class="mini" data-action="arch-rl-exc-add">＋ ${t("exception")}</button>` : "") +
+      `<div class="u-mt12"><button class="mini pri" data-action="arch-rl-save"${can ? "" : " disabled"}>${t("saveRules")}${r.dirty ? " •" : ""}</button></div>` +
       `<h3 class="u-mt14">ADRs</h3>${adrs}` + commit;
   }
 
   function panelsBlock(d: Design): string {
-    if (!d.views.length) return `<p>Use <b>＋ Panel</b> for a side-by-side comparison: the known system on the left, ours on the right.</p>`;
+    if (!d.views.length) return `<p>${t("noPanels")}</p>`;
     return d.views.map((v) =>
       `<div class="arch-card" data-arch-color="${esc(v.color)}">` +
       input("arch-view-title", v.id, v.title) +
-      `<label>Colour</label><input class="arch-color" type="color" data-action="arch-view-color" data-on="${esc(v.id)}" value="${esc(v.color)}">` +
-      check("arch-view-daemonless", v.id, v.daemonless, "Claims to be daemonless") +
-      check("arch-view-strict", v.id, v.strict, "Strict: every box and arrow has a source") +
-      `<button class="mini" data-action="arch-view-del" data-on="${esc(v.id)}">Remove panel</button></div>`).join("");
+      `<label>${t("colour")}</label><input class="arch-color" type="color" data-action="arch-view-color" data-on="${esc(v.id)}" value="${esc(v.color)}">` +
+      check("arch-view-daemonless", v.id, v.daemonless, t("daemonless")) +
+      check("arch-view-strict", v.id, v.strict, t("strict")) +
+      `<button class="mini" data-action="arch-view-del" data-on="${esc(v.id)}">${t("removePanel")}</button></div>`).join("");
   }
 
   function paintInspector(): void {
@@ -454,21 +457,20 @@ export function makeArchView({ studio, rules, root, savesToProject }: ArchViewDe
     if (rules?.state().open && s.linking === null) { ins.innerHTML = rulesInspector(rules); return; }
     if (s.io && s.linking === null) { ins.innerHTML = notice + ioInspector(); return; }
     if (s.linking !== null) {
-      ins.innerHTML = `<h3>Connect</h3><p>${s.linking === "" ? "Click the component the arrow starts from." : "Now click the component it goes to."}</p>`;
+      ins.innerHTML = `<h3>${t("connect")}</h3><p>${t(s.linking === "" ? "linkFrom" : "linkTo")}</p>`;
       return;
     }
     if (s.sel?.t === "node") { const n = findNode(d, s.sel.id); if (n) { ins.innerHTML = notice + nodeInspector(d, n); return; } }
     if (s.sel?.t === "group") { const g = findGroup(d, s.sel.id); if (g) { ins.innerHTML = notice + groupInspector(d, g); return; } }
     if (s.sel?.t === "edge") { const c = d.connections[s.sel.i]; if (c) { ins.innerHTML = notice + edgeInspector(d, c, s.sel.i); return; } }
     const r = root();
-    ins.innerHTML = notice + `<h3>Design</h3><p>Add components, drag them, and use <b>Connect</b> to draw the arrows. Groups are dashed boundaries; panels put two systems side by side.</p>` +
-      `<p>Validation and the scaffold always come from the Rust backend.</p>` +
-      `<h3 class="u-mt14">Validation</h3>${validationBlock()}` +
-      `<div class="st-kv u-mt12"><span>components</span><code>${d.components.length}</code></div>` +
-      `<div class="st-kv"><span>connections</span><code>${d.connections.length}</code></div>` +
-      `<div class="st-kv"><span>groups</span><code>${d.groups.length}</code></div>` +
-      `<div class="st-kv"><span>target</span><code>${esc(r ?? "no folder open")}</code></div>` +
-      `<h3 class="u-mt14">Panels</h3>${panelsBlock(d)}` +
+    ins.innerHTML = notice + `<h3>${t("design")}</h3><p>${t("designHelp")}</p>` +
+      `<h3 class="u-mt14">${t("validation")}</h3>${validationBlock()}` +
+      `<div class="st-kv u-mt12"><span>${t("components")}</span><code>${d.components.length}</code></div>` +
+      `<div class="st-kv"><span>${t("connectionsCount")}</span><code>${d.connections.length}</code></div>` +
+      `<div class="st-kv"><span>${t("groups")}</span><code>${d.groups.length}</code></div>` +
+      `<div class="st-kv"><span>${t("target")}</span><code>${esc(r ?? t("noFolder"))}</code></div>` +
+      `<h3 class="u-mt14">${t("panels")}</h3>${panelsBlock(d)}` +
       resultBlock();
     // the colour the person chose for each panel: set on the element (the CSP leaves no `style` attribute)
     ins.querySelectorAll<HTMLElement>("[data-arch-color]").forEach((el) => { el.style.borderLeftColor = el.dataset.archColor ?? ""; });
