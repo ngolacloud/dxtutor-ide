@@ -27,6 +27,7 @@ import { codeintelClient, type SymbolRange } from "../platform/tauri/codeintel";
 import { translator } from "../app/i18n";
 import { EXPLORER_MESSAGES } from "./explorer.messages";
 import { EXPLORER_DESKTOP_MESSAGES } from "./explorer.desktop-messages";
+import { SHELL_MESSAGES } from "./shell.messages";
 import { SECOPEN, norm, extOf, refresh, writeFile } from "./workspace";
 /* U7p19: a paleta como campo de texto do «novo ficheiro»/«nova pasta» vem por import (avalia antes do explorador) */
 import { palette } from "./palette";
@@ -41,6 +42,7 @@ import { languageForName, serverOf } from "./lsp/domain/registry";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(EXPLORER_MESSAGES);
 const txd = translator(EXPLORER_DESKTOP_MESSAGES);
+const tsh = translator(SHELL_MESSAGES);
 
 function renderLevel(obj:Record<string,ExplorerNode>,host:HTMLElement,depth:number,path:string[]){Object.keys(obj).forEach(name=>{const node=obj[name],pad=8+depth*12,row=document.createElement('div');
   let g=node.git||'';if(node.path)g=(stOf(node.path) as string).toLowerCase();else if(node.dpath)g=changes().some(p=>p.startsWith(node.dpath+'/'))?'m':'';
@@ -60,9 +62,9 @@ function renderLevel(obj:Record<string,ExplorerNode>,host:HTMLElement,depth:numb
 export function buildExplorer(){const host=$('#exp-sections');if(!host)return;host.innerHTML='';
   const sec=(lbl:string,open:boolean,flex?:number,name=lbl)=>{const s=document.createElement('div');s.className='section'+(flex?' flexible':'');const h=document.createElement('div');h.className='sec-hd'+(open?' open':'');h.innerHTML=`<span class="chev">${svg('chev')}</span><span class="lbl">${name}</span>`;
     const b=document.createElement('div');b.className='sec-body'+(open?' show':'');h.onclick=()=>{h.classList.toggle('open');b.classList.toggle('show');SECOPEN[lbl]=b.classList.contains('show');};s.append(h,b);host.appendChild(s);return b;};
-  const tb=sec('projects',SECOPEN.projects!==false,1,txd('projects')),tree=document.createElement('div');tree.className='tree';tb.appendChild(tree);renderLevel(TREE.projects.children,tree,0,['projects']);
+  const tb=sec('projects',SECOPEN.projects!==false,1,tsh('projects')),tree=document.createElement('div');tree.className='tree';tb.appendChild(tree);renderLevel(TREE.projects.children,tree,0,['projects']);
   if(!Object.keys(TREE.projects.children).length)noFolder(tree);
-  sec('Outline',SECOPEN.Outline!==false,0,txd('outline')).id='outline';sec('Timeline',!!SECOPEN.Timeline,0,txd('timeline')).id='timeline';drawOutline();drawTimeline();markActive();}
+  sec('Outline',SECOPEN.Outline!==false,0,tsh('outline')).id='outline';sec('Timeline',!!SECOPEN.Timeline,0,tsh('timeline')).id='timeline';drawOutline();drawTimeline();markActive();}
 /** Sem pasta aberta: o estado vazio (como o VS Code), com «Abrir pasta…» quando há desktop (`DXR`). */
 function noFolder(host:HTMLElement){const d=document.createElement('div');d.className='sec-empty';d.textContent=txd('noFolder');host.appendChild(d);
   const dxr=(window as unknown as {DXR?:{open?:()=>void}}).DXR;if(!dxr||!dxr.open)return;
