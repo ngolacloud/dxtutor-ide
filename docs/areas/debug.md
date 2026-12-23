@@ -245,3 +245,7 @@ contadores DRM do `fdinfo` (GPU, e NPU pelos drivers `accel`). Só este processo
 - **Goldens regenerados de propósito** (mudança de UI pedida pelo dono): `pane-no-session`, `pane-breakpoints` e
   `pane-stopped-gdb`. Testes: `tests/debug.usage.test.ts`, `cargo test -p tutor-eval procusage`, e o
   `real_session_with_lldb_dap` lê o processo real parado.
+
+**Painéis estreitos (2026-12-23).** O assistente (`#pc-dbg`) decide pela largura DELE (`@container pcdbg`), não pela da janela:
+abaixo de 620 px a coluna da sessão passa para baixo do diário, abaixo de 420 px a etiqueta fica por cima do texto. Na barra
+lateral os títulos das secções nunca quebram nem centram. O separador escolhido do painel inferior entra sempre todo à vista.

@@ -106,6 +106,8 @@ function togglePanel(): void {
 function setPanelTab(pt: string, nofocus?: boolean): void {
   if (getVar("--panel-h") === "0px") togglePanel();
   $$(".ptab").forEach((b) => b.classList.toggle("on", (b as HTMLElement).dataset.pt === pt));
+  /* painel estreito: o separador escolhido entra todo à vista (o jsdom não tem scrollIntoView) */
+  $(".ptab.on")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   $$(".pcontent").forEach((c) => c.classList.remove("show"));
   const el = $("#pc-" + pt);
   if (el) el.classList.add("show");

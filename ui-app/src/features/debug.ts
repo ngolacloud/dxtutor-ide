@@ -190,7 +190,7 @@ function renderDebugPane(): void {
   /* D1: no session and no lldb-dap — what is missing and the command that installs it (desktop: the host is known) */
   const tools = s ? "" : toolsNoticeHtml(tT, toolsNotice(x.host));
   const bps = [...BPS, ...[...BPMETA.keys()].filter((k) => !BPS.has(k))].map((b) => ({ key: b, file: bpPath(b).split("/").pop() ?? "", line: bpLine(b), meta: BPMETA.get(b) }));
-  el.innerHTML = hd("Run and Debug", "") + `<div class="sections">${ctl}${tools}${msg}${where}${fold("bps", bpList(tD, tX, bps, groups))}${fold("exc", exc)}</div>`;
+  el.innerHTML = hd(tD("paneTitle"), "") + `<div class="sections">${ctl}${tools}${msg}${where}${fold("bps", bpList(tD, tX, bps, groups))}${fold("exc", exc)}</div>`;
   const sc = el.querySelector(".sections"); if (sc && scroll) sc.scrollTop = scroll;
   const ni = document.getElementById("dbg-con-in") as HTMLInputElement | null;
   if (ni && cv) ni.value = cv;
