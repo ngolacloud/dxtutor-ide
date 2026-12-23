@@ -8,11 +8,15 @@ import type { Lang, LineCode, LineOps, SyntaxNode, ThreadLane, ThreadSpan, Trace
 export function langOf(path: string): Lang | null {
   if (/\.rs$/i.test(path)) return "rust";
   if (/\.py$/i.test(path)) return "python";
+  if (/\.java$/i.test(path)) return "java";
   return null;
 }
 
+/** The languages whose real execution can be traced (and whose tokens and tree can be read). */
+export const isTraced = (lang: Lang): boolean => lang !== "java";
+
 /** A complete Rust program has a `fn main`; a library file cannot be built and run on its own. */
-export const isProgram = (lang: Lang, text: string): boolean => lang === "python" || /\bfn\s+main\s*\(/.test(text);
+export const isProgram = (lang: Lang, text: string): boolean => lang !== "rust" || /\bfn\s+main\s*\(/.test(text);
 
 /** Each line's share of the instructions (or bytecode ops), 0–1 against the busiest line. */
 export function heatByLine(lines: Array<LineCode | LineOps>): Map<number, number> {

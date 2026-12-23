@@ -138,8 +138,19 @@ um motivo, gravado como `override` («excepção (código): motivo») na activid
 - O período é da UI (`domain/team.ts::spanStart`, no fuso da pessoa): desde o último dia útil, ou 7 dias.
 - `#st-sprint` (`ui/sprint-status.ts`) só existe com uma sprint a decorrer. Relê-se com o Project, ao mudar de pasta e
   quando a janela volta (os dias que faltam mudam de um dia para o outro).
-- Por fazer (G5b): o planning poker; falta decidir como votam várias pessoas.
 - Testes: `cargo test -p tutor-board project::team`, `tests/project.team.test.ts`, passo `projectTeam` do auto-teste.
+
+## O planning poker (ADR-0018 G5b, 2026-12-23)
+
+- **O segredo é a ordem das mensagens** (`application/poker.ts`): `voted` diz só «já votei»; o `value` sai quando os DOIS
+  votaram. Um `value` que chega antes do meu voto não se guarda. Votar outra vez é uma ronda nova (`id`), e uma mensagem de
+  outra ronda não conta.
+- O anfitrião tem o Project: só ele abre a votação e grava (`update_issue`, com as regras da capacidade). O convidado vota no
+  `#pj-poker`, um modal fora do separador, e só recebe o `topicOf` (título, descrição cortada, critérios).
+- As mensagens `poker` passam pelo `parsePeerMsg`, com limites de tamanho; a ponte é o `pairState` (`pokerOut`/`onPoker`/`changed`).
+- As issues parecidas (`domain/poker.ts::similar`) são uma referência, não uma regra. A dois só aparecem depois dos votos.
+- Testes: `tests/project.poker.test.ts`, `tests/pair.protocol.test.ts`, `e2e/project.e2e.ts`, passo `projectPoker` do auto-teste e o
+  passo `poker` do `scripts/pairtest.sh` (duas instâncias reais).
 
 ## Métricas honestas e insights do Project (Board A)
 

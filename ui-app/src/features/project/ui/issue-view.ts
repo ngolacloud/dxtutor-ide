@@ -15,6 +15,7 @@ import type { IssueDrift } from "../domain/drift";
 import { approvalBlocker } from "../domain/gate";
 import { COS, KINDS, PRIORITIES, type Issue, type IssueUsage, type Project } from "../domain/types";
 import { KIND_MARK, fmtDate } from "./format";
+import { pokerText } from "./poker-view";
 import { PROJECT_DRIFT_MESSAGES } from "./drift-messages";
 import { PROJECT_GATE_MESSAGES } from "./gate-messages";
 import { PROJECT_ISSUE_MESSAGES } from "./issue-messages";
@@ -217,7 +218,9 @@ export function issuePanel(st: ProjectState, p: Project, now: number): string {
 
   const props = `<div class="pj-props">${row(t("kind"), sel("kind", "k", KINDS, i.kind))}${row(t("priority"), sel("priority", "p", PRIORITIES, i.priority))}${row(t("cos"), sel("cos", "c", COS, i.cos), t("cosTitle"))}${row(
     t("points"),
-    `<input class="pj-input" type="number" min="0" data-action="pj-field" data-on="points" value="${i.points ?? ""}" placeholder="–">`,
+    `<span class="pj-est"><input class="pj-input" type="number" min="0" data-action="pj-field" data-on="points" value="${i.points ?? ""}" placeholder="–">${
+      i.state === "done" ? "" : `<button type="button" class="pj-btn" data-action="pj-poker" title="${esc(pokerText("openTitle"))}"><span>${esc(pokerText("open"))}</span></button>`
+    }</span>`,
   )}${row(t("assignee"), txt("assignee", i.assignee, t("nobody")))}${row(t("pair"), txt("pair", i.pair, t("nobody")))}${row(t("epic"), txt("epic", i.epic, t("none")))}${row(t("component"), txt("component", i.component, t("none")))}${row(t("blocked"), txt("blocked", i.blocked ?? "", t("blockedPh")))}</div>`;
   const propsSum = [t(`k_${i.kind}` as Key), t(`p_${i.priority}` as Key), i.assignee || t("nobody")].join(" · ");
 
