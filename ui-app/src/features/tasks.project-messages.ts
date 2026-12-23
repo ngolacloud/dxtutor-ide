@@ -8,8 +8,6 @@ export const TASKS_PROJECT_MESSAGES = {
     waiting: "waiting for your validation",
     blocked: "Blocked",
     unassigned: "Unassigned",
-    oldBoard: "Old board",
-    oldBoardHint: "These issues are only in this pane. They are not in the Project yet.",
   },
   ptAO: {
     project: "Project",
@@ -17,7 +15,5 @@ export const TASKS_PROJECT_MESSAGES = {
     waiting: "à espera da tua validação",
     blocked: "Bloqueada",
     unassigned: "Sem responsável",
-    oldBoard: "Quadro antigo",
-    oldBoardHint: "Estas issues só existem neste painel. Ainda não estão no Project.",
   },
 } satisfies Messages<string>;

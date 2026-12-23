@@ -31,7 +31,7 @@ export const BOARD_NOTES: FeatureNotes = {
         "O painel pede a lista por `services.project.tasks()`, que lê o Project com o `project_peek`. Esta leitura nunca cria um Project.",
         "Relê depois de cada mudança no Project e, ao desenhar, se a última leitura tiver mais de 2 segundos.",
         "Se a pasta tinha issues no quadro antigo, passam para o Project na primeira vez que a abres, e um aviso diz quantas. As que lá já existiam com o mesmo título não se duplicam.",
-        "Se a passagem falhar, um aviso diz porquê, nada muda, e elas aparecem por baixo, em «Quadro antigo».",
+        "Se a passagem falhar, um aviso diz porquê. As issues continuam no ficheiro antigo, e a app volta a tentar quando abrires a pasta de novo.",
       ],
       limits: [
         "No painel só se lê: o estado, o dono e o resto mudam-se no Project.",
@@ -54,7 +54,7 @@ export const BOARD_NOTES: FeatureNotes = {
       ],
       limits: [
         "No browser não há pastas: o quadro mostra-se, mas não cria issues.",
-        "O backend recusa ler ou gravar um backlog sem pasta (já não há um backlog «default»).",
+        "No browser o quadro só existe enquanto a página está aberta.",
       ],
       covers: ["board:new-issue", "tasks:newIssue", "cmd:Projecto: Nova issue…"],
     },
@@ -70,8 +70,8 @@ export const BOARD_NOTES: FeatureNotes = {
       flow: [
         "O motor (`genBacklog`) recusa sem pasta de projecto aberta, com o aviso.",
         "Recusa também um desenho com erros ou sem componentes planeados novos.",
-        "Prepara as issues (`genBacklogIssues`), marca os componentes como em curso, manda-as como propostas à caixa de entrada do Project (`projectInbox.propose`) e abre-a.",
-        "Se alguma proposta não chegar, as issues ficam todas no quadro antigo.",
+        "Prepara as issues (`genBacklogIssues`), manda-as como propostas à caixa de entrada do Project (`projectInbox.propose`), marca os componentes como em curso e abre-a.",
+        "Se alguma proposta não chegar, uma mensagem diz quantas chegaram e os componentes continuam planeados, para gerares de novo.",
       ],
       tips: ["O contexto de cada componente (tecnologia, pasta e ligações) passa a ser a descrição da issue quando a aceitas."],
       covers: ["board:gen-backlog", "studio:genBacklog", "cmd:Projecto: Gerar backlog a partir do Studio"],

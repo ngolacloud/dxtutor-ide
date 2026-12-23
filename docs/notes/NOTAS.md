@@ -1303,7 +1303,7 @@ O painel mostra as issues do Project da pasta, agrupadas pelo estado, com os pon
 1. O painel pede a lista por `services.project.tasks()`, que lê o Project com o `project_peek`. Esta leitura nunca cria um Project.
 2. Relê depois de cada mudança no Project e, ao desenhar, se a última leitura tiver mais de 2 segundos.
 3. Se a pasta tinha issues no quadro antigo, passam para o Project na primeira vez que a abres, e um aviso diz quantas. As que lá já existiam com o mesmo título não se duplicam.
-4. Se a passagem falhar, um aviso diz porquê, nada muda, e elas aparecem por baixo, em «Quadro antigo».
+4. Se a passagem falhar, um aviso diz porquê. As issues continuam no ficheiro antigo, e a app volta a tentar quando abrires a pasta de novo.
 
 **Limites**
 
@@ -1332,7 +1332,7 @@ Cria uma issue no backlog do projecto aberto a partir de um título (o prefixo �
 **Limites**
 
 - No browser não há pastas: o quadro mostra-se, mas não cria issues.
-- O backend recusa ler ou gravar um backlog sem pasta (já não há um backlog «default»).
+- No browser o quadro só existe enquanto a página está aberta.
 
 <sub>Cobre: `board:new-issue`, `tasks:newIssue`, `cmd:Projecto: Nova issue…`</sub>
 
@@ -1352,8 +1352,8 @@ Cria as issues dos componentes planeados no Studio (o ADR, um serviço, aplicaç
 
 1. O motor (`genBacklog`) recusa sem pasta de projecto aberta, com o aviso.
 2. Recusa também um desenho com erros ou sem componentes planeados novos.
-3. Prepara as issues (`genBacklogIssues`), marca os componentes como em curso, manda-as como propostas à caixa de entrada do Project (`projectInbox.propose`) e abre-a.
-4. Se alguma proposta não chegar, as issues ficam todas no quadro antigo.
+3. Prepara as issues (`genBacklogIssues`), manda-as como propostas à caixa de entrada do Project (`projectInbox.propose`), marca os componentes como em curso e abre-a.
+4. Se alguma proposta não chegar, uma mensagem diz quantas chegaram e os componentes continuam planeados, para gerares de novo.
 
 **Dicas**
 

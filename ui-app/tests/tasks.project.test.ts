@@ -86,7 +86,6 @@ describe("the pane on the real chain, with a fake backend", () => {
   let calls: Array<[string, Record<string, unknown>]>;
   let project: unknown;
   let several = false;
-  let old: unknown;
   let moves: () => unknown; // the answer of `board_move_to_project`
   const pane = () => document.getElementById("pane-tasks")!;
   const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 5)); };
@@ -99,7 +98,7 @@ describe("the pane on the real chain, with a fake backend", () => {
   };
   beforeEach(async () => {
     w = await bootApp();
-    calls = []; project = null; old = null; several = false; moves = () => { throw { code: "db", message: "locked" }; };
+    calls = []; project = null; several = false; moves = () => null;
     if (!document.getElementById("pane-tasks")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-tasks"></div>');
     w.__TAURI__ = { core: { invoke: async (cmd: string, a: Record<string, unknown>) => {
       calls.push([cmd, a]);
@@ -110,7 +109,6 @@ describe("the pane on the real chain, with a fake backend", () => {
         if (op.op === "create_issue") project = raw([...have, issue(`PRJ-${have.length + 1}`, "todo", { title: op.title, kind: op.kind })]);
         return project;
       }
-      if (cmd === "board_load") return old;
       if (cmd === "board_move_to_project") return moves();
       if (cmd === "workspace_projects") return { projects: several ? [{ name: "api", path: "api" }, { name: "web", path: "web" }] : [], notes: [] };
       return null;
@@ -133,7 +131,7 @@ describe("the pane on the real chain, with a fake backend", () => {
     expect(w.cur).toBe("project");
   });
 
-  it("opening the pane never creates a Project nor copies its issues to the old board", async () => {
+  it("opening the pane never creates a Project", async () => {
     project = raw([issue("PRJ-1", "todo")]);
     await open();
     document.body.click();
@@ -142,24 +140,9 @@ describe("the pane on the real chain, with a fake backend", () => {
     expect(cmds).toContain("project_peek");
     expect(cmds).not.toContain("project_load");
     expect(cmds).not.toContain("project_apply");
-    expect(cmds).not.toContain("board_save");
   });
 
-  it("the issues of the old board that did not move stay below, named as such; without a Project the pane is the old one", async () => {
-    old = { problem: "", seq: 8, sprints: [], stories: [{ id: "DX-7", sprint: 0, role: "", want: "Login", soThat: "", acceptance: [], points: 3, stage: "todo", kind: "feature", prompt: "", note: "", branch: null, meta: { agent: "be" } }] };
-    await open();
-    expect(pane().textContent).toContain("Login");
-    expect(pane().textContent).not.toContain("Old board");
-    project = raw([issue("PRJ-1", "todo")]);
-    const { services } = await import("../src/app/services");
-    services.project!.refresh();
-    await settle();
-    const text = pane().textContent!;
-    expect(text.indexOf("Issue PRJ-1")).toBeLessThan(text.indexOf("Old board"));
-    expect(text.indexOf("Old board")).toBeLessThan(text.indexOf("Login"));
-  });
-
-  it("«New issue» of the pane creates it in the Project and lists it; the old board saves nothing (P4b2)", async () => {
+  it("«New issue» of the pane creates it in the Project and lists it (P4b2)", async () => {
     await open();
     (pane().querySelector('[data-action="tasks:newIssue"]') as HTMLElement).click();
     const inp = document.getElementById("pal-in") as HTMLInputElement;
@@ -170,64 +153,65 @@ describe("the pane on the real chain, with a fake backend", () => {
     await new Promise((r) => setTimeout(r, 500));
     expect(calls.filter((c) => c[0] === "project_apply").map((c) => c[1].op)).toEqual([{ op: "create_issue", title: "o total sem IVA", kind: "bug" }]);
     expect(pane().querySelector('.tk-row[data-on="PRJ-1"]')!.textContent).toContain("o total sem IVA");
-    expect(calls.map((c) => c[0])).not.toContain("board_save");
   });
 
-  const board = (...titles: string[]) => ({ problem: "", seq: 8, sprints: [], stories: titles.map((want, n) => ({ id: `DX-${n + 7}`, sprint: 0, role: "", want, soThat: "", acceptance: [], points: 3, stage: "todo", kind: "feature", prompt: "", note: "", branch: null, meta: { agent: "be" } })) });
-
   it("the old board moves to the Project when the folder opens, once, and says so (P4b3)", async () => {
-    old = board("Login", "Pagar");
-    moves = () => { project = raw([issue("PRJ-1", "todo", { title: "Login" }), issue("PRJ-2", "todo", { title: "Pagar" })]); old = null; return { created: [["DX-7", "PRJ-1"]], present: [["DX-8", "PRJ-2"]] }; };
+    moves = () => { project = raw([issue("PRJ-1", "todo", { title: "Login" }), issue("PRJ-2", "todo", { title: "Pagar" })]); return { created: [["DX-7", "PRJ-1"]], present: [["DX-8", "PRJ-2"]] }; };
     await open();
     expect(calls.filter((c) => c[0] === "board_move_to_project").map((c) => c[1])).toEqual([{ root: "/proj", project: "/proj", lang: "en" }]);
     expect(pane().querySelector('.tk-row[data-on="PRJ-1"]')).toBeTruthy();
     expect(pane().textContent).not.toContain("Old board");
     expect(document.body.textContent).toContain("The 2 issues of this folder's old board are now in the Project. 1 were already there");
-    await open();
-    document.body.click();
-    await new Promise((r) => setTimeout(r, 500));
-    expect(calls.filter((c) => c[0] === "board_move_to_project")).toHaveLength(1);
-    expect(calls.map((c) => c[0])).not.toContain("board_save");
+    const { workspaceProjects } = await import("../src/app/workspace-projects");
+    await workspaceProjects.load("/proj");
+    await settle();
+    expect(calls.filter((c) => c[0] === "board_move_to_project")).toHaveLength(1); // once per opening
   });
 
-  it("when the move fails the old board stays, says why, and is still saved (P4b3)", async () => {
-    old = board("Login");
+  it("when the move fails it says why, and tries again when the folder opens again (P4b4)", async () => {
+    moves = () => { throw { code: "db", message: "locked" }; };
     await open();
-    const { BL } = await import("../src/features/board");
-    expect(BL.issues.map((i) => i.title)).toEqual(["Login"]);
-    expect(document.body.textContent).toContain("nothing changed: locked");
-    BL.issues[0].pts = 5;
+    expect(document.body.textContent).toContain("did not move to the Project: locked");
+    moves = () => null;
+    await open();
+    expect(calls.filter((c) => c[0] === "board_move_to_project")).toHaveLength(2);
+  });
+
+  it("the in-memory board empties when a folder opens, and nothing reads or writes the old one (P4b4)", async () => {
+    const { BL, mkIssue } = await import("../src/features/board");
+    mkIssue({ title: "de outra pasta", agent: "be" });
+    await open();
     document.body.click();
     await new Promise((r) => setTimeout(r, 500));
-    expect(calls.filter((c) => c[0] === "board_save")).toHaveLength(1);
+    expect(BL.issues).toEqual([]);
+    expect(calls.map((c) => c[0]).filter((c) => /^board_(load|save)$/.test(c))).toEqual([]);
+  });
+
+  it("in the browser the board does not talk to the backend", async () => {
+    delete w.__TAURI__;
+    await open();
+    expect(calls).toEqual([]);
   });
 
   it("the move goes to the current project of a workspace with several (H2, P4b3)", async () => {
     several = true;
-    old = board("Login");
     moves = () => ({ created: [["DX-7", "PRJ-1"]], present: [] });
     await open();
     expect(calls.find((c) => c[0] === "board_move_to_project")![1].project).toBe("/proj/api");
   });
 
-  it("the board button opens the Project, or the old board while it still has issues (P4b2)", async () => {
+  it("the board button opens the Project, with or without the agent (P4b4)", async () => {
     const { openBoard } = await import("../src/features/board");
-    w.codevAgentAvailable = () => false; // with the agent it is always the Project
+    w.codevAgentAvailable = () => false;
     await open();
     openBoard();
     expect(w.cur).toBe("project");
-    old = { problem: "", seq: 8, sprints: [], stories: [{ id: "DX-7", sprint: 0, role: "", want: "Login", soThat: "", acceptance: [], points: 3, stage: "todo", kind: "feature", prompt: "", note: "", branch: null, meta: { agent: "be" } }] };
-    await open();
-    openBoard();
-    expect(w.cur).toBe("board");
   });
 
   it("the new texts are in Portuguese with the Portuguese interface", async () => {
     w.LOCALE = "ptAO";
-    old = { problem: "", seq: 8, sprints: [], stories: [{ id: "DX-7", sprint: 0, role: "", want: "Login", soThat: "", acceptance: [], points: 3, stage: "todo", kind: "feature", prompt: "", note: "", branch: null, meta: { agent: "be" } }] };
     project = raw([issue("PRJ-1", "todo", { blocked: "x" })]);
     await open();
-    expect(pane().textContent).toContain("Quadro antigo");
     expect(pane().querySelector('.tk-row[data-on="PRJ-1"] [title="Bloqueada"]')).not.toBeNull();
   });
 });

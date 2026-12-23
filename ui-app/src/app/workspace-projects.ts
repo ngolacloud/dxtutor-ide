@@ -129,8 +129,8 @@ registerActions({
   },
 });
 
-/* in a setTimeout(0), like the debugger's capabilities: the board loads first when a folder opens (its IPC order
-   is fixed by board.persist.test) */
+/* in a setTimeout(0), like the debugger's capabilities: whoever resets on `dx:workspace` does it before the projects
+   are known (the board asks for its move on `onChange`) */
 document.addEventListener("dx:workspace", (e) => {
   const r = (e as CustomEvent<{ root?: string }>).detail?.root;
   if (isDesktop() && r) setTimeout(() => void workspaceProjects.load(r), 0);

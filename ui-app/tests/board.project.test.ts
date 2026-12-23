@@ -95,11 +95,18 @@ describe("com um Project, as issues novas nascem lá", () => {
     expect(e.tabs).toEqual([]); // o quadro antigo não se abre
   });
 
-  it("se nem todas as propostas chegaram, as issues ficam no quadro: nenhuma se perde", async () => {
-    const e = engineWith("/w/shop", port({ propose: async () => 1 }));
+  it("se nem todas as propostas chegaram, di-lo, os componentes continuam planeados e nada fica no quadro (P4b4)", async () => {
+    const p = port({ propose: async () => 1 }), e = engineWith("/w/shop", p);
     await e.engine.genBacklog();
-    expect(e.BL.issues).toHaveLength(4);
-    expect(e.tabs).toEqual(["board"]);
+    expect(e.cards.join()).toContain("proposalsFailed");
+    expect(e.D.nodes.map((n) => n.st)).toEqual(["plan"]); // can be generated again
+    expect(e.BL.issues).toEqual([]);
+    expect(e.tabs).toEqual([]);
+    expect(p.openInbox).not.toHaveBeenCalled();
+    p.propose = vi.fn(async (items: unknown[]) => items.length);
+    await e.engine.genBacklog();
+    expect(p.propose).toHaveBeenCalledTimes(1);
+    expect(e.D.nodes.map((n) => n.st)).toEqual(["wip"]);
   });
 
   it("sem Project disponível (browser), fica como antes", async () => {

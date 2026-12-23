@@ -42,7 +42,6 @@ import type { Backlog, Issue } from "./board/domain/types";
 import { STAGES } from "./board/domain/issue";
 import { inView, points, autoSprint } from "./board/domain/kanban";
 import { makeBoardEngine } from "./board/application/board-engine";
-import { toBacklogDto, fromBacklogDto } from "./board/domain/persist";
 import { studioBacklogRequest, studioComponents } from "./board/domain/backlog-context";
 import { workspaceProjects } from "../app/workspace-projects";
 import { isDesktop } from "../platform/tauri/core";
@@ -77,75 +76,37 @@ const txt = translator(BOARD_MESSAGES);
    quem avalia antes (as tarefas, a equipa e a ponte do Co-Dev). O `STAGES` vem do domínio puro. */
 const BL: Backlog = { issues: [], seq: 11, mig: 3, adr: 4, view: -1 };
 
-/* ───── o backlog por pasta (ADR-0006, R3b) ─────
-   No desktop com pasta aberta, o quadro vem do backend (`board_load`, um backlog por pasta,
-   num SQLite da app) quando a pasta abre, e grava-se (`board_save`) quando muda: depois de cada
-   interacção no IDE (clique/alteração/largar) e de cada passo do runner, uma verificação com
-   debounce compara o backlog serializado com o último gravado e só grava se mudou — as
-   mutações vivem em vários sítios (motor, políticas, Tasks, revisão), por isso detecta-se a
-   mudança em vez de a perseguir. Nunca se grava o quadro de uma pasta sobre outra: só depois de
-   carregar a pasta actual. No browser o quadro fica em memória. */
-let boardLoadedFor: string | null = null, boardSaved = "", boardSaveT: ReturnType<typeof setTimeout> | undefined;
-async function loadBoardForFolder(): Promise<void> {
-  const r = boardRoot();
-  boardLoadedFor = null;
+/* ───── uma pasta abre (ADR-0014 P4b4) ─────
+   No desktop as issues são do Project da pasta: este quadro fica vazio e só em memória (o do browser, e a fábrica do
+   auto-teste). O que uma versão antiga lá deixou (`tasks.sqlite3`) passa para o Project uma vez: o backend lê-o do disco,
+   confere a cópia e marca a pasta. Espera-se pelos projectos da pasta (H2: o Project é o do projecto actual) e pede-se uma
+   vez por abertura; se falhar, o ficheiro fica como estava e volta a tentar-se quando a pasta se abrir de novo. */
+let moveAskedFor: string | null = null;
+document.addEventListener("dx:workspace", () => {
+  moveAskedFor = null;
   BL.issues.length = 0; BL.seq = 11;
-  if (!r) { rerender("board"); return; }
-  try {
-    const dto = await tauriBoard().load(r);
-    if (boardRoot() !== r) return; // a pasta mudou entretanto
-    if (dto) { const got = fromBacklogDto(dto); BL.issues.push(...got.issues); BL.seq = got.seq; }
-    boardSaved = JSON.stringify(toBacklogDto(BL));
-    boardLoadedFor = r;
-  } catch (e) { log("board", tbd("readFail", { error: e instanceof Error ? e.message : String(e) })); }
   redrawBoard();
-  void moveOldBoard();
-}
+});
+workspaceProjects.onChange(() => { void moveOldBoard(); });
 function redrawBoard(): void {
   rerender("board");
   if (pane() === "tasks" && panes().tasks) panes().tasks();
 }
-/* ADR-0014 P4b3: the issues of the folder's old board move to its Project, once, when the folder opens. The backend reads
-   them from disk, checks the copy and marks the folder; `tasks.sqlite3` stays as it was. It waits for the folder's projects
-   (H2: the Project is the current project's) and does not start while an issue runs. While it lasts nothing is saved; if it
-   fails, the old board stays as it is and it tries again the next time the folder opens. */
 async function moveOldBoard(): Promise<void> {
   const r = boardRoot();
-  if (!r || r !== boardLoadedFor || !BL.issues.length || !workspaceProjects.ready(r) || run().active) return;
-  if (JSON.stringify(toBacklogDto(BL)) !== boardSaved) return; // a change is still to be saved: the disk does not have it
-  boardLoadedFor = null;
+  if (!isDesktop() || !r || r === moveAskedFor || !workspaceProjects.ready(r)) return;
+  moveAskedFor = r;
   try {
     const moved = await tauriBoard().move(r, workspaceProjects.currentDir() ?? r, currentLocale() === "ptAO" ? "pt" : "en");
-    if (boardRoot() !== r) return;
-    BL.issues.length = 0;
-    boardSaved = JSON.stringify(toBacklogDto(BL));
-    if (moved) {
-      const n = moved.created.length + moved.present.length, present = moved.present.length;
-      toast(present ? tbd("oldBoardMovedPresent", { n, present }) : tbd("oldBoardMoved", { n }));
-    }
+    if (!moved) return;
+    const n = moved.created.length + moved.present.length, present = moved.present.length;
+    toast(present ? tbd("oldBoardMovedPresent", { n, present }) : tbd("oldBoardMoved", { n }));
     services.project?.refresh();
-    redrawBoard();
   } catch (e) {
-    if (boardRoot() !== r) return;
     const error = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String(e.message) : String(e);
     toast(tbd("moveFail", { error })); log("board", tbd("moveFail", { error }));
   }
-  boardLoadedFor = r;
 }
-function saveBoardSoon(): void {
-  clearTimeout(boardSaveT);
-  boardSaveT = setTimeout(() => {
-    const r = boardRoot();
-    if (!r || r !== boardLoadedFor) return;
-    const dto = toBacklogDto(BL), json = JSON.stringify(dto);
-    if (json === boardSaved) return;
-    boardSaved = json;
-    tauriBoard().save(r, dto).catch((e) => { boardSaved = ""; log("board", tbd("saveFail", { error: e instanceof Error ? e.message : String(e) })); });
-  }, 400);
-}
-document.addEventListener("dx:workspace", () => { void loadBoardForFolder(); });
-workspaceProjects.onChange(() => { void moveOldBoard(); });
-for (const ev of ["click", "change", "drop"]) document.addEventListener(ev, saveBoardSoon, true);
 
 /* ───── raiz de composição: liga os adaptadores do bridge (infra) às portas do motor
    (application). O motor fica puro (sem window/DOM); o `window`/DOM ficam deste lado. O
@@ -170,7 +131,7 @@ const engine = makeBoardEngine({
   },
   agent: { available: () => agentAvailable(), story: (st) => agentStory(st) },
   terminal: { echo: (h) => echo(h), echoCmd: (c) => echoCmd(c), newInput: (nf) => newInput(nf), setPanelTab: (t, nf) => setPanelTab(t, nf), getVar: (k) => getVar(k), projectTests: () => projectTests() },
-  view: { rerender: (k) => { rerender(k); if (k === "board") saveBoardSoon(); }, refresh: () => refresh(), rerenderCodev: () => { if (pane() === "codev" && panes().codev) panes().codev(); } },
+  view: { rerender: (k) => rerender(k), refresh: () => refresh(), rerenderCodev: () => { if (pane() === "codev" && panes().codev) panes().codev(); } },
   notifier: { toast: (m) => toast(m), note: (m) => note(m), log: (s, m) => log(s, m) },
   nav: { openTab: (t) => openTab(t), palette: (pre, cfg) => palette(pre, cfg) },
   orchestration: { runIssue: (it) => runIssueCosted(it), approveIssue: (id) => approveExplained(id) },
@@ -196,10 +157,9 @@ const { mkIssue, setStage, autoTest, runIssue, delegate, runSprint, approveIssue
 
 /* One board: with the agent (desktop, a folder open) the folder's board is the Project's — the one `/backlog` and
    `/project` fill. This «Quadro» keeps its own store and never saw those issues: opening it there showed an empty
-   board after the backlog was created (2026-12-22). Without the agent the desktop app opens the Project too, unless the old
-   board has issues: this is the only place to work on them until they move there (ADR-0014 P4b3). In the browser it stays. */
+   board after the backlog was created (2026-12-22). In the browser there is no Project: it stays here. */
 function openBoard(): void {
-  if (services.project && (agentAvailable() || (projectAvailable() && !BL.issues.length))) return services.project.openProject("board");
+  if (services.project && (agentAvailable() || projectAvailable())) return services.project.openProject("board");
   openLegacyBoard();
 }
 

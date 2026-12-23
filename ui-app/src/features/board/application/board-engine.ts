@@ -167,18 +167,22 @@ export function makeBoardEngine(deps: BoardDeps): BoardEngine {
     if (errs.length) { chat.card("quadro", `<p>O desenho tem erros, por isso não gero issues a partir dele:</p>${errs.map((e) => `<div class="fixl"><b>✖</b><span>${esc(e[1])}</span></div>`).join("")}`); return; }
     if (!plan.length) { chat.card("quadro", "Não há componentes <b>planeados</b> novos no desenho. Acrescenta um no Studio (contorno tracejado) e gera de novo."); return; }
     const made = genBacklogIssues(plan);
+    /* ADR-0014 P4b2 e P4b4: com um Project, as issues vão só como propostas e nada fica neste quadro, que lá não se
+       grava. Os componentes só passam a «em curso» se chegaram todas: assim podem gerar-se de novo. */
+    const inProject = project?.available() ? project : null;
+    if (inProject) {
+      const ids = new Set(made.map((i) => i.id)), sent = await inProject.propose(made);
+      BL().issues.splice(0, BL().issues.length, ...BL().issues.filter((i) => !ids.has(i.id)));
+      if (sent < made.length) { chat.card("quadro", `<p>${esc(copy("proposalsFailed", { sent, n: made.length }))}</p>`); return; }
+    }
     plan.forEach((n) => { store.design().nodes.find((x) => x.id === n.id)!.st = "wip"; });
-    made.forEach((i) => { i.stage = i.sprint === 0 ? "todo" : "backlog"; });
     store.saveDesign();
-    /* ADR-0014 P4b2: com um Project, as issues vão só como propostas (antes ficavam também no quadro antigo, em
-       duplicado). Se alguma não chegou lá, ficam no quadro, como dantes: nenhuma se perde. */
-    if (project?.available() && (await project.propose(made)) === made.length) {
-      const sent = new Set(made.map((i) => i.id));
-      BL().issues.splice(0, BL().issues.length, ...BL().issues.filter((i) => !sent.has(i.id)));
+    if (inProject) {
       chat.card("quadro", `<p>${esc(copy("proposalsSent", { n: made.length }))}</p>${made.map((i) => `<div class="fixl"><span>${esc(i.title)}</span></div>`).join("")}`);
-      view.rerender("board"); project.openInbox();
+      inProject.openInbox();
       return;
     }
+    made.forEach((i) => { i.stage = i.sprint === 0 ? "todo" : "backlog"; });
     chat.card("quadro", `<p>Criei <b>${made.length}</b> issues a partir de <b>${plan.length}</b> componentes planeados no Studio. Cada uma é implementada pelo agente quando a delegares (o plano passa por ti).</p>${made.map((i) => `<div class="fixl"><code>${i.id}</code><span>${esc(i.title)} → ${esc((directory.agents()[i.agent] || { n: i.agent }).n)}</span></div>`).join("")}`);
     notifier.log("quadro", `backlog gerado do Studio: ${made.length} issues`); view.rerender("board"); openBoard();
   }

@@ -42,7 +42,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 439 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 437 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -137,7 +137,7 @@ e auditoria).
 | [Explain · Code review · Under the hood](docs/areas/codereview.md) | `features/codereview/`, o painel `#cr-side` |
 | [Source Control, git real e IA nas acções git](docs/areas/scm.md) | `features/scm/`, `tutor_eval::gitwork`, mensagens de commit e pull requests |
 | [Run and Debug, o depurador real e o rr](docs/areas/debug.md) | `features/debug/`, `dapc`, `dbgtools`, `rr` |
-| [Quadro Tasks: backlog, sprints e kanban](docs/areas/board.md) | `features/board/` (o quadro antigo, não o Project) |
+| [Quadro Tasks: backlog, sprints e kanban](docs/areas/board.md) | `features/board/` (o painel Tasks e o quadro do browser, não o Project) |
 | [Multi Co-Dev: plano paralelo, sessões, worktrees, porta de integração e autonomia](docs/areas/multi-codev.md) | várias sessões Co-Dev, worktrees por issue, revisor, porta de integração, autonomia e PRs |
 | [Project: /backlog, /project, métodos e métricas](docs/areas/project.md) | `tutor_board::project`, métodos (Scrum/XP/Kanban), relatórios e insights |
 | [Visualize execution](docs/areas/visualizer.md) | `features/visualizer/` |

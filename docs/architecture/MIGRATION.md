@@ -79,7 +79,7 @@ Registados em `src-tauri/src/lib.rs:784` (`tauri::generate_handler!`).
 | `fsops.rs` | 10 | `pick_folder`, `list_dir`, `read_text_file`, `write_text_file`, `create_path`, `delete_path`, `rename_path`, `workspace_tree`, `workspace_action`, `workspace_resolve` |
 | `lsp.rs` | 8 | `lsp_start/did_open/did_change/definition/references/hover/rename/prepare_rename` |
 | `pty.rs` | 4 | `pty_spawn`, `pty_spawn_in_session`, `pty_write`, `pty_resize` |
-| `board.rs` | 2 | `board_load`, `board_save` |
+| `board.rs` | 2 | `board_load`, `board_save` (retirados na P4b4 do ADR-0014) |
 
 > A matriz detalhada (args, retorno, erro, evento, consumidor na UI, política)
 > é entregável da Etapa 1 — ver **`docs/architecture/IPC-MATRIX.md`** (133
