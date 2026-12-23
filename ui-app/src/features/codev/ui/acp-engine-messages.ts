@@ -14,7 +14,7 @@ export const CODEV_ACP_MESSAGES = {
     speaker: "{label} · your account",
     setTitle: "Agents of your account (experimental)",
     setBody:
-      "Lets the composer run a Co-Dev conversation on an installed agent that speaks the Agent Client Protocol (Claude Code, Gemini CLI, Codex…), with your own account. The usage counts on your plan; its program runs outside dxtutor's policy, sandbox and redaction. Each file it writes comes to the editor as blocks, and starting it asks you first, with the exact command.",
+      "Lets a Co-Dev conversation run on an agent you installed, such as Claude Code, Gemini CLI or Codex. It uses your account and counts on your plan. The agent runs outside dxtutor's policy, sandbox and redaction: starting it asks you first, with the exact command, and each file it writes comes to the editor as blocks.",
     setOn: "Allow the agents of my account",
     setNone: "No installed agent speaks ACP. Install one below, in «Set up the agents».",
     setFound: "Installed: {list}",
@@ -59,7 +59,7 @@ export const CODEV_ACP_MESSAGES = {
     speaker: "{label} · a tua conta",
     setTitle: "Agentes da tua conta (experimental)",
     setBody:
-      "Deixa o compositor correr uma conversa do Co-Dev num agente instalado que fala o Agent Client Protocol (Claude Code, Gemini CLI, Codex…), com a tua conta. O uso conta no teu plano; o programa dele corre fora da política, da sandbox e da redacção do dxtutor. Cada ficheiro que escreve chega ao editor como blocos, e lançá-lo pergunta-te antes, com o comando exacto.",
+      "Deixa uma conversa do Co-Dev correr num agente que instalaste, como o Claude Code, o Gemini CLI ou o Codex. Usa a tua conta e conta no teu plano. O agente corre fora da política, da sandbox e da protecção de dados do dxtutor: arrancá-lo pergunta-te primeiro, com o comando exacto, e cada ficheiro que ele escreve chega ao editor como blocos.",
     setOn: "Permitir os agentes da minha conta",
     setNone: "Nenhum agente instalado fala ACP. Instala um abaixo, em «Configurar os agentes».",
     setFound: "Instalados: {list}",

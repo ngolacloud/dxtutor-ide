@@ -52,6 +52,12 @@
   .set-keys .rowline{padding:6px 14px}
   /* os agentes da conta: o título é a categoria */
   .cdv-acp-engine-host>h2:first-child{margin-top:14px}
+  /* permitir ou não é um interruptor, como nas outras páginas; o texto fica à esquerda */
+  .cdv-acp-engine label.rowline{flex-direction:row-reverse;justify-content:space-between;cursor:pointer}
+  .cdv-acp-engine input[type=checkbox]{appearance:none;flex:none;margin:0;width:28px;height:16px;border:1px solid var(--border-strong);border-radius:var(--r-pill);background:var(--bg-sel);position:relative;cursor:pointer}
+  .cdv-acp-engine input[type=checkbox]::after{content:"";position:absolute;top:1px;left:1px;width:12px;height:12px;border-radius:50%;background:var(--fg-muted);transition:.12s}
+  .cdv-acp-engine input[type=checkbox]:checked{background:var(--accent)}.cdv-acp-engine input[type=checkbox]:checked::after{left:13px;background:#fff}
+  .cdv-acp-engine input[type=checkbox]:disabled{opacity:.5;cursor:default}
   .set-l>span::first-letter{text-transform:uppercase}
   .cdv-projects-home .rowline{flex-wrap:wrap}.cdv-projects-home code{min-width:0;overflow-wrap:anywhere;font-family:var(--font-mono);font-size:var(--fs-md)}
   .set-cat .tbl-wrap .rowline{padding:9px 14px}

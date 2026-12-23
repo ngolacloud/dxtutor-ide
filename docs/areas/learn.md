@@ -5,6 +5,10 @@
 
 ## Learning Track + plugins de curso (`ui-app/src/features/learn/`, `crates/tutor-plugins/`)
 
+**A escolha de cursos (`#onb`, 2026-12-23):** uma linha por curso (ícone, nome, «Install» ou «Available»); só o instalado leva resumo, e de onde vêm os
+cursos diz-se uma vez, no topo. Fecha-se pelo botão, pelo Escape e fora da caixa, mesmo sem linguagem escolhida (antes ficava presa no ecrã), e
+redesenhar no mesmo passo mantém o scroll.
+
 ADR-0005. Os cursos de linguagem são **plugins** (dados, não código): um repo GitHub com
 `dxtutor-plugin.json` + cursos no formato `tutor_core::Course` (TOML/JSON), com
 `Course.overview` e `Unit.concepts` (o texto de leitura de cada tópico). Os oficiais vivem em
