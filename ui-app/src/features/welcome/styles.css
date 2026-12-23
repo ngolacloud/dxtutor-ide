@@ -1,6 +1,6 @@
 /* estilos da página de boas-vindas e dos walkthroughs (r23 F6, features/welcome); prefixo wel-, a posição em src/app/styles.ts não decide nada */
   .wel{max-width:1040px}
-  .wel-head{display:flex;align-items:center;gap:14px;margin-bottom:18px}.wel-head h1{font-size:var(--fs-2xl);font-weight:600;margin:0}
+  .wel-head{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px}.wel-head h1{font-size:var(--fs-2xl);font-weight:600;line-height:1.25;margin:0 0 4px}
   .wel-logo{width:40px;height:40px;display:grid;place-items:center;background:var(--accent-grad);border-radius:var(--r-card);color:#fff;box-shadow:var(--sh-acc);flex:none}
   .wel-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:36px}
   @media (max-width:820px){.wel-cols{grid-template-columns:1fr;gap:18px}}

@@ -30,7 +30,7 @@
   #pane-infra .ip-h{display:flex;align-items:center;gap:6px;width:100%;height:34px;padding:0 16px 0 10px;font-size:var(--fs-base);font-weight:600;color:var(--fg);text-align:left}
   #pane-infra .ip-h:hover{background:var(--bg-hover)}
   #pane-infra .ip-h svg.ico{width:12px;height:12px;color:var(--fg-muted);transition:transform .12s}#pane-infra .ip-h[aria-expanded=true] svg.ico{transform:rotate(90deg)}
-  #pane-infra .ip .scm-grp{padding:8px 16px 4px;font-weight:500;color:var(--fg-muted)}
+  #pane-infra .ip .scm-grp{padding:8px 16px 4px;font-weight:500;color:var(--fg-muted)}#pane-infra .ip .scm-grp .cnt{color:var(--fg-dim)}
   #pane-infra .ip .scm-row .nm{flex:none;max-width:62%}#pane-infra .ip .scm-row .pth{margin-left:auto}
   /* uma linha com etiquetas parte em duas quando não cabe, em vez de as cortar */
   #pane-infra .ip .scm-row:has(.tag){height:auto;min-height:var(--row-h);flex-wrap:wrap;row-gap:2px}

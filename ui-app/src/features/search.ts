@@ -29,10 +29,11 @@ import { services } from "../app/services";
 import { searchClient, type SearchHit } from "../platform/tauri/search";
 import { registerActions } from "../app/actions";
 import { translator } from "../app/i18n";
-import { SEARCH_MESSAGES } from "./search.messages";
+import { SEARCH_BOX_MESSAGES, SEARCH_MESSAGES } from "./search.messages";
 import { SEARCH_DESKTOP_MESSAGES } from "./search.desktop-messages";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(SEARCH_MESSAGES);
+const tb = translator(SEARCH_BOX_MESSAGES);
 const txd = translator(SEARCH_DESKTOP_MESSAGES);
 
 /** Uma ocorrência numa linha: nº da linha (1-based), a linha, o offset do match nela. */
@@ -150,7 +151,7 @@ function renderSearchPane(): void {
     el.dataset.b = "1";
     el.innerHTML =
       hd("Pesquisa") +
-      `<div class="sections"><input class="inp" id="s-q" placeholder="${txt("searchInAllFiles")}"><input class="inp" id="s-r" placeholder="${txt("replaceWith")}"><div id="s-res"></div></div>`;
+      `<div class="sections"><input class="inp" id="s-q" placeholder="${tb("query")}"><input class="inp" id="s-r" placeholder="${txt("replaceWith")}"><div id="s-res"></div></div>`;
     const qel = $("#s-q") as HTMLInputElement | null;
     if (qel) qel.oninput = doSearch;
     $("#s-res")?.addEventListener("click", onResultClick);
