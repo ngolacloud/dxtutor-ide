@@ -5,7 +5,7 @@
     --bg-tab-inactive:#19191b; --bg-input:#202023; --bg-hover:#242428;
     --bg-sel:#2a2a30; --bg-sel-inactive:#26262a; --bg-menu:#1d1d20;
     --border:#2a2a2e; --border-strong:#37373c; --seam:#202023; --guide:#2f2f34;
-    --fg:#e8e8ea; --fg-dim:#8a8a90; --fg-muted:#6e6e75; --fg-bright:#fff;
+    --fg:#e8e8ea; --fg-dim:#a0a0a7; --fg-muted:#85858d; --fg-bright:#fff;
     --accent:#e06c3b; --accent-hover:#f08a4b; --accent-grad:linear-gradient(var(--accent),var(--accent));
     --accent-soft:rgba(224,108,59,.12); --blue:#4a9eff;
     --green:#5cc9a7; --git-u:#73c991; --git-m:#d7a860; --git-d:#f1707a;
