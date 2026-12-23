@@ -294,8 +294,10 @@ test("planning poker: alone, then a hidden vote with the PairCode guest", async 
   await expect.poll(() => sent(page, "update_issue")).toEqual([{ op: "update_issue", key: "PRJ-1", points: 5 }]);
   expect(await votes()).toEqual([]);
 
-  await page.evaluate(() => (window as unknown as { PAIR: { ui: { start(): void } } }).PAIR.ui.start());
-  await page.waitForFunction(() => (window as unknown as { PAIR: { state: string; peerName: string } }).PAIR.peerName === "Ana");
+  await page.keyboard.press("Control+Alt+p");
+  await page.locator('#pair-pm [data-action="pair:start"]').click();
+  await expect(page.locator("#st-pair")).toContainText("Ana");
+  await page.keyboard.press("Escape");
   await page.locator('.pj-issue [data-action="pj-poker"]').click();
   await card("3").click();
   await expect(dialog.locator(".pj-pk-st")).toContainText("Ana");

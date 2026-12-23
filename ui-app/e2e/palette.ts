@@ -45,7 +45,8 @@ export const advertised = (page: Page): Promise<Advertised[]> =>
     return out;
   });
 
-/** Corre o comando de uma tecla anunciada, pela linha da paleta ou do menu, sem mexer no foco. */
+/** Corre o comando de uma tecla anunciada, pela linha da paleta ou do menu, sem mexer no foco. Na paleta procura-se pelo
+ *  nome e pela tecla, não pela posição: os comandos recentes sobem ao topo da lista. */
 export const runAdvertised = (page: Page, a: Advertised): Promise<void> =>
   page.evaluate((x) => {
     if (x.from === "menu") {
@@ -56,7 +57,8 @@ export const runAdvertised = (page: Page, a: Advertised): Promise<void> =>
     const input = document.querySelector<HTMLInputElement>("#pal-in")!;
     input.value = ">";
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    const row = document.querySelectorAll<HTMLElement>("#pal-list .pi")[x.index[0]];
+    const row = [...document.querySelectorAll<HTMLElement>("#pal-list .pi")].find((r) => r.querySelector("span")?.textContent === x.label && r.querySelector(".key")?.textContent === x.key);
     input.value = "";
+    if (!row) throw new Error(`no ${x.key} (${x.label}) in the palette`);
     row.click();
   }, a);

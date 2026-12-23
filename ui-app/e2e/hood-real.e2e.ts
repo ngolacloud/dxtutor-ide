@@ -122,7 +122,7 @@ test("machine code per line (debug and release), the compiler's stages, measured
 test("the JVM bytecode of a line of Java", async ({ page }) => {
   await boot(page);
   await openFile(page, "src/Till.java");
-  await page.evaluate(() => (window as unknown as { hoodCmd: () => void }).hoodCmd());
+  await page.locator('#breadcrumbs [data-action="tabs:hoodCmd"]').click();
   await expect(page.locator('[data-action="hd-open-trace"]')).toHaveCount(0);
   await page.locator('[data-action="hd-open-real"]').click();
   const hd = page.locator(".hd").filter({ has: page.locator(".hd-src") }).first();

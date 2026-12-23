@@ -44,7 +44,8 @@ async function seen(page: Page): Promise<Record<string, unknown>> {
       agent: v("--agent-w"),
       bottom: shown(".pcontent.show"),
       palette: !!pal?.classList.contains("show"),
-      paletteText: (document.querySelector("#pal input") as HTMLInputElement | null)?.value ?? null,
+      // só com a paleta à vista: escondida, a caixa guarda o último texto e ninguém o lê
+      paletteText: pal?.classList.contains("show") ? (pal.querySelector("input") as HTMLInputElement | null)?.value ?? null : null,
       tab: document.querySelector("#tabs .tab.active .nm")?.textContent ?? null,
       focus: a ? a.id || a.tagName : null,
       chord: document.querySelector("#st-chord")?.textContent ?? "",

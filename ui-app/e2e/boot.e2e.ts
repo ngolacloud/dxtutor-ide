@@ -33,14 +33,6 @@ test("arranca sem erros e desenha a estrutura principal", async ({ page }) => {
   for (const sel of ["#menubar", "#activity", "#pane-explorer", "#tabs", "#panel", "#agent", "#ag-compose #cc", ".status"]) {
     await expect(page.locator(sel).first(), sel).toBeVisible();
   }
-  // os globais de que o resto da app depende existem (a ordem das tags foi respeitada)
-  // U7p17: o `goPane` saiu do window — quem muda de painel é o teste a seguir, que CLICA em cada item da barra de
-  // actividade e exige que o pane dele apareça; é prova melhor do que a existência do nome.
-  const globals = await page.evaluate(() => {
-    const w = window as unknown as Record<string, unknown>;
-    return ["svg"].filter((k) => typeof w[k] !== "function");
-  });
-  expect(globals, "globais em falta").toEqual([]);
   // U7p24: o Co-Dev saiu do window — o que prova que ele arrancou é o que desenha: o modelo e os três modos
   await expect(page.locator("#ag-model-l")).not.toBeEmpty();
   await expect(page.locator('#modebar [data-action="set-mode"]')).toHaveCount(3);
