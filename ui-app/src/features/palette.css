@@ -9,4 +9,6 @@
   .pi.on{background:var(--accent-soft)}.pi:hover{background:var(--bg-hover)}
   .pi .d{color:var(--fg-muted);font-size:var(--fs-md);overflow:hidden;text-overflow:ellipsis}
   .pi .key{margin-left:auto;color:var(--fg-muted);font-family:var(--font-mono);font-size:var(--fs-sm)}
+  .pi i{font-style:normal;color:var(--fg-dim)}
+  .pal-sec{padding:6px 9px 3px;font-size:var(--fs-sm);color:var(--fg-muted)}.pi+.pal-sec{margin-top:5px;padding-top:8px;border-top:1px solid var(--border)}
   .pal-empty{padding:10px;color:var(--fg-muted);font-size:var(--fs-base)}
