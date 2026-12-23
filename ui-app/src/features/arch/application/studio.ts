@@ -134,11 +134,12 @@ export function makeArchStudio(deps: ArchStudioDeps) {
   const selectedGroup = (): string | undefined => (s.sel?.t === "group" ? s.sel.id : undefined);
 
   /** Liga dois componentes; pede o nome do evento quando a relação publica ou consome. */
-  function connectNodes(from: string, to: string): void {
+  async function connectNodes(from: string, to: string): Promise<void> {
     const a = node(from), b = node(to);
     if (!a || !b) return;
     const takesEvent = isEventKind(a.kind) && isEventKind(b.kind) && relationTakesEvent(relationFor(a.kind, b.kind));
-    const event = takesEvent ? (workspace.prompt("Event name (routing key):", "") ?? "").trim() : "";
+    const event = takesEvent ? (await workspace.prompt("Event name (routing key):", "") ?? "").trim() : "";
+    if (!node(from) || !node(to)) return;  // apagados enquanto se perguntava
     if (connect(s.design, from, to, event)) s.sel = { t: "edge", i: s.design.connections.length - 1 };
     changed();
   }
@@ -172,9 +173,9 @@ export function makeArchStudio(deps: ArchStudioDeps) {
 
   /** Substitui o desenho por um importado (sem posições → auto-layout). Confirma se o
    *  desenho actual não está vazio. */
-  function replaceDesign(next: Design, positioned: boolean): boolean {
+  async function replaceDesign(next: Design, positioned: boolean): Promise<boolean> {
     const current = s.design.components.length + s.design.groups.length;
-    if (current && !workspace.confirm("Replace the current design with the imported one? The current design is not kept.")) return false;
+    if (current && !await workspace.confirm("Replace the current design with the imported one? The current design is not kept.")) return false;
     s.design = positioned ? next : autoLayout(next);
     s.sel = null;
     s.linking = null;
@@ -193,7 +194,7 @@ export function makeArchStudio(deps: ArchStudioDeps) {
     if (!gateway.available()) { ioFail(NEEDS_DESKTOP); return false; }
     try {
       const r = await gateway.importMermaid(source);
-      if (!replaceDesign(r.design, false)) { repaint("inspector"); return false; }
+      if (!await replaceDesign(r.design, false)) { repaint("inspector"); return false; }
       s.io = true;
       s.importWarnings = r.warnings;
       s.ioMessage = `Imported ${r.design.components.length} components, ${r.design.connections.length} arrows and ${r.design.groups.length} groups.`;
@@ -263,10 +264,10 @@ export function makeArchStudio(deps: ArchStudioDeps) {
       const name = `${defaultExportName(d)}.${EXPORT_EXT[format]}`;
       const root = workspace.root();
       if (gateway.available() && root) {
-        const rel = (workspace.prompt(`Save in the project folder (${root}) as:`, `${EXPORT_DIR}/${name}`) ?? "").trim();
+        const rel = (await workspace.prompt(`Save in the project folder (${root}) as:`, `${EXPORT_DIR}/${name}`) ?? "").trim();
         if (!rel) return null;
         if (!isSafeRel(rel)) { ioFail(`«${rel}» must be a path inside the project folder.`); return null; }
-        if (!workspace.confirm(`Write ${rel} in ${root}? An existing file with that name is replaced.`)) return null;
+        if (!await workspace.confirm(`Write ${rel} in ${root}? An existing file with that name is replaced.`)) return null;
         try {
           const written = await gateway.saveExport(root, rel, bytes);
           s.ioMessage = `${written} written.`;
@@ -295,7 +296,7 @@ export function makeArchStudio(deps: ArchStudioDeps) {
       if (/\.json$/i.test(rel)) {
         const design = readDesignFile(text);
         if (!design) { ioFail(`${rel} is not a Studio design file.`); return; }
-        if (replaceDesign(design, true)) s.ioMessage = `${rel} opened.`;
+        if (await replaceDesign(design, true)) s.ioMessage = `${rel} opened.`;
         repaint("inspector");
         return;
       }
@@ -469,9 +470,9 @@ export function makeArchStudio(deps: ArchStudioDeps) {
     // ── auto-layout ──
     /** Arruma tudo por camadas, de cima para baixo. Substitui as posições à mão: pede
      *  confirmação quando já há componentes. */
-    arrange(confirmed = false): boolean {
+    async arrange(confirmed = false): Promise<boolean> {
       if (!s.design.components.length && !s.design.groups.length) return false;
-      if (!confirmed && !workspace.confirm("Lay out the whole design top to bottom? The positions you set by hand will be replaced.")) return false;
+      if (!confirmed && !await workspace.confirm("Lay out the whole design top to bottom? The positions you set by hand will be replaced.")) return false;
       const next = autoLayout(s.design);
       s.design.components = next.components;
       s.design.groups = next.groups;
@@ -564,7 +565,7 @@ export function makeArchStudio(deps: ArchStudioDeps) {
       else if (s.linking !== id) {
         const from = s.linking;
         s.linking = null;
-        connectNodes(from, id);
+        void connectNodes(from, id);
         return;
       }
       repaint("all");
@@ -584,7 +585,7 @@ export function makeArchStudio(deps: ArchStudioDeps) {
       }
       const files = s.preview ?? (await preview());
       if (s.opError) return null;
-      if (!workspace.confirm(`Write ${files.length} files under ${root}? Existing files are never overwritten.`)) return null;
+      if (!await workspace.confirm(`Write ${files.length} files under ${root}? Existing files are never overwritten.`)) return null;
       s.opError = "";
       try {
         s.written = await gateway.scaffold(root, toArchitecture(s.design));

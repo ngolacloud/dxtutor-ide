@@ -23,7 +23,7 @@ export interface RulesState {
 
 export interface RulesDeps {
   gateway: RulesGateway;
-  workspace: { root(): string | null; confirm(message: string): boolean; prompt(message: string, initial: string): string | null };
+  workspace: { root(): string | null; confirm(message: string): Promise<boolean>; prompt(message: string, initial: string): Promise<string | null> };
   /** O desenho do Studio (para as camadas que nascem dele). */
   design(): Design;
   repaint(): void;
@@ -136,7 +136,7 @@ export function makeRulesEditor(deps: RulesDeps) {
       const root = workspace.root();
       const a = s.adrs.find((x) => x.path === path);
       if (!root || !a || a.accepted) return;
-      if (!workspace.confirm(`Accept ${a.id} — ${a.title}?\n\nIts status becomes accepted and your name is written under it. Deviations that name it start to pass the architecture checks.`)) return;
+      if (!await workspace.confirm(`Accept ${a.id} — ${a.title}?\n\nIts status becomes accepted and your name is written under it. Deviations that name it start to pass the architecture checks.`)) return;
       try {
         const next = await gateway.acceptAdr(root, path);
         s.adrs = s.adrs.map((x) => (x.path === path ? next : x));
@@ -155,7 +155,7 @@ export function makeRulesEditor(deps: RulesDeps) {
       const onlyAdrs = !s.changed.includes(RULES_FILE);
       const ids = s.adrs.filter((a) => s.changed.includes(a.path)).map((a) => a.id);
       const initial = onlyAdrs ? `docs(adr): accept ${ids.join(", ")}` : ids.length ? `docs(arch): update the architect's rules; accept ${ids.join(", ")}` : "docs(arch): update the architect's rules";
-      const message = workspace.prompt(`Commit only:\n${s.changed.join("\n")}\n\nMessage:`, initial);
+      const message = await workspace.prompt(`Commit only:\n${s.changed.join("\n")}\n\nMessage:`, initial);
       if (!message || !message.trim()) return null;
       try {
         const hash = await gateway.commit(root, [...s.changed], message.trim());

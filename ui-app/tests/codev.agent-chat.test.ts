@@ -946,7 +946,7 @@ test("RF-G07: depois do Stop, a barra mantém ou descarta (volta ao checkpoint d
   expect(parseAgentEvent({ session: "S1", event: { kind: "stop_review", checkpoint: 3, files: ["a.rs"] } })?.event).toEqual({ kind: "stop_review", checkpoint: 3, files: ["a.rs"] });
   expect(parseAgentEvent({ session: "S1", event: { kind: "stop_review", checkpoint: "3", files: [] } })).toBeNull();
   let answer = false;
-  const t = setup("allow", { confirm: () => answer });
+  const t = setup("allow", { confirm: async () => answer });
   const bars: Array<{ on: { keep(): void; discard(): void }; settled: string[] }> = [];
   (t.deps.presenter as unknown as Record<string, unknown>).stopReview = (_c: unknown, info: { checkpoint: number; files: string[] }, on: { keep(): void; discard(): void }) => {
     t.calls.push(`stopReview ${info.checkpoint} ${info.files.join(",")}`);

@@ -179,8 +179,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
         const bar = presenter.stopReview(t.card, { checkpoint: cp, files: e.files }, {
           keep: () => bar.settle(copy("stopKept")),
           discard: () => {
-            if (deps.confirm && !deps.confirm(copy("stopDiscardConfirm", { n: e.files.length, id: cp }))) return;
             void (async () => {
+              if (deps.confirm && !await deps.confirm(copy("stopDiscardConfirm", { n: e.files.length, id: cp }))) return;
               try {
                 await gateway.rewind(sess, cp, false);
                 await deps.reloadFromDisk();

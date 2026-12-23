@@ -99,7 +99,7 @@ function deps(over: Partial<ProjectDeps> = {}) {
     workspace: { root: () => "/proj", me: () => "Ana" },
     git: { available: () => true, branch: vi.fn(async () => undefined), log: vi.fn(async () => [{ hash: "abc", subject: "PRJ-1 x", at: NOW }]) },
     codev: { available: () => true, work: vi.fn() },
-    dialog: { prompt: vi.fn(() => "production is down"), confirm: () => true },
+    dialog: { prompt: vi.fn(async () => "production is down"), confirm: async () => true },
     notify: { toast: (m) => toasts.push(m) },
     now: () => NOW,
     ...over,
@@ -165,7 +165,7 @@ describe("the Project use case", () => {
   });
 
   it("no reason, no move; errors that cannot be overridden become a toast", async () => {
-    const { d, calls, toasts } = deps({ dialog: { prompt: () => null, confirm: () => true } });
+    const { d, calls, toasts } = deps({ dialog: { prompt: async () => null, confirm: async () => true } });
     const s = makeProjectService(d);
     await s.open();
     expect(await s.move("PRJ-3", "progress")).toBe(false);
@@ -498,7 +498,7 @@ describe("the Project markup", () => {
     let answer = false;
     const issuePrompt = vi.fn(async () => builtin);
     let message: string | null = null;
-    const { d, toasts } = deps({ gateway: { ...deps().d.gateway, issuePrompt }, templates: files, dialog: { prompt: (_m, initial) => message ?? initial ?? null, confirm: () => answer } });
+    const { d, toasts } = deps({ gateway: { ...deps().d.gateway, issuePrompt }, templates: files, dialog: { prompt: async (_m, initial) => message ?? initial ?? null, confirm: async () => answer } });
     const s = makeProjectService(d);
     await s.open();
     await s.select("PRJ-1");

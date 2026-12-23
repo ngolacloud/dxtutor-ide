@@ -4,6 +4,7 @@
    sub-agent, the usage, a checkpoint and the turn's report. Proves the tab draws them, that
    «Rewind to here» asks the backend for files AND conversation, that the permission rules
    are saved through the backend, and that the report also lands in the chat. */
+import { answer } from "./ask";
 import { test, expect, type Page } from "@playwright/test";
 
 function fakeBackend(): void {
@@ -102,8 +103,12 @@ test("the «Co-Dev run» tab: plan with files, tasks, reviewer, context, report,
   await page.screenshot({ path: test.info().outputPath("a3-run.png") });
 
   // «Rewind to here»: files and conversation, through the backend
-  page.once("dialog", (d) => void d.accept());
+  // «Cancelar» não volta atrás: o pedido só sai depois da resposta (em 2026-12-23 saía antes)
   await tab.locator('[data-action="hx-rewind"][data-on="1|1"]').click();
+  await answer(page, "no");
+  expect(await calls(page, "codev_agent_rewind")).toEqual([]);
+  await tab.locator('[data-action="hx-rewind"][data-on="1|1"]').click();
+  await answer(page, "ok");
   await expect.poll(async () => (await calls(page, "codev_agent_rewind")).at(-1)).toEqual({ sessionId: "S1", checkpoint: 1, conversation: true });
 
   // the rules are saved through the backend

@@ -92,7 +92,7 @@ function deps() {
     root: () => "/p",
     reloadFromDisk: vi.fn(async () => undefined),
     open: vi.fn(),
-    confirm: vi.fn(() => true),
+    confirm: vi.fn(async () => true),
     notify: (m: string) => notes.push(m),
   };
   return { d, gateway, notes };
@@ -112,7 +112,7 @@ describe("the harness use case", () => {
 
   it("asks before rewinding or trusting, and saves only clean rules", async () => {
     const { d, gateway } = deps();
-    d.confirm.mockReturnValueOnce(false);
+    d.confirm.mockResolvedValueOnce(false);
     const h = makeHarness(d);
     await h.refresh();
     await h.rewind(1, false);
@@ -291,7 +291,7 @@ describe("MCP servers in the «Co-Dev run» tab", () => {
     expect(gateway.mcpSignIn).toHaveBeenCalledWith("/p", "docs");
     expect(gateway.extensions).toHaveBeenCalledTimes(1);
     expect(notes.at(-1)).toContain("Entraste em «docs»");
-    d.confirm.mockReturnValueOnce(false);
+    d.confirm.mockResolvedValueOnce(false);
     await h.mcpSignOut("docs");
     expect(gateway.mcpSignOut).not.toHaveBeenCalled();
     await h.mcpSignOut("docs");

@@ -244,16 +244,16 @@ const table: ActionTable = {
   "pj-submit": { click: submit },
   "pj-sprint-start": { click: (e) => void projectService.apply({ op: "start_sprint", id: e.on }) },
   "pj-sprint-close": {
-    click: (e) => {
-      const p = projectService.state().project;
-      const next = p?.sprints.find((s) => s.state === "planned" && s.id !== e.on) ?? null;
+    click: async (e) => {
+      const id = e.on, p = projectService.state().project;
+      const next = p?.sprints.find((s) => s.state === "planned" && s.id !== id) ?? null;
       const where = next ? next.name : "o backlog";
-      if (dialog.confirm(`Fechar a sprint? O trabalho por terminar passa para ${where}.`)) {
-        void projectService.apply({ op: "close_sprint", id: e.on, carry_to: next?.id ?? null });
+      if (await dialog.confirm(`Fechar a sprint? O trabalho por terminar passa para ${where}.`)) {
+        void projectService.apply({ op: "close_sprint", id, carry_to: next?.id ?? null });
       }
     },
   },
-  "pj-rel-del": { click: (e) => { if (dialog.confirm(`Apagar a release ${e.on}?`)) void projectService.apply({ op: "delete_release", version: e.on }); } },
+  "pj-rel-del": { click: async (e) => { const version = e.on; if (await dialog.confirm(`Apagar a release ${version}?`)) void projectService.apply({ op: "delete_release", version }); } },
   "pj-retro-add": {
     keydown: enter((e) => {
       const active = projectService.state().project?.sprints.find((s) => s.state === "active");

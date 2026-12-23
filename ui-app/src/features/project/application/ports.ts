@@ -104,8 +104,8 @@ export interface TemplateFiles {
 }
 
 export interface Dialog {
-  prompt(message: string, initial?: string): string | null;
-  confirm(message: string): boolean;
+  prompt(message: string, initial?: string): Promise<string | null>;
+  confirm(message: string): Promise<boolean>;
 }
 
 export interface Notifier {
