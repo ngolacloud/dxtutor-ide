@@ -431,3 +431,7 @@ só lá e só no macOS; a permissão é a `core:menu:default`, dentro do `core:d
   app real (2026-12-22): ⌘B alterna a barra lateral UMA vez (o item «Sidebar» tem ⌘B), ⌘⇧P abre a paleta, e o
   View → Command palette… da barra do macOS abre-a.
 - GOTCHA: o «Barra de menus» do «Customize Layout» não muda nada no macOS (a barra da janela já não está lá).
+
+**Itens dos menus (2026-12-23).** O rótulo no código fica em inglês (é por ele que `boot-steps.ts` e o visualizer encontram os
+itens); o que se lê vem de `features/menu-items.messages.ts`, na barra da janela e na do macOS. Um item novo com rótulo literal
+entra em `MENU_ITEM_KEYS`; sem isso aparece como está no código, nas duas línguas. O `tests/menus.items.test.ts` verifica-o.
