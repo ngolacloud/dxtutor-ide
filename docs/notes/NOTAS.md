@@ -403,7 +403,7 @@ Uma categoria de cada vez: Geral (língua e tema), Modelos (os serviços que res
 **Como usar**
 
 1. Escolhe a categoria à esquerda; num editor estreito, as categorias passam para cima.
-2. Em Modelos, liga o fornecedor, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».
+2. Em Modelos, cada fornecedor é uma linha com o modelo e o estado: carrega nela para a abrir, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».
 3. O endereço do servidor de cada fornecedor está recolhido: só se muda para usar um proxy ou um servidor teu. Guarda-se quando sais do campo; vazio, volta ao de origem. Por agora só o «Testar ligação» o usa: as conversas do Co-Dev falam com o servidor de origem.
 4. Em Co-Dev, «O que cada modo decide sozinho» abre a tabela completa da autonomia.
 
@@ -413,13 +413,13 @@ Uma categoria de cada vez: Geral (língua e tema), Modelos (os serviços que res
 
 **Dicas**
 
-- A etiqueta de cada fornecedor diz o estado (pronto, falta a chave, parado) e, por baixo, só aparece o que falta fazer.
+- Cada linha diz o estado do fornecedor (pronto, falta a chave, parado); aberta, diz o que falta fazer. Ligar um fornecedor abre-o.
 
 **Limites**
 
 - O «Fornecedor de cada papel» serve para a cor e a estimativa de uso; ainda não escolhe o modelo que responde.
 
-<sub>Cobre: `codev:set-cat`, `codev:set-find`</sub>
+<sub>Cobre: `codev:set-cat`, `codev:set-find`, `codev:set-prov-open`</sub>
 
 ### Usar o gateway de IA da organização
 

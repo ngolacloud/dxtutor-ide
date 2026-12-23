@@ -4,7 +4,7 @@
    o que faz e tem o controlo à direita. Só markup: os efeitos estão nas tabelas de acções. */
 
 import { groupShortcuts, type Shortcut } from "../domain/shortcut-groups";
-import { esc } from "../../../core";
+import { esc, svg } from "../../../core";
 import type { SETTINGS_PAGE_MESSAGES } from "./settings-page-messages";
 
 type T = (k: keyof typeof SETTINGS_PAGE_MESSAGES.en, p?: Record<string, string | number>) => string;
@@ -19,7 +19,7 @@ export interface SettingsData {
   desktop: boolean;
   locales: Array<{ id: string; label: string; on: boolean }>;
   themes: Array<{ id: string; label: string; swatch: string; on: boolean }>;
-  providers: Array<{ id: string; name: string; vendor: string; model: string; ep: string; on: boolean; local: boolean; col: string; state: string; ready: boolean }>;
+  providers: Array<{ id: string; name: string; vendor: string; model: string; ep: string; on: boolean; local: boolean; col: string; state: string; ready: boolean; open: boolean }>;
   modes: Array<{ id: string; label: string; desc: string; on: boolean }>;
   /** As linhas da tabela da autonomia: a acção e o que se faz em cada modo. */
   policy: string[][];
@@ -38,12 +38,20 @@ function provider(t: T, p: SettingsData["providers"][number]): string {
   const key = p.local
     ? ""
     : row(t("key"), "", `<input type="password" autocomplete="off" aria-label="${esc(`${p.name}: ${t("key")}`)}" placeholder="${t("keyBrowser")}">`);
-  return `<div class="pcard set-prov${p.on ? "" : " off"}"><div class="ph"><span class="pdot${p.on ? "" : " off"}" style="background:${p.col}"></span>${esc(p.name)}<span class="set-dim">${esc(p.vendor)}</span><span class="tag set-state${
+  const body = `set-prov-${id}`;
+  return `<div class="pcard set-prov${p.on ? "" : " off"}${p.open ? " open" : ""}"><div class="ph"><button class="set-open" aria-expanded="${p.open}" aria-controls="${body}" data-action="set-prov-open" data-on="${id}"><span class="chev">${svg("chev")}</span><span class="pdot${p.on ? "" : " off"}" style="background:${p.col}"></span><span>${esc(p.name)}</span><span class="set-dim">${esc(p.vendor)}</span><span class="set-dim set-model notr">${esc(p.model)}</span></button><span class="set-state${
     p.ready ? " live" : ""
-  }">${esc(p.state)}</span><button class="sw${p.on ? " on" : ""}" role="switch" aria-checked="${p.on}" title="${esc(t("use", { name: p.name }))}" data-action="toggle-prov" data-on="${id}"></button></div>
-    ${row(t("model"), "", `<input value="${esc(p.model)}" aria-label="${esc(`${p.name}: ${t("model")}`)}" data-action="set-prov-model" data-on="${id}">`)}${key}
+  }">${esc(p.state)}</span><button class="sw${p.on ? " on" : ""}" role="switch" aria-checked="${p.on}" aria-label="${esc(t("use", { name: p.name }))}" title="${esc(t("use", { name: p.name }))}" data-action="toggle-prov" data-on="${id}"></button></div>
+    <div class="set-body" id="${body}"${p.open ? "" : " hidden"}>${row(t("model"), "", `<input value="${esc(p.model)}" aria-label="${esc(`${p.name}: ${t("model")}`)}" data-action="set-prov-model" data-on="${id}">`)}${key}
     <details class="set-more"><summary>${t("server")}</summary>${row(t("server"), t("serverSub"), `<input value="${esc(p.ep)}" aria-label="${esc(`${p.name}: ${t("server")}`)}" data-action="set-prov-ep" data-on="${id}">`)}</details>
-    <div class="set-foot"><button class="mini" data-action="test-prov" data-on="${id}">${t("test")}</button><div class="pd"></div></div></div>`;
+    <div class="set-foot"><button class="mini" data-action="test-prov" data-on="${id}">${t("test")}</button><div class="pd"></div></div></div></div>`;
+}
+
+/** Abre ou fecha o fornecedor sem redesenhar a página (uma chave a meio de se escrever não se perde). */
+export function showProvider(card: HTMLElement, open: boolean): void {
+  card.classList.toggle("open", open);
+  card.querySelector<HTMLElement>(".set-body")!.hidden = !open;
+  card.querySelector(".set-open")!.setAttribute("aria-expanded", String(open));
 }
 
 const table = (t: T, d: SettingsData): string => {

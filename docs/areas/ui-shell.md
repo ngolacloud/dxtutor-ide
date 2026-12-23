@@ -24,7 +24,8 @@ só, em tokens, e o `tests/visual-scale.test.ts` reprova um número solto:
   das barras laterais ficam alinhados com as linhas.
 - **Definições** (`codev/ui/settings-view.ts`): uma categoria de cada vez, uma linha por opção. Uma opção nova entra numa
   categoria, com uma frase que diz o que faz; `openSettings("models")` abre na certa. Os atalhos vêm por tema
-  (`codev/domain/shortcut-groups.ts`, pelo prefixo do comando); golden das Definições regenerado de propósito em 2026-12-23.
+  (`codev/domain/shortcut-groups.ts`, pelo prefixo do comando). Em «Models» cada fornecedor é uma linha (modelo, estado,
+  interruptor) que se abre; o que está aberto sobrevive a um redesenho. Golden regenerado de propósito em 2026-12-23.
 - **Foco do teclado** comum no `base.css`, com `:where` (peso zero): uma feature pode afiná-lo, nunca tirá-lo.
 
 ## Os painéis laterais (2026-12-22)

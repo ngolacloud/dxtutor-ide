@@ -56,7 +56,7 @@ import { backlogLabel, plannedLabel, scopeLabel } from "./codev/ui/pane-view";
 import { CODEV_SETTINGS_MESSAGES } from "./codev/ui/settings-messages";
 import { CODEV_INTRO_MESSAGES } from "./codev/ui/intro-messages";
 import { SETTINGS_PAGE_MESSAGES } from "./codev/ui/settings-page-messages";
-import { filterShortcuts, settingsCat, settingsPageHtml, showSettingsCat, type SettingsCat } from "./codev/ui/settings-view";
+import { filterShortcuts, settingsCat, settingsPageHtml, showProvider, showSettingsCat, type SettingsCat } from "./codev/ui/settings-view";
 import { COMMANDS_MESSAGES, THEME_LABEL } from "../app/commands-messages";
 import { HUNK_BAR_MESSAGES } from "./codev/ui/hunk-bar-messages";
 import { backlogCommand } from "./codev/domain/backlog";
@@ -355,6 +355,8 @@ const testProv = function (k: string, btn: HTMLElement): unknown { const d = des
 const POLICY = [['polClarify', 'polYou', 'polIfSure', 'polAssume'], ['polProposals', 'polYouJudge', 'polJudge', 'polJudge'], ['polPlan', 'polYou', 'polAuto', 'polAuto'], ['polEdit', 'polEachEdit', 'polAutoDiff', 'polAutoDiff'], ['polTests', 'polApprove', 'polAuto', 'polAuto'], ['polCommands', 'polApprove', 'polApprove', 'polAuto'], ['polFix', 'polApprove', 'polAutoMax', 'polAutoMax'], ['polCommit', 'polApprove', 'polApprove', 'polAuto'], ['polPush', 'polApprove', 'polApprove', 'polAlways']] as const;
 /* as Definições (ui/settings-view.ts): a categoria aberta sobrevive a um redesenho (ligar um fornecedor, mudar o tema) */
 let settingsOpen: SettingsCat = 'general';
+/* os fornecedores abertos em «Modelos»: também sobrevivem a um redesenho (gravar uma chave redesenha a página) */
+const provOpen = new Set<string>();
 const SWATCH: Record<string, string> = { 'Grafite laranja': 'grafite', 'Slate índigo': 'slate', 'Papel claro': 'papel' };
 export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
   const PROV = bridge.providers();
@@ -362,7 +364,7 @@ export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
     cat: settingsOpen, desktop: bridge.isDesktop(),
     locales: services.i18n!.LOCALES.map((l) => ({ id: l[0], label: l[1], on: currentLocale() === l[0] })),
     themes: Object.keys(bridge.themes()).map((n) => ({ id: n, label: THEME_LABEL[n] ? tcm(THEME_LABEL[n]) : n, swatch: SWATCH[n] ?? '', on: n === bridge.monolith.theme })),
-    providers: Object.entries(PROV).map(([id, p]) => ({ id, name: p.name, vendor: p.vendor ?? '', model: p.model, ep: p.ep, on: !!p.on, local: !!p.local, col: p.col, state: bridge.provState(id), ready: id === 'claude' && !!bridge.sample() })),
+    providers: Object.entries(PROV).map(([id, p]) => ({ id, name: p.name, vendor: p.vendor ?? '', model: p.model, ep: p.ep, on: !!p.on, local: !!p.local, col: p.col, state: bridge.provState(id), ready: id === 'claude' && !!bridge.sample(), open: provOpen.has(id) })),
     modes: Object.entries(MODES).map(([id, m]) => ({ id, label: m.l, desc: m.d, on: id === bridge.monolith.mode })),
     policy: POLICY.map((r) => r.map((k) => ts(k))),
     roles: Object.keys(ROUTE).map((r) => ({ id: r, label: ROLE[r], desc: roleDesc(r), col: PROV[bridge.provFor(r)].col, provider: ROUTE[r] })),
@@ -423,7 +425,13 @@ const ACTIONS: ActionTable = {
   /* click */
   "set-mode": { on: "click", run: (e) => window.setMode(e.on) },
   "handle-prompt": { on: "click", run: (e) => handlePrompt(e.on) },
-  "toggle-prov": { on: "click", run: (e) => toggleProv(e.on) },
+  "toggle-prov": {
+    on: "click",
+    run: (e) => {
+      if (bridge.providers()[e.on].on) provOpen.delete(e.on); else provOpen.add(e.on); // ligá-lo abre-o
+      toggleProv(e.on);
+    },
+  },
   "test-prov": { on: "click", run: (e) => testProv(e.on, e.el as HTMLElement) },
   "set-theme": { on: "click", run: (e) => bridge.setTheme(e.on) },
   "restore-ckpt": { on: "click", run: (e) => bridge.restoreCkpt(+e.on) },
@@ -498,7 +506,15 @@ const ACTIONS: ActionTable = {
   /* change — espelha os antigos onchange */
   "set-prov-model": {
     on: "change",
-    run: (e) => { bridge.providers()[e.on].model = e.value; bridge.save(); agentStore.providerChanged(e.on); },
+    run: (e) => { bridge.providers()[e.on].model = e.value; const m = e.el.closest('.set-prov')?.querySelector('.set-model'); if (m) m.textContent = e.value; bridge.save(); agentStore.providerChanged(e.on); },
+  },
+  "set-prov-open": {
+    on: "click",
+    run: (e) => {
+      const open = !provOpen.has(e.on);
+      if (open) provOpen.add(e.on); else provOpen.delete(e.on);
+      showProvider(e.el.closest<HTMLElement>(".set-prov")!, open);
+    },
   },
   "set-prov-ep": { on: "change", run: (e) => { (e.el as HTMLInputElement).value = setEndpoint(e.on, e.value); } },
   "set-route": {
