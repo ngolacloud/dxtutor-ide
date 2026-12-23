@@ -16,12 +16,14 @@
   .env-a{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:4px}.env-bad{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--red)}
   /* observe */
   .obs{display:flex;flex-direction:column;height:100%}
-  .obs-m{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px 14px;flex:none}
-  .obs-c{border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg-elevated);padding:8px 10px}.obs-c svg{width:100%;height:46px;display:block;margin-top:4px}
+  .obs-m{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;padding:12px 16px;flex:none}
+  .obs-c{border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg-elevated);padding:10px 12px;min-width:0}.obs-c .sub{padding:8px 0 4px;font-size:var(--fs-md);color:var(--fg-dim);overflow-wrap:anywhere}.obs-c svg{width:100%;height:46px;display:block;margin-top:4px}
   .obs-h{display:flex;justify-content:space-between;font-size:var(--fs-md);color:var(--fg-muted);}.obs-h b{color:var(--fg);font-family:var(--font-mono);text-transform:none;letter-spacing:0}
-  .obs-l{flex:1;min-height:0;overflow:auto;font-family:var(--font-mono);font-size:var(--fs-md);line-height:1.7;padding:6px 14px 30px;border-top:1px solid var(--seam);user-select:text}
+  .obs-l{flex:1;min-height:0;overflow:auto;font-family:var(--font-mono);font-size:var(--fs-md);line-height:1.7;padding:4px 16px 24px;user-select:text}
+  .obs-lh{display:flex;align-items:baseline;gap:12px;flex:none;padding:8px 16px;border-top:1px solid var(--seam)}.obs-lh b{font-weight:600;font-size:var(--fs-base);color:var(--fg)}
+  .obs-lh code{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--fg-muted);user-select:text}
+  .obs-none{margin:auto;max-width:400px;padding:24px;text-align:center;text-wrap:balance;font-size:var(--fs-base);line-height:1.6;color:var(--fg-dim)}.obs-none>b{font-size:var(--fs-lg);font-weight:600;color:var(--fg)}.obs-none p{margin:6px 0 0}
   .ll{display:flex;gap:10px;white-space:pre}.ll .ts{color:var(--fg-muted)}.ll .lv{width:44px;flex:none;color:var(--green)}.ll.WARN .lv{color:var(--yellow)}.ll.ERROR .lv,.ll.ERROR{color:var(--red)}.ll.LOG .lv{color:var(--blue)}
-  @media(max-width:900px){.obs-m{grid-template-columns:repeat(2,1fr)}}
   .ll>span:last-child{white-space:pre-wrap;word-break:break-word}
   /* o painel do projecto aberto (I2, só na app desktop; reorganizado em 2026-12-22): secções que se fecham, o que existe em
      linhas, o que falta numa linha só com o «Propose» à direita, e um botão por acção do tamanho do que faz */
@@ -48,7 +50,7 @@
   #pane-infra .ip-miss b{font-weight:500;color:var(--fg-dim);flex:none}#pane-infra .ip-miss>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
   #pane-infra .ip-miss .ip-ask{display:inline-flex;align-items:center;gap:4px;flex:none;font-weight:500}#pane-infra .ip-miss .ip-ask:hover{color:var(--accent-hover);text-decoration:underline}
   #pane-infra .ip-env{margin:8px 16px;border:1px solid var(--border);border-radius:var(--r-card);padding:10px 0;background:var(--bg-elevated)}
-  #pane-infra .ip-env-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 12px 8px}#pane-infra .ip-env-h .mini{margin-left:auto}#pane-infra .ip-env-h b{font-weight:600;margin-left:2px}#pane-infra .ip-env-h .sp{flex:1}
+  #pane-infra .ip-env-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 12px 8px}#pane-infra .ip-env-h b{font-weight:600;margin-left:2px}#pane-infra .ip-env-h .sp{flex:1}
   #pane-infra .ip-env-h .tag{font-size:var(--fs-sm);min-width:0;overflow:hidden;text-overflow:ellipsis}
   #pane-infra .ip-target{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:0 12px 4px}
   #pane-infra .ip-target label{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-sm);color:var(--fg-muted);min-width:0}#pane-infra .ip-target label>span::first-letter{text-transform:uppercase}
@@ -69,9 +71,12 @@
     #pane-infra .ip .scm-row .pth{margin-left:0;white-space:normal}
     #pane-infra .ip-miss:has(.ip-ask)>span{display:none}#pane-infra .ip-miss .ip-ask{margin-left:auto}
     #pane-infra .ip-line{gap:8px}#pane-infra .ip-line .mini svg.ico{display:none}
-    #pane-infra .ip-env{margin:8px 12px}#pane-infra .ip-env-h .sp{display:none}
+    #pane-infra .ip-env{margin:8px 12px}#pane-infra .ip-env-h .sp{display:none}#pane-infra .ip-env-h .mini:last-child{margin-left:auto}
+    /* com o cluster ligado há vários botões: o nome fica na linha dele e os botões na de baixo, o «Deploy…» à direita */
+    #pane-infra .ip-env-h:has(.mini+.mini) b{flex:1 0 calc(100% - 24px)}#pane-infra .ip-env-h:has(.mini+.mini) .mini{padding:0 7px}
   }
   @container infra-pane (max-width:215px){
+    #pane-infra .ip-foot .btn{white-space:nowrap;font-size:var(--fs-md);padding:7px 4px}
     #pane-infra .ip-env{margin:8px 10px}#pane-infra .ip-env-h,#pane-infra .ip-target,#pane-infra .ip-env .sec-empty,#pane-infra .ip-env .scm-row{padding-left:8px;padding-right:8px}
-    #pane-infra .ip-env-h{column-gap:4px}#pane-infra .ip-miss .ip-ask svg.ico{display:none}
+    #pane-infra .ip-env-h{column-gap:4px}#pane-infra .ip-env-h:has(.mini+.mini) .mini{padding:0 4px}#pane-infra .ip-miss .ip-ask svg.ico{display:none}
   }

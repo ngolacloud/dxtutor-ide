@@ -40,7 +40,7 @@ afterEach(() => {
 describe("no browser", () => {
   it("diz que as métricas e os logs vêm da app desktop; nada semeado nem «simulated»", () => {
     open("local", "orders-api");
-    expect(host.textContent).toMatch(/na app desktop/);
+    expect(host.textContent).toMatch(/Only in the desktop app/);
     expect(host.textContent).not.toMatch(/simulated/);
     expect(host.querySelector(".obs-c")).toBe(null);
     expect(host.querySelector(".ll")).toBe(null);
@@ -81,8 +81,22 @@ describe("no desktop (porta obs falsa)", () => {
 
   it("sem saber onde corre (ambiente sem contexto) di-lo em vez de inventar", () => {
     open("production", "api");
-    expect(host.textContent).toMatch(/Não sei onde corre/);
+    expect(host.textContent).toMatch(/No known place where api runs in Production/);
     expect(obs.sample).not.toHaveBeenCalled();
+  });
+
+  it("em português a vista inteira fala português, com o nome do ambiente", () => {
+    w.LOCALE = "ptAO";
+    open("production", "api");
+    expect(host.querySelector(".obs-none")!.textContent).toBe("Não sei onde corre api em ProduçãoLiga o cluster no painel Infra e escolhe um contexto para Produção.");
+    expect(host.querySelector(".gl-bar .tag")!.textContent).toBe("Produção");
+    const openTab = vi.spyOn(tabs(), "openTab").mockImplementation(() => undefined as never);
+    INF.openObserve("production", "api");
+    expect(openTab.mock.calls[0][0]).toMatchObject({ title: "api · Produção" });
+    INF.ENVX.ctx.production = "prd";
+    open("production", "api");
+    expect([...host.querySelectorAll(".obs-c .sub")].map((e) => e.textContent)).toEqual(["A ler…", "A ler…"]);
+    expect(host.querySelector(".obs-lh code")!.textContent).toBe("logs kubectl api");
   });
 
   it("sem métricas (p.ex. sem metrics-server) mostra porquê; um erro de logs aparece nos logs", async () => {

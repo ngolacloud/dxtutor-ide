@@ -61,11 +61,14 @@ const txen = translator(INFRA_ENGINE_MESSAGES), txde = translator(INFRA_DESKTOP_
 import { INFRA_MESSAGES } from "./infra/ui/messages";
 import { INFRA_DESKTOP_MESSAGES } from "./infra/ui/desktop-messages";
 import { ENVS_MESSAGES } from "./infra/ui/envs-messages";
+import { OBSERVE_MESSAGES } from "./infra/ui/observe-messages";
 import { EMULATED_TERMINAL_MESSAGES } from "./emulated-terminal-messages";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(INFRA_MESSAGES);
 const txd = translator(INFRA_DESKTOP_MESSAGES);
-const te = translator(ENVS_MESSAGES);
+const te = translator(ENVS_MESSAGES), txo = translator(OBSERVE_MESSAGES);
+/** O nome de um ambiente na língua da interface. */
+const to = (env: string): string => te(env === "staging" || env === "production" ? env : "local");
 const txe = translator(EMULATED_TERMINAL_MESSAGES);
 
 /* ═══════════ estado window-backed (o resíduo é dono) ═══════════
@@ -311,14 +314,16 @@ let obsBusy = false;
 export function renderObserveView(t: ObserveTab, host: HTMLElement) {
   const env = t.env as string, src = desktopPorts.infra?.obs, target = obsTargetOf(env, t.name);
   const dep = (envState(env)?.deps || []).find(d => d.n === t.name), k = env + ':' + t.name;
-  const bar = (live: boolean) => `<div class="gl-bar"><b class="notr">${esc(t.name)}</b><span class="tag">${ENVL[env]}</span>${dep && dep.status === 'crash' ? `<span class="tag bad">${esc(String(dep.err || '').split(/[\s:(]/)[0])}</span>` : ''}${live ? `<span class="tag live">${te('live')}</span>` : ''}<span class="sp"></span>${live ? `<button class="mini" data-action="obs-follow" data-on="${esc(k)}">${te('follow')}</button><button class="mini" data-action="obs-clear" data-on="${esc(k)}">${txt("clear")}</button>` : ''}</div>`;
+  const bar = (live: boolean) => `<div class="gl-bar"><b class="notr">${esc(t.name)}</b><span class="tag">${to(env)}</span>${dep && dep.status === 'crash' ? `<span class="tag bad">${esc(String(dep.err || '').split(/[\s:(]/)[0])}</span>` : ''}${live ? `<span class="tag live">${te('live')}</span>` : ''}<span class="sp"></span>${live ? `<button class="mini" data-action="obs-follow" data-on="${esc(k)}">${te('follow')}</button><button class="mini" data-action="obs-clear" data-on="${esc(k)}">${txt("clear")}</button>` : ''}</div>`;
   clearInterval(OBST!);
-  if (!src) { host.innerHTML = `<div class="obs">${bar(false)}<div class="sec-empty" style="margin:12px">As métricas e os logs vêm do runtime de contentores e do cluster reais (<code>docker stats</code> / <code>kubectl top</code> e os logs) — na app desktop.</div></div>`; return; }
-  if (!target) { host.innerHTML = `<div class="obs">${bar(false)}<div class="sec-empty" style="margin:12px">Não sei onde corre <b class="notr">${esc(t.name)}</b> em ${ENVL[env]}: ${env === 'local' ? 'corre a stack (▶ RUN) ou liga o cluster em Infra' : `liga o cluster em Infra e escolhe o contexto de ${ENVL[env]} em Environments`}.</div></div>`; return; }
+  const label = to(env), nothing = (title: string, how: string) => { host.innerHTML = `<div class="obs">${bar(false)}<div class="obs-none"><b>${title}</b><p>${how}</p></div></div>`; };
+  if (!src) return nothing(txo("desktopTitle"), txo("desktopHow"));
+  if (!target) return nothing(txo("whereTitle", { name: `<span class="notr">${esc(t.name)}</span>`, env: label }), txo(env === "local" ? "whereLocal" : "whereEnv", { env: label }));
   const o = OBS[k] ||= emptyObs(env, t.name), last = (a: number[]) => a.length ? a[a.length - 1] : null;
-  const chart = (l: string, u: string, a: number[], c: string) => { const v = last(a); return `<div class="obs-c"><div class="obs-h"><span>${l}</span><b>${v == null ? '—' : v.toFixed(u === '%' ? 1 : 0) + ' ' + u}</b></div>${a.length > 1 ? spark(a, c) : `<div class="sub notr" style="padding:8px 0">${esc(o.sampleErr || (o.polled ? 'a recolher…' : 'a ler…'))}</div>`}</div>`; };
-  host.innerHTML = `<div class="obs">${bar(true)}<div class="sub notr" style="margin:6px 12px 0"><code>${esc(src.command(target))}</code></div>
-   <div class="obs-m">${chart('CPU', '%', o.cpu, 'var(--accent)')}${chart(te('memory'), 'MiB', o.mem, 'var(--blue)')}</div>
+  const chart = (l: string, u: string, a: number[], c: string) => { const v = last(a); return `<div class="obs-c"><div class="obs-h"><span>${l}</span><b>${v == null ? '—' : v.toFixed(u === '%' ? 1 : 0) + ' ' + u}</b></div>${a.length > 1 ? spark(a, c) : `<div class="sub notr">${esc(o.sampleErr || txo(o.polled ? "collecting" : "reading"))}</div>`}</div>`; };
+  host.innerHTML = `<div class="obs">${bar(true)}
+   <div class="obs-m">${chart(txo('cpu'), '%', o.cpu, 'var(--accent)')}${chart(te('memory'), 'MiB', o.mem, 'var(--blue)')}</div>
+   <div class="obs-lh"><b>${txo("logs")}</b><code class="notr" title="${txo("source")}: ${esc(src.command(target))}">${esc(src.command(target))}</code></div>
    <div class="obs-l" id="obs-l">${o.logErr ? `<div class="ll ERROR"><span class="notr">${esc(o.logErr)}</span></div>` : ''}${o.logs.map(x => `<div class="ll ${x.lv}"><span class="ts">${x.ts}</span><span class="lv">${x.lv}</span><span class="notr">${esc(x.m)}</span></div>`).join('')}${!o.logs.length && !o.logErr ? `<div class="ll"><span class="notr">${txd(o.polled ? "noLogLines" : "readingLogs")}</span></div>` : ''}</div></div>`;
   const lg = $('#obs-l'); if (lg) lg.scrollTop = lg.scrollHeight;
   const still = () => { const tt = services.tabs!.tabOf(cur) as unknown as (ObserveTab & { kind?: string }) | null; return !!tt && tt.kind === 'observe' && tt.env === env && tt.name === t.name; };

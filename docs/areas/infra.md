@@ -95,6 +95,8 @@ Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operaçã
   Kubernetes · Cloud» do topo só existe sem estas secções (a entrada é o «Ops» da Entrega e operação).
 - **Barra lateral estreita (2026-12-23):** abaixo de 260 px (`@container infra-pane`) o detalhe de cada linha passa para baixo do
   nome, e uma linha «falta» mostra só o nome e o «Propor» (a frase fica na dica; sem «Propor», a frase continua à vista).
+- **A vista de um workload (`VIEW.observe`, 2026-12-23):** textos por chave (`ui/observe-messages.ts`), os dois gráficos a toda a
+  largura, e o comando que lê os logs no título deles. Sem onde ler, diz o que falta e onde se resolve.
 - **I3 — Entrega e operação** (só desktop, a mesma composição): o último deploy de cada ambiente (o registo do deploy
   guiado, `services.deploy.recent()`; o painel ouve o `services.deploy.subscribe`, ligado no primeiro desenho porque o
   deploy avalia depois), as pastas de IaC, os runbooks (título, passos, `schedule`), os SLO e a fonte de métricas (do
