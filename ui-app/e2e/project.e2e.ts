@@ -187,5 +187,5 @@ test("reports without history say what they need; Studio proposals wait in the i
   await page.evaluate(() => document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: "/proj" } })));
   await expect(page.locator('.pj-tab[data-on="backlog"] .pj-count')).toHaveText("1");
   await page.locator('.pj-tab[data-on="backlog"]').click();
-  await expect(page.locator(".pj-card-box.accent")).toContainText("API gateway");
+  await expect(page.locator(".pj-inbox")).toContainText("API gateway");
 });

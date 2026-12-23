@@ -264,6 +264,18 @@ describe("the Project markup", () => {
     expect(host.querySelector(".pj-h1")?.textContent).toContain("Sprint 1");
   });
 
+  it("the backlog shows the waiting proposals in the inbox box, with Accept and Dismiss", async () => {
+    const { d } = deps();
+    const s = makeProjectService(d);
+    await s.open();
+    s.setView("backlog");
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    const inbox = host.querySelector(".pj-inbox")!; // the e2e finds the box by this name
+    expect(inbox.textContent).toContain("API gateway");
+    expect(inbox.querySelectorAll('[data-action="pj-accept"][data-on="4"], [data-action="pj-dismiss"][data-on="4"]')).toHaveLength(2);
+  });
+
   it("the bar groups its controls, says which is on, and a card only marks what is not the norm", async () => {
     const { d } = deps();
     const s = makeProjectService(d);
