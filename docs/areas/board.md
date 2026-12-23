@@ -117,6 +117,10 @@ por baixo, com esse nome. Sem Project na pasta, ou com um vazio, o painel é o d
 - **Quando relê:** depois de cada operação do Project na janela, ao mudar de pasta ou de projecto do workspace, e ao
   desenhar o painel se a última leitura tem mais de 2 s (o Co-Dev e a porta de integração movem issues no backend). Só
   redesenha se a lista mudou, senão o desenho e a leitura chamavam-se um ao outro.
+- **As issues antigas passam para o Project (P4b3):** o `moveOldBoard` (`features/board.ts`) pede-o ao backend quando o
+  `board_load` trouxe issues e os projectos da pasta já se conhecem (`workspaceProjects.ready`); não arranca com uma issue a
+  correr nem com uma mudança por gravar, e enquanto dura nada se grava. O backend (`project::legacy`) lê do disco, confere e
+  marca a pasta. **GOTCHA:** numa pasta marcada o `board_save` recusa: o `BL` só volta a ter issues em memória.
 - **Criar vai para o Project (P4b2):** o motor do quadro tem a porta `project` (`ProjectPort`), disponível só na app
   desktop com pasta. A «Nova issue» chama `services.project.createIssue`; o «Gerar backlog» sem agente manda propostas
   (`projectInbox`) e tira do `BL` as que lá chegaram **só se chegaram todas** — senão ficam no quadro, para nenhuma se

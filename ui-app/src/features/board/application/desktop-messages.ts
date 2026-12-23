@@ -12,6 +12,9 @@ export const BOARD_DESKTOP_MESSAGES = {
     readFail: "could not read this folder's backlog: {error}", saveFail: "could not save the backlog: {error}",
     needsProject: "Open the project's folder first: every issue belongs to a project (File → Open Folder… in the desktop app).",
     issueCreated: "{key} created in the Project",
+    oldBoardMoved: "The {n} issues of this folder's old board are now in the Project.",
+    oldBoardMovedPresent: "The {n} issues of this folder's old board are now in the Project. {present} were already there and got a comment.",
+    moveFail: "The issues of the old board did not move to the Project, and nothing changed: {error}",
     proposalsSent: "{n} proposals are in the Project's inbox. Accept the ones you want there; nothing starts before that.",
   },
   ptAO: {
@@ -21,6 +24,9 @@ export const BOARD_DESKTOP_MESSAGES = {
     readFail: "não consegui ler o backlog desta pasta: {error}", saveFail: "não consegui gravar o backlog: {error}",
     needsProject: "Abre primeiro a pasta do projecto: cada issue pertence a um projecto (File → Open Folder… na app desktop).",
     issueCreated: "{key} criada no Project",
+    oldBoardMoved: "As {n} issues do quadro antigo desta pasta estão agora no Project.",
+    oldBoardMovedPresent: "As {n} issues do quadro antigo desta pasta estão agora no Project. {present} já lá estavam e ficaram com um comentário.",
+    moveFail: "As issues do quadro antigo não passaram para o Project, e nada mudou: {error}",
     proposalsSent: "{n} propostas estão na caixa de entrada do Project. Aceita lá as que queres; nada começa antes disso.",
   },
 } satisfies Messages<string>;

@@ -1188,28 +1188,37 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await wait(() => it.stage === "func" || it.stage === "dev", 60000);
         await idle(); await idle();
         const log = (await git("log", "--all", "--format=%s")).stdout;
-        // R3b: o quadro grava-se no backend (board_save) e volta ao reabrir a pasta (board_load)
+        // R3b: o quadro grava-se no backend (board_save)
         await new Promise(r => setTimeout(r, 900));
         const inv = window.__TAURI__!.core.invoke as (c: string, a: Record<string, unknown>) => Promise<{ stories: Array<{ id: string; stage: string; meta?: { agent?: string } }> } | null>;
         const saved = await inv("board_load", { root: R.root });
         if (!saved?.stories.some(x => x.id === it.id)) throw new Error(`the board was not saved: board_load has no ${it.id}`);
         const st = saved?.stories.find(x => x.id === it.id);
-        const BLw = BL;
-        BLw.issues.length = 0;
-        document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
-        await wait(() => BLw.issues.some(x => x.id === it.id), 5000);
         /* U7p18 do ADR-0004: o `BL` saiu do `window`. Prova que os dois caminhos chegam ao MESMO backlog:
            o badge do Tasks é do `features/shell.ts`, que IMPORTA o `BL` (avalia depois do quadro), e o pane Tasks é
            do `features/tasks.ts`, que o lê pelo registo `services.board` (avalia antes). */
-        const reloaded = BLw.issues.find(x => x.id === it.id);
-        if (reloaded) reloaded.stage = "func";
+        const was = it.stage;
+        it.stage = "func";
         badges();
         const badge = (document.querySelector('.act[data-pane="tasks"] .badge') as HTMLElement | null)?.textContent ?? "";
         RP.tasks?.();
         const inTasksPane = (document.getElementById("pane-tasks")?.textContent ?? "").includes(it.id);
-        if (reloaded) reloaded.stage = st?.stage ?? reloaded.stage;
+        it.stage = was;
+        // ADR-0014 P4b3: ao reabrir a pasta, a issue do quadro antigo passa para o Project, e o antigo já não se lê nem se escreve
+        document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
+        type Peek = { issues: Array<{ key: string; title: string; state: string; branch: string | null; description: string }> } | null;
+        const peek = async () => ((await inv("project_peek", { root: R.root })) as unknown as Peek)?.issues.filter((x) => x.title === it.title && x.description.includes(it.id)) ?? [];
+        let there = await peek();
+        for (const t0 = Date.now(); !there.length && Date.now() - t0 < 10000; there = await peek()) await new Promise(r => setTimeout(r, 200));
+        await wait(() => !BL.issues.length, 5000);
+        const want = ({ func: "accept", dev: "progress" } as Record<string, string>)[st?.stage ?? ""];
+        if (there.length !== 1 || there[0].state !== want || there[0].branch !== (it.branch ?? null)) throw new Error(`the old issue is not in the Project as it was: ${JSON.stringify(there)}`);
+        if (BL.issues.length || (await inv("board_load", { root: R.root })) !== null) throw new Error("the old board is still read");
+        const again = await inv("board_move_to_project", { root: R.root, project: R.root, lang: "en" });
+        const refused = await inv("board_save", { root: R.root, backlog: saved }).then(() => false, () => true);
+        if (again !== null || !refused) throw new Error("the old board moved twice, or is still written");
         return { stage: it.stage, note: it.note, branch: it.branch, committed: log.includes(`feat: Selftest do board (${it.id})`), head: (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim(),
-          persisted: st ? { stage: st.stage, agent: st.meta?.agent } : null, reloaded: reloaded?.stage ?? null,
+          persisted: st ? { stage: st.stage, agent: st.meta?.agent } : null, moved: there[0].key,
           badgeFromImport: badge, inTasksPaneFromRegistry: inTasksPane };
       } finally { G.codevAgentAvailable = prevA; G.codevAgentStory = prevS; }
     });

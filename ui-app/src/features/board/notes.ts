@@ -30,7 +30,8 @@ export const BOARD_NOTES: FeatureNotes = {
       flow: [
         "O painel pede a lista por `services.project.tasks()`, que lê o Project com o `project_peek`. Esta leitura nunca cria um Project.",
         "Relê depois de cada mudança no Project e, ao desenhar, se a última leitura tiver mais de 2 segundos.",
-        "As issues que só existem no quadro antigo aparecem por baixo, em «Quadro antigo».",
+        "Se a pasta tinha issues no quadro antigo, passam para o Project na primeira vez que a abres, e um aviso diz quantas. As que lá já existiam com o mesmo título não se duplicam.",
+        "Se a passagem falhar, um aviso diz porquê, nada muda, e elas aparecem por baixo, em «Quadro antigo».",
       ],
       limits: [
         "No painel só se lê: o estado, o dono e o resto mudam-se no Project.",

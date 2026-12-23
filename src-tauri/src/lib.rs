@@ -820,6 +820,7 @@ pub fn run() {
             lsp::lsp_contributions,
             board::board_load,
             board::board_save,
+            board::board_move_to_project,
             board::project_load,
             board::project_peek,
             board::project_apply,

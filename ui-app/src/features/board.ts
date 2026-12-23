@@ -44,6 +44,7 @@ import { inView, points, autoSprint } from "./board/domain/kanban";
 import { makeBoardEngine } from "./board/application/board-engine";
 import { toBacklogDto, fromBacklogDto } from "./board/domain/persist";
 import { studioBacklogRequest, studioComponents } from "./board/domain/backlog-context";
+import { workspaceProjects } from "../app/workspace-projects";
 import { isDesktop } from "../platform/tauri/core";
 import { tauriBoard } from "./board/infrastructure/tauri";
 import { bindActions, type ActionTable } from "./board/ui/actions";
@@ -59,7 +60,7 @@ import {
   harness, reviewIssue, codeGuard, openIssue, studioNodes, saveSD, dlg, usage, commitNotes,
   agentAvailable, agentStory,
 } from "./board/infrastructure/legacy-bridge";
-import { translator } from "../app/i18n";
+import { currentLocale, translator } from "../app/i18n";
 import { BOARD_ENGINE_MESSAGES, type BoardEngineKey } from "./board/application/messages";
 import { BOARD_DESKTOP_MESSAGES, type BoardDesktopKey } from "./board/application/desktop-messages";
 
@@ -97,8 +98,39 @@ async function loadBoardForFolder(): Promise<void> {
     boardSaved = JSON.stringify(toBacklogDto(BL));
     boardLoadedFor = r;
   } catch (e) { log("board", tbd("readFail", { error: e instanceof Error ? e.message : String(e) })); }
+  redrawBoard();
+  void moveOldBoard();
+}
+function redrawBoard(): void {
   rerender("board");
   if (pane() === "tasks" && panes().tasks) panes().tasks();
+}
+/* ADR-0014 P4b3: the issues of the folder's old board move to its Project, once, when the folder opens. The backend reads
+   them from disk, checks the copy and marks the folder; `tasks.sqlite3` stays as it was. It waits for the folder's projects
+   (H2: the Project is the current project's) and does not start while an issue runs. While it lasts nothing is saved; if it
+   fails, the old board stays as it is and it tries again the next time the folder opens. */
+async function moveOldBoard(): Promise<void> {
+  const r = boardRoot();
+  if (!r || r !== boardLoadedFor || !BL.issues.length || !workspaceProjects.ready(r) || run().active) return;
+  if (JSON.stringify(toBacklogDto(BL)) !== boardSaved) return; // a change is still to be saved: the disk does not have it
+  boardLoadedFor = null;
+  try {
+    const moved = await tauriBoard().move(r, workspaceProjects.currentDir() ?? r, currentLocale() === "ptAO" ? "pt" : "en");
+    if (boardRoot() !== r) return;
+    BL.issues.length = 0;
+    boardSaved = JSON.stringify(toBacklogDto(BL));
+    if (moved) {
+      const n = moved.created.length + moved.present.length, present = moved.present.length;
+      toast(present ? tbd("oldBoardMovedPresent", { n, present }) : tbd("oldBoardMoved", { n }));
+    }
+    services.project?.refresh();
+    redrawBoard();
+  } catch (e) {
+    if (boardRoot() !== r) return;
+    const error = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String(e.message) : String(e);
+    toast(tbd("moveFail", { error })); log("board", tbd("moveFail", { error }));
+  }
+  boardLoadedFor = r;
 }
 function saveBoardSoon(): void {
   clearTimeout(boardSaveT);
@@ -112,6 +144,7 @@ function saveBoardSoon(): void {
   }, 400);
 }
 document.addEventListener("dx:workspace", () => { void loadBoardForFolder(); });
+workspaceProjects.onChange(() => { void moveOldBoard(); });
 for (const ev of ["click", "change", "drop"]) document.addEventListener(ev, saveBoardSoon, true);
 
 /* ───── raiz de composição: liga os adaptadores do bridge (infra) às portas do motor

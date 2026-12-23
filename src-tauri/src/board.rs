@@ -1311,7 +1311,8 @@ pub fn scope_overlap_from(
 // O quadro da actividade Tasks continua a gravar o backlog inteiro (`tutor_board::Backlog`) por
 // pasta. Vive num ficheiro próprio: o `board.sqlite3` é do Project, cuja migração 1 renomeia as
 // tabelas do Board antigo para `legacy_*` (e o `sprints` do Project tem outro esquema). A Q3
-// (docs/v2/QUESTIONS.md) decidiu juntá-los no Project; até à fase 5 os dois quadros coexistem.
+// (docs/v2/QUESTIONS.md) decidiu juntá-los no Project. ADR-0014 P4b3: as issues de uma pasta passam para o Project
+// uma vez (`board_move_to_project`); daí em diante o quadro dela já não se lê nem se escreve, e o ficheiro fica no disco.
 
 /// Caminho do SQLite do quadro Tasks, criando o directório se preciso.
 fn tasks_db_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -1331,14 +1332,62 @@ fn tasks_key(root: Option<String>) -> Result<String, String> {
 #[tauri::command]
 pub async fn board_load(app: AppHandle, root: Option<String>) -> Result<Option<Backlog>, String> {
     let key = tasks_key(root)?;
+    if old_board_moved(&app, &key)? {
+        return Ok(None);
+    }
     let store = BoardStore::open(&tasks_db_path(&app)?).map_err(|e| e.to_string())?;
     store.load_board(&key).map_err(|e| e.to_string())
+}
+
+fn old_board_moved(app: &AppHandle, key: &str) -> Result<bool, String> {
+    open(app)
+        .and_then(|s| s.legacy_moved(key))
+        .map_err(|e| e.message)
+}
+
+/// ADR-0014 P4b3: passa as issues do quadro antigo da pasta `root` para o Project — o dela, ou o de `project` (H2: um
+/// projecto dentro dela). Lê-as do disco, nunca da página. `null`: não havia nada, ou já tinham passado.
+#[tauri::command]
+pub async fn board_move_to_project(
+    app: AppHandle,
+    root: String,
+    project: Option<String>,
+    lang: String,
+) -> Result<Option<tutor_board::project::legacy::Moved>, ProjectError> {
+    let from = root_of(&root)?;
+    let to = match project.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => root_of(p)?,
+        None => from.clone(),
+    };
+    crate::place::Place::within(&from, &to).map_err(|message| ProjectError {
+        code: "invalid".into(),
+        message,
+        overridable: false,
+    })?;
+    let failed = |message: String| ProjectError {
+        code: "db".into(),
+        message,
+        overridable: false,
+    };
+    // the old board is kept under the folder as the page gave it (`tasks_key`)
+    let old = BoardStore::open(&tasks_db_path(&app).map_err(failed)?)
+        .and_then(|s| s.load_board(&root))
+        .map_err(|e| failed(e.to_string()))?;
+    let Some(old) = old else {
+        return Ok(None);
+    };
+    open(&app)?.move_legacy_board(&root, &to, &actor(&to), now_ms(), &old, &lang)
 }
 
 /// Grava (substitui atomicamente) o backlog de `root`. Idempotente.
 #[tauri::command]
 pub fn board_save(app: AppHandle, root: Option<String>, backlog: Backlog) -> Result<(), String> {
     let key = tasks_key(root)?;
+    if old_board_moved(&app, &key)? {
+        return Err(
+            "the old board of this folder moved to the Project: it is not written any more".into(),
+        );
+    }
     let mut store = BoardStore::open(&tasks_db_path(&app)?).map_err(|e| e.to_string())?;
     store
         .save_board(&key, &backlog, now_ms())

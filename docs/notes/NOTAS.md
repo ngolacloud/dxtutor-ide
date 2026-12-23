@@ -1301,7 +1301,8 @@ O painel mostra as issues do Project da pasta, agrupadas pelo estado, com os pon
 
 1. O painel pede a lista por `services.project.tasks()`, que lê o Project com o `project_peek`. Esta leitura nunca cria um Project.
 2. Relê depois de cada mudança no Project e, ao desenhar, se a última leitura tiver mais de 2 segundos.
-3. As issues que só existem no quadro antigo aparecem por baixo, em «Quadro antigo».
+3. Se a pasta tinha issues no quadro antigo, passam para o Project na primeira vez que a abres, e um aviso diz quantas. As que lá já existiam com o mesmo título não se duplicam.
+4. Se a passagem falhar, um aviso diz porquê, nada muda, e elas aparecem por baixo, em «Quadro antigo».
 
 **Limites**
 

@@ -38,6 +38,7 @@ const KEY = (root: string): string => `dx-project:${root}`;
 let root: string | null = null;
 let projects: WsProject[] = [];
 let current = ".";
+let known = false;
 const listeners = new Set<() => void>();
 
 function remember(): void {
@@ -85,6 +86,8 @@ export const workspaceProjects = {
   currentPath: (): string => workspaceProjects.current()?.path ?? ".",
   /** The open workspace (absolute), or `null`. */
   root: (): string | null => root,
+  /** Whether the projects of the folder `r` have been read: before that `currentDir` is only the folder itself. */
+  ready: (r: string): boolean => known && root === r,
   /** The current project's folder (absolute), or `null` without a workspace. */
   currentDir: (): string | null => (root ? projectDir(root, workspaceProjects.currentPath()) : null),
   select(path: string): void {
@@ -100,6 +103,7 @@ export const workspaceProjects = {
   /** Reads the projects of `r` (the folder just opened). */
   async load(r: string, fetch: (root: string) => Promise<unknown> = fetchProjects): Promise<void> {
     root = r;
+    known = false;
     projects = [];
     current = ".";
     try {
@@ -110,6 +114,7 @@ export const workspaceProjects = {
     if (root !== r) return; // another folder opened meanwhile
     const saved = recall(r);
     current = saved && projects.some((p) => p.path === saved) ? saved : projects.find((p) => p.path === ".")?.path ?? projects[0]?.path ?? ".";
+    known = true;
     changed();
   },
 };
