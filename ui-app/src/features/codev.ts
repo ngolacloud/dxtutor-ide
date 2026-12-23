@@ -22,6 +22,7 @@
 
 import { $, hd, svg, esc } from "../core";
 import { RP, VIEW } from "../app/store/registry";
+import { applyDrawnStyles } from "../app/drawn-styles";
 import * as bridge from "./codev/infrastructure/legacy-bridge";
 import { bindActions, type ActionTable } from "./codev/ui/actions";
 import { bus } from "../app/bus";
@@ -351,7 +352,7 @@ codevIssue.register((r) => codevEngine.agentIssue(r));
 export function openSettings(cat?: unknown) { settingsOpen = settingsCat(cat); bridge.openTab({ id: 'settings', title: tv('settings'), kind: 'settings' }); }
 function openManager() { bridge.openTab({ id: 'manager', title: tv('manager'), kind: 'manager' }); }
 export function openAnalysis() { bridge.openTab({ id: 'analysis', title: tc('analysisTitle'), kind: 'analysis' }); }
-function testProvBase(k: string, btn: HTMLElement): void { btn.textContent = ts('testing'); setTimeout(() => { btn.textContent = ts('test'); const o = btn.parentElement!.querySelector('.pd')!; const PROV = bridge.providers(); o.innerHTML = k === 'claude' ? (bridge.sample() ? `<span style="color:var(--green)">✓ ${tc('live')}</span> ` + tc('testLive') : tc('testLiveOff')) : `<span style="color:var(--yellow)">${tv('simulated')}</span> ${tc('testSimulated', { ep: esc(PROV[k].ep) })}`; }, 500); }
+function testProvBase(k: string, btn: HTMLElement): void { btn.textContent = ts('testing'); setTimeout(() => { btn.textContent = ts('test'); const o = btn.parentElement!.querySelector('.pd')!; const PROV = bridge.providers(); o.innerHTML = k === 'claude' ? (bridge.sample() ? `<span class="u-green">✓ ${tc('live')}</span> ` + tc('testLive') : tc('testLiveOff')) : `<span class="u-yellow">${tv('simulated')}</span> ${tc('testSimulated', { ep: esc(PROV[k].ep) })}`; }, 500); }
 const testProv = function (k: string, btn: HTMLElement): unknown { const d = desktopPorts.codev; return d && d.testProv ? d.testProv(k, btn, testProvBase) : testProvBase(k, btn); };
 /* a tabela da autonomia: a acção e quem decide em cada modo (as chaves do catálogo) */
 const POLICY = [['polClarify', 'polYou', 'polIfSure', 'polAssume'], ['polProposals', 'polYouJudge', 'polJudge', 'polJudge'], ['polPlan', 'polYou', 'polAuto', 'polAuto'], ['polEdit', 'polEachEdit', 'polAutoDiff', 'polAutoDiff'], ['polTests', 'polApprove', 'polAuto', 'polAuto'], ['polCommands', 'polApprove', 'polApprove', 'polAuto'], ['polFix', 'polApprove', 'polAutoMax', 'polAutoMax'], ['polCommit', 'polApprove', 'polApprove', 'polAuto'], ['polPush', 'polApprove', 'polApprove', 'polAlways']] as const;
@@ -372,6 +373,7 @@ export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
     roles: Object.keys(ROUTE).map((r) => ({ id: r, label: ROLE[r], desc: roleDesc(r), col: PROV[bridge.provFor(r)].col, provider: ROUTE[r] })),
     shortcuts: bridge.commands().filter((c) => c[1]).map((c) => ({ id: c[0], label: c[0], key: c[1] })),
   });
+  applyDrawnStyles(host);
   if (!bridge.isDesktop()) return;
   // ADR-0017 D3: a pasta dos projectos do Co-Dev; ADR-0010 A2: o interruptor «Agentes da tua conta (experimental)»
   codevEngine.projectsHome(host.querySelector<HTMLElement>('.cdv-projects-home-host')!);
@@ -382,8 +384,9 @@ export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
 export const renderManagerPage = (_t: unknown, host: HTMLElement): void => {
   const PROV = bridge.providers(); const usage = bridge.usage();
   host.innerHTML = `<div class="page"><h1>${ts('managerH')}</h1><div class="sub">${ts('managerSub')}</div>
-  <h2>Checkpoints</h2><div class="tbl-wrap">${CKPT.map((c) => `<div class="rowline"><span style="color:var(--fg-muted);font-family:var(--font-mono);font-size:11px">${c.t}</span><span>${esc(c.label)}</span><span class="sp"></span><button class="mini" data-action="restore-ckpt" data-on="${c.id}">${ts('restoreFiles')}</button></div>`).join('') || `<div class="rowline" style="color:var(--fg-muted)">${ts('noCkpt')}</div>`}</div>
-  <h2>${ts('usageH')} <span style="text-transform:none;letter-spacing:0;font-weight:400">${ts('estimate')}</span></h2><div class="tbl-wrap">${Object.entries(PROV).map(([k, p]) => `<div class="rowline"><span class="pdot${p.on ? '' : ' off'}" style="background:${p.col}"></span><b>${p.name}</b><span style="color:var(--fg-muted)">${Object.keys(ROUTE).filter(r => ROUTE[r] === k).map(r => ROLE[r]).join(', ') || ts('noRole')}</span><span class="sp"></span><span>${ts('calls', { n: usage[k].calls, k: (usage[k].tok / 1000).toFixed(1) })}</span></div>`).join('')}</div></div>`;
+  <h2>Checkpoints</h2><div class="tbl-wrap">${CKPT.map((c) => `<div class="rowline"><span class="cd-ckt">${c.t}</span><span>${esc(c.label)}</span><span class="sp"></span><button class="mini" data-action="restore-ckpt" data-on="${c.id}">${ts('restoreFiles')}</button></div>`).join('') || `<div class="rowline u-muted">${ts('noCkpt')}</div>`}</div>
+  <h2>${ts('usageH')} <span class="cd-est">${ts('estimate')}</span></h2><div class="tbl-wrap">${Object.entries(PROV).map(([k, p]) => `<div class="rowline"><span class="pdot${p.on ? '' : ' off'}" data-sty-bg="${p.col}"></span><b>${p.name}</b><span class="u-muted">${Object.keys(ROUTE).filter(r => ROUTE[r] === k).map(r => ROLE[r]).join(', ') || ts('noRole')}</span><span class="sp"></span><span>${ts('calls', { n: usage[k].calls, k: (usage[k].tok / 1000).toFixed(1) })}</span></div>`).join('')}</div></div>`;
+  applyDrawnStyles(host);
 };
 /* A antiga página estática
    `renderAnalysisPage` («O que mudou e porquê» = comparação auto-elogiosa com VS Code/
@@ -401,12 +404,13 @@ export function renderCodevPane(): void {
   const el = $("#pane-codev");
   if (!el) return;
   el.innerHTML = hd("Co-Dev", `<button title="${ts('managerH')}" data-action="open-manager">${svg("graph")}</button><button title="${ts('settingsH')}" data-action="open-settings">${svg("settings")}</button>`) + `<div class="sections">
-   ${kn.length ? `<div class="scm-grp">${ts('knowledgeH')}<span class="cnt">${kn.length}</span></div>` : ""}${kn.map(p => `<div class="scm-row" data-action="open-path" data-on="${esc(p)}">${bridge.fIcon(p)}<span class="nm" style="max-width:none">${esc((p.split("/").pop() as string).replace(".md", ""))}</span></div>`).join("")}
-   <div class="scm-grp">Checkpoints${CKPT.length ? `<span class="cnt">${CKPT.length}</span>` : ""}</div>${CKPT.slice(0, 6).map((c) => `<div class="scm-row" style="cursor:default"><span class="ic">${svg("history")}</span><span class="nm">${esc(c.label)}</span><span class="ra" style="display:flex"><button title="${ts('restore')}" data-action="restore-ckpt" data-on="${c.id}">↶</button></span></div>`).join("") || `<div class="sec-empty">${ts('noCkptAuto')}</div>`}
-   <div class="scm-grp">${trt("routing")}</div>${Object.keys(ROUTE).map(r => `<div class="kv"><span class="pdot" style="background:${PROV[bridge.provFor(r)].col}"></span>${ROLE[r]}<span class="v">${PROV[bridge.provFor(r)].name}</span></div>`).join("")}</div>`;
+   ${kn.length ? `<div class="scm-grp">${ts('knowledgeH')}<span class="cnt">${kn.length}</span></div>` : ""}${kn.map(p => `<div class="scm-row" data-action="open-path" data-on="${esc(p)}">${bridge.fIcon(p)}<span class="nm u-mwn">${esc((p.split("/").pop() as string).replace(".md", ""))}</span></div>`).join("")}
+   <div class="scm-grp">Checkpoints${CKPT.length ? `<span class="cnt">${CKPT.length}</span>` : ""}</div>${CKPT.slice(0, 6).map((c) => `<div class="scm-row u-default"><span class="ic">${svg("history")}</span><span class="nm">${esc(c.label)}</span><span class="ra u-flex"><button title="${ts('restore')}" data-action="restore-ckpt" data-on="${c.id}">↶</button></span></div>`).join("") || `<div class="sec-empty">${ts('noCkptAuto')}</div>`}
+   <div class="scm-grp">${trt("routing")}</div>${Object.keys(ROUTE).map(r => `<div class="kv"><span class="pdot" data-sty-bg="${PROV[bridge.provFor(r)].col}"></span>${ROLE[r]}<span class="v">${PROV[bridge.provFor(r)].name}</span></div>`).join("")}</div>`;
   // ── decoração v4 (Equipa / Backlog / Studio) ──
   const sec = $("#pane-codev .sections");
-  if (sec) sec.insertAdjacentHTML("afterbegin", `<div class="scm-grp">${tv("team")}<span class="cnt">${Object.keys(agents).length}</span></div>${Object.entries(agents).map(([, a]) => `<div class="scm-row" data-action="open-team" title="${esc(a.d)}"><span class="pdot" style="background:${a.col}"></span><span class="nm">${a.n}</span><span class="pth"${a.paths.length ? ` title="${esc(a.paths.join(", "))}"` : ""}>${esc(scopeLabel(a.paths))}</span></div>`).join("")}<div class="scm-grp">Backlog</div><div class="scm-row" data-action="open-board"><span class="ic">${svg("split")}</span><span class="nm">${tv("board")}</span><span class="pth">${esc(backlogLabel(backlog.issues.map((i) => i.stage)))}</span></div><div class="scm-row" data-action="open-studio"><span class="ic">${svg("cube")}</span><span class="nm">Studio</span><span class="pth">${esc(plannedLabel(studio.nodes.filter((n) => n.st === "plan").length))}</span></div>`);
+  if (sec) sec.insertAdjacentHTML("afterbegin", `<div class="scm-grp">${tv("team")}<span class="cnt">${Object.keys(agents).length}</span></div>${Object.entries(agents).map(([, a]) => `<div class="scm-row" data-action="open-team" title="${esc(a.d)}"><span class="pdot" data-sty-bg="${a.col}"></span><span class="nm">${a.n}</span><span class="pth"${a.paths.length ? ` title="${esc(a.paths.join(", "))}"` : ""}>${esc(scopeLabel(a.paths))}</span></div>`).join("")}<div class="scm-grp">Backlog</div><div class="scm-row" data-action="open-board"><span class="ic">${svg("split")}</span><span class="nm">${tv("board")}</span><span class="pth">${esc(backlogLabel(backlog.issues.map((i) => i.stage)))}</span></div><div class="scm-row" data-action="open-studio"><span class="ic">${svg("cube")}</span><span class="nm">Studio</span><span class="pth">${esc(plannedLabel(studio.nodes.filter((n) => n.st === "plan").length))}</span></div>`);
+  applyDrawnStyles(el);
 }
 
 /* registo da vista pela própria feature (ADR-0004, U4j2 — era um shim no app.ts) */

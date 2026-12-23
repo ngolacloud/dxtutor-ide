@@ -4,6 +4,7 @@
    é uma classe dela. Um elemento que o código mostra/esconde ou move por `el.style.x` não leva daqui uma classe
    com essa propriedade (o `!important` ganhava-lhe). */
 .u-noflex { flex: none !important; }
+.u-mt4 { margin-top: 4px !important; }
 .u-mt6 { margin-top: 6px !important; }
 .u-mt8 { margin-top: 8px !important; }
 .u-mt10 { margin-top: 10px !important; }
@@ -21,9 +22,11 @@
 .u-muted { color: var(--fg-muted) !important; }
 .u-accent-h { color: var(--accent-hover) !important; }
 .u-green { color: var(--green) !important; }
+.u-yellow { color: var(--yellow) !important; }
 .u-red { color: var(--red) !important; }
 .u-m0 { margin: 0 !important; }
 .u-pt0 { padding-top: 0 !important; }
+.u-mwn { max-width: none !important; }
 .u-flex { display: flex !important; }
 .u-default { cursor: default !important; }
 .u-prewrap { white-space: pre-wrap !important; }

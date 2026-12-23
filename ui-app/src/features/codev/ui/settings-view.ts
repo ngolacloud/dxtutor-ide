@@ -39,7 +39,7 @@ function provider(t: T, p: SettingsData["providers"][number]): string {
     ? ""
     : row(t("key"), "", `<input type="password" autocomplete="off" aria-label="${esc(`${p.name}: ${t("key")}`)}" placeholder="${t("keyBrowser")}">`);
   const body = `set-prov-${id}`;
-  return `<div class="pcard set-prov${p.on ? "" : " off"}${p.open ? " open" : ""}"><div class="ph"><button class="set-open" aria-expanded="${p.open}" aria-controls="${body}" data-action="set-prov-open" data-on="${id}"><span class="chev">${svg("chev")}</span><span class="pdot${p.on ? "" : " off"}" style="background:${p.col}"></span><span>${esc(p.name)}</span><span class="set-dim">${esc(p.vendor)}</span><span class="set-dim set-model notr">${esc(p.model)}</span></button><span class="set-state${
+  return `<div class="pcard set-prov${p.on ? "" : " off"}${p.open ? " open" : ""}"><div class="ph"><button class="set-open" aria-expanded="${p.open}" aria-controls="${body}" data-action="set-prov-open" data-on="${id}"><span class="chev">${svg("chev")}</span><span class="pdot${p.on ? "" : " off"}" data-sty-bg="${p.col}"></span><span>${esc(p.name)}</span><span class="set-dim">${esc(p.vendor)}</span><span class="set-dim set-model notr">${esc(p.model)}</span></button><span class="set-state${
     p.ready ? " live" : ""
   }">${esc(p.state)}</span><button class="sw${p.on ? " on" : ""}" role="switch" aria-checked="${p.on}" aria-label="${esc(t("use", { name: p.name }))}" title="${esc(t("use", { name: p.name }))}" data-action="toggle-prov" data-on="${id}"></button></div>
     <div class="set-body" id="${body}"${p.open ? "" : " hidden"}>${row(t("model"), "", `<input value="${esc(p.model)}" aria-label="${esc(`${p.name}: ${t("model")}`)}" data-action="set-prov-model" data-on="${id}">`)}${key}
@@ -78,7 +78,7 @@ function body(t: T, d: SettingsData, cat: SettingsCat): string {
       <h2>${t("roles")}</h2><div class="sub">${t("rolesSub")}</div><div class="set-box">${d.roles
         .map((r) =>
           row(
-            `<span class="pdot" style="background:${r.col}"></span>${esc(r.label)}`,
+            `<span class="pdot" data-sty-bg="${r.col}"></span>${esc(r.label)}`,
             r.desc,
             `<select aria-label="${esc(r.label)}" data-action="set-route" data-on="${esc(r.id)}">${d.providers.map((p) => `<option value="${esc(p.id)}"${p.id === r.provider ? " selected" : ""}>${esc(p.on ? p.name : t("off", { name: p.name }))}</option>`).join("")}</select>`,
           ),

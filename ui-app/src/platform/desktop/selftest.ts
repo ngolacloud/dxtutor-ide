@@ -52,7 +52,8 @@ import { CODEV_ENGINE_MESSAGES } from "../../features/codev/application/messages
 import { TABS_MESSAGES } from "../../features/tabs.messages";
 import { TEAM_MESSAGES, TEAM_NEW_MESSAGES } from "../../features/team.messages";
 import { CODEV_ROLE_MESSAGES } from "../../features/codev/ui/settings-messages";
-import { openSettings } from "../../features/codev";
+import { openSettings, renderCodevPane } from "../../features/codev";
+import { providerErrorHtml } from "../../features/codev/ui/chat-view";
 import { CODEV_RUN_MESSAGES, CODEV_RUN_NEW_MESSAGES } from "../../features/codev/ui/run-messages";
 import { openCodevRun } from "../../features/codev/index";
 import { currentLocale } from "../../app/i18n";
@@ -481,6 +482,24 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     } finally { closeTab("settings"); }
     if (labels.join() !== roles.join() || !roles.every((r) => rolesText.includes(r))) throw new Error("role texts: " + JSON.stringify({ loc, labels }));
     return { locale: loc, checked: want.length + wantRun.length + wantArch.length + frame.length + 1 + (file ? 2 : 0) + roles.length, roles: labels, letters };
+  });
+  /* ADR-0012 B6h: what the Co-Dev draws has no style attribute in its markup — each provider and assistant keeps its colour,
+     the names in the pane are not cut, and a provider's original error wraps */
+  await step("codevStyles", () => {
+    const css = (el: Element | null | undefined, k: string) => (el ? getComputedStyle(el).getPropertyValue(k) : "missing");
+    const none = "rgba(0, 0, 0, 0)";
+    const colours = (root: Element | null) => [...(root?.querySelectorAll(".pdot:not(.off)[data-sty-bg]") ?? [])].map((d) => css(d, "background-color"));
+    let settings: string[];
+    try { openSettings("models"); settings = colours(document.querySelector(".page.set")); } finally { closeTab("settings"); }
+    renderCodevPane();
+    const pane = colours(document.querySelector("#pane-codev"));
+    const err = document.createElement("div"); document.body.appendChild(err);
+    err.innerHTML = providerErrorHtml("HTTP 401 invalid x-api-key", "claude");
+    const error = { wrap: css(err.querySelector(".cd-raw"), "white-space-collapse"), gap: css(err.querySelector("details"), "margin-top"), inline: err.querySelectorAll("[style]").length };
+    err.remove();
+    const out = { settings: settings.length, pane: pane.length, distinct: new Set(pane).size, error };
+    if (!settings.length || !pane.length || [...settings, ...pane].some((c) => c === none || c === "missing") || out.distinct < 3 || error.wrap !== "preserve" || error.gap !== "8px" || error.inline) throw new Error("codevStyles: " + JSON.stringify({ ...out, colours: [settings, pane] }));
+    return out;
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,

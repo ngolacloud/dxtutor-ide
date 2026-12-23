@@ -3,7 +3,7 @@ import { contextPct, contextWindow, initialRun, millionContext, parseSteps, redu
 import { integrityApproval, makeHarness, mcpApproval, type HarnessApproval } from "../src/features/codev/application/harness";
 import { CODEV_ENGINE_MESSAGES } from "../src/features/codev/application/messages";
 import { translator } from "../src/app/i18n";
-import { integrityRows, mcpRows, renderHarness } from "../src/features/codev/ui/harness-view";
+import { integrityRows, makeHarnessView, mcpRows, renderHarness } from "../src/features/codev/ui/harness-view";
 import { parseAgentEvent, parseCheckpoints, parseExtensions, parseIntegrity, parseMcpServers, parsePermissions, type AgentEvent, type McpServerInfo } from "../src/features/codev/domain/agent-events";
 
 /* A3 — the harness (docs/v2/UI-AUDIT.md item 11): the «Co-Dev run» tab folds the turn's real
@@ -138,8 +138,9 @@ describe("the «Co-Dev run» tab", () => {
     await h.refresh();
     h.event("S1", { kind: "tool_start", id: "p", name: "exit_plan", input: { plan: "Plan", steps: [{ text: "Step", files: [{ path: "src/lib.rs", start: 5 }] }] } });
     h.event("S1", usage(9_000));
-    const host = document.createElement("div");
-    host.innerHTML = renderHarness(h.state(), "claude-opus-5-5", 1_700_000_600_000);
+    const host = document.body.appendChild(document.createElement("div"));
+    makeHarnessView(h.state, () => {}, () => "claude-opus-5-5", () => 1_700_000_600_000).mount(host);
+    expect(host.querySelector<HTMLElement>(".hx-gauge-fill")!.style.width).toBe("1%");
     expect(host.querySelector('[data-action="hx-open"]')?.getAttribute("data-on")).toBe("src/lib.rs|5");
     expect(host.textContent).toContain("10,000 tokens in context of 1,000,000 (1%)");
     expect(host.querySelector('[data-action="hx-rewind"][data-on="1|1"]')?.textContent).toBe("Rewind to here");
