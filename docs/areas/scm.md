@@ -66,6 +66,9 @@ com testes contra repositórios reais. Regras:
   `git gc` o guardar); o restauro devolve-os com `git restore --source=<ele> --worktree` depois da árvore e antes do
   índice, mostrado na aprovação. Tecto dito no plano (`# not kept …`): 1 MiB por ficheiro, 16 MiB e 1000 ficheiros.
   Testes: `cargo test -p tutor-eval gitwork` e o passo `undo` do auto-teste.
+- As referências internas do dxtutor (`refs/dxtutor/*`: undo, review, cp, pr) não são história da pessoa: quem lê «todas
+  as refs» usa `git::ALL_REFS` (`--exclude=refs/dxtutor/*` ANTES do `--all`), nunca o `--all` sozinho — senão o JSON do
+  undo aparece como um commit no Changelog, no grafo e nos contribuidores. Teste: `the_history_leaves_out_dxtutors_own_refs`.
 - O commit do desktop respeita o índice (hunks em stage); a UI de hunks e o undo só aparecem no desktop com
   repositório, por isso os goldens do pane não mudam.
 - F3b: sync (`git_sync_plan`/`git_sync`, nunca `--force`, o backend só corre o comando aprovado), o módulo
@@ -83,7 +86,7 @@ página. Uma área nova que precise de git ganha um comando `git_*`. Passaram:
   `git_head_texts(root, paths)` dá o texto do `HEAD` de cada caminho num só `git cat-file --batch`, lido em bytes (um
   binário chega com U+FFFD, como o `exec` o dava; um caminho com fim de linha vai sozinho). `tutor_eval::gitwork::opened`.
 - **O grafo** (`platform/desktop/git.ts`, o `syncGit`): `git_graph(root)` dá o ramo actual (`rev-parse --abbrev-ref
-  HEAD`, mesmo antes do 1.º commit), os últimos 400 commits de todas as refs (`log --all --date-order --name-only`, hashes
+  HEAD`, mesmo antes do 1.º commit), os últimos 400 commits de todas as refs (`log` com `ALL_REFS`, `--date-order --name-only`, hashes
   inteiros, hora em segundos) e os ramos e as tags (`for-each-ref`, uma tag anotada já com o commit).
   `tutor_eval::gitwork::graph`.
 - **O ramo e o repositório** (`platform/desktop/git.ts`): o «git init» (`git_init`, `init -b main`), o checkout e o ramo
@@ -103,7 +106,7 @@ página. Uma área nova que precise de git ganha um comando `git_*`. Passaram:
   Merge, outra falha é desfeita com `merge --abort`). `tutor_eval::git::commit_changes`/`merge_branch`.
 - **A identidade e os commits do Project**: o pane Conta (`bridge.ts`) e o «meu» do Project lêem quem assina os commits
   por `git_identity(root)` (`config --get user.name`/`user.email` da pasta, a dela e depois a global; `null` = a pasta
-  pessoal), e o Project liga às issues os commits de `git_stamps(root, max)` (`log --all -n <max>`: hash, assunto, hora em
+  pessoal), e o Project liga às issues os commits de `git_stamps(root, max)` (`log` com `ALL_REFS`, `-n <max>`: hash, assunto, hora em
   ms; o erro do git fora de um repositório). `tutor_eval::git::identity`/`stamps`.
 - Testes: `cargo test -p tutor-eval gitwork::opened gitwork::graph git::tests` (repositórios reais) e os passos `open`,
   `graph`, `commit`, `gitflow`, `merge3`, `scm` e `scmPaneButtons` do auto-teste.

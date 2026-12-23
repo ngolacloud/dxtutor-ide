@@ -232,7 +232,8 @@ pub fn refs(root: &Path) -> Result<Refs, String> {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty() && head_sha.is_some());
     let contributors = if head_sha.is_some() {
-        parse_shortlog(&git(root, &["shortlog", "-sne", "--all"])?)
+        let [skip, all] = crate::git::ALL_REFS;
+        parse_shortlog(&git(root, &["shortlog", "-sne", skip, all])?)
     } else {
         Vec::new()
     };

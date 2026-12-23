@@ -374,6 +374,19 @@ pub async fn debug_evaluate(
     blocking(move || s.evaluate_in(&expression, frame, &ctx)).await
 }
 
+/// Changes a variable of the stopped program (ADR-0020 L4): `name` in the scope or variable `reference`; its value after.
+#[tauri::command]
+pub async fn debug_set_variable(
+    dap: tauri::State<'_, DapSessions>,
+    id: String,
+    reference: i64,
+    name: String,
+    value: String,
+) -> Result<String, String> {
+    let s = need_dap(&dap, &id)?;
+    blocking(move || s.set_variable(reference, &name, &value)).await
+}
+
 /// Run to the cursor (r23 F2): a temporary breakpoint on `line` of `file`, continue, and the
 /// temporary breakpoint is gone wherever the program stops.
 #[tauri::command]
