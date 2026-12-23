@@ -4,6 +4,7 @@
    (marcada como palavras) e o Enter aceita; Ctrl+Shift+A comenta a selecção num bloco sem abrir o
    assistente. Teclas reais (Playwright), não eventos sintéticos. */
 import { test, expect, type Page } from "@playwright/test";
+import { openFile as openFromPalette } from "./open-file";
 
 async function boot(page: Page): Promise<void> {
   await page.goto("/index.html");
@@ -14,12 +15,12 @@ async function boot(page: Page): Promise<void> {
 async function openFile(page: Page, rel: string, content: string): Promise<void> {
   await page.evaluate(
     ([rel, content]) => {
-      const w = window as unknown as { ROOT: string; FS: Record<string, { content: string; orig: string | null }>; openPath: (p: string) => void };
+      const w = window as unknown as { ROOT: string; FS: Record<string, { content: string; orig: string | null }> };
       w.FS[w.ROOT + rel] = { content, orig: content };
-      w.openPath(w.ROOT + rel);
     },
     [rel, content],
   );
+  await openFromPalette(page, rel);
   await expect(page.locator("#ed-ta")).toBeVisible();
 }
 

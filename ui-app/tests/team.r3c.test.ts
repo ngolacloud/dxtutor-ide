@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, workspaceApi } from "./harness";
 import { deriveScopes, parseTeamJson, teamJson } from "../src/features/team-scopes";
 
 /* ADR-0006, R3c: a equipa e os escopos vêm do projecto; Tasks com os sprints do backlog e sem
@@ -50,7 +50,7 @@ describe("na cadeia real", () => {
 
   it("ao abrir a pasta, os escopos vêm da estrutura dela e o team.json do projecto manda", () => {
     w.DXR = { root: "/proj", projectCmd: (k: string) => (k === "test" ? { cmd: "cargo test" } : null) };
-    w.writeFile(w.ROOT + ".dxtutor/team.json", JSON.stringify({ agents: { qa: { paths: ["e2e/**"], cmds: ["npm run e2e"] } } }));
+    workspaceApi().writeFile(w.ROOT + ".dxtutor/team.json", JSON.stringify({ agents: { qa: { paths: ["e2e/**"], cmds: ["npm run e2e"] } } }));
     open();
     expect(TMod.AGENTS.be.paths).toEqual(expect.arrayContaining(["crates/**", "Cargo.toml"])); // a fixture tem crates/ e um Cargo.toml na raiz
     expect(TMod.AGENTS.be.cmds).toEqual(["cargo test"]);
@@ -74,6 +74,21 @@ describe("na cadeia real", () => {
     w.RP.tasks();
     const labels = [...document.querySelectorAll("#pane-tasks .tk-f .seg button")].map((b) => b.textContent);
     expect(labels).toEqual(["All", "Sprint 1", "Sprint 3"]);
+  });
+
+  it("Tasks: sem issues não há filtros; com um só sprint não há escolha, e o filtro antigo não esconde tudo", async () => {
+    if (!document.getElementById("pane-tasks")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-tasks"></div>');
+    w.RP.tasks();
+    expect(document.querySelector("#pane-tasks .tk-f")).toBeNull();
+    BMod.mkIssue({ title: "a", agent: "be", sprint: 0 });
+    const b = BMod.mkIssue({ title: "b", agent: "be", sprint: 2 });
+    w.RP.tasks();
+    (document.querySelector('#pane-tasks .seg [data-on="2"]') as HTMLElement).click();
+    b.sprint = 0;
+    w.RP.tasks();
+    expect(document.querySelector("#pane-tasks .seg")).toBeNull();
+    expect(document.querySelector("#pane-tasks .tk-f select")).not.toBeNull();
+    expect(document.querySelector("#pane-tasks .tk-sum")?.textContent).not.toContain("/0 pts");
   });
 
   it("Tasks: sem custo medido, o conselho não inventa tokens nem dólares", () => {

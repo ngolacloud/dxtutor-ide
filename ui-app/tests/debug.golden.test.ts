@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, golden } from "./harness";
+import { bootApp, golden, tabs } from "./harness";
 
 /* Rede de segurança da feature Run and Debug (`ui-app/src/features/debug.ts`), via o
  * harness que carrega a cadeia real de módulos.
@@ -116,7 +116,7 @@ describe("sessão real (gdb, IPC falso)", () => {
     w.FS[w.ROOT + "crates/app/src/main.rs"] = { content: "fn main() {\n    let x = 1;\n    println!(\"{x}\");\n}\n", orig: null };
     w.DXR = { root: "/proj", exec: vi.fn(async () => ({ ok: true, out: "Finished" })) };
     DM.toggleBp(w.ROOT + "crates/app/src/main.rs", 2);
-    const open = vi.spyOn(w, "openPath").mockImplementation(() => {});
+    const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     stops = [
       { stopped: true, reason: "breakpoint-hit", func: "app::main", file: "/proj/crates/app/src/main.rs", line: 2, exited: false, exitCode: null },
       { stopped: true, reason: "end-stepping-range", func: "app::main", file: "/proj/crates/app/src/main.rs", line: 3, exited: false, exitCode: null },
@@ -183,7 +183,7 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
   });
 
   it("open-bp: clicar a linha abre o ficheiro na linha do breakpoint", () => {
-    const open = vi.spyOn(w, "openPath").mockImplementation(() => {});
+    const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     DM.toggleBp(LX, 7);
     DM.renderDebugPane();
     click(document.querySelector(`#pane-debug .scm-row[data-on="${LX}:7"] .nm`)!);

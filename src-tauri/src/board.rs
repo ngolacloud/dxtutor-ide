@@ -14,8 +14,9 @@ use std::sync::{Mutex, OnceLock};
 
 use tauri::AppHandle;
 use tutor_board::project::{
-    reports::Reports, AuditEntry, ChangeSetGroup, IssueDetail, Op, Project, ProjectError,
-    ProjectStore, TestResult,
+    reports::Reports,
+    team::{SprintNow, Team},
+    AuditEntry, ChangeSetGroup, IssueDetail, Op, Project, ProjectError, ProjectStore, TestResult,
 };
 use tutor_board::{Backlog, BoardStore};
 
@@ -41,11 +42,11 @@ fn db_err(e: String) -> ProjectError {
     }
 }
 
-fn open(app: &AppHandle) -> Result<ProjectStore, ProjectError> {
+pub(crate) fn open(app: &AppHandle) -> Result<ProjectStore, ProjectError> {
     ProjectStore::open(&db_path(app).map_err(db_err)?).map_err(db_err)
 }
 
-fn root_of(root: &str) -> Result<String, ProjectError> {
+pub(crate) fn root_of(root: &str) -> Result<String, ProjectError> {
     let r = root.trim();
     if r.is_empty() {
         return Err(ProjectError {
@@ -200,6 +201,40 @@ pub async fn project_apply(
         crate::codev_autonomy::functional_approved(&at, &k);
     }
     Ok(p)
+}
+
+/// The tests of an issue that just entered Testing (`accept`): the project's mandatory checks — or the detected test
+/// command — run where the issue's branch is checked out, and the issue gets its verdict: it stays, or goes back (see
+/// [`crate::issue_tests`]). `workspace`: the open folder, when `root` is the one of a project inside it.
+#[tauri::command]
+pub async fn project_test_issue(
+    app: AppHandle,
+    root: String,
+    key: String,
+    workspace: Option<String>,
+) -> Result<crate::issue_tests::Tested, ProjectError> {
+    let root = root_of(&root)?;
+    let db = db_path(&app).map_err(db_err)?;
+    let refused = |message: String| ProjectError {
+        code: "tests".into(),
+        message,
+        overridable: false,
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let at = match workspace
+            .as_deref()
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+        {
+            Some(w) => crate::place::Place::within(w, &root)?,
+            None => crate::place::Place::workspace(&root),
+        };
+        let env = crate::shellenv::get();
+        crate::issue_tests::test_issue(&db, &at, key.trim(), &actor(&root), Some(env))
+    })
+    .await
+    .map_err(|e| refused(format!("tests task failed: {e}")))?
+    .map_err(refused)
 }
 
 /// The commit `rev` of the repository `dir` is in, made on `branch` (the caller says which: the one checked out
@@ -421,6 +456,27 @@ pub async fn project_reports(app: AppHandle, root: String) -> Result<Reports, Pr
     open(&app)?.reports(&root, now_ms())
 }
 
+/// A sprint a decorrer numa linha, para a barra de estado (ADR-0018 G5a). Sem Project, ou em Kanban: `null`; nunca cria um.
+#[tauri::command]
+pub async fn project_sprint(
+    app: AppHandle,
+    root: String,
+) -> Result<Option<SprintNow>, ProjectError> {
+    let root = root_of(&root)?;
+    open(&app)?.sprint_now(&root, now_ms())
+}
+
+/// O que cada pessoa fez desde `since` (ms), o que tem agora e quem trabalha com quem (ADR-0018 G5a). Só leitura.
+#[tauri::command]
+pub async fn project_team(
+    app: AppHandle,
+    root: String,
+    since: i64,
+) -> Result<Option<Team>, ProjectError> {
+    let root = root_of(&root)?;
+    open(&app)?.team(&root, since, now_ms())
+}
+
 /// O registo de auditoria do Co-Dev (RF-T01): de uma issue (`issue`) ou da pasta toda (com os projectos
 /// do workspace que tem dentro), por ordem, com os segredos já mascarados. É o que «Exportar registo» grava em JSON.
 #[tauri::command]
@@ -536,7 +592,7 @@ pub fn audit_for(app: &AppHandle, root: &str) -> impl Fn(&IdeAudit) -> Result<()
 const IDE_OUTCOMES: [&str; 3] = ["sent", "ok", "failed"];
 const IDE_MAX_COMMAND: usize = 8 * 1024;
 
-fn invalid(message: String) -> ProjectError {
+pub(crate) fn invalid(message: String) -> ProjectError {
     ProjectError {
         code: "invalid".into(),
         message,

@@ -7,6 +7,7 @@
    corrida da suíte e o comando de testes do projecto. As acções são `data-action`+`data-on` (listener
    delegado em `actions.ts`). Sem `window`: o texto alheio passa sempre por `esc`. */
 
+import { openFolderButton } from "../../../app/open-folder";
 import { hd, svg, esc } from "../../../core";
 import { countStates, groupByFile, testKey } from "../domain/results";
 import { matchesFilter, passRate, type ResultFilter } from "../domain/detail";
@@ -15,7 +16,7 @@ import type { TestingState } from "../application/testing-service";
 import { translator } from "../../../app/i18n";
 import { TESTING_MESSAGES } from "./messages";
 import { PANE_MESSAGES } from "./pane-messages";
-import { chip, detailLines, segBar, statusIcon, type Tone } from "./bits";
+import { chip, detailLines, segBar, statusIcon, testName, type Tone } from "./bits";
 
 const tx = translator(TESTING_MESSAGES);
 const tp = translator(PANE_MESSAGES);
@@ -28,6 +29,8 @@ export interface TestingViewModel {
   projectCmd: string | null;
   /** A6: as secções dos runners reais (`runs-view.ts`); vazio/ausente = o pane como antes. */
   runs?: string;
+  /** A6: o histórico das execuções, a seguir aos testes */
+  history?: string;
   /** o filtro das listas (todos/falharam/passaram) */
   filter?: ResultFilter;
 }
@@ -49,7 +52,7 @@ export function renderTesting(m: TestingViewModel): string {
   const acts = m.open
     ? `<button title="${esc(tp("runAll"))}" aria-label="${esc(tp("runAll"))}" data-action="run-all"${dis || (st.items.length ? "" : " disabled")}>${svg("run")}</button><button title="${esc(tp("refresh"))}" aria-label="${esc(tp("refresh"))}" data-action="refresh"${dis}>${svg("refresh")}</button>`
     : "";
-  if (!m.open) return hd("Testing", "") + `<div class="sections tx"><div class="tx-empty"><span class="tx-empty-ic" aria-hidden="true">${svg("test")}</span><p>${tx("noFolder")}</p></div></div>`;
+  if (!m.open) return hd("Testing", "") + `<div class="sections tx"><div class="tx-empty"><span class="tx-empty-ic" aria-hidden="true">${svg("test")}</span><p>${tx("noFolder")}</p>${openFolderButton()}</div></div>`;
 
   const parts: string[] = [];
   if (m.runs) parts.push(m.runs);
@@ -86,7 +89,7 @@ export function renderTesting(m: TestingViewModel): string {
       for (const { t } of vis) {
         const k = testKey(t), s = st.states[k] ?? { status: (t.ignored ? "ignored" : "idle") as TestStatus };
         const label = s.status === "running" ? tp("running") : s.status === "passed" ? tp("cPassed") : s.status === "failed" ? tp("cFailed") : s.status === "ignored" ? tp("cSkipped") : tp("cNotRun");
-        parts.push(`<div class="scm-row tx-row is-${s.status}" data-action="open-test" data-on="${esc(k)}" role="button" tabindex="0" title="${esc(t.path)} · ${esc(t.lang)}">${statusIcon(TONE[s.status], label)}<span class="nm notr">${esc(t.name)}</span><span class="pth">:${t.line}</span><span class="ra"><button title="${esc(tp("runOne"))}" aria-label="${esc(tp("runOne"))}" data-action="run-test" data-on="${esc(k)}"${dis}>${svg("run")}</button></span></div>`);
+        parts.push(`<div class="scm-row tx-row is-${s.status}" data-action="open-test" data-on="${esc(k)}" role="button" tabindex="0" title="${esc(t.path)} · ${esc(t.lang)}">${statusIcon(TONE[s.status], label)}${testName(t.name)}<span class="pth">:${t.line}</span><span class="ra"><button title="${esc(tp("runOne"))}" aria-label="${esc(tp("runOne"))}" data-action="run-test" data-on="${esc(k)}"${dis}>${svg("run")}</button></span></div>`);
         if (s.status === "failed" && s.output) parts.push(`<pre class="tx-out is-fail notr">${detailLines(tail(s.output).split("\n"))}</pre>`);
       }
     }
@@ -99,6 +102,7 @@ export function renderTesting(m: TestingViewModel): string {
     parts.push(`<details class="tx-card tx-suiterun v-${tone}" data-suite-run${s.ran && s.passed ? "" : " open"}><summary>${svg("chev", "tx-chev")}<span class="tx-sttl">${esc(tp("suiteRun"))}</span><span class="tx-pill p-${tone}">${statusIcon(tone)}${esc(verdict)}</span></summary><pre class="tx-out notr">${detailLines(tail(s.output).split("\n"))}</pre></details>`);
   }
 
+  if (m.history) parts.push(m.history);
   if (m.projectCmd) {
     parts.push(`<div class="scm-grp">${esc(tp("projectCmd"))}</div><div class="tx-cmd"><code class="notr">${esc(m.projectCmd)}</code><button class="btn ghost tx-cmd-run" data-action="run-project-cmd">${svg("run")}<span>${esc(tp("runInTerminal"))}</span></button></div>`);
   } else if (st.loaded && !st.items.length) {

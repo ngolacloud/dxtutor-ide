@@ -33,6 +33,32 @@ describe("sem pasta (browser)", () => {
     host.remove();
   });
 
+  it("um componente novo ocupa o primeiro lugar livre a partir da esquerda, sem cair em cima de outro", () => {
+    const nodes: { x: number; y: number }[] = [];
+    for (let i = 0; i < 16; i++) nodes.push(SM.freeSpot(nodes));
+    expect(nodes[0]).toEqual({ x: 24, y: 24 });
+    expect(new Set(nodes.map((n) => `${n.x},${n.y}`)).size).toBe(16);
+    expect(nodes.every((n) => n.x + 152 <= 760 && n.y + 58 <= 440)).toBe(true);
+    expect(SM.freeSpot([{ x: 60, y: 40 }]).x).toBeGreaterThan(200);
+    expect(SM.freeSpot(nodes)).toEqual({ x: 24, y: 24 });
+  });
+
+  it("vazio: abre nas aplicações, sem erros nem acções que não têm em que agir; com um componente, voltam", () => {
+    w.SD = SM.loadSD();
+    const host = document.createElement("div"); document.body.appendChild(host);
+    w.VIEW.studio({}, host);
+    const off = () => ["st-link", "st-clear", "st-gen"].map((id) => (document.getElementById(id) as HTMLButtonElement).disabled);
+    expect(host.querySelector<HTMLSelectElement>(".st-cat select")!.value).toBe("app");
+    expect(off()).toEqual([true, true, true]);
+    expect(host.querySelector(".st-f")).toBeNull();
+    const add = host.querySelector<HTMLElement>('[data-action="studio:add"][data-on="rust-axum"]')!;
+    expect([add.querySelector(".nm")!.textContent, add.querySelector("small")!.textContent]).toEqual(["Rust", "Axum"]);
+    add.click();
+    expect(off()).toEqual([false, false, false]);
+    expect(document.getElementById("st-empty")!.hidden).toBe(true);
+    host.remove();
+  });
+
   it("guarda no localStorage (studio4) e lê de volta; o studio3 antigo (semeado) é ignorado", () => {
     localStorage.setItem("dx2.studio3", JSON.stringify(sampleDesign()));
     expect(SM.loadSD().nodes).toEqual([]);

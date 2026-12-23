@@ -143,6 +143,7 @@ export const getVar = (k: string): string => services.shell!.getVar(k);
 export const projectTests = async (): Promise<Array<{ n: string; ok: boolean }>> => {
   const dxr = G.DXR;
   if (!dxr || !dxr.root || typeof dxr.exec !== "function" || typeof dxr.projectCmd !== "function") return [];
+  if (!dxr.projectCmd("test")) return []; // a lint alone is not a test
   const out: Array<{ n: string; ok: boolean }> = [];
   for (const kind of ["test", "lint"]) {
     const c = dxr.projectCmd(kind) as { cmd: string } | null;
@@ -152,10 +153,10 @@ export const projectTests = async (): Promise<Array<{ n: string; ok: boolean }>>
 };
 
 /* ───── navegação / separadores / paleta de comandos / refresh ───── */
-export const openTab = (t: OpenTabArg): void => G.openTab(t);
+export const openTab = (t: OpenTabArg): void => services.tabs!.openTab(t);
 export const openStudio = (): void => openStudioImpl();
 export const palette = (pre: string, cfg?: PalCfg): void => services.palette!.open(pre, cfg);
-export const refresh = (): void => G.refresh();
+export const refresh = (): void => services.workspace!.refresh();
 
 /* ───── colaboradores das políticas que decoram o runner (ADR-0004, U4g3) ─────
    O harness do projecto (HARN, reviewIssue, codeGuard — features/team.ts), a vista de

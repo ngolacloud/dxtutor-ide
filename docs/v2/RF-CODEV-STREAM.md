@@ -237,7 +237,8 @@ streaming ──hunk_end──► proposed ──(Manual/Assist)──► review
   partilha-a; ≤ 400 caracteres). Chega ao anfitrião em `PendingCall.why` e mostra-se na barra de cada bloco
   (`.hk-why`, nunca traduzido). Sem prosa, nada.
 - `codev.ask` (A2.4) é o ponto único para o menu do editor, Ctrl+I, o painel e o "Explain" dos hunks; o
-  `ltAsk` do Learning Track e o `agentStory` do Board mantêm os caminhos actuais (D4 e as fases seguintes).
+  `ltAsk` do Learning Track também passa por aqui (P7a do ADR-0014, com `remember`: a pergunta e a resposta ficam na
+  conversa, e a mensagem seguinte ao agente leva-as uma vez — `application/aside.ts`); o `agentStory` do Board mantém o caminho actual até o quadro passar a ser uma vista do Project (P4b).
 
 ## 9. Persistência
 
@@ -288,7 +289,10 @@ inteiro para mudar uma parte. Decisão: «recusar sempre».
   protegidos, reservas, regras do arquitecto), a mesma revisão e o mesmo `apply`. Fica só o que o humano
   aceita; o resultado do `bash` leva uma nota para o modelo. Ficam como o comando os deixou (e a nota
   di-lo): o que o git ignora (build, `node_modules`), binários, ficheiros com mais de 768 KB, ficheiros
-  apagados, mais de 30 ficheiros de uma vez, e pastas sem git.
+  apagados e mais de 30 ficheiros de uma vez. **Pastas sem git (P7b do ADR-0014, 2026-12-23):** a pasta inteira
+  é lida antes e depois (o `.gitignore` conta na mesma; `bash_review::plain`), por isso um projecto novo também se
+  revê; acima de 3000 ficheiros ou 48 MB fica como o comando a deixou. Um ficheiro novo que pode ser a única cópia de algo
+  de antes (movido, ou que o `.gitignore` escondia) fica no sítio e é listado, nunca apagado para se propor.
 - **I9 — W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`): nenhuma escrita fora do editor.** O mesmo vale para toda
   a ferramenta que corre um processo (`Tool::writes_by_process`: `bash`, `run_tests`, `lint`, as ferramentas MCP) e
   para os hooks do projecto: o `post_tool` corre logo a seguir à chamada e o que escreve é proposto como `<id>~h<n>`;

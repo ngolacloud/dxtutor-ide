@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { onBackspace, onChar, onEnter, onTab, rulesFor, type Edit, type EditRules } from "../src/features/editing/domain/auto-edit";
 import { makeWordCompletion } from "../src/features/lsp/application/word-completion";
 import { LSP_FALLBACK_MESSAGES } from "../src/features/lsp/application/fallback-messages";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 /** `|` marca o cursor; `[` e `]` uma selecção. */
 const at = (marked: string) => {
@@ -114,7 +114,7 @@ describe("no editor real", () => {
   it("escrever `{`, Enter e `}` num ficheiro Rust dá o bloco indentado, e o ficheiro muda", () => {
     const p = w.ROOT + "crates/lexer/src/lib.rs";
     w.FS[p].content = "fn f() ";
-    w.openPath(p);
+    tabs().openPath(p);
     const ta = document.getElementById("ed-ta") as HTMLTextAreaElement;
     ta.setSelectionRange(7, 7);
     expect(key(ta, "{")).toBe(true);

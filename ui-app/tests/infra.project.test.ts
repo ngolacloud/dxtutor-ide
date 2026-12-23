@@ -192,6 +192,9 @@ describe("caso de uso", () => {
   });
 });
 
+/* os ícones vêm do `svg` do núcleo, que na app nasce no arranque */
+(window as unknown as { svg: (n: string) => string }).svg = (n) => `<svg data-ic="${n}"></svg>`;
+
 describe("vista", () => {
   const extras = { run: null, runAvailable: true, devc: null, engine: { name: "docker", on: false }, deploys: [] as DeployInfo[], now: 10 * 60_000, codev: false };
   const html = (over: Partial<ProjectPanelPorts> = {}, x = extras) => async () => {
@@ -210,10 +213,10 @@ describe("vista", () => {
     for (const gone of ["k8s-scale", "k8s-down", "rt-sock", "rt-connect", "kube-conf", "k8s-connect", "dx-run", "dx-deploy", "ssh-add", "ssh-open"]) expect(actions).not.toContain(gone);
     expect(d.querySelectorAll('.ip-env [data-action="infra:deploy"]').length).toBe(2);
     expect(d.textContent).toMatch(/compose\.yaml.*2 services · ports 8080/);
-    expect(d.textContent).toMatch(/deploy\/k8s.*kubernetes.*deploy.*3 resources/);
+    expect(d.textContent).toMatch(/deploy\/k8s.*deploy.*kubernetes · 3 resources/);
     expect(d.textContent).toMatch(/Not on the PATH: helm/);
     expect(d.textContent).toMatch(/Vault apps\/shop\/production/);
-    expect(d.textContent).toMatch(/Choose the cluster context and the namespace of Staging/);
+    expect(d.textContent).toMatch(/Choose a context and a namespace to read Staging/);
     const ns = d.querySelector('[data-action="infra:ns"][data-on="staging"]') as HTMLInputElement;
     expect(ns.placeholder).toBe("shop");
     const sel = d.querySelector('[data-action="infra:ctx"][data-on="production"]') as HTMLSelectElement;

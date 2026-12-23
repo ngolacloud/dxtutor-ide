@@ -44,9 +44,9 @@ export interface Services {
   /** as línguas da interface (features/i18n.ts), lidas pela secção Language das Definições (U7h) */
   i18n: Pick<typeof I18n, "LOCALES">;
   /** os caminhos do workspace (features/workspace.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
-  workspace: Pick<typeof Workspace, "norm" | "LF">;
+  workspace: Pick<typeof Workspace, "norm" | "LF" | "writeFile" | "refresh" | "extOf" | "short">;
   /** os separadores (features/tabs.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
-  tabs: Pick<typeof Tabs, "miniOff" | "closeTab" | "rerender" | "EACT">;
+  tabs: Pick<typeof Tabs, "miniOff" | "closeTab" | "rerender" | "EACT" | "tabOf" | "openTab" | "openPath" | "show">;
   /** restaurar um checkpoint (features/checkpoint.ts), da ponte do Co-Dev (U7h) */
   checkpoint: Pick<typeof Checkpoint, "restoreCkpt">;
   /** abrir a vista de uma issue do quadro Tasks (features/tasks.ts), do quadro (U7p9) */
@@ -92,6 +92,8 @@ export interface Services {
     showLspLog?: () => void;
     /** o Services volta a desenhar-se (o cartão do RUN mudou, R4); só quando está à vista */
     redrawServices?: () => void;
+    /** os terminais abertos, o activo primeiro (a menção «@terminal» do Co-Dev lê-os no acto) */
+    terminals?: () => Array<{ label: string; text(): string; selection(): string }>;
   };
   /** abrir o Project (features/project/index.ts, que avalia depois das boas-vindas — r23 F6) */
   project: Pick<typeof Project, "openProject"> & {
@@ -109,7 +111,7 @@ export interface Services {
    *  e o hook de pre-commit (endurecimento r23), pedido pela paleta */
   protect: Pick<typeof Protect.protect, "guard" | "installHook">;
   /** o runner ao vivo do separador «Tests» do painel (features/testing, só no desktop): o «Accept & test» do Code review */
-  tests: Pick<typeof Testing, "runLive">;
+  tests: Pick<typeof Testing, "runLive" | "known">;
   /** propostas de ficheiro inteiro revistas no editor, bloco a bloco (features/codev/index.ts): o painel Explain / Code review */
   proposals: Pick<typeof CodevIndex, "proposeInEditor" | "externalHunks">;
   /** r23 F4c2: o deploy guiado (features/deploy, que avalia depois da infra): o «Promote»/«Redeploy» abrem-no */

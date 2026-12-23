@@ -16,7 +16,8 @@ import { makeGraphScreen } from "./application/graph-screen";
 import { tauriGitRefs, tauriLifecycle, openExternal } from "./infrastructure/tauri";
 import { lifecycleOf } from "./domain/lifecycle";
 import * as B from "./infrastructure/legacy-bridge";
-import { sync, setRemoteSource } from "./extras";
+import { gitExtras, sync, setRemoteSource } from "./extras";
+import { BRANCH_DRAG } from "../../app/drag";
 import { GRAPH_MESSAGES } from "./ui/graph.messages";
 import { GRAPH_SCREEN_MESSAGES } from "./ui/graph-screen-messages";
 import { renderGraphDetail, renderGraphScreen, type GraphCommitVm, type GraphVm } from "./ui/graph-view";
@@ -81,7 +82,7 @@ function model(): GraphVm {
   const selFiles = selectedFiles(sel);
   return {
     repo: G.order.length > 0 || !!B.gitRoot(),
-    layout: L, commits, lanes: LANE, branch: br,
+    layout: L, width: host?.clientWidth ?? 0, commits, lanes: LANE, branch: br,
     flow: br === "develop" ? "develop" : isFlow(br) ? "flow" : "other", goToDevelop: tg("goToDevelop"),
     selected: sel, files: selFiles, refs: st.refs, fallbackLabels,
     loading: st.loading, error: st.error, branchCount: st.refs ? st.refs.branches.length : Object.keys(G.refs).length,
@@ -96,10 +97,10 @@ function model(): GraphVm {
 
 function paint(): void {
   if (!tabHostLive(host, "graph")) return;
-  const body = host.querySelector(".gl-main"), top = body ? body.scrollTop : 0;
+  const body = host.querySelector(".gl-scroll"), top = body ? body.scrollTop : 0;
   const box = host.querySelector<HTMLInputElement>(".gl-search"), typing = !!box && document.activeElement === box, caret = box?.selectionStart ?? null;
   host.innerHTML = renderGraphScreen(t, model());
-  const nb = host.querySelector(".gl-main");
+  const nb = host.querySelector(".gl-scroll");
   if (nb) nb.scrollTop = top;
   if (typing) { const nbox = host.querySelector<HTMLInputElement>(".gl-search"); if (nbox) { nbox.focus(); if (caret !== null) nbox.setSelectionRange(caret, caret); } }
 }
@@ -115,7 +116,7 @@ function paintDetail(): boolean {
   if (sel && (!row || !G.c[sel])) return false;
   host.querySelectorAll<HTMLElement>(".gl-row.sel").forEach((r) => { if (r !== row) r.classList.remove("sel"); });
   row?.classList.add("sel");
-  const html = renderGraphDetail(t, { commit: sel ? G.c[sel] : undefined, files: selectedFiles(sel), lifecycle: selectedLifecycle(sel) });
+  const html = renderGraphDetail(t, { commit: sel ? { ...G.c[sel], author: authorOf(G.c[sel].a), time: B.rel(G.c[sel].t) } : undefined, files: selectedFiles(sel), lifecycle: selectedLifecycle(sel) });
   const old = main.querySelector(":scope > .gl-det");
   if (old) { if (html) old.outerHTML = html; else old.remove(); }
   else if (html) main.insertAdjacentHTML("beforeend", html);
@@ -138,10 +139,27 @@ graphScreen.subscribe((what) => {
 });
 sync.subscribe(() => { paint(); if (document.activeElement?.id !== "scm-msg") B.panes().scm?.(); if (!sync.busy()) graphScreen.invalidate(); });
 
+/* the graph column takes a share of the tab's width: draw again when that share changed (a drag of the side bar, the panel) */
+let watched: ResizeObserver | null = null;
+function watchWidth(h: HTMLElement): void {
+  watched?.disconnect();
+  if (typeof ResizeObserver === "undefined") return;
+  let step = Math.round(h.clientWidth / 60), timer = 0;
+  watched = new ResizeObserver(() => {
+    const now = Math.round(h.clientWidth / 60);
+    if (now === step || !h.clientWidth) return;
+    step = now;
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (host === h) paint(); }, 120) as unknown as number;
+  });
+  watched.observe(h);
+}
+
 /** The graph tab's renderer (was `renderGraphView`; the desktop self-test and the tests call it). */
 export function renderGraphView(_t: unknown, h: HTMLElement): void {
   host = h;
   paint();
+  watchWidth(h);
   if (B.gitRoot() && !graphScreen.state().refs && !graphScreen.state().loading) void graphScreen.load();
 }
 VIEW.graph = renderGraphView;
@@ -156,7 +174,24 @@ const select = (h: string | null): void => {
   if (!paintDetail()) services.tabs!.rerender("graph");
 };
 
+/* ADR-0018 G3: a branch label (on a row or in the sidebar) dragged onto another one. While dragging, the browser hides
+   what it carries: only its type says it is a branch */
+const dragOf = (ev: Event): DataTransfer | null => (ev as DragEvent).dataTransfer;
+const isBranchDrag = (ev: Event): boolean => Array.from(dragOf(ev)?.types ?? []).includes(BRANCH_DRAG);
+const clashOf = (b: string): string[] => { const p = graphScreen.state().predictions[b]; return p && !p.clean && !p.error ? p.files : []; };
+
 registerActions({
+  "graph:branch": {
+    dragstart: (c) => { const dt = dragOf(c.ev); if (dt) { dt.setData(BRANCH_DRAG, c.on); dt.effectAllowed = "link"; } },
+    dragover: (c) => { if (!isBranchDrag(c.ev)) return; c.ev.preventDefault(); dragOf(c.ev)!.dropEffect = "link"; c.el.classList.add("drop"); },
+    dragleave: (c) => c.el.classList.remove("drop"),
+    drop: (c) => {
+      c.el.classList.remove("drop");
+      if (!isBranchDrag(c.ev)) return;
+      c.ev.preventDefault();
+      void gitExtras.dropBranch(dragOf(c.ev)!.getData(BRANCH_DRAG), c.on, clashOf);
+    },
+  },
   "graph:gfFinish": { click: () => void services.scm!.gfFinish() },
   "graph:pickBranch": { click: () => pickBranch() },
   "graph:gfPrompt": { click: (c) => gfPrompt(c.on as Parameters<typeof gfPrompt>[0]) },

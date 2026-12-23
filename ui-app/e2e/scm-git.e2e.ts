@@ -7,6 +7,7 @@
    worktrees; «Stash changes» asks the backend; and the interactive rebase runs only the plan
    the human edited and approved. */
 import { test, expect, type Page } from "@playwright/test";
+import { openFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -61,6 +62,8 @@ function fakeBackend(): void {
         return { stashes: [{ index: 0, message: "On develop: lexer experiment", time: now - 7200 }], output: "" };
       case "git_worktree":
         return [{ path: "/proj", head: "dddddddd", branch: "develop", locked: false, prunable: false, current: true }, { path: "/proj-feature-parser", head: "eeeeeeee", branch: "feature/parser", locked: false, prunable: false, current: false }];
+      case "git_merge_branch":
+        return { kind: "merged" };
       case "git_rebase":
         return (args.op as { op: string }).op === "run" ? { ...plan, commits: [commits[1]] } : plan;
       // RF-E08: the working tree has a Co-Dev block of PRJ-3 not committed yet
@@ -109,7 +112,7 @@ const calls = (page: Page, cmd: string) =>
 
 test("blame on the caret line, the line's history, stashes, worktrees and the interactive rebase", async ({ page }) => {
   await boot(page);
-  await page.evaluate(() => (window as unknown as { openPath: (p: string, l?: number) => void; ROOT: string }).openPath((window as unknown as { ROOT: string }).ROOT + "src/lib.rs", 4));
+  await openFile(page, "src/lib.rs", 4);
   const ta = page.locator("#ed-ta");
   await ta.click();
   await page.evaluate(() => { const t = document.getElementById("ed-ta") as HTMLTextAreaElement; const i = t.value.split("\n").slice(0, 3).join("\n").length + 2; t.setSelectionRange(i, i); t.dispatchEvent(new KeyboardEvent("keyup")); });
@@ -197,4 +200,19 @@ test("r23 F3: the Commit Graph — the refs sidebar, ref labels, search with hig
   await gl.locator('.gl-row[data-on="ccccccc"]').click();
   await expect(gl.locator(".gl-det")).toContainText("src/lib.rs");
   await page.screenshot({ path: test.info().outputPath("f3-graph-filter.png") });
+});
+
+test("ADR-0018 G3: a branch dragged onto the current one is merged after its command is approved", async ({ page }) => {
+  await boot(page);
+  await page.locator('#activity .act[data-pane="scm"]').first().click();
+  await page.locator('#pane-scm .sc-more[data-action="open-graph"]').click();
+  const gl = page.locator(".gl-screen");
+  // row to row: at this width the refs sidebar is hidden (`@container glview`)
+  await gl.locator('.gl-row [data-action="graph:branch"][data-on="main"]').dragTo(gl.locator('.gl-row [data-action="graph:branch"][data-on="develop"]'));
+  await expect(page.locator("#pal-list .pi")).toHaveCount(2);
+  await page.locator("#pal-list .pi", { hasText: "Merge main into develop" }).click();
+  await expect(page.locator("#approval .appr-cmd")).toHaveText('git merge --no-ff -m "Merge main into develop" -- main');
+  expect(await calls(page, "git_merge_branch")).toEqual([]);
+  await page.locator("#approval #appr-ok").click();
+  await expect.poll(() => calls(page, "git_merge_branch")).toEqual([{ root: "/proj", src: "main", message: "Merge main into develop" }]);
 });

@@ -8,6 +8,7 @@ import { editorStore } from "../../../app/store/editor";
 import { services } from "../../../app/services";
 
 interface Dxr {
+  info?: { os?: string };
   root?: string | null; projectCmd?: (kind: "test" | "lint") => { cmd: string } | null; flush?: () => void; idle?: () => Promise<unknown>;
   streamCmd?: (line: string, o: { line: (l: string, err?: boolean) => void; onId?: (id: string) => void }) => Promise<number>;
   killCmd?: (id: string) => Promise<boolean>;
@@ -17,7 +18,6 @@ interface Globals {
   DXR?: Dxr;
   ROOT: string;
   PANE: string;
-  openPath: (p: string, line?: number) => void;
   runTask: (cmd: string) => unknown;
   FS: Record<string, { content: string } | undefined>;
   setPanelTab?: (pt: string, nofocus?: boolean) => void;
@@ -28,6 +28,7 @@ const dxr = (): Dxr | undefined => G.DXR;
 
 /** A pasta aberta no desktop (null sem pasta e no browser). */
 export const root = (): string | null => dxr()?.root ?? null;
+export const os = (): string => dxr()?.info?.os ?? "linux";
 /** O comando de testes detectado no projecto aberto (null se nenhum). */
 export const projectTestCmd = (): string | null => dxr()?.projectCmd?.("test")?.cmd ?? null;
 
@@ -36,7 +37,7 @@ export const save = async (): Promise<void> => { const d = dxr(); d?.flush?.(); 
 
 /** Abre o ficheiro `rel` (relativo à pasta) na linha `line`: o FS do monólito usa
  *  chaves `ROOT + caminho relativo`. */
-export const openFile = (rel: string, line: number): void => G.openPath(G.ROOT + rel, line);
+export const openFile = (rel: string, line: number): void => services.tabs!.openPath(G.ROOT + rel, line);
 /** Corre um comando num terminal de tarefa (no desktop, um PTY real). */
 export const runTask = (cmd: string): void => { G.runTask(cmd); };
 /** O ficheiro activo no editor, relativo à pasta (A6, «Write a missing test»); null sem ficheiro do projecto. */
@@ -73,7 +74,7 @@ export const keyOf = (file: string): string | null => {
   return Object.keys(G.FS ?? {}).find((k) => k.startsWith(pre) && k.endsWith("/" + rel)) ?? null;
 };
 /** Abre uma chave do FS numa linha. */
-export const openKey = (key: string, line: number): void => G.openPath(key, line);
+export const openKey = (key: string, line: number): void => services.tabs!.openPath(key, line);
 
 /** Publica no `window` o renderer do pane (o `RP.test` do app.ts delega aqui). */
 export const publish = (surface: Record<string, unknown>): void => { Object.assign(window, surface); };

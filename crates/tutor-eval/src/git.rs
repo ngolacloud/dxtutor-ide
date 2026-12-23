@@ -142,14 +142,20 @@ pub struct GitCommit {
     pub refs: Vec<String>,
 }
 
-/// The last `max` commits reachable from all refs (`git log --all`), newest first, for the
+/// "Every ref" for a `git log`/`shortlog`: branches, remotes, tags and HEAD, without the commits dxtutor keeps for
+/// itself under `refs/dxtutor/` (undo snapshots, reviewed merges, checkpoints). The `*` also matches the levels
+/// below, and git only applies an `--exclude` to the `--all` that comes after it.
+pub(crate) const ALL_REFS: [&str; 2] = ["--exclude=refs/dxtutor/*", "--all"];
+
+/// The last `max` commits reachable from all refs ([`ALL_REFS`]), newest first, for the
 /// commit graph. Empty when not a repo. Uses an unambiguous unit-separator format so
 /// subjects with any punctuation parse cleanly.
 pub fn log(root: &Path, max: usize) -> Vec<GitCommit> {
     // %x1f = unit separator between fields, %x1e = record separator between commits.
     let fmt = "--pretty=format:%H%x1f%h%x1f%P%x1f%s%x1f%an%x1f%cr%x1f%D%x1e";
     let arg_max = format!("--max-count={max}");
-    let out = match git(root, &["log", "--all", "--topo-order", &arg_max, fmt]) {
+    let [skip, all] = ALL_REFS;
+    let out = match git(root, &["log", skip, all, "--topo-order", &arg_max, fmt]) {
         Some(o) => o,
         None => return Vec::new(),
     };
@@ -591,19 +597,15 @@ pub struct Stamp {
     pub at: i64,
 }
 
-/// The last `max` commits of every ref (`git log --all -n <max>`, newest first) with their subject and time.
+/// The last `max` commits of every ref ([`ALL_REFS`], newest first) with their subject and time.
 /// Err is git's own message (not a repository, a broken ref) — ADR-0012: the page used to run this `git log`.
 pub fn stamps(root: &Path, max: usize) -> Result<Vec<Stamp>, String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(root)
-        .args([
-            "log",
-            "--all",
-            "-n",
-            &max.to_string(),
-            "--format=%H%x1f%s%x1f%ct",
-        ])
+        .arg("log")
+        .args(ALL_REFS)
+        .args(["-n", &max.to_string(), "--format=%H%x1f%s%x1f%ct"])
         .output()
         .map_err(|e| format!("git: {e}"))?;
     if !out.status.success() {
@@ -639,8 +641,10 @@ pub fn commit(root: &Path, message: &str) -> Result<(), String> {
 /// The commit of the Source Control pane (ADR-0012), the rule it had in the page: what is already in the
 /// index (hunks staged in the pane, or by hand) is committed as it is; the `paths` (relative to `root`, the
 /// files the pane commits) that are not in it yet join it when they were staged whole (`whole`) or when the
-/// index is empty — never otherwise (like VS Code). Then [`commit`]'s rules: a message, the human's identity
-/// and the secret scan of the index. Returns git's summary line (`[main 1a2b3c4] …`).
+/// index is empty — never otherwise (like VS Code). A new file that is gone from the disk is left out
+/// ([`without_gone`]). Then [`commit`]'s rules: a message, the human's identity
+/// and the secret scan of the index. Returns git's summary line (`[main 1a2b3c4] …`). A refused commit (a hook,
+/// the scan) leaves the index as it was: a file left in it would go into the next commit with the old text.
 pub fn commit_changes(
     root: &Path,
     message: &str,
@@ -669,12 +673,84 @@ pub fn commit_changes(
         .filter(|p| !in_index.contains(&format!("{prefix}{p}")))
         .map(String::as_str)
         .collect();
-    if !add.is_empty() && (whole || in_index.is_empty()) {
-        let mut args = vec!["add", "-A", "--"];
-        args.extend(add);
-        git_mutate(root, &args)?;
+    if add.is_empty() || !(whole || in_index.is_empty()) {
+        return commit_index(root, message);
     }
-    commit_index(root, message)
+    let add = without_gone(root, add)?;
+    if add.is_empty() {
+        return commit_index(root, message);
+    }
+    let before = IndexCopy::take(root)?;
+    let mut args = vec!["add", "-A", "--"];
+    args.extend(add);
+    git_mutate(root, &args)
+        .and_then(|()| commit_index(root, message))
+        .map_err(|e| match before.put_back() {
+            Ok(()) => e,
+            Err(why) => format!("{e}\n(the index was not put back: {why})"),
+        })
+}
+
+/// The index file as it was, to put it back byte by byte (a tree would lose the intent-to-add entries).
+struct IndexCopy {
+    path: PathBuf,
+    /// `None`: a repository with no index yet
+    bytes: Option<Vec<u8>>,
+}
+
+impl IndexCopy {
+    fn take(root: &Path) -> Result<Self, String> {
+        let p = git(root, &["rev-parse", "--git-path", "index"])
+            .ok_or("git rev-parse --git-path index failed")?;
+        let path = root.join(p.trim_end_matches(['\r', '\n']));
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => Some(b),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("could not read the index: {e}")),
+        };
+        Ok(Self { path, bytes })
+    }
+
+    /// Through `index.lock`, as git writes it: with another git at work there, nothing is written.
+    fn put_back(&self) -> Result<(), String> {
+        use std::io::Write;
+        let lock = self.path.with_extension("lock");
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lock)
+            .map_err(|e| format!("{}: {e}", lock.display()))?;
+        let done = match &self.bytes {
+            Some(b) => f
+                .write_all(b)
+                .and_then(|()| std::fs::rename(&lock, &self.path)),
+            None => std::fs::remove_file(&self.path).and_then(|()| std::fs::remove_file(&lock)),
+        };
+        done.map_err(|e| {
+            let _ = std::fs::remove_file(&lock);
+            e.to_string()
+        })
+    }
+}
+
+/// `paths` without the ones that are neither on the disk nor tracked: a new file the page still lists, removed
+/// outside the editor (a terminal's `rm`). `git add` refuses a path that matches nothing and adds none of the
+/// others. A tracked file that is gone stays: it is a deletion.
+fn without_gone<'a>(root: &Path, paths: Vec<&'a str>) -> Result<Vec<&'a str>, String> {
+    let on_disk = |p: &str| root.join(p).symlink_metadata().is_ok();
+    let missing: Vec<&str> = paths.iter().copied().filter(|p| !on_disk(p)).collect();
+    if missing.is_empty() {
+        return Ok(paths);
+    }
+    // `-z`: the names as they are, never quoted; relative to `root`, like `paths`
+    let mut args = vec!["--literal-pathspecs", "ls-files", "-z", "--"];
+    args.extend(&missing);
+    let listed = git(root, &args).ok_or("git ls-files failed")?;
+    let tracked: std::collections::HashSet<&str> = listed.split('\0').collect();
+    Ok(paths
+        .into_iter()
+        .filter(|p| !missing.contains(p) || tracked.contains(p))
+        .collect())
 }
 
 fn commit_index(root: &Path, message: &str) -> Result<String, String> {
@@ -1010,6 +1086,85 @@ mod tests {
         assert!(commit_changes(p, "four", &[], false).is_err());
         assert!(commit_changes(p, "five", &["--all".into()], true).is_err());
         assert!(commit_changes(p, " ", &["b.txt".into()], true).is_err());
+    }
+
+    /// The pane may still list a new file that was removed outside the editor (a terminal's `rm`): `git add` refuses a
+    /// path that matches nothing, and with it the whole commit was lost.
+    #[test]
+    fn the_pane_commit_leaves_out_a_new_file_that_is_gone() {
+        let r = repo();
+        let p = r.path();
+        let run = |a: &[&str]| {
+            let o = Command::new("git")
+                .arg("-C")
+                .arg(p)
+                .args(a)
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&o.stdout).to_string()
+        };
+        run(&["config", "user.email", "t@t"]);
+        run(&["config", "user.name", "t"]);
+        for whole in [false, true] {
+            let kept = format!("kept-{whole}.txt");
+            std::fs::write(p.join(&kept), "k\n").unwrap();
+            commit_changes(p, "kept", &["gone.txt".into(), kept.clone()], whole).unwrap();
+            assert_eq!(run(&["show", "--name-only", "--format="]).trim(), kept);
+        }
+        // a tracked file that is gone is a deletion, not a path to leave out — in a folder of the repository too,
+        // and with a name git would quote
+        std::fs::create_dir(p.join("sub")).unwrap();
+        std::fs::write(p.join("sub/ação.txt"), "a\n").unwrap();
+        run(&["add", "-A"]);
+        run(&["commit", "-qm", "sub"]);
+        std::fs::remove_file(p.join("sub/ação.txt")).unwrap();
+        let paths = ["ação.txt".to_string(), "gone.txt".to_string()];
+        commit_changes(&p.join("sub"), "deleted", &paths, false).unwrap();
+        assert_eq!(run(&["log", "-1", "--format=%s"]).trim(), "deleted");
+        assert!(run(&["ls-files", "sub"]).is_empty());
+        // only paths that are gone: nothing to commit, and git says so
+        assert!(commit_changes(p, "none", &["gone.txt".into()], true).is_err());
+        assert_eq!(run(&["log", "-1", "--format=%s"]).trim(), "deleted");
+    }
+
+    /// A refused commit leaves the index as it was: with the files left in it, the next commit took the text of the
+    /// first try, not the one fixed since.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_pane_commit_leaves_the_index_as_it_was() {
+        let r = repo();
+        let p = r.path();
+        let run = |a: &[&str]| {
+            let o = Command::new("git")
+                .arg("-C")
+                .arg(p)
+                .args(a)
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&o.stdout).to_string()
+        };
+        run(&["config", "user.email", "t@t"]);
+        run(&["config", "user.name", "t"]);
+        run(&["config", "core.hooksPath", ".git/hooks"]);
+        let hook = p.join(".git/hooks/pre-commit");
+        std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        tutor_testkit::write_exec(&hook, "#!/bin/sh\n! git grep -q --cached BAD\n");
+        let paths = ["f.txt".to_string(), "n.txt".to_string()];
+        std::fs::write(p.join("f.txt"), "BAD\n").unwrap();
+        std::fs::write(p.join("n.txt"), "n\n").unwrap();
+        assert!(commit_changes(p, "bad", &paths, false).is_err());
+        assert_eq!(run(&["diff", "--cached", "--name-only"]), "");
+        // what the person had staged by hand stays staged, and only that
+        std::fs::write(p.join("s.txt"), "s\n").unwrap();
+        run(&["add", "s.txt"]);
+        assert!(commit_changes(p, "bad", &paths, true).is_err());
+        assert_eq!(run(&["diff", "--cached", "--name-only"]).trim(), "s.txt");
+        run(&["rm", "-q", "--cached", "s.txt"]);
+        // fixed, the commit has the fixed text
+        std::fs::write(p.join("f.txt"), "good\n").unwrap();
+        commit_changes(p, "good", &paths, false).unwrap();
+        assert_eq!(run(&["show", "HEAD:f.txt"]), "good\n");
+        assert!(!p.join(".git/index.lock").exists());
     }
 
     #[test]
@@ -1414,6 +1569,57 @@ mod tests {
 
         checkout(root, &base).unwrap();
         assert_eq!(current_branch(root).as_deref(), Some(base.as_str()));
+    }
+
+    /// dxtutor keeps its own commits under `refs/dxtutor/` (undo snapshots, reviewed merges, checkpoints): no view
+    /// of the history shows them, and branches, remotes and tags all stay.
+    #[test]
+    fn the_history_leaves_out_dxtutors_own_refs() {
+        let r = repo();
+        let p = r.path();
+        run(p, &["config", "user.email", "t@t"]);
+        run(p, &["config", "user.name", "t"]);
+        let commit = |msg: &str| {
+            run(p, &["commit", "-q", "--allow-empty", "-m", msg]);
+        };
+        run(p, &["checkout", "-qb", "side"]);
+        commit("on a branch");
+        run(p, &["checkout", "-q", "--detach", "main"]);
+        commit("on a remote");
+        run(p, &["update-ref", "refs/remotes/origin/x", "HEAD"]);
+        run(p, &["checkout", "-q", "--detach", "main"]);
+        commit("on a tag");
+        run(p, &["tag", "v1"]);
+        run(p, &["checkout", "-q", "main"]);
+        let ours = [
+            "refs/dxtutor/undo/1",
+            "refs/dxtutor/review/DX-1",
+            "refs/dxtutor/cp/s/1",
+        ];
+        crate::gitwork::undo_snapshot(p, "commit").unwrap();
+        for name in &ours[1..] {
+            run(p, &["update-ref", name, ours[0]]);
+        }
+        for name in ours {
+            assert!(git(p, &["rev-parse", "--verify", name]).is_some(), "{name}");
+        }
+
+        let want = ["i", "on a branch", "on a remote", "on a tag"];
+        let sorted = |mut v: Vec<String>| {
+            v.sort();
+            v
+        };
+        let logged = log(p, 50).into_iter().map(|c| c.subject).collect();
+        assert_eq!(sorted(logged), want, "log");
+        let stamped = stamps(p, 50).unwrap();
+        let stamped = stamped.into_iter().map(|c| c.subject).collect();
+        assert_eq!(sorted(stamped), want, "stamps");
+        let graph = crate::gitwork::graph::graph(p, 50);
+        let graph = graph.commits.into_iter().map(|c| c.subject).collect();
+        assert_eq!(sorted(graph), want, "graph");
+        let people = crate::gitwork::refs(p).unwrap().contributors;
+        assert_eq!(people.len(), 1, "{people:?}");
+        assert_eq!((people[0].name.as_str(), people[0].commits), ("t", 4));
     }
 
     #[test]

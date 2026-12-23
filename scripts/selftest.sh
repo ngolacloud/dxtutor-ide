@@ -203,7 +203,7 @@ python3 -I scripts/selftest-store.py snapshot "$G/store-before.json" || echo "se
 # no setting of the person's), and so does the login keychain on macOS (the run has its own service in it); the git
 # identity is the run's. XDG_*, ZDOTDIR, CODEX_HOME and DXTUTOR_USER_DIR would point past the HOME: not given
 mkdir -p "$G/data" "$G/config" "$G/home/.local/share" "$G/home/Library"
-for d in .cargo .rustup go .nvm .sdkman .pyenv .bun .deno .ghcup .dotnet .gradle .m2 .npm .local/bin .local/share/jdtls .local/share/dxtutor/whisper; do
+for d in .cargo .rustup go .nvm .sdkman .pyenv .bun .deno .ghcup .dotnet .gradle .m2 .npm .local/bin .local/share/jdtls .local/share/dxtutor/whisper .local/share/dxtutor/debugpy; do
   if [ -e "$HOME/$d" ] && [ ! -e "$G/home/$d" ]; then mkdir -p "$(dirname "$G/home/$d")"; ln -s "$HOME/$d" "$G/home/$d"; fi
 done
 [ -d "$HOME/Library/Keychains" ] && ln -s "$HOME/Library/Keychains" "$G/home/Library/Keychains"
@@ -212,15 +212,14 @@ printf '[user]\n\tname = dxtutor selftest\n\temail = selftest@dxtutor.invalid\n[
 # folders before what it was given: the run's own profile puts the fakes back at the front
 printf 'export PATH="%s/dxtutor-fake-agent:$PATH"\n' "$G" | tee "$G/home/.bash_profile" > "$G/home/.zprofile"
 KSVC="dxtutor-selftest-$(basename "$G")"
-# the sandbox's Docker («hoodReal»): Docker Desktop's socket is named by a context in the person's HOME, which the run
-# does not see; a wrapper gives the address to that one CLI (nothing else of the run gets it)
-SDOCKER="${DXTUTOR_DOCKER_BIN:-$(command -v docker || true)}"
-SDHOST="${DOCKER_HOST:-$([ -n "$SDOCKER" ] && "$SDOCKER" context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)}"
-if [ -n "$SDOCKER" ] && [ -n "$SDHOST" ]; then
-  printf '#!/bin/sh\nDOCKER_HOST="%s" exec "%s" "$@"\n' "$SDHOST" "$SDOCKER" > "$G/docker"
-  chmod +x "$G/docker"
-  DXTUTOR_DOCKER_BIN="$G/docker"; export DXTUTOR_DOCKER_BIN
+# Docker: Docker Desktop's socket is named by a context, and `docker compose` is a plugin, both in the person's HOME,
+# which the run does not see: the address goes in DOCKER_HOST and the plugins by a link (never the config.json, which
+# has the registries' sign-ins). The steps only touch the containers they create
+if [ -z "${DOCKER_HOST:-}" ] && command -v docker >/dev/null 2>&1; then
+  DOCKER_HOST=$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)
+  if [ -n "$DOCKER_HOST" ]; then export DOCKER_HOST; else unset DOCKER_HOST; fi
 fi
+if [ -d "$HOME/.docker/cli-plugins" ]; then mkdir -p "$G/home/.docker"; ln -s "$HOME/.docker/cli-plugins" "$G/home/.docker/cli-plugins"; fi
 env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME -u ZDOTDIR -u CODEX_HOME -u DXTUTOR_USER_DIR \
 HOME="$G/home" DXTUTOR_SELFTEST_HOME="$G/home" \
 PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_KEYCHAIN_SERVICE="$KSVC" DXTUTOR_PROVIDERS_CONFIG="$G/config/providers.json" DXTUTOR_CONFIG_DIR="$G/config" DXTUTOR_DATA_DIR="$G/data" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \

@@ -1,0 +1,8 @@
+/* ═════════ feature changelog — a linha do tempo do repositório (ADR-0012 B6b) ═════════
+   O que estava em atributos `style`; as linhas e os cabeçalhos são os do Source Control (`.scm-row`, `.scm-grp`). */
+  .scm-row.cl-row{cursor:pointer}
+  .scm-row.cl-row .nm.cl-subject{max-width:none}
+  .cl-refs[hidden],.scm-grp.cl-diff-head[hidden],.cl-diff[hidden]{display:none}
+  .scm-grp #cl-refresh{margin-left:8px}
+  .cl-diff-hash{font-family:var(--font-mono);margin-left:6px;color:var(--accent-hover)}
+  .cl-diff{font-family:var(--font-mono);font-size:var(--fs-base);line-height:1.55;white-space:pre-wrap;word-break:break-word;color:var(--fg-dim);padding:10px 2px 40px;margin:0}

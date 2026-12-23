@@ -77,7 +77,7 @@ const fsKey = (rel: string): string => String(G.ROOT ?? "") + rel;
 export const hasFile = (rel: string): boolean => !!G.FS && !!G.FS[fsKey(rel)];
 export const openFile = (rel: string, line?: number): void => {
   try {
-    G.openPath(fsKey(rel), line);
+    services.tabs!.openPath(fsKey(rel), line);
   } catch {
     toast(`Cannot open ${rel}`);
   }
@@ -156,6 +156,8 @@ export interface Published {
   drawServices: () => void;
   /** Mostra o canal «Language servers» do Output (a lista de servidores de linguagem, LSP P6). */
   showLspLog: () => void;
+  /** Os terminais abertos, o activo primeiro (a menção «@terminal» do Co-Dev). */
+  terminals: () => Array<{ label: string; text(): string; selection(): string }>;
   /** O Services volta a desenhar-se se estiver à vista (o cartão do RUN mudou, R4). */
   redrawServices: () => void;
 }
@@ -167,7 +169,7 @@ export function publish(p: Published): void {
   if (R) R.term = p.term;
   /* desde a U7p6 do ADR-0004 nada disto vai ao window: o atalho do terminal pelo registo, os problemas e o desenho dos
      serviços pelos ganchos dos donos (features/diagnostics.ts e features/stack.ts) */
-  services.panel = { termOwnsKey: p.ownsKey, showLspLog: p.showLspLog, redrawServices: p.redrawServices };
+  services.panel = { termOwnsKey: p.ownsKey, showLspLog: p.showLspLog, redrawServices: p.redrawServices, terminals: p.terminals };
   setProblemsOverride({
     diagnostics: (base) => (root() ? p.problems().map((x) => ({ p: fsKey(x.file), line: x.line, sev: x.severity === "error" ? "e" : "w", msg: x.message })) : base()),
     drawProblems: (base) => { if (!root()) base(); else p.drawProblems(); },

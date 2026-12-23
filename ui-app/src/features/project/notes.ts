@@ -119,6 +119,24 @@ export const PROJECT_NOTES: FeatureNotes = {
       covers: ["pj-col", "pj-move"],
     },
     {
+      title: "Os testes ao entrar em Testing",
+      where: ["Project › Board, coluna «Testing» («Acceptance tests» no XP, «Acceptance» no Scrum + XP)"],
+      what:
+        "Quando moves uma issue para Testing, os testes do projecto correm sozinhos. Se passarem, a issue fica. Se falharem, ou se não houver testes, é rejeitada e volta a Em curso, com o motivo na actividade; à segunda rejeição seguida fica bloqueada até alguém ajudar.",
+      howTo: ["Arrasta o cartão para Testing, ou usa o botão de estado no painel da issue.", "O cartão diz «a testar» enquanto correm; no fim, um aviso diz o resultado."],
+      flow: [
+        "O `project_test_issue` corre as verificações obrigatórias das definições do Project ou, sem nenhuma, o comando de testes detectado na pasta.",
+        "Correm na pasta onde o ramo da issue está aberto (a do projecto ou uma worktree); sem ramo, na pasta do projecto.",
+        "O resultado é a operação `tests_run`. Um comando que acaba bem mas diz que não correu nenhum teste conta como «sem testes».",
+      ],
+      limits: [
+        "Se o ramo da issue não está aberto em nenhuma pasta, ou se os testes passam dos 30 minutos, nada se sabe sobre eles: a issue volta a Review, com o motivo.",
+        "Se fechares a app a meio, a issue fica em Testing sem resultado: move-a para Review e outra vez para Testing.",
+        "«Nenhum teste correu» só se reconhece nas mensagens do cargo, go, pytest, unittest, vitest, jest, mocha e npm.",
+      ],
+      covers: ["project_test_issue"],
+    },
+    {
       title: "Componente do Studio na issue",
       where: ["Project › painel da issue › secção «Properties», campo «Component»"],
       what:
@@ -197,6 +215,28 @@ export const PROJECT_NOTES: FeatureNotes = {
       covers: ["pj-sprint-plan", "pj-plan-close"],
     },
     {
+      title: "Daily, Team & pairs e a sprint na barra de estado",
+      where: ["Barra de estado, ao lado dos testes", "Project › Daily", "Project › Team & pairs (Scrum, XP e Scrum + XP)"],
+      what:
+        "A barra de estado mostra a sprint a decorrer: o nome, os dias que faltam e os pontos feitos (ou as issues, sem estimativas). O «Daily» mostra, por pessoa, o que terminou e o que avançou desde o último dia útil, o que tem em curso e o que vem a seguir, com as issues bloqueadas no topo. A «Team & pairs» mostra o que cada pessoa tem em curso, os pontos da sprint, quem trabalha com quem e quem ainda não partilhou uma issue.",
+      howTo: [
+        "Dá um responsável e, se for caso disso, um par às issues, no painel de cada uma.",
+        "Abre o «Daily» na reunião da manhã; «Last 7 days» mostra a semana.",
+        "Clica na sprint da barra de estado para abrir o quadro; clica numa issue para abrir o painel dela.",
+      ],
+      flow: [
+        "O `project_team` (`tutor_board::project::team`) lê as mudanças de estado e os commits ligados desde o início do período, e o responsável e o par de cada issue. Uma issue que foi e voltou ao mesmo estado não conta como avanço.",
+        "O `project_sprint` dá a linha da barra de estado quando a pasta abre, quando o Project muda e quando a janela volta a estar à vista. Nenhum dos dois cria um Project.",
+      ],
+      tips: ["À segunda-feira o período começa na sexta, e inclui o fim-de-semana.", "O trabalho sem responsável fica num grupo à parte: não é dado a quem moveu o cartão."],
+      limits: [
+        "Cada issue conta para o responsável e o par que tem agora: quem fazia par antes de uma mudança não fica guardado.",
+        "Os feriados não se conhecem: contam como dias úteis.",
+        "Em Kanban não há sprint, nem estas duas vistas.",
+      ],
+      covers: ["project_team", "project_sprint", "pj-team-span", "pj-team-reload", "pj-sprint-open"],
+    },
+    {
       title: "Burndown, burnup e velocidade",
       where: ["Project › Reports (Scrum, XP e Scrum + XP)"],
       what:
@@ -257,6 +297,30 @@ export const PROJECT_NOTES: FeatureNotes = {
       ],
       limits: ["Nesta fase a lista só se guarda: quem a corre é a porta de integração (fase 4)."],
       covers: ["pj-submit"],
+    },
+    {
+      title: "Exportar e importar o Project",
+      where: ["Project › Settings › «Project file»"],
+      what:
+        "Guarda o Project da pasta em `.dxtutor/board.json` (definições, issues com critérios e actividade, sprints, releases, retrospectiva e caixa de entrada), para ir num commit com o código ou para outra máquina, e lê-o de volta sem perdas.",
+      howTo: [
+        "«Export…»: o diálogo diz o que vai no ficheiro e o que ele substitui; depois de aprovares, faz commit do ficheiro.",
+        "Na outra máquina, com o ficheiro na pasta, «Import…»: o diálogo diz o que é novo, o que muda, o que só existe aqui e se perde, e o que o ficheiro decide (verificações obrigatórias, porta guiada desligada, aprovações funcionais).",
+        "Para voltar atrás depois de importar, copia para `.dxtutor/board.json` a cópia que a mensagem indica e importa outra vez.",
+      ],
+      flow: [
+        "`project_export` lê todas as colunas das tabelas do Project (`tutor_board::project::portable`), mascara os segredos (os padrões conhecidos e os valores dos `.env`) e escreve o ficheiro inteiro ou nada, nunca por uma ligação para fora da pasta.",
+        "`project_import_preview` verifica o ficheiro todo e compara-o com o Project, sem escrever nada; `project_import` só aceita a versão que viste (`hash`), guarda o Project de agora em `board-backups/`, na pasta de dados da app, e substitui-o numa só transacção.",
+        "As duas acções ficam no registo de auditoria; com pessoas definidas em `.dxtutor/team.json`, importar é do Product Owner ou do Tech Lead.",
+      ],
+      tips: ["O mesmo Project dá sempre o mesmo texto: o diff do ficheiro no git mostra só o que mudou."],
+      limits: [
+        "Importar substitui, não junta: duas pessoas que mudem o Project ao mesmo tempo têm de resolver o conflito no git antes de importar.",
+        "O registo de auditoria, os change sets, as corridas de testes, as revisões e as entregas ficam nesta máquina; o gasto do Co-Dev por issue vem da auditoria, por isso também não vai.",
+        "O ficheiro leva os nomes das pessoas: lê-o antes de o publicares.",
+        "Se o `.gitignore` do repositório ignora `.dxtutor/`, o ficheiro não entra no commit sem uma excepção.",
+      ],
+      covers: ["pj-board-export", "pj-board-import"],
     },
     {
       title: "Co-Dev guiado (porta guiada)",

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeHunkReview } from "../src/features/codev/application/hunk-review";
 import type { AgentEvent } from "../src/features/codev/domain/agent-events";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 
 /* Live hunks (docs/v2/RF-CODEV-STREAM.md §8). First the use case with fakes: typing pace,
    following the hunk, decisions sent after the autosave, reload after apply, the chat bar
@@ -203,7 +203,7 @@ describe("the real editor draws the proposal", () => {
   it("shows the hunk in the textarea, maps edits outside it and refuses edits on it", async () => {
     const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
     const rel = key.slice(w.ROOT.length);
-    w.openPath(key);
+    tabs().openPath(key);
     const original: string = w.FS[key].content;
     const lines = original.split("\n");
     const target = lines.findIndex((l) => l.trim().length > 0);
@@ -247,7 +247,7 @@ describe("the real editor draws the proposal", () => {
   it("a change with several blocks: the bar offers all at once, then says how many are left and goes to the next", async () => {
     const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
     const rel = key.slice(w.ROOT.length);
-    w.openPath(key);
+    tabs().openPath(key);
     const lines = (w.FS[key].content as string).split("\n");
     const full = lines.map((l, i) => [l, i] as const).filter(([l]) => l.trim().length > 0).map(([, i]) => i);
     const [a, b] = [full[0], full[full.length - 1]];
@@ -282,7 +282,7 @@ describe("the real editor draws the proposal", () => {
   it("«Accept all» on the bar decides every block of the change", async () => {
     const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
     const rel = key.slice(w.ROOT.length);
-    w.openPath(key);
+    tabs().openPath(key);
     const lines = (w.FS[key].content as string).split("\n");
     const full = lines.map((l, i) => [l, i] as const).filter(([l]) => l.trim().length > 0).map(([, i]) => i);
     const { hunkReview } = await import("../src/features/codev/index");
@@ -299,7 +299,7 @@ describe("the real editor draws the proposal", () => {
   it("W3: each block of a review says why, in the model's own words (never translated)", async () => {
     const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
     const rel = key.slice(w.ROOT.length);
-    w.openPath(key);
+    tabs().openPath(key);
     const lines = (w.FS[key].content as string).split("\n");
     const target = lines.findIndex((l) => l.trim().length > 0);
     const { hunkReview } = await import("../src/features/codev/index");

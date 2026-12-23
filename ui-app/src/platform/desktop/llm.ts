@@ -5,6 +5,7 @@
    connection» e da página Settings. Eram as secções «LLM providers» (e a parte de UI que
    vinha depois da delegação) do bridge.ts, verbatim. */
 
+import { show } from "../../features/tabs";
 import { detectCommands, summarizeRun, type VerifyKind } from "../../features/codev/domain/project-commands";
 import type { ProvidersConfig, ProviderInfo, LlmPolicy } from "../tauri/providers";
 import type { Tool, SampleOpts, SampleMsg, VerifyOutcome } from "./types";
@@ -94,14 +95,14 @@ function pickProv(): string {
 const approvals: Record<string, { ok: (v: boolean) => void; el: HTMLElement }> = {};
 R.approve = (id, ok) => {
   const a = approvals[id];
-  if (a) { delete approvals[id]; a.el.innerHTML = ok ? '<span class="okc">✓ allowed</span>' : '<span style="color:var(--red)">✖ denied</span>'; a.ok(ok); }
+  if (a) { delete approvals[id]; a.el.innerHTML = ok ? '<span class="okc">✓ allowed</span>' : '<span class="u-red">✖ denied</span>'; a.ok(ok); }
 };
 function askApproval(cmd: string): Promise<boolean> {
   // unguessable and unique: two approvals in the same millisecond shared an id, and an id that can be guessed can be
   // answered by markup that is not this card (S1 #9, docs/v2/AUDIT-security.md)
   const id = "a" + crypto.randomUUID();
   return new Promise(ok => {
-    const c = card("approval", `Run in <b>${escH(R.name)}</b>?<pre style="white-space:pre-wrap;margin:6px 0">${escH(cmd)}</pre><span><button class="mini pri" data-action="desktop:approve" data-on="${escH(JSON.stringify([id, true]))}">${txt("allow")}</button> <button class="mini" data-action="desktop:approve" data-on="${escH(JSON.stringify([id, false]))}">${txt("deny")}</button></span>`);
+    const c = card("approval", `Run in <b>${escH(R.name)}</b>?<pre class="u-prewrap u-my6">${escH(cmd)}</pre><span><button class="mini pri" data-action="desktop:approve" data-on="${escH(JSON.stringify([id, true]))}">${txt("allow")}</button> <button class="mini" data-action="desktop:approve" data-on="${escH(JSON.stringify([id, false]))}">${txt("deny")}</button></span>`);
     approvals[id] = { ok, el: (c.bd.querySelector("span:last-child") as HTMLElement | null) || c.bd };
   });
 }

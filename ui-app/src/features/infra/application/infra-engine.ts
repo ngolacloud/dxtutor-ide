@@ -56,7 +56,7 @@ export function makeInfraEngine(deps: InfraDeps): InfraEngine {
   function needRt(): boolean {
     hydrateEnvs();
     if (state.envs().rtOn) return true;
-    nav.goPane("infra"); notifier.toast("Point the container socket first"); return false;
+    nav.goPane("infra"); notifier.toast(copy("socketFirst")); return false;
   }
   /* ADR-0006, R5a: fora da app desktop não há runtime de contentores nem cluster a que ligar —
      as versões de base deixam de fingir a ligação (eram um interruptor com «(simulated)» no log).
@@ -96,7 +96,7 @@ export function makeInfraEngine(deps: InfraDeps): InfraEngine {
   function dxDeploy(): DeployResult {
     if (!needRt()) return { ok: false };
     const e = state.envs();
-    if (!e.k8sOn) { nav.goPane("infra"); notifier.toast("Point KUBECONFIG and connect the cluster first"); return { ok: false }; }
+    if (!e.k8sOn) { nav.goPane("infra"); notifier.toast(copy("clusterFirst")); return { ok: false }; }
     terminal.setPanelTab("terminal", true);
     const docs = k8sDocs();
     terminal.echoCmd(`dx deploy --context ${e.ctx}`);

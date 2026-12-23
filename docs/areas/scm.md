@@ -66,6 +66,9 @@ com testes contra repositórios reais. Regras:
   `git gc` o guardar); o restauro devolve-os com `git restore --source=<ele> --worktree` depois da árvore e antes do
   índice, mostrado na aprovação. Tecto dito no plano (`# not kept …`): 1 MiB por ficheiro, 16 MiB e 1000 ficheiros.
   Testes: `cargo test -p tutor-eval gitwork` e o passo `undo` do auto-teste.
+- As referências internas do dxtutor (`refs/dxtutor/*`: undo, review, cp, pr) não são história da pessoa: quem lê «todas
+  as refs» usa `git::ALL_REFS` (`--exclude=refs/dxtutor/*` ANTES do `--all`), nunca o `--all` sozinho — senão o JSON do
+  undo aparece como um commit no Changelog, no grafo e nos contribuidores. Teste: `the_history_leaves_out_dxtutors_own_refs`.
 - O commit do desktop respeita o índice (hunks em stage); a UI de hunks e o undo só aparecem no desktop com
   repositório, por isso os goldens do pane não mudam.
 - F3b: sync (`git_sync_plan`/`git_sync`, nunca `--force`, o backend só corre o comando aprovado), o módulo
@@ -83,7 +86,7 @@ página. Uma área nova que precise de git ganha um comando `git_*`. Passaram:
   `git_head_texts(root, paths)` dá o texto do `HEAD` de cada caminho num só `git cat-file --batch`, lido em bytes (um
   binário chega com U+FFFD, como o `exec` o dava; um caminho com fim de linha vai sozinho). `tutor_eval::gitwork::opened`.
 - **O grafo** (`platform/desktop/git.ts`, o `syncGit`): `git_graph(root)` dá o ramo actual (`rev-parse --abbrev-ref
-  HEAD`, mesmo antes do 1.º commit), os últimos 400 commits de todas as refs (`log --all --date-order --name-only`, hashes
+  HEAD`, mesmo antes do 1.º commit), os últimos 400 commits de todas as refs (`log` com `ALL_REFS`, `--date-order --name-only`, hashes
   inteiros, hora em segundos) e os ramos e as tags (`for-each-ref`, uma tag anotada já com o commit).
   `tutor_eval::gitwork::graph`.
 - **O ramo e o repositório** (`platform/desktop/git.ts`): o «git init» (`git_init`, `init -b main`), o checkout e o ramo
@@ -93,17 +96,31 @@ página. Uma área nova que precise de git ganha um comando `git_*`. Passaram:
   recusa chega ao aviso com as mesmas palavras de antes («git checkout: …»). `tutor_eval::git`.
 - **O commit e o merge** (`platform/desktop/git.ts`): o commit do pane, do Ctrl+Enter e dos auto-commits
   (`git_commit_changes(root, message, paths, whole)`: o que já está no índice vai como está — os hunks em stage —, os
-  `paths` que lá não estão juntam-se quando foram postos inteiros ou com o índice vazio, como no VS Code; os trailers do
+  `paths` que lá não estão juntam-se quando foram postos inteiros ou com o índice vazio, como no VS Code; um ficheiro
+  novo que já não está no disco — apagado fora do editor, num terminal, com o pane ainda a listá-lo — fica de fora, porque o
+  `git add` recusava-o e levava o commit inteiro; os trailers do
   RF-T02 num parágrafo da mensagem; a identidade do git e o secret scan antes, e uma recusa do scan chega ao `guard`
-  partilhado com o mesmo texto de antes; devolve a linha de resumo do git) e o merge do grafo e do gitflow
+  partilhado com o mesmo texto de antes; devolve a linha de resumo do git; um commit recusado — um hook, o scan — deixa o
+  índice como estava (`IndexCopy`) e o pane recupera a mensagem, as alterações e o stage: `keepAfterRefusal`) e o merge do grafo e do gitflow
   (`git_merge_branch(root, src, message)`: `merge --no-ff -m … -- <ramo>`; em conflito fica a meio e abre o separador
   Merge, outra falha é desfeita com `merge --abort`). `tutor_eval::git::commit_changes`/`merge_branch`.
 - **A identidade e os commits do Project**: o pane Conta (`bridge.ts`) e o «meu» do Project lêem quem assina os commits
   por `git_identity(root)` (`config --get user.name`/`user.email` da pasta, a dela e depois a global; `null` = a pasta
-  pessoal), e o Project liga às issues os commits de `git_stamps(root, max)` (`log --all -n <max>`: hash, assunto, hora em
+  pessoal), e o Project liga às issues os commits de `git_stamps(root, max)` (`log` com `ALL_REFS`, `-n <max>`: hash, assunto, hora em
   ms; o erro do git fora de um repositório). `tutor_eval::git::identity`/`stamps`.
 - Testes: `cargo test -p tutor-eval gitwork::opened gitwork::graph git::tests` (repositórios reais) e os passos `open`,
   `graph`, `commit`, `gitflow`, `merge3`, `scm` e `scmPaneButtons` do auto-teste.
+
+### Arrastar um ramo no Commit Graph (ADR-0018 G3)
+
+A etiqueta de um ramo (na linha ou na barra lateral, local ou remoto; nunca uma tag) larga-se sobre outra:
+`graph:branch` no `graph-screen.ts` → `gitExtras.dropBranch` → `domain/branch-drop.ts`. O git só faz merge e rebase no
+ramo actual, por isso um dos dois tem de ser ele e o gesto nunca troca de ramo: largado sobre o actual sugere o merge,
+o actual largado sobre outro sugere o rebase. Um gesto pode ser um engano: ao contrário do merge do gitflow, este merge
+pede aprovação com o comando e fica auditado; o rebase abre o plano de sempre. Os dois tiram antes a fotografia do undo.
+Sem rato: «Git: Merge or Rebase with a Branch…» na paleta. O plano do rebase diz quantos commits a base tem a mais
+(`behind`): sem isso, só com `pick` dizia «não muda nada» e um rebase simples nunca arrancava. Testes: `scm.git-extras`,
+`scm.graph`, `cargo test -p tutor-eval gitx`, passo `branchDrop` do auto-teste.
 
 ### O pane e o grafo à GitLens (2026-12-22)
 
@@ -134,6 +151,22 @@ Pedido do dono: o Source Control no estilo de um GitLens avançado. O markup do 
   main). Os 2 sem repositório (`scm.norepo`) não mudaram. Testes que mudaram por decisão: `i18n.catalogs` (o «✓» do
   botão é um ícone, o texto é «Commit em …») e `scm.git-extras` (o pane do desktop lê também o `git_refs`). Novo:
   `tests/scm.pane.test.ts` (`lineDelta`, cores, secções, stage de tudo, teclado).
+
+### O Commit Graph em colunas, à GitLens (2026-12-22)
+
+Pedido do dono: com muitos ramos as lanes empurravam a mensagem, o autor e a data para fora do ecrã.
+
+- **Colunas** com cabeçalho sempre à vista: ramo/tag · grafo · mensagem · autor · commit · data (`.gl-cols`, a mesma grelha das
+  linhas, `--cols`). O `.gl-scroll` é o que rola; a barra, a actividade e o commit escolhido (`.gl-det`) ficam fixos.
+- **A coluna do grafo tem um tecto** (`graphScale`: 260 px ou 22% de um separador estreito, nunca menos de 96): as lanes
+  apertam-se. Com espaço, o nó leva a inicial do autor; apertadas, é um ponto; um merge é sempre um ponto pequeno. Há um só
+  `<circle>` por commit (o auto-teste conta-os). As linhas saem de lado com cantos redondos.
+- **Etiquetas** à esquerda, ligadas ao nó por uma `<line>` (não um `path`): a primeira e «+n»; ao passar, todas.
+- **Mensagem**: o tipo já está no chip, por isso fica o âmbito e o texto; a mensagem inteira está no `title` e no detalhe. As dos
+  merges ficam mais apagadas.
+- **Largura do separador** (container `glview`): sai primeiro a barra lateral e o hash, depois o autor. Um `ResizeObserver`
+  redesenha só quando a largura muda de escalão (60 px).
+- Secções vazias da barra lateral nascem fechadas. Testes: `tests/graph.layout.test.ts`, `tests/scm.graph.test.ts`.
 
 ## A IA nas acções git (fase 7a, `src-tauri/src/git_ai.rs`, `features/scm`, 2026-12-06)
 
@@ -192,6 +225,27 @@ O separador «Create pull request» (`kind: "git-pr"`; paleta «Git: Create Pull
 - Testes: `cargo test -p tutor-eval gitwork::prnew` (um remoto bare local e um `gh` falso: a base empilhada sugerida, o
   push de exactamente o commit planeado, o upstream, o corpo mascarado, as recusas sem nada no remoto, o segredo que pára
   o push, o push que precisaria de força), `cargo test -p dxtutor-ide --lib git_ai` e `tests/scm.pr-new.test.ts`.
+
+### O commit que partiu um teste (ADR-0018 G4, `tutor_eval::gitwork::bisect`, `features/scm`, 2026-12-23)
+
+«Git: Find the Commit That Broke a Test (bisect)…» na paleta abre um separador: onde o teste passava, onde falha (`HEAD`),
+a ferramenta de testes do projecto (`test_runners`) e, se a pessoa quiser, um só teste.
+- **Numa worktree temporária**, destacada, fora da pasta aberta: o ramo, o índice e o trabalho por commitar da pessoa não
+  mudam, e um bisect que ela tenha em curso também não (o estado do bisect é por worktree). Sai com a resposta, ao parar ou
+  se algo falhar (`Drop` da `Session`). Leva as ligações que a pessoa escolheu para as worktrees e o `node_modules` do
+  vitest/jest (sem ele nenhum commit se testava). Os hooks do repositório não correm.
+- **As pontas testam-se primeiro.** Se o teste passa onde devia falhar, ou falha onde devia passar, a procura pára e di-lo:
+  continuar era culpar um commit inocente. Uma ponta boa que não corre fica como a palavra da pessoa, com aviso.
+- **Um commit em que o teste não correu salta-se** (não compila, o teste ainda não existe, falta o runner), nunca conta como
+  bom nem mau. Se só sobram saltados, a resposta é a lista de candidatos.
+- **Um commit por chamada** (`git_bisect_step`): a UI mostra cada resultado, e «Parar» actua entre dois testes; o teste em
+  curso acaba primeiro. Uma procura por pasta (`src-tauri/src/commands/git_bisect.rs`).
+- Aprovação com os comandos exactos e auditoria `git.bisect` antes e com o resultado; o backend só corre se os comandos
+  ainda forem os aprovados.
+- GOTCHA: a prosa do `git bisect` muda entre versões («first bad commit» passou a «first 'bad' commit» no 2.56). O
+  resultado lê-se das refs (`refs/bisect/*`), nunca do texto.
+- Testes: `gitwork/bisect/tests.rs` (repositórios e testes reais), `commands/git_bisect.rs`, `tests/scm.bisect.test.ts`; passo
+  `bisect` do auto-teste.
 
 ## A superfície do scm está a sair do `window` (U7p16a, 2026-12-21)
 

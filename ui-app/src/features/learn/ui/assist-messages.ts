@@ -3,6 +3,8 @@ import type { Messages } from "../../../app/i18n";
 
 export const LEARN_ASSIST_MESSAGES = {
   en: {
+    askTutorHelp: "Tutor, I am on the step «{title}» of the course «{course}». Help me take the next step with a hint or a question, without giving me the solution.",
+    askTutorFailed: "Tutor, my answer to «{title}» of the course «{course}» did not pass. Help me see why with a hint or a question, without giving me the solution.",
     complete: "✦ Complete with Co-Dev",
     completing: "The Co-Dev is writing…",
     completeHint: "Writes what is missing in the editor for you to accept or reject. A pass this way is worth 0 points.",
@@ -25,6 +27,8 @@ export const LEARN_ASSIST_MESSAGES = {
     chatStarted: "Completing «{title}» in the editor: the blocks appear there for you to accept or reject. A pass this way is worth 0 points.",
   },
   ptAO: {
+    askTutorHelp: "Tutor, estou no passo «{title}» do curso «{course}». Ajuda-me a dar o próximo passo com uma pista ou uma pergunta, sem me dares a solução.",
+    askTutorFailed: "Tutor, a minha resposta a «{title}» do curso «{course}» não passou. Ajuda-me a ver porquê com uma pista ou uma pergunta, sem me dares a solução.",
     complete: "✦ Completar com o Co-Dev",
     completing: "O Co-Dev está a escrever…",
     completeHint: "Escreve o que falta no editor para aceitares ou rejeitares. Passar assim vale 0 pontos.",

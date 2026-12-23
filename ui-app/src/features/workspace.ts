@@ -17,7 +17,6 @@ import { editorStore } from "../app/store";
 import { gitInit, stOf } from "./scm";
 
 const G = window as unknown as {
-  refresh: (fromEd?: boolean, force?: boolean) => void;
   STAGED: Set<string>;
 };
 
@@ -34,7 +33,7 @@ function writeFile(p: string, content: string): void {
       d.pop();
     }
   }
-  G.refresh();
+  services.workspace!.refresh();
 }
 
 /** Repõe o workspace vazio (sem ficheiros nem nada em stage) e um git simulado novo. A app não
@@ -52,20 +51,19 @@ function resetWorkspace(): void {
    resolvia por nome livre. */
 interface RefreshTab { id: string; kind: string; path?: string }
 const RW = window as unknown as {
-  cur: string | null; PANE: string;
-  tabOf: (id: string | null) => RefreshTab | undefined;
-  show: (id: string | null) => void; drawTabs: () => void;
+  PANE: string;
+  drawTabs: () => void;
 };
 let SIG='';
 /** O sinal global «o workspace mudou»: redesenha o explorador (se a árvore mudou), os problemas, os contadores, o
  *  painel lateral activo e o editor, e emite `workspace:changed` no bus. Era do app.ts (ADR-0004, U4j5a); como lá,
  *  usa as versões publicadas do show/paintEd/… (o show da barra de acções, o paintEd com breakpoints). */
 function refresh(fromEd?: boolean, force?: boolean): void {const FS=workspaceStore.files,TB=editorStore.tabs as RefreshTab[];const sig=Object.keys(FS).map(p=>p+stOf(p)).join('|');
-  TB.filter(t=>t.kind==='file'&&!FS[t.path as string]).forEach(t=>{TB.splice(TB.indexOf(t),1);if(RW.cur===t.id)RW.cur=null;});
+  TB.filter(t=>t.kind==='file'&&!FS[t.path as string]).forEach(t=>{TB.splice(TB.indexOf(t),1);if(editorStore.currentTabId===t.id)editorStore.currentTabId=null;});
   if(sig!==SIG||force){SIG=sig;services.explorer!.syncTree();services.explorer!.buildExplorer();}
   services.diagnostics!.drawProblems();badges();if(RP[RW.PANE]&&RW.PANE!=='search')RP[RW.PANE]();hydrate();
-  if(!fromEd){const t=RW.tabOf(RW.cur);if(!t)RW.show(TB.length?TB[TB.length-1].id:null);else if(t.kind==='file'){const ta=$('#ed-ta') as HTMLTextAreaElement|null,top=$('#ebody')!.scrollTop;if(ta&&ta.value!==FS[t.path as string].content){ta.value=FS[t.path as string].content;}if(ta){services.editor!.paintEd(t.path as string);$('#ebody')!.scrollTop=top;}drawTabs();}else if(t.kind==='diff'||t.kind==='manager'){const top=$('#ebody')!.scrollTop;RW.show(RW.cur);$('#ebody')!.scrollTop=top;}else drawTabs();}
-  else if(RW.tabOf(RW.cur)&&RW.tabOf(RW.cur)!.kind==='file')services.editor!.paintEd(RW.tabOf(RW.cur)!.path as string);services.explorer!.drawOutline();
+  if(!fromEd){const t=services.tabs!.tabOf(editorStore.currentTabId);if(!t)services.tabs!.show(TB.length?TB[TB.length-1].id:null);else if(t.kind==='file'){const ta=$('#ed-ta') as HTMLTextAreaElement|null,top=$('#ebody')!.scrollTop;if(ta&&ta.value!==FS[t.path as string].content){ta.value=FS[t.path as string].content;}if(ta){services.editor!.paintEd(t.path as string);$('#ebody')!.scrollTop=top;}drawTabs();}else if(t.kind==='diff'||t.kind==='manager'){const top=$('#ebody')!.scrollTop;services.tabs!.show(editorStore.currentTabId);$('#ebody')!.scrollTop=top;}else drawTabs();}
+  else if(services.tabs!.tabOf(editorStore.currentTabId)&&services.tabs!.tabOf(editorStore.currentTabId)!.kind==='file')services.editor!.paintEd(services.tabs!.tabOf(editorStore.currentTabId)!.path as string);services.explorer!.drawOutline();
   /* U3c (ADR-0004): o fim do refresh é o sinal «o workspace mudou» — quem reagia
      decorando o refresh (grafo/board, autosave do desktop, sync do PairCode) subscreve */
   bus.emit('workspace:changed',{fromEditor:!!fromEd,force:!!force});}
@@ -82,8 +80,6 @@ const LF = (p: string): string => ROOT + 'learn/' + p;
 /** As secções do explorador abertas/fechadas (sem dono próprio; lido por nome livre). */
 export const SECOPEN: Record<string, boolean> = {};
 
-Object.assign(window, { writeFile, refresh, extOf, short,});
-
 export { writeFile, resetWorkspace, refresh, extOf, short, norm, LF };
 /* os caminhos que a ponte do Co-Dev, a equipa e o Learning Track lêem — avaliam antes (ADR-0004, U7h) */
-services.workspace = { norm, LF };
+services.workspace = { norm, LF, writeFile, refresh, extOf, short };

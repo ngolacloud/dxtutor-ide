@@ -3,6 +3,7 @@
    revê o patch num cartão antes de o aplicar. Era a secção «delegação isolada» do bridge.ts,
    verbatim. */
 
+import { writeFile } from "../../features/workspace";
 import type { DelegateResult } from "./types";
 import type { DesktopContext } from "./context";
 import { translator } from "../../app/i18n";
@@ -45,12 +46,12 @@ async function delegateReview(title: string, writes: [string, string][]): Promis
   if (xb) xb.onclick = () => ac.abort();
   let res: DelegateResult;
   try { res = await delegate(writes, { signal: ac.signal }); }
-  catch (e) { const el = stEl(); if (el) el.innerHTML = e === STOP ? '<span style="color:var(--red)">✖ cancelada</span>' : '<span style="color:var(--red)">✖ ' + escH(String((e as Error) && (e as Error).message || e)) + "</span>"; return; }
+  catch (e) { const el = stEl(); if (el) el.innerHTML = e === STOP ? '<span class="u-red">✖ cancelada</span>' : '<span class="u-red">✖ ' + escH(String((e as Error) && (e as Error).message || e)) + "</span>"; return; }
   const el = stEl();
-  if (el) el.innerHTML = res.status === "done" ? `<span class="okc">${tdk("patchReady")}</span>` : '<span style="color:var(--red)">✖ ' + escH(res.error || res.status) + "</span>";
+  if (el) el.innerHTML = res.status === "done" ? `<span class="okc">${tdk("patchReady")}</span>` : '<span class="u-red">✖ ' + escH(res.error || res.status) + "</span>";
   const body = c.bd.querySelector(".dlg-body") as HTMLElement | null;
   if (!body) return;
-  body.innerHTML = `<pre style="white-space:pre-wrap;max-height:300px;overflow:auto;margin:6px 0">${escH(res.patch || "(sem alterações)")}</pre>` + (res.status === "done" && res.patch ? `<button class="mini pri" id="dlg-ap">Aplicar ao projecto</button> <button class="mini" id="dlg-no">${txt("discard")}</button>` : "");
+  body.innerHTML = `<pre class="dlg-patch">${escH(res.patch || "(sem alterações)")}</pre>` + (res.status === "done" && res.patch ? `<button class="mini pri" id="dlg-ap">Aplicar ao projecto</button> <button class="mini" id="dlg-no">${txt("discard")}</button>` : "");
   const ap = body.querySelector("#dlg-ap") as HTMLButtonElement | null;
   if (ap) ap.onclick = () => { writes.forEach(([rel, content]) => writeFile(ROOT + rel, content)); flushSave(); body.innerHTML = '<span class="okc">✓ aplicado ao projecto</span>'; };
   const no = body.querySelector("#dlg-no") as HTMLButtonElement | null;

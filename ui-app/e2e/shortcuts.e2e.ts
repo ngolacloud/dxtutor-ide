@@ -5,6 +5,7 @@
    mudou. As teclas que só o desktop tem (Ctrl+O, o zoom) e as do próprio editor (desfazer, refazer, seleccionar tudo)
    são provadas à parte. */
 import { test, expect, type Page } from "@playwright/test";
+import { openFile } from "./open-file";
 
 async function boot(page: Page): Promise<void> {
   // cada corrida parte do mesmo estado: o que um comando gravou (p.ex. os breakpoints, `bps6`) não passa à tecla
@@ -19,10 +20,10 @@ async function boot(page: Page): Promise<void> {
  *  Pesquisa na barra lateral, para os atalhos que precisam de um ficheiro ou que abrem o Explorer se verem. */
 async function withFile(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const w = window as unknown as { FS: Record<string, { content: string; orig: string | null }>; openPath: (p: string) => void };
+    const w = window as unknown as { FS: Record<string, { content: string; orig: string | null }> };
     w.FS["/demo/src/main.rs"] = { content: "fn main() {\n    let x = 1;\n    println!(\"{x}\");\n}\n", orig: null };
-    w.openPath("/demo/src/main.rs");
   });
+  await openFile(page, "/demo/src/main.rs");
   /* U7p17: o `goPane` saiu do window — a Pesquisa abre-se pelo item da barra de actividade, como a pessoa faz */
   await page.locator('#activity .act[data-pane="search"]').first().click();
   await page.locator("#ed-ta").click();
@@ -132,10 +133,10 @@ test("as teclas do editor: desfazer, refazer e seleccionar tudo", async ({ page 
   await boot(page);
   // o browser não abre pastas: um ficheiro posto no espaço de trabalho, como o harness faz
   await page.evaluate(() => {
-    const w = window as unknown as { FS: Record<string, { content: string; orig: string | null }>; openPath: (p: string) => void };
+    const w = window as unknown as { FS: Record<string, { content: string; orig: string | null }> };
     w.FS["/demo/src/main.rs"] = { content: "fn main() {}\n", orig: "fn main() {}\n" };
-    w.openPath("/demo/src/main.rs");
   });
+  await openFile(page, "/demo/src/main.rs");
   const ta = page.locator("#ed-ta");
   await ta.click();
   await page.keyboard.press("Control+End");

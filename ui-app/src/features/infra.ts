@@ -123,13 +123,13 @@ function renderInfraPane(): void {
   const el = $("#pane-infra"), on = (x: unknown) => `<span class="pdot${x ? "" : " off"}" style="background:var(--green)"></span>`, docs = k8sDocs().length;
   if (!el) return;
   el.innerHTML = hd("Infra", `<button title="RUN the stack" data-action="dx-run">${svg("run")}</button><button title="${txt("deployToKubernetes")}" data-action="dx-deploy">${svg("rocket")}</button>`) + `<div class="sections">
-   <div class="scm-grp">Container runtime${on(ENVS.rtOn)}</div><div class="seg" style="margin:4px 10px">${Object.keys(RTN).map(r => `<button class="${ENVS.rt === r ? "on" : ""}" data-action="rt-set" data-on="${esc(r)}">${RTN[r]}</button>`).join("")}</div>
-   <input class="inp notr" value="${esc(ENVS.sock[ENVS.rt])}" title="Socket path" data-action="rt-sock"><button class="btn${ENVS.rtOn ? " ghost" : ""}" data-action="rt-connect">${ENVS.rtOn ? "Disconnect" : "Connect socket"}</button>
+   <div class="scm-grp">${txt("containerRuntime")}${on(ENVS.rtOn)}</div><div class="seg" style="margin:4px 10px">${Object.keys(RTN).map(r => `<button class="${ENVS.rt === r ? "on" : ""}" data-action="rt-set" data-on="${esc(r)}">${RTN[r]}</button>`).join("")}</div>
+   <input class="inp notr" value="${esc(ENVS.sock[ENVS.rt])}" title="Socket path" data-action="rt-sock"><button class="btn${ENVS.rtOn ? " ghost" : ""}" data-action="rt-connect">${ENVS.rtOn ? txt("disconnect") : txt("connectSocket")}</button>
    <div class="scm-grp">Dev Container${on(!!DEVC)}</div>${DEVC ? `<div class="scm-row" data-action="open-pdc"><span class="ic">${svg("container")}</span><span class="nm notr">${DEVC.name}</span><span class="pth notr">${DEVC.image}</span></div><button class="btn ghost" data-action="dc-detach">${txt("detach")}</button>` : `<div class="sec-empty">${txt("attachThisProjectTo")}</div><button class="btn" data-action="dc-attach">${txt("attachProjectToA")}</button>`}
    <div class="scm-grp">${txt("containers")}<span class="cnt">${(STACK ? STACK.length : 0) + (DEVC ? 1 : 0)}</span></div>${!ENVS.rtOn ? `<div class="sec-empty">${txt("connectTheSocketTo")}</div>` : (STACK || []).map(s => `<div class="scm-row" data-action="ctl-logs" data-on="${esc(s.name)}" title="Show logs"><span class="pdot" style="background:var(--green)"></span><span class="nm notr">${esc(s.name)}</span><span class="pth notr">${esc(s.url === "internal" ? s.src : s.url)}</span></div>`).join("") + (STACK ? `<button class="btn ghost" data-action="dx-stop">${txt("stopTheStack")}</button>` : `<button class="btn ghost" data-action="dx-run">${txt("runTheStack")}</button>`)}
-   <div class="scm-grp">Kubernetes${on(ENVS.k8sOn)}</div><input class="inp notr" value="${esc(ENVS.kube)}" title="KUBECONFIG" data-action="kube-conf"><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 10px"><select class="inp notr" style="margin:0;width:100%" title="Context" data-action="kube-ctx">${(KCTX.length ? KCTX : [ENVS.ctx]).map(c => `<option${c === ENVS.ctx ? " selected" : ""}>${esc(c)}</option>`).join("")}</select><input class="inp notr" style="margin:0;width:100%" value="${esc(ENVS.ns)}" title="Namespace" data-action="kube-ns"></div>
-   <button class="btn${ENVS.k8sOn ? " ghost" : ""}" data-action="k8s-connect">${ENVS.k8sOn ? "Disconnect" : "Connect cluster"}</button>
-   ${ENVS.k8sOn ? (K8S ? K8S.deps.map(d => `<div class="scm-row" style="cursor:default"><span class="pdot" style="background:${d.ready ? "var(--green)" : "var(--fg-muted)"}"></span><span class="nm notr">${esc(d.n)}</span><span class="pth">${d.ready}/${d.rep}</span><span class="ra" style="display:flex"><button title="Scale down" data-action="k8s-scale" data-on="${esc(d.n)}|-1">−</button><button title="Scale up" data-action="k8s-scale" data-on="${esc(d.n)}|1">+</button></span></div>`).join("") + `<button class="btn" data-action="dx-deploy">${txt("redeploy")}</button><button class="btn ghost" data-action="k8s-down">${txt("deleteFromCluster")}</button>` : `<div class="sec-empty">${docs ? `${docs} resources ready in <code>deploy/k8s</code>.` : "No manifests yet — the platform issue from the Studio creates them."}</div><button class="btn" data-action="dx-deploy">⎈ Deploy to ${esc(ENVS.ctx)}</button>`) : ""}
+   <div class="scm-grp">Kubernetes${on(ENVS.k8sOn)}</div><input class="inp notr" value="${esc(ENVS.kube)}" title="KUBECONFIG" data-action="kube-conf"><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 10px"><select class="inp notr" style="margin:0;width:100%" title="${txt("contextWord")}" data-action="kube-ctx">${(KCTX.length ? KCTX : [ENVS.ctx]).map(c => `<option${c === ENVS.ctx ? " selected" : ""}>${esc(c)}</option>`).join("")}</select><input class="inp notr" style="margin:0;width:100%" value="${esc(ENVS.ns)}" title="Namespace" data-action="kube-ns"></div>
+   <button class="btn${ENVS.k8sOn ? " ghost" : ""}" data-action="k8s-connect">${ENVS.k8sOn ? txt("disconnect") : txt("connectCluster")}</button>
+   ${ENVS.k8sOn ? (K8S ? K8S.deps.map(d => `<div class="scm-row" style="cursor:default"><span class="pdot" style="background:${d.ready ? "var(--green)" : "var(--fg-muted)"}"></span><span class="nm notr">${esc(d.n)}</span><span class="pth">${d.ready}/${d.rep}</span><span class="ra" style="display:flex"><button title="Scale down" data-action="k8s-scale" data-on="${esc(d.n)}|-1">−</button><button title="Scale up" data-action="k8s-scale" data-on="${esc(d.n)}|1">+</button></span></div>`).join("") + `<button class="btn" data-action="dx-deploy">${txt("redeploy")}</button><button class="btn ghost" data-action="k8s-down">${txt("deleteFromCluster")}</button>` : `<div class="sec-empty">${docs ? `${docs} resources ready in <code>deploy/k8s</code>.` : txt("noManifests")}</div><button class="btn" data-action="dx-deploy">⎈ Deploy to ${esc(ENVS.ctx)}</button>`) : ""}
    <div class="scm-grp">${txt("remoteHosts")}<span class="cnt">${ENVS.ssh.length}</span></div>${ENVS.ssh.map((h: string, i: number) => `<div class="scm-row" data-action="ssh-open" data-on="${esc(h)}"><span class="ic">${svg("remote")}</span><span class="nm notr">${esc(h)}</span><span class="ra" style="display:flex"><button title="${txt("remove")}" data-action="ssh-del" data-on="${esc(i)}">×</button></span></div>`).join("")}<input class="inp notr" placeholder="user@host" data-action="ssh-add">
    ${(window as unknown as { DXR?: unknown }).DXR ? "" : `<div class="sec-empty">${txd("browserNote")}</div>`}</div>`;
   // ── decoração v6 (environments / observabilidade) ──
@@ -181,18 +181,23 @@ const assist = makeInfraAssist({
 });
 /* os deploys recentes (I3) vêm do deploy guiado, que avalia depois: liga-se a ele no primeiro desenho */
 let deploysHooked = false;
+/** as secções do painel que a pessoa fechou (guardadas entre sessões) */
+const foldedSecs = (): string[] => LS.get<string[]>("infra-folded", []);
 function renderProjectPane(): void {
   const el = $("#pane-infra");
   if (!el) return;
+  const top = el.querySelector(".sections")?.scrollTop ?? 0;
   hydrateEnvs();
   void project.ensure();
   if (!deploysHooked && services.deploy) { deploysHooked = true; services.deploy.subscribe(() => { if (PANE === "infra") RP.infra(); }); }
   const d = devc();
-  el.innerHTML = hd("Infra", `<button title="${esc(txp("refresh"))}" data-action="infra:refresh">⟳</button>`)
+  el.innerHTML = hd("Infra", `<button title="${esc(txp("refresh"))}" aria-label="${esc(txp("refresh"))}" data-action="infra:refresh">${svg("refresh")}</button>`)
     + projectPanelHtml(txp, project.state(), {
       ...runInfo(), devc: d ? { name: d.name, image: d.image } : null, engine: { name: ENVS.rt, on: ENVS.rtOn },
-      deploys: services.deploy?.recent() ?? [], now: Date.now(),
+      deploys: services.deploy?.recent() ?? [], now: Date.now(), folded: foldedSecs(),
     });
+  const body = el.querySelector(".sections");
+  if (body) body.scrollTop = top;
 }
 /** o bloco do RUN muda sozinho (o RUN avisa no máximo 3 vezes por segundo): só ele se redesenha */
 function infraRunChanged(): void {
@@ -203,6 +208,7 @@ project.subscribe(() => { infraDraw(); services.tabs?.rerender("envs"); });
 const envOf = (v: string): EnvName | null => (isEnvName(v) ? v : null);
 registerActions({
   "infra:refresh": { click: () => { void project.refresh(); } },
+  "infra:sec": { click: (c) => { const f = foldedSecs(); LS.set("infra-folded", f.includes(c.on) ? f.filter((k) => k !== c.on) : [...f, c.on]); renderProjectPane(); } },
   "infra:run": { click: () => { void services.runner?.run(); } },
   "infra:stop": { click: () => { void services.runner?.stop(); } },
   "infra:log": { click: (c) => services.runner?.showLog({ level: c.on === "error" || c.on === "warn" ? c.on : null }) },
@@ -298,7 +304,7 @@ export function renderObserveView(t: ObserveTab, host: HTMLElement) {
    <div class="obs-m">${chart('CPU', '%', o.cpu, 'var(--accent)')}${chart('Memory', 'MiB', o.mem, 'var(--blue)')}</div>
    <div class="obs-l" id="obs-l">${o.logErr ? `<div class="ll ERROR"><span class="notr">${esc(o.logErr)}</span></div>` : ''}${o.logs.map(x => `<div class="ll ${x.lv}"><span class="ts">${x.ts}</span><span class="lv">${x.lv}</span><span class="notr">${esc(x.m)}</span></div>`).join('')}${!o.logs.length && !o.logErr ? `<div class="ll"><span class="notr">${txd(o.polled ? "noLogLines" : "readingLogs")}</span></div>` : ''}</div></div>`;
   const lg = $('#obs-l'); if (lg) lg.scrollTop = lg.scrollHeight;
-  const still = () => { const tt = tabOf(cur) as unknown as (ObserveTab & { kind?: string }) | null; return !!tt && tt.kind === 'observe' && tt.env === env && tt.name === t.name; };
+  const still = () => { const tt = services.tabs!.tabOf(cur) as unknown as (ObserveTab & { kind?: string }) | null; return !!tt && tt.kind === 'observe' && tt.env === env && tt.name === t.name; };
   const tick = () => {
     if (!still()) { clearInterval(OBST!); return; }
     if (obsBusy) return; obsBusy = true;
@@ -306,7 +312,7 @@ export function renderObserveView(t: ObserveTab, host: HTMLElement) {
       obsBusy = false;
       if (!still()) return;
       const el = $('#obs-l'), top = el ? el.scrollTop : 0, atEnd = !el || el.scrollHeight - top - el.clientHeight < 30;
-      show(cur!); if (!atEnd) { const el2 = $('#obs-l'); if (el2) el2.scrollTop = top; }
+      services.tabs!.show(cur!); if (!atEnd) { const el2 = $('#obs-l'); if (el2) el2.scrollTop = top; }
     });
   };
   if (!o.polled) tick();
@@ -330,7 +336,7 @@ const ACTIONS: ActionTable = {
   "rt-set": { on: "click", run: e => { ENVS.rt = e.on; ENVS.rtOn = false; saveEnv(); infraDraw(); } },
   "rt-sock": { on: "change", run: e => { ENVS.sock[ENVS.rt] = e.value; ENVS.rtOn = false; saveEnv(); infraDraw(); } },
   "rt-connect": { on: "click", run: () => rtConnectPublished() },
-  "open-pdc": { on: "click", run: () => window.openPath(pDc()) },
+  "open-pdc": { on: "click", run: () => services.tabs!.openPath(pDc()) },
   "dc-detach": { on: "click", run: () => dcDetachPublished() },
   "dc-attach": { on: "click", run: () => dcAttachPublished() },
   "ctl-logs": { on: "click", run: e => ctlLogs(e.on) },
@@ -355,7 +361,7 @@ const ACTIONS: ActionTable = {
   "redeploy": { on: "click", run: e => redeployEnv(e.on) },
   "env-select": { on: "click", run: e => { ENVX.cur = e.on; saveEnvx(); services.tabs!.rerender("envs"); infraDraw(); } },
   "toggle-sec": { on: "click", run: () => { SHOWSEC = !SHOWSEC; services.tabs!.rerender("envs"); } },
-  "obs-clear": { on: "click", run: e => { const o = OBS[e.on]; if (!o) return; o.clearedAt = o.logs.length ? o.logs[o.logs.length - 1].iso || new Date().toISOString() : new Date().toISOString(); o.logs = []; window.show(window.cur); } },
+  "obs-clear": { on: "click", run: e => { const o = OBS[e.on]; if (!o) return; o.clearedAt = o.logs.length ? o.logs[o.logs.length - 1].iso || new Date().toISOString() : new Date().toISOString(); o.logs = []; services.tabs!.show(window.cur); } },
   "obs-follow": { on: "click", run: e => { const i = e.on.indexOf(":"), t = obsTargetOf(e.on.slice(0, i), e.on.slice(i + 1)), src = desktopPorts.infra?.obs; if (t && src) src.follow(t); } },
 };
 bindActions(ACTIONS);

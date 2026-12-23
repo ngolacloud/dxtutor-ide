@@ -39,17 +39,17 @@ export const pane = (): string => window.PANE;
 export const files = (): Record<string, { content: string; orig: string | null }> => window.FS;
 export const cur = (): string | null => window.cur;
 /** `tabOf` tipado mais rico que o de `core` (precisamos de `.path` além de `.kind`). */
-export const tabOf = (id: string | null): { kind?: string; path?: string } | null => G.tabOf(id);
+export const tabOf = (id: string | null): { kind?: string; path?: string } | null => services.tabs!.tabOf(id) ?? null;
 export interface OpenTabArg { id: string; title?: string; kind?: string; ext?: string }
 /* Rest-tuple: `openTab(t)` tem de chegar ao monólito como UM argumento, não `openTab(t, undefined)`
    (os testes de caracterização da Fase 0 fixam a aridade exacta das chamadas). */
-export const openTab = (...args: [t: OpenTabArg, act?: boolean]): void => G.openTab(...args);
+export const openTab = (...args: [t: OpenTabArg, act?: boolean]): void => services.tabs!.openTab(...args);
 
 /* ───── editor / diagnósticos / contexto de projecto ───── */
 export const paintEd = (path: string): void => services.editor!.paintEd(path);
-export const extOf = (path: string): string => G.extOf(path);
+export const extOf = (path: string): string => services.workspace!.extOf(path);
 export const projectContext = (): Array<[string, string]> => services.infra!.projectContext() as Array<[string, string]>;
-export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => window.refresh(...args);
+export const refresh = (...args: [fromEd?: boolean, force?: boolean]): unknown => services.workspace!.refresh(...args);
 
 /* (as acções que os comandos do catálogo fixo disparavam saíram com ele — ADR-0006, R6b) */
 

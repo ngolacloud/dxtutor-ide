@@ -29,6 +29,9 @@ import {
   setAgentCount,
   type ComposerHost,
 } from "../src/features/codev/ui/composer";
+import { composerText } from "../src/features/codev/ui/composer-messages";
+
+const setLocale = (l: string) => ((window as unknown as { LOCALE?: string }).LOCALE = l);
 
 /* ───── domínio ───── */
 
@@ -53,7 +56,8 @@ test("modos: Shift+Tab percorre Manual → Assistido → Plano → Auto → Manu
 });
 
 test("menu «/»: filtra sem acentos, pelo grupo e pelo atalho", () => {
-  const ids = (q: string) => filterActions(SLASH_ACTIONS, q).map((a) => a.id);
+  const text = (a: (typeof SLASH_ACTIONS)[number]) => ({ label: composerText(`act_${a.id}`), group: composerText(`group_${a.group}`) });
+  const ids = (q: string) => filterActions(SLASH_ACTIONS, q, text).map((a) => a.id);
   expect(ids("")).toHaveLength(SLASH_ACTIONS.length);
   expect(ids("esforco")).toEqual(["effort"]);
   expect(ids("/reverter")).toEqual(["rewind"]);
@@ -165,6 +169,7 @@ function setup() {
 }
 
 beforeEach(() => {
+  setLocale("ptAO"); // os textos têm chave: estes testes lêem-nos em português
   document.body.innerHTML = "";
 });
 
@@ -467,7 +472,7 @@ test("RF-G07: Esc na caixa pára o Co-Dev a correr; parado, não faz nada", () =
 test("RF-S02: velocidades de escrita; 400 caracteres a Normal levam 10 s (±10%)", async () => {
   const { paceCps, WRITE_PACES } = await import("../src/features/codev/domain/composer");
   const { initialOverlay, reduceOverlay, revealStep, activeHunk } = await import("../src/features/codev/domain/hunk-overlay");
-  expect(WRITE_PACES.map((p) => p.label)).toEqual(["Lento", "Normal", "Rápido", "Instantâneo"]);
+  expect(WRITE_PACES.map((p) => composerText(`pace_${p.id}`))).toEqual(["Lento", "Normal", "Rápido", "Instantâneo"]);
   expect([paceCps("slow"), paceCps("normal"), paceCps("fast"), paceCps(undefined)]).toEqual([20, 40, 120, 40]);
   // the overlay ticks every 50 ms with pace × 0.05 characters (application/hunk-review.ts)
   let s = initialOverlay();
@@ -683,4 +688,109 @@ test("ADR-0010 A2: os agentes da conta da pessoa entram no menu do modelo só qu
   t.click("#cc-model");
   expect(document.querySelector('[data-action="cc-account"][data-on="gemini"].sel')).not.toBeNull();
   expect(document.querySelector('[data-action="cc-model"].sel')).toBeNull();
+});
+
+/* ───── ADR-0018 G1: as menções «@» ───── */
+
+function setupMentions() {
+  const t = setup();
+  // os anexos sobrevivem às remontagens: cada teste começa sem os do anterior
+  document.querySelectorAll<HTMLElement>("#cc-attl .cc-x").forEach((x) => t.click(`[data-on="${x.dataset.on}"]`));
+  const asked: string[] = [];
+  let gone = false;
+  t.host.mentions = {
+    desktop: () => true,
+    list: async (kind) => {
+      asked.push(kind);
+      if (kind === "issue") return [];
+      if (kind === "commit") throw new Error("git em falta");
+      return [{ label: "um", detail: "function · src/a.rs:1", load: async () => (gone ? null : { kind: "symbol", name: "um", path: "src/a.rs", text: "fn um() {}" }) }];
+    },
+  };
+  const key = (k: string) => t.$("#ag-input").dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+  const rows = () => Array.from(document.querySelectorAll<HTMLElement>('#cc-pop [data-action="cc-at"]')).map((e) => e.dataset.on);
+  return { ...t, asked, key, rows, lose: () => (gone = true) };
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test("«@»: o menu acompanha o que se escreve; Enter escolhe em vez de enviar, e o chip leva o código", async () => {
+  const t = setupMentions();
+  t.type("explica @");
+  expect(t.rows()).toHaveLength(6);
+  t.type("explica @s");
+  expect(t.rows()).toEqual(["symbol"]);
+  t.enter();
+  expect(t.sent).toEqual([]);
+  expect(t.$<HTMLTextAreaElement>("#ag-input").value).toBe("explica ");
+  await tick();
+  await tick();
+  expect(_composerState().attachments).toEqual([expect.objectContaining({ kind: "snippet", context: "symbol", name: "um", path: "src/a.rs" })]);
+  t.enter();
+  expect(t.sent[0]).toContain('<contexto tipo="symbol" nome="um" caminho="src/a.rs">\nfn um() {}\n</contexto>');
+});
+
+test("«@»: um ficheiro pelo nome entra logo; as setas mudam a escolha", () => {
+  const t = setupMentions();
+  t.type("@lex");
+  expect(t.rows()).toEqual(["f:src/lexer.rs"]);
+  t.key("Tab");
+  expect(_composerState().attachments[0]).toEqual(expect.objectContaining({ kind: "mention", path: "src/lexer.rs" }));
+  t.type("@te");
+  t.key("ArrowDown");
+  expect(document.querySelector<HTMLElement>("#cc-pop .sel")?.dataset.on).toBe("terminal");
+});
+
+test("«@»: Esc deixa o texto e não volta a abrir; um e-mail ou um decorador não abrem nada", () => {
+  const t = setupMentions();
+  t.type("vê @");
+  t.key("Escape");
+  expect(_composerState().open).toBe("");
+  t.type("vê @s");
+  expect(_composerState().open).toBe("");
+  t.enter();
+  expect(t.sent).toEqual(["vê @s"]);
+  for (const v of ["ana@ex", "@Override"]) {
+    t.type(v);
+    expect(_composerState().open).toBe("");
+  }
+});
+
+test("«@»: uma lista vazia, um erro e o que já não existe dizem-se, e nada se anexa", async () => {
+  const t = setupMentions();
+  t.type("");
+  t.click("#cc-plus");
+  t.click('[data-action="cc-open"][data-on="at"]');
+  t.click('[data-action="cc-at"][data-on="issue"]');
+  await tick();
+  t.type("@commit");
+  t.enter();
+  await tick();
+  expect(t.toasts.at(-1)).toContain("git em falta");
+  t.lose();
+  t.type("@symbol");
+  t.enter();
+  await tick();
+  await tick();
+  expect(t.toasts).toHaveLength(3);
+  expect(_composerState().attachments).toEqual([]);
+});
+
+test("ADR-0011 C2f: em inglês o compositor nasce todo em inglês e o «/» filtra pelo texto que se vê", () => {
+  setLocale("en");
+  const t = setup();
+  const pt = /[ãõçáéíóúâêô]|\b(de|para|com|nas|dos|uma)\b/i;
+  const seen = () => [t.$("#cc").textContent, ...Array.from(document.querySelectorAll<HTMLElement>("#cc [title], #cc [placeholder]")).flatMap((e) => [e.title, e.getAttribute("placeholder")])].join(" | ");
+  expect(t.$<HTMLTextAreaElement>("#ag-input").placeholder).toBe("Ask Co-Dev…");
+  expect(t.$("#cc-model").textContent).toBe("Opus 5.5 High");
+  for (const chip of ["#cc-plus", "#cc-slash", "#cc-model", "#cc-mode"]) {
+    t.click(chip);
+    expect(t.$("#cc-pop").hidden).toBe(false);
+    expect(seen().replace(/Português|\/[a-zç]+/g, "")).not.toMatch(pt);
+  }
+  t.type("/");
+  const f = t.$<HTMLInputElement>("#cc-filter");
+  f.value = "rewind";
+  f.dispatchEvent(new Event("input", { bubbles: true }));
+  f.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(t.sent).toEqual(["/reverter"]);
 });

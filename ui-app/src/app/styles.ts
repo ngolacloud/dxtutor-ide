@@ -41,6 +41,8 @@ import "../features/stack.css";
 import "../features/infra/styles.css";
 import "../features/team.css";
 import "../features/tasks.css";
+/* o changelog afina linhas .scm-row/.scm-grp do Source Control: depois dele, com o prefixo cl- */
+import "../features/changelog.css";
 import "../features/debug/styles.css";
 import "../features/codereview/styles.css";
 import "../features/visualizer/styles.css";

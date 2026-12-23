@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::gitx::{self, git, Stash, StashOp, Worktree, WorktreeOp};
 
+/// ADR-0018 G4: the commit that broke a test, found with `git bisect` in a temporary worktree.
+pub mod bisect;
 /// Multi Co-Dev, phase 3: a worktree per Co-Dev issue session.
 pub mod codev;
 /// ADR-0012: the commit graph's raw records (the checked-out branch, the commits with their files, branches
@@ -232,7 +234,8 @@ pub fn refs(root: &Path) -> Result<Refs, String> {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty() && head_sha.is_some());
     let contributors = if head_sha.is_some() {
-        parse_shortlog(&git(root, &["shortlog", "-sne", "--all"])?)
+        let [skip, all] = crate::git::ALL_REFS;
+        parse_shortlog(&git(root, &["shortlog", "-sne", skip, all])?)
     } else {
         Vec::new()
     };

@@ -14,14 +14,27 @@ só, em tokens, e o `tests/visual-scale.test.ts` reprova um número solto:
   terminal, o diff, o LSP e os comentários de linha ficam de fora: a letra deles bate com a grelha do código.
 - **Títulos sem maiúsculas.** A hierarquia faz-se com tamanho, peso e cor. Os catálogos têm títulos que começam por
   minúscula: a regra `::first-letter` do `base.css` põe a primeira letra grande (uma classe de título nova entra lá).
+- **Espaço** (2026-12-22): `--gut` (16) é a margem lateral de um painel e `--row-h` (26) a altura de uma linha de lista. O texto, os
+  grupos, as linhas, os campos e os botões de uma barra lateral alinham todos no `--gut`; uma peça nova não inventa outra margem.
+  As distâncias são múltiplos de 4 px.
 - **Acento plano:** `--accent-grad` é a cor `--accent` sem gradiente e as sombras `--sh-acc`/`--sh-card` são discretas; um tema
   só redefine as cores.
 - **Estados vazios:** centrados no espaço que ocupam (a entrada do Co-Dev, o editor sem separadores, o Studio e o painel
   inferior), com um título e uma frase que diz o que aparece ali ou o que fazer a seguir. Texto em catálogo. Nas árvores
   das barras laterais ficam alinhados com as linhas.
 - **Definições** (`codev/ui/settings-view.ts`): uma categoria de cada vez, uma linha por opção. Uma opção nova entra numa
-  categoria, com uma frase que diz o que faz; `openSettings("models")` abre na certa.
+  categoria, com uma frase que diz o que faz; `openSettings("models")` abre na certa. Os atalhos vêm por tema
+  (`codev/domain/shortcut-groups.ts`, pelo prefixo do comando). Em «Models» cada fornecedor é uma linha (modelo, estado,
+  interruptor) que se abre; o que está aberto sobrevive a um redesenho. Golden regenerado de propósito em 2026-12-23.
 - **Foco do teclado** comum no `base.css`, com `:where` (peso zero): uma feature pode afiná-lo, nunca tirá-lo.
+
+## Os painéis laterais (2026-12-22)
+
+- **Só o que serve agora:** um filtro sem nada para filtrar, uma escolha com uma só opção e uma contagem a zero não aparecem
+  (Tasks sem issues ou com um sprint, «Project knowledge» vazio, «Checkpoints 0», o «Replace all» sem resultados).
+- **Em palavras:** o painel Co-Dev diz «whole project», «src, crates +5», «2 open · 1 done» (`codev/ui/pane-view.ts`); os
+  padrões completos ficam na dica desse texto. O golden `#pane-codev` foi regravado por esta mudança.
+- **O controlo segmentado (`.seg`) é neutro:** o laranja fica para a acção principal, não para dizer o que está escolhido.
 
 ## A camada desktop (`ui-app/src/platform/desktop/`, ADR-0004 U4h)
 
@@ -57,6 +70,12 @@ publicadas no acto (`callGlobal`) — não troques por ligações locais sem ver
 publicada. Handlers inline novos não: a métrica U5 do `ui-metrics.sh` está em 0, e desde a U5e o
 CSP da app (`script-src 'self'`, sem `'unsafe-inline'`) bloqueava-os de qualquer forma. O passo `csp`
 do auto-teste desktop prova-o na app real.
+
+## O Studio do catálogo (`features/studio.ts`, 2026-12-23)
+
+O catálogo é um selector com o nome inteiro de cada fornecedor e uma lista de uma linha por tecnologia (a variante, «PostgreSQL»
+em «Amazon RDS», em cinzento). Abre nas aplicações: sem uma não há o que construir. Um desenho vazio diz só o primeiro passo, com
+«Connect», «Clear design» e «Generate backlog» desligados e sem o erro da validação. Há uma só acção laranja.
 
 ## Atalhos e zoom (`features/shortcuts.ts`, `app/zoom.ts`, `platform/desktop/zoom.ts`)
 
@@ -146,6 +165,22 @@ features/layout/
   Só o que é novo (barra de menus, barra de actividade, barra de estado, lado da barra lateral, posição da caixa
   de comandos, centrado, Zen) é estado desta feature, guardado em `dx-layout` — **menos o Zen**, que nunca volta
   guardado (uma app a abrir em Zen esconderia tudo sem explicação).
+- **Os nomes da moldura (2026-12-23):** as vistas da barra lateral, os menus de topo e as pastas do menu Ficheiro vêm de
+  `features/shell.messages.ts`; os botões do painel inferior, de `panel/ui/toolbar-messages.ts`. O código continua a procurar um
+  menu pelo nome em inglês (`MENUS.find(m => m.t === "File")`): só o que se lê muda.
+  O mesmo vale para os itens: o rótulo no código fica, o que se lê vem de `features/menu-items.messages.ts` (na janela e na
+  barra do macOS). Um item novo com rótulo literal entra em `MENU_ITEM_KEYS`; sem isso aparece igual nas duas línguas.
+- **O tema claro (2026-12-23)** redefine em `features/theme.ts` todas as cores de texto, incluindo as do código (`--syn-*`), que no
+  `theme.css` são para fundo escuro. Cada uma tem pelo menos 4,5:1 nos fundos da app (`tests/theme.contrast.test.ts`). Uma cor
+  escrita à mão numa regra não muda com o tema: usa um token.
+- **Janelas pequenas (2026-12-23):** no painel inferior as acções (`.panel-tools`) ficam sempre inteiras à direita e são os
+  separadores que passam por baixo delas. Uma fila que só desliza na horizontal escreve-se `overflow:auto hidden`: com
+  `overflow-x:auto` sozinho o eixo vertical também passa a `auto` e aparece uma barra de scroll ao lado
+  (`tests/narrow-window.test.ts`).
+- **A paleta de comandos (2026-12-23)** mostra uma só língua (`features/palette.commands.ts`): o rótulo com que um comando se
+  regista em `CMD` não muda, porque há código que o procura. Um comando novo registado em inglês precisa do título em
+  `COMMAND_PT`. A procura vale nas duas línguas e ordena por relevância; sem pesquisa vêm os cinco últimos usados
+  (`dx2.cmdRecent`) e depois todos por ordem alfabética.
 - **A moldura passou a ter medidas variáveis:** `--act-w` (barra de actividade), `--status-h` (barra de estado) e
   `--title-h` no `shell.css`; esconder uma barra é pôr a variável a `0px` e `display:none`. O `#rsz-side` lê o
   `--act-w`.
@@ -240,7 +275,8 @@ mantém-se o apagado e as regras novas vão para o ficheiro do dono.
 
 **Nada de `style="…"` novo no markup** (ADR-0012 B6; a métrica do `ui-metrics.sh` só desce): um valor fixo é uma classe
 da feature, ou uma `u-*` do `app/styles/util.css` quando é o afinar de um só elemento; um valor calculado põe-se no
-elemento depois de o desenhar (`el.style.x = …`); num SVG, o `cursor` é um atributo de apresentação. Para provar que uma
+elemento depois de o desenhar (`el.style.x = …`, ou um `data-sty-bg|fg|w|c` no markup e o `applyDrawnStyles(host)` do
+`app/drawn-styles.ts` logo a seguir ao `innerHTML`); num SVG, o `cursor` é um atributo de apresentação. Para provar que uma
 conversão não muda nada, comparam-se no Chromium os estilos calculados de cada elemento, antes e depois.
 
 ## Textos por chave (`ui-app/src/app/i18n.ts`, ADR-0004 U6b)
@@ -267,6 +303,26 @@ dono para mais cedo e troca a ordem dos efeitos. Se o dono avalia DEPOIS do leit
 nunca ao avaliar. Nos testes, o módulo vem fresco da cadeia do `bootApp` (`M = await import(…)` depois dele), não do
 `window`. Antes de despublicar um nome, procura também os acessos dinâmicos (`callGlobal("x")`, `globalCalls`,
 `window[nome]`) e os testes de outras sessões que o troquem.
+
+### O workspace saiu do `window`, e a guarda das fachadas (U7p22, 2026-12-22)
+
+O `writeFile`, o `refresh`, o `extOf` e o `short` importam-se do `features/workspace.ts` (quem avalia depois dele) ou
+lêem-se no acto pelo `services.workspace`. Nos testes, `workspaceApi()` do `harness.ts` dá essa API.
+
+**`tests/window-facades.test.ts` guarda o que o `tsc` não vê:** arranca a app e confirma que cada nome lido do `window`
+(fachada, cast, `callGlobal`, `declare global`) existe lá. O `FROM_OUTSIDE` é só para o que vem do Tauri, do browser ou de
+uma biblioteca; o `KNOWN_BROKEN` são defeitos já anotados e só encolhe. Um nome que falte corrige-se no leitor (lição L29).
+
+### Os separadores saíram do `window` (U7p21, 2026-12-22)
+
+O `openTab`, o `openPath`, o `tabOf` e o `show` importam-se do `features/tabs.ts` (quem avalia depois dele) ou lêem-se no
+acto pelo `services.tabs` (as pontes, a equipa, o Learning Track). **O `show` exportado é o composto com a barra de
+acções** (Explain, Code review, Debug, RUN, Under the hood); o de dentro do ficheiro só desenha e não se exporta — com ele
+a barra desapareceria sem erro. Nos testes, `tabs()` do `harness.ts` dá essa API, e é lá que se troca (`vi.spyOn(tabs(),
+"openPath")`); no e2e abre-se um ficheiro pela paleta (`openFile` do `e2e/open-file.ts`).
+
+O `tsc` não acusou quem os lia por `callGlobal`, por uma fachada na própria linha (`board.ts`), por `(G.openPath as …)(…)`
+(o grafo) ou como opcional (lsp, runner, project, arch, jump): o `tabs.no-window.test.ts` carrega em cada um.
 
 ### A navegação de painéis saiu do `window` (U7p17, 2026-12-21)
 
@@ -335,6 +391,20 @@ View, Go, Run, Co-Dev, Terminal, Help). No desktop a barra é outra (File, Edit,
 Help): quem chamar `buildMenus` para inspeccionar tem de guardar o `MENUS` de antes e repô-lo — é o que o passo
 `menuTexts` do auto-teste faz, e a sua asserção `restored` prova-o.
 
+**A paleta e o arranque (C2e):** os rótulos do `CMD`, da barra de actividade e dos menus que o arranque monta vêm do
+`app/labels-messages.ts` (`tlb("chave")`). **Um rótulo não identifica um comando**: muda com a língua. Quem quer correr
+o que um comando faz chama a função; quem tem mesmo de o encontrar compara com `tlb("chave")`. O passo `paletteTexts`
+do auto-teste prova que todos chegam à paleta e que se encontram pelo texto que se vê.
+
+**O compositor do Co-Dev (C2f):** o `domain/composer.ts` só tem identificadores; o texto de uma acção do «/» é o
+`act_<id>` do `codev/ui/composer-messages.ts`, o de um modo o `mode_<id>`, o de um modelo o `model_<desc>` (`composerText`).
+Uma acção nova no `SLASH_ACTIONS` só compila com o seu `act_<id>`. **Um módulo que desenha ao avaliar** (o `codev.ts` monta
+o compositor assim) importa o `features/i18n` primeiro: é ele que lê a língua guardada. Passo `composerTexts`.
+
+**Tabelas de rótulos lidas ao desenhar (C2g1):** o `RIGHTS`, os templates `HT` e o `LT_BADGE` têm `get`s que lêem o
+catálogo no acto; um valor calculado ao avaliar o módulo ficava na língua em que a página abriu. O que vai para o modelo
+(`agentSys`) e para o `harness.toml` não passa pelo catálogo. Passo `featureTexts`, `tests/i18n.features.test.ts`.
+
 Um rótulo que ainda aparece noutro código (o `boot.ts`, o `index.html`, outra feature) mantém o par no motor de
 tradução: o catálogo resolve a barra, o motor continua a servir o outro sítio. Por isso a métrica dos pares desce
 menos do que o número de chaves.
@@ -376,6 +446,13 @@ título mostrava os menus duas vezes.
   do documento. Quem o guarda para pintar mais tarde pergunta ao `tabHostLive(host, kind, id?)` (`app/tab-host.ts`), não
   ao `isConnected`: senão escreve por cima do ficheiro aberto entretanto (lição L28, `tests/tab-host.test.ts`).
 
+## As teclas no macOS (`app/keys.ts`, 2026-12-23)
+
+Os textos escrevem-se com «Ctrl+…», uma só vez. Num Mac, o motor de textos (`trNode`/`trAttrs`) passa-os por `keyLabels`: «Ctrl+Shift+P»
+aparece «⇧⌘P». Ficam com ⌃ as que o sistema guarda para si (⌘`, ⌘Tab, ⌘Espaço, ⇧⌘3 a 6) e o Ctrl+C e Ctrl+D do terminal.
+**GOTCHA:** com Option, o Mac entrega outro carácter (⌥⇧F chega como «Ï»): um atalho com Alt compara com `isLetter`, não com `e.key`; e um atalho
+novo aceita `metaKey` além de `ctrlKey`, senão a etiqueta mente.
+
 ## Os menus da app na barra de menus do macOS (2026-12-22)
 
 No macOS os menus vivem na barra do sistema. `features/native-menus.ts` traduz o MESMO `MENUS` que a barra da janela
@@ -405,3 +482,10 @@ só lá e só no macOS; a permissão é a `core:menu:default`, dentro do `core:d
   app real (2026-12-22): ⌘B alterna a barra lateral UMA vez (o item «Sidebar» tem ⌘B), ⌘⇧P abre a paleta, e o
   View → Command palette… da barra do macOS abre-a.
 - GOTCHA: o «Barra de menus» do «Customize Layout» não muda nada no macOS (a barra da janela já não está lá).
+
+## A linha do caminho (2026-12-22)
+
+Só um separador com caminho (ficheiro, diff) tem a linha do caminho e as acções do editor. Nos outros o `show` põe
+`no-crumbs` na `.mid`, o `--crumb-h` passa a 0 e o conteúdo começa por baixo do separador: «dxtutor › Settings» repetia o
+título. As três grelhas (a `.edit` e as do `layout/styles.css`) lêem o `--crumb-h`. A linha fica na grelha com altura 0,
+porque um `display:none` punha o conteúdo na faixa dela.

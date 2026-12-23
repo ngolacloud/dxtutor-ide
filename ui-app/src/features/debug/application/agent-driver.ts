@@ -4,9 +4,9 @@
    (`agentState`), ou com o motivo por que não a fez. Deps injectadas; sem DOM e sem window. */
 
 import { bpKey, bpLine, bpPath } from "../domain/breakpoints";
-import { testArgs, testPicks } from "../domain/console";
+import { testArgs, testErrors, testPicks } from "../domain/console";
 import { agentLabel, agentState, pickTarget, pickTestByName, type AgentRequest, type AgentState } from "../domain/agent";
-import { beginRun, followLine, launchedOf, plainValue, readValue, sameLaunch, settleRun, type AgentRuns } from "../domain/agent-runs";
+import { beginRun, followLine, launchedBy, launchedOf, plainValue, readValue, sameLaunch, settleRun, type AgentRuns } from "../domain/agent-runs";
 import { isPanicStop, panicText } from "../domain/exception";
 import { relOf, type Session } from "../domain/session";
 import type { BpMeta } from "../domain/dap";
@@ -30,9 +30,11 @@ export interface AgentDriverDeps {
   busy(): boolean;
   /** how the last program ended (`null`: it did not, or without a code) */
   exitCode(): number | null;
+  /** the resource anomalies measured in this session, in words */
+  anomalies?(): string[];
   wait(ms: number): Promise<void>;
   guarded(f: () => Promise<void>): Promise<void>;
-  launch(program: string, args: string[], cwd: string, panic: boolean): Promise<void>;
+  launch(program: string, args: string[], cwd: string, panic: boolean, test?: string): Promise<void>;
   frameVars(s: Session): Array<{ name: string; value: string; type?: string }>;
   /** an expression in the console, as the person types it there (with the answer): `value` or `error` */
   evaluate(expr: string): Promise<{ value: string } | { error: string }>;
@@ -47,12 +49,14 @@ export interface AgentDriverDeps {
 
 export interface AgentAnswer { state: AgentState; error?: string }
 
-export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Promise<AgentAnswer> } {
+export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Promise<AgentAnswer>; handOver(): Promise<boolean> } {
   const errOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
   /* L2: what the Co-Dev's runs proved, the session it launched, and the text of the lines it put breakpoints on */
   let runs: AgentRuns | null = null;
   let mine: string | null = null;
+  /* L3: the person's session they handed to the Co-Dev, and how to launch it again */
+  let handed: { id: string; how: { test?: string; target?: string } } | null = null;
   const own = new Map<string, string>();
 
   const textAt = (key: string): string => (d.workspace.content(bpPath(key)) ?? "").split("\n")[lineOf(key) - 1]?.trim() ?? "";
@@ -89,13 +93,30 @@ export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Pro
     if (s) { d.setSession({ ...s, agent: agentLabel(r) + again }); d.refresh(); }
   }
 
+  /** L3: the person hands over the session they have stopped: from here on it is the Co-Dev's first run of that
+   *  program, so after the fix it may launch it again (the person approves that launch). Their breakpoints stay theirs. */
+  async function handOver(): Promise<boolean> {
+    const s0 = d.session(), root = d.workspace.root();
+    if (!s0 || s0.status !== "stopped" || !root) return false;
+    if (s0.id !== mine) {
+      const what = launchedBy(s0, d.dbg.targets ? await d.dbg.targets(root).catch(() => []) : [], root);
+      if (d.session()?.id !== s0.id) return false; // it ended meanwhile
+      runs = what ? beginRun(null, what) : null;
+      mine = what ? s0.id : null;
+      handed = { id: s0.id, how: what?.test ? { test: what.test } : what?.target ? { target: what.target } : {} };
+    }
+    d.setSession({ ...d.session()!, agent: "investigate from here" });
+    d.refresh();
+    return true;
+  }
+
   const lineOf = (key: string): number => +bpLine(key);
   const keyOf = (file: string, line: number): string => bpKey(d.workspace.fsRoot() + file, line);
 
   /** Launches, inside `guarded`: from here on it is a run of the Co-Dev's. */
-  async function run(r: AgentRequest, program: string, args: string[], cwd: string): Promise<void> {
+  async function run(r: AgentRequest, program: string, args: string[], cwd: string, test?: string): Promise<void> {
     runs = beginRun(runs, launchedOf(r));
-    try { await d.launch(program, args, cwd, true); } finally { mine = d.session()?.id ?? null; }
+    try { await d.launch(program, args, cwd, true, test); } finally { mine = d.session()?.id ?? null; }
   }
 
   async function start(r: AgentRequest): Promise<{ error?: string; targets?: DebugTarget[]; moved?: string[]; lost?: string[] }> {
@@ -105,7 +126,7 @@ export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Pro
     if (s0 && !again) return { error: `a debugging session is open (${s0.program.split("/").pop()}, ${s0.status}): use it, or \`stop\` it first` };
     const root = d.workspace.root();
     if (!root) return { error: "no folder is open in the IDE" };
-    if (!(await d.dbg.available())) return { error: "no debugger is installed (lldb-dap or gdb): the Run and Debug pane says what to install" };
+    if (!(await d.dbg.available(root))) return { error: "no debugger is installed (lldb-dap or gdb; debugpy for Python, dlv for Go): the Run and Debug pane says what to install" };
     if (again) await d.stop();
     const followed = await followBreakpoints();
     d.goPane();
@@ -113,10 +134,13 @@ export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Pro
     await d.guarded(async () => {
       try {
         if (r.test) {
-          if (!d.dbg.testTargets) { error = "debugging a test needs lldb-dap"; return; }
-          const pick = pickTestByName(testPicks(await d.dbg.testTargets(root)), r.test);
-          if ("error" in pick) { error = pick.error; return; }
-          await run(r, pick.pick.binary.executable, testArgs(pick.pick.name), pick.pick.binary.cwd || root);
+          if (!d.dbg.testTargets) { error = "debugging a test needs a DAP debugger"; return; }
+          const bins = await d.dbg.testTargets(root), picks = testPicks(bins);
+          /* again: the same binary first — another crate may have a test with the same name */
+          const near = again ? pickTestByName(picks.filter((p) => p.binary.executable === s0.program), r.test) : null;
+          const pick = near && "pick" in near ? near : pickTestByName(picks, r.test);
+          if ("error" in pick) { error = [pick.error, ...testErrors(bins)].join("\n").slice(0, 2000); return; }
+          await run(r, pick.pick.binary.executable, testArgs(pick.pick), pick.pick.binary.cwd || root, pick.pick.name);
         } else {
           const ts = d.dbg.targets ? await d.dbg.targets(root) : [];
           const chosen = pickTarget(ts, r.target);
@@ -222,7 +246,7 @@ export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Pro
     });
     const ended = !s && (launched || (!!before && r.action !== "stop" && r.action !== "start"));
     /* L2: how this run ended, next to how the one before did */
-    const outcome = s?.panic ? `panic: ${panicText(s.panic)}` : ended ? (d.exitCode() != null ? `exit code ${d.exitCode()}` : "ended") : null;
+    const outcome = s?.panic ? `${s.panic.language ? "" : "panic: "}${panicText(s.panic)}` : ended ? (d.exitCode() != null ? `exit code ${d.exitCode()}` : "ended") : null;
     const mineNow = !!runs && (s ? s.id === mine : launched || (ended && before === mine));
     if (runs && mineNow && outcome) runs = settleRun(runs, outcome);
     const cycle: Partial<AgentState> = runs && mineNow && runs.n > 1 ? {
@@ -235,9 +259,12 @@ export function makeAgentDriver(d: AgentDriverDeps): { act(r: AgentRequest): Pro
       ended, ...(s?.panic ? { panic: panicText(s.panic) } : {}),
       ...(value != null ? { value } : {}), ...(targets ? { targets } : {}),
     }), ...cycle, ...(ended && d.exitCode() != null ? { exitCode: d.exitCode()! } : {}), ...(valueBefore != null ? { valueBefore } : {}),
-      ...(moved.length ? { moved } : {}), ...(lost.length ? { lost } : {}) };
+      ...(moved.length ? { moved } : {}), ...(lost.length ? { lost } : {}),
+      ...(r.action === "state" && s && handed?.id === s.id ? { handed: handed.how } : {}) };
+    const odd = d.session() || ended ? d.anomalies?.() ?? [] : [];
+    if (odd.length) state.anomalies = odd;
     return error ? { state, error } : { state };
   }
 
-  return { act };
+  return { act, handOver };
 }

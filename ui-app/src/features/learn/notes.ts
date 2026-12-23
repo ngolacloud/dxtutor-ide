@@ -48,12 +48,13 @@ export const LEARN_NOTES: FeatureNotes = {
       tips: [
         "Um framework ou ferramenta instala-se como uma linguagem: em «Course plugins», escreve o id (`django`) para o plugin oficial, ou `owner/repo` para outro.",
         "No primeiro passo, «About» mostra a documentação oficial e o que instalar para praticar.",
+        "A escolha fecha-se no botão do canto, com Esc ou com um clique fora da caixa; volta a abrir-se em «Choose what to learn».",
       ],
       limits: [
         "No browser não há cursos: os cartões ficam desactivados, «In the desktop app».",
         "Instalar precisa de rede (o GitHub); depois, o curso prepara-se uma vez (ver «Preparar um curso»).",
       ],
-      covers: ["lt-pick", "lt-onboard", "lt-install", "lt-get", "lt-remove"],
+      covers: ["lt-pick", "lt-onboard", "lt-install", "lt-get", "lt-remove", "learn:close"],
     },
     {
       title: "Passo de projecto: vários ficheiros",
@@ -243,6 +244,19 @@ export const LEARN_NOTES: FeatureNotes = {
       tips: [],
       limits: ["Só na app desktop: a avaliação corre no contentor do curso."],
       covers: ["lb-hint"],
+    },
+    {
+      title: "Perguntar ao Tutor",
+      where: ["Learning Track › qualquer passo › «Perguntar ao Tutor», no fundo do painel"],
+      what: "O Tutor dá-te uma pista ou uma pergunta sobre o passo aberto, a partir do que já escreveste. Responde o modelo que estiver em uso no Co-Dev, de qualquer fornecedor. Só explica: não escreve no teu editor, e os pontos do passo não mudam.",
+      howTo: ["Carrega em «Perguntar ao Tutor».", "Lê a resposta na conversa do Co-Dev; se quiseres saber mais, escreve a pergunta seguinte ali mesmo."],
+      flow: [
+        "Vão no pedido o enunciado do passo, o teu código (num projecto, os ficheiros do passo) e, se a última avaliação falhou, o que ela disse. A solução e os testes ocultos nunca vão: a página não os tem.",
+        "O pedido segue pelo `codevAsk` com a intenção `explain`, sem ferramentas; a pergunta e a resposta ficam na conversa.",
+      ],
+      tips: ["Depois de um «Submit» que não passou, pergunta logo: o Tutor lê o que falhou."],
+      limits: ["Precisa de um fornecedor com chave, ou do Ollama; se o modelo não responder, o cartão diz porquê.", "Um passo muito grande vai cortado (12 000 caracteres de código, 4000 da avaliação)."],
+      covers: ["learn:ask"],
     },
     {
       title: "Completar o exercício com o Co-Dev (sem pontos)",

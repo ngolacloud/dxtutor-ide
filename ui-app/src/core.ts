@@ -41,19 +41,15 @@ declare global {
     PANE: string;
     /* helpers cujo corpo ainda vive no monólito (fachada tipada) */
     svg: (name: string, cls?: string) => string;
-    show: (id: string) => void;
     toast: (m: string) => void;
-    writeFile: (p: string, content: string) => void;
     /* superfície que a feature `theme` ainda resolve via window (shim transitório) */
     save: () => void;
-    tabOf: (id: string | null) => { kind?: string } | null;
     /* feature `account`: mapa vivo de provedores + estado por provedor (dono = monólito) + delegação do pane */
     PROV: Record<string, Prov>;
     /* feature `search`: sistema de ficheiros virtual + ícone/refresh (dono = monólito),
        leaves migrados (resolvidos por nome livre: `onclick="replaceAll()"` e o comando
        Todo Tree em v6.ts chamam `doSearch`) + delegação do pane. */
     FS: Record<string, { content: string; orig: string | null }>;
-    refresh: (fromEd?: boolean, force?: boolean) => unknown;
     /* feature `debug`: os breakpoints (`BPS`, window-backed) e o pane (RP.debug →
        window.renderDebugPane). A sessão simulada (`DBG`) e os lançadores saíram (ADR-0006, R1c2). */
     /* feature `scm` (migrada de app.ts): Source Control + grafo/gitflow resumidos.
@@ -61,7 +57,6 @@ declare global {
        COMMIT_MSG) é window-backed (nomes livres do monólito aliasam estas props). */
     BRANCH: string;
     STAGED: Set<string>;
-    short: (p: string) => string;
     GIT: GitState;
     /* feature `diff`: corpo do renderer da tab `diff` (VIEW.diff → window.renderDiffView). */
     /* feature `changelog` (harvest da ui-next): vista «O que mudou e porquê» = timeline
@@ -226,7 +221,7 @@ export const hd = (t: string, acts?: string): string =>
 export const svg = (name: string, cls?: string): string => window.svg(name, cls);
 
 /** Renderiza o separador `id` no editor. */
-export const show = (id: string): void => window.show(id);
+export const show = (id: string): void => services.tabs!.show(id);
 
 /** Linha de log no canal Output (corpo em features/shell.ts; lido no acto pelo registo — U7p20). */
 export const log = (src: string, msg: string): void => services.shell!.log(src, msg);
@@ -280,7 +275,7 @@ export function dlg(o: DlgOptions): void {
 
 /** Escreve conteúdo no ficheiro virtual `p` e refresca a árvore. */
 export const writeFile = (p: string, content: string): void =>
-  window.writeFile(p, content);
+  services.workspace!.writeFile(p, content);
 
 /** Re-renderiza a vista `kind` se for a vista activa. */
 export const rerender = (kind: string): void => services.tabs!.rerender(kind);

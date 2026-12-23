@@ -85,7 +85,9 @@ facade_writes() {
 # U7p14 (2026-12-21): o editor e o prompt do terminal pelo registo, e cinco nomes sem leitor, saíram (120 → 109).
 # U7p20 (2026-12-22): o `log` do canal Output saiu (81 → 80) e o `features/shell.ts` deixou de publicar.
 # U7p16b (2026-12-22): o `commit`, o `checkout`, o `gfStart`, o `gfFinish`, o `stOf` e o `openGraph` do scm saíram (80 → 74).
-metric "globais publicadas no window (U3/U4/U7)" 74 0 \
+# U7p21 (2026-12-22): o `openTab`, o `openPath`, o `tabOf` e o `show` dos separadores saíram (74 → 70).
+# U7p22 (2026-12-22): o `writeFile`, o `refresh`, o `extOf` e o `short` do workspace saíram, e o `cur` que ele escrevia lê-se do store (70 → 65).
+metric "globais publicadas no window (U3/U4/U7)" 65 0 \
   "$(( $(window_assigns) + $(published_names) + $(surface_names) + $(facade_writes) ))"
 # só atributos de verdade (o valor abre com aspas, escapadas ou não): a prosa — p.ex. o achado da
 # revisão «<img src=x onerror=…>» — não conta (U5e)
@@ -95,7 +97,9 @@ metric "handlers inline on*=\"…\" (U5)" 0 0 \
 # uma classe (da feature, ou `u-*` do app/styles/util.css); um calculado põe-se no elemento (`el.style.x = …`, que o CSP
 # deixa). B6a (2026-12-21): o Studio de arquitectura (338 → 291). O pane e o grafo do scm à GitLens (2026-12-22): 291 → 281.
 # B6b (2026-12-22): o pane Testing e o separador «Tests» redesenhados, sem estilos no markup (281 → 261).
-metric "atributos style=\"…\" no markup (B6)" 261 0 \
+# 2026-12-22: a Team, o PairCode, o Studio e o changelog (261 → 199; 9 já tinham saído sem baixar o limite).
+# B6c (2026-12-22): o resto das vistas sem golden (199 → 124, e 123 com o Studio redesenhado); ficam as que têm golden, o depurador e o #toast.
+metric "atributos style=\"…\" no markup (B6)" 123 0 \
   "$({ grep -rhoE '[ `]style="' "$SRC" --include=*.ts; grep -oE ' style="' "$UI/index.html"; } | count)"
 # o CSP da app desktop sem 'unsafe-inline' no script-src (U5e): os handlers inline voltariam a ser precisos
 metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
@@ -108,8 +112,15 @@ metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
 # ADR-0011 C2c: os 50 das Definições, do Gestor de missões, dos modos e da entrada do Co-Dev passaram ao catálogo CODEV_SETTINGS_MESSAGES (631 → 581).
 # ADR-0011 C2d: os 40 rótulos da barra de menus passaram ao catálogo MENUS_MESSAGES; 11 pares saem do motor (581 → 570), os
 # outros 29 ficam porque o mesmo texto ainda aparece noutro código (o boot, o index.html, outras features).
-metric "pares de texto do motor de tradução (U6)" 570 0 \
-  "$(( $(grep -o '"\], \["' "$SRC/features/i18n.ts" | count) + 1 ))"
+# ADR-0011 C2e: a paleta e o arranque passaram ao catálogo LABELS_MESSAGES; 81 pares saem do motor (570 → 489), incluindo os
+# da barra de menus que só estes dois ficheiros ainda usavam.
+# ADR-0011 C2f: a medida só via os pares separados por «], [» na mesma linha; os 131 dos PAIRS.push (um por linha) não
+# contavam, por isso os 489 da C2e eram 620. O Co-Dev passou aos catálogos CODEV_COMPOSER_MESSAGES e CODEV_CHAT_VIEW_MESSAGES
+# e 86 pares saem do motor (620 → 534).
+# ADR-0011 C2g1: a equipa (com o router de modelos), o Learning Track e o guia do gitflow lêem os catálogos; 47 pares saem (534 → 487).
+# ADR-0011 C2g2: o «Co-Dev run», as barras dos blocos no editor, a Infra, a stack, o Studio e o Explorador; 25 pares saem (487 → 462).
+metric "pares de texto do motor de tradução (U6)" 462 0 \
+  "$(grep -oE '\["([^"\\]|\\.)*", ?"([^"\\]|\\.)*"\]' "$SRC/features/i18n.ts" | count)"
 metric "invoke cru inv(\"…\") fora de platform/ (U2)" 0 0 \
   "$(grep -rhoE '\binv\("' "$SRC" --include=*.ts --exclude-dir=platform | count)"
 

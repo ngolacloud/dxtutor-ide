@@ -10,6 +10,7 @@ import { detectLinks } from "../../panel/domain/links";
 import { filterKey, LEVELS, passes, type Level, type LogLine } from "../domain/log";
 import type { RunLogState } from "../application/run-log";
 import type { RunKey } from "./messages";
+import { applyDrawnStyles } from "../../../app/drawn-styles";
 
 export type RT = (k: RunKey, p?: Record<string, string | number>) => string;
 /** No máximo, as linhas no documento (as do registo são mais; o filtro escolhe de entre todas). */
@@ -39,7 +40,7 @@ export function linkify(text: string, t: RT): string {
 }
 
 export function lineHtml(l: LogLine, t: RT): string {
-  const svc = l.service ? `<span class="rl-svc notr" style="--h:${hueOf(l.service)}">${esc(l.service)}</span>` : "";
+  const svc = l.service ? `<span class="rl-svc notr" data-sty-h="${hueOf(l.service)}">${esc(l.service)}</span>` : "";
   return `<div class="rl-l lv-${l.level ?? "none"}${l.err ? " err" : ""}">${svc}<span class="rl-t notr">${linkify(l.text, t)}</span></div>`;
 }
 
@@ -60,7 +61,7 @@ export function levelsHtml(s: RunLogState, t: RT): string {
 export function servicesHtml(s: RunLogState): string {
   const f = s.filter.services;
   return s.buffer.services.map((x) =>
-    `<button class="rl-chip svc${f.includes(x) ? " on" : ""}" style="--h:${hueOf(x)}" data-action="runlog:service" data-on="${esc(x)}"><span class="notr">${esc(x)}</span></button>`).join("");
+    `<button class="rl-chip svc${f.includes(x) ? " on" : ""}" data-sty-h="${hueOf(x)}" data-action="runlog:service" data-on="${esc(x)}"><span class="notr">${esc(x)}</span></button>`).join("");
 }
 
 export function toolsHtml(s: RunLogState, t: RT): string {
@@ -77,7 +78,7 @@ export function mountRunLog(pc: HTMLElement, t: RT): { draw(s: RunLogState): voi
   const q = <T extends HTMLElement>(sel: string): T => pc.querySelector(sel) as T;
   const status = q("[data-rl-status]"), levels = q("[data-rl-levels]"), svcs = q("[data-rl-svcs]"), tools = q("[data-rl-tools]"), body = q("[data-rl-body]"), foot = q("[data-rl-foot]");
   let drawnRun = -1, drawnKey = "", lastSeq = 0, shown = 0;
-  const set = (el: HTMLElement, html: string): void => { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
+  const set = (el: HTMLElement, html: string): void => { if (el.dataset.html !== html) { el.innerHTML = html; applyDrawnStyles(el); el.dataset.html = html; } };
 
   return {
     draw(s) {
@@ -93,6 +94,7 @@ export function mountRunLog(pc: HTMLElement, t: RT): { draw(s: RunLogState): voi
         for (let i = lines.length - 1; i >= 0 && pick.length < MAX_DOM_LINES; i--) if (passes(lines[i], s.filter)) pick.push(lines[i]);
         pick.reverse();
         body.innerHTML = pick.map((l) => lineHtml(l, t)).join("");
+        applyDrawnStyles(body);
         shown = pick.length;
         drawnRun = s.run;
         drawnKey = key;
@@ -100,7 +102,10 @@ export function mountRunLog(pc: HTMLElement, t: RT): { draw(s: RunLogState): voi
         let html = "";
         for (let i = lines.length - 1; i >= 0 && lines[i].seq > lastSeq; i--) if (passes(lines[i], s.filter)) html = lineHtml(lines[i], t) + html;
         if (html) {
+          // só as linhas novas: as que já lá estão têm a sua cor
+          const before = body.lastElementChild;
           body.insertAdjacentHTML("beforeend", html);
+          for (let el = before ? before.nextElementSibling : body.firstElementChild; el; el = el.nextElementSibling) applyDrawnStyles(el);
           while (body.childElementCount > MAX_DOM_LINES) body.firstElementChild!.remove();
           shown = body.childElementCount;
         }

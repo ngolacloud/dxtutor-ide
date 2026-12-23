@@ -75,7 +75,7 @@
   /* boot.ts: cartão de boas-vindas (chat-tab) */
   .wlc{max-width:620px;margin:50px auto;padding:0 24px}
   .wlc-head{display:flex;align-items:center;gap:14px;margin-bottom:8px}
-  .wlc-logo{width:40px;height:40px;display:grid;place-items:center;background:var(--accent-grad);border-radius:var(--r-card);color:var(--fg-bright);box-shadow:var(--sh-acc)}
+  .wlc-logo{width:40px;height:40px;display:grid;place-items:center;background:var(--accent-grad);border-radius:var(--r-card);color:#fff;box-shadow:var(--sh-acc)}
   .wlc-title{font-size:26px;font-weight:300;letter-spacing:.4px}
   .wlc-title b{font-weight:600}
   .wlc-sub{color:var(--fg-dim);font-size:var(--fs-base);line-height:1.7;margin-bottom:26px}
@@ -84,7 +84,6 @@
   .wlc-btn .ic{color:var(--accent-hover)}
   .wlc-btn .t{display:block;color:var(--fg);font-size:var(--fs-base);font-weight:500}
   .wlc-btn .s{color:var(--fg-muted);font-size:var(--fs-md)}
-  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
   /* Co-Dev */
   .ag-name{white-space:nowrap}.ag-hd .ag-model{min-width:0;white-space:nowrap;overflow:hidden}#ag-model-l{overflow:hidden;text-overflow:ellipsis}
@@ -94,7 +93,7 @@
   .seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-card);padding:2px;gap:2px}
   .seg button{padding:4px 0;border-radius:var(--r-ctl);font-size:var(--fs-md);color:var(--fg-dim)}
   .seg button:hover{color:var(--fg)}
-  .seg button.on{background:var(--accent-grad);color:#fff;font-weight:600;box-shadow:var(--sh-acc)}
+  .seg button.on{background:var(--bg-sel);color:var(--fg-bright);font-weight:600}
   .mode-d{font-size:var(--fs-md);color:var(--fg-muted);margin-top:6px;line-height:1.45}
   .ag-msgs{user-select:text;gap:12px}
   .m.ai .bub{max-width:100%;width:100%}
@@ -223,13 +222,14 @@
   #pill-ctx.cc-ctx{display:inline-flex}
   #pill-ctx[hidden],.cc-atts[hidden],.cc-pop[hidden],.cc-q[hidden]{display:none}
   .cc-agn{display:none}
+  #cc-agents .cc-ico{width:15px;height:15px;color:var(--fg-dim)}#cc-agents .cc-dot:not(.live){display:none}
   /* painel estreito (doca de 380px): só ícones no modo e contagem nos agentes */
   .ag-compose{container-type:inline-size}
   @container (max-width:470px){
     .cc-bar{gap:2px;padding:6px 6px 7px}
     .cc-ib{width:28px;height:28px}
     .cc-chips .pill{max-width:80px;padding:4px 8px}
-    .cc-agl{display:none}.cc-agn{display:inline}
+    .cc-agl{display:none}.cc-agn{display:inline}.cc-agn:empty{display:none}
     .cc-chip{padding:0 9px}
     .cc-mode span{display:none}.cc-mode{padding:0 7px}
     .cc-model .cc-dim{display:none}

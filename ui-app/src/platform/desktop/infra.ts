@@ -5,6 +5,7 @@
    rtConnect/k8sConnect/dxDeploy/VIEW.observe reais são as portas `desktopPorts.stack` e
    `desktopPorts.infra` que os donos consultam (U4h4). */
 
+import { writeFile } from "../../features/workspace";
 import type { ExecResult } from "./context";
 import { setPanelTab, goPane } from "../../features/shell";
 import type { StackDesktop } from "../../features/stack";
@@ -14,6 +15,7 @@ import { RP } from "../../app/store/registry";
 import { devcontainerClient } from "../tauri/devcontainer";
 import { parseClusterState, deploymentsIn, ANN_VER, ANN_AT } from "../../features/infra/domain/environments";
 import { parseDockerStats, parseKubectlTop, type ObsText } from "../../features/infra/domain/observability";
+import { socketPath, socketQuestions } from "../../features/infra/domain/runtime-socket";
 import type { EnvState, ObsTarget } from "../../features/infra/domain/types";
 import type { DesktopContext } from "./context";
 import { translator } from "../../app/i18n";
@@ -99,10 +101,10 @@ async function drawContainers(): Promise<void> {
     sh(rtBin(), ["ps", "-a", "--format", "json"], { env: envFor(), timeout: 20000 }).catch((e): ExecResult => ({ code: -1, stdout: "", stderr: String(e) })),
     sh(rtBin(), ["images", "--format", "json"], { env: envFor(), timeout: 20000 }).catch((e): ExecResult => ({ code: -1, stdout: "", stderr: String(e) })),
   ]);
-  if (ps.code !== 0) { host.innerHTML = `<div class="sec-empty" style="color:var(--red)">${escH(String(ps.stderr || "o runtime não respondeu").trim().split("\n")[0])}</div>`; imgs.innerHTML = ""; return; }
+  if (ps.code !== 0) { host.innerHTML = `<div class="sec-empty u-red">${escH(String(ps.stderr || "o runtime não respondeu").trim().split("\n")[0])}</div>`; imgs.innerHTML = ""; return; }
   const rows = jsonRows<ContainerRow>(ps.stdout).map((c) => ({ name: Array.isArray(c.Names) ? c.Names[0] : String(c.Names || c.Name || c.ID || ""), image: String(c.Image || ""), state: String(c.State || "").toLowerCase(), status: String(c.Status || c.State || "") }));
   host.innerHTML = rows.length
-    ? rows.map(c => `<div class="row dk-row sub" title="${escH(c.image)}"><span class="ct-dot" style="background:${c.state === "running" ? "var(--green)" : "var(--fg-muted)"}"></span><span class="nm dk-fixed notr">${escH(c.name)}</span><span class="pth dk-path notr">${escH(c.image)} · ${escH(c.status)}</span></div>`).join("")
+    ? rows.map(c => `<div class="row dk-row sub" title="${escH(c.image)}"><span class="ct-dot ${c.state === "running" ? "u-bg-green" : "u-bg-muted"}"></span><span class="nm dk-fixed notr">${escH(c.name)}</span><span class="pth dk-path notr">${escH(c.image)} · ${escH(c.status)}</span></div>`).join("")
     : `<div class="sec-empty">${tdk("noContainers")}</div>`;
   const irows = im.code === 0 ? jsonRows<ImageRow>(im.stdout).map((x) => ({ name: x.Repository ? `${x.Repository}:${x.Tag}` : Array.isArray(x.Names) && x.Names[0] ? x.Names[0] : String(x.Id || x.ID || "").slice(0, 19), size: human(x.Size) })) : [];
   imgs.innerHTML = irows.length
@@ -147,9 +149,18 @@ const infraDesktop: InfraDesktop = {
 async rtConnect() {
   hydrateEnvs();
   if (ENVS.rtOn) { ENVS.rtOn = false; saveEnv(); setStackState(null); setDevc(null); drawStack(); say("container runtime disconnected"); infraDraw(); void drawContainers(); return; }
-  R.sock = await fsx.expandPath(ENVS.sock[ENVS.rt]);
-  const env = { DOCKER_HOST: "unix://" + R.sock, CONTAINER_HOST: "unix://" + R.sock };
-  const r = await sh(rtBin(), ["info", "--format", ENVS.rt === "podman" ? "{{.Version.Version}}" : "{{.ServerVersion}}"], { env, timeout: 15000 }).catch((e): ExecResult => ({ code: -1, stdout: "", stderr: String(e) }));
+  const rt = ENVS.rt, configured = ENVS.sock[rt];
+  const ask = (args: string[], env?: Record<string, string>) => sh(rtBin(), args, { env, timeout: 15000 }).catch((e): ExecResult => ({ code: -1, stdout: "", stderr: String(e) }));
+  const info = (sock: string) => ask(["info", "--format", rt === "podman" ? "{{.Version.Version}}" : "{{.ServerVersion}}"], { DOCKER_HOST: "unix://" + sock, CONTAINER_HOST: "unix://" + sock });
+  R.sock = await fsx.expandPath(configured);
+  let r = await info(R.sock);
+  /* o caminho por omissão não respondeu: o que a própria CLI usa (o Docker Desktop), que fica escrito no campo */
+  if (r.code !== 0) for (const q of socketQuestions(rt, configured)) {
+    const a = await ask(q), found = a.code === 0 ? socketPath(a.stdout) : null;
+    if (!found || found === R.sock) continue;
+    const again = await info(found);
+    if (again.code === 0) { r = again; R.sock = found; ENVS.sock[rt] = found; break; }
+  }
   if (r.code === 0) { ENVS.rtOn = true; saveEnv(); say(`${RTN[ENVS.rt]} ${r.stdout.trim()} connected at ${R.sock}`); toast(`${RTN[ENVS.rt]} ${r.stdout.trim()} connected`); }
   else { toast(`${RTN[ENVS.rt]} not reachable at ${R.sock}`); say(String(r.stderr || "").trim().split("\n")[0]); }
   infraDraw(); void drawContainers();

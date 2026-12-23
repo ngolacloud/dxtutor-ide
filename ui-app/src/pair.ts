@@ -11,6 +11,8 @@
    OPEN, cur, VIEW, MENUS, CMD, $, tabOf) e re-atribui as globais function-declaradas
    via binding do window (refresh, promptHTML, window.run, …). As
    declarações em `declare global` abaixo são esse contrato, tipado. */
+import { isLetter } from "./app/keys";
+import { refresh, writeFile } from "./features/workspace";
 import type { Invoker } from "./platform/tauri/core";
 import { pairClient } from "./platform/tauri/pair";
 import { shellClient } from "./platform/tauri/shell";
@@ -20,7 +22,7 @@ import { bus } from "./app/bus";
 import { registerActions } from "./app/actions";
 import { tabMarks } from "./app/tab-marks";
 import { editorStore } from "./app/store/editor";
-import { drawTabs, closeTab } from "./features/tabs";
+import { drawTabs, closeTab, openPath, openTab, show, tabOf } from "./features/tabs";
 import { scrollTerm, cwd, echo, newInput } from "./features/terminal";
 import { pairState } from "./app/pair-state";
 import { parsePeerMsg, type PeerMsg, type PeerMsgOf, type PeerView, type Role } from "./app/pair-protocol";
@@ -119,11 +121,7 @@ declare global {
   const MENUS: Menu[];
   const CMD: CmdEntry[];
   const $: (s: string) => HTMLElement | null;
-  const tabOf: (id: string | null) => Tab | undefined;
   // Helpers do monólito (app.ts) publicados no window, usados por nome livre pelas features-folha.
-  const short: (p: string) => string;
-  const extOf: (p: string) => string;
-  var openTab: (t: Partial<Tab> & { id: string }, act?: boolean) => void;
   var connected: () => string[];
   // `ask` (dono = features/codev.ts): porta de aprovação humana — lido por nome livre
   // pela feature `checkpoint` (gfAsk) e por v5.ts/board.ts. `v`/`pri` são polimórficos
@@ -147,11 +145,7 @@ declare global {
   const RP: Record<string, () => void>;
   var PANE: string;
   // Globais function-declaradas (vivem no window): re-atribuíveis a partir do módulo.
-  var refresh: (fromEd?: boolean, force?: boolean) => unknown;
   var promptHTML: () => string;
-  var show: (id: string | null) => void;
-  var openPath: (p: string, line?: number) => void;
-  var writeFile: (p: string, content: string) => void;
   var toast: (m: string) => void;
   var run: (raw?: string) => unknown;
   var PAIR: PairState;
@@ -829,6 +823,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 #pair-modal.on{display:grid}
 #pair-modal .pm{width:min(560px,92vw);background:var(--bg-elevated);border:1px solid var(--border);border-radius:12px;padding:18px 20px;box-shadow:var(--sh-pop);color:var(--fg)}
 #pair-modal h3{margin:0 0 4px;font-size:16px}#pair-modal .dim{color:var(--fg-muted);font-size:12px}
+#pair-modal .dim.pair-demo{margin:0 0 8px;color:#e0b64a}
 #pair-modal textarea,#pair-modal input{width:100%;box-sizing:border-box;background:var(--bg-input);color:inherit;border:1px solid var(--border);border-radius:8px;padding:8px;font:12px var(--font-mono)}
 #pair-modal textarea{height:74px;resize:none;word-break:break-all}
 #pair-modal .row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
@@ -840,8 +835,12 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 #pair-dock video{width:100%;height:100%;object-fit:cover;display:block}
 #pair-dock #pair-self{position:absolute;right:6px;bottom:6px;width:64px;height:48px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:#000;object-fit:cover}
 #pair-dock .vl{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.55);padding:2px 6px;border-radius:5px}
+#pair-dock #pair-remote-img{width:100%;height:100%;object-fit:cover;display:block}
+#pair-dock .vl.pair-relay{left:auto;right:88px;top:6px;bottom:auto}
+#pair-dock .pdot.pair-on{background:var(--green,#5cc9a7)}#pair-dock .pdot.pair-wait{background:#e0b64a}
 #pair-dock .nov{position:absolute;inset:0;display:grid;place-items:center;color:var(--fg-muted);text-align:center;padding:10px}
 #pair-dock .ctl{display:flex;gap:4px;padding:6px;flex-wrap:wrap}#pair-dock .ctl .mini{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pair-dock .ctl.pair-turn{padding-top:0}#pair-dock .ctl.pair-answer{padding:6px 0 0}
 #pair-dock .ask{padding:8px;background:var(--accent-soft);border-top:1px solid var(--border)}
 #pair-dock.min .vid,#pair-dock.min .ctl{display:none}
 .pair-badge{padding:1px 6px;border-radius:9px;font-size:10.5px;background:rgba(92,201,167,.18);color:var(--green)}
@@ -855,7 +854,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 #exp-sections .row.pair-private .nm{font-style:italic;color:var(--fg-muted)}#exp-sections .row.pair-private .nm::after{content:" · private";font-style:normal;font-size:10.5px;color:var(--fg-muted)}
 #st-pair{display:none}
 </style>`);
-document.body.insertAdjacentHTML("beforeend", `<div id="pair-modal" data-action="pair:close"><div class="pm" id="pair-pm"></div></div><div id="pair-dock" style="display:none"></div>`);
+document.body.insertAdjacentHTML("beforeend", `<div id="pair-modal" data-action="pair:close"><div class="pm" id="pair-pm"></div></div><div id="pair-dock"></div>`);
+$("#pair-dock")!.style.display = "none"; // só com um par ligado (drawDock)
 let tab: "start" | "join" = "start";
 function openPanel(t?: "start" | "join"): void {
   if (t) tab = t;
@@ -867,7 +867,7 @@ function drawPanel(): void {
   drawPanel0();
   if (SIM) {
     const el = $("#pair-pm");
-    if (el) el.insertAdjacentHTML("afterbegin", '<div class="dim" style="margin:0 0 8px;color:#e0b64a">Browser demo — the other developer is simulated. The desktop app connects for real.</div>');
+    if (el) el.insertAdjacentHTML("afterbegin", '<div class="dim pair-demo">Browser demo — the other developer is simulated. The desktop app connects for real.</div>');
   }
 }
 function drawPanel0(): void {
@@ -876,12 +876,12 @@ function drawPanel0(): void {
   if (P.role === "host") {
     el.innerHTML = `<h3>PairCode — you are hosting</h3><div class="dim">Send this token to the other developer. It works once per session and holds the key that encrypts everything you share.</div>
     <div class="row"><textarea id="pair-tok" readonly>${escH(P.token || "")}</textarea></div>
-    <div class="row"><button class="mini pri" data-action="pair:copy">Copy token</button><span class="dim">${live() ? `<b>${escH(P.peerName)}</b> is connected` : "waiting for your pair to join…"}</span><span style="flex:1"></span><button class="mini" data-action="pair:end">End session</button></div>
-    <div class="dim" style="margin-top:10px">Both machines must reach each other: same network, or a VPN such as Tailscale/WireGuard. Across the internet without a VPN, forward TCP port ${escH((P.token && decodeTok(P.token).port) || 47821)} on the host's router and the guest uses "via".</div>`;
+    <div class="row"><button class="mini pri" data-action="pair:copy">Copy token</button><span class="dim">${live() ? `<b>${escH(P.peerName)}</b> is connected` : "waiting for your pair to join…"}</span><span class="u-grow"></span><button class="mini" data-action="pair:end">End session</button></div>
+    <div class="dim u-mt10">Both machines must reach each other: same network, or a VPN such as Tailscale/WireGuard. Across the internet without a VPN, forward TCP port ${escH((P.token && decodeTok(P.token).port) || 47821)} on the host's router and the guest uses "via".</div>`;
     return;
   }
   if (P.role === "guest") {
-    el.innerHTML = `<h3>PairCode — ${live() ? "connected to " + escH(P.peerName) : "joining…"}</h3><div class="dim">You see ${escH(P.peerName || "the host")}'s workspace. ${amDriver() ? "You are driving." : "You are navigating — request control to type."}</div><div class="row"><span style="flex:1"></span><button class="mini" data-action="pair:end">Leave session</button></div>`;
+    el.innerHTML = `<h3>PairCode — ${live() ? "connected to " + escH(P.peerName) : "joining…"}</h3><div class="dim">You see ${escH(P.peerName || "the host")}'s workspace. ${amDriver() ? "You are driving." : "You are navigating — request control to type."}</div><div class="row"><span class="u-grow"></span><button class="mini" data-action="pair:end">Leave session</button></div>`;
     return;
   }
   el.innerHTML = `<h3>PairCode</h3><div class="dim">Pair programming: one drives, the other navigates. The guest sees the host's project live, both see and hear each other, and control changes hands on request.</div>
@@ -903,13 +903,14 @@ function drawDock(): void {
     peerCam = (!P.peerAv || P.peerAv.cam) && (!relay || !!P.frames);
   const st = relay ? "relayed" : P.rtc ? P.rtc.connectionState : "";
   const keepSelf = $("#pair-self") as HTMLVideoElement | null, keepRemote = $("#pair-remote") as HTMLVideoElement | null;
-  d.innerHTML = `<div class="ph" id="pair-drag"><span class="pdot" style="background:${remoteOn ? "var(--green,#5cc9a7)" : "#e0b64a"}"></span><b>${escH(P.peerName || "pair")}</b><span class="pair-badge ${amDriver() ? "" : "nav"}">${amDriver() ? "driving" : "navigating"}</span><button class="mini" title="Minimise" data-action="pair:min">${P.min ? "▢" : "–"}</button></div>
-   <div class="vid">${relay ? `<img id="pair-remote-img" style="width:100%;height:100%;object-fit:cover;display:block" ${P.lastFrameData ? `src="${P.lastFrameData}"` : ""}>` : '<video id="pair-remote" autoplay playsinline></video>'}${!remoteOn || !peerCam ? `<div class="nov">${!remoteOn ? "connecting call… " + escH(st) : P.peerAv && !P.peerAv.cam ? escH(P.peerName) + " turned the camera off" : "no video from " + escH(P.peerName) + (relay ? " (audio only)" : "")}</div>` : ""}${relay ? '<span class="vl" style="left:auto;right:88px;top:6px;bottom:auto" title="No WebRTC on one side: video and audio go through the encrypted PairCode channel">relay</span>' : ""}
-   <video id="pair-self" autoplay playsinline muted ${P.local && P.cam ? "" : 'style="display:none"'}></video><span class="vl">${escH(P.peerName)}${P.peerAv && !P.peerAv.mic ? " 🔇" : ""}</span></div>
+  d.innerHTML = `<div class="ph" id="pair-drag"><span class="pdot ${remoteOn ? "pair-on" : "pair-wait"}"></span><b>${escH(P.peerName || "pair")}</b><span class="pair-badge ${amDriver() ? "" : "nav"}">${amDriver() ? "driving" : "navigating"}</span><button class="mini" title="Minimise" data-action="pair:min">${P.min ? "▢" : "–"}</button></div>
+   <div class="vid">${relay ? `<img id="pair-remote-img" ${P.lastFrameData ? `src="${P.lastFrameData}"` : ""}>` : '<video id="pair-remote" autoplay playsinline></video>'}${!remoteOn || !peerCam ? `<div class="nov">${!remoteOn ? "connecting call… " + escH(st) : P.peerAv && !P.peerAv.cam ? escH(P.peerName) + " turned the camera off" : "no video from " + escH(P.peerName) + (relay ? " (audio only)" : "")}</div>` : ""}${relay ? '<span class="vl pair-relay" title="No WebRTC on one side: video and audio go through the encrypted PairCode channel">relay</span>' : ""}
+   <video id="pair-self" autoplay playsinline muted></video><span class="vl">${escH(P.peerName)}${P.peerAv && !P.peerAv.mic ? " 🔇" : ""}</span></div>
    <div class="ctl"><button class="mini" title="${P.mic ? "Mute" : "Unmute"}" data-action="pair:mic" ${P.local ? "" : "disabled"}>${P.mic ? "🎙" : "🔇"}</button><button class="mini" title="${P.cam ? "Turn camera off" : "Turn camera on"}" data-action="pair:cam" ${P.local && P.local.getVideoTracks().length ? "" : "disabled"}>${P.cam ? "📷" : "🚫"}</button>
    <button class="mini" title="Follow the driver's file and cursor" data-action="pair:follow">${P.follow ? "◉ Follow" : "○ Follow"}</button><button class="mini" data-action="pair:end">${P.role === "host" ? "End" : "Leave"}</button></div>
-   <div class="ctl" style="padding-top:0">${amDriver() ? `<button class="mini pri" data-action="pair:give">Give control to ${escH(P.peerName)}</button>` : `<button class="mini pri" data-action="pair:request" ${P.pendingReq ? "disabled" : ""}>${P.pendingReq ? "Waiting for an answer…" : "Request control"}</button>`}${P.role === "host" && !amDriver() ? `<button class="mini" data-action="pair:take">Take back</button>` : ""}</div>
-   ${P.ask ? `<div class="ask"><b>${escH(P.peerName)}</b> asks for control of mouse and keyboard.<div class="ctl" style="padding:6px 0 0"><button class="mini pri" data-action="pair:answer" data-on="1">Give control</button><button class="mini" data-action="pair:answer" data-on="0">Not now</button></div></div>` : ""}`;
+   <div class="ctl pair-turn">${amDriver() ? `<button class="mini pri" data-action="pair:give">Give control to ${escH(P.peerName)}</button>` : `<button class="mini pri" data-action="pair:request" ${P.pendingReq ? "disabled" : ""}>${P.pendingReq ? "Waiting for an answer…" : "Request control"}</button>`}${P.role === "host" && !amDriver() ? `<button class="mini" data-action="pair:take">Take back</button>` : ""}</div>
+   ${P.ask ? `<div class="ask"><b>${escH(P.peerName)}</b> asks for control of mouse and keyboard.<div class="ctl pair-answer"><button class="mini pri" data-action="pair:answer" data-on="1">Give control</button><button class="mini" data-action="pair:answer" data-on="0">Not now</button></div></div>` : ""}`;
+  $("#pair-self")!.style.display = P.local && P.cam ? "" : "none";
   /* keep the live video elements so the picture does not flash on every redraw */
   if (keepSelf && keepSelf.srcObject) {
     $("#pair-self")!.replaceWith(keepSelf);
@@ -1031,7 +1032,7 @@ CMD.unshift(
   ["PairCode: End session", "", () => end()],
 );
 document.addEventListener("keydown", e => {
-  if (e.ctrlKey && e.altKey && (e.key === "p" || e.key === "P")) { e.preventDefault(); openPanel(); }
+  if ((e.ctrlKey || e.metaKey) && e.altKey && isLetter(e, "p")) { e.preventDefault(); openPanel(); }
 }, true);
 drawStatus();
 

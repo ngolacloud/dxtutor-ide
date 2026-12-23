@@ -4,6 +4,12 @@ import type { Messages } from "../../../app/i18n";
 
 export const INFRA_MESSAGES = {
   en: {
+    containerRuntime: "Container runtime",
+    connectSocket: "Connect socket",
+    disconnect: "Disconnect",
+    connectCluster: "Connect cluster",
+    contextWord: "Context",
+    noManifests: "No manifests yet — the platform issue from the Studio creates them.",
     deployToKubernetes: "Deploy to Kubernetes",
     detach: "Detach",
     attachThisProjectTo: "Attach this project to a container built from its own context: languages, ports, the runtime socket and your kubeconfig.",
@@ -19,6 +25,12 @@ export const INFRA_MESSAGES = {
     clear: "Clear",
   },
   ptAO: {
+    containerRuntime: "Runtime de contentores",
+    connectSocket: "Ligar socket",
+    disconnect: "Desligar",
+    connectCluster: "Ligar cluster",
+    contextWord: "Contexto",
+    noManifests: "Ainda sem manifestos — a issue de plataforma do Studio cria-os.",
     deployToKubernetes: "Deploy em Kubernetes",
     detach: "Desanexar",
     attachThisProjectTo: "Liga este projecto a um contentor construído a partir do seu próprio contexto: linguagens, portas, o socket do runtime e o teu kubeconfig.",

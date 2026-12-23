@@ -21,18 +21,18 @@
 import { esc } from "../core";
 import { hlLine } from "./syntax";
 import { VIEW } from "../app/store/registry";
-import { registerActions, callGlobal } from "../app/actions";
+import { registerActions } from "../app/actions";
 import { diffLines, diffStat } from "./diff/domain/diff";
 import { services } from "../app/services";
 
 /* ───── matemática do diff: dona é domain/diff.ts (pura, testada); aqui só se consome ───── */
 
 /* ───── corpo do renderer da tab `diff` (era VIEW.diff no monólito) ───── */
-function renderDiffView(tab: unknown, host: HTMLElement){const t=tab as { fixed?: boolean; a?: string; b?: string; path: string; label?: string };const a=t.fixed?t.a:(FS[t.path]?FS[t.path].orig:''),b=t.fixed?t.b:(FS[t.path]?FS[t.path].content:''),d=diffLines(a,b),ext=extOf(t.path),s=diffStat(a,b);
-  host.innerHTML=`<div class="diff" data-dc-path="${esc(t.path)}" data-dc-src="${esc(t.label||'HEAD ↔ área de trabalho')}"><div class="diff-h"><b style="color:var(--fg)">${esc(short(t.path))}</b><span class="tag">${esc(t.label||'HEAD ↔ área de trabalho')}</span><span style="color:var(--green)">+${s.add}</span><span style="color:var(--red)">−${s.del}</span><button class="mini" data-action="diff:open" data-on="${esc(t.path)}">Abrir ficheiro</button></div>${d.length?d.map(x=>`<div class="dl ${x[0]==='+'?'add':x[0]==='-'?'del':''}" data-dc="${x[0]==='+'?'add':x[0]==='-'?'del':'ctx'}|${x[2]}|${x[3]}"><span class="n">${x[2]}</span><span class="n">${x[3]}</span><span class="s">${x[0]}</span><span class="dc-code">${hlLine(x[1] as string,ext)||' '}</span></div>`).join(''):'<div class="sec-empty">Sem diferenças.</div>'}</div>`;}
+function renderDiffView(tab: unknown, host: HTMLElement){const t=tab as { fixed?: boolean; a?: string; b?: string; path: string; label?: string };const a=t.fixed?t.a:(FS[t.path]?FS[t.path].orig:''),b=t.fixed?t.b:(FS[t.path]?FS[t.path].content:''),d=diffLines(a,b),ext=services.workspace!.extOf(t.path),s=diffStat(a,b);
+  host.innerHTML=`<div class="diff" data-dc-path="${esc(t.path)}" data-dc-src="${esc(t.label||'HEAD ↔ área de trabalho')}"><div class="diff-h"><b class="u-fg">${esc(services.workspace!.short(t.path))}</b><span class="tag">${esc(t.label||'HEAD ↔ área de trabalho')}</span><span class="u-green">+${s.add}</span><span class="u-red">−${s.del}</span><button class="mini" data-action="diff:open" data-on="${esc(t.path)}">Abrir ficheiro</button></div>${d.length?d.map(x=>`<div class="dl ${x[0]==='+'?'add':x[0]==='-'?'del':''}" data-dc="${x[0]==='+'?'add':x[0]==='-'?'del':'ctx'}|${x[2]}|${x[3]}"><span class="n">${x[2]}</span><span class="n">${x[3]}</span><span class="s">${x[0]}</span><span class="dc-code">${hlLine(x[1] as string,ext)||' '}</span></div>`).join(''):'<div class="sec-empty">Sem diferenças.</div>'}</div>`;}
 
 /* ───── lançador de tab diff ───── */
-export function openDiff(p: string, a?: string, b?: string, label?: string){const fixed=a!==undefined;openTab({id:(fixed?'prop:':'diff:')+p,title:p.split('/').pop()+(fixed?' (proposta)':' (diff)'),kind:'diff',path:p,fixed,a,b,label});}
+export function openDiff(p: string, a?: string, b?: string, label?: string){const fixed=a!==undefined;services.tabs!.openTab({id:(fixed?'prop:':'diff:')+p,title:p.split('/').pop()+(fixed?' (proposta)':' (diff)'),kind:'diff',path:p,fixed,a,b,label});}
 
 /* ── publicação no window: nomes que o resíduo (app.ts terminal/v5.ts/codev.ts) e
    os onclick inline resolvem como globais. VIEW.diff (app.ts) delega em
@@ -43,4 +43,4 @@ services.diff = { openDiff };
 VIEW.diff = renderDiffView;
 
 /* acções do pane (ADR-0004, U5b): eram `onclick="…"` inline, que resolviam os nomes no window ao clicar; as acções chamam o mesmo, no acto. */
-registerActions({ "diff:open": { click: (c) => void callGlobal("openPath", c.on) } });
+registerActions({ "diff:open": { click: (c) => void services.tabs!.openPath(c.on) } });

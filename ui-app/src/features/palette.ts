@@ -13,11 +13,18 @@
    openPath, closeMenus — globais dinâmicos do monólito, resolvidos por window em runtime
    (declarados no contrato ambiente de pair.ts; ficheiro já tipado, sem supressão de tipos). */
 import { $, esc } from "../core";
-import { translator } from "../app/i18n";
+import { currentLocale, translator } from "../app/i18n";
 import { PALETTE_MESSAGES } from "./palette.messages";
 import { services } from "../app/services";
+import { LS } from "../app/store";
+import { trText } from "./i18n";
+import { arrangeCommands, labelPairs, PALETTE_LIST_MESSAGES, paletteCommands, pushRecent, type PaletteCmd } from "./palette.commands";
+import { LABELS_MESSAGES } from "../app/labels-messages";
+import { COMMANDS_MESSAGES } from "../app/commands-messages";
+/* os comandos cujo rótulo vem de um catálogo: a paleta lê-os e procura-os nas duas línguas */
+const PAIRS=labelPairs(LABELS_MESSAGES,COMMANDS_MESSAGES);
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
-const txt = translator(PALETTE_MESSAGES);
+const txt = translator(PALETTE_MESSAGES), tl = translator(PALETTE_LIST_MESSAGES);
 
 /* ───── estado (window-backed; o resíduo boot/keydown de app.ts lê por window.*) ───── */
 /* o estado da paleta, com dono aqui (ADR-0004, U7o — era PAL/PIDX/PAL_TEXT): a configuração aberta, o item
@@ -29,7 +36,7 @@ export let PITEMS: PalItem[] = [];
 let PAL_TEXT: (q: string) => void = () => {};
 
 /** Uma linha da paleta: o rótulo, a descrição, a tecla, o ícone, o texto onde também se procura e o que faz. */
-export interface PalItem { l: string; d?: string; k?: string; ic?: string; match?: string; run: () => void }
+export interface PalItem { l: string; d?: string; k?: string; ic?: string; match?: string; group?: string; sec?: string; run: () => void }
 export interface PalCfg { ph?: string; verb?: string; items?: PalItem[]; text?: (q: string) => void }
 export function palette(pre: string, cfg?: PalCfg){services.menus!.closeMenus();PAL=cfg||null;const inp=$('#pal-in') as HTMLInputElement|null;$('#pal')!.classList.add('show');if(inp){inp.value=pre||'';inp.placeholder=cfg?(cfg.ph||''):'Nome do ficheiro  ·  > comandos  ·  : linha';}palState.idx=0;palDraw();setTimeout(()=>inp&&inp.focus(),0);}
 export function closePal(){$('#pal')!.classList.remove('show');PAL=null;}
@@ -37,14 +44,19 @@ export function closePal(){$('#pal')!.classList.remove('show');PAL=null;}
    subsequência de letras num texto comprido apanharia quase tudo */
 function words(q: string,s: string){const h=s.toLowerCase();const t=q.toLowerCase().split(/\s+/).filter(Boolean);return t.length>0&&t.every(w=>h.includes(w));}
 function fuzzy(q: string,s: string){q=q.toLowerCase();s=s.toLowerCase();let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return true;}return!q.length;}
+/** Os comandos para a paleta (`palette.commands.ts`); correr um põe-no no topo da próxima vez. */
+function commandItems(q: string): PalItem[]{
+  const en=currentLocale()==='en',used=LS.get<string[]>('cmdRecent',[]),{recent,rest}=arrangeCommands(q,paletteCommands(CMD,en,s=>trText(s,en),PAIRS),used);
+  const item=(c: PaletteCmd,i: number,sec: string): PalItem=>({l:c.title,group:c.group,k:c.key,...(i===0&&recent.length?{sec}:{}),run:()=>{LS.set('cmdRecent',pushRecent(LS.get<string[]>('cmdRecent',[]),c.source));c.run();}});
+  return [...recent.map((c,i)=>item(c,i,tl('recent'))),...rest.map((c,i)=>item(c,i,tl('all')))];}
 export function palDraw(){const q=($('#pal-in') as HTMLInputElement|null)?.value||'';
   if(PAL){PITEMS=PAL.items?PAL.items.filter(i=>fuzzy(q,i.l)||(!!i.match&&words(q,i.match))):[{l:`${PAL.verb||'Confirmar'}: ${q||'…'}`,run:()=>PAL_TEXT(q)}];}
-  else if(q.startsWith('>')){const f=q.slice(1).trim();PITEMS=CMD.filter(c=>fuzzy(f,c[0])).map(c=>({l:c[0],k:c[1],run:c[2]}));}
+  else if(q.startsWith('>')){const f=q.slice(1).trim();PITEMS=commandItems(f);}
   else if(q.startsWith(':')){const n=parseInt(q.slice(1))||1;PITEMS=[{l:'Ir para a linha '+n,run:()=>services.editor!.gotoLine(n)}];}
-  else PITEMS=Object.keys(FS).filter(p=>fuzzy(q,short(p))).sort((a,b)=>(a.split('/').pop()||'').localeCompare(b.split('/').pop()||'')).map(p=>({l:p.split('/').pop()!,d:short(p),ic:services.explorer!.fIcon(p),run:()=>openPath(p)}));
+  else PITEMS=Object.keys(FS).filter(p=>fuzzy(q,services.workspace!.short(p))).sort((a,b)=>(a.split('/').pop()||'').localeCompare(b.split('/').pop()||'')).map(p=>({l:p.split('/').pop()!,d:services.workspace!.short(p),ic:services.explorer!.fIcon(p),run:()=>services.tabs!.openPath(p)}));
   palState.idx=Math.min(palState.idx,Math.max(0,PITEMS.length-1));
-  $('#pal-list')!.innerHTML=PITEMS.length?PITEMS.map((it,i)=>`<div class="pi${i===palState.idx?' on':''}" data-i="${i}">${it.ic||''}<span>${esc(it.l)}</span>${it.d?`<span class="d">${esc(it.d)}</span>`:''}${it.k?`<span class="key">${it.k}</span>`:''}</div>`).join(''):`<div class="pal-empty">${txt("noResults")}</div>`;
-  const on=$('#pal-list .on');if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest'});}
+  $('#pal-list')!.innerHTML=PITEMS.length?PITEMS.map((it,i)=>`${it.sec?`<div class="pal-sec">${esc(it.sec)}</div>`:''}<div class="pi${i===palState.idx?' on':''}" data-i="${i}">${it.ic||''}<span>${it.group?`<i>${esc(it.group)}: </i>`:''}${esc(it.l)}</span>${it.d?`<span class="d">${esc(it.d)}</span>`:''}${it.k?`<span class="key">${it.k}</span>`:''}</div>`).join(''):`<div class="pal-empty">${txt("noResults")}</div>`;
+  const on=$('#pal-list .on');const to=palState.idx===0?$('#pal-list')!.firstElementChild:on;if(on&&to&&typeof to.scrollIntoView==='function')to.scrollIntoView({block:'nearest'});}
 export function palRun(i: number){const it=PITEMS[i];if(!it)return;if(PAL&&PAL.text)PAL_TEXT=PAL.text;closePal();it.run();}
 
 /* ── quem abre a paleta ── (U7p19: já não se publica no window)

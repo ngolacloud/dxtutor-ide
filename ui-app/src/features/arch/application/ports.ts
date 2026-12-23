@@ -72,8 +72,8 @@ export interface DesignStore {
 export interface Workspace {
   /** A pasta aberta, ou `null` sem pasta. */
   root(): string | null;
-  confirm(message: string): boolean;
-  prompt(message: string, initial: string): string | null;
+  confirm(message: string): Promise<boolean>;
+  prompt(message: string, initial: string): Promise<string | null>;
 }
 
 /** Quem desenha. `all` = tudo; `canvas` = só o SVG; `drag` = só o SVG, a meio de um arrasto

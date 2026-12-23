@@ -9,6 +9,8 @@
    corre o arranque. Avalia depois do startup (a app já arrancou) e antes do pair.ts. */
 
 export {};
+import { services } from "./app/services";
+import { show, tabOf } from "./features/tabs";
 import "./platform/desktop/types";
 import { createDesktopContext } from "./platform/desktop/context";
 import { installTerminal } from "./platform/desktop/terminal";
@@ -63,6 +65,8 @@ void (async () => {
     LS.set("dx-last-folder", "");
     document.dispatchEvent(new CustomEvent("dx:reopen-failed", { detail: R.reopenFailed }));
   }
+  /* o Explorer desenhou-se antes de haver desktop: sem pasta, volta a desenhar-se para ter o «Open Folder…» */
+  if (!R.root) services.explorer?.buildExplorer();
   try { if (tabOf("welcome") && cur === "welcome") show("welcome"); } catch { /* sem tab welcome */ }
   /* P2: o auto-teste (85 KB) só se carrega quando é pedido (DXTUTOR_SELFTEST): um chunk à parte, fora do arranque */
   if (R.info.selftest && !R.info.pairtest) void import("./platform/desktop/selftest").then(m => m.selftest(ctx));

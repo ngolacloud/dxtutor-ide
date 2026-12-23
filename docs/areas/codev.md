@@ -13,6 +13,15 @@ sessão nova leva), `turn_end` (o fim do turno e o diff), `turn_report` (o relat
 `session_setup` (onde a sessão trabalha e o prompt). O `start`, o `send` e o que só eles usam ficam no pai. Uma
 mudança vai para o módulo do dono; os testes continuam `cargo test -p dxtutor-ide --lib codev_agent`.
 
+### As menções «@» do compositor (ADR-0018 G1)
+
+`@` no início ou depois de um espaço abre o menu (`open: "at"` no `ui/composer.ts`; o foco fica na caixa). Um tipo novo de
+menção entra no `MENTION_KINDS` do `domain/mentions.ts`, numa lista do `application/mentions.ts` e numa fonte da porta
+`MentionSources` (`infrastructure/mention-sources.ts`, sem `window`). O conteúdo lê-se só na escolha, passa SEMPRE pelo
+`mentionText` (corta aos 40 KB e não deixa fechar o `<contexto>`: um commit ou um terminal é texto de outros) e vai como
+anexo `snippet`. Os testes conhecidos vêm do `services.tests.known` e os terminais do `services.panel.terminals`. Testes:
+`tests/codev.mentions.test.ts`, `tests/codev.composer.test.ts`, passo `codevMentions` do auto-teste.
+
 ### O código só muda pelo editor (E1, conjunto 19, `docs/v2/RF-CODEV-STREAM.md` §10a)
 
 Regra do dono (2026-12-04): o Dev acompanha no editor o que o agente escreve, e nunca um ficheiro inteiro para
@@ -192,6 +201,8 @@ campo `path`: o `permissions::decide` trata um `path` como uma edição.
   corrida anterior provou volta ao lado do novo (`debug/domain/agent-runs.ts`; o texto é o `describe_cycle`), e os
   breakpoints dele seguem a linha. Os passos do turno entram no painel do diff (`codev/domain/debug-steps.ts`), que lê
   as linhas do `live_debug_tool::describe` («= », «Panic: », «The run before …»): mudar uma muda-se nos dois.
+- **Python e Go (L5):** as mesmas acções; os testes pelo nome (`test_x`, `TestX`, ou `pacote::TestX` se houver dois). A descrição
+  da ferramenta e a skill `/debug` dizem como se escrevem as expressões em cada uma. O detalhe está no `debug.md`.
 - Testes: `cargo test -p dxtutor-ide --lib live_debug_tool the_debugger_enters`, `cargo test -p tutor-agent --lib
   the_debugger_start`, `tests/debug.agent.test.ts`, os passos `codevDebugger` e `codevDebugCycle` do auto-teste
   (`--only ui,debug,debugR23,codevDebugger`: os três precisam do workspace que o `debug` cria).
@@ -224,7 +235,7 @@ No fim de um turno que mudou ficheiros (não parado: esse é o `stop_review`), o
 depois da validação do Auto) compara o checkpoint do turno com a árvore de trabalho escrita AGORA como objecto git
 (`write-tree` com um índice temporário: o índice e os ramos do humano não mudam) e emite `AgentEvent::TurnDiff
 {checkpoint, tree, files: [{path, status A|M|D, added, removed (null = binário)}], more}` (no máximo 300 ficheiros). O
-cartão diz «N ficheiros alterados +A −R · Ver diferenças»; o painel `#td-side` vive na `.ebody` à direita do editor
+cartão diz, no fim (depois das ferramentas), «N ficheiros alterados +A −R · Ver diferenças»; o painel `#td-side` vive na `.ebody` à direita do editor
 (classe `.td-split`, var `--td-w`, arrastável; como o `#cr-side` do Code review, por cima dele) e pede cada ficheiro a
 `codev_agent_turn_file(session, checkpoint, tree, path)` → `FileDiff {patch, before, after, binary, truncated}` (512 KB
 por lado; o `tree` tem de ser um id de árvore, o caminho relativo e sem `..`). O diff é o DESSE turno mesmo depois de

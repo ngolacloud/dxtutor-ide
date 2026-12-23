@@ -3,6 +3,7 @@
    alvo ou que teste o pedido nomeia, a linha que o pane mostra («Co-Dev: step over») e o estado da sessão que volta ao
    Rust (caminhos relativos à pasta, sem o DOM). PURO: sem DOM, sem window, sem Tauri. */
 
+import { endsIn } from "./agent-runs";
 import type { TestPick } from "./console";
 import type { Frame, Session } from "./session";
 
@@ -39,6 +40,8 @@ export interface AgentState {
   /** L2: what the same expression gave in the run before, in the same function */
   valueBefore?: string;
   panic?: string;
+  /** o que o programa gastou fora do normal nesta sessão (domain/usage.ts), uma frase por anomalia */
+  anomalies?: string[];
   exitCode?: number;
   /** L2: which run of the same program this is (from the 2nd), and how the one before ended */
   run?: number;
@@ -48,6 +51,8 @@ export interface AgentState {
   recheck?: Array<{ func: string; expression: string; value: string }>;
   moved?: string[];
   lost?: string[];
+  /** L3: the person launched this session and handed it over: how to launch it again (neither: it cannot be) */
+  handed?: { test?: string; target?: string };
   breakpoints?: string[];
   targets?: Array<{ id: string; label: string }>;
   output?: string;
@@ -56,12 +61,14 @@ export interface AgentState {
 /** O teste que o nome diz: o nome inteiro, ou o único que acaba em `::<nome>` (como o `dapprobe::pick_test`). */
 export function pickTestByName(picks: TestPick[], name: string): { pick: TestPick } | { error: string } {
   const n = name.trim();
-  const exact = picks.filter((p) => p.name === n);
-  const found = exact.length ? exact : picks.filter((p) => p.name.endsWith("::" + n));
+  /* two Go packages may have a test with the same name: `package::Test` tells them apart */
+  const full = (p: TestPick): string => `${p.binary.target}::${p.name}`;
+  const exact = picks.filter((p) => p.name === n || full(p) === n);
+  const found = exact.length ? exact : picks.filter((p) => endsIn(p.name, n));
   if (found.length === 1) return { pick: found[0]! };
   const some = (list: TestPick[]): string => list.slice(0, 12).map((p) => p.name).join(", ");
   if (!found.length) return { error: picks.length ? `no test is called ${n}; the tests: ${some(picks)}` : "this project has no tests" };
-  return { error: `several tests end in ${n}: ${some(found)} — give the full name` };
+  return { error: `several tests end in ${n}: ${exact.length ? found.slice(0, 12).map(full).join(", ") : some(found)} — give the full name` };
 }
 
 /** O alvo que o pedido nomeia: pelo id, senão nenhum (é um caminho); sem nome, o único que há. */

@@ -392,3 +392,51 @@ só do auto-teste: quem abria um ficheiro depois do Commit Graph perdia o editor
 
 **Verifica-se:** `ui-app/tests/tab-host.test.ts`; e o auto-teste, depois de cada passo, regista um erro no passo que
 deixou um separador de ficheiro sem editor — o culpado, não o passo seguinte que tropeça nele.
+
+## L29 — Tirar um nome do `window` parte em silêncio quem o lê por uma fachada
+
+**Aconteceu:** em 2026-12-22, na U7p22 do ADR-0011, viu-se que quatro leitores estavam partidos na `develop` havia
+fatias: o `runTask` (os botões que correm um comando no terminal), a escolha do servidor da pré-visualização, abrir uma
+unidade do Learning Track e o registo do bloqueio do harness. Liam o nome por `const G = window as unknown as {…}`: o
+`tsc` acredita na fachada, e nenhum teste fazia o gesto.
+
+**Regra:** ao tirar um nome do `window`, a procura é pelo NOME em todas as fachadas, casts e `callGlobal`, não pelos erros
+do `tsc`. Um leitor que a guarda aponte corrige-se; não se acrescenta à lista do que vem de fora.
+
+**Verifica-se:** `ui-app/tests/window-facades.test.ts` arranca a app e confirma cada nome lido do `window`.
+
+## L30 — Um passo que espera por uma pessoa leva o relatório inteiro do auto-teste
+
+**Aconteceu:** em 2026-12-22 o auto-teste inteiro parou no `llmLoop`, num Mac com o Ollama. O modelo local, a quem se
+pediu a lista dos ficheiros, pediu também `run_command` (`ls -la`); a app mostrou o cartão «permitir / recusar» e ninguém
+respondeu. A app só escreve o relatório no fim: 14 minutos parada e nem um resultado. Sem um modelo na máquina os passos
+`llm*` saltam, e nunca se via.
+
+**Regra:** num passo com um modelo a sério, o que ele pedir à pessoa é recusado e fica no resultado (`unattended`), e o
+modelo tem um limite (3 min). Qualquer passo que não acabe em 10 min falha (`STEP_LIMIT_MS`) e o seguinte começa.
+
+**Verifica-se:** `denied` no resultado do `llmLoop` e do `llmStreamTools`; para ver onde uma corrida está,
+`DXTUTOR_SELFTEST_PROGRESS=ficheiro`.
+
+## L31 — No macOS, com o ecrã bloqueado, a página da app pára ao fim de uns 10 s
+
+**Aconteceu:** na noite de 2026-12-22 os auto-testes de várias sessões ficavam presos em passos ao acaso, sem relatório.
+O ecrã estava bloqueado: o WebKit suspende a página de uma janela que ninguém vê. Uma corrida de menos de 10 s
+passava, uma maior nunca acabava, e parecia um defeito do passo.
+
+**Regra:** a janela do auto-teste (`DXTUTOR_SELFTEST`) desliga essa suspensão (`background_throttling`, macOS 14+). A
+app da pessoa mantém o comportamento do sistema. E sem ecrã não há frames: a página do auto-teste dá por
+chegada uma frame que não vem em 100 ms (`platform/desktop/frames.ts`); o `acpAuth` esperava por uma para sempre.
+
+**Verifica-se:** com o ecrã bloqueado, uma corrida de mais de 10 s acaba e escreve o relatório.
+
+## L32 — Uma dependência com «backend por omissão» pode ser um substituto de teste
+
+**Aconteceu:** o `keyring` só tinha a funcionalidade do Linux. No macOS compilava, aceitava as chaves dos modelos e o
+token do Vault, respondia «ok» e não guardava nada; e a chave que estava no `providers.json` era apagada de lá. O teste
+que o apanhava (`the_os_keychain_keeps_and_forgets`) só corria no CI, em Linux.
+
+**Regra:** quem guarda um segredo lê-o de volta antes de dizer «guardado», e só depois se apaga a outra cópia. Um teste
+que falha sempre numa máquina e nunca no CI investiga-se antes de se chamar instável.
+
+**Verifica-se:** `cargo test -p tutor-protect --lib keychain` e o passo `keychain` do auto-teste, no macOS.

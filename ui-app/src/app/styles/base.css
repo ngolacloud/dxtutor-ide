@@ -3,6 +3,7 @@
   html,body{height:100%;overflow:hidden}
   body{font-family:var(--font-ui);font-size:var(--fs-base);color:var(--fg);background:var(--bg-base);-webkit-font-smoothing:antialiased;user-select:none}
   ::-webkit-scrollbar{width:11px;height:11px}
+  ::-webkit-scrollbar-corner{background:transparent}
   ::-webkit-scrollbar-thumb{background:rgba(130,130,140,.3);border:3px solid transparent;background-clip:padding-box;border-radius:var(--r-pill)}
   ::-webkit-scrollbar-thumb:hover{background:rgba(150,150,160,.45);background-clip:padding-box}
   button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
@@ -17,19 +18,22 @@
   svg.ico .fill{fill:currentColor;stroke:none}
 
   /* search / scm panes */
-  .field{margin:8px 10px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:6px 9px;color:var(--fg-muted);font-size:var(--fs-base);display:flex;align-items:center;gap:7px}
+  .field{margin:8px var(--gut);background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:6px 9px;color:var(--fg-muted);font-size:var(--fs-base);display:flex;align-items:center;gap:7px}
   .field.focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
-  .btn-blue{display:block;width:calc(100% - 20px);margin:8px 10px;background:var(--accent);color:#fff;border-radius:var(--r-ctl);padding:7px;font-size:var(--fs-base);font-weight:500;text-align:center}
+  .btn-blue{display:block;width:calc(100% - 2*var(--gut));margin:8px var(--gut);background:var(--accent);color:#fff;border-radius:var(--r-ctl);padding:7px;font-size:var(--fs-base);font-weight:500;text-align:center}
   .btn-blue:hover{filter:brightness(1.08)}
-  .scm-grp{display:flex;align-items:center;gap:7px;font-size:var(--fs-md);color:var(--fg-dim);padding:8px 12px 4px;font-weight:600}
+  .scm-grp{display:flex;align-items:center;gap:7px;font-size:var(--fs-md);color:var(--fg-dim);padding:12px var(--gut) 4px;font-weight:600}
   .scm-grp .cnt{margin-left:auto;background:var(--bg-sel-inactive);border-radius:var(--r-pill);padding:0 7px;font-family:var(--font-mono);font-size:var(--fs-xs)}
-  .scm-row{display:flex;align-items:center;gap:8px;height:23px;padding:0 12px;font-size:var(--fs-base);color:var(--fg)}
+  .scm-row{display:flex;align-items:center;gap:8px;height:var(--row-h);padding:0 var(--gut);font-size:var(--fs-base);color:var(--fg)}
   .scm-row:hover{background:var(--bg-hover)}
   .scm-row .pth{color:var(--fg-muted);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   .scm-row.del .nm{text-decoration:line-through;color:var(--fg-muted)}
   .scm-row .g{margin-left:auto;font-family:var(--font-mono);font-weight:700;flex:none}
   .scm-row .g.M{color:var(--git-m)} .scm-row .g.U{color:var(--git-u)} .scm-row .g.D{color:var(--git-d)}
   /* ═════════ v2 ═════════ */
+  /* no Mac as teclas são símbolos (⇧⌘P): a letra mono encolhe-os */
+  body.mac-keys :is(.pi,.mi) .key{font-family:var(--font-ui)!important;font-size:var(--fs-md);letter-spacing:.04em}
+  body.mac-keys kbd{font-family:var(--font-ui)!important;font-size:var(--fs-md);letter-spacing:.04em}
   kbd{font-family:var(--font-mono);background:var(--bg-base);border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:var(--r-ctl);padding:0 5px;color:var(--fg-dim);font-size:var(--fs-sm)}
   input,textarea,select{font:inherit;color:var(--fg)}
   /* select desenhado pela app, igual em Chromium e WebKitGTK (sem appearance:none, a app desktop
@@ -42,10 +46,10 @@
   .x-rs{color:#dea584}.x-ts{color:var(--blue)}.x-css{color:var(--purple)}.x-json,.x-toml{color:var(--yellow)}.x-md{color:var(--cyan)}.x-sql{color:var(--green)}.x-html{color:var(--accent-hover)}.tab,.scm-row,.prob,.sec-hd{cursor:pointer}
 
   /* inputs de painel */
-  .inp{display:block;width:calc(100% - 20px);margin:6px 10px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:6px 9px;font-size:var(--fs-base);outline:none;user-select:text}
+  .inp{display:block;width:calc(100% - 2*var(--gut));margin:8px var(--gut);background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:6px 9px;font-size:var(--fs-base);outline:none;user-select:text}
   .inp:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
   .inp::placeholder{color:var(--fg-muted)}
-  .btn{display:block;width:calc(100% - 20px);margin:6px 10px;background:var(--accent-grad);color:#fff;border-radius:var(--r-ctl);padding:7px;font-size:var(--fs-base);font-weight:600;text-align:center}
+  .btn{display:block;width:calc(100% - 2*var(--gut));margin:8px var(--gut);background:var(--accent-grad);color:#fff;border-radius:var(--r-ctl);padding:7px;font-size:var(--fs-base);font-weight:600;text-align:center}
   .btn:hover{filter:brightness(1.08)}
   .btn.ghost{background:var(--bg-input);border:1px solid var(--border);color:var(--fg);font-weight:500}
   .btn.ghost:hover{border-color:var(--accent)}
@@ -55,11 +59,13 @@
   .scm-row:hover .ra{display:flex}.scm-row:hover .ra+.g{margin-left:4px}
   .scm-row .ra button{width:20px;height:20px;border-radius:var(--r-ctl);color:var(--fg-dim);display:grid;place-items:center;font-size:var(--fs-base)}
   .scm-row .ra button:hover{background:var(--bg-sel);color:var(--fg)}
+  .s-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--row-h);padding:4px var(--gut) 6px;font-size:var(--fs-md);color:var(--fg-muted)}.s-head b{color:var(--fg);font-weight:600}.s-head .mini{flex:none}
+  #s-res .row{padding-left:var(--gut)}#s-res .row.off{opacity:.6}#s-res .deco{color:var(--fg-muted)}
   .s-hit{display:flex;gap:8px;padding:1px 10px 1px 30px;font-family:var(--font-mono);font-size:var(--fs-md);color:var(--fg-dim);white-space:nowrap;overflow:hidden;cursor:pointer;height:20px;align-items:center}
   .s-hit:hover{background:var(--bg-hover);color:var(--fg)}
   .s-hit .n{color:var(--fg-muted);flex:none;width:22px;text-align:right}
   .s-hit mark{background:var(--accent-soft);color:var(--accent-hover);border-radius:2px}
-  .kv{display:flex;align-items:center;gap:8px;padding:4px 12px;font-size:var(--fs-base)}
+  .kv{display:flex;align-items:center;gap:8px;padding:4px var(--gut);font-size:var(--fs-base)}
   .kv .v{margin-left:auto;color:var(--fg-muted);font-family:var(--font-mono);font-size:var(--fs-sm)}
   .pdot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
   .pdot.off{background:var(--fg-muted)!important;opacity:.5}
@@ -102,12 +108,15 @@
   .pcard textarea:focus{border-color:var(--accent)}
   .scm-row.cur{background:var(--bg-sel)}
   /* ═════════ v4 ═════════ */
-  .mini.run{background:var(--green);border-color:transparent;color:#0c1a14;font-weight:700}
+  .mini.run{background:var(--green);border-color:transparent;color:var(--on-green);font-weight:700}
   /* ═════════ v5 ═════════ */
   .scm-grp>.pdot{margin-left:auto}
   .pcard>.mini{align-self:flex-start;margin-top:auto}
   button.sw[disabled]{cursor:default}
   /* ═════════ v6 ═════════ */
+  /* o aviso rápido (window.toast, boot.ts). Tudo aqui e nada no index.html: um atributo style ganhava ao .show */
+  #toast{position:fixed;bottom:40px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--bg-menu);border:1px solid var(--border-strong);box-shadow:var(--sh-pop);border-radius:var(--r-pop);padding:9px 16px;font-size:var(--fs-base);opacity:0;transition:.2s;pointer-events:none;z-index:500}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   #dlg{position:fixed;inset:0;z-index:480;background:rgba(0,0,0,.6);display:none;place-items:center;padding:16px}#dlg.show{display:grid}
   .dlg-box{width:min(560px,100%);max-height:90vh;overflow:auto;background:var(--bg-elevated);border:1px solid var(--border-strong);border-radius:var(--r-pop);box-shadow:var(--sh-pop);padding:22px 24px;font-size:var(--fs-base);line-height:1.6}
   .dlg-box h2{font-size:var(--fs-xl);font-weight:600;margin-bottom:10px}.dlg-box h3{font-size:var(--fs-md);color:var(--fg-dim);margin:14px 0 6px}
@@ -119,5 +128,8 @@
   .appr-lede{color:var(--fg-dim)}.appr-scope{font-size:var(--fs-md);color:var(--fg-dim)}.appr-scope span{color:var(--fg);font-weight:600}
   .appr-cmd{white-space:pre-wrap;word-break:break-all}.appr-list{margin:0 0 6px;padding-left:18px;font-family:var(--font-mono);font-size:var(--fs-md);word-break:break-all}.appr-note{margin:0 0 8px;font-size:var(--fs-md);color:var(--fg-dim,inherit)}.appr-box .inp{width:100%}.appr-box code{font-family:var(--font-mono);text-transform:none;letter-spacing:0;color:var(--fg)}
   .appr-box .mini.pri.danger{background:var(--red)}.appr-box .mini.pri:disabled{opacity:.45;cursor:not-allowed}
+  /* as perguntas simples (app/ask.ts): por cima de tudo, também da aprovação */
+  #ask{position:fixed;inset:0;z-index:495;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}
+  .ask-box{width:min(440px,100%)}.ask-b{white-space:pre-line;color:var(--fg-dim);line-height:1.5}.ask-box .inp{width:100%;margin:0}
   .pr-row{display:flex;gap:10px;align-items:baseline;padding:3px 0}.pr-row>span:first-child{width:120px;color:var(--fg-muted);flex:none}.pr-row code{font-family:var(--font-mono);font-size:var(--fs-md);color:var(--accent-hover)}
   .pr-c{font-size:var(--fs-md);color:var(--fg-dim);padding:1px 0}.pr-c code{font-family:var(--font-mono);color:var(--accent-hover);margin-right:6px}.pr-note{color:var(--fg-muted);font-size:var(--fs-md);margin-top:10px!important}

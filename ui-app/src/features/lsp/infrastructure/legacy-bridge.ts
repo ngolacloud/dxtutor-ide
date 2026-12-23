@@ -14,19 +14,11 @@ import { positionToOffset } from "../domain/positions";
 import { LSP_OVERRIDE_MESSAGES } from "../application/override-messages";
 import type { EditorPort, WorkspacePort } from "../application/ports";
 
-interface Tab {
-  kind?: string;
-  path?: string;
-}
 interface Globals {
   DXR?: { root?: string | null };
   ROOT?: string;
   FS?: Record<string, { content: string } | undefined>;
   cur?: string | null;
-  tabOf?: (id: string | null) => Tab | null | undefined;
-  openPath?: (key: string, line?: number) => void;
-  writeFile?: (key: string, content: string) => void;
-  show?: (id: string | null) => void;
   CMD?: [string, string, () => void, string?][];
 }
 const G = window as unknown as Globals;
@@ -39,7 +31,7 @@ export function addPaletteCommand(label: string, key: string, run: () => void): 
 }
 
 function fileKeyOfTab(tabId: string | null): string | null {
-  const t = G.tabOf?.(tabId);
+  const t = services.tabs?.tabOf(tabId);
   return t && t.kind === "file" && typeof t.path === "string" ? t.path : null;
 }
 
@@ -56,7 +48,7 @@ export const editor: EditorPort = {
     if (fileKeyOfTab(G.cur ?? null) === key && document.getElementById("ed-ta")) services.editor?.paintEd(key);
   },
   open: (key, line, character) => {
-    G.openPath?.(key, line);
+    services.tabs?.openPath(key, line);
     const ta = document.getElementById("ed-ta") as HTMLTextAreaElement | null;
     if (!ta) return;
     const o = positionToOffset(ta.value, { line: line - 1, character });
@@ -65,14 +57,14 @@ export const editor: EditorPort = {
     services.editor?.stPos();
   },
   notify: (message) => toast(message),
-  writeFile: (key, text) => G.writeFile?.(key, text),
+  writeFile: (key, text) => services.workspace?.writeFile(key, text),
   reload: (key) => {
-    if (fileKeyOfTab(G.cur ?? null) === key) G.show?.(G.cur ?? null);
+    if (fileKeyOfTab(G.cur ?? null) === key) services.tabs?.show(G.cur ?? null);
   },
   replaceText: (key, text, caret) => {
     const ta = document.getElementById("ed-ta") as HTMLTextAreaElement | null;
     if (!ta || fileKeyOfTab(G.cur ?? null) !== key) {
-      G.writeFile?.(key, text);
+      services.workspace?.writeFile(key, text);
       return;
     }
     ta.value = text;

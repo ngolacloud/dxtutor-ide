@@ -16,19 +16,22 @@
 import { $ } from "../../core";
 import { RP } from "../../app/store/registry";
 import { countStates, statusBarText, testKey } from "./domain/results";
-import { statesFromReport } from "./domain/runs";
+import { statesFromReport, traceCommand } from "./domain/runs";
 import { makeTesting } from "./application/testing-service";
 import { makeRuns } from "./application/runs-service";
 import { renderTesting } from "./ui/testing-view";
-import { renderRuns } from "./ui/runs-view";
+import { renderHistory, renderRuns } from "./ui/runs-view";
 import { bindActions, type ActionTable } from "./ui/actions";
-import { tauriRunners, tauriTests, tauriResults } from "./infrastructure/tauri";
+import { listenChanged, openInSystem, tauriRunners, tauriTests, tauriResults } from "./infrastructure/tauri";
 import * as L from "./infrastructure/legacy-bridge";
+import { requestApproval } from "../../app/approval";
+import { auditClient } from "../../platform/tauri/audit";
 import { codevAsk } from "../../app/codev-ask";
 import { translator } from "../../app/i18n";
 import { RUNS_MESSAGES } from "./application/messages";
 import { makeLiveRunner, type LiveResult } from "./application/live-runner";
 import { findTestDef } from "./domain/live";
+import { knownTests, type KnownTest } from "./domain/known";
 import { asFilter, type ResultFilter } from "./domain/detail";
 import { renderLive, fmtElapsed, type LiveUi } from "./ui/live-view";
 import { LIVE_MESSAGES } from "./ui/live-messages";
@@ -46,6 +49,7 @@ const runs = makeRuns({
   busy: () => testing.state().running || testing.state().loading,
   onReport: (rep) => testing.mark(statesFromReport(testing.state().items, rep)),
   results: tauriResults(),
+  load: { approve: (r) => requestApproval(r), record: (root, e) => auditClient().record(root, { feature: "testing", ...e }) },
 });
 
 /* o filtro das listas do pane (todos/falharam/passaram), partilhado pelos testes descobertos e pelos runners */
@@ -59,8 +63,9 @@ function renderTestPane(): void {
   if (open) testing.ensure();
   /* os runners carregam depois da descoberta (que é o que o pane mostra primeiro) */
   if (open && testing.state().loaded) runs.ensure();
-  const extra = open ? renderRuns({ state: runs.state(), canAsk: codevAsk.available(), now: Date.now(), filter: PANE_UI.filter }) : "";
-  el.innerHTML = renderTesting({ open, state: testing.state(), projectCmd: open ? L.projectTestCmd() : null, filter: PANE_UI.filter, ...(extra ? { runs: extra } : {}) });
+  const rvm = { state: runs.state(), canAsk: codevAsk.available(), now: Date.now(), filter: PANE_UI.filter };
+  const extra = open ? renderRuns(rvm) : "", history = open ? renderHistory(rvm) : "";
+  el.innerHTML = renderTesting({ open, state: testing.state(), projectCmd: open ? L.projectTestCmd() : null, filter: PANE_UI.filter, ...(extra ? { runs: extra } : {}), ...(history ? { history } : {}) });
 }
 
 /** O `#st-tests`: vazio sem resultados; contagens reais depois de correr. */
@@ -81,6 +86,8 @@ testing.subscribe(() => {
 runs.subscribe(() => {
   if (L.activePane() === "test") renderTestPane();
 });
+/* e o backend o que os outros escrevem: o Co-Dev, um terminal, o git */
+if (isDesktop()) void listenChanged((root, files) => runs.changed(root, files)).catch(() => undefined);
 /* «Watch»: o desktop avisa cada gravação no disco, com os ficheiros (relativos à pasta) */
 document.addEventListener("dx:saved", (e) => {
   const files = (e as CustomEvent<{ files?: unknown }>).detail?.files;
@@ -178,8 +185,19 @@ function drawLive(): void {
 function runLive(o: { source: string; command?: string } = { source: "Tests" }): Promise<LiveResult> {
   return live.start(o);
 }
+/** Os testes que se conhecem desta pasta, com o último resultado: os descobertos, os dos runners e os da corrida ao vivo
+ *  (a menção «@test» do Co-Dev). Descobre-os se o pane ainda não abriu; não corre nenhum. */
+async function known(): Promise<KnownTest[]> {
+  if (!L.root()) return [];
+  const st = testing.state();
+  if (!st.loaded || st.root !== L.root()) await testing.refresh();
+  // a descoberta que o pane já tinha pedido
+  for (let i = 0; i < 100 && testing.state().loading; i++) await new Promise((r) => setTimeout(r, 100));
+  const s = testing.state();
+  return knownTests(s.items, s.states, Object.values(runs.state().root === L.root() ? runs.state().reports : {}), live.state()?.cases ?? []);
+}
 if (isDesktop()) {
-  services.tests = { runLive };
+  services.tests = { runLive, known };
   /* a paleta só existe depois do arranque: regista-se na primeira oportunidade */
   setTimeout(() => L.addPaletteCommand("Tests: Run All (live)", "", () => { void runLive({ source: "Tests" }); }), 0);
 }
@@ -207,6 +225,13 @@ const ACTIONS: ActionTable = {
   /* A6 */
   "runner-all": { on: "click", run: (e) => { void runs.run(e.on, { kind: "all" }); } },
   "runner-changed": { on: "click", run: (e) => { void runs.run(e.on, { kind: "changed", files: [] }); } },
+  "runner-coverage": { on: "click", run: (e) => { void runs.run(e.on, { kind: "coverage" }); } },
+  "runner-bench": { on: "click", run: (e) => { void runs.run(e.on, { kind: "bench" }); } },
+  "runner-tag": { on: "click", run: (e) => { const i = e.on.indexOf("|"); void runs.run(e.on.slice(i + 1), { kind: "tag", name: e.on.slice(0, i) }); } },
+  "shot-toggle": { on: "click", run: (e) => { void runs.showShot(e.on); } },
+  "trace-open": { on: "click", run: (e) => { const i = e.on.indexOf("|"), r = runs.state().runners.find((x) => x.id === e.on.slice(0, i)), c = r && traceCommand(r, e.on.slice(i + 1)); if (c) L.runTask(c); } },
+  "video-open": { on: "click", run: (e) => { const root = L.root(); if (root) openInSystem(`${root}/${e.on}`, L.os()); } },
+  "cov-open": { on: "click", run: (e) => { const i = e.on.indexOf("|"); L.openFile(e.on.slice(i + 1), +e.on.slice(0, i)); } },
   "case-select": { on: "click", run: (e) => runs.select(e.on) },
   "case-open": { on: "click", run: (e) => L.openFile(e.on, 1) },
   "case-run": { on: "click", run: (e) => { void runs.runCase(e.on); } },
@@ -229,4 +254,4 @@ bindActions(ACTIONS);
 /* a feature regista o seu pane (ADR-0004, U4j2) */
 RP.test = renderTestPane;
 /* o auto-teste importa-o (ADR-0004, U7p6 — era publicado no window) */
-export { renderTestPane, runLive };
+export { renderTestPane, runLive, known };

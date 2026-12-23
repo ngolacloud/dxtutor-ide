@@ -6,20 +6,20 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 23 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 24 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 2 acções
-- [Project](#project) — 17 acções
-- [Testes](#testes) — 2 acções
-- [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 13 acções
+- [Project](#project) — 20 acções
+- [Testes](#testes) — 7 acções
+- [Servidor de linguagem (LSP)](#servidor-de-linguagem-lsp) — 14 acções
 - [Escrever código: pares, aspas e indentação automáticos](#escrever-codigo-pares-aspas-e-indentacao-automaticos) — 1 acção
 - [Protecção de dados — nenhum segredo sai da máquina](#proteccao-de-dados-nenhum-segredo-sai-da-maquina) — 5 acções
 - [Ops — infraestrutura, Kubernetes, runbooks e evidências](#ops-infraestrutura-kubernetes-runbooks-e-evidencias) — 12 acções
 - [Platform — a minha fila, revisão de PR de infra e incidentes](#platform-a-minha-fila-revisao-de-pr-de-infra-e-incidentes) — 3 acções
 - [Vault — segredos, sessão e credenciais dinâmicas](#vault-segredos-sessao-e-credenciais-dinamicas) — 3 acções
 - [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 5 acções
-- [Learning Track](#learning-track) — 10 acções
+- [Learning Track](#learning-track) — 11 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
@@ -34,6 +34,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [A caixa «Precisa de ti»](#a-caixa-precisa-de-ti) — 2 acções
 - [Agentes agendados: o Co-Dev a trabalhar sozinho, a horas certas](#agentes-agendados-o-co-dev-a-trabalhar-sozinho-a-horas-certas) — 3 acções
 - [Paleta de salto: ir de uma vez para uma conversa, um agente, um separador, uma worktree ou um projecto](#paleta-de-salto-ir-de-uma-vez-para-uma-conversa-um-agente-um-separador-uma-worktree-ou-um-projecto) — 1 acção
+- [Run and Debug: ver e mudar os valores com o programa parado](#run-and-debug-ver-e-mudar-os-valores-com-o-programa-parado) — 4 acções
 
 ---
 
@@ -48,7 +49,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Especificar antes do código (/spec)](#especificar-antes-do-codigo-spec) | chat do Co-Dev › «/spec …» (ou o menu «/» › Especificar antes do código) |
 | [Especificar o código que já existe (/reverse)](#especificar-o-codigo-que-ja-existe-reverse) | chat do Co-Dev › «/reverse …» (ou o menu «/» › Especificar o código que já existe) |
 | [Ver o que um turno do Co-Dev mudou («N ficheiros alterados · Ver diferenças»)](#ver-o-que-um-turno-do-co-dev-mudou-n-ficheiros-alterados-ver-diferencas) | chat do Co-Dev › no fim da resposta de um turno que mudou ficheiros · à direita do editor › o painel «Turno do Co-Dev» |
-| [Encontrar a causa de um bug no depurador real (/debug)](#encontrar-a-causa-de-um-bug-no-depurador-real-debug) | chat do Co-Dev › «/debug …» (ou o menu «/» › Depurar um bug) |
+| [Encontrar a causa de um bug no depurador real (/debug)](#encontrar-a-causa-de-um-bug-no-depurador-real-debug) | chat do Co-Dev › «/debug …» (ou o menu «/» › Depurar um bug) · Run and Debug, com o programa parado › «Co-Dev, investiga daqui» (também no cartão de um panic) |
 | [Estimar o custo e o preço do software (/pricing)](#estimar-o-custo-e-o-preco-do-software-pricing) | chat do Co-Dev › «/pricing …» (ou o menu «/» › Estimar o custo e o preço do software) |
 | [Gerar o backlog e criar o Project (/backlog e /project)](#gerar-o-backlog-e-criar-o-project-backlog-e-project) | chat do Co-Dev › «/backlog …» e «/project …» (ou o menu «/» › Gerar o backlog do projecto) · Studio › «Generate backlog & delegate →» |
 | [Rever as mudanças no editor, bloco a bloco](#rever-as-mudancas-no-editor-bloco-a-bloco) | editor › barra de cada bloco (✓ Aceitar / ✗ Rejeitar / Explicar) · chat do Co-Dev › Aceitar tudo / Rejeitar tudo |
@@ -60,8 +61,9 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Análise de integridade das skills, comandos, hooks e MCP do projecto](#analise-de-integridade-das-skills-comandos-hooks-e-mcp-do-projecto) | separador «Co-Dev run» › «MCP and hooks» › «Análise de integridade» · chat do Co-Dev › «/comandos» (diz o que está retido e o que tem achados) |
 | [Servidores MCP remotos: entrar com OAuth e rever ferramentas que mudaram](#servidores-mcp-remotos-entrar-com-oauth-e-rever-ferramentas-que-mudaram) | separador «Co-Dev run» › «MCP and hooks» (as linhas de cada servidor remoto ou com ferramentas à espera) · chat do Co-Dev › «/comandos» (diz quais precisam de atenção) |
 | [Instalar plugins (skills, comandos e agentes de outros)](#instalar-plugins-skills-comandos-e-agentes-de-outros) | Co-Dev › separador «Co-Dev run» › Plugins |
-| [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura» |
+| [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ícone do Co-Dev de um ambiente e o de um workload que caiu · pane Infra › «Propor» na linha do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › no fim › «Rever a infraestrutura» |
 | [Comentar linhas de um diff para o Co-Dev](#comentar-linhas-de-um-diff-para-o-co-dev) | painel «Diferenças do turno» ao lado do editor (o «Ver diferenças» do fim de um turno) › passar o ponteiro numa linha · separador de diferenças do editor (HEAD ↔ área de trabalho, ou uma proposta) › passar o ponteiro numa linha |
+| [Mencionar com «@»: símbolo, teste, issue, commit ou terminal](#mencionar-com-simbolo-teste-issue-commit-ou-terminal) | compositor do Co-Dev › escrever «@» · compositor do Co-Dev › «+» › «Mencionar símbolo, teste, issue, commit ou terminal» |
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
 | [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
 | [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
@@ -163,23 +165,24 @@ Quando um turno do Co-Dev muda ficheiros, a resposta acaba com uma linha que diz
 
 ### Encontrar a causa de um bug no depurador real (/debug)
 
-**Onde:** chat do Co-Dev › «/debug …» (ou o menu «/» › Depurar um bug)
+**Onde:** chat do Co-Dev › «/debug …» (ou o menu «/» › Depurar um bug) · Run and Debug, com o programa parado › «Co-Dev, investiga daqui» (também no cartão de um panic)
 
 O «/debug» pede ao Co-Dev a causa de um bug com provas, não com palpites: primeiro reproduz o erro (um teste que falha), depois escreve duas ou três hipóteses e prova-as no depurador real — corre o programa ou um teste Rust, pára nos breakpoints que escolhe e lê a pilha, as variáveis e expressões —, diz a causa com a prova, corrige no editor só as linhas que mudam, com um teste que falhava e agora passa, e corre os testes todos.
 
 **Como usar**
 
 1. Abre a pasta do projecto e escreve no chat «/debug» seguido do sintoma, p.ex. «/debug o total do carrinho sai errado com 3 itens».
-2. Segue o trabalho no painel Run and Debug e no editor: o Co-Dev conduz a sessão do F5 que tu vês, e podes tomar conta a qualquer momento.
-3. Aprova cada arranque: o programa corre fora da sandbox, com o teu ambiente, por isso pergunta sempre, em todos os modos. No modo Manual aprovas também cada passo.
-4. Revê a correcção no editor e aceita ou rejeita cada bloco.
-5. Aprova o novo arranque: o Co-Dev volta a lançar o mesmo teste com o código corrigido e confirma que o valor errado ficou certo.
-6. No fim, «Ver diferenças» mostra o que mudou e, em «N passos de depuração», o que o Co-Dev fez no depurador.
+2. Já estás a depurar com o F5? Numa paragem ou num panic, carrega em «Co-Dev, investiga daqui»: ele pega na sessão que tens aberta, sem lançar outra, numa conversa nova (a que tinhas à vista fica como estava).
+3. Segue o trabalho no painel Run and Debug e no editor: o Co-Dev conduz a sessão do F5 que tu vês, e podes tomar conta a qualquer momento.
+4. Aprova cada arranque: o programa corre fora da sandbox, com o teu ambiente, por isso pergunta sempre, em todos os modos. No modo Manual aprovas também cada passo.
+5. Revê a correcção no editor e aceita ou rejeita cada bloco.
+6. Aprova o novo arranque: o Co-Dev volta a lançar o mesmo teste com o código corrigido e confirma que o valor errado ficou certo.
+7. No fim, «Ver diferenças» mostra o que mudou e, em «N passos de depuração», o que o Co-Dev fez no depurador.
 
 **Fluxo (por dentro)**
 
 1. O pedido é a skill embutida `debug` (um `.dxtutor/commands/debug.md` substitui-a); abre sempre uma conversa nova, de depuração, que leva a ferramenta `debugger` (na app desktop) ou, sem janela e nas conversas antigas, a `debug` — as outras conversas não as têm.
-2. O `debugger` corre cada acção pelas funções dos botões do Run and Debug (ADR-0020). Um `start` do mesmo teste ou alvo, com a sessão do próprio Co-Dev aberta, fecha-a, reconstrói e relança; os breakpoints que ele pôs seguem a linha deles se a correcção a deslocou, e cada `eval` repetido na mesma função volta com o valor da corrida anterior. A tua sessão nunca é fechada por ele, e os teus breakpoints não se mexem.
+2. O `debugger` corre cada acção pelas funções dos botões do Run and Debug (ADR-0020). Um `start` do mesmo teste ou alvo, com a sessão do próprio Co-Dev aberta, fecha-a, reconstrói e relança; os breakpoints que ele pôs seguem a linha deles se a correcção a deslocou, e cada `eval` repetido na mesma função volta com o valor da corrida anterior. A tua sessão só é fechada por ele se lha entregares com «investiga daqui», e só para relançar o mesmo teste ou programa depois da correcção (tu aprovas o arranque); os teus breakpoints não se mexem.
 3. Com a `debug`, cada chamada é uma corrida (`tutor_eval::dapprobe`): o lldb-dap arranca DENTRO da sandbox da sessão (o disco só de leitura menos o projecto, sem rede, as credenciais escondidas), põe os breakpoints (com condição ou contagem; `rust_panic` pára onde começa um panic), corre e, em cada paragem até `max_stops`, guarda a pilha, as variáveis (um nível) e as expressões; no fim termina o programa. Passado o tempo (60 s por omissão), ou se cancelares, termina-o também.
 4. Um teste Rust escolhe-se pelo nome: a ferramenta constrói os binários de teste (`cargo test --no-run`, também na sandbox) e corre só esse teste. Numa paragem fora do projecto (um panic na biblioteca), as variáveis lêem-se no primeiro frame do projecto.
 
@@ -191,9 +194,10 @@ O «/debug» pede ao Co-Dev a causa de um bug com provas, não com palpites: pri
 **Limites**
 
 - Só na app desktop, com uma pasta aberta, um provedor com agente e o lldb-dap instalado (o Co-Dev diz se falta e usa prints num teste). Uma conversa anterior ao conjunto 22 não tem a ferramenta: o «/debug» abre sempre uma nova.
+- «Investiga daqui» num processo a que te anexaste, ou numa gravação do rr, serve para investigar: o Co-Dev não os relança, e prova a correcção com um teste.
 - Sem bubblewrap (macOS, Windows) a corrida não tem sandbox, e o resultado di-lo.
 
-<sub>Cobre: `codev:slash-debug`, `tool:debug`, `tool:debugger`</sub>
+<sub>Cobre: `codev:slash-debug`, `tool:debug`, `tool:debugger`, `dbg-investigate`</sub>
 
 ### Estimar o custo e o preço do software (/pricing)
 
@@ -400,8 +404,8 @@ Uma categoria de cada vez: Geral (língua e tema), Modelos (os serviços que res
 **Como usar**
 
 1. Escolhe a categoria à esquerda; num editor estreito, as categorias passam para cima.
-2. Em Modelos, liga o fornecedor, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».
-3. O endereço do servidor de cada fornecedor está recolhido: só se muda para usar um proxy ou um servidor teu.
+2. Em Modelos, cada fornecedor é uma linha com o modelo e o estado: carrega nela para a abrir, cola a chave (guarda-se quando sais do campo) e carrega em «Testar ligação».
+3. O endereço do servidor de cada fornecedor está recolhido: só se muda para usar um proxy ou um servidor teu. Guarda-se quando sais do campo; vazio, volta ao de origem. Por agora só o «Testar ligação» o usa: as conversas do Co-Dev falam com o servidor de origem.
 4. Em Co-Dev, «O que cada modo decide sozinho» abre a tabela completa da autonomia.
 
 **Fluxo (por dentro)**
@@ -410,13 +414,13 @@ Uma categoria de cada vez: Geral (língua e tema), Modelos (os serviços que res
 
 **Dicas**
 
-- A etiqueta de cada fornecedor diz o estado (pronto, falta a chave, parado) e, por baixo, só aparece o que falta fazer.
+- Cada linha diz o estado do fornecedor (pronto, falta a chave, parado); aberta, diz o que falta fazer. Ligar um fornecedor abre-o.
 
 **Limites**
 
 - O «Fornecedor de cada papel» serve para a cor e a estimativa de uso; ainda não escolhe o modelo que responde.
 
-<sub>Cobre: `codev:set-cat`, `codev:set-find`</sub>
+<sub>Cobre: `codev:set-cat`, `codev:set-find`, `codev:set-prov-open`</sub>
 
 ### Usar o gateway de IA da organização
 
@@ -544,7 +548,7 @@ Um plugin no formato do Claude Code (.claude-plugin/plugin.json com skills/, com
 
 ### Perguntar ao Co-Dev a partir do painel Infra
 
-**Onde:** pane Infra › Local › Run › «✦ Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ✦ de um ambiente e o de um workload que caiu · pane Infra › «✦ Propor …» por baixo do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › Co-Dev › «✦ Rever a infraestrutura»
+**Onde:** pane Infra › Local › Run › «Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ícone do Co-Dev de um ambiente e o de um workload que caiu · pane Infra › «Propor» na linha do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › no fim › «Rever a infraestrutura»
 
 Cada ✦ leva ao Co-Dev o que o painel já sabe: o que o projecto declara, para onde aponta cada ambiente e o que o cluster disse de cada workload, ou o comando, o código de saída e os erros do Run log. As perguntas seguem logo e não mudam nada; o Co-Dev lê o cluster pela ferramenta `ide` (só leitura, com o teu kubeconfig). O que falta ao projecto ele propõe em ficheiros que revês no editor antes de entrarem.
 
@@ -597,6 +601,36 @@ Num diff, como no editor, cada linha tem um botão de comentário: o comentário
 - Só com o Co-Dev carregado. Os cabeçalhos dos blocos («@@ …») não se comentam; trocar de ficheiro no painel ou de separador fecha a caixa.
 
 <sub>Cobre: `comments:diff-open`, `comments:diff-add`, `comments:diff-discard`</sub>
+
+### Mencionar com «@»: símbolo, teste, issue, commit ou terminal
+
+**Onde:** compositor do Co-Dev › escrever «@» · compositor do Co-Dev › «+» › «Mencionar símbolo, teste, issue, commit ou terminal»
+
+Junta ao pedido uma coisa do projecto, sem a copiar: o código de uma função ou de um tipo, um teste com o último resultado e a saída, uma issue do Project com os critérios, um commit com o diff, ou o fim da saída de um terminal (ou o que lá está seleccionado).
+
+**Como usar**
+
+1. Escreve «@» no início ou depois de um espaço. O menu acompanha o que escreves: «@te» deixa Teste e Terminal; «@lexer» oferece também os ficheiros com esse nome.
+2. Escolhe com as setas e Enter (ou Tab); Esc fecha o menu e deixa o «@» no texto.
+3. Na lista que abre, procura e escolhe. Fica um chip na caixa, com o tamanho; o × tira-o.
+
+**Fluxo (por dentro)**
+
+1. O `domain/mentions.ts` lê o «@…» à esquerda do cursor; o `application/mentions.ts` faz as listas sobre as fontes do `infrastructure/mention-sources.ts`: `list_symbols` (Rust, Go, Python) e as declarações das outras linguagens nos ficheiros abertos na app, os testes que o pane Testing conhece (`services.tests.known`), `project_load`, `git_log`/`git_show` e os terminais do painel (`services.panel.terminals`).
+2. O conteúdo lê-se no momento da escolha e segue num bloco `<contexto>` do pedido, no máximo 40 KB; o que um terminal ou um commit traz não consegue fechar esse bloco.
+
+**Dicas**
+
+- Os testes que falharam vêm primeiro na lista.
+- O código do símbolo é o do editor, também com alterações por gravar.
+
+**Limites**
+
+- O fim do bloco de um símbolo encontra-se pela indentação: em código mal indentado pode vir a mais ou a menos.
+- Uma menção não vai com um `/comando`: fica na caixa para a mensagem seguinte.
+- Testes, issues, commits e terminais só existem na app de desktop com uma pasta aberta.
+
+<sub>Cobre: `codev:cc-at`, `codev:mention-kinds`</sub>
 
 ### Arrastar ficheiros e pastas para o compositor
 
@@ -1347,13 +1381,16 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 | [Definition of Ready do projecto, por issue](#definition-of-ready-do-projecto-por-issue) | Project › painel da issue › secção «Ready to start» |
 | [Capacidade da sprint](#capacidade-da-sprint) | Project › Planning › «Add to …» e o cartão da sprint · Project › Backlog › a selecção da sprint |
 | [Mover uma issue (regras do método)](#mover-uma-issue-regras-do-metodo) | Project › Board (arrastar o cartão) · Project › painel da issue › botões de estado |
+| [Os testes ao entrar em Testing](#os-testes-ao-entrar-em-testing) | Project › Board, coluna «Testing» («Acceptance tests» no XP, «Acceptance» no Scrum + XP) |
 | [Componente do Studio na issue](#componente-do-studio-na-issue) | Project › painel da issue › secção «Properties», campo «Component» |
 | [Trabalhar com o Co-Dev no método](#trabalhar-com-o-co-dev-no-metodo) | Project › painel da issue › «Work on it with Co-Dev» |
 | [Co-Devs da sprint](#co-devs-da-sprint) | Project › Planning › cartão da sprint, campo «Co-Devs» |
 | [Plano paralelo](#plano-paralelo) | Project › Planning › cartão da sprint, botão «Parallel plan» |
+| [Daily, Team & pairs e a sprint na barra de estado](#daily-team-pairs-e-a-sprint-na-barra-de-estado) | Barra de estado, ao lado dos testes · Project › Daily · Project › Team & pairs (Scrum, XP e Scrum + XP) |
 | [Burndown, burnup e velocidade](#burndown-burnup-e-velocidade) | Project › Reports (Scrum, XP e Scrum + XP) |
 | [Insights para o gestor](#insights-para-o-gestor) | Project › Reports, painel «Insights» (no topo, em todos os métodos) |
 | [Verificações obrigatórias](#verificacoes-obrigatorias) | Project › Settings › «Mandatory checks» |
+| [Exportar e importar o Project](#exportar-e-importar-o-project) | Project › Settings › «Project file» |
 | [Co-Dev guiado (porta guiada)](#co-dev-guiado-porta-guiada) | Project › Settings › «Co-Dev guided» |
 | [Ver a especificação (vista «Spec»)](#ver-a-especificacao-vista-spec) | Project › Spec |
 | [Ligar uma issue a requisitos](#ligar-uma-issue-a-requisitos) | Project › painel da issue › secção «Story and scope», «Requirements» |
@@ -1489,6 +1526,31 @@ Cada mudança de coluna passa pelas regras do método: um passo de cada vez, lim
 
 <sub>Cobre: `pj-col`, `pj-move`</sub>
 
+### Os testes ao entrar em Testing
+
+**Onde:** Project › Board, coluna «Testing» («Acceptance tests» no XP, «Acceptance» no Scrum + XP)
+
+Quando moves uma issue para Testing, os testes do projecto correm sozinhos. Se passarem, a issue fica. Se falharem, ou se não houver testes, é rejeitada e volta a Em curso, com o motivo na actividade; à segunda rejeição seguida fica bloqueada até alguém ajudar.
+
+**Como usar**
+
+1. Arrasta o cartão para Testing, ou usa o botão de estado no painel da issue.
+2. O cartão diz «a testar» enquanto correm; no fim, um aviso diz o resultado.
+
+**Fluxo (por dentro)**
+
+1. O `project_test_issue` corre as verificações obrigatórias das definições do Project ou, sem nenhuma, o comando de testes detectado na pasta.
+2. Correm na pasta onde o ramo da issue está aberto (a do projecto ou uma worktree); sem ramo, na pasta do projecto.
+3. O resultado é a operação `tests_run`. Um comando que acaba bem mas diz que não correu nenhum teste conta como «sem testes».
+
+**Limites**
+
+- Se o ramo da issue não está aberto em nenhuma pasta, ou se os testes passam dos 30 minutos, nada se sabe sobre eles: a issue volta a Review, com o motivo.
+- Se fechares a app a meio, a issue fica em Testing sem resultado: move-a para Review e outra vez para Testing.
+- «Nenhum teste correu» só se reconhece nas mensagens do cargo, go, pytest, unittest, vitest, jest, mocha e npm.
+
+<sub>Cobre: `project_test_issue`</sub>
+
 ### Componente do Studio na issue
 
 **Onde:** Project › painel da issue › secção «Properties», campo «Component»
@@ -1595,6 +1657,36 @@ Mostra como as issues Ready da sprint se repartiriam pelos Co-Devs: uma coluna p
 
 <sub>Cobre: `pj-sprint-plan`, `pj-plan-close`</sub>
 
+### Daily, Team & pairs e a sprint na barra de estado
+
+**Onde:** Barra de estado, ao lado dos testes · Project › Daily · Project › Team & pairs (Scrum, XP e Scrum + XP)
+
+A barra de estado mostra a sprint a decorrer: o nome, os dias que faltam e os pontos feitos (ou as issues, sem estimativas). O «Daily» mostra, por pessoa, o que terminou e o que avançou desde o último dia útil, o que tem em curso e o que vem a seguir, com as issues bloqueadas no topo. A «Team & pairs» mostra o que cada pessoa tem em curso, os pontos da sprint, quem trabalha com quem e quem ainda não partilhou uma issue.
+
+**Como usar**
+
+1. Dá um responsável e, se for caso disso, um par às issues, no painel de cada uma.
+2. Abre o «Daily» na reunião da manhã; «Last 7 days» mostra a semana.
+3. Clica na sprint da barra de estado para abrir o quadro; clica numa issue para abrir o painel dela.
+
+**Fluxo (por dentro)**
+
+1. O `project_team` (`tutor_board::project::team`) lê as mudanças de estado e os commits ligados desde o início do período, e o responsável e o par de cada issue. Uma issue que foi e voltou ao mesmo estado não conta como avanço.
+2. O `project_sprint` dá a linha da barra de estado quando a pasta abre, quando o Project muda e quando a janela volta a estar à vista. Nenhum dos dois cria um Project.
+
+**Dicas**
+
+- À segunda-feira o período começa na sexta, e inclui o fim-de-semana.
+- O trabalho sem responsável fica num grupo à parte: não é dado a quem moveu o cartão.
+
+**Limites**
+
+- Cada issue conta para o responsável e o par que tem agora: quem fazia par antes de uma mudança não fica guardado.
+- Os feriados não se conhecem: contam como dias úteis.
+- Em Kanban não há sprint, nem estas duas vistas.
+
+<sub>Cobre: `project_team`, `project_sprint`, `pj-team-span`, `pj-team-reload`, `pj-sprint-open`</sub>
+
 ### Burndown, burnup e velocidade
 
 **Onde:** Project › Reports (Scrum, XP e Scrum + XP)
@@ -1677,6 +1769,37 @@ A lista das verificações que cada mudança tem de passar antes de ser integrad
 - Nesta fase a lista só se guarda: quem a corre é a porta de integração (fase 4).
 
 <sub>Cobre: `pj-submit`</sub>
+
+### Exportar e importar o Project
+
+**Onde:** Project › Settings › «Project file»
+
+Guarda o Project da pasta em `.dxtutor/board.json` (definições, issues com critérios e actividade, sprints, releases, retrospectiva e caixa de entrada), para ir num commit com o código ou para outra máquina, e lê-o de volta sem perdas.
+
+**Como usar**
+
+1. «Export…»: o diálogo diz o que vai no ficheiro e o que ele substitui; depois de aprovares, faz commit do ficheiro.
+2. Na outra máquina, com o ficheiro na pasta, «Import…»: o diálogo diz o que é novo, o que muda, o que só existe aqui e se perde, e o que o ficheiro decide (verificações obrigatórias, porta guiada desligada, aprovações funcionais).
+3. Para voltar atrás depois de importar, copia para `.dxtutor/board.json` a cópia que a mensagem indica e importa outra vez.
+
+**Fluxo (por dentro)**
+
+1. `project_export` lê todas as colunas das tabelas do Project (`tutor_board::project::portable`), mascara os segredos (os padrões conhecidos e os valores dos `.env`) e escreve o ficheiro inteiro ou nada, nunca por uma ligação para fora da pasta.
+2. `project_import_preview` verifica o ficheiro todo e compara-o com o Project, sem escrever nada; `project_import` só aceita a versão que viste (`hash`), guarda o Project de agora em `board-backups/`, na pasta de dados da app, e substitui-o numa só transacção.
+3. As duas acções ficam no registo de auditoria; com pessoas definidas em `.dxtutor/team.json`, importar é do Product Owner ou do Tech Lead.
+
+**Dicas**
+
+- O mesmo Project dá sempre o mesmo texto: o diff do ficheiro no git mostra só o que mudou.
+
+**Limites**
+
+- Importar substitui, não junta: duas pessoas que mudem o Project ao mesmo tempo têm de resolver o conflito no git antes de importar.
+- O registo de auditoria, os change sets, as corridas de testes, as revisões e as entregas ficam nesta máquina; o gasto do Co-Dev por issue vem da auditoria, por isso também não vai.
+- O ficheiro leva os nomes das pessoas: lê-o antes de o publicares.
+- Se o `.gitignore` do repositório ignora `.dxtutor/`, o ficheiro não entra no commit sem uma excepção.
+
+<sub>Cobre: `pj-board-export`, `pj-board-import`</sub>
 
 ### Co-Dev guiado (porta guiada)
 
@@ -1813,6 +1936,11 @@ Os testes do projecto correm à vista, no separador «Tests» do painel inferior
 |---|---|
 | [Separador «Tests»: a corrida ao vivo](#separador-tests-a-corrida-ao-vivo) | painel inferior › «Tests» · paleta: «Tests: Run All (live)» · «Aceitar e testar» do painel Explain / Code review · o run_tests do Co-Dev |
 | [Pane «Testing»: o resumo e os filtros](#pane-testing-o-resumo-e-os-filtros) | barra de actividade › Testing |
+| [Medir a cobertura dos testes](#medir-a-cobertura-dos-testes) | barra de actividade › Testing › um runner › o botão das camadas |
+| [Correr os benchmarks e os testes de carga](#correr-os-benchmarks-e-os-testes-de-carga) | barra de actividade › Testing › um runner com benchmarks › o botão do pulso · barra de actividade › Testing › um script do k6 |
+| [Correr os testes de ponta a ponta do Playwright e ver o que deixaram](#correr-os-testes-de-ponta-a-ponta-do-playwright-e-ver-o-que-deixaram) | barra de actividade › Testing › playwright |
+| [Correr só os testes de uma etiqueta](#correr-so-os-testes-de-uma-etiqueta) | barra de actividade › Testing › um runner com etiquetas |
+| [Watch: correr os testes quando os ficheiros mudam](#watch-correr-os-testes-quando-os-ficheiros-mudam) | barra de actividade › Testing › «Watch» |
 
 ### Separador «Tests»: a corrida ao vivo
 
@@ -1875,6 +2003,145 @@ No topo dos testes descobertos, um cartão de resumo diz o veredicto à primeira
 
 <sub>Cobre: `filter`</sub>
 
+### Medir a cobertura dos testes
+
+**Onde:** barra de actividade › Testing › um runner › o botão das camadas
+
+Corre todos os testes do runner e mostra que parte do código eles correram: a percentagem, quantas linhas (em Go, instruções) e os ficheiros, com os menos cobertos primeiro.
+
+**Como usar**
+
+1. No cartão do runner, carrega no terceiro botão. Os resultados dos testes aparecem como numa corrida normal e a cobertura fica por baixo.
+2. Clica num ficheiro para o abrir na primeira linha que nenhum teste corre; passa o rato por cima para ver as outras.
+
+**Fluxo (por dentro)**
+
+1. `test_run` com o âmbito `coverage`: o backend junta ao comando do runner o que a ferramenta de cobertura pede e lê o relatório dela (`tutor_eval::testrun::coverage`).
+2. Rust: `cargo llvm-cov`. Go: `go test -coverprofile`. Python: `coverage.py`. Vitest: `@vitest/coverage-v8` (ou `-istanbul`). Jest: a dele.
+3. O relatório fica numa pasta temporária; o projecto não ganha ficheiros.
+
+**Dicas**
+
+- Se o botão estiver apagado, passa o rato por cima: diz que ferramenta falta e como a instalar.
+- A cobertura fica à vista até à medição seguinte; a hora diz de quando é.
+
+**Limites**
+
+- O dxtutor não instala a ferramenta de cobertura.
+- Só contam os ficheiros que a ferramenta inclui: no Python, um ficheiro que nenhum teste importa só aparece se o `source` da configuração do coverage o disser.
+- Ainda não lê a cobertura do Maven e do Gradle, e as linhas por correr não ficam marcadas no editor.
+
+<sub>Cobre: `runner-coverage`, `cov-open`</sub>
+
+### Correr os benchmarks e os testes de carga
+
+**Onde:** barra de actividade › Testing › um runner com benchmarks › o botão do pulso · barra de actividade › Testing › um script do k6
+
+Mostra quanto demora cada benchmark (criterion em Rust, `go test -bench` em Go) e quanto mudou contra a corrida anterior. Um script do k6 aparece como um runner próprio e mostra o tempo médio dos pedidos e o p95.
+
+**Como usar**
+
+1. O botão só aparece num runner que tem benchmarks. Carrega nele e espera: os benchmarks repetem-se de propósito.
+2. Num script do k6, lê os endereços no diálogo antes de aprovar: o teste manda-lhes carga a sério.
+
+**Fluxo (por dentro)**
+
+1. `test_run` com o âmbito `bench` (`tutor_eval::testrun::bench`): `cargo bench --workspace --bench '*'`, `go test -run ^$ -bench . -benchmem ./...` ou `k6 run`.
+2. Lê os ficheiros `estimates.json` do criterion, as linhas `Benchmark…` do Go e o resumo exportado do k6.
+3. O k6 pede aprovação com o comando exacto e fica no registo de auditoria (`k6.run`), aprovado ou recusado.
+
+**Dicas**
+
+- Uma diferença abaixo de 5% não se pinta: costuma ser ruído. Fecha o que estiver a ocupar a máquina antes de comparar.
+
+**Limites**
+
+- A comparação do Go e do k6 é com a corrida anterior desde que a pasta foi aberta; o criterion guarda a dele no disco.
+- Em Rust só se lêem os benchmarks do criterion.
+- «Watch» e «correr todos» nunca correm um teste de carga.
+- Uma corrida pára aos 30 minutos.
+
+<sub>Cobre: `runner-bench`</sub>
+
+### Correr os testes de ponta a ponta do Playwright e ver o que deixaram
+
+**Onde:** barra de actividade › Testing › playwright
+
+Um projecto com um `playwright.config` ganha um runner próprio. Cada teste mostra o resultado, a linha onde começa e o que deixou: as capturas abrem no próprio painel, o rasto abre no visualizador do Playwright e o vídeo no programa do sistema.
+
+**Como usar**
+
+1. Corre todos no cartão «playwright», ou um só com o botão da linha.
+2. Clica num teste que falhou e depois no nome da captura para a ver; outro clique fecha-a.
+3. «Abrir o rasto» corre `playwright show-trace` num terminal.
+
+**Fluxo (por dentro)**
+
+1. `test_run` corre o Playwright do `node_modules` do projecto com o relatório JSON (`tutor_eval::testrun::playwright`); a configuração do projecto manda no resto.
+2. A captura vem pelo comando `test_artifact`, que só lê imagens dentro da pasta aberta.
+
+**Dicas**
+
+- As capturas, os vídeos e os rastos só existem se a configuração os pedir (`screenshot`, `video`, `trace` em `use`).
+
+**Limites**
+
+- O dxtutor não instala o Playwright nem os browsers dele.
+- «Watch» não corre testes de ponta a ponta: demoram e podem precisar de um servidor.
+- Correr um só teste corre-o em todos os browsers da configuração.
+- Ainda não lê o Cypress.
+
+<sub>Cobre: `shot-toggle`, `trace-open`, `video-open`</sub>
+
+### Correr só os testes de uma etiqueta
+
+**Onde:** barra de actividade › Testing › um runner com etiquetas
+
+Por baixo do comando do runner aparecem as etiquetas do projecto; clicar numa corre só os testes dela.
+
+**Como usar**
+
+1. No Playwright, marca o teste com `{ tag: "@lento" }` ou `@lento` no título.
+2. No pytest, declara o marcador em `markers`, na configuração.
+
+**Fluxo (por dentro)**
+
+1. `test_run` com o âmbito `tag`: `playwright test --grep` ou `pytest -m`. O backend recusa uma etiqueta que o runner não tem.
+
+**Limites**
+
+- Os marcadores do pytest só aparecem se estiverem declarados na configuração.
+- O cargo e o Go não têm etiquetas.
+
+<sub>Cobre: `runner-tag`</sub>
+
+### Watch: correr os testes quando os ficheiros mudam
+
+**Onde:** barra de actividade › Testing › «Watch»
+
+Ligado, corre os testes afectados sempre que um ficheiro do projecto muda no disco: uma gravação do editor, uma mudança do Co-Dev, um comando num terminal ou uma troca de ramo.
+
+**Como usar**
+
+1. Liga o interruptor por baixo dos runners. Fica ligado até o desligares ou abrires outra pasta.
+
+**Fluxo (por dentro)**
+
+1. `test_watch` liga o vigia (`tutor_eval::testrun::watch`), que junta as mudanças seguidas e emite `tests://changed` sem os ficheiros que o git ignora.
+2. Cada volta chama `test_run` com o âmbito `changed` e esses ficheiros. O que muda durante uma volta espera pela seguinte.
+
+**Dicas**
+
+- Se os testes escrevem ficheiros no projecto, põe-nos no `.gitignore`.
+
+**Limites**
+
+- Um ficheiro que muda em duas voltas seguidas, enquanto os testes correm, não conta na segunda: seria a corrida a chamar-se a si própria. As gravações do editor contam sempre.
+- Numa pasta com mais de 5000 pastas (Linux) contam só as gravações do editor.
+- Não corre testes de ponta a ponta nem de carga.
+
+<sub>Cobre: `watch`</sub>
+
 ---
 
 ## Servidor de linguagem (LSP)
@@ -1898,6 +2165,7 @@ Na app desktop, o editor fala com o servidor de linguagem de cada ficheiro (rust
 | [Completion por palavras quando não há servidor](#completion-por-palavras-quando-nao-ha-servidor) | editor: ao escrever 2 letras de um nome · Ctrl+Espaço |
 | [Comentário de bloco (Ctrl+Shift+A) e Ctrl+/ sem comentário de linha](#comentario-de-bloco-ctrlshifta-e-ctrl-sem-comentario-de-linha) | editor: Ctrl+Shift+A (ou Shift+Alt+A) · editor: Ctrl+/ |
 | [Format Document sem servidor: só o que é seguro](#format-document-sem-servidor-so-o-que-e-seguro) | editor: Shift+Alt+F |
+| [Quem usa cada função (Rust)](#quem-usa-cada-funcao-rust) | editor: no fim da linha que define a função · paleta: «Rust: Who Uses This Function» · paleta: «Rust: Show or Hide the Uses of Each Function» |
 
 ### Servidor de linguagem em falta: maneiras de instalar, Copiar, Instalar e Verificar outra vez
 
@@ -2091,7 +2359,7 @@ Lista os servidores de linguagem que estão a correr: o nome, a pasta, o PID, o 
 
 **Fluxo (por dentro)**
 
-1. `lsp_servers` devolve a lista (`src-tauri/src/lsp/lifecycle.rs::list`); a memória é a do servidor e dos processos que ele arrancou, lida do `/proc` (só em Linux). O ecrã (`ui/servers-view.ts`) relê-a de 2 em 2 s e logo que o backend avisa que mudou (`lsp://servers`).
+1. `lsp_servers` devolve a lista (`src-tauri/src/lsp/lifecycle.rs::list`); a memória é a do servidor e dos processos que ele arrancou, lida ao sistema (`tutor_eval::procinfo`, em Linux e macOS). O ecrã (`ui/servers-view.ts`) relê-a de 2 em 2 s e logo que o backend avisa que mudou (`lsp://servers`).
 2. «Stop» (`lsp_server_stop`) e «Restart» (`lsp_server_restart`) param o servidor como o protocolo pede: `shutdown`, depois `exit`, e o processo é recolhido; se não sair a tempo (2 s + 1 s), é morto com o que arrancou (o grupo de processos dele).
 3. O registo de cada servidor (stderr e as mensagens `logMessage` de erro, aviso e informação) fica no backend num anel limitado (500 linhas, 256 KiB), mascarado pelas regras de protecção de dados antes de sair; chega ao Output pelo evento `lsp://log` e lê-se de novo com `lsp_server_log` (por exemplo, depois de mudares de língua).
 
@@ -2101,7 +2369,7 @@ Lista os servidores de linguagem que estão a correr: o nome, a pasta, o PID, o 
 
 **Limites**
 
-- A memória só se mostra em Linux.
+- A memória só se mostra em Linux e macOS.
 - Parar um servidor não o desliga: o próximo pedido de um ficheiro da linguagem dele arranca-o outra vez. Para o desligar de vez, usa `"server": null` na linguagem, no teu `lsp.json`.
 
 <sub>Cobre: `lsp:cmd-servers`, `lsp:servers-restart`, `lsp:servers-stop`, `lsp:servers-log`</sub>
@@ -2230,6 +2498,34 @@ Sem um servidor que formate o ficheiro, o Shift+Alt+F tira os espaços no fim da
 - Um ficheiro sem estilo dominante (tantas linhas com tabs como com espaços) não é re-indentado.
 
 <sub>Cobre: `lsp:format-fallback`</sub>
+
+### Quem usa cada função (Rust)
+
+**Onde:** editor: no fim da linha que define a função · paleta: «Rust: Who Uses This Function» · paleta: «Rust: Show or Hide the Uses of Each Function»
+
+Num ficheiro Rust, cada função mostra no fim da linha dela quantas vezes o nome aparece no projecto. Um clique abre a lista dos sítios, e escolher um leva-te lá.
+
+**Como usar**
+
+1. Abre um ficheiro `.rs` de uma pasta e clica na nota («3 uses»). Pelo teclado: põe o cursor na linha da função e escolhe «Rust: Who Uses This Function» na paleta.
+2. Para as esconder, «Rust: Show or Hide the Uses of Each Function». A escolha fica guardada.
+
+**Fluxo (por dentro)**
+
+1. O `file_usages` (`tutor_eval::codemap`) conta o nome em todos os `.rs` da pasta, com o texto que tens no ecrã; guarda a conta de cada ficheiro até ele mudar. O editor pede-a quando o ficheiro abre e 1,2 s depois de parares de escrever.
+2. A lista vem do `symbol_relations`, com a mesma regra, por isso os dois números batem certo.
+
+**Dicas**
+
+- O Shift+F12 pergunta ao servidor de linguagem, que distingue duas funções com o mesmo nome.
+
+**Limites**
+
+- É por nome: com duas funções `new`, a nota diz «deste nome» e quantas definições há.
+- Só Rust. A `main` e os testes não levam nota: quem os chama é o Rust, não o teu código.
+- «sem usos encontrados» não quer dizer que se pode apagar: um método de um trait ou uma função exportada podem ser chamados de fora.
+
+<sub>Cobre: `lsp:usages`</sub>
 
 ---
 
@@ -2408,7 +2704,7 @@ O separador Ops lê as ferramentas reais do projecto: o pipeline de infraestrutu
 
 | Acção | Onde |
 |---|---|
-| [Abrir o Ops](#abrir-o-ops) | paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» · pane Infra › Ambientes › «Ops ›» · pane Infra › Entrega e operação › «Ops ›» |
+| [Abrir o Ops](#abrir-o-ops) | paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › Ambientes › «Ops» · pane Infra › Entrega e operação › «Ops» |
 | [Pipeline de IaC](#pipeline-de-iac) | Ops › Infraestrutura como código › Pipeline · pane Infra › Entrega e operação › uma pasta de IaC (abre o Ops com ela escolhida) |
 | [Aplicar o plano revisto](#aplicar-o-plano-revisto) | Ops › Pipeline › «Apply in a terminal…» |
 | [Plano: o que muda, o raio de impacto e o custo](#plano-o-que-muda-o-raio-de-impacto-e-o-custo) | Ops › Infraestrutura como código › Plano |
@@ -2423,7 +2719,7 @@ O separador Ops lê as ferramentas reais do projecto: o pipeline de infraestrutu
 
 ### Abrir o Ops
 
-**Onde:** paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › «Ops — IaC · Kubernetes · Cloud» · pane Infra › Ambientes › «Ops ›» · pane Infra › Entrega e operação › «Ops ›»
+**Onde:** paleta: «Ops: IaC Plan, Kubernetes and Cloud» · pane Infra › Ambientes › «Ops» · pane Infra › Entrega e operação › «Ops»
 
 Abre o separador Ops com as secções Infraestrutura como código, Kubernetes, Cloud, Runbooks e Fontes de dados.
 
@@ -2446,7 +2742,7 @@ Abre o separador Ops com as secções Infraestrutura como código, Kubernetes, C
 
 **Onde:** Ops › Infraestrutura como código › Pipeline · pane Infra › Entrega e operação › uma pasta de IaC (abre o Ops com ela escolhida)
 
-Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segredos guardados no estado, o plano, o drift, conftest e infracost sobre a pasta escolhida. Cada etapa diz ok, falhou, não instalado (com como instalar), não ligado ou saltado — uma ferramenta em falta nunca aparece a verde. Uma pasta que seja um chart do Helm corre as etapas dele: lint, template (o desenho é o plano que lês), checkov, trivy e conftest.
+Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segredos guardados no estado, o plano, o drift, conftest e infracost sobre a pasta escolhida. Cada etapa diz ok, falhou, não instalado (com como instalar), não ligado ou saltado — uma ferramenta em falta nunca aparece a verde. Uma pasta que seja um chart do Helm corre as etapas dele: lint, template (o desenho é o plano que lês), checkov, trivy e conftest. Numa unidade do Terragrunt (uma pasta com um `terragrunt.hcl` que inclui outro ou diz que módulo usa) as etapas são as mesmas, mas quem corre o init, o validate, o plano, o estado e o apply é o `terragrunt`.
 
 **Como usar**
 
@@ -2459,7 +2755,8 @@ Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segred
 1. O backend (`iac_pipeline_run`) corre as ferramentas no ambiente da shell de login e emite `iac://stage` ao começar e acabar cada etapa.
 2. O plano fica guardado na pasta de dados da app com o hash do ficheiro e da configuração (0600, apagado ao fim de um dia).
 3. Uma etapa falhada bloqueia o apply — no Rust, não na interface.
-4. Num chart, o `helm template` escreve o que desenhou num ficheiro temporário e é esse YAML que o conftest lê; o checkov e o trivy lêem o chart e desenham-no eles mesmos.
+4. Numa unidade do Terragrunt nada corre pelo `tofu` directamente, salvo a formatação dos `.tf` que lá estejam: sozinho, ele ignoraria os inputs e o estado da unidade. O pipeline nunca cria o bucket do estado.
+5. Num chart, o `helm template` escreve o que desenhou num ficheiro temporário e é esse YAML que o conftest lê; o checkov e o trivy lêem o chart e desenham-no eles mesmos.
 
 **Dicas**
 
@@ -2469,7 +2766,9 @@ Corre init, fmt, validate, as regras internas, tflint, checkov, trivy, os segred
 
 **Limites**
 
-- O Terragrunt ainda não entra no pipeline.
+- Uma unidade do Terragrunt sem `.tf` seus salta o tflint, o checkov e o trivy: corre o pipeline na pasta do módulo.
+- O Terragrunt executa os comandos que os ficheiros dele nomeiam (`run_cmd`, hooks): por isso a revisão de um PR não o corre, di-lo.
+- Numa unidade, uma mudança em qualquer `.tf` ou `.hcl` do projecto pede um plano novo antes do apply.
 - Um chart não se aplica aqui: isso é o deploy guiado.
 - Cada corrida faz `init`, que pode descarregar providers.
 - Um chart desenha-se com os `values.yaml` dele — não com os valores de um ambiente.
@@ -2588,7 +2887,7 @@ O namespace para onde o pane Infra aponta: pods (com o problema de cada um), dep
 
 **Como usar**
 
-1. No pane Infra, escolhe o contexto e o namespace de um ambiente e carrega em «Ops ›» desse ambiente.
+1. No pane Infra, escolhe o contexto e o namespace de um ambiente e carrega em «Ops» desse ambiente.
 2. «Logs» abre logo num terminal; «Shell», «Restart», «Scale…», «Port-forward…», «Roll back to this…» e «Delete» pedem aprovação com o comando exacto.
 3. «✦ Why?» num pod com problemas pede ao Co-Dev a causa provável.
 
@@ -2705,13 +3004,13 @@ A actividade Platform mostra só o que é teu, com a acção e a prova de que fu
 
 | Acção | Onde |
 |---|---|
-| [A minha fila](#a-minha-fila) | paleta: «Platform: My Queue» · pane Infra › Entrega e operação › «A minha fila ›» |
+| [A minha fila](#a-minha-fila) | paleta: «Platform: My Queue» · pane Infra › Entrega e operação › «A minha fila» |
 | [Revisão de PR de infra](#revisao-de-pr-de-infra) | paleta: «Platform: Review an Infrastructure PR…» · a fila › «Review the PR» |
-| [Incidentes](#incidentes) | paleta: «Platform: Incidents» · pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes ›» |
+| [Incidentes](#incidentes) | paleta: «Platform: Incidents» · pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes» |
 
 ### A minha fila
 
-**Onde:** paleta: «Platform: My Queue» · pane Infra › Entrega e operação › «A minha fila ›»
+**Onde:** paleta: «Platform: My Queue» · pane Infra › Entrega e operação › «A minha fila»
 
 Lista o que está à tua espera, calculado do estado real: PRs que pedem a tua revisão (com a regra do CODEOWNERS), achados de IaC bloqueantes em `.tf` que mudaste, runbooks recorrentes em atraso, incidentes que comandas e o teu último deploy falhado. Cada item diz porque é teu e tem uma acção.
 
@@ -2743,23 +3042,27 @@ Mostra o diff de um PR e «Antes do merge»: o CI, o plano, a política e o cust
 **Como usar**
 
 1. Dá o número do PR.
-2. Lê as verificações e o diff; «✦ Review with Co-Dev» pede-lhe um comentário.
-3. «Approve…», «Request changes…» ou «Comment…» publicam a revisão depois de aprovares o comando `gh` exacto.
+2. Lê as verificações e o diff; «✦ Review with Co-Dev» pede-lhe que comente as linhas que importam.
+3. Cada comentário aparece por baixo da sua linha do diff; «Include in the review» junta-o à revisão que vais publicar, na mesma linha do PR no GitHub.
+4. «Approve…», «Request changes…» ou «Comment…» publicam a revisão, com os comentários incluídos, depois de aprovares o comando `gh` exacto.
 
 **Fluxo (por dentro)**
 
 1. O backend busca a cabeça do PR para uma worktree temporária, corre o pipeline nas pastas de IaC que ele toca e remove-a.
 2. Aprovar com uma verificação a falhar exige um motivo (no Rust), que vai para o PR; um PR que mudou depois da revisão é recusado. Fica no registo antes e com o resultado.
+3. O diff vai ao modelo em uso com o número de cada linha; a resposta volta com o ficheiro e a linha de cada comentário. Um comentário a uma linha que não está no diff fica à parte, nunca noutra linha.
 
 **Limites**
 
-- Os comentários do Co-Dev vêm no chat, não ancorados às linhas do diff.
+- Os comentários incluídos vão no texto da revisão, com o ficheiro e a linha; no GitHub não ficam presos à linha.
+- Num diff longo, o Co-Dev lê só os primeiros 60 000 caracteres, e a vista di-lo.
+- Aprovar não leva os comentários incluídos: usa «Comment…» ou «Request changes…».
 
-<sub>Cobre: `pf:ask-pr`, `pf:submit`, `pf:ask-codev-pr`, `cmd:Platform: Review an Infrastructure PR…`</sub>
+<sub>Cobre: `pf:ask-pr`, `pf:submit`, `pf:ask-codev-pr`, `pf:keep`, `cmd:Platform: Review an Infrastructure PR…`</sub>
 
 ### Incidentes
 
-**Onde:** paleta: «Platform: Incidents» · pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes ›»
+**Onde:** paleta: «Platform: Incidents» · pane Infra › Entrega e operação › um incidente aberto, ou «Incidentes»
 
 Incidentes locais, abertos por uma pessoa: a cronologia (evidência, verificações feitas e não feitas, notas), o estado, a confiança e a pergunta «a causa principal estava certa?».
 
@@ -3018,6 +3321,7 @@ Percursos guiados para aprender uma linguagem, um framework ou uma ferramenta: l
 | [O cluster de prática do Kubernetes: arrancar, apagar, e avaliar ao vivo](#o-cluster-de-pratica-do-kubernetes-arrancar-apagar-e-avaliar-ao-vivo) | Learning Track › Kubernetes › um passo das unidades 12 a 18 › cartões «Prepare this course» e «Practice cluster» |
 | [Ler uma lição interactiva: correr, ver o erro, seguir a memória](#ler-uma-licao-interactiva-correr-ver-o-erro-seguir-a-memoria) | Learning Track › um curso com lições (o Rust, as primeiras unidades do Go) › o primeiro passo da unidade |
 | [Desafios com pistas e com o que não se pode usar](#desafios-com-pistas-e-com-o-que-nao-se-pode-usar) | Learning Track › um desafio de uma unidade com lição |
+| [Perguntar ao Tutor](#perguntar-ao-tutor) | Learning Track › qualquer passo › «Perguntar ao Tutor», no fundo do painel |
 | [Completar o exercício com o Co-Dev (sem pontos)](#completar-o-exercicio-com-o-co-dev-sem-pontos) | Learning Track › um desafio por passar › «✦ Completar com o Co-Dev» · o chat, com o exercício aberto: «completa o exercício», «delega ao Co-Dev escrever o código no editor», «implementa a função» |
 
 ### Escolher o que aprender: linguagens e «Frameworks & tools»
@@ -3044,13 +3348,14 @@ Mostra as 10 linguagens oficiais e, numa secção à parte, os frameworks e as f
 
 - Um framework ou ferramenta instala-se como uma linguagem: em «Course plugins», escreve o id (`django`) para o plugin oficial, ou `owner/repo` para outro.
 - No primeiro passo, «About» mostra a documentação oficial e o que instalar para praticar.
+- A escolha fecha-se no botão do canto, com Esc ou com um clique fora da caixa; volta a abrir-se em «Choose what to learn».
 
 **Limites**
 
 - No browser não há cursos: os cartões ficam desactivados, «In the desktop app».
 - Instalar precisa de rede (o GitHub); depois, o curso prepara-se uma vez (ver «Preparar um curso»).
 
-<sub>Cobre: `lt-pick`, `lt-onboard`, `lt-install`, `lt-get`, `lt-remove`</sub>
+<sub>Cobre: `lt-pick`, `lt-onboard`, `lt-install`, `lt-get`, `lt-remove`, `learn:close`</sub>
 
 ### Passo de projecto: vários ficheiros
 
@@ -3295,6 +3600,33 @@ O desafio diz o que se pede (escrever, corrigir ou completar), o que a resposta 
 - Só na app desktop: a avaliação corre no contentor do curso.
 
 <sub>Cobre: `lb-hint`</sub>
+
+### Perguntar ao Tutor
+
+**Onde:** Learning Track › qualquer passo › «Perguntar ao Tutor», no fundo do painel
+
+O Tutor dá-te uma pista ou uma pergunta sobre o passo aberto, a partir do que já escreveste. Responde o modelo que estiver em uso no Co-Dev, de qualquer fornecedor. Só explica: não escreve no teu editor, e os pontos do passo não mudam.
+
+**Como usar**
+
+1. Carrega em «Perguntar ao Tutor».
+2. Lê a resposta na conversa do Co-Dev; se quiseres saber mais, escreve a pergunta seguinte ali mesmo.
+
+**Fluxo (por dentro)**
+
+1. Vão no pedido o enunciado do passo, o teu código (num projecto, os ficheiros do passo) e, se a última avaliação falhou, o que ela disse. A solução e os testes ocultos nunca vão: a página não os tem.
+2. O pedido segue pelo `codevAsk` com a intenção `explain`, sem ferramentas; a pergunta e a resposta ficam na conversa.
+
+**Dicas**
+
+- Depois de um «Submit» que não passou, pergunta logo: o Tutor lê o que falhou.
+
+**Limites**
+
+- Precisa de um fornecedor com chave, ou do Ollama; se o modelo não responder, o cartão diz porquê.
+- Um passo muito grande vai cortado (12 000 caracteres de código, 4000 da avaliação).
+
+<sub>Cobre: `learn:ask`</sub>
 
 ### Completar o exercício com o Co-Dev (sem pontos)
 
@@ -4505,6 +4837,124 @@ Abre a paleta com as conversas do Co-Dev, os agentes externos, as issues à espe
 - O Ctrl+J continua a abrir e fechar o painel inferior, como no VS Code.
 
 <sub>Cobre: `cmd:Go: Jump To…`</sub>
+
+---
+
+## Run and Debug: ver e mudar os valores com o programa parado
+
+Com o programa parado, vês quanto vale cada nome sem sair do código, mudas um valor para experimentar uma hipótese e recomeças com o código que acabaste de escrever.
+
+<sub>Código: `ui-app/src/features/debug/`, `ui-app/src/app/hover-value.ts`, `crates/tutor-eval/src/dapc.rs`, `crates/tutor-eval/src/dbglang.rs` · revisto em 2026-12-23</sub>
+
+| Acção | Onde |
+|---|---|
+| [Depurar um programa ou um teste em Python ou Go](#depurar-um-programa-ou-um-teste-em-python-ou-go) | editor › F5 · Run and Debug › depurar um teste |
+| [Ver o valor ao passar o rato](#ver-o-valor-ao-passar-o-rato) | editor › rato parado sobre um nome, com o programa parado nesse ficheiro |
+| [Mudar o valor de uma variável](#mudar-o-valor-de-uma-variavel) | Run and Debug › Variables › «✎» na linha da variável, ou duplo clique nela |
+| [Recomeçar com o código de agora (Restart)](#recomecar-com-o-codigo-de-agora-restart) | barra do depurador › Recomeçar · atalho › Ctrl+Shift+F5 |
+
+### Depurar um programa ou um teste em Python ou Go
+
+**Onde:** editor › F5 · Run and Debug › depurar um teste
+
+Os breakpoints, os passos, a pilha e as variáveis funcionam em Python e em Go como em Rust, e o Co-Dev conduz a mesma sessão com o /debug.
+
+**Como usar**
+
+1. Abre a pasta do projecto e põe um breakpoint.
+2. Carrega em F5 e escolhe o programa, ou escolhe um teste pelo nome.
+3. Para o Co-Dev encontrar e corrigir o problema, escreve /debug com o nome do teste que falha.
+
+**Fluxo (por dentro)**
+
+1. Python usa o debugpy do projecto (.venv ou venv) ou o do dxtutor; Go usa o dlv.
+2. Uma excepção que ninguém apanha, um teste que falha ou um panic param o programa nessa linha; a caixa no painel desliga-o.
+
+**Dicas**
+
+- Se faltar o depurador, o dxtutor mostra o comando que o instala: copia-o para o terminal.
+
+**Limites**
+
+- O dxtutor não instala o debugpy nem o dlv.
+- Um projecto Django corre-se com o RUN, não com o F5.
+- Em Python, passar o rato não mostra uma property: lê-la correria código do teu programa.
+
+<sub>Cobre: `f5:python-go`</sub>
+
+### Ver o valor ao passar o rato
+
+**Onde:** editor › rato parado sobre um nome, com o programa parado nesse ficheiro
+
+Mostra o tipo e o valor da variável ou do campo debaixo do rato, com os primeiros campos se for uma estrutura.
+
+**Como usar**
+
+1. Põe um breakpoint, carrega em F5 e espera pela paragem.
+2. Deixa o rato parado meio segundo sobre um nome, p.ex. `total`, ou sobre um campo, p.ex. `head` em `self.order.head`.
+
+**Fluxo (por dentro)**
+
+1. O valor lê-se no frame escolhido na pilha e aparece primeiro; a informação do servidor de linguagem junta-se por baixo quando chega.
+2. Só se avaliam nomes e campos: uma chamada, uma macro ou texto não mostram valor, porque passar o rato não pode correr código do teu programa.
+
+**Dicas**
+
+- Escolhe outro frame na pilha para veres os valores de quem chamou a função.
+
+**Limites**
+
+- Precisa de uma sessão DAP (lldb-dap); com o gdb há só os valores no painel.
+- Só no ficheiro do frame escolhido, e enquanto o programa está parado.
+
+<sub>Cobre: `hover:value`</sub>
+
+### Mudar o valor de uma variável
+
+**Onde:** Run and Debug › Variables › «✎» na linha da variável, ou duplo clique nela
+
+Muda o valor na memória do programa parado, para experimentares o que acontece sem recompilar.
+
+**Como usar**
+
+1. Com o programa parado, carrega em «✎» na linha da variável.
+2. Escreve o valor e carrega em Enter; Esc deixa como estava.
+3. Continua ou anda um passo: o programa segue com o valor novo.
+
+**Fluxo (por dentro)**
+
+1. O depurador recebe o valor (`setVariable`), e o painel, as watches e os valores no editor lêem-se outra vez. Um valor que o depurador recusa não muda nada, e um aviso diz porquê.
+
+**Limites**
+
+- Só valores simples (números, booleanos, caracteres): uma estrutura muda-se campo a campo.
+- O ficheiro não muda: no próximo arranque o valor volta a ser o do código.
+- Numa gravação (rr) não se muda nada: ela já aconteceu.
+
+<sub>Cobre: `dbg-set`</sub>
+
+### Recomeçar com o código de agora (Restart)
+
+**Onde:** barra do depurador › Recomeçar · atalho › Ctrl+Shift+F5
+
+Pára a sessão, volta a construir o mesmo programa ou teste e lança-o com os mesmos argumentos e breakpoints.
+
+**Como usar**
+
+1. Corrige o código durante a paragem.
+2. Carrega em «Recomeçar».
+
+**Fluxo (por dentro)**
+
+1. Se o código não compila, o programa antigo não é lançado: o painel mostra o erro.
+2. Um teste volta a ser escolhido pelo nome; se já não existir, o painel di-lo.
+
+**Limites**
+
+- Um executável que indicaste à mão é lançado como está: o dxtutor não sabe como se constrói.
+- Numa gravação (rr), volta ao princípio da gravação.
+
+<sub>Cobre: `tb:restart`</sub>
 
 ---
 

@@ -3,7 +3,7 @@
 // nome na barra de estado, o realce da gramática, o Ctrl+/ com o `#` do language-configuration; a página da extensão diz
 // o que ela acrescenta (e que não há servidor); desinstalar tira tudo. E o VSIX do Go mostra o gopls para o go.mod.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, tabs } from "./harness";
 import { vsixZip, type VsixId } from "./fixtures/vsix";
 
 let w: any;
@@ -40,7 +40,7 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
     w.FS[KEY] = { content: "# regras\nRewriteEngine On\n" };
 
     // sem a extensão: o registo não conhece o ficheiro
-    w.openPath(KEY);
+    tabs().openPath(KEY);
     expect(lang()).toBe("Texto");
     const generic = hl(1); // o realce genérico: palavras com maiúscula como tipos
     expect(generic).toBe('<span class="ty">RewriteEngine</span> <span class="ty">On</span>');
@@ -48,7 +48,7 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
     await installVsix("mrmlnc.vscode-apache");
     expect(seen).toEqual([1]);
     expect(X.EXS.vsix[0]).toMatchObject({ id: "mrmlnc.vscode-apache", contrib: { grammars: ["apacheconf"], languages: ["apacheconf"], warnings: [] } });
-    w.openPath(KEY);
+    tabs().openPath(KEY);
     expect(lang()).toBe("Apache");
     expect(hl(0)).toBe('<span class="cm"># regras</span>');
     expect(hl(1)).toBe('<span class="kw">RewriteEngine</span> On'); // a gramática do VSIX
@@ -70,7 +70,7 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
     X.extRemove("mrmlnc.vscode-apache");
     expect(seen).toEqual([1, 0]);
     w.FS[KEY].content = "# regras\nRewriteEngine On\n";
-    w.openPath(KEY);
+    tabs().openPath(KEY);
     expect(lang()).toBe("Texto");
     expect(hl(1)).toBe(generic);
     const before = w.FS[KEY].content;
@@ -84,13 +84,13 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
     await installVsix("mrmlnc.vscode-apache");
     const KEY = w.ROOT + "conf/site.conf";
     w.FS[KEY] = { content: "Listen 80\n" };
-    w.openPath(KEY);
+    tabs().openPath(KEY);
     expect(lang()).toBe("Apache");
     X.extToggle("mrmlnc.vscode-apache");
-    w.openPath(KEY);
+    tabs().openPath(KEY);
     expect(lang()).toBe("Texto");
     X.extToggle("mrmlnc.vscode-apache");
-    w.openPath(KEY);
+    tabs().openPath(KEY);
     expect(lang()).toBe("Apache");
   });
 
@@ -106,7 +106,7 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
     expect(rows[at("go.asm") + 1]).toContain("No language server");
     const KEY = w.ROOT + "svc/go.mod";
     w.FS[KEY] = { content: "module example.com/x\n\ngo 1.22\n" };
-    w.openPath(KEY);
+    tabs().openPath(KEY);
     expect(lang()).toBe("Go Module File");
     expect(hl(0)).toContain("<span");
   });

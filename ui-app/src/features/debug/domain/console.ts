@@ -41,7 +41,13 @@ export function hexRows(address: string, bytes: number[], width = 16): HexRow[] 
   return rows;
 }
 
-export interface TestBinary { target: string; kind: string; executable: string; cwd: string; tests: string[] }
+export interface TestBinary {
+  target: string; kind: string; executable: string; cwd: string; tests: string[];
+  /** L5: `native` (Rust), `python` or `go`; the arguments that run one test (`{test}` is its name); why it has none */
+  language?: import("./dap").Language;
+  args?: string[];
+  error?: string | null;
+}
 export interface TestPick { label: string; binary: TestBinary; name: string }
 
 /** The tests of the project as picker items: `name — target (kind)` (the target only when there are several). */
@@ -50,5 +56,8 @@ export function testPicks(bins: TestBinary[]): TestPick[] {
   return bins.flatMap((b) => b.tests.map((name) => ({ label: many ? `${name} — ${b.target} (${b.kind})` : name, binary: b, name })));
 }
 
-/** The arguments that run exactly one test with its output shown (`testbins::test_args`). */
-export const testArgs = (name: string): string[] => ["--exact", name, "--nocapture"];
+/** The arguments that run exactly one test with its output shown: the binary's own (`testbins::TestBinary::args`). */
+export const testArgs = (p: TestPick): string[] => (p.binary.args?.length ? p.binary.args : ["--exact", "{test}", "--nocapture"]).map((a) => a.split("{test}").join(p.name));
+
+/** What did not build or load among the tests (a language that failed does not hide the others). */
+export const testErrors = (bins: TestBinary[]): string[] => bins.flatMap((b) => (b.error ? [b.error] : []));
