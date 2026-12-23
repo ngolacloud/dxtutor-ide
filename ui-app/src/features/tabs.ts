@@ -206,11 +206,13 @@ const EACT: [string, string, string, string][] = [['bulb', 'Explain', 'Ctrl+K E'
 /* os botões da barra de acções do editor chamam a função importada (ADR-0004, U5a; o último, o hoodCmd, na U7p25) */
 const EACT_LOCAL: Record<string, () => unknown> = { explainCmd: () => explainCmd(), reviewCmd: () => reviewCmd(), startDebug: () => startDebug(), dxRun: () => runProject(), hoodCmd: () => hoodCmd() };
 registerActions(Object.fromEntries(EACT.map((a) => [`tabs:${a[3]}`, { click: () => void EACT_LOCAL[a[3]]() }])));
+/** O nome do botão na língua da interface («Code review», «Debug», «RUN» e «Visualize» são iguais nas duas). */
+const eactLabel = (l: string): string => (l === "Explain" ? tt("explain") : l === "Under the hood" ? tt("hood") : l);
 function showWithActions(id: string | null): void {
   show(id);
   const t = tabOf(editorStore.currentTabId), b = $("#breadcrumbs");
   if (!b || !t || !["file", "diff"].includes(t.kind)) return;
-  b.insertAdjacentHTML("beforeend", `<span class="ed-acts">${EACT.map((a) => `<button title="${a[1]} (${a[2]})" data-action="tabs:${a[3]}">${svg(a[0])}<span>${a[1]}</span></button>`).join("")}</span>`);
+  b.insertAdjacentHTML("beforeend", `<span class="ed-acts">${EACT.map((a) => `<button title="${eactLabel(a[1])} (${a[2]})" data-action="tabs:${a[3]}">${svg(a[0])}<span>${eactLabel(a[1])}</span></button>`).join("")}</span>`);
 }
 
 /** Volta a desenhar o separador activo se for do tipo `kind`, mantendo o scroll (era do app.ts,

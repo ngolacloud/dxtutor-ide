@@ -115,6 +115,7 @@ const live = makeLiveRunner({
   save: L.save,
   reveal: () => { ensureTab(); L.setPanelTab("tests"); },
   render: () => scheduleLive(),
+  source: () => lt("statusTests"),
 });
 
 function ensureTab(): HTMLElement | null {
@@ -182,7 +183,7 @@ function drawLive(): void {
 }
 
 /** Corre a suite do projecto no separador «Tests» e devolve o resultado (a forma do `run_tests`). */
-function runLive(o: { source: string; command?: string } = { source: "Tests" }): Promise<LiveResult> {
+function runLive(o: { source: string; command?: string } = { source: lt("statusTests") }): Promise<LiveResult> {
   return live.start(o);
 }
 /** Os testes que se conhecem desta pasta, com o último resultado: os descobertos, os dos runners e os da corrida ao vivo
@@ -199,7 +200,7 @@ async function known(): Promise<KnownTest[]> {
 if (isDesktop()) {
   services.tests = { runLive, known };
   /* a paleta só existe depois do arranque: regista-se na primeira oportunidade */
-  setTimeout(() => L.addPaletteCommand("Tests: Run All (live)", "", () => { void runLive({ source: "Tests" }); }), 0);
+  setTimeout(() => L.addPaletteCommand("Tests: Run All (live)", "", () => { void runLive({ source: lt("statusTests") }); }), 0);
 }
 
 /** Abre o teste `i` da corrida: o sítio da falha, senão onde o teste está definido. */

@@ -6,7 +6,6 @@ import { services } from "./app/services";
 import type { AppAct } from "./app/ide-globals";
 import { translator } from "./app/i18n";
 import { INFRA_DESKTOP_MESSAGES } from "./features/infra/ui/desktop-messages";
-import { MENUS } from "./app/store/commands";
 import { $, svg } from "./core";
 
 declare global {
@@ -23,36 +22,10 @@ const activeTab: string | null = null;
 /* ═════════ ACTIVITY BAR ═════════ */
 // Activity bar NATIVA (VS Code core) + o Assistant próprio do dxtutor.
 // Ícones contribuídos por plugins NÃO entram aqui — vão para o overflow "…".
-export const ACTS: AppAct[]=[
-  {ic:'explorer',pane:'explorer',title:'Explorer'},
-  {ic:'search',pane:'search',title:'Search'},
-  {ic:'scm',pane:'scm',title:'Source Control',badge:'3'},
-  {ic:'run',pane:'run',title:'Run and Debug'},
-  {ic:'test',pane:'test',title:'Testing'},
-  {ic:'ext',pane:'ext',title:'Extensions',badge:'2'},
-  {ic:'sparkle',pane:'assistant',title:'Assistant (dxtutor)',accBadge:1},
-  {ic:'dots',overflow:1,title:'Additional Views…',spacer:1},
-  {ic:'account',pane:'account',title:'Accounts'},
-  {ic:'settings',pane:'settings',title:'Settings'},
-];
+export const ACTS: AppAct[]=[];
 // Vistas de plugin (só aparecem se o plugin estiver instalado) — vivem no overflow.
-export const OVERFLOW: { l?: string; pane?: string; sep?: number }[]=[
-  {l:'Remote Explorer',pane:'remote'},{l:'Containers',pane:'containers'},{l:'GitLens'},{l:'Python'},{l:'Launchpad'},
-  {sep:1},
-  {l:'Colab'},{l:'Cloud Code'},{l:'Google Cloud Data Agent Kit'},{l:'Firebase SQL Connect'},{l:'Kubernetes'},{l:'Makefile'},{l:'Prisma'},{l:'Ansible'},{l:'SonarQube Setup'},{l:'Trunk'},
-];
+export const OVERFLOW: { l?: string; pane?: string; sep?: number }[]=[];
 
-/* ═════════ MENUS ═════════ */
-MENUS.push(
-  {t:'File',items:[{l:'New Text File',k:'Ctrl+N'},{l:'New File…',k:'Ctrl+Alt+N'},{l:'New Window',k:'Ctrl+Shift+N'},{sep:1},{l:'Open File…',k:'Ctrl+O'},{l:'Open Folder…'},{l:'Open Recent',sub:[{l:'Clear Recently Opened'}]},{sep:1},{l:'Save',k:'Ctrl+S'},{l:'Save As…',k:'Ctrl+Shift+S'},{l:'Save All'},{sep:1},{l:'Preferences',sub:[{l:'Settings',k:'Ctrl+,'},{l:'Keyboard Shortcuts'},{l:'Color Theme',sub:[{l:'Grafite laranja',on:1},{l:'Slate índigo'},{l:'Papel claro'}]},{l:'Extensions'}]},{sep:1},{l:'Exit',k:'Ctrl+Q'}]},
-  {t:'Edit',items:[{l:'Undo',k:'Ctrl+Z'},{l:'Redo',k:'Ctrl+Y'},{sep:1},{l:'Cut',k:'Ctrl+X'},{l:'Copy',k:'Ctrl+C'},{l:'Paste',k:'Ctrl+V'},{sep:1},{l:'Find',k:'Ctrl+F'},{l:'Replace',k:'Ctrl+H'},{l:'Find in Files',k:'Ctrl+Shift+F'}]},
-  {t:'Selection',items:[{l:'Select All',k:'Ctrl+A'},{l:'Expand Selection',k:'Shift+Alt+→'},{sep:1},{l:'Add Cursor Above',k:'Ctrl+Alt+↑'},{l:'Add Cursor Below',k:'Ctrl+Alt+↓'},{l:'Select All Occurrences',k:'Ctrl+Shift+L'},{sep:1},{l:'Column Selection Mode'}]},
-  {t:'View',items:[{l:'Command Palette…',k:'Ctrl+Shift+P'},{l:'Open View…'},{sep:1},{l:'Appearance',sub:[{l:'Full Screen',k:'F11'},{l:'Zen Mode',k:'Ctrl+K Z'},{sep:1},{l:'Menu Bar',on:1},{l:'Status Bar',on:1},{l:'Activity Bar',on:1}]},{l:'Editor Layout',sub:[{l:'Split Up'},{l:'Split Down'},{l:'Split Right'},{sep:1},{l:'Single'},{l:'Two Columns'}]},{sep:1},{l:'Explorer',k:'Ctrl+Shift+E',on:1},{l:'Search',k:'Ctrl+Shift+F'},{l:'Source Control',k:'Ctrl+Shift+G'},{sep:1},{l:'Terminal',k:'Ctrl+`',on:1},{l:'Problems',k:'Ctrl+Shift+M'},{l:'Assistant',k:'Ctrl+Shift+A',on:1}]},
-  {t:'Go',items:[{l:'Back',k:'Alt+←'},{l:'Forward',k:'Alt+→'},{sep:1},{l:'Go to File…',k:'Ctrl+P'},{l:'Go to Symbol…',k:'Ctrl+Shift+O'},{l:'Go to Line…',k:'Ctrl+G'},{sep:1},{l:'Go to Definition',k:'F12'},{l:'Go to References',k:'Shift+F12'}]},
-  {t:'Run',items:[{l:'Start Debugging',k:'F5'},{l:'Run Without Debugging',k:'Ctrl+F5'},{l:'Stop',k:'Shift+F5'},{sep:1},{l:'Toggle Breakpoint',k:'F9'},{sep:1},{l:'Run Project…'},{l:'Run Tests'}]},
-  {t:'Terminal',items:[{l:'New Terminal',k:'Ctrl+Shift+`'},{l:'Split Terminal',k:'Ctrl+Shift+5'},{sep:1},{l:'Run Task…'},{l:'Run Build Task…',k:'Ctrl+Shift+B'},{sep:1},{l:'Clear'}]},
-  {t:'Help',items:[{l:'Welcome'},{l:'Documentation'},{l:'Show All Commands',k:'Ctrl+Shift+P'},{sep:1},{l:'About dxtutor IDE'}]},
-);
 /* fecha os menus a cada clique — registado aqui (primeiro, como sempre) mas resolvido na hora: o
    closeMenus é da features/menus.ts, que avalia depois (ADR-0004, U4d2) */
 document.addEventListener('click',()=>services.menus!.closeMenus());

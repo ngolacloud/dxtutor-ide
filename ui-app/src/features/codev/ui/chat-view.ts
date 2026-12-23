@@ -543,7 +543,7 @@ export const presenter: ChatPresenter = {
     d.className = "agent-report";
     const sum = document.createElement("summary");
     const b = document.createElement("span");
-    b.textContent = "Turn report";
+    b.textContent = tv("turnReport");
     sum.appendChild(b);
     const t = document.createElement("span");
     t.className = "ar-t";

@@ -3802,5 +3802,65 @@
 [
 "Projecto",
 "Project"
+],
+[
+"Execução do Co-Dev",
+"Co-Dev run"
+],
+[
+"Relatório do turno",
+"Turn report"
+],
+[
+"Percurso de aprendizagem",
+"Learning Track"
+],
+[
+"Definições",
+"Settings"
+],
+[
+"Guardar",
+"Save"
+],
+[
+"Preferências",
+"Preferences"
+],
+[
+"Mostrar terminal",
+"Show terminal"
+],
+[
+"Limpar",
+"Clear"
+],
+[
+"Aparência",
+"Appearance"
+],
+[
+"Parar",
+"Stop"
+],
+[
+"✓ aprovada por ti",
+"✓ approved by you"
+],
+[
+"Básico",
+"Basic"
+],
+[
+"Bem-vindo",
+"Welcome"
+],
+[
+"Aponta o KUBECONFIG e liga o cluster primeiro",
+"Point KUBECONFIG and connect the cluster first"
+],
+[
+"Aprovar",
+"Approve"
 ]
 ]

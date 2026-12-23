@@ -47,6 +47,7 @@ import { REVIEW_TAB_MESSAGES } from "../../features/codereview/ui/tab-messages";
 import { CODEREVIEW_MESSAGES } from "../../features/codereview/ui/messages";
 import { PROJECT_LABEL_MESSAGES } from "../../features/project/ui/label-messages";
 import { FRAME_MESSAGES } from "../../app/frame-messages";
+import { TABS_MESSAGES } from "../../features/tabs.messages";
 import { TEAM_MESSAGES, TEAM_NEW_MESSAGES } from "../../features/team.messages";
 import { CODEV_RUN_MESSAGES, CODEV_RUN_NEW_MESSAGES } from "../../features/codev/ui/run-messages";
 import { openCodevRun } from "../../features/codev/index";
@@ -337,7 +338,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     /* os rótulos incluem os dos submenus (Preferências › Definições/Tema) */
     type MItem = { l?: string; sub?: MItem[] };
     const flat = (items: MItem[]): string[] => items.flatMap(i => [i.l ?? "", ...(i.sub ? flat(i.sub) : [])]);
-    const labels = MENUS.flatMap(m => flat(m.items as MItem[]));
+    services.menus?.buildMenubar();
+    /* os títulos lêem-se da barra desenhada: o «Run» do menu é também o nome por que os módulos o procuram */
+    const labels = [...MENUS.flatMap(m => flat(m.items as MItem[])), ...Array.from(document.querySelectorAll("#menubar .menu-top"), b => b.textContent ?? "")];
     /* o desktop tem a SUA barra (Project, Pair): repõe-se a de antes, não a do `buildMenus` */
     MENUS.length = 0; MENUS.push(...menusBefore); services.menus?.buildMenubar();
     const keys = Object.keys(MENUS_MESSAGES[loc]) as Array<keyof typeof MENUS_MESSAGES["en"]>;
@@ -434,7 +437,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const badFrame = frame.filter(([sel, t]) => document.querySelector(sel)?.getAttribute("title") !== t).map(([sel]) => sel);
     if (!document.querySelector(".cmd-center")?.textContent?.includes(F.commandCentre)) badFrame.push(".cmd-center");
     if (badFrame.length) throw new Error("frame texts: " + JSON.stringify({ loc, badFrame }));
-    return { locale: loc, checked: want.length + wantRun.length + wantArch.length + frame.length + 1 };
+    /* C2g4e: a barra de acções do editor e o cabeçalho do percurso */
+    const B = TABS_MESSAGES[loc], file = Object.keys(workspaceStore.files)[0];
+    let acts = "";
+    if (file) { openPath(file); acts = document.querySelector("#breadcrumbs .ed-acts")?.textContent ?? ""; }
+    const badActs = file ? [B.explain, B.hood].filter((x) => !acts.includes(x)) : [];
+    if (badActs.length) throw new Error("editor action texts: " + JSON.stringify({ loc, badActs, acts }));
+    return { locale: loc, checked: want.length + wantRun.length + wantArch.length + frame.length + 1 + (file ? 2 : 0) };
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,

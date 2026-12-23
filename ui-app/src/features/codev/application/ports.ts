@@ -507,6 +507,8 @@ export interface LiveDeps {
   noFolder?(): boolean;
   /** O texto que diz que outro fornecedor respondeu (o escolhido não pode: sem chave ou desligado). */
   answeredBy?(used: string, chosen: string): string;
+  /** O que se mostra quando o fornecedor falha sem dizer porquê. */
+  unknownError?(): string;
 }
 
 

@@ -221,6 +221,7 @@ const liveChat = makeLiveChat({
   tool: doTool,
   noFolder: () => bridge.isDesktop() && !bridge.diskRoot(),
   answeredBy: (used, chosen) => liveT("answeredBy", { used, chosen }),
+  unknownError: () => liveT("error"),
 });
 
 /* ───── live hunks in the editor (RF-CODEV-STREAM §8) ─────
@@ -535,7 +536,7 @@ VIEW["codev-run"] = (_t, host) => {
 };
 /** Opens (or focuses) the «Co-Dev run» tab. */
 export function openCodevRun(): void {
-  bridge.openTab({ id: "codev-run", title: "Co-Dev run", kind: "codev-run" });
+  bridge.openTab({ id: "codev-run", title: chatViewT("runTab"), kind: "codev-run" });
 }
 
 /* ───── the Agent map: every agent session and its sub-agents (the composer's «● N agents» chip) ───── */

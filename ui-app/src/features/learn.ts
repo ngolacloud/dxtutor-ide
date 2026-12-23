@@ -133,7 +133,7 @@ const ltSeq=()=>ltUnits().flatMap((u:Unit)=>u.steps);
 const ltProg=(id:string):Progress=>({done:ltDone(id),assisted:!!LTS.assisted[dk(id)],redo:!!LTS.redo[dk(id)]});
 const ltPts=()=>ltSeq().reduce((a:number,s:Step)=>a+pointsOf(ltProg(s.id),s.points),0);
 function stars(d:number,kind?:string){if(kind==='concept'||!d)return'';const n=d<=3?1:d<=7?2:d<=12?3:d<=18?4:5;return `<span class="lt-stars" title="${tt("difficulty", {n})}">${'★'.repeat(n)}<i>${'★'.repeat(5-n)}</i></span>`;}
-const onbHead=():string=>`<div class="onb-brand">${svg('sparkle')} Learning Track<button class="ib onb-x" title="${tt("close")}" aria-label="${tt("close")}" data-action="learn:close">${svg('close')}</button></div>`;
+const onbHead=():string=>`<div class="onb-brand">${svg('sparkle')} ${tt("track")}<button class="ib onb-x" title="${tt("close")}" aria-label="${tt("close")}" data-action="learn:close">${svg('close')}</button></div>`;
 const onbClose=():void=>{$('#onb')?.classList.remove('show');};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#onb')?.classList.contains('show')){e.preventDefault();onbClose();}});
 function ltOnboard(step?:number){hydrateLT();let o=$('#onb');if(!o){document.body.insertAdjacentHTML('beforeend','<div id="onb"></div>');o=$('#onb')!;o.onclick=e=>{if(e.target===o)onbClose();};}

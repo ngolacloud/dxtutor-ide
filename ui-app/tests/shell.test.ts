@@ -10,6 +10,8 @@ const $ = (s: string) => document.querySelector(s) as HTMLElement;
 beforeEach(async () => {
   w = (await bootApp()) as Window & Record<string, any>;
   SHM = await import("../src/features/shell");
+  // a barra de actividade é montada pelo boot6 (que não corre no harness)
+  (await import("../src/boot")).ACTS.push({ ic: "scm", pane: "scm", title: "Source Control" }, { ic: "sparkle", pane: "codev", title: "Co-Dev" });
   SHM.buildActivity();
 });
 
@@ -44,8 +46,6 @@ it("togglePanel/setPanelTab: abre o painel inferior e mostra o separador pedido"
 
 it("badges conta as alterações por commitar e marca a execução do Co-Dev", async () => {
   const { agentStore } = await import("../src/app/store");
-  // o botão do Co-Dev entra no ACTS pelo boot6 (que não corre no harness)
-  (await import("../src/boot")).ACTS.push({ ic: "sparkle", pane: "codev", title: "Co-Dev" });
   SHM.buildActivity();
   agentStore.run.active = true;
   SHM.badges();

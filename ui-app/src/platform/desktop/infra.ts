@@ -188,7 +188,7 @@ async k8sConnect() {
 dxDeploy(_dxDeploy) {
   if (!R.root) return _dxDeploy();
   if (!needRt()) return { ok: false };
-  if (!ENVS.k8sOn) { goPane("infra"); toast("Point KUBECONFIG and connect the cluster first"); return { ok: false }; }
+  if (!ENVS.k8sOn) { goPane("infra"); toast(tdk("clusterFirst")); return { ok: false }; }
   const docs = k8sDocs();
   if (!docs.length) return _dxDeploy();
   flushSave();

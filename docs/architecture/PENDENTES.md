@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | # | Fatia | ADR | O que é | Ainda por fazer se |
 |---|---|---|---|---|
-| 3 | C2g4 → C2h | 0011 | Os textos por chave que faltam: as frases das ferramentas do agente, o `boot.ts`, o resto; depois sai o motor (182 pares hoje), que também escreve as teclas do macOS (`keyLabels`) | a métrica U6 do `ui-metrics.sh` |
+| 3 | C2g4 → C2h | 0011 | Os textos por chave que faltam: as frases dos resultados das ferramentas do agente, os papéis (`ROLE`), o resto; depois sai o motor (167 pares hoje), que também escreve as teclas do macOS (`keyLabels`) | a métrica U6 do `ui-metrics.sh` |
 | 4 | P4b | [0014](ADR-0014-project-backlog-colaboracao.md) | O quadro Tasks passa a vista sobre o Project e sai o `tasks.sqlite3` | `grep -n board_load src-tauri/src/lib.rs` responde |
 | 6 | B5b | 0012 | Partir o `board.rs` (2369), depois da P4b, que lhe tira código | idem |
 | 8 | P7b | 0014 | `agentStory`, com a P4b (o quadro antigo é quem o chama) | a linha do ADR |

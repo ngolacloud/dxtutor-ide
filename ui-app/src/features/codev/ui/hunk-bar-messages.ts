@@ -13,6 +13,8 @@ export const HUNK_BAR_MESSAGES = {
     acceptRest: "Accept the rest ({n})",
     rejectRest: "Reject the rest",
     nextGone: "The blocks left can no longer be shown: the file changed under them. Decide them on this bar with «Accept the rest» or «Reject the rest».",
+    reject: "Reject",
+    rejectedByYou: "✗ rejected by you",
   },
   ptAO: {
     leftOne: "{state} — falta decidir 1 bloco desta alteração",
@@ -23,6 +25,8 @@ export const HUNK_BAR_MESSAGES = {
     acceptRest: "Aceitar o resto ({n})",
     rejectRest: "Rejeitar o resto",
     nextGone: "Os blocos que faltam já não se podem mostrar: o ficheiro mudou por baixo deles. Decide-os nesta barra com «Aceitar o resto» ou «Rejeitar o resto».",
+    reject: "Rejeitar",
+    rejectedByYou: "✗ rejeitada por ti",
   },
 } satisfies Messages<string>;
 

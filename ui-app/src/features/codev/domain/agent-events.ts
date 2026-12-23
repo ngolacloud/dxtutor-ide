@@ -213,9 +213,9 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
     case "write":
       return s("path");
     case "glob":
-      return s("pattern") + (s("path") ? ` em ${s("path")}` : "");
+      return s("pattern") + (s("path") ? ` · ${s("path")}` : "");
     case "grep":
-      return `/${s("pattern")}/` + (s("glob") ? ` ${s("glob")}` : "") + (s("path") ? ` em ${s("path")}` : "");
+      return `/${s("pattern")}/` + (s("glob") ? ` ${s("glob")}` : "") + (s("path") ? ` · ${s("path")}` : "");
     case "git_diff":
       return (input.staged === true ? "--staged " : "") + s("path");
     case "backlog_propose":

@@ -16,6 +16,7 @@ export const DESKTOP_MESSAGES = {
     lastEnd: "last exit",
     dcAttached: "Project attached to the dev container",
     dcFailed: "The dev container did not start",
+    clusterFirst: "Point KUBECONFIG and connect the cluster first",
   },
   ptAO: {
     noRuntime: "Sem runtime de contentores ligado. Liga o socket do Docker ou do Podman em Infra.", noContainers: "Nenhum contentor.", noImages: "Nenhuma imagem.",
@@ -30,5 +31,6 @@ export const DESKTOP_MESSAGES = {
     lastEnd: "último fim",
     dcAttached: "Projecto ligado ao dev container",
     dcFailed: "O dev container não arrancou",
+    clusterFirst: "Aponta o KUBECONFIG e liga o cluster primeiro",
   },
 } satisfies Messages<string>;

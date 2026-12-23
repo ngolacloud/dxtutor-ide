@@ -154,7 +154,7 @@ async function harnessDoTool(t: DoToolArgs[0], host: DoToolArgs[1], role?: DoToo
     const p = String((t as { p?: unknown }).p);
     if (HS().isHuman('code') && !/\/learn\//.test(p)) { (tl(host, 'harness', services.workspace!.short(p)).querySelector('.tr') as HTMLElement).innerHTML = '<span class="bad">✖ writing code is yours in this project</span>'; services.shell!.log('harness', 'edit blocked: code is human-only'); return false; }
     const r = Object.keys(HS().RIGHT_RE).find((k) => HS().isHuman(k) && HS().RIGHT_RE[k].test(p));
-    if (r && agentStore.mode !== 'manual') { const d = tl(host, 'your call', HS().RIGHTS[r] + ' · ' + services.workspace!.short(p)); const v = await ask(d, [{ l: 'Approve', v: 1, pri: 1, done: '✓ approved by you' }, { l: 'Reject', v: 0, done: '✗ rejected by you' }]); if (!v) { services.shell!.log('humano', 'rejected ' + services.workspace!.short(p)); return false; } }
+    if (r && agentStore.mode !== 'manual') { const d = tl(host, 'your call', HS().RIGHTS[r] + ' · ' + services.workspace!.short(p)); const v = await ask(d, [{ l: tv('approve'), v: 1, pri: 1, done: tv('approvedByYou') }, { l: tHunkBar('reject'), v: 0, done: tHunkBar('rejectedByYou') }]); if (!v) { services.shell!.log('humano', 'rejected ' + services.workspace!.short(p)); return false; } }
   }
   return codevEngine.doTool(t, host, role);
 }

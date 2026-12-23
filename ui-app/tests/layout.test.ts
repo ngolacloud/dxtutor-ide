@@ -206,6 +206,7 @@ describe("caso de uso: a disposição", () => {
 describe("a feature ligada", () => {
   beforeEach(async () => {
     w = await bootApp();
+    (await import("../src/app/commands")).buildMenus(); // o que o arranque monta (o boot não corre no harness)
   });
   const load = async (): Promise<any> => await import("../src/features/layout/index");
 
