@@ -210,7 +210,7 @@ export const SEVS = ["bug", "risk", "perf", "style"] as const;
 
 export function scoreRing(score: number, ok: boolean): string {
   const deg = Math.max(0, Math.min(100, score)) * 3.6;
-  return `<div class="score cr-ring ${ok ? "ok" : "bad"}" style="--deg:${deg}deg">${score}<small>/100</small></div>`;
+  return `<div class="score cr-ring ${ok ? "ok" : "bad"}" data-sty-deg="${deg}deg">${score}<small>/100</small></div>`;
 }
 
 /** A barra de filtros: um botão por severidade com a contagem (activo = filtra). As acções da
