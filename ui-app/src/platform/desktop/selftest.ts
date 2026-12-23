@@ -6,6 +6,8 @@
    hover e F12), e grava o relatório. Era a função `selftest` do bridge.ts, verbatim (os passos
    `lsp-*` e os do ADR-0006 vieram depois). */
 
+import { metricsOf } from "../../features/lsp/ui/editor-hooks";
+import { pointOfOffset } from "../../features/lsp/domain/positions";
 import { writeFile } from "../../features/workspace";
 import { openPath, show, closeTab } from "../../features/tabs";
 import type { DesktopContext } from "./context";
@@ -666,7 +668,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const log = await clLog();
       const first = log[0];
       const diff = first ? await clShow(first.hash) : "";
-      return { commits: log.length, realGitLog: log.length > 0 && typeof first?.subject === "string",
+      // dxtutor's own commits (undo snapshots, reviewed merges, checkpoints) are not the person's history
+      const own = await git("rev-list", "--glob=refs/dxtutor/*", "--not", "--branches", "--remotes", "--tags", "HEAD");
+      if (own.code !== 0) throw new Error("git rev-list: " + own.stderr);
+      const internal = new Set(own.stdout.split("\n").filter(Boolean));
+      const leaked = log.filter((c) => internal.has(c.hash)).map((c) => c.subject.slice(0, 80));
+      if (!first) throw new Error("the changelog is empty in a repository with commits");
+      if (leaked.length) throw new Error(`the changelog shows ${leaked.length} internal commit(s) of refs/dxtutor: ${leaked.join(" | ")}`);
+      return { internal: internal.size, commits: log.length, realGitLog: log.length > 0 && typeof first?.subject === "string",
         firstSubject: first ? first.subject : "", diffLen: diff.length, diffIsGitShow: /^commit\s+[0-9a-f]/i.test(diff) };
     });
     // feature `scm` (Source Control): prova que o PANE opera sobre git REAL em desktop,
@@ -692,10 +701,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const onNew = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
       checkout(before); await idle();
       const back = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
-      return { listedChange, backendSeesNew, staged, committed: head === msg,
-        backendLog: !!logTop && logTop.subject === msg, cleanAfter, backendClean,
-        checkoutCreated: onNew === "feature/scm-probe", checkedBack: back === before,
-        errBefore, errAfter: R.errors.length };
+      const backendLog = !!logTop && logTop.subject === msg;
+      const checks = { listedChange, backendSeesNew, staged, committed: head === msg, backendLog, cleanAfter, backendClean,
+        checkoutCreated: onNew === "feature/scm-probe", checkedBack: back === before };
+      const errors = R.errors.slice(errBefore);
+      const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
+      if (failed.length || errors.length) throw new Error(`scm: ${failed.join(", ") || "page errors"} — ${JSON.stringify({ head, logTop: logTop?.subject.slice(0, 80) ?? null, before, onNew, back, errors })}`);
+      return { ...checks, errBefore, errAfter: R.errors.length };
     });
     // A0.5 (docs/v2/UI-AUDIT.md): the pane's OWN buttons must reach real git (before, only the
     // published globals did). Clicks the real Commit button and a branch row, and starts a
@@ -1394,7 +1406,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const inGutter = await wait(() => dbgBreaks.has(lib + ":" + bpLine), 10000);
       await ask("start", { test: "evicts_least_recently_used", target: null, args: [] });
       const atBp = await wait(() => dbgCurrent()?.line === bpLine, 240000);
-      const drives = /Co-Dev/.test(pane());
+      const drives = await wait(() => /Co-Dev is driving|O Co-Dev conduz/.test(pane()), 10000); // drawn once the frame is read; the buttons say «Co-Dev» too
       await ask("eval", { expression: "c.cap" });
       await wait(() => conLines().some((l) => /2/.test(l) && !/^c\.cap$/.test(l)), 15000);
       const evaluated = conLines().slice(-2);
@@ -1500,6 +1512,61 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         return out;
       } finally {
         codevAsk.registerInvestigator(real);
+        if (dbgBreaks.has(key)) toggleBp(lib, line);
+        if (dbgCurrent()) await dbgStop();
+        writeFile(lib, LRU_SRC);
+        flushSave(); await idle();
+      }
+    });
+    // ADR-0020 L4: o depurador interactivo, com o rato e os botões reais. Parado no teste da LRU: o rato sobre `c` mostra o
+    // valor no editor; o ✎ muda `c.cap` e o rato mostra o novo; o código muda (a cache nasce com 3) e o Restart recompila
+    // antes de lançar — na mesma linha, `c.cap` é 3 e não o 2 do binário antigo.
+    await step("debugInteractive", async () => {
+      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+      const host = await window.__TAURI__!.core.invoke("debug_capabilities") as { available: boolean };
+      if (!host.available) return { skipped: "no DAP adapter (lldb-dap)" };
+      const lib = ROOT + "dbglru/src/lib.rs", NAME = /evicts_least_recently_used/;
+      if (!FS[lib]) return { skipped: "debugR23 did not write the LRU crate" };
+      if (dbgCurrent()) await dbgStop();
+      writeFile(lib, LRU_SRC);
+      flushSave(); await idle();
+      const line = LRU_SRC.split("\n").findIndex((l) => /assert_eq!\(c\.get\("a"\), Some\(1\)\)/.test(l)) + 1, key = lib + ":" + line;
+      const card = () => { const el = document.getElementById("lsp-hover"); return el && !el.classList.contains("hidden") ? el.textContent || "" : ""; };
+      const hover = async (want: RegExp): Promise<string> => {
+        await new Promise((r) => setTimeout(r, 500)); // the editor scrolls to the stop: a scroll closes the card
+        const ta = document.getElementById("ed-ta") as HTMLTextAreaElement;
+        const m = metricsOf(ta), from = ta.value.split("\n").slice(0, line - 1).join("\n").length + 1;
+        const at = pointOfOffset(ta.value, ta.value.indexOf("c.get", from), m), r = ta.getBoundingClientRect();
+        ta.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: r.left + at.x + m.charWidth / 2, clientY: r.top + at.y + m.lineHeight / 2 }));
+        await wait(() => want.test(card()), 15000);
+        return card().slice(0, 300);
+      };
+      const rowOf = (name: string) => [...document.querySelectorAll<HTMLElement>("#pane-debug .dvx")].find((x) => x.querySelector(".k")?.textContent?.trim() === name);
+      try {
+        if (!dbgBreaks.has(key)) toggleBp(lib, line);
+        const run = dbgTest();
+        const item = () => [...document.querySelectorAll<HTMLElement>("#pal.show #pal-list .pi")].find((e) => NAME.test(e.textContent || ""));
+        if (!(await wait(() => !!item(), 240000))) throw new Error("debugInteractive: no test to pick");
+        item()!.click();
+        await run;
+        const at = dbgCurrent()?.line, before = await hover(/cap = 2/);
+        if (!rowOf("cap")) rowOf("c")?.click();
+        await wait(() => !!rowOf("cap"), 10000);
+        rowOf("cap")?.querySelector<HTMLElement>('[data-action="dbg-set"]')?.click();
+        const input = document.querySelector<HTMLInputElement>("#pane-debug .dbg-var-in");
+        if (input) { input.value = "7"; input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }
+        await wait(() => /7/.test(rowOf("cap")?.textContent || ""), 15000);
+        const row = rowOf("cap")?.textContent || "", after = await hover(/cap = 7/);
+        writeFile(lib, LRU_SRC.replace("Lru::new(2)", "Lru::new(3)"));
+        flushSave(); await idle();
+        const stops = () => dbgCurrent()?.line === line;
+        document.querySelector<HTMLElement>('#dbg-tb [data-on="restart"]')?.click();
+        await wait(() => !stops(), 10000);
+        const again = await wait(stops, 240000), rebuilt = await hover(/cap = 3/);
+        const out = { line, at, before, edited: !!input, row, after, again, rebuilt };
+        if (at !== line || !/cap = 2/.test(before) || !input || !/7/.test(row) || !/cap = 7/.test(after) || !again || !/cap = 3/.test(rebuilt)) throw new Error("debugInteractive: " + JSON.stringify(out));
+        return out;
+      } finally {
         if (dbgBreaks.has(key)) toggleBp(lib, line);
         if (dbgCurrent()) await dbgStop();
         writeFile(lib, LRU_SRC);

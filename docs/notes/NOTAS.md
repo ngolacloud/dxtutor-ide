@@ -33,6 +33,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [A caixa «Precisa de ti»](#a-caixa-precisa-de-ti) — 2 acções
 - [Agentes agendados: o Co-Dev a trabalhar sozinho, a horas certas](#agentes-agendados-o-co-dev-a-trabalhar-sozinho-a-horas-certas) — 3 acções
 - [Paleta de salto: ir de uma vez para uma conversa, um agente, um separador, uma worktree ou um projecto](#paleta-de-salto-ir-de-uma-vez-para-uma-conversa-um-agente-um-separador-uma-worktree-ou-um-projecto) — 1 acção
+- [Run and Debug: ver e mudar os valores com o programa parado](#run-and-debug-ver-e-mudar-os-valores-com-o-programa-parado) — 3 acções
 
 ---
 
@@ -4633,6 +4634,94 @@ Abre a paleta com as conversas do Co-Dev, os agentes externos, as issues à espe
 - O Ctrl+J continua a abrir e fechar o painel inferior, como no VS Code.
 
 <sub>Cobre: `cmd:Go: Jump To…`</sub>
+
+---
+
+## Run and Debug: ver e mudar os valores com o programa parado
+
+Com o programa parado, vês quanto vale cada nome sem sair do código, mudas um valor para experimentar uma hipótese e recomeças com o código que acabaste de escrever.
+
+<sub>Código: `ui-app/src/features/debug/`, `ui-app/src/app/hover-value.ts`, `crates/tutor-eval/src/dapc.rs` · revisto em 2026-12-22</sub>
+
+| Acção | Onde |
+|---|---|
+| [Ver o valor ao passar o rato](#ver-o-valor-ao-passar-o-rato) | editor › rato parado sobre um nome, com o programa parado nesse ficheiro |
+| [Mudar o valor de uma variável](#mudar-o-valor-de-uma-variavel) | Run and Debug › Variables › «✎» na linha da variável, ou duplo clique nela |
+| [Recomeçar com o código de agora (Restart)](#recomecar-com-o-codigo-de-agora-restart) | barra do depurador › Recomeçar · atalho › Ctrl+Shift+F5 |
+
+### Ver o valor ao passar o rato
+
+**Onde:** editor › rato parado sobre um nome, com o programa parado nesse ficheiro
+
+Mostra o tipo e o valor da variável ou do campo debaixo do rato, com os primeiros campos se for uma estrutura.
+
+**Como usar**
+
+1. Põe um breakpoint, carrega em F5 e espera pela paragem.
+2. Deixa o rato parado meio segundo sobre um nome, p.ex. `total`, ou sobre um campo, p.ex. `head` em `self.order.head`.
+
+**Fluxo (por dentro)**
+
+1. O valor lê-se no frame escolhido na pilha e aparece primeiro; a informação do servidor de linguagem junta-se por baixo quando chega.
+2. Só se avaliam nomes e campos: uma chamada, uma macro ou texto não mostram valor, porque passar o rato não pode correr código do teu programa.
+
+**Dicas**
+
+- Escolhe outro frame na pilha para veres os valores de quem chamou a função.
+
+**Limites**
+
+- Precisa de uma sessão DAP (lldb-dap); com o gdb há só os valores no painel.
+- Só no ficheiro do frame escolhido, e enquanto o programa está parado.
+
+<sub>Cobre: `hover:value`</sub>
+
+### Mudar o valor de uma variável
+
+**Onde:** Run and Debug › Variables › «✎» na linha da variável, ou duplo clique nela
+
+Muda o valor na memória do programa parado, para experimentares o que acontece sem recompilar.
+
+**Como usar**
+
+1. Com o programa parado, carrega em «✎» na linha da variável.
+2. Escreve o valor e carrega em Enter; Esc deixa como estava.
+3. Continua ou anda um passo: o programa segue com o valor novo.
+
+**Fluxo (por dentro)**
+
+1. O depurador recebe o valor (`setVariable`), e o painel, as watches e os valores no editor lêem-se outra vez. Um valor que o depurador recusa não muda nada, e um aviso diz porquê.
+
+**Limites**
+
+- Só valores simples (números, booleanos, caracteres): uma estrutura muda-se campo a campo.
+- O ficheiro não muda: no próximo arranque o valor volta a ser o do código.
+- Numa gravação (rr) não se muda nada: ela já aconteceu.
+
+<sub>Cobre: `dbg-set`</sub>
+
+### Recomeçar com o código de agora (Restart)
+
+**Onde:** barra do depurador › Recomeçar · atalho › Ctrl+Shift+F5
+
+Pára a sessão, volta a construir o mesmo programa ou teste e lança-o com os mesmos argumentos e breakpoints.
+
+**Como usar**
+
+1. Corrige o código durante a paragem.
+2. Carrega em «Recomeçar».
+
+**Fluxo (por dentro)**
+
+1. Se o código não compila, o programa antigo não é lançado: o painel mostra o erro.
+2. Um teste volta a ser escolhido pelo nome; se já não existir, o painel di-lo.
+
+**Limites**
+
+- Um executável que indicaste à mão é lançado como está: o dxtutor não sabe como se constrói.
+- Numa gravação (rr), volta ao princípio da gravação.
+
+<sub>Cobre: `tb:restart`</sub>
 
 ---
 
