@@ -24,6 +24,7 @@ import { gitExtras } from "../../features/scm/extras";
 import { git as projectGit } from "../../features/project/infrastructure/legacy-bridge";
 import { tauriGitExtras } from "../../features/scm/infrastructure/tauri";
 import { tauriHood } from "../../features/hood/infrastructure/tauri";
+import { hood, openTrace } from "../../features/hood";
 import { tauriOps } from "../../features/ops/infrastructure/tauri";
 import { listen, invoke } from "../tauri/core";
 import { codevAsk } from "../../app/codev-ask";
@@ -2502,6 +2503,76 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         growth: grow.ok ? `${grow.bigO} (R² ${grow.rSquared?.toFixed(2)}, ${grow.confidence})` : grow.notes.slice(0, 120),
         traceRust: !trRs ? none : trRs.supported ? trRs.steps.length : trRs.notes.slice(0, 120), tracePython: !trPy ? none : trPy.supported ? trPy.steps.length : trPy.notes.slice(0, 120),
       };
+    });
+    // ADR-0018 G9c: as threads de um programa ao longo do tempo, na vista do traço — duas threads disputam um cadeado e a
+    // que espera aparece parada nessa linha; um clique num bloco leva ao passo dele. Corre no motor da sandbox; sem ele,
+    // ou sem as imagens, di-lo (um auto-teste não descarrega nada).
+    await step("traceThreads", async () => {
+      const engine = await (window.__TAURI__!.core.invoke as (c: string) => Promise<unknown>)("get_sandbox_engine") as string;
+      if (engine === "docker" || engine === "podman") {
+        const cli = (await sh("sh", ["-c", `echo "\${DXTUTOR_${engine.toUpperCase()}_BIN:-${engine}}"`])).stdout.trim();
+        if ((await sh(cli, ["image", "inspect", "rust:1-slim", "python:3.12-slim"])).code !== 0) return { skipped: `${engine} does not answer or lacks the images rust:1-slim and python:3.12-slim` };
+      }
+      const wait = async (f: () => boolean, ms: number): Promise<boolean> => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+      const py = ROOT + "trace-threads/main.py", rs = ROOT + "trace-threads/main.rs";
+      const view = async (key: string, waits: number) => {
+        services.tabs!.openPath(key, 1); await idle();
+        openTrace();
+        await wait(() => hood.trace()?.path === key && !hood.trace()!.loading, 120000);
+        const tr = hood.trace(), lanes = tr?.trace?.threads ?? [];
+        if (tr?.error && new RegExp(`${engine} is not installed`).test(tr.error)) return { skipped: tr.error.slice(0, 120) };
+        // the longest time a worker spent on the line of the lock, and what the view drew for it
+        const held = lanes.slice(1).flatMap((l) => l.spans).filter((s) => s.line === waits).sort((x, y) => (y.toUs - y.fromUs) - (x.toUs - x.fromUs))[0];
+        const drawn = document.querySelectorAll(".tr-threads .tr-lane").length;
+        const block = held && document.querySelector<HTMLElement>(`.tr-span[data-on="${held.step}"]`);
+        block?.click();
+        const out = { names: lanes.map((l) => l.name), drawn, waitedMs: held ? Math.round((held.toUs - held.fromUs) / 1000) : 0, idle: held?.idle ?? null, at: hood.trace()?.i === held?.step, notes: tr?.trace?.notes ?? "", error: tr?.error ?? "" };
+        if (out.names.length !== 3 || drawn !== 3 || out.waitedMs < 100 || out.idle === false || !block || !out.at) throw new Error(JSON.stringify({ key, ...out }));
+        return out;
+      };
+      try {
+        writeFile(py, "import threading, time\nlock = threading.Lock()\ndef work():\n    with lock:\n        time.sleep(0.2)\nts = [threading.Thread(target=work, name=f'w{i}') for i in range(2)]\nfor t in ts: t.start()\nfor t in ts: t.join()\n");
+        writeFile(rs, "use std::{sync::Mutex, thread, time::Duration};\nstatic LOCK: Mutex<u32> = Mutex::new(0);\nfn main() {\n    let a = thread::spawn(|| {\n        let mut g = LOCK.lock().unwrap();\n        thread::sleep(Duration::from_millis(200));\n        *g += 1;\n    });\n    let b = thread::spawn(|| {\n        thread::sleep(Duration::from_millis(50));\n        let mut g = LOCK.lock().unwrap();\n        *g += 1;\n    });\n    a.join().unwrap();\n    b.join().unwrap();\n}\n");
+        flushSave(); await idle();
+        return { engine, python: await view(py, 4), rust: await view(rs, 11) };
+      } finally {
+        for (const id of ["exec-trace", py, rs]) services.tabs!.closeTab(id);
+        delete FS[py]; delete FS[rs]; flushSave(); await idle();
+      }
+    });
+    // ADR-0018 G9d: the heap read from the running program, shared objects and a value that moved, in both languages
+    await step("traceHeap", async () => {
+      const engine = await (window.__TAURI__!.core.invoke as (c: string) => Promise<unknown>)("get_sandbox_engine") as string;
+      if (engine === "docker" || engine === "podman") {
+        const cli = (await sh("sh", ["-c", `echo "\${DXTUTOR_${engine.toUpperCase()}_BIN:-${engine}}"`])).stdout.trim();
+        if ((await sh(cli, ["image", "inspect", "rust:1-slim", "python:3.12-slim"])).code !== 0) return { skipped: `${engine} does not answer or lacks the images rust:1-slim and python:3.12-slim` };
+      }
+      const wait = async (f: () => boolean, ms: number): Promise<boolean> => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+      const py = ROOT + "trace-heap/main.py", rs = ROOT + "trace-heap/main.rs";
+      const view = async (key: string, one: string, two: string, gone: string) => {
+        services.tabs!.openPath(key, 1); await idle();
+        openTrace();
+        await wait(() => hood.trace()?.path === key && !hood.trace()!.loading, 120000);
+        const tr = hood.trace(), steps = tr?.trace?.steps ?? [];
+        if (tr?.error && new RegExp(`${engine} is not installed`).test(tr.error)) return { skipped: tr.error.slice(0, 120) };
+        // the last step where both names are seen, reached with the slider
+        const at = steps.map((s) => s.locals.some((v) => v.name === one) && s.locals.some((v) => v.name === two)).lastIndexOf(true);
+        const slider = document.querySelector<HTMLInputElement>(".hd input[type=range]");
+        if (slider) { slider.value = String(at); slider.dispatchEvent(new Event("input", { bubbles: true })); await idle(); }
+        const locals = steps[at]?.locals ?? [], id = (n: string) => locals.find((v) => v.name === n)?.at ?? null;
+        const out = { at, i: hood.trace()?.i, same: !!id(one) && id(one) === id(two), goneSeen: !!gone && locals.some((v) => v.name === gone), boxes: document.querySelectorAll(".hp-box").length, shared: document.querySelectorAll(".hp-box.shared").length, arrows: document.querySelectorAll(".hp-edges path").length, notes: tr?.trace?.notes ?? "", error: tr?.error ?? "" };
+        if (at < 0 || out.i !== at || !out.same || out.goneSeen || out.boxes < 2 || out.shared < 1 || out.arrows < 3 || out.notes) throw new Error(JSON.stringify({ key, ...out }));
+        return out;
+      };
+      try {
+        writeFile(py, "class Node:\n    def __init__(self, v, next=None):\n        self.v = v\n        self.next = next\na = Node(1)\nb = Node(2, a)\na.next = b\nsame = a\nprint(same.v)\n");
+        writeFile(rs, "use std::rc::Rc;\nfn size(v: &Vec<i32>) -> usize {\n    let n = v.len();\n    n\n}\nfn main() {\n    let v = vec![1, 2, 3];\n    let n = size(&v);\n    let a = Rc::new(n);\n    let b = Rc::clone(&a);\n    let moved = v;\n    println!(\"{} {}\", b, moved.len());\n}\n");
+        flushSave(); await idle();
+        return { engine, python: await view(py, "a", "same", ""), rust: await view(rs, "a", "b", "v") };
+      } finally {
+        for (const id of ["exec-trace", py, rs]) services.tabs!.closeTab(id);
+        delete FS[py]; delete FS[rs]; flushSave(); await idle();
+      }
     });
     // A9: Ops em só leitura — um plano real do OpenTofu/Terraform numa pasta infra/ do repositório
     // temporário; o kubectl contra um kubeconfig TEMPORÁRIO e vazio (nunca os clusters do utilizador);

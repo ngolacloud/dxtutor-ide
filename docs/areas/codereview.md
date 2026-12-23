@@ -65,3 +65,23 @@ o markup (`renderCreviewView`/`renderHoodView`) vive no resíduo de composição
   nunca a máquina sem contentor, a não ser por `DXTUTOR_SANDBOX_ENGINE=host`. Uma imagem em falta descarrega-se ANTES da
   corrida (`ensure_image`, até 15 min; a `rust:1-slim` tem ~1 GB), fora do tempo limite do programa. O `hoodReal` só corre
   essas partes com as imagens já cá: um auto-teste não descarrega nada.
+
+- **As threads no traço de execução (ADR-0018 G9c, 2026-12-23, `tutor_eval::timeline`):** cada passo leva a thread, o
+  relógio e o CPU dela (`Mark`); as faixas (`lanes`) dão a cada linha o tempo até ao passo seguinte DESSA thread. O Python
+  segue-as pelo `threading.settrace`; no Rust instrumentam-se as closures com bloco dadas a um `spawn`, que só mostram as
+  variáveis delas (referir uma de fora movia-a para dentro). «Parada» é medido (≥ 5 ms, a maior parte fora do CPU), nunca
+  adivinhado; o CPU por thread do Rust vem do `/proc/thread-self/schedstat`, por isso só existe no contentor ou no Linux.
+  Um programa que não acaba pára aos 10 s com o que já se viu (`STOP_S`, `__dxtutor_watch`), antes do limite de quem o
+  corre. A pilha e «o que mudou» são os da thread do passo. GOTCHA: no Python um passo vem ANTES da linha dele; no Rust vem
+  depois, salvo numa expressão de cauda ou num desvio (`before`). Uma só thread: a vista não muda. Testes: `timeline.rs`,
+  os `trace_*` com `--ignored` (também com `DXTUTOR_SANDBOX_ENGINE=docker`) e o passo `traceThreads` do auto-teste.
+- **O heap no traço de execução (ADR-0018 G9d, 2026-12-23):** cada variável leva o objecto para onde aponta (`Var.at`) e
+  cada passo os objectos (`HeapObject`; `None` = os do passo anterior dessa thread). É lido do programa, nunca deduzido do
+  código: no Python o `id()` e os elementos (sem correr o `__iter__` nem as propriedades do aluno), até 30 objectos de 8
+  elementos por passo e `HEAP_TOTAL` no traço, dito nas notas; no Rust o endereço do que um `Vec`, `String`, `Box`, `Rc` ou
+  `Arc` guarda e os contadores dele (`__DxtutorOwns`) — o que está dentro vem do `Debug`, sem setas entre objectos, porque o
+  Rust não o diz a correr. O desenho é `domain/heap.ts` (SVG com medidas próprias, sem layout). **As variáveis do Rust:** cada
+  leitura vai numa linha só dela e tiram-se só as que o `rustc` recusa (`without_failed_reads`; um valor já movido); antes,
+  uma só referência ou um valor movido fazia perder as variáveis todas. GOTCHA: o `rustc` acusa só a PRIMEIRA leitura depois
+  de um valor movido, por isso são várias voltas. Testes: `trace_*heap*` com `--ignored`, `hood.test.ts` e o passo
+  `traceHeap`.

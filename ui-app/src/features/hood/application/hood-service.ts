@@ -8,8 +8,8 @@
    - Co-Dev with what the view shows as context.
    No DOM, no window. A newer request for a view wins over an older answer still on its way. */
 
-import { isProgram, langOf, parseSizes } from "../domain/rules";
-import type { Bytecode, Growth, Lang, LineAsm, Measured, Pipeline, Syntax, Trace } from "../domain/types";
+import { isProgram, langOf, parseSizes, spanAt, spanState } from "../domain/rules";
+import type { Bytecode, Growth, Lang, LineAsm, Measured, Pipeline, Syntax, Trace, TraceStep } from "../domain/types";
 import type { CodevPort, HoodPort, NotifierPort, SourcePort, TabsPort } from "./ports";
 
 export type Say = (key: string, params?: Record<string, string | number>) => string;
@@ -175,12 +175,18 @@ export function makeHood(deps: { hood: HoodPort; source: SourcePort; codev: Code
     const rows = g.samples.map((s) => `n=${s.n}: ${s.ms.toFixed(2)} ms`).join("\n");
     codev.ask({ intent: "explain", text: say("askGrowthText", { o: g.bigO ?? "?" }), context: [{ kind: "file", label: h.path.split("/").pop() ?? h.path, text: `${h.text.slice(0, 8000)}\n\n---\nmeasured (baseline ${g.baselineMs.toFixed(2)} ms taken off):\n${rows}\nfit: ${g.bigO} (R² ${g.rSquared?.toFixed(3)}, ${g.confidence})`, path: h.path }], send: true });
   }
+  /** Which thread the step is in and where the others are then (nothing for a program of one thread). */
+  function threadsText(tr: Trace, st: TraceStep): string {
+    if (tr.threads.length < 2) return "";
+    const at = tr.threads.map((l) => { const s = spanAt(l, st.tUs); return `  ${l.name}${l.id === st.thread ? " (this step)" : ""}: ${s ? `line ${s.line}, ${spanState(s)}` : "not on a line of the program"}`; });
+    return `\nthreads at this moment:\n${at.join("\n")}`;
+  }
   function askStep(): void {
     const t = T;
     const st = t?.trace?.steps[t.i];
     if (!t || !st || !codev.available()) return;
     const src = t.text.split("\n")[st.line - 1] ?? "";
-    codev.ask({ intent: "explain", text: say("askStepText"), context: [{ kind: "selection", label: `${t.path.split("/").pop()}:${st.line} · step ${t.i + 1}`, text: `${src.trim()}\n\nevent: ${st.event} in ${st.func} (depth ${st.depth})\nlocals:\n${st.locals.map((v) => `  ${v.name}: ${v.ty} = ${v.value}`).join("\n") || "  (none)"}`, path: t.path }], send: true });
+    codev.ask({ intent: "explain", text: say("askStepText"), context: [{ kind: "selection", label: `${t.path.split("/").pop()}:${st.line} · step ${t.i + 1}`, text: `${src.trim()}\n\nevent: ${st.event} in ${st.func} (depth ${st.depth})${threadsText(t.trace!, st)}\nlocals:\n${st.locals.map((v) => `  ${v.name}: ${v.ty} = ${v.value}`).join("\n") || "  (none)"}`, path: t.path }], send: true });
   }
 
   return {

@@ -32,8 +32,8 @@ que falta. As regras vivem no Rust; a UI nunca compõe um comando que corre.
 | G8 | Latências dos benchmarks: `criterion`, `go test -bench`, `k6` | em PR (`feat/g8-benchmarks`); tutor-eval 418/418, com o `go` e o criterion 0.5 reais; ui:test 2411/2411 sem diff de golden; e2e `testing` alargado (corre no CI) e o ecrã visto num browser; o passo `testRuns` do auto-teste vê o script do k6 e está por correr; o k6 só com a documentação |
 | G9a | «Under the hood (real)»: os tokens e a árvore sintáctica ligados às linhas, em Rust (`proc_macro2` + `syn`) e Python (`tokenize` + `ast`) (VIZ-03) | em PR (2026-12-23): `tutor-eval syntax` 5/5, `hood.test.ts`, passo `hoodSyntax` do auto-teste |
 | G9b | O bytecode da JVM (`javap -c`) — provar numa máquina com um JDK | por fazer |
-| G9c | A linha temporal das threads (VIZ-04) | por fazer |
-| G9d | O grafo de heap real (estender os traçadores) | por fazer |
+| G9c | Visualizador: a linha temporal das threads (VIZ-04) | em PR (2026-12-23): «Threads over time» no traço de execução, Python e Rust. ui:test 2409/2409; cargo test do `tutor-eval` e da app; os `trace_*` reais na máquina e no Docker; passo `traceThreads` PASS; checklist ao vivo não se aplica (`docs/areas/codereview.md`) |
+| G9d | Visualizador: o heap real (VIZ-03) | em PR (2026-12-23): o cartão «Heap» no traço de execução, Python e Rust; o traço do Rust deixa de perder as variáveis com referências e valores movidos. ui:test 2412/2412; cargo test do `tutor-eval` e da app 981/981; os `trace_*` reais na máquina e no Docker; passo `traceHeap` PASS; checklist ao vivo não se aplica (`docs/areas/codereview.md`) |
 | G10 | Flame graph com o `perf` | por fazer (**dono**: autorizar o `perf` na máquina) |
 | G11 | Logs ao vivo das clouds; Pulumi, CDK e o `what-if` do Azure (OPS-02) | por fazer (**dono**: contas reais) |
 

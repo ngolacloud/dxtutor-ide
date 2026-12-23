@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { changedAt, fmtMs, heatByLine, isProgram, langOf, parseSizes, sparkPoints, stackAt, stdoutAt, treeAt } from "../src/features/hood/domain/rules";
+import { changedAt, fmtMs, heatByLine, isProgram, langOf, parseSizes, sparkPoints, spanAt, stackAt, stdoutAt, treeAt } from "../src/features/hood/domain/rules";
+import { heapAt, heapView, shortType } from "../src/features/hood/domain/heap";
 import { makeHood } from "../src/features/hood/application/hood-service";
 import type { HoodPort } from "../src/features/hood/application/ports";
-import type { TraceStep } from "../src/features/hood/domain/types";
+import type { HeapObject, Trace, TraceStep } from "../src/features/hood/domain/types";
 import { renderHood } from "../src/features/hood/ui/hood-view";
 import { renderTrace } from "../src/features/hood/ui/trace-view";
 
@@ -10,7 +11,7 @@ import { renderTrace } from "../src/features/hood/ui/trace-view";
  * estágios do compilador, execução medida, crescimento com N) e o traço de execução real, passo a passo. */
 
 const step = (line: number, func: string, depth: number, locals: Array<[string, string]>, event = "line", stdoutLen = 0): TraceStep =>
-  ({ line, event, func, depth, locals: locals.map(([name, value]) => ({ name, value, ty: "int" })), stdoutLen });
+  ({ line, event, func, depth, locals: locals.map(([name, value]) => ({ name, value, ty: "int" })), stdoutLen, thread: 0, tUs: 0 });
 
 describe("domínio", () => {
   it("linguagem, programa completo, calor por linha, tamanhos e formatação", () => {
@@ -47,7 +48,7 @@ function fakes() {
     syntax: async (...a) => { calls.push(["syntax", a]); return { ok: true, notes: "", tokens: [{ line: 2, kind: "ident", text: "a" }, { line: 2, kind: "op", text: "<" }], nodes: [{ line: 1, endLine: 3, depth: 0, kind: "Fn", name: "add" }, { line: 2, endLine: 2, depth: 1, kind: "Binary", name: "<" }, { line: 4, endLine: 6, depth: 0, kind: "Fn", name: "main" }] }; },
     measured: async () => ({ run: { ok: true, stdout: "3\n", stderr: "" }, telemetry: { wallMs: 2.5, cpuUserMs: 1, cpuSysMs: 0.5, peakRssKb: 2048, ioReadBlocks: 0, ioWriteBlocks: 0, exitCode: 0, samples: [{ tMs: 0, rssKb: 1000 }, { tMs: 2, rssKb: 2048 }] } }),
     growth: async (_c, sizes) => { calls.push(["growth", [sizes]]); return { ok: true, samples: sizes.map((n) => ({ n, ms: (n * n) / 1e6 })), bigO: "O(n²)", rSquared: 0.99, confidence: "high", ranking: [], baselineMs: 1.2, notes: "" }; },
-    trace: async (lang) => ({ supported: true, notes: "", stdout: "3\n", steps: [step(4, "main", 0, [], "call"), step(5, "main", 0, [["x", "3"]], "line", 2)].map((s) => ({ ...s, func: lang === "rust" ? s.func : s.func })) }),
+    trace: async (lang) => ({ supported: true, notes: "", stdout: "3\n", threads: [], steps: [step(4, "main", 0, [], "call"), step(5, "main", 0, [["x", "3"]], "line", 2)].map((s) => ({ ...s, func: lang === "rust" ? s.func : s.func })) }),
   };
   let tick: (() => void) | null = null;
   const h = makeHood({
@@ -148,6 +149,107 @@ describe("as vistas", () => {
     host.innerHTML = renderTrace(t as never, f.h.trace(), true);
     expect(host.querySelector(".hd-l.sel")?.getAttribute("data-on")).toBe("5");
     expect(host.querySelector(".hd-var.chg")?.textContent).toContain("x");
+  });
+});
+
+/* ADR-0018 G9c: as threads do programa ao longo do tempo */
+describe("as threads", () => {
+  const at = (line: number, func: string, depth: number, thread: number, tUs: number, locals: Array<[string, string]> = []): TraceStep => ({ ...step(line, func, depth, locals), thread, tUs });
+  const steps = [at(1, "<module>", 0, 0, 0), at(7, "work", 0, 1, 1000, [["n", "1"]]), at(2, "<module>", 0, 0, 2000), at(8, "work", 0, 1, 3000, [["n", "2"]]), at(20, "help", 1, 1, 4000)];
+  const span = (line: number, fromUs: number, toUs: number, idle: boolean | null, s: number, extra = {}) => ({ line, fromUs, toUs, idle, unfinished: false, step: s, count: 1, ...extra });
+  const threads = [
+    { id: 0, name: "MainThread", spans: [span(1, 0, 2000, false, 0), span(2, 2000, 10000, true, 2)] },
+    { id: 1, name: "<w>", spans: [span(7, 1000, 3000, null, 1, { count: 4 }), span(8, 3000, 10000, null, 3, { unfinished: true })] },
+  ];
+  const trace: Trace = { supported: true, notes: "", stdout: "", steps, threads };
+
+  it("a pilha e o que mudou são da thread do passo", () => {
+    expect(stackAt(steps, 4)).toEqual(["work", "help"]);
+    expect(stackAt(steps, 2)).toEqual(["<module>"]);
+    expect([...changedAt(steps, 3)]).toEqual(["n"]);
+    expect([spanAt(threads[1], 500), spanAt(threads[1], 1000)?.line, spanAt(threads[1], 10000)]).toEqual([null, 7, null]);
+  });
+
+  it("uma faixa por thread, um clique leva ao passo, e uma só thread não mostra nada", async () => {
+    const t = (k: string, p?: Record<string, unknown>): string => (p ? `${k}(${Object.values(p).join()})` : k);
+    const state = { path: "/R/a.py", lang: "python" as const, text: "a\nb", trace, i: 3, loading: false, playing: false, error: "" };
+    const host = document.createElement("div");
+    host.innerHTML = renderTrace(t as never, state, true);
+    expect([...host.querySelectorAll(".tr-name")].map((n) => n.textContent)).toEqual(["MainThread", "<w>"]);
+    expect(host.querySelector(".tr-name.on")?.textContent).toBe("<w>");
+    expect([...host.querySelectorAll(".tr-span")].map((b) => [b.className, b.getAttribute("data-on")])).toEqual([["tr-span run", "0"], ["tr-span idle", "2"], ["tr-span unknown", "1"], ["tr-span stuck", "3"]]);
+    expect([...host.querySelectorAll(".tr-at")].map((n) => n.textContent)).toEqual(["laneLine(2)", "laneLine(8)"]);
+    expect(host.querySelector<HTMLElement>(".tr-now")?.style.left).toBe("30%");
+    expect(host.querySelectorAll(".tr-legend .tr-key")).toHaveLength(4);
+    host.innerHTML = renderTrace(t as never, { ...state, trace: { ...trace, threads: threads.slice(0, 1) } }, true);
+    expect(host.querySelector(".tr-threads")).toBeNull();
+  });
+
+  it("o Co-Dev recebe onde está cada thread nesse momento", async () => {
+    const asked: string[] = [];
+    const h = makeHood({
+      hood: { trace: async () => trace } as unknown as HoodPort,
+      source: { current: () => ({ path: "/R/a.py", text: "a\nb" }), open: vi.fn() },
+      codev: { available: () => true, ask: (r) => { asked.push(r.context[0].text); } },
+      tabs: { open: vi.fn() }, notifier: { toast: vi.fn() }, say: (k) => k,
+    });
+    await h.openTrace();
+    h.goStep(3);
+    h.askStep();
+    expect(asked[0]).toContain("MainThread: line 2, idle");
+    expect(asked[0]).toContain("<w> (this step): line 8, stuck");
+  });
+});
+
+/* ADR-0018 G9d: o heap real de um passo */
+describe("o heap", () => {
+  const obj = (id: string, ty: string, items: HeapObject["items"], extra = {}): HeapObject => ({ id, ty, note: "", items, more: 0, ...extra });
+  // a → b → a (a cycle), and `xs` holds `b` too
+  const objects = [
+    obj("0xa", "Node", [{ key: "v", value: "1" }, { key: "next", value: "Node", to: "0xb" }]),
+    obj("0xc", "list", [{ key: "0", value: "Node", to: "0xb" }], { note: "len 9", more: 8 }),
+    obj("0xb", "Node", [{ key: "next", value: "Node", to: "0xa" }]),
+  ];
+  const vars = [{ name: "a", value: "", ty: "Node", at: "0xa" }, { name: "n", value: "3", ty: "int", at: null }, { name: "xs", value: "", ty: "list", at: "0xc" }];
+  const at = (thread: number, heap: HeapObject[] | null): TraceStep => ({ ...step(1, "f", 0, []), thread, heap });
+
+  it("um passo sem heap tem o do passo anterior da mesma thread", () => {
+    const steps = [at(0, objects), at(1, []), at(0, null), at(2, null)];
+    expect(heapAt(steps, 2)).toBe(objects);
+    expect(heapAt(steps, 1)).toEqual([]);
+    expect(heapAt(steps, 3)).toEqual([]);
+  });
+
+  it("as colunas, as setas e o que é partilhado", () => {
+    const v = heapView(vars, objects);
+    expect(v.vars.map((n) => n.name)).toEqual(["a", "xs"]);
+    const box = (id: string) => v.boxes.find((b) => b.id === id)!;
+    expect(box("0xa").x).toBe(box("0xc").x);
+    expect(box("0xb").x).toBeGreaterThan(box("0xa").x);
+    expect(box("0xc").y).toBeGreaterThanOrEqual(box("0xa").y + box("0xa").h);
+    expect(v.edges).toHaveLength(5);
+    expect([box("0xa").shared, box("0xb").shared, box("0xc").shared]).toEqual([true, true, false]);
+    expect(v.boxes.every((b) => b.x + 190 <= v.width && b.y + b.h <= v.height)).toBe(true);
+    expect(heapView([], [])).toEqual({ vars: [], boxes: [], edges: [], width: 0, height: 0 });
+    expect(shortType("alloc::rc::Rc<core::cell::RefCell<main::Node>>")).toBe("Rc<RefCell<Node>>");
+  });
+
+  it("a vista desenha-o, escapado, e sem objectos não mostra nada", () => {
+    const t = (k: string, p?: Record<string, unknown>): string => (p ? `${k}(${Object.values(p).join()})` : k);
+    const evil = [obj("0xa", "<b>", [{ key: "", value: "<img src=x>" }])];
+    const show = (locals: TraceStep["locals"], heap: HeapObject[]): HTMLElement => {
+      const host = document.createElement("div");
+      host.innerHTML = renderTrace(t as never, { path: "/R/a.py", lang: "python", text: "a", trace: { supported: true, notes: "", stdout: "", threads: [], steps: [{ ...at(0, heap), locals }] }, i: 0, loading: false, playing: false, error: "" }, true);
+      return host;
+    };
+    const full = show(vars, objects);
+    expect(full.querySelectorAll(".hp-box")).toHaveLength(3);
+    expect(full.querySelectorAll(".hp-edges path")).toHaveLength(5);
+    expect(full.querySelector(".hp")?.textContent).toContain("heapMore(8)");
+    const hostile = show([{ name: "x", value: "", ty: "", at: "0xa" }], evil);
+    expect(hostile.querySelector("img, b.x")).toBeNull();
+    expect(hostile.querySelector(".hp")?.textContent).toContain("<img src=x>");
+    expect(show([{ name: "n", value: "3", ty: "int" }], []).querySelector(".hp")).toBeNull();
   });
 });
 

@@ -35,6 +35,13 @@ export interface Measured {
   telemetry: { wallMs: number; cpuUserMs: number; cpuSysMs: number; peakRssKb: number; ioReadBlocks: number; ioWriteBlocks: number; exitCode: number; samples: Array<{ tMs: number; rssKb: number }> };
 }
 
-export interface TraceVar { name: string; value: string; ty: string }
-export interface TraceStep { line: number; event: string; func: string; depth: number; locals: TraceVar[]; stdoutLen: number }
-export interface Trace { supported: boolean; notes: string; steps: TraceStep[]; stdout: string }
+export interface TraceVar { name: string; value: string; ty: string; at?: string | null }
+/** An object on the heap, read from the running program: `id` is its address, `to` the object an item points to. */
+export interface HeapItem { key: string; value: string; to?: string | null }
+export interface HeapObject { id: string; ty: string; note: string; items: HeapItem[]; more: number }
+export interface TraceStep { line: number; event: string; func: string; depth: number; locals: TraceVar[]; stdoutLen: number; thread: number; tUs: number; heap?: HeapObject[] | null }
+/** A stretch of a thread on a line. `idle`: most of it off the CPU (`null`: not measured, or too short to tell);
+ *  `unfinished`: the line had not finished when the trace was stopped; `count`: how many short ones are drawn as this. */
+export interface ThreadSpan { line: number; fromUs: number; toUs: number; idle: boolean | null; unfinished: boolean; step: number; count: number }
+export interface ThreadLane { id: number; name: string; spans: ThreadSpan[] }
+export interface Trace { supported: boolean; notes: string; steps: TraceStep[]; stdout: string; threads: ThreadLane[] }
