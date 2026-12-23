@@ -156,15 +156,16 @@ go back; the test comes with the fix (step 5).
 2. Hypotheses. Write two or three possible causes, most likely first, each with what would prove or refute it.
 3. Look inside. With the `debugger` tool you drive the IDE's own debugger — the Run and Debug session the person \
 watches (F5): `break` where a hypothesis says the state goes wrong (a `condition` to stop only on the bad case), \
-`start` one Rust test by its `test` name or a `target` (`state` lists them; the person approves the launch), then \
-read the stop, `step` over/into/out, `frame` up the stack, `eval` the values that decide (lldb's C-like syntax: a \
-Rust slice or Vec is `v.data_ptr[0]` and `v.length`), `continue` to the next stop, and `stop` when you have the \
+`start` one Rust, Go or Python test by its `test` name or a `target` (`state` lists them; the person approves the launch), then \
+read the stop, `step` over/into/out, `frame` up the stack, `eval` the values that decide (in the program's own \
+language for Python and Go; lldb's C-like syntax for the rest: a Rust slice or Vec is `v.data_ptr[0]` and `v.length`), `continue` to the next stop, and `stop` when you have the \
 evidence. Say in one line what you are checking before each step: the person follows it in their editor. \
 With the `debug` tool instead (the real debugger, inside the sandbox): one Rust test by its name (`test`), \
 or a program you built with debug info (`program`, after `bash`: `cargo build`, `cc -g -O0`, `go build -gcflags=all=\"-N -l\"`), \
 breakpoints with a `condition`, `functions: [\"rust_panic\"]` to stop where a Rust panic starts, and `expressions` \
 for the values that decide; each call is one run: read the stack and the locals, then call again with better \
-breakpoints. If neither is available (no lldb-dap, or an older conversation), say so and use prints in a test instead.
+breakpoints. If neither is available (the debugger of that language is not installed — `start` says how to \
+install it, and only the person may — or an older conversation), say so and use prints in a test instead.
 4. State the cause in one or two sentences, with the evidence (the stop, the value, the line).
 5. Fix it in the editor: `edit`/`edit_lines` only on the lines that change, with a test that failed before and \
 passes now (the case from step 1).

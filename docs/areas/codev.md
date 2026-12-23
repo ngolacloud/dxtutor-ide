@@ -201,6 +201,8 @@ campo `path`: o `permissions::decide` trata um `path` como uma edição.
   corrida anterior provou volta ao lado do novo (`debug/domain/agent-runs.ts`; o texto é o `describe_cycle`), e os
   breakpoints dele seguem a linha. Os passos do turno entram no painel do diff (`codev/domain/debug-steps.ts`), que lê
   as linhas do `live_debug_tool::describe` («= », «Panic: », «The run before …»): mudar uma muda-se nos dois.
+- **Python e Go (L5):** as mesmas acções; os testes pelo nome (`test_x`, `TestX`, ou `pacote::TestX` se houver dois). A descrição
+  da ferramenta e a skill `/debug` dizem como se escrevem as expressões em cada uma. O detalhe está no `debug.md`.
 - Testes: `cargo test -p dxtutor-ide --lib live_debug_tool the_debugger_enters`, `cargo test -p tutor-agent --lib
   the_debugger_start`, `tests/debug.agent.test.ts`, os passos `codevDebugger` e `codevDebugCycle` do auto-teste
   (`--only ui,debug,debugR23,codevDebugger`: os três precisam do workspace que o `debug` cria).

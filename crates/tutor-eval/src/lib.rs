@@ -26,6 +26,7 @@ mod course_build;
 pub mod dap;
 pub mod dapc;
 pub mod dapprobe;
+pub mod dbglang;
 pub mod dbgtargets;
 pub mod dbgtools;
 pub mod deps;

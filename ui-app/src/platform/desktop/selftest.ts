@@ -1879,6 +1879,72 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         flushSave(); await idle();
       }
     });
+    // ADR-0020 L5: Python (debugpy) e Go (Delve) pelo MESMO motor do F5 e da ferramenta do Co-Dev. O teste que falha
+    // lança-se pelo nome, pára no breakpoint com o valor errado, falha; a correcção (com uma linha a mais ACIMA do
+    // breakpoint), o mesmo teste outra vez, o valor certo ao lado do que dava, e o fim com o código 0. Antes, o programa:
+    // o F5 pára onde ele falha e o cartão diz o quê. Sem o depurador da linguagem o passo diz qual falta.
+    const language = async (name: string, p: { has: "python" | "go"; dir: string; files: Record<string, string>; target: string; test: string; src: string; at: RegExp; bug: string; fix: string; expression: string; wrong: RegExp; right: RegExp; card: RegExp; first: RegExp }) => {
+      const host = await window.__TAURI__!.core.invoke("debug_capabilities", { root: R.root }) as { python: boolean; go: boolean };
+      if (!host[p.has]) return { skipped: p.has === "go" ? "no Delve (dlv)" : "no debugpy" };
+      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 100)); return f(); };
+      if (dbgCurrent()) await dbgStop();
+      for (const [f, text] of Object.entries(p.files)) writeFile(ROOT + p.dir + "/" + f, text);
+      flushSave(); await idle();
+      const file = `${p.dir}/${p.src}`, src = p.files[p.src]!, line = src.split("\n").findIndex((l) => p.at.test(l)) + 1;
+      const act = (action: Parameters<typeof dbgAgentAct>[0]["action"], a: object = {}) => dbgAgentAct({ request: "selftest-" + name, action, ...a });
+      try {
+        const listed = (await act("state")).state.targets?.map((t) => t.id) ?? [];
+        const fails = await act("start", { target: p.target });
+        await wait(() => p.card.test(document.getElementById("dbg-exc")?.textContent || ""), 10000);
+        const card = (document.getElementById("dbg-exc")?.textContent || "").slice(0, 200);
+        await act("stop");
+        await act("break", { file, line });
+        const one = await act("start", { test: p.test }), bad = await act("eval", { expression: p.expression });
+        const locals = one.state.locals?.map((l) => l.name);
+        await act("clear", { file, line }); // straight to where it fails, then the breakpoint again
+        const failure = await act("continue");
+        if (dbgCurrent()) await act("stop");
+        await act("break", { file, line });
+        writeFile(ROOT + file, src.replace(p.bug, p.fix));
+        flushSave(); await idle();
+        const two = await act("start", { test: p.test }), good = await act("eval", { expression: p.expression });
+        await act("clear", { file, line: line + 1 });
+        const end = await act("continue");
+        const errors = [fails, one, bad, failure, two, good, end].map((a) => a.error).filter(Boolean);
+        const out = {
+          errors, listed, card, adapter: one.state.engine, line, first: one.state.stop, locals, bad: bad.state.value, failure: failure.state.panic ?? `exit ${failure.state.exitCode}`,
+          second: two.state.stop?.line, moved: two.state.moved, good: good.state.value, before: good.state.valueBefore, end: end.state.status, exit: end.state.exitCode, outcomeBefore: end.state.outcomeBefore,
+        };
+        if (errors.length || !listed.includes(p.target) || !p.card.test(card) || one.state.stop?.line !== line || one.state.stop.file !== file || !p.wrong.test(out.bad ?? "") || !p.first.test(out.failure)
+          || out.second !== line + 1 || out.moved?.length !== 1 || !p.right.test(out.good ?? "") || !p.wrong.test(out.before ?? "") || out.end !== "ended" || out.exit !== 0 || !p.first.test(out.outcomeBefore ?? ""))
+          throw new Error(`${name}: ` + JSON.stringify(out));
+        return out;
+      } finally {
+        for (const b of [...dbgBreaks].filter((b) => b.startsWith(ROOT + p.dir + "/"))) toggleBp(b.slice(0, b.lastIndexOf(":")), +b.slice(b.lastIndexOf(":") + 1));
+        if (dbgCurrent()) await dbgStop();
+        await sh("rm", ["-rf", p.dir]);
+      }
+    };
+    await step("debugPython", () => language("debugPython", {
+      has: "python", dir: "dbgpy", target: "python:dbgpy/lru.py", test: "test_evicts", src: "lru.py", at: /append\(k\)/,
+      files: {
+        "requirements.txt": "",
+        "lru.py": "class Lru:\n    def __init__(self, cap):\n        self.cap = cap\n        self.order = []\n\n    def put(self, k):\n        if len(self.order) == self.cap:\n            self.order.pop()\n        self.order.append(k)\n\n\nif __name__ == \"__main__\":\n    c = Lru(1)\n    c.put(\"a\")\n    raise ValueError(\"evicted the wrong key\")\n",
+        "test_lru.py": "import unittest\nfrom lru import Lru\n\n\nclass TestLru(unittest.TestCase):\n    def test_evicts(self):\n        c = Lru(1)\n        c.order = [\"a\", \"b\"]\n        c.cap = 2\n        c.put(\"c\")\n        self.assertEqual(c.order, [\"b\", \"c\"])\n",
+      },
+      bug: "            self.order.pop()", fix: "            # the least recently used is at the front\n            self.order.pop(0)", expression: "self.order",
+      wrong: /\['a'\]/, right: /\['b'\]/, card: /ValueError: evicted the wrong key/, first: /AssertionError/,
+    }));
+    await step("debugGo", () => language("debugGo", {
+      has: "go", dir: "dbggo", target: "go:example.com/dbggo", test: "TestEvicts", src: "lru.go", at: /append\(l\.order, k\)/,
+      files: {
+        "go.mod": "module example.com/dbggo\n\ngo 1.21\n",
+        "lru.go": "package main\n\ntype Lru struct {\n\tcap   int\n\torder []string\n}\n\nfunc (l *Lru) Put(k string) {\n\tif len(l.order) == l.cap {\n\t\tl.order = l.order[:len(l.order)-1]\n\t}\n\tl.order = append(l.order, k)\n}\n\nfunc main() {\n\tpanic(\"evicted the wrong key\")\n}\n",
+        "lru_test.go": "package main\n\nimport \"testing\"\n\nfunc TestEvicts(t *testing.T) {\n\tl := &Lru{cap: 2, order: []string{\"a\", \"b\"}}\n\tl.Put(\"c\")\n\tif l.order[0] != \"b\" {\n\t\tt.Fatalf(\"order = %v\", l.order)\n\t}\n}\n",
+      },
+      bug: "\t\tl.order = l.order[:len(l.order)-1]", fix: "\t\t// the least recently used is at the front\n\t\tl.order = l.order[1:]", expression: "l.order",
+      wrong: /\["a"\]/, right: /\["b"\]/, card: /evicted the wrong key/, first: /exit (code )?1/,
+    }));
     // r23 F2b: gravar e reproduzir (rr). O mesmo teste da LRU, com o bug, gravado e reproduzido até ao
     // panic: a barra anda para trás (REPLAY, evento n/N), um passo atrás, a última escrita de
     // `c.order.len`, todas as suas mudanças como marcas, e viajar para uma marca e para o início. Sem rr
