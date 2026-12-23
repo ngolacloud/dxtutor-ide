@@ -25,6 +25,15 @@ pub async fn hood_python_bytecode(code: String) -> Result<tutor_eval::hood::Byte
     blocking(move || tutor_eval::hood::python_bytecode(&code)).await
 }
 
+/// O bytecode da JVM de cada linha de um ficheiro Java, por método (`javac` + `javap`; não corre o programa).
+#[tauri::command]
+pub async fn hood_java_bytecode(
+    name: String,
+    code: String,
+) -> Result<tutor_eval::hood::Bytecode, String> {
+    blocking(move || tutor_eval::jvm::java_bytecode(&name, &code)).await
+}
+
 /// Os tokens e a árvore sintáctica de um ficheiro Rust ou Python, cada um com a sua linha (não corre o programa).
 #[tauri::command]
 pub async fn hood_syntax(

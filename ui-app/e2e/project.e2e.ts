@@ -11,6 +11,8 @@ import { test, expect, type Page } from "@playwright/test";
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
   const listeners: Record<string, Handler[]> = {};
+  const pairSent: Array<Record<string, unknown>> = [];
+  const emit = (event: string, payload: unknown) => (listeners[event] || []).forEach((h) => h({ payload }));
   const calls: Array<{ cmd: string; args: Record<string, unknown> }> = [];
   const now = Date.now();
   const P = {
@@ -44,6 +46,11 @@ function fakeBackend(): void {
         i.since = Date.now();
         return snapshot();
       }
+      case "update_issue": {
+        const { op: _op, key, ...patch } = op;
+        Object.assign(P.issues.find((x) => x.key === key)!, patch);
+        return snapshot();
+      }
       case "propose":
         P.inbox.push({ id: P.inbox.length + 1, title: op.title, kind: op.kind ?? "story", points: op.points ?? null, source: op.source, detail: op.detail ?? "", created: now });
         return snapshot();
@@ -66,6 +73,16 @@ function fakeBackend(): void {
         return [];
       case "project_peek": // the folder has a Project once something is in it
         return snapshot().issues.length ? snapshot() : null;
+      // PairCode: the guest «Ana» is played by the test through `__fake.peer`
+      case "pair_host":
+        setTimeout(() => {
+          emit("pair-status", { state: "connected", peer: "guest" });
+          emit("pair-msg", JSON.stringify({ t: "hello", name: "Ana", rtc: false }));
+        }, 100);
+        return "dxp_e2e_token";
+      case "pair_send":
+        pairSent.push(JSON.parse(String(args.msg)));
+        return null;
       case "project_load":
         return snapshot();
       case "project_apply":
@@ -105,7 +122,7 @@ function fakeBackend(): void {
       },
     },
   };
-  w.__fake = { calls };
+  w.__fake = { calls, pairSent, peer: (m: unknown) => emit("pair-msg", JSON.stringify(m)) };
 }
 
 async function boot(page: Page): Promise<void> {
@@ -249,4 +266,52 @@ test("ADR-0014 P5: the Project file — what an import takes away is read before
   await page.screenshot({ path: test.info().outputPath("p5-settings.png"), fullPage: true });
   await page.locator('[data-action="pj-view"][data-on="board"]').click();
   await expect(page.locator(".pj-card")).toHaveCount(0);
+});
+
+/* ADR-0018 G5b: planning poker. Alone the card is the estimate; over PairCode nobody's card leaves before both voted. */
+test("planning poker: alone, then a hidden vote with the PairCode guest", async ({ page }) => {
+  type Fake = { pairSent: Array<Record<string, unknown>>; peer(m: unknown): void };
+  const votes = () => page.evaluate(() => (window as unknown as { __fake: Fake }).__fake.pairSent.filter((m) => m.t === "poker"));
+  const peer = (m: Record<string, unknown>) => page.evaluate((x) => (window as unknown as { __fake: Fake }).__fake.peer(x), m);
+  await boot(page);
+  await page.locator('#activity .act[title="Project"]').click();
+  const add = page.locator('.pj-new [data-action="pj-new"]').first();
+  await add.fill("Pay by card");
+  await add.press("Enter");
+  await page.locator(".pj-card").click();
+  await openSection(page, "props");
+  const dialog = page.locator("#pj-poker");
+  const card = (c: string) => dialog.locator(`.pj-pk-card[data-on="${c}"]`);
+  const save = dialog.locator('[data-action="pj-poker-save"]');
+
+  await page.locator('.pj-issue [data-action="pj-poker"]').click();
+  await expect(save).toBeDisabled();
+  await card("5").click();
+  await expect(card("5")).toBeFocused();
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => sent(page, "update_issue")).toEqual([{ op: "update_issue", key: "PRJ-1", points: 5 }]);
+  expect(await votes()).toEqual([]);
+
+  await page.evaluate(() => (window as unknown as { PAIR: { ui: { start(): void } } }).PAIR.ui.start());
+  await page.waitForFunction(() => (window as unknown as { PAIR: { state: string; peerName: string } }).PAIR.peerName === "Ana");
+  await page.locator('.pj-issue [data-action="pj-poker"]').click();
+  await card("3").click();
+  await expect(dialog.locator(".pj-pk-st")).toContainText("Ana");
+  const [open, voted, ...rest] = await votes();
+  expect(open).toMatchObject({ k: "open", key: "PRJ-1", title: "Pay by card" });
+  expect(voted).toEqual({ t: "poker", k: "voted", id: open.id });
+  expect(rest).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath("g5b-waiting.png") });
+
+  await peer({ t: "poker", k: "voted", id: open.id });
+  await expect.poll(async () => (await votes()).at(-1)).toEqual({ t: "poker", k: "value", id: open.id, v: "3" });
+  await peer({ t: "poker", k: "value", id: open.id, v: "8" });
+  await expect(dialog.locator(".pj-pk-vote b")).toHaveText(["3", "8"]);
+  await expect(save).toBeDisabled();
+  await page.screenshot({ path: test.info().outputPath("g5b-revealed.png") });
+  await card("8").click();
+  await save.click();
+  await expect.poll(async () => (await votes()).at(-1)).toEqual({ t: "poker", k: "close", id: open.id, points: 8 });
+  await expect.poll(async () => (await sent(page, "update_issue")).at(-1)).toEqual({ op: "update_issue", key: "PRJ-1", points: 8 });
 });
