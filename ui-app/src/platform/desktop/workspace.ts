@@ -56,9 +56,9 @@ async function openFolder(path?: string): Promise<boolean> {
   refresh(false, true);
   try { termBanner(); } catch { /* sem terminal */ }
   say(`opened ${R.root} · ${L.files.length} files${L.skipped ? ` · ${L.skipped} skipped (binary, large or ignored)` : ""}${L.ignoredDirs ? ` · ${L.ignoredDirs} git-ignored folder(s) not loaded` : ""}${L.truncated ? " · load limit reached (4000 files or 48 MB)" : ""}`);
-  toast(`${R.name}: ${L.files.length} files${R.git ? " · git " + BRANCH : " · not a git repository"}`);
+  toast(menuText(R.git ? "openedGit" : "openedNoGit", { name: R.name, n: L.files.length, branch: BRANCH }));
   document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
-  if (!R.git) { try { card("desktop", `<b>${escH(R.name)}</b> is not a git repository. The graph, gitflow and commits need one.<div class="u-mt8"><button class="mini pri" data-action="desktop:gitInit">git init</button></div>`); } catch { /* sem chat */ } }
+  if (!R.git) { try { card(menuText("noGitWho"), `<p>${escH(menuText("noGit", { name: R.name }))}</p><button class="mini pri" data-action="desktop:gitInit">${menuText("noGitInit")}</button>`); } catch { /* sem chat */ } }
   return true;
 }
 async function reloadDisk(): Promise<void> {

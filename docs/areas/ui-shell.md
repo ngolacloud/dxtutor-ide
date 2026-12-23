@@ -168,6 +168,8 @@ features/layout/
 - **Os nomes da moldura (2026-12-23):** as vistas da barra lateral, os menus de topo e as pastas do menu Ficheiro vêm de
   `features/shell.messages.ts`; os botões do painel inferior, de `panel/ui/toolbar-messages.ts`. O código continua a procurar um
   menu pelo nome em inglês (`MENUS.find(m => m.t === "File")`): só o que se lê muda.
+  O mesmo vale para os itens: o rótulo no código fica, o que se lê vem de `features/menu-items.messages.ts` (na janela e na
+  barra do macOS). Um item novo com rótulo literal entra em `MENU_ITEM_KEYS`; sem isso aparece igual nas duas línguas.
 - **A moldura passou a ter medidas variáveis:** `--act-w` (barra de actividade), `--status-h` (barra de estado) e
   `--title-h` no `shell.css`; esconder uma barra é pôr a variável a `0px` e `display:none`. O `#rsz-side` lê o
   `--act-w`.

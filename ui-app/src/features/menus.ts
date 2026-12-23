@@ -15,6 +15,7 @@ import { trText } from "./i18n";
 import { scheduleNativeMenus } from "./native-menus";
 import { translator } from "../app/i18n";
 import { SHELL_MESSAGES, type ShellKey } from "./shell.messages";
+import { menuItemLabel } from "./menu-items.messages";
 
 const menuText = translator(SHELL_MESSAGES);
 
@@ -62,7 +63,7 @@ function buildMenubar(): void {
     mb.appendChild(b);
   });
   /* macOS: o mesmo conteúdo vai para a barra de menus do sistema (noutros sistemas não faz nada) */
-  scheduleNativeMenus(() => G.MENUS, runItem, (s) => { const top = menuTitle(s); return top !== s ? top : trText(s, (window as unknown as { LOCALE?: string }).LOCALE === "en") || s; });
+  scheduleNativeMenus(() => G.MENUS, runItem, (s) => { const top = menuTitle(s), item = top !== s ? top : menuItemLabel(s); return item !== s ? item : trText(s, (window as unknown as { LOCALE?: string }).LOCALE === "en") || s; });
 }
 
 /** Corre um item de menu (da barra da janela ou da barra do macOS). */
@@ -102,7 +103,7 @@ function renderPop(items: MenuItem[], x: number, y: number): HTMLElement {
     mi.className = "mi" + (it.k ? " has-key" : "");
     let h = "";
     if (it.on !== undefined || it.check !== undefined) h += `<span class="mi-check">${it.on || it.check ? "✓" : ""}</span>`;
-    h += `<span>${it.l}</span>`;
+    h += `<span>${menuItemLabel(it.l as string)}</span>`;
     if (it.k) h += `<span class="key">${it.k}</span>`;
     if (it.sub) h += `<span class="chev">▶</span>`;
     mi.innerHTML = h;
