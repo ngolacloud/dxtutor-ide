@@ -142,14 +142,20 @@ pub struct GitCommit {
     pub refs: Vec<String>,
 }
 
-/// The last `max` commits reachable from all refs (`git log --all`), newest first, for the
+/// "Every ref" for a `git log`/`shortlog`: branches, remotes, tags and HEAD, without the commits dxtutor keeps for
+/// itself under `refs/dxtutor/` (undo snapshots, reviewed merges, checkpoints). The `*` also matches the levels
+/// below, and git only applies an `--exclude` to the `--all` that comes after it.
+pub(crate) const ALL_REFS: [&str; 2] = ["--exclude=refs/dxtutor/*", "--all"];
+
+/// The last `max` commits reachable from all refs ([`ALL_REFS`]), newest first, for the
 /// commit graph. Empty when not a repo. Uses an unambiguous unit-separator format so
 /// subjects with any punctuation parse cleanly.
 pub fn log(root: &Path, max: usize) -> Vec<GitCommit> {
     // %x1f = unit separator between fields, %x1e = record separator between commits.
     let fmt = "--pretty=format:%H%x1f%h%x1f%P%x1f%s%x1f%an%x1f%cr%x1f%D%x1e";
     let arg_max = format!("--max-count={max}");
-    let out = match git(root, &["log", "--all", "--topo-order", &arg_max, fmt]) {
+    let [skip, all] = ALL_REFS;
+    let out = match git(root, &["log", skip, all, "--topo-order", &arg_max, fmt]) {
         Some(o) => o,
         None => return Vec::new(),
     };
@@ -591,19 +597,15 @@ pub struct Stamp {
     pub at: i64,
 }
 
-/// The last `max` commits of every ref (`git log --all -n <max>`, newest first) with their subject and time.
+/// The last `max` commits of every ref ([`ALL_REFS`], newest first) with their subject and time.
 /// Err is git's own message (not a repository, a broken ref) — ADR-0012: the page used to run this `git log`.
 pub fn stamps(root: &Path, max: usize) -> Result<Vec<Stamp>, String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(root)
-        .args([
-            "log",
-            "--all",
-            "-n",
-            &max.to_string(),
-            "--format=%H%x1f%s%x1f%ct",
-        ])
+        .arg("log")
+        .args(ALL_REFS)
+        .args(["-n", &max.to_string(), "--format=%H%x1f%s%x1f%ct"])
         .output()
         .map_err(|e| format!("git: {e}"))?;
     if !out.status.success() {
@@ -1569,6 +1571,57 @@ mod tests {
 
         checkout(root, &base).unwrap();
         assert_eq!(current_branch(root).as_deref(), Some(base.as_str()));
+    }
+
+    /// dxtutor keeps its own commits under `refs/dxtutor/` (undo snapshots, reviewed merges, checkpoints): no view
+    /// of the history shows them, and branches, remotes and tags all stay.
+    #[test]
+    fn the_history_leaves_out_dxtutors_own_refs() {
+        let r = repo();
+        let p = r.path();
+        run(p, &["config", "user.email", "t@t"]);
+        run(p, &["config", "user.name", "t"]);
+        let commit = |msg: &str| {
+            run(p, &["commit", "-q", "--allow-empty", "-m", msg]);
+        };
+        run(p, &["checkout", "-qb", "side"]);
+        commit("on a branch");
+        run(p, &["checkout", "-q", "--detach", "main"]);
+        commit("on a remote");
+        run(p, &["update-ref", "refs/remotes/origin/x", "HEAD"]);
+        run(p, &["checkout", "-q", "--detach", "main"]);
+        commit("on a tag");
+        run(p, &["tag", "v1"]);
+        run(p, &["checkout", "-q", "main"]);
+        let ours = [
+            "refs/dxtutor/undo/1",
+            "refs/dxtutor/review/DX-1",
+            "refs/dxtutor/cp/s/1",
+        ];
+        crate::gitwork::undo_snapshot(p, "commit").unwrap();
+        for name in &ours[1..] {
+            run(p, &["update-ref", name, ours[0]]);
+        }
+        for name in ours {
+            assert!(git(p, &["rev-parse", "--verify", name]).is_some(), "{name}");
+        }
+
+        let want = ["i", "on a branch", "on a remote", "on a tag"];
+        let sorted = |mut v: Vec<String>| {
+            v.sort();
+            v
+        };
+        let logged = log(p, 50).into_iter().map(|c| c.subject).collect();
+        assert_eq!(sorted(logged), want, "log");
+        let stamped = stamps(p, 50).unwrap();
+        let stamped = stamped.into_iter().map(|c| c.subject).collect();
+        assert_eq!(sorted(stamped), want, "stamps");
+        let graph = crate::gitwork::graph::graph(p, 50);
+        let graph = graph.commits.into_iter().map(|c| c.subject).collect();
+        assert_eq!(sorted(graph), want, "graph");
+        let people = crate::gitwork::refs(p).unwrap().contributors;
+        assert_eq!(people.len(), 1, "{people:?}");
+        assert_eq!((people[0].name.as_str(), people[0].commits), ("t", 4));
     }
 
     #[test]
