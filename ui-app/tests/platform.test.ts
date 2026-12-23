@@ -119,7 +119,7 @@ describe("a revisão de PR", () => {
     await f.p.submit("request-changes");
     expect(f.confirms[1].reasonRequired).toBe(false);
     expect(f.calls).toContain("submit 49 request-changes «split the instance change from the engine upgrade» null");
-    f.p.askCodevPr();
+    await f.p.askCodevPr();
     expect(f.asked.at(-1)?.context[0].text).toContain("ci: failed");
     f.texts.push("abc");
     await f.p.askPr();
@@ -193,6 +193,24 @@ describe("NOTAS-r23 ponto 3(b): os logs no incidente", () => {
 });
 
 describe("a vista", () => {
+  it("a fila é uma lista só, sem botões em destaque a competir; a cronologia só diz o dia quando o incidente passa de um dia", async () => {
+    const f = fakes();
+    const host = document.createElement("div");
+    const draw = (st = f.p.state()): void => { host.innerHTML = renderPlatform(((k: string) => k) as never, st, true, true); };
+    await f.p.refresh();
+    draw();
+    expect(host.querySelectorAll(".pf-list > .pf-item")).toHaveLength(5);
+    expect(host.querySelectorAll('.pf-item .btn:not(.ghost)')).toHaveLength(0);
+    expect(host.querySelector(".pf-item .pf-dim")!.textContent).toBe(QUEUE.items[0].why);
+    f.p.setTab("incidents");
+    await f.p.openIncident(3);
+    draw();
+    expect(host.querySelector(".pf-tl.days")).toBeNull();
+    const v = f.p.state().incident!;
+    draw({ ...f.p.state(), incident: { ...v, events: [...v.events, { ...v.events[0], id: 9, at: 3 * 86_400_000 }] } });
+    expect(host.querySelectorAll(".pf-tl.days .pf-ev")).toHaveLength(3);
+  });
+
   it("a fila com porquê, acção, verificar e passar; feito, equipa, medido e o que não foi lido; a revisão com as fontes; o incidente com a confiança", async () => {
     const f = fakes();
     const t = (k: string, prm?: Record<string, string | number>) => (prm ? `${k}:${Object.values(prm).join(",")}` : k);
@@ -225,13 +243,13 @@ describe("o adaptador Tauri", () => {
     const seen: Array<[string, unknown]> = [];
     const port = tauriPlatform(async (cmd: string, args?: unknown) => { seen.push([cmd, args]); return null as never; });
     await port.verify("/p", "review:49", "t");
-    await port.submit("/p", 49, "approve", "", "why");
+    await port.submit("/p", 49, "approve", "", "why", []);
     await port.add("/p", 3, "not-checked", "db", "no source");
     await port.metricsCheck("/p", 3);
     await port.logsCheck("/p", 3);
     expect(seen).toEqual([
       ["queue_verify", { root: "/p", id: "review:49", title: "t" }],
-      ["pr_review_submit", { root: "/p", pr: 49, decision: "approve", body: "", reason: "why" }],
+      ["pr_review_submit", { root: "/p", pr: 49, decision: "approve", body: "", reason: "why", comments: [] }],
       ["incident_add", { root: "/p", id: 3, kind: "not-checked", text: "db", reason: "no source" }],
       ["incident_metrics_check", { root: "/p", id: 3 }],
       ["incident_logs_check", { root: "/p", id: 3 }],

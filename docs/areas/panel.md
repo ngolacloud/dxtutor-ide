@@ -36,3 +36,8 @@ integração de shell, scan); (2) `runInTerm` (`platform/desktop/terminal.ts`) d
 linha `#term` fica para o terminal partilhado do PairCode; (3) `features/shortcuts.ts` chama
 `termOwnsKey(e)` nos atalhos globais — com o foco no xterm, as teclas são da shell excepto
 a lista curta de `isAppKey` (estilo `commandsToSkipShell` do VS Code).
+
+**Problems, Output e Services (2026-12-23).** Tudo assenta na mesma margem (`--gut`), a posição de um problema fica à direita e a
+ferramenta diz-se com o código («cargo check · E0308»). A tabela das portas cabe sempre: é o comando que encurta. O «Down» do
+Compose só existe com serviços a correr. Os textos e os nomes dos separadores vêm de `ui/views-messages.ts` (`nameTabs` no
+`index.ts`: os separadores nascem no `index.html` e no arranque, antes e depois do painel).

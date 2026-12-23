@@ -39,23 +39,11 @@ const DISASM_MAX_LINES: usize = 400;
 #[cfg(unix)]
 const MAX_MEM_SAMPLES: usize = 1024;
 
-/// Lê o RSS (memória residente) do processo em KB a partir de `/proc/<pid>/statm`.
-/// O segundo campo são páginas residentes; multiplica pelo tamanho da página.
-/// Melhor-esforço: devolve `None` se o processo já saiu ou `/proc` não existir.
-#[cfg(unix)]
-fn read_rss_kb(pid: libc::pid_t) -> Option<u64> {
-    let data = std::fs::read_to_string(format!("/proc/{pid}/statm")).ok()?;
-    let resident_pages: u64 = data.split_whitespace().nth(1)?.parse().ok()?;
-    // SAFETY: `sysconf` com `_SC_PAGESIZE` é seguro e devolve o tamanho da página.
-    let page_bytes = unsafe { libc::sysconf(libc::_SC_PAGESIZE) }.max(0) as u64;
-    Some(resident_pages.saturating_mul(page_bytes) / 1024)
-}
-
 // ── Telemetria ───────────────────────────────────────────────────────────────
 
 /// Uma amostra da série temporal de memória, colhida **durante** a execução do
 /// binário do aluno: instante (ms desde o arranque) e memória residente (RSS, KB),
-/// lida de `/proc/<pid>/statm`. Nada é estimado — é o que o kernel reportou.
+/// lida pelo [`crate::procinfo`]. Nada é estimado — é o que o kernel reportou.
 #[derive(Debug, Clone, Default)]
 pub struct MemSample {
     /// Instante da amostra, em ms desde o arranque do processo.
@@ -277,9 +265,9 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
 
     // Série temporal de memória: uma amostra logo à partida e, depois, uma por
     // iteração do ciclo de sondagem (~POLL_INTERVAL, 25ms). Lê o RSS de
-    // `/proc/<pid>/statm` — nada estimado.
+    // kernel ([`crate::procinfo`]) — nada estimado.
     let mut samples: Vec<MemSample> = Vec::new();
-    if let Some(rss_kb) = read_rss_kb(pid) {
+    if let Some(rss_kb) = crate::procinfo::rss_kb(pid as u32) {
         samples.push(MemSample {
             t_ms: start.elapsed().as_secs_f64() * 1000.0,
             rss_kb,
@@ -327,10 +315,10 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
             }
             note = over_memory_note(&PROBE_LIMITS);
         }
-        // Amostra enquanto o processo vive (melhor-esforço: se `statm` já sumiu
+        // Amostra enquanto o processo vive (melhor-esforço: se já não se lê
         // porque o processo saiu entre o wait4 e a leitura, simplesmente ignora).
         if samples.len() < MAX_MEM_SAMPLES {
-            if let Some(rss_kb) = read_rss_kb(pid) {
+            if let Some(rss_kb) = crate::procinfo::rss_kb(pid as u32) {
                 samples.push(MemSample {
                     t_ms: start.elapsed().as_secs_f64() * 1000.0,
                     rss_kb,

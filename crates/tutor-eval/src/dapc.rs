@@ -12,9 +12,9 @@
 //! adapter `DapSession::launch` fails and says what to install.
 
 use std::collections::{HashMap, VecDeque};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex};
@@ -22,6 +22,8 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+
+use crate::dbglang::{self, Folder, Language, Wire};
 
 /// The adapters spoken over stdio, in order of preference.
 pub const STDIO_ADAPTERS: &[&str] = &["lldb-dap", "lldb-vscode"];
@@ -43,7 +45,7 @@ pub type OnOutput = Arc<dyn Fn(&str, &str) + Send + Sync>;
 /// The wire: requests, responses and events of one adapter process.
 pub struct DapClient {
     child: Mutex<Child>,
-    stdin: Mutex<ChildStdin>,
+    stdin: Mutex<Box<dyn Write + Send>>,
     seq: AtomicI64,
     pending: Pending,
     events: Events,
@@ -123,6 +125,74 @@ impl DapClient {
             .map_err(|e| format!("could not start {label}: {e}"))?;
         let stdin = child.stdin.take().ok_or("adapter has no stdin")?;
         let stdout = child.stdout.take().ok_or("adapter has no stdout")?;
+        Ok(DapClient::wire(
+            child,
+            Box::new(stdout),
+            Box::new(stdin),
+            on_output,
+        ))
+    }
+
+    /// Starts an adapter that only speaks TCP (Delve): it connects back to a port of this machine that is open for
+    /// that one connection.
+    pub fn spawn_connecting(
+        mut cmd: Command,
+        label: &str,
+        on_output: Option<OnOutput>,
+    ) -> Result<DapClient, String> {
+        let port = std::net::TcpListener::bind(("127.0.0.1", 0))
+            .and_then(|l| l.set_nonblocking(true).map(|_| l))
+            .map_err(|e| format!("no local port for {label}: {e}"))?;
+        let addr = port.local_addr().map_err(|e| e.to_string())?;
+        cmd.args(["--client-addr", &addr.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("could not start {label}: {e}"))?;
+        let until = Instant::now() + REQUEST_TIMEOUT;
+        let sock = loop {
+            if let Ok((s, _)) = port.accept() {
+                break s;
+            }
+            let gone = child.try_wait().ok().flatten();
+            if gone.is_some() || Instant::now() > until {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(match gone {
+                    Some(s) => format!("{label} ended before it connected ({s})"),
+                    None => format!("{label} did not connect"),
+                });
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let reader = sock
+            .set_nonblocking(false)
+            .and_then(|_| sock.set_nodelay(true))
+            .and_then(|_| sock.try_clone());
+        match reader {
+            Ok(r) => Ok(DapClient::wire(
+                child,
+                Box::new(r),
+                Box::new(sock),
+                on_output,
+            )),
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                Err(format!("{label}: {e}"))
+            }
+        }
+    }
+
+    /// The reader thread and the client around a started adapter.
+    fn wire(
+        child: Child,
+        stdout: Box<dyn Read + Send>,
+        stdin: Box<dyn Write + Send>,
+        on_output: Option<OnOutput>,
+    ) -> DapClient {
         let pending: Pending = Arc::default();
         let events: Events = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
         let alive = Arc::new(AtomicBool::new(true));
@@ -141,6 +211,10 @@ impl DapClient {
                             }
                         }
                         Some("event") => {
+                            // debugpy sends its own telemetry as output: it is not the program's
+                            if m["event"] == "output" && m["body"]["category"] == "telemetry" {
+                                continue;
+                            }
                             if m["event"] == "output" {
                                 if let Some(f) = &on_output {
                                     f(
@@ -176,7 +250,7 @@ impl DapClient {
                 }
             });
         }
-        Ok(DapClient {
+        DapClient {
             child: Mutex::new(child),
             stdin: Mutex::new(stdin),
             seq: AtomicI64::new(1),
@@ -184,7 +258,7 @@ impl DapClient {
             events,
             alive,
             pid,
-        })
+        }
     }
 
     fn send(&self, command: &str, arguments: Value) -> Result<mpsc::Receiver<Value>, String> {
@@ -262,6 +336,17 @@ impl DapClient {
         let before = g.len();
         g.retain(|e| !pred(e));
         before - g.len()
+    }
+
+    /// Waits for the adapter to end by itself (it ends the program first), at most `t`.
+    fn wait_end(&self, t: Duration) {
+        let until = Instant::now() + t;
+        while Instant::now() < until {
+            match self.child.lock().map(|mut c| c.try_wait()) {
+                Ok(Ok(None)) => std::thread::sleep(Duration::from_millis(20)),
+                _ => return,
+            }
+        }
     }
 
     pub fn kill(&self) {
@@ -548,6 +633,11 @@ pub struct DapSession {
     attached: bool,
     /// the adapter was started through another program (`docker exec`, `kubectl exec`): the process is not here
     remote: bool,
+    /// ADR-0020 L5: what the program is written in — which debugger drives it
+    language: Language,
+    folder: Folder,
+    /// the filters that are on, and whether the ones of a failure are (`stop_on_failure`)
+    filters: Mutex<(Vec<String>, bool)>,
 }
 
 /// The numbers of the enabled breakpoints in gdb's `info breakpoints` (`1  breakpoint  keep y …`).
@@ -637,6 +727,48 @@ impl DapSession {
         )
     }
 
+    /// ADR-0020 L5: like [`DapSession::launch`], with the debugger of the program's language — `debugpy` for Python,
+    /// Delve for Go (or `lldb-dap` without it), `lldb-dap` for the rest. `root` is the open folder: breakpoints come
+    /// relative to it.
+    pub fn launch_any(
+        program: &str,
+        args: &[String],
+        cwd: Option<&str>,
+        root: Option<&str>,
+        on_output: Option<OnOutput>,
+    ) -> Result<DapSession, String> {
+        let dir = cwd.or(root).unwrap_or(".");
+        let language = dbglang::language_of(program);
+        let start = match language {
+            Language::Python => dbglang::python_start(program, args, dir, root)?,
+            Language::Go => match dbglang::dlv() {
+                Some(d) => dbglang::go_start(&d, program, args, dir),
+                None if find_adapter().is_some() => {
+                    return DapSession::launch(program, args, cwd, on_output)
+                }
+                None => {
+                    return Err(format!(
+                    "debugging Go needs Delve (dlv), which is not installed. Install it with: {}",
+                    dbglang::DLV_INSTALL
+                ))
+                }
+            },
+            Language::Native => return DapSession::launch(program, args, cwd, on_output),
+        };
+        let client = match start.wire {
+            Wire::Stdio => DapClient::spawn_command(start.adapter, &start.name, on_output)?,
+            Wire::Connects => DapClient::spawn_connecting(start.adapter, &start.name, on_output)?,
+        };
+        let mut s = DapSession::start_with(client, start.name, "launch", start.launch, false)?;
+        s.language = language;
+        s.folder = Folder::new(root.unwrap_or(dir));
+        Ok(s)
+    }
+
+    pub fn language(&self) -> Language {
+        self.language
+    }
+
     /// Attaches to the running process `pid` through the adapter `argv` (local `lldb-dap`, or one run
     /// inside a container or pod with `docker exec -i` / `kubectl exec -i`). The process keeps running
     /// until a breakpoint (set before `run`) is hit; stopping the session detaches.
@@ -708,16 +840,33 @@ impl DapSession {
         let caps = SessionCaps::from_initialize(&init);
         let pending = client.request_later(request, args)?;
         // an attach that fails (ptrace refused, no such pid) answers before any `initialized`
-        let first = client.wait_event(|e| e["event"] == "initialized", Some(REQUEST_TIMEOUT));
+        // …and so does a launch the debugger refuses: its answer is read while waiting
+        let until = Instant::now() + REQUEST_TIMEOUT;
+        let mut answer: Option<Value> = None;
+        let first = loop {
+            let e = client.wait_event(
+                |e| e["event"] == "initialized",
+                Some(Duration::from_millis(100)),
+            );
+            if e.is_ok() || Instant::now() > until || !client.alive.load(Ordering::SeqCst) {
+                break e;
+            }
+            if answer.is_none() {
+                answer = pending.try_recv().ok();
+                if let Some(Err(why)) = answer.clone().map(|m| response_body(request, m)) {
+                    client.kill();
+                    return Err(why);
+                }
+            }
+        };
         if first.is_err()
             || first
                 .as_ref()
                 .map(|e| e["event"] == "terminated")
                 .unwrap_or(false)
         {
-            let why = pending
-                .recv_timeout(Duration::from_secs(2))
-                .ok()
+            let why = answer
+                .or_else(|| pending.recv_timeout(Duration::from_secs(2)).ok())
                 .and_then(|m| response_body(request, m).err())
                 .unwrap_or_else(|| format!("the adapter did not start the {request}"));
             client.kill();
@@ -725,7 +874,9 @@ impl DapSession {
         }
         // an attach that fails (no such pid, ptrace refused) can answer after `initialized`: wait a little
         // for its answer before calling the session ready
-        let pending = if attached {
+        let pending = if answer.is_some() {
+            None
+        } else if attached {
             match pending.recv_timeout(Duration::from_secs(3)) {
                 Ok(m) => {
                     if let Err(e) = response_body(request, m) {
@@ -753,6 +904,9 @@ impl DapSession {
             adapter,
             attached,
             remote: false,
+            language: Language::Native,
+            folder: Folder::default(),
+            filters: Mutex::default(),
         };
         // the launch response may come before or after configurationDone: keep it for `run`
         if let Some(p) = pending {
@@ -798,7 +952,7 @@ impl DapSession {
                 v
             })
             .collect();
-        let body = self.client.request("setBreakpoints", json!({"source": {"path": file}, "breakpoints": bps, "lines": specs.iter().map(|b| b.line).collect::<Vec<_>>()}))?;
+        let body = self.client.request("setBreakpoints", json!({"source": {"path": self.folder.out(file)}, "breakpoints": bps, "lines": specs.iter().map(|b| b.line).collect::<Vec<_>>()}))?;
         Ok(body["breakpoints"]
             .as_array()
             .cloned()
@@ -864,6 +1018,16 @@ impl DapSession {
                 s.paths.clear();
             }
             let frames = self.load_frames(st.thread)?;
+            if st.reason == "exception" && self.language != Language::Native {
+                let info = self
+                    .client
+                    .request("exceptionInfo", json!({"threadId": st.thread}))
+                    .ok();
+                st.description = info
+                    .as_ref()
+                    .and_then(dbglang::exception_text)
+                    .or(st.description);
+            }
             if let Some(f) = frames.first() {
                 st.func = f.func.clone();
                 st.file = f.file.clone();
@@ -988,8 +1152,13 @@ impl DapSession {
             .map(|(i, f)| DapFrame {
                 level: i as u32,
                 id: f["id"].as_i64().unwrap_or(0),
-                func: f["name"].as_str().unwrap_or("").to_string(),
-                file: f["source"]["path"].as_str().unwrap_or("").to_string(),
+                func: f["name"]
+                    .as_str()
+                    .unwrap_or("")
+                    // debugpy marks the frame an exception is paused at
+                    .trim_end_matches(" (Current frame)")
+                    .to_string(),
+                file: self.folder.back(f["source"]["path"].as_str().unwrap_or("")),
                 line: f["line"].as_u64().unwrap_or(0) as u32,
             })
             .collect();
@@ -1299,9 +1468,41 @@ impl DapSession {
             .filter(|f| self.caps.exception_filters.iter().any(|x| &x.filter == *f))
             .cloned()
             .collect();
-        self.client
-            .request("setExceptionBreakpoints", json!({"filters": known}))?;
+        self.filters.lock().map_err(|_| "dap lock")?.0 = known.clone();
+        self.send_filters()?;
         Ok(known)
+    }
+
+    /// The filters the person chose and, when asked for, the ones of a failure.
+    fn send_filters(&self) -> Result<(), String> {
+        let (mut all, failure) = self.filters.lock().map_err(|_| "dap lock")?.clone();
+        if failure {
+            for f in dbglang::failure_filters(self.language) {
+                if !all.iter().any(|x| x == f) {
+                    all.push(f.to_string());
+                }
+            }
+        }
+        self.client
+            .request("setExceptionBreakpoints", json!({"filters": all}))
+            .map(|_| ())
+    }
+
+    /// Stop where the program fails: a Rust panic (a function breakpoint), an exception nobody handles in Python, a
+    /// panic in Go. Says whether the debugger has it.
+    pub fn stop_on_failure(&self, on: bool) -> Result<bool, String> {
+        if self.language == Language::Native {
+            // lldb resolves `rust_panic`; gdb (a replay, r23 F2b) only `__rustc::rust_panic`, the
+            // symbol's full name in current Rust. Both name the same place: the program stops once.
+            return Ok(self.set_function_breakpoints(&if on {
+                vec!["rust_panic".to_string(), "__rustc::rust_panic".to_string()]
+            } else {
+                vec![]
+            })? > 0);
+        }
+        self.filters.lock().map_err(|_| "dap lock")?.1 = on;
+        self.send_filters()?;
+        Ok(on)
     }
 
     /* ───── replay (rr, r23 F2b) ───── */
@@ -1727,7 +1928,12 @@ impl DapSession {
         let _ = self
             .client
             .request_later("disconnect", json!({"terminateDebuggee": !self.attached}));
-        std::thread::sleep(Duration::from_millis(100));
+        if self.language == Language::Native {
+            std::thread::sleep(Duration::from_millis(100));
+        } else {
+            // killed too soon, these leave the program running behind them
+            self.client.wait_end(Duration::from_secs(3));
+        }
         self.client.kill();
     }
 }
@@ -2181,5 +2387,164 @@ mod tests {
         let printed = out.lock().unwrap().clone();
         assert!(printed.contains("adding 0+0"), "logpoint output: {printed}");
         s.stop();
+    }
+
+    const LRU_PY: &str = "class Lru:\n    def __init__(self, cap):\n        self.cap = cap\n        self.order = []\n\n    def put(self, k):\n        if len(self.order) == self.cap:\n            self.order.pop()\n        self.order.append(k)\n";
+    const LRU_GO: &str = "package main\n\nimport \"fmt\"\n\ntype Lru struct {\n\tcap   int\n\torder []string\n}\n\nfunc (l *Lru) Put(k string) {\n\tif len(l.order) == l.cap {\n\t\tl.order = l.order[:len(l.order)-1]\n\t}\n\tl.order = append(l.order, k)\n}\n\nfunc main() {\n\tc := &Lru{cap: 2}\n\tfor _, k := range []string{\"a\", \"b\", \"c\"} {\n\t\tc.Put(k)\n\t}\n\tfmt.Println(c.order)\n\tif c.order[0] != \"b\" {\n\t\tpanic(\"evicted the wrong key\")\n\t}\n}\n";
+
+    fn at(line: u32) -> Vec<BreakpointSpec> {
+        vec![BreakpointSpec {
+            line,
+            ..Default::default()
+        }]
+    }
+
+    fn gone(pid: u32) -> bool {
+        // `kill -0`: is it still there?
+        (0..40).any(|_| {
+            let there = Command::new("kill")
+                .args(["-0", &pid.to_string()])
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success());
+            if there {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            !there
+        })
+    }
+
+    /// ADR-0020 L5 (ADR-0016 D1): a real Python test under `debugpy` — the breakpoint, the wrong value, where the
+    /// test fails and why; then a script that is stopped while it runs, and leaves nothing behind.
+    #[test]
+    fn real_python_session() {
+        let d = tempfile::tempdir().unwrap();
+        // as a person's folder may be: through a link (macOS's /var is one)
+        let root = d.path().display().to_string();
+        let ready = dbglang::python_for(&[d.path()]).and_then(|p| dbglang::debugpy_python(&p));
+        if ready.is_none() {
+            eprintln!("skipped: no debugpy");
+            return;
+        }
+        std::fs::write(d.path().join("lru.py"), LRU_PY).unwrap();
+        std::fs::write(d.path().join("test_lru.py"), "import unittest\nfrom lru import Lru\n\nclass TestLru(unittest.TestCase):\n    def test_evicts(self):\n        c = Lru(2)\n        for k in ['a', 'b', 'c']:\n            c.put(k)\n        self.assertEqual(c.order, ['b', 'c'])\n").unwrap();
+        let s = DapSession::launch_any(
+            "python:unittest",
+            &["test_lru.TestLru.test_evicts".into()],
+            Some(&root),
+            Some(&root),
+            None,
+        )
+        .unwrap();
+        assert_eq!(s.language(), Language::Python);
+        let b = s.set_breakpoints("lru.py", &at(8)).unwrap();
+        assert!(b[0].verified, "{b:?}");
+        assert!(s.stop_on_failure(true).unwrap());
+        let st = s.run().unwrap();
+        assert_eq!((st.func.as_str(), st.line), ("put", 8), "{st:?}");
+        assert_eq!(st.file, format!("{root}/lru.py"));
+        assert_eq!(s.evaluate("self.order", 0).unwrap().value, "['a', 'b']");
+        let st = s.step("over").unwrap();
+        assert_eq!(st.line, 9, "{st:?}");
+        assert_eq!(s.evaluate("self.order", 0).unwrap().value, "['a']");
+        // what the hover asks (`domain/hover.ts::pythonField`): the field as kept, never a property
+        let kept = "object.__getattribute__(self, \"__dict__\")[\"order\"]";
+        assert_eq!(s.evaluate(kept, 0).unwrap().value, "['a']");
+        let st = s.cont().unwrap();
+        assert_eq!((st.reason.as_str(), st.line), ("exception", 9), "{st:?}");
+        assert_eq!(st.func, "test_evicts");
+        let why = st.description.unwrap();
+        assert!(why.starts_with("AssertionError: Lists differ"), "{why}");
+        let st = s.cont().unwrap();
+        assert_eq!((st.exited, st.exit_code), (true, Some(1)), "{st:?}");
+
+        std::fs::write(d.path().join("spin.py"), "n = 0\nwhile True:\n    n += 1\n").unwrap();
+        let s = Arc::new(
+            DapSession::launch_any(
+                &format!("{root}/spin.py"),
+                &[],
+                Some(&root),
+                Some(&root),
+                None,
+            )
+            .unwrap(),
+        );
+        let r = {
+            let s = s.clone();
+            std::thread::spawn(move || s.run())
+        };
+        std::thread::sleep(Duration::from_millis(800));
+        let pid = s.local_pid().unwrap();
+        s.pause().unwrap();
+        let st = r.join().unwrap().unwrap();
+        assert!(st.stopped && st.file.ends_with("spin.py"), "{st:?}");
+        s.stop();
+        assert!(gone(pid), "the program is still running");
+        // a script that is not there is said at once
+        let t = Instant::now();
+        let e = DapSession::launch_any(
+            &format!("{root}/no.py"),
+            &[],
+            Some(&root),
+            Some(&root),
+            None,
+        )
+        .and_then(|s| s.run());
+        assert!(t.elapsed() < Duration::from_secs(20), "{e:?}");
+    }
+
+    /// ADR-0020 L5 (ADR-0016 D2): a real Go program under Delve — the breakpoint with a Go condition, the wrong
+    /// value, a changed variable, the panic with the person's line in the stack; and nothing left behind.
+    #[test]
+    fn real_go_session() {
+        let Some(dlv) = dbglang::dlv() else {
+            eprintln!("skipped: no dlv");
+            return;
+        };
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().display().to_string();
+        std::fs::write(
+            d.path().join("go.mod"),
+            "module example.com/lru\n\ngo 1.21\n",
+        )
+        .unwrap();
+        std::fs::write(d.path().join("lru.go"), LRU_GO).unwrap();
+        let exe = format!("{root}/lru");
+        let o = Command::new("go")
+            .args(["build", "-gcflags=all=-N -l", "-o", &exe, "."])
+            .current_dir(d.path())
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let open = || DapSession::launch_any(&exe, &[], Some(&root), Some(&root), None).unwrap();
+        let s = open();
+        assert_eq!(s.language(), Language::Go, "{dlv:?}");
+        let mut b = at(14);
+        b[0].condition = Some("k == \"c\"".into());
+        assert!(s.set_breakpoints("lru.go", &b).unwrap()[0].verified);
+        assert!(s.stop_on_failure(true).unwrap());
+        let st = s.run().unwrap();
+        assert_eq!(
+            (st.func.as_str(), st.line),
+            ("main.(*Lru).Put", 14),
+            "{st:?}"
+        );
+        assert_eq!(st.file, format!("{root}/lru.go"));
+        let v = s.evaluate("l.order", 0).unwrap().value;
+        assert!(v.contains("[\"a\"]"), "{v}");
+        let st = s.cont().unwrap();
+        assert_eq!(st.reason, "exception", "{st:?}");
+        assert_eq!(
+            st.description.as_deref(),
+            Some("panic: \"evicted the wrong key\"")
+        );
+        let fs = s.stack(None).unwrap();
+        assert!(
+            fs.iter().any(|f| f.func == "main.main" && f.line == 24),
+            "{fs:?}"
+        );
+        let pid = s.local_pid().unwrap();
+        s.stop();
+        assert!(gone(pid), "the program is still running");
     }
 }

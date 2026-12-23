@@ -24,3 +24,5 @@
   .guide{position:absolute;top:0;bottom:0;width:1px;background:var(--guide)}
   .row{cursor:pointer}
   .tag.k-concept{color:var(--fg-dim)}.tag.k-drill{color:var(--cyan);border-color:var(--cyan)}.tag.k-challenge{color:var(--green);border-color:var(--green)}
+  .children .sec-empty.x-none{padding:2px 0}
+  .tree .row.s-file{padding-left:8px}.tree .row.s-file.unloaded{opacity:.6}

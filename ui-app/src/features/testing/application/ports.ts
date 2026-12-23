@@ -28,12 +28,22 @@ export interface RunnersPort {
   runners(root: string): Promise<Runner[]>;
   run(root: string, runner: string, scope: TestScope): Promise<TestRunReport>;
   history(root: string): Promise<TestHistory>;
+  /** Uma captura de um teste, como URL `data:`. */
+  artifact?(root: string, path: string): Promise<string>;
+  /** Liga ou desliga o aviso dos ficheiros que mudam no disco (chegam a `Runs.changed`). */
+  watch?(root: string, on: boolean): Promise<unknown>;
 }
 
 /** A6: pedir ao Co-Dev (o `codev.ask` partilhado). */
 export interface CodevPort {
   available(): boolean;
   ask(r: { intent: "explain" | "fix" | "change"; text: string; context: AskContext[]; send?: boolean }): void;
+}
+
+/** ADR-0018 G8: um teste de carga manda tráfego para os endereços do script — a pessoa aprova-o e fica auditado. */
+export interface LoadPort {
+  approve(r: { title: string; command: string; scope?: string; list?: { heading: string; items: string[]; note?: string } }): Promise<{ approved: boolean; reason: string; decidedAt: number }>;
+  record(root: string, e: { action: string; command: string; scope: string; approved: boolean; outcome?: "sent"; decidedAt: number }): Promise<unknown>;
 }
 
 /** r23 F3 (UI-SCM-09): the results of a whole-suite run, kept on the folder's current commit (the commit's lifecycle). */

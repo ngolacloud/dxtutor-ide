@@ -89,6 +89,12 @@ test("painel inferior, paleta de comandos e compositor do Co-Dev respondem", asy
     await page.locator("#ag-msgs").click({ position: { x: 5, y: 5 } });
     await expect(page.locator("#cc-pop"), `${id} fecha`).toBeHidden();
   }
+  // ADR-0018 G1: «@» abre as menções com o foco na caixa, e o Esc fecha-as sem tirar o texto
+  await page.locator("#ag-input").pressSequentially("explica @");
+  await expect(page.locator('#cc-pop [data-action="cc-at"]')).toHaveCount(6);
+  await page.locator("#ag-input").press("Escape");
+  await expect(page.locator("#cc-pop")).toBeHidden();
+  await expect(page.locator("#ag-input")).toHaveValue("explica @");
   // escrever e mudar de modo pelo teclado
   await page.locator("#ag-input").fill("olá");
   await page.locator("#ag-input").press("Shift+Tab");

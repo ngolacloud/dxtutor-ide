@@ -124,7 +124,7 @@ describe("o Co-Dev conduz a sessão do F5", () => {
     a = await h.engine.agentAct(req("start", { test: "evicts_least_recently_used" }));
     expect(a.error).toBeUndefined();
     expect(named(h.calls, "goPane")).toEqual([["debug"]]);
-    expect(named(h.calls, "launch")).toEqual([["S1", "/root/target/debug/deps/store-1", "/root/crates/store", ["--exact", "lru::tests::evicts_least_recently_used", "--nocapture"]]]);
+    expect(named(h.calls, "launch")).toEqual([["S1", "/root/target/debug/deps/store-1", "/root/crates/store", ["--exact", "lru::tests::evicts_least_recently_used", "--nocapture"], "/root"]]);
     expect(named(h.calls, "stopOnPanic")).toEqual([["S1", true]]);
     expect(named(h.calls, "setBreakpoints")[0]).toEqual(["S1", "crates/store/src/lru.rs", [expect.objectContaining({ line: 12, condition: "len > cap" })]]);
     expect(a.state).toMatchObject({
@@ -282,7 +282,7 @@ describe("investiga daqui (L3)", () => {
   it("domínio: como a pessoa a lançou — o teste, o alvo, o caminho; anexada, gravada ou de fora não se relança", () => {
     const s: Session = { id: "S", program: "/w/target/debug/app", status: "stopped", stop: null, locals: [], stack: [], args: [], cwd: "/w" };
     const ts = [{ id: "bin:app", label: "app (bin)", program: "/w/target/debug/app" }];
-    expect(launchedBy({ ...s, args: ["--exact", "a::b", "--nocapture"], panicOnStart: true }, ts, "/w")).toEqual({ test: "a::b", target: null, args: [] });
+    expect(launchedBy({ ...s, args: ["--exact", "a::b", "--nocapture"], test: "a::b" }, ts, "/w")).toEqual({ test: "a::b", target: null, args: [] });
     expect(launchedBy(s, ts, "/w")).toEqual({ test: null, target: "bin:app", args: [] });
     expect(launchedBy({ ...s, program: "/w/build/x" }, ts, "/w/")).toEqual({ test: null, target: "build/x", args: [] });
     expect(launchedBy({ ...s, program: "/other/x" }, ts, "/w")).toBeNull();

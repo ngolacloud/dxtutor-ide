@@ -244,7 +244,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       case "question":
         // RF-G06: the agent stopped to ask; the answer is the human's next message
         if (presenter.agentQuestion) presenter.agentQuestion(t.card, questionParts(e.text));
-        else presenter.agentNote?.(t.card, "question", `Pergunta do Co-Dev (responde na próxima mensagem): ${e.text}`);
+        else presenter.agentNote?.(t.card, "question", copy("questionNote", { text: e.text }));
         break;
       case "tool_result":
         if (e.name === DEBUG_TOOL) t.debugSteps = debugResult(t.debugSteps, e.id, e.content, e.is_error);
@@ -304,11 +304,11 @@ export function makeAgentChat(deps: AgentChatDeps) {
     const t = turn;
     if (!t || s !== session) return;
     const isPlan = r.call.name === "exit_plan";
-    const label = isPlan ? "plano proposto" : describeCall(r.call.name, r.call.input, r.call.command);
+    const label = isPlan ? copy("planProposed") : describeCall(r.call.name, r.call.input, r.call.command);
     const ref = toolRef(t, r.call.id, r.call.name, label);
     // RF-P03: in a PairCode session only the driver approves; refusing is always safe
     if (deps.canApprove && !deps.canApprove()) {
-      presenter.agentNote?.(t.card, "pair", "Só quem conduz a sessão PairCode aprova as propostas do Co-Dev: este pedido foi recusado. Pede o controlo e repete.");
+      presenter.agentNote?.(t.card, "pair", copy("pairOnlyDriver"));
       await gateway.approve(s, r.call.id, false, "na sessão PairCode só quem conduz aprova: o humano deste lado não conduz");
       return;
     }
@@ -316,8 +316,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
       presenter.agentPlan?.(ref, typeof r.call.input.plan === "string" ? r.call.input.plan : "");
       const ok = await gate
         .ask<boolean>(ref, [
-          { l: "Aprovar plano", v: true, pri: true, done: "✓ plano aprovado — a executar" },
-          { l: "Continuar a planear", v: false, done: "↺ continuar a planear" },
+          { l: copy("planApprove"), v: true, pri: true, done: copy("planApproved") },
+          { l: copy("planKeep"), v: false, done: copy("planKept") },
         ])
         .catch(() => false);
       await gateway.approve(s, r.call.id, ok, ok ? undefined : "o humano quer continuar a planear: ajusta o plano");
@@ -327,16 +327,16 @@ export function makeAgentChat(deps: AgentChatDeps) {
     presenter.toolReason?.(ref, copy("askedWhy", { reason: r.reason }), r.dangerous);
     const diff = callDiff(r.call.name, r.call.input);
     if (diff && diff.path) {
-      presenter.toolDiffLink?.(ref, () => deps.openDiff(diff.path, diff.before, diff.after, "proposta do agente"));
+      presenter.toolDiffLink?.(ref, () => deps.openDiff(diff.path, diff.before, diff.after, copy("agentProposal")));
     }
     type Choice = "allow" | "always" | "deny";
     const btns: Array<{ l: string; v: Choice; pri?: boolean; done: string }> = [
-      { l: "Permitir", v: "allow", pri: true, done: "✓ autorizado por ti" },
+      { l: copy("allow"), v: "allow", pri: true, done: copy("allowed") },
     ];
     if (r.suggestedRule && !r.dangerous) {
-      btns.push({ l: "Permitir sempre", v: "always", done: copy("allowedAlways", { rule: r.suggestedRule }) });
+      btns.push({ l: copy("allowAlways"), v: "always", done: copy("allowedAlways", { rule: r.suggestedRule }) });
     }
-    btns.push({ l: "Recusar", v: "deny", done: "✗ recusado por ti" });
+    btns.push({ l: copy("deny"), v: "deny", done: copy("denied") });
     // parado enquanto esperava (o gate rejeita) → recusa
     const v: Choice = await gate.ask<Choice>(ref, btns).catch((): Choice => "deny");
     await gateway.approve(s, r.call.id, v !== "deny", v === "deny" ? "o humano recusou" : undefined, v === "always");

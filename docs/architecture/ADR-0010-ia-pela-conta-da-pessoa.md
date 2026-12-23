@@ -150,6 +150,13 @@ oferecer a entrada da conta a partir de uma página do dxtutor.
       só aparecer o aviso «mudou sem perguntar», o `claude` escreveu antes de o dxtutor ouvir a chamada.
       (f) (A2e) No fim do turno a conversa diz «N ficheiros alterados · Ver diferenças» só com o que ficou no disco, e o
       painel abre cada ficheiro.
+      **Em parte, 2026-12-22** (`claude-agent-acp` 0.119.1, `claude` 2.1.355, macOS; dois ficheiros novos, `hello.lisp` e
+      `hello.az`, antes do #496):
+      (a) usou a ferramenta de edição (`Write`) nos dois; mudar um ficheiro que já existe está por ver. (b) Nenhum comando
+      escreveu na pasta: por ver. Uma edição e um comando vêm anunciados na MESMA mensagem, e o bloco já aceite voltava a ser
+      pedido como do comando: corrigido no #496, por repetir ao vivo. (c) Carregou a definição da ferramenta `ide` sem se lhe
+      pedir, mas nunca a chamou. (d) Por ver. (e) O `hello.lisp` só chegou ao disco 6 s depois do pedido de escrita, com a
+      resposta da pessoa. (f) O diff foi calculado, mas a linha ficava acima das ferramentas e não se via: corrigido no #496.
 - [ ] A6.7 (C1) Cada agente que o dono quiser usar, pelas Definições › Configurar os agentes: instalar (o comando à vista),
       entrar, testar até «pronto», escolher um modelo e uma conversa curta que muda uma linha em blocos. Uma linha por
       agente, com a versão: Codex (o modo `read-only` traz a edição em blocos?), Antigravity, OpenCode, Copilot, Qwen,

@@ -7,6 +7,7 @@
    corrida da suíte e o comando de testes do projecto. As acções são `data-action`+`data-on` (listener
    delegado em `actions.ts`). Sem `window`: o texto alheio passa sempre por `esc`. */
 
+import { openFolderButton } from "../../../app/open-folder";
 import { hd, svg, esc } from "../../../core";
 import { countStates, groupByFile, testKey } from "../domain/results";
 import { matchesFilter, passRate, type ResultFilter } from "../domain/detail";
@@ -51,7 +52,7 @@ export function renderTesting(m: TestingViewModel): string {
   const acts = m.open
     ? `<button title="${esc(tp("runAll"))}" aria-label="${esc(tp("runAll"))}" data-action="run-all"${dis || (st.items.length ? "" : " disabled")}>${svg("run")}</button><button title="${esc(tp("refresh"))}" aria-label="${esc(tp("refresh"))}" data-action="refresh"${dis}>${svg("refresh")}</button>`
     : "";
-  if (!m.open) return hd("Testing", "") + `<div class="sections tx"><div class="tx-empty"><span class="tx-empty-ic" aria-hidden="true">${svg("test")}</span><p>${tx("noFolder")}</p></div></div>`;
+  if (!m.open) return hd("Testing", "") + `<div class="sections tx"><div class="tx-empty"><span class="tx-empty-ic" aria-hidden="true">${svg("test")}</span><p>${tx("noFolder")}</p>${openFolderButton()}</div></div>`;
 
   const parts: string[] = [];
   if (m.runs) parts.push(m.runs);

@@ -149,19 +149,19 @@ describe("a vista do chat", () => {
   });
 
   it("after the decision the run bar no longer says it waits for one", async () => {
-    const { presenter, gate, WAITING } = await import("../src/features/codev/ui/chat-view");
+    const { presenter, gate, waitingLabel } = await import("../src/features/codev/ui/chat-view");
     presenter.beginRun("Agente Co-Dev");
     const lbl = () => document.getElementById("rc-lbl")!.textContent;
     const card = presenter.thinking("co-dev");
     const ref = presenter.toolLine(card.tools, "bash", "$ rustc x.rs");
     const first = gate.ask(ref, [{ l: "Permitir", v: 1 }]);
     const second = gate.ask(ref, [{ l: "Permitir", v: 2 }]);
-    expect(lbl()).toContain(WAITING);
+    expect(lbl()).toContain(waitingLabel());
     const [a, b] = [...document.querySelectorAll<HTMLButtonElement>("#ag-msgs .gate button")];
     a.click();
     await first;
     // another decision is still open: it still waits
-    expect(lbl()).toContain(WAITING);
+    expect(lbl()).toContain(waitingLabel());
     b.click();
     await second;
     expect(lbl()).toBe("Agente Co-Dev");

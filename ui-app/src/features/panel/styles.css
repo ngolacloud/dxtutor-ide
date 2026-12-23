@@ -25,24 +25,30 @@
   .xt-item .xt-acts button{width:20px;height:20px;display:grid;place-items:center;border-radius:var(--r-ctl);color:var(--fg-muted)}
   .xt-item .xt-acts button:hover{background:var(--bg-sel);color:var(--fg)}.xt-item .xt-acts svg.ico{width:13px;height:13px;stroke-width:1.42}
   .xt-menu{min-width:280px}.xt-menu .mi svg.ico{width:14px;height:14px;stroke-width:1.31}
-  .pb-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 14px;font-size:var(--fs-md);color:var(--fg-muted);border-bottom:1px solid var(--seam)}
+  .pb-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:28px;padding:4px var(--gut);font-size:var(--fs-md);color:var(--fg-muted);border-bottom:1px solid var(--seam)}
   .pb-chk{display:inline-flex;gap:4px;align-items:center}.pb-chk i{font-style:normal;opacity:.7}.pb-chk.er{color:var(--red)}
   .pb-at{margin-left:auto}.pb-err{color:var(--red)}
-  .pb-skip{padding:4px 14px;font-size:var(--fs-md);color:var(--yellow)}
+  .pb-skip{padding:4px var(--gut);font-size:var(--fs-md);color:var(--yellow)}
   .pb-spin{width:10px;height:10px;border-radius:50%;border:2px solid var(--fg-muted);border-top-color:var(--accent-hover);display:inline-block;animation:pbspin .8s linear infinite}
   @keyframes pbspin{to{transform:rotate(360deg)}}
-  .pb-file{display:flex;align-items:center;gap:6px;height:22px;padding:0 10px;font-size:var(--fs-base);cursor:pointer;color:var(--fg)}
+  .pb-file{display:flex;align-items:center;gap:6px;height:var(--row-h);padding:0 var(--gut) 0 12px;font-size:var(--fs-base);cursor:pointer;color:var(--fg)}
   .pb-file:hover,.pb-row:hover{background:var(--bg-hover)}
-  .pb-chev{width:12px;color:var(--fg-muted);transition:transform .12s;display:inline-block}.pb-chev.open{transform:rotate(90deg)}
+  .pb-chev{width:14px;height:14px;color:var(--fg-muted);transition:transform .12s;display:inline-grid;place-items:center}.pb-chev svg.ico{width:12px;height:12px;stroke-width:1.54}.pb-chev.open{transform:rotate(90deg)}
   .pb-dir{color:var(--fg-muted);font-size:var(--fs-md);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .pb-cnt{background:var(--bg-sel-inactive);border-radius:var(--r-pill);padding:0 6px;font-size:var(--fs-xs);font-family:var(--font-mono);color:var(--fg-dim)}
-  .pb-row{display:flex;align-items:baseline;gap:7px;min-height:22px;padding:2px 10px 2px 30px;font-size:var(--fs-base);cursor:pointer}
-  .pb-ic{flex:none;font-size:var(--fs-sm)}.pb-ic.error{color:var(--red)}.pb-ic.warning{color:var(--yellow)}.pb-ic.info{color:var(--blue)}
+  .pb-row{display:flex;align-items:baseline;gap:8px;min-height:24px;padding:3px var(--gut) 3px 32px;font-size:var(--fs-base);cursor:pointer}
+  .pb-ic{flex:none;width:14px;text-align:center;font-size:var(--fs-sm)}.pb-ic.error{color:var(--red)}.pb-ic.warning{color:var(--yellow)}.pb-ic.info{color:var(--blue)}
   .pb-msg{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--fg)}
+  .pb-loc{margin-left:auto;font-variant-numeric:tabular-nums}
   .pb-src,.pb-loc{flex:none;color:var(--fg-muted);font-size:var(--fs-md)}
-  #pc-output .op{font-family:var(--font-mono);font-size:var(--fs-md);line-height:1.55;padding:6px 14px;user-select:text}
+  #pc-output .op{font-family:var(--font-mono);font-size:var(--fs-md);line-height:1.55;padding:8px var(--gut);user-select:text}
+  #pc-services .svc-h{min-height:36px;padding:4px var(--gut)}#pc-services>.svc-h~.svc-h{border-top:1px solid var(--seam)}
+  #pc-services .sec-empty{padding:4px var(--gut) 14px;text-align:left}.sv-tbl .pdot.sv-live{background:var(--green)}
+  #pc-services .sv-tbl td{padding:5px 12px;font-family:var(--font-ui);vertical-align:middle}#pc-services .sv-tbl :is(td,th):first-child{padding-left:var(--gut)}#pc-services .sv-tbl :is(td,th):last-child{padding-right:var(--gut)}
+  #pc-services .sv-tbl td:is(.sv-port,.sv-cmd){font-family:var(--font-mono)}
   .sv-tbl{margin-bottom:6px}.sv-tbl td.sv-port{font-weight:600;white-space:nowrap}.sv-tbl .pdot{margin-right:6px;background:var(--fg-muted)}
-  .sv-tbl td.sv-cmd{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sv-tbl td{white-space:nowrap}#pc-services .sv-tbl .sv-act .mini{padding:2px 8px}
+  .sv-tbl td.sv-cmd{width:100%;max-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sv-tbl td.sv-act{white-space:nowrap;text-align:right}
   .svc-h .c,.sv-tbl .c{color:var(--fg-muted)}
   .sv-tg{display:flex;align-items:center;gap:5px;font-size:var(--fs-md);color:var(--fg-dim);cursor:pointer}

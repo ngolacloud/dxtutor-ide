@@ -68,6 +68,13 @@ function fakeBackend(): void {
         return snapshot();
       case "project_apply":
         return apply(args.op as Record<string, unknown>);
+      // ADR-0014 P5: a file with one issue less than the board and another mandatory check
+      case "project_import_preview":
+        return { path: ".dxtutor/board.json", hash: "v1", issues: 1, sprints: 0, added: [], changed: [], removed: ["PRJ-1"], settingsChanged: true, planningChanged: false, checks: [{ name: "tests", command: "make check" }], guidedOff: false, approvals: [], same: false };
+      case "project_export":
+        return { path: ".dxtutor/board.json", issues: 1, masked: 0 };
+      case "project_import":
+        return { project: { ...(snapshot() as object), issues: [] }, backup: "/data/board-backups/proj-1.json" };
       case "project_issue":
         // RF-B08: PRJ-2 had Co-Dev turns and an accepted block
         return String(args.key) === "PRJ-2"
@@ -188,5 +195,34 @@ test("reports without history say what they need; Studio proposals wait in the i
   await page.evaluate(() => document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: "/proj" } })));
   await expect(page.locator('.pj-tab[data-on="backlog"] .pj-count')).toHaveText("1");
   await page.locator('.pj-tab[data-on="backlog"]').click();
-  await expect(page.locator(".pj-card-box.accent")).toContainText("API gateway");
+  await expect(page.locator(".pj-inbox")).toContainText("API gateway");
+});
+
+test("ADR-0014 P5: the Project file — what an import takes away is read before it happens", async ({ page }) => {
+  await boot(page);
+  await page.locator('#activity .act[title="Project"]').click();
+  const add = page.locator('.pj-new [data-action="pj-new"]').first();
+  await add.fill("Tokenize numbers");
+  await add.press("Enter");
+  await expect(page.locator(".pj-card")).toHaveCount(1);
+  const did = (cmd: string) => page.evaluate((cmd) => (window as unknown as { __fake: { calls: Array<{ cmd: string; args: unknown }> } }).__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args), cmd);
+
+  await page.locator('[data-action="pj-view"][data-on="settings"]').click();
+  await page.locator('[data-action="pj-board-export"]').click();
+  await expect(page.locator("#approval")).toContainText(".dxtutor/board.json");
+  await page.locator("#appr-ok").click();
+  await expect.poll(() => did("project_export")).toHaveLength(1);
+
+  await page.locator('[data-action="pj-board-import"]').click();
+  await expect(page.locator("#approval .appr-list li").first()).toContainText("PRJ-1");
+  await expect(page.locator("#approval .appr-list")).toContainText("make check");
+  await page.screenshot({ path: test.info().outputPath("p5-import.png") });
+  await page.locator("#appr-no").click();
+  expect(await did("project_import")).toHaveLength(0);
+  await page.locator('[data-action="pj-board-import"]').click();
+  await page.locator("#appr-ok").click();
+  await expect.poll(() => did("project_import")).toEqual([expect.objectContaining({ root: "/proj", hash: "v1" })]);
+  await page.screenshot({ path: test.info().outputPath("p5-settings.png"), fullPage: true });
+  await page.locator('[data-action="pj-view"][data-on="board"]').click();
+  await expect(page.locator(".pj-card")).toHaveCount(0);
 });

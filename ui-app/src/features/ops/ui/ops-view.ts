@@ -22,6 +22,8 @@ const btn = (act: string, label: string, on = "", cls = "btn ghost", dis = false
   `<button class="${cls}" data-action="${act}"${on ? ` data-on="${esc(on)}"` : ""}${dis ? " disabled" : ""}>${label}</button>`;
 const mini = (act: string, label: string, on: string): string => `<button class="ops-mini" data-action="${act}" data-on="${esc(on)}">${label}</button>`;
 
+/** Um texto do backend com comandos entre crases: os comandos em letra de código. */
+const withCode = (s: string): string => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
 const money = (n: number): string => `$${n.toFixed(2)}`;
 
 function resource(t: T, c: ResourceChange, open: boolean): string {
@@ -49,7 +51,7 @@ function pipelineTab(t: T, st: OpsState): string {
   const i = st.iac, r = i.run;
   const stages = i.live ?? r?.stages ?? [];
   const head = `<div class="ops-bar">${btn("ops-run", i.busy ? t("running") : t("runPipeline"), "", "btn", i.busy)}${r?.target ? `<span class="ops-chip notr">${esc(t("targeted", { a: r.target }))}</span>` : ""}</div>`;
-  if (!stages.length && !r) return head + `<div class="sec-empty">${t("pipelineIntro")}</div>`;
+  if (!stages.length && !r) return head + `<div class="sec-empty">${t("pipelineIntro")}</div><details class="ops-more"><summary>${t("pipelineStages")}</summary><div class="sec-empty">${t("pipelineDetail")}</div></details>`;
   let verdict = "";
   if (r && !i.busy) {
     const changes = r.plan?.changes.length ?? 0;
@@ -81,7 +83,7 @@ function securityTab(t: T, st: OpsState, findings: IacFinding[], canAsk: boolean
   const r = st.iac.run;
   const scanners = (r?.stages ?? []).filter((s) => ["rules", "tflint", "checkov", "trivy", "state", "conftest", "lint"].includes(s.id));
   const strip = scanners.length ? `<div class="ops-bar">${scanners.map((s) => `<span class="ops-chip s-${s.status} notr" title="${esc(s.hint ?? s.summary)}">${esc(s.id)} · ${t(STATUS_KEY[s.status])}</span>`).join("")}</div>` : "";
-  const list = !r ? `<div class="sec-empty">${t("noPlanYet")}</div>` : findings.length ? findings.map((f) => `<div class="ops-row ops-finding${f.severity === "error" && !f.accepted ? " bad" : ""}"><span class="ops-sev ${f.severity}">${t(f.severity === "error" ? "sevError" : "sevWarning")}</span><span class="ops-dim notr">${esc(f.source)}</span><span class="notr">${esc(f.rule)}</span><span class="notr ops-loc" data-action="ops-open-finding" data-on="${esc(f.key)}">${esc(f.file)}${f.line ? `:${f.line}` : ""}</span><span class="notr ops-msg">${esc(f.message)}</span><span class="ops-sp"></span>${f.accepted ? `<span class="ops-ok">${t("accepted")}</span>` : mini("ops-accept", t("acceptRisk"), f.key)}${canAsk ? mini("ops-fix", t("fixInEditor"), f.key) : ""}</div>`).join("") : `<div class="sec-empty">${t("noFindings")}</div>`;
+  const list = !r ? `<div class="sec-empty">${t("noPlanYet")}</div>` : findings.length ? findings.map((f) => `<div class="ops-row ops-finding${f.severity === "error" && !f.accepted ? " bad" : ""}"><span class="ops-sev ${f.severity}">${t(f.severity === "error" ? "sevError" : "sevWarning")}</span><span class="ops-dim notr">${esc(f.source)}</span><span class="notr">${esc(f.rule)}</span><span class="notr ops-loc" data-action="ops-open-finding" data-on="${esc(f.key)}">${esc(f.file)}${f.line ? `:${f.line}` : ""}</span><span class="notr ops-msg">${withCode(f.message)}</span><span class="ops-sp"></span>${f.accepted ? `<span class="ops-ok">${t("accepted")}</span>` : mini("ops-accept", t("acceptRisk"), f.key)}${canAsk ? mini("ops-fix", t("fixInEditor"), f.key) : ""}</div>`).join("") : `<div class="sec-empty">${t("noFindings")}</div>`;
   const risks = st.iac.risks.length ? `<div class="ops-ct">${t("acceptedRisks")}</div>${st.iac.risks.map((a) => `<div class="ops-row"><span class="notr">${esc(a.label)}</span><span class="ops-dim notr">${esc(t("acceptedBy", { who: a.actor, until: fmtDate(a.expires) }))}</span><span class="notr ops-msg">${esc(a.reason)}</span><span class="ops-sp"></span>${mini("ops-revoke", t("revoke"), String(a.id))}</div>`).join("")}` : "";
   return strip + list + risks;
 }
@@ -159,7 +161,12 @@ function cloudSection(t: T, st: OpsState): string {
   return `<div class="ops-clouds">${c.status.map((s) => {
     const inv = c.inventory[s.provider];
     const list = inv ? (inv.resources.length ? inv.resources.map((r) => `<div class="ops-row"><span class="ops-dim">${esc(r.kind)}</span><span class="notr ops-nm">${esc(r.name)}</span><span class="ops-dim notr">${esc(r.region)} · ${esc(r.status)}</span></div>`).join("") : `<div class="sec-empty">${t("none")}</div>`) + (inv.notes ? `<pre class="ops-err notr">${esc(inv.notes)}</pre>` : "") + (inv.commands.length ? `<div class="ops-dim notr">${esc(t("ranCommands", { c: inv.commands.join(" · ") }))}</div>` : "") : "";
-    return `<div class="ops-card"><div class="ops-ct"><b class="notr">${esc(s.provider)}</b><span class="ops-sp"></span>${s.installed ? `<span class="ops-ok">${t("installed")}</span>` : `<span class="ops-dim">${t("notInstalled")}</span>`}</div>${s.installed ? `<div class="ops-dim notr">${esc(s.version)}</div><div class="notr">${esc(s.account ?? t("noAccount"))}</div>${s.notes ? `<div class="ops-dim notr">${esc(s.notes)}</div>` : ""}<div class="ops-bar">${btn("ops-inventory", t("inventory"), s.provider, "btn ghost", c.busy !== null)}</div>${c.busy === s.provider ? `<div class="sec-empty">${t("loading")}</div>` : list}` : `<div class="ops-dim notr">${esc(s.notes)}</div>`}</div>`;
+    const about = s.installed
+      ? `<span class="notr">${esc(s.account ?? t("noAccount"))} <span class="ops-dim">${esc(s.version)}</span></span>`
+      : `<span class="ops-dim notr">${withCode(s.notes)}</span>`;
+    const side = s.installed ? `<span class="ops-bar"><span class="ops-ok">${t("installed")}</span>${btn("ops-inventory", t("inventory"), s.provider, "btn ghost", c.busy !== null)}</span>` : `<span class="ops-dim">${t("notInstalled")}</span>`;
+    const more = !s.installed ? "" : (s.notes ? `<div class="ops-dim notr">${withCode(s.notes)}</div>` : "") + (c.busy === s.provider ? `<div class="sec-empty">${t("loading")}</div>` : list);
+    return `<div class="ops-card"><div class="ops-cloud"><b class="notr">${esc(s.provider)}</b>${about}${side}</div>${more}</div>`;
   }).join("")}</div>`;
 }
 
@@ -228,7 +235,7 @@ function logsSection(t: T, st: OpsState): string {
 
 export function renderOps(t: T, st: OpsState, canAsk: boolean, desktop: boolean): string {
   if (!desktop) return `<div class="ops"><div class="sec-empty">${t("needDesktop")}</div></div>`;
-  return `<div class="ops"><div class="ops-top"><b>${t("title")}</b><span class="ops-dim">${t("sub")}</span><span class="ops-sp"></span>${btn("ops-evidence", st.evidence.busy ? t("running") : t("evidence"), "", "btn ghost", st.evidence.busy)}</div>${st.ran ? `<div class="ops-ran notr">${esc(t("ran", { c: st.ran }))}</div>` : ""}
+  return `<div class="ops"><div class="ops-top"><div><b>${t("title")}</b><span class="ops-dim">${t("sub")}</span></div>${btn("ops-evidence", st.evidence.busy ? t("running") : t("evidence"), "", "btn ghost", st.evidence.busy)}</div>${st.ran ? `<div class="ops-ran notr">${esc(t("ran", { c: st.ran }))}</div>` : ""}
     <section class="ops-sec"><h3>${t("iac")}</h3>${iacSection(t, st, { canAsk, findings: securityFindings(st.iac.run), drifted: st.iac.drift.plan?.drift ?? st.iac.run?.plan?.drift ?? [] })}</section>
     <section class="ops-sec"><h3>${t("kube")}</h3>${kubeSection(t, st, canAsk)}</section>
     <section class="ops-sec"><h3>${t("cloud")}</h3>${cloudSection(t, st)}</section>

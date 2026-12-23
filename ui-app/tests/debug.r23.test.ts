@@ -200,7 +200,7 @@ describe("o motor (r23 F2)", () => {
     h.picks.push("lru::tests::evicts_least_recently_used");
     await h.engine.debugTest();
     expect(named(h.calls, "testTargets")).toEqual([["/root"]]);
-    expect(named(h.calls, "launch")[0]).toEqual(["S1", "/root/target/debug/deps/store-1", "/root/crates/store", ["--exact", "lru::tests::evicts_least_recently_used", "--nocapture"]]);
+    expect(named(h.calls, "launch")[0]).toEqual(["S1", "/root/target/debug/deps/store-1", "/root/crates/store", ["--exact", "lru::tests::evicts_least_recently_used", "--nocapture"], "/root"]);
     expect(named(h.calls, "stopOnPanic")).toEqual([["S1", true]]);
     expect(h.engine.extra().stopOnPanic).toBe(true); /* em vigor nesta sessão… */
     expect(h.saved.some((k) => k.stopOnPanic)).toBe(false); /* …sem mudar a escolha guardada do humano */
@@ -320,9 +320,10 @@ describe("o adaptador Tauri (r23 F2)", () => {
   it("os comandos novos e os argumentos que mudaram", async () => {
     const seen: Array<[string, unknown]> = [];
     const port = tauriDebug(async (cmd: string, args?: unknown) => { seen.push([cmd, args]); return null as never; }, () => true);
-    await port.capabilities!();
+    await port.capabilities!("/w");
     await port.launch("S", "/p", "/w", ["--exact", "t", "--nocapture"]);
     await port.launch("S", "/p", "/w");
+    await port.launch("S", "python:pytest", "/w/api", ["t.py::a"], "/w");
     await port.evaluate!("S", "x", 0, "repl");
     await port.runTo!("S", "src/a.rs", 3);
     await port.restartFrame!("S", 1);
@@ -331,9 +332,10 @@ describe("o adaptador Tauri (r23 F2)", () => {
     await port.exceptionFilters!("S", ["cpp_throw"]);
     await port.testTargets!("/w");
     expect(seen).toEqual([
-      ["debug_capabilities", undefined],
+      ["debug_capabilities", { root: "/w" }],
       ["debug_launch", { id: "S", program: "/p", cwd: "/w", args: ["--exact", "t", "--nocapture"] }],
       ["debug_launch", { id: "S", program: "/p", cwd: "/w" }],
+      ["debug_launch", { id: "S", program: "python:pytest", cwd: "/w/api", args: ["t.py::a"], root: "/w" }],
       ["debug_evaluate", { id: "S", expression: "x", frame: 0, context: "repl" }],
       ["debug_run_to", { id: "S", file: "src/a.rs", line: 3 }],
       ["debug_restart_frame", { id: "S", frame: 1 }],

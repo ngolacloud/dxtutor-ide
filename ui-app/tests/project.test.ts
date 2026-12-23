@@ -264,6 +264,56 @@ describe("the Project markup", () => {
     expect(host.querySelector(".pj-h1")?.textContent).toContain("Sprint 1");
   });
 
+  it("the backlog shows the waiting proposals in the inbox box, with Accept and Dismiss", async () => {
+    const { d } = deps();
+    const s = makeProjectService(d);
+    await s.open();
+    s.setView("backlog");
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    const inbox = host.querySelector(".pj-inbox")!; // the e2e finds the box by this name
+    expect(inbox.textContent).toContain("API gateway");
+    expect(inbox.querySelectorAll('[data-action="pj-accept"][data-on="4"], [data-action="pj-dismiss"][data-on="4"]')).toHaveLength(2);
+  });
+
+  it("the bar groups its controls, says which is on, and a card only marks what is not the norm", async () => {
+    const { d } = deps();
+    const s = makeProjectService(d);
+    await s.open();
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    expect([...host.querySelectorAll(".pj-seg .pj-chip")].map((e) => e.textContent)).toEqual(["Epic", "Assignee", "None"]);
+    expect(host.querySelectorAll('.pj-seg [aria-pressed="true"]')).toHaveLength(1);
+    expect(host.querySelector(".pj-pri.p-medium")).toBeNull();
+    expect([...host.querySelectorAll(".pj-age")].some((e) => e.textContent === "0d")).toBe(false);
+  });
+
+  it("the backlog only says «ready» where it still decides something: an issue in To Do", async () => {
+    const { d } = deps();
+    const r = raw() as { issues: Array<{ ready: boolean }> };
+    r.issues[2].ready = true;
+    d.gateway.load = async () => r;
+    const s = makeProjectService(d);
+    await s.open();
+    s.setView("backlog");
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    const flagged = [...host.querySelectorAll(".pj-row")].filter((e) => e.querySelector(".pj-flag.ok")).map((e) => e.querySelector(".pj-key")!.textContent);
+    expect(flagged).toEqual(["PRJ-3"]);
+  });
+
+  it("a project without issues shows the next step, not filters with nothing to filter", async () => {
+    const { d } = deps();
+    d.gateway.load = async () => ({ ...(raw() as object), issues: [] });
+    const s = makeProjectService(d);
+    await s.open();
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(s.state(), NOW);
+    expect(host.querySelector(".pj-tools")).toBeNull();
+    expect(host.querySelector('.pj-empty [data-action="pj-new"]')).not.toBeNull();
+    expect(host.querySelector(".pj-head-l .pj-dim")?.textContent ?? "").not.toContain("0 of 0");
+  });
+
   it("the issue panel shows criteria, DoD, development and activity", async () => {
     const { d } = deps();
     const s = makeProjectService(d);

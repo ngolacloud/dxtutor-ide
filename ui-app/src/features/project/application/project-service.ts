@@ -23,12 +23,14 @@ export function parsePrompt(v: unknown): IssuePrompt | null {
     template: typeof o.template === "string" ? o.template : "",
   };
 }
+import { BOARD_FILE, parseBoardFile, parseExported, parseImported, some } from "../domain/board-file";
 import { parseBacklogCreated, type BacklogCreated, type BacklogCreateRequest } from "../domain/backlog";
 import { branchName, startWipRefusal, viewsFor, type Filters, type QuickFilter, type Swim, type View } from "../domain/board";
 import { ptCopy } from "./messages";
 import { MAX_CODEVS, parseSprintPlan, type SprintPlan } from "../domain/plan";
 import { parseSpecView, requirementId, type SpecView } from "../domain/spec";
 import { parseProcess, type IssueProcess } from "../domain/process";
+import { parseTeam, spanStart, type Span, type Team } from "../domain/team";
 import {
   parseDetail,
   parseError,
@@ -72,6 +74,8 @@ export interface ProjectState {
   spec: { loading: boolean; data: SpecView | null; error: string | null } | null;
   /** The selected issue's process (`project_issue_process`), read with its detail; `null`: not read (or no backend). */
   process: { key: string; loading: boolean; data: IssueProcess | null; error: string | null } | null;
+  /** ADR-0018 G5a: what «Daily» and «Team & pairs» draw; `null` before the first read. */
+  team?: { span: Span; loading: boolean; data: Team | null; error: string | null } | null;
   /** The issues in Testing whose tests are running. */
   testing?: string[];
 }
@@ -115,6 +119,7 @@ export function makeProjectService(deps: ProjectDeps) {
   let planSeq = 0;
   /** The specification's reads: only the newest one paints (another folder may open meanwhile). */
   let specSeq = 0;
+  let teamSeq = 0;
 
   async function open(): Promise<void> {
     const r = root();
@@ -124,12 +129,14 @@ export function makeProjectService(deps: ProjectDeps) {
     }
     planSeq++;
     specSeq++;
-    set({ status: "loading", error: null, sprintPlan: null, spec: null, filters: { ...st.filters, me: deps.workspace.me() }, testCommand: deps.workspace.testCommand?.() ?? null });
+    teamSeq++;
+    set({ status: "loading", error: null, sprintPlan: null, spec: null, team: st.team ? { ...st.team, loading: false, data: null, error: null } : null, filters: { ...st.filters, me: deps.workspace.me() }, testCommand: deps.workspace.testCommand?.() ?? null });
     try {
       const p = parseProject(await deps.gateway.load(r));
       if (!p) throw new Error(copy("badResponse"));
       set({ status: "ready", project: p, view: viewsFor(p.method).includes(st.view) ? st.view : "board" });
       if (st.view === "reports") void loadReports();
+      if (teamShown()) void loadTeam();
       if (st.view === "spec" || st.selected) void loadSpec();
       if (st.selected) void loadDetail(st.selected);
     } catch (e: unknown) {
@@ -149,6 +156,7 @@ export function makeProjectService(deps: ProjectDeps) {
       // the open parallel plan follows the project (a new issue in the sprint, a scope, a dependency…)
       if (st.sprintPlan) void loadPlan(st.sprintPlan.sprint);
       if (st.view === "reports") void loadReports();
+      if (teamShown()) void loadTeam();
       // the issues of each item follow the project (a link, a title that names an id…)
       if (st.view === "spec") void loadSpec();
       return true;
@@ -180,6 +188,7 @@ export function makeProjectService(deps: ProjectDeps) {
         set({ project: v.project });
         if (st.selected) void loadDetail(st.selected);
         if (st.view === "reports") void loadReports();
+        if (teamShown()) void loadTeam();
       }
       deps.notify.toast(copy(TEST_TOAST[v.outcome], { key, why: v.summary }));
     } catch (e: unknown) {
@@ -232,6 +241,26 @@ export function makeProjectService(deps: ProjectDeps) {
       set({ reports: parseReports(await deps.gateway.reports(r)) });
     } catch (e: unknown) {
       deps.notify.toast(parseError(e).message);
+    }
+  }
+
+  const teamShown = (): boolean => st.view === "daily" || st.view === "team";
+  /** ADR-0018 G5a: reads who did what since the period began (read-only). A newer read wins; until it answers the
+   *  screen keeps what it had. */
+  async function loadTeam(span: Span = st.team?.span ?? "day"): Promise<void> {
+    const r = root();
+    if (!r || !deps.gateway.team) return;
+    const seq = ++teamSeq;
+    const kept = st.team?.span === span ? st.team.data : null;
+    set({ team: { span, loading: true, data: kept, error: null } });
+    try {
+      const data = parseTeam(await deps.gateway.team(r, spanStart(span, deps.now())));
+      if (seq !== teamSeq) return;
+      if (!data) throw new Error(copy("badResponse"));
+      set({ team: { span, loading: false, data, error: null } });
+    } catch (e: unknown) {
+      if (seq !== teamSeq) return;
+      set({ team: { span, loading: false, data: null, error: parseError(e).message } });
     }
   }
 
@@ -288,6 +317,7 @@ export function makeProjectService(deps: ProjectDeps) {
     setView(v: View): void {
       set({ view: v });
       if (v === "reports") void loadReports();
+      if (teamShown()) void loadTeam();
       if (v === "spec") void loadSpec();
     },
     select(key: string | null): void {
@@ -297,6 +327,7 @@ export function makeProjectService(deps: ProjectDeps) {
       if (key && !st.spec) void loadSpec();
     },
     loadSpec,
+    loadTeam,
     /** Reads the selected issue's process again. */
     reloadProcess(): void {
       const r = root();
@@ -508,6 +539,71 @@ export function makeProjectService(deps: ProjectDeps) {
       } catch (e: unknown) {
         deps.notify.toast(parseError(e).message);
         return null;
+      }
+    },
+    /** ADR-0014 P5: writes the Project to `.dxtutor/board.json`, after the person saw what goes and what it replaces. */
+    async exportBoard(): Promise<boolean> {
+      const r = root();
+      const g = deps.gateway;
+      if (!r || !g.available() || !g.exportBoard || !g.importPreview || !deps.human) return deps.notify.toast(copy("boardDesktop")), false;
+      const items = [copy("boardExportWhat"), copy("boardExportSecrets")];
+      try {
+        const there = parseBoardFile(await g.importPreview(r));
+        if (there) items.push(copy("boardExportReplaces"));
+        if (there?.added.length) items.push(copy("boardExportLoses", { keys: some(there.added, (n) => copy("boardMore", { n })) }));
+      } catch (e: unknown) {
+        items.push(copy("boardExportBad", { error: parseError(e).message }));
+      }
+      const d = await deps.human.approve({ title: copy("boardExportTitle"), command: `project_export ${BOARD_FILE}`, scope: r, list: { heading: copy("boardExportHeading"), items } });
+      if (!d.approved) return false;
+      try {
+        const o = parseExported(await g.exportBoard(r));
+        if (!o) throw new Error(copy("backlogBad"));
+        deps.notify.toast(copy(o.masked ? "boardExportedMasked" : "boardExported", { issues: o.issues, masked: o.masked }));
+        return true;
+      } catch (e: unknown) {
+        deps.notify.toast(parseError(e).message);
+        return false;
+      }
+    },
+    /** Replaces the Project by `.dxtutor/board.json`: the dialog says what is new, what is lost and what the file
+     *  decides (checks, guided gate, approvals), and only the version it was read from is imported. */
+    async importBoard(): Promise<boolean> {
+      const r = root();
+      const g = deps.gateway;
+      if (!r || !g.available() || !g.importPreview || !g.importBoard || !deps.human) return deps.notify.toast(copy("boardDesktop")), false;
+      try {
+        const f = parseBoardFile(await g.importPreview(r));
+        if (!f) return deps.notify.toast(copy("boardNoFile")), false;
+        if (f.same) return deps.notify.toast(copy("boardSame")), false;
+        const keys = (k: string[]) => ({ n: k.length, keys: some(k, (n) => copy("boardMore", { n })) });
+        const items = [
+          ...(f.removed.length ? [copy("boardImportRemoved", keys(f.removed))] : []),
+          ...(f.guidedOff ? [copy("boardImportGuided")] : []),
+          ...(f.checks ? (f.checks.length ? f.checks.map((c) => copy("boardImportCheck", { name: c.name, command: c.command })) : [copy("boardImportNoChecks")]) : []),
+          ...f.approvals.map((who) => copy("boardImportApproval", { who })),
+          ...(f.added.length ? [copy("boardImportAdded", keys(f.added))] : []),
+          ...(f.changed.length ? [copy("boardImportChanged", keys(f.changed))] : []),
+          ...(f.settingsChanged ? [copy("boardImportSettings")] : []),
+          ...(f.planningChanged ? [copy("boardImportPlanning")] : []),
+        ];
+        const d = await deps.human.approve({
+          title: copy("boardImportTitle", { issues: f.issues, sprints: f.sprints }),
+          command: `project_import ${BOARD_FILE} · ${f.hash}`,
+          scope: r,
+          destructive: true,
+          list: { heading: copy("boardImportHeading"), items, note: copy("boardImportNote") },
+        });
+        if (!d.approved) return false;
+        const o = parseImported(await g.importBoard(r, f.hash));
+        if (!o) throw new Error(copy("backlogBad"));
+        // another folder may have been opened while the dialog was up
+        if (root() === r) set({ status: "ready", project: o.project, error: null, selected: null });
+        deps.notify.toast(o.backup ? copy("boardImportedCopy", { backup: o.backup }) : copy("boardImported"));
+        return true;
+      } catch (e: unknown) {
+        deps.notify.toast(parseError(e).message);
+        return false;
       }
     },
     /** Hands the issue to Co-Dev (the agent's changes are recorded as its change sets). With the
