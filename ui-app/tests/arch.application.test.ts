@@ -1,7 +1,8 @@
 // Studio de arquitectura (F0): caso de uso com portas falsas, e a vista com o despacho
 // delegado real (eventos DOM verdadeiros sobre data-action).
 import { describe, test, expect, beforeEach } from "vitest";
-import { makeArchStudio, NEEDS_DESKTOP, storageKey } from "../src/features/arch/application/studio";
+import { makeArchStudio, storageKey } from "../src/features/arch/application/studio";
+import { ARCH_ENGINE_MESSAGES } from "../src/features/arch/application/messages";
 import type { ArchGateway, DesignStore, Repaint, Workspace } from "../src/features/arch/application/ports";
 import type { Architecture, ArchFinding } from "../src/features/arch/domain/types";
 import { makeArchView } from "../src/features/arch/ui/view";
@@ -89,7 +90,7 @@ describe("caso de uso", () => {
     st.ensureLoaded();
     st.add("service", "svc");
     await flush();
-    expect(st.state().valError).toBe(NEEDS_DESKTOP);
+    expect(st.state().valError).toBe(ARCH_ENGINE_MESSAGES.en.needsDesktop);
     expect(f.calls.validate.length).toBe(0);
     expect(await st.scaffold()).toBeNull();
     expect(f.calls.scaffold.length).toBe(0);

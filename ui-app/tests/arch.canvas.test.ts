@@ -408,9 +408,9 @@ describe("legenda «depende de»", () => {
     const withDeps = canvasSvg(d, {}, null);
     expect(without.svg).not.toContain("data-legend");
     expect(withDeps.svg).toContain("data-legend");
-    expect(withDeps.svg).toContain(">depende de</text>");
-    expect(withDeps.svg).toContain(">controlo (cor do painel)</text>");
-    expect(withDeps.svg).not.toContain(">dados e pedidos</text>"); // só os estilos em uso
+    expect(withDeps.svg).toContain(">depends on</text>");
+    expect(withDeps.svg).toContain(">control (panel colour)</text>");
+    expect(withDeps.svg).not.toContain(">data / requests</text>"); // só os estilos em uso
     expect(withDeps.bounds.h).toBe(without.bounds.h + 34);
     // a seta de dependência: cheia e neutra (não tracejada)
     const dep = withDeps.svg.match(/<g data-e="1"[^]*?<\/g>/)![0];
