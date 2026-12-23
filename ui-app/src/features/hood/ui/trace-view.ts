@@ -6,6 +6,7 @@
 import { esc } from "../../../core";
 import { changedAt, fmtMs, lanesEnd, spanAt, spanState, stackAt, stdoutAt } from "../domain/rules";
 import type { TraceState } from "../application/hood-service";
+import { HEAD, ROW, WIDTH, heapAt, heapView } from "../domain/heap";
 import type { Trace, TraceStep } from "../domain/types";
 import type { T } from "./hood-view";
 
@@ -27,6 +28,21 @@ function threadsCard(t: T, tr: Trace, st: TraceStep | undefined): string {
   return `<div class="hd-card tr-threads"><div class="hd-ct">${t("threads")}<span class="hd-sp"></span><span class="notr">${fmtMs(end / 1000)}</span></div><div class="tr-lanes">${lanes}</div><div class="hd-meta tr-legend">${legend}</div><div class="hd-meta">${t("threadsNote")}</div></div>`;
 }
 
+/** The heap at this step: the variables that lead to an object, the objects, and an arrow per reference. */
+function heapCard(t: T, tr: Trace, i: number): string {
+  const v = heapView(tr.steps[i]?.locals ?? [], heapAt(tr.steps, i));
+  if (!v.boxes.length) return "";
+  const text = (x: number, y: number, s: string, cls = ""): string => `<text x="${x}" y="${y}"${cls ? ` class="${cls}"` : ""}>${esc(s)}</text>`;
+  const boxes = v.boxes.map((b) => {
+    const top = b.y + HEAD + (b.note ? ROW : 0);
+    return `<g class="hp-box${b.shared ? " shared" : ""}"><title>${esc(`${b.ty} · ${b.id}`)}</title><rect x="${b.x}" y="${b.y}" width="${WIDTH}" height="${b.h}" rx="4"/>${text(b.x + 8, b.y + 14, b.ty, "hp-ty")}${b.note ? text(b.x + 8, b.y + HEAD + 12, b.note, "hp-note") : ""}${b.rows.map((r, k) => text(b.x + 8, top + k * ROW + 13, r)).join("")}${b.more ? text(b.x + 8, top + b.rows.length * ROW + 13, t("heapMore", { n: b.more }), "hp-note") : ""}</g>`;
+  }).join("");
+  // forward: straight across; back or in the same column: out and around on the right
+  const edges = v.edges.map((e) => { const c = e.x2 > e.x1 ? (e.x2 - e.x1) / 2 : 40; return `<path d="M${e.x1} ${e.y1}C${e.x1 + c} ${e.y1} ${e.x2 > e.x1 ? e.x2 - c : e.x2 + c} ${e.y2} ${e.x2} ${e.y2}" marker-end="url(#hp-tip)"/>`; }).join("");
+  const label = t("heapLabel", { o: v.boxes.length, r: v.edges.length });
+  return `<div class="hd-card"><div class="hd-ct">${t("heap")}<span class="hd-sp"></span>${esc(label)}</div><div class="hp-scroll notr"><svg class="hp" width="${v.width + 4}" height="${v.height + 4}" viewBox="-2 -2 ${v.width + 4} ${v.height + 4}" role="img" aria-label="${esc(label)}"><defs><marker id="hp-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z"/></marker></defs>${v.vars.map((n) => text(0, n.y + 4, n.name, "hp-var")).join("")}${boxes}<g class="hp-edges">${edges}</g></svg></div><div class="hd-meta">${t("heapNote")}</div></div>`;
+}
+
 export function renderTrace(t: T, s: TraceState | null, canAsk: boolean): string {
   if (!s) return `<div class="hd"><div class="sec-empty">${t("needFile")}</div></div>`;
   const head = `<div class="hd-top"><b>${t("traceTitle")}</b><span class="hd-chip notr">${esc(s.path.split("/").slice(-2).join("/"))}</span><span class="hd-sp"></span></div>`;
@@ -41,6 +57,7 @@ export function renderTrace(t: T, s: TraceState | null, canAsk: boolean): string
   const side = st
     ? `<div class="hd-card"><div class="hd-ct">${t("stack")}</div>${stack.map((f, i) => `<div class="hd-meta notr"${i === stack.length - 1 ? ' style="color:var(--fg)"' : ""}>${"  ".repeat(i)}${esc(f)}</div>`).join("")}<div class="hd-meta notr">${esc(st.event)} · ${esc(st.func)}:${st.line}</div></div>`
       + `<div class="hd-card"><div class="hd-ct">${t("locals")}</div>${st.locals.length ? st.locals.map((v) => `<div class="hd-var${changed.has(v.name) ? " chg" : ""}"><span class="notr">${esc(v.name)}</span><i class="notr">${esc(v.ty)}</i><b class="notr">${esc(v.value)}</b></div>`).join("") : `<div class="sec-empty">${t("noLocals")}</div>`}</div>`
+      + heapCard(t, tr, s.i)
       + `<div class="hd-card"><div class="hd-ct">${t("output")}</div><pre class="hd-code notr">${esc(stdoutAt(tr.stdout, tr.steps, s.i)) || " "}</pre></div>`
     : "";
   return `<div class="hd">${head}<div class="hd-meta">${t("realNote")}${tr.notes ? ` <span class="notr">${esc(tr.notes)}</span>` : ""}</div>${ctl}${threadsCard(t, tr, st)}<div class="hd-cols"><div class="hd-col"><div class="hd-src notr">${src}</div></div><div class="hd-col">${side}</div></div></div>`;

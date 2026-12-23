@@ -225,6 +225,7 @@ mod tests {
             locals: vec![],
             stdout_len: 0,
             mark,
+            heap: None,
         }
     }
     fn seen(id: u32, start: Option<Mark>, end: Option<Mark>) -> ThreadSeen {

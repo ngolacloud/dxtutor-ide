@@ -21,13 +21,16 @@ O stdout do programa do aluno é capturado à parte (redirecção de ``sys.stdou
 nunca contaminando o JSON.
 """
 
+import collections
 import io
+import itertools
 import json
 import os
 import sys
 import threading
 import time
 import traceback
+import types
 
 # Tecto de passos: ao exceder, abortamos a execução (excepção interna) e
 # assinalamos a truncagem, em vez de deixar um ciclo correr até ao timeout.
@@ -39,6 +42,89 @@ STOP_S = 10
 
 # Comprimento máximo do repr de cada variável local.
 REPR_TRUNC = 80
+
+
+# O grafo do heap de um passo: até quantos objectos e quantos elementos de cada um.
+HEAP_OBJECTS = 30
+HEAP_ITEMS = 8
+# E quantos elementos no traço inteiro: um ciclo que mexe em muitos objectos repetia-os em cada passo.
+HEAP_TOTAL = 40000
+
+# O que se mostra como valor, sem caixa própria; e o que nunca se segue (é código, não dados).
+_PLAIN = (int, float, complex, str, bytes, bool, type(None), type(Ellipsis), range)
+_CODE = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType, type)
+
+
+def _parts(value):
+    """Os primeiros elementos de um objecto e quantos são, sem correr o ``__iter__`` nem as propriedades dele."""
+    if isinstance(value, dict):
+        first = list(itertools.islice(dict.items(value), HEAP_ITEMS))
+        return [(_safe_repr(k), v) for k, v in first], dict.__len__(value), True
+    for kind in (list, tuple, set, frozenset, collections.deque):
+        if isinstance(value, kind):
+            first = list(itertools.islice(kind.__iter__(value), HEAP_ITEMS))
+            keyed = kind in (list, tuple, collections.deque)
+            return [(str(i) if keyed else "", v) for i, v in enumerate(first)], kind.__len__(value), True
+    parts = []
+    for cls in type(value).__mro__:
+        slots = cls.__dict__.get("__slots__", ())
+        for slot in (slots,) if isinstance(slots, str) else tuple(slots):
+            member = cls.__dict__.get(slot)
+            if isinstance(member, types.MemberDescriptorType):
+                try:
+                    parts.append((slot, member.__get__(value)))
+                except AttributeError:
+                    pass
+    try:
+        fields = object.__getattribute__(value, "__dict__")
+    except AttributeError:
+        fields = {}
+    if isinstance(fields, dict):
+        parts.extend((str(k), v) for k, v in list(fields.items()))
+    return parts[:HEAP_ITEMS], len(parts), False
+
+
+def _boxed(value):
+    return not isinstance(value, _PLAIN) and not isinstance(value, _CODE)
+
+
+def _heap(values):
+    """Os objectos a que se chega por ``values``, por largura, com quem aponta para quem."""
+    seen, queue, out = {}, collections.deque(), []
+
+    def ref(value):
+        if not _boxed(value):
+            return None
+        key = hex(id(value))
+        if key not in seen:
+            if len(seen) >= HEAP_OBJECTS:
+                return None
+            seen[key] = value  # segura-o: o endereço não muda de dono a meio
+            queue.append(key)
+        return key
+
+    at = [ref(v) for v in values]
+    while queue:
+        key = queue.popleft()
+        value = seen[key]
+        try:
+            parts, size, sized = _parts(value)
+        except Exception:  # noqa: BLE001 - um objecto estranho mostra-se só pelo repr
+            parts, size, sized = [], 0, False
+        items = []
+        for name, part in parts:
+            to = ref(part)
+            items.append({"key": name, "value": _type_name(part) if to else _safe_repr(part), "to": to})
+        if not parts and not sized:
+            items.append({"key": "", "value": _safe_repr(value)})
+        out.append({
+            "id": key,
+            "ty": _type_name(value),
+            "note": "len " + str(size) if sized else "",
+            "items": items,
+            "more": size - len(parts),
+        })
+    return at, out
 
 
 class _StepLimit(Exception):
@@ -116,6 +202,8 @@ def main():
             result["error"] = error
         if state["truncated"]:
             result["truncated"] = MAX_STEPS
+        if state.get("heap_until") is not None:
+            result["heap_until"] = state["heap_until"]
         if stopped_us is not None:
             result["stopped_us"] = stopped_us
         json.dump(result, real_stdout)
@@ -136,15 +224,29 @@ def main():
         return depth
 
     def collect_locals(frame):
+        """As variáveis do frame e o heap a que chegam (None: igual ao do passo anterior desta thread)."""
         out = []
         # list(...) congela a vista: o dicionário pode mudar durante a iteração.
-        for name, value in list(frame.f_locals.items()):
+        found = [(n, v) for n, v in list(frame.f_locals.items()) if n != "__builtins__"]
+        if state.get("heap_until") is None:
+            ats, heap = _heap([v for _, v in found])
+        else:
+            ats, heap = [None] * len(found), []
+        if getattr(here, "heap", None) == heap:
+            heap = None
+        else:
+            here.heap = heap
+            state["heap_items"] = state.get("heap_items", 0) + sum(1 + len(o["items"]) for o in heap)
+            if state["heap_items"] > HEAP_TOTAL and state.get("heap_until") is None:
+                state["heap_until"] = state["count"] + 1
+        for (name, value), at in zip(found, ats):
             out.append({
                 "name": name,
                 "value": _safe_repr(value),
                 "ty": _type_name(value),
+                "at": at,
             })
-        return out
+        return out, heap
 
     def tracer(frame, event, arg):
         # Só rastreamos o ficheiro do aluno — ignoramos frames internos/harness.
@@ -158,13 +260,15 @@ def main():
                 # timeout de parede.
                 raise _StepLimit()
             now = mark()
+            seen_locals, heap = collect_locals(frame)
             steps.append({
                 "mark": dict(now, before=event != "return"),
                 "line": frame.f_lineno,
                 "event": event,
                 "func": frame.f_code.co_name,
                 "depth": frame_depth(frame),
-                "locals": collect_locals(frame),
+                "locals": seen_locals,
+                "heap": heap,
                 "stdout_len": len(captured.getvalue()),
             })
             state["count"] += 1

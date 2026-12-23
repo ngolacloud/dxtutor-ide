@@ -45,3 +45,7 @@
 .tr-span.stuck,.tr-key.stuck{background:repeating-linear-gradient(135deg,var(--red) 0 4px,transparent 4px 8px)}
 .tr-now{position:absolute;top:0;width:2px;height:100%;background:var(--fg-bright);pointer-events:none}
 .tr-legend{gap:14px;margin-top:8px}.tr-legend span{display:inline-flex;align-items:center;gap:6px}.tr-key{width:14px;height:10px;border-radius:2px;display:inline-block}
+.hp-scroll{overflow:auto;max-height:46vh}
+.hp{display:block;font-family:var(--font-mono);font-size:var(--fs-md)}.hp text{fill:var(--fg)}.hp .hp-note{fill:var(--fg-muted)}.hp .hp-ty{fill:var(--accent-hover)}
+.hp rect{fill:var(--bg-input);stroke:var(--border)}.hp .shared rect{stroke:var(--accent)}
+.hp-edges path{fill:none;stroke:var(--fg-muted);stroke-width:1.2}.hp marker path{fill:var(--fg-muted)}

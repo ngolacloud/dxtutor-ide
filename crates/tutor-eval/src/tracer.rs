@@ -32,7 +32,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::runner::{run_guarded, Rlimits};
 use crate::timeline::{lanes, Lane, Mark, ThreadSeen};
@@ -64,6 +64,35 @@ pub struct Var {
     pub name: String,
     pub value: String,
     pub ty: String,
+    /// O objecto do heap para onde aponta (o `id` de um [`HeapObject`] do passo).
+    #[serde(default)]
+    pub at: Option<String>,
+}
+
+/// Um objecto do heap a que se chega pelas variáveis do passo (ADR-0018 G9d), lido do programa a correr.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct HeapObject {
+    /// o endereço, em hexadecimal: duas variáveis com o mesmo partilham o objecto
+    pub id: String,
+    pub ty: String,
+    /// o que o runtime diz dele: `len 3 · capacity 4`, `strong 2 · weak 0`
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub items: Vec<HeapItem>,
+    /// quantos elementos ficaram de fora
+    #[serde(default)]
+    pub more: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct HeapItem {
+    /// o índice, a chave ou o nome do campo (vazio: o próprio conteúdo)
+    pub key: String,
+    pub value: String,
+    /// o objecto para onde aponta, quando é um dos que se mostram
+    #[serde(default)]
+    pub to: Option<String>,
 }
 
 /// Um passo do traço: a linha prestes a executar (ou o call/return), a função, a
@@ -85,6 +114,9 @@ pub struct TraceStep {
     /// A thread do passo e quando foi (o relógio e o CPU dela).
     #[serde(default)]
     pub mark: Mark,
+    /// Os objectos a que se chega pelas variáveis; `None`: os do passo anterior da mesma thread.
+    #[serde(default)]
+    pub heap: Option<Vec<HeapObject>>,
 }
 
 /// O traço completo de uma execução. `supported = false` para linguagens sem
@@ -109,6 +141,9 @@ struct HarnessOutput {
     error: Option<String>,
     #[serde(default)]
     truncated: Option<u32>,
+    /// O heap só se guardou até este passo (o tecto do traço inteiro).
+    #[serde(default)]
+    heap_until: Option<u32>,
     #[serde(default)]
     threads: Vec<ThreadSeen>,
     /// O programa não acabava e o harness parou-o (µs desde o início).
@@ -279,6 +314,14 @@ fn parse_harness_output(stdout: &str, stderr: &str) -> ExecutionTrace {
     let mut notes = String::new();
     if let Some(n) = parsed.truncated {
         notes.push_str(&format!("trace truncated at {n} steps"));
+    }
+    if let Some(n) = parsed.heap_until {
+        if !notes.is_empty() {
+            notes.push('\n');
+        }
+        notes.push_str(&format!(
+            "too many objects: the heap is shown up to step {n}"
+        ));
     }
     if let Some(us) = parsed.stopped_us {
         if !notes.is_empty() {
@@ -491,5 +534,82 @@ t.start(); u.start()
             .filter_map(|l| l.spans.last().filter(|s| s.unfinished).map(|s| s.line))
             .collect();
         assert_eq!(stuck, [6, 6], "{:?}", trace.threads);
+    }
+
+    /// O heap do Python: quem aponta para quem, os partilhados e os ciclos, sem correr código do aluno.
+    #[test]
+    #[ignore = "corre o python3 real; lento"]
+    fn trace_python_heap() {
+        let code = "\
+class Node:
+    def __init__(self, v):
+        self.v = v
+        self.next = None
+    @property
+    def boom(self):
+        print('ran')
+a = Node(1)
+b = Node(2)
+a.next = b
+b.next = a
+xs = [a, a, 3]
+big = list(range(100))
+n = 5
+end = 0
+";
+        let trace = trace_python(code).unwrap();
+        assert_eq!((trace.notes.as_str(), trace.stdout.as_str()), ("", ""));
+        let last = trace.steps.last().unwrap();
+        let heap = trace
+            .steps
+            .iter()
+            .rev()
+            .find_map(|s| s.heap.as_ref())
+            .unwrap();
+        let var = |n: &str| last.locals.iter().find(|v| v.name == n).unwrap().at.clone();
+        let obj = |id: &Option<String>| heap.iter().find(|o| Some(&o.id) == id.as_ref()).unwrap();
+        let to = |o: &HeapObject, k: &str| o.items.iter().find(|i| i.key == k).unwrap().to.clone();
+        assert_eq!(to(obj(&var("a")), "next"), var("b"));
+        assert_eq!(to(obj(&var("b")), "next"), var("a"));
+        let xs = obj(&var("xs"));
+        assert_eq!(
+            (to(xs, "0"), to(xs, "1"), to(xs, "2")),
+            (var("a"), var("a"), None)
+        );
+        assert_eq!((xs.note.as_str(), obj(&var("big")).more), ("len 3", 92));
+        assert!(var("n").is_none() && var("Node").is_none());
+        // o que não mudou não se repete
+        assert!(last.heap.is_none());
+    }
+
+    /// Uma lista enorme lê-se só no princípio, e o heap do traço inteiro tem tecto, dito nas notas.
+    #[test]
+    #[ignore = "corre o python3 real; lento"]
+    fn trace_python_heap_com_tecto() {
+        let big = trace_python("big = list(range(300000))\nend = 0\n").unwrap();
+        let first = big
+            .steps
+            .iter()
+            .find_map(|s| s.heap.as_ref().filter(|h| !h.is_empty()));
+        let first = &first.unwrap()[0];
+        assert_eq!(
+            (first.note.as_str(), first.items.len(), first.more),
+            ("len 300000", 8, 299_992)
+        );
+
+        let code = "\
+xs = [[0] * 8 for _ in range(20)]
+for i in range(600):
+    xs[i % 8][0] = i
+";
+        let trace = trace_python(code).unwrap();
+        assert_eq!(trace.stdout, "");
+        assert!(
+            trace.notes.contains("the heap is shown up to step"),
+            "{}",
+            trace.notes
+        );
+        let last = trace.steps.last().unwrap();
+        assert!(last.locals.iter().all(|v| v.at.is_none()));
     }
 }

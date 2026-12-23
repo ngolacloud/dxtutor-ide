@@ -13,16 +13,16 @@
 //! Para capturar o valor de uma variável sem exigir que o seu tipo implemente
 //! [`std::fmt::Debug`] (o que faria a instrumentação deixar de compilar em código
 //! legítimo), usamos *autoref-specialization*: dois traços com o mesmo método
-//! `__dxtutor_dbg`, um especializado `impl<T: Debug> … for T` (recebe `&T`) e um
-//! genérico de recurso `impl<T> … for &T` (recebe `&&T`). A chamada `(&x).__dxtutor_dbg()`
-//! resolve para o especializado quando `T: Debug` (0 autorefs) e cai para o genérico
-//! (`"<opaque>"`, 1 autoref) caso contrário. A referência partilhada `&x` nunca
-//! move o valor.
+//! `__dxtutor_dbg`, um especializado para `&See<T>` com `T: Debug` e um de recurso para
+//! `See<T>`. A chamada `(&&See(&x)).__dxtutor_dbg()` resolve para o especializado quando
+//! `T: Debug` e cai para o de recurso (`"<opaque>"`) caso contrário. O embrulho `See` é o
+//! que o torna inequívoco: sem ele, uma variável que é uma referência servia aos dois e o
+//! programa não compilava. `&x` nunca move o valor. O heap (`__dxtutor_at`) segue o mesmo truque.
 //!
 //! # Degradação honesta
 //!
-//! 1. **Traço completo** (linhas + variáveis). Se não compilar (p.ex. um valor foi
-//!    movido antes do ponto de captura), cai para…
+//! 1. **Traço completo** (linhas + variáveis). As leituras que não compilam (um valor já
+//!    movido ou emprestado nesse ponto) tiram-se uma a uma; se o erro é outro, cai para…
 //! 2. **Traço só-de-linhas** (marcadores de linha, sem variáveis — nunca referencia
 //!    variáveis do aluno, logo compila sempre que o próprio programa compila). Se
 //!    nem isso compilar, cai para…
@@ -42,7 +42,7 @@ use crate::runner::{
     PROBE_LIMITS,
 };
 use crate::timeline::{lanes, Mark, ThreadSeen};
-use crate::tracer::{ExecutionTrace, TraceStep, Var};
+use crate::tracer::{ExecutionTrace, HeapItem, HeapObject, TraceStep, Var};
 
 /// Marcador de linha de traço no stderr do programa instrumentado. Distingue as
 /// nossas linhas JSON do stderr genuíno do aluno (`eprintln!`, panics, …).
@@ -151,14 +151,65 @@ fn __dxtutor_thread(edge: &str) {
 #[allow(unused)]
 fn __dxtutor_tyname<T: ?Sized>(_: &T) -> &'static str { std::any::type_name::<T>() }
 
+struct __DxtutorSee<'a, T: ?Sized>(&'a T);
 trait __DxtutorViaDebug { fn __dxtutor_dbg(&self) -> String; }
-impl<T: std::fmt::Debug> __DxtutorViaDebug for T {
-    fn __dxtutor_dbg(&self) -> String { __dxtutor_trunc(format!("{:?}", self)) }
+impl<T: std::fmt::Debug + ?Sized> __DxtutorViaDebug for &__DxtutorSee<'_, T> {
+    fn __dxtutor_dbg(&self) -> String { __dxtutor_trunc(format!("{:?}", self.0)) }
 }
 trait __DxtutorViaFallback { fn __dxtutor_dbg(&self) -> String; }
-impl<T> __DxtutorViaFallback for &T {
+impl<T: ?Sized> __DxtutorViaFallback for __DxtutorSee<'_, T> {
     fn __dxtutor_dbg(&self) -> String { String::from("<opaque>") }
 }
+
+// where a value keeps its data on the heap, and what its type says about it; nothing allocated: None
+type __DxtutorAt = Option<(usize, String)>;
+trait __DxtutorOwns { fn __dxtutor_owns(&self) -> __DxtutorAt; }
+fn __dxtutor_buffer(at: usize, len: usize, cap: usize) -> __DxtutorAt {
+    if cap == 0 { None } else { Some((at, format!("len {} · capacity {}", len, cap))) }
+}
+impl<T> __DxtutorOwns for Vec<T> {
+    fn __dxtutor_owns(&self) -> __DxtutorAt {
+        if std::mem::size_of::<T>() == 0 { return None; }
+        __dxtutor_buffer(self.as_ptr() as usize, self.len(), self.capacity())
+    }
+}
+impl __DxtutorOwns for String {
+    fn __dxtutor_owns(&self) -> __DxtutorAt { __dxtutor_buffer(self.as_ptr() as usize, self.len(), self.capacity()) }
+}
+impl<T: ?Sized> __DxtutorOwns for Box<T> {
+    fn __dxtutor_owns(&self) -> __DxtutorAt {
+        if std::mem::size_of_val(&**self) == 0 { return None; }
+        Some((&**self as *const T as *const u8 as usize, format!("{} bytes", std::mem::size_of_val(&**self))))
+    }
+}
+impl<T: ?Sized> __DxtutorOwns for std::rc::Rc<T> {
+    fn __dxtutor_owns(&self) -> __DxtutorAt {
+        Some((std::rc::Rc::as_ptr(self) as *const u8 as usize, format!("strong {} · weak {}", std::rc::Rc::strong_count(self), std::rc::Rc::weak_count(self))))
+    }
+}
+impl<T: ?Sized> __DxtutorOwns for std::sync::Arc<T> {
+    fn __dxtutor_owns(&self) -> __DxtutorAt {
+        Some((std::sync::Arc::as_ptr(self) as *const u8 as usize, format!("strong {} · weak {}", std::sync::Arc::strong_count(self), std::sync::Arc::weak_count(self))))
+    }
+}
+impl<T: __DxtutorOwns> __DxtutorOwns for Option<T> {
+    fn __dxtutor_owns(&self) -> __DxtutorAt { self.as_ref().and_then(|v| v.__dxtutor_owns()) }
+}
+impl<T: __DxtutorOwns + ?Sized> __DxtutorOwns for &T {
+    fn __dxtutor_owns(&self) -> __DxtutorAt { (**self).__dxtutor_owns() }
+}
+impl<T: __DxtutorOwns + ?Sized> __DxtutorOwns for &mut T {
+    fn __dxtutor_owns(&self) -> __DxtutorAt { (**self).__dxtutor_owns() }
+}
+trait __DxtutorViaOwns { fn __dxtutor_at(&self) -> __DxtutorAt; }
+impl<T: __DxtutorOwns + ?Sized> __DxtutorViaOwns for &__DxtutorSee<'_, T> {
+    fn __dxtutor_at(&self) -> __DxtutorAt { self.0.__dxtutor_owns() }
+}
+trait __DxtutorViaNoHeap { fn __dxtutor_at(&self) -> __DxtutorAt; }
+impl<T: ?Sized> __DxtutorViaNoHeap for __DxtutorSee<'_, T> {
+    fn __dxtutor_at(&self) -> __DxtutorAt { None }
+}
+type __DxtutorVar = (&'static str, String, String, __DxtutorAt);
 
 #[allow(unused)]
 fn __dxtutor_trunc(s: String) -> String {
@@ -187,7 +238,7 @@ fn __dxtutor_json_escape(s: &str, out: &mut String) {
 }
 
 #[allow(unused)]
-fn __dxtutor_step(line: u32, func: &str, before: bool, vars: Vec<(&'static str, String, String)>) {
+fn __dxtutor_step(line: u32, func: &str, before: bool, vars: Vec<__DxtutorVar>) {
     use std::io::Write;
     let mark = __dxtutor_mark(before);
     let n = __DXTUTOR_STEPS.fetch_add(1, __DxtutorOrdering::Relaxed);
@@ -205,7 +256,7 @@ fn __dxtutor_step(line: u32, func: &str, before: bool, vars: Vec<(&'static str, 
     s.push_str("\",\"depth\":");
     s.push_str(&__dxtutor_depth().to_string());
     s.push_str(",\"vars\":[");
-    for (i, (name, val, ty)) in vars.iter().enumerate() {
+    for (i, (name, val, ty, at)) in vars.iter().enumerate() {
         if i > 0 { s.push(','); }
         s.push_str("{\"name\":\"");
         __dxtutor_json_escape(name, &mut s);
@@ -213,12 +264,68 @@ fn __dxtutor_step(line: u32, func: &str, before: bool, vars: Vec<(&'static str, 
         __dxtutor_json_escape(val, &mut s);
         s.push_str("\",\"ty\":\"");
         __dxtutor_json_escape(ty, &mut s);
-        s.push_str("\"}");
+        s.push('"');
+        if let Some((addr, note)) = at {
+            s.push_str(&format!(",\"at\":\"{:#x}\",\"note\":\"{}\"", addr, note));
+        }
+        s.push('}');
     }
     s.push_str("]}");
     let _ = writeln!(std::io::stderr(), "{}", s);
 }
 "#;
+
+/// O princípio de uma leitura de variável, tal como o `quote` a escreve.
+const READ: &str = "__dxtutor_vars . push (";
+
+/// Quantas vezes se tiram as leituras que não compilam. O `rustc` só acusa a primeira leitura de um valor já movido, por
+/// isso cada volta tira uma; a partir de `EXACT_ROUNDS` tiram-se também as seguintes dessa variável na mesma função.
+const READ_ROUNDS: usize = 16;
+const EXACT_ROUNDS: usize = 10;
+
+/// O programa sem as leituras que o compilador recusou (um valor já movido, ou emprestado a outro nesse ponto).
+/// `None` quando algum erro não é de uma leitura: então o problema não é esse.
+fn without_failed_reads(src: &str, stderr: &str, and_later: bool) -> Option<String> {
+    let mut failed = std::collections::BTreeSet::new();
+    let mut in_error = false;
+    for l in stderr.lines() {
+        if l.starts_with("error[") {
+            in_error = true;
+        } else if let (true, Some(at)) = (in_error, l.trim_start().strip_prefix("--> src/main.rs:"))
+        {
+            failed.insert(at.split(':').next()?.parse::<usize>().ok()?);
+            in_error = false;
+        }
+    }
+    if failed.is_empty() {
+        return None;
+    }
+    let mut lines: Vec<&str> = src.lines().collect();
+    for n in failed {
+        let i = n.checked_sub(1)?;
+        let read = *lines.get(i)?;
+        if !read.starts_with(READ) {
+            // já tirada nesta volta, com as seguintes da mesma variável
+            if read.is_empty() {
+                continue;
+            }
+            return None;
+        }
+        lines[i] = "";
+        if and_later {
+            let name = read.split('"').nth(1);
+            for l in lines[i + 1..]
+                .iter_mut()
+                .take_while(|l| !l.contains(" fn "))
+            {
+                if l.starts_with(READ) && l.split('"').nth(1) == name {
+                    *l = "";
+                }
+            }
+        }
+    }
+    Some(lines.join("\n"))
+}
 
 /// Modo de instrumentação.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -249,10 +356,17 @@ pub fn trace_rust(code: &str) -> Result<ExecutionTrace> {
     };
 
     // 1) Traço completo (linhas + variáveis).
-    let full_src = build_instrumented(&file, Mode::Full);
-    match compile_and_trace(&full_src)? {
-        TraceOutcome::Traced(t) => return Ok(finish(t, None)),
-        TraceOutcome::BuildFailed(_) => { /* cai para só-de-linhas */ }
+    let mut full_src = build_instrumented(&file, Mode::Full);
+    for round in 0..READ_ROUNDS {
+        match compile_and_trace(&full_src)? {
+            TraceOutcome::Traced(t) => return Ok(finish(t, None)),
+            TraceOutcome::BuildFailed(stderr) => {
+                match without_failed_reads(&full_src, &stderr, round >= EXACT_ROUNDS) {
+                    Some(next) => full_src = next,
+                    None => break, // cai para só-de-linhas
+                }
+            }
+        }
     }
 
     // 2) Traço só-de-linhas (sem referenciar variáveis do aluno).
@@ -334,7 +448,11 @@ fn build_instrumented(file: &syn::File, mode: Mode) -> String {
 
     // Ordem final: atributos internos (topo absoluto) + runtime + programa
     // instrumentado (já sem os seus atributos internos, que foram hasteados).
-    let body = quote! { #file }.to_string();
+    // Cada leitura de uma variável numa linha só dela: uma que não compile tira-se sozinha ([`without_failed_reads`]).
+    let body = quote! { #file }
+        .to_string()
+        .replace(READ, &format!("\n{READ}"))
+        .replace("__dxtutor_step (", "\n__dxtutor_step (");
     format!("{inner_block}{RUNTIME_PRELUDE}\n{body}\n")
 }
 
@@ -576,8 +694,9 @@ fn trace_stmt(line: u32, func: &str, before: bool, scope: &[syn::Ident], mode: M
                 quote! {
                     __dxtutor_vars.push((
                         #name,
-                        (&#id).__dxtutor_dbg(),
+                        (&&__DxtutorSee(&#id)).__dxtutor_dbg(),
                         __dxtutor_tyname(&#id).to_string(),
+                        (&&__DxtutorSee(&#id)).__dxtutor_at(),
                     ));
                 }
             })
@@ -592,7 +711,7 @@ fn trace_stmt(line: u32, func: &str, before: bool, scope: &[syn::Ident], mode: M
 
     syn::parse_quote! {
         {
-            let mut __dxtutor_vars: Vec<(&'static str, String, String)> = Vec::new();
+            let mut __dxtutor_vars: Vec<__DxtutorVar> = Vec::new();
             #(#pushes)*
             __dxtutor_step(#line_lit, #func_lit, #before, __dxtutor_vars);
         };
@@ -770,6 +889,35 @@ struct RawVar {
     name: String,
     value: String,
     ty: String,
+    #[serde(default)]
+    at: Option<String>,
+    #[serde(default)]
+    note: String,
+}
+
+/// Os objectos do heap das variáveis de um passo. O que há dentro de cada um vem do `Debug` dele: o Rust não diz, a
+/// correr, o que um tipo guarda. O tipo é o de quem o tem, sem as referências por onde se lá chegou.
+fn heap_of(vars: &[RawVar]) -> Vec<HeapObject> {
+    let mut out: Vec<HeapObject> = Vec::new();
+    for v in vars {
+        let Some(at) = &v.at else { continue };
+        if out.iter().any(|o| &o.id == at) {
+            continue;
+        }
+        let ty = v.ty.trim_start_matches("&mut ").trim_start_matches('&');
+        out.push(HeapObject {
+            id: at.clone(),
+            ty: ty.to_string(),
+            note: v.note.clone(),
+            items: vec![HeapItem {
+                key: String::new(),
+                value: v.value.clone(),
+                to: None,
+            }],
+            more: 0,
+        });
+    }
+    out
 }
 
 /// Lê as linhas-sentinela do stderr e converte-as em [`TraceStep`]. Devolve também
@@ -807,6 +955,7 @@ fn parse_trace(stderr: &str) -> (Vec<TraceStep>, Vec<ThreadSeen>, bool, Option<u
             Ok(v) => v,
             Err(_) => continue,
         };
+        let heap = heap_of(&raw.vars);
         steps.push(TraceStep {
             line: raw.line,
             event: "line".to_string(),
@@ -819,11 +968,13 @@ fn parse_trace(stderr: &str) -> (Vec<TraceStep>, Vec<ThreadSeen>, bool, Option<u
                     name: v.name,
                     value: v.value,
                     ty: v.ty,
+                    at: v.at,
                 })
                 .collect(),
             // Não interceptamos o stdout do aluno a meio da execução; honestamente 0.
             stdout_len: 0,
             mark: raw.mark,
+            heap: Some(heap),
         });
     }
     steps.sort_by_key(|s| s.mark.t_us);
@@ -1117,5 +1268,98 @@ fn main() {
             .threads
             .iter()
             .all(|l| l.spans.last().unwrap().unfinished));
+    }
+
+    #[test]
+    fn so_se_tiram_as_leituras_recusadas() {
+        let src = format!("a\n{READ}\"x\"))\n{READ}\"y\"))\nb");
+        let err = "error[E0382]: borrow of moved value: `x`\n --> src/main.rs:2:9\n  |\nwarning: z\n --> src/main.rs:4:1\n";
+        let out = without_failed_reads(&src, err, false).unwrap();
+        assert_eq!(out, format!("a\n\n{READ}\"y\"))\nb"));
+        // um erro do próprio programa não se esconde
+        let own = "error[E0308]: mismatched types\n --> src/main.rs:4:1\n";
+        assert!(without_failed_reads(&src, own, false).is_none());
+        assert!(without_failed_reads(&src, "error: linking failed", false).is_none());
+    }
+
+    #[test]
+    fn as_leituras_seguintes_so_na_mesma_funcao() {
+        let x = format!("{READ}\"x\"))");
+        let y = format!("{READ}\"y\"))");
+        let src = format!("a\n{x}\n{y}\n{x}\n}} fn b () {{\n{x}");
+        let err = "error[E0382]: borrow of moved value: `x`\n --> src/main.rs:2:9\n";
+        let out = without_failed_reads(&src, err, true).unwrap();
+        assert_eq!(out, format!("a\n\n{y}\n\n}} fn b () {{\n{x}"));
+    }
+
+    /// Um valor movido cedo, com muitas linhas depois: as outras variáveis continuam a ver-se.
+    #[test]
+    #[ignore = "compila e corre um cargo aninhado; lento"]
+    fn trace_rust_movido_cedo_com_muitas_linhas_depois() {
+        let lines: String = (0..30).map(|i| format!("    n += {i};\n")).collect();
+        let code = format!("fn main() {{\n    let v = vec![1];\n    let w = v;\n    let mut n = 0;\n{lines}    println!(\"{{n}} {{}}\", w.len());\n}}\n");
+        let trace = trace_rust(&code).unwrap();
+        assert_eq!(trace.notes, "");
+        let last = trace
+            .steps
+            .iter()
+            .rev()
+            .find(|s| !s.locals.is_empty())
+            .unwrap();
+        let names: Vec<_> = last
+            .locals
+            .iter()
+            .map(|v| (v.name.as_str(), v.value.as_str()))
+            .collect();
+        assert_eq!(names, [("w", "[1]"), ("n", "435")]);
+    }
+
+    /// Referências, valores movidos e emprestados: cada variável vê-se enquanto se pode ler. E o heap: quem partilha o quê.
+    #[test]
+    #[ignore = "compila e corre um cargo aninhado; lento"]
+    fn trace_rust_heap_e_variaveis_movidas() {
+        let code = "\
+use std::rc::Rc;
+fn total(v: &Vec<i32>, plus: &i32) -> i32 {
+    let s: i32 = v.iter().sum();
+    s + plus
+}
+fn main() {
+    let mut v = vec![1, 2, 3];
+    v.push(4);
+    let t = total(&v, &10);
+    let a = Rc::new(String::from(\"shared\"));
+    let b = Rc::clone(&a);
+    let moved = v;
+    let e: Vec<u8> = Vec::new();
+    println!(\"{t} {b} {}\", moved.len());
+}
+";
+        let trace = trace_rust(code).unwrap();
+        assert_eq!(trace.notes, "");
+        let at = |line: u32| trace.steps.iter().find(|s| s.line == line).unwrap();
+        let var = |line: u32, name: &str| at(line).locals.iter().find(|v| v.name == name).cloned();
+        assert_eq!(var(3, "v").unwrap().value, "[1, 2, 3, 4]");
+        assert_eq!(var(3, "plus").unwrap().value, "10");
+        // a função vê o MESMO buffer, pela referência
+        assert_eq!(var(3, "v").unwrap().at, var(8, "v").unwrap().at);
+        assert_eq!(at(3).heap.as_ref().unwrap()[0].ty, "alloc::vec::Vec<i32>");
+        assert!(at(8).heap.as_ref().unwrap()[0]
+            .note
+            .starts_with("len 4 · capacity"));
+        // dois `Rc`, um objecto
+        assert_eq!(var(11, "a").unwrap().at, var(11, "b").unwrap().at);
+        let rc = var(11, "a").unwrap().at;
+        let heap = at(11).heap.clone().unwrap();
+        let shared: Vec<_> = heap.iter().filter(|o| Some(&o.id) == rc.as_ref()).collect();
+        assert_eq!(shared.len(), 1);
+        assert_eq!(shared[0].note, "strong 2 · weak 0");
+        // o `v` movido deixa de se ver; o buffer passou a ser do `moved`
+        assert!(var(12, "v").is_none());
+        assert_eq!(var(12, "moved").unwrap().at, var(8, "v").unwrap().at);
+        assert!(
+            var(13, "e").unwrap().at.is_none(),
+            "um Vec vazio não tem heap"
+        );
     }
 }

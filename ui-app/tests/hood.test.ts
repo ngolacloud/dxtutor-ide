@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { changedAt, fmtMs, heatByLine, isProgram, langOf, parseSizes, sparkPoints, spanAt, stackAt, stdoutAt } from "../src/features/hood/domain/rules";
+import { heapAt, heapView, shortType } from "../src/features/hood/domain/heap";
 import { makeHood } from "../src/features/hood/application/hood-service";
 import type { HoodPort } from "../src/features/hood/application/ports";
-import type { Trace, TraceStep } from "../src/features/hood/domain/types";
+import type { HeapObject, Trace, TraceStep } from "../src/features/hood/domain/types";
 import { renderHood } from "../src/features/hood/ui/hood-view";
 import { renderTrace } from "../src/features/hood/ui/trace-view";
 
@@ -196,5 +197,57 @@ describe("as threads", () => {
     h.askStep();
     expect(asked[0]).toContain("MainThread: line 2, idle");
     expect(asked[0]).toContain("<w> (this step): line 8, stuck");
+  });
+});
+
+/* ADR-0018 G9d: o heap real de um passo */
+describe("o heap", () => {
+  const obj = (id: string, ty: string, items: HeapObject["items"], extra = {}): HeapObject => ({ id, ty, note: "", items, more: 0, ...extra });
+  // a → b → a (a cycle), and `xs` holds `b` too
+  const objects = [
+    obj("0xa", "Node", [{ key: "v", value: "1" }, { key: "next", value: "Node", to: "0xb" }]),
+    obj("0xc", "list", [{ key: "0", value: "Node", to: "0xb" }], { note: "len 9", more: 8 }),
+    obj("0xb", "Node", [{ key: "next", value: "Node", to: "0xa" }]),
+  ];
+  const vars = [{ name: "a", value: "", ty: "Node", at: "0xa" }, { name: "n", value: "3", ty: "int", at: null }, { name: "xs", value: "", ty: "list", at: "0xc" }];
+  const at = (thread: number, heap: HeapObject[] | null): TraceStep => ({ ...step(1, "f", 0, []), thread, heap });
+
+  it("um passo sem heap tem o do passo anterior da mesma thread", () => {
+    const steps = [at(0, objects), at(1, []), at(0, null), at(2, null)];
+    expect(heapAt(steps, 2)).toBe(objects);
+    expect(heapAt(steps, 1)).toEqual([]);
+    expect(heapAt(steps, 3)).toEqual([]);
+  });
+
+  it("as colunas, as setas e o que é partilhado", () => {
+    const v = heapView(vars, objects);
+    expect(v.vars.map((n) => n.name)).toEqual(["a", "xs"]);
+    const box = (id: string) => v.boxes.find((b) => b.id === id)!;
+    expect(box("0xa").x).toBe(box("0xc").x);
+    expect(box("0xb").x).toBeGreaterThan(box("0xa").x);
+    expect(box("0xc").y).toBeGreaterThanOrEqual(box("0xa").y + box("0xa").h);
+    expect(v.edges).toHaveLength(5);
+    expect([box("0xa").shared, box("0xb").shared, box("0xc").shared]).toEqual([true, true, false]);
+    expect(v.boxes.every((b) => b.x + 190 <= v.width && b.y + b.h <= v.height)).toBe(true);
+    expect(heapView([], [])).toEqual({ vars: [], boxes: [], edges: [], width: 0, height: 0 });
+    expect(shortType("alloc::rc::Rc<core::cell::RefCell<main::Node>>")).toBe("Rc<RefCell<Node>>");
+  });
+
+  it("a vista desenha-o, escapado, e sem objectos não mostra nada", () => {
+    const t = (k: string, p?: Record<string, unknown>): string => (p ? `${k}(${Object.values(p).join()})` : k);
+    const evil = [obj("0xa", "<b>", [{ key: "", value: "<img src=x>" }])];
+    const show = (locals: TraceStep["locals"], heap: HeapObject[]): HTMLElement => {
+      const host = document.createElement("div");
+      host.innerHTML = renderTrace(t as never, { path: "/R/a.py", lang: "python", text: "a", trace: { supported: true, notes: "", stdout: "", threads: [], steps: [{ ...at(0, heap), locals }] }, i: 0, loading: false, playing: false, error: "" }, true);
+      return host;
+    };
+    const full = show(vars, objects);
+    expect(full.querySelectorAll(".hp-box")).toHaveLength(3);
+    expect(full.querySelectorAll(".hp-edges path")).toHaveLength(5);
+    expect(full.querySelector(".hp")?.textContent).toContain("heapMore(8)");
+    const hostile = show([{ name: "x", value: "", ty: "", at: "0xa" }], evil);
+    expect(hostile.querySelector("img, b.x")).toBeNull();
+    expect(hostile.querySelector(".hp")?.textContent).toContain("<img src=x>");
+    expect(show([{ name: "n", value: "3", ty: "int" }], []).querySelector(".hp")).toBeNull();
   });
 });

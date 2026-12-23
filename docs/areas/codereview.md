@@ -72,3 +72,13 @@ o markup (`renderCreviewView`/`renderHoodView`) vive no resíduo de composição
   corre. A pilha e «o que mudou» são os da thread do passo. GOTCHA: no Python um passo vem ANTES da linha dele; no Rust vem
   depois, salvo numa expressão de cauda ou num desvio (`before`). Uma só thread: a vista não muda. Testes: `timeline.rs`,
   os `trace_*` com `--ignored` (também com `DXTUTOR_SANDBOX_ENGINE=docker`) e o passo `traceThreads` do auto-teste.
+- **O heap no traço de execução (ADR-0018 G9d, 2026-12-23):** cada variável leva o objecto para onde aponta (`Var.at`) e
+  cada passo os objectos (`HeapObject`; `None` = os do passo anterior dessa thread). É lido do programa, nunca deduzido do
+  código: no Python o `id()` e os elementos (sem correr o `__iter__` nem as propriedades do aluno), até 30 objectos de 8
+  elementos por passo e `HEAP_TOTAL` no traço, dito nas notas; no Rust o endereço do que um `Vec`, `String`, `Box`, `Rc` ou
+  `Arc` guarda e os contadores dele (`__DxtutorOwns`) — o que está dentro vem do `Debug`, sem setas entre objectos, porque o
+  Rust não o diz a correr. O desenho é `domain/heap.ts` (SVG com medidas próprias, sem layout). **As variáveis do Rust:** cada
+  leitura vai numa linha só dela e tiram-se só as que o `rustc` recusa (`without_failed_reads`; um valor já movido); antes,
+  uma só referência ou um valor movido fazia perder as variáveis todas. GOTCHA: o `rustc` acusa só a PRIMEIRA leitura depois
+  de um valor movido, por isso são várias voltas. Testes: `trace_*heap*` com `--ignored`, `hood.test.ts` e o passo
+  `traceHeap`.

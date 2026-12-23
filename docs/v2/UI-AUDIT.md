@@ -324,6 +324,8 @@ só no desktop (no browser e nos goldens nada muda):
 - **VIZ-05:** «Run & measure» com o `run_measured` (tempo real, CPU, memória de pico, curva de memória) e «Growth with
   N» (`measure_growth`): o programa é construído uma vez e corrido com N crescente, com o tempo de arranque descontado,
   e o `complexity::estimate` dá a classe, o R² e a confiança.
+- **VIZ-03, o heap (ADR-0018 G9d, 2026-12-23):** o cartão «Heap» no traço de execução: os objectos a que as variáveis do passo
+  chegam e quem aponta para quem, lidos do programa a correr (Python e Rust); uma caixa realçada tem mais de uma referência.
 - **VIZ-04 (ADR-0018 G9c, 2026-12-23):** «Threads over time» no traço de execução: uma faixa por thread com as linhas em que
   esteve, quanto tempo e se estava a correr ou parada (o relógio contra o CPU dessa thread). Sem palpites de deadlock: uma
   linha que não acabou quando o traço parou di-lo.
