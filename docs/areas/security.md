@@ -127,6 +127,11 @@ o comando EXACTO e vai para o registo de auditoria.
 - **`audit_record`** (`board.rs`, cliente `platform/tauri/audit.ts`) — a mesma tabela do registo do
   Co-Dev, origem `ide` (`tool` = feature, `call` = acção, `path` = onde). Quem e quando decide-os o
   backend; os segredos mascaram-se no Rust. A aprovação que não se consegue auditar não corre.
+- **A actualização do próprio IDE** (`features/update`, `commands/update.rs`) pede a mesma aprovação (de que versão
+  para que versão, e que o IDE reinicia) e audita na pasta aberta (`feature: update`, `action: app.update`). É a
+  ÚNICA excepção à regra de cima: sem pasta aberta não há registo de projecto, e a aprovação basta — o que corre não
+  vem da página (endereço e chave pública fixos na build) e cada download verifica-se pela assinatura e pela versão
+  assinada (`requireSignedVersion`).
 - **O browser do agente** (`tutor_agent::browser`, H8) só chega a esta máquina: a regra é do próprio Chromium (proxy
   morto para tudo menos o loopback, nenhum nome resolvido além de `localhost`, WebRTC só pelo proxy), por isso nem um
   link ou um script da página sai. Perfil descartável (sem os cookies e logins da pessoa), transferências recusadas, um

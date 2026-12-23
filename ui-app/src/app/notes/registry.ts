@@ -28,6 +28,7 @@ import { AGENTS_NOTES } from "../../features/agents/notes";
 import { SESSIONS_NOTES } from "../../features/sessions/notes";
 import { PREVIEW_NOTES } from "../../features/preview/notes";
 import { QUOTA_NOTES } from "../../features/quota/notes";
+import { UPDATE_NOTES } from "../../features/update/notes";
 import { WORKTREES_NOTES } from "../../features/worktrees/notes";
 import { INBOX_NOTES } from "../../features/inbox/notes";
 import { SCHEDULES_NOTES } from "../../features/schedules/notes";
@@ -48,6 +49,7 @@ export const NOTES: FeatureNotes[] = [
   SESSIONS_NOTES,
   PREVIEW_NOTES,
   QUOTA_NOTES,
+  UPDATE_NOTES,
   WORKTREES_NOTES,
   INBOX_NOTES,
   SCHEDULES_NOTES,
