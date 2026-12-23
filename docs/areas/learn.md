@@ -186,3 +186,6 @@ cpp, sql.
   `crates/tutor-plugins/tests/fixtures/framework-project` passa pelo `dxtutor-grade --check`
   (`tutor-grade/tests/project_fixture.rs`; o `dxt plugin test` recusa-o, não tem `.devcontainer/`), pelo `study`
   (`src-tauri/tests/learn_project_step.rs`) e pela UI. Guia de autoria: `docs/plugins/README.md`.
+
+**A lista de passos (`features/tutor.ts`, 2026-12-23):** cada linha é o estado (feito, fechado, por fazer), o nome e os pontos. O tipo e a dificuldade vão na
+dica: em linha, as estrelas e a etiqueta deixavam o nome em «Two r…». O «Visualize» só aparece nos exercícios (uma lição de leitura não tem programa).

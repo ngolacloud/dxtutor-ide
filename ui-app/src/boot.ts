@@ -76,6 +76,7 @@ window.P={
   'new-folder':'<path d="M1.6 4.3c0-.6.4-1 1-1h2.9a1 1 0 0 1 .7.3l.9.9a1 1 0 0 0 .7.3h5.1"/><path d="M1.6 4.3v7.9c0 .6.4 1 1 1h5.4"/><path d="M12 9.5v4M10 11.5h4"/>',
   refresh:'<path d="M12.5 7a4.6 4.6 0 1 0-.7 3.4"/><path d="M12.6 3.2v2.9H9.7"/>',
   collapse:'<g transform="translate(1.25 1.5)"><path d="M9 2.5 6.5 5H8.5V8"/><path d="M5 11H3M7 5.5l4-4M11 11.5 9 9.5M11 9.5H9V11.5M2.5 7 5 9.5V11"/></g>',
+  lock:'<rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>',
   check:'<path d="M3 8.5 6.3 12 13 4.5"/>',
   plus:'<path d="M8 3v10M3 8h10"/>',
   minus:'<path d="M3 8h10"/>',
