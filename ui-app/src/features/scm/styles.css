@@ -249,6 +249,12 @@
 #pane-scm .sc-br{flex:0 1 auto;max-width:100%}
 #pane-scm .sc-ab{flex:none}
 #pane-scm .sc-sync{flex:none;margin-left:auto}
+#pane-scm .sc-repo-sub{flex-wrap:wrap;row-gap:2px}#pane-scm .sc-repo-sub>span:last-of-type{flex:none;max-width:100%}
+/* o que identifica o ramo é o nome: num pane estreito sai primeiro o resumo do último commit, e depois a etiqueta HEAD
+   (a linha já está realçada) e a data. Os dois estão na lista de commits logo abaixo. */
+#pane-scm .sc{container:scm-pane/inline-size}
+@container scm-pane (max-width:300px){#pane-scm .sc-branch .sc-subj{display:none}}
+@container scm-pane (max-width:220px){#pane-scm .sc-branch .sc-when,#pane-scm .sc-branch .sc-pill.head,#pane-scm .sc-dot{display:none}#pane-scm .sc-repo-sub{flex-direction:column;align-items:flex-start}#pane-scm .sc-branch .nm{flex:1 1 auto}}
 
 /* ADR-0018 G4: the commit that broke a test */
 .bs{max-width:860px}
