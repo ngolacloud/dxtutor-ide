@@ -84,6 +84,7 @@ export const MENU_ITEM_KEYS: Readonly<Record<string, Key>> = {
   "Debug assistant": "debugAssistant",
   "Start Debugging": "startDebugging",
   "▶ RUN the whole stack": "runStack",
+  "▶ RUN — correr a stack toda": "runStack",
   "Stop the stack": "stopStack",
   "Select Run Configuration…": "selectRunConfig",
   "Step Over": "stepOver",

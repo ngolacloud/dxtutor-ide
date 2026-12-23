@@ -21,6 +21,7 @@ describe("itens dos menus", () => {
     const text = [...renderPop(run.items, 0, 0).querySelectorAll(".mi > span:first-child")].map((e) => e.textContent);
     expect(text, text.join("|")).toContain("Iniciar depuração");
     expect(text, text.join("|")).toContain("Correr os testes");
+    expect(menuItemLabel("▶ RUN — correr a stack toda")).toBe("Correr a stack toda");
     expect(run.items.map((i: Item) => i.l)).toContain("Start Debugging");
   });
 
@@ -37,6 +38,8 @@ describe("itens dos menus", () => {
   it("cada rótulo do catálogo ainda existe no código", () => {
     const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : p.endsWith(".ts") ? [p] : []; });
     const src = files("ui-app/src").filter((f) => !f.endsWith("menu-items.messages.ts")).map((f) => readFileSync(f, "utf8")).join("\n");
-    for (const l of Object.keys(MENU_ITEM_KEYS)) expect(src.includes(`l:'${l}'`) || src.includes(`l: "${l}"`) || src.includes(`l: '${l}'`), l).toBe(true);
+    // um rótulo também pode vir do catálogo da moldura (`l:tlb('…')`)
+    const labels = readFileSync("ui-app/src/app/labels-messages.ts", "utf8");
+    for (const l of Object.keys(MENU_ITEM_KEYS)) expect(labels.includes(`: "${l}",`) || src.includes(`l:'${l}'`) || src.includes(`l: "${l}"`) || src.includes(`l: '${l}'`), l).toBe(true);
   });
 });
