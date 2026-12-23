@@ -169,6 +169,8 @@ e os agentes externos, com ponto de estado, modelo/agente e idade. Feature tipad
   `show(id)` mostra a conversa no painel) e `services.agents` (+ `leftovers`). `domain/tree.ts` (PURO) arruma: uma
   conversa vai para o projecto da issue, um agente para o projecto da pasta onde corre (a raiz, numa worktree); primeiro
   o que precisa da pessoa, depois o que trabalha. Uma conversa vazia (nunca correu, sem issue) não aparece.
+- **Uma sessão são duas linhas (2026-12-23):** o nome por cima; por baixo o estado por palavras («needs you», «working») e o modelo; a idade à direita.
+  Na linha única, o modelo e a idade deixavam ~60 px ao nome, e o estado era só a cor do ponto. Os ícones são os da app (`svg`), não caracteres.
 - «Por ler» (negrito): acabou depois da última vez que se abriu; a conversa à vista nunca está por ler. O contador da
   barra de actividade conta as decisões à espera. O que está aberto/fechado e o filtro «só o activo» não se gravam.
 - Redesenha-se no máximo a cada 50 ms (o mapa de agentes muda a cada evento) e de segundo a segundo enquanto algo
