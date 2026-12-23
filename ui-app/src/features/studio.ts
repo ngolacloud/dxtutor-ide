@@ -35,12 +35,14 @@ import { registerActions } from "../app/actions";
 import { driftReport, DSTY, ENVL } from "./infra";
 import { translator } from "../app/i18n";
 import { STUDIO_MESSAGES } from "./studio.messages";
+import { STUDIO_BAR_MESSAGES } from "./studio-bar.messages";
 import { services } from "../app/services";
 import { STUDIO_DESKTOP_MESSAGES } from "./studio.desktop-messages";
 import { STUDIO_UI_MESSAGES } from "./studio.ui-messages";
 import { dxRun } from "./stack";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(STUDIO_MESSAGES);
+const bar = translator(STUDIO_BAR_MESSAGES);
 const txd = translator(STUDIO_DESKTOP_MESSAGES);
 const tu = translator(STUDIO_UI_MESSAGES);
 
@@ -129,7 +131,7 @@ export function validateDesign(){const f:Array<[string,string]>=[],deg=(id:strin
   if(SD.nodes.filter(n=>TECH[n.tech].kind==='gateway').length>1)f.push(['w','More than one gateway: only the first one is published on port 8080.']);if(!SD.nodes.some(isApp))f.push(['e','The design has no application to build.']);return f;}
 
 /* ───── corpo da vista Studio (o VIEW.studio registado no fim compõe-no com o selector de drift) ───── */
-function renderStudioView(_t:unknown,host:HTMLElement){host.innerHTML=`<div class="studio"><div class="st-bar"><button class="mini" id="st-link" data-action="studio:link">${txt("connect")}</button><span class="sp"></span><button class="mini st-quiet" id="st-clear" title="Remove every component from this design" data-action="studio:clear">Clear design</button><button class="mini st-run" data-action="studio:dxRun">▶ RUN</button><button class="mini pri" id="st-gen" data-action="studio:genBacklog">Generate backlog &amp; delegate →</button></div>
+function renderStudioView(_t:unknown,host:HTMLElement){host.innerHTML=`<div class="studio"><div class="st-bar"><button class="mini" id="st-link" data-action="studio:link">${txt("connect")}</button><span class="sp"></span><button class="mini st-quiet" id="st-clear" title="${bar("clearTip")}" data-action="studio:clear">${bar("clear")}</button><button class="mini st-run" data-action="studio:dxRun">${bar("run")}</button><button class="mini pri" id="st-gen" data-action="studio:genBacklog">Generate backlog &amp; delegate →</button></div>
   <div class="st-main"><div class="st-cat" id="st-cat"></div><div class="st-canvas"><svg id="st-svg" viewBox="0 0 760 440" preserveAspectRatio="xMinYMin meet"></svg><p class="st-empty" id="st-empty">${esc(tu("empty"))}</p></div><div class="st-insp" id="st-insp"></div></div></div>`;
   const s=$('#st-svg')!;s.onmousedown=e=>{const g=(e.target as Element).closest('[data-n]') as HTMLElement|null;if(!g){SSEL=null;if(SLINK!==null)SLINK='';drawStudio();return;}const id=g.dataset.n!,n=SD.nodes.find(x=>x.id===id)!,r=s.getBoundingClientRect(),k=760/r.width,ox=(e.clientX-r.left)*k-n.x,oy=(e.clientY-r.top)*k-n.y;let moved=false;
     if(SLINK!==null){if(SLINK==='')SLINK=id;else if(SLINK!==id){if(!SD.edges.some(x=>x[0]===SLINK&&x[1]===id))SD.edges.push([SLINK,id]);SLINK=null;saveSD();}drawStudio();return;}
@@ -197,7 +199,7 @@ registerActions({
   'studio:del': { click: (c) => void sdDel(c.on) },
   'studio:drift': { change: (c) => { DRIFT = c.value || null; drawStudio(); } },
 });
-VIEW.studio=(t,host)=>{renderStudioView(t,host);const b=host.querySelector('.st-bar .sp');if(b)b.insertAdjacentHTML('beforebegin',`<select class="mini" title="Compare the design with what is running" data-action="studio:drift"><option value="">Compare with…</option>${Object.entries(ENVL).map(([k,l])=>`<option value="${k}"${DRIFT===k?' selected':''}>${l}</option>`).join('')}</select>`);};
+VIEW.studio=(t,host)=>{renderStudioView(t,host);const b=host.querySelector('.st-bar .sp');if(b)b.insertAdjacentHTML('beforebegin',`<select class="mini" title="${bar("compareTip")}" data-action="studio:drift"><option value="">${bar("compare")}</option>${Object.entries(ENVL).map(([k,l])=>`<option value="${k}"${DRIFT===k?' selected':''}>${l}</option>`).join('')}</select>`);};
 
 /* ── publicar no window: o resíduo do monólito, as camadas v5/v6 e os onclick inline
    resolvem estes nomes livres como globais; drawStudio/SD/SSEL/SLINK/SCAT já estão

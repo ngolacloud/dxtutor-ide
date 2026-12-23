@@ -3,7 +3,8 @@
   .studio{display:flex;flex-direction:column;height:100%}
   .st-main{flex:1;min-height:0;display:flex}
   .st-canvas{flex:1;overflow:auto;position:relative;background:radial-gradient(circle at 1px 1px,var(--guide) 1px,transparent 1.5px) 0 0/20px 20px var(--bg-base)}
-  .st-empty{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:0 24px;text-align:center;text-wrap:balance;color:var(--fg-muted);font-size:var(--fs-base);line-height:1.6;pointer-events:none}.st-empty[hidden]{display:none}
+  /* com fundo próprio: os pontos da grelha passavam por trás das letras */
+  .st-empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;max-width:min(calc(100% - 24px),340px);margin:0;padding:8px 14px;border-radius:var(--r-card);background:var(--bg-base);text-align:center;text-wrap:balance;color:var(--fg-muted);font-size:var(--fs-base);line-height:1.6;pointer-events:none}.st-empty[hidden]{display:none}
   #st-svg{display:block;user-select:none;width:100%;min-width:560px;max-width:1150px;height:auto}
   .st-insp{width:240px;flex:none;border-left:1px solid var(--seam);padding:14px var(--gut);font-size:var(--fs-base);line-height:1.55;overflow:auto;color:var(--fg-dim)}
   .st-insp h3{font-size:var(--fs-md);color:var(--fg-dim);margin-bottom:10px}
@@ -22,7 +23,7 @@
   .st-tech small{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:var(--fs-sm);color:var(--fg-muted)}
   .st-tech i{margin-left:auto;flex:none;font-style:normal;color:var(--fg-muted);opacity:0}.st-tech:hover i,.st-tech:focus-visible i{opacity:1}
   .st-bar .st-quiet{background:none;border-color:transparent}.st-bar .st-quiet:hover{background:var(--bg-hover)}
-  .st-bar .st-run{color:var(--green)}
+  .st-bar .st-run{color:var(--green)}.st-bar #st-gen{margin-left:auto}
   /* pouco espaço no centro: o detalhe passa para baixo da tela, que assim fica com a largura toda menos o catálogo.
      Mede-se o separador e não a janela: o que aperta são a barra lateral e o Co-Dev abertos */
   @container ebody (max-width:760px){

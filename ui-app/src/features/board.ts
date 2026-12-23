@@ -131,7 +131,7 @@ const engine = makeBoardEngine({
   },
   agent: { available: () => agentAvailable(), story: (st) => agentStory(st) },
   terminal: { echo: (h) => echo(h), echoCmd: (c) => echoCmd(c), newInput: (nf) => newInput(nf), setPanelTab: (t, nf) => setPanelTab(t, nf), getVar: (k) => getVar(k), projectTests: () => projectTests() },
-  view: { rerender: (k) => rerender(k), refresh: () => refresh(), rerenderCodev: () => { if (pane() === "codev" && panes().codev) panes().codev(); } },
+  view: { rerender: (k) => { rerender(k); if (k === "board") { if (pane() === "tasks") panes().tasks?.(); } }, refresh: () => refresh(), rerenderCodev: () => { if (pane() === "codev" && panes().codev) panes().codev(); } },
   notifier: { toast: (m) => toast(m), note: (m) => note(m), log: (s, m) => log(s, m) },
   nav: { openTab: (t) => openTab(t), palette: (pre, cfg) => palette(pre, cfg) },
   orchestration: { runIssue: (it) => runIssueCosted(it), approveIssue: (id) => approveExplained(id) },

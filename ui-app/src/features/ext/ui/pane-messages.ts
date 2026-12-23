@@ -6,7 +6,7 @@ export const EXT_PANE_MESSAGES = {
   en: {
     title: "Extensions",
     fromVsix: "Install from a .vsix file…",
-    searchDesk: "Search, or type publisher.name",
+    searchDesk: "Search extensions",
     searchDeskTip: "Search extensions in Open VSX, or type an exact id (publisher.name) to install it",
     searchWeb: "Filter installed extensions",
     installId: "Install {id}",
@@ -63,7 +63,7 @@ export const EXT_PANE_MESSAGES = {
   ptAO: {
     title: "Extensões",
     fromVsix: "Instalar de um ficheiro .vsix…",
-    searchDesk: "Pesquisar, ou editor.nome",
+    searchDesk: "Pesquisar extensões",
     searchDeskTip: "Pesquisa extensões no Open VSX, ou escreve um id exacto (editor.nome) para a instalar",
     searchWeb: "Filtrar as extensões instaladas",
     installId: "Instalar {id}",

@@ -1,6 +1,7 @@
 /* feature deploy — r23 F4c2: o assistente de deploy (features/deploy/ui/view.ts). Prefixo dp- próprio. */
-.dp{height:100%;overflow:auto;padding:14px 20px 28px;box-sizing:border-box;font-family:var(--font-ui);color:var(--fg);font-size:var(--fs-base)}
-.dp-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}.dp-top b{font-size:var(--fs-lg);color:var(--fg-bright)}
+/* a mesma página do Ops e da Plataforma: margem, título e a frase por baixo */
+.dp{height:100%;overflow:auto;padding:24px max(24px,calc((100% - 900px)/2)) 40px;box-sizing:border-box;font-family:var(--font-ui);color:var(--fg);font-size:var(--fs-base)}
+.dp-top{margin-bottom:16px}.dp-top b{display:block;margin-bottom:4px;font-size:var(--fs-2xl);font-weight:600;color:var(--fg-bright)}.dp-top .dp-dim{line-height:1.5}
 .dp-dim{color:var(--fg-muted);font-size:var(--fs-md)}.dp-sp{flex:1}
 .dp-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
 .dp .btn{display:inline-block;width:auto;margin:0;padding:4px 10px;font-size:var(--fs-md)}.dp .btn.danger{background:var(--red);border-color:var(--red)}

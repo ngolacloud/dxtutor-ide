@@ -1026,8 +1026,8 @@ Ajuda a perceber e a melhorar o ficheiro aberto sem sair do editor. O Explain e 
 
 | Acção | Onde |
 |---|---|
-| [Explain](#explain) | barra do editor «Explain» · Ctrl+K E · paleta: «Co-Dev: Explain» |
-| [Code review](#code-review) | barra do editor «Code review» · Ctrl+K R · paleta: «Co-Dev: Code Review» |
+| [Explain](#explain) | barra do editor «Explicar» · Ctrl+K E · paleta: «Co-Dev: Explain» |
+| [Code review](#code-review) | barra do editor «Rever» · Ctrl+K R · paleta: «Co-Dev: Code Review» |
 | [Revisão com IA](#revisao-com-ia) | painel Code review › separador «Revisão com IA» · tab de Code review › «Rever com IA» |
 | [Corrigir com IA (um achado)](#corrigir-com-ia-um-achado) | cartão de um achado › «Corrigir com IA» |
 | [Rever uma sugestão no código](#rever-uma-sugestao-no-codigo) | documento do Explain › bloco de código com linhas (L12–L20) › «Rever no código» |
@@ -1035,11 +1035,11 @@ Ajuda a perceber e a melhorar o ficheiro aberto sem sair do editor. O Explain e 
 | [Código melhorado: Rever no editor, Diferenças / Código, Copiar, Aceitar, Recusar, Reverter](#codigo-melhorado-rever-no-editor-diferencas-codigo-copiar-aceitar-recusar-reverter) | cartão «Código melhorado» no painel |
 | [Aceitar e testar: onde quebrou e como corrigir](#aceitar-e-testar-onde-quebrou-e-como-corrigir) | cartão «Código melhorado» › «Aceitar e testar» · «Correr os testes outra vez» |
 | [Barra do painel de documento](#barra-do-painel-de-documento) | cabeçalho do painel |
-| [Under the hood](#under-the-hood) | barra do editor «Under the hood» · Ctrl+K U · paleta: «Co-Dev: Under the Hood» |
+| [Under the hood](#under-the-hood) | barra do editor «Por baixo do capô» · Ctrl+K U · paleta: «Co-Dev: Under the Hood» |
 
 ### Explain
 
-**Onde:** barra do editor «Explain» · Ctrl+K E · paleta: «Co-Dev: Explain»
+**Onde:** barra do editor «Explicar» · Ctrl+K E · paleta: «Co-Dev: Explain»
 
 Explica o ficheiro aberto — ou só a selecção — num documento markdown no painel à direita: resumo, como funciona, peças principais, a que ter atenção e sugestões.
 
@@ -1074,13 +1074,13 @@ Explica o ficheiro aberto — ou só a selecção — num documento markdown no 
 
 ### Code review
 
-**Onde:** barra do editor «Code review» · Ctrl+K R · paleta: «Co-Dev: Code Review»
+**Onde:** barra do editor «Rever» · Ctrl+K R · paleta: «Co-Dev: Code Review»
 
 Abre a revisão interactiva do ficheiro no painel: pontuação, achados das regras por severidade com o excerto do código, os analisadores do projecto e a revisão com IA.
 
 **Como usar**
 
-1. Com o ficheiro aberto, carrega em «Code review» (ou Ctrl+K R).
+1. Com o ficheiro aberto, carrega em «Rever» (ou Ctrl+K R).
 2. Vê a pontuação e filtra por severidade (bug, risk, perf, style) nos botões por cima da lista.
 3. Em cada achado: «Ir para a linha», «Corrigir com IA» ou «Descartar».
 4. Passa para «Revisão com IA» para uma revisão sénior com o ficheiro melhorado.
@@ -1288,7 +1288,7 @@ Controla o documento: ver formatado ou o markdown, copiar, parar, gerar de novo,
 
 ### Under the hood
 
-**Onde:** barra do editor «Under the hood» · Ctrl+K U · paleta: «Co-Dev: Under the Hood»
+**Onde:** barra do editor «Por baixo do capô» · Ctrl+K U · paleta: «Co-Dev: Under the Hood»
 
 Abre uma tab que mostra o que acontece ao ficheiro por baixo: as fases do compilador (Rust), o plano de uma query SQL, o build e o runtime (TS/JS), as camadas de uma imagem (Dockerfile) ou a ordem de arranque (docker-compose).
 
@@ -1315,7 +1315,7 @@ O backlog da actividade Tasks e o quadro kanban: as issues de cada sprint, que o
 | Acção | Onde |
 |---|---|
 | [Ver as issues do Project no painel Tasks](#ver-as-issues-do-project-no-painel-tasks) | ícone Tasks da barra de actividade, com uma pasta que tenha um Project |
-| [Nova issue](#nova-issue) | botão «+ Issue» do quadro · «+» e «New issue…» do painel Tasks · paleta: «Projecto: Nova issue…» |
+| [Nova issue](#nova-issue) | botão «+ Issue» do quadro · «+» e «Nova issue…» do painel Tarefas · paleta: «Projecto: Nova issue…» |
 | [Gerar backlog a partir do Studio](#gerar-backlog-a-partir-do-studio) | botão «Generate backlog & delegate →» do Studio · botão do quadro vazio · menu Projecto · paleta: «Projecto: Gerar backlog a partir do Studio» |
 
 ### Ver as issues do Project no painel Tasks
@@ -1345,7 +1345,7 @@ O painel mostra as issues do Project da pasta, agrupadas pelo estado, com os pon
 
 ### Nova issue
 
-**Onde:** botão «+ Issue» do quadro · «+» e «New issue…» do painel Tasks · paleta: «Projecto: Nova issue…»
+**Onde:** botão «+ Issue» do quadro · «+» e «Nova issue…» do painel Tarefas · paleta: «Projecto: Nova issue…»
 
 Cria uma issue no backlog do projecto aberto a partir de um título (o prefixo «fix:» faz dela uma correcção).
 
@@ -3776,7 +3776,7 @@ Ctrl+R (ou Ctrl+F5) lê a pasta — devcontainer, docker-compose/compose, Deloni
 
 | Acção | Onde |
 |---|---|
-| [Correr o projecto](#correr-o-projecto) | Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor › RUN · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project |
+| [Correr o projecto](#correr-o-projecto) | Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor «Executar» · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project |
 | [Ver o registo da corrida («Run log»)](#ver-o-registo-da-corrida-run-log) | painel inferior › separador Run log (nasce no primeiro RUN) · paleta › View: Run log |
 | [Registos de debug (modo dev/debug)](#registos-de-debug-modo-devdebug) | Run log › 🐞 Debug logs · paleta › Run: Toggle Debug Logs |
 | [O RUN na barra de estado e no Services](#o-run-na-barra-de-estado-e-no-services) | barra de estado › ▶ Run · painel › Services › Run |
@@ -3784,7 +3784,7 @@ Ctrl+R (ou Ctrl+F5) lê a pasta — devcontainer, docker-compose/compose, Deloni
 
 ### Correr o projecto
 
-**Onde:** Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor › RUN · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project
+**Onde:** Ctrl+R ou Ctrl+F5 · F5, quando não há nada para depurar · barra do editor «Executar» · menu Run › ▶ RUN the whole stack · paleta › Run: Run Project
 
 Corre o projecto pela configuração escolhida para esta pasta. Da primeira vez mostra as maneiras que encontrou (a recomendada primeiro) e lembra a que escolheres. Cada comando pede aprovação da primeira vez, e outra vez só se o comando ou o texto que o define mudar.
 

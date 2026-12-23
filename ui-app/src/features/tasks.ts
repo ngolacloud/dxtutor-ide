@@ -33,12 +33,14 @@ import { translator } from "../app/i18n";
 import { TASKS_MESSAGES } from "./tasks.messages";
 import { TASKS_PROJECT_MESSAGES } from "./tasks.project-messages";
 import type { TaskList } from "./project/domain/task-list";
+import { TASKS_VIEW_MESSAGES } from "./tasks-view.messages";
 import { services } from "../app/services";
 import type { Tab } from "../app/store/editor";
 import type { Issue, TestResult } from "./board/domain/types";
 import { applyDrawnStyles } from "../app/drawn-styles";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(TASKS_MESSAGES), tp = translator(TASKS_PROJECT_MESSAGES);
+const tv = translator(TASKS_VIEW_MESSAGES);
 
 interface TaskFilter { sprint: number; who: string; open: Record<string, boolean> }
 
@@ -63,15 +65,15 @@ function costAvg(agent: string): { tok: number; att: number } | null {
 /** Conselho de delegação ("tu"/"mistura"/"agente") para uma issue, com os tokens medidos. */
 function advice(it: Issue): [string, string] {
   const AGENTS = services.team!.AGENTS;
-  if (services.team!.isHuman("code")) return ["you", "In this project code stays with you."];
-  if (it.agent === "arq" || /ADR/.test(it.title)) return ["you", "Architecture is your call: let the Architect draft, you decide."];
+  if (services.team!.isHuman("code")) return ["you", tv("adviceHuman")];
+  if (it.agent === "arq" || /ADR/.test(it.title)) return ["you", tv("adviceArch")];
   const a = costAvg(it.agent), h = it.pts * MIN_PER_PT;
   /* sem corridas medidas deste assistente, não se inventa um custo (era «1200 tokens por ponto»
      ao preço do Claude — ADR-0006, R3c): a primeira delegação mede-o */
-  if (!a) return ["agent", `Delegate: no measured cost for ${AGENTS[it.agent].n} in this project yet — the first run measures it. ~${h} min of yours otherwise. Your review stays.`];
+  if (!a) return ["agent", tv("adviceUnknown", { who: AGENTS[it.agent].n, h })];
   const tok = a.tok * it.pts;
-  if (a.att >= 1) return ["mix", `Delegate, but expect a correction: ${AGENTS[it.agent].n} needed ${a.att.toFixed(1)} retries on average. ≈${nfmt(tok)} tokens vs ~${h} min of yours.`];
-  return ["agent", `Delegate: ≈${nfmt(tok)} tokens vs ~${h} min of yours. Your review stays.`];
+  if (a.att >= 1) return ["mix", tv("adviceMix", { who: AGENTS[it.agent].n, r: a.att.toFixed(1), tok: nfmt(tok), h })];
+  return ["agent", tv("adviceAgent", { tok: nfmt(tok), h })];
 }
 
 export const TK: TaskFilter = { sprint: -1, who: "all", open: { backlog: false, done: false } };
@@ -79,7 +81,7 @@ const saveTK = () => LS.set("tk6", TK);
 const STC: Record<string, string> = { backlog: "var(--fg-muted)", todo: "var(--blue)", dev: "var(--yellow)", test: "var(--purple)", func: "var(--accent)", done: "var(--green)" };
 
 function ownerName(i: Issue): string {
-  return i.owner === "you" ? "You" : services.team!.AGENTS[i.agent].n;
+  return i.owner === "you" ? tv("you") : services.team!.AGENTS[i.agent].n;
 }
 
 export function openIssue(id: string): void {
@@ -109,13 +111,13 @@ function renderTasksPane(): void {
     pts = xs.reduce((a: number, i: Issue) => a + i.pts, 0), dn = xs.filter((i: Issue) => i.stage === "done").reduce((a: number, i: Issue) => a + i.pts, 0), tok = xs.reduce((a: number, i: Issue) => a + (i.cost ? i.cost.tok : 0), 0), wait = xs.filter((i: Issue) => i.stage === "func");
   if (!el) return;
   const pj = services.project?.tasks?.() ?? null;
-  el.innerHTML = hd("Tasks", `<button title="New issue" data-action="tasks:newIssue">${svg("plus")}</button><button title="${txt("openTheBoard")}" data-action="tasks:openBoard">${svg("split")}</button>`) + `<div class="sections">${pj ? projectTasks(pj) + "</div>" : `
-   ${BL.issues.length ? `<div class="tk-f">${sprints.length > 1 ? `<div class="seg tk-seg">${([[-1, "All"]] as Array<[number, string]>).concat(sprints.map((n): [number, string] => [n, "Sprint " + (n + 1)])).map(([s, l]) => `<button class="${TK.sprint === s ? "on" : ""}" data-action="tasks:sprint" data-on="${s}">${l}</button>`).join("")}</div>` : ""}
-   <select class="inp" data-action="tasks:who"><option value="all">Everyone</option><option value="you"${TK.who === "you" ? " selected" : ""}>Assigned to you</option>${Object.entries(AGENTS).filter(([k]) => k !== "lead" && k !== "tutor").map(([k, a]) => `<option value="${k}"${TK.who === k ? " selected" : ""}>${a.n}</option>`).join("")}</select></div>` : ""}
-   ${BL.issues.length ? `<div class="tk-sum"><div><b>${dn}</b>/${pts} pts<span class="lp-bar"><i data-sty-w="${pts ? dn / pts * 100 : 0}%"></i></span></div><div class="tk-k"><span>${nfmt(tok)} tokens</span><span>${xs.filter((i: Issue) => i.attempts).length} corrected</span></div></div>` : ""}
-   ${wait.length ? `<div class="tk-wait" data-action="tasks:openIssue" data-on="${esc(wait[0].id)}">${svg("bulb")}<span><b>${wait.length}</b> waiting for your validation</span></div>` : ""}
-   ${!BL.issues.length ? `<div class="sec-empty">No tasks yet. Design the architecture in the Studio and generate the backlog, or create an issue.</div><button class="btn" data-action="tasks:openStudio">${txt("openTheStudio")}</button><button class="btn ghost" data-action="tasks:newIssue">New issue…</button>` :
-      STAGES.map(([k, l]: [string, string]) => { const ys = xs.filter((i: Issue) => i.stage === k); if (!ys.length && k !== "func") return ""; const open = TK.open[k] !== false; return `<div class="scm-grp tk-h" data-action="tasks:group" data-on="${esc(JSON.stringify([k, !open]))}"><span class="pdot" data-sty-bg="${STC[k]}"></span>${l}<span class="cnt">${ys.length}</span></div>` + (open ? ys.map((i: Issue) => `<div class="tk-row" data-action="tasks:openIssue" data-on="${esc(i.id)}"><span class="kc-id">${i.id}</span><span class="nm notr">${esc(i.title)}</span><span class="av" title="${ownerName(i)}" data-sty-bg="${i.owner === "you" ? "#8a8f9c" : AGENTS[i.agent].col}">${ownerName(i).charAt(0)}</span>${i.cost ? `<span class="tk-c" title="${nfmt(i.cost.tok)} tokens">${nfmt(i.cost.tok)}</span>` : `<span class="tk-c">${i.pts}p</span>`}</div>`).join("") || '<div class="sec-empty">Nothing waiting for you.</div>' : ""); }).join("")}</div>`}`;
+  el.innerHTML = hd(tv("pane"), `<button title="${tv("newIssue")}" data-action="tasks:newIssue">${svg("plus")}</button><button title="${txt("openTheBoard")}" data-action="tasks:openBoard">${svg("split")}</button>`) + `<div class="sections">${pj ? projectTasks(pj) + "</div>" : `
+   ${BL.issues.length ? `<div class="tk-f">${sprints.length > 1 ? `<div class="seg tk-seg">${([[-1, tv("all")]] as Array<[number, string]>).concat(sprints.map((n): [number, string] => [n, "Sprint " + (n + 1)])).map(([s, l]) => `<button class="${TK.sprint === s ? "on" : ""}" data-action="tasks:sprint" data-on="${s}">${l}</button>`).join("")}</div>` : ""}
+   <select class="inp" data-action="tasks:who"><option value="all">${tv("everyone")}</option><option value="you"${TK.who === "you" ? " selected" : ""}>${tv("mine")}</option>${Object.entries(AGENTS).filter(([k]) => k !== "lead" && k !== "tutor").map(([k, a]) => `<option value="${k}"${TK.who === k ? " selected" : ""}>${a.n}</option>`).join("")}</select></div>` : ""}
+   ${BL.issues.length ? `<div class="tk-sum"><div>${tv("points", { done: `<b>${dn}</b>`, total: pts })}<span class="lp-bar"><i data-sty-w="${pts ? dn / pts * 100 : 0}%"></i></span></div><div class="tk-k"><span>${tv("tokens", { n: nfmt(tok) })}</span><span>${tv("corrected", { n: xs.filter((i: Issue) => i.attempts).length })}</span></div></div>` : ""}
+   ${wait.length ? `<div class="tk-wait" data-action="tasks:openIssue" data-on="${esc(wait[0].id)}">${svg("bulb")}<span>${tv("waiting", { n: wait.length })}</span></div>` : ""}
+   ${!BL.issues.length ? `<div class="sec-empty">${tv("empty")}</div><button class="btn" data-action="tasks:openStudio">${txt("openTheStudio")}</button><button class="btn ghost" data-action="tasks:newIssue">${tv("newIssueDots")}</button>` :
+      STAGES.map(([k, l]: [string, string]) => { const ys = xs.filter((i: Issue) => i.stage === k); if (!ys.length && k !== "func") return ""; const open = TK.open[k] !== false; return `<div class="scm-grp tk-h" data-action="tasks:group" data-on="${esc(JSON.stringify([k, !open]))}"><span class="pdot" data-sty-bg="${STC[k]}"></span>${l}<span class="cnt">${ys.length}</span></div>` + (open ? ys.map((i: Issue) => `<div class="tk-row" data-action="tasks:openIssue" data-on="${esc(i.id)}"><span class="kc-id">${i.id}</span><span class="nm notr">${esc(i.title)}</span><span class="av" title="${ownerName(i)}" data-sty-bg="${i.owner === "you" ? "#8a8f9c" : AGENTS[i.agent].col}">${ownerName(i).charAt(0)}</span>${i.cost ? `<span class="tk-c" title="${nfmt(i.cost.tok)} tokens">${nfmt(i.cost.tok)}</span>` : `<span class="tk-c">${i.pts}p</span>`}</div>`).join("") || `<div class="sec-empty">${tv("nothingWaiting")}</div>` : ""); }).join("")}</div>`}`;
   applyDrawnStyles(el);
 }
 
@@ -124,18 +126,18 @@ function renderTasksPane(): void {
 function renderIssueView(t: Tab, host: HTMLElement): void {
   const BL = services.board!.BL, STAGES = services.board!.STAGES, AGENTS = services.team!.AGENTS;
   const i = BL.issues.find((x: Issue) => x.id === t.issue);
-  if (!i) { host.innerHTML = '<div class="empty">Issue not found.</div>'; return; }
+  if (!i) { host.innerHTML = `<div class="empty">${tv("notFound")}</div>`; return; }
   const si = STAGES.findIndex((s: [string, string]) => s[0] === i.stage), ad = advice(i), c = i.cost;
   const PROV = prov();
   host.innerHTML = `<div class="page iss-page"><div class="iss-top"><span class="kc-id">${i.id}</span><span class="tag ${i.type === "fix" ? "bad" : ""}">${i.type}</span><span class="tag">Sprint ${i.sprint + 1}</span><span class="tag">${i.pts} pts</span></div><h1 class="notr">${esc(i.title)}</h1>
    <div class="iss-flow">${STAGES.map(([, l]: [string, string], n: number) => `<span class="${n < si ? "ok" : n === si ? "cur" : ""}">${l}</span>`).join("<i>›</i>")}</div>
-   <h2>Ownership</h2><div class="tbl-wrap"><div class="rowline"><span class="av" data-sty-bg="${i.owner === "you" ? "#8a8f9c" : AGENTS[i.agent].col}">${ownerName(i).charAt(0)}</span><b>${ownerName(i)}</b><span class="u-muted">${i.owner === "you" ? "you write it, the assistants review" : AGENTS[i.agent].d}</span><span class="sp"></span>${i.owner === "you" ? `<button class="mini" data-action="tasks:giveBack" data-on="${esc(i.id)}">Give back to ${AGENTS[i.agent].n}</button>` : ["backlog", "todo", "dev"].includes(i.stage) ? `<button class="mini" data-action="tasks:takeIt" data-on="${esc(i.id)}">Take it myself</button>` : ""}</div>
-    ${i.branch ? `<div class="rowline"><span>${txt("branch")}</span><code class="notr">${esc(i.branch)}</code><span class="sp"></span>${i.merged ? `<span class="tag live">merged ${i.merged}</span>` : ""}</div>` : ""}</div>
-   <h2>Delegate or do it yourself?</h2><div class="adv ${ad[0]}">${svg("bulb")}<div>${ad[1]}<small>Rule of thumb from this project's history; 1 point ≈ ${MIN_PER_PT} min of your time.</small></div></div>
-   <h2>${txt("cost")}</h2><div class="tbl-wrap">${c ? `<div class="rowline"><span>Tokens</span><span class="sp"></span><b>${nfmt(c.tok)}</b></div><div class="rowline"><span>Agent time</span><span class="sp"></span><b>${c.sec.toFixed(1)} s</b><span class="iss-note">accelerated in the prototype</span></div><div class="rowline"><span>Runs · corrections</span><span class="sp"></span><b>${c.runs} · ${i.attempts}</b></div><div class="rowline"><span>By model</span><span class="sp"></span>${Object.entries(c.by).map(([p, v]) => `<span class="tag"><span class="pdot" data-sty-bg="${PROV[p].col}"></span> ${PROV[p].name} ${nfmt(v)}</span>`).join(" ")}</div>` : '<div class="rowline u-muted">Not run by an assistant yet.</div>'}<div class="rowline iss-note">The cost in dollars of the Co-Dev turns, at the model's real price, is in the issue panel of the Project.</div></div>
-   ${i.res ? `<h2>Automatic tests</h2><div class="tbl-wrap">${i.res.map((r: TestResult) => `<div class="rowline"><span class="${r.ok ? "u-green" : "u-red"}">${r.ok ? "✓" : "✖"}</span><code class="notr">${esc(r.n)}</code></div>`).join("")}</div>` : ""}
-   ${i.explain ? `<h2>Your explanation</h2><div class="adv you">${svg("review")}<div class="notr">${esc(i.explain)}</div></div>` : ""}${i.note ? `<div class="sub u-mt10">${esc(i.note)}</div>` : ""}
-   <h2>${txt("actions")}</h2><div class="iss-acts">${["backlog", "todo", "dev"].includes(i.stage) && i.owner !== "you" ? `<button class="mini pri" data-action="tasks:delegate" data-on="${esc(i.id)}">▶ Delegate to ${AGENTS[i.agent].n}</button>` : ""}${i.stage === "dev" && i.owner === "you" ? `<button class="mini pri" data-action="tasks:toTest" data-on="${esc(i.id)}">Send to automatic test</button>` : ""}${i.stage === "func" ? `<button class="mini pri" data-action="tasks:reviewIssue" data-on="${esc(i.id)}">${txt("reviewDiff")}</button><button class="mini" data-action="tasks:rejectIssue" data-on="${esc(i.id)}">${txt("reject")}</button>` : ""}<button class="mini" data-action="tasks:openBoard">${txt("openTheBoard")}</button></div></div>`;
+   <h2>${tv("ownership")}</h2><div class="tbl-wrap"><div class="rowline"><span class="av" data-sty-bg="${i.owner === "you" ? "#8a8f9c" : AGENTS[i.agent].col}">${ownerName(i).charAt(0)}</span><b>${ownerName(i)}</b><span class="u-muted">${i.owner === "you" ? tv("youWrite") : AGENTS[i.agent].d}</span><span class="sp"></span>${i.owner === "you" ? `<button class="mini" data-action="tasks:giveBack" data-on="${esc(i.id)}">${tv("giveBack", { who: AGENTS[i.agent].n })}</button>` : ["backlog", "todo", "dev"].includes(i.stage) ? `<button class="mini" data-action="tasks:takeIt" data-on="${esc(i.id)}">${tv("take")}</button>` : ""}</div>
+    ${i.branch ? `<div class="rowline"><span>${txt("branch")}</span><code class="notr">${esc(i.branch)}</code><span class="sp"></span>${i.merged ? `<span class="tag live">${tv("merged", { what: i.merged })}</span>` : ""}</div>` : ""}</div>
+   <h2>${tv("decide")}</h2><div class="adv ${ad[0]}">${svg("bulb")}<div>${ad[1]}<small>${tv("rule", { n: MIN_PER_PT })}</small></div></div>
+   <h2>${txt("cost")}</h2><div class="tbl-wrap">${c ? `<div class="rowline"><span>Tokens</span><span class="sp"></span><b>${nfmt(c.tok)}</b></div><div class="rowline"><span>${tv("agentTime")}</span><span class="sp"></span><b>${c.sec.toFixed(1)} s</b></div><div class="rowline"><span>${tv("runs")}</span><span class="sp"></span><b>${c.runs} · ${i.attempts}</b></div><div class="rowline"><span>${tv("byModel")}</span><span class="sp"></span>${Object.entries(c.by).map(([p, v]) => `<span class="tag"><span class="pdot" data-sty-bg="${PROV[p].col}"></span> ${PROV[p].name} ${nfmt(v)}</span>`).join(" ")}</div>` : `<div class="rowline u-muted">${tv("notRun")}</div>`}<div class="rowline iss-note">${tv("costNote")}</div></div>
+   ${i.res ? `<h2>${tv("tests")}</h2><div class="tbl-wrap">${i.res.map((r: TestResult) => `<div class="rowline"><span class="${r.ok ? "u-green" : "u-red"}">${r.ok ? "✓" : "✖"}</span><code class="notr">${esc(r.n)}</code></div>`).join("")}</div>` : ""}
+   ${i.explain ? `<h2>${tv("explanation")}</h2><div class="adv you">${svg("review")}<div class="notr">${esc(i.explain)}</div></div>` : ""}${i.note ? `<div class="sub u-mt10">${esc(i.note)}</div>` : ""}
+   <h2>${txt("actions")}</h2><div class="iss-acts">${["backlog", "todo", "dev"].includes(i.stage) && i.owner !== "you" ? `<button class="mini pri" data-action="tasks:delegate" data-on="${esc(i.id)}">${tv("delegate", { who: AGENTS[i.agent].n })}</button>` : ""}${i.stage === "dev" && i.owner === "you" ? `<button class="mini pri" data-action="tasks:toTest" data-on="${esc(i.id)}">${tv("toTest")}</button>` : ""}${i.stage === "func" ? `<button class="mini pri" data-action="tasks:reviewIssue" data-on="${esc(i.id)}">${txt("reviewDiff")}</button><button class="mini" data-action="tasks:rejectIssue" data-on="${esc(i.id)}">${txt("reject")}</button>` : ""}<button class="mini" data-action="tasks:openBoard">${txt("openTheBoard")}</button></div></div>`;
   applyDrawnStyles(host);
 }
 

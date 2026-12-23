@@ -59,7 +59,7 @@ describe("no browser (sem cluster)", () => {
     deployLocal();
     const toast = vi.spyOn(w, "toast");
     INF.promote("staging");
-    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Escolhe o contexto e o namespace de Staging/));
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Choose the context and the namespace of Staging/));
   });
 
   it("promover diz que precisa da app desktop e não regista nada (sem diálogo de segredos)", () => {

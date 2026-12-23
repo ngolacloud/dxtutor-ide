@@ -1,10 +1,12 @@
 /* estilos da feature ext — saíram do styles.css por dono (ADR-0004, U6a); a ordem entre ficheiros está em src/app/styles.ts */
   /* extensions */
-  .ex-row{display:flex;gap:12px;padding:10px var(--gut);cursor:pointer;align-items:flex-start}.ex-row:hover{background:var(--bg-hover)}
-  .ex-ic{width:30px;height:30px;border-radius:var(--r-ctl);display:grid;place-items:center;color:#fff;font-weight:700;flex:none}.ex-ic.big{width:56px;height:56px;font-size:24px;border-radius:var(--r-pop)}
-  .ex-t{flex:1;min-width:0}.ex-t b{display:block;font-size:var(--fs-base)}.ex-t small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:3px 0 4px;font-size:var(--fs-md);line-height:1.45;color:var(--fg-dim)}.ex-t span{font-size:var(--fs-sm);color:var(--fg-muted)}
-  .ex-row .mini{flex:none;padding:2px 8px;font-size:var(--fs-sm)}
+  /* o nome e o botão na mesma linha; o que a extensão faz e o autor por baixo, à largura toda (ao lado do botão ficavam
+     numa coluna de duas palavras) */
+  .ex-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px;padding:10px var(--gut);cursor:pointer;align-items:center}.ex-row:hover{background:var(--bg-hover)}
+  .ex-ic{width:30px;height:30px;border-radius:var(--r-ctl);display:grid;place-items:center;color:#fff;font-weight:700;flex:none;box-shadow:inset 0 0 0 40px rgba(0,0,0,.3)}.ex-ic.big{width:56px;height:56px;font-size:24px;border-radius:var(--r-pop)}
+  .ex-row .ex-ic{grid-row:1/span 3;align-self:start}.ex-t{display:contents}.ex-t b{grid-area:1/2;overflow-wrap:anywhere;line-height:1.3;font-size:var(--fs-base)}.ex-t small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;grid-area:2/2/auto/-1;margin:3px 0 2px;font-size:var(--fs-md);line-height:1.45;color:var(--fg-dim)}.ex-t span{grid-area:3/2/auto/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm);color:var(--fg-muted)}
+  .ex-row .mini{grid-area:1/3;padding:2px 6px;font-size:var(--fs-sm)}
   /* as funcionalidades do próprio dxtutor não abrem uma página: a linha não se realça */
-  .ex-row.own{cursor:default}.ex-row.own:hover{background:none}.ex-row.own .ex-t small{display:block;white-space:normal}.ex-on{flex:none;padding-top:2px;font-size:var(--fs-sm);color:var(--fg-muted)}
+  .ex-row.own{cursor:default;grid-template-columns:minmax(0,1fr) auto}.ex-row.own .ex-t b{grid-area:1/1}.ex-row.own .ex-t small{grid-area:2/1/auto/-1}.ex-row.own>:last-child{grid-area:1/2}.ex-row.own:hover{background:none}.ex-row.own .ex-t small{display:block;white-space:normal}.ex-on{font-size:var(--fs-sm);color:var(--fg-muted)}
   .ex-id{padding:0 var(--gut) 8px}.ex-id .mini{width:100%;justify-content:center;overflow:hidden;text-overflow:ellipsis}
   .ex-bad{color:var(--red)}.ex-about{padding-top:16px}

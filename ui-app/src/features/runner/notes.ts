@@ -12,7 +12,7 @@ export const RUNNER_NOTES: FeatureNotes = {
   actions: [
     {
       title: "Correr o projecto",
-      where: ["Ctrl+R ou Ctrl+F5", "F5, quando não há nada para depurar", "barra do editor › RUN", "menu Run › ▶ RUN the whole stack", "paleta › Run: Run Project"],
+      where: ["Ctrl+R ou Ctrl+F5", "F5, quando não há nada para depurar", "barra do editor «Executar»", "menu Run › ▶ RUN the whole stack", "paleta › Run: Run Project"],
       what: "Corre o projecto pela configuração escolhida para esta pasta. Da primeira vez mostra as maneiras que encontrou (a recomendada primeiro) e lembra a que escolheres. Cada comando pede aprovação da primeira vez, e outra vez só se o comando ou o texto que o define mudar.",
       howTo: [
         "Abre a pasta do projecto e carrega em Ctrl+R.",

@@ -121,3 +121,7 @@ do browser.
   (`projectInbox`) e nada fica no `BL`; se não chegaram todas, di-lo e os componentes continuam planeados. O `mkIssue` continua a criar no `BL`: é a fábrica do auto-teste e do browser.
 - **O «Quadro»** abre o Project na app desktop com pasta; no browser abre o quadro em memória.
 - Testes: `tests/tasks.project.test.ts`, passo `tasksProject` do auto-teste, `e2e/project.e2e.ts`.
+
+**O painel Tarefas (2026-12-23):** os textos do painel e da página de uma issue vêm de `features/tasks-view.messages.ts`
+(en e pt-AO). O `rerender("board")` do motor redesenha também o painel quando está à vista: uma issue criada ali não
+aparecia sem sair e voltar. Prova-o `tests/tasks.locale.test.ts`.

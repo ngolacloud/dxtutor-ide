@@ -39,7 +39,7 @@ export const BOARD_NOTES: FeatureNotes = {
     },
     {
       title: "Nova issue",
-      where: ["botão «+ Issue» do quadro", "«+» e «New issue…» do painel Tasks", "paleta: «Projecto: Nova issue…»"],
+      where: ["botão «+ Issue» do quadro", "«+» e «Nova issue…» do painel Tarefas", "paleta: «Projecto: Nova issue…»"],
       what: "Cria uma issue no backlog do projecto aberto a partir de um título (o prefixo «fix:» faz dela uma correcção).",
       howTo: [
         "Abre a pasta do projecto (File → Open Folder…, na app desktop).",
