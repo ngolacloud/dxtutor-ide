@@ -168,7 +168,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   /* U5e do ADR-0004: o script-src já não tem 'unsafe-inline' — regista qualquer violação do CSP durante o
      auto-teste (um handler inline que tenha escapado à migração seria bloqueado aqui). */
   const cspViolations: string[] = [];
-  document.addEventListener("securitypolicyviolation", (e) => cspViolations.push(`${e.violatedDirective} ${e.blockedURI || ""} ${(e.sample || "").slice(0, 80)}`.trim()));
+  document.addEventListener("securitypolicyviolation", (e) => cspViolations.push(`${e.violatedDirective} ${e.blockedURI || ""} ${(e.sourceFile || "").split("/").pop()}:${e.lineNumber}:${e.columnNumber} ${(e.sample || "").slice(0, 80)}`.trim()));
   /* DXTUTOR_SELFTEST_ONLY=lsp-java,lspOverrides corre só esses passos (os outros ficam `skipped`) */
   const only = (R.info.selftestOnly ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   let editorLost = false;
@@ -540,6 +540,22 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     I().kill(id);
     const scanned = R.root ? await wait(() => I().scanned && !I().scanning, 240000) : false;
     return { taskExit, taskUtf8: taskText.includes("pty-ok çé"), taskText: taskText.split("\n").slice(0, 4), prompt, ttyIsPts: pts, failureRecorded: failure, cwdTracked: cwd, shell: meta?.shell, scanned, problems: I().problems, diagnostics: diagnostics().map(d => `${d.sev} ${d.p}:${d.line} ${d.msg}`).slice(0, 6) };
+  });
+  /* ADR-0012 B7: the terminal keeps its colours with `style-src 'self'` — a cell's own RGB (xterm writes it as a style
+     attribute), a colour of the theme and the scroll bar's (xterm makes `<style>` elements for them) */
+  if (R.term) await step("terminalStyles", async () => {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    await R.term!.runTask("printf '\\033[38;2;10;200;30mRGBCELL\\033[0m \\033[31mREDCELL\\033[0m\\n'", { label: "selftest-colours" });
+    const id = R.term!.inspect().terminals.find((t) => t.label === "selftest-colours")?.id;
+    const pane = () => document.querySelector<HTMLElement>(`.xt-pane[data-id="${id}"]`);
+    const cell = (text: string) => [...(pane()?.querySelectorAll<HTMLElement>(".xterm-rows span") ?? [])].find((e) => e.textContent?.includes(text) && !e.textContent.includes("printf"));
+    await wait(() => !!cell("RGBCELL") && !!cell("REDCELL"), 8000);
+    const css = (e: Element | null | undefined, k: string) => (e ? getComputedStyle(e).getPropertyValue(k) : "missing");
+    const out = { rgb: css(cell("RGBCELL"), "color"), red: css(cell("REDCELL"), "color"), rows: css(pane()?.querySelector(".xterm-rows"), "color"), cell: css(cell("RGBCELL"), "display"),
+      slider: css(pane()?.querySelector(".xterm-scrollable-element > .scrollbar > .slider"), "background-color"), blocks: pane()?.querySelectorAll("style").length };
+    const none = ["missing", "rgba(0, 0, 0, 0)"];
+    if (out.rgb !== "rgb(10, 200, 30)" || none.includes(out.red) || out.red === out.rows || out.cell !== "inline-block" || none.includes(out.slider) || out.blocks) throw new Error("terminalStyles: " + JSON.stringify(out));
+    return out;
   });
   // Caminho de streaming real (sem ferramentas): confirma entrega incremental de tokens via
   // assistant_chat_stream. Sem pasta aberta corre em mode="study" (exercita a política de tutor).
@@ -3824,8 +3840,19 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await new Promise((r) => setTimeout(r, 300));
     const ranScripts = { eval: evalRan, function: fnRan, inline: W.__cspInline === 1, blob: W.__cspBlob === 1, data: W.__cspData === 1, javascriptUrl: W.__cspJs === 1 };
     [inl, bl, dt, a].forEach((el) => el.remove()); URL.revokeObjectURL(blobUrl);
-    const out = { inlineHandlers, violations, inlineBlocked: !ran, ranScripts };
-    if (ran || inlineHandlers.length || Object.values(ranScripts).some(Boolean)) throw new Error("csp: " + JSON.stringify(out));
+    /* ADR-0012 B7: no style that arrives in markup applies, nor a `<style>` made at run time; the app needs neither */
+    const sty = document.createElement("div"); document.body.appendChild(sty);
+    sty.innerHTML = "<style>.zz-csp{border-left:5px solid}</style><i class='zz-csp' style='padding-left:9px'></i>";
+    const made = document.createElement("style"); made.textContent = ".zz-csp{border-top:5px solid}"; document.head.appendChild(made);
+    const probe = sty.querySelector<HTMLElement>("i")!, now = getComputedStyle(probe);
+    const styled = { block: now.borderLeftWidth !== "0px", created: now.borderTopWidth !== "0px", attribute: now.paddingLeft !== "0px" };
+    probe.style.paddingLeft = "3px";
+    const cssom = getComputedStyle(probe).paddingLeft === "3px";
+    sty.remove(); made.remove();
+    /* …and what the app makes at run time does: PairCode's sheet (without it its window shows at the end of the page) */
+    const pm = getComputedStyle(document.getElementById("pair-modal")!), adopted = pm.position === "fixed" && pm.display === "none";
+    const out = { inlineHandlers, violations, inlineBlocked: !ran, ranScripts, styled, cssom, adopted };
+    if (ran || inlineHandlers.length || Object.values(ranScripts).some(Boolean) || Object.values(styled).some(Boolean) || !cssom || !adopted || violations.some((v) => v.startsWith("style-src"))) throw new Error("csp: " + JSON.stringify(out));
     return out;
   });
   /* ADR-0017 D1: the folder of a project the Co-Dev starts with no folder open — made in a projects folder that does

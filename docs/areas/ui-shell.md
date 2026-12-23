@@ -71,6 +71,13 @@ publicada. Handlers inline novos não: a métrica U5 do `ui-metrics.sh` está em
 CSP da app (`script-src 'self'`, sem `'unsafe-inline'`) bloqueava-os de qualquer forma. O passo `csp`
 do auto-teste desktop prova-o na app real.
 
+**Estilos (ADR-0012 B6 e B7).** O `style-src` do CSP é só `'self'`: um `style="…"` no markup, um `setAttribute("style", …)`
+e um `<style>` criado em execução não têm efeito. Um valor fixo é uma classe; um calculado viaja em `data-sty-*`
+(`app/drawn-styles.ts`) ou põe-se por `el.style.x`; uma folha que só se sabe em execução cria-se com o `adoptStyle`
+(`app/adopted-styles.ts`). **GOTCHA:** o xterm cria `<style>` e escreve atributos de estilo; abre-se sempre com o
+`openTerminal`, senão perde as cores e as medidas (os testes no jsdom não o vêem; vê-o o passo `terminalStyles`).
+O `vite preview` dos e2e serve a página com o CSP do `tauri.conf.json`.
+
 ## O Studio do catálogo (`features/studio.ts`, 2026-12-23)
 
 O catálogo é um selector com o nome inteiro de cada fornecedor e uma lista de uma linha por tecnologia (a variante, «PostgreSQL»

@@ -112,6 +112,9 @@ metric "atributos style=\"…\" no markup (B6)" 1 0 \
 # o CSP da app desktop sem 'unsafe-inline' no script-src (U5e): os handlers inline voltariam a ser precisos
 metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
   "$(grep -oE "script-src[^;]*'unsafe-inline'" src-tauri/tauri.conf.json | count)"
+# …nem no style-src (ADR-0012 B7): um estilo do markup ou um `<style>` criado em execução voltariam a ser precisos
+metric "style-src com 'unsafe-inline' no CSP (B7)" 0 0 \
+  "$(grep -oE "style-src[^;]*'unsafe-inline'" src-tauri/tauri.conf.json | count)"
 # pares de texto do motor de tradução (features/i18n.ts, PAIRS): os textos novos nascem com chave (U6b) — o motor
 # só encolhe, à medida que os textos passam a catálogos e os pares deixam de ter quem os use
 # ADR-0011 C2a (2026-12-16): os 258 pares cujos dois textos já não estão em nenhum código, index.html, Rust,

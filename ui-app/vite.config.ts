@@ -15,6 +15,8 @@ const BUILD = {
   date: new Date().toISOString(),
 };
 
+const CSP = (JSON.parse(readFileSync(resolve(__dirname, "../src-tauri/tauri.conf.json"), "utf8")) as { app: { security: { csp: string } } }).app.security.csp;
+
 // Componentização do monólito ui/ por fases. Fase 1: index.html tal-e-qual,
 // <style> extraído para public/styles.css e os <script> inline movidos para
 // public/boot.js + public/app.js — scripts clássicos que o vite não toca
@@ -28,6 +30,8 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 5191, strictPort: true },
   define: { __DXT_BUILD__: JSON.stringify(BUILD) },
+  /* ADR-0012 B7: o `vite preview` (os e2e) serve a página com o CSP da app desktop: o que ele bloquear falha aqui também */
+  preview: { headers: { "Content-Security-Policy": CSP } },
   build: {
     outDir: "dist",
     emptyOutDir: true,

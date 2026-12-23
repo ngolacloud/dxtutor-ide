@@ -18,7 +18,7 @@ Co-Dev trabalha.
 
 - Os renderizadores de markdown (`mdFull`, o `md` do chat, as lições) escapam primeiro e não emitem `href`; as
   ligações da revisão são `<span>`; o `core.esc` escapa os 5 caracteres. As vistas amostradas escapam.
-- O CSP da app: `script-src 'self'`, sem `unsafe-inline`; `connect-src`/`img-src` sem anfitriões de fora.
+- O CSP da app: `script-src 'self'` e, desde a B7 do ADR-0012, `style-src 'self'`, sem `unsafe-inline`; `connect-src`/`img-src` sem anfitriões de fora.
 - Portas de confiança: hooks, `mcp.json`, afrouxar a sandbox, o URL do gateway no `llm.json`, servidores LSP (SHA-256
   e auditoria), o RUN (SHA-256 e auditoria).
 - As ferramentas de ficheiros do agente ficam na pasta (com verificação de ligações simbólicas); `is_protected` cobre

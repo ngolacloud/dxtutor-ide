@@ -496,3 +496,14 @@ o próprio motor, posto só a observar na app real, sem mudar nada. O passo `usa
 auto-testes completos correm um a seguir ao outro: ao mesmo tempo, os dois saíram sem escrever o relatório.
 
 **Verifica-se:** o passo `noEngine` e a corrida inteira do auto-teste em `en` e em `ptAO`.
+
+## L38 — Uma biblioteca também escreve estilos, e só a app real o mostra
+
+**Aconteceu:** em 2026-12-24, com o `style-src 'self'`, os testes e os e2e no Chromium passavam, mas no terminal da app real as
+cores RGB desapareciam: o xterm cria `<style>` e escreve atributos de estilo, e a opção dele que devia desviar isso
+(`documentOverride`) não chega à fábrica das linhas. O terminal só existe no desktop, por isso mais nada o via.
+
+**Regra:** ao apertar o CSP, procura-se no código das dependências o que elas escrevem, e o passo do auto-teste mede o
+resultado (a cor calculada), não só a ausência de violações.
+
+**Verifica-se:** os passos `terminalStyles` e `csp`.

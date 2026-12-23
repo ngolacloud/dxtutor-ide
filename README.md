@@ -152,7 +152,7 @@ passa ao Tauri só os segredos com valor):
 
 ## Segurança
 
-A CSP só permite scripts da própria aplicação; o protótipo usa scripts e handlers inline, por isso `script-src` inclui `'unsafe-inline'` e a modificação automática da CSP pelo Tauri está desligada. A interface não faz pedidos de rede: as chamadas aos modelos saem do backend Rust.
+A CSP só permite scripts e estilos da própria aplicação (`script-src 'self'`, `style-src 'self'`): nenhum script, handler ou estilo inline tem efeito. A interface não faz pedidos de rede: as chamadas aos modelos saem do backend Rust.
 
 ## Resolução de problemas
 
