@@ -84,6 +84,39 @@ describe("na cadeia real (desktop com um backend falso)", () => {
     expect(document.querySelector('[data-action="hunk-accept"]')).toBeNull();
   }, 60000);
 
+  it("a pergunta seguinte ao agente leva o que o Tutor respondeu, uma vez; uma resposta depois de «nova conversa» não fica", async () => {
+    const { codevEngine, codevSessions } = await import("../src/features/codev/index");
+    const agent = codevSessions.current();
+    const sent: (string | undefined)[] = [];
+    const spies = [
+      vi.spyOn(agent, "available").mockReturnValue(true),
+      vi.spyOn(agent, "send").mockImplementation(async (_q, _i, o) => { sent.push(o?.text); return true; }),
+    ];
+    w.SAMPLE = vi.fn(async () => ({ text: "What does the caller expect back?" }));
+    click('#lt-res [data-action="learn:ask"]');
+    await vi.waitFor(() => expect(chat()).toContain("What does the caller expect back?"));
+    await codevEngine.chat("/explain x");
+    await codevEngine.chat("and then?");
+    await codevEngine.chat("and now?");
+    expect(sent[0]).toBeUndefined();
+    expect(sent[1]!.startsWith("and then?")).toBe(true);
+    expect(sent[1]).toContain("without giving me the solution");
+    expect(sent[1]).toContain("What does the caller expect back?");
+    expect(sent[2]).toBeUndefined();
+
+    let answer = (_: { text: string }): void => undefined;
+    w.SAMPLE = vi.fn(() => new Promise((r) => { answer = r as typeof answer; }));
+    click('#lt-res [data-action="learn:ask"]');
+    await vi.waitFor(() => expect(w.SAMPLE).toHaveBeenCalled());
+    (await import("../src/features/codev")).newChat();
+    answer({ text: "late" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(store.chat).toHaveLength(0);
+    await codevEngine.chat("hello");
+    expect(sent[3]).toBeUndefined();
+    spies.forEach((s) => s.mockRestore());
+  }, 60000);
+
   it("depois de uma avaliação falhada leva o que ela disse; um erro do modelo mostra-se e não fica na conversa", async () => {
     b.answer = (cmd) => (cmd === "submit_step" ? { correctness: { passed: false, summary: "x", raw: "FAILED greets_by_name" }, gabarito: null } : undefined);
     click("#lt-go");
