@@ -29,9 +29,9 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   // ADR-0011 C2c: o que o `boot()` desenha (a entrada do Co-Dev e o modo) já nasce em português, sem par no motor
   await expect(page.locator("#ag-intro .i-s")).toContainText("Pergunta sobre o código");
   await expect(page.locator("#ag-intro .chip b").first()).toHaveText("Explica o ficheiro activo");
-  // ADR-0011 C2d: os rótulos da barra de menus vêm do catálogo — em pt-AO o menu Help abre em português
-  await page.locator("#menubar .menu-top", { hasText: "Help" }).click();
-  await expect(page.locator(".menu-pop"), "o menu Help em pt-AO").toContainText("Atalhos de teclado");
+  // ADR-0011 C2d: os rótulos da barra de menus vêm do catálogo — em pt-AO o menu Ajuda abre em português
+  await page.locator("#menubar .menu-top", { hasText: "Ajuda" }).click();
+  await expect(page.locator(".menu-pop"), "o menu Ajuda em pt-AO").toContainText("Atalhos de teclado");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+,");
   // as Definições abrem numa categoria de cada vez; a tabela da autonomia está recolhida no Co-Dev

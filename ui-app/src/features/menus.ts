@@ -13,6 +13,10 @@ import { $, $$, toast } from "../core";
 import { services } from "../app/services";
 import { trText } from "./i18n";
 import { scheduleNativeMenus } from "./native-menus";
+import { translator } from "../app/i18n";
+import { SHELL_MESSAGES, type ShellKey } from "./shell.messages";
+
+const menuText = translator(SHELL_MESSAGES);
 
 export interface MenuItem {
   l?: string;
@@ -32,6 +36,12 @@ const G = window as unknown as { MENUS: Menu[] } & Record<string, unknown>;
 /** O menu de topo aberto (índice em `MENUS`), ou `null`. */
 let openMenu: number | null = null;
 
+/** O nome de um menu de topo na língua da interface (o código continua a procurá-lo pelo nome em inglês). */
+function menuTitle(t: string): string {
+  const k = `menu_${t}` as ShellKey;
+  return k in SHELL_MESSAGES.en ? menuText(k) : t;
+}
+
 function buildMenubar(): void {
   const mb = $("#menubar") as HTMLElement;
   /* idempotente: quem redesenha nem sempre limpa antes (o arranque desenhava a barra por cima da que o zoom do
@@ -40,7 +50,7 @@ function buildMenubar(): void {
   G.MENUS.forEach((m, i) => {
     const b = document.createElement("button");
     b.className = "menu-top";
-    b.textContent = m.t;
+    b.textContent = menuTitle(m.t);
     b.onclick = (e) => {
       e.stopPropagation();
       if (openMenu === i) closeMenus();
@@ -52,7 +62,7 @@ function buildMenubar(): void {
     mb.appendChild(b);
   });
   /* macOS: o mesmo conteúdo vai para a barra de menus do sistema (noutros sistemas não faz nada) */
-  scheduleNativeMenus(() => G.MENUS, runItem, (s) => trText(s, (window as unknown as { LOCALE?: string }).LOCALE === "en") || s);
+  scheduleNativeMenus(() => G.MENUS, runItem, (s) => { const top = menuTitle(s); return top !== s ? top : trText(s, (window as unknown as { LOCALE?: string }).LOCALE === "en") || s; });
 }
 
 /** Corre um item de menu (da barra da janela ou da barra do macOS). */

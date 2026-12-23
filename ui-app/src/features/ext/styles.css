@@ -1,7 +1,10 @@
 /* estilos da feature ext — saíram do styles.css por dono (ADR-0004, U6a); a ordem entre ficheiros está em src/app/styles.ts */
-  .ovsx-row{display:flex;gap:8px;margin:8px var(--gut)}.ovsx-row .inp{flex:1;min-width:0;margin:0}.ovsx-row .mini{flex:none}
   /* extensions */
   .ex-row{display:flex;gap:12px;padding:8px var(--gut);cursor:pointer;align-items:flex-start}.ex-row:hover{background:var(--bg-hover)}
   .ex-ic{width:30px;height:30px;border-radius:var(--r-ctl);display:grid;place-items:center;color:#fff;font-weight:700;flex:none}.ex-ic.big{width:56px;height:56px;font-size:24px;border-radius:var(--r-pop)}
   .ex-t{flex:1;min-width:0}.ex-t b{display:block;font-size:var(--fs-base)}.ex-t small{display:block;font-size:var(--fs-md);color:var(--fg-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ex-t span{font-size:var(--fs-sm);color:var(--fg-muted)}
   .ex-row .mini{flex:none;padding:2px 8px;font-size:var(--fs-sm)}
+  /* as funcionalidades do próprio dxtutor não abrem uma página: a linha não se realça */
+  .ex-row.own{cursor:default}.ex-row.own:hover{background:none}.ex-row.own .ex-t small{display:block;white-space:normal}.ex-on{flex:none;padding-top:2px;font-size:var(--fs-sm);color:var(--fg-muted)}
+  .ex-id{padding:0 var(--gut) 8px}.ex-id .mini{width:100%;justify-content:center;overflow:hidden;text-overflow:ellipsis}
+  .ex-bad{color:var(--red)}.ex-about{padding-top:16px}
