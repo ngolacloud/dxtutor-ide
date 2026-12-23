@@ -494,3 +494,5 @@ porque um `display:none` punha o conteúdo na faixa dela.
 dos ficheiros; `tests/tabs.test.ts` reprova uma vista nova sem ícone). O `drawTabs` põe o separador activo à vista duas
 vezes: logo e no frame seguinte, porque o motor de tradução alonga os títulos depois de desenhados e o × ficava fora da
 barra. Vault, Deploy, Dependências e Onboarding usam a página do Ops: a mesma margem, o título e a frase por baixo.
+
+O cabeçalho de um painel lateral (`.side-hd`) tem sempre 42 px, com ou sem botões: o título não salta ao trocar de painel.

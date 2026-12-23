@@ -34,3 +34,14 @@ it("num commit, a mensagem fica com a linha toda e as refs passam para baixo", (
   expect(narrow).toContain(".sc-cm{flex-wrap:wrap");
   expect(css("scm")).not.toMatch(/\.sc-(msg|ref)\{[^}]*display:none/);
 });
+
+it("o nome comprido de um ramo, na etiqueta de um commit, acaba em reticências (um texto solto num flex não as tem)", () => {
+  const ref = css("scm").match(/#pane-scm \.sc-ref\{([^}]*)\}/)![1];
+  expect(ref).toContain("text-overflow:ellipsis");
+  expect(ref).not.toContain("flex;");
+});
+
+it("o cabeçalho de um painel tem a mesma altura com e sem botões", () => {
+  const shell = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/features/shell.css"), "utf8");
+  expect(shell.match(/\.side-hd\{([^}]*)\}/)![1]).toContain("min-height:42px");
+});
