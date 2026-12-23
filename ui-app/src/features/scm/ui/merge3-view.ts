@@ -28,7 +28,7 @@ export function renderMerge3(t: T, s: Merge3State, canAsk: boolean, blocks: (pat
     + `${btn("gx-merge-complete", isMerge ? t("mergeComplete") : t("mergeContinue", { kind }), "", "btn", busy || m.conflicts.length > 0)}${btn("gx-merge-abort", isMerge ? t("mergeAbort") : t("mergeAbortKind", { kind }), "", "btn ghost", busy)}</div>`
     + (s.check ? `<div class="gm-check ${s.check.ok ? "ok" : "bad"}">${esc(s.check.cmd ? `${s.check.cmd} · ${s.check.summary}` : t("mergeNoCheck"))}</div>` : "")
     + (s.busy ? `<div class="sec-empty">${esc(t("running", { op: s.busy }))}</div>` : "")
-    + (s.error ? `<div class="sec-empty notr" style="color:var(--red)">${esc(s.error)}</div>` : "");
+    + (s.error ? `<div class="sec-empty notr u-red">${esc(s.error)}</div>` : "");
   const sel = s.selected, st = sel ? s.stages[sel] : undefined;
   const col = (title: string, text: string | null | undefined) => `<div class="gm-col"><div class="gx-ct">${esc(title)}</div><pre class="gm-pre notr">${text == null ? `<i>${esc(t("mergeAbsent"))}</i>` : esc(text)}</pre></div>`;
   const body = !sel ? "" : !st ? `<div class="sec-empty">${esc(t("loading"))}</div>`

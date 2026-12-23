@@ -16,6 +16,7 @@ import { makeGitExtras } from "./application/git-extras";
 import { tauriGitExtras } from "./infrastructure/tauri";
 import * as B from "./infrastructure/legacy-bridge";
 import { GIT_MESSAGES, type GitKey } from "./ui/git-messages";
+import { applyDrawnStyles } from "../../app/drawn-styles";
 import { blameText, renderCompare, renderHistory, renderRebase, renderReview, renderSide, renderText, renderUndo } from "./ui/git-views";
 import type { ActionTable } from "./ui/actions";
 import type { RebaseAction } from "./domain/git-extras";
@@ -257,8 +258,9 @@ function paint(kind: string): void {
   // never under the typing (a checkbox or a select is not typing)
   if (a && h.contains(a) && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !["checkbox", "radio", "range"].includes((a as HTMLInputElement).type)))) return;
   h.innerHTML = RENDER[kind]();
+  applyDrawnStyles(h);
 }
-for (const kind of Object.keys(RENDER)) VIEW[kind] = (_t, host) => { hosts[kind] = host; host.innerHTML = RENDER[kind](); };
+for (const kind of Object.keys(RENDER)) VIEW[kind] = (_t, host) => { hosts[kind] = host; host.innerHTML = RENDER[kind](); applyDrawnStyles(host); };
 gitExtras.subscribe(() => {
   Object.keys(RENDER).forEach(paint);
   /* the pane too, unless the human is typing the commit message there */

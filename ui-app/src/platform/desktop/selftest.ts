@@ -943,7 +943,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       renderGraphView(null, host);
       await graphScreen.load();
       const rows = host.querySelectorAll(".gl-row:not(.gl-wip)").length, refs = graphScreen.state().refs;
-      const out = { rows, matchesCommits: rows === GIT.order.length, dots: host.querySelectorAll(".gl-svg circle").length, hasBranchBar: /gl-bar/.test(host.innerHTML),
+      /* ADR-0012 B6j: the values that used to be style attributes — the width of the drawing's column and the bars' height */
+      const scroll = host.querySelector(".gl-scroll"), bars = [...host.querySelectorAll<HTMLElement>(".gl-mbar>span")].map((e) => parseInt(e.style.height, 10));
+      const drawn = { gw: scroll ? getComputedStyle(scroll).getPropertyValue("--gw").trim() : "", tallest: Math.max(0, ...bars) };
+      if (!/^[1-9]\d*px$/.test(drawn.gw) || drawn.tallest !== 100) throw new Error("graph styles: " + JSON.stringify({ ...drawn, bars: bars.length }));
+      const out = { rows, drawn, matchesCommits: rows === GIT.order.length, dots: host.querySelectorAll(".gl-svg circle").length, hasBranchBar: /gl-bar/.test(host.innerHTML),
         sidebar: host.querySelectorAll(".gl-side .gl-sec").length, head: refs?.head ?? null, headMatches: refs?.head === gitStore.branch, branches: refs?.branches.length ?? 0,
         contributors: refs?.contributors.length ?? 0, refsError: graphScreen.state().error,
         predicted: Object.keys(graphScreen.state().predictions).length, predictErrors: Object.values(graphScreen.state().predictions).filter((p) => p.error).map((p) => p.error) };
@@ -1086,6 +1090,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const b = gitExtras.lineBlame(file, 1);
       await gitExtras.openHistory(file, null);
       const histOk = await wait(() => /^\+x$/m.test(gitExtras.state().history?.diff || ""), 10000);
+      /* ADR-0012 B6j: each author's bar has its share, and each block of the blame its age */
+      await wait(() => !!document.querySelector(".gx-blk"), 10000);
+      const share = gitExtras.state().history?.blame?.authors[0]?.share, meter = document.querySelector<HTMLElement>(".gx-meter>div"), blk = document.querySelector(".gx-blk");
+      const styles = { share, bar: meter?.style.width, fills: meter ? Math.round((100 * meter.getBoundingClientRect().width) / (meter.parentElement!.getBoundingClientRect().width || 1)) : null, heat: blk ? getComputedStyle(blk).getPropertyValue("--gx-heat").trim() : "" };
+      if (share === undefined || styles.bar !== `${share}%` || Math.abs((styles.fills ?? -99) - share) > 2 || !/^[01]\.\d\d$/.test(styles.heat)) throw new Error("history styles: " + JSON.stringify(styles));
       writeFile(workspaceStore.root + file, "x\nstash me\n"); flushSave(); await idle();
       const pushed = await gx.stash(root, { op: "push", message: "selftest stash", untracked: false });
       const cleanAfterPush = (await git("status", "--porcelain", "--", file)).stdout.trim() === "";
@@ -1096,7 +1105,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const plan = await gx.rebase(root, { op: "plan", onto: "HEAD~1" });
       RP.scm();
       const paneOk = await wait(() => /Stashes/.test(document.getElementById("pane-scm")?.textContent || ""), 5000);
-      return { blamed, author: b?.author, summary: b?.summary, histOk, pushed: pushed.stashes.length === 1, cleanAfterPush, popped: popped.stashes.length === 0, back, worktrees: wts.length, current: wts.some(w => w.current), planCommits: plan.commits.length, dirty: plan.dirty, paneOk };
+      return { blamed, styles, author: b?.author, summary: b?.summary, histOk, pushed: pushed.stashes.length === 1, cleanAfterPush, popped: popped.stashes.length === 0, back, worktrees: wts.length, current: wts.some(w => w.current), planCommits: plan.commits.length, dirty: plan.dirty, paneOk };
     });
     // A0.5: the Testing pane lists the project's REAL tests (list_tests) on the desktop — a Rust
     // probe (descoberta pelo syn), redescoberta pelo «Refresh» do pane (features/testing, ADR-0006 R2a).
