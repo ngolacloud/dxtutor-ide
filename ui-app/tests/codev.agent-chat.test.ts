@@ -2,7 +2,7 @@
 // regista chamadas e gate que escolhe um botão. Sem DOM, sem Tauri.
 import { test, expect, vi } from "vitest";
 import { translator } from "../src/app/i18n";
-import { CODEV_ENGINE_MESSAGES } from "../src/features/codev/application/messages";
+import { CODEV_ENGINE_MESSAGES, ptCopy } from "../src/features/codev/application/messages";
 import { makeAgentChat } from "../src/features/codev/application/agent-chat";
 import type { AgentChatDeps, AgentGateway } from "../src/features/codev/application/ports";
 import type { AgentEvent, ApprovalRequest, HistoryItem, SessionSummary } from "../src/features/codev/domain/agent-events";
@@ -344,7 +344,7 @@ test("/retomar: lista as conversas, abre a escolhida com resume (sem criar outra
   await t.chat.resumeMenu();
   expect(t.gateway.sessions).toHaveBeenCalledWith("/proj");
   // rótulos em texto simples (o gate insere-os como texto, não HTML)
-  expect(t.gateButtons[0]).toEqual(["corrige o <b>lexer</b> · há 2 h · 6 mensagens", "primeira · há 0 dias · 2 mensagens".replace("há 0 dias", ago(1, 10_000)), "Cancelar"]);
+  expect(t.gateButtons[0]).toEqual(["corrige o <b>lexer</b> · há 2 h · 6 mensagens", "primeira · há 0 dias · 2 mensagens".replace("há 0 dias", ago(1, 10_000, ptCopy)), "Cancelar"]);
   expect(t.gateway.start).toHaveBeenCalledTimes(1);
   expect(t.gateway.start).toHaveBeenCalledWith(expect.objectContaining({ resume: "sess-b", mode: "assist" }));
   expect(t.calls).toContain("text Feito.");
@@ -370,10 +370,10 @@ test("parse e rótulos das sessões", () => {
   expect(parseSessions([{ id: "a", title: "t", messages: 1, model: "m", created: 1, updated: 2 }, { id: 3 }, null]).length).toBe(1);
   expect(parseSessions("nada")).toEqual([]);
   expect(parseHistory([{ role: "user", text: "olá" }, { role: "system", text: "x" }])).toEqual([{ role: "user", text: "olá", tools: [] }]);
-  expect(ago(100, 130)).toBe("agora");
-  expect(ago(0, 600)).toBe("há 10 min");
-  expect(ago(0, 86_400)).toBe("há 1 dia");
-  expect(describeSession({ id: "a", title: "x".repeat(80), messages: 3, model: "m", created: 0, updated: 0 }, 0)).toMatch(/^x{59}… · agora · 3 mensagens$/);
+  expect(ago(100, 130, ptCopy)).toBe("agora");
+  expect(ago(0, 600, ptCopy)).toBe("há 10 min");
+  expect(ago(0, 86_400, ptCopy)).toBe("há 1 dia");
+  expect(describeSession({ id: "a", title: "x".repeat(80), messages: 3, model: "m", created: 0, updated: 0 }, 0, ptCopy)).toMatch(/^x{59}… · agora · 3 mensagens$/);
 });
 
 test("F6: checklist de tarefas, aviso de checkpoint e diff no pedido de aprovação de uma edição", async () => {

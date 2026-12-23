@@ -25,7 +25,7 @@ import { explainProviderError, type ProviderError } from "../domain/provider-err
 import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import { CODEV_STREAM_MESSAGES } from "./stream-messages";
-import { CODE_IN_EDITOR } from "../domain/prose";
+import { CODEV_ENGINE_MESSAGES } from "../application/messages";
 import type { AgentQuestion } from "../domain/question";
 import { plannedLabel, rangeLabel, type LinesCheck, type PlanPlace } from "../domain/plan-order";
 import { codevAsk } from "../../../app/codev-ask";
@@ -35,6 +35,7 @@ import { CODEV_CHAT_VIEW_MESSAGES } from "./chat-view-messages";
 import type { DebugStep } from "../domain/debug-steps";
 import { summarizeTurn, type TurnDiffInfo } from "../domain/turn-diff";
 
+const te = translator(CODEV_ENGINE_MESSAGES);
 const tc = translator(CODEV_CHAT_MESSAGES);
 const ts = translator(CODEV_STREAM_MESSAGES);
 const tdf = translator(CODEV_TURN_DIFF_MESSAGES);
@@ -432,8 +433,9 @@ export const presenter: ChatPresenter = {
     bd.innerHTML = md(text);
     // RF-S01 (F3.2): where a long code block was left out of the chat, a button asks Co-Dev to make
     // the change in the editor (edit_lines/edit) instead
-    if (text.includes(CODE_IN_EDITOR)) {
-      bd.innerHTML = bd.innerHTML.split(esc(CODE_IN_EDITOR)).join(`<span class="cd-code-ed">${esc(CODE_IN_EDITOR)}</span>`);
+    const code = te("codeInEditor");
+    if (text.includes(code)) {
+      bd.innerHTML = bd.innerHTML.split(esc(code)).join(`<span class="cd-code-ed">${esc(code)}</span>`);
       bd.querySelectorAll<HTMLElement>(".cd-code-ed").forEach((span) => {
         const b = document.createElement("button");
         b.className = "mini cd-apply";

@@ -38,7 +38,7 @@ export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
     ch = changes();
   if (s === "status") {
     echo(
-      `No ramo <span class="ac">${esc(gitStore.branch)}</span>\n` +
+      `${txe("onBranch")} <span class="ac">${esc(gitStore.branch)}</span>\n` +
         (ch.length
           ? ch
               .map((p) =>
@@ -47,7 +47,7 @@ export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
                   : `  <span class="warn">modified:</span>   ${services.workspace!.short(p)}`,
               )
               .join("\n")
-          : "nada para commitar, área de trabalho limpa"),
+          : txe("clean")),
     );
     return { ok: true };
   }
@@ -61,7 +61,7 @@ export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
     const m = raw.match(/-m\s+(["'])(.*?)\1/) || raw.match(/-m\s+(.+)$/) || [];
     const msg = (m[2] || m[1] || "").trim();
     if (!msg) {
-      echo('<span class="er">uso: git commit -m "mensagem"</span>');
+      echo(`<span class="er">${txe("usageCommit")}</span>`);
       return;
     }
     const c = commitGit(msg);
@@ -90,26 +90,26 @@ export function gitCmd(a: string[], raw: string): { ok: boolean } | undefined {
     const nb = a[1] === "-b",
       b = nb ? a[2] : a[1];
     if (!b) {
-      echo('<span class="er">uso: git checkout [-b] &lt;ramo&gt;</span>');
+      echo(`<span class="er">${txe("usageCheckout")}</span>`);
       return;
     }
-    echo(checkout(b, nb) ? `Mudou para o ramo '${esc(b)}'` : `<span class="er">${txe("checkoutFailed", { branch: esc(b) })}</span>`);
+    echo(checkout(b, nb) ? txe("switched", { branch: esc(b) }) : `<span class="er">${txe("checkoutFailed", { branch: esc(b) })}</span>`);
     services.tabs!.rerender("graph");
     return;
   }
   if (s === "merge") {
     const m = a[1] && gitMerge(a[1]);
-    echo(m ? `Merge feito: <span class="ac">${m.h}</span> ${esc(m.m)}` : '<span class="er">uso: git merge &lt;ramo&gt;</span>');
+    echo(m ? `${txe("merged")} <span class="ac">${m.h}</span> ${esc(m.m)}` : `<span class="er">${txe("usageMerge")}</span>`);
     services.tabs!.rerender("graph");
     return { ok: !!m };
   }
   if (s === "flow") {
     if (a[2] === "start" && a[3]) {
       gfStart(a[1], a[3]);
-      echo(`Ramo <span class="ac">${esc(gitStore.branch)}</span> criado`);
+      echo(txe("flowCreated", { branch: `<span class="ac">${esc(gitStore.branch)}</span>` }));
     } else if (a[2] === "finish") {
       const m = gfFinish();
-      echo(m ? "Finalizado: " + esc(m.m) : `<span class="er">${txe("notFlow")}</span>`);
+      echo(m ? txe("finished", { msg: esc(m.m) }) : `<span class="er">${txe("notFlow")}</span>`);
     } else {
       echo('<span class="dim">git flow feature|fix|release|hotfix start &lt;nome&gt; · git flow x finish</span>');
     }

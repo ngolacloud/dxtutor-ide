@@ -64,6 +64,7 @@ export const PROJECT_ENGINE_MESSAGES = {
     testsMoved: "{key} left Testing while its tests ran: nothing changed",
     testsError: "{key}: could not run the tests: {why}",
     backlogBuiltTodoNote: "You chose not to import them as Done: they are created in To do, with the evidence in the description.",
+    deleteConfirm: "Delete {key}? Its activity stays on record.",
   },
   ptAO: {
     badResponse: "resposta inválida do store do projecto",
@@ -124,6 +125,7 @@ export const PROJECT_ENGINE_MESSAGES = {
     testsMoved: "{key} saiu de Testing enquanto os testes corriam: nada mudou",
     testsError: "{key}: não consegui correr os testes: {why}",
     backlogBuiltTodoNote: "Escolheste não as importar como Done: são criadas em To do, com a evidência na descrição.",
+    deleteConfirm: "Apagar {key}? A actividade fica registada.",
   },
 } satisfies Messages<string>;
 

@@ -16,6 +16,10 @@
  *  mapeada para esta mesma forma, para a vista não distinguir real de simulado. */
 import { agentStore } from "./app/store";
 import { services } from "./app/services";
+import { translator } from "./app/i18n";
+import { FRAME_MESSAGES } from "./app/frame-messages";
+
+const tf = translator(FRAME_MESSAGES);
 
 export interface ClCommit {
   hash: string;
@@ -92,8 +96,8 @@ export const nfmt = (n: number): string => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M
  *  (o browser descodifica as entidades antes de correr o handler). Nunca usar
  *  `'${x}'` dentro de on*="…": um caminho ou nome vindo do disco, do git, de um
  *  VSIX ou do par remoto com `'` torna-se código. */
-/** Tempo relativo em português («agora», «há 5 min», «há 2 h», «há 3 d»). Era do app.ts (ADR-0004, U4j3). */
-export const rel=(t: number): string=>{const m=Math.round((Date.now()-t)/60000);return m<1?'agora':m<60?`há ${m} min`:m<1440?`há ${Math.round(m/60)} h`:`há ${Math.round(m/1440)} d`;};
+/** Tempo relativo na língua da interface («agora», «há 5 min», «há 2 h», «há 3 d»). Era do app.ts (ADR-0004, U4j3). */
+export const rel=(t: number): string=>{const m=Math.round((Date.now()-t)/60000);return m<1?tf('now'):m<60?tf('minAgo',{n:m}):m<1440?tf('hAgo',{n:Math.round(m/60)}):tf('dAgo',{n:Math.round(m/1440)});};
 
 /** Realce de um bloco de código: o código (sem a linha da cerca) e a língua da cerca (`rust`, `go`; vazia sem ela) → HTML. */
 export type CodeHl = (code: string, lang: string) => string;

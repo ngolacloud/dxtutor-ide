@@ -150,7 +150,7 @@ function renderSearchPane(): void {
   if (!el.dataset.b) {
     el.dataset.b = "1";
     el.innerHTML =
-      hd("Pesquisa") +
+      hd(txd("search")) +
       `<div class="sections"><input class="inp" id="s-q" placeholder="${txt("searchInAllFiles")}"><input class="inp" id="s-r" placeholder="${txt("replaceWith")}"><div id="s-res"></div></div>`;
     const qel = $("#s-q") as HTMLInputElement | null;
     if (qel) qel.oninput = doSearch;

@@ -6,9 +6,11 @@ export const VISUALIZER_MESSAGES = {
   en: {
     in: "in",
     speed: "Speed",
+    thinking: "thinking…",
   },
   ptAO: {
     in: "em",
     speed: "Rapidez",
+    thinking: "a pensar…",
   },
 } satisfies Messages<string>;

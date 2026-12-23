@@ -42,16 +42,16 @@ function renderAccountPane(): void {
   const PROV = prov(), id = dxr();
   const who = id
     ? `<div class="kv"><span class="ic">${svg("account")}</span><b class="notr">${esc(id.user || "?")}</b><span class="v notr">${esc(id.host || "")}</span></div>` +
-      `<div class="kv"><span class="ic">${svg("branch-sm")}</span>git<span class="v notr">${id.gitName ? esc(id.gitName) + (id.gitEmail ? " &lt;" + esc(id.gitEmail) + "&gt;" : "") : "sem user.name configurado"}</span></div>`
+      `<div class="kv"><span class="ic">${svg("branch-sm")}</span>git<span class="v notr">${id.gitName ? esc(id.gitName) + (id.gitEmail ? " &lt;" + esc(id.gitEmail) + "&gt;" : "") : txd("noGitName")}</span></div>`
     : `<div class="sec-empty">${txd('noSession')}</div>`;
   el.innerHTML =
-    hd("Conta") +
+    hd(txd("account")) +
     `<div class="sections">${who}<div class="scm-grp">${txt("providers")}</div>${Object.entries(PROV)
       .map(
         ([k, p]) =>
-          `<div class="kv"><span class="pdot${p.on ? "" : " off"}" data-sty-bg="${p.col}"></span>${p.name}<span class="v">${p.on ? provState(k) : "desligado"}</span></div>`,
+          `<div class="kv"><span class="pdot${p.on ? "" : " off"}" data-sty-bg="${p.col}"></span>${p.name}<span class="v">${p.on ? provState(k) : txd("off")}</span></div>`,
       )
-      .join("")}<button class="btn ghost" data-action="account:openSettings">${txt("openSettings")}</button><button class="btn ghost" data-action="account:openManager">Uso</button></div>`;
+      .join("")}<button class="btn ghost" data-action="account:openSettings">${txt("openSettings")}</button><button class="btn ghost" data-action="account:openManager">${txd("usage")}</button></div>`;
   applyDrawnStyles(el);
 }
 

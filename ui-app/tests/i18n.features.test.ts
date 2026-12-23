@@ -145,3 +145,32 @@ describe("assistentes, terminal emulado e pesquisa (C2g4a)", () => {
     expect(AGENTS.db.paths).not.toContain("zzz/**");
   });
 });
+
+// C2g4b: a moldura vem do `index.html` em inglês e o arranque escreve-a na língua guardada, sem o motor
+describe("a moldura", () => {
+  it("cada dica e cada texto existe no index.html em inglês e passa à outra língua", async () => {
+    const { applyFrameTexts } = await import("../src/app/frame-texts");
+    const { FRAME_MESSAGES } = await import("../src/app/frame-messages");
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const page = new DOMParser().parseFromString(readFileSync(resolve(__dirname, "../index.html"), "utf8"), "text/html");
+    const before = page.body.innerHTML;
+    store().layoutStore.locale = "en"; applyFrameTexts(page);
+    expect(page.body.innerHTML).toBe(before);
+    store().layoutStore.locale = "ptAO"; applyFrameTexts(page);
+    const title = (sel: string) => page.querySelector(sel)?.getAttribute("title");
+    const P = FRAME_MESSAGES.ptAO;
+    expect([title("#tgl-side"), title("#tgl-agent"), title("#ag-model"), title("#st-pos"), title("#st-bell")])
+      .toEqual([P.toggleSidebar, P.codevPanel, P.chooseModel, P.goToLine, P.notifications]);
+    expect(page.querySelector(".cmd-center")!.textContent).toContain(P.commandCentre);
+    expect(page.querySelector("#ag-runctl")!.textContent).toMatch(/pausar[\s\S]*parar[\s\S]*registo/);
+    store().layoutStore.locale = "en"; applyFrameTexts(page);
+    expect(page.body.innerHTML).toBe(before);
+  });
+  it("o tempo relativo", async () => {
+    const { rel } = await import("../src/core");
+    const at = Date.now() - 5 * 60000;
+    store().layoutStore.locale = "en"; expect(rel(at)).toBe("5 min ago");
+    store().layoutStore.locale = "ptAO"; expect(rel(at)).toBe("há 5 min");
+  });
+});

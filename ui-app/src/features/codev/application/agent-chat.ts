@@ -115,7 +115,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
   let unsubscribe: (() => void) | null = null;
 
   // the chat keeps prose: long code blocks go to the editor, not the reply (RF-CODEV-STREAM §7)
-  const text = (t: Turn): string => proseOnly(t.segments.filter((s) => s !== "").join("\n\n"));
+  const text = (t: Turn): string => proseOnly(t.segments.filter((s) => s !== "").join("\n\n"), copy("codeInEditor"));
 
   const toolRef = (t: Turn, id: string, name: string, label: string): ToolRef => {
     let r = t.tools.get(id);
@@ -471,7 +471,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       }
       presenter.assistantText(card, copy("pickSession"));
       const now = deps.nowSecs();
-      const btns = list.slice(0, 6).map((s, i) => ({ l: describeSession(s, now), v: s.id, pri: i === 0 }));
+      const btns = list.slice(0, 6).map((s, i) => ({ l: describeSession(s, now, copy), v: s.id, pri: i === 0 }));
       const pick = await gate.ask<string>(card.tools, [...btns, { l: copy("cancel"), v: "" }]).catch(() => "");
       if (!pick) return;
       if (session && session !== pick) {
@@ -533,7 +533,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       }
       presenter.assistantText(card, copy("pickCheckpoint"));
       const now = deps.nowSecs();
-      const btns = [...list].reverse().slice(0, 8).map((c) => ({ l: `#${c.id} · ${c.label} · ${ago(c.created, now)}`, v: c.id }));
+      const btns = [...list].reverse().slice(0, 8).map((c) => ({ l: `#${c.id} · ${c.label} · ${ago(c.created, now, copy)}`, v: c.id }));
       const pick = await gate.ask<number>(card.tools, [...btns, { l: copy("cancel"), v: 0 }]).catch(() => 0);
       if (!pick || !session) return;
       const msg = await gateway.rewind(session, pick);

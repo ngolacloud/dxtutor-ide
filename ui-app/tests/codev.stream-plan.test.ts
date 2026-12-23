@@ -4,7 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootApp } from "./harness";
 import { linesInPlan, planFiles, placeInPlan, plannedLabel, plannedLines, rangeLabel, PLAN_LINE_SLACK } from "../src/features/codev/domain/plan-order";
-import { CODE_IN_EDITOR, proseOnly } from "../src/features/codev/domain/prose";
+import { proseOnly } from "../src/features/codev/domain/prose";
+import { CODEV_ENGINE_MESSAGES } from "../src/features/codev/application/messages";
 import type { PlanStep } from "../src/features/codev/domain/run-state";
 
 const steps: PlanStep[] = [
@@ -205,12 +206,13 @@ describe("a vista do chat", () => {
     const asked: unknown[] = [];
     codevAsk.register(async (r) => { asked.push(r); }, () => undefined);
     const card = presenter.thinking("co-dev");
-    const text = proseOnly("Aqui está:\n```rust\nfn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n```\nE pronto.");
-    expect(text).toContain(CODE_IN_EDITOR);
+    const note = CODEV_ENGINE_MESSAGES.en.codeInEditor;
+    const text = proseOnly("Aqui está:\n```rust\nfn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n```\nE pronto.", note);
+    expect(text).toContain(note);
     presenter.assistantText(card, text);
     const btn = document.querySelector<HTMLButtonElement>(".cd-apply")!;
     expect(btn.textContent).toBe("Ask Co-Dev to make the change");
-    expect(document.querySelector(".cd-code-ed")!.textContent).toBe(CODE_IN_EDITOR);
+    expect(document.querySelector(".cd-code-ed")!.textContent).toBe(note);
     btn.click();
     expect(asked).toEqual([{ intent: "chat", text: expect.stringContaining("edit_lines"), context: [], send: true }]);
     expect(btn.disabled).toBe(true); // once

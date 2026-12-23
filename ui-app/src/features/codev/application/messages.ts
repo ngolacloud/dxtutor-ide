@@ -107,6 +107,13 @@ export const CODEV_ENGINE_MESSAGES = {
     mcpPending: "{n} tool(s) with a new definition waiting for your review ({list})",
     runCommand: "Run",
     skipCommand: "Skip",
+    codeInEditor: "Code is applied in the editor — ask Co-Dev to make the change.",
+    agoNow: "now",
+    agoMin: "{n} min ago",
+    agoH: "{n} h ago",
+    agoDay: "{n} day ago",
+    agoDays: "{n} days ago",
+    sessionLine: "{title} · {when} · {n} messages",
   },
   ptAO: {
     questionNote: "Pergunta do Co-Dev (responde na próxima mensagem): {text}", planProposed: "plano proposto", agentProposal: "proposta do agente",
@@ -206,6 +213,13 @@ export const CODEV_ENGINE_MESSAGES = {
     mcpPending: "{n} ferramenta(s) com uma definição nova à espera da tua revisão ({list})",
     runCommand: "Executar",
     skipCommand: "Saltar",
+    codeInEditor: "O código é aplicado no editor — pede ao Co-Dev para fazer a alteração.",
+    agoNow: "agora",
+    agoMin: "há {n} min",
+    agoH: "há {n} h",
+    agoDay: "há {n} dia",
+    agoDays: "há {n} dias",
+    sessionLine: "{title} · {when} · {n} mensagens",
   },
 } satisfies Messages<string>;
 

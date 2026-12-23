@@ -43,6 +43,7 @@ import { palette, closePal } from "../../features/palette";
 import { buildMenus } from "../../app/commands";
 import { MENUS_MESSAGES } from "../../app/menus-messages";
 import { LABELS_MESSAGES } from "../../app/labels-messages";
+import { FRAME_MESSAGES } from "../../app/frame-messages";
 import { TEAM_MESSAGES, TEAM_NEW_MESSAGES } from "../../features/team.messages";
 import { CODEV_RUN_MESSAGES, CODEV_RUN_NEW_MESSAGES } from "../../features/codev/ui/run-messages";
 import { openCodevRun } from "../../features/codev/index";
@@ -424,7 +425,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const wantArch = ["⤳ " + A.connect, "＋ " + A.group, A.system, A.events, A.design, A.validation, A.target];
     const missingArch = wantArch.filter((x) => !arch.includes(x));
     if (missingArch.length) throw new Error("architecture texts: " + JSON.stringify({ loc, missingArch }));
-    return { locale: loc, checked: want.length + wantRun.length + wantArch.length };
+    /* C2g4b: a moldura (o index.html traz o inglês; o arranque escreve a língua guardada) */
+    const F = FRAME_MESSAGES[loc];
+    const frame: readonly (readonly [string, string])[] = [["#tgl-side", F.toggleSidebar], ["#tgl-agent", F.codevPanel], ["#ag-model", F.chooseModel], ["#st-pos", F.goToLine], ["#st-bell", F.notifications]];
+    const badFrame = frame.filter(([sel, t]) => document.querySelector(sel)?.getAttribute("title") !== t).map(([sel]) => sel);
+    if (!document.querySelector(".cmd-center")?.textContent?.includes(F.commandCentre)) badFrame.push(".cmd-center");
+    if (badFrame.length) throw new Error("frame texts: " + JSON.stringify({ loc, badFrame }));
+    return { locale: loc, checked: want.length + wantRun.length + wantArch.length + frame.length + 1 };
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,

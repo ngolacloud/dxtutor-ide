@@ -39,6 +39,10 @@ import { applyDrawnStyles } from "../app/drawn-styles";
 import { GIT } from "../app/store/git";
 import { editorStore } from "../app/store/editor";
 import { workspaceStore } from "../app/store/workspace";
+import { translator } from "../app/i18n";
+import { EDITOR_MESSAGES } from "./editor.messages";
+
+const txt = translator(EDITOR_MESSAGES);
 
 /* ───── overlay (RF-CODEV-STREAM §8): live Co-Dev hunks drawn over the file ─────
    With an overlay view, the textarea shows the view's text (the file plus the proposed
@@ -60,7 +64,7 @@ editorOverlay.onTextView({
     if (!f) return null;
     if (!v || !ov) return ta.value;
     const real = ov.edit(p, v, ta.value, f.content);
-    if (real === null) { const pos = Math.max(0, ta.selectionStart - 1); ta.value = v.text; ta.setSelectionRange(Math.min(pos, v.text.length), Math.min(pos, v.text.length)); toast('Estas linhas são uma proposta do Co-Dev: aceita ou rejeita primeiro'); return null; }
+    if (real === null) { const pos = Math.max(0, ta.selectionStart - 1); ta.value = v.text; ta.setSelectionRange(Math.min(pos, v.text.length), Math.min(pos, v.text.length)); toast(txt("proposalLines")); return null; }
     f.content = real; setKeepingCaret(ta, syncView(p)); return real;
   },
 });
@@ -97,7 +101,7 @@ function renderFileView(t:{path:string},host:HTMLElement){const f=workspaceStore
   ta.addEventListener('beforeinput',()=>{selBefore=[ta.selectionStart,ta.selectionEnd];});
   ta.oninput=()=>{codevUndo.forget(t.path);const v=VIEWS.get(t.path),ov=editorOverlay.get();
     if(v&&ov){const real=ov.edit(t.path,v,ta.value,f.content);
-      if(real===null){const pos=Math.max(0,ta.selectionStart-1);ta.value=v.text;ta.setSelectionRange(Math.min(pos,v.text.length),Math.min(pos,v.text.length));toast('Estas linhas são uma proposta do Co-Dev: aceita ou rejeita primeiro');return;}
+      if(real===null){const pos=Math.max(0,ta.selectionStart-1);ta.value=v.text;ta.setSelectionRange(Math.min(pos,v.text.length),Math.min(pos,v.text.length));toast(txt("proposalLines"));return;}
       f.content=real;setKeepingCaret(ta,syncView(t.path));}
     else f.content=ta.value;
     editHistory.observe(t.path,f.content,v?{typing:true}:{before:selBefore??undefined,after:[ta.selectionStart,ta.selectionEnd],typing:true});selBefore=null;
@@ -230,8 +234,8 @@ function paintEd(p:string){lastPainted=p;editHistory.observe(p,workspaceStore.fi
 export function gotoLine(n:number){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta)return;const ls=ta.value.split('\n');n=Math.max(1,Math.min(ls.length,n|0));let o=0;for(let i=0;i<n-1;i++)o+=ls[i].length+1;ta.focus({preventScroll:true});ta.setSelectionRange(o,o+ls[n-1].length);$('#ebody')!.scrollTop=Math.max(0,(n-1)*22-90);stPos();}
 export function stPos(){const ta=$('#ed-ta') as HTMLTextAreaElement|null,el=$('#st-pos');if(!el)return;if(!ta){el.textContent='';return;}const b=ta.value.slice(0,ta.selectionStart).split('\n');el.textContent=`Ln ${b.length}, Col ${b[b.length-1].length+1}`;annotateLine();}
 /* o nome da linguagem vem do registo de linguagens (pelo nome do ficheiro, a extensão ou o shebang) */
-function stLang(){const t=services.tabs!.tabOf(editorStore.currentTabId);$('#st-lang')!.textContent=t&&t.path?(languageFor(t.path,workspaceStore.files[t.path]?.content)?.name||'Texto'):'';stPos();}
-export function edCmd(c:string){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta){toast('Abre um ficheiro primeiro');return;}ta.focus();if(c==='selectAll')ta.select();else if(c==='line'){const b=ta.value.slice(0,ta.selectionStart).split('\n').length;gotoLine(b);}else if(c==='undo'||c==='redo')undoRedo(c==='redo');else{document.execCommand(c);ta.oninput?.(new InputEvent('input'));}}
+function stLang(){const t=services.tabs!.tabOf(editorStore.currentTabId);$('#st-lang')!.textContent=t&&t.path?(languageFor(t.path,workspaceStore.files[t.path]?.content)?.name||txt("plainText")):'';stPos();}
+export function edCmd(c:string){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta){toast(txt("openFileFirst"));return;}ta.focus();if(c==='selectAll')ta.select();else if(c==='line'){const b=ta.value.slice(0,ta.selectionStart).split('\n').length;gotoLine(b);}else if(c==='undo'||c==='redo')undoRedo(c==='redo');else{document.execCommand(c);ta.oninput?.(new InputEvent('input'));}}
 export function selText(){const ta=$('#ed-ta') as HTMLTextAreaElement|null;return ta?ta.value.slice(ta.selectionStart,ta.selectionEnd):'';}
 
 /* ── publicação no window: nomes que o resíduo (app.ts refresh/show, v6.ts error-lens,

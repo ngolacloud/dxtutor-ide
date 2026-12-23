@@ -56,7 +56,7 @@ function drawProblemsBase() {
   $('#pb-prob')!.textContent = String(d.length); const s = $('#st-prob')!; s.innerHTML = `✖ ${e} ⚠ ${w}`; s.style.color = e ? 'var(--red)' : w ? 'var(--yellow)' : 'var(--git-u)';
 }
 let NP = -1;
-function nextProblem() { const d = diagnostics(); if (!d.length) { toast('Sem problemas'); return; } NP = (NP + 1) % d.length; openPath(d[NP].p, d[NP].line); }
+function nextProblem() { const d = diagnostics(); if (!d.length) { toast(txt("noProblems")); return; } NP = (NP + 1) % d.length; openPath(d[NP].p, d[NP].line); }
 
 /* ── publicação no window (residual do monólito + features lêem por nome livre) ── */
 /* o editor, o workspace e os geradores (avaliam antes) usam o registo; o painel e o auto-teste importam (U7p6) */

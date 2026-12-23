@@ -3534,5 +3534,161 @@
 [
 "# · Entregar",
 "# · Deliver"
+],
+[
+"Estas linhas são uma proposta do Co-Dev: aceita ou rejeita primeiro",
+"These lines are a Co-Dev proposal: accept or reject them first"
+],
+[
+"dxtutor — ficheiros e comandos",
+"dxtutor — files and commands"
+],
+[
+"Painel do Co-Dev",
+"Co-Dev panel"
+],
+[
+"Conta",
+"Account"
+],
+[
+"Pesquisa",
+"Search"
+],
+[
+"Gestor de missões",
+"Mission manager"
+],
+[
+"Limpar terminal",
+"Clear terminal"
+],
+[
+"Fechar painel",
+"Close panel"
+],
+[
+"Abrir no centro",
+"Open in the centre"
+],
+[
+"Nova conversa",
+"New conversation"
+],
+[
+"Comandos",
+"Commands"
+],
+[
+"Mudar de ramo",
+"Switch branch"
+],
+[
+"Ir para a linha",
+"Go to line"
+],
+[
+"Contexto usado na conversa",
+"Context used by the conversation"
+],
+[
+"Modelo da conversa",
+"Conversation model"
+],
+[
+"Alternar o modo de autonomia",
+"Cycle the autonomy mode"
+],
+[
+"Notificações",
+"Notifications"
+],
+[
+"Abrir ficheiro",
+"Open file"
+],
+[
+"desligado",
+"off"
+],
+[
+"Nome do ficheiro  ·  > comandos  ·  : linha",
+"File name  ·  > commands  ·  : line"
+],
+[
+"No ramo",
+"On branch"
+],
+[
+"Manter o ramo aberto",
+"Keep the branch open"
+],
+[
+"✓ merge aprovado por ti",
+"✓ merge approved by you"
+],
+[
+"Ramo",
+"Branch"
+],
+[
+"pausar",
+"pause"
+],
+[
+"parar",
+"stop"
+],
+[
+"registo",
+"log"
+],
+[
+"agora",
+"now"
+],
+[
+"Nada para commitar",
+"Nothing to commit"
+],
+[
+"Escreve a mensagem de commit",
+"Write the commit message"
+],
+[
+"Sem problemas",
+"No problems"
+],
+[
+"nada para commitar, área de trabalho limpa",
+"nothing to commit, working tree clean"
+],
+[
+"a pensar…",
+"thinking…"
+],
+[
+"Projecto ligado ao dev container",
+"Project attached to the dev container"
+],
+[
+"Mostrar/ocultar barra lateral",
+"Toggle sidebar"
+],
+[
+"Mostrar/ocultar painel",
+"Toggle panel"
+],
+[
+"Novo ficheiro",
+"New File"
+],
+[
+"Nova pasta",
+"New Folder"
+],
+[
+"Recolher pastas",
+"Collapse Folders"
 ]
 ]

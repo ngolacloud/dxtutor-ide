@@ -41,7 +41,7 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
 
     // sem a extensão: o registo não conhece o ficheiro
     tabs().openPath(KEY);
-    expect(lang()).toBe("Texto");
+    expect(lang()).toBe("Text");
     const generic = hl(1); // o realce genérico: palavras com maiúscula como tipos
     expect(generic).toBe('<span class="ty">RewriteEngine</span> <span class="ty">On</span>');
 
@@ -71,7 +71,7 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
     expect(seen).toEqual([1, 0]);
     store().workspaceStore.files[KEY].content = "# regras\nRewriteEngine On\n";
     tabs().openPath(KEY);
-    expect(lang()).toBe("Texto");
+    expect(lang()).toBe("Text");
     expect(hl(1)).toBe(generic);
     const before = store().workspaceStore.files[KEY].content;
     ta.setSelectionRange(0, 0);
@@ -88,7 +88,7 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
     expect(lang()).toBe("Apache");
     X.extToggle("mrmlnc.vscode-apache");
     tabs().openPath(KEY);
-    expect(lang()).toBe("Texto");
+    expect(lang()).toBe("Text");
     X.extToggle("mrmlnc.vscode-apache");
     tabs().openPath(KEY);
     expect(lang()).toBe("Apache");

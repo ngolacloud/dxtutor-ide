@@ -67,8 +67,8 @@ export async function gfAsk(host: HTMLElement, M: GfAskMission): Promise<void> {
     return;
   }
   const go = agentStore.mode === "auto" ? 1 : await ask(host, [
-    { l: `Finalizar: merge de ${b} em develop`, v: 1, pri: 1, done: "✓ merge aprovado por ti" },
-    { l: "Manter o ramo aberto", v: 0, done: "ramo mantido" },
+    { l: `Finalizar: merge de ${b} em develop`, v: 1, pri: 1, done: txt("mergeApproved") },
+    { l: txt("keepOpen"), v: 0, done: "ramo mantido" },
   ]);
   if (go) {
     const m = gfFinish(b);

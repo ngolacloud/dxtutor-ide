@@ -328,20 +328,23 @@ export function parseHistory(v: unknown): HistoryItem[] {
     });
 }
 
-/** Há quanto tempo, em português: «agora», «há 5 min», «há 3 h», «há 2 dias». */
-export function ago(thenSecs: number, nowSecs: number): string {
+/** Os textos do tempo relativo e da linha de uma sessão: quem chama dá os da língua da interface. */
+export type WhenCopy = (key: "agoNow" | "agoMin" | "agoH" | "agoDay" | "agoDays" | "sessionLine", params?: Record<string, string | number>) => string;
+
+/** Há quanto tempo: «agora», «há 5 min», «há 3 h», «há 2 dias». */
+export function ago(thenSecs: number, nowSecs: number, copy: WhenCopy): string {
   const d = Math.max(0, nowSecs - thenSecs);
-  if (d < 60) return "agora";
-  if (d < 3600) return `há ${Math.floor(d / 60)} min`;
-  if (d < 86400) return `há ${Math.floor(d / 3600)} h`;
+  if (d < 60) return copy("agoNow");
+  if (d < 3600) return copy("agoMin", { n: Math.floor(d / 60) });
+  if (d < 86400) return copy("agoH", { n: Math.floor(d / 3600) });
   const days = Math.floor(d / 86400);
-  return `há ${days} dia${days === 1 ? "" : "s"}`;
+  return copy(days === 1 ? "agoDay" : "agoDays", { n: days });
 }
 
 /** Rótulo de uma sessão na lista de retoma (texto simples). */
-export function describeSession(s: SessionSummary, nowSecs: number): string {
+export function describeSession(s: SessionSummary, nowSecs: number, copy: WhenCopy): string {
   const t = s.title.length > 60 ? s.title.slice(0, 59) + "…" : s.title;
-  return `${t} · ${ago(s.updated, nowSecs)} · ${s.messages} mensagens`;
+  return copy("sessionLine", { title: t, when: ago(s.updated, nowSecs, copy), n: s.messages });
 }
 
 /** Uma tarefa da lista do agente (`todo_write`). */

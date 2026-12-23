@@ -76,7 +76,7 @@ function drawStatus(): void {
   const c = countStates(st.items, st.states), text = open ? statusBarText(c, st.running) : "";
   s.textContent = text;
   s.style.color = !text ? "" : st.running ? "var(--accent-hover)" : c.failed ? "var(--red)" : "var(--green)";
-  s.title = text ? `Testes: ${c.passed} passaram${c.failed ? `, ${c.failed} falharam` : ""} (de ${c.total})` : "Testes";
+  s.title = text ? lt(c.failed ? "statusTitleFailed" : "statusTitle", { passed: c.passed, failed: c.failed, total: c.total }) : lt("statusTests");
 }
 
 testing.subscribe(() => {

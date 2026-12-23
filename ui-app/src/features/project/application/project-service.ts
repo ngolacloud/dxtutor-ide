@@ -434,7 +434,7 @@ export function makeProjectService(deps: ProjectDeps) {
       return apply({ op: "update_issue", key, dod_done: flags });
     },
     async remove(key: string): Promise<boolean> {
-      if (!await deps.dialog.confirm(`Apagar ${key}? A actividade fica registada.`)) return false;
+      if (!await deps.dialog.confirm(copy("deleteConfirm", { key }))) return false;
       const ok = await apply({ op: "delete_issue", key });
       if (ok && st.selected === key) set({ selected: null, detail: null, process: null });
       return ok;

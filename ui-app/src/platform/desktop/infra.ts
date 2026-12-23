@@ -220,8 +220,8 @@ dcAttach(_dcAttach) {
       const dv = { name: st.name || "dev container", image: up.image, engine };
       setDevc(dv);
       echo(`<span class="ok">${tdk("dcRunning", { name: escH(dv.name), engine: escH(engine || "?"), image: escH(up.image), built: up.built ? tdk("dcBuilt") : "" })}</span>`); newInput(true);
-      say(`dev container ${dv.name} up`); toast("Projecto ligado ao dev container");
-    } catch (e) { echo(`<span class="er">${escH(String(e))}</span>`); newInput(true); toast("O dev container não arrancou"); }
+      say(`dev container ${dv.name} up`); toast(tdk("dcAttached"));
+    } catch (e) { echo(`<span class="er">${escH(String(e))}</span>`); newInput(true); toast(tdk("dcFailed")); }
     infraDraw();
   });
 },

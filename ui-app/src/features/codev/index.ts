@@ -84,6 +84,7 @@ import { makeLocalProposals, type ProposalResult } from "./application/local-pro
 import { services } from "../../app/services";
 import { workspaceProjects } from "../../app/workspace-projects";
 import { CODEV_ENGINE_MESSAGES } from "./application/messages";
+import { CODEV_CHAT_VIEW_MESSAGES } from "./ui/chat-view-messages";
 import { CODEV_IMAGE_MESSAGES } from "./ui/image-messages";
 
 /* os textos dos casos de uso na língua da interface, e a língua em que o modelo responde (i18n dos motores) */
@@ -309,6 +310,7 @@ services.proposals = { proposeInEditor, externalHunks };
 /* ADR-0010 A2: a conversa pode correr num agente da conta da pessoa (ACP), com o interruptor «experimental» ligado —
    a mesma revisão de blocos (`externalHunks`), o arranque aprovado e auditado como no separador de agentes. */
 const acpT = translator(CODEV_ACP_MESSAGES);
+const chatViewT = translator(CODEV_CHAT_VIEW_MESSAGES);
 const agentsT = translator(AGENTS_MESSAGES);
 const acpAudits = auditClient();
 export const acpEngine = makeAcpEngine({
@@ -334,7 +336,7 @@ const roleChoice = makeRoleChoice({
   signedIn: acpSignedIn,
   pick: pickOne,
   signIn: async (id) => { await services.agents?.signIn(id); },
-  setup: () => bridge.openTab({ id: "settings", title: "Definições", kind: "settings" }),
+  setup: () => bridge.openTab({ id: "settings", title: chatViewT("settings"), kind: "settings" }),
   keyReady: () => agentGateway.available() && !agentGateway.missing?.(),
   copy: (k, p) => acpT(k, p),
 });
