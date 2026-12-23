@@ -2535,6 +2535,29 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (bad.ok || !/line 1/.test(bad.notes)) throw new Error("a syntax error: " + JSON.stringify(bad));
       return { toks, nodes: rs.nodes.length, python: pyOk };
     });
+    // ADR-0018 G9b: the JVM bytecode of each line, from this machine's JDK; with none, the app says so
+    await step("hoodJava", async () => {
+      const hd = tauriHood();
+      const src = "public class Till {\n    static int total(int a, int b) {\n        return a * b;\n    }\n}\n";
+      const r = await hd.javaBytecode("Till.java", src);
+      if (!r.ok) { if (/No JDK/.test(r.notes)) return { jdk: false, says: r.notes }; throw new Error(r.notes); }
+      const l3 = r.lines.find((l) => l.line === 3);
+      const bad = await hd.javaBytecode("Till.java", "class Till { int x = \"no\"; }");
+      if (l3?.scope !== "Till.total(int, int)" || !l3.ops.some((o) => o.endsWith("imul")) || bad.ok || !bad.notes.includes("Till.java:1")) throw new Error(JSON.stringify({ l3, bad }));
+      const key = ROOT + "hood-java/Till.java";
+      try {
+        writeFile(key, src); flushSave(); await idle();
+        services.tabs!.openPath(key, 1); await idle();
+        await hood.openHood();
+        (document.querySelector('.hd-l[data-on="3"]') as HTMLElement | null)?.click();
+        const shown = document.querySelector(".hd .hd-code")?.textContent ?? "";
+        if (!shown.includes("imul")) throw new Error("the view does not show the bytecode: " + shown.slice(0, 200));
+        return { jdk: r.version, ops: l3.ops, shown: true };
+      } finally {
+        for (const id of ["hood-real", key]) services.tabs!.closeTab(id);
+        delete FS[key]; flushSave(); await idle();
+      }
+    });
     await step("hoodReal", async () => {
       const hd = tauriHood();
       const rs = "fn sum(n: u64) -> u64 {\n    let mut s = 0u64;\n    for i in 0..n { s = s.wrapping_add(i ^ (s >> 3)); }\n    s\n}\nfn main() {\n    let n: u64 = std::env::args().nth(1).map(|a| a.parse().unwrap()).unwrap_or(10);\n    println!(\"{}\", sum(n));\n}\n";

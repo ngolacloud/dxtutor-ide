@@ -1,8 +1,8 @@
 /* ═══════════ feature `hood` — domain: the shapes of the real «under the hood» (A8, docs/v2/UI-AUDIT.md item 7) ═══════════
-   They mirror the backend (serde camelCase): `hood_line_asm`, `hood_python_bytecode`, `measure_growth`
+   They mirror the backend (serde camelCase): `hood_line_asm`, `hood_python_bytecode`, `hood_java_bytecode`, `measure_growth`
    (tutor_eval::hood), `compile_pipeline`, `run_measured`, `trace_execution`. PURE: no DOM, no window. */
 
-export type Lang = "rust" | "python";
+export type Lang = "rust" | "python" | "java";
 
 export interface LineCode { line: number; funcs: string[]; instructions: string[] }
 export interface LineAsm { ok: boolean; profile: string; lines: LineCode[]; total: number; notes: string }

@@ -334,7 +334,7 @@ só no desktop (no browser e nos goldens nada muda):
   - o flame graph — o `perf` está bloqueado nesta máquina (`perf_event_paranoid=4`, precisa de root ou de baixar o
     limite); py-spy e pprof não estão instalados;
   - o grafo de heap real (estender os tracers);
-  - o bytecode JVM (`javap`);
+  - o bytecode JVM (`javap`): ADR-0018 G9b, só o do ficheiro no ecrã;
   - ~~tokens/AST ligados às linhas~~ — feito na G9a do ADR-0018 (separador «Tokens and tree»).
 
 ### Item 10 · DevOps, platform engineering e SRE com AWS, GCP e Azure

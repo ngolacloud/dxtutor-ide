@@ -13,7 +13,6 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 | 4 | P4b | [0014](ADR-0014-project-backlog-colaboracao.md) | O quadro Tasks passa a vista sobre o Project e sai o `tasks.sqlite3` | `grep -n board_load src-tauri/src/lib.rs` responde |
 | 6 | B5b | 0012 | Partir o `board.rs` (2369), depois da P4b, que lhe tira código | idem |
 | 8 | P7b | 0014 | `agentStory`, com a P4b (o quadro antigo é quem o chama) | a linha do ADR |
-| 10 | G9b | [0018](ADR-0018-lacunas-da-ui.md) | O bytecode da JVM no visualizador (precisa de um JDK na máquina) | a linha do ADR |
 
 ## 2. À espera de uma decisão do dono
 

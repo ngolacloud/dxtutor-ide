@@ -11,7 +11,7 @@ import { tabHostLive } from "../../app/tab-host";
 import { codevAsk } from "../../app/codev-ask";
 import { translator } from "../../app/i18n";
 import { isDesktop } from "../../platform/tauri/core";
-import { langOf } from "./domain/rules";
+import { isTraced, langOf } from "./domain/rules";
 import { makeHood, type Stage } from "./application/hood-service";
 import { tauriHood } from "./infrastructure/tauri";
 import * as B from "./infrastructure/legacy-bridge";
@@ -54,14 +54,15 @@ export const openHoodReal = desktopOnly(() => hood.openHood());
 /** Abre o traço de execução real do ficheiro no ecrã. */
 export const openTrace = desktopOnly(() => hood.openTrace());
 
-/* o «Under the hood» existente ganha, no desktop e para Rust/Python, os botões para as vistas reais */
+/* o «Under the hood» existente ganha, no desktop e para Rust, Python e Java, os botões para as vistas reais */
 const prevHood = VIEW.hood;
 if (prevHood) {
   VIEW.hood = (tab, host) => {
     prevHood(tab, host);
     const p = (tab as { path?: string }).path ?? "";
-    if (!isDesktop() || !langOf(p)) return;
-    host.querySelector(".page h1")?.insertAdjacentHTML("afterend", `<div class="hd-entry"><button class="mini pri" data-action="hd-open-real">${t("openReal")}</button><button class="mini" data-action="hd-open-trace">${t("openTrace")}</button></div>`);
+    const lang = langOf(p);
+    if (!isDesktop() || !lang) return;
+    host.querySelector(".page h1")?.insertAdjacentHTML("afterend", `<div class="hd-entry"><button class="mini pri" data-action="hd-open-real">${t(lang === "java" ? "openRealBytecode" : "openReal")}</button>${isTraced(lang) ? `<button class="mini" data-action="hd-open-trace">${t("openTrace")}</button>` : ""}</div>`);
   };
 }
 

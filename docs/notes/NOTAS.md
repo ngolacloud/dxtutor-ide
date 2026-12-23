@@ -1295,6 +1295,7 @@ Abre uma tab que mostra o que acontece ao ficheiro por baixo: as fases do compil
 **Como usar**
 
 1. Com o ficheiro aberto, carrega em «Under the hood» (ou Ctrl+K U).
+2. Na app desktop, num ficheiro Java, «Bytecode per line (real)» mostra o bytecode da JVM em que cada linha se transforma, por método. Precisa de um JDK na máquina e compila só esse ficheiro.
 
 **Fluxo (por dentro)**
 
