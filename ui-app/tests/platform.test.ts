@@ -193,6 +193,24 @@ describe("NOTAS-r23 ponto 3(b): os logs no incidente", () => {
 });
 
 describe("a vista", () => {
+  it("a fila é uma lista só, sem botões em destaque a competir; a cronologia só diz o dia quando o incidente passa de um dia", async () => {
+    const f = fakes();
+    const host = document.createElement("div");
+    const draw = (st = f.p.state()): void => { host.innerHTML = renderPlatform(((k: string) => k) as never, st, true, true); };
+    await f.p.refresh();
+    draw();
+    expect(host.querySelectorAll(".pf-list > .pf-item")).toHaveLength(5);
+    expect(host.querySelectorAll('.pf-item .btn:not(.ghost)')).toHaveLength(0);
+    expect(host.querySelector(".pf-item .pf-dim")!.textContent).toBe(QUEUE.items[0].why);
+    f.p.setTab("incidents");
+    await f.p.openIncident(3);
+    draw();
+    expect(host.querySelector(".pf-tl.days")).toBeNull();
+    const v = f.p.state().incident!;
+    draw({ ...f.p.state(), incident: { ...v, events: [...v.events, { ...v.events[0], id: 9, at: 3 * 86_400_000 }] } });
+    expect(host.querySelectorAll(".pf-tl.days .pf-ev")).toHaveLength(3);
+  });
+
   it("a fila com porquê, acção, verificar e passar; feito, equipa, medido e o que não foi lido; a revisão com as fontes; o incidente com a confiança", async () => {
     const f = fakes();
     const t = (k: string, prm?: Record<string, string | number>) => (prm ? `${k}:${Object.values(prm).join(",")}` : k);
