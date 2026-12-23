@@ -5,8 +5,10 @@ import type { Messages } from "../app/i18n";
 export const PALETTE_MESSAGES = {
   en: {
     noResults: "No results.",
+    hint: "File name  ·  > commands  ·  : line",
   },
   ptAO: {
     noResults: "Sem resultados.",
+    hint: "Nome do ficheiro  ·  > comandos  ·  : linha",
   },
 } satisfies Messages<string>;

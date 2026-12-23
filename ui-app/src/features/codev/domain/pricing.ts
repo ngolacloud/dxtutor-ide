@@ -46,12 +46,15 @@ export function costUSD(model: string, u: Usage): number | null {
 const k = (n: number): string =>
   n >= 10_000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 
+/** As palavras da linha de uso, na língua da interface. */
+export type UsageCopy = (key: "usageIn" | "usageCached" | "usageOut", params: { n: string }) => string;
+
 /** Linha de uso para o rodapé do cartão: `12.3k entrada (8k da cache) · 900 saída · $0.0123`. */
-export function formatUsage(model: string, u: Usage): string {
+export function formatUsage(model: string, u: Usage, say: UsageCopy): string {
   const inTotal = u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens;
-  let s = `${k(inTotal)} entrada`;
-  if (u.cache_read_input_tokens > 0) s += ` (${k(u.cache_read_input_tokens)} da cache)`;
-  s += ` · ${k(u.output_tokens)} saída`;
+  let s = say("usageIn", { n: k(inTotal) });
+  if (u.cache_read_input_tokens > 0) s += ` (${say("usageCached", { n: k(u.cache_read_input_tokens) })})`;
+  s += ` · ${say("usageOut", { n: k(u.output_tokens) })}`;
   const c = costUSD(model, u);
   if (c !== null) s += ` · $${c.toFixed(c < 0.01 ? 4 : c < 1 ? 3 : 2)}`;
   return s;

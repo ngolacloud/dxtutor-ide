@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, gitState, store } from "./harness";
 
 /* ADR-0011, U7p16b: o `commit`, o `checkout`, o `gfStart`, o `gfFinish`, o `stOf` e o `openGraph` saíram do window.
    Quem os procurava lá POR NOME (as acções do grafo e do quadro) ou como opcional (a ponte do Project) não daria erro
@@ -22,19 +22,19 @@ describe("o Source Control fora do window", () => {
   it("grafo: «To develop» e «Finish» mudam mesmo o ramo", async () => {
     const { gfStart } = await import("../src/features/scm");
     const b = gfStart("feature", "porta");
-    expect(w.BRANCH).toBe(b);
+    expect(gitState().gitStore.branch).toBe(b);
     press("graph:toDevelop");
-    expect(w.BRANCH).toBe("develop");
+    expect(gitState().gitStore.branch).toBe("develop");
     services.scm!.checkout(b);
     const finish = vi.spyOn(services.scm!, "gfFinish");
     press("graph:gfFinish");
     expect(finish).toHaveBeenCalledTimes(1);
-    expect(w.BRANCH).toBe("develop");
+    expect(gitState().gitStore.branch).toBe("develop");
   });
 
   it("quadro: o botão dos cartões abre o grafo", () => {
     press("board:openGraph");
-    expect(w.cur).toBe("graph");
+    expect(store().editorStore.currentTabId).toBe("graph");
   });
 
   it("Project: criar o ramo de uma issue passa pelo checkout publicado", async () => {

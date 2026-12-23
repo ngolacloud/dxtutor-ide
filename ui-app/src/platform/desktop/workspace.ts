@@ -22,6 +22,11 @@ import { workspaceStore } from "../../app/store";
 import { TREE } from "../../boot";
 import { cwd, echo, newInput } from "../../features/terminal";
 import { buildMenubar, type MenuItem } from "../../features/menus";
+import { card } from "../../features/codev";
+import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
+import { CMD, MENUS } from "../../app/store/commands";
+import { LS } from "../../app/store/storage";
+import { $, toast } from "../../core";
 import { translator } from "../../app/i18n";
 import { SHELL_MESSAGES } from "../../features/shell.messages";
 
@@ -38,16 +43,16 @@ async function openFolder(path?: string): Promise<boolean> {
   try { L = await loadWorkspace(path); } catch (e) { R.openError = String(e); toast("Could not open " + path + ": " + e); return false; }
   R.openError = undefined; R.reopenFailed = null;
   R.root = L.root; R.name = L.name; R.cwd = L.root; R.disk = {};
-  Object.keys(FS).forEach(k => { if (!k.startsWith(ROOT + "learn/")) delete FS[k]; });
-  L.files.forEach(f => { FS[ROOT + f.path] = { content: f.content, orig: f.content }; R.disk[f.path] = f.content; });
+  Object.keys(workspaceStore.files).forEach(k => { if (!k.startsWith(workspaceStore.root + "learn/")) delete workspaceStore.files[k]; });
+  L.files.forEach(f => { workspaceStore.files[workspaceStore.root + f.path] = { content: f.content, orig: f.content }; R.disk[f.path] = f.content; });
   /* fecha os separadores da pasta anterior (o antigo global TABS estava sempre vazio: não fechava nada) */
   try { editorStore.tabs.filter(t => t.kind === "file" || t.path).map(t => t.id).forEach(id => closeTab(id)); } catch { /* sem tabs */ }
   STAGED.clear(); workspaceStore.openDirs.clear(); workspaceStore.openDirs.add("dxtutor"); cwd.set([R.name!]);
   const opened = await gitc.opened(R.root!).catch(() => null);
   R.git = !!opened;
   if (opened) { R.prefix = opened.prefix; await markChanged(opened); await syncGit(); }
-  else { Object.assign(GIT, { c: {}, order: [], refs: {}, trees: {}, base: {}, tags: {} }); COMMITS.length = 0; BRANCH = "no git"; }
-  try { const l = $("#st-branch-l"); if (l) l.textContent = BRANCH; } catch { /* sem status bar */ }
+  else { Object.assign(GIT, { c: {}, order: [], refs: {}, trees: {}, base: {}, tags: {} }); COMMITS.length = 0; gitStore.branch = "no git"; }
+  try { const l = $("#st-branch-l"); if (l) l.textContent = gitStore.branch; } catch { /* sem status bar */ }
   LS.set("dx-last-folder", R.root);
   const rec = (LS.get("dx-recent", []) as string[]).filter(p => p !== R.root);
   rec.unshift(R.root);
@@ -56,7 +61,7 @@ async function openFolder(path?: string): Promise<boolean> {
   refresh(false, true);
   try { termBanner(); } catch { /* sem terminal */ }
   say(`opened ${R.root} · ${L.files.length} files${L.skipped ? ` · ${L.skipped} skipped (binary, large or ignored)` : ""}${L.ignoredDirs ? ` · ${L.ignoredDirs} git-ignored folder(s) not loaded` : ""}${L.truncated ? " · load limit reached (4000 files or 48 MB)" : ""}`);
-  toast(menuText(R.git ? "openedGit" : "openedNoGit", { name: R.name, n: L.files.length, branch: BRANCH }));
+  toast(menuText(R.git ? "openedGit" : "openedNoGit", { name: R.name, n: L.files.length, branch: gitStore.branch }));
   document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
   if (!R.git) { try { card(menuText("noGitWho"), `<p>${escH(menuText("noGit", { name: R.name }))}</p><button class="mini pri" data-action="desktop:gitInit">${menuText("noGitInit")}</button>`); } catch { /* sem chat */ } }
   return true;
@@ -64,16 +69,16 @@ async function openFolder(path?: string): Promise<boolean> {
 async function reloadDisk(): Promise<void> {
   if (!R.root) return;
   const L: Workspace = await loadWorkspace(R.root);
-  const keep: Record<string, typeof FS[string]> = {};
-  Object.keys(FS).forEach(k => { if (!isReal(k) || k.startsWith(ROOT + "learn/")) keep[k] = FS[k]; });
-  Object.keys(FS).forEach(k => delete FS[k]);
-  Object.assign(FS, keep);
+  const keep: Record<string, typeof workspaceStore.files[string]> = {};
+  Object.keys(workspaceStore.files).forEach(k => { if (!isReal(k) || k.startsWith(workspaceStore.root + "learn/")) keep[k] = workspaceStore.files[k]; });
+  Object.keys(workspaceStore.files).forEach(k => delete workspaceStore.files[k]);
+  Object.assign(workspaceStore.files, keep);
   R.disk = {};
-  L.files.forEach(f => { FS[ROOT + f.path] = { content: f.content, orig: f.content }; R.disk[f.path] = f.content; });
-  try { editorStore.tabs.filter(t => t.path && !FS[t.path]).map(t => t.id).forEach(id => closeTab(id)); } catch { /* sem tabs */ }
+  L.files.forEach(f => { workspaceStore.files[workspaceStore.root + f.path] = { content: f.content, orig: f.content }; R.disk[f.path] = f.content; });
+  try { editorStore.tabs.filter(t => t.path && !workspaceStore.files[t.path]).map(t => t.id).forEach(id => closeTab(id)); } catch { /* sem tabs */ }
   if (R.git) await markChanged();
   refresh(false, true);
-  try { const t = tabOf(cur); if (t && t.path) show(cur); } catch { /* sem tab activa */ }
+  try { const t = tabOf(editorStore.currentTabId); if (t && t.path) show(editorStore.currentTabId); } catch { /* sem tab activa */ }
 }
 /* files that differ from HEAD keep HEAD as their "orig", so the SCM view and diffs are real.
    ADR-0012: the status and the HEAD texts come from the backend (`git_opened`, `git_head_texts`: one
@@ -85,32 +90,32 @@ async function markChanged(known?: GitOpened): Promise<void> {
   /* os ficheiros cujo HEAD é preciso: os alterados (o `orig`) e os apagados (voltam ao FS para o diff) */
   const need: { k: string; p: string; deleted: boolean }[] = [];
   for (const { xy, path: p } of opened.entries) {
-    const k = ROOT + p;
-    if (xy === "??") { if (FS[k]) FS[k].orig = null; continue; }
-    if (!FS[k]) { if (xy.includes("D")) need.push({ k, p, deleted: true }); continue; }
+    const k = workspaceStore.root + p;
+    if (xy === "??") { if (workspaceStore.files[k]) workspaceStore.files[k].orig = null; continue; }
+    if (!workspaceStore.files[k]) { if (xy.includes("D")) need.push({ k, p, deleted: true }); continue; }
     need.push({ k, p, deleted: false });
   }
   const heads = need.length ? await gitc.headTexts(R.root, need.map(n => n.p)).catch(() => null) : [];
   for (let j = 0; j < need.length; j++) {
     const { k, deleted } = need[j];
     const head = heads ? heads[j] ?? null : null;
-    if (deleted) { if (head !== null) FS[k] = { content: head, orig: head, _deleted: 1 } as unknown as typeof FS[string]; }
-    else FS[k].orig = head;
+    if (deleted) { if (head !== null) workspaceStore.files[k] = { content: head, orig: head, _deleted: 1 } as unknown as typeof workspaceStore.files[string]; }
+    else workspaceStore.files[k].orig = head;
   }
-  Object.keys(FS).forEach(k => { if ((FS[k] as { _deleted?: number })._deleted) { delete FS[k]; } });
+  Object.keys(workspaceStore.files).forEach(k => { if ((workspaceStore.files[k] as { _deleted?: number })._deleted) { delete workspaceStore.files[k]; } });
 }
 let saveT: number | undefined;
 function flushSave(): void {
   clearTimeout(saveT); saveT = undefined;
   if (!R.root) return;
   const seen = new Set<string>(), w: [string, string][] = [], d: string[] = [];
-  Object.keys(FS).forEach(k => {
-    if (!k.startsWith(ROOT)) return;
+  Object.keys(workspaceStore.files).forEach(k => {
+    if (!k.startsWith(workspaceStore.root)) return;
     const r = relOf(k);
-    if (k.startsWith(ROOT + "learn/") && !(r in R.disk)) return;
+    if (k.startsWith(workspaceStore.root + "learn/") && !(r in R.disk)) return;
     seen.add(r);
     // RF-E06: a CRLF file stays CRLF (the editor's textarea gives LF); line endings alone are no change
-    if (changedFromDisk(R.disk[r], FS[k].content)) { const c = withDiskEol(R.disk[r], FS[k].content); w.push([r, c]); R.disk[r] = c; }
+    if (changedFromDisk(R.disk[r], workspaceStore.files[k].content)) { const c = withDiskEol(R.disk[r], workspaceStore.files[k].content); w.push([r, c]); R.disk[r] = c; }
   });
   /* Rede de segurança (ADR-0006, R0): um FS esvaziado por inteiro (estado reposto, simulação a
      limpar o workspace…) não é «o utilizador apagou tudo». Nesse caso não se apaga nada no

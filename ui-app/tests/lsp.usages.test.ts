@@ -5,7 +5,7 @@ import { makeUsages, type UsagesDeps } from "../src/features/lsp/application/usa
 import { LSP_USAGES_MESSAGES } from "../src/features/lsp/application/usages-messages";
 import { bindUsagesHooks } from "../src/features/lsp/ui/usages-hooks";
 import { translator } from "../src/app/i18n";
-import { bootApp, tabs, workspaceApi } from "./harness";
+import { bootApp, tabs, workspaceApi, store } from "./harness";
 
 const u = (name: string, line: number, uses = 1, definitions = 1): FnUsage => ({ name, kind: "function", line, uses, definitions });
 const lines = (p: { line: number; usage: FnUsage }[]): string[] => p.map((x) => `${x.usage.name}:${x.line}`);
@@ -104,13 +104,12 @@ describe("o pedido", () => {
 });
 
 describe("no editor", () => {
-  const W = window as unknown as { ROOT: string };
   beforeEach(async () => { await bootApp(); });
   afterEach(() => { document.getElementById("lsp-refs")?.remove(); });
 
   it("a nota fica na linha da função, sai e volta com a pintura, e o clique na textarea abre a lista", async () => {
     const { lineLens } = await import("../src/app/line-lens"); // o módulo da app que o bootApp acabou de carregar
-    const key = `${W.ROOT}src/x.rs`;
+    const key = `${store().workspaceStore.root}src/x.rs`;
     lineLens.set((p, ls) => (p === key ? placeUsages([u("a", 1, 2)], ls).map((x) => ({ line: x.line, text: "2 uses", id: x.usage.name })) : []));
     workspaceApi().writeFile(key, "fn a() {}\nfn b() {}\n");
     tabs().openPath(key);

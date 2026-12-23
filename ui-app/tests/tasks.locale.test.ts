@@ -1,30 +1,28 @@
 // @vitest-environment jsdom
 /* O painel Tarefas, a página de uma issue e as barras do editor e do Studio na língua da interface (2026-12-23). */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import { makeIssue } from "../src/features/board/domain/issue";
 import { EDITOR_BAR_MESSAGES } from "../src/features/tabs-bar.messages";
 import { STUDIO_BAR_MESSAGES } from "../src/features/studio-bar.messages";
 import { TASKS_VIEW_MESSAGES } from "../src/features/tasks-view.messages";
 
-type W = Window & { LOCALE: string; RP: Record<string, () => void>; VIEW: Record<string, (t: unknown, h: HTMLElement) => void> };
-let w: W;
+let w: { DXR: unknown };
 let services: (typeof import("../src/app/services"))["services"];
 let registry: typeof import("../src/app/store/registry");
 beforeEach(async () => {
-  w = (await bootApp()) as unknown as W;
+  w = (await bootApp()) as unknown as typeof w;
   ({ services } = await import("../src/app/services"));
   registry = await import("../src/app/store/registry");
-  w.LOCALE = "ptAO";
+  store().layoutStore.locale = "ptAO";
   if (!document.getElementById("pane-tasks")) document.body.insertAdjacentHTML("beforeend", '<div id="pane-tasks"></div>');
 });
 const pane = (): string => { registry.RP.tasks(); return document.getElementById("pane-tasks")!.textContent!; };
 
 it("uma issue criada aparece logo no painel Tarefas que está à vista", () => {
-  const W = w as unknown as { DXR: unknown; PANE: string };
-  W.DXR = { root: "/proj" };
+  w.DXR = { root: "/proj" };
   registry.RP.tasks();
-  W.PANE = "tasks";
+  store().layoutStore.pane = "tasks";
   const open = vi.spyOn(services.palette!, "open").mockImplementation((_pre, cfg) => cfg!.text!("Aplicar dois cupões"));
   services.board!.newIssue();
   open.mockRestore();

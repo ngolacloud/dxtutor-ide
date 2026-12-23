@@ -35,9 +35,9 @@ export function nodePm(f: ProjectFiles): string {
 export function commandsFor(kind: string, f: ProjectFiles, label: (k: RunKey) => string = ptLabel): ProjectCommand[] {
   switch (kind) {
     case "rust":
-      return [{ cmd: "cargo run", label: label("run") }, { cmd: "cargo build", label: "Compilar" }, { cmd: "cargo test", label: "Testes" }];
+      return [{ cmd: "cargo run", label: label("run") }, { cmd: "cargo build", label: label("build") }, { cmd: "cargo test", label: label("tests") }];
     case "go":
-      return [{ cmd: "go run .", label: label("run") }, { cmd: "go build ./...", label: "Compilar" }, { cmd: "go test ./...", label: "Testes" }];
+      return [{ cmd: "go run .", label: label("run") }, { cmd: "go build ./...", label: label("build") }, { cmd: "go test ./...", label: label("tests") }];
     case "node": {
       const pm = nodePm(f);
       let scripts: Record<string, unknown> = {};
@@ -50,14 +50,14 @@ export function commandsFor(kind: string, f: ProjectFiles, label: (k: RunKey) =>
       const out: ProjectCommand[] = [];
       if (f.has("manage.py")) out.push({ cmd: "python3 manage.py runserver", label: "Servidor Django" });
       if (f.has("main.py")) out.push({ cmd: "python3 main.py", label: label("runMain") });
-      out.push({ cmd: "python3 -m pytest", label: "Testes (pytest)" }, { cmd: "python3 -m unittest discover -v", label: "Testes (unittest)" });
+      out.push({ cmd: "python3 -m pytest", label: `${label("tests")} (pytest)` }, { cmd: "python3 -m unittest discover -v", label: `${label("tests")} (unittest)` });
       return out;
     }
     case "java":
-      if (f.has("pom.xml")) return [{ cmd: "mvn -q package", label: "Compilar" }, { cmd: "mvn -q test", label: "Testes" }];
+      if (f.has("pom.xml")) return [{ cmd: "mvn -q package", label: label("build") }, { cmd: "mvn -q test", label: label("tests") }];
       return f.has("gradlew")
-        ? [{ cmd: "./gradlew build", label: "Compilar" }, { cmd: "./gradlew test", label: "Testes" }]
-        : [{ cmd: "gradle build", label: "Compilar" }, { cmd: "gradle test", label: "Testes" }];
+        ? [{ cmd: "./gradlew build", label: label("build") }, { cmd: "./gradlew test", label: label("tests") }]
+        : [{ cmd: "gradle build", label: label("build") }, { cmd: "gradle test", label: label("tests") }];
     case "php":
       return [{ cmd: "composer install", label: label("install") }];
     case "ruby":

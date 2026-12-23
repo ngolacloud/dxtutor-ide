@@ -44,7 +44,7 @@ quadro foram regenerados nessa altura (decisão do dono; o diff foi só a remoç
 genBacklogIssues/mkIssue, testes de dispatch delegado — o «Delegar» com agente falso) e
 `tests/board.domain.test.ts` (domínio puro). **Sem runner guionado (ADR-0006, R3a):** correr
 uma issue (Delegar, Sprint, ⚡ Agente) é ramo gitflow → o agente real implementa-a (porta
-`agent`, `codevAgentStory`, modo plano) → commit do que mudou → os testes do projecto
+`agent`, `services.codev.agentStory`, modo plano) → commit do que mudou → os testes do projecto
 (`projectTests`) → «Validação funcional» ou volta a desenvolvimento; a porta `scm.settle()`
 espera pela fila git/disco do desktop entre os passos. Sem agente, di-lo. Saíram os
 produtores `gen`/`fix` (templates dos geradores), os testes-predicado, o router e as pausas

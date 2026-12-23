@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeHunkReview } from "../src/features/codev/application/hunk-review";
 import type { AgentEvent } from "../src/features/codev/domain/agent-events";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* Live hunks (docs/v2/RF-CODEV-STREAM.md §8). First the use case with fakes: typing pace,
    following the hunk, decisions sent after the autosave, reload after apply, the chat bar
@@ -201,10 +201,10 @@ describe("the real editor draws the proposal", () => {
   afterEach(() => vi.useRealTimers());
 
   it("shows the hunk in the textarea, maps edits outside it and refuses edits on it", async () => {
-    const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
-    const rel = key.slice(w.ROOT.length);
+    const key = Object.keys(store().workspaceStore.files).find((k: string) => k.endsWith("/lib.rs"))!;
+    const rel = key.slice(store().workspaceStore.root.length);
     tabs().openPath(key);
-    const original: string = w.FS[key].content;
+    const original: string = store().workspaceStore.files[key].content;
     const lines = original.split("\n");
     const target = lines.findIndex((l) => l.trim().length > 0);
     const { hunkReview } = await import("../src/features/codev/index");
@@ -215,7 +215,7 @@ describe("the real editor draws the proposal", () => {
 
     const ta = document.getElementById("ed-ta") as HTMLTextAreaElement;
     expect(ta.value).toContain("// proposed by Co-Dev");
-    expect(w.FS[key].content).toBe(original); // I1: the file is untouched
+    expect(store().workspaceStore.files[key].content).toBe(original); // I1: the file is untouched
     expect(document.querySelectorAll("#ed-hl .l.hk-new").length).toBe(1);
     expect(document.querySelectorAll("#ed-hl .l.hk-old").length).toBe(1);
     const bar = document.querySelector(".hk-bar")!;
@@ -224,14 +224,14 @@ describe("the real editor draws the proposal", () => {
     // an edit on the last line (outside the hunk) reaches the real file
     ta.value = ta.value + "// human";
     ta.dispatchEvent(new window.Event("input"));
-    expect(w.FS[key].content).toBe(original + "// human");
+    expect(store().workspaceStore.files[key].content).toBe(original + "// human");
 
     // an edit on the proposed line is refused and the view is restored
     const before = ta.value;
     ta.value = ta.value.replace("// proposed by Co-Dev", "// changed");
     ta.dispatchEvent(new window.Event("input"));
     expect(ta.value).toBe(before);
-    expect(w.FS[key].content).toBe(original + "// human");
+    expect(store().workspaceStore.files[key].content).toBe(original + "// human");
 
     // choosing on the bar records the decision
     // (the bar is redrawn on every paint: query it again)
@@ -245,10 +245,10 @@ describe("the real editor draws the proposal", () => {
   });
 
   it("a change with several blocks: the bar offers all at once, then says how many are left and goes to the next", async () => {
-    const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
-    const rel = key.slice(w.ROOT.length);
+    const key = Object.keys(store().workspaceStore.files).find((k: string) => k.endsWith("/lib.rs"))!;
+    const rel = key.slice(store().workspaceStore.root.length);
     tabs().openPath(key);
-    const lines = (w.FS[key].content as string).split("\n");
+    const lines = (store().workspaceStore.files[key].content as string).split("\n");
     const full = lines.map((l, i) => [l, i] as const).filter(([l]) => l.trim().length > 0).map(([, i]) => i);
     const [a, b] = [full[0], full[full.length - 1]];
     const { hunkReview } = await import("../src/features/codev/index");
@@ -280,10 +280,10 @@ describe("the real editor draws the proposal", () => {
   });
 
   it("«Accept all» on the bar decides every block of the change", async () => {
-    const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
-    const rel = key.slice(w.ROOT.length);
+    const key = Object.keys(store().workspaceStore.files).find((k: string) => k.endsWith("/lib.rs"))!;
+    const rel = key.slice(store().workspaceStore.root.length);
     tabs().openPath(key);
-    const lines = (w.FS[key].content as string).split("\n");
+    const lines = (store().workspaceStore.files[key].content as string).split("\n");
     const full = lines.map((l, i) => [l, i] as const).filter(([l]) => l.trim().length > 0).map(([, i]) => i);
     const { hunkReview } = await import("../src/features/codev/index");
     for (const [id, line] of [["n:1", full[0]], ["n:2", full[full.length - 1]]] as const) {
@@ -297,10 +297,10 @@ describe("the real editor draws the proposal", () => {
   });
 
   it("W3: each block of a review says why, in the model's own words (never translated)", async () => {
-    const key = Object.keys(w.FS).find((k: string) => k.endsWith("/lib.rs"))!;
-    const rel = key.slice(w.ROOT.length);
+    const key = Object.keys(store().workspaceStore.files).find((k: string) => k.endsWith("/lib.rs"))!;
+    const rel = key.slice(store().workspaceStore.root.length);
     tabs().openPath(key);
-    const lines = (w.FS[key].content as string).split("\n");
+    const lines = (store().workspaceStore.files[key].content as string).split("\n");
     const target = lines.findIndex((l) => l.trim().length > 0);
     const { hunkReview } = await import("../src/features/codev/index");
     hunkReview.sink.event("s", start("y:1", rel, target + 1, lines[target] + "\n"));
@@ -333,7 +333,7 @@ describe("the real editor draws the proposal", () => {
     expect(prop.querySelectorAll(".hk-bar [data-action='hunk-accept']")).toHaveLength(2);
     expect(prop.querySelector(".hk-bar .hk-why")!.textContent).toBe("Upper case for the ledger.");
     // the project's own file is never touched by another tree's blocks
-    expect(Object.keys(w.FS).some((k: string) => k.endsWith("/src/pay.rs"))).toBe(false);
+    expect(Object.keys(store().workspaceStore.files).some((k: string) => k.endsWith("/src/pay.rs"))).toBe(false);
 
     (prop.querySelector(".hk-bar [data-action='hunk-accept']") as HTMLElement).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     expect(hunkReview.overlayOf("wt-1").hunks.find((h) => h.id === "k:1")!.choice).toBe("accept");
@@ -349,14 +349,14 @@ describe("the real editor draws the proposal", () => {
   it("W3: a new file grows live in its own tab, with the bars, and becomes the file once accepted", async () => {
     const { hunkReview } = await import("../src/features/codev/index");
     const rel = "src/fresh.rs";
-    const key = w.ROOT + rel;
-    expect(w.FS[key]).toBeUndefined();
+    const key = store().workspaceStore.root + rel;
+    expect(store().workspaceStore.files[key]).toBeUndefined();
     hunkReview.sink.event("s", { kind: "hunk_start", hunk: "n:1", call: "n", path: rel, op: "create", range: { start: 1, end: 0 }, base: null, old: "" });
     hunkReview.sink.event("s", { kind: "hunk_chunk", hunk: "n:1", text: "fn fresh() {}\n// second line\n" });
     vi.advanceTimersByTime(200); // a few ticks of typing
     const tab = document.querySelector(".cdv-prop");
     expect(tab).not.toBeNull();
-    expect(w.FS[key]).toBeUndefined(); // I1: nothing on disk, nothing in the editor's files
+    expect(store().workspaceStore.files[key]).toBeUndefined(); // I1: nothing on disk, nothing in the editor's files
     const typed = [...document.querySelectorAll(".cdv-prop .ed-hl .l.hk-new")].map((n) => n.textContent).join("\n");
     expect(typed.length).toBeGreaterThan(0);
     expect("fn fresh() {}\n// second line".startsWith(typed.replace(/ $/, ""))).toBe(true);
@@ -370,7 +370,7 @@ describe("the real editor draws the proposal", () => {
     expect(document.querySelector(".cdv-prop .hk-bar [data-action='hunk-accept']")).not.toBeNull();
 
     // accepted: the backend wrote it, the reload brought it into the editor — the tab becomes the file's
-    w.FS[key] = { content: "fn fresh() {}\n// second line\n", orig: null };
+    store().workspaceStore.files[key] = { content: "fn fresh() {}\n// second line\n", orig: null };
     hunkReview.sink.event("s", { kind: "hunk_applied", hunk: "n:1", provisional: false, fingerprint: "f" });
     await vi.waitFor(() => expect(document.querySelector(".cdv-prop")).toBeNull());
     expect((document.getElementById("ed-ta") as HTMLTextAreaElement).dataset.path).toBe(key);

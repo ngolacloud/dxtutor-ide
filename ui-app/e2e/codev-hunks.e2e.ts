@@ -8,6 +8,7 @@
    long code block in the reply is not drawn); Accept writes the file, Reject leaves it.
    Texts are matched in both languages: the browser runs the i18n layer (en by default). */
 import { test, expect, type Page } from "@playwright/test";
+import { waitForFile } from "./open-file";
 
 const LIB = "fn count(chars: Vec<char>) -> usize {\n    let mut n = 0;\n    for c in chars {\n        n += 1;\n    }\n    n\n}\n";
 
@@ -102,7 +103,7 @@ async function boot(page: Page): Promise<void> {
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
   // the desktop boot opened the fake folder
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("src/lib.rs")));
+  await waitForFile(page, "src/lib.rs");
 }
 
 async function askCodev(page: Page, text: string): Promise<void> {
@@ -126,7 +127,7 @@ test("a hunk streams into the editor and Accept writes it", async ({ page }) => 
   await expect(accept).toBeVisible();
   // the bar over the editor follows the app's language too
   await expect(accept).toHaveText(/^(Aceitar|Accept)$/);
-  expect(await page.evaluate(() => (window as unknown as { LOCALE?: string }).LOCALE === "en")).toBe(
+  expect(await page.evaluate(() => document.documentElement.lang === "en")).toBe(
     (await accept.textContent()) === "Accept",
   );
   await expect(page.locator(".hk-gate")).toContainText(/1 (alteração\(ões\) no editor|change\(s\) in the editor)/);

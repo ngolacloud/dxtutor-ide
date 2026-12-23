@@ -9,9 +9,10 @@
    `window.setTheme`. À medida que esses consumidores migrarem para features, o espelho
    cai. */
 
-import { S, show } from "../core";
-import { layoutStore } from "../app/store";
+import { show } from "../core";
+import { editorStore, layoutStore } from "../app/store";
 import { services } from "../app/services";
+import { save as saveConfig } from "../app/store/config";
 
 /** Mapa de temas → overrides de custom properties CSS. Um tema claro redefine também as cores do código (`--syn-*`): as do
  *  `theme.css` são para fundo escuro. O contraste do «Papel claro» é medido em tests/theme.contrast.test.ts. */
@@ -29,8 +30,8 @@ function setTheme(n: string): void {
   Object.entries(THEMES[n] ?? {}).forEach(([k, v]) => r.setProperty(k, v));
   layoutStore.theme = n;
   r.colorScheme = n === "Papel claro" ? "light" : "dark";
-  window.save();
-  const id = S.cur;
+  saveConfig();
+  const id = editorStore.currentTabId;
   const t = services.tabs!.tabOf(id);
   if (id && t && t.kind === "settings") show(id);
 }

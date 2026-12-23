@@ -4,7 +4,7 @@
    (`closeTab`), percorrer (`stepTab`), desenhar a barra (`drawTabs`) e o ícone de cada
    tipo (`tabIc`). Vivia no app.ts (@ts-nocheck); aqui é tipada. A lista de separadores
    tem dono — `editorStore.tabs` (global `TB`) — e o separador activo também
-   (`editorStore.currentTabId`, global `cur`, que emite `editor:tab` no bus).
+   (`editorStore.currentTabId`, que emite `editor:tab` no bus).
 
    As funções já não vão ao window (ADR-0011, U7p21): quem avalia depois importa-as; quem avalia antes (as pontes das
    features, a equipa, o Learning Track) lê o `services.tabs` no acto. O `show` que se exporta e se regista é o composto
@@ -24,18 +24,15 @@ import { isStateFile } from "./protect/domain/report";
 import { TABS_MESSAGES } from "./tabs.messages";
 import { EDITOR_BAR_MESSAGES, type EditorBarKey } from "./tabs-bar.messages";
 import { PROTECT_MESSAGES } from "./protect/ui/messages";
-import { registerActions, callGlobal } from "../app/actions";
+import { registerActions } from "../app/actions";
 import { services } from "../app/services";
 import { ctxPill } from "./codev";
 import { stLang } from "./editor";
-import { explainCmd, reviewCmd } from "./codereview";
+import { explainCmd, reviewCmd, hoodCmd } from "./codereview";
 import { startDebug } from "./debug";
 import { runProject } from "../app/run-keys";
+import { workspaceStore } from "../app/store/workspace";
 
-interface LegacyGlobals {
-  FS: Record<string, { content: string; orig: string | null }>;
-}
-const G = window as unknown as LegacyGlobals;
 
 const TB = (): Tab[] => editorStore.tabs;
 
@@ -58,7 +55,7 @@ function openPath(p: string, line?: number): void {
     toast(tp("stateFile", { file: p.split("/").pop() as string }));
     return;
   }
-  if (!G.FS[p]) {
+  if (!workspaceStore.files[p]) {
     toast("Ficheiro não existe: " + services.workspace!.short(p));
     return;
   }
@@ -67,7 +64,7 @@ function openPath(p: string, line?: number): void {
 }
 
 function openFile(name: string): void {
-  const p = Object.keys(G.FS).find((k) => k.endsWith("/" + name));
+  const p = Object.keys(workspaceStore.files).find((k) => k.endsWith("/" + name));
   if (p) openPath(p);
 }
 
@@ -235,12 +232,11 @@ function stepTab(d: number): void {
    é só o desenho e não se exporta. Antes da U4b passavam pelo `window.show` — a U4b tinha-as tornado
    locais e a barra deixara de aparecer ao abrir um ficheiro (regressão corrigida aqui). */
 const EACT: [string, string, string, string][] = [['bulb', 'Explain', 'Ctrl+K E', 'explainCmd'], ['review', 'Code review', 'Ctrl+K R', 'reviewCmd'], ['bug', 'Debug', 'F5', 'startDebug'], ['run', 'RUN', 'Ctrl+F5', 'dxRun'], ['eye', 'Under the hood', 'Ctrl+K U', 'hoodCmd']];
-/* os botões da barra de acções do editor chamam a função publicada, no acto (eram `onclick="f()"` — ADR-0004, U5a) */
-/* os da barra que já não vão ao window chamam a função importada (ADR-0004, U7p5/U7p6); o hoodCmd a publicada */
 const barText = translator(EDITOR_BAR_MESSAGES);
 const barName = (a: [string, string, string, string]): string => (a[3] in EDITOR_BAR_MESSAGES.en ? barText(a[3] as EditorBarKey) : a[1]);
-const EACT_LOCAL: Record<string, () => unknown> = { explainCmd: () => explainCmd(), reviewCmd: () => reviewCmd(), startDebug: () => startDebug(), dxRun: () => runProject() };
-registerActions(Object.fromEntries(EACT.map((a) => [`tabs:${a[3]}`, { click: () => void (EACT_LOCAL[a[3]] ? EACT_LOCAL[a[3]]() : callGlobal(a[3])) }])));
+/* os botões da barra de acções do editor chamam a função importada (ADR-0004, U5a; o último, o hoodCmd, na U7p25) */
+const EACT_LOCAL: Record<string, () => unknown> = { explainCmd: () => explainCmd(), reviewCmd: () => reviewCmd(), startDebug: () => startDebug(), dxRun: () => runProject(), hoodCmd: () => hoodCmd() };
+registerActions(Object.fromEntries(EACT.map((a) => [`tabs:${a[3]}`, { click: () => void EACT_LOCAL[a[3]]() }])));
 function showWithActions(id: string | null): void {
   show(id);
   const t = tabOf(editorStore.currentTabId), b = $("#breadcrumbs");

@@ -225,7 +225,7 @@ export function makeHunkReview(deps: HunkReviewDeps) {
     }
     set(session, overrideReview(overlay(session), call, adr));
     overridden.get(call)?.(adr);
-    deps.notify(`Override com o ${adr}: já podes aceitar.`);
+    deps.notify(copy("overrideOk", { adr }));
     return true;
   }
 

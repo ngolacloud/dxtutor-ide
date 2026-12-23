@@ -1,7 +1,7 @@
 // Fase 8: comentar linhas de um diff para o Co-Dev — o domínio puro, o caso de uso com um `ask` falso, e as duas
 // vistas reais (o separador de diferenças do editor e a tabela do painel do turno) pelo rato e pelo teclado.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import {
   diffCommentContext,
   diffLabel,
@@ -114,7 +114,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("separador de diferenças", () => {
   it("o botão segue a linha; clicar abre a caixa por baixo; Shift+clique alarga; Ctrl+Enter junta", async () => {
-    const key = w.ROOT + "src/main.rs";
+    const key = store().workspaceStore.root + "src/main.rs";
     (await import("../src/features/diff")).openDiff(key, "a\nb\nc\n", "a\nB\nC\nc\n", "proposta");
     const box = document.querySelector<HTMLElement>(".diff[data-dc-path]")!;
     expect(box.dataset.dcPath).toBe(key);
@@ -148,7 +148,7 @@ describe("separador de diferenças", () => {
   });
 
   it("Esc fecha sem juntar nada; sem Co-Dev não há botão", async () => {
-    (await import("../src/features/diff")).openDiff(w.ROOT + "x.rs", "a\n", "b\n", "p");
+    (await import("../src/features/diff")).openDiff(store().workspaceStore.root + "x.rs", "a\n", "b\n", "p");
     const row = document.querySelector<HTMLElement>(".dl[data-dc]")!;
     move(row);
     click(document.querySelector("#dc-btn button")!);

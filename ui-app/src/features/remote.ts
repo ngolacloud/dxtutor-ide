@@ -12,7 +12,7 @@ import { desktopPorts } from "../app/desktop";
 import { parseSshConfig, sshTarget, type SshHost } from "./remote-config";
 import { translator } from "../app/i18n";
 import { REMOTE_MESSAGES } from "./remote-messages";
-import { hydrateEnvs, saveEnv } from "./infra";
+import { hydrateEnvs, saveEnv, ENVS } from "./infra";
 
 const t = translator(REMOTE_MESSAGES);
 
@@ -32,7 +32,7 @@ const S: { loaded: boolean; loading: boolean; hosts: SshHost[]; includes: string
   { loaded: false, loading: false, hosts: [], includes: [], error: "", status: {} };
 
 /** Os hosts acrescentados à mão (`ENVS.ssh`, p.ex. `user@host`; a infra é dona do estado e grava-o). */
-const sshList = (): string[] => { hydrateEnvs(); return (window as unknown as { ENVS?: { ssh?: string[] } }).ENVS?.ssh ?? []; };
+const sshList = (): string[] => { hydrateEnvs(); return ENVS.ssh; };
 const manualHosts = (): string[] => sshList().filter(Boolean);
 
 async function load(d: RemoteDesktop): Promise<void> {
@@ -48,7 +48,7 @@ async function load(d: RemoteDesktop): Promise<void> {
 
 const row = (name: string, detail: string, manual = false) => {
   const st = S.status[name];
-  const stTxt = st === "testing" ? "a testar…" : st ? (st.ok ? "✓ " : "✖ ") + st.message : detail;
+  const stTxt = st === "testing" ? t("testing") : st ? (st.ok ? "✓ " : "✖ ") + st.message : detail;
   const dot = st && st !== "testing" ? (st.ok ? "u-bg-green" : "u-bg-red") : "";
   return `<div class="scm-row u-default" title="${esc(detail)}"><span class="pdot ${dot || "off"}"></span><span class="nm notr">${esc(name)}</span><span class="pth notr">${esc(stTxt)}</span><span class="ra u-flex"><button title="Open an SSH terminal" data-remote="connect" data-host="${esc(name)}">⌁</button><button title="Test the connection (BatchMode, no prompts)" data-remote="test" data-host="${esc(name)}">✓?</button>${manual ? `<button title="${esc(t("remove"))}" data-remote="del" data-host="${esc(name)}">×</button>` : ""}</span></div>`;
 };

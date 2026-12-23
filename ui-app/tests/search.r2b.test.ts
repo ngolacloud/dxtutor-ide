@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store, toastSpy } from "./harness";
 
 /* Pesquisa (ADR-0006, R2b): no browser procura nos ficheiros carregados; no desktop com pasta
  * procura em toda a pasta pelo backend (`search_project`, IPC falso aqui). */
@@ -16,7 +16,7 @@ beforeEach(async () => {
   w = await bootApp();
   // os textos verificados abaixo são os portugueses: desde a U6c do ADR-0004 o «resultados em» vem do catálogo,
   // na língua da interface — este teste fixa o português
-  (w as unknown as { LOCALE: string }).LOCALE = "ptAO";
+  store().layoutStore.locale = "ptAO";
   calls = [];
   (await import("../src/features/search")).renderSearchPane();
 });
@@ -34,9 +34,9 @@ describe("browser (sem pasta): os ficheiros carregados", () => {
     type("tokenize");
     expect(res().textContent).toMatch(/resultados em/);
     const hit = res().querySelector<HTMLElement>(".s-hit[data-p]")!;
-    expect(hit.dataset.p).toBe(w.ROOT + "crates/lexer/src/lib.rs");
+    expect(hit.dataset.p).toBe(store().workspaceStore.root + "crates/lexer/src/lib.rs");
     click(hit);
-    expect(open).toHaveBeenCalledWith(w.ROOT + "crates/lexer/src/lib.rs", +hit.dataset.l!);
+    expect(open).toHaveBeenCalledWith(store().workspaceStore.root + "crates/lexer/src/lib.rs", +hit.dataset.l!);
   });
 
   it("os resultados já não têm handlers inline", () => {
@@ -71,7 +71,7 @@ describe("desktop com pasta: search_project", () => {
 
   it("um ficheiro que o carregamento saltou aparece, mas explica-se em vez de abrir", async () => {
     reply = () => [{ file: "assets/big.sql", line: 1, col: 1, text: "tokenize" }];
-    const toast = vi.spyOn(w, "toast").mockImplementation(() => {});
+    const toast = toastSpy();
     const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     type("tokenize");
     await vi.advanceTimersByTimeAsync(250);

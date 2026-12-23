@@ -76,7 +76,7 @@ function drawStatus(): void {
   const c = countStates(st.items, st.states), text = open ? statusBarText(c, st.running) : "";
   s.textContent = text;
   s.style.color = !text ? "" : st.running ? "var(--accent-hover)" : c.failed ? "var(--red)" : "var(--green)";
-  s.title = text ? `Testes: ${c.passed} passaram${c.failed ? `, ${c.failed} falharam` : ""} (de ${c.total})` : "Testes";
+  s.title = text ? lt(c.failed ? "statusTitleFailed" : "statusTitle", { passed: c.passed, failed: c.failed, total: c.total }) : lt("statusTests");
 }
 
 testing.subscribe(() => {
@@ -115,6 +115,7 @@ const live = makeLiveRunner({
   save: L.save,
   reveal: () => { ensureTab(); L.setPanelTab("tests"); },
   render: () => scheduleLive(),
+  source: () => lt("statusTests"),
 });
 
 function ensureTab(): HTMLElement | null {
@@ -182,7 +183,7 @@ function drawLive(): void {
 }
 
 /** Corre a suite do projecto no separador «Tests» e devolve o resultado (a forma do `run_tests`). */
-function runLive(o: { source: string; command?: string } = { source: "Tests" }): Promise<LiveResult> {
+function runLive(o: { source: string; command?: string } = { source: lt("statusTests") }): Promise<LiveResult> {
   return live.start(o);
 }
 /** Os testes que se conhecem desta pasta, com o último resultado: os descobertos, os dos runners e os da corrida ao vivo
@@ -199,7 +200,7 @@ async function known(): Promise<KnownTest[]> {
 if (isDesktop()) {
   services.tests = { runLive, known };
   /* a paleta só existe depois do arranque: regista-se na primeira oportunidade */
-  setTimeout(() => L.addPaletteCommand("Tests: Run All (live)", "", () => { void runLive({ source: "Tests" }); }), 0);
+  setTimeout(() => L.addPaletteCommand("Tests: Run All (live)", "", () => { void runLive({ source: lt("statusTests") }); }), 0);
 }
 
 /** Abre o teste `i` da corrida: o sítio da falha, senão onde o teste está definido. */

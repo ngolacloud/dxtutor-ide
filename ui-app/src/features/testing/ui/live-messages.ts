@@ -41,6 +41,9 @@ export const LIVE_MESSAGES = {
     jump: "Go to the failure in the code",
     elapsed: "Time since the run started",
     noMatch: "No test matches this filter.",
+    statusTests: "Tests",
+    statusTitle: "Tests: {passed} passed (of {total})",
+    statusTitleFailed: "Tests: {passed} passed, {failed} failed (of {total})",
   },
   ptAO: {
     tab: "Testes",
@@ -81,6 +84,9 @@ export const LIVE_MESSAGES = {
     jump: "Ir para a falha no código",
     elapsed: "Tempo desde o início da corrida",
     noMatch: "Nenhum teste corresponde a este filtro.",
+    statusTests: "Testes",
+    statusTitle: "Testes: {passed} passaram (de {total})",
+    statusTitleFailed: "Testes: {passed} passaram, {failed} falharam (de {total})",
   },
 } satisfies Messages<string>;
 

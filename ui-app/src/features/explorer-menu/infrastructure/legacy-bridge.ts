@@ -1,7 +1,7 @@
-/* Explorer menu — infrastructure: the ONLY file of the feature that touches `window` (A8). The terminal of the bottom
-   panel (`DXR.term`, desktop) and the chat's prompt handler and focus (`handlePrompt`, `focusAgent`, published by `features/codev.ts`). */
+/* Explorer menu — infrastructure: the ONLY file of the feature that touches `window` (A8): the terminal of the bottom
+   panel (`DXR.term`, desktop). The chat's prompt handler and focus come from `services.codev`. */
 
-import { callGlobal } from "../../../app/actions";
+import { services } from "../../../app/services";
 
 interface Term {
   open?: (cwd: string) => void;
@@ -12,7 +12,7 @@ const G = window as unknown as { DXR?: { term?: Term } };
 export const bridge = {
   term: (): Term | null => G.DXR?.term ?? null,
   /** as if typed in the chat: `/backlog …` opens a backlog session (and shows the conversation) */
-  sendPrompt: (q: string): void => void callGlobal("handlePrompt", q),
+  sendPrompt: (q: string): void => services.codev!.handlePrompt(q),
   /** shows the conversation and puts the cursor in the composer */
-  focusChat: (): void => void callGlobal("focusAgent"),
+  focusChat: (): void => services.codev!.focusAgent(),
 };

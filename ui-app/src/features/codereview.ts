@@ -4,7 +4,7 @@
    (infra) às portas do motor (`makeReviewEngine`) e do painel (`makeDocSession`); (2) é
    DONO do DOM — o painel de documento ao lado do código (`#cr-side`), a tab
    `renderCreviewView` (VIEW.creview) e `renderHoodView` (VIEW.hood); (3) tem a tabela de
-   acções; (4) re-publica no `window` o que ainda é lido por nome (`hoodCmd`).
+   acções; (4) exporta o que os outros importam.
 
    O Explain e o Code review já não respondem no chat do Co-Dev: abrem o painel à direita
    do editor. O Explain mostra o documento markdown a chegar (pré-visualização com realce, ou
@@ -15,8 +15,8 @@
    (o «Open as tab» do painel) com a mesma revisão interactiva.
 
    Fronteira: a barra de acções do editor (EACT, `tabs.ts`), os atalhos (Ctrl+K E/R/U,
-   `shortcuts.ts`) e os comandos (`app/commands.ts`) chamam `explainCmd`/`reviewCmd` por
-   import e o `hoodCmd` pelo `window`. */
+   `shortcuts.ts`) e os comandos (`app/commands.ts`) chamam `explainCmd`/`reviewCmd`/`hoodCmd` por
+   import. */
 
 import { esc, svg, S, toast, rerender } from "../core";
 import { VIEW } from "../app/store/registry";
@@ -52,7 +52,6 @@ import {
   aiStream,
   saveAll,
   composeServices,
-  publish,
   desktopRoot,
   fsRoot,
   type Svc,
@@ -60,10 +59,13 @@ import {
 import { translator, currentLocale } from "../app/i18n";
 import { CODEREVIEW_MESSAGES } from "./codereview/ui/messages";
 import { ANALYZER_MESSAGES } from "./codereview/ui/analyzer-messages";
+import { REVIEW_TAB_MESSAGES } from "./codereview/ui/tab-messages";
+import { RULE_MESSAGES } from "./codereview/application/rule-messages";
 import { DOC_MESSAGES } from "./codereview/ui/doc-messages";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(CODEREVIEW_MESSAGES);
 const txa = translator(ANALYZER_MESSAGES);
+const tr = translator(REVIEW_TAB_MESSAGES);
 const td = translator(DOC_MESSAGES);
 const ic = (n: string): string => svg(n);
 
@@ -294,10 +296,10 @@ function openReviewPanel(p: string, tab: "findings" | "ai" = "findings"): void {
 function loadAnalyzers(p: string, force = false): void {
   const root = desktopRoot(), pre = fsRoot();
   if (!root || !p.startsWith(pre) || (AN.get(p) && !force)) return;
-  AN.set(p, { html: '<h2>Analisadores do projecto</h2><div class="sub">' + txa("running") + "</div>", done: false });
+  AN.set(p, { html: `<h2>${tr("analyzers")}</h2><div class="sub">${txa("running")}</div>`, done: false });
   tauriReview().file(root, p.slice(pre.length)).then(
     (r) => { AN.set(p, { html: analyzersHtml(r, pre), done: true }); schedule(); },
-    (e) => { AN.set(p, { html: `<h2>Analisadores do projecto</h2><div class="sub" style="color:var(--red)">A revisão falhou: ${esc(e instanceof Error ? e.message : String(e))}</div>`, done: true }); schedule(); },
+    (e) => { AN.set(p, { html: `<h2>${tr("analyzers")}</h2><div class="sub" style="color:var(--red)">${tr("reviewFailed", { error: esc(e instanceof Error ? e.message : String(e)) })}</div>`, done: true }); schedule(); },
   );
 }
 
@@ -326,6 +328,8 @@ const engine = makeReviewEngine({
     open: tab => openTab(tab),
   },
   diagnostics: { all: () => diagnostics() },
+  say: translator(RULE_MESSAGES),
+  title: (kind) => (kind === "hood" ? txt("underTheHood") : tr("review")),
   code: { symbols: p => symbols(p), selText: () => selText(), selLine: () => selLine() },
   doc: {
     explain: (req) => { openDoc("explain", req.path); session.explain(req); },
@@ -340,7 +344,7 @@ function renderCreviewView(tab: unknown, host: HTMLElement): void {
   const t = tab as { path: string };
   const fs: Finding[] = reviewFindings(t.path), score = scoreFor(fs);
   const fv = reviewFindingViews(t.path), ui = rvUi(t.path), P = esc(t.path), ai = aiReady();
-  host.innerHTML = `<div class="page cr-page" style="max-width:900px"><div class="cr-top">${scoreRing(score, score >= S.THRESH)}<div><h1 style="margin:0">Code review</h1><div class="sub notr" style="margin:0">${esc(short(t.path))}</div></div><span style="flex:1"></span><button class="mini" data-action="open-file" data-on="${P}">${txt("openFile")}</button>${ai ? `<button class="mini pri" data-action="cr:ai-review" data-on="${P}">${ic("sparkle")}<span>${esc(td("aiCta"))}</span></button>` : ""}</div>
+  host.innerHTML = `<div class="page cr-page" style="max-width:900px"><div class="cr-top">${scoreRing(score, score >= S.THRESH)}<div><h1 style="margin:0">${tr("codeReview")}</h1><div class="sub notr" style="margin:0">${esc(short(t.path))}</div></div><span style="flex:1"></span><button class="mini" data-action="open-file" data-on="${P}">${txt("openFile")}</button>${ai ? `<button class="mini pri" data-action="cr:ai-review" data-on="${P}">${ic("sparkle")}<span>${esc(td("aiCta"))}</span></button>` : ""}</div>
    <div class="sub" style="margin-top:12px">${esc(td("rulesNote"))}</div>${filterBar(t.path, fv, ui, td)}${findingCards(t.path, fv, ui, hlLine, td, extOf(t.path), ai, ic)}</div>`;
   analyzersSection(t.path, host);
 }
@@ -353,8 +357,7 @@ function renderCreviewView(tab: unknown, host: HTMLElement): void {
    browser não há backend: a secção não aparece (os goldens ficam intactos). Um resultado que
    chega depois de a tab mudar de ficheiro (ou de ser fechada) não pinta. */
 const CLASS_COL: Record<string, string> = { bug: 'var(--red)', risk: 'var(--yellow)', opportunity: 'var(--blue)' };
-const CLASS_PT: Record<string, string> = { bug: 'bug', risk: 'risco', opportunity: 'oportunidade' };
-const STATUS_PT: Record<string, string> = { ran: 'correu', failed: 'falhou', unavailable: 'não instalado', skipped: 'não se aplica' };
+const STATUSES = new Set<string>(['ran', 'failed', 'unavailable', 'skipped']);
 
 function analyzersSection(path: string, host: HTMLElement): void {
   const root = desktopRoot(), pre = fsRoot();
@@ -362,24 +365,24 @@ function analyzersSection(path: string, host: HTMLElement): void {
   const page = host.querySelector('.page') || host;
   const sec = document.createElement('div');
   sec.className = 'cr-analyzers';
-  sec.innerHTML = '<h2>Analisadores do projecto</h2><div class="sub">' + txa("running") + '</div>';
+  sec.innerHTML = `<h2>${tr("analyzers")}</h2><div class="sub">${txa("running")}</div>`;
   page.appendChild(sec);
   const rel = path.slice(pre.length);
   tauriReview().file(root, rel).then(
     (r) => { if (sec.isConnected) sec.innerHTML = analyzersHtml(r, pre); },
-    (e) => { if (sec.isConnected) sec.innerHTML = `<h2>Analisadores do projecto</h2><div class="sub" style="color:var(--red)">A revisão falhou: ${esc(e instanceof Error ? e.message : String(e))}</div>`; },
+    (e) => { if (sec.isConnected) sec.innerHTML = `<h2>${tr("analyzers")}</h2><div class="sub" style="color:var(--red)">${tr("reviewFailed", { error: esc(e instanceof Error ? e.message : String(e)) })}</div>`; },
   );
 }
 
 function analyzersHtml(r: AnalyzerReport, pre: string): string {
-  const runs = r.analyzers.map((a) => `<span class="tag" title="${esc(a.detail || '')}" style="${a.status === 'ran' ? 'color:var(--green);border-color:var(--green)' : a.status === 'failed' ? 'color:var(--red);border-color:var(--red)' : ''}">${esc(a.id)} · ${STATUS_PT[a.status] || esc(a.status)}</span>`).join(' ');
+  const runs = r.analyzers.map((a) => `<span class="tag" title="${esc(a.detail || '')}" style="${a.status === 'ran' ? 'color:var(--green);border-color:var(--green)' : a.status === 'failed' ? 'color:var(--red);border-color:var(--red)' : ''}">${esc(a.id)} · ${STATUSES.has(a.status) ? tr(`s_${a.status}` as "s_ran") : esc(a.status)}</span>`).join(' ');
   const ran = r.analyzers.some((a) => a.status === 'ran');
   const fs = r.findings.map((f) => {
     const col = CLASS_COL[f.class] || 'var(--fg-muted)', key = pre + f.primary.file;
-    const extra = [f.evidence ? `<pre class="notr" style="font-size:11px;white-space:pre-wrap">${esc(f.evidence)}</pre>` : '', f.consequence ? `<div><b>Se ficar:</b> ${esc(f.consequence)}</div>` : '', f.verification ? `<div><b>Verificar:</b> ${esc(f.verification)}</div>` : ''].join('');
-    return `<div class="rv"><div class="rv-h"><span class="tag" style="color:${col};border-color:${col}">${CLASS_PT[f.class] || esc(f.class)}</span><b>${esc(f.message)}</b><span class="sp"></span><button class="lnk" data-action="open-line" data-on="${f.primary.startLine}:${esc(key)}">line ${f.primary.startLine}</button></div><div class="rv-b"><div class="notr" style="color:var(--fg-muted)">${esc(f.analyzer)}${f.rule ? ' · ' + esc(f.rule) : ''}</div>${extra}</div></div>`;
+    const extra = [f.evidence ? `<pre class="notr" style="font-size:11px;white-space:pre-wrap">${esc(f.evidence)}</pre>` : '', f.consequence ? `<div><b>${tr("ifKept")}</b> ${esc(f.consequence)}</div>` : '', f.verification ? `<div><b>${tr("toVerify")}</b> ${esc(f.verification)}</div>` : ''].join('');
+    return `<div class="rv"><div class="rv-h"><span class="tag" style="color:${col};border-color:${col}">${f.class in CLASS_COL ? tr(`c_${f.class}` as "c_bug") : esc(f.class)}</span><b>${esc(f.message)}</b><span class="sp"></span><button class="lnk" data-action="open-line" data-on="${f.primary.startLine}:${esc(key)}">${tr("line", { n: f.primary.startLine })}</button></div><div class="rv-b"><div class="notr" style="color:var(--fg-muted)">${esc(f.analyzer)}${f.rule ? ' · ' + esc(f.rule) : ''}</div>${extra}</div></div>`;
   }).join('');
-  return `<h2>Analisadores do projecto</h2><div class="sub">Os linters e compiladores instalados, sobre o ficheiro gravado no disco. Cada achado traz a evidência do analisador; tu decides.</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${runs || `<span class="sub">${txa("noneApplies")}</span>`}</div>${fs || (ran ? `<div class="sub">${txa("noFindings")}</div>` : '')}`;
+  return `<h2>${tr("analyzers")}</h2><div class="sub">${tr("analyzersNote")}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${runs || `<span class="sub">${txa("noneApplies")}</span>`}</div>${fs || (ran ? `<div class="sub">${txa("noFindings")}</div>` : '')}`;
 }
 
 /* ───── Under the hood — markup da tab (dono da view) ───── */
@@ -396,30 +399,27 @@ function renderHoodView(tab: unknown, host: HTMLElement): void {
     if (!q) return '';
     const table = (q.match(/\bFROM\s+(\w+)/i) || [])[1], col = (q.match(/\bWHERE\s+(\w+)\s*=/i) || [])[1];
     const idx = table && col ? Object.keys(files()).map(k => files()[k].content.match(new RegExp(`CREATE\\s+(?:UNIQUE\\s+)?INDEX\\s+(?:IF NOT EXISTS\\s+)?(\\w+)\\s+ON\\s+${table}\\s*\\(\\s*${col}\\b`, 'i'))).find(Boolean) : null;
-    return `<h2>Query plan</h2><div class="sub">What the planner can do with this query, derived from the CREATE INDEX statements in this workspace. Run <code>EXPLAIN QUERY PLAN</code> against the database to confirm.</div><pre class="hood-q notr">${esc(q)}</pre><div class="hood-p">${!table || !col ? stg('No WHERE on a column', null, 'nothing to look up by index') : idx ? stg(`SEARCH ${esc(table)} USING INDEX ${esc(idx[1])} (${esc(col)}=?)`, true, 'jumps straight to the matching rows') : stg(`SCAN ${esc(table)}`, false, `no index on ${esc(table)}(${esc(col)}) in this workspace — every row is read`)}</div>`;
+    return `<h2>${tr("plan")}</h2><div class="sub">${tr("planNote")}</div><pre class="hood-q notr">${esc(q)}</pre><div class="hood-p">${!table || !col ? stg(tr("noWhere"), null, tr("noWhereD")) : idx ? stg(`SEARCH ${esc(table)} USING INDEX ${esc(idx[1])} (${esc(col)}=?)`, true, tr("indexD")) : stg(`SCAN ${esc(table)}`, false, tr("scanD", { what: `${esc(table)}(${esc(col)})` }))}</div>`;
   }
   if (ext === 'rs') {
     /* as fases do compilador explicadas, sem as dar por verificadas: nada aqui compilou o ficheiro */
-    h = `<h2>Compiler pipeline</h2><div class="sub">What rustc does with this file. Build it (or open the Problems panel) to see where it actually stops.</div><div class="hood-p">${stg('Lex & parse', null, 'source → tokens → syntax tree')}${stg('Name resolution & macros', null, 'paths, use statements, derives and macro expansion')}${stg('Type check', null, 'every expression gets a type')}${stg('Borrow check', null, 'ownership and lifetimes')}${stg('MIR & optimisation', null, 'mid-level IR, inlining')}${stg('LLVM codegen', null, 'machine code for the target')}</div>`;
+    h = `<h2>${tr("pipeline")}</h2><div class="sub">${tr("pipelineNote")}</div><div class="hood-p">${stg(tr("lex"), null, tr("lexD"))}${stg(tr("names"), null, tr("namesD"))}${stg(tr("types"), null, tr("typesD"))}${stg(tr("borrow"), null, tr("borrowD"))}${stg(tr("mir"), null, tr("mirD"))}${stg(tr("llvm"), null, tr("llvmD"))}</div>`;
   }
   if (ext === 'rs' && /SELECT/.test(f.content)) h += qplan(f);
   else if (ext === 'sql') h = qplan(f);
   if (ext === 'rs' || ext === 'sql') { /* já tratado acima */ }
-  else if (['ts', 'js', 'jsx'].includes(ext)) h = `<h2>Build & runtime</h2><div class="hood-p">${stg('tsc type check', !/:\s*any\b/.test(f.content) || null, 'types erased after checking')}${stg('esbuild / Vite transform', true, 'TS → JS, one module per file in dev')}${stg('Bundle', true, 'tree-shaken into the desktop app')}${/innerHTML/.test(f.content) ? stg('innerHTML write', false, 'the browser parses the string as HTML: costs a parse + style recalc, and runs any markup inside it') : ''}${/invoke</.test(f.content) ? stg('Tauri IPC', true, 'JSON-serialised call into the Rust backend, async') : ''}</div>`;
-  else if (/Dockerfile$/.test(p)) h = `<h2>Image layers</h2><div class="sub">Each instruction is a cached layer; a change invalidates it and every layer after it.</div><div class="hood-p">${f.content.split('\n').filter(l => /^(FROM|COPY|RUN|USER|ENV|EXPOSE|CMD|ENTRYPOINT|WORKDIR)/.test(l)).map(l => stg(esc(l), /^COPY src/.test(l) && /cargo build/.test(f.content) ? false : true, /^FROM/.test(l) ? 'base layer' : /^COPY src/.test(l) ? 'changes on every edit — everything below rebuilds' : /^RUN/.test(l) ? 'cached until a layer above changes' : 'metadata only')).join('')}</div>`;
+  else if (['ts', 'js', 'jsx'].includes(ext)) h = `<h2>${tr("build")}</h2><div class="hood-p">${stg(tr("tsc"), !/:\s*any\b/.test(f.content) || null, tr("tscD"))}${stg(tr("vite"), true, tr("viteD"))}${stg(tr("bundle"), true, tr("bundleD"))}${/innerHTML/.test(f.content) ? stg(tr("inner"), false, tr("innerD")) : ''}${/invoke</.test(f.content) ? stg('Tauri IPC', true, tr("ipcD")) : ''}</div>`;
+  else if (/Dockerfile$/.test(p)) h = `<h2>${tr("layers")}</h2><div class="sub">${tr("layersNote")}</div><div class="hood-p">${f.content.split('\n').filter(l => /^(FROM|COPY|RUN|USER|ENV|EXPOSE|CMD|ENTRYPOINT|WORKDIR)/.test(l)).map(l => stg(esc(l), /^COPY src/.test(l) && /cargo build/.test(f.content) ? false : true, /^FROM/.test(l) ? tr("lFrom") : /^COPY src/.test(l) ? tr("lCopy") : /^RUN/.test(l) ? tr("lRun") : tr("lMeta"))).join('')}</div>`;
   else if (/docker-compose\.yml$/.test(p)) {
     const sv: Svc[] = composeServices() || [], order: Svc[] = [];
     const vis = (s: Svc): void => { if (order.includes(s)) return; s.deps.forEach(d => { const x = sv.find(y => y.name === d); if (x) vis(x); }); order.push(s); };
     sv.forEach(vis);
-    h = `<h2>Start order</h2><div class="hood-p">${order.map((s, i) => stg(`${i + 1}. ${esc(s.name)}`, true, `${s.build ? 'build ./' + esc(s.build) : esc(s.image || '')}${s.deps.length ? ' · after ' + s.deps.map(esc).join(', ') : ''}${s.hc ? ' · healthcheck' : ''}`)).join('')}</div>`;
-  } else h = `<div class="sub">${f.content.split('\n').length} lines · ${f.content.length} bytes. No deeper view for this file type yet.</div>`;
-  host.innerHTML = `<div class="page" style="max-width:860px"><h1>${txt("underTheHood")}</h1><div class="sub notr">${esc(short(p))}</div>${h}<div class="sub" style="margin-top:20px">Derived from the code in this workspace.</div></div>`;
+    h = `<h2>${tr("order")}</h2><div class="hood-p">${order.map((s, i) => stg(`${i + 1}. ${esc(s.name)}`, true, `${s.build ? 'build ./' + esc(s.build) : esc(s.image || '')}${s.deps.length ? ' · ' + tr("after", { list: s.deps.map(esc).join(', ') }) : ''}${s.hc ? ' · healthcheck' : ''}`)).join('')}</div>`;
+  } else h = `<div class="sub">${tr("plain", { lines: f.content.split('\n').length, bytes: f.content.length })}</div>`;
+  host.innerHTML = `<div class="page" style="max-width:860px"><h1>${txt("underTheHood")}</h1><div class="sub notr">${esc(short(p))}</div>${h}<div class="sub" style="margin-top:20px">${tr("derived")}</div></div>`;
 }
 
-/* ── publicação no window (confinada ao bridge via `publish`): só o `hoodCmd` (o e2e do hood
-   chama-o); o resto lê-se por import desde a U7p5 do ADR-0004. ── */
-publish({ hoodCmd });
-export { renderCreviewView, renderHoodView, curFile, explainCmd, reviewCmd, reviewFindings, closePanel };
+export { renderCreviewView, renderHoodView, curFile, explainCmd, reviewCmd, hoodCmd, reviewFindings, closePanel };
 
 /* ───── tabela de acções (ADR-0002, Fase 4) ─────
    Liga o nome de acção (`data-action`) ao efeito; o payload viaja SÓ em `data-on` (o golden

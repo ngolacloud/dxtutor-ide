@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, gitState, store } from "./harness";
 import { changeSetsOfWorkingTree, commitMessageFor, parseChangeSetGroups, rangesText, setLabel, type ChangeSetGroup } from "../src/features/scm/domain/changesets";
 import { makeGitExtras } from "../src/features/scm/application/git-extras";
 import type { GitExtrasPort, GitWorkspacePort } from "../src/features/scm/application/extras-ports";
@@ -196,8 +196,8 @@ beforeEach(async () => {
   ipc = [];
   w.DXR = { root: "/proj", git: true, flush: () => undefined, idle: async () => undefined, reloadDisk: async () => undefined, syncGit: async () => undefined };
   w.REPO = true;
-  w.ROOT = "/proj/";
-  w.FS["/proj/src/a.rs"] = { content: "fn a() {}\n// paginate\n", orig: "fn a() {}\n" };
+  vi.spyOn(store().workspaceStore, "root", "get").mockReturnValue("/proj/");
+  store().workspaceStore.files["/proj/src/a.rs"] = { content: "fn a() {}\n// paginate\n", orig: "fn a() {}\n" };
   const handlers: Record<string, () => unknown> = {
     git_stash: () => ({ stashes: [], output: "" }),
     git_worktree: () => [],
@@ -206,19 +206,19 @@ beforeEach(async () => {
   };
   w.__TAURI__ = { core: { invoke: async (cmd: string) => { ipc.push(cmd); if (!handlers[cmd]) throw new Error("comando inesperado: " + cmd); return handlers[cmd](); } } };
 });
-afterEach(() => { delete w.__TAURI__; delete w.DXR; delete w.REPO; delete w.FS["/proj/src/a.rs"]; w.STAGED.clear(); SCMM.setCommitMsg(""); });
+afterEach(() => { delete w.__TAURI__; delete w.DXR; delete w.REPO; delete store().workspaceStore.files["/proj/src/a.rs"]; gitState().STAGED.clear(); SCMM.setCommitMsg(""); });
 
 describe("ligação", () => {
   it("o pane mostra o conjunto da DX-7; Stage prepara o ficheiro; o ficheiro abre o diff", async () => {
     if (!document.getElementById("pane-scm")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-scm"></div>');
-    w.RP.scm();
+    store().RP.scm();
     const pane = document.getElementById("pane-scm")!;
     await vi.waitFor(() => expect(pane.querySelector('[data-action="gx-cs-stage"][data-on="DX-7"]')).not.toBeNull());
     expect(pane.textContent).toContain("Co-Dev change sets");
     expect(pane.textContent).toContain("Paginate the list");
     expect(ipc).toContain("project_change_sets");
     (pane.querySelector('[data-action="gx-cs-stage"]') as HTMLElement).click();
-    expect([...w.STAGED]).toEqual(["/proj/src/a.rs"]);
+    expect([...gitState().STAGED]).toEqual(["/proj/src/a.rs"]);
     expect(SCMM.commitMsg()).toBe("Paginate the list (DX-7)");
     // the repainted pane shows it in the message box (the message is set before staging repaints)
     expect((document.getElementById("scm-msg") as HTMLInputElement).value).toBe("Paginate the list (DX-7)");
@@ -231,7 +231,7 @@ describe("ligação", () => {
 
   it("um sinal do Co-Dev volta a pedir os change sets", async () => {
     if (!document.getElementById("pane-scm")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-scm"></div>');
-    w.RP.scm();
+    store().RP.scm();
     await vi.waitFor(() => expect(ipc).toContain("project_change_sets"));
     const before = ipc.filter((c) => c === "project_change_sets").length;
     // the app's own instance (bootApp loads the modules again for each test)

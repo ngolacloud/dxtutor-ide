@@ -1,6 +1,6 @@
 // U4d1 (ADR-0004): a «shell» da janela em features/shell.ts.
 import { beforeEach, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import { hd } from "../src/core";
 
 let w: Window & Record<string, any>;
@@ -10,20 +10,22 @@ const $ = (s: string) => document.querySelector(s) as HTMLElement;
 beforeEach(async () => {
   w = (await bootApp()) as Window & Record<string, any>;
   SHM = await import("../src/features/shell");
+  // a barra de actividade é montada pelo boot6 (que não corre no harness)
+  (await import("../src/boot")).ACTS.push({ ic: "scm", pane: "scm", title: "Source Control" }, { ic: "sparkle", pane: "codev", title: "Co-Dev" });
   SHM.buildActivity();
 });
 
 it("setPane mostra o painel, marca o botão, chama o renderer de RP e actualiza o dono", async () => {
   const { layoutStore } = await import("../src/app/store/layout");
   const spy = vi.fn();
-  w.RP.__teste = spy;
+  store().RP.__teste = spy;
   document.body.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-__teste"></div>');
   SHM.setVar("--side-w", "250px");
   SHM.setPane("__teste");
   expect(spy).toHaveBeenCalledTimes(1);
   expect($("#pane-__teste").classList.contains("show")).toBe(true);
   expect(layoutStore.pane).toBe("__teste");
-  expect(w.PANE).toBe("__teste");
+  expect(store().layoutStore.pane).toBe("__teste");
   // clicar no activo com tgl recolhe a barra lateral
   SHM.setPane("__teste", true);
   expect(SHM.getVar("--side-w")).toBe("0px");
@@ -44,8 +46,6 @@ it("togglePanel/setPanelTab: abre o painel inferior e mostra o separador pedido"
 
 it("badges conta as alterações por commitar e marca a execução do Co-Dev", async () => {
   const { agentStore } = await import("../src/app/store");
-  // o botão do Co-Dev entra no ACTS pelo boot6 (que não corre no harness)
-  (await import("../src/boot")).ACTS.push({ ic: "sparkle", pane: "codev", title: "Co-Dev" });
   SHM.buildActivity();
   agentStore.run.active = true;
   SHM.badges();

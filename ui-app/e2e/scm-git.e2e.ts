@@ -174,8 +174,9 @@ test("RF-E08: the Co-Dev change sets of the working tree, by issue — Stage sug
   await head.hover(); // the row's actions show on hover, as in the other rows
   await pane.locator('[data-action="gx-cs-stage"][data-on="PRJ-3"]').click();
   await expect(page.locator("#scm-msg")).toHaveValue("Lex the digits (PRJ-3)");
-  // the editor's file keys are ROOT + the project path
-  await expect.poll(() => page.evaluate(() => { const w = window as unknown as { STAGED: Set<string>; ROOT: string }; return [...w.STAGED].map((k) => k.replace(w.ROOT, "")); })).toEqual(["src/lib.rs"]);
+  // the file is in the staged section now (its row's button takes it out)
+  await expect(pane.locator('.sc-file:has(button[data-action="stage"][title="Unstage"])')).toHaveCount(1);
+  await expect(pane.locator('.sc-file:has(button[data-action="stage"][title="Unstage"]) .nm')).toHaveText("lib.rs");
   // the file opens its diff
   await page.locator('#pane-scm [data-action="gx-cs-open"]').click();
   await expect(page.locator(".tab.active")).toContainText("lib.rs");

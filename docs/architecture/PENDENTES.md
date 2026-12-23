@@ -8,8 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | # | Fatia | ADR | O que é | Ainda por fazer se |
 |---|---|---|---|---|
-| 1 | U7p23 → U7p27 | [0011](ADR-0011-fecho-da-ui-limpa.md) | As outras globais, dono a dono (65 hoje) | `bash scripts/ui-metrics.sh` dá mais de 0 globais |
-| 3 | C2g3, C2h | 0011 | Os textos por chave que faltam: o Project, a arquitectura, a revisão de código, o resto; depois sai o motor (462 pares hoje) | a métrica U6 do `ui-metrics.sh` |
+| 3 | C2g4 → C2h | 0011 | Os textos por chave que faltam: os papéis (`ROLE`), o que os goldens fixam em português e o quadro antigo (P4b); depois sai o motor (167 pares hoje), que também escreve as teclas do macOS (`keyLabels`) | a métrica U6 do `ui-metrics.sh` |
 | 6 | B5b | 0012 | Partir o `board.rs` (2369), depois da P4b, que lhe tira código | idem |
 | 8 | P7b | 0014 | `agentStory`, com a P4b (o quadro antigo é quem o chama) | a linha do ADR |
 

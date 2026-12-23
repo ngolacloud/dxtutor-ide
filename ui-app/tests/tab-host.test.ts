@@ -3,7 +3,7 @@
 // with no editor under it, and the next paint of the editor threw (`#ed-hl` is null) — the self-test's `debug`,
 // `debugR23` and `extensions` steps failed that way in a long run (2026-12-22).
 import { beforeEach, expect, it } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 let w: any; // eslint-disable-line @typescript-eslint/no-explicit-any — the harness window
 let S: typeof import("../src/app/store");
@@ -12,7 +12,7 @@ let file = "";
 beforeEach(async () => {
   w = await bootApp();
   S = await import("../src/app/store");
-  file = w.ROOT + "crates/lexer/src/lib.rs";
+  file = store().workspaceStore.root + "crates/lexer/src/lib.rs";
 });
 
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 20));

@@ -10,6 +10,10 @@ import type { SessionSlotView } from "../application/codev-sessions";
 import { applyRun, ask, card, decided, gate as baseGate, idleRun, presenter as base, runLabel, scrollMsgs, snapshotRun, user, waitingLabel, type RunRecord } from "./chat-view";
 import * as bridge from "../infrastructure/legacy-bridge";
 import { swapQueue } from "./composer";
+import { translator } from "../../../app/i18n";
+import { CODEV_CHAT_VIEW_MESSAGES } from "./chat-view-messages";
+
+const tv = translator(CODEV_CHAT_VIEW_MESSAGES);
 
 export interface SessionViewOptions {
   /** «Co-Dev · DX-12»: para o aviso de uma decisão em segundo plano. */
@@ -52,7 +56,7 @@ export function makeSessionView(opts: SessionViewOptions, startVisible: boolean)
   const presenter: ChatPresenter = {
     ...base,
     userMessage: (t) => user(t, into()),
-    thinking: (speaker) => card(speaker, '<span class="spin"></span> a pensar…', into()),
+    thinking: (speaker) => card(speaker, `<span class="spin"></span> ${tv("thinking")}`, into()),
     beginRun(label) {
       if (visible) base.beginRun(label);
       else Object.assign(rec, { active: true, paused: false, stop: false, pend: null, label, t0: Date.now() });

@@ -2,9 +2,9 @@
 import { groupShortcuts } from "../src/features/codev/domain/shortcut-groups";
 import { settingsPageHtml } from "../src/features/codev/ui/settings-view";
 import { beforeEach, describe, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
-const w = window as unknown as { LOCALE: string; PROV: Record<string, { ep: string }>; VIEW: Record<string, (t: unknown, h: HTMLElement) => void> };
+const w = window as unknown as { PROV: Record<string, { ep: string }>; VIEW: Record<string, (t: unknown, h: HTMLElement) => void> };
 let C: typeof import("../src/features/codev");
 const host = (): HTMLElement => document.querySelector<HTMLElement>("#ebody")!;
 const shown = (): string[] => [...host().querySelectorAll<HTMLElement>(".set-cat")].filter((s) => !s.hidden).map((s) => s.dataset.cat!);
@@ -13,7 +13,7 @@ const nav = (cat: string): void => host().querySelector<HTMLElement>(`.set-nav [
 beforeEach(async () => {
   await bootApp();
   C = await import("../src/features/codev");
-  w.LOCALE = "en";
+  store().layoutStore.locale = "en";
 });
 
 describe("Definições", () => {
@@ -109,15 +109,15 @@ describe("Definições", () => {
     change(" http://10.0.0.5:11434 ");
     expect(cfg().ollama.ep).toBe("http://10.0.0.5:11434");
     expect(cfg().claude.ep).toBeUndefined();
-    w.PROV.ollama.ep = was; // como num arranque novo
+    (await import("../src/app/store")).agentStore.providers.ollama.ep = was; // como num arranque novo
     loadCfg();
-    expect(w.PROV.ollama.ep).toBe("http://10.0.0.5:11434");
+    expect((await import("../src/app/store")).agentStore.providers.ollama.ep).toBe("http://10.0.0.5:11434");
     change("");
     expect(input.value).toBe(was);
     expect(cfg().ollama.ep).toBeUndefined();
   });
   it("em português os textos da página saem em português", () => {
-    w.LOCALE = "ptAO";
+    store().layoutStore.locale = "ptAO";
     C.openSettings("models");
     expect(host().querySelector(".set-nav")!.textContent).toContain("Atalhos");
     expect(host().querySelector('[data-cat="models"]')!.textContent).toContain("Endereço do servidor");

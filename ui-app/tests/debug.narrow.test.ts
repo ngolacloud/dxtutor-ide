@@ -5,11 +5,12 @@ import { stackBlock } from "../src/features/debug/ui/dbgx-view";
 import { DBGX_MESSAGES } from "../src/features/debug/ui/dbgx-messages";
 import { translator } from "../src/app/i18n";
 import { bootApp } from "./harness";
+import { layoutStore } from "../src/app/store/layout";
 
 /* O depurador em painéis estreitos e em português: singulares certos, o assistente que se mede pelo painel e o
    separador escolhido sempre à vista. */
 const t = translator(DBGX_MESSAGES);
-afterEach(() => { (window as unknown as { LOCALE: string }).LOCALE = "en"; });
+afterEach(() => { layoutStore.locale = "en"; });
 
 describe("depurador", () => {
   it("um só frame de biblioteca diz-se no singular, nas duas línguas", () => {
@@ -17,7 +18,7 @@ describe("depurador", () => {
     const libs = (n: number) => stackBlock(t, { stack: [frame("/w/src/main.rs", "main"), ...Array.from({ length: n }, (_, i) => frame("/rustc/x/library/std/rt.rs", `l${i}`))], frame: 0 } as never, "/w", true, new Set());
     expect(libs(1)).toContain("1 library frame<");
     expect(libs(2)).toContain("2 library frames<");
-    (window as unknown as { LOCALE: string }).LOCALE = "ptAO";
+    layoutStore.locale = "ptAO";
     expect(libs(1)).toContain("1 frame de uma biblioteca");
   });
 

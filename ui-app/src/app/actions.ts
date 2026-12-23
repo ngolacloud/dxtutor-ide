@@ -56,11 +56,6 @@ export function registerActions(table: Record<string, ActionSpec>): void {
 /** Se `name` está registado (para os testes de cablagem: todo o `data-action="dono:nome"` no markup tem dono). */
 export const hasAction = (name: string): boolean => REG.has(name);
 
-/** Chama a função publicada `name` NO ACTO, como o handler inline (que resolvia o nome no window
- *  ao clicar — a versão publicada, eventualmente decorada ou trocada pelo desktop). */
-export const callGlobal = (name: string, ...a: unknown[]): unknown =>
-  (window as unknown as Record<string, (...x: unknown[]) => unknown>)[name](...a);
-
 /** O payload de várias partes: o markup escreve `data-on="${esc(JSON.stringify([a, b]))}"`. */
 export const args = <T extends unknown[]>(c: ActionCtx): T => JSON.parse(c.on) as T;
 

@@ -14,11 +14,11 @@ import { writeFile } from "../../features/workspace";
 import { openPath, show, closeTab } from "../../features/tabs";
 import type { DesktopContext } from "./context";
 import { desktopPorts } from "../../app/desktop";
-import { RP } from "../../app/store/registry";
+import { RP, VIEW } from "../../app/store/registry";
 import { projectClient } from "../tauri/project";
 import { auditClient } from "../tauri/audit";
 import { services } from "../../app/services";
-import { log } from "../../core";
+import { log, toast } from "../../core";
 import { gitClient } from "../tauri/git";
 import { gitExtras } from "../../features/scm/extras";
 import { git as projectGit, dialog as projectDialog } from "../../features/project/infrastructure/legacy-bridge";
@@ -30,6 +30,8 @@ import { listen, invoke } from "../tauri/core";
 import { codevAsk } from "../../app/codev-ask";
 import { tauriLspConfig } from "../../features/lsp/infrastructure/tauri";
 import { tauriVault } from "../../features/vault/infrastructure/tauri";
+import { openArch } from "../../features/arch";
+import { ARCH_MESSAGES } from "../../features/arch/ui/messages";
 import { tauriRulesGateway } from "../../features/arch/infrastructure/tauri";
 import { gfAsk } from "../../features/checkpoint";
 import { sdAdd } from "../../features/studio";
@@ -38,9 +40,15 @@ import { goPane, toggleSide, togglePanel, setPanelTab, getVar, setVar, sideOpen 
 /* U7p19: a paleta saiu do window — o auto-teste importa-a, como quem avalia depois dela */
 import { palette, closePal } from "../../features/palette";
 /* ADR-0011 C2d: os rótulos da barra de menus vêm de um catálogo por chave — o auto-teste reconstrói-os nas duas línguas */
-import { buildMenus, CMD } from "../../app/commands";
+import { buildMenus } from "../../app/commands";
 import { MENUS_MESSAGES } from "../../app/menus-messages";
 import { LABELS_MESSAGES } from "../../app/labels-messages";
+import { REVIEW_TAB_MESSAGES } from "../../features/codereview/ui/tab-messages";
+import { CODEREVIEW_MESSAGES } from "../../features/codereview/ui/messages";
+import { PROJECT_LABEL_MESSAGES } from "../../features/project/ui/label-messages";
+import { FRAME_MESSAGES } from "../../app/frame-messages";
+import { CODEV_ENGINE_MESSAGES } from "../../features/codev/application/messages";
+import { TABS_MESSAGES } from "../../features/tabs.messages";
 import { TEAM_MESSAGES, TEAM_NEW_MESSAGES } from "../../features/team.messages";
 import { CODEV_RUN_MESSAGES, CODEV_RUN_NEW_MESSAGES } from "../../features/codev/ui/run-messages";
 import { openCodevRun } from "../../features/codev/index";
@@ -50,7 +58,7 @@ import { currentLocale } from "../../app/i18n";
 import { mkIssue, delegate, BL } from "../../features/board";
 import { badges } from "../../features/shell";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
-import { STOP, provState } from "../../features/codev";
+import { STOP, newChat, provState } from "../../features/codev";
 import { SLASH_ACTIONS } from "../../features/codev/domain/composer";
 import { composerText } from "../../features/codev/ui/composer-messages";
 import { agentStore, editorStore } from "../../app/store";
@@ -60,7 +68,7 @@ import { renderRunPane } from "../../features/run";
 import { renderSearchPane } from "../../features/search";
 import { renderAccountPane } from "../../features/account";
 import { renderGraphView, graphScreen } from "../../features/scm/graph-screen";
-import { rtConnect, k8sConnect, dxDeploy, drawRemote, dcAttach, dcDetach, OBS, openObserve, ENVX, envState, devc, pDc, KCTX, hydrateEnvs } from "../../features/infra";
+import { rtConnect, k8sConnect, dxDeploy, drawRemote, dcAttach, dcDetach, OBS, openObserve, ENVX, envState, devc, pDc, KCTX, hydrateEnvs, ENVS } from "../../features/infra";
 import { stage, gitMerge, changes, commit, checkout, gfStart, gfFinish } from "../../features/scm";
 import { hunks, undo, bisect, merge3, sync, launchpad, composer } from "../../features/scm/extras";
 import { setLanes } from "../../features/scm/infrastructure/legacy-bridge";
@@ -73,6 +81,13 @@ import { diagnostics } from "../../features/diagnostics";
 import { providersClient } from "../tauri/providers";
 import { renderTestPane } from "../../features/testing/index";
 import { EXS, extInstall, extRemove } from "../../features/ext";
+import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
+import { designStore } from "../../app/store/design";
+import { MENUS, CMD, setCommand } from "../../app/store/commands";
+import { loadCfg, save as saveConfig } from "../../app/store/config";
+import { workspaceStore } from "../../app/store/workspace";
+import { layoutStore } from "../../app/store/layout";
+import { pair as openPair } from "../../features/welcome/infrastructure/legacy-bridge";
 
 /* r23 F2: the cache of the brief's acceptance test, with its bug (eviction takes the newest end) */
 const LRU_SRC = `use std::collections::{HashMap, VecDeque};
@@ -221,21 +236,21 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   await step("tabsDoor", async () => {
     const W = window as unknown as Record<string, unknown>;
     const left = ["openTab", "openPath", "tabOf", "show"].filter(n => W[n] !== undefined);
-    const before = W.cur as string | null, key = Object.keys(FS)[0];
+    const before = editorStore.currentTabId as string | null, key = Object.keys(workspaceStore.files)[0];
     if (!key) throw new Error("tabs door: the project has no file to open");
     const press = (action: string, on: string) => { const b = document.createElement("button"); b.dataset.action = action; b.dataset.on = on; document.body.appendChild(b); b.click(); b.remove(); };
     const bar = () => document.querySelectorAll("#breadcrumbs .ed-acts button").length;
     openPath(key);
-    const byImport = W.cur === key && bar() >= 5;
+    const byImport = editorStore.currentTabId === key && bar() >= 5;
     services.tabs!.openTab({ id: "tabs-door", title: "door", kind: "welcome" });
-    const away = W.cur === "tabs-door";
+    const away = editorStore.currentTabId === "tabs-door";
     press("diff:open", key);
-    const fromDiff = W.cur === key && bar() >= 5;
+    const fromDiff = editorStore.currentTabId === key && bar() >= 5;
     show("tabs-door");
     press("diagnostics:open", JSON.stringify([key, 1]));
-    const fromProblem = W.cur === key;
+    const fromProblem = editorStore.currentTabId === key;
     closeTab("tabs-door"); show(before);
-    const out = { noGlobals: !left.length, byImport, away, fromDiff, fromProblem, back: W.cur === before };
+    const out = { noGlobals: !left.length, byImport, away, fromDiff, fromProblem, back: editorStore.currentTabId === before };
     if (Object.values(out).some(v => !v)) throw new Error("tabs door: " + JSON.stringify({ ...out, left }));
     return out;
   });
@@ -244,16 +259,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   await step("workspaceDoor", async () => {
     const W = window as unknown as Record<string, unknown>, WS = services.workspace!;
     const left = ["writeFile", "refresh", "extOf", "short"].filter(n => W[n] !== undefined);
-    const key = (W.ROOT as string) + "workspace-door.md";
+    const key = (workspaceStore.root as string) + "workspace-door.md";
     const shown = () => (document.getElementById("pane-explorer")?.textContent ?? "").includes("workspace-door.md");
     writeFile(key, "# door\n");
-    const byImport = FS[key]?.content === "# door\n" && shown();
-    delete FS[key];
+    const byImport = workspaceStore.files[key]?.content === "# door\n" && shown();
+    delete workspaceStore.files[key];
     const btn = document.querySelector<HTMLElement>('#pane-explorer [data-ic="refresh"]');
     btn?.click();
     let byButton = false;
     for (let i = 0; i < 30 && !byButton; i++) { byButton = !!btn && !shown(); if (!byButton) await new Promise(r => setTimeout(r, 100)); }
-    if (FS[key]) delete FS[key];
+    if (workspaceStore.files[key]) delete workspaceStore.files[key];
     WS.refresh(false, true);
     const out = { noGlobals: !left.length, byImport, byButton, extOf: WS.extOf(key) === "md", short: WS.short(key) === "workspace-door.md", clean: !shown() };
     if (Object.values(out).some(v => !v)) throw new Error("workspace door: " + JSON.stringify({ ...out, left }));
@@ -282,13 +297,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (Object.values(out).some(v => v !== true)) throw new Error("output door: " + JSON.stringify(out));
     return out;
   });
-  await step("ui", () => ({ files: Object.keys(FS).length, menus: MENUS.map(m => m.t), sample: typeof SAMPLE, provState: Object.keys(PROV).map(provState) }));
+  await step("ui", () => ({ files: Object.keys(workspaceStore.files).length, menus: MENUS.map(m => m.t), sample: typeof agentStore.sampler, provState: Object.keys(agentStore.providers).map(provState) }));
   /* U7p17 do ADR-0004: a navegação de painéis saiu do `window`. Prova na app real que os três caminhos continuam a
      levar ao mesmo sítio: o import (a função chamada directamente), o despachante partilhado da moldura pelo registo
      (`#tgl-side`, `#tgl-panel`, `#st-prob` → `services.shell`) e os atalhos globais, que eram leitores de uma SEGUNDA
      fachada do window no mesmo ficheiro (lição L20) — o Ctrl+Shift+A fora do editor é precisamente o que partiu. */
   await step("paneNav", () => {
-    const side0 = sideOpen(), panel0 = getVar("--panel-h"), pane0 = (window as unknown as { PANE?: string }).PANE ?? "explorer";
+    const side0 = sideOpen(), panel0 = getVar("--panel-h"), pane0 = layoutStore.pane ?? "explorer";
     const shows = (id: string) => !!document.getElementById(id)?.classList.contains("show");
     const key = (k: string, shift = false) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: k, ctrlKey: true, shiftKey: shift, bubbles: true }));
     const click = (sel: string) => { const el = document.querySelector(sel); if (!el) throw new Error("falta " + sel); el.dispatchEvent(new MouseEvent("click", { bubbles: true })); };
@@ -324,7 +339,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     /* os rótulos incluem os dos submenus (Preferências › Definições/Tema) */
     type MItem = { l?: string; sub?: MItem[] };
     const flat = (items: MItem[]): string[] => items.flatMap(i => [i.l ?? "", ...(i.sub ? flat(i.sub) : [])]);
-    const labels = MENUS.flatMap(m => flat(m.items as MItem[]));
+    services.menus?.buildMenubar();
+    /* os títulos lêem-se da barra desenhada: o «Run» do menu é também o nome por que os módulos o procuram */
+    const labels = [...MENUS.flatMap(m => flat(m.items as MItem[])), ...Array.from(document.querySelectorAll("#menubar .menu-top"), b => b.textContent ?? "")];
     /* o desktop tem a SUA barra (Project, Pair): repõe-se a de antes, não a do `buildMenus` */
     MENUS.length = 0; MENUS.push(...menusBefore); services.menus?.buildMenubar();
     const keys = Object.keys(MENUS_MESSAGES[loc]) as Array<keyof typeof MENUS_MESSAGES["en"]>;
@@ -351,8 +368,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const loc = currentLocale(), M = LABELS_MESSAGES[loc], names = CMD.map(c => c[0]);
     const want = Object.values(M).filter(v => /^[^:]+: /.test(v)).map(v => v.replace("{n}", "1"));
     const missing = want.filter(v => !names.includes(v));
-    const pane0 = (window as unknown as { PANE?: string }).PANE ?? "explorer", side0 = sideOpen();
-    let found = "", search = false;
+    const pane0 = layoutStore.pane, side0 = sideOpen();
+    let found: string, search: boolean;
     try {
       palette(">" + M.gitSwitchBranch);
       found = document.querySelector("#pal-list .pi span")?.textContent ?? "";
@@ -376,7 +393,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const click = (s: string) => q(s)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     const labels = () => Array.from(document.querySelectorAll('#cc-pop [data-action="cc-do"] .cc-it-t > span')).map((e) => e.textContent ?? "");
     const want = SLASH_ACTIONS.filter((a) => a.id !== "effort").map((a) => composerText(`act_${a.id}`));
-    let shown: string[] = [], filtered: string[] = [];
+    let shown: string[], filtered: string[];
     try {
       click("#cc-slash");
       shown = labels();
@@ -398,7 +415,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const loc = currentLocale(), M = { ...TEAM_MESSAGES[loc], ...TEAM_NEW_MESSAGES[loc] };
     let text = "";
     try { openTeam(); text = document.querySelector(".page")?.textContent ?? ""; } finally { closeTab("team"); }
-    const want = [M.teamOfAssistants, M.tpl_pair, M.tplD_critical, M.right_code, M.youDecide, M.harnessIntro, M.explainFirst, M.task_db, M.cap_reason];
+    const want = [M.teamOfAssistants, M.tpl_pair, M.tplD_critical, M.right_code, M.youDecide, M.harnessIntro, M.explainFirst, M.task_db, M.cap_reason, M.agent_arq, M.agentD_db];
     const missing = want.filter((x) => !text.includes(x));
     if (missing.length) throw new Error("feature texts: " + JSON.stringify({ loc, missing }));
     /* C2g2: o separador «Co-Dev run» (as secções aparecem sempre; o conteúdo depende da conversa) */
@@ -408,7 +425,26 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const wantRun = run.includes(R2.needsDesktop) ? [R2.run] : [R2.run, R2.lastTurn, R2.permissions, R2.mcpHooks, R2.refresh];
     const missingRun = wantRun.filter((x) => !run.includes(x));
     if (missingRun.length) throw new Error("run texts: " + JSON.stringify({ loc, missingRun }));
-    return { locale: loc, checked: want.length + wantRun.length };
+    /* C2g3: o Studio de arquitectura, vazio ou com o desenho guardado desta pasta */
+    const A = ARCH_MESSAGES[loc];
+    let arch = "";
+    try { openArch(); arch = document.querySelector(".arch-studio")?.textContent ?? ""; } finally { closeTab("arch"); }
+    const wantArch = ["⤳ " + A.connect, "＋ " + A.group, A.system, A.events, A.design, A.validation, A.target];
+    const missingArch = wantArch.filter((x) => !arch.includes(x));
+    if (missingArch.length) throw new Error("architecture texts: " + JSON.stringify({ loc, missingArch }));
+    /* C2g4b: a moldura (o index.html traz o inglês; o arranque escreve a língua guardada) */
+    const F = FRAME_MESSAGES[loc];
+    const frame: readonly (readonly [string, string])[] = [["#tgl-side", F.toggleSidebar], ["#tgl-agent", F.codevPanel], ["#ag-model", F.chooseModel], ["#st-pos", F.goToLine], ["#st-bell", F.notifications]];
+    const badFrame = frame.filter(([sel, t]) => document.querySelector(sel)?.getAttribute("title") !== t).map(([sel]) => sel);
+    if (!document.querySelector(".cmd-center")?.textContent?.includes(F.commandCentre)) badFrame.push(".cmd-center");
+    if (badFrame.length) throw new Error("frame texts: " + JSON.stringify({ loc, badFrame }));
+    /* C2g4e: a barra de acções do editor e o cabeçalho do percurso */
+    const B = TABS_MESSAGES[loc], file = Object.keys(workspaceStore.files)[0];
+    let acts = "";
+    if (file) { openPath(file); acts = document.querySelector("#breadcrumbs .ed-acts")?.textContent ?? ""; }
+    const badActs = file ? [B.explain, B.hood].filter((x) => !acts.includes(x)) : [];
+    if (badActs.length) throw new Error("editor action texts: " + JSON.stringify({ loc, badActs, acts }));
+    return { locale: loc, checked: want.length + wantRun.length + wantArch.length + frame.length + 1 + (file ? 2 : 0) };
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,
@@ -471,7 +507,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     return { caps, saved, masked: !leak, keptOthers, restored: !restored.openaiKey };
   });
   if (R.root) {
-    await step("open", () => ({ root: R.root, git: R.git, branch: BRANCH, commits: GIT.order.length, files: Object.keys(R.disk).length }));
+    await step("open", () => ({ root: R.root, git: R.git, branch: gitStore.branch, commits: GIT.order.length, files: Object.keys(R.disk).length }));
     /* the self-test never touches the person's own dev app (2026-12-22): every unbundled `target/debug` run shared one
        WebKit store, and a run left its temporary folder as the folder to reopen. This window's store is in memory only,
        and it starts empty: the recent folders are this run's alone. `scripts/selftest.sh` reads the person's stores
@@ -531,15 +567,15 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (base !== "yes") throw new Error(`the Project base is not in ${dir}`);
       return { own: true, base: "board.sqlite3" };
     });
-    await step("autosave", async () => { writeFile(ROOT + "notes/selftest.txt", "written by the IDE\n"); flushSave(); await idle(); return (await sh("cat", ["notes/selftest.txt"])).stdout.trim(); });
+    await step("autosave", async () => { writeFile(workspaceStore.root + "notes/selftest.txt", "written by the IDE\n"); flushSave(); await idle(); return (await sh("cat", ["notes/selftest.txt"])).stdout.trim(); });
     await step("commit", async () => { const c = commit("test: commit from the desktop IDE"); await idle(); await idle(); return { virtual: !!c, head: (await git("log", "-1", "--format=%s")).stdout.trim(), graph: GIT.order.length }; });
     await step("gitflow", async () => {
       const b = gfStart("feature", "selftest-flow"); await idle();
-      writeFile(ROOT + "notes/flow.txt", "x\n"); flushSave(); commit("feat: flow"); await idle();
+      writeFile(workspaceStore.root + "notes/flow.txt", "x\n"); flushSave(); commit("feat: flow"); await idle();
       gfFinish(b); await idle(); await idle();
       // ADR-0012: the checkouts, the tag and the branch deletion go through git_* — a release proves the tag
       const rel = gfStart("release", "9.9.9"); await idle();
-      writeFile(ROOT + "notes/release.txt", "r\n"); flushSave(); commit("chore: release 9.9.9"); await idle();
+      writeFile(workspaceStore.root + "notes/release.txt", "r\n"); flushSave(); commit("chore: release 9.9.9"); await idle();
       gfFinish(rel); await idle(); await idle(); await idle();
       const branch = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
       const branches = (await git("branch", "--format=%(refname:short)")).stdout.trim().split("\n");
@@ -548,7 +584,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (branch !== "develop") throw new Error(`gitflow ended on ${branch}, not develop`);
       if (branches.includes(b) || branches.includes(rel)) throw new Error(`a finished gitflow branch stayed: ${branches.join(", ")}`);
       if (tag !== "tag") throw new Error(`the release tag ${relTag} is not an annotated tag (${tag || "missing"})`);
-      return { branch, branches, tag: relTag, flowFile: !!FS[ROOT + "notes/flow.txt"] };
+      return { branch, branches, tag: relTag, flowFile: !!workspaceStore.files[workspaceStore.root + "notes/flow.txt"] };
     });
     // feature `checkpoint` (migrada de app.ts para features/checkpoint.ts nesta sessão):
     // checkpoint/restoreCkpt tiram e repõem uma fotografia de FS+GIT+BRANCH; gfAsk propõe
@@ -556,19 +592,19 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // Testa os dois ramos de gfAsk via MODE="auto" (bypassa o diálogo interactivo ask()).
     await step("checkpoint", async () => {
       const errBefore = R.errors.length;
-      const key = ROOT + "notes/ckpt-probe.txt";
-      const filesBefore = Object.keys(FS).length, branchBefore = BRANCH;
+      const key = workspaceStore.root + "notes/ckpt-probe.txt";
+      const filesBefore = Object.keys(workspaceStore.files).length, branchBefore = gitStore.branch;
       const id = checkpoint("probe");
       writeFile(key, "mutated after checkpoint\n"); flushSave(); await idle();
-      const mutated = !!FS[key];
+      const mutated = !!workspaceStore.files[key];
       restoreCkpt(id, true);
-      const restored = !FS[key] && Object.keys(FS).length === filesBefore && BRANCH === branchBefore;
+      const restored = !workspaceStore.files[key] && Object.keys(workspaceStore.files).length === filesBefore && gitStore.branch === branchBefore;
 
       gfStart("feature", "ckpt-ask-finish"); await idle();
       // `commit` (v2, real-git-aware via bridge) — não `commitGit` (v4, só simula o DAG em
       // memória): gfFinish faz merge/checkout REAIS, por isso o commit que o antecede tem
       // de ser real também, senão o ramo "finalizado" nunca existiu de facto no git.
-      writeFile(ROOT + "notes/ckpt-ask-finish.txt", "y\n"); flushSave(); commit("feat: ckpt ask finish"); await idle(); await idle();
+      writeFile(workspaceStore.root + "notes/ckpt-ask-finish.txt", "y\n"); flushSave(); commit("feat: ckpt ask finish"); await idle(); await idle();
       const modeBefore = agentStore.mode; agentStore.mode = "auto";
       const hostFinish = document.createElement("div");
       await gfAsk(hostFinish, { files: new Set() });
@@ -577,9 +613,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       agentStore.mode = modeBefore;
 
       gfStart("feature", "ckpt-ask-open"); await idle();
-      writeFile(ROOT + "notes/ckpt-ask-open.txt", "z\n"); flushSave(); await idle();
+      writeFile(workspaceStore.root + "notes/ckpt-ask-open.txt", "z\n"); flushSave(); await idle();
       const hostOpen = document.createElement("div");
-      await gfAsk(hostOpen, { files: new Set([ROOT + "notes/ckpt-ask-open.txt"]) });
+      await gfAsk(hostOpen, { files: new Set([workspaceStore.root + "notes/ckpt-ask-open.txt"]) });
       const stayedOpen = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim() === "feature/ckpt-ask-open" && /fica aberto/.test(hostOpen.innerHTML);
       checkout("develop"); await idle();
 
@@ -590,7 +626,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // r23 F3 (UI-SCM-10): staging de parte de um ficheiro contra o git real — dois hunks, só um entra no stage pelo
     // pane, e o commit do IDE leva só esse (o índice manda); o outro fica por commitar.
     await step("hunks", async () => {
-      const rel = "notes/hunks.txt", key = ROOT + rel, body = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n") + "\n";
+      const rel = "notes/hunks.txt", key = workspaceStore.root + rel, body = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n") + "\n";
       writeFile(key, body); flushSave(); await idle();
       commit("test: hunks base"); await idle(); await idle();
       writeFile(key, body.replace("line 2\n", "line two\n").replace("line 28\n", "line twenty-eight\n")); flushSave(); await idle();
@@ -647,7 +683,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       } finally { await sh("sh", ["-c", `rm -r ${dir}; git branch -D ${branch}`], { cwd: root }); }
     });
     await step("undo", async () => {
-      const key = ROOT + "notes/undo.txt";
+      const key = workspaceStore.root + "notes/undo.txt";
       const headBefore = (await git("rev-parse", "HEAD")).stdout.trim();
       writeFile(key, "undo me\n"); flushSave(); await idle();
       commit("test: to be undone"); await idle(); await idle();
@@ -673,7 +709,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const keptPlan = kept ? await inv("git_undo_plan", { root: R.root, id: kept.id }) : null;
       const stillThere = (await sh("sh", ["-c", `cat '${loose}' 2>/dev/null; true`], { cwd: R.root as string })).stdout;
       await sh("rm", ["-f", loose], { cwd: R.root as string });
-      delete FS[key]; flushSave(); await idle();
+      delete workspaceStore.files[key]; flushSave(); await idle();
       const untracked = { kept: kept?.untrackedFiles ?? null, stillThere: stillThere.includes("my work"), restoresIt: !!keptPlan?.display.includes(`git restore --source=`) && !!keptPlan?.display.includes(loose) };
       if (!untracked.kept?.includes(loose) || !untracked.stillThere || !untracked.restoresIt) throw new Error("undo (untracked, S6.3): " + JSON.stringify(untracked));
       return { snapLabel: snap?.label ?? null, committed: headAfterCommit !== headBefore, dialog, showsCommands: /git (symbolic-ref|update-ref|read-tree)/.test(shown), ok, headRestored: headNow === headBefore, audited, untracked };
@@ -682,7 +718,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // base, a nossa e a deles; resolver escreve e faz stage; concluir corre a verificação do projecto e, aprovado no
     // diálogo, faz o commit do merge (auditado).
     await step("merge3", async () => {
-      const start = BRANCH, rel = "notes/merge3.txt", key = ROOT + rel;
+      const start = gitStore.branch, rel = "notes/merge3.txt", key = workspaceStore.root + rel;
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 50)); return f(); };
       writeFile(key, "one\ntwo\nthree\n"); flushSave(); await idle(); commit("test: merge3 base"); await idle(); await idle();
       checkout("selftest/merge3", true); await idle();
@@ -702,15 +738,15 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const done = await p; await idle();
       const parents = (await git("log", "-1", "--format=%P")).stdout.trim().split(" ").length;
       const content = (await git("show", "HEAD:" + (R.prefix || "") + rel)).stdout;
-      await git("branch", "-D", "selftest/merge3"); delete FS[key]; flushSave(); await idle();
+      await git("branch", "-D", "selftest/merge3"); delete workspaceStore.files[key]; flushSave(); await idle();
       return { opened, threeSides: !!(s3?.base && s3?.ours && s3?.theirs), resolved, dialog, cmd, done, mergeCommit: parents === 2, bothKept: /TWO from the branch/.test(content) && content.includes("two on " + start), check: merge3.state().check };
     });
     // ADR-0018 G3: a branch label dropped on the current branch merges it, and the current one dropped on a branch that
     // went on is rebased onto it — each only after its command is approved, and audited
     await step("branchDrop", async () => {
       const wait = async (f: () => boolean, ms = 10000) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 50)); return f(); };
-      const start = BRANCH, side = "selftest/drop", mine = "selftest/drop-mine", names = ["notes/drop-a.txt", "notes/drop-b.txt", "notes/drop-c.txt"];
-      const save = async (rel: string, m: string) => { writeFile(ROOT + rel, rel + "\n"); flushSave(); await idle(); commit(m); await idle(); await idle(); };
+      const start = gitStore.branch, side = "selftest/drop", mine = "selftest/drop-mine", names = ["notes/drop-a.txt", "notes/drop-b.txt", "notes/drop-c.txt"];
+      const save = async (rel: string, m: string) => { writeFile(workspaceStore.root + rel, rel + "\n"); flushSave(); await idle(); commit(m); await idle(); await idle(); };
       const host = document.createElement("div");
       document.body.appendChild(host);
       const drop = async (from: string, to: string, pick: number) => {
@@ -758,7 +794,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         host.remove();
         checkout(start); await idle();
         await git("branch", "-D", side, mine);
-        names.forEach((n) => delete FS[ROOT + n]); flushSave(); await idle();
+        names.forEach((n) => delete workspaceStore.files[workspaceStore.root + n]); flushSave(); await idle();
       }
     });
     // r23 F3: push para um remoto local (bare) pelo diálogo de aprovação — o comando exacto, o ramo chega lá, auditado.
@@ -773,7 +809,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const cmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
         (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
         const ok = await p;
-        const there = (await sh("git", ["--git-dir", remoteDir, "rev-parse", "--verify", "refs/heads/" + BRANCH], { cwd: R.info.home })).stdout.trim();
+        const there = (await sh("git", ["--git-dir", remoteDir, "rev-parse", "--verify", "refs/heads/" + gitStore.branch], { cwd: R.info.home })).stdout.trim();
         const here = (await git("rev-parse", "HEAD")).stdout.trim();
         const rows = await projectClient().audit(R.root as string, null) as Array<{ origin: string; tool: string | null; call: string | null; outcome: string | null }>;
         return { dialog, cmd, ok, arrived: there === here, audited: rows.filter((r) => r.tool === "scm" && r.call === "git.push").map((r) => r.outcome) };
@@ -803,8 +839,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // r23 F3 (UI-SCM-14/11): o Commit Composer contra o git real — dois temas viram dois commits só com os seus
     // ficheiros; com as lanes ligadas (experimental), um rascunho vai para o develop sem checkout e o HEAD fica.
     await step("composer", async () => {
-      const head0 = (await git("rev-parse", "HEAD")).stdout.trim(), br = BRANCH;
-      writeFile(ROOT + "src/cp_mod.rs", "pub fn cp() {}\n"); writeFile(ROOT + "docs/cp.md", "# cp\n"); flushSave(); await idle();
+      const head0 = (await git("rev-parse", "HEAD")).stdout.trim(), br = gitStore.branch;
+      writeFile(workspaceStore.root + "src/cp_mod.rs", "pub fn cp() {}\n"); writeFile(workspaceStore.root + "docs/cp.md", "# cp\n"); flushSave(); await idle();
       await composer.load();
       const drafts = composer.state().drafts;
       drafts.forEach((d) => composer.setMessage(d.id, d.files.some((f) => f.endsWith(".md")) ? "docs: composer selftest" : "feat(src): composer selftest"));
@@ -816,7 +852,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       try {
         const target = Object.keys(GIT.refs).find((b) => b !== br);
         if (target) {
-          writeFile(ROOT + "src/cp_lane.rs", "pub fn lane() {}\n"); flushSave(); await idle();
+          writeFile(workspaceStore.root + "src/cp_lane.rs", "pub fn lane() {}\n"); flushSave(); await idle();
           await composer.load();
           const d = composer.state().drafts.find((x) => x.files.some((f) => f.endsWith("cp_lane.rs")));
           if (d) { composer.setMessage(d.id, "feat(src): on the lane"); composer.setLane(d.id, target); }
@@ -824,7 +860,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           await composer.commitAll(); await idle();
           lane = (await git("log", "-1", "--format=%s", target)).stdout.trim();
           headStayed = (await git("rev-parse", "HEAD")).stdout.trim() === headBefore;
-          delete FS[ROOT + "src/cp_lane.rs"]; flushSave(); await idle();
+          delete workspaceStore.files[workspaceStore.root + "src/cp_lane.rs"]; flushSave(); await idle();
         }
       } finally { setLanes(false); }
       return { drafts: drafts.length, made, subjects, lastHasOnlyItsFile: files.split("\n").length === 1, moved: head0 !== (await git("rev-parse", "HEAD")).stdout.trim(), lane, headStayed };
@@ -837,7 +873,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await graphScreen.load();
       const rows = host.querySelectorAll(".gl-row:not(.gl-wip)").length, refs = graphScreen.state().refs;
       const out = { rows, matchesCommits: rows === GIT.order.length, dots: host.querySelectorAll(".gl-svg circle").length, hasBranchBar: /gl-bar/.test(host.innerHTML),
-        sidebar: host.querySelectorAll(".gl-side .gl-sec").length, head: refs?.head ?? null, headMatches: refs?.head === BRANCH, branches: refs?.branches.length ?? 0,
+        sidebar: host.querySelectorAll(".gl-side .gl-sec").length, head: refs?.head ?? null, headMatches: refs?.head === gitStore.branch, branches: refs?.branches.length ?? 0,
         contributors: refs?.contributors.length ?? 0, refsError: graphScreen.state().error,
         predicted: Object.keys(graphScreen.state().predictions).length, predictErrors: Object.values(graphScreen.state().predictions).filter((p) => p.error).map((p) => p.error) };
       host.remove();
@@ -866,7 +902,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // depois um checkout real (-b e de volta). No browser, features/scm.ts fica em simulação.
     await step("scm", async () => {
       const errBefore = R.errors.length;
-      const rel = "notes/scm-probe.txt", key = ROOT + rel, msg = "test: scm pane real git";
+      const rel = "notes/scm-probe.txt", key = workspaceStore.root + rel, msg = "test: scm pane real git";
       writeFile(key, "scm pane drives real git\n"); flushSave(); await idle();
       const listedChange = changes().includes(key);
       const seen = async () => (await gitc.changes(R.root!)).some(c => c.path === rel);
@@ -899,8 +935,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const rel = "notes/pane-button.txt", gone = "notes/pane-gone.txt", msg = "test: commit from the Source Control button";
       await sh("sh", ["-c", `mkdir -p notes && printf 'gone\\n' > '${gone}'`]); await ctx.reloadDisk();
       await sh("rm", ["-f", gone]);
-      const staleListed = changes().includes(ROOT + gone);
-      writeFile(ROOT + rel, "pane button\n"); flushSave(); await idle();
+      const staleListed = changes().includes(workspaceStore.root + gone);
+      writeFile(workspaceStore.root + rel, "pane button\n"); flushSave(); await idle();
       RP.scm();
       const input = document.getElementById("scm-msg") as HTMLInputElement; input.value = msg; input.dispatchEvent(new Event("input"));
       click(document.querySelector('#pane-scm [data-action="commit"]')); await idle(); await idle();
@@ -921,7 +957,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     /* A commit a hook refuses: the pane keeps the message, the change and what was staged, the index is as it was, and
        the commit goes through once the hook lets it — with the text fixed since. */
     await step("scmRefused", async () => {
-      const rel = "notes/refused.txt", key = ROOT + rel, msg = "test: refused, then fixed", hook = ".git/hooks/pre-commit";
+      const rel = "notes/refused.txt", key = workspaceStore.root + rel, msg = "test: refused, then fixed", hook = ".git/hooks/pre-commit";
       const press = async () => { document.querySelector('#pane-scm [data-action="commit"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true })); await idle(); await idle(); };
       const subject = async () => (await git("log", "-1", "--format=%s")).stdout.trim(), before = await subject();
       const had = (await sh("sh", ["-c", `test -e ${hook} && echo yes || echo no`])).stdout.trim() === "yes";
@@ -954,7 +990,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       press("graph:toDevelop"); await idle(); await idle();
       const toDevelop = await head() === "develop";
       checkout(flow); await idle();
-      writeFile(ROOT + "notes/scm-door.txt", "d\n"); flushSave(); commit("fix: scm door"); await idle(); await idle();
+      writeFile(workspaceStore.root + "notes/scm-door.txt", "d\n"); flushSave(); commit("fix: scm door"); await idle(); await idle();
       press("graph:gfFinish"); await idle(); await idle(); await idle();
       const finished = await head() === "develop" && (await git("branch", "--list", flow)).stdout.trim() === "" && (await git("cat-file", "-e", "HEAD:notes/scm-door.txt")).code === 0;
       await projectGit.branch("feature/scm-door-project"); await idle(); await idle();
@@ -962,7 +998,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       checkout(start); await idle(); await idle();
       await git("branch", "-D", "feature/scm-door-project"); await ctx.syncGit();
       press("board:openGraph");
-      const graph = cur === "graph";
+      const graph = editorStore.currentTabId === "graph";
       const out = { noGlobals: !left.length, toDevelop, finished, projectBranch, graph, back: await head() === start };
       if (Object.values(out).some(v => !v)) throw new Error("scm door: " + JSON.stringify({ ...out, left }));
       return out;
@@ -979,7 +1015,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const b = gitExtras.lineBlame(file, 1);
       await gitExtras.openHistory(file, null);
       const histOk = await wait(() => /^\+x$/m.test(gitExtras.state().history?.diff || ""), 10000);
-      writeFile(ROOT + file, "x\nstash me\n"); flushSave(); await idle();
+      writeFile(workspaceStore.root + file, "x\nstash me\n"); flushSave(); await idle();
       const pushed = await gx.stash(root, { op: "push", message: "selftest stash", untracked: false });
       const cleanAfterPush = (await git("status", "--porcelain", "--", file)).stdout.trim() === "";
       const popped = await gx.stash(root, { op: "apply", index: 0, pop: true });
@@ -995,12 +1031,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // probe (descoberta pelo syn), redescoberta pelo «Refresh» do pane (features/testing, ADR-0006 R2a).
     await step("testsPane", async () => {
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
-      const key = ROOT + "probe_tests.rs";
+      const key = workspaceStore.root + "probe_tests.rs";
       writeFile(key, "#[cfg(test)]\nmod tests {\n    #[test]\n    fn probe_passes() {}\n}\n"); flushSave(); await idle();
-      PANE = "test"; renderTestPane();
+      layoutStore.pane = "test"; renderTestPane();
       document.querySelector<HTMLElement>('#pane-test [data-action="refresh"]')?.click();
       const inPane = await wait(() => (document.getElementById("pane-test")?.textContent || "").includes("probe_passes"), 20000);
-      delete FS[key]; flushSave(); await idle();
+      delete workspaceStore.files[key]; flushSave(); await idle();
       return { inPane };
     });
     // A6: the Testing pane's real runners (features/testing): a cargo crate in a sub-folder is
@@ -1009,18 +1045,18 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // (test_history, SQLite). The probe files are removed at the end.
     await step("testRuns", async () => {
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
-      const toml = ROOT + "probe_crate/Cargo.toml", lib = ROOT + "probe_crate/src/lib.rs";
+      const toml = workspaceStore.root + "probe_crate/Cargo.toml", lib = workspaceStore.root + "probe_crate/src/lib.rs";
       writeFile(toml, "[package]\nname = \"probe_crate\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n");
-      const k6 = ROOT + "probe_load.js";
+      const k6 = workspaceStore.root + "probe_load.js";
       writeFile(k6, "import http from 'k6/http';\nexport default function () { http.get('http://localhost:9/x'); }\n");
       writeFile(lib, "#[cfg(test)]\nmod tests {\n    #[test]\n    fn probe_ok() {}\n    #[test]\n    fn probe_bad() { assert_eq!(1, 2, \"probe\"); }\n}\n");
-      const pw = ROOT + "probe_e2e/playwright.config.ts", spec = ROOT + "probe_e2e/a.spec.ts";
+      const pw = workspaceStore.root + "probe_e2e/playwright.config.ts", spec = workspaceStore.root + "probe_e2e/a.spec.ts";
       writeFile(pw, "export default {};\n"); writeFile(spec, "import { test } from \"@playwright/test\";\ntest(\"probe @slow\", async () => {});\n");
       flushSave(); await idle();
       const el = () => document.getElementById("pane-test");
       const q = <T extends Element>(sel: string) => el()?.querySelector<T>(sel) ?? null;
       try {
-        PANE = "test"; renderTestPane();
+        layoutStore.pane = "test"; renderTestPane();
         q<HTMLElement>('[data-action="refresh"]')?.click();
         const detected = await wait(() => !!q('[data-action="runner-all"][data-on="cargo:probe_crate"]'), 20000);
         q<HTMLElement>('[data-action="runner-all"][data-on="cargo:probe_crate"]')?.click();
@@ -1057,7 +1093,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         if (!told) throw new Error("test_watch: " + JSON.stringify(seen));
         return { detected, ran, ok, bad, single: single && !!one, kept, coverage };
       } finally {
-        delete FS[toml]; delete FS[lib]; delete FS[k6]; delete FS[pw]; delete FS[spec]; flushSave(); await idle();
+        delete workspaceStore.files[toml]; delete workspaceStore.files[lib]; delete workspaceStore.files[k6]; delete workspaceStore.files[pw]; delete workspaceStore.files[spec]; flushSave(); await idle();
       }
     });
     // A5: the Project store through the real Tauri commands and SQLite — create, move one
@@ -1083,6 +1119,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const sets = await tauriGitExtras().changeSets(root);
       await pc.apply(root, { op: "delete_issue", key });
       const out = { empty: p0.issues.length === 0, moved: p2.issues.find((i) => i.key === key)?.state, refused: refused.code, overridable: refused.overridable, activity: detail.activity.map((a) => a.kind), usageTurns: detail.usage?.turns, changeSets: sets.length, template: prompt.source === "builtin" && !!prompt.template?.includes("{{id}}"), component, inPrompt: /^(Component|Componente): orders-api$/m.test(prompt.text ?? "") };
+      // ADR-0011 C2g4c: the tab itself, with the views and the columns named in the interface's language
+      const L = PROJECT_LABEL_MESSAGES[currentLocale()];
+      services.project!.openProject("board"); await new Promise((r) => setTimeout(r, 300));
+      const nav = [...document.querySelectorAll(".pj-nav .pj-tab > span:first-child")].map((x) => x.textContent);
+      const names = [L.v_board, L.v_backlog, L.v_reports, L.v_settings].every((x) => nav.includes(x));
+      closeTab("project");
+      Object.assign(out, { nav });
+      if (!names) throw new Error("project labels: " + JSON.stringify({ nav, want: L.v_reports }));
       if (out.component !== "orders-api" || !out.inPrompt || out.moved !== "progress" || out.refused !== "step" || out.overridable !== true || !out.activity.includes("moved") || out.usageTurns !== 0 || out.changeSets !== 0 || !out.template) throw new Error("project store: " + JSON.stringify(out));
       return out;
     });
@@ -1289,7 +1333,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const noProject = await pc.linkHead(root + "/notes");
       const b = gfStart("feature", `${key}-link`); await idle();
       const branch = (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim();
-      writeFile(ROOT + "notes/link.txt", "linked by branch\n"); flushSave(); commit("selftest: linked by its branch"); await idle(); await idle();
+      writeFile(workspaceStore.root + "notes/link.txt", "linked by branch\n"); flushSave(); commit("selftest: linked by its branch"); await idle(); await idle();
       const head = (await git("rev-parse", "HEAD")).stdout.trim();
       type L = { issues: Array<{ key: string; links: Array<{ kind: string; ref: string; title: string }> }> };
       let links: Array<{ kind: string; ref: string; title: string }> = [];
@@ -1303,7 +1347,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       let laneLinked = false, laneSha = "";
       setLanes(true);
       try {
-        writeFile(ROOT + "notes/lane.txt", "on the lane\n"); flushSave(); await idle();
+        writeFile(workspaceStore.root + "notes/lane.txt", "on the lane\n"); flushSave(); await idle();
         await composer.load();
         const d = composer.state().drafts.find((x) => x.files.some((f) => f.endsWith("notes/lane.txt")));
         if (d) { composer.setMessage(d.id, "docs: selftest on the lane"); composer.setLane(d.id, laneBranch); }
@@ -1313,7 +1357,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           laneLinked = (((await pc.load(root)) as L).issues.find((x) => x.key === key)?.links ?? []).some((l) => l.ref === laneSha);
           if (!laneLinked) await new Promise((r) => setTimeout(r, 100));
         }
-        delete FS[ROOT + "notes/lane.txt"]; flushSave(); await idle();
+        delete workspaceStore.files[workspaceStore.root + "notes/lane.txt"]; flushSave(); await idle();
       } finally { setLanes(false); }
       gfFinish(b); await idle(); await idle();
       await git("branch", "-D", laneBranch);
@@ -1350,6 +1394,139 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       return { rtNoThrow, k8sNoThrow, deployNoRt, deployNoK8s, remoteBadgeWired, errBefore, errAfter: R.errors.length };
     });
     await step("terminal", async () => { const lines: string[] = []; const code = await stream("echo hello-from-term; echo $DX_SELF", { env: { DX_SELF: "env-ok" }, line: l => lines.push(l) }); return { code, lines }; });
+    /* U7p23 do ADR-0011: o `run`, o `runTask` e o `promptHTML` saíram do window. O `runTask` (os botões do Testing, do
+       Codebase e do Ops) abre o painel e corre num PTY de tarefa; o Enter no terminal de linha corre na pasta aberta. */
+    await step("terminalDoor", async () => {
+      const W = window as unknown as Record<string, unknown>;
+      const left = ["run", "runTask", "promptHTML"].filter(n => W[n] !== undefined);
+      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+      const closed = getVar("--panel-h") === "0px";
+      setPanelTab("output");
+      const line = "echo terminal-door-task";
+      services.terminal!.runTask(line);
+      const task = () => R.term?.inspect().terminals.find(t => t.label === line);
+      const byRegistry = await wait(() => task()?.exited === 0, 15000);
+      const panel = !!document.getElementById("pc-terminal")?.classList.contains("show");
+      services.terminal!.newInput(true);
+      const c = document.getElementById("cmd") as HTMLInputElement | null;
+      if (c) { c.value = "echo terminal-door-line"; c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }
+      const byEnter = await wait(() => [...document.querySelectorAll("#term .line")].some(d => d.textContent === "terminal-door-line"), 10000);
+      const prompt = !!R.user && [...document.querySelectorAll("#term .line")].some(d => (d.textContent ?? "").startsWith(R.user + "@") && (d.textContent ?? "").endsWith("echo terminal-door-line"));
+      if (closed) togglePanel();
+      const out = { noGlobals: !left.length, byRegistry, panel, byEnter, prompt };
+      if (Object.values(out).some(v => !v)) throw new Error("terminal door: " + JSON.stringify({ ...out, left }));
+      return out;
+    });
+    // ADR-0011 U7p24: the chat, its modes and its providers off the window — the person's prompt through the registry, a mode
+    // changed by the real button, and the providers one object for the store and the pane
+    await step("codevDoor", async () => {
+      const W = window as unknown as Record<string, unknown>, codev = services.codev!;
+      const left = ["user", "card", "ask", "handlePrompt", "liveChat", "focusAgent", "PROV", "updateAgentUI", "setMode", "codevAgentStory", "codevAgentAvailable"].filter(n => W[n] !== undefined);
+      const mode = agentStore.mode, other = mode === "manual" ? "assist" : "manual";
+      const button = (m: string) => document.querySelector<HTMLElement>(`#modebar [data-action="set-mode"][data-on="${m}"]`);
+      button(other)?.click();
+      const byButton = agentStore.mode === other && !!button(other)?.classList.contains("on");
+      codev.setMode(mode);
+      const byRegistry = agentStore.mode === mode && !!button(mode)?.classList.contains("on");
+      const p = agentStore.providers[agentStore.provider], model = p.model;
+      p.model = "selftest-model"; codev.updateAgentUI();
+      const label = (document.getElementById("ag-model-l")?.textContent ?? "").includes("selftest-model");
+      p.model = model; codev.updateAgentUI();
+      codev.user("codev-door"); codev.card("co-dev", "<p>codev-door-card</p>");
+      const text = document.getElementById("ag-msgs")?.textContent ?? "";
+      const chat = text.includes("codev-door-card") && text.replace("codev-door-card", "").includes("codev-door");
+      newChat();
+      const out = { noGlobals: !left.length, byButton, byRegistry, label, chat, providers: Object.keys(agentStore.providers).length >= 4 };
+      if (Object.values(out).some(v => !v)) throw new Error("codev door: " + JSON.stringify({ ...out, left }));
+      return out;
+    });
+    // ADR-0011 U7p25: the git state, the environments and «Under the hood» off the window — the branch git really has is the
+    // one in the status bar and in the bridges, Infra's cluster is the Ops tab's, and the editor bar's button opens the tab
+    await step("stateDoor", async () => {
+      const W = window as unknown as Record<string, unknown>;
+      const left = ["GIT", "STAGED", "COMMITS", "BRANCH", "AUTHOR", "ENVS", "hoodCmd", "boot7"].filter(n => W[n] !== undefined);
+      const head = (await sh("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: R.root! })).stdout.trim();
+      const { currentBranch } = await import("../../features/sessions/infrastructure/legacy-bridge");
+      const { kubeTarget } = await import("../../features/ops/infrastructure/legacy-bridge");
+      const branch = !!head && gitStore.branch === head && currentBranch() === head && (document.getElementById("st-branch-l")?.textContent ?? "") === head;
+      const tip = (await sh("git", ["rev-parse", "HEAD"], { cwd: R.root! })).stdout.trim();
+      // the list comes from `git log --all`: its first commit may be another branch's (scmDoor leaves develop ahead)
+      const commits = COMMITS.length > 0 && !!GIT.c[COMMITS[0].h] && !!GIT.refs[head] && tip.startsWith(GIT.refs[head]);
+      const was = { k8sOn: ENVS.k8sOn, ctx: ENVS.ctx, ns: ENVS.ns };
+      Object.assign(ENVS, { k8sOn: true, ctx: "state-door", ns: "shop" });
+      const t = kubeTarget(), cluster = t?.context === "state-door" && t.namespace === "shop";
+      Object.assign(ENVS, was);
+      const back = editorStore.currentTabId, file = Object.keys(workspaceStore.files)[0];
+      services.tabs!.openPath(file);
+      document.querySelector<HTMLElement>('#breadcrumbs [data-action="tabs:hoodCmd"]')?.click();
+      const opened = editorStore.currentTabId, hood = services.tabs!.tabOf(opened)?.kind === "hood";
+      if (hood) services.tabs!.closeTab(opened!);
+      if (back) services.tabs!.show(back);
+      const out = { noGlobals: !left.length, branch, commits, cluster, hood };
+      if (Object.values(out).some(v => !v)) throw new Error("state door: " + JSON.stringify({ ...out, left, head, shown: gitStore.branch }));
+      return out;
+    });
+    // ADR-0011 U7p26a: the palette, the menus, the views, the local store, the Studio design and the live model off the
+    // window — a command runs from its palette row, a setting survives in the store, and the bar has its menus
+    await step("registryDoor", async () => {
+      const W = window as unknown as Record<string, unknown>;
+      const left = ["CMD", "MENUS", "RP", "VIEW", "LS", "SD", "SAMPLE", "use", "connected", "save", "setLocale", "trNode", "i18nBoot"].filter(n => W[n] !== undefined);
+      let ran = 0;
+      const label = "Selftest: registry door";
+      setCommand(label, "", () => { ran++; });
+      palette(">" + label);
+      document.querySelector<HTMLElement>("#pal-list .pi")?.click();
+      const i = CMD.findIndex(c => c[0] === label);
+      if (i >= 0) CMD.splice(i, 1);
+      const threshold = agentStore.threshold;
+      agentStore.threshold = 91; saveConfig(); agentStore.threshold = 1; loadCfg();
+      const config = agentStore.threshold === 91;
+      agentStore.threshold = threshold; saveConfig();
+      const calls = agentStore.usage.ollama.calls;
+      agentStore.recordUsage("ollama", 0);
+      const usage = agentStore.usage.ollama.calls === calls + 1;
+      agentStore.usage.ollama.calls = calls;
+      const menus = document.querySelectorAll("#menubar .menu-top").length >= 5 || R.info.os === "macos";
+      const out = { noGlobals: !left.length, palette: ran === 1, config, usage, menus: menus && MENUS.length >= 5, views: Object.keys(VIEW).length > 10, sampler: typeof agentStore.sampler === "function" };
+      if (Object.values(out).some(v => !v)) throw new Error("registry door: " + JSON.stringify({ ...out, left }));
+      return out;
+    });
+    // ADR-0011 U7p26b: the last six states with an owner (current tab, files, root, provider, side pane, language) off the
+    // window — a file opened from the store is the current tab, and a click on the activity bar moves the pane
+    await step("shimsDoor", async () => {
+      const W = window as unknown as Record<string, unknown>;
+      const left = ["cur", "FS", "ROOT", "ACTIVE", "PANE", "LOCALE"].filter(n => W[n] !== undefined);
+      const pane0 = layoutStore.pane, tab0 = editorStore.currentTabId;
+      const key = Object.keys(workspaceStore.files).find(k => k.startsWith(workspaceStore.root) && !k.endsWith("/"));
+      if (key) openPath(key);
+      const tab = !!key && editorStore.tabs.find(t => t.id === editorStore.currentTabId)?.path === key;
+      const text = !!key && document.querySelector<HTMLTextAreaElement>("#ed-ta")?.value === workspaceStore.files[key].content;
+      const other = pane0 === "search" ? "scm" : "search";
+      document.querySelector<HTMLElement>(`#activity .act[data-pane="${other}"]`)?.click();
+      const pane = layoutStore.pane === other && !!document.querySelector(`#pane-${other}.show`);
+      document.querySelector<HTMLElement>(`#activity .act[data-pane="${pane0}"]`)?.click();
+      if (tab0) services.tabs!.show(tab0);
+      const out = { noGlobals: !left.length, tab, text, pane, locale: currentLocale() === layoutStore.locale };
+      if (Object.values(out).some(v => !v)) throw new Error("shims door: " + JSON.stringify({ ...out, left, key, pane0 }));
+      return out;
+    });
+    // ADR-0011 U7p27: the closure — the base helpers, the boot steps and the PairCode session off the window. A notice still
+    // shows, an icon still draws, and the welcome page's «Join a PairCode Session…» still opens the panel
+    await step("baseDoor", async () => {
+      const W = window as unknown as Record<string, unknown>;
+      const left = ["$", "$$", "P", "svg", "toast", "boot", "boot3", "boot4", "boot5", "boot6", "PAIR"].filter(n => W[n] !== undefined && !(W[n] instanceof Element)); // o WebKit dá `window.toast`: é o `#toast` do DOM
+      const bar = document.getElementById("toast")!;
+      toast("selftest: base door");
+      const notice = bar.textContent === "selftest: base door" && bar.classList.contains("show");
+      const icons = [...document.querySelectorAll("#activity .act svg.ico")].every(i => i.childElementCount > 0) && !!document.querySelector("#activity .act svg.ico");
+      openPair("join");
+      const modal = document.getElementById("pair-modal");
+      const pair = !!modal?.classList.contains("on") && !!document.getElementById("pair-in");
+      services.pair?.ui?.close();
+      const out = { noGlobals: !left.length, desktop: window.DXR === R, notice, icons, pair, pairClosed: !modal?.classList.contains("on") };
+      if (Object.values(out).some(v => !v)) throw new Error("base door: " + JSON.stringify({ ...out, left }));
+      return out;
+    });
     await step("terminalUI", async () => { await realTerm("echo ui-line"); await new Promise(r => setTimeout(r, 300)); return [...document.querySelectorAll("#term .line")].some(d => d.textContent === "ui-line"); });
     // feature `termgit` (migrada de app.ts para features/termgit.ts nesta sessão): handler
     // `git` do terminal (XC.git). Só os sub-comandos de leitura — status/log/branch/diff/push
@@ -1364,7 +1541,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const push = gitCmd(["push"], "git push");
       const added = document.querySelectorAll("#term .line").length - before;
       const lastLines = [...document.querySelectorAll("#term .line")].slice(-added).map(d => d.textContent || "");
-      return { linesAdded: added, branchShown: lastLines.some(t => t.includes(BRANCH)), pushOk: push && push.ok === true };
+      return { linesAdded: added, branchShown: lastLines.some(t => t.includes(gitStore.branch)), pushOk: push && push.ok === true };
     });
     // feature `codereview` (migrada de app.ts para features/codereview.ts nesta sessão):
     // Explain/Code review/Under the hood. explainCmd corre com o provider Claude desligado
@@ -1372,11 +1549,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("codereview", () => {
       const errBefore = R.errors.length;
       // qualquer ficheiro aberto do disco serve — escolhe-se um que esteja mesmo em FS.
-      const p = Object.keys(FS).find(k => k.startsWith(ROOT)) || "";
+      const p = Object.keys(workspaceStore.files).find(k => k.startsWith(workspaceStore.root)) || "";
       const findings = reviewFindings(p);
-      const claudeBefore = PROV.claude.on; PROV.claude.on = false;
+      const claudeBefore = agentStore.providers.claude.on; agentStore.providers.claude.on = false;
       explainCmd();
-      PROV.claude.on = claudeBefore;
+      agentStore.providers.claude.on = claudeBefore;
       const hostR = document.createElement("div");
       renderCreviewView({ path: p }, hostR);
       const hostH = document.createElement("div");
@@ -1384,7 +1561,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       return {
         file: p, findingsIsArray: Array.isArray(findings), findingsCount: findings.length,
         hasScore: /class="score/.test(hostR.innerHTML),
-        hasHood: /Under the hood/.test(hostH.innerHTML),
+        hasHood: hostH.textContent!.includes(CODEREVIEW_MESSAGES[currentLocale()].underTheHood),
+        // ADR-0011 C2g4d: both tabs in the interface's language
+        texts: hostH.textContent!.includes(REVIEW_TAB_MESSAGES[currentLocale()].derived) && hostR.textContent!.includes(REVIEW_TAB_MESSAGES[currentLocale()].analyzers),
         errBefore, errAfter: R.errors.length,
       };
     });
@@ -1412,7 +1591,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("agentTask", async () => {
       const res = await R.delegate!([["notes/delegated.txt", "escrito num worktree isolado pelo executor delegado\n"]]);
       const patchHasFile = res.status === "done" && /delegated\.txt/.test(res.patch);
-      const untouched = !FS[ROOT + "notes/delegated.txt"]; // a delegação não toca na árvore real
+      const untouched = !workspaceStore.files[workspaceStore.root + "notes/delegated.txt"]; // a delegação não toca na árvore real
       const id = await tasks.submit(R.root!, [["notes/cancel.txt", "x\n"]]);
       const cancelled = await R.cancelTask!(id);
       return { status: res.status, patchHasFile, patchLen: res.patch.length, untouched, cancelled };
@@ -1423,9 +1602,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // de cada teste e a barra de estado; depois corre um só (run_test) pelo ▶ da linha.
     await step("testing", async () => {
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
-      writeFile(ROOT + "test_dx_selftest.py", "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_soma(self):\n        self.assertEqual(1 + 1, 2)\n\n    def test_falha(self):\n        self.assertEqual(1 + 1, 3)\n");
+      writeFile(workspaceStore.root + "test_dx_selftest.py", "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_soma(self):\n        self.assertEqual(1 + 1, 2)\n\n    def test_falha(self):\n        self.assertEqual(1 + 1, 3)\n");
       flushSave(); await idle();
-      PANE = "test";
+      layoutStore.pane = "test";
       renderTestPane();
       document.querySelector<HTMLElement>('#pane-test [data-action="refresh"]')?.click(); // um ficheiro de testes novo: voltar a descobrir
       const el = () => document.getElementById("pane-test");
@@ -1455,7 +1634,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // língua se houver, senão o scanner sintáctico) para o teste Python gravado acima.
     await step("outline", async () => {
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
-      openPath(ROOT + "test_dx_selftest.py");
+      openPath(workspaceStore.root + "test_dx_selftest.py");
       const names = () => [...document.querySelectorAll("#outline .s-hit span:last-child")].map(e => e.textContent || "");
       const got = await wait(() => names().includes("test_falha"), 20000);
       return { got, symbols: names() };
@@ -1464,8 +1643,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // o clique é na textarea, que está por cima da nota.
     await step("usages", async () => {
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
-      const key = ROOT + "notes/usages.rs";
-      writeFile(ROOT + "notes/usages_caller.rs", "fn dx_caller() { dx_used_fn(); }\n");
+      const key = workspaceStore.root + "notes/usages.rs";
+      writeFile(workspaceStore.root + "notes/usages_caller.rs", "fn dx_caller() { dx_used_fn(); }\n");
       writeFile(key, "fn dx_used_fn() {}\nfn dx_alone_fn() { dx_used_fn(); }\n");
       flushSave(); await idle();
       openPath(key);
@@ -1485,7 +1664,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // (o caminho do browser, que o jsdom não tem) põe o texto, o cursor fica entre o par, o ficheiro grava-se, e o
     // Ctrl+Z do editor desfaz o Enter.
     await step("editing", async () => {
-      const key = ROOT + "notes/editing.rs";
+      const key = workspaceStore.root + "notes/editing.rs";
       writeFile(key, "fn f() ");
       flushSave(); await idle();
       openPath(key);
@@ -1507,9 +1686,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // (detect_projects) e os comandos de cada um — um package.json com um script real.
     await step("run", async () => {
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
-      writeFile(ROOT + "package.json", JSON.stringify({ name: "selftest", scripts: { hello: "echo hello-from-run" } }, null, 2) + "\n");
+      writeFile(workspaceStore.root + "package.json", JSON.stringify({ name: "selftest", scripts: { hello: "echo hello-from-run" } }, null, 2) + "\n");
       flushSave(); await idle();
-      PANE = "run";
+      layoutStore.pane = "run";
       renderRunPane();
       const el = () => document.getElementById("pane-run");
       const listed = await wait(() => !!el()?.querySelector('[data-run-cmd="npm run hello"]'), 10000);
@@ -1528,7 +1707,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
       const host = document.createElement("div");
       document.body.appendChild(host);
-      renderCreviewView({ path: ROOT + "test_dx_selftest.py" }, host);
+      renderCreviewView({ path: workspaceStore.root + "test_dx_selftest.py" }, host);
       const sec = () => host.querySelector(".cr-analyzers");
       const done = await wait(() => !!sec() && !/A correr os analisadores/.test(sec()!.textContent || ""), 120000);
       const r = { done, analyzers: [...(sec()?.querySelectorAll(".tag") || [])].map(t => t.textContent).filter(t => t && t.includes("·")), findings: sec()?.querySelectorAll(".rv").length || 0, failed: /A revisão falhou/.test(sec()?.textContent || "") };
@@ -1541,12 +1720,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // em «Validação funcional»; no fim o repositório volta a develop.
     await step("board", async () => {
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
-      writeFile(ROOT + ".dxtutor/commands.json", JSON.stringify({ test: "python3 -m unittest -k test_soma test_dx_selftest" }) + "\n");
+      writeFile(workspaceStore.root + ".dxtutor/commands.json", JSON.stringify({ test: "python3 -m unittest -k test_soma test_dx_selftest" }) + "\n");
       commit("chore: comandos do projecto para o selftest"); await idle(); await idle();
-      const G = window as unknown as { codevAgentAvailable?: unknown; codevAgentStory?: unknown };
-      const prevA = G.codevAgentAvailable, prevS = G.codevAgentStory;
-      G.codevAgentAvailable = () => true;
-      G.codevAgentStory = async () => { writeFile(ROOT + "src/board_selftest.py", "def ok():\n    return True\n"); flushSave(); await idle(); };
+      const codev = services.codev! as { -readonly [K in "agentAvailable" | "agentStory"]: NonNullable<typeof services.codev>[K] }, prevA = codev.agentAvailable, prevS = codev.agentStory;
+      codev.agentAvailable = () => true;
+      codev.agentStory = async () => { writeFile(workspaceStore.root + "src/board_selftest.py", "def ok():\n    return True\n"); flushSave(); await idle(); };
       try {
         const it = mkIssue({ title: "Selftest do board", agent: "be", sprint: 0, stage: "todo" });
         await delegate(it.id);
@@ -1570,14 +1748,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         if ((await inv("board_move_to_project", { root: R.root, project: R.root, lang: "en" })) !== null) throw new Error("something moved from an old board that does not exist");
         return { stage: it.stage, note: it.note, branch: it.branch, committed: log.includes(`feat: Selftest do board (${it.id})`), head: (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim(),
           badgeFromImport: badge, sameBoardFromRegistry: sameBoard };
-      } finally { G.codevAgentAvailable = prevA; G.codevAgentStory = prevS; }
+      } finally { codev.agentAvailable = prevA; codev.agentStory = prevS; }
     });
     // equipa (ADR-0006, R3c): os escopos vêm da estrutura da pasta (o package.json do passo
     // `run` dá um frontend na raiz) e o .dxtutor/team.json do projecto manda; gravar a equipa
     // escreve-o no disco.
     await step("team", async () => {
       const AGENTS = services.team!.AGENTS;
-      writeFile(ROOT + ".dxtutor/team.json", JSON.stringify({ agents: { qa: { paths: ["e2e/**"], cmds: ["npm run e2e"] } } }) + "\n");
+      writeFile(workspaceStore.root + ".dxtutor/team.json", JSON.stringify({ agents: { qa: { paths: ["e2e/**"], cmds: ["npm run e2e"] } } }) + "\n");
       flushSave(); await idle();
       document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
       await new Promise(r => setTimeout(r, 300));
@@ -1599,7 +1777,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // nomeia pessoas: os papéis não se aplicam aqui (o teste do Rust cobre-os).
     await step("archRules", async () => {
       const root = R.root as string;
-      writeFile(ROOT + "docs/adr/0001-queue.md", "# Use a queue\n\nStatus: proposed\n");
+      writeFile(workspaceStore.root + "docs/adr/0001-queue.md", "# Use a queue\n\nStatus: proposed\n");
       flushSave(); await idle();
       const saved = await tauriRulesGateway.save(root, {
         layers: [{ name: "domain", paths: ["src/domain/**"], mayUse: [], imports: [] }],
@@ -1613,7 +1791,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const files = (await git("show", "--name-only", "--format=", "HEAD")).stdout.trim().split("\n");
       const onDisk = (await sh("cat", ["docs/adr/0001-queue.md"])).stdout;
       // F4.4 (bloco 4): o commit próprio do template de prompt, só com esse ficheiro
-      writeFile(ROOT + ".dxtutor/prompts/issue.en.md", "# Role\n{{id}} — {{titulo}}\n");
+      writeFile(workspaceStore.root + ".dxtutor/prompts/issue.en.md", "# Role\n{{id}} — {{titulo}}\n");
       flushSave(); await idle();
       await tauriRulesGateway.commit(root, [".dxtutor/prompts/issue.en.md"], "docs(prompt): selftest template");
       const tpl = (await git("show", "--name-only", "--format=", "HEAD")).stdout.trim();
@@ -1631,16 +1809,16 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const pane = () => document.getElementById("pane-debug")?.textContent || "";
       if (!available) { await startDebug(); return { available, saysNoGdb: /O gdb não está instalado|gdb is not installed/.test(pane()) }; }
       // a member of the root workspace below: its own [workspace] table made cargo refuse («multiple workspace roots»)
-      writeFile(ROOT + "dbgself/Cargo.toml", '[package]\nname = "dbgself"\nversion = "0.1.0"\nedition = "2021"\n');
-      writeFile(ROOT + "dbgself/src/main.rs", "fn main() {\n    let answer = 40 + 2;\n    let block = vec![7u8; 48 << 20];\n    println!(\"{answer} {}\", block.len());\n}\n");
-      writeFile(ROOT + "Cargo.toml", '[workspace]\nmembers = ["dbgself"]\nresolver = "2"\n');
+      writeFile(workspaceStore.root + "dbgself/Cargo.toml", '[package]\nname = "dbgself"\nversion = "0.1.0"\nedition = "2021"\n');
+      writeFile(workspaceStore.root + "dbgself/src/main.rs", "fn main() {\n    let answer = 40 + 2;\n    let block = vec![7u8; 48 << 20];\n    println!(\"{answer} {}\", block.len());\n}\n");
+      writeFile(workspaceStore.root + "Cargo.toml", '[workspace]\nmembers = ["dbgself"]\nresolver = "2"\n');
       flushSave(); await idle();
       // the breakpoints persist (LS) across runs: toggling blindly could remove one left by an earlier run
       // line 2, not 3: a line breakpoint on `println!` resolves to several locations (the macro), so each
       // continue stops on line 3 again — real lldb behaviour; `let answer = 40 + 2;` has one location
-      for (const old of [ROOT + "dbgself/src/main.rs:3"]) if (dbgBreaks.has(old)) toggleBp(ROOT + "dbgself/src/main.rs", 3);
-      const bpKeyNow = ROOT + "dbgself/src/main.rs:2", breaks = dbgBreaks;
-      if (!breaks.has(bpKeyNow)) toggleBp(ROOT + "dbgself/src/main.rs", 2);
+      for (const old of [workspaceStore.root + "dbgself/src/main.rs:3"]) if (dbgBreaks.has(old)) toggleBp(workspaceStore.root + "dbgself/src/main.rs", 3);
+      const bpKeyNow = workspaceStore.root + "dbgself/src/main.rs:2", breaks = dbgBreaks;
+      if (!breaks.has(bpKeyNow)) toggleBp(workspaceStore.root + "dbgself/src/main.rs", 2);
       await startDebug();
       const stoppedAt = dbgCurrent();
       // A7: over DAP (lldb-dap) when it is installed — the engine, then (after the step, once `answer`
@@ -1666,18 +1844,18 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           throw new Error("the debugged program is not measured: " + JSON.stringify(usage));
       }
       if (after) await startDebug(); // continuar até ao fim
-      if (breaks.has(bpKeyNow)) toggleBp(ROOT + "dbgself/src/main.rs", 2); // a próxima execução começa limpa
+      if (breaks.has(bpKeyNow)) toggleBp(workspaceStore.root + "dbgself/src/main.rs", 2); // a próxima execução começa limpa
       const assistEnd = kinds();
       if (engine !== "gdb" && (!assist.feed.includes("look") || !assist.feed.includes("stop") || assist.next < 4 || assistEnd[assistEnd.length - 1] !== "ok"))
         throw new Error("the debug assistant has no session diary: " + JSON.stringify({ assist, assistEnd }));
       /* 2026-12-22: um programa que não compila — o F5 pára na compilação e o assistente mostra o erro e o sítio
          (antes ficava igual e o F5 parecia não fazer nada) */
-      writeFile(ROOT + "dbgself/src/main.rs", "fn main() {\n    let answer: u32 = \"forty\";\n    println!(\"{answer}\");\n}\n");
+      writeFile(workspaceStore.root + "dbgself/src/main.rs", "fn main() {\n    let answer: u32 = \"forty\";\n    println!(\"{answer}\");\n}\n");
       flushSave(); await idle();
       await startDebug();
       await wait(() => !!document.querySelector("#pc-dbg .dbg-err"), 60000);
       const buildFail = { errors: [...document.querySelectorAll("#pc-dbg .dbg-err")].map((e) => e.getAttribute("data-on")), out: !!document.querySelector("#pc-dbg .dbg-feed pre.dbg-out"), session: !!dbgCurrent() };
-      writeFile(ROOT + "dbgself/src/main.rs", "fn main() {\n    let answer = 40 + 2;\n    println!(\"{answer}\");\n}\n");
+      writeFile(workspaceStore.root + "dbgself/src/main.rs", "fn main() {\n    let answer = 40 + 2;\n    println!(\"{answer}\");\n}\n");
       flushSave(); await idle();
       if (!buildFail.errors.some((e) => /dbgself\/src\/main\.rs:2$/.test(e || "")) || !buildFail.out || buildFail.session)
         throw new Error("a build that fails does not show in the debug assistant: " + JSON.stringify(buildFail));
@@ -1694,10 +1872,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const host = await inv("debug_capabilities") as { available: boolean; adapter: string | null; timeTravel: { available: boolean; reason: string } };
       if (!host.available) return { host, skipped: "no DAP adapter (lldb-dap)" };
       const pane = () => document.getElementById("pane-debug")?.textContent || "";
-      const lib = ROOT + "dbglru/src/lib.rs";
-      writeFile(ROOT + "dbglru/Cargo.toml", '[package]\nname = "dbglru"\nversion = "0.1.0"\nedition = "2021"\n');
+      const lib = workspaceStore.root + "dbglru/src/lib.rs";
+      writeFile(workspaceStore.root + "dbglru/Cargo.toml", '[package]\nname = "dbglru"\nversion = "0.1.0"\nedition = "2021"\n');
       writeFile(lib, LRU_SRC);
-      writeFile(ROOT + "Cargo.toml", '[workspace]\nmembers = ["dbgself", "dbglru"]\nresolver = "2"\n');
+      writeFile(workspaceStore.root + "Cargo.toml", '[workspace]\nmembers = ["dbgself", "dbglru"]\nresolver = "2"\n');
       flushSave(); await idle();
       const pickTest = async (): Promise<boolean> => {
         if (!(await wait(() => [...document.querySelectorAll("#pal.show #pal-list .pi")].some(e => /evicts_least_recently_used/.test(e.textContent || "")), 240000))) return false;
@@ -1760,8 +1938,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const T = window.__TAURI__ as unknown as { core: { invoke(c: string, a?: Record<string, unknown>): Promise<unknown> }; event: { emit(n: string, p: unknown): Promise<void> } };
       const host = await T.core.invoke("debug_capabilities") as { available: boolean };
       if (!host.available) return { skipped: "no DAP adapter (lldb-dap)" };
-      const lib = ROOT + "dbglru/src/lib.rs";
-      if (!FS[lib]) return { skipped: "debugR23 did not write the LRU crate" };
+      const lib = workspaceStore.root + "dbglru/src/lib.rs";
+      if (!workspaceStore.files[lib]) return { skipped: "debugR23 did not write the LRU crate" };
       if (dbgCurrent()) await dbgStop();
       writeFile(lib, LRU_SRC);
       flushSave(); await idle();
@@ -1799,8 +1977,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("codevDebugCycle", async () => {
       const host = await window.__TAURI__!.core.invoke("debug_capabilities") as { available: boolean };
       if (!host.available) return { skipped: "no DAP adapter (lldb-dap)" };
-      const lib = ROOT + "dbglru/src/lib.rs", file = "dbglru/src/lib.rs", expression = "c.order.head";
-      if (!FS[lib]) return { skipped: "debugR23 did not write the LRU crate" };
+      const lib = workspaceStore.root + "dbglru/src/lib.rs", file = "dbglru/src/lib.rs", expression = "c.order.head";
+      if (!workspaceStore.files[lib]) return { skipped: "debugR23 did not write the LRU crate" };
       if (dbgCurrent()) await dbgStop();
       writeFile(lib, LRU_SRC);
       flushSave(); await idle();
@@ -1841,8 +2019,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
       const host = await window.__TAURI__!.core.invoke("debug_capabilities") as { available: boolean };
       if (!host.available) return { skipped: "no DAP adapter (lldb-dap)" };
-      const lib = ROOT + "dbglru/src/lib.rs", expression = "c.order.head", NAME = /evicts_least_recently_used/;
-      if (!FS[lib]) return { skipped: "debugR23 did not write the LRU crate" };
+      const lib = workspaceStore.root + "dbglru/src/lib.rs", expression = "c.order.head", NAME = /evicts_least_recently_used/;
+      if (!workspaceStore.files[lib]) return { skipped: "debugR23 did not write the LRU crate" };
       if (dbgCurrent()) await dbgStop();
       writeFile(lib, LRU_SRC);
       flushSave(); await idle();
@@ -1894,8 +2072,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
       const host = await window.__TAURI__!.core.invoke("debug_capabilities") as { available: boolean };
       if (!host.available) return { skipped: "no DAP adapter (lldb-dap)" };
-      const lib = ROOT + "dbglru/src/lib.rs", NAME = /evicts_least_recently_used/;
-      if (!FS[lib]) return { skipped: "debugR23 did not write the LRU crate" };
+      const lib = workspaceStore.root + "dbglru/src/lib.rs", NAME = /evicts_least_recently_used/;
+      if (!workspaceStore.files[lib]) return { skipped: "debugR23 did not write the LRU crate" };
       if (dbgCurrent()) await dbgStop();
       writeFile(lib, LRU_SRC);
       flushSave(); await idle();
@@ -1951,7 +2129,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (!host[p.has]) return { skipped: p.has === "go" ? "no Delve (dlv)" : "no debugpy" };
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 100)); return f(); };
       if (dbgCurrent()) await dbgStop();
-      for (const [f, text] of Object.entries(p.files)) writeFile(ROOT + p.dir + "/" + f, text);
+      for (const [f, text] of Object.entries(p.files)) writeFile(workspaceStore.root + p.dir + "/" + f, text);
       flushSave(); await idle();
       const file = `${p.dir}/${p.src}`, src = p.files[p.src]!, line = src.split("\n").findIndex((l) => p.at.test(l)) + 1;
       const act = (action: Parameters<typeof dbgAgentAct>[0]["action"], a: object = {}) => dbgAgentAct({ request: "selftest-" + name, action, ...a });
@@ -1968,7 +2146,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const failure = await act("continue");
         if (dbgCurrent()) await act("stop");
         await act("break", { file, line });
-        writeFile(ROOT + file, src.replace(p.bug, p.fix));
+        writeFile(workspaceStore.root + file, src.replace(p.bug, p.fix));
         flushSave(); await idle();
         const two = await act("start", { test: p.test }), good = await act("eval", { expression: p.expression });
         await act("clear", { file, line: line + 1 });
@@ -1983,7 +2161,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           throw new Error(`${name}: ` + JSON.stringify(out));
         return out;
       } finally {
-        for (const b of [...dbgBreaks].filter((b) => b.startsWith(ROOT + p.dir + "/"))) toggleBp(b.slice(0, b.lastIndexOf(":")), +b.slice(b.lastIndexOf(":") + 1));
+        for (const b of [...dbgBreaks].filter((b) => b.startsWith(workspaceStore.root + p.dir + "/"))) toggleBp(b.slice(0, b.lastIndexOf(":")), +b.slice(b.lastIndexOf(":") + 1));
         if (dbgCurrent()) await dbgStop();
         await sh("rm", ["-rf", p.dir]);
       }
@@ -2017,8 +2195,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
       const host = await inv("debug_capabilities") as { timeTravel: { available: boolean; reason: string; error?: string | null } };
       if (!host.timeTravel.available) return { timeTravel: host.timeTravel, skipped: "no time travel here" };
-      const lib = ROOT + "dbglru/src/lib.rs";
-      if (!FS[lib]) return { skipped: "debugR23 did not write the LRU crate" };
+      const lib = workspaceStore.root + "dbglru/src/lib.rs";
+      if (!workspaceStore.files[lib]) return { skipped: "debugR23 did not write the LRU crate" };
       writeFile(lib, LRU_SRC);
       flushSave(); await idle();
       const run = dbgRecordTest();
@@ -2070,13 +2248,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 200)); return f(); };
       const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
       const root = R.root as string;
-      const tf = ROOT + "infra/db.tf";
+      const tf = workspaceStore.root + "infra/db.tf";
       writeFile(tf, 'variable "db_password" {\n  type = string\n}\n\nresource "aws_db_instance" "main" {\n  username = "app"\n  password = var.db_password\n}\n');
       flushSave(); await idle();
       const tfError = await wait(() => diagnostics().some(d => d.p === tf && d.sev === "e" && d.line === 7), 120000);
       const tfDiag = diagnostics().filter(d => d.p === tf).map(d => `${d.sev}:${d.line}`);
       // the secret scan before a commit (the same `exec git commit` the pane uses)
-      writeFile(ROOT + "db.rs", 'const URL: &str = "postgres://u:p@h/app";\n');
+      writeFile(workspaceStore.root + "db.rs", 'const URL: &str = "postgres://u:p@h/app";\n');
       flushSave(); await idle();
       await git("add", "db.rs", "infra/db.tf");
       const blocked = await sh("git", ["commit", "-m", "feat: db"]) as { code: number; stderr: string };
@@ -2144,17 +2322,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
       const seen: string[] = [];
       const off = await listen("iac://stage", (payload) => { const p = payload as { dir: string; stage: { id: string; status: string } }; if (p.dir === dir) seen.push(`${p.stage.id}:${p.stage.status}`); });
-      const main = ROOT + dir + "/main.tf", extra = ROOT + dir + "/extra.tf";
-      const modDir = "iac-selftest-mod", modMain = ROOT + modDir + "/main.tf", modApp = ROOT + modDir + "/app/main.tf", modInner = ROOT + modDir + "/app/inner/main.tf";
+      const main = workspaceStore.root + dir + "/main.tf", extra = workspaceStore.root + dir + "/extra.tf";
+      const modDir = "iac-selftest-mod", modMain = workspaceStore.root + modDir + "/main.tf", modApp = workspaceStore.root + modDir + "/app/main.tf", modInner = workspaceStore.root + modDir + "/app/inner/main.tf";
       // ADR-0015 O5: a Terragrunt unit is Terragrunt's: without it (or without OpenTofu) nothing runs and it says what to install
-      const tgDir = "iac-selftest-tg", tgFile = `${ROOT}${tgDir}/terragrunt.hcl`;
+      const tgDir = "iac-selftest-tg", tgFile = `${workspaceStore.root}${tgDir}/terragrunt.hcl`;
       writeFile(tgFile, 'terraform {\n  source = "../iac-selftest-tg-module"\n}\n');
       flushSave(); await idle();
       try {
         const listed = (await op.iacDirs(root)).includes(tgDir), g = await op.pipeline(root, tgDir, null);
         const missing = g.stages.length === 0 && /Install/.test(g.notes);
         if (!listed || g.kind !== "terragrunt" || !g.blocked || !(missing || g.tool === "terragrunt")) throw new Error("iac terragrunt: " + JSON.stringify({ listed, g }));
-      } finally { delete FS[tgFile]; flushSave(); await idle(); }
+      } finally { delete workspaceStore.files[tgFile]; flushSave(); await idle(); }
       writeFile(main, 'resource "terraform_data" "a" {\n  input = "v1"\n}\n\nresource "terraform_data" "b" {\n  input = terraform_data.a.output\n}\n');
       flushSave(); await idle();
       try {
@@ -2189,13 +2367,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           statuses, hints, events: seen.length, blocked1: r1.blocked, add: r1.plan?.add, dependents: r1.plan?.changes.find((c) => c.address === "terraform_data.a")?.dependents,
           applyCmd: a1.command.replace(a1.planFile, "<plan>"), code, resources: st.resources.map((r) => r.address), ids: st.resources.every((r) => !!r.id), backend: st.backend,
           blocked2: r2.blockers, refused: refused.slice(0, 90), finding: f && `${f.file}:${f.line} ${f.rule}`, blocked3: r3.blocked, audited,
-          stateFile: stateRead.includes("state file") ? "refused" : stateRead.slice(0, 60), inFS: Object.keys(FS).some((k) => k.endsWith(".tfstate")),
+          stateFile: stateRead.includes("state file") ? "refused" : stateRead.slice(0, 60), inFS: Object.keys(workspaceStore.files).some((k) => k.endsWith(".tfstate")),
         };
         const ok = statuses.init === "ok" && statuses.plan === "ok" && statuses.rules === "ok" && !r1.blocked && hints && seen.length >= 2 * r1.stages.length && r1.plan?.add === 2
           && code === 0 && st.resources.length === 2 && out.ids && r2.blocked && r2.blockers.includes("rules") && refused.includes("pipeline failed") && !r3.blocked && audited && out.stateFile === "refused" && !out.inFS;
         // NOTAS-r23 ponto 4: a MESMA pasta com um chart do Helm corre as etapas do chart e não oferece apply
-        delete FS[main]; delete FS[extra]; flushSave(); await idle();
-        const chart = `${ROOT}${dir}/Chart.yaml`, tpl = `${ROOT}${dir}/templates/cm.yaml`;
+        delete workspaceStore.files[main]; delete workspaceStore.files[extra]; flushSave(); await idle();
+        const chart = `${workspaceStore.root}${dir}/Chart.yaml`, tpl = `${workspaceStore.root}${dir}/templates/cm.yaml`;
         writeFile(chart, "apiVersion: v2\nname: selftest\nversion: 0.1.0\n");
         writeFile(tpl, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}-cm\ndata:\n  k: v\n");
         flushSave(); await idle();
@@ -2222,9 +2400,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         return out;
       } finally {
         off();
-        delete FS[main]; delete FS[extra];
-        delete FS[ROOT + dir + "/Chart.yaml"]; delete FS[ROOT + dir + "/templates/cm.yaml"];
-        delete FS[modMain]; delete FS[modApp]; delete FS[modInner];
+        delete workspaceStore.files[main]; delete workspaceStore.files[extra];
+        delete workspaceStore.files[workspaceStore.root + dir + "/Chart.yaml"]; delete workspaceStore.files[workspaceStore.root + dir + "/templates/cm.yaml"];
+        delete workspaceStore.files[modMain]; delete workspaceStore.files[modApp]; delete workspaceStore.files[modInner];
         flushSave(); await idle();
         await sh("rm", ["-rf", dir]);
         await sh("rm", ["-rf", modDir]);
@@ -2275,7 +2453,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // inexistente e fica registado (deploy_records) e no registo de auditoria.
     await step("deploy", async () => {
       const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
-      const root = R.root as string, man = ROOT + "deploy/k8s/app.yaml", kc = ROOT + "kubeconfig-deploy.yaml";
+      const root = R.root as string, man = workspaceStore.root + "deploy/k8s/app.yaml", kc = workspaceStore.root + "kubeconfig-deploy.yaml";
       /* no image here: syft/grype on this machine would (rightly) fail an image that does not exist — the image checks are
          covered by `cargo test -p tutor-platform deploy`; this step proves the rollout, the record and the audit */
       writeFile(man, 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web-config\ndata:\n  MODE: selftest\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: web-env\nstringData:\n  DB_PASSWORD: ""\n');
@@ -2332,12 +2510,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         /* NOTAS-r23 ponto 4: as credenciais curtas do Vault. Declaradas no projecto e sem Vault para as emitir, a
            verificação «credentials» FALHA, bloqueia (nenhuma excepção a levanta) e o rollout é recusado no Rust: nunca
            volta em silêncio ao kubeconfig do humano. Sem as declarar, fica «skipped» (é o plano lá de cima). */
-        writeFile(ROOT + ".dxtutor/deploy.json", JSON.stringify({ environments: { staging: { kubeCreds: { mount: "kubernetes", role: "selftest" } } } }));
+        writeFile(workspaceStore.root + ".dxtutor/deploy.json", JSON.stringify({ environments: { staging: { kubeCreds: { mount: "kubernetes", role: "selftest" } } } }));
         flushSave(); await idle();
         const cr = await inv("deploy_plan", { root, target: target("staging") }) as { id: string; gates: Array<{ id: string; status: string; summary: string }>; blockers: string[]; waivable: string[] };
         const crGate = cr.gates.find((g) => g.id === "credentials");
         const crRollout = await inv("deploy_rollout", { root, planId: cr.id, confirm: null, reason: "self-test", waivers: [{ gate: "credentials", reason: "self-test: no Vault here" }] }).then(() => "rolled out", (e) => String(e));
-        delete FS[ROOT + ".dxtutor/deploy.json"]; flushSave(); await idle();
+        delete workspaceStore.files[workspaceStore.root + ".dxtutor/deploy.json"]; flushSave(); await idle();
         const creds = {
           status: crGate?.status ?? "missing", summary: (crGate?.summary ?? "").slice(0, 60),
           blocks: cr.blockers.includes("credentials"), waivable: cr.waivable.includes("credentials"), rollout: crRollout.slice(0, 90),
@@ -2377,7 +2555,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           || creds.status !== "failed" || !creds.blocks || creds.waivable || !/credentials/.test(creds.rollout)) throw new Error("deploy: " + JSON.stringify(out));
         return out;
       } finally {
-        delete FS[kc]; delete FS[man]; flushSave(); await idle();
+        delete workspaceStore.files[kc]; delete workspaceStore.files[man]; flushSave(); await idle();
         if (before) await git("reset", "--hard", before);
       }
     });
@@ -2387,7 +2565,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // docs/audit a partir das linhas REAIS do registo (aceitação do brief).
     await step("runbook", async () => {
       const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
-      const root = R.root as string, rb = ROOT + "runbooks/selftest-restore.md";
+      const root = R.root as string, rb = workspaceStore.root + "runbooks/selftest-restore.md";
       writeFile(rb, "# selftest: restore test\n\nOwner: self-test\n\n## 1. List the project [check]\n```sh\nls -1 && echo ready\n```\nexpect: `ready`\n\n## 2. Write a marker [action]\n```sh\necho restored > selftest-marker.txt && cat selftest-marker.txt\n```\nexpect: `restored`\n\n## 3. Call it done? [decision]\nexpect: decided\n\n## 4. Sneak a write into a check [check]\n```sh\nls > listing.txt\n```\nexpect: nothing\n");
       flushSave(); await idle();
       const run = `run-selftest-${Date.now()}`;
@@ -2408,13 +2586,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           steps: mine?.steps.length, refusedAtParse: mine?.steps.find((x) => x.n === 4)?.refused?.slice(0, 60), s1: { code: s1.exitCode, matched: s1.matched }, refused: refused.slice(0, 80), unapproved: unapproved.slice(0, 60),
           s2: { code: s2.exitCode, matched: s2.matched, actor: !!s2.actor }, s3: s3.note, sources: sources.map((x) => `${x.kind}:${x.connected}`).join(" "), actionAudited,
           evidence: ev.path, sections: (ev.content.match(/^## .*/gm) || []).length, hasRunbook: /runbook «selftest: restore test»/.test(ev.content), hasAction: /runbook\.action/.test(ev.content),
-          backup: /## A\.8\.13[^#]*restore test/.test(ev.content), vaultRow: /vault\.reveal-local/.test(ev.content), onDisk: onDisk.code === 0 && onDisk.stdout.startsWith("# Evidence export"), noListing: !Object.keys(FS).some((k) => k.endsWith("listing.txt")),
+          backup: /## A\.8\.13[^#]*restore test/.test(ev.content), vaultRow: /vault\.reveal-local/.test(ev.content), onDisk: onDisk.code === 0 && onDisk.stdout.startsWith("# Evidence export"), noListing: !Object.keys(workspaceStore.files).some((k) => k.endsWith("listing.txt")),
         };
         if (!mine || s1.exitCode !== 0 || s1.matched !== true || !/not_read_only/.test(refused) || !/approval/.test(unapproved) || s2.exitCode !== 0 || s2.matched !== true || !actionAudited
           || !out.refusedAtParse || sources.find((x) => x.kind === "cost")?.connected !== false || !/^docs\/audit\/evidence-\d{4}-\d{2}\.md$/.test(ev.path) || out.sections < 5 || !out.hasRunbook || !out.hasAction || !out.backup || !out.onDisk) throw new Error("runbook: " + JSON.stringify(out));
         return out;
       } finally {
-        delete FS[rb]; flushSave(); await idle();
+        delete workspaceStore.files[rb]; flushSave(); await idle();
         await sh("rm", ["-rf", "runbooks", "selftest-marker.txt", "listing.txt", "docs/audit"]);
       }
     });
@@ -2424,7 +2602,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // confiança «low» sem fonte de métricas; a revisão de PR sem `gh` com sessão diz porquê.
     await step("platform", async () => {
       const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
-      const root = R.root as string, tf = ROOT + "infra-q/main.tf", rb = ROOT + "runbooks/selftest-weekly.md";
+      const root = R.root as string, tf = workspaceStore.root + "infra-q/main.tf", rb = workspaceStore.root + "runbooks/selftest-weekly.md";
       writeFile(tf, 'resource "aws_db_instance" "main" {\n  password = var.db_password\n}\n');
       writeFile(rb, "# selftest weekly check\n\nschedule: weekly\n\n## 1. list [check]\n```sh\nls\n```\nexpect: `x`\n");
       flushSave(); await idle();
@@ -2462,7 +2640,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           || !q2.team.some((t) => t.recipient === "bruno") || review === "reviewed" || submit === "posted") throw new Error("platform: " + JSON.stringify(out));
         return out;
       } finally {
-        delete FS[tf]; delete FS[rb]; flushSave(); await idle();
+        delete workspaceStore.files[tf]; delete workspaceStore.files[rb]; flushSave(); await idle();
         if (before) await git("reset", "--hard", before);
         await sh("rm", ["-rf", "infra-q", "runbooks"]);
       }
@@ -2478,8 +2656,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (!prom || !vaddr || !vtok) return { skipped: "no Prometheus or Vault for the self-test (DXTUTOR_SELFTEST_PROM, DXTUTOR_SELFTEST_VAULT_TOKEN2)" };
       const root = R.root as string, v = tauriVault(), w = { addr: vaddr, namespace: "" };
       await v.loginToken(w, vtok);
-      writeFile(ROOT + ".dxtutor/metrics.json", JSON.stringify({ prometheus: { url: prom, auth: { kind: "vault", addr: vaddr, mount: "secret", path: "apps/obs/prometheus", field: "token" } } }, null, 2));
-      writeFile(ROOT + ".dxtutor/slo.json", JSON.stringify({ services: [{ name: "prometheus-api", objective: 99, window: "5m", errors: 'sum(increase(prometheus_http_requests_total{handler="/api/v1/query",code=~"4..|5.."}[$window]))', total: 'sum(increase(prometheus_http_requests_total{handler="/api/v1/query"}[$window]))' }] }, null, 2));
+      writeFile(workspaceStore.root + ".dxtutor/metrics.json", JSON.stringify({ prometheus: { url: prom, auth: { kind: "vault", addr: vaddr, mount: "secret", path: "apps/obs/prometheus", field: "token" } } }, null, 2));
+      writeFile(workspaceStore.root + ".dxtutor/slo.json", JSON.stringify({ services: [{ name: "prometheus-api", objective: 99, window: "5m", errors: 'sum(increase(prometheus_http_requests_total{handler="/api/v1/query",code=~"4..|5.."}[$window]))', total: 'sum(increase(prometheus_http_requests_total{handler="/api/v1/query"}[$window]))' }] }, null, 2));
       flushSave(); await idle();
       const wait = (ms: number) => new Promise((res) => setTimeout(res, ms));
       const hit = (q: string) => sh("curl", ["-s", "-o", "/dev/null", "-G", `${prom}/api/v1/query`, "--data-urlencode", `query=${q}`]);
@@ -2507,7 +2685,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           throw new Error("metrics: " + JSON.stringify(res));
         return res;
       } finally {
-        delete FS[ROOT + ".dxtutor/metrics.json"]; delete FS[ROOT + ".dxtutor/slo.json"]; flushSave(); await idle();
+        delete workspaceStore.files[workspaceStore.root + ".dxtutor/metrics.json"]; delete workspaceStore.files[workspaceStore.root + ".dxtutor/slo.json"]; flushSave(); await idle();
         await v.revoke(w).catch(() => undefined);
       }
     });
@@ -2557,8 +2735,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const loki = await env("DXTUTOR_SELFTEST_LOKI"), prom = await env("DXTUTOR_SELFTEST_PROM");
       const url = loki || prom || "http://127.0.0.1:1";
       const root = R.root as string;
-      writeFile(ROOT + ".dxtutor/metrics.json", JSON.stringify({ loki: { url, auth: { kind: "none" } } }, null, 2));
-      writeFile(ROOT + ".dxtutor/slo.json", JSON.stringify({ services: [{ name: "web", objective: 99, window: "5m", errors: "e[$window]", total: "t[$window]", logs: '{job="web"}' }] }, null, 2));
+      writeFile(workspaceStore.root + ".dxtutor/metrics.json", JSON.stringify({ loki: { url, auth: { kind: "none" } } }, null, 2));
+      writeFile(workspaceStore.root + ".dxtutor/slo.json", JSON.stringify({ services: [{ name: "web", objective: 99, window: "5m", errors: "e[$window]", total: "t[$window]", logs: '{job="web"}' }] }, null, 2));
       flushSave(); await idle();
       try {
         const sources = await inv("sources_status", { root }) as Array<{ kind: string; connected: boolean; notes: string }>;
@@ -2579,7 +2757,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         }
         return res;
       } finally {
-        delete FS[ROOT + ".dxtutor/metrics.json"]; delete FS[ROOT + ".dxtutor/slo.json"]; flushSave(); await idle();
+        delete workspaceStore.files[workspaceStore.root + ".dxtutor/metrics.json"]; delete workspaceStore.files[workspaceStore.root + ".dxtutor/slo.json"]; flushSave(); await idle();
       }
     });
     // A8: «Under the hood» real com a toolchain desta máquina — as instruções de uma linha em debug e
@@ -2607,7 +2785,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const l3 = r.lines.find((l) => l.line === 3);
       const bad = await hd.javaBytecode("Till.java", "class Till { int x = \"no\"; }");
       if (l3?.scope !== "Till.total(int, int)" || !l3.ops.some((o) => o.endsWith("imul")) || bad.ok || !bad.notes.includes("Till.java:1")) throw new Error(JSON.stringify({ l3, bad }));
-      const key = ROOT + "hood-java/Till.java";
+      const key = workspaceStore.root + "hood-java/Till.java";
       try {
         writeFile(key, src); flushSave(); await idle();
         services.tabs!.openPath(key, 1); await idle();
@@ -2618,7 +2796,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         return { jdk: r.version, ops: l3.ops, shown: true };
       } finally {
         for (const id of ["hood-real", key]) services.tabs!.closeTab(id);
-        delete FS[key]; flushSave(); await idle();
+        delete workspaceStore.files[key]; flushSave(); await idle();
       }
     });
     await step("hoodReal", async () => {
@@ -2666,7 +2844,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         if ((await sh(cli, ["image", "inspect", "rust:1-slim", "python:3.12-slim"])).code !== 0) return { skipped: `${engine} does not answer or lacks the images rust:1-slim and python:3.12-slim` };
       }
       const wait = async (f: () => boolean, ms: number): Promise<boolean> => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
-      const py = ROOT + "trace-threads/main.py", rs = ROOT + "trace-threads/main.rs";
+      const py = workspaceStore.root + "trace-threads/main.py", rs = workspaceStore.root + "trace-threads/main.rs";
       const view = async (key: string, waits: number) => {
         services.tabs!.openPath(key, 1); await idle();
         openTrace();
@@ -2689,7 +2867,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         return { engine, python: await view(py, 4), rust: await view(rs, 11) };
       } finally {
         for (const id of ["exec-trace", py, rs]) services.tabs!.closeTab(id);
-        delete FS[py]; delete FS[rs]; flushSave(); await idle();
+        delete workspaceStore.files[py]; delete workspaceStore.files[rs]; flushSave(); await idle();
       }
     });
     // ADR-0018 G9d: the heap read from the running program, shared objects and a value that moved, in both languages
@@ -2700,7 +2878,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         if ((await sh(cli, ["image", "inspect", "rust:1-slim", "python:3.12-slim"])).code !== 0) return { skipped: `${engine} does not answer or lacks the images rust:1-slim and python:3.12-slim` };
       }
       const wait = async (f: () => boolean, ms: number): Promise<boolean> => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
-      const py = ROOT + "trace-heap/main.py", rs = ROOT + "trace-heap/main.rs";
+      const py = workspaceStore.root + "trace-heap/main.py", rs = workspaceStore.root + "trace-heap/main.rs";
       const view = async (key: string, one: string, two: string, gone: string) => {
         services.tabs!.openPath(key, 1); await idle();
         openTrace();
@@ -2723,7 +2901,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         return { engine, python: await view(py, "a", "same", ""), rust: await view(rs, "a", "b", "v") };
       } finally {
         for (const id of ["exec-trace", py, rs]) services.tabs!.closeTab(id);
-        delete FS[py]; delete FS[rs]; flushSave(); await idle();
+        delete workspaceStore.files[py]; delete workspaceStore.files[rs]; flushSave(); await idle();
       }
     });
     // A9: Ops em só leitura — um plano real do OpenTofu/Terraform numa pasta infra/ do repositório
@@ -2731,7 +2909,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // e o estado das CLIs de cloud desta máquina.
     await step("ops", async () => {
       const op = tauriOps(), root = R.root as string;
-      const tf = ROOT + "infra/main.tf", kc = ROOT + "kubeconfig-selftest.yaml";
+      const tf = workspaceStore.root + "infra/main.tf", kc = workspaceStore.root + "kubeconfig-selftest.yaml";
       writeFile(tf, 'resource "terraform_data" "web" {\n  input = { image = "nginx:1.27", replicas = 2 }\n}\n');
       writeFile(kc, "apiVersion: v1\nkind: Config\nclusters: []\ncontexts: []\nusers: []\n");
       flushSave(); await idle();
@@ -2746,13 +2924,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           cloud: cloud.map((c) => `${c.provider}:${c.installed ? "installed" : "absent"}`).join(" "),
         };
       } finally {
-        delete FS[tf]; delete FS[kc]; flushSave(); await idle();
+        delete workspaceStore.files[tf]; delete workspaceStore.files[kc]; flushSave(); await idle();
       }
     });
     // r23 F1: uma operação do IDE no registo de auditoria (audit_record → project_audit), com origem `ide`, quem
     // decidido pelo backend e o segredo do `.env` mascarado no comando e no motivo (a regra vive no Rust).
     await step("audit", async () => {
-      const root = R.root as string, env = ROOT + ".env", secret = "selftest-secret-98765";
+      const root = R.root as string, env = workspaceStore.root + ".env", secret = "selftest-secret-98765";
       writeFile(env, `API_TOKEN=${secret}\n`);
       flushSave(); await idle();
       try {
@@ -2765,7 +2943,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           secretMasked: !!row && !`${row.command}${row.reason}`.includes(secret), badInput: bad,
         };
       } finally {
-        delete FS[env]; flushSave(); await idle();
+        delete workspaceStore.files[env]; flushSave(); await idle();
       }
     });
     // r23 F6: «Clone Git Repository…» contra o git real — o plano (o comando exacto e a pasta), a recusa de um URL
@@ -2973,14 +3151,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // Containers lista os contentores e as imagens reais (ps/images em JSON).
     await step("containers", async () => {
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
-      const W = window as unknown as { ENVS: { rt: string; rtOn: boolean }; rtConnect: () => Promise<void> };
-      W.ENVS.rt = "docker";
-      if (!W.ENVS.rtOn) await rtConnect();
-      await wait(() => W.ENVS.rtOn, 15000);
+      ENVS.rt = "docker";
+      if (!ENVS.rtOn) await rtConnect();
+      await wait(() => ENVS.rtOn, 15000);
       const host = () => document.getElementById("dk-containers"), imgs = () => document.getElementById("dk-images");
       await R.drawContainers?.();
       await wait(() => !/A ler os contentores/.test(host()?.textContent || ""), 20000);
-      const out = { connected: W.ENVS.rtOn, sock: R.sock, containers: host()?.querySelectorAll(".dk-row").length ?? -1, images: imgs()?.querySelectorAll(".dk-row").length ?? -1, text: (host()?.textContent || "").slice(0, 80) };
+      const out = { connected: ENVS.rtOn, sock: R.sock, containers: host()?.querySelectorAll(".dk-row").length ?? -1, images: imgs()?.querySelectorAll(".dk-row").length ?? -1, text: (host()?.textContent || "").slice(0, 80) };
       /* a Docker that answers this machine's own CLI is one the app connects to, and lists */
       const n = await sh("docker", ["images", "-q"]).catch(() => null);
       if (!n || n.code !== 0) return { skipped: "no Docker answers on this machine" };
@@ -3011,11 +3188,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // `stats` e `compose logs` —, e depois `compose down`.
     await step("observe", async () => {
       const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 250)); return f(); };
-      const W = window as unknown as { ROOT: string; STACK: Array<{ name: string }> | null; OBS: Record<string, { polled: boolean; logs: Array<{ m: string }>; cpu: number[]; mem: number[]; sampleErr: string; logErr: string }>; dxRun: () => unknown; dxStop: () => unknown; openObserve: (e: string, n: string) => void; ENVS: { rtOn: boolean } };
       const img = baseImage((await sh("docker", ["images", "--format", "{{.Repository}}:{{.Tag}}"])).stdout);
-      if (!img || !W.ENVS.rtOn) return { skipped: !img ? "sem uma imagem de base local (alpine, debian, …)" : "runtime desligado" };
+      if (!img || !ENVS.rtOn) return { skipped: !img ? "sem uma imagem de base local (alpine, debian, …)" : "runtime desligado" };
       const proj = "dxtutor-selftest-" + Date.now().toString(36);
-      writeFile(W.ROOT + "docker-compose.yml", `name: ${proj}\nservices:\n  obs:\n    image: ${img}\n    entrypoint: ["sh", "-c", "echo dxtutor-selftest up; while true; do echo tick; sleep 1; done"]\n`);
+      writeFile(workspaceStore.root + "docker-compose.yml", `name: ${proj}\nservices:\n  obs:\n    image: ${img}\n    entrypoint: ["sh", "-c", "echo dxtutor-selftest up; while true; do echo tick; sleep 1; done"]\n`);
       flushSave(); await idle();
       dxRun();
       const up = await wait(() => !!stackState() && stackState()!.some(x => x.name === "obs"), 120000);
@@ -3039,15 +3215,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // never «context does not exist» (that was the saved kubeconfig of an earlier run winning the lazy hydration).
     // The person's saved Infra settings (`dx2.env5`, the real app's storage) come back as they were.
     await step("environments", async () => {
-      const W = window as unknown as { ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean } };
       hydrateEnvs();
       const saved = localStorage.getItem("dx2.env5");
       const kc = (await sh("mktemp", [])).stdout.trim();
       const cfg = "apiVersion: v1\nkind: Config\nclusters:\n- name: dx-selftest\n  cluster:\n    server: https://127.0.0.1:9\n    insecure-skip-tls-verify: true\ncontexts:\n- name: dx-selftest\n  context:\n    cluster: dx-selftest\n    user: dx-selftest\n    namespace: dx\nusers:\n- name: dx-selftest\n  user:\n    token: x\ncurrent-context: dx-selftest\n";
       await sh("sh", ["-c", 'cat > "$1"', "sh", kc], { stdin: cfg });
-      const prev = { kube: W.ENVS.kube, ctx: W.ENVS.ctx, on: W.ENVS.k8sOn, rKube: R.kube };
+      const prev = { kube: ENVS.kube, ctx: ENVS.ctx, on: ENVS.k8sOn, rKube: R.kube };
       try {
-        W.ENVS.kube = kc; W.ENVS.k8sOn = false;
+        ENVS.kube = kc; ENVS.k8sOn = false;
         await k8sConnect();
         const contexts = [...KCTX];
         const cluster = desktopPorts.infra?.cluster;
@@ -3055,7 +3230,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         try { await cluster!.read({ env: "staging", ctx: "dx-selftest", ns: "dx" }); } catch (e) { readErr = String((e as Error).message || e).slice(0, 160); }
         const applied = await cluster!.apply({ env: "staging", ctx: "dx-selftest", ns: "dx" }, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: dx-selftest\n", "abc1234");
         ENVX.ctx.staging = "dx-selftest";
-        const res = { contexts, kubeKept: W.ENVS.kube === kc, connected: W.ENVS.k8sOn, readErr, applied, staging: envState("staging"), hist: "hist" in ENVX };
+        const res = { contexts, kubeKept: ENVS.kube === kc, connected: ENVS.k8sOn, readErr, applied, staging: envState("staging"), hist: "hist" in ENVX };
         const bad: string[] = [];
         if (contexts.length !== 1 || contexts[0] !== "dx-selftest") bad.push("the temporary kubeconfig's contexts were not read");
         if (!res.kubeKept) bad.push("the kubeconfig was replaced while connecting");
@@ -3065,7 +3240,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         if (bad.length) throw new Error(bad.join("; ") + " — " + JSON.stringify(res));
         return res;
       } finally {
-        W.ENVS.kube = prev.kube; W.ENVS.ctx = prev.ctx; W.ENVS.k8sOn = prev.on; R.kube = prev.rKube; ENVX.ctx.staging = "";
+        ENVS.kube = prev.kube; ENVS.ctx = prev.ctx; ENVS.k8sOn = prev.on; R.kube = prev.rKube; ENVX.ctx.staging = "";
         if (saved === null) localStorage.removeItem("dx2.env5"); else localStorage.setItem("dx2.env5", saved);
         await sh("rm", ["-f", kc]);
       }
@@ -3073,19 +3248,18 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // Studio (ADR-0006, R6a): sem desenho semeado; o desenho guarda-se no projecto, em
     // .dxtutor/studio.json (autosave para o disco), e volta ao reabrir a pasta.
     await step("studio", async () => {
-      const W = window as unknown as { SD: { nodes: Array<{ n: string }> }; sdAdd: (t: string) => void; loadSD: () => { nodes: unknown[] } };
-      const key = ROOT + ".dxtutor/studio.json";
-      const emptyAtStart = W.SD.nodes.length === 0 && !FS[key];
+      const key = workspaceStore.root + ".dxtutor/studio.json";
+      const emptyAtStart = designStore.current.nodes.length === 0 && !workspaceStore.files[key];
       sdAdd("rust-axum"); flushSave(); await idle();
       const disk = (await sh("cat", [".dxtutor/studio.json"])).stdout;
       let onDisk = 0; try { onDisk = JSON.parse(disk).nodes.length; } catch { /* não gravou */ }
-      W.SD = { nodes: [] } as never;
+      designStore.current = { nodes: [], edges: [] };
       document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
-      const reloaded = W.SD.nodes.map(n => n.n);
-      delete FS[key]; flushSave(); await idle();
+      const reloaded = designStore.current.nodes.map(n => n.n);
+      delete workspaceStore.files[key]; flushSave(); await idle();
       const removed = (await sh("test", ["-e", ".dxtutor/studio.json"])).code !== 0;
       document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
-      return { emptyAtStart, onDisk, reloaded, removed, emptyAfter: W.SD.nodes.length === 0 };
+      return { emptyAtStart, onDisk, reloaded, removed, emptyAfter: designStore.current.nodes.length === 0 };
     });
     // extensões (ADR-0006, R6b): o Open VSX real — pesquisa (vsix_search_open_vsx) e instalar um
     // tema (só contribuições declarativas, VSIX pequeno), ver o tema aplicável e desinstalar. Sem
@@ -3162,7 +3336,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      fluxo do projecto; «Abrir no terminal» abre uma shell nessa pasta */
   if (R.root && R.term) await step("explorerMenu", async () => {
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
-    const key = ROOT.replace(/\/$/, "");
+    const key = workspaceStore.root.replace(/\/$/, "");
     await wait(() => !!document.querySelector(`#exp-sections .row[data-dpath="${CSS.escape(key)}"]`), 5000);
     const row = document.querySelector<HTMLElement>(`#exp-sections .row[data-dpath="${CSS.escape(key)}"]`);
     if (!row) throw new Error("no tree row for the workspace's folder");
@@ -3203,8 +3377,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const box = frame?.getBoundingClientRect();
       const shown = { layer: !!layer && !layer.hidden, w: Math.round(box?.width ?? 0), h: Math.round(box?.height ?? 0) };
       /* outro separador e de volta: a mesma moldura, sem segunda carga */
-      const G = window as unknown as { FS?: Record<string, unknown>; };
-      const file = Object.keys(G.FS ?? {}).find((k) => !k.endsWith("/"));
+      const file = Object.keys(workspaceStore.files ?? {}).find((k) => !k.endsWith("/"));
       let kept: boolean | null = null, hiddenAway: boolean | null = null;
       if (file && id) {
         openPath(file);
@@ -3527,8 +3700,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     agentStore.provider = "ollama";
     /* no folder open: the window holds one file in memory (what the old chat wrote before there was a folder) */
     R.root = null;
-    Object.keys(FS).forEach((k) => { if (k.startsWith(ROOT) && !k.startsWith(ROOT + "learn/")) delete FS[k]; });
-    FS[ROOT + "src/lib.rs"] = { content: "pub fn hello() {}\n", orig: null };
+    Object.keys(workspaceStore.files).forEach((k) => { if (k.startsWith(workspaceStore.root) && !k.startsWith(workspaceStore.root + "learn/")) delete workspaceStore.files[k]; });
+    workspaceStore.files[workspaceStore.root + "src/lib.rs"] = { content: "pub fn hello() {}\n", orig: null };
     const availableBefore = codevEngine.agentAvailable();
     let out: Record<string, unknown>;
     try {
@@ -3541,7 +3714,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const made = r.kind === "opened" ? r.made : null;
       const cardText = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].map((e) => e.textContent ?? "").pop() ?? "";
       const log = made ? (await sh("git", ["-C", made.dir, "log", "--oneline", "-1"])).stdout.trim() : "";
-      out = { projectNoFolder, homeAfterProject, kind: r.kind, made, root: R.root, inFs: (FS[ROOT + "src/lib.rs"]?.content ?? null), availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 200), log };
+      out = { projectNoFolder, homeAfterProject, kind: r.kind, made, root: R.root, inFs: (workspaceStore.files[workspaceStore.root + "src/lib.rs"]?.content ?? null), availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 200), log };
       /* D3: in the new folder, /project with no backlog says /backlog first — read on disk, no agent turn */
       const projectFirst = await codevEngine.agentBacklog("/project scrum");
       const backlogCard = [...document.querySelectorAll("#ag-msgs .cdv-engine-reason")].map((e) => e.textContent ?? "").pop() ?? "";
@@ -3594,7 +3767,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const cardText = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].map((e) => e.textContent ?? "").pop() ?? "";
       const gitDir = made ? (await sh("git", ["-C", made.dir, "symbolic-ref", "--short", "HEAD"])).stdout.trim() : "";
       const shopStill = (await sh("cat", [shop + "/README.md"])).stdout;
-      out = { kind: r.kind, made, root: R.root, readmeInFs: !!FS[ROOT + "README.md"], availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 300), branch: gitDir, gitDir, shopStill };
+      out = { kind: r.kind, made, root: R.root, readmeInFs: !!workspaceStore.files[workspaceStore.root + "README.md"], availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 300), branch: gitDir, gitDir, shopStill };
     } finally {
       agentStore.provider = prev.provider;
       if (prev.home === null) localStorage.removeItem("dx.codevProjectsHome"); else localStorage.setItem("dx.codevProjectsHome", prev.home);
@@ -3679,7 +3852,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     ].map(p => p.catch(() => null)));
     while (Date.now() - t0 < 3000) await sleep(100);
     on = false; await pinger; clearInterval(iv);
-    const loaded = Object.keys(FS).filter(k => k.startsWith(ROOT + "perf-out/")).length;
+    const loaded = Object.keys(workspaceStore.files).filter(k => k.startsWith(workspaceStore.root + "perf-out/")).length;
     await sleep(2000);
     const after = await procs();
     await sh("sh", ["-c", 'rm -rf perf-out; grep -vx "perf-out/" "$1" > "$1.tmp" || true; mv "$1.tmp" "$1"', "_", exclude]);
@@ -3903,6 +4076,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       (document.querySelector("#approval #appr-ok") as HTMLElement | null)?.click();
       /* the agent asks a permission: the «Permitir / Recusar» of the conversation */
       const asked = await wait(() => !!document.querySelector("#ag-msgs .gate .gb.pri"), 15000);
+      /* C2g4f: com o turno a correr, o uso que o backend manda escreve-se no rodapé na língua da interface */
+      const turnSession = codevSessions.slots().find((x) => x.selected)?.session ?? null;
+      const U = { input_tokens: 2000, output_tokens: 300, cache_read_input_tokens: 10000, cache_creation_input_tokens: 0 };
+      await (window.__TAURI__ as unknown as { event: { emit(n: string, p: unknown): Promise<void> } }).event.emit("codev-agent://event", { session: turnSession, event: { kind: "usage", request: U, turn: U } });
+      const T = CODEV_ENGINE_MESSAGES[currentLocale()], wantUsage = `${T.usageIn.replace("{n}", "12k")} (${T.usageCached.replace("{n}", "10k")}) · ${T.usageOut.replace("{n}", "300")}`;
+      const usageText = await wait(() => [...document.querySelectorAll('#ag-msgs .agent-notes [data-k="usage"]')].some((n) => n.textContent?.startsWith(wantUsage)), 3000);
       const gateText = document.querySelector("#ag-msgs .gate")?.closest(".tool, .msg, div")?.textContent?.slice(0, 300) ?? "";
       document.querySelector<HTMLElement>("#ag-msgs .gate .gb.pri")?.click();
       /* the write comes to the editor as blocks: accepted, it reaches the disk */
@@ -3929,7 +4108,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         prompt: prompt.prompt?.map((p) => p.text).join(" ")?.slice(-200), perm: prompt.perm,
         ideContext: /^\[dxtutor\] You are running inside the dxtutor IDE/.test(prompt.prompt?.[0]?.text ?? "") && (prompt.prompt?.[0]?.text ?? "").includes(root), writeErr: prompt.write?.error ?? null,
         account: /tua conta|your account/.test(msgs), fakeText: msgs.includes("Fake gemini: writing hello.txt."),
-        audited, okRow, reviewRow, permRow, slot: slot ? { session: slot.session, running: slot.running } : null, inSessions,
+        audited, okRow, reviewRow, permRow, usageText, slot: slot ? { session: slot.session, running: slot.running } : null, inSessions,
       };
     } finally {
       codevEngine.agentReset();
@@ -3941,7 +4120,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (out.offAccount !== null || !/Gemini/.test(String(out.settings)) || !out.offered || !/tua conta|your account/.test(String(out.chip))
       || !out.cmdOk || !String(out.startCmd).includes("dxtutor-fake-agent/gemini --acp") || !out.asked || !out.inReview || out.before !== ""
       || out.after !== "hello from the fake agent\n" || !out.ended || !String(out.prompt).includes("hello.txt") || (out.perm as { optionId?: string } | undefined)?.optionId !== "y"
-      || out.writeErr !== null || !out.ideContext || !out.account || !out.fakeText || (out.audited as number) < 2 || !out.okRow || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected"
+      || out.writeErr !== null || !out.ideContext || !out.account || !out.fakeText || !out.usageText || (out.audited as number) < 2 || !out.okRow || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected"
       || out.permRow !== "allowed: agent gemini-cli: execute → Allow (allow_once) «run the tests» by human"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
@@ -4235,7 +4414,6 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      diz-se; voltar à pasta de antes devolve os alvos dela. Nada de −/+, «Delete», socket, Studio nem hosts SSH. */
   async function infraProjectProbe(): Promise<unknown> {
     const original = R.root as string;
-    const W = window as unknown as { ENVS: { kube: string; ctx: string; ns: string; k8sOn: boolean }; LS: { get: <T>(k: string, d: T) => T; set: (k: string, v: unknown) => void } };
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) { RP.infra?.(); await sleep(150); } return f(); };
     const pane = () => document.getElementById("pane-infra");
@@ -4245,7 +4423,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     hydrateEnvs();
     /* the person's saved Infra settings: this step's kubeconfig is temporary and must never stay saved */
     const savedEnv = localStorage.getItem("dx2.env5");
-    const prevKube = W.ENVS.kube, prevRKube = R.kube, prevPoint = { ctx: W.ENVS.ctx, ns: W.ENVS.ns, on: W.ENVS.k8sOn }, prevStaging = { ctx: ENVX.ctx.staging ?? "", ns: ENVX.ns.staging ?? "" };
+    const prevKube = ENVS.kube, prevRKube = R.kube, prevPoint = { ctx: ENVS.ctx, ns: ENVS.ns, on: ENVS.k8sOn }, prevStaging = { ctx: ENVX.ctx.staging ?? "", ns: ENVX.ns.staging ?? "" };
     const out: Record<string, unknown> = {};
     try {
       const files = [
@@ -4263,7 +4441,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await put(".dxtutor/slo.json", '{"services":[{"name":"api","objective":99.9,"errors":"e","total":"t"}]}\n');
       const cfg = "apiVersion: v1\nkind: Config\nclusters:\n- name: dx-selftest\n  cluster:\n    server: https://127.0.0.1:9\n    insecure-skip-tls-verify: true\ncontexts:\n- name: dx-selftest\n  context:\n    cluster: dx-selftest\n    user: dx-selftest\ncurrent-context: dx-selftest\nusers:\n- name: dx-selftest\n  user:\n    token: x\n";
       await sh("sh", ["-c", 'cat > "$1"', "sh", kc], { stdin: cfg });
-      W.ENVS.kube = kc;
+      ENVS.kube = kc;
       await R.open!(tmp);
       if (!(await wait(() => R.root === tmp, 20000))) throw new Error("the temporary folder did not open");
       goPane("infra");
@@ -4286,7 +4464,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const sel = pane()!.querySelector('[data-action="infra:ctx"][data-on="staging"]') as HTMLSelectElement | null;
         if (sel) { sel.value = "dx-selftest"; sel.dispatchEvent(new Event("change", { bubbles: true })); }
         out.envx = await wait(() => ENVX.ctx.staging === "dx-selftest" && ENVX.ns.staging === "shop", 5000);
-        out.remembered = JSON.stringify(W.LS.get<Record<string, unknown>>("infra-targets", {})[tmp] ?? null);
+        out.remembered = JSON.stringify(LS.get<Record<string, unknown>>("infra-targets", {})[tmp] ?? null);
         out.readFail = await wait(() => /did not answer|não respondeu/.test(text()), 30000);
         /* I4: o ✦ do ambiente que não respondeu (aceso) e «Rever a infraestrutura» chegam ao Co-Dev com o contexto; o
            pedido é apanhado aqui (nenhum modelo corre) */
@@ -4304,13 +4482,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         out.proposeButtons = pane()!.querySelectorAll('[data-action="infra:propose"]').length;
         /* «Ops ›» aponta o Ops (Kubernetes) para este ambiente e abre-o */
         (pane()!.querySelector('[data-action="infra:ops"][data-on="staging"]') as HTMLElement | null)?.click();
-        out.ops = W.ENVS.ctx === "dx-selftest" && W.ENVS.ns === "shop" && W.ENVS.k8sOn && await wait(() => (window as unknown as { cur?: string }).cur === "ops", 5000);
+        out.ops = ENVS.ctx === "dx-selftest" && ENVS.ns === "shop" && ENVS.k8sOn && await wait(() => editorStore.currentTabId === "ops", 5000);
       }
       /* I3: um runbook abre o Ops; «A minha fila» abre o Platform */
       (pane()!.querySelector('[data-action="infra:runbook"]') as HTMLElement | null)?.click();
-      out.runbookOpens = await wait(() => (window as unknown as { cur?: string }).cur === "ops", 5000);
+      out.runbookOpens = await wait(() => editorStore.currentTabId === "ops", 5000);
       (pane()!.querySelector('[data-action="infra:platform"][data-on="home"]') as HTMLElement | null)?.click();
-      out.queueOpens = await wait(() => (window as unknown as { cur?: string }).cur === "platform", 5000);
+      out.queueOpens = await wait(() => editorStore.currentTabId === "platform", 5000);
       await R.open!(original);
       await wait(() => R.root === original, 20000);
       out.restored = ENVX.ctx.staging === prevStaging.ctx && ENVX.ns.staging === prevStaging.ns;
@@ -4332,10 +4510,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (bad.length) throw new Error(bad.join("; ") + " — " + JSON.stringify(out));
       return out;
     } finally {
-      W.ENVS.kube = prevKube; R.kube = prevRKube; W.ENVS.ctx = prevPoint.ctx; W.ENVS.ns = prevPoint.ns; W.ENVS.k8sOn = prevPoint.on;
+      ENVS.kube = prevKube; R.kube = prevRKube; ENVS.ctx = prevPoint.ctx; ENVS.ns = prevPoint.ns; ENVS.k8sOn = prevPoint.on;
       if (savedEnv === null) localStorage.removeItem("dx2.env5"); else localStorage.setItem("dx2.env5", savedEnv);
-      const mem = W.LS.get<Record<string, unknown>>("infra-targets", {});
-      if (mem && tmp in mem) { delete mem[tmp]; W.LS.set("infra-targets", mem); }
+      const mem = LS.get<Record<string, unknown>>("infra-targets", {});
+      if (mem && tmp in mem) { delete mem[tmp]; LS.set("infra-targets", mem); }
       if (R.root !== original) { await R.open!(original); await wait(() => R.root === original, 20000); }
       await sh("rm", ["-rf", tmp, kc], { cwd: R.info.home });
     }
@@ -4349,7 +4527,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const t0 = Date.now();
       for (;;) { const v = await f(); if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(300); }
     };
-    const key = ROOT + "lsp-res/main.ts", path = root + "/lsp-res/main.ts";
+    const key = workspaceStore.root + "lsp-res/main.ts", path = root + "/lsp-res/main.ts";
     const st = await invoke<{ installed: boolean; server: string } | null>("lsp_server_status", { path });
     if (!st?.installed) return { skipped: `${st?.server ?? "typescript-language-server"} not installed (put the nvm node bin folder on PATH)` };
     const list = async () => (await invoke<{ servers: Info[] }>("lsp_servers")).servers.filter((s) => s.label === st.server);
@@ -4387,7 +4565,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const log = await invoke<{ code: string | null; detail: { reason?: string } | null }[]>("lsp_server_log", { key: first.key });
     out.logReasons = log.filter((l) => l.code === "stopped" || l.code === "killed").map((l) => l.detail?.reason);
     out.started = log.filter((l) => l.code === "started").length;
-    delete FS[key];
+    delete workspaceStore.files[key];
     flushSave(); await idle();
     return out;
   }
@@ -4447,15 +4625,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   /* Uma linguagem no editor real: ficheiros com um erro de tipo, um símbolo para o hover e
      uma chamada cuja definição está noutro ficheiro (Java) ou mais acima (Kotlin). */
   async function lspProbe(lang: "java" | "kotlin"): Promise<unknown> {
-    const W = window as unknown as {
-      cur: string | null;
-      diagnostics: () => { p: string; line: number; sev: string; msg: string }[];
-      toast: (m: string) => void;
-    };
     // os avisos da feature (rename aplicado, «still indexing», erros) entram no relatório
-    const toasts: string[] = [], realToast = W.toast;
-    W.toast = (m: string) => { toasts.push(m); realToast(m); };
-    try { return await probe(); } finally { W.toast = realToast; }
+    const toasts: string[] = [], bar = document.getElementById("toast")!;
+    const watch = new MutationObserver(() => { toasts.push(bar.textContent ?? ""); });
+    watch.observe(bar, { childList: true, characterData: true, subtree: true });
+    try { return await probe(); } finally { watch.disconnect(); }
     async function probe(): Promise<unknown> {
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
     const until = async <T>(f: () => T | null | undefined | false, ms: number, every = 250): Promise<T | null> => {
@@ -4473,9 +4647,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       : {
           "lsp-kotlin/App.kt": "fun greet(name: String): String = \"Hello, $name\"\n\nfun main() {\n    val message = greet(\"dxtutor\")\n    val broken: Int = \"not a number\"\n    println(message + broken)\n}\n",
         };
-    const main = ROOT + (lang === "java" ? "lsp-java/Main.java" : "lsp-kotlin/App.kt");
+    const main = workspaceStore.root + (lang === "java" ? "lsp-java/Main.java" : "lsp-kotlin/App.kt");
     const callLine = lang === "java" ? 2 : 3, callWord = lang === "java" ? "add" : "greet";
-    const defKey = ROOT + (lang === "java" ? "lsp-java/Util.java" : "lsp-kotlin/App.kt"), defLine = lang === "java" ? 3 : 1;
+    const defKey = workspaceStore.root + (lang === "java" ? "lsp-java/Util.java" : "lsp-kotlin/App.kt"), defLine = lang === "java" ? 3 : 1;
     /* O backend procura o servidor no PATH e, para o jdtls, em $HOME/.local/share/jdtls/bin; sem
        servidor não abre sessão nenhuma (sem erro), e o passo esperaria 180 s em silêncio. Com o HOME
        temporário do auto-teste, o jdtls instalado na pasta pessoal real não se encontra: diz-se já,
@@ -4483,7 +4657,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const server = lang === "java" ? "jdtls" : "kotlin-language-server";
     const where = lang === "java" ? 'command -v jdtls || { test -x "$HOME/.local/share/jdtls/bin/jdtls" && echo "$HOME/.local/share/jdtls/bin/jdtls"; }' : "command -v kotlin-language-server";
     const serverPath = (await sh("sh", ["-c", where], { cwd: R.info.home })).stdout.trim();
-    for (const [rel, text] of Object.entries(files)) writeFile(ROOT + rel, text);
+    for (const [rel, text] of Object.entries(files)) writeFile(workspaceStore.root + rel, text);
     flushSave(); await idle();
     if (!serverPath) {
       /* sem servidor: o editor tem de o dizer (o aviso no topo da vista do ficheiro) */
@@ -4501,7 +4675,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const diagMs = Date.now() - t0;
     /* P3: sem diagnósticos o servidor não está a servir o ficheiro aberto — o resto do passo só esgotaria os tempos
        (17 min numa corrida de 2026-11-26, o jdtls parado sem CPU e as respostas a chegar no passo seguinte) */
-    if (!diag) throw new Error(`${server}: no diagnostics for ${main.slice(ROOT.length)} in ${Math.round(diagMs / 1000)} s — the server is not serving the open file`);
+    if (!diag) throw new Error(`${server}: no diagnostics for ${main.slice(workspaceStore.root.length)} in ${Math.round(diagMs / 1000)} s — the server is not serving the open file`);
     // 2) hover: rato parado sobre a chamada (coordenadas reais da textarea)
     const offsetOf = (line: number, word: string) => { const ls = ta()!.value.split("\n"); let o = 0; for (let i = 0; i < line; i++) o += ls[i].length + 1; return o + ls[line].indexOf(word) + 1; };
     const pointOf = (line: number, word: string) => {
@@ -4522,18 +4696,18 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     // 3) F12 na chamada → o editor salta para a definição
     const caretLineNow = () => (ta() ? ta()!.value.slice(0, ta()!.selectionStart).split("\n").length : null);
     // Java: abre o Util.java; Kotlin (mesmo ficheiro): o cursor vai para a linha da função
-    const arrived = () => (lang === "java" ? W.cur === defKey : W.cur === defKey && caretLineNow() === defLine);
+    const arrived = () => (lang === "java" ? editorStore.currentTabId === defKey : editorStore.currentTabId === defKey && caretLineNow() === defLine);
     const jumped = await until(() => {
       if (arrived()) return true;
-      if (W.cur !== main) openPath(main);
+      if (editorStore.currentTabId !== main) openPath(main);
       const el = ta()!; const o = offsetOf(callLine, callWord); el.focus(); el.setSelectionRange(o, o);
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "F12", bubbles: true }));
       return null;
     }, 90_000, 3000);
-    const caretLine = caretLineNow(), defFile = W.cur;
+    const caretLine = caretLineNow(), defFile = editorStore.currentTabId;
     // 3b) completion: numa linha nova escreve `Util.` (Java) / `gre` (Kotlin), a lista abre
     //     sozinha, Enter aceita a sugestão; no fim o ficheiro volta ao que era.
-    if (W.cur !== main) openPath(main);
+    if (editorStore.currentTabId !== main) openPath(main);
     const original = ta()!.value;
     const typed = lang === "java" ? "\n        int again = Util." : "\n    val again = gre";
     const lineEnd = original.split("\n").slice(0, callLine + 1).join("\n").length;
@@ -4562,7 +4736,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const insertedLine = ta()!.value.split("\n")[callLine + 1] ?? "";
     const completed = insertedLine.includes(callWord + "(");
     const el0 = ta()!; el0.value = original; el0.setSelectionRange(0, 0); el0.dispatchEvent(new Event("input", { bubbles: true }));
-    await until(() => FS[main].content === original, 5_000, 100);
+    await until(() => workspaceStore.files[main].content === original, 5_000, 100);
     // 3c) assinatura: escrever a chamada abre o cartão com o 1.º parâmetro a negrito; em Java,
     //     depois de «1,» o activo passa ao 2.º. O ficheiro volta ao que era.
     const callTyped = lang === "java" ? "\n        int x = Util.add(" : "\n    val y = greet(";
@@ -4585,7 +4759,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     }
     const el1 = ta()!; el1.value = original; el1.setSelectionRange(0, 0); el1.dispatchEvent(new Event("input", { bubbles: true }));
     el1.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    await until(() => FS[main].content === original, 5_000, 100);
+    await until(() => workspaceStore.files[main].content === original, 5_000, 100);
     // 3d) code actions: Ctrl+. na linha com o erro de tipo abre o menu; em Java a 1.ª é a
     //     correcção do jdtls, e aplicá-la muda o ficheiro. O ficheiro volta ao que era.
     const brokenLine = original.split("\n").findIndex(l => /\bbroken\b/.test(l) && l.includes("="));
@@ -4604,13 +4778,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       .find(b => b.querySelector(".lsp-act-kind")?.textContent === "fix");
     if (lang === "java" && fixAction) {
       fixAction.click();
-      const changed = await until(() => FS[main].content !== original && FS[main].content.split("\n")[brokenLine], 20_000, 250);
+      const changed = await until(() => workspaceStore.files[main].content !== original && workspaceStore.files[main].content.split("\n")[brokenLine], 20_000, 250);
       actionApplied = changed ? changed.trim() : null;
     }
     document.getElementById("lsp-actions")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    if (FS[main].content !== original) {
+    if (workspaceStore.files[main].content !== original) {
       const el2 = ta()!; el2.value = original; el2.setSelectionRange(0, 0); el2.dispatchEvent(new Event("input", { bubbles: true }));
-      await until(() => FS[main].content === original, 5_000, 100);
+      await until(() => workspaceStore.files[main].content === original, 5_000, 100);
     }
     // 3e) formatação: estraga o espaçamento de uma linha, Shift+Alt+F (sem selecção) formata o
     //     documento pelo servidor e a linha volta ao estilo dele. O ficheiro volta ao que era.
@@ -4618,17 +4792,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const uglyLine = lang === "java" ? "  int   total=Util.add(1,2) ;" : 'val   message=greet("dxtutor")';
     const uglyText = original.split("\n").map((l, i) => (i === fmtLineNo ? uglyLine : l)).join("\n");
     const formattedLine = await until(() => {
-      const now = (FS[main].content.split("\n")[fmtLineNo] ?? "");
-      if (FS[main].content !== uglyText && now.trim() && now !== uglyLine && FS[main].content.includes(uglyLine) === false && now.startsWith("    ")) return now;
+      const now = (workspaceStore.files[main].content.split("\n")[fmtLineNo] ?? "");
+      if (workspaceStore.files[main].content !== uglyText && now.trim() && now !== uglyLine && workspaceStore.files[main].content.includes(uglyLine) === false && now.startsWith("    ")) return now;
       const el = ta()!; el.focus();
       if (el.value !== uglyText) { el.value = uglyText; el.dispatchEvent(new Event("input", { bubbles: true })); }
       el.setSelectionRange(0, 0);
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "F", code: "KeyF", shiftKey: true, altKey: true, bubbles: true, cancelable: true }));
       return null;
     }, 60_000, 3000);
-    if (FS[main].content !== original) {
+    if (workspaceStore.files[main].content !== original) {
       const el3 = ta()!; el3.value = original; el3.setSelectionRange(0, 0); el3.dispatchEvent(new Event("input", { bubbles: true }));
-      await until(() => FS[main].content === original, 5_000, 100);
+      await until(() => workspaceStore.files[main].content === original, 5_000, 100);
     }
     // 3f) Go to Symbol: Ctrl+Shift+O lista os símbolos do ficheiro; filtrar por «mai» e Enter
     //     levam o cursor à linha do `main`. E o Outline mostra os símbolos do servidor.
@@ -4636,7 +4810,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const symbolList = await until(() => {
       const rows = symRows();
       if (rows.some(r => r.includes("main"))) return rows;
-      if (W.cur !== main) openPath(main);
+      if (editorStore.currentTabId !== main) openPath(main);
       if (!document.getElementById("lsp-symbols")) {
         const el = ta()!; el.focus(); el.setSelectionRange(0, 0);
         el.dispatchEvent(new KeyboardEvent("keydown", { key: "O", code: "KeyO", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
@@ -4661,14 +4835,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     //     está aberto) / «gre» (Kotlin: o servidor não manda a linha — procura-se no ficheiro) e
     //     Enter leva ao símbolo.
     const wsQuery = lang === "java" ? "ad" : "gre", wsWant = lang === "java" ? "add" : "greet";
-    const wsKey = lang === "java" ? ROOT + "lsp-java/Util.java" : main, wsLine = lang === "java" ? 3 : 1;
+    const wsKey = lang === "java" ? workspaceStore.root + "lsp-java/Util.java" : main, wsLine = lang === "java" ? 3 : 1;
     const wsRows = () => [...document.querySelectorAll("#lsp-wsymbols .lsp-sym")].map(b => `${b.querySelector(".lsp-act-kind")?.textContent} ${b.querySelector(".lsp-sym-n")?.textContent} ${b.querySelector(".lsp-ref-t")?.textContent}`);
     const wsList = await until(() => {
       const inp = document.querySelector<HTMLInputElement>("#lsp-wsymbols input");
       const rows = wsRows();
       if (inp && inp.value === wsQuery && rows.some(r => r.includes(` ${wsWant} `))) return rows;
       if (!inp) {
-        if (W.cur !== main) openPath(main);
+        if (editorStore.currentTabId !== main) openPath(main);
         const el = ta()!; el.focus();
         el.dispatchEvent(new KeyboardEvent("keydown", { key: "t", code: "KeyT", ctrlKey: true, bubbles: true, cancelable: true }));
       } else {
@@ -4681,8 +4855,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (wsList && wsInput) {
       await sleep(1500); // o cartão fica no ecrã para a captura
       wsInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-      await until(() => W.cur === wsKey && caretLineNow() === wsLine, 15_000, 250);
-      wsLanded = { file: W.cur, line: caretLineNow() };
+      await until(() => editorStore.currentTabId === wsKey && caretLineNow() === wsLine, 15_000, 250);
+      wsLanded = { file: editorStore.currentTabId, line: caretLineNow() };
     }
     document.getElementById("lsp-wsymbols")?.remove();
     // 3h) hierarquia de tipos (Shift+Alt+T). Java: em `Shape`, os subtipos têm `Circle`; Enter
@@ -4690,13 +4864,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     //     não a suporta — o editor tem de o dizer.
     const typeRowsNow = () => [...document.querySelectorAll("#lsp-types .lsp-type")].map(r => `${r.querySelector(".lsp-act-kind")?.textContent} ${r.querySelector(".lsp-sym-n")?.textContent}`);
     const shiftAltT = (key: string, word: string) => {
-      if (W.cur !== key) openPath(key);
+      if (editorStore.currentTabId !== key) openPath(key);
       const el = ta()!; const o = el.value.indexOf(word) + 1; el.focus(); el.setSelectionRange(o, o);
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "T", code: "KeyT", shiftKey: true, altKey: true, bubbles: true, cancelable: true }));
     };
     let typeSubs: string[] | null = null, typeOpened: string | null = null, typeSupers: string[] | null = null, typeNotice: string | null = null;
     if (lang === "java") {
-      const shapeKey = ROOT + "lsp-java/Shape.java", circleKey = ROOT + "lsp-java/Circle.java";
+      const shapeKey = workspaceStore.root + "lsp-java/Shape.java", circleKey = workspaceStore.root + "lsp-java/Circle.java";
       typeSubs = await until(() => {
         const pop = document.getElementById("lsp-types"), rows = typeRowsNow();
         if (rows.some(r => r.endsWith(" Circle"))) return rows;
@@ -4709,7 +4883,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const pop = document.getElementById("lsp-types")!;
         pop.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
         pop.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-        typeOpened = (await until(() => W.cur === circleKey && W.cur, 10_000, 250)) || W.cur;
+        typeOpened = (await until(() => editorStore.currentTabId === circleKey && editorStore.currentTabId, 10_000, 250)) || editorStore.currentTabId;
         typeSupers = await until(() => {
           const pop2 = document.getElementById("lsp-types"), rows = typeRowsNow();
           const dir = pop2?.querySelector(".lsp-types-dir.on")?.textContent;
@@ -4730,7 +4904,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       }, 30_000, 3000);
     }
     // 4) Shift+F12 na chamada → a lista de referências (a declaração e a chamada)
-    const caretOn = (line: number, word: string) => { if (W.cur !== main) openPath(main); const el = ta()!; const o = offsetOf(line, word); el.focus(); el.setSelectionRange(o, o); return el; };
+    const caretOn = (line: number, word: string) => { if (editorStore.currentTabId !== main) openPath(main); const el = ta()!; const o = offsetOf(line, word); el.focus(); el.setSelectionRange(o, o); return el; };
     const refRows = await until(() => {
       const rows = [...document.querySelectorAll("#lsp-refs .lsp-ref")].map(b => b.textContent ?? "");
       if (rows.length >= 2) return rows;
@@ -4756,17 +4930,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const box = document.querySelector<HTMLInputElement>("#lsp-rename input"); // a caixa que está no ecrã
     const placeholder = box ? box.value : null;
     if (box) { box.value = newName; box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }
-    const renamed = await until(() => Object.keys(files).every(rel => !FS[ROOT + rel].content.includes(callWord + "(")) && Object.keys(files).some(rel => FS[ROOT + rel].content.includes(newName + "(")), 60_000, 500);
+    const renamed = await until(() => Object.keys(files).every(rel => !workspaceStore.files[workspaceStore.root + rel].content.includes(callWord + "(")) && Object.keys(files).some(rel => workspaceStore.files[workspaceStore.root + rel].content.includes(newName + "(")), 60_000, 500);
     flushSave(); await idle();
     const onDisk = renamed ? (await sh("cat", Object.keys(files))).stdout.split(newName + "(").length - 1 : 0;
     // diagnóstico se falhou: o que o servidor responde AGORA ao rename na posição esperada
     let probeRename: unknown = null;
     if (!renamed) {
-      const abs = `${R.root}/${main.slice(ROOT.length)}`, text = FS[main].content, ls = text.split("\n");
+      const abs = `${R.root}/${main.slice(workspaceStore.root.length)}`, text = workspaceStore.files[main].content, ls = text.split("\n");
       const character = ls[callLine].indexOf(callWord) + 1;
       const inv = (window as unknown as { __TAURI__: { core: { invoke: (c: string, a: unknown) => Promise<unknown> } } }).__TAURI__.core.invoke;
       const res = await inv("lsp_rename", { path: abs, line: callLine, character, newName }).catch(e => `ERR ${e}`);
-      probeRename = { cur: W.cur, abs, line: callLine, character, lineText: ls[callLine], res: JSON.stringify(res).slice(0, 300) };
+      probeRename = { cur: editorStore.currentTabId, abs, line: callLine, character, lineText: ls[callLine], res: JSON.stringify(res).slice(0, 300) };
     }
     return {
       server: serverPath,

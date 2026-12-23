@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, gitState, store, toastSpy } from "./harness";
 
 /* ADR-0006, R5c1: os ambientes vêm do cluster real. Cada ambiente é um contexto do kubeconfig +
  * um namespace; o estado de staging/production lê-se do cluster pela porta desktop
@@ -19,9 +19,9 @@ const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve();
 
 /** O cluster local deployado: manifestos gerados do design e o K8S lido (versão anotada). */
 function deployLocal(): void {
-  w.FS[w.ROOT + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(w.SD), orig: "" };
+  store().workspaceStore.files[store().workspaceStore.root + "deploy/k8s/all.yaml"] = { content: INF.k8sInfra(store().designStore.current), orig: "" };
   const docs = INF.k8sDocs();
-  INF.setK8s({ docs, deps: docs.filter((d: any) => d.k === "Deployment").map((d: any) => ({ n: d.n, rep: d.rep, ready: d.rep, img: d.img })), ver: w.GIT.refs.develop, at: 1 });
+  INF.setK8s({ docs, deps: docs.filter((d: any) => d.k === "Deployment").map((d: any) => ({ n: d.n, rep: d.rep, ready: d.rep, img: d.img })), ver: gitState().GIT.refs.develop, at: 1 });
 }
 
 beforeEach(async () => {
@@ -30,7 +30,7 @@ beforeEach(async () => {
   INF = await import("../src/features/infra");
   desktopPorts = (await import("../src/app/desktop")).desktopPorts as Record<string, any>;
   infra = await import("../src/features/infra");
-  w.ENVS.rtOn = true; w.ENVS.k8sOn = true; INF.setK8s(null);
+  INF.ENVS.rtOn = true; INF.ENVS.k8sOn = true; INF.setK8s(null);
   INF.ENVX.ctx = { staging: "", production: "" }; INF.ENVX.ns = { staging: "dxtutor-staging", production: "dxtutor" };
   INF.ENVX.st = { staging: null, production: null }; INF.ENVX.sec = null;
 });
@@ -50,14 +50,14 @@ describe("no browser (sem cluster)", () => {
   });
 
   it("promover sem o local deployado pede o deploy primeiro", () => {
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     INF.promote("staging");
     expect(toast).toHaveBeenCalledWith("Deploy to Local first");
   });
 
   it("promover sem contexto escolhido para o ambiente pede para o escolher", () => {
     deployLocal();
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     INF.promote("staging");
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Choose the context and the namespace of Staging/));
   });
@@ -65,7 +65,7 @@ describe("no browser (sem cluster)", () => {
   it("promover diz que precisa da app desktop e não regista nada (sem diálogo de segredos)", () => {
     deployLocal();
     INF.ENVX.ctx.staging = "kind-staging";
-    const toast = vi.spyOn(w, "toast");
+    const toast = toastSpy();
     INF.promote("staging");
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/precisa da app desktop/));
     expect(document.getElementById("dlg")?.classList.contains("show") ?? false).toBe(false);
@@ -113,7 +113,7 @@ describe("no desktop (porta do cluster, falsa)", () => {
     expect(read).toHaveBeenCalledTimes(1);
     expect(read).toHaveBeenCalledWith({ env: "production", ctx: "prod-ctx", ns: "dxtutor" });
     expect(INF.envState("production")).toEqual(staged);
-    w.ENVS.k8sOn = false;
+    INF.ENVS.k8sOn = false;
     await INF.refreshEnvs();
     expect(read).toHaveBeenCalledTimes(1);
   });
@@ -133,7 +133,7 @@ describe("no desktop (porta do cluster, falsa)", () => {
   it("na vista Environments, o contexto de staging escolhe-se entre os contextos reais e relê o ambiente", async () => {
     INF.KCTX.length = 0; INF.KCTX.push("kind-staging", "prod-ctx");
     const host = document.createElement("div"); document.body.appendChild(host);
-    w.VIEW.envs({}, host);
+    store().VIEW.envs({}, host);
     const sel = host.querySelector('[data-action="env-ctx"][data-on="staging"]') as HTMLSelectElement;
     expect([...sel.options].map((o) => o.value)).toEqual(["", "kind-staging", "prod-ctx"]);
     change(sel, "kind-staging");

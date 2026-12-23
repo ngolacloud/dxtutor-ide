@@ -1,11 +1,11 @@
 // feature `comments` no editor real (cadeia de módulos do harness): o botão na margem, a caixa
 // «Start discussion» e o pedido que chega ao `codev.ask` — pelo despachante de acções e pelo teclado.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 let w: any;
 let ask: ReturnType<typeof vi.fn>;
-const KEY = () => w.ROOT + "crates/lexer/src/lib.rs";
+const KEY = () => store().workspaceStore.root + "crates/lexer/src/lib.rs";
 
 const move = (target: Element, clientY: number): void => {
   target.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientY }));

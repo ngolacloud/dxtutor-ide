@@ -3,7 +3,7 @@
 // nome na barra de estado, o realce da gramática, o Ctrl+/ com o `#` do language-configuration; a página da extensão diz
 // o que ela acrescenta (e que não há servidor); desinstalar tira tudo. E o VSIX do Go mostra o gopls para o go.mod.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store, toastSpy } from "./harness";
 import { vsixZip, type VsixId } from "./fixtures/vsix";
 
 let w: any;
@@ -22,7 +22,7 @@ afterEach(() => {
 
 async function installVsix(id: VsixId): Promise<void> {
   DP.ext = { loadJSZip: async () => ({ loadAsync: async () => vsixZip(id) }) };
-  vi.spyOn(w, "toast").mockImplementation(() => {});
+  toastSpy();
   await X.loadVsix(new Uint8Array());
 }
 
@@ -36,12 +36,12 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
     const { bus } = await import("../src/app/bus");
     const seen: number[] = [];
     const off = bus.on("ext:languages", ({ count }) => void seen.push(count));
-    const KEY = w.ROOT + "public/.htaccess";
-    w.FS[KEY] = { content: "# regras\nRewriteEngine On\n" };
+    const KEY = store().workspaceStore.root + "public/.htaccess";
+    store().workspaceStore.files[KEY] = { content: "# regras\nRewriteEngine On\n" };
 
     // sem a extensão: o registo não conhece o ficheiro
     tabs().openPath(KEY);
-    expect(lang()).toBe("Texto");
+    expect(lang()).toBe("Text");
     const generic = hl(1); // o realce genérico: palavras com maiúscula como tipos
     expect(generic).toBe('<span class="ty">RewriteEngine</span> <span class="ty">On</span>');
 
@@ -57,7 +57,7 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
     const at = ta.value.indexOf("Rewrite");
     ta.setSelectionRange(at, at);
     ctrlSlash();
-    expect(w.FS[KEY].content).toBe("# regras\n# RewriteEngine On\n");
+    expect(store().workspaceStore.files[KEY].content).toBe("# regras\n# RewriteEngine On\n");
 
     // a página da extensão: nova no editor, sem servidor
     const host = document.createElement("div");
@@ -69,26 +69,26 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
 
     X.extRemove("mrmlnc.vscode-apache");
     expect(seen).toEqual([1, 0]);
-    w.FS[KEY].content = "# regras\nRewriteEngine On\n";
+    store().workspaceStore.files[KEY].content = "# regras\nRewriteEngine On\n";
     tabs().openPath(KEY);
-    expect(lang()).toBe("Texto");
+    expect(lang()).toBe("Text");
     expect(hl(1)).toBe(generic);
-    const before = w.FS[KEY].content;
+    const before = store().workspaceStore.files[KEY].content;
     ta.setSelectionRange(0, 0);
     ctrlSlash();
-    expect(w.FS[KEY].content).toBe(before);
+    expect(store().workspaceStore.files[KEY].content).toBe(before);
     off();
   });
 
   it("desligar a extensão também tira a linguagem; voltar a ligar repõe-na", async () => {
     await installVsix("mrmlnc.vscode-apache");
-    const KEY = w.ROOT + "conf/site.conf";
-    w.FS[KEY] = { content: "Listen 80\n" };
+    const KEY = store().workspaceStore.root + "conf/site.conf";
+    store().workspaceStore.files[KEY] = { content: "Listen 80\n" };
     tabs().openPath(KEY);
     expect(lang()).toBe("Apache");
     X.extToggle("mrmlnc.vscode-apache");
     tabs().openPath(KEY);
-    expect(lang()).toBe("Texto");
+    expect(lang()).toBe("Text");
     X.extToggle("mrmlnc.vscode-apache");
     tabs().openPath(KEY);
     expect(lang()).toBe("Apache");
@@ -104,8 +104,8 @@ describe("LSP P4 — uma linguagem só de um VSIX no editor", () => {
     expect(rows[at("go.mod")]).toContain("new in the editor");
     expect(rows[at("go.mod") + 1]).toBe("Language server: gopls, from dxtutor's language registry");
     expect(rows[at("go.asm") + 1]).toContain("No language server");
-    const KEY = w.ROOT + "svc/go.mod";
-    w.FS[KEY] = { content: "module example.com/x\n\ngo 1.22\n" };
+    const KEY = store().workspaceStore.root + "svc/go.mod";
+    store().workspaceStore.files[KEY] = { content: "module example.com/x\n\ngo 1.22\n" };
     tabs().openPath(KEY);
     expect(lang()).toBe("Go Module File");
     expect(hl(0)).toContain("<span");

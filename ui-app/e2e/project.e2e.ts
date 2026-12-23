@@ -7,6 +7,7 @@
    override that asks for a reason and retries with it, and reports that say what they need. */
 import { answer } from "./ask";
 import { test, expect, type Page } from "@playwright/test";
+import { waitForFile } from "./open-file";
 
 function fakeBackend(): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -129,7 +130,7 @@ async function boot(page: Page): Promise<void> {
   await page.addInitScript(fakeBackend);
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("README.md")));
+  await waitForFile(page, "README.md");
 }
 
 const sent = (page: Page, op: string) =>

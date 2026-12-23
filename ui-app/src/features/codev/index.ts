@@ -84,6 +84,7 @@ import { makeLocalProposals, type ProposalResult } from "./application/local-pro
 import { services } from "../../app/services";
 import { workspaceProjects } from "../../app/workspace-projects";
 import { CODEV_ENGINE_MESSAGES } from "./application/messages";
+import { CODEV_CHAT_VIEW_MESSAGES } from "./ui/chat-view-messages";
 import { CODEV_IMAGE_MESSAGES } from "./ui/image-messages";
 
 /* os textos dos casos de uso na língua da interface, e a língua em que o modelo responde (i18n dos motores) */
@@ -220,6 +221,7 @@ const liveChat = makeLiveChat({
   tool: doTool,
   noFolder: () => bridge.isDesktop() && !bridge.diskRoot(),
   answeredBy: (used, chosen) => liveT("answeredBy", { used, chosen }),
+  unknownError: () => liveT("error"),
 });
 
 /* ───── live hunks in the editor (RF-CODEV-STREAM §8) ─────
@@ -309,6 +311,7 @@ services.proposals = { proposeInEditor, externalHunks };
 /* ADR-0010 A2: a conversa pode correr num agente da conta da pessoa (ACP), com o interruptor «experimental» ligado —
    a mesma revisão de blocos (`externalHunks`), o arranque aprovado e auditado como no separador de agentes. */
 const acpT = translator(CODEV_ACP_MESSAGES);
+const chatViewT = translator(CODEV_CHAT_VIEW_MESSAGES);
 const agentsT = translator(AGENTS_MESSAGES);
 const acpAudits = auditClient();
 export const acpEngine = makeAcpEngine({
@@ -334,7 +337,7 @@ const roleChoice = makeRoleChoice({
   signedIn: acpSignedIn,
   pick: pickOne,
   signIn: async (id) => { await services.agents?.signIn(id); },
-  setup: () => bridge.openTab({ id: "settings", title: "Definições", kind: "settings" }),
+  setup: () => bridge.openTab({ id: "settings", title: chatViewT("settings"), kind: "settings" }),
   keyReady: () => agentGateway.available() && !agentGateway.missing?.(),
   copy: (k, p) => acpT(k, p),
 });
@@ -533,7 +536,7 @@ VIEW["codev-run"] = (_t, host) => {
 };
 /** Opens (or focuses) the «Co-Dev run» tab. */
 export function openCodevRun(): void {
-  bridge.openTab({ id: "codev-run", title: "Co-Dev run", kind: "codev-run" });
+  bridge.openTab({ id: "codev-run", title: chatViewT("runTab"), kind: "codev-run" });
 }
 
 /* ───── the Agent map: every agent session and its sub-agents (the composer's «● N agents» chip) ───── */
@@ -652,7 +655,7 @@ export const codevSessions = makeCodevSessions({
       speaker: () => {
         const e = bridge.codevEngine();
         const label = answers === undefined ? (e ? accountLabel(e) : null) : answers;
-        return label ? acpT("speaker", { label }) : bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() + " · agente";
+        return label ? acpT("speaker", { label }) : acpT("speakerAgent", { name: bridge.agents()[bridge.monolith.activeAgent].n.toLowerCase() });
       },
       nowSecs: () => Math.floor(Date.now() / 1000),
       openDiff: (path, before, after, label) => bridge.openDiff(bridge.root() + path, before, after, label),

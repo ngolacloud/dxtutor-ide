@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import { taskList } from "../src/features/project/domain/task-list";
 import { parseProject } from "../src/features/project/domain/types";
 import { makeTaskFeed } from "../src/features/project/application/task-feed";
@@ -13,9 +13,10 @@ const issue = (key: string, state: string, over: Record<string, unknown> = {}) =
 const raw = (issues: unknown[], method = "scrum") => ({ root: "/proj", keyPrefix: "PRJ", method, iterDays: 14, wip: {}, dor: [], dod: [], issues, sprints: [], releases: [], retro: [], inbox: [] });
 
 describe("taskList", () => {
-  it("groups every issue by state, with the names of the method, and counts points and what waits", () => {
+  it("groups every issue by state, says the method, and counts points and what waits", () => {
     const l = taskList(parseProject(raw([issue("PRJ-3", "done", { points: 5 }), issue("PRJ-2", "accept", { points: null }), issue("PRJ-1", "todo", { blocked: "waits" }), issue("PRJ-4", "todo", { rank: 0, sprint: "S9" })])))!;
-    expect(l.groups.map((g) => [g.state, g.label, g.rows.map((r) => r.key)])).toEqual([["todo", "To Do", ["PRJ-4", "PRJ-1"]], ["accept", "Testing", ["PRJ-2"]], ["done", "Done", ["PRJ-3"]]]);
+    expect(l.groups.map((g) => [g.state, g.rows.map((r) => r.key)])).toEqual([["todo", ["PRJ-4", "PRJ-1"]], ["accept", ["PRJ-2"]], ["done", ["PRJ-3"]]]);
+    expect(l.method).toBe("scrum");
     expect(l.points).toEqual({ done: 5, total: 9 });
     expect(l.waiting).toEqual(["PRJ-2"]);
     expect(l.groups[0].rows[1].blocked).toBe(true);
@@ -128,7 +129,7 @@ describe("the pane on the real chain, with a fake backend", () => {
     await settle();
     const { projectService } = await import("../src/features/project/index");
     expect(projectService.state().selected).toBe("PRJ-1");
-    expect(w.cur).toBe("project");
+    expect(store().editorStore.currentTabId).toBe("project");
   });
 
   it("opening the pane never creates a Project", async () => {
@@ -205,11 +206,11 @@ describe("the pane on the real chain, with a fake backend", () => {
     w.codevAgentAvailable = () => false;
     await open();
     openBoard();
-    expect(w.cur).toBe("project");
+    expect(store().editorStore.currentTabId).toBe("project");
   });
 
   it("the new texts are in Portuguese with the Portuguese interface", async () => {
-    w.LOCALE = "ptAO";
+    store().layoutStore.locale = "ptAO";
     project = raw([issue("PRJ-1", "todo", { blocked: "x" })]);
     await open();
     expect(pane().querySelector('.tk-row[data-on="PRJ-1"] [title="Bloqueada"]')).not.toBeNull();

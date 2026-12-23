@@ -1,7 +1,7 @@
 /* ═════════ dxtutor IDE — armazenamento local (ADR-0004, U4f) ═════════
    O `localStorage` da app com o prefixo `dx2.` e JSON: `LS.get(k, omissão)` nunca lança
    (dados corrompidos ou armazenamento bloqueado → a omissão) e `LS.set` ignora falhas.
-   Era a constante `LS` do app.ts; continua publicada no window (26 ficheiros lêem-na). */
+   Era a constante `LS` do app.ts; lê-se por import (saiu do window na U7p26a do ADR-0011). */
 
 export const LS = {
   get<T>(k: string, d: T): T {
@@ -20,5 +20,3 @@ export const LS = {
     }
   },
 };
-
-Object.assign(window, { LS });

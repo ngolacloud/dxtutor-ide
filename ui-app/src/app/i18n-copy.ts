@@ -1,6 +1,6 @@
 /* ═════════ a porta `copy` sem língua escolhida (i18n dos motores) ═════════
    Os motores (`application/`) recebem os textos por uma porta `copy(chave, parâmetros)` que a composição
-   faz com `translator(CATÁLOGO)` (app/i18n.ts, que lê o `LOCALE` do window). Quando um motor é construído
+   faz com `translator(CATÁLOGO)` (app/i18n.ts, que lê a língua do `layoutStore`). Quando um motor é construído
    sem ela (os fakes dos testes antigos), usa `fixedCopy(CATÁLOGO.ptAO)`: os textos de antes, em português.
    Puro: sem window, para os motores o poderem importar. */
 

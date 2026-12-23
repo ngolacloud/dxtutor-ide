@@ -244,7 +244,7 @@ export interface ChatPresenter {
   ): { settle(label: string): void; unblock?(adr: string): void };
 }
 
-/** The approval gate: the human say-so on edits, commands and plans. Backed by `window.ask` (shared with board.ts), so its cancellation
+/** The approval gate: the human say-so on edits, commands and plans. Backed by the transcript's `ask` (shared with board.ts), so its cancellation
  *  stays on the legacy `RUN.pend` path rather than taking a signal. */
 export interface ApprovalGate {
   ask<T>(host: ToolHost, btns: Array<{ l: string; v: T; pri?: unknown; done?: string }>): Promise<T>;
@@ -507,6 +507,8 @@ export interface LiveDeps {
   noFolder?(): boolean;
   /** O texto que diz que outro fornecedor respondeu (o escolhido não pode: sem chave ou desligado). */
   answeredBy?(used: string, chosen: string): string;
+  /** O que se mostra quando o fornecedor falha sem dizer porquê. */
+  unknownError?(): string;
 }
 
 

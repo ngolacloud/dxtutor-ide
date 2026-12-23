@@ -164,7 +164,7 @@ export interface DriftReport {
 /* ───── estado window-backed (owned pelo resíduo; shapes aqui para o domínio
    e o motor as tiparem) ───── */
 
-/** Estado do runtime de contentores + cluster (`window.ENVS`). */
+/** Estado do runtime de contentores + cluster (o `ENVS` do `features/infra.ts`). */
 export interface Envs {
   rt: string;
   sock: Record<string, string>;

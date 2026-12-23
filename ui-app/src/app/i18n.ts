@@ -6,11 +6,12 @@
    valores são os que ele produzia — e o teste tests/i18n.catalogs.test.ts confirma cada entrada contra os
    pares dele; os goldens (normalizados para inglês) provam o inglês de cada chave no markup.
    Os parâmetros entram tal e qual: quem os passa escapa-os (`esc`) se forem para HTML. */
+import { layoutStore } from "./store/layout";
 export type LocaleId = "en" | "ptAO";
 export type Messages<K extends string> = Record<LocaleId, Record<K, string>>;
 
-/** A língua actual da interface (o motor de tradução é o dono do `LOCALE`; nasce `en`). */
-export const currentLocale = (): LocaleId => ((window as unknown as { LOCALE?: string }).LOCALE === "ptAO" ? "ptAO" : "en");
+/** A língua actual da interface (guardada no `layoutStore`; nasce `en`). */
+export const currentLocale = (): LocaleId => (layoutStore.locale === "ptAO" ? "ptAO" : "en");
 
 /** O `t` de um catálogo: chaves tipadas, texto na língua actual (cai no inglês se faltar), `{nome}` → parâmetro. */
 export function translator<K extends string>(m: Messages<K>): (key: K, params?: Record<string, string | number>) => string {

@@ -33,11 +33,15 @@ import { translator } from "../app/i18n";
 import { TASKS_MESSAGES } from "./tasks.messages";
 import { TASKS_PROJECT_MESSAGES } from "./tasks.project-messages";
 import type { TaskList } from "./project/domain/task-list";
+import { stateLabels } from "./project/ui/labels";
 import { TASKS_VIEW_MESSAGES } from "./tasks-view.messages";
 import { services } from "../app/services";
 import type { Tab } from "../app/store/editor";
 import type { Issue, TestResult } from "./board/domain/types";
 import { applyDrawnStyles } from "../app/drawn-styles";
+import { LS } from "../app/store/storage";
+import { layoutStore } from "../app/store/layout";
+import { editorStore } from "../app/store/editor";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(TASKS_MESSAGES), tp = translator(TASKS_PROJECT_MESSAGES);
 const tv = translator(TASKS_VIEW_MESSAGES);
@@ -92,11 +96,12 @@ export function openIssue(id: string): void {
    antigo; o que está aberto ou recolhido guarda-se no mesmo `TK.open`, com a chave `pj:<estado>`. */
 const PJC: Record<string, string> = { todo: STC.todo, progress: STC.dev, review: STC.test, accept: STC.func, done: STC.done };
 function projectTasks(l: TaskList): string {
+  const names = stateLabels(l.method);
   const { done, total } = l.points;
   return `<div class="tk-pj"><div class="scm-grp">${tp("project")}<span class="cnt">${l.groups.reduce((n, g) => n + g.rows.length, 0)}</span></div>
    <div class="tk-sum"><div><b>${done}</b>/${total} ${tp("points")}<span class="lp-bar"><i data-sty-w="${total ? done / total * 100 : 0}%"></i></span></div></div>
    ${l.waiting.length ? `<div class="tk-wait" data-action="tasks:openProjectIssue" data-on="${esc(l.waiting[0])}">${svg("bulb")}<span><b>${l.waiting.length}</b> ${tp("waiting")}</span></div>` : ""}
-   ${l.groups.map((g) => { const k = "pj:" + g.state, open = TK.open[k] ?? g.state !== "done"; return `<div class="scm-grp tk-h" data-action="tasks:group" data-on="${esc(JSON.stringify([k, !open]))}"><span class="pdot" data-sty-bg="${PJC[g.state]}"></span>${esc(g.label)}<span class="cnt">${g.rows.length}</span></div>` + (open ? g.rows.map((r) => `<div class="tk-row" data-action="tasks:openProjectIssue" data-on="${esc(r.key)}"><span class="kc-id">${esc(r.key)}</span><span class="nm notr">${esc(r.title)}</span>${r.blocked ? `<span class="pdot" role="img" aria-label="${tp("blocked")}" title="${tp("blocked")}" data-sty-bg="var(--red)"></span>` : ""}<span class="av" title="${esc(r.assignee || tp("unassigned"))}" data-sty-bg="#8a8f9c">${esc((r.assignee || "·").charAt(0))}</span>${r.points === null ? "" : `<span class="tk-c">${r.points}p</span>`}</div>`).join("") : ""); }).join("")}</div>`;
+   ${l.groups.map((g) => { const k = "pj:" + g.state, open = TK.open[k] ?? g.state !== "done"; return `<div class="scm-grp tk-h" data-action="tasks:group" data-on="${esc(JSON.stringify([k, !open]))}"><span class="pdot" data-sty-bg="${PJC[g.state]}"></span>${esc(names[g.state])}<span class="cnt">${g.rows.length}</span></div>` + (open ? g.rows.map((r) => `<div class="tk-row" data-action="tasks:openProjectIssue" data-on="${esc(r.key)}"><span class="kc-id">${esc(r.key)}</span><span class="nm notr">${esc(r.title)}</span>${r.blocked ? `<span class="pdot" role="img" aria-label="${tp("blocked")}" title="${tp("blocked")}" data-sty-bg="var(--red)"></span>` : ""}<span class="av" title="${esc(r.assignee || tp("unassigned"))}" data-sty-bg="#8a8f9c">${esc((r.assignee || "·").charAt(0))}</span>${r.points === null ? "" : `<span class="tk-c">${r.points}p</span>`}</div>`).join("") : ""); }).join("")}</div>`;
 }
 
 /** Renderiza o pane «Tasks»: as issues do Project, quando a pasta tem um; senão as do quadro em memória (o do browser): filtros (sprint/quem), sumário de pontos/custo, itens
@@ -153,19 +158,18 @@ services.tasks = { openIssue };
 
 /* ── acções do pane e da vista (ADR-0004, U5b) ── eram `onclick="…"`/`onchange="…"` inline, que
    resolviam o TK/BL/RP/cur/PANE e as funções no window ao clicar; as acções fazem o mesmo, no acto. */
-const TW = window as unknown as { TK: TaskFilter; RP: Record<string, () => void>; cur: string | null; PANE: string };
 const issue = (id: string) => services.board!.BL.issues.find((x) => x.id === id)!;
 registerActions({
   "tasks:newIssue": { click: () => services.board!.newIssue() },
   "tasks:openBoard": { click: () => services.board!.openBoard() },
   "tasks:openStudio": { click: () => services.studio!.openStudio() },
-  "tasks:sprint": { click: (c) => { TK.sprint = Number(c.on); saveTK(); TW.RP.tasks(); } },
-  "tasks:who": { change: (c) => { TK.who = c.value; saveTK(); TW.RP.tasks(); } },
-  "tasks:group": { click: (c) => { const [k, v] = args<[string, boolean]>(c); TK.open[k] = v; saveTK(); TW.RP.tasks(); } },
+  "tasks:sprint": { click: (c) => { TK.sprint = Number(c.on); saveTK(); RP.tasks(); } },
+  "tasks:who": { change: (c) => { TK.who = c.value; saveTK(); RP.tasks(); } },
+  "tasks:group": { click: (c) => { const [k, v] = args<[string, boolean]>(c); TK.open[k] = v; saveTK(); RP.tasks(); } },
   "tasks:openIssue": { click: (c) => openIssue(c.on) },
   "tasks:openProjectIssue": { click: (c) => void services.project!.openIssue(c.on) },
-  "tasks:giveBack": { click: (c) => { delete issue(c.on).owner; services.tabs!.show(TW.cur); } },
-  "tasks:takeIt": { click: (c) => { issue(c.on).owner = "you"; services.tabs!.show(TW.cur); if (TW.PANE === "tasks") TW.RP.tasks(); } },
+  "tasks:giveBack": { click: (c) => { delete issue(c.on).owner; services.tabs!.show(editorStore.currentTabId); } },
+  "tasks:takeIt": { click: (c) => { issue(c.on).owner = "you"; services.tabs!.show(editorStore.currentTabId); if (layoutStore.pane === "tasks") RP.tasks(); } },
   "tasks:delegate": { click: (c) => void services.board!.delegate(c.on) },
   "tasks:toTest": { click: (c) => void services.board!.dropIssue(c.on, "test") },
   "tasks:reviewIssue": { click: (c) => services.team!.reviewIssue(c.on) },

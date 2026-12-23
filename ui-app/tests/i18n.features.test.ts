@@ -1,14 +1,14 @@
 // ADR-0011 C2g1/C2g2: a equipa, o Learning Track, o guia do gitflow e o «Co-Dev run» nascem na língua da interface, sem passar pelo motor de
 // tradução (lê-se o markup tal como a feature o escreve). O que vai para o modelo e para o `harness.toml` não muda.
 import { beforeEach, describe, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 
 type W = Window & { LOCALE: string; RP: Record<string, () => void>; FS: Record<string, { content: string }>; ROOT: string };
 let w: W;
 beforeEach(async () => { w = (await bootApp()) as unknown as W; });
 
 const team = async (locale: string): Promise<string> => {
-  w.LOCALE = locale;
+  store().layoutStore.locale = locale;
   const { services } = await import("../src/app/services");
   const { VIEW } = await import("../src/app/store");
   expect(services.team).toBeTruthy();
@@ -33,14 +33,14 @@ describe("Team & harness", () => {
   });
   it("o prompt do assistente não depende da língua da interface", async () => {
     const { agentSys } = await import("../src/features/team");
-    w.LOCALE = "en"; const en = agentSys();
-    w.LOCALE = "ptAO"; expect(agentSys()).toBe(en);
+    store().layoutStore.locale = "en"; const en = agentSys();
+    store().layoutStore.locale = "ptAO"; expect(agentSys()).toBe(en);
   });
 });
 
 describe("Learning Track", () => {
   const levels = async (locale: string): Promise<string> => {
-    w.LOCALE = locale;
+    store().layoutStore.locale = locale;
     const LM = await import("../src/features/learn");
     LM.ltOnboard(2);
     return document.getElementById("onb")!.textContent ?? "";
@@ -57,7 +57,7 @@ describe("Learning Track", () => {
 });
 
 describe("Source Control: o guia do gitflow", () => {
-  const pane = (locale: string): string => { w.LOCALE = locale; w.RP.scm(); return document.getElementById("pane-scm")!.textContent ?? ""; };
+  const pane = (locale: string): string => { store().layoutStore.locale = locale; store().RP.scm(); return document.getElementById("pane-scm")!.textContent ?? ""; };
   it("o próximo passo na língua da interface", () => {
     const en = pane("en"), pt = pane("ptAO");
     expect(en).toMatch(/Start feature…|Finish (feature|release)|Start hotfix…/);
@@ -77,7 +77,7 @@ describe("Co-Dev run (C2g2)", () => {
       permissions: { project: rules, user: rules, folder: rules, projectTrusted: false, projectFile: "p.json", userFile: "u", folderFile: "f" },
       extensions: { hooks: { present: true, trusted: false }, mcp: { present: false, trusted: false }, mcpServers: [], commands: [], skills: [] },
     } as unknown as Parameters<typeof renderHarness>[0];
-    const text = (l: string): string => { w.LOCALE = l; const d = document.createElement("div"); d.innerHTML = renderHarness(st, "m", 7_200_000); return d.textContent ?? ""; };
+    const text = (l: string): string => { store().layoutStore.locale = l; const d = document.createElement("div"); d.innerHTML = renderHarness(st, "m", 7_200_000); return d.textContent ?? ""; };
     const en = text("en"), pt = text("ptAO");
     const pairs = [["Last turn", "Último turno"], ["No plan yet", "Ainda não há plano"], ["2 h ago", "há 2 h"], ["Rewind to here", "Voltar até aqui"], ["done", "concluído"],
       ["This project's rules", "As regras deste projecto"], ["Deny wins over allow", "Recusar ganha a permitir"], ["Your rules for every project", "As tuas regras para todos os projectos"],
@@ -85,6 +85,168 @@ describe("Co-Dev run (C2g2)", () => {
     for (const [e, p] of pairs) {
       expect(en).toContain(e); expect(en).not.toContain(p);
       expect(pt).toContain(p); expect(pt).not.toContain(e);
+    }
+  });
+});
+
+describe("Studio de arquitectura (C2g3)", () => {
+  it("a barra, o catálogo, os inspectores e a legenda na língua da interface; o texto da pessoa não muda", async () => {
+    const { VIEW } = await import("../src/app/store");
+    const { archStudio } = await import("../src/features/arch");
+    const see = (locale: string): string => {
+      store().layoutStore.locale = locale;
+      document.body.innerHTML = "<div id=h></div>";
+      const host = document.getElementById("h")!;
+      VIEW.arch({ id: "arch", title: "", kind: "arch" }, host);
+      let text = host.innerHTML;
+      for (const act of [() => archStudio.select({ t: "node", id: "nome" }), () => archStudio.select({ t: "edge", i: 0 }), () => archStudio.select(null), () => archStudio.toggleIo(), () => archStudio.toggleIo()]) { act(); text += host.innerHTML; }
+      return text;
+    };
+    store().layoutStore.locale = "en";
+    document.body.innerHTML = "<div id=h></div>";
+    VIEW.arch({ id: "arch", title: "", kind: "arch" }, document.getElementById("h")!);
+    archStudio.add("cli", "Nome");
+    archStudio.add("daemon", "Validation");
+    archStudio.toggleLinking();
+    archStudio.linkClick("nome"); archStudio.linkClick("validation");
+    archStudio.updateConnection(0, { style: "depends" });
+    const en = see("en"), pt = see("ptAO");
+    for (const [e, p] of [["⤳ Connect", "⤳ Ligar"], ["＋ Group", "＋ Grupo"], [">System<", ">Sistema<"], ["Delete component", "Apagar componente"], ["Depends on (static)", "Depende de (estática)"],
+      ["Delete connection", "Apagar ligação"], [">Validation</h3>", ">Validação</h3>"], ["Import Mermaid", "Importar Mermaid"], [">depends on<", ">depende de<"], ["no folder open", "nenhuma pasta aberta"]]) {
+      expect(en).toContain(e); expect(en).not.toContain(p);
+      expect(pt).toContain(p); expect(pt).not.toContain(e);
+    }
+    for (const text of [en, pt]) { expect(text).toContain(">Nome</text>"); expect(text).toContain(">Validation</text>"); }
+  });
+});
+
+describe("assistentes, terminal emulado e pesquisa (C2g4a)", () => {
+  it("o nome e o papel seguem a língua da interface; o pedido ao modelo, o avatar e o harness.toml não mudam", async () => {
+    const { AGENTS, agentSys } = await import("../src/features/team");
+    const { agentStore } = await import("../src/app/store/agent");
+    agentStore.persona = "arq";
+    const seen = (l: string) => { store().layoutStore.locale = l; return { names: [AGENTS.arq.n, AGENTS.db.n, AGENTS.ops.n, AGENTS.db.d], av: Object.values(AGENTS).map((a) => a.av).join(""), sys: agentSys() }; };
+    const en = seen("en"), pt = seen("ptAO");
+    expect(en.names).toEqual(["Architect", "Database", "Platform", "Schema, migrations and indexes"]);
+    expect(pt.names).toEqual(["Arquitecto", "Base de dados", "Plataforma", "Esquema, migrações e índices"]);
+    expect(en.av).toBe(pt.av);
+    expect(en.sys).toBe(pt.sys);
+    expect(en.sys).toContain("És o assistente «Arquitecto» (Requisitos, arquitectura, ADRs e backlog)");
+    expect(en.sys).toContain("Co-Dev, Arquitecto, Backend, Base de dados, Frontend, QA, Plataforma, Tutor");
+    agentStore.persona = "lead";
+  });
+  it("aplicar um template repõe os escopos e deixa o nome intacto", async () => {
+    const { AGENTS } = await import("../src/features/team");
+    const b = document.createElement("button"); b.dataset.action = "team:applyTemplate"; b.dataset.on = "pair"; document.body.append(b);
+    store().layoutStore.locale = "en";
+    AGENTS.db.paths = ["zzz/**"];
+    b.click(); b.remove();
+    expect(AGENTS.db.n).toBe("Database");
+    expect(AGENTS.db.paths).not.toContain("zzz/**");
+  });
+});
+
+// C2g4b: a moldura vem do `index.html` em inglês e o arranque escreve-a na língua guardada, sem o motor
+describe("a moldura", () => {
+  it("cada dica e cada texto existe no index.html em inglês e passa à outra língua", async () => {
+    const { applyFrameTexts } = await import("../src/app/frame-texts");
+    const { FRAME_MESSAGES } = await import("../src/app/frame-messages");
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const page = new DOMParser().parseFromString(readFileSync(resolve(__dirname, "../index.html"), "utf8"), "text/html");
+    const before = page.body.innerHTML;
+    store().layoutStore.locale = "en"; applyFrameTexts(page);
+    expect(page.body.innerHTML).toBe(before);
+    store().layoutStore.locale = "ptAO"; applyFrameTexts(page);
+    const title = (sel: string) => page.querySelector(sel)?.getAttribute("title");
+    const P = FRAME_MESSAGES.ptAO;
+    expect([title("#tgl-side"), title("#tgl-agent"), title("#ag-model"), title("#st-pos"), title("#st-bell")])
+      .toEqual([P.toggleSidebar, P.codevPanel, P.chooseModel, P.goToLine, P.notifications]);
+    expect(page.querySelector(".cmd-center")!.textContent).toContain(P.commandCentre);
+    expect(page.querySelector("#ag-runctl")!.textContent).toMatch(/pausar[\s\S]*parar[\s\S]*registo/);
+    store().layoutStore.locale = "en"; applyFrameTexts(page);
+    expect(page.body.innerHTML).toBe(before);
+  });
+  it("o tempo relativo", async () => {
+    const { rel } = await import("../src/core");
+    const at = Date.now() - 5 * 60000;
+    store().layoutStore.locale = "en"; expect(rel(at)).toBe("5 min ago");
+    store().layoutStore.locale = "ptAO"; expect(rel(at)).toBe("há 5 min");
+  });
+});
+
+// C2g4c: o Project era só inglês, com umas palavras soltas que o motor traduzia
+describe("Project", () => {
+  const NOW = Date.UTC(2026, 10, 24, 12), DAY = 86_400_000;
+  const issue = (key: string, state: string, over: Record<string, unknown> = {}) => ({ key, title: key, kind: "story", priority: "medium", points: 3, assignee: "", pair: "", epic: "E", cos: "standard", blocked: null, rank: 0, state, sprint: null, ready: false, missing: [], dorDone: [], dodDone: [], criteria: [], links: [], comments: [], ...over });
+  const tab = async (locale: string, method: string, view: string): Promise<string> => {
+    store().layoutStore.locale = locale;
+    const { parseProject } = await import("../src/features/project/domain/types");
+    const { renderProject } = await import("../src/features/project/ui/view");
+    const project = parseProject({
+      root: "/p", keyPrefix: "P", method, iterDays: 14, wip: {}, dor: [], dod: [], releases: [{ version: "1.0", date: NOW, goal: "g", epic: "E" }], retro: [], checks: [],
+      issues: [issue("P-1", "progress", { sprint: "S1" }), issue("P-2", "todo"), issue("P-3", "todo", { ready: true })],
+      sprints: [{ id: "S1", name: "S", goal: "", start: NOW - DAY, end: NOW + 7 * DAY, state: "active", capacity: 10 }, { id: "S2", name: "T", goal: "", start: NOW, end: NOW + DAY, state: "planned", capacity: 5 }],
+      inbox: [{ id: 1, title: "x", kind: "story", points: 1, source: "studio", detail: "", created: NOW }],
+    });
+    expect(project).toBeTruthy();
+    const d = document.createElement("div");
+    d.innerHTML = renderProject({ status: "ready", project, view, swim: "none", filters: { q: "", quick: [], me: "" }, selected: null, detail: null, reports: null, error: null, prompt: null } as never, NOW);
+    return [...d.querySelectorAll("[title],[placeholder]")].map((e) => `${e.getAttribute("title") ?? ""} ${e.getAttribute("placeholder") ?? ""}`).join("\n") + "\n" + (d.textContent ?? "");
+  };
+  const CASES: [string, string, string[], string[]][] = [
+    ["scrum", "board", ["To Do", "In Review", "Testing", "Reports", "7 days left", "0 of 3 points done"], ["Por fazer", "Em revisão", "Em teste", "Relatórios", "faltam 7 dias", "0 de 3 pontos feitos"]],
+    ["xp", "board", ["Pairing (TDD)", "Acceptance tests", "Short iterations"], ["Pares (TDD)", "Testes de aceitação", "Iterações curtas"]],
+    ["kanban", "board", ["Continuous flow", "Ready"], ["Fluxo contínuo", "Pronta"]],
+    ["scrum", "backlog", ["Inbox", "Accept", "Dismiss", "Move up", "issues · ranked", "active · 3 pts of 10"], ["Caixa de entrada", "Aceitar", "Descartar", "Subir", "issues · por ordem", "activa · 3 pts de 10"]],
+    ["scrum", "planning", ["New sprint", "3 points planned of 10 capacity", "Candidates", "Add to T", "not ready", "Back to the backlog"], ["Nova sprint", "3 pontos planeados de 10 de capacidade", "Candidatas", "Juntar a T", "não pronta", "Voltar ao backlog"]],
+    ["xp", "planning", ["New iteration"], ["Nova iteração"]],
+    ["scrum", "releases", ["E · 0/3 done", "Epic it delivers (optional)"], ["E · 0/3 feitas", "Épico que entrega (opcional)"]],
+    ["scrum", "retro", ["Actions"], ["Acções"]],
+    ["scrum", "settings", ["Iteration length (days)", "WIP limit · In Progress", "no limit", "Save"], ["Duração da iteração (dias)", "Limite de WIP · Em curso", "sem limite", "Guardar"]],
+  ];
+  it.each(CASES)("%s · %s na língua da interface", async (method, view, en, pt) => {
+    const e = await tab("en", method, view), p = await tab("ptAO", method, view);
+    for (const x of en) { expect(e).toContain(x); expect(p).not.toContain(x); }
+    for (const x of pt) { expect(p).toContain(x); expect(e).not.toContain(x); }
+  });
+});
+
+// C2g4d: as regras do Code review e o «Under the hood» eram só ingleses; os analisadores, só portugueses
+describe("Code review e Under the hood", () => {
+  const FILES: Record<string, string> = {
+    "a/load.rs": 'fn f() { for t in it.clone() {} x.unwrap(); }\nconst Q: &str = "SELECT id FROM t WHERE a = ? LIMIT 5";',
+    "a/w.ts": "const v: any = 1;\nel.innerHTML = `${v}`;\nawait invoke<string>('x');\nconst c = '#ff0000';",
+    "a/s.sql": "CREATE TABLE x (\n  y_id INT REFERENCES y(id)\n);\nSELECT * FROM x WHERE y_id = 1",
+    "a/Dockerfile": "FROM rust:latest\nCOPY src src\nRUN cargo build",
+    "a/docker-compose.yml": "services:\n  web:\n    image: a\n    depends_on:\n      - db\n  db:\n    image: b\n",
+    "deploy/k8s/a.yaml": "kind: Deployment\n---\nkind: Secret\nstringData:\n  a: b",
+    "a/x.txt": "x",
+  };
+  it("cada frase só na sua língua", async () => {
+    const CR = await import("../src/features/codereview");
+    const { RULE_MESSAGES } = await import("../src/features/codereview/application/rule-messages");
+    const { workspaceStore } = await import("../src/app/store/workspace");
+    const files = workspaceStore.files;
+    for (const [k, content] of Object.entries(FILES)) files[k] = { content } as never;
+    const all = (locale: string) => {
+      store().layoutStore.locale = locale;
+      const out: Record<string, string> = {};
+      for (const k of Object.keys(FILES)) { const h = document.createElement("div"); CR.renderHoodView({ path: k }, h); out[k] = h.innerHTML; }
+      return { hood: out, found: Object.keys(FILES).flatMap((k) => CR.reviewFindings(k)) };
+    };
+    const en = all("en"), pt = all("ptAO");
+    expect(en.found.length).toBeGreaterThanOrEqual(13);
+    expect(pt.found.map((f) => [f.l, f.sev])).toEqual(en.found.map((f) => [f.l, f.sev]));
+    const plain = (s: string) => s.replace(/\{\w+\}.*/, "");
+    for (const [i, f] of en.found.entries()) expect([f.t, f.why]).not.toEqual([pt.found[i].t, pt.found[i].why]);
+    expect(Object.values(RULE_MESSAGES.ptAO).some((x) => pt.found[0].t.startsWith(plain(x)))).toBe(true);
+    for (const [k, e, p] of [
+      ["a/load.rs", "Compiler pipeline", "As fases do compilador"], ["a/load.rs", "Query plan", "Plano da consulta"], ["a/w.ts", "Build &amp; runtime", "Build e execução"],
+      ["a/s.sql", "no index on x(y_id)", "sem índice em x(y_id)"], ["a/Dockerfile", "base layer", "camada de base"], ["a/docker-compose.yml", "Start order", "Ordem de arranque"], ["a/x.txt", "No deeper view", "Ainda não há uma vista"],
+    ]) {
+      expect(en.hood[k]).toContain(e); expect(en.hood[k]).not.toContain(p);
+      expect(pt.hood[k]).toContain(p); expect(pt.hood[k]).not.toContain(e);
     }
   });
 });

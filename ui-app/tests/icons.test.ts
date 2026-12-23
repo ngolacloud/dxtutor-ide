@@ -11,8 +11,8 @@ const read = (p: string): string => readFileSync(resolve(__dirname, p), "utf-8")
 
 /** Os ícones da tabela: nome → fragmento SVG. */
 function icons(): Map<string, string> {
-  const src = read("../src/boot.ts").split("\n");
-  const end = src.findIndex((l) => l.includes("window.svg = function"));
+  const src = read("../src/app/icons.ts").split("\n");
+  const end = src.findIndex((l) => l.includes("export function svg("));
   expect(end).toBeGreaterThan(0);
   const out = new Map<string, string>();
   for (const m of src.slice(0, end).join("\n").matchAll(/^\s*'?([a-zA-Z0-9_-]+)'?\s*:\s*'(.*)',\s*$/gm)) {

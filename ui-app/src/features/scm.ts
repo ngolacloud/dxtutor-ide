@@ -36,7 +36,7 @@
 
 import { $, hd, svg, esc } from "../core";
 import { RP } from "../app/store/registry";
-import type { GitState, Status, GraphLayout, Author, FlowKind } from "./scm/domain/types";
+import type { Status, GraphLayout, Author, FlowKind } from "./scm/domain/types";
 import { computeGraphLayout } from "./scm/domain/graph";
 import { statusOf, listChanges } from "./scm/domain/status";
 import { resolveAuthor } from "./scm/domain/author";
@@ -63,18 +63,14 @@ import {
   files, agents, fIcon, short,
   openTab, palette, refresh, termRefreshPrompt, panes,
   branch, setBranch, commitMsg, setCommitMsg, setGraphSel, author,
-  openDiff, openPath, publish,
+  openDiff, openPath,
   repo, desktopFolder, gitInitFolder, decoratedCheckout, decoratedMerge, projectName,
 } from "./scm/infrastructure/legacy-bridge";
 import { services } from "../app/services";
+import { GIT, STAGED, COMMITS } from "../app/store/git";
 
-/* ───── estado git/scm (window-backed via publish; o resíduo do monólito e as
-   camadas v5/v6/bridge/pair aliasam estes nomes livres como globais) ───── */
-const GIT: GitState = { c: {}, order: [], refs: {}, trees: {}, base: {}, tags: {} };
+/* ───── estado git/scm: do `app/store/git` (U7p25) ───── */
 const LANE = ["#e08a5b", "#6ea8ff", "#5cc9a7", "#c678dd", "#e0b64a", "#5fcad6", "#f1707a"];
-const STAGED = new Set<string>();
-const COMMITS: Array<{ h: string; m: string; n?: number }> = [];
-publish({ GIT, STAGED, COMMITS, BRANCH: "", AUTHOR: "w" });
 
 /* ───── wrappers de domínio: mantêm as assinaturas window que o golden e o monólito
    chamam, injectando o `FS`/`AGENTS`/`GIT` vivos ───── */

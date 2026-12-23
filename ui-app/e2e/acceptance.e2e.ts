@@ -9,6 +9,7 @@
    issue as its origin → the code appears in the editor with the writing line highlighted and
    no code in the chat → the human accepts the change. */
 import { test, expect, type Page } from "@playwright/test";
+import { waitForFile } from "./open-file";
 
 const API = "pub fn list() -> Vec<u32> {\n    (0..30).collect()\n}\n";
 const PROMPT = "# Papel\nÉs o Co-Dev deste projecto.\n\n# Issue PRJ-1 — Paginar a API\n\n# Restrições do arquitecto (obrigatórias)\n(.dxtutor/architecture.toml)\n[libraries]\nforbidden = [\"lodash\"]\n\n# Âmbito permitido\nFicheiros/pastas: src/**.";
@@ -149,7 +150,7 @@ async function boot(page: Page): Promise<void> {
   await page.addInitScript(fakeBackend, { api: API, prompt: PROMPT });
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("src/api.rs")));
+  await waitForFile(page, "src/api.rs");
 }
 
 const calls = (page: Page, cmd: string) =>

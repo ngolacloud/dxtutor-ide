@@ -413,7 +413,7 @@ function boot(): void {
   }, 2500);
 
   /* ───── publicação + arranque ───── */
-  L.publish({
+  L.expose({
     term: {
       runTask: (line, o) => {
         L.setPanelTab("terminal");

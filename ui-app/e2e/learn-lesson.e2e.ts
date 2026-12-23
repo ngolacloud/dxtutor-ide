@@ -4,6 +4,7 @@
    The course is the backend's DTO of two units of `courses/rust` (`tests/fixtures/learn/rust-course.json`), installed as a plugin. */
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
+import { runCommand } from "./palette";
 
 const COURSE = JSON.parse(readFileSync(new URL("../tests/fixtures/learn/rust-course.json", import.meta.url), "utf8"));
 
@@ -41,11 +42,7 @@ async function open(page: Page, locale: string): Promise<void> {
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
   /* o comando da paleta «Tutor: Continuar a aprender» (o `openLesson` já não está no window desde a U7p10) */
-  await page.evaluate(() => {
-    const cmd = (window as unknown as { CMD: [string, string, () => void][] }).CMD.find((c) => ["Learning Track: Resume", "Tutor: Continuar a aprender"].includes(c[0]));
-    if (!cmd) throw new Error("no Tutor command in the palette");
-    cmd[2]();
-  });
+  await runCommand(page, locale === "en" ? "Learning Track: Resume" : "Tutor: Continuar a aprender");
   await expect(page.locator(".lb header h2")).toBeVisible();
 }
 

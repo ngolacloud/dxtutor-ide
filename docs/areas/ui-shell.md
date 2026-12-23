@@ -304,6 +304,13 @@ nunca ao avaliar. Nos testes, o módulo vem fresco da cadeia do `bootApp` (`M = 
 `window`. Antes de despublicar um nome, procura também os acessos dinâmicos (`callGlobal("x")`, `globalCalls`,
 `window[nome]`) e os testes de outras sessões que o troquem.
 
+### O terminal saiu do `window` (U7p23, 2026-12-22)
+
+O `run`, o `runTask` e o `promptHTML` são exports do `features/terminal.ts`; as pontes correm um comando pelo
+`services.terminal!.runTask(cmd)`, que só leva o comando (com pasta, ambiente ou Vault é o `DXR.term.runTask`). A ordem é
+**PairCode → desktop → emulado**: o PairCode regista-se no `shareTerminal({ run, promptHTML })` e recebe em `next` a versão
+de baixo. No e2e, o que chegou ao terminal lê-se no `pty_spawn` do backend falso, nunca trocando a função.
+
 ### O workspace saiu do `window`, e a guarda das fachadas (U7p22, 2026-12-22)
 
 O `writeFile`, o `refresh`, o `extOf` e o `short` importam-se do `features/workspace.ts` (quem avalia depois dele) ou

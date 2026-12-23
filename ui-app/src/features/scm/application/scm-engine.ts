@@ -49,8 +49,8 @@ export function makeScmEngine(deps: ScmDeps): ScmEngine {
     if (noRepo()) return null;
     const FS = workspace.files(), st = store.staged();
     msg = msg || store.commitMsg().trim(); const list = (st.size ? [...st] : changes()).filter((p) => FS[p] && stOf(p));
-    if (!list.length) { notifier.toast("Nada para commitar"); return null; }
-    if (!msg) { notifier.toast("Escreve a mensagem de commit"); view.focusCommitInput(); return null; }
+    if (!list.length) { notifier.toast(copy("nothingToCommit")); return null; }
+    if (!msg) { notifier.toast(copy("writeMessage")); view.focusCommitInput(); return null; }
     const git = store.git(), h = ids.next(), b = store.branch(), tr = git.trees[b] || (git.trees[b] = {}); /* repo acabado de criar: o ramo ainda não tem árvore */
     list.forEach((p) => { FS[p].orig = FS[p].content; tr[p] = FS[p].content; }); st.clear(); store.setCommitMsg("");
     git.c[h] = { h, m: msg, p: git.refs[b] ? [git.refs[b]] : [], b, a: author || store.author(), t: clock.now(), files: list.slice() }; git.order.unshift(h); git.refs[b] = h;
@@ -62,15 +62,15 @@ export function makeScmEngine(deps: ScmDeps): ScmEngine {
     if (noRepo()) return null;
     const FS = workspace.files(), st = store.staged();
     msg = msg || store.commitMsg().trim(); const list = (st.size ? [...st] : changes()).filter((p) => FS[p] && stOf(p));
-    if (!list.length) { notifier.toast("Nada para commitar"); return null; } if (!msg) { notifier.toast("Escreve a mensagem de commit"); view.focusCommitInput(); return null; }
-    list.forEach((p) => { FS[p].orig = FS[p].content; }); st.clear(); store.setCommitMsg(""); const c = { h: ids.next(), m: msg, n: list.length }; store.commits().unshift(c); view.refresh(false, true); view.drawTimeline(); notifier.toast(`Commit ${c.h} · ${list.length} ficheiro(s)`); return c;
+    if (!list.length) { notifier.toast(copy("nothingToCommit")); return null; } if (!msg) { notifier.toast(copy("writeMessage")); view.focusCommitInput(); return null; }
+    list.forEach((p) => { FS[p].orig = FS[p].content; }); st.clear(); store.setCommitMsg(""); const c = { h: ids.next(), m: msg, n: list.length }; store.commits().unshift(c); view.refresh(false, true); view.drawTimeline(); notifier.toast(copy("committedShort", { h: c.h, n: list.length })); return c;
   }
 
   function checkout(b: string, create?: boolean): boolean {
     if (noRepo()) return false;
     const FS = workspace.files(), git = store.git();
     if (create) { const from = store.branch(); if (git.refs[b]) { notifier.toast(copy("branchExists", { b })); return false; } git.refs[b] = git.refs[from]; git.trees[b] = { ...git.trees[from] }; git.base[b] = { ...git.trees[from] }; }
-    const tr = git.trees[b]; if (!tr) { notifier.toast("Ramo desconhecido: " + b); return false; } const dirty: Record<string, string> = {}; changes().forEach((p) => (dirty[p] = FS[p].content));
+    const tr = git.trees[b]; if (!tr) { notifier.toast(copy("unknownBranch", { b })); return false; } const dirty: Record<string, string> = {}; changes().forEach((p) => (dirty[p] = FS[p].content));
     Object.keys(FS).forEach((k) => { if (!/\/learn\//.test(k)) delete FS[k]; }); Object.keys(tr).forEach((p) => { FS[p] = { content: p in dirty ? dirty[p] : tr[p], orig: tr[p] }; }); Object.keys(dirty).forEach((p) => { if (!FS[p]) FS[p] = { content: dirty[p], orig: null }; });
     store.setBranch(b); store.staged().clear(); view.refresh(false, true); terminal.refreshPrompt(); return true;
   }

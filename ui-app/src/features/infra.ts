@@ -35,7 +35,7 @@ import { bindActions, type ActionTable } from "./infra/ui/actions";
 import type { ObsData, ObsSample, ObsTarget } from "./infra/domain/types";
 import type { ObserveTab, ObsSource } from "./infra/application/ports";
 import {
-  envs, envx, k8s, setK8s, stack, setStack, devc, setDevc, pDc, setPDc,
+  envs, setEnvsRef, envx, k8s, setK8s, stack, setStack, devc, setDevc, pDc, setPDc,
   design, files, root, tech, kind, isApp, nodeSlug, composeServices,
   gitRefs, gitCommits, lsGet, lsSet,
   goPane, openPath, openTab, dlg, echo, echoCmd, newInput, setPanelTab, getVar,
@@ -74,9 +74,9 @@ const txe = translator(EMULATED_TERMINAL_MESSAGES);
 /* ═══════════ estado window-backed (o resíduo é dono) ═══════════
    RTN/KCTX/ENVL são constantes do domínio, publicadas (onclick inline + v5/v6
    resolvem-nas por global). DSTY já não é publicada: v6 importa-a por porta tipada
-   (ADR-0002 passo 6). ENVS/ENVX hidratam-se preguiçosamente no motor. DEVC/K8S
+   (ADR-0002 passo 6). O ENVS importa-se (`services.infra.ENVS` para quem avalia antes; U7p25). ENVS/ENVX hidratam-se preguiçosamente no motor. DEVC/K8S
    continuam window-backed porque bridge.ts/stack.ts os reatribuem; STACK é de stack.ts. */
-const ENVS = (window.ENVS = defaultEnvs());
+const ENVS = defaultEnvs(); setEnvsRef(ENVS);
 /* o ENVX passa à ponte por referência (o motor lê-o por envx()) — já não vai ao window (ADR-0004, U7p2) */
 const ENVX = defaultEnvx(); setEnvxRef(ENVX);
 /* o DEVC/K8S/P_DC vivem na ponte (k8s()/devc()/pDc()); o mostrar/esconder dos segredos é deste módulo (U7p2) */
@@ -85,7 +85,7 @@ const OBS: Record<string, ObsData> = {}; let OBST = null as ReturnType<typeof se
 
 /* ═══════════ raiz de composição: adaptadores do bridge (infra) ↔ portas do motor
    (application). O motor fica puro (sem window/DOM); window/DOM ficam deste lado. ENVS/
-   ENVX são a MESMA referência que envs()/envx() do bridge devolvem (window.ENVS/ENVX). */
+   ENVX são a MESMA referência que envs()/envx() do bridge devolvem. */
 const engine = makeInfraEngine({
   copy: (k, p) => (k in INFRA_DESKTOP_ENGINE_MESSAGES.en ? txde(k as InfraDesktopKey, p) : txen(k as InfraEngineKey, p)),
   state: { envs, envx, k8s, setK8s, stack, setStack, devc, setDevc, pDc, setPDc },
@@ -115,7 +115,7 @@ export { initSecrets, driftReport, DSTY, ENVL };
 
 /* ═══════════ DOM (resíduo dono): remote + redesenho do pane ═══════════ */
 function drawRemote() { const b = $('.si.remote'); if (!b) return; let s = b.querySelector('span.rl'); if (!s) { b.insertAdjacentHTML('beforeend', '<span class="rl notr"></span>'); s = b.querySelector('span.rl'); } s!.textContent = devc() ? ' Dev Container: dxtutor' : ''; b.onclick = () => services.shell!.goPane('infra'); b.title = 'Infra: runtime, dev container, Kubernetes'; }
-function infraDraw() { if (PANE === 'infra') RP.infra(); drawRemote(); }
+function infraDraw() { if (layoutStore.pane === 'infra') RP.infra(); drawRemote(); }
 
 /** Renderiza o pane «Infra»: base (runtime/dev-container/containers/K8s/remote) e, por
  *  cima, a camada v6 (environments, workloads do ambiente seleccionado). */
@@ -194,7 +194,7 @@ function renderProjectPane(): void {
   const top = el.querySelector(".sections")?.scrollTop ?? 0;
   hydrateEnvs();
   void project.ensure();
-  if (!deploysHooked && services.deploy) { deploysHooked = true; services.deploy.subscribe(() => { if (PANE === "infra") RP.infra(); }); }
+  if (!deploysHooked && services.deploy) { deploysHooked = true; services.deploy.subscribe(() => { if (layoutStore.pane === "infra") RP.infra(); }); }
   const d = devc();
   el.innerHTML = hd("Infra", `<button title="${esc(txp("refresh"))}" aria-label="${esc(txp("refresh"))}" data-action="infra:refresh">${svg("refresh")}</button>`)
     + projectPanelHtml(txp, project.state(), {
@@ -207,7 +207,7 @@ function renderProjectPane(): void {
 /** o bloco do RUN muda sozinho (o RUN avisa no máximo 3 vezes por segundo): só ele se redesenha */
 function infraRunChanged(): void {
   const el = document.getElementById("ip-run");
-  if (el && PANE === "infra") el.outerHTML = runBlockHtml(txp, runInfo());
+  if (el && layoutStore.pane === "infra") el.outerHTML = runBlockHtml(txp, runInfo());
 }
 project.subscribe(() => { infraDraw(); services.tabs?.rerender("envs"); });
 const envOf = (v: string): EnvName | null => (isEnvName(v) ? v : null);
@@ -326,7 +326,7 @@ export function renderObserveView(t: ObserveTab, host: HTMLElement) {
    <div class="obs-lh"><b>${txo("logs")}</b><code class="notr" title="${txo("source")}: ${esc(src.command(target))}">${esc(src.command(target))}</code></div>
    <div class="obs-l" id="obs-l">${o.logErr ? `<div class="ll ERROR"><span class="notr">${esc(o.logErr)}</span></div>` : ''}${o.logs.map(x => `<div class="ll ${x.lv}"><span class="ts">${x.ts}</span><span class="lv">${x.lv}</span><span class="notr">${esc(x.m)}</span></div>`).join('')}${!o.logs.length && !o.logErr ? `<div class="ll"><span class="notr">${txd(o.polled ? "noLogLines" : "readingLogs")}</span></div>` : ''}</div></div>`;
   const lg = $('#obs-l'); if (lg) lg.scrollTop = lg.scrollHeight;
-  const still = () => { const tt = services.tabs!.tabOf(cur) as unknown as (ObserveTab & { kind?: string }) | null; return !!tt && tt.kind === 'observe' && tt.env === env && tt.name === t.name; };
+  const still = () => { const tt = services.tabs!.tabOf(editorStore.currentTabId) as unknown as (ObserveTab & { kind?: string }) | null; return !!tt && tt.kind === 'observe' && tt.env === env && tt.name === t.name; };
   const tick = () => {
     if (!still()) { clearInterval(OBST!); return; }
     if (obsBusy) return; obsBusy = true;
@@ -334,7 +334,7 @@ export function renderObserveView(t: ObserveTab, host: HTMLElement) {
       obsBusy = false;
       if (!still()) return;
       const el = $('#obs-l'), top = el ? el.scrollTop : 0, atEnd = !el || el.scrollHeight - top - el.clientHeight < 30;
-      services.tabs!.show(cur!); if (!atEnd) { const el2 = $('#obs-l'); if (el2) el2.scrollTop = top; }
+      services.tabs!.show(editorStore.currentTabId!); if (!atEnd) { const el2 = $('#obs-l'); if (el2) el2.scrollTop = top; }
     });
   };
   if (!o.polled) tick();
@@ -350,7 +350,7 @@ export function renderObserveView(t: ObserveTab, host: HTMLElement) {
    saída. Como os onclick antigos resolviam window.X ao clicar, os comandos chamam a versão
    window (late-binding): rtConnect/k8sConnect/dxRun/dxStop/dxDeploy/ctlLogs são
    reatribuídos/decorados por bridge.ts (real) e v5/v6. As mutações de estado usam ENVS/
-   ENVX (a MESMA referência que window.ENVS/ENVX). */
+   ENVX (a MESMA referência que envs()/envx()). */
 const ACTIONS: ActionTable = {
   "dx-run": { on: "click", run: () => dxRun() },
   "dx-stop": { on: "click", run: () => dxStop() },
@@ -369,7 +369,7 @@ const ACTIONS: ActionTable = {
   "k8s-scale": { on: "click", run: e => { const [n, d] = e.on.split("|"); k8sScalePublished(n, +d); } },
   "k8s-down": { on: "click", run: () => k8sDownPublished() },
   /* ADR-0006, R6c: no desktop abre um terminal com `ssh <host>` (features/remote.ts); no browser diz que não há como */
-  "ssh-open": { on: "click", run: e => { if (!openSsh(e.on)) window.toast("SSH terminals need the desktop app"); } },
+  "ssh-open": { on: "click", run: e => { if (!openSsh(e.on)) toast("SSH terminals need the desktop app"); } },
   "ssh-del": { on: "click", run: e => { ENVS.ssh.splice(+e.on, 1); saveEnv(); infraDraw(); } },
   "ssh-add": { on: "change", run: e => { if (e.value.trim()) { ENVS.ssh.push(e.value.trim()); saveEnv(); infraDraw(); } } },
   "env-chip": { on: "click", run: e => { ENVX.cur = e.on; saveEnvx(); infraDraw(); void refreshEnvs(); } },
@@ -383,7 +383,7 @@ const ACTIONS: ActionTable = {
   "redeploy": { on: "click", run: e => redeployEnv(e.on) },
   "env-select": { on: "click", run: e => { ENVX.cur = e.on; saveEnvx(); services.tabs!.rerender("envs"); infraDraw(); } },
   "toggle-sec": { on: "click", run: () => { SHOWSEC = !SHOWSEC; services.tabs!.rerender("envs"); } },
-  "obs-clear": { on: "click", run: e => { const o = OBS[e.on]; if (!o) return; o.clearedAt = o.logs.length ? o.logs[o.logs.length - 1].iso || new Date().toISOString() : new Date().toISOString(); o.logs = []; services.tabs!.show(window.cur); } },
+  "obs-clear": { on: "click", run: e => { const o = OBS[e.on]; if (!o) return; o.clearedAt = o.logs.length ? o.logs[o.logs.length - 1].iso || new Date().toISOString() : new Date().toISOString(); o.logs = []; services.tabs!.show(editorStore.currentTabId); } },
   "obs-follow": { on: "click", run: e => { const i = e.on.indexOf(":"), t = obsTargetOf(e.on.slice(0, i), e.on.slice(i + 1)), src = desktopPorts.infra?.obs; if (t && src) src.follow(t); } },
 };
 bindActions(ACTIONS);
@@ -420,14 +420,14 @@ function dxDeployPrimed() { const r = dxDeploy(); if (r && r.ok) initSecrets(); 
    o desktop, o auto-teste e as boas-vindas importam-nos; o stack, a equipa e a ponte da ext (avaliam antes) usam
    o registo. As versões exportadas do runtime/K8s/deploy/dev-container são as que consultam a porta desktop. ── */
 export {
-  rtConnectPublished as rtConnect, k8sConnectPublished as k8sConnect, dxDeployPublished as dxDeploy, dcAttachPublished as dcAttach,
+  ENVS, rtConnectPublished as rtConnect, k8sConnectPublished as k8sConnect, dxDeployPublished as dxDeploy, dcAttachPublished as dcAttach,
   dcDetachPublished as dcDetach, k8sScalePublished as k8sScale, k8sDownPublished as k8sDown,
   needRt, projectContext, devcontainerJson, drawRemote, infraDraw, appEnv, k8sInfra, k8sDocs, runTaskQuiet, ctlLogs, saveEnv, cli, hydrateEnvs,
   ENVX, saveEnvx, designApps, localSecrets, urlHosts, envDeps, envState, envHealth, secretCheck, commitsBetween, promote, redeployEnv,
   refreshEnvs, setEnvTarget, openEnvs, OBS, spark, openObserve, renderInfraPane, RTN, KCTX, infraRunChanged,
 };
 export { k8s, setK8s, devc, setDevc, pDc } from "./infra/infrastructure/legacy-bridge";
-services.infra = { needRt, infraDraw, projectContext, infraRunChanged };
+services.infra = { ENVS, needRt, infraDraw, projectContext, infraRunChanged };
 
 /* ── comandos do terminal (ADR-0004, U4g2 — viviam no v5) ──
    Registados no XC de features/terminal.ts, que por isso avalia antes deste módulo:
@@ -438,6 +438,9 @@ services.infra = { needRt, infraDraw, projectContext, infraRunChanged };
 import { XC as XCImport } from "./terminal";
 import { services } from "../app/services";
 import { dxRun, dxStop, stackState } from "./stack";
+import { LS } from "../app/store/storage";
+import { editorStore } from "../app/store/editor";
+import { layoutStore } from "../app/store/layout";
 const XC = XCImport as Record<string, (a: string[], v?: string) => unknown>;
 /* o terminal emulado não fala com o cluster nem com o runtime (respondia com o estado K8S/DEVC
    simulado — ADR-0006, R5a): o kubectl/devcontainer reais correm no terminal da app desktop */

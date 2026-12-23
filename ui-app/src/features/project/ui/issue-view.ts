@@ -9,13 +9,14 @@ import { esc } from "../../../core";
 import { translator } from "../../../app/i18n";
 import { NAVIGATOR_MESSAGE, pairState } from "../../../app/pair-state";
 import type { ProjectState } from "../application/project-service";
-import { METHOD_INFO, branchName, daysIn, doneProgress, nextState, prevState } from "../domain/board";
+import { branchName, daysIn, doneProgress, nextState, prevState } from "../domain/board";
 import { answeredCriteria, gwtSteps } from "../domain/criteria";
 import type { IssueDrift } from "../domain/drift";
 import { approvalBlocker } from "../domain/gate";
 import { COS, KINDS, PRIORITIES, type Issue, type IssueUsage, type Project } from "../domain/types";
 import { KIND_MARK, fmtDate } from "./format";
 import { pokerText } from "./poker-view";
+import { lb, stateLabels } from "./labels";
 import { PROJECT_DRIFT_MESSAGES } from "./drift-messages";
 import { PROJECT_GATE_MESSAGES } from "./gate-messages";
 import { PROJECT_ISSUE_MESSAGES } from "./issue-messages";
@@ -142,13 +143,13 @@ function driftBlock(d: IssueDrift): string {
 
 /** `12.3k` — a token count, short. */
 const kTokens = (n: number): string => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
-const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+const turns = (n: number): string => lb(n === 1 ? "turn" : "turns", { n });
 
 /** RF-B08/T04: what Co-Dev used on the issue — turns, sessions, the real models, tokens and cost. */
 function usageLine(u: IssueUsage): string {
-  const cost = `$${u.costUsd.toFixed(2)}${u.unpriced ? ` <span class="pj-dim">(+${plural(u.unpriced, "turn")} not priced)</span>` : ""}`;
-  const models = u.models.map((m) => `<code>${esc(m)}</code>`).join(", ") || "model unknown";
-  return `<div class="pj-usage" title="Summed from the Co-Dev turns in the audit log">${plural(u.turns, "turn")} in ${plural(u.sessions, "session")} · ${models} · ${kTokens(u.tokensIn)} in / ${kTokens(u.tokensOut)} out tokens · ${cost}</div>`;
+  const cost = `$${u.costUsd.toFixed(2)}${u.unpriced ? ` <span class="pj-dim">${esc(lb("notPriced", { turns: turns(u.unpriced) }))}</span>` : ""}`;
+  const models = u.models.map((m) => `<code>${esc(m)}</code>`).join(", ") || esc(lb("modelUnknown"));
+  return `<div class="pj-usage" title="${esc(lb("usageTitle"))}">${lb("usage", { turns: turns(u.turns), sessions: lb(u.sessions === 1 ? "session" : "sessions", { n: u.sessions }), models, in: kTokens(u.tokensIn), out: kTokens(u.tokensOut), cost })}</div>`;
 }
 
 function developmentBlock(st: ProjectState, i: Issue): string {
@@ -174,8 +175,8 @@ function promptBlock(st: ProjectState, i: Issue): string {
   const p = st.prompt;
   if (!p || p.key !== i.key) return "";
   const own = p.source !== "builtin";
-  return `<div class="pj-prompt"><div class="pj-prompt-head"><b>Prompt</b> <span class="pj-dim">≈ ${p.tokens} tokens · ${esc(p.lang)} · ${esc(p.source)} · ${esc(p.version)}</span><span class="sp"></span><button class="pj-btn" data-action="pj-template" title="${own ? "Open the project's template in the editor" : "Create the project's template from the built-in one and open it"}"><span>Edit template</span></button>${
-    own ? `<button class="pj-btn" data-action="pj-template-commit" title="Commit only ${esc(p.source)} (the architect or the tech lead)"><span>Commit template</span></button>` : ""
+  return `<div class="pj-prompt"><div class="pj-prompt-head"><b>${esc(lb("prompt"))}</b> <span class="pj-dim">${esc(lb("promptLine", { n: p.tokens, lang: p.lang, source: p.source, version: p.version }))}</span><span class="sp"></span><button class="pj-btn" data-action="pj-template" title="${esc(lb(own ? "templateOpen" : "templateCreate"))}"><span>${esc(lb("editTemplate"))}</span></button>${
+    own ? `<button class="pj-btn" data-action="pj-template-commit" title="${esc(lb("commitTemplateTitle", { file: p.source }))}"><span>${esc(lb("commitTemplate"))}</span></button>` : ""
   }<button class="pj-icon" title="${esc(t("close"))}" data-action="pj-prompt-close">✕</button></div><pre class="pj-prompt-text">${esc(p.text)}</pre></div>`;
 }
 
@@ -196,7 +197,7 @@ function codevBlock(st: ProjectState, i: Issue): string {
 export function issuePanel(st: ProjectState, p: Project, now: number): string {
   const i = p.issues.find((x) => x.key === st.selected);
   if (!i) return "";
-  const labels = METHOD_INFO[p.method].labels;
+  const labels = stateLabels(p.method);
   const prev = prevState(i.state);
   const next = nextState(i.state);
   const row = (label: string, control: string, title = ""): string => `<label${title ? ` title="${esc(title)}"` : ""}><span>${esc(label)}</span>${control}</label>`;

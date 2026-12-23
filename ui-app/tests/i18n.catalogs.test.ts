@@ -2,9 +2,9 @@
 // tem de ser a que o motor de tradução produzia (nos dois sentidos), para a migração não mudar o que se vê em
 // nenhuma das línguas. Os goldens (normalizados para inglês) provam o inglês no markup; este teste prova o par.
 import { beforeEach, describe, expect, it } from "vitest";
-import { bootApp } from "./harness";
+import { bootApp, store } from "./harness";
 import PRUNED from "./fixtures/i18n-pruned-pairs.json";
-import { translator, type Messages } from "../src/app/i18n";
+import type { Messages } from "../src/app/i18n";
 import { SCM_MESSAGES } from "../src/features/scm/ui/messages";
 import { BOOT_MESSAGES } from "../src/app/boot-steps.messages";
 import { ACCOUNT_MESSAGES } from "../src/features/account.messages";
@@ -45,7 +45,7 @@ import { LABELS_MESSAGES } from "../src/app/labels-messages";
 type W = Window & { trText: (s: string, toEn?: boolean) => string | null; LOCALE: string; RP: Record<string, () => void> } & Record<string, unknown>;
 let w: W;
 let I18: { trText: (s: string, toEn?: boolean) => string | null };
-beforeEach(async () => { w = (await bootApp()) as unknown as W; w.LOCALE = "en"; I18 = await import("../src/features/i18n"); });
+beforeEach(async () => { w = (await bootApp()) as unknown as W; store().layoutStore.locale = "en"; I18 = await import("../src/features/i18n"); });
 
 /* os pares que saíram do motor por já só servirem texto migrado (U6c lote 3) — continuam a provar os catálogos */
 const PRUNED_PT2EN = new Map((PRUNED as [string, string][]).map(([pt, en]) => [pt, en]));
@@ -102,10 +102,11 @@ const CATALOGS: Record<string, Messages<string>> = {
 
 describe("translator", () => {
   const M = { en: { hi: "Hello {name}", only: "only en" }, ptAO: { hi: "Olá {name}", only: "" } } as const;
-  it("dá o texto da língua actual, com os parâmetros, e deixa um {nome} sem parâmetro como está", () => {
+  it("dá o texto da língua actual, com os parâmetros, e deixa um {nome} sem parâmetro como está", async () => {
+    const { translator } = await import("../src/app/i18n"); // o da app arrancada: a língua é a do store dela
     const t = translator(M as unknown as Messages<"hi" | "only">);
     expect(t("hi", { name: "Ana" })).toBe("Hello Ana");
-    w.LOCALE = "ptAO";
+    store().layoutStore.locale = "ptAO";
     expect(t("hi", { name: "Ana" })).toBe("Olá Ana");
     expect(t("hi")).toBe("Olá {name}");
   });
@@ -149,15 +150,15 @@ describe("catálogos = o que o motor de tradução produzia", () => {
 describe("o pane Source Control nas duas línguas", () => {
   it("em ptAO os textos saem em português, já na língua certa (o motor não tem nada para trocar)", () => {
     if (!document.getElementById("pane-scm")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-scm"></div>');
-    w.LOCALE = "ptAO";
-    w.RP.scm();
+    store().layoutStore.locale = "ptAO";
+    store().RP.scm();
     const txt = document.getElementById("pane-scm")!.textContent!;
     expect(txt).toContain("Alterações");
     expect(txt).toContain("Gitflow — próximo passo");
     expect(txt).toMatch(/Commit em \S+/); // o botão à GitLens (2026-12-22): o ✓ é um ícone, já não texto
     expect((document.getElementById("scm-msg") as HTMLInputElement).placeholder).toBe("Mensagem de commit");
-    w.LOCALE = "en";
-    w.RP.scm();
+    store().layoutStore.locale = "en";
+    store().RP.scm();
     expect(document.getElementById("pane-scm")!.textContent).toContain("Changes");
   });
 });

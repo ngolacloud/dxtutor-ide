@@ -18,19 +18,12 @@ import { setProblemsOverride } from "../../diagnostics";
 import { setDrawStackOverride, stackState, dxRun, dxStop } from "../../stack";
 import { agSend } from "../../codev";
 import { setPanelTab as shellSetPanelTab, togglePanel as shellTogglePanel } from "../../shell";
+import { workspaceStore } from "../../../app/store/workspace";
+import { pairState } from "../../../app/pair-state";
+import { dxr } from "../../../app/dxr";
 
 export { esc, svg, toast };
 
-const G = window as unknown as Record<string, any>;
-
-interface Dxr {
-  root: string | null;
-  name: string | null;
-  info: { os?: string; home?: string };
-  envFor?: () => Record<string, string>;
-  readStack?: () => Promise<void>;
-  term?: TermApi;
-}
 
 /** O contrato que o `bridge.ts` consome em `DXR.term`. */
 export interface TermApi {
@@ -59,8 +52,6 @@ export interface TermInspect {
   text(id: string): string;
 }
 
-const dxr = (): Dxr | null => (G.DXR as Dxr | undefined) ?? null;
-
 export const root = (): string | null => dxr()?.root ?? null;
 export const rootName = (): string | null => dxr()?.name ?? null;
 export const os = (): string => dxr()?.info?.os ?? "linux";
@@ -73,8 +64,8 @@ export const extraEnv = (): Record<string, string> => {
   }
 };
 
-const fsKey = (rel: string): string => String(G.ROOT ?? "") + rel;
-export const hasFile = (rel: string): boolean => !!G.FS && !!G.FS[fsKey(rel)];
+const fsKey = (rel: string): string => String(workspaceStore.root ?? "") + rel;
+export const hasFile = (rel: string): boolean => !!workspaceStore.files && !!workspaceStore.files[fsKey(rel)];
 export const openFile = (rel: string, line?: number): void => {
   try {
     services.tabs!.openPath(fsKey(rel), line);
@@ -98,7 +89,7 @@ export function askCodev(text: string): void {
     return;
   }
   try {
-    G.focusAgent(true);
+    services.codev!.focusAgent(true);
   } catch {
     /* sem Co-Dev */
   }
@@ -107,7 +98,7 @@ export function askCodev(text: string): void {
     ta.value = text;
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     agSend();
-  } else if (typeof G.handlePrompt === "function") G.handlePrompt(text);
+  } else if (services.codev) services.codev.handlePrompt(text);
   else toast("Co-Dev is not available");
 }
 
@@ -130,7 +121,7 @@ export const composeDown = (): void => void dxStop();
 /** Regista uma falha do painel onde o selftest do bridge a vê (DXR.errors). */
 export const reportError = (where: string, e: unknown): void => {
   const msg = `panel ${where}: ${e instanceof Error ? `${e.message}\n${e.stack ?? ""}` : String(e)}`;
-  const errs = (G.DXR as { errors?: string[] } | undefined)?.errors;
+  const errs = dxr()?.errors;
   if (errs) errs.push(msg);
   console.error(msg);
 };
@@ -143,7 +134,7 @@ export const runShowLog = (service: string | null, level: "error" | "warn" | nul
 export const runStart = (): void => { void services.runner?.run(); };
 export const runStop = (): void => { void services.runner?.stop(); };
 
-export const pairLive = (): boolean => (G.PAIR as { state?: string } | undefined)?.state === "connected";
+export const pairLive = (): boolean => pairState.view() !== null;
 
 /* ───── publicação ───── */
 
@@ -164,7 +155,7 @@ export interface Published {
 
 /** Instala as fachadas reais. As versões do monólito continuam a servir quando não há
  *  pasta real aberta (workspace de exemplo / browser). */
-export function publish(p: Published): void {
+export function expose(p: Published): void {
   const R = dxr();
   if (R) R.term = p.term;
   /* desde a U7p6 do ADR-0004 nada disto vai ao window: o atalho do terminal pelo registo, os problemas e o desenho dos

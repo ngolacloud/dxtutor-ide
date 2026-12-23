@@ -5,7 +5,7 @@ import { makeDocSession } from "../src/features/codereview/application/doc-sessi
 import { DOC_COPY } from "../src/features/codereview/application/messages";
 import { DOC_MESSAGES } from "../src/features/codereview/ui/doc-messages";
 import { copyText } from "../src/app/clipboard";
-import { bootApp, tabs } from "./harness";
+import { bootApp, tabs, store } from "./harness";
 
 /* Aplicar as sugestões do Explain (diferenças → Aceitar/Recusar → testes), o relatório dos testes que
  * falham (onde quebrou, o tipo, a dica) e a cópia que funciona no WebKitGTK. */
@@ -202,16 +202,16 @@ describe("o painel (harness): aplicar uma sugestão do Explain", () => {
   beforeEach(async () => {
     w = await bootApp();
     CRM = await import("../src/features/codereview");
-    w.FS[P] = { content: RS, orig: RS };
+    store().workspaceStore.files[P] = { content: RS, orig: RS };
     tabs().openPath(P);
-    w.PROV.claude.on = true;
+    (await import("../src/app/store")).agentStore.providers.claude.on = true;
     const replies = [
       "## Suggestions\nUse an iterator:\n\n```rust\nfn total(v: &[u32]) -> u32 {\n    v.iter().sum()\n}\n```\n\n```bash\ncargo test\n```",
       "## What changes\n- L1-L5 use `iter().sum()`\n\n```rust improved\nfn total(v: &[u32]) -> u32 {\n    v.iter().sum()\n}\n```",
     ];
-    w.SAMPLE = async () => ({ text: replies.shift() ?? "" });
+    store().agentStore.sampler = async () => ({ text: replies.shift() ?? "" });
   });
-  afterEach(() => { CRM.closePanel(); w.SAMPLE = null; });
+  afterEach(() => { CRM.closePanel(); store().agentStore.sampler = null; });
 
   it("«Aplicar» só nos blocos de código; abre nas diferenças; Recusar; Voltar; Aceitar aplica", async () => {
     CRM.explainCmd();
@@ -230,7 +230,7 @@ describe("o painel (harness): aplicar uma sugestão do Explain", () => {
     await wait();
     expect(side().querySelector(".cr-imp")).toBe(null);
     expect(side().textContent).toContain("Proposal discarded");
-    expect(w.FS[P].content).toBe(RS);
+    expect(store().workspaceStore.files[P].content).toBe(RS);
     side().querySelector<HTMLElement>('[data-action="cr:back"]')!.click();
     await wait();
     expect(side().querySelector('[data-action="cr:apply-block"]')).not.toBe(null);

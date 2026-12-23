@@ -34,16 +34,20 @@ import type { DeployRecord } from "../features/deploy/domain/types";
 import type { TaskList } from "../features/project/domain/task-list";
 import type { BacklogCreated, BacklogCreateRequest } from "../features/project/domain/backlog";
 import type { RunCard } from "../features/panel/domain/run-card";
+import type { PairState } from "../pair";
 
 export interface Services {
+  /** a sessão PairCode e os comandos do painel dela (pair.ts, só na app desktop), lidos pela página de boas-vindas */
+  pair: PairState;
   /** o Learning Track (features/learn.ts), lido pelo pane do tutor, que avalia antes */
   learn: Pick<typeof Learn, "LTS" | "saveLT" | "LT_BADGE" | "course" | "ltUnits" | "ltDone" | "ltSeq" | "ltPts" | "stars" | "ltOnboard" | "ltOpen" | "wantsCompletion" | "completeOpen">;
   /** o harness do projecto (features/team.ts): o Co-Dev (o resíduo e a ponte) e as tarefas lêem-no (U7h) */
   team: Pick<typeof Team, "AGENTS" | "HARN" | "MORD" | "RIGHTS" | "RIGHT_RE" | "isHuman" | "harnessCheck" | "harnessCmd" | "agentSys" | "agentPill" | "openTeam" | "reviewIssue" | "pickAgent">;
   /** a sentinela e as regras de comandos, o routing e as Definições (features/codev.ts): a ponte do Co-Dev e a conta (U7h) */
-  codev: Pick<typeof Codev, "STOP" | "SAFE" | "DANGER" | "provFor" | "who" | "openSettings" | "MODES" | "ROUTE" | "provState" | "agCtl" | "openManager">;
+  codev: Pick<typeof Codev, "STOP" | "SAFE" | "DANGER" | "provFor" | "who" | "openSettings" | "MODES" | "ROUTE" | "provState" | "agCtl" | "openManager"
+    | "user" | "card" | "ask" | "handlePrompt" | "liveChat" | "focusAgent" | "updateAgentUI" | "setMode" | "agentStory" | "agentAvailable">;
   /** as línguas da interface (features/i18n.ts), lidas pela secção Language das Definições (U7h) */
-  i18n: Pick<typeof I18n, "LOCALES">;
+  i18n: Pick<typeof I18n, "LOCALES"> & { setLocale: (l: string) => void; trNode: (n: Node) => void };
   /** os caminhos do workspace (features/workspace.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
   workspace: Pick<typeof Workspace, "norm" | "LF" | "writeFile" | "refresh" | "extOf" | "short">;
   /** os separadores (features/tabs.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
@@ -73,14 +77,14 @@ export interface Services {
   explorer: Pick<typeof Explorer, "syncTree" | "drawOutline" | "markActive" | "buildExplorer" | "symbols" | "fIcon">;
   /** o comando do terminal com a porta desktop (features/terminal.ts), da ponte do Co-Dev (U7m); o prompt outra vez, da
    *  ponte do scm e do checkpoint (U7p14) */
-  terminal: Pick<typeof Terminal, "termExec" | "echo" | "echoCmd" | "newInput" | "termRefreshPrompt">;
+  terminal: Pick<typeof Terminal, "termExec" | "echo" | "echoCmd" | "newInput" | "termRefreshPrompt" | "runTask">;
   /** o pintor (com os breakpoints e a linha do depurador), o ir para a linha, a posição na barra de estado e a selecção
    *  (features/editor.ts): quem avalia antes dele e as pontes (U7p14) */
   editor: Pick<typeof Editor, "gotoLine" | "stPos" | "selText"> & { paintEd: typeof Editor.paintEdFull };
   /** os temas (features/theme.ts), lidos pelo config ao restaurar (U7m) */
   theme: Pick<typeof Theme, "THEMES">;
   /** o runtime, o desenho do pane e o contexto do projecto (features/infra.ts): o stack, a equipa e a ponte da ext (U7p2) */
-  infra: Pick<typeof Infra, "needRt" | "infraDraw" | "projectContext" | "infraRunChanged">;
+  infra: Pick<typeof Infra, "ENVS" | "needRt" | "infraDraw" | "projectContext" | "infraRunChanged">;
   /** o merge publicado (a porta desktop), o discard e as cores das faixas (features/scm.ts): a ponte do scm, que avalia antes (U7p3) */
   /** U7p16a: o `changes` junta-se-lhes — a ponte do Code review avalia ANTES do scm */
   scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE" | "changes" | "checkout" | "gfFinish" | "openGraph">;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootApp, tabs as tabsApi } from "./harness";
+import { bootApp, tabs as tabsApi, store } from "./harness";
 import { blameAt, heat, initialSteps, moveStep, planIsNoop, planProblem, rebaseCommand, worktreePath, type Blame, type RebasePlan } from "../src/features/scm/domain/git-extras";
 import { branchDrop } from "../src/features/scm/domain/branch-drop";
 import { makeGitExtras } from "../src/features/scm/application/git-extras";
@@ -195,7 +195,7 @@ afterEach(() => { delete w.__TAURI__; delete w.DXR; delete w.REPO; });
 describe("ligação", () => {
   it("no desktop com repositório, o pane mostra os stashes, as worktrees e mais git", async () => {
     if (!document.getElementById("pane-scm")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-scm"></div>');
-    w.RP.scm();
+    store().RP.scm();
     await vi.waitFor(() => expect(document.getElementById("pane-scm")!.textContent).toContain("lexer experiment"));
     const pane = document.getElementById("pane-scm")!;
     expect(pane.textContent).toContain("feature/x");
@@ -237,7 +237,7 @@ describe("ligação", () => {
     const { gitExtras } = await import("../src/features/scm/extras");
     const host = document.createElement("div");
     document.body.appendChild(host);
-    tabsApi().openTab = (t: { kind: string }) => { w.VIEW[t.kind]({}, host); };
+    tabsApi().openTab = (t: { kind: string }) => { store().VIEW[t.kind]({}, host); };
     await gitExtras.openHistory("src/lib.rs", null);
     await vi.waitFor(() => expect(host.textContent).toContain("+new line"));
     expect(host.querySelectorAll(".gx-commit")).toHaveLength(3);

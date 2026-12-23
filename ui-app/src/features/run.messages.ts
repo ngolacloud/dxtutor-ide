@@ -10,6 +10,8 @@ export const RUN_MESSAGES = {
     eachCommand: "Each command runs in a task terminal, in the project's folder.",
     noCommands: "No known commands for this kind of project.",
     run: "Run", runMain: "Run main.py", install: "Install dependencies", installNoScripts: "Install dependencies (package.json has no scripts)",
+    build: "Build",
+    tests: "Tests",
   },
   ptAO: {
     noFolder: "Abre uma pasta (File → Open Folder…) para ver os projectos e os comandos para os correr.",
@@ -18,6 +20,8 @@ export const RUN_MESSAGES = {
     eachCommand: "Cada comando corre num terminal de tarefa, na pasta do projecto.",
     noCommands: "Sem comandos conhecidos para este tipo de projecto.",
     run: "Correr", runMain: "Correr main.py", install: "Instalar dependências", installNoScripts: "Instalar dependências (o package.json não tem scripts)",
+    build: "Compilar",
+    tests: "Testes",
   },
 } satisfies Messages<string>;
 

@@ -398,10 +398,12 @@ deixou um separador de ficheiro sem editor — o culpado, não o passo seguinte 
 **Aconteceu:** em 2026-12-22, na U7p22 do ADR-0011, viu-se que quatro leitores estavam partidos na `develop` havia
 fatias: o `runTask` (os botões que correm um comando no terminal), a escolha do servidor da pré-visualização, abrir uma
 unidade do Learning Track e o registo do bloqueio do harness. Liam o nome por `const G = window as unknown as {…}`: o
-`tsc` acredita na fachada, e nenhum teste fazia o gesto.
+`tsc` acredita na fachada, e nenhum teste fazia o gesto. Na U7p24 e na U7p26a o
+mesmo aconteceu com nomes livres: um `declare global` ou um `declare const` (o `MENUS`, em três módulos) promete ao `tsc`
+uma global que já não existe.
 
-**Regra:** ao tirar um nome do `window`, a procura é pelo NOME em todas as fachadas, casts e `callGlobal`, não pelos erros
-do `tsc`. Um leitor que a guarda aponte corrige-se; não se acrescenta à lista do que vem de fora.
+**Regra:** ao tirar um nome do `window`, a procura é pelo NOME em todas as fachadas, casts e declarações, não pelos erros
+do `tsc`; as declarações saem com o nome. Um leitor que a guarda aponte corrige-se; não se acrescenta à lista do que vem de fora.
 
 **Verifica-se:** `ui-app/tests/window-facades.test.ts` arranca a app e confirma cada nome lido do `window`.
 
@@ -440,3 +442,26 @@ que o apanhava (`the_os_keychain_keeps_and_forgets`) só corria no CI, em Linux.
 que falha sempre numa máquina e nunca no CI investiga-se antes de se chamar instável.
 
 **Verifica-se:** `cargo test -p tutor-protect --lib keychain` e o passo `keychain` do auto-teste, no macOS.
+
+## L33 — O auto-teste correu o binário de outra sessão
+
+**Aconteceu:** em 2026-12-22, na U7p25, a worktree ligou o `target` à pasta partilhada `.worktrees/.target`, como a skill
+diz. Outra sessão compilou lá a seguir, e o `./target/debug/dxtutor-ide` passou a ser a app dela: três passos «não
+correram», porque aquele binário não os tinha. Com passos em comum, o resultado passava com o código errado. Na mesma
+noite, o passo `panel` deixou de acabar com o ecrã do Mac bloqueado, também na fatia anterior, onde tinha passado antes.
+
+**Regra:** com outras sessões a compilar, a worktree tem o seu próprio `target` (no macOS,
+`cp -c -R <worktree anterior>/target target` não ocupa espaço). Um passo que não acaba compara-se com o binário da fatia
+anterior antes de se culpar o código, em grupos pequenos e com tempo limite.
+
+**Verifica-se:** o relatório traz o passo novo da fatia; `readlink target` não aponta para uma pasta partilhada.
+
+## L34 — O WebKit continua a dar um nome que já saiu do `window`
+
+**Aconteceu:** em 2026-12-23, na U7p27, o `toast` saiu do `window` e os testes no jsdom confirmavam-no, mas na app real o
+`window.toast` continuava lá: um elemento com `id="toast"` é, no browser, uma propriedade do `window`.
+
+**Regra:** «já não está no `window`» prova-se com o tipo: um `Element` não conta. Um leitor antigo de um nome que é também um
+`id` não dá `undefined`; dá o elemento, e só falha quando se chama.
+
+**Verifica-se:** o passo `baseDoor` do auto-teste.

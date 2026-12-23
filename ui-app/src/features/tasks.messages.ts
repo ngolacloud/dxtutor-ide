@@ -11,6 +11,8 @@ export const TASKS_MESSAGES = {
     actions: "Actions",
     reviewDiff: "Review diff",
     reject: "✗ Reject",
+    tasks: "Tasks",
+    all: "All",
   },
   ptAO: {
     openTheBoard: "Abrir o quadro",
@@ -20,5 +22,7 @@ export const TASKS_MESSAGES = {
     actions: "Acções",
     reviewDiff: "Rever diff",
     reject: "✗ Rejeitar",
+    tasks: "Tarefas",
+    all: "Tudo",
   },
 } satisfies Messages<string>;

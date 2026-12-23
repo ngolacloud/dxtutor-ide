@@ -7,10 +7,12 @@ export const TUTOR_MESSAGES = {
     chooseWhatToLearn: "Choose what to learn",
     pickALanguageAnd: "Pick a language and a level to load your guided track.",
     changeLanguageOrLevel: "Change language or level",
+    track: "Learning Track",
   },
   ptAO: {
     chooseWhatToLearn: "Escolher o que aprender",
     pickALanguageAnd: "Escolhe uma linguagem e um nível para carregar o teu percurso guiado.",
     changeLanguageOrLevel: "Mudar de linguagem ou nível",
+    track: "Percurso de aprendizagem",
   },
 } satisfies Messages<string>;

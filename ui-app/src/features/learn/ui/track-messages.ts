@@ -69,6 +69,7 @@ export const LEARN_TRACK_MESSAGES = {
     clusterDeleted: "The practice cluster was deleted. The prepared images stay; it is created again when you need it.",
     clusterError: "The practice cluster: {e}",
     liveNote: "Live step: Submit applies your files to a fresh namespace of the practice cluster and checks what Kubernetes did.",
+    track: "Learning Track",
   },
   ptAO: {
     linesMatch: "{n} de {total} linhas coincidem — continua a escrever",
@@ -136,5 +137,6 @@ export const LEARN_TRACK_MESSAGES = {
     clusterDeleted: "O cluster de prática foi apagado. As imagens preparadas ficam; volta a ser criado quando precisares.",
     clusterError: "O cluster de prática: {e}",
     liveNote: "Passo ao vivo: «Submit» aplica os teus ficheiros a um namespace novo do cluster de prática e verifica o que o Kubernetes fez.",
+    track: "Percurso de aprendizagem",
   },
 } satisfies Messages<string>;

@@ -31,7 +31,7 @@ describe("as teclas no macOS", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(MAC);
     const d = document.createElement("div");
     d.innerHTML = '<button title="Search (Ctrl+Shift+F)"><kbd>Ctrl+P</kbd></button><pre>Ctrl+P</pre>';
-    const { trNode } = window as unknown as { trNode: (n: Node) => void };
+    const { trNode } = (await import("../src/app/services")).services.i18n!;
     trNode(d); trNode(d);
     expect([d.querySelector("button")!.title, d.querySelector("kbd")!.textContent, d.querySelector("pre")!.textContent]).toEqual(["Search (⇧⌘F)", "⌘P", "Ctrl+P"]);
   });

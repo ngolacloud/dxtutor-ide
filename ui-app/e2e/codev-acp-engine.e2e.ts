@@ -7,6 +7,7 @@
    write is decided in the editor and the decision goes back to the run; the conversation says it is not a dxtutor cost.
    Texts are matched in both languages: the browser runs the i18n layer (en by default). */
 import { test, expect, type Page } from "@playwright/test";
+import { waitForFile } from "./open-file";
 
 const LIB = "fn greet() -> &'static str {\n    \"hi\"\n}\n";
 
@@ -123,7 +124,7 @@ async function boot(page: Page): Promise<void> {
   await page.addInitScript(fakeBackend, LIB);
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("src/lib.rs")));
+  await waitForFile(page, "src/lib.rs");
 }
 
 test("a Co-Dev conversation runs on the agent of the person's account: start approved, permission once, the write reviewed in the editor", async ({ page }) => {

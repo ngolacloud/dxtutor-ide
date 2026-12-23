@@ -5,7 +5,8 @@
    mudou. As teclas que só o desktop tem (Ctrl+O, o zoom) e as do próprio editor (desfazer, refazer, seleccionar tudo)
    são provadas à parte. */
 import { test, expect, type Page } from "@playwright/test";
-import { openFile } from "./open-file";
+import { createFile } from "./open-file";
+import { advertised, runAdvertised, type Advertised } from "./palette";
 
 async function boot(page: Page): Promise<void> {
   // cada corrida parte do mesmo estado: o que um comando gravou (p.ex. os breakpoints, `bps6`) não passa à tecla
@@ -16,14 +17,10 @@ async function boot(page: Page): Promise<void> {
   await page.waitForTimeout(300);
 }
 
-/** Um ficheiro aberto no editor (o browser não abre pastas: posto no espaço de trabalho, como o harness faz) e a
+/** Um ficheiro aberto no editor (o browser não abre pastas: cria-se um, como a pessoa faz) e a
  *  Pesquisa na barra lateral, para os atalhos que precisam de um ficheiro ou que abrem o Explorer se verem. */
 async function withFile(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const w = window as unknown as { FS: Record<string, { content: string; orig: string | null }> };
-    w.FS["/demo/src/main.rs"] = { content: "fn main() {\n    let x = 1;\n    println!(\"{x}\");\n}\n", orig: null };
-  });
-  await openFile(page, "/demo/src/main.rs");
+  await createFile(page, "demo/src/main.rs", "fn main() {\n    let x = 1;\n    println!(\"{x}\");\n}\n");
   /* U7p17: o `goPane` saiu do window — a Pesquisa abre-se pelo item da barra de actividade, como a pessoa faz */
   await page.locator('#activity .act[data-pane="search"]').first().click();
   await page.locator("#ed-ta").click();
@@ -40,7 +37,6 @@ async function seen(page: Page): Promise<Record<string, unknown>> {
     const shown = (sel: string) => Array.from(document.querySelectorAll(sel)).filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).display !== "none").map((e) => e.id || e.className);
     const a = document.activeElement as HTMLElement | null;
     const pal = document.querySelector("#pal");
-    const w = window as unknown as { cur?: string; TABS?: { id: string }[] };
     return {
       panes: shown(".pane.show"),
       side: v("--side-w"),
@@ -49,7 +45,7 @@ async function seen(page: Page): Promise<Record<string, unknown>> {
       bottom: shown(".pcontent.show"),
       palette: !!pal?.classList.contains("show"),
       paletteText: (document.querySelector("#pal input") as HTMLInputElement | null)?.value ?? null,
-      tab: w.cur ?? null,
+      tab: document.querySelector("#tabs .tab.active .nm")?.textContent ?? null,
       focus: a ? a.id || a.tagName : null,
       chord: document.querySelector("#st-chord")?.textContent ?? "",
       toast: Array.from(document.querySelectorAll(".toast, #toast")).map((e) => e.textContent).join("|"),
@@ -78,23 +74,10 @@ function presses(label: string): string[] {
  *  são da janela da app — o F11 no browser é do próprio browser e o headless não o prova. */
 const ELSEWHERE = new Set(["Ctrl+Z", "Ctrl+Y", "Ctrl+A", "Ctrl+O", "Ctrl+=", "Ctrl+-", "Ctrl+0", "F11"]);
 
-interface Advertised {
-  label: string;
-  key: string;
-  from: "palette" | "menu";
-  index: number[];
-}
-
 test("cada atalho anunciado faz o mesmo que o seu comando", async ({ page }) => {
   test.setTimeout(600_000);
   await boot(page);
-  const all: Advertised[] = await page.evaluate(() => {
-    const w = window as unknown as { CMD: [string, string, () => void][]; MENUS: { t: string; items?: { l?: string; k?: string }[] }[] };
-    const out: { label: string; key: string; from: "palette" | "menu"; index: number[] }[] = [];
-    w.CMD.forEach((c, i) => c[1] && out.push({ label: c[0], key: c[1], from: "palette", index: [i] }));
-    w.MENUS.forEach((m, i) => (m.items || []).forEach((it, j) => it.k && out.push({ label: `${m.t} › ${it.l}`, key: it.k, from: "menu", index: [i, j] })));
-    return out;
-  });
+  const all = await advertised(page);
   // uma tecla anunciada em dois sítios tem de fazer a mesma coisa nos dois: prova-se uma vez, pela paleta
   const keys = new Map<string, Advertised>();
   for (const a of all) if (!ELSEWHERE.has(a.key) && !keys.has(a.key)) keys.set(a.key, a);
@@ -105,11 +88,7 @@ test("cada atalho anunciado faz o mesmo que o seu comando", async ({ page }) => 
     await boot(page);
     if (prep) await withFile(page);
     const idle = await seen(page);
-    await page.evaluate((x) => {
-      const w = window as unknown as { CMD: [string, string, () => void][]; MENUS: { items?: { act?: () => void }[] }[] };
-      if (x.from === "palette") w.CMD[x.index[0]][2]();
-      else w.MENUS[x.index[0]].items![x.index[1]].act!();
-    }, a);
+    await runAdvertised(page, a);
     const expected = await seen(page);
     await boot(page);
     if (prep) await withFile(page);
@@ -131,12 +110,8 @@ test("cada atalho anunciado faz o mesmo que o seu comando", async ({ page }) => 
 
 test("as teclas do editor: desfazer, refazer e seleccionar tudo", async ({ page }) => {
   await boot(page);
-  // o browser não abre pastas: um ficheiro posto no espaço de trabalho, como o harness faz
-  await page.evaluate(() => {
-    const w = window as unknown as { FS: Record<string, { content: string; orig: string | null }> };
-    w.FS["/demo/src/main.rs"] = { content: "fn main() {}\n", orig: "fn main() {}\n" };
-  });
-  await openFile(page, "/demo/src/main.rs");
+  // o browser não abre pastas: um ficheiro cria-se um, como a pessoa faz
+  await createFile(page, "demo/src/main.rs", "fn main() {}\n");
   const ta = page.locator("#ed-ta");
   await ta.click();
   await page.keyboard.press("Control+End");

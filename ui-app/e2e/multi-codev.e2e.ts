@@ -13,7 +13,7 @@
    the strip shows the branch and, after it closes, the worktree left without a session. */
 import { answer } from "./ask";
 import { test, expect, type Page } from "@playwright/test";
-import { openFile } from "./open-file";
+import { openFile, waitForFile } from "./open-file";
 
 function fakeBackend(opts?: { worktrees?: boolean }): void {
   type Handler = (e: { payload: unknown }) => void;
@@ -153,7 +153,7 @@ async function boot(page: Page, opts: { worktrees?: boolean } = {}): Promise<voi
   await page.addInitScript(fakeBackend, opts);
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.waitForFunction(() => Object.keys((window as unknown as { FS: Record<string, unknown> }).FS).some((k) => k.endsWith("src/a/cart.rs")));
+  await waitForFile(page, "src/a/cart.rs");
 }
 
 const calls = (page: Page, cmd: string) =>

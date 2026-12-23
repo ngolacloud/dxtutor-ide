@@ -138,12 +138,10 @@ describe("moldura do IDE (index.html) — U5a", () => {
     clickSel("#rc-pause");
     expect(agentStore.run.paused).toBe(true);
     agentStore.run.active = false; agentStore.run.paused = false;
-    // #st-mode → cycleMode: pede o modo seguinte ao setMode publicado
-    const modes: string[] = [];
-    W.setMode = (m: string) => modes.push(m);
+    // #st-mode → cycleMode: o modo seguinte, pelo setMode (tecto do harness incluído)
     agentStore.mode = "manual";
     clickSel("#st-mode");
-    expect(modes).toEqual(["assist"]);
+    expect(agentStore.mode).toBe("assist");
     // #st-bell → toggleNotes: abre o painel de notificações
     clickSel("#st-bell");
     expect(document.getElementById("notes")!.classList.contains("show")).toBe(true);
