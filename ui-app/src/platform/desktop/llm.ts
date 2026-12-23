@@ -321,7 +321,9 @@ async saveEndpoint(k, ep) {
     toast(ptxt("addressSaved", { name: PROV[k].name }));
   } catch (e) { toast(ptxt("addressFailed", { e: String(e) })); }
   await loadKeys(); // o que ficou mesmo guardado, e se o Ollama responde lá
-  if (cur === "settings") show(cur);
+  // sem redesenhar a página: o campo fica aberto e no mesmo sítio
+  const input = [...document.querySelectorAll<HTMLInputElement>('#ebody input[data-action="set-prov-ep"]')].find((i) => i.dataset.on === k);
+  if (input) { input.value = PROV[k].ep || ""; paintState(input.closest(".pcard")!, k); }
   updateAgentUI();
 },
 settings(t, host, _settings) {
@@ -332,12 +334,7 @@ settings(t, host, _settings) {
   if (grid) grid.querySelectorAll(".pcard").forEach((cd) => {
     const k = (cd.querySelector('[data-action="test-prov"]') as HTMLElement | null)?.dataset.on ?? "";
     if (!PROV[k]) return;
-    // o estado numa palavra; por baixo, só o que falta fazer
-    const cap = PROVCAPS.find(c => c.id === STREAM_PROV[k]);
-    const free = allowedBy(POLICY, k), ready = free && (PROV[k].local ? !!cap?.available : !!(R.keys[k] || cap?.available));
-    const tag = cd.querySelector<HTMLElement>(".set-state"), pd = cd.querySelector<HTMLElement>(".pd");
-    if (tag) { tag.textContent = ptxt(!free ? "blocked" : ready ? "ready" : PROV[k].local ? "notRunning" : "needsKey"); tag.classList.toggle("live", ready); }
-    if (pd) pd.textContent = ready || !free ? "" : PROV[k].local ? ptxt("ollamaOff") : KEY_ENV[k] ? ptxt("keyEnv", { env: KEY_ENV[k] }) : "";
+    paintState(cd, k);
     const inp = cd.querySelector<HTMLInputElement>("input[type=password]");
     if (!inp || PROV[k].local) return;
     inp.placeholder = ptxt(R.keys[k] ? "keySaved" : "keyPaste");
@@ -357,6 +354,14 @@ settings(t, host, _settings) {
   gatewaySection(host, grid as HTMLElement | undefined);
 },
 };
+/** O estado do fornecedor numa palavra; por baixo, só o que falta fazer. */
+function paintState(cd: Element, k: string): void {
+  const cap = PROVCAPS.find(c => c.id === STREAM_PROV[k]);
+  const free = allowedBy(POLICY, k), ready = free && (PROV[k].local ? !!cap?.available : !!(R.keys[k] || cap?.available));
+  const tag = cd.querySelector<HTMLElement>(".set-state"), pd = cd.querySelector<HTMLElement>(".pd");
+  if (tag) { tag.textContent = ptxt(!free ? "blocked" : ready ? "ready" : PROV[k].local ? "notRunning" : "needsKey"); tag.classList.toggle("live", ready); }
+  if (pd) pd.textContent = ready || !free ? "" : PROV[k].local ? ptxt("ollamaOff") : KEY_ENV[k] ? ptxt("keyEnv", { env: KEY_ENV[k] }) : "";
+}
 /** A secção do gateway nas Definições (depois da grelha dos fornecedores): o aviso da política, o URL e a API
  *  da própria pessoa (fechados quando vêm da organização ou do projecto), e as rotas. O cartão «Gateway» da
  *  grelha (só existe com um gateway) guarda a chave como os outros; o endpoint dele é o da política. */

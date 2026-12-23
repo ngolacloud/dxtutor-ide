@@ -28,10 +28,13 @@ beforeEach(async () => {
 });
 
 it("o do Ollama vai para o providers.json, com o esquema posto e sem mexer nas chaves", async () => {
+  const field = input("ollama");
   type("ollama", "10.0.0.5:11434/");
   await vi.waitFor(() => expect(cfg.ollamaHost).toBe("http://10.0.0.5:11434"));
   expect(cfg.anthropicKey).toBe("••••");
-  await vi.waitFor(() => expect(input("ollama").value).toBe("http://10.0.0.5:11434"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Ollama: address saved"));
+  expect(field.value).toBe("http://10.0.0.5:11434");
+  expect(input("ollama")).toBe(field); // a página não se redesenhou: o campo fica aberto
 });
 
 it("no arranque a página mostra o que o backend usa; vazio volta ao de origem", async () => {
