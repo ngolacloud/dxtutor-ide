@@ -119,5 +119,8 @@
   .appr-lede{color:var(--fg-dim)}.appr-scope{font-size:var(--fs-md);color:var(--fg-dim)}.appr-scope span{color:var(--fg);font-weight:600}
   .appr-cmd{white-space:pre-wrap;word-break:break-all}.appr-list{margin:0 0 6px;padding-left:18px;font-family:var(--font-mono);font-size:var(--fs-md);word-break:break-all}.appr-note{margin:0 0 8px;font-size:var(--fs-md);color:var(--fg-dim,inherit)}.appr-box .inp{width:100%}.appr-box code{font-family:var(--font-mono);text-transform:none;letter-spacing:0;color:var(--fg)}
   .appr-box .mini.pri.danger{background:var(--red)}.appr-box .mini.pri:disabled{opacity:.45;cursor:not-allowed}
+  /* as perguntas simples (app/ask.ts): por cima de tudo, também da aprovação */
+  #ask{position:fixed;inset:0;z-index:495;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}
+  .ask-box{width:min(440px,100%)}.ask-b{white-space:pre-line;color:var(--fg-dim);line-height:1.5}.ask-box .inp{width:100%;margin:0}
   .pr-row{display:flex;gap:10px;align-items:baseline;padding:3px 0}.pr-row>span:first-child{width:120px;color:var(--fg-muted);flex:none}.pr-row code{font-family:var(--font-mono);font-size:var(--fs-md);color:var(--accent-hover)}
   .pr-c{font-size:var(--fs-md);color:var(--fg-dim);padding:1px 0}.pr-c code{font-family:var(--font-mono);color:var(--accent-hover);margin-right:6px}.pr-note{color:var(--fg-muted);font-size:var(--fs-md);margin-top:10px!important}

@@ -10,6 +10,8 @@ import type { DebugPort } from "../src/features/debug/application/ports";
 import type { Session } from "../src/features/debug/domain/session";
 import type { DepsReport, OnboardMap } from "../src/features/codebase/domain/types";
 
+const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
 /* A10 (docs/v2/UI-AUDIT.md §3), as lacunas aprovadas: dependências (atrasadas e vulneráveis, actualizar por
  * comando aprovado), o mapa de onboarding, a revisão de uma alteração grande agrupada por tema, e o attach
  * do depurador a um processo (local, num contentor ou num pod). */
@@ -54,17 +56,20 @@ describe("dependências", () => {
     const cb = makeCodebase({
       port: { deps: async () => REPORT, map: async () => MAP },
       world: { root: () => "/p", runInTerminal: (c) => ran.push(c), open: vi.fn(), showTests: vi.fn() },
-      human: { confirm: (m) => { confirms.push(m); return yes; }, toast: vi.fn() },
+      human: { confirm: async (m) => { confirms.push(m); return yes; }, toast: vi.fn() },
       codev: { available: () => true, ask: (r) => asked.push(r) },
       say: (k, p) => (p ? `${k} ${JSON.stringify(p)}` : k),
     });
     await cb.loadDeps(false);
     yes = false;
     cb.update(0, "ratatui", true);
+    await tick();
     expect(ran).toEqual([]);
     expect(confirms[0]).toContain("cargo add ratatui@0.30.2");
     yes = true;
     cb.update(0, "hyper", false);
+    expect(ran).toEqual([]); // ainda sem resposta
+    await tick();
     expect(ran).toEqual(["cargo update -p hyper"]);
     cb.planUpgrade(0, "ratatui");
     expect(asked[0]).toMatchObject({ intent: "change", send: false });
@@ -88,7 +93,7 @@ describe("onboarding", () => {
     const cb = makeCodebase({
       port: { deps: async () => REPORT, map: async () => MAP },
       world: { root: () => "/p", runInTerminal: (c) => ran.push(c), open: vi.fn(), showTests: vi.fn() },
-      human: { confirm: () => true, toast: vi.fn() },
+      human: { confirm: async () => true, toast: vi.fn() },
       codev: { available: () => true, ask: (r) => asked.push(r) },
       say: (k) => k,
     });
@@ -96,6 +101,7 @@ describe("onboarding", () => {
     cb.tour();
     expect(asked[0].context[0].text).toContain("ui-app/src/features/scm.ts (14)");
     cb.runEntry(1);
+    await tick();
     expect(ran).toEqual(["npm run dev"]);
     const host = document.createElement("div");
     host.innerHTML = renderMap(((k: string) => k) as never, cb.state(), true, true);

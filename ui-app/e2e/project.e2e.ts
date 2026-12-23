@@ -5,6 +5,7 @@
    store. The rules themselves are tested in Rust (tutor-board); this proves the UI: the
    Project activity, creating issues, moving a card by dragging it, the issue panel, the
    override that asks for a reason and retries with it, and reports that say what they need. */
+import { answer } from "./ask";
 import { test, expect, type Page } from "@playwright/test";
 
 function fakeBackend(): void {
@@ -136,8 +137,8 @@ test("the Project activity: create, drag a card one step, the issue panel and th
   await page.screenshot({ path: test.info().outputPath("a5-board.png") });
 
   // the second one hits the WIP limit (1): the store refuses, the UI asks for a reason and retries
-  page.once("dialog", (d) => void d.accept("production is down"));
   await page.locator('.pj-card[data-on="PRJ-2"]').dragTo(cols.nth(1));
+  await answer(page, "ok", "production is down");
   await expect(cols.nth(1).locator(".pj-card")).toHaveCount(2);
   await expect(page.locator(".pj-colhead.over")).toHaveCount(1);
   const moves = await sent(page, "move");

@@ -155,7 +155,7 @@ export function makeProjectService(deps: ProjectDeps) {
     } catch (e: unknown) {
       const err: ProjectError = parseError(e);
       if (err.overridable && OVERRIDABLE_OPS.has(String(op.op)) && !op.reason) {
-        const reason = deps.dialog.prompt(copy("overrideReason", { error: err.message }));
+        const reason = await deps.dialog.prompt(copy("overrideReason", { error: err.message }));
         if (reason && reason.trim()) return apply({ ...op, reason: reason.trim() });
         return false;
       }
@@ -403,7 +403,7 @@ export function makeProjectService(deps: ProjectDeps) {
       return apply({ op: "update_issue", key, dod_done: flags });
     },
     async remove(key: string): Promise<boolean> {
-      if (!deps.dialog.confirm(`Apagar ${key}? A actividade fica registada.`)) return false;
+      if (!await deps.dialog.confirm(`Apagar ${key}? A actividade fica registada.`)) return false;
       const ok = await apply({ op: "delete_issue", key });
       if (ok && st.selected === key) set({ selected: null, detail: null, process: null });
       return ok;
@@ -535,7 +535,7 @@ export function makeProjectService(deps: ProjectDeps) {
         // would refuse it, ask now: with a reason it moves as a recorded override; without one, no start
         const full = startWipRefusal(st.project, i);
         if (full) {
-          const reason = deps.dialog.prompt(copy("startWip", { key, count: full.count, limit: full.limit }));
+          const reason = await deps.dialog.prompt(copy("startWip", { key, count: full.count, limit: full.limit }));
           if (!reason || !reason.trim()) return;
           if (!(await apply({ op: "move", key, to: "progress", reason: reason.trim() }))) return;
         }
@@ -593,7 +593,7 @@ export function makeProjectService(deps: ProjectDeps) {
       try {
         if (!p.source || p.source === "builtin") {
           if (!p.template.trim()) throw new Error("o backend não mandou o texto do template");
-          const ok = deps.dialog.confirm(
+          const ok = await deps.dialog.confirm(
             `Create ${rel} from the built-in template?\n\nIt becomes this project's template: commit it with the code. Changes to it are the architect's or the tech lead's.`,
           );
           if (!ok) return;
@@ -612,7 +612,7 @@ export function makeProjectService(deps: ProjectDeps) {
       const r = root(), p = st.prompt, files = deps.templates;
       if (!r || !p || !files || !p.source || p.source === "builtin") return null;
       const lang = p.lang === "pt" ? "pt" : "en";
-      const message = deps.dialog.prompt(`Commit only ${p.source}. Message:`, `docs(prompt): update the issue template (${lang})`);
+      const message = await deps.dialog.prompt(`Commit only ${p.source}. Message:`, `docs(prompt): update the issue template (${lang})`);
       if (!message || !message.trim()) return null;
       try {
         const hash = await files.commit(r, p.source, message.trim());
@@ -633,7 +633,7 @@ export function makeProjectService(deps: ProjectDeps) {
      *  decides who and when, and refuses without criteria; the command checks who may (the issue's
      *  responsible, or a Product Owner / Tech Lead). The note is optional; cancelling the dialog stops. */
     async approveFunctional(key: string): Promise<boolean> {
-      const note = deps.dialog.prompt(copy("approveNote", { key }), "");
+      const note = await deps.dialog.prompt(copy("approveNote", { key }), "");
       if (note === null) return false;
       const ok = await apply({ op: "approve_functional", key, note: note.trim() || null });
       if (ok) deps.notify.toast(copy("approved", { key }));
@@ -642,7 +642,7 @@ export function makeProjectService(deps: ProjectDeps) {
     /** Withdraws the functional approval, with a reason (recorded and audited). */
     async revokeFunctional(key: string): Promise<boolean> {
       const by = issue(key)?.functional?.by ?? "";
-      const reason = deps.dialog.prompt(copy("revokeReason", { key, by }), "");
+      const reason = await deps.dialog.prompt(copy("revokeReason", { key, by }), "");
       if (!reason || !reason.trim()) return false;
       const ok = await apply({ op: "revoke_functional", key, reason: reason.trim() });
       if (ok) deps.notify.toast(copy("revoked", { key }));

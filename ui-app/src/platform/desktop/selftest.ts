@@ -19,7 +19,7 @@ import { services } from "../../app/services";
 import { log } from "../../core";
 import { gitClient } from "../tauri/git";
 import { gitExtras } from "../../features/scm/extras";
-import { git as projectGit } from "../../features/project/infrastructure/legacy-bridge";
+import { git as projectGit, dialog as projectDialog } from "../../features/project/infrastructure/legacy-bridge";
 import { tauriGitExtras } from "../../features/scm/infrastructure/tauri";
 import { tauriHood } from "../../features/hood/infrastructure/tauri";
 import { tauriOps } from "../../features/ops/infrastructure/tauri";
@@ -2857,6 +2857,27 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (inside !== "ran" || insideRoot !== "ran") throw new Error(`inside refused: ${inside} | ${insideRoot}`);
     if (gone === "ran") throw new Error("write_text_file is still registered");
     return { outsideFile, outsideRoot, climb, gone };
+  });
+  /* security.md: uma pergunta espera mesmo pela resposta. O `confirm` do plugin de diálogos devolve uma promessa (sempre «sim»
+     num `if`) e o `prompt` não existe no WebKit do macOS: aqui passa-se pela composição real do Project, que pergunta
+     antes de apagar uma issue, e «Cancelar» não a apaga. */
+  await step("askWaits", async () => {
+    const box = () => document.getElementById("ask");
+    let asked: boolean | "pending" = "pending";
+    const p = projectDialog.confirm("Selftest: delete everything?").then((v) => { asked = v; });
+    await new Promise((r) => setTimeout(r, 300));
+    const waited = asked === "pending" && !!box();
+    document.getElementById("ask-no")?.click();
+    await p;
+    const refused = asked as boolean | "pending";
+    const q = projectDialog.prompt("Selftest: a reason?", "x");
+    const field = document.querySelector<HTMLInputElement>("#ask-in");
+    if (field) field.value = "because";
+    document.getElementById("ask-ok")?.click();
+    const text = await q;
+    const out = { waited, refused, field: !!field, text, closed: !box() };
+    if (!waited || refused !== false || text !== "because" || !out.closed) throw new Error("askWaits: " + JSON.stringify(out));
+    return out;
   });
   /* sem handlers inline em lado nenhum do DOM vivo (depois de o auto-teste ter aberto as vistas) e sem violações do CSP */
   await step("csp", async () => {

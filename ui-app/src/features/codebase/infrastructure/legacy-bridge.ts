@@ -2,13 +2,13 @@
    O ÚNICO ficheiro da feature que toca em `window`: a pasta aberta (DXR), correr num terminal de tarefa,
    abrir um ficheiro do projecto, ir ao pane Testing, abrir um separador, confirmar e avisar. No acto. */
 import { toast } from "../../../core";
+import { askConfirm } from "../../../app/ask";
 import { services } from "../../../app/services";
 
 interface Globals {
   DXR?: { root?: string | null };
   ROOT: string;
   runTask: (cmd: string) => unknown;
-  confirm: (m: string) => boolean;
 }
 const G = window as unknown as Globals;
 
@@ -17,5 +17,5 @@ export const runInTerminal = (cmd: string): void => { G.runTask(cmd); };
 export const openRel = (rel: string): void => services.tabs!.openPath(G.ROOT + rel);
 export const showTests = (): void => { services.shell!.goPane("test"); };
 export const openTab = (kind: string, title: string): void => services.tabs!.openTab({ id: kind, title, kind });
-export const confirmBox = (m: string): boolean => G.confirm(m);
+export const confirmBox = askConfirm;
 export const notify = (m: string): void => toast(m);
