@@ -38,8 +38,8 @@ const TOOL_ORDER = ["docker", "podman", "delonix", "kubectl", "helm", "tofu", "t
 const ENGINES = ["docker", "podman"];
 
 const dot = (h: Health | "on" | "off"): string => {
-  const c = h === "ok" || h === "on" ? "var(--green)" : h === "bad" ? "var(--red)" : h === "partial" ? "var(--yellow, #d7ba7d)" : "";
-  return `<span class="pdot${c ? "" : " off"}"${c ? ` style="background:${c}"` : ""}></span>`;
+  const c = h === "ok" || h === "on" ? "u-bg-green" : h === "bad" ? "u-bg-red" : h === "partial" ? "u-bg-yellow" : "off";
+  return `<span class="pdot ${c}"></span>`;
 };
 const grp = (title: string, n?: number): string => `<div class="scm-grp">${esc(title)}${n === undefined ? "" : `<span class="cnt">${n}</span>`}</div>`;
 const empty = (text: string): string => `<div class="sec-empty">${esc(text)}</div>`;
@@ -120,7 +120,7 @@ function envHtml(t: T, s: ProjectPanelState, env: EnvName, codev: boolean): stri
     body = (rd.st?.deps.length ? "" : empty(t("empty", { target })))
       + rows.map((w) => w.live
         ? `<div class="scm-row" data-action="infra:observe" data-on="${env}|${esc(w.name)}" title="${esc(t("observe"))}">${dot(w.live.status === "crash" ? "bad" : w.live.ready >= w.live.rep ? "ok" : "partial")}<span class="nm notr">${esc(w.name)}</span><span class="pth notr">${w.live.ready}/${w.live.rep}${w.live.status === "crash" ? " · " + esc(String(w.live.err || "").split(/[\s:(]/)[0]) : ""}${w.declared ? "" : " · " + esc(t("notDeclared"))}</span>${codev && (w.live.status === "crash" || w.live.ready < w.live.rep) ? `<button class="mini ip-ask hot" data-action="infra:ask-workload" data-on="${env}|${esc(w.name)}" title="${esc(t("askWorkloadTitle", { name: w.name }))}" aria-label="${esc(t("askWorkloadTitle", { name: w.name }))}">${svg("sparkle")}</button>` : ""}</div>`
-        : `<div class="scm-row ip-dim" style="cursor:default">${dot("off")}<span class="nm notr">${esc(w.name)}</span><span class="pth">${esc(t("notDeployed"))}</span></div>`).join("");
+        : `<div class="scm-row ip-dim ip-still">${dot("off")}<span class="nm notr">${esc(w.name)}</span><span class="pth">${esc(t("notDeployed"))}</span></div>`).join("");
   }
   return `<div class="ip-env">${head}<div class="ip-target">${select}${ns}</div>${body}</div>`;
 }
@@ -162,7 +162,7 @@ function deliveryHtml(t: T, s: ProjectPanelState, x: LocalExtras): string {
 
   const metrics = `<div class="ip-sub notr"><a data-action="infra:ops-open" title="${esc(t("metricsOpen"))}">${esc(o.metrics ? t("metrics", { url: o.metrics }) : t("noMetrics"))}</a></div>`;
   const slos = o.slos.length
-    ? o.slos.map((v) => `<div class="scm-row" style="cursor:default"><span class="nm notr">${esc(v.name)}</span><span class="pth notr">${esc(t("slo", { objective: v.objective, period: v.period }))}</span></div>`).join("")
+    ? o.slos.map((v) => `<div class="scm-row ip-still"><span class="nm notr">${esc(v.name)}</span><span class="pth notr">${esc(t("slo", { objective: v.objective, period: v.period }))}</span></div>`).join("")
     : "";
 
   const inc = s.incidents;

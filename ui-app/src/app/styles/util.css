@@ -28,5 +28,6 @@
 .u-default { cursor: default !important; }
 .u-prewrap { white-space: pre-wrap !important; }
 .u-bg-green { background: var(--green) !important; }
+.u-bg-yellow { background: var(--yellow) !important; }
 .u-bg-red { background: var(--red) !important; }
 .u-bg-muted { background: var(--fg-muted) !important; }
