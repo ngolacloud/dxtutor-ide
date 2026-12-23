@@ -4677,7 +4677,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     openPath(main);
     const ta = () => document.getElementById("ed-ta") as HTMLTextAreaElement | null;
     // 1) diagnósticos: o servidor publica o erro de tipo, o painel junta-o, o editor pinta o gutter
-    const diag = await until(() => diagnostics().find(d => d.p === main && d.sev === "e"), 180_000, 500);
+    //    (o primeiro erro pode ser de passagem: o jdtls diz «Util cannot be resolved» enquanto ainda lê a pasta; espera-se
+    //    pelo erro que o ficheiro tem de propósito, e se ele não vier fica o primeiro, que reprova no fim)
+    const onPurpose = files[main.slice(workspaceStore.root.length)].split("\n").findIndex(l => /\bbroken\b/.test(l) && l.includes("=")) + 1;
+    const mainErrors = () => diagnostics().filter(d => d.p === main && d.sev === "e");
+    const settled = () => mainErrors().find(d => d.line === onPurpose || (lang === "kotlin" && /built-in declaration/.test(d.msg)));
+    const first = await until(() => mainErrors()[0], 180_000, 500);
+    const diag = first && (await until(settled, 60_000, 500) || first);
     const gutterErr = !!document.querySelector("#ed-gut .g-e");
     const diagMs = Date.now() - t0;
     /* P3: sem diagnósticos o servidor não está a servir o ficheiro aberto — o resto do passo só esgotaria os tempos
@@ -4951,8 +4957,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     }
     /* the error the file has on purpose, not just any: a Kotlin file outside a project, on a machine with no kotlinc,
        Gradle or Maven, has no standard library, and the server says that instead */
-    const errors = diagnostics().filter(d => d.p === main && d.sev === "e");
-    const noStdlib = lang === "kotlin" && errors.some(d => /built-in declaration/.test(d.msg));
+    const noStdlib = lang === "kotlin" && mainErrors().some(d => /built-in declaration/.test(d.msg));
     const out = {
       server: serverPath,
       diagnostic: diag ? `${diag.line}: ${diag.msg.slice(0, 90)}` : null, gutterErr, diagMs,
