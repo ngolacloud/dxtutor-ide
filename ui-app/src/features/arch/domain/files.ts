@@ -28,6 +28,9 @@ export function isSafeRel(rel: string): boolean {
   return rel.split("/").every((p) => p !== ".." && p !== "");
 }
 
+/** O desenho do projecto (ADR-0014 P1): versionado com o código, ao lado do `studio.json` do Studio do catálogo. */
+export const DESIGN_FILE = ".dxtutor/arch.json";
+
 const FILE_TAG = "dxtutorArch";
 
 /** O ficheiro do desenho: o desenho do cliente (modelo + posições), legível e estável. */

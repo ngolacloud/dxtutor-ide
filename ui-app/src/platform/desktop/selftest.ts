@@ -1924,6 +1924,31 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (!avatars.length || painted !== avatars.length || keyWidth !== "120px") throw new Error(`team styles: ${painted}/${avatars.length} avatars, key ${keyWidth}`);
       return { fe, qa, savedToDisk: /"sql\/\*\*"/.test(onDisk), avatars: avatars.length, painted, keyWidth };
     });
+    /* ADR-0014 P1 (Q6): the architecture design lives in the project (`.dxtutor/arch.json`), also when git ignores the
+       folder; a change on the disk becomes the design, and a file that cannot be read is never written over */
+    await step("archFile", async () => {
+      const { archStudio } = await import("../../features/arch/index");
+      const rel = ".dxtutor/arch.json", exclude = ".git/info/exclude", names = () => archStudio.state().design.components.map((c) => c.name);
+      const disk = async () => (await sh("cat", [rel])).stdout, write = (to: string, text: string) => sh("sh", ["-c", "printf '%s' \"$1\" > \"$2\"", "sh", text, to]), put = async (text: string) => { await write(rel, text); await ctx.reloadDisk(); };
+      const ignore = (await sh("cat", [exclude])).stdout;
+      flushSave(); await idle();
+      try {
+        archStudio.ensureLoaded(); archStudio.syncFile();
+        const before = { names: names(), file: await disk() };
+        archStudio.add("service", "Orders"); flushSave(); await idle();
+        const written = JSON.parse(await disk()).design.components.map((c: { name: string }) => c.name);
+        await write(exclude, ignore + "\n.dxtutor/\n");
+        await put((await disk()).replace('"name": "Orders"', '"name": "Billing"'));
+        const fromDisk = names();
+        await put("<<<<<<< HEAD\n");
+        archStudio.add("service", "Lost"); flushSave(); await idle();
+        const out = { before, written, fromDisk, kept: await disk(), notice: archStudio.state().notice.includes(rel) };
+        if (before.names.length || before.file || written.join() !== "Orders" || fromDisk.join() !== "Billing" || out.kept !== "<<<<<<< HEAD\n" || !out.notice) throw new Error("archFile: " + JSON.stringify(out));
+        return out;
+      } finally {
+        await sh("rm", ["-f", rel]); await write(exclude, ignore); await ctx.reloadDisk();
+      }
+    });
     // F5.2/F5.5 (bloco 3 dos RF restantes): as regras do arquitecto e um ADR pelos comandos reais —
     // gravar as regras (validadas no Rust), aceitar o ADR (o estado e quem aprovou ficam escritos)
     // e o commit do arquitecto só com esses dois ficheiros. O team.json do passo anterior não

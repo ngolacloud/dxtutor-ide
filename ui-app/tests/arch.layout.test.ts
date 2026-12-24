@@ -213,7 +213,7 @@ describe("caso de uso: ⇅ Arrange", () => {
       gateway: { available: () => false, validate: async () => [], preview: async () => [], scaffold: async () => [], ...ioGateway },
       renderer: fakeRenderer,
       files: fakeFiles(),
-      store: { load: () => reference(), save: (k, d) => { saved[k] = d; } },
+      store: { load: () => reference(), save: (k, d) => { saved[k] = d; }, remove: () => {} },
       workspace: { root: () => null, confirm: async () => confirm, prompt: async () => null },
       repaint: () => {},
     });

@@ -7,8 +7,8 @@
    Edita componentes, ligações, grupos (fronteiras aninhadas) e painéis (o modo
    comparativo). A pertença a um grupo/painel muda pela largada: soltar um cartão dentro
    de um grupo põe-no lá; soltar um grupo dentro de outro, ou dentro de um painel, idem.
-   O desenho NASCE VAZIO (sem dados de demonstração) e guarda-se por raiz, na mesma chave
-   do Studio original (`dxnext-studio:<raiz>`). Sem DOM e sem window: tudo passa pelas portas. */
+   O desenho NASCE VAZIO (sem dados de demonstração) e guarda-se no projecto, em `.dxtutor/arch.json` (ADR-0014 P1);
+   sem pasta aberta, no cliente (`dxnext-studio:default`). O que ficou no cliente de antes disso ainda abre. Sem DOM e sem window: tudo passa pelas portas. */
 
 import { fixedCopy } from "../../../app/i18n-copy";
 import { ARCH_ENGINE_MESSAGES } from "./messages";
@@ -19,7 +19,7 @@ import {
 } from "../domain/design";
 import { autoLayout } from "../domain/autolayout";
 import {
-  EXPORT_DIR, EXPORT_EXT, EXPORT_MIME, defaultExportName, designFile, isSafeRel, mermaidBlocks, readDesignFile,
+  DESIGN_FILE, EXPORT_DIR, EXPORT_EXT, EXPORT_MIME, defaultExportName, designFile, isSafeRel, mermaidBlocks, readDesignFile,
   type ExportFormat, type MermaidBlock,
 } from "../domain/files";
 import { center, freeGroupSpot, freeSpot, groupAt, layout, panelAt } from "../domain/geometry";
@@ -57,6 +57,7 @@ export interface ArchStudioState {
   showCurrent: boolean;
 }
 
+/** A chave no cliente: o desenho sem pasta, e o de antes da P1 de cada pasta. */
 export const storageKey = (root: string | null): string => `dxnext-studio:${root ?? "default"}`;
 
 type ConnPatch = Partial<Pick<ArchConnection, "style" | "protocol" | "label" | "event" | "source">>;
@@ -76,15 +77,28 @@ export function makeArchStudio(deps: ArchStudioDeps) {
   /** Cada validação tem um número: só a mais recente escreve os achados. */
   let valSeq = 0;
 
-  const save = (): void => store.save(storageKey(workspace.root()), s.design);
+  /** O texto do ficheiro do projecto que este estado reflecte (lido ou gravado por nós); `null` = não há ficheiro. */
+  let fileText: string | null = null;
+  /** O aviso que fica enquanto o ficheiro estiver assim (inválido, ou o desenho ainda por gravar nele). */
+  let standing = "";
+  let broken = false;
+
+  function save(): void {
+    const project = deps.project?.();
+    if (!project) { store.save(storageKey(workspace.root()), s.design); return; }
+    if (broken) return;  // nunca por cima de um ficheiro que não soubemos ler
+    standing = "";
+    fileText = designFile(s.design);
+    project.write(DESIGN_FILE, fileText);
+  }
 
   /** O desenho mudou: os resultados anteriores ficam obsoletos e não se mostram caducos. */
   function dirty(): void {
     s.preview = null;
     s.written = null;
     s.opError = "";
-    s.notice = "";
     save();
+    s.notice = standing;
   }
 
   /** Carrega o desenho da raiz actual (uma vez por raiz). Devolve `true` se trocou. */
@@ -92,9 +106,32 @@ export function makeArchStudio(deps: ArchStudioDeps) {
     const key = storageKey(workspace.root());
     if (loadedFor === key) return false;
     loadedFor = key;
-    s.design = parseDesign(store.load(key));
-    Object.assign(s, { sel: null, linking: null, findings: [], valError: "", preview: null, written: null, opError: "", notice: "" });
+    load(key);
     return true;
+  }
+
+  function load(key: string): void {
+    const text = deps.project?.()?.read(DESIGN_FILE) ?? null;
+    const fromFile = text === null ? null : readDesignFile(text);
+    fileText = text;
+    broken = text !== null && !fromFile;
+    standing = broken ? copy("brokenFile", { file: DESIGN_FILE }) : "";
+    if (fromFile) store.remove(key);  // o ficheiro é que conta: a cópia antiga não volta se ele for apagado
+    s.design = fromFile ?? (broken ? emptyDesign() : parseDesign(store.load(key)));
+    if (text === null && deps.project?.() && s.design.components.length + s.design.groups.length) standing = copy("localDesign", { file: DESIGN_FILE });
+    Object.assign(s, { sel: null, linking: null, findings: [], valError: "", preview: null, written: null, opError: "", notice: standing });
+  }
+
+  /** O ficheiro mudou sem ser por aqui: o desenho passa a ser o dele. Só depois de o Studio ter aberto. */
+  function syncFile(): void {
+    if (loadedFor === undefined) return;
+    if (!ensureLoaded()) {
+      const text = deps.project?.()?.read(DESIGN_FILE) ?? null;
+      if (text === fileText) return;
+      load(loadedFor);
+    }
+    repaint("all");
+    if (s.design.components.length) void validate();
   }
 
   async function validate(): Promise<ArchFinding[]> {
@@ -220,8 +257,8 @@ export function makeArchStudio(deps: ArchStudioDeps) {
       s.io = false;
       repaint("all");
     },
-    /** O humano aceita: a proposta passa a ser o desenho (guardado no cliente, como qualquer
-     *  edição — nada vai para o disco do projecto). */
+    /** O humano aceita: a proposta passa a ser o desenho e guarda-se como
+     *  qualquer edição (com pasta aberta, no ficheiro do projecto). */
     acceptProposal(): void {
       if (!s.proposal) return;
       s.design = s.proposal.design;
@@ -314,6 +351,7 @@ export function makeArchStudio(deps: ArchStudioDeps) {
     },
 
     ensureLoaded,
+    syncFile,
     validate,
     preview,
 
@@ -551,7 +589,7 @@ export function makeArchStudio(deps: ArchStudioDeps) {
     // ── selecção e ligação ──
     select(sel: Selection | null): void {
       s.sel = sel;
-      s.notice = "";
+      s.notice = standing;
       repaint("all");
     },
     toggleLinking(): void {

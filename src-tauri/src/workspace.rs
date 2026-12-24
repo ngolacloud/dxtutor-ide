@@ -129,7 +129,9 @@ pub fn load(root: &Path, policy: LoadPolicy) -> io::Result<Loaded> {
                 if IGNORED_DIRS.contains(&name.as_str()) {
                     continue;
                 }
-                if !ignored.is_empty()
+                // `.dxtutor/` holds what the app reads and writes for the project (ADR-0014 P1): left out, the page
+                // took a design or a team that is on the disk for missing and wrote over it
+                if name != ".dxtutor"
                     && ignored.contains(&to_slash(p.strip_prefix(&root).unwrap_or(&p)))
                 {
                     ignored_dirs += 1;
@@ -440,10 +442,12 @@ mod tests {
         fs::create_dir_all(d.join("src")).unwrap();
         fs::create_dir_all(d.join("out/deep")).unwrap();
         fs::create_dir_all(d.join("logs")).unwrap();
-        fs::write(d.join(".gitignore"), "out/\n.env\nlogs/\n").unwrap();
+        fs::write(d.join(".gitignore"), "out/\n.env\nlogs/\n.dxtutor/\n").unwrap();
         fs::write(d.join("src/main.rs"), "fn main() {}\n").unwrap();
         fs::write(d.join(".env"), "A=1\n").unwrap();
         fs::write(d.join("out/deep/gen.js"), "x").unwrap();
+        fs::create_dir_all(d.join(".dxtutor")).unwrap();
+        fs::write(d.join(".dxtutor/arch.json"), "{}\n").unwrap();
         // a tracked file inside an ignored folder keeps the folder in the editor
         fs::write(d.join("logs/keep.md"), "kept\n").unwrap();
         fs::write(d.join("logs/run.log"), "noise\n").unwrap();
@@ -455,6 +459,10 @@ mod tests {
         assert!(!paths.iter().any(|p| p.starts_with("out/")), "{paths:?}");
         assert!(paths.contains(&".env"), "an ignored file stays: {paths:?}");
         assert!(paths.contains(&"logs/keep.md"), "{paths:?}");
+        assert!(
+            paths.contains(&".dxtutor/arch.json"),
+            "the project's own files stay: {paths:?}"
+        );
         assert_eq!(l.ignored_dirs, 1);
         // not a repository: nothing is ignored by git
         let plain = tmp("gitignore-plain");

@@ -18,7 +18,7 @@ function mount(): { st: ReturnType<typeof makeArchStudio>; host: HTMLElement } {
     copy: translator(ARCH_ENGINE_MESSAGES),
     gateway: { available: () => false, validate: async () => [], preview: async () => [], scaffold: async () => [], ...ioGateway },
     renderer: fakeRenderer, files: fakeFiles(), repaint: (s) => view?.repaint(s),
-    store: { load: () => null, save: () => {} },
+    store: { load: () => null, save: () => {}, remove: () => {} },
     workspace: { root: () => null, confirm: async () => true, prompt: async () => null },
   });
   view = makeArchView({ studio: st, root: () => null, savesToProject: () => false });

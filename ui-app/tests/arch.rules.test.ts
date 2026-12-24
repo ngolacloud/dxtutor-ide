@@ -189,7 +189,7 @@ describe("o painel no Studio", () => {
     let view: ReturnType<typeof makeArchView> | null = null;
     const st = makeArchStudio({
       gateway, renderer: fakeRenderer, files: fakeFiles(),
-      store: { load: () => layered(), save: () => undefined },
+      store: { load: () => layered(), save: () => undefined, remove: () => {} },
       workspace: { root: () => "/p", confirm: async () => true, prompt: async () => "x" },
       repaint: (s) => view?.repaint(s),
     });
