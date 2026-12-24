@@ -30,11 +30,35 @@ palavra solta. Nada desliga uma protecção para fazer passar um teste.
 |---|---|---|
 | S6.1 | `kubectl get deploy` e os outros verbos de leitura de infra deixam de ser «perigosos»; `kubectl rollout`/`apply`/`delete` continuam | feita (#327, 2026-12-17) |
 | S6.2a | `pip-audit`/`osv-scanner` na análise do candidato (achado em falta = alto, como os outros SCA) | feita (#332, 2026-12-17); a corrida real das duas ferramentas fica para a checklist do dono |
-| S6.2b | `clippy` de segurança no candidato: que lints contam e se a revisão compila o candidato | por fazer (**dono**) |
+| S6.2b | `clippy` de segurança no candidato: uma lista fechada de lints, a compilar só dentro da sandbox e sem rede | em PR (2026-12-24); detalhe abaixo |
 | S6.3 | O undo guarda os ficheiros não seguidos (com tecto de tamanho, dito) | feita (#331, 2026-12-17) |
 | S6.4 | O raio de impacto segue os `module_calls` com os valores do plano | feita (#334, 2026-12-17) |
 | S6.5 | Medir o risco do `exec`/`run_shell` (quem pode chamar o quê) e fechá-lo ou escrevê-lo | feita (#335, 2026-12-17): o CSP é a barreira, provado pelo passo `csp` e guardado pelo A11 do `arch:check` |
 | S6.6 | A máscara da shell interactiva: medir o caso partido e decidir (aviso, ou retenção curta) | feita (#333, 2026-12-17) |
+
+### S6.2b — o clippy na revisão do candidato (decisão do dono, 2026-12-24)
+
+Compilar Rust corre código do candidato (`build.rs`, macros), que ainda ninguém aprovou. Por isso:
+- **Só na revisão de integração** (o `finish_issue` não compila) e **só dentro da sandbox do sistema**
+  (`OsSandbox::for_candidate`): sem rede, credenciais escondidas, a escrita limitada a uma pasta temporária — nem o checkout,
+  nem as pastas do git, nem as caches do cargo. A configuração de sandbox do projecto não conta. O checkout vive na pasta de
+  dados da app, que no macOS tem o `keys.json`: o resto dessa pasta fica escondido.
+- **Lista fechada** (`secscan::clippy::LINTS`, 15). Bloqueiam: `uninit_assumed_init`, `uninit_vec`, `invalid_value`;
+  `transmuting_null`, `transmute_null_to_fn`, `wrong_transmute`, `unsound_collection_transmute`, `eager_transmute`,
+  `cast_slice_different_sizes`, `invalid_reference_casting`; `not_unsafe_ptr_arg_deref`, `size_of_in_element_count`. Só
+  avisam: `undocumented_unsafe_blocks`, `non_octal_unix_permissions`, `permissions_set_readonly_false`.
+- Vão com `--force-warn`: um `#[allow]` do candidato não os esconde. Só contam as linhas acrescentadas, fora de testes.
+- Sem sandbox, sem clippy, com uma dependência por descarregar, um `Cargo.lock` em falta ou um candidato que não compila, a
+  análise diz que não correu e **não bloqueia**.
+
+Limites: só as features de origem e o alvo desta máquina; cada revisão compila de raiz (56 s neste repositório, num Mac); um
+`build.rs` que escreve no checkout falha, e a análise di-lo. As verificações obrigatórias do projecto continuam a correr fora
+da sandbox, como antes: é outra decisão.
+
+Provas (macOS): `cargo test -p tutor-eval secscan`, `-p tutor-agent os_sandbox`, `-p dxtutor-ide codev_security` (o clippy
+verdadeiro, com um `build.rs` que tenta escrever no checkout e chegar à rede) e as suites completas (1447 testes Rust dos três crates; ui:test 2774/2774, nenhum golden mudou); passo
+`clippyReview` do auto-teste PASS (`ran`, porta `security`); e2e não se aplica (o painel não mudou: mostra as ferramentas
+que a análise der); checklist do dono não se aplica (não precisa de conta). No Linux só foi provado o que o CI correr.
 
 ## Critério de pronto
 

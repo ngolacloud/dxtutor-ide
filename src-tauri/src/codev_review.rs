@@ -984,7 +984,7 @@ impl Job {
             &self.review.tips.base,
             &self.review.candidate,
             self.env.clone(),
-            true,
+            Some(self.cancel.clone()),
         );
         // the same shape on both sides (tutor-board does not depend on tutor-eval)
         serde_json::to_value(&r)
