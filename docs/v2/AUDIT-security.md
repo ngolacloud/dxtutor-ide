@@ -143,8 +143,8 @@ Uma fase por PR, para o `develop`, a mais grave primeiro.
   do ramo da pasta do projecto, com as regras e os SAST instalados; um achado alto que nenhuma pessoa aceitou retém-no
   (nada se grava e a issue não anda) e o modelo recebe a lista. As dependências ficam só na porta de integração: um
   verificador em falta não é algo que o agente possa resolver nem aceitar. Sem versão nova do conjunto: a porta não
-  muda a descrição nem o esquema do `finish_issue`, e o prompt da issue diz que é assim. Ficam por fazer o clippy de
-  segurança e o pip-audit/osv-scanner.
+  muda a descrição nem o esquema do `finish_issue`, e o prompt da issue diz que é assim. O pip-audit/osv-scanner e o
+  clippy de segurança vieram depois (ADR-0013 S6.2a e S6.2b).
 - **S5 — o menor privilégio na app.** Capacidades por comando no Tauri e os comandos de ficheiros confinados à pasta
   aberta (#2). É a maior; vem depois das outras.
   *Feito no S5 (2026-12-05):* uma lista por comando nas capacidades do Tauri não acrescenta barreira nenhuma — a app

@@ -115,3 +115,106 @@ fn the_end_of_an_issue_is_held_on_a_high_finding_until_it_is_fixed_or_accepted()
         .unwrap()
         .contains("não correu"));
 }
+
+/// ADR-0013 S6.2b: the real clippy on a real candidate — its `build.rs` runs, but only inside the sandbox.
+#[test]
+fn clippy_compiles_the_candidate_only_inside_the_sandbox() {
+    let has = |p: &str| {
+        Command::new(p)
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+    };
+    if tutor_agent::os_sandbox::available().is_err() || !has("cargo-clippy") {
+        eprintln!("skipped: no usable sandbox or no clippy here");
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let p = std::fs::canonicalize(d.path()).unwrap();
+    let c = p.join("rust/a");
+    std::fs::create_dir_all(c.join("src")).unwrap();
+    std::fs::write(
+        p.join("rust/Cargo.toml"),
+        "[workspace]\nmembers = [\"a\"]\n",
+    )
+    .unwrap();
+    let manifest = "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+    std::fs::write(c.join("Cargo.toml"), manifest).unwrap();
+    std::fs::write(
+        p.join("rust/Cargo.lock"),
+        "version = 3\n\n[[package]]\nname = \"a\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        c.join("src/lib.rs"),
+        "pub fn old(p: *const u8) -> u8 {\n    unsafe { *p }\n}\n",
+    )
+    .unwrap();
+    g(&p, &["init", "-q", "-b", "main"]);
+    g(&p, &["add", "-A"]);
+    g(&p, &["commit", "-qm", "init"]);
+    let base = g(&p, &["rev-parse", "HEAD"]);
+    std::fs::write(
+        c.join("src/lib.rs"),
+        "#![allow(clippy::all)]\n#![deny(warnings)]\npub fn old(p: *const u8) -> u8 {\n    unsafe { *p }\n}\npub fn new() -> Vec<u8> {\n    let mut v = Vec::with_capacity(8);\n    unsafe { v.set_len(8) };\n    v\n}\n",
+    )
+    .unwrap();
+    // the candidate's own code: it tries to write in its checkout, and to reach an address
+    std::fs::write(
+        c.join("build.rs"),
+        "fn main() {\n    assert!(std::fs::write(\"escaped\", \"x\").is_err(), \"wrote in the checkout\");\n    let a = \"1.1.1.1:53\".parse().unwrap();\n    assert!(std::net::TcpStream::connect_timeout(&a, std::time::Duration::from_secs(2)).is_err(), \"has network\");\n}\n",
+    )
+    .unwrap();
+    let commit = || {
+        g(&p, &["add", "-A"]);
+        g(&p, &["commit", "-qm", "change"]);
+        g(&p, &["rev-parse", "HEAD"])
+    };
+    let review = |head: &str| {
+        let r = scan_env(&p, &p, &base, head, None, Some(Default::default()));
+        let t = r.tools.iter().find(|t| t.name == "clippy").unwrap().clone();
+        let f: Vec<(String, String, String, Option<usize>)> = r
+            .findings
+            .into_iter()
+            .filter(|f| f.source == "clippy")
+            .map(|f| (f.rule, f.severity, f.file, f.line))
+            .collect();
+        (t, f)
+    };
+    let (t, found) = review(&commit());
+    assert_eq!(t.status, "ran", "{}", t.detail);
+    let file = "rust/a/src/lib.rs".to_string();
+    // the old function is not this change's, and the candidate's `allow` hides nothing
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        found.contains(&("uninit_vec".into(), "high".into(), file.clone(), Some(7)))
+            || found.contains(&("uninit_vec".into(), "high".into(), file.clone(), Some(8))),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&(
+            "undocumented_unsafe_blocks".into(),
+            "low".into(),
+            file,
+            Some(8)
+        )),
+        "{found:?}"
+    );
+    assert!(!c.join("escaped").exists() && !p.join("rust/target").exists());
+    // a dependency nobody downloaded: said, nothing blocks
+    std::fs::write(
+        c.join("Cargo.toml"),
+        format!("{manifest}[dependencies]\ndxtutor-no-such-crate = \"1\"\n"),
+    )
+    .unwrap();
+    let (t, found) = review(&commit());
+    assert_eq!(
+        (t.status.as_str(), t.required, found.len()),
+        ("failed", false, 0)
+    );
+    // the end of an issue does not compile
+    assert!(!scan_env(&p, &p, &base, "HEAD", None, None)
+        .tools
+        .iter()
+        .any(|t| t.name == "clippy"));
+}

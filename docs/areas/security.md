@@ -37,7 +37,8 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
   do conjunto (grava-se com a sessão); mudar a descrição de uma ferramenta do Co-Dev pede.
 - **A análise de segurança obrigatória do candidato (S4a, `tutor_eval::secscan`).** Cada revisão corre-a depois do secret
   scan e ANTES do revisor: regras próprias (A04/A05/A08…, por linguagem) só nas linhas que o candidato ACRESCENTA (fora de
-  testes e comentários), o ruff `S`, o gosec e o semgrep (só com o `.semgrep.yml` do projecto) quando estão instalados, e
+  testes e comentários), o ruff `S`, o gosec e o semgrep (só com o `.semgrep.yml` do projecto) quando estão instalados,
+  o **clippy** (S6.2b, só na revisão: 15 lints fechados em `secscan::clippy::LINTS`, com `--force-warn`), e
   as vulnerabilidades dos pacotes que ele acrescenta ou actualiza (lock do candidato menos o da base: cargo-audit,
   `npm audit --package-lock-only`, o `pip-audit` para um `requirements*.txt` fixado — só os pins, `--no-deps
   --disable-pip`, nada se instala —, o `osv-scanner` para os outros locks — um módulo Go pelo `go.mod` — e por fim o
@@ -51,6 +52,10 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
   nunca aceita: pára (`security`) e espera que uma pessoa aceite e peça a revisão outra vez. A chave de um achado é
   estável (regra, ficheiro, sha256 do texto da linha). Testes: `cargo test -p tutor-eval secscan`, `-p tutor-board
   integration`, `-p dxtutor-ide codev_review codev_autonomy`, `tests/integration.test.ts`.
+- **Compilar o candidato corre código dele** (`build.rs`, macros): só por `Ctx::compile`, dentro de
+  `OsSandbox::for_candidate` — sem rede, só a pasta temporária escrevível, o resto da pasta de dados da app escondido.
+  Nunca o `OsSandbox::for_project` (deixa escrever no checkout e nas caches, e não esconde uma pasta que contém o projecto).
+  O que não corre diz-se e não bloqueia. Testes: `cargo test -p dxtutor-ide codev_security`, passo `clippyReview`.
 - **O Co-Dev vê os achados enquanto escreve e não fecha uma issue com um alto (S4b, `src-tauri/src/codev_security.rs`).**
   O `Agent::advisor` (de todas as sessões) passa as linhas que um `write`/`edit`/`edit_lines` pôs no ficheiro
   (`secscan::call_lines`) pelas nossas regras e junta os achados ao resultado da chamada (só regras: tem de ser

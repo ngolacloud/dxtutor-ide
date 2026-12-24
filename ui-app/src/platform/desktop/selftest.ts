@@ -3232,6 +3232,46 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);
       }
     });
+    // ADR-0013 S6.2b: o clippy na revisão do candidato — uma crate com um erro grave de memória e um `build.rs` que tenta
+    // escrever no checkout. Só compila dentro da sandbox e sem rede; sem ela, a revisão diz que não correu.
+    await step("clippyReview", async () => {
+      const raw = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+      const inv = (c: string, a?: Record<string, unknown>) => raw(c, a).catch((e) => { throw new Error(`${c}: ${String((e as { message?: string })?.message ?? e)}`); });
+      const root = R.root as string, dir = root.replace(/\/$/, "");
+      type Scan = { findings: Array<{ source: string; rule: string; severity: string; file: string; line: number | null }>; tools: Array<{ name: string; status: string; required: boolean; detail: string }> };
+      type St = { running: boolean; request: string | null; gate: { checks: { code: string } }; review: { security: Scan | null } | null };
+      const pc = projectClient(inv as <T>(c: string, a?: Record<string, unknown>) => Promise<T>);
+      const p = (await pc.apply(root, { op: "create_issue", title: "Selftest clippy" })) as { issues: Array<{ key: string; title: string }> };
+      const key = p.issues.filter((i) => i.title === "Selftest clippy").slice(-1)[0].key;
+      await pc.apply(root, { op: "set_acceptance", key, items: [{ text: "Given the selftest When it runs Then the review runs clippy", done: false }] });
+      const savedChecks = await inv("project_checks", { root });
+      const plan = await inv("codev_worktree_plan", { root, key }) as { command: string };
+      const w = await inv("codev_worktree_create", { root, key, command: plan.command, decidedAt: 1 }) as { dir: string };
+      const state = () => inv("codev_review_state", { root, key }) as Promise<St>;
+      try {
+        const lib = "#![allow(clippy::all)]\npub fn buffer() -> Vec<u8> {\n    let mut v = Vec::with_capacity(8);\n    unsafe { v.set_len(8) };\n    v\n}\n";
+        const build = "fn main() {\n    assert!(std::fs::write(\"escaped\", \"x\").is_err(), \"wrote in the checkout\");\n}\n";
+        const manifest = "[package]\nname = \"selftest-clippy\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n";
+        await sh("sh", ["-c", 'mkdir -p "$1/src" && printf %s "$2" > "$1/Cargo.toml" && printf %s "$3" > "$1/src/lib.rs" && printf %s "$4" > "$1/build.rs"', "sh", `${w.dir}/selftest-clippy`, manifest, lib, build], { cwd: dir });
+        await inv("codev_worktree_commit", { root, key, message: `${key}: selftest clippy` });
+        // the lock file is written by the project's check, as `cargo test` does: the analysis itself writes nothing
+        await pc.apply(root, { op: "settings", checks: [{ name: "lock", command: "cargo generate-lockfile --offline --manifest-path selftest-clippy/Cargo.toml" }] });
+        await inv("codev_review_request", { root, key, command: (await state()).request, decidedAt: 1, provider: "selftest-none", model: null, language: "en" });
+        let s = await state();
+        for (let i = 0; i < 480 && s.running; i++) { await new Promise((r) => setTimeout(r, 250)); s = await state(); }
+        const scan = s.review?.security, tool = scan?.tools.find((t) => t.name === "clippy");
+        if (!scan || !tool) return "FAIL: the review has no clippy";
+        const found = scan.findings.filter((f) => f.source === "clippy").map((f) => `${f.rule}:${f.severity}:${f.file}`);
+        if (tool.status === "ran") {
+          if (!found.includes("uninit_vec:high:selftest-clippy/src/lib.rs") || !found.some((f) => f.startsWith("undocumented_unsafe_blocks:low"))) return `FAIL: findings ${found.join(", ")}`;
+          if (s.gate.checks.code !== "security") return `FAIL: the gate says ${s.gate.checks.code}`;
+        } else if (tool.required || found.length || !["skipped", "not_installed"].includes(tool.status)) return `FAIL: ${tool.status} ${tool.detail}`;
+        return { clippy: tool.status, detail: tool.detail, found, gate: s.gate.checks.code };
+      } finally {
+        await pc.apply(root, { op: "settings", checks: Array.isArray(savedChecks) ? savedChecks : [] }).catch(() => undefined);
+        await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);
+      }
+    });
     // Multi Co-Dev, fase 5: a autonomia delegada contra o git real e um remoto local (bare), sem modelo e sem o GitHub
     // — delegar (o papel e os limites no Rust, auditado), pausar, o gatilho da aprovação funcional que o backend segue
     // sozinho (parado pela pausa; depois pela porta, que sem veredicto do revisor não abre), o pull request recusado no

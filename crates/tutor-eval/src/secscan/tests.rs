@@ -322,6 +322,7 @@ fn a_real_candidate_only_its_added_lines_and_the_packages_it_adds() {
         commit: &head,
         cmd: &cmd,
         has: &none,
+        compile: Err("no sandbox".into()),
     });
     let got: Vec<(String, String, Option<usize>)> = r
         .findings
@@ -372,6 +373,7 @@ fn a_real_candidate_only_its_added_lines_and_the_packages_it_adds() {
         commit: &head,
         cmd: &fake,
         has: &has,
+        compile: Err("no sandbox".into()),
     });
     let sca: Vec<&SecFinding> = r.findings.iter().filter(|f| f.category == "A03").collect();
     assert_eq!(sca.len(), 1, "{sca:?}");
@@ -396,6 +398,7 @@ fn a_real_candidate_only_its_added_lines_and_the_packages_it_adds() {
         commit: &head,
         cmd: &broken,
         has: &has,
+        compile: Err("no sandbox".into()),
     });
     let failed = r.findings.iter().find(|f| f.rule == "sca-failed").unwrap();
     assert!(failed.message.contains("no network") && failed.severity == "high");
@@ -438,6 +441,7 @@ fn the_work_in_progress_of_a_folder_is_analysed_without_touching_its_index() {
         commit: &tree,
         cmd: &cmd,
         has: &none,
+        compile: Err("no sandbox".into()),
     });
     let got: Vec<(String, String)> = r
         .findings
@@ -634,6 +638,7 @@ fn a_candidate_python_and_go_locks_use_pip_audit_and_osv_scanner() {
         commit: &head,
         cmd: &fake,
         has: &has,
+        compile: Err("no sandbox".into()),
     });
     let calls = std::fs::read_to_string(&log).unwrap();
     assert!(
@@ -676,6 +681,7 @@ fn a_candidate_python_and_go_locks_use_pip_audit_and_osv_scanner() {
         commit: &head,
         cmd: &broken,
         has: &has,
+        compile: Err("no sandbox".into()),
     });
     let failed: Vec<&str> = r
         .findings
@@ -688,4 +694,111 @@ fn a_candidate_python_and_go_locks_use_pip_audit_and_osv_scanner() {
         .findings
         .iter()
         .any(|f| f.rule == "sca-failed" && f.message.contains("database unreachable")));
+}
+
+#[test]
+fn clippy_only_the_closed_list_on_the_added_lines_with_paths_from_the_workspace() {
+    let msg = |code: &str, file: &str, line: usize| {
+        json!({"reason": "compiler-message", "message": {"level": "warning", "message": "m", "code": {"code": code},
+            "spans": [{"file_name": file, "line_start": line, "is_primary": true}]}})
+        .to_string()
+    };
+    let out = [
+        msg("clippy::uninit_vec", "a/src/lib.rs", 2),
+        msg("clippy::undocumented_unsafe_blocks", "a/src/lib.rs", 2),
+        msg("clippy::uninit_vec", "a/src/lib.rs", 9), // not an added line
+        msg("clippy::needless_return", "a/src/lib.rs", 2), // not in the list
+        msg("invalid_value", "a/tests/t.rs", 1),      // test code
+        "not json".into(),
+    ]
+    .join("\n");
+    let added = BTreeMap::from([
+        ("rust/a/src/lib.rs".to_string(), lines(&["", "x"])),
+        ("rust/a/tests/t.rs".to_string(), lines(&["x"])),
+    ]);
+    let mut r = SecReport::default();
+    clippy::parse(&out, Path::new("rust"), Path::new("/w"), &added, &mut r);
+    let got: Vec<_> = r
+        .findings
+        .iter()
+        .map(|f| {
+            (
+                f.rule.as_str(),
+                f.severity.as_str(),
+                f.file.as_str(),
+                f.line,
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("uninit_vec", "high", "rust/a/src/lib.rs", Some(2)),
+            (
+                "undocumented_unsafe_blocks",
+                "low",
+                "rust/a/src/lib.rs",
+                Some(2)
+            ),
+        ]
+    );
+    assert!(r.findings.iter().all(|f| !f.fix.is_empty()));
+}
+
+#[test]
+fn clippy_never_compiles_without_the_sandbox_and_an_output_cut_short_is_not_a_pass() {
+    let (d, base) = repo();
+    std::fs::create_dir_all(d.path().join("src")).unwrap();
+    std::fs::write(d.path().join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+    std::fs::write(d.path().join("src/lib.rs"), "pub fn a() {}\n").unwrap();
+    git(d.path(), &["add", "-A"]);
+    git(d.path(), &["commit", "-qm", "rust"]);
+    let head = git(d.path(), &["rev-parse", "HEAD"]);
+    let cmd = |p: &str| Command::new(p);
+    let run = |has: bool, compile: Result<Compile, String>| {
+        let r = scan(&Ctx {
+            git_dir: d.path(),
+            tree: d.path(),
+            base: &base,
+            commit: &head,
+            cmd: &cmd,
+            has: &|p| has && p.starts_with("cargo") && p != "cargo-audit",
+            compile,
+        });
+        assert!(!r.findings.iter().any(|f| f.source == "clippy"));
+        let t = r.tools.into_iter().find(|t| t.name == "clippy").unwrap();
+        assert!(!t.required, "it never blocks by not running");
+        (t.status, t.detail)
+    };
+    let (status, detail) = run(true, Err("no bubblewrap".into()));
+    assert_eq!(status, "skipped");
+    assert!(detail.contains("no bubblewrap"), "{detail}");
+    let manifest = d.path().join("Cargo.toml").display().to_string();
+    let answer = |clippy: (bool, &'static str, &'static str)| {
+        let manifest = manifest.clone();
+        move |c: Command, _: &Path, _: &Path| {
+            Ok(if c.get_args().any(|a| a == "clippy") {
+                (clippy.0, clippy.1.into(), clippy.2.into())
+            } else {
+                (true, manifest.clone(), String::new())
+            })
+        }
+    };
+    let end = "{\"reason\":\"build-finished\",\"success\":true}";
+    assert_eq!(run(false, Ok(&answer((true, end, "")))).0, "not_installed");
+    assert_eq!(run(true, Ok(&answer((true, end, "")))).0, "ran");
+    assert_eq!(
+        run(true, Ok(&answer((true, "{\"reason\":", "")))).0,
+        "failed"
+    );
+    let (status, detail) = run(
+        true,
+        Ok(&answer((
+            false,
+            "",
+            "warning: x\nerror: no matching package named `y` found\n",
+        ))),
+    );
+    assert_eq!(status, "failed");
+    assert!(detail.contains("no matching package"), "{detail}");
 }
