@@ -8,6 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
+| K1b ([0019](ADR-0019-cursos-em-licoes.md)) | C#, unidades 7 a 11 em lições interactivas; depois K1c a K1f | o `cs-u07-arrays-lists` não tem `[[unit.step.lesson]]` no `courses/csharp/courses/csharp.toml` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.
@@ -18,7 +19,6 @@ Uma pergunta de cada vez, com a recomendação primeiro. Nada disto se começa s
 
 | Pergunta | Trava | Recomendação |
 |---|---|---|
-| Por que ordem se convertem os cursos que faltam em lições? | [0019](ADR-0019-cursos-em-licoes.md) | C#, Kotlin, C++, SQL, Swift; depois Django e Docker |
 | O agente da conta pode usar as acções do `ide` que mudam algo e o `backlog_propose`, pela aprovação da janela? | as fatias depois da A2d ([0010](ADR-0010-ia-pela-conta-da-pessoa.md), «Paridade com o agente v2») | Só leitura até a A6.5 mostrar que o agente usa o `ide`; depois o `backlog_propose` primeiro |
 | Os termos da Anthropic, da Google e da OpenAI permitem o motor «a tua conta» numa versão publicada? | A0 ([0010](ADR-0010-ia-pela-conta-da-pessoa.md)) | Ler as três páginas; até lá fica atrás do interruptor experimental |
 | O rascunho da versão v0.8.0 publica-se ou é substituído? | a próxima versão | Substituir por uma versão nova a partir da main: o rascunho é de 2026-12-16 |
@@ -31,7 +31,7 @@ As listas estão no fim de cada ADR. Precisam de conta, crédito ou hardware; o 
 - **0010:** A6 (as CLIs reais, com a conta da pessoa; a A6.7 é uma linha por agente do ecrã das Definições), que mede o que a A3 precisa — a A6.5 diz se o Claude Code edita
   pela ferramenta dele depois do contexto do IDE e se a revisão da shell o apanha; A5 (Co-Dev com um modelo pago).
 - **0014:** P8, o PairCode em duas máquinas.
-- **0015:** a O6b num cluster de staging (3 passos no ADR); a O7a com um repositório e um cluster reais; a O5 com um `terragrunt` real; OIDC e credenciais dinâmicas do Vault, canary e blue-green num cluster de staging, revisão de um PR de infra
+- **0015:** a O6b num cluster de staging (3 passos no ADR); a O7a, a O7b e a O7c com um repositório e um cluster reais; a O5 com um `terragrunt` real; OIDC e credenciais dinâmicas do Vault, canary e blue-green num cluster de staging, revisão de um PR de infra
   real, infracost com chave.
 - **0013:** a corrida real do `pip-audit` e do `osv-scanner`.
 

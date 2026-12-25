@@ -45,7 +45,7 @@ fica escrita com o que falhou até ser corrigida.
 | [0016](ADR-0016-depurador-python-go.md) | O depurador para Python e Go | **em curso** (D1–D3 feitas em 2026-12-23, com a L5 do 0020) |
 | [0017](ADR-0017-codev-abre-o-projecto.md) | O Co-Dev abre a pasta do projecto sozinho e a conversa continua | **pronto** (2026-12-21; passou à frente: o Co-Dev parava sem pasta aberta) |
 | [0018](ADR-0018-lacunas-da-ui.md) | As funcionalidades que o levantamento da UI deixou por fazer | proposto (2026-12-21) |
-| [0019](ADR-0019-cursos-em-licoes.md) | Os cursos que faltam em lições interactivas | proposto (2026-12-21) |
+| [0019](ADR-0019-cursos-em-licoes.md) | Os cursos que faltam em lições interactivas | aceite (2026-12-25), em curso: C# |
 | [0020](ADR-0020-codev-conduz-o-f5.md) | O Co-Dev conduz o depurador do F5 (a sessão que a pessoa vê) | **em curso** (L1–L5 feitas e provadas ao vivo em 2026-12-23; falta só um pormenor da L2) |
 
 **Ordem** (decisão do dono, 2026-12-16): 0009 → 0010 → 0011 → 0012 → 0013 → 0014 → 0015 → 0016; o 0018 e o 0019 vêm
