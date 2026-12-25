@@ -32,8 +32,8 @@ adiadas até o dono as reabrir; não se inventa uma fonte de dados.
 | O6a | A imagem do `dx-secret-check`: o programa (`crates/tutor-secret-check`), a imagem (`secret-check/`) e o fluxo que a constrói, prova e publica em `ghcr.io/ngolacloud/dx-secret-check`, amd64 e arm64 | feita (#599, 2026-12-25); a 0.1.0 publicada no mesmo dia; detalhe abaixo |
 | O6b | A etapa `secret-check` do deploy guiado corre a imagem, fixada por digest, num Job do cluster | feita (#600, 2026-12-25); a prova num cluster de staging fica para a checklist |
 | O7a | O primeiro «golden path»: o serviço Go do Novo projecto com o pipeline da imagem e o deploy guiado já ligados | feita (#601, 2026-12-25); a prova ao vivo fica para a checklist |
-| O7b | O mesmo para os cinco que não guardam estado: Rust, Node.js, FastAPI, NestJS e Next.js | em PR (2026-12-25); detalhe abaixo |
-| O7c | O mesmo para o Django e o Laravel, que precisam de base de dados persistente e de segredos para arrancarem | por fazer |
+| O7b | O mesmo para os cinco que não guardam estado: Rust, Node.js, FastAPI, NestJS e Next.js | feita (#602, 2026-12-25); a prova ao vivo é a da O7a |
+| O7c | O mesmo para o Django e o Laravel, que precisam de base de dados persistente e de segredos para arrancarem | em PR (2026-12-25); detalhe abaixo |
 
 ### O6 — a imagem do `dx-secret-check` (decisão do dono, 2026-12-25: no GHCR das imagens dos cursos)
 
@@ -124,6 +124,24 @@ só de leitura e as capacidades do manifesto: prontas em ~1 s, `smoke.sh` a pass
 `scaffold` da app 9/9, com o plano do deploy guiado a ler os seis; ui:test 2778/2778 sem mudar goldens; passos `ui`, `newproject`
 e `csp` do auto-teste PASS no macOS (o auto-teste inteiro não correu); e2e `newproject-golden` 1/1. O fluxo no GitHub, a imagem
 amd64 e o cluster continuam a ser a prova ao vivo da O7a.
+
+**O7c — o Django e o Laravel** (decisão do dono, 2026-12-25: SQLite num volume, não PostgreSQL):
+- **Um `app.yaml` próprio de cada um:** um volume de 1Gi, um pod só e `Recreate`, porque dois pods escreviam no mesmo ficheiro. Cada
+  deploy é uma paragem curta. O canary (um só pod) e o blue-green (volume persistente) já recusavam este caso; o deploy não mudou.
+- **A chave só pelo nome** (`secretKeyRef`): o valor fica no Vault. Sem ela a aplicação recusa arrancar, e o plano pede o segredo.
+- **As migrações do Django num init container**, sem o `MIGRATE_ON_START` do modelo, que cria um administrador e escreve a
+  palavra-passe dele nos logs. As do Laravel são as do entrypoint dele. O worker da fila do Laravel corre no mesmo pod, sobre o mesmo ficheiro.
+- **Nada faz cópias do volume:** o guia do projecto di-lo, e diz como o Django passa a PostgreSQL. O modelo do Laravel só configura SQLite.
+
+Provas da O7c: os passos do `check.yml` a passar nos dois projectos gerados (os do Laravel depois da correcção
+no modelo do Delonix, ngolacloud/delonix#1676, que o põe também no CI de lá); as duas imagens (arm64) arrancadas com o utilizador, a memória, a raiz só de leitura e as
+capacidades do manifesto, sobre um volume do grupo do pod: sem a chave recusam arrancar, com ela ficam prontas em ~1 s, `smoke.sh`
+passa, respondem à sonda com o IP do pod no `Host`, o worker fica de pé, saída 0 ao SIGTERM, e uma nota criada antes continua lá depois
+de um segundo arranque. `tutor-scaffold` 11/11 e `scaffold` da app 9/9, com o plano a ler os oito; ui:test 2778/2778 sem mudar goldens;
+passos `ui`, `newproject` e `csp` do auto-teste PASS no macOS (o auto-teste inteiro não correu); e2e `newproject-golden` 1/1. Nenhum
+manifesto foi aplicado num cluster.
+
+**Ao vivo, pelo dono:** o mesmo da O7a com um destes dois, com a chave no Vault e lida para o segredo do projecto antes do primeiro deploy.
 
 ## Defeitos encontrados, por corrigir
 

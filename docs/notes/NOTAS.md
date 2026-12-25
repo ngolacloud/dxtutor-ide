@@ -3796,7 +3796,7 @@ Abre um diálogo com um cartão por template, agrupados em Linguagens, Framework
 
 **Onde:** Novo projecto › Prontos para deploy › um dos cartões «…, ready to deploy»
 
-Um serviço em Go, Rust, Node.js, FastAPI, NestJS ou Next.js, já com o caminho até à produção ligado: o pipeline que publica e assina a imagem, os manifestos do Kubernetes e a configuração do deploy guiado. Não há nada para montar entre o primeiro commit e o deploy.
+Um serviço em Go, Rust, Node.js, FastAPI, NestJS, Next.js, Django ou Laravel, já com o caminho até à produção ligado: o pipeline que publica e assina a imagem, os manifestos do Kubernetes e a configuração do deploy guiado. O Django e o Laravel trazem também a base de dados SQLite num volume.
 
 **Como usar**
 
@@ -3813,7 +3813,9 @@ Um serviço em Go, Rust, Node.js, FastAPI, NestJS ou Next.js, já com o caminho 
 
 **Limites**
 
-- O Django e o Laravel ainda não têm: precisam de uma base de dados que fique e de segredos para arrancarem em produção.
+- O Django e o Laravel só arrancam em produção com a chave deles no Vault, lida pelo cluster para um segredo com o nome do projecto. O `docs/golden-path.md` diz como.
+- No Django e no Laravel há um pod só e cada deploy pára o serviço por instantes: dois pods escreviam no mesmo ficheiro SQLite. Não há canary nem blue-green.
+- Ninguém faz cópias de segurança do volume dos dados: isso é teu.
 - A imagem é para nós amd64 (a do Go também para arm64). Para outra arquitectura muda-se o `PLATFORMS` do fluxo `image`.
 - O IDE não cria o repositório no GitHub nem protege a `main`: isso é teu.
 - O cluster tem de poder descarregar a imagem: torna o pacote público ou dá um pull secret ao namespace.

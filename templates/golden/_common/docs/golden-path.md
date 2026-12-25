@@ -38,12 +38,12 @@ publishes an image for each `v*` tag, and the Helm chart in `deploy/helm/`, for
   `cosign` and `trivy` for the checks that use them.
 - Protect `main` on GitHub: a pull request with one approval.
 
-## What is left for you to connect
+__GUIDE__## What is left for you to connect
 
 The guided deploy says «not connected» until it has these, and production asks
 for a reason to go without them:
 
-- **Secrets:** the service starts with none. When it needs one, reference it in
+- **More secrets:** when the service needs a new one, reference it in
   `deploy/k8s/app.yaml`, keep its value in Vault, and set
   `environments.<env>.vaultPath` in `.dxtutor/deploy.json`.
 - **The error budget:** `.dxtutor/metrics.json` and `.dxtutor/slo.json`, once the
