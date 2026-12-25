@@ -6,7 +6,9 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 ## 1. Prontas a começar (por esta ordem)
 
-Nenhuma, desde 2026-12-24.
+| Fatia | O quê | Ainda por fazer se |
+|---|---|---|
+| O7b ([0015](ADR-0015-platform-sre.md)) | O golden path para os outros templates que servem HTTP: Rust, Node.js, FastAPI, NestJS, Next.js, Django, Laravel | `templates/golden/` só tem o `go` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.
@@ -17,7 +19,6 @@ Uma pergunta de cada vez, com a recomendação primeiro. Nada disto se começa s
 
 | Pergunta | Trava | Recomendação |
 |---|---|---|
-| O que é um «golden path» neste produto? | O7 (0015) | Um modelo do Novo projecto com o pipeline e o deploy já ligados |
 | Por que ordem se convertem os cursos que faltam em lições? | [0019](ADR-0019-cursos-em-licoes.md) | C#, Kotlin, C++, SQL, Swift; depois Django e Docker |
 | O agente da conta pode usar as acções do `ide` que mudam algo e o `backlog_propose`, pela aprovação da janela? | as fatias depois da A2d ([0010](ADR-0010-ia-pela-conta-da-pessoa.md), «Paridade com o agente v2») | Só leitura até a A6.5 mostrar que o agente usa o `ide`; depois o `backlog_propose` primeiro |
 | Os termos da Anthropic, da Google e da OpenAI permitem o motor «a tua conta» numa versão publicada? | A0 ([0010](ADR-0010-ia-pela-conta-da-pessoa.md)) | Ler as três páginas; até lá fica atrás do interruptor experimental |
@@ -31,7 +32,7 @@ As listas estão no fim de cada ADR. Precisam de conta, crédito ou hardware; o 
 - **0010:** A6 (as CLIs reais, com a conta da pessoa; a A6.7 é uma linha por agente do ecrã das Definições), que mede o que a A3 precisa — a A6.5 diz se o Claude Code edita
   pela ferramenta dele depois do contexto do IDE e se a revisão da shell o apanha; A5 (Co-Dev com um modelo pago).
 - **0014:** P8, o PairCode em duas máquinas.
-- **0015:** a O6b num cluster de staging (3 passos no ADR); a O5 com um `terragrunt` real; OIDC e credenciais dinâmicas do Vault, canary e blue-green num cluster de staging, revisão de um PR de infra
+- **0015:** a O6b num cluster de staging (3 passos no ADR); a O7a com um repositório e um cluster reais; a O5 com um `terragrunt` real; OIDC e credenciais dinâmicas do Vault, canary e blue-green num cluster de staging, revisão de um PR de infra
   real, infracost com chave.
 - **0013:** a corrida real do `pip-audit` e do `osv-scanner`.
 

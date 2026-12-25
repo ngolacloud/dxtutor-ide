@@ -1,8 +1,8 @@
 // New Project (os templates do Delonix): o domínio, o caso de uso com fakes e o modal pelo despachante partilhado.
 import { beforeAll, expect, test, vi } from "vitest";
-import { byGroup, nameProblem, parentOf, parseCreated, parsePlan, parseTemplates, slug } from "../src/features/newproject/domain/catalog";
+import { byGroup, nameProblem, ownerProblem, parentOf, parseCreated, parsePlan, parseTemplates, slug } from "../src/features/newproject/domain/catalog";
 import { makeNewProject, type NewProjectDeps } from "../src/features/newproject/application/new-project";
-import { mountNewProject } from "../src/features/newproject/ui/view";
+import { mountNewProject, renderNewProject } from "../src/features/newproject/ui/view";
 import { translator } from "../src/app/i18n";
 import { NEW_PROJECT_MESSAGES } from "../src/features/newproject/ui/messages";
 
@@ -68,10 +68,10 @@ test("abrir carrega os templates; escolher sugere nome e versão; criar passa pe
   expect(np.setName("shop-api")).toBeNull();
   np.setVersion("0.141");
   expect(await np.create()).toBe(true);
-  expect(deps.scaffold.plan).toHaveBeenCalledWith("/w", "shop-api", "fastapi", "0.141", true);
+  expect(deps.scaffold.plan).toHaveBeenCalledWith("/w", "shop-api", "fastapi", "0.141", true, null);
   // o diálogo mostra o comando exacto da instalação
   expect(deps.human.approve).toHaveBeenCalledWith({ title: 'approveTitle{"name":"shop-api","template":"FastAPI"}', command: PLAN.command, scope: "/w/shop-api", list: { heading: "approveInstall", items: ["uv sync"] } });
-  expect(deps.scaffold.create).toHaveBeenCalledWith("/w", "shop-api", "fastapi", "0.141", true);
+  expect(deps.scaffold.create).toHaveBeenCalledWith("/w", "shop-api", "fastapi", "0.141", true, null);
   expect(deps.workspace.open).toHaveBeenCalledWith("/w/shop-api");
   expect(np.state()).toMatchObject({ step: "done", result: { dir: "/w/shop-api" } });
   expect(np.state().phases.find((p) => p.id === "open")!.state).toBe("ok");
@@ -106,8 +106,8 @@ test("enquanto cria: cada fase e as linhas da instalação, só as desta pasta; 
   await vi.waitFor(() => expect(np.state().step).toBe("busy"));
   finish(MADE);
   await second;
-  expect(deps.scaffold.plan).toHaveBeenLastCalledWith("/w", "shop-api", "fastapi", "0.142", false);
-  expect(deps.scaffold.create).toHaveBeenLastCalledWith("/w", "shop-api", "fastapi", "0.142", false);
+  expect(deps.scaffold.plan).toHaveBeenLastCalledWith("/w", "shop-api", "fastapi", "0.142", false, null);
+  expect(deps.scaffold.create).toHaveBeenLastCalledWith("/w", "shop-api", "fastapi", "0.142", false, null);
 });
 
 test("uma falha a meio deixa à vista as fases, a saída e o erro", async () => {
@@ -179,4 +179,32 @@ test("o modal: os cartões por grupo, o formulário que valida o nome ao escreve
   expect(np.textContent).toContain("It serves HTTPS on 8443");
   click('[data-action="newproject:close"]');
   expect(np.classList.contains("show")).toBe(false);
+});
+
+test("um golden path pede o dono do repositório: sem ele não cria, com ele vai no plano e na criação, e o fim diz o passo seguinte", async () => {
+  const golden = { ...T[0], id: "golden-go", name: "Go service", group: "golden", needsOwner: true };
+  const { deps, np } = setup(true, { templates: vi.fn(async () => [...T, golden]) });
+  expect(byGroup(parseTemplates([...T, golden]))[0].group).toBe("golden");
+  for (const bad of ["-a", "a-", "a b", "a/b", "x".repeat(40)]) expect(ownerProblem(bad)).toBe("shape");
+  const t = translator(NEW_PROJECT_MESSAGES);
+  np.open();
+  await vi.waitFor(() => expect(np.state().templates).toHaveLength(5));
+  np.pick("golden-go");
+  np.setName("shop-api");
+  const html = () => { const d = document.createElement("div"); d.innerHTML = renderNewProject(t, np.state(), null); return d; };
+  expect(html().querySelector("#np-owner")).not.toBeNull();
+  expect(html().querySelector('[data-action="newproject:create"]')!.hasAttribute("disabled")).toBe(true);
+  expect(await np.create()).toBe(false);
+  expect(deps.scaffold.plan).not.toHaveBeenCalled();
+  np.setOwner(" Acme ");
+  expect(html().querySelector("#np-owner-hint")!.textContent).toContain("github.com/Acme/shop-api");
+  expect(html().querySelector('[data-action="newproject:create"]')!.hasAttribute("disabled")).toBe(false);
+  expect(await np.create()).toBe(true);
+  for (const f of [deps.scaffold.plan, deps.scaffold.create]) expect(f).toHaveBeenCalledWith("/w", "shop-api", "golden-go", "1.90", false, "Acme");
+  expect(html().querySelector(".np-notes")!.textContent).toContain("create github.com/Acme/shop-api");
+  // os outros templates nem o pedem nem o mandam
+  np.pick("rust");
+  expect(html().querySelector("#np-owner")).toBeNull();
+  await np.create();
+  expect(deps.scaffold.plan).toHaveBeenLastCalledWith("/w", "shop-api", "rust", "1.90", false, null);
 });

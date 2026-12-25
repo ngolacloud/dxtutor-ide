@@ -30,8 +30,9 @@ adiadas até o dono as reabrir; não se inventa uma fonte de dados.
 | O4 | Blue-green no deploy guiado: a versão nova inteira sem tráfego, o tráfego muda por um rótulo do selector do Service, voltar atrás sem porta, concluir com o tráfego no green (`tutor_platform::deploy::green`, 7 comandos) | feita (#407, 2026-12-21; tutor-platform 69/69; ui:test 2180/2180 sem diff de golden; e2e `deploy-green` e `ops`; auto-teste isolado `ui,deploy` PASSOU); a prova com um cluster real fica para a checklist |
 | O5 | Terragrunt no pipeline de IaC: uma unidade corre as etapas pelo `terragrunt`, com o mesmo plano revisto e o mesmo bloqueio (`tutor_eval::terragrunt`) | em PR (`feat/o5-terragrunt`); tutor-eval 413/413, tutor-agent 281/281 e tutor-platform 69/69 em macOS, com um `terragrunt` falso; ui:test 2400/2400 sem diff de golden; e2e não se aplica (nenhum markup muda); passo `iac` do auto-teste escrito e por correr; a prova com um `terragrunt` real fica para a checklist |
 | O6a | A imagem do `dx-secret-check`: o programa (`crates/tutor-secret-check`), a imagem (`secret-check/`) e o fluxo que a constrói, prova e publica em `ghcr.io/ngolacloud/dx-secret-check`, amd64 e arm64 | feita (#599, 2026-12-25); a 0.1.0 publicada no mesmo dia; detalhe abaixo |
-| O6b | A etapa `secret-check` do deploy guiado corre a imagem, fixada por digest, num Job do cluster | em PR (2026-12-25); detalhe abaixo |
-| O7 | «Golden paths»: a definição (dono) e depois o separador | por fazer (**dono**) |
+| O6b | A etapa `secret-check` do deploy guiado corre a imagem, fixada por digest, num Job do cluster | feita (#600, 2026-12-25); a prova num cluster de staging fica para a checklist |
+| O7a | O primeiro «golden path»: o serviço Go do Novo projecto com o pipeline da imagem e o deploy guiado já ligados | em PR (2026-12-25); detalhe abaixo |
+| O7b | O mesmo para os outros templates que servem HTTP: Rust, Node.js, FastAPI, NestJS, Next.js, Django, Laravel | por fazer |
 
 ### O6 — a imagem do `dx-secret-check` (decisão do dono, 2026-12-25: no GHCR das imagens dos cursos)
 
@@ -76,6 +77,29 @@ apagado também quando falha, os comandos corridos são os aprovados); ui:test 2
 1. Com um manifesto que refere um Secret, planear para Staging: `secret-check` diz que ainda não se verificou.
 2. «Verificar no cluster…», aprovar: a linha fica verde, com as chaves e os endereços; `kubectl get jobs` já não mostra o Job.
 3. Pôr um endereço que não existe numa chave desse Secret e repetir: falha, diz a chave (nunca o valor) e o deploy fecha.
+
+### O7 — os «golden paths» (decisão do dono, 2026-12-25: um modelo do Novo projecto com o pipeline e o deploy já ligados)
+
+- **O que é:** um template do Delonix com os ficheiros que o ligam à produção por cima (`templates/golden/<template>/`, nossos;
+  os do Delonix não se tocam). Aparece no Novo projecto em «Prontos para deploy». Não há separador «Golden paths»: a definição
+  do dono põe o caminho no projecto, onde se revê e se muda.
+- **O caminho:** merge na `main` → o fluxo `image` verifica, publica em `ghcr.io` (amd64 e arm64) e assina sem chave → um PR
+  põe a imagem no manifesto por digest (`scripts/use-image.sh`) → aprovado e fundido, o deploy guiado leva-o a staging e à
+  produção. O PR do manifesto é o commit que o segundo aprovador aprovou.
+- **Assina-se na `main` e não numa tag:** o `deploy.json` compara a identidade exacta, e a de uma tag muda em cada versão.
+- **O dono do repositório** (`owner`) pede-se no formulário e verifica-se no Rust: vai na imagem, na identidade da assinatura e
+  no fluxo. A IDE não cria o repositório nem mexe no GitHub.
+- **Um pod só** no exemplo, porque as notas vivem em memória; com isso o canary não se aplica até haver armazenamento.
+- **Fica por ligar, e diz-se:** Vault, orçamento de erro e janelas de mudança. Não se inventa uma fonte.
+
+Provas da O7a: `cargo test -p tutor-scaffold` 11/11 e `scaffold` da app 9/9, com um projecto criado que o plano do deploy
+guiado lê sem bloqueios (o `cosign` é falso, mas recebe a identidade e a imagem certas); ui:test 2778/2778 sem mudar goldens;
+passos `ui`, `newproject` e `csp` do auto-teste PASS no macOS (o auto-teste inteiro não correu); e2e `newproject-golden` 1/1.
+O fluxo `image` não correu no GitHub, nem a imagem foi construída ou posta num cluster: é a prova ao vivo.
+
+**Ao vivo, pelo dono (conta do GitHub e um cluster de staging):** criar o projecto, empurrar para um repositório novo, ver a
+imagem publicada e assinada, fundir o PR do `use-image.sh` e fazer o deploy para staging com `cosign` instalado: a verificação
+`signature` fica verde e o rollout acaba.
 
 ## Defeitos encontrados, por corrigir
 

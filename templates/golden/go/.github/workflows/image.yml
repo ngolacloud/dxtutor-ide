@@ -1,0 +1,75 @@
+name: image
+# The way from a merge to an image that can be deployed: every push to main is
+# checked, built, published to ghcr.io and signed with this workflow's own
+# identity (no key to keep). `.dxtutor/deploy.json` accepts only that identity.
+#
+# The run's summary ends with the command that puts the new image in
+# deploy/k8s/app.yaml. That change is a pull request like any other: deploying
+# is a commit somebody else approved. See docs/golden-path.md.
+on:
+  push:
+    branches: [main]
+    # pointing the deploy at an image does not build another one
+    paths-ignore: ["deploy/k8s/**", "docs/**", "**.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/__OWNER_LOWER__/__NAME__
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: make check
+      - run: make vuln
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    # the only job that can publish, and it runs only what is already on main
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # the signature's identity
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # the arm64 half is built by emulation
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Build and publish
+        id: push
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker buildx create --use
+          ref="$IMAGE:sha-${GITHUB_SHA:0:12}"
+          docker buildx build --platform linux/amd64,linux/arm64 --sbom=true \
+            --build-arg VERSION="${GITHUB_SHA:0:12}" --metadata-file meta.json \
+            -t "$ref" --push .
+          digest=$(jq -r '."containerimage.digest"' meta.json)
+          [[ "$digest" == sha256:* ]]
+          echo "ref=$ref@$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Sign
+        env:
+          REF: ${{ steps.push.outputs.ref }}
+        run: cosign sign --yes "$REF"
+
+      - name: What to do next
+        env:
+          REF: ${{ steps.push.outputs.ref }}
+        run: |
+          printf '### Published and signed\n\nTo deploy it, in a new branch:\n\n```\nsh scripts/use-image.sh %s\n```\n\nCommit it, open a pull request, and deploy from main once it is merged.\n' "$REF" >> "$GITHUB_STEP_SUMMARY"

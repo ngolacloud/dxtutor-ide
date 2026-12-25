@@ -20,7 +20,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Vault — segredos, sessão e credenciais dinâmicas](#vault-segredos-sessao-e-credenciais-dinamicas) — 3 acções
 - [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 6 acções
 - [Learning Track](#learning-track) — 11 acções
-- [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
+- [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 2 acções
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
 - [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 3 acções
@@ -3750,11 +3750,12 @@ O Co-Dev escreve o que falta no editor do exercício, bloco a bloco, para aceita
 
 Cria um projecto novo já completo — código, testes, Dockerfile, compose, CI, ADRs, runbooks e dotfiles — a partir dos mesmos templates do `delonix init -t` (Rust, Go, Node.js, FastAPI, Django, NestJS, Next.js, Laravel, nginx, Apache httpd, HAProxy, Odoo e WordPress), e abre-o logo como o teu workspace.
 
-<sub>Código: `crates/tutor-scaffold/src/lib.rs`, `src-tauri/src/commands/scaffold.rs`, `templates/projects/`, `scripts/sync-delonix-templates.sh`, `ui-app/src/features/newproject/` · revisto em 2026-12-02</sub>
+<sub>Código: `crates/tutor-scaffold/src/lib.rs`, `src-tauri/src/commands/scaffold.rs`, `templates/projects/`, `scripts/sync-delonix-templates.sh`, `ui-app/src/features/newproject/` · revisto em 2026-12-25</sub>
 
 | Acção | Onde |
 |---|---|
 | [Criar um projecto novo](#criar-um-projecto-novo) | Boas-vindas › Começar › Novo projecto… · menu File › New Project… · paleta › File: New Project… |
+| [Criar um serviço pronto para deploy (golden path)](#criar-um-servico-pronto-para-deploy-golden-path) | Novo projecto › Prontos para deploy › «Go service, ready to deploy» |
 
 ### Criar um projecto novo
 
@@ -3790,6 +3791,34 @@ Abre um diálogo com um cartão por template, agrupados em Linguagens, Framework
 - A instalação não se cancela a meio: pára sozinha aos 15 minutos.
 
 <sub>Cobre: `welcome:newProject`, `newproject:pick`, `newproject:create`, `newproject:parent`, `newproject:install`</sub>
+
+### Criar um serviço pronto para deploy (golden path)
+
+**Onde:** Novo projecto › Prontos para deploy › «Go service, ready to deploy»
+
+O serviço em Go de sempre, já com o caminho até à produção ligado: o pipeline que publica e assina a imagem, os manifestos do Kubernetes e a configuração do deploy guiado. Não há nada para montar entre o primeiro commit e o deploy.
+
+**Como usar**
+
+1. Escolhe o cartão e escreve, além do nome, o utilizador ou a organização do GitHub onde vai ficar o repositório.
+2. Cria o repositório no GitHub com o mesmo nome e empurra a `main`: o fluxo `image` verifica, publica em `ghcr.io` e assina.
+3. O resumo dessa execução dá o comando (`sh scripts/use-image.sh …`) que põe a imagem no manifesto; faz o commit, abre o pull request e pede a aprovação.
+4. Depois do merge, faz o deploy guiado para Staging e para Production. O ficheiro `docs/golden-path.md` do projecto tem o caminho inteiro.
+
+**Fluxo (por dentro)**
+
+1. É o template do Delonix (`templates/projects/go`) com os ficheiros de `templates/golden/go` por cima; os do Delonix não mudam.
+2. O `.dxtutor/deploy.json` só aceita imagens assinadas pelo fluxo `image` da `main` desse repositório (cosign, sem chave para guardar).
+3. A imagem vai sempre por digest: uma tag podia mudar depois de o deploy estar aprovado.
+
+**Limites**
+
+- Por agora só para Go.
+- O IDE não cria o repositório no GitHub nem protege a `main`: isso é teu.
+- O cluster tem de poder descarregar a imagem: torna o pacote público ou dá um pull secret ao namespace.
+- Vault, orçamento de erro e janelas de mudança ficam por ligar, e a produção pede um motivo enquanto não estiverem.
+
+<sub>Cobre: `newproject:owner`</sub>
 
 ---
 

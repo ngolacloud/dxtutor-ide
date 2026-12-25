@@ -3,8 +3,8 @@
    versão, tokens, segredos, git) são do Rust. Aqui só se estreitam as respostas, se agrupam os cartões e se
    antecipa a regra do nome (o backend volta a verificá-la). Puro. */
 
-export type Group = "language" | "framework" | "server" | "app" | "other";
-export const GROUPS: Group[] = ["language", "framework", "server", "app", "other"];
+export type Group = "golden" | "language" | "framework" | "server" | "app" | "other";
+export const GROUPS: Group[] = ["golden", "language", "framework", "server", "app", "other"];
 
 export interface Template {
   id: string;
@@ -23,6 +23,8 @@ export interface Template {
   files: number;
   /** o comando que instala as dependências (`pnpm install`), quando o template as tem */
   install: string | null;
+  /** um golden path (ADR-0015 O7): os ficheiros dizem o repositório, por isso pede o dono dele no GitHub */
+  needsOwner: boolean;
 }
 
 export interface Plan {
@@ -104,6 +106,7 @@ export function parseTemplates(v: unknown): Template[] {
     health: str(t.health),
     files: num(t.files),
     install: optStr(t.install),
+    needsOwner: t.needsOwner === true,
   }));
 }
 
@@ -116,6 +119,12 @@ export function byGroup(ts: Template[]): Array<{ group: Group; items: Template[]
 export function nameProblem(name: string): "empty" | "shape" | null {
   if (!name) return "empty";
   return /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name) ? null : "shape";
+}
+
+/** O dono de um repositório do GitHub (a regra é a do backend, que a volta a verificar). */
+export function ownerProblem(owner: string): "empty" | "shape" | null {
+  if (!owner) return "empty";
+  return /^[a-z0-9]([a-z0-9_-]{0,37}[a-z0-9_])?$/i.test(owner) ? null : "shape";
 }
 
 /** O nome válido mais próximo. */

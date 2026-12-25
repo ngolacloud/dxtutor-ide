@@ -4,7 +4,7 @@
    o backend cria (auditado) e a pasta abre-se logo como workspace. Enquanto cria, cada fase (ficheiros, segredos,
    dependências, git, abrir) e a saída da instalação chegam por eventos e a vista mostra-as. Sem DOM, sem window. */
 
-import { applyPhase, freshPhases, nameProblem, parseCreated, parseEvent, parsePlan, parseTemplates, slug, type Created, type Phase, type Template } from "../domain/catalog";
+import { applyPhase, freshPhases, nameProblem, ownerProblem, parseCreated, parseEvent, parsePlan, parseTemplates, slug, type Created, type Phase, type Template } from "../domain/catalog";
 import type { HumanPort, NewProjectCopy, ScaffoldPort, WorkspacePort } from "./ports";
 
 export interface NewProjectState {
@@ -17,6 +17,8 @@ export interface NewProjectState {
   name: string;
   parent: string;
   version: string;
+  /** o dono do repositório no GitHub (só num golden path) */
+  owner: string;
   /** instalar as dependências (o template tem um comando para isso) */
   install: boolean;
   /** as fases da criação em curso (ou da última) */
@@ -39,7 +41,7 @@ export interface NewProjectDeps {
 const message = (e: unknown): string => (e instanceof Error ? e.message : typeof e === "string" ? e : String(e));
 
 export function makeNewProject(deps: NewProjectDeps) {
-  let st: NewProjectState = { open: false, step: "pick", templates: null, loading: false, error: null, selected: null, name: "", parent: "", version: "", install: true, phases: freshPhases(), log: [], result: null };
+  let st: NewProjectState = { open: false, step: "pick", templates: null, loading: false, error: null, selected: null, name: "", parent: "", version: "", owner: "", install: true, phases: freshPhases(), log: [], result: null };
   const listeners = new Set<() => void>();
   const set = (patch: Partial<NewProjectState>): void => {
     st = { ...st, ...patch };
@@ -89,6 +91,11 @@ export function makeNewProject(deps: NewProjectDeps) {
     setParent(v: string): void {
       st = { ...st, parent: v.trim() };
     },
+    /** Como o nome: enquanto se escreve, sem redesenhar. */
+    setOwner(v: string): ReturnType<typeof ownerProblem> {
+      st = { ...st, owner: v.trim() };
+      return ownerProblem(st.owner);
+    },
     setVersion(v: string): void {
       st = { ...st, version: v };
     },
@@ -103,16 +110,17 @@ export function makeNewProject(deps: NewProjectDeps) {
     async create(): Promise<boolean> {
       const t = st.selected;
       if (!t || st.step !== "form") return false;
-      if (nameProblem(st.name) || !st.parent) {
+      if (nameProblem(st.name) || !st.parent || (t.needsOwner && ownerProblem(st.owner))) {
         set({});
         return false;
       }
       const version = t.version ? st.version || t.version : null;
       const install = st.install && !!t.install;
+      const owner = t.needsOwner ? st.owner : null;
       let off: (() => void) | null = null;
       let started = false;
       try {
-        const plan = parsePlan(await deps.scaffold.plan(st.parent, st.name, t.id, version, install));
+        const plan = parsePlan(await deps.scaffold.plan(st.parent, st.name, t.id, version, install, owner));
         if (!plan) throw new Error(deps.copy("badResponse"));
         const list = plan.install ? { heading: deps.copy(plan.installMissing ? "approveInstallMissing" : "approveInstall"), items: [plan.install] } : undefined;
         const d = await deps.human.approve({ title: deps.copy("approveTitle", { name: st.name, template: t.name }), command: plan.command, scope: plan.dir, list });
@@ -128,7 +136,7 @@ export function makeNewProject(deps: NewProjectDeps) {
             set({ log });
           } else set({ phases: applyPhase(st.phases, ev.phase, ev.state, ev.detail) });
         });
-        const made = parseCreated(await deps.scaffold.create(st.parent, st.name, t.id, version, install));
+        const made = parseCreated(await deps.scaffold.create(st.parent, st.name, t.id, version, install, owner));
         if (!made) throw new Error(deps.copy("badResponse"));
         set({ result: made, phases: applyPhase(st.phases, "open", "running", null) });
         await deps.workspace.open(made.dir);

@@ -132,12 +132,12 @@ fn plan_of(
     name: &str,
     template: &str,
     version: Option<&str>,
+    owner: Option<&str>,
 ) -> Result<(PathBuf, Rendered), String> {
     let dir = sc::target_dir(Path::new(parent.trim()), name.trim())?;
     // planning needs no secrets: they are drawn when the project is written
-    let r = sc::render(&Request::new(template, name.trim(), version), &mut |n| {
-        Ok(vec![0; n])
-    })?;
+    let req = Request::new(template, name.trim(), version).owner(owner);
+    let r = sc::render(&req, &mut |n| Ok(vec![0; n]))?;
     Ok((dir, r))
 }
 
@@ -157,9 +157,12 @@ fn describe(dir: &Path, r: &Rendered, install: bool) -> String {
             .unwrap_or_default(),
     };
     format!(
-        "create {} from the Delonix template {}{}: {} files{}, then git init (main) and commit «{}»",
+        "create {} from {}{}: {} files{}, then git init (main) and commit «{}»",
         dir.display(),
-        r.template,
+        match sc::golden_base(&r.template) {
+            Some(b) => format!("the golden path {} (the Delonix template {b}, an image pipeline and the guided deploy)", r.template),
+            None => format!("the Delonix template {}", r.template),
+        },
         if r.version.is_empty() { String::new() } else { format!(" {}", r.version) },
         r.files.len() + usize::from(r.env.is_some()),
         deps,
@@ -183,6 +186,7 @@ pub async fn project_new_plan(
     template: String,
     version: Option<String>,
     install: Option<bool>,
+    owner: Option<String>,
 ) -> Result<NewProjectPlan, String> {
     // S5: a parent folder the human has not opened is used only after they say so (native dialog)
     crate::grants::ask(
@@ -193,7 +197,13 @@ pub async fn project_new_plan(
     .await?;
     tauri::async_runtime::spawn_blocking(move || {
         let install = install.unwrap_or(true);
-        let (dir, r) = plan_of(&parent, &name, &template, version.as_deref())?;
+        let (dir, r) = plan_of(
+            &parent,
+            &name,
+            &template,
+            version.as_deref(),
+            owner.as_deref(),
+        )?;
         let cmd = sc::install_command(&r).filter(|_| install);
         Ok(NewProjectPlan {
             command: describe(&dir, &r, install),
@@ -220,10 +230,17 @@ pub async fn project_new(
     template: String,
     version: Option<String>,
     install: Option<bool>,
+    owner: Option<String>,
 ) -> Result<NewProject, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let install = install.unwrap_or(true);
-        let (dir, plan) = plan_of(&parent, &name, &template, version.as_deref())?;
+        let (dir, plan) = plan_of(
+            &parent,
+            &name,
+            &template,
+            version.as_deref(),
+            owner.as_deref(),
+        )?;
         let root = dir.display().to_string();
         let label = describe(&dir, &plan, install);
         let entry = |outcome: Option<&str>, reason: Option<String>| IdeAudit {
@@ -257,7 +274,9 @@ pub async fn project_new(
                 );
             }
         };
-        let result = create(&dir, &name, &template, version.as_deref(), install, &emit);
+        let request =
+            Request::new(&template, name.trim(), version.as_deref()).owner(owner.as_deref());
+        let result = create(&dir, &request, install, &emit);
         let after = match &result {
             Ok(p) => entry(
                 Some("ok"),
@@ -277,9 +296,7 @@ pub async fn project_new(
 
 fn create(
     dir: &Path,
-    name: &str,
-    template: &str,
-    version: Option<&str>,
+    request: &Request,
     install: bool,
     emit: &dyn Fn(Event),
 ) -> Result<NewProject, String> {
@@ -288,11 +305,7 @@ fn create(
         e
     };
     emit(Event::Phase("files", "running", None));
-    let r = sc::render(
-        &Request::new(template, name.trim(), version),
-        &mut sc::os_random,
-    )
-    .map_err(|e| fail("files", e))?;
+    let r = sc::render(request, &mut sc::os_random).map_err(|e| fail("files", e))?;
     let files = sc::write(dir, &r).map_err(|e| fail("files", e))?;
     emit(Event::Phase("files", "ok", Some(files.to_string())));
     // `write` wrote the `.env` with the secrets drawn above (0600, git-ignored)
@@ -513,7 +526,7 @@ mod tests {
     fn the_plan_says_where_and_what_and_refuses_what_cannot_be() {
         let parent = tempfile::tempdir().unwrap();
         let p = parent.path().display().to_string();
-        let (dir, r) = plan_of(&p, "shop", "rust", None).unwrap();
+        let (dir, r) = plan_of(&p, "shop", "rust", None, None).unwrap();
         assert_eq!(dir, parent.path().join("shop"));
         let d = describe(&dir, &r, true);
         assert!(d.contains("from the Delonix template rust 1.90"), "{d}");
@@ -528,13 +541,102 @@ mod tests {
             d.contains("`cargo generate-lockfile` for Cargo.lock"),
             "{d}"
         );
-        assert!(plan_of(&p, "Shop", "rust", None).is_err());
-        assert!(plan_of(&p, "shop", "rust", Some("2.0")).is_err());
-        assert!(plan_of("relative", "shop", "rust", None).is_err());
+        assert!(plan_of(&p, "Shop", "rust", None, None).is_err());
+        assert!(plan_of(&p, "shop", "rust", Some("2.0"), None).is_err());
+        assert!(plan_of("relative", "shop", "rust", None, None).is_err());
         assert!(
             !parent.path().join("shop").exists(),
             "planning writes nothing"
         );
+    }
+
+    /// ADR-0015 O7: what a golden path writes is what the guided deploy reads — with nothing left to connect
+    /// between them: the manifests, the image, whose signature is asked of the project's own workflow.
+    #[test]
+    fn the_guided_deploy_reads_a_golden_path_as_it_comes() {
+        use tutor_platform::deploy::{self, Status};
+        let parent = tempfile::tempdir().unwrap();
+        let dir = parent.path().join("shop-api");
+        let req = Request::new("golden-go", "shop-api", None);
+        let made = create(&dir, &req.clone().owner(Some("Acme")), false, &|_| {}).unwrap();
+        assert_eq!(made.template, "golden-go");
+        assert!(plan_of(
+            &parent.path().display().to_string(),
+            "x",
+            "golden-go",
+            None,
+            None
+        )
+        .is_err());
+        let git = |a: &[&str]| {
+            let ok = Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+                .args(a)
+                .current_dir(&dir)
+                .status();
+            assert!(ok.unwrap().success(), "{a:?}");
+        };
+        // the image the pipeline published goes in with its own script, and only that one
+        let digest = format!("sha256:{}", "a".repeat(64));
+        let image = format!("ghcr.io/acme/shop-api:sha-0123456789ab@{digest}");
+        let point = |r: &str| {
+            let o = Command::new("sh")
+                .args(["scripts/use-image.sh", r])
+                .current_dir(&dir)
+                .output();
+            o.unwrap().status.success()
+        };
+        for bad in [
+            "",
+            "ghcr.io/acme/shop-api:latest",
+            &format!("ghcr.io/other/shop-api@{digest}"),
+        ] {
+            assert!(!point(bad), "{bad}");
+        }
+        assert!(point(&image) && point(&image), "it can be moved again");
+        git(&["init", "-q"]);
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "feat: deploy the first image"]);
+
+        let bin = tempfile::tempdir().unwrap();
+        let log = bin.path().join("cosign.log");
+        for (tool, body) in [
+            ("cosign", format!("echo \"$*\" >> {}", log.display())),
+            ("kubectl", "exit 1".into()),
+        ] {
+            tutor_testkit::write_exec(&bin.path().join(tool), &format!("#!/bin/sh\n{body}\n"));
+        }
+        let fake = |p: &str| bin.path().join(p);
+        let cmd = |p: &str| Command::new(if p == "git" { p.into() } else { fake(p) });
+        let has = |p: &str| p == "git" || fake(p).exists();
+        let store = tutor_platform::keychain::MemStore::default();
+        let t = deploy::Tools {
+            cmd: &cmd,
+            has: &has,
+            store: &store,
+        };
+        let target = deploy::Target {
+            env: "staging".into(),
+            context: "nowhere".into(),
+            namespace: "shop".into(),
+            ..Default::default()
+        };
+        let p = deploy::plan(&t, &dir, &target).unwrap();
+        assert_eq!(
+            (p.deployments, p.images),
+            (vec!["shop-api".to_string()], vec![image.clone()])
+        );
+        let of = |id: &str| p.gates.iter().find(|g| g.id == id).unwrap().status;
+        assert_eq!((of("version"), of("signature")), (Status::Ok, Status::Ok));
+        // no Secret to wait for, no IaC that could drift
+        assert_eq!(
+            (of("secret-check"), of("drift")),
+            (Status::Skipped, Status::Skipped)
+        );
+        assert!(p.blockers.is_empty(), "{:?}", p.blockers);
+        let asked = std::fs::read_to_string(&log).unwrap();
+        assert!(asked.contains("--certificate-identity https://github.com/Acme/shop-api/.github/workflows/image.yml@refs/heads/main"), "{asked}");
+        assert!(asked.trim_end().ends_with(&image), "{asked}");
     }
 
     #[test]
@@ -588,7 +690,7 @@ mod tests {
         let parent = tempfile::tempdir().unwrap();
         let dir = parent.path().join("edge");
         let events = Mutex::new(Vec::new());
-        let p = create(&dir, "edge", "nginx", None, true, &|e| {
+        let p = create(&dir, &Request::new("nginx", "edge", None), true, &|e| {
             if let Event::Phase(phase, state, _) = e {
                 events.lock().unwrap().push(format!("{phase}:{state}"));
             }
@@ -615,7 +717,7 @@ mod tests {
         // a project with dependencies, installing turned off: the phase says the command for later
         let dir = parent.path().join("svc");
         let events = Mutex::new(Vec::new());
-        let p = create(&dir, "svc", "go", None, false, &|e| {
+        let p = create(&dir, &Request::new("go", "svc", None), false, &|e| {
             if let Event::Phase(phase, state, d) = e {
                 events
                     .lock()

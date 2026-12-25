@@ -8,7 +8,7 @@ export const NEWPROJECT_NOTES: FeatureNotes = {
   summary:
     "Cria um projecto novo já completo — código, testes, Dockerfile, compose, CI, ADRs, runbooks e dotfiles — a partir dos mesmos templates do `delonix init -t` (Rust, Go, Node.js, FastAPI, Django, NestJS, Next.js, Laravel, nginx, Apache httpd, HAProxy, Odoo e WordPress), e abre-o logo como o teu workspace.",
   code: ["crates/tutor-scaffold/src/lib.rs", "src-tauri/src/commands/scaffold.rs", "templates/projects/", "scripts/sync-delonix-templates.sh", "ui-app/src/features/newproject/"],
-  updated: "2026-12-02",
+  updated: "2026-12-25",
   actions: [
     {
       title: "Criar um projecto novo",
@@ -36,6 +36,29 @@ export const NEWPROJECT_NOTES: FeatureNotes = {
         "A instalação não se cancela a meio: pára sozinha aos 15 minutos.",
       ],
       covers: ["welcome:newProject", "newproject:pick", "newproject:create", "newproject:parent", "newproject:install"],
+    },
+    {
+      title: "Criar um serviço pronto para deploy (golden path)",
+      where: ["Novo projecto › Prontos para deploy › «Go service, ready to deploy»"],
+      what: "O serviço em Go de sempre, já com o caminho até à produção ligado: o pipeline que publica e assina a imagem, os manifestos do Kubernetes e a configuração do deploy guiado. Não há nada para montar entre o primeiro commit e o deploy.",
+      howTo: [
+        "Escolhe o cartão e escreve, além do nome, o utilizador ou a organização do GitHub onde vai ficar o repositório.",
+        "Cria o repositório no GitHub com o mesmo nome e empurra a `main`: o fluxo `image` verifica, publica em `ghcr.io` e assina.",
+        "O resumo dessa execução dá o comando (`sh scripts/use-image.sh …`) que põe a imagem no manifesto; faz o commit, abre o pull request e pede a aprovação.",
+        "Depois do merge, faz o deploy guiado para Staging e para Production. O ficheiro `docs/golden-path.md` do projecto tem o caminho inteiro.",
+      ],
+      flow: [
+        "É o template do Delonix (`templates/projects/go`) com os ficheiros de `templates/golden/go` por cima; os do Delonix não mudam.",
+        "O `.dxtutor/deploy.json` só aceita imagens assinadas pelo fluxo `image` da `main` desse repositório (cosign, sem chave para guardar).",
+        "A imagem vai sempre por digest: uma tag podia mudar depois de o deploy estar aprovado.",
+      ],
+      limits: [
+        "Por agora só para Go.",
+        "O IDE não cria o repositório no GitHub nem protege a `main`: isso é teu.",
+        "O cluster tem de poder descarregar a imagem: torna o pacote público ou dá um pull secret ao namespace.",
+        "Vault, orçamento de erro e janelas de mudança ficam por ligar, e a produção pede um motivo enquanto não estiverem.",
+      ],
+      covers: ["newproject:owner"],
     },
   ],
 };

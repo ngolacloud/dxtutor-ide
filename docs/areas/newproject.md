@@ -26,6 +26,11 @@ Dockerfile, compose, CI, ADRs, runbooks, dotfiles).
   e a saída da instalação por `scaffold://output`; corre no seu grupo de processos (o `killpg` aos 15 min leva os filhos,
   que seguravam os pipes). Passo `newproject` do auto-teste (o último: abre o projecto novo como workspace). O certificado local (`tls/`) dos templates
   com HTTPS não é gerado: o resumo diz como.
+- **Golden paths** (ADR-0015 O7, `templates/golden/<template>/`, embutidos pelo mesmo `build.rs`): os ficheiros que ligam um
+  template à produção (o fluxo `image`, `deploy/k8s/`, `.dxtutor/deploy.json`, `scripts/use-image.sh`, `docs/golden-path.md`),
+  postos por cima dos do Delonix. São nossos: mudam-se aqui. Um novo precisa da pasta e de uma linha no `GOLDEN_CATALOG`. Pedem
+  o `owner` do GitHub (`__OWNER__`, e `__OWNER_LOWER__` na imagem); os outros templates recusam-no. As acções do GitHub vão
+  por commit. Quem prova que o deploy guiado os lê é o `the_guided_deploy_reads_a_golden_path_as_it_comes`.
 - **UI** (`features/newproject`, governada por A7/A8): um modal como o do Learning Track (Linguagens, Frameworks,
   Servidores web, Aplicações), o formulário (nome, pasta, versão), o diálogo de aprovação partilhado e a pasta aberta
   logo como workspace. Entradas: Boas-vindas › Começar › «Novo projecto…», File › New Project…, paleta «File: New Project…».

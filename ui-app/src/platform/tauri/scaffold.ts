@@ -6,13 +6,13 @@ import { invoke, type Invoker } from "./core";
 export const scaffoldClient = (inv: Invoker = invoke) => ({
   templates: (): Promise<unknown> => inv<unknown>("project_templates"),
   /** Onde fica e o que acontece; não escreve nada. */
-  plan: (parent: string, name: string, template: string, version: string | null, install: boolean): Promise<unknown> =>
-    inv<unknown>("project_new_plan", { parent, name, template, version, install }),
+  plan: (parent: string, name: string, template: string, version: string | null, install: boolean, owner: string | null): Promise<unknown> =>
+    inv<unknown>("project_new_plan", { parent, name, template, version, install, owner }),
   /** Cria o projecto (depois da aprovação): ficheiros, dependências (`install`), `git init` e o commit
    *  `chore: scaffold`; auditado. Cada fase chega por `scaffold://progress`, a saída da instalação por
    *  `scaffold://output`. */
-  create: (parent: string, name: string, template: string, version: string | null, install: boolean): Promise<unknown> =>
-    inv<unknown>("project_new", { parent, name, template, version, install }),
+  create: (parent: string, name: string, template: string, version: string | null, install: boolean, owner: string | null): Promise<unknown> =>
+    inv<unknown>("project_new", { parent, name, template, version, install, owner }),
   /* ───── ADR-0017: o Co-Dev abre a pasta do projecto sozinho (`commands/scaffold.rs`) ───── */
   /** A pasta dos projectos (`home` ou a por omissão), se existe e se está autorizada. */
   codevHome: (home: string | null): Promise<unknown> => inv<unknown>("codev_project_home", { home }),

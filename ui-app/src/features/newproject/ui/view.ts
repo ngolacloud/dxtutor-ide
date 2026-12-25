@@ -5,7 +5,7 @@
 
 import { esc } from "../../../core";
 import { registerActions } from "../../../app/actions";
-import { byGroup, joinPath, slug, type Created, type Phase, type Template } from "../domain/catalog";
+import { byGroup, joinPath, ownerProblem, slug, type Created, type Phase, type Template } from "../domain/catalog";
 import type { NewProject, NewProjectState } from "../application/new-project";
 import type { NewProjectKey } from "./messages";
 
@@ -19,6 +19,14 @@ function nameError(t: T, s: NewProjectState, problem: "empty" | "shape" | null):
   if (!problem) return "";
   return problem === "empty" ? t("nameEmpty") : t("nameShape", { slug: slug(s.name) });
 }
+
+const repoOf = (s: NewProjectState): string => `${s.owner || "…"}/${s.name || "…"}`;
+const ownerError = (t: T, s: NewProjectState): string => {
+  const p = ownerProblem(s.owner);
+  return p === "shape" ? t("ownerShape") : p && s.name ? t("ownerEmpty") : "";
+};
+/** O que falta para o botão de criar. */
+const blocked = (s: NewProjectState, problem: "empty" | "shape" | null): boolean => !!problem || !s.parent || (!!s.selected?.needsOwner && !!ownerProblem(s.owner));
 
 function resultLines(t: T, r: Created): string[] {
   const out: string[] = [];
@@ -69,7 +77,7 @@ export function renderNewProject(t: T, s: NewProjectState, problem: "empty" | "s
   if (s.step === "done") {
     const r = s.result;
     const top = r ? `<p class="np-ok">${esc(t("done", { name: s.name, files: r.files }))}</p>` : "";
-    const notes = r ? `<ul class="np-notes">${resultLines(t, r).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "";
+    const notes = r ? `<ul class="np-notes">${[...resultLines(t, r), ...(s.selected?.needsOwner ? [t("goldenNext", { repo: repoOf(s) })] : [])].map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "";
     return `<div class="np-box">${head}${top}${err}${phasesHtml(t, s.phases)}${notes}${logHtml(t, s.log, !!s.error)}<div class="np-foot"><button class="mini pri" data-action="newproject:close">${esc(t("close"))}</button></div></div>`;
   }
   const versions = x.version
@@ -79,7 +87,7 @@ export function renderNewProject(t: T, s: NewProjectState, problem: "empty" | "s
   return `<div class="np-box">${head}<div class="np-chosen"><span class="g">${esc(x.icon)}</span><div><b>${esc(x.name)}</b><small>${esc(x.summary)}</small><small class="np-dim">${esc(ports)}</small></div></div>
 <label class="np-f"><span>${esc(t("name"))}</span><input id="np-name" data-action="newproject:name" value="${esc(s.name)}" spellcheck="false" autocomplete="off"><small id="np-name-err" class="np-err">${esc(nameError(t, s, problem))}</small><small class="np-dim">${esc(t("nameHint"))}</small></label>
 <label class="np-f"><span>${esc(t("parent"))}</span><div class="np-row"><input id="np-parent" data-action="newproject:parentText" value="${esc(s.parent)}" spellcheck="false"><button class="mini" data-action="newproject:parent">${esc(t("choose"))}</button></div><small id="np-where" class="np-dim">${esc(s.parent && s.name ? t("where", { dir: joinPath(s.parent, s.name) }) : "")}</small></label>
-${versions}${x.install ? `<label class="np-chk"><input type="checkbox" data-action="newproject:install"${s.install ? " checked" : ""}><span>${esc(t("installDeps"))} <code>${esc(x.install)}</code></span><small class="np-dim">${esc(t("installHint"))}</small></label>` : ""}${err}<div class="np-foot"><button class="lnk" data-action="newproject:back">${esc(t("back"))}</button><button class="mini pri" data-action="newproject:create"${problem || !s.parent ? " disabled" : ""}>${esc(t("create"))}</button></div></div>`;
+${x.needsOwner ? `<label class="np-f"><span>${esc(t("owner"))}</span><input id="np-owner" data-action="newproject:owner" value="${esc(s.owner)}" spellcheck="false" autocomplete="off"><small id="np-owner-err" class="np-err">${esc(ownerError(t, s))}</small><small id="np-owner-hint" class="np-dim">${esc(t("ownerHint", { repo: repoOf(s) }))}</small></label>` : ""}${versions}${x.install ? `<label class="np-chk"><input type="checkbox" data-action="newproject:install"${s.install ? " checked" : ""}><span>${esc(t("installDeps"))} <code>${esc(x.install)}</code></span><small class="np-dim">${esc(t("installHint"))}</small></label>` : ""}${err}<div class="np-foot"><button class="lnk" data-action="newproject:back">${esc(t("back"))}</button><button class="mini pri" data-action="newproject:create"${blocked(s, problem) ? " disabled" : ""}>${esc(t("create"))}</button></div></div>`;
 }
 
 /** Monta o modal (`#np`, no body) e liga os botões. */
@@ -124,13 +132,17 @@ export function mountNewProject(np: NewProject, t: T): void {
     const where = document.getElementById("np-where");
     if (where) where.textContent = s.parent && s.name ? t("where", { dir: joinPath(s.parent, s.name) }) : "";
     const go = document.querySelector<HTMLButtonElement>('[data-action="newproject:create"]');
-    if (go) go.disabled = !!problem || !s.parent;
+    if (go) go.disabled = blocked(s, problem);
+    const oe = document.getElementById("np-owner-err"), oh = document.getElementById("np-owner-hint");
+    if (oe) oe.textContent = ownerError(t, s);
+    if (oh) oh.textContent = t("ownerHint", { repo: repoOf(s) });
   };
   registerActions({
     "newproject:close": { click: () => np.close() },
     "newproject:pick": { click: (c) => np.pick(c.on) },
     "newproject:back": { click: () => np.back() },
     "newproject:name": { input: (c) => { problem = np.setName(c.value); live(); } },
+    "newproject:owner": { input: (c) => { np.setOwner(c.value); live(); } },
     "newproject:parentText": { input: (c) => { np.setParent(c.value); live(); } },
     "newproject:parent": { click: () => { void np.chooseParent(); } },
     "newproject:version": { change: (c) => np.setVersion(c.value) },
