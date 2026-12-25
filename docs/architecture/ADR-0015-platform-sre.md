@@ -31,8 +31,9 @@ adiadas até o dono as reabrir; não se inventa uma fonte de dados.
 | O5 | Terragrunt no pipeline de IaC: uma unidade corre as etapas pelo `terragrunt`, com o mesmo plano revisto e o mesmo bloqueio (`tutor_eval::terragrunt`) | em PR (`feat/o5-terragrunt`); tutor-eval 413/413, tutor-agent 281/281 e tutor-platform 69/69 em macOS, com um `terragrunt` falso; ui:test 2400/2400 sem diff de golden; e2e não se aplica (nenhum markup muda); passo `iac` do auto-teste escrito e por correr; a prova com um `terragrunt` real fica para a checklist |
 | O6a | A imagem do `dx-secret-check`: o programa (`crates/tutor-secret-check`), a imagem (`secret-check/`) e o fluxo que a constrói, prova e publica em `ghcr.io/ngolacloud/dx-secret-check`, amd64 e arm64 | feita (#599, 2026-12-25); a 0.1.0 publicada no mesmo dia; detalhe abaixo |
 | O6b | A etapa `secret-check` do deploy guiado corre a imagem, fixada por digest, num Job do cluster | feita (#600, 2026-12-25); a prova num cluster de staging fica para a checklist |
-| O7a | O primeiro «golden path»: o serviço Go do Novo projecto com o pipeline da imagem e o deploy guiado já ligados | em PR (2026-12-25); detalhe abaixo |
-| O7b | O mesmo para os outros templates que servem HTTP: Rust, Node.js, FastAPI, NestJS, Next.js, Django, Laravel | por fazer |
+| O7a | O primeiro «golden path»: o serviço Go do Novo projecto com o pipeline da imagem e o deploy guiado já ligados | feita (#601, 2026-12-25); a prova ao vivo fica para a checklist |
+| O7b | O mesmo para os cinco que não guardam estado: Rust, Node.js, FastAPI, NestJS e Next.js | em PR (2026-12-25); detalhe abaixo |
+| O7c | O mesmo para o Django e o Laravel, que precisam de base de dados persistente e de segredos para arrancarem | por fazer |
 
 ### O6 — a imagem do `dx-secret-check` (decisão do dono, 2026-12-25: no GHCR das imagens dos cursos)
 
@@ -100,6 +101,29 @@ O fluxo `image` não correu no GitHub, nem a imagem foi construída ou posta num
 **Ao vivo, pelo dono (conta do GitHub e um cluster de staging):** criar o projecto, empurrar para um repositório novo, ver a
 imagem publicada e assinada, fundir o PR do `use-image.sh` e fazer o deploy para staging com `cosign` instalado: a verificação
 `signature` fica verde e o rollout acaba.
+
+**O7b — os cinco sem estado** (o dono mandou avançar antes da prova ao vivo da O7a):
+- **Um só molde:** o fluxo, os manifestos, o `deploy.json`, o script e o guia são os mesmos para todos
+  (`templates/golden/_common/`); cada template só diz a memória, as arquitecturas e os passos do CI dele. O que a prova ao vivo
+  do Go corrigir fica corrigido em todos.
+- **`/tmp` escrevível** e o resto só de leitura, como no `compose.yaml` de cada um.
+- **amd64 por omissão**, menos no Go: a outra arquitectura compila-se por emulação, lenta no Rust e no Next.js. Muda-se numa
+  linha (`PLATFORMS`), e o guia do projecto di-lo.
+- **Django e Laravel ficam para a O7c:** em produção recusam arrancar sem chave (e o Django sem `ALLOWED_HOSTS` nem
+  `DATABASE_URL`), e guardam os dados em disco. É outro manifesto: um volume ou uma base, e segredos.
+
+- **Os modelos do Delonix sincronizados** (estavam em 2026-12-03). Correr os projectos a sério mostrou que o golden path do Go,
+  já na `develop`, não publicava a primeira imagem: `make vuln` dava 18 vulnerabilidades em dependências fixadas. O NestJS e
+  o Next.js também falhavam no `check` deles. Corrigido na raiz (ngolacloud/delonix#1675), com os três modelos de Node no CI
+  de lá. A sincronização traz ainda um `Dockerfile` só de desenvolvimento: o fluxo `image` publica o `Dockerfile.prod`.
+- **A formatação não trava uma imagem:** fica para o `ci.yml` do projecto.
+
+Provas da O7b: os passos do `check.yml` corridos nos seis projectos gerados (Go 1.26 e 1.27, NestJS 11 e 12), todos a passar com a
+correcção do Delonix; as seis imagens construídas do `Dockerfile.prod` (arm64) e arrancadas com o utilizador, a memória, a raiz
+só de leitura e as capacidades do manifesto: prontas em ~1 s, `smoke.sh` a passar, saída 0 ao SIGTERM. `tutor-scaffold` 11/11 e
+`scaffold` da app 9/9, com o plano do deploy guiado a ler os seis; ui:test 2778/2778 sem mudar goldens; passos `ui`, `newproject`
+e `csp` do auto-teste PASS no macOS (o auto-teste inteiro não correu); e2e `newproject-golden` 1/1. O fluxo no GitHub, a imagem
+amd64 e o cluster continuam a ser a prova ao vivo da O7a.
 
 ## Defeitos encontrados, por corrigir
 

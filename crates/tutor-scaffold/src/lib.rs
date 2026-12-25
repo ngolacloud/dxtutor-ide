@@ -16,7 +16,7 @@
 //! `templates/projects/SOURCE`): change them there.
 //!
 //! A **golden path** (ADR-0015 O7) is one of those templates with the files that connect it to an image pipeline
-//! and to the guided deploy (`templates/golden/<template>/`, ours). Those files name the project's repository, so
+//! and to the guided deploy (`templates/golden/`, ours: `_common/` and what each template has of its own). Those files name the project's repository, so
 //! it asks for the GitHub owner (`__OWNER__`, and `__OWNER_LOWER__` for the image).
 
 use std::path::{Path, PathBuf};
@@ -144,13 +144,60 @@ const CATALOG: &[(&str, &str, &str, &str, &str, &str)] = &[
     ),
 ];
 
+macro_rules! golden_summary {
+    ($what:literal) => {
+        concat!(
+            "The ",
+            $what,
+            " with its path to production connected: signed images on ghcr.io, manifests and the guided deploy."
+        )
+    };
+}
+
 /// The golden paths: `(id, the template it starts from, name, summary)`.
-const GOLDEN_CATALOG: &[(&str, &str, &str, &str)] = &[(
-    "golden-go",
-    "go",
-    "Go service, ready to deploy",
-    "The Go service with its path to production connected: signed images on ghcr.io, manifests and the guided deploy.",
-)];
+const GOLDEN_CATALOG: &[(&str, &str, &str, &str)] = &[
+    (
+        "golden-go",
+        "go",
+        "Go service, ready to deploy",
+        golden_summary!("Go service"),
+    ),
+    (
+        "golden-rust",
+        "rust",
+        "Rust service, ready to deploy",
+        golden_summary!("Rust service"),
+    ),
+    (
+        "golden-node",
+        "node",
+        "Node.js service, ready to deploy",
+        golden_summary!("Node.js service"),
+    ),
+    (
+        "golden-fastapi",
+        "fastapi",
+        "FastAPI service, ready to deploy",
+        golden_summary!("FastAPI service"),
+    ),
+    (
+        "golden-nestjs",
+        "nestjs",
+        "NestJS service, ready to deploy",
+        golden_summary!("NestJS service"),
+    ),
+    (
+        "golden-nextjs",
+        "nextjs",
+        "Next.js app, ready to deploy",
+        golden_summary!("Next.js app"),
+    ),
+];
+
+/// What is ours but not the project's: where the shared files are, and what each template says of itself.
+const GOLDEN_COMMON: &str = "_common";
+const GOLDEN_META: &str = "golden.meta";
+const GOLDEN_CHECK: &str = "check.yml";
 
 /// What a name typed as a template means (Delonix's `TEMPLATE_ALIASES`).
 const ALIASES: &[(&str, &str)] = &[("python", "fastapi")];
@@ -251,7 +298,7 @@ fn canonical(name: &str) -> &str {
         .unwrap_or(name)
 }
 
-/// The files of a template; of a golden path, its template's with its own over them.
+/// The files of a template; of a golden path, its template's, with the shared ones and then its own over them.
 fn files_of(template: &str) -> Option<Vec<TemplateFile>> {
     let of = |all: &[(&str, &[TemplateFile])], id: &str| {
         all.iter().find(|(n, _)| *n == id).map(|(_, f)| f.to_vec())
@@ -259,11 +306,31 @@ fn files_of(template: &str) -> Option<Vec<TemplateFile>> {
     let Some(base) = golden_base(template) else {
         return of(TEMPLATES, template);
     };
-    let ours = of(GOLDEN, base)?;
     let mut files = of(TEMPLATES, base)?;
-    files.retain(|(rel, _, _)| !ours.iter().any(|(r, _, _)| r == rel));
-    files.extend(ours);
+    for ours in [of(GOLDEN, GOLDEN_COMMON)?, of(GOLDEN, base)?] {
+        files.retain(|(rel, _, _)| !ours.iter().any(|(r, _, _)| r == rel));
+        files.extend(ours);
+    }
+    files.retain(|(rel, _, _)| ![GOLDEN_META, GOLDEN_CHECK].contains(rel));
     Some(files)
+}
+
+/// What a golden path's template says of itself: a line of its `golden.meta`, or its check steps.
+fn golden_own(base: &str, file: &str) -> Result<&'static str, String> {
+    GOLDEN
+        .iter()
+        .find(|(n, _)| *n == base)
+        .and_then(|(_, f)| f.iter().find(|(rel, _, _)| *rel == file))
+        .map(|(_, content, _)| content.trim_end())
+        .ok_or_else(|| format!("the golden path of «{base}» has no {file}"))
+}
+
+fn golden_value(base: &str, key: &str) -> Result<&'static str, String> {
+    golden_own(base, GOLDEN_META)?
+        .lines()
+        .find_map(|l| l.split_once('=').filter(|(k, _)| *k == key))
+        .map(|(_, v)| v)
+        .ok_or_else(|| format!("the golden path of «{base}» does not say its {key}"))
 }
 
 /// The template a golden path starts from (`None`: it is not one).
@@ -544,8 +611,20 @@ pub fn render(
     let module = python_module(&req.name);
     let port = meta.port().to_string();
     let tls_port = meta.get("tls").map(String::from);
+    let golden = match golden_base(template) {
+        Some(b) => vec![
+            ("__CHECK_STEPS__", golden_own(b, GOLDEN_CHECK)?),
+            ("__MEMORY__", golden_value(b, "memory")?),
+            ("__PLATFORMS__", golden_value(b, "platforms")?),
+            ("__HEALTH__", meta.health()),
+        ],
+        None => vec![],
+    };
     let subst = |s: &str| -> String {
-        s.replace("__OWNER__", owner)
+        golden
+            .iter()
+            .fold(s.to_string(), |s, (token, v)| s.replace(token, v))
+            .replace("__OWNER__", owner)
             .replace("__OWNER_LOWER__", &owner.to_ascii_lowercase())
             .replace("__NAME__", &req.name)
             .replace("__MODULE__", &module)
@@ -1015,9 +1094,20 @@ mod tests {
             }
             let of = |p: &str| &r.files.iter().find(|f| f.rel == p).expect(p).content;
             for f in &r.files {
+                for tok in [
+                    "__OWNER",
+                    "__NAME__",
+                    "__PORT__",
+                    "__CHECK_STEPS__",
+                    "__MEMORY__",
+                    "__PLATFORMS__",
+                    "__HEALTH__",
+                ] {
+                    assert!(!f.content.contains(tok), "{id}: {tok} left in {}", f.rel);
+                }
                 assert!(
-                    !f.content.contains("__OWNER") && !f.content.contains("__NAME__"),
-                    "{id}: a token left in {}",
+                    ![GOLDEN_META, GOLDEN_CHECK].contains(&f.rel.as_str()),
+                    "{id}: {}",
                     f.rel
                 );
             }
@@ -1032,6 +1122,39 @@ mod tests {
             ] {
                 assert!(of(p).contains("ghcr.io/acme-co/shop-api"), "{p}");
             }
+            // what the pipeline runs exists in the template (which comes from Delonix, and may change there),
+            // and so does the path of the readiness probe
+            let check = golden_own(base, GOLDEN_CHECK).unwrap();
+            for cmd in check
+                .lines()
+                .filter_map(|l| l.trim().strip_prefix("- run: "))
+            {
+                let words: Vec<&str> = cmd.split(' ').collect();
+                match words[..] {
+                    ["make", target] => assert!(
+                        of("Makefile").contains(&format!("\n{target}:")),
+                        "{id}: {cmd}"
+                    ),
+                    ["pnpm", script] => assert!(
+                        of("package.json").contains(&format!("\"{script}\":")),
+                        "{id}: {cmd}"
+                    ),
+                    _ => assert!(
+                        ["rustup", "cargo", "pnpm", "echo"].contains(&words[0]),
+                        "{id}: {cmd}"
+                    ),
+                }
+            }
+            assert!(
+                of("scripts/smoke.sh").contains("/api/v1/health/ready"),
+                "{id}"
+            );
+            // the image that is published is the production one, and runs as the manifest says
+            assert!(
+                of(".github/workflows/image.yml").contains("-f Dockerfile.prod "),
+                "{id}"
+            );
+            assert!(of("Dockerfile.prod").contains("\nUSER 65532:65532"), "{id}");
             // every action by commit, as the rest of the templates
             for l in of(".github/workflows/image.yml")
                 .lines()
@@ -1062,9 +1185,12 @@ mod tests {
         )
         .unwrap_err()
         .contains("takes no owner"));
-        assert!(GOLDEN
-            .iter()
-            .all(|(b, _)| GOLDEN_CATALOG.iter().any(|g| g.1 == *b)));
+        for (dir, _) in GOLDEN {
+            assert!(
+                *dir == GOLDEN_COMMON || GOLDEN_CATALOG.iter().any(|g| g.1 == *dir),
+                "{dir}: in no catalog row"
+            );
+        }
     }
 
     #[test]

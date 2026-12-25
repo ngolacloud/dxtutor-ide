@@ -39,21 +39,22 @@ export const NEWPROJECT_NOTES: FeatureNotes = {
     },
     {
       title: "Criar um serviço pronto para deploy (golden path)",
-      where: ["Novo projecto › Prontos para deploy › «Go service, ready to deploy»"],
-      what: "O serviço em Go de sempre, já com o caminho até à produção ligado: o pipeline que publica e assina a imagem, os manifestos do Kubernetes e a configuração do deploy guiado. Não há nada para montar entre o primeiro commit e o deploy.",
+      where: ["Novo projecto › Prontos para deploy › um dos cartões «…, ready to deploy»"],
+      what: "Um serviço em Go, Rust, Node.js, FastAPI, NestJS ou Next.js, já com o caminho até à produção ligado: o pipeline que publica e assina a imagem, os manifestos do Kubernetes e a configuração do deploy guiado. Não há nada para montar entre o primeiro commit e o deploy.",
       howTo: [
-        "Escolhe o cartão e escreve, além do nome, o utilizador ou a organização do GitHub onde vai ficar o repositório.",
+        "Escolhe o cartão da tua linguagem e escreve, além do nome, o utilizador ou a organização do GitHub onde vai ficar o repositório.",
         "Cria o repositório no GitHub com o mesmo nome e empurra a `main`: o fluxo `image` verifica, publica em `ghcr.io` e assina.",
         "O resumo dessa execução dá o comando (`sh scripts/use-image.sh …`) que põe a imagem no manifesto; faz o commit, abre o pull request e pede a aprovação.",
         "Depois do merge, faz o deploy guiado para Staging e para Production. O ficheiro `docs/golden-path.md` do projecto tem o caminho inteiro.",
       ],
       flow: [
-        "É o template do Delonix (`templates/projects/go`) com os ficheiros de `templates/golden/go` por cima; os do Delonix não mudam.",
+        "É o template do Delonix (`templates/projects/<nome>`) com os ficheiros de `templates/golden` por cima (os comuns em `_common` e os do template); os do Delonix não mudam.",
         "O `.dxtutor/deploy.json` só aceita imagens assinadas pelo fluxo `image` da `main` desse repositório (cosign, sem chave para guardar).",
         "A imagem vai sempre por digest: uma tag podia mudar depois de o deploy estar aprovado.",
       ],
       limits: [
-        "Por agora só para Go.",
+        "O Django e o Laravel ainda não têm: precisam de uma base de dados que fique e de segredos para arrancarem em produção.",
+        "A imagem é para nós amd64 (a do Go também para arm64). Para outra arquitectura muda-se o `PLATFORMS` do fluxo `image`.",
         "O IDE não cria o repositório no GitHub nem protege a `main`: isso é teu.",
         "O cluster tem de poder descarregar a imagem: torna o pacote público ou dá um pull secret ao namespace.",
         "Vault, orçamento de erro e janelas de mudança ficam por ligar, e a produção pede um motivo enquanto não estiverem.",

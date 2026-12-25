@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "next dev --port __PORT__",
     "build": "next build && node scripts/copy-static.mjs",
+    "vmdist": "pnpm build && rm -rf vmdist && mkdir -p vmdist && cp -R .next/standalone/. vmdist/",
     "start": "NEXT_MANUAL_SIG_HANDLE=true PORT=${PORT:-__PORT__} node .next/standalone/server.js",
     "lint": "eslint --max-warnings=0 .",
     "format": "prettier --write app lib tests scripts instrumentation.ts next.config.ts vitest.config.mts eslint.config.mjs",
@@ -17,6 +18,11 @@
     "test": "vitest run",
     "smoke": "sh scripts/smoke.sh",
     "smoke:production": "sh scripts/smoke-production.sh",
+    "image": "docker build -f Dockerfile.prod -t __NAME__:prod .",
+    "image:dev": "docker build -f Dockerfile -t __NAME__:devbox .",
+    "devbox": "docker compose -f compose.yaml -f compose.dev.yaml up -d --build",
+    "chart:lint": "helm lint deploy/helm/__NAME__",
+    "chart:template": "helm template __NAME__ deploy/helm/__NAME__",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {
