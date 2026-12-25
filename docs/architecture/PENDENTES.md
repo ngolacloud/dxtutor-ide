@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| K1c ([0019](ADR-0019-cursos-em-licoes.md)) | C#, unidades 12 a 16 em lições interactivas; depois K1d a K1f | a unidade `cs-u12-exceptions` não tem `[[unit.step.lesson]]` no `courses/csharp/courses/csharp.toml` |
+| K1d ([0019](ADR-0019-cursos-em-licoes.md)) | C#, unidades 17 a 21 em lições interactivas; depois K1e e K1f | a unidade `cs-u17-dates-times` não tem `[[unit.step.lesson]]` no `courses/csharp/courses/csharp.toml` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.
