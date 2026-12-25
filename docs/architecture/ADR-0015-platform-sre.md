@@ -33,7 +33,7 @@ adiadas até o dono as reabrir; não se inventa uma fonte de dados.
 | O6b | A etapa `secret-check` do deploy guiado corre a imagem, fixada por digest, num Job do cluster | feita (#600, 2026-12-25); a prova num cluster de staging fica para a checklist |
 | O7a | O primeiro «golden path»: o serviço Go do Novo projecto com o pipeline da imagem e o deploy guiado já ligados | feita (#601, 2026-12-25); a prova ao vivo fica para a checklist |
 | O7b | O mesmo para os cinco que não guardam estado: Rust, Node.js, FastAPI, NestJS e Next.js | feita (#602, 2026-12-25); a prova ao vivo é a da O7a |
-| O7c | O mesmo para o Django e o Laravel, que precisam de base de dados persistente e de segredos para arrancarem | em PR (2026-12-25); detalhe abaixo |
+| O7c | O mesmo para o Django e o Laravel, que precisam de base de dados persistente e de segredos para arrancarem | feita (#603, 2026-12-25); detalhe abaixo |
 
 ### O6 — a imagem do `dx-secret-check` (decisão do dono, 2026-12-25: no GHCR das imagens dos cursos)
 

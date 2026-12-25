@@ -1,6 +1,6 @@
 # ADR-0019 — Os cursos que faltam em lições interactivas
 
-- **Estado:** proposto (2026-12-21); a ordem dos cursos é do dono
+- **Estado:** aceite (2026-12-25): o dono decidiu a ordem — C#, Kotlin, C e C++, SQL, Swift, depois Django e Docker
 - **Data:** 2026-12-21
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0005 (plugins de curso), ADR-0008 (devcontainer), `docs/areas/learn.md`, `docs/plugins/README.md`
@@ -21,7 +21,12 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 
 | Id | Curso | Unidades | Estado |
 |---|---|---|---|
-| K1 | C# | 34 | por fazer |
+| K1a | C#: 1 a 6 (básico) | 6 | em PR (2026-12-25); provas abaixo |
+| K1b | C#: 7 a 11 (arrays e listas, dicionários e conjuntos, classes, herança e interfaces, records e structs) | 5 | por fazer |
+| K1c | C#: 12 a 16 (excepções, genéricos, delegates e lambdas, LINQ, anuláveis) | 5 | por fazer |
+| K1d | C#: 17 a 21 (datas, ficheiros, texto e regex, igualdade e ordem, imutabilidade) | 5 | por fazer |
+| K1e | C#: 22 a 27 (padrões, iteradores, async, concorrência, canais, spans) | 6 | por fazer |
+| K1f | C#: 28 a 34 (estruturas de dados e algoritmos) | 7 | por fazer |
 | K2 | Kotlin | 34 | por fazer |
 | K3 | C e C++ | 34 | por fazer |
 | K4 | SQL | 34 | por fazer |
@@ -36,6 +41,20 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 
 `npm run ui:test`, `cargo test -p tutor-core lesson`, `-p tutor-grade`, o e2e `learn-lesson` e a validação estrita do
 plugin (`docs/plugins/README.md`).
+
+### K1a — C#, unidades 1 a 6 (2026-12-25)
+
+Seis lições em inglês e pt-AO (44 programas) e 18 desafios. O primeiro desafio de cada unidade mantém o id, os testes e a
+solução; os exercícios de copiar destas unidades saíram, como no Java. O curso passa a 164 passos, com a apresentação em
+português; o plugin fica na 2.1.0 (por publicar) e a imagem no avaliador 0.11.0.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede: 164 passaram, 0 falharam;
+   `dxt plugin validate courses/csharp --strict`: 0 avisos; `ui:test` 2778/2778; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade`; arch, formato, lint, clippy e fmt a 0. As seis lições e os enunciados foram ainda
+   desenhados pelo leitor da app nas duas línguas (um enunciado com `*` seguidos dentro de código saía a negrito: corrigido).
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
 
 ## Riscos
 
