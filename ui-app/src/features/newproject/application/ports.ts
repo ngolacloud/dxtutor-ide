@@ -5,8 +5,8 @@ export interface ScaffoldPort {
   /** a app desktop (pastas no disco, git) */
   available(): boolean;
   templates(): Promise<unknown>;
-  plan(parent: string, name: string, template: string, version: string | null, install: boolean): Promise<unknown>;
-  create(parent: string, name: string, template: string, version: string | null, install: boolean): Promise<unknown>;
+  plan(parent: string, name: string, template: string, version: string | null, install: boolean, owner: string | null): Promise<unknown>;
+  create(parent: string, name: string, template: string, version: string | null, install: boolean, owner: string | null): Promise<unknown>;
   /** os eventos da criação (`scaffold://progress` e `scaffold://output`), por nome; devolve o que pára de ouvir */
   onEvent(f: (name: "progress" | "output", payload: unknown) => void): () => void;
 }

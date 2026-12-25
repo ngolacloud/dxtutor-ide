@@ -5,6 +5,10 @@ export const NEW_PROJECT_MESSAGES = {
   en: {
     title: "New Project",
     intro: "Pick a language, a framework or a server. The project comes complete — code, tests, Dockerfile, compose, CI, ADRs and runbooks — from the same templates as `delonix init -t`, and opens as your workspace.",
+    golden: "Ready to deploy", owner: "GitHub user or organization",
+    ownerHint: "The pipeline publishes and signs the image for github.com/{repo}, and the deploy only accepts that signature. The repository is yours to create.",
+    ownerEmpty: "Say where the repository will be.", ownerShape: "Use letters, digits and inner hyphens (at most 39).",
+    goldenNext: "Next: create github.com/{repo} and push main. The pipeline publishes and signs the first image; docs/golden-path.md has the rest of the way.",
     language: "Languages", framework: "Frameworks", server: "Web servers", app: "Applications", other: "Other",
     files: "{n} files", loading: "Loading the templates…", close: "Close", back: "← Back",
     name: "Project name", nameHint: "Lowercase letters, digits and hyphens — it becomes the folder, the image tag and the package name.",
@@ -38,6 +42,10 @@ export const NEW_PROJECT_MESSAGES = {
   ptAO: {
     title: "Novo projecto",
     intro: "Escolhe uma linguagem, um framework ou um servidor. O projecto vem completo — código, testes, Dockerfile, compose, CI, ADRs e runbooks — dos mesmos templates do `delonix init -t`, e abre-se como o teu workspace.",
+    golden: "Prontos para deploy", owner: "Utilizador ou organização do GitHub",
+    ownerHint: "O pipeline publica e assina a imagem de github.com/{repo}, e o deploy só aceita essa assinatura. O repositório és tu que o crias.",
+    ownerEmpty: "Diz onde vai ficar o repositório.", ownerShape: "Usa letras, dígitos e hífenes no meio (até 39).",
+    goldenNext: "A seguir: cria github.com/{repo} e empurra a main. O pipeline publica e assina a primeira imagem; o resto do caminho está em docs/golden-path.md.",
     language: "Linguagens", framework: "Frameworks", server: "Servidores web", app: "Aplicações", other: "Outros",
     files: "{n} ficheiros", loading: "A carregar os templates…", close: "Fechar", back: "← Voltar",
     name: "Nome do projecto", nameHint: "Letras minúsculas, dígitos e hífenes — vira o nome da pasta, a tag da imagem e o nome do pacote.",

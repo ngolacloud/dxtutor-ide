@@ -507,3 +507,13 @@ cores RGB desapareciam: o xterm cria `<style>` e escreve atributos de estilo, e 
 resultado (a cor calculada), não só a ausência de violações.
 
 **Verifica-se:** os passos `terminalStyles` e `csp`.
+
+## L39 — Um `ui:build` que falha calado deixa o auto-teste a provar a página anterior
+
+**Aconteceu:** em 2026-12-25, na O7a, a saída do `ui:build` ia para `/dev/null`; o `tsc` falhou, a app embutiu o `dist` anterior e
+o auto-teste deu PASSOU sem nada do passo novo. Viu-se por o relatório não trazer os valores novos.
+
+**Regra:** cada etapa pára a seguinte quando falha (`set -e`, ou `|| exit 1` com o registo à vista), e lêem-se no relatório os
+valores que a fatia acrescentou, não só o veredicto.
+
+**Verifica-se:** `grep -rl "<texto novo do passo>" ui-app/dist` antes do `cargo build`.
