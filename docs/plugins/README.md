@@ -284,7 +284,7 @@ rest runs without it) and the programs that fail on purpose fail at run time; th
 `courses/java` (`java-u01-hello` to `java-u34-recursion-dp`) is the same in Java: the lesson programs run with
 `java Main.java`, so a compile error stops the whole program before any line runs, and the challenges are graded by
 hidden `test(...)` cases.
-`courses/csharp` (`cs-u01-hello` to `cs-u06-methods`, for now) is the same in C#: the lesson programs are top-level
+`courses/csharp` (`cs-u01-hello` to `cs-u11-records-structs`, for now) is the same in C#: the lesson programs are top-level
 statements compiled with the SDK's own compiler, so a compile error stops the whole program; the challenges hold only
 types and are graded by hidden `Test(...)` cases.
 

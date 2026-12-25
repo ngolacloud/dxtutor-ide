@@ -21,8 +21,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 
 | Id | Curso | Unidades | Estado |
 |---|---|---|---|
-| K1a | C#: 1 a 6 (básico) | 6 | em PR (2026-12-25); provas abaixo |
-| K1b | C#: 7 a 11 (arrays e listas, dicionários e conjuntos, classes, herança e interfaces, records e structs) | 5 | por fazer |
+| K1a | C#: 1 a 6 (básico) | 6 | feita (#604, 2026-12-25); provas abaixo |
+| K1b | C#: 7 a 11 (arrays e listas, dicionários e conjuntos, classes, herança e interfaces, records e structs) | 5 | em PR (2026-12-25); provas abaixo |
 | K1c | C#: 12 a 16 (excepções, genéricos, delegates e lambdas, LINQ, anuláveis) | 5 | por fazer |
 | K1d | C#: 17 a 21 (datas, ficheiros, texto e regex, igualdade e ordem, imutabilidade) | 5 | por fazer |
 | K1e | C#: 22 a 27 (padrões, iteradores, async, concorrência, canais, spans) | 6 | por fazer |
@@ -52,6 +52,21 @@ português; o plugin fica na 2.1.0 (por publicar) e a imagem no avaliador 0.11.0
    `dxt plugin validate courses/csharp --strict`: 0 avisos; `ui:test` 2778/2778; `cargo test` do `tutor-core`, do
    `tutor-plugins` e do `tutor-grade`; arch, formato, lint, clippy e fmt a 0. As seis lições e os enunciados foram ainda
    desenhados pelo leitor da app nas duas línguas (um enunciado com `*` seguidos dentro de código saía a negrito: corrigido).
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K1b — C#, unidades 7 a 11 (2026-12-25)
+
+Cinco lições em inglês e pt-AO (31 programas) e 15 desafios. Como na K1a, o primeiro desafio de cada unidade mantém o id, os
+testes, a solução e o código inicial, e os exercícios de copiar saíram. O curso passa a 159 passos; o plugin continua na 2.1.0,
+ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede: 159 passaram, 0 falharam;
+   `dxt plugin validate courses/csharp --strict`: 0 avisos; `ui:test` 2778/2778; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade`; arch, formato, lint, clippy e fmt a 0. À parte: a resposta de cada pergunta e a saída
+   de cada desenho passo a passo foram corridas no contentor, e os 15 códigos iniciais falham nos testes. Lições e enunciados
+   desenhados pelo leitor da app nas duas línguas, sem defeitos.
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
