@@ -116,9 +116,12 @@ Oito passos — Destino, Identidade, Segredos, Verificações, Estratégia, Apro
   ≤ 30 min). Produção: motivo e `production` escrito (verificados no Rust) e um **segundo aprovador** = PR fundido com
   o commit aprovado por outra pessoa (`gh`).
 - Verificações: version (HEAD limpo), sbom (syft), signature (cosign + política em `.dxtutor/deploy.json`), vulns
-  (trivy/grype), secrets, secret-check (`dx-secret-check`: «not available» até a imagem existir), drift (IaC do
+  (trivy/grype), secrets, secret-check (`dx-secret-check`: «not available» até a O6b do ADR-0015 correr a imagem num Job), drift (IaC do
   ambiente: `iac::drift`), admission (`apply --dry-run=server`), slo («not connected»), window (janelas UTC), migrations,
   staging (produção: saudável e com esta versão) e approver.
+- **A imagem do `dx-secret-check`** (`crates/tutor-secret-check`, `secret-check/`, O6a): nunca diz um valor nem um bocado
+  dele, nem numa pergunta ao DNS. Mudar o relatório para quem o lê sobe o `PROTOCOL`; mudar o programa sobe a versão do
+  crate. Provas: `cargo test -p tutor-secret-check` e `secret-check/smoke.sh IMAGEM`. Publica-se só por tag, com o OK do dono.
 - Rollout (rolling, ou o canary e o blue-green abaixo): namespace, `apply -f -` sem os Secrets, anotação
   `dxtutor.io/version`, `rollout status`; linhas pelo `deploy://output`. Auditado antes e com o resultado; registo na
   base do Project (migração 11, `deploys`), que alimenta a coluna «environments» do ciclo de vida do commit (F3).

@@ -29,8 +29,28 @@ adiadas até o dono as reabrir; não se inventa uma fonte de dados.
 | O3 | Autenticação básica no Prometheus/Loki | feita (#341, 2026-12-17); a prova com o proxy do dono fica para a checklist |
 | O4 | Blue-green no deploy guiado: a versão nova inteira sem tráfego, o tráfego muda por um rótulo do selector do Service, voltar atrás sem porta, concluir com o tráfego no green (`tutor_platform::deploy::green`, 7 comandos) | feita (#407, 2026-12-21; tutor-platform 69/69; ui:test 2180/2180 sem diff de golden; e2e `deploy-green` e `ops`; auto-teste isolado `ui,deploy` PASSOU); a prova com um cluster real fica para a checklist |
 | O5 | Terragrunt no pipeline de IaC: uma unidade corre as etapas pelo `terragrunt`, com o mesmo plano revisto e o mesmo bloqueio (`tutor_eval::terragrunt`) | em PR (`feat/o5-terragrunt`); tutor-eval 413/413, tutor-agent 281/281 e tutor-platform 69/69 em macOS, com um `terragrunt` falso; ui:test 2400/2400 sem diff de golden; e2e não se aplica (nenhum markup muda); passo `iac` do auto-teste escrito e por correr; a prova com um `terragrunt` real fica para a checklist |
-| O6 | A imagem do `dx-secret-check` (construir, publicar, o passo deixa de dizer «não disponível») | por fazer |
+| O6a | A imagem do `dx-secret-check`: o programa (`crates/tutor-secret-check`), a imagem (`secret-check/`) e o fluxo que a constrói, prova e publica em `ghcr.io/ngolacloud/dx-secret-check`, amd64 e arm64 | em PR (2026-12-25); detalhe abaixo |
+| O6b | A etapa `secret-check` do deploy guiado corre a imagem, fixada por digest, num Job do cluster | por fazer; espera pela primeira publicação (o digest só existe depois dela) |
 | O7 | «Golden paths»: a definição (dono) e depois o separador | por fazer (**dono**) |
+
+### O6 — a imagem do `dx-secret-check` (decisão do dono, 2026-12-25: no GHCR das imagens dos cursos)
+
+- **O que diz:** para cada Secret montado em `/dxtutor/secrets/<nome>`, se existe, se cada chave tem valor e se o endereço
+  para onde o valor aponta resolve dentro do cluster. Uma linha de JSON (`protocol: 1`); saída 0, 1 (algo falha) ou 2
+  (argumentos errados).
+- **Nunca um valor nem um bocado dele:** nem no relatório, nem num erro, nem numa pergunta ao DNS. O próprio endereço não se
+  diz, e um valor de que não se lê o endereço sem dúvida (uma palavra-passe com `/` ou `@` por escapar) fica `not_checked`.
+- **A imagem** tem só o binário estático: sem shell, sem root. Não se publica `latest`, e uma versão publicada nunca se troca.
+- **Publicar** é empurrar a tag `secret-check-v<versão do crate>`, só com o OK do dono. O digest fica no resumo da execução. Na
+  primeira vez, o pacote do GHCR tem de ficar público, senão o cluster não o descarrega.
+- **O que falta (O6b):** criar o Job muda o cluster, por isso a etapa passa pela aprovação e pela auditoria; não corre por si
+  ao montar o plano. Até lá, continua a dizer «não disponível».
+- **De fora:** entrar no serviço com as credenciais («login ok», previsto no AUDIT-r23). Pede o protocolo de cada serviço e
+  TLS; fica por decidir.
+
+Provas da O6a: `cargo test -p tutor-secret-check` 4/4; `secret-check/smoke.sh` (sem root, raiz só de leitura, sem capacidades,
+segredos montados como o kubelet) passa no Mac com um binário estático de glibc, e o PR prova o de musl em amd64 e arm64;
+auto-teste e e2e não se aplicam (a app não muda); ao vivo: a publicação, e um cluster real na O6b.
 
 ## Defeitos encontrados, por corrigir
 

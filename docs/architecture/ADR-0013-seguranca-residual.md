@@ -30,7 +30,7 @@ palavra solta. Nada desliga uma protecção para fazer passar um teste.
 |---|---|---|
 | S6.1 | `kubectl get deploy` e os outros verbos de leitura de infra deixam de ser «perigosos»; `kubectl rollout`/`apply`/`delete` continuam | feita (#327, 2026-12-17) |
 | S6.2a | `pip-audit`/`osv-scanner` na análise do candidato (achado em falta = alto, como os outros SCA) | feita (#332, 2026-12-17); a corrida real das duas ferramentas fica para a checklist do dono |
-| S6.2b | `clippy` de segurança no candidato: uma lista fechada de lints, a compilar só dentro da sandbox e sem rede | em PR (2026-12-24); detalhe abaixo |
+| S6.2b | `clippy` de segurança no candidato: uma lista fechada de lints, a compilar só dentro da sandbox e sem rede | feita (#598, 2026-12-24); detalhe abaixo |
 | S6.3 | O undo guarda os ficheiros não seguidos (com tecto de tamanho, dito) | feita (#331, 2026-12-17) |
 | S6.4 | O raio de impacto segue os `module_calls` com os valores do plano | feita (#334, 2026-12-17) |
 | S6.5 | Medir o risco do `exec`/`run_shell` (quem pode chamar o quê) e fechá-lo ou escrevê-lo | feita (#335, 2026-12-17): o CSP é a barreira, provado pelo passo `csp` e guardado pelo A11 do `arch:check` |
