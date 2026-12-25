@@ -192,12 +192,27 @@ const GOLDEN_CATALOG: &[(&str, &str, &str, &str)] = &[
         "Next.js app, ready to deploy",
         golden_summary!("Next.js app"),
     ),
+    (
+        "golden-django",
+        "django",
+        "Django app, ready to deploy",
+        golden_summary!("Django app"),
+    ),
+    (
+        "golden-laravel",
+        "laravel",
+        "Laravel app, ready to deploy",
+        golden_summary!("Laravel app"),
+    ),
 ];
 
 /// What is ours but not the project's: where the shared files are, and what each template says of itself.
 const GOLDEN_COMMON: &str = "_common";
 const GOLDEN_META: &str = "golden.meta";
 const GOLDEN_CHECK: &str = "check.yml";
+const GOLDEN_GUIDE: &str = "guide.md";
+/// Not files of the project.
+const GOLDEN_OURS: &[&str] = &[GOLDEN_META, GOLDEN_CHECK, GOLDEN_GUIDE];
 
 /// What a name typed as a template means (Delonix's `TEMPLATE_ALIASES`).
 const ALIASES: &[(&str, &str)] = &[("python", "fastapi")];
@@ -311,7 +326,7 @@ fn files_of(template: &str) -> Option<Vec<TemplateFile>> {
         files.retain(|(rel, _, _)| !ours.iter().any(|(r, _, _)| r == rel));
         files.extend(ours);
     }
-    files.retain(|(rel, _, _)| ![GOLDEN_META, GOLDEN_CHECK].contains(rel));
+    files.retain(|(rel, _, _)| !GOLDEN_OURS.contains(rel));
     Some(files)
 }
 
@@ -611,8 +626,14 @@ pub fn render(
     let module = python_module(&req.name);
     let port = meta.port().to_string();
     let tls_port = meta.get("tls").map(String::from);
+    // the section of the guide that only some have
+    let guide = golden_base(template)
+        .and_then(|b| golden_own(b, GOLDEN_GUIDE).ok())
+        .map(|g| format!("{g}\n\n"))
+        .unwrap_or_default();
     let golden = match golden_base(template) {
         Some(b) => vec![
+            ("__GUIDE__", guide.as_str()),
             ("__CHECK_STEPS__", golden_own(b, GOLDEN_CHECK)?),
             ("__MEMORY__", golden_value(b, "memory")?),
             ("__PLATFORMS__", golden_value(b, "platforms")?),
@@ -1102,14 +1123,11 @@ mod tests {
                     "__MEMORY__",
                     "__PLATFORMS__",
                     "__HEALTH__",
+                    "__GUIDE__",
                 ] {
                     assert!(!f.content.contains(tok), "{id}: {tok} left in {}", f.rel);
                 }
-                assert!(
-                    ![GOLDEN_META, GOLDEN_CHECK].contains(&f.rel.as_str()),
-                    "{id}: {}",
-                    f.rel
-                );
+                assert!(!GOLDEN_OURS.contains(&f.rel.as_str()), "{id}: {}", f.rel);
             }
             // the signature is asked of the repository as GitHub writes it; the image is in lower case
             assert!(of(".dxtutor/deploy.json").contains(
@@ -1139,8 +1157,12 @@ mod tests {
                         of("package.json").contains(&format!("\"{script}\":")),
                         "{id}: {cmd}"
                     ),
+                    ["composer", script] => assert!(
+                        of("composer.json").contains(&format!("\"{script}\":")),
+                        "{id}: {cmd}"
+                    ),
                     _ => assert!(
-                        ["rustup", "cargo", "pnpm", "echo"].contains(&words[0]),
+                        ["rustup", "cargo", "pnpm", "echo", "uv", "composer"].contains(&words[0]),
                         "{id}: {cmd}"
                     ),
                 }
@@ -1154,7 +1176,33 @@ mod tests {
                 of(".github/workflows/image.yml").contains("-f Dockerfile.prod "),
                 "{id}"
             );
-            assert!(of("Dockerfile.prod").contains("\nUSER 65532:65532"), "{id}");
+            let app = of("deploy/k8s/app.yaml");
+            let uid = app
+                .split_once("runAsUser: ")
+                .and_then(|(_, r)| r.lines().next())
+                .unwrap();
+            assert!(
+                of("Dockerfile.prod").contains(&format!("\nUSER {uid}:{uid}"))
+                    || of("Dockerfile.prod").contains(&format!("--uid {uid} --gid app")),
+                "{id}: {uid}"
+            );
+            // the ones that keep data: one pod at a time over the volume, and the key only by its name
+            let keeps = ["django", "laravel"].contains(base);
+            for sign in [
+                "kind: PersistentVolumeClaim",
+                "claimName: shop-api-data",
+                "type: Recreate",
+                "secretKeyRef:",
+                "fsGroup:",
+            ] {
+                assert_eq!(app.contains(sign), keeps, "{id}: {sign}");
+            }
+            assert!(app.contains("  replicas: 1\n") && !app.contains("kind: Secret\n"));
+            assert_eq!(
+                of("docs/golden-path.md").contains("## The key and the database"),
+                keeps,
+                "{id}"
+            );
             // every action by commit, as the rest of the templates
             for l in of(".github/workflows/image.yml")
                 .lines()

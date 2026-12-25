@@ -524,6 +524,7 @@ valores que a fatia acrescentou, não só o veredicto.
 deploy). Ao correr os passos do fluxo, o `make vuln` falhava: nenhum projecto criado publicaria a primeira imagem.
 
 **Regra:** um modelo prova-se a gerar o projecto e a correr nele o que o fluxo dele corre, sem o `.env` (o git não o leva), e a
-arrancar a imagem com as restrições do manifesto. As dependências mudam sem commits nossos: repete-se a cada sincronização.
+arrancar a imagem com as restrições do manifesto. E outra vez com o `.env` gerado, que é o que a pessoa tem na máquina: na O7c
+um teste do Laravel só falhava com ele. As dependências mudam sem commits nossos: repete-se a cada sincronização.
 
 **Verifica-se:** os passos de `templates/golden/<template>/check.yml` num projecto gerado, e `docker build -f Dockerfile.prod`.

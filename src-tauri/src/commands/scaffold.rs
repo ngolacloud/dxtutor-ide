@@ -559,7 +559,7 @@ mod tests {
             .filter(|t| t.needs_owner)
             .map(|t| t.id)
             .collect();
-        assert!(ids.len() >= 6, "{ids:?}");
+        assert!(ids.len() >= 8, "{ids:?}");
         for id in &ids {
             deploy_reads(id);
         }
@@ -633,10 +633,16 @@ mod tests {
         );
         let of = |id: &str| p.gates.iter().find(|g| g.id == id).unwrap().status;
         assert_eq!((of("version"), of("signature")), (Status::Ok, Status::Ok));
-        // no Secret to wait for, no IaC that could drift
+        // no IaC that could drift; and only the ones with a key have a Secret to wait for
+        assert_eq!(of("drift"), Status::Skipped);
+        let key = deploy::expected_secrets(&deploy::read_manifests(&dir, "deploy/k8s").unwrap());
+        let (want, check) = match id {
+            "golden-django" | "golden-laravel" => (vec!["shop-api"], Status::NotConnected),
+            _ => (vec![], Status::Skipped),
+        };
         assert_eq!(
-            (of("secret-check"), of("drift")),
-            (Status::Skipped, Status::Skipped)
+            (key, of("secret-check")),
+            (want.iter().map(|s| s.to_string()).collect(), check)
         );
         assert!(p.blockers.is_empty(), "{:?}", p.blockers);
         let asked = std::fs::read_to_string(&log).unwrap();

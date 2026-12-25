@@ -4081,7 +4081,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     np.close();
     const out = { dialog, cmd: cmd.slice(0, 160), ok, phases, seenWhileBusy: [...seen].sort(), error: s.error, onDisk, golden: { cards: goldenCards, noOwner: noOwner.slice(0, 80), withOwner, disk: goldenDisk } };
     if (!dialog || !ok || !seen.has("files:ok") || phases[0] !== "files:ok" || phases[2] !== "install:skipped" || phases[4] !== "open:ok" || !/chore: scaffold/.test(onDisk)
-      || goldenCards.length < 6 || !/needs the GitHub user/.test(noOwner) || withOwner !== "made" || goldenDisk.join() !== ".dxtutor/deploy.json,.github/workflows/image.yml,deploy/k8s/app.yaml,1")
+      || goldenCards.length < 8 || !/needs the GitHub user/.test(noOwner) || withOwner !== "made" || goldenDisk.join() !== ".dxtutor/deploy.json,.github/workflows/image.yml,deploy/k8s/app.yaml,1")
       throw new Error("newproject: " + JSON.stringify(out));
     return out;
   });

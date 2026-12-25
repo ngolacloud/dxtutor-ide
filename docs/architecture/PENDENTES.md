@@ -8,7 +8,6 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| O7c ([0015](ADR-0015-platform-sre.md)) | O golden path do Django e do Laravel: base de dados persistente e segredos no cluster | `templates/golden/` não tem `django` nem `laravel` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.

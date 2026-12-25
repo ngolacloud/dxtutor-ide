@@ -29,7 +29,9 @@ Dockerfile, compose, CI, ADRs, runbooks, dotfiles).
 - **Golden paths** (ADR-0015 O7, `templates/golden/`, embutidos pelo mesmo `build.rs`): os ficheiros que ligam um
   template à produção (o fluxo `image`, `deploy/k8s/`, `.dxtutor/deploy.json`, `scripts/use-image.sh`, `docs/golden-path.md`),
   postos por cima dos do Delonix. São nossos: mudam-se aqui. Os comuns a todos estão em `_common/`; a pasta de cada template só tem o `golden.meta` (memória e
-  arquitecturas) e o `check.yml` (os passos do CI dele). Um novo precisa dessa pasta e de uma linha no `GOLDEN_CATALOG`. Pedem
+  arquitecturas) e o `check.yml` (os passos do CI dele). Um novo precisa dessa pasta e de uma linha no `GOLDEN_CATALOG`.
+  Os que guardam dados (Django, Laravel) têm ainda o `guide.md` (a secção deles no guia) e um `deploy/k8s/app.yaml` próprio: SQLite num
+  volume, um pod com `Recreate`, a chave por `secretKeyRef` (o valor só no Vault). O que mudar no `app.yaml` comum muda-se nos dois. Pedem
   o `owner` do GitHub (`__OWNER__`, e `__OWNER_LOWER__` na imagem); os outros templates recusam-no. As acções do GitHub vão
   por commit. Depois de sincronizar os modelos, correm-se os passos do `check.yml` num projecto gerado: os testes daqui só
   vêem que os comandos existem, não que passam. Quem prova que o deploy guiado os lê é o `the_guided_deploy_reads_every_golden_path_as_it_comes`.
