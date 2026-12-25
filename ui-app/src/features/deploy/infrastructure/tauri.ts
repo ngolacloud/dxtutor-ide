@@ -1,5 +1,5 @@
 /* ═════════ feature `deploy` — adaptador Tauri (r23 F4c2) ═════════
-   `deploy_plan`/`deploy_rollout`, os 5 `deploy_canary_*` (commands/deploy.rs), os 7 `deploy_green_*` (commands/deploy_green.rs), `deploy_records` (board.rs) e o
+   `deploy_plan`/`deploy_rollout`/`deploy_secret_check`, os 5 `deploy_canary_*` (commands/deploy.rs), os 7 `deploy_green_*` (commands/deploy_green.rs), `deploy_records` (board.rs) e o
    evento `deploy://output`.
    Não toca em `window`. */
 import { invoke, isDesktop, listen, type Invoker } from "../../../platform/tauri/core";
@@ -11,6 +11,7 @@ type Listen = (event: string, f: (payload: unknown) => void) => unknown;
 export const tauriDeploy = (inv: Invoker = invoke, on: Listen = (e, f) => (isDesktop() ? listen(e, f) : null)): DeployPort => ({
   plan: (root, target) => inv<DeployPlan>("deploy_plan", { root, target }),
   rollout: (root, planId, confirm, reason, waivers) => inv<DeployRecord>("deploy_rollout", { root, planId, confirm, reason, waivers }),
+  secretCheck: (root, planId, reason) => inv<DeployPlan>("deploy_secret_check", { root, planId, reason }),
   records: (root, shas) => inv<DeployRecord[]>("deploy_records", { root, shas }),
   canaryPlan: (planId, share, period) => inv<CanaryPlan>("deploy_canary_plan", { planId, share, period }),
   canaryStart: (root, planId, share, period, reason, waivers) => inv<CanaryPlan>("deploy_canary_start", { root, planId, share, period, reason, waivers }),

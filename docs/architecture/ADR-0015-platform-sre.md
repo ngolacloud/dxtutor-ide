@@ -29,8 +29,8 @@ adiadas até o dono as reabrir; não se inventa uma fonte de dados.
 | O3 | Autenticação básica no Prometheus/Loki | feita (#341, 2026-12-17); a prova com o proxy do dono fica para a checklist |
 | O4 | Blue-green no deploy guiado: a versão nova inteira sem tráfego, o tráfego muda por um rótulo do selector do Service, voltar atrás sem porta, concluir com o tráfego no green (`tutor_platform::deploy::green`, 7 comandos) | feita (#407, 2026-12-21; tutor-platform 69/69; ui:test 2180/2180 sem diff de golden; e2e `deploy-green` e `ops`; auto-teste isolado `ui,deploy` PASSOU); a prova com um cluster real fica para a checklist |
 | O5 | Terragrunt no pipeline de IaC: uma unidade corre as etapas pelo `terragrunt`, com o mesmo plano revisto e o mesmo bloqueio (`tutor_eval::terragrunt`) | em PR (`feat/o5-terragrunt`); tutor-eval 413/413, tutor-agent 281/281 e tutor-platform 69/69 em macOS, com um `terragrunt` falso; ui:test 2400/2400 sem diff de golden; e2e não se aplica (nenhum markup muda); passo `iac` do auto-teste escrito e por correr; a prova com um `terragrunt` real fica para a checklist |
-| O6a | A imagem do `dx-secret-check`: o programa (`crates/tutor-secret-check`), a imagem (`secret-check/`) e o fluxo que a constrói, prova e publica em `ghcr.io/ngolacloud/dx-secret-check`, amd64 e arm64 | em PR (2026-12-25); detalhe abaixo |
-| O6b | A etapa `secret-check` do deploy guiado corre a imagem, fixada por digest, num Job do cluster | por fazer; espera pela primeira publicação (o digest só existe depois dela) |
+| O6a | A imagem do `dx-secret-check`: o programa (`crates/tutor-secret-check`), a imagem (`secret-check/`) e o fluxo que a constrói, prova e publica em `ghcr.io/ngolacloud/dx-secret-check`, amd64 e arm64 | feita (#599, 2026-12-25); a 0.1.0 publicada no mesmo dia; detalhe abaixo |
+| O6b | A etapa `secret-check` do deploy guiado corre a imagem, fixada por digest, num Job do cluster | em PR (2026-12-25); detalhe abaixo |
 | O7 | «Golden paths»: a definição (dono) e depois o separador | por fazer (**dono**) |
 
 ### O6 — a imagem do `dx-secret-check` (decisão do dono, 2026-12-25: no GHCR das imagens dos cursos)
@@ -43,14 +43,39 @@ adiadas até o dono as reabrir; não se inventa uma fonte de dados.
 - **A imagem** tem só o binário estático: sem shell, sem root. Não se publica `latest`, e uma versão publicada nunca se troca.
 - **Publicar** é empurrar a tag `secret-check-v<versão do crate>`, só com o OK do dono. O digest fica no resumo da execução. Na
   primeira vez, o pacote do GHCR tem de ficar público, senão o cluster não o descarrega.
-- **O que falta (O6b):** criar o Job muda o cluster, por isso a etapa passa pela aprovação e pela auditoria; não corre por si
-  ao montar o plano. Até lá, continua a dizer «não disponível».
+- **Publicada:** a 0.1.0 a 2026-12-25 (tag `secret-check-v0.1.0`), pública, amd64 e arm64, com atestado verificado; digest
+  `sha256:bb01eadbb5207a1f5a76cec1c8b9dd7b72347925634b4e65c5a7db1c4a283f98`.
 - **De fora:** entrar no serviço com as credenciais («login ok», previsto no AUDIT-r23). Pede o protocolo de cada serviço e
   TLS; fica por decidir.
 
 Provas da O6a: `cargo test -p tutor-secret-check` 4/4; `secret-check/smoke.sh` (sem root, raiz só de leitura, sem capacidades,
 segredos montados como o kubelet) passa no Mac com um binário estático de glibc, e o PR prova o de musl em amd64 e arm64;
 auto-teste e e2e não se aplicam (a app não muda); ao vivo: a publicação, e um cluster real na O6b.
+
+### O6b — a etapa `secret-check` corre a imagem num Job (`crates/tutor-platform/src/deploy/secret_check.rs`)
+
+- **Montar o plano não a corre.** O passo dos segredos tem «Verificar no cluster…»: diálogo partilhado com os comandos do
+  backend (produção: motivo), auditoria antes e com o resultado (`secret-check`, `-ok`/`-failed`/`-not-run`).
+- **O Job** monta só os Secrets que os manifestos referem, com `optional` (um que falta monta vazio e a resposta di-lo; sem
+  isso o pod nunca arrancava). Sem root, sem capacidades, sem token do cluster, raiz só de leitura, 32 MiB, 120 s. É apagado
+  no fim, corra bem ou mal, e expira sozinho se isso falhar. Com `kubeCreds`, corre com a credencial curta do Vault, cujo
+  papel tem de deixar criar e apagar Jobs e ler pods e logs.
+- **A resposta decide:** verde só com tudo certo; falhada (bloqueia, sem excepção) com um segredo em falta, vazio ou com um
+  endereço que não resolve; «não ligado», com o motivo, se o Job não chegou a correr ou a resposta não se lê.
+- **Corrigido de caminho, porque a etapa depende disso:** `expected_secrets` não via a forma habitual `envFrom: [- secretRef]`
+  quando os manifestos não declaravam o próprio Secret. A verificação `secrets` passa a contá-los também, por isso pode
+  falhar onde antes passava em falso. Os marcados `optional` não se pedem.
+
+Provas da O6b: `cargo test -p tutor-platform` 77/77 (com um `kubectl` falso: o Job que se cria, as três respostas, o Job
+apagado também quando falha, os comandos corridos são os aprovados); ui:test 2777/2777 sem mudar goldens; auto-teste `ui`,
+`deploy` e `csp` PASS no macOS (sem cluster não se oferece, e pedi-lo é recusado antes da auditoria); e2e `deploy-secrets` e
+`deploy-green` 2/2. O Job nunca correu num cluster a sério: é a lista abaixo.
+
+**Ao vivo, pelo dono (num cluster de staging, nunca o de produção primeiro):**
+
+1. Com um manifesto que refere um Secret, planear para Staging: `secret-check` diz que ainda não se verificou.
+2. «Verificar no cluster…», aprovar: a linha fica verde, com as chaves e os endereços; `kubectl get jobs` já não mostra o Job.
+3. Pôr um endereço que não existe numa chave desse Secret e repetir: falha, diz a chave (nunca o valor) e o deploy fecha.
 
 ## Defeitos encontrados, por corrigir
 

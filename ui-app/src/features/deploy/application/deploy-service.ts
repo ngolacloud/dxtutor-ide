@@ -17,10 +17,12 @@ export type Say = (key: string, params?: Record<string, string | number>) => str
 export interface DeployState {
   env: string | null;
   plan: DeployPlan | null;
-  busy: "plan" | "rollout" | "canary" | "green" | null;
+  busy: "plan" | "secrets" | "rollout" | "canary" | "green" | null;
   error: string | null;
   waivers: Record<string, string>;
   lines: string[];
+  /** what the secret-check ran (ADR-0015 O6b), shown in its own step */
+  checkLines: string[];
   record: DeployRecord | null;
   /** the project's recent deploys (Environments' history, the wizard's Record) */
   recent: DeployRecord[];
@@ -47,7 +49,7 @@ const msg = (e: unknown): string => (e instanceof Error ? e.message : typeof e =
 export function makeDeploy(deps: { deploy: DeployPort; world: WorldPort; human: HumanPort; say: Say }) {
   const { deploy, world, human, say } = deps;
   const st: DeployState = {
-    env: null, plan: null, busy: null, error: null, waivers: {}, lines: [], record: null, recent: [], open: null,
+    env: null, plan: null, busy: null, error: null, waivers: {}, lines: [], checkLines: [], record: null, recent: [], open: null,
     strategy: "rolling", share: 25, period: "15m", canary: null, analysis: null, canaryWaivers: {},
     green: null, greenState: null,
   };
@@ -57,7 +59,7 @@ export function makeDeploy(deps: { deploy: DeployPort; world: WorldPort; human: 
   deploy.onOutput((id, line) => {
     // a canary's abort and a blue-green's way back have no plan behind them (the cluster is the truth), so they send an empty id
     const mine = st.plan && (id === st.plan.id || id === "");
-    if (mine && st.busy !== null && st.busy !== "plan") { st.lines.push(line); emit(); }
+    if (mine && st.busy !== null && st.busy !== "plan") { (st.busy === "secrets" ? st.checkLines : st.lines).push(line); emit(); }
   });
 
   async function loadRecent(): Promise<void> {
@@ -71,7 +73,7 @@ export function makeDeploy(deps: { deploy: DeployPort; world: WorldPort; human: 
   async function plan(env: string): Promise<void> {
     const root = world.root();
     if (!root || st.busy) return;
-    Object.assign(st, { env, plan: null, busy: "plan", error: null, waivers: {}, lines: [], record: null, open: null, canary: null, analysis: null, canaryWaivers: {}, green: null, greenState: null });
+    Object.assign(st, { env, plan: null, busy: "plan", error: null, waivers: {}, lines: [], checkLines: [], record: null, open: null, canary: null, analysis: null, canaryWaivers: {}, green: null, greenState: null });
     emit();
     try { st.plan = await deploy.plan(root, world.target(env)); }
     catch (e) { st.error = msg(e); }
@@ -91,6 +93,26 @@ export function makeDeploy(deps: { deploy: DeployPort; world: WorldPort; human: 
     emit();
   }
   function unwaive(gate: string): void { const w = { ...st.waivers }; delete w[gate]; st.waivers = w; emit(); }
+
+  /** The secret-check (ADR-0015 O6b): a temporary Job in the cluster, approved with its exact commands. The plan
+      comes back with the answer, so what blocks and what can be waived are the backend's. */
+  async function checkSecrets(): Promise<void> {
+    const p = st.plan, root = world.root();
+    if (!p?.secretCheck || !root || st.busy || st.record) return;
+    const d = await human.approve({
+      title: say("checkSecretsWhat", { env: p.env }), command: p.secretCheck.commands.join("\n"),
+      scope: say("scope", { ctx: p.context, ns: p.namespace }), reasonRequired: p.env === "production",
+    });
+    if (!d.approved) return;
+    st.busy = "secrets"; st.checkLines = []; st.error = null; emit();
+    try {
+      const after = await deploy.secretCheck(root, p.id, d.reason || null);
+      st.plan = after;
+      // an answer takes the place of the reason to go without one
+      st.waivers = Object.fromEntries(Object.entries(st.waivers).filter(([g]) => after.waivable.includes(g)));
+    } catch (e) { st.error = msg(e); }
+    st.busy = null; emit();
+  }
 
   /** The deploy: the shared dialog with the exact commands; the backend does the rest. */
   async function rollout(): Promise<void> {
@@ -351,7 +373,7 @@ export function makeDeploy(deps: { deploy: DeployPort; world: WorldPort; human: 
   return {
     state: (): DeployState => st,
     subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
-    open, plan, waive, unwaive, rollout, loadRecent,
+    open, plan, waive, unwaive, checkSecrets, rollout, loadRecent,
     setStrategy, setShare, setPeriod, planCanary, startCanary, refreshCanary, promoteCanary, abortCanary,
     waiveCanary, unwaiveCanary,
     planGreen, refreshGreen, startGreen, switchGreen, backGreen, finishGreen, discardGreen,

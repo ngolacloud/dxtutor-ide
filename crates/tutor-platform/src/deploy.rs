@@ -7,8 +7,8 @@
 //! - **Secrets:** never values. The manifests' `Secret` objects are NOT applied (the cluster reads its
 //!   secrets from Vault through the Vault Secrets Operator); the check is that each Secret the
 //!   workloads expect exists in the namespace (`kubectl get secret … -o name`: names only) and that the
-//!   environment's Vault path exists (metadata only). `dx-secret-check` (K03) is «not available» until
-//!   its image exists.
+//!   environment's Vault path exists (metadata only). What is inside them is checked by a Job in the
+//!   cluster, only when a person approves it ([`secret_check`]).
 //! - **Preflight:** SBOM (syft), signature (cosign verify), vulnerabilities (trivy/grype), IaC drift,
 //!   the cluster's admission policy (`apply --dry-run=server`), the SLO budget, the change window,
 //!   migrations, staging's health (production) and a second approver (production: the commit is in a
@@ -38,6 +38,8 @@ pub mod canary;
 // NOTAS-r23 point 4: the short-lived cluster credentials Vault issues for an environment
 pub mod creds;
 pub mod green;
+// ADR-0015 O6b: the Secrets, checked by a Job inside the cluster
+pub mod secret_check;
 
 pub use creds::KubeCreds;
 
@@ -326,24 +328,70 @@ pub fn read_manifests(root: &Path, dir: &str) -> Result<Manifests, String> {
     Ok(m)
 }
 
+/// A scalar as YAML writes it: without its quotes or the comment after it.
+fn scalar(v: &str) -> String {
+    let v = v.split(" #").next().unwrap_or("").trim();
+    v.trim_matches(['"', '\'']).to_string()
+}
+
+/// The references to a Secret under `what` (`secretRef`, `secretKeyRef`), as `(name, key)`: a block in any order or
+/// `{ name: x }`. The `optional` ones are left out: the workload starts without them.
+fn secret_refs(text: &str, what: &str) -> Vec<(String, Option<String>)> {
+    let lines: Vec<&str> = text.lines().collect();
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    let mut out = vec![];
+    for (i, l) in lines.iter().enumerate() {
+        let t = l.trim().trim_start_matches("- ").trim_start();
+        let Some(rest) = t
+            .strip_prefix(what)
+            .and_then(|r| r.trim_start().strip_prefix(':'))
+        else {
+            continue;
+        };
+        // where the key itself starts, past the «- » of a list
+        let at = indent(l) + (l.trim().len() - t.len());
+        let inline = rest.trim();
+        let fields: Vec<&str> = if let Some(b) = inline.strip_prefix('{') {
+            b.split('}').next().unwrap_or("").split(',').collect()
+        } else {
+            lines[i + 1..]
+                .iter()
+                .copied()
+                .take_while(|n| n.trim().is_empty() || indent(n) > at)
+                .collect()
+        };
+        let get = |k: &str| {
+            fields
+                .iter()
+                .filter_map(|f| f.split_once(':'))
+                .find(|(n, _)| n.trim() == k)
+                .map(|(_, v)| scalar(v))
+        };
+        if get("optional").as_deref() == Some("true") {
+            continue;
+        }
+        if let Some(n) = get("name").filter(|n| !n.is_empty()) {
+            out.push((n, get("key").filter(|k| !k.is_empty())));
+        }
+    }
+    out
+}
+
 /// The Secrets the workloads expect (`secretRef`/`secretKeyRef`/`secretName`), besides the ones the
 /// manifests declare.
 pub fn expected_secrets(m: &Manifests) -> Vec<String> {
     let mut out: Vec<String> = m.secrets.clone();
-    let lines: Vec<&str> = m.text.lines().collect();
-    for (i, l) in lines.iter().enumerate() {
-        let t = l.trim();
-        if let Some(n) = t.strip_prefix("secretName:") {
-            out.push(n.trim().trim_matches('"').to_string());
+    for l in m.text.lines() {
+        if let Some(n) = l
+            .trim()
+            .trim_start_matches("- ")
+            .strip_prefix("secretName:")
+        {
+            out.push(scalar(n));
         }
-        if t.starts_with("secretRef:") || t.starts_with("secretKeyRef:") {
-            if let Some(n) = lines
-                .get(i + 1)
-                .and_then(|n| n.trim().strip_prefix("name:"))
-            {
-                out.push(n.trim().trim_matches('"').to_string());
-            }
-        }
+    }
+    for what in ["secretRef", "secretKeyRef"] {
+        out.extend(secret_refs(&m.text, what).into_iter().map(|(n, _)| n));
     }
     out.retain(|s| !s.is_empty());
     out.sort();
@@ -516,6 +564,8 @@ pub struct DeployPlan {
     pub commands: Vec<String>,
     /// the second approver (production)
     pub approver: Option<String>,
+    /// the `secret-check` a person may run: its Secrets and its exact commands
+    pub secret_check: Option<secret_check::Offer>,
     pub notes: String,
 }
 
@@ -1244,7 +1294,7 @@ pub fn plan(t: &Tools, root: &Path, target: &Target) -> Result<DeployPlan, Strin
         gates.push(vulns_gate(t, root, &m.images));
     }
     gates.push(secrets_gate(t, root, kube, &cfg, &m, reachable));
-    gates.push(Gate::new("secret-check", Status::NotConnected, "dx-secret-check is not available: its image does not exist yet (it would read the mounted secrets in the cluster and say only exists / non-empty / host resolves / login ok)"));
+    gates.push(secret_check::gate(&m, target, reachable));
     gates.push(drift_gate(t, root, target, &cfg));
     gates.push(admission_gate(t, root, kube, &m, reachable));
     gates.push(slo_gate(t, root, &target.env, &m.deployments));
@@ -1332,6 +1382,7 @@ pub fn plan(t: &Tools, root: &Path, target: &Target) -> Result<DeployPlan, Strin
     ));
     let id = hex(&h.finalize())[..24].to_string();
     let p = DeployPlan {
+        secret_check: secret_check::offer(&id, &m, target, reachable),
         id: id.clone(),
         env: target.env.clone(),
         context: target.context.clone(),
