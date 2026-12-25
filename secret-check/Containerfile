@@ -1,0 +1,16 @@
+# A imagem do `dx-secret-check` (ADR-0015 O6): só o binário estático (musl), sem shell nem mais nada. Corre num Job do
+# cluster, com cada Secret montado em /dxtutor/secrets/<nome>, e diz só se existem, se têm valor e se o endereço resolve.
+#
+# Construída, provada e publicada pelo `.github/workflows/secret-check-image.yml` numa tag `secret-check-v<versão>`
+# (amd64 e arm64); os binários são compilados antes e copiados para `bin/<arquitectura>/`.
+FROM scratch
+ARG VERSION=dev
+ARG TARGETARCH
+LABEL org.opencontainers.image.title="dx-secret-check" \
+      org.opencontainers.image.description="Checks the Secrets mounted in a Kubernetes Job: they exist, have a value and point to a host that resolves. Never prints a value (ADR-0015)" \
+      org.opencontainers.image.source="https://github.com/ngolacloud/dxtutor-ide" \
+      org.opencontainers.image.licenses="MIT OR Apache-2.0" \
+      org.opencontainers.image.version="${VERSION}"
+COPY bin/${TARGETARCH}/dx-secret-check /dx-secret-check
+USER 65532:65532
+ENTRYPOINT ["/dx-secret-check"]

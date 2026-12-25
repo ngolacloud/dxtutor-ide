@@ -6014,6 +6014,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tutor-secret-check"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "tutor-testkit"
 version = "0.8.0"
 dependencies = [
