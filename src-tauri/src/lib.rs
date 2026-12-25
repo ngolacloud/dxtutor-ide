@@ -142,7 +142,7 @@ use commands::debug_cmds::{
 };
 use commands::deploy::{
     deploy_canary_abort, deploy_canary_plan, deploy_canary_promote, deploy_canary_start,
-    deploy_canary_status, deploy_plan, deploy_rollout,
+    deploy_canary_status, deploy_plan, deploy_rollout, deploy_secret_check,
 };
 use commands::deploy_green::{
     deploy_green_back, deploy_green_discard, deploy_green_finish, deploy_green_plan,
@@ -799,6 +799,7 @@ pub fn run() {
             vault_lease_revoke,
             deploy_plan,
             deploy_rollout,
+            deploy_secret_check,
             deploy_canary_plan,
             deploy_canary_start,
             deploy_canary_status,

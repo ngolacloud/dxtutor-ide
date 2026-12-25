@@ -18,7 +18,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Ops — infraestrutura, Kubernetes, runbooks e evidências](#ops-infraestrutura-kubernetes-runbooks-e-evidencias) — 12 acções
 - [Platform — a minha fila, revisão de PR de infra e incidentes](#platform-a-minha-fila-revisao-de-pr-de-infra-e-incidentes) — 3 acções
 - [Vault — segredos, sessão e credenciais dinâmicas](#vault-segredos-sessao-e-credenciais-dinamicas) — 3 acções
-- [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 5 acções
+- [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 6 acções
 - [Learning Track](#learning-track) — 11 acções
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
@@ -3234,11 +3234,12 @@ Pede a um motor de segredos (ex.: `database`) credenciais de curta duração. O 
 
 Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, identidade, segredos, verificações, estratégia, aprovar, rollout, registo), cada verificação com o seu estado, e o bloqueio decidido no backend. Os segredos não viajam com os manifestos: o cluster lê-os do Vault.
 
-<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `src-tauri/src/commands/deploy_green.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-12-21</sub>
+<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `src-tauri/src/commands/deploy_green.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-12-25</sub>
 
 | Acção | Onde |
 |---|---|
 | [Planear um deploy](#planear-um-deploy) | paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra › Ambientes › «Deploy…» · pane Infra › Entrega e operação › o último deploy de um ambiente · Environments › «Promote…» e «Redeploy» |
+| [Verificar os segredos dentro do cluster](#verificar-os-segredos-dentro-do-cluster) | Deploy › Segredos › «Verificar no cluster…» |
 | [Excepções com motivo](#excepcoes-com-motivo) | Deploy › Verificações › «Waive…» |
 | [Fazer o deploy](#fazer-o-deploy) | Deploy › Aprovar › «Deploy…» |
 | [Canary: uma parte dos pods primeiro](#canary-uma-parte-dos-pods-primeiro) | Deploy › Estratégia › «Canary» · Deploy › Aprovar › «Começar o canary…» |
@@ -3266,11 +3267,33 @@ Verifica tudo antes de mudar o que quer que seja: a versão (o commit em HEAD, s
 5. Com `kubeCreds` declarado, o backend pede ao Vault uma credencial curta para o cluster (`<mount>/creds/<role>`) e TODAS as chamadas ao cluster — as verificações, incluindo o ensaio da política de admissão, o rollout e o canary — correm com ela, num kubeconfig temporário 0600 que leva o teu cluster e o certificado dele mas nunca a tua credencial; o token nunca vai na linha de comandos. No fim da operação a credencial é revogada e o ficheiro apagado. Os comandos que aprovas continuam a nomear o teu kubeconfig.
 6. A verificação «credentials» nunca tem excepção: o Vault não emitir, ou o cluster recusar o token, bloqueia o deploy — voltar à tua identidade em silêncio é precisamente o que isto evita. Sem `kubeCreds`, fica «ignorada» e o deploy corre com o teu kubeconfig, como antes.
 
+<sub>Cobre: `deploy:plan`, `deploy:toggle`, `cmd:Deploy: Guided Deploy to Staging or Production`</sub>
+
+### Verificar os segredos dentro do cluster
+
+**Onde:** Deploy › Segredos › «Verificar no cluster…»
+
+Confirma, dentro do cluster, que cada Secret que o deploy espera existe, tem valor e, quando o valor é um endereço, que esse endereço resolve. Nunca mostra um valor. Planear o deploy não a corre: o Job só nasce quando aprovas.
+
+**Como usar**
+
+1. No passo dos segredos carrega «Verificar no cluster…» e aprova os comandos; em produção escreve também um motivo.
+2. Clica na linha «secret-check» para ver a resposta chave a chave.
+
+**Fluxo (por dentro)**
+
+1. O backend cria um Job temporário no namespace do ambiente, com a imagem `dx-secret-check` fixada por digest: sem root, sem capacidades, sem token do cluster, disco só de leitura, e só com os Secrets que os manifestos referem.
+2. Lê a resposta e apaga o Job, corra bem ou mal; se não o conseguir apagar, ele expira sozinho.
+3. Um segredo em falta, vazio ou com um endereço que não resolve faz a verificação falhar e bloqueia o deploy, sem excepção. Se o Job não chegou a correr (a imagem não veio, o cluster recusou-o), fica «não ligado» com o motivo.
+4. O pedido e o resultado vão ao registo de auditoria.
+
 **Limites**
 
-- O `dx-secret-check` aparece «não disponível» até a imagem existir.
+- O cluster tem de poder ir buscar a imagem a `ghcr.io`.
+- Não entra nos serviços com as credenciais: diz que o endereço resolve, não que a palavra-passe está certa.
+- Um Secret marcado `optional` no manifesto não é verificado.
 
-<sub>Cobre: `deploy:plan`, `deploy:toggle`, `cmd:Deploy: Guided Deploy to Staging or Production`</sub>
+<sub>Cobre: `deploy:secret-check`</sub>
 
 ### Excepções com motivo
 

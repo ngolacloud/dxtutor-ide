@@ -123,6 +123,82 @@ pub async fn deploy_rollout(
     roll(app, root, plan_id, confirm, reason, waivers, Way::Rolling).await
 }
 
+/// ADR-0015 O6b: runs the plan's `secret-check` — a temporary Job that reads the Secrets inside the cluster and says
+/// no value. The human approved its exact commands; production asks for a reason; audited before and with the result;
+/// the lines arrive as `deploy://output`. The plan comes back with the check's answer.
+#[tauri::command]
+pub async fn deploy_secret_check(
+    app: AppHandle,
+    root: String,
+    plan_id: String,
+    reason: Option<String>,
+) -> Result<deploy::DeployPlan, String> {
+    let reason = reason
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty());
+    let (plan, _, _, _) = deploy::kept(&plan_id)?;
+    let Some(offer) = &plan.secret_check else {
+        return Err("there is nothing to check in this plan".into());
+    };
+    if plan.env == "production" && reason.as_deref().is_none_or(|r| r.chars().count() < 3) {
+        return Err("checking the Secrets of production needs a reason".into());
+    }
+    let label = format!(
+        "secret-check of {} in {} ({}/{})",
+        offer.secrets.join(", "),
+        plan.env,
+        plan.context,
+        plan.namespace
+    );
+    crate::board::audit_backend(
+        &app,
+        &root,
+        "deploy",
+        "secret-check",
+        &label,
+        reason.as_deref(),
+    )
+    .map_err(|e| {
+        format!(
+            "not checked: the audit log could not record it ({})",
+            e.message
+        )
+    })?;
+    let app2 = app.clone();
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        deploy::secret_check::run(&plan_id, &tools(), &mut |line| {
+            let _ = app2.emit(
+                "deploy://output",
+                serde_json::json!({"planId": plan_id, "line": line}),
+            );
+        })
+    })
+    .await
+    .map_err(|e| format!("deploy task failed: {e}"))?;
+    let (action, said) = match &done {
+        Ok(p) => match p.gates.iter().find(|g| g.id == "secret-check") {
+            Some(g) if g.status == deploy::Status::Ok => ("secret-check-ok", g.summary.clone()),
+            Some(g) if g.status == deploy::Status::Failed => {
+                ("secret-check-failed", g.summary.clone())
+            }
+            g => (
+                "secret-check-not-run",
+                g.map(|g| g.summary.clone()).unwrap_or_default(),
+            ),
+        },
+        Err(e) => ("secret-check-not-run", e.clone()),
+    };
+    let _ = crate::board::audit_backend(
+        &app,
+        &root,
+        "deploy",
+        action,
+        &format!("{label} · {said}"),
+        None,
+    );
+    done
+}
+
 /// What the rollout ends: nothing before it, a canary, or a blue-green switch.
 pub(super) enum Way {
     Rolling,

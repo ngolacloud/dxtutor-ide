@@ -7,7 +7,7 @@ export const DEPLOY_NOTES: FeatureNotes = {
   summary:
     "Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, identidade, segredos, verificações, estratégia, aprovar, rollout, registo), cada verificação com o seu estado, e o bloqueio decidido no backend. Os segredos não viajam com os manifestos: o cluster lê-os do Vault.",
   code: ["crates/tutor-platform/src/deploy.rs", "src-tauri/src/commands/deploy.rs", "src-tauri/src/commands/deploy_green.rs", "crates/tutor-board/src/project/deploys.rs", "ui-app/src/features/deploy/"],
-  updated: "2026-12-21",
+  updated: "2026-12-25",
   actions: [
     {
       title: "Planear um deploy",
@@ -27,8 +27,21 @@ export const DEPLOY_NOTES: FeatureNotes = {
         "Com `kubeCreds` declarado, o backend pede ao Vault uma credencial curta para o cluster (`<mount>/creds/<role>`) e TODAS as chamadas ao cluster — as verificações, incluindo o ensaio da política de admissão, o rollout e o canary — correm com ela, num kubeconfig temporário 0600 que leva o teu cluster e o certificado dele mas nunca a tua credencial; o token nunca vai na linha de comandos. No fim da operação a credencial é revogada e o ficheiro apagado. Os comandos que aprovas continuam a nomear o teu kubeconfig.",
         "A verificação «credentials» nunca tem excepção: o Vault não emitir, ou o cluster recusar o token, bloqueia o deploy — voltar à tua identidade em silêncio é precisamente o que isto evita. Sem `kubeCreds`, fica «ignorada» e o deploy corre com o teu kubeconfig, como antes.",
       ],
-      limits: ["O `dx-secret-check` aparece «não disponível» até a imagem existir."],
       covers: ["deploy:plan", "deploy:toggle", "cmd:Deploy: Guided Deploy to Staging or Production"],
+    },
+    {
+      title: "Verificar os segredos dentro do cluster",
+      where: ["Deploy › Segredos › «Verificar no cluster…»"],
+      what: "Confirma, dentro do cluster, que cada Secret que o deploy espera existe, tem valor e, quando o valor é um endereço, que esse endereço resolve. Nunca mostra um valor. Planear o deploy não a corre: o Job só nasce quando aprovas.",
+      howTo: ["No passo dos segredos carrega «Verificar no cluster…» e aprova os comandos; em produção escreve também um motivo.", "Clica na linha «secret-check» para ver a resposta chave a chave."],
+      flow: [
+        "O backend cria um Job temporário no namespace do ambiente, com a imagem `dx-secret-check` fixada por digest: sem root, sem capacidades, sem token do cluster, disco só de leitura, e só com os Secrets que os manifestos referem.",
+        "Lê a resposta e apaga o Job, corra bem ou mal; se não o conseguir apagar, ele expira sozinho.",
+        "Um segredo em falta, vazio ou com um endereço que não resolve faz a verificação falhar e bloqueia o deploy, sem excepção. Se o Job não chegou a correr (a imagem não veio, o cluster recusou-o), fica «não ligado» com o motivo.",
+        "O pedido e o resultado vão ao registo de auditoria.",
+      ],
+      limits: ["O cluster tem de poder ir buscar a imagem a `ghcr.io`.", "Não entra nos serviços com as credenciais: diz que o endereço resolve, não que a palavra-passe está certa.", "Um Secret marcado `optional` no manifesto não é verificado."],
+      covers: ["deploy:secret-check"],
     },
     {
       title: "Excepções com motivo",

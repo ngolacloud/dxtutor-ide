@@ -57,6 +57,42 @@ fn the_manifests_without_their_secrets() {
     assert!(read_manifests(d.path(), "nope").is_err());
 }
 
+/// ADR-0015 O6b: the Secrets come only from what the workloads say, however it is written (the usual
+/// `envFrom: [- secretRef]` was missed when the manifests did not declare the Secret themselves).
+#[test]
+fn the_secrets_the_workloads_expect_however_they_are_written() {
+    let m = Manifests {
+        text: "envFrom:
+  - secretRef:
+      name: from-list   # the usual way
+  - secretRef: { name: \"inline\" }
+  - secretRef:
+      optional: true
+      name: optional-one
+env:
+  - valueFrom:
+      secretKeyRef:
+        key: K
+        name: 'key-first'
+  - configMapKeyRef:
+      name: not-a-secret
+volumes:
+  - secret:
+      secretName: mounted
+"
+        .into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        expected_secrets(&m),
+        ["from-list", "inline", "key-first", "mounted"]
+    );
+    assert_eq!(
+        secret_refs(&m.text, "secretKeyRef"),
+        [("key-first".to_string(), Some("K".to_string()))]
+    );
+}
+
 /// A project whose only infrastructure is a Helm chart has nothing that drifts: the gate says
 /// there is no IaC (skipped) instead of «not connected», which in production would block the
 /// deploy for a drift nobody can ever connect. A chart is in the pipeline's folders, not in

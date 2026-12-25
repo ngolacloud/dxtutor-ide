@@ -26,6 +26,7 @@ const PLAN = (env: string): DeployPlan => {
     id: `plan-${env}`, env, context: prod ? "prod" : "kind-dev", namespace: "shop", version: "0123456789abcdef", subject: "feat: SHOP-7 web", issue: "SHOP-7",
     identity: { git: "ana", cluster: "kind-admin", vault: null }, manifests: ["deploy/k8s/app.yaml"], deployments: ["web"], images: ["shop/web:1.0"], secretsFromVault: ["shop-env"],
     gates, strategy: "rolling", blockers: waivable, waivable, commands: ["kubectl --context kind-dev -n shop apply -f -   # deploy/k8s/app.yaml without the Secrets (shop-env)"], approver: prod ? "bruno" : null, notes: "",
+    secretCheck: { secrets: ["shop-env"], commands: ["kubectl --context kind-dev -n shop create -f -   # job/dx-secret-check-1", "kubectl --context kind-dev -n shop delete job dx-secret-check-1 --ignore-not-found"] },
   };
 };
 const REC = (env: string, ok: boolean): DeployRecord => ({ id: 1, env, context: "kind-dev", namespace: "shop", version: "0123456789abcdef", issue: "SHOP-7", actor: "ana", approver: null, at: 1, ok, failedStep: ok ? null : "rollout", waivers: "[]", gates: "{}", reason: null });
@@ -90,7 +91,7 @@ describe("domínio", () => {
   });
 });
 
-function fakes(opts: { approve?: boolean; analysis?: CanaryAnalysis; gate?: Gate; phase?: string; greenBlocked?: string; ready?: boolean; greenVersion?: string; greenFails?: string } = {}) {
+function fakes(opts: { approve?: boolean; analysis?: CanaryAnalysis; gate?: Gate; phase?: string; greenBlocked?: string; ready?: boolean; greenVersion?: string; greenFails?: string; checked?: Gate; checkFails?: string } = {}) {
   let phase = opts.phase ?? "none";
   const calls: string[] = [];
   const confirms: ApprovalRequest[] = [];
@@ -112,6 +113,14 @@ function fakes(opts: { approve?: boolean; analysis?: CanaryAnalysis; gate?: Gate
       out?.("other-plan", "not mine");
       out?.(planId, "deployment.apps/web configured");
       return REC(planId.endsWith("production") ? "production" : "staging", true);
+    },
+    secretCheck: async (root, planId, reason) => {
+      calls.push(`secretCheck ${root} ${planId} ${reason}`);
+      out?.(planId, "job.batch/dx-secret-check-1 created");
+      if (opts.checkFails) throw new Error(opts.checkFails);
+      const p = PLAN(planId.replace("plan-", "")), got = opts.checked!;
+      const less = (l: string[]) => l.filter((g) => g !== "secret-check");
+      return { ...p, gates: p.gates.map((g) => (g.id === "secret-check" ? got : g)), waivable: less(p.waivable), blockers: got.status === "failed" ? [...less(p.blockers), "secret-check"] : less(p.blockers) };
     },
     records: async () => [REC("staging", true)],
     onOutput: (f) => { out = f; },
@@ -192,6 +201,61 @@ describe("o serviço", () => {
   });
 });
 
+describe("os segredos verificados no cluster (ADR-0015 O6b)", () => {
+  const draw = (f: ReturnType<typeof fakes>) => {
+    const host = document.createElement("div");
+    host.innerHTML = renderDeploy(((k: string) => k) as never, f.d.state(), true);
+    return { host, button: host.querySelector('[data-action="deploy:secret-check"]') };
+  };
+
+  it("planear não a corre; aprovada com os comandos do backend, a resposta decide e tira a excepção que já não serve", async () => {
+    const f = fakes({ checked: g("secret-check", "ok", "1 Secret(s)") });
+    await f.d.plan("production");
+    expect(f.calls.some((c) => c.startsWith("secretCheck"))).toBe(false);
+    expect(draw(f).button?.textContent).toBe("checkSecrets");
+    for (const gate of ["sbom", "secret-check"]) { f.texts.push("reason here"); await f.d.waive(gate); }
+    await f.d.checkSecrets();
+    expect(f.confirms[0]).toMatchObject({ reasonRequired: true, scope: 'scope {"ctx":"prod","ns":"shop"}' });
+    expect(f.confirms[0].command.split("\n")).toEqual(PLAN("production").secretCheck!.commands);
+    expect(f.calls.at(-1)).toBe("secretCheck /proj plan-production release 1.4 for SHOP-7");
+    expect(f.d.state().waivers).toEqual({ sbom: "reason here" });
+    expect(f.d.state().plan?.blockers).not.toContain("secret-check");
+    // as linhas dela ficam no passo dos segredos, não no do rollout
+    expect(f.d.state().lines).toEqual([]);
+    expect(draw(f).host.querySelector(".dp-out")?.textContent).toBe("job.batch/dx-secret-check-1 created");
+  });
+
+  it("um segredo mau bloqueia também em staging, sem excepção; recusada não corre; um erro diz-se", async () => {
+    const bad = fakes({ checked: g("secret-check", "failed", "shop-env/DB_URL: empty") });
+    await bad.d.plan("staging");
+    await bad.d.checkSecrets();
+    expect(bad.confirms[0].reasonRequired).toBe(false);
+    await bad.d.rollout();
+    expect(bad.calls.some((c) => c.startsWith("rollout"))).toBe(false);
+    expect(draw(bad).host.querySelector('[data-on="secret-check"].g-blocked')).not.toBeNull();
+    expect(draw(bad).host.querySelector('[data-action="deploy:waive"][data-on="secret-check"]')).toBeNull();
+
+    const no = fakes({ approve: false });
+    await no.d.plan("staging");
+    await no.d.checkSecrets();
+    expect(no.calls.some((c) => c.startsWith("secretCheck"))).toBe(false);
+
+    const err = fakes({ checkFails: "not checked: the audit log could not record it" });
+    await err.d.plan("staging");
+    await err.d.checkSecrets();
+    expect(err.d.state()).toMatchObject({ busy: null, error: "not checked: the audit log could not record it" });
+  });
+
+  it("sem nada a verificar não há botão nem pedido", async () => {
+    const f = fakes();
+    await f.d.plan("staging");
+    f.d.state().plan!.secretCheck = null;
+    expect(draw(f).button).toBeNull();
+    await f.d.checkSecrets();
+    expect(f.confirms).toHaveLength(0);
+  });
+});
+
 describe("o adaptador Tauri", () => {
   it("os comandos e os argumentos; as linhas do rollout pelo evento", async () => {
     const seen: Array<[string, unknown]> = [];
@@ -200,6 +264,7 @@ describe("o adaptador Tauri", () => {
     await port.plan("/p", { env: "staging", context: "c", namespace: "n" });
     await port.rollout("/p", "id1", "production", "why", [{ gate: "slo", reason: "r" }]);
     await port.records("/p", ["abcdef1"]);
+    await port.secretCheck("/p", "id1", "why");
     await port.canaryPlan("id1", 25, "15m");
     await port.canaryStart("/p", "id1", 25, "15m", "why", [{ gate: "slo", reason: "r" }]);
     await port.canaryStatus("/p", { env: "staging", context: "c", namespace: "n" }, "abc", "15m", ["web"]);
@@ -216,6 +281,7 @@ describe("o adaptador Tauri", () => {
       ["deploy_plan", { root: "/p", target: { env: "staging", context: "c", namespace: "n" } }],
       ["deploy_rollout", { root: "/p", planId: "id1", confirm: "production", reason: "why", waivers: [{ gate: "slo", reason: "r" }] }],
       ["deploy_records", { root: "/p", shas: ["abcdef1"] }],
+      ["deploy_secret_check", { root: "/p", planId: "id1", reason: "why" }],
       ["deploy_canary_plan", { planId: "id1", share: 25, period: "15m" }],
       ["deploy_canary_start", { root: "/p", planId: "id1", share: 25, period: "15m", reason: "why", waivers: [{ gate: "slo", reason: "r" }] }],
       ["deploy_canary_status", { root: "/p", target: { env: "staging", context: "c", namespace: "n" }, version: "abc", period: "15m", deployments: ["web"] }],

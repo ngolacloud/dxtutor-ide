@@ -116,9 +116,13 @@ Oito passos — Destino, Identidade, Segredos, Verificações, Estratégia, Apro
   ≤ 30 min). Produção: motivo e `production` escrito (verificados no Rust) e um **segundo aprovador** = PR fundido com
   o commit aprovado por outra pessoa (`gh`).
 - Verificações: version (HEAD limpo), sbom (syft), signature (cosign + política em `.dxtutor/deploy.json`), vulns
-  (trivy/grype), secrets, secret-check (`dx-secret-check`: «not available» até a O6b do ADR-0015 correr a imagem num Job), drift (IaC do
+  (trivy/grype), secrets, secret-check (abaixo), drift (IaC do
   ambiente: `iac::drift`), admission (`apply --dry-run=server`), slo («not connected»), window (janelas UTC), migrations,
   staging (produção: saudável e com esta versão) e approver.
+- **`secret-check`** (`deploy/secret_check.rs`, ADR-0015 O6b): montar o plano nunca a corre, porque cria um Job no cluster. A
+  pessoa aprova os comandos do plano (`secretCheck`), o `deploy_secret_check` audita antes e com o resultado, e o plano volta
+  com a resposta. O que não correu é «not connected» com o motivo, nunca verde nem falhado. Mudar a imagem é mudar o digest
+  no `IMAGE`. Provas: `cargo test -p tutor-platform secret_check`, o passo `deploy` do auto-teste e o e2e `deploy-secrets`.
 - **A imagem do `dx-secret-check`** (`crates/tutor-secret-check`, `secret-check/`, O6a): nunca diz um valor nem um bocado
   dele, nem numa pergunta ao DNS. Mudar o relatório para quem o lê sobe o `PROTOCOL`; mudar o programa sobe a versão do
   crate. Provas: `cargo test -p tutor-secret-check` e `secret-check/smoke.sh IMAGEM`. Publica-se só por tag, com o OK do dono.

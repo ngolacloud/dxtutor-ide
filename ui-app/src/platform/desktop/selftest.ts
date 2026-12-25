@@ -2648,7 +2648,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const kube = root.replace(/\/$/, "") + "/kubeconfig-deploy.yaml";
       try {
         const target = (env: string) => ({ env, context: "selftest-nowhere", namespace: "shop", kubeconfig: kube, stagingContext: "selftest-nowhere", stagingNamespace: "shop" });
-        const plan = await inv("deploy_plan", { root, target: target("staging") }) as { id: string; version: string; issue: string | null; secretsFromVault: string[]; gates: Array<{ id: string; status: string; hint: string | null }>; blockers: string[] };
+        const plan = await inv("deploy_plan", { root, target: target("staging") }) as { id: string; version: string; issue: string | null; secretsFromVault: string[]; gates: Array<{ id: string; status: string; hint: string | null }>; blockers: string[]; secretCheck: unknown };
         const st = Object.fromEntries(plan.gates.map((g) => [g.id, g.status]));
         const prod = await inv("deploy_plan", { root, target: target("production") }) as { id: string; blockers: string[]; waivable: string[] };
         /* production: every unverified check blocks; even with each waivable one waived, the second approver (no gh signed
@@ -2657,6 +2657,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const waivers = prod.waivable.map((gate) => ({ gate, reason: "self-test: no source here" }));
         const unconfirmed = await inv("deploy_rollout", { root, planId: prod.id, confirm: "production", reason: "self-test", waivers }).then(() => "rolled out", (e) => String(e));
         const forced = await inv("deploy_rollout", { root, planId: prod.id, confirm: "production", reason: "self-test", waivers: [...waivers, { gate: "approver", reason: "self-test" }] }).then(() => "rolled out", (e) => String(e));
+        /* ADR-0015 O6b: sem cluster não há onde verificar os segredos. O plano não o oferece, e pedi-lo à mesma é recusado
+           no Rust antes da auditoria (nada correu); o Job inteiro está em `cargo test -p tutor-platform secret_check` */
+        const secretCheck = await inv("deploy_secret_check", { root, planId: plan.id, reason: "self-test" }).then(() => "ran", (e) => String(e));
         const lines: string[] = [];
         const off = await listen("deploy://output", (p) => { const e = p as { planId: string; line: string }; if (e.planId === plan.id) lines.push(e.line); });
         const rec = await inv("deploy_rollout", { root, planId: plan.id, confirm: null, reason: "self-test", waivers: [] }) as { ok: boolean; failedStep: string | null; version: string; issue: string | null; env: string };
@@ -2723,6 +2726,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           stagingBlockers: plan.blockers, prodBlockers: prod.blockers, prodWaivable: prod.waivable, noConfirm: noConfirm.slice(0, 90), unconfirmed: unconfirmed.slice(0, 90), forced: forced.slice(0, 90),
           rec: { ok: rec.ok, failedStep: rec.failedStep, env: rec.env, issue: rec.issue }, records: recs.map((r) => `${r.env}:${r.ok}`), lines: lines.length, audited,
           leaked: lines.some((l) => /DB_PASSWORD/.test(l)), canary, green, creds,
+          secretCheck: { offered: !!plan.secretCheck, asked: secretCheck.slice(0, 60), audited: deployCalls.some((c) => c.startsWith("secret-check")) },
         };
         if (st.version !== "ok" || st.credentials !== "skipped" || plan.issue !== "SELF-9" || plan.secretsFromVault.join() !== "web-env" || st.admission !== "not_connected" || st["secret-check"] !== "not_connected" || !out.hints
           || plan.blockers.length || !prod.blockers.includes("approver") || prod.waivable.includes("approver") || prod.waivable.includes("staging") || !/blocked by/.test(noConfirm)
@@ -2734,6 +2738,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           || !/there is no canary of/.test(canary.promote) || canary.abort === "gone:" || canary.startAudited || !canary.abortAudited
           || !green.blocked || green.workloads || green.startAudited || green.audited || green.finish !== "false:blue side"
           || [green.start, green.status, green.switch, green.prod, green.back, green.discard].some((x) => x.startsWith("ok:")) || !/blocked by/.test(green.prod)
+          || out.secretCheck.offered || !/nothing to check/.test(out.secretCheck.asked) || out.secretCheck.audited
           || creds.status !== "failed" || !creds.blocks || creds.waivable || !/credentials/.test(creds.rollout)) throw new Error("deploy: " + JSON.stringify(out));
         return out;
       } finally {
