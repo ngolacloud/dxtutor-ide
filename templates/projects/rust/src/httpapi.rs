@@ -98,16 +98,26 @@ async fn request_context(req: Request<Body>, next: Next) -> Response {
             let _ = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b));
             hex(&b)
         });
-    let trace_id = telemetry::new_trace_id();
-
     let start = Instant::now();
     let span = tracing::info_span!(
         "http.request",
-        trace_id = %trace_id,
+        trace_id = tracing::field::Empty,
         request_id = %request_id,
         method = %method,
         path = %path,
     );
+    // With the OTLP exporter on, the id logged, echoed and carried onward IS the
+    // id of the exported span, so a log line and a trace are the same trace.
+    // With no exporter there is no OpenTelemetry span context and the service
+    // makes its own id: the logs still correlate, there is just nothing to join
+    // them to. Recorded on the span, so every line emitted inside it carries it.
+    let trace_id = telemetry::span_trace_id(&span).unwrap_or_else(telemetry::new_trace_id);
+    span.record("trace_id", trace_id.as_str());
+    // A handle on the same span for the access log below, which is emitted
+    // after the handler has returned and so outside the span's scope: without
+    // it the one line an operator greps for is the only line of the request
+    // with no trace id on it.
+    let access = span.clone();
     let rid = request_id.clone();
     let tid = trace_id.clone();
     let mut resp = telemetry::with_trace(tid, async move {
@@ -123,11 +133,13 @@ async fn request_context(req: Request<Body>, next: Next) -> Response {
     let status = resp.status().as_u16();
     let is_health = path.starts_with("/api/v1/health/");
     let elapsed = start.elapsed().as_millis();
-    if is_health {
-        tracing::debug!(status, duration_ms = elapsed as u64, "request");
-    } else {
-        tracing::info!(status, duration_ms = elapsed as u64, "request");
-    }
+    access.in_scope(|| {
+        if is_health {
+            tracing::debug!(status, duration_ms = elapsed as u64, "request");
+        } else {
+            tracing::info!(status, duration_ms = elapsed as u64, "request");
+        }
+    });
     let headers = resp.headers_mut();
     if let Ok(v) = request_id.parse() {
         headers.insert("x-request-id", v);
@@ -273,7 +285,10 @@ async fn get_note(State(st): State<AppState>, Path(id): Path<String>) -> Respons
     }
 }
 
-async fn list_notes(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
+async fn list_notes(
+    State(st): State<AppState>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
     let mut fields = HashMap::new();
     let offset = match q.get("offset") {
         None => 0,
@@ -312,7 +327,10 @@ async fn inbound_webhook(State(st): State<AppState>, req: Request<Body>) -> Resp
         Ok(b) => b,
         Err(resp) => return resp,
     };
-    let key = st.webhook_key.as_ref().expect("route only mounted with a key");
+    let key = st
+        .webhook_key
+        .as_ref()
+        .expect("route only mounted with a key");
     let header = |name: &str| {
         parts
             .headers
@@ -367,7 +385,10 @@ async fn inbound_webhook(State(st): State<AppState>, req: Request<Body>) -> Resp
     match event.get("type").and_then(|t| t.as_str()) {
         Some("ping") => {}
         Some("note.create") => {
-            let data = event.get("data").cloned().unwrap_or(serde_json::Value::Null);
+            let data = event
+                .get("data")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null);
             let parsed: CreateNoteRequest = match serde_json::from_value(data) {
                 Ok(v) => v,
                 Err(_) => {

@@ -4060,6 +4060,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const scaffold = (await import("../tauri/scaffold")).scaffoldClient();
     const golden = async (owner: string | null) => scaffold.plan(parent, "selftest-golden", "golden-go", null, false, owner)
       .then(() => scaffold.create(parent, "selftest-golden", "golden-go", null, false, owner)).then(() => "made", (e: unknown) => String(e));
+    const goldenCards = np.state().templates!.filter(t => t.needsOwner).map(t => t.id);
     const noOwner = await golden(null), withOwner = await golden("Acme");
     const goldenDisk = (await sh("sh", ["-c", `cd '${parent}/selftest-golden' && git ls-files .dxtutor deploy/k8s .github/workflows/image.yml && grep -c 'github.com/Acme/selftest-golden/' .dxtutor/deploy.json`])).stdout.trim().split("\n");
     np.pick("nginx");
@@ -4078,9 +4079,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const phases = s.phases.map(p => `${p.id}:${p.state}`);
     const onDisk = (await sh("sh", ["-c", `git -C '${parent}/selftest-edge' log --oneline | head -1`])).stdout.trim();
     np.close();
-    const out = { dialog, cmd: cmd.slice(0, 160), ok, phases, seenWhileBusy: [...seen].sort(), error: s.error, onDisk, golden: { noOwner: noOwner.slice(0, 80), withOwner, disk: goldenDisk } };
+    const out = { dialog, cmd: cmd.slice(0, 160), ok, phases, seenWhileBusy: [...seen].sort(), error: s.error, onDisk, golden: { cards: goldenCards, noOwner: noOwner.slice(0, 80), withOwner, disk: goldenDisk } };
     if (!dialog || !ok || !seen.has("files:ok") || phases[0] !== "files:ok" || phases[2] !== "install:skipped" || phases[4] !== "open:ok" || !/chore: scaffold/.test(onDisk)
-      || !/needs the GitHub user/.test(noOwner) || withOwner !== "made" || goldenDisk.join() !== ".dxtutor/deploy.json,.github/workflows/image.yml,deploy/k8s/app.yaml,1")
+      || goldenCards.length < 6 || !/needs the GitHub user/.test(noOwner) || withOwner !== "made" || goldenDisk.join() !== ".dxtutor/deploy.json,.github/workflows/image.yml,deploy/k8s/app.yaml,1")
       throw new Error("newproject: " + JSON.stringify(out));
     return out;
   });

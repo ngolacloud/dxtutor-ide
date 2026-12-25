@@ -9,3 +9,8 @@ __pycache__/
 .audit-requirements.txt
 *.log
 .DS_Store
+
+# `manage.py collectstatic` output (the image builds its own).
+staticfiles/
+# The tree the VM image is built from (see artifacts/VMfile); assembled by `make dist`.
+dist/

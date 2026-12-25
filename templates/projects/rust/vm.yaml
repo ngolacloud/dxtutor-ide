@@ -1,7 +1,10 @@
 # vm.yaml — declarative microVM image specification
 #
-# Alternative to VMfile: `delonix vm image build -f vm.yaml -t __NAME__:latest .`
+# Alternative to artifacts/VMfile: `delonix vm image build -f vm.yaml -t __NAME__:latest .`
 # This file uses compose-style YAML instead of Dockerfile syntax.
+#
+# `make dist` first: the `files:` entry below copies the binary this machine
+# built (dist/__NAME__), not a toolchain inside the guest.
 #
 # Every relative path is relative to this file's directory.
 
@@ -11,7 +14,9 @@ images:
   __NAME__:
     # ── base ──────────────────────────────────────────────────────
     distro: ubuntu
-    release: "26.04"
+    # 24.04, the release the VMfile builds and the binary is linked
+    # against (see the VMfile on glibc).
+    release: "24.04"
     tag: __NAME__:latest
     size: 10G
 
@@ -20,8 +25,10 @@ images:
     vcpus: 2
     memory: 2G
 
-    # ── build-time network. false: reproducible, true: reach internet
-    network: false
+    # ── build-time network. REQUIRED by the `install:` below, which fetches
+    # the runtime's CA roots. Drop `packages:` and this can go back to false,
+    # which is a fully offline, reproducible build.
+    network: true
 
     # ── content ───────────────────────────────────────────────────
     packages:
@@ -32,7 +39,7 @@ images:
       - src: dist/__NAME__
         dst: /usr/local/bin/__NAME__
         mode: "0755"
-      - src: cloud-init/user-data
+      - src: artifacts/cloud-init/user-data
         dst: /etc/cloud/cloud.cfg.d/99-__NAME__.cfg
         mode: "0644"
 
@@ -40,7 +47,7 @@ images:
       APP_ENV: production
 
     # ── first boot ────────────────────────────────────────────────
-    cloud_init: cloud-init/user-data
+    cloud_init: artifacts/cloud-init/user-data
 
     # ── housekeeping (defaults; say false to keep) ────────────────
     cleanup:

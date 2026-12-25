@@ -553,21 +553,26 @@ mod tests {
     /// ADR-0015 O7: what a golden path writes is what the guided deploy reads — with nothing left to connect
     /// between them: the manifests, the image, whose signature is asked of the project's own workflow.
     #[test]
-    fn the_guided_deploy_reads_a_golden_path_as_it_comes() {
+    fn the_guided_deploy_reads_every_golden_path_as_it_comes() {
+        let ids: Vec<String> = sc::catalog()
+            .into_iter()
+            .filter(|t| t.needs_owner)
+            .map(|t| t.id)
+            .collect();
+        assert!(ids.len() >= 6, "{ids:?}");
+        for id in &ids {
+            deploy_reads(id);
+        }
+    }
+
+    fn deploy_reads(id: &str) {
         use tutor_platform::deploy::{self, Status};
         let parent = tempfile::tempdir().unwrap();
         let dir = parent.path().join("shop-api");
-        let req = Request::new("golden-go", "shop-api", None);
-        let made = create(&dir, &req.clone().owner(Some("Acme")), false, &|_| {}).unwrap();
-        assert_eq!(made.template, "golden-go");
-        assert!(plan_of(
-            &parent.path().display().to_string(),
-            "x",
-            "golden-go",
-            None,
-            None
-        )
-        .is_err());
+        let req = Request::new(id, "shop-api", None).owner(Some("Acme"));
+        // only the files: the package managers (and the network) are not what this is about
+        sc::write(&dir, &sc::render(&req, &mut |n| Ok(vec![0; n])).unwrap()).unwrap();
+        assert!(plan_of(&parent.path().display().to_string(), "x", id, None, None).is_err());
         let git = |a: &[&str]| {
             let ok = Command::new("git")
                 .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
