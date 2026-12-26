@@ -109,6 +109,12 @@ def call(method, params):
             return r
 def update(u):
     send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": u}})
+# «acpComposer»: the effort it offers, only when that step asked for it (the file `efforts`)
+effort = ["low"]
+def efforts():
+    if not os.path.exists(os.path.join(here, "efforts")): return {}
+    return {"configOptions": [{"id": "effort", "name": "Effort", "category": "thought_level", "type": "select", "currentValue": effort[0],
+        "options": [{"value": "low", "name": "Low"}, {"value": "max", "name": "Max"}]}]}
 for line in sys.stdin:
     m = json.loads(line)
     meth, mid = m.get("method"), m.get("id")
@@ -133,9 +139,19 @@ for line in sys.stdin:
             srv.stdin.close(); got["exit"] = srv.wait()
         with open(os.path.join(here, "mcp.json"), "w") as f: f.write(json.dumps(got))
         cwd[0] = m["params"].get("cwd")
-        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1",
+        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1", **efforts(),
             # ADR-0010 C1 («acpSetup»): the models the settings offer
             "models": {"currentModelId": "fake-pro", "availableModels": [{"modelId": "fake-pro", "name": "Fake Pro"}, {"modelId": "fake-fast", "name": "Fake Fast"}]}}})
+        # ADR-0010 C4 («acpComposer»): its own commands, announced once the session is open
+        update({"sessionUpdate": "available_commands_update", "availableCommands": [{"name": "fake-review", "description": "Reviews a pull request", "input": {"hint": "its number"}}]})
+    elif meth == "session/set_config_option":
+        effort[0] = m["params"].get("value", "")
+        send({"jsonrpc": "2.0", "id": mid, "result": efforts()})
+    elif meth == "session/prompt" and cwd[0] and ("COMPOSER" in json.dumps(m["params"].get("prompt")) or m["params"]["prompt"][0].get("text", "").startswith("/fake-review")):
+        # «acpComposer»: it only records what it was sent, and with which model and effort
+        with open(os.path.join(here, "composer.jsonl"), "a") as f:
+            f.write(json.dumps({"text": m["params"]["prompt"][0].get("text", ""), "model": open(os.path.join(here, "model")).read() if os.path.exists(os.path.join(here, "model")) else "", "effort": effort[0]}) + "\n")
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
     elif meth == "session/set_model":
         with open(os.path.join(here, "model"), "w") as f: f.write(m["params"].get("modelId", ""))
         send({"jsonrpc": "2.0", "id": mid, "result": {}})

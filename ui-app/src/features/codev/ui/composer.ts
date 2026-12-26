@@ -42,6 +42,8 @@ import {
   type ModelDesc,
   type SlashAction,
 } from "../domain/composer";
+import { bestRow, commandOf, filterCommands, slashQuery, splitCommand, withArgs, type AgentCommand, type CommandTag, type Queued } from "../domain/slash";
+import { currentName, effortOption, modelOption, type AcpOffer, type OfferOption } from "../domain/acp-offer";
 import { MENTION_KINDS, TERMINAL_LINES, filterFiles, filterKinds, mentionQuery, type MentionItem, type MentionKind } from "../domain/mentions";
 import { millionContext } from "../domain/run-state";
 import type { DictationPort } from "../application/ports";
@@ -89,6 +91,8 @@ export interface ComposerHost {
   /** Envia um pedido (o `handlePrompt` da feature: slash commands, missões, agente); `images` (H5c): as imagens
    *  anexadas, em base64. */
   send(q: string, images?: Array<{ name: string; data: string }>): void;
+  /** ADR-0010 C4: um comando do agente da conta (`/review 12`), que lhe vai tal como está. */
+  sendToAgent?(q: string): void;
   /** H7: a message written while the Co-Dev works enters the turn in progress (`true`); otherwise it is queued. */
   interject?(q: string): Promise<boolean>;
   /** Pára a execução em curso (o botão enviar vira parar). */
@@ -138,8 +142,12 @@ export interface ComposerHost {
   longContext?(): boolean;
   setLongContext?(on: boolean): void;
   /** ADR-0010 A2: the installed agents of the person's account (ACP), when the «experimental» switch is on — a section
-   *  of the model menu; `chip`: the label of the chosen one (the model chip shows it instead of the model). */
-  account?(): { title: string; hint: string; items: Array<{ id: string; label: string; desc: string }>; current: string; chip: string | null } | null;
+   *  of the model menu; `chip`: the label of the chosen one (the model chip shows it instead of the model).
+   *  C4: `offer`: what that agent announces (its model, its effort, its commands; `null`: it was never asked). */
+  account?(): { title: string; hint: string; items: Array<{ id: string; label: string; desc: string }>; current: string; chip: string | null; label?: string; offer?: AcpOffer | null } | null;
+  /** ADR-0010 C4: choose one of those options, and ask the agent for them without opening a conversation. */
+  chooseOption?(option: string, value: string): void;
+  askOptions?(): Promise<void>;
   /** ADR-0010 A2: run the new conversations on this agent of the person's account (`""`: back to the model). */
   selectAccount?(id: string): void;
   /** The read-only sub-agents on the provider's light model (new conversations; Claude and Gemini have one). */
@@ -183,7 +191,9 @@ const MODE_ICON: Record<ComposerMode, string> = { manual: "hand", assist: "shiel
 
 let host: ComposerHost | null = null;
 let attachments: Attachment[] = [];
-let queue: string[] = [];
+let queue: Queued[] = [];
+/** O comando escolhido no «/»: uma etiqueta antes do texto, que passa a ser os argumentos dele. */
+let tag: CommandTag | null = null;
 let planNext = false;
 let open: "" | "plus" | "slash" | "model" | "mode" | "at" = "";
 /** «@»: a linha escolhida do menu, e o «@» que a pessoa fechou com Esc (não volta a abrir enquanto for o mesmo). */
@@ -197,8 +207,13 @@ let mic: "idle" | "rec" | "busy" = "idle";
 const LISTED: Record<string, ModelDesc> = { ollama: "ollama", gateway: "gateway" };
 /** Os modelos listados ao vivo (do Ollama ou as rotas do gateway), por fornecedor. */
 let listed: { provider: string; ids: string[] } | null = null;
-let slashFilter = "";
+/** «/»: a linha escolhida; a «/» que a pessoa fechou com Esc (não volta a abrir enquanto lá estiver); e a que o botão
+ *  escreveu por ela (sai com o menu). */
 let slashSel = 0;
+let slashDismissed = false;
+let slashByButton = false;
+/** C4: a perguntar ao agente o que oferece. */
+let asking = false;
 /** Quantos agentes trabalham agora (o mapa de agentes conta-os: `setAgentCount`). */
 let agentCount = 0;
 let recog: SpeechLike | null = null;
@@ -216,6 +231,7 @@ function skeleton(): string {
   <div class="cc-pop" id="cc-pop" hidden></div>
   <div class="cc-atts" id="cc-atts" hidden><button class="cc-att cc-ctx" id="pill-ctx" hidden title="${t("ctxTitle")}" data-action="cc-ctx"></button><span class="cc-attl" id="cc-attl"></span></div>
   <div class="cc-in">
+    <span class="cc-tag" id="cc-tag" hidden></span>
     <textarea id="ag-input" rows="1" placeholder="${t("ask")}"></textarea>
     <button class="cc-ib cc-mic" id="cc-mic" title="${t("dictate")}" data-action="cc-mic">${icon("mic")}</button>
   </div>
@@ -247,10 +263,19 @@ export function refreshComposer(): void {
   const prov = host.provider();
   const model = el("cc-model");
   if (model) {
-    const eff = supportsEffort(prov) ? ` <span class="cc-dim">${t(`effort_${host.effort()}`)}</span>` : "";
-    const chip = host.account?.()?.chip;
-    model.innerHTML = chip ? esc(chip) : `${esc(modelLabel(prov, effectiveModel(host.model())))}${eff}`;
+    const acc = account();
+    const own = currentName(modelOption(acc?.offer ?? null));
+    const dim = (s: string): string => (s ? ` <span class="cc-dim">${esc(s)}</span>` : "");
+    // C4: o agente da conta e o modelo dele; enquanto não se sabe qual é, «· a tua conta»
+    const html = !acc
+      ? `${esc(modelLabel(prov, effectiveModel(host.model())))}${dim(supportsEffort(prov) ? t(`effort_${host.effort()}`) : "")}`
+      : own
+        ? `<span class="cc-who">${esc(acc.label ?? "")} · </span>${esc(own)}${dim(currentName(effortOption(acc.offer ?? null)))}`
+        : esc(acc.chip ?? "");
+    model.innerHTML = `<span class="cc-mn">${html}</span>`;
+    model.title = acc ? `${t("modelTitle")} — ${acc.chip ?? ""}` : t("modelTitle");
   }
+  drawTag();
   const mode = el("cc-mode");
   if (mode) {
     const m = currentMode();
@@ -295,8 +320,32 @@ export function refreshComposer(): void {
             : planNext
               ? t("planWhat")
               : t("ask");
+  if (i && tag && mic === "idle") i.placeholder = tagHint(tag);
   if (i) i.title = running && host?.interject ? t("interjectTitle") : "";
   for (const k of ["plus", "slash", "model"]) el("cc-" + k)?.classList.toggle("on", open === k);
+}
+
+/** O agente da conta que responde na conversa (`null`: o modelo com chave). */
+const account = (): NonNullable<ReturnType<NonNullable<ComposerHost["account"]>>> | null => {
+  const a = host?.account?.() ?? null;
+  return a?.current ? a : null;
+};
+const agentCommands = (): AgentCommand[] => account()?.offer?.commands ?? [];
+
+/** O que se escreve a seguir a um comando: nas palavras do agente quando ele o diz. */
+const tagHint = (c: CommandTag): string => (c.agent && agentCommands().find((x) => "/" + x.name === c.cmd)?.hint) || t("tagArgs");
+
+function drawTag(): void {
+  const box = el("cc-tag");
+  if (!box) return;
+  box.hidden = !tag;
+  box.innerHTML = tag
+    ? `<b>${esc(tag.cmd)}</b><button class="cc-x" title="${t("remove")}" aria-label="${esc(`${t("remove")} ${tag.cmd}`)}" data-action="cc-untag">${icon("close")}</button>`
+    : "";
+}
+function setTag(next: CommandTag | null): void {
+  tag = next;
+  refreshComposer();
 }
 
 function renderAttachments(): void {
@@ -331,8 +380,22 @@ function popItem(action: string, on: string, title: string, desc = "", opts: { c
   }</span>${opts.hint ? `<kbd>${esc(opts.hint)}</kbd>` : ""}${opts.check ? icon("check", "cc-ok") : ""}</button>`;
 }
 
+/** C4: uma opção do agente da conta: um botão por valor, com o nome que o agente lhe dá. */
+function optionRow(o: OfferOption): string {
+  const values = o.values
+    .map((v) => `<button class="cc-sg${v.value === o.current ? " on" : ""}" aria-pressed="${v.value === o.current}" title="${esc(v.description ?? v.name)}" data-action="cc-opt" data-on="${esc(`${o.id}|${v.value}`)}">${esc(v.name)}</button>`)
+    .join("");
+  return `<div class="cc-row cc-orow"><span>${o.category === "thought_level" ? t("effort") : esc(o.name)}</span><span class="cc-segs">${values}</span></div>`;
+}
+
+/** O esforço de quem responde na conversa: o que o agente da conta anuncia (nada se não o anuncia) ou o do modelo. */
 function effortRow(): string {
   if (!host) return "";
+  const acc = account();
+  if (acc) {
+    const o = effortOption(acc.offer ?? null);
+    return o ? optionRow(o) : "";
+  }
   const cur = host.effort();
   const dots = EFFORTS.map(
     (e, i) => `<button class="cc-ed${EFFORTS.indexOf(cur) >= i ? " on" : ""}${e === cur ? " cur" : ""}" title="${t(`effort_${e}`)}" data-action="cc-effort" data-on="${e}"></button>`,
@@ -352,6 +415,22 @@ function catalogOf(p: ProviderChoice): Array<{ id: string; label: string; desc: 
 
 /** Só os modelos do provedor activo, com descrição; trocar de provedor e as definições
  *  são entradas à parte. */
+function accountOptions(): string {
+  const acc = account();
+  if (!acc) return "";
+  const o = acc.offer ?? null;
+  const model = modelOption(o);
+  const rows = model?.values.map((v) => popItem("cc-opt", `${model.id}|${v.value}`, v.name, v.description ?? "", { check: v.value === model.current, sel: v.value === model.current })) ?? [];
+  const rest = o?.options.filter((x) => x !== model).map(optionRow).join("") ?? "";
+  const label = acc.label ?? "";
+  const body = rows.length || rest
+    ? `${rows.length ? `<div class="cc-list">${rows.join("")}</div>` : ""}${rest}<div class="cc-foot">${esc(t("nextTurn", { label }))}</div>`
+    : o // já respondeu e não oferece nada: não há o que escolher
+      ? `<div class="cc-empty">${esc(t("noOptions", { label }))}</div>`
+      : popItem("cc-ask", "", t(asking ? "askingOptions" : "askOptions", { label }), t("askOptionsD"), { ic: asking ? "spin" : "agents", off: asking });
+  return `<div class="cc-gh cc-title">${esc(t("modelsOf", { name: label }))}</div>${body}<div class="cc-sep"></div>`;
+}
+
 function modelCards(): string {
   if (!host) return "";
   const prov = host.provider();
@@ -365,15 +444,19 @@ function modelCards(): string {
       )
     : [];
   // ADR-0010 A2: the agents of the person's account, only when the host offers them (never in the browser)
-  const account = acc?.items.length
-    ? `<div class="cc-sep"></div><div class="cc-gh cc-title" title="${esc(acc.hint)}">${esc(acc.title)}</div><div class="cc-list">${acc.items
+  const accounts = acc?.items.length
+    ? `<div class="cc-gh cc-title" title="${esc(acc.hint)}">${esc(acc.title)}</div><div class="cc-list">${acc.items
         .map((a) => popItem("cc-account", a.id, a.label, a.desc, { check: a.id === acc.current, sel: a.id === acc.current }))
         .join("")}</div>`
     : "";
-  const effort = supportsEffort(prov) ? `${effortRow()}<div class="cc-foot">${t("effortNewChats")}${prov === "ollama" ? ` ${esc(te("ollamaEffort"))}` : ""}</div>` : "";
+  const effort = !onAccount && supportsEffort(prov) ? `${effortRow()}<div class="cc-foot">${t("effortNewChats")}${prov === "ollama" ? ` ${esc(te("ollamaEffort"))}` : ""}</div>` : "";
   const title = me ? t("modelsOf", { name: me.name }) : t("pickModel");
   const empty = !rows.length ? `<div class="cc-empty">${prov === "ollama" ? t("noOllama", { cmd: "<code>ollama pull qwen3.5:9b</code>" }) : prov === "gateway" ? t("noRoutes") : t("noModels")}</div>` : "";
-  return `<div class="cc-menu"><div class="cc-gh cc-title">${esc(title)}</div><div class="cc-list">${rows.join("")}${empty}</div>${effort}${account}<div class="cc-sep"></div>${popItem(
+  const keyed = `<div class="cc-gh cc-title">${esc(title)}</div><div class="cc-list">${rows.join("")}${empty}</div>${effort}`;
+  const sep = '<div class="cc-sep"></div>';
+  // C4: com um agente da conta escolhido, o modelo e o esforço DELE vêm primeiro
+  const parts = onAccount ? `${accountOptions()}${accounts}${sep}${keyed}` : accounts ? `${keyed}${sep}${accounts}` : keyed;
+  return `<div class="cc-menu">${parts}${sep}${popItem(
     "cc-do",
     "providers",
     t("otherProviders"),
@@ -416,25 +499,16 @@ function popMarkup(): string {
           : ""
       }${longContextItem(host)}${lightSubagentsItem(host)}</div>`;
     case "slash": {
-      const list = filterActions(SLASH_ACTIONS, slashFilter, slashText);
+      const list = slashRows();
       slashSel = Math.min(slashSel, Math.max(0, list.length - 1));
       let g = "";
       const rows = list
-        .map((a, i) => {
-          const head = a.group !== g ? `<div class="cc-gh">${(g = a.group) && slashText(a).group}</div>` : "";
-          if (a.id === "effort") return head + effortRow();
-          const right =
-            a.id === "model"
-              ? modelLabel(host!.provider(), host!.model())
-              : a.id === "dictlang"
-                ? langLabel(DICTATION_LANGS.find((l) => l.id === host!.dictationLang()))
-                : a.hint;
-          return head + popItem("cc-do", a.id, slashText(a).label, "", { hint: right, sel: i === slashSel });
+        .map((r, i) => {
+          const head = r.group !== g ? `<div class="cc-gh">${esc((g = r.group))}</div>` : "";
+          return head + popItem(r.action, r.on, r.title, r.desc, { hint: r.right, sel: i === slashSel });
         })
         .join("");
-      return `<div class="cc-menu"><input class="cc-filter" id="cc-filter" placeholder="${t("filter")}" value="${esc(slashFilter)}" autocomplete="off"><div class="cc-list">${
-        rows || `<div class="cc-empty">${t("noAction")}</div>`
-      }</div></div>`;
+      return `<div class="cc-menu"><div class="cc-list">${rows}</div></div>`;
     }
     case "at": {
       const rows = atRows();
@@ -449,7 +523,7 @@ function popMarkup(): string {
       const cur = currentMode();
       return `<div class="cc-menu cc-modes"><div class="cc-gh cc-title">${t("modes")}<span class="cc-keys"><kbd>⇧</kbd>+<kbd>tab</kbd> ${t("modesSwitch")}</span></div>${MODES.map((m) =>
         popItem("cc-mode", m, t(`mode_${m}`), t(`modeD_${m}`), { ic: MODE_ICON[m], check: m === cur, sel: m === cur }),
-      ).join("")}${supportsEffort(host.provider()) ? effortRow() : ""}</div>`;
+      ).join("")}${account() || supportsEffort(host.provider()) ? effortRow() : ""}</div>`;
     }
     default:
       return "";
@@ -463,18 +537,18 @@ function renderPop(): void {
   pop.dataset.kind = open;
   pop.innerHTML = popMarkup();
   refreshComposer();
-  if (open === "slash") {
-    const f = el<HTMLInputElement>("cc-filter");
-    if (f) {
-      f.focus();
-      f.setSelectionRange(f.value.length, f.value.length);
-    }
-  }
+  // a linha escolhida com as setas fica à vista (o menu volta a desenhar-se do início)
+  if (open === "slash" || open === "at") pop.querySelector(".cc-it.sel")?.scrollIntoView?.({ block: "nearest" });
 }
 
 function toggle(kind: typeof open): void {
-  open = open === kind ? "" : kind;
-  if (open === "slash") slashSel = 0;
+  const was = open;
+  if (was === "slash") dropSlash(!slashByButton);
+  open = was === kind ? "" : kind;
+  if (open === "slash") {
+    openSlash();
+    return;
+  }
   if (open === "at") {
     atSel = 0;
     input()?.focus();
@@ -495,9 +569,130 @@ function toggle(kind: typeof open): void {
 
 function close(): void {
   if (!open) return;
+  if (open === "slash") dropSlash(!slashByButton);
   open = "";
-  slashFilter = "";
   renderPop();
+}
+
+/* ───── «/»: a lista segue o que se escreve na caixa, que fica sempre com o foco ───── */
+
+interface SlashRow {
+  action: string;
+  on: string;
+  group: string;
+  title: string;
+  desc: string;
+  right?: string;
+  /** o nome do comando, para escolher a linha que melhor responde ao que se escreveu */
+  name: string | null;
+}
+
+/** A «/…» que está a ser escrita. Com um comando já escolhido, o que se escreve são os argumentos dele. */
+function typedSlash(): string | null {
+  const i = input();
+  return i && (!tag || slashByButton) ? slashQuery(i.value, i.selectionStart ?? i.value.length) : null;
+}
+
+/** As linhas do menu: as acções e os comandos do dxtutor, depois os do agente da conta (com o nome dele por cima). */
+function slashRows(): SlashRow[] {
+  const h = host;
+  if (!h) return [];
+  const q = typedSlash() ?? "";
+  const acc = account();
+  const effort = acc ? currentName(effortOption(acc.offer ?? null)) : supportsEffort(h.provider()) ? t(`effort_${h.effort()}`) : "";
+  const right = (a: SlashAction): string | undefined =>
+    a.id === "model"
+      ? currentName(modelOption(acc?.offer ?? null)) || (acc ? acc.label : modelLabel(h.provider(), h.model()))
+      : a.id === "effort"
+        ? effort
+        : a.id === "dictlang"
+          ? langLabel(DICTATION_LANGS.find((l) => l.id === h.dictationLang()))
+          : a.hint;
+  const own = filterActions(SLASH_ACTIONS, q, slashText)
+    .filter((a) => a.id !== "effort" || effort) // quem responde não tem esforço: não há o que escolher
+    .map((a) => ({ action: "cc-do", on: a.id, group: slashText(a).group, title: slashText(a).label, desc: "", right: right(a), name: commandOf(a)?.slice(1) ?? null }));
+  const theirs = filterCommands(agentCommands(), q).map((c) => ({
+    action: "cc-agcmd", on: c.name, group: t("agentCommands", { label: acc?.label ?? "" }), title: "/" + c.name, desc: c.description, name: c.name,
+  }));
+  return [...own, ...theirs];
+}
+
+/** Desenha o menu para o que está escrito; sem nenhuma linha fecha-se (`/usr/bin` é texto como outro qualquer). */
+function followSlash(): void {
+  const q = typedSlash();
+  const rows = q === null ? [] : slashRows();
+  if (!rows.length) {
+    if (open === "slash") {
+      open = "";
+      slashByButton = false;
+      renderPop();
+    }
+    return;
+  }
+  slashSel = bestRow(rows.map((r) => r.name), q ?? "");
+  open = "slash";
+  renderPop();
+}
+
+/** O botão «/»: o mesmo menu, com a «/» escrita por ela antes do que já lá está. */
+function openSlash(): void {
+  const i = input();
+  if (!i) return;
+  slashDismissed = false;
+  slashByButton = slashQuery(i.value, i.value.length) === null;
+  if (slashByButton) i.value = "/" + i.value;
+  const caret = slashByButton ? 1 : i.value.length;
+  i.focus();
+  i.setSelectionRange(caret, caret);
+  followSlash();
+}
+
+/** O menu fecha: a «/…» que a pessoa escreveu fica (`keep`) e não o volta a abrir; a do botão, ou a de um comando já
+ *  escolhido, sai da caixa. */
+function dropSlash(keep: boolean): void {
+  const i = input();
+  const q = typedSlash();
+  slashByButton = false;
+  slashDismissed = keep;
+  if (!i || q === null || keep) return;
+  i.value = i.value.slice(q.length + 1);
+  i.setSelectionRange(0, 0);
+  autosize();
+}
+
+function pickSlash(r: SlashRow): void {
+  dropSlash(false);
+  open = "";
+  renderPop();
+  if (r.action === "cc-do") doAction(r.on);
+  else pickCommand({ cmd: "/" + r.on, agent: true });
+}
+
+/** O comando fica na caixa como etiqueta; o que lá estava, e o que se escrever, são os argumentos. */
+function pickCommand(next: CommandTag): void {
+  setTag(next);
+  const i = input();
+  i?.focus();
+  i?.setSelectionRange(i.value.length, i.value.length);
+}
+
+/** Escreveu-se (ou colou-se) um comando conhecido e um espaço: passa a etiqueta. */
+function typedCommand(): boolean {
+  const i = input();
+  if (!i || tag || !/^\/\S+\s/.test(i.value)) return false;
+  const c = splitCommand(i.value, agentCommands());
+  if (!c) return false;
+  const caret = Math.max(0, (i.selectionStart ?? i.value.length) - c.tag.cmd.length - 1);
+  i.value = c.rest;
+  i.setSelectionRange(caret, caret);
+  if (open === "slash") {
+    open = "";
+    slashByButton = false;
+    renderPop();
+  }
+  setTag(c.tag);
+  autosize();
+  return true;
 }
 
 /* ───── envio, fila e anexos ───── */
@@ -513,7 +708,9 @@ function autosize(): void {
 export function submit(): void {
   const i = input();
   if (!host || !i) return;
-  const text = i.value.trim();
+  close(); // a «/» que o botão escreveu não vai no pedido
+  const cmd = tag;
+  const text = cmd ? withArgs(cmd, i.value) : i.value.trim();
   if (!text) return;
   let q = buildPrompt(text, attachments);
   const images = imagesOf(attachments);
@@ -525,6 +722,8 @@ export function submit(): void {
   if (images.length && q.startsWith("/")) host.toast(ti("imagesNotWithCommand"));
   if (planNext && !q.startsWith("/")) q = "/plano " + q;
   i.value = "";
+  tag = null;
+  slashDismissed = false;
   autosize();
   if (!q.startsWith("/")) {
     attachments = [];
@@ -543,13 +742,21 @@ export function submit(): void {
       });
       return;
     }
-    queue.push(q);
+    queue.push(cmd?.agent ? { agent: q } : q);
     refreshComposer();
     return;
   }
-  if (images.length && !q.startsWith("/")) host.send(q, images);
+  if (cmd?.agent) sendQueued({ agent: q });
+  else if (images.length && !q.startsWith("/")) host.send(q, images);
   else host.send(q);
   refreshComposer();
+}
+
+/** O comando de um agente vai-lhe directo; o resto passa pelos comandos do dxtutor. */
+function sendQueued(q: Queued): void {
+  if (typeof q === "string") host?.send(q);
+  else if (host?.sendToAgent) host.sendToAgent(q.agent);
+  else host?.send(q.agent);
 }
 
 /** Fim de uma execução: actualiza a barra e envia a próxima mensagem da fila. Ligado ao
@@ -559,7 +766,7 @@ export function composerRunChanged(running: boolean): void {
   if (!running && host && queue.length) {
     const next = queue.shift()!;
     setTimeout(() => {
-      if (host && !host.running()) host.send(next);
+      if (host && !host.running()) sendQueued(next);
       refreshComposer();
     }, 0);
   }
@@ -586,7 +793,11 @@ export function composerAsk(
   renderAttachments();
   const i = input();
   if (!i) return;
-  if (text) i.value = text;
+  if (text) {
+    const c = splitCommand(text, agentCommands());
+    i.value = c ? c.rest : text;
+    setTag(c ? c.tag : null);
+  }
   autosize();
   i.focus();
   if (send && i.value.trim()) submit();
@@ -908,6 +1119,11 @@ function doAction(id: string): void {
   if (!host) return;
   const h = host;
   close();
+  const cmd = SLASH_ACTIONS.find((a) => a.id === id && commandOf(a));
+  if (cmd) {
+    pickCommand({ cmd: commandOf(cmd)!, agent: false });
+    return;
+  }
   switch (id) {
     case "attach":
       el<HTMLInputElement>("cc-file")?.click();
@@ -976,33 +1192,6 @@ function doAction(id: string): void {
     case "settings":
       h.openModelSettings();
       return;
-    case "plan":
-      planNext = true;
-      refreshComposer();
-      input()?.focus();
-      return;
-    case "rewind":
-      h.send("/reverter");
-      return;
-    case "resume":
-      h.send("/retomar");
-      return;
-    case "commands":
-      h.send("/comandos");
-      return;
-    case "test":
-    case "lint":
-      h.send("/" + id);
-      return;
-    case "spec":
-    case "reverse":
-    case "debug":
-    case "pricing":
-    case "backlog":
-    case "project":
-      // the context goes after the command: the human writes it and sends
-      composerAsk(`/${id} `, [], false);
-      return;
   }
 }
 
@@ -1027,7 +1216,40 @@ export function composerActions(): ActionTable {
         else submit();
       },
     },
-    "cc-do": { on: "click", run: (e) => doAction(e.on) },
+    // um clique numa linha do «/» é o mesmo que Enter nela: a «/…» escrita sai da caixa
+    "cc-do": { on: "click", run: (e) => (open === "slash" ? clickSlash("cc-do", e.on) : doAction(e.on)) },
+    "cc-agcmd": { on: "click", run: (e) => clickSlash("cc-agcmd", e.on) },
+    "cc-untag": {
+      on: "click",
+      run: () => {
+        setTag(null);
+        input()?.focus();
+      },
+    },
+    "cc-opt": {
+      on: "click",
+      run: (e) => {
+        const at = e.on.indexOf("|");
+        const id = e.on.slice(0, at);
+        host?.chooseOption?.(id, e.on.slice(at + 1));
+        // o modelo fecha o menu, como os outros; o esforço e o resto deixam-no aberto para acertar
+        if (modelOption(account()?.offer ?? null)?.id === id) close();
+        else renderPop();
+      },
+    },
+    "cc-ask": {
+      on: "click",
+      run: () => {
+        if (asking || !host?.askOptions) return;
+        asking = true;
+        renderPop();
+        void host.askOptions().finally(() => {
+          asking = false;
+          if (open === "model") renderPop();
+          else refreshComposer();
+        });
+      },
+    },
     "cc-at": { on: "click", run: (e) => pickAt(e.on) },
     "cc-ctx": {
       on: "click",
@@ -1074,6 +1296,7 @@ export function composerActions(): ActionTable {
           return;
         }
         host.selectModel(p, m);
+        if (tag?.agent) tag = null; // o comando era do agente que deixou de responder
         close();
       },
     },
@@ -1081,6 +1304,7 @@ export function composerActions(): ActionTable {
       on: "click",
       run: (e) => {
         host?.selectAccount?.(e.on);
+        if (tag?.agent) tag = null;
         close();
       },
     },
@@ -1115,6 +1339,27 @@ export function composerActions(): ActionTable {
 function onKey(ev: KeyboardEvent): void {
   const i = input();
   if (!host || !i) return;
+  // «/»: as setas escolhem, Enter e Tab aceitam; o Esc (mais abaixo) fecha e deixa o que se escreveu
+  if (open === "slash" && !ev.isComposing) {
+    const rows = slashRows();
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      slashSel = (slashSel + (ev.key === "ArrowDown" ? 1 : rows.length - 1)) % Math.max(1, rows.length);
+      renderPop();
+      return;
+    }
+    if ((ev.key === "Enter" || ev.key === "Tab") && !ev.shiftKey && rows[slashSel]) {
+      ev.preventDefault();
+      pickSlash(rows[slashSel]);
+      return;
+    }
+  }
+  // Backspace no início do texto tira a etiqueta do comando
+  if (ev.key === "Backspace" && tag && !ev.isComposing && i.selectionStart === 0 && i.selectionEnd === 0) {
+    ev.preventDefault();
+    setTag(null);
+    return;
+  }
   // «@»: o menu fica por cima da caixa, que continua com o foco
   if (open === "at" && !ev.isComposing) {
     const rows = atRows();
@@ -1122,7 +1367,6 @@ function onKey(ev: KeyboardEvent): void {
       ev.preventDefault();
       atSel = (atSel + (ev.key === "ArrowDown" ? 1 : rows.length - 1)) % Math.max(1, rows.length);
       renderPop();
-      el("cc-pop")?.querySelector(".cc-it.sel")?.scrollIntoView?.({ block: "nearest" });
       return;
     }
     if ((ev.key === "Enter" || ev.key === "Tab") && !ev.shiftKey && rows[atSel]) {
@@ -1161,17 +1405,12 @@ function onKey(ev: KeyboardEvent): void {
 }
 
 function onInput(): void {
-  const i = input();
   autosize();
-  // «/» numa caixa vazia abre o menu de acções
-  if (i && i.value === "/") {
-    i.value = "";
-    slashFilter = "";
-    open = "slash";
-    slashSel = 0;
-    renderPop();
-    return;
-  }
+  if (typedCommand()) return;
+  // «/» no início da caixa: o menu das acções e dos comandos acompanha o que se escreve
+  if (typedSlash() === null) slashDismissed = false;
+  if (!slashDismissed) followSlash();
+  if (open === "slash") return;
   // «@» no início ou depois de um espaço: o menu das menções acompanha o que se escreve
   const q = atQuery();
   if (!q) atDismissed = -1;
@@ -1182,38 +1421,10 @@ function onInput(): void {
   } else if (open === "at") close();
 }
 
-function onFilterKey(ev: KeyboardEvent): void {
-  const f = ev.target as HTMLElement | null;
-  if (!f || f.id !== "cc-filter") return;
-  const list = filterActions(SLASH_ACTIONS, slashFilter, slashText).filter((a: SlashAction) => a.id !== "effort");
-  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
-    ev.preventDefault();
-    slashSel = (slashSel + (ev.key === "ArrowDown" ? 1 : list.length - 1)) % Math.max(1, list.length);
-    renderPop();
-  } else if (ev.key === "Enter") {
-    ev.preventDefault();
-    const a = list[slashSel];
-    if (a) doAction(a.id);
-  } else if (ev.key === "Escape") {
-    ev.preventDefault();
-    close();
-    input()?.focus();
-  }
-}
-
-function onFilterInput(ev: Event): void {
-  const f = ev.target as HTMLInputElement | null;
-  if (!f || f.id !== "cc-filter") return;
-  slashFilter = f.value;
-  slashSel = 0;
-  const pop = el("cc-pop");
-  if (!pop) return;
-  // redesenha só a lista (o campo mantém o foco e o cursor)
-  const tmp = document.createElement("div");
-  tmp.innerHTML = popMarkup();
-  const fresh = tmp.querySelector(".cc-list");
-  const cur = pop.querySelector(".cc-list");
-  if (fresh && cur) cur.replaceWith(fresh);
+/** Um clique numa linha do menu «/». */
+function clickSlash(action: string, on: string): void {
+  const r = slashRows().find((x) => x.action === action && x.on === on);
+  if (r) pickSlash(r);
 }
 
 const BOUND_KEY = "__codevComposerOutside__";
@@ -1255,9 +1466,6 @@ function remount(): void {
   i.addEventListener("keydown", onKey);
   i.addEventListener("input", onInput);
   i.addEventListener("paste", onPaste);
-  const pop = el("cc-pop")!;
-  pop.addEventListener("keydown", onFilterKey);
-  pop.addEventListener("input", onFilterInput);
   // fora do compositor fecha o popover (um só listener no document, trocado a cada montagem)
   const doc = document as Document & { [BOUND_KEY]?: EventListener };
   if (doc[BOUND_KEY]) document.removeEventListener("mousedown", doc[BOUND_KEY]!);
@@ -1282,7 +1490,7 @@ export function setAgentCount(n: number): void {
 }
 
 /** Multi Co-Dev: a fila é da conversa à vista — trocar de sessão leva a fila dela e devolve a da outra. */
-export function swapQueue(next: string[]): string[] {
+export function swapQueue(next: Queued[]): Queued[] {
   const prev = queue;
   queue = next;
   refreshComposer();
@@ -1293,8 +1501,10 @@ export function swapQueue(next: string[]): string[] {
 export function resetComposer(): void {
   queue = [];
   planNext = false;
+  tag = null;
+  slashDismissed = false;
   refreshComposer();
 }
 
 /** Só para os testes: o estado interno. */
-export const _composerState = () => ({ attachments, queue, planNext, open, agentCount });
+export const _composerState = () => ({ attachments, queue, planNext, open, agentCount, tag });

@@ -306,6 +306,17 @@ pub async fn agents_acp_prompt(run: String, text: String) -> Result<String, Stri
     blocking(move || crate::acp_host::prompt(&run, &text)).await
 }
 
+/// ADR-0010 C4: o que a sessão do agente ACP `run` deixa escolher agora (o modelo, o esforço) e os comandos dele,
+/// depois de lhe pôr `options` (`opção → valor`; vazio: só pergunta). Vale a partir do pedido seguinte. O modo não se
+/// escolhe: fica o que pergunta antes de cada edição.
+#[tauri::command]
+pub async fn agents_acp_options(
+    run: String,
+    options: std::collections::BTreeMap<String, String>,
+) -> Result<crate::acp_host::Offer, String> {
+    blocking(move || crate::acp_host::options(&run, &options)).await
+}
+
 /// W4: cancela o turno do agente ACP `run` (o que esperava pela pessoa é recusado).
 #[tauri::command]
 pub async fn agents_acp_cancel(run: String) -> Result<(), String> {

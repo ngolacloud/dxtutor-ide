@@ -13,6 +13,22 @@ sessão nova leva), `turn_end` (o fim do turno e o diff), `turn_report` (o relat
 `session_setup` (onde a sessão trabalha e o prompt). O `start`, o `send` e o que só eles usam ficam no pai. Uma
 mudança vai para o módulo do dono; os testes continuam `cargo test -p dxtutor-ide --lib codev_agent`.
 
+### O «/» na caixa e o modelo do agente da conta (ADR-0010 C4)
+
+- **A «/» fica na caixa e o foco nunca sai dela.** O que está entre a «/» do início e o cursor filtra (`domain/slash.ts`);
+  a lista desenhada e a que as setas percorrem são a MESMA (`slashRows`): eram duas e, a partir do «Esforço», o Enter
+  corria a linha ao lado da realçada. Uma acção com comando (`hint` a começar por «/») vira etiqueta (`tag`); as outras
+  fazem-se logo. Quem põe texto na caixa por código usa o `composerAsk`, que reconhece o comando.
+- **Um comando do agente vai SOZINHO, no início do pedido**: o `claude-agent-acp` só o reconhece se o texto começar por
+  «/». Por isso nem o contexto do IDE (`acp-engine.ts`, `briefed`) nem as notas do backend (`take_notes`) vão antes dele;
+  ficam para o pedido seguinte. Na fila é `{ agent }`, para não ser confundido com o do dxtutor com o mesmo nome.
+- **As opções são as que o agente anuncia** (`acp_host::Offer`, `domain/acp-offer.ts`); nunca uma lista nossa, e nunca o
+  modo. A escolha guarda-se nas do agente (`acp-agents.json`) e vai às conversas abertas; durante um turno espera.
+- **A barra é uma linha a qualquer largura**: quem encolhe é o nome do modelo. As regras `@container` ficam DEPOIS das de
+  base (mesmo peso: a de baixo ganha); ao contrário, o botão de parar saía da caixa.
+- Testes: `tests/codev.composer.test.ts`, `tests/codev.acp-engine.test.ts`, `e2e/codev-composer.e2e.ts`, `cargo test -p
+  dxtutor-ide --lib acp_host`; passos `composerTexts` e `acpComposer` do auto-teste.
+
 ### As menções «@» do compositor (ADR-0018 G1)
 
 `@` no início ou depois de um espaço abre o menu (`open: "at"` no `ui/composer.ts`; o foco fica na caixa). Um tipo novo de
