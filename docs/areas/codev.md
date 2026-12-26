@@ -38,6 +38,22 @@ menção entra no `MENTION_KINDS` do `domain/mentions.ts`, numa lista do `applic
 anexo `snippet`. Os testes conhecidos vêm do `services.tests.known` e os terminais do `services.panel.terminals`. Testes:
 `tests/codev.mentions.test.ts`, `tests/codev.composer.test.ts`, passo `codevMentions` do auto-teste.
 
+### O ditado (o microfone da caixa)
+
+`src-tauri/src/dictation.rs` grava com um programa do sistema e transcreve com o whisper.cpp; o áudio não sai da máquina.
+- **Os programas procuram-se no `PATH` da shell de login** (`agents::search_path`, mais as pastas do Homebrew) e correm
+  pelo caminho encontrado: a app aberta pelo Finder só tem as pastas do sistema no `PATH` dela.
+- **No macOS o microfone é o `:default`** do avfoundation (o escolhido no sistema), nunca o `:0`. A permissão é da app
+  empacotada (`NSMicrophoneUsageDescription` e a entitlement `audio-input`); no `npm run dev` é a do terminal. Sem ela não há
+  erro, há zeros: uma gravação só de zeros é `DICTATION:silent`.
+- O backend diz códigos (`DICTATION:<código>[:<detalhe>]`), o texto é do `ui/dictation-messages.ts` e fica numa nota na
+  caixa (`#cc-note`): o aviso do canto dura 1,6 s e ninguém o lia.
+- Testes: `cargo test -p dxtutor-ide --lib dictation`, `tests/codev.composer.test.ts`, passo `dictation` do auto-teste
+  (gravador e whisper falsos). **Checklist do dono (macOS, app empacotada):** (1) sem nada instalado, clicar no microfone:
+  a nota diz os três comandos; (2) depois de os correr, clicar: o sistema pergunta pelo microfone em nome do dxtutor;
+  permitir, dizer uma frase, Enter: o texto fica na caixa por enviar; (3) Esc a meio: nada fica e o indicador laranja do
+  macOS apaga-se; (4) desligar a permissão nas Definições do Sistema, reabrir a app e ditar: a nota diz onde se permite.
+
 ### O código só muda pelo editor (E1, conjunto 19, `docs/v2/RF-CODEV-STREAM.md` §10a)
 
 Regra do dono (2026-12-04): o Dev acompanha no editor o que o agente escreve, e nunca um ficheiro inteiro para

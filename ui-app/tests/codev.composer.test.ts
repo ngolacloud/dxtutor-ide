@@ -1,5 +1,6 @@
 // Compositor do Co-Dev (estilo chat do Claude): domínio puro + o DOM do compositor em
 // jsdom com um host falso. A delegação de cliques é a da feature (`bindActions`).
+import { dictationProblem, installCommand, speechLocale } from "../src/features/codev/domain/dictation";
 import { test, expect, beforeEach } from "vitest";
 import {
   buildPrompt,
@@ -94,12 +95,14 @@ function setup() {
   const sentImages: Array<Array<{ name: string; data: string }>> = [];
   const toasts: string[] = [];
   const dictLang = { v: "pt" };
-  const dict = { ready: true, recording: false, text: "olá mundo", calls: [] as string[] };
+  const dict = { ready: true, recording: false, text: "olá mundo", calls: [] as string[], fail: null as unknown, gate: undefined as Promise<void> | undefined };
   const dictation: DictationPort = {
     available: () => true,
-    status: async () => ({ ready: dict.ready, binary: "/b/whisper-cli", model: "/m/ggml-small.bin", recorder: "pw-record", missing: dict.ready ? [] : ["whisper.cpp (whisper-cli) — corre scripts/setup-whisper.sh"], recording: dict.recording, device: 1 }),
+    status: async () => ({ ready: dict.ready, binary: "/b/whisper-cli", model: "/m/ggml-small.bin", recorder: "pw-record", missing: dict.ready ? [] : ["whisper", "model"], recording: dict.recording, device: 1, os: "macos" }),
     start: async () => {
       dict.calls.push("start");
+      if (dict.fail) throw dict.fail;
+      await dict.gate;
       dict.recording = true;
     },
     stop: async (lang) => {
@@ -544,7 +547,7 @@ test("microfone (whisper.cpp): grava, pára, transcreve para o cursor; Esc cance
   await flush();
   expect(t.dict.calls).toEqual(["start"]);
   expect(t.$("#cc-mic").classList.contains("rec")).toBe(true);
-  expect(t.$<HTMLTextAreaElement>("#ag-input").placeholder).toBe("A ouvir… clica no microfone para terminar");
+  expect(t.$<HTMLTextAreaElement>("#ag-input").placeholder).toBe("A ouvir… Enter ou o microfone termina, Esc deita fora");
   t.click("#cc-mic");
   await flush();
   await flush();
@@ -564,14 +567,71 @@ test("microfone (whisper.cpp): grava, pára, transcreve para o cursor; Esc cance
   t.click("#cc-mic");
   await flush();
   await flush();
-  expect(t.toasts.at(-1)).toContain("Não percebi nada");
-  // sem whisper/modelo: diz o que falta e não grava
+  expect(t.$("#cc-note").textContent).toContain("Não percebi nada");
+  // sem whisper/modelo: uma nota que fica, com o comando de cada peça, e não grava
   t.dict.ready = false;
   const n = t.dict.calls.length;
   t.click("#cc-mic");
   await flush();
-  expect(t.toasts.at(-1)).toContain("setup-whisper.sh");
+  expect([...document.querySelectorAll("#cc-note code")].map((c) => c.textContent!.split(" ").slice(0, 3).join(" "))).toEqual(["brew install whisper-cpp", "curl -fL --create-dirs"]);
   expect(t.dict.calls.length).toBe(n);
+  t.click('[data-action="cc-note-close"]');
+  expect(document.querySelector("#cc-note")).toBeNull();
+});
+
+test("microfone: dois cliques seguidos começam uma só gravação; Esc enquanto arranca cancela-a", async () => {
+  const t = setup();
+  let open!: () => void;
+  t.dict.gate = new Promise<void>((r) => (open = r));
+  t.click("#cc-mic");
+  t.click("#cc-mic");
+  await flush();
+  expect(t.dict.calls).toEqual(["start"]);
+  t.$("#ag-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  open();
+  await flush();
+  await flush();
+  expect(t.dict.calls).toEqual(["start", "cancel"]);
+  expect(t.$("#cc-mic").classList.contains("rec")).toBe(false);
+});
+
+test("microfone: Enter acaba o ditado sem enviar, e o foco está na caixa para o Esc valer", async () => {
+  const t = setup();
+  t.click("#cc-mic");
+  await flush();
+  expect(document.activeElement).toBe(t.$("#ag-input"));
+  t.enter();
+  await flush();
+  await flush();
+  expect(t.dict.calls).toEqual(["start", "stop:pt"]);
+  expect(t.sent).toEqual([]);
+  expect(t.$<HTMLTextAreaElement>("#ag-input").value).toBe("olá mundo");
+  t.enter();
+  expect(t.sent).toEqual(["olá mundo"]);
+});
+
+test("microfone: o que correu mal fica escrito na caixa, na língua da interface, até voltar a ditar", async () => {
+  const t = setup();
+  t.dict.fail = "DICTATION:recorder:no such device";
+  t.click("#cc-mic");
+  await flush();
+  expect(t.$("#cc-note").textContent).toMatch(/O gravador parou.*Microfone.*\(no such device\)/s);
+  t.dict.fail = null;
+  t.click("#cc-mic");
+  await flush();
+  expect(document.querySelector("#cc-note")).toBeNull();
+  expect(t.$("#cc-mic").classList.contains("rec")).toBe(true);
+  t.$("#ag-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+});
+
+test("ditado: os códigos do backend, os comandos por sistema e a língua do reconhecimento do browser", () => {
+  expect(dictationProblem("DICTATION:silent")).toEqual({ code: "silent", detail: "" });
+  expect(dictationProblem("DICTATION:whisper:bad: model")).toEqual({ code: "whisper", detail: "bad: model" });
+  expect(dictationProblem("DICTATION:nova")).toEqual({ code: "other", detail: "DICTATION:nova" });
+  expect(installCommand("recorder", "macos")).toBe("brew install ffmpeg");
+  expect(installCommand("whisper", "linux")).toBe("scripts/setup-whisper.sh");
+  expect(installCommand("model", "macos")).toContain("~/.local/share/dxtutor/whisper/ggml-");
+  expect(["pt", "en", "auto"].map(speechLocale)).toEqual(["pt-PT", "en-US", ""]);
 });
 
 test("língua do ditado: português por omissão, escolhida no «/», vai ao whisper", async () => {
