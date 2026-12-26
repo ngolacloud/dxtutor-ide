@@ -59,7 +59,7 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   na thread da UI: enquanto dura, a janela não responde (medido em 2026-11-26: o `fsync` do SQLite e as leituras do
   keychain no arranque deram «not responding» com a máquina carregada). Comando novo nasce `async` (o trabalho bloqueante
   vai num `spawn_blocking` quando é longo). Ficam síncronos só os que dependem da ORDEM de chegada (teclas e tamanho do
-  terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
+  terminal, mensagens a um agente/par/assistente em curso, gravações com debounce) e os puros e baratos.
 - **A11** — o CSP é a barreira entre um script e a shell da pessoa (o terminal, o `exec` e o `run_shell`): o
   `script-src` e o `style-src` são só `'self'` (nenhum estilo no markup nem `<style>` criado em execução: ADR-0012 B7), o `frame-src` só desta máquina e o IPC só na janela `main` (sem `remote`). O passo `csp` do
   auto-teste prova-o na app (inline, `eval`, `new Function`, `blob:`, `data:`, `javascript:` — nenhum corre). ADR-0013 S6.5.

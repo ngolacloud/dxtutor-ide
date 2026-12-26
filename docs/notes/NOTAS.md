@@ -6,7 +6,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 26 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 27 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 3 acções
@@ -71,6 +71,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
 | [Quem faz cada papel: o Coder e o Planner num agente da tua conta](#quem-faz-cada-papel-o-coder-e-o-planner-num-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel |
 | [Uma issue do Project no agente da tua conta](#uma-issue-do-project-no-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel › Issues |
+| [Ditar na caixa de escrita](#ditar-na-caixa-de-escrita) | chat do Co-Dev › o microfone da caixa de escrita · chat do Co-Dev › «/» › Língua do ditado… |
 | [O revisor independente no agente da tua conta](#o-revisor-independente-no-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel › Revisor |
 
 ### Especificar antes do código (/spec)
@@ -851,6 +852,37 @@ Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente),
 - Os comandos que o agente corre sozinho na shell dele não passam pela revisão de blocos nem contam para a issue.
 
 <sub>Cobre: `codev:engine-role-issue`</sub>
+
+### Ditar na caixa de escrita
+
+**Onde:** chat do Co-Dev › o microfone da caixa de escrita · chat do Co-Dev › «/» › Língua do ditado…
+
+Falas e o texto aparece na caixa, no sítio do cursor, por enviar. Na app a gravação e a transcrição correm no teu computador (whisper.cpp): o áudio não sai dele. No browser usa-se o reconhecimento de voz do próprio browser, se o tiver.
+
+**Como usar**
+
+1. Clica no microfone e fala. Clica outra vez, ou carrega em Enter, para terminar: o texto entra na caixa e só segue quando o enviares.
+2. Esc deita fora a gravação.
+3. Se faltar instalar alguma coisa, a caixa diz o quê, com o comando de cada peça e um «Copiar». No macOS: `brew install whisper-cpp ffmpeg` e o modelo de voz.
+4. Na primeira vez o macOS pergunta se o dxtutor pode usar o microfone: permite.
+
+**Fluxo (por dentro)**
+
+1. `dictation_start` arranca o gravador encontrado (`pw-record`, `parecord`, `arecord` ou `ffmpeg`) para um ficheiro temporário; `dictation_stop` pára-o, transcreve com o `whisper-cli` e apaga o ficheiro.
+2. Os programas procuram-se no `PATH` da tua shell de login, e no macOS também nas pastas do Homebrew.
+
+**Dicas**
+
+- Escolhe a língua em vez de «Automática»: em frases curtas a detecção falha.
+- O microfone é o escolhido nas Definições do Sistema.
+
+**Limites**
+
+- Uma gravação com mais de 10 minutos é descartada.
+- No macOS, sem permissão o microfone só dá silêncio: a caixa diz onde se permite, e é preciso voltar a abrir a app.
+- No Windows a app não grava.
+
+<sub>Cobre: `codev:cc-mic`, `codev:cc-note-copy`, `codev:cc-note-close`</sub>
 
 ### O revisor independente no agente da tua conta
 
