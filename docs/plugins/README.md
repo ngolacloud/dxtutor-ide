@@ -287,6 +287,9 @@ hidden `test(...)` cases.
 `courses/csharp` (`cs-u01-hello` to `cs-u34-recursion-dp`) is the same in C#: the lesson programs are top-level
 statements compiled with the SDK's own compiler, so a compile error stops the whole program; the challenges hold only
 types and are graded by hidden `Test(...)` cases.
+`courses/kotlin` (`kt-u01-hello` to `kt-u06-functions`, for now) is the same in Kotlin: every lesson program has its own
+`fun main()` and is compiled whole, so a compile error stops it before any line runs; the challenges hold only functions,
+with no `main`, and are graded by hidden `test(...)` cases.
 
 ### Project steps: several files
 
