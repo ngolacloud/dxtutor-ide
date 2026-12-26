@@ -13,6 +13,22 @@ sessão nova leva), `turn_end` (o fim do turno e o diff), `turn_report` (o relat
 `session_setup` (onde a sessão trabalha e o prompt). O `start`, o `send` e o que só eles usam ficam no pai. Uma
 mudança vai para o módulo do dono; os testes continuam `cargo test -p dxtutor-ide --lib codev_agent`.
 
+### O «/» na caixa e o modelo do agente da conta (ADR-0010 C4)
+
+- **A «/» fica na caixa e o foco nunca sai dela.** O que está entre a «/» do início e o cursor filtra (`domain/slash.ts`);
+  a lista desenhada e a que as setas percorrem são a MESMA (`slashRows`): eram duas e, a partir do «Esforço», o Enter
+  corria a linha ao lado da realçada. Uma acção com comando (`hint` a começar por «/») vira etiqueta (`tag`); as outras
+  fazem-se logo. Quem põe texto na caixa por código usa o `composerAsk`, que reconhece o comando.
+- **Um comando do agente vai SOZINHO, no início do pedido**: o `claude-agent-acp` só o reconhece se o texto começar por
+  «/». Por isso nem o contexto do IDE (`acp-engine.ts`, `briefed`) nem as notas do backend (`take_notes`) vão antes dele;
+  ficam para o pedido seguinte. Na fila é `{ agent }`, para não ser confundido com o do dxtutor com o mesmo nome.
+- **As opções são as que o agente anuncia** (`acp_host::Offer`, `domain/acp-offer.ts`); nunca uma lista nossa, e nunca o
+  modo. A escolha guarda-se nas do agente (`acp-agents.json`) e vai às conversas abertas; durante um turno espera.
+- **A barra é uma linha a qualquer largura**: quem encolhe é o nome do modelo. As regras `@container` ficam DEPOIS das de
+  base (mesmo peso: a de baixo ganha); ao contrário, o botão de parar saía da caixa.
+- Testes: `tests/codev.composer.test.ts`, `tests/codev.acp-engine.test.ts`, `e2e/codev-composer.e2e.ts`, `cargo test -p
+  dxtutor-ide --lib acp_host`; passos `composerTexts` e `acpComposer` do auto-teste.
+
 ### As menções «@» do compositor (ADR-0018 G1)
 
 `@` no início ou depois de um espaço abre o menu (`open: "at"` no `ui/composer.ts`; o foco fica na caixa). Um tipo novo de
@@ -21,6 +37,25 @@ menção entra no `MENTION_KINDS` do `domain/mentions.ts`, numa lista do `applic
 `mentionText` (corta aos 40 KB e não deixa fechar o `<contexto>`: um commit ou um terminal é texto de outros) e vai como
 anexo `snippet`. Os testes conhecidos vêm do `services.tests.known` e os terminais do `services.panel.terminals`. Testes:
 `tests/codev.mentions.test.ts`, `tests/codev.composer.test.ts`, passo `codevMentions` do auto-teste.
+
+### O ditado (o microfone da caixa)
+
+`src-tauri/src/dictation.rs` grava com um programa do sistema e transcreve com o whisper.cpp; o áudio não sai da máquina.
+- **Os programas procuram-se no `PATH` da shell de login** (`agents::search_path`, mais as pastas do Homebrew) e correm
+  pelo caminho encontrado: a app aberta pelo Finder só tem as pastas do sistema no `PATH` dela.
+- **No macOS o microfone é o `:default`** do avfoundation (o escolhido no sistema), nunca o `:0`. A permissão é da app
+  empacotada (`NSMicrophoneUsageDescription` e a entitlement `audio-input`); no `npm run dev` é a do terminal. Sem ela não há
+  erro, há zeros: uma gravação só de zeros é `DICTATION:silent`.
+- **Num Mac com Apple Silicon o whisper ouve a janela inteira** (`audio_ctx`, `-ac 0`): com a curta repetia a frase.
+- O backend diz códigos (`DICTATION:<código>[:<detalhe>]`), o texto é do `ui/dictation-messages.ts` e fica numa nota na
+  caixa (`#cc-note`): o aviso do canto dura 1,6 s e ninguém o lia.
+- Testes: `cargo test -p dxtutor-ide --lib dictation`, `tests/codev.composer.test.ts`, passo `dictation` do auto-teste
+  (gravador e whisper falsos). **Checklist do dono (macOS, app empacotada):** (1) sem nada instalado, clicar no microfone:
+  a nota diz os três comandos; (2) depois de os correr, clicar: o sistema pergunta pelo microfone em nome do dxtutor;
+  permitir, dizer uma frase, Enter: o texto fica na caixa por enviar; (3) Esc a meio: nada fica e o indicador laranja do
+  macOS apaga-se; (4) desligar a permissão nas Definições do Sistema, reabrir a app e ditar: a nota diz onde se permite.
+  **2026-12-26 (macOS, Apple Silicon): o dono confirmou que o ditado funciona** com o microfone verdadeiro, com
+  `whisper.cpp` 1.9.6, `ffmpeg` 9.1 e o `large-v3-turbo-q5_0`; o (3) e o (4) não foram relatados à parte.
 
 ### O código só muda pelo editor (E1, conjunto 19, `docs/v2/RF-CODEV-STREAM.md` §10a)
 
@@ -348,7 +383,8 @@ no turno em curso — `composer.ts` chama `host.interject` → `agentChat.interj
 `Agent.inbox`. O loop tira-as antes de cada pedido seguinte: com os resultados das chamadas (blocos de texto depois dos
 `tool_result`, prefixo `agent::INTERJECTION`) ou, se o modelo tinha acabado (`EndTurn`), como mensagem nova que mantém o
 turno a andar; o aviso «entrou no turno» vai ao chat. Sem turno a correr, `false` e a mensagem vai para a fila; uma que
-chegou depois do último pedido é dita no fim («envia-o outra vez»). Testes: `cargo test -p tutor-agent --test agent_loop
+chegou depois do último pedido é dita no fim («envia-o outra vez»). Um agente da conta não aceita mensagens a meio do
+turno: vão para a fila, e a caixa di-lo (`agentTakesMessages`). Testes: `cargo test -p tutor-agent --test agent_loop
 a_message_written_during_the_turn`, `tests/codev.composer.test.ts`, `tests/codev.agent-chat.test.ts` (H7).
 
 ### O Co-Dev abre a pasta do projecto (ADR-0017, `src-tauri/src/codev_project.rs`)

@@ -14,6 +14,7 @@ import { architectureSession } from "./domain/session-kind";
 import { translator as streamTranslator } from "../../app/i18n";
 import { CODEV_STREAM_MESSAGES } from "./ui/stream-messages";
 const streamText = streamTranslator(CODEV_STREAM_MESSAGES);
+import { bus } from "../../app/bus";
 import * as bridge from "./infrastructure/legacy-bridge";
 import { paceCps } from "./domain/composer";
 import { pairState } from "../../app/pair-state";
@@ -59,7 +60,8 @@ import { CODEV_WORKTREE_MESSAGES } from "./application/worktree-messages";
 import { branchLabel, type WorktreeRef } from "./domain/worktrees";
 import { requestApproval } from "../../app/approval";
 import { makeAcpEngine, routedGateway } from "./application/acp-engine";
-import { acpAgent, acpAgents, acpAgentsKnown, acpAuthMessage, acpBackend, acpSignedIn } from "./infrastructure/acp-gateway";
+import { makeAcpOffers } from "./application/acp-offers";
+import { acpAgent, acpAgents, acpAgentsKnown, acpAuthMessage, acpBackend, acpChosen, acpProbe, acpSignedIn, saveAcpChosen } from "./infrastructure/acp-gateway";
 import { AGENTS_MESSAGES, type AgentsKey } from "../agents/ui/messages";
 import { pick as pickOne } from "../agents/infrastructure/legacy-bridge";
 import { makeRoleChoice } from "./application/role-choice";
@@ -331,9 +333,21 @@ export const acpEngine = makeAcpEngine({
   approve: (r) => requestApproval(r),
   audit: (root, e) => acpAudits.record(root, { feature: "codev", ...e }),
   hunks: (s, review) => externalHunks(s, review),
+  offered: (agent, offer) => acpOffers.learned(agent, offer),
   authRefusal: acpAuthMessage,
   copy: (k, p) => (k in CODEV_ACP_MESSAGES.en ? acpT(k as CodevAcpKey, p) : agentsT(k as AgentsKey, p)),
 });
+/** ADR-0010 C4: o modelo, o esforço e os comandos que cada agente anuncia, e o que a pessoa escolheu. */
+const acpOffers = makeAcpOffers({
+  load: () => bridge.acpOffers(),
+  save: (json) => bridge.setAcpOffers(json),
+  chosen: acpChosen,
+  saveChosen: saveAcpChosen,
+  apply: (agent, choice) => acpEngine.choose(agent, choice),
+  changed: () => refreshComposer(),
+  failed: (e) => bridge.toast(acpT("notSaved", { error: String(e) })),
+});
+bus.on("agent:chosen", ({ id, chosen }) => void acpOffers.chosen(id, chosen));
 /** O agente da conta escolhido (`null`: o agente v2), só quando ainda está instalado. */
 const accountEngine = (): string | null => bridge.codevEngine() || null;
 const accountLabel = (id: string): string => acpAgentsKnown().find((a) => a.id === id)?.label ?? id;
@@ -368,7 +382,19 @@ export const accountChoices = () => {
       .map((a) => ({ id: a.id, label: a.label, desc: acpT("pickHint") })),
     current,
     chip: current ? acpT("chip", { label: accountLabel(current) }) : null,
+    label: current ? accountLabel(current) : "",
+    offer: current ? acpOffers.of(current) : null,
   };
+};
+/** ADR-0010 C4: escolher o modelo ou o esforço do agente da conversa, e perguntar-lhe quais tem (sem abrir uma). */
+export const chooseAccountOption = (option: string, value: string): void => {
+  const id = accountEngine();
+  if (id) void acpOffers.choose(id, option, value);
+};
+export const askAccountOptions = async (): Promise<void> => {
+  const id = accountEngine();
+  const r = id ? await acpProbe(id) : null;
+  if (id && r) acpOffers.learned(id, { options: r.options });
 };
 /** O nome do agente da conta que responde na conversa (`null`: o modelo escolhido). */
 export const accountName = (): string | null => {
@@ -980,6 +1006,12 @@ export const codevEngine = {
   agentAvailable: (): boolean => agentChat().available(),
   /** H7: a message written while the visible conversation's turn runs enters it. */
   agentInterject: (q: string): Promise<boolean> => (agentChat().available() ? agentChat().interject(q) : Promise.resolve(false)),
+  /** Whether that turn takes them: the account agents have no message in the middle of a turn (the ACP has none), so the
+   *  composer says «queue». Before the session opens, the answer is the chosen engine's. */
+  agentTakesMessages: (): boolean => {
+    const s = agentChat().sessionId();
+    return agentChat().available() && !(s ? acpEngine.owns(s) : accountName() !== null);
+  },
   /** F4: «Work on it with Co-Dev» sends the issue's exact prompt (from `project_issue_prompt`). Multi Co-Dev
    *  (phase 2): another issue opens another session — only when its scope overlaps no running issue's. */
   agentIssue: (r: { key: string; text: string; scope: string[]; template: string; project?: string }): Promise<boolean> | null =>
@@ -1033,6 +1065,8 @@ export const codevEngine = {
   /** o compositor: os agentes da conta e a escolha */
   account: accountChoices,
   selectAccount,
+  chooseAccountOption,
+  askAccountOptions,
   /** ADR-0010 G1: quem faz cada papel (as Definições): o Coder é a mesma escolha do chip; o Planner, a sua */
   setRole: (role: "code" | "plan" | "issue" | "review", value: string): void => {
     const account = parsePlanChoice(value) === "model" ? "" : parsePlanChoice(value);

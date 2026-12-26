@@ -10,9 +10,12 @@
 //! - binário: `DXTUTOR_WHISPER_BIN`, `~/.local/share/dxtutor/whisper/whisper.cpp/build/bin/whisper-cli`
 //!   (o que o `scripts/setup-whisper.sh` constrói), e no `PATH` `whisper-cli`/`whisper-cpp`;
 //! - modelo: `DXTUTOR_WHISPER_MODEL`, ou o melhor `ggml-*.bin` em `~/.local/share/dxtutor/whisper/`;
+//! - o `PATH` é o da shell de login (`crate::agents::search_path`), não o do processo: uma app aberta pelo Finder só tem
+//!   `/usr/bin:/bin:/usr/sbin:/sbin`, e o `ffmpeg` e o `whisper-cli` do Homebrew nunca se encontravam;
 //! - GPU (whisper.cpp com Vulkan): `DXTUTOR_WHISPER_DEVICE`, ou o `gpu-device` que o script
 //!   escreve (a GPU dedicada — por omissão o whisper usa a 0, a integrada nos portáteis).
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -47,9 +50,9 @@ impl Recorder {
         }
     }
 
-    /// O comando que grava WAV 16 kHz mono 16 bits em `out` até receber SIGINT.
-    pub fn command(self, out: &Path) -> Command {
-        let mut c = Command::new(self.program());
+    /// O comando que grava WAV 16 kHz mono 16 bits em `out` até receber SIGINT. `bin`: o ficheiro encontrado no `PATH`.
+    pub fn command(self, bin: &Path, out: &Path) -> Command {
+        let mut c = Command::new(bin);
         match self {
             Recorder::PwRecord => {
                 c.args(["--rate", "16000", "--channels", "1", "--format", "s16"])
@@ -70,13 +73,16 @@ impl Recorder {
             }
             Recorder::Ffmpeg => {
                 let input: &[&str] = if cfg!(target_os = "macos") {
-                    &["-f", "avfoundation", "-i", ":0"]
+                    // o microfone escolhido nas Definições do Sistema; o `:0` é o 1.º da lista, que pode ser o de um
+                    // iPhone ou um dispositivo virtual
+                    &["-f", "avfoundation", "-i", ":default"]
                 } else {
                     &["-f", "pulse", "-i", "default"]
                 };
                 c.args(["-hide_banner", "-loglevel", "error", "-y"])
                     .args(input)
-                    .args(["-ar", "16000", "-ac", "1", "-sample_fmt", "s16"])
+                    .args(["-ar", "16000", "-ac", "1", "-sample_fmt", "s16", "-t"])
+                    .arg((MAX_RECORDING.as_secs() + 5).to_string())
                     .arg(out);
             }
         }
@@ -89,9 +95,18 @@ impl Recorder {
 pub struct Setup {
     pub binary: Option<PathBuf>,
     pub model: Option<PathBuf>,
-    pub recorder: Option<Recorder>,
+    pub recorder: Option<(Recorder, PathBuf)>,
     /// O dispositivo Vulkan (`-dev`); `None` = o do whisper (0) ou CPU.
     pub device: Option<u32>,
+}
+
+/// O que falta para ditar; o texto (e como se instala) é dos catálogos da UI.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Missing {
+    Whisper,
+    Model,
+    Recorder,
 }
 
 /// O estado para a UI.
@@ -101,8 +116,10 @@ pub struct Status {
     pub binary: Option<String>,
     pub model: Option<String>,
     pub recorder: Option<Recorder>,
-    /// O que falta, em texto para a UI (vazio quando `ready`).
-    pub missing: Vec<String>,
+    /// O que falta (vazio quando `ready`).
+    pub missing: Vec<Missing>,
+    /// `macos`, `linux` ou `windows`: a UI diz como se instala.
+    pub os: &'static str,
     pub recording: bool,
     pub device: Option<u32>,
 }
@@ -189,22 +206,39 @@ pub fn find_device(env_dev: Option<&str>, data: &Path) -> Option<u32> {
         .and_then(|s| s.trim().parse().ok())
 }
 
-pub fn find_recorder(path_var: Option<&std::ffi::OsStr>) -> Option<Recorder> {
+pub fn find_recorder(path_var: Option<&std::ffi::OsStr>) -> Option<(Recorder, PathBuf)> {
     if cfg!(windows) {
         return None;
     }
     Recorder::ALL
         .into_iter()
-        .find(|r| on_path(r.program(), path_var).is_some())
+        .find_map(|r| on_path(r.program(), path_var).map(|p| (r, p)))
 }
 
-/// Procura tudo a partir do ambiente do processo.
+/// O `PATH` da shell de login; no macOS, também as pastas do Homebrew, para quem não as pôs no perfil da shell.
+fn search_path() -> OsString {
+    with_homebrew(&crate::agents::search_path(), cfg!(target_os = "macos"))
+}
+
+fn with_homebrew(path: &str, macos: bool) -> OsString {
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(path).collect();
+    if macos {
+        for d in ["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from) {
+            if !dirs.contains(&d) {
+                dirs.push(d);
+            }
+        }
+    }
+    std::env::join_paths(dirs).unwrap_or_else(|_| path.into())
+}
+
+/// Procura tudo (a shell de login pode demorar: nunca na thread da UI).
 pub fn detect() -> Setup {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_default();
     let data = data_dir(&home);
-    let path = std::env::var_os("PATH");
+    let path = Some(search_path());
     Setup {
         binary: find_binary(
             std::env::var("DXTUTOR_WHISPER_BIN").ok().as_deref(),
@@ -226,23 +260,44 @@ pub fn detect() -> Setup {
 pub fn status(s: &Setup) -> Status {
     let mut missing = vec![];
     if s.binary.is_none() {
-        missing.push("whisper.cpp (whisper-cli) — corre scripts/setup-whisper.sh".to_string());
+        missing.push(Missing::Whisper);
     }
     if s.model.is_none() {
-        missing.push("um modelo ggml em ~/.local/share/dxtutor/whisper — scripts/setup-whisper.sh descarrega-o".to_string());
+        missing.push(Missing::Model);
     }
     if s.recorder.is_none() {
-        missing.push("um gravador de áudio (pw-record, parecord, arecord ou ffmpeg)".to_string());
+        missing.push(Missing::Recorder);
     }
     Status {
         ready: missing.is_empty(),
         binary: s.binary.as_ref().map(|p| p.display().to_string()),
         model: s.model.as_ref().map(|p| p.display().to_string()),
-        recorder: s.recorder,
+        recorder: s.recorder.as_ref().map(|(r, _)| *r),
         missing,
+        os: std::env::consts::OS,
         recording: ACTIVE.lock().map(|a| a.is_some()).unwrap_or(false),
         device: s.device,
     }
+}
+
+/* ───── erros ───── */
+
+/// O que correu mal, para a UI traduzir: `DICTATION:<código>` e, se houver, `:<o que o programa disse>`.
+fn fail(code: &str, detail: &str) -> String {
+    let detail = detail.trim();
+    if detail.is_empty() {
+        format!("DICTATION:{code}")
+    } else {
+        format!("DICTATION:{code}:{detail}")
+    }
+}
+
+fn last_line(text: &str) -> &str {
+    text.lines()
+        .rev()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or("")
 }
 
 /* ───── gravação ───── */
@@ -273,27 +328,46 @@ fn temp_wav() -> PathBuf {
     ))
 }
 
+/// Quanto se espera para saber se o gravador ficou de pé (sem microfone ou sem permissão, sai logo).
+const SETTLE: Duration = Duration::from_millis(300);
+
 /// Começa a gravar com o gravador encontrado.
 pub fn start(s: &Setup) -> Result<(), String> {
-    let rec = s
-        .recorder
-        .ok_or("sem gravador de áudio (pw-record, parecord, arecord ou ffmpeg)")?;
+    let (rec, bin) = s.recorder.as_ref().ok_or_else(|| fail("setup", ""))?;
     let out = temp_wav();
-    start_with(rec.command(&out), out)
+    start_with(rec.command(bin, &out), out)
+}
+
+fn stderr_of(child: &mut Child) -> String {
+    use std::io::Read;
+    let mut err = String::new();
+    if let Some(mut e) = child.stderr.take() {
+        let _ = e.read_to_string(&mut err);
+    }
+    err
 }
 
 /// Começa a gravar com um comando dado (os testes usam um gravador falso).
 pub fn start_with(mut cmd: Command, out: PathBuf) -> Result<(), String> {
-    let mut active = ACTIVE.lock().map_err(|_| "estado do ditado inválido")?;
+    let mut active = ACTIVE.lock().map_err(|_| fail("state", ""))?;
     if active.is_some() {
-        return Err("já há uma gravação em curso".into());
+        return Err(fail("busy", ""));
     }
-    let child = cmd
+    let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("não consegui arrancar o gravador: {e}"))?;
+        .map_err(|e| fail("recorder", &e.to_string()))?;
+    // um gravador que sai logo diz-se já, e não só quando a pessoa acabar de falar
+    let t0 = Instant::now();
+    while t0.elapsed() < SETTLE {
+        if let Ok(Some(_)) = child.try_wait() {
+            let _ = std::fs::remove_file(&out);
+            return Err(fail("recorder", last_line(&stderr_of(&mut child))));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
     *active = Some(Recording {
         child,
         path: out,
@@ -326,22 +400,19 @@ fn finish(mut r: Recording) -> Result<PathBuf, String> {
     let too_long = r.started.elapsed() > MAX_RECORDING;
     let size = std::fs::metadata(&r.path).map(|m| m.len()).unwrap_or(0);
     if size <= 44 {
-        let mut err = String::new();
-        if let Some(mut e) = r.child.stderr.take() {
-            use std::io::Read;
-            let _ = e.read_to_string(&mut err);
-        }
+        let err = stderr_of(&mut r.child);
         let _ = std::fs::remove_file(&r.path);
-        let why = err.lines().last().unwrap_or("").trim().to_string();
-        return Err(if why.is_empty() {
-            "a gravação ficou vazia (o microfone está ligado?)".into()
-        } else {
-            format!("a gravação falhou: {why}")
-        });
+        let why = last_line(&err);
+        return Err(fail(if why.is_empty() { "empty" } else { "recorder" }, why));
     }
     if too_long {
         let _ = std::fs::remove_file(&r.path);
-        return Err("a gravação passou de 10 minutos e foi descartada".into());
+        return Err(fail("too-long", ""));
+    }
+    // sem permissão, o macOS não dá um erro: dá silêncio absoluto (um microfone a sério tem sempre ruído)
+    if only_zeros(&r.path) {
+        let _ = std::fs::remove_file(&r.path);
+        return Err(fail("silent", ""));
     }
     Ok(r.path)
 }
@@ -350,13 +421,13 @@ fn finish(mut r: Recording) -> Result<PathBuf, String> {
 pub fn stop(s: &Setup, lang: &str) -> Result<String, String> {
     let r = ACTIVE
         .lock()
-        .map_err(|_| "estado do ditado inválido")?
+        .map_err(|_| fail("state", ""))?
         .take()
-        .ok_or("não há gravação em curso")?;
+        .ok_or_else(|| fail("none", ""))?;
     let wav = finish(r)?;
     let out = match (&s.binary, &s.model) {
         (Some(b), Some(m)) => transcribe(b, m, &wav, lang, s.device),
-        _ => Err("o whisper.cpp não está instalado — corre scripts/setup-whisper.sh".into()),
+        _ => Err(fail("setup", "")),
     };
     let _ = std::fs::remove_file(&wav);
     out
@@ -389,6 +460,20 @@ pub fn initial_prompt(lang: &str) -> Option<&'static str> {
 /// A duração de um WAV PCM em segundos, pelo cabeçalho (`None` se não for WAV legível).
 pub fn wav_seconds(wav: &Path) -> Option<f64> {
     let bytes = std::fs::read(wav).ok()?;
+    let (rate, data) = wav_data(&bytes)?;
+    Some(data.len() as f64 / rate as f64)
+}
+
+/// Um WAV com som gravado em que todas as amostras são zero.
+fn only_zeros(wav: &Path) -> bool {
+    std::fs::read(wav)
+        .ok()
+        .and_then(|b| wav_data(&b).map(|(_, d)| !d.is_empty() && d.iter().all(|x| *x == 0)))
+        .unwrap_or(false)
+}
+
+/// Os bytes por segundo e as amostras de um WAV PCM.
+fn wav_data(bytes: &[u8]) -> Option<(u32, &[u8])> {
     if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return None;
     }
@@ -411,7 +496,9 @@ pub fn wav_seconds(wav: &Path) -> Option<f64> {
                 } else {
                     size
                 };
-                return byte_rate.filter(|r| *r > 0).map(|r| data as f64 / r as f64);
+                return byte_rate
+                    .filter(|r| *r > 0)
+                    .map(|r| (r, &bytes[i + 8..i + 8 + data]));
             }
             _ => {}
         }
@@ -424,12 +511,18 @@ pub fn wav_seconds(wav: &Path) -> Option<f64> {
 /// janela de 30 s (1500 frames); para um ditado curto, limitá-la à duração (50 frames/s
 /// e uma margem) corta o tempo do codificador para um terço sem perder qualidade.
 /// `0` = janela inteira (clips longos ou duração desconhecida).
-pub fn audio_ctx(seconds: Option<f64>) -> u32 {
+///
+/// Num Mac com Apple Silicon (`metal`) é sempre a inteira: com a curta o whisper repetia a frase (14 de 18 ditados de 1 a
+/// 4 s, contra nenhum) e nem era mais rápida (0,85 s contra 0,53 s em média; `large-v3-turbo-q5_0`, 2026-12-26).
+pub fn audio_ctx(seconds: Option<f64>, metal: bool) -> u32 {
     match seconds {
-        Some(s) if s > 0.0 && s < 28.0 => ((s * 50.0).ceil() as u32 + 128).min(1500),
+        Some(s) if !metal && s > 0.0 && s < 28.0 => ((s * 50.0).ceil() as u32 + 128).min(1500),
         _ => 0,
     }
 }
+
+/// O whisper.cpp corre na GPU por Metal.
+const METAL: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
 
 /// Corre o `whisper-cli` sobre um WAV e devolve o texto.
 pub fn transcribe(
@@ -458,7 +551,7 @@ pub fn transcribe(
     ]);
     // NB: não usar `-mc 0` — também desliga o `--prompt`, e sem ele o whisper entra em ciclos
     // de repetição (medido: 72% de erro). Os ciclos que escapem saem no `clean_transcript`.
-    cmd.args(["-ac", &audio_ctx(wav_seconds(wav)).to_string()]);
+    cmd.args(["-ac", &audio_ctx(wav_seconds(wav), METAL).to_string()]);
     if let Some(d) = device {
         cmd.args(["-dev", &d.to_string()]);
     }
@@ -468,16 +561,10 @@ pub fn transcribe(
     let out = cmd
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("não consegui correr o whisper.cpp: {e}"))?;
+        .map_err(|e| fail("whisper", &e.to_string()))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        let last = err
-            .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("")
-            .trim();
-        return Err(format!("o whisper.cpp falhou: {last}"));
+        return Err(fail("whisper", last_line(&err)));
     }
     Ok(clean_transcript(&String::from_utf8_lossy(&out.stdout)))
 }
@@ -543,7 +630,7 @@ mod tests {
         );
         assert_eq!(
             find_recorder(Some(bin.as_os_str())),
-            Some(Recorder::Parecord),
+            Some((Recorder::Parecord, bin.join("parecord"))),
             "parecord antes de arecord"
         );
         // o construído pelo script ganha ao do PATH; a variável ganha a tudo
@@ -578,12 +665,12 @@ mod tests {
         let st = status(&Setup {
             binary: None,
             model: find_model(None, &data),
-            recorder: Some(Recorder::Arecord),
+            recorder: Some((Recorder::Arecord, bin.join("arecord"))),
             device: None,
         });
         assert!(!st.ready);
-        assert_eq!(st.missing.len(), 1);
-        assert!(st.missing[0].contains("setup-whisper.sh"));
+        assert_eq!(st.missing, [Missing::Whisper]);
+        assert_eq!(st.recorder, Some(Recorder::Arecord));
         // GPU: o ficheiro do script; a variável ganha
         assert_eq!(find_device(None, &data), None);
         std::fs::write(data.join("gpu-device"), "1\n").unwrap();
@@ -596,8 +683,9 @@ mod tests {
     fn recorder_commands_write_16k_mono_wav() {
         let out = Path::new("/tmp/x.wav");
         let args = |r: Recorder| {
-            r.command(out)
-                .get_args()
+            let c = r.command(Path::new("/opt/x/rec"), out);
+            assert_eq!(c.get_program(), "/opt/x/rec", "o ficheiro encontrado");
+            c.get_args()
                 .map(|a| a.to_string_lossy().to_string())
                 .collect::<Vec<_>>()
                 .join(" ")
@@ -612,6 +700,24 @@ mod tests {
         );
         assert!(args(Recorder::Parecord).contains("--file-format=wav"));
         assert!(args(Recorder::Ffmpeg).contains("-ar 16000 -ac 1"));
+        assert!(args(Recorder::Ffmpeg).contains("-t 605"));
+        #[cfg(target_os = "macos")]
+        assert!(args(Recorder::Ffmpeg).contains("-f avfoundation -i :default"));
+    }
+
+    /// Uma app aberta pelo Finder não herda o PATH do terminal: as pastas do Homebrew entram sempre, no fim.
+    #[test]
+    fn homebrew_is_searched_on_macos() {
+        let p = |s: &str, mac: bool| with_homebrew(s, mac).to_string_lossy().to_string();
+        assert_eq!(
+            p("/usr/bin:/bin", true),
+            "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin"
+        );
+        assert_eq!(
+            p("/opt/homebrew/bin:/bin", true),
+            "/opt/homebrew/bin:/bin:/usr/local/bin"
+        );
+        assert_eq!(p("/usr/bin", false), "/usr/bin");
     }
 
     #[test]
@@ -648,11 +754,21 @@ mod tests {
         h.extend(&data);
         std::fs::write(&wav, &h).unwrap();
         assert_eq!(wav_seconds(&wav), Some(2.0));
-        assert_eq!(audio_ctx(Some(2.0)), 228);
-        assert_eq!(audio_ctx(Some(29.0)), 0, "clips longos: janela inteira");
-        assert_eq!(audio_ctx(None), 0);
+        assert_eq!(audio_ctx(Some(2.0), false), 228);
+        assert_eq!(audio_ctx(Some(2.0), true), 0, "no Metal, sempre inteira");
+        assert_eq!(
+            audio_ctx(Some(29.0), false),
+            0,
+            "clips longos: janela inteira"
+        );
+        assert_eq!(audio_ctx(None, false), 0);
+        assert!(only_zeros(&wav), "silêncio absoluto: sem permissão");
+        *h.last_mut().unwrap() = 1;
+        std::fs::write(&wav, &h).unwrap();
+        assert!(!only_zeros(&wav));
         std::fs::write(&wav, b"not a wav").unwrap();
         assert_eq!(wav_seconds(&wav), None);
+        assert!(!only_zeros(&wav));
     }
 
     /// Espera que o gravador falso tenha escrito (o 1.º arranque de um script no macOS, com a máquina
@@ -683,7 +799,7 @@ mod tests {
         let setup = Setup {
             binary: Some(whisper),
             model: Some(model),
-            recorder: Some(Recorder::Arecord),
+            recorder: Some((Recorder::Arecord, rec.clone())),
             device: Some(1),
         };
 
@@ -694,15 +810,16 @@ mod tests {
         assert!(status(&setup).recording);
         let mut c2 = Command::new(&rec);
         c2.arg(d.path().join("b.wav"));
-        assert!(start_with(c2, d.path().join("b.wav"))
-            .unwrap_err()
-            .contains("em curso"));
+        assert_eq!(
+            start_with(c2, d.path().join("b.wav")).unwrap_err(),
+            "DICTATION:busy"
+        );
         recorded(&out);
         let text = stop(&setup, "pt").unwrap();
         assert_eq!(text, "ditado ok -l pt -dev 1");
         assert!(!out.exists(), "o WAV temporário é apagado");
         assert!(!status(&setup).recording);
-        assert!(stop(&setup, "pt").unwrap_err().contains("não há gravação"));
+        assert_eq!(stop(&setup, "pt").unwrap_err(), "DICTATION:none");
 
         // cancelar deita fora
         let mut c3 = Command::new(&rec);
@@ -717,7 +834,16 @@ mod tests {
         let mut c4 = Command::new("sh");
         c4.args(["-c", "trap 'exit 0' INT; while :; do sleep 0.05; done"]);
         start_with(c4, d.path().join("vazio.wav")).unwrap();
-        assert!(stop(&setup, "auto").unwrap_err().contains("vazia"));
+        assert_eq!(stop(&setup, "auto").unwrap_err(), "DICTATION:empty");
+
+        // um gravador que sai logo (sem microfone) diz-se no arranque, e fica livre para outra tentativa
+        let mut c5 = Command::new("sh");
+        c5.args(["-c", "echo aviso >&2; echo 'no such device' >&2; exit 1"]);
+        assert_eq!(
+            start_with(c5, d.path().join("x.wav")).unwrap_err(),
+            "DICTATION:recorder:no such device"
+        );
+        assert!(!status(&setup).recording);
     }
 
     /// Com o whisper.cpp instalado (`scripts/setup-whisper.sh`): transcreve a amostra que
@@ -744,7 +870,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(1200));
         match stop(&s, "auto") {
             Ok(t) => eprintln!("transcrição do silêncio: {t:?}"),
-            Err(e) => assert!(e.contains("vazia"), "{e}"),
+            Err(e) => assert!(e.contains(":empty") || e.contains(":silent"), "{e}"),
         }
     }
 }

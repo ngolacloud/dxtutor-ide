@@ -71,10 +71,11 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   await expect(page.locator("#ag-input")).toHaveAttribute("placeholder", "Pede ao Co-Dev…");
   await expect(page.locator("#cc-plus")).toHaveAttribute("title", "Anexar e contexto");
   await page.locator("#cc-slash").click();
-  await page.locator("#cc-filter").fill("retomar");
+  await page.keyboard.type("retomar");
   await expect(page.locator('#cc-pop [data-action="cc-do"]')).toHaveCount(1);
   await expect(page.locator("#cc-pop")).toContainText("Retomar conversa");
-  await page.locator("#cc-filter").press("Escape");
+  await page.locator("#ag-input").press("Escape");
+  await expect(page.locator("#ag-input")).toHaveValue("");
   // ADR-0011 C2g1: Team & harness nasce em português, também o que nunca teve par no motor
   await page.evaluate(() => {
     const b = document.createElement("button");

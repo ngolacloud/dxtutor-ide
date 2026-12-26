@@ -88,10 +88,10 @@ use commands::agent::{
     arch_scaffold_preview, arch_validate,
 };
 use commands::agents::{
-    agents_acp_cancel, agents_acp_permission, agents_acp_prompt, agents_acp_review,
-    agents_acp_start, agents_acp_stop, agents_acp_test, agents_acp_turn_diff, agents_acp_turn_file,
-    agents_check, agents_detect, agents_install, agents_options_save, agents_own_remove,
-    agents_own_save, agents_spawn, agents_worktree_create, agents_worktree_plan,
+    agents_acp_cancel, agents_acp_options, agents_acp_permission, agents_acp_prompt,
+    agents_acp_review, agents_acp_start, agents_acp_stop, agents_acp_test, agents_acp_turn_diff,
+    agents_acp_turn_file, agents_check, agents_detect, agents_install, agents_options_save,
+    agents_own_remove, agents_own_save, agents_spawn, agents_worktree_create, agents_worktree_plan,
     agents_worktree_remove, agents_worktrees,
 };
 use commands::assistant::{
@@ -609,6 +609,7 @@ pub fn run() {
             // W4: agentes externos pelo Agent Client Protocol, a escrever pelo editor
             agents_acp_start,
             agents_acp_prompt,
+            agents_acp_options,
             agents_acp_cancel,
             agents_acp_review,
             agents_acp_permission,
@@ -911,6 +912,8 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 lsp::shutdown_all(app);
                 acp_host::stop_all();
+                // um gravador deixado a meio continuava a ouvir depois de a app fechar
+                dictation::cancel();
             }
         });
 }

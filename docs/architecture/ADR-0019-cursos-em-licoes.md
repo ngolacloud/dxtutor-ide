@@ -29,8 +29,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K1f | C#: 28 a 34 (estruturas de dados e algoritmos) | 7 | feita (#611, 2026-12-26); provas abaixo |
 | K2a | Kotlin: 1 a 6 (básico) | 6 | feita (#613, 2026-12-26); provas abaixo |
 | K2b | Kotlin: 7 a 11 (null safety, colecções e as suas operações, classes, data classes) | 5 | feita (#614, 2026-12-26); provas abaixo |
-| K2c | Kotlin: 12 a 15 (herança e interfaces, sealed e when, extensões, funções de ordem superior) | 4 | feita (#@@C@@, 2026-12-26); provas abaixo |
-| K2d | Kotlin: 16 a 21 (scope functions, erros, genéricos, sequências, objects e enums, delegação) | 6 | feita (#@@D@@, 2026-12-26); provas abaixo |
+| K2c | Kotlin: 12 a 15 (herança e interfaces, sealed e when, extensões, funções de ordem superior) | 4 | feita (#617, 2026-12-26); provas abaixo |
+| K2d | Kotlin: 16 a 21 (scope functions, erros, genéricos, sequências, objects e enums, delegação) | 6 | feita (#619, 2026-12-26); provas abaixo |
 | K2e | Kotlin: 22 a 28 (corrotinas, concorrência estruturada, Flow, canais, DSLs, operadores, value classes) | 7 | em PR (2026-12-26); provas abaixo |
 | K2f | Kotlin: 29 a 34 (estruturas de dados e algoritmos) | 6 | por fazer |
 | K3 | C e C++ | 34 | por fazer |
