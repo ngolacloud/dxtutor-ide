@@ -497,7 +497,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado",
       ],
       what:
-        "Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalado que fala o Agent Client Protocol (Claude Code, Gemini CLI, Codex…), com a tua conta, sem chave de API no dxtutor. A conversa é a mesma: o texto e as ferramentas do agente aparecem no chat, cada ficheiro que ele escreve chega ao editor como blocos (só o que aceitas vai para o disco), e os pedidos de permissão são os botões «Permitir» / «Recusar». O uso conta no teu plano, não como custo do dxtutor.",
+        "Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalado que fala o Agent Client Protocol (Claude Code, Gemini CLI, Codex…), com a tua conta, sem chave de API no dxtutor. A conversa é a mesma: o texto e as ferramentas do agente aparecem no chat, cada ficheiro que ele escreve chega ao editor como blocos (só o que aceitas vai para o disco), os pedidos de permissão são uma pergunta com o comando inteiro e os botões «Permitir» / «Recusar», e as perguntas dele são um cartão com as opções (uma ou várias) e «Outra resposta». O uso conta no teu plano, não como custo do dxtutor.",
       howTo: [
         "Liga o interruptor nas Definições: a secção diz os agentes instalados que falam ACP.",
         "No chip do modelo, escolhe o agente em «A tua conta (experimental)»: o chip passa a dizer «<agente> · a tua conta» e a próxima conversa corre nele.",
@@ -508,6 +508,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "`routedGateway` (application/acp-engine.ts) escolhe o motor quando a sessão começa: com um agente da conta escolhido (`dx2.codevEngine`, só com `dx2.codevAcp`), as conversas simples vão ao `makeAcpEngine`; depois, cada sessão vai a quem a abriu.",
         "O arranque é o do separador de agentes: `agents_acp_start` com a linha do catálogo (`acpCommand`), o diálogo partilhado e a auditoria `agents.acp.start` antes e com o resultado — sem auditoria não corre. A sessão é `codev-acp:<corrida>`.",
         "As `session/update` do `acp://event` viram eventos do Co-Dev (`domain/acp-engine.ts`: texto, raciocínio, ferramentas `acp_<kind>`, plano); os blocos vão à revisão do editor por `externalHunks`; o fim do turno é o `stopReason` do `agents_acp_prompt`.",
+        "As perguntas do agente (`AskUserQuestion`, por `elicitation/create`) chegam pelo `codev-agent://elicit` e respondem-se no cartão (`ui/question-card.ts`): «Saltar» deixa-o continuar sem resposta e parar o turno cancela a pergunta.",
         "Uma permissão responde-se com a opção de uma vez (`allow_once`/`reject_once`); «sempre» nunca é a resposta do dxtutor (sem «uma vez», recusa e a conversa diz porquê).",
       ],
       tips: [

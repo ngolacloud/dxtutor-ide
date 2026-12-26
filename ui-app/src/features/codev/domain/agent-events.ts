@@ -51,7 +51,7 @@ export type AgentEvent =
   | { kind: "checkpoint"; id: number; label: string }
   | { kind: "notice"; text: string }
   /** The agent asked instead of choosing (`ask_human`, RF-G06): the human answers next. */
-  | { kind: "question"; text: string }
+  | { kind: "question"; text: string; /** conjunto 27: as perguntas com as opções (`askedQuestions`) */ questions?: unknown }
   | { kind: "report"; title: string; markdown: string }
   /** Phase 3: what the turn changed (before `done`; never for a stopped turn — that is `stop_review`). */
   | ({ kind: "turn_diff" } & TurnDiffInfo)
@@ -100,6 +100,27 @@ export interface ApprovalRequest {
   /** Piso de segurança: não há «permitir sempre». */
   dangerous: boolean;
   suggestedRule: string | null;
+  /** Quem pede, quando não é o Co-Dev: um agente da conta da pessoa (o motivo já vem escrito por inteiro). */
+  asker?: string;
+}
+
+/** O que um pedido de permissão quer fazer, para a pergunta do cartão. */
+export type AskKind = "run" | "change" | "read" | "web" | "other";
+
+export function askKind(name: string, command: string | null): AskKind {
+  if (command) return "run";
+  switch (name) {
+    case "bash": case "run_tests": case "acp_execute":
+      return "run";
+    case "edit": case "write": case "acp_edit": case "acp_delete": case "acp_move":
+      return "change";
+    case "read": case "glob": case "grep": case "acp_read": case "acp_search":
+      return "read";
+    case "web_fetch": case "web_search": case "acp_fetch":
+      return "web";
+    default:
+      return "other";
+  }
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> =>

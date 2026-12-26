@@ -20,6 +20,8 @@ export interface ElicitField {
   description?: string;
   required: boolean;
   default?: unknown;
+  /** o que cada escolha quer dizer (valor → descrição), quando quem pergunta o diz */
+  hints?: Record<string, string>;
   kind: ElicitKind;
 }
 
@@ -72,6 +74,7 @@ export function parseElicitForm(p: unknown): ElicitForm | null {
       description: str(f.description),
       required: f.required === true,
       default: f.default,
+      ...(isObj(f.hints) ? { hints: Object.fromEntries(Object.entries(f.hints).filter((h): h is [string, string] => typeof h[1] === "string")) } : {}),
       kind,
     });
   }

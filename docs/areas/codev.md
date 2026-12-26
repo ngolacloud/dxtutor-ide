@@ -307,10 +307,20 @@ isso só vale quando há uma decisão que é dele:
   palavras do pedido. Um modelo pequeno faz isto (o `llama3.1:8b` devolveu «Continue o trabalho do projecto» ao
   «continue o trabalho do projecto»); a recusa diz-lhe que o pedido já é a resposta e que continue. Nada fica bloqueado
   e a pergunta não chega à pessoa. Uma pergunta verdadeira nomeia o que o pedido não tem (as opções, o que falta).
-- **No chat, a pergunta é um cartão próprio** (`.agent-question`: «O Co-Dev precisa de uma decisão tua»), não uma linha
-  das notas. As opções que o backend junta no fim («pergunta (a / b)») viram botões: um clique manda essa opção como a
-  próxima mensagem e desliga os outros. Sem opções, o cartão diz para responder na caixa.
-Testes: `cargo test -p tutor-agent --test flow an_ask_human_that_repeats`, `tests/codev.question.test.ts`,
+- **Desde o conjunto 27** leva várias perguntas de uma vez (`questions`, até 12: o `/spec` faz todas numa só chamada),
+  cada uma com o tema (`header`), as opções com o que implicam (`label`, `description`) e `multi_select`. O evento
+  `question` leva as duas formas: `text` («pergunta (a / b)», uma por linha: a issue, a auditoria, os hooks) e
+  `questions` (o cartão). As sessões até à 26 ficam com a pergunta única, byte por byte.
+- **No chat, a pergunta é um cartão próprio** (`.agent-question`, `ui/question-card.ts`), não uma linha das notas:
+  escolha única (`radio`) ou várias (`checkbox`), e «Outra resposta…». Uma só pergunta de escolha única responde-se num
+  clique; as outras com «Enviar», que liga com a primeira resposta (o que falta vai como «—»). A resposta é a próxima
+  mensagem da pessoa. Uma pergunta sem opções responde-se na caixa. As perguntas de um agente da conta usam o mesmo
+  cartão (agents-sessions.md).
+- **Um pedido de permissão lê-se como pergunta** (`presenter.toolAsk`, `.tool.asking`): «Permitir que o X corra este
+  comando?», o comando inteiro com as linhas dele, o motivo e os botões; decidido, volta a ser a linha da ferramenta. O
+  vermelho fica para os erros: o piso de segurança do Co-Dev (`dangerous`) diz «Vê com atenção» a amarelo, e um agente da
+  conta (`asker`) não leva aviso — nele o `dangerous` só quer dizer que não há «permitir sempre».
+Testes: `cargo test -p tutor-agent --test flow toolset_27`, `cargo test -p tutor-agent --test flow an_ask_human_that_repeats`, `tests/codev.question.test.ts`,
 `tests/codev.agent-chat.test.ts` (RF-G06).
 ### Os deslizes do input de uma chamada (`schema::repair`, `agent::repair_inputs`)
 

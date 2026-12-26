@@ -20,6 +20,15 @@ use tutor_agent::mcp::elicit::{self, Answer, Elicitor, Request};
 /// How long a form waits for the person.
 pub const WAIT: Duration = Duration::from_secs(600);
 
+/// How long a question of an agent of the person's account waits: like its permissions, until they answer or stop
+/// the turn (a day, so a forgotten one does not hold a thread for ever).
+pub const WAIT_AGENT: Duration = Duration::from_secs(24 * 3600);
+
+/// The session of an ACP run, as the Co-Dev panel names it (`acpSession` in `domain/acp-engine.ts`).
+pub fn acp_session(run: &str) -> String {
+    format!("codev-acp:{run}")
+}
+
 struct Open {
     tx: Sender<Answer>,
     req: Request,
@@ -69,6 +78,8 @@ pub struct Decided {
     pub action: &'static str,
     pub server: String,
     pub fields: Vec<String>,
+    /// an agent of the person's account asked (an ACP run), not an MCP server
+    pub agent: bool,
 }
 
 /// The person answers the form `id`: `accept` with `content` (checked against the form: an answer that does not fit
@@ -98,6 +109,7 @@ pub fn reply(id: &str, action: &str, content: Option<&Value>) -> Result<Option<D
         },
         server: o.req.server,
         fields,
+        agent: o.session.is_some_and(|s| s.starts_with(&acp_session(""))),
     }))
 }
 

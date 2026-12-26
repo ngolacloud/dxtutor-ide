@@ -50,6 +50,7 @@ use serde_json::{json, Value};
 
 use crate::agent::{AgentEvent, Decision, DeniedBy};
 use crate::hunks::{HunkTracker, RejectedBy};
+use crate::mcp::elicit::Answer;
 use crate::tools::FileState;
 
 /// The protocol's major version this client speaks.
@@ -76,6 +77,15 @@ pub trait Host: Send + Sync + 'static {
     ) -> Option<String>;
     /// One `session/update` notification (`update` is the object with `sessionUpdate`).
     fn update(&self, session: &str, update: &Value);
+    /// Can this host ask the person a question with choices (`elicitation/create`, form mode)? Said to the agent in
+    /// `initialize`: Claude Code's adapter only offers its question tool (`AskUserQuestion`) to a client that can.
+    fn elicits(&self) -> bool {
+        false
+    }
+    /// `elicitation/create`: what the person answered (blocks until they do).
+    fn elicit(&self, _session: &str, _params: &Value) -> Result<Answer, String> {
+        Err("dxtutor cannot ask the person here".into())
+    }
 }
 
 /// A local MCP server for the agent's session (ACP `McpServerStdio`): the agent starts `command` with `args` and
@@ -194,6 +204,8 @@ pub struct Client {
     waiting: Arc<Mutex<HashMap<u64, Waiter>>>,
     /// the end of what the agent wrote on stderr (for the error when it exits)
     stderr: Arc<Mutex<String>>,
+    /// the host asks the person questions with choices ([`Host::elicits`])
+    elicits: bool,
 }
 
 const STDERR_KEEP: usize = 4096;
@@ -204,6 +216,7 @@ impl Client {
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        let elicits = host.elicits();
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("the agent did not start: {e}"))?;
@@ -264,6 +277,7 @@ impl Client {
             next: AtomicU64::new(1),
             waiting,
             stderr,
+            elicits,
         })
     }
 
@@ -295,14 +309,19 @@ impl Client {
     /// `initialize`: the client reads and writes files for the agent (no terminal: no adapter of the
     /// catalogue uses it, see the module's notes). Refuses another major version of the protocol.
     pub fn initialize(&self) -> Result<Value, String> {
+        let mut capabilities = json!({
+            "fs": {"readTextFile": true, "writeTextFile": true},
+            "terminal": false
+        });
+        if self.elicits {
+            // the form mode only: a link the agent wants opened is not a question
+            capabilities["elicitation"] = json!({ "form": {} });
+        }
         let r = self.request(
             "initialize",
             json!({
                 "protocolVersion": PROTOCOL_VERSION,
-                "clientCapabilities": {
-                    "fs": {"readTextFile": true, "writeTextFile": true},
-                    "terminal": false
-                },
+                "clientCapabilities": capabilities,
                 "clientInfo": {"name": "dxtutor", "title": "dxtutor IDE", "version": env!("CARGO_PKG_VERSION")}
             }),
         )?;
@@ -585,6 +604,10 @@ fn serve(host: &dyn Host, method: &str, p: &Value) -> Result<Value, (i64, String
                 },
             )
         }
+        "elicitation/create" if host.elicits() => host
+            .elicit(session, p)
+            .map(|a| a.result())
+            .map_err(|e| (INVALID_PARAMS, e)),
         other => Err((METHOD_NOT_FOUND, format!("dxtutor does not offer {other}"))),
     }
 }

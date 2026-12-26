@@ -116,6 +116,7 @@ src-tauri/src/
   fsops.rs lsp.rs pty.rs debug.rs board.rs …  módulos por domínio
   pair.rs              PairCode: token, canal WebSocket cifrado, um convidado de cada vez
 src-tauri/Info.plist   textos de autorização da câmara e do microfone (macOS)
+src-tauri/Entitlements.plist   o que a app assinada pode pedir ao macOS: a câmara e o microfone
 scripts/selftest.sh    teste de fumo ponta a ponta
 scripts/pairtest.sh    duas instâncias emparelhadas, com câmara e microfone falsos
 .github/workflows/     builds para Linux, Windows e macOS (instaladores numa release em rascunho)

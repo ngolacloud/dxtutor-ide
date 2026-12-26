@@ -2487,7 +2487,7 @@ fn a_question_blocks_the_issue_and_suggestions_wait_in_the_inbox() {
     assert!(evs
         .borrow()
         .iter()
-        .any(|e| matches!(e, AgentEvent::Question { text } if text.contains("cursor"))));
+        .any(|e| matches!(e, AgentEvent::Question { text, .. } if text.contains("cursor"))));
     let st = tutor_board::project::ProjectStore::open(&db).unwrap();
     let p = st.load(&root, 2).unwrap();
     let issue = p.issues.iter().find(|i| i.key == "DX-1").unwrap();

@@ -46,3 +46,27 @@ fn every_config_leaves_the_main_window_to_setup() {
     }
     assert!(seen >= 2, "the base config and at least the macOS one");
 }
+
+/// The signed macOS bundle runs with the hardened runtime: without these two entitlements the system refuses the camera
+/// and the microphone without ever asking, whatever `Info.plist` says (seen on 2026-12-26, the first native build).
+#[test]
+fn the_macos_bundle_may_ask_for_the_camera_and_the_microphone() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(dir.join("tauri.macos.conf.json")).unwrap();
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let file = json
+        .pointer("/bundle/macOS/entitlements")
+        .and_then(|v| v.as_str())
+        .expect("the macOS config names the entitlements");
+    let entitlements = std::fs::read_to_string(dir.join(file)).unwrap();
+    for key in ["camera", "audio-input"] {
+        assert!(
+            entitlements.contains(&format!("com.apple.security.device.{key}")),
+            "{key}"
+        );
+    }
+    let info = std::fs::read_to_string(dir.join("Info.plist")).unwrap();
+    for key in ["NSCameraUsageDescription", "NSMicrophoneUsageDescription"] {
+        assert!(info.contains(key), "{key}");
+    }
+}

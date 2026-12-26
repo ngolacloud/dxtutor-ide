@@ -378,8 +378,12 @@ pub async fn codev_agent_elicit_reply(
     };
     tauri::async_runtime::spawn_blocking(move || {
         let entry = crate::board::IdeAudit {
-            feature: "mcp".into(),
-            action: format!("elicit.{}", d.action),
+            feature: if d.agent { "agents" } else { "mcp" }.into(),
+            action: format!(
+                "{}elicit.{}",
+                if d.agent { "agents.acp." } else { "" },
+                d.action
+            ),
             command: if d.fields.is_empty() {
                 format!("{}: {}", d.server, d.action)
             } else {

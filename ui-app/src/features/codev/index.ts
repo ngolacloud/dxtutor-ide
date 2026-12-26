@@ -46,6 +46,9 @@ import { scopeOverlap } from "./infrastructure/scope-gateway";
 import { subscribeBacklogProposals } from "./infrastructure/backlog-gateway";
 import { elicitGateway } from "./infrastructure/elicit-gateway";
 import { makeElicit } from "./application/elicit";
+import { isAcpSession } from "./domain/acp-engine";
+import type { ElicitForm } from "./domain/elicit";
+import { answerContent, formQuestions } from "./domain/question";
 import { showElicitForm } from "./ui/elicit-view";
 import { ELICIT_MESSAGES } from "./ui/elicit-messages";
 import { bindBacklogActions } from "./ui/backlog-view";
@@ -1028,7 +1031,21 @@ const elicit = makeElicit({
   reply: (form, action, content) => elicitGateway.reply(bridge.root(), form, action, content),
   failed: (error) => elicitT("failed", { error }),
 });
-if (elicitGateway.available()) void elicitGateway.subscribe((f) => elicit.ask(f)).catch(() => undefined);
+/* as perguntas de um agente da conta (o `AskUserQuestion` do Claude Code) são um cartão na conversa dele; o que não é
+   só escolhas, ou não tem conversa aberta (o separador do agente), fica no diálogo */
+function askInConversation(f: ElicitForm): boolean {
+  const asked = f.session && isAcpSession(f.session) ? formQuestions(f) : null;
+  if (!f.session || !asked) return false;
+  return codevSessions.askForm(f.session, { who: f.server, ...asked }, async (a) => {
+    try {
+      await elicitGateway.reply(bridge.root(), f, a ? "accept" : "decline", a ? answerContent(asked.questions, a) : undefined);
+      return null;
+    } catch (e) {
+      return elicitT("failed", { error: String((e as Error)?.message ?? e) });
+    }
+  });
+}
+if (elicitGateway.available()) void elicitGateway.subscribe((f) => { if (!askInConversation(f)) elicit.ask(f); }).catch(() => undefined);
 
 /* ───── low-level transcript/run-control helpers, shared with board.ts ───── */
 export {

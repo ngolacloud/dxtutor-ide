@@ -19,6 +19,7 @@ function fakeBackend(lib: string): void {
   const emit = (event: string, payload: unknown) => (listeners[event] || []).forEach((h) => h({ payload }));
   const acp = (o: Record<string, unknown>) => emit("acp://event", { run: "run-1", ...o });
   const update = (u: unknown) => acp({ kind: "update", update: u });
+  let replied: ((v: unknown) => void) | null = null;
   let permitted: ((option: string | null) => void) | null = null;
   let reviewed: ((d: Array<{ hunk: string; accept: boolean }>) => void) | null = null;
   const NEW = "    \"hello\"\n";
@@ -26,12 +27,26 @@ function fakeBackend(lib: string): void {
   async function turn(): Promise<string> {
     update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "I will change the greeting." } });
     update({ sessionUpdate: "tool_call", toolCallId: "t1", kind: "edit", title: "Edit src/lib.rs", status: "pending" });
+    const choice = (name: string, title: string, description: string, type: string, options: string[][], hints: Record<string, string>) => [
+      { name, title, description, required: false, hints, kind: { type, options } },
+      { name: `${name}_custom`, title: "Other", required: false, kind: { type: "text" } },
+    ];
+    await new Promise<unknown>((r) => {
+      replied = r;
+      emit("codev-agent://elicit", {
+        session: "codev-acp:run-1", request: "el-1", server: "Gemini CLI", message: "Please answer the following questions.",
+        fields: [
+          ...choice("question_0", "Tone", "How should the greeting sound?", "choice", [["Warm", "Warm (recommended)"], ["Formal", "Formal"]], { Warm: "Short and friendly, as the rest of the app", Formal: "For a business audience" }),
+          ...choice("question_1", "Languages", "Which languages should it cover?", "multiChoice", [["en", "English"], ["pt", "Portuguese"], ["fr", "French"]], { pt: "The team's own language" }),
+        ],
+      });
+    });
     const option = await new Promise<string | null>((r) => {
       permitted = r;
       acp({
         kind: "permission",
         request: "perm-1",
-        toolCall: { toolCallId: "t2", kind: "execute", title: "cargo test" },
+        toolCall: { toolCallId: "t2", kind: "execute", title: "cargo test", rawInput: { command: "cd /proj && cargo test --workspace\nfor f in src/*.rs; do\n  echo \"$f\"\ndone", description: "Run the tests and list the sources" } },
         options: [
           { optionId: "always", name: "Always", kind: "allow_always" },
           { optionId: "y", name: "Allow", kind: "allow_once" },
@@ -87,6 +102,9 @@ function fakeBackend(lib: string): void {
         return { run: "run-1", agent: args.agent, label: "Gemini CLI", command: args.command, root: args.root };
       case "agents_acp_prompt":
         return turn();
+      case "codev_agent_elicit_reply":
+        replied?.(args);
+        return true;
       case "agents_acp_permission":
         permitted?.((args.option as string | null) ?? null);
         return null;
@@ -154,11 +172,30 @@ test("a Co-Dev conversation runs on the agent of the person's account: start app
   await expect(page.locator("#ag-msgs")).toContainText("I will change the greeting.");
   await expect(page.locator("#ag-msgs")).toContainText(/not as a dxtutor cost|não como custo do dxtutor/);
 
+  // the agent's questions: a card in the conversation — one choice, several, and nothing sent before an answer
+  const card = page.locator("#ag-msgs .agent-question");
+  await expect(card.locator(".aq-block")).toHaveCount(2);
+  const send = card.locator(".aq-foot .gb.pri");
+  await expect(send).toBeDisabled();
+  await card.getByRole("radio", { name: /Warm/ }).click();
+  await card.getByRole("checkbox", { name: /English/ }).click();
+  await card.getByRole("checkbox", { name: /Portuguese/ }).click();
+  await page.screenshot({ path: test.info().outputPath("acp-questions.png") });
+  await send.click();
+  await expect.poll(async () => (await callsOf(page, "codev_agent_elicit_reply")).map((a) => [a.action, a.content])).toEqual([["accept", { question_0: "Warm", question_1: ["en", "pt"] }]]);
+  await expect(card).toHaveClass(/done/);
+
   // the permission: the conversation's «Allow», answered with the «once» option (never «always»)
   const allow = page.locator("#ag-msgs .gate .gb.pri");
   await expect(allow).toBeVisible();
-  await expect(page.locator("#ag-msgs")).toContainText("cargo test");
+  // it reads as a question, with the command whole and on its own lines
+  await expect(page.locator("#ag-msgs .tool.asking .ask-t")).toContainText("Gemini CLI");
+  await expect(page.locator("#ag-msgs .tool.asking .ask-t")).toBeInViewport();
+  await expect(allow).toBeInViewport();
+  await expect(page.locator("#ag-msgs .tool.asking .ask-b")).toHaveText(/cargo test --workspace\nfor f in/);
+  await page.screenshot({ path: test.info().outputPath("acp-permission.png") });
   await allow.click();
+  await expect(page.locator("#ag-msgs .tool.asking")).toHaveCount(0);
   await expect.poll(async () => (await callsOf(page, "agents_acp_permission")).map((a) => a.option)).toEqual(["y"]);
 
   // the write is a hunk in the editor: nothing on disk before the decision; Accept sends it back to the run

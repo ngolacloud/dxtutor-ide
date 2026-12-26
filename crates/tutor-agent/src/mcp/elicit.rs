@@ -7,6 +7,7 @@
 //! the answer are checked here: a schema outside that subset is refused (`-32602`), and an accepted answer must fit
 //! the form (types, required fields, limits, choices) or it is not sent. PURE: no I/O.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -64,6 +65,9 @@ pub struct Field {
     pub required: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default: Option<Value>,
+    /// what each choice means (its value → the `description` of its `oneOf`/`anyOf` entry), when the server says it
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub hints: BTreeMap<String, String>,
     pub kind: Kind,
 }
 
@@ -156,6 +160,22 @@ fn options_of(name: &str, p: &Value) -> Result<Vec<(String, String)>, String> {
     Ok(options)
 }
 
+/// What each choice of a titled list means (`oneOf`/`anyOf` of `{const, title, description}`).
+fn hints_of(p: &Value) -> BTreeMap<String, String> {
+    p.get("oneOf")
+        .or_else(|| p.get("anyOf"))
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|o| {
+            Some((
+                o["const"].as_str()?.to_string(),
+                text_of(&o["description"], 500)?,
+            ))
+        })
+        .collect()
+}
+
 /// The request of `server` with `params`, or why it is not one we can show.
 pub fn parse(server: &str, params: &Value) -> Result<Request, String> {
     let message = text_of(&params["message"], MAX_MESSAGE).ok_or("the request has no message")?;
@@ -230,9 +250,10 @@ pub fn parse(server: &str, params: &Value) -> Result<Request, String> {
         fields.push(Field {
             name: name.clone(),
             title: text_of(&p["title"], 200).unwrap_or_else(|| name.clone()),
-            description: text_of(&p["description"], 500),
+            description: text_of(&p["description"], MAX_MESSAGE),
             required: required.contains(&name.as_str()),
             default: p.get("default").filter(|d| !d.is_null()).cloned(),
+            hints: hints_of(if p["type"] == "array" { &p["items"] } else { p }),
             kind,
         });
     }
@@ -443,6 +464,42 @@ mod tests {
         let notify = r.fields.iter().find(|f| f.name == "notify").unwrap();
         assert_eq!(notify.default, Some(json!(true)));
         assert!(!notify.required);
+    }
+
+    /// What Claude Code's adapter sends for `AskUserQuestion`: each choice says what it means, and a text field takes
+    /// another answer. The meanings travel apart, so the choices (and their validation) are what they were.
+    #[test]
+    fn the_questions_of_an_agent_keep_what_each_choice_means() {
+        let r = parse(
+            "Claude Code",
+            &json!({"mode": "form", "message": "Which database?", "requestedSchema": {"type": "object", "properties": {
+                "question_0": {"type": "string", "title": "Database", "oneOf": [
+                    {"const": "SQLite", "title": "SQLite", "description": "one file"},
+                    {"const": "Postgres", "title": "Postgres"}]},
+                "question_0_custom": {"type": "string", "title": "Other", "description": "your own"},
+                "question_1": {"type": "array", "title": "Targets", "description": "Which targets?", "items": {"anyOf": [
+                    {"const": "mac", "title": "macOS", "description": "Apple silicon"}, {"const": "linux", "title": "Linux"}]}}
+            }}}),
+        )
+        .unwrap();
+        let field = |n: &str| r.fields.iter().find(|f| f.name == n).unwrap();
+        assert_eq!(
+            field("question_0").hints,
+            BTreeMap::from([("SQLite".to_string(), "one file".to_string())])
+        );
+        assert_eq!(field("question_1").hints["mac"], "Apple silicon");
+        assert!(field("question_0_custom").hints.is_empty());
+        assert!(serde_json::to_value(field("question_0_custom"))
+            .unwrap()
+            .get("hints")
+            .is_none());
+        assert!(validate(
+            &r,
+            &json!({"question_0": "SQLite", "question_1": ["mac", "linux"]})
+        )
+        .is_ok());
+        assert!(validate(&r, &json!({"question_0_custom": "DuckDB"})).is_ok());
+        assert!(validate(&r, &json!({"question_0": "Oracle"})).is_err());
     }
 
     #[test]
