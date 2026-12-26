@@ -24,8 +24,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K1a | C#: 1 a 6 (básico) | 6 | feita (#604, 2026-12-25); provas abaixo |
 | K1b | C#: 7 a 11 (arrays e listas, dicionários e conjuntos, classes, herança e interfaces, records e structs) | 5 | feita (#605, 2026-12-25); provas abaixo |
 | K1c | C#: 12 a 16 (excepções, genéricos, delegates e lambdas, LINQ, anuláveis) | 5 | feita (#606, 2026-12-25); provas abaixo |
-| K1d | C#: 17 a 21 (datas, ficheiros, texto e regex, igualdade e ordem, imutabilidade) | 5 | em PR (2026-12-26); provas abaixo |
-| K1e | C#: 22 a 27 (padrões, iteradores, async, concorrência, canais, spans) | 6 | por fazer |
+| K1d | C#: 17 a 21 (datas, ficheiros, texto e regex, igualdade e ordem, imutabilidade) | 5 | feita (#607, 2026-12-26); provas abaixo |
+| K1e | C#: 22 a 27 (padrões, iteradores, async, concorrência, canais, spans) | 6 | em PR (2026-12-26); provas abaixo |
 | K1f | C#: 28 a 34 (estruturas de dados e algoritmos) | 7 | por fazer |
 | K2 | Kotlin | 34 | por fazer |
 | K3 | C e C++ | 34 | por fazer |
@@ -100,6 +100,27 @@ id, os testes, a solução e o código inicial, e os exercícios de copiar saír
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K1e — C#, unidades 22 a 27 (2026-12-26)
+
+Seis lições em inglês e pt-AO (37 programas) e 18 desafios. Como nas anteriores, o primeiro desafio de cada unidade mantém o
+id, os testes, a solução e o código inicial, e os exercícios de copiar saíram. O curso passa a 143 passos; o plugin continua na
+2.1.0, ainda por publicar. O teste do desafio `cs-u25-x2-seats` depende de uma corrida entre duas threads: as duas esperam uma
+pela outra em cada um dos 20 000 lugares, e em cinco corridas o código com defeito falhou sempre (7600 a 9400 lugares vendidos
+duas vezes).
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede: 143 passaram, 0 falharam;
+   `dxt plugin validate courses/csharp --strict`: 0 avisos; `ui:test` 2778/2778; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade`; arch, formato, lint, clippy e fmt a 0. À parte: a resposta de cada pergunta e a saída
+   de cada desenho passo a passo foram corridas no contentor, e os 18 códigos iniciais falham nos testes. Lições e enunciados
+   desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+Defeito encontrado fora da fatia, por corrigir: o `mdFull` (`ui-app/src/core.ts`) aplica o negrito e o itálico também dentro do
+código em linha, e um texto como `x ** y ** z` entre acentos graves perde os asteriscos. O enunciado do `cs-u27-x3-mask` usa um
+bloco de código, que não tem o problema.
 
 ## Riscos
 
