@@ -1082,9 +1082,9 @@ mod python_tests {
     #[test]
     fn csharp_basics_tem_a_forma_do_curso_oficial() {
         forma_oficial("csharp-basics", "csharp");
-        // As unidades u01–u27 abrem com uma lição; a apresentação também está em português.
+        // Todas as unidades abrem com uma lição; a apresentação também está em português.
         let c = repo_course("csharp-basics").unwrap();
-        for u in &c.units[..27] {
+        for u in &c.units {
             assert!(!u.steps[0].lesson.is_empty(), "{} sem lição", u.id);
         }
         assert!(!c.pt.title.is_empty() && !c.pt.overview.is_empty());
