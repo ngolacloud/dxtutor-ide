@@ -436,7 +436,7 @@ título mostrava os menus duas vezes.
   de 560 px, o Explain (`--cr-x`) e o diff do turno (`--td-x`) ficam a no máximo 60% do editor, o cabeçalho do Explain
   passa os controlos para a linha de baixo num painel estreito, e as boas-vindas passam a uma coluna pela largura do
   EDITOR (680 px), não da janela.
-- **O compositor do Co-Dev** fica numa linha abaixo de 380 px (modelo e assistente com reticências); abaixo de 330 px
+- **O compositor do Co-Dev** fica numa linha a qualquer largura (o modelo com reticências); abaixo de 330 px o esforço,
   o «/» e o mapa de agentes saem da barra (o «/» escreve-se). Os separadores do painel inferior deslizam em vez de
   ficarem cortados.
 - **Menus duas vezes:** o `buildMenubar` passou a limpar a barra (o arranque desenhava-a por cima da que o zoom do

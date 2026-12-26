@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 use tutor_agent::acp::{
-    auth_methods, option_for, Client, EditorWrites, Host, PermissionOption, Prose,
+    auth_methods, config_options, option_for, Client, EditorWrites, Host, PermissionOption, Prose,
     AUTH_REQUIRED_PREFIX,
 };
 use tutor_agent::{AgentEvent, Decision};
@@ -299,11 +299,19 @@ fn the_persons_choices_are_set_model_first_and_a_stale_one_is_said() {
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .into();
     // «max» exists only once the model is «b»
-    let refused = c.set_options(&s, &opened, &chosen);
+    let (refused, now) = c.set_options(&s, &opened, &chosen);
+    let current: Vec<_> = config_options(&now)
+        .into_iter()
+        .map(|o| (o.id, o.current))
+        .collect();
+    assert_eq!(
+        current,
+        [("effort", "max"), ("model", "b")].map(|(k, v)| (k.to_string(), v.to_string()))
+    );
     assert_eq!(c.prompt(&s, "hi").unwrap(), "b/max");
     assert_eq!(refused.len(), 1);
     assert_eq!(refused[0].0, "gone");
     let stale = [("model".to_string(), "z".to_string())].into();
-    let refused = c.set_options(&s, &opened, &stale);
+    let (refused, _) = c.set_options(&s, &opened, &stale);
     assert!(refused[0].1.contains("no longer offers «z»"), "{refused:?}");
 }
