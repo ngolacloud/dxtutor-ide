@@ -139,16 +139,24 @@ export function phase(n: number, l: string): void {
 
 export function md(t: unknown): string {
   const parts = String(t).split(/```/);
+  // O código em linha sai do texto enquanto as outras regras correm (um `<code></code>` vazio guarda o lugar: o texto está
+  // escapado, por isso não o pode trazer) e volta no fim tal como foi escrito.
+  const code: string[] = [];
+  let n = 0;
   return parts
     .map((p, i) =>
       i % 2
         ? `<pre>${esc(p.replace(/^[a-z]*\n/, ""))}</pre>`
         : esc(p)
-            .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+            .replace(/`([^`\n]+)`/g, (_m: string, c: string) => {
+              code.push(c);
+              return "<code></code>";
+            })
             .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
             .replace(/^#{1,4}\s+(.+)$/gm, "<b>$1</b>")
             .replace(/^\s*[-*]\s+(.+)$/gm, "• $1")
-            .replace(/\n/g, "<br>"),
+            .replace(/\n/g, "<br>")
+            .replace(/<code><\/code>/g, () => `<code>${code[n++]}</code>`),
     )
     .join("");
 }
