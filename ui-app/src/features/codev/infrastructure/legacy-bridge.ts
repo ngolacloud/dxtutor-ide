@@ -263,6 +263,22 @@ export const codevEngine = (): string => {
     return "";
   }
 };
+/** ADR-0010 C4: o que cada agente da conta anunciou na última sessão (o modelo, o esforço, os comandos): o compositor
+ *  mostra-o antes de haver uma. As escolhas da pessoa não estão aqui: ficam na configuração dos agentes. */
+export const acpOffers = (): string | null => {
+  try {
+    return localStorage.getItem("dx2.codevAcpOffers");
+  } catch {
+    return null;
+  }
+};
+export const setAcpOffers = (json: string): void => {
+  try {
+    localStorage.setItem("dx2.codevAcpOffers", json);
+  } catch {
+    /* armazenamento indisponível ou cheio: vale só nesta execução */
+  }
+};
 export const setCodevEngine = (id: string): void => {
   try {
     if (id) localStorage.setItem("dx2.codevEngine", id);

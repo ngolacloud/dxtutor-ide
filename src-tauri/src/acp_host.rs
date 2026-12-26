@@ -33,8 +33,9 @@ use std::sync::{mpsc, Arc, LazyLock, Mutex};
 use serde::Serialize;
 use serde_json::{json, Value};
 use tutor_agent::acp::{
-    edit_of, option_for, Client, EditReview, EditorWrites, Host, PendingEdit, PermissionOption,
-    Prose, AUTH_REQUIRED_PREFIX,
+    agent_commands, config_options, edit_of, is_command, option_for, AgentCommand, Client,
+    ConfigOption, EditReview, EditorWrites, Host, PendingEdit, PermissionOption, Prose,
+    AUTH_REQUIRED_PREFIX,
 };
 use tutor_agent::agent::{AgentEvent, Decision, DeniedBy};
 use tutor_agent::bash_review::{self, Before, Kept};
@@ -158,6 +159,10 @@ pub struct RunHost {
     unreviewable: AtomicBool,
     /// what each turn changed (ADR-0010 A2e)
     turns: Turns,
+    /// what the session lets the person choose now (the `session/new` answer, kept up to date)
+    offered: Mutex<Value>,
+    /// the commands the agent announced last
+    commands: Mutex<Vec<AgentCommand>>,
 }
 
 impl RunHost {
@@ -193,7 +198,36 @@ impl RunHost {
             notes: Mutex::new(vec![]),
             unreviewable: AtomicBool::new(false),
             turns: Turns::new(run, root),
+            offered: Mutex::new(Value::Null),
+            commands: Mutex::new(vec![]),
         }
+    }
+
+    /// What the person may choose in this session now, and the agent's commands.
+    fn offer(&self) -> Offer {
+        Offer {
+            options: config_options(&self.offered.lock().unwrap()),
+            commands: self.commands.lock().unwrap().clone(),
+            refused: vec![],
+        }
+    }
+
+    /// Keeps what an update says of the options and of the commands, and tells the UI.
+    fn offers(&self, update: &Value) {
+        if let Some(c) = agent_commands(update) {
+            *self.commands.lock().unwrap() = c;
+        } else if update["sessionUpdate"] == "config_option_update"
+            && update["configOptions"].is_array()
+        {
+            let mut o = self.offered.lock().unwrap();
+            if !o.is_object() {
+                *o = json!({});
+            }
+            o["configOptions"] = update["configOptions"].clone();
+        } else {
+            return;
+        }
+        self.send("offer", json!({ "offer": self.offer() }));
     }
 
     /// `path` relative to the folder (as the review says it).
@@ -787,6 +821,7 @@ impl Host for RunHost {
     fn update(&self, _session: &str, update: &Value) {
         self.prose.lock().unwrap().update(update);
         self.announce(update);
+        self.offers(update);
         if let (Some(id), Some(title)) = (update["toolCallId"].as_str(), update["title"].as_str()) {
             let mut titles = self.titles.lock().unwrap();
             titles.insert(id.to_string(), title.to_string());
@@ -912,6 +947,16 @@ pub struct Started {
     pub options_refused: Vec<RefusedOption>,
 }
 
+/// What an open session offers the person: the model and its options, as the agent announces them, and the
+/// agent's own commands.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Offer {
+    pub options: Vec<ConfigOption>,
+    pub commands: Vec<AgentCommand>,
+    /// the choices just asked for that the agent did not take
+    pub refused: Vec<RefusedOption>,
+}
+
 /// A choice of the person ([`Wires::options`]) the agent did not take, and why.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RefusedOption {
@@ -967,11 +1012,9 @@ pub fn start_with(
         .inspect_err(|_| client.kill())
         .map_err(|e| auth_refusal(agent, label, &methods, e))?;
     // a choice the agent no longer takes never stops the session: the person is told, and it runs with its own
-    let options_refused = client
-        .set_options(&session, &opened, &options)
-        .into_iter()
-        .map(|(option, why)| RefusedOption { option, why })
-        .collect();
+    let (refused, now) = client.set_options(&session, &opened, &options);
+    *host.offered.lock().unwrap() = now;
+    let options_refused = refused_options(refused);
     let run = Arc::new(Run {
         session,
         host,
@@ -1104,11 +1147,41 @@ fn get(run: &str) -> Result<Arc<Run>, String> {
         .ok_or_else(|| format!("no ACP agent running with the id {run}"))
 }
 
+fn refused_options(refused: Vec<(String, String)>) -> Vec<RefusedOption> {
+    refused
+        .into_iter()
+        .map(|(option, why)| RefusedOption { option, why })
+        .collect()
+}
+
+/// What the run offers now, after setting `choose` (`option → value`; empty: only asks). It counts from the next
+/// prompt on; what the agent does not take is said, never an error. The mode is not among the options
+/// ([`tutor_agent::acp::config_options`]).
+pub fn options(run: &str, choose: &BTreeMap<String, String>) -> Result<Offer, String> {
+    let r = get(run)?;
+    let mut refused = vec![];
+    if !choose.is_empty() {
+        let opened = r.host.offered.lock().unwrap().clone();
+        let (no, now) = r.client.set_options(&r.session, &opened, choose);
+        *r.host.offered.lock().unwrap() = now;
+        refused = refused_options(no);
+    }
+    Ok(Offer {
+        refused,
+        ..r.host.offer()
+    })
+}
+
 /// One prompt; blocks until the turn ends. The stop reason (`end_turn`, `cancelled`, `refusal`…).
 pub fn prompt(run: &str, text: &str) -> Result<String, String> {
     let r = get(run)?;
     // what dxtutor did with the shell's writes of the last turn goes first
-    let notes = r.host.take_notes();
+    // (an agent's own command only works at the very start of the prompt: the notes wait for the next one)
+    let notes = if is_command(text, &r.host.commands.lock().unwrap()) {
+        vec![]
+    } else {
+        r.host.take_notes()
+    };
     let text = if notes.is_empty() {
         text.to_string()
     } else {
@@ -1303,6 +1376,111 @@ for line in sys.stdin:
     elif meth == "session/prompt":
         send({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32603, "message": "Invalid API key · Please run /login"}})
 "#;
+
+    /// An agent that announces its commands and its options (the effort depends on the model), and ends each
+    /// prompt with its model, its effort and the first line it was sent.
+    const OFFERS: &str = r#"
+import json, sys
+model, effort = "a", "low"
+def send(m):
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", **m}) + "\n"); sys.stdout.flush()
+def update(u):
+    send({"method": "session/update", "params": {"sessionId": "s1", "update": u}})
+def opts():
+    return [{"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": "default", "options": [{"value": "default", "name": "Ask"}, {"value": "auto", "name": "Auto"}]},
+        {"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": model, "options": [{"value": "a", "name": "A"}, {"value": "b", "name": "B", "description": "the big one"}]},
+        {"id": "effort", "name": "Effort", "category": "thought_level", "type": "select", "currentValue": effort, "options": [{"value": v, "name": v} for v in (["low", "max"] if model == "b" else ["low"])]}]
+for line in sys.stdin:
+    m = json.loads(line)
+    meth, p, r = m["method"], m.get("params", {}), {}
+    if meth == "initialize": r = {"protocolVersion": 1}
+    elif meth == "session/new": r = {"sessionId": "s1", "configOptions": opts()}
+    elif meth == "session/set_config_option":
+        if p["configId"] == "model": model = p["value"]
+        else: effort = p["value"]
+        r = {"configOptions": opts()}
+    elif meth == "session/prompt":
+        text = p["prompt"][0]["text"]
+        if text == "switch":
+            model, effort = "a", "low"
+            update({"sessionUpdate": "config_option_update", "configOptions": opts()})
+        r = {"stopReason": "/".join([model, effort, text.split("\n")[0]])}
+    send({"id": m["id"], "result": r})
+    if meth == "session/new":
+        update({"sessionUpdate": "available_commands_update", "availableCommands": [{"name": "review", "description": "Review", "input": {"hint": "a PR"}}]})
+"#;
+
+    #[test]
+    fn the_model_and_the_effort_change_in_an_open_session_and_the_agents_commands_reach_the_ui() {
+        if Command::new("python3").arg("-V").output().is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let sink = seen.clone();
+        let emit: Emit = Arc::new(move |v| sink.lock().unwrap().push(v));
+        let mut cmd = Command::new("python3");
+        cmd.arg("-c").arg(OFFERS).current_dir(dir.path());
+        let s = start_with(
+            "x",
+            "X",
+            dir.path(),
+            cmd,
+            "fake".into(),
+            wires(emit).0,
+            vec![],
+        )
+        .unwrap();
+        let pick = |list: &[(&str, &str)]| -> BTreeMap<String, String> {
+            list.iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect()
+        };
+        let current = |o: &Offer| -> Vec<(String, String)> {
+            o.options
+                .iter()
+                .map(|x| (x.id.clone(), x.current.clone()))
+                .collect()
+        };
+        let pairs = |list: [(&str, &str); 2]| list.map(|(k, v)| (k.to_string(), v.to_string()));
+        // the mode is never offered
+        let o = options(&s.run, &BTreeMap::new()).unwrap();
+        assert_eq!(current(&o), pairs([("model", "a"), ("effort", "low")]));
+
+        // the choice counts from the next prompt on, the model before its effort; a mode is refused
+        let o = options(
+            &s.run,
+            &pick(&[("effort", "max"), ("model", "b"), ("mode", "auto")]),
+        )
+        .unwrap();
+        assert_eq!(current(&o), pairs([("model", "b"), ("effort", "max")]));
+        assert_eq!(o.refused.len(), 1);
+        assert_eq!(o.refused[0].option, "mode");
+        assert_eq!(prompt(&s.run, "hi").unwrap(), "b/max/hi");
+
+        // by now the agent announced its commands: the UI heard of them and can ask again
+        let o = options(&s.run, &BTreeMap::new()).unwrap();
+        assert_eq!(o.commands[0].name, "review");
+        assert_eq!(o.commands[0].hint.as_deref(), Some("a PR"));
+        assert!(seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|v| v["kind"] == "offer" && v["offer"]["commands"][0]["name"] == "review"));
+
+        // a command goes alone, at the start of the prompt; what dxtutor had to say waits for the next one
+        let host = get(&s.run).unwrap().host.clone();
+        host.notes.lock().unwrap().push("[dxtutor] note".into());
+        assert_eq!(prompt(&s.run, "/review 12").unwrap(), "b/max//review 12");
+        assert_eq!(prompt(&s.run, "next").unwrap(), "b/max/[dxtutor] note");
+
+        // the agent changed its own model: what the UI shows follows
+        prompt(&s.run, "switch").unwrap();
+        let o = options(&s.run, &BTreeMap::new()).unwrap();
+        assert_eq!(current(&o), pairs([("model", "a"), ("effort", "low")]));
+        stop(&s.run).unwrap();
+        assert!(options(&s.run, &BTreeMap::new()).is_err());
+    }
 
     #[test]
     fn a_sign_in_is_asked_with_the_agent_and_its_ways_and_never_done_here() {

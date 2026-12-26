@@ -18,6 +18,7 @@
    `features/board.ts`, a separate feature not covered by this ADR; see
    `../index.ts`.) */
 
+import type { DictationMissing } from "../domain/dictation";
 import type { DebugStep } from "../domain/debug-steps";
 import type { TurnDiffInfo, TurnFileDiff } from "../domain/turn-diff";
 import type {
@@ -535,9 +536,11 @@ export interface DictationStatus {
   binary: string | null;
   model: string | null;
   recorder: string | null;
-  missing: string[];
+  missing: DictationMissing[];
   recording: boolean;
   device: number | null;
+  /** `macos`, `linux`, `windows`: os comandos de instalação são os desse sistema. */
+  os: string;
 }
 
 /** Microfone → texto sem sair da máquina. `available()` é falso fora do desktop. */

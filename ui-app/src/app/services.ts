@@ -176,6 +176,8 @@ export interface Services {
     onConfig: (f: () => void) => unknown;
     /** abre a entrada na conta de um agente (aprovada e auditada), num terminal */
     signIn: (agent: string) => Promise<void>;
+    /** ADR-0010 C4: experimenta a ligação (auditada; nenhum pedido vai ao modelo) e diz o que o agente oferece */
+    probe: (agent: string) => Promise<import("../features/agents/domain/setup").AgentTest | null>;
     /** as worktrees de agente sem nenhum a correr nelas (a barra lateral «Sessions») */
     leftovers: () => import("../features/agents/domain/agents").AgentWorktree[];
   };

@@ -11,6 +11,7 @@ export const CODEV_ACP_MESSAGES = {
     sectionHint: "The agent's own program, with your account — outside dxtutor's policy, sandbox and redaction",
     pickHint: "uses your plan · not a dxtutor cost",
     chip: "{label} · your account",
+    notSaved: "The choice was not saved: {error}",
     speaker: "{label} · your account",
     setTitle: "Agents of your account (experimental)",
     setBody:
@@ -57,6 +58,7 @@ export const CODEV_ACP_MESSAGES = {
     sectionHint: "O programa do próprio agente, com a tua conta — fora da política, da sandbox e da redacção do dxtutor",
     pickHint: "usa o teu plano · não é custo do dxtutor",
     chip: "{label} · a tua conta",
+    notSaved: "A escolha não ficou guardada: {error}",
     speaker: "{label} · a tua conta",
     setTitle: "Agentes da tua conta (experimental)",
     setBody:

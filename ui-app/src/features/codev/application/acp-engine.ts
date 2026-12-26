@@ -14,6 +14,7 @@ import { acpApproval, acpDone, acpOption, acpPermission, acpPromptText, acpRunOf
 import type { AgentEvent, ApprovalRequest, Permissions } from "../domain/agent-events";
 import { parseTurnFile, validTurnDiff, type TurnDiffInfo } from "../domain/turn-diff";
 import { roleOf } from "../domain/role-engines";
+import { parseOffer, parseRefused, type AcpOffer } from "../domain/acp-offer";
 import type { AgentGateway, AgentMissing } from "./ports";
 import type { RoleChoice } from "./role-choice";
 
@@ -42,6 +43,8 @@ export interface AcpEngineBackend {
     where?: { worktree?: boolean; project?: string | null },
   ): Promise<{ run: string; label: string; command: string; root: string; optionsRefused?: { option: string; why: string }[] }>;
   prompt(run: string, text: string): Promise<string>;
+  /** ADR-0010 C4: o que a sessão oferece agora (modelo, esforço, comandos), depois de lhe pôr `choice` (`{}`: só pergunta). */
+  options(run: string, choice: Record<string, string>): Promise<unknown>;
   cancel(run: string): Promise<void>;
   review(run: string, call: string, decisions: Decisions): Promise<void>;
   permission(run: string, request: string, option: string | null): Promise<void>;
@@ -76,6 +79,8 @@ export interface AcpEngineDeps {
   audit(root: string, entry: AcpAudit): Promise<void>;
   /** a revisão de blocos do editor para a sessão (`services.proposals.externalHunks`) */
   hunks(session: string, review: (call: string, d: Decisions) => Promise<void>): { event(raw: unknown): void; close(): void } | null;
+  /** ADR-0010 C4: o agente disse o que oferece (as opções dele e os comandos) */
+  offered?(agent: string, offer: AcpOffer): void;
   /** «entra no programa»: a mensagem de um arranque recusado por falta de conta (`null`: não é isso) */
   authRefusal?(error: unknown, agent: AcpEngineAgent): string | null;
   copy(key: AcpEngineKey, params?: Record<string, string | number>): string;
@@ -96,6 +101,14 @@ interface Run {
   refused: { option: string; why: string }[];
   turns: number;
   busy: boolean;
+  /** o agente já recebeu o contexto do IDE (não vai antes de um comando dele: só o conhece no início do pedido) */
+  briefed: boolean;
+  /** C4: os nomes dos comandos do agente */
+  commands: Set<string>;
+  /** C4: escolhas feitas durante um turno, a pôr antes do seguinte */
+  wanted: Record<string, string>;
+  /** C4: a escolha que está a ser posta na sessão (o pedido seguinte espera por ela) */
+  setting: Promise<void>;
 }
 
 type Handlers = Parameters<AgentGateway["subscribe"]>[0];
@@ -114,13 +127,37 @@ export function makeAcpEngine(d: AcpEngineDeps) {
   const event = (s: string, e: AgentEvent): void => handlers.forEach((h) => h.event(s, e));
   const approval = (s: string, r: ApprovalRequest): void => handlers.forEach((h) => h.approval(s, r));
 
+  function offered(r: Run, raw: unknown): void {
+    const o = parseOffer(raw);
+    r.commands = new Set(o.commands.map((c) => c.name));
+    d.offered?.(r.agent, o);
+  }
+
+  /** C4: põe na sessão o que a pessoa escolheu; o que o agente recusa diz-se no turno seguinte. */
+  function settle(r: Run): Promise<void> {
+    r.setting = r.setting.then(async () => {
+      const choice = r.wanted;
+      if (!Object.keys(choice).length) return;
+      r.wanted = {};
+      try {
+        const o = await d.backend.options(r.run, choice);
+        r.refused.push(...parseRefused(o));
+        offered(r, o);
+      } catch (e) {
+        r.refused.push(...Object.keys(choice).map((option) => ({ option, why: String(e) })));
+      }
+    });
+    return r.setting;
+  }
+
   /** Um evento `acp://event`; os das corridas do separador de agentes (ou de outra conversa) não são daqui. */
   function handle(raw: unknown): void {
     const e = (raw ?? {}) as Record<string, unknown>;
     const r = typeof e.run === "string" ? runs.get(e.run) : undefined;
     if (!r) return;
     const s = acpSession(r.run);
-    if (e.kind === "update") for (const ev of acpUpdateEvents(e.update, r.tools)) event(s, ev);
+    if (e.kind === "offer") offered(r, e.offer);
+    else if (e.kind === "update") for (const ev of acpUpdateEvents(e.update, r.tools)) event(s, ev);
     else if (e.kind === "hunk") r.review?.event(e.event);
     else if (e.kind === "notice") {
       const path = typeof e.path === "string" ? e.path : "";
@@ -192,9 +229,11 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     }
     void d.audit(root, { ...entry, outcome: "ok" }).catch(() => {});
     const session = acpSession(started.run);
-    const r: Run = { run: started.run, root: started.root || root, agent: a.id, label: started.label || a.label, issue, tools: new Map(), asks: new Map(), review: null, refused: started.optionsRefused ?? [], turns: 0, busy: false };
+    const r: Run = { run: started.run, root: started.root || root, agent: a.id, label: started.label || a.label, issue, tools: new Map(), asks: new Map(), review: null, refused: started.optionsRefused ?? [], turns: 0, busy: false, briefed: false, commands: new Set(), wanted: {}, setting: Promise.resolve() };
     r.review = d.hunks(session, (call, decisions) => d.backend.review(r.run, call, decisions));
     runs.set(r.run, r);
+    // C4: o que ele anunciou enquanto arrancava chegou antes de a corrida ser conhecida aqui: pergunta-se
+    if (d.offered) void d.backend.options(r.run, {}).then((o) => { if (runs.has(r.run)) offered(r, o); }, () => {});
     return session;
   }
 
@@ -217,16 +256,21 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     if (r.busy) throw new Error("o agente ainda está a responder: espera pelo fim do turno ou interrompe-o");
     r.busy = true;
     // ADR-0010 D3: o uso conta no plano da pessoa, nunca como custo do dxtutor
+    await settle(r);
     const first = r.turns++ === 0;
+    const word = /^\/(\S+)/.exec(q)?.[1];
+    const command = !!word && r.commands.has(word);
     if (first) event(session, { kind: "notice", text: d.copy("acpAccount", { label: r.label }) });
     for (const o of r.refused.splice(0)) event(session, { kind: "notice", text: d.copy("acpOptionRefused", { label: r.label, option: o.option, why: o.why }) });
     // G2a: o que fica da issue (os blocos aceites) e o que não (movê-la é da pessoa)
     if (first && r.issue) event(session, { kind: "notice", text: d.copy("acpIssue", { label: r.label, key: r.issue }) });
     try {
+      // C4: um comando do agente vai sozinho; o contexto fica para o pedido seguinte
       // 2026-12-22: no 1.º turno o agente sabe que corre no IDE (editar pela ferramenta dele, não pela shell; o `ide`)
       let reason: string;
       try {
-        reason = await d.backend.prompt(r.run, acpPromptText(r.root, q, first));
+        reason = await d.backend.prompt(r.run, acpPromptText(r.root, q, !command && !r.briefed));
+        if (!command) r.briefed = true;
       } finally {
         await turnDiff(r); // também num turno parado ou falhado: o que ficou no disco diz-se
       }
@@ -307,6 +351,13 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     /** uma sessão deste motor */
     /** quem responde numa sessão deste motor (`null`: não é daqui) */
     labelOf: (session: string): string | null => runs.get(acpRunOf(session))?.label ?? null,
+    /** C4: a pessoa escolheu para `agent`: já nas conversas paradas, antes do turno seguinte nas que respondem */
+    choose: async (agent: string, choice: Record<string, string>): Promise<void> => {
+      await Promise.all([...runs.values()].filter((r) => r.agent === agent).map((r) => {
+        Object.assign(r.wanted, choice);
+        return r.busy ? undefined : settle(r);
+      }));
+    },
     owns: (session: string | null | undefined): boolean => isAcpSession(session) && runs.has(acpRunOf(session as string)),
     /** para o separador de agentes e os testes: o evento como o backend o mandou */
     handle,

@@ -397,23 +397,39 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      avalia, antes do arranque), e o «/» filtra pelo texto que se vê. Abre e fecha o menu; não envia nada. */
   await step("composerTexts", () => {
     const q = <T extends HTMLElement>(s: string) => document.querySelector<T>(s);
-    const click = (s: string) => q(s)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     const labels = () => Array.from(document.querySelectorAll('#cc-pop [data-action="cc-do"] .cc-it-t > span')).map((e) => e.textContent ?? "");
     const want = SLASH_ACTIONS.filter((a) => a.id !== "effort").map((a) => composerText(`act_${a.id}`));
-    let shown: string[], filtered: string[];
+    const box = q<HTMLTextAreaElement>("#ag-input")!, kept = box.value;
+    const type = (v: string) => { box.value = v; box.dispatchEvent(new Event("input", { bubbles: true })); };
+    const press = (key: string) => box.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    let shown: string[], filtered: string[], walked: boolean, tag: string | null | undefined, untagged: boolean | undefined;
     try {
-      click("#cc-slash");
+      type("");
+      type("/");
       shown = labels();
-      const f = q<HTMLInputElement>("#cc-filter");
-      if (f) { f.value = composerText("act_rewind"); f.dispatchEvent(new Event("input", { bubbles: true })); }
+      /* as setas: cada linha fica realçada, por ordem e à vista */
+      const rows = () => [...document.querySelectorAll<HTMLElement>("#cc-pop .cc-it")];
+      const n = rows().length;
+      walked = n > 10;
+      for (let i = 0; i < n; i++, press("ArrowDown")) {
+        const r = rows(), at = r.findIndex((x) => x.classList.contains("sel")), a = r[at]?.getBoundingClientRect(), l = q("#cc-pop .cc-list")!.getBoundingClientRect();
+        if (at !== i || !a || a.top < l.top - 1 || a.bottom > l.bottom + 1) walked = false;
+      }
+      const word = composerText("act_rewind").split(" ")[0].toLowerCase();
+      type("/" + word);
       filtered = labels();
+      /* Enter põe o comando na caixa como etiqueta (não corre nada); Backspace tira-a */
+      press("Enter");
+      tag = q("#cc-tag b")?.textContent;
+      box.setSelectionRange(0, 0);
+      press("Backspace");
+      untagged = q("#cc-tag")?.hidden === true;
     } finally {
-      const f = q<HTMLInputElement>("#cc-filter");
-      if (f) { f.value = ""; f.dispatchEvent(new Event("input", { bubbles: true })); }
-      if (!q("#cc-pop")?.hidden) click("#cc-slash");
+      if (!q("#cc-pop")?.hidden) press("Escape");
+      type(kept);
     }
-    const out = { locale: currentLocale(), plus: q("#cc-plus")?.title, shown: shown.length, missing: want.filter((w) => !shown.includes(w)), filtered, closed: q("#cc-pop")?.hidden };
-    if (out.plus !== composerText("plusTitle") || out.missing.length || filtered.join() !== composerText("act_rewind") || !out.closed) throw new Error("composer texts: " + JSON.stringify(out));
+    const out = { locale: currentLocale(), plus: q("#cc-plus")?.title, shown: shown.length, missing: want.filter((w) => !shown.includes(w)), walked, filtered, tag, untagged, closed: q("#cc-pop")?.hidden };
+    if (out.plus !== composerText("plusTitle") || out.missing.length || !walked || !filtered.includes(composerText("act_rewind")) || tag !== "/reverter" || !untagged || !out.closed) throw new Error("composer texts: " + JSON.stringify(out));
     return out;
   });
   /* ADR-0011 C2g1: o separador Team & harness desenha os templates, os direitos e o router com os textos do catálogo, na
@@ -1429,6 +1445,44 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const out = { menu, row: !!row, chip: chip ? { kind: chip.context, diff: /\+fn main/.test(chip.content ?? "") } : null, left, chips, symbol: symbol?.detail, code: code.includes("fn main() {}"), tests, terminals };
       if (menu.join() !== "commit" || !row || chip?.context !== "commit" || !out.chip?.diff || left !== "vê " || !out.code) throw new Error("mentions: " + JSON.stringify(out));
       return out;
+    });
+    // the microphone of the composer, from the click to the text in the box, over the real backend with a fake recorder and
+    // a fake whisper (scripts/selftest.sh): Enter finishes it, Esc throws it away, and pure silence says what to check
+    await step("dictation", async () => {
+      const { dictationStatus } = await import("../tauri/dictation");
+      const st = await dictationStatus();
+      if (!/\/dxtutor-fake-agent\//.test(st.binary ?? "")) return { skipped: "not the fake whisper of scripts/selftest.sh" };
+      const q = (s: string) => document.querySelector<HTMLElement>(s);
+      const wait = async (f: () => boolean, ms = 10000) => { for (const t0 = Date.now(); !f() && Date.now() - t0 < ms; ) await new Promise((r) => setTimeout(r, 50)); return f(); };
+      const box = q("#ag-input") as HTMLTextAreaElement, rec = () => !!q("#cc-mic")?.classList.contains("rec"), busy = () => !!q("#cc-mic")?.classList.contains("busy");
+      const key = (k: string) => box.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+      const record = async () => { q("#cc-mic")?.click(); const on = await wait(rec); await new Promise((r) => setTimeout(r, 500)); return on; };
+      const idle = () => wait(() => !rec() && !busy());
+      const silent = `${st.binary!.replace(/\/[^/]*$/, "")}/silent`;
+      box.value = "say:";
+      box.setSelectionRange(4, 4);
+      try {
+        const first = await record(), focused = document.activeElement === box;
+        key("Enter");
+        await idle();
+        const text = box.value;
+        const second = await record();
+        key("Escape");
+        await idle();
+        for (let i = 0; i < 40 && (await dictationStatus()).recording; i++) await new Promise((r) => setTimeout(r, 100));
+        const cancelled = !(await dictationStatus()).recording && box.value === text;
+        await sh("touch", [silent]);
+        await record();
+        q("#cc-mic")?.click();
+        const silence = await wait(() => !!q("#cc-note")), note = q("#cc-note p")?.textContent ?? "";
+        const out = { recorder: st.recorder, ready: st.ready, first, focused, text, second, cancelled, silence, note: note.slice(0, 40) };
+        if (st.recorder !== "pw-record" || !st.ready || !first || !focused || text !== "say: dictated by the self-test" || !second || !cancelled || !silence || !/silence|silêncio/.test(note)) throw new Error("dictation: " + JSON.stringify(out));
+        return out;
+      } finally {
+        await sh("rm", ["-f", silent]);
+        q('[data-action="cc-note-close"]')?.click();
+        box.value = "";
+      }
     });
     // ADR-0014 P4b1: the Tasks pane lists the Project's issues, from the real store; reading never creates a Project
     await step("tasksProject", async () => {
@@ -3557,6 +3611,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("acpShell", () => acpShellProbe());
     // ADR-0010 C1: as Definições de cada agente ACP — testar, entrar, escolher o modelo, instalar (npm falso)
     await step("acpSetup", () => acpSetupProbe());
+    /* ADR-0010 C4: na caixa de escrita, o modelo e o esforço que o agente anuncia (perguntados sem um pedido), guardados e
+       postos na sessão seguinte e na aberta; e os comandos dele no «/», que lhe chegam tal como estão */
+    await step("acpComposer", () => acpComposerProbe());
     // ADR-0010 C2: o agente escolhido para o Coder não está instalado — a pessoa decide
     await step("acpRoles", () => acpRolesProbe());
   }
@@ -4394,13 +4451,86 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await sh("sh", ["-c", `rm -f '${root}/hello.txt' '${fakeDir}/prompt.json'`]);
       await R.open!(root);
     }
-    if (out.offAccount !== null || !/Gemini/.test(String(out.settings)) || !out.offered || !/tua conta|your account/.test(String(out.chip))
+    if (out.offAccount !== null || !/Gemini/.test(String(out.settings)) || !out.offered || !/^Gemini CLI · /.test(String(out.chip))
       || !out.cmdOk || !String(out.startCmd).includes("dxtutor-fake-agent/gemini --acp") || !out.asked || !out.inReview || out.before !== ""
       || out.after !== "hello from the fake agent\n" || !out.ended || !String(out.prompt).includes("hello.txt") || (out.perm as { optionId?: string } | undefined)?.optionId !== "y"
       || out.writeErr !== null || !out.ideContext || !out.account || !out.fakeText || !out.usageText || (out.audited as number) < 2 || !out.okRow || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected"
       || out.permRow !== "allowed: agent gemini-cli: execute → Allow (allow_once) «run the tests» by human"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
+    return out;
+  }
+
+  async function acpComposerProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { agents } = await import("../../features/agents/index");
+    const detected = async () => (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    const cli = await detected();
+    if (!cli?.found?.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, "");
+    await sh(cli.found, [], { cwd: fakeDir });
+    await sh("sh", ["-c", `rm -f '${fakeDir}/model' '${fakeDir}/composer.jsonl'; touch '${fakeDir}/efforts'`]);
+    const { codevEngine } = await import("../../features/codev/index");
+    const keys = ["dx2.codevAcp", "dx2.codevEngine", "dx2.codevAcpOffers"], prev = keys.map((k) => localStorage.getItem(k));
+    const q = (s: string) => document.querySelector<HTMLElement>(s);
+    const box = q("#ag-input") as HTMLTextAreaElement, chip = () => q("#cc-model")?.textContent ?? "";
+    const type = (v: string) => { box.value = v; box.dispatchEvent(new Event("input", { bubbles: true })); };
+    const enter = () => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    const got = async () => (await sh("sh", ["-c", `cat '${fakeDir}/composer.jsonl' 2>/dev/null; true`])).stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { text: string; model: string; effort: string });
+    const until = async (n: number) => { for (let i = 0; i < 100 && (await got()).length < n; i++) await new Promise((r) => setTimeout(r, 150)); await wait(() => !q("#cc-send")?.classList.contains("stop"), 5000); return got(); };
+    const { tauriSetup } = await import("../../features/agents/infrastructure/tauri");
+    let out: Record<string, unknown>;
+    try {
+      localStorage.removeItem("dx2.codevAcpOffers");
+      await tauriSetup(() => true).saveOptions("gemini-cli", {});
+      codevEngine.toggleAcp(true);
+      codevEngine.selectAccount("gemini-cli");
+      codevEngine.agentReset();
+      type("");
+      /* the menu: asked without a conversation, the agent says its models and its efforts */
+      /* (an earlier step may have learned the offer of the fake without its efforts: asked again) */
+      const known = codevEngine.account()?.offer !== null;
+      if (known) await codevEngine.askAccountOptions();
+      q("#cc-model")?.click();
+      if (!known) q('[data-action="cc-ask"]')?.click();
+      const offered = await wait(() => !!q('#cc-pop [data-action="cc-opt"][data-on="model|fake-fast"]') && !!q('#cc-pop [data-on="effort|max"]'), 20000);
+      const before = chip();
+      q('#cc-pop [data-on="effort|max"]')?.click();
+      q('#cc-pop [data-on="model|fake-fast"]')?.click();
+      const after = chip();
+      let chosen: Record<string, string> | undefined;
+      for (let i = 0; i < 40 && (chosen = (await detected())?.chosen)?.model !== "fake-fast"; i++) await new Promise((r) => setTimeout(r, 100));
+      /* the next session starts with them */
+      type("COMPOSER one");
+      enter();
+      const asked = await wait(() => !!q("#approval .appr-cmd"), 10000);
+      q("#approval #appr-ok")?.click();
+      const first = await until(1);
+      /* a change in the open session counts from the next message on */
+      q("#cc-model")?.click();
+      q('#cc-pop [data-on="model|fake-pro"]')?.click();
+      await new Promise((r) => setTimeout(r, 800));
+      /* the agent's own command: «/», the tag, its argument */
+      type("/fake");
+      const listed = await wait(() => !!q('#cc-pop [data-action="cc-agcmd"][data-on="fake-review"].sel'), 3000);
+      enter();
+      const tag = q("#cc-tag b")?.textContent;
+      type("12");
+      enter();
+      const all = await until(2);
+      out = { offered, before, after, chosen, asked, first: first[0] ? { ...first[0], text: first[0].text.slice(0, 20) } : null, listed, tag, second: all[1] ?? null };
+    } finally {
+      codevEngine.agentReset();
+      type("");
+      await tauriSetup(() => true).saveOptions("gemini-cli", cli.chosen ?? {}).catch(() => undefined);
+      keys.forEach((k, i) => (prev[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, prev[i]!)));
+      await sh("sh", ["-c", `rm -f '${fakeDir}/efforts' '${fakeDir}/composer.jsonl' '${fakeDir}/model'`]);
+    }
+    const one = out.first as { text: string; model: string; effort: string } | null, two = out.second as { text: string; model: string; effort: string } | null;
+    if (!out.offered || !/Fake Fast Max$/.test(String(out.after)) || JSON.stringify(out.chosen) !== '{"effort":"max","model":"fake-fast"}' || !out.asked
+      || !one?.text.startsWith("[dxtutor]") || one.model !== "fake-fast" || one.effort !== "max" || !out.listed || out.tag !== "/fake-review"
+      || two?.text !== "/fake-review 12" || two.model !== "fake-pro" || two.effort !== "max")
+      throw new Error("acpComposer: " + JSON.stringify(out));
     return out;
   }
 
