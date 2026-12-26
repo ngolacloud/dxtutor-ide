@@ -98,6 +98,8 @@ export interface ComposerHost {
   sendToAgent?(q: string): void;
   /** H7: a message written while the Co-Dev works enters the turn in progress (`true`); otherwise it is queued. */
   interject?(q: string): Promise<boolean>;
+  /** O turno em curso aceita mensagens a meio? (`false`: ficam na fila, como com um agente da conta); omisso = sim. */
+  takesMessages?(): boolean;
   /** Pára a execução em curso (o botão enviar vira parar). */
   stop(): void;
   running(): boolean;
@@ -313,6 +315,7 @@ export function refreshComposer(): void {
     send.title = t(running ? "stop" : "send");
   }
   const i = input();
+  const joins = !!host.interject && host.takesMessages?.() !== false;
   if (i)
     i.placeholder =
       mic === "rec"
@@ -320,14 +323,14 @@ export function refreshComposer(): void {
         : mic === "busy"
           ? t("transcribing")
           : running
-            ? host?.interject
+            ? joins
               ? t("interject")
               : t("queueNext")
             : planNext
               ? t("planWhat")
               : t("ask");
   if (i && tag && mic === "idle") i.placeholder = tagHint(tag);
-  if (i) i.title = running && host?.interject ? t("interjectTitle") : "";
+  if (i) i.title = running && joins ? t("interjectTitle") : "";
   for (const k of ["plus", "slash", "model"]) el("cc-" + k)?.classList.toggle("on", open === k);
 }
 

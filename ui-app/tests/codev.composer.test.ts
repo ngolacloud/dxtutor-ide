@@ -251,6 +251,24 @@ test("H7: a trabalhar, uma mensagem entra no turno em curso; um /comando ou uma 
   expect(t.sent).toEqual(["/compact"]);
 });
 
+test("um agente que não aceita mensagens a meio do turno: a caixa diz que ficam na fila, e é para lá que vão", async () => {
+  const t = setup();
+  t.host.interject = async () => false;
+  t.host.takesMessages = () => false;
+  t.state.running = true;
+  composerRunChanged(true);
+  expect(t.$<HTMLTextAreaElement>("#ag-input").placeholder).toBe("Põe outra mensagem na fila…");
+  expect(t.$("#ag-input").title).toBe("");
+  t.type("e os testes");
+  t.enter();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(t.$("#cc-queue").textContent).toBe("1 na fila");
+  t.state.running = false;
+  composerRunChanged(false);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(t.sent).toEqual(["e os testes"]);
+});
+
 test("modos: o menu muda o modo de aprovação; Plano envia a próxima mensagem com /plano", () => {
   const t = setup();
   t.click("#cc-mode");
