@@ -4,6 +4,8 @@
 import { test, expect } from "vitest";
 import { acpDone, acpIdeContext, acpOption, acpPermission, acpPromptText, acpUpdateEvents, isAcpSession, type AcpToolInfo } from "../src/features/codev/domain/acp-engine";
 import { makeAcpEngine, routedGateway, type AcpAudit, type AcpEngineBackend } from "../src/features/codev/application/acp-engine";
+import { makeAcpOffers } from "../src/features/codev/application/acp-offers";
+import { currentName, effortOption, modelOption, parseOffer, type AcpOffer } from "../src/features/codev/domain/acp-offer";
 import type { AgentGateway } from "../src/features/codev/application/ports";
 import type { AgentEvent, ApprovalRequest } from "../src/features/codev/domain/agent-events";
 
@@ -65,7 +67,7 @@ test("permissões: só as opções de uma vez; sem «permitir uma vez», nenhuma
   expect(isAcpSession("acp:r1")).toBe(false);
 });
 
-function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails?: boolean; diff?: () => Promise<unknown> } = {}) {
+function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails?: boolean; diff?: () => Promise<unknown>; options?: AcpEngineBackend["options"]; offered?: (agent: string, o: AcpOffer) => void; during?: () => void } = {}) {
   const calls: string[] = [];
   let emit: (e: unknown) => void = () => undefined;
   const audits: AcpAudit[] = [];
@@ -81,9 +83,11 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails
     prompt: async (run, t) => {
       calls.push(`prompt ${run} ${t}`);
       emit({ run, kind: "update", update: { sessionUpdate: "agent_message_chunk", content: text("feito") } });
+      o.during?.();
       if (o.fails) throw new Error("o agente saiu");
       return o.stopReason ?? "end_turn";
     },
+    options: o.options ?? (async () => null),
     cancel: async (run) => void calls.push(`cancel ${run}`),
     review: async (run, call, d) => void calls.push(`review ${run} ${call} ${JSON.stringify(d)}`),
     permission: async (run, req, opt) => void calls.push(`permission ${run} ${req} ${opt}`),
@@ -113,6 +117,7 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails
       reviewer = review;
       return { event: (raw) => void hunkEvents.push(raw), close: () => void calls.push(`hunks closed ${session}`) };
     },
+ ...(o.offered ? { offered: o.offered } : {}),
     copy: (k, p) => `${k}${p ? " " + JSON.stringify(p) : ""}`,
   });
   const events: Array<[string, AgentEvent]> = [];
@@ -419,4 +424,102 @@ test("ADR-0010 A2e: o ficheiro do diff pede-se a quem abriu a sessão", async ()
   expect(r.calls.at(-1)).toBe("turnFile r1 2 t a.txt");
   expect((await g.turnFile!("v2-1", 2, "t", "a.txt")).patch).toBe("v2 v2-1");
   await expect(g.turnFile!(s, 2, "t", "odd")).rejects.toThrow(/form/);
+});
+
+/* ───── ADR-0010 C4: o modelo, o esforço e os comandos do agente ───── */
+
+const RAW = {
+  options: [
+    { id: "model", name: "Model", category: "model", current: "opus", values: [{ value: "opus", name: "Opus", description: "o maior" }, { value: "haiku", name: "Haiku" }] },
+    { id: "effort", category: "thought_level", current: "high", values: [{ value: "high" }, { value: "max", name: "Max" }] },
+    { id: "empty", category: "model_config", values: [] },
+  ],
+  commands: [{ name: "review", description: "Revê", hint: "um PR" }, { name: "two words" }, 3],
+  refused: [],
+};
+
+test("C4: a oferta lê-se do que o agente anunciou; o que não se percebe fica de fora", () => {
+  const o = parseOffer(RAW);
+  expect(o.options.map((x) => x.id)).toEqual(["model", "effort"]);
+  expect([currentName(modelOption(o)), currentName(effortOption(o))]).toEqual(["Opus", "high"]);
+  expect(o.commands).toEqual([{ name: "review", description: "Revê", hint: "um PR" }]);
+  for (const odd of [null, 3, [], { options: "x" }]) expect(parseOffer(odd)).toEqual({ options: [], commands: [] });
+  expect(modelOption(null)).toBeNull();
+});
+
+test("C4: a oferta chega ao arrancar e quando muda; um comando do agente vai sozinho e o contexto fica para o pedido seguinte", async () => {
+  const seen: Array<[string, AcpOffer]> = [];
+  const r = rig({ options: async () => RAW, offered: (a, o) => seen.push([a, o]) });
+  const s = await r.start();
+  await new Promise((f) => setTimeout(f, 0));
+  expect(seen.map(([a, o]) => [a, o.commands.length])).toEqual([["gemini", 1]]);
+  r.emit({ run: "r1", kind: "offer", offer: { ...RAW, commands: [] } });
+  r.emit({ run: "outra", kind: "offer", offer: RAW });
+  expect(seen).toHaveLength(2);
+  r.emit({ run: "r1", kind: "offer", offer: RAW });
+  await r.engine.gateway.send(s, "/review 12");
+  await r.engine.gateway.send(s, "/usr/bin está vazio?");
+  await r.engine.gateway.send(s, "e agora");
+  expect(r.calls.filter((c) => c.startsWith("prompt"))).toEqual(["prompt r1 /review 12", `prompt r1 ${acpIdeContext("/w")}\n/usr/bin está vazio?`, "prompt r1 e agora"]);
+});
+
+test("C4: a escolha vai logo a uma conversa parada; a meio de um turno, antes do seguinte; a recusada diz-se", async () => {
+  const order: string[] = [];
+  let choose: () => void = () => undefined;
+  const r = rig({
+    options: async (_run, c) => {
+      if (Object.keys(c).length) order.push(JSON.stringify(c));
+      return { ...RAW, refused: c.effort ? [{ option: "effort", why: "o modelo não o tem" }] : [] };
+    },
+    during: () => { order.push("turno"); choose(); choose = () => undefined; },
+  });
+  const s = await r.start();
+  await r.engine.choose("gemini", { model: "haiku" });
+  await r.engine.choose("codex", { model: "x" }); // outro agente: nada
+  choose = () => void r.engine.choose("gemini", { effort: "max" });
+  await r.engine.gateway.send(s, "um");
+  expect(order).toEqual(['{"model":"haiku"}', "turno"]);
+  await r.engine.gateway.send(s, "dois");
+  expect(order).toEqual(['{"model":"haiku"}', "turno", '{"effort":"max"}', "turno"]);
+  expect(r.events.some(([, e]) => e.kind === "notice" && e.text.startsWith("acpOptionRefused") && e.text.includes("o modelo não o tem"))).toBe(true);
+});
+
+test("C4: a escolha fica guardada por agente, junta às que já lá estavam, e volta atrás se não se guardar", async () => {
+  const disk: Record<string, Record<string, string>> = { a: { fast: "on" }, b: {} };
+  let json: string | null = null;
+  const applied: string[] = [];
+  let fail = false;
+  const errors: unknown[] = [];
+  const make = () => makeAcpOffers({
+    load: () => json,
+    save: (j) => (json = j),
+    chosen: async (id) => disk[id],
+    saveChosen: async (id, c) => { if (fail) throw new Error("disco"); disk[id] = c; },
+    apply: async (id, c) => void applied.push(`${id} ${JSON.stringify(c)}`),
+    changed: () => undefined,
+    failed: (e) => errors.push(e),
+  });
+  const o = make();
+  expect(o.of("a")).toBeNull();
+  o.learned("a", parseOffer(RAW));
+  o.learned("a", { options: parseOffer(RAW).options }); // o teste de ligação não sabe dos comandos: ficam
+  expect(o.of("a")!.commands).toHaveLength(1);
+  const both = [o.choose("a", "model", "haiku"), o.choose("a", "effort", "max")];
+  expect(currentName(modelOption(o.of("a")))).toBe("Haiku"); // vê-se logo
+  await Promise.all(both);
+  expect(disk).toEqual({ a: { fast: "on", model: "haiku", effort: "max" }, b: {} });
+  expect(applied).toEqual(['a {"model":"haiku"}', 'a {"effort":"max"}']);
+  // outra janela da app: a escolha e a oferta continuam lá
+  expect(currentName(modelOption(make().of("a")))).toBe("Haiku");
+  expect(make().of("b")).toBeNull();
+  fail = true;
+  await o.choose("a", "model", "opus");
+  expect(currentName(modelOption(o.of("a")))).toBe("Haiku");
+  expect(errors).toHaveLength(1);
+  // mudada nas Definições: mostra-se e vai às conversas abertas
+  await o.chosen("a", { model: "opus" });
+  expect(currentName(modelOption(o.of("a")))).toBe("Opus");
+  expect(applied.at(-1)).toBe('a {"model":"opus"}');
+  json = "{estragado";
+  expect(make().of("a")).toBeNull();
 });

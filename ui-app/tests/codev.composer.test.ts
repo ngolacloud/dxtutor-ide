@@ -30,6 +30,7 @@ import {
   setAgentCount,
   type ComposerHost,
 } from "../src/features/codev/ui/composer";
+import type { AcpOffer } from "../src/features/codev/domain/acp-offer";
 import { composerText } from "../src/features/codev/ui/composer-messages";
 import { layoutStore } from "../src/app/store/layout";
 
@@ -287,17 +288,147 @@ test("modelo e esforço: escolher no popover; provedor desligado não muda", () 
   expect(t.sent).toContain("<providers>");
 });
 
-test("«/» numa caixa vazia abre as acções; filtrar e Enter corre a acção", () => {
+/* ───── «/» na caixa: o menu, as setas, a etiqueta (2026-12-26) ───── */
+
+const press = (t: ReturnType<typeof setup>, key: string, o: KeyboardEventInit = {}) => {
+  const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...o });
+  t.$("#ag-input").dispatchEvent(ev);
+  return ev;
+};
+const boxOf = (t: ReturnType<typeof setup>) => t.$<HTMLTextAreaElement>("#ag-input").value;
+const tagOf = (t: ReturnType<typeof setup>) => (t.$("#cc-tag").hidden ? null : t.$("#cc-tag b").textContent);
+const rowsOf = () => Array.from(document.querySelectorAll<HTMLElement>("#cc-pop .cc-it"));
+const selOf = () => document.querySelector<HTMLElement>("#cc-pop .cc-it.sel")?.dataset.on;
+
+test("«/»: fica na caixa, escrever filtra, Enter põe o comando como etiqueta e outro Enter corre-o", () => {
   const t = setup();
   t.type("/");
   expect(t.$("#cc-pop").hidden).toBe(false);
-  expect(t.$<HTMLTextAreaElement>("#ag-input").value).toBe("");
-  const f = t.$<HTMLInputElement>("#cc-filter");
-  f.value = "rever";
-  f.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(boxOf(t)).toBe("/");
+  expect(rowsOf()).toHaveLength(SLASH_ACTIONS.length);
+  t.type("/rever"); // em português, «Reverter ficheiros»; o comando é o /reverter
   expect(t.$("#cc-pop .cc-list").textContent).toContain("Reverter ficheiros");
-  f.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(press(t, "Enter").defaultPrevented).toBe(true);
+  expect(t.sent).toEqual([]);
+  expect(tagOf(t)).toBe("/reverter");
+  expect(boxOf(t)).toBe("");
+  expect(t.$("#cc-pop").hidden).toBe(true);
+  t.enter();
   expect(t.sent).toEqual(["/reverter"]);
+  expect(tagOf(t)).toBeNull();
+});
+
+test("«/»: as setas passam por todas as linhas, à vista, e Enter faz a que está realçada", () => {
+  const seen: string[] = [];
+  const proto = Element.prototype as unknown as { scrollIntoView?: () => void };
+  const before = proto.scrollIntoView;
+  proto.scrollIntoView = function (this: HTMLElement) { seen.push(this.dataset.on!); };
+  try {
+    const t = setup();
+    t.type("/");
+    const all = rowsOf().map((r) => r.dataset.on!);
+    const walked = all.map((_, i) => { if (i) press(t, "ArrowDown"); return selOf(); });
+    expect(walked).toEqual(all); // antes, a linha do esforço deixava as seguintes trocadas por uma
+    expect(seen.slice(-all.length)).toEqual(all);
+    press(t, "ArrowDown");
+    expect(selOf()).toBe(all[0]);
+    press(t, "ArrowUp");
+    expect(selOf()).toBe(all[all.length - 1]);
+    while (selOf() !== "test") press(t, "ArrowUp");
+    press(t, "Enter");
+    expect(tagOf(t)).toBe("/test");
+  } finally {
+    proto.scrollIntoView = before;
+  }
+});
+
+test("«/»: Tab também aceita; os argumentos seguem a etiqueta; Backspace no início tira-a", () => {
+  const t = setup();
+  t.type("/deb");
+  expect(selOf()).toBe("debug");
+  expect(press(t, "Tab").defaultPrevented).toBe(true);
+  expect(tagOf(t)).toBe("/debug");
+  expect(t.$<HTMLTextAreaElement>("#ag-input").placeholder).toBe("Escreve o que vem a seguir, ou carrega em Enter…");
+  t.type("/usr/bin não existe"); // nos argumentos, uma «/» é só texto
+  expect(t.$("#cc-pop").hidden).toBe(true);
+  t.enter();
+  expect(t.sent).toEqual(["/debug /usr/bin não existe"]);
+  t.type("/deb");
+  press(t, "Enter");
+  t.type("o ping");
+  const i = t.$<HTMLTextAreaElement>("#ag-input");
+  expect(press(t, "Backspace").defaultPrevented).toBe(false); // apaga uma letra
+  i.setSelectionRange(0, 0);
+  expect(press(t, "Backspace").defaultPrevented).toBe(true);
+  expect(tagOf(t)).toBeNull();
+  expect(boxOf(t)).toBe("o ping");
+});
+
+test("«/»: Esc fecha e deixa o que se escreveu; só volta a abrir com outra «/»", () => {
+  const t = setup();
+  t.type("/te");
+  press(t, "Escape");
+  expect(t.$("#cc-pop").hidden).toBe(true);
+  expect(boxOf(t)).toBe("/te");
+  t.type("/tes");
+  expect(t.$("#cc-pop").hidden).toBe(true);
+  t.type("");
+  t.type("/");
+  expect(t.$("#cc-pop").hidden).toBe(false);
+  t.type("/usr/bin"); // nenhum comando: é texto, o Enter envia-o
+  expect(t.$("#cc-pop").hidden).toBe(true);
+  t.enter();
+  expect(t.sent).toEqual(["/usr/bin"]);
+});
+
+test("«/»: um comando escrito por inteiro, com um espaço ou colado, passa a etiqueta", () => {
+  const t = setup();
+  t.type("/plano ");
+  expect(tagOf(t)).toBe("/plano");
+  expect(boxOf(t)).toBe("");
+  t.click('[data-action="cc-untag"]');
+  expect(tagOf(t)).toBeNull();
+  t.type("/debug o ping\npára");
+  expect([tagOf(t), boxOf(t)]).toEqual(["/debug", "o ping\npára"]);
+  t.enter();
+  expect(t.sent).toEqual(["/debug o ping\npára"]);
+  t.type("/nada disto");
+  expect(tagOf(t)).toBeNull();
+});
+
+test("«/»: o botão abre o mesmo menu; o que já estava escrito são os argumentos, e fechar deixa-o como estava", () => {
+  const t = setup();
+  t.type("o ping pára");
+  t.click("#cc-slash");
+  expect(boxOf(t)).toBe("/o ping pára");
+  press(t, "Escape");
+  expect(boxOf(t)).toBe("o ping pára");
+  t.click("#cc-slash");
+  t.click("#cc-slash");
+  expect(boxOf(t)).toBe("o ping pára");
+  t.click("#cc-slash");
+  t.click('#cc-pop [data-on="debug"]');
+  expect([tagOf(t), boxOf(t)]).toEqual(["/debug", "o ping pára"]);
+  // uma acção que não é um comando faz-se logo, e a «/» sai da caixa
+  t.click("#cc-slash");
+  t.click('#cc-pop [data-on="clear"]');
+  expect(t.sent).toEqual(["<new>"]);
+  expect(boxOf(t)).toBe("o ping pára");
+  t.click("#cc-slash");
+  t.click("#cc-send"); // enviar com o menu aberto: a «/» do botão não vai
+  expect(t.sent[1]).toBe("/debug o ping pára");
+});
+
+test("«/»: a etiqueta sobrevive a uma remontagem e sai com uma conversa nova; `codev.ask` com um comando põe-na", () => {
+  const t = setup();
+  composerAsk("/debug o teste falha", [], false);
+  expect([tagOf(t), boxOf(t)]).toEqual(["/debug", "o teste falha"]);
+  mountComposer(t.host);
+  expect([tagOf(t), boxOf(t)]).toEqual(["/debug", "o teste falha"]);
+  resetComposer();
+  expect(tagOf(t)).toBeNull();
+  composerAsk("/backlog ", [], false);
+  expect([tagOf(t), boxOf(t)]).toEqual(["/backlog", ""]);
 });
 
 test("anexos: mencionar ficheiro do projecto vira chip e entra no pedido; × remove", () => {
@@ -554,12 +685,10 @@ test("RF-S02: o menu «/» muda a velocidade de escrita", () => {
   let pace = "normal";
   t.host.writePace = () => pace;
   t.host.setWritePace = (id) => (pace = id);
-  t.type("/");
-  const f = t.$<HTMLInputElement>("#cc-filter");
-  f.value = "velocidade";
-  f.dispatchEvent(new Event("input", { bubbles: true }));
+  t.type("/velocidade");
   expect(t.$("#cc-pop .cc-list").textContent).toContain("Velocidade de escrita no editor");
-  f.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  t.enter();
+  expect(boxOf(t)).toBe("");
   expect(pace).toBe("slow"); // the palette in the test harness runs the first item
 });
 
@@ -649,6 +778,7 @@ test("imagens: só PNG/JPEG/GIF/WebP até 3,75 MB; com o Co-Dev a trabalhar espe
   expect(t.$<HTMLTextAreaElement>("#ag-input").value).toBe("vê isto");
   t.state.running = false;
   t.type("/test");
+  t.enter(); // the tag
   t.enter();
   expect(t.sent).toEqual(["/test"]);
   expect(t.sentImages[0]).toEqual([]);
@@ -751,6 +881,93 @@ test("ADR-0010 A2: os agentes da conta da pessoa entram no menu do modelo só qu
   expect(document.querySelector('[data-action="cc-model"].sel')).toBeNull();
 });
 
+/* ───── ADR-0010 C4: o modelo, o esforço e os comandos do agente da conta ───── */
+
+function onAccount(offer: AcpOffer | null) {
+  const t = setup();
+  const h = t.host as ComposerHost;
+  const s = { offer, chose: [] as string[], agent: [] as string[], asked: 0 };
+  h.account = () => ({ title: "A tua conta", hint: "", items: [{ id: "claude-code", label: "Claude Code", desc: "" }], current: "claude-code", chip: "Claude Code · a tua conta", label: "Claude Code", offer: s.offer });
+  h.selectAccount = () => undefined;
+  h.sendToAgent = (q) => s.agent.push(q);
+  h.chooseOption = (o, v) => {
+    s.chose.push(`${o}=${v}`);
+    s.offer = { ...s.offer!, options: s.offer!.options.map((x) => (x.id === o ? { ...x, current: v } : x)) };
+  };
+  h.askOptions = async () => {
+    s.asked++;
+    s.offer = OFFER;
+  };
+  refreshComposer();
+  return { t, s };
+}
+const OFFER: AcpOffer = {
+  options: [
+    { id: "model", name: "Model", category: "model", current: "opus", values: [{ value: "opus", name: "Opus", description: "Trabalho complexo" }, { value: "haiku", name: "Haiku" }] },
+    { id: "effort", name: "Effort", category: "thought_level", current: "high", values: [{ value: "low", name: "Low" }, { value: "high", name: "High" }] },
+  ],
+  commands: [{ name: "debug", description: "O debug do agente" }, { name: "review", description: "Revê um PR", hint: "o número do PR" }],
+};
+
+test("ADR-0010 C4: o menu do modelo mostra o modelo e o esforço que o agente anuncia, e a escolha vai para ele", () => {
+  const { t, s } = onAccount(OFFER);
+  expect(t.$("#cc-model").textContent).toBe("Claude Code · Opus High");
+  t.click("#cc-model");
+  const opts = () => Array.from(document.querySelectorAll<HTMLElement>('[data-action="cc-opt"]')).map((e) => e.dataset.on);
+  expect(opts()).toEqual(["model|opus", "model|haiku", "effort|low", "effort|high"]);
+  expect(document.querySelector('[data-action="cc-effort"]')).toBeNull(); // o esforço do Claude com chave não é o deste agente
+  t.click('[data-on="effort|low"]');
+  expect(t.$("#cc-pop").hidden).toBe(false);
+  expect(t.$('[data-on="effort|low"]').getAttribute("aria-pressed")).toBe("true");
+  t.click('[data-on="model|haiku"]');
+  expect(t.$("#cc-pop").hidden).toBe(true);
+  expect(s.chose).toEqual(["effort=low", "model=haiku"]);
+  expect(t.$("#cc-model").textContent).toBe("Claude Code · Haiku Low");
+});
+
+test("ADR-0010 C4: um agente que não anuncia a opção não a mostra; um que ainda não se conhece pergunta-se", async () => {
+  const { t, s } = onAccount({ options: [], commands: [] });
+  expect(t.$("#cc-model").textContent).toBe("Claude Code · a tua conta");
+  t.click("#cc-model");
+  expect(document.querySelector('[data-action="cc-opt"], [data-action="cc-ask"]')).toBeNull();
+  expect(t.$("#cc-pop").textContent).toContain("O Claude Code não deixa escolher o modelo aqui.");
+  t.click("#cc-model");
+  t.type("/");
+  expect(rowsOf().map((r) => r.dataset.on)).not.toContain("effort");
+  press(t, "Escape");
+  s.offer = null;
+  t.click("#cc-model");
+  t.click('[data-action="cc-ask"]');
+  t.click('[data-action="cc-ask"]'); // um clique a mais não pergunta outra vez
+  await new Promise((r) => setTimeout(r, 0));
+  expect(s.asked).toBe(1);
+  expect(document.querySelectorAll('[data-action="cc-opt"]')).toHaveLength(4);
+});
+
+test("ADR-0010 C4: os comandos do agente entram no «/», no grupo dele, e vão-lhe tal como estão", () => {
+  const { t, s } = onAccount(OFFER);
+  t.type("/");
+  expect(t.$("#cc-pop").textContent).toContain("Comandos do Claude Code");
+  t.type("/revi");
+  expect(selOf()).toBe("review");
+  press(t, "Enter");
+  expect(t.$<HTMLTextAreaElement>("#ag-input").placeholder).toBe("o número do PR");
+  t.type("12");
+  t.enter();
+  expect([s.agent, t.sent]).toEqual([["/review 12"], []]);
+  // o mesmo nome nos dois: há uma linha para cada, e a escolha não se confunde
+  t.type("/debug");
+  expect(rowsOf().map((r) => r.dataset.action)).toEqual(["cc-do", "cc-agcmd"]);
+  t.click('[data-action="cc-agcmd"][data-on="debug"]');
+  // com o Co-Dev a trabalhar espera na fila, e sai para o agente
+  t.state.running = true;
+  t.enter();
+  expect(_composerState().queue).toEqual([{ agent: "/debug" }]);
+  t.state.running = false;
+  composerRunChanged(false);
+  return new Promise<void>((r) => setTimeout(r, 5)).then(() => expect([s.agent, t.sent]).toEqual([["/review 12", "/debug"], []]));
+});
+
 /* ───── ADR-0018 G1: as menções «@» ───── */
 
 function setupMentions() {
@@ -848,10 +1065,8 @@ test("ADR-0011 C2f: em inglês o compositor nasce todo em inglês e o «/» filt
     expect(t.$("#cc-pop").hidden).toBe(false);
     expect(seen().replace(/Português|\/[a-zç]+/g, "")).not.toMatch(pt);
   }
-  t.type("/");
-  const f = t.$<HTMLInputElement>("#cc-filter");
-  f.value = "rewind";
-  f.dispatchEvent(new Event("input", { bubbles: true }));
-  f.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  t.type("/rewind");
+  t.enter(); // the command goes into the box
+  t.enter();
   expect(t.sent).toEqual(["/reverter"]);
 });

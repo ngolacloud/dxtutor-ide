@@ -443,6 +443,52 @@ export const CODEV_NOTES: FeatureNotes = {
       covers: ["codev:cc-at", "codev:mention-kinds"],
     },
     {
+      title: "Os comandos com «/» na caixa de escrita",
+      where: ["chat do Co-Dev › caixa de escrita › «/» no início", "chat do Co-Dev › o botão «/» da barra"],
+      what:
+        "Ao escreveres «/» no início da caixa aparece a lista das acções e dos comandos do dxtutor e, com um agente da tua conta escolhido, também os comandos que ele anuncia. O comando escolhido fica na caixa como uma etiqueta e o que escreveres a seguir são os argumentos dele.",
+      howTo: [
+        "Escreve «/» e continua: a lista filtra pelo nome do comando e pelo texto da acção.",
+        "Escolhe com as setas e aceita com Enter ou Tab (ou com um clique). Esc fecha a lista e deixa o que escreveste.",
+        "Num comando, escreve os argumentos depois da etiqueta e carrega em Enter para o enviar. Uma acção sem comando (anexar, mudar de modelo…) faz-se logo.",
+        "Para tirar a etiqueta: Backspace no início do texto, ou o × dela.",
+      ],
+      flow: [
+        "`domain/slash.ts` diz o que está escrito entre a «/» e o cursor (`slashQuery`), a linha que melhor responde (`bestRow`) e o comando no início de um texto (`splitCommand`); `ui/composer.ts` desenha a lista (`slashRows`) sem tirar o foco da caixa.",
+        "Um comando do dxtutor segue pelo `handlePrompt`; o de um agente vai-lhe directo (`sendToAgent`), também quando tem o nome de um do dxtutor. Os comandos do agente chegam pelo ACP (`available_commands_update`).",
+      ],
+      tips: [
+        "Um comando escrito por inteiro e seguido de um espaço, ou colado, também passa a etiqueta.",
+        "O botão «/» serve com texto já escrito: esse texto passa a ser os argumentos.",
+      ],
+      limits: [
+        "Os comandos de um agente só se conhecem depois da primeira conversa com ele; ficam lembrados.",
+        "Uma «/» que não é de um comando conhecido (`/usr/bin`) é texto como outro qualquer.",
+      ],
+      covers: ["codev:cc-open:slash", "codev:cc-agcmd", "codev:cc-untag"],
+    },
+    {
+      title: "O modelo e o esforço do agente da tua conta",
+      where: ["chat do Co-Dev › o modelo, na barra da caixa de escrita › a secção do agente escolhido"],
+      what:
+        "Com um agente da tua conta a responder (por exemplo o Claude Code), escolhes o modelo e o nível de esforço que ELE anuncia. A escolha vale a partir da mensagem seguinte e fica lembrada para esse agente.",
+      howTo: [
+        "Abre o menu do modelo: os modelos do agente vêm primeiro e o esforço por baixo.",
+        "Se ainda não houve uma conversa com ele, carrega em «Ver os modelos do …»: o dxtutor arranca o agente e pergunta-lhe, sem enviar nada ao modelo.",
+        "Escolhe. O chip da barra passa a mostrar o modelo e o esforço.",
+      ],
+      flow: [
+        "O `acp_host` guarda o que a sessão oferece (`session/new`, `config_option_update`) e manda-o à página (`acp://event`, `offer`); `agents_acp_options` põe a escolha na sessão aberta e devolve o que ficou.",
+        "`application/acp-offers.ts` lembra a oferta de cada agente e guarda a escolha com as das Definições (`agents_options_save`). Durante um turno a escolha espera pelo fim dele.",
+      ],
+      tips: ["O esforço pode mudar com o modelo: um modelo sem esforço faz desaparecer essa linha."],
+      limits: [
+        "Um agente que não anuncia modelos ou esforço não os mostra: o dxtutor não inventa uma lista.",
+        "O modo do agente não se escolhe aqui: fica sempre no que pergunta antes de cada edição.",
+      ],
+      covers: ["codev:cc-opt", "codev:cc-ask"],
+    },
+    {
       title: "Arrastar ficheiros e pastas para o compositor",
       where: ["explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev"],
       what:
