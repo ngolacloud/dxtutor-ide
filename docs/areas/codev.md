@@ -13,6 +13,15 @@ sessão nova leva), `turn_end` (o fim do turno e o diff), `turn_report` (o relat
 `session_setup` (onde a sessão trabalha e o prompt). O `start`, o `send` e o que só eles usam ficam no pai. Uma
 mudança vai para o módulo do dono; os testes continuam `cargo test -p dxtutor-ide --lib codev_agent`.
 
+### As menções «@» do compositor (ADR-0018 G1)
+
+`@` no início ou depois de um espaço abre o menu (`open: "at"` no `ui/composer.ts`; o foco fica na caixa). Um tipo novo de
+menção entra no `MENTION_KINDS` do `domain/mentions.ts`, numa lista do `application/mentions.ts` e numa fonte da porta
+`MentionSources` (`infrastructure/mention-sources.ts`, sem `window`). O conteúdo lê-se só na escolha, passa SEMPRE pelo
+`mentionText` (corta aos 40 KB e não deixa fechar o `<contexto>`: um commit ou um terminal é texto de outros) e vai como
+anexo `snippet`. Os testes conhecidos vêm do `services.tests.known` e os terminais do `services.panel.terminals`. Testes:
+`tests/codev.mentions.test.ts`, `tests/codev.composer.test.ts`, passo `codevMentions` do auto-teste.
+
 ### O ditado (o microfone da caixa)
 
 `src-tauri/src/dictation.rs` grava com um programa do sistema e transcreve com o whisper.cpp; o áudio não sai da máquina.
@@ -28,15 +37,6 @@ mudança vai para o módulo do dono; os testes continuam `cargo test -p dxtutor-
   a nota diz os três comandos; (2) depois de os correr, clicar: o sistema pergunta pelo microfone em nome do dxtutor;
   permitir, dizer uma frase, Enter: o texto fica na caixa por enviar; (3) Esc a meio: nada fica e o indicador laranja do
   macOS apaga-se; (4) desligar a permissão nas Definições do Sistema, reabrir a app e ditar: a nota diz onde se permite.
-
-### As menções «@» do compositor (ADR-0018 G1)
-
-`@` no início ou depois de um espaço abre o menu (`open: "at"` no `ui/composer.ts`; o foco fica na caixa). Um tipo novo de
-menção entra no `MENTION_KINDS` do `domain/mentions.ts`, numa lista do `application/mentions.ts` e numa fonte da porta
-`MentionSources` (`infrastructure/mention-sources.ts`, sem `window`). O conteúdo lê-se só na escolha, passa SEMPRE pelo
-`mentionText` (corta aos 40 KB e não deixa fechar o `<contexto>`: um commit ou um terminal é texto de outros) e vai como
-anexo `snippet`. Os testes conhecidos vêm do `services.tests.known` e os terminais do `services.panel.terminals`. Testes:
-`tests/codev.mentions.test.ts`, `tests/codev.composer.test.ts`, passo `codevMentions` do auto-teste.
 
 ### O código só muda pelo editor (E1, conjunto 19, `docs/v2/RF-CODEV-STREAM.md` §10a)
 
