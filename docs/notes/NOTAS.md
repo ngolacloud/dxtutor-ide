@@ -274,6 +274,8 @@ Cada mudança que o Co-Dev propõe aparece no ficheiro como um bloco: as linhas 
 1. Pede uma mudança ao Co-Dev (ou usa «Rever no editor» no painel Explain / Code review).
 2. O ficheiro abre e o Co-Dev escreve cada bloco no sítio; podes acelerar, pausar ou continuar a editar o resto do ficheiro.
 3. Em cada bloco: ✓ aceita, ✗ rejeita, «Explicar» pergunta porquê. Ctrl+Z desfaz o que aceitaste.
+4. Com vários blocos, «Próximo bloco» leva-te ao próximo por decidir e contorna-o a laranja.
+5. O editor acompanha a escrita. Se te afastares, fica onde estás até o Co-Dev passar ao bloco seguinte ou até carregares em «Voltar ao Co-Dev».
 
 **Fluxo (por dentro)**
 
@@ -289,7 +291,7 @@ Cada mudança que o Co-Dev propõe aparece no ficheiro como um bloco: as linhas 
 
 - Em modo Automático o agente v2 aplica sem esperar (e valida com os testes no fim do turno).
 
-<sub>Cobre: `codev:hunk-accept`, `codev:hunk-reject`, `codev:local-proposal`</sub>
+<sub>Cobre: `codev:hunk-accept`, `codev:hunk-reject`, `codev:hunk-next`, `codev:hunk-back`, `codev:local-proposal`</sub>
 
 ### Mapa de agentes
 

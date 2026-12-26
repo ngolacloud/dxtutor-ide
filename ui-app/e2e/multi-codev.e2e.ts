@@ -15,10 +15,12 @@ import { answer } from "./ask";
 import { test, expect, type Page } from "@playwright/test";
 import { openFile, waitForFile } from "./open-file";
 
-function fakeBackend(opts?: { worktrees?: boolean }): void {
+function fakeBackend(opts?: { worktrees?: boolean; twoBlocks?: boolean }): void {
   type Handler = (e: { payload: unknown }) => void;
   const listeners: Record<string, Handler[]> = {};
   const files: Record<string, string> = { "src/a/cart.rs": "pub fn cart() {}\n", "src/b/pay.rs": "pub fn pay() {}\n" };
+  const far = "let last = 0;\n";
+  if (opts?.twoBlocks) files["src/b/pay.rs"] += "// filler\n".repeat(200) + far;
   const calls: Array<{ cmd: string; args: Record<string, unknown> }> = [];
   const emit = (event: string, payload: unknown) => (listeners[event] || []).forEach((h) => h({ payload }));
   const agent = (session: string, event: unknown) => emit("codev-agent://event", { session, event });
@@ -52,11 +54,17 @@ function fakeBackend(opts?: { worktrees?: boolean }): void {
     agent(session, { kind: "stream", event: { type: "message_start", model: "claude-opus-5-5" } });
     agent(session, { kind: "stream", event: { type: "text_delta", index: 0, text: `Working on ${key} in ${path}.` } });
     if (!path) return;
-    const old = files[path];
+    const old = files[path].split("\n")[0] + "\n";
+    const second = !!opts?.twoBlocks && key === "DX-2";
     agent(session, { kind: "hunk_start", hunk: `${key}:1`, call: `call-${key}`, path, op: "replace", range: { start: 1, end: 1 }, base: "ab", old });
     agent(session, { kind: "hunk_chunk", hunk: `${key}:1`, text: old.replace("{}", "{ /* done */ }") });
     agent(session, { kind: "hunk_end", hunk: `${key}:1`, text: old.replace("{}", "{ /* done */ }"), lines: { added: 1, removed: 1 } });
-    agent(session, { kind: "hunk_review", call: `call-${key}`, hunks: [`${key}:1`], reason: "modo Assistido: aceitas cada alteração no editor" });
+    if (second) {
+      agent(session, { kind: "hunk_start", hunk: `${key}:2`, call: `call-${key}`, path, op: "replace", range: { start: 202, end: 202 }, base: "ab", old: far });
+      agent(session, { kind: "hunk_chunk", hunk: `${key}:2`, text: "let last = 1;\n" });
+      agent(session, { kind: "hunk_end", hunk: `${key}:2`, text: "let last = 1;\n", lines: { added: 1, removed: 1 } });
+    }
+    agent(session, { kind: "hunk_review", call: `call-${key}`, hunks: second ? [`${key}:1`, `${key}:2`] : [`${key}:1`], reason: "modo Assistido: aceitas cada alteração no editor" });
   }
   const invoke = async (cmd: string, args: Record<string, unknown> = {}): Promise<unknown> => {
     calls.push({ cmd, args });
@@ -149,7 +157,7 @@ function fakeBackend(opts?: { worktrees?: boolean }): void {
   w.__fake = { calls };
 }
 
-async function boot(page: Page, opts: { worktrees?: boolean } = {}): Promise<void> {
+async function boot(page: Page, opts: { worktrees?: boolean; twoBlocks?: boolean } = {}): Promise<void> {
   await page.addInitScript(fakeBackend, opts);
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
@@ -279,4 +287,24 @@ test("the functional approval is recorded on the issue with its note", async ({ 
   await expect.poll(async () => (await calls(page, "project_apply")).map((a) => a.op)).toContainEqual({ op: "approve_functional", key: "DX-1", note: "tried it on staging" });
   await expect(page.locator(".pj-issue .pj-functional")).toContainText("tried it on staging");
   await expect(page.locator('.pj-issue [data-action="pj-functional-revoke"]')).toBeVisible();
+});
+
+test("«Next block» in a worktree's review goes to the block in that same tab (2026-12-26)", async ({ page }) => {
+  await boot(page, { worktrees: true, twoBlocks: true });
+  await page.locator('#activity .act[title="Project"]').click();
+  await work(page, "DX-1");
+  await expect(page.locator("#ag-msgs")).toContainText("Working on DX-1");
+  await expect(page.locator(".hk-bar [data-action='hunk-accept']")).toHaveCount(1);
+  await work(page, "DX-2");
+  await page.locator("#approval #appr-ok").click();
+  const bar = (n: number) => page.locator(`.hk-bar[data-hunk="DX-2:${n}"]`);
+  await expect(page.locator(".tab.active")).toContainText("pay.rs · feature/dx-2-pay");
+  await bar(1).locator('[data-action="hunk-accept"]').click();
+  await expect(bar(2)).toBeInViewport();
+  await page.evaluate(() => { document.getElementById("ebody")!.scrollTop = 0; });
+  await expect(bar(2)).not.toBeInViewport();
+  await bar(1).locator('[data-action="hunk-next"]').click();
+  await expect(bar(2)).toBeInViewport();
+  await expect(bar(2)).toHaveClass(/hk-here/);
+  await expect(page.locator(".tab.active")).toContainText("pay.rs · feature/dx-2-pay");
 });

@@ -40,6 +40,10 @@ test("the view shows the question apart, and an option answers it once", async (
   expect(el.querySelector(".aq-opts")).toBeNull();
 });
 
+// os cliques dos cartões não chegam aos ouvintes que o chat-view, importado acima, deixou no documento: a moldura da
+// app, de que eles precisam, não existe aqui
+document.body.addEventListener("click", (e) => e.stopPropagation());
+
 // o que o Rust manda de um `AskUserQuestion` do Claude Code (dois campos por pergunta: a escolha e a outra resposta)
 const form = (fields: unknown[], message = "Please answer the following questions.") =>
   parseElicitForm({ session: "codev-acp:r1", request: "el-1", server: "Claude Code", message, fields })!;

@@ -488,6 +488,10 @@ export interface HunkReviewDeps {
     current(): string | null;
     /** Scrolls so view line `line` (0-based) is visible. */
     reveal(line: number): void;
+    /** Points at a block the human was taken to (it may have been on screen already). */
+    mark?(hunk: string): void;
+    /** Takes the human to the first of these blocks of a session drawn elsewhere (a worktree's tab); `false`: none. */
+    elsewhere?(session: string, hunks: Array<{ id: string; path: string }>): boolean;
     /** W3 (F6): shows a proposed new file AS IT IS TYPED — it does not exist on disk (nor in the editor's
      *  files) until accepted, so it is a tab of its own, redrawn by `repaint(path)`. */
     openNew(path: string): void;

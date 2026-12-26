@@ -181,6 +181,8 @@ export const CODEV_NOTES: FeatureNotes = {
         "Pede uma mudança ao Co-Dev (ou usa «Rever no editor» no painel Explain / Code review).",
         "O ficheiro abre e o Co-Dev escreve cada bloco no sítio; podes acelerar, pausar ou continuar a editar o resto do ficheiro.",
         "Em cada bloco: ✓ aceita, ✗ rejeita, «Explicar» pergunta porquê. Ctrl+Z desfaz o que aceitaste.",
+        "Com vários blocos, «Próximo bloco» leva-te ao próximo por decidir e contorna-o a laranja.",
+        "O editor acompanha a escrita. Se te afastares, fica onde estás até o Co-Dev passar ao bloco seguinte ou até carregares em «Voltar ao Co-Dev».",
       ],
       flow: [
         "O agente v2 (desktop) manda as edições já por linhas (`edit`, `edit_lines`) e o backend emite as hunks (`hunk_start`/`chunk`/`end`/`review`).",
@@ -189,7 +191,7 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       tips: ["Rejeitar um bloco não perde os outros: aceitas o que serve e pedes de novo o resto."],
       limits: ["Em modo Automático o agente v2 aplica sem esperar (e valida com os testes no fim do turno)."],
-      covers: ["codev:hunk-accept", "codev:hunk-reject", "codev:local-proposal"],
+      covers: ["codev:hunk-accept", "codev:hunk-reject", "codev:hunk-next", "codev:hunk-back", "codev:local-proposal"],
     },
     {
       title: "Mapa de agentes",

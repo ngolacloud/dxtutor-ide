@@ -40,8 +40,18 @@ run_checks --test hunks_loop --test flow --test tools`.
 decididos. Dois blocos nas mesmas linhas não se desenham os dois: ganha o que ainda espera por decisão (antes ganhava o
 já decidido, e o «Próximo bloco» não tinha para onde ir — a alteração ficava presa). O `next` vai ao primeiro bloco por
 decidir que o editor consegue desenhar e devolve `false` quando nenhum consegue (as linhas antigas já não estão no
-ficheiro): a barra avisa e oferece «Aceitar/Rejeitar o resto» (`decideRest`, só os por decidir). Testes:
-`tests/codev.hunk-overlay.test.ts`, `tests/codev.hunk-review.test.ts`.
+ficheiro): a barra avisa e oferece «Aceitar/Rejeitar o resto» (`decideRest`, só os por decidir). O bloco para onde
+leva fica assinalado (`mark`, `.hk-here`): podia já estar à vista, e o clique parecia morto (2026-12-26). Numa worktree
+vai ao separador `codev-wt` (`editor.elsewhere`).
+**O editor segue a escrita (2026-12-26):** cada bloco que começa a ser escrito traz o editor até ele (`passedOn`), mesmo
+que a pessoa se tenha afastado do anterior; dentro do mesmo bloco, afastar-se pára o seguimento até «Voltar ao Co-Dev».
+**GOTCHA:** só é da pessoa o scroll que não deixa o editor onde nós o pusemos (`expected`); reconstruir o editor (abrir
+outro ficheiro) põe-no no topo e isso não conta. Reler do disco (`reloadDisk`, depois de um bloco aplicado) não
+reconstrói o editor do ficheiro à vista: o `refresh` actualiza-o no sítio pelo `editorOverlay.repaint`, com o scroll, o
+cursor e as linhas propostas onde estavam. Por isso os ouvintes do editor lêem o ficheiro do store no acto (`liveFile`):
+a releitura troca os objectos, e um guardado na abertura já não é o do ficheiro. `editor.current()` é o
+ficheiro que o editor desenha, não o de um diff com o mesmo caminho. Testes: `tests/codev.hunk-overlay.test.ts`,
+`tests/codev.hunk-review.test.ts`, `e2e/codev-follow.e2e.ts`.
 
 ### A especificação antes do código (E2, conjunto 20, `tutor_board::project::spec`)
 
