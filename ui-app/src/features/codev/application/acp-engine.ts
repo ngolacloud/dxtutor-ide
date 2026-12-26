@@ -142,7 +142,8 @@ export function makeAcpEngine(d: AcpEngineDeps) {
       const p = acpPermission(e);
       if (!p) return;
       r.asks.set(p.request, p);
-      approval(s, acpApproval(p, d.copy("acpAsks", { label: r.label, title: p.title })));
+      const once = d.copy("acpAsks", { label: r.label });
+      approval(s, acpApproval(p, p.purpose ? `${p.purpose} · ${once}` : once, r.label));
     }
   }
 

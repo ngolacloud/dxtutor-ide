@@ -26,7 +26,8 @@ import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import { CODEV_STREAM_MESSAGES } from "./stream-messages";
 import { CODEV_ENGINE_MESSAGES } from "../application/messages";
-import type { AgentQuestion } from "../domain/question";
+import { answerText, questionsOf, type AgentQuestion } from "../domain/question";
+import { fillQuestionCard, type AnswerQuestions } from "./question-card";
 import { plannedLabel, rangeLabel, type LinesCheck, type PlanPlace } from "../domain/plan-order";
 import { codevAsk } from "../../../app/codev-ask";
 import { proposalHtml } from "./backlog-view";
@@ -47,6 +48,7 @@ import type {
   ApprovalGate,
   CardRef,
   ChatPresenter,
+  QuestionForm,
   ToolHost,
   ToolRef,
 } from "../application/ports";
@@ -235,7 +237,7 @@ export function waiting(): void {
 export function decided(rs: { label: string; resume?: string; pend: (() => void) | null } = bridge.run()): void {
   if (rs.label !== waitingLabel() || rs.pend) return;
   const R = bridge.run();
-  if (rs === R && document.querySelector("#ag-msgs .gate button")) return;
+  if (rs === R && document.querySelector("#ag-msgs .gate button, #ag-msgs .agent-question.waits.open")) return;
   rs.label = rs.resume ?? "";
   if (rs === R) runLabel();
 }
@@ -245,16 +247,12 @@ export function decided(rs: { label: string; resume?: string; pend: (() => void)
 export function ask<T>(
   host: ToolHost,
   btns: Array<{ l: string; v: T; pri?: unknown; done?: string }>,
-  rs: { pend: (() => void) | null; label: string; resume?: string } = bridge.run(),
+  rs: Waits = bridge.run(),
   onWait: () => void = waiting,
 ): Promise<T> {
-  return new Promise((res, rej) => {
+  return awaiting<T>(host, rs, onWait, (settle) => {
     const bar = document.createElement("div");
     bar.className = "gate";
-    const pend = (): void => {
-      bar.remove();
-      rej(bridge.stopSignal());
-    };
     btns.forEach((b) => {
       const x = document.createElement("button");
       x.className = "gb" + (b.pri ? " pri" : "");
@@ -265,20 +263,63 @@ export function ask<T>(
         done.className = "gdone";
         done.textContent = b.done || b.l;
         bar.replaceChildren(done);
-        // só o «parar» desta barra: a sessão pode ter mudado de sítio (à vista ↔ segundo plano)
-        if (rs.pend === pend) rs.pend = null;
-        const R = bridge.run();
-        if (R.pend === pend) R.pend = null;
-        decided(rs);
-        if (rs !== R) decided(R);
-        res(b.v);
+        // o pedido decidido volta a ser uma linha de ferramenta
+        (host as HTMLElement).classList?.remove("asking");
+        settle(b.v);
       };
       bar.appendChild(x);
     });
-    (host as HTMLElement).appendChild(bar);
+    return bar;
+  });
+}
+
+type Waits = { pend: (() => void) | null; label: string; resume?: string };
+
+/** Põe em `host` o que a pessoa tem de decidir e espera; parar a execução tira-o e rejeita. */
+function awaiting<T>(host: ToolHost, rs: Waits, onWait: () => void, build: (settle: (v: T) => void) => HTMLElement): Promise<T> {
+  return new Promise((res, rej) => {
+    const pend = (): void => {
+      box.remove();
+      (host as HTMLElement).classList?.remove("asking");
+      rej(bridge.stopSignal());
+    };
+    const box = build((v) => {
+      // só o «parar» desta barra: a sessão pode ter mudado de sítio (à vista ↔ segundo plano)
+      if (rs.pend === pend) rs.pend = null;
+      const R = bridge.run();
+      if (R.pend === pend) R.pend = null;
+      decided(rs);
+      if (rs !== R) decided(R);
+      res(v);
+    });
+    const at = host as HTMLElement;
+    at.appendChild(box);
     scrollMsgs();
+    // o que espera pela pessoa tem de estar à vista, mesmo com texto por baixo
+    (at.classList?.contains("asking") ? at : box).scrollIntoView?.({ block: "nearest" });
     rs.pend = pend;
     onWait();
+  });
+}
+
+/** As perguntas de um agente a meio do turno: um cartão entre as ferramentas dele, que espera como a barra de decisão. */
+export function askQuestions(ref: CardRef, form: QuestionForm, decide: AnswerQuestions, rs: Waits = bridge.run(), onWait: () => void = waiting): Promise<void> {
+  // na sequência das ferramentas: o que o agente fizer (ou pedir) a seguir aparece por baixo
+  const host = asCard(ref).tools;
+  return awaiting<void>(host, rs, onWait, (settle) => {
+    const box = document.createElement("div");
+    box.className = "waits";
+    const card = { title: tc("questionFrom", { who: form.who }), message: form.message, questions: form.questions, skippable: true };
+    fillQuestionCard(box, card, tc, async (a) => {
+      const e = await decide(a);
+      // o cartão fecha-se primeiro: a etiqueta «à espera» lê os cartões ainda abertos
+      if (e === null) {
+        box.classList.remove("open");
+        settle();
+      }
+      return e;
+    });
+    return box;
   });
 }
 
@@ -506,23 +547,14 @@ export const presenter: ChatPresenter = {
       box.className = "agent-question";
       c.el.querySelector(".bub")!.appendChild(box);
     }
-    box.innerHTML =
-      `<div class="aq-h">${esc(tc("questionTitle"))}</div><div class="aq-q">${esc(q.question)}</div>` +
-      (q.options.length ? `<div class="aq-opts"></div>` : "") +
-      `<div class="aq-hint">${esc(tc(q.options.length ? "questionHintOptions" : "questionHint"))}</div>`;
-    const opts = box.querySelector(".aq-opts");
-    for (const o of q.options) {
-      const b = document.createElement("button");
-      b.className = "mini aq-opt";
-      b.textContent = o;
-      b.disabled = !codevAsk.available();
-      b.onclick = () => {
-        box!.querySelectorAll<HTMLButtonElement>(".aq-opt").forEach((x) => { x.disabled = true; });
-        b.classList.add("on");
-        void codevAsk.ask({ intent: "chat", text: o, context: [], send: true });
-      };
-      opts!.appendChild(b);
-    }
+    box.className = "agent-question";
+    const questions = questionsOf(q);
+    const choices = questions.some((x) => x.options.length || x.custom);
+    const card = { title: tc("questionTitle"), questions, skippable: false, hint: tc(choices ? "questionHintOptions" : "questionHint") };
+    fillQuestionCard(box, card, tc, async (a) => {
+      if (a) void codevAsk.ask({ intent: "chat", text: answerText(questions, a), context: [], send: true });
+      return null;
+    }, !codevAsk.available());
     scrollMsgs();
   },
   agentTodos(ref: CardRef, todos: Array<{ content: string; status: string }>) {
@@ -608,9 +640,34 @@ export const presenter: ChatPresenter = {
   toolReason(ref: ToolRef, reason: string, dangerous: boolean) {
     const t = el(ref);
     const w = document.createElement("span");
-    w.className = "why" + (dangerous ? " bad" : "");
-    w.textContent = (dangerous ? "⚠ " : "") + reason;
+    w.className = "why" + (dangerous ? " care" : "");
+    w.textContent = reason;
     t.appendChild(w);
+  },
+  toolAsk(ref: ToolRef, ask: { title: string; body: string; code: boolean; careful?: string }) {
+    const t = el(ref);
+    t.classList.add("asking");
+    const head = document.createElement("div");
+    head.className = "ask-h";
+    const title = document.createElement("span");
+    title.className = "ask-t";
+    title.textContent = ask.title;
+    head.appendChild(title);
+    if (ask.careful) {
+      const care = document.createElement("span");
+      care.className = "ask-care";
+      care.textContent = ask.careful;
+      head.appendChild(care);
+    }
+    t.appendChild(head);
+    if (ask.body) {
+      const body = document.createElement("pre");
+      body.className = "ask-b" + (ask.code ? " code" : "");
+      body.tabIndex = 0; // um comando comprido percorre-se com o teclado
+      body.textContent = ask.body;
+      t.appendChild(body);
+    }
+    scrollMsgs();
   },
   /* live hunks (RF-CODEV-STREAM): the review bar of a call; per-hunk choices live in the editor */
   stopReview(ref: CardRef, info: { checkpoint: number; files: string[] }, on: { keep(): void; discard(): void }) {

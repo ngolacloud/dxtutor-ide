@@ -8,6 +8,7 @@
 import { refresh } from "../../features/workspace";
 import { openNewProject } from "../../features/newproject/index";
 import { bus } from "../../app/bus";
+import { services } from "../../app/services";
 import { editorStore } from "../../app/store/editor";
 import { loadWorkspace } from "../tauri/workspace";
 import type { Workspace } from "./types";
@@ -78,7 +79,17 @@ async function reloadDisk(): Promise<void> {
   try { editorStore.tabs.filter(t => t.path && !workspaceStore.files[t.path]).map(t => t.id).forEach(id => closeTab(id)); } catch { /* sem tabs */ }
   if (R.git) await markChanged();
   refresh(false, true);
-  try { const t = tabOf(editorStore.currentTabId); if (t && t.path) show(editorStore.currentTabId); } catch { /* sem tab activa */ }
+  try {
+    const t = tabOf(editorStore.currentTabId);
+    /* the file on screen was already updated in place by the refresh: building the editor again put it at the top and
+       lost the caret, so Co-Dev's writing went out of sight for a moment (2026-12-26) */
+    if (t?.kind === "file" && ($("#ed-ta") as HTMLElement | null)?.dataset.path === t.path) services.editor!.stPos();
+    else if (t && t.path) {
+      const body = $("#ebody") as HTMLElement, top = body.scrollTop;
+      show(editorStore.currentTabId);
+      body.scrollTop = top;
+    }
+  } catch { /* sem tab activa */ }
 }
 /* files that differ from HEAD keep HEAD as their "orig", so the SCM view and diffs are real.
    ADR-0012: the status and the HEAD texts come from the backend (`git_opened`, `git_head_texts`: one

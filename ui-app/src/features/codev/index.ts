@@ -46,8 +46,12 @@ import { scopeOverlap } from "./infrastructure/scope-gateway";
 import { subscribeBacklogProposals } from "./infrastructure/backlog-gateway";
 import { elicitGateway } from "./infrastructure/elicit-gateway";
 import { makeElicit } from "./application/elicit";
+import { isAcpSession } from "./domain/acp-engine";
+import type { ElicitForm } from "./domain/elicit";
+import { answerContent, formQuestions } from "./domain/question";
 import { showElicitForm } from "./ui/elicit-view";
 import { ELICIT_MESSAGES } from "./ui/elicit-messages";
+import { HUNK_BAR_MESSAGES } from "./ui/hunk-bar-messages";
 import { bindBacklogActions } from "./ui/backlog-view";
 import { worktreeGateway } from "./infrastructure/worktree-gateway";
 import { makeWorktrees } from "./application/worktrees";
@@ -229,6 +233,8 @@ const liveChat = makeLiveChat({
 const relPath = (p: string): string => (p.startsWith(bridge.root()) ? p.slice(bridge.root().length) : p);
 let stopTurn: () => void = () => undefined;
 let reveal: (line: number) => void = () => undefined;
+let mark: (hunk: string) => void = () => undefined;
+let showInWorktree: (session: string, hunks: Array<{ id: string; path: string }>) => boolean = () => false;
 export const hunkReview = makeHunkReview({
   copy,
   applied: (path, before) => codevUndo.remember(path, before),
@@ -260,9 +266,14 @@ export const hunkReview = makeHunkReview({
     open: (rel) => bridge.openPath(bridge.root() + rel),
     current: () => {
       const t = bridge.tabOf(bridge.monolith.currentTabId);
-      return t && t.path ? relPath(t.path) : null;
+      if (!t || !t.path) return null;
+      // a diff of the same file also has its path, but the blocks are not drawn there: the file has to be opened
+      const ta = document.getElementById("ed-ta");
+      return t.kind === "codev-new" || ta?.dataset.path === t.path ? relPath(t.path) : null;
     },
     reveal: (line) => reveal(line),
+    mark: (hunk) => mark(hunk),
+    elsewhere: (session, hunks) => showInWorktree(session, hunks),
     openNew: (rel) => openNewFile(rel),
   },
   every: (ms, f) => {
@@ -410,6 +421,7 @@ codevUndo.setRel(relPath);
 hunkReview.readFrom((rel) => bridge.files()[bridge.root() + rel]?.content ?? null);
 const hunkView = makeHunkOverlayView(hunkReview);
 reveal = hunkView.reveal;
+mark = hunkView.mark;
 
 /* W3 (docs/v2/AUDIT-harness-2.md F6): a new file is followed live in a tab of its own (`codev-new`) — it is not
    in the editor's files until the human accepts it. Once accepted (and reloaded), the tab becomes the file's. */
@@ -468,6 +480,31 @@ export function openWtReview(session: string, ref: WorktreeRef, rel: string, fil
   if (bridge.monolith.currentTabId === id) return repaintWt();
   bridge.openTab({ id, title: streamText("wtTabTitle", { name, branch }), kind: "codev-wt", path: file.abs });
 }
+/** The block to put on screen once its tab is painted: the one being written there, or (`asked`) the next to decide. */
+let wtGoTo: { hunk: string; asked: boolean } | null = null;
+function paintWt(id: string, host: HTMLElement): void {
+  wtTabs.paint(id, host);
+  const r = wtReviews.get(id);
+  const go = wtGoTo;
+  if (!r || !go || !hunkReview.overlayOf(r.session).hunks.some((h) => h.id === go.hunk && h.path === r.rel)) return;
+  wtGoTo = null;
+  const b = hunkReview.sessionView(r.session, r.rel, r.now)?.blocks.find((x) => x.hunk === go.hunk);
+  // opening a tab puts the scroll at the top after painting it
+  setTimeout(() => {
+    if (bridge.monolith.currentTabId !== id) return;
+    if (b) reveal(b.from);
+    if (b && go.asked) mark(go.hunk);
+    else if (!b && go.asked) bridge.toast(translator(HUNK_BAR_MESSAGES)("nextGone"));
+  }, 0);
+}
+showInWorktree = (session, hunks) => {
+  const ref = [...wtReviews.values()].find((r) => r.session === session)?.ref;
+  if (!ref || !hunks.length) return false;
+  const h = hunks[0];
+  wtGoTo = { hunk: h.id, asked: true };
+  void worktrees.openProposal(ref, h.path, (now) => hunkReview.proposal(session, h.path, now), session);
+  return true;
+};
 let wtQueued = false;
 /** Redraws the worktree review on screen (a session's blocks change with every event: at most every 50 ms). */
 function repaintWt(): void {
@@ -477,7 +514,7 @@ function repaintWt(): void {
     wtQueued = false;
     const id = bridge.monolith.currentTabId;
     const host = document.getElementById("ebody");
-    if (id && host && wtReviews.has(id)) wtTabs.paint(id, host);
+    if (id && host && wtReviews.has(id)) paintWt(id, host);
   }, 50);
 }
 /** A block was applied over there: the worktree's file changed — read it again for the open reviews of `session`. */
@@ -499,7 +536,7 @@ hunkReview.onChange(() => {
   if (wtReviews.has(bridge.monolith.currentTabId ?? "")) repaintWt();
 });
 VIEW["codev-wt"] = (t, host) => {
-  wtTabs.paint(t.id, host);
+  paintWt(t.id, host);
 };
 VIEW["codev-new"] = (t, host) => {
   newFiles.paint(relPath(t.path ?? ""), host);
@@ -608,7 +645,10 @@ export const codevSessions = makeCodevSessions({
         worktrees.forgetLive(wt.key);
         return rereadWt(s);
       }
-      if (e.kind === "hunk_start") livePath = e.path;
+      if (e.kind === "hunk_start") {
+        livePath = e.path;
+        if (ctx.selected() && !wtGoTo?.asked) wtGoTo = { hunk: e.hunk, asked: false };
+      }
       if ((e.kind !== "hunk_start" && e.kind !== "hunk_end") || !livePath || liveTimer || !ctx.selected()) return;
       const path = livePath;
       liveTimer = setTimeout(() => {
@@ -1028,7 +1068,21 @@ const elicit = makeElicit({
   reply: (form, action, content) => elicitGateway.reply(bridge.root(), form, action, content),
   failed: (error) => elicitT("failed", { error }),
 });
-if (elicitGateway.available()) void elicitGateway.subscribe((f) => elicit.ask(f)).catch(() => undefined);
+/* as perguntas de um agente da conta (o `AskUserQuestion` do Claude Code) são um cartão na conversa dele; o que não é
+   só escolhas, ou não tem conversa aberta (o separador do agente), fica no diálogo */
+function askInConversation(f: ElicitForm): boolean {
+  const asked = f.session && isAcpSession(f.session) ? formQuestions(f) : null;
+  if (!f.session || !asked) return false;
+  return codevSessions.askForm(f.session, { who: f.server, ...asked }, async (a) => {
+    try {
+      await elicitGateway.reply(bridge.root(), f, a ? "accept" : "decline", a ? answerContent(asked.questions, a) : undefined);
+      return null;
+    } catch (e) {
+      return elicitT("failed", { error: String((e as Error)?.message ?? e) });
+    }
+  });
+}
+if (elicitGateway.available()) void elicitGateway.subscribe((f) => { if (!askInConversation(f)) elicit.ask(f); }).catch(() => undefined);
 
 /* ───── low-level transcript/run-control helpers, shared with board.ts ───── */
 export {

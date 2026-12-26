@@ -382,6 +382,10 @@ pub enum AgentEvent {
     /// when the turn ends. The issue of the turn, if any, is blocked with the question.
     Question {
         text: String,
+        /// Toolset 27: the questions with their choices (`[{question, header?, multi_select?, options: [{label,
+        /// description?}]}]`), for the card the person answers; `text` says the same in words.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        questions: Option<serde_json::Value>,
     },
     /// A hunk of an `edit`/`write` starts streaming (docs/v2/RF-CODEV-STREAM.md §3).
     /// `range` is in the file as it was at `base`; `old` is the text it replaces.
@@ -1335,7 +1339,7 @@ impl Agent {
             // model is told to carry on (the question never reaches the human, nothing is blocked)
             if c.name == crate::tools::flow::ASK_HUMAN
                 && crate::tools::flow::echoes_request(
-                    c.input["question"].as_str().unwrap_or_default(),
+                    crate::tools::flow::only_question(&c.input),
                     &turn.label,
                 )
             {

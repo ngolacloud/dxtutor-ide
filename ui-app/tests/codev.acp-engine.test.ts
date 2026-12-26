@@ -202,12 +202,16 @@ test("um pedido de permissão é o «Permitir / Recusar» da conversa, respondid
   const [sess, ask] = r.approvals[0];
   expect(sess).toBe(s);
   expect(ask).toMatchObject({ call: { id: "perm-1", name: "acp_execute", command: "npm test" }, dangerous: true, suggestedRule: null });
+  expect(ask.asker).toBeTruthy(); // quem pergunta é o agente: não é um aviso de perigo do Co-Dev
   expect(await r.engine.gateway.approve(s, "perm-1", true)).toBe(true);
   expect(r.calls).toContain("permission r1 perm-1 once");
   expect(await r.engine.gateway.approve(s, "perm-1", true)).toBe(false); // já respondido
   r.emit({ run: "r1", kind: "permission", request: "perm-2", toolCall: { kind: "edit", title: "a.rs" }, options });
   await r.engine.gateway.approve(s, "perm-2", false);
   expect(r.calls).toContain("permission r1 perm-2 no");
+  // o comando é o que vai correr, com as linhas dele, mesmo que o título as junte
+  r.emit({ run: "r1", kind: "permission", request: "perm-l", toolCall: { kind: "execute", title: "a b", rawInput: { command: "a\nb", description: "Junta" } }, options });
+  expect(r.approvals.at(-1)![1]).toMatchObject({ call: { command: "a\nb" }, reason: expect.stringMatching(/^Junta · /) });
   // só «sempre»: recusa-se, e a conversa diz porquê
   r.emit({ run: "r1", kind: "permission", request: "perm-3", toolCall: { kind: "edit", title: "b.rs" }, options: [options[0]] });
   await r.engine.gateway.approve(s, "perm-3", true);

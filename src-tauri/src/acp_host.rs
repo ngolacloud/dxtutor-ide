@@ -38,6 +38,7 @@ use tutor_agent::acp::{
 };
 use tutor_agent::agent::{AgentEvent, Decision, DeniedBy};
 use tutor_agent::bash_review::{self, Before, Kept};
+use tutor_agent::mcp::elicit::{self, Answer, Elicitor};
 
 use crate::acp_audit::{Answered, Decided, DecisionLog, Reviewed};
 use crate::acp_turn::Turns;
@@ -88,6 +89,8 @@ pub struct Wires {
     pub read_only: bool,
     /// ADR-0010 C1: what the person chose for this agent (its model…), applied to the new session
     pub options: BTreeMap<String, String>,
+    /// where the agent's questions are shown (`codev-agent://elicit`); `None`: nobody to ask, the agent is told so
+    pub asks: Option<crate::codev_elicit::Show>,
 }
 
 impl Wires {
@@ -103,6 +106,7 @@ impl Wires {
             on_close: None,
             read_only: false,
             options: BTreeMap::new(),
+            asks: None,
         }
     }
 }
@@ -123,6 +127,8 @@ pub struct RunHost {
     changes: Option<ChangeLog>,
     claims: Option<ClaimGate>,
     read_only: bool,
+    /// the agent's questions to the person, on the same path as an MCP server's form
+    elicitor: Option<Elicitor>,
     /// block → what the Project keeps of it, until the review it belongs to is decided (only with `changes`)
     metas: Mutex<HashMap<String, Changed>>,
     /// block → its lines, until the review it belongs to is decided
@@ -156,7 +162,14 @@ pub struct RunHost {
 
 impl RunHost {
     pub fn new(run: &str, label: &str, root: &Path, wires: Wires) -> Self {
+        let elicitor = wires.asks.filter(|_| !wires.read_only).map(|show| {
+            let session = Arc::new(std::sync::OnceLock::from(crate::codev_elicit::acp_session(
+                run,
+            )));
+            crate::codev_elicit::elicitor(show, session, crate::codev_elicit::WAIT_AGENT)
+        });
         RunHost {
+            elicitor,
             run: run.into(),
             label: label.into(),
             writes: EditorWrites::new(root),
@@ -578,6 +591,7 @@ impl RunHost {
 
     /// Refuses everything still waiting (the run stops).
     pub fn abandon(&self) {
+        crate::codev_elicit::cancel_session(&crate::codev_elicit::acp_session(&self.run));
         self.shells.lock().unwrap().clear();
         self.hunks.lock().unwrap().clear();
         self.perms.lock().unwrap().clear();
@@ -670,6 +684,17 @@ impl Host for RunHost {
         );
         self.decided(&rel);
         out
+    }
+
+    fn elicits(&self) -> bool {
+        self.elicitor.is_some()
+    }
+
+    /// A question of the agent (Claude Code's `AskUserQuestion`, or a form of one of its MCP servers): shown to the
+    /// person, whose answer is checked against the form and audited where it is given (`codev_agent_elicit_reply`).
+    fn elicit(&self, _session: &str, params: &Value) -> Result<Answer, String> {
+        let ask = self.elicitor.as_ref().ok_or("nobody to ask")?;
+        Ok(ask(&elicit::parse(&self.label, params)?))
     }
 
     fn request_permission(
@@ -983,6 +1008,7 @@ pub fn start(
     root: &Path,
     worktree: Option<&Path>,
     emit: Emit,
+    asks: Option<crate::codev_elicit::Show>,
     data: Option<&Path>,
     issue: Option<&str>,
 ) -> Result<Started, String> {
@@ -1013,6 +1039,7 @@ pub fn start(
         on_close,
         read_only: false,
         options: crate::agents_setup::chosen(agent),
+        asks,
     };
     start_with(agent, label, at, cmd, shown, wires, mcp)
 }
@@ -1064,6 +1091,7 @@ pub fn start_reviewer(
         on_close: None,
         read_only: true,
         options: crate::agents_setup::chosen(agent),
+        asks: None,
     };
     start_with(agent, label, dir, cmd, line, wires, vec![])
 }
@@ -1429,6 +1457,123 @@ for line in sys.stdin:
         assert_eq!(rows[0].lines.as_deref(), Some("2-2"));
         stop(&started.run).unwrap();
         assert!(prompt(&started.run, "again").is_err());
+    }
+
+    /// An agent that asks a question when the client says it can answer, and says in its prose what came back.
+    const ASKS: &str = r#"
+import json, sys
+def send(m):
+    sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+can = False
+for line in sys.stdin:
+    m = json.loads(line)
+    meth, mid, p = m.get("method"), m.get("id"), m.get("params", {})
+    if meth == "initialize":
+        can = p["clientCapabilities"].get("elicitation") == {"form": {}}
+        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1}})
+    elif meth == "session/new":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1"}})
+    elif meth == "session/prompt":
+        send({"jsonrpc": "2.0", "id": 900, "method": "elicitation/create", "params": {"mode": "form", "sessionId": "s1", "message": "Which database?",
+            "requestedSchema": {"type": "object", "properties": {"question_0": {"type": "string", "oneOf": [{"const": "SQLite", "title": "SQLite", "description": "one file"}]},
+                "question_0_custom": {"type": "string"}}}}})
+        r = json.loads(sys.stdin.readline())
+        got = json.dumps({"can": can, "answer": r.get("result"), "refused": "error" in r}, sort_keys=True)
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": got}}}})
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+"#;
+
+    /// Runs [`ASKS`] for one turn; `on` gets each question shown. What the agent heard.
+    fn question_turn(asks: bool, read_only: bool, on: fn(Value)) -> (Value, usize) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cmd = Command::new("python3");
+        cmd.arg("-c").arg(ASKS).current_dir(dir.path());
+        let seen: Arc<Mutex<Vec<Value>>> = Default::default();
+        let shown: Arc<Mutex<usize>> = Default::default();
+        let sink = seen.clone();
+        let (mut w, _rows) = wires(Arc::new(move |v| sink.lock().unwrap().push(v)));
+        w.read_only = read_only;
+        let count = shown.clone();
+        w.asks = asks.then(|| -> crate::codev_elicit::Show {
+            Arc::new(move |v| {
+                *count.lock().unwrap() += 1;
+                on(v);
+            })
+        });
+        let run = start_with(
+            "claude",
+            "Claude Code",
+            dir.path(),
+            cmd,
+            "claude".into(),
+            w,
+            vec![],
+        )
+        .unwrap()
+        .run;
+        assert_eq!(prompt(&run, "go").unwrap(), "end_turn");
+        stop(&run).ok();
+        let said = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v["update"]["content"]["text"].as_str().map(String::from))
+            .collect::<String>();
+        let n = *shown.lock().unwrap();
+        (serde_json::from_str(&said).unwrap(), n)
+    }
+
+    #[test]
+    fn a_question_of_the_agent_is_shown_in_its_conversation_and_the_answer_goes_back() {
+        let (heard, shown) = question_turn(true, false, |v| {
+            let session = v["session"].as_str().unwrap();
+            assert!(session.starts_with("codev-acp:"), "{session}");
+            assert_eq!(v["server"], "Claude Code");
+            assert_eq!(v["fields"][0]["hints"]["SQLite"], "one file");
+            let id = v["request"].as_str().unwrap();
+            // an answer that is not one of the choices is refused and the question stays open
+            assert!(crate::codev_elicit::reply(
+                id,
+                "accept",
+                Some(&json!({"question_0": "Oracle"}))
+            )
+            .is_err());
+            let d =
+                crate::codev_elicit::reply(id, "accept", Some(&json!({"question_0": "SQLite"})))
+                    .unwrap()
+                    .unwrap();
+            assert!(d.agent);
+        });
+        assert_eq!(shown, 1);
+        assert_eq!(
+            heard,
+            json!({"can": true, "refused": false, "answer": {"action": "accept", "content": {"question_0": "SQLite"}}})
+        );
+    }
+
+    #[test]
+    fn stopping_the_turn_cancels_the_open_question() {
+        let (heard, _) = question_turn(true, false, |v| {
+            let run = v["session"]
+                .as_str()
+                .unwrap()
+                .trim_start_matches("codev-acp:")
+                .to_string();
+            get(&run).unwrap().host.abandon();
+        });
+        assert_eq!(heard["answer"], json!({"action": "cancel"}));
+    }
+
+    #[test]
+    fn a_run_that_only_reads_or_has_no_window_offers_no_questions() {
+        for (asks, read_only) in [(true, true), (false, false)] {
+            let (heard, shown) = question_turn(asks, read_only, |_| {});
+            assert_eq!(
+                heard,
+                json!({"can": false, "refused": true, "answer": null})
+            );
+            assert_eq!(shown, 0);
+        }
     }
 
     /// ADR-0010 G2a: one turn of the fake agent on an issue — the block of `a.txt` decided `accept`, the permission
