@@ -158,11 +158,13 @@ oferecer a entrada da conta a partir de uma página do dxtutor.
       pedido como do comando: corrigido no #496, por repetir ao vivo. (c) Carregou a definição da ferramenta `ide` sem se lhe
       pedir, mas nunca a chamou. (d) Por ver. (e) O `hello.lisp` só chegou ao disco 6 s depois do pedido de escrita, com a
       resposta da pessoa. (f) O diff foi calculado, mas a linha ficava acima das ferramentas e não se via: corrigido no #496.
-- [ ] A6.9 (C4) Claude Code (e o Codex, se o dono o usar) pela conta, na app: (a) o menu do modelo › «Ver os modelos do
+- [x] A6.9 (C4) Claude Code (e o Codex, se o dono o usar) pela conta, na app: (a) o menu do modelo › «Ver os modelos do
       Claude Code» mostra os modelos da conta e o esforço, sem gastar um pedido; (b) escolher outro modelo e outro esforço,
       uma mensagem curta, e perguntar ao agente que modelo é; (c) mudar o esforço a meio de um turno: vale no seguinte;
       (d) fechar e abrir a app: a escolha continua lá; (e) depois da 1.ª mensagem, «/» mostra os «Comandos do Claude Code»,
       e um deles (o `/context`, por exemplo) corre como no terminal. Anotar a versão do adaptador.
+      - **2026-12-26, na app empacotada (macOS, Apple Silicon) — passou com o Claude Code** (`claude-agent-acp` 0.119.1, `claude`
+        2.1.355): o dono confirmou que o modelo, o esforço e o «/» funcionam, sem relato alínea a alínea. O Codex está por ver.
 - [ ] A6.7 (C1) Cada agente que o dono quiser usar, pelas Definições › Configurar os agentes: instalar (o comando à vista),
       entrar, testar até «pronto», escolher um modelo e uma conversa curta que muda uma linha em blocos. Uma linha por
       agente, com a versão: Codex (o modo `read-only` traz a edição em blocos?), Antigravity, OpenCode, Copilot, Qwen,

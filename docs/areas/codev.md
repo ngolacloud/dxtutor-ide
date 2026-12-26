@@ -54,6 +54,8 @@ anexo `snippet`. Os testes conhecidos vêm do `services.tests.known` e os termin
   a nota diz os três comandos; (2) depois de os correr, clicar: o sistema pergunta pelo microfone em nome do dxtutor;
   permitir, dizer uma frase, Enter: o texto fica na caixa por enviar; (3) Esc a meio: nada fica e o indicador laranja do
   macOS apaga-se; (4) desligar a permissão nas Definições do Sistema, reabrir a app e ditar: a nota diz onde se permite.
+  **2026-12-26 (macOS, Apple Silicon): o dono confirmou que o ditado funciona** com o microfone verdadeiro, com
+  `whisper.cpp` 1.9.6, `ffmpeg` 9.1 e o `large-v3-turbo-q5_0`; o (3) e o (4) não foram relatados à parte.
 
 ### O código só muda pelo editor (E1, conjunto 19, `docs/v2/RF-CODEV-STREAM.md` §10a)
 
