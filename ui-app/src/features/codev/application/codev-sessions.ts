@@ -351,6 +351,10 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
       s.chat.showProposal(p);
       return true;
     },
+    /** As perguntas do agente da sessão `session` vão para a conversa dela (`false`: nenhuma destas, ou sem turno). */
+    askForm(session: string, ...ask: Parameters<AgentChat["askForm"]>): boolean {
+      return slots.find((x) => x.chat.sessionId() === session)?.chat.askForm(...ask) ?? false;
+    },
     /** A conversa à vista (o compositor, os comandos `/plano`, `/retomar`… falam com ela). */
     current: (): AgentChat => selected.chat,
     /** Todas as conversas abertas (o modo da modebar vale para todas). */

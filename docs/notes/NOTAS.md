@@ -274,6 +274,8 @@ Cada mudança que o Co-Dev propõe aparece no ficheiro como um bloco: as linhas 
 1. Pede uma mudança ao Co-Dev (ou usa «Rever no editor» no painel Explain / Code review).
 2. O ficheiro abre e o Co-Dev escreve cada bloco no sítio; podes acelerar, pausar ou continuar a editar o resto do ficheiro.
 3. Em cada bloco: ✓ aceita, ✗ rejeita, «Explicar» pergunta porquê. Ctrl+Z desfaz o que aceitaste.
+4. Com vários blocos, «Próximo bloco» leva-te ao próximo por decidir e contorna-o a laranja.
+5. O editor acompanha a escrita. Se te afastares, fica onde estás até o Co-Dev passar ao bloco seguinte ou até carregares em «Voltar ao Co-Dev».
 
 **Fluxo (por dentro)**
 
@@ -289,7 +291,7 @@ Cada mudança que o Co-Dev propõe aparece no ficheiro como um bloco: as linhas 
 
 - Em modo Automático o agente v2 aplica sem esperar (e valida com os testes no fim do turno).
 
-<sub>Cobre: `codev:hunk-accept`, `codev:hunk-reject`, `codev:local-proposal`</sub>
+<sub>Cobre: `codev:hunk-accept`, `codev:hunk-reject`, `codev:hunk-next`, `codev:hunk-back`, `codev:local-proposal`</sub>
 
 ### Mapa de agentes
 
@@ -696,7 +698,7 @@ Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, u
 
 **Onde:** Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado
 
-Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalado que fala o Agent Client Protocol (Claude Code, Gemini CLI, Codex…), com a tua conta, sem chave de API no dxtutor. A conversa é a mesma: o texto e as ferramentas do agente aparecem no chat, cada ficheiro que ele escreve chega ao editor como blocos (só o que aceitas vai para o disco), e os pedidos de permissão são os botões «Permitir» / «Recusar». O uso conta no teu plano, não como custo do dxtutor.
+Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalado que fala o Agent Client Protocol (Claude Code, Gemini CLI, Codex…), com a tua conta, sem chave de API no dxtutor. A conversa é a mesma: o texto e as ferramentas do agente aparecem no chat, cada ficheiro que ele escreve chega ao editor como blocos (só o que aceitas vai para o disco), os pedidos de permissão são uma pergunta com o comando inteiro e os botões «Permitir» / «Recusar», e as perguntas dele são um cartão com as opções (uma ou várias) e «Outra resposta». O uso conta no teu plano, não como custo do dxtutor.
 
 **Como usar**
 
@@ -710,7 +712,8 @@ Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalad
 1. `routedGateway` (application/acp-engine.ts) escolhe o motor quando a sessão começa: com um agente da conta escolhido (`dx2.codevEngine`, só com `dx2.codevAcp`), as conversas simples vão ao `makeAcpEngine`; depois, cada sessão vai a quem a abriu.
 2. O arranque é o do separador de agentes: `agents_acp_start` com a linha do catálogo (`acpCommand`), o diálogo partilhado e a auditoria `agents.acp.start` antes e com o resultado — sem auditoria não corre. A sessão é `codev-acp:<corrida>`.
 3. As `session/update` do `acp://event` viram eventos do Co-Dev (`domain/acp-engine.ts`: texto, raciocínio, ferramentas `acp_<kind>`, plano); os blocos vão à revisão do editor por `externalHunks`; o fim do turno é o `stopReason` do `agents_acp_prompt`.
-4. Uma permissão responde-se com a opção de uma vez (`allow_once`/`reject_once`); «sempre» nunca é a resposta do dxtutor (sem «uma vez», recusa e a conversa diz porquê).
+4. As perguntas do agente (`AskUserQuestion`, por `elicitation/create`) chegam pelo `codev-agent://elicit` e respondem-se no cartão (`ui/question-card.ts`): «Saltar» deixa-o continuar sem resposta e parar o turno cancela a pergunta.
+5. Uma permissão responde-se com a opção de uma vez (`allow_once`/`reject_once`); «sempre» nunca é a resposta do dxtutor (sem «uma vez», recusa e a conversa diz porquê).
 
 **Dicas**
 

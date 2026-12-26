@@ -5,13 +5,13 @@
    pedidos de aprovação (com razão e «permitir sempre» quando a política o oferece) e o
    custo. Sem DOM, sem window, sem Tauri — tudo pelas portas (`AgentChatDeps`). */
 
-import type { AgentChatDeps, AgentImage, CardRef, ToolRef } from "./ports";
+import type { AgentChatDeps, AgentImage, CardRef, QuestionForm, ToolRef } from "./ports";
 import { ptCopy, type CodevCopy } from "./messages";
 import type { AgentEvent, ApprovalRequest, TrustKind } from "../domain/agent-events";
 import { DEBUG_TOOL, debugCall, debugResult, type DebugStep } from "../domain/debug-steps";
 import type { EngineReason } from "../domain/engine-reason";
-import { ago, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
-import { questionParts } from "../domain/question";
+import { ago, askKind, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
+import { askedQuestions, questionParts, type QuestionAnswers } from "../domain/question";
 import type { BacklogProposal } from "../domain/backlog";
 import { costUSD, formatUsage } from "../domain/pricing";
 import { proseOnly } from "../domain/prose";
@@ -245,7 +245,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
         break;
       case "question":
         // RF-G06: the agent stopped to ask; the answer is the human's next message
-        if (presenter.agentQuestion) presenter.agentQuestion(t.card, questionParts(e.text));
+        if (presenter.agentQuestion) presenter.agentQuestion(t.card, { ...questionParts(e.text), questions: askedQuestions(e.questions) });
         else presenter.agentNote?.(t.card, "question", copy("questionNote", { text: e.text }));
         break;
       case "tool_result":
@@ -326,7 +326,17 @@ export function makeAgentChat(deps: AgentChatDeps) {
       return;
     }
     // why the Co-Dev stopped to ask: the line stays after the decision, so it says it was a question
-    presenter.toolReason?.(ref, copy("askedWhy", { reason: r.reason }), r.dangerous);
+    // the request reads as a question: who asks, what it does (the whole command), and why
+    const kind = askKind(r.call.name, r.call.command);
+    const who = r.asker ?? "Co-Dev";
+    const title = { run: "askRun", change: "askChange", read: "askRead", web: "askWeb", other: "askOther" } as const;
+    presenter.toolAsk?.(ref, {
+      title: copy(title[kind], { who, tool: r.asker ? label : r.call.name }),
+      body: r.call.command ?? label.replace(/^\$ /, ""),
+      code: kind === "run",
+      ...(r.dangerous && !r.asker ? { careful: copy("askCareful") } : {}),
+    });
+    presenter.toolReason?.(ref, r.asker ? r.reason : copy("askedWhy", { reason: r.reason }), r.dangerous && !r.asker);
     const diff = callDiff(r.call.name, r.call.input);
     if (diff && diff.path) {
       presenter.toolDiffLink?.(ref, () => deps.openDiff(diff.path, diff.before, diff.after, copy("agentProposal")));
@@ -657,6 +667,14 @@ export function makeAgentChat(deps: AgentChatDeps) {
     presenter.scrollMsgs();
   }
 
+  /** As perguntas do agente a meio do turno desta conversa, no cartão dele. `false`: não há turno em que as pôr. */
+  function askForm(form: QuestionForm, decide: (a: QuestionAnswers | null) => Promise<string | null>): boolean {
+    if (!turn || !gate.questions) return false;
+    // parar a execução tira o cartão; o backend já cancelou a pergunta
+    void gate.questions(turn.card, form, decide).catch(() => undefined);
+    return true;
+  }
+
   /** Fecha a sessão. Fase 3: com `keepWorktree`, a worktree dela fica (a mesma issue recomeça nela);
    *  sem isso, sai se não tiver alterações por commitar. Devolve o fecho (que o backend pode demorar). */
   function reset(o?: { keepWorktree?: boolean }): Promise<unknown> {
@@ -693,6 +711,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
     debug,
     pricing,
     showProposal,
+    askForm,
     /** A modebar mudou: vale a partir da próxima decisão da sessão em curso. */
     modeChanged(mode: string): void {
       if (session) void gateway.setMode(session, mode);

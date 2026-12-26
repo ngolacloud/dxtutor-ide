@@ -215,7 +215,9 @@ pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
 ///      recebe o prompt só dela). A descrição da `ide` diz que o backlog conduz o trabalho e que o desenvolvimento é
 ///      test-first. A 25 retoma com a `ide` da 21. Como uma issue pode começar a meio de uma conversa, o
 ///      `finish_issue` passa a estar em todas as sessões (sem issue, diz que não há nada para fechar).
-pub const TOOLSET_VERSION: u32 = 26;
+/// 27 = o `ask_human` leva várias perguntas de uma vez (até 12), cada uma com as opções, o que cada opção implica e
+///      `multi_select` (decisão do dono, 2026-12-26): a pessoa responde num cartão. A 26 fica com a pergunta única.
+pub const TOOLSET_VERSION: u32 = 27;
 
 /// O estado partilhado entre as ferramentas de fluxo e a sessão.
 #[derive(Clone, Default)]
@@ -228,6 +230,8 @@ pub struct FlowState {
     pub plan_approved: Arc<std::sync::atomic::AtomicBool>,
     /// Toolset 6 (RF-G06): the question the agent asked the human in this turn (`ask_human`).
     pub question: Arc<Mutex<Option<String>>>,
+    /// Toolset 27: the same questions with their choices, for the card the person answers.
+    pub questions: Arc<Mutex<Option<serde_json::Value>>>,
     /// Toolset 6 (RF-G02/B05): what the agent suggested outside the request (`suggest`):
     /// `(title, why)`, taken by the host to the Project inbox.
     pub suggestions: Arc<Mutex<Vec<(String, String)>>>,
@@ -288,6 +292,8 @@ pub fn agent_tools(
     if version >= 6 {
         v.push(Arc::new(flow::AskHuman {
             question: flow_state.question.clone(),
+            questions: flow_state.questions.clone(),
+            v27: version >= 27,
         }));
         v.push(Arc::new(flow::Suggest {
             suggestions: flow_state.suggestions.clone(),

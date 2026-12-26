@@ -978,7 +978,63 @@ fn toolset_9_offers_finish_issue_only_to_issue_sessions_and_keeps_8_as_it_was() 
     assert_eq!(names(&tools(26, true)), n24);
     assert_eq!(names(&tools(26, false)), n24);
     assert!(!names(&tools(25, false)).contains(&"finish_issue".to_string()));
-    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 26);
+    // toolset 27: the same tools (only the schema and the words of `ask_human` change)
+    assert_eq!(names(&tools(27, true)), n24);
+    assert_eq!(tutor_agent::tools::TOOLSET_VERSION, 27);
+}
+
+/// Toolset 27: `ask_human` asks several questions at once, each with its choices and what they mean; 26 keeps the one
+/// question it had, byte for byte.
+#[test]
+fn toolset_27_asks_several_questions_with_choices_and_keeps_26_as_it_was() {
+    let fs = FlowState::default();
+    let ask = |v: u32| {
+        agent_tools(&ToolsetOptions::default(), v, &fs, None, vec![])
+            .into_iter()
+            .find(|t| t.name() == "ask_human")
+            .unwrap()
+    };
+    assert_eq!(ask(26).input_schema(), ask(6).input_schema());
+    assert_eq!(ask(26).description(), ask(6).description());
+    let c = ctx(std::path::Path::new("/tmp"));
+    let t = ask(27);
+    let out = t.run(
+        &json!({"questions": [
+            {"question": " Que base de dados? ", "header": "Dados", "options": [
+                {"label": "SQLite", "description": "um ficheiro, sem servidor"}, {"label": "Postgres"}, {"label": "SQLite"}]},
+            {"question": "Que plataformas?", "multi_select": true, "options": [{"label": "macOS"}, {"label": "Linux"}]},
+            {"question": "Que nome?"}
+        ]}),
+        &c,
+    );
+    assert!(!out.is_error, "{}", out.content);
+    // in words (the issue, the audit, the hooks) and whole (the card)
+    assert_eq!(
+        fs.question.lock().unwrap().as_deref(),
+        Some("Que base de dados? (SQLite / Postgres)\nQue plataformas? (macOS / Linux)\nQue nome?")
+    );
+    assert_eq!(
+        fs.questions.lock().unwrap().clone().unwrap(),
+        json!([
+            {"question": "Que base de dados?", "header": "Dados", "options": [
+                {"label": "SQLite", "description": "um ficheiro, sem servidor"}, {"label": "Postgres"}]},
+            {"question": "Que plataformas?", "multi_select": true, "options": [{"label": "macOS"}, {"label": "Linux"}]},
+            {"question": "Que nome?", "options": []}
+        ])
+    );
+    let q = json!({"question": "a?"});
+    for bad in [
+        json!({"questions": []}),
+        json!({"questions": vec![q.clone(); 13]}),
+        json!({"questions": [{"question": " "}]}),
+    ] {
+        assert!(t.run(&bad, &c).is_error, "{bad}");
+    }
+    // one question that only repeats the request is still caught; several never are
+    use tutor_agent::tools::flow::only_question;
+    assert_eq!(only_question(&json!({"questions": [q]})), "a?");
+    assert_eq!(only_question(&json!({"questions": [q, q]})), "");
+    assert_eq!(only_question(&q), "a?");
 }
 
 /// H7 (toolset 24): `task` runs one of the project's agents — its prompt and only the read tools it names; an

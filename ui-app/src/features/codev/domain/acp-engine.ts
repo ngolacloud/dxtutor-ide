@@ -99,6 +99,10 @@ export interface AcpPermissionAsk {
   title: string;
   /** o nome da ferramenta no Co-Dev (`acp_<kind>`) */
   name: string;
+  /** o comando tal como vai correr (com as linhas dele); o título do agente pode juntá-las numa só */
+  command: string | null;
+  /** para que é, nas palavras do agente */
+  purpose: string;
   options: { optionId: string; name: string; kind: string }[];
 }
 
@@ -112,18 +116,30 @@ export function acpPermission(raw: unknown): AcpPermissionAsk | null {
     .filter((o) => o.optionId);
   if (!options.length) return null;
   const tc = isObj(raw.toolCall) ? raw.toolCall : {};
-  return { request, options, title: String(tc.title ?? tc.kind ?? "?"), name: `acp_${String(tc.kind ?? "other")}` };
+  const input = isObj(tc.rawInput) ? tc.rawInput : {};
+  const title = String(tc.title ?? tc.kind ?? "?");
+  const name = `acp_${String(tc.kind ?? "other")}`;
+  const typed = typeof input.command === "string" && input.command.trim() ? input.command : null;
+  return {
+    request,
+    options,
+    title,
+    name,
+    command: name === "acp_execute" ? typed ?? title : null,
+    purpose: typeof input.description === "string" && input.description !== title ? input.description.trim() : "",
+  };
 }
 
 /** O pedido de aprovação que a conversa mostra («Permitir» / «Recusar»): nunca «permitir sempre» — a regra que fica
  *  seria a do programa do agente, fora do dxtutor. */
-export function acpApproval(p: AcpPermissionAsk, reason: string): ApprovalRequest {
+export function acpApproval(p: AcpPermissionAsk, reason: string, asker?: string): ApprovalRequest {
   return {
     // só um comando leva o «$ …» do cartão; o resto diz o que o agente quer fazer
-    call: { id: p.request, name: p.name, input: { description: p.title }, read_only: false, command: p.name === "acp_execute" ? p.title : null },
+    call: { id: p.request, name: p.name, input: { description: p.title }, read_only: false, command: p.command },
     reason,
     dangerous: true,
     suggestedRule: null,
+    ...(asker ? { asker } : {}),
   };
 }
 
