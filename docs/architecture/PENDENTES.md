@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| K2e ([0019](ADR-0019-cursos-em-licoes.md)) | Kotlin, unidades 22 a 28 em lições interactivas; depois K2f | a unidade `kt-u22-coroutines` não tem `[[unit.step.lesson]]` no `courses/kotlin/courses/kotlin.toml` |
+| K2f ([0019](ADR-0019-cursos-em-licoes.md)) | Kotlin, unidades 29 a 34 em lições interactivas | a unidade `kt-u29-stacks-queues` não tem `[[unit.step.lesson]]` no `courses/kotlin/courses/kotlin.toml` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.

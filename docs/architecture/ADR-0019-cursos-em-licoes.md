@@ -30,8 +30,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K2a | Kotlin: 1 a 6 (básico) | 6 | feita (#613, 2026-12-26); provas abaixo |
 | K2b | Kotlin: 7 a 11 (null safety, colecções e as suas operações, classes, data classes) | 5 | feita (#614, 2026-12-26); provas abaixo |
 | K2c | Kotlin: 12 a 15 (herança e interfaces, sealed e when, extensões, funções de ordem superior) | 4 | feita (#@@C@@, 2026-12-26); provas abaixo |
-| K2d | Kotlin: 16 a 21 (scope functions, erros, genéricos, sequências, objects e enums, delegação) | 6 | em PR (2026-12-26); provas abaixo |
-| K2e | Kotlin: 22 a 28 (corrotinas, concorrência estruturada, Flow, canais, DSLs, operadores, value classes) | 7 | por fazer |
+| K2d | Kotlin: 16 a 21 (scope functions, erros, genéricos, sequências, objects e enums, delegação) | 6 | feita (#@@D@@, 2026-12-26); provas abaixo |
+| K2e | Kotlin: 22 a 28 (corrotinas, concorrência estruturada, Flow, canais, DSLs, operadores, value classes) | 7 | em PR (2026-12-26); provas abaixo |
 | K2f | Kotlin: 29 a 34 (estruturas de dados e algoritmos) | 6 | por fazer |
 | K3 | C e C++ | 34 | por fazer |
 | K4 | SQL | 34 | por fazer |
@@ -210,6 +210,22 @@ de copiar destas unidades saíram. O curso passa de 155 para 149 passos, e o plu
    perguntas (a outra é sobre a escolha entre um `enum` e um tipo selado) e a saída de cada desenho passo a passo foram corridas no
    contentor, os 18 códigos iniciais falham nos testes, e as mensagens de erro que as lições citam são as do compilador ou da JVM.
    Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K2e — Kotlin, unidades 22 a 28 (2026-12-26)
+
+Sete lições em inglês e pt-AO (39 programas) e 21 desafios: corrotinas, concorrência estruturada, Flow, canais, DSLs, operadores,
+classes de valor. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios
+de copiar destas unidades saíram. O curso passa de 149 para 142 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 142 passaram, 0
+   falharam; `dxt plugin validate courses/kotlin --strict`: 0 avisos; `ui:test` 2809/2809; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas de seis das sete
+   perguntas (a outra é sobre o que é o `this` de um bloco) e a saída de cada desenho passo a passo foram corridas no contentor, os
+   21 códigos iniciais falham nos testes, e as mensagens de erro que as lições citam são as do compilador ou da JVM. Lições e
+   enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
