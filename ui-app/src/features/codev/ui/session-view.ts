@@ -9,6 +9,7 @@ import type { ApprovalGate, ChatPresenter, ToolHost } from "../application/ports
 import type { SessionSlotView } from "../application/codev-sessions";
 import { applyRun, ask, askQuestions, card, decided, gate as baseGate, idleRun, presenter as base, runLabel, scrollMsgs, snapshotRun, user, waitingLabel, type RunRecord } from "./chat-view";
 import * as bridge from "../infrastructure/legacy-bridge";
+import type { Queued } from "../domain/slash";
 import { swapQueue } from "./composer";
 import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_VIEW_MESSAGES } from "./chat-view-messages";
@@ -35,7 +36,7 @@ export function makeSessionView(opts: SessionViewOptions, startVisible: boolean)
   /** Revisões de hunks à espera de decisão nesta sessão (a faixa mostra «precisa da tua decisão»). */
   let reviews = 0;
   /** As mensagens que o humano pôs na fila desta conversa enquanto ela trabalhava (vão quando ela parar, à vista). */
-  let queued: string[] = [];
+  let queued: Queued[] = [];
   const msgs = (): HTMLElement | null => document.getElementById("ag-msgs");
 
   /** Uma barra de decisão numa sessão em segundo plano: a etiqueta fica nela, não na sessão à vista. */

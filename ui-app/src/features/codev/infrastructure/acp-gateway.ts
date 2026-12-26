@@ -4,15 +4,18 @@
    catálogo que o backend aceita (`acpCommand`); a UI nunca o compõe de outra forma. */
 
 import { bus } from "../../../app/bus";
+import { services } from "../../../app/services";
 import { acpCommand, parseAuthRefusal } from "../../agents/domain/acp";
 import type { AgentCli } from "../../agents/domain/agents";
 import { tauriAcp, tauriAgents, tauriSetup } from "../../agents/infrastructure/tauri";
 import type { AcpEngineAgent, AcpEngineBackend } from "../application/acp-engine";
+import type { AgentTest } from "../../agents/domain/setup";
+import { invoke } from "../../../platform/tauri/core";
 import { acpTurnDiff, acpTurnFile } from "../../../platform/tauri/codev-agent";
 import * as bridge from "./legacy-bridge";
 
 /** O separador de agentes não mostra o diff do turno: esses dois comandos são só do Co-Dev (A2e). */
-export const acpBackend: AcpEngineBackend = { ...tauriAcp(() => !!bridge.diskRoot()), turnDiff: acpTurnDiff, turnFile: acpTurnFile };
+export const acpBackend: AcpEngineBackend = { ...tauriAcp(() => !!bridge.diskRoot()), turnDiff: acpTurnDiff, turnFile: acpTurnFile, options: (run, options) => invoke<unknown>("agents_acp_options", { run, options }) };
 
 const toAgent = (c: AgentCli): AcpEngineAgent | null =>
   c.acp ? { id: c.id, label: c.label, command: c.acp.found ? acpCommand(c.acp) : null, install: c.acp.install } : null;
@@ -36,6 +39,13 @@ export function acpAgents(force = false): Promise<AcpEngineAgent[]> {
       });
   return loading;
 }
+/** ADR-0010 C4: as escolhas guardadas de um agente (relidas: as Definições também as mudam) e guardá-las. */
+export const acpChosen = async (id: string): Promise<Record<string, string>> =>
+  ((await tauriAgents(() => true).detect()).find((c) => c.id === id)?.chosen ?? {});
+export const saveAcpChosen = (id: string, chosen: Record<string, string>): Promise<void> => tauriSetup(() => true).saveOptions(id, chosen);
+/** ADR-0010 C4: pergunta ao agente o que oferece, sem abrir uma conversa: o teste de ligação auditado das Definições
+ *  (nenhum pedido vai ao modelo). `null`: não respondeu (a razão está nas Definições). */
+export const acpProbe = (id: string): Promise<AgentTest | null> => services.agents?.probe(id) ?? Promise.resolve(null);
 /** O que já se sabe, sem esperar (o compositor desenha-se de forma síncrona). */
 export const acpAgentsKnown = (): AcpEngineAgent[] => known;
 export const acpAgent = async (id: string): Promise<AcpEngineAgent | null> => (await acpAgents(true)).find((a) => a.id === id) ?? null;

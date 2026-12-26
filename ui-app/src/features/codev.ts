@@ -552,6 +552,8 @@ function exportConversation() {
 const mentions = makeMentions(mentionSources);
 const composerHost: ComposerHost = {
   send: (q, images) => handlePrompt(q, images),
+  // C4: um comando do agente da conta vai-lhe tal como está, mesmo com o nome de um do dxtutor
+  sendToAgent: (q) => { if (bridge.run().active) { bridge.toast(tc('runActive')); return; } focusAgent(true); void codevEngine.chat(q); },
   interject: (q) => codevEngine.agentInterject(q),
   stop: () => agCtl('stop'),
   // o compositor monta antes de o app.ts criar RUN/PROV: tolera-os ainda por definir
@@ -565,6 +567,8 @@ const composerHost: ComposerHost = {
   // ADR-0010 A2: the agents of the person's account (only with the «experimental» switch on, in the desktop app)
   account: () => codevEngine.account(),
   selectAccount: (id) => { codevEngine.selectAccount(id); refreshComposer(); },
+  chooseOption: (option, value) => codevEngine.chooseAccountOption(option, value),
+  askOptions: () => codevEngine.askAccountOptions(),
   effort: () => parseEffort(bridge.effort()),
   setEffort: (e) => { bridge.setEffort(e); refreshComposer(); },
   ctxOn: () => bridge.monolith.contextEnabled,

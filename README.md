@@ -199,7 +199,9 @@ A CSP só permite scripts e estilos da própria aplicação (`script-src 'self'`
   `whisper-cli`. Instala uma vez com `scripts/setup-whisper.sh` (compila o whisper.cpp e
   descarrega o modelo `large-v3-turbo-q5_0` para `~/.local/share/dxtutor/whisper`;
   `scripts/setup-whisper.sh small` para um 3× mais rápido em CPU mas com mais erros). No
-  compositor: clica no microfone para gravar, outra vez para transcrever; Esc cancela.
+  compositor: clica no microfone para gravar, e outra vez (ou Enter) para transcrever; Esc cancela.
+  - **macOS:** `brew install whisper-cpp ffmpeg` e o modelo em `~/.local/share/dxtutor/whisper` (sem nada instalado, o
+    microfone mostra os comandos para copiar). Na primeira gravação o sistema pergunta se o dxtutor pode usar o microfone.
   - **Língua:** português por omissão; muda em «/ → Língua do ditado» (Português, English,
     Automática). Evita a automática: em frases curtas o whisper troca o português por
     lixo («ande, ande, ande…»).

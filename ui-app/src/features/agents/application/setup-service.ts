@@ -5,7 +5,7 @@
 
 import { acpCommand } from "../domain/acp";
 import type { AgentCli, AgentRun } from "../domain/agents";
-import { ownLine, partFound, setupOrder, setupState, withChoice, type InstallPart, type Known, type SetupState } from "../domain/setup";
+import { ownLine, partFound, setupOrder, setupState, withChoice, type AgentTest, type InstallPart, type Known, type SetupState } from "../domain/setup";
 import type { ApprovalPort, AuditPort, Copy, NotifierPort, SetupBackend, WorkspacePort } from "./ports";
 
 export interface SetupDeps {
@@ -99,6 +99,17 @@ export function makeSetup(d: SetupDeps) {
       testing.delete(id);
       emit();
     }
+  }
+
+  /** ADR-0010 C4: o mesmo teste pedido de fora do ecrã (o compositor do Co-Dev); `null`: não respondeu, e diz-se porquê. */
+  async function probe(id: string): Promise<AgentTest | null> {
+    clis ??= await d.agents.detect(true);
+    known.set(id, { check: known.get(id)?.check });
+    await test(id);
+    const k = known.get(id);
+    const why = k?.error ?? (k?.test && !k.test.opened ? k.test.message : null);
+    if (why) d.notifier.toast(why);
+    return k?.test?.opened ? k.test : null;
   }
 
   function watch(id: string, run: AgentRun | null, part: InstallPart | null): void {
@@ -222,6 +233,7 @@ export function makeSetup(d: SetupDeps) {
     install,
     signIn,
     choose,
+    probe,
     /** `null`: ainda não se perguntou ao backend */
     rows: (): SetupRow[] | null =>
       clis && setupOrder(clis).map((cli) => {
