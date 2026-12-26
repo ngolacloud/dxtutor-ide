@@ -7,6 +7,7 @@
 import { translator } from "../../app/i18n";
 import { requestApproval } from "../../app/approval";
 import { registerActions } from "../../app/actions";
+import { bus } from "../../app/bus";
 import { services } from "../../app/services";
 import { VIEW } from "../../app/store/registry";
 import { toast } from "../../core";
@@ -80,8 +81,10 @@ function openRun(r: AgentRun): void {
 }
 
 /* ───── ADR-0010 C1: os agentes ACP nas Definições (a página dá o sítio; o conteúdo é daqui) ───── */
+const setupBackend = tauriSetup(desktopApp);
 export const setup = makeSetup({
-  backend: tauriSetup(desktopApp),
+  // C4: uma escolha feita nas Definições vê-se logo no compositor do Co-Dev e vai às conversas abertas
+  backend: { ...setupBackend, saveOptions: async (id, chosen) => { await setupBackend.saveOptions(id, chosen); bus.emit("agent:chosen", { id, chosen }); } },
   agents,
   human: { approve: (r) => requestApproval(r) },
   audit: tauriAudit(),
@@ -242,5 +245,6 @@ services.agents = {
   states: () => setup.rows()?.map((r) => ({ id: r.cli.id, label: r.cli.label, state: r.state })) ?? null,
   onConfig: (f) => setup.onChange(f),
   signIn: (agent) => setup.signIn(agent),
+  probe: (agent) => setup.probe(agent),
   leftovers: () => agents.leftovers().map((w) => ({ key: w.key, branch: w.branch ?? w.key, path: w.path })),
 };

@@ -6,7 +6,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 24 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 26 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 3 acções
@@ -64,6 +64,8 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ícone do Co-Dev de um ambiente e o de um workload que caiu · pane Infra › «Propor» na linha do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › no fim › «Rever a infraestrutura» |
 | [Comentar linhas de um diff para o Co-Dev](#comentar-linhas-de-um-diff-para-o-co-dev) | painel «Diferenças do turno» ao lado do editor (o «Ver diferenças» do fim de um turno) › passar o ponteiro numa linha · separador de diferenças do editor (HEAD ↔ área de trabalho, ou uma proposta) › passar o ponteiro numa linha |
 | [Mencionar com «@»: símbolo, teste, issue, commit ou terminal](#mencionar-com-simbolo-teste-issue-commit-ou-terminal) | compositor do Co-Dev › escrever «@» · compositor do Co-Dev › «+» › «Mencionar símbolo, teste, issue, commit ou terminal» |
+| [Os comandos com «/» na caixa de escrita](#os-comandos-com-na-caixa-de-escrita) | chat do Co-Dev › caixa de escrita › «/» no início · chat do Co-Dev › o botão «/» da barra |
+| [O modelo e o esforço do agente da tua conta](#o-modelo-e-o-esforco-do-agente-da-tua-conta) | chat do Co-Dev › o modelo, na barra da caixa de escrita › a secção do agente escolhido |
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
 | [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
 | [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
@@ -633,6 +635,64 @@ Junta ao pedido uma coisa do projecto, sem a copiar: o código de uma função o
 - Testes, issues, commits e terminais só existem na app de desktop com uma pasta aberta.
 
 <sub>Cobre: `codev:cc-at`, `codev:mention-kinds`</sub>
+
+### Os comandos com «/» na caixa de escrita
+
+**Onde:** chat do Co-Dev › caixa de escrita › «/» no início · chat do Co-Dev › o botão «/» da barra
+
+Ao escreveres «/» no início da caixa aparece a lista das acções e dos comandos do dxtutor e, com um agente da tua conta escolhido, também os comandos que ele anuncia. O comando escolhido fica na caixa como uma etiqueta e o que escreveres a seguir são os argumentos dele.
+
+**Como usar**
+
+1. Escreve «/» e continua: a lista filtra pelo nome do comando e pelo texto da acção.
+2. Escolhe com as setas e aceita com Enter ou Tab (ou com um clique). Esc fecha a lista e deixa o que escreveste.
+3. Num comando, escreve os argumentos depois da etiqueta e carrega em Enter para o enviar. Uma acção sem comando (anexar, mudar de modelo…) faz-se logo.
+4. Para tirar a etiqueta: Backspace no início do texto, ou o × dela.
+
+**Fluxo (por dentro)**
+
+1. `domain/slash.ts` diz o que está escrito entre a «/» e o cursor (`slashQuery`), a linha que melhor responde (`bestRow`) e o comando no início de um texto (`splitCommand`); `ui/composer.ts` desenha a lista (`slashRows`) sem tirar o foco da caixa.
+2. Um comando do dxtutor segue pelo `handlePrompt`; o de um agente vai-lhe directo (`sendToAgent`), também quando tem o nome de um do dxtutor. Os comandos do agente chegam pelo ACP (`available_commands_update`).
+
+**Dicas**
+
+- Um comando escrito por inteiro e seguido de um espaço, ou colado, também passa a etiqueta.
+- O botão «/» serve com texto já escrito: esse texto passa a ser os argumentos.
+
+**Limites**
+
+- Os comandos de um agente só se conhecem depois da primeira conversa com ele; ficam lembrados.
+- Uma «/» que não é de um comando conhecido (`/usr/bin`) é texto como outro qualquer.
+
+<sub>Cobre: `codev:cc-open:slash`, `codev:cc-agcmd`, `codev:cc-untag`</sub>
+
+### O modelo e o esforço do agente da tua conta
+
+**Onde:** chat do Co-Dev › o modelo, na barra da caixa de escrita › a secção do agente escolhido
+
+Com um agente da tua conta a responder (por exemplo o Claude Code), escolhes o modelo e o nível de esforço que ELE anuncia. A escolha vale a partir da mensagem seguinte e fica lembrada para esse agente.
+
+**Como usar**
+
+1. Abre o menu do modelo: os modelos do agente vêm primeiro e o esforço por baixo.
+2. Se ainda não houve uma conversa com ele, carrega em «Ver os modelos do …»: o dxtutor arranca o agente e pergunta-lhe, sem enviar nada ao modelo.
+3. Escolhe. O chip da barra passa a mostrar o modelo e o esforço.
+
+**Fluxo (por dentro)**
+
+1. O `acp_host` guarda o que a sessão oferece (`session/new`, `config_option_update`) e manda-o à página (`acp://event`, `offer`); `agents_acp_options` põe a escolha na sessão aberta e devolve o que ficou.
+2. `application/acp-offers.ts` lembra a oferta de cada agente e guarda a escolha com as das Definições (`agents_options_save`). Durante um turno a escolha espera pelo fim dele.
+
+**Dicas**
+
+- O esforço pode mudar com o modelo: um modelo sem esforço faz desaparecer essa linha.
+
+**Limites**
+
+- Um agente que não anuncia modelos ou esforço não os mostra: o dxtutor não inventa uma lista.
+- O modo do agente não se escolhe aqui: fica sempre no que pergunta antes de cada edição.
+
+<sub>Cobre: `codev:cc-opt`, `codev:cc-ask`</sub>
 
 ### Arrastar ficheiros e pastas para o compositor
 
