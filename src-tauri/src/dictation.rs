@@ -511,12 +511,18 @@ fn wav_data(bytes: &[u8]) -> Option<(u32, &[u8])> {
 /// janela de 30 s (1500 frames); para um ditado curto, limitá-la à duração (50 frames/s
 /// e uma margem) corta o tempo do codificador para um terço sem perder qualidade.
 /// `0` = janela inteira (clips longos ou duração desconhecida).
-pub fn audio_ctx(seconds: Option<f64>) -> u32 {
+///
+/// Num Mac com Apple Silicon (`metal`) é sempre a inteira: com a curta o whisper repetia a frase (14 de 18 ditados de 1 a
+/// 4 s, contra nenhum) e nem era mais rápida (0,85 s contra 0,53 s em média; `large-v3-turbo-q5_0`, 2026-12-26).
+pub fn audio_ctx(seconds: Option<f64>, metal: bool) -> u32 {
     match seconds {
-        Some(s) if s > 0.0 && s < 28.0 => ((s * 50.0).ceil() as u32 + 128).min(1500),
+        Some(s) if !metal && s > 0.0 && s < 28.0 => ((s * 50.0).ceil() as u32 + 128).min(1500),
         _ => 0,
     }
 }
+
+/// O whisper.cpp corre na GPU por Metal.
+const METAL: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
 
 /// Corre o `whisper-cli` sobre um WAV e devolve o texto.
 pub fn transcribe(
@@ -545,7 +551,7 @@ pub fn transcribe(
     ]);
     // NB: não usar `-mc 0` — também desliga o `--prompt`, e sem ele o whisper entra em ciclos
     // de repetição (medido: 72% de erro). Os ciclos que escapem saem no `clean_transcript`.
-    cmd.args(["-ac", &audio_ctx(wav_seconds(wav)).to_string()]);
+    cmd.args(["-ac", &audio_ctx(wav_seconds(wav), METAL).to_string()]);
     if let Some(d) = device {
         cmd.args(["-dev", &d.to_string()]);
     }
@@ -748,9 +754,14 @@ mod tests {
         h.extend(&data);
         std::fs::write(&wav, &h).unwrap();
         assert_eq!(wav_seconds(&wav), Some(2.0));
-        assert_eq!(audio_ctx(Some(2.0)), 228);
-        assert_eq!(audio_ctx(Some(29.0)), 0, "clips longos: janela inteira");
-        assert_eq!(audio_ctx(None), 0);
+        assert_eq!(audio_ctx(Some(2.0), false), 228);
+        assert_eq!(audio_ctx(Some(2.0), true), 0, "no Metal, sempre inteira");
+        assert_eq!(
+            audio_ctx(Some(29.0), false),
+            0,
+            "clips longos: janela inteira"
+        );
+        assert_eq!(audio_ctx(None, false), 0);
         assert!(only_zeros(&wav), "silêncio absoluto: sem permissão");
         *h.last_mut().unwrap() = 1;
         std::fs::write(&wav, &h).unwrap();
