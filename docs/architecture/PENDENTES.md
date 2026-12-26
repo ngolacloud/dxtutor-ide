@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| K1f ([0019](ADR-0019-cursos-em-licoes.md)) | C#, unidades 28 a 34 em lições interactivas; é a última do C# | a unidade `cs-u28-sorted-collections` não tem `[[unit.step.lesson]]` no `courses/csharp/courses/csharp.toml` |
+| K2 ([0019](ADR-0019-cursos-em-licoes.md)) | Kotlin em lições interactivas, 5 a 7 unidades por PR, como o C# | a unidade `kt-u01-hello` não tem `[[unit.step.lesson]]` no `courses/kotlin/courses/kotlin.toml` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.
