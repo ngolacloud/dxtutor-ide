@@ -30,6 +30,15 @@ chat; 4: pré-visualização localhost e quotas).
   corrida, uma worktree sobrada ou uma CLI instalada numa pasta aberta: no browser e nos goldens não aparece (nenhum
   golden mudou). Paleta: «Agents: Start an Agent…», «Agents: Show Running Agents». `services.agents` é para a barra
   lateral da fase 2.
+- **As perguntas do agente (2026-12-26):** o cliente declara `clientCapabilities.elicitation.form` quando há a quem
+  perguntar (`Host::elicits`); sem isso o adaptador do Claude Code desliga o `AskUserQuestion`. O `elicitation/create`
+  segue o caminho dos formulários MCP (harness.md): `mcp::elicit::parse`, `codev-agent://elicit` com a sessão
+  `codev-acp:<run>`, `codev_agent_elicit_reply` (validada outra vez; auditada como `agents`/`agents.acp.elicit.<acção>`, só
+  os nomes dos campos). Na UI, um formulário só de escolhas (`formQuestions`: cada campo é uma pergunta, o
+  `<campo>_custom` é a «Outra resposta») é um cartão na conversa dele; sem conversa (o separador do agente) ou com outros
+  campos, é o diálogo `#mcp-elicit`. Espera como uma permissão; parar o turno cancela-a (`abandon`). Uma corrida só de
+  leitura não a declara. Testes: `cargo test -p dxtutor-ide --lib acp_host::tests::a_question`, `tests/codev.question.test.ts`,
+  `e2e/codev-acp-engine.e2e.ts`.
 - **Pelo editor (W4, `tutor_agent::acp`, `src-tauri/src/acp_host.rs`):** um agente que fala o Agent Client Protocol
   (o `AgentSpec.acp` do catálogo: `gemini --acp`, `opencode acp`, os adaptadores `claude-agent-acp` e `codex-acp`; o Aider
   não) corre sem terminal, na pasta aberta (nunca numa worktree). O cliente anuncia `fs.readTextFile`/`fs.writeTextFile` e

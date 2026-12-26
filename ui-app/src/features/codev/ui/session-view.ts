@@ -7,7 +7,7 @@
 
 import type { ApprovalGate, ChatPresenter, ToolHost } from "../application/ports";
 import type { SessionSlotView } from "../application/codev-sessions";
-import { applyRun, ask, card, decided, gate as baseGate, idleRun, presenter as base, runLabel, scrollMsgs, snapshotRun, user, waitingLabel, type RunRecord } from "./chat-view";
+import { applyRun, ask, askQuestions, card, decided, gate as baseGate, idleRun, presenter as base, runLabel, scrollMsgs, snapshotRun, user, waitingLabel, type RunRecord } from "./chat-view";
 import * as bridge from "../infrastructure/legacy-bridge";
 import { swapQueue } from "./composer";
 import { translator } from "../../../app/i18n";
@@ -90,6 +90,14 @@ export function makeSessionView(opts: SessionViewOptions, startVisible: boolean)
     },
   };
 
+  /** Uma decisão pedida com a sessão fora de vista: a etiqueta fica nela e a pessoa é avisada. */
+  const waitsHere = (): void => {
+    if (rec.label !== waitingLabel()) rec.resume = rec.label;
+    rec.label = waitingLabel();
+    opts.notify(opts.label());
+    opts.changed();
+  };
+
   const gate: ApprovalGate = {
     ask<T>(host: ToolHost, btns: Array<{ l: string; v: T; pri?: unknown; done?: string }>): Promise<T> {
       if (visible) {
@@ -97,12 +105,13 @@ export function makeSessionView(opts: SessionViewOptions, startVisible: boolean)
         opts.changed();
         return p;
       }
-      return ask(host, btns, rec, () => {
-        if (rec.label !== waitingLabel()) rec.resume = rec.label;
-        rec.label = waitingLabel();
-        opts.notify(opts.label());
-        opts.changed();
-      });
+      return ask(host, btns, rec, waitsHere);
+    },
+    questions(ref, form, decide) {
+      const p = visible ? askQuestions(ref, form, decide) : askQuestions(ref, form, decide, rec, waitsHere);
+      opts.changed();
+      void p.then(opts.changed, () => undefined);
+      return p;
     },
   };
 

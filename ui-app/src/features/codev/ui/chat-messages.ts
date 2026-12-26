@@ -51,7 +51,9 @@ export const CODEV_CHAT_MESSAGES = {
     hunkWaiting: "{state} — waiting for the others", hunkAccepted: "accepted", hunkRejected: "rejected",
     questionTitle: "Co-Dev needs a decision from you",
     questionHint: "Answer in the box below; nothing changes until you do.",
-    questionHintOptions: "Pick an option or answer in the box below; nothing changes until you do.",
+    questionHintOptions: "Nothing changes until you answer.",
+    questionFrom: "{who} asks you", questionSend: "Send", questionSkip: "Skip", questionMany: "Pick one or more",
+    questionOther: "Another answer…", questionWrite: "Your answer…", questionAnswered: "✓ answered", questionSkipped: "Skipped without an answer",
   },
   ptAO: {
     theProvider: "O provedor",
@@ -99,7 +101,9 @@ export const CODEV_CHAT_MESSAGES = {
     hunkWaiting: "{state} — à espera das outras", hunkAccepted: "aceite", hunkRejected: "rejeitada",
     questionTitle: "O Co-Dev precisa de uma decisão tua",
     questionHint: "Responde na caixa em baixo; nada muda até responderes.",
-    questionHintOptions: "Escolhe uma opção ou responde na caixa em baixo; nada muda até responderes.",
+    questionHintOptions: "Nada muda até responderes.",
+    questionFrom: "O {who} pergunta-te", questionSend: "Enviar", questionSkip: "Saltar", questionMany: "Escolhe uma ou mais",
+    questionOther: "Outra resposta…", questionWrite: "A tua resposta…", questionAnswered: "✓ respondido", questionSkipped: "Saltada, sem resposta",
   },
 } satisfies Messages<string>;
 export type CodevChatKey = keyof typeof CODEV_CHAT_MESSAGES.en;

@@ -156,7 +156,10 @@ pub(super) fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
     let question = s.flow.question.lock().unwrap().clone();
     if let Some(q) = question {
         notify_hooks(s, format!("o Co-Dev perguntou: {q}"));
-        emit(AgentEvent::Question { text: q.clone() });
+        emit(AgentEvent::Question {
+            text: q.clone(),
+            questions: s.flow.questions.lock().unwrap().clone(),
+        });
         let issue = s.issue_key.lock().unwrap().clone();
         if let Some(k) = &issue {
             let blocked = format!("dúvida: {q}");

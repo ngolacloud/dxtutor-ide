@@ -9,6 +9,7 @@
 import { workspaceStore } from "../app/store/workspace";
 import { $ } from "../core";
 import { bus } from "../app/bus";
+import { editorOverlay } from "../app/editor-overlay";
 import { RP } from "../app/store/registry";
 import { drawTabs } from "./tabs";
 import { services } from "../app/services";
@@ -55,7 +56,7 @@ function refresh(fromEd?: boolean, force?: boolean): void {const FS=workspaceSto
   TB.filter(t=>t.kind==='file'&&!FS[t.path as string]).forEach(t=>{TB.splice(TB.indexOf(t),1);if(editorStore.currentTabId===t.id)editorStore.currentTabId=null;});
   if(sig!==SIG||force){SIG=sig;services.explorer!.syncTree();services.explorer!.buildExplorer();}
   services.diagnostics!.drawProblems();badges();if(RP[layoutStore.pane]&&layoutStore.pane!=='search')RP[layoutStore.pane]();hydrate();
-  if(!fromEd){const t=services.tabs!.tabOf(editorStore.currentTabId);if(!t)services.tabs!.show(TB.length?TB[TB.length-1].id:null);else if(t.kind==='file'){const ta=$('#ed-ta') as HTMLTextAreaElement|null,top=$('#ebody')!.scrollTop;if(ta&&ta.value!==FS[t.path as string].content){ta.value=FS[t.path as string].content;}if(ta){services.editor!.paintEd(t.path as string);$('#ebody')!.scrollTop=top;}drawTabs();}else if(t.kind==='diff'||t.kind==='manager'){const top=$('#ebody')!.scrollTop;services.tabs!.show(editorStore.currentTabId);$('#ebody')!.scrollTop=top;}else drawTabs();}
+  if(!fromEd){const t=services.tabs!.tabOf(editorStore.currentTabId);if(!t)services.tabs!.show(TB.length?TB[TB.length-1].id:null);else if(t.kind==='file'){const ta=$('#ed-ta') as HTMLTextAreaElement|null,top=$('#ebody')!.scrollTop;/* o texto passa pela vista das propostas do Co-Dev e o cursor fica onde estava (2026-12-26) */if(ta){if(ta.dataset.path===t.path)editorOverlay.repaint(t.path as string);else services.editor!.paintEd(t.path as string);$('#ebody')!.scrollTop=top;}drawTabs();}else if(t.kind==='diff'||t.kind==='manager'){const top=$('#ebody')!.scrollTop;services.tabs!.show(editorStore.currentTabId);$('#ebody')!.scrollTop=top;}else drawTabs();}
   else if(services.tabs!.tabOf(editorStore.currentTabId)&&services.tabs!.tabOf(editorStore.currentTabId)!.kind==='file')services.editor!.paintEd(services.tabs!.tabOf(editorStore.currentTabId)!.path as string);services.explorer!.drawOutline();
   /* U3c (ADR-0004): o fim do refresh é o sinal «o workspace mudou» — quem reagia
      decorando o refresh (grafo/board, autosave do desktop, sync do PairCode) subscreve */

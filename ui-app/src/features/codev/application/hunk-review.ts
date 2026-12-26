@@ -81,9 +81,20 @@ export function makeHunkReview(deps: HunkReviewDeps) {
     // the typing goes on in the visible sessions; a hidden one waits until it is shown
     const s = visible().find((x) => activeHunk(overlay(x)));
     if (!s) return refresh();
-    const before = activeHunk(overlay(s));
+    const before = activeHunk(state);
     set(s, revealStep(overlay(s), (deps.pace() * TICK_MS) / 1000));
-    if (before) follow(before.path);
+    if (!passedOn(before) && before) follow(before.path);
+  }
+
+  /** Co-Dev went on to write another block: the editor goes there, even when the human had scrolled away from the
+   *  one before — or it writes further down out of sight (2026-12-26). `false`: it is still the same block. */
+  function passedOn(before: { id: string } | null): boolean {
+    const now = activeHunk(state);
+    if (!now || now.id === before?.id) return false;
+    following = true;
+    follow(now.path);
+    listeners.forEach((f) => f());
+    return true;
   }
 
   /** A new file the Co-Dev is proposing (not on disk, nor in the editor, until it is accepted). */
@@ -164,8 +175,8 @@ export function makeHunkReview(deps: HunkReviewDeps) {
     const wasActive = activeHunk(state);
     if (e.kind === "hunk_start" || e.kind === "hunk_review") owner.set(e.call, s);
     set(s, reduceOverlay(overlay(s), e));
-    if (shown && e.kind === "hunk_start" && !wasActive) following = true;
-    if (shown && e.kind === "hunk_start") follow(e.path);
+    // a block that starts while another is still being typed waits for its turn: its file opens then
+    if (shown) passedOn(wasActive);
     if (e.kind === "hunk_applied") {
       // RF-E07: the text before the block, for Ctrl+Z (the editor still has it: reload comes next)
       const h = overlay(s).hunks.find((x) => x.id === e.hunk);
@@ -246,6 +257,8 @@ export function makeHunkReview(deps: HunkReviewDeps) {
    *  says so and offers to decide the rest at once — before, «Next block» did nothing (2026-12-22). */
   function next(id: string): boolean {
     const s = sessionOfHunk(id);
+    // the blocks of a session in a worktree are drawn over another tree's file, in a tab of their own
+    if (s && hidden(s)) return deps.editor.elsewhere?.(s, undecided(overlay(s), id)) ?? false;
     for (const h of s ? undecided(overlay(s), id) : []) {
       const isNew = creating(h.path);
       const v = isNew ? view(h.path, "") : viewOf(h.path);
@@ -253,6 +266,8 @@ export function makeHunkReview(deps: HunkReviewDeps) {
       if (!b) continue;
       if (deps.editor.current() !== h.path) (isNew ? deps.editor.openNew : deps.editor.open)(h.path);
       deps.editor.reveal(b.from);
+      // it may already be on screen: without a mark, nothing would move and the click would look dead (2026-12-26)
+      deps.editor.mark?.(h.id);
       return true;
     }
     return false;

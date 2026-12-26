@@ -26,7 +26,7 @@ import type {
 } from "../domain/types";
 import type { VerifyCommand, VerifyKind } from "../domain/project-commands";
 import type { ReplyLanguage } from "../domain/reply-language";
-import type { AgentQuestion } from "../domain/question";
+import type { AgentQuestion, AskedQuestion, QuestionAnswers } from "../domain/question";
 import type { CodevCopy } from "./messages";
 import type { AgentEvent, AgentOrigin, ApprovalRequest, Checkpoint, ExtensionsStatus, HistoryItem, Permissions, SessionSummary, Todo, TrustAsk, TrustKind } from "../domain/agent-events";
 import type { LinesCheck, PlanPlace } from "../domain/plan-order";
@@ -210,6 +210,9 @@ export interface ChatPresenter {
   agentNote?(ref: CardRef, key: string, text: string): void;
   /** RF-G06: the question the agent stopped on, shown apart (the answer is the human's next message). */
   agentQuestion?(ref: CardRef, q: AgentQuestion): void;
+  /** O pedido de permissão como pergunta, com o que vai acontecer por inteiro (`body`); `careful`: o piso de
+   *  segurança do Co-Dev pede atenção. A linha da ferramenta volta ao normal quando a pessoa decide. */
+  toolAsk?(ref: ToolRef, ask: { title: string; body: string; code: boolean; careful?: string }): void;
   /** Porque é que uma chamada pede aprovação (`dangerous`: piso de segurança). */
   toolReason?(ref: ToolRef, reason: string, dangerous: boolean): void;
   /** What a sub-agent (`task`) is doing now: one line under its card, replaced on every step. */
@@ -248,6 +251,16 @@ export interface ChatPresenter {
  *  stays on the legacy `RUN.pend` path rather than taking a signal. */
 export interface ApprovalGate {
   ask<T>(host: ToolHost, btns: Array<{ l: string; v: T; pri?: unknown; done?: string }>): Promise<T>;
+  /** As perguntas de um agente a meio do turno, num cartão da conversa. `decide` entrega a resposta (`null`: saltou)
+   *  e devolve o erro a mostrar, ou `null`. Acaba quando a resposta foi entregue; parar a execução rejeita. */
+  questions?(ref: CardRef, form: QuestionForm, decide: (a: QuestionAnswers | null) => Promise<string | null>): Promise<void>;
+}
+
+/** As perguntas de um agente da conta da pessoa. */
+export interface QuestionForm {
+  who: string;
+  message: string;
+  questions: AskedQuestion[];
 }
 
 /* ───────── composed dependency bundles handed to the use cases ───────── */
@@ -475,6 +488,10 @@ export interface HunkReviewDeps {
     current(): string | null;
     /** Scrolls so view line `line` (0-based) is visible. */
     reveal(line: number): void;
+    /** Points at a block the human was taken to (it may have been on screen already). */
+    mark?(hunk: string): void;
+    /** Takes the human to the first of these blocks of a session drawn elsewhere (a worktree's tab); `false`: none. */
+    elsewhere?(session: string, hunks: Array<{ id: string; path: string }>): boolean;
     /** W3 (F6): shows a proposed new file AS IT IS TYPED — it does not exist on disk (nor in the editor's
      *  files) until accepted, so it is a tab of its own, redrawn by `repaint(path)`. */
     openNew(path: string): void;

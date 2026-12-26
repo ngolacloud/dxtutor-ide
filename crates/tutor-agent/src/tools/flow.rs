@@ -565,6 +565,15 @@ pub fn echoes_request(question: &str, request: &str) -> bool {
     new <= 2 && common >= 0.6 * rs.len() as f64
 }
 
+/// The question of an `ask_human` that asks only one (`""` when it asks several: that is never the request handed back).
+pub fn only_question(input: &Value) -> &str {
+    match input["questions"].as_array().map(Vec::as_slice) {
+        Some([q]) => q["question"].as_str().unwrap_or_default(),
+        Some(_) => "",
+        None => input["question"].as_str().unwrap_or_default(),
+    }
+}
+
 /// What the model is told when its `ask_human` repeats the request.
 pub fn echo_refusal(request: &str) -> String {
     let r: String = request.trim().chars().take(160).collect();
@@ -578,8 +587,87 @@ pub fn echo_refusal(request: &str) -> String {
 /// Toolset 6 (RF-G06): when the request is ambiguous or contradicts the architect's rules,
 /// the agent asks instead of choosing. Read-only: it records the question; the policy then
 /// refuses any change until the human answers in the next message.
+///
+/// Toolset 27: up to [`MAX_QUESTIONS`] questions at once, each with its choices (one or several may be picked) and what
+/// each choice means — the person answers on a card, and can always write another answer.
 pub struct AskHuman {
     pub question: Arc<Mutex<Option<String>>>,
+    pub questions: Arc<Mutex<Option<Value>>>,
+    pub v27: bool,
+}
+
+/// The most questions one `ask_human` carries (`/spec` asks all it needs in one call), and the most choices of a
+/// question.
+pub const MAX_QUESTIONS: usize = 12;
+pub const MAX_CHOICES: usize = 12;
+
+/// The questions of a toolset 27 call: the texts trimmed, the same choice once. `Err`: what the model must fix.
+fn questions_of(input: &Value) -> Result<Vec<Value>, String> {
+    let given = input["questions"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    if given.is_empty() || given.len() > MAX_QUESTIONS {
+        return Err(format!("entre 1 e {MAX_QUESTIONS} perguntas"));
+    }
+    let text = |v: &Value| v.as_str().unwrap_or("").trim().to_string();
+    given
+        .iter()
+        .map(|q| {
+            let question = text(&q["question"]);
+            if question.is_empty() {
+                return Err("a pergunta está vazia".to_string());
+            }
+            let mut seen = std::collections::HashSet::new();
+            let mut options = vec![];
+            for o in q["options"].as_array().into_iter().flatten() {
+                let label = text(&o["label"]);
+                if label.is_empty() || !seen.insert(label.clone()) {
+                    continue;
+                }
+                let mut v = json!({ "label": label });
+                let description = text(&o["description"]);
+                if !description.is_empty() {
+                    v["description"] = json!(description);
+                }
+                options.push(v);
+            }
+            if options.len() > MAX_CHOICES {
+                return Err(format!("no máximo {MAX_CHOICES} opções por pergunta"));
+            }
+            let mut v = json!({ "question": question, "options": options });
+            let header = text(&q["header"]);
+            if !header.is_empty() {
+                v["header"] = json!(header);
+            }
+            if q["multi_select"].as_bool() == Some(true) {
+                v["multi_select"] = json!(true);
+            }
+            Ok(v)
+        })
+        .collect()
+}
+
+/// The questions in words, one per line: «pergunta (a / b)».
+fn questions_text(questions: &[Value]) -> String {
+    questions
+        .iter()
+        .map(|q| {
+            let labels: Vec<&str> = q["options"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|o| o["label"].as_str())
+                .collect();
+            let question = q["question"].as_str().unwrap_or_default();
+            if labels.is_empty() {
+                question.to_string()
+            } else {
+                format!("{question} ({})", labels.join(" / "))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 impl Tool for AskHuman {
@@ -587,12 +675,57 @@ impl Tool for AskHuman {
         ASK_HUMAN
     }
     fn description(&self) -> &str {
+        if self.v27 {
+            return "Quando o pedido é ambíguo, contradiz as regras do projecto/arquitecto, ou falta uma \
+                    decisão que é do humano (âmbito, prioridade, abordagem), pergunta em vez de escolher. \
+                    Faz todas as perguntas numa só chamada, só as que precisas (até 12). Dá a cada uma as opções concretas (2 a 4), com o \
+                    que cada uma implica; se recomendas uma, põe-na em primeiro e di-lo na etiqueta. `multi_select` \
+                    só quando várias opções podem valer ao mesmo tempo. Não metas uma opção «Outra»: o humano pode \
+                    sempre escrever a sua resposta. Depois desta ferramenta não alteres mais nada: termina a \
+                    resposta; o humano responde na próxima mensagem.";
+        }
         "Quando o pedido é ambíguo, contradiz as regras do projecto/arquitecto, ou falta uma \
          decisão que é do humano (âmbito, prioridade, abordagem), pergunta em vez de escolher. \
          Depois desta ferramenta não alteres mais nada: termina a resposta; o humano responde \
          na próxima mensagem."
     }
     fn input_schema(&self) -> Value {
+        if self.v27 {
+            return json!({
+                "type": "object",
+                "properties": {
+                    "questions": {
+                        "type": "array",
+                        "description": "as perguntas, no máximo 12",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "question": {"type": "string", "description": "a pergunta, curta e concreta"},
+                                "header": {"type": "string", "description": "o tema em uma ou duas palavras (ex.: «Base de dados»)"},
+                                "multi_select": {"type": "boolean", "description": "true se pode escolher várias opções"},
+                                "options": {
+                                    "type": "array",
+                                    "description": "as opções, se as houver",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "label": {"type": "string", "description": "a opção, em poucas palavras"},
+                                            "description": {"type": "string", "description": "o que implica escolhê-la"}
+                                        },
+                                        "required": ["label"],
+                                        "additionalProperties": false
+                                    }
+                                }
+                            },
+                            "required": ["question"],
+                            "additionalProperties": false
+                        }
+                    }
+                },
+                "required": ["questions"],
+                "additionalProperties": false
+            });
+        }
         json!({
             "type": "object",
             "properties": {
@@ -610,6 +743,18 @@ impl Tool for AskHuman {
         false
     }
     fn run(&self, input: &Value, _ctx: &ToolCtx) -> ToolOutput {
+        const ASKED: &str =
+            "Pergunta entregue ao humano. Pára aqui: termina a resposta sem mais ferramentas; \
+             nada muda até ele responder.";
+        if self.v27 {
+            let questions = match questions_of(input) {
+                Ok(q) => q,
+                Err(e) => return ToolOutput::err(e),
+            };
+            *self.question.lock().unwrap() = Some(questions_text(&questions));
+            *self.questions.lock().unwrap() = Some(Value::Array(questions));
+            return ToolOutput::ok(ASKED);
+        }
         let q = input["question"].as_str().unwrap_or("").trim().to_string();
         if q.is_empty() {
             return ToolOutput::err("a pergunta está vazia");
@@ -624,10 +769,7 @@ impl Tool for AskHuman {
             format!("{q} ({})", opts.join(" / "))
         };
         *self.question.lock().unwrap() = Some(text);
-        ToolOutput::ok(
-            "Pergunta entregue ao humano. Pára aqui: termina a resposta sem mais ferramentas; \
-             nada muda até ele responder.",
-        )
+        ToolOutput::ok(ASKED)
     }
 }
 

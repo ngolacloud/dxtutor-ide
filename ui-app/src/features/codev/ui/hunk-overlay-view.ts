@@ -73,14 +73,18 @@ function bar(h: HunkState, typing: boolean, paused: boolean, s?: OverlayState): 
 
 /** The overlay's `decorate`, the scroll and key handling, bound to one HunkReview. */
 export function makeHunkOverlayView(review: HunkReview) {
-  let programmatic = 0;
+  /** Where our own scrolling left the editor: a scroll event there is not the human's. */
+  let expected = -1;
+  let drawnOn: HTMLElement | null = null;
+  /** The block the human was taken to, pointed at until it is decided; it pulses until `pulse`. */
+  let here = "";
+  let pulse = 0;
   let boundBody: HTMLElement | null = null;
 
   const onScroll = (): void => {
-    if (programmatic > 0) {
-      programmatic--;
-      return;
-    }
+    const b = boundBody;
+    // ours, or the text got shorter and the browser pulled the scroll back to its end
+    if (b && (Math.abs(b.scrollTop - expected) <= 1 || (expected > b.scrollTop && b.scrollTop >= b.scrollHeight - b.clientHeight - 1 && b.clientHeight > 0))) return;
     review.stopFollowing();
   };
 
@@ -96,13 +100,24 @@ export function makeHunkOverlayView(review: HunkReview) {
       if (!h) continue;
       const widest = Math.max(0, ...view.lines.slice(b.from, b.to).map((l) => l.text.length));
       const el = document.createElement("div");
-      el.className = "hk-bar";
+      el.className = "hk-bar" + (h.id === here && h.choice === null ? (Date.now() < pulse ? " hk-here hk-pulse" : " hk-here") : "");
+      el.dataset.hunk = h.id;
       el.style.top = `${b.from * LINE_PX}px`;
       el.style.left = `${widest + 4}ch`;
       el.innerHTML = bar(h, !!active && active.id === h.id, s.paused, s);
       host.wrap.appendChild(el);
     }
     const body = host.wrap.closest<HTMLElement>("#ebody");
+    /* the editor was built again (a file opened, or read back from disk after a block was applied): it starts at the
+       top, and that scroll is not the human's — taking it as theirs stopped the following (2026-12-26) */
+    if (body && host.wrap !== drawnOn) {
+      const wrap = (drawnOn = host.wrap);
+      expected = body.scrollTop;
+      // whoever built it again may put the scroll back where it was, right after
+      queueMicrotask(() => {
+        if (drawnOn === wrap) expected = body.scrollTop;
+      });
+    }
     /* a barra vai depois da linha mais larga do bloco; num editor estreito (o painel Explain / Code review
        aberto ao lado) isso caía fora da vista: prende-se à margem direita do que se vê */
     if (body) {
@@ -140,11 +155,23 @@ export function makeHunkOverlayView(review: HunkReview) {
     const y = line * LINE_PX;
     if (y < body.scrollTop + 2 * LINE_PX || y > body.scrollTop + body.clientHeight - 3 * LINE_PX) {
       const top = Math.max(0, y - Math.floor(body.clientHeight / 2));
-      if (Math.abs(body.scrollTop - top) > 1) {
-        programmatic++;
-        body.scrollTop = top;
-      }
+      if (Math.abs(body.scrollTop - top) > 1) body.scrollTop = top;
     }
+    // read back: the browser stops at the end of the text
+    expected = body.scrollTop;
+  }
+
+  /** Points at the block `id` (the bar on it), now and in the next paints. */
+  function mark(id: string): void {
+    here = id;
+    pulse = Date.now() + 1200;
+    document.querySelectorAll<HTMLElement>(".hk-bar").forEach((el) => {
+      const it = el.dataset.hunk === id;
+      el.classList.remove("hk-pulse");
+      if (it) void el.offsetWidth; // the pulse starts again on a second click
+      el.classList.toggle("hk-here", it);
+      el.classList.toggle("hk-pulse", it);
+    });
   }
 
   /** Space pauses/resumes, Esc stops — while Co-Dev types, outside text fields. */
@@ -168,5 +195,5 @@ export function makeHunkOverlayView(review: HunkReview) {
   document.addEventListener("keydown", onKey);
   review.onChange(backButton);
 
-  return { decorate, reveal };
+  return { decorate, reveal, mark };
 }

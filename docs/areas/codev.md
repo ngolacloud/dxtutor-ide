@@ -40,8 +40,18 @@ run_checks --test hunks_loop --test flow --test tools`.
 decididos. Dois blocos nas mesmas linhas não se desenham os dois: ganha o que ainda espera por decisão (antes ganhava o
 já decidido, e o «Próximo bloco» não tinha para onde ir — a alteração ficava presa). O `next` vai ao primeiro bloco por
 decidir que o editor consegue desenhar e devolve `false` quando nenhum consegue (as linhas antigas já não estão no
-ficheiro): a barra avisa e oferece «Aceitar/Rejeitar o resto» (`decideRest`, só os por decidir). Testes:
-`tests/codev.hunk-overlay.test.ts`, `tests/codev.hunk-review.test.ts`.
+ficheiro): a barra avisa e oferece «Aceitar/Rejeitar o resto» (`decideRest`, só os por decidir). O bloco para onde
+leva fica assinalado (`mark`, `.hk-here`): podia já estar à vista, e o clique parecia morto (2026-12-26). Numa worktree
+vai ao separador `codev-wt` (`editor.elsewhere`).
+**O editor segue a escrita (2026-12-26):** cada bloco que começa a ser escrito traz o editor até ele (`passedOn`), mesmo
+que a pessoa se tenha afastado do anterior; dentro do mesmo bloco, afastar-se pára o seguimento até «Voltar ao Co-Dev».
+**GOTCHA:** só é da pessoa o scroll que não deixa o editor onde nós o pusemos (`expected`); reconstruir o editor (abrir
+outro ficheiro) põe-no no topo e isso não conta. Reler do disco (`reloadDisk`, depois de um bloco aplicado) não
+reconstrói o editor do ficheiro à vista: o `refresh` actualiza-o no sítio pelo `editorOverlay.repaint`, com o scroll, o
+cursor e as linhas propostas onde estavam. Por isso os ouvintes do editor lêem o ficheiro do store no acto (`liveFile`):
+a releitura troca os objectos, e um guardado na abertura já não é o do ficheiro. `editor.current()` é o
+ficheiro que o editor desenha, não o de um diff com o mesmo caminho. Testes: `tests/codev.hunk-overlay.test.ts`,
+`tests/codev.hunk-review.test.ts`, `e2e/codev-follow.e2e.ts`.
 
 ### A especificação antes do código (E2, conjunto 20, `tutor_board::project::spec`)
 
@@ -307,10 +317,20 @@ isso só vale quando há uma decisão que é dele:
   palavras do pedido. Um modelo pequeno faz isto (o `llama3.1:8b` devolveu «Continue o trabalho do projecto» ao
   «continue o trabalho do projecto»); a recusa diz-lhe que o pedido já é a resposta e que continue. Nada fica bloqueado
   e a pergunta não chega à pessoa. Uma pergunta verdadeira nomeia o que o pedido não tem (as opções, o que falta).
-- **No chat, a pergunta é um cartão próprio** (`.agent-question`: «O Co-Dev precisa de uma decisão tua»), não uma linha
-  das notas. As opções que o backend junta no fim («pergunta (a / b)») viram botões: um clique manda essa opção como a
-  próxima mensagem e desliga os outros. Sem opções, o cartão diz para responder na caixa.
-Testes: `cargo test -p tutor-agent --test flow an_ask_human_that_repeats`, `tests/codev.question.test.ts`,
+- **Desde o conjunto 27** leva várias perguntas de uma vez (`questions`, até 12: o `/spec` faz todas numa só chamada),
+  cada uma com o tema (`header`), as opções com o que implicam (`label`, `description`) e `multi_select`. O evento
+  `question` leva as duas formas: `text` («pergunta (a / b)», uma por linha: a issue, a auditoria, os hooks) e
+  `questions` (o cartão). As sessões até à 26 ficam com a pergunta única, byte por byte.
+- **No chat, a pergunta é um cartão próprio** (`.agent-question`, `ui/question-card.ts`), não uma linha das notas:
+  escolha única (`radio`) ou várias (`checkbox`), e «Outra resposta…». Uma só pergunta de escolha única responde-se num
+  clique; as outras com «Enviar», que liga com a primeira resposta (o que falta vai como «—»). A resposta é a próxima
+  mensagem da pessoa. Uma pergunta sem opções responde-se na caixa. As perguntas de um agente da conta usam o mesmo
+  cartão (agents-sessions.md).
+- **Um pedido de permissão lê-se como pergunta** (`presenter.toolAsk`, `.tool.asking`): «Permitir que o X corra este
+  comando?», o comando inteiro com as linhas dele, o motivo e os botões; decidido, volta a ser a linha da ferramenta. O
+  vermelho fica para os erros: o piso de segurança do Co-Dev (`dangerous`) diz «Vê com atenção» a amarelo, e um agente da
+  conta (`asker`) não leva aviso — nele o `dangerous` só quer dizer que não há «permitir sempre».
+Testes: `cargo test -p tutor-agent --test flow toolset_27`, `cargo test -p tutor-agent --test flow an_ask_human_that_repeats`, `tests/codev.question.test.ts`,
 `tests/codev.agent-chat.test.ts` (RF-G06).
 ### Os deslizes do input de uma chamada (`schema::repair`, `agent::repair_inputs`)
 

@@ -277,15 +277,22 @@ pub async fn agents_acp_start(
         let data = crate::board::db_path(&app)
             .ok()
             .and_then(|p| p.parent().map(Path::to_path_buf));
+        let ask_app = app.clone();
         let emit: crate::acp_host::Emit = std::sync::Arc::new(move |v| {
             use tauri::Emitter;
             let _ = app.emit("acp://event", v);
+        });
+        // the agent's questions take the path of an MCP server's form: shown here, answered and audited there
+        let asks: crate::codev_elicit::Show = std::sync::Arc::new(move |v| {
+            use tauri::Emitter;
+            let _ = ask_app.emit("codev-agent://elicit", v);
         });
         crate::acp_host::start(
             &agent,
             Path::new(root.trim()),
             tree.as_deref(),
             emit,
+            Some(asks),
             data.as_deref(),
             issue.as_deref(),
         )

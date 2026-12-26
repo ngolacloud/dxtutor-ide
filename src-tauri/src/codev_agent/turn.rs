@@ -82,6 +82,7 @@ pub fn send_with_images(
             }
         }
         *s.flow.question.lock().unwrap() = None;
+        *s.flow.questions.lock().unwrap() = None;
         *s.flow.finished.lock().unwrap() = None;
         s.flow.criteria.lock().unwrap().clear();
         s.flow.dod.lock().unwrap().clear();
