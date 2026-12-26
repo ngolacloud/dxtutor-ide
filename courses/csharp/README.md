@@ -1,12 +1,12 @@
 # C#: From Zero to Confident
 
 The official C# course for the [dxtutor IDE](https://github.com/ngolacloud/dxtutor-ide)
-Learning Track. Modern **C# 12 on .NET 8**, in 34 units and 154 steps: from your first
+Learning Track. Modern **C# 12 on .NET 8**, in 34 units and 149 steps: from your first
 program to collections, classes, records and structs, exceptions, generics, delegates and
 LINQ, a block of everyday production skills, pattern matching, iterators, async/await,
 concurrency, cancellation and channels, spans, and classic data structures and algorithms.
 
-Units 1 to 16 open with an interactive **lesson**, in English and Angolan Portuguese: programs to
+Units 1 to 21 open with an interactive **lesson**, in English and Angolan Portuguese: programs to
 run, programs that fail on purpose so that you learn to read an error, and names and values drawn
 step by step. Then three **challenges** ask you to fix, write and complete a class, judged by
 hidden tests.
