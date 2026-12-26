@@ -1006,6 +1006,12 @@ export const codevEngine = {
   agentAvailable: (): boolean => agentChat().available(),
   /** H7: a message written while the visible conversation's turn runs enters it. */
   agentInterject: (q: string): Promise<boolean> => (agentChat().available() ? agentChat().interject(q) : Promise.resolve(false)),
+  /** Whether that turn takes them: the account agents have no message in the middle of a turn (the ACP has none), so the
+   *  composer says «queue». Before the session opens, the answer is the chosen engine's. */
+  agentTakesMessages: (): boolean => {
+    const s = agentChat().sessionId();
+    return agentChat().available() && !(s ? acpEngine.owns(s) : accountName() !== null);
+  },
   /** F4: «Work on it with Co-Dev» sends the issue's exact prompt (from `project_issue_prompt`). Multi Co-Dev
    *  (phase 2): another issue opens another session — only when its scope overlaps no running issue's. */
   agentIssue: (r: { key: string; text: string; scope: string[]; template: string; project?: string }): Promise<boolean> | null =>

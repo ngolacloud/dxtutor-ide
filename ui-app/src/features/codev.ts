@@ -555,6 +555,7 @@ const composerHost: ComposerHost = {
   // C4: um comando do agente da conta vai-lhe tal como está, mesmo com o nome de um do dxtutor
   sendToAgent: (q) => { if (bridge.run().active) { bridge.toast(tc('runActive')); return; } focusAgent(true); void codevEngine.chat(q); },
   interject: (q) => codevEngine.agentInterject(q),
+  takesMessages: () => codevEngine.agentTakesMessages(),
   stop: () => agCtl('stop'),
   // o compositor monta antes de o app.ts criar RUN/PROV: tolera-os ainda por definir
   running: () => !!bridge.run()?.active,
