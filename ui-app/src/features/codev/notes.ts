@@ -460,6 +460,29 @@ export const CODEV_NOTES: FeatureNotes = {
       covers: ["codev:drop-mention", "explorer:drag-path"],
     },
     {
+      title: "Ditar na caixa de escrita",
+      where: ["chat do Co-Dev › o microfone da caixa de escrita", "chat do Co-Dev › «/» › Língua do ditado…"],
+      what:
+        "Falas e o texto aparece na caixa, no sítio do cursor, por enviar. Na app a gravação e a transcrição correm no teu computador (whisper.cpp): o áudio não sai dele. No browser usa-se o reconhecimento de voz do próprio browser, se o tiver.",
+      howTo: [
+        "Clica no microfone e fala. Clica outra vez, ou carrega em Enter, para terminar: o texto entra na caixa e só segue quando o enviares.",
+        "Esc deita fora a gravação.",
+        "Se faltar instalar alguma coisa, a caixa diz o quê, com o comando de cada peça e um «Copiar». No macOS: `brew install whisper-cpp ffmpeg` e o modelo de voz.",
+        "Na primeira vez o macOS pergunta se o dxtutor pode usar o microfone: permite.",
+      ],
+      flow: [
+        "`dictation_start` arranca o gravador encontrado (`pw-record`, `parecord`, `arecord` ou `ffmpeg`) para um ficheiro temporário; `dictation_stop` pára-o, transcreve com o `whisper-cli` e apaga o ficheiro.",
+        "Os programas procuram-se no `PATH` da tua shell de login, e no macOS também nas pastas do Homebrew.",
+      ],
+      tips: ["Escolhe a língua em vez de «Automática»: em frases curtas a detecção falha.", "O microfone é o escolhido nas Definições do Sistema."],
+      limits: [
+        "Uma gravação com mais de 10 minutos é descartada.",
+        "No macOS, sem permissão o microfone só dá silêncio: a caixa diz onde se permite, e é preciso voltar a abrir a app.",
+        "No Windows a app não grava.",
+      ],
+      covers: ["codev:cc-mic", "codev:cc-note-copy", "codev:cc-note-close"],
+    },
+    {
       title: "O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas",
       where: [
         "chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing»",

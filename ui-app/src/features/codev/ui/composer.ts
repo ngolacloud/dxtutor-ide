@@ -45,6 +45,9 @@ import {
 import { MENTION_KINDS, TERMINAL_LINES, filterFiles, filterKinds, mentionQuery, type MentionItem, type MentionKind } from "../domain/mentions";
 import { millionContext } from "../domain/run-state";
 import type { DictationPort } from "../application/ports";
+import { copyText } from "../../../app/clipboard";
+import { dictationProblem, installCommand, speechLocale, type DictationMissing } from "../domain/dictation";
+import { dictationText } from "./dictation-messages";
 import { bus } from "../../../app/bus";
 import { PATH_DRAG, parsePathDrag } from "../../../app/drag";
 import { translator } from "../../../app/i18n";
@@ -193,6 +196,9 @@ let atDismissed = -1;
 let atSeq = 0;
 /** Microfone: parado, a gravar (whisper ou motor web) ou a transcrever. */
 let mic: "idle" | "rec" | "busy" = "idle";
+/** Conta as gravações: uma que a pessoa cancelou enquanto ainda arrancava não volta a pôr o botão a gravar. */
+let micRun = 0;
+let micStarting = false;
 /** Os fornecedores cujos modelos se listam ao vivo, ao abrir a lista com ele activo. */
 const LISTED: Record<string, ModelDesc> = { ollama: "ollama", gateway: "gateway" };
 /** Os modelos listados ao vivo (do Ollama ou as rotas do gateway), por fornecedor. */
@@ -808,19 +814,48 @@ function insertText(text: string): void {
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+/** O que correu mal no ditado, numa nota que fica na caixa até a pessoa a fechar ou voltar a ditar (o aviso do canto
+ *  dura 1,6 s: ninguém lia o que faltava instalar). `steps`: os comandos, cada um com o seu «Copiar». */
+function micNote(text: string, steps: Array<{ what: string; cmd: string }> = []): void {
+  clearMicNote();
+  const box = el("cc");
+  const before = el("cc-atts");
+  if (!box || !before) return;
+  const n = document.createElement("div");
+  n.className = "cc-note";
+  n.id = "cc-note";
+  n.setAttribute("role", "status");
+  n.innerHTML = `<button class="cc-x" title="${dictationText("close")}" data-action="cc-note-close">${icon("close")}</button><p>${esc(text)}</p>${steps
+    .map((s) => `<div class="cc-note-s"><span>${esc(s.what)}</span><code>${esc(s.cmd)}</code><button data-action="cc-note-copy" data-on="${esc(s.cmd)}">${dictationText("copy")}</button></div>`)
+    .join("")}`;
+  box.insertBefore(n, before);
+}
+
+const clearMicNote = (): void => el("cc-note")?.remove();
+
+function micFailed(e: unknown): void {
+  const { code, detail } = dictationProblem(errText(e));
+  micNote(code === "other" ? detail : dictationText(`err_${code}`) + (detail ? ` (${detail})` : ""));
+}
+
+function micSetup(missing: DictationMissing[], os: string): void {
+  micNote(dictationText("setup"), missing.map((m) => ({ what: dictationText(`need_${m}`), cmd: installCommand(m, os) })));
+}
+
 /** whisper.cpp no backend: 1.º clique grava, 2.º pára e transcreve. */
 async function toggleWhisper(d: DictationPort): Promise<void> {
-  if (!host || mic === "busy") return;
+  if (!host || mic === "busy" || micStarting) return;
   const h = host;
+  clearMicNote();
   if (mic === "rec") {
     mic = "busy";
     refreshComposer();
     try {
       const text = await d.stop(h.dictationLang());
       if (text) insertText(text);
-      else h.toast(t("heardNothing"));
+      else micNote(t("heardNothing"));
     } catch (e) {
-      h.toast(errText(e));
+      micFailed(e);
     } finally {
       mic = "idle";
       refreshComposer();
@@ -828,29 +863,43 @@ async function toggleWhisper(d: DictationPort): Promise<void> {
     }
     return;
   }
-  const st = await d.status().catch(() => null);
-  if (!st) {
-    h.toast(t("noDictation"));
-    return;
-  }
-  if (!st.ready) {
-    h.toast(t("dictationMissing", { what: st.missing.join("; ") }));
-    return;
-  }
+  const run = ++micRun;
+  micStarting = true;
   try {
+    const st = await d.status().catch(() => null);
+    if (run !== micRun) return;
+    if (!st) {
+      micNote(t("noDictation"));
+      return;
+    }
+    if (!st.ready) {
+      micSetup(st.missing, st.os);
+      return;
+    }
+    // uma gravação que ficou de uma página que recarregou
+    if (st.recording) await d.cancel();
     await d.start();
+    if (run !== micRun) {
+      await d.cancel();
+      return;
+    }
     mic = "rec";
+    input()?.focus(); // Esc e Enter valem logo, também depois de um clique no botão
   } catch (e) {
-    h.toast(errText(e));
+    if (run === micRun) micFailed(e);
+  } finally {
+    micStarting = false;
+    refreshComposer();
   }
-  refreshComposer();
 }
 
 /** Esc durante o ditado: pára sem transcrever. */
 function cancelMic(): void {
-  if (mic !== "rec") return;
+  if (mic !== "rec" && !micStarting) return;
+  micRun++;
   const d = host?.dictation();
-  if (d && d.available()) void d.cancel();
+  if (micStarting) return; // quem arranca vê que foi cancelada e pára o gravador
+  if (d && d.available()) d.cancel().catch(micFailed);
   else recog?.stop();
   mic = "idle";
   refreshComposer();
@@ -865,13 +914,13 @@ function toggleWebSpeech(): void {
   }
   const Ctor = host.speech();
   if (!Ctor) {
-    host.toast(t("noWebSpeech"));
+    micNote(t("noWebSpeech"));
     return;
   }
   const i = input();
   const base = i ? i.value : "";
   const r = new Ctor();
-  r.lang = "pt-PT";
+  r.lang = speechLocale(host.dictationLang());
   r.interimResults = true;
   r.continuous = true;
   r.onresult = (e) => {
@@ -883,7 +932,7 @@ function toggleWebSpeech(): void {
     }
   };
   r.onerror = (e) => {
-    if (e.error === "not-allowed") host?.toast(t("noMic"));
+    if (e.error === "not-allowed") micNote(t("noMic"));
   };
   r.onend = () => {
     recog = null;
@@ -894,6 +943,7 @@ function toggleWebSpeech(): void {
   mic = "rec";
   refreshComposer();
   r.start();
+  i?.focus();
 }
 
 function toggleMic(): void {
@@ -1106,6 +1156,11 @@ export function composerActions(): ActionTable {
       },
     },
     "cc-mic": { on: "click", run: () => toggleMic() },
+    "cc-note-close": { on: "click", run: () => clearMicNote() },
+    "cc-note-copy": {
+      on: "click",
+      run: (e) => void copyText(e.on ?? "").then((ok) => host?.toast(dictationText(ok ? "copied" : "notCopied"))),
+    },
     "cc-persona": { on: "click", run: () => host?.pickPersona() },
   };
 }
@@ -1138,7 +1193,13 @@ function onKey(ev: KeyboardEvent): void {
     host.toast(t("modeToast", { mode: t(`mode_${currentMode()}`) }));
     return;
   }
-  if (ev.key === "Escape" && mic === "rec") {
+  // a ditar, Enter acaba o ditado (o texto fica na caixa para rever); a transcrever, espera
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && mic !== "idle") {
+    ev.preventDefault();
+    if (mic === "rec") toggleMic();
+    return;
+  }
+  if (ev.key === "Escape" && (mic === "rec" || micStarting)) {
     ev.preventDefault();
     cancelMic();
     return;

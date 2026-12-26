@@ -911,6 +911,8 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 lsp::shutdown_all(app);
                 acp_host::stop_all();
+                // um gravador deixado a meio continuava a ouvir depois de a app fechar
+                dictation::cancel();
             }
         });
 }

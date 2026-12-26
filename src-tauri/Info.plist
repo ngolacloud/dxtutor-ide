@@ -5,6 +5,6 @@
   <key>NSCameraUsageDescription</key>
   <string>PairCode shows your camera to the developer you are pairing with.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>PairCode lets you talk with the developer you are pairing with.</string>
+  <string>Dictate to Co-Dev (the audio stays on this Mac) and talk with the developer you are pairing with in PairCode.</string>
 </dict>
 </plist>

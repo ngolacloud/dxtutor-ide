@@ -237,6 +237,14 @@
   .ag-compose{padding:10px 12px 12px;position:relative}
   .composer.cc{position:relative;padding:0;border-radius:var(--r-pop);border:1px solid var(--border-strong);background:var(--bg-input);box-shadow:0 1px 0 rgba(0,0,0,.25)}
   .composer.cc:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  /* o que o ditado tem a dizer (o que falta instalar, o que correu mal): fica até a pessoa a fechar */
+  .cc-note{position:relative;margin:9px 10px 0;padding:8px 34px 8px 10px;background:var(--bg-hover);border:1px solid var(--border);border-radius:var(--r-ctl);font-size:var(--fs-sm);line-height:1.5;color:var(--fg-dim);overflow-wrap:anywhere}
+  .cc-note p{margin:0;user-select:text}
+  .cc-note .cc-x{position:absolute;top:6px;right:6px}
+  .cc-note-s{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:6px}
+  .cc-note-s span{flex:1 0 100%;color:var(--fg)}
+  .cc-note-s code{flex:1;min-width:0;user-select:text}
+  .cc-note-s button{flex:none;padding:2px 8px;border:1px solid var(--border);border-radius:var(--r-ctl);color:var(--fg)}
   .cc-atts{display:flex;gap:6px;padding:9px 10px 0;overflow-x:auto;scrollbar-width:thin}
   .cc-att{display:inline-flex;align-items:center;gap:6px;flex:none;max-width:220px;background:var(--bg-hover);border:1px solid var(--border);border-radius:var(--r-ctl);padding:4px 4px 4px 8px;font-size:var(--fs-md);color:var(--fg)}
   .cc-att b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

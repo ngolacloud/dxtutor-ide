@@ -173,6 +173,21 @@ for line in sys.stdin:
 PY
 printf '#!/bin/sh\nexec python3 -I "%s/dxtutor-fake-agent/gemini.py" "$@"\n' "$G" > "$G/dxtutor-fake-agent/gemini"
 chmod +x "$G/dxtutor-fake-agent/gemini"
+# The dictation step: a recorder (the first one the app looks for) that writes a WAV and waits to be stopped, and a whisper
+# that says a fixed sentence: never the person's microphone. With a file `silent` here, the WAV has only zeros
+cat > "$G/dxtutor-fake-agent/pw-record" <<'PY'
+#!/usr/bin/env python3
+import os, signal, struct, sys, time
+signal.signal(signal.SIGINT, lambda *_: sys.exit(0))
+data = (b"\0\0" if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "silent")) else b"\1\2") * 16000
+with open(sys.argv[-1], "wb") as f:
+    f.write(b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 16000, 32000, 2, 16) + b"data" + struct.pack("<I", len(data)) + data)
+while True:
+    time.sleep(0.05)
+PY
+printf '#!/bin/sh\necho " dictated by the self-test"\n' > "$G/dxtutor-fake-agent/fake-whisper"
+: > "$G/dxtutor-fake-agent/ggml-fake.bin"
+chmod +x "$G/dxtutor-fake-agent/pw-record" "$G/dxtutor-fake-agent/fake-whisper"
 # ADR-0010 C1 («acpSetup»): an `npm` that NEVER installs globally on this machine: `install -g` leaves a fake `codex` in
 # this folder; anything else goes to the real npm. The step installs only when this is the npm the app found
 cat > "$G/dxtutor-fake-agent/npm" <<SH
@@ -222,7 +237,7 @@ fi
 if [ -d "$HOME/.docker/cli-plugins" ]; then mkdir -p "$G/home/.docker"; ln -s "$HOME/.docker/cli-plugins" "$G/home/.docker/cli-plugins"; fi
 env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME -u ZDOTDIR -u CODEX_HOME -u DXTUTOR_USER_DIR \
 HOME="$G/home" DXTUTOR_SELFTEST_HOME="$G/home" \
-PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_KEYCHAIN_SERVICE="$KSVC" DXTUTOR_PROVIDERS_CONFIG="$G/config/providers.json" DXTUTOR_CONFIG_DIR="$G/config" DXTUTOR_DATA_DIR="$G/data" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
+PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_KEYCHAIN_SERVICE="$KSVC" DXTUTOR_PROVIDERS_CONFIG="$G/config/providers.json" DXTUTOR_CONFIG_DIR="$G/config" DXTUTOR_DATA_DIR="$G/data" DXTUTOR_GH="$G/gh" DXTUTOR_WHISPER_BIN="$G/dxtutor-fake-agent/fake-whisper" DXTUTOR_WHISPER_MODEL="$G/dxtutor-fake-agent/ggml-fake.bin" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
   ./target/debug/dxtutor-ide "$T" || echo "selftest: a app saiu com o código $?" >&2
 python3 -I scripts/selftest-store.py clear-keychain "$KSVC" || echo "selftest: the run's keychain service $KSVC was not emptied" >&2
 [ -f "$T/report.json" ] && DXTUTOR_SELFTEST_RUN_FOLDERS="$T:$G" DXTUTOR_SELFTEST_KEYCHAIN_RUN="$KSVC" python3 -I scripts/selftest-store.py check "$G/store-before.json" "$T/report.json"

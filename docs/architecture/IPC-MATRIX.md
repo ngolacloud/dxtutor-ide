@@ -493,14 +493,14 @@ Evento do backend: `codev-autonomy://event` `{root, project, event {id, key, del
 > `parecord`, `arecord` ou `ffmpeg`) grava WAV 16 kHz mono num temporário; ao parar, o
 > `whisper-cli` transcreve-o com um modelo `ggml-*.bin` local (`scripts/setup-whisper.sh`
 > instala ambos em `~/.local/share/dxtutor/whisper`). O áudio não sai da máquina e o WAV
-> é apagado depois da transcrição. Uma gravação de cada vez (estado global no caso de uso).
+> é apagado depois da transcrição. Os programas procuram-se no `PATH` da shell de login. Uma gravação de cada vez (estado global no caso de uso).
 
 | Comando | Args | Retorno | Erro | Evento | Consumidor UI | Política |
 |---|---|---|---|---|---|---|
-| `dictation_status` | — | `dictation::Status` (`ready`, `binary`, `model`, `recorder`, `missing`, `recording`, `device`) | — | — | `platform/tauri/dictation.ts` | R |
-| `dictation_start` | — | `()` | String | — | `platform/tauri/dictation.ts` | **X** · S |
-| `dictation_stop` | `lang: Option<String>` | `String` (texto) | String | — | `platform/tauri/dictation.ts` | **X** · S (async: whisper numa thread de bloqueio) |
-| `dictation_cancel` | — | `()` | — | — | `platform/tauri/dictation.ts` | S |
+| `dictation_status` | — | `dictation::Status` (`ready`, `binary`, `model`, `recorder`, `missing: [whisper\|model\|recorder]`, `recording`, `device`, `os`) | String | — | `platform/tauri/dictation.ts` | R · async |
+| `dictation_start` | — | `()` | String (`DICTATION:<código>[:<detalhe>]`: `busy`, `setup`, `recorder`…; os textos são da UI) | — | `platform/tauri/dictation.ts` | **X** · async |
+| `dictation_stop` | `lang: Option<String>` | `String` (texto) | String (`DICTATION:empty`, `silent`, `too-long`, `whisper`…) | — | `platform/tauri/dictation.ts` | **X** · async (whisper numa thread de bloqueio) |
+| `dictation_cancel` | — | `()` | String | — | `platform/tauri/dictation.ts` | async |
 
 ## 10d. Plugins de curso — `commands/plugins.rs` (3)
 

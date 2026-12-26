@@ -1430,6 +1430,44 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (menu.join() !== "commit" || !row || chip?.context !== "commit" || !out.chip?.diff || left !== "vê " || !out.code) throw new Error("mentions: " + JSON.stringify(out));
       return out;
     });
+    // the microphone of the composer, from the click to the text in the box, over the real backend with a fake recorder and
+    // a fake whisper (scripts/selftest.sh): Enter finishes it, Esc throws it away, and pure silence says what to check
+    await step("dictation", async () => {
+      const { dictationStatus } = await import("../tauri/dictation");
+      const st = await dictationStatus();
+      if (!/\/dxtutor-fake-agent\//.test(st.binary ?? "")) return { skipped: "not the fake whisper of scripts/selftest.sh" };
+      const q = (s: string) => document.querySelector<HTMLElement>(s);
+      const wait = async (f: () => boolean, ms = 10000) => { for (const t0 = Date.now(); !f() && Date.now() - t0 < ms; ) await new Promise((r) => setTimeout(r, 50)); return f(); };
+      const box = q("#ag-input") as HTMLTextAreaElement, rec = () => !!q("#cc-mic")?.classList.contains("rec"), busy = () => !!q("#cc-mic")?.classList.contains("busy");
+      const key = (k: string) => box.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+      const record = async () => { q("#cc-mic")?.click(); const on = await wait(rec); await new Promise((r) => setTimeout(r, 500)); return on; };
+      const idle = () => wait(() => !rec() && !busy());
+      const silent = `${st.binary!.replace(/\/[^/]*$/, "")}/silent`;
+      box.value = "say:";
+      box.setSelectionRange(4, 4);
+      try {
+        const first = await record(), focused = document.activeElement === box;
+        key("Enter");
+        await idle();
+        const text = box.value;
+        const second = await record();
+        key("Escape");
+        await idle();
+        for (let i = 0; i < 40 && (await dictationStatus()).recording; i++) await new Promise((r) => setTimeout(r, 100));
+        const cancelled = !(await dictationStatus()).recording && box.value === text;
+        await sh("touch", [silent]);
+        await record();
+        q("#cc-mic")?.click();
+        const silence = await wait(() => !!q("#cc-note")), note = q("#cc-note p")?.textContent ?? "";
+        const out = { recorder: st.recorder, ready: st.ready, first, focused, text, second, cancelled, silence, note: note.slice(0, 40) };
+        if (st.recorder !== "pw-record" || !st.ready || !first || !focused || text !== "say: dictated by the self-test" || !second || !cancelled || !silence || !/silence|silêncio/.test(note)) throw new Error("dictation: " + JSON.stringify(out));
+        return out;
+      } finally {
+        await sh("rm", ["-f", silent]);
+        q('[data-action="cc-note-close"]')?.click();
+        box.value = "";
+      }
+    });
     // ADR-0014 P4b1: the Tasks pane lists the Project's issues, from the real store; reading never creates a Project
     await step("tasksProject", async () => {
       const pc = projectClient();

@@ -13,6 +13,22 @@ sessão nova leva), `turn_end` (o fim do turno e o diff), `turn_report` (o relat
 `session_setup` (onde a sessão trabalha e o prompt). O `start`, o `send` e o que só eles usam ficam no pai. Uma
 mudança vai para o módulo do dono; os testes continuam `cargo test -p dxtutor-ide --lib codev_agent`.
 
+### O ditado (o microfone da caixa)
+
+`src-tauri/src/dictation.rs` grava com um programa do sistema e transcreve com o whisper.cpp; o áudio não sai da máquina.
+- **Os programas procuram-se no `PATH` da shell de login** (`agents::search_path`, mais as pastas do Homebrew) e correm
+  pelo caminho encontrado: a app aberta pelo Finder só tem as pastas do sistema no `PATH` dela.
+- **No macOS o microfone é o `:default`** do avfoundation (o escolhido no sistema), nunca o `:0`. A permissão é da app
+  empacotada (`NSMicrophoneUsageDescription` e a entitlement `audio-input`); no `npm run dev` é a do terminal. Sem ela não há
+  erro, há zeros: uma gravação só de zeros é `DICTATION:silent`.
+- O backend diz códigos (`DICTATION:<código>[:<detalhe>]`), o texto é do `ui/dictation-messages.ts` e fica numa nota na
+  caixa (`#cc-note`): o aviso do canto dura 1,6 s e ninguém o lia.
+- Testes: `cargo test -p dxtutor-ide --lib dictation`, `tests/codev.composer.test.ts`, passo `dictation` do auto-teste
+  (gravador e whisper falsos). **Checklist do dono (macOS, app empacotada):** (1) sem nada instalado, clicar no microfone:
+  a nota diz os três comandos; (2) depois de os correr, clicar: o sistema pergunta pelo microfone em nome do dxtutor;
+  permitir, dizer uma frase, Enter: o texto fica na caixa por enviar; (3) Esc a meio: nada fica e o indicador laranja do
+  macOS apaga-se; (4) desligar a permissão nas Definições do Sistema, reabrir a app e ditar: a nota diz onde se permite.
+
 ### As menções «@» do compositor (ADR-0018 G1)
 
 `@` no início ou depois de um espaço abre o menu (`open: "at"` no `ui/composer.ts`; o foco fica na caixa). Um tipo novo de
