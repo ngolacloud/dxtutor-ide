@@ -96,6 +96,8 @@ async function firstTurn(page: Page, text: string): Promise<void> {
   await page.locator("#ag-input").press("Enter");
   await page.locator("#approval #appr-ok").click();
   await expect(page.locator("#cc-send")).toHaveClass(/stop/);
+  // an account agent takes no message in the middle of a turn: the box says it is queued
+  await expect(page.locator("#ag-input")).toHaveAttribute("placeholder", "Queue another message…");
 }
 
 const rows = (page: Page) => page.locator("#cc-pop .cc-it");
