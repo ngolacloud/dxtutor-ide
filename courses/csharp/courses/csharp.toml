@@ -2,7 +2,7 @@ id = "csharp-basics"
 language = "csharp"
 title = "C#: From Zero to Confident"
 level = "beginner"
-summary = "A serious, guided course in modern C# on .NET 8 that takes you from your very first program to the ideas behind professional .NET code: types and records, LINQ, pattern matching, async/await and safe concurrency. The first units are interactive lessons, in English and Portuguese, with programs to run and to break, followed by three challenges (fix, write and complete code) that hidden tests check."
+summary = "A serious, guided course in modern C# on .NET 8 that takes you from your very first program to the ideas behind professional .NET code: types and records, LINQ, pattern matching, async/await and safe concurrency. Every unit is an interactive lesson, in English and Portuguese, with programs to run and to break, followed by three challenges (fix, write and complete code) that hidden tests check."
 overview = '''
 ## What C# and .NET are
 
@@ -42,12 +42,9 @@ for files, networks or timers.
 
 ## How each unit works
 
-The first units open with an interactive **lesson**: programs you change and run, others that fail on purpose so that you
+Every unit opens with an interactive **lesson**: programs you change and run, others that fail on purpose so that you
 learn to read an error, and names and values drawn step by step. Then three **challenges** ask you to fix, write and
 complete code on your own.
-
-The other units open with a short reading text and a **concept** step, then three **drills** have you type a small,
-complete program line by line, and a **challenge** asks you to write real classes yourself.
 
 In every challenge hidden tests call your methods with ordinary and tricky inputs. Once they pass, you can compare your
 code with a reference solution and its time and space complexity.
@@ -57,8 +54,8 @@ code with a reference solution and its time and space complexity.
 title = "C#: do zero à confiança"
 summary = '''
 Um curso sério e guiado de C# moderno no .NET 8, do teu primeiro programa às ideias por trás do código .NET profissional:
-tipos e records, LINQ, pattern matching, async/await e concorrência segura. As primeiras unidades são lições interactivas,
-em inglês e em português, com programas para correr e para avariar, seguidas de três desafios (corrigir, escrever e
+tipos e records, LINQ, pattern matching, async/await e concorrência segura. Cada unidade é uma lição interactiva, em
+inglês e em português, com programas para correr e para avariar, seguida de três desafios (corrigir, escrever e
 completar código) que testes escondidos avaliam.
 '''
 overview = '''
@@ -96,13 +93,9 @@ ficheiros, redes ou temporizadores.
 
 ## Como funciona cada unidade
 
-As primeiras unidades abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito
+Todas as unidades abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito
 para aprenderes a ler um erro, e os nomes e valores desenhados passo a passo. Depois, três **desafios** pedem-te que
 corrijas, escrevas e completes código sozinho.
-
-As outras unidades, por agora só em inglês, abrem com um texto de leitura e um passo de **conceito**; depois, três
-**treinos** fazem-te escrever um programa pequeno e completo, linha a linha, e um **desafio** pede-te que escrevas classes
-a sério.
 
 Em todos os desafios, testes escondidos chamam os teus métodos com entradas normais e outras traiçoeiras. Quando passam,
 podes comparar o teu código com uma solução de referência e a sua complexidade de tempo e de espaço.
