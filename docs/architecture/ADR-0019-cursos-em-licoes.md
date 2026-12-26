@@ -32,8 +32,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K2c | Kotlin: 12 a 15 (herança e interfaces, sealed e when, extensões, funções de ordem superior) | 4 | feita (#617, 2026-12-26); provas abaixo |
 | K2d | Kotlin: 16 a 21 (scope functions, erros, genéricos, sequências, objects e enums, delegação) | 6 | feita (#619, 2026-12-26); provas abaixo |
 | K2e | Kotlin: 22 a 28 (corrotinas, concorrência estruturada, Flow, canais, DSLs, operadores, value classes) | 7 | feita (#622, 2026-12-26); provas abaixo |
-| K2f | Kotlin: 29 a 34 (estruturas de dados e algoritmos) | 6 | em PR (2026-12-26); provas abaixo |
-| K3a | C++: 1 a 6 (básico) | 6 | por fazer |
+| K2f | Kotlin: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#623, 2026-12-26); provas abaixo |
+| K3a | C++: 1 a 6 (básico) | 6 | em PR (2026-12-26); provas abaixo |
 | K3b | C++: 7 a 11 (referências e ponteiros, vectores, mapas, classes, RAII) | 5 | por fazer |
 | K3c | C++: 12 a 15 (ponteiros inteligentes, erros, algoritmos e lambdas, movimento) | 4 | por fazer |
 | K3d | C++: bases de dados, `cpp-udb1` a `cpp-udb6` | 6 | por fazer |
@@ -249,6 +249,24 @@ por publicar. A K3 fica dividida em seis fatias, como o C# e o Kotlin.
    podem correr e a saída de cada desenho passo a passo foram corridas no contentor, os 18 códigos iniciais falham nos
    testes, e as mensagens de erro que as lições citam são as do compilador ou da JVM. Lições e enunciados desenhados pelo
    leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K3a — C++, unidades 1 a 6 (2026-12-26)
+
+Seis lições em inglês e pt-AO (34 programas) e 18 desafios: o primeiro programa, variáveis e conversões, texto, `if` e
+`switch`, ciclos, funções. O primeiro desafio de cada unidade mantém o id, os testes, a solução e os pontos (na primeira, o
+código inicial passa a ser um programa para corrigir); os exercícios de copiar destas unidades saíram. O curso passa de 170
+para 164 passos, com a apresentação em português; o plugin passa à 2.1.0 (por publicar) e a imagem ao avaliador 0.11.0,
+porque as lições pedem o 0.9.0 ou mais novo.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 164 passaram, 0
+   falharam; `dxt plugin validate courses/cpp --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas de cinco das seis
+   perguntas e a saída de cada desenho passo a passo foram corridas no contentor, os 18 códigos iniciais falham nos
+   testes, e as mensagens de erro que as lições citam são as do compilador ou do programa. Lições e enunciados desenhados
+   pelo leitor da app nas duas línguas, sem defeitos.
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
