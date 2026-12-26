@@ -46,6 +46,7 @@ anexo `snippet`. Os testes conhecidos vêm do `services.tests.known` e os termin
 - **No macOS o microfone é o `:default`** do avfoundation (o escolhido no sistema), nunca o `:0`. A permissão é da app
   empacotada (`NSMicrophoneUsageDescription` e a entitlement `audio-input`); no `npm run dev` é a do terminal. Sem ela não há
   erro, há zeros: uma gravação só de zeros é `DICTATION:silent`.
+- **Num Mac com Apple Silicon o whisper ouve a janela inteira** (`audio_ctx`, `-ac 0`): com a curta repetia a frase.
 - O backend diz códigos (`DICTATION:<código>[:<detalhe>]`), o texto é do `ui/dictation-messages.ts` e fica numa nota na
   caixa (`#cc-note`): o aviso do canto dura 1,6 s e ninguém o lia.
 - Testes: `cargo test -p dxtutor-ide --lib dictation`, `tests/codev.composer.test.ts`, passo `dictation` do auto-teste
