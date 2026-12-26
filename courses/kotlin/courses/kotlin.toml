@@ -7626,433 +7626,444 @@ Uma passagem pelos n produtos e uma lista nova com outros tantos. Os produtos qu
 [[unit]]
 id = "kt-u12-inheritance-interfaces"
 title = "Inheritance and interfaces"
-level = "intermediate"
-difficulty = 12
 intro = '''
-Inheritance lets one class reuse and specialise another, and interfaces let unrelated classes
-promise the same behaviour. Kotlin makes both explicit: classes are closed unless you mark them
-`open`, and every override says `override`. You will build small hierarchies, call the parent with
-`super`, combine interfaces, and finish with a payroll that works for any kind of worker.
+A manager is an employee with a bonus; a bill and a salary are both something to pay. Inheritance lets a class start from another one, and an interface lets very different classes make the same promise. In Kotlin both are written out: nothing can be extended unless you say `open`. This unit covers `open`, `override`, `super`, abstract classes, interfaces, and why the calling code stops caring about which class it has.
 '''
-concepts = '''
-## The idea
+difficulty = 12
+level = "intermediate"
 
-**Inheritance** says "a `Dog` is an `Animal`": the subclass gets the parent's properties and
-methods, and may replace some of them. **Polymorphism** is the payoff. Code written against
-`Animal` works with every subclass, and a call such as `animal.sound()` runs the version that
-belongs to the object's real class, chosen at run time. This is called **dynamic dispatch**.
-
-An **interface** is a contract without state: "anything that is `Payable` has a `monthlyPay()`".
-A class extends at most one class but can implement many interfaces, which is how unrelated types
-(an employee and a contractor) can be handled by the same code.
-
-## How Kotlin does it
-
-Kotlin classes and members are **final by default**. You must opt in with `open`, and every
-replacement must say `override`. Java is the opposite: everything is open unless marked `final`.
-
-```kotlin
-open class Animal(val name: String) {
-    open fun sound(): String = "..."
-}
-
-class Dog(name: String) : Animal(name) {
-    override fun sound(): String = "Woof"
-}
-```
-
-`: Animal(name)` both names the parent and calls its constructor. An `override` is itself open,
-so a further subclass may override it again; write `final override` to stop that.
-
-An **abstract** class can't be instantiated and may declare members without bodies; subclasses
-must implement them. Interfaces may hold abstract properties and methods **with default bodies**:
-
-```kotlin
-interface Named {
-    val name: String
-    fun greet(): String = "Hi, I am $name"
-}
-
-class User(override val name: String) : Named
-```
-
-Inside an override, `super.method()` calls the parent's version. When two interfaces both supply
-a default for the same method, Kotlin forces you to override it and pick with `super<Swimmer>.move()`.
-Use `is` to test a type at run time; after a successful `is` check the compiler smart-casts.
-
-## Pitfalls and compiler errors
-
-- **"This type is final, so it cannot be inherited from"**: you forgot `open` on the parent class.
-- **"'sound' hides member of supertype 'Animal' and needs 'override' modifier"**: overrides
-  are never implicit.
-- **"'sound' in 'Animal' is final and cannot be overridden"**: the parent method needs `open`.
-- **"Cannot create an instance of an abstract class"**: instantiate a concrete subclass instead.
-- **"Class 'X' is not abstract and does not implement abstract member"**: implement every
-  abstract member or mark the class `abstract`.
-- **"This type has a constructor, and thus must be initialized here"**: write `: Animal(name)`,
-  with the parentheses, when the parent is a class. Interfaces have no constructor, so no
-  parentheses.
-- Don't call `open` methods from a constructor or `init` block: the subclass part of the object
-  is not initialised yet, and its override may read properties that are still `null` or zero.
-
-## What you will practise
-
-You will override an `open` method and watch dispatch pick the right one, extend an abstract class
-and reuse its logic through `super`, and combine several interfaces, resolving a clash between
-two default methods. The challenge is a payroll: an interface, an abstract base class and three
-concrete workers, summed by one function that accepts any `Payable`.
+[unit.pt]
+title = "Herança e interfaces"
+intro = '''
+Um gestor é um empregado com um bónus; uma factura e um salário são os dois coisas a pagar. A herança deixa uma classe partir de outra, e uma interface deixa classes muito diferentes fazerem a mesma promessa. Em Kotlin as duas coisas ficam escritas: nada pode ser estendido se não disseres `open`. Esta unidade fala do `open`, do `override`, do `super`, das classes abstractas, das interfaces, e da razão para o código que chama deixar de querer saber que classe tem.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "kt-u12-c1-open-override"
-title = "Final by default: open, override, abstract"
+id = "kt-u12-lesson"
+title = "One promise, many classes"
 points = 5
 difficulty = 12
 intro = '''
-Object-oriented languages decide at run time which method body to call, based on the object's
-real class rather than the variable's declared type. Kotlin keeps this power but makes it
-deliberate: a class must be `open` before anyone can extend it, and every override is spelled out.
+A subclass changes what the parent allows; an interface says what can be done, not how.
 '''
-body = '''
-## Opting in to inheritance
+[unit.step.pt]
+title = "Uma promessa, muitas classes"
+intro = '''
+Uma subclasse muda o que a mãe permite; uma interface diz o que se pode fazer, e não como.
+'''
 
-In Kotlin a class is **final** unless you write `open`. That default comes from a lesson the
-Java world learned the hard way: a class that was never designed for extension breaks in
-surprising ways when someone overrides its methods. So Kotlin makes extension a decision.
+[[unit.step.lesson]]
+kind = "text"
+id = "open"
+md.en = '''
+## A class is closed until you open it
 
-```kotlin
+`open class Account` says that other classes may start from this one, and `open fun fee()` says that they may replace that
+method. `class Premium(owner: String) : Account(owner)` is a **subclass**: it has everything that `Account` has. The part after
+the `:` names the parent **and** calls its constructor. To replace a method you write `override`. Without `open` neither is
+possible: a class that was not prepared for it breaks easily when somebody changes half of it.
+'''
+md.pt = '''
+## Uma classe está fechada até a abrires
+
+O `open class Account` diz que outras classes podem partir desta, e o `open fun fee()` diz que podem trocar esse método. O
+`class Premium(owner: String) : Account(owner)` é uma **subclasse**: tem tudo o que a `Account` tem. A parte a seguir aos `:`
+indica a classe-mãe **e** chama o construtor dela. Para trocar um método escreves `override`. Sem o `open` nada disto é
+possível: uma classe que não foi preparada para isso avaria-se facilmente quando alguém lhe muda metade.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "account"
+code = '''
 open class Account(val owner: String) {
-    open fun fee(): Int = 5
-    fun statement(): String = "$owner pays ${fee()}"
+    open fun fee(): Int = 500
+
+    fun statement(): String = "$owner pays ${fee()} Kz"
 }
 
 class Premium(owner: String) : Account(owner) {
     override fun fee(): Int = 0
 }
-```
 
-Three rules are at work here:
-
-- `open class` allows subclasses; `open fun` allows a method to be replaced.
-- `override` is mandatory, and the signature must match the parent's exactly.
-- `: Account(owner)` names the parent **and** calls its constructor.
-
-## Dynamic dispatch
-
-`statement()` is final, yet `Premium("Ada").statement()` prints `Ada pays 0`. The call to
-`fee()` inside it is dispatched on the object's real class, so the override runs. This is
-polymorphism: the parent defines the algorithm, the children fill in the details.
-
-## Abstract classes and interfaces
-
-An `abstract` class leaves some members without a body and can't be instantiated. An
-`interface` holds no state but can declare properties and methods, with or without default
-bodies. A class extends **one** class but can implement **many** interfaces:
-`class Duck : Animal(), Swimmer, Flyer`.
+fun main() {
+    val accounts: List<Account> = listOf(Account("Rui"), Premium("Ana"))
+    for (account in accounts) println(account.statement())
+}
+'''
+output = '''
+Rui pays 500 Kz
+Ana pays 0 Kz
+'''
+note.en = '''
+Look at `statement()`: it was written once, in the parent, and yet for Ana it used the `fee()` of `Premium`. The method that
+runs is the one of the **object**, whatever the type of the variable. This is called polymorphism.
+'''
+note.pt = '''
+Repara no `statement()`: foi escrito uma vez, na classe-mãe, e mesmo assim para a Ana usou o `fee()` da `Premium`. O método que
+corre é o do **objecto**, seja qual for o tipo da variável. A isto chama-se polimorfismo.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "kt-u12-d1-open-override"
-title = "Override an open method"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
-intro = '''
-Dynamic dispatch means the method that runs is chosen by the object's class at run time, through a
-per-class table of method pointers that the JVM consults on every virtual call. A list typed as
-`List<Animal>` can therefore hold dogs and cats, and each one answers in its own voice.
-'''
-prompt = '''
-Declare an `open` class `Animal` with an `open` method `sound()`, override it in `Dog` and
-`Cat`, and print a description of each animal through a `List<Animal>`.
+[[unit.step.lesson]]
+kind = "fail"
+id = "closed"
+code = '''
+class Account(val owner: String)
 
-**Why:** the final method `describe()` calls `sound()`, and dispatch picks the subclass's
-version. Writing code against the parent type and letting the objects decide is polymorphism.
-'''
-target = '''
-open class Animal(val name: String) {
-    open fun sound(): String = "..."
+class Premium(owner: String) : Account(owner)
 
-    fun describe(): String = "$name says ${sound()}"
+fun main() {
+    println(Premium("Ana").owner)
+}
+'''
+error = "this type is final"
+fixed = '''
+open class Account(val owner: String)
+
+class Premium(owner: String) : Account(owner)
+
+fun main() {
+    println(Premium("Ana").owner)
+}
+'''
+note.en = '''
+`Account` did not say `open`, so it is **final**: nobody can start from it. If the class is yours and you want it to have
+subclasses, open it.
+'''
+note.pt = '''
+A `Account` não disse `open`, por isso é **final**: ninguém pode partir dela. Se a classe é tua e queres que tenha subclasses,
+abre-a.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-override"
+code = '''
+open class Account {
+    open fun fee(): Int = 500
 }
 
-class Dog(name: String) : Animal(name) {
-    override fun sound(): String = "Woof"
-}
-
-class Cat(name: String) : Animal(name) {
-    override fun sound(): String = "Meow"
+class Premium : Account() {
+    fun fee(): Int = 0
 }
 
 fun main() {
-    val animals: List<Animal> = listOf(Dog("Rex"), Cat("Tom"), Animal("Generic"))
-    for (a in animals) {
-        println(a.describe())
-    }
-    val first: Animal = animals[0]
-    println(first is Dog)
+    println(Premium().fee())
 }
 '''
-line_comments = [
-  "`open` allows subclasses; `name` becomes a read-only property of every animal.",
-  "An `open` method may be replaced by subclasses; this body is the default.",
-  "",
-  "A final method: subclasses inherit it but cannot change it.",
-  "Ends `Animal`.",
-  "",
-  "`Dog` extends `Animal` and passes its `name` to the parent constructor.",
-  "`override` is required, and this body replaces the parent's for dogs.",
-  "Ends `Dog`.",
-  "",
-  "A second subclass of the same parent.",
-  "Cats answer with their own sound.",
-  "Ends `Cat`.",
-  "",
-  "The entry point of the program.",
-  "The list is typed by the parent, yet holds objects of three different classes.",
-  "Walks the list without knowing which subclass each element is.",
-  "`describe` is the same code for all, but its `sound()` call dispatches on the real class.",
-  "Ends the loop.",
-  "The declared type is `Animal`, but the object is still the `Dog` created above.",
-  "`is` tests the run-time class, so this prints `true`.",
-  "Ends `main`.",
-]
-explanation = '''
-The program printed `Rex says Woof`, `Tom says Meow`, `Generic says ...` and then `true`.
-`describe()` lives only in `Animal`, yet each call reached a different `sound()`, because the
-JVM looks the method up on the object's class at run time. The plain `Animal("Generic")` used the
-default body. The variable `first` is declared as `Animal`, but `is` inspects the object itself,
-which is a `Dog`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "kt-u12-d2-abstract-super"
-title = "Abstract classes and super"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
-intro = '''
-An abstract class is a template: it fixes the shared state and algorithm and leaves holes,
-abstract members, that every concrete subclass must fill. An override that wants to extend
-rather than replace the parent's behaviour calls it with `super`, which skips dynamic dispatch and
-runs the parent's body directly.
-'''
-prompt = '''
-Write an abstract `Shape` with an abstract `area()` and an `open` `describe()`, implement it in
-`Rect` and `Triangle`, and let `Rect` decorate the parent's description through `super`.
-
-**Why:** abstract members force every subclass to provide the missing piece, and `super` lets
-an override build on the parent's logic instead of copying it.
-'''
-target = '''
-abstract class Shape(val label: String) {
-    abstract fun area(): Double
-
-    open fun describe(): String = "$label with area ${area()}"
+error = "needs an 'override' modifier"
+fixed = '''
+open class Account {
+    open fun fee(): Int = 500
 }
 
-class Rect(val w: Double, val h: Double) : Shape("rect") {
-    override fun area(): Double = w * h
-
-    override fun describe(): String {
-        val base = super.describe()
-        return if (w == h) "$base (a square)" else base
-    }
-}
-
-class Triangle(val base: Double, val height: Double) : Shape("triangle") {
-    override fun area(): Double = base * height / 2
+class Premium : Account() {
+    override fun fee(): Int = 0
 }
 
 fun main() {
-    val shapes: List<Shape> = listOf(Rect(2.0, 3.0), Triangle(4.0, 3.0), Rect(2.0, 2.0))
-    shapes.forEach { println(it.describe()) }
-    val total = shapes.sumOf { it.area() }
-    println("total area $total")
+    println(Premium().fee())
 }
 '''
-line_comments = [
-  "`abstract`: no `Shape` objects can exist, only objects of concrete subclasses.",
-  "An abstract method has no body; every concrete subclass must implement it.",
-  "",
-  "Abstract classes may also have normal, open methods that call the abstract ones.",
-  "Ends `Shape`.",
-  "",
-  "A concrete subclass that passes the label `rect` up to the parent constructor.",
-  "Fills the hole the parent left.",
-  "",
-  "Overrides `describe` too, but wants to keep the parent's text.",
-  "`super.describe()` runs the parent's body, not this override, so there is no recursion.",
-  "Adds a note for squares and otherwise returns the parent's text unchanged.",
-  "Ends the override.",
-  "Ends `Rect`.",
-  "",
-  "A second concrete subclass; `base` and `height` become properties.",
-  "Only `area` is overridden, so `describe` comes from `Shape`.",
-  "Ends `Triangle`.",
-  "",
-  "The entry point of the program.",
-  "Three shapes behind one parent type.",
-  "Each call dispatches to the right `describe` and, inside it, to the right `area`.",
-  "`sumOf` adds one `Double` per element: 6.0 + 6.0 + 4.0.",
-  "Prints `total area 16.0`.",
-  "Ends `main`.",
-]
-explanation = '''
-The output was `rect with area 6.0`, `triangle with area 6.0`, `rect with area 4.0 (a square)`
-and `total area 16.0`. `Shape` cannot be instantiated, but it still owns `label` and the text of
-`describe()`. `Rect` reused that text through `super.describe()` and only appended a note,
-while `Triangle` inherited `describe()` untouched. Inside the parent's body, `area()` was still
-dispatched to the subclass, so each shape reported its own area.
+note.en = '''
+The word is mandatory, and it protects you: if you misspell the name of the method after `override`, the compiler says that
+there is nothing to replace, instead of quietly creating another method.
+'''
+note.pt = '''
+A palavra é obrigatória, e protege-te: se te enganares no nome do método a seguir ao `override`, o compilador diz que não há
+nada para trocar, em vez de criar outro método sem avisar.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "kt-u12-d3-interfaces"
-title = "Several interfaces at once"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
-intro = '''
-Interfaces give a class extra types without extra state, so one object can be a `Named`, a
-`Swimmer` and a `Flyer` at once. Default method bodies make interfaces convenient, but they raise
-the classic "diamond" question: when two interfaces supply the same method, which body wins?
-Kotlin refuses to guess and makes you choose.
+[[unit.step.lesson]]
+kind = "text"
+id = "super-abstract"
+md.en = '''
+## super, and classes with something missing
+
+Inside an override, `super.fee()` calls the version of the parent, so you can **add** to it instead of writing it again. An
+`abstract class` is one with something still missing: an `abstract fun` has no body, and every subclass has to write it. That
+is why you cannot make an object of an abstract class. Methods with a body can use the ones that are missing.
 '''
-prompt = '''
-Declare three interfaces, two of which supply a default `move()`, implement them in `Duck` and
-`Fish`, and walk a list of `Named` values using `is` checks and `filterIsInstance`.
+md.pt = '''
+## O super, e as classes a que falta alguma coisa
 
-**Why:** implementing several interfaces is how Kotlin models "can do this too", and
-`super<Swimmer>.move()` shows how to resolve a clash between two inherited defaults.
+Dentro de um override, o `super.fee()` chama a versão da classe-mãe, por isso podes **acrescentar** em vez de a voltares a
+escrever. Uma `abstract class` é uma a que ainda falta alguma coisa: um `abstract fun` não tem corpo, e cada subclasse tem de
+o escrever. É por isso que não podes criar um objecto de uma classe abstracta. Os métodos com corpo podem usar os que faltam.
 '''
-target = '''
-interface Named {
-    val name: String
-    fun greet(): String = "Hi, I am $name"
+
+[[unit.step.lesson]]
+kind = "run"
+id = "shapes"
+code = '''
+abstract class Parcel(val weight: Int) {
+    abstract fun name(): String
+
+    open fun price(): Int = weight * 100
+
+    fun label(): String = "${name()}: ${price()} Kz"
 }
 
-interface Swimmer {
-    fun move(): String = "swims"
+class Normal(weight: Int) : Parcel(weight) {
+    override fun name() = "normal"
 }
 
-interface Flyer {
-    fun move(): String = "flies"
-}
+class Express(weight: Int) : Parcel(weight) {
+    override fun name() = "express"
 
-class Duck(override val name: String) : Named, Swimmer, Flyer {
-    override fun move(): String = "${super<Swimmer>.move()} and ${super<Flyer>.move()}"
+    override fun price(): Int = super.price() + 1500
 }
-
-class Fish(override val name: String) : Named, Swimmer
 
 fun main() {
-    val zoo: List<Named> = listOf(Duck("Donald"), Fish("Nemo"))
-    for (n in zoo) {
-        println(n.greet())
-        if (n is Swimmer) println("${n.name} ${n.move()}")
-    }
-    val flyers = zoo.filterIsInstance<Flyer>()
-    println("flyers: ${flyers.size}")
+    println(Normal(5).label())
+    println(Express(5).label())
 }
 '''
-line_comments = [
-  "An interface: a contract with no constructor and no stored state.",
-  "An abstract property; each implementing class must provide it.",
-  "A method with a default body, which may use the abstract property.",
-  "Ends `Named`.",
-  "",
-  "A second interface.",
-  "Supplies a default `move`.",
-  "Ends `Swimmer`.",
-  "",
-  "A third interface with a method of the same name.",
-  "Its default body differs from `Swimmer`'s.",
-  "Ends `Flyer`.",
-  "",
-  "Implements all three; `override val` in the constructor satisfies `Named.name`.",
-  "Both parents supply `move`, so Kotlin forces an override that picks with `super<...>`.",
-  "Ends `Duck`.",
-  "",
-  "No body needed: `name` is provided and `move` comes from `Swimmer` alone.",
-  "",
-  "The entry point of the program.",
-  "Both classes are `Named`, so one list can hold them.",
-  "Walks the list.",
-  "`greet` is the interface default, using each object's own `name`.",
-  "Smart cast: inside the `if`, `n` is both `Named` and `Swimmer`.",
-  "Ends the loop.",
-  "Keeps only the elements that implement `Flyer`, already typed as `List<Flyer>`.",
-  "Prints `flyers: 1`, because only the duck flies.",
-  "Ends `main`.",
-]
-explanation = '''
-The program printed `Hi, I am Donald`, `Donald swims and flies`, `Hi, I am Nemo`, `Nemo swims`
-and `flyers: 1`. Both classes got `greet()` for free from `Named`. `Duck` inherits two default
-`move()` bodies, so the compiler demanded an override, and `super<Swimmer>` and `super<Flyer>`
-called each parent explicitly. After `n is Swimmer`, `n` was smart-cast to a value that is both
-`Named` and `Swimmer`, which is why `n.name` and `n.move()` both compiled.
+output = '''
+normal: 500 Kz
+express: 2000 Kz
 '''
+note.en = '''
+`Express` does not know how the base price is calculated, and does not need to. If the 100 per kilo changes one day, it
+changes in one place.
+'''
+note.pt = '''
+A `Express` não sabe como se calcula o preço de base, nem precisa. Se um dia os 100 por quilo mudarem, mudam num só sítio.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "incomplete"
+code = '''
+abstract class Parcel {
+    abstract fun name(): String
+}
+
+fun main() {
+    val parcel = Parcel()
+    println(parcel.name())
+}
+'''
+error = "cannot create an instance of an abstract class"
+fixed = '''
+abstract class Parcel {
+    abstract fun name(): String
+}
+
+class Normal : Parcel() {
+    override fun name() = "normal"
+}
+
+fun main() {
+    val parcel = Normal()
+    println(parcel.name())
+}
+'''
+note.en = '''
+What would `parcel.name()` do? Nobody has written it yet. An object is always of a class where nothing is missing.
+'''
+note.pt = '''
+O que é que o `parcel.name()` fazia? Ainda ninguém o escreveu. Um objecto é sempre de uma classe a que não falta nada.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "interfaces"
+md.en = '''
+## An interface is a promise
+
+`interface Payable { fun total(): Int }` says **what** can be done, without saying how. A class makes the promise with
+`: Payable`, without parentheses, because an interface has no constructor. A class has only one parent, but it can keep many
+promises: `class Bill : Document(), Payable, Printable`. A function that receives a `Payable` accepts any of them, even classes
+that somebody writes next year. An interface can also bring a body ready, which classes may keep or replace.
+'''
+md.pt = '''
+## Uma interface é uma promessa
+
+O `interface Payable { fun total(): Int }` diz **o que** se pode fazer, sem dizer como. Uma classe faz a promessa com
+`: Payable`, sem parênteses, porque uma interface não tem construtor. Uma classe só tem uma mãe, mas pode cumprir muitas
+promessas: `class Bill : Document(), Payable, Printable`. Uma função que recebe um `Payable` aceita qualquer uma delas, até
+classes que alguém escreva para o ano. Uma interface também pode trazer um corpo já feito, que as classes mantêm ou trocam.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "payable"
+code = '''
+interface Payable {
+    val description: String
+    fun total(): Int
+    fun line(): String = "$description ${total()}"
+}
+
+class Bill(override val description: String, private val amount: Int) : Payable {
+    override fun total() = amount
+}
+
+class Salary(name: String, private val days: Int) : Payable {
+    override val description = "salary of $name"
+    override fun total() = days * 8000
+    override fun line() = "* " + super.line()
+}
+
+fun payAll(items: List<Payable>): Int = items.sumOf { it.total() }
+
+fun main() {
+    val items = listOf(Bill("water", 4500), Salary("Ana", 20))
+    for (item in items) println(item.line())
+    println(payAll(items))
+}
+'''
+output = '''
+water 4500
+* salary of Ana 160000
+164500
+'''
+note.en = '''
+A bill and a salary have nothing else in common, and `payAll` does not care. It has no `if` to ask which one it has.
+'''
+note.pt = '''
+Uma factura e um salário não têm mais nada em comum, e o `payAll` não quer saber. Não tem nenhum `if` a perguntar qual deles
+tem.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "dispatch"
+code = '''
+open class Animal {
+    open fun sound() = "..."
+}
+
+class Dog : Animal() {
+    override fun sound() = "woof"
+}
+
+fun main() {
+    val a: Animal = Animal()
+    val b: Animal = Dog()
+    val both = a.sound() + " " + b.sound()
+    println(both)
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "a", value = "string", to = "x" },
+]
+heap = [
+  { id = "x", value = "Animal()" },
+]
+[unit.step.lesson.frames.note]
+en = "A variable of type `Animal` with an object of the class `Animal`."
+pt = "Uma variável do tipo `Animal` com um objecto da classe `Animal`."
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "a", value = "string", to = "x" },
+  { name = "b", value = "string", to = "y" },
+]
+heap = [
+  { id = "x", value = "Animal()" },
+  { id = "y", value = "Dog()" },
+]
+[unit.step.lesson.frames.note]
+en = "`b` has the same type, but its object is a `Dog`. A dog is an animal, so this is allowed."
+pt = "O `b` tem o mesmo tipo, mas o seu objecto é um `Dog`. Um cão é um animal, por isso é permitido."
+
+[[unit.step.lesson.frames]]
+line = 13
+stack = [
+  { name = "a", value = "string", to = "x" },
+  { name = "b", value = "string", to = "y" },
+  { name = "both", value = "\"... woof\"" },
+]
+heap = [
+  { id = "x", value = "Animal()" },
+  { id = "y", value = "Dog()" },
+]
+[unit.step.lesson.frames.note]
+en = "The same call, `sound()`, ran two different methods: each object used its own."
+pt = "A mesma chamada, `sound()`, correu dois métodos diferentes: cada objecto usou o seu."
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which-runs"
+question.en = "`open class A { open fun hi() = \"A\"; fun twice() = hi() + hi() }` and `class B : A() { override fun hi() = \"B\" }`. What does `B().twice()` give?"
+question.pt = "`open class A { open fun hi() = \"A\"; fun twice() = hi() + hi() }` e `class B : A() { override fun hi() = \"B\" }`. O que dá o `B().twice()`?"
+options = [
+  { en = "`AA`", pt = "`AA`" },
+  { en = "`AB`", pt = "`AB`" },
+  { en = "`BB`", pt = "`BB`" },
+]
+answer = 2
+why.en = "`twice` was written in `A`, but the object is a `B`, so both calls to `hi()` run the one of `B`."
+why.pt = "O `twice` foi escrito na `A`, mas o objecto é um `B`, por isso as duas chamadas ao `hi()` correm o do `B`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "It means", pt = "Quer dizer" },
+]
+rows = [
+  [
+    { en = "`open class A`, `open fun f()`", pt = "`open class A`, `open fun f()`" },
+    { en = "May be extended; may be replaced", pt = "Pode ser estendida; pode ser trocado" },
+  ],
+  [
+    { en = "`class B : A()`", pt = "`class B : A()`" },
+    { en = "`B` starts from `A`", pt = "A `B` parte da `A`" },
+  ],
+  [
+    { en = "`override fun f()`", pt = "`override fun f()`" },
+    { en = "Replace the version of the parent", pt = "Trocar a versão da classe-mãe" },
+  ],
+  [
+    { en = "`super.f()`", pt = "`super.f()`" },
+    { en = "Call the version of the parent", pt = "Chamar a versão da classe-mãe" },
+  ],
+  [
+    { en = "`abstract`", pt = "`abstract`" },
+    { en = "Something that subclasses must write", pt = "Uma coisa que as subclasses têm de escrever" },
+  ],
+  [
+    { en = "`interface I`", pt = "`interface I`" },
+    { en = "A promise, with no constructor", pt = "Uma promessa, sem construtor" },
+  ],
+  [
+    { en = "`class C : A(), I, J`", pt = "`class C : A(), I, J`" },
+    { en = "One parent, many promises", pt = "Uma mãe, muitas promessas" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "kt-u12-x1-payroll"
-title = "A polymorphic payroll"
+title = "A payroll for any kind of worker"
 points = 30
 difficulty = 12
+task = "write"
 entry = "totalPayroll"
-intro = '''
-A payroll is the textbook case for polymorphism: every worker is paid, but each kind computes its
-pay differently. Putting the rule in each class and the loop in one function means a new kind of
-worker never forces a change to the code that adds up the bill. That is the open/closed principle
-in practice.
-'''
+intro = "Each class knows how it is paid; the total does not ask."
+run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
 instructions = '''
-## Your turn
+The classes are declared: fill in each body marked `TODO`. Money is in cents, as `Long`.
 
-The starter declares this hierarchy. Money is in **cents** (`Long`), so no rounding errors
-creep in. Fill in every body marked `TODO`.
-
-```kotlin
-interface Payable { fun monthlyPay(): Long }
-abstract class Employee(val name: String) : Payable    // title(), badge()
-open class Salaried(name: String, val annualSalary: Long) : Employee(name)
-class Hourly(name: String, val hourlyRate: Long, val hours: Int) : Employee(name)
-class Manager(name: String, annualSalary: Long, val bonus: Long) : Salaried(name, annualSalary)
-fun totalPayroll(staff: List<Payable>): Long
-```
-
-Rules:
-
-- `Employee.title()` is `"Employee"` and is overridden by `"Salaried"`, `"Hourly"` and
-  `"Manager"`. `Employee.badge()` is final and returns `"<name> (<title>)"`, using whatever
-  `title()` the real class has.
+- `Employee.title()` is `"Employee"`; `Salaried`, `Hourly` and `Manager` replace it with their own names. `Employee.badge()`
+  gives `"<name> (<title>)"`, with the title of the real class.
 - `Salaried.monthlyPay()` is `annualSalary / 12`, rounded down.
-- `Hourly.monthlyPay()` pays the first 160 hours at `hourlyRate`. Each hour beyond 160 is
-  overtime, paid at one and a half times the rate: `overtimeHours * hourlyRate * 3 / 2`, rounded
-  down. Constructing an `Hourly` with negative `hours` throws `IllegalArgumentException` (use an
-  `init` block with `require`).
-- `Manager.monthlyPay()` is the salaried pay plus `bonus`. Reuse the parent's calculation with
-  `super`; don't repeat the formula.
-- `totalPayroll` sums `monthlyPay()` over the list. It must work for **any** `Payable`, including
-  classes you have never seen, and returns `0` for an empty list.
+- `Hourly.monthlyPay()` pays the first 160 hours at `hourlyRate`. The hours beyond are worth one and a half times as much:
+  `overtime * hourlyRate * 3 / 2`, rounded down. Building an `Hourly` with negative hours throws `IllegalArgumentException`.
+- `Manager.monthlyPay()` is the pay of a `Salaried` plus the `bonus`. Use `super`, do not repeat the formula.
+- `totalPayroll` adds up a list of **any** `Payable`, even of classes you have never seen, and gives 0 for an empty one.
 
-Examples:
-
-- `Salaried("Bob", 1_000_000).monthlyPay()` is `83_333`.
-- `Hourly("Di", 2_000, 170).monthlyPay()` is `160 * 2_000 + 10 * 2_000 * 3 / 2 = 350_000`.
-- `Manager("Eve", 2_400_000, 50_000).badge()` is `"Eve (Manager)"` and its pay is `250_000`.
-
-**Hint:** `totalPayroll` needs no `is` checks or `when`. Dynamic dispatch already calls the
-right `monthlyPay()` for each element.
-
-Hidden tests decide correctness.
+- `Hourly("Di", 2_000, 170).monthlyPay()` → `350_000`
+- `Manager("Eve", 2_400_000, 50_000)`: `badge()` → `"Eve (Manager)"`, `monthlyPay()` → `250_000`
 '''
 starter = '''
 // Money is in cents (Long), so no rounding errors creep in.
@@ -8146,8 +8157,32 @@ test("large payroll does not overflow Int") {
     equal(totalPayroll(staff), 16_000_000_000L)
 }
 '''
+hints = [
+  { en = "`badge()` is written once, in `Employee`, and uses `title()`: each object runs its own.", pt = "O `badge()` escreve-se uma vez, na `Employee`, e usa o `title()`: cada objecto corre o seu." },
+  { en = "`val regular = minOf(hours, 160)` and `val overtime = hours - regular` work with and without overtime.", pt = "O `val regular = minOf(hours, 160)` e o `val overtime = hours - regular` servem com e sem horas a mais." },
+  { en = "`totalPayroll` needs no `is` and no `when`: `staff.sumOf { it.monthlyPay() }`.", pt = "O `totalPayroll` não precisa de `is` nem de `when`: `staff.sumOf { it.monthlyPay() }`." },
+]
+[unit.step.pt]
+title = "Os salários de qualquer tipo de trabalhador"
+intro = "Cada classe sabe como se paga; o total não pergunta."
+instructions = '''
+As classes estão declaradas: preenche cada corpo marcado com `TODO`. O dinheiro é em cêntimos, em `Long`.
 
+- O `Employee.title()` é `"Employee"`; a `Salaried`, a `Hourly` e a `Manager` trocam-no pelo seu próprio nome. O
+  `Employee.badge()` dá `"<nome> (<título>)"`, com o título da classe verdadeira.
+- O `Salaried.monthlyPay()` é `annualSalary / 12`, arredondado para baixo.
+- O `Hourly.monthlyPay()` paga as primeiras 160 horas a `hourlyRate`. As horas a mais valem uma vez e meia:
+  `overtime * hourlyRate * 3 / 2`, arredondado para baixo. Construir um `Hourly` com horas negativas lança uma
+  `IllegalArgumentException`.
+- O `Manager.monthlyPay()` é o pagamento de um `Salaried` mais o `bonus`. Usa o `super`, não repitas a fórmula.
+- O `totalPayroll` soma uma lista de **quaisquer** `Payable`, até de classes que nunca viste, e dá 0 para uma lista vazia.
+
+- `Hourly("Di", 2_000, 170).monthlyPay()` → `350_000`
+- `Manager("Eve", 2_400_000, 50_000)`: `badge()` → `"Eve (Manager)"`, `monthlyPay()` → `250_000`
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
 solution = '''
 // Money is in cents (Long), so no rounding errors creep in.
 interface Payable {
@@ -8188,489 +8223,651 @@ class Manager(name: String, annualSalary: Long, val bonus: Long) : Salaried(name
 
 fun totalPayroll(staff: List<Payable>): Long = staff.sumOf { it.monthlyPay() }
 '''
-time = "O(n)"
-space = "O(1)"
 justification = '''
-Each `monthlyPay()` is a handful of arithmetic operations, so it is **O(1)**, and so are
-`title()` and `badge()` apart from building a short string. `totalPayroll` calls `monthlyPay()`
-once per element and keeps a single running `Long`, so for `n` workers the time is **O(n)** and the
-extra space is **O(1)**.
+Each pay is a few sums, and the total calls it once for each of the n workers, keeping one number. A new kind of worker is a new class: `totalPayroll` does not change.
+'''
+justification_pt = '''
+Cada pagamento são algumas contas, e o total chama-o uma vez por cada um dos n trabalhadores, guardando um só número. Um novo tipo de trabalhador é uma classe nova: o `totalPayroll` não muda.
+'''
 
-The design is what earns the marks. The sum never asks "what kind of worker is this?": each
-call is a virtual call that the JVM resolves through the object's class, which costs the same
-constant time whatever the subclass. Adding a `Contractor` or an `Intern` later means writing one
-new class, with no change to `totalPayroll`. `Manager` reuses `Salaried`'s formula through
-`super.monthlyPay()`, so a change to the salaried rule automatically reaches managers.
-`sumOf` with a `Long` selector also accumulates in `Long`, which is why 100,000 workers
-earning 160,000 cents each total 16,000,000,000 without overflowing an `Int`.
+[[unit.step]]
+kind = "challenge"
+id = "kt-u12-x2-discount"
+title = "The discount that nobody gets"
+points = 25
+difficulty = 12
+task = "fix"
+entry = "Student"
+intro = "The right method, in the wrong class."
+run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
+instructions = '''
+A cinema sells `Ticket`s. A `Student` pays half, and a `Vip` pays the normal price plus 1000 and has `"VIP "` before the text.
+But `receipt()` always shows the normal price, and the `Vip` wrote its own copy of the price, now out of date. **Fix the
+three classes**: `receipt()` stays only in `Ticket`, and `Vip` reuses the price of the parent.
+
+- `Ticket("Kwanza", 3000).receipt()` → `"Kwanza: 3000 Kz"`; `Student("Kwanza", 3000).receipt()` → `"Kwanza: 1500 Kz"`
+- `Vip("Kwanza", 3000).receipt()` → `"VIP Kwanza: 4000 Kz"`
+'''
+starter = '''
+// A ticket for a film; `price` is the normal price in kwanzas.
+open class Ticket(val film: String, val price: Int) {
+    open fun title(): String = film
+
+    open fun toPay(): Int = price
+
+    fun receipt(): String = "$film: $price Kz"
+}
+
+class Student(film: String, price: Int) : Ticket(film, price) {
+    override fun toPay(): Int = price / 2
+}
+
+class Vip(film: String, price: Int) : Ticket(film, price) {
+    override fun title(): String = "VIP $film"
+
+    override fun toPay(): Int = 2500 + 1000
+}
+'''
+tests = '''
+test("a normal ticket") { equal(Ticket("Kwanza", 3000).receipt(), "Kwanza: 3000 Kz") }
+test("a student pays half") {
+    equal(Student("Kwanza", 3000).receipt(), "Kwanza: 1500 Kz")
+    equal(Student("Kwanza", 2501).toPay(), 1250)
+}
+test("a VIP pays 1000 more") {
+    equal(Vip("Kwanza", 3000).receipt(), "VIP Kwanza: 4000 Kz")
+    equal(Vip("Kwanza", 500).toPay(), 1500)
+}
+test("a list of tickets") {
+    val tickets: List<Ticket> = listOf(Ticket("A", 1000), Student("B", 1000), Vip("C", 1000))
+    equal(tickets.map { it.receipt() }, listOf("A: 1000 Kz", "B: 500 Kz", "VIP C: 2000 Kz"))
+    equal(tickets.sumOf { it.toPay() }, 3500)
+}
+test("a class that did not exist yet") {
+    val free = object : Ticket("Kwanza", 3000) {
+        override fun toPay(): Int = 0
+    }
+    equal(free.receipt(), "Kwanza: 0 Kz")
+}
+'''
+hints = [
+  { en = "`receipt()` uses the properties; the subclasses replace the methods. Call `title()` and `toPay()`.", pt = "O `receipt()` usa as propriedades; as subclasses trocam os métodos. Chama o `title()` e o `toPay()`." },
+  { en = "In `Vip`, `super.toPay() + 1000` follows the price of the parent.", pt = "No `Vip`, o `super.toPay() + 1000` acompanha o preço da classe-mãe." },
+]
+[unit.step.pt]
+title = "O desconto que ninguém recebe"
+intro = "O método certo, na classe errada."
+instructions = '''
+Um cinema vende `Ticket`s. Um `Student` paga metade, e um `Vip` paga o preço normal mais 1000 e tem `"VIP "` antes do texto. Mas
+o `receipt()` mostra sempre o preço normal, e o `Vip` escreveu a sua própria cópia do preço, que já está desactualizada.
+**Corrige as três classes**: o `receipt()` fica só na `Ticket`, e o `Vip` aproveita o preço da classe-mãe.
+
+- `Ticket("Kwanza", 3000).receipt()` → `"Kwanza: 3000 Kz"`; `Student("Kwanza", 3000).receipt()` → `"Kwanza: 1500 Kz"`
+- `Vip("Kwanza", 3000).receipt()` → `"VIP Kwanza: 4000 Kz"`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+// A ticket for a film; `price` is the normal price in kwanzas.
+open class Ticket(val film: String, val price: Int) {
+    open fun title(): String = film
+
+    open fun toPay(): Int = price
+
+    fun receipt(): String = "${title()}: ${toPay()} Kz"
+}
+
+class Student(film: String, price: Int) : Ticket(film, price) {
+    override fun toPay(): Int = price / 2
+}
+
+class Vip(film: String, price: Int) : Ticket(film, price) {
+    override fun title(): String = "VIP $film"
+
+    override fun toPay(): Int = super.toPay() + 1000
+}
+'''
+justification = '''
+Each receipt is two calls and a short text. Because it calls the methods that can be replaced, it is right even for classes written later.
+'''
+justification_pt = '''
+Cada recibo são duas chamadas e um texto curto. Como chama os métodos que podem ser trocados, está certo até para classes escritas mais tarde.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "kt-u12-x3-alarms"
+title = "Devices that keep a promise"
+points = 30
+difficulty = 13
+task = "complete"
+entry = "describeAll"
+intro = "An interface with something ready and something missing."
+run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
+instructions = '''
+Every `Device` has a `name`, says whether it is on, and describes itself as `"<name>: on"` or `"<name>: off"`. The interface
+and the `Lamp` are done. **Complete** the `Heater`, which is on when its `target` is above the `room` temperature and adds the
+target to the description, and `describeAll`, which describes only the devices that are on.
+
+- `Heater("bedroom", 22, 18).describe()` → `"bedroom: on (22)"`; with a room at 25 → `"bedroom: off (22)"`
+- `describeAll(listOf(Lamp("desk", true), Lamp("hall", false)))` → `["desk: on"]`
+'''
+starter = '''
+interface Device {
+    val name: String
+
+    fun isOn(): Boolean
+
+    // Ready for everybody; a class may replace it.
+    fun describe(): String = "$name: ${if (isOn()) "on" else "off"}"
+}
+
+class Lamp(override val name: String, private val lit: Boolean) : Device {
+    override fun isOn(): Boolean = lit
+}
+
+class Heater(override val name: String, val target: Int, val room: Int) : Device {
+    // TODO: on when the target is above the temperature of the room
+    override fun isOn(): Boolean = false
+
+    // TODO: replace describe(), adding " (<target>)" to the ready one
+}
+
+// The descriptions of the devices that are on, in the same order.
+fun describeAll(devices: List<Device>): List<String> {
+    return emptyList() // TODO
+}
+'''
+tests = '''
+test("a heater decides by the temperature") {
+    equal(Heater("bedroom", 22, 18).isOn(), true)
+    equal(Heater("bedroom", 22, 25).isOn(), false)
+    equal(Heater("bedroom", 22, 22).isOn(), false)
+}
+test("a heater adds its target") {
+    equal(Heater("bedroom", 22, 18).describe(), "bedroom: on (22)")
+    equal(Heater("bedroom", 22, 25).describe(), "bedroom: off (22)")
+}
+test("only the ones that are on") {
+    val devices = listOf(Lamp("desk", true), Heater("bath", 24, 20), Lamp("hall", false))
+    equal(describeAll(devices), listOf("desk: on", "bath: on (24)"))
+    equal(describeAll(emptyList()), emptyList<String>())
+}
+test("a device of another kind") {
+    val radio = object : Device {
+        override val name = "radio"
+        override fun isOn() = true
+    }
+    equal(describeAll(listOf(radio)), listOf("radio: on"))
+}
+'''
+hints = [
+  { en = "In `Heater`, `override fun describe(): String = super.describe() + \" ($target)\"` reuses the body of the interface.", pt = "No `Heater`, o `override fun describe(): String = super.describe() + \" ($target)\"` aproveita o corpo da interface." },
+  { en = "`devices.filter { it.isOn() }.map { it.describe() }` does not need to know which device it has.", pt = "O `devices.filter { it.isOn() }.map { it.describe() }` não precisa de saber que aparelho tem." },
+]
+[unit.step.pt]
+title = "Aparelhos que cumprem uma promessa"
+intro = "Uma interface com uma parte feita e outra por fazer."
+instructions = '''
+Cada `Device` tem um `name`, diz se está ligado, e descreve-se como `"<name>: on"` ou `"<name>: off"`. A interface e a `Lamp`
+estão feitas. **Completa** o `Heater`, que está ligado quando o seu `target` está acima da temperatura da sala, `room`, e junta
+o `target` à descrição, e o `describeAll`, que só descreve os aparelhos ligados.
+
+- `Heater("bedroom", 22, 18).describe()` → `"bedroom: on (22)"`; com a sala a 25 → `"bedroom: off (22)"`
+- `describeAll(listOf(Lamp("desk", true), Lamp("hall", false)))` → `["desk: on"]`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+interface Device {
+    val name: String
+
+    fun isOn(): Boolean
+
+    // Ready for everybody; a class may replace it.
+    fun describe(): String = "$name: ${if (isOn()) "on" else "off"}"
+}
+
+class Lamp(override val name: String, private val lit: Boolean) : Device {
+    override fun isOn(): Boolean = lit
+}
+
+class Heater(override val name: String, val target: Int, val room: Int) : Device {
+    override fun isOn(): Boolean = target > room
+
+    override fun describe(): String = super.describe() + " ($target)"
+}
+
+// The descriptions of the devices that are on, in the same order.
+fun describeAll(devices: List<Device>): List<String> {
+    return devices.filter { it.isOn() }.map { it.describe() }
+}
+'''
+justification = '''
+One pass over the n devices to choose them and another to describe them. The function only uses the promise, so it accepts devices that do not exist yet.
+'''
+justification_pt = '''
+Uma passagem pelos n aparelhos para os escolher e outra para os descrever. A função só usa a promessa, por isso aceita aparelhos que ainda não existem.
 '''
 
 [[unit]]
 id = "kt-u13-sealed-when"
 title = "Sealed types and exhaustive when"
-level = "intermediate"
-difficulty = 13
 intro = '''
-A sealed type is a closed family: the compiler knows every possible subtype, so a `when` over it
-can be checked for completeness. That turns "did I handle every case?" from a code-review
-question into a compile error. You will model payments, a download's life cycle and a JSON tree,
-then write an expression evaluator whose results are themselves a sealed type.
+A payment is by card, by transfer or in cash, and nothing else. A download is waiting, running, done or failed. When the list of cases is closed, you can tell the compiler, and it will complain about every place where you forgot one. This unit covers `sealed`, `data object`, a `when` without `else`, states that cannot be wrong, results instead of exceptions, and trees.
 '''
-concepts = '''
-## The idea
+difficulty = 13
+level = "intermediate"
 
-Many values come in a **fixed set of shapes**. A payment is a card, a transfer or cash. A network
-request is loading, succeeded or failed. Type theory calls this a **sum type** (or tagged union):
-a value is exactly one of several alternatives, and each alternative carries its own data.
-
-Ordinary inheritance is open, because anyone can add a subclass later, so code that inspects
-the subclass must always keep a fallback. A **closed** hierarchy lets the compiler prove that
-your code covers every case, and tell you exactly where to look when a new case is added.
-
-## How Kotlin does it
-
-Mark the parent `sealed`. All direct subtypes must be declared in the same package and module
-(in practice, the same file), so the compiler knows the complete list:
-
-```kotlin
-sealed interface Payment
-data class Card(val last4: String) : Payment
-data class Transfer(val iban: String) : Payment
-data object Cash : Payment
-```
-
-Use a `data class` for alternatives that carry data and a `data object` for those that don't:
-there is only one `Cash`, and it prints as `Cash`. A `sealed class` works the same way but can
-hold state and constructor parameters shared by all children; nest the children inside it if you
-like (`Download.Idle`).
-
-`when` used as an expression over a sealed type must be **exhaustive**, and with a sealed subject
-it can be, without an `else`:
-
-```kotlin
-fun label(p: Payment): String = when (p) {
-    is Card -> "card ${p.last4}"
-    is Transfer -> "transfer"
-    Cash -> "cash"
-}
-```
-
-Each `is` branch smart-casts `p`, so `p.last4` compiles. Objects are matched by equality, with
-no `is`. Java 17+ has the same idea with `sealed ... permits` and pattern-matching `switch`.
-
-## Pitfalls and compiler errors
-
-- **"'when' expression must be exhaustive. Add the 'is Transfer' branch or an 'else' branch"**:
-  a case is missing. Add it; don't reach for `else`.
-- **`else` switches off the safety net.** With `else`, a new subtype silently lands in the
-  fallback instead of producing a compile error at every `when` that forgot it. Prefer listing
-  the cases.
-- **"Inheritor of sealed class or interface declared in package ... but it must be in package
-  ..."**: subtypes must live next to the sealed parent.
-- A `when` used as a **statement** (its value ignored) over a sealed subject is checked as well
-  since Kotlin 1.7, so missing branches are errors there too.
-- Writing `Cash` without `is` matches the single object; `is Cash` also works but reads as if
-  there could be many.
-
-## What you will practise
-
-You will match payments with an exhaustive `when`, drive a download through a small state machine,
-and render a recursive JSON tree. The challenge evaluates arithmetic expressions built from a
-sealed `Expr` and reports either `Ok(value)` or `Err(message)`, with no exceptions involved.
+[unit.pt]
+title = "Tipos selados e o when exaustivo"
+intro = '''
+Um pagamento é por cartão, por transferência ou em dinheiro, e mais nada. Um download está à espera, a correr, pronto ou falhado. Quando a lista de casos está fechada, podes dizê-lo ao compilador, e ele queixa-se em todos os sítios onde te esqueceste de um. Esta unidade fala do `sealed`, do `data object`, de um `when` sem `else`, de estados que não podem estar errados, de resultados em vez de excepções, e de árvores.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "kt-u13-c1-closed-hierarchies"
-title = "Closed hierarchies and exhaustiveness"
+id = "kt-u13-lesson"
+title = "The compiler knows all the cases"
 points = 5
 difficulty = 13
 intro = '''
-A sum type says "a value is exactly one of these alternatives". When the compiler knows the full
-list of alternatives, it can check every `when` for missing cases, much as a type checker catches
-a missing argument. Sealed types are how Kotlin gives the compiler that list.
+A closed family of types, and a `when` that has to answer for each one.
 '''
-body = '''
-## Sealed means "the list is final"
-
-```kotlin
-sealed interface Shape
-data class Circle(val r: Double) : Shape
-data class Square(val side: Double) : Shape
-```
-
-Nobody outside this file and module can add a third kind of `Shape`. That restriction is
-exactly what makes the next part possible.
-
-## Exhaustive when
-
-```kotlin
-fun area(s: Shape): Double = when (s) {
-    is Circle -> 3.14159 * s.r * s.r
-    is Square -> s.side * s.side
-}
-```
-
-There is no `else`, and none is needed: the compiler has checked that `Circle` and `Square` are
-the only possibilities. Inside each branch `s` is smart-cast, so `s.r` and `s.side` are
-available without a manual cast.
-
-Now add `data class Triangle(...) : Shape`. Every `when` over `Shape` that lacks a
-`Triangle` branch stops compiling, and the error message names the missing branch. With an
-open class and an `else` fallback, the triangle would silently fall through and give a wrong
-answer at run time.
-
-## Modelling state
-
-The same tool models **states**. Instead of a status string plus several nullable fields
-that may or may not be filled, write one subtype per state, holding exactly the data that
-state has:
-
-```kotlin
-sealed interface Load
-data object Loading : Load
-data class Loaded(val text: String) : Load
-data class Failed(val error: String) : Load
-```
-
-A `Loaded` always has text and a `Loading` never does. Impossible states become impossible
-to write.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "kt-u13-d1-payments"
-title = "Match every payment"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
+[unit.step.pt]
+title = "O compilador conhece todos os casos"
 intro = '''
-Pattern matching over a sum type is a case analysis that the compiler can verify: one branch per
-alternative, each one seeing that alternative's fields. Kotlin compiles such a `when` to a chain
-of `instanceof` checks, so it costs no more than the `if`s you would write by hand.
+Uma família fechada de tipos, e um `when` que tem de responder por cada um.
 '''
-prompt = '''
-Declare a sealed `Payment` with two data classes and one data object, then write two exhaustive
-`when` expressions, `describe` and `fee`, with no `else` branch.
 
-**Why:** with a sealed subject, the compiler checks that every kind of payment is handled, and
-each branch is smart-cast to its own subtype.
+[[unit.step.lesson]]
+kind = "text"
+id = "sealed"
+md.en = '''
+## A family that is closed
+
+`sealed interface Payment` says that all the kinds of payment are written here, in this package and module, and nobody outside
+can add another. Each kind is a class with **its own data**: a card has a number, a transfer has a bank. When a kind has no
+data, one object is enough, and you write `data object Cash : Payment`. A `when` with `is` asks which one it is, and in each
+branch Kotlin already knows the type: a smart cast.
 '''
-target = '''
+md.pt = '''
+## Uma família fechada
+
+O `sealed interface Payment` diz que todos os tipos de pagamento estão escritos aqui, neste pacote e módulo, e que ninguém de
+fora pode juntar outro. Cada tipo é uma classe com **os seus dados**: um cartão tem um número, uma transferência tem um banco.
+Quando um tipo não tem dados, chega um objecto, e escreves `data object Cash : Payment`. Um `when` com o `is` pergunta qual é, e
+em cada ramo o Kotlin já sabe o tipo: um smart cast.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "payments"
+code = '''
 sealed interface Payment
 
-data class Card(val last4: String, val amount: Int) : Payment
-data class Transfer(val iban: String, val amount: Int) : Payment
+data class Card(val number: String) : Payment
+data class Transfer(val bank: String, val days: Int) : Payment
 data object Cash : Payment
 
-fun describe(p: Payment): String = when (p) {
-    is Card -> "card ending ${p.last4}: ${p.amount}"
-    is Transfer -> "transfer from ${p.iban.take(4)}: ${p.amount}"
+fun describe(payment: Payment): String = when (payment) {
+    is Card -> "card ending in ${payment.number.takeLast(4)}"
+    is Transfer -> "${payment.bank}, in ${payment.days} days"
     Cash -> "cash"
 }
 
-fun fee(p: Payment): Int = when (p) {
-    is Card -> p.amount * 2 / 100
-    is Transfer -> 50
+fun main() {
+    val payments = listOf(Card("5412750012349012"), Cash, Transfer("BAI", 2))
+    for (payment in payments) println(describe(payment))
+    println(payments[1])
+}
+'''
+output = '''
+card ending in 9012
+cash
+BAI, in 2 days
+Cash
+'''
+note.en = '''
+There is no `else`: the compiler checked that the three cases are all there are. `Cash` is a single object, so you compare it
+by its name, without `is`. The `data` before `object` gives it a readable text.
+'''
+note.pt = '''
+Não há `else`: o compilador verificou que os três casos são todos os que existem. O `Cash` é um só objecto, por isso
+compara-lo pelo nome, sem o `is`. O `data` antes do `object` dá-lhe um texto legível.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "forgotten"
+code = '''
+sealed interface Payment
+
+data class Card(val number: String) : Payment
+data object Cash : Payment
+data class Phone(val number: String) : Payment
+
+fun fee(payment: Payment): Int = when (payment) {
+    is Card -> 100
     Cash -> 0
 }
 
 fun main() {
-    val payments = listOf(Card("4242", 10_000), Transfer("PT50000201", 2_500), Cash)
-    for (p in payments) {
-        println("${describe(p)} (fee ${fee(p)})")
-    }
-    println(Cash)
+    println(fee(Phone("923456789")))
 }
 '''
-line_comments = [
-  "A sealed interface: every implementation must be declared in this file.",
-  "",
-  "An alternative that carries data: the last four digits and the amount in cents.",
-  "A second alternative with its own fields.",
-  "A `data object` is the single instance of an alternative with no data.",
-  "",
-  "`when` is the function's value, so it must cover every subtype.",
-  "`is Card` checks the type and smart-casts `p`, so `p.last4` compiles.",
-  "`take(4)` keeps the first four characters of the IBAN.",
-  "An object is matched by equality, without `is`.",
-  "No `else`: the three branches are provably complete.",
-  "",
-  "A second exhaustive `when` over the same family.",
-  "Two per cent of the amount, in integer cents.",
-  "A flat fee for transfers.",
-  "Cash is free.",
-  "Ends `fee`.",
-  "",
-  "The entry point of the program.",
-  "One payment of each kind; the list's type is inferred as `List<Payment>`.",
-  "Walks the payments.",
-  "Combines both functions for each payment.",
-  "Ends the loop.",
-  "A `data object` gets a readable `toString`, so this prints `Cash`.",
-  "Ends `main`.",
-]
-explanation = '''
-The program printed `card ending 4242: 10000 (fee 200)`, `transfer from PT50: 2500 (fee 50)`,
-`cash (fee 0)` and finally `Cash`. Both `when` expressions compile without `else` because
-`Payment` is sealed and all three subtypes have a branch. Delete the `Cash ->` line in `fee` and
-the compiler reports that the `when` must be exhaustive and names the missing case.
-'''
+error = "'when' expression must be exhaustive"
+fixed = '''
+sealed interface Payment
 
-[[unit.step]]
-kind = "drill"
-id = "kt-u13-d2-state-machine"
-title = "A download as a state machine"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
-intro = '''
-A finite-state machine is a set of states plus a transition function `(state, event) -> state`.
-Encoding each state as its own subtype means each state carries exactly the data that makes sense
-for it, so a finished download can't have a progress percentage and an idle one can't have an
-error.
-'''
-prompt = '''
-Model a download with a sealed class whose nested subtypes are `Idle`, `InProgress`, `Done` and
-`Failed`. Write `render` and the transition function `next`, then drive the machine with a list
-of events.
+data class Card(val number: String) : Payment
+data object Cash : Payment
+data class Phone(val number: String) : Payment
 
-**Why:** a sealed state type plus a pure transition function is the standard way to model UI and
-protocol state in Kotlin, and the compiler checks that every state is handled.
-'''
-target = '''
-sealed class Download {
-    data object Idle : Download()
-    data class InProgress(val percent: Int) : Download()
-    data class Done(val bytes: Long) : Download()
-    data class Failed(val reason: String) : Download()
-}
-
-fun render(state: Download): String = when (state) {
-    Download.Idle -> "waiting"
-    is Download.InProgress -> "downloading ${state.percent}%"
-    is Download.Done -> "finished, ${state.bytes} bytes"
-    is Download.Failed -> "error: ${state.reason}"
-}
-
-fun next(state: Download, event: String): Download = when (state) {
-    Download.Idle -> if (event == "start") Download.InProgress(0) else state
-    is Download.InProgress -> when {
-        event == "fail" -> Download.Failed("network")
-        state.percent + 50 >= 100 -> Download.Done(2048)
-        else -> Download.InProgress(state.percent + 50)
-    }
-    is Download.Done, is Download.Failed -> state
+fun fee(payment: Payment): Int = when (payment) {
+    is Card -> 100
+    Cash -> 0
+    is Phone -> 50
 }
 
 fun main() {
-    var state: Download = Download.Idle
-    println(render(state))
-    for (event in listOf("start", "tick", "tick", "tick")) {
-        state = next(state, event)
-        println(render(state))
-    }
+    println(fee(Phone("923456789")))
 }
 '''
-line_comments = [
-  "A sealed class: its subtypes are nested inside it.",
-  "The waiting state has no data, so it is a `data object`.",
-  "While downloading, the only data is the progress.",
-  "A finished download knows its size.",
-  "A failed one knows why.",
-  "Ends `Download`.",
-  "",
-  "Turns any state into a line of text.",
-  "Nested subtypes are named through the parent: `Download.Idle`.",
-  "`%` right after a template is just a literal percent sign.",
-  "Smart cast gives access to `bytes`.",
-  "Smart cast gives access to `reason`.",
-  "Ends `render`: all four states are covered, with no `else`.",
-  "",
-  "The transition function: the current state and an event give the next state.",
-  "From `Idle`, only `start` moves the machine.",
-  "A `when` without a subject is a chain of conditions.",
-  "Any state in progress can fail.",
-  "Reaching 100 per cent finishes the download.",
-  "Otherwise progress advances by 50.",
-  "Ends the inner `when`.",
-  "One branch may list several types; finished states never change.",
-  "Ends `next`.",
-  "",
-  "The entry point of the program.",
-  "A `var`, because the machine moves from state to state.",
-  "Prints `waiting`.",
-  "Feeds four events, one at a time.",
-  "Replaces the state with the result of the transition.",
-  "Prints the new state.",
-  "Ends the loop.",
-  "Ends `main`.",
-]
-explanation = '''
-The output was `waiting`, `downloading 0%`, `downloading 50%`, `finished, 2048 bytes` and
-`finished, 2048 bytes` again. `start` left `Idle`, the first `tick` advanced to 50, the second
-reached 100 and produced `Done`, and the last `tick` hit the branch for finished states, which
-returns the state unchanged. Notice that no state carries fields it doesn't need: there is no
-nullable `percent` or `reason` anywhere.
+note.en = '''
+Somebody added `Phone` and forgot this function. The message names the missing case. With an `else -> 0` it would have compiled,
+and payments by phone would be free without anybody noticing. That is why you leave the `else` out.
+'''
+note.pt = '''
+Alguém juntou o `Phone` e esqueceu-se desta função. A mensagem diz o caso que falta. Com um `else -> 0` tinha compilado, e os
+pagamentos por telefone ficavam de graça sem ninguém dar por isso. É por isso que se deixa o `else` de fora.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "kt-u13-d3-json-tree"
-title = "A recursive sealed tree"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
-intro = '''
-Sealed types can refer to themselves, which makes them the natural encoding of trees: a JSON
-document is either a leaf (null, boolean, number, string) or a node that contains more JSON.
-Functions over such trees follow the structure of the type, one branch per case and one recursive
-call per child.
+[[unit.step.lesson]]
+kind = "text"
+id = "states"
+md.en = '''
+## States that cannot be wrong
+
+A download with `status: String`, `text: String?` and `error: String?` can be "done" without a text, or have a text **and** an
+error. With one class for each state, each one has exactly what it needs, and the wrong mixtures cannot even be written.
 '''
-prompt = '''
-Declare a sealed `Json` with six alternatives, two of which contain more `Json`. Write a
-recursive `render` and a `depth` function, then print a small document.
+md.pt = '''
+## Estados que não podem estar errados
 
-**Why:** recursion over a sealed tree is how compilers, serializers and UI frameworks walk their
-data, and an exhaustive `when` makes sure no kind of node is forgotten.
+Um download com `status: String`, `text: String?` e `error: String?` pode estar «pronto» sem texto, ou ter um texto **e** um
+erro. Com uma classe para cada estado, cada um tem exactamente o que precisa, e as misturas erradas nem se conseguem escrever.
 '''
-target = '''
-sealed interface Json
 
-data object JNull : Json
-data class JBool(val value: Boolean) : Json
-data class JNum(val value: Int) : Json
-data class JStr(val value: String) : Json
-data class JArr(val items: List<Json>) : Json
-data class JObj(val fields: Map<String, Json>) : Json
+[[unit.step.lesson]]
+kind = "trace"
+id = "states-trace"
+code = '''
+sealed interface Load
+data class Waiting(val seconds: Int) : Load
+data class Loaded(val text: String) : Load
 
-fun render(j: Json): String = when (j) {
-    JNull -> "null"
-    is JBool -> j.value.toString()
-    is JNum -> j.value.toString()
-    is JStr -> "\"${j.value}\""
-    is JArr -> j.items.joinToString(",", "[", "]") { render(it) }
-    is JObj -> j.fields.entries.joinToString(",", "{", "}") { (k, v) -> "\"$k\":${render(v)}" }
-}
-
-fun depth(j: Json): Int = when (j) {
-    is JArr -> 1 + (j.items.maxOfOrNull { depth(it) } ?: 0)
-    is JObj -> 1 + (j.fields.values.maxOfOrNull { depth(it) } ?: 0)
-    else -> 0
+fun next(load: Load): Load = when (load) {
+    is Waiting -> if (load.seconds > 1) Waiting(load.seconds - 1) else Loaded("ready")
+    is Loaded -> load
 }
 
 fun main() {
-    val langs = JArr(listOf(JStr("kt"), JStr("go")))
-    val doc = JObj(mapOf("name" to JStr("Ada"), "langs" to langs, "admin" to JBool(true), "boss" to JNull))
-    println(render(doc))
-    println("depth ${depth(doc)}")
+    var state: Load = Waiting(2)
+    state = next(state)
+    state = next(state)
+    println(state)
 }
 '''
-line_comments = [
-  "The sealed root of the tree.",
-  "",
-  "The JSON `null`, a single value.",
-  "A leaf holding `true` or `false`.",
-  "A leaf holding a number (whole numbers only, to keep things small).",
-  "A leaf holding a string.",
-  "A node: a list of child values, each of which is any `Json`.",
-  "A node: named child values; `mapOf` keeps insertion order.",
-  "",
-  "Renders a tree as compact JSON text.",
-  "The single null object.",
-  "Leaves render their value directly.",
-  "Numbers too.",
-  'Strings are wrapped in quotes; `\"` is an escaped quote inside a Kotlin string.',
-  "Recursion: render each child and join them between brackets.",
-  "Destructures each map entry into `k` and `v`, then recurses into the value.",
-  "Ends `render`.",
-  "",
-  "How many levels of nesting the tree has.",
-  "An array is one level deeper than its deepest child (0 children counts as 0).",
-  "Same for objects, over their values.",
-  "`else` is allowed, but a new container type would now silently count as a leaf.",
-  "Ends `depth`.",
-  "",
-  "The entry point of the program.",
-  "A nested array of two strings.",
-  "A document mixing every kind of value.",
-  'Prints `{"name":"Ada","langs":["kt","go"],"admin":true,"boss":null}`.',
-  "Prints `depth 2`: the object, then the array inside it.",
-  "Ends `main`.",
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "state", value = "string", to = "a" },
 ]
-explanation = '''
-The program printed `{"name":"Ada","langs":["kt","go"],"admin":true,"boss":null}` and then
-`depth 2`. `render` has one branch per alternative, and the two container branches call
-`render` again on every child, so the recursion mirrors the shape of the data. `depth` uses
-`else` to treat all leaves alike. That compiles, but it is a trade-off: if you later add, say,
-a `JSet` container, `render` refuses to compile until you handle it, while `depth` quietly
-returns 0 for it.
+heap = [
+  { id = "a", value = "Waiting(seconds=2)" },
+]
+[unit.step.lesson.frames.note]
+en = "The state is one object, with only the data of this state."
+pt = "O estado é um objecto, só com os dados deste estado."
+
+[[unit.step.lesson.frames]]
+line = 13
+stack = [
+  { name = "state", value = "string", to = "b" },
+]
+heap = [
+  { id = "b", value = "Waiting(seconds=1)" },
+]
+[unit.step.lesson.frames.note]
+en = "`next` did not change the old object: it gave a new one, with one second less."
+pt = "O `next` não mudou o objecto antigo: deu um novo, com um segundo a menos."
+
+[[unit.step.lesson.frames]]
+line = 14
+stack = [
+  { name = "state", value = "string", to = "c" },
+]
+heap = [
+  { id = "c", value = "Loaded(text=\"ready\")" },
+]
+[unit.step.lesson.frames.note]
+en = "Now it is a `Loaded`, which has a text and no seconds. It prints `Loaded(text=ready)`."
+pt = "Agora é um `Loaded`, que tem um texto e não tem segundos. Imprime `Loaded(text=ready)`."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "wrong-data"
+code = '''
+sealed interface Load
+data object Waiting : Load
+data class Loaded(val text: String) : Load
+
+fun show(load: Load): String = load.text
+
+fun main() {
+    println(show(Loaded("ready")))
+}
 '''
+error = "unresolved reference 'text'"
+fixed = '''
+sealed interface Load
+data object Waiting : Load
+data class Loaded(val text: String) : Load
+
+fun show(load: Load): String = when (load) {
+    Waiting -> "wait"
+    is Loaded -> load.text
+}
+
+fun main() {
+    println(show(Loaded("ready")))
+}
+'''
+note.en = '''
+A `Load` may still be waiting, and then there is no text. First ask which state it is, and only inside the right branch does
+`text` exist.
+'''
+note.pt = '''
+Um `Load` ainda pode estar à espera, e aí não há texto. Primeiro pergunta em que estado está, e só dentro do ramo certo é que o
+`text` existe.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "results"
+md.en = '''
+## An answer that says why not
+
+A `null` says "there is no value", but not **why**. With a sealed type a function can answer with the value **or** with the
+reason, and whoever receives it cannot forget the second case. The compiler does not let them reach the value without asking.
+'''
+md.pt = '''
+## Uma resposta que diz porque não
+
+Um `null` diz «não há valor», mas não diz **porquê**. Com um tipo selado, uma função pode responder com o valor **ou** com a
+razão, e quem a recebe não se pode esquecer do segundo caso. O compilador não a deixa chegar ao valor sem perguntar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "results-run"
+code = '''
+sealed interface Parsed
+data class Good(val amount: Int) : Parsed
+data class Bad(val reason: String) : Parsed
+
+fun parse(text: String): Parsed {
+    val amount = text.trim().toIntOrNull() ?: return Bad("'$text' is not a number")
+    return if (amount > 0) Good(amount) else Bad("$amount is not positive")
+}
+
+fun main() {
+    for (text in listOf("250", "abc", "-5")) {
+        val answer = when (val parsed = parse(text)) {
+            is Good -> "pay ${parsed.amount}"
+            is Bad -> "error: ${parsed.reason}"
+        }
+        println(answer)
+    }
+}
+'''
+output = '''
+pay 250
+error: 'abc' is not a number
+error: -5 is not positive
+'''
+note.en = '''
+`when (val parsed = parse(text))` gives a name to what is being examined, so each branch can use its data.
+'''
+note.pt = '''
+O `when (val parsed = parse(text))` dá um nome ao que está a ser examinado, para cada ramo poder usar os seus dados.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "trees"
+md.en = '''
+## A type that contains itself
+
+A folder has files and other folders. A sealed type can have cases that contain **the same type**, and then it describes a
+tree. The function that walks over it has the same shape: one branch for each case, and the case that contains others calls the
+function again for each of them.
+'''
+md.pt = '''
+## Um tipo que se contém a si próprio
+
+Uma pasta tem ficheiros e outras pastas. Um tipo selado pode ter casos que contêm **o mesmo tipo**, e então descreve uma árvore.
+A função que a percorre tem a mesma forma: um ramo para cada caso, e o caso que contém outros volta a chamar a função para cada
+um deles.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "tree"
+code = '''
+sealed interface Entry
+data class File(val name: String, val size: Int) : Entry
+data class Folder(val name: String, val entries: List<Entry>) : Entry
+
+fun size(entry: Entry): Int = when (entry) {
+    is File -> entry.size
+    is Folder -> entry.entries.sumOf { size(it) }
+}
+
+fun main() {
+    val photos = Folder("photos", listOf(File("sea.jpg", 300), File("sun.jpg", 200)))
+    val home = Folder("home", listOf(File("notes.txt", 10), photos, Folder("empty", emptyList())))
+    println(size(photos))
+    println(size(home))
+}
+'''
+output = '''
+500
+510
+'''
+note.en = '''
+`size(home)` asked for the size of each of its three entries, and one of them asked again for each of its own. An empty folder
+gives 0, because the sum of nothing is 0.
+'''
+note.pt = '''
+O `size(home)` pediu o tamanho de cada uma das suas três entradas, e uma delas voltou a pedi-lo para cada uma das suas. Uma pasta
+vazia dá 0, porque a soma de nada é 0.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "why-no-else"
+question.en = "Why should a `when` over a sealed type have no `else`?"
+question.pt = "Porque é que um `when` sobre um tipo selado não deve ter `else`?"
+options = [
+  { en = "So that adding a new case makes the compiler point at every place that has to handle it", pt = "Para que, ao juntar um caso novo, o compilador aponte todos os sítios que têm de o tratar" },
+  { en = "Because `else` is not allowed there", pt = "Porque o `else` não é permitido ali" },
+  { en = "Because it runs faster", pt = "Porque corre mais depressa" },
+]
+answer = 0
+why.en = "`else` is allowed, but it swallows the cases that do not exist yet, and the mistake only shows up while the program runs."
+why.pt = "O `else` é permitido, mas engole os casos que ainda não existem, e o erro só aparece com o programa a correr."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "It means", pt = "Quer dizer" },
+]
+rows = [
+  [
+    { en = "`sealed interface S`", pt = "`sealed interface S`" },
+    { en = "All the cases are known", pt = "Os casos são todos conhecidos" },
+  ],
+  [
+    { en = "`data class A(…) : S`", pt = "`data class A(…) : S`" },
+    { en = "A case with its own data", pt = "Um caso com os seus dados" },
+  ],
+  [
+    { en = "`data object B : S`", pt = "`data object B : S`" },
+    { en = "A case with no data", pt = "Um caso sem dados" },
+  ],
+  [
+    { en = "`is A ->`, `B ->`", pt = "`is A ->`, `B ->`" },
+    { en = "Is it an `A`? Is it that object?", pt = "É um `A`? É aquele objecto?" },
+  ],
+  [
+    { en = "`when (val r = f())`", pt = "`when (val r = f())`" },
+    { en = "Examine a result and give it a name", pt = "Examinar um resultado e dar-lhe um nome" },
+  ],
+  [
+    { en = "No `else`", pt = "Sem `else`" },
+    { en = "The compiler tells you what is missing", pt = "O compilador diz-te o que falta" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "kt-u13-x1-eval"
-title = "Evaluate an expression tree"
+title = "Work out an expression"
 points = 30
 difficulty = 13
+task = "write"
 entry = "eval"
-intro = '''
-An abstract syntax tree (AST) is how interpreters and compilers represent a program: each node is
-one construct, and evaluation is a recursive walk that follows the tree's shape. Returning a sealed
-`Ok` or `Err` instead of throwing makes failure part of the type, so the caller can't forget to
-handle it.
-'''
+intro = "A tree, a result that can be an error, and no exceptions."
+run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
 instructions = '''
-## Your turn
+An expression such as `(2 + 3) * x` is kept as a tree: `Mul(Add(Num(2), Num(3)), Var("x"))`. The types are given, and so is the
+result, `Ok(value)` or `Err(message)`. Write `eval(e: Expr, env: Map<String, Int>): EvalResult`.
 
-The starter declares the expression tree and the result type (don't change them):
+- `Num` is worth its value. `Var` is worth what `env` says; a name that is not there gives `Err("unknown variable <name>")`.
+- `Neg` changes the sign. `Add`, `Mul` and `Div` use the operators of `Int`: `7 / 2` is `3`.
+- Dividing by 0, even when the 0 was calculated, gives `Err("division by zero")`.
+- When a part gives an `Err`, that is the answer. The **left** side is worked out first, so its error wins.
+- Use `when` without `else`, and do not throw exceptions.
 
-```kotlin
-sealed interface Expr
-data class Num(val value: Int) : Expr
-data class Var(val name: String) : Expr
-data class Neg(val arg: Expr) : Expr
-data class Add(val left: Expr, val right: Expr) : Expr
-data class Mul(val left: Expr, val right: Expr) : Expr
-data class Div(val left: Expr, val right: Expr) : Expr
-
-sealed interface EvalResult
-data class Ok(val value: Int) : EvalResult
-data class Err(val message: String) : EvalResult
-```
-
-Implement:
-
-```kotlin
-fun eval(e: Expr, env: Map<String, Int>): EvalResult
-```
-
-Rules:
-
-- `Num` evaluates to its value. `Var` looks its name up in `env`; a missing name gives
-  `Err("unknown variable <name>")`.
-- `Neg` negates its argument. `Add`, `Mul` and `Div` combine their two operands with Kotlin's
-  `Int` operators; `Div` truncates toward zero, as `/` does.
-- Dividing by zero (including by a sub-expression that evaluates to 0) gives
-  `Err("division by zero")`.
-- Errors propagate: if an operand evaluates to an `Err`, return that same `Err`. Evaluate the
-  **left** operand first, so when both sides fail the left error wins.
-- Use exhaustive `when` expressions over `Expr` and `EvalResult`, with no `else` branch, and
-  don't throw exceptions.
-
-Examples:
-
-- `eval(Mul(Add(Num(2), Num(3)), Neg(Num(4))), emptyMap())` is `Ok(-20)`.
-- `eval(Div(Num(7), Var("x")), mapOf("x" to 2))` is `Ok(3)`.
-- `eval(Add(Var("a"), Div(Num(1), Num(0))), emptyMap())` is `Err("unknown variable a")`.
-
-**Hint:** write a small private helper that evaluates both operands of a binary node and, when
-both are `Ok`, applies an operation passed in as a lambda such as `{ a, b -> a + b }`.
-
-Hidden tests decide correctness.
+- `eval(Mul(Add(Num(2), Num(3)), Neg(Num(4))), emptyMap())` → `Ok(-20)`
+- `eval(Add(Var("a"), Div(Num(1), Num(0))), emptyMap())` → `Err("unknown variable a")`
 '''
 starter = '''
 sealed interface Expr
@@ -8739,8 +8936,30 @@ test("a deep tree") {
     equal(eval(m, mapOf("x" to -8)), Ok(-8))
 }
 '''
+hints = [
+  { en = "For `Neg`: `when (val r = eval(e.arg, env)) { is Ok -> Ok(-r.value); is Err -> r }`. The error goes up as it is.", pt = "Para o `Neg`: `when (val r = eval(e.arg, env)) { is Ok -> Ok(-r.value); is Err -> r }`. O erro sobe tal como está." },
+  { en = "The three operations with two sides start in the same way. Write a function that works out both and receives what to do with the two numbers: `op: (Int, Int) -> EvalResult`.", pt = "As três operações com dois lados começam da mesma maneira. Escreve uma função que calcula os dois e recebe o que fazer com os dois números: `op: (Int, Int) -> EvalResult`." },
+  { en = "`val l = when (val r = eval(left, env)) { is Ok -> r.value; is Err -> return r }` leaves a plain `Int` in `l`, or leaves the function.", pt = "O `val l = when (val r = eval(left, env)) { is Ok -> r.value; is Err -> return r }` deixa um simples `Int` no `l`, ou sai da função." },
+]
+[unit.step.pt]
+title = "Calcular uma expressão"
+intro = "Uma árvore, um resultado que pode ser um erro, e nenhuma excepção."
+instructions = '''
+Uma expressão como `(2 + 3) * x` guarda-se como uma árvore: `Mul(Add(Num(2), Num(3)), Var("x"))`. Os tipos são dados, e o
+resultado também: `Ok(value)` ou `Err(message)`. Escreve o `eval(e: Expr, env: Map<String, Int>): EvalResult`.
 
+- O `Num` vale o seu valor. O `Var` vale o que o `env` diz; um nome que não está lá dá `Err("unknown variable <name>")`.
+- O `Neg` troca o sinal. O `Add`, o `Mul` e o `Div` usam os operadores do `Int`: `7 / 2` é `3`.
+- Dividir por 0, mesmo quando o 0 foi calculado, dá `Err("division by zero")`.
+- Quando uma parte dá um `Err`, a resposta é essa. O lado **esquerdo** calcula-se primeiro, por isso o erro dele ganha.
+- Usa o `when` sem `else`, e não lances excepções.
+
+- `eval(Mul(Add(Num(2), Num(3)), Neg(Num(4))), emptyMap())` → `Ok(-20)`
+- `eval(Add(Var("a"), Div(Num(1), Num(0))), emptyMap())` → `Err("unknown variable a")`
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(h)"
 solution = '''
 sealed interface Expr
 
@@ -8787,380 +9006,641 @@ private fun binary(
     return op(l, rv)
 }
 '''
-time = "O(n)"
-space = "O(h)"
 justification = '''
-Let `n` be the number of nodes in the tree and `h` its height. `eval` visits each node at most
-once and does constant work there: a map lookup (expected O(1) in a hash map), an arithmetic
-operation, or a `when` over a result. So the time is **O(n)**. An error can only make it
-faster, because the walk stops climbing as soon as `return r` hands the `Err` back up.
+Each of the n nodes is visited at most once. The memory is one call for each level of the tree, h. If you add a `Sub` tomorrow, the file stops compiling until `eval` knows what to do with it.
+'''
+justification_pt = '''
+Cada um dos n nós é visitado no máximo uma vez. A memória é uma chamada por cada nível da árvore, h. Se amanhã juntares um `Sub`, o ficheiro deixa de compilar até o `eval` saber o que fazer com ele.
+'''
 
-The extra space is the recursion stack: one frame per node on the current path from the root,
-so **O(h)**. For a balanced tree that is O(log n); for the degenerate chain in the tests
-(5,000 nested `Add`s) it is O(n). The results themselves are tiny `Ok` and `Err` objects that
-are discarded as soon as their parent has used them.
+[[unit.step]]
+kind = "challenge"
+id = "kt-u13-x2-delivery"
+title = "The delivery that says nothing"
+points = 25
+difficulty = 13
+task = "fix"
+entry = "message"
+intro = "An `else` that hides two forgotten cases."
+run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
+instructions = '''
+`message(status)` tells a customer where the parcel is. Two states were added later, and nobody saw that they fall into the
+`else`. **Fix it**, handling every state and leaving the `else` out.
 
-`when (val r = eval(...))` binds the result and smart-casts it in each branch, and `is Err ->
-return r` both propagates the error and leaves `l` typed as a plain `Int`. Because both `when`s
-are exhaustive without `else`, adding a new `Expr` node such as `Mod` would stop this file from
-compiling until it is handled. That is exactly the guarantee the sealed types buy.
+- `Preparing` → `"We are preparing your order"`
+- `OnTheWay(2)` → `"Arrives in 2 days"`, and `OnTheWay(1)` → `"Arrives tomorrow"`
+- `Delivered("Ana")` → `"Delivered to Ana"`
+- `Returned("wrong address")` → `"Returned: wrong address"`
+'''
+starter = '''
+sealed interface Status
+
+data object Preparing : Status
+data class OnTheWay(val days: Int) : Status
+data class Delivered(val to: String) : Status
+data class Returned(val reason: String) : Status
+
+// What to tell the customer about a parcel.
+fun message(status: Status): String = when (status) {
+    is OnTheWay -> "Arrives in ${status.days} days"
+    else -> "We are preparing your order"
+}
+'''
+tests = '''
+test("still in the shop") { equal(message(Preparing), "We are preparing your order") }
+test("on the way") {
+    equal(message(OnTheWay(2)), "Arrives in 2 days")
+    equal(message(OnTheWay(10)), "Arrives in 10 days")
+}
+test("one day is tomorrow") { equal(message(OnTheWay(1)), "Arrives tomorrow") }
+test("delivered") { equal(message(Delivered("Ana")), "Delivered to Ana") }
+test("returned") { equal(message(Returned("wrong address")), "Returned: wrong address") }
+'''
+hints = [
+  { en = "Delete the `else` first: the compiler gives you the list of what is missing.", pt = "Apaga primeiro o `else`: o compilador dá-te a lista do que falta." },
+  { en = "A branch can hold an `if`: `is OnTheWay -> if (status.days == 1) … else …`.", pt = "Um ramo pode ter um `if`: `is OnTheWay -> if (status.days == 1) … else …`." },
+]
+[unit.step.pt]
+title = "A entrega que não diz nada"
+intro = "Um `else` que esconde dois casos esquecidos."
+instructions = '''
+O `message(status)` diz a um cliente onde está a encomenda. Dois estados foram juntos mais tarde, e ninguém viu que caem no
+`else`. **Corrige-o**, tratando todos os estados e deixando o `else` de fora.
+
+- `Preparing` → `"We are preparing your order"`
+- `OnTheWay(2)` → `"Arrives in 2 days"`, e `OnTheWay(1)` → `"Arrives tomorrow"`
+- `Delivered("Ana")` → `"Delivered to Ana"`
+- `Returned("wrong address")` → `"Returned: wrong address"`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+sealed interface Status
+
+data object Preparing : Status
+data class OnTheWay(val days: Int) : Status
+data class Delivered(val to: String) : Status
+data class Returned(val reason: String) : Status
+
+// What to tell the customer about a parcel.
+fun message(status: Status): String = when (status) {
+    Preparing -> "We are preparing your order"
+    is OnTheWay -> if (status.days == 1) "Arrives tomorrow" else "Arrives in ${status.days} days"
+    is Delivered -> "Delivered to ${status.to}"
+    is Returned -> "Returned: ${status.reason}"
+}
+'''
+justification = '''
+A few questions and a short text. What changed is who looks for forgotten cases: now it is the compiler, and not the customer.
+'''
+justification_pt = '''
+Algumas perguntas e um texto curto. O que mudou foi quem procura os casos esquecidos: agora é o compilador, e não o cliente.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "kt-u13-x3-menu"
+title = "Walk over a menu"
+points = 30
+difficulty = 14
+task = "complete"
+entry = "countItems"
+intro = "One function for each question, with the same shape as the tree."
+run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
+instructions = '''
+A `Menu` entry is an `Item`, with a name and a price, or a `Section`, with a title and more entries inside, as deep as you want.
+`countItems` is done. **Complete** `cheapest`, which gives the lowest price or `null` when there is no item, and `outline`,
+which gives the lines of the menu with two spaces for each level.
+
+- With `Section("Drinks", listOf(Item("water", 300), Section("Hot", listOf(Item("tea", 500)))))`: `cheapest` → `300`, and
+  `outline` → `["Drinks", "  water 300", "  Hot", "    tea 500"]`
+'''
+starter = '''
+sealed interface Menu
+
+data class Item(val name: String, val price: Int) : Menu
+data class Section(val title: String, val entries: List<Menu>) : Menu
+
+// How many items there are, at any depth.
+fun countItems(menu: Menu): Int = when (menu) {
+    is Item -> 1
+    is Section -> menu.entries.sumOf { countItems(it) }
+}
+
+// The lowest price at any depth, or null when there is no item.
+fun cheapest(menu: Menu): Int? = when (menu) {
+    is Item -> menu.price
+    is Section -> null // TODO: the lowest among the entries that have one
+}
+
+// The lines of the menu, with two spaces before each line for every level.
+fun outline(menu: Menu, level: Int = 0): List<String> = when (menu) {
+    is Item -> listOf("  ".repeat(level) + "${menu.name} ${menu.price}")
+    is Section -> listOf("  ".repeat(level) + menu.title) // TODO: and the lines of the entries, one level deeper
+}
+'''
+tests = '''
+val drinks = Section("Drinks", listOf(Item("water", 300), Section("Hot", listOf(Item("tea", 500), Item("coffee", 250)))))
+test("counts at any depth") {
+    equal(countItems(drinks), 3)
+    equal(countItems(Section("empty", emptyList())), 0)
+}
+test("the cheapest at any depth") {
+    equal(cheapest(drinks), 250)
+    equal(cheapest(Item("water", 300)), 300)
+}
+test("no items, no price") {
+    equal(cheapest(Section("empty", emptyList())), null)
+    equal(cheapest(Section("a", listOf(Section("b", emptyList())))), null)
+    equal(cheapest(Section("a", listOf(Section("b", emptyList()), Item("x", 9)))), 9)
+}
+test("the outline has two spaces for each level") {
+    equal(outline(drinks), listOf("Drinks", "  water 300", "  Hot", "    tea 500", "    coffee 250"))
+    equal(outline(Item("water", 300)), listOf("water 300"))
+}
+'''
+hints = [
+  { en = "`menu.entries.mapNotNull { cheapest(it) }` keeps the prices that exist, and `minOrNull()` answers for an empty list.", pt = "O `menu.entries.mapNotNull { cheapest(it) }` fica com os preços que existem, e o `minOrNull()` responde por uma lista vazia." },
+  { en = "`list + menu.entries.flatMap { outline(it, level + 1) }`: `flatMap` joins the lists that each entry gives into one.", pt = "`lista + menu.entries.flatMap { outline(it, level + 1) }`: o `flatMap` junta numa só as listas que cada entrada dá." },
+]
+[unit.step.pt]
+title = "Percorrer um menu"
+intro = "Uma função para cada pergunta, com a mesma forma da árvore."
+instructions = '''
+Uma entrada do `Menu` é um `Item`, com um nome e um preço, ou uma `Section`, com um título e mais entradas lá dentro, com a
+profundidade que quiseres. O `countItems` está feito. **Completa** o `cheapest`, que dá o preço mais baixo ou `null` quando não
+há nenhum artigo, e o `outline`, que dá as linhas do menu com dois espaços por cada nível.
+
+- Com `Section("Drinks", listOf(Item("water", 300), Section("Hot", listOf(Item("tea", 500)))))`: `cheapest` → `300`, e
+  `outline` → `["Drinks", "  water 300", "  Hot", "    tea 500"]`
+'''
+[unit.step.gabarito]
+time = "O(n · h)"
+space = "O(n)"
+solution = '''
+sealed interface Menu
+
+data class Item(val name: String, val price: Int) : Menu
+data class Section(val title: String, val entries: List<Menu>) : Menu
+
+// How many items there are, at any depth.
+fun countItems(menu: Menu): Int = when (menu) {
+    is Item -> 1
+    is Section -> menu.entries.sumOf { countItems(it) }
+}
+
+// The lowest price at any depth, or null when there is no item.
+fun cheapest(menu: Menu): Int? = when (menu) {
+    is Item -> menu.price
+    is Section -> menu.entries.mapNotNull { cheapest(it) }.minOrNull()
+}
+
+// The lines of the menu, with two spaces before each line for every level.
+fun outline(menu: Menu, level: Int = 0): List<String> = when (menu) {
+    is Item -> listOf("  ".repeat(level) + "${menu.name} ${menu.price}")
+    is Section -> listOf("  ".repeat(level) + menu.title) + menu.entries.flatMap { outline(it, level + 1) }
+}
+'''
+justification = '''
+`countItems` and `cheapest` visit each of the n entries once. `outline` also copies each line once for each of the h levels above it, which only matters in very deep menus.
+'''
+justification_pt = '''
+O `countItems` e o `cheapest` visitam cada uma das n entradas uma vez. O `outline` também copia cada linha uma vez por cada um dos h níveis acima dela, o que só importa em menus muito fundos.
 '''
 
 [[unit]]
 id = "kt-u14-extensions"
 title = "Extension functions and properties"
-level = "intermediate"
-difficulty = 14
 intro = '''
-Extensions let you add functions and properties to a type you don't own, such as `String`, `Int`
-or `List`, and call them with ordinary dot syntax. Much of Kotlin's standard library is built this
-way. You will write extension functions and properties, extend nullable and generic types, see
-why extensions are resolved at compile time, and finish with a small toolkit of text helpers.
+You often wish a type had one more function: a text that knows how to become a label, a number that knows how to show itself as money. With extensions you write that function yourself, for any type, even `String`, and call it with a dot like the others. This unit covers extension functions and properties, extending types that may be `null` and lists, and the two rules that explain which function runs.
 '''
-concepts = '''
-## The idea
+difficulty = 14
+level = "intermediate"
 
-Often you want an operation that "belongs" to a type you can't edit: `isPalindrome` on
-`String`, or `secondOrNull` on a list. In Java the answer is a utility class full of static
-methods, `StringUtils.isPalindrome(s)`, which reads inside out and hides the operation from
-auto-completion. An **extension** gives the same static function a nicer call site: `s.isPalindrome()`.
-
-Crucially, an extension does **not** modify the class. Nothing is inserted into `String`.
-The compiler simply rewrites `s.isPalindrome()` as a call to a static function that receives `s`
-as its first argument.
-
-## How Kotlin does it
-
-Prefix the function name with the type being extended, the **receiver type**. Inside the body,
-`this` is the receiver, and it can be left implicit:
-
-```kotlin
-fun Int.isEven(): Boolean = this % 2 == 0
-fun String.words(): List<String> = trim().split(" ")
-
-println(10.isEven())        // true
-```
-
-**Extension properties** work the same way but have no backing field, so they need a getter:
-
-```kotlin
-val String.lastChar: Char
-    get() = this[length - 1]
-```
-
-Receivers may be **nullable**, in which case the extension can be called on `null` and must
-deal with it; `isNullOrEmpty()` in the standard library is one. They may also be **generic**:
-`fun <T> List<T>.secondOrNull(): T?` works for every list.
-
-An extension is visible where it is declared. A top-level one is usable in its file and package,
-and elsewhere after an `import`. One declared inside a class or function is only visible there,
-which is a good way to keep a helper local.
-
-## Pitfalls and compiler errors
-
-- **Extensions are resolved statically.** The receiver's *declared* type picks the function,
-  not the object's run-time class. If `fun Shape.kind()` and `fun Circle.kind()` both exist, a
-  `Circle` stored in a `val s: Shape` calls the `Shape` version. Extensions are not virtual.
-- **Members win.** If the class already has a member with the same signature, the member is
-  called and the extension is ignored, with only a warning ("Extension is shadowed by a member").
-- **No access to private members.** An extension is outside the class, so it sees only what
-  is public (or internal); you'll get "Cannot access 'x': it is private in 'Foo'".
-- **"Extension property cannot be initialized because it has no backing field"**:
-  `val String.n: Int = 0` is illegal; write a getter.
-- Calling an extension on a nullable value whose receiver is not nullable is the usual
-  "Only safe (?.) or non-null asserted (!!.) calls are allowed" error: use `s?.isPalindrome()`.
-
-## What you will practise
-
-You will add helpers to `String` and `Int`, write extension properties and an extension on a
-nullable receiver, and observe static resolution and member precedence. The challenge asks for a
-URL slug generator, a word-count property and a null-tolerant ellipsis function.
+[unit.pt]
+title = "Funções e propriedades de extensão"
+intro = '''
+Muitas vezes apetece que um tipo tivesse mais uma função: um texto que se soubesse transformar numa etiqueta, um número que se soubesse mostrar como dinheiro. Com as extensões, escreves tu essa função, para qualquer tipo, até para a `String`, e chama-la com um ponto como as outras. Esta unidade fala das funções e das propriedades de extensão, de estender tipos que podem ser `null` e listas, e das duas regras que explicam que função corre.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "kt-u14-c1-receivers"
-title = "Receivers and static dispatch"
+id = "kt-u14-lesson"
+title = "Teach a type something new"
 points = 5
 difficulty = 14
 intro = '''
-An extension function is syntactic sugar over a static function whose first parameter is the
-receiver. Knowing that one fact explains every rule about extensions: why they can't see private
-members, why they can't be overridden, and why the declared type decides which one is called.
+A function written outside the class, but called with a dot.
 '''
-body = '''
-## What the compiler generates
-
-You write:
-
-```kotlin
-fun String.shout(): String = uppercase() + "!"
-
-println("hi".shout())
-```
-
-The compiler produces, in effect, a static method `shout(receiver: String)` on a class named
-after the file (for `Main.kt`, `MainKt`), and turns the call into `shout("hi")`. Inside the body,
-`this` is that receiver parameter, and calls such as `uppercase()` mean `this.uppercase()`.
-
-## Consequences
-
-- **The class is untouched.** You can extend `String`, which is `final`, and even `Int`.
-- **Only public API is visible**, because the code really lives outside the class.
-- **Dispatch is static.** Which extension runs is decided at compile time from the declared
-  type of the expression, never from the object's run-time class. Member functions, by contrast,
-  are dispatched dynamically, as you saw with `open` and `override`.
-- **A member with the same signature always wins** over an extension.
-
-## Properties and nullable receivers
-
-```kotlin
-val String.initial: Char
-    get() = first()
-
-fun String?.orDash(): String = if (isNullOrEmpty()) "-" else this
-```
-
-An extension property is a getter in disguise: it stores nothing. An extension on `String?`
-can be called on `null` safely, because the null check happens inside it.
-
-Extensions are a tool for **readability**. Add them when an operation reads naturally as
-`value.operation()`, and keep them close to where they are used.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "kt-u14-d1-string-helpers"
-title = "Extend String and Int"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
+[unit.step.pt]
+title = "Ensinar uma coisa nova a um tipo"
 intro = '''
-A palindrome check is a two-pointer idea: compare characters from both ends, or compare a string
-with its reverse, in O(n). Packaged as an extension, it reads as a property of the text itself
-and slots straight into collection operations like `filter`.
+Uma função escrita fora da classe, mas chamada com um ponto.
 '''
-prompt = '''
-Write three extension functions, `String.isPalindrome()`, `Int.isEven()` and `String.shout()`
-with a default argument, and call them on literals and inside a `filter`.
 
-**Why:** extension functions take parameters and defaults like any function, and once declared
-they are as easy to call as members, even on types like `String` and `Int` that you can't edit.
+[[unit.step.lesson]]
+kind = "text"
+id = "what"
+md.en = '''
+## A function with a receiver
+
+`fun Int.kz(): String = "$this Kz"` adds `kz()` to every `Int`. The type before the dot is the **receiver**, and inside the
+function `this` is the value it was called on. You can leave `this` out, as inside a class: `uppercase()` means
+`this.uppercase()`. Much of what you have used, such as `trim()`, `filter` and `toIntOrNull`, is written in this way.
 '''
-target = '''
-fun String.isPalindrome(): Boolean {
-    val letters = this.lowercase().filter { it.isLetter() }
-    return letters == letters.reversed()
-}
+md.pt = '''
+## Uma função com um receptor
 
-fun Int.isEven(): Boolean = this % 2 == 0
+O `fun Int.kz(): String = "$this Kz"` junta o `kz()` a todos os `Int`. O tipo antes do ponto é o **receptor**, e dentro da
+função o `this` é o valor em que ela foi chamada. Podes não escrever o `this`, como dentro de uma classe: `uppercase()` quer
+dizer `this.uppercase()`. Muito do que já usaste, como o `trim()`, o `filter` e o `toIntOrNull`, está escrito desta maneira.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "first"
+code = '''
+fun Int.kz(): String = "$this Kz"
 
 fun String.shout(times: Int = 1): String = uppercase() + "!".repeat(times)
 
 fun main() {
-    println("Never odd or even".isPalindrome())
-    println("Kotlin".isPalindrome())
-    println(10.isEven())
-    println(7.isEven())
-    println("hello".shout(3))
-    println("hey".shout())
-    val words = listOf("level", "radar", "java")
-    println(words.filter { it.isPalindrome() })
+    println(250.kz())
+    println("goal".shout())
+    println("goal".shout(3))
+    println((100 + 50).kz().shout())
 }
 '''
-line_comments = [
-  "`String.` before the name makes this an extension: `String` is the receiver type.",
-  "`this` is the string the function was called on; keep only its letters, in lower case.",
-  "A palindrome reads the same reversed.",
-  "Ends `isPalindrome`.",
-  "",
-  "An extension on `Int`; `this` is the number.",
-  "",
-  "`this.` is optional: `uppercase()` is called on the receiver. `times` has a default.",
-  "",
-  "The entry point of the program.",
-  "Spaces and case are ignored, so this prints `true`.",
-  "Prints `false`.",
-  "Even an integer literal can be a receiver: prints `true`.",
-  "Prints `false`.",
-  "Extension functions take arguments like any other: prints `HELLO!!!`.",
-  "Uses the default `times = 1`: prints `HEY!`.",
-  "Three words to test.",
-  "The extension works inside a lambda too: prints `[level, radar]`.",
-  "Ends `main`.",
-]
-explanation = '''
-The program printed `true`, `false`, `true`, `false`, `HELLO!!!`, `HEY!` and `[level, radar]`.
-None of these calls touched the `String` or `Int` classes: each one compiled to a static call
-such as `isPalindrome("Kotlin")`. Inside `shout`, `uppercase()` had no explicit receiver, so it
-applied to `this`, the string being shouted.
+output = '''
+250 Kz
+GOAL!
+GOAL!!!
+150 KZ!
+'''
+note.en = '''
+Read the last line from left to right: calculate, show as money, shout. Without extensions it would be
+`shout(kz(100 + 50))`, which you read from the inside out.
+'''
+note.pt = '''
+Lê a última linha da esquerda para a direita: calcula, mostra como dinheiro, grita. Sem extensões seria
+`shout(kz(100 + 50))`, que se lê de dentro para fora.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "kt-u14-d2-properties-nullable"
-title = "Extension properties and nullable receivers"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
-intro = '''
-An extension property is a computed property: it has a getter but no storage, because there is no
-field in the receiver to put a value in. A nullable receiver moves the null check from every call
-site into one function, which is how `isNullOrEmpty()` and `orEmpty()` work in the standard
-library.
-'''
-prompt = '''
-Declare the extension properties `String.initials` and a generic `List<T>.second`, plus
-`String?.orDash()` for nullable strings, then call them on present and missing values.
-
-**Why:** computed extension properties read like real properties, and a nullable receiver lets
-callers write `name.orDash()` without any `?.` or `if`.
-'''
-target = '''
-val String.initials: String
-    get() = split(" ").filter { it.isNotEmpty() }.joinToString("") { it.first().uppercase() }
-
-val <T> List<T>.second: T?
-    get() = if (size >= 2) this[1] else null
-
-fun String?.orDash(): String = if (this.isNullOrBlank()) "-" else this
+[[unit.step.lesson]]
+kind = "trace"
+id = "initials"
+code = '''
+fun String.initials(): String {
+    var result = ""
+    for (word in split(" ")) {
+        result += word.take(1).uppercase()
+    }
+    return result
+}
 
 fun main() {
-    println("ada king lovelace".initials)
-    println(listOf(3, 1, 4).second)
-    println(emptyList<Int>().second)
-    val nickname: String? = null
-    println(nickname.orDash())
-    println("Grace".orDash())
-    println("   ".orDash())
+    println("ana maria".initials())
 }
 '''
-line_comments = [
-  "An extension property: a name and a type, but no stored value.",
-  "The getter runs on every access: split into words and join their capitalised first letters.",
-  "",
-  "A generic extension property, available on a list of any element type.",
-  "Returns the second element, or `null` when there is none.",
-  "",
-  "The receiver `String?` may be `null`; the contract of `isNullOrBlank` smart-casts `this` in the `else`.",
-  "",
-  "The entry point of the program.",
-  "Reads like a property of the string: prints `AKL`.",
-  "Prints `1`.",
-  "No second element: prints `null`.",
-  "A nullable variable that holds `null`.",
-  "Called on `null` without `?.`: the extension handles it and prints `-`.",
-  "A present string is returned as it is: prints `Grace`.",
-  "Only spaces counts as blank, so this prints `-` too.",
-  "Ends `main`.",
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "this", value = "\"ana maria\"" },
 ]
-explanation = '''
-The output was `AKL`, `1`, `null`, `-`, `Grace` and `-`. `initials` and `second` look like
-fields, but each access ran a getter, which is why they need no storage in `String` or `List`.
-`nickname.orDash()` compiled without a safe call because the receiver type is `String?`: the null
-case is handled once, inside the extension. In the `else` branch, `isNullOrBlank` had already
-proved `this` non-null, so it could be returned as a `String`.
-'''
+[unit.step.lesson.frames.note]
+en = "The function was called on a text, and that text is `this`."
+pt = "A função foi chamada num texto, e esse texto é o `this`."
 
-[[unit.step]]
-kind = "drill"
-id = "kt-u14-d3-static-resolution"
-title = "Static resolution and member precedence"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
-intro = '''
-Virtual dispatch picks a method at run time from the object's class; static dispatch picks it at
-compile time from the expression's declared type. Member functions use the first and extensions
-use the second, and the difference shows up as soon as a subclass is stored in a variable of its
-parent type.
-'''
-prompt = '''
-Give `Shape` and `Circle` both a member `name()` and an extension `kind()`, call them through a
-variable typed as `Shape`, and add an extension `label()` that collides with a member of `Box`.
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "this", value = "\"ana maria\"" },
+  { name = "result", value = "\"\"" },
+  { name = "word", value = "\"ana\"" },
+]
+[unit.step.lesson.frames.note]
+en = "`split(\" \")` is `this.split(\" \")`. The first piece is `ana`."
+pt = "O `split(\" \")` é `this.split(\" \")`. O primeiro pedaço é `ana`."
 
-**Why:** seeing the member dispatch to `circle` while the extension stays at `a shape` is the
-clearest way to remember that extensions are not virtual, and that members always win.
-'''
-target = '''
-open class Shape {
-    open fun name(): String = "shape"
-}
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "this", value = "\"ana maria\"" },
+  { name = "result", value = "\"A\"" },
+  { name = "word", value = "\"maria\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The first letter is already in the result."
+pt = "A primeira letra já está no resultado."
 
-class Circle : Shape() {
-    override fun name(): String = "circle"
-}
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "this", value = "\"ana maria\"" },
+  { name = "result", value = "\"AM\"" },
+]
+[unit.step.lesson.frames.note]
+en = "`this` did not change: a text never changes. The function gives a new one, and the program prints `AM`."
+pt = "O `this` não mudou: um texto nunca muda. A função dá um novo, e o programa imprime `AM`."
 
-fun Shape.kind(): String = "a shape"
-fun Circle.kind(): String = "a circle"
+[[unit.step.lesson]]
+kind = "fail"
+id = "private-data"
+code = '''
+class Card(val owner: String, private val pin: Int)
 
-class Box {
-    fun label(): String = "member"
-}
-
-fun Box.label(): String = "extension"
+fun Card.label(): String = "$owner ($pin)"
 
 fun main() {
-    val s: Shape = Circle()
-    println(s.name())
-    println(s.kind())
-    println(Circle().kind())
-    println(Box().label())
+    println(Card("Ana", 1234).label())
 }
 '''
-line_comments = [
-  "An open parent class.",
-  "A member function, open for overriding.",
-  "Ends `Shape`.",
-  "",
-  "A subclass.",
-  "Overrides the member, so dispatch on a `Circle` reaches this body.",
-  "Ends `Circle`.",
-  "",
-  "An extension on the parent type.",
-  "An extension with the same name on the subclass.",
-  "",
-  "A class with a member called `label`.",
-  "The member version.",
-  "Ends `Box`.",
-  "",
-  "An extension with exactly the member's signature: legal, but never called.",
-  "",
-  "The entry point of the program.",
-  "The object is a `Circle`, but the declared type is `Shape`.",
-  "Members dispatch on the real object: prints `circle`.",
-  "Extensions dispatch on the declared type `Shape`: prints `a shape`.",
-  "Here the declared type is `Circle`, so the other extension runs: prints `a circle`.",
-  "The member wins over the extension: prints `member`.",
-  "Ends `main`.",
-]
-explanation = '''
-The program printed `circle`, `a shape`, `a circle` and `member`. `s.name()` is a virtual call,
-so the JVM found `Circle`'s override at run time. `s.kind()` was settled by the compiler, which
-only knew that `s` is a `Shape`, so it chose `Shape.kind()`. With `Circle()` as the receiver
-expression, `Circle.kind()` was the better match. Finally, `Box().label()` called the member:
-the compiler warns that the extension is shadowed, and the extension is never used.
+error = "it is private in 'Card'"
+fixed = '''
+class Card(val owner: String, private val pin: Int)
+
+fun Card.label(): String = "$owner (****)"
+
+fun main() {
+    println(Card("Ana", 1234).label())
+}
 '''
+note.en = '''
+An extension looks like part of the class, but it lives **outside**. It only sees what everybody sees, and that is good: nobody
+can break the rules of a class with an extension.
+'''
+note.pt = '''
+Uma extensão parece fazer parte da classe, mas vive **fora**. Só vê o que toda a gente vê, e ainda bem: ninguém consegue quebrar
+as regras de uma classe com uma extensão.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "properties"
+md.en = '''
+## Extension properties
+
+When the result describes the value and needs no inputs, a property reads better: `val String.wordCount: Int` with a `get()`.
+It **stores nothing**: there is no place inside a `String` to keep your data, so it is calculated at each reading.
+'''
+md.pt = '''
+## Propriedades de extensão
+
+Quando o resultado descreve o valor e não precisa de entradas, uma propriedade lê-se melhor: `val String.wordCount: Int` com um
+`get()`. Ela **não guarda nada**: dentro de uma `String` não há sítio para os teus dados, por isso é calculada em cada leitura.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "props"
+code = '''
+val String.isShort: Boolean
+    get() = length <= 5
+
+val List<Int>.spread: Int
+    get() = if (isEmpty()) 0 else max() - min()
+
+fun main() {
+    println("sol".isShort)
+    println("Benguela".isShort)
+    println(listOf(18, 31, 24).spread)
+    println(emptyList<Int>().spread)
+}
+'''
+output = '''
+true
+false
+13
+0
+'''
+note.en = '''
+`List<Int>.spread` only exists for lists of whole numbers. A list of texts does not have it.
+'''
+note.pt = '''
+O `List<Int>.spread` só existe para listas de números inteiros. Uma lista de textos não o tem.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "stored"
+code = '''
+val String.half: Int = length / 2
+
+fun main() {
+    println("Lubango!".half)
+}
+'''
+error = "extension property cannot be initialized"
+fixed = '''
+val String.half: Int
+    get() = length / 2
+
+fun main() {
+    println("Lubango!".half)
+}
+'''
+note.en = '''
+`= length / 2` asks to calculate once and keep the result, and there is nowhere to keep it. With `get()` it is calculated when
+somebody asks.
+'''
+note.pt = '''
+O `= length / 2` pede para calcular uma vez e guardar o resultado, e não há onde o guardar. Com o `get()` é calculado quando
+alguém pede.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "nullable"
+md.en = '''
+## Extending what may be missing
+
+The receiver can be a type with `?`. Then the function can be called on `null`, with a simple dot, and deals with it inside:
+`fun String?.orDash(): String`. The library has some: `isNullOrBlank()`, `orEmpty()`. The receiver can also be of **any** type,
+with a `<T>`: `fun <T> List<T>.secondOrNull(): T?`. `T` stands for the type of the items; unit 18 goes further.
+'''
+md.pt = '''
+## Estender o que pode faltar
+
+O receptor pode ser um tipo com `?`. Aí a função pode ser chamada num `null`, com um simples ponto, e trata dele lá dentro:
+`fun String?.orDash(): String`. A biblioteca tem algumas: `isNullOrBlank()`, `orEmpty()`. O receptor também pode ser de
+**qualquer** tipo, com um `<T>`: `fun <T> List<T>.secondOrNull(): T?`. O `T` está no lugar do tipo dos elementos; a unidade 18
+vai mais longe.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "nullable-run"
+code = '''
+fun String?.orDash(): String = if (isNullOrBlank()) "-" else this
+
+fun <T> List<T>.secondOrNull(): T? = if (size < 2) null else this[1]
+
+fun main() {
+    val phone: String? = null
+    println(phone.orDash())
+    println("923".orDash())
+    println(listOf("a", "b", "c").secondOrNull())
+    println(listOf(7).secondOrNull())
+}
+'''
+output = '''
+-
+923
+b
+null
+'''
+note.en = '''
+`phone.orDash()` has no `?.` and does not crash: the function accepts a `null` receiver and answers for it.
+'''
+note.pt = '''
+O `phone.orDash()` não tem `?.` e não rebenta: a função aceita um receptor `null` e responde por ele.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "needs-value"
+code = '''
+fun String.initial(): String = take(1).uppercase()
+
+fun main() {
+    val name: String? = "ana"
+    println(name.initial())
+}
+'''
+error = "calls are allowed on a nullable receiver"
+fixed = '''
+fun String.initial(): String = take(1).uppercase()
+
+fun main() {
+    val name: String? = "ana"
+    println(name?.initial() ?: "?")
+}
+'''
+note.en = '''
+This one extends `String`, not `String?`, so it needs a real text. The rules of unit 7 apply to your functions too.
+'''
+note.pt = '''
+Esta estende `String`, e não `String?`, por isso precisa de um texto a sério. As regras da unidade 7 também valem para as tuas
+funções.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "rules"
+md.en = '''
+## Which function runs
+
+Two rules. If the class already has a function with the same name and inputs, **the one of the class always wins**, and your
+extension is never called. And an extension is chosen by the **type of the variable**, while the program is compiled, not by
+the object that is there: extensions are not replaced with `override`. When each class should answer in its own way, write a
+method, as in unit 12.
+'''
+md.pt = '''
+## Que função corre
+
+Duas regras. Se a classe já tem uma função com o mesmo nome e as mesmas entradas, **a da classe ganha sempre**, e a tua extensão
+nunca é chamada. E uma extensão é escolhida pelo **tipo da variável**, durante a compilação, e não pelo objecto que lá está: as
+extensões não se trocam com `override`. Quando cada classe deve responder à sua maneira, escreve um método, como na unidade 12.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "static"
+code = '''
+open class Shape
+class Circle : Shape()
+
+fun Shape.name() = "shape"
+fun Circle.name() = "circle"
+
+class Door {
+    fun open() = "the real one"
+}
+
+fun Door.open() = "mine"
+
+fun main() {
+    val circle = Circle()
+    val shape: Shape = circle
+    println(circle.name())
+    println(shape.name())
+    println(Door().open())
+}
+'''
+output = '''
+circle
+shape
+the real one
+'''
+note.en = '''
+`circle` and `shape` are the same object, and the answers are different, because the variables have different types.
+'''
+note.pt = '''
+O `circle` e o `shape` são o mesmo objecto, e as respostas são diferentes, porque as variáveis têm tipos diferentes.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "changes"
+question.en = "`fun MutableList<Int>.addTwice(n: Int) { add(n); add(n) }`. After `val a = mutableListOf(1)` and `a.addTwice(5)`, what is `a`?"
+question.pt = "`fun MutableList<Int>.addTwice(n: Int) { add(n); add(n) }`. Depois de `val a = mutableListOf(1)` e `a.addTwice(5)`, o que é o `a`?"
+options = [
+  { en = "`[1]`: an extension cannot change its receiver", pt = "`[1]`: uma extensão não pode mudar o seu receptor" },
+  { en = "`[1, 5, 5]`", pt = "`[1, 5, 5]`" },
+  { en = "`[1, 5]`", pt = "`[1, 5]`" },
+]
+answer = 1
+why.en = "The receiver is the list itself, not a copy, and `add` is something that everybody may call."
+why.pt = "O receptor é a própria lista, não uma cópia, e o `add` é uma coisa que toda a gente pode chamar."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "It means", pt = "Quer dizer" },
+]
+rows = [
+  [
+    { en = "`fun String.f()`", pt = "`fun String.f()`" },
+    { en = "Every `String` has `f()`, called with a dot", pt = "Todas as `String` têm o `f()`, chamado com um ponto" },
+  ],
+  [
+    { en = "`this`", pt = "`this`" },
+    { en = "The value it was called on", pt = "O valor em que foi chamada" },
+  ],
+  [
+    { en = "`val String.p: Int get() = …`", pt = "`val String.p: Int get() = …`" },
+    { en = "A property that is calculated, and stores nothing", pt = "Uma propriedade que se calcula, e não guarda nada" },
+  ],
+  [
+    { en = "`fun String?.f()`", pt = "`fun String?.f()`" },
+    { en = "Can be called on `null`", pt = "Pode ser chamada num `null`" },
+  ],
+  [
+    { en = "`fun <T> List<T>.f()`", pt = "`fun <T> List<T>.f()`" },
+    { en = "For lists of any type", pt = "Para listas de qualquer tipo" },
+  ],
+  [
+    { en = "Same name as a method", pt = "O mesmo nome de um método" },
+    { en = "The method of the class wins", pt = "Ganha o método da classe" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "kt-u14-x1-text-toolkit"
-title = "A text toolkit of extensions"
+title = "A small set of text tools"
 points = 30
 difficulty = 14
+task = "write"
 entry = "toSlug"
-intro = '''
-Text normalisation is everyday systems work: URL slugs, word counts and truncated previews appear
-in every web app. Each of these is a single linear scan over the characters, and writing them as
-extensions makes call sites read like plain English: `title.toSlug()`.
-'''
+intro = "A function, a property, and a receiver that may be `null`."
+run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
 instructions = '''
-## Your turn
-
-Implement three extensions:
+Write three extensions:
 
 ```kotlin
 fun String.toSlug(): String
@@ -9168,36 +9648,15 @@ val String.wordCount: Int
 fun String?.ellipsize(max: Int): String
 ```
 
-**`toSlug`** turns a title into a URL slug:
+- `toSlug` makes the text of a web address: letters and digits (`isLetterOrDigit()`) stay, in lower case, accents included; each
+  run of anything else becomes **one** `-`, and never at the start or at the end.
+- `wordCount` counts the words, separated by any amount of spaces, tabs or new lines. A blank text has 0.
+- `ellipsize` shortens a text to at most `max` characters. One that fits stays the same. A longer one keeps its first `max - 1`
+  characters, followed by `…`, a single character. `null` gives `""`. A `max` below 1 throws `IllegalArgumentException`, even
+  on `null`.
 
-- Letters and digits (`Char.isLetterOrDigit()`) are kept, in lower case. Accented letters count
-  as letters.
-- Every run of other characters (spaces, punctuation, symbols) becomes a **single** `-`.
-- The slug never starts or ends with `-`. A string with no letters or digits gives `""`.
-
-**`wordCount`** is the number of words, where words are separated by any amount of whitespace
-(spaces, tabs, newlines). Blank or empty strings have 0 words.
-
-**`ellipsize`** shortens text for a preview:
-
-- It throws `IllegalArgumentException` when `max < 1` (use `require`), even on `null`.
-- A `null` receiver gives `""`.
-- A string of at most `max` characters is returned unchanged.
-- A longer one is cut to its first `max - 1` characters followed by the single character `…`,
-  so the result is exactly `max` characters long.
-
-Examples:
-
-- `"Hello, World!".toSlug()` is `"hello-world"`, and `"  Kotlin 2.0 -- released!  ".toSlug()`
-  is `"kotlin-2-0-released"`.
-- `" one  two\tthree\n".wordCount` is `3`.
-- `"Extensions".ellipsize(5)` is `"Exte…"`, and `(null as String?).ellipsize(5)` is `""`.
-
-**Hint:** for `toSlug`, walk the characters with a `StringBuilder` and remember whether a
-separator is pending; write the `-` only when the next kept character arrives and the builder
-isn't empty.
-
-Hidden tests decide correctness.
+- `"  Kotlin 2.0 -- released!  ".toSlug()` → `"kotlin-2-0-released"`; `"!!!".toSlug()` → `""`
+- `" one  two\tthree\n".wordCount` → `3`; `"Extensions".ellipsize(5)` → `"Exte…"`
 '''
 starter = '''
 // Lower-case letters and digits; every run of other characters becomes one "-";
@@ -9257,8 +9716,37 @@ test("long input is handled in one pass") {
     equal(big.ellipsize(5), "Word…")
 }
 '''
+hints = [
+  { en = "In `toSlug`, do not write the `-` when you find a space: just remember that one is missing, and write it before the next letter if the result is not empty.", pt = "No `toSlug`, não escrevas o `-` quando encontras um espaço: lembra-te só de que falta um, e escreve-o antes da letra seguinte se o resultado não estiver vazio." },
+  { en = "Build the text with a `StringBuilder`: `out.append(c.lowercaseChar())`.", pt = "Constrói o texto com um `StringBuilder`: `out.append(c.lowercaseChar())`." },
+  { en = "`split(Regex(\"\\\\s+\"))` cuts at any run of spaces, and may give an empty piece at each end: do not count those.", pt = "O `split(Regex(\"\\\\s+\"))` corta em qualquer sequência de espaços, e pode dar um pedaço vazio em cada ponta: não contes esses." },
+]
+[unit.step.pt]
+title = "Um pequeno conjunto de ferramentas de texto"
+intro = "Uma função, uma propriedade, e um receptor que pode ser `null`."
+instructions = '''
+Escreve três extensões:
 
+```kotlin
+fun String.toSlug(): String
+val String.wordCount: Int
+fun String?.ellipsize(max: Int): String
+```
+
+- O `toSlug` faz o texto de um endereço web: as letras e os algarismos (`isLetterOrDigit()`) ficam, em minúsculas, com os
+  acentos; cada sequência de outra coisa qualquer passa a **um** `-`, e nunca no início nem no fim.
+- O `wordCount` conta as palavras, separadas por qualquer quantidade de espaços, tabulações ou mudanças de linha. Um texto em
+  branco tem 0.
+- O `ellipsize` encurta um texto para `max` caracteres no máximo. Um que cabe fica igual. Um maior fica com os primeiros
+  `max - 1` caracteres, seguidos de `…`, um só carácter. O `null` dá `""`. Um `max` abaixo de 1 lança uma
+  `IllegalArgumentException`, mesmo num `null`.
+
+- `"  Kotlin 2.0 -- released!  ".toSlug()` → `"kotlin-2-0-released"`; `"!!!".toSlug()` → `""`
+- `" one  two\tthree\n".wordCount` → `3`; `"Extensions".ellipsize(5)` → `"Exte…"`
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
 solution = '''
 fun String.toSlug(): String {
     val out = StringBuilder(length)
@@ -9284,405 +9772,645 @@ fun String?.ellipsize(max: Int): String {
     return if (length <= max) this else take(max - 1) + "…"
 }
 '''
+justification = '''
+Each function goes over the n characters once. In `toSlug`, remembering the `-` instead of writing it means that there is nothing to clean up at the end.
+'''
+justification_pt = '''
+Cada função percorre os n caracteres uma vez. No `toSlug`, lembrar o `-` em vez de o escrever faz com que não haja nada para limpar no fim.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "kt-u14-x2-phone"
+title = "The phone number with nobody"
+points = 25
+difficulty = 14
+task = "fix"
+entry = "asPhone"
+intro = "A receiver that may be missing, and a text that did not change."
+run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
+instructions = '''
+`asPhone()` shows a phone number of nine digits in groups of three. People type it with spaces and dashes, which should be taken
+out first. For a missing number, or one that does not have nine digits, it should give `"no phone"`. **Fix it**: today it crashes
+on `null`, and it does not take the spaces out.
+
+- `"923-456 789".asPhone()` → `"923 456 789"`; `"923".asPhone()` → `"no phone"`
+- With `val missing: String? = null`, `missing.asPhone()` → `"no phone"`
+'''
+starter = '''
+// "923 456 789" for nine digits typed in any way, or "no phone".
+fun String?.asPhone(): String {
+    val digits = this!!
+    digits.filter { it.isDigit() }
+    if (digits.length != 9) return "no phone"
+    return digits.chunked(3).joinToString(" ")
+}
+'''
+tests = '''
+test("nine digits") { equal("923456789".asPhone(), "923 456 789") }
+test("typed with spaces and dashes") {
+    equal("923-456 789".asPhone(), "923 456 789")
+    equal(" 923 456 789 ".asPhone(), "923 456 789")
+}
+test("missing") {
+    val missing: String? = null
+    equal(missing.asPhone(), "no phone")
+    equal("".asPhone(), "no phone")
+}
+test("the wrong number of digits") {
+    equal("923".asPhone(), "no phone")
+    equal("9234567890".asPhone(), "no phone")
+    equal("ninedigit".asPhone(), "no phone")
+}
+'''
+hints = [
+  { en = "`filter` gives a new text, and nobody is keeping it.", pt = "O `filter` dá um texto novo, e ninguém o está a guardar." },
+  { en = "`val digits = this?.filter { it.isDigit() }.orEmpty()` leaves an empty text when there is no number.", pt = "O `val digits = this?.filter { it.isDigit() }.orEmpty()` deixa um texto vazio quando não há número." },
+]
+[unit.step.pt]
+title = "O número de telefone sem ninguém"
+intro = "Um receptor que pode faltar, e um texto que não mudou."
+instructions = '''
+O `asPhone()` mostra um número de telefone de nove algarismos em grupos de três. As pessoas escrevem-no com espaços e traços, que
+deviam sair primeiro. Para um número em falta, ou que não tem nove algarismos, devia dar `"no phone"`. **Corrige-o**: hoje rebenta
+com um `null`, e não tira os espaços.
+
+- `"923-456 789".asPhone()` → `"923 456 789"`; `"923".asPhone()` → `"no phone"`
+- Com `val missing: String? = null`, `missing.asPhone()` → `"no phone"`
+'''
+[unit.step.gabarito]
 time = "O(n)"
 space = "O(n)"
+solution = '''
+// "923 456 789" for nine digits typed in any way, or "no phone".
+fun String?.asPhone(): String {
+    val digits = this?.filter { it.isDigit() }.orEmpty()
+    if (digits.length != 9) return "no phone"
+    return digits.chunked(3).joinToString(" ")
+}
+'''
 justification = '''
-Let `n` be the length of the receiver. `toSlug` visits each character once and does O(1) work
-per character (a classification, a lower-casing, at most two appends to a `StringBuilder`, whose
-appends are amortised O(1)). So it runs in **O(n)** time, and the builder holds at most `n`
-characters, **O(n)** space. The "pending dash" flag is what keeps it linear and correct: runs of
-separators collapse into one `-` without any look-ahead, and leading or trailing separators
-never produce a dash because a dash is written only *before* a kept character, into a non-empty
-builder.
+One pass over the text to keep the digits. The missing number becomes an empty text, and from there on it is one more number with the wrong length.
+'''
+justification_pt = '''
+Uma passagem pelo texto para ficar com os algarismos. O número em falta passa a um texto vazio, e daí em diante é mais um número com o comprimento errado.
+'''
 
-`wordCount` splits once with a regular expression (O(n)) and builds a list of up to `n / 2`
-words, so O(n) time and space; the `isNotEmpty()` filter removes the empty piece that leading
-whitespace creates. A hand-written scan counting "non-space after space" transitions would use
-O(1) space, at the cost of a few more lines.
+[[unit.step]]
+kind = "challenge"
+id = "kt-u14-x3-list-tools"
+title = "Teach lists two tricks"
+points = 30
+difficulty = 14
+task = "complete"
+entry = "everyOther"
+intro = "Extensions for lists of any type."
+run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
+instructions = '''
+`everyOther()` gives the 1st, the 3rd, the 5th item and so on; it is done. **Complete** the other two, for lists of any type.
 
-`ellipsize` does a constant amount of checking and then `take(max - 1)`, which copies at most
-`max` characters: O(min(n, max)) time and space. Because the receiver is `String?`, the `null`
-case is handled once, inside the extension, after `require` has checked the argument.
+- `swapped(i, j)` gives a **new** list with those two items exchanged. When one of the positions does not exist, it gives an equal
+  list.
+- `middleOrNull` is a property: the item in the middle, or `null` in an empty list. With an even number of items, it is the first
+  of the two in the middle.
+
+- `listOf("a", "b", "c").swapped(0, 2)` → `["c", "b", "a"]`
+- `listOf(1, 2, 3, 4).middleOrNull` → `2`; `listOf(1, 2, 3).middleOrNull` → `2`
+'''
+starter = '''
+// The items at positions 0, 2, 4…
+fun <T> List<T>.everyOther(): List<T> = filterIndexed { i, _ -> i % 2 == 0 }
+
+// A new list with the items at i and j exchanged; an equal list when one does not exist.
+fun <T> List<T>.swapped(i: Int, j: Int): List<T> {
+    val result = toMutableList()
+    // TODO
+    return result
+}
+
+// The item in the middle (the first of the two when the size is even), or null.
+val <T> List<T>.middleOrNull: T?
+    get() = null // TODO
+'''
+tests = '''
+test("every other item") { equal(listOf(1, 2, 3, 4, 5).everyOther(), listOf(1, 3, 5)) }
+test("swapped exchanges two items") {
+    equal(listOf("a", "b", "c").swapped(0, 2), listOf("c", "b", "a"))
+    equal(listOf(1, 2).swapped(1, 0), listOf(2, 1))
+    equal(listOf(1, 2).swapped(1, 1), listOf(1, 2))
+}
+test("swapped leaves the original alone") {
+    val items = mutableListOf(1, 2, 3)
+    equal(items.swapped(0, 1), listOf(2, 1, 3))
+    equal(items, listOf(1, 2, 3))
+}
+test("positions that do not exist") {
+    equal(listOf(1, 2).swapped(0, 2), listOf(1, 2))
+    equal(listOf(1, 2).swapped(-1, 0), listOf(1, 2))
+    equal(emptyList<Int>().swapped(0, 0), emptyList<Int>())
+}
+test("the middle") {
+    equal(listOf(1, 2, 3).middleOrNull, 2)
+    equal(listOf(1, 2, 3, 4).middleOrNull, 2)
+    equal(listOf("only").middleOrNull, "only")
+    equal(emptyList<Int>().middleOrNull, null)
+}
+'''
+hints = [
+  { en = "`i in indices` asks whether the position exists. The exchange needs the two old values: read them from `this`, which does not change.", pt = "O `i in indices` pergunta se a posição existe. A troca precisa dos dois valores antigos: lê-os do `this`, que não muda." },
+  { en = "The middle is at `(size - 1) / 2`, and `getOrNull` answers for the empty list.", pt = "O meio está em `(size - 1) / 2`, e o `getOrNull` responde pela lista vazia." },
+]
+[unit.step.pt]
+title = "Ensinar dois truques às listas"
+intro = "Extensões para listas de qualquer tipo."
+instructions = '''
+O `everyOther()` dá o 1.º, o 3.º, o 5.º elemento e assim por diante; está feito. **Completa** os outros dois, para listas de
+qualquer tipo.
+
+- O `swapped(i, j)` dá uma lista **nova** com esses dois elementos trocados. Quando uma das posições não existe, dá uma lista
+  igual.
+- O `middleOrNull` é uma propriedade: o elemento do meio, ou `null` numa lista vazia. Com um número par de elementos, é o primeiro
+  dos dois do meio.
+
+- `listOf("a", "b", "c").swapped(0, 2)` → `["c", "b", "a"]`
+- `listOf(1, 2, 3, 4).middleOrNull` → `2`; `listOf(1, 2, 3).middleOrNull` → `2`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+// The items at positions 0, 2, 4…
+fun <T> List<T>.everyOther(): List<T> = filterIndexed { i, _ -> i % 2 == 0 }
+
+// A new list with the items at i and j exchanged; an equal list when one does not exist.
+fun <T> List<T>.swapped(i: Int, j: Int): List<T> {
+    val result = toMutableList()
+    if (i in indices && j in indices) {
+        result[i] = this[j]
+        result[j] = this[i]
+    }
+    return result
+}
+
+// The item in the middle (the first of the two when the size is even), or null.
+val <T> List<T>.middleOrNull: T?
+    get() = if (isEmpty()) null else this[(size - 1) / 2]
+'''
+justification = '''
+`everyOther` and `swapped` build a new list, one pass over the n items. The middle is found at once, by its position.
+'''
+justification_pt = '''
+O `everyOther` e o `swapped` constroem uma lista nova, uma passagem pelos n elementos. O meio encontra-se logo, pela posição.
 '''
 
 [[unit]]
 id = "kt-u15-higher-order"
 title = "Higher-order functions and lambdas"
-level = "intermediate"
-difficulty = 15
 intro = '''
-In Kotlin functions are values: you can store them in variables, pass them as arguments and
-return them from other functions. Functions that take or return functions are called higher-order,
-and they are behind `map`, `filter`, `forEach` and most of the standard library. You will write
-function types and lambdas, build closures, use `inline` and non-local returns, and finish by
-writing your own combinators, including a cache that remembers results.
+You have been writing blocks between braces for `map` and `filter`. Those blocks are values, like a number or a text: you can keep one in a variable, hand it to a function and even receive one back. This unit covers the type of a function, lambdas and references, writing your own functions that receive others, lambdas that remember, and what `return` does inside a block.
 '''
-concepts = '''
-## The idea
+difficulty = 15
+level = "intermediate"
 
-A **higher-order function** takes a function as a parameter or returns one. Instead of writing
-one loop that doubles, another that squares and a third that negates, you write `map` once and
-pass it the operation. The behaviour becomes a value, so it can be chosen, combined and stored at
-run time.
-
-A **lambda** is a function literal: a function without a name, written where it is needed. When
-a lambda uses a variable from the surrounding scope, it **captures** it, and the pair of code
-plus captured variables is called a **closure**.
-
-## How Kotlin does it
-
-Function **types** are written `(parameters) -> result`: `(Int) -> Int`, `(String, Int) -> Boolean`,
-`() -> Unit`. A lambda goes between braces, with parameters before the arrow. A single parameter
-can be left unnamed and called `it`:
-
-```kotlin
-val square: (Int) -> Int = { n -> n * n }
-val isShort: (String) -> Boolean = { it.length < 4 }
-val twice = { f: (Int) -> Int, x: Int -> f(f(x)) }
-```
-
-The last expression in a lambda is its result; no `return` is needed. If a function's **last**
-parameter is a function, the lambda may go after the parentheses as a **trailing lambda**, and
-empty parentheses can be dropped: `list.filter { it > 0 }`, `repeat(3) { println(it) }`.
-
-A **function reference** turns a named function into a value: `::double`, `String::length`.
-Unlike Java, which needs functional interfaces such as `Function<A, B>`, Kotlin has real function
-types, and a Kotlin lambda can capture and even modify a `var`.
-
-Marking a higher-order function `inline` copies its body and the lambda's body into each call
-site. That removes the allocation of a function object, and it allows a plain `return` inside the
-lambda to return from the *enclosing* function, a **non-local return**. Most collection functions
-in the standard library, `forEach`, `map` and `filter` among them, are `inline`.
-
-## Pitfalls and compiler errors
-
-- **`return` in a lambda**: in a non-inline lambda a bare `return` is an error ("'return' is not
-  allowed here"). Use a labelled return, `return@forEach`, to leave just the lambda.
-- **`it` only exists for one-parameter lambdas.** With two parameters, name them: `{ a, b -> a + b }`.
-- **"Type mismatch: inferred type is (Int) -> Int but (String) -> Int was expected"**:
-  the lambda's parameter types must match the function type.
-- **Calling a nullable function** `f: ((Int) -> Int)?` needs `f?.invoke(3)`.
-- **"Cannot infer a type for this parameter"**: give the lambda an explicit parameter type, or
-  give the variable a function type.
-
-## What you will practise
-
-You will declare function types and pass lambdas and references, return closures that keep
-private state, and write `inline` functions with trailing lambdas and non-local returns. The
-challenge asks for four combinators: `compose`, `pipeline`, `memoize` and `countWhere`.
+[unit.pt]
+title = "Funções de ordem superior e lambdas"
+intro = '''
+Tens escrito blocos entre chavetas para o `map` e para o `filter`. Esses blocos são valores, como um número ou um texto: podes guardar um numa variável, entregá-lo a uma função e até receber um de volta. Esta unidade fala do tipo de uma função, das lambdas e das referências, de escrever as tuas funções que recebem outras, das lambdas que se lembram, e do que o `return` faz dentro de um bloco.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "kt-u15-c1-functions-as-values"
-title = "Functions as values"
+id = "kt-u15-lesson"
+title = "Functions are values too"
 points = 5
 difficulty = 15
 intro = '''
-The idea that functions are values comes from the lambda calculus of the 1930s, and it is the
-heart of functional programming. Passing behaviour as an argument lets one algorithm, such as
-"keep the elements that pass a test", serve every possible test.
+Keep them, pass them and give them back, like any other value.
 '''
-body = '''
-## Function types and lambdas
-
-A function type describes what goes in and what comes out:
-
-```kotlin
-val add: (Int, Int) -> Int = { a, b -> a + b }
-val greet: (String) -> String = { "Hello, $it" }
-val tick: () -> Unit = { println("tick") }
-```
-
-You call a function value like a function, `add(2, 3)`. The lambda's last expression is its
-result, and `it` names the only parameter when there is just one.
-
-## Passing and returning functions
-
-```kotlin
-fun applyTwice(x: Int, f: (Int) -> Int): Int = f(f(x))
-
-applyTwice(3) { it * 10 }      // 300: a trailing lambda
-applyTwice(3, ::inc)           // a reference to a named fun inc
-```
-
-Because `f` is the last parameter, the lambda can sit outside the parentheses. This trailing
-lambda style is why Kotlin code such as `list.filter { it > 0 }` or `repeat(3) { ... }` reads
-like built-in syntax.
-
-A function can also **return** a function. The returned lambda keeps access to the variables it
-uses, even after the outer function has finished. That is a closure:
-
-```kotlin
-fun adder(n: Int): (Int) -> Int = { it + n }
-val plus5 = adder(5)
-plus5(1)                       // 6
-```
-
-## inline
-
-A lambda is normally compiled to an object. For a function marked `inline`, the compiler copies
-the function body and the lambda into the call site instead, so there is no object to allocate.
-Inside such a lambda, `return` leaves the enclosing function, while `return@label` leaves only
-the lambda.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "kt-u15-d1-lambdas"
-title = "Function types, lambdas and references"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
+[unit.step.pt]
+title = "As funções também são valores"
 intro = '''
-A function type is a type like any other, so a parameter can demand "something that turns an
-`Int` into an `Int`". Lambdas, references to named functions and stored function values all fit
-that slot, and the receiving function doesn't care which one it got.
+Guardá-las, passá-las e devolvê-las, como qualquer outro valor.
 '''
-prompt = '''
-Store three lambdas in variables, write `applyTwice` taking a function as its last parameter, and
-call it with a stored lambda, a function reference and a trailing lambda. Finish with `map` and
-`fold`.
 
-**Why:** these are the three ways to supply a function value, and trailing lambda syntax is how
-every Kotlin collection pipeline is written.
+[[unit.step.lesson]]
+kind = "text"
+id = "types"
+md.en = '''
+## The type of a function
+
+`(Int) -> Int` is the type of a function that receives an `Int` and gives an `Int`. `(Int, Int) -> Boolean` receives two and
+answers a question; `() -> Unit` receives nothing and gives nothing useful. A **lambda** is a function without a name, written
+between braces: `{ a, b -> a + b }`. Its result is its last expression, without `return`. With only one input you may leave the
+arrow out and call it `it`.
 '''
-target = '''
-fun applyTwice(x: Int, f: (Int) -> Int): Int = f(f(x))
+md.pt = '''
+## O tipo de uma função
 
-fun double(n: Int): Int = n * 2
+`(Int) -> Int` é o tipo de uma função que recebe um `Int` e dá um `Int`. `(Int, Int) -> Boolean` recebe dois e responde a uma
+pergunta; `() -> Unit` não recebe nada e não dá nada de útil. Uma **lambda** é uma função sem nome, escrita entre chavetas:
+`{ a, b -> a + b }`. O resultado dela é a última expressão, sem `return`. Com uma só entrada podes deixar a seta de fora e
+chamar-lhe `it`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "values"
+code = '''
+fun half(n: Int): Int = n / 2
 
 fun main() {
-    val square: (Int) -> Int = { n -> n * n }
-    val inc = { n: Int -> n + 1 }
     val add: (Int, Int) -> Int = { a, b -> a + b }
-
-    println(square(5))
-    println(applyTwice(0, inc))
-    println(applyTwice(5, ::double))
-    println(applyTwice(20) { it - 4 })
+    val square: (Int) -> Int = { it * it }
+    val hello = { name: String -> "Hello, $name" }
     println(add(2, 3))
-    val numbers = listOf(1, 2, 3, 4)
-    println(numbers.map(square))
-    println(numbers.fold(0) { acc, n -> acc + n })
+    println(square(7))
+    println(hello("Ana"))
+    val operations = listOf(square, ::half)
+    println(operations.map { it(10) })
 }
 '''
-line_comments = [
-  "A higher-order function: `f` has the function type `(Int) -> Int`.",
-  "",
-  "An ordinary named function, which can also be used as a value.",
-  "",
-  "The entry point of the program.",
-  "A lambda stored with an explicit function type.",
-  "No declared type: the parameter type in the lambda lets Kotlin infer `(Int) -> Int`.",
-  "Two parameters, so they must be named; `it` only works with one.",
-  "",
-  "A function value is called like a function: prints `25`.",
-  "Passes the stored lambda: 0 + 1 + 1 prints `2`.",
-  "`::double` is a reference to the named function: 5 * 2 * 2 prints `20`.",
-  "A trailing lambda after the parentheses; `it` is its parameter: prints `12`.",
-  "Prints `5`.",
-  "A list to transform.",
-  "`map` accepts any `(Int) -> R`, including the stored `square`: prints `[1, 4, 9, 16]`.",
-  "`fold` threads an accumulator through the list: prints `10`.",
-  "Ends `main`.",
-]
-explanation = '''
-The program printed `25`, `2`, `20`, `12`, `5`, `[1, 4, 9, 16]` and `10`. `applyTwice` received
-three different kinds of function value (a stored lambda, a reference to `double`, and a
-lambda written in place) and treated them identically. Because its function parameter comes
-last, `applyTwice(20) { it - 4 }` could use trailing lambda syntax, exactly like `fold`.
+output = '''
+5
+49
+Hello, Ana
+[100, 5]
+'''
+note.en = '''
+You call a value of this kind with parentheses, like any function. `::half` is a **reference**: the function itself, without
+calling it. The last line called two functions kept in a list.
+'''
+note.pt = '''
+Chamas um valor destes com parênteses, como qualquer função. O `::half` é uma **referência**: a própria função, sem a chamar. A
+última linha chamou duas funções guardadas numa lista.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "kt-u15-d2-closures"
-title = "Returning functions and closures"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
-intro = '''
-A closure is a function bundled with the variables it captured from where it was created. Each
-call to a factory such as `makeCounter()` creates a fresh captured variable, so two counters never
-share their state. This is the same encapsulation an object gives you, built from a function.
-'''
-prompt = '''
-Write `makeCounter`, which returns a lambda that counts its own calls, a `multiplier` factory,
-and `andThen`, which chains two functions into one. Use them to build new functions at run time.
-
-**Why:** returning functions lets you configure behaviour once (`multiplier(3)`) and reuse it, and
-closures show that a lambda can carry private, mutable state.
-'''
-target = '''
-fun makeCounter(): () -> Int {
-    var count = 0
-    return { ++count }
-}
-
-fun multiplier(factor: Int): (Int) -> Int = { it * factor }
-
-fun andThen(f: (Int) -> Int, g: (Int) -> Int): (Int) -> Int = { x -> g(f(x)) }
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-reference"
+code = '''
+fun half(n: Int): Int = n / 2
 
 fun main() {
-    val next = makeCounter()
-    println(next())
-    println(next())
-    val other = makeCounter()
-    println(other())
-    println(next())
-
-    val triple = multiplier(3)
-    val plusOne: (Int) -> Int = { it + 1 }
-    val tripleThenInc = andThen(triple, plusOne)
-    println(tripleThenInc(5))
-    println(listOf(1, 2, 3).map(multiplier(10)))
+    val change: (Int) -> Int = half
+    println(change(10))
 }
 '''
-line_comments = [
-  "Returns a function that takes nothing and returns an `Int`.",
-  "A local `var`; the lambda below captures it.",
-  "Each call of the returned lambda increments the captured `count` and returns it.",
-  "Ends `makeCounter`; `count` lives on inside the closure.",
-  "",
-  "A factory: the returned lambda remembers `factor`.",
-  "",
-  "Builds a new function that runs `f`, then feeds its result to `g`.",
-  "",
-  "The entry point of the program.",
-  "A counter with its own captured `count`.",
-  "Prints `1`.",
-  "Prints `2`: the state survived between calls.",
-  "A second, independent counter.",
-  "Prints `1`: it has its own `count`.",
-  "Prints `3`: the first counter is unaffected.",
-  "",
-  "A function made at run time: multiply by 3.",
-  "A lambda with an explicit type.",
-  "Combines them into one function value.",
-  "5 * 3 = 15, then + 1: prints `16`.",
-  "A freshly made function passed straight to `map`: prints `[10, 20, 30]`.",
-  "Ends `main`.",
+error = "function invocation 'half(...)' expected"
+fixed = '''
+fun half(n: Int): Int = n / 2
+
+fun main() {
+    val change: (Int) -> Int = ::half
+    println(change(10))
+}
+'''
+note.en = '''
+A bare name is not enough: Kotlin thinks that you wanted to call the function and forgot the parentheses. To hand over the
+function itself, write `::half`, or a lambda that calls it: `{ half(it) }`.
+'''
+note.pt = '''
+O nome sozinho não chega: o Kotlin pensa que querias chamar a função e te esqueceste dos parênteses. Para entregares a própria
+função, escreve `::half`, ou uma lambda que a chama: `{ half(it) }`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "receiving"
+md.en = '''
+## Write a function that receives another
+
+A function that receives or gives back functions is called a **higher-order function**. Its input has a function type, and inside
+you call it like any other: `fun applyTwice(x: Int, f: (Int) -> Int) = f(f(x))`. When the function is the **last** input, the
+lambda goes outside the parentheses: `applyTwice(3) { it * 10 }`. That is all there is behind `list.filter { … }`.
+'''
+md.pt = '''
+## Escrever uma função que recebe outra
+
+Uma função que recebe ou devolve funções chama-se **função de ordem superior**. A entrada dela tem um tipo de função, e lá dentro
+chama-la como outra qualquer: `fun applyTwice(x: Int, f: (Int) -> Int) = f(f(x))`. Quando a função é a **última** entrada, a
+lambda fica fora dos parênteses: `applyTwice(3) { it * 10 }`. É só isto que está por trás do `list.filter { … }`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "twice"
+code = '''
+fun applyTwice(x: Int, f: (Int) -> Int): Int {
+    val once = f(x)
+    val again = f(once)
+    return again
+}
+
+fun main() {
+    println(applyTwice(3) { it * 10 })
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "x", value = "3" },
 ]
-explanation = '''
-The output was `1`, `2`, `1`, `3`, `16` and `[10, 20, 30]`. Each `makeCounter()` call created a
-new `count` variable, and the returned lambda kept it alive after `makeCounter` returned, so
-`next` and `other` counted independently. Kotlin lets a lambda modify a captured `var`, which
-Java lambdas can't do. `multiplier` and `andThen` are function factories: they don't compute an
-answer, they build a function that will.
-'''
+[unit.step.lesson.frames.note]
+en = "`f` is the block `{ it * 10 }`. It has not run yet: it was only handed over."
+pt = "O `f` é o bloco `{ it * 10 }`. Ainda não correu: só foi entregue."
 
-[[unit.step]]
-kind = "drill"
-id = "kt-u15-d3-inline-returns"
-title = "inline functions and non-local returns"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
-intro = '''
-Every lambda passed to an ordinary function becomes an object on the heap, plus a virtual call to
-run it. An `inline` function asks the compiler to paste its body and the lambda into the caller,
-which removes that overhead and gives `return` inside the lambda the meaning it has in a normal
-loop.
-'''
-prompt = '''
-Write two `inline` higher-order functions, `repeatIndexed` and a generic `measure` that returns
-the block's result, then contrast a non-local `return` inside `forEach` with a labelled
-`return@forEach`.
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "x", value = "3" },
+  { name = "once", value = "30" },
+]
+[unit.step.lesson.frames.note]
+en = "`f(x)` ran the block with `it` being 3."
+pt = "O `f(x)` correu o bloco com o `it` a valer 3."
 
-**Why:** knowing which `return` leaves the lambda and which leaves the function avoids a whole
-class of bugs in collection code.
-'''
-target = '''
-inline fun repeatIndexed(times: Int, action: (Int) -> Unit) {
-    for (i in 0 until times) action(i)
-}
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "x", value = "3" },
+  { name = "once", value = "30" },
+  { name = "again", value = "300" },
+]
+[unit.step.lesson.frames.note]
+en = "And again, now with 30. The function decides when the block runs and how many times; the caller decides what it does."
+pt = "E outra vez, agora com 30. A função decide quando o bloco corre e quantas vezes; quem chama decide o que ele faz."
 
-inline fun <T> measure(label: String, block: () -> T): T {
-    val result = block()
-    println("$label done")
+[[unit.step.lesson]]
+kind = "run"
+id = "own-filter"
+code = '''
+fun keep(items: List<Int>, test: (Int) -> Boolean): List<Int> {
+    val result = mutableListOf<Int>()
+    for (item in items) {
+        if (test(item)) result.add(item)
+    }
     return result
 }
 
-fun firstNegative(numbers: List<Int>): Int? {
-    numbers.forEach { n ->
-        if (n < 0) return n
+fun retry(times: Int, action: (Int) -> Boolean): Boolean {
+    for (attempt in 1..times) {
+        if (action(attempt)) return true
+    }
+    return false
+}
+
+fun main() {
+    println(keep(listOf(5, 12, 8, 20)) { it > 7 })
+    val worked = retry(3) { attempt ->
+        println("attempt $attempt")
+        attempt == 2
+    }
+    println(worked)
+}
+'''
+output = '''
+[12, 8, 20]
+attempt 1
+attempt 2
+true
+'''
+note.en = '''
+`keep` is a `filter` written by hand. `retry` shows what else this is good for: it knows how to insist, and does not know what it
+is insisting on.
+'''
+note.pt = '''
+O `keep` é um `filter` escrito à mão. O `retry` mostra para que mais isto serve: sabe insistir, e não sabe em que é que está a
+insistir.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "wrong-result"
+code = '''
+fun main() {
+    val prices = listOf(250, 900, 1500)
+    println(prices.filter { it * 2 })
+}
+'''
+error = "expected 'Boolean', actual 'Int'"
+fixed = '''
+fun main() {
+    val prices = listOf(250, 900, 1500)
+    println(prices.map { it * 2 })
+}
+'''
+note.en = '''
+`filter` asks for an `(Int) -> Boolean`, a question, and the block gives a number. Reading the type of the function that is asked
+for tells you what the last line of your block has to be.
+'''
+note.pt = '''
+O `filter` pede um `(Int) -> Boolean`, uma pergunta, e o bloco dá um número. Ler o tipo da função que é pedida diz-te o que tem de
+ser a última linha do teu bloco.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "closures"
+md.en = '''
+## Lambdas that remember
+
+A lambda can use the variables around it, and even change them. It keeps them alive after the function that created them has
+finished: this is called a **closure**. So a function can **make** functions: `fun adder(n: Int): (Int) -> Int = { it + n }`.
+Each call makes a new one, with its own variables.
+'''
+md.pt = '''
+## Lambdas que se lembram
+
+Uma lambda pode usar as variáveis à volta dela, e até mudá-las. Mantém-nas vivas depois de acabar a função que as criou: a isto
+chama-se uma **closure**. Por isso uma função pode **fabricar** funções: `fun adder(n: Int): (Int) -> Int = { it + n }`. Cada
+chamada fabrica uma nova, com as suas próprias variáveis.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "closures-run"
+code = '''
+fun adder(n: Int): (Int) -> Int = { it + n }
+
+fun ticket(): () -> Int {
+    var last = 0
+    return {
+        last++
+        last
+    }
+}
+
+fun main() {
+    val plus5 = adder(5)
+    println(plus5(1))
+    val shop = ticket()
+    val bank = ticket()
+    println("${shop()} ${shop()} ${shop()}")
+    println(bank())
+    var total = 0
+    listOf(10, 20, 30).forEach { total += it }
+    println(total)
+}
+'''
+output = '''
+6
+1 2 3
+1
+60
+'''
+note.en = '''
+`shop` and `bank` each have their own `last`, which nobody else can touch: it is almost a tiny object with only one method.
+'''
+note.pt = '''
+O `shop` e o `bank` têm cada um o seu `last`, em que mais ninguém consegue mexer: é quase um objecto minúsculo com um só método.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "returns"
+md.en = '''
+## return inside a block
+
+In an ordinary lambda you cannot write `return`: its result is the last line. But `forEach`, `map` and `filter` are **inline**: the
+compiler copies the function and your block to the place of the call. There, `return` leaves the **function around it**. To leave
+only the block and go on with the next item, write `return@forEach`. You can mark your own functions with `inline` too; it also
+saves the creation of an object for each lambda.
+'''
+md.pt = '''
+## O return dentro de um bloco
+
+Numa lambda normal não podes escrever `return`: o resultado dela é a última linha. Mas o `forEach`, o `map` e o `filter` são
+**inline**: o compilador copia a função e o teu bloco para o sítio da chamada. Aí, o `return` sai da **função que está à volta**.
+Para saíres só do bloco e continuares com o elemento seguinte, escreve `return@forEach`. Também podes marcar as tuas funções com
+`inline`; além disso, poupa a criação de um objecto por cada lambda.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "returns-run"
+code = '''
+fun firstBig(items: List<Int>): Int? {
+    items.forEach {
+        if (it > 100) return it
     }
     return null
 }
 
 fun main() {
-    repeatIndexed(3) { i -> print("$i ") }
-    println()
-    val sum = measure("sum") { (1..100).sum() }
-    println(sum)
-    println(firstNegative(listOf(4, -2, 7, -9)))
-    println(firstNegative(listOf(1, 2)))
-    listOf(1, 2, 3, 4).forEach {
-        if (it % 2 == 0) return@forEach
-        println("odd $it")
+    println(firstBig(listOf(5, 300, 700)))
+    println(firstBig(listOf(5)))
+    listOf(1, -2, 3).forEach {
+        if (it < 0) return@forEach
+        println("item $it")
     }
+    println("end")
 }
 '''
-line_comments = [
-  "`inline`: the body and the lambda are copied into each call site.",
-  "Calls the action with each index from 0 up to, but not including, `times`.",
-  "Ends `repeatIndexed`.",
-  "",
-  "A generic inline function: it returns whatever type the block returns.",
-  "Runs the block first.",
-  "Then reports that it finished.",
-  "Hands the block's result back to the caller.",
-  "Ends `measure`.",
-  "",
-  "Finds the first negative number, or returns `null`.",
-  "`forEach` is an inline function from the standard library.",
-  "A non-local return: it leaves `firstNegative` itself, not just the lambda.",
-  "Ends the lambda.",
-  "Reached only when no element was negative.",
-  "Ends `firstNegative`.",
-  "",
-  "The entry point of the program.",
-  "A trailing lambda; `print` keeps the output on one line: `0 1 2 `.",
-  "Ends that line.",
-  "The block's value, 5050, flows out through `measure`, which prints `sum done`.",
-  "Prints `5050`.",
-  "Stops at the first negative: prints `-2`.",
-  "No negatives: prints `null`.",
-  "A trailing lambda with the implicit parameter `it`.",
-  "`return@forEach` leaves only this lambda call, like `continue` in a loop.",
-  "Runs for odd numbers only: prints `odd 1` and `odd 3`.",
-  "Ends the lambda.",
-  "Ends `main`.",
-]
-explanation = '''
-The program printed `0 1 2 `, `sum done`, `5050`, `-2`, `null`, `odd 1` and `odd 3`. Because
-`forEach` is `inline`, the plain `return n` in `firstNegative` returned from the whole function
-the moment it met `-2`, without visiting `7` or `-9`. In `main`, `return@forEach` returned from
-the lambda only, so the iteration skipped even numbers and carried on. A plain `return` there
-would have ended `main` after printing `odd 1`.
+output = '''
+300
+null
+item 1
+item 3
+end
 '''
+note.en = '''
+`return it` left `firstBig` as soon as it found one, and the 700 was never seen. `return@forEach` only skipped the -2.
+'''
+note.pt = '''
+O `return it` saiu do `firstBig` assim que encontrou um, e o 700 nunca foi visto. O `return@forEach` só saltou o -2.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "return-in-lambda"
+code = '''
+fun main() {
+    val sign = { n: Int ->
+        if (n < 0) return "negative"
+        "positive"
+    }
+    println(sign(-3))
+}
+'''
+error = "'return' is prohibited here"
+fixed = '''
+fun main() {
+    val sign = { n: Int ->
+        if (n < 0) "negative" else "positive"
+    }
+    println(sign(-3))
+}
+'''
+note.en = '''
+This lambda is kept in a variable and may run much later, when `main` is long gone: there would be nothing to leave. Make the last
+expression the result.
+'''
+note.pt = '''
+Esta lambda fica guardada numa variável e pode correr muito mais tarde, quando o `main` já acabou: não haveria de onde sair. Faz
+com que a última expressão seja o resultado.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "made"
+question.en = "`fun times(n: Int): (Int) -> Int = { it * n }`. What does `times(3)` give?"
+question.pt = "`fun times(n: Int): (Int) -> Int = { it * n }`. O que dá o `times(3)`?"
+options = [
+  { en = "`9`", pt = "`9`" },
+  { en = "An error: there is no value for `it`", pt = "Um erro: não há valor para o `it`" },
+  { en = "A function that multiplies by 3 what it receives", pt = "Uma função que multiplica por 3 o que recebe" },
+]
+answer = 2
+why.en = "`it` only gets a value when somebody calls that function: `times(3)(5)` gives 15."
+why.pt = "O `it` só recebe um valor quando alguém chama essa função: `times(3)(5)` dá 15."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "It means", pt = "Quer dizer" },
+]
+rows = [
+  [
+    { en = "`(Int) -> String`", pt = "`(Int) -> String`" },
+    { en = "The type of a function", pt = "O tipo de uma função" },
+  ],
+  [
+    { en = "`{ a, b -> a + b }`", pt = "`{ a, b -> a + b }`" },
+    { en = "A lambda; the last line is the result", pt = "Uma lambda; a última linha é o resultado" },
+  ],
+  [
+    { en = "`::half`", pt = "`::half`" },
+    { en = "The function itself, without calling it", pt = "A própria função, sem a chamar" },
+  ],
+  [
+    { en = "`f: (T) -> Boolean`", pt = "`f: (T) -> Boolean`" },
+    { en = "An input that is a function", pt = "Uma entrada que é uma função" },
+  ],
+  [
+    { en = "`act(3) { … }`", pt = "`act(3) { … }`" },
+    { en = "The last input, outside the parentheses", pt = "A última entrada, fora dos parênteses" },
+  ],
+  [
+    { en = "`return@forEach`", pt = "`return@forEach`" },
+    { en = "Leave only the block", pt = "Sair só do bloco" },
+  ],
+  [
+    { en = "`inline fun`", pt = "`inline fun`" },
+    { en = "Copy the function and the block to the call", pt = "Copiar a função e o bloco para a chamada" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "kt-u15-x1-combinators"
-title = "Function combinators"
+title = "Functions that make functions"
 points = 30
 difficulty = 15
-entry = "memoize"
-intro = '''
-Combinators are higher-order functions that build new functions from old ones. Composition chains
-transformations, a pipeline generalises it to any number of steps, and memoisation trades memory
-for time by caching each result, the idea at the root of dynamic programming. All four of these
-fit in a few lines once functions are values.
-'''
+task = "write"
+entry = "compose"
+intro = "Join two, chain many, remember results, count."
+run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
 instructions = '''
-## Your turn
-
-Implement four higher-order functions. Read `<A, B, C>` and `<T>` as "any types"; generics are
-covered properly in unit 18.
+Write four functions. Read `<A, B, C>` and `<T>` as "any types".
 
 ```kotlin
 fun <A, B, C> compose(f: (B) -> C, g: (A) -> B): (A) -> C
@@ -9691,29 +10419,15 @@ fun <T, R> memoize(f: (T) -> R): (T) -> R
 inline fun <T> countWhere(items: Iterable<T>, predicate: (T) -> Boolean): Int
 ```
 
-Rules:
+- `compose(f, g)` gives a function that applies `g` **first** and then `f`: `compose(f, g)(x)` is `f(g(x))`.
+- `pipeline(s1, s2, s3)` gives a function that applies the steps in order, from left to right. Without steps, it gives back what it
+  receives. It must stand thousands of steps. (`vararg` receives any number of inputs, as an array.)
+- `memoize(f)` gives a function with the same results as `f`, but `f` runs **once** for each different input. The other times the
+  answer comes from memory, even when it is `null`.
+- `countWhere` counts the items for which `predicate` says `true`, asking once about each.
 
-- `compose(f, g)` returns a function that applies `g` first, then `f`: `compose(f, g)(x)` is
-  `f(g(x))`, as in mathematics.
-- `pipeline(s1, s2, s3)` returns a function that applies the steps **left to right**:
-  `s3(s2(s1(x)))`. With no steps it returns its input unchanged. It must cope with thousands of
-  steps.
-- `memoize(f)` returns a function that gives the same results as `f` but calls `f` **at most once
-  per distinct argument**, answering repeated arguments from a cache. Results that are `null`
-  must be cached too.
-- `countWhere(items, predicate)` returns how many items satisfy `predicate`, calling it exactly
-  once per item. Callers use a trailing lambda: `countWhere(words) { it.length > 3 }`.
-
-Examples:
-
-- `compose({ n: Int -> n * 2 }, { s: String -> s.length })("kotlin")` is `12`.
-- `pipeline<Int>({ it + 1 }, { it * 2 }, { it - 3 })(5)` is `9`.
-- `countWhere(listOf(3, -1, 4, -1, 5)) { it > 0 }` is `3`.
-
-**Hint:** for `memoize`, a `HashMap` captured by the returned lambda is the cache. `getOrPut`
-treats a stored `null` as missing, so check `containsKey` yourself.
-
-Hidden tests decide correctness.
+- `compose({ n: Int -> n * 2 }, { s: String -> s.length })("kotlin")` → `12`
+- `pipeline<Int>({ it + 1 }, { it * 2 }, { it - 3 })(5)` → `9`; `countWhere(listOf(3, -1, 4)) { it > 0 }` → `2`
 '''
 starter = '''
 // compose(f, g)(x) == f(g(x)).
@@ -9787,8 +10501,37 @@ test("countWhere on empty input and calls the predicate once per item") {
     equal(seen, 1_000)
 }
 '''
+hints = [
+  { en = "`compose` only gives a lambda: `{ x -> f(g(x)) }`. Nothing runs until somebody calls it.", pt = "O `compose` só devolve uma lambda: `{ x -> f(g(x)) }`. Nada corre até alguém a chamar." },
+  { en = "A `fold` goes through the steps carrying the value: `steps.fold(input) { acc, step -> step(acc) }`.", pt = "Um `fold` percorre os passos a levar o valor: `steps.fold(input) { acc, step -> step(acc) }`." },
+  { en = "In `memoize`, create the `HashMap` **outside** the lambda you give back. `getOrPut` treats a kept `null` as missing: ask with `containsKey`.", pt = "No `memoize`, cria o `HashMap` **fora** da lambda que devolves. O `getOrPut` trata um `null` guardado como se faltasse: pergunta com o `containsKey`." },
+]
+[unit.step.pt]
+title = "Funções que fabricam funções"
+intro = "Juntar duas, encadear muitas, lembrar resultados, contar."
+instructions = '''
+Escreve quatro funções. Lê `<A, B, C>` e `<T>` como «quaisquer tipos».
 
+```kotlin
+fun <A, B, C> compose(f: (B) -> C, g: (A) -> B): (A) -> C
+fun <T> pipeline(vararg steps: (T) -> T): (T) -> T
+fun <T, R> memoize(f: (T) -> R): (T) -> R
+inline fun <T> countWhere(items: Iterable<T>, predicate: (T) -> Boolean): Int
+```
+
+- O `compose(f, g)` dá uma função que aplica **primeiro** o `g` e depois o `f`: `compose(f, g)(x)` é `f(g(x))`.
+- O `pipeline(s1, s2, s3)` dá uma função que aplica os passos por ordem, da esquerda para a direita. Sem passos, devolve o que
+  recebe. Tem de aguentar milhares de passos. (O `vararg` recebe quantas entradas quiseres, como um array.)
+- O `memoize(f)` dá uma função com os mesmos resultados do `f`, mas o `f` corre **uma vez** por cada entrada diferente. Das outras
+  vezes a resposta vem da memória, mesmo quando é `null`.
+- O `countWhere` conta os elementos para os quais o `predicate` diz `true`, perguntando uma vez por cada um.
+
+- `compose({ n: Int -> n * 2 }, { s: String -> s.length })("kotlin")` → `12`
+- `pipeline<Int>({ it + 1 }, { it * 2 }, { it - 3 })(5)` → `9`; `countWhere(listOf(3, -1, 4)) { it > 0 }` → `2`
+'''
 [unit.step.gabarito]
+time = "O(k)"
+space = "O(d)"
 solution = '''
 fun <A, B, C> compose(f: (B) -> C, g: (A) -> B): (A) -> C = { x -> f(g(x)) }
 
@@ -9818,26 +10561,195 @@ inline fun <T> countWhere(items: Iterable<T>, predicate: (T) -> Boolean): Int {
     return count
 }
 '''
-time = "O(k)"
-space = "O(d)"
 justification = '''
-`compose` only allocates one lambda, **O(1)**, and calling the result costs one call to `g` plus
-one to `f`. `pipeline` copies its `k` steps once (O(k)) and each call of the result runs them in a
-single `fold`: **O(k)** time per call. Folding over a list instead of nesting `compose` `k`
-times matters for the 10,000-step test: nested compositions would recurse 10,000 frames deep on
-every call, while the fold uses one frame and constant extra space.
+Calling a pipeline goes through its k steps once, in a loop, so thousands of steps do not pile up calls. `memoize` trades memory for time: one place for each of the d different inputs.
+'''
+justification_pt = '''
+Chamar uma pipeline percorre os k passos uma vez, num ciclo, por isso milhares de passos não empilham chamadas. O `memoize` troca memória por tempo: um lugar por cada uma das d entradas diferentes.
+'''
 
-`memoize` keeps a `HashMap` captured by the returned closure. A call does one `containsKey`
-and at most one `get` and one `put`, each expected **O(1)** (plus hashing the argument), and
-`f` runs only on the first call for each argument. With `d` distinct arguments the cache holds
-`d` entries, so the space is **O(d)**. Checking `containsKey` rather than using `getOrPut` or
-`cache[x] ?: ...` is what lets `null` results be cached: those shortcuts can't tell "stored
-`null`" from "absent". Each `memoize` call creates its own map, so two memoised functions never
-share a cache.
+[[unit.step]]
+kind = "challenge"
+id = "kt-u15-x2-counter"
+title = "Counters that count together"
+points = 25
+difficulty = 15
+task = "fix"
+entry = "makeCounter"
+intro = "Where a variable lives decides who shares it."
+run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
+instructions = '''
+`makeCounter(step)` should give a function that, at each call, adds `step` and gives the new total, starting from 0. Two counters
+must not know about each other, but today they share the same total, and the first call gives 0. **Fix it.**
 
-`countWhere` visits the `n` items once and calls the predicate once per item: **O(n)** time and
-O(1) space. Because it is `inline`, the predicate lambda is pasted into the loop, so no function
-object is allocated, the same reason the standard library's `count { }` is inline.
+- With `val a = makeCounter(2)`: `a()` → `2`, `a()` → `4`; then `makeCounter(10)()` → `10`, and `a()` → `6`
+'''
+starter = '''
+var total = 0
+
+// A function that adds `step` at each call and gives the new total.
+fun makeCounter(step: Int): () -> Int {
+    return {
+        val before = total
+        total += step
+        before
+    }
+}
+'''
+tests = '''
+test("adds at each call") {
+    val a = makeCounter(2)
+    equal(a(), 2)
+    equal(a(), 4)
+    equal(a(), 6)
+}
+test("two counters do not mix") {
+    val a = makeCounter(1)
+    val b = makeCounter(10)
+    equal(a(), 1)
+    equal(b(), 10)
+    equal(a(), 2)
+    equal(b(), 20)
+}
+test("a new counter starts from zero") {
+    makeCounter(5)()
+    equal(makeCounter(5)(), 5)
+}
+test("any step") {
+    equal(makeCounter(-3)(), -3)
+    equal(makeCounter(0)(), 0)
+}
+'''
+hints = [
+  { en = "`total` lives outside the function, so there is only one for everybody. Create it inside `makeCounter`, before the lambda.", pt = "O `total` vive fora da função, por isso há só um para toda a gente. Cria-o dentro do `makeCounter`, antes da lambda." },
+  { en = "The last line of the lambda is what it gives: it should be `total`, after the sum.", pt = "A última linha da lambda é o que ela dá: devia ser o `total`, depois da soma." },
+]
+[unit.step.pt]
+title = "Contadores que contam juntos"
+intro = "O sítio onde uma variável vive decide quem a partilha."
+instructions = '''
+O `makeCounter(step)` devia dar uma função que, em cada chamada, soma o `step` e dá o novo total, a começar do 0. Dois contadores
+não podem saber um do outro, mas hoje partilham o mesmo total, e a primeira chamada dá 0. **Corrige-o.**
+
+- Com `val a = makeCounter(2)`: `a()` → `2`, `a()` → `4`; depois `makeCounter(10)()` → `10`, e `a()` → `6`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+// A function that adds `step` at each call and gives the new total.
+fun makeCounter(step: Int): () -> Int {
+    var total = 0
+    return {
+        total += step
+        total
+    }
+}
+'''
+justification = '''
+Each call is one sum. Each counter keeps a single number, created by its own call to `makeCounter`.
+'''
+justification_pt = '''
+Cada chamada é uma soma. Cada contador guarda um só número, criado pela sua própria chamada ao `makeCounter`.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "kt-u15-x3-validator"
+title = "Rules that are functions"
+points = 30
+difficulty = 15
+task = "complete"
+entry = "validate"
+intro = "A list of rules, and a function that applies them all."
+run_command = "kotlinc Main.kt -include-runtime -d main.jar && java -jar main.jar"
+instructions = '''
+A `Rule` receives a text and gives an error message, or `null` when the text is fine. `minLength` is done. **Complete** `matches`,
+which makes a rule from a message and a question, and `validate`, which gives the messages of all the rules that failed, in the
+order of the rules.
+
+- `matches("no spaces allowed") { ' ' !in it }` is a rule: for `"a b"` it gives `"no spaces allowed"`, for `"ab"` it gives `null`
+- `validate("a b", listOf(minLength(5), matches("no spaces allowed") { ' ' !in it }))` →
+  `["at least 5 characters", "no spaces allowed"]`
+'''
+starter = '''
+// Receives a text and gives an error message, or null when it is fine.
+typealias Rule = (String) -> String?
+
+fun minLength(n: Int): Rule = { text -> if (text.length >= n) null else "at least $n characters" }
+
+// A rule that fails with `message` when `question` says no.
+fun matches(message: String, question: (String) -> Boolean): Rule {
+    return { text -> null } // TODO
+}
+
+// The messages of all the rules that failed, in order.
+fun validate(text: String, rules: List<Rule>): List<String> {
+    return emptyList() // TODO
+}
+'''
+tests = '''
+test("matches makes a rule") {
+    val noSpaces = matches("no spaces allowed") { ' ' !in it }
+    equal(noSpaces("a b"), "no spaces allowed")
+    equal(noSpaces("ab"), null)
+}
+test("all the messages, in order") {
+    val rules = listOf(minLength(5), matches("no spaces allowed") { ' ' !in it }, matches("needs a digit") { t -> t.any { it.isDigit() } })
+    equal(validate("a b", rules), listOf("at least 5 characters", "no spaces allowed", "needs a digit"))
+    equal(validate("a b c d", rules), listOf("no spaces allowed", "needs a digit"))
+}
+test("nothing wrong") {
+    equal(validate("kwanza9", listOf(minLength(5))), emptyList<String>())
+    equal(validate("", emptyList()), emptyList<String>())
+}
+test("each rule runs once") {
+    var calls = 0
+    val counted: Rule = { calls++; "always wrong" }
+    equal(validate("x", listOf(counted)), listOf("always wrong"))
+    equal(calls, 1)
+}
+'''
+hints = [
+  { en = "In `matches`, call the function you received: `if (question(text)) null else message`.", pt = "No `matches`, chama a função que recebeste: `if (question(text)) null else message`." },
+  { en = "In `validate`, the items are functions: `rules.mapNotNull { rule -> rule(text) }`.", pt = "No `validate`, os elementos são funções: `rules.mapNotNull { rule -> rule(text) }`." },
+]
+[unit.step.pt]
+title = "Regras que são funções"
+intro = "Uma lista de regras, e uma função que as aplica todas."
+instructions = '''
+Uma `Rule` recebe um texto e dá uma mensagem de erro, ou `null` quando o texto está bem. O `minLength` está feito. **Completa** o
+`matches`, que faz uma regra a partir de uma mensagem e de uma pergunta, e o `validate`, que dá as mensagens de todas as regras que
+falharam, pela ordem das regras.
+
+- O `matches("no spaces allowed") { ' ' !in it }` é uma regra: para `"a b"` dá `"no spaces allowed"`, para `"ab"` dá `null`
+- `validate("a b", listOf(minLength(5), matches("no spaces allowed") { ' ' !in it }))` →
+  `["at least 5 characters", "no spaces allowed"]`
+'''
+[unit.step.gabarito]
+time = "O(r)"
+space = "O(r)"
+solution = '''
+// Receives a text and gives an error message, or null when it is fine.
+typealias Rule = (String) -> String?
+
+fun minLength(n: Int): Rule = { text -> if (text.length >= n) null else "at least $n characters" }
+
+// A rule that fails with `message` when `question` says no.
+fun matches(message: String, question: (String) -> Boolean): Rule {
+    return { text -> if (question(text)) null else message }
+}
+
+// The messages of all the rules that failed, in order.
+fun validate(text: String, rules: List<Rule>): List<String> {
+    return rules.mapNotNull { rule -> rule(text) }
+}
+'''
+justification = '''
+Each of the r rules runs once. A new rule is one more value in the list, and `validate` does not change.
+'''
+justification_pt = '''
+Cada uma das r regras corre uma vez. Uma regra nova é mais um valor na lista, e o `validate` não muda.
 '''
 
 # ── g4-prod ────────────────────────────────────────────────────────────

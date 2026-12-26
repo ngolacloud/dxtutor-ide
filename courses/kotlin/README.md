@@ -1,12 +1,12 @@
 # Kotlin: From Zero to Confident
 
 The official Kotlin course for the [dxtutor IDE](https://github.com/ngolacloud/dxtutor-ide)
-Learning Track. Modern Kotlin 2.x on the JVM, in 34 units and 159 steps: from your first
+Learning Track. Modern Kotlin 2.x on the JVM, in 34 units and 155 steps: from your first
 program to null safety, collections, data and sealed classes, extensions and higher-order
 functions, a block of everyday production idioms, coroutines, Flow and channels, DSL
 builders, operators and value classes, and classic data structures and algorithms.
 
-Units 1 to 11 open with an interactive **lesson**, in English and Angolan Portuguese: programs to
+Units 1 to 15 open with an interactive **lesson**, in English and Angolan Portuguese: programs to
 run, programs that fail on purpose so that you learn to read an error, and names and values drawn
 step by step. Then three **challenges** ask you to fix, write and complete a function or a class, judged by
 hidden tests.
