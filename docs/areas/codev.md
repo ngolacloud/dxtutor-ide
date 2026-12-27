@@ -410,7 +410,7 @@ O que o Co-Dev está a fazer não depende da memória do modelo; o harness guard
   pessoa no editor (decisão D1). Antes dizia ao modelo que as edições corriam sozinhas. A CLI mantém o texto antigo: lá é
   verdade.
 
-GOTCHA: a descrição do Assistido nas Definições (`modeAssistD`) ainda é a antiga: está num golden e muda só com decisão do dono.
+A descrição do Assistido nas Definições (`modeAssistD`) mudou com ela, e o golden do Co-Dev também (decisão do dono, 2026-12-27).
 Testes: `cargo test -p tutor-agent --lib repeats`, `--lib state_tests`, `--lib outside_the_approved_plan`, `--test agent_loop`;
 `cargo test -p dxtutor-ide --lib tasks_left`, `the_approved_plan_stays`; passo `codevCourse` do auto-teste.
 
