@@ -1562,24 +1562,35 @@ mod tool_course_tests {
         );
         for (n, u) in c.units.iter().enumerate() {
             assert_eq!(u.difficulty as usize, n + 1, "{}", u.id);
-            assert!(u.concepts.len() > 1000, "{}: concepts", u.id);
-            assert!(
-                u.concepts.contains("https://"),
-                "{}: a link to the official docs",
-                u.id
-            );
             let kinds: Vec<StepKind> = u.steps.iter().map(|s| s.kind).collect();
-            assert_eq!(
-                kinds,
-                [
-                    StepKind::Concept,
-                    StepKind::Drill,
-                    StepKind::Drill,
-                    StepKind::Challenge
-                ],
-                "{}",
-                u.id
-            );
+            // Uma unidade em lições (ADR-0019) explica no leitor e pratica com desafios; as outras têm o texto e os
+            // exercícios de copiar.
+            if u.steps[0].lesson.is_empty() {
+                assert!(u.concepts.len() > 1000, "{}: concepts", u.id);
+                assert!(
+                    u.concepts.contains("https://"),
+                    "{}: a link to the official docs",
+                    u.id
+                );
+                assert_eq!(
+                    kinds,
+                    [
+                        StepKind::Concept,
+                        StepKind::Drill,
+                        StepKind::Drill,
+                        StepKind::Challenge
+                    ],
+                    "{}",
+                    u.id
+                );
+            } else {
+                assert_eq!(kinds[0], StepKind::Concept, "{}", u.id);
+                assert!(
+                    kinds.len() >= 4 && kinds[1..].iter().all(|k| *k == StepKind::Challenge),
+                    "{}: {kinds:?}",
+                    u.id
+                );
+            }
             for s in &u.steps {
                 assert!(s.id.starts_with(prefix), "{}", s.id);
                 assert!(s.points > 0, "{}", s.id);
@@ -1601,15 +1612,16 @@ mod tool_course_tests {
                     );
                 }
             }
-            let ch = u.steps.last().unwrap();
-            let p = ch.project.as_ref().expect("desafio de projecto");
-            assert!(p.check().is_empty(), "{}: {:?}", ch.id, p.check());
-            let images = crate::toolcheck::course_images(&c);
-            let prepared =
-                crate::toolcheck::containerfile_language(&c.language).then_some(images.as_slice());
-            let errs = crate::toolcheck::check_step_with(p, prepared);
-            assert!(errs.is_empty(), "{}: {errs:?}", ch.id);
-            assert!(c.phase(ch, Level::Basico).is_some());
+            for ch in u.steps.iter().filter(|s| s.kind == StepKind::Challenge) {
+                let p = ch.project.as_ref().expect("desafio de projecto");
+                assert!(p.check().is_empty(), "{}: {:?}", ch.id, p.check());
+                let images = crate::toolcheck::course_images(&c);
+                let prepared = crate::toolcheck::containerfile_language(&c.language)
+                    .then_some(images.as_slice());
+                let errs = crate::toolcheck::check_step_with(p, prepared);
+                assert!(errs.is_empty(), "{}: {errs:?}", ch.id);
+                assert!(c.phase(ch, Level::Basico).is_some());
+            }
         }
         let used: Vec<crate::toolcheck::Tool> =
             crate::toolcheck::course_tools(&c).into_iter().collect();
@@ -1712,8 +1724,12 @@ mod tool_course_tests {
             c.overview.contains("sent to the dxtutor IDE") && c.overview.contains("--pull=never")
         );
         // Every command of the checks is written as `docker …`.
-        for u in &c.units {
-            let p = u.steps.last().unwrap().project.as_ref().unwrap();
+        for p in c
+            .units
+            .iter()
+            .flat_map(|u| &u.steps)
+            .filter_map(|s| s.project.as_ref())
+        {
             let checks = crate::toolcheck::Checks::parse(&p.tests["checks.toml"]).unwrap();
             for r in &checks.runs {
                 assert!(
