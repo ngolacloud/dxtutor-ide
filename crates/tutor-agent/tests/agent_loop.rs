@@ -1223,3 +1223,121 @@ fn a_deferred_tool_found_by_the_servers_search_runs_like_any_other() {
         .flat_map(|m| m.content.iter())
         .all(|b| b["tool_use_id"] != "srv1" || b["type"] == "tool_search_tool_result"));
 }
+
+/// A command that always fails the same way.
+struct Broken(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Tool for Broken {
+    fn name(&self) -> &str {
+        "run"
+    }
+    fn description(&self) -> &str {
+        "falha"
+    }
+    fn input_schema(&self) -> Value {
+        json!({"type": "object", "properties": {}})
+    }
+    fn read_only(&self) -> bool {
+        false
+    }
+    fn run(&self, _: &Value, _: &ToolCtx) -> ToolOutput {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        ToolOutput::err("boom")
+    }
+}
+
+#[test]
+fn a_call_that_keeps_failing_stops_the_turn_before_the_iteration_limit() {
+    let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let again = |n: usize| {
+        (0..n)
+            .map(|i| {
+                resp(
+                    StopReason::ToolUse,
+                    vec![call(&format!("t{i}"), "run", json!({}))],
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let h = harness(again(10), vec![Arc::new(Broken(runs.clone()))]);
+    let mut t = Transcript::new();
+    let mut asked = 0;
+    let (r, _) = run(&h, &mut t, Some("vai"), &mut |_| {
+        asked += 1;
+        Decision::Allow
+    });
+    assert_eq!(
+        r.unwrap(),
+        TurnOutcome::Stuck {
+            tool: "run".into(),
+            times: 5
+        }
+    );
+    // it ran three times, the person was asked three times, and the other two were refused
+    assert_eq!((runs.load(Ordering::SeqCst), asked), (3, 3));
+    assert_eq!(h.provider.requests().len(), 5);
+    let last = results_of(t.last().unwrap());
+    assert!(last[0].2 && last[0].1.contains("muda de abordagem"));
+
+    // the person writes meanwhile («the server is up now»): the count starts again
+    runs.store(0, Ordering::SeqCst);
+    let mut replies = again(4);
+    replies.push(resp(StopReason::EndTurn, vec![text("Parei.")]));
+    let h = harness(replies, vec![Arc::new(Broken(runs.clone()))]);
+    let (inbox, mut n) = (h.agent.inbox.clone(), 0);
+    let (r, _) = run(&h, &mut Transcript::new(), Some("vai"), &mut |_| {
+        n += 1;
+        if n == 3 {
+            inbox.lock().unwrap().push("já arranquei o servidor".into());
+        }
+        Decision::Allow
+    });
+    assert_eq!(r.unwrap(), TurnOutcome::Done { truncated: false });
+    assert_eq!(runs.load(Ordering::SeqCst), 4);
+}
+
+#[test]
+fn the_plan_and_the_tasks_go_with_the_summary_of_the_context() {
+    let log: Log = Default::default();
+    let mut h = harness(
+        vec![
+            resp(
+                StopReason::ToolUse,
+                vec![call("t1", "read", json!({"x": "a.rs"}))],
+            ),
+            resp(StopReason::EndTurn, vec![text("RESUMO")]),
+            resp(StopReason::EndTurn, vec![text("Feito.")]),
+        ],
+        vec![probe("read", true, 0, &log)],
+    );
+    h.agent.cfg.client_compaction_at = Some(5);
+    h.agent.anchor = Some(Arc::new(|| Some("[ ] falta o lexer".into())));
+    let mut t = Transcript::new();
+    run(&h, &mut t, Some("vai"), &mut allow).0.unwrap();
+    let first = h.provider.requests()[2].messages[0].text();
+    assert!(
+        first.contains("RESUMO") && first.contains("[ ] falta o lexer"),
+        "{first}"
+    );
+
+    // compacted by the server, inside a response that calls a tool: the state goes with the results
+    let mut h = harness(
+        vec![
+            resp(
+                StopReason::ToolUse,
+                vec![
+                    json!({"type": "compaction", "content": "RESUMO"}),
+                    call("t1", "read", json!({"x": "a.rs"})),
+                ],
+            ),
+            resp(StopReason::EndTurn, vec![text("Feito.")]),
+        ],
+        vec![probe("read", true, 0, &log)],
+    );
+    h.agent.anchor = Some(Arc::new(|| Some("[ ] falta o lexer".into())));
+    let mut t = Transcript::new();
+    run(&h, &mut t, Some("vai"), &mut allow).0.unwrap();
+    let sent = h.provider.requests()[1].messages.last().unwrap().clone();
+    assert_eq!(sent.content[0]["type"], "tool_result");
+    assert_eq!(sent.content[1]["text"], "[ ] falta o lexer");
+}
