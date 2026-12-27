@@ -43,6 +43,37 @@ pub(super) fn report_turn(
     }
 }
 
+/// How many times the agent may fix what its changes broke before they are undone.
+pub(super) const MAX_REPAIRS: u32 = 2;
+
+fn said(broken: &[Check]) -> String {
+    broken
+        .iter()
+        .map(|c| format!("`{}` ({})", c.command, c.summary))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// What the model is told to fix its own changes: the checks that broke, with the end of what they wrote.
+pub(super) fn repair_note(broken: &[Check], left: u32) -> String {
+    let outputs: String = broken
+        .iter()
+        .filter(|c| !c.output.is_empty())
+        .map(|c| format!("\n\n`{}`:\n{}", c.command, c.output))
+        .collect();
+    let after = if left == 0 {
+        "Esta é a última tentativa: se continuar a falhar, os ficheiros voltam ao estado de antes do turno."
+    } else {
+        "Se não ficar resolvido, os ficheiros voltam ao estado de antes do turno."
+    };
+    format!(
+        "[harness] As tuas alterações partiram o que antes passava: {}. Corrige agora a causa, com a alteração mais \
+         pequena que resolve; não mudes nem apagues testes para os fazer passar, a não ser que o pedido mude o que eles \
+         provam. {after} Acaba com uma resposta escrita: o que falhou e como ficou.{outputs}",
+        said(broken)
+    )
+}
+
 /// Auto mode, end of turn: runs the checks again. If a check that passed before the turn
 /// now fails, the files go back to the turn's checkpoint and the provisional hunks are
 /// rejected (`by: validation`); the model hears about it in its next message.
@@ -53,39 +84,55 @@ pub(super) fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
             status: ValidationStatus::Skipped,
             checks: vec![],
             baseline,
+            accepted: false,
         });
         emit(AgentEvent::Notice {
-            text: "Auto: a validação não correu porque paraste o turno; as alterações provisórias \
-                   ficam no disco (podes voltar ao checkpoint do turno)."
-                .into(),
+            text: if turn.repairs > 0 {
+                *s.flow.finished.lock().unwrap() = None;
+                "Auto: paraste enquanto o Co-Dev corrigia o que as alterações partiram; ficam no disco e os testes ou o \
+                 lint podem estar a falhar (podes voltar ao checkpoint do turno)."
+            } else {
+                "Auto: a validação não correu porque paraste o turno; as alterações provisórias \
+                 ficam no disco (podes voltar ao checkpoint do turno)."
+            }
+            .into(),
         });
         return;
     }
-    emit(AgentEvent::Validation {
-        status: ValidationStatus::Running,
-        checks: vec![],
-        baseline: baseline.clone(),
+    let after = turn.checked.unwrap_or_else(|| {
+        emit(AgentEvent::Validation {
+            status: ValidationStatus::Running,
+            checks: vec![],
+            baseline: baseline.clone(),
+            accepted: false,
+        });
+        hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref())
     });
-    let after = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
     let broken = hunks::broke(&baseline, &after);
     if broken.is_empty() {
         emit(AgentEvent::Validation {
             status: ValidationStatus::Passed,
             checks: after,
             baseline,
+            accepted: false,
         });
         record_change_sets(s, &turn.provisional_meta, "validation", emit);
         return;
     }
-    let what = broken
-        .iter()
-        .map(|c| format!("`{}` ({})", c.command, c.summary))
-        .collect::<Vec<_>>()
-        .join("; ");
+    let mut what = said(&broken);
+    if turn.repairs > 0 {
+        let n = turn.repairs;
+        what.push_str(&format!(
+            ", depois de {n} tentativa{} de correcção",
+            if n == 1 { "" } else { "s" }
+        ));
+    }
     let restored = match (turn.checkpoint, s.agent.checkpoints.as_ref()) {
         (Some(cp), Some(cps)) => cps.restore(cp),
         _ => Err("este turno não tem checkpoint".to_string()),
     };
+    // the work the agent called finished is not there any more, or does not pass: the issue does not go to Review
+    let unfinished = s.flow.finished.lock().unwrap().take().is_some();
     if restored.is_ok() {
         for hunk in &turn.provisional {
             emit(AgentEvent::HunkRejected {
@@ -99,6 +146,7 @@ pub(super) fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
         status: ValidationStatus::Failed,
         checks: after,
         baseline,
+        accepted: false,
     });
     let (human, model) = match restored {
         Ok(_) => (
@@ -117,5 +165,11 @@ pub(super) fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
         ),
     };
     emit(AgentEvent::Notice { text: human });
+    if unfinished {
+        emit(AgentEvent::Notice {
+            text: "A issue não foi dada como acabada: o trabalho dela não passou na validação."
+                .into(),
+        });
+    }
     s.notes.lock().unwrap().push(model);
 }

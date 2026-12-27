@@ -248,8 +248,10 @@ pub async fn agents_worktree_remove(
 /// se `command` for a linha que a pessoa aprovou (o `agents_detect` mostra-a); cada escrita do agente vem
 /// depois ao editor como hunks, no evento `acp://event`. Com `issue` (ADR-0010 G2a: o Co-Dev de uma issue na própria
 /// pasta), os blocos aceites ficam ligados a ela no Project e os ficheiros que muda ficam reservados. Com
-/// `worktree` (G2b), o agente corre na worktree da issue — a que a app criou, nunca um caminho da interface.
+/// `worktree` (G2b), o agente corre na worktree da issue — a que a app criou, nunca um caminho da interface. Com `resume`
+/// (A7: o `id` de `agents_acp_sessions`), retoma essa conversa; só uma desta pasta e deste agente.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn agents_acp_start(
     app: AppHandle,
     root: String,
@@ -258,6 +260,7 @@ pub async fn agents_acp_start(
     issue: Option<String>,
     worktree: Option<bool>,
     project: Option<String>,
+    resume: Option<String>,
 ) -> Result<crate::acp_host::Started, String> {
     let tree = super::codev_agent::issue_worktree(
         &app,
@@ -274,6 +277,9 @@ pub async fn agents_acp_start(
                 "the command changed since it was approved: {shown}"
             ));
         }
+        let resume = resume
+            .map(|id| crate::acp_sessions::find(&id, &agent, Path::new(root.trim())))
+            .transpose()?;
         let data = crate::board::db_path(&app)
             .ok()
             .and_then(|p| p.parent().map(Path::to_path_buf));
@@ -295,16 +301,35 @@ pub async fn agents_acp_start(
             Some(asks),
             data.as_deref(),
             issue.as_deref(),
+            resume,
         )
     })
     .await
 }
 
-/// W4: um pedido ao agente ACP `run`; acaba com o turno (`end_turn`, `cancelled`, `refusal`…).
+/// ADR-0010 A7: as conversas com os agentes da conta nesta pasta que se podem retomar, a mais recente primeiro. O texto
+/// delas fica no programa do agente; aqui só o agente, o início do 1.º pedido (sem segredos) e as datas.
 #[tauri::command]
-pub async fn agents_acp_prompt(run: String, text: String) -> Result<String, String> {
+pub async fn agents_acp_sessions(root: String) -> Result<Vec<crate::acp_sessions::Listed>, String> {
+    blocking(move || crate::acp_sessions::list(Path::new(root.trim()))).await
+}
+
+/// W4: um pedido ao agente ACP `run`; acaba com o turno (`end_turn`, `cancelled`, `refusal`…).
+/// A7: `images`, as anexadas à mensagem (só a um agente que as aceita); `checks`, os testes e o lint do projecto e o
+/// modo: com eles, um turno em que a pessoa aceitou alterações acaba com a verificação final.
+#[tauri::command]
+pub async fn agents_acp_prompt(
+    run: String,
+    text: String,
+    images: Option<Vec<super::codev_agent::ImageIn>>,
+    checks: Option<crate::acp_verify::Commands>,
+) -> Result<String, String> {
     let _work = crate::awake::hold();
-    blocking(move || crate::acp_host::prompt(&run, &text)).await
+    blocking(move || {
+        let images = super::codev_agent::images_in(images.unwrap_or_default())?;
+        crate::acp_host::turn(&run, &text, &images, checks.as_ref())
+    })
+    .await
 }
 
 /// ADR-0010 C4: o que a sessão do agente ACP `run` deixa escolher agora (o modelo, o esforço) e os comandos dele,
