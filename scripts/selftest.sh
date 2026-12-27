@@ -121,7 +121,9 @@ for line in sys.stdin:
     with open(calls, "a") as f: f.write(str(meth) + "\n")
     if mid is None: continue
     if meth == "initialize":
-        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1, "agentCapabilities": {},
+        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1,
+            # ADR-0010 A7 («acpResume»): it keeps its conversations and takes images, only for that step (the file `keeps`)
+            "agentCapabilities": {"loadSession": True, "promptCapabilities": {"image": True}} if os.path.exists(os.path.join(here, "keeps")) else {},
             "authMethods": [{"id": "vendor-login", "name": "Log in with your account"}]}})
     elif meth == "session/new" and os.path.exists(mark):
         # ADR-0010 A4: start the stdio MCP servers dxtutor gave, read through its `ide` tool, try an action
@@ -139,11 +141,22 @@ for line in sys.stdin:
             srv.stdin.close(); got["exit"] = srv.wait()
         with open(os.path.join(here, "mcp.json"), "w") as f: f.write(json.dumps(got))
         cwd[0] = m["params"].get("cwd")
-        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1", **efforts(),
+        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "k1" if os.path.exists(os.path.join(here, "keeps")) else "s1", **efforts(),
             # ADR-0010 C1 («acpSetup»): the models the settings offer
             "models": {"currentModelId": "fake-pro", "availableModels": [{"modelId": "fake-pro", "name": "Fake Pro"}, {"modelId": "fake-fast", "name": "Fake Fast"}]}}})
         # ADR-0010 C4 («acpComposer»): its own commands, announced once the session is open
         update({"sessionUpdate": "available_commands_update", "availableCommands": [{"name": "fake-review", "description": "Reviews a pull request", "input": {"hint": "its number"}}]})
+    elif meth == "session/load" and os.path.exists(os.path.join(here, "keeps")):
+        cwd[0] = m["params"].get("cwd")
+        update({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "[dxtutor] You are…\nThe person's request:\nKEEPTURN one"}})
+        update({"sessionUpdate": "tool_call", "toolCallId": "old", "kind": "edit", "title": "Write keep.js", "status": "completed", "locations": [{"path": cwd[0] + "/keep.js"}]})
+        update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Kept by the fake agent."}})
+        send({"jsonrpc": "2.0", "id": mid, "result": {}})
+    elif meth == "session/prompt" and cwd[0] and os.path.exists(os.path.join(here, "keeps")):
+        with open(os.path.join(here, "keeps.jsonl"), "a") as f: f.write(json.dumps(m["params"]["prompt"]) + "\n")
+        if "KEEPTURN one" in m["params"]["prompt"][0]["text"]:
+            call("fs/write_text_file", {"sessionId": "s1", "path": cwd[0] + "/keep.js", "content": "const kept = 1;\n"})
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
     elif meth == "session/set_config_option":
         effort[0] = m["params"].get("value", "")
         send({"jsonrpc": "2.0", "id": mid, "result": efforts()})

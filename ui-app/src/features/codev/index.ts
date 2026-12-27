@@ -335,6 +335,7 @@ export const acpEngine = makeAcpEngine({
   hunks: (s, review) => externalHunks(s, review),
   offered: (agent, offer) => acpOffers.learned(agent, offer),
   authRefusal: acpAuthMessage,
+  checks: () => ({ tests: verify.command("test")?.cmd ?? null, lint: verify.command("lint")?.cmd ?? null, mode: bridge.monolith.mode }),
   copy: (k, p) => (k in CODEV_ACP_MESSAGES.en ? acpT(k as CodevAcpKey, p) : agentsT(k as AgentsKey, p)),
 });
 /** ADR-0010 C4: o modelo, o esforço e os comandos que cada agente anuncia, e o que a pessoa escolheu. */
