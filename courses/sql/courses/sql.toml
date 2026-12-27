@@ -3913,399 +3913,372 @@ Uma passagem pelas n linhas, com três totais que crescem ao mesmo tempo.
 
 [[unit]]
 id = "sql-u07-group-by"
-title = "Grouping rows: GROUP BY and HAVING"
-level = "intermediate"
-difficulty = 7
+title = "One answer per group"
 intro = '''
-An aggregate over a whole table answers one question; `GROUP BY` answers it once per category.
-You will split rows into groups by a column or by an expression, compute aggregates for each
-group, and filter whole groups with `HAVING`, learning where each clause sits in the order
-SQL evaluates a query.
+You already know how to calculate one total. But what the shop wants is the total **per customer**, per month, per city. `GROUP BY` splits the rows into groups and gives one row for each. `HAVING` chooses which groups appear.
 '''
-concepts = '''
-## The idea
+difficulty = 7
+level = "intermediate"
 
-In the previous unit, `SUM(amount)` folded a whole table into a single row. Real questions are
-rarely that coarse: *revenue per customer*, *orders per day*, *average price per category*.
-**Grouping** splits the rows into buckets that share the same value of some key, then runs the
-aggregates once per bucket. The result has exactly **one row per group**.
-
-In relational algebra this is the grouping operator γ: it takes a relation, a list of grouping
-keys and a list of aggregates, and returns a new relation. The individual rows that went in
-are gone; only the keys and the aggregated values come out.
-
-## How SQL expresses it
-
-```sql
-SELECT category, COUNT(*) AS items, AVG(price) AS avg_price
-FROM products
-WHERE price > 0
-GROUP BY category
-HAVING COUNT(*) >= 3;
-```
-
-A query is written in one order but evaluated, logically, in another:
-
-1. `FROM` names the source of the rows.
-2. `WHERE` filters **individual rows**.
-3. `GROUP BY` forms the groups.
-4. `HAVING` filters **whole groups**, so it may use aggregates.
-5. `SELECT` computes the output columns.
-6. `ORDER BY` and `LIMIT` shape the final result.
-
-That order explains the rules. `WHERE` cannot mention `COUNT(*)`, because no group exists yet;
-`HAVING` can. A condition on a plain column belongs in `WHERE`: it discards rows before they
-are grouped, which is cheaper and clearer.
-
-You can group by an **expression** as well as a column: `GROUP BY substr(day, 1, 7)` buckets
-dates by month, and a `CASE` expression buckets prices into bands. Several keys
-(`GROUP BY region, product`) make one group per distinct combination. All `NULL` keys fall
-into a single group.
-
-## SQLite specifics and pitfalls
-
-- **Bare columns.** Standard SQL and PostgreSQL reject `SELECT customer, city, COUNT(*) ...
-  GROUP BY customer`, because `city` is neither a key nor aggregated. SQLite accepts it and
-  returns the `city` of an arbitrary row in the group (MySQL does the same unless
-  `ONLY_FULL_GROUP_BY` is on). Treat it as a bug: put every non-aggregated column in
-  `GROUP BY`.
-- **Aliases.** SQLite lets you write `GROUP BY band` or `HAVING items >= 3` with an output
-  alias. PostgreSQL accepts the alias in `GROUP BY` but not in `HAVING`; repeat the
-  aggregate there if your SQL must be portable.
-- **Order is not free.** `GROUP BY` does not promise any output order. SQLite often returns
-  groups sorted by key because it sorted to group them, but only `ORDER BY` guarantees it.
-- **Cost.** Without a helpful index, SQLite sorts the rows by the key into a temporary B-tree
-  (`USE TEMP B-TREE FOR GROUP BY` in the query plan), roughly O(n log n). With an index on the
-  key it reads the rows already in group order and streams the groups out.
-
-## What you will practise
-
-You will count and sum per category, separate row filters from group filters, and bucket rows
-by a computed expression. The challenge asks for a per-customer report that combines all three.
+[unit.pt]
+title = "Uma resposta por grupo"
+intro = '''
+Já sabes calcular um total. Mas o que a loja quer é o total **por cliente**, por mês, por cidade. O `GROUP BY` divide as linhas em grupos e dá uma linha por cada um. O `HAVING` escolhe que grupos aparecem.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "sql-u07-c1-groups"
-title = "Rows in, groups out"
+id = "sql-u07-lesson"
+title = "Split into piles"
 points = 5
 difficulty = 7
 intro = '''
-Grouping changes the shape of the data: many input rows become one output row per key. To do
-it, the engine has to bring rows with the same key together, either by sorting them or by
-reading an index that already keeps them in key order.
+GROUP BY, HAVING, and the order of the steps.
 '''
-body = '''
-## One row per group
+[unit.step.pt]
+title = "Separar em montes"
+intro = '''
+GROUP BY, HAVING, e a ordem dos passos.
+'''
 
-```sql
-SELECT category, COUNT(*) AS items, MAX(price) AS top_price
-FROM products
-GROUP BY category
-ORDER BY category;
-```
+[[unit.step.lesson]]
+kind = "text"
+id = "groups"
+md.en = '''
+## Piles of equal rows
 
-Picture SQLite reading `products`, sorting the rows by `category`, and then walking the sorted
-list. Every time the category changes, it closes the current group, emits one row with its
-count and maximum, and starts the next group.
+`GROUP BY customer` puts together the rows with the same customer. Then `COUNT`, `SUM` and the others are calculated **inside each pile**.
 
-So every column in the `SELECT` list must be one of two things:
+The answer has as many rows as there are piles.
+'''
+md.pt = '''
+## Montes de linhas iguais
 
-- a **grouping key** (`category`), which has exactly one value per group;
-- an **aggregate** (`COUNT(*)`, `MAX(price)`), which folds the group's rows into one value.
+O `GROUP BY customer` junta as linhas com o mesmo cliente. Depois, o `COUNT`, o `SUM` e os outros são calculados **dentro de cada monte**.
 
+A resposta tem tantas linhas quantos os montes.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "per-customer"
+code = '''
+CREATE TABLE orders (customer TEXT, amount INTEGER);
+INSERT INTO orders VALUES ('Ana', 10), ('Rui', 25), ('Ana', 40), ('Eva', 5);
+
+SELECT customer, COUNT(*) AS n, SUM(amount) AS total
+FROM orders
+GROUP BY customer
+ORDER BY total DESC;
+'''
+output = '''
+customer|n|total
+Ana|2|50
+Rui|1|25
+Eva|1|5
+'''
+note.en = '''
+`ORDER BY` can use the name you gave with `AS`. Without it, the order of the groups is not promised.
+'''
+note.pt = '''
+O `ORDER BY` pode usar o nome que deste com o `AS`. Sem ele, a ordem dos grupos não é prometida.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "piles"
+code = '''
+CREATE TABLE orders (customer TEXT, amount INTEGER);
+INSERT INTO orders VALUES ('Ana', 10), ('Rui', 25), ('Ana', 40);
+SELECT customer, SUM(amount) AS total
+FROM orders
+GROUP BY customer
+ORDER BY customer;
+'''
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "Ana", value = "10" },
+  { name = "Rui", value = "(nothing)" },
+]
+[unit.step.lesson.frames.note]
+en = "The first row opens Ana's pile."
+pt = "A primeira linha abre o monte da Ana."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "Ana", value = "10" },
+  { name = "Rui", value = "25" },
+]
+[unit.step.lesson.frames.note]
+en = "The second opens Rui's."
+pt = "A segunda abre o do Rui."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "Ana", value = "10, 40" },
+  { name = "Rui", value = "25" },
+]
+[unit.step.lesson.frames.note]
+en = "The third goes to a pile that already exists."
+pt = "A terceira vai para um monte que já existe."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "answer", value = "(Ana, 50) (Rui, 25)" },
+]
+[unit.step.lesson.frames.note]
+en = "Now each pile gives one row, with its sum."
+pt = "Agora cada monte dá uma linha, com a sua soma."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "rule"
+md.en = '''
+## What can go in SELECT
+
+A group has many rows and gives only one. So, in `SELECT`, each thing has to be the same for the whole group (what is in `GROUP BY`) or a summary (`COUNT`, `SUM`…).
+
+PostgreSQL refuses the rest. SQLite accepts, and gives the value of **some** row of the group. It is a silent mistake: do not count on it.
+'''
+md.pt = '''
+## O que pode ir no SELECT
+
+Um grupo tem muitas linhas e dá só uma. Por isso, no `SELECT`, cada coisa tem de ser igual para o grupo todo (o que está no `GROUP BY`) ou um resumo (`COUNT`, `SUM`…).
+
+O PostgreSQL recusa o resto. O SQLite aceita, e dá o valor de uma linha **qualquer** do grupo. É um erro silencioso: não contes com ele.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "two-columns"
+code = '''
+CREATE TABLE sales (city TEXT, day TEXT, amount INTEGER);
+INSERT INTO sales VALUES
+  ('Lobito', '2026-11-30', 10), ('Lobito', '2026-12-01', 20),
+  ('Huambo', '2026-12-05', 5), ('Lobito', '2026-12-09', 7);
+
+SELECT city, substr(day, 1, 7) AS month, SUM(amount) AS total
+FROM sales
+GROUP BY city, month
+ORDER BY city, month;
+'''
+output = '''
+city|month|total
+Huambo|2026-12|5
+Lobito|2026-11|10
+Lobito|2026-12|27
+'''
+note.en = '''
+With two columns, each different **pair** is a group. And you can group by a calculation, such as the month of a date.
+'''
+note.pt = '''
+Com duas colunas, cada **par** diferente é um grupo. E podes agrupar por uma conta, como o mês de uma data.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "having"
+md.en = '''
 ## WHERE before, HAVING after
 
-```sql
-SELECT category, COUNT(*) AS items
-FROM products
-WHERE price > 0          -- drops rows before grouping
-GROUP BY category
-HAVING COUNT(*) >= 3;    -- drops groups after aggregating
-```
+- `WHERE` chooses **rows**, before making the groups;
+- `HAVING` chooses **groups**, after they are made, and can use `COUNT` and `SUM`.
 
-Ask of each condition: *is it about one row, or about the whole group?* Row conditions go in
-`WHERE`, where they also shrink the work the grouping step has to do. Conditions on aggregates
-can only go in `HAVING`, because the aggregate does not exist until the group is complete.
+The complete order is: `FROM`, `WHERE`, `GROUP BY`, `HAVING`, `SELECT`, `ORDER BY`, `LIMIT`.
+'''
+md.pt = '''
+## WHERE antes, HAVING depois
+
+- O `WHERE` escolhe **linhas**, antes de se fazerem os grupos;
+- O `HAVING` escolhe **grupos**, depois de feitos, e pode usar o `COUNT` e o `SUM`.
+
+A ordem completa é: `FROM`, `WHERE`, `GROUP BY`, `HAVING`, `SELECT`, `ORDER BY`, `LIMIT`.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "sql-u07-d1-per-category"
-title = "Count and sum per category"
-points = 10
-difficulty = 7
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-`GROUP BY category` partitions the table into one bucket per distinct category, and each
-aggregate runs once per bucket. The engine sorts or hashes on the key, so the work is about
-one pass plus a sort, and the result has as many rows as there are categories.
-'''
-prompt = '''
-Create a `sales` table, then report, for each category, how many sales it had, its revenue and
-its biggest single sale, with the best-selling category first.
+[[unit.step.lesson]]
+kind = "run"
+id = "having-run"
+code = '''
+CREATE TABLE orders (customer TEXT, status TEXT, amount INTEGER);
+INSERT INTO orders VALUES
+  ('Ana', 'paid', 10), ('Ana', 'paid', 40), ('Ana', 'refunded', 99),
+  ('Rui', 'paid', 25), ('Rui', 'refunded', 25);
 
-**Why:** this is the basic shape of almost every report: a key, a few aggregates, an order.
-'''
-target = '''
-CREATE TABLE sales (
-  id INTEGER PRIMARY KEY,
-  category TEXT,
-  amount INTEGER
-);
-INSERT INTO sales (category, amount) VALUES
-  ('books', 12), ('games', 60), ('books', 8),
-  ('music', 15), ('games', 40), ('books', 20);
-
-SELECT category,
-       COUNT(*) AS sales,
-       SUM(amount) AS revenue,
-       MAX(amount) AS biggest
-FROM sales
-GROUP BY category
-ORDER BY revenue DESC;
-'''
-line_comments = [
-  "Creates a table of individual sales.",
-  "An integer primary key, assigned automatically.",
-  "The category each sale belongs to: this will be the grouping key.",
-  "The value of the sale.",
-  "Ends the table definition.",
-  "Inserts six sales, naming only the columns we supply.",
-  "Three of them are books and two are games...",
-  "...and one is music.",
-  "",
-  "The grouping key comes out once per group.",
-  "COUNT(*) counts the rows in each group.",
-  "SUM adds up the amounts of the group.",
-  "MAX picks the largest amount of the group.",
-  "Reads every sale.",
-  "Forms one group per distinct category.",
-  "Sorts the groups by their revenue, highest first.",
-]
-explanation = '''
-The query printed:
-
-```text
-category|sales|revenue|biggest
-games|2|100|60
-books|3|40|20
-music|1|15|15
-```
-
-Six rows went in and three came out, one per category. Each aggregate saw only the rows of
-its own group, and `ORDER BY` could sort by the alias `revenue` because it runs after `SELECT`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u07-d2-where-having"
-title = "WHERE filters rows, HAVING filters groups"
-points = 10
-difficulty = 7
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-`WHERE` runs before grouping and removes rows; `HAVING` runs after grouping and removes whole
-groups by looking at their aggregates. Filtering in `WHERE` whenever you can is also cheaper:
-the rows it drops never reach the sort that builds the groups.
-'''
-prompt = '''
-Report the customers with at least two **paid** orders, then, in a second query, the customers
-whose orders of any status add up to more than 50.
-
-**Why:** the same table answers two different questions depending on where the condition sits.
-'''
-target = '''
-CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, status TEXT, amount INTEGER);
-INSERT INTO orders (customer, status, amount) VALUES
-  ('ana', 'paid', 30), ('ana', 'paid', 20), ('ana', 'refunded', 90),
-  ('bo', 'paid', 70), ('cy', 'paid', 10), ('cy', 'paid', 15),
-  ('cy', 'paid', 5);
-
-SELECT customer, COUNT(*) AS paid_orders, SUM(amount) AS paid_total
+SELECT customer, COUNT(*) AS n, SUM(amount) AS total
 FROM orders
 WHERE status = 'paid'
 GROUP BY customer
-HAVING COUNT(*) >= 2
-ORDER BY customer;
+HAVING COUNT(*) >= 2;
+'''
+output = '''
+customer|n|total
+Ana|2|50
+'''
+note.en = '''
+Rui has two orders, but only one is paid: when `HAVING` arrives, his group has a single row.
+'''
+note.pt = '''
+O Rui tem duas encomendas, mas só uma está paga: quando chega o `HAVING`, o grupo dele tem uma única linha.
+'''
 
-SELECT customer, COUNT(*) AS all_orders
+[[unit.step.lesson]]
+kind = "fail"
+id = "count-in-where"
+code = '''
+CREATE TABLE orders (customer TEXT, amount INTEGER);
+INSERT INTO orders VALUES ('Ana', 10), ('Rui', 25), ('Ana', 40);
+SELECT customer FROM orders WHERE COUNT(*) >= 2 GROUP BY customer;
+'''
+error = "misuse of aggregate"
+fixed = '''
+CREATE TABLE orders (customer TEXT, amount INTEGER);
+INSERT INTO orders VALUES ('Ana', 10), ('Rui', 25), ('Ana', 40);
+SELECT customer FROM orders GROUP BY customer HAVING COUNT(*) >= 2;
+'''
+note.en = '''
+In `WHERE` there are no groups yet, so there is nothing to count.
+'''
+note.pt = '''
+No `WHERE` ainda não há grupos, por isso não há nada para contar.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "having-first"
+code = '''
+CREATE TABLE orders (customer TEXT, amount INTEGER);
+INSERT INTO orders VALUES ('Ana', 10), ('Rui', 25), ('Ana', 40);
+SELECT customer FROM orders HAVING SUM(amount) > 30 GROUP BY customer;
+'''
+error = "syntax error"
+fixed = '''
+CREATE TABLE orders (customer TEXT, amount INTEGER);
+INSERT INTO orders VALUES ('Ana', 10), ('Rui', 25), ('Ana', 40);
+SELECT customer FROM orders GROUP BY customer HAVING SUM(amount) > 30;
+'''
+note.en = '''
+`HAVING` always comes after `GROUP BY`.
+'''
+note.pt = '''
+O `HAVING` vem sempre depois do `GROUP BY`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "conditional"
+md.en = '''
+## Count only some
+
+`SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END)` counts the paid ones, without throwing away the others. That way, a single question gives several counts side by side.
+'''
+md.pt = '''
+## Contar só alguns
+
+O `SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END)` conta as pagas, sem deitar fora as outras. Assim, uma só pergunta dá várias contagens lado a lado.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "side-by-side"
+code = '''
+CREATE TABLE orders (customer TEXT, status TEXT);
+INSERT INTO orders VALUES
+  ('Ana', 'paid'), ('Ana', 'refunded'), ('Ana', 'paid'), ('Rui', 'refunded');
+
+SELECT customer,
+       SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paid,
+       SUM(CASE WHEN status = 'refunded' THEN 1 ELSE 0 END) AS refunded
 FROM orders
 GROUP BY customer
-HAVING SUM(amount) > 50
 ORDER BY customer;
 '''
-line_comments = [
-  "One table of orders, each with a customer, a status and an amount.",
-  "Inserts seven orders.",
-  "Ana has two paid orders and one refund.",
-  "Bo has one paid order; Cy starts with two paid orders...",
-  "...and has a third.",
-  "",
-  "Per customer: the number of paid orders and their total.",
-  "Reads every order.",
-  "Keeps only paid rows, before any group exists.",
-  "Groups what is left by customer.",
-  "Keeps only the groups with at least two rows.",
-  "Sorts the result by name so the output is deterministic.",
-  "",
-  "A second question: all orders, any status.",
-  "Reads every order, with no row filter this time.",
-  "Groups by customer.",
-  "Keeps groups whose total is above 50; the aggregate need not be selected.",
-  "Sorts by name.",
+output = '''
+customer|paid|refunded
+Ana|2|1
+Rui|0|1
+'''
+note.en = '''
+With `WHERE status = 'paid'`, Rui would disappear. Here he appears with 0.
+'''
+note.pt = '''
+Com o `WHERE status = 'paid'`, o Rui desaparecia. Aqui aparece com 0.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "how-many"
+question.en = "A table has 10 rows, and the column `city` has 3 different cities and also some `NULL`. How many rows does `GROUP BY city` give?"
+question.pt = "Uma tabela tem 10 linhas, e a coluna `city` tem 3 cidades diferentes e também alguns `NULL`. Quantas linhas dá o `GROUP BY city`?"
+options = [
+  { en = "10", pt = "10" },
+  { en = "3", pt = "3" },
+  { en = "4", pt = "4" },
 ]
-explanation = '''
-The two queries printed:
+answer = 2
+why.en = "All the `NULL` go to the same pile, which is one more group. If you do not want it: `WHERE city IS NOT NULL`."
+why.pt = "Todos os `NULL` vão para o mesmo monte, que é mais um grupo. Se não o queres: `WHERE city IS NOT NULL`."
 
-```text
-customer|paid_orders|paid_total
-ana|2|50
-cy|3|30
-customer|all_orders
-ana|3
-bo|1
-```
-
-In the first query `WHERE` removed Ana's refund before grouping, so her count is 2 and her
-total 50; Bo had only one paid order, so `HAVING` dropped his group. In the second query
-nothing was filtered first: Ana's three orders sum to 140, Bo's one to 70, and Cy's 30 failed
-the `HAVING` test.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u07-d3-group-expression"
-title = "Group by an expression"
-points = 10
-difficulty = 7
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-The grouping key does not have to be a stored column. Any expression computed per row works,
-and the engine evaluates it once per row before sorting by it, so bucketing costs no more than
-grouping by a column, although no ordinary index on `price` can deliver the rows in band order.
-'''
-prompt = '''
-Sort products into three price bands with a `CASE` expression and report, per band, how many
-products it holds and its cheapest price, cheapest band first.
-
-**Why:** reports often group by a derived value (a band, a month, a first letter), not by a
-column that already exists.
-'''
-target = '''
-CREATE TABLE products (name TEXT, price REAL);
-INSERT INTO products VALUES
-  ('pen', 1.5), ('notebook', 4.0), ('stapler', 6.5),
-  ('mug', 8.0), ('lamp', 25.0), ('chair', 120.0),
-  ('desk', 300.0);
-
-SELECT CASE
-         WHEN price < 5 THEN 'budget'
-         WHEN price < 100 THEN 'standard'
-         ELSE 'premium'
-       END AS band,
-       COUNT(*) AS products,
-       MIN(price) AS cheapest
-FROM products
-GROUP BY band
-ORDER BY cheapest;
-'''
-line_comments = [
-  "A product table with a REAL price column.",
-  "Inserts seven products...",
-  "...two cheap ones and a stapler...",
-  "...two mid-priced ones and a chair...",
-  "...and a desk.",
-  "",
-  "Starts a CASE expression that turns a price into a band name.",
-  "Prices under 5 are budget.",
-  "The first true branch wins, so this catches 5 up to 100.",
-  "Everything else is premium.",
-  "Names the computed value band.",
-  "Counts the products in each band.",
-  "The cheapest price inside each band.",
-  "Reads every product.",
-  "Groups by the computed band; SQLite and PostgreSQL both accept the alias here.",
-  "Orders the bands by their cheapest product.",
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
 ]
-explanation = '''
-The query printed:
-
-```text
-band|products|cheapest
-budget|2|1.5
-standard|3|6.5
-premium|2|120.0
-```
-
-SQLite computed `band` for every row and then grouped on it exactly as if it were a stored
-column. The prices are `REAL`, so `MIN` returns `120.0`, not `120`. Writing the `CASE` once
-and grouping by its alias keeps the key and the label in sync.
-'''
+rows = [
+  [
+    { en = "A total for each customer", pt = "Um total por cada cliente" },
+    { en = "`SELECT customer, SUM(amount) … GROUP BY customer`", pt = "`SELECT customer, SUM(amount) … GROUP BY customer`" },
+  ],
+  [
+    { en = "Choose rows", pt = "Escolher linhas" },
+    { en = "`WHERE status = 'paid'`", pt = "`WHERE status = 'paid'`" },
+  ],
+  [
+    { en = "Choose groups", pt = "Escolher grupos" },
+    { en = "`HAVING COUNT(*) >= 2`", pt = "`HAVING COUNT(*) >= 2`" },
+  ],
+  [
+    { en = "Group by month", pt = "Agrupar por mês" },
+    { en = "`GROUP BY substr(day, 1, 7)`", pt = "`GROUP BY substr(day, 1, 7)`" },
+  ],
+  [
+    { en = "Count only some", pt = "Contar só alguns" },
+    { en = "`SUM(CASE WHEN … THEN 1 ELSE 0 END)`", pt = "`SUM(CASE WHEN … THEN 1 ELSE 0 END)`" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "sql-u07-x1-repeat-buyers"
-title = "Report the repeat buyers"
+title = "Those who came back"
 points = 30
 difficulty = 7
+task = "write"
 entry = "repeat_buyers"
-intro = '''
-Put the whole pipeline together: filter rows, group them, filter groups and sort the result.
-The hidden tests run your query against several data sets, so each clause has to do its job
-in the right place, not just produce the right numbers once.
-'''
+intro = "Filter rows, make groups, and filter groups."
+run_command = "python3 -m unittest"
 instructions = '''
-## Your turn
-
-Write **one query** (a single `SELECT` statement) against this table:
+In the table `orders`, `status` is `'paid'`, `'refunded'` or `'pending'`:
 
 ```sql
-CREATE TABLE orders (
-  id INTEGER PRIMARY KEY,
-  customer TEXT,
-  status TEXT,      -- 'paid', 'refunded' or 'pending'
-  amount INTEGER
-);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, status TEXT, amount INTEGER);
 ```
 
-List every customer with **at least two paid orders**. Only orders whose `status` is `'paid'`
-count, both for the number of orders and for the money.
+Write **one question** that gives the customers with **at least two paid orders**. The others do not count for anything, neither for the number nor for the money. The columns are:
 
-Return exactly these columns, in this order:
+- `customer`;
+- `paid_orders`: how many paid orders;
+- `revenue`: the sum of `amount` of the paid ones.
 
-| column | meaning |
-|---|---|
-| `customer` | the customer's name |
-| `paid_orders` | how many paid orders they have |
-| `revenue` | the sum of `amount` over their paid orders |
+The highest `revenue` first and, in a tie, `customer` from A to Z.
 
-Sort by `revenue` from highest to lowest, and break ties by `customer` in alphabetical order.
-
-Example. With these orders:
-
-```text
-ana  paid      30
-ana  paid      20
-ana  refunded  90
-bo   paid      70
-cy   paid      10
-cy   paid      40
-```
-
-the result is:
-
-```text
-customer|paid_orders|revenue
-ana|2|50
-cy|2|50
-```
-
-Bo has only one paid order, and Ana's refund counts for nothing. Hidden tests decide
-correctness.
+- if Ana has two paid orders, of 30 and 20, and a refunded one of 90 → `ana|2|50`
 '''
 starter = '''
 -- repeat_buyers: write your query below
@@ -4385,8 +4358,33 @@ class RepeatBuyersTest(unittest.TestCase):
         _, rows = query(setup)
         self.assertEqual(rows, [])
 '''
+hints = [
+  { en = "The status is a rule about each row: it goes in `WHERE`. \"At least two\" is a rule about the group.", pt = "O estado é uma regra sobre cada linha: vai no `WHERE`. «Pelo menos duas» é uma regra sobre o grupo." },
+  { en = "`GROUP BY customer HAVING COUNT(*) >= 2 ORDER BY revenue DESC, customer`", pt = "`GROUP BY customer HAVING COUNT(*) >= 2 ORDER BY revenue DESC, customer`" },
+]
+[unit.step.pt]
+title = "Quem voltou"
+intro = "Filtrar linhas, fazer grupos, e filtrar grupos."
+instructions = '''
+Na tabela `orders`, o `status` é `'paid'`, `'refunded'` ou `'pending'`:
 
+```sql
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, status TEXT, amount INTEGER);
+```
+
+Escreve **uma pergunta** que dê os clientes com **pelo menos duas encomendas pagas**. As outras não contam para nada, nem para o número nem para o dinheiro. As colunas são:
+
+- `customer`;
+- `paid_orders`: quantas encomendas pagas;
+- `revenue`: a soma do `amount` das pagas.
+
+O maior `revenue` primeiro e, num empate, o `customer` de A a Z.
+
+- se a Ana tiver duas encomendas pagas, de 30 e de 20, e uma devolvida de 90 → `ana|2|50`
+'''
 [unit.step.gabarito]
+time = "O(n log n)"
+space = "O(n)"
 solution = '''
 SELECT customer,
        COUNT(*) AS paid_orders,
@@ -4397,339 +4395,562 @@ GROUP BY customer
 HAVING COUNT(*) >= 2
 ORDER BY revenue DESC, customer;
 '''
-time = "O(n log n)"
-space = "O(n)"
 justification = '''
-With no index on `status` or `customer`, SQLite **scans** all **n** rows of `orders` once and
-tests `status = 'paid'` on each, **O(n)**. The surviving rows are sorted by `customer` into a
-temporary B-tree (`USE TEMP B-TREE FOR GROUP BY`), **O(n log n)**, and then walked in order:
-each group's `COUNT` and `SUM` are accumulated in constant space and checked by `HAVING` when
-the group closes. The **g** groups that survive are sorted again for `ORDER BY`
-(`USE TEMP B-TREE FOR ORDER BY`), **O(g log g)** with g ≤ n.
-
-Total: **O(n log n)** time, and **O(n)** space for the sorter in the worst case. Putting the
-status test in `WHERE` rather than in `HAVING` keeps refunded and pending rows out of the sort
-altogether. An index on `(status, customer)` would let SQLite seek straight to the paid rows,
-already in customer order, and skip the first sort.
+To put equal customers together, the database sorts the n rows, O(n log n). An index on the customer would avoid it.
 '''
-
-[[unit]]
-id = "sql-u08-joins"
-title = "Combining tables with INNER JOIN"
-level = "intermediate"
-difficulty = 8
-intro = '''
-Well-designed databases spread facts across tables and link them with keys; joins put them
-back together. You will pair rows of two tables on a join condition, chain joins through a
-link table, and join a table to itself, while learning how SQLite turns each join into a
-loop of index lookups.
-'''
-concepts = '''
-## The idea
-
-Normalised data is split up: customers live in one table, orders in another, and
-`orders.customer_id` holds the `id` of the customer who placed each order. A **join**
-reassembles the pieces. Logically, an inner join takes the **Cartesian product** of two tables
-(every row on the left paired with every row on the right) and keeps only the pairs that satisfy
-a **join condition**. In relational algebra that is a selection σ applied to the product
-A × B, written A ⋈ B.
-A row with no partner on the other side simply does not appear.
-
-## How SQL expresses it
-
-```sql
-SELECT o.id AS order_id, c.name, o.total
-FROM orders AS o
-JOIN customers AS c ON c.id = o.customer_id;
-```
-
-- `JOIN` and `INNER JOIN` mean the same thing.
-- **Table aliases** (`o`, `c`) keep the query short. Qualify every column with its alias:
-  when both tables have an `id`, a bare `id` fails with `ambiguous column name: id`.
-- `ON` takes any boolean expression. Equality between a foreign key and a primary key (an
-  **equi-join**) is by far the most common. `USING (customer_id)` is shorthand when both
-  columns share a name.
-- Joins chain: `FROM a JOIN b ON ... JOIN c ON ...` adds one table at a time to the rows built
-  so far. A many-to-many relationship always needs a link table in the middle.
-- A **self-join** lists the same table twice under two aliases, for example an employee row
-  and the row of that employee's manager.
-
-## Pitfalls
-
-- **A missing condition.** In SQLite, `JOIN` without `ON` is a cross join: 1 000 customers
-  and 10 000 orders give ten million rows. PostgreSQL makes that a syntax error, but the old
-  comma form `FROM a, b` silently does the same in every database.
-- **Fan-out.** Joining along a one-to-many link repeats the "one" side once per match. A
-  customer with three orders appears three times, so summing a customer column after the join
-  counts it three times. Aggregate at the right level.
-- **Vanishing rows.** An inner join drops rows that have no partner, including rows whose key
-  is `NULL`, because `NULL = 1` is never true. The next unit's outer joins keep them.
-
-## How SQLite runs a join
-
-SQLite executes every join as **nested loops**: for each row of the outer table it looks for
-matching rows in the inner one. When the inner table has an index on the join column (a
-primary key counts), each lookup is a B-tree seek, O(log m), so the join costs about
-O(n log m) instead of O(n·m). Without a usable index SQLite often builds a temporary
-**automatic index** for the query. The planner chooses the loop order; `EXPLAIN QUERY PLAN`
-shows it, with `SEARCH ... USING INTEGER PRIMARY KEY` for a seek and `SCAN` for a full pass.
-
-## What you will practise
-
-You will join two tables, cross a many-to-many link table, and join a table to itself. The
-challenge joins four tables and aggregates the result to compute revenue per city.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sql-u08-c1-pairs"
-title = "Pairs that match"
-points = 5
-difficulty = 8
-intro = '''
-A join is defined as "all pairs, then filter", but no engine builds all pairs. SQLite walks
-one table and, for each row, seeks the matching rows of the other through an index, so a key
-lookup replaces the quadratic product.
-'''
-body = '''
-## From the product to the join
-
-Take two customers and three orders. Their Cartesian product has 2 × 3 = 6 pairs:
-
-```sql
-SELECT c.name, o.id
-FROM customers AS c
-CROSS JOIN orders AS o;      -- every customer next to every order
-```
-
-Most of those pairs are nonsense: Ana next to an order Bo placed. The join condition keeps
-only the meaningful ones:
-
-```sql
-SELECT c.name, o.id AS order_id
-FROM customers AS c
-JOIN orders AS o ON o.customer_id = c.id
-ORDER BY o.id;
-```
-
-Now each order appears exactly once, next to the customer who placed it. A customer with no
-orders, or an order whose `customer_id` matches nobody, is not in the result.
-
-## Reading a join
-
-- The **left** and **right** tables are symmetric in an inner join: swapping them changes
-  nothing but the column order you choose in `SELECT`.
-- The `ON` clause describes *how rows relate*; `WHERE` then filters the joined rows. For inner
-  joins the two are interchangeable, but keeping relationships in `ON` and filters in `WHERE`
-  makes the query easier to read.
-- Each additional `JOIN` adds one more table to the pairs built so far.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u08-d1-orders-customers"
-title = "Join orders to their customers"
-points = 10
-difficulty = 8
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-The classic equi-join: a foreign key on one side, a primary key on the other. SQLite scans
-`orders` and, for each order, seeks its customer in the primary-key B-tree, so the join costs
-one O(log n) lookup per order rather than a pass over every customer.
-'''
-prompt = '''
-Create `customers` and `orders`, then list every order with the name of the customer who placed
-it, in order id order.
-
-**Why:** foreign key to primary key is the join you will write more than any other.
-'''
-target = '''
-CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
-CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, total INTEGER);
-INSERT INTO customers VALUES (1, 'Ana'), (2, 'Bo'), (3, 'Cy');
-INSERT INTO orders VALUES (10, 1, 25), (11, 2, 40), (12, 1, 15), (13, 9, 99);
-
-SELECT o.id AS order_id, c.name, o.total
-FROM orders AS o
-JOIN customers AS c ON c.id = o.customer_id
-ORDER BY o.id;
-'''
-line_comments = [
-  "The parent table: one row per customer.",
-  "The child table: customer_id points at a customer's id.",
-  "Three customers; Cy will have no orders.",
-  "Four orders; order 13 points at customer 9, who does not exist.",
-  "",
-  "Qualified columns from both tables, with an alias for the order id.",
-  "The orders, under the short alias o.",
-  "Pairs each order with the customer whose id equals its customer_id.",
-  "Sorts by order id so the output is deterministic.",
-]
-explanation = '''
-The query printed:
-
-```text
-order_id|name|total
-10|Ana|25
-11|Bo|40
-12|Ana|15
-```
-
-Ana appears twice because she placed two orders: the join repeats the customer once per match.
-Cy has no orders and order 13 has no customer, so neither survives an inner join.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u08-d2-many-to-many"
-title = "Cross a link table"
-points = 10
-difficulty = 8
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-A many-to-many relationship is stored as a link table whose rows each hold two foreign keys.
-Reaching the names on both sides takes two joins; each enrollment row is matched to one student
-and one course by two primary-key seeks.
-'''
-prompt = '''
-Model students, courses and the enrollments that connect them, then list who takes what, sorted
-by student and course title.
-
-**Why:** tags, roles, enrollments and order lines all follow this three-table shape.
-'''
-target = '''
-CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT);
-CREATE TABLE courses (id INTEGER PRIMARY KEY, title TEXT);
-CREATE TABLE enrollments (student_id INTEGER, course_id INTEGER);
-INSERT INTO students VALUES (1, 'Ana'), (2, 'Bo'), (3, 'Cy');
-INSERT INTO courses VALUES (1, 'SQL'), (2, 'Go'), (3, 'Rust');
-INSERT INTO enrollments VALUES (1, 1), (1, 3), (2, 1);
-
-SELECT s.name, c.title
-FROM enrollments AS e
-JOIN students AS s ON s.id = e.student_id
-JOIN courses AS c ON c.id = e.course_id
-ORDER BY s.name, c.title;
-'''
-line_comments = [
-  "One side of the relationship: students.",
-  "The other side: courses.",
-  "The link table: one row per (student, course) pair.",
-  "Three students; Cy takes nothing.",
-  "Three courses; nobody takes Go.",
-  "Ana takes SQL and Rust; Bo takes SQL.",
-  "",
-  "The columns we want come from the two outer tables.",
-  "Starts from the link table, one row per enrollment.",
-  "First join: finds the student of each enrollment.",
-  "Second join: finds the course of each enrollment.",
-  "Sorts by student, then by course title.",
-]
-explanation = '''
-The query printed:
-
-```text
-name|title
-Ana|Rust
-Ana|SQL
-Bo|SQL
-```
-
-Each of the three enrollment rows became one output row once both of its keys found a partner.
-Cy and Go appear nowhere, because no enrollment mentions them. The link table itself
-contributed no visible columns; it only connected the other two.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u08-d3-self-join"
-title = "Join a table to itself"
-points = 10
-difficulty = 8
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-When a table refers to itself, such as an employee row pointing at a manager row, the join
-reads the same B-tree twice under two aliases. Each alias is an independent cursor, so to the
-engine it is an ordinary join.
-'''
-prompt = '''
-Store employees with a `manager_id` that points at another employee. List each employee with
-their manager, then find who earns more than their own manager.
-
-**Why:** hierarchies, "previous version" links and pairs within one table all need a self-join.
-'''
-target = '''
-CREATE TABLE employees (
-  id INTEGER PRIMARY KEY, name TEXT, manager_id INTEGER, salary INTEGER
-);
-INSERT INTO employees VALUES
-  (1, 'Ines', NULL, 9000), (2, 'Rui', 1, 6000),
-  (3, 'Sara', 1, 9500), (4, 'Tiago', 2, 4000);
-
-SELECT e.name AS employee, m.name AS manager
-FROM employees AS e
-JOIN employees AS m ON m.id = e.manager_id
-ORDER BY e.id;
-
-SELECT e.name AS earns_more_than_boss
-FROM employees AS e
-JOIN employees AS m ON m.id = e.manager_id
-WHERE e.salary > m.salary;
-'''
-line_comments = [
-  "One table holds every employee...",
-  "...and manager_id refers to another row of the same table.",
-  "Ends the table definition.",
-  "Inserts four employees.",
-  "Ines has no manager; Rui reports to Ines.",
-  "Sara reports to Ines and earns more than her; Tiago reports to Rui.",
-  "",
-  "Two aliases of one table: e for the employee, m for the manager.",
-  "The employee side.",
-  "Finds the row whose id is the employee's manager_id.",
-  "Sorts by employee id.",
-  "",
-  "A second question that compares the two sides of each pair.",
-  "The employee side again.",
-  "The same self-join.",
-  "Keeps pairs where the employee out-earns the manager.",
-]
-explanation = '''
-The two queries printed:
-
-```text
-employee|manager
-Rui|Ines
-Sara|Ines
-Tiago|Rui
-earns_more_than_boss
-Sara
-```
-
-Ines is missing from the first list: her `manager_id` is `NULL`, and `m.id = NULL` is never
-true, so the inner join drops her. Once each row is paired with its manager's row, comparing
-their salaries is an ordinary `WHERE` condition.
+justification_pt = '''
+Para juntar os clientes iguais, a base de dados ordena as n linhas, O(n log n). Um índice no cliente evitava-o.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sql-u07-x2-big-cities"
+title = "The filter in the wrong place"
+points = 25
+difficulty = 7
+task = "fix"
+entry = "big_cities"
+intro = "It looks at each sale, and not at the total."
+run_command = "python3 -m unittest"
+instructions = '''
+The table is `sales (city TEXT, amount INTEGER)`. This question should give the cities whose **total** is at least 100, with the columns `city` and `total`, from A to Z. But it looks for sales of 100. **Fix it.**
+
+- with Lobito 60 and 50, and Huambo 90 → `Lobito|110`
+'''
+starter = '''
+-- big_cities: the cities with a total of at least 100
+SELECT city, SUM(amount) AS total
+FROM sales
+WHERE amount >= 100
+GROUP BY city
+ORDER BY city;
+'''
+tests = '''
+def big_cities(rows):
+    conn = connect("CREATE TABLE sales (city TEXT, amount INTEGER);")
+    conn.executemany("INSERT INTO sales VALUES (?, ?)", rows)
+    cur = conn.execute(STUDENT_SQL)
+    cols = [d[0] for d in cur.description or []]
+    result = cur.fetchall()
+    conn.close()
+    return cols, result
+
+
+class BigCitiesTest(unittest.TestCase):
+    def test_columns(self):
+        self.assertEqual(big_cities([("Lobito", 100)])[0], ["city", "total"])
+
+    def test_small_sales_add_up(self):
+        self.assertEqual(big_cities([("Lobito", 60), ("Huambo", 90), ("Lobito", 50)])[1], [("Lobito", 110)])
+
+    def test_the_small_ones_also_count_in_the_total(self):
+        self.assertEqual(big_cities([("Lobito", 100), ("Lobito", 1)])[1], [("Lobito", 101)])
+
+    def test_the_limit_and_the_order(self):
+        rows = [("Namibe", 100), ("Lobito", 99), ("Huambo", 200)]
+        self.assertEqual(big_cities(rows)[1], [("Huambo", 200), ("Namibe", 100)])
+
+    def test_empty(self):
+        self.assertEqual(big_cities([])[1], [])
+'''
+hints = [
+  { en = "`WHERE` runs before there are totals.", pt = "O `WHERE` corre antes de haver totais." },
+  { en = "Remove it, and write `HAVING SUM(amount) >= 100` after `GROUP BY`.", pt = "Tira-o, e escreve `HAVING SUM(amount) >= 100` depois do `GROUP BY`." },
+]
+[unit.step.pt]
+title = "O filtro no sítio errado"
+intro = "Olha para cada venda, e não para o total."
+instructions = '''
+A tabela é `sales (city TEXT, amount INTEGER)`. Esta pergunta devia dar as cidades cujo **total** é pelo menos 100, com as colunas `city` e `total`, de A a Z. Mas procura vendas de 100. **Corrige-a.**
+
+- com Lobito 60 e 50, e Huambo 90 → `Lobito|110`
+'''
+[unit.step.gabarito]
+time = "O(n log n)"
+space = "O(n)"
+solution = '''
+-- big_cities: the cities with a total of at least 100
+SELECT city, SUM(amount) AS total
+FROM sales
+GROUP BY city
+HAVING SUM(amount) >= 100
+ORDER BY city;
+'''
+justification = '''
+The n rows are sorted by city to make the groups, and each one is added once.
+'''
+justification_pt = '''
+As n linhas são ordenadas por cidade para fazer os grupos, e cada uma é somada uma vez.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sql-u07-x3-attendance"
+title = "Present and absent"
+points = 30
+difficulty = 7
+task = "complete"
+entry = "attendance"
+intro = "Two counts in the same row."
+run_command = "python3 -m unittest"
+instructions = '''
+The table is `lessons (student TEXT, day TEXT, present INTEGER)`, with 1 or 0 in `present`. **Complete** the question to give one row per student, from A to Z, with `days`, how many days there are; `came`, how many times the student came; and `missed`, how many were missed.
+
+- with Ana 1, 0, 1 → `Ana|3|2|1`
+'''
+starter = '''
+-- attendance: student, days, came and missed
+SELECT student
+       -- TODO: days, came and missed
+FROM lessons
+-- TODO: one group per student
+ORDER BY student;
+'''
+tests = '''
+def attendance(rows):
+    conn = connect("CREATE TABLE lessons (student TEXT, day TEXT, present INTEGER);")
+    conn.executemany("INSERT INTO lessons VALUES (?, 'd', ?)", rows)
+    cur = conn.execute(STUDENT_SQL)
+    cols = [d[0] for d in cur.description or []]
+    result = cur.fetchall()
+    conn.close()
+    return cols, result
+
+
+class AttendanceTest(unittest.TestCase):
+    def test_columns(self):
+        self.assertEqual(attendance([("Ana", 1)])[0], ["student", "days", "came", "missed"])
+
+    def test_example(self):
+        self.assertEqual(attendance([("Ana", 1), ("Ana", 0), ("Ana", 1)])[1], [("Ana", 3, 2, 1)])
+
+    def test_several(self):
+        rows = [("Rui", 0), ("Ana", 1), ("Rui", 0), ("Eva", 0), ("Eva", 1)]
+        self.assertEqual(attendance(rows)[1], [("Ana", 1, 1, 0), ("Eva", 2, 1, 1), ("Rui", 2, 0, 2)])
+
+    def test_empty(self):
+        self.assertEqual(attendance([])[1], [])
+'''
+hints = [
+  { en = "As `present` is 1 or 0, `SUM(present)` already counts the times the student came.", pt = "Como o `present` é 1 ou 0, o `SUM(present)` já conta as vezes que o aluno veio." },
+  { en = "What is missing from the days is what was missed: `COUNT(*) - SUM(present)`.", pt = "O que falta para os dias são as faltas: `COUNT(*) - SUM(present)`." },
+]
+[unit.step.pt]
+title = "Presentes e ausentes"
+intro = "Duas contagens na mesma linha."
+instructions = '''
+A tabela é `lessons (student TEXT, day TEXT, present INTEGER)`, com 1 ou 0 no `present`. **Completa** a pergunta para dar uma linha por aluno, de A a Z, com `days`, quantos dias há; `came`, quantas vezes o aluno veio; e `missed`, quantas faltou.
+
+- com a Ana 1, 0, 1 → `Ana|3|2|1`
+'''
+[unit.step.gabarito]
+time = "O(n log n)"
+space = "O(n)"
+solution = '''
+-- attendance: student, days, came and missed
+SELECT student,
+       COUNT(*) AS days,
+       SUM(present) AS came,
+       COUNT(*) - SUM(present) AS missed
+FROM lessons
+GROUP BY student
+ORDER BY student;
+'''
+justification = '''
+Sorting by student makes the groups and also leaves the answer already in order.
+'''
+justification_pt = '''
+Ordenar por aluno faz os grupos e deixa também a resposta já por ordem.
+'''
+
+[[unit]]
+id = "sql-u08-joins"
+title = "Joining tables"
+intro = '''
+In a good database, each thing is kept in one place only: the customers in one table, the orders in another. To answer a question you have to put them together again. That is what `JOIN` does, and it is the heart of SQL.
+'''
+difficulty = 8
+level = "intermediate"
+
+[unit.pt]
+title = "Juntar tabelas"
+intro = '''
+Numa boa base de dados, cada coisa está guardada num só sítio: os clientes numa tabela, as encomendas noutra. Para responder a uma pergunta é preciso voltar a juntá-las. É o que faz o `JOIN`, e é o coração do SQL.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sql-u08-lesson"
+title = "Pairs that match"
+points = 5
+difficulty = 8
+intro = '''
+JOIN, ON, several tables, and a table with itself.
+'''
+[unit.step.pt]
+title = "Pares que combinam"
+intro = '''
+JOIN, ON, várias tabelas, e uma tabela consigo própria.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "pairs"
+md.en = '''
+## One table points to another
+
+The order does not keep the name of the customer: it keeps the **number**, `customer_id`. It is a **foreign key**: it points to the `id` of another table.
+
+`JOIN … ON` makes pairs of rows: one from each table, whenever the condition of `ON` is true.
+'''
+md.pt = '''
+## Uma tabela aponta para outra
+
+A encomenda não guarda o nome do cliente: guarda o **número**, `customer_id`. É uma **chave estrangeira**: aponta para o `id` de outra tabela.
+
+O `JOIN … ON` faz pares de linhas: uma de cada tabela, sempre que a condição do `ON` for verdadeira.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "first-join"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, amount INTEGER);
+INSERT INTO customers VALUES (1, 'Ana'), (2, 'Rui'), (3, 'Eva');
+INSERT INTO orders VALUES (10, 1, 50), (11, 2, 20), (12, 1, 30);
+
+SELECT c.name, o.amount
+FROM orders AS o
+JOIN customers AS c ON c.id = o.customer_id
+ORDER BY o.id;
+'''
+output = '''
+name|amount
+Ana|50
+Rui|20
+Ana|30
+'''
+note.en = '''
+`o` and `c` are short names for the tables. Ana appears twice, because she has two orders. Eva does not appear: she has none.
+'''
+note.pt = '''
+O `o` e o `c` são nomes curtos para as tabelas. A Ana aparece duas vezes, porque tem duas encomendas. A Eva não aparece: não tem nenhuma.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "matching"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
+INSERT INTO customers VALUES (1, 'Ana'), (2, 'Rui');
+INSERT INTO orders VALUES (10, 2), (11, 2), (12, 9);
+SELECT o.id, c.name
+FROM orders AS o
+JOIN customers AS c ON c.id = o.customer_id
+ORDER BY o.id;
+'''
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "order", value = "(10, 2)" },
+  { name = "customer", value = "(2, Rui)" },
+]
+[unit.step.lesson.frames.note]
+en = "Order 10 looks for customer 2, and finds Rui: one pair."
+pt = "A encomenda 10 procura o cliente 2, e encontra o Rui: um par."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "order", value = "(11, 2)" },
+  { name = "customer", value = "(2, Rui)" },
+]
+[unit.step.lesson.frames.note]
+en = "Order 11 also: the same customer can be in several pairs."
+pt = "A encomenda 11 também: o mesmo cliente pode estar em vários pares."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "order", value = "(12, 9)" },
+  { name = "customer", value = "(nobody)" },
+]
+[unit.step.lesson.frames.note]
+en = "There is no customer 9. Without a pair, the order leaves the answer."
+pt = "Não há cliente 9. Sem par, a encomenda sai da resposta."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "answer", value = "(10, Rui) (11, Rui)" },
+]
+[unit.step.lesson.frames.note]
+en = "Two pairs, two rows."
+pt = "Dois pares, duas linhas."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "ambiguous"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
+INSERT INTO customers VALUES (1, 'Ana');
+INSERT INTO orders VALUES (10, 1);
+SELECT id, name FROM orders AS o JOIN customers AS c ON c.id = o.customer_id;
+'''
+error = "ambiguous column name: id"
+fixed = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
+INSERT INTO customers VALUES (1, 'Ana');
+INSERT INTO orders VALUES (10, 1);
+SELECT o.id, c.name FROM orders AS o JOIN customers AS c ON c.id = o.customer_id;
+'''
+note.en = '''
+Both tables have an `id`: which one do you want? With more than one table, always write the short name before.
+'''
+note.pt = '''
+As duas tabelas têm um `id`: qual queres? Com mais do que uma tabela, escreve sempre o nome curto antes.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "forget"
+md.en = '''
+## Without ON, everything with everything
+
+If you forget `ON`, each row of one table makes a pair with **all** those of the other. With 1000 customers and 1000 orders, there are a million rows, and a sum that comes out absurdly large.
+
+An answer with many more rows than you expected is almost always a wrong or missing `ON`.
+'''
+md.pt = '''
+## Sem ON, tudo com tudo
+
+Se te esqueceres do `ON`, cada linha de uma tabela faz par com **todas** as da outra. Com 1000 clientes e 1000 encomendas, são um milhão de linhas, e uma soma absurdamente grande.
+
+Uma resposta com muito mais linhas do que esperavas é quase sempre um `ON` errado ou em falta.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "cross"
+code = '''
+CREATE TABLE sizes (size TEXT);
+CREATE TABLE colours (colour TEXT);
+INSERT INTO sizes VALUES ('S'), ('M');
+INSERT INTO colours VALUES ('red'), ('blue');
+
+SELECT size, colour
+FROM sizes CROSS JOIN colours
+ORDER BY size, colour;
+'''
+output = '''
+size|colour
+M|blue
+M|red
+S|blue
+S|red
+'''
+note.en = '''
+Sometimes it is exactly what you want: all the combinations. Then write `CROSS JOIN`, so that whoever reads knows it is on purpose.
+'''
+note.pt = '''
+Às vezes é mesmo o que queres: todas as combinações. Então escreve `CROSS JOIN`, para quem lê saber que é de propósito.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "chain"
+md.en = '''
+## Three tables
+
+A student has many courses, and a course has many students. Neither can keep the number of the other: a **third** table is needed, with one row per pair. Join them one at a time.
+'''
+md.pt = '''
+## Três tabelas
+
+Um aluno tem muitos cursos, e um curso tem muitos alunos. Nenhum pode guardar o número do outro: é precisa uma **terceira** tabela, com uma linha por cada par. Junta-as uma de cada vez.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "three-tables"
+code = '''
+CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE courses (id INTEGER PRIMARY KEY, title TEXT);
+CREATE TABLE enrolled (student_id INTEGER, course_id INTEGER);
+INSERT INTO students VALUES (1, 'Ana'), (2, 'Rui');
+INSERT INTO courses VALUES (1, 'SQL'), (2, 'Go');
+INSERT INTO enrolled VALUES (1, 1), (1, 2), (2, 1);
+
+SELECT s.name, c.title
+FROM enrolled AS e
+JOIN students AS s ON s.id = e.student_id
+JOIN courses AS c ON c.id = e.course_id
+ORDER BY s.name, c.title;
+'''
+output = '''
+name|title
+Ana|Go
+Ana|SQL
+Rui|SQL
+'''
+note.en = '''
+Read it like this: start from the middle table and, for each row, fetch the student and the course.
+'''
+note.pt = '''
+Lê-se assim: começa na tabela do meio e, para cada linha, vai buscar o aluno e o curso.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "with-groups"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (customer_id INTEGER, amount INTEGER);
+INSERT INTO customers VALUES (1, 'Ana'), (2, 'Rui');
+INSERT INTO orders VALUES (1, 50), (2, 20), (1, 30);
+
+SELECT c.name, COUNT(*) AS n, SUM(o.amount) AS total
+FROM customers AS c
+JOIN orders AS o ON o.customer_id = c.id
+GROUP BY c.id
+ORDER BY total DESC;
+'''
+output = '''
+name|n|total
+Ana|2|80
+Rui|1|20
+'''
+note.en = '''
+First the pairs are made, and only then the groups. Group by the `id`: two customers may have the same name.
+'''
+note.pt = '''
+Primeiro fazem-se os pares, e só depois os grupos. Agrupa pelo `id`: dois clientes podem ter o mesmo nome.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "itself"
+md.en = '''
+## A table with itself
+
+If each employee keeps the number of the boss, the boss is in the **same** table. Join it with itself, with two different short names.
+'''
+md.pt = '''
+## Uma tabela consigo própria
+
+Se cada empregado guarda o número do chefe, o chefe está na **mesma** tabela. Junta-a consigo própria, com dois nomes curtos diferentes.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "boss"
+code = '''
+CREATE TABLE staff (id INTEGER PRIMARY KEY, name TEXT, boss_id INTEGER);
+INSERT INTO staff VALUES (1, 'Ana', NULL), (2, 'Rui', 1), (3, 'Eva', 1);
+
+SELECT e.name, b.name AS boss
+FROM staff AS e
+JOIN staff AS b ON b.id = e.boss_id
+ORDER BY e.name;
+'''
+output = '''
+name|boss
+Eva|Ana
+Rui|Ana
+'''
+note.en = '''
+Ana has no boss, and `NULL` never makes a pair: she does not appear as an employee.
+'''
+note.pt = '''
+A Ana não tem chefe, e o `NULL` nunca faz par: ela não aparece como empregada.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "wrong-alias"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
+INSERT INTO customers VALUES (1, 'Ana');
+INSERT INTO orders VALUES (10, 1);
+SELECT customers.name FROM orders AS o JOIN customers AS c ON c.id = o.customer_id;
+'''
+error = "no such column: customers.name"
+fixed = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
+INSERT INTO customers VALUES (1, 'Ana');
+INSERT INTO orders VALUES (10, 1);
+SELECT c.name FROM orders AS o JOIN customers AS c ON c.id = o.customer_id;
+'''
+note.en = '''
+After giving a short name, the long one no longer works in this question.
+'''
+note.pt = '''
+Depois de dares um nome curto, o comprido deixa de servir nesta pergunta.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "rows"
+question.en = "Ana has 3 orders, Rui has 1, and Eva has none. How many rows does the `JOIN` of customers and orders give?"
+question.pt = "A Ana tem 3 encomendas, o Rui tem 1, e a Eva não tem nenhuma. Quantas linhas dá o `JOIN` de clientes e encomendas?"
+options = [
+  { en = "3", pt = "3" },
+  { en = "4", pt = "4" },
+  { en = "5", pt = "5" },
+]
+answer = 1
+why.en = "One for each pair: 3 of Ana and 1 of Rui. Eva has no pair."
+why.pt = "Uma por cada par: 3 da Ana e 1 do Rui. A Eva não tem par."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Join two tables", pt = "Juntar duas tabelas" },
+    { en = "`JOIN customers AS c ON c.id = o.customer_id`", pt = "`JOIN customers AS c ON c.id = o.customer_id`" },
+  ],
+  [
+    { en = "Say whose column it is", pt = "Dizer de quem é a coluna" },
+    { en = "`c.name`", pt = "`c.name`" },
+  ],
+  [
+    { en = "Three tables", pt = "Três tabelas" },
+    { en = "two `JOIN`, each with its `ON`", pt = "dois `JOIN`, cada um com o seu `ON`" },
+  ],
+  [
+    { en = "A table with itself", pt = "Uma tabela consigo própria" },
+    { en = "`FROM staff AS e JOIN staff AS b`", pt = "`FROM staff AS e JOIN staff AS b`" },
+  ],
+  [
+    { en = "All the combinations", pt = "Todas as combinações" },
+    { en = "`CROSS JOIN`", pt = "`CROSS JOIN`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sql-u08-x1-city-revenue"
-title = "Revenue per city"
+title = "Sales by city"
 points = 30
 difficulty = 8
+task = "write"
 entry = "city_revenue"
-intro = '''
-A real report usually crosses several tables and then aggregates. Here you join four of them
-and group the joined rows by a column that lives at the far end of the chain. Getting the join
-conditions right matters: a wrong key gives plausible but wrong numbers.
-'''
+intro = "Four tables in a chain."
+run_command = "python3 -m unittest"
 instructions = '''
-## Your turn
-
-Write **one query** (a single `SELECT` statement) against these tables:
+A shop has four tables:
 
 ```sql
 CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT, city TEXT);
@@ -4738,32 +4959,11 @@ CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
 CREATE TABLE order_items (order_id INTEGER, product_id INTEGER, qty INTEGER);
 ```
 
-Each order belongs to a customer, and each order item says how many units (`qty`) of a product
-an order contains. The value of an item is `qty * price`.
+Each row of `order_items` is worth `qty * price`. Write **one question** with the columns `city` and `revenue`: how much the customers of each city bought, in all. The highest `revenue` first and, in a tie, `city` from A to Z.
 
-Compute the **revenue of each city**: the total value of every item of every order placed by a
-customer who lives in that city. Only cities with at least one sold item appear. Items whose
-order, customer or product does not exist are ignored.
+Cities without sales do not appear, and rows that point to something that does not exist are left out.
 
-Return exactly these columns, in this order:
-
-| column | meaning |
-|---|---|
-| `city` | the customer's city |
-| `revenue` | the sum of `qty * price` for that city |
-
-Sort by `revenue` from highest to lowest, and break ties by `city` in alphabetical order.
-
-Example. Ana (Lisbon) ordered 5 pens at 2 and 1 book at 10; Bo (Porto) ordered 3 books; Cy
-(Lisbon) ordered 10 pens. The result is:
-
-```text
-city|revenue
-Lisbon|40
-Porto|30
-```
-
-Hidden tests decide correctness.
+- Ana, from Lisbon, with 5 pens at 2 and 1 book at 10; Cy, from Lisbon, with 10 pens → `Lisbon|40`
 '''
 starter = '''
 -- city_revenue: write your query below
@@ -4835,8 +5035,32 @@ class CityRevenueTest(unittest.TestCase):
         _, rows = query(setup)
         self.assertEqual(rows, [])
 '''
+hints = [
+  { en = "The chain is: customer, order, item, product. Each `JOIN` adds one table, with its `ON`.", pt = "A cadeia é: cliente, encomenda, artigo, produto. Cada `JOIN` acrescenta uma tabela, com o seu `ON`." },
+  { en = "Write first the four tables with `SELECT *`, and see if the rows make sense. Only then group by `c.city`.", pt = "Escreve primeiro as quatro tabelas com `SELECT *`, e vê se as linhas fazem sentido. Só depois agrupa por `c.city`." },
+]
+[unit.step.pt]
+title = "Vendas por cidade"
+intro = "Quatro tabelas em cadeia."
+instructions = '''
+Uma loja tem quatro tabelas:
 
+```sql
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT, city TEXT);
+CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, price INTEGER);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
+CREATE TABLE order_items (order_id INTEGER, product_id INTEGER, qty INTEGER);
+```
+
+Cada linha de `order_items` vale `qty * price`. Escreve **uma pergunta** com as colunas `city` e `revenue`: quanto compraram, ao todo, os clientes de cada cidade. O maior `revenue` primeiro e, num empate, a `city` de A a Z.
+
+As cidades sem vendas não aparecem, e as linhas que apontam para algo que não existe ficam de fora.
+
+- a Ana, de Lisbon, com 5 canetas a 2 e 1 livro a 10; o Cy, de Lisbon, com 10 canetas → `Lisbon|40`
+'''
 [unit.step.gabarito]
+time = "O(k log n)"
+space = "O(k)"
 solution = '''
 SELECT c.city, SUM(oi.qty * p.price) AS revenue
 FROM customers AS c
@@ -4846,387 +5070,543 @@ JOIN products AS p ON p.id = oi.product_id
 GROUP BY c.city
 ORDER BY revenue DESC, c.city;
 '''
-time = "O(k log n)"
-space = "O(k)"
 justification = '''
-The order you write the joins in is not the order SQLite runs them. Here the planner picks the
-one table it has no index into, `order_items` (**k** rows), as the outer loop and **scans** it
-once. For each item it **seeks** its order, that order's customer and the item's product
-through their `INTEGER PRIMARY KEY`s: three O(log n) B-tree lookups, so the join produces its
-rows in **O(k log n)**. Without those primary keys, each lookup would have to scan a table or
-build an automatic index first.
-
-The joined rows are then sorted by `city` into a temporary B-tree for `GROUP BY`, O(k log k),
-and the few resulting cities are sorted once more for `ORDER BY`. Overall **O(k log n)** time
-(k and n of the same order) and **O(k)** space for the grouping sorter. Each item is
-multiplied by its own product's price before summing, which is why `SUM(oi.qty * p.price)` is
-right and `SUM(p.price)` silently ignores quantities.
+For each of the k items, the order, the customer and the product are found by the primary key, in O(log n).
 '''
-
-[[unit]]
-id = "sql-u09-outer-joins"
-title = "Outer joins and the rows that do not match"
-level = "intermediate"
-difficulty = 9
-intro = '''
-An inner join silently drops every row without a partner, yet those rows are often the answer:
-customers who never ordered, products never sold, courses nobody took. You will keep them with
-`LEFT JOIN`, find them with an anti-join, count them as zero, and see how a single condition
-in the wrong clause turns an outer join back into an inner one.
-'''
-concepts = '''
-## The idea
-
-An inner join answers "which pairs match?". An **outer join** also keeps the rows that matched
-nothing. `A LEFT JOIN B` returns every row of the inner join **plus** each row of A that found
-no partner in B, with `NULL` filled into all of B's columns. A is the **preserved** side: none
-of its rows can disappear.
-
-## How SQL expresses it
-
-```sql
-SELECT c.name, o.id AS order_id
-FROM customers AS c
-LEFT JOIN orders AS o ON o.customer_id = c.id;
-```
-
-A customer with two orders still appears twice. A customer with none appears once, with
-`order_id` = `NULL`. Two everyday patterns follow from those padded rows.
-
-- **The anti-join**: rows of A with no match in B. Join, then keep only the padded rows with
-  `WHERE b.id IS NULL`. Test a column that can never be `NULL` in a real match, such as B's
-  primary key.
-- **Counting with zero**: `COUNT(o.id)` counts only non-`NULL` values, so a padded row
-  contributes 0, while `COUNT(*)` counts it as 1. In the same way `SUM` over nothing but padded
-  rows is `NULL`; `COALESCE(SUM(o.total), 0)` turns it into 0.
-
-## ON versus WHERE
-
-For an inner join it makes no difference whether a condition sits in `ON` or in `WHERE`. For an
-outer join it does. `ON` decides which B rows *match*, and unmatched A rows are kept regardless.
-`WHERE` runs *after* the join and filters the padded rows too:
-
-```sql
-SELECT c.name, o.id
-FROM customers AS c
-LEFT JOIN orders AS o ON o.customer_id = c.id
-WHERE o.status = 'paid';     -- the padded rows have status NULL: all gone
-```
-
-`NULL = 'paid'` is not true, so every customer without a paid order vanishes: the `LEFT JOIN`
-has quietly become an inner join. When you mean "match only the paid orders, but keep every
-customer", put the condition in `ON`: `ON o.customer_id = c.id AND o.status = 'paid'`.
-
-## SQLite specifics and cost
-
-SQLite has always supported `LEFT JOIN`, and `RIGHT JOIN` and `FULL OUTER JOIN` since version
-3.39 (2022); PostgreSQL has them too, while MySQL still lacks `FULL OUTER JOIN`. A
-`RIGHT JOIN` is a `LEFT JOIN` with the tables swapped, and most code bases stick to `LEFT`.
-
-SQLite runs a `LEFT JOIN` as a nested loop with the preserved table outside: for each left row
-it probes the right table and, if no probe succeeds, emits one padded row. An index on the
-right table's join column makes each probe an O(log m) seek; without one SQLite usually builds
-an automatic index on the spot, which costs O(m log m) before the loop starts.
-
-## What you will practise
-
-You will look at the padded rows, find unmatched rows with an anti-join, count with zero, and
-watch `WHERE` undo a `LEFT JOIN`. The challenge is a per-course report that must keep the
-courses nobody is actively taking.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sql-u09-c1-preserved"
-title = "Keeping the unmatched rows"
-points = 5
-difficulty = 9
-intro = '''
-An outer join is an inner join plus the left rows the inner join would have thrown away, padded
-with `NULL`. The engine needs no extra pass: while it probes the right table for each left row,
-it only has to remember whether any probe matched.
-'''
-body = '''
-## Inner versus left
-
-```sql
--- inner: only customers that have orders
-SELECT c.name, o.id FROM customers AS c
-JOIN orders AS o ON o.customer_id = c.id;
-
--- left: every customer, orders where they exist
-SELECT c.name, o.id FROM customers AS c
-LEFT JOIN orders AS o ON o.customer_id = c.id;
-```
-
-If Bo has no orders, the first query has no row for Bo and the second has exactly one:
-`Bo|NULL`.
-
-## Three things the padded rows give you
-
-- **Completeness.** Reports that must list every customer, product or day, even the empty
-  ones, start from the complete table and `LEFT JOIN` the facts onto it.
-- **The anti-join.** `WHERE o.id IS NULL` after the join keeps only the padded rows: the
-  customers with no orders at all.
-- **Zero counts.** `COUNT(o.id)` skips `NULL`, so a padded row counts as 0. `COUNT(*)` would
-  count it as 1.
-
-## Where the condition goes
-
-Conditions on the **right-hand** table that decide what counts as a match belong in `ON`. In
-`WHERE` they run after the padding and remove the very rows you wanted to keep. Conditions on
-the **left-hand** table can go in `WHERE` as usual.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u09-d1-left-join"
-title = "See the padded rows"
-points = 10
-difficulty = 9
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-A `LEFT JOIN` keeps every row of the left table. For each customer SQLite probes `orders` for
-matches; a customer whose probe finds nothing still produces one row, with `NULL` in every
-column that would have come from `orders`.
-'''
-prompt = '''
-List every customer with each of their orders, including the customer who has none, sorted by
-customer and then by order.
-
-**Why:** you have to see the `NULL` padding once to understand every pattern built on it.
-'''
-target = '''
-CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
-CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, total INTEGER);
-INSERT INTO customers VALUES (1, 'Ana'), (2, 'Bo'), (3, 'Cy');
-INSERT INTO orders VALUES (10, 1, 25), (11, 1, 15), (12, 3, 40);
-
-SELECT c.name, o.id AS order_id, o.total
-FROM customers AS c
-LEFT JOIN orders AS o ON o.customer_id = c.id
-ORDER BY c.id, o.id;
-'''
-line_comments = [
-  "The preserved side: every customer must appear.",
-  "The optional side: orders, linked by customer_id.",
-  "Three customers.",
-  "Ana has two orders, Cy one, Bo none.",
-  "",
-  "Columns from both sides; the orders columns may come out NULL.",
-  "Customers on the left: the preserved table.",
-  "Matches orders where they exist and pads with NULL where they do not.",
-  "Sorts by customer, then by order id.",
-]
-explanation = '''
-The query printed:
-
-```text
-name|order_id|total
-Ana|10|25
-Ana|11|15
-Bo|NULL|NULL
-Cy|12|40
-```
-
-Ana and Cy appear once per order, exactly as with an inner join. Bo matched nothing, so the
-`LEFT JOIN` kept him in a single row whose `orders` columns are all `NULL`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u09-d2-anti-join"
-title = "Find what never happened"
-points = 10
-difficulty = 9
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-An anti-join returns the rows of one table that have no partner in another. With a `LEFT JOIN`
-you build the padded rows and then keep only those, testing the right table's primary key,
-which can be `NULL` only on a padded row.
-'''
-prompt = '''
-Find the products that were never sold, using `LEFT JOIN` and `IS NULL`.
-
-**Why:** "never logged in", "never paid", "never sold" are some of the most valuable questions
-a database can answer.
-'''
-target = '''
-CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT);
-CREATE TABLE sales (id INTEGER PRIMARY KEY, product_id INTEGER, qty INTEGER);
-INSERT INTO products VALUES (1, 'pen'), (2, 'mug'), (3, 'lamp'), (4, 'desk');
-INSERT INTO sales VALUES (1, 1, 3), (2, 3, 1), (3, 1, 2);
-
-SELECT p.name AS never_sold
-FROM products AS p
-LEFT JOIN sales AS s ON s.product_id = p.id
-WHERE s.id IS NULL
-ORDER BY p.name;
-'''
-line_comments = [
-  "The products we sell.",
-  "One row per sale, pointing at a product.",
-  "Four products.",
-  "Pens sold twice and a lamp once; mug and desk never.",
-  "",
-  "We only need the product name.",
-  "Products are the preserved side.",
-  "Attaches each product's sales, or one padded row if it has none.",
-  "Keeps only the padded rows: products with no sale at all.",
-  "Sorts the names alphabetically.",
-]
-explanation = '''
-The query printed:
-
-```text
-never_sold
-desk
-mug
-```
-
-The join produced pen twice, lamp once, and one padded row each for mug and desk.
-`s.id IS NULL` kept exactly the padded rows. Testing `s.id`, the primary key, is safe because
-a real sale always has an id; testing a nullable column such as `qty` could also catch real
-sales with a missing quantity.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u09-d3-count-zero"
-title = "Count with zero, and ON versus WHERE"
-points = 10
-difficulty = 9
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-Grouping after a `LEFT JOIN` gives one row per left row, and `COUNT(column)` turns padded rows
-into zeros. Where you put a filter on the right table decides whether those rows survive: in
-`ON` it shapes the matches, in `WHERE` it runs after the padding and deletes them.
-'''
-prompt = '''
-Count each customer's paid orders and their total, keeping customers with none at zero. Then run
-the same filter in `WHERE` and see which customers survive.
-
-**Why:** this is the single most common outer-join bug in production reports.
-'''
-target = '''
-CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
-CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, status TEXT, total INTEGER);
-INSERT INTO customers VALUES (1, 'Ana'), (2, 'Bo'), (3, 'Cy');
-INSERT INTO orders VALUES
-  (10, 1, 'paid', 25), (11, 1, 'paid', 15), (12, 3, 'refunded', 40);
-
-SELECT c.name,
-       COUNT(o.id) AS paid_orders,
-       COALESCE(SUM(o.total), 0) AS paid_total
-FROM customers AS c
-LEFT JOIN orders AS o ON o.customer_id = c.id AND o.status = 'paid'
-GROUP BY c.id
-ORDER BY c.id;
-
-SELECT c.name, COUNT(*) AS rows_kept
-FROM customers AS c
-LEFT JOIN orders AS o ON o.customer_id = c.id
-WHERE o.status = 'paid'
-GROUP BY c.id
-ORDER BY c.id;
-'''
-line_comments = [
-  "Customers again.",
-  "Orders now carry a status.",
-  "Three customers.",
-  "Inserts three orders...",
-  "...two paid ones for Ana and a refund for Cy.",
-  "",
-  "One row per customer.",
-  "COUNT(o.id) skips the NULL of a padded row, so no orders gives 0.",
-  "SUM over only NULLs is NULL; COALESCE turns it into 0.",
-  "Customers are the preserved side.",
-  "Only paid orders count as a match; every customer is kept anyway.",
-  "One group per customer; name depends on the primary key, so it is safe to select.",
-  "Sorts by customer id.",
-  "",
-  "The same filter, moved to WHERE.",
-  "Customers again.",
-  "Matches every order, of any status.",
-  "Runs after the join: padded rows and Cy's refund both fail this test.",
-  "Groups what survived.",
-  "Sorts by customer id.",
-]
-explanation = '''
-The two queries printed:
-
-```text
-name|paid_orders|paid_total
-Ana|2|40
-Bo|0|0
-Cy|0|0
-name|rows_kept
-Ana|2
-```
-
-With the status test in `ON`, Cy's refund simply did not match, so Cy got a padded row and a
-count of 0, just like Bo. With the test in `WHERE`, Bo's padded row and Cy's refund row both
-had a status that is not `'paid'` (`NULL` and `'refunded'`), so only Ana was left: the outer
-join had become an inner join.
+justification_pt = '''
+Para cada um dos k artigos, a encomenda, o cliente e o produto são encontrados pela chave primária, em O(log n).
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sql-u08-x2-authors"
+title = "Every book by every author"
+points = 25
+difficulty = 8
+task = "fix"
+entry = "book_authors"
+intro = "The condition is missing."
+run_command = "python3 -m unittest"
+instructions = '''
+There are `authors (id INTEGER PRIMARY KEY, name TEXT)` and `books (id INTEGER PRIMARY KEY, title TEXT, author_id INTEGER)`. This question should give each book with its author, by `title`, but it joins each book with all the authors. **Fix it.**
+
+- one row per book: `Emma|Austen`, `Ulysses|Joyce`
+'''
+starter = '''
+-- book_authors: the title of each book and the name of its author
+SELECT b.title, a.name
+FROM books AS b, authors AS a
+ORDER BY b.title;
+'''
+tests = '''
+SCHEMA = """
+CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT, author_id INTEGER);
+INSERT INTO authors VALUES (7, 'Austen'), (1, 'Joyce'), (2, 'Lispector');
+"""
+
+
+class BookAuthorsTest(unittest.TestCase):
+    def test_columns(self):
+        self.assertEqual(query(SCHEMA)[0], ["title", "name"])
+
+    def test_each_with_its_own(self):
+        rows = query(SCHEMA + "INSERT INTO books VALUES (1, 'Emma', 7), (2, 'Ulysses', 1);")[1]
+        self.assertEqual(rows, [("Emma", "Austen"), ("Ulysses", "Joyce")])
+
+    def test_two_by_the_same(self):
+        rows = query(SCHEMA + "INSERT INTO books VALUES (1, 'Persuasion', 7), (2, 'Emma', 7);")[1]
+        self.assertEqual(rows, [("Emma", "Austen"), ("Persuasion", "Austen")])
+
+    def test_unknown_author(self):
+        self.assertEqual(query(SCHEMA + "INSERT INTO books VALUES (1, 'X', NULL), (2, 'Y', 99);")[1], [])
+'''
+hints = [
+  { en = "A comma between two tables is the same as `CROSS JOIN`.", pt = "Uma vírgula entre duas tabelas é o mesmo que um `CROSS JOIN`." },
+  { en = "`FROM books AS b JOIN authors AS a ON a.id = b.author_id`", pt = "`FROM books AS b JOIN authors AS a ON a.id = b.author_id`" },
+]
+[unit.step.pt]
+title = "Todos os livros de todos os autores"
+intro = "Falta a condição."
+instructions = '''
+Há `authors (id INTEGER PRIMARY KEY, name TEXT)` e `books (id INTEGER PRIMARY KEY, title TEXT, author_id INTEGER)`. Esta pergunta devia dar cada livro com o seu autor, pelo `title`, mas junta cada livro com todos os autores. **Corrige-a.**
+
+- uma linha por livro: `Emma|Austen`, `Ulysses|Joyce`
+'''
+[unit.step.gabarito]
+time = "O(n log n)"
+space = "O(n)"
+solution = '''
+-- book_authors: the title of each book and the name of its author
+SELECT b.title, a.name
+FROM books AS b
+JOIN authors AS a ON a.id = b.author_id
+ORDER BY b.title;
+'''
+justification = '''
+For each of the n books, the author is found by the primary key, and in the end the books are sorted.
+'''
+justification_pt = '''
+Para cada um dos n livros, o autor é encontrado pela chave primária, e no fim os livros são ordenados.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sql-u08-x3-bosses"
+title = "Who earns more than the boss?"
+points = 30
+difficulty = 8
+task = "complete"
+entry = "better_paid"
+intro = "The same table, twice."
+run_command = "python3 -m unittest"
+instructions = '''
+The table is `staff (id INTEGER PRIMARY KEY, name TEXT, salary INTEGER, boss_id INTEGER)`. **Complete** the question to give the `name` of those who earn **more** than their boss, and the name of the boss, in the column `boss`, sorted by `name`.
+
+- if Ana earns 100 and Rui, whose boss is Ana, earns 120 → `Rui|Ana`
+'''
+starter = '''
+-- better_paid: name and boss
+SELECT e.name, e.name AS boss -- TODO: the name of the boss
+FROM staff AS e
+-- TODO: JOIN with the bosses, and keep those who earn more
+ORDER BY e.name;
+'''
+tests = '''
+def better_paid(*people):
+    conn = connect("CREATE TABLE staff (id INTEGER PRIMARY KEY, name TEXT, salary INTEGER, boss_id INTEGER);")
+    conn.executemany("INSERT INTO staff VALUES (?, ?, ?, ?)", people)
+    cur = conn.execute(STUDENT_SQL)
+    cols = [d[0] for d in cur.description or []]
+    rows = cur.fetchall()
+    conn.close()
+    return cols, rows
+
+
+class BetterPaidTest(unittest.TestCase):
+    def test_example(self):
+        cols, rows = better_paid((1, "Ana", 100, None), (2, "Rui", 120, 1))
+        self.assertEqual(cols, ["name", "boss"])
+        self.assertEqual(rows, [("Rui", "Ana")])
+
+    def test_the_same_is_not_more(self):
+        self.assertEqual(better_paid((1, "Ana", 100, None), (2, "Rui", 100, 1))[1], [])
+
+    def test_each_with_their_own_boss(self):
+        people = [(1, "Ana", 100, None), (2, "Rui", 150, 1), (3, "Eva", 120, 2), (4, "Bia", 200, 2)]
+        self.assertEqual(better_paid(*people)[1], [("Bia", "Rui"), ("Rui", "Ana")])
+
+    def test_unknown_salary(self):
+        self.assertEqual(better_paid((1, "Ana", None, None), (2, "Rui", 150, 1))[1], [])
+'''
+hints = [
+  { en = "`JOIN staff AS b ON b.id = e.boss_id`: `e` is the employee and `b` is the boss.", pt = "`JOIN staff AS b ON b.id = e.boss_id`: o `e` é o empregado e o `b` é o chefe." },
+  { en = "After the `JOIN`, `WHERE e.salary > b.salary`.", pt = "Depois do `JOIN`, `WHERE e.salary > b.salary`." },
+]
+[unit.step.pt]
+title = "Quem ganha mais do que o chefe?"
+intro = "A mesma tabela, duas vezes."
+instructions = '''
+A tabela é `staff (id INTEGER PRIMARY KEY, name TEXT, salary INTEGER, boss_id INTEGER)`. **Completa** a pergunta para dar o `name` de quem ganha **mais** do que o seu chefe, e o nome do chefe, na coluna `boss`, por ordem de `name`.
+
+- se a Ana ganha 100 e o Rui, cujo chefe é a Ana, ganha 120 → `Rui|Ana`
+'''
+[unit.step.gabarito]
+time = "O(n log n)"
+space = "O(n)"
+solution = '''
+-- better_paid: name and boss
+SELECT e.name, b.name AS boss
+FROM staff AS e
+JOIN staff AS b ON b.id = e.boss_id
+WHERE e.salary > b.salary
+ORDER BY e.name;
+'''
+justification = '''
+Each of the n employees finds the boss by the primary key, and the answer is sorted by name.
+'''
+justification_pt = '''
+Cada um dos n empregados encontra o chefe pela chave primária, e a resposta é ordenada pelo nome.
+'''
+
+[[unit]]
+id = "sql-u09-outer-joins"
+title = "The rows without a pair"
+intro = '''
+`JOIN` throws away whoever has no pair. But sometimes it is precisely those you are looking for: the customers who never bought, the courses without students. `LEFT JOIN` keeps them, and shows `NULL` where there was nothing.
+'''
+difficulty = 9
+level = "intermediate"
+
+[unit.pt]
+title = "As linhas sem par"
+intro = '''
+O `JOIN` deita fora quem não tem par. Mas às vezes é precisamente esses que procuras: os clientes que nunca compraram, os cursos sem alunos. O `LEFT JOIN` guarda-os, e mostra `NULL` onde não havia nada.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sql-u09-lesson"
+title = "Nobody is left out"
+points = 5
+difficulty = 9
+intro = '''
+LEFT JOIN, counting zeros, and ON or WHERE.
+'''
+[unit.step.pt]
+title = "Ninguém fica de fora"
+intro = '''
+LEFT JOIN, contar zeros, e ON ou WHERE.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "left"
+md.en = '''
+## Keep everyone on the left
+
+`FROM a LEFT JOIN b ON …` keeps **all** the rows of `a`, the table on the left. If one has no pair in `b`, it appears once, with the columns of `b` at `NULL`.
+'''
+md.pt = '''
+## Guardar todos os da esquerda
+
+O `FROM a LEFT JOIN b ON …` guarda **todas** as linhas de `a`, a tabela da esquerda. Se uma não tiver par em `b`, aparece uma vez, com as colunas de `b` a `NULL`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "left-run"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, amount INTEGER);
+INSERT INTO customers VALUES (1, 'Ana'), (2, 'Rui'), (3, 'Eva');
+INSERT INTO orders VALUES (10, 1, 50), (11, 1, 30), (12, 2, 20);
+
+SELECT c.name, o.amount
+FROM customers AS c
+LEFT JOIN orders AS o ON o.customer_id = c.id
+ORDER BY c.name, o.id;
+'''
+output = '''
+name|amount
+Ana|50
+Ana|30
+Eva|NULL
+Rui|20
+'''
+note.en = '''
+Change `LEFT JOIN` to `JOIN`: Eva disappears.
+'''
+note.pt = '''
+Muda o `LEFT JOIN` para `JOIN`: a Eva desaparece.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "padded"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
+INSERT INTO customers VALUES (1, 'Ana'), (2, 'Eva');
+INSERT INTO orders VALUES (10, 1);
+SELECT c.name, o.id AS order_id
+FROM customers AS c
+LEFT JOIN orders AS o ON o.customer_id = c.id
+ORDER BY c.id;
+'''
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "customer", value = "(1, Ana)" },
+  { name = "order", value = "(10, 1)" },
+]
+[unit.step.lesson.frames.note]
+en = "Ana has a pair: it is an ordinary `JOIN`."
+pt = "A Ana tem par: é um `JOIN` normal."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "customer", value = "(2, Eva)" },
+  { name = "order", value = "(none)" },
+]
+[unit.step.lesson.frames.note]
+en = "Nobody matches Eva. An ordinary `JOIN` would stop here."
+pt = "Ninguém combina com a Eva. Um `JOIN` normal ficava por aqui."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "customer", value = "(2, Eva)" },
+  { name = "order", value = "(NULL, NULL)" },
+]
+[unit.step.lesson.frames.note]
+en = "`LEFT JOIN` invents a pair made only of `NULL`."
+pt = "O `LEFT JOIN` inventa um par feito só de `NULL`."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "answer", value = "(Ana, 10) (Eva, NULL)" },
+]
+[unit.step.lesson.frames.note]
+en = "Both appear."
+pt = "Aparecem as duas."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "never"
+md.en = '''
+## What never happened
+
+To find the customers **without** orders, keep only the invented pairs: `WHERE o.id IS NULL`. Use a column that is never `NULL` when there is a pair, such as the primary key.
+'''
+md.pt = '''
+## O que nunca aconteceu
+
+Para encontrar os clientes **sem** encomendas, fica só com os pares inventados: `WHERE o.id IS NULL`. Usa uma coluna que nunca seja `NULL` quando há par, como a chave primária.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "without"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
+INSERT INTO customers VALUES (1, 'Ana'), (2, 'Rui'), (3, 'Eva');
+INSERT INTO orders VALUES (10, 1), (11, 1);
+
+SELECT c.name
+FROM customers AS c
+LEFT JOIN orders AS o ON o.customer_id = c.id
+WHERE o.id IS NULL
+ORDER BY c.name;
+'''
+output = '''
+name
+Eva
+Rui
+'''
+note.en = '''
+It is a very common question: products never sold, invoices without payment, pages that nobody visited.
+'''
+note.pt = '''
+É uma pergunta muito comum: produtos nunca vendidos, facturas sem pagamento, páginas que ninguém visitou.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "zero"
+md.en = '''
+## Counting up to zero
+
+`COUNT(*)` counts rows, and the invented pair is a row: Eva would have 1 order. Count a column of the table on the **right**: `COUNT(o.id)` ignores `NULL`, and gives 0.
+'''
+md.pt = '''
+## Contar até zero
+
+O `COUNT(*)` conta linhas, e o par inventado é uma linha: a Eva ficava com 1 encomenda. Conta uma coluna da tabela da **direita**: o `COUNT(o.id)` ignora o `NULL`, e dá 0.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "zero-run"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, amount INTEGER);
+INSERT INTO customers VALUES (1, 'Ana'), (3, 'Eva');
+INSERT INTO orders VALUES (10, 1, 50), (11, 1, 30);
+
+SELECT c.name, COUNT(*) AS wrong, COUNT(o.id) AS right_one,
+       COALESCE(SUM(o.amount), 0) AS total
+FROM customers AS c
+LEFT JOIN orders AS o ON o.customer_id = c.id
+GROUP BY c.id
+ORDER BY c.name;
+'''
+output = '''
+name|wrong|right_one|total
+Ana|2|2|80
+Eva|1|0|0
+'''
+note.en = '''
+With Ana the two agree, and that is why this mistake goes unnoticed.
+'''
+note.pt = '''
+Com a Ana os dois concordam, e é por isso que este erro passa despercebido.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "on-where"
+md.en = '''
+## In ON or in WHERE?
+
+With `LEFT JOIN`, it makes all the difference:
+
+- a condition in `ON` chooses **which pairs** are made. Whoever is left without a pair still appears;
+- a condition on the right-hand table in `WHERE` comes afterwards, and throws away the `NULL`. The `LEFT JOIN` becomes an ordinary `JOIN`.
+'''
+md.pt = '''
+## No ON ou no WHERE?
+
+Com o `LEFT JOIN`, faz toda a diferença:
+
+- uma condição no `ON` escolhe **que pares** se fazem. Quem ficar sem par continua a aparecer;
+- uma condição sobre a tabela da direita no `WHERE` vem depois, e deita fora os `NULL`. O `LEFT JOIN` passa a ser um `JOIN` normal.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "on-or-where"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, status TEXT);
+INSERT INTO customers VALUES (1, 'Ana'), (2, 'Rui'), (3, 'Eva');
+INSERT INTO orders VALUES (10, 1, 'paid'), (11, 2, 'pending');
+
+SELECT c.name AS in_where, COUNT(o.id) AS paid
+FROM customers AS c LEFT JOIN orders AS o ON o.customer_id = c.id
+WHERE o.status = 'paid'
+GROUP BY c.id ORDER BY c.name;
+
+SELECT c.name AS in_on, COUNT(o.id) AS paid
+FROM customers AS c LEFT JOIN orders AS o ON o.customer_id = c.id AND o.status = 'paid'
+GROUP BY c.id ORDER BY c.name;
+'''
+output = '''
+in_where|paid
+Ana|1
+in_on|paid
+Ana|1
+Eva|0
+Rui|0
+'''
+note.en = '''
+The second is the one that answers "how many paid orders does each customer have?".
+'''
+note.pt = '''
+A segunda é a que responde a «quantas encomendas pagas tem cada cliente?».
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-on"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
+INSERT INTO customers VALUES (1, 'Ana');
+INSERT INTO orders VALUES (10, 1);
+SELECT c.name, o.id FROM customers AS c LEFT JOIN orders AS o ON o.customer = c.id;
+'''
+error = "no such column: o.customer"
+fixed = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
+INSERT INTO customers VALUES (1, 'Ana');
+INSERT INTO orders VALUES (10, 1);
+SELECT c.name, o.id FROM customers AS c LEFT JOIN orders AS o ON o.customer_id = c.id;
+'''
+note.en = '''
+A column that does not exist gives an error. A condition that is never true does not: everybody would appear with `NULL`, and it would seem that nobody buys anything.
+'''
+note.pt = '''
+Uma coluna que não existe dá erro. Uma condição que nunca é verdadeira não dá: toda a gente aparecia com `NULL`, e parecia que ninguém compra nada.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "outer-word"
+code = '''
+CREATE TABLE a (id INTEGER);
+CREATE TABLE b (id INTEGER);
+INSERT INTO a VALUES (1), (2);
+INSERT INTO b VALUES (2);
+SELECT a.id, b.id AS b_id FROM a LEFT JOIN ON b.id = a.id;
+'''
+error = "near \"ON\""
+fixed = '''
+CREATE TABLE a (id INTEGER);
+CREATE TABLE b (id INTEGER);
+INSERT INTO a VALUES (1), (2);
+INSERT INTO b VALUES (2);
+SELECT a.id, b.id AS b_id FROM a LEFT JOIN b ON b.id = a.id;
+'''
+note.en = '''
+After `LEFT JOIN` comes the name of the table, and only then `ON`.
+'''
+note.pt = '''
+Depois do `LEFT JOIN` vem o nome da tabela, e só depois o `ON`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "left-rows"
+question.en = "Ana has 2 orders, Rui has 1, and Eva has none. How many rows does `customers LEFT JOIN orders` give?"
+question.pt = "A Ana tem 2 encomendas, o Rui tem 1, e a Eva não tem nenhuma. Quantas linhas dá o `customers LEFT JOIN orders`?"
+options = [
+  { en = "4", pt = "4" },
+  { en = "3", pt = "3" },
+  { en = "9", pt = "9" },
+]
+answer = 0
+why.en = "The 3 pairs, and one more for Eva, with `NULL`."
+why.pt = "Os 3 pares, e mais uma para a Eva, com `NULL`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Keep everyone on the left", pt = "Guardar todos os da esquerda" },
+    { en = "`FROM a LEFT JOIN b ON …`", pt = "`FROM a LEFT JOIN b ON …`" },
+  ],
+  [
+    { en = "Only those without a pair", pt = "Só os que não têm par" },
+    { en = "`WHERE b.id IS NULL`", pt = "`WHERE b.id IS NULL`" },
+  ],
+  [
+    { en = "Count with zeros", pt = "Contar com zeros" },
+    { en = "`COUNT(b.id)`", pt = "`COUNT(b.id)`" },
+  ],
+  [
+    { en = "Add with zeros", pt = "Somar com zeros" },
+    { en = "`COALESCE(SUM(b.x), 0)`", pt = "`COALESCE(SUM(b.x), 0)`" },
+  ],
+  [
+    { en = "Choose the pairs", pt = "Escolher os pares" },
+    { en = "`ON b.a_id = a.id AND b.status = 'paid'`", pt = "`ON b.a_id = a.id AND b.status = 'paid'`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sql-u09-x1-course-activity"
-title = "Active students per course"
+title = "All the courses, even the empty ones"
 points = 30
 difficulty = 9
+task = "write"
 entry = "course_activity"
-intro = '''
-A report that lists every course, including the empty ones, is a preserved-side problem. The
-hidden tests feed your query courses with no enrollments, courses with only dropped students
-and repeated titles, so the join type, the place of the status filter and the grouping key all
-have to be right.
-'''
+intro = "Count the active ones, with zeros."
+run_command = "python3 -m unittest"
 instructions = '''
-## Your turn
-
-Write **one query** (a single `SELECT` statement) against these tables:
+In the table `enrollments`, `status` is `'active'`, `'dropped'` or `'completed'`:
 
 ```sql
 CREATE TABLE courses (id INTEGER PRIMARY KEY, title TEXT);
-CREATE TABLE enrollments (
-  id INTEGER PRIMARY KEY,
-  course_id INTEGER,
-  student TEXT,
-  status TEXT        -- 'active', 'dropped' or 'completed'
-);
+CREATE TABLE enrollments (id INTEGER PRIMARY KEY, course_id INTEGER, student TEXT, status TEXT);
 ```
 
-Return **one row per course**, every course included, with the number of its enrollments whose
-status is `'active'`. A course with no active enrollment shows `0`. Two different courses may
-share a title; they are still two rows. Enrollments that point at a missing course are ignored.
+Write **one question** with **one row for each course**, all included, and the columns `title` and `active_students`: how many enrollments are active, or 0. Two courses with the same title are two rows.
 
-Return exactly these columns, in this order:
+The highest number first and, in a tie, `title` from A to Z.
 
-| column | meaning |
-|---|---|
-| `title` | the course title |
-| `active_students` | how many of its enrollments are active (0 if none) |
-
-Sort by `active_students` from highest to lowest, and break ties by `title` in alphabetical
-order.
-
-Example. Courses SQL, Go, Rust and Zig; SQL has two active students and one who dropped, Go has
-one dropped student, Rust has one active student and Zig has no enrollments:
-
-```text
-title|active_students
-SQL|2
-Rust|1
-Go|0
-Zig|0
-```
-
-Hidden tests decide correctness.
+- SQL with 2 active and 1 dropped; Go with 1 dropped; Zig without anyone → `SQL|2`, `Go|0`, `Zig|0`
 '''
 starter = '''
 -- course_activity: write your query below
@@ -5299,8 +5679,31 @@ class CourseActivityTest(unittest.TestCase):
         _, rows = query(setup)
         self.assertEqual(rows, [])
 '''
+hints = [
+  { en = "Start from `courses`, because it is the one that cannot lose rows.", pt = "Começa em `courses`, porque é a que não pode perder linhas." },
+  { en = "The rule of the active ones goes in `ON`, and the count is `COUNT(e.id)`.", pt = "A regra dos activos vai no `ON`, e a contagem é `COUNT(e.id)`." },
+  { en = "Group by `c.id`, and not by the title.", pt = "Agrupa pelo `c.id`, e não pelo título." },
+]
+[unit.step.pt]
+title = "Todos os cursos, até os vazios"
+intro = "Contar os activos, com zeros."
+instructions = '''
+Na tabela `enrollments`, o `status` é `'active'`, `'dropped'` ou `'completed'`:
 
+```sql
+CREATE TABLE courses (id INTEGER PRIMARY KEY, title TEXT);
+CREATE TABLE enrollments (id INTEGER PRIMARY KEY, course_id INTEGER, student TEXT, status TEXT);
+```
+
+Escreve **uma pergunta** com **uma linha por cada curso**, todos incluídos, e as colunas `title` e `active_students`: quantas inscrições estão activas, ou 0. Dois cursos com o mesmo título são duas linhas.
+
+O maior número primeiro e, num empate, o `title` de A a Z.
+
+- SQL com 2 activos e 1 que desistiu; Go com 1 que desistiu; Zig sem ninguém → `SQL|2`, `Go|0`, `Zig|0`
+'''
 [unit.step.gabarito]
+time = "O((n + m) log m)"
+space = "O(n + m)"
 solution = '''
 SELECT c.title, COUNT(e.id) AS active_students
 FROM courses AS c
@@ -5309,427 +5712,548 @@ LEFT JOIN enrollments AS e
 GROUP BY c.id
 ORDER BY active_students DESC, c.title;
 '''
-time = "O((n + m) log m)"
-space = "O(n + m)"
 justification = '''
-SQLite keeps `courses` (**n** rows) as the outer loop, because it is the preserved side, and
-**scans** it in primary-key order. `enrollments` (**m** rows) has no index on `course_id`, so
-the planner builds an **automatic index** on `(course_id, status)` before the loop starts
-(`SEARCH e USING AUTOMATIC PARTIAL COVERING INDEX (course_id=? AND status=?) LEFT-JOIN` in the
-plan, plus a Bloom filter to skip hopeless probes): O(m log m) time and O(m) space. Each course
-then costs one O(log m) seek plus a step per active enrollment. Because both `ON` conditions
-are part of the index key, dropped enrollments are never even visited, and a course whose
-probe finds nothing still gets its padded row.
-
-Because the courses arrive in `id` order, `GROUP BY c.id` needs no sort: each group closes as
-soon as the next course begins. Only `ORDER BY` sorts the n result rows, O(n log n). Total
-**O((n + m) log m)** time (taking n ≤ m) and **O(n + m)** space. A permanent index on
-`enrollments(course_id)` would remove the per-query index build.
+With n courses and m enrollments and no index on `course_id`, the database makes a temporary one with the m rows, in O(m log m), and searches it for each course.
 '''
-
-[[unit]]
-id = "sql-u10-subqueries"
-title = "Subqueries: IN, EXISTS and correlation"
-level = "intermediate"
-difficulty = 10
-intro = '''
-Every query returns a table, so a query can feed another query. You will use a subquery as a
-single value, as a list to test membership against, and as a yes-or-no "does a row exist?",
-and then write correlated subqueries that are evaluated once per outer row, paying attention
-to what each shape costs.
-'''
-concepts = '''
-## The idea
-
-A **subquery** is a `SELECT` nested inside another statement. Because the result of a query is
-itself a relation, it can stand wherever SQL expects a value, a list or a table. Subqueries let
-you write a question in the shape you would say it aloud: *products more expensive than the
-average*, *customers who have never ordered*.
-
-## Three shapes
-
-A **scalar subquery** returns one column and at most one row, and can be used anywhere a value
-is expected:
-
-```sql
-SELECT name, price - (SELECT AVG(price) FROM products) AS vs_avg
-FROM products;
-```
-
-`x IN (subquery)` tests membership in a one-column result:
-
-```sql
-SELECT name FROM customers
-WHERE id IN (SELECT customer_id FROM orders WHERE total > 100);
-```
-
-`EXISTS (subquery)` is true when the subquery returns at least one row. The selected columns do
-not matter, so `SELECT 1` is the convention, and `NOT EXISTS` is its negation.
-
-## Correlated subqueries
-
-A subquery that refers to a column of the outer query is **correlated**. Logically it is
-evaluated again for every outer row:
-
-```sql
-SELECT o.id FROM orders AS o
-WHERE o.total > (SELECT AVG(o2.total) FROM orders AS o2
-                 WHERE o2.customer_id = o.customer_id);
-```
-
-Here the inner average is each customer's own. In relational algebra, `EXISTS` is a
-**semi-join** (keep the rows of A that have a match in B) and `NOT EXISTS` an **anti-join**.
-Unlike a join, a semi-join never repeats the outer row, however many matches there are.
-
-## Pitfalls and SQLite specifics
-
-- **Too many rows.** In PostgreSQL a scalar subquery that returns two rows is an error. SQLite
-  silently uses the first one. Pin a scalar subquery to one row: an aggregate, a primary-key
-  lookup, or `ORDER BY ... LIMIT 1`. A scalar subquery that returns no row yields `NULL`.
-- **`NOT IN` and `NULL`.** If the subquery's list contains a `NULL`, `x NOT IN (...)` is never
-  true, so the query returns nothing at all. `NOT EXISTS` has no such trap; prefer it for
-  "has no ..." questions. Unit 15 explains the logic behind this.
-- **Cost.** SQLite runs an uncorrelated subquery once and reuses the result, and it
-  materialises an `IN (subquery)` list into a temporary index, so each membership test is a
-  seek. A correlated subquery runs per outer row: with an index on the correlated column each
-  run is a seek, but without one SQLite rescans the inner table every time, which is O(n·m).
-  `EXPLAIN QUERY PLAN` shows `CORRELATED SCALAR SUBQUERY` followed by how each run reads the
-  inner table: `SCAN` (a full pass) or `SEARCH ... USING INDEX` (a seek).
-
-## What you will practise
-
-You will compare rows with a scalar subquery, answer "who ordered" and "who never ordered" with
-`IN` and `NOT EXISTS`, and compute per-row values with correlated subqueries. The challenge
-finds the top earners of every department, ties included.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sql-u10-c1-nesting"
-title = "Queries as values"
-points = 5
-difficulty = 10
-intro = '''
-Closure is a property of relational algebra: every operator takes relations and returns a
-relation, so queries nest freely. What changes the cost is correlation: a subquery that does
-not depend on the outer row can be computed once, while one that does runs per row.
-'''
-body = '''
-## Where a subquery can go
-
-```sql
--- as a value, compared with each row
-SELECT name FROM products
-WHERE price > (SELECT AVG(price) FROM products);
-
--- as a list, for membership
-SELECT name FROM customers
-WHERE id IN (SELECT customer_id FROM orders);
-
--- as a test, for existence
-SELECT name FROM customers AS c
-WHERE NOT EXISTS (SELECT 1 FROM orders AS o WHERE o.customer_id = c.id);
-```
-
-The first two are **uncorrelated**: they never mention the outer query, so SQLite computes them
-once. The third is **correlated**: `c.id` comes from the outer row, so conceptually the inner
-query runs once per customer.
-
-## Subquery or join?
-
-`IN` and `EXISTS` keep each outer row **at most once**. A join with `orders` would repeat a
-customer once per order, and you would need `DISTINCT` to undo the duplicates. When you only
-want to know *whether* related rows exist, a subquery says it more directly and does less work:
-`EXISTS` can stop at the first match.
-
-When you need columns from the other table in the output, a join is the right tool. A
-correlated scalar subquery in the `SELECT` list also works for one value per row, but each one
-is a separate lookup.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u10-d1-scalar"
-title = "Compare with a scalar subquery"
-points = 10
-difficulty = 10
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-An uncorrelated scalar subquery is evaluated once, and its single value is then used for every
-row of the outer query. The cost is one extra pass over `products` to compute the average,
-not one pass per row.
-'''
-prompt = '''
-Compute the average price on its own, then list the products priced above it with how far above
-the average they are, most expensive first.
-
-**Why:** "compared with the overall figure" questions need a value the outer query cannot
-compute row by row.
-'''
-target = '''
-CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, price INTEGER);
-INSERT INTO products (name, price) VALUES
-  ('pen', 2), ('mug', 8), ('lamp', 25), ('chair', 45), ('notebook', 5);
-
-SELECT (SELECT AVG(price) FROM products) AS avg_price;
-
-SELECT name,
-       price,
-       price - (SELECT AVG(price) FROM products) AS above_avg
-FROM products
-WHERE price > (SELECT AVG(price) FROM products)
-ORDER BY price DESC;
-'''
-line_comments = [
-  "A product table with integer prices.",
-  "Inserts five products...",
-  "...which add up to 85, an average of 17.",
-  "",
-  "A scalar subquery on its own: one column, one row.",
-  "",
-  "The product name.",
-  "Its price.",
-  "Subtracts the average; AVG returns a REAL, so the difference is REAL too.",
-  "Reads every product.",
-  "Keeps products above the average, which SQLite computes only once.",
-  "Most expensive first.",
-]
-explanation = '''
-The two queries printed:
-
-```text
-avg_price
-17.0
-name|price|above_avg
-chair|45|28.0
-lamp|25|8.0
-```
-
-The subquery `(SELECT AVG(price) FROM products)` does not depend on the outer row, so SQLite
-evaluated it once and reused the value for every comparison. `AVG` always returns a real
-number, which is why `17.0` and the differences carry a decimal point.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u10-d2-in-exists"
-title = "IN, NOT EXISTS and the NOT IN trap"
-points = 10
-difficulty = 10
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-`IN` and `EXISTS` are semi-joins: they keep each outer row at most once, no matter how many
-inner rows match, and `EXISTS` can stop at the first match. `NOT IN` looks like their mirror
-image, but a single `NULL` in its list makes it return nothing.
-'''
-prompt = '''
-Find the customers with a big order using `IN`, the customers who never ordered using
-`NOT EXISTS`, and then count what `NOT IN` returns when the list holds a `NULL`.
-
-**Why:** knowing which of these is safe with missing data saves you from reports that are
-silently empty.
-'''
-target = '''
-CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
-CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, total INTEGER);
-INSERT INTO customers VALUES (1, 'Ana'), (2, 'Bo'), (3, 'Cy'), (4, 'Di');
-INSERT INTO orders VALUES (10, 1, 130), (11, 1, 120), (12, 3, 150), (13, NULL, 5);
-
-SELECT name AS big_spender
-FROM customers
-WHERE id IN (SELECT customer_id FROM orders WHERE total > 100)
-ORDER BY name;
-
-SELECT c.name AS never_ordered
-FROM customers AS c
-WHERE NOT EXISTS (
-  SELECT 1 FROM orders AS o WHERE o.customer_id = c.id
-)
-ORDER BY c.name;
-
-SELECT COUNT(*) AS not_in_result
-FROM customers
-WHERE id NOT IN (SELECT customer_id FROM orders);
-'''
-line_comments = [
-  "Four customers will be checked.",
-  "Orders point at customers; customer_id may be NULL.",
-  "Ana, Bo, Cy and Di.",
-  "Ana has two big orders, Cy one; order 13 has no customer.",
-  "",
-  "First question: who placed an order above 100?",
-  "Reads every customer.",
-  "Keeps those whose id is in the list built by the uncorrelated subquery.",
-  "Sorts by name.",
-  "",
-  "Second question: who never ordered?",
-  "Reads every customer, aliased c.",
-  "Keeps a customer when the inner query finds no row...",
-  "...where an order points at this customer; c.id makes it correlated.",
-  "Closes the subquery.",
-  "Sorts by name.",
-  "",
-  "Third: the same question with NOT IN, counted.",
-  "Reads every customer.",
-  "The list contains a NULL, so this test is never true.",
-]
-explanation = '''
-The three queries printed:
-
-```text
-big_spender
-Ana
-Cy
-never_ordered
-Bo
-Di
-not_in_result
-0
-```
-
-Ana has two big orders but appears once: `IN` asks only whether her id is in the list. `NOT EXISTS`
-found Bo and Di. `NOT IN` returned nothing, because for Bo the test `2 NOT IN (1, 1, 3, NULL)`
-is not true but *unknown*: 2 might equal the missing value. One `NULL` in the list is enough to
-empty the whole result.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u10-d3-correlated"
-title = "Correlated subqueries, row by row"
-points = 10
-difficulty = 10
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-A correlated subquery reads a column of the current outer row, so it has to be evaluated again
-for every row. Each evaluation here looks for orders by `customer_id`, and with no index on that
-column every lookup is a full scan of `orders`: n customers times m orders. An index on
-`orders(customer_id)` would turn each one into a seek.
-'''
-prompt = '''
-For every customer, compute the number of orders and the date of the last one with correlated
-subqueries. Then list the orders that are larger than their own customer's average.
-
-**Why:** "compared with its own group" is a question a single uncorrelated value cannot answer.
-'''
-target = '''
-CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
-CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, day TEXT, total INTEGER);
-INSERT INTO customers VALUES (1, 'Ana'), (2, 'Bo'), (3, 'Cy');
-INSERT INTO orders VALUES
-  (10, 1, '2026-01-05', 30), (11, 2, '2026-02-11', 70),
-  (12, 1, '2026-03-02', 45), (13, 1, '2026-02-20', 10);
-
-SELECT c.name,
-       (SELECT COUNT(*) FROM orders AS o
-         WHERE o.customer_id = c.id) AS orders,
-       (SELECT MAX(o.day) FROM orders AS o
-         WHERE o.customer_id = c.id) AS last_order
-FROM customers AS c
-ORDER BY c.name;
-
-SELECT o.id, o.total
-FROM orders AS o
-WHERE o.total > (SELECT AVG(o2.total) FROM orders AS o2
-                 WHERE o2.customer_id = o.customer_id)
-ORDER BY o.id;
-'''
-line_comments = [
-  "Customers.",
-  "Orders with an ISO date stored as text.",
-  "Three customers.",
-  "Inserts four orders...",
-  "...one for Bo and three for Ana...",
-  "...placed on different days; Cy has none.",
-  "",
-  "One row per customer.",
-  "Counts the orders of the current customer...",
-  "...because the inner WHERE refers to the outer c.id.",
-  "The latest day of the current customer; ISO dates compare correctly as text.",
-  "Same correlation; no orders gives NULL.",
-  "The outer table.",
-  "Sorts by name.",
-  "",
-  "Orders above their own customer's average.",
-  "The outer orders, aliased o.",
-  "Computes the average of the orders that share o's customer...",
-  "...a different alias, o2, so the two copies of orders stay apart.",
-  "Sorts by order id.",
-]
-explanation = '''
-The two queries printed:
-
-```text
-name|orders|last_order
-Ana|3|2026-03-02
-Bo|1|2026-02-11
-Cy|0|NULL
-id|total
-10|30
-12|45
-```
-
-The first query ran its two subqueries once per customer. `COUNT(*)` over no rows is `0`, but
-`MAX` over no rows is `NULL`, which is why Cy shows both. In the second query Ana's average is
-85 / 3 ≈ 28.3, so her orders 10 (30) and 12 (45) are above it; Bo's only order equals his
-average, and a value is never greater than itself.
+justification_pt = '''
+Com n cursos e m inscrições e sem um índice em `course_id`, a base de dados faz um temporário com as m linhas, em O(m log m), e procura nele para cada curso.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sql-u09-x2-empty-rooms"
+title = "An empty room with a booking"
+points = 25
+difficulty = 9
+task = "fix"
+entry = "room_bookings"
+intro = "COUNT counts too much."
+run_command = "python3 -m unittest"
+instructions = '''
+There are `rooms (id INTEGER PRIMARY KEY, name TEXT)` and `bookings (id INTEGER PRIMARY KEY, room_id INTEGER, minutes INTEGER)`. This question should give, by `name`, how many `bookings` and how many `minutes` each room has. The rooms without bookings appear with 1 and `NULL`, and should have 0 and 0. **Fix it.**
+
+- `Blue`, without bookings → `Blue|0|0`
+'''
+starter = '''
+-- room_bookings: name, bookings and minutes
+SELECT r.name,
+       COUNT(*) AS bookings,
+       SUM(b.minutes) AS minutes
+FROM rooms AS r
+LEFT JOIN bookings AS b ON b.room_id = r.id
+GROUP BY r.id
+ORDER BY r.name;
+'''
+tests = '''
+SCHEMA = """
+CREATE TABLE rooms (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE bookings (id INTEGER PRIMARY KEY, room_id INTEGER, minutes INTEGER);
+INSERT INTO rooms VALUES (1, 'Red'), (2, 'Blue');
+"""
+
+
+class RoomBookingsTest(unittest.TestCase):
+    def test_columns(self):
+        self.assertEqual(query(SCHEMA)[0], ["name", "bookings", "minutes"])
+
+    def test_with_bookings(self):
+        rows = query(SCHEMA + "INSERT INTO bookings VALUES (1, 1, 30), (2, 1, 60), (3, 2, 15);")[1]
+        self.assertEqual(rows, [("Blue", 1, 15), ("Red", 2, 90)])
+
+    def test_without_bookings(self):
+        rows = query(SCHEMA + "INSERT INTO bookings VALUES (1, 1, 30);")[1]
+        self.assertEqual(rows, [("Blue", 0, 0), ("Red", 1, 30)])
+
+    def test_all_empty(self):
+        self.assertEqual(query(SCHEMA)[1], [("Blue", 0, 0), ("Red", 0, 0)])
+'''
+hints = [
+  { en = "Count something that is only there when there is a booking.", pt = "Conta uma coisa que só existe quando há reserva." },
+  { en = "`COUNT(b.id)`, and `COALESCE(SUM(b.minutes), 0)`.", pt = "`COUNT(b.id)`, e `COALESCE(SUM(b.minutes), 0)`." },
+]
+[unit.step.pt]
+title = "Uma sala vazia com uma reserva"
+intro = "O COUNT conta de mais."
+instructions = '''
+Há `rooms (id INTEGER PRIMARY KEY, name TEXT)` e `bookings (id INTEGER PRIMARY KEY, room_id INTEGER, minutes INTEGER)`. Esta pergunta devia dar, pelo `name`, quantas `bookings` e quantos `minutes` tem cada sala. As salas sem reservas aparecem com 1 e `NULL`, e deviam ter 0 e 0. **Corrige-a.**
+
+- `Blue`, sem reservas → `Blue|0|0`
+'''
+[unit.step.gabarito]
+time = "O((n + m) log m)"
+space = "O(n + m)"
+solution = '''
+-- room_bookings: name, bookings and minutes
+SELECT r.name,
+       COUNT(b.id) AS bookings,
+       COALESCE(SUM(b.minutes), 0) AS minutes
+FROM rooms AS r
+LEFT JOIN bookings AS b ON b.room_id = r.id
+GROUP BY r.id
+ORDER BY r.name;
+'''
+justification = '''
+The database makes a temporary index with the m bookings, and searches it for each of the n rooms.
+'''
+justification_pt = '''
+A base de dados faz um índice temporário com as m reservas, e procura nele para cada uma das n salas.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sql-u09-x3-unsold"
+title = "Never sold this year"
+points = 30
+difficulty = 9
+task = "complete"
+entry = "unsold"
+intro = "The condition of the pair, and those without one."
+run_command = "python3 -m unittest"
+instructions = '''
+There are `products (id INTEGER PRIMARY KEY, name TEXT)` and `sales (id INTEGER PRIMARY KEY, product_id INTEGER, year INTEGER)`. **Complete** the question to give the `name` of the products **without any sale in 2026**, from A to Z. A product sold only in 2025 also appears.
+
+- tea sold in 2026, mint sold in 2025, and cocoa never sold → `cocoa`, `mint`
+'''
+starter = '''
+-- unsold: the products without sales in 2026
+SELECT p.name
+FROM products AS p
+-- TODO: LEFT JOIN with the sales of 2026, and keep those without a pair
+ORDER BY p.name;
+'''
+tests = '''
+SCHEMA = """
+CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE sales (id INTEGER PRIMARY KEY, product_id INTEGER, year INTEGER);
+INSERT INTO products VALUES (1, 'tea'), (2, 'mint'), (3, 'cocoa');
+"""
+
+
+def unsold(*sales):
+    conn = connect(SCHEMA)
+    conn.executemany("INSERT INTO sales (product_id, year) VALUES (?, ?)", sales)
+    rows = [r[0] for r in conn.execute(STUDENT_SQL)]
+    conn.close()
+    return rows
+
+
+class UnsoldTest(unittest.TestCase):
+    def test_example(self):
+        self.assertEqual(unsold((1, 2026), (2, 2025)), ["cocoa", "mint"])
+
+    def test_sold_in_both_years(self):
+        self.assertEqual(unsold((1, 2025), (1, 2026), (2, 2026), (2, 2026)), ["cocoa"])
+
+    def test_no_sales(self):
+        self.assertEqual(unsold(), ["cocoa", "mint", "tea"])
+
+    def test_each_one_appears_once(self):
+        self.assertEqual(unsold((3, 2024), (3, 2025), (1, 2026), (2, 2026)), ["cocoa"])
+'''
+hints = [
+  { en = "The year is a condition of the pair: `ON s.product_id = p.id AND s.year = 2026`.", pt = "O ano é uma condição do par: `ON s.product_id = p.id AND s.year = 2026`." },
+  { en = "Those without a pair have `s.id` at `NULL`.", pt = "Os que não têm par têm o `s.id` a `NULL`." },
+]
+[unit.step.pt]
+title = "Nunca vendidos este ano"
+intro = "A condição do par, e os que não o têm."
+instructions = '''
+Há `products (id INTEGER PRIMARY KEY, name TEXT)` e `sales (id INTEGER PRIMARY KEY, product_id INTEGER, year INTEGER)`. **Completa** a pergunta para dar o `name` dos produtos **sem nenhuma venda em 2026**, de A a Z. Um produto vendido só em 2025 também aparece.
+
+- chá vendido em 2026, menta vendida em 2025, e cacau nunca vendido → `cocoa`, `mint`
+'''
+[unit.step.gabarito]
+time = "O((n + m) log(n + m))"
+space = "O(n + m)"
+solution = '''
+-- unsold: the products without sales in 2026
+SELECT p.name
+FROM products AS p
+LEFT JOIN sales AS s ON s.product_id = p.id AND s.year = 2026
+WHERE s.id IS NULL
+ORDER BY p.name;
+'''
+justification = '''
+A temporary index over the m sales, one search for each of the n products, and the sorting of the names.
+'''
+justification_pt = '''
+Um índice temporário sobre as m vendas, uma procura por cada um dos n produtos, e a ordenação dos nomes.
+'''
+
+[[unit]]
+id = "sql-u10-subqueries"
+title = "Questions inside questions"
+intro = '''
+Who earns more than the average? First you have to know the average, and only then compare. A **subquery** is a question inside another, between parentheses. This unit shows the three places where it is most useful, and a famous trap with `NOT IN`.
+'''
+difficulty = 10
+level = "intermediate"
+
+[unit.pt]
+title = "Perguntas dentro de perguntas"
+intro = '''
+Quem ganha mais do que a média? Primeiro é preciso saber a média, e só depois comparar. Uma **subconsulta** (subquery) é uma pergunta dentro de outra, entre parênteses. Esta unidade mostra os três sítios onde é mais útil, e uma armadilha famosa com o `NOT IN`.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sql-u10-lesson"
+title = "First this, then that"
+points = 5
+difficulty = 10
+intro = '''
+One value, a list, EXISTS and correlation.
+'''
+[unit.step.pt]
+title = "Primeiro isto, depois aquilo"
+intro = '''
+Um valor, uma lista, EXISTS e correlação.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "scalar"
+md.en = '''
+## A question that is worth one value
+
+If a question gives one row and one column, put it between parentheses and use it as if it were a number. It runs first, and only once.
+'''
+md.pt = '''
+## Uma pergunta que vale um valor
+
+Se uma pergunta dá uma linha e uma coluna, põe-na entre parênteses e usa-a como se fosse um número. Corre primeiro, e só uma vez.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "above-average"
+code = '''
+CREATE TABLE staff (name TEXT, team TEXT, salary INTEGER);
+INSERT INTO staff VALUES ('Ana', 'it', 100), ('Rui', 'it', 160), ('Eva', 'shop', 70);
+
+SELECT name, salary, (SELECT AVG(salary) FROM staff) AS average
+FROM staff
+WHERE salary > (SELECT AVG(salary) FROM staff);
+'''
+output = '''
+name|salary|average
+Rui|160|110.0
+'''
+note.en = '''
+`WHERE salary > AVG(salary)` would be refused, because `WHERE` looks at one row at a time. The subquery sees the whole table.
+'''
+note.pt = '''
+O `WHERE salary > AVG(salary)` era recusado, porque o `WHERE` olha para uma linha de cada vez. A subconsulta vê a tabela toda.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "list"
+md.en = '''
+## A question that is worth a list
+
+`IN (SELECT …)` checks whether the value is in the list the subquery gives. It is a good way of asking "those that have…" without repeating rows, as a `JOIN` would.
+'''
+md.pt = '''
+## Uma pergunta que vale uma lista
+
+O `IN (SELECT …)` verifica se o valor está na lista que a subconsulta dá. É uma boa maneira de perguntar «os que têm…» sem repetir linhas, como faria um `JOIN`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "in-list"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, amount INTEGER);
+INSERT INTO customers VALUES (1, 'Ana'), (2, 'Rui'), (3, 'Eva');
+INSERT INTO orders VALUES (10, 1, 50), (11, 1, 90), (12, 2, 5);
+
+SELECT name
+FROM customers
+WHERE id IN (SELECT customer_id FROM orders WHERE amount >= 50);
+'''
+output = '''
+name
+Ana
+'''
+note.en = '''
+Ana has two large orders and appears only once.
+'''
+note.pt = '''
+A Ana tem duas encomendas grandes e aparece só uma vez.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "two-columns"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
+INSERT INTO customers VALUES (1, 'Ana'), (2, 'Rui');
+INSERT INTO orders VALUES (10, 1);
+SELECT name FROM customers WHERE id IN (SELECT id, customer_id FROM orders);
+'''
+error = "sub-select returns 2 columns"
+fixed = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
+INSERT INTO customers VALUES (1, 'Ana'), (2, 'Rui');
+INSERT INTO orders VALUES (10, 1);
+SELECT name FROM customers WHERE id IN (SELECT customer_id FROM orders);
+'''
+note.en = '''
+On the left there is one value, so the list has to have one column only.
+'''
+note.pt = '''
+À esquerda há um valor, por isso a lista só pode ter uma coluna.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "trap"
+md.en = '''
+## The trap of NOT IN
+
+If there is **one** `NULL` in the list, `NOT IN` gives no rows. "Is 3 different from an unknown value?" It is not known, and `WHERE` only accepts what is true.
+
+`NOT EXISTS` does not have this problem. For "those that do not have", get used to using it.
+'''
+md.pt = '''
+## A armadilha do NOT IN
+
+Se houver **um** `NULL` na lista, o `NOT IN` não dá linhas nenhumas. «O 3 é diferente de um valor desconhecido?» Não se sabe, e o `WHERE` só aceita o que é verdadeiro.
+
+O `NOT EXISTS` não tem este problema. Para «os que não têm», habitua-te a usá-lo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "trap-run"
+code = '''
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
+INSERT INTO customers VALUES (1, 'Ana'), (2, 'Rui'), (3, 'Eva');
+INSERT INTO orders VALUES (10, 1), (11, NULL);
+
+SELECT name AS not_in FROM customers
+WHERE id NOT IN (SELECT customer_id FROM orders);
+
+SELECT name AS not_exists FROM customers AS c
+WHERE NOT EXISTS (SELECT 1 FROM orders AS o WHERE o.customer_id = c.id)
+ORDER BY name;
+'''
+output = '''
+not_in
+not_exists
+Eva
+Rui
+'''
+note.en = '''
+A single order without a customer was enough to hide everybody.
+'''
+note.pt = '''
+Bastou uma encomenda sem cliente para esconder toda a gente.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "correlated"
+md.en = '''
+## A subquery that looks outside
+
+In `EXISTS`, the inner question uses `c.id`, which comes from the outer one. It is **correlated**: it is answered again for each row.
+
+`EXISTS` only wants to know whether there is at least one row, so what is written after `SELECT` does not matter: the custom is `SELECT 1`.
+'''
+md.pt = '''
+## Uma subconsulta que olha para fora
+
+No `EXISTS`, a pergunta de dentro usa o `c.id`, que vem da de fora. É **correlacionada**: volta a ser respondida para cada linha.
+
+O `EXISTS` só quer saber se há pelo menos uma linha, por isso o que vem depois do `SELECT` não interessa: o costume é `SELECT 1`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "per-row"
+code = '''
+CREATE TABLE staff (name TEXT, team TEXT, salary INTEGER);
+INSERT INTO staff VALUES ('Ana', 'it', 100), ('Rui', 'it', 160), ('Eva', 'shop', 70);
+SELECT e.name
+FROM staff AS e
+WHERE e.salary > (SELECT AVG(t.salary) FROM staff AS t WHERE t.team = e.team);
+'''
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "e", value = "(Ana, it, 100)" },
+  { name = "average", value = "130.0" },
+  { name = "test", value = "false" },
+]
+[unit.step.lesson.frames.note]
+en = "For Ana, the subquery calculates the average of the team `it`: 130."
+pt = "Para a Ana, a subconsulta calcula a média da equipa `it`: 130."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "e", value = "(Rui, it, 160)" },
+  { name = "average", value = "130.0" },
+  { name = "test", value = "true" },
+]
+[unit.step.lesson.frames.note]
+en = "For Rui, it calculates it again. 160 is more: he stays."
+pt = "Para o Rui, volta a calculá-la. 160 é mais: fica."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "e", value = "(Eva, shop, 70)" },
+  { name = "average", value = "70.0" },
+  { name = "test", value = "false" },
+]
+[unit.step.lesson.frames.note]
+en = "Eva is alone in her team: the average is her own salary, and is not less than it."
+pt = "A Eva está sozinha na equipa: a média é o próprio salário, e não é menor do que ele."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "answer", value = "Rui" },
+]
+[unit.step.lesson.frames.note]
+en = "Only Rui earns more than the average of **his** team."
+pt = "Só o Rui ganha mais do que a média da **sua** equipa."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "from"
+md.en = '''
+## A question as a table
+
+The result of a question is a table, so it can go in `FROM`, with a name. It serves to calculate in two steps: for example, the average of the totals.
+'''
+md.pt = '''
+## Uma pergunta como tabela
+
+O resultado de uma pergunta é uma tabela, por isso pode ir no `FROM`, com um nome. Serve para calcular em dois passos: por exemplo, a média dos totais.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "two-steps"
+code = '''
+CREATE TABLE orders (customer TEXT, amount INTEGER);
+INSERT INTO orders VALUES ('Ana', 10), ('Ana', 30), ('Rui', 20);
+
+SELECT AVG(t.total) AS average_per_customer
+FROM (
+  SELECT customer, SUM(amount) AS total
+  FROM orders
+  GROUP BY customer
+) AS t;
+'''
+output = '''
+average_per_customer
+30.0
+'''
+note.en = '''
+The totals are 40 and 20. `AVG(SUM(amount))` in a single step is not accepted.
+'''
+note.pt = '''
+Os totais são 40 e 20. O `AVG(SUM(amount))` num só passo não é aceite.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "nested"
+code = '''
+CREATE TABLE orders (customer TEXT, amount INTEGER);
+INSERT INTO orders VALUES ('Ana', 10), ('Ana', 30), ('Rui', 20);
+SELECT MAX(SUM(amount)) AS best FROM orders GROUP BY customer;
+'''
+error = "misuse of aggregate function SUM()"
+fixed = '''
+CREATE TABLE orders (customer TEXT, amount INTEGER);
+INSERT INTO orders VALUES ('Ana', 10), ('Ana', 30), ('Rui', 20);
+SELECT MAX(t.total) AS best
+FROM (SELECT SUM(amount) AS total FROM orders GROUP BY customer) AS t;
+'''
+note.en = '''
+First the sums, inside; then the largest, outside.
+'''
+note.pt = '''
+Primeiro as somas, por dentro; depois a maior, por fora.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "empty-scalar"
+question.en = "The subquery `(SELECT salary FROM staff WHERE name = 'Ze')` finds nobody. What is it worth?"
+question.pt = "A subconsulta `(SELECT salary FROM staff WHERE name = 'Ze')` não encontra ninguém. Quanto vale?"
+options = [
+  { en = "0", pt = "0" },
+  { en = "It gives an error", pt = "Dá um erro" },
+  { en = "`NULL`", pt = "`NULL`" },
+]
+answer = 2
+why.en = "There is no value: `NULL`. So `salary > (…)` is never true, and the question gives no rows, without any warning."
+why.pt = "Não há valor: `NULL`. Por isso o `salary > (…)` nunca é verdadeiro, e a pergunta não dá linhas, sem nenhum aviso."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Compare with one value", pt = "Comparar com um valor" },
+    { en = "`> (SELECT AVG(x) FROM t)`", pt = "`> (SELECT AVG(x) FROM t)`" },
+  ],
+  [
+    { en = "Those that are in a list", pt = "Os que estão numa lista" },
+    { en = "`IN (SELECT …)`", pt = "`IN (SELECT …)`" },
+  ],
+  [
+    { en = "Those that have", pt = "Os que têm" },
+    { en = "`EXISTS (SELECT 1 … WHERE o.c_id = c.id)`", pt = "`EXISTS (SELECT 1 … WHERE o.c_id = c.id)`" },
+  ],
+  [
+    { en = "Those that do not have", pt = "Os que não têm" },
+    { en = "`NOT EXISTS (…)`", pt = "`NOT EXISTS (…)`" },
+  ],
+  [
+    { en = "Calculate in two steps", pt = "Calcular em dois passos" },
+    { en = "`FROM (SELECT …) AS t`", pt = "`FROM (SELECT …) AS t`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sql-u10-x1-top-earners"
-title = "Top earners per department"
+title = "The highest salary of each team"
 points = 30
 difficulty = 10
+task = "write"
 entry = "top_earners"
-intro = '''
-"The maximum of each group, and the rows that hold it" is a classic that `GROUP BY` alone cannot
-answer, because grouping keeps one row per group and ties need several. A correlated subquery
-compares every row with its own group's maximum; the hidden tests check ties and departments
-where nobody has a salary.
-'''
+intro = "Compare each one with the largest of their own."
+run_command = "python3 -m unittest"
 instructions = '''
-## Your turn
-
-Write **one query** (a single `SELECT` statement) against this table:
+The table is:
 
 ```sql
-CREATE TABLE employees (
-  id INTEGER PRIMARY KEY,
-  name TEXT,
-  department TEXT,
-  salary INTEGER     -- may be NULL
-);
+CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, department TEXT, salary INTEGER);
 ```
 
-For every department, return the employees whose salary equals the **highest salary in their
-own department**. If several employees share the top salary, return all of them. An employee
-whose salary is `NULL` never qualifies, so a department where every salary is `NULL` returns
-nobody.
+Write **one question** that gives, for each department, who earns the **highest salary of that department**. If there is a tie, they all appear. Those with `salary` at `NULL` never appear.
 
-Return exactly these columns, in this order:
+The columns are `department`, `name` and `salary`, sorted by `department` and then by `name`.
 
-| column | meaning |
-|---|---|
-| `department` | the department |
-| `name` | the employee's name |
-| `salary` | their salary |
-
-Sort by `department`, then by `name`, both alphabetically.
-
-Example. With Ana (eng, 100), Bo (eng, 120), Cy (eng, 120), Di (ops, 90) and Ed (ops, `NULL`):
-
-```text
-department|name|salary
-eng|Bo|120
-eng|Cy|120
-ops|Di|90
-```
-
-Hidden tests decide correctness.
+- in `eng`, Ana 100, Bo 120 and Cy 120 → `eng|Bo|120` and `eng|Cy|120`
 '''
 starter = '''
 -- top_earners: write your query below
@@ -5798,8 +6322,29 @@ class TopEarnersTest(unittest.TestCase):
         _, rows = query(SCHEMA)
         self.assertEqual(rows, [])
 '''
+hints = [
+  { en = "It is the question of the trace, with `MAX` instead of `AVG` and `=` instead of `>`.", pt = "É a pergunta do desenho, com `MAX` em vez de `AVG` e `=` em vez de `>`." },
+  { en = "Give a different name to the table inside: `WHERE e2.department = e.department`.", pt = "Dá outro nome à tabela de dentro: `WHERE e2.department = e.department`." },
+]
+[unit.step.pt]
+title = "O maior salário de cada equipa"
+intro = "Comparar cada um com o maior dos seus."
+instructions = '''
+A tabela é:
 
+```sql
+CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, department TEXT, salary INTEGER);
+```
+
+Escreve **uma pergunta** que dê, para cada departamento, quem ganha o **maior salário desse departamento**. Se houver empate, aparecem todos. Quem tem o `salary` a `NULL` nunca aparece.
+
+As colunas são `department`, `name` e `salary`, por ordem de `department` e depois de `name`.
+
+- em `eng`, a Ana 100, o Bo 120 e o Cy 120 → `eng|Bo|120` e `eng|Cy|120`
+'''
 [unit.step.gabarito]
+time = "O(n²)"
+space = "O(n)"
 solution = '''
 SELECT e.department, e.name, e.salary
 FROM employees AS e
@@ -5810,375 +6355,546 @@ WHERE e.salary = (
 )
 ORDER BY e.department, e.name;
 '''
-time = "O(n²)"
-space = "O(n)"
 justification = '''
-SQLite **scans** `employees` once (**n** rows) and, for each row, runs the correlated subquery
-for that row's department (`CORRELATED SCALAR SUBQUERY 1` in the plan). There is no index on
-`department`, so every run reads the whole table again to find that department's `MAX`: n runs
-of O(n) each, **O(n²)** time. SQLite does not build an automatic index for a correlated scalar
-subquery, so the quadratic loop is real; on 100 000 employees it means ten billion row visits.
-The final `ORDER BY` sorts the qualifying rows into a temporary B-tree, O(n log n) time and
-**O(n)** space.
-
-The fix is an index, not a different query: with
-`CREATE INDEX emp_dept_salary ON employees(department, salary)`, each `MAX` becomes a single O(log n) seek to the last entry of the department, and
-the whole query drops to **O(n log n)**. `MAX` ignores `NULL`, and `NULL = NULL` is not true,
-so an employee without a salary never qualifies and an all-`NULL` department returns nobody.
-The tempting `SELECT department, name, MAX(salary) ... GROUP BY department` relies on SQLite's
-bare columns: it returns one arbitrary holder of the maximum and loses the ties.
+For each of the n rows, the subquery goes through the table again: n times n. An index on `(department, salary)`, or a window function, which comes further on, makes it much faster.
 '''
-
-[[unit]]
-id = "sql-u11-set-operations"
-title = "Set operations: UNION, INTERSECT and EXCEPT"
-level = "intermediate"
-difficulty = 11
-intro = '''
-Joins put tables side by side; set operations stack result sets on top of each other. You will
-combine queries with `UNION` and `UNION ALL`, find common and missing rows with `INTERSECT` and
-`EXCEPT`, and sort a compound result, learning which operators remove duplicates and what that
-costs the engine.
-'''
-concepts = '''
-## The idea
-
-A query result is a set of rows, so the operations of set theory apply to it. Given two queries
-that return the same number of columns:
-
-- **union** gives the rows in either result;
-- **intersection** gives the rows in both;
-- **difference** gives the rows in the first but not the second.
-
-Where a join widens the result with more columns, a set operation lengthens or shortens it while
-keeping the columns. Relational algebra writes them A ∪ B, A ∩ B and A − B.
-
-## How SQL expresses it
-
-```sql
-SELECT city FROM customers
-UNION
-SELECT city FROM suppliers
-ORDER BY city;
-```
-
-- The queries must be **union-compatible**: the same number of columns. The column names come
-  from the **first** `SELECT`; the others are matched by position, not by name.
-- `UNION`, `INTERSECT` and `EXCEPT` return **distinct** rows. `UNION ALL` keeps every row,
-  duplicates included.
-- One `ORDER BY` and one `LIMIT` apply to the **whole** compound, and they go at the very end.
-  In SQLite an `ORDER BY` term must name a result column (by its name from the first `SELECT`,
-  or by its position, such as `ORDER BY 1`).
-- Duplicate removal treats two `NULL`s as equal, unlike `=`. A `NULL` in both inputs survives
-  an `INTERSECT`, and a `NULL` on the right of `EXCEPT` removes one on the left.
-
-## SQLite specifics and pitfalls
-
-- **`UNION` is not free.** To remove duplicates SQLite inserts every row into a temporary
-  B-tree, or sorts both sides and merges them, O(n log n) either way. `UNION ALL` simply runs one query after the other and streams the rows,
-  O(n). When the inputs cannot overlap, or duplicates are meaningful (two equal payments are
-  still two payments), use `UNION ALL`.
-- **Precedence.** SQLite evaluates a chain of set operators strictly left to right, so
-  `A UNION B EXCEPT C` means `(A UNION B) EXCEPT C`. The SQL standard and PostgreSQL bind
-  `INTERSECT` tighter than `UNION` and `EXCEPT`, and SQLite does not accept parentheses around
-  the parts of a compound. When the order matters, write it in the order you mean, or use a
-  subquery.
-- **Dialects.** PostgreSQL also has `INTERSECT ALL` and `EXCEPT ALL`; SQLite does not. Oracle
-  spells `EXCEPT` as `MINUS`, and MySQL only gained `INTERSECT` and `EXCEPT` in 8.0.31.
-- **Types are not checked.** SQLite happily stacks a text column on an integer column. Keep the
-  columns meaningfully aligned yourself.
-
-## What you will practise
-
-You will compare `UNION` with `UNION ALL`, find the rows two tables share and the rows only one
-of them has, and merge two event tables into one labelled, sorted timeline. The challenge
-builds a mailing list from several sources minus the people who unsubscribed.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sql-u11-c1-stacking"
-title = "Stacking result sets"
-points = 5
-difficulty = 11
-intro = '''
-Set operations treat whole query results as sets. The distinct versions must recognise equal
-rows, which the engine does by inserting rows into a temporary index; the `ALL` version just
-concatenates, which is why it is the cheaper default when duplicates cannot occur.
-'''
-body = '''
-## Four operators
-
-```sql
-SELECT email FROM customers
-UNION ALL               -- every row of both, duplicates kept
-SELECT email FROM suppliers;
-
-SELECT email FROM customers
-UNION                   -- every distinct row of either
-SELECT email FROM suppliers;
-
-SELECT email FROM customers
-INTERSECT               -- distinct rows present in both
-SELECT email FROM suppliers;
-
-SELECT email FROM customers
-EXCEPT                  -- distinct rows of the first, missing from the second
-SELECT email FROM suppliers;
-```
-
-## The rules of the stack
-
-- Each `SELECT` must return the **same number of columns**. They are matched by position, and
-  the names of the result come from the first `SELECT`.
-- `WHERE`, `GROUP BY` and `HAVING` belong to each individual `SELECT`.
-- `ORDER BY` and `LIMIT` belong to the **whole** compound and appear once, at the end.
-- `UNION ALL` is the only operator that keeps duplicates and the only one that never needs to
-  compare rows, so it is the fastest.
-
-## Set operation or join?
-
-A join answers "which rows relate to which", combining columns. A set operation answers "which
-rows appear in which result", combining rows. `INTERSECT` and `EXCEPT` often express a
-"present in both" or "missing from" question more directly than a join, and they compare whole
-rows, `NULL`s included.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u11-d1-union"
-title = "UNION versus UNION ALL"
-points = 10
-difficulty = 11
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-`UNION ALL` is plain concatenation: SQLite runs the first query, then the second, and streams
-both. `UNION` must also recognise rows it has already produced: it collects them in a temporary
-B-tree or, as here with an `ORDER BY`, sorts each side and merges the two sorted streams,
-skipping repeats.
-'''
-prompt = '''
-Collect the cities of customers and suppliers twice: once without duplicates and once with
-every row kept, sorting both results.
-
-**Why:** choosing between the two is a decision about meaning (are repeats real?) and about cost.
-'''
-target = '''
-CREATE TABLE customers (name TEXT, city TEXT);
-CREATE TABLE suppliers (company TEXT, city TEXT);
-INSERT INTO customers VALUES ('Ana', 'Lisbon'), ('Bo', 'Porto'), ('Cy', 'Lisbon');
-INSERT INTO suppliers VALUES ('Acme', 'Porto'), ('Bolt', 'Faro');
-
-SELECT city FROM customers
-UNION
-SELECT city FROM suppliers
-ORDER BY city;
-
-SELECT city FROM customers
-UNION ALL
-SELECT city FROM suppliers
-ORDER BY city;
-'''
-line_comments = [
-  "Customers, each with a city.",
-  "Suppliers, with a differently named first column but also a city.",
-  "Two customers live in Lisbon, one in Porto.",
-  "One supplier in Porto, one in Faro.",
-  "",
-  "The first query of the compound names the result column.",
-  "UNION keeps each distinct row once.",
-  "The second query must also return one column.",
-  "One ORDER BY, at the end, sorts the whole compound.",
-  "",
-  "The same two queries...",
-  "...combined with UNION ALL, which keeps every row.",
-  "Suppliers again.",
-  "Sorts the five rows.",
-]
-explanation = '''
-The two queries printed:
-
-```text
-city
-Faro
-Lisbon
-Porto
-city
-Faro
-Lisbon
-Lisbon
-Porto
-Porto
-```
-
-`UNION` collapsed the second Lisbon (from two customers) and the second Porto (from a customer
-and a supplier), because it removes duplicates across **and** within its inputs. `UNION ALL`
-returned all five rows. Both results are named `city` after the first `SELECT`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u11-d2-intersect-except"
-title = "INTERSECT and EXCEPT"
-points = 10
-difficulty = 11
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-`INTERSECT` and `EXCEPT` either build a temporary index from one side and probe it with the
-other, or sort both sides and merge them, emitting distinct rows. They compare whole rows with
-"is the same as" rather than `=`, so two `NULL`s count as equal.
-'''
-prompt = '''
-Given the students of two terms, find those enrolled in both terms and those enrolled only in
-spring. One student's name is missing in each term.
-
-**Why:** "in both lists" and "in this list but not that one" are everyday reconciliation tasks.
-'''
-target = '''
-CREATE TABLE spring (student TEXT);
-CREATE TABLE autumn (student TEXT);
-INSERT INTO spring VALUES ('ana'), ('bo'), ('cy'), ('cy'), (NULL);
-INSERT INTO autumn VALUES ('bo'), ('cy'), ('di'), (NULL);
-
-SELECT student AS both_terms FROM spring
-INTERSECT
-SELECT student FROM autumn
-ORDER BY 1;
-
-SELECT student AS spring_only FROM spring
-EXCEPT
-SELECT student FROM autumn
-ORDER BY 1;
-'''
-line_comments = [
-  "The spring term's enrollments.",
-  "The autumn term's enrollments.",
-  "Cy is listed twice in spring, and one row has no name.",
-  "Autumn also has a row with no name.",
-  "",
-  "The alias here names the result column.",
-  "INTERSECT keeps distinct rows found in both inputs.",
-  "The autumn side.",
-  "Sorts by the first result column; NULL sorts first.",
-  "",
-  "Students of spring...",
-  "...minus every row that also appears in autumn.",
-  "The autumn side.",
-  "Sorts by the first result column.",
-]
-explanation = '''
-The two queries printed:
-
-```text
-both_terms
-NULL
-bo
-cy
-spring_only
-ana
-```
-
-Cy appeared twice in spring but once in the result: both operators return distinct rows. The
-nameless rows matched each other, so `NULL` is in the intersection and was removed by
-`EXCEPT`, even though `NULL = NULL` is not true in a `WHERE` clause. Set operations ask whether
-two rows are *the same*, not whether they are *equal*.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u11-d3-timeline"
-title = "A labelled, sorted timeline"
-points = 10
-difficulty = 11
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-A literal column tags each part of a compound with its source, and the final `ORDER BY` sorts
-the stacked rows as one result. Wrapping the compound in a subquery lets you aggregate over it;
-with `UNION ALL` no row is lost, and no deduplication is paid for.
-'''
-prompt = '''
-Merge invoices and refunds into one timeline with a `kind` label and refunds as negative
-amounts, then compute the balance by summing the same stack.
-
-**Why:** combining several event tables into one feed or ledger is the most common real use of
-`UNION ALL`.
-'''
-target = '''
-CREATE TABLE invoices (id INTEGER PRIMARY KEY, day TEXT, amount INTEGER);
-CREATE TABLE refunds (id INTEGER PRIMARY KEY, day TEXT, amount INTEGER);
-INSERT INTO invoices (day, amount) VALUES ('2026-03-01', 120), ('2026-03-04', 80);
-INSERT INTO refunds (day, amount) VALUES ('2026-03-02', 30);
-
-SELECT day, 'invoice' AS kind, amount
-FROM invoices
-UNION ALL
-SELECT day, 'refund', -amount
-FROM refunds
-ORDER BY day;
-
-SELECT SUM(amount) AS balance
-FROM (
-  SELECT amount FROM invoices
-  UNION ALL
-  SELECT -amount FROM refunds
-);
-'''
-line_comments = [
-  "Money coming in.",
-  "Money going back out, with the same shape.",
-  "Two invoices.",
-  "One refund, between them in time.",
-  "",
-  "A literal column labels every invoice row.",
-  "The first source.",
-  "Keeps every row: invoices and refunds never duplicate each other.",
-  "The same three columns; the refund amount is negated.",
-  "The second source.",
-  "Sorts the merged rows by day.",
-  "",
-  "Aggregates over the whole stack.",
-  "The compound becomes a subquery in FROM...",
-  "...the invoice amounts...",
-  "...stacked with UNION ALL, so equal amounts are not merged...",
-  "...on top of the negated refunds.",
-  "Closes the subquery.",
-]
-explanation = '''
-The two queries printed:
-
-```text
-day|kind|amount
-2026-03-01|invoice|120
-2026-03-02|refund|-30
-2026-03-04|invoice|80
-balance
-170
-```
-
-The `kind` column came from literals, named after the first `SELECT`, and `ORDER BY day`
-interleaved the two sources. In the balance query `UNION` would have been a bug: two invoices
-of the same amount would collapse into one row and vanish from the sum.
+justification_pt = '''
+Para cada uma das n linhas, a subconsulta volta a percorrer a tabela: n vezes n. Um índice em `(department, salary)`, ou uma função de janela, que vem mais à frente, torna-a muito mais rápida.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sql-u10-x2-never-borrowed"
+title = "A list with an unknown"
+points = 25
+difficulty = 10
+task = "fix"
+entry = "never_borrowed"
+intro = "NOT IN found nothing."
+run_command = "python3 -m unittest"
+instructions = '''
+There are `books (id INTEGER PRIMARY KEY, title TEXT)` and `loans (id INTEGER PRIMARY KEY, book_id INTEGER)`. In some old loans, `book_id` is `NULL`. This question should give the `title` of the books never borrowed, from A to Z, and gives nothing. **Fix it.**
+
+- with Emma borrowed, Ulysses not, and one loan without a book → `Ulysses`
+'''
+starter = '''
+-- never_borrowed: the books without loans
+SELECT title
+FROM books
+WHERE id NOT IN (SELECT book_id FROM loans)
+ORDER BY title;
+'''
+tests = '''
+SCHEMA = """
+CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT);
+CREATE TABLE loans (id INTEGER PRIMARY KEY, book_id INTEGER);
+INSERT INTO books VALUES (1, 'Ulysses'), (2, 'Emma'), (3, 'Dubliners');
+"""
+
+
+def never_borrowed(*loans):
+    conn = connect(SCHEMA)
+    conn.executemany("INSERT INTO loans (book_id) VALUES (?)", [(b,) for b in loans])
+    rows = [r[0] for r in conn.execute(STUDENT_SQL)]
+    conn.close()
+    return rows
+
+
+class NeverBorrowedTest(unittest.TestCase):
+    def test_known_loans(self):
+        self.assertEqual(never_borrowed(2, 2), ["Dubliners", "Ulysses"])
+
+    def test_with_an_unknown_loan(self):
+        self.assertEqual(never_borrowed(2, None), ["Dubliners", "Ulysses"])
+
+    def test_only_unknown_loans(self):
+        self.assertEqual(never_borrowed(None), ["Dubliners", "Emma", "Ulysses"])
+
+    def test_all_borrowed_or_none(self):
+        self.assertEqual(never_borrowed(1, 2, 3, None), [])
+        self.assertEqual(never_borrowed(), ["Dubliners", "Emma", "Ulysses"])
+'''
+hints = [
+  { en = "A `NULL` in the list is enough for `NOT IN` to be never true.", pt = "Basta um `NULL` na lista para o `NOT IN` nunca ser verdadeiro." },
+  { en = "`WHERE NOT EXISTS (SELECT 1 FROM loans WHERE loans.book_id = books.id)`", pt = "`WHERE NOT EXISTS (SELECT 1 FROM loans WHERE loans.book_id = books.id)`" },
+]
+[unit.step.pt]
+title = "Uma lista com um desconhecido"
+intro = "O NOT IN não encontrou nada."
+instructions = '''
+Há `books (id INTEGER PRIMARY KEY, title TEXT)` e `loans (id INTEGER PRIMARY KEY, book_id INTEGER)`. Em alguns empréstimos antigos, o `book_id` é `NULL`. Esta pergunta devia dar o `title` dos livros nunca emprestados, de A a Z, e não dá nada. **Corrige-a.**
+
+- com o Emma emprestado, o Ulysses não, e um empréstimo sem livro → `Ulysses`
+'''
+[unit.step.gabarito]
+time = "O(n * m)"
+space = "O(n)"
+solution = '''
+-- never_borrowed: the books without loans
+SELECT title
+FROM books
+WHERE NOT EXISTS (SELECT 1 FROM loans WHERE loans.book_id = books.id)
+ORDER BY title;
+'''
+justification = '''
+For each of the n books, the m loans are searched, stopping at the first one found. With an index on `book_id`, each search becomes O(log m).
+'''
+justification_pt = '''
+Para cada um dos n livros, procura-se nos m empréstimos, parando no primeiro que aparecer. Com um índice em `book_id`, cada procura passa a O(log m).
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sql-u10-x3-best-day"
+title = "Better than usual"
+points = 30
+difficulty = 10
+task = "complete"
+entry = "above_usual"
+intro = "The average of the totals per day."
+run_command = "python3 -m unittest"
+instructions = '''
+The table is `sales (day TEXT, amount INTEGER)`, with several sales per day. **Complete** the question to give the `day` and the `total` of the days whose total is **above the average of the totals per day**, sorted by `day`.
+
+- with totals of 10, 20 and 60 → the average is 30, and only the third day appears
+'''
+starter = '''
+-- above_usual: day and total
+SELECT day, SUM(amount) AS total
+FROM sales
+GROUP BY day
+-- TODO: HAVING the total above the average of the totals per day
+ORDER BY day;
+'''
+tests = '''
+def above_usual(*rows):
+    conn = connect("CREATE TABLE sales (day TEXT, amount INTEGER);")
+    conn.executemany("INSERT INTO sales VALUES (?, ?)", rows)
+    result = conn.execute(STUDENT_SQL).fetchall()
+    conn.close()
+    return result
+
+
+class AboveUsualTest(unittest.TestCase):
+    def test_example(self):
+        self.assertEqual(above_usual(("d1", 10), ("d2", 20), ("d3", 25), ("d3", 35)), [("d3", 60)])
+
+    def test_it_is_the_average_of_the_days_and_not_of_the_sales(self):
+        rows = [("d1", 40), ("d2", 10), ("d2", 10), ("d2", 10)]
+        self.assertEqual(above_usual(*rows), [("d1", 40)])
+
+    def test_all_the_same(self):
+        self.assertEqual(above_usual(("d1", 5), ("d2", 5)), [])
+
+    def test_several_in_order(self):
+        rows = [("d4", 50), ("d1", 50), ("d2", 1), ("d3", 1)]
+        self.assertEqual(above_usual(*rows), [("d1", 50), ("d4", 50)])
+
+    def test_empty(self):
+        self.assertEqual(above_usual(), [])
+'''
+hints = [
+  { en = "The average of the totals is the example of the lesson: `SELECT AVG(t.total) FROM (SELECT SUM(amount) AS total …) AS t`.", pt = "A média dos totais é o exemplo da lição: `SELECT AVG(t.total) FROM (SELECT SUM(amount) AS total …) AS t`." },
+  { en = "Put it between parentheses after `HAVING SUM(amount) >`.", pt = "Põe-na entre parênteses depois de `HAVING SUM(amount) >`." },
+]
+[unit.step.pt]
+title = "Melhor do que o costume"
+intro = "A média dos totais por dia."
+instructions = '''
+A tabela é `sales (day TEXT, amount INTEGER)`, com várias vendas por dia. **Completa** a pergunta para dar o `day` e o `total` dos dias cujo total está **acima da média dos totais por dia**, por ordem de `day`.
+
+- com totais de 10, 20 e 60 → a média é 30, e só aparece o terceiro dia
+'''
+[unit.step.gabarito]
+time = "O(n log n)"
+space = "O(n)"
+solution = '''
+-- above_usual: day and total
+SELECT day, SUM(amount) AS total
+FROM sales
+GROUP BY day
+HAVING SUM(amount) > (
+  SELECT AVG(t.total)
+  FROM (SELECT SUM(amount) AS total FROM sales GROUP BY day) AS t
+)
+ORDER BY day;
+'''
+justification = '''
+The subquery does not depend on the row, so it runs only once. The groups are made twice, with a sort each time.
+'''
+justification_pt = '''
+A subconsulta não depende da linha, por isso corre só uma vez. Os grupos fazem-se duas vezes, com uma ordenação em cada uma.
+'''
+
+[[unit]]
+id = "sql-u11-set-operations"
+title = "Stacking answers"
+intro = '''
+`JOIN` puts tables side by side. The **set operations** put one answer below the other: all of them, only the common ones, or those of the first that are not in the second. They are the sets you learned at school.
+'''
+difficulty = 11
+level = "intermediate"
+
+[unit.pt]
+title = "Empilhar respostas"
+intro = '''
+O `JOIN` põe tabelas lado a lado. As **operações de conjuntos** põem uma resposta por baixo da outra: todas, só as comuns, ou as da primeira que não estão na segunda. São os conjuntos que aprendeste na escola.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sql-u11-lesson"
+title = "Union, intersection and difference"
+points = 5
+difficulty = 11
+intro = '''
+UNION, UNION ALL, INTERSECT and EXCEPT.
+'''
+[unit.step.pt]
+title = "União, intersecção e diferença"
+intro = '''
+UNION, UNION ALL, INTERSECT e EXCEPT.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "union"
+md.en = '''
+## One below the other
+
+- `UNION ALL` stacks everything, with repeats;
+- `UNION` stacks and **removes the repeated rows**.
+
+Both questions have to have the same number of columns. The names are those of the first.
+'''
+md.pt = '''
+## Uma por baixo da outra
+
+- O `UNION ALL` empilha tudo, com repetidos;
+- O `UNION` empilha e **tira as linhas repetidas**.
+
+As duas perguntas têm de ter o mesmo número de colunas. Os nomes são os da primeira.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "two-unions"
+code = '''
+CREATE TABLE monday (name TEXT);
+CREATE TABLE friday (name TEXT);
+INSERT INTO monday VALUES ('Ana'), ('Rui');
+INSERT INTO friday VALUES ('Eva'), ('Ana');
+
+SELECT name FROM monday UNION SELECT name FROM friday ORDER BY name;
+SELECT name FROM monday UNION ALL SELECT name FROM friday ORDER BY name;
+'''
+output = '''
+name
+Ana
+Eva
+Rui
+name
+Ana
+Ana
+Eva
+Rui
+'''
+note.en = '''
+There is only one `ORDER BY`, at the end, and it applies to everything. If you know there are no repeats, use `UNION ALL`: it does not have to look for them, and is faster.
+'''
+note.pt = '''
+Há um só `ORDER BY`, no fim, e vale para tudo. Se sabes que não há repetidos, usa o `UNION ALL`: não tem de os procurar, e é mais rápido.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "columns"
+code = '''
+CREATE TABLE customers (name TEXT, city TEXT);
+CREATE TABLE suppliers (company TEXT);
+INSERT INTO customers VALUES ('Ana', 'Lobito');
+INSERT INTO suppliers VALUES ('Acme');
+SELECT name, city FROM customers UNION SELECT company FROM suppliers;
+'''
+error = "do not have the same number of result columns"
+fixed = '''
+CREATE TABLE customers (name TEXT, city TEXT);
+CREATE TABLE suppliers (company TEXT);
+INSERT INTO customers VALUES ('Ana', 'Lobito');
+INSERT INTO suppliers VALUES ('Acme');
+SELECT name, city FROM customers UNION SELECT company, NULL FROM suppliers;
+'''
+note.en = '''
+The suppliers have no city: fill the place with `NULL`. The columns match by **position**, and not by name.
+'''
+note.pt = '''
+Os fornecedores não têm cidade: enche o lugar com `NULL`. As colunas combinam pela **posição**, e não pelo nome.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "both"
+md.en = '''
+## The common ones, and the others
+
+- `INTERSECT` gives the rows that are in both;
+- `EXCEPT` gives those of the first that **are not** in the second. The order matters: `a EXCEPT b` is not `b EXCEPT a`.
+
+Both remove the repeats.
+'''
+md.pt = '''
+## Os comuns, e os outros
+
+- O `INTERSECT` dá as linhas que estão nas duas;
+- O `EXCEPT` dá as da primeira que **não estão** na segunda. A ordem conta: `a EXCEPT b` não é `b EXCEPT a`.
+
+As duas tiram os repetidos.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "common"
+code = '''
+CREATE TABLE monday (name TEXT);
+CREATE TABLE friday (name TEXT);
+INSERT INTO monday VALUES ('Ana'), ('Rui'), ('Ana');
+INSERT INTO friday VALUES ('Eva'), ('Ana');
+
+SELECT name AS both FROM monday INTERSECT SELECT name FROM friday;
+SELECT name AS only_monday FROM monday EXCEPT SELECT name FROM friday;
+SELECT name AS only_friday FROM friday EXCEPT SELECT name FROM monday;
+'''
+output = '''
+both
+Ana
+only_monday
+Rui
+only_friday
+Eva
+'''
+note.en = '''
+Older versions of MySQL do not have `INTERSECT` nor `EXCEPT`. There, `EXISTS` and `NOT EXISTS` are used.
+'''
+note.pt = '''
+As versões mais antigas do MySQL não têm `INTERSECT` nem `EXCEPT`. Lá, usam-se o `EXISTS` e o `NOT EXISTS`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "order"
+md.en = '''
+## From top to bottom
+
+In SQLite, several operations are done **in the order in which they are written**: `a UNION b EXCEPT c` joins first and removes afterwards. In PostgreSQL, `INTERSECT` comes before the others. When in doubt, separate with a subquery.
+'''
+md.pt = '''
+## De cima para baixo
+
+No SQLite, várias operações fazem-se **pela ordem em que estão escritas**: `a UNION b EXCEPT c` junta primeiro e tira depois. No PostgreSQL, o `INTERSECT` vem antes das outras. Na dúvida, separa com uma subconsulta.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "three"
+code = '''
+CREATE TABLE a (n INTEGER);
+CREATE TABLE b (n INTEGER);
+CREATE TABLE c (n INTEGER);
+INSERT INTO a VALUES (1), (2);
+INSERT INTO b VALUES (2), (3);
+INSERT INTO c VALUES (1);
+SELECT n FROM a
+UNION
+SELECT n FROM b
+EXCEPT
+SELECT n FROM c
+ORDER BY n;
+'''
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "so_far", value = "1, 2" },
+]
+[unit.step.lesson.frames.note]
+en = "It starts with the rows of `a`."
+pt = "Começa com as linhas de `a`."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "so_far", value = "1, 2, 3" },
+]
+[unit.step.lesson.frames.note]
+en = "It joins those of `b`. The 2 already existed."
+pt = "Junta as de `b`. O 2 já existia."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "so_far", value = "2, 3" },
+]
+[unit.step.lesson.frames.note]
+en = "It removes those of `c`: the 1 leaves."
+pt = "Tira as de `c`: o 1 sai."
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "answer", value = "2, 3" },
+]
+[unit.step.lesson.frames.note]
+en = "Only at the end does it sort."
+pt = "Só no fim é que ordena."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "order-middle"
+code = '''
+CREATE TABLE monday (name TEXT);
+CREATE TABLE friday (name TEXT);
+INSERT INTO monday VALUES ('Rui'), ('Ana');
+INSERT INTO friday VALUES ('Eva');
+SELECT name FROM monday ORDER BY name UNION ALL SELECT name FROM friday;
+'''
+error = "ORDER BY clause should come after UNION ALL not before"
+fixed = '''
+CREATE TABLE monday (name TEXT);
+CREATE TABLE friday (name TEXT);
+INSERT INTO monday VALUES ('Rui'), ('Ana');
+INSERT INTO friday VALUES ('Eva');
+SELECT name FROM monday UNION ALL SELECT name FROM friday ORDER BY name;
+'''
+note.en = '''
+The message says it all: `ORDER BY` only at the end.
+'''
+note.pt = '''
+A mensagem diz tudo: `ORDER BY` só no fim.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "label"
+md.en = '''
+## Say where each one came from
+
+When you stack different things, add a column with a fixed text that says what each row is. It is how you make a statement: money that comes in and money that goes out, in order of date.
+'''
+md.pt = '''
+## Dizer de onde veio cada uma
+
+Quando empilhas coisas diferentes, junta uma coluna com um texto fixo que diga o que é cada linha. É assim que se faz um extracto: dinheiro que entra e dinheiro que sai, por ordem de data.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "statement"
+code = '''
+CREATE TABLE deposits (day INTEGER, amount INTEGER);
+CREATE TABLE payments (day INTEGER, amount INTEGER);
+INSERT INTO deposits VALUES (1, 100), (9, 50);
+INSERT INTO payments VALUES (3, 30), (9, 5);
+
+SELECT day, 'in' AS kind, amount FROM deposits
+UNION ALL
+SELECT day, 'out', -amount FROM payments
+ORDER BY day, kind;
+'''
+output = '''
+day|kind|amount
+1|in|100
+3|out|-30
+9|in|50
+9|out|-5
+'''
+note.en = '''
+Here it has to be `UNION ALL`: two equal deposits on the same day are two deposits, and `UNION` would keep only one.
+'''
+note.pt = '''
+Aqui tem de ser o `UNION ALL`: dois depósitos iguais no mesmo dia são dois depósitos, e o `UNION` só ficava com um.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "second-name"
+code = '''
+CREATE TABLE customers (name TEXT);
+CREATE TABLE suppliers (company TEXT);
+INSERT INTO customers VALUES ('Rui');
+INSERT INTO suppliers VALUES ('Acme');
+SELECT name FROM customers UNION SELECT company FROM suppliers ORDER BY city;
+'''
+error = "1st ORDER BY term does not match any column in the result set"
+fixed = '''
+CREATE TABLE customers (name TEXT);
+CREATE TABLE suppliers (company TEXT);
+INSERT INTO customers VALUES ('Rui');
+INSERT INTO suppliers VALUES ('Acme');
+SELECT name FROM customers UNION SELECT company FROM suppliers ORDER BY name;
+'''
+note.en = '''
+After stacking, the tables no longer exist: you can only sort by a column of the answer.
+'''
+note.pt = '''
+Depois de empilhar, as tabelas já não existem: só podes ordenar por uma coluna da resposta.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "nulls"
+question.en = "How many rows does `SELECT NULL UNION SELECT NULL` give?"
+question.pt = "Quantas linhas dá o `SELECT NULL UNION SELECT NULL`?"
+options = [
+  { en = "2, because `NULL` is never equal to `NULL`", pt = "2, porque o `NULL` nunca é igual ao `NULL`" },
+  { en = "1", pt = "1" },
+  { en = "None", pt = "Nenhuma" },
+]
+answer = 1
+why.en = "To remove repeats, two `NULL` count as equal, as in `DISTINCT` and in `GROUP BY`. It is only in comparisons with `=` that they do not."
+why.pt = "Para tirar repetidos, dois `NULL` contam como iguais, tal como no `DISTINCT` e no `GROUP BY`. Só nas comparações com `=` é que não."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Everything, with repeats", pt = "Tudo, com repetidos" },
+    { en = "`UNION ALL`", pt = "`UNION ALL`" },
+  ],
+  [
+    { en = "Everything, without repeats", pt = "Tudo, sem repetidos" },
+    { en = "`UNION`", pt = "`UNION`" },
+  ],
+  [
+    { en = "Only what is in both", pt = "Só o que está nas duas" },
+    { en = "`INTERSECT`", pt = "`INTERSECT`" },
+  ],
+  [
+    { en = "What is missing in the second", pt = "O que falta na segunda" },
+    { en = "`EXCEPT`", pt = "`EXCEPT`" },
+  ],
+  [
+    { en = "Sort", pt = "Ordenar" },
+    { en = "one `ORDER BY`, at the end", pt = "um só `ORDER BY`, no fim" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sql-u11-x1-mailing-list"
-title = "Build the mailing list"
+title = "The mailing list"
 points = 30
 difficulty = 11
+task = "write"
 entry = "mailing_list"
-intro = '''
-A mailing list is a set problem: everyone from two sources, each address once, minus the people
-who opted out. The hidden tests use overlapping sources, differently capitalised addresses and
-missing emails, so the choice of operator, its order, and the normalisation all matter.
-'''
+intro = "Join two lists and remove a third."
+run_command = "python3 -m unittest"
 instructions = '''
-## Your turn
-
-Write **one query** (a single compound `SELECT` statement) against these tables:
+Three tables:
 
 ```sql
 CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT, email TEXT);
@@ -6186,27 +6902,14 @@ CREATE TABLE suppliers (id INTEGER PRIMARY KEY, company TEXT, email TEXT);
 CREATE TABLE unsubscribes (email TEXT);
 ```
 
-Build the newsletter's mailing list:
+Write **one question** with a single column, `email`, sorted from A to Z:
 
-- take the emails of all customers **and** all suppliers;
-- compare emails **case-insensitively**: convert every address to lower case with `lower()`,
-  and return it in lower case;
-- skip rows whose `email` is `NULL`;
-- remove every address that appears in `unsubscribes` (also compared in lower case);
-- return each address **once**.
+- the emails of the customers **and** of the suppliers, each **only once**;
+- always in small letters, with `lower()`: `BO@x.io` and `bo@x.io` are the same;
+- without the `NULL`;
+- without those that are in `unsubscribes`, also compared in small letters.
 
-Return exactly one column, `email`, sorted alphabetically.
-
-Example. Customers `ana@x.io`, `BO@x.io` and one with no email; suppliers `sales@acme.io` and
-`bo@x.io`; unsubscribes `ANA@X.IO`:
-
-```text
-email
-bo@x.io
-sales@acme.io
-```
-
-Hidden tests decide correctness.
+- `ana@x.io` and `BO@x.io` in the customers, `sales@acme.io` and `bo@x.io` in the suppliers, `ANA@X.IO` in those who left → `bo@x.io`, `sales@acme.io`
 '''
 starter = '''
 -- mailing_list: write your query below
@@ -6275,8 +6978,34 @@ class MailingListTest(unittest.TestCase):
         _, rows = query(SCHEMA)
         self.assertEqual(rows, [])
 '''
+hints = [
+  { en = "There are three questions, with `UNION` between the first two and `EXCEPT` before the third.", pt = "São três perguntas, com `UNION` entre as duas primeiras e `EXCEPT` antes da terceira." },
+  { en = "Write `lower(email)` in all three, and give the name `AS email` in the first.", pt = "Escreve `lower(email)` nas três, e dá o nome `AS email` na primeira." },
+]
+[unit.step.pt]
+title = "A lista de endereços"
+intro = "Juntar duas listas e tirar uma terceira."
+instructions = '''
+Três tabelas:
 
+```sql
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT, email TEXT);
+CREATE TABLE suppliers (id INTEGER PRIMARY KEY, company TEXT, email TEXT);
+CREATE TABLE unsubscribes (email TEXT);
+```
+
+Escreve **uma pergunta** com uma só coluna, `email`, ordenada de A a Z:
+
+- os emails dos clientes **e** dos fornecedores, cada um **só uma vez**;
+- sempre em minúsculas, com o `lower()`: `BO@x.io` e `bo@x.io` são o mesmo;
+- sem os `NULL`;
+- sem os que estão em `unsubscribes`, também comparados em minúsculas.
+
+- `ana@x.io` e `BO@x.io` nos clientes, `sales@acme.io` e `bo@x.io` nos fornecedores, `ANA@X.IO` nos que saíram → `bo@x.io`, `sales@acme.io`
+'''
 [unit.step.gabarito]
+time = "O(n log n)"
+space = "O(n)"
 solution = '''
 SELECT lower(email) AS email FROM customers WHERE email IS NOT NULL
 UNION
@@ -6285,24 +7014,172 @@ EXCEPT
 SELECT lower(email) FROM unsubscribes
 ORDER BY email;
 '''
+justification = '''
+To remove repeats and to subtract, the database keeps the emails sorted: each of the n costs O(log n).
+'''
+justification_pt = '''
+Para tirar repetidos e para subtrair, a base de dados guarda os emails ordenados: cada um dos n custa O(log n).
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sql-u11-x2-total"
+title = "Money that disappears"
+points = 25
+difficulty = 11
+task = "fix"
+entry = "balance"
+intro = "Two equal rows are not a repeat."
+run_command = "python3 -m unittest"
+instructions = '''
+There are `cash (amount INTEGER)` and `card (amount INTEGER)`, with the payments of the day. This question should give the sum of all, in the column `total`, but when there are two payments of the same amount one is missing. **Fix it.**
+
+- cash 10 and 10, card 10 → `30`; with nothing → `0`
+'''
+starter = '''
+-- balance: the sum of all the payments
+SELECT COALESCE(SUM(amount), 0) AS total
+FROM (
+  SELECT amount FROM cash
+  UNION
+  SELECT amount FROM card
+);
+'''
+tests = '''
+def balance(cash, card):
+    conn = connect("CREATE TABLE cash (amount INTEGER); CREATE TABLE card (amount INTEGER);")
+    conn.executemany("INSERT INTO cash VALUES (?)", [(a,) for a in cash])
+    conn.executemany("INSERT INTO card VALUES (?)", [(a,) for a in card])
+    cur = conn.execute(STUDENT_SQL)
+    cols = [d[0] for d in cur.description or []]
+    rows = cur.fetchall()
+    conn.close()
+    return cols, rows
+
+
+class BalanceTest(unittest.TestCase):
+    def test_column(self):
+        self.assertEqual(balance([1], [])[0], ["total"])
+
+    def test_different_amounts(self):
+        self.assertEqual(balance([10, 20], [5])[1], [(35,)])
+
+    def test_equal_amounts(self):
+        self.assertEqual(balance([10, 10], [10])[1], [(30,)])
+        self.assertEqual(balance([], [7, 7])[1], [(14,)])
+
+    def test_nothing(self):
+        self.assertEqual(balance([], [])[1], [(0,)])
+'''
+hints = [
+  { en = "`UNION` removes the equal rows, even those that come from the same table.", pt = "O `UNION` tira as linhas iguais, mesmo as que vêm da mesma tabela." },
+  { en = "`UNION ALL` keeps them all.", pt = "O `UNION ALL` fica com todas." },
+]
+[unit.step.pt]
+title = "Dinheiro que desaparece"
+intro = "Duas linhas iguais não são uma repetição."
+instructions = '''
+Há `cash (amount INTEGER)` e `card (amount INTEGER)`, com os pagamentos do dia. Esta pergunta devia dar a soma de todos, na coluna `total`, mas quando há dois pagamentos do mesmo valor falta um. **Corrige-a.**
+
+- dinheiro 10 e 10, cartão 10 → `30`; sem nada → `0`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+-- balance: the sum of all the payments
+SELECT COALESCE(SUM(amount), 0) AS total
+FROM (
+  SELECT amount FROM cash
+  UNION ALL
+  SELECT amount FROM card
+);
+'''
+justification = '''
+`UNION ALL` does not compare rows: it reads the n payments one by one and adds them. `UNION` would have to keep and sort them.
+'''
+justification_pt = '''
+O `UNION ALL` não compara linhas: lê os n pagamentos um a um e soma-os. O `UNION` tinha de os guardar e ordenar.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sql-u11-x3-changes"
+title = "What changed?"
+points = 30
+difficulty = 11
+task = "complete"
+entry = "changes"
+intro = "Two differences, with a label."
+run_command = "python3 -m unittest"
+instructions = '''
+There are `yesterday (name TEXT)` and `today (name TEXT)`, with who is on the team, without repeats. **Complete** the question, with the columns `change` and `name`: `joined` for those who are only in `today`, and `left` for those who are only in `yesterday`. Sort by `change` and then by `name`.
+
+- yesterday Ana and Rui, today Ana and Eva → `joined|Eva`, `left|Rui`
+'''
+starter = '''
+-- changes: change and name
+SELECT 'joined' AS change, name
+FROM (SELECT name FROM today EXCEPT SELECT name FROM yesterday)
+-- TODO: UNION ALL with those who left
+ORDER BY change, name;
+'''
+tests = '''
+def changes(before, after):
+    conn = connect("CREATE TABLE yesterday (name TEXT); CREATE TABLE today (name TEXT);")
+    conn.executemany("INSERT INTO yesterday VALUES (?)", [(n,) for n in before])
+    conn.executemany("INSERT INTO today VALUES (?)", [(n,) for n in after])
+    cur = conn.execute(STUDENT_SQL)
+    cols = [d[0] for d in cur.description or []]
+    rows = cur.fetchall()
+    conn.close()
+    return cols, rows
+
+
+class ChangesTest(unittest.TestCase):
+    def test_example(self):
+        cols, rows = changes(["Ana", "Rui"], ["Ana", "Eva"])
+        self.assertEqual(cols, ["change", "name"])
+        self.assertEqual(rows, [("joined", "Eva"), ("left", "Rui")])
+
+    def test_everybody_left(self):
+        self.assertEqual(changes(["Rui", "Ana"], [])[1], [("left", "Ana"), ("left", "Rui")])
+
+    def test_everybody_joined(self):
+        self.assertEqual(changes([], ["Rui", "Ana"])[1], [("joined", "Ana"), ("joined", "Rui")])
+
+    def test_nothing_changed(self):
+        self.assertEqual(changes(["Ana"], ["Ana"])[1], [])
+'''
+hints = [
+  { en = "It is the same piece, with the two tables swapped and another label.", pt = "É o mesmo pedaço, com as duas tabelas trocadas e outra etiqueta." },
+  { en = "`UNION ALL SELECT 'left', name FROM (SELECT name FROM yesterday EXCEPT SELECT name FROM today)`", pt = "`UNION ALL SELECT 'left', name FROM (SELECT name FROM yesterday EXCEPT SELECT name FROM today)`" },
+]
+[unit.step.pt]
+title = "O que mudou?"
+intro = "Duas diferenças, com uma etiqueta."
+instructions = '''
+Há `yesterday (name TEXT)` e `today (name TEXT)`, com quem está na equipa, sem repetidos. **Completa** a pergunta, com as colunas `change` e `name`: `joined` para quem só está em `today`, e `left` para quem só está em `yesterday`. Por ordem de `change` e depois de `name`.
+
+- ontem a Ana e o Rui, hoje a Ana e a Eva → `joined|Eva`, `left|Rui`
+'''
+[unit.step.gabarito]
 time = "O(n log n)"
 space = "O(n)"
+solution = '''
+-- changes: change and name
+SELECT 'joined' AS change, name
+FROM (SELECT name FROM today EXCEPT SELECT name FROM yesterday)
+UNION ALL
+SELECT 'left', name
+FROM (SELECT name FROM yesterday EXCEPT SELECT name FROM today)
+ORDER BY change, name;
+'''
 justification = '''
-Each of the three `SELECT`s is a full **scan** of its table, because nothing can be seeked:
-the comparison is on `lower(email)`, a computed value. That is **O(n)** reads in total for
-n = customers + suppliers + unsubscribes.
-
-SQLite evaluates the compound left to right, as `(customers UNION suppliers) EXCEPT
-unsubscribes`, and because the compound has an `ORDER BY` it uses a **merge** strategy (the
-plan shows `MERGE (EXCEPT)` above `MERGE (UNION)`). Each side's lower-cased addresses are
-sorted into a temporary B-tree, O(n log n) in total. The union then walks the two sorted
-streams side by side and emits each address once, skipping repeats; the except walks that
-result against the sorted unsubscribes and drops the matches. Both merges are linear, and
-their output is already in `email` order, so the final `ORDER BY` costs nothing extra.
-
-Total **O(n log n)** time, dominated by the sorts, and **O(n)** space for the sorted copies.
-`UNION ALL` would be cheaper but wrong here, because an address present in both sources (or
-twice in one) must appear once.
+Each difference keeps the names sorted to compare them, and in the end the answer is sorted.
+'''
+justification_pt = '''
+Cada diferença guarda os nomes ordenados para os comparar, e no fim ordena-se a resposta.
 '''
 
 # ── g3-data ────────────────────────────────────────────────────────────

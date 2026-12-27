@@ -39,8 +39,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K3d | C++: bases de dados, `cpp-udb1` a `cpp-udb6` | 6 | feita (#631, 2026-12-27); provas abaixo |
 | K3e | C++: 16 a 22 (modelos, conceitos, operadores e iteradores, threads, mutexes e atómicos, tarefas assíncronas) | 7 | feita (#633, 2026-12-27); provas abaixo |
 | K3f | C++: 23 a 28 (estruturas de dados e algoritmos) | 6 | feita (#635, 2026-12-27); provas abaixo |
-| K4a | SQL: 1 a 6 (básico) | 6 | em PR (2026-12-27); provas abaixo |
-| K4b | SQL: 7 a 11 (grupos, junções, junções externas, subconsultas, operações de conjuntos) | 5 | por fazer |
+| K4a | SQL: 1 a 6 (básico) | 6 | feita (#637, 2026-12-27); provas abaixo |
+| K4b | SQL: 7 a 11 (grupos, junções, junções externas, subconsultas, operações de conjuntos) | 5 | em PR (2026-12-27); provas abaixo |
 | K4c | SQL: 12 a 15 (mudar dados, restrições, normalização, lógica do `NULL`) | 4 | por fazer |
 | K4d | SQL: engenharia, `sql-udb1` a `sql-udb6` | 6 | por fazer |
 | K4e | SQL: 16 a 22 (CTE, CTE recursivas, janelas, JSON, datas, triggers) | 7 | por fazer |
@@ -383,6 +383,21 @@ em seis fatias, como o C++.
 
 Um defeito anotado, fora da fatia: ao correr um programa de SQL, duas instruções na mesma linha dão «You can only execute one
 statement at a time» (o `run_cmd` do SQL em `crates/tutor-eval/src/plugin.rs` só separa as instruções no fim da linha).
+
+### K4b — SQL, unidades 7 a 11 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (31 programas) e 15 desafios: grupos, junções, junções externas, subconsultas e operações de
+conjuntos. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
+copiar destas unidades saíram. O curso passa de 164 para 159 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 159 passaram, 0
+   falharam; `dxt plugin validate courses/sql --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas das cinco perguntas e a saída de cada
+   desenho passo a passo foram corridas no contentor, os 15 códigos iniciais falham nos testes, e as mensagens de erro que as
+   lições citam são as do SQLite. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
 
 ## Riscos
 
