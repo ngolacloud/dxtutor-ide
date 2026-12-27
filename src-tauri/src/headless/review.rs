@@ -264,6 +264,7 @@ pub fn run_reviewer(
     let limit = match &res {
         Ok(TurnOutcome::Cancelled) => Some(format!("${:.2}", limits.cost)),
         Ok(TurnOutcome::IterationLimit) => Some(format!("{} requests", limits.requests)),
+        Ok(TurnOutcome::Stuck { tool, times }) => Some(format!("{times} failed `{tool}` calls")),
         Ok(TurnOutcome::Done { truncated: true }) | Err(AgentError::MaxTokensExhausted) => {
             Some("the length of one answer".into())
         }
