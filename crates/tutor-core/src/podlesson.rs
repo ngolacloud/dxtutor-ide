@@ -68,54 +68,13 @@ pub fn parse(
     flavour: Flavour,
     prepared: &dyn Fn(&str) -> bool,
 ) -> Result<Program, String> {
-    let main = flavour.main_file().to_string();
-    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    let main = flavour.main_file();
+    let (files, lines) = sections(text, main, flavour.binary())?;
     let mut commands: Vec<Command> = Vec::new();
-    // O ficheiro que se está a ler; `None` depois de um comando.
-    let mut open: Option<(String, Vec<&str>)> = Some((main.clone(), Vec::new()));
-    for (n, line) in text.lines().enumerate() {
-        let at = format!("line {}", n + 1);
-        let Some(rest) = line.strip_prefix(MARK) else {
-            match &mut open {
-                Some((_, body)) => body.push(line),
-                None if line.trim().is_empty() => {}
-                None => {
-                    return Err(format!(
-                        "{at}: only another `### …` line can follow a command"
-                    ))
-                }
-            }
-            continue;
-        };
-        if let Some((name, body)) = open.take() {
-            files.insert(name, joined(&body));
-        }
-        let rest = rest.trim();
-        if let Some(command) = rest.strip_prefix("$ ") {
-            if commands.len() == MAX_COMMANDS {
-                return Err(format!("{at}: at most {MAX_COMMANDS} commands"));
-            }
-            commands.push(command_of(command.trim(), flavour).map_err(|e| format!("{at}: {e}"))?);
-            continue;
-        }
-        if !safe_project_path(rest) {
-            return Err(format!(
-                "{at}: `{rest}` is not a file name (write `### name` for a file, `### $ {} …` for a command)",
-                flavour.binary()
-            ));
-        }
-        if files.contains_key(rest) {
-            return Err(format!("{at}: `{rest}` is written twice"));
-        }
-        if files.len() == MAX_FILES {
-            return Err(format!("{at}: at most {MAX_FILES} files"));
-        }
-        open = Some((rest.to_string(), Vec::new()));
+    for (at, shown) in lines {
+        commands.push(command_of(&shown, flavour).map_err(|e| format!("{at}: {e}"))?);
     }
-    if let Some((name, body)) = open {
-        files.insert(name, joined(&body));
-    }
-    if files[&main].trim().is_empty() {
+    if files[main].trim().is_empty() {
         return Err(format!("the program has no {main}"));
     }
 
@@ -139,6 +98,60 @@ pub fn parse(
         return Err(e.clone());
     }
     Ok(Program { files, commands })
+}
+
+/// Os ficheiros de um programa (caminho → conteúdo) e os comandos, cada um com a linha onde está (`line 3`).
+pub(crate) type Sections = (BTreeMap<String, String>, Vec<(String, String)>);
+
+/// Separa o texto de um programa nos seus ficheiros e comandos. `main` é o ficheiro que vem antes do primeiro `### `;
+/// `binary` é o programa dos comandos, para as mensagens.
+pub(crate) fn sections(text: &str, main: &str, binary: &str) -> Result<Sections, String> {
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    let mut commands: Vec<(String, String)> = Vec::new();
+    // O ficheiro que se está a ler; `None` depois de um comando.
+    let mut open: Option<(String, Vec<&str>)> = Some((main.to_string(), Vec::new()));
+    for (n, line) in text.lines().enumerate() {
+        let at = format!("line {}", n + 1);
+        let Some(rest) = line.strip_prefix(MARK) else {
+            match &mut open {
+                Some((_, body)) => body.push(line),
+                None if line.trim().is_empty() => {}
+                None => {
+                    return Err(format!(
+                        "{at}: only another `### …` line can follow a command"
+                    ))
+                }
+            }
+            continue;
+        };
+        if let Some((name, body)) = open.take() {
+            files.insert(name, joined(&body));
+        }
+        let rest = rest.trim();
+        if let Some(command) = rest.strip_prefix("$ ") {
+            if commands.len() == MAX_COMMANDS {
+                return Err(format!("{at}: at most {MAX_COMMANDS} commands"));
+            }
+            commands.push((at, command.trim().to_string()));
+            continue;
+        }
+        if !safe_project_path(rest) {
+            return Err(format!(
+                "{at}: `{rest}` is not a file name (write `### name` for a file, `### $ {binary} …` for a command)"
+            ));
+        }
+        if files.contains_key(rest) {
+            return Err(format!("{at}: `{rest}` is written twice"));
+        }
+        if files.len() == MAX_FILES {
+            return Err(format!("{at}: at most {MAX_FILES} files"));
+        }
+        open = Some((rest.to_string(), Vec::new()));
+    }
+    if let Some((name, body)) = open {
+        files.insert(name, joined(&body));
+    }
+    Ok((files, commands))
 }
 
 /// Os programas da lição de `step` que não se conseguem ler (vazio = nenhum). O de um bloco `fail` pode ser um deles, de
@@ -194,7 +207,7 @@ fn command_of(shown: &str, flavour: Flavour) -> Result<Command, String> {
 
 /// As palavras de um comando: espaços separam, `'…'` e `"…"` agrupam. O que uma shell faria a mais recusa-se, em vez de
 /// passar à letra.
-fn words(s: &str) -> Result<Vec<String>, String> {
+pub(crate) fn words(s: &str) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     let mut word: Option<String> = None;
     let mut quote: Option<char> = None;

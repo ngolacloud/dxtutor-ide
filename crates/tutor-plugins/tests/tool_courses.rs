@@ -104,6 +104,55 @@ justification = ""
     );
 }
 
+/// Os programas das lições de Kubernetes lêem-se na validação (ADR-0019 K8a): um comando que não corre ali, ou um
+/// `apply` de um ficheiro que o programa não tem, é um erro.
+#[test]
+fn a_kubernetes_lesson_program_that_cannot_run_is_a_validation_error() {
+    let src = course_dir("kubernetes");
+    let toml = std::fs::read_to_string(src.join("courses/kubernetes.toml")).unwrap();
+    let errors = |code: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("courses")).unwrap();
+        std::fs::copy(
+            src.join("dxtutor-plugin.json"),
+            dir.path().join("dxtutor-plugin.json"),
+        )
+        .unwrap();
+        let lesson = format!(
+            "\n[[unit]]\nid = \"k8s-lesson\"\nlevel = \"advanced\"\ntitle = \"L\"\nintro = \"I\"\n\n\
+             [[unit.step]]\nkind = \"concept\"\nid = \"k8s-lesson-c\"\ntitle = \"L\"\npoints = 5\n\n\
+             [[unit.step.lesson]]\nkind = \"run\"\nid = \"r\"\noutput = \"hi\"\ncode = '''\n{code}'''\n"
+        );
+        std::fs::write(
+            dir.path().join("courses/kubernetes.toml"),
+            format!("{toml}{lesson}"),
+        )
+        .unwrap();
+        report(dir.path()).errors.join("\n")
+    };
+    let good = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: menu\n";
+    assert_eq!(errors(good), "");
+    assert_eq!(
+        errors(&format!(
+            "{good}### $ kubectl apply -f app.yaml\n### $ kubectl get pods\n"
+        )),
+        ""
+    );
+    for (rest, why) in [
+        ("### $ kubectl delete pod menu\n", "does not run here"),
+        (
+            "### $ kubectl apply -f web.yaml\n",
+            "`web.yaml` is not a file of this program",
+        ),
+    ] {
+        let e = errors(&format!("{good}{rest}"));
+        assert!(
+            e.contains("step `k8s-lesson-c`") && e.contains("block `r`: line 5") && e.contains(why),
+            "{rest}: {e}"
+        );
+    }
+}
+
 /// Os programas das lições de contentores lêem-se na validação (ADR-0019 K7a): um comando fora da gramática, uma imagem
 /// que o curso não prepara ou um ficheiro mal escrito são erros; o programa de um bloco `fail` pode falhar de propósito.
 #[test]
