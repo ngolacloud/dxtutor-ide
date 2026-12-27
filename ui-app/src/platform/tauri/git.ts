@@ -41,7 +41,7 @@ export const gitClient = (inv: Invoker = invoke) => ({
   /** o ramo actual (ou o commit curto, destacado); null fora de um repositório */
   branch: (root: string): Promise<string | null> => inv<string | null>("git_branch", { root }),
   /** `git init -b main` na pasta aberta — ADR-0012 */
-  init: (root: string): Promise<void> => inv<void>("git_init", { root }),
+  init: (root: string): Promise<string> => inv<string>("git_init", { root }),
   /** uma tag anotada no HEAD (a do release/hotfix do gitflow) — ADR-0012 */
   tag: (root: string, tag: string, message: string): Promise<void> => inv<void>("git_tag", { root, tag, message }),
   /** apaga um ramo já fundido (`branch -d`, nunca `-D`) — ADR-0012 */
