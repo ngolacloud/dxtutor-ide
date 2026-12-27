@@ -5861,12 +5861,12 @@ class Kitchen(http.server.BaseHTTPRequestHandler):
 http.server.HTTPServer(("0.0.0.0", 8080), Kitchen).serve_forever()
 
 ### $ docker run -d --name kitchen app
-### $ docker exec kitchen wget -q -O - http://127.0.0.1:8080/health
+### $ docker exec kitchen sh -c 'until wget -q -O - http://127.0.0.1:8080/health; do sleep 1; done 2>/dev/null'
 ### $ docker exec kitchen sh -c 'touch /tmp/broken; test -d /proc/1 && echo running'
 ### $ docker exec kitchen sh -c 'wget -q -O - http://127.0.0.1:8080/health 2>/dev/null || echo "does not serve"'
 '''
 output = '''
-$ docker exec kitchen wget -q -O - http://127.0.0.1:8080/health
+$ docker exec kitchen sh -c 'until wget -q -O - http://127.0.0.1:8080/health; do sleep 1; done 2>/dev/null'
 ok
 $ docker exec kitchen sh -c 'touch /tmp/broken; test -d /proc/1 && echo running'
 running
@@ -5874,10 +5874,10 @@ $ docker exec kitchen sh -c 'wget -q -O - http://127.0.0.1:8080/health 2>/dev/nu
 does not serve
 '''
 note.en = '''
-Program number 1 is alive, and even so nobody eats. `wget` ends with an error when the answer is a 503.
+The first command waits until the server is ready. In the end, program number 1 is alive, and even so nobody eats. `wget` ends with an error when the answer is a 503.
 '''
 note.pt = '''
-O programa número 1 está vivo, e mesmo assim ninguém come. O `wget` acaba com erro quando a resposta é um 503.
+O primeiro comando espera até o servidor estar pronto. No fim, o programa número 1 está vivo, e mesmo assim ninguém come. O `wget` acaba com erro quando a resposta é um 503.
 '''
 
 [[unit.step.lesson]]
@@ -6030,6 +6030,7 @@ CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
 curl -f http://127.0.0.1:8080/health
 
 ### $ docker run -d --name kitchen app
+### $ docker exec kitchen sh -c 'until wget -q -O /dev/null http://127.0.0.1:8080/; do sleep 1; done 2>/dev/null; echo open'
 ### $ docker exec kitchen sh /check.sh
 '''
 error = "curl: not found"
@@ -6044,6 +6045,7 @@ CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
 wget -q -O - http://127.0.0.1:8080/health
 
 ### $ docker run -d --name kitchen app
+### $ docker exec kitchen sh -c 'until wget -q -O /dev/null http://127.0.0.1:8080/; do sleep 1; done 2>/dev/null; echo open'
 ### $ docker exec kitchen sh /check.sh
 '''
 note.en = '''
