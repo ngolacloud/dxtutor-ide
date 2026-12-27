@@ -403,6 +403,8 @@ O que o Co-Dev está a fazer não depende da memória do modelo; o harness guard
   vão com cada resumo do contexto, o nosso e o do servidor (`Agent.anchor`).
 - **Um turno que acaba com tarefas por fazer** recebe uma nota, uma só vez: continua, actualiza a lista ou diz o que falta
   e porquê. Só se o modelo mexeu na lista nesse turno, e nunca quando a resposta acaba em pergunta.
+- **Uma segunda volta é o mesmo turno** (`another_go` em `turn.rs`, para esta nota e a do turno em silêncio): fica o primeiro
+  checkpoint, para o Automático e o Stop reporem o turno inteiro, e os tokens somam-se (orçamento e auditoria).
 - **Repetições:** a mesma chamada (ferramenta e input) que falhou 3 vezes sem nada mudar é recusada antes de correr e de
   perguntar à pessoa; à segunda recusa o turno acaba (`TurnOutcome::Stuck`). O mesmo erro depois de alterações leva uma nota
   à 3.ª vez e pára à 6.ª (as durações não contam como diferença). Uma mensagem da pessoa a meio recomeça a contagem.

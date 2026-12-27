@@ -567,6 +567,9 @@ pub struct Agent {
     /// The state the harness keeps by itself (the approved plan, the task list): it goes with every summary of the
     /// context, so what is left to do never depends on what the summary remembered. `None`: nothing.
     pub anchor: Option<Anchor>,
+    /// The next [`Agent::run_turn`] goes on with a turn that already has its checkpoint (the host gave the model one more
+    /// go): no other is taken, so undoing the turn undoes all of it. Each run clears it.
+    pub has_checkpoint: AtomicBool,
     /// H5b: the prompt tokens of the last request (when to compact on the client).
     last_prompt: std::sync::atomic::AtomicU64,
     /// H7: what the person wrote while the turn ran. Each message enters the turn in progress — after the results
@@ -724,6 +727,7 @@ impl Agent {
             hunks: None,
             advisor: None,
             anchor: None,
+            has_checkpoint: AtomicBool::new(false),
             last_prompt: Default::default(),
             inbox: Default::default(),
         }
@@ -1025,7 +1029,7 @@ impl Agent {
             .unwrap_or_default();
         let mut turn_state = TurnState {
             label,
-            checkpointed: false,
+            checkpointed: self.has_checkpoint.swap(false, Ordering::SeqCst),
             why: HashMap::new(),
             repeats: Default::default(),
         };

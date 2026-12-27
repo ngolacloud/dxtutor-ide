@@ -3962,3 +3962,66 @@ fn the_approved_plan_stays_while_its_work_is_open() {
     assert!(!kept());
     close(&id);
 }
+
+/// One NDJSON answer of Ollama that writes `path`.
+const WRITES_A: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"write","arguments":{"path":"one.txt","content":"1\n"}}},{"function":{"name":"todo_write","arguments":{"todos":[{"content":"dois","status":"pending"}]}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+const WRITES_B: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"write","arguments":{"path":"two.txt","content":"2\n"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+
+/// An Auto session on a git repository whose model answers `replies`, asked to «faz»; the events and the requests.
+fn auto_turn(
+    test_cmd: &str,
+    replies: Vec<&'static str>,
+) -> (tempfile::TempDir, String, Vec<AgentEvent>, Vec<String>) {
+    let (url, server) = serve_chat(replies);
+    let (d, first) = auto_repo(test_cmd);
+    close(&first);
+    let spec = StartSpec {
+        root: d.path().display().to_string(),
+        mode: Some("auto".into()),
+        test_cmd: Some(test_cmd.into()),
+        sessions_base: Some(d.path().join(".git").join("sessions")),
+        review_edits: true,
+        unguided: true,
+        provider: Some("ollama".into()),
+        ollama_host: Some(url),
+        ..Default::default()
+    };
+    let id = start(spec, &key("sk"), None).unwrap();
+    let mut evs = vec![];
+    let r = send(
+        &id,
+        Some("faz".into()),
+        Some(serde_json::from_value(serde_json::json!({"kind": "chat"})).unwrap()),
+        &mut |e| evs.push(e),
+        &mut |a| panic!("Auto asked: {}", a.reason),
+    );
+    assert!(r.is_ok(), "{r:?}");
+    (d, id, evs, server.join().unwrap())
+}
+
+#[test]
+fn a_turn_given_one_more_go_keeps_its_first_checkpoint_and_adds_up_its_tokens() {
+    // the check fails once there is a two.txt: the whole turn goes back, not only what came after the note
+    let (d, id, evs, _) = auto_turn(
+        "test ! -e two.txt",
+        vec![WRITES_A, HALF_DONE, WRITES_B, HALF_DONE],
+    );
+    let checkpoints = evs
+        .iter()
+        .filter(|e| matches!(e, AgentEvent::Checkpoint { .. }))
+        .count();
+    assert_eq!(checkpoints, 1);
+    assert!(!d.path().join("two.txt").exists() && !d.path().join("one.txt").exists());
+    let last = evs.iter().rev().find_map(|e| match e {
+        AgentEvent::Usage { turn, .. } => Some(turn.output_tokens),
+        _ => None,
+    });
+    assert_eq!(last, Some(4), "four requests of one token each");
+    close(&id);
+}

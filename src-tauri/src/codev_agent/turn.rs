@@ -205,7 +205,12 @@ pub fn send_with_images(
     // the turn's tokens and model, for the audit log
     let turn_usage: RefCell<Option<tutor_agent::provider::Usage>> = RefCell::new(None);
     let served_by: RefCell<Option<String>> = RefCell::new(None);
-    let mut on_loop_event = |e: AgentEvent| {
+    // what the turn's earlier runs of the loop used (`another_go`)
+    let used_before: RefCell<tutor_agent::provider::Usage> = RefCell::new(Default::default());
+    let mut on_loop_event = |mut e: AgentEvent| {
+        if let AgentEvent::Usage { turn, .. } = &mut e {
+            *turn = *used_before.borrow() + *turn;
+        }
         match &e {
             AgentEvent::Usage { turn, request } => {
                 *turn_usage.borrow_mut() = Some(*turn);
@@ -653,6 +658,14 @@ pub fn send_with_images(
                 .run_turn(&mut t, None, &mut on_loop_event, &mut approve)
         }
     };
+    // one more go of the model in this same turn: its checkpoint stays the only one, its tokens add up, and it ends once
+    let another_go = || {
+        s.agent
+            .has_checkpoint
+            .store(auto.borrow().checkpoint.is_some(), Ordering::SeqCst);
+        *used_before.borrow_mut() = turn_usage.borrow().unwrap_or_default();
+        held_done.take();
+    };
     // a turn the model ended without a word (a small model often does, e.g. right after `ide project.next` gave it
     // the issue's prompt): the harness gives it one more go, with a note that says so — it goes on with the work and
     // ends in words. Only once a turn, and never after the iteration limit, a stop or a refusal
@@ -662,6 +675,7 @@ pub fn send_with_images(
                 && !wrote_text(&t.messages()[turn_start.get().min(t.messages().len())..]) =>
         {
             t.push(Message::system(silent_turn_nudge(s.lang)));
+            another_go();
             s.agent
                 .run_turn(&mut t, None, &mut on_loop_event, &mut approve)
         }
@@ -677,6 +691,7 @@ pub fn send_with_images(
                 ) =>
         {
             t.push(Message::system(course::left_tasks_nudge(&s.flow)));
+            another_go();
             s.agent
                 .run_turn(&mut t, None, &mut on_loop_event, &mut approve)
         }
