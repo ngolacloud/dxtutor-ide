@@ -718,8 +718,11 @@ mod tests {
                         assert!(!s.pt.instructions.is_empty(), "{at}: pt instructions");
                         assert!(s.hints.len() >= 2, "{at}: hints");
                         assert!(s.hints.iter().all(|h| !h.en.is_empty() && !h.pt.is_empty()));
-                        let g = s.gabarito.as_ref().expect("gabarito");
-                        assert_eq!(crate::lesson::forbidden(&g.solution, &s.forbid), None);
+                        // Um passo de projecto guarda a solução em `project`, ficheiro a ficheiro.
+                        if s.project.is_none() {
+                            let g = s.gabarito.as_ref().expect("gabarito");
+                            assert_eq!(crate::lesson::forbidden(&g.solution, &s.forbid), None);
+                        }
                     }
                 }
             }
@@ -1300,6 +1303,7 @@ mod django_tests {
             .overview
             .contains("https://docs.djangoproject.com/en/5.2/"));
         assert!(c.support.is_empty());
+        assert!(!c.pt.title.is_empty() && !c.pt.overview.is_empty());
         let levels: BTreeSet<&str> = c.units.iter().map(|u| u.level.as_str()).collect();
         assert_eq!(
             levels,
@@ -1327,17 +1331,20 @@ mod django_tests {
         );
         for (n, u) in c.units.iter().enumerate() {
             assert_eq!(u.difficulty as usize, n + 1, "{}", u.id);
-            assert!(u.concepts.len() > 1000, "{}: concepts", u.id);
-            assert_eq!(u.steps.first().map(|s| s.kind), Some(StepKind::Concept));
+            // As unidades u01–u05 abrem com uma lição e têm dois desafios antes do projecto.
+            let lesson = !u.steps[0].lesson.is_empty();
+            assert_eq!(lesson, n < 5, "{}: lição", u.id);
+            let middle = if lesson {
+                assert!(!u.pt.title.is_empty(), "{}: pt", u.id);
+                StepKind::Challenge
+            } else {
+                assert!(u.concepts.len() > 1000, "{}: concepts", u.id);
+                StepKind::Drill
+            };
             let kinds: Vec<StepKind> = u.steps.iter().map(|s| s.kind).collect();
             assert_eq!(
                 kinds,
-                [
-                    StepKind::Concept,
-                    StepKind::Drill,
-                    StepKind::Drill,
-                    StepKind::Challenge
-                ],
+                [StepKind::Concept, middle, middle, StepKind::Challenge],
                 "{}",
                 u.id
             );
