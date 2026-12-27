@@ -109,7 +109,10 @@ impl TurnLog {
                 self.rejected.push((path, *by, reason.clone()));
             }
             AgentEvent::Validation { status, checks, .. } => {
-                if *status != ValidationStatus::Running {
+                if !matches!(
+                    status,
+                    ValidationStatus::Running | ValidationStatus::Repairing
+                ) {
                     let lines = checks
                         .iter()
                         .map(|c| {
@@ -328,6 +331,7 @@ impl TurnLog {
                 ValidationStatus::Failed => "failed",
                 ValidationStatus::Skipped => "skipped",
                 ValidationStatus::Running => "running",
+                ValidationStatus::Repairing => "repairing",
             };
             out.push(format!("**Validation:** {st}"));
             out.extend(lines.iter().map(|l| format!("- {l}")));
@@ -510,6 +514,7 @@ mod tests {
                     summary: "4 passed".into(),
                     restored: vec![],
                     unfinished: false,
+                    output: String::new(),
                 }],
                 baseline: vec![],
             },

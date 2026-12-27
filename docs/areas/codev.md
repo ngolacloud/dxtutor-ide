@@ -416,6 +416,22 @@ A descrição do Assistido nas Definições (`modeAssistD`) mudou com ela, e o g
 Testes: `cargo test -p tutor-agent --lib repeats`, `--lib state_tests`, `--lib outside_the_approved_plan`, `--test agent_loop`;
 `cargo test -p dxtutor-ide --lib tasks_left`, `the_approved_plan_stays`; passo `codevCourse` do auto-teste.
 
+### O Automático corrige antes de desfazer (`turn.rs`, `turn_report::{repair_note, validate}`)
+
+No fim de um turno do Automático com alterações provisórias correm os testes e o lint do projecto. Se um que passava
+antes do turno falha:
+- O agente recebe o que falhou, com o fim do output (`Check.output`, 4000 caracteres, só para o modelo), e corrige no
+  mesmo turno, com o contexto que tem: até `MAX_REPAIRS` (2) vezes, com nova validação depois de cada uma. O chat mostra
+  `validation repairing`. Uma tentativa que não altera ficheiros é a última.
+- Só se continuar a falhar é que os ficheiros voltam ao checkpoint do turno, com as correcções incluídas.
+- **Não tenta** quando o turno não chegou ao fim (parado, limite, erro) nem quando há uma pergunta à espera da pessoa.
+  Parar durante a correcção deixa as alterações no disco, com a barra de manter ou descartar.
+- **Uma issue dada como acabada** abre-se para a correcção e fica acabada se ela resultar. Se o trabalho for desfeito, a
+  issue não passa a Review (antes passava).
+- Cada tentativa são pedidos ao modelo: contam para o orçamento da issue e para o `--max-cost`/`--max-requests` da CLI.
+Testes: `cargo test -p dxtutor-ide --lib codev_agent::tests::auto_`, `an_issue_whose_work_was_undone`,
+`tests/codev.agent-chat.test.ts` (Automático), passo `codevCourse` do auto-teste.
+
 ### O Co-Dev abre a pasta do projecto (ADR-0017, `src-tauri/src/codev_project.rs`)
 
 Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido que precisa de código cria

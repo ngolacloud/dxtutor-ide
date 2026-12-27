@@ -2086,6 +2086,7 @@ fn auto_validation_rolls_back_the_turn_when_a_passing_check_breaks() {
             checkpoint: Some(cp.id),
             degraded: false,
             provisional_meta: vec![],
+            ..Default::default()
         },
         &|e| sink.borrow_mut().push(e),
     );
@@ -2122,6 +2123,7 @@ fn auto_validation_keeps_changes_that_break_nothing() {
             checkpoint: None,
             degraded: false,
             provisional_meta: vec![],
+            ..Default::default()
         },
         &|e| sink.borrow_mut().push(e),
     );
@@ -2224,6 +2226,7 @@ fn auto_changes_that_pass_validation_are_recorded_on_the_issue() {
             checkpoint: None,
             degraded: false,
             provisional_meta: vec![("toolu_1:1".into(), meta)],
+            ..Default::default()
         },
         &|e| evs.borrow_mut().push(e),
     );
@@ -4010,7 +4013,8 @@ fn a_turn_given_one_more_go_keeps_its_first_checkpoint_and_adds_up_its_tokens() 
     // the check fails once there is a two.txt: the whole turn goes back, not only what came after the note
     let (d, id, evs, _) = auto_turn(
         "test ! -e two.txt",
-        vec![WRITES_A, HALF_DONE, WRITES_B, HALF_DONE],
+        // and the fix it is offered changes nothing
+        vec![WRITES_A, HALF_DONE, WRITES_B, HALF_DONE, WAITING],
     );
     let checkpoints = evs
         .iter()
@@ -4022,6 +4026,120 @@ fn a_turn_given_one_more_go_keeps_its_first_checkpoint_and_adds_up_its_tokens() 
         AgentEvent::Usage { turn, .. } => Some(turn.output_tokens),
         _ => None,
     });
-    assert_eq!(last, Some(4), "four requests of one token each");
+    assert_eq!(last, Some(5), "five requests of one token each");
+    close(&id);
+}
+
+const WRITES_ONE: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"write","arguments":{"path":"one.txt","content":"1\n"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+
+fn statuses(evs: &[AgentEvent]) -> Vec<String> {
+    evs.iter()
+        .filter(|e| matches!(e, AgentEvent::Validation { .. }))
+        .map(|e| {
+            serde_json::to_value(e).unwrap()["status"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        })
+        .collect()
+}
+
+/// The changes the validation undid.
+fn undone(evs: &[AgentEvent]) -> usize {
+    evs.iter()
+        .filter(
+            |e| matches!(e, AgentEvent::HunkRejected { by, .. } if *by == RejectedBy::Validation),
+        )
+        .count()
+}
+
+#[test]
+fn auto_fixes_what_its_changes_broke_before_undoing_them() {
+    // one.txt alone breaks the check; two.txt fixes it
+    let (d, id, evs, asked) = auto_turn(
+        "test ! -e one.txt || test -e two.txt || { echo falta o two.txt; exit 1; }",
+        vec![WRITES_ONE, HALF_DONE, WRITES_B, HALF_DONE],
+    );
+    assert!(d.path().join("one.txt").exists() && d.path().join("two.txt").exists());
+    // the baseline, the checks, the fix, the checks again
+    assert_eq!(
+        statuses(&evs),
+        ["running", "running", "repairing", "running", "passed"]
+    );
+    assert_eq!(undone(&evs), 0);
+    // the model is told what broke, with the output, only when it broke
+    assert!(!asked[1].contains("partiram o que antes passava"));
+    assert!(
+        asked[2].contains("partiram o que antes passava") && asked[2].contains("falta o two.txt"),
+        "{}",
+        asked[2]
+    );
+    let ends = evs
+        .iter()
+        .filter(|e| matches!(e, AgentEvent::Done { .. }))
+        .count();
+    assert_eq!(ends, 1, "one turn, one end");
+    close(&id);
+}
+
+#[test]
+fn auto_undoes_the_whole_turn_when_the_fixes_do_not_work() {
+    // the second try changes nothing, so there is no third
+    let (d, id, evs, asked) = auto_turn(
+        "test ! -e one.txt",
+        vec![WRITES_ONE, HALF_DONE, WRITES_B, HALF_DONE, WAITING],
+    );
+    assert_eq!(asked.len(), 5);
+    assert!(!d.path().join("one.txt").exists() && !d.path().join("two.txt").exists());
+    assert_eq!(
+        statuses(&evs),
+        [
+            "running",
+            "running",
+            "repairing",
+            "running",
+            "repairing",
+            "running",
+            "failed"
+        ]
+    );
+    assert_eq!(
+        undone(&evs),
+        2,
+        "the first change and the one that tried to fix it"
+    );
+    let s = get(&id).unwrap();
+    assert!(s.notes.lock().unwrap()[0].contains("depois de 2 tentativas de correcção"));
+    close(&id);
+}
+
+#[test]
+fn an_issue_whose_work_was_undone_is_not_finished() {
+    let (d, id) = auto_repo("grep -qx ok a.txt");
+    let s = get(&id).unwrap();
+    let baseline = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
+    let cp = s
+        .agent
+        .checkpoints
+        .as_ref()
+        .unwrap()
+        .snapshot("turn")
+        .unwrap();
+    std::fs::write(d.path().join("a.txt"), "bad\n").unwrap();
+    *s.flow.finished.lock().unwrap() = Some(Default::default());
+    validate(
+        &s,
+        AutoTurn {
+            baseline: Some(baseline),
+            provisional: vec!["c:1".into()],
+            checkpoint: Some(cp.id),
+            ..Default::default()
+        },
+        &|_| {},
+    );
+    assert!(s.flow.finished.lock().unwrap().is_none());
     close(&id);
 }
