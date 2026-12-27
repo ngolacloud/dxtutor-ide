@@ -17,15 +17,12 @@ reading status, reviews) one layer at a time:
 | A JSON API with plain Django | Advanced | list, create, read, update (PATCH) and delete in JSON, validated by `BookForm` |
 | Final project: reviews | Advanced | one feature through every layer: model, migration, form, views, template, admin and API |
 
-9 units, 36 steps. Units 1 to 5 open with an interactive **lesson**, in English and Angolan
+9 units, 36 steps. Every unit opens with an interactive **lesson**, in English and Angolan
 Portuguese: small Django programs to run, programs that fail on purpose so that you learn to read
 an error, and values drawn step by step. Then come two short **challenges** (fix and complete),
 judged by hidden tests, and a **project step**: a real Django project with `manage.py`, where only
 the files of the task are editable. Hidden tests run with `python manage.py test` against a fresh
 SQLite database.
-
-The other units, for now in English only, have a concepts text, a concept step, two drills (retype a
-complete program, a comment on every line) and a project step.
 
 ## Dependencies: pinned, hashed, prepared once
 
