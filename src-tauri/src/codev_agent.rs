@@ -1055,7 +1055,7 @@ use write_gates::{
 use write_gates::{changed_files, dirty_state, guided_on};
 
 mod course;
-mod verify;
+pub(crate) mod verify;
 
 mod turn_end;
 #[cfg(test)]

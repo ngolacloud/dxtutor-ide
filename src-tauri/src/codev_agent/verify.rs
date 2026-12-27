@@ -6,11 +6,14 @@
 use super::*;
 
 /// The agent proposes a fix once: each block of it is one more thing the person reviews.
-pub(super) const MAX_FIXES: u32 = 1;
+pub(crate) const MAX_FIXES: u32 = 1;
+
+/// The longest each check may run.
+pub(crate) const TIMEOUT: std::time::Duration = issue_flow::ISSUE_CHECKS_TIMEOUT;
 
 /// What a turn did, for its final check.
 #[derive(Default)]
-pub(super) struct Work {
+pub(crate) struct Work {
     /// The files of the changes the person accepted.
     pub files: Vec<String>,
     /// The checks the agent ran itself after its last change, and passed: they are not run again.
@@ -20,7 +23,7 @@ pub(super) struct Work {
 }
 
 impl Work {
-    pub fn observe(&mut self, s: &Session, e: &AgentEvent, path: Option<&str>) {
+    pub(super) fn observe(&mut self, s: &Session, e: &AgentEvent, path: Option<&str>) {
         match e {
             AgentEvent::HunkApplied {
                 provisional: false, ..
@@ -87,7 +90,7 @@ impl Session {
     }
 }
 
-pub(super) fn failed(checks: &[Check]) -> Vec<Check> {
+pub(crate) fn failed(checks: &[Check]) -> Vec<Check> {
     checks
         .iter()
         .filter(|c| !c.ok && !c.unfinished)
@@ -97,7 +100,7 @@ pub(super) fn failed(checks: &[Check]) -> Vec<Check> {
 
 /// Is the agent asked to propose a fix? Not for what already failed the last time this conversation checked, nor for
 /// a test written to fail first, nor after a refusal of the person.
-pub(super) fn worth_a_fix(work: &Work, broken: &[Check], before: &HashMap<String, bool>) -> bool {
+pub(crate) fn worth_a_fix(work: &Work, broken: &[Check], before: &HashMap<String, bool>) -> bool {
     !work.refused
         && !work.only_tests()
         && broken
@@ -113,7 +116,7 @@ fn said(checks: &[Check]) -> String {
         .join("; ")
 }
 
-pub(super) fn fix_note(broken: &[Check], before: &HashMap<String, bool>) -> String {
+pub(crate) fn fix_note(broken: &[Check], before: &HashMap<String, bool>) -> String {
     let known = if broken.iter().all(|c| before.get(&c.command) == Some(&true)) {
         "Passavam na última verificação desta conversa, por isso a causa deve estar nas tuas alterações."
     } else {
@@ -134,7 +137,7 @@ pub(super) fn fix_note(broken: &[Check], before: &HashMap<String, bool>) -> Stri
 }
 
 /// What the model hears in the next message when the turn ended with checks failing.
-pub(super) fn left_failing(broken: &[Check]) -> String {
+pub(crate) fn left_failing(broken: &[Check]) -> String {
     format!(
         "A verificação final do turno anterior ficou a falhar: {}. As alterações que a pessoa aceitou continuam no disco.",
         said(broken)

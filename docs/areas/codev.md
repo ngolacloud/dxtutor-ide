@@ -447,9 +447,27 @@ no Automático, quando só houve blocos revistos pela pessoa) os testes e o lint
   se o agente já passou o mesmo comando depois da última alteração. Sem testes nem lint, diz-se uma vez por sessão.
 - Uma issue acabada usa este resultado em vez de correr tudo outra vez (`settle_flow`). Limite: 300 s por comando.
 
-GOTCHA: vale para o agente v2. Os agentes da conta (ACP) não passam por aqui.
+Os agentes da conta (ACP) têm a mesma verificação (abaixo).
 Testes: `cargo test -p dxtutor-ide --lib final_check`, `assisted_ends_a_turn`, `a_fix_is_proposed_only`,
 `a_finished_issue_uses`, `tests/codev.agent-chat.test.ts` (verificação final), passo `codevCourse`.
+
+### Os agentes da conta: imagens, retomar e verificação final (ADR-0010 A7)
+
+- **Imagens:** seguem no `session/prompt` depois do texto, só se o `initialize` disse `promptCapabilities.image`; senão a
+  conversa diz que foi sem elas. As mesmas regras do agente v2 (`images_in`).
+- **Retomar:** `acp_sessions.rs` guarda em `<config>/acp-sessions.json` (0600) o agente, o id de sessão DELE, a pasta e o
+  início do 1.º pedido, sem segredos. O texto da conversa fica no programa do agente. O `/retomar` junta estas às do agente
+  v2 e cada uma volta ao seu motor, seja qual for o escolhido agora. `session/load` repete a conversa (o histórico que se
+  mostra); sem ele, `session/resume`, sem histórico. A sessão volta ao modo que pergunta antes de cada edição.
+- **Verificação final:** `acp_verify.rs`, com as decisões do `codev_agent/verify.rs`. Corre no backend, dentro do
+  `agents_acp_prompt`, na sandbox do dxtutor. O pedido de aprovação e a linha da auditoria dizem que é do dxtutor, não do agente.
+
+GOTCHA: durante o `session/load` as actualizações são turnos PASSADOS (`RunHost::replay`): não abrem revisão nem repõem
+ficheiros. O que o dxtutor diz ao agente acaba em `The person's request:` (`acp_sessions::REQUEST`, também no
+`acpIdeContext`): é por aí que o título e o histórico ficam só com o que a pessoa escreveu.
+Limites: as conversas de uma issue não entram na lista (recomeçam pelo Project); testes que o agente corra na shell dele
+não contam como verificados, por isso repetem-se; não há «permitir sempre» no cartão (uma regra já guardada vale).
+Testes: `cargo test -p dxtutor-ide --lib a7_ acp_sessions`, `tests/codev.acp-engine.test.ts` (A7), passo `acpResume`.
 
 ### O Co-Dev abre a pasta do projecto (ADR-0017, `src-tauri/src/codev_project.rs`)
 
