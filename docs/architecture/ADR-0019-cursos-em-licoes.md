@@ -35,7 +35,7 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K2f | Kotlin: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#623, 2026-12-27); provas abaixo |
 | K3a | C++: 1 a 6 (básico) | 6 | feita (#624, 2026-12-27); provas abaixo |
 | K3b | C++: 7 a 11 (referências e ponteiros, vectores, mapas, classes, RAII) | 5 | feita (#625, 2026-12-27); provas abaixo |
-| K3c | C++: 12 a 15 (ponteiros inteligentes, erros, algoritmos e lambdas, movimento) | 4 | feita (#@@C@@, 2026-12-27); provas abaixo |
+| K3c | C++: 12 a 15 (ponteiros inteligentes, erros, algoritmos e lambdas, movimento) | 4 | feita (#628, 2026-12-27); provas abaixo |
 | K3d | C++: bases de dados, `cpp-udb1` a `cpp-udb6` | 6 | feita (#@@D@@, 2026-12-27); provas abaixo |
 | K3e | C++: 16 a 22 (modelos, conceitos, operadores e iteradores, threads, mutexes e atómicos, tarefas assíncronas) | 7 | em PR (2026-12-27); provas abaixo |
 | K3f | C++: 23 a 28 (estruturas de dados e algoritmos) | 6 | por fazer |

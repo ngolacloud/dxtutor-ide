@@ -426,11 +426,13 @@ modelo tem um limite (3 min). Qualquer passo que não acabe em 10 min falha (`ST
 O ecrã estava bloqueado: o WebKit suspende a página de uma janela que ninguém vê. Uma corrida de menos de 10 s
 passava, uma maior nunca acabava, e parecia um defeito do passo.
 
-**Regra:** a janela do auto-teste (`DXTUTOR_SELFTEST`) desliga essa suspensão (`background_throttling`, macOS 14+). A
-app da pessoa mantém o comportamento do sistema. E sem ecrã não há frames: a página do auto-teste dá por
-chegada uma frame que não vem em 100 ms (`platform/desktop/frames.ts`); o `acpAuth` esperava por uma para sempre.
+**Regra:** quem trabalha para a página toma um `awake::hold()` enquanto dura (`src-tauri/src/awake.rs`); o auto-teste toma um a
+corrida toda e a app da pessoa só com trabalho a decorrer. A resposta de um comando não acorda a página, um evento acorda. E sem
+ecrã não há frames: a página do auto-teste dá por chegada uma frame que não vem em 100 ms (`platform/desktop/frames.ts`); o
+`acpAuth` esperava por uma para sempre.
 
-**Verifica-se:** com o ecrã bloqueado, uma corrida de mais de 10 s acaba e escreve o relatório.
+**Verifica-se:** `sh scripts/selftest.sh --only pageAwake` (a página dorme em repouso e recebe o trabalho a tempo, com a janela
+escondida).
 
 ## L32 — Uma dependência com «backend por omissão» pode ser um substituto de teste
 

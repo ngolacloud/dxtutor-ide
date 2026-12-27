@@ -42,7 +42,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 455 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 456 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -213,6 +213,10 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
   relida, a página não pára, uma `perf-out/` de 80 MB ignorada pelo `.git/info/exclude` não entra nem a faz crescer, CPU
   em repouso e memória privada no fim. Um limite só sobe com a medição que o justifica, nas notas. O `lsp-java`/`lsp-kotlin`
   falham sem diagnósticos (antes registavam `null` e passavam).
+- **A página só fica acordada com trabalho a decorrer** (`src-tauri/src/awake.rs`, 2026-12-27): no macOS a página de uma
+  janela que ninguém vê é suspensa, e a RESPOSTA de um comando não a acorda (um evento acorda). Um comando que trabalha
+  para a página enquanto a pessoa está longe (um turno, o programa depurado, um comando de um turno) toma um `awake::hold()`
+  enquanto dura; em repouso não corre nada. Pormenores e medições em [ui-shell](docs/areas/ui-shell.md).
 - **Memória devolvida:** o glibc guarda o que uma thread liberta na arena dela; depois do `load_workspace` (dezenas de
   MB passageiros) o `crate::trim_soon()` chama o `malloc_trim(0)` 3 s depois (medido: 152 → 108 MB com este repositório).
 - **Não redesenhar o que não mudou (P4, 2026-12-01).** O que pesa na thread da UI é o DOM, não o cálculo: o editor
