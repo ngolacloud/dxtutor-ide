@@ -41,8 +41,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K3f | C++: 23 a 28 (estruturas de dados e algoritmos) | 6 | feita (#@@F@@, 2026-12-27); provas abaixo |
 | K4a | SQL: 1 a 6 (básico) | 6 | feita (#@@K4a@@, 2026-12-27); provas abaixo |
 | K4b | SQL: 7 a 11 (grupos, junções, junções externas, subconsultas, operações de conjuntos) | 5 | feita (#@@K4b@@, 2026-12-27); provas abaixo |
-| K4c | SQL: 12 a 15 (mudar dados, restrições, normalização, lógica do `NULL`) | 4 | em PR (2026-12-27); provas abaixo |
-| K4d | SQL: engenharia, `sql-udb1` a `sql-udb6` | 6 | por fazer |
+| K4c | SQL: 12 a 15 (mudar dados, restrições, normalização, lógica do `NULL`) | 4 | feita (#@@K4c@@, 2026-12-27); provas abaixo |
+| K4d | SQL: engenharia, `sql-udb1` a `sql-udb6` | 6 | em PR (2026-12-27); provas abaixo |
 | K4e | SQL: 16 a 22 (CTE, CTE recursivas, janelas, JSON, datas, triggers) | 7 | por fazer |
 | K4f | SQL: 23 a 28 (optimização, hierarquias, falhas e sequências, tabelas dinâmicas, limpeza, análise) | 6 | por fazer |
 | K5 | Swift | 34 | por fazer |
@@ -409,6 +409,21 @@ copiar destas unidades saíram. O curso passa de 159 para 155 passos, e o plugin
    falharam; `dxt plugin validate courses/sql --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
    `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas das três perguntas que se podem correr e a saída de cada
    desenho passo a passo foram corridas no contentor, os 12 códigos iniciais falham nos testes, e as mensagens de erro que as
+   lições citam são as do SQLite. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K4d — SQL, as seis unidades de bases de dados (2026-12-27)
+
+Seis lições em inglês e pt-AO (28 programas) e 18 desafios: transacções, índices e planos, o N+1, paginação, vistas e
+`ON CONFLICT`. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
+copiar destas unidades saíram. O curso passa de 155 para 149 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 149 passaram, 0
+   falharam; `dxt plugin validate courses/sql --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas das duas perguntas que se podem correr e a saída de cada
+   desenho passo a passo foram corridas no contentor, os 18 códigos iniciais falham nos testes, e as mensagens de erro que as
    lições citam são as do SQLite. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
