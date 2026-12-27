@@ -937,6 +937,8 @@ pub fn apply(
 pub enum ValidationStatus {
     Running,
     Passed,
+    /// It failed, and the agent is trying to fix it before the changes are undone.
+    Repairing,
     Failed,
     Skipped,
 }
@@ -955,7 +957,13 @@ pub struct Check {
     /// tests failed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unfinished: bool,
+    /// The end of what a failed command wrote, for the model that has to fix it (never sent to the UI).
+    #[serde(skip)]
+    pub output: String,
 }
+
+/// How much of a failed check's output the model gets.
+const CHECK_OUTPUT: usize = 4_000;
 
 /// Runs each command in the project root, with the same shell, limits and OS sandbox as `run_tests`/`lint`
 /// (`sandbox`: the session's; `None` where there is none). W1: what a command wrote in the files git sees is
@@ -988,6 +996,14 @@ pub fn run_checks_within(
             let restored = before
                 .map(|b| crate::bash_review::put_back(&b, &ctx.root))
                 .unwrap_or_default();
+            let output = if r.ok() {
+                String::new()
+            } else {
+                let out = format!("{}\n{}", r.stdout, r.stderr);
+                let out = out.trim();
+                let skip = out.chars().count().saturating_sub(CHECK_OUTPUT);
+                out.chars().skip(skip).collect()
+            };
             let summary = if r.cancelled {
                 "cancelled".to_string()
             } else if r.timed_out {
@@ -1015,6 +1031,7 @@ pub fn run_checks_within(
                 summary,
                 restored,
                 unfinished: r.cancelled || r.timed_out,
+                output,
             }
         })
         .collect()
@@ -2252,6 +2269,7 @@ mod tests {
             summary: String::new(),
             restored: vec![],
             unfinished: false,
+            output: String::new(),
         }
     }
 

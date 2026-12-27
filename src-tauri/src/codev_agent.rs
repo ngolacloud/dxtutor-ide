@@ -506,6 +506,10 @@ struct AutoTurn {
     degraded: bool,
     /// Provisional hunks, recorded as change sets only if validation passes.
     provisional_meta: Vec<(String, HunkMeta)>,
+    /// The checks after the changes, when the repair already ran them ([`validate`] does not repeat them).
+    checked: Option<Vec<Check>>,
+    /// How many times the agent tried to fix what its changes broke.
+    repairs: u32,
 }
 
 /// O texto que anuncia o modo ao modelo (vai como mensagem `system` a meio da conversa,
@@ -1125,7 +1129,7 @@ fn now_ms() -> i64 {
 }
 
 mod turn_report;
-use turn_report::{report_turn, validate};
+use turn_report::{repair_note, report_turn, validate, MAX_REPAIRS};
 
 /// What the model is told when edits stream into the editor (RF-CODEV-STREAM §7, I6).
 pub const REVIEW_EDITS_NOTE: &str = "No IDE, as tuas alterações aparecem no editor enquanto as \

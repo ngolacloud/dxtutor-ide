@@ -68,6 +68,9 @@ function validationNote(e: Extract<AgentEvent, { kind: "validation" }>, copy: Co
   return restored.length ? note + " " + copy("validRestored", { files: restored.map((f) => "`" + f + "`").join(", ") }) : note;
 }
 
+const failedList = (checks: readonly { command: string; ok: boolean; summary: string }[]): string =>
+  checks.filter((c) => !c.ok).map((c) => "`" + c.command + "` — " + c.summary).join("; ");
+
 function validationStatus(e: Extract<AgentEvent, { kind: "validation" }>, copy: CodevCopy): string {
   const cmds = (e.checks.length ? e.checks : e.baseline).map((c) => "`" + c.command + "`").join(", ");
   switch (e.status) {
@@ -75,8 +78,10 @@ function validationStatus(e: Extract<AgentEvent, { kind: "validation" }>, copy: 
       return e.baseline.length ? copy("validRunning", { cmds }) : copy("validBaseline");
     case "passed":
       return copy("validPassed", { cmds });
+    case "repairing":
+      return copy("validRepairing", { list: failedList(e.checks) });
     case "failed":
-      return copy("validFailed", { list: e.checks.filter((c) => !c.ok).map((c) => "`" + c.command + "` — " + c.summary).join("; ") });
+      return copy("validFailed", { list: failedList(e.checks) });
     case "skipped":
       return copy("validSkipped");
   }

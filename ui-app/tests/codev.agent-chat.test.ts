@@ -785,6 +785,15 @@ test("W1: a validação diz que ficheiros os testes escreveram e foram repostos"
   );
 });
 
+test("Automático: o que as alterações partiram aparece como correcção em curso, não como desfeito", async () => {
+  const event = { kind: "validation", status: "repairing", checks: [{ command: "npm test", ok: false, summary: "exit 1: 2 failed" }], baseline: [] } as const;
+  expect(parseAgentEvent({ session: "S1", event })).not.toBeNull();
+  const t = setup("allow", { copy: translator(CODEV_ENGINE_MESSAGES) });
+  t.setScript(() => { t.emit({ ...event, checks: [...event.checks], baseline: [] }); t.emit(done()); });
+  await t.chat.send("change this");
+  expect(t.calls).toContain("note validation Validation failed: `npm test` — exit 1: 2 failed. Co-Dev is fixing it before anything is undone…");
+});
+
 test("RF-G06: a pergunta do Co-Dev aparece no chat e o evento é reconhecido", async () => {
   expect(parseAgentEvent({ session: "S1", event: { kind: "question", text: "cursor ou página?" } })).not.toBeNull();
   const t = setup();

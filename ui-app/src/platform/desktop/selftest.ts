@@ -1644,8 +1644,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       chip.click();
       const closed = !document.querySelector('#cc-pop [data-action="cc-mode"]');
       const stuck = outcomeNotice({ type: "stuck", tool: "run_tests", times: 5 }, translator(CODEV_ENGINE_MESSAGES)) ?? "";
-      const out = { row, closed, stuck };
-      if (!/editor/.test(row) || !row.includes(composerText("modeD_assist")) || !closed || !/run_tests .*5/.test(stuck)) throw new Error("codev course: " + JSON.stringify(out));
+      // Auto fixes what it broke before undoing it: the chat's event of that moment is one the page knows
+      const { parseAgentEvent } = await import("../../features/codev/domain/agent-events");
+      const repairing = !!parseAgentEvent({ session: "s", event: { kind: "validation", status: "repairing", checks: [], baseline: [] } });
+      const out = { row, closed, stuck, repairing };
+      if (!/editor/.test(row) || !row.includes(composerText("modeD_assist")) || !closed || !/run_tests .*5/.test(stuck) || !repairing) throw new Error("codev course: " + JSON.stringify(out));
       return out;
     });
     // ADR-0011 U7p25: the git state, the environments and «Under the hood» off the window — the branch git really has is the

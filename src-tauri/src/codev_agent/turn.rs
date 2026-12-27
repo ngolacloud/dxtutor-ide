@@ -697,6 +697,63 @@ pub fn send_with_images(
         }
         r => r,
     };
+    // Auto: what the changes broke is fixed by who broke it, with the turn's context, before anything is undone
+    let mut r = r;
+    let mut finished = None;
+    let mut wrote_before = 0;
+    while matches!(r, Ok(TurnOutcome::Done { truncated: false }))
+        && !auto.borrow().provisional.is_empty()
+    {
+        let baseline = auto.borrow().baseline.clone().unwrap_or_default();
+        emit(AgentEvent::Validation {
+            status: ValidationStatus::Running,
+            checks: vec![],
+            baseline: baseline.clone(),
+        });
+        let checks = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
+        if s.agent.ctx.cancel.load(Ordering::Relaxed) {
+            r = Ok(TurnOutcome::Cancelled);
+            *held_done.borrow_mut() = Some(AgentEvent::Done {
+                outcome: TurnOutcome::Cancelled,
+            });
+            break;
+        }
+        let broken = hunks::broke(&baseline, &checks);
+        let (tried, wrote) = (auto.borrow().repairs, auto.borrow().provisional.len());
+        auto.borrow_mut().checked = Some(checks.clone());
+        // no more tries, a try that changed nothing, or a question only the person answers
+        if broken.is_empty()
+            || tried >= MAX_REPAIRS
+            || (tried > 0 && wrote == wrote_before)
+            || s.flow.question.lock().unwrap().is_some()
+        {
+            break;
+        }
+        emit(AgentEvent::Validation {
+            status: ValidationStatus::Repairing,
+            checks,
+            baseline,
+        });
+        // a finished issue takes no more changes (G04): it is reopened for the fix, and stays finished if it works
+        finished = s.flow.finished.lock().unwrap().take().or(finished);
+        wrote_before = wrote;
+        {
+            let mut a = auto.borrow_mut();
+            a.repairs = tried + 1;
+            a.checked = None;
+        }
+        t.push(Message::system(repair_note(
+            &broken,
+            MAX_REPAIRS - tried - 1,
+        )));
+        another_go();
+        r = s
+            .agent
+            .run_turn(&mut t, None, &mut on_loop_event, &mut approve);
+    }
+    if let Some(f) = finished {
+        s.flow.finished.lock().unwrap().get_or_insert(f);
+    }
     s.interrupted.store(course::cut_short(&r), Ordering::SeqCst);
     // still without a word: the harness closes it with a sentence from
     // what the turn did. The transcript is never edited: the next turn gets it as a note, so the model knows what the
