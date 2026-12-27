@@ -513,8 +513,26 @@ pub fn create_branch(root: &Path, name: &str) -> Result<(), String> {
 }
 
 /// Make the opened folder a repository on `main` (`git init -b main`) — ADR-0012: the page ran it itself.
-pub fn init(root: &Path) -> Result<(), String> {
-    git_mutate(root, &["init", "-q", "-b", "main"])
+///
+/// Returns what git said, for the person who asked for it to read.
+pub fn init(root: &Path) -> Result<String, String> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["init", "-b", "main"])
+        .output()
+        .map_err(|e| format!("could not start git: {e}"))?;
+    let said = if out.status.success() {
+        &out.stdout
+    } else {
+        &out.stderr
+    };
+    let said = String::from_utf8_lossy(said).trim().to_string();
+    if out.status.success() {
+        Ok(said)
+    } else {
+        Err(said)
+    }
 }
 
 /// An annotated tag on `HEAD` (`git tag -a <tag> -m <message>`): the gitflow release and hotfix tag. An
