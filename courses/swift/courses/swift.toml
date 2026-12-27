@@ -7020,471 +7020,398 @@ Uma multiplicação por figura. O quadrado usa a área do rectângulo.
 
 [[unit]]
 id = "sw-u12-enums"
-title = "Enums: raw values, associated values and exhaustive switch"
-level = "intermediate"
-difficulty = 12
+title = "One of several"
 intro = '''
-An enum names a closed set of choices, and Swift enums go much further than a list of
-constants: every case can carry its own data, and a `switch` must handle every case. You will
-use raw values, associated values and an `indirect` recursive enum, then run a small stack
-machine whose instructions are enum cases.
+An order is waiting, sent or delivered, and never two of them at once. With an `enum` you write that list, and each case can bring its own data. And when one day you add a fourth case, the compiler shows you all the places where you forgot it.
 '''
-concepts = '''
-## The idea
+difficulty = 12
+level = "intermediate"
 
-Many values in a program come from a fixed, known set: a direction is north, south, east or
-west; a download is waiting, running, finished or failed. An **enumeration** (enum) is a type
-whose values are exactly those choices and nothing else. Because the compiler knows the whole
-list, it can check that your code handles every choice, and it rejects a typo or a forgotten
-case before the program ever runs.
-
-Swift enums are also **algebraic data types**: each case may carry **associated values**, with
-different types per case. One enum can say "a circle with a radius, *or* a rectangle with a width
-and a height", the kind of data other languages model with class hierarchies or tagged unions.
-
-## How Swift does it
-
-```swift
-enum Suit: String, CaseIterable {
-    case hearts = "H", spades = "S", clubs, diamonds
-}
-
-enum Payment {
-    case cash
-    case card(last4: String)
-    case transfer(iban: String, reference: String)
-}
-```
-
-- A **raw value** type (`: Int`, `: String`) gives each case a fixed literal. Swift fills in the
-  ones you omit: the next integer, or the case's own name for strings (`clubs` is `"clubs"`).
-  `Suit(rawValue: "H")` is a **failable initializer** that returns `Suit?`, because not every
-  string names a case.
-- `CaseIterable` adds `allCases`, an array of every case in declaration order.
-- **Associated values** are attached when you build a value, `.card(last4: "4242")`, and taken
-  apart with a pattern in `switch` or `if case`. When the type is already known, `.cash` is
-  short for `Payment.cash`.
-
-```swift
-switch payment {
-case .cash: print("cash")
-case .card(let last4): print("card ending", last4)
-case let .transfer(iban, _): print("transfer from", iban)
-}
-```
-
-- A **recursive** enum, whose cases hold values of the enum itself (an expression tree), must be
-  marked `indirect`. Swift then stores those payloads in a heap box, so the enum keeps a finite
-  size.
-
-## What is special or tricky
-
-- **`switch` must be exhaustive.** Leave a case out and the compiler stops with
-  `switch must be exhaustive` and offers to add the missing cases. Prefer listing your own cases
-  over `default:`: when a new case is added later, the compiler then points at every switch
-  that has to change.
-- Raw values and associated values don't mix: `enum Planet: Int { case earth(String) }` fails
-  with `enum with raw type cannot have cases with arguments`.
-- `Planet(rawValue: 9)` is `nil`, not a crash. Unwrap it like any other optional.
-- A recursive enum without `indirect` fails with `recursive enum 'Expr' is not marked 'indirect'`.
-- Enums are **value types**, like structs. They can have methods and computed properties, and a
-  method that replaces `self` must be `mutating`.
-
-## What you will practise
-
-You will list planets through raw values, compute areas from shapes that carry associated
-values and evaluate an `indirect` expression tree. The challenge runs a tiny stack machine whose
-instructions are enum cases, some with a payload and some without.
+[unit.pt]
+title = "Um de vários"
+intro = '''
+Uma encomenda está à espera, enviada ou entregue, e nunca duas ao mesmo tempo. Com um `enum` escreves essa lista, e cada caso pode trazer os seus próprios dados. E quando um dia juntares um quarto caso, o compilador mostra-te todos os sítios em que te esqueceste dele.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "sw-u12-c1-closed-sets"
-title = "Cases, raw values and payloads"
+id = "sw-u12-lesson"
+title = "enum and switch"
 points = 5
 difficulty = 12
 intro = '''
-An enum is the type-system way to say "one of these, and nothing else". Because the set of
-cases is closed, the compiler can prove that a `switch` covers every possibility, which turns a
-whole family of runtime bugs into compile errors.
+Cases, raw values, and data inside each case.
 '''
-body = '''
-## Three kinds of enum
-
-The plainest enum is a list of names:
-
-```swift
-enum Light { case red, amber, green }
-```
-
-Add a **raw value** type and every case maps to a fixed literal, which is handy for storage and
-protocols that speak in numbers or strings:
-
-```swift
-enum Status: Int { case ok = 200, notFound = 404 }
-Status(rawValue: 404)   // Optional(Status.notFound)
-Status.ok.rawValue      // 200
-```
-
-Give cases **associated values** and each one carries its own data, chosen when the value is
-built:
-
-```swift
-enum Event {
-    case tap(x: Int, y: Int)
-    case key(Character)
-    case quit
-}
-let e = Event.tap(x: 3, y: 4)
-```
-
-## Taking a value apart
-
-A `switch` matches the case and binds its payload in one move. Every case must be covered, so
-the compiler catches the one you forgot:
-
-```swift
-switch e {
-case let .tap(x, y): print("tap at", x, y)
-case .key(let c): print("key", c)
-case .quit: print("bye")
-}
-```
-
-When you care about a single case, `if case .key(let c) = e { ... }` is shorter.
-
-## Why it matters
-
-Each case can only hold the data that makes sense for it: a `quit` event has no coordinates,
-so there is no `x` to forget to check. Modelling state as an enum makes impossible states
-impossible to write, and the exhaustive `switch` keeps every piece of code that reads that
-state honest as the enum grows.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u12-d1-raw-values"
-title = "Raw values and allCases"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
+[unit.step.pt]
+title = "enum e switch"
 intro = '''
-A raw value ties each case to a literal that the outside world understands, such as a number
-in a file format or a code in a network protocol. Converting back from a raw value is a lookup
-that may fail, so Swift returns an optional instead of guessing.
-'''
-prompt = '''
-Declare two enums with raw values, list every planet with `allCases`, and convert raw numbers
-back into cases.
-
-**Why:** raw values are how enums cross the boundary to text and numbers, and the failable
-`init?(rawValue:)` makes "no such case" an ordinary `nil` instead of a crash.
-'''
-target = '''
-enum Planet: Int, CaseIterable {
-    case mercury = 1, venus, earth, mars
-}
-
-enum Direction: String {
-    case north = "N"
-    case south = "S"
-    case east, west
-}
-
-for planet in Planet.allCases {
-    print(planet.rawValue, planet)
-}
-
-print(Direction.north.rawValue, Direction.west.rawValue)
-
-if let third = Planet(rawValue: 3) {
-    print("planet 3 is", third)
-}
-let ninth = Planet(rawValue: 9)
-print("planet 9 is", ninth == nil ? "missing" : "present")
-'''
-line_comments = [
-  "An enum whose raw values are `Int`s, plus `CaseIterable` for `allCases`.",
-  "Only the first raw value is given; Swift numbers the rest 2, 3 and 4.",
-  "",
-  "",
-  "An enum whose raw values are strings.",
-  "An explicit raw value for this case.",
-  "Another explicit raw value.",
-  "No raw value given: each case uses its own name, `\"east\"` and `\"west\"`.",
-  "",
-  "",
-  "`allCases` holds every case in declaration order.",
-  "Prints the raw value and the case name, such as `1 mercury`.",
-  "",
-  "",
-  "Prints `N west`: one explicit raw value and one implicit one.",
-  "",
-  "The failable initializer returns `Planet?`; `if let` unwraps it.",
-  "Prints `planet 3 is earth`.",
-  "",
-  "No planet has raw value 9, so this is `nil`.",
-  "Prints `planet 9 is missing`.",
-]
-explanation = '''
-Because only `mercury = 1` was written, Swift numbered the others 2, 3 and 4, so the loop
-printed `1 mercury` through `4 mars`. `Direction.west.rawValue` is `"west"`, the case's own
-name, which is why the next line shows `N west`. `Planet(rawValue: 3)` found `earth`, while
-`Planet(rawValue: 9)` returned `nil`: converting from a raw value is a search that can fail,
-and the optional result forces you to handle that.
+Casos, valores brutos, e dados dentro de cada caso.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "sw-u12-d2-associated-values"
-title = "Associated values and pattern matching"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-An enum with associated values is a **sum type**: a value is exactly one of the cases, and each
-case carries its own fields. Pattern matching is how you get the fields back out, and the
-compiler checks that every case is handled.
+[[unit.step.lesson]]
+kind = "text"
+id = "enum"
+md.en = '''
+## A closed list
+
+`enum Size { case small, medium, large }` creates a type with **three** values, and no more. You write `Size.small`, or only `.small` when Swift already knows the type.
+
+A `switch` over an enum needs no `default`: when all the cases are there, it is complete. An enum can also have methods and computed properties.
 '''
-prompt = '''
-Model three shapes as enum cases with their own measurements, compute each area with an
-exhaustive `switch`, and pull one payload out with `if case`.
+md.pt = '''
+## Uma lista fechada
 
-**Why:** associated values let one type hold differently shaped data safely, and the
-exhaustive `switch` is the compiler's guarantee that no shape is forgotten.
+O `enum Size { case small, medium, large }` cria um tipo com **três** valores, e mais nenhum. Escreves `Size.small`, ou só `.small` quando o Swift já sabe o tipo.
+
+Um `switch` sobre um enum não precisa de `default`: com todos os casos lá, está completo. Um enum também pode ter métodos e propriedades calculadas.
 '''
-target = '''
-import Foundation
 
-enum Shape {
-    case circle(radius: Double)
-    case rectangle(width: Double, height: Double)
-    case triangle(base: Double, height: Double)
-}
+[[unit.step.lesson]]
+kind = "run"
+id = "enum-run"
+code = '''
+enum Size {
+    case small, medium, large
 
-func area(of shape: Shape) -> Double {
-    switch shape {
-    case .circle(let radius):
-        return Double.pi * radius * radius
-    case let .rectangle(width, height):
-        return width * height
-    case .triangle(let base, let height):
-        return base * height / 2
+    var price: Int {
+        switch self {
+        case .small: return 500
+        case .medium: return 800
+        case .large: return 1200
+        }
     }
 }
 
-let shapes: [Shape] = [
-    .circle(radius: 1),
-    .rectangle(width: 3, height: 4),
-    .triangle(base: 6, height: 2),
-]
-for shape in shapes {
-    print(String(format: "%.2f", area(of: shape)))
+let coffee = Size.medium
+print(coffee, coffee.price)
+let sizes: [Size] = [.small, .large]
+print(sizes.map { $0.price }.reduce(0, +))
+print(coffee == .medium)
+'''
+output = '''
+medium 800
+1700
+true
+'''
+note.en = '''
+`self` is the case itself. The list is `[Size]`, so `.small` is enough.
+'''
+note.pt = '''
+O `self` é o próprio caso. A lista é `[Size]`, por isso basta `.small`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "forgotten"
+code = '''
+enum Light { case red, yellow, green }
+
+func action(_ light: Light) -> String {
+    switch light {
+    case .red: return "stop"
+    case .green: return "go"
+    }
+}
+print(action(.red))
+'''
+error = "switch must be exhaustive"
+fixed = '''
+enum Light { case red, yellow, green }
+
+func action(_ light: Light) -> String {
+    switch light {
+    case .red: return "stop"
+    case .yellow: return "slow down"
+    case .green: return "go"
+    }
+}
+print(action(.red))
+'''
+note.en = '''
+The `.yellow` was missing. With a `default` there would be no error, and nobody would warn you: avoid it with your enums.
+'''
+note.pt = '''
+Faltava o `.yellow`. Com um `default` não havia erro, e ninguém te avisava: evita-o nos teus enums.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "raw"
+md.en = '''
+## A value for each case
+
+`enum Plan: String` gives each case a **raw value**, by default its own name. `plan.rawValue` reads it, and `Plan(rawValue: "free")` does the opposite, returning an optional, because the text may not be any of them.
+
+With `CaseIterable`, `Plan.allCases` is the list of all the cases.
+'''
+md.pt = '''
+## Um valor para cada caso
+
+O `enum Plan: String` dá a cada caso um **valor bruto**, que por omissão é o próprio nome. O `plan.rawValue` lê-o, e o `Plan(rawValue: "free")` faz o contrário, devolvendo um opcional, porque o texto pode não ser nenhum deles.
+
+Com `CaseIterable`, o `Plan.allCases` é a lista de todos os casos.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "raw-run"
+code = '''
+enum Plan: String, CaseIterable {
+    case free
+    case team = "team-2026"
 }
 
-if case .rectangle(let width, _) = shapes[1] {
-    print("the rectangle is", width, "wide")
-}
-'''
-line_comments = [
-  "Foundation provides `String(format:)` for the rounded output.",
-  "",
-  "Each case of `Shape` carries its own associated values.",
-  "A circle needs only a radius.",
-  "A rectangle carries two labelled values.",
-  "So does a triangle.",
-  "",
-  "",
-  "Computes the area of any shape.",
-  "The switch must cover all three cases, with no `default`.",
-  "Matches a circle and binds its radius to a constant.",
-  "Uses the bound radius.",
-  "`case let` binds every value in the pattern at once.",
-  "Width times height.",
-  "The same binding, written with `let` on each value.",
-  "Half the base times the height.",
-  "",
-  "",
-  "",
-  "An array of shapes; the element type lets you write `.circle` without `Shape.`.",
-  "Builds a circle with radius 1.",
-  "Builds a 3 by 4 rectangle.",
-  "Builds a triangle.",
-  "",
-  "Walks the shapes in order.",
-  "Prints each area with two decimals: `3.14`, `12.00`, `6.00`.",
-  "",
-  "",
-  "`if case` matches one pattern; `_` ignores the height.",
-  "Prints `the rectangle is 3.0 wide`.",
-  "",
-]
-explanation = '''
-Each `case` pattern both recognised the shape and bound its fields, so `area(of:)` never had
-to ask "which kind is this?" and then read a field that might not exist. The output was
-`3.14`, `12.00` and `6.00`, then `the rectangle is 3.0 wide` from the `if case` match. If you
-added a `case square(side: Double)` to the enum, the compiler would reject `area(of:)` until you
-handled it: that is the payoff of an exhaustive switch without `default`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u12-d3-indirect-enum"
-title = "An indirect enum: an expression tree"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A recursive data type contains values of its own type, like an arithmetic expression whose
-operands are expressions. Recursive functions follow the shape of the data: one `case` per
-kind of node, calling themselves on the children. In Swift such an enum must be `indirect`.
-'''
-prompt = '''
-Define an `indirect enum` for arithmetic expressions, then write two recursive functions over
-it: one that evaluates the tree and one that renders it as text.
-
-**Why:** expression trees are how compilers, calculators and query engines represent code, and
-"one case per node kind, recurse on the children" is the pattern behind all of them.
-'''
-target = '''
-indirect enum Expr {
-    case number(Int)
-    case add(Expr, Expr)
-    case multiply(Expr, Expr)
-    case negate(Expr)
+enum Day: Int {
+    case monday = 1, tuesday, wednesday
 }
 
-func evaluate(_ expr: Expr) -> Int {
-    switch expr {
-    case .number(let n):
-        return n
-    case let .add(left, right):
-        return evaluate(left) + evaluate(right)
-    case let .multiply(left, right):
-        return evaluate(left) * evaluate(right)
-    case .negate(let inner):
-        return -evaluate(inner)
+print(Plan.free.rawValue, Plan.team.rawValue)
+print(Plan(rawValue: "free") == .free, Plan(rawValue: "gold") == nil)
+print(Plan.allCases.count)
+print(Day.wednesday.rawValue)
+'''
+output = '''
+free team-2026
+true true
+2
+3
+'''
+note.en = '''
+With `Int`, the following cases go on counting.
+'''
+note.pt = '''
+Com `Int`, os casos seguintes continuam a contar.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "associated"
+md.en = '''
+## Data inside a case
+
+Each case can bring its own data: `case sent(code: String)`. This way there is only a code when it was sent, and never a sent one without a code.
+
+To take the data out, use `let` in the `case`: `case .sent(let code):`.
+'''
+md.pt = '''
+## Dados dentro de um caso
+
+Cada caso pode trazer os seus dados: `case sent(code: String)`. Assim só há um código quando foi enviada, e nunca uma enviada sem código.
+
+Para tirar de lá os dados, usa `let` no `case`: `case .sent(let code):`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "associated-run"
+code = '''
+enum Order {
+    case waiting
+    case sent(code: String)
+    case delivered(days: Int)
+}
+
+func text(_ order: Order) -> String {
+    switch order {
+    case .waiting: return "waiting"
+    case .sent(let code): return "on the way: \(code)"
+    case .delivered(let days) where days <= 1: return "fast!"
+    case .delivered(let days): return "after \(days) days"
     }
 }
 
-func render(_ expr: Expr) -> String {
-    switch expr {
-    case .number(let n): return String(n)
-    case let .add(l, r): return "(\(render(l)) + \(render(r)))"
-    case let .multiply(l, r): return "\(render(l)) * \(render(r))"
-    case .negate(let e): return "-\(render(e))"
-    }
+print(text(.sent(code: "AO7")))
+print(text(.delivered(days: 4)))
+'''
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "order", value = ".sent(code: \"AO7\")" },
+]
+[unit.step.lesson.frames.note]
+en = "A case, with a text inside."
+pt = "Um caso, com um texto lá dentro."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "order", value = ".sent(code: \"AO7\")" },
+  { name = "code", value = "\"AO7\"" },
+]
+[unit.step.lesson.frames.note]
+en = "It fits here, and `code` receives what was inside."
+pt = "Serve aqui, e o `code` recebe o que estava lá dentro."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "order", value = ".delivered(days: 4)" },
+  { name = "days", value = "4" },
+  { name = "days<", value = "1=false" },
+]
+[unit.step.lesson.frames.note]
+en = "Second call: the case is this one, but the `where` is false. It goes on looking."
+pt = "Segunda chamada: o caso é este, mas o `where` é falso. Continua a procurar."
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "order", value = ".delivered(days: 4)" },
+  { name = "days", value = "4" },
+]
+[unit.step.lesson.frames.note]
+en = "This one accepts any number of days."
+pt = "Este aceita qualquer número de dias."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "only-one"
+md.en = '''
+## Only one case
+
+When only one case interests you, `if case .sent(let code) = order { … }` avoids the whole `switch`. In a loop, `for case .sent(let code) in orders` goes only over those.
+
+An optional is an enum too: `.none`, which is `nil`, and `.some(value)`.
+'''
+md.pt = '''
+## Só um caso
+
+Quando só te interessa um caso, o `if case .sent(let code) = order { … }` evita o `switch` inteiro. Num ciclo, o `for case .sent(let code) in orders` percorre só esses.
+
+Um opcional também é um enum: `.none`, que é o `nil`, e `.some(valor)`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "if-case"
+code = '''
+enum Payment {
+    case cash(Int)
+    case card(Int, bank: String)
 }
 
-let expr = Expr.multiply(.add(.number(2), .number(3)), .negate(.number(4)))
-print(render(expr), "=", evaluate(expr))
+let payments: [Payment] = [.cash(500), .card(900, bank: "BAI"), .cash(200)]
+
+if case .card(let amount, let bank) = payments[1] {
+    print(bank, amount)
+}
+
+var cash = 0
+for case .cash(let amount) in payments {
+    cash += amount
+}
+print(cash)
 '''
-line_comments = [
-  "`indirect` lets cases hold `Expr` values, stored in heap boxes.",
-  "A leaf: a plain number.",
-  "A node with two sub-expressions.",
-  "Another binary node.",
-  "A node with one sub-expression.",
-  "",
-  "",
-  "Evaluates an expression to a number.",
-  "One case per kind of node.",
-  "A leaf evaluates to its own number.",
-  "This is the base case of the recursion.",
-  "Binds both children of an addition.",
-  "Evaluates each child, then adds the results.",
-  "The same for multiplication.",
-  "Recursion goes one level deeper for each node.",
-  "Binds the single child.",
-  "Negates the child's value.",
-  "",
-  "",
-  "",
-  "Renders an expression as text.",
-  "The same exhaustive shape as `evaluate`.",
-  "A number renders as its digits.",
-  "Additions get parentheses, so the grouping survives printing.",
-  "Multiplication renders without parentheses.",
-  "Negation puts a minus in front of the child.",
-  "",
-  "",
-  "",
-  "Builds (2 + 3) * -4; the leading `Expr.` lets the rest use the short `.` syntax.",
-  "Prints `(2 + 3) * -4 = -20`.",
+output = '''
+BAI 900
+700
+'''
+note.en = '''
+The payment by card was skipped in the loop.
+'''
+note.pt = '''
+O pagamento com cartão foi saltado no ciclo.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "missing-data"
+code = '''
+enum Payment {
+    case cash(Int)
+    case free
+}
+let p: Payment = .cash
+print(p)
+'''
+error = "member 'cash' expects argument of type 'Int'"
+fixed = '''
+enum Payment {
+    case cash(Int)
+    case free
+}
+let p: Payment = .cash(500)
+print(p)
+'''
+note.en = '''
+A case with data cannot be created without them.
+'''
+note.pt = '''
+Um caso com dados não pode ser criado sem eles.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "new-case"
+question.en = "You add a fourth case to an enum. Where does the compiler warn you?"
+question.pt = "Juntas um quarto caso a um enum. Onde é que o compilador te avisa?"
+options = [
+  { en = "In each `switch` without `default`", pt = "Em cada `switch` sem `default`" },
+  { en = "In every `switch`", pt = "Em todos os `switch`" },
+  { en = "Nowhere: it fails when it runs", pt = "Em lado nenhum: falha ao correr" },
 ]
-explanation = '''
-The tree has a `multiply` node at the top whose children are an `add` node and a `negate` node.
-`evaluate` recursed down to the leaves, returned 5 from the addition and -4 from the negation,
-and multiplied them to get -20. `render` walked the same tree to print `(2 + 3) * -4`. Without
-`indirect`, an `Expr` would need room for two more `Expr`s inside itself, an infinite size, and
-the compiler would reject the declaration.
-'''
+answer = 0
+why.en = "A `default` says «all the others are the same», also those that do not exist yet."
+why.pt = "Um `default` diz «todos os outros são iguais», também os que ainda não existem."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "A closed list", pt = "Uma lista fechada" },
+    { en = "`enum Size { case small, large }`", pt = "`enum Size { case small, large }`" },
+  ],
+  [
+    { en = "With a text for each one", pt = "Com um texto para cada um" },
+    { en = "`enum Plan: String`, `plan.rawValue`", pt = "`enum Plan: String`, `plan.rawValue`" },
+  ],
+  [
+    { en = "From the text to the case", pt = "Do texto para o caso" },
+    { en = "`Plan(rawValue: \"free\")`", pt = "`Plan(rawValue: \"free\")`" },
+  ],
+  [
+    { en = "Data inside", pt = "Dados lá dentro" },
+    { en = "`case sent(code: String)`", pt = "`case sent(code: String)`" },
+  ],
+  [
+    { en = "Take them out", pt = "Tirá-los de lá" },
+    { en = "`case .sent(let code):`", pt = "`case .sent(let code):`" },
+  ],
+  [
+    { en = "Only one case", pt = "Só um caso" },
+    { en = "`if case .sent(let code) = order`", pt = "`if case .sent(let code) = order`" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "sw-u12-x1-stack-machine"
-title = "A stack machine driven by enum cases"
+title = "A stack machine"
 points = 30
 difficulty = 12
+task = "write"
 entry = "execute"
-intro = '''
-A stack machine is the simplest model of how many interpreters and virtual machines run code:
-each instruction pops its operands from a stack and pushes its result. The instruction set is
-a natural enum, some cases carry a value (`push(5)`) and most do not, and an exhaustive `switch`
-is the interpreter loop.
-'''
+intro = "One case for each instruction."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Write `execute`, which runs the instructions in order over a **stack** that starts empty, and returns it at the end, with the top in the last position.
 
-The starter declares the instruction set (don't change it):
+- `push(v)` puts `v` on top;
+- `add`, `subtract` and `multiply` take out the top, `b`, and then the one below, `a`, and put back `a + b`, `a - b` or `a * b`;
+- `negate` changes the sign of the top; `duplicate` puts there a copy of the top;
+- `swap` exchanges the top two; `pop` throws the top away.
 
-```swift
-enum Instruction: Equatable {
-    case push(Int)
-    case add, subtract, multiply
-    case negate, duplicate, swap, pop
-}
-```
+If an instruction needs more values than there are, return `nil` at once. Write all the cases, without `default`.
 
-Implement:
-
-```swift
-func execute(_ program: [Instruction]) -> [Int]?
-```
-
-Run the instructions in order on a stack that starts **empty**, and return the final stack as
-an array, **bottom first** (the top of the stack is the last element).
-
-- `push(v)` pushes `v`.
-- `add`, `subtract` and `multiply` pop the top value `b`, then the value below it `a`, and push
-  `a + b`, `a - b` or `a * b`. Note the order for `subtract`: `[push(10), push(3), subtract]`
-  leaves `[7]`.
-- `negate` replaces the top value `v` with `-v`.
-- `duplicate` pushes a copy of the top value.
-- `swap` exchanges the top two values.
-- `pop` removes the top value.
-- If an instruction needs more values than the stack holds (two for `add`, `subtract`,
-  `multiply` and `swap`; one for the others), stop and return `nil`, even if earlier
-  instructions succeeded.
-
-Write the `switch` over `Instruction` with every case listed and no `default` branch. Programs
-in the tests can have about 200,000 instructions, so run them in a single pass.
-
-Examples:
-
-- `execute([])` is `[]`.
-- `execute([.push(2), .push(3), .add, .push(4), .multiply])` is `[20]`.
-- `execute([.push(1), .push(2), .swap])` is `[2, 1]`.
-- `execute([.push(1), .add])` is `nil`.
-
-**Hint:** `popLast()` returns an optional, which is `nil` on an empty array, and a small helper
-that takes the stack as `inout` and an operator such as `+` as a function keeps the three
-arithmetic cases to one line each.
-
-Hidden tests decide correctness.
+- `execute([.push(10), .push(3), .subtract])` → `[7]`
+- `execute([.push(1), .push(2), .swap])` → `[2, 1]`
+- `execute([.push(1), .add])` → `nil`
 '''
 starter = '''
 enum Instruction: Equatable {
@@ -7552,8 +7479,31 @@ test("long programs run in one pass") {
     self.equal(execute(program), [n])
 }
 '''
+hints = [
+  { en = "An array serves as the stack: `append` puts on top, and `popLast()` takes out and returns an optional.", pt = "Um array serve de pilha: o `append` põe no topo, e o `popLast()` tira e devolve um opcional." },
+  { en = "`guard let b = stack.popLast(), let a = stack.popLast() else { return nil }`", pt = "`guard let b = stack.popLast(), let a = stack.popLast() else { return nil }`" },
+  { en = "For `swap`, take out both and put them back in the other order.", pt = "Para o `swap`, tira os dois e volta a pô-los pela outra ordem." },
+]
+[unit.step.pt]
+title = "Uma máquina de pilha"
+intro = "Um caso para cada instrução."
+instructions = '''
+Escreve a `execute`, que corre as instruções por ordem sobre uma **pilha** que começa vazia, e a devolve no fim, com o topo na última posição.
 
+- `push(v)` põe o `v` no topo;
+- `add`, `subtract` e `multiply` tiram o topo, `b`, e depois o de baixo, `a`, e põem lá `a + b`, `a - b` ou `a * b`;
+- `negate` troca o sinal ao topo; `duplicate` põe lá uma cópia do topo;
+- `swap` troca os dois do topo; `pop` deita fora o topo.
+
+Se uma instrução precisar de mais valores do que os que há, devolve logo `nil`. Escreve os casos todos, sem `default`.
+
+- `execute([.push(10), .push(3), .subtract])` → `[7]`
+- `execute([.push(1), .push(2), .swap])` → `[2, 1]`
+- `execute([.push(1), .add])` → `nil`
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
 solution = '''
 enum Instruction: Equatable {
     case push(Int)
@@ -7604,507 +7554,561 @@ func execute(_ program: [Instruction]) -> [Int]? {
     return stack
 }
 '''
-time = "O(n)"
-space = "O(n)"
 justification = '''
-Let `n` be the number of instructions. The loop visits each instruction once, and every case
-does a constant amount of work: `append`, `removeLast`, `popLast`, `last` and `swapAt` on the
-end of an array are all O(1) (`append` is amortised O(1), because the array occasionally
-doubles its buffer). So the whole run is **O(n)** time. The stack can grow by at most one value
-per instruction, so it holds at most `n` values: **O(n)** space.
-
-The enum is what keeps the interpreter honest. Each `case` names one instruction, `push`
-binds its payload with `let`, and because there is no `default`, adding a new instruction such
-as `divide` to the enum would make the compiler reject `execute` until the new case is handled.
-Checking the stack depth *before* popping (`guard stack.count >= 2`, or `guard let` on
-`popLast()`) is what turns an underflow into `nil`: `removeLast()` on an empty array traps and
-would crash the whole program.
-
-`applyBinary` takes the operator as a value of type `(Int, Int) -> Int`. Swift's `+`, `-` and
-`*` are ordinary functions, so they can be passed directly, and popping `b` before `a` gives
-the right order for `subtract`. Real virtual machines (the JVM, WebAssembly, CPython's bytecode
-loop) are built on exactly this pattern, with many more instructions.
+Each of the n instructions touches only the top of the stack.
 '''
-
-# ══ sw-u13-protocols ═══════════════════════════════════════════════════════
-
-[[unit]]
-id = "sw-u13-protocols"
-title = "Protocols, extensions and protocol-oriented design"
-level = "intermediate"
-difficulty = 13
-intro = '''
-A protocol is a contract: a list of properties and methods a type promises to provide, without
-saying how. With extensions you can add behaviour to any type, including ones you didn't write,
-and give a protocol default implementations that every conforming type gets for free. You will
-use all three, then design a checkout whose pricing rules plug in through a protocol.
-'''
-concepts = '''
-## The idea
-
-Code often needs "anything that can do X" rather than one specific type: anything that has an
-area, anything that can be printed, anything that can compute a discount. A **protocol** names
-that capability. It lists **requirements** (properties and methods) and says nothing about how
-they work. Any struct, class or enum can **conform** by providing them, and code written against
-the protocol works with every conforming type, including types written years later.
-
-Swift leans on this so heavily that its style is called **protocol-oriented programming**:
-instead of a deep class hierarchy, you describe small capabilities as protocols, give them
-shared behaviour in **protocol extensions**, and let value types such as structs and enums adopt
-whatever they need.
-
-## How Swift does it
-
-```swift
-protocol Describable {
-    var title: String { get }
-    func describe() -> String
-}
-
-extension Describable {
-    func describe() -> String { "<\(title)>" }
-}
-
-struct Book: Describable {
-    let title: String
-}
-```
-
-- `var title: String { get }` requires a readable property. A stored `let`, a stored `var` or a
-  computed property all satisfy it.
-- An `extension` adds methods and computed properties to an existing type. An extension of a
-  **protocol** provides **default implementations**: `Book` never wrote `describe()`, yet
-  `Book(title: "Dune").describe()` returns `"<Dune>"`. A type can still write its own version,
-  and that one wins.
-- Conformance can be added in an extension too, even to types you don't own:
-  `extension Int: Describable { ... }`. Grouping each conformance in its own extension is common
-  Swift style.
-- A variable or array of type `any Describable` holds a value of *some* conforming type behind a
-  box, an **existential**. `[any Describable]` can mix books and films. Unit 16 compares `any`
-  with `some` and generics.
-
-## What is special or tricky
-
-- A missing requirement gives `type 'Film' does not conform to protocol 'Describable'`, and the
-  compiler offers to add stubs for what is missing.
-- A requirement marked `{ get set }` cannot be satisfied by a `let`.
-- **Dispatch depends on whether a method is a requirement.** Requirements are looked up at run
-  time, so the conforming type's own version always runs. A method that exists *only* in a
-  protocol extension is chosen at compile time from the static type: through an `any
-  Describable`, you get the extension's version even if the concrete type wrote one with the
-  same name. Declare a method in the protocol when types are meant to customise it.
-- Extensions can add methods, computed properties and conformances, but not **stored**
-  properties: `extensions must not contain stored properties`.
-- Protocols that mutate a struct need `mutating` in the requirement, or a struct can't satisfy
-  it with a method that changes `self`.
-
-## What you will practise
-
-You will hold different shapes in one `[any Shape]`, give a protocol a default implementation
-that one type overrides, and extend `Int` and a struct of your own with new behaviour and
-standard-library conformances. The challenge is a checkout where each pricing rule is a type
-that conforms to one protocol.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u13-c1-contracts"
-title = "Protocols as contracts"
-points = 5
-difficulty = 13
-intro = '''
-A protocol separates *what* a type can do from *how* it does it. Code that depends only on the
-contract can work with types it has never heard of, which is how libraries stay open to
-extension without being modified.
-'''
-body = '''
-## Requirements
-
-A protocol lists what a conforming type must provide:
-
-```swift
-protocol Animal {
-    var name: String { get }
-    func sound() -> String
-}
-```
-
-Any type can sign the contract by naming the protocol after a colon and implementing every
-requirement:
-
-```swift
-struct Dog: Animal {
-    let name: String
-    func sound() -> String { "woof" }
-}
-```
-
-## Programming against the contract
-
-A function that takes `any Animal` accepts a `Dog`, a `Cat`, or a type added next year:
-
-```swift
-func introduce(_ a: any Animal) -> String {
-    "\(a.name) says \(a.sound())"
-}
-```
-
-The function knows only the requirements. It can't touch anything else a `Dog` happens to
-have, and that restriction is the point: it depends on the smallest possible surface.
-
-## Default behaviour
-
-A protocol extension can implement methods for every conforming type at once:
-
-```swift
-extension Animal {
-    func introduce() -> String { "\(name) says \(sound())" }
-}
-```
-
-Now `Dog(name: "Rex").introduce()` works without `Dog` writing a line of it. The same idea
-powers the standard library: conform to `Comparable` by writing `<`, and you get `>`, `<=`,
-`>=`, `max()` and `sorted()` for free.
-
-Protocols, extensions and value types together are Swift's preferred design tool: small
-capabilities, composed as needed, rather than one deep inheritance tree.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u13-d1-protocol-shapes"
-title = "One protocol, several conforming types"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Polymorphism means one piece of code working with values of different types through a shared
-interface. A protocol provides that interface, and an existential `any Shape` lets a single
-array hold squares and circles side by side.
-'''
-prompt = '''
-Declare a `Shape` protocol, make two structs conform to it in different ways, store them in one
-`[any Shape]` array, and find the largest.
-
-**Why:** code written against a protocol, like `largest`, keeps working when new conforming
-types appear, without being edited.
-'''
-target = '''
-protocol Shape {
-    var name: String { get }
-    func area() -> Double
-}
-
-struct Square: Shape {
-    let side: Double
-    var name: String { "square" }
-    func area() -> Double { side * side }
-}
-
-struct Circle: Shape {
-    let radius: Double
-    let name = "circle"
-    func area() -> Double { 3.14 * radius * radius }
-}
-
-func largest(_ shapes: [any Shape]) -> (any Shape)? {
-    shapes.max { $0.area() < $1.area() }
-}
-
-let shapes: [any Shape] = [Square(side: 2), Circle(radius: 1), Square(side: 3)]
-for shape in shapes {
-    print(shape.name, shape.area())
-}
-if let big = largest(shapes) {
-    print("largest:", big.name)
-}
-'''
-line_comments = [
-  "A protocol lists requirements without implementing them.",
-  "Conforming types must provide a readable `name`.",
-  "And an `area()` method.",
-  "",
-  "",
-  "`Square` promises to satisfy `Shape`.",
-  "A stored property of its own, not part of the protocol.",
-  "A computed property satisfies the `{ get }` requirement.",
-  "The requirement implemented for squares.",
-  "",
-  "",
-  "A second conforming type.",
-  "Its own stored property.",
-  "A stored constant satisfies the same requirement.",
-  "The requirement implemented for circles.",
-  "",
-  "",
-  "Works with any mix of shapes; returns nil for an empty array.",
-  "`max(by:)` compares areas; the closure says which is smaller.",
-  "",
-  "",
-  "`any Shape` boxes values of different conforming types in one array.",
-  "Walks the mixed array.",
-  "Each call runs the implementation of the element's real type.",
-  "",
-  "Unwraps the optional result.",
-  "Prints `largest: square` (the side-3 square, area 9).",
-  "",
-]
-explanation = '''
-`Square` satisfied `name` with a computed property and `Circle` with a stored constant: the
-protocol only asked for something readable. The loop printed `square 4.0`, `circle 3.14` and
-`square 9.0`, each line running the `area()` of the element's real type, and `largest`
-returned the side-3 square. `largest` knows nothing about squares or circles; any type you add
-later that conforms to `Shape` works with it unchanged.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u13-d2-default-implementations"
-title = "Default implementations in a protocol extension"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A protocol extension supplies code that every conforming type inherits, so shared behaviour is
-written once. A conforming type can still provide its own version of a requirement, and calls
-through the protocol find that version at run time.
-'''
-prompt = '''
-Give the `Greeter` protocol a default `greeting()` and an extra `shout()` method in an
-extension. Let `Robot` use the default and `Pirate` override it.
-
-**Why:** default implementations are how protocols share behaviour without inheritance, and
-seeing which version runs teaches you how Swift dispatches protocol methods.
-'''
-target = '''
-protocol Greeter {
-    var name: String { get }
-    func greeting() -> String
-}
-
-extension Greeter {
-    func greeting() -> String {
-        "Hello, I am \(name)."
-    }
-
-    func shout() -> String {
-        greeting().uppercased()
-    }
-}
-
-struct Robot: Greeter {
-    let name: String
-}
-
-struct Pirate: Greeter {
-    let name: String
-    func greeting() -> String {
-        "Arr, the name's \(name)!"
-    }
-}
-
-let crew: [any Greeter] = [Robot(name: "R2"), Pirate(name: "Anne")]
-for member in crew {
-    print(member.greeting())
-    print(member.shout())
-}
-'''
-line_comments = [
-  "A protocol with two requirements.",
-  "A readable name.",
-  "A greeting; because it is a requirement, conforming types may customise it.",
-  "",
-  "",
-  "A protocol extension adds code for every conforming type.",
-  "The default implementation of the `greeting` requirement.",
-  "Uses the `name` requirement, which every conforming type has.",
-  "",
-  "",
-  "An extra method that exists only in the extension.",
-  "Calls `greeting()` through the protocol, so a custom version is picked up.",
-  "",
-  "",
-  "",
-  "`Robot` conforms by providing only `name`.",
-  "It gets `greeting()` and `shout()` from the extension.",
-  "",
-  "",
-  "`Pirate` conforms too.",
-  "Its required name.",
-  "Its own `greeting()` replaces the default.",
-  "The pirate's version of the greeting.",
-  "",
-  "",
-  "",
-  "Mixes both types in one array of `any Greeter`.",
-  "Walks the crew.",
-  "Runs the default for the robot, the pirate's own version for the pirate.",
-  "`shout()` reuses whichever `greeting()` the real type has.",
-  "",
-]
-explanation = '''
-`Robot` wrote nothing but `name`, so it printed the default `Hello, I am R2.`. `Pirate`
-provided its own `greeting()`, and because `greeting` is a protocol requirement, calls through
-`any Greeter` found the pirate's version at run time. `shout()` exists only in the extension,
-yet it printed `ARR, THE NAME'S ANNE!`: inside it, `greeting()` is a requirement call, so it
-dispatches to the real type. Had `greeting` been declared only in the extension, the array
-would have printed the robot's text for both.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u13-d3-extensions"
-title = "Extending existing types"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Extensions add behaviour to a type after it is defined, even to standard-library types such as
-`Int`. Adding a conformance in an extension, called **retroactive modelling**, lets your types
-plug into library features like printing and sorting.
-'''
-prompt = '''
-Extend `Int` with a computed property and a method, then give a `Money` struct the
-`CustomStringConvertible` and `Comparable` conformances in two extensions.
-
-**Why:** conforming to the standard library's protocols is what makes `print`, `max()` and
-`sorted()` understand your own types.
-'''
-target = '''
-extension Int {
-    var isEven: Bool { self % 2 == 0 }
-
-    func times(_ action: () -> Void) {
-        for _ in 0..<self { action() }
-    }
-}
-
-struct Money {
-    let cents: Int
-}
-
-extension Money: CustomStringConvertible {
-    var description: String {
-        let sign = cents < 0 ? "-" : ""
-        let value = abs(cents)
-        let rest = value % 100
-        return "\(sign)$\(value / 100).\(rest < 10 ? "0" : "")\(rest)"
-    }
-}
-
-extension Money: Comparable {
-    static func < (lhs: Money, rhs: Money) -> Bool {
-        lhs.cents < rhs.cents
-    }
-}
-
-print(4.isEven, 7.isEven)
-3.times { print("hip hip") }
-let prices = [Money(cents: 1999), Money(cents: 5), Money(cents: -250)]
-print(prices)
-print("max:", prices.max()!, "sorted:", prices.sorted())
-'''
-line_comments = [
-  "Adds members to the standard `Int` type.",
-  "A computed property; `self` is the integer itself.",
-  "",
-  "A method that takes a closure and runs it `self` times.",
-  "Calls the action once per iteration.",
-  "",
-  "",
-  "",
-  "A plain struct with no conformances yet.",
-  "An amount stored in whole cents, to avoid floating-point rounding.",
-  "",
-  "",
-  "Adds a conformance in its own extension.",
-  "The protocol's single requirement: the text `print` shows.",
-  "Remembers the sign separately.",
-  "Works with the absolute value from here on.",
-  "The cents part, from 0 to 99.",
-  "Builds text like `$19.99`, padding single-digit cents with a zero.",
-  "",
-  "",
-  "",
-  "A second conformance, `Comparable`.",
-  "The only requirement is `<`; `Comparable` derives `>`, `<=` and `>=`.",
-  "Compares the amounts in cents.",
-  "",
-  "",
-  "",
-  "Prints `true false`.",
-  "Calls the new method with a trailing closure: three lines of `hip hip`.",
-  "Three amounts, one of them negative.",
-  "Prints `[$19.99, $0.05, -$2.50]` using `description`.",
-  "`max()` and `sorted()` work because `Money` is `Comparable`.",
-]
-explanation = '''
-`4.isEven` and `7.isEven` printed `true false`, and `3.times` ran its closure three times:
-both members became part of `Int` everywhere in the program. Once `Money` conformed to
-`CustomStringConvertible`, `print` used its `description`, so the array showed
-`[$19.99, $0.05, -$2.50]`. Writing a single `<` was enough for `Comparable`, and the standard
-library's `max()` and `sorted()` did the rest. The `!` on `max()` is safe here because the
-array is not empty; on an empty array `max()` returns `nil`.
+justification_pt = '''
+Cada uma das n instruções só mexe no topo da pilha.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u12-x2-robot"
+title = "The robot turns badly"
+points = 25
+difficulty = 12
+task = "fix"
+entry = "turnRight"
+intro = "A default hides two mistakes."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`turnRight` should turn a quarter to the right: north → east → south → west → north. Two directions are wrong, and the `default` hides it. **Fix it**, with all the cases written.
+
+- `turnRight(.east)` → `.south`; `turnRight(.south)` → `.west`
+'''
+starter = '''
+enum Direction: CaseIterable {
+    case north, east, south, west
+}
+
+// Return the direction after a quarter turn to the right.
+func turnRight(_ d: Direction) -> Direction {
+    switch d {
+    case .north: return .east
+    default: return .north
+    }
+}
+'''
+tests = '''
+test("each direction") {
+    self.equal(turnRight(.north), .east)
+    self.equal(turnRight(.east), .south)
+    self.equal(turnRight(.south), .west)
+    self.equal(turnRight(.west), .north)
+}
+test("four turns go back to the beginning") {
+    for d in Direction.allCases {
+        self.equal(turnRight(turnRight(turnRight(turnRight(d)))), d)
+    }
+}
+'''
+hints = [
+  { en = "Take away the `default`: the compiler says which ones are missing.", pt = "Tira o `default`: o compilador diz quais é que faltam." },
+  { en = "`case .east: return .south`, `case .south: return .west`, `case .west: return .north`", pt = "`case .east: return .south`, `case .south: return .west`, `case .west: return .north`" },
+]
+[unit.step.pt]
+title = "O robô vira mal"
+intro = "Um default esconde dois erros."
+instructions = '''
+A `turnRight` devia virar um quarto para a direita: norte → este → sul → oeste → norte. Duas direcções estão erradas, e o `default` esconde-o. **Corrige-a**, com todos os casos escritos.
+
+- `turnRight(.east)` → `.south`; `turnRight(.south)` → `.west`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+enum Direction: CaseIterable {
+    case north, east, south, west
+}
+
+// Return the direction after a quarter turn to the right.
+func turnRight(_ d: Direction) -> Direction {
+    switch d {
+    case .north: return .east
+    case .east: return .south
+    case .south: return .west
+    case .west: return .north
+    }
+}
+'''
+justification = '''
+One choice among four cases.
+'''
+justification_pt = '''
+Uma escolha entre quatro casos.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u12-x3-messages"
+title = "A list of messages"
+points = 30
+difficulty = 12
+task = "complete"
+entry = "summary"
+intro = "Cases with different data."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `summary`, which describes a message in one line:
+
+- a text → the text itself, or its first 10 letters followed by `...` if it is longer;
+- a photo → `photo (<width>x<height>)`;
+- a voice message → `voice, <n>s`, or `voice, <m>min<s>s` from 60 seconds on.
+
+- `summary(.photo(width: 800, height: 600))` → `"photo (800x600)"`
+- `summary(.voice(seconds: 75))` → `"voice, 1min15s"`
+'''
+starter = '''
+enum Message {
+    case text(String)
+    case photo(width: Int, height: Int)
+    case voice(seconds: Int)
+}
+
+// Describe the message in one line.
+func summary(_ message: Message) -> String {
+    switch message {
+    case .text(let t):
+        return t.count > 10 ? "\(t.prefix(10))..." : t
+    // TODO: take out the data of the other two
+    case .photo:
+        return "photo"
+    case .voice:
+        return "voice"
+    }
+}
+'''
+tests = '''
+test("texts") {
+    self.equal(summary(.text("hello")), "hello")
+    self.equal(summary(.text("0123456789")), "0123456789")
+    self.equal(summary(.text("a longer message")), "a longer m...")
+}
+test("photos") { self.equal(summary(.photo(width: 800, height: 600)), "photo (800x600)") }
+test("voice") {
+    self.equal(summary(.voice(seconds: 9)), "voice, 9s")
+    self.equal(summary(.voice(seconds: 59)), "voice, 59s")
+    self.equal(summary(.voice(seconds: 60)), "voice, 1min0s")
+    self.equal(summary(.voice(seconds: 75)), "voice, 1min15s")
+}
+'''
+hints = [
+  { en = "`case .photo(let width, let height):`", pt = "`case .photo(let width, let height):`" },
+  { en = "For the voice, two cases: `case .voice(let s) where s < 60:` and `case .voice(let s):`.", pt = "Para a voz, dois casos: `case .voice(let s) where s < 60:` e `case .voice(let s):`." },
+]
+[unit.step.pt]
+title = "Uma lista de mensagens"
+intro = "Casos com dados diferentes."
+instructions = '''
+**Completa** a `summary`, que descreve uma mensagem numa linha:
+
+- um texto → o próprio texto, ou as primeiras 10 letras dele seguidas de `...` se for mais comprido;
+- uma fotografia → `photo (<largura>x<altura>)`;
+- uma mensagem de voz → `voice, <n>s`, ou `voice, <m>min<s>s` a partir de 60 segundos.
+
+- `summary(.photo(width: 800, height: 600))` → `"photo (800x600)"`
+- `summary(.voice(seconds: 75))` → `"voice, 1min15s"`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+enum Message {
+    case text(String)
+    case photo(width: Int, height: Int)
+    case voice(seconds: Int)
+}
+
+// Describe the message in one line.
+func summary(_ message: Message) -> String {
+    switch message {
+    case .text(let t):
+        return t.count > 10 ? "\(t.prefix(10))..." : t
+    case .photo(let width, let height):
+        return "photo (\(width)x\(height))"
+    case .voice(let s) where s < 60:
+        return "voice, \(s)s"
+    case .voice(let s):
+        return "voice, \(s / 60)min\(s % 60)s"
+    }
+}
+'''
+justification = '''
+Only the text costs anything: counting its n letters.
+'''
+justification_pt = '''
+Só o texto é que custa alguma coisa: contar as suas n letras.
+'''
+
+[[unit]]
+id = "sw-u13-protocols"
+title = "What a type can do"
+intro = '''
+A shop accepts several forms of payment, and does not want to know how each one works: it is enough that they know how to pay. A **protocol** is that promise. Structs, classes and enums can make it, and your code works with all of them, even with those that somebody writes next year.
+'''
+difficulty = 13
+level = "intermediate"
+
+[unit.pt]
+title = "O que um tipo sabe fazer"
+intro = '''
+Uma loja aceita várias formas de pagamento, e não quer saber como funciona cada uma: basta que saibam pagar. Um **protocolo** é essa promessa. Structs, classes e enums podem fazê-la, e o teu código funciona com todos, até com os que alguém escrever para o ano.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u13-lesson"
+title = "Protocols and extensions"
+points = 5
+difficulty = 13
+intro = '''
+A promise, who keeps it, and what comes for free.
+'''
+[unit.step.pt]
+title = "Protocolos e extensões"
+intro = '''
+Uma promessa, quem a cumpre, e o que vem de graça.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "protocol"
+md.en = '''
+## A promise
+
+A `protocol` lists what a type must have, without saying how. `{ get }` means that the property can at least be read.
+
+`struct Fixed: Discount` promises to have all of it, and the compiler checks. A type can make several promises, separated by commas.
+'''
+md.pt = '''
+## Uma promessa
+
+Um `protocol` faz a lista do que um tipo tem de ter, sem dizer como. O `{ get }` quer dizer que a propriedade pode, pelo menos, ser lida.
+
+O `struct Fixed: Discount` promete ter tudo isso, e o compilador verifica. Um tipo pode fazer várias promessas, separadas por vírgulas.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "protocol-run"
+code = '''
+protocol Discount {
+    var name: String { get }
+    func apply(to price: Int) -> Int
+}
+
+struct Fixed: Discount {
+    let name = "fixed"
+    let amount: Int
+    func apply(to price: Int) -> Int { max(0, price - amount) }
+}
+
+struct Percent: Discount {
+    let percent: Int
+    var name: String { "\(percent)%" }
+    func apply(to price: Int) -> Int { price - price * percent / 100 }
+}
+
+let discounts: [any Discount] = [Fixed(amount: 300), Percent(percent: 10)]
+for d in discounts {
+    print(d.name, d.apply(to: 2000))
+}
+'''
+output = '''
+fixed 1700
+10% 1800
+'''
+note.en = '''
+`any Discount` is «some type that makes this promise». The list mixes two different structs. The property can be kept or calculated.
+'''
+note.pt = '''
+`any Discount` é «um tipo qualquer que faz esta promessa». A lista mistura dois structs diferentes. A propriedade pode ser guardada ou calculada.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-kept"
+code = '''
+protocol Discount {
+    func apply(to price: Int) -> Int
+}
+struct Free: Discount {
+    func apply(price: Int) -> Int { 0 }
+}
+print(Free().apply(price: 100))
+'''
+error = "has different argument labels from those required by protocol 'Discount'"
+fixed = '''
+protocol Discount {
+    func apply(to price: Int) -> Int
+}
+struct Free: Discount {
+    func apply(to price: Int) -> Int { 0 }
+}
+print(Free().apply(to: 100))
+'''
+note.en = '''
+The label is part of the promise: `apply(to:)` and `apply(price:)` are two different methods.
+'''
+note.pt = '''
+A etiqueta faz parte da promessa: `apply(to:)` e `apply(price:)` são dois métodos diferentes.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "extension"
+md.en = '''
+## What comes for free
+
+An `extension` adds methods to a type that already exists, even to `Int` or `String`. On a **protocol**, it adds them to **all** those who make the promise.
+
+If the method is also in the list of the protocol, the one of the extension is the **default**: each type can write its own.
+'''
+md.pt = '''
+## O que vem de graça
+
+Uma `extension` junta métodos a um tipo que já existe, até ao `Int` ou ao `String`. Num **protocolo**, junta-os a **todos** os que fazem a promessa.
+
+Se o método também estiver na lista do protocolo, o da extensão é o que vale **por omissão**: cada tipo pode escrever o seu.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "default-method"
+code = '''
+protocol Animal {
+    var name: String { get }
+    func sound() -> String
+}
+extension Animal {
+    func sound() -> String { "..." }
+    func hello() -> String { "\(name): \(sound())" }
+}
+struct Fish: Animal { let name = "fish" }
+struct Dog: Animal {
+    let name = "dog"
+    func sound() -> String { "woof" }
+}
+
+print(Fish().hello())
+print(Dog().hello())
+'''
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "self", value = "Fish" },
+  { name = "name", value = "\"fish\"" },
+]
+[unit.step.lesson.frames.note]
+en = "`hello` is only written here, and serves all the animals."
+pt = "O `hello` só está escrito aqui, e serve a todos os animais."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "self", value = "Fish" },
+  { name = "sound()", value = "\"...\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The fish has no `sound` of its own: the default one is used."
+pt = "O peixe não tem um `sound` seu: usa-se o que vale por omissão."
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "self", value = "Dog" },
+  { name = "name", value = "\"dog\"" },
+  { name = "sound()", value = "\"woof\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The dog has its own, and `hello` calls that one."
+pt = "O cão tem o seu, e o `hello` chama esse."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "extension-run"
+code = '''
+extension Int {
+    var isEven: Bool { self % 2 == 0 }
+    func times(_ text: String) -> String { String(repeating: text, count: self) }
+}
+
+extension String {
+    var shout: String { uppercased() + "!" }
+}
+
+print(4.isEven, 7.isEven)
+print(3.times("ab"))
+print("hello".shout)
+'''
+output = '''
+true false
+ababab
+HELLO!
+'''
+note.en = '''
+Inside, `self` is the number or the text before the dot.
+'''
+note.pt = '''
+Lá dentro, o `self` é o número ou o texto antes do ponto.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "known"
+md.en = '''
+## Promises you already know
+
+- `Equatable`: compares with `==`. In a struct, it is enough to write its name.
+- `Comparable`: has an order. Write the `<`, and `sorted()`, `max()` and `>` come for free.
+- `CustomStringConvertible`: has a `description`, which is what `print` shows.
+'''
+md.pt = '''
+## Promessas que já conheces
+
+- `Equatable`: compara-se com `==`. Num struct, basta escrever o nome.
+- `Comparable`: tem uma ordem. Escreve o `<`, e o `sorted()`, o `max()` e o `>` vêm de graça.
+- `CustomStringConvertible`: tem uma `description`, que é o que o `print` mostra.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "known-run"
+code = '''
+struct Money: Comparable, CustomStringConvertible {
+    let cents: Int
+    var description: String { "\(cents / 100) Kz" }
+
+    static func < (a: Money, b: Money) -> Bool {
+        a.cents < b.cents
+    }
+}
+
+let prices = [Money(cents: 90000), Money(cents: 25000), Money(cents: 40000)]
+print(prices.sorted())
+print(prices.max()!)
+print(prices[0] > prices[1], prices[0] == prices[1])
+'''
+output = '''
+[250 Kz, 400 Kz, 900 Kz]
+900 Kz
+true false
+'''
+note.en = '''
+You wrote only one comparison, and got a whole family of operations.
+'''
+note.pt = '''
+Escreveste uma só comparação, e recebeste uma família inteira de operações.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "some"
+md.en = '''
+## some and any
+
+`func show(_ x: some Animal)` receives **one** type that makes the promise, known when compiling: it is the fastest. `any Animal` is a box for **any** of them: you need it to mix several in the same list.
+'''
+md.pt = '''
+## some e any
+
+O `func show(_ x: some Animal)` recebe **um** tipo que faz a promessa, conhecido ao compilar: é o mais rápido. O `any Animal` é uma caixa para **qualquer** deles: precisas dela para misturar vários na mesma lista.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-equatable"
+code = '''
+struct Point { let x: Int }
+print([Point(x: 1)] == [Point(x: 1)])
+'''
+error = "operator function '==' requires that 'Point' conform to 'Equatable'"
+fixed = '''
+struct Point: Equatable { let x: Int }
+print([Point(x: 1)] == [Point(x: 1)])
+'''
+note.en = '''
+Two lists can only be compared if their values can. One word solves it.
+'''
+note.pt = '''
+Duas listas só se podem comparar se os valores delas também puderem. Uma palavra resolve.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "list"
+question.en = "You want a list with a `Dog` and a `Fish`. What is its type?"
+question.pt = "Queres uma lista com um `Dog` e um `Fish`. De que tipo é?"
+options = [
+  { en = "`[some Animal]`", pt = "`[some Animal]`" },
+  { en = "`[any Animal]`", pt = "`[any Animal]`" },
+  { en = "`[Dog]`", pt = "`[Dog]`" },
+]
+answer = 1
+why.en = "`some` is a single type, always the same one. `any` accepts them mixed."
+why.pt = "O `some` é um só tipo, sempre o mesmo. O `any` aceita-os misturados."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "A promise", pt = "Uma promessa" },
+    { en = "`protocol Shape { func area() -> Int }`", pt = "`protocol Shape { func area() -> Int }`" },
+  ],
+  [
+    { en = "Keep it", pt = "Cumpri-la" },
+    { en = "`struct Square: Shape { … }`", pt = "`struct Square: Shape { … }`" },
+  ],
+  [
+    { en = "Add to those who keep it", pt = "Juntar algo a quem a cumpre" },
+    { en = "`extension Shape { … }`", pt = "`extension Shape { … }`" },
+  ],
+  [
+    { en = "Several types in a list", pt = "Vários tipos numa lista" },
+    { en = "`[any Shape]`", pt = "`[any Shape]`" },
+  ],
+  [
+    { en = "Have an order", pt = "Ter uma ordem" },
+    { en = "`Comparable`, with `static func <`", pt = "`Comparable`, com `static func <`" },
+  ],
+  [
+    { en = "What `print` shows", pt = "O que o `print` mostra" },
+    { en = "`var description: String`", pt = "`var description: String`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u13-x1-pricing-rules"
-title = "A checkout with pluggable pricing rules"
+title = "Promotions in the shop"
 points = 30
 difficulty = 13
+task = "write"
 entry = "total"
-intro = '''
-The **strategy pattern** puts each interchangeable algorithm behind one interface, so new
-variants plug in without touching the code that uses them. In Swift the interface is a
-protocol, the variants are small structs, and shared helpers live in a protocol extension.
-'''
+intro = "Two rules, and a total that accepts any of them."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Write four pieces, without changing the names:
 
-The starter declares an `Item` (a product code and a price in cents) and the protocol every
-pricing rule conforms to:
+1. `matching`, in the extension: the items with the `sku` of the rule, in the same order;
+2. `BuyNGetOneFree`: in each complete group of `n + 1` items, one is free, always the **cheapest** ones. If `n < 1`, the discount is 0;
+3. `BulkDiscount`: with at least `minQuantity` items, each one has `centsOffEach` off, but never more than its price;
+4. `total`: the sum of the prices minus the discounts of all the rules, never below 0.
 
-```swift
-protocol PricingRule {
-    var sku: String { get }
-    func discount(for items: [Item]) -> Int
-}
-```
+With apples at 50 and teas at 300:
 
-Implement four pieces (keep every declaration's name and signature):
+- `BuyNGetOneFree(sku: "apple", n: 2)` with three apples → 50 off
+- `BulkDiscount(sku: "tea", minQuantity: 3, centsOffEach: 25)` with four teas → 100 off
+- `total([apple, tea], rules: [])` → `350`
 
-1. **`extension PricingRule { func matching(_ items: [Item]) -> [Item] }`**, a default
-   implementation shared by all rules: the items whose `sku` equals the rule's `sku`, in their
-   original order.
-2. **`BuyNGetOneFree(sku:n:)`**: for every complete group of `n + 1` matching items, one is
-   free. The free items are the **cheapest** matching items, so the discount is the sum of the
-   `count / (n + 1)` lowest matching prices. If `n < 1`, the discount is 0.
-3. **`BulkDiscount(sku:minQuantity:centsOffEach:)`**: if there are at least `minQuantity`
-   matching items, each of them gets `centsOffEach` off, but never more than its own price.
-   Otherwise the discount is 0.
-4. **`func total(_ items: [Item], rules: [any PricingRule]) -> Int`**: the sum of all prices,
-   minus the discount of every rule, each computed on the whole basket. Rules stack. The total
-   never goes below 0.
-
-`total` must work with **any** type that conforms to `PricingRule`, including rules the tests
-define themselves, which will rely on your `matching`.
-
-Examples (apples cost 50, tea costs 300):
-
-- `total([apple, tea], rules: [])` is `350`.
-- `BuyNGetOneFree(sku: "apple", n: 2)` on three apples gives a discount of `50`.
-- `BulkDiscount(sku: "tea", minQuantity: 3, centsOffEach: 25)` on four teas gives `100`, and
-  on two teas gives `0`.
-- `BulkDiscount(sku: "apple", minQuantity: 1, centsOffEach: 70)` on one apple gives `50`.
-
-**Hint:** write `matching` with `filter`, then build both rules on top of it; `sorted()`,
-`prefix(_:)` and `reduce` do most of the work.
-
-Hidden tests decide correctness.
+The tests also bring rules of their own, which use your `matching`.
 '''
 starter = '''
 struct Item: Equatable {
@@ -8219,8 +8223,33 @@ test("large baskets") {
     self.equal(total(basket, rules: [BuyNGetOneFree(sku: "apple", n: 2)]), 1_000_000)
 }
 '''
+hints = [
+  { en = "`matching` is a `filter`, and the two rules start with it.", pt = "O `matching` é um `filter`, e as duas regras começam por ele." },
+  { en = "How many are free: `count / (n + 1)`. Sort the prices and add up that many of the first ones, with `prefix`.", pt = "Quantos são grátis: `count / (n + 1)`. Ordena os preços e soma essa quantidade dos primeiros, com o `prefix`." },
+  { en = "`min(centsOffEach, item.priceCents)` for each one, and `max(0, …)` in the total.", pt = "`min(centsOffEach, item.priceCents)` para cada um, e `max(0, …)` no total." },
+]
+[unit.step.pt]
+title = "Promoções na loja"
+intro = "Duas regras, e um total que aceita qualquer uma."
+instructions = '''
+Escreve quatro peças, sem mudar os nomes:
 
+1. o `matching`, na extensão: os artigos com o `sku` da regra, pela mesma ordem;
+2. a `BuyNGetOneFree`: em cada grupo completo de `n + 1` artigos, um é grátis, sempre os **mais baratos**. Se `n < 1`, o desconto é 0;
+3. a `BulkDiscount`: com pelo menos `minQuantity` artigos, cada um tem `centsOffEach` de desconto, mas nunca mais do que o seu preço;
+4. a `total`: a soma dos preços menos os descontos de todas as regras, nunca abaixo de 0.
+
+Com maçãs a 50 e chás a 300:
+
+- `BuyNGetOneFree(sku: "apple", n: 2)` com três maçãs → 50 de desconto
+- `BulkDiscount(sku: "tea", minQuantity: 3, centsOffEach: 25)` com quatro chás → 100 de desconto
+- `total([apple, tea], rules: [])` → `350`
+
+Os testes também trazem regras deles, que usam o teu `matching`.
+'''
 [unit.step.gabarito]
+time = "O(n log n + r·n)"
+space = "O(n)"
 solution = '''
 struct Item: Equatable {
     let sku: String
@@ -8268,473 +8297,580 @@ func total(_ items: [Item], rules: [any PricingRule]) -> Int {
     return max(0, gross - off)
 }
 '''
-time = "O(n log n + r·n)"
-space = "O(n)"
 justification = '''
-Let `n` be the number of items and `r` the number of rules. `matching` is one `filter` pass,
-O(n) time and up to O(n) space for the matches. `BulkDiscount` adds a single `reduce` over the
-matches, so it stays **O(n)**. `BuyNGetOneFree` must find the cheapest `k` matching prices, and
-sorting the `m` matching prices costs O(m log m), at most **O(n log n)**; summing the prefix
-is O(m). `total` sums the prices once (O(n)) and asks each of the `r` rules for its discount,
-so the whole checkout is **O(n log n + r·n)** time with **O(n)** extra space for the matched
-and sorted prices.
-
-The design is the interesting part. `total` depends only on the `PricingRule` contract, so a
-new rule, like the `FlatOff` struct the tests declare, plugs in without changing `total` at
-all. `matching` lives in a protocol extension, so every rule, yours or the tests', gets it
-without writing it. Clamping with `max(0, gross - off)` and capping each bulk discount with
-`min(centsOffEach, price)` keep stacked rules from producing a negative bill.
-
-Sorting is simple and fast enough here. A selection algorithm (quickselect) could find the `k`
-cheapest prices in O(m) expected time, but the gain only matters for very large baskets; a
-heap of size `k` is another option, at O(m log k).
+Each of the r rules goes over the n items, and the first type sorts its own.
 '''
-
-# ══ sw-u14-closures ════════════════════════════════════════════════════════
-
-[[unit]]
-id = "sw-u14-closures"
-title = "Closures, captures and @escaping"
-level = "intermediate"
-difficulty = 14
-intro = '''
-A closure is a function you can write inline, store in a variable and pass around like any
-other value. Closures remember the variables they use from their surroundings, which is what
-makes callbacks, counters and event handlers possible. You will shorten closure syntax step by
-step, capture state, store escaping closures, and build an event emitter.
-'''
-concepts = '''
-## The idea
-
-In Swift, functions are **first-class values**: a function has a type, such as
-`(Int) -> String`, and can be stored in a variable, put in an array, passed as an argument and
-returned from another function. A **closure** is an unnamed function written inline, right
-where it is needed. You have used them already with `map`, `filter` and `sorted(by:)`.
-
-What makes closures powerful is **capturing**. A closure can use variables from the scope
-where it was written, and it keeps them alive for as long as the closure itself lives, even
-after that scope has returned. A counter that remembers its count, or a button handler that
-remembers which screen it belongs to, are both captured state.
-
-## How Swift does it
-
-The full syntax names parameters and the return type before `in`. Swift lets you drop
-whatever it can infer:
-
-```swift
-let square: (Int) -> Int = { (x: Int) -> Int in return x * x }
-let same: (Int) -> Int = { x in x * x }       // types inferred, single expression
-let nums = [3, 1, 2].sorted { $0 > $1 }       // shorthand names $0, $1
-let alsoNums = [3, 1, 2].sorted(by: >)        // an operator is a function too
-```
-
-- When the last argument is a closure, write it **after** the parentheses as a **trailing
-  closure**, and drop empty parentheses entirely: `numbers.map { $0 * 2 }`.
-- Captured variables are captured **by reference**: the closure sees later changes, and its own
-  changes are visible outside. A **capture list** such as `{ [count] in ... }` copies the value
-  at the moment the closure is created instead.
-- A closure parameter is **non-escaping** by default: it may only be called before the function
-  returns. Mark it `@escaping` when the function stores it or calls it later.
-
-```swift
-var handlers: [() -> Void] = []
-func register(_ h: @escaping () -> Void) { handlers.append(h) }
-```
-
-## What is special or tricky
-
-- Storing a plain closure parameter fails with
-  `converting non-escaping parameter 'h' to generic parameter 'Element' may allow it to escape`,
-  or `escaping closure captures non-escaping parameter`. Add `@escaping`.
-- Inside a class, an escaping closure that uses a property must say `self.` explicitly:
-  `reference to property 'x' in closure requires explicit use of 'self'`. Swift wants you to
-  notice that the closure keeps the object alive. Unit 27 explains the `[weak self]` capture
-  list that breaks such retain cycles.
-- `$0` with a multi-line body quickly becomes unreadable; name the parameters instead.
-- Under Swift 6's strict concurrency, a closure handed to another task must be `@Sendable` and
-  may not capture mutable local variables. Units 22 to 24 cover this; everything here runs on
-  one thread.
-
-## What you will practise
-
-You will rewrite one sort from the longest closure syntax to the shortest, build counters that
-capture state, compare a live capture with a capture list, and queue escaping closures to run
-later. The challenge is an event emitter that stores handlers and calls them on demand.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u14-c1-functions-as-values"
-title = "Functions as values, closures as captured state"
-points = 5
-difficulty = 14
-intro = '''
-Treating functions as values lets code take behaviour as a parameter: a sort that accepts the
-comparison, a button that accepts what to do when tapped. Closures add memory to that
-behaviour by capturing the variables around them.
-'''
-body = '''
-## A function type
-
-Every function has a type written as its parameter types and its result:
-
-```swift
-func double(_ x: Int) -> Int { x * 2 }
-let f: (Int) -> Int = double
-print(f(21))   // 42
-```
-
-`f` holds the function itself, not a result. A closure expression creates the same kind of
-value inline:
-
-```swift
-let triple: (Int) -> Int = { x in x * 3 }
-```
-
-## Passing behaviour in
-
-Many standard-library methods take a closure that decides one detail of their work:
-
-```swift
-let names = ["Zoe", "al", "Bob"]
-let sorted = names.sorted { $0.lowercased() < $1.lowercased() }
-```
-
-`sorted` knows how to sort; the closure only says what "smaller" means.
-
-## Capturing
-
-A closure can use variables from where it was written, and it keeps them alive:
-
-```swift
-func makeGreeter(greeting: String) -> (String) -> String {
-    return { name in "\(greeting), \(name)!" }
-}
-let hello = makeGreeter(greeting: "Hello")
-print(hello("Ada"))   // Hello, Ada!
-```
-
-`makeGreeter` has returned, yet `hello` still knows `greeting`. Each call to `makeGreeter`
-creates a new closure with its own captured `greeting`. When the captured variable is a `var`,
-the closure can also change it, and that is how a closure carries state from one call to the
-next.
-
-## Escaping
-
-If a function stores a closure parameter for later, the closure **escapes** the call, and the
-parameter must be marked `@escaping`. The annotation tells callers that whatever the closure
-captures may live much longer than the call itself.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u14-d1-closure-syntax"
-title = "From full closure syntax to $0"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Swift's type inference lets one closure be written at several levels of detail, from fully
-annotated to a bare operator. All of them compile to the same function; choosing the right one
-is a question of readability.
-'''
-prompt = '''
-Sort the same words four times, each time with a shorter closure, store a closure in a
-constant, and call a function with a trailing closure.
-
-**Why:** closures appear in almost every Swift API, and recognising all the short forms is
-essential for reading real code.
-'''
-target = '''
-let words = ["pear", "fig", "banana", "kiwi"]
-
-let byLengthFull = words.sorted(by: { (a: String, b: String) -> Bool in
-    return a.count < b.count
-})
-let byLengthShort = words.sorted { a, b in a.count < b.count }
-let byLengthShortest = words.sorted { $0.count < $1.count }
-let alphabetical = words.sorted(by: <)
-
-print(byLengthFull)
-print(byLengthShort == byLengthShortest)
-print(alphabetical)
-
-let shout: (String) -> String = { word in
-    word.uppercased() + "!"
-}
-print(words.map(shout))
-
-func repeatTwice(_ action: () -> Void) {
-    action()
-    action()
-}
-repeatTwice {
-    print("trailing closure")
-}
-'''
-line_comments = [
-  "The words to sort.",
-  "",
-  "The full form: parameter names, their types and the return type, before `in`.",
-  "An explicit `return` inside the body.",
-  "The closure ends and so does the argument list.",
-  "Trailing closure, inferred types, implicit return of a single expression.",
-  "Shorthand argument names: `$0` is the first parameter, `$1` the second.",
-  "The `<` operator on strings is itself a function of the right type.",
-  "",
-  "Prints `[\"fig\", \"pear\", \"kiwi\", \"banana\"]`.",
-  "Prints `true`: the short forms sort the same way.",
-  "Prints the words in alphabetical order.",
-  "",
-  "A closure stored in a constant, with its type written out.",
-  "Its single expression is the result.",
-  "",
-  "Passes the stored closure to `map` like any other value.",
-  "",
-  "A function that takes a closure parameter.",
-  "Calls it once.",
-  "And again.",
-  "",
-  "The closure follows the call as a trailing closure; no parentheses needed.",
-  "Printed twice by `repeatTwice`.",
-  "",
-]
-explanation = '''
-All three length-based sorts produced `["fig", "pear", "kiwi", "banana"]`. `pear` stays
-before `kiwi` because both have four letters and Swift's sort is **stable**: equal elements
-keep their original order. `sorted(by: <)` passed the string comparison operator itself,
-giving alphabetical order. `words.map(shout)` showed that a stored closure is just a value of
-type `(String) -> String`, and the trailing closure ran twice inside `repeatTwice`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u14-d2-capturing"
-title = "Capturing state and capture lists"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A closure that captures a variable keeps it alive and shares it, so state survives between
-calls; this pairing of code with remembered variables is what computer science calls a
-**closure** in the first place. A capture list copies a value instead, freezing it at the
-moment the closure is created.
-'''
-prompt = '''
-Build two independent counters from one factory function, then compare a closure that
-captures a variable by reference with one that copies it through a capture list.
-
-**Why:** knowing whether a closure sees later changes is the difference between a working
-callback and a confusing bug.
-'''
-target = '''
-func makeCounter(step: Int) -> () -> Int {
-    var total = 0
-    return {
-        total += step
-        return total
-    }
-}
-
-let byOne = makeCounter(step: 1)
-let byTen = makeCounter(step: 10)
-print(byOne(), byOne(), byOne())
-print(byTen(), byTen())
-print(byOne())
-
-func captureDemo() {
-    var level = 1
-    let live = { "live sees \(level)" }
-    let snapshot = { [level] in "snapshot sees \(level)" }
-    level = 5
-    print(live())
-    print(snapshot())
-}
-captureDemo()
-'''
-line_comments = [
-  "Returns a function that takes nothing and returns an `Int`.",
-  "A local variable that the returned closure will capture.",
-  "The closure is the return value.",
-  "Changes the captured variable; it lives on after `makeCounter` returns.",
-  "Returns the running total.",
-  "",
-  "",
-  "",
-  "A counter that steps by 1, with its own `total`.",
-  "A second counter with a separate `total`.",
-  "Prints `1 2 3`.",
-  "Prints `10 20`; it does not disturb the first counter.",
-  "Prints `4`: the first counter remembered 3.",
-  "",
-  "Compares the two kinds of capture.",
-  "The variable both closures refer to.",
-  "Captures `level` by reference: it reads the current value when called.",
-  "The capture list `[level]` copies the value now, while it is 1.",
-  "Changes the variable after both closures were created.",
-  "Prints `live sees 5`.",
-  "Prints `snapshot sees 1`.",
-  "",
-  "Runs the comparison.",
-]
-explanation = '''
-Each call to `makeCounter` created a fresh `total` and a closure bound to it, so `byOne` and
-`byTen` counted independently and `byOne()` resumed at 4. The variable outlived the function
-call because the closure captured it. In `captureDemo`, `live` captured `level` itself and
-saw the later assignment (`5`), while `snapshot` copied the value into its capture list when it
-was created and kept seeing `1`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u14-d3-escaping"
-title = "Storing escaping closures"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A closure that is stored and called after the function that received it has returned
-**escapes** that function. Swift makes escaping explicit with `@escaping`, because the closure
-and everything it captures now outlive the call, which matters for memory and for concurrency.
-'''
-prompt = '''
-Write a `TaskQueue` that stores escaping jobs and runs them later, and contrast it with a
-function whose non-escaping closure runs immediately.
-
-**Why:** deferred work queues, completion handlers and event callbacks all rely on escaping
-closures, and the annotation documents that the closure outlives the call.
-'''
-target = '''
-final class TaskQueue {
-    private var pending: [() -> Void] = []
-
-    func add(_ job: @escaping () -> Void) {
-        pending.append(job)
-    }
-
-    func runAll() -> Int {
-        let jobs = pending
-        pending.removeAll()
-        for job in jobs { job() }
-        return jobs.count
-    }
-}
-
-func measure(_ label: String, _ work: () -> Int) {
-    print(label, work())
-}
-
-let queue = TaskQueue()
-var log: [String] = []
-for name in ["build", "test", "deploy"] {
-    queue.add { log.append("ran \(name)") }
-}
-print("queued, log has", log.count, "entries")
-measure("jobs run:") { queue.runAll() }
-print(log)
-measure("second run:") { queue.runAll() }
-'''
-line_comments = [
-  "A class that keeps closures to run later.",
-  "The stored jobs: an array of functions.",
-  "",
-  "`@escaping` is required because the closure is stored past the call.",
-  "Keeps the job; nothing runs yet.",
-  "",
-  "",
-  "Runs every stored job and reports how many ran.",
-  "Takes a snapshot of the queue.",
-  "Empties the queue, so each job runs only once.",
-  "Calls each stored closure.",
-  "The number of jobs that ran.",
-  "",
-  "",
-  "",
-  "A non-escaping closure parameter: it is called before `measure` returns.",
-  "Runs the closure immediately and prints its result.",
-  "",
-  "",
-  "One shared queue.",
-  "A log that the jobs will append to.",
-  "Queues one job per name.",
-  "Each job captures `name` and the shared `log`.",
-  "",
-  "Prints `queued, log has 0 entries`: no job has run yet.",
-  "Runs the three jobs and prints `jobs run: 3`.",
-  "Prints `[\"ran build\", \"ran test\", \"ran deploy\"]`.",
-  "Prints `second run: 0`: the queue was emptied.",
-]
-explanation = '''
-`add` only stored each closure, which is why the log was still empty after queueing. The jobs
-ran later, inside `runAll`, long after each `add` call had returned, so their parameter had to
-be `@escaping`. Every job captured its own `name` and the shared `log` array, which ended up
-holding the three entries in order. `measure` took a non-escaping closure and called it
-straight away; omitting `@escaping` there lets the compiler know the closure dies with the call.
+justification_pt = '''
+Cada uma das r regras percorre os n artigos, e a do primeiro tipo ordena os seus.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u13-x2-version"
+title = "Version 1.10 before 1.9"
+points = 25
+difficulty = 13
+task = "fix"
+entry = "Version"
+intro = "The order of a type."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+A `Version` has a `major` and a `minor`. `<` should compare the `major`, and only if they are the same, the `minor`. It compares texts, and `"1.10"` comes before `"1.9"`. **Fix it.**
+
+- `[1.10, 1.9, 0.12].sorted()` → 0.12, 1.9, 1.10
+'''
+starter = '''
+struct Version: Comparable, CustomStringConvertible {
+    let major: Int
+    let minor: Int
+
+    var description: String { "\(major).\(minor)" }
+
+    static func < (a: Version, b: Version) -> Bool {
+        return a.description < b.description
+    }
+}
+'''
+tests = '''
+func v(_ a: Int, _ b: Int) -> Version { Version(major: a, minor: b) }
+
+test("the order") {
+    self.equal([v(1, 10), v(1, 9), v(0, 12)].sorted().map { $0.description }, ["0.12", "1.9", "1.10"])
+}
+test("major first") {
+    self.expect(v(2, 0) < v(10, 0), "2.0 comes before 10.0")
+    self.expect(v(1, 99) < v(2, 0), "1.99 comes before 2.0")
+    self.expect(!(v(2, 1) < v(1, 5)), "2.1 does not come before 1.5")
+}
+test("equal ones") {
+    self.expect(!(v(1, 1) < v(1, 1)), "neither comes before")
+    self.equal(v(1, 1), v(1, 1))
+}
+test("it still shows itself in the same way") { self.equal(v(3, 4).description, "3.4") }
+'''
+hints = [
+  { en = "Compare numbers, not the texts.", pt = "Compara números, e não os textos." },
+  { en = "`a.major != b.major ? a.major < b.major : a.minor < b.minor`", pt = "`a.major != b.major ? a.major < b.major : a.minor < b.minor`" },
+]
+[unit.step.pt]
+title = "A versão 1.10 antes da 1.9"
+intro = "A ordem de um tipo."
+instructions = '''
+Uma `Version` tem um `major` e um `minor`. O `<` devia comparar o `major`, e só se forem iguais, o `minor`. Compara textos, e `"1.10"` vem antes de `"1.9"`. **Corrige-o.**
+
+- `[1.10, 1.9, 0.12].sorted()` → 0.12, 1.9, 1.10
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+struct Version: Comparable, CustomStringConvertible {
+    let major: Int
+    let minor: Int
+
+    var description: String { "\(major).\(minor)" }
+
+    static func < (a: Version, b: Version) -> Bool {
+        return a.major != b.major ? a.major < b.major : a.minor < b.minor
+    }
+}
+'''
+justification = '''
+At most two comparisons of numbers.
+'''
+justification_pt = '''
+No máximo duas comparações de números.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u13-x3-notify"
+title = "Tell everyone"
+points = 30
+difficulty = 13
+task = "complete"
+entry = "sendAll"
+intro = "A default, and one type that changes it."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+A `Channel` sends a message and returns the text that went out. **Complete**:
+
+- `format`, in the extension: by default, `[<name>] <message>`;
+- `Sms`, which writes its own `format`: only the first 10 letters of the message, without a name;
+- `sendAll`: the texts sent by all the channels, in order.
+
+- `Email().send("hello")` → `"[email] hello"`; `Sms().send("a long message")` → `"a long mes"`
+'''
+starter = '''
+protocol Channel {
+    var name: String { get }
+    func format(_ message: String) -> String
+}
+
+extension Channel {
+    // TODO: "[<name>] <message>"
+    func format(_ message: String) -> String { message }
+
+    func send(_ message: String) -> String { format(message) }
+}
+
+struct Email: Channel {
+    let name = "email"
+}
+
+struct Sms: Channel {
+    let name = "sms"
+    // TODO: its own format
+}
+
+// Return the texts sent by all the channels.
+func sendAll(_ message: String, to channels: [any Channel]) -> [String] {
+    return []
+}
+'''
+tests = '''
+struct Loud: Channel {
+    let name = "loud"
+    func format(_ message: String) -> String { message.uppercased() }
+}
+
+test("the default") { self.equal(Email().send("hello"), "[email] hello") }
+test("sms") {
+    self.equal(Sms().send("a long message"), "a long mes")
+    self.equal(Sms().send("short"), "short")
+}
+test("all of them") {
+    self.equal(sendAll("good morning", to: [Sms(), Email(), Loud()]),
+               ["good morni", "[email] good morning", "GOOD MORNING"])
+    self.equal(sendAll("x", to: []), [])
+}
+'''
+hints = [
+  { en = "In `Sms`: `func format(_ message: String) -> String { String(message.prefix(10)) }`.", pt = "No `Sms`: `func format(_ message: String) -> String { String(message.prefix(10)) }`." },
+  { en = "`channels.map { $0.send(message) }`", pt = "`channels.map { $0.send(message) }`" },
+]
+[unit.step.pt]
+title = "Avisar toda a gente"
+intro = "Um valor por omissão, e um tipo que o muda."
+instructions = '''
+Um `Channel` envia uma mensagem e devolve o texto que saiu. **Completa**:
+
+- o `format`, na extensão: por omissão, `[<nome>] <mensagem>`;
+- o `Sms`, que escreve o seu próprio `format`: só as primeiras 10 letras da mensagem, sem nome;
+- a `sendAll`: os textos enviados por todos os canais, por ordem.
+
+- `Email().send("hello")` → `"[email] hello"`; `Sms().send("a long message")` → `"a long mes"`
+'''
+[unit.step.gabarito]
+time = "O(c × n)"
+space = "O(c × n)"
+solution = '''
+protocol Channel {
+    var name: String { get }
+    func format(_ message: String) -> String
+}
+
+extension Channel {
+    func format(_ message: String) -> String { "[\(name)] \(message)" }
+
+    func send(_ message: String) -> String { format(message) }
+}
+
+struct Email: Channel {
+    let name = "email"
+}
+
+struct Sms: Channel {
+    let name = "sms"
+    func format(_ message: String) -> String { String(message.prefix(10)) }
+}
+
+// Return the texts sent by all the channels.
+func sendAll(_ message: String, to channels: [any Channel]) -> [String] {
+    return channels.map { $0.send(message) }
+}
+'''
+justification = '''
+Each of the c channels copies the message, with n letters.
+'''
+justification_pt = '''
+Cada um dos c canais copia a mensagem, com n letras.
+'''
+
+[[unit]]
+id = "sw-u14-closures"
+title = "Functions as values"
+intro = '''
+«When the download ends, do this.» To say it, you have to hand over a piece of code, for somebody to run later. In Swift a function is a value like any other: it can be kept, passed on and returned. And it takes with it the variables it needs.
+'''
+difficulty = 14
+level = "intermediate"
+
+[unit.pt]
+title = "Funções como valores"
+intro = '''
+«Quando a transferência acabar, faz isto.» Para o dizer, tens de entregar um pedaço de código, para alguém correr mais tarde. Em Swift uma função é um valor como outro qualquer: pode ser guardada, passada e devolvida. E leva consigo as variáveis de que precisa.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u14-lesson"
+title = "Closures that remember"
+points = 5
+difficulty = 14
+intro = '''
+Pass a function, return a function, and keep it for later.
+'''
+[unit.step.pt]
+title = "Closures que se lembram"
+intro = '''
+Passar uma função, devolver uma função, e guardá-la para depois.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "type"
+md.en = '''
+## The type of a function
+
+A function that receives an `Int` and returns an `Int` is of the type `(Int) -> Int`. One that receives and returns nothing, `() -> Void`. With that type you can have a variable, a parameter or a list.
+
+If the last parameter is a function, the braces go **outside** the parentheses: `twice(5) { $0 + 1 }`.
+'''
+md.pt = '''
+## O tipo de uma função
+
+Uma função que recebe um `Int` e devolve um `Int` é do tipo `(Int) -> Int`. Uma que não recebe nem devolve nada, `() -> Void`. Com esse tipo podes ter uma variável, um parâmetro ou uma lista.
+
+Se o último parâmetro for uma função, as chavetas vão **fora** dos parênteses: `twice(5) { $0 + 1 }`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "type-run"
+code = '''
+func twice(_ n: Int, _ change: (Int) -> Int) -> Int {
+    return change(change(n))
+}
+
+func half(_ n: Int) -> Int { n / 2 }
+
+print(twice(5) { $0 + 10 })
+print(twice(100, half))
+
+let operations: [String: (Int, Int) -> Int] = ["+": { $0 + $1 }, "x": { $0 * $1 }]
+print(operations["x"]?(6, 7) ?? 0)
+'''
+output = '''
+25
+25
+42
+'''
+note.en = '''
+`half`, without parentheses, is the function itself, and not its result. The `?` in the last line is there because the key could be missing.
+'''
+note.pt = '''
+O `half`, sem parênteses, é a própria função, e não o resultado dela. O `?` na última linha está lá porque a chave podia faltar.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "capture"
+md.en = '''
+## It takes the variables along
+
+A closure can use the variables around it: it **captures** them. It does not take a copy, it takes the variable itself. And it goes on having it after the function where it was born has ended.
+'''
+md.pt = '''
+## Leva as variáveis consigo
+
+Uma closure pode usar as variáveis à volta dela: **captura-as**. Não leva uma cópia, leva a própria variável. E continua a tê-la depois de acabar a função em que nasceu.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "counter"
+code = '''
+func makeCounter() -> () -> Int {
+    var count = 0
+    return {
+        count += 1
+        return count
+    }
+}
+
+let a = makeCounter()
+let b = makeCounter()
+print(a(), a(), b())
+'''
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "a", value = "closure" },
+]
+heap = [
+  { id = "count of a", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "The function ended, but its `count` goes on living, because the closure uses it."
+pt = "A função acabou, mas o `count` dela continua vivo, porque a closure o usa."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "a", value = "closure" },
+  { name = "b", value = "closure" },
+]
+heap = [
+  { id = "count of a", value = "0" },
+  { id = "count of b", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "Another call, another `count`. They are not mixed."
+pt = "Outra chamada, outro `count`. Não se misturam."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "a", value = "closure" },
+  { name = "b", value = "closure" },
+]
+heap = [
+  { id = "count of a", value = "2" },
+  { id = "count of b", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "After `a()` twice."
+pt = "Depois de `a()` duas vezes."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "answer", value = "1 2 1" },
+]
+heap = [
+  { id = "count of a", value = "2" },
+  { id = "count of b", value = "1" },
+]
+[unit.step.lesson.frames.note]
+en = "Each counter remembers its own number."
+pt = "Cada contador lembra-se do seu número."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "capture-run"
+code = '''
+var price = 100
+let now = { [price] in price }
+let later = { price }
+price = 250
+print(now(), later())
+'''
+output = '''
+100 250
+'''
+note.en = '''
+`[price]`, before the `in`, asks for a **copy** at that moment. Without it, the closure sees the variable as it is when it runs.
+'''
+note.pt = '''
+O `[price]`, antes do `in`, pede uma **cópia** naquele momento. Sem ele, a closure vê a variável como ela estiver quando correr.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "escaping"
+md.en = '''
+## Keep it for later
+
+A function passed as a parameter can normally only be used **during** the call. If you want to keep it to run later, the parameter has to say `@escaping`: this one is going to survive the call.
+'''
+md.pt = '''
+## Guardar para depois
+
+Uma função passada como parâmetro só pode, normalmente, ser usada **durante** a chamada. Se a quiseres guardar para correr mais tarde, o parâmetro tem de dizer `@escaping`: esta vai sobreviver à chamada.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "escaping-run"
+code = '''
+final class Queue {
+    private var tasks: [() -> Void] = []
+
+    func add(_ task: @escaping () -> Void) {
+        tasks.append(task)
+    }
+
+    func run() {
+        for task in tasks { task() }
+        tasks = []
+    }
+}
+
+let queue = Queue()
+queue.add { print("wash") }
+queue.add { print("dry") }
+print("ready")
+queue.run()
+'''
+output = '''
+ready
+wash
+dry
+'''
+note.en = '''
+The closures were created first and only ran at the end.
+'''
+note.pt = '''
+As closures foram criadas primeiro e só correram no fim.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "non-escaping"
+code = '''
+final class Queue {
+    var tasks: [() -> Void] = []
+    func add(_ task: () -> Void) {
+        tasks.append(task)
+    }
+}
+let q = Queue()
+q.add { print("hi") }
+q.tasks[0]()
+'''
+error = "converting non-escaping parameter 'task' to generic parameter 'Element' may allow it to escape"
+fixed = '''
+final class Queue {
+    var tasks: [() -> Void] = []
+    func add(_ task: @escaping () -> Void) {
+        tasks.append(task)
+    }
+}
+let q = Queue()
+q.add { print("hi") }
+q.tasks[0]()
+'''
+note.en = '''
+Keeping it in a list means letting it escape from the call. Say it.
+'''
+note.pt = '''
+Guardá-la numa lista é deixá-la escapar da chamada. Di-lo.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "self"
+code = '''
+final class Player {
+    let name = "Ana"
+    var onWin: () -> Void = {}
+    func prepare() {
+        onWin = { print(name) }
+    }
+}
+let p = Player()
+p.prepare()
+p.onWin()
+'''
+error = "reference to property 'name' in closure requires explicit use of 'self' to make capture semantics explicit"
+fixed = '''
+final class Player {
+    let name = "Ana"
+    var onWin: () -> Void = {}
+    func prepare() {
+        onWin = { [weak self] in print(self?.name ?? "-") }
+    }
+}
+let p = Player()
+p.prepare()
+p.onWin()
+'''
+note.en = '''
+The object keeps the closure, and the closure would keep the object: neither of them would ever be deleted. `[weak self]` uses it without holding it, and that is why it becomes optional. Unit 27 explains this better.
+'''
+note.pt = '''
+O objecto guarda a closure, e a closure guardava o objecto: nenhum dos dois era alguma vez apagado. O `[weak self]` usa-o sem o segurar, e por isso passa a opcional. A unidade 27 explica isto melhor.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "when"
+question.en = "What does it print?"
+question.pt = "O que imprime?"
+code = '''
+var n = 1
+let show = { print(n) }
+n = 2
+show()
+n = 3
+'''
+options = [
+  { en = "1", pt = "1" },
+  { en = "3", pt = "3" },
+  { en = "2", pt = "2" },
+]
+answer = 2
+why.en = "It took the variable, and at the moment it ran it was worth 2."
+why.pt = "Levou a variável, e no momento em que correu ela valia 2."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "The type of a function", pt = "O tipo de uma função" },
+    { en = "`(Int) -> Bool`", pt = "`(Int) -> Bool`" },
+  ],
+  [
+    { en = "Pass one at the end", pt = "Passar uma no fim" },
+    { en = "`twice(5) { $0 + 1 }`", pt = "`twice(5) { $0 + 1 }`" },
+  ],
+  [
+    { en = "Keep it for later", pt = "Guardá-la para depois" },
+    { en = "`_ task: @escaping () -> Void`", pt = "`_ task: @escaping () -> Void`" },
+  ],
+  [
+    { en = "Take a copy", pt = "Levar uma cópia" },
+    { en = "`{ [price] in price }`", pt = "`{ [price] in price }`" },
+  ],
+  [
+    { en = "Do not hold the object", pt = "Não segurar o objecto" },
+    { en = "`{ [weak self] in self?.name }`", pt = "`{ [weak self] in self?.name }`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u14-x1-event-emitter"
-title = "An event emitter"
+title = "Who wants to know?"
 points = 30
 difficulty = 14
+task = "write"
 entry = "EventEmitter"
-intro = '''
-The **observer pattern** lets parts of a program react to events without the event source
-knowing who is listening. An event emitter is its simplest form: it stores escaping handler
-closures per event name and calls them when the event fires, which is how UI toolkits, Node.js
-and many game engines deliver events.
-'''
+intro = "Keep functions, and call them later."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Complete `EventEmitter`, which keeps functions and calls them when something happens:
 
-Complete the class `EventEmitter`. Handlers are closures of type `(String) -> Void` that
-receive the event's payload.
-
-```swift
-final class EventEmitter {
-    init()
-    func on(_ event: String, _ handler: @escaping (String) -> Void) -> Int
-    func once(_ event: String, _ handler: @escaping (String) -> Void) -> Int
-    func off(_ token: Int) -> Bool
-    func emit(_ event: String, _ payload: String) -> Int
-    func listenerCount(_ event: String) -> Int
-}
-```
-
-- `on` registers `handler` for `event` and returns a **token** that identifies it. Tokens are
-  unique across all events and never reused, even after `off`.
-- `once` does the same, but the handler is removed as soon as the event is emitted, before it
-  runs, so it runs at most once even if it emits the same event again.
-- `off` removes the handler with that token and returns `true`; it returns `false` if no such
-  handler is registered (unknown token, already removed, or a `once` handler that has fired).
-- `emit` calls the event's handlers **in registration order** with `payload` and returns how
-  many it called. It works on a **snapshot** taken when it starts: a handler registered while
-  `emit` is running is not called by that `emit`.
-- `listenerCount` returns how many handlers are currently registered for `event`.
-
-Add whatever stored properties you need; keep the method signatures (the
-`@discardableResult` attributes in the starter let callers ignore the returned values).
-
-Example:
+- `on` keeps the function for that event and returns a **number**, always new, even if others were removed;
+- `once` does the same, but the function is removed as soon as the event happens, **before** it runs;
+- `off` removes the one with that number and returns `true`, or `false` if it no longer exists;
+- `emit` calls those of the event, in order, and returns how many there were. Those that are added meanwhile only count next time;
+- `listenerCount` says how many there are for an event.
 
 ```swift
 let bus = EventEmitter()
-var log: [String] = []
-bus.on("save") { log.append("saved \($0)") }
-bus.once("save") { _ in log.append("first save") }
-bus.emit("save", "a.txt")   // 2; log: ["saved a.txt", "first save"]
+bus.on("save") { print("saved", $0) }
+bus.once("save") { _ in print("first time") }
+bus.emit("save", "a.txt")   // 2
 bus.emit("save", "b.txt")   // 1
 ```
-
-**Hint:** store a small struct per handler (token, a `once` flag and the closure) in a
-`[String: [Listener]]` dictionary, plus a counter for the next token. A second dictionary from
-token to event name makes `off` find the right list quickly.
-
-Hidden tests decide correctness.
 '''
 starter = '''
 final class EventEmitter {
@@ -8870,8 +9006,34 @@ test("many handlers") {
     self.equal(sum, (1_001...2_000).reduce(0, +))
 }
 '''
+hints = [
+  { en = "Keep a small struct for each one: the number, whether it is `once`, and the function. A dictionary goes from the event to its list.", pt = "Guarda um struct pequeno por cada uma: o número, se é `once`, e a função. Um dicionário vai do evento para a sua lista." },
+  { en = "In `emit`, copy the list to a `let`, remove the `once` ones, and only then call those of the copy.", pt = "No `emit`, copia a lista para um `let`, tira as `once`, e só depois chama as da cópia." },
+  { en = "For `off`, a second dictionary, from the number to the event, says in which list to look.", pt = "Para o `off`, um segundo dicionário, do número para o evento, diz em que lista procurar." },
+]
+[unit.step.pt]
+title = "Quem quer saber?"
+intro = "Guardar funções, e chamá-las depois."
+instructions = '''
+Completa o `EventEmitter`, que guarda funções e as chama quando alguma coisa acontece:
 
+- o `on` guarda a função para esse evento e devolve um **número**, sempre novo, mesmo que outras tenham sido tiradas;
+- o `once` faz o mesmo, mas a função é tirada mal o evento aconteça, **antes** de correr;
+- o `off` tira a que tem esse número e devolve `true`, ou `false` se já não existir;
+- o `emit` chama as do evento, por ordem, e devolve quantas eram. As que forem juntas entretanto só contam da próxima vez;
+- o `listenerCount` diz quantas há para um evento.
+
+```swift
+let bus = EventEmitter()
+bus.on("save") { print("saved", $0) }
+bus.once("save") { _ in print("first time") }
+bus.emit("save", "a.txt")   // 2
+bus.emit("save", "b.txt")   // 1
+```
+'''
 [unit.step.gabarito]
+time = "O(1) on/once, O(h) off/emit"
+space = "O(total handlers)"
 solution = '''
 final class EventEmitter {
     private struct Listener {
@@ -8928,502 +9090,583 @@ final class EventEmitter {
     }
 }
 '''
-time = "O(1) on/once, O(h) off/emit"
-space = "O(total handlers)"
 justification = '''
-Let `h` be the number of handlers registered for one event. `on` and `once` do one dictionary
-update and one array `append`, both amortised **O(1)**. `off` finds the event through
-`eventOfToken` in expected O(1), then removes the listener from that event's array with
-`removeAll(where:)`, an O(h) scan that shifts the survivors left. `emit` copies the event's
-array once (O(h)), removes the `once` handlers (O(h) each, so O(h²) only in the unusual case
-where every handler is a `once`), and calls each handler: **O(h)** plus the handlers' own work.
-`listenerCount` is O(1). The emitter stores every live handler once in `listeners` and once in
-`eventOfToken`, so the space is **O(total handlers)**.
-
-The snapshot is what keeps `emit` predictable. Iterating over a copy means a handler can call
-`on`, `off` or even `emit` on the same emitter without corrupting the loop, and Swift's arrays,
-being value types, make the copy cheap: it shares storage until one side is mutated
-(copy-on-write). Removing `once` handlers **before** calling anything is what stops a `once`
-handler that re-emits its own event from running twice.
-
-Every handler parameter is `@escaping` because it is stored in a property and called after
-`on` has returned. That also means each handler keeps alive everything it captures; a handler
-that captures the emitter itself forms a retain cycle, which unit 27 shows how to break with
-`[weak self]`.
+Registering goes to the end of a list. Emitting and removing go over the h functions of the event.
+'''
+justification_pt = '''
+Registar vai para o fim de uma lista. Emitir e tirar percorrem as h funções do evento.
 '''
 
-# ══ sw-u15-errors ══════════════════════════════════════════════════════════
+[[unit.step]]
+kind = "challenge"
+id = "sw-u14-x2-retry"
+title = "Try again"
+points = 25
+difficulty = 14
+task = "fix"
+entry = "retry"
+intro = "It calls the function too many times."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`retry` calls `action` until it returns something, at most `times` times, and returns that value, or `nil` if it never succeeds. Now it goes on calling after it has succeeded. **Fix it.**
+
+- if the second attempt succeeds, with `times: 5`, `action` is called **2** times
+'''
+starter = '''
+// Call action until it gives a value, at most `times` times.
+func retry(times: Int, _ action: () -> Int?) -> Int? {
+    var result: Int? = nil
+    for _ in 0..<max(0, times) {
+        result = action()
+    }
+    return result
+}
+'''
+tests = '''
+test("stops when it succeeds") {
+    var calls = 0
+    let r = retry(times: 5) { () -> Int? in
+        calls += 1
+        return calls == 2 ? 42 : nil
+    }
+    self.equal(r, 42)
+    self.equal(calls, 2)
+}
+test("the first time") {
+    var calls = 0
+    let r = retry(times: 3) { () -> Int? in calls += 1; return calls }
+    self.equal(r, 1)
+    self.equal(calls, 1)
+}
+test("never") {
+    var calls = 0
+    let r = retry(times: 3) { () -> Int? in calls += 1; return nil }
+    self.equal(r, nil)
+    self.equal(calls, 3)
+}
+test("no attempts") { self.equal(retry(times: 0) { 1 }, nil) }
+'''
+hints = [
+  { en = "As soon as there is a value, return it.", pt = "Mal haja um valor, devolve-o." },
+  { en = "`if let value = action() { return value }`", pt = "`if let value = action() { return value }`" },
+]
+[unit.step.pt]
+title = "Tentar outra vez"
+intro = "Chama a função vezes de mais."
+instructions = '''
+A `retry` chama a `action` até ela devolver alguma coisa, no máximo `times` vezes, e devolve esse valor, ou `nil` se nunca conseguir. Agora continua a chamar depois de já ter conseguido. **Corrige-a.**
+
+- se a segunda tentativa conseguir, com `times: 5`, a `action` é chamada **2** vezes
+'''
+[unit.step.gabarito]
+time = "O(t)"
+space = "O(1)"
+solution = '''
+// Call action until it gives a value, at most `times` times.
+func retry(times: Int, _ action: () -> Int?) -> Int? {
+    for _ in 0..<max(0, times) {
+        if let value = action() { return value }
+    }
+    return nil
+}
+'''
+justification = '''
+At most t calls to the function.
+'''
+justification_pt = '''
+No máximo t chamadas à função.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u14-x3-memo"
+title = "Do not calculate twice"
+points = 30
+difficulty = 14
+task = "complete"
+entry = "memoize"
+intro = "A function that returns a function with memory."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `memoize`: it receives a slow function and returns another, which gives the same results but only calls the slow one **the first time** for each number.
+
+- with `let fast = memoize(slow)`, `fast(3)` twice → `slow` is called once
+'''
+starter = '''
+// Return a function that remembers the results of f.
+func memoize(_ f: @escaping (Int) -> Int) -> (Int) -> Int {
+    var known: [Int: Int] = [:]
+    return { n in
+        // TODO: if it is already known, do not call f
+        let result = f(n)
+        known[n] = result
+        return result
+    }
+}
+'''
+tests = '''
+test("only once for each number") {
+    var calls = 0
+    let fast = memoize { n in calls += 1; return n * n }
+    self.equal(fast(3), 9)
+    self.equal(fast(3), 9)
+    self.equal(fast(4), 16)
+    self.equal(fast(3), 9)
+    self.equal(calls, 2)
+}
+test("each one has its own memory") {
+    let double = memoize { $0 * 2 }
+    let triple = memoize { $0 * 3 }
+    self.equal([double(5), triple(5), double(5)], [10, 15, 10])
+}
+test("remembers results that are 0") {
+    var calls = 0
+    let zero = memoize { _ in calls += 1; return 0 }
+    _ = zero(1)
+    _ = zero(1)
+    self.equal(calls, 1)
+}
+'''
+hints = [
+  { en = "The closure captured `known`: what it keeps there is still there in the next call.", pt = "A closure capturou o `known`: o que lá guarda continua lá na chamada seguinte." },
+  { en = "`if let result = known[n] { return result }`", pt = "`if let result = known[n] { return result }`" },
+]
+[unit.step.pt]
+title = "Não calcular duas vezes"
+intro = "Uma função que devolve uma função com memória."
+instructions = '''
+**Completa** a `memoize`: recebe uma função lenta e devolve outra, que dá os mesmos resultados mas só chama a lenta **na primeira vez** com cada número.
+
+- com `let fast = memoize(slow)`, `fast(3)` duas vezes → a `slow` é chamada uma vez
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(k)"
+solution = '''
+// Return a function that remembers the results of f.
+func memoize(_ f: @escaping (Int) -> Int) -> (Int) -> Int {
+    var known: [Int: Int] = [:]
+    return { n in
+        if let result = known[n] { return result }
+        let result = f(n)
+        known[n] = result
+        return result
+    }
+}
+'''
+justification = '''
+A repeated number costs a search in the dictionary, which keeps the k different ones.
+'''
+justification_pt = '''
+Um número repetido custa uma procura no dicionário, que guarda os k diferentes.
+'''
 
 [[unit]]
 id = "sw-u15-errors"
-title = "Error handling: throws, do/catch, typed throws and Result"
-level = "intermediate"
-difficulty = 15
+title = "When something fails"
 intro = '''
-Some operations fail for reasons the caller should handle: a file is missing, a number doesn't
-parse, a balance is too low. Swift makes every function that can fail say so with `throws`,
-and makes every caller acknowledge it with `try`. You will throw and catch errors, use `try?`
-and `defer`, declare typed throws and `Result`, then write a configuration parser that reports
-exactly what went wrong.
+A `nil` says that there is no answer, but not **why**. Did the file not exist? Was the password wrong? With `throws` a function can fail and say the reason, and whoever calls it cannot pretend not to have seen it.
 '''
-concepts = '''
-## The idea
+difficulty = 15
+level = "intermediate"
 
-Optionals say "there may be no value". Errors say **why** there is no value, so the caller can
-react: retry, show a message, or pass the problem up. Swift's error handling is built so that a
-failure can never be silently ignored. A function that can fail is marked `throws`, and every
-call to it is marked `try`, so the possible failure points are visible right in the code.
-
-Swift errors are not exceptions that unwind through arbitrary code. A `throw` simply returns
-an error value to the caller through a separate path, and it costs about the same as a normal
-return.
-
-## How Swift does it
-
-Any type that conforms to the empty `Error` protocol can be thrown. Enums are the usual
-choice, because each case names one failure and can carry details:
-
-```swift
-enum LoginError: Error {
-    case unknownUser(String)
-    case wrongPassword(attemptsLeft: Int)
-}
-
-func login(_ user: String, _ password: String) throws -> Session { ... }
-```
-
-- `do { try ... } catch { ... }` handles errors. `catch` clauses can match patterns, like
-  `catch LoginError.wrongPassword(let left)`, and a final plain `catch` receives any other error
-  as a constant named `error`.
-- `try?` turns a throwing call into an optional: the value on success, `nil` on any error.
-- `try!` asserts that the call cannot fail, and crashes the program if it does. Use it only
-  when a failure would be a programmer mistake.
-- `defer { ... }` schedules code to run when the current scope exits, however it exits: a
-  normal return, a `throw` or a `break`.
-- **Typed throws** (Swift 6) name the one error type a function can throw:
-  `func parse(_ s: String) throws(ParseError) -> Int`. Inside, `throw .empty` is enough, and a
-  `catch` around it receives a `ParseError` instead of `any Error`. In a closure, write the type
-  on the block: `do throws(ParseError) { ... }`.
-- `Result<Success, Failure>` stores either outcome as a value, with cases `.success(value)` and
-  `.failure(error)`. It is useful when an outcome must be stored, compared or passed along
-  instead of handled right away. `get()` turns it back into a throwing call.
-
-```swift
-let r: Result<Int, ParseError> = .failure(.empty)
-```
-
-## What is special or tricky
-
-- Calling a throwing function without `try` fails with `call can throw, but it is not marked
-  with 'try' and the error is not handled`. Using `try` outside a `do` in a non-throwing
-  function gives `errors thrown from here are not handled`.
-- An untyped `catch` only sees `any Error`. To read your own cases, match a pattern or use
-  typed throws.
-- `try?` discards the reason for the failure. Use it when "it failed" is all you need.
-- In a `throws(E)` function you can only throw `E`; throwing another type is a compile error.
-- `defer` blocks run in reverse order of declaration, last one first.
-
-## What you will practise
-
-You will catch specific error cases, collapse failures with `try?`, watch `defer` run last, and
-convert between typed throws and `Result`. The challenge parses a server configuration file and
-reports the first problem as a precise, typed error.
+[unit.pt]
+title = "Quando alguma coisa falha"
+intro = '''
+Um `nil` diz que não há resposta, mas não diz **porquê**. O ficheiro não existia? A palavra-passe estava errada? Com `throws` uma função pode falhar e dizer a razão, e quem a chama não pode fingir que não viu.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "sw-u15-c1-throwing"
-title = "Throwing, catching and the cost of ignoring"
+id = "sw-u15-lesson"
+title = "throw, try and catch"
 points = 5
 difficulty = 15
 intro = '''
-Error handling is a contract between a function that can fail and its callers. Swift encodes
-that contract in the function's type, so the compiler can check that every failure is either
-handled or explicitly passed on.
+Say what failed, and decide what to do.
 '''
-body = '''
-## Throwing
-
-A function that can fail adds `throws` before its return arrow and uses `throw` to stop with
-an error:
-
-```swift
-enum AgeError: Error { case negative, tooLarge(Int) }
-
-func checkAge(_ n: Int) throws -> Int {
-    if n < 0 { throw AgeError.negative }
-    if n > 150 { throw AgeError.tooLarge(n) }
-    return n
-}
-```
-
-## Catching
-
-Calls are marked with `try`, inside a `do` block whose `catch` clauses handle the errors:
-
-```swift
-do {
-    let age = try checkAge(200)
-    print("ok", age)
-} catch AgeError.tooLarge(let n) {
-    print(n, "is too large")
-} catch {
-    print("other error:", error)
-}
-```
-
-The first `catch` whose pattern matches wins. The last, plain `catch` handles everything else,
-so this `do` is complete.
-
-## Passing errors on
-
-A function that doesn't want to handle an error can mark itself `throws` and simply `try` the
-call: the error travels on to *its* caller. Errors move up the call stack only through
-functions that admit they throw.
-
-## Three ways to say "I don't care how"
-
-- `try?` gives an optional: `let age = try? checkAge(-1)` is `nil`.
-- `try!` crashes on an error. Reserve it for calls that truly cannot fail.
-- `Result` stores the outcome as a value to inspect later.
-
-Choosing between `throws`, an optional and `Result` is a design decision: throw when callers
-need the reason, return an optional when "no value" says it all.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u15-d1-do-catch"
-title = "Throwing and catching specific errors"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
+[unit.step.pt]
+title = "throw, try e catch"
 intro = '''
-An error enum gives each way of failing its own case, with the details the caller needs to
-recover. `catch` clauses then dispatch on those cases, like a `switch` over failures.
+Dizer o que falhou, e decidir o que fazer.
 '''
-prompt = '''
-Write a `withdraw` function that throws two different errors, then call it in a loop and
-handle one error case specially.
 
-**Why:** matching specific error cases lets a program respond precisely ("you are 400 short")
-instead of failing with a generic message.
+[[unit.step.lesson]]
+kind = "text"
+id = "throw"
+md.en = '''
+## Say what failed
+
+The errors are normally an enum that makes the promise `Error`. A function that can fail says `throws`, and `throw` leaves at once with the error, without returning anything.
+
+Whoever calls writes `try` before, and puts it inside a `do`. If it fails, it jumps to the `catch`, and what was left of the `do` does not run.
 '''
-target = '''
-enum WithdrawalError: Error {
-    case insufficientFunds(needed: Int)
-    case invalidAmount
+md.pt = '''
+## Dizer o que falhou
+
+Os erros são normalmente um enum que faz a promessa `Error`. Uma função que pode falhar diz `throws`, e o `throw` sai logo com o erro, sem devolver nada.
+
+Quem chama escreve `try` antes, e põe-no dentro de um `do`. Se falhar, salta para o `catch`, e o que faltava do `do` não corre.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "throw-run"
+code = '''
+enum BankError: Error {
+    case noMoney(missing: Int)
+    case badAmount
 }
 
 func withdraw(_ amount: Int, from balance: Int) throws -> Int {
-    guard amount > 0 else {
-        throw WithdrawalError.invalidAmount
-    }
-    guard amount <= balance else {
-        throw WithdrawalError.insufficientFunds(needed: amount - balance)
-    }
+    guard amount > 0 else { throw BankError.badAmount }
+    guard amount <= balance else { throw BankError.noMoney(missing: amount - balance) }
     return balance - amount
 }
 
-for amount in [30, 0, 500] {
-    do {
-        let left = try withdraw(amount, from: 100)
-        print("withdrew \(amount), \(left) left")
-    } catch WithdrawalError.insufficientFunds(let needed) {
-        print("short by \(needed)")
-    } catch {
-        print("failed:", error)
-    }
+do {
+    let left = try withdraw(300, from: 1000)
+    print("left:", left)
+    print(try withdraw(900, from: left))
+    print("never here")
+} catch BankError.noMoney(let missing) {
+    print("missing:", missing)
+} catch {
+    print("other:", error)
 }
 '''
-line_comments = [
-  "An error type: an enum that conforms to `Error`.",
-  "A case that carries how much money is missing.",
-  "A case with no details.",
-  "",
-  "",
-  "`throws` marks a function that can fail.",
-  "Rejects zero and negative amounts first.",
-  "`throw` exits the function with an error instead of a result.",
-  "",
-  "Then checks the balance.",
-  "The error records the shortfall.",
-  "",
-  "Reached only when both checks passed.",
-  "",
-  "",
-  "Tries three amounts against a balance of 100.",
-  "`do` opens a block where thrown errors can be caught.",
-  "`try` marks the call that may throw.",
-  "Runs only if `withdraw` returned normally.",
-  "A pattern that matches one case and binds its payload.",
-  "Prints `short by 400` for the third amount.",
-  "A plain `catch` handles every other error, available as `error`.",
-  "Prints `failed: invalidAmount` for the amount 0.",
-  "",
-  "",
+
+[[unit.step.lesson.frames]]
+line = 13
+stack = [
+  { name = "left", value = "700" },
 ]
-explanation = '''
-The first call succeeded and printed `withdrew 30, 70 left`. Withdrawing 0 threw
-`invalidAmount`, which the specific `catch` did not match, so the plain `catch` printed
-`failed: invalidAmount`. Withdrawing 500 threw `insufficientFunds(needed: 400)`, and the
-pattern in the first `catch` bound `needed` to print `short by 400`. After a `throw`, the rest
-of the `do` block was skipped, and the loop went on to the next amount.
-'''
+[unit.step.lesson.frames.note]
+en = "It worked, and `try` changes nothing."
+pt = "Correu bem, e o `try` não muda nada."
 
-[[unit.step]]
-kind = "drill"
-id = "sw-u15-d2-try-optional-defer"
-title = "try?, try! and defer"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Not every caller needs to know why something failed. `try?` collapses any error into `nil`,
-which composes neatly with `??` and `compactMap`. `defer` guarantees clean-up code runs when a
-scope exits, the same job that `finally` blocks do in other languages.
-'''
-prompt = '''
-Turn failed parses into `nil` with `try?`, keep only the valid ages with `compactMap`, and use
-`defer` to print a message as the function exits.
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "amount", value = "900" },
+  { name = "balance", value = "700" },
+  { name = "missing", value = "200" },
+]
+[unit.step.lesson.frames.note]
+en = "Here it does not: it leaves with an error, and does not reach the `return`."
+pt = "Aqui não: sai com um erro, e não chega ao `return`."
 
-**Why:** `try?` keeps the happy path short when the reason doesn't matter, and `defer` keeps
-clean-up next to the setup it undoes.
-'''
-target = '''
-struct ParseError: Error {
-    let input: String
-}
+[[unit.step.lesson.frames]]
+line = 17
+stack = [
+  { name = "missing", value = "200" },
+]
+[unit.step.lesson.frames.note]
+en = "The rest of the `do` was skipped. This `catch` accepts this case, and takes out what it brings."
+pt = "O resto do `do` foi saltado. Este `catch` aceita este caso, e tira de lá o que ele traz."
 
-func parseAge(_ text: String) throws -> Int {
-    guard let age = Int(text), (0...150).contains(age) else {
-        throw ParseError(input: text)
-    }
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-try"
+code = '''
+enum AgeError: Error { case negative }
+func check(_ age: Int) throws -> Int {
+    guard age >= 0 else { throw AgeError.negative }
     return age
 }
+do {
+    print(check(5))
+} catch {
+    print("error")
+}
+'''
+error = "call can throw but is not marked with 'try'"
+fixed = '''
+enum AgeError: Error { case negative }
+func check(_ age: Int) throws -> Int {
+    guard age >= 0 else { throw AgeError.negative }
+    return age
+}
+do {
+    print(try check(5))
+} catch {
+    print("error")
+}
+'''
+note.en = '''
+The `try` changes nothing in the program: it is there for people, to show each place where it can leave.
+'''
+note.pt = '''
+O `try` não muda nada no programa: está lá para as pessoas, a mostrar cada sítio por onde ele pode sair.
+'''
 
-func process(_ inputs: [String]) -> Int {
-    print("start")
-    defer { print("cleanup runs last") }
-    let ages = inputs.compactMap { try? parseAge($0) }
-    print("valid ages:", ages)
-    return ages.reduce(0, +)
+[[unit.step.lesson]]
+kind = "text"
+id = "pass"
+md.en = '''
+## Who deals with it?
+
+You do not have to deal with the error right there. A function that also says `throws` lets it **go up** to whoever called it.
+
+When the reason does not matter, `try?` turns the error into `nil`. `try!` stops the program if it fails: only for what can never fail.
+'''
+md.pt = '''
+## Quem trata dele?
+
+Não tens de tratar do erro logo ali. Uma função que também diga `throws` deixa-o **subir** para quem a chamou.
+
+Quando a razão não interessa, o `try?` transforma o erro em `nil`. O `try!` pára o programa se falhar: só para o que nunca pode falhar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "pass-run"
+code = '''
+struct NotANumber: Error { let text: String }
+
+func number(_ text: String) throws -> Int {
+    guard let n = Int(text) else { throw NotANumber(text: text) }
+    return n
 }
 
-let maybe = try? parseAge("abc")
-print(maybe as Any)
-print((try? parseAge("x")) ?? -1)
-let sure = try! parseAge("42")
-print(sure)
-print("total:", process(["31", "old", "200", "7"]))
-'''
-line_comments = [
-  "A struct can be an error too; this one remembers the bad input.",
-  "The text that failed to parse.",
-  "",
-  "",
-  "Parses an age, throwing on bad input.",
-  "Requires a number and a plausible range in one `guard`.",
-  "Throws the struct, carrying the original text.",
-  "",
-  "A valid age.",
-  "",
-  "",
-  "Collects the valid ages and adds them up.",
-  "Runs first.",
-  "Scheduled now, but it runs when the function returns.",
-  "`try?` turns each failure into `nil`, and `compactMap` drops the `nil`s.",
-  "Prints `valid ages: [31, 7]`.",
-  "The `defer` block runs right after this value is computed.",
-  "",
-  "",
-  "`try?` gives `Int?`: `nil` here, because \"abc\" is not a number.",
-  "Prints `nil`; `as Any` silences the warning about printing an optional.",
-  "`try?` combined with `??` supplies a fallback: prints `-1`.",
-  "`try!` asserts success; it would crash the program on an error.",
-  "Prints `42`.",
-  "Prints `start`, the ages, `cleanup runs last`, then `total: 38`.",
-]
-explanation = '''
-`try? parseAge("abc")` produced `nil` and `(try? parseAge("x")) ?? -1` produced `-1`: the
-error disappeared and only the fact of failure remained. `try!` returned 42 because "42" parses;
-had it failed, the program would have crashed. Inside `process`, `compactMap` kept 31 and 7
-and dropped "old" and "200". The `defer` block printed `cleanup runs last` as the function
-returned, after the return value was computed but before the caller printed `total: 38`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u15-d3-typed-throws-result"
-title = "Typed throws and Result"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-With typed throws, a function's signature names the exact error type it can throw, so callers
-can switch over its cases exhaustively. `Result` carries the same information as a value, which
-can be stored, compared or transformed with `map`.
-'''
-prompt = '''
-Declare a parser with `throws(TempError)`, convert its outcome into a
-`Result<Double, TempError>`, and switch over every success and failure case.
-
-**Why:** a precise error type turns failure handling into an exhaustive `switch`, and `Result`
-lets an outcome travel as data.
-'''
-target = '''
-enum TempError: Error, Equatable {
-    case notANumber(String)
-    case belowAbsoluteZero(Double)
+func sum(_ texts: [String]) throws -> Int {
+    var total = 0
+    for text in texts { total += try number(text) }
+    return total
 }
 
-func parseCelsius(_ text: String) throws(TempError) -> Double {
-    guard let value = Double(text) else {
-        throw .notANumber(text)
-    }
-    if value < -273.15 {
-        throw .belowAbsoluteZero(value)
-    }
-    return value
+print((try? sum(["1", "2"])) ?? -1)
+print((try? sum(["1", "x"])) ?? -1)
+do {
+    _ = try sum(["4", "five", "six"])
+} catch let error as NotANumber {
+    print("not a number:", error.text)
+}
+'''
+output = '''
+3
+-1
+not a number: five
+'''
+note.en = '''
+`sum` does not talk about errors: it only lets them pass. It stopped at the first one.
+'''
+note.pt = '''
+A `sum` não fala de erros: só os deixa passar. Parou no primeiro.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "defer"
+md.en = '''
+## Before leaving, whatever happens
+
+`defer { … }` keeps a block to run **when leaving**, whether by `return` or by `throw`. Serves to close what was opened.
+'''
+md.pt = '''
+## Antes de sair, aconteça o que acontecer
+
+O `defer { … }` guarda um bloco para correr **ao sair**, seja por `return` ou por `throw`. Serve para fechar o que se abriu.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "defer-run"
+code = '''
+struct Broken: Error {}
+
+func read(_ ok: Bool) throws -> String {
+    print("open")
+    defer { print("close") }
+    if !ok { throw Broken() }
+    return "text"
 }
 
-func celsius(_ text: String) -> Result<Double, TempError> {
+print((try? read(true)) ?? "-")
+print((try? read(false)) ?? "-")
+'''
+output = '''
+open
+close
+text
+open
+close
+-
+'''
+note.en = '''
+It closed both times, and the `defer` was written only once, next to the opening.
+'''
+note.pt = '''
+Fechou das duas vezes, e o `defer` foi escrito só uma vez, ao lado da abertura.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "typed"
+md.en = '''
+## Say exactly which error
+
+`throws(BankError)` promises that only errors of **that type** come out. Then `throw .badAmount` is enough, and in the `catch` the `error` is already a `BankError`, so a `switch` can be complete.
+
+`Result` keeps the outcome as a value, to use later: `.success(value)` or `.failure(error)`.
+'''
+md.pt = '''
+## Dizer exactamente que erro
+
+O `throws(BankError)` promete que só saem erros **desse tipo**. Então basta `throw .badAmount`, e no `catch` o `error` já é um `BankError`, por isso um `switch` pode ser completo.
+
+O `Result` guarda o desfecho como um valor, para usar depois: `.success(valor)` ou `.failure(erro)`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "typed-run"
+code = '''
+enum PinError: Error { case short, letters }
+
+func check(_ pin: String) throws(PinError) -> Int {
+    guard pin.count >= 4 else { throw .short }
+    guard let n = Int(pin) else { throw .letters }
+    return n
+}
+
+func result(_ pin: String) -> Result<Int, PinError> {
     do {
-        return .success(try parseCelsius(text))
+        return .success(try check(pin))
     } catch {
         return .failure(error)
     }
 }
 
-for text in ["21.5", "warm", "-500"] {
-    switch celsius(text) {
-    case .success(let value):
-        print("ok", value * 9 / 5 + 32)
-    case .failure(.notANumber(let raw)):
-        print("not a number:", raw)
-    case .failure(.belowAbsoluteZero(let value)):
-        print("impossible:", value)
+for pin in ["12", "abcd", "2026"] {
+    switch result(pin) {
+    case .success(let n): print("ok", n)
+    case .failure(.short): print("too short")
+    case .failure(.letters): print("only digits")
     }
 }
+'''
+output = '''
+too short
+only digits
+ok 2026
+'''
+note.en = '''
+No `default`: the compiler knows all the errors there are.
+'''
+note.pt = '''
+Sem `default`: o compilador conhece todos os erros que há.
+'''
 
-print(celsius("100").map { $0 * 9 / 5 + 32 })
-print(celsius("-300") == .failure(.belowAbsoluteZero(-300)))
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-handled"
+code = '''
+struct Broken: Error {}
+func work() throws { throw Broken() }
+
+func start() {
+    try work()
+}
+start()
+print("end")
 '''
-line_comments = [
-  "An error enum; `Equatable` lets results be compared with `==`.",
-  "Input that is not a number.",
-  "A number that is physically impossible.",
-  "",
-  "",
-  "Typed throws: this function can throw only `TempError`.",
-  "`Double(text)` is `nil` when the text is not a number.",
-  "The type is known, so `.notANumber` is enough.",
-  "",
-  "Absolute zero is the lowest possible temperature.",
-  "The second kind of failure.",
-  "",
-  "A valid temperature.",
-  "",
-  "",
-  "Converts the throwing call into a `Result` value.",
-  "The only call in this block throws `TempError`, so the `catch` is typed.",
-  "Wraps a successful value.",
-  "With typed throws, `error` here is a `TempError`, not `any Error`.",
-  "Wraps the typed error.",
-  "",
-  "",
-  "",
-  "Three inputs: valid, not a number, impossible.",
-  "Switches directly over the `Result`.",
-  "Binds the value on success.",
-  "Converts to Fahrenheit: prints `ok 70.7`.",
-  "Nested patterns reach inside the failure's error.",
-  "Prints `not a number: warm`.",
-  "The last error case; together the cases are exhaustive.",
-  "Prints `impossible: -500.0`.",
-  "",
-  "",
-  "",
-  "`map` transforms a success and passes a failure through: `success(212.0)`.",
-  "Results compare with `==`: prints `true`.",
+error = "errors thrown from here are not handled"
+fixed = '''
+struct Broken: Error {}
+func work() throws { throw Broken() }
+
+func start() {
+    do {
+        try work()
+    } catch {
+        print("it failed")
+    }
+}
+start()
+print("end")
+'''
+note.en = '''
+`start` neither deals with the error nor says `throws`. One of the two has to be.
+'''
+note.pt = '''
+A `start` nem trata do erro nem diz `throws`. Tem de ser uma das duas.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which"
+question.en = "You only want to know whether it worked, and the reason does not matter. What do you write?"
+question.pt = "Só queres saber se funcionou, e a razão não interessa. O que escreves?"
+options = [
+  { en = "`if let x = try? load()`", pt = "`if let x = try? load()`" },
+  { en = "`let x = try! load()`", pt = "`let x = try! load()`" },
+  { en = "`do { … } catch { }`, with an empty `catch`", pt = "`do { … } catch { }`, com um `catch` vazio" },
 ]
-explanation = '''
-`parseCelsius` declared `throws(TempError)`, so in `celsius` the `catch` received a
-`TempError` and could store it in `Result<Double, TempError>` without any cast. The `switch`
-then covered `.success` and both `.failure` cases with nested patterns and needed no `default`:
-the compiler knew those were the only possibilities. `map` converted the boiling point to
-`success(212.0)`, and because both `Double` and `TempError` are `Equatable`, whole results could
-be compared with `==`.
-'''
+answer = 0
+why.en = "`try?` says it openly, with an optional. `try!` would stop the program. An empty `catch` hides the error from everyone."
+why.pt = "O `try?` di-lo às claras, com um opcional. O `try!` parava o programa. Um `catch` vazio esconde o erro de toda a gente."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "A type of error", pt = "Um tipo de erro" },
+    { en = "`enum BankError: Error { … }`", pt = "`enum BankError: Error { … }`" },
+  ],
+  [
+    { en = "A function that can fail", pt = "Uma função que pode falhar" },
+    { en = "`func load() throws -> Int`", pt = "`func load() throws -> Int`" },
+  ],
+  [
+    { en = "Fail", pt = "Falhar" },
+    { en = "`throw BankError.badAmount`", pt = "`throw BankError.badAmount`" },
+  ],
+  [
+    { en = "Deal with it", pt = "Tratar dele" },
+    { en = "`do { try load() } catch { … }`", pt = "`do { try load() } catch { … }`" },
+  ],
+  [
+    { en = "Only `nil`", pt = "Só `nil`" },
+    { en = "`try? load()`", pt = "`try? load()`" },
+  ],
+  [
+    { en = "When leaving", pt = "Ao sair" },
+    { en = "`defer { close() }`", pt = "`defer { close() }`" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "sw-u15-x1-config-parser"
-title = "Parse a configuration file with typed errors"
+title = "Read a configuration"
 points = 30
 difficulty = 15
+task = "write"
 entry = "parseServerConfig"
-intro = '''
-Parsers are where error handling earns its keep: input comes from people and files, and a
-good parser rejects bad input with a message precise enough to fix it. Typed throws let the
-caller see, in the signature, every way the parse can fail.
-'''
+intro = "Say exactly what is wrong, and where."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Write `parseServerConfig`, which reads lines like `key = value` and throws the **first** problem it finds:
 
-The starter declares the error type and the result (don't change them):
+1. the lines count from 1, all of them. Cut the spaces at the ends; skip the empty ones and those that start with `#`;
+2. without `=`, `malformedLine(n)`. Separate at the **first** `=`, and cut the spaces of both parts. Empty key, `emptyKey(n)`; repeated, `duplicateKey(key)`. Keys that you do not know are ignored;
+3. at the end: without `host`, or empty, `missingKey("host")`; without `port`, `missingKey("port")`;
+4. the `port` goes from 1 to 65535, or it is `invalidPort(value)`;
+5. `debug` may be missing, and is `false`. It only accepts `true` or `false`; anything else is `invalidBool(value)`.
 
-```swift
-enum ConfigError: Error, Equatable {
-    case malformedLine(Int), emptyKey(Int), duplicateKey(String)
-    case missingKey(String), invalidPort(String), invalidBool(String)
-}
+And `loadConfig`, which gives the same as a `Result`.
 
-struct ServerConfig: Equatable {
-    let host: String
-    let port: Int
-    let debug: Bool
-}
-```
+- `"host = example.org\nport=8080"` → `ServerConfig(host: "example.org", port: 8080, debug: false)`
+- `"# hi\n\nhost example.org"` → `malformedLine(3)`
+- `"host=a\nport=0"` → `invalidPort("0")`
 
-Implement:
-
-```swift
-func parseServerConfig(_ text: String) throws(ConfigError) -> ServerConfig
-func loadConfig(_ text: String) -> Result<ServerConfig, ConfigError>
-```
-
-`parseServerConfig` reads `key = value` lines and throws the **first** problem it meets:
-
-1. Go through the lines in order; line numbers start at 1 and count every line. Trim spaces
-   and tabs from each line. Skip blank lines and lines starting with `#`.
-2. A line without `=` is `malformedLine(n)`. Otherwise split at the **first** `=` and trim
-   the key and the value (so the value may itself contain `=`). An empty key is `emptyKey(n)`.
-   A key seen before is `duplicateKey(key)`. Unknown keys are allowed and ignored.
-3. After all lines: if `host` is missing or its value is empty, throw `missingKey("host")`;
-   then, if `port` is missing, `missingKey("port")`.
-4. `port` must be an integer from 1 to 65535, otherwise `invalidPort(value)`.
-5. `debug` is optional and defaults to `false`; if present it must be exactly `true` or
-   `false`, otherwise `invalidBool(value)`.
-
-`loadConfig` returns the same outcome as a `Result`: `.success(config)` or `.failure(error)`.
-
-Examples:
-
-- `"host = example.org\nport=8080"` gives `ServerConfig(host: "example.org", port: 8080, debug: false)`.
-- `"# hi\n\nhost example.org"` throws `malformedLine(3)`.
-- `"host=a\nport=0"` throws `invalidPort("0")`.
-- `loadConfig("port=80")` is `.failure(.missingKey("host"))`.
-
-**Hint:** `text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)` keeps
-blank lines so the numbering stays right, `firstIndex(of: "=")` finds the split point, and
-`trimmingCharacters(in: .whitespaces)` (from Foundation) trims. In `loadConfig`, a `do`/`catch`
-around the call receives a `ConfigError` directly.
-
-Hidden tests decide correctness.
+To have the lines, also the empty ones: `text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)`.
 '''
 starter = '''
 import Foundation
@@ -9519,8 +9762,34 @@ test("large files") {
                .success(ServerConfig(host: "big", port: 9000, debug: false)))
 }
 '''
+hints = [
+  { en = "Keep the values in a `[String: String]` while you go over the lines with `enumerated()`, and only check them at the end.", pt = "Guarda os valores num `[String: String]` enquanto percorres as linhas com `enumerated()`, e só os verificas no fim." },
+  { en = "`line.firstIndex(of: \"=\")` gives the place. Before it is `line[..<place]`, and after it `line[line.index(after: place)...]`.", pt = "O `line.firstIndex(of: \"=\")` dá o sítio. Antes dele está `line[..<sitio]`, e depois `line[line.index(after: sitio)...]`." },
+  { en = "`loadConfig` is the function `result` of the lesson.", pt = "A `loadConfig` é a função `result` da lição." },
+]
+[unit.step.pt]
+title = "Ler uma configuração"
+intro = "Dizer exactamente o que está mal, e onde."
+instructions = '''
+Escreve a `parseServerConfig`, que lê linhas como `chave = valor` e lança o **primeiro** problema que encontrar:
 
+1. as linhas contam-se a partir de 1, todas. Corta os espaços das pontas; salta as vazias e as que começam por `#`;
+2. sem `=`, `malformedLine(n)`. Separa no **primeiro** `=`, e corta os espaços das duas partes. Chave vazia, `emptyKey(n)`; repetida, `duplicateKey(chave)`. As chaves que não conheces são ignoradas;
+3. no fim: sem `host`, ou vazio, `missingKey("host")`; sem `port`, `missingKey("port")`;
+4. o `port` vai de 1 a 65535, ou é `invalidPort(valor)`;
+5. o `debug` pode faltar, e é `false`. Só aceita `true` ou `false`; outra coisa é `invalidBool(valor)`.
+
+E a `loadConfig`, que dá o mesmo como um `Result`.
+
+- `"host = example.org\nport=8080"` → `ServerConfig(host: "example.org", port: 8080, debug: false)`
+- `"# hi\n\nhost example.org"` → `malformedLine(3)`
+- `"host=a\nport=0"` → `invalidPort("0")`
+
+Para teres as linhas, também as vazias: `text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)`.
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
 solution = '''
 import Foundation
 
@@ -9579,481 +9848,572 @@ func loadConfig(_ text: String) -> Result<ServerConfig, ConfigError> {
     }
 }
 '''
-time = "O(n)"
-space = "O(n)"
 justification = '''
-Let `n` be the length of the text. Splitting into lines is one pass, and every line is then
-trimmed, searched for `=` and sliced once, so all the per-line work adds up to a constant
-number of passes over the characters: **O(n)** time. Each key lookup and insertion in the
-`values` dictionary is expected O(1) plus hashing the key, which is proportional to its
-length and therefore already counted in the O(n). The lines and the dictionary together hold
-at most a copy of the text: **O(n)** space.
+Each of the n characters of the text is read a fixed number of times.
+'''
+justification_pt = '''
+Cada um dos n caracteres do texto é lido um número fixo de vezes.
+'''
 
-The order of the checks is what makes "the first error wins" true. Line errors are thrown
-during the scan, so they come before any check that needs the whole file; the missing-key,
-port and debug checks run afterwards in a fixed order. `guard` with an early `throw` keeps the
-happy path flat: each guard either proves a fact for the lines below or leaves the function.
+[[unit.step]]
+kind = "challenge"
+id = "sw-u15-x2-password"
+title = "The wrong reason"
+points = 25
+difficulty = 15
+task = "fix"
+entry = "checkPassword"
+intro = "Everything is swallowed, and the order is wrong."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`checkPassword` should throw `tooShort(missing:)`, with how many letters are missing to get to 8, or `noDigit`, if it has no digit, by this order. Now it says that everything is `noDigit`. **Fix it.**
 
-Typed throws make the contract visible. Because the signature says `throws(ConfigError)`, a
-caller's `catch` receives a `ConfigError` it can `switch` over exhaustively, and `loadConfig`
-can store it in a `Result<ServerConfig, ConfigError>` without a cast. The parser never uses
-`try!` or force-unwraps, so no input, however malformed, can crash the program.
+- `checkPassword("abc")` → `tooShort(missing: 5)`; `checkPassword("abcdefgh")` → `noDigit`; `checkPassword("abcdefg1")` → no error
+'''
+starter = '''
+enum PasswordError: Error, Equatable {
+    case tooShort(missing: Int)
+    case noDigit
+}
+
+// Throw the first problem of the password, if there is one.
+func checkPassword(_ password: String) throws(PasswordError) {
+    guard password.count >= 8, password.contains(where: { $0.isNumber }) else {
+        throw .noDigit
+    }
+}
+'''
+tests = '''
+func problem(_ password: String) -> PasswordError? {
+    do {
+        try checkPassword(password)
+        return nil
+    } catch {
+        return error
+    }
+}
+
+test("too short") {
+    self.equal(problem("abc"), .tooShort(missing: 5))
+    self.equal(problem(""), .tooShort(missing: 8))
+    self.equal(problem("1234567"), .tooShort(missing: 1))
+}
+test("without a digit") { self.equal(problem("abcdefgh"), .noDigit) }
+test("good ones") {
+    self.equal(problem("abcdefg1"), nil)
+    self.equal(problem("12345678"), nil)
+}
+'''
+hints = [
+  { en = "One `guard` for each reason, first the size.", pt = "Um `guard` para cada razão, primeiro o tamanho." },
+  { en = "`throw .tooShort(missing: 8 - password.count)`", pt = "`throw .tooShort(missing: 8 - password.count)`" },
+]
+[unit.step.pt]
+title = "A razão errada"
+intro = "Tudo é engolido, e a ordem está errada."
+instructions = '''
+A `checkPassword` devia lançar `tooShort(missing:)`, com quantas letras faltam para chegar a 8, ou `noDigit`, se não tiver nenhum algarismo, por esta ordem. Agora diz que tudo é `noDigit`. **Corrige-a.**
+
+- `checkPassword("abc")` → `tooShort(missing: 5)`; `checkPassword("abcdefgh")` → `noDigit`; `checkPassword("abcdefg1")` → sem erro
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+enum PasswordError: Error, Equatable {
+    case tooShort(missing: Int)
+    case noDigit
+}
+
+// Throw the first problem of the password, if there is one.
+func checkPassword(_ password: String) throws(PasswordError) {
+    guard password.count >= 8 else {
+        throw .tooShort(missing: 8 - password.count)
+    }
+    guard password.contains(where: { $0.isNumber }) else {
+        throw .noDigit
+    }
+}
+'''
+justification = '''
+Counting the letters and looking for a digit go over the n letters.
+'''
+justification_pt = '''
+Contar as letras e procurar um algarismo percorrem as n letras.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u15-x3-transfer"
+title = "All or nothing"
+points = 30
+difficulty = 15
+task = "complete"
+entry = "Bank"
+intro = "A transfer that can fail halfway."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `transfer`: it takes `amount` from the account `from` and puts it in `to`. If any of them does not exist, it throws `noAccount(name)`, `from` first; if there is not enough money, `noMoney(missing:)`. When it fails, **no balance may have changed**.
+
+- `ana` with 100 and `rui` with 0: `transfer(30, from: "ana", to: "rui")` → 70 and 30
+- `transfer(500, from: "ana", to: "rui")` → `noMoney(missing: 400)`
+'''
+starter = '''
+enum BankError: Error, Equatable {
+    case noAccount(String)
+    case noMoney(missing: Int)
+}
+
+struct Bank {
+    private(set) var balances: [String: Int]
+
+    init(_ balances: [String: Int]) { self.balances = balances }
+
+    // Move the money, or throw without changing anything.
+    mutating func transfer(_ amount: Int, from: String, to: String) throws(BankError) {
+        guard let available = balances[from] else { throw .noAccount(from) }
+        // TODO: check the other account and the money, before changing
+        balances[from] = available - amount
+        balances[to]! += amount
+    }
+}
+'''
+tests = '''
+func attempt(_ bank: inout Bank, _ amount: Int, _ from: String, _ to: String) -> BankError? {
+    do {
+        try bank.transfer(amount, from: from, to: to)
+        return nil
+    } catch {
+        return error
+    }
+}
+
+test("it works") {
+    var bank = Bank(["ana": 100, "rui": 0])
+    self.equal(attempt(&bank, 30, "ana", "rui"), nil)
+    self.equal(bank.balances, ["ana": 70, "rui": 30])
+}
+test("everything") {
+    var bank = Bank(["ana": 100, "rui": 0])
+    self.equal(attempt(&bank, 100, "ana", "rui"), nil)
+    self.equal(bank.balances, ["ana": 0, "rui": 100])
+}
+test("not enough money") {
+    var bank = Bank(["ana": 100, "rui": 0])
+    self.equal(attempt(&bank, 500, "ana", "rui"), .noMoney(missing: 400))
+    self.equal(bank.balances, ["ana": 100, "rui": 0])
+}
+test("accounts that do not exist") {
+    var bank = Bank(["ana": 100])
+    self.equal(attempt(&bank, 10, "eva", "ze"), .noAccount("eva"))
+    self.equal(attempt(&bank, 10, "ana", "ze"), .noAccount("ze"))
+    self.equal(bank.balances, ["ana": 100])
+}
+'''
+hints = [
+  { en = "`guard balances[to] != nil else { throw .noAccount(to) }`", pt = "`guard balances[to] != nil else { throw .noAccount(to) }`" },
+  { en = "And then `guard amount <= available else { throw .noMoney(missing: amount - available) }`.", pt = "E depois `guard amount <= available else { throw .noMoney(missing: amount - available) }`." },
+]
+[unit.step.pt]
+title = "Tudo ou nada"
+intro = "Uma transferência que pode falhar a meio."
+instructions = '''
+**Completa** a `transfer`: tira `amount` à conta `from` e põe-no na `to`. Se alguma não existir, lança `noAccount(nome)`, primeiro a `from`; se não houver dinheiro que chegue, `noMoney(missing:)`. Quando falha, **nenhum saldo pode ter mudado**.
+
+- a `ana` com 100 e o `rui` com 0: `transfer(30, from: "ana", to: "rui")` → 70 e 30
+- `transfer(500, from: "ana", to: "rui")` → `noMoney(missing: 400)`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+enum BankError: Error, Equatable {
+    case noAccount(String)
+    case noMoney(missing: Int)
+}
+
+struct Bank {
+    private(set) var balances: [String: Int]
+
+    init(_ balances: [String: Int]) { self.balances = balances }
+
+    // Move the money, or throw without changing anything.
+    mutating func transfer(_ amount: Int, from: String, to: String) throws(BankError) {
+        guard let available = balances[from] else { throw .noAccount(from) }
+        guard balances[to] != nil else { throw .noAccount(to) }
+        guard amount <= available else { throw .noMoney(missing: amount - available) }
+        balances[from] = available - amount
+        balances[to]! += amount
+    }
+}
+'''
+justification = '''
+A few searches by key, however many accounts there are.
+'''
+justification_pt = '''
+Umas poucas procuras por chave, por muitas contas que haja.
 '''
 
 # ── g4-prod ────────────────────────────────────────────────────────────
 
 [[unit]]
 id = "sw-u16-generics"
-title = "Generics: write it once, use it with any type"
-level = "intermediate"
-difficulty = 16
+title = "For any type"
 intro = '''
-Generics let you write a function or a type once and reuse it with every type that meets the
-requirements you state, without giving up type safety or speed. You will write constrained
-generic functions, build a generic struct with a conditional extension, meet protocols with
-associated types, and learn when to write `some` and when to write `any`.
+A list of numbers and a list of texts are used in the same way, and nobody wrote `Array` twice. With **generics** you write a function or a type once, and it serves for any type, without losing the help of the compiler.
 '''
-concepts = '''
-## The idea
+difficulty = 16
+level = "intermediate"
 
-Suppose you need "the largest element" for an array of `Int`, then for `Double`, then for
-`String`. Without generics you either copy the function three times or erase the types to
-`Any` and cast them back at run time, losing the compiler's help. A **generic** function
-names a *type parameter*, a placeholder the compiler fills in at every call site. The body
-is checked once against the requirements you declare, and every call is then checked
-against those same requirements. With `-O` the optimiser usually *specialises* the code
-for each concrete type, so generics cost nothing at run time.
-
-You have been using generics all along: `Array<Element>`, `Dictionary<Key, Value>`,
-`Set<Element>` and `Optional<Wrapped>` are generic types from the standard library.
-
-## How Swift does it
-
-Type parameters go in angle brackets. A **constraint** says what the type must be able to do:
-
-```swift
-func contains<T: Equatable>(_ items: [T], _ target: T) -> Bool {
-    for item in items where item == target { return true }
-    return false
-}
-```
-
-`T: Equatable` is what makes `==` legal inside the body. Combine requirements with `&`
-(`T: Hashable & Comparable`) or with a `where` clause. Generic types work the same way:
-
-```swift
-struct Pair<First, Second> {
-    var first: First
-    var second: Second
-}
-
-extension Pair where First == Second {
-    func swapped() -> Pair { Pair(first: second, second: first) }
-}
-```
-
-The extension adds `swapped()` only to pairs whose two types are the same.
-
-A protocol can leave a type open with an **associated type**, which each conforming type
-fixes: `protocol Container { associatedtype Item; var items: [Item] { get } }`. Swift then
-offers two ways to use the protocol as a type:
-
-- **`some Container`** is an *opaque* type: one specific concrete type that the compiler
-  knows, even if the reader does not. It is fast and keeps all type information.
-- **`any Container`** is an *existential*: a box that can hold a different concrete type at
-  run time, such as an array that mixes several shapes. It costs a dynamic lookup and gives
-  you only what the protocol promises.
-
-Prefer `some` and generic parameters. Reach for `any` when you really need values of
-different types side by side.
-
-## Pitfalls and compiler errors
-
-- Forgetting a constraint: `a > b` on a plain `T` fails with *"referencing operator function
-  '>' on 'Comparable' requires that 'T' conform to 'Comparable'"*. Add `T: Comparable`.
-- *"generic parameter 'T' could not be inferred"*: the call gives the compiler nothing to
-  deduce `T` from, for example `let x = makeEmpty()`. Annotate the type: `let x: [Int] = makeEmpty()`.
-- Calling a conditional method on a type that doesn't meet its `where` clause gives
-  *"referencing instance method … requires that 'String' conform to 'Numeric'"*.
-- Writing a protocol as a bare type, `func f(_ c: Container)`, now warns that it *"must be
-  written 'any Container'"*. Say `any` (or better, `some`) explicitly.
-- Don't make everything generic. Generalise when you have two real uses, not before.
-
-## What you will practise
-
-You will write a constrained `largest` function, a generic `Page<Item>` with a conditional
-`sum`, a repository protocol with an associated type used through `some`, and a list of
-`any Notifier` values. The challenge asks for a generic "most frequent items" function that
-works for any `Hashable` type.
+[unit.pt]
+title = "Para qualquer tipo"
+intro = '''
+Uma lista de números e uma lista de textos usam-se da mesma maneira, e ninguém escreveu o `Array` duas vezes. Com os **genéricos** escreves uma função ou um tipo uma vez, e serve para qualquer tipo, sem perderes a ajuda do compilador.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "sw-u16-c1-type-parameters"
-title = "Type parameters and constraints"
+id = "sw-u16-lesson"
+title = "A type to fill in later"
 points = 5
 difficulty = 16
 intro = '''
-A generic function is checked once, against the constraints it declares, and then works for
-every type that satisfies them. The constraint is a contract: it lists exactly which
-operations the body may use.
+`<T>`, what `T` must be able to do, and types with a `<T>`.
 '''
-body = '''
-## A placeholder for a type
-
-```swift
-func firstOrDefault<T>(_ items: [T], _ fallback: T) -> T {
-    items.first ?? fallback
-}
-
-firstOrDefault([3, 4], 0)        // T is Int
-firstOrDefault([String](), "-")  // T is String
-```
-
-`T` is a **type parameter**. At each call the compiler deduces it from the arguments, then
-checks that both arguments really share that one type: `firstOrDefault([1], "x")` does not
-compile.
-
-## Constraints unlock operations
-
-Inside the body you may only do what every possible `T` can do. With no constraint that is
-almost nothing: you can store, pass and return a `T`, but not compare or add it. A
-constraint widens the menu:
-
-```swift
-func clamp<T: Comparable>(_ value: T, _ low: T, _ high: T) -> T {
-    min(max(value, low), high)
-}
-```
-
-`Comparable` provides `<`, `>`, `min` and `max`. Other everyday constraints are `Equatable`
-(`==`), `Hashable` (dictionary keys and set members), `Numeric` (`+`, `*` and integer
-literals) and `CustomStringConvertible` (`description`).
-
-## Generic types and where clauses
-
-A type can be generic too, as in `struct Page<Item>`. An extension can add members only for
-some type arguments: `extension Page where Item: Numeric { … }` gives numeric pages a
-`sum`, while a `Page<String>` simply doesn't have it, and calling it is a compile error, not
-a crash.
-
-The rule of thumb: ask for the weakest constraint that lets the body compile. Every extra
-requirement shuts out types that could have used your code.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u16-d1-largest"
-title = "A constrained generic function"
-points = 10
-difficulty = 16
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
+[unit.step.pt]
+title = "Um tipo por preencher"
 intro = '''
-`largest` needs to compare elements, so its type parameter is constrained to `Comparable`.
-Returning an optional handles the empty array without a crash, and a second generic helper
-shows that a constraint can be any protocol, here `CustomStringConvertible`.
+O `<T>`, o que o `T` tem de saber fazer, e tipos com um `<T>`.
 '''
-prompt = '''
-Write a generic `largest` that works for `Int`, `String` and `Double` arrays and returns
-`nil` for an empty one, then print the results through a generic `describe` helper.
 
-**Why:** one function, checked once, replaces a family of copy-pasted versions, and the
-constraint documents exactly what the function needs from its type.
+[[unit.step.lesson]]
+kind = "text"
+id = "generic"
+md.en = '''
+## T is any type
+
+In `func pair<T>(_ a: T, _ b: T) -> [T]`, `T` is a name for a type still to be decided. In each call Swift finds out which one it is: with `pair(1, 2)`, `T` is `Int`.
+
+All the `T` of the same call are the **same** type.
 '''
-target = '''
-func largest<T: Comparable>(_ items: [T]) -> T? {
-    guard var best = items.first else { return nil }
-    for item in items.dropFirst() where item > best {
-        best = item
+md.pt = '''
+## T é um tipo qualquer
+
+Em `func pair<T>(_ a: T, _ b: T) -> [T]`, o `T` é um nome para um tipo ainda por decidir. Em cada chamada o Swift descobre qual é: com `pair(1, 2)`, o `T` é `Int`.
+
+Todos os `T` da mesma chamada são o **mesmo** tipo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "generic-run"
+code = '''
+func everySecond<T>(_ list: [T]) -> [T] {
+    var result: [T] = []
+    for (i, value) in list.enumerated() where i % 2 == 0 {
+        result.append(value)
     }
-    return best
+    return result
 }
 
-func describe<T: CustomStringConvertible>(_ value: T?) -> String {
-    value.map { $0.description } ?? "none"
-}
-
-print(describe(largest([3, 41, 7, 41, 12])))
-print(describe(largest(["pear", "apple", "zucchini", "fig"])))
-print(describe(largest([2.5, -1.0])))
-print(describe(largest([Int]())))
+print(everySecond([10, 20, 30]))
+print(everySecond(["a", "b", "c", "d"]))
+print(everySecond(Array("swift")))
 '''
-line_comments = [
-  "`T: Comparable` lets the body use `>`; the result is optional for the empty case.",
-  "`guard var` takes the first element, or returns `nil` when there is none.",
-  "Visits the rest of the array, keeping only items larger than the current best.",
-  "A larger item becomes the new best.",
-  "",
-  "After one pass, `best` is the maximum.",
-  "",
-  "",
-  "A second generic function, constrained to types that can describe themselves.",
-  "`map` describes a present value; `??` supplies `none` for `nil`.",
-  "",
-  "",
-  "`T` is inferred as `Int`; prints `41`.",
-  "`T` is `String`; strings compare alphabetically, so this prints `zucchini`.",
-  "`T` is `Double`; prints `2.5`.",
-  "`[Int]()` gives the compiler the type; the empty array prints `none`.",
+output = '''
+[10, 30]
+["a", "c"]
+["s", "i", "t"]
+'''
+note.en = '''
+A single function, and three types. `Array("swift")` is a list of letters.
+'''
+note.pt = '''
+Uma só função, e três tipos. O `Array("swift")` é uma lista de letras.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "mixed"
+code = '''
+func pair<T>(_ a: T, _ b: T) -> [T] {
+    return [a, b]
+}
+print(pair(1, "two"))
+'''
+error = "conflicting arguments to generic parameter 'T'"
+fixed = '''
+func pair<T>(_ a: T, _ b: T) -> [T] {
+    return [a, b]
+}
+print(pair("one", "two"))
+'''
+note.en = '''
+`T` cannot be two types at the same time. For two types, you would write `<A, B>`.
+'''
+note.pt = '''
+O `T` não pode ser dois tipos ao mesmo tempo. Para dois tipos, escrevias `<A, B>`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "constraint"
+md.en = '''
+## What T must be able to do
+
+With any `T` you can do almost nothing: not even compare. Say what you need with a protocol: `<T: Comparable>` accepts only types with an order, and inside you can already use `<`.
+
+The most common are `Equatable` (`==`), `Comparable` (`<`) and `Hashable`, which lets it be the key of a dictionary.
+'''
+md.pt = '''
+## O que o T tem de saber fazer
+
+Com um `T` qualquer quase nada podes fazer: nem comparar. Diz do que precisas com um protocolo: o `<T: Comparable>` só aceita tipos com uma ordem, e lá dentro já podes usar o `<`.
+
+Os mais comuns são o `Equatable` (`==`), o `Comparable` (`<`) e o `Hashable`, que o deixa ser chave de um dicionário.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-order"
+code = '''
+func largest<T>(_ a: T, _ b: T) -> T {
+    return a > b ? a : b
+}
+print(largest(3, 8))
+'''
+error = "requires that 'T' conform to 'Comparable'"
+fixed = '''
+func largest<T: Comparable>(_ a: T, _ b: T) -> T {
+    return a > b ? a : b
+}
+print(largest(3, 8))
+'''
+note.en = '''
+Not everything has an order: two pictures, for example. The compiler checks the function for **all** the types it accepts, and not only for the ones you tried.
+'''
+note.pt = '''
+Nem tudo tem uma ordem: duas imagens, por exemplo. O compilador verifica a função para **todos** os tipos que ela aceita, e não só para os que experimentaste.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "constraint-run"
+code = '''
+func count<T: Equatable>(_ x: T, in list: [T]) -> Int {
+    var n = 0
+    for value in list where value == x { n += 1 }
+    return n
+}
+
+print(count("a", in: ["a", "b", "a"]))
+print(count(7, in: [1, 2]))
+'''
+
+[[unit.step.lesson.frames]]
+line = 1
+stack = [
+  { name = "T", value = "String" },
+  { name = "x", value = "\"a\"" },
 ]
-explanation = '''
-The compiler deduces `T` separately at each call: `Int`, then `String`, then `Double`, then
-`Int` again, and checks that each one is `Comparable`. The output is `41`, `zucchini`, `2.5`
-and `none`. The duplicate 41 doesn't matter because only a strictly larger item replaces
-`best`. Without the `: Comparable` constraint, `item > best` would not compile, and with an
-empty literal `[]` the compiler could not infer `T`, which is why the last call spells out
-`[Int]()`.
-'''
+[unit.step.lesson.frames.note]
+en = "In this call `T` is `String`, which knows how to compare."
+pt = "Nesta chamada o `T` é `String`, que se sabe comparar."
 
-[[unit.step]]
-kind = "drill"
-id = "sw-u16-d2-generic-page"
-title = "A generic type with a conditional extension"
-points = 10
-difficulty = 16
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-APIs return results one page at a time, and a page looks the same whatever it contains. A
-generic `Page<Item>` captures that shape once; a generic `map` turns a page of one type into
-a page of another, and an extension with a `where` clause adds `sum` only when the items
-are numbers.
-'''
-prompt = '''
-Build a generic `Page<Item>`, paginate an array of prices, sum a page, and map it to labels.
-
-**Why:** generic types let you model "a container of something" once, and conditional
-extensions add behaviour only where it makes sense, checked by the compiler.
-'''
-target = '''
-struct Page<Item> {
-    let items: [Item]
-    let number: Int
-    let totalPages: Int
-
-    var hasNext: Bool { number < totalPages }
-
-    func map<U>(_ transform: (Item) -> U) -> Page<U> {
-        Page<U>(items: items.map(transform), number: number, totalPages: totalPages)
-    }
-}
-
-extension Page where Item: Numeric {
-    var sum: Item { items.reduce(0, +) }
-}
-
-func paginate<Item>(_ all: [Item], size: Int, page: Int) -> Page<Item> {
-    let total = max(1, (all.count + size - 1) / size)
-    let start = min((page - 1) * size, all.count)
-    let end = min(start + size, all.count)
-    return Page(items: Array(all[start..<end]), number: page, totalPages: total)
-}
-
-let prices = [120, 75, 300, 40, 99, 15, 60]
-let second = paginate(prices, size: 3, page: 2)
-print(second.items, second.number, "of", second.totalPages, "next:", second.hasNext)
-print("sum:", second.sum)
-let labels = second.map { "$\($0)" }
-print(labels.items, "next:", labels.hasNext)
-let last = paginate(prices, size: 3, page: 3)
-print(last.items, "next:", last.hasNext)
-'''
-line_comments = [
-  "A generic struct: `Item` is fixed when a page is created.",
-  "The items on this page, all of type `Item`.",
-  "The 1-based page number.",
-  "How many pages exist in total.",
-  "",
-  "A computed property that works for every `Item`.",
-  "",
-  "A generic method: it introduces its own type parameter `U`.",
-  "Builds a `Page<U>` with the transformed items and the same page metadata.",
-  "",
-  "",
-  "",
-  "A conditional extension: only pages of numbers get what follows.",
-  "`Numeric` provides `+` and the literal `0`, so `reduce` can add the items.",
-  "",
-  "",
-  "A generic free function that cuts one page out of a full array.",
-  "Ceiling division: 7 items in pages of 3 make 3 pages (at least 1).",
-  "The first index of the page, clamped so it never passes the end.",
-  "One past the last index, clamped the same way.",
-  "Copies the slice into a new array and returns the page.",
-  "",
-  "",
-  "Seven prices, so three pages of up to three items.",
-  "`Item` is inferred as `Int`.",
-  "Prints `[40, 99, 15] 2 of 3 next: true`.",
-  "Allowed because `Int` is `Numeric`; prints `sum: 154`.",
-  'Maps to a `Page<String>`, such as `"$40"`.',
-  'Prints `["$40", "$99", "$15"] next: true`; `labels.sum` would not compile.',
-  "The last page holds what is left.",
-  "Prints `[60] next: false`.",
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "T", value = "String" },
+  { name = "n", value = "2" },
 ]
-explanation = '''
-`paginate` slices indices 3 to 6 for page 2, so the page holds `[40, 99, 15]`, and with
-three pages in total `hasNext` is `true`. Because `Int` is `Numeric`, `second.sum` exists and
-prints 154. `map` turns the `Page<Int>` into a `Page<String>` while keeping the page number
-and total, so `labels.hasNext` is still `true`. `labels.sum` is not available: `String` isn't
-`Numeric`, and the compiler rejects the call instead of failing at run time. Page 3 holds
-only `[60]` and is the last one.
-'''
+[unit.step.lesson.frames.note]
+en = "Two are equal to `\"a\"`."
+pt = "Dois são iguais a `\"a\"`."
 
-[[unit.step]]
-kind = "drill"
-id = "sw-u16-d3-some-any"
-title = "Associated types, some and any"
-points = 10
-difficulty = 16
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A protocol with an associated type describes a family of types, such as repositories of
-different item types. `some Repository` names one hidden concrete type that the compiler
-still tracks, while `[any Notifier]` stores values of different concrete types in one array
-and dispatches each call at run time.
-'''
-prompt = '''
-Define a `Repository` protocol with an associated `Item`, use it through `some`, and send a
-message through a mixed array of `any Notifier`.
-
-**Why:** knowing the difference between opaque (`some`) and existential (`any`) types tells
-you when the compiler can keep full type information and when you trade it for flexibility.
-'''
-target = '''
-protocol Repository {
-    associatedtype Item
-    func all() -> [Item]
-}
-
-struct MemoryRepository<Item>: Repository {
-    var stored: [Item]
-    func all() -> [Item] { stored }
-}
-
-protocol Notifier {
-    func send(_ text: String) -> String
-}
-
-struct EmailNotifier: Notifier {
-    func send(_ text: String) -> String { "email: \(text)" }
-}
-
-struct SMSNotifier: Notifier {
-    let maxLength: Int
-    func send(_ text: String) -> String { "sms: \(text.prefix(maxLength))" }
-}
-
-func count(in repo: some Repository) -> Int {
-    repo.all().count
-}
-
-func makeUsers() -> some Repository {
-    MemoryRepository(stored: ["ana", "bo", "chen"])
-}
-
-let notifiers: [any Notifier] = [EmailNotifier(), SMSNotifier(maxLength: 8)]
-print("users:", count(in: makeUsers()))
-print("ids:", count(in: MemoryRepository(stored: [7, 8])))
-for notifier in notifiers {
-    print(notifier.send("Build 42 passed"))
-}
-'''
-line_comments = [
-  "A protocol for anything that can list stored items.",
-  "Each conforming type decides what `Item` is.",
-  "The requirement uses the associated type.",
-  "",
-  "",
-  "A generic struct conforms; its own `Item` fixes the associated type.",
-  "The stored items.",
-  "Satisfies the requirement by returning them.",
-  "",
-  "",
-  "A plain protocol with no associated type.",
-  "Returns the message as it would be delivered.",
-  "",
-  "",
-  "First concrete notifier.",
-  "Delivers the whole text.",
-  "",
-  "",
-  "Second concrete notifier, with its own stored property.",
-  "Configuration that differs per value.",
-  "`prefix` keeps at most `maxLength` characters.",
-  "",
-  "",
-  "`some Repository` as a parameter is shorthand for a generic parameter.",
-  "Works whatever the `Item` type is.",
-  "",
-  "",
-  "An opaque return type: callers know it is a `Repository`, not which one.",
-  "The hidden concrete type is `MemoryRepository<String>`.",
-  "",
-  "",
-  "`any Notifier` boxes values of different types in one array.",
-  "Prints `users: 3`.",
-  "A repository of `Int`s uses the same function; prints `ids: 2`.",
-  "Each element is a different concrete type.",
-  "Dispatched at run time to the right `send`.",
-  "",
+[[unit.step.lesson.frames]]
+line = 1
+stack = [
+  { name = "T", value = "Int" },
+  { name = "x", value = "7" },
 ]
-explanation = '''
-`count(in:)` accepts any repository, so it counts three users and two ids even though their
-`Item` types differ. `makeUsers()` hides its concrete type behind `some Repository`; the
-compiler still knows it exactly, so the call is as fast as a direct one. The `notifiers`
-array needs `any` because its elements have different types: the loop prints
-`email: Build 42 passed` and then `sms: Build 42`, since the SMS notifier keeps only the
-first 8 characters. Each `send` is looked up at run time through the existential box.
+[unit.step.lesson.frames.note]
+en = "In this one, `Int`. It is the same function."
+pt = "Nesta, `Int`. É a mesma função."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "T", value = "Int" },
+  { name = "n", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "None is 7."
+pt = "Nenhum é 7."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "types"
+md.en = '''
+## Types with a hole
+
+A struct can also have a `<T>`: `struct Stack<T>`. Whoever creates one says which type it holds, `Stack<Int>()`, and from then on it only accepts those.
+
+With an `extension … where`, some methods only exist for certain types.
 '''
+md.pt = '''
+## Tipos com um buraco
+
+Um struct também pode ter um `<T>`: `struct Stack<T>`. Quem cria um diz que tipo guarda, `Stack<Int>()`, e a partir daí só aceita desses.
+
+Com uma `extension … where`, alguns métodos só existem para certos tipos.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "types-run"
+code = '''
+struct Stack<Element> {
+    private var items: [Element] = []
+    var top: Element? { items.last }
+
+    mutating func push(_ item: Element) { items.append(item) }
+    mutating func pop() -> Element? { items.popLast() }
+}
+
+extension Stack where Element == Int {
+    var sum: Int { items.reduce(0, +) }
+}
+
+var numbers = Stack<Int>()
+numbers.push(4)
+numbers.push(6)
+print(numbers.sum, numbers.pop() ?? 0, numbers.top ?? 0)
+
+var words = Stack<String>()
+words.push("hi")
+print(words.top ?? "-")
+'''
+output = '''
+10 6 4
+hi
+'''
+note.en = '''
+`words.sum` would not even compile: that method is only for numbers. `Optional` and `Array` are types like this one.
+'''
+note.pt = '''
+O `words.sum` nem compilava: esse método é só para números. O `Optional` e o `Array` são tipos como este.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "where"
+md.en = '''
+## Any collection
+
+`Collection` is the promise of the lists, the texts and the sets. In `<C: Collection>`, the type of what is inside is called `C.Element`, and `where` says what it must be able to do.
+
+The short form is `some Collection<Int>`.
+'''
+md.pt = '''
+## Qualquer colecção
+
+`Collection` é a promessa das listas, dos textos e dos conjuntos. Em `<C: Collection>`, o tipo do que está lá dentro chama-se `C.Element`, e o `where` diz o que ele tem de saber fazer.
+
+A forma curta é `some Collection<Int>`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "where-run"
+code = '''
+func allEqual<C: Collection>(_ values: C) -> Bool where C.Element: Equatable {
+    guard let first = values.first else { return true }
+    return values.allSatisfy { $0 == first }
+}
+
+func total(_ numbers: some Collection<Int>) -> Int {
+    numbers.reduce(0, +)
+}
+
+print(allEqual([7, 7, 7]), allEqual("aab"))
+print(total([1, 2, 3]), total(1...4), total(Set([5, 5])))
+'''
+output = '''
+true false
+6 10 5
+'''
+note.en = '''
+The same function received a list, a range and a set.
+'''
+note.pt = '''
+A mesma função recebeu uma lista, um intervalo e um conjunto.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "need"
+question.en = "A generic function keeps each value as a **key** of a dictionary. What do you ask of `T`?"
+question.pt = "Uma função genérica guarda cada valor como **chave** de um dicionário. O que pedes ao `T`?"
+options = [
+  { en = "`T: Comparable`", pt = "`T: Comparable`" },
+  { en = "Nothing", pt = "Nada" },
+  { en = "`T: Hashable`", pt = "`T: Hashable`" },
+]
+answer = 2
+why.en = "It is what a dictionary and a set need in order to find a value at once."
+why.pt = "É do que um dicionário e um conjunto precisam para encontrar logo um valor."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Any type", pt = "Qualquer tipo" },
+    { en = "`func f<T>(_ x: T) -> T`", pt = "`func f<T>(_ x: T) -> T`" },
+  ],
+  [
+    { en = "With an order", pt = "Com uma ordem" },
+    { en = "`<T: Comparable>`", pt = "`<T: Comparable>`" },
+  ],
+  [
+    { en = "To be a key", pt = "Para ser chave" },
+    { en = "`<T: Hashable>`", pt = "`<T: Hashable>`" },
+  ],
+  [
+    { en = "A type with a hole", pt = "Um tipo com um buraco" },
+    { en = "`struct Stack<Element> { … }`", pt = "`struct Stack<Element> { … }`" },
+  ],
+  [
+    { en = "Any collection of numbers", pt = "Qualquer colecção de números" },
+    { en = "`some Collection<Int>`", pt = "`some Collection<Int>`" },
+  ],
+  [
+    { en = "Methods only for some", pt = "Métodos só para alguns" },
+    { en = "`extension Stack where Element == Int`", pt = "`extension Stack where Element == Int`" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "sw-u16-x1-top-frequent"
-title = "Most frequent items, for any Hashable type"
+title = "The most common ones"
 points = 30
 difficulty = 16
+task = "write"
 entry = "topFrequent"
-intro = '''
-Counting occurrences is a hash-map problem, and the hash map only needs its keys to be
-`Hashable`. Writing the function generically means the same O(n) counting pass serves
-integers, strings, characters and your own types, while a deterministic tie-break keeps the
-result reproducible.
-'''
+intro = "Count any type that can be a key."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Write `topFrequent`, which returns the `k` **different** values that appear most often, from the most to the least frequent. If two tie, the one that appeared **first** in the list comes first.
 
-Implement `topFrequent`:
+If `k` is 0 or negative, it is `[]`; if it is larger than the number of different values, it is all of them. The lists can have 100 000 values: count in a single pass.
 
-```swift
-func topFrequent<T: Hashable>(_ items: [T], _ k: Int) -> [T]
-```
-
-Return the `k` most frequent **distinct** items of `items`, most frequent first.
-
-Rules:
-
-- Ties (equal counts) are broken by **first appearance** in `items`: the item seen earlier
-  comes first. The output must be the same on every run.
-- If `k` is larger than the number of distinct items, return all of them, ordered.
-- If `k` is zero or negative, or `items` is empty, return `[]`.
-- It must work for any `Hashable` type: `Int`, `String`, `Character`, your own structs.
-- Inputs can have 100,000 items, so count in one pass (no nested loops over `items`).
-
-Examples:
-
-- `topFrequent([3, 1, 3, 2, 1, 3], 2)` returns `[3, 1]`.
-- `topFrequent(["b", "a", "b", "a", "c"], 3)` returns `["b", "a", "c"]`: `b` and `a` tie on 2
-  and `b` appeared first.
-- `topFrequent(Array("mississippi"), 3)` returns `["i", "s", "p"]`.
-
-**Hint:** a dictionary `[T: Int]` counts; an array of distinct items in first-seen order
-gives you the tie-break. Never rely on the order of a dictionary's keys: it changes from one
-run to the next.
-
-Hidden tests decide correctness.
+- `topFrequent([3, 1, 3, 2, 1, 3], 2)` → `[3, 1]`
+- `topFrequent(["b", "a", "b", "a", "c"], 3)` → `["b", "a", "c"]`
 '''
 starter = '''
 /// Returns the k most frequent distinct items, most frequent first.
@@ -10099,7 +10459,25 @@ tests = '''
             self.equal(ranked.last, 996)
         }
 '''
+hints = [
+  { en = "A dictionary counts, and an array keeps the different ones in the order in which they appeared.", pt = "Um dicionário conta, e um array guarda os diferentes pela ordem em que apareceram." },
+  { en = "The dictionary has no order: for the ties, sort the **positions** of the array, `indices`.", pt = "O dicionário não tem ordem: para os empates, ordena as **posições** do array, `indices`." },
+  { en = "`return ci != cj ? ci > cj : i < j`", pt = "`return ci != cj ? ci > cj : i < j`" },
+]
+[unit.step.pt]
+title = "Os mais comuns"
+intro = "Contar qualquer tipo que possa ser chave."
+instructions = '''
+Escreve a `topFrequent`, que devolve os `k` valores **diferentes** que aparecem mais vezes, do mais para o menos frequente. Se dois empatarem, vem primeiro o que apareceu **primeiro** na lista.
+
+Se o `k` for 0 ou negativo, é `[]`; se for maior do que o número de valores diferentes, são todos. As listas podem ter 100 000 valores: conta numa só passagem.
+
+- `topFrequent([3, 1, 3, 2, 1, 3], 2)` → `[3, 1]`
+- `topFrequent(["b", "a", "b", "a", "c"], 3)` → `["b", "a", "c"]`
+'''
 [unit.step.gabarito]
+time = "O(n + d log d)"
+space = "O(d)"
 solution = '''
 /// Returns the k most frequent distinct items, most frequent first.
 /// Ties are broken by first appearance in `items`. Returns [] when k <= 0.
@@ -10119,22 +10497,212 @@ func topFrequent<T: Hashable>(_ items: [T], _ k: Int) -> [T] {
     return ranked.prefix(k).map { firstSeen[$0] }
 }
 '''
-time = "O(n + d log d)"
-space = "O(d)"
 justification = '''
-One pass over the `n` items does an O(1) average dictionary update per item, so counting is
-**O(n)**. Sorting the `d` distinct items costs **O(d log d)**, and taking the first `k` is
-O(k) ≤ O(d). In total **O(n + d log d)**, which is O(n log n) in the worst case where every
-item is distinct and O(n) when only a few values repeat many times.
+One pass over the n values, and sorting the d different ones.
+'''
+justification_pt = '''
+Uma passagem pelos n valores, e ordenar os d diferentes.
+'''
 
-The dictionary and the `firstSeen` array each hold one entry per distinct item, so the extra
-space is **O(d)**.
+[[unit.step]]
+kind = "challenge"
+id = "sw-u16-x2-minmax"
+title = "The largest is not there"
+points = 25
+difficulty = 16
+task = "fix"
+entry = "extremes"
+intro = "A function that forgets half of the cases."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`extremes` should give the smallest and the largest of a list of **any type with an order**, or `nil` if it is empty. The largest almost always comes out wrong, and an empty list stops the program. **Fix it.**
 
-The tie-break is what makes the output deterministic: the comparator orders by count and,
-on equal counts, by the index in `firstSeen`, which is the order of first appearance. That
-gives a strict total order, so the result is the same on every run, even though iterating
-`counts.keys` directly would not be (Swift seeds its hashing randomly per process). Sorting
-indices rather than items keeps the comparator to two O(1) dictionary lookups.
+- `extremes([4, 9, 2])` → `(min: 2, max: 9)`
+- `extremes(["go", "sql", "c"])` → `(min: "c", max: "sql")`
+'''
+starter = '''
+// Return the smallest and the largest, or nil if the list is empty.
+func extremes<T: Comparable>(_ list: [T]) -> (min: T, max: T)? {
+    var low = list[0]
+    let high = list[list.count - 1]
+    for value in list {
+        if value < low { low = value }
+    }
+    return (low, high)
+}
+'''
+tests = '''
+test("numbers") {
+    let r = extremes([4, 9, 2])
+    self.equal(r?.min, 2)
+    self.equal(r?.max, 9)
+}
+test("texts") {
+    let r = extremes(["go", "sql", "c"])
+    self.equal(r?.min, "c")
+    self.equal(r?.max, "sql")
+}
+test("only one") {
+    let r = extremes([-5.5])
+    self.equal(r?.min, -5.5)
+    self.equal(r?.max, -5.5)
+}
+test("empty") { self.expect(extremes([Int]()) == nil, "an empty list has no extremes") }
+'''
+hints = [
+  { en = "`guard var low = list.first else { return nil }` also deals with the empty list.", pt = "O `guard var low = list.first else { return nil }` também trata da lista vazia." },
+  { en = "`high` has to be a `var`, and change in the loop as `low` does.", pt = "O `high` tem de ser um `var`, e mudar no ciclo como o `low`." },
+]
+[unit.step.pt]
+title = "O maior não está lá"
+intro = "Uma função que se esquece de metade dos casos."
+instructions = '''
+A `extremes` devia dar o mais pequeno e o maior de uma lista de **qualquer tipo com uma ordem**, ou `nil` se estiver vazia. O maior sai quase sempre errado, e uma lista vazia pára o programa. **Corrige-a.**
+
+- `extremes([4, 9, 2])` → `(min: 2, max: 9)`
+- `extremes(["go", "sql", "c"])` → `(min: "c", max: "sql")`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+// Return the smallest and the largest, or nil if the list is empty.
+func extremes<T: Comparable>(_ list: [T]) -> (min: T, max: T)? {
+    guard var low = list.first else { return nil }
+    var high = low
+    for value in list {
+        if value < low { low = value }
+        if value > high { high = value }
+    }
+    return (low, high)
+}
+'''
+justification = '''
+One pass over the n values, with two of them kept.
+'''
+justification_pt = '''
+Uma passagem pelos n valores, com dois guardados.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u16-x3-queue"
+title = "A queue for anything"
+points = 30
+difficulty = 16
+task = "complete"
+entry = "Queue"
+intro = "A generic type with a limit."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `Queue`, a queue with room for `limit` values. The first to go in is the first to come out:
+
+- `add` puts it at the end and returns `true`, or `false`, without putting it, if it is full;
+- `next` takes out the first and returns it, or `nil` if it is empty;
+- `has`, only when the values can be compared, says whether one is there.
+
+- with a limit of 2: `add("a")`, `add("b")` → `true`, `add("c")` → `false`, `next()` → `"a"`
+'''
+starter = '''
+struct Queue<Element> {
+    private(set) var items: [Element] = []
+    let limit: Int
+
+    init(limit: Int) { self.limit = limit }
+
+    mutating func add(_ item: Element) -> Bool {
+        // TODO: what if it is full?
+        items.append(item)
+        return true
+    }
+
+    mutating func next() -> Element? {
+        // TODO
+        return nil
+    }
+}
+
+extension Queue where Element: Equatable {
+    func has(_ item: Element) -> Bool {
+        // TODO
+        return false
+    }
+}
+'''
+tests = '''
+test("texts") {
+    var q = Queue<String>(limit: 2)
+    self.equal(q.add("a"), true)
+    self.equal(q.add("b"), true)
+    self.equal(q.add("c"), false)
+    self.equal(q.items, ["a", "b"])
+    self.equal(q.next(), "a")
+    self.equal(q.add("c"), true)
+    self.equal(q.next(), "b")
+    self.equal(q.next(), "c")
+    self.equal(q.next(), nil)
+}
+test("has") {
+    var q = Queue<Int>(limit: 5)
+    _ = q.add(7)
+    self.equal(q.has(7), true)
+    self.equal(q.has(8), false)
+}
+test("a type without comparison") {
+    var q = Queue<() -> Int>(limit: 1)
+    self.equal(q.add { 42 }, true)
+    self.equal(q.add { 1 }, false)
+    self.equal(q.next()?(), 42)
+}
+'''
+hints = [
+  { en = "`guard items.count < limit else { return false }`", pt = "`guard items.count < limit else { return false }`" },
+  { en = "`items.isEmpty ? nil : items.removeFirst()`, and `items.contains(item)`.", pt = "`items.isEmpty ? nil : items.removeFirst()`, e `items.contains(item)`." },
+]
+[unit.step.pt]
+title = "Uma fila para qualquer coisa"
+intro = "Um tipo genérico com um limite."
+instructions = '''
+**Completa** a `Queue`, uma fila com lugar para `limit` valores. O primeiro a entrar é o primeiro a sair:
+
+- o `add` põe-no no fim e devolve `true`, ou `false`, sem o pôr, se estiver cheia;
+- o `next` tira o primeiro e devolve-o, ou `nil` se estiver vazia;
+- o `has`, só quando os valores se podem comparar, diz se um lá está.
+
+- com um limite de 2: `add("a")`, `add("b")` → `true`, `add("c")` → `false`, `next()` → `"a"`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+struct Queue<Element> {
+    private(set) var items: [Element] = []
+    let limit: Int
+
+    init(limit: Int) { self.limit = limit }
+
+    mutating func add(_ item: Element) -> Bool {
+        guard items.count < limit else { return false }
+        items.append(item)
+        return true
+    }
+
+    mutating func next() -> Element? {
+        return items.isEmpty ? nil : items.removeFirst()
+    }
+}
+
+extension Queue where Element: Equatable {
+    func has(_ item: Element) -> Bool {
+        return items.contains(item)
+    }
+}
+'''
+justification = '''
+Taking out the first moves the n that are left one place forward. Unit 29 shows a queue that does not need that.
+'''
+justification_pt = '''
+Tirar o primeiro chega os n que ficam um lugar para a frente. A unidade 29 mostra uma fila que não precisa disso.
 '''
 
 [[unit]]
