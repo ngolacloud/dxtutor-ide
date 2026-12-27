@@ -57,11 +57,17 @@ fn out(root: &Path, args: &[&str]) -> (bool, String) {
 /// The graph of the repository `root` is in. A repository without commits has no commits nor refs and a
 /// `head` of `HEAD` (what git says before the first commit).
 pub fn graph(root: &Path, max: usize) -> Graph {
-    // the name is printed even when HEAD has no commit yet (git exits with an error then)
-    let head = out(root, &["rev-parse", "--abbrev-ref", "HEAD"])
+    let mut head = out(root, &["rev-parse", "--abbrev-ref", "HEAD"])
         .1
         .trim()
         .to_string();
+    // «HEAD» is a detached HEAD, or a branch with no commit yet (a repository just made): that one has a name
+    if head == "HEAD" {
+        let branch = out(root, &["symbolic-ref", "--short", "-q", "HEAD"]);
+        if branch.0 && !branch.1.trim().is_empty() {
+            head = branch.1.trim().to_string();
+        }
+    }
     let n = max.to_string();
     let [skip, all] = crate::git::ALL_REFS;
     let log = out(
@@ -201,6 +207,23 @@ mod tests {
     }
 
     #[test]
+    fn a_new_repository_is_on_its_branch_and_a_detached_head_is_not() {
+        if !has_git() {
+            return;
+        }
+        let d = tempfile::tempdir().unwrap();
+        let said = crate::git::init(d.path()).unwrap();
+        assert!(said.contains(".git"), "{said}");
+        let new = graph(d.path(), 10);
+        assert_eq!((new.head.as_str(), new.commits.len()), ("main", 0));
+        g(d.path(), &["commit", "-q", "--allow-empty", "-m", "one"]);
+        assert_eq!(graph(d.path(), 10).head, "main");
+        g(d.path(), &["checkout", "-q", "--detach"]);
+        assert_eq!(graph(d.path(), 10).head, "HEAD");
+        assert!(crate::git::init(&d.path().join("missing")).is_err());
+    }
+
+    #[test]
     fn the_log_records_and_the_refs_are_parsed() {
         let log = "\x1eaaa\x1fbbb ccc\x1fAna\x1f1700000000\x1fMerge x: y\n\nsrc/a.rs\nREADME.md\n\x1ebbb\x1f\x1fRui\x1f17\x1f\n";
         let c = parse_log(log);
@@ -248,8 +271,8 @@ mod tests {
                 empty.commits.len(),
                 empty.branches.len()
             ),
-            ("HEAD", 0, 0),
-            "before the first commit"
+            ("main", 0, 0),
+            "before the first commit the branch has its name"
         );
 
         fs::create_dir_all(d.join("src")).unwrap();

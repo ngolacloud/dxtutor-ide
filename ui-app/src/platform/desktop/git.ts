@@ -13,6 +13,9 @@ import { agentStore } from "../../app/store/agent";
 import { assistTrailers } from "../../features/scm/domain/trailers";
 import type { DesktopContext } from "./context";
 import { rerender } from "../../features/tabs";
+import { translator } from "../../app/i18n";
+import { SHELL_MESSAGES } from "../../features/shell.messages";
+import { INIT_COMMAND, repoBusy, repoDone, repoFailed, repoRunning } from "./repo-card";
 import { gitMerge, isFlow, commitMsg, setCommitMsg, changes, checkout, stOf } from "../../features/scm";
 import { undo, merge3, gitAi } from "../../features/scm/extras";
 
@@ -27,6 +30,8 @@ import { services } from "../../app/services";
 import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
 import { workspaceStore } from "../../app/store/workspace";
 import { $, toast } from "../../core";
+
+const shellText = translator(SHELL_MESSAGES);
 
 export function installGit(ctx: DesktopContext): void {
 const { R, gitc, enqueue, isReal, relOf, say } = ctx;
@@ -89,7 +94,25 @@ R.syncGit = () => syncGit();
 desktopPorts.changelog = { log: async () => (R.root ? gitc.log(R.root, 30) : []), show: async (hash: string) => (R.root ? gitc.show(R.root, hash) : "") };
 R.termLine = (t, e) => termLine(t, e);
 R.envFor = () => envFor();
-R.gitInit = () => enqueue(async () => { flushSave(); await gitRun("init", () => gitc.init(R.root!)); R.git = true; R.prefix = ""; await markChanged(); await syncGit(); toast("git repository created on main"); });
+/* the card and the Source Control button show it from the click: the command, what git answered, and why it failed.
+   The folder is the one open at the click: another one opened meanwhile does not become a repository */
+R.gitInit = () => {
+  const root = R.root, name = R.name ?? "";
+  if (!root || repoBusy()) return;
+  if (R.git) { repoDone(name); toast(shellText("repoExists", { name })); return; }
+  repoRunning(name);
+  void enqueue(async () => {
+    flushSave();
+    let said: string;
+    try { said = await gitRun("init", () => gitc.init(root)); } catch (e) { repoFailed(name, String((e as { output?: unknown }).output || (e as Error).message)); throw e; }
+    say("$ " + INIT_COMMAND); if (said) say(said);
+    repoDone(name, said);
+    if (R.root !== root) return;
+    R.git = true; R.prefix = "";
+    await markChanged(); await syncGit();
+    toast(shellText("repoToast"));
+  });
+};
 /* `_commit` marks the files as committed and empties the message at once, before git answers: a refused commit (a hook,
    the secret scan) gives the pane back what it had — the changes against the real HEAD, what was staged, and the message
    that was in the box, unless the person already wrote another */
