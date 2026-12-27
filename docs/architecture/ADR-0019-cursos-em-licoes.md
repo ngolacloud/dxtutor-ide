@@ -52,7 +52,7 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K5e | Swift: 22 a 28 (async/await, grupos de tarefas, actores, sequências assíncronas, result builders, ARC, iteradores) | 7 | feita (#@@K5e@@, 2026-12-27); provas abaixo |
 | K5f | Swift: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#@@K5f@@, 2026-12-27); provas abaixo |
 | K6a | Django: 1 a 5 (vistas e URLs, modelos e migrações, o ORM, templates, formulários) | 5 | feita (#@@K6a@@, 2026-12-27); provas abaixo |
-| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | em PR (2026-12-27); provas abaixo |
+| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#@@K6b@@, 2026-12-27); provas abaixo |
 | K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | em PR (2026-12-27); provas abaixo |
 | K7b | Docker: 1 a 5 | 5 | por fazer |
 | K7c | Docker: 6 a 10 | 5 | por fazer |
