@@ -51,12 +51,13 @@ function tokensLabel(n: number): string {
   return n < 1000 ? String(n) : n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1)}M`;
 }
 
-/** Why the change waits for the person: the backend's two fixed sentences (`codev_agent/hunk_gate.rs`), in the interface's
+/** Why the change waits for the person: the backend's fixed sentences (`codev_agent/hunk_gate.rs`, `permissions::plan_scope`), in the interface's
  *  language, also after «who wrote it — »; any other reason (a rule's, the policy's) goes as it came. */
 function reviewReason(reason: string, copy: CodevCopy): string {
   return reason
     .replace(/(^| — )modo Assistido: aceitas cada alteração no editor$/, (_all, by: string) => by + copy("reviewAssist"))
-    .replace(/(^| — )modo Manual: aceitas cada alteração no editor$/, (_all, by: string) => by + copy("reviewManual"));
+    .replace(/(^| — )modo Manual: aceitas cada alteração no editor$/, (_all, by: string) => by + copy("reviewManual"))
+    .replace(/(^| — )(\S.*) não está no plano que aprovaste$/, (_all, by: string, path: string) => by + copy("outsidePlan", { path }));
 }
 
 /** One line for the validation of Auto's provisional changes. */
@@ -67,15 +68,34 @@ function validationNote(e: Extract<AgentEvent, { kind: "validation" }>, copy: Co
   return restored.length ? note + " " + copy("validRestored", { files: restored.map((f) => "`" + f + "`").join(", ") }) : note;
 }
 
+const failedList = (checks: readonly { command: string; ok: boolean; summary: string }[]): string =>
+  checks.filter((c) => !c.ok).map((c) => "`" + c.command + "` — " + c.summary).join("; ");
+
 function validationStatus(e: Extract<AgentEvent, { kind: "validation" }>, copy: CodevCopy): string {
   const cmds = (e.checks.length ? e.checks : e.baseline).map((c) => "`" + c.command + "`").join(", ");
+  if (e.accepted) {
+    const list = failedList(e.checks);
+    switch (e.status) {
+      case "running":
+      case "passed":
+        return copy("checkPassed", { cmds });
+      case "repairing":
+        return copy("checkFixing", { list });
+      case "failed":
+        return copy("checkFailed", { list });
+      case "skipped":
+        return list ? copy("checkPartial", { list }) : copy("checkSkipped");
+    }
+  }
   switch (e.status) {
     case "running":
       return e.baseline.length ? copy("validRunning", { cmds }) : copy("validBaseline");
     case "passed":
       return copy("validPassed", { cmds });
+    case "repairing":
+      return copy("validRepairing", { list: failedList(e.checks) });
     case "failed":
-      return copy("validFailed", { list: e.checks.filter((c) => !c.ok).map((c) => "`" + c.command + "` — " + c.summary).join("; ") });
+      return copy("validFailed", { list: failedList(e.checks) });
     case "skipped":
       return copy("validSkipped");
   }

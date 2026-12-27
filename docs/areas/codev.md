@@ -71,6 +71,14 @@ caminho). **W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`):** o mesmo para `run_t
 validação do Auto corre na sandbox da sessão e repõe o que os testes escreveram (`Check.restored`). Ferramenta nova
 que corre um processo no projecto = `writes_by_process() -> true`. Testes: `cargo test -p tutor-agent bash_review
 run_checks --test hunks_loop --test flow --test tools`.
+**Várias alterações ao mesmo ficheiro numa resposta (2026-12-27):** são todas calculadas sobre o mesmo texto. O
+`FileState` guarda as escritas do próprio agente (`OwnWrite`) e o `hunks::apply` desloca a alteração seguinte pelas linhas
+que as anteriores puseram ou tiraram (`shift`), também numa inserção, que não tem linhas antigas por onde se reencontrar
+(antes era recusada como se outra pessoa tivesse editado). Se a cadeia foi interrompida por outra escrita, vale o de
+antes: procura as linhas antigas e, sem elas, recusa. Nas mesmas linhas recusa e diz que foi a alteração anterior do agente.
+**`node --test` é uma verificação segura (2026-12-27):** como o `python3 -m unittest`, em Assistido corre sem perguntar
+(`permissions/shell.rs::node_test`); com uma opção que carrega código, escreve ou fica a vigiar, ou com um ficheiro de fora
+do projecto, pergunta. Testes: `cargo test -p tutor-agent hunks permissions`, `--test headless_agent two_changes`.
 **Vários blocos de uma alteração (2026-12-22):** a alteração só vai para o agente quando todos os blocos estão
 decididos. Dois blocos nas mesmas linhas não se desenham os dois: ganha o que ainda espera por decisão (antes ganhava o
 já decidido, e o «Próximo bloco» não tinha para onde ir — a alteração ficava presa). O `next` vai ao primeiro bloco por
@@ -386,6 +394,88 @@ turno a andar; o aviso «entrou no turno» vai ao chat. Sem turno a correr, `fal
 chegou depois do último pedido é dita no fim («envia-o outra vez»). Um agente da conta não aceita mensagens a meio do
 turno: vão para a fila, e a caixa di-lo (`agentTakesMessages`). Testes: `cargo test -p tutor-agent --test agent_loop
 a_message_written_during_the_turn`, `tests/codev.composer.test.ts`, `tests/codev.agent-chat.test.ts` (H7).
+
+### Manter o rumo (`codev_agent/course.rs`, `tutor_agent::repeats`, `tools::flow::{state_of, reminder}`)
+
+O que o Co-Dev está a fazer não depende da memória do modelo; o harness guarda-o e repete-o.
+- **O plano aprovado fica entre mensagens** enquanto o trabalho dele está aberto: há tarefas por fazer, o turno anterior não
+  chegou ao fim (parado, limite, erro) ou a mensagem responde a uma pergunta. Fecha com tudo feito, com o `finish_issue`
+  ou com um pedido de outra issue; aí, em Manual e Assistido, alterar ficheiros volta a pedir um plano (F1.8). O modelo
+  recebe com a mensagem o plano, os ficheiros e as tarefas em vigor. A aprovação de uma mudança trivial (E4) continua a
+  valer só para o pedido dela, e o `/compact` e o `/mcp` não mexem no plano.
+- **Um ficheiro fora do plano** (Manual e Assistido, quando o plano nomeia ficheiros): no pedido em que foi aprovado, a
+  revisão diz «X não está no plano que aprovaste», mesmo com «permitir sempre»; num plano que veio de um pedido anterior,
+  a alteração é recusada e o modelo tem de propor outro. O Automático não é travado: só leva a marca do chat
+  (`plan-order.ts`). O que um comando escreveu só se diz.
+- **As tarefas e o plano voltam** numa sessão retomada e num «Rewind to here» (`state_of` lê-os da conversa gravada) e
+  vão com cada resumo do contexto, o nosso e o do servidor (`Agent.anchor`).
+- **Um turno que acaba com tarefas por fazer** recebe uma nota, uma só vez: continua, actualiza a lista ou diz o que falta
+  e porquê. Só se o modelo mexeu na lista nesse turno, e nunca quando a resposta acaba em pergunta.
+- **Uma segunda volta é o mesmo turno** (`another_go` em `turn.rs`, para esta nota e a do turno em silêncio): fica o primeiro
+  checkpoint, para o Automático e o Stop reporem o turno inteiro, e os tokens somam-se (orçamento e auditoria).
+- **Repetições:** a mesma chamada (ferramenta e input) que falhou 3 vezes sem nada mudar é recusada antes de correr e de
+  perguntar à pessoa; à segunda recusa o turno acaba (`TurnOutcome::Stuck`). O mesmo erro depois de alterações leva uma nota
+  à 3.ª vez e pára à 6.ª (as durações não contam como diferença). Uma mensagem da pessoa a meio recomeça a contagem.
+- **A nota do modo diz a verdade:** no IDE o Assistido corre sozinho os comandos seguros, e cada alteração espera pela
+  pessoa no editor (decisão D1). Antes dizia ao modelo que as edições corriam sozinhas. A CLI mantém o texto antigo: lá é
+  verdade.
+
+A descrição do Assistido nas Definições (`modeAssistD`) mudou com ela, e o golden do Co-Dev também (decisão do dono, 2026-12-27).
+Testes: `cargo test -p tutor-agent --lib repeats`, `--lib state_tests`, `--lib outside_the_approved_plan`, `--test agent_loop`;
+`cargo test -p dxtutor-ide --lib tasks_left`, `the_approved_plan_stays`; passo `codevCourse` do auto-teste.
+
+### O Automático corrige antes de desfazer (`turn.rs`, `turn_report::{repair_note, validate}`)
+
+No fim de um turno do Automático com alterações provisórias correm os testes e o lint do projecto. Se um que passava
+antes do turno falha:
+- O agente recebe o que falhou, com o fim do output (`Check.output`, 4000 caracteres, só para o modelo), e corrige no
+  mesmo turno, com o contexto que tem: até `MAX_REPAIRS` (2) vezes, com nova validação depois de cada uma. O chat mostra
+  `validation repairing`. Uma tentativa que não altera ficheiros é a última.
+- Só se continuar a falhar é que os ficheiros voltam ao checkpoint do turno, com as correcções incluídas.
+- **Não tenta** quando o turno não chegou ao fim (parado, limite, erro) nem quando há uma pergunta à espera da pessoa.
+  Parar durante a correcção deixa as alterações no disco, com a barra de manter ou descartar.
+- **Uma issue dada como acabada** abre-se para a correcção e fica acabada se ela resultar. Se o trabalho for desfeito, a
+  issue não passa a Review (antes passava).
+- Cada tentativa são pedidos ao modelo: contam para o orçamento da issue e para o `--max-cost`/`--max-requests` da CLI.
+Testes: `cargo test -p dxtutor-ide --lib codev_agent::tests::auto_`, `an_issue_whose_work_was_undone`,
+`tests/codev.agent-chat.test.ts` (Automático), passo `codevCourse` do auto-teste.
+
+### A verificação final em todos os modos (`codev_agent/verify.rs`, o ciclo em `turn.rs`)
+
+Um turno que alterou código não acaba sem dizer se funciona. No Automático é a validação de cima; em Manual e Assistido (e
+no Automático, quando só houve blocos revistos pela pessoa) os testes e o lint do projecto correm no fim do turno:
+- **Com as regras do modo:** passam pela aprovação como o `run_tests`/`lint` do agente. O Manual pergunta, o Assistido
+  corre-os se o comando é seguro, e um «permitir sempre» vale. Uma recusa fica dita: «Verificação final por acabar».
+- **Nada é desfeito:** as alterações são da pessoa (`validation` com `accepted: true`). Se falhar, o agente propõe uma
+  correcção, uma só vez, que se revê como as outras.
+- **Não propõe** correcção quando o comando já falhava na última verificação da conversa, quando só mudaram testes (podem
+  ter sido escritos para falhar) ou quando a pessoa recusou algo no turno. Sem verificação anterior não se sabe se já
+  falhava, e o agente é avisado disso.
+- **Não corre** se só mudou texto (`.md`, `.txt`…), se há uma pergunta à espera da pessoa, se o turno não chegou ao fim ou
+  se o agente já passou o mesmo comando depois da última alteração. Sem testes nem lint, diz-se uma vez por sessão.
+- Uma issue acabada usa este resultado em vez de correr tudo outra vez (`settle_flow`). Limite: 300 s por comando.
+
+Os agentes da conta (ACP) têm a mesma verificação (abaixo).
+Testes: `cargo test -p dxtutor-ide --lib final_check`, `assisted_ends_a_turn`, `a_fix_is_proposed_only`,
+`a_finished_issue_uses`, `tests/codev.agent-chat.test.ts` (verificação final), passo `codevCourse`.
+
+### Os agentes da conta: imagens, retomar e verificação final (ADR-0010 A7)
+
+- **Imagens:** seguem no `session/prompt` depois do texto, só se o `initialize` disse `promptCapabilities.image`; senão a
+  conversa diz que foi sem elas. As mesmas regras do agente v2 (`images_in`).
+- **Retomar:** `acp_sessions.rs` guarda em `<config>/acp-sessions.json` (0600) o agente, o id de sessão DELE, a pasta e o
+  início do 1.º pedido, sem segredos. O texto da conversa fica no programa do agente. O `/retomar` junta estas às do agente
+  v2 e cada uma volta ao seu motor, seja qual for o escolhido agora. `session/load` repete a conversa (o histórico que se
+  mostra); sem ele, `session/resume`, sem histórico. A sessão volta ao modo que pergunta antes de cada edição.
+- **Verificação final:** `acp_verify.rs`, com as decisões do `codev_agent/verify.rs`. Corre no backend, dentro do
+  `agents_acp_prompt`, na sandbox do dxtutor. O pedido de aprovação e a linha da auditoria dizem que é do dxtutor, não do agente.
+
+GOTCHA: durante o `session/load` as actualizações são turnos PASSADOS (`RunHost::replay`): não abrem revisão nem repõem
+ficheiros. O que o dxtutor diz ao agente acaba em `The person's request:` (`acp_sessions::REQUEST`, também no
+`acpIdeContext`): é por aí que o título e o histórico ficam só com o que a pessoa escreveu.
+Limites: as conversas de uma issue não entram na lista (recomeçam pelo Project); testes que o agente corra na shell dele
+não contam como verificados, por isso repetem-se; não há «permitir sempre» no cartão (uma regra já guardada vale).
+Testes: `cargo test -p dxtutor-ide --lib a7_ acp_sessions`, `tests/codev.acp-engine.test.ts` (A7), passo `acpResume`.
 
 ### O Co-Dev abre a pasta do projecto (ADR-0017, `src-tauri/src/codev_project.rs`)
 

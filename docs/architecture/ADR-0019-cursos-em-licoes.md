@@ -42,8 +42,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K4a | SQL: 1 a 6 (básico) | 6 | feita (#637, 2026-12-27); provas abaixo |
 | K4b | SQL: 7 a 11 (grupos, junções, junções externas, subconsultas, operações de conjuntos) | 5 | feita (#638, 2026-12-27); provas abaixo |
 | K4c | SQL: 12 a 15 (mudar dados, restrições, normalização, lógica do `NULL`) | 4 | feita (#640, 2026-12-27); provas abaixo |
-| K4d | SQL: engenharia, `sql-udb1` a `sql-udb6` | 6 | feita (#@@K4d@@, 2026-12-27); provas abaixo |
-| K4e | SQL: 16 a 22 (CTE, CTE recursivas, janelas, JSON, datas, triggers) | 7 | feita (#@@K4e@@, 2026-12-27); provas abaixo |
+| K4d | SQL: engenharia, `sql-udb1` a `sql-udb6` | 6 | feita (#641, 2026-12-27); provas abaixo |
+| K4e | SQL: 16 a 22 (CTE, CTE recursivas, janelas, JSON, datas, triggers) | 7 | feita (#643, 2026-12-27); provas abaixo |
 | K4f | SQL: 23 a 28 (optimização, hierarquias, falhas e sequências, tabelas dinâmicas, limpeza, análise) | 6 | feita (#@@K4f@@, 2026-12-27); provas abaixo |
 | K5a | Swift: 1 a 6 (básico) | 6 | feita (#@@K5a@@, 2026-12-27); provas abaixo |
 | K5b | Swift: 7 a 11 (opcionais, colecções e as suas operações, estruturas, classes) | 5 | feita (#@@K5b@@, 2026-12-27); provas abaixo |
