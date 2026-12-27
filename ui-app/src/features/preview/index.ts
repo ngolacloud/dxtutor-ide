@@ -66,8 +66,8 @@ async function captureRegion(tab: string, box: Box, viewport: number): Promise<v
   }
 }
 
-/** A fotografia do webview só existe no WebKitGTK (Linux): noutros sistemas o botão não aparece nem o Co-Dev a pede. */
-const canCapture = (): boolean => desktop() && os() === "linux";
+/** A fotografia do webview existe no WebKitGTK (Linux) e no WKWebView (macOS): noutros sistemas o botão não aparece nem o Co-Dev a pede. */
+const canCapture = (): boolean => desktop() && ["linux", "macos"].includes(os());
 const view = makePreviewView(preview, t, {
   listen: listenFrames,
   pick: pickElement,
@@ -117,7 +117,7 @@ async function pickServer(): Promise<void> {
 paletteCommand(t("cmdOpen"), "", () => { void pickServer(); });
 
 /* H7: a ferramenta `preview` do Co-Dev — o pedido abre o separador (a pessoa vê o que o Co-Dev vê) e a moldura inteira
-   é fotografada quando a página carregou. Só na app desktop no Linux (a fotografia é do WebKitGTK; o Rust só dá a
+   é fotografada quando a página carregou. Só na app desktop em Linux e macOS (a fotografia é do webview; o Rust só dá a
    ferramenta às sessões de lá). */
 /** Depois do `load`, o tempo para a página se desenhar (fontes, o primeiro render de um framework). */
 const AGENT_SETTLE_MS = 700;

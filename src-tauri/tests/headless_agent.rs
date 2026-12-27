@@ -379,9 +379,9 @@ fn a_run_stops_at_its_request_limit() {
     assert_eq!(seen.lock().unwrap().len(), 2);
 }
 
-/// H6c: a scheduled agent — `add` writes the person's schedule and a systemd user timer (a fake `systemctl` here,
-/// which keeps its arguments), `run` (what the timer calls) runs it read-only, keeps the outcome and notifies (a fake
-/// `notify-send`), `list` shows the last run, `remove` takes the timer away.
+/// H6c: a scheduled agent — `add` writes the person's schedule and a timer of the system (a fake `systemctl` or, on
+/// macOS, `launchctl` here, which keeps its arguments), `run` (what the timer calls) runs it read-only, keeps the outcome and notifies (a fake
+/// `notify-send` or `osascript`), `list` shows the last run, `remove` takes the timer away.
 #[cfg(unix)]
 #[test]
 fn a_scheduled_agent_is_installed_run_read_only_kept_and_removed() {
@@ -397,7 +397,8 @@ fn a_scheduled_agent_is_installed_run_read_only_kept_and_removed() {
     let bin = home.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     let log = home.path().join("calls.txt");
-    for name in ["systemctl", "notify-send"] {
+    let mac = cfg!(target_os = "macos");
+    for name in ["systemctl", "launchctl", "notify-send", "osascript"] {
         std::fs::write(
             bin.join(name),
             format!("#!/bin/sh\necho \"{name} $@\" >> '{}'\n", log.display()),
@@ -417,6 +418,7 @@ fn a_scheduled_agent_is_installed_run_read_only_kept_and_removed() {
             .env("DXTUTOR_CONFIG_DIR", home.path().join("cfg"))
             .env("DXTUTOR_DATA_DIR", home.path().join("data"))
             .env("DXTUTOR_SYSTEMCTL", bin.join("systemctl"))
+            .env("DXTUTOR_LAUNCHCTL", bin.join("launchctl"))
             .env("OLLAMA_HOST", format!("http://127.0.0.1:{port}"))
             .env("DXTUTOR_KEYCHAIN_SERVICE", "dxtutor-headless-test")
             .output()
@@ -444,20 +446,32 @@ fn a_scheduled_agent_is_installed_run_read_only_kept_and_removed() {
         "{}",
         String::from_utf8_lossy(&add.stderr)
     );
-    let units = home.path().join("xdg/systemd/user");
+    let (units, ext) = if mac {
+        (home.path().join("Library/LaunchAgents"), "plist")
+    } else {
+        (home.path().join("xdg/systemd/user"), "timer")
+    };
     let timer = std::fs::read_dir(&units)
         .unwrap()
         .flatten()
-        .find(|e| e.path().extension().is_some_and(|x| x == "timer"))
+        .find(|e| e.path().extension().is_some_and(|x| x == ext))
         .unwrap()
         .path();
     let t = std::fs::read_to_string(&timer).unwrap();
-    assert!(t.contains("OnCalendar=*-*-* 07:30:00"), "{t}");
-    let service = std::fs::read_to_string(timer.with_extension("service")).unwrap();
-    assert!(service.contains("agent schedule run morning-"), "{service}");
     let calls = std::fs::read_to_string(&log).unwrap();
-    assert!(calls.contains("systemctl --user daemon-reload"));
-    assert!(calls.contains("systemctl --user enable --now dxtutor-agent-morning-"));
+    if mac {
+        assert!(
+            t.contains("<integer>7</integer>") && t.contains("<string>morning-"),
+            "{t}"
+        );
+        assert!(calls.contains("launchctl bootstrap gui/"), "{calls}");
+    } else {
+        assert!(t.contains("OnCalendar=*-*-* 07:30:00"), "{t}");
+        let service = std::fs::read_to_string(timer.with_extension("service")).unwrap();
+        assert!(service.contains("agent schedule run morning-"), "{service}");
+        assert!(calls.contains("systemctl --user daemon-reload"));
+        assert!(calls.contains("systemctl --user enable --now dxtutor-agent-morning-"));
+    }
     // a second one with the same name is refused
     assert_eq!(
         run(&["add", "--name", "morning", "--when", "hourly", "--cwd", &cwd, "-p", "x"])
@@ -477,7 +491,7 @@ fn a_scheduled_agent_is_installed_run_read_only_kept_and_removed() {
     assert!(!proj.path().join("x.txt").exists());
     assert!(std::fs::read_to_string(&log)
         .unwrap()
-        .contains("notify-send dxtutor · morning — done"));
+        .contains("dxtutor · morning — done"));
     let list = run(&["list"]);
     let l = String::from_utf8_lossy(&list.stdout);
     assert!(
@@ -488,9 +502,11 @@ fn a_scheduled_agent_is_installed_run_read_only_kept_and_removed() {
     let rm = run(&["remove", "morning"]);
     assert_eq!(rm.status.code(), Some(0));
     assert!(!timer.exists());
-    assert!(std::fs::read_to_string(&log)
-        .unwrap()
-        .contains("systemctl --user disable --now dxtutor-agent-morning-"));
+    assert!(
+        mac || std::fs::read_to_string(&log)
+            .unwrap()
+            .contains("systemctl --user disable --now dxtutor-agent-morning-")
+    );
     assert!(String::from_utf8_lossy(&run(&["list"]).stdout).contains("no scheduled agents"));
     assert!(home
         .path()

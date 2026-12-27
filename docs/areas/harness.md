@@ -179,7 +179,8 @@ faz scroll, volta atrás, espera por um texto, vê-a e lê a consola. A ferramen
 NOVAS da app desktop, em todos os sistemas (âmbito `browser`, gravado, como a `preview`: uma retoma mantém-na, também no
 agente sem janela, porque o browser não precisa dela; uma sessão antiga nunca a ganha).
 
-- **O motor** é um browser da família Chromium DESTA máquina (Chrome, Chromium, Edge, Brave, Chrome for Testing — ou o
+- **O motor** é um browser da família Chromium DESTA máquina (Chrome, Chromium, Edge, Brave, Chrome for Testing, ou o
+  Chromium que o Playwright tenha descarregado, o mais novo, em macOS e Linux — ou o
   que `DXTUTOR_BROWSER` disser; nenhum vem com o IDE e, sem nenhum, a ferramenta diz como resolver), guiado pelo
   protocolo DevTools (`cdp.rs`). Os cliques e as teclas são eventos de entrada verdadeiros (`Input.dispatchMouseEvent`,
   `Input.insertText`, `Input.dispatchKeyEvent`): a página vê os de uma pessoa, não um `element.click()`. Arranca na
@@ -345,11 +346,12 @@ plano é aprovado).
 - **H6c — agentes agendados (`src-tauri/src/schedule.rs`): `dxtutor-ide agent schedule add --name N --when
   hourly|daily@HH:MM|weekly@Mon@HH:MM --cwd DIR -p "…" [--write]` / `list` / `run <id>` / `remove <id>`.** O agendamento é
   da PESSOA (no `schedules.json` da config da app), nunca de um ficheiro do projecto — um repositório nunca põe um agente
-  a correr sozinho. Instala-se como um timer do `systemd --user` (`dxtutor-agent-<id>.timer`, `Persistent=true`) que chama
+  a correr sozinho. Instala-se como um timer do `systemd --user` (`dxtutor-agent-<id>.timer`, `Persistent=true`; no macOS um
+  agente do launchd, [agents-sessions](agents-sessions.md)) que chama
   `agent schedule run <id>` deste binário; só as formas de `when` acima chegam ao `OnCalendar=` (`on_calendar`). Só de
   leitura por omissão (modo plano); `--write` = modo `auto`, com o que a política perguntar recusado. Cada execução fica
-  em `<data>/schedules/<id>/<hora>.json`, vai para a auditoria como qualquer sessão, e um `notify-send` (se existir) diz
-  como acabou. `DXTUTOR_SYSTEMCTL` aponta outro `systemctl` (os testes).
+  em `<data>/schedules/<id>/<hora>.json`, vai para a auditoria como qualquer sessão, e uma notificação do sistema diz
+  como acabou. `DXTUTOR_SYSTEMCTL`/`DXTUTOR_LAUNCHCTL` apontam outro `systemctl`/`launchctl` (os testes).
 Testes: `cargo test -p dxtutor-ide headless schedule` e `--test headless_agent` (o binário real contra um Ollama falso:
 escreve, recusa o `rm -rf`, responde, código 0; a revisão não muda nada e é comentada no PR por um `gh` falso; um agendamento
 instala o timer num `systemctl` falso, corre só de leitura, guarda a execução, notifica e sai).
