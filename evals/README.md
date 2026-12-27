@@ -67,7 +67,8 @@ comparison run it with a `HOME` that holds only the credentials. It is proved en
 `py-long-orders` (six messages: rules given once, a question that changes nothing, a decision taken back) and
 `js-long-tasklist` (five messages: the priorities change from words to numbers halfway) are conversations, both resumed
 in the middle. The hidden tests check the last word of each message **and** the rules of the first one. They measure
-what a single request cannot: whether the agent keeps its bearings. They have no recorded results yet.
+what a single request cannot: whether the agent keeps its bearings. The
+first results are below.
 
 Every report has a **Bearings** table:
 
@@ -89,6 +90,24 @@ for m in auto assist manual; do
   cargo run -p dxtutor-ide --example codev-eval -- run --category long --mode $m --budget 2
 done
 ```
+
+**First results (2026-12-27, `claude-opus-5-5`, effort high, one run each, $4.10 in all):** 6 of 6 conversations solved,
+nothing changed outside the scope, nothing left failing, no repair needed, and the message that asked to change nothing
+changed nothing. `results/1798389333-*` (Auto), `1798389336-*` (Assisted), `1798389339-*` (Manual).
+
+| Mode | Solved | Cost | Requests | Agent time | Asked (js / py) |
+|---|---|---|---|---|---|
+| Auto | 2/2 | $0.94 | 46 | 250 s | 0 / 0 |
+| Assisted | 2/2 | $1.72 | 97 | 429 s | 42 / 19 |
+| Manual | 2/2 | $1.44 | 91 | 390 s | 37 / 25 |
+
+One run per cell and two small projects: enough to see that the course holds, not to rank the modes. Most of «Redone» is
+the change of direction the person asked for. Two things in the harness cost work or patience, neither fixed here:
+
+- Two edits of one file in the same answer: the second was refused three times (Assisted, js) as «someone edited the
+  same lines», when it was the agent's own first edit. Each one cost a new read and a new edit.
+- `node --test` is not in the list of safe checks (`python3 -m unittest` is), so Assisted asked at each of the 15 test
+  runs. The simulated person never picks «always allow», which would save a real one from it.
 
 ## A task
 
