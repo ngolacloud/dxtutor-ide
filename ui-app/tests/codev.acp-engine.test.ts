@@ -3,7 +3,7 @@
 // entre o agente v2 e o ACP.
 import { test, expect } from "vitest";
 import { acpDone, acpIdeContext, acpOption, acpPermission, acpPromptText, acpUpdateEvents, isAcpSession, type AcpToolInfo } from "../src/features/codev/domain/acp-engine";
-import { makeAcpEngine, routedGateway, type AcpAudit, type AcpEngineBackend } from "../src/features/codev/application/acp-engine";
+import { makeAcpEngine, routedGateway, type AcpAudit, type AcpChecks, type AcpEngineBackend } from "../src/features/codev/application/acp-engine";
 import { makeAcpOffers } from "../src/features/codev/application/acp-offers";
 import { currentName, effortOption, modelOption, parseOffer, type AcpOffer } from "../src/features/codev/domain/acp-offer";
 import type { AgentGateway } from "../src/features/codev/application/ports";
@@ -67,7 +67,7 @@ test("permissões: só as opções de uma vez; sem «permitir uma vez», nenhuma
   expect(isAcpSession("acp:r1")).toBe(false);
 });
 
-function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails?: boolean; diff?: () => Promise<unknown>; options?: AcpEngineBackend["options"]; offered?: (agent: string, o: AcpOffer) => void; during?: () => void } = {}) {
+function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails?: boolean; diff?: () => Promise<unknown>; options?: AcpEngineBackend["options"]; offered?: (agent: string, o: AcpOffer) => void; during?: () => void; checks?: () => AcpChecks } = {}) {
   const calls: string[] = [];
   let emit: (e: unknown) => void = () => undefined;
   const audits: AcpAudit[] = [];
@@ -75,19 +75,24 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails
   let reviewer: ((call: string, d: Array<{ hunk: string; accept: boolean }>) => Promise<void>) | null = null;
   const backend: AcpEngineBackend = {
     available: () => true,
-    start: async (root, agent, command, issue, where) => {
+    start: async (root, agent, command, issue, where, resume) => {
+      if (resume) {
+        calls.push(`resume ${root} ${agent} ${resume}`);
+        return { run: "r1", label: "Gemini CLI", command, root, images: true, history: [{ role: "user", text: "olá", tools: [] }] };
+      }
       const wt = where?.worktree ? ` worktree${where.project ? ` ${where.project}` : ""}` : "";
       calls.push(`start ${root} ${agent} ${command}${issue ? ` issue ${issue}` : ""}${wt}`);
       return { run: "r1", label: "Gemini CLI", command, root };
     },
-    prompt: async (run, t) => {
-      calls.push(`prompt ${run} ${t}`);
+    prompt: async (run, t, images, checks) => {
+      calls.push(`prompt ${run} ${t}${images?.length ? ` +${images.map((i) => i.name).join()}` : ""}${checks ? ` ${JSON.stringify(checks)}` : ""}`);
       emit({ run, kind: "update", update: { sessionUpdate: "agent_message_chunk", content: text("feito") } });
       o.during?.();
       if (o.fails) throw new Error("o agente saiu");
       return o.stopReason ?? "end_turn";
     },
     options: o.options ?? (async () => null),
+    sessions: async () => [{ id: "acp:gemini:abc", agent: "gemini", label: "Gemini CLI", session: "abc", root: "/w", title: "corrige", messages: 2, created: 1, updated: 50 }, { id: "x" }],
     cancel: async (run) => void calls.push(`cancel ${run}`),
     review: async (run, call, d) => void calls.push(`review ${run} ${call} ${JSON.stringify(d)}`),
     permission: async (run, req, opt) => void calls.push(`permission ${run} ${req} ${opt}`),
@@ -117,7 +122,8 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails
       reviewer = review;
       return { event: (raw) => void hunkEvents.push(raw), close: () => void calls.push(`hunks closed ${session}`) };
     },
- ...(o.offered ? { offered: o.offered } : {}),
+    ...(o.offered ? { offered: o.offered } : {}),
+    ...(o.checks ? { checks: o.checks } : {}),
     copy: (k, p) => `${k}${p ? " " + JSON.stringify(p) : ""}`,
   });
   const events: Array<[string, AgentEvent]> = [];
@@ -522,4 +528,55 @@ test("C4: a escolha fica guardada por agente, junta às que já lá estavam, e v
   expect(applied.at(-1)).toBe('a {"model":"opus"}');
   json = "{estragado";
   expect(make().of("a")).toBeNull();
+});
+
+test("A7: /retomar junta as conversas dos dois motores e cada uma volta ao seu", async () => {
+  const r = rig();
+  const started: unknown[] = [];
+  const v2 = {
+    sessions: async () => [{ id: "s-1", title: "antiga", messages: 1, model: "m", created: 1, updated: 10 }],
+    start: async (o: unknown) => (started.push(o), "s-1"),
+  } as unknown as AgentGateway;
+  const g = routedGateway(v2, r.engine, () => null, () => null);
+  expect((await g.sessions("/w")).map((s) => [s.id, s.agent])).toEqual([["acp:gemini:abc", "Gemini CLI"], ["s-1", undefined]]);
+  const o = { root: "/w", provider: "claude", model: "m", effort: "high", testCmd: null, lintCmd: null, mode: "assist" };
+  // com o modelo com chave escolhido, a conversa do agente volta ao agente (com a aprovação do arranque)
+  const s = await g.start({ ...o, resume: "acp:gemini:abc" });
+  expect(s).toBe("codev-acp:r1");
+  expect(r.calls[0]).toContain("approve acpApproveTitle");
+  expect(r.calls).toContain("resume /w gemini acp:gemini:abc");
+  expect(await g.history(s)).toEqual([{ role: "user", text: "olá", tools: [] }]);
+  // o agente já conhece o IDE: o pedido vai tal como foi escrito, com a imagem
+  await g.send(s, "e agora?", undefined, [{ name: "ecra.png", data: "AAAA" }]);
+  expect(r.calls).toContain("prompt r1 e agora? +ecra.png");
+  expect(await g.start({ ...o, resume: "s-1" })).toBe("s-1");
+  expect(started).toHaveLength(1);
+});
+
+test("A7: um agente sem imagens recebe a mensagem sem elas, e diz-se", async () => {
+  const r = rig();
+  const s = await r.start();
+  await r.engine.gateway.send(s, "vê isto", undefined, [{ name: "ecra.png", data: "AAAA" }]);
+  expect(r.calls.some((c) => c.startsWith("prompt r1") && !c.includes("ecra.png"))).toBe(true);
+  expect(r.events.some(([, e]) => e.kind === "notice" && e.text.startsWith("acpNoImages"))).toBe(true);
+});
+
+test("A7: a verificação final leva os comandos e o modo de agora, e é o dxtutor que pergunta", async () => {
+  let mode = "manual";
+  const r = rig({ checks: () => ({ tests: "npm test", lint: null, mode }) });
+  const s = await r.start();
+  await r.engine.gateway.send(s, "muda");
+  mode = "assist";
+  await r.engine.gateway.send(s, "outra");
+  expect(r.calls.filter((c) => c.startsWith("prompt")).map((c) => c.slice(c.lastIndexOf("{")))).toEqual([
+    '{"tests":"npm test","lint":null,"mode":"manual"}',
+    '{"tests":"npm test","lint":null,"mode":"assist"}',
+  ]);
+  const options = [{ optionId: "y", name: "Allow", kind: "allow_once" }, { optionId: "n", name: "Reject", kind: "reject_once" }];
+  r.emit({ run: "r1", kind: "permission", request: "check-1", own: "modo Manual", toolCall: { toolCallId: "check-1", kind: "run_tests", title: "npm test" }, options });
+  expect(r.approvals.at(-1)![1]).toEqual({ call: { id: "check-1", name: "run_tests", input: {}, read_only: false, command: "npm test" }, reason: "modo Manual", dangerous: false, suggestedRule: null });
+  await r.engine.gateway.approve(s, "check-1", true);
+  expect(r.calls.at(-1)).toBe("permission r1 check-1 y");
+  r.emit({ run: "r1", kind: "engine", event: { kind: "validation", status: "passed", checks: [], baseline: [], accepted: true } });
+  expect(r.events.at(-1)![1]).toMatchObject({ kind: "validation", accepted: true });
 });

@@ -484,6 +484,33 @@ fn has_flag(args: &[String], short: char, long: &[&str]) -> bool {
     })
 }
 
+/// `node --test`, Node's own test runner, on the project's files — what `python3 -m unittest` is to Python. It must come
+/// first (after a script it is that script's argument); an option that loads code, writes a file, or keeps watching asks,
+/// and so does a file outside the project.
+fn node_test(args: &[String]) -> bool {
+    args.first().is_some_and(|a| a == "--test")
+        && args[1..].iter().all(|a| match a.split_once('=') {
+            Some(("--test-reporter", v)) => {
+                matches!(v, "spec" | "tap" | "dot" | "junit" | "lcov")
+            }
+            Some((
+                "--test-name-pattern"
+                | "--test-skip-pattern"
+                | "--test-timeout"
+                | "--test-concurrency",
+                _,
+            )) => true,
+            _ if a.starts_with('-') => {
+                matches!(a.as_str(), "--test-only" | "--experimental-test-coverage")
+            }
+            _ => {
+                !a.starts_with(['/', '~', '$', '\\'])
+                    && !a.contains(':')
+                    && !a.split(['/', '\\']).any(|part| part == "..")
+            }
+        })
+}
+
 const SAFE: &[&str] = &[
     "ls",
     "cat",
@@ -1005,6 +1032,7 @@ fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Asses
             if args.len() >= 2
                 && args[0] == "-m"
                 && matches!(args[1].as_str(), "pytest" | "unittest" | "mypy") => {}
+        "node" if node_test(args) => {}
         "tsc" if args.iter().any(|a| a == "--noEmit") => {}
         "npx"
             if args.first().is_some_and(|a| a == "tsc") && args.iter().any(|a| a == "--noEmit") => {
