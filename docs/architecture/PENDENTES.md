@@ -30,6 +30,7 @@ As listas estão no fim de cada ADR. Precisam de conta, crédito ou hardware; o 
 
 - **0010:** A6 (as CLIs reais, com a conta da pessoa; a A6.7 é uma linha por agente do ecrã das Definições), que mede o que a A3 precisa — a A6.5 diz se o Claude Code edita
   pela ferramenta dele depois do contexto do IDE e se a revisão da shell o apanha; A5 (Co-Dev com um modelo pago).
+- **macOS:** um agente agendado com a app em Aplicações (a checklist em [agents-sessions](../areas/agents-sessions.md)).
 - **0014:** P8, o PairCode em duas máquinas.
 - **0015:** a O6b num cluster de staging (3 passos no ADR); a O7a, a O7b e a O7c com um repositório e um cluster reais; a O5 com um `terragrunt` real; OIDC e credenciais dinâmicas do Vault, canary e blue-green num cluster de staging, revisão de um PR de infra
   real, infracost com chave.

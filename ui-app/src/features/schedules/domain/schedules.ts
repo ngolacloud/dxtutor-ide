@@ -34,11 +34,14 @@ export type ItemState = "scheduled" | "running" | "paused" | "missing";
 export interface Item {
   schedule: Schedule;
   state: ItemState;
-  /** ms desde a época (null = o systemd não o diz) */
+  /** ms desde a época (null = não se sabe, ou em pausa) */
   next: number | null;
   last: number | null;
   /** as últimas execuções guardadas, a mais nova primeiro */
   runs: RunInfo[];
+  /** o que «correr agora» e «remover» correm neste sistema (o Rust di-lo: systemd ou launchd), para a aprovação */
+  runCommands: string[];
+  removeCommands: string[];
 }
 
 export interface Status {
@@ -49,10 +52,8 @@ export interface Status {
 
 export interface Plan {
   schedule: Schedule;
-  calendar: string;
-  service: string;
-  timer: string;
-  unit: string;
+  /** os ficheiros do timer: `.service` e `.timer` (systemd) ou um `.plist` (launchd) */
+  files: { name: string; text: string }[];
   commands: string[];
 }
 
@@ -67,6 +68,7 @@ export interface ScheduleInput {
 const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
 const str = (x: unknown): string => (typeof x === "string" ? x : "");
 const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
+const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((c): c is string => typeof c === "string") : []);
 const optStr = (x: unknown): string | null => (typeof x === "string" && x ? x : null);
 
 export function parseSchedule(x: unknown): Schedule | null {
@@ -85,7 +87,7 @@ function parseRun(x: unknown): RunInfo | null {
   if (!o || num(o.at) === null) return null;
   return {
     at: num(o.at)!, outcome: str(o.outcome) || "unknown", result: str(o.result), requests: num(o.requests) ?? 0,
-    costUsd: num(o.costUsd), refused: Array.isArray(o.refused) ? o.refused.filter((r): r is string => typeof r === "string") : [],
+    costUsd: num(o.costUsd), refused: strs(o.refused),
   };
 }
 
@@ -104,6 +106,8 @@ export function parseStatus(x: unknown): Status | null {
       next: num(timer?.nextMs),
       last: num(timer?.lastMs),
       runs: Array.isArray(i.runs) ? i.runs.map(parseRun).filter((r): r is RunInfo => r !== null) : [],
+      runCommands: strs(i.runCommands),
+      removeCommands: strs(i.removeCommands),
     });
   }
   return { available: o.available === true, reason: optStr(o.reason), items };
@@ -114,8 +118,8 @@ export function parsePlan(x: unknown): Plan | null {
   const schedule = parseSchedule(o?.schedule);
   if (!o || !schedule || !Array.isArray(o.commands)) return null;
   return {
-    schedule, calendar: str(o.calendar), service: str(o.service), timer: str(o.timer), unit: str(o.unit),
-    commands: o.commands.filter((c): c is string => typeof c === "string"),
+    schedule, commands: strs(o.commands),
+    files: (Array.isArray(o.files) ? o.files : []).map(obj).flatMap((f) => (f ? [{ name: str(f.name), text: str(f.text) }] : [])),
   };
 }
 

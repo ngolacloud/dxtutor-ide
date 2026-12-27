@@ -1633,6 +1633,26 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (Object.values(out).some(v => !v)) throw new Error("codev door: " + JSON.stringify({ ...out, left }));
       return out;
     });
+    // keeping the course: the mode menu says what Assisted really does (safe commands alone, each change accepted), and a
+    // turn stopped for going round in circles says which tool and how many times, in the interface's language
+    await step("codevCourse", async () => {
+      const { outcomeNotice } = await import("../../features/codev/domain/agent-events");
+      const { translator } = await import("../../app/i18n");
+      const chip = document.querySelector<HTMLElement>("#cc-mode")!;
+      chip.click();
+      const row = document.querySelector<HTMLElement>('#cc-pop [data-action="cc-mode"][data-on="assist"]')?.textContent ?? "";
+      chip.click();
+      const closed = !document.querySelector('#cc-pop [data-action="cc-mode"]');
+      const stuck = outcomeNotice({ type: "stuck", tool: "run_tests", times: 5 }, translator(CODEV_ENGINE_MESSAGES)) ?? "";
+      // Auto fixes what it broke before undoing it: the chat's event of that moment is one the page knows
+      const { parseAgentEvent } = await import("../../features/codev/domain/agent-events");
+      const repairing = !!parseAgentEvent({ session: "s", event: { kind: "validation", status: "repairing", checks: [], baseline: [] } });
+      // Manual and Assisted end a turn with a final check, said as such (never «provisional»)
+      const finalCheck = translator(CODEV_ENGINE_MESSAGES)("checkPassed", { cmds: "npm test" });
+      const out = { row, closed, stuck, repairing, finalCheck };
+      if (!/editor/.test(row) || !row.includes(composerText("modeD_assist")) || !closed || !/run_tests .*5/.test(stuck) || !repairing || !finalCheck.includes("npm test")) throw new Error("codev course: " + JSON.stringify(out));
+      return out;
+    });
     // ADR-0011 U7p25: the git state, the environments and «Under the hood» off the window — the branch git really has is the
     // one in the status bar and in the bridges, Infra's cluster is the Ops tab's, and the editor bar's button opens the tab
     await step("stateDoor", async () => {
@@ -3614,6 +3634,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     /* ADR-0010 C4: na caixa de escrita, o modelo e o esforço que o agente anuncia (perguntados sem um pedido), guardados e
        postos na sessão seguinte e na aberta; e os comandos dele no «/», que lhe chegam tal como estão */
     await step("acpComposer", () => acpComposerProbe());
+    await step("acpResume", () => acpResumeProbe());
     // ADR-0010 C2: o agente escolhido para o Coder não está instalado — a pessoa decide
     await step("acpRoles", () => acpRolesProbe());
   }
@@ -3737,10 +3758,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   });
   /* Fase 9b: a captura de uma região da pré-visualização chega ao compositor como PNG — desenhada pela UI por cima de
      uma página com um bloco vermelho num fundo azul; a imagem descodifica-se e mede-se (tamanho e cor no centro). */
-  /* the photograph is WebKitGTK's (Linux). Elsewhere the app must not offer it: no button on a loaded page, no `look`
+  /* the photograph is WebKitGTK's (Linux) or WKWebView's (macOS). Elsewhere the app must not offer it: no button on a loaded page, no `look`
      for the Co-Dev, and the command refuses — then there is nothing to photograph */
+  const captures = ["linux", "macos"].includes(R.info.os ?? "");
   const noCapture = async (port: number): Promise<{ skipped: string } | null> => {
-    if (R.info.os === "linux") return null;
+    if (captures) return null;
     const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
     if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
     const t0 = Date.now();
@@ -3749,9 +3771,20 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       frame: !!document.querySelector("#pv-layer iframe"), button: !!document.querySelector(".pv-bar .pv-shot"), look: !!services.preview.look,
       command: await inv("preview_snapshot", { region: { x: 0, y: 0, width: 10, height: 10 }, viewport: 100 }).then(() => "answered", (e) => String(e)),
     };
-    if (!seen.frame || seen.button || seen.look || seen.command !== "PREVIEW_SNAPSHOT_UNSUPPORTED") throw new Error(`the capture off Linux: ${JSON.stringify(seen)}`);
+    if (!seen.frame || seen.button || seen.look || seen.command !== "PREVIEW_SNAPSHOT_UNSUPPORTED") throw new Error(`the capture off Linux and macOS: ${JSON.stringify(seen)}`);
     return { skipped: `the webview is not photographed on ${R.info.os} (no button, no look, the command refuses)` };
   };
+  /* the scheduled agents: this system has who keeps the timers (systemd, launchd), and the plan says the files and the
+     commands of this one. Nothing is added: the real timer is the person's */
+  await step("schedules", async () => {
+    const inv = window.__TAURI__!.core.invoke as <T>(c: string, a?: Record<string, unknown>) => Promise<T>;
+    const st = await inv<{ available: boolean; reason: string | null }>("schedules_status");
+    const plan = await inv<{ files: { name: string; text: string }[]; commands: string[] }>("schedule_plan", { root: R.root, input: { name: "selftest", when: "daily@07:30", prompt: "x", write: false } });
+    const out = { os: R.info.os, available: st.available, reason: st.reason, files: plan.files.map((f) => f.name.split(".").pop()), commands: plan.commands.length };
+    const mac = R.info.os === "macos";
+    if (out.files.join() !== (mac ? "plist" : "service,timer") || !plan.files.some((f) => f.text.includes("schedule")) || (mac && !st.available)) throw new Error(JSON.stringify(out));
+    return out;
+  });
   await step("previewShot", async () => {
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
     const port = 49000 + Math.floor(Math.random() * 2000);
@@ -3782,7 +3815,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     try {
       if (up.code !== 0) throw new Error("the test server did not start");
       const { editorStore } = await import("../../app/store/editor");
-      const none = await noCapture(port).finally(() => { if (R.info.os !== "linux") id = editorStore.currentTabId; });
+      const none = await noCapture(port).finally(() => { if (!captures) id = editorStore.currentTabId; });
       if (none) return none;
       if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
       id = editorStore.currentTabId;
@@ -3831,11 +3864,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      uma porta sem servidor diz porquê; o comando da resposta está registado (nada espera por um pedido inventado) */
   await step("previewAgent", async () => {
     const look = services.preview?.look;
-    if (R.info.os !== "linux") {
+    if (!captures) {
       if (look) throw new Error(`services.preview.look is offered on ${R.info.os}, where nothing photographs the page`);
       return { skipped: `the webview is not photographed on ${R.info.os} (previewShot checks what is offered)` };
     }
-    if (!look) throw new Error("services.preview.look is missing on Linux");
+    if (!look) throw new Error("services.preview.look is missing");
     const port = 51000 + Math.floor(Math.random() * 2000);
     const page = `<!doctype html><title>agent</title><style>html,body{margin:0;background:rgb(0,0,255)}#red{position:absolute;left:0;top:0;width:160px;height:100px;background:rgb(255,0,0)}</style><body><div id="red"></div>`;
     const up = await sh("bash", ["-c", 'd=$(mktemp -d) && printf "%s" "$1" > "$d/index.html" && cd "$d" && { nohup python3 -m http.server "$2" --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$d/pid"; } && for i in $(seq 50); do (echo > /dev/tcp/127.0.0.1/$2) 2>/dev/null && { echo "$d"; exit 0; }; sleep 0.1; done; echo "$d"; exit 1', "_", page, String(port)]);
@@ -4530,6 +4563,61 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       || out.permRow !== "allowed: agent gemini-cli: execute → Allow (allow_once) «run the tests» by human"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
+    return out;
+  }
+
+  /* ADR-0010 A7: uma conversa no agente da conta leva uma imagem, acaba verificada (ou diz que não há com quê) e, fechada,
+     volta pelo «/retomar» com o histórico que o agente repete. */
+  async function acpResumeProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { agents } = await import("../../features/agents/index");
+    const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    if (!cli?.found?.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, ""), root = R.root as string;
+    await sh(cli.found, [], { cwd: fakeDir });
+    await sh("sh", ["-c", `rm -f '${fakeDir}/keeps.jsonl' '${root}/keep.js'; touch '${fakeDir}/keeps'`]);
+    const { codevEngine, hunkReview } = await import("../../features/codev/index");
+    const keys = ["dx2.codevAcp", "dx2.codevEngine"], prev = keys.map((k) => localStorage.getItem(k));
+    const q = (s: string) => document.querySelector<HTMLElement>(s);
+    const msgs = () => q("#ag-msgs")?.textContent ?? "";
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const start = async () => { const ok = await wait(() => !!q("#approval .appr-cmd"), 15000); q("#approval #appr-ok")?.click(); return ok; };
+    let out: Record<string, unknown>;
+    try {
+      codevEngine.toggleAcp(true);
+      codevEngine.selectAccount("gemini-cli");
+      codevEngine.agentReset();
+      const turn = codevEngine.chat("KEEPTURN one", [{ name: "ecra.png", data: png }]);
+      const started = await start();
+      const inReview = await wait(() => hunkReview.state().hunks.some((h) => h.path === "keep.js" && h.status === "review"), 15000);
+      for (const h of hunkReview.state().hunks.filter((x) => x.path === "keep.js" && x.status === "review")) hunkReview.decide(h.id, true);
+      /* a check the mode asks about is refused here: what counts is that the turn says how it ended */
+      let over = false;
+      void turn.then(() => { over = true; });
+      const t0 = Date.now();
+      while (!over && Date.now() - t0 < 60000) { [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate .gb:not(.pri)")].pop()?.click(); await new Promise((r) => setTimeout(r, 200)); }
+      const T = CODEV_ENGINE_MESSAGES[currentLocale()], cut = (s: string) => s.split("{")[0].trim();
+      const checked = [T.checkPassed, T.checkFailed, T.checkPartial, T.checkSkipped].some((s) => msgs().includes(cut(s))) || msgs().includes("ficaram por verificar");
+      codevEngine.agentReset();
+      const resumed = codevEngine.agentResume();
+      const line = () => [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate .gb")].find((b) => /KEEPTURN one · Gemini CLI/.test(b.textContent ?? ""));
+      const listed = await wait(() => !!line(), 8000);
+      line()?.click();
+      const again = await start();
+      const within = (p: Promise<unknown> | null) => Promise.race([Promise.resolve(p).then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20000))]);
+      const back = listed && (await within(resumed));
+      const history = msgs().includes("Kept by the fake agent.");
+      if (back) await within(codevEngine.chat("KEEPTURN two"));
+      const sent = (await sh("sh", ["-c", `cat '${fakeDir}/keeps.jsonl' 2>/dev/null; true`])).stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as Array<{ type: string; text?: string; mimeType?: string }>);
+      out = { started, inReview, over, checked, listed, again, history, image: sent[0]?.[1]?.mimeType ?? null, second: sent[sent.length - 1]?.[0]?.text ?? null };
+    } finally {
+      codevEngine.agentReset();
+      keys.forEach((k, i) => (prev[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, prev[i]!)));
+      await sh("sh", ["-c", `rm -f '${fakeDir}/keeps' '${fakeDir}/keeps.jsonl' '${root}/keep.js'`]);
+      await R.open!(root);
+    }
+    if (!out.started || !out.inReview || !out.over || !out.checked || !out.listed || !out.again || !out.history || out.image !== "image/png" || !String(out.second).endsWith("KEEPTURN two") || String(out.second).includes("You are running inside"))
+      throw new Error("acpResume: " + JSON.stringify(out));
     return out;
   }
 

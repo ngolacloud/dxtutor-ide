@@ -1,9 +1,9 @@
 /* ═════════ feature `schedules` — caso de uso ═════════
-   Ler o estado (com a última leitura guardada), acrescentar (plano → aprovação com os comandos e os ficheiros de
-   unidade EXACTOS → o `created` do plano aprovado, para o id que se viu ser o instalado), remover e correr agora
+   Ler o estado (com a última leitura guardada), acrescentar (plano → aprovação com os comandos e os ficheiros
+   do timer EXACTOS → o `created` do plano aprovado, para o id que se viu ser o instalado), remover e correr agora
    (aprovados), pausar e retomar (voltam a um estado já aprovado: não perguntam). O Rust audita cada acção no
    registo da pasta do agendamento; aqui nada se corre sem o humano. Deps injectadas; sem DOM. */
-import { firstLine, parsePlan, parseSchedule, parseStatus, partsOf, validName, type Schedule, type ScheduleInput, type Status } from "../domain/schedules";
+import { firstLine, parsePlan, parseSchedule, parseStatus, partsOf, validName, type Item, type Schedule, type ScheduleInput, type Status } from "../domain/schedules";
 import type { Copy, SchedulesDeps } from "./ports";
 
 export type Done = { ok: true; message: string } | { ok: false; error: string; cancelled?: boolean };
@@ -28,7 +28,8 @@ export function formError(input: ScheduleInput, copy: Copy): string | null {
 
 export function makeSchedules(d: SchedulesDeps) {
   let last: Status | null = null;
-  const byId = (id: string): Schedule | undefined => last?.items.find((i) => i.schedule.id === id)?.schedule;
+  const itemOf = (id: string): Item | undefined => last?.items.find((i) => i.schedule.id === id);
+  const byId = (id: string): Schedule | undefined => itemOf(id)?.schedule;
 
   async function refresh(): Promise<{ ok: true; status: Status } | { ok: false; error: string }> {
     try {
@@ -81,8 +82,8 @@ export function makeSchedules(d: SchedulesDeps) {
         reasonRequired: s.write,
         list: {
           heading: d.copy("units"),
-          items: [`${plan.unit}.service`, `${plan.unit}.timer`],
-          note: `# ${plan.unit}.service\n${plan.service.trim()}\n\n# ${plan.unit}.timer\n${plan.timer.trim()}`,
+          items: plan.files.map((f) => f.name),
+          note: plan.files.map((f) => `# ${f.name}\n${f.text.trim()}`).join("\n\n"),
         },
       });
       if (!approved) return { ok: false, error: "", cancelled: true };
@@ -90,11 +91,12 @@ export function makeSchedules(d: SchedulesDeps) {
     },
 
     async remove(id: string): Promise<Done> {
-      const s = byId(id);
-      if (!s) return { ok: false, error: id };
+      const i = itemOf(id);
+      if (!i) return { ok: false, error: id };
+      const s = i.schedule;
       const { approved } = await d.human.approve({
         title: d.copy("approveRemove", { name: s.name }),
-        command: `systemctl --user disable --now dxtutor-agent-${s.id}.timer\nrm dxtutor-agent-${s.id}.service dxtutor-agent-${s.id}.timer\nsystemctl --user daemon-reload`,
+        command: i.removeCommands.join("\n"),
         scope: s.cwd,
         destructive: true,
       });
@@ -103,11 +105,12 @@ export function makeSchedules(d: SchedulesDeps) {
     },
 
     async run(id: string): Promise<Done> {
-      const s = byId(id);
-      if (!s) return { ok: false, error: id };
+      const i = itemOf(id);
+      if (!i) return { ok: false, error: id };
+      const s = i.schedule;
       const { approved } = await d.human.approve({
         title: d.copy(s.write ? "approveRunW" : "approveRun", { name: s.name }),
-        command: `systemctl --user start --no-block dxtutor-agent-${s.id}.service\n# ${firstLine(s.prompt)}`,
+        command: [...i.runCommands, `# ${firstLine(s.prompt)}`].join("\n"),
         scope: s.cwd,
         destructive: s.write,
       });
