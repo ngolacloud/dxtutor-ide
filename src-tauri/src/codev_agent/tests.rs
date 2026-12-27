@@ -526,7 +526,7 @@ fn sessions_persist_and_resume_with_the_exact_prefix() {
         let s = get(&id).unwrap();
         let mut t = s.transcript.lock().unwrap();
         t.push(Message::user_text("corrige o lexer"));
-        t.push(Message::system(mode_note(Mode::Assist)));
+        t.push(Message::system(mode_note(Mode::Assist, false)));
         t.push(Message::assistant(vec![
             serde_json::json!({"type":"thinking","thinking":"…","signature":"EqQB=="}),
             serde_json::json!({"type":"text","text":"Feito."}),
@@ -1877,8 +1877,14 @@ for line in sys.stdin:
 
 #[test]
 fn mode_notes_name_the_mode() {
-    assert!(mode_note(Mode::Manual).contains("Manual"));
-    assert!(mode_note(Mode::Auto).contains("perigosas"));
+    assert!(mode_note(Mode::Manual, true).contains("Manual"));
+    assert!(mode_note(Mode::Auto, true).contains("perigosas"));
+    // in the IDE Assisted never writes a change by itself: the note says who accepts it
+    let ide = mode_note(Mode::Assist, true);
+    assert!(
+        ide.contains("humano a aceita") && !ide.contains("edições e comandos seguros"),
+        "{ide}"
+    );
 }
 
 #[test]
@@ -3832,5 +3838,127 @@ fn a_model_that_ends_its_turn_without_a_word_gets_one_more_go_with_a_note() {
     // the model's words reached the person, and the harness had nothing to close
     assert!(text.contains("Fiz o teste do PING-3."), "{text}");
     assert!(!text.contains("sem resposta escrita"), "{text}");
+    close(&id);
+}
+
+/// One NDJSON answer of Ollama that calls `todo_write` with a task in `status`.
+const TASKS_LEFT: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"todo_write","arguments":{"todos":[{"content":"o lexer","status":"completed"},{"content":"o parser","status":"in_progress"}]}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+const HALF_DONE: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"Fiz o lexer."},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+const WAITING: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"Falta o parser: espero pela gramática."},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+
+#[test]
+fn a_turn_that_ends_with_tasks_left_is_asked_once_and_a_resumed_session_has_them() {
+    let (url, server) = serve_chat(vec![TASKS_LEFT, HALF_DONE, WAITING]);
+    let proj = tempfile::tempdir().unwrap();
+    let base = tempfile::tempdir().unwrap();
+    let spec = |resume: Option<String>| StartSpec {
+        root: proj.path().display().to_string(),
+        sessions_base: Some(base.path().to_path_buf()),
+        provider: Some("ollama".into()),
+        ollama_host: Some(url.clone()),
+        resume,
+        ..Default::default()
+    };
+    let id = start(spec(None), &key("sk"), None).unwrap();
+    let r = send(
+        &id,
+        Some("faz o lexer e o parser".into()),
+        None,
+        &mut |_| {},
+        &mut |_| {},
+    );
+    let asked = server.join().unwrap();
+    assert_eq!(r, Ok(TurnOutcome::Done { truncated: false }));
+    assert_eq!(asked.len(), 3, "asked once more, and only once");
+    assert!(!asked[1].contains("com tarefas por fazer"));
+    assert!(
+        asked[2].contains("com tarefas por fazer") && asked[2].contains("[~] o parser"),
+        "{}",
+        asked[2]
+    );
+    close(&id);
+    let again = start(spec(Some(id.clone())), &key("sk"), None).unwrap();
+    let s = get(&again).unwrap();
+    let todos = s.flow.todos.lock().unwrap().clone();
+    assert_eq!(
+        todos.iter().map(|t| t.status.as_str()).collect::<Vec<_>>(),
+        ["completed", "in_progress"]
+    );
+    // the summary of the context would carry them
+    assert!(s.agent.anchor.as_ref().unwrap()()
+        .unwrap()
+        .contains("[~] o parser"));
+    close(&again);
+}
+
+#[test]
+fn the_approved_plan_stays_while_its_work_is_open() {
+    use tutor_agent::tools::flow::{ApprovedPlan, Todo};
+    let (_d, id) = auto_repo("true");
+    let s = get(&id).unwrap();
+    let approve_plan = |status: &str| {
+        s.flow.plan_approved.store(true, Ordering::SeqCst);
+        *s.flow.plan.lock().unwrap() = Some(ApprovedPlan {
+            text: "mudar o lexer".into(),
+            files: vec!["a.txt".into()],
+            carried: false,
+        });
+        *s.flow.todos.lock().unwrap() = vec![Todo {
+            content: "o lexer".into(),
+            status: status.into(),
+        }];
+        s.notes.lock().unwrap().clear();
+    };
+    let kept = || {
+        let on = s.flow.plan_approved.load(Ordering::SeqCst);
+        let plan = s.flow.plan.lock().unwrap().clone();
+        assert_eq!(on, plan.as_ref().is_some_and(|p| p.carried));
+        assert_eq!(on, !s.notes.lock().unwrap().is_empty());
+        on
+    };
+    // tasks left: it stays, and the model is told which plan and which tasks
+    approve_plan("pending");
+    course::carry_plan(&s, None);
+    assert!(kept());
+    let note = s.notes.lock().unwrap()[0].clone();
+    assert!(
+        note.contains("mudar o lexer") && note.contains("[ ] o lexer"),
+        "{note}"
+    );
+    // everything done: the next request needs its own
+    approve_plan("completed");
+    course::carry_plan(&s, None);
+    assert!(!kept());
+    // done, but the turn was stopped before its end: it goes on, once
+    approve_plan("completed");
+    s.interrupted.store(true, Ordering::SeqCst);
+    course::carry_plan(&s, None);
+    assert!(kept());
+    s.notes.lock().unwrap().clear();
+    course::carry_plan(&s, None);
+    assert!(!kept());
+    // the answer to a question goes on with the plan that asked it
+    approve_plan("completed");
+    *s.flow.question.lock().unwrap() = Some("qual?".into());
+    course::carry_plan(&s, None);
+    assert!(kept());
+    *s.flow.question.lock().unwrap() = None;
+    // another issue, or an issue that was finished, closes it
+    approve_plan("pending");
+    course::carry_plan(&s, Some("PING-9"));
+    assert!(!kept());
+    approve_plan("pending");
+    *s.flow.finished.lock().unwrap() = Some(Default::default());
+    course::carry_plan(&s, None);
+    assert!(!kept());
     close(&id);
 }

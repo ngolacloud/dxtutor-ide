@@ -228,6 +228,8 @@ pub struct FlowState {
     /// Toolset 6 (RF-G08): the human approved a plan in this turn (`exit_plan`); the host
     /// clears it at each new request.
     pub plan_approved: Arc<std::sync::atomic::AtomicBool>,
+    /// The plan itself, while it is open: the policy holds the changes to its files, and the reminders repeat it.
+    pub plan: Arc<Mutex<Option<flow::ApprovedPlan>>>,
     /// Toolset 6 (RF-G06): the question the agent asked the human in this turn (`ask_human`).
     pub question: Arc<Mutex<Option<String>>>,
     /// Toolset 27: the same questions with their choices, for the card the person answers.
@@ -273,6 +275,8 @@ pub fn agent_tools(
             plan_mode: flow_state.plan_mode.clone(),
             steps: version >= 5,
             approved: (version >= 6).then(|| flow_state.plan_approved.clone()),
+            plan: flow_state.plan.clone(),
+            todos: flow_state.todos.clone(),
         }));
         if let Some(spec) = subagent {
             v.push(Arc::new(flow::Task {

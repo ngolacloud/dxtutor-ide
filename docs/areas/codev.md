@@ -387,6 +387,33 @@ chegou depois do último pedido é dita no fim («envia-o outra vez»). Um agent
 turno: vão para a fila, e a caixa di-lo (`agentTakesMessages`). Testes: `cargo test -p tutor-agent --test agent_loop
 a_message_written_during_the_turn`, `tests/codev.composer.test.ts`, `tests/codev.agent-chat.test.ts` (H7).
 
+### Manter o rumo (`codev_agent/course.rs`, `tutor_agent::repeats`, `tools::flow::{state_of, reminder}`)
+
+O que o Co-Dev está a fazer não depende da memória do modelo; o harness guarda-o e repete-o.
+- **O plano aprovado fica entre mensagens** enquanto o trabalho dele está aberto: há tarefas por fazer, o turno anterior não
+  chegou ao fim (parado, limite, erro) ou a mensagem responde a uma pergunta. Fecha com tudo feito, com o `finish_issue`
+  ou com um pedido de outra issue; aí, em Manual e Assistido, alterar ficheiros volta a pedir um plano (F1.8). O modelo
+  recebe com a mensagem o plano, os ficheiros e as tarefas em vigor. A aprovação de uma mudança trivial (E4) continua a
+  valer só para o pedido dela, e o `/compact` e o `/mcp` não mexem no plano.
+- **Um ficheiro fora do plano** (Manual e Assistido, quando o plano nomeia ficheiros): no pedido em que foi aprovado, a
+  revisão diz «X não está no plano que aprovaste», mesmo com «permitir sempre»; num plano que veio de um pedido anterior,
+  a alteração é recusada e o modelo tem de propor outro. O Automático não é travado: só leva a marca do chat
+  (`plan-order.ts`). O que um comando escreveu só se diz.
+- **As tarefas e o plano voltam** numa sessão retomada e num «Rewind to here» (`state_of` lê-os da conversa gravada) e
+  vão com cada resumo do contexto, o nosso e o do servidor (`Agent.anchor`).
+- **Um turno que acaba com tarefas por fazer** recebe uma nota, uma só vez: continua, actualiza a lista ou diz o que falta
+  e porquê. Só se o modelo mexeu na lista nesse turno, e nunca quando a resposta acaba em pergunta.
+- **Repetições:** a mesma chamada (ferramenta e input) que falhou 3 vezes sem nada mudar é recusada antes de correr e de
+  perguntar à pessoa; à segunda recusa o turno acaba (`TurnOutcome::Stuck`). O mesmo erro depois de alterações leva uma nota
+  à 3.ª vez e pára à 6.ª (as durações não contam como diferença). Uma mensagem da pessoa a meio recomeça a contagem.
+- **A nota do modo diz a verdade:** no IDE o Assistido corre sozinho os comandos seguros, e cada alteração espera pela
+  pessoa no editor (decisão D1). Antes dizia ao modelo que as edições corriam sozinhas. A CLI mantém o texto antigo: lá é
+  verdade.
+
+GOTCHA: a descrição do Assistido nas Definições (`modeAssistD`) ainda é a antiga: está num golden e muda só com decisão do dono.
+Testes: `cargo test -p tutor-agent --lib repeats`, `--lib state_tests`, `--lib outside_the_approved_plan`, `--test agent_loop`;
+`cargo test -p dxtutor-ide --lib tasks_left`, `the_approved_plan_stays`; passo `codevCourse` do auto-teste.
+
 ### O Co-Dev abre a pasta do projecto (ADR-0017, `src-tauri/src/codev_project.rs`)
 
 Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido que precisa de código cria

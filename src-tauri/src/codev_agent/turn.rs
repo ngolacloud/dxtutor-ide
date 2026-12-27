@@ -72,8 +72,18 @@ pub fn send_with_images(
             }
             o
         });
-        // a new request needs its own plan, answers the last question and starts a new issue run
-        s.flow.plan_approved.store(false, Ordering::SeqCst);
+        // the approved plan stays while its work is open (otherwise a new request needs its own); the message answers
+        // the last question and starts a new issue run
+        // (`/compact` and `/mcp` ask for no work: they leave the plan as it is)
+        if !text.as_deref().is_some_and(|q| {
+            [
+                extensions::COMPACT_COMMAND_LINE,
+                mcp::catalog::LIST_COMMAND_LINE,
+            ]
+            .contains(&q.trim())
+        }) {
+            course::carry_plan(&s, o.as_ref().and_then(|o| o.issue.as_deref()));
+        }
         // E4: a trivial change was approved for the request it came with; a requirement stays
         {
             let mut b = s.bound.lock().unwrap();
@@ -626,7 +636,7 @@ pub fn send_with_images(
             let mut announced = s.announced.lock().unwrap();
             if *announced != Some(mode) {
                 *announced = Some(mode);
-                t.push(Message::system(mode_note(mode)));
+                t.push(Message::system(mode_note(mode, s.review_edits)));
             }
             drop(announced);
             for n in std::mem::take(&mut *s.notes.lock().unwrap()) {
@@ -657,13 +667,29 @@ pub fn send_with_images(
         }
         r => r,
     };
+    // it ended with tasks of its own list left: once, it goes on or says what is missing
+    let r = match r {
+        Ok(TurnOutcome::Done { truncated: false })
+            if asked_model
+                && course::left_tasks(
+                    &s.flow,
+                    &t.messages()[turn_start.get().min(t.messages().len())..],
+                ) =>
+        {
+            t.push(Message::system(course::left_tasks_nudge(&s.flow)));
+            s.agent
+                .run_turn(&mut t, None, &mut on_loop_event, &mut approve)
+        }
+        r => r,
+    };
+    s.interrupted.store(course::cut_short(&r), Ordering::SeqCst);
     // still without a word: the harness closes it with a sentence from
     // what the turn did. The transcript is never edited: the next turn gets it as a note, so the model knows what the
     // person read
     let msgs = t.messages();
     if matches!(
         &r,
-        Ok(TurnOutcome::Done { .. } | TurnOutcome::IterationLimit)
+        Ok(TurnOutcome::Done { .. } | TurnOutcome::IterationLimit | TurnOutcome::Stuck { .. })
     ) && !wrote_text(&msgs[turn_start.get().min(msgs.len())..])
     {
         let todos = s.flow.todos.lock().unwrap().clone();
@@ -726,6 +752,7 @@ pub fn send_with_images(
             Ok(TurnOutcome::Cancelled) => "cancelled",
             Ok(TurnOutcome::Refused { .. }) => "refused",
             Ok(TurnOutcome::IterationLimit) => "iteration_limit",
+            Ok(TurnOutcome::Stuck { .. }) => "stuck",
             Err(_) => "error",
         }
         .into(),

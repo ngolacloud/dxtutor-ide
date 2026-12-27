@@ -1048,6 +1048,7 @@ test("C2g4f: o resumo de um resultado, o uso e o fim do turno saem na língua da
   expect(outcomeNotice({ type: "refused", details: { category: "cyber" } } as never, en)).toBe("The model refused this request (category: cyber). Nothing in this answer was run.");
   expect(outcomeNotice({ type: "refused" } as never, ptCopy)).toBe("O modelo recusou este pedido. Nada desta resposta foi executado.");
   expect(outcomeNotice({ type: "iteration_limit" } as never, en)).toContain("step limit");
+  expect(outcomeNotice({ type: "stuck", tool: "run_tests", times: 5 } as never, en)).toContain("run_tests failed 5 times");
   expect(outcomeNotice({ type: "done", truncated: false } as never, en)).toBeNull();
   expect(outcomeNotice({ type: "done", truncated: true } as never, en)).toContain("token limit");
   const usage = { input_tokens: 2000, output_tokens: 300, cache_read_input_tokens: 10_000, cache_creation_input_tokens: 0 } as never;
@@ -1061,6 +1062,7 @@ test("a revisão de um bloco: os motivos fixos do backend na língua da interfac
     review("a", "modo Assistido: aceitas cada alteração no editor");
     review("b", "escrito pelo bash — modo Manual: aceitas cada alteração no editor");
     review("c", "regra do projecto: migrations/");
+    review("d", "src/b.rs não está no plano que aprovaste");
     t.emit(done());
   });
   await t.chat.send("change this");
@@ -1068,5 +1070,6 @@ test("a revisão de um bloco: os motivos fixos do backend na língua da interfac
     "reason false Assisted mode: you accept each change in the editor",
     "reason false escrito pelo bash — Manual mode: you accept each change in the editor",
     "reason false regra do projecto: migrations/",
+    "reason false src/b.rs is not in the plan you approved",
   ]);
 });
