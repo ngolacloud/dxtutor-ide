@@ -11,6 +11,8 @@ export interface AppInfo {
   selftest?: string;
   /** `DXTUTOR_SELFTEST_ONLY`: só estes passos do auto-teste (vírgulas) */
   selftestOnly?: string;
+  /** the window of this run was never shown (`DXTUTOR_SELFTEST_UNSEEN`, the «pageAwake» step) */
+  selftestUnseen?: boolean;
   pairtest?: string;
   /** «ephemeral»: this run's web storage lives in memory only (the self-test); «persistent» otherwise */
   webStore?: "ephemeral" | "persistent";

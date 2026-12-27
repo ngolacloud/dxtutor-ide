@@ -18,6 +18,7 @@ mod agents;
 mod agents_setup;
 pub mod arch_rules;
 pub mod assistant;
+mod awake;
 pub mod backlog;
 mod board;
 mod board_file;
@@ -307,18 +308,6 @@ pub(crate) fn config_dir<R: tauri::Runtime, M: tauri::Manager<R>>(
     }
 }
 
-/// Keeps the page of a self-test run awake. With the Mac's display off the window counts as occluded, and macOS suspends
-/// WebKit's page process whenever nothing calls into it: a step that only waits (a timer) then never goes on, with no
-/// error (measured on 2026-12-23: the process frozen inside a timer's callback). A call from the app wakes it.
-#[cfg(target_os = "macos")]
-fn keep_page_awake(window: tauri::WebviewWindow) {
-    std::thread::spawn(move || {
-        while window.eval("void 0").is_ok() {
-            std::thread::sleep(std::time::Duration::from_millis(500));
-        }
-    });
-}
-
 fn main_window(app: &tauri::App) -> tauri::Result<()> {
     let config = app
         .config()
@@ -330,18 +319,17 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
         .unwrap_or_default();
     let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
         .incognito(ephemeral_web_store());
-    // macOS 14+ suspends the page of a window nobody sees (the screen locked, another window over it) after about 10 s:
-    // a self-test left alone stopped half way and never wrote its report. Only there: the person's app keeps the default
-    if ephemeral_web_store() {
-        window = window
-            .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+    if awake::never_seen() {
+        window = window.visible(false);
     }
     let _window = window.build()?;
-    // and a page the system still stops wakes with a call from here twice a second
-    #[cfg(target_os = "macos")]
+    // macOS suspends the page of a window nobody sees (the display off, another window over it): it stays awake while
+    // there is work under way (`awake`), which in a self-test is the whole run
     if ephemeral_web_store() {
-        keep_page_awake(_window);
+        awake::hold_selftest();
     }
+    #[cfg(target_os = "macos")]
+    awake::watch(_window);
     Ok(())
 }
 
@@ -455,6 +443,7 @@ pub fn run() {
             bridge::vsix_search_open_vsx,
             bridge::app_info,
             bridge::selftest_report,
+            awake::selftest_unseen,
             // ── rich dxtutor backend (unchanged) ──
             list_phases,
             request_hint,
