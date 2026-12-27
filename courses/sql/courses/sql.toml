@@ -7186,389 +7186,381 @@ Cada diferença guarda os nomes ordenados para os comparar, e no fim ordena-se a
 
 [[unit]]
 id = "sql-u12-modifying-data"
-title = "Changing data: UPDATE, DELETE and INSERT … SELECT"
-level = "intermediate"
-difficulty = 12
+title = "Changing the data"
 intro = '''
-Until now every statement only read data. This unit changes it: `UPDATE` rewrites columns in
-the rows a `WHERE` picks, `DELETE` removes them, and `INSERT … SELECT` copies the result of a
-query into a table. You will see what each write did with `RETURNING` and `changes()`, and
-build the habits that keep a write away from the wrong rows.
+Until now you asked questions. Now you change the answers: `UPDATE` changes rows, `DELETE` removes them, and `INSERT … SELECT` copies them. These are the orders that can spoil things, so this unit also teaches the habit of looking before touching.
 '''
-concepts = '''
-## The idea
+difficulty = 12
+level = "intermediate"
 
-A write statement is a query with a side effect. `UPDATE` and `DELETE` first find rows exactly
-as a `SELECT` with the same `WHERE` would, and then change or remove every row they found.
-That is the whole danger: the `WHERE` clause is the only thing between "fix one price" and
-"fix every price". A missing or wrong condition raises no error; it silently does the wrong
-thing to many rows.
-
-`INSERT … SELECT` works the other way round. Instead of a `VALUES` list, any query supplies
-the rows to insert. It is how you copy, archive or backfill data in one statement instead of
-a loop.
-
-## How SQL expresses it
-
-```sql
-UPDATE products SET price = price + 100, on_sale = 0 WHERE category = 'tools';
-DELETE FROM sessions WHERE expires_at < '2026-01-01';
-INSERT INTO price_history (product_id, price)
-SELECT id, price FROM products WHERE category = 'tools';
-```
-
-- `SET` can assign several columns. Every expression on the right sees the row's **old**
-  values, so `SET a = b, b = a` swaps two columns.
-- An `UPDATE` can read another table with a correlated subquery, or with `UPDATE … FROM`
-  (SQLite 3.33+ and PostgreSQL; MySQL writes `UPDATE t JOIN u ON …` instead):
-
-```sql
-UPDATE products SET price = d.price
-FROM discounts AS d
-WHERE d.product_id = products.id;
-```
-
-- `RETURNING` (SQLite 3.35+ and PostgreSQL, not MySQL) makes `INSERT`, `UPDATE` and `DELETE`
-  return the affected rows like a `SELECT`. `SELECT changes()` returns how many rows the last
-  write touched.
-
-## Doing it safely
-
-1. **Preview first.** Run `SELECT … WHERE <condition>` and read the rows. Then turn it into
-   `UPDATE … SET` or `DELETE`, keeping the `WHERE` byte for byte.
-2. **Check the count.** `changes()` or `RETURNING` tells you whether 3 rows changed when you
-   expected 3, or 30 000.
-3. **Mind the order.** In a script, each statement sees the effects of the ones before it.
-   Copy rows to an archive *before* deleting them, and delete exactly the rows you copied.
-4. **Group the steps.** A script that fails halfway leaves half its work done. Transactions
-   (unit 16) make several statements succeed or fail together.
-
-## Pitfalls
-
-- A scalar subquery in `SET` that finds no row yields `NULL`, so
-  `SET stock = stock + (SELECT qty …)` turns stock into `NULL` for every row without a match.
-  Restrict the `WHERE` to rows that have one, or wrap the subquery in `COALESCE`.
-- A scalar subquery that finds *several* rows silently uses the first one. Aggregate with
-  `SUM` when several can match.
-- `DELETE FROM t` with no `WHERE` empties the table. That is sometimes exactly what you want,
-  which is why the database never warns you.
-- The order of rows from `RETURNING` is not guaranteed, and it cannot take an `ORDER BY`.
-
-## What you will practise
-
-You will update rows and count them, delete with `RETURNING` to see what left, and archive
-rows with `INSERT … SELECT` before deleting them. The challenge is a small stock-keeping
-script that applies a delivery and retires discontinued products, in the right order.
+[unit.pt]
+title = "Mudar os dados"
+intro = '''
+Até agora fizeste perguntas. Agora mudas as respostas: o `UPDATE` muda linhas, o `DELETE` tira-as, e o `INSERT … SELECT` copia-as. São as ordens que podem estragar coisas, por isso esta unidade ensina também o hábito de olhar antes de mexer.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "sql-u12-c1-writes"
-title = "Writes are queries with a side effect"
+id = "sql-u12-lesson"
+title = "Look first, change afterwards"
 points = 5
 difficulty = 12
 intro = '''
-The engine runs `UPDATE` and `DELETE` as a search followed by a change: the same planner that
-picks a table scan or an index seek for a `SELECT` decides how to find the rows to write. So
-both the cost and the risk of a write live in its `WHERE` clause.
+UPDATE, DELETE, RETURNING and INSERT … SELECT.
 '''
-body = '''
-## Find the rows, then change them
-
-Every `UPDATE` and `DELETE` runs in two phases. First the engine finds the matching rows,
-exactly like a `SELECT` with the same `WHERE` (an index seek if an index fits, a full table
-scan otherwise). Then it changes or removes each row it found.
-
-```sql
--- 1. preview
-SELECT id, name, price FROM products WHERE stock = 0;
--- 2. the same WHERE, now as a write
-UPDATE products SET price = price / 2 WHERE stock = 0
-RETURNING id, name, price;
-```
-
-- With `RETURNING`, the write hands back the affected rows with their **new** values (for a
-  `DELETE`, the rows that were removed).
-- Without it, `SELECT changes()` reports how many rows the last `INSERT`, `UPDATE` or
-  `DELETE` touched.
-
-## Copy with a query
-
-```sql
-INSERT INTO archive (id, name)
-SELECT id, name FROM products WHERE discontinued = 1;
-```
-
-`INSERT … SELECT` inserts every row the query produces, so one statement copies a thousand
-rows. The column list after the table name says where each selected value goes, by position,
-so the names in the `SELECT` don't have to match.
-
-## The rule to remember
-
-The `WHERE` is the only safety net. Leave it out and the write applies to every row in the
-table, with no error and no warning. Preview with a `SELECT`, then write with the same
-condition.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u12-d1-update"
-title = "UPDATE, then UPDATE … FROM"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
+[unit.step.pt]
+title = "Primeiro olhar, depois mudar"
 intro = '''
-An `UPDATE` visits the rows its `WHERE` selects and rewrites them in place, row by row in the
-table's B-tree. `UPDATE … FROM` joins another table first: for each row of the source, SQLite
-seeks the target row by its primary key, so the cost follows the size of the source.
+UPDATE, DELETE, RETURNING e INSERT … SELECT.
 '''
-prompt = '''
-Preview the well-stocked products, discount them by 10% and count the rows changed, then copy
-new prices in from a second table with `UPDATE … FROM`, and print the final prices.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "update"
+md.en = '''
+## Changing rows
+
+`UPDATE table SET column = value WHERE condition`. The new value can use the old one: `stock = stock - 1`.
+
+**Without `WHERE`, all the rows change.** There is no confirmation and no warning.
 '''
-target = '''
+md.pt = '''
+## Mudar linhas
+
+`UPDATE tabela SET coluna = valor WHERE condição`. O valor novo pode usar o antigo: `stock = stock - 1`.
+
+**Sem `WHERE`, mudam as linhas todas.** Não há confirmação nem aviso.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "update-run"
+code = '''
 CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, price INTEGER, stock INTEGER);
+INSERT INTO products VALUES (1, 'tea', 450, 3), (2, 'beans', 1290, 8), (3, 'mint', 300, 5);
+
+UPDATE products
+SET price = price + 50, stock = stock - 1
+WHERE id = 1;
+
+SELECT * FROM products;
+'''
+output = '''
+id|name|price|stock
+1|tea|500|2
+2|beans|1290|8
+3|mint|300|5
+'''
+note.en = '''
+Several columns change in the same order, separated by commas. The good habit: write first `SELECT … WHERE …`, see which rows come, and only then change `SELECT` to `UPDATE`.
+'''
+note.pt = '''
+Várias colunas mudam na mesma ordem, separadas por vírgulas. O bom hábito: escreve primeiro `SELECT … WHERE …`, vê que linhas vêm, e só depois troca o `SELECT` pelo `UPDATE`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "swap"
+code = '''
+CREATE TABLE t (a INTEGER, b INTEGER);
+INSERT INTO t VALUES (1, 2);
+UPDATE t SET a = b, b = a;
+SELECT a, b FROM t;
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "a", value = "1" },
+  { name = "b", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "The row before the change."
+pt = "A linha antes da mudança."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "new_a", value = "2" },
+  { name = "new_b", value = "1" },
+]
+[unit.step.lesson.frames.note]
+en = "All the calculations use the **old** values: `b = a` still sees the 1."
+pt = "Todas as contas usam os valores **antigos**: o `b = a` ainda vê o 1."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "a", value = "2" },
+  { name = "b", value = "1" },
+]
+[unit.step.lesson.frames.note]
+en = "Only then is the row written. The two swapped, without a helper variable."
+pt = "Só depois é que a linha é escrita. As duas trocaram, sem uma variável auxiliar."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "delete"
+md.en = '''
+## Removing rows
+
+`DELETE FROM table WHERE condition`. Here too, without `WHERE` everything goes.
+
+`RETURNING`, at the end of an `INSERT`, `UPDATE` or `DELETE`, shows the rows that were touched. It serves to check, and to know the `id` that was just created.
+'''
+md.pt = '''
+## Tirar linhas
+
+`DELETE FROM tabela WHERE condição`. Aqui também, sem `WHERE` vai tudo.
+
+O `RETURNING`, no fim de um `INSERT`, `UPDATE` ou `DELETE`, mostra as linhas em que se mexeu. Serve para verificar, e para saber o `id` que acabou de ser criado.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "returning"
+code = '''
+CREATE TABLE tasks (id INTEGER PRIMARY KEY, text TEXT, done INTEGER DEFAULT 0);
+INSERT INTO tasks (text, done) VALUES ('wash', 1), ('cook', 0), ('iron', 1);
+
+DELETE FROM tasks WHERE done = 1 RETURNING id, text;
+INSERT INTO tasks (text) VALUES ('rest') RETURNING id;
+SELECT id, text FROM tasks;
+'''
+output = '''
+id|text
+1|wash
+3|iron
+id
+3
+id|text
+2|cook
+3|rest
+'''
+note.en = '''
+SQLite used the number 3 again, because it was the largest and had left. Do not keep the number of something deleted hoping that nobody will use it.
+'''
+note.pt = '''
+O SQLite voltou a usar o número 3, porque era o maior e tinha saído. Não guardes o número de uma coisa apagada à espera de que ninguém o use.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "delete-star"
+code = '''
+CREATE TABLE tasks (id INTEGER PRIMARY KEY, text TEXT);
+INSERT INTO tasks (text) VALUES ('wash'), ('cook');
+DELETE * FROM tasks WHERE id = 1;
+SELECT text FROM tasks;
+'''
+error = "near \"*\""
+fixed = '''
+CREATE TABLE tasks (id INTEGER PRIMARY KEY, text TEXT);
+INSERT INTO tasks (text) VALUES ('wash'), ('cook');
+DELETE FROM tasks WHERE id = 1;
+SELECT text FROM tasks;
+'''
+note.en = '''
+`DELETE` removes whole rows, so it does not take columns.
+'''
+note.pt = '''
+O `DELETE` tira linhas inteiras, por isso não leva colunas.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "copy"
+md.en = '''
+## Copying with a question
+
+`INSERT INTO destination (columns) SELECT …` puts in everything the question gives. It is how you make a copy or an archive.
+
+To move, copy first and delete afterwards, **with the same condition**.
+'''
+md.pt = '''
+## Copiar com uma pergunta
+
+O `INSERT INTO destino (colunas) SELECT …` põe lá tudo o que a pergunta der. É assim que se faz uma cópia ou um arquivo.
+
+Para mudar de sítio, copia primeiro e apaga depois, **com a mesma condição**.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "archive"
+code = '''
+CREATE TABLE orders (id INTEGER PRIMARY KEY, year INTEGER);
+CREATE TABLE archive (id INTEGER PRIMARY KEY, year INTEGER);
+INSERT INTO orders VALUES (1, 2024), (2, 2026), (3, 2024);
+
+INSERT INTO archive (id, year) SELECT id, year FROM orders WHERE year < 2025;
+DELETE FROM orders WHERE year < 2025;
+
+SELECT COUNT(*) AS in_archive FROM archive;
+SELECT id AS still_here FROM orders;
+'''
+output = '''
+in_archive
+2
+still_here
+2
+'''
+note.en = '''
+If the program stopped between the two orders, there would be repeated rows. Transactions solve that, and come further on.
+'''
+note.pt = '''
+Se o programa parasse entre as duas ordens, havia linhas repetidas. As transacções resolvem isso, e vêm mais à frente.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "from-other"
+md.en = '''
+## Values from another table
+
+A new value can come from a subquery. But beware of those it does not find: they become `NULL`. Change only the rows that have something to receive.
+
+`UPDATE … FROM` does the same as a `JOIN`: only the rows with a pair change.
+'''
+md.pt = '''
+## Valores de outra tabela
+
+Um valor novo pode vir de uma subconsulta. Mas cuidado com os que ela não encontra: ficam a `NULL`. Muda só as linhas que têm alguma coisa a receber.
+
+O `UPDATE … FROM` faz o mesmo que um `JOIN`: só mudam as linhas com par.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "update-from"
+code = '''
+CREATE TABLE products (id INTEGER PRIMARY KEY, price INTEGER);
 CREATE TABLE new_prices (product_id INTEGER, price INTEGER);
-INSERT INTO products VALUES
-  (1, 'hammer', 1200, 40),
-  (2, 'saw', 2500, 3),
-  (3, 'glue', 300, 25);
-INSERT INTO new_prices VALUES (2, 2300);
-SELECT id, name, price FROM products WHERE stock > 20 ORDER BY id;
-UPDATE products SET price = price * 90 / 100 WHERE stock > 20;
-SELECT changes() AS discounted;
-UPDATE products SET price = np.price
-FROM new_prices AS np
-WHERE np.product_id = products.id;
-SELECT id, name, price FROM products ORDER BY id;
+INSERT INTO products VALUES (1, 10), (2, 20), (3, 30);
+INSERT INTO new_prices VALUES (1, 11), (3, 33);
+
+UPDATE products
+SET price = n.price
+FROM new_prices AS n
+WHERE n.product_id = products.id;
+
+SELECT * FROM products;
 '''
-line_comments = [
-  "Creates the products table; prices are whole cents.",
-  "A second table holding replacement prices, keyed by product id.",
-  "Starts a multi-row INSERT.",
-  "A hammer with 40 in stock.",
-  "A saw with only 3 in stock.",
-  "Glue with 25 in stock; the semicolon ends the INSERT.",
-  "One new price: the saw goes down to 2300.",
-  "The preview: the same WHERE the UPDATE will use, run as a SELECT.",
-  "Rewrites the price of every row with more than 20 in stock; integer maths keeps whole cents.",
-  "changes() reports how many rows the last write touched.",
-  "UPDATE … FROM: the price comes from another table…",
-  "…named np in this statement…",
-  "…matched to each product by id; products without a match are left alone.",
-  "Prints the final state, in id order.",
+output = '''
+id|price
+1|11
+2|20
+3|33
+'''
+note.en = '''
+Product 2 has no new price, and kept the old one. If a product appeared twice in `new_prices`, only one of the rows would count: add them up first, in a subquery.
+'''
+note.pt = '''
+O produto 2 não tem preço novo, e ficou com o antigo. Se um produto aparecesse duas vezes em `new_prices`, só contava uma das linhas: soma-as primeiro, numa subconsulta.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "null-price"
+code = '''
+CREATE TABLE products (id INTEGER PRIMARY KEY, price INTEGER NOT NULL);
+CREATE TABLE new_prices (product_id INTEGER, price INTEGER);
+INSERT INTO products VALUES (1, 10), (2, 20);
+INSERT INTO new_prices VALUES (1, 11);
+UPDATE products SET price = (SELECT price FROM new_prices WHERE product_id = products.id);
+SELECT * FROM products;
+'''
+error = "NOT NULL constraint failed: products.price"
+fixed = '''
+CREATE TABLE products (id INTEGER PRIMARY KEY, price INTEGER NOT NULL);
+CREATE TABLE new_prices (product_id INTEGER, price INTEGER);
+INSERT INTO products VALUES (1, 10), (2, 20);
+INSERT INTO new_prices VALUES (1, 11);
+UPDATE products SET price = (SELECT price FROM new_prices WHERE product_id = products.id)
+WHERE id IN (SELECT product_id FROM new_prices);
+SELECT * FROM products;
+'''
+note.en = '''
+The subquery found nothing for product 2, and was going to erase its price. It was `NOT NULL` that saved us.
+'''
+note.pt = '''
+A subconsulta não encontrou nada para o produto 2, e ia apagar-lhe o preço. Foi o `NOT NULL` que nos salvou.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "no-where"
+question.en = "What does `UPDATE products SET price = 0;` do?"
+question.pt = "O que faz o `UPDATE products SET price = 0;`?"
+options = [
+  { en = "It puts all the prices at 0", pt = "Põe todos os preços a 0" },
+  { en = "It gives an error: `WHERE` is missing", pt = "Dá um erro: falta o `WHERE`" },
+  { en = "It changes only the first row", pt = "Muda só a primeira linha" },
 ]
-explanation = '''
-It printed:
+answer = 0
+why.en = "`WHERE` is optional, and without it all the rows pass. It is one of the most expensive mistakes there is."
+why.pt = "O `WHERE` é opcional, e sem ele passam as linhas todas. É um dos erros mais caros que há."
 
-```text
-id|name|price
-1|hammer|1200
-3|glue|300
-discounted
-2
-id|name|price
-1|hammer|1080
-2|saw|2300
-3|glue|270
-```
-
-The preview listed exactly the two rows the `UPDATE` then changed, and `changes()` confirmed
-it. `UPDATE … FROM` only touched the saw, because only the saw had a matching row in
-`new_prices`; that join condition plays the role of the `WHERE`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u12-d2-delete-returning"
-title = "DELETE … RETURNING"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-A `DELETE` evaluates its `WHERE` for each candidate row and removes the ones where it is
-true. A `NOT EXISTS` subquery inside that `WHERE` is an anti-join, probed once per candidate.
-`RETURNING` hands the removed rows back, so you can log what left without a second query.
-'''
-prompt = '''
-Count the users who have not logged in since 2025, then delete only those who never placed
-an order, returning their id and email, and list who is left.
-'''
-target = '''
-CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, last_login TEXT);
-CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, total INTEGER);
-INSERT INTO users VALUES
-  (1, 'ana@example.com', '2026-10-30'),
-  (2, 'bo@example.com', '2024-01-15'),
-  (3, 'cy@example.com', '2023-06-02');
-INSERT INTO orders VALUES (10, 3, 4500);
-SELECT count(*) AS stale FROM users WHERE last_login < '2025-01-01';
-DELETE FROM users
-WHERE last_login < '2025-01-01'
-  AND NOT EXISTS (SELECT 1 FROM orders AS o WHERE o.user_id = users.id)
-RETURNING id, email;
-SELECT id, email FROM users ORDER BY id;
-'''
-line_comments = [
-  "Users with the date of their last login as ISO text, which sorts like a date.",
-  "Orders point at users through user_id.",
-  "Starts a multi-row INSERT.",
-  "Ana logged in recently.",
-  "Bo has not logged in since January 2024.",
-  "Cy has not either, but Cy has an order.",
-  "Cy's order: a reason to keep Cy.",
-  "The preview: two users are stale.",
-  "The DELETE names its table…",
-  "…keeps the stale condition…",
-  "…and adds an anti-join: only users with no order at all.",
-  "RETURNING prints the deleted rows as a result set.",
-  "Lists the survivors.",
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
 ]
-explanation = '''
-It printed:
-
-```text
-stale
-2
-id|email
-2|bo@example.com
-id|email
-1|ana@example.com
-3|cy@example.com
-```
-
-The preview found two stale users, but the `NOT EXISTS` condition protected Cy, who has an
-order. `RETURNING` showed exactly the one row that left. When several rows are deleted,
-their `RETURNING` order is unspecified, which is why this drill deletes just one.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u12-d3-insert-select"
-title = "Archive with INSERT … SELECT"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-Moving rows between tables is two set operations: an `INSERT … SELECT` copies the selected
-rows in one pass, then a `DELETE` removes exactly those rows. Deleting by the archived ids
-rather than repeating the condition guarantees that nothing is removed without a copy.
-'''
-prompt = '''
-Copy the finished tasks into `tasks_done` with an archive date, count them, delete them from
-`tasks`, and list both tables together.
-'''
-target = '''
-CREATE TABLE tasks (id INTEGER PRIMARY KEY, title TEXT, done INTEGER);
-CREATE TABLE tasks_done (id INTEGER PRIMARY KEY, title TEXT, archived_on TEXT);
-INSERT INTO tasks VALUES
-  (1, 'write intro', 1),
-  (2, 'review', 0),
-  (3, 'publish', 1);
-INSERT INTO tasks_done (id, title, archived_on)
-SELECT id, title, '2026-11-23' FROM tasks WHERE done = 1;
-SELECT changes() AS archived;
-DELETE FROM tasks WHERE id IN (SELECT id FROM tasks_done);
-SELECT 'open' AS list, id, title FROM tasks
-UNION ALL
-SELECT 'done', id, title FROM tasks_done
-ORDER BY list, id;
-'''
-line_comments = [
-  "The live tasks; done is 1 or 0.",
-  "The archive, with the date each task was moved.",
-  "Starts a multi-row INSERT.",
-  "A finished task.",
-  "An open task.",
-  "Another finished task.",
-  "Inserts into the archive, naming the target columns…",
-  "…the rows of a query: every finished task plus a constant date.",
-  "Two rows were copied.",
-  "Deletes exactly the rows that now have a copy in the archive.",
-  "Labels the open tasks…",
-  "…and stacks them with…",
-  "…the archived ones, labelled done…",
-  "…sorted by label and then id.",
+rows = [
+  [
+    { en = "Change rows", pt = "Mudar linhas" },
+    { en = "`UPDATE t SET a = a + 1 WHERE …`", pt = "`UPDATE t SET a = a + 1 WHERE …`" },
+  ],
+  [
+    { en = "Remove rows", pt = "Tirar linhas" },
+    { en = "`DELETE FROM t WHERE …`", pt = "`DELETE FROM t WHERE …`" },
+  ],
+  [
+    { en = "See what was touched", pt = "Ver em que se mexeu" },
+    { en = "`… RETURNING id`", pt = "`… RETURNING id`" },
+  ],
+  [
+    { en = "Copy rows", pt = "Copiar linhas" },
+    { en = "`INSERT INTO b (x) SELECT x FROM a WHERE …`", pt = "`INSERT INTO b (x) SELECT x FROM a WHERE …`" },
+  ],
+  [
+    { en = "Values from another table", pt = "Valores de outra tabela" },
+    { en = "`UPDATE a SET x = b.x FROM b WHERE b.id = a.id`", pt = "`UPDATE a SET x = b.x FROM b WHERE b.id = a.id`" },
+  ],
 ]
-explanation = '''
-It printed:
-
-```text
-archived
-2
-list|id|title
-done|1|write intro
-done|3|publish
-open|2|review
-```
-
-`INSERT … SELECT` copied both finished tasks in one statement. The `DELETE` then removed rows
-by the ids found in the archive, so a task could only disappear from `tasks` if its copy was
-already in `tasks_done`.
-'''
 
 [[unit.step]]
 kind = "challenge"
 id = "sql-u12-x1-apply-delivery"
-title = "Apply a delivery"
+title = "The delivery has arrived"
 points = 30
 difficulty = 12
+task = "write"
 entry = "apply_delivery"
+intro = "Restock, retire and clear, in this order."
 run_command = "python3 -m unittest"
-intro = '''
-A real maintenance script: several writes whose order matters. Each statement sees the
-effects of the previous one, so restocking before retiring changes which rows are retired.
-The hidden tests run your script against several data sets and inspect every table after it.
-'''
 instructions = '''
-## Your turn: write a script
-
-Write a **script** (several statements) that applies today's delivery to the shop's stock and
-retires sold-out discontinued products. These tables already exist:
+These tables already exist. `discontinued` is 1 when the product is no longer sold:
 
 ```sql
 CREATE TABLE products (
-  id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL,
-  stock INTEGER NOT NULL,
-  discontinued INTEGER NOT NULL DEFAULT 0   -- 1 = no longer sold
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+  stock INTEGER NOT NULL, discontinued INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE deliveries (product_id INTEGER, qty INTEGER);
 CREATE TABLE retired (id INTEGER PRIMARY KEY, name TEXT NOT NULL, retired_on TEXT NOT NULL);
 ```
 
-Do this, in this order:
+Write a **script** that does, in this order:
 
-1. **Restock.** Add every delivered quantity to its product's `stock`. A product can appear
-   in several `deliveries` rows: add them all. Products with no delivery keep their stock.
-   Deliveries for a `product_id` that is not in `products` are ignored.
-2. **Retire.** Every product with `discontinued = 1` and `stock = 0` *after the restock* is
-   copied into `retired` (same `id` and `name`, `retired_on = '2026-11-23'`) and then deleted
-   from `products`. Rows already in `retired` stay.
-3. **Clear.** Empty `deliveries`.
+1. adds to the `stock` of each product **everything** it received: there may be several rows in `deliveries` for the same one. Whoever received nothing stays as it was, and deliveries of a product that does not exist are ignored;
+2. copies to `retired` the products with `discontinued = 1` and `stock = 0`, with `retired_on` equal to `'2026-11-23'`, and removes them from `products`;
+3. empties `deliveries`.
 
-Don't create or drop tables, and don't change any other row.
-
-Example. Before:
-
-```text
-products:   (1, 'bolt', 5, 0)  (2, 'nut', 0, 1)  (3, 'washer', 0, 1)  (4, 'gear', 0, 0)
-deliveries: (1, 10)  (1, 5)  (3, 4)
-```
-
-After:
-
-```text
-products:   (1, 'bolt', 20, 0)  (3, 'washer', 4, 1)  (4, 'gear', 0, 0)
-retired:    (2, 'nut', '2026-11-23')
-deliveries: empty
-```
-
-The washer survives because its delivery arrived first; the gear is sold out but still sold.
-Hidden tests decide correctness.
+- `(1, 'bolt', 5, 0)` with deliveries of 10 and 5 → `stock` 20
+- `(2, 'nut', 0, 1)` without deliveries → goes to `retired`
 '''
 starter = '''
 -- apply_delivery: write your script below (restock, then retire, then clear).
@@ -7659,8 +7651,37 @@ class ApplyDeliveryTest(unittest.TestCase):
         self.assertEqual(products, [(6, "y", 3, 1)])
         self.assertEqual(retired, [(5, "x", "2026-11-23"), (50, "ancient", "2020-01-01")])
 '''
+hints = [
+  { en = "Add up the deliveries first: `(SELECT product_id, SUM(qty) AS qty FROM deliveries GROUP BY product_id) AS d`, and use it in `UPDATE … FROM`.", pt = "Soma primeiro as entregas: `(SELECT product_id, SUM(qty) AS qty FROM deliveries GROUP BY product_id) AS d`, e usa-a no `UPDATE … FROM`." },
+  { en = "The `INSERT … SELECT` and the `DELETE` of step 2 have exactly the same `WHERE`.", pt = "O `INSERT … SELECT` e o `DELETE` do passo 2 têm exactamente o mesmo `WHERE`." },
+]
+[unit.step.pt]
+title = "Chegou a entrega"
+intro = "Repor, retirar e limpar, por esta ordem."
+instructions = '''
+Estas tabelas já existem. O `discontinued` é 1 quando o produto já não se vende:
 
+```sql
+CREATE TABLE products (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+  stock INTEGER NOT NULL, discontinued INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE deliveries (product_id INTEGER, qty INTEGER);
+CREATE TABLE retired (id INTEGER PRIMARY KEY, name TEXT NOT NULL, retired_on TEXT NOT NULL);
+```
+
+Escreve um **script** que faça, por esta ordem:
+
+1. soma ao `stock` de cada produto **tudo** o que recebeu: pode haver várias linhas em `deliveries` para o mesmo. Quem não recebeu nada fica como estava, e as entregas de um produto que não existe são ignoradas;
+2. copia para `retired` os produtos com `discontinued = 1` e `stock = 0`, com o `retired_on` igual a `'2026-11-23'`, e tira-os de `products`;
+3. esvazia `deliveries`.
+
+- `(1, 'bolt', 5, 0)` com entregas de 10 e de 5 → `stock` 20
+- `(2, 'nut', 0, 1)` sem entregas → vai para `retired`
+'''
 [unit.step.gabarito]
+time = "O(n + m log m)"
+space = "O(m)"
 solution = '''
 -- 1. Restock: total each product's deliveries, then add them in one pass.
 UPDATE products
@@ -7678,418 +7699,540 @@ DELETE FROM products WHERE discontinued = 1 AND stock = 0;
 -- 3. Clear the processed deliveries.
 DELETE FROM deliveries;
 '''
-time = "O(n + m log m)"
-space = "O(m)"
 justification = '''
-With **n** products and **m** delivery rows:
-
-- **Restock.** SQLite materializes the derived table `d`: one scan of `deliveries` and a
-  temporary B-tree for the `GROUP BY`, **O(m log m)**. It then scans `d` and finds each
-  product with a seek on the `INTEGER PRIMARY KEY`, **O(log n)** per group. Unknown product
-  ids find nothing and are skipped, and products without deliveries are never visited, so no
-  stock can become `NULL`. Summing first means each product is written once, however many
-  deliveries it had.
-- **Retire.** The `INSERT … SELECT` and the `DELETE` each scan `products` once, **O(n)**, since
-  there is no index on `(discontinued, stock)`. Both use the same condition, and nothing
-  changes stock in between, so they touch exactly the same rows.
-- **Clear.** A `DELETE` without `WHERE` uses SQLite's truncate optimization: it drops the
-  table's pages instead of deleting row by row.
-
-Total **O(n + m log m)** (the seeks add **O(m log n)**, small next to the scan in practice).
-The only extra memory is the grouped deliveries, **O(m)**. A correlated version,
-`SET stock = stock + (SELECT SUM(qty) …) WHERE id IN (SELECT product_id FROM deliveries)`, is
-also correct, but without an index on `deliveries.product_id` it rescans `deliveries` for
-every restocked product: **O(m²)** in the worst case.
+Adding up the m deliveries by product asks for a sort, O(m log m). After that, each of the n products is seen a fixed number of times.
 '''
-
-[[unit]]
-id = "sql-u13-constraints"
-title = "Constraints: letting the database say no"
-level = "intermediate"
-difficulty = 13
-intro = '''
-A constraint is a rule the database checks on every write, so bad data is refused at the
-door instead of cleaned up later. You will use `PRIMARY KEY`, `NOT NULL`, `UNIQUE`, `CHECK`
-and `FOREIGN KEY`, switch foreign keys on in SQLite, and choose what deleting a parent row
-does to its children.
-'''
-concepts = '''
-## The idea
-
-A constraint is a rule about the data that the database itself enforces on every write. Your
-application may check that an email is present before inserting a user, but so must every
-other program, script and person with a SQL prompt. A constraint checks once, in one place,
-for all of them, and a write that breaks it fails with an error instead of storing bad data.
-Constraints also document the schema: `NOT NULL UNIQUE` says more than any comment.
-
-## How SQL expresses it
-
-```sql
-CREATE TABLE accounts (
-  id       INTEGER PRIMARY KEY,
-  handle   TEXT NOT NULL UNIQUE,
-  balance  INTEGER NOT NULL DEFAULT 0 CHECK (balance >= 0),
-  owner_id INTEGER REFERENCES people(id) ON DELETE CASCADE
-);
-```
-
-- `PRIMARY KEY` identifies each row. In SQLite, `INTEGER PRIMARY KEY` is the rowid itself and
-  is filled in automatically when you leave it out.
-- `NOT NULL` forbids missing values; `DEFAULT` supplies one when the column is omitted.
-- `UNIQUE` forbids two rows with equal values, and is enforced with an index. A table
-  constraint such as `UNIQUE (a, b)` or `PRIMARY KEY (a, b)` applies to the combination.
-- `CHECK (expr)` rejects a row when `expr` is false.
-- `REFERENCES parent(col)`, a **foreign key**, requires the value to exist in the parent
-  table. `ON DELETE CASCADE` deletes the children with their parent, `ON DELETE SET NULL`
-  clears the reference, and the default refuses to delete a parent that still has children.
-
-A violation raises an error that names the rule, such as
-`UNIQUE constraint failed: accounts.handle` (in Python, `sqlite3.IntegrityError`). The whole
-statement is undone, so a multi-row `INSERT` that fails on its third row stores none of them.
-
-## What is special about SQLite
-
-- **Foreign keys are off by default**, for backward compatibility. Every connection must run
-  `PRAGMA foreign_keys = ON;`, or each `REFERENCES` clause is silently ignored. PostgreSQL
-  and MySQL (InnoDB) always enforce them.
-- The pragma has no effect inside an open transaction, so run it first.
-- A `PRIMARY KEY` that is not `INTEGER PRIMARY KEY` still accepts `NULL` (a historical bug
-  kept for compatibility). Add `NOT NULL` to text and composite keys.
-- Column types are only affinities, so a `CHECK` (or a `STRICT` table) is how you keep text
-  out of a number column.
-
-## Pitfalls
-
-- `NULL` passes a `CHECK`. The rule rejects a row only when the expression is **false**, and
-  `NULL >= 0` is unknown. Pair `CHECK` with `NOT NULL` when the value is required.
-- `UNIQUE` allows any number of `NULL`s, because two `NULL`s are never equal.
-- `ON DELETE CASCADE` is powerful: deleting one customer can remove thousands of rows. Use it
-  for children that make no sense alone (order lines), not for records you must keep.
-
-## What you will practise
-
-You will watch `NOT NULL`, `UNIQUE` and `CHECK` reject rows, catch an orphan row that slips in
-while foreign keys are off, and see `CASCADE` and `SET NULL` at work. The challenge asks you
-to write a shop's schema, and the hidden tests try to break every rule in it.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sql-u13-c1-invariants"
-title = "Constraints are checked on every write"
-points = 5
-difficulty = 13
-intro = '''
-An invariant is a statement that must stay true however the data changes. Declaring it as a
-constraint moves the check into the storage engine, which verifies each new or changed row
-before it is written, using an index whenever the rule compares against other rows.
-'''
-body = '''
-## Rules the engine checks for you
-
-```sql
-CREATE TABLE products (
-  sku   TEXT NOT NULL PRIMARY KEY,
-  name  TEXT NOT NULL,
-  price INTEGER NOT NULL CHECK (price > 0)
-);
-INSERT INTO products VALUES ('A1', 'lamp', 0);
--- Error: CHECK constraint failed: price > 0
-```
-
-Every `INSERT` and `UPDATE` checks the new row against the table's constraints before it is
-stored. If one fails, the statement is undone and an error is raised, so the table never
-holds a row that breaks a rule.
-
-- `NOT NULL` and `CHECK` look at the row alone, so they cost almost nothing.
-- `PRIMARY KEY` and `UNIQUE` must compare with the other rows. The engine keeps a B-tree index
-  on those columns and does one **index seek** per write, `O(log n)`, instead of scanning.
-- A foreign key looks up the parent row through its key on every insert, and looks for
-  children on every parent delete. That second lookup scans the child table unless the
-  child's foreign key column has an index.
-
-## Foreign keys in SQLite
-
-```sql
-PRAGMA foreign_keys = ON;
-```
-
-Without this line SQLite parses `REFERENCES` but never checks it. It is a per-connection
-setting, so it belongs at the top of every script and right after every connection your
-program opens.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u13-d1-reject"
-title = "Watch the rules say no"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-A rejected write normally stops a script with an error. `INSERT OR IGNORE` asks SQLite to
-skip a row that breaks a `NOT NULL`, `UNIQUE`, `PRIMARY KEY` or `CHECK` rule instead, which
-lets you see each rule fire: `changes()` then reports 0 rows written.
-'''
-prompt = '''
-Create a `users` table with `NOT NULL`, `UNIQUE` and `CHECK` rules, try three invalid inserts
-with `INSERT OR IGNORE` and count what each one wrote, then insert a user with no age and list
-the table.
-'''
-target = '''
-CREATE TABLE users (
-  id INTEGER PRIMARY KEY,
-  email TEXT NOT NULL UNIQUE,
-  age INTEGER CHECK (age >= 13)
-);
-INSERT INTO users (email, age) VALUES ('ana@example.com', 30);
-INSERT OR IGNORE INTO users (email, age) VALUES ('ana@example.com', 41);
-SELECT changes() AS dup_email;
-INSERT OR IGNORE INTO users (email, age) VALUES (NULL, 25);
-SELECT changes() AS no_email;
-INSERT OR IGNORE INTO users (email, age) VALUES ('kid@example.com', 9);
-SELECT changes() AS too_young;
-INSERT INTO users (email, age) VALUES ('bo@example.com', NULL);
-SELECT id, email, age FROM users ORDER BY id;
-'''
-line_comments = [
-  "Starts the table definition.",
-  "The rowid key, filled in automatically.",
-  "Every user needs an email, and no two users may share one.",
-  "Age is optional, but when present it must be at least 13.",
-  "Ends the definition.",
-  "A valid user: stored as id 1.",
-  "Same email again: UNIQUE rejects it, and OR IGNORE skips the row instead of failing.",
-  "0 rows written.",
-  "No email: NOT NULL rejects it.",
-  "0 rows written.",
-  "Age 9: the CHECK is false, so the row is rejected.",
-  "0 rows written.",
-  "Age NULL: the CHECK is unknown, not false, so the row is accepted.",
-  "Lists what was actually stored.",
-]
-explanation = '''
-It printed:
-
-```text
-dup_email
-0
-no_email
-0
-too_young
-0
-id|email|age
-1|ana@example.com|30
-2|bo@example.com|NULL
-```
-
-Each rule rejected its row; without `OR IGNORE` the first rejection would have stopped the
-script with `UNIQUE constraint failed: users.email`. The last insert shows the classic gap:
-`NULL >= 13` is unknown, and a `CHECK` only rejects a row when its condition is false. Add
-`NOT NULL` when the value is required.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u13-d2-foreign-keys"
-title = "Foreign keys: off, then on"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-Referential integrity means every foreign key value matches a row in its parent table. SQLite
-only enforces it after `PRAGMA foreign_keys = ON`; until then an orphan row goes in silently.
-`PRAGMA foreign_key_check` audits a database after the fact by probing each child value
-against the parent's key.
-'''
-prompt = '''
-With foreign keys still off, insert a book whose author doesn't exist, find it with
-`PRAGMA foreign_key_check`, remove it, then switch enforcement on and confirm it.
-'''
-target = '''
-CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-CREATE TABLE books (
-  id INTEGER PRIMARY KEY,
-  title TEXT NOT NULL,
-  author_id INTEGER NOT NULL REFERENCES authors(id)
-);
-INSERT INTO authors VALUES (1, 'Le Guin');
-INSERT INTO books VALUES (1, 'The Dispossessed', 1);
-INSERT INTO books VALUES (2, 'Ghost Book', 99);
-PRAGMA foreign_key_check;
-DELETE FROM books WHERE id = 2;
-PRAGMA foreign_keys = ON;
-PRAGMA foreign_keys;
-SELECT b.title, a.name FROM books AS b JOIN authors AS a ON a.id = b.author_id;
-'''
-line_comments = [
-  "The parent table.",
-  "Starts the child table.",
-  "Its own key.",
-  "A required title.",
-  "A foreign key: each book's author_id should exist in authors.",
-  "Ends the definition.",
-  "One author.",
-  "A valid book by author 1.",
-  "Author 99 does not exist, yet this succeeds: foreign keys are off by default.",
-  "Audits every foreign key and lists the rows that break one.",
-  "Removes the orphan.",
-  "Turns enforcement on for this connection, before any transaction.",
-  "Reads the setting back: 1 means on.",
-  "Every remaining book now has its author.",
-]
-explanation = '''
-It printed:
-
-```text
-table|rowid|parent|fkid
-books|2|authors|0
-foreign_keys
-1
-title|name
-The Dispossessed|Le Guin
-```
-
-The orphan went in without a word, because the pragma was off. `foreign_key_check` found it:
-row 2 of `books` points at a missing `authors` row through foreign key number 0. With the
-pragma on, the same insert would fail with `FOREIGN KEY constraint failed`. That is why the
-pragma goes at the very top of a script.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u13-d3-on-delete"
-title = "CASCADE and SET NULL"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-Deleting a parent row raises a question for its children. The `ON DELETE` action is the
-answer the engine applies automatically: for each deleted parent it finds the children
-(an index seek if the foreign key column is indexed, a scan if not) and deletes them or sets
-their reference to `NULL`.
-'''
-prompt = '''
-Build teams, players and badges with `ON DELETE SET NULL` and `ON DELETE CASCADE`, delete one
-team and one player, and count what is left for each player.
-'''
-target = '''
-PRAGMA foreign_keys = ON;
-CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-CREATE TABLE players (
-  id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL,
-  team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL
-);
-CREATE TABLE badges (
-  player_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
-  badge TEXT NOT NULL,
-  PRIMARY KEY (player_id, badge)
-);
-INSERT INTO teams VALUES (1, 'Lions'), (2, 'Owls');
-INSERT INTO players VALUES (1, 'Ana', 1), (2, 'Bo', 2), (3, 'Cy', 2);
-INSERT INTO badges VALUES (1, 'mvp'), (2, 'rookie'), (2, 'captain'), (3, 'mvp');
-DELETE FROM teams WHERE id = 2;
-DELETE FROM players WHERE id = 2;
-SELECT p.name, p.team_id, count(b.badge) AS badges
-FROM players AS p LEFT JOIN badges AS b ON b.player_id = p.id
-GROUP BY p.id
-ORDER BY p.id;
-'''
-line_comments = [
-  "Enforcement on first, or none of the ON DELETE actions run.",
-  "Teams are the parents of players.",
-  "Starts the players table.",
-  "Its own key.",
-  "A required name.",
-  "A player outlives their team: deleting the team clears team_id.",
-  "Ends the players table.",
-  "Starts the badges table.",
-  "A badge makes no sense without its player: deleting the player deletes the badges.",
-  "The badge name.",
-  "A composite key: a player can hold each badge once.",
-  "Ends the badges table.",
-  "Two teams.",
-  "Ana plays for the Lions, Bo and Cy for the Owls.",
-  "Four badges; Bo holds two of them.",
-  "Deletes the Owls: Bo's and Cy's team_id become NULL.",
-  "Deletes Bo: both of Bo's badges go with him.",
-  "Counts each remaining player's badges…",
-  "…keeping players with none, thanks to the LEFT JOIN…",
-  "…one row per player…",
-  "…in id order.",
-]
-explanation = '''
-It printed:
-
-```text
-name|team_id|badges
-Ana|1|1
-Cy|NULL|1
-```
-
-Deleting the Owls did not delete Cy: `SET NULL` cleared Cy's `team_id`. Deleting Bo removed
-Bo's two badges too (`CASCADE`), so no orphan badge is left. Without `PRAGMA foreign_keys`,
-both deletes would have run with no side effects at all.
+justification_pt = '''
+Somar as m entregas por produto pede uma ordenação, O(m log m). Depois, cada um dos n produtos é visto um número fixo de vezes.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sql-u12-x2-promotion"
+title = "Discounts for everyone"
+points = 25
+difficulty = 12
+task = "fix"
+entry = "promotion"
+intro = "An UPDATE that touches too much."
+run_command = "python3 -m unittest"
+instructions = '''
+In the table `products (id INTEGER PRIMARY KEY, kind TEXT, price INTEGER)`, only those of the kind `tea` that cost 200 or more should go down 50. This script lowers all of them. **Fix it.**
+
+- `(1, 'tea', 450)` → 400; `(2, 'coffee', 900)` → 900; `(3, 'tea', 100)` → 100
+'''
+starter = '''
+-- promotion: teas from 200 on go down 50
+UPDATE products
+SET price = price - 50;
+'''
+tests = '''
+def promotion(*rows):
+    conn = connect("CREATE TABLE products (id INTEGER PRIMARY KEY, kind TEXT, price INTEGER);")
+    conn.executemany("INSERT INTO products VALUES (?, ?, ?)", rows)
+    conn.executescript(STUDENT_SQL)
+    result = [r[0] for r in conn.execute("SELECT price FROM products ORDER BY id")]
+    conn.close()
+    return result
+
+
+class PromotionTest(unittest.TestCase):
+    def test_teas_go_down(self):
+        self.assertEqual(promotion((1, "tea", 450)), [400])
+
+    def test_the_others_stay(self):
+        self.assertEqual(promotion((1, "tea", 450), (2, "coffee", 900)), [400, 900])
+
+    def test_the_cheap_ones_stay(self):
+        self.assertEqual(promotion((1, "tea", 199), (2, "tea", 200)), [199, 150])
+
+    def test_nothing_to_do(self):
+        self.assertEqual(promotion((1, "coffee", 10)), [10])
+'''
+hints = [
+  { en = "`WHERE` is missing, with two conditions.", pt = "Falta o `WHERE`, com duas condições." },
+  { en = "It uses the old price, so `price >= 200` is right.", pt = "Usa o preço antigo, por isso `price >= 200` está certo." },
+]
+[unit.step.pt]
+title = "Descontos para toda a gente"
+intro = "Um UPDATE que mexe em demasiado."
+instructions = '''
+Na tabela `products (id INTEGER PRIMARY KEY, kind TEXT, price INTEGER)`, só os do tipo `tea` que custam 200 ou mais deviam descer 50. Este script desce todos. **Corrige-o.**
+
+- `(1, 'tea', 450)` → 400; `(2, 'coffee', 900)` → 900; `(3, 'tea', 100)` → 100
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+-- promotion: teas from 200 on go down 50
+UPDATE products
+SET price = price - 50
+WHERE kind = 'tea' AND price >= 200;
+'''
+justification = '''
+The n rows are read once to know which ones change, and the database keeps the list of those to be written.
+'''
+justification_pt = '''
+As n linhas são lidas uma vez para saber quais mudam, e a base de dados pode guardar a lista das que vai escrever.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sql-u12-x3-trash"
+title = "The recycle bin"
+points = 30
+difficulty = 12
+task = "complete"
+entry = "empty_trash"
+intro = "Copy is done; two orders are missing."
+run_command = "python3 -m unittest"
+instructions = '''
+There are `notes (id INTEGER PRIMARY KEY, text TEXT, deleted INTEGER)` and `trash (id INTEGER PRIMARY KEY, text TEXT)`. The script already copies to `trash` the notes with `deleted = 1`. **Complete it**: remove from `notes` those that were copied, and put in capitals, with `upper()`, the `text` of the notes that **remained** and whose `text` starts with `todo`.
+
+- `(1, 'old', 1)` → goes to `trash`; `(2, 'todo: tea', 0)` → `TODO: TEA`
+'''
+starter = '''
+-- empty_trash: copy, delete, and mark
+INSERT INTO trash (id, text)
+SELECT id, text FROM notes WHERE deleted = 1;
+
+-- TODO: DELETE the ones that were copied
+
+-- TODO: UPDATE those that start with todo
+'''
+tests = '''
+def empty_trash(*rows):
+    conn = connect("""
+CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT, deleted INTEGER);
+CREATE TABLE trash (id INTEGER PRIMARY KEY, text TEXT);
+""")
+    conn.executemany("INSERT INTO notes VALUES (?, ?, ?)", rows)
+    conn.executescript(STUDENT_SQL)
+    notes = conn.execute("SELECT id, text FROM notes ORDER BY id").fetchall()
+    trash = conn.execute("SELECT id, text FROM trash ORDER BY id").fetchall()
+    conn.close()
+    return notes, trash
+
+
+class EmptyTrashTest(unittest.TestCase):
+    def test_example(self):
+        notes, trash = empty_trash((1, "old", 1), (2, "todo: tea", 0))
+        self.assertEqual(notes, [(2, "TODO: TEA")])
+        self.assertEqual(trash, [(1, "old")])
+
+    def test_the_others_do_not_change(self):
+        notes, trash = empty_trash((1, "buy todo", 0), (2, "tea", 0))
+        self.assertEqual(notes, [(1, "buy todo"), (2, "tea")])
+        self.assertEqual(trash, [])
+
+    def test_the_trash_keeps_the_original_text(self):
+        self.assertEqual(empty_trash((1, "todo: x", 1)), ([], [(1, "todo: x")]))
+'''
+hints = [
+  { en = "The `WHERE` of `DELETE` is the same as that of the copy.", pt = "O `WHERE` do `DELETE` é o mesmo da cópia." },
+  { en = "`UPDATE notes SET text = upper(text) WHERE text LIKE 'todo%';`", pt = "`UPDATE notes SET text = upper(text) WHERE text LIKE 'todo%';`" },
+]
+[unit.step.pt]
+title = "O caixote do lixo"
+intro = "A cópia está feita; faltam duas ordens."
+instructions = '''
+Há `notes (id INTEGER PRIMARY KEY, text TEXT, deleted INTEGER)` e `trash (id INTEGER PRIMARY KEY, text TEXT)`. O script já copia para `trash` as notas com `deleted = 1`. **Completa-o**: tira de `notes` as que foram copiadas, e põe em maiúsculas, com o `upper()`, o `text` das notas que **ficaram** e cujo `text` começa por `todo`.
+
+- `(1, 'old', 1)` → vai para `trash`; `(2, 'todo: tea', 0)` → `TODO: TEA`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+-- empty_trash: copy, delete, and mark
+INSERT INTO trash (id, text)
+SELECT id, text FROM notes WHERE deleted = 1;
+
+DELETE FROM notes WHERE deleted = 1;
+
+UPDATE notes SET text = upper(text) WHERE text LIKE 'todo%';
+'''
+justification = '''
+The table is read three times, once for each order: it continues to be proportional to n.
+'''
+justification_pt = '''
+A tabela é lida três vezes, uma por cada ordem: continua a ser proporcional a n.
+'''
+
+[[unit]]
+id = "sql-u13-constraints"
+title = "Rules that the table keeps"
+intro = '''
+A price cannot be negative. Two customers cannot have the same email. An order has to belong to someone. If you write these rules in the table, **nobody** can break them: not your program, not a colleague's, not a tired person at midnight.
+'''
+difficulty = 13
+level = "intermediate"
+
+[unit.pt]
+title = "Regras que a tabela guarda"
+intro = '''
+Um preço não pode ser negativo. Dois clientes não podem ter o mesmo email. Uma encomenda tem de ser de alguém. Se escreveres estas regras na tabela, **ninguém** as consegue quebrar: nem o teu programa, nem o de um colega, nem uma pessoa cansada à meia-noite.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sql-u13-lesson"
+title = "The database says no"
+points = 5
+difficulty = 13
+intro = '''
+NOT NULL, UNIQUE, CHECK and foreign keys.
+'''
+[unit.step.pt]
+title = "A base de dados diz que não"
+intro = '''
+NOT NULL, UNIQUE, CHECK e chaves estrangeiras.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "three"
+md.en = '''
+## Three simple rules
+
+- `NOT NULL`: there has to be a value;
+- `UNIQUE`: no two rows have the same;
+- `CHECK (condition)`: the condition cannot be false.
+
+They are checked at **each** write. If one fails, the row does not go in, and the message says which one.
+'''
+md.pt = '''
+## Três regras simples
+
+- `NOT NULL`: tem de haver um valor;
+- `UNIQUE`: não há duas linhas com o mesmo;
+- `CHECK (condição)`: a condição não pode ser falsa.
+
+São verificadas em **cada** escrita. Se uma falhar, a linha não entra, e a mensagem diz qual foi.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "email-twice"
+code = '''
+CREATE TABLE customers (
+  id    INTEGER PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE
+);
+INSERT INTO customers (email) VALUES ('ana@x.io');
+INSERT INTO customers (email) VALUES ('ana@x.io');
+SELECT * FROM customers;
+'''
+error = "UNIQUE constraint failed: customers.email"
+fixed = '''
+CREATE TABLE customers (
+  id    INTEGER PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE
+);
+INSERT INTO customers (email) VALUES ('ana@x.io');
+INSERT INTO customers (email) VALUES ('rui@x.io');
+SELECT * FROM customers;
+'''
+note.en = '''
+To check first with a `SELECT` and only then insert is not enough: two programs could check at the same time. Only the table sees everything.
+'''
+note.pt = '''
+Verificar primeiro com um `SELECT` e só depois inserir não chega: dois programas podiam verificar ao mesmo tempo. Só a tabela vê tudo.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "negative"
+code = '''
+CREATE TABLE products (
+  name  TEXT NOT NULL,
+  price INTEGER NOT NULL CHECK (price >= 0)
+);
+INSERT INTO products VALUES ('tea', -5);
+SELECT * FROM products;
+'''
+error = "CHECK constraint failed"
+fixed = '''
+CREATE TABLE products (
+  name  TEXT NOT NULL,
+  price INTEGER NOT NULL CHECK (price >= 0)
+);
+INSERT INTO products VALUES ('tea', 5);
+SELECT * FROM products;
+'''
+note.en = '''
+A `CHECK` can also limit a list: `CHECK (size IN ('S', 'M', 'L'))`.
+'''
+note.pt = '''
+Um `CHECK` também pode limitar uma lista: `CHECK (size IN ('S', 'M', 'L'))`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "null-check"
+md.en = '''
+## NULL passes
+
+A `CHECK` only refuses what is **false**. With `NULL`, `price >= 0` is neither true nor false, and the row goes in. `UNIQUE` also accepts several `NULL`.
+
+So, when the value is mandatory, write `NOT NULL` as well.
+'''
+md.pt = '''
+## O NULL passa
+
+Um `CHECK` só recusa o que é **falso**. Com o `NULL`, o `price >= 0` não é verdadeiro nem falso, e a linha entra. O `UNIQUE` também aceita vários `NULL`.
+
+Por isso, quando o valor é obrigatório, escreve também `NOT NULL`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "null-passes"
+code = '''
+CREATE TABLE t (price INTEGER CHECK (price >= 0), code TEXT UNIQUE);
+INSERT INTO t VALUES (NULL, NULL), (5, NULL);
+SELECT COUNT(*) AS rows_inside FROM t;
+'''
+output = '''
+rows_inside
+2
+'''
+note.en = '''
+Two unknown codes are not two equal codes.
+'''
+note.pt = '''
+Dois códigos desconhecidos não são dois códigos iguais.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "foreign"
+md.en = '''
+## Foreign keys
+
+`customer_id INTEGER REFERENCES customers(id)` promises that this customer **exists**. Without it, you could have orders from nobody.
+
+A warning: in SQLite this checking starts **turned off**. Turn it on in each connection, with `PRAGMA foreign_keys = ON;`. In PostgreSQL and in MySQL it is always on.
+'''
+md.pt = '''
+## Chaves estrangeiras
+
+O `customer_id INTEGER REFERENCES customers(id)` promete que esse cliente **existe**. Sem ela, podias ter encomendas de ninguém.
+
+Um aviso: no SQLite esta verificação começa **desligada**. Liga-a em cada ligação, com `PRAGMA foreign_keys = ON;`. No PostgreSQL e no MySQL está sempre ligada.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "orphan"
+code = '''
+PRAGMA foreign_keys = ON;
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id));
+INSERT INTO customers VALUES (1, 'Ana');
+INSERT INTO orders VALUES (10, 7);
+SELECT * FROM orders;
+'''
+error = "FOREIGN KEY constraint failed"
+fixed = '''
+PRAGMA foreign_keys = ON;
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id));
+INSERT INTO customers VALUES (1, 'Ana');
+INSERT INTO orders VALUES (10, 1);
+SELECT * FROM orders;
+'''
+note.en = '''
+There is no customer 7. Delete the line of the `PRAGMA` and run it again: the wrong order goes in without a word.
+'''
+note.pt = '''
+Não há cliente 7. Apaga a linha do `PRAGMA` e corre outra vez: a encomenda errada entra sem uma palavra.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "on-delete"
+md.en = '''
+## And if the owner is deleted?
+
+You decide, in `REFERENCES`:
+
+- nothing written: the database **refuses** to delete a customer with orders;
+- `ON DELETE CASCADE`: the orders are deleted together;
+- `ON DELETE SET NULL`: the orders stay, without a customer.
+'''
+md.pt = '''
+## E se o dono for apagado?
+
+Decides tu, no `REFERENCES`:
+
+- sem escrever nada: a base de dados **recusa** apagar um cliente com encomendas;
+- `ON DELETE CASCADE`: as encomendas são apagadas também;
+- `ON DELETE SET NULL`: as encomendas ficam, sem cliente.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "cascade"
+code = '''
+PRAGMA foreign_keys = ON;
+CREATE TABLE albums (id INTEGER PRIMARY KEY, title TEXT);
+CREATE TABLE songs (title TEXT, album_id INTEGER REFERENCES albums(id) ON DELETE CASCADE);
+INSERT INTO albums VALUES (1, 'Red'), (2, 'Blue');
+INSERT INTO songs VALUES ('a', 1), ('b', 1), ('c', 2);
+DELETE FROM albums WHERE id = 1;
+SELECT title FROM songs;
+'''
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "albums", value = "Red, Blue" },
+  { name = "songs", value = "a, b, c" },
+]
+[unit.step.lesson.frames.note]
+en = "Two songs belong to Red, and one to Blue."
+pt = "Duas músicas são do Red, e uma do Blue."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "albums", value = "Blue" },
+  { name = "songs", value = "a, b, c" },
+]
+[unit.step.lesson.frames.note]
+en = "The album leaves, and two songs are left pointing to nothing."
+pt = "O álbum sai, e duas músicas ficam a apontar para nada."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "albums", value = "Blue" },
+  { name = "songs", value = "c" },
+]
+[unit.step.lesson.frames.note]
+en = "In the same order, `CASCADE` deletes them."
+pt = "Na mesma ordem, o `CASCADE` apaga-as."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "answer", value = "c" },
+]
+[unit.step.lesson.frames.note]
+en = "Only one is left. `CASCADE` is comfortable, and dangerous: think of what you could lose."
+pt = "Só sobra uma. O `CASCADE` é cómodo, e perigoso: pensa no que podes perder."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "pair"
+md.en = '''
+## A key with two columns
+
+In a table that joins two others, the key is the **pair**: `PRIMARY KEY (order_id, sku)`. Each one can repeat, but the pair cannot. It is written on a line of its own, at the end of the columns.
+'''
+md.pt = '''
+## Uma chave com duas colunas
+
+Numa tabela que junta outras duas, a chave é o **par**: `PRIMARY KEY (order_id, sku)`. Cada uma pode repetir-se, mas o par não. Escreve-se numa linha própria, no fim das colunas.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "pair-twice"
+code = '''
+CREATE TABLE likes (
+  person TEXT NOT NULL,
+  song   TEXT NOT NULL,
+  PRIMARY KEY (person, song)
+);
+INSERT INTO likes VALUES ('Ana', 'x'), ('Ana', 'y'), ('Ana', 'x');
+SELECT COUNT(*) AS n FROM likes;
+'''
+error = "UNIQUE constraint failed: likes.person, likes.song"
+fixed = '''
+CREATE TABLE likes (
+  person TEXT NOT NULL,
+  song   TEXT NOT NULL,
+  PRIMARY KEY (person, song)
+);
+INSERT INTO likes VALUES ('Ana', 'x'), ('Ana', 'y'), ('Rui', 'x');
+SELECT COUNT(*) AS n FROM likes;
+'''
+note.en = '''
+Ana can like several songs, but each one only once. Three rows were in the same `INSERT`, and none went in: either all or none.
+'''
+note.pt = '''
+A Ana pode gostar de várias músicas, mas de cada uma só uma vez. Eram três linhas no mesmo `INSERT`, e não entrou nenhuma: ou todas ou nenhuma.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "null-email"
+question.en = "A column is `email TEXT UNIQUE`. How many rows can have the email at `NULL`?"
+question.pt = "Uma coluna é `email TEXT UNIQUE`. Quantas linhas podem ter o email a `NULL`?"
+options = [
+  { en = "None", pt = "Nenhuma" },
+  { en = "As many as you want", pt = "As que quiseres" },
+  { en = "Only one", pt = "Só uma" },
+]
+answer = 1
+why.en = "Two unknown values do not count as equal here. To make it mandatory, add `NOT NULL`."
+why.pt = "Dois valores desconhecidos não contam aqui como iguais. Para o tornar obrigatório, junta `NOT NULL`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Mandatory", pt = "Obrigatório" },
+    { en = "`NOT NULL`", pt = "`NOT NULL`" },
+  ],
+  [
+    { en = "Without repeats", pt = "Sem repetidos" },
+    { en = "`UNIQUE`", pt = "`UNIQUE`" },
+  ],
+  [
+    { en = "A rule about the value", pt = "Uma regra sobre o valor" },
+    { en = "`CHECK (qty > 0)`", pt = "`CHECK (qty > 0)`" },
+  ],
+  [
+    { en = "It has to exist in the other table", pt = "Tem de existir na outra tabela" },
+    { en = "`REFERENCES customers(id)`", pt = "`REFERENCES customers(id)`" },
+  ],
+  [
+    { en = "Turn on foreign keys in SQLite", pt = "Ligar as chaves estrangeiras no SQLite" },
+    { en = "`PRAGMA foreign_keys = ON;`", pt = "`PRAGMA foreign_keys = ON;`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sql-u13-x1-shop-schema"
-title = "A schema that refuses bad data"
+title = "A shop that does not accept mistakes"
 points = 30
 difficulty = 13
+task = "write"
 entry = "shop_schema"
+intro = "Three tables, with all the rules."
 run_command = "python3 -m unittest"
-intro = '''
-Design by constraint: every business rule below becomes a column or table constraint, so the
-engine enforces it on every write. The hidden tests insert valid data, then try to break each
-rule and expect `sqlite3.IntegrityError` every time.
-'''
 instructions = '''
-## Your turn: write a script
+Write a **script** that starts from an empty database. The first line is `PRAGMA foreign_keys = ON;`. Then make three tables, with the columns in this order:
 
-Write a **script** that creates the schema of a small shop. The database starts empty. Your
-script must begin with `PRAGMA foreign_keys = ON;` (the tests insert through the same
-connection, so the setting must come from your script).
+`customers`: `id`, integer and primary key; `email`, text, mandatory and without repeats; `name`, text, mandatory.
 
-Create these three tables, with these columns in this order:
+`orders`: `id`, integer and primary key; `customer_id`, mandatory, points to `customers(id)`, and deleting the customer deletes the orders; `status`, text, mandatory, which is `'new'` if nobody says anything, and can only be `'new'`, `'paid'` or `'shipped'`; `total_cents`, integer, mandatory, never negative.
 
-**`customers(id, email, name)`**
+`order_items`: `order_id`, mandatory, points to `orders(id)`, and deleting the order deletes the items; `sku`, text, mandatory; `qty`, integer, mandatory, at least 1. The primary key is the pair `(order_id, sku)`.
 
-- `id`: `INTEGER PRIMARY KEY`.
-- `email`: text, required, no two customers share one.
-- `name`: text, required.
-
-**`orders(id, customer_id, status, total_cents)`**
-
-- `id`: `INTEGER PRIMARY KEY`.
-- `customer_id`: required, references `customers(id)`. Deleting a customer deletes their
-  orders.
-- `status`: text, required, `'new'` when not given, and only `'new'`, `'paid'` or `'shipped'`.
-- `total_cents`: integer, required, never negative (0 is allowed).
-
-**`order_items(order_id, sku, qty)`**
-
-- `order_id`: required, references `orders(id)`. Deleting an order deletes its items.
-- `sku`: text, required.
-- `qty`: integer, required, at least 1.
-- The pair `(order_id, sku)` is the primary key: an order lists each sku once.
-
-Examples of what must happen afterwards:
-
-```sql
-INSERT INTO customers (email, name) VALUES ('ana@example.com', 'Ana');      -- ok, id 1
-INSERT INTO orders (customer_id, total_cents) VALUES (1, 2500);             -- ok, status 'new'
-INSERT INTO orders (customer_id, total_cents) VALUES (99, 100);             -- IntegrityError
-INSERT INTO orders (customer_id, status, total_cents) VALUES (1, 'lost', 5);-- IntegrityError
-DELETE FROM customers WHERE id = 1;          -- also deletes the order and its items
-```
-
-Hidden tests decide correctness.
+- an order of customer 99, who does not exist → refused
+- an order with `status` equal to `'lost'` → refused
+- deleting customer 1 → their orders and items also leave
 '''
 starter = '''
 -- shop_schema: write your script below (the PRAGMA first, then three CREATE TABLEs).
@@ -8179,8 +8322,30 @@ class ShopSchemaTest(unittest.TestCase):
         self.assertEqual(self.rows("SELECT count(*) FROM order_items"), [(0,)])
         self.assertEqual(self.rows("SELECT name FROM customers"), [("Bo",)])
 '''
+hints = [
+  { en = "The rules of a column go in a row, without commas: `status TEXT NOT NULL DEFAULT 'new' CHECK (…)`.", pt = "As regras de uma coluna vão seguidas, sem vírgulas: `status TEXT NOT NULL DEFAULT 'new' CHECK (…)`." },
+  { en = "`customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE`", pt = "`customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE`" },
+  { en = "The columns of the pair also need `NOT NULL`, each one.", pt = "As colunas do par também precisam de `NOT NULL`, cada uma." },
+]
+[unit.step.pt]
+title = "Uma loja que não aceita erros"
+intro = "Três tabelas, com todas as regras."
+instructions = '''
+Escreve um **script** que começa numa base de dados vazia. A primeira linha é `PRAGMA foreign_keys = ON;`. Depois faz três tabelas, com as colunas por esta ordem:
 
+`customers`: `id`, inteiro e chave primária; `email`, texto, obrigatório e sem repetidos; `name`, texto, obrigatório.
+
+`orders`: `id`, inteiro e chave primária; `customer_id`, obrigatório, aponta para `customers(id)`, e apagar o cliente apaga as encomendas; `status`, texto, obrigatório, que vale `'new'` se ninguém disser nada, e só pode ser `'new'`, `'paid'` ou `'shipped'`; `total_cents`, inteiro, obrigatório, nunca negativo.
+
+`order_items`: `order_id`, obrigatório, aponta para `orders(id)`, e apagar a encomenda apaga os artigos; `sku`, texto, obrigatório; `qty`, inteiro, obrigatório, pelo menos 1. A chave primária é o par `(order_id, sku)`.
+
+- uma encomenda do cliente 99, que não existe → recusada
+- uma encomenda com o `status` igual a `'lost'` → recusada
+- apagar o cliente 1 → saem também as encomendas e os artigos dele
+'''
 [unit.step.gabarito]
+time = "O(log n) per write"
+space = "O(n)"
 solution = '''
 PRAGMA foreign_keys = ON;
 
@@ -8207,434 +8372,562 @@ CREATE TABLE order_items (
 -- Not required by the tests: lets a customer delete find their orders without a scan.
 CREATE INDEX orders_customer ON orders (customer_id);
 '''
-time = "O(log n) per write"
-space = "O(n)"
 justification = '''
-Creating the schema is constant work; the cost that matters is what each **write** pays for
-its constraints, with **n** rows in a table:
-
-- `NOT NULL` and `CHECK` evaluate expressions on the new row only: **O(1)**.
-- `email UNIQUE` and the composite `PRIMARY KEY (order_id, sku)` are backed by B-tree indexes,
-  so each insert does one **O(log n)** seek to look for a duplicate, then inserts into the
-  index. That is also the **O(n)** extra space: one index entry per row.
-- A foreign key on insert seeks the parent by its primary key: **O(log n)**.
-- On a parent delete, SQLite must find the children. `order_items` is keyed by
-  `(order_id, sku)`, so its children of an order are a range seek. `orders.customer_id` has no
-  index of its own, so without `orders_customer` every customer delete would **scan** all
-  orders, **O(n)**; with it, the cascade is a seek plus one delete per child.
-
-Two details make the tests pass: `NOT NULL` next to every `CHECK` (a `NULL` total or status
-would otherwise pass), and `NOT NULL` on `order_id` and `sku`, because a composite primary key
-in an ordinary SQLite table accepts `NULL`. The `PRAGMA` comes first, because without it every
-`REFERENCES` and `ON DELETE` clause is ignored.
+Each write searches the keys to check the rules, O(log n). The keys are kept in indexes, which take up space proportional to the table.
 '''
-
-[[unit]]
-id = "sql-u14-normalization"
-title = "Schema design: normal forms and relationships"
-level = "intermediate"
-difficulty = 14
-intro = '''
-A good schema stores each fact exactly once and connects facts through keys. This unit covers
-the first three normal forms, how to model one-to-many and many-to-many relationships, and
-how to migrate a flat, repetitive table into a normalized schema with `INSERT … SELECT`.
-'''
-concepts = '''
-## The idea
-
-Normalization is the discipline of storing **each fact once**. When the same fact is copied
-into many rows, such as a customer's city repeated on every order, the copies can disagree.
-Change the city on one order and forget the others (an **update anomaly**), and the database
-now holds two answers. You also cannot record a customer who has not ordered yet (an
-**insert anomaly**), and deleting their last order erases the customer too (a **delete
-anomaly**).
-
-The normal forms are a checklist for finding those copies:
-
-- **1NF**: every column holds one atomic value. No comma-separated lists, and no
-  `phone1, phone2, phone3` columns.
-- **2NF**: every non-key column depends on the **whole** key. In a table keyed by
-  `(student_id, course_code)`, the course title depends only on `course_code`, so it belongs
-  in a `courses` table.
-- **3NF**: non-key columns depend on the key and **nothing but the key**. If `zip` determines
-  `city`, then `city` in an `orders` table depends on the order only through `zip`, and it
-  moves to its own table.
-
-## How SQL expresses it
-
-Relationships are modelled with keys:
-
-- **One-to-many**: the "many" side holds a foreign key to the "one" side. An order has one
-  customer and a customer has many orders, so `orders.customer_id` references `customers.id`.
-- **Many-to-many**: neither side can hold a single foreign key, so a **join table** holds one
-  row per pair, with a composite primary key so a pair cannot appear twice. Facts about the
-  pair itself, such as a role or a grade, live in that table.
-
-```sql
-CREATE TABLE memberships (
-  user_id  INTEGER NOT NULL REFERENCES users(id),
-  group_id INTEGER NOT NULL REFERENCES groups(id),
-  role     TEXT NOT NULL DEFAULT 'member',
-  PRIMARY KEY (user_id, group_id)
-);
-```
-
-Reading the data back is a join through the keys: the flat view becomes a query, not a
-table. Moving existing flat data into such a schema is `INSERT … SELECT DISTINCT`: first the
-entity tables, deduplicated, then the link rows, joining back on a natural key (an email, a
-code) to look up the new ids.
-
-## Pitfalls
-
-- A list in a column looks convenient until you query it. `tags LIKE '%sql%'` also matches
-  `nosql`, cannot use an index, and cannot be joined or counted.
-- Repeated columns (`tag1`, `tag2`, `tag3`) cap the count and turn "which rows have tag X"
-  into a three-way `OR`.
-- Joining back on a column that is not unique, such as a person's name, multiplies rows. Join
-  on a key.
-- A join table without its composite key lets the same pair be inserted twice, and every
-  count over it is then wrong.
-- Normalization is a default, not a religion. Reports, caches and event logs are often
-  denormalized on purpose for read speed. What matters is knowing which copy is the source of
-  truth.
-
-## What you will practise
-
-You will replace a comma-separated list with a row per value, split a flat table into a
-one-to-many pair, and query a many-to-many relationship through its join table. The
-challenge asks you to create a normalized schema with given table and column names, and to
-migrate a flat table into it.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sql-u14-c1-one-fact"
-title = "One fact, one place"
-points = 5
-difficulty = 14
-intro = '''
-A functional dependency says that one column determines another: a customer id determines
-the customer's city. Normalization splits a table along its dependencies, so every value is
-stored in the one table whose key determines it, and joins on keys put the rows back
-together.
-'''
-body = '''
-## Spot the copies
-
-```text
-order_id | customer | customer_city | product | product_price
-1        | Ana      | Luanda        | lamp    | 2500
-2        | Ana      | Luanda        | bulb    | 300
-3        | Bo       | Porto         | lamp    | 2500
-```
-
-Ana's city is stored twice and the lamp's price twice. Each copy is a chance to disagree:
-update one row and the table now holds two cities for Ana.
-
-## Split by what each fact depends on
-
-Ask of every column: *which key determines this value?*
-
-- `customer_city` depends on the customer, so it goes to `customers(id, name, city)`.
-- `product_price` depends on the product, so it goes to `products(id, name, price)`.
-- What depends on the order itself stays: `orders(id, customer_id, product_id)`.
-
-```sql
-SELECT o.id, c.name, c.city, p.name, p.price
-FROM orders AS o
-JOIN customers AS c ON c.id = o.customer_id
-JOIN products AS p ON p.id = o.product_id;
-```
-
-The flat table is now a query. Each fact has exactly one row, so an update touches exactly
-one place. Rebuilding the flat view costs one primary-key seek per lookup: for n orders,
-SQLite scans `orders` and does two `O(log n)` seeks per row.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u14-d1-first-normal-form"
-title = "A row per value, not a list"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-First normal form asks for atomic values. A comma-separated list is opaque to the engine: it
-can only be searched with a pattern match on every row, a full scan with false positives.
-One row per value turns the list into data that can be filtered exactly, indexed and grouped.
-'''
-prompt = '''
-Search a comma-separated `tags` column with `LIKE` and see the false match, then store the
-same tags one per row in a `post_tags` table and query it exactly and with `GROUP BY`.
-'''
-target = '''
-CREATE TABLE posts_flat (id INTEGER PRIMARY KEY, title TEXT, tags TEXT);
-INSERT INTO posts_flat VALUES (1, 'Intro to SQL', 'sql,beginner'), (2, 'Mongo tips', 'nosql');
-SELECT id, title FROM posts_flat WHERE tags LIKE '%sql%' ORDER BY id;
-CREATE TABLE posts (id INTEGER PRIMARY KEY, title TEXT NOT NULL);
-CREATE TABLE post_tags (
-  post_id INTEGER NOT NULL REFERENCES posts(id),
-  tag TEXT NOT NULL,
-  PRIMARY KEY (post_id, tag)
-);
-INSERT INTO posts VALUES (1, 'Intro to SQL'), (2, 'Mongo tips');
-INSERT INTO post_tags VALUES (1, 'sql'), (1, 'beginner'), (2, 'nosql');
-SELECT p.id, p.title
-FROM posts AS p JOIN post_tags AS t ON t.post_id = p.id
-WHERE t.tag = 'sql'
-ORDER BY p.id;
-SELECT tag, count(*) AS posts FROM post_tags GROUP BY tag ORDER BY tag;
-'''
-line_comments = [
-  "The non-1NF design: all of a post's tags packed into one text column.",
-  "Two posts and their tag lists.",
-  "Looks for posts tagged sql with a pattern, which also matches inside nosql.",
-  "The 1NF design: posts hold only what depends on the post.",
-  "Starts the table of (post, tag) pairs.",
-  "Which post…",
-  "…carries which single tag.",
-  "A post has each tag once.",
-  "Ends the definition.",
-  "The same two posts.",
-  "One row per tag: post 1 has two, post 2 has one.",
-  "Joins posts to their tag rows…",
-  "…on the post id…",
-  "…and keeps only rows whose tag is exactly sql…",
-  "…in id order.",
-  "Counting per tag is now a plain GROUP BY.",
-]
-explanation = '''
-It printed:
-
-```text
-id|title
-1|Intro to SQL
-2|Mongo tips
-id|title
-1|Intro to SQL
-tag|posts
-beginner|1
-nosql|1
-sql|1
-```
-
-The `LIKE` search returned the Mongo post too, because `nosql` contains `sql`. With a row per
-tag, `t.tag = 'sql'` is an exact comparison that the primary key's index can serve, and
-counting posts per tag needs no string parsing at all.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u14-d2-one-to-many"
-title = "Split a flat table: one-to-many"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-Decomposing a table is a projection plus duplicate elimination: `SELECT DISTINCT` keeps one
-row per customer, which SQLite does with a temporary B-tree. The link rows are then rebuilt by
-joining the flat data to the new table on a unique column, an index seek per row.
-'''
-prompt = '''
-Migrate a flat `orders_flat` table into `customers` and `orders`, change one customer's city
-in one place, and rebuild the flat view with a join.
-'''
-target = '''
-CREATE TABLE orders_flat (id INTEGER PRIMARY KEY, customer TEXT, city TEXT, total INTEGER);
-INSERT INTO orders_flat VALUES
-  (1, 'Ana', 'Luanda', 2500),
-  (2, 'Bo', 'Porto', 900),
-  (3, 'Ana', 'Luanda', 300);
-CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, city TEXT NOT NULL);
-CREATE TABLE orders (
-  id INTEGER PRIMARY KEY,
-  customer_id INTEGER NOT NULL REFERENCES customers(id),
-  total INTEGER NOT NULL
-);
-INSERT INTO customers (name, city)
-SELECT DISTINCT customer, city FROM orders_flat ORDER BY customer;
-INSERT INTO orders (id, customer_id, total)
-SELECT f.id, c.id, f.total
-FROM orders_flat AS f JOIN customers AS c ON c.name = f.customer;
-UPDATE customers SET city = 'Benguela' WHERE name = 'Ana';
-SELECT o.id, c.name, c.city, o.total
-FROM orders AS o JOIN customers AS c ON c.id = o.customer_id
-ORDER BY o.id;
-'''
-line_comments = [
-  "The flat table: the customer's city is repeated on every order.",
-  "Starts a multi-row INSERT.",
-  "Ana in Luanda…",
-  "…Bo in Porto…",
-  "…and Ana in Luanda again: the same fact, copied.",
-  "The one side: one row per customer; in this small example the name is unique.",
-  "Starts the many side.",
-  "The order keeps its own id.",
-  "Each order points at exactly one customer.",
-  "Only what depends on the order itself.",
-  "Ends the definition.",
-  "Fills customers from the flat data…",
-  "…with DISTINCT collapsing Ana's two rows into one; ids 1 and 2 follow the ORDER BY.",
-  "Fills orders, keeping the original order ids…",
-  "…and looking up each customer's new id…",
-  "…by joining back on the unique name.",
-  "Ana moves: one row changes, not two.",
-  "Rebuilds the flat view…",
-  "…by joining each order to its customer…",
-  "…in order id order.",
-]
-explanation = '''
-It printed:
-
-```text
-id|name|city|total
-1|Ana|Benguela|2500
-2|Bo|Porto|900
-3|Ana|Benguela|300
-```
-
-`SELECT DISTINCT` turned three flat rows into two customers, and the join on `name` gave each
-order its `customer_id`. The `UPDATE` changed Ana's city once, and both of her orders show it,
-because the city is now stored in exactly one place.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u14-d3-many-to-many"
-title = "Many-to-many through a join table"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-A many-to-many relationship is a set of pairs, which is exactly what a join table stores.
-Querying from either side is a join on the pair's key columns, and a `LEFT JOIN` keeps the
-entities that take part in no pair, so `count` can report zero.
-'''
-prompt = '''
-Create students, courses and an `enrollments` join table with a grade per pair, then count the
-students and best grade per course and the courses per student.
-'''
-target = '''
-CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-CREATE TABLE courses (code TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL);
-CREATE TABLE enrollments (
-  student_id INTEGER NOT NULL REFERENCES students(id),
-  course_code TEXT NOT NULL REFERENCES courses(code),
-  grade INTEGER,
-  PRIMARY KEY (student_id, course_code)
-);
-INSERT INTO students VALUES (1, 'Ana'), (2, 'Bo'), (3, 'Cy');
-INSERT INTO courses VALUES ('DB1', 'Databases'), ('PY1', 'Python'), ('GO1', 'Go');
-INSERT INTO enrollments VALUES (1, 'DB1', 17), (1, 'PY1', NULL), (2, 'DB1', 14);
-SELECT c.code, c.title, count(e.student_id) AS students, max(e.grade) AS best
-FROM courses AS c LEFT JOIN enrollments AS e ON e.course_code = c.code
-GROUP BY c.code
-ORDER BY c.code;
-SELECT s.name, count(e.course_code) AS courses
-FROM students AS s LEFT JOIN enrollments AS e ON e.student_id = s.id
-GROUP BY s.id
-ORDER BY s.id;
-'''
-line_comments = [
-  "One side of the relationship.",
-  "The other side, keyed by a text code (NOT NULL, since a text key would accept NULL).",
-  "Starts the join table: one row per (student, course) pair.",
-  "Which student…",
-  "…takes which course…",
-  "…and a fact about the pair itself: NULL while the course is in progress.",
-  "A student enrols in a course at most once.",
-  "Ends the definition.",
-  "Three students.",
-  "Three courses.",
-  "Ana takes two courses, Bo one, Cy none.",
-  "Per course: how many students, and the best grade…",
-  "…keeping courses with no enrollment…",
-  "…one row per course…",
-  "…in code order.",
-  "Per student: how many courses…",
-  "…keeping students with no enrollment…",
-  "…one row per student…",
-  "…in id order.",
-]
-explanation = '''
-It printed:
-
-```text
-code|title|students|best
-DB1|Databases|2|17
-GO1|Go|0|NULL
-PY1|Python|1|NULL
-name|courses
-Ana|2
-Bo|1
-Cy|0
-```
-
-The same `enrollments` rows answer questions from both sides. `count(e.student_id)` counts only
-real matches, so Go shows 0, and `max` skips the in-progress `NULL` grade, so Python has no
-best grade yet. The composite key guarantees no pair is counted twice.
+justification_pt = '''
+Cada escrita procura nas chaves para verificar as regras, O(log n). As chaves guardam-se em índices, que ocupam um espaço proporcional à tabela.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sql-u13-x2-ratings"
+title = "Ratings without a rule"
+points = 25
+difficulty = 13
+task = "fix"
+entry = "ratings"
+intro = "The table accepts whatever comes."
+run_command = "python3 -m unittest"
+instructions = '''
+The table `ratings` keeps the stars that each person gives to a film. It should refuse: stars outside 1 to 5 or at `NULL`; and a second rating from the same `person` for the same `film`. It accepts everything. **Fix it**, without changing the names or the order of the columns.
+
+- `('Ana', 'Up', 6)` → refused; `('Ana', 'Up', 4)` twice → the second is refused
+'''
+starter = '''
+-- ratings: person, film and stars
+CREATE TABLE ratings (
+  person TEXT NOT NULL,
+  film   TEXT NOT NULL,
+  stars  INTEGER
+);
+'''
+tests = '''
+class RatingsTest(unittest.TestCase):
+    def setUp(self):
+        self.conn = script()
+
+    def tearDown(self):
+        self.conn.close()
+
+    def add(self, *row):
+        self.conn.execute("INSERT INTO ratings VALUES (?, ?, ?)", row)
+
+    def refuses(self, *row):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.add(*row)
+
+    def test_good_ratings_go_in(self):
+        for row in [("Ana", "Up", 1), ("Ana", "Cars", 5), ("Rui", "Up", 3)]:
+            self.add(*row)
+        self.assertEqual(self.conn.execute("SELECT SUM(stars) FROM ratings").fetchone(), (9,))
+
+    def test_outside_the_limits(self):
+        self.refuses("Ana", "Up", 0)
+        self.refuses("Ana", "Up", 6)
+
+    def test_without_stars(self):
+        self.refuses("Ana", "Up", None)
+
+    def test_only_one_per_film(self):
+        self.add("Ana", "Up", 4)
+        self.refuses("Ana", "Up", 2)
+
+    def test_columns(self):
+        info = [r[1] for r in self.conn.execute("PRAGMA table_info(ratings)")]
+        self.assertEqual(info, ["person", "film", "stars"])
+'''
+hints = [
+  { en = "For the stars there are two rules: `NOT NULL`, because `NULL` passes a `CHECK`, and `CHECK (stars BETWEEN 1 AND 5)`.", pt = "Para as estrelas são duas regras: `NOT NULL`, porque o `NULL` passa num `CHECK`, e `CHECK (stars BETWEEN 1 AND 5)`." },
+  { en = "At the end of the columns, `PRIMARY KEY (person, film)`.", pt = "No fim das colunas, `PRIMARY KEY (person, film)`." },
+]
+[unit.step.pt]
+title = "Notas sem regra"
+intro = "A tabela aceita o que vier."
+instructions = '''
+A tabela `ratings` guarda as estrelas que cada pessoa dá a um filme. Devia recusar: estrelas fora de 1 a 5 ou a `NULL`; e uma segunda nota da mesma `person` para o mesmo `film`. Aceita tudo. **Corrige-a**, sem mudar os nomes nem a ordem das colunas.
+
+- `('Ana', 'Up', 6)` → recusada; `('Ana', 'Up', 4)` duas vezes → a segunda é recusada
+'''
+[unit.step.gabarito]
+time = "O(log n)"
+space = "O(n)"
+solution = '''
+-- ratings: person, film and stars
+CREATE TABLE ratings (
+  person TEXT NOT NULL,
+  film   TEXT NOT NULL,
+  stars  INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+  PRIMARY KEY (person, film)
+);
+'''
+justification = '''
+Each new rating searches the index of the pair, which has one entry per row.
+'''
+justification_pt = '''
+Cada nota nova procura no índice do par, que tem uma entrada por linha.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sql-u13-x3-library"
+title = "Books with an owner"
+points = 30
+difficulty = 13
+task = "complete"
+entry = "library"
+intro = "One of the two foreign keys is missing."
+run_command = "python3 -m unittest"
+instructions = '''
+**Complete** the table `books`: `shelf_id` points to `shelves(id)`, and, when the shelf is deleted, the book stays, with `shelf_id` at `NULL`; `isbn` is mandatory and has no repeats.
+
+- a book on shelf 9, which does not exist → refused
+- deleting shelf 1 → its books stay, without a shelf
+'''
+starter = '''
+-- library: shelves and books
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE shelves (
+  id   INTEGER PRIMARY KEY,
+  room TEXT NOT NULL
+);
+
+CREATE TABLE books (
+  id       INTEGER PRIMARY KEY,
+  isbn     TEXT,    -- TODO: mandatory and without repeats
+  shelf_id INTEGER  -- TODO: points to shelves, and NULL when the shelf is deleted
+);
+'''
+tests = '''
+class LibraryTest(unittest.TestCase):
+    def setUp(self):
+        self.conn = script()
+        self.conn.execute("INSERT INTO shelves VALUES (1, 'A'), (2, 'B')")
+
+    def tearDown(self):
+        self.conn.close()
+
+    def refuses(self, sql):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.conn.execute(sql)
+
+    def test_good_books(self):
+        self.conn.execute("INSERT INTO books (isbn, shelf_id) VALUES ('111', 1), ('222', NULL)")
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM books").fetchone(), (2,))
+
+    def test_isbn(self):
+        self.conn.execute("INSERT INTO books (isbn) VALUES ('111')")
+        self.refuses("INSERT INTO books (isbn) VALUES ('111')")
+        self.refuses("INSERT INTO books (isbn) VALUES (NULL)")
+
+    def test_the_shelf_has_to_exist(self):
+        self.refuses("INSERT INTO books (isbn, shelf_id) VALUES ('111', 9)")
+
+    def test_deleting_a_shelf(self):
+        self.conn.execute("INSERT INTO books (isbn, shelf_id) VALUES ('111', 1), ('222', 2)")
+        self.conn.execute("DELETE FROM shelves WHERE id = 1")
+        rows = self.conn.execute("SELECT isbn, shelf_id FROM books ORDER BY isbn").fetchall()
+        self.assertEqual(rows, [("111", None), ("222", 2)])
+'''
+hints = [
+  { en = "`isbn TEXT NOT NULL UNIQUE,`", pt = "`isbn TEXT NOT NULL UNIQUE,`" },
+  { en = "`shelf_id INTEGER REFERENCES shelves(id) ON DELETE SET NULL`", pt = "`shelf_id INTEGER REFERENCES shelves(id) ON DELETE SET NULL`" },
+]
+[unit.step.pt]
+title = "Livros com dono"
+intro = "Falta uma chave estrangeira."
+instructions = '''
+**Completa** a tabela `books`: o `shelf_id` aponta para `shelves(id)`, e, quando a prateleira é apagada, o livro fica, com o `shelf_id` a `NULL`; o `isbn` é obrigatório e não tem repetidos.
+
+- um livro na prateleira 9, que não existe → recusado
+- apagar a prateleira 1 → os livros dela ficam, sem prateleira
+'''
+[unit.step.gabarito]
+time = "O(log n)"
+space = "O(n)"
+solution = '''
+-- library: shelves and books
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE shelves (
+  id   INTEGER PRIMARY KEY,
+  room TEXT NOT NULL
+);
+
+CREATE TABLE books (
+  id       INTEGER PRIMARY KEY,
+  isbn     TEXT NOT NULL UNIQUE,
+  shelf_id INTEGER REFERENCES shelves(id) ON DELETE SET NULL
+);
+'''
+justification = '''
+Inserting a book searches the index of the `isbn` and the key of the shelf. Deleting a shelf, without an index on `shelf_id`, goes through the n books.
+'''
+justification_pt = '''
+Inserir um livro procura no índice do `isbn` e na chave da prateleira. Apagar uma prateleira, sem um índice em `shelf_id`, percorre os n livros.
+'''
+
+[[unit]]
+id = "sql-u14-normalization"
+title = "Each thing in its place"
+intro = '''
+If the address of a customer is written in 50 orders, the day they move house you have to change 50 rows, and one will be forgotten. The rule for designing tables is simple: **each fact is written in one place only**. The technical name is normalization.
+'''
+difficulty = 14
+level = "intermediate"
+
+[unit.pt]
+title = "Cada coisa no seu lugar"
+intro = '''
+Se a morada de um cliente está escrita em 50 encomendas, no dia em que ele muda de casa tens de mudar 50 linhas, e uma há-de ficar esquecida. A regra para desenhar tabelas é simples: **cada facto escreve-se num só sítio**. O nome técnico é normalização.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sql-u14-lesson"
+title = "One fact, one place"
+points = 5
+difficulty = 14
+intro = '''
+Lists, repeats, one to many, many to many.
+'''
+[unit.step.pt]
+title = "Um facto, um lugar"
+intro = '''
+Listas, repetições, um para muitos, muitos para muitos.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "lists"
+md.en = '''
+## No lists inside a column
+
+`'tea,mint'` in a single column looks practical, until you want to count, search or remove one. `LIKE '%tea%'` also finds `steak`.
+
+Each value needs its own row.
+'''
+md.pt = '''
+## Nada de listas dentro de uma coluna
+
+`'tea,mint'` numa só coluna parece prático, até quereres contar, procurar ou tirar um. O `LIKE '%tea%'` também encontra `steak`.
+
+Cada valor precisa da sua linha.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "list-trouble"
+code = '''
+CREATE TABLE menus (day TEXT, dishes TEXT);
+INSERT INTO menus VALUES ('mon', 'tea,rice'), ('tue', 'steak');
+SELECT day AS wrong FROM menus WHERE dishes LIKE '%tea%';
+
+CREATE TABLE menu_dishes (day TEXT, dish TEXT, PRIMARY KEY (day, dish));
+INSERT INTO menu_dishes VALUES ('mon', 'tea'), ('mon', 'rice'), ('tue', 'steak');
+SELECT day AS correct FROM menu_dishes WHERE dish = 'tea';
+'''
+output = '''
+wrong
+mon
+tue
+correct
+mon
+'''
+note.en = '''
+With one row for each dish, a simple `=` is enough, and a wrong dish cannot appear by chance.
+'''
+note.pt = '''
+Com uma linha por cada prato, basta um `=`, e um prato errado não pode aparecer por acaso.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "repeated"
+md.en = '''
+## Repeated facts
+
+If the city of the customer is in each order, it can be written in two ways, and the database no longer knows which is true. Three problems:
+
+- **changing** asks for many rows;
+- **inserting** a customer without orders is impossible;
+- **deleting** the last order also erases the customer.
+'''
+md.pt = '''
+## Factos repetidos
+
+Se a cidade do cliente está em cada encomenda, pode ficar escrita de duas maneiras, e a base de dados deixa de saber qual é a verdadeira. São três problemas:
+
+- **mudar** pede muitas linhas;
+- **inserir** um cliente sem encomendas é impossível;
+- **apagar** a última encomenda apaga também o cliente.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "contradiction"
+code = '''
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, city TEXT);
+INSERT INTO orders VALUES (1, 'Ana', 'Lobito'), (2, 'Ana', 'Lobito'), (3, 'Rui', 'Huambo');
+
+UPDATE orders SET city = 'Namibe' WHERE id = 1;
+
+SELECT DISTINCT customer, city FROM orders ORDER BY customer, city;
+'''
+output = '''
+customer|city
+Ana|Lobito
+Ana|Namibe
+Rui|Huambo
+'''
+note.en = '''
+Where does Ana live? A good test for a table: could two rows say contradictory things? If they could, one day they will.
+'''
+note.pt = '''
+Onde vive a Ana? Um bom teste para uma tabela: duas linhas podem dizer coisas contraditórias? Se podem, um dia vão dizer.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "split"
+md.en = '''
+## One to many
+
+A customer has **many** orders, and each order is of **one** customer. So the city goes to `customers`, and the order keeps only the number: the foreign key is on the side of the "many".
+
+To know in which table a column goes, ask: "is this a fact about what?". The city is about the customer. The date is about the order.
+'''
+md.pt = '''
+## Um para muitos
+
+Um cliente tem **muitas** encomendas, e cada encomenda é de **um** cliente. Por isso a cidade vai para `customers`, e a encomenda guarda só o número: a chave estrangeira fica do lado dos «muitos».
+
+Para saber em que tabela vai uma coluna, pergunta: «isto é um facto sobre quê?». A cidade é sobre o cliente. A data é sobre a encomenda.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "splitting"
+code = '''
+CREATE TABLE flat (order_id INTEGER, customer TEXT, city TEXT);
+INSERT INTO flat VALUES (1, 'Ana', 'Lobito'), (2, 'Ana', 'Lobito'), (3, 'Rui', 'Huambo');
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT UNIQUE, city TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id));
+INSERT INTO customers (name, city) SELECT DISTINCT customer, city FROM flat ORDER BY customer;
+INSERT INTO orders SELECT f.order_id, c.id FROM flat AS f JOIN customers AS c ON c.name = f.customer;
+SELECT id, customer_id FROM orders;
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "flat", value = "3 rows" },
+  { name = "customers", value = "(not there yet)" },
+]
+[unit.step.lesson.frames.note]
+en = "Everything in one table, with Ana's city twice."
+pt = "Tudo numa tabela, com a cidade da Ana duas vezes."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "flat", value = "3 rows" },
+  { name = "customers", value = "(1, Ana, Lobito) (2, Rui, Huambo)" },
+]
+[unit.step.lesson.frames.note]
+en = "`DISTINCT` leaves one row for each customer, and the table gives the numbers."
+pt = "O `DISTINCT` deixa uma linha por cada cliente, e a tabela dá os números."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "orders", value = "(1, 1) (2, 1) (3, 2)" },
+]
+[unit.step.lesson.frames.note]
+en = "The `JOIN` changes each name for its number."
+pt = "O `JOIN` troca cada nome pelo seu número."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "answer", value = "(1, 1) (2, 1) (3, 2)" },
+]
+[unit.step.lesson.frames.note]
+en = "Ana's city is now written only once. Orders 1 and 2 point to it."
+pt = "A cidade da Ana está agora escrita uma só vez. As encomendas 1 e 2 apontam para ela."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "many"
+md.en = '''
+## Many to many
+
+A student has many courses, and a course has many students. A third table keeps the pairs, and also the facts **about the pair**, such as the grade: it is neither of the student nor of the course.
+'''
+md.pt = '''
+## Muitos para muitos
+
+Um aluno tem muitos cursos, e um curso tem muitos alunos. Uma terceira tabela guarda os pares, e também os factos **sobre o par**, como a nota: não é do aluno nem do curso.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "grades"
+code = '''
+CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE courses (code TEXT PRIMARY KEY, title TEXT NOT NULL);
+CREATE TABLE enrollments (
+  student_id  INTEGER NOT NULL REFERENCES students(id),
+  course_code TEXT NOT NULL REFERENCES courses(code),
+  grade       INTEGER,
+  PRIMARY KEY (student_id, course_code)
+);
+INSERT INTO students VALUES (1, 'Ana'), (2, 'Rui');
+INSERT INTO courses VALUES ('DB', 'Databases'), ('PY', 'Python');
+INSERT INTO enrollments VALUES (1, 'DB', 17), (1, 'PY', NULL), (2, 'DB', 14);
+
+SELECT c.title, COUNT(*) AS students, AVG(e.grade) AS average
+FROM enrollments AS e JOIN courses AS c ON c.code = e.course_code
+GROUP BY c.code ORDER BY c.title;
+'''
+output = '''
+title|students|average
+Databases|2|15.5
+Python|1|NULL
+'''
+note.en = '''
+The key is the pair, so nobody enrolls twice in the same course.
+'''
+note.pt = '''
+A chave é o par, por isso ninguém se inscreve duas vezes no mesmo curso.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "lookup"
+code = '''
+CREATE TABLE students (id INTEGER PRIMARY KEY, email TEXT UNIQUE);
+CREATE TABLE flat (email TEXT);
+INSERT INTO flat VALUES ('ana@x.io'), ('ana@x.io'), ('rui@x.io');
+INSERT INTO students SELECT DISTINCT email, NULL FROM flat;
+SELECT COUNT(*) AS n FROM students;
+'''
+error = "datatype mismatch"
+fixed = '''
+CREATE TABLE students (id INTEGER PRIMARY KEY, email TEXT UNIQUE);
+CREATE TABLE flat (email TEXT);
+INSERT INTO flat VALUES ('ana@x.io'), ('ana@x.io'), ('rui@x.io');
+INSERT INTO students (email) SELECT DISTINCT email FROM flat;
+SELECT COUNT(*) AS n FROM students;
+'''
+note.en = '''
+Without the names of the columns, the email was going to the `id`, which only accepts integers. Name the columns, and let the table number.
+'''
+note.pt = '''
+Sem os nomes das colunas, o email ia parar ao `id`, que só aceita inteiros. Diz as colunas, e deixa a tabela numerar.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "repeated-title"
+code = '''
+CREATE TABLE courses (code TEXT PRIMARY KEY, title TEXT);
+CREATE TABLE flat (student TEXT, code TEXT, title TEXT);
+INSERT INTO flat VALUES ('Ana', 'DB', 'Databases'), ('Rui', 'DB', 'Databases');
+INSERT INTO courses SELECT code, title FROM flat;
+SELECT * FROM courses;
+'''
+error = "UNIQUE constraint failed: courses.code"
+fixed = '''
+CREATE TABLE courses (code TEXT PRIMARY KEY, title TEXT);
+CREATE TABLE flat (student TEXT, code TEXT, title TEXT);
+INSERT INTO flat VALUES ('Ana', 'DB', 'Databases'), ('Rui', 'DB', 'Databases');
+INSERT INTO courses SELECT DISTINCT code, title FROM flat;
+SELECT * FROM courses;
+'''
+note.en = '''
+In the large table the course appears once for each student. If the error continued with `DISTINCT`, it would be a sign that the same code has two different titles.
+'''
+note.pt = '''
+Na tabela grande o curso aparece uma vez por cada aluno. Se o erro continuasse com o `DISTINCT`, era sinal de que o mesmo código tem dois títulos diferentes.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "where"
+question.en = "An order has several products, and each one has a quantity. In which table is `quantity`?"
+question.pt = "Uma encomenda tem vários produtos, e cada um tem uma quantidade. Em que tabela fica a `quantity`?"
+options = [
+  { en = "In `orders`", pt = "Em `orders`" },
+  { en = "In `products`", pt = "Em `products`" },
+  { en = "In the table of the pairs, `order_items`", pt = "Na tabela dos pares, `order_items`" },
+]
+answer = 2
+why.en = "It is a fact about **this** product in **this** order: neither of the two alone."
+why.pt = "É um facto sobre **este** produto **nesta** encomenda: não é de nenhum dos dois sozinho."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "It is", pt = "É" },
+  { en = "How it is kept", pt = "Como se guarda" },
+]
+rows = [
+  [
+    { en = "A list", pt = "Uma lista" },
+    { en = "one row per value", pt = "uma linha por valor" },
+  ],
+  [
+    { en = "A repeated fact", pt = "Um facto repetido" },
+    { en = "its own table, and a number", pt = "uma tabela própria, e um número" },
+  ],
+  [
+    { en = "One to many", pt = "Um para muitos" },
+    { en = "foreign key on the side of the many", pt = "chave estrangeira do lado dos muitos" },
+  ],
+  [
+    { en = "Many to many", pt = "Muitos para muitos" },
+    { en = "a third table, with the pair as key", pt = "uma terceira tabela, com o par como chave" },
+  ],
+  [
+    { en = "Copy without repeats", pt = "Copiar sem repetidos" },
+    { en = "`INSERT INTO … SELECT DISTINCT …`", pt = "`INSERT INTO … SELECT DISTINCT …`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sql-u14-x1-normalize-enrollments"
-title = "Normalize the enrollments sheet"
+title = "Tidy up a spreadsheet"
 points = 30
 difficulty = 14
+task = "write"
 entry = "normalize_enrollments"
+intro = "One large table becomes three."
 run_command = "python3 -m unittest"
-intro = '''
-Put normalization to work on real data: decompose a flat table along its dependencies, then
-migrate its rows without losing or duplicating a fact. The hidden tests check the schema and
-its keys, and that joining your tables rebuilds the original data exactly.
-'''
 instructions = '''
-## Your turn: write a script
-
-A spreadsheet of course enrollments was imported as one flat table, which already exists:
+A spreadsheet came in like this, and this table already exists. `grade` is `NULL` while the course has not finished:
 
 ```sql
 CREATE TABLE flat_enrollments (
-  student_email TEXT NOT NULL,
-  student_name  TEXT NOT NULL,
-  course_code   TEXT NOT NULL,
-  course_title  TEXT NOT NULL,
-  grade         INTEGER          -- NULL while the course is in progress
+  student_email TEXT NOT NULL, student_name TEXT NOT NULL,
+  course_code TEXT NOT NULL, course_title TEXT NOT NULL, grade INTEGER
 );
 ```
 
-The data is consistent: an email always comes with the same name, a course code always with
-the same title, and a student appears at most once per course. Two different students may
-share a name.
+An email always has the same name, and a code always has the same title. Two different students may have the same **name**.
 
-Write a **script** that:
+Write a **script** that makes three tables, with the columns in this order, and copies the data to them:
 
-1. Creates exactly these tables, with these columns in this order:
-   - `students(id, email, name)`: `id` is `INTEGER PRIMARY KEY`; `email` is required and
-     unique; `name` is required.
-   - `courses(code, title)`: `code` is a required text primary key; `title` is required.
-   - `enrollments(student_id, course_code, grade)`: `student_id` is required and references
-     `students(id)`; `course_code` is required and references `courses(code)`; `grade` is
-     optional; the primary key is `(student_id, course_code)`.
-2. Copies the data in: one `students` row per student, one `courses` row per course, one
-   `enrollments` row per row of `flat_enrollments`.
-3. Leaves `flat_enrollments` unchanged.
+- `students`: `id`, integer and primary key; `email`, mandatory and without repeats; `name`, mandatory;
+- `courses`: `code`, text, mandatory and primary key; `title`, mandatory;
+- `enrollments`: `student_id`, mandatory, points to `students(id)`; `course_code`, mandatory, points to `courses(code)`; `grade`. The primary key is the pair of the first two.
 
-Example. From:
+`flat_enrollments` stays as it was.
 
-```text
-('ana@uni.ao', 'Ana', 'DB1', 'Databases', 17)
-('ana@uni.ao', 'Ana', 'PY1', 'Python',    NULL)
-('bo@uni.ao',  'Bo',  'DB1', 'Databases', 14)
-```
-
-you get 2 students (`ana@uni.ao`, `bo@uni.ao`, ids of your choice), 2 courses (`DB1`, `PY1`)
-and 3 enrollments (Ana in DB1 with 17, Ana in PY1 with `NULL`, Bo in DB1 with 14).
-
-Hidden tests decide correctness.
+- Ana in `DB1` and `PY1`, and Bo in `DB1` → 2 students, 2 courses, 3 enrollments
 '''
 starter = '''
 -- normalize_enrollments: write your script below (three CREATE TABLEs, then three INSERT … SELECTs).
@@ -8752,8 +9045,38 @@ class NormalizeTest(unittest.TestCase):
         for table in ("students", "courses", "enrollments"):
             self.assertEqual(conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 0, table)
 '''
+hints = [
+  { en = "First the three `CREATE TABLE`, with `enrollments` at the end, because it points to the others.", pt = "Primeiro os três `CREATE TABLE`, com o `enrollments` no fim, porque aponta para os outros." },
+  { en = "To know the `id` of each student, make a `JOIN` by the **email**, which does not repeat, and never by the name.", pt = "Para saber o `id` de cada aluno, faz um `JOIN` pelo **email**, que não se repete, e nunca pelo nome." },
+]
+[unit.step.pt]
+title = "Arrumar uma folha de cálculo"
+intro = "Uma tabela grande passa a três."
+instructions = '''
+Uma folha de cálculo veio assim, e esta tabela já existe. O `grade` é `NULL` enquanto o curso não acaba:
 
+```sql
+CREATE TABLE flat_enrollments (
+  student_email TEXT NOT NULL, student_name TEXT NOT NULL,
+  course_code TEXT NOT NULL, course_title TEXT NOT NULL, grade INTEGER
+);
+```
+
+Um email tem sempre o mesmo nome, e um código tem sempre o mesmo título. Dois alunos diferentes podem ter o mesmo **nome**.
+
+Escreve um **script** que faça três tabelas, com as colunas por esta ordem, e copie os dados para lá:
+
+- `students`: `id`, inteiro e chave primária; `email`, obrigatório e sem repetidos; `name`, obrigatório;
+- `courses`: `code`, texto, obrigatório e chave primária; `title`, obrigatório;
+- `enrollments`: `student_id`, obrigatório, aponta para `students(id)`; `course_code`, obrigatório, aponta para `courses(code)`; `grade`. A chave primária é o par das duas primeiras.
+
+A `flat_enrollments` fica como estava.
+
+- a Ana em `DB1` e `PY1`, e o Bo em `DB1` → 2 alunos, 2 cursos, 3 inscrições
+'''
 [unit.step.gabarito]
+time = "O(n log n)"
+space = "O(n)"
 solution = '''
 CREATE TABLE students (
   id    INTEGER PRIMARY KEY,
@@ -8785,391 +9108,576 @@ SELECT s.id, f.course_code, f.grade
 FROM flat_enrollments AS f
 JOIN students AS s ON s.email = f.student_email;
 '''
-time = "O(n log n)"
-space = "O(n)"
 justification = '''
-With **n** rows in `flat_enrollments`:
-
-- Each `SELECT DISTINCT` scans the flat table once and removes duplicates with a temporary
-  B-tree: **O(n log n)**. Each inserted row also goes into the table's key index (the
-  `UNIQUE` email index, the `code` primary key), **O(log n)** per row.
-- The enrollment `INSERT … SELECT` scans the flat table and, for each row, finds the student
-  with one seek on the email's `UNIQUE` index, **O(log n)**, then inserts into the
-  `(student_id, course_code)` primary-key index, another **O(log n)**. No course lookup is
-  needed, because the course code is the key itself.
-
-Total **O(n log n)**, and **O(n)** extra space for the temporary B-trees and the indexes.
-
-Joining back on `email` is what makes the migration correct: it is unique, so each flat row
-finds exactly one student. Joining on `student_name` would match both students named Ana and
-insert each of their rows twice, which the primary key would then reject. The `NOT NULL` on
-`code` matters too, since a text primary key in SQLite otherwise accepts `NULL`.
+`DISTINCT` and the indexes of the keys keep the n rows sorted, O(n log n), and the data is copied once.
 '''
-
-[[unit]]
-id = "sql-u15-null-logic"
-title = "NULL and three-valued logic"
-level = "intermediate"
-difficulty = 15
-intro = '''
-`NULL` means "no value", and comparing anything with it gives neither true nor false but
-**unknown**. This unit makes SQL's three-valued logic explicit: how `NULL` flows through
-comparisons, `AND`/`OR`/`NOT`, `IN` and `NOT IN`, and how `IS`, `COALESCE` and `NULLIF`
-let you say what a missing value should mean.
-'''
-concepts = '''
-## The idea
-
-`NULL` means "no value here": unknown, missing or not applicable. It is not zero and not the
-empty string. Because the value is unknown, a comparison with it can be neither true nor
-false; it is **unknown**, and SQL represents unknown as `NULL` too. So every condition in SQL
-evaluates to TRUE, FALSE or UNKNOWN: **three-valued logic**.
-
-The rules follow from asking "could the unknown value change the answer?":
-
-- `NULL = 5`, `NULL <> 5` and even `NULL = NULL` are UNKNOWN.
-- `UNKNOWN AND FALSE` is FALSE, whatever the unknown is; `UNKNOWN AND TRUE` is UNKNOWN.
-- `UNKNOWN OR TRUE` is TRUE; `UNKNOWN OR FALSE` is UNKNOWN.
-- `NOT UNKNOWN` is UNKNOWN.
-
-`WHERE`, `ON`, `HAVING` and `CASE WHEN` keep a row or take a branch only when the condition
-is **TRUE**. UNKNOWN is treated like FALSE there, which is why rows with `NULL` vanish from
-both `WHERE x = 5` and `WHERE x <> 5`. (`CHECK` is the exception: it rejects only FALSE.)
-
-## How SQL expresses it
-
-```sql
-SELECT name FROM people WHERE phone IS NULL;              -- test for missing
-SELECT name, COALESCE(nickname, name) AS shown FROM people;
-SELECT total / NULLIF(visits, 0) AS per_visit FROM stats;
-```
-
-- `IS NULL` and `IS NOT NULL` are the only correct tests for a missing value.
-- `COALESCE(a, b, …)` returns its first non-`NULL` argument: a default.
-- `NULLIF(a, b)` returns `NULL` when `a = b`, else `a`: it turns a sentinel such as `0` or `''`
-  back into `NULL`.
-- A **null-safe comparison** treats two `NULL`s as equal. SQLite writes it `a IS b` and
-  `a IS NOT b`; SQLite 3.39+ and PostgreSQL also accept the standard
-  `IS [NOT] DISTINCT FROM`; MySQL uses `a <=> b`.
-- SQLite has no separate boolean type: TRUE is `1`, FALSE is `0`, UNKNOWN is `NULL`.
-
-## Pitfalls
-
-- `WHERE x = NULL` is never true, so it silently returns no rows. Write `IS NULL`.
-- **`NOT IN` with a `NULL` in the list returns nothing.** `5 NOT IN (1, NULL)` means
-  `5 <> 1 AND 5 <> NULL`, that is TRUE AND UNKNOWN, which is UNKNOWN. When the list comes
-  from a subquery over a nullable column, use `NOT EXISTS`, which only asks whether a
-  matching row exists.
-- Arithmetic and concatenation propagate `NULL`: `price + NULL` and `'a' || NULL` are both
-  `NULL`.
-- Replacing `NULL` with a sentinel to compare columns, as in `COALESCE(x, 0) <> COALESCE(y, 0)`,
-  invents a value: if `0` can also be real, "missing" and "zero" now look the same.
-- Aggregates skip `NULL`s, while `GROUP BY` and `DISTINCT` put all `NULL`s in one group.
-
-## What you will practise
-
-You will print the truth tables, fall into the `NOT IN` trap and climb out with
-`NOT EXISTS`, and use `COALESCE`, `NULLIF` and `IS NOT` on missing values. The challenge
-compares two price lists in which `NULL` means "no price yet", and only a null-safe
-comparison gets every row right.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sql-u15-c1-unknown"
-title = "TRUE, FALSE and UNKNOWN"
-points = 5
-difficulty = 15
-intro = '''
-Relational predicates are evaluated in a three-valued logic, a system Codd added to the
-relational model to represent missing information. The engine evaluates the `WHERE`
-predicate for every row it visits and passes on only the rows where the result is TRUE.
-'''
-body = '''
-## Three answers, not two
-
-```sql
-SELECT 1 = 1,         -- 1    TRUE
-       1 = 2,         -- 0    FALSE
-       1 = NULL,      -- NULL UNKNOWN
-       NULL = NULL,   -- NULL two unknowns are not known to be equal
-       NULL IS NULL;  -- 1    IS asks "is it missing?"
-```
-
-| a | b | a AND b | a OR b |
-|---|---|---|---|
-| TRUE | UNKNOWN | UNKNOWN | TRUE |
-| FALSE | UNKNOWN | FALSE | UNKNOWN |
-| UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
-
-`NOT UNKNOWN` is still UNKNOWN.
-
-## Where it bites
-
-A `WHERE` clause keeps a row only when its condition is TRUE, and discards both FALSE and
-UNKNOWN:
-
-```sql
-SELECT count(*) FROM t WHERE x = 5;       -- rows where x is 5
-SELECT count(*) FROM t WHERE x <> 5;      -- rows where x is known and not 5
-SELECT count(*) FROM t WHERE x IS NULL;   -- the rows both queries above missed
-```
-
-The first two counts don't add up to `count(*)` when `x` has `NULL`s. Every time you write
-`<>`, `NOT` or `NOT IN`, decide what should happen to the rows where the value is missing,
-and say it with `IS NULL`, `IS NOT NULL` or `COALESCE`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u15-d1-truth-table"
-title = "Print the truth tables"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-In SQLite a predicate is just an expression whose value is 1, 0 or `NULL`, so you can select
-it like any column. Printing the logic directly shows how UNKNOWN propagates, and three
-counts over the same table show the rows that `=` and `<>` both drop.
-'''
-prompt = '''
-Select seven logical expressions involving `NULL`, then count the rows of a small table where
-`x = 5`, where `x <> 5`, where `x IS NULL`, and in total.
-'''
-target = '''
-SELECT
-  NULL = NULL AS eq,
-  NULL IS NULL AS is_null,
-  NULL <> 1 AS ne,
-  NULL AND 0 AS and_false,
-  NULL AND 1 AS and_true,
-  NULL OR 1 AS or_true,
-  NOT NULL AS not_unknown;
-CREATE TABLE t (x INTEGER);
-INSERT INTO t VALUES (5), (7), (NULL);
-SELECT
-  (SELECT count(*) FROM t WHERE x = 5) AS eq5,
-  (SELECT count(*) FROM t WHERE x <> 5) AS ne5,
-  (SELECT count(*) FROM t WHERE x IS NULL) AS missing,
-  (SELECT count(*) FROM t) AS total;
-'''
-line_comments = [
-  "One row of logical results, no table needed.",
-  "Two unknowns: not known to be equal, so NULL.",
-  "IS tests for missing: 1.",
-  "Unknown compared with 1: still NULL.",
-  "Unknown AND false is false whatever the unknown is: 0.",
-  "Unknown AND true depends on the unknown: NULL.",
-  "Unknown OR true is true whatever the unknown is: 1.",
-  "Negating unknown gives unknown: NULL.",
-  "A one-column table…",
-  "…with 5, 7 and a missing value.",
-  "Four counts side by side, each a scalar subquery.",
-  "Rows where x = 5 is TRUE.",
-  "Rows where x <> 5 is TRUE; the NULL row is UNKNOWN, so it is not counted.",
-  "Rows where x is missing.",
-  "All rows.",
-]
-explanation = '''
-It printed:
-
-```text
-eq|is_null|ne|and_false|and_true|or_true|not_unknown
-NULL|1|NULL|0|NULL|1|NULL
-eq5|ne5|missing|total
-1|1|1|3
-```
-
-`AND` with a FALSE side and `OR` with a TRUE side give a definite answer however the unknown
-turns out; everything else stays `NULL`. In the table, `x = 5` and `x <> 5` add up to 2, not
-3: the `NULL` row is in neither, and only `IS NULL` finds it.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u15-d2-not-in-trap"
-title = "The NOT IN trap"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-`x NOT IN (list)` is a chain of `x <> item` joined by `AND`, so one `NULL` item makes every
-comparison UNKNOWN and the anti-join returns nothing. `NOT EXISTS` is a true anti-join: for
-each outer row the engine probes for a matching inner row, and a `NULL` inner value simply
-fails to match.
-'''
-prompt = '''
-Find customers without orders three ways: with `NOT IN` over a column that contains a `NULL`,
-with `NOT EXISTS`, and with `NOT IN` after filtering the `NULL`s out.
-'''
-target = '''
-CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
-CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER);
-INSERT INTO customers VALUES (1, 'Ana'), (2, 'Bo'), (3, 'Cy');
-INSERT INTO orders VALUES (10, 1), (11, NULL);
-SELECT count(*) AS not_in FROM customers
-WHERE id NOT IN (SELECT customer_id FROM orders);
-SELECT name AS not_exists FROM customers AS c
-WHERE NOT EXISTS (SELECT 1 FROM orders AS o WHERE o.customer_id = c.id)
-ORDER BY c.id;
-SELECT name AS filtered FROM customers
-WHERE id NOT IN (SELECT customer_id FROM orders WHERE customer_id IS NOT NULL)
-ORDER BY id;
-'''
-line_comments = [
-  "Three customers will go here.",
-  "Orders; customer_id may be missing.",
-  "Ana, Bo and Cy.",
-  "Ana has an order, and one order has no customer at all.",
-  "Counts the customers…",
-  "…whose id is not in the list (1, NULL): every comparison with NULL is UNKNOWN.",
-  "The anti-join: customers…",
-  "…for whom no order with their id exists; the NULL order matches nobody.",
-  "In id order.",
-  "NOT IN again…",
-  "…with the NULLs removed from the list first.",
-  "In id order.",
-]
-explanation = '''
-It printed:
-
-```text
-not_in
-0
-not_exists
-Bo
-Cy
-filtered
-Bo
-Cy
-```
-
-The first query found nobody: for Bo, `2 NOT IN (1, NULL)` is `2 <> 1 AND 2 <> NULL`, which
-is TRUE AND UNKNOWN, so UNKNOWN, and the row is dropped. `NOT EXISTS` asks a different
-question (is there a matching row?) that `NULL` cannot poison. Filtering the `NULL`s out also
-works, but `NOT EXISTS` is the habit that never fails.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sql-u15-d3-coalesce-nullif"
-title = "COALESCE, NULLIF and IS NOT"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "sqlite3 < main.sql"
-intro = '''
-`COALESCE` and `NULLIF` are small scalar functions evaluated once per row, and together they
-convert between `NULL` and sentinel values in both directions. `IS NOT` is the null-safe form
-of `<>`: it always returns 1 or 0, never UNKNOWN, so no row is silently dropped.
-'''
-prompt = '''
-Show each team's display name, points with a default, and points per game without dividing by
-zero, then compare `<>` with `IS NOT` on a column that has a `NULL`.
-'''
-target = '''
-CREATE TABLE stats (team TEXT, nickname TEXT, points INTEGER, games INTEGER);
-INSERT INTO stats VALUES
-  ('Lions', 'The Pride', 30, 10),
-  ('Owls', NULL, 12, 0),
-  ('Bees', '', NULL, 4);
-SELECT team,
-       COALESCE(NULLIF(nickname, ''), team) AS shown,
-       COALESCE(points, 0) AS pts,
-       points / NULLIF(games, 0) AS per_game
-FROM stats
-ORDER BY team;
-SELECT count(*) AS ne FROM stats WHERE nickname <> 'The Pride';
-SELECT count(*) AS is_not FROM stats WHERE nickname IS NOT 'The Pride';
-'''
-line_comments = [
-  "Team stats where nickname and points can be missing.",
-  "Starts a multi-row INSERT.",
-  "A complete row.",
-  "No nickname, and no games played yet.",
-  "An empty-string nickname, and points not recorded.",
-  "For each team…",
-  "…NULLIF turns '' into NULL, then COALESCE falls back to the team name…",
-  "…a missing score is shown as 0…",
-  "…and 0 games becomes NULL, so the division gives NULL instead of an error.",
-  "From the stats table…",
-  "…in team order.",
-  "Teams whose nickname is not The Pride, compared with <>: the NULL row is UNKNOWN.",
-  "The same question with the null-safe IS NOT: the NULL row counts.",
-]
-explanation = '''
-It printed:
-
-```text
-team|shown|pts|per_game
-Bees|Bees|0|NULL
-Lions|The Pride|30|3
-Owls|Owls|12|NULL
-ne
-1
-is_not
-2
-```
-
-`NULLIF(nickname, '')` treated the empty string like a missing nickname, so both Bees and
-Owls fell back to the team name. SQLite already returns `NULL` for a division by zero, but
-PostgreSQL raises an error, so `NULLIF(games, 0)` keeps the query portable. Finally `<>`
-skipped the Owls, whose nickname is `NULL`, while `IS NOT` counted them.
+justification_pt = '''
+O `DISTINCT` e os índices das chaves mantêm as n linhas ordenadas, O(n log n), e os dados são copiados uma vez.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sql-u14-x2-tags"
+title = "Labels in a list"
+points = 25
+difficulty = 14
+task = "fix"
+entry = "tag_counts"
+intro = "LIKE finds more than it should."
+run_command = "python3 -m unittest"
+instructions = '''
+The labels of the photos are in two forms: in the column `tags` of `photos (id INTEGER PRIMARY KEY, tags TEXT)`, as a list such as `'sea,sun'`, and, already tidied, in `photo_tags (photo_id INTEGER, tag TEXT)`. This question should give, in the column `n`, how many photos have the label `sea`, but it also counts `seagull`. **Fix it**, using the tidied table.
+
+- photo 1 with `sea` and `sun`, photo 2 with `seagull` → `1`
+'''
+starter = '''
+-- tag_counts: how many photos have the label sea
+SELECT COUNT(*) AS n
+FROM photos
+WHERE tags LIKE '%sea%';
+'''
+tests = '''
+def tag_counts(*photos):
+    conn = connect("""
+CREATE TABLE photos (id INTEGER PRIMARY KEY, tags TEXT);
+CREATE TABLE photo_tags (photo_id INTEGER, tag TEXT);
+""")
+    for i, tags in enumerate(photos, 1):
+        conn.execute("INSERT INTO photos VALUES (?, ?)", (i, ",".join(tags)))
+        conn.executemany("INSERT INTO photo_tags VALUES (?, ?)", [(i, t) for t in tags])
+    cur = conn.execute(STUDENT_SQL)
+    cols = [d[0] for d in cur.description or []]
+    rows = cur.fetchall()
+    conn.close()
+    return cols, rows
+
+
+class TagCountsTest(unittest.TestCase):
+    def test_exact(self):
+        self.assertEqual(tag_counts(["sea", "sun"], ["sun"]), (["n"], [(1,)]))
+
+    def test_words_that_contain_it(self):
+        self.assertEqual(tag_counts(["sea"], ["seagull"], ["overseas", "sun"])[1], [(1,)])
+
+    def test_several(self):
+        self.assertEqual(tag_counts(["sea"], ["sun", "sea"], ["sea", "seagull"])[1], [(3,)])
+
+    def test_none(self):
+        self.assertEqual(tag_counts(["seagull"], [])[1], [(0,)])
+'''
+hints = [
+  { en = "In `photo_tags` there is one row for each label, so you can compare with `=`.", pt = "Em `photo_tags` há uma linha por cada etiqueta, por isso podes comparar com `=`." },
+  { en = "`FROM photo_tags WHERE tag = 'sea'`", pt = "`FROM photo_tags WHERE tag = 'sea'`" },
+]
+[unit.step.pt]
+title = "Etiquetas numa lista"
+intro = "O LIKE encontra mais do que devia."
+instructions = '''
+As etiquetas das fotografias estão de duas formas: na coluna `tags` de `photos (id INTEGER PRIMARY KEY, tags TEXT)`, como uma lista tal como `'sea,sun'`, e, já arrumadas, em `photo_tags (photo_id INTEGER, tag TEXT)`. Esta pergunta devia dar, na coluna `n`, quantas fotografias têm a etiqueta `sea`, mas também conta `seagull`. **Corrige-a**, usando a tabela arrumada.
+
+- a fotografia 1 com `sea` e `sun`, a 2 com `seagull` → `1`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+-- tag_counts: how many photos have the label sea
+SELECT COUNT(*) AS n
+FROM photo_tags
+WHERE tag = 'sea';
+'''
+justification = '''
+It goes through the n labels once. An index on `tag` would go straight to the right ones; on a list inside a text, no index helps.
+'''
+justification_pt = '''
+Percorre as n etiquetas uma vez. Um índice em `tag` ia directo às certas; numa lista dentro de um texto, nenhum índice ajuda.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sql-u14-x3-split-songs"
+title = "Artists in their own table"
+points = 30
+difficulty = 14
+task = "complete"
+entry = "split_songs"
+intro = "The tables are done; copy the data."
+run_command = "python3 -m unittest"
+instructions = '''
+The table `flat_songs (title TEXT, artist TEXT, country TEXT)` already exists, and an artist always has the same country. The script makes `artists` and `songs`. **Complete it** with two `INSERT … SELECT`: one row for each artist in `artists`, and one row for each song in `songs`, with the number of its artist.
+
+- `('x', 'Bonga', 'Angola')` and `('y', 'Bonga', 'Angola')` → 1 artist, 2 songs
+'''
+starter = '''
+-- split_songs: from flat_songs to artists and songs
+CREATE TABLE artists (
+  id      INTEGER PRIMARY KEY,
+  name    TEXT NOT NULL UNIQUE,
+  country TEXT
+);
+
+CREATE TABLE songs (
+  id        INTEGER PRIMARY KEY,
+  title     TEXT NOT NULL,
+  artist_id INTEGER NOT NULL REFERENCES artists(id)
+);
+
+-- TODO: the artists, without repeats
+
+-- TODO: the songs, with the id of the artist
+'''
+tests = '''
+def split(*rows):
+    conn = connect("CREATE TABLE flat_songs (title TEXT, artist TEXT, country TEXT);")
+    conn.executemany("INSERT INTO flat_songs VALUES (?, ?, ?)", rows)
+    conn.executescript(STUDENT_SQL)
+    artists = conn.execute("SELECT name, country FROM artists ORDER BY name").fetchall()
+    songs = conn.execute(
+        "SELECT s.title, a.name FROM songs AS s JOIN artists AS a ON a.id = s.artist_id ORDER BY s.title, a.name"
+    ).fetchall()
+    total = conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0]
+    conn.close()
+    return artists, songs, total
+
+
+class SplitSongsTest(unittest.TestCase):
+    def test_one_artist(self):
+        artists, songs, total = split(("x", "Bonga", "Angola"), ("y", "Bonga", "Angola"))
+        self.assertEqual(artists, [("Bonga", "Angola")])
+        self.assertEqual(songs, [("x", "Bonga"), ("y", "Bonga")])
+        self.assertEqual(total, 2)
+
+    def test_several(self):
+        artists, songs, _ = split(("a", "Cesaria", "Cabo Verde"), ("b", "Bonga", "Angola"))
+        self.assertEqual(artists, [("Bonga", "Angola"), ("Cesaria", "Cabo Verde")])
+        self.assertEqual(songs, [("a", "Cesaria"), ("b", "Bonga")])
+
+    def test_same_title(self):
+        _, songs, _ = split(("Mar", "Bonga", "Angola"), ("Mar", "Cesaria", "Cabo Verde"))
+        self.assertEqual(songs, [("Mar", "Bonga"), ("Mar", "Cesaria")])
+
+    def test_unknown_country(self):
+        self.assertEqual(split(("a", "X", None), ("b", "X", None))[0], [("X", None)])
+
+    def test_empty(self):
+        self.assertEqual(split(), ([], [], 0))
+'''
+hints = [
+  { en = "`INSERT INTO artists (name, country) SELECT DISTINCT artist, country FROM flat_songs;`", pt = "`INSERT INTO artists (name, country) SELECT DISTINCT artist, country FROM flat_songs;`" },
+  { en = "For the songs, `SELECT f.title, a.id` with a `JOIN` where `a.name = f.artist`.", pt = "Para as músicas, `SELECT f.title, a.id` com um `JOIN` onde `a.name = f.artist`." },
+]
+[unit.step.pt]
+title = "Artistas na sua tabela"
+intro = "As tabelas estão feitas; copia os dados."
+instructions = '''
+A tabela `flat_songs (title TEXT, artist TEXT, country TEXT)` já existe, e um artista tem sempre o mesmo país. O script faz `artists` e `songs`. **Completa-o** com dois `INSERT … SELECT`: uma linha por cada artista em `artists`, e uma linha por cada música em `songs`, com o número do seu artista.
+
+- `('x', 'Bonga', 'Angola')` e `('y', 'Bonga', 'Angola')` → 1 artista, 2 músicas
+'''
+[unit.step.gabarito]
+time = "O(n log n)"
+space = "O(n)"
+solution = '''
+-- split_songs: from flat_songs to artists and songs
+CREATE TABLE artists (
+  id      INTEGER PRIMARY KEY,
+  name    TEXT NOT NULL UNIQUE,
+  country TEXT
+);
+
+CREATE TABLE songs (
+  id        INTEGER PRIMARY KEY,
+  title     TEXT NOT NULL,
+  artist_id INTEGER NOT NULL REFERENCES artists(id)
+);
+
+INSERT INTO artists (name, country)
+SELECT DISTINCT artist, country FROM flat_songs;
+
+INSERT INTO songs (title, artist_id)
+SELECT f.title, a.id
+FROM flat_songs AS f
+JOIN artists AS a ON a.name = f.artist;
+'''
+justification = '''
+Each of the n songs finds its artist by the index that `UNIQUE` creates.
+'''
+justification_pt = '''
+Cada uma das n músicas encontra o seu artista pelo índice que o `UNIQUE` cria.
+'''
+
+[[unit]]
+id = "sql-u15-null-logic"
+title = "True, false and unknown"
+intro = '''
+`NULL` has already surprised you in filters, in sums and in `NOT IN`. It is always the same rule: in SQL a condition can be true, false or **unknown**. When you understand the third one, those surprises stop being surprises.
+'''
+difficulty = 15
+level = "intermediate"
+
+[unit.pt]
+title = "Verdadeiro, falso e desconhecido"
+intro = '''
+O `NULL` já te surpreendeu em filtros, em somas e no `NOT IN`. É sempre a mesma regra: em SQL uma condição pode ser verdadeira, falsa ou **desconhecida**. Quando perceberes a terceira, essas surpresas deixam de o ser.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sql-u15-lesson"
+title = "The third answer"
+points = 5
+difficulty = 15
+intro = '''
+Unknown, IS, COALESCE and NULLIF.
+'''
+[unit.step.pt]
+title = "A terceira resposta"
+intro = '''
+Desconhecido, IS, COALESCE e NULLIF.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "unknown"
+md.en = '''
+## Three answers
+
+Comparing with `NULL` gives **unknown**, which appears as `NULL`. Even `NULL = NULL`: two unknown ages may or may not be the same.
+
+In SQLite, true is 1 and false is 0, so you can see the answers.
+'''
+md.pt = '''
+## Três respostas
+
+Comparar com o `NULL` dá **desconhecido**, que aparece como `NULL`. Até o `NULL = NULL`: duas idades desconhecidas podem ser iguais ou não.
+
+No SQLite, verdadeiro é 1 e falso é 0, por isso podes ver as respostas.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "compare"
+code = '''
+SELECT 5 = 5 AS a, 5 = 6 AS b, 5 = NULL AS c, NULL = NULL AS d, NULL <> 5 AS e;
+'''
+output = '''
+a|b|c|d|e
+1|0|NULL|NULL|NULL
+'''
+note.en = '''
+Neither `=` nor `<>` is true with an unknown value: that is why the row does not appear in either of the two filters.
+'''
+note.pt = '''
+Nem o `=` nem o `<>` são verdadeiros com um valor desconhecido: é por isso que a linha não aparece em nenhum dos dois filtros.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "and-or"
+md.en = '''
+## AND, OR and NOT
+
+Think: "does it matter what the unknown is?"
+
+- `false AND unknown` is **false**: whatever it is, one is already false;
+- `true OR unknown` is **true**: one is enough;
+- in the other cases, it matters, and the answer is unknown;
+- `NOT unknown` is still unknown.
+'''
+md.pt = '''
+## AND, OR e NOT
+
+Pensa: «interessa saber qual é o desconhecido?»
+
+- `falso AND desconhecido` é **falso**: seja qual for, um já é falso;
+- `verdadeiro OR desconhecido` é **verdadeiro**: basta um;
+- nos outros casos interessa, e a resposta é desconhecida;
+- `NOT desconhecido` continua a ser desconhecido.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "truth"
+code = '''
+SELECT (0 AND NULL) AS a, (1 AND NULL) AS b, (1 OR NULL) AS c, (0 OR NULL) AS d, (NOT NULL) AS e;
+'''
+output = '''
+a|b|c|d|e
+0|NULL|1|NULL|NULL
+'''
+note.en = '''
+Only two of the five have a certain answer.
+'''
+note.pt = '''
+Só duas das cinco têm uma resposta certa.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "not-in"
+code = '''
+CREATE TABLE t (n INTEGER);
+INSERT INTO t VALUES (1), (3);
+SELECT n FROM t WHERE n NOT IN (1, NULL);
+'''
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "n", value = "1" },
+  { name = "test", value = "NOT (1=1 OR 1=NULL)" },
+]
+[unit.step.lesson.frames.note]
+en = "`NOT IN` is a series of `OR`, turned round."
+pt = "O `NOT IN` é uma série de `OR`, virada ao contrário."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "n", value = "1" },
+  { name = "test", value = "NOT (true)" },
+  { name = "result", value = "false" },
+]
+[unit.step.lesson.frames.note]
+en = "1 is in the list: it leaves, and well."
+pt = "O 1 está na lista: sai, e bem."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "n", value = "3" },
+  { name = "test", value = "NOT (3=1 OR 3=NULL)" },
+]
+[unit.step.lesson.frames.note]
+en = "And the 3? It is not equal to 1. And to the unknown one?"
+pt = "E o 3? Não é igual ao 1. E ao desconhecido?"
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "n", value = "3" },
+  { name = "test", value = "NOT (unknown)" },
+  { name = "result", value = "unknown" },
+]
+[unit.step.lesson.frames.note]
+en = "It is not known, so it leaves too. The answer has no rows."
+pt = "Não se sabe, por isso também sai. A resposta não tem linhas."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "three-places"
+md.en = '''
+## Three places, three rules
+
+- `WHERE`, `ON` and `HAVING` keep only the **true**;
+- `CHECK` refuses only the **false**: the unknown goes in;
+- `DISTINCT`, `GROUP BY` and `UNION` treat all `NULL` as **equal**.
+'''
+md.pt = '''
+## Três sítios, três regras
+
+- O `WHERE`, o `ON` e o `HAVING` só ficam com o **verdadeiro**;
+- O `CHECK` só recusa o **falso**: o desconhecido entra;
+- O `DISTINCT`, o `GROUP BY` e o `UNION` tratam todos os `NULL` como **iguais**.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "is"
+md.en = '''
+## Comparing without surprises
+
+`a IS b` always answers true or false, even with `NULL`: two unknown ones are equal, and one unknown is different from a value. `a IS NOT b` is the opposite.
+
+In PostgreSQL it is written `IS NOT DISTINCT FROM`; in MySQL, `<=>`.
+'''
+md.pt = '''
+## Comparar sem surpresas
+
+O `a IS b` responde sempre verdadeiro ou falso, mesmo com `NULL`: dois desconhecidos são iguais, e um desconhecido é diferente de um valor. O `a IS NOT b` é o contrário.
+
+No PostgreSQL escreve-se `IS NOT DISTINCT FROM`; no MySQL, `<=>`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "is-run"
+code = '''
+CREATE TABLE phones (name TEXT, old TEXT, new TEXT);
+INSERT INTO phones VALUES
+  ('Ana', '111', '222'), ('Rui', '333', '333'), ('Eva', NULL, '444'), ('Ze', NULL, NULL);
+
+SELECT name AS changed_wrong FROM phones WHERE old <> new;
+SELECT name AS changed_right FROM phones WHERE old IS NOT new;
+'''
+output = '''
+changed_wrong
+Ana
+changed_right
+Ana
+Eva
+'''
+note.en = '''
+Eva had no phone and now has one: it is a change, and `<>` did not see it.
+'''
+note.pt = '''
+A Eva não tinha telefone e agora tem: é uma mudança, e o `<>` não a viu.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "is-wrong"
+code = '''
+CREATE TABLE phones (name TEXT, phone TEXT);
+INSERT INTO phones VALUES ('Ana', '111'), ('Ze', NULL);
+SELECT name FROM phones WHERE phone NOT NULL IS;
+'''
+error = "near \";\""
+fixed = '''
+CREATE TABLE phones (name TEXT, phone TEXT);
+INSERT INTO phones VALUES ('Ana', '111'), ('Ze', NULL);
+SELECT name FROM phones WHERE phone IS NOT NULL;
+'''
+note.en = '''
+The order of the words is `IS NOT NULL`.
+'''
+note.pt = '''
+A ordem das palavras é `IS NOT NULL`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "two-functions"
+md.en = '''
+## Go in and out of NULL
+
+- `COALESCE(a, b)`: if `a` is `NULL`, it gives `b`. It takes `NULL` away;
+- `NULLIF(a, b)`: if `a` is equal to `b`, it gives `NULL`. It puts `NULL` in.
+
+`NULLIF(phone, '')` turns an empty text into "it is not known", which is what it almost always means.
+'''
+md.pt = '''
+## Entrar e sair do NULL
+
+- `COALESCE(a, b)`: se o `a` for `NULL`, dá o `b`. Tira o `NULL`;
+- `NULLIF(a, b)`: se o `a` for igual ao `b`, dá `NULL`. Põe o `NULL`.
+
+O `NULLIF(phone, '')` transforma um texto vazio em «não se sabe», que é o que quase sempre quer dizer.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "clean"
+code = '''
+CREATE TABLE people (name TEXT, phone TEXT);
+INSERT INTO people VALUES ('Ana', '111'), ('Rui', ''), ('Eva', NULL), ('Ze', '  ');
+
+SELECT name, COALESCE(NULLIF(trim(phone), ''), 'none') AS phone
+FROM people;
+'''
+output = '''
+name|phone
+Ana|111
+Rui|none
+Eva|none
+Ze|none
+'''
+note.en = '''
+Three ways of not having a phone became one. From the inside to the outside: remove spaces, empty becomes `NULL`, and `NULL` becomes `none`.
+'''
+note.pt = '''
+Três maneiras de não ter telefone passaram a uma. De dentro para fora: tirar espaços, o vazio passa a `NULL`, e o `NULL` passa a `none`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "coalesce-one"
+code = '''
+CREATE TABLE people (name TEXT, phone TEXT);
+INSERT INTO people VALUES ('Eva', NULL);
+SELECT name, COALESCE(phone) AS phone FROM people;
+'''
+error = "wrong number of arguments to function"
+fixed = '''
+CREATE TABLE people (name TEXT, phone TEXT);
+INSERT INTO people VALUES ('Eva', NULL);
+SELECT name, COALESCE(phone, 'none') AS phone FROM people;
+'''
+note.en = '''
+`COALESCE` needs at least two values: the one you have, and the one to give when it is missing.
+'''
+note.pt = '''
+O `COALESCE` precisa de pelo menos dois valores: o que tens, e o que dar quando falta.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "or-null"
+question.en = "The column `age` is `NULL` in a row. Does the row pass `WHERE age >= 18 OR age < 18`?"
+question.pt = "A coluna `age` é `NULL` numa linha. A linha passa em `WHERE age >= 18 OR age < 18`?"
+options = [
+  { en = "Yes: one of the two has to be true", pt = "Sim: uma das duas tem de ser verdadeira" },
+  { en = "No", pt = "Não" },
+  { en = "It gives an error", pt = "Dá um erro" },
+]
+answer = 1
+why.en = "Unknown or unknown is unknown, and `WHERE` only keeps the true. The logic you know from everyday life does not hold here."
+why.pt = "Desconhecido ou desconhecido é desconhecido, e o `WHERE` só fica com o verdadeiro. A lógica do dia-a-dia aqui não vale."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Is it unknown?", pt = "É desconhecido?" },
+    { en = "`x IS NULL`", pt = "`x IS NULL`" },
+  ],
+  [
+    { en = "Are they different, counting `NULL`?", pt = "São diferentes, contando o `NULL`?" },
+    { en = "`a IS NOT b`", pt = "`a IS NOT b`" },
+  ],
+  [
+    { en = "A value instead of `NULL`", pt = "Um valor em vez de `NULL`" },
+    { en = "`COALESCE(x, 0)`", pt = "`COALESCE(x, 0)`" },
+  ],
+  [
+    { en = "`NULL` instead of a value", pt = "`NULL` em vez de um valor" },
+    { en = "`NULLIF(x, '')`", pt = "`NULLIF(x, '')`" },
+  ],
+  [
+    { en = "Divide without fear", pt = "Dividir sem medo" },
+    { en = "`a / NULLIF(b, 0)`", pt = "`a / NULLIF(b, 0)`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sql-u15-x1-price-changes"
-title = "What changed in the price list?"
+title = "What changed in the prices?"
 points = 30
 difficulty = 15
+task = "write"
 entry = "price_changes"
+intro = "Compare two lists that have unknown values."
 run_command = "python3 -m unittest"
-intro = '''
-Comparing two snapshots of a table is a join on the key followed by a filter on "the value
-differs", and that filter is where three-valued logic bites. The hidden tests use prices that
-are missing on one side, on both sides, and zero, so only a null-safe comparison passes.
-'''
 instructions = '''
-## Your turn: write ONE query
-
-Two snapshots of a price list exist. A `NULL` price means "not priced yet"; `0` is a real
-price (a free item):
+Two price lists. `NULL` means "without a price yet", and `0` is a real price:
 
 ```sql
 CREATE TABLE prices_old (sku TEXT PRIMARY KEY, price INTEGER);
 CREATE TABLE prices_new (sku TEXT PRIMARY KEY, price INTEGER);
 ```
 
-Write **one query** that lists every sku present in **both** tables whose price changed,
-with these columns, in this order:
+Write **one question** with the products that are in **both** and whose price changed, sorted by `sku`, with the columns `sku`, `old_price`, `new_price` and `kind`:
 
-| column | value |
-|---|---|
-| `sku` | the sku |
-| `old_price` | the price in `prices_old` (may be `NULL`) |
-| `new_price` | the price in `prices_new` (may be `NULL`) |
-| `kind` | `'priced'` if the old price is `NULL`; `'unpriced'` if the new price is `NULL`; `'changed'` otherwise |
+- `kind` is `'priced'` if there was no price; `'unpriced'` if there is no longer one; and `'changed'` in the other cases;
+- without a price in both is **not** a change.
 
-- Two `NULL`s mean "still not priced": that is **not** a change.
-- Skus that appear in only one table are left out.
-- Order the rows by `sku`.
-
-Example:
-
-```text
-prices_old: (A, 100) (B, NULL) (C, 50) (D, NULL) (E, 0)
-prices_new: (A, 120) (B, 80)   (C, NULL) (D, NULL) (E, 0) (F, 10)
-
-sku|old_price|new_price|kind
-A|100|120|changed
-B|NULL|80|priced
-C|50|NULL|unpriced
-```
-
-Hidden tests decide correctness.
+- `A` from 100 to 120 → `A|100|120|changed`; `B` from `NULL` to 80 → `B|NULL|80|priced`
 '''
 starter = '''
 -- price_changes: write your query below (one SELECT, ordered by sku).
@@ -9247,8 +9755,31 @@ class PriceChangesTest(unittest.TestCase):
         _, rows = query(SCHEMA)
         self.assertEqual(rows, [])
 '''
+hints = [
+  { en = "The filter is a single comparison: `o.price IS NOT n.price`.", pt = "O filtro é uma só comparação: `o.price IS NOT n.price`." },
+  { en = "For `kind`, a `CASE` with two `IS NULL` and an `ELSE`.", pt = "Para o `kind`, um `CASE` com dois `IS NULL` e um `ELSE`." },
+]
+[unit.step.pt]
+title = "O que mudou nos preços?"
+intro = "Comparar duas listas com valores desconhecidos."
+instructions = '''
+Duas listas de preços. `NULL` quer dizer «ainda sem preço», e `0` é um preço a sério:
 
+```sql
+CREATE TABLE prices_old (sku TEXT PRIMARY KEY, price INTEGER);
+CREATE TABLE prices_new (sku TEXT PRIMARY KEY, price INTEGER);
+```
+
+Escreve **uma pergunta** com os produtos que estão nas **duas** e cujo preço mudou, por ordem de `sku`, com as colunas `sku`, `old_price`, `new_price` e `kind`:
+
+- o `kind` é `'priced'` se não havia preço; `'unpriced'` se deixou de haver; e `'changed'` nos outros casos;
+- sem preço nas duas **não** é uma mudança.
+
+- `A` de 100 para 120 → `A|100|120|changed`; `B` de `NULL` para 80 → `B|NULL|80|priced`
+'''
 [unit.step.gabarito]
+time = "O(n log m)"
+space = "O(1)"
 solution = '''
 SELECT o.sku,
        o.price AS old_price,
@@ -9263,28 +9794,164 @@ JOIN prices_new AS n ON n.sku = o.sku
 WHERE o.price IS NOT n.price
 ORDER BY o.sku;
 '''
-time = "O(n log m)"
-space = "O(1)"
 justification = '''
-With **n** rows in `prices_old` and **m** in `prices_new`, `EXPLAIN QUERY PLAN` shows:
+For each of the n products of one list, the other is found by the key, O(log m). The rows come already in order of `sku`.
+'''
+justification_pt = '''
+Para cada um dos n produtos de uma lista, o outro é encontrado pela chave, O(log m). As linhas já vêm por ordem de `sku`.
+'''
 
-```text
-SCAN o USING INDEX sqlite_autoindex_prices_old_1
-SEARCH n USING INDEX sqlite_autoindex_prices_new_1 (sku=?)
-```
+[[unit.step]]
+kind = "challenge"
+id = "sql-u15-x2-average-price"
+title = "An empty box"
+points = 25
+difficulty = 15
+task = "fix"
+entry = "unit_price"
+intro = "Unknown is not the same as zero."
+run_command = "python3 -m unittest"
+instructions = '''
+In the table `boxes (id INTEGER PRIMARY KEY, price INTEGER, units INTEGER)`, `price` is `NULL` if it is not known. This question should give, by `id`, the column `unit_price`: the price of each unit, with decimals. It gives 0 when the price is not known, and it should give `NULL`; and it throws away the decimals. **Fix it.** With 0 units, it also gives `NULL`.
 
-A `TEXT PRIMARY KEY` gets an automatic unique index. SQLite walks `prices_old` through that
-index, which already yields rows in `sku` order, so the `ORDER BY` needs **no sort**. For
-each row it does one seek into `prices_new`'s index, **O(log m)**: a nested-loop join that
-costs **O(n log m)** in total. The filter and the `CASE` are evaluated per joined row and
-streamed out, so the query holds **O(1)** extra memory.
+- `(1, 5, 2)` → `1|2.5`; `(2, NULL, 4)` → `2|NULL`; `(3, 5, 0)` → `3|NULL`
+'''
+starter = '''
+-- unit_price: the id and the price of each unit
+SELECT id, COALESCE(price, 0) / units AS unit_price
+FROM boxes
+ORDER BY id;
+'''
+tests = '''
+def unit_price(*rows):
+    conn = connect("CREATE TABLE boxes (id INTEGER PRIMARY KEY, price INTEGER, units INTEGER);")
+    conn.executemany("INSERT INTO boxes VALUES (?, ?, ?)", rows)
+    cur = conn.execute(STUDENT_SQL)
+    cols = [d[0] for d in cur.description or []]
+    result = cur.fetchall()
+    conn.close()
+    return cols, result
 
-Correctness hinges on the filter. `o.price <> n.price` is UNKNOWN whenever one side is `NULL`,
-so it would drop exactly the "priced" and "unpriced" rows. `o.price IS NOT n.price` is the
-null-safe form: TRUE when one side is `NULL` and the other isn't, FALSE when both are `NULL`.
-Rewriting it as `COALESCE(o.price, 0) <> COALESCE(n.price, 0)` would treat "not priced" and
-"free" as equal, which the zero-price test catches. The inner `JOIN` drops skus found in only
-one table, and the `CASE` tests `IS NULL`, never `= NULL`.
+
+class UnitPriceTest(unittest.TestCase):
+    def test_columns(self):
+        self.assertEqual(unit_price((1, 4, 2))[0], ["id", "unit_price"])
+
+    def test_with_decimals(self):
+        self.assertEqual(unit_price((1, 5, 2), (2, 4, 2))[1], [(1, 2.5), (2, 2.0)])
+
+    def test_unknown_price(self):
+        self.assertEqual(unit_price((2, None, 4))[1], [(2, None)])
+
+    def test_free_is_a_price(self):
+        self.assertEqual(unit_price((1, 0, 4))[1], [(1, 0.0)])
+
+    def test_no_units(self):
+        self.assertEqual(unit_price((3, 5, 0), (4, 5, None))[1], [(3, None), (4, None)])
+'''
+hints = [
+  { en = "`COALESCE` invents a price that nobody said. Without it, the unknown stays unknown.", pt = "O `COALESCE` inventa um preço que ninguém disse. Sem ele, o desconhecido continua desconhecido." },
+  { en = "`price * 1.0 / NULLIF(units, 0)`. In SQLite dividing by zero already gives `NULL`; in PostgreSQL it is an error, and `NULLIF` serves for both.", pt = "`price * 1.0 / NULLIF(units, 0)`. No SQLite dividir por zero já dá `NULL`; no PostgreSQL é um erro, e o `NULLIF` serve para os dois." },
+]
+[unit.step.pt]
+title = "Uma caixa vazia"
+intro = "Desconhecido não é o mesmo que zero."
+instructions = '''
+Na tabela `boxes (id INTEGER PRIMARY KEY, price INTEGER, units INTEGER)`, o `price` é `NULL` se não se sabe. Esta pergunta devia dar, pelo `id`, a coluna `unit_price`: o preço de cada unidade, com casas decimais. Dá 0 quando não se sabe o preço, e devia dar `NULL`; e deita fora as casas decimais. **Corrige-a.** Com 0 unidades, também dá `NULL`.
+
+- `(1, 5, 2)` → `1|2.5`; `(2, NULL, 4)` → `2|NULL`; `(3, 5, 0)` → `3|NULL`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+-- unit_price: the id and the price of each unit
+SELECT id, price * 1.0 / NULLIF(units, 0) AS unit_price
+FROM boxes
+ORDER BY id;
+'''
+justification = '''
+One calculation for each of the n rows, which already come in the order of the key.
+'''
+justification_pt = '''
+Uma conta por cada uma das n linhas, que já vêm pela ordem da chave.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sql-u15-x3-contacts"
+title = "How do I reach you?"
+points = 30
+difficulty = 15
+task = "complete"
+entry = "best_contact"
+intro = "The first contact that exists."
+run_command = "python3 -m unittest"
+instructions = '''
+The table is `people (id INTEGER PRIMARY KEY, name TEXT, phone TEXT, email TEXT)`. The empty ones can be `NULL`, `''` or only spaces. **Complete** the column `contact`: the phone, if there is one; otherwise the email; otherwise `unknown`. Without spaces at the ends.
+
+- `(1, 'Ana', ' 111 ', 'a@x.io')` → `111`; `(2, 'Rui', '', 'r@x.io')` → `r@x.io`; `(3, 'Eva', NULL, '  ')` → `unknown`
+'''
+starter = '''
+-- best_contact: name and contact
+SELECT name,
+       phone AS contact -- TODO: the phone, the email, or unknown
+FROM people
+ORDER BY id;
+'''
+tests = '''
+def best_contact(phone, email):
+    conn = connect("CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT, phone TEXT, email TEXT);")
+    conn.execute("INSERT INTO people VALUES (1, 'Ana', ?, ?)", (phone, email))
+    cur = conn.execute(STUDENT_SQL)
+    cols = [d[0] for d in cur.description or []]
+    rows = cur.fetchall()
+    conn.close()
+    return cols, rows
+
+
+class BestContactTest(unittest.TestCase):
+    def test_columns(self):
+        self.assertEqual(best_contact("1", "a")[0], ["name", "contact"])
+
+    def test_phone_first(self):
+        self.assertEqual(best_contact(" 111 ", "a@x.io")[1], [("Ana", "111")])
+
+    def test_email_afterwards(self):
+        for empty in (None, "", "   "):
+            self.assertEqual(best_contact(empty, " a@x.io")[1], [("Ana", "a@x.io")])
+
+    def test_nothing(self):
+        for empty in (None, "", "   "):
+            self.assertEqual(best_contact(empty, empty)[1], [("Ana", "unknown")])
+'''
+hints = [
+  { en = "It is the example of the lesson, for two columns: `NULLIF(trim(phone), '')`.", pt = "É o exemplo da lição, para duas colunas: `NULLIF(trim(phone), '')`." },
+  { en = "`COALESCE` accepts as many as you want: `COALESCE(…phone…, …email…, 'unknown')`.", pt = "O `COALESCE` aceita os que quiseres: `COALESCE(…phone…, …email…, 'unknown')`." },
+]
+[unit.step.pt]
+title = "Como te encontro?"
+intro = "O primeiro contacto que existir."
+instructions = '''
+A tabela é `people (id INTEGER PRIMARY KEY, name TEXT, phone TEXT, email TEXT)`. Os vazios podem ser `NULL`, `''` ou só espaços. **Completa** a coluna `contact`: o telefone, se houver; senão o email; senão `unknown`. Sem espaços nas pontas.
+
+- `(1, 'Ana', ' 111 ', 'a@x.io')` → `111`; `(2, 'Rui', '', 'r@x.io')` → `r@x.io`; `(3, 'Eva', NULL, '  ')` → `unknown`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+-- best_contact: name and contact
+SELECT name,
+       COALESCE(NULLIF(trim(phone), ''), NULLIF(trim(email), ''), 'unknown') AS contact
+FROM people
+ORDER BY id;
+'''
+justification = '''
+A fixed number of functions for each of the n rows, in the order of the key.
+'''
+justification_pt = '''
+Um número fixo de funções por cada uma das n linhas, pela ordem da chave.
 '''
 
 # ── g4-db ────────────────────────────────────────────────────────────
