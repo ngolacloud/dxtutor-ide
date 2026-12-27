@@ -108,6 +108,28 @@ fn a_container_lesson_builds_and_runs_on_the_machine_engine() {
             assert!(!play(code).ok, "{code}");
         }
 
+        // A prova de um curso usa o mesmo motor aberto para todos os programas: cada um começa sem os contentores e os
+        // volumes do anterior, e na mesma corrida ficam.
+        let practice = Arc::new(Mutex::new(
+            Practice::start(&rt, vec![image.clone()], Duration::from_secs(120)).unwrap(),
+        ));
+        tutor_eval::engine_proxy::install(Box::new(move |c| {
+            Ok(practice.lock().unwrap().answer(c))
+        }));
+        let again = |code: &str| {
+            let code = code.replace("ALPINE", &from).replace("ENGINE", name);
+            tutor_eval::run_lesson_program(&course, &step, &code).unwrap()
+        };
+        let first = "FROM ALPINE\n### $ ENGINE volume create data\n\
+             ### $ ENGINE run -d --name web -v data:/d app sleep 60\n\
+             ### $ ENGINE exec web sh -c 'test ! -e /d/a && echo new > /d/a'\n";
+        tutor_eval::engine_proxy::new_run();
+        assert!(again(first).ok);
+        assert!(!again(first).ok, "the same run keeps the name `web`");
+        tutor_eval::engine_proxy::new_run();
+        let clean = again(first);
+        assert!(clean.ok, "{}{}", clean.stdout, clean.stderr);
+
         // A última corrida ainda está no transporte: larga-se para arrumar, e nada fica no motor.
         tutor_eval::engine_proxy::install(Box::new(|_| unreachable!()));
         for args in [

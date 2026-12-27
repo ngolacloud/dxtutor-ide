@@ -36,13 +36,13 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K3a | C++: 1 a 6 (básico) | 6 | feita (#624, 2026-12-27); provas abaixo |
 | K3b | C++: 7 a 11 (referências e ponteiros, vectores, mapas, classes, RAII) | 5 | feita (#625, 2026-12-27); provas abaixo |
 | K3c | C++: 12 a 15 (ponteiros inteligentes, erros, algoritmos e lambdas, movimento) | 4 | feita (#628, 2026-12-27); provas abaixo |
-| K3d | C++: bases de dados, `cpp-udb1` a `cpp-udb6` | 6 | feita (#@@D@@, 2026-12-27); provas abaixo |
-| K3e | C++: 16 a 22 (modelos, conceitos, operadores e iteradores, threads, mutexes e atómicos, tarefas assíncronas) | 7 | feita (#@@E@@, 2026-12-27); provas abaixo |
-| K3f | C++: 23 a 28 (estruturas de dados e algoritmos) | 6 | feita (#@@F@@, 2026-12-27); provas abaixo |
-| K4a | SQL: 1 a 6 (básico) | 6 | feita (#@@K4a@@, 2026-12-27); provas abaixo |
-| K4b | SQL: 7 a 11 (grupos, junções, junções externas, subconsultas, operações de conjuntos) | 5 | feita (#@@K4b@@, 2026-12-27); provas abaixo |
-| K4c | SQL: 12 a 15 (mudar dados, restrições, normalização, lógica do `NULL`) | 4 | feita (#@@K4c@@, 2026-12-27); provas abaixo |
-| K4d | SQL: engenharia, `sql-udb1` a `sql-udb6` | 6 | feita (#@@K4d@@, 2026-12-27); provas abaixo |
+| K3d | C++: bases de dados, `cpp-udb1` a `cpp-udb6` | 6 | feita (#631, 2026-12-27); provas abaixo |
+| K3e | C++: 16 a 22 (modelos, conceitos, operadores e iteradores, threads, mutexes e atómicos, tarefas assíncronas) | 7 | feita (#633, 2026-12-27); provas abaixo |
+| K3f | C++: 23 a 28 (estruturas de dados e algoritmos) | 6 | feita (#635, 2026-12-27); provas abaixo |
+| K4a | SQL: 1 a 6 (básico) | 6 | feita (#637, 2026-12-27); provas abaixo |
+| K4b | SQL: 7 a 11 (grupos, junções, junções externas, subconsultas, operações de conjuntos) | 5 | feita (#638, 2026-12-27); provas abaixo |
+| K4c | SQL: 12 a 15 (mudar dados, restrições, normalização, lógica do `NULL`) | 4 | feita (#640, 2026-12-27); provas abaixo |
+| K4d | SQL: engenharia, `sql-udb1` a `sql-udb6` | 6 | feita (#641, 2026-12-27); provas abaixo |
 | K4e | SQL: 16 a 22 (CTE, CTE recursivas, janelas, JSON, datas, triggers) | 7 | feita (#@@K4e@@, 2026-12-27); provas abaixo |
 | K4f | SQL: 23 a 28 (optimização, hierarquias, falhas e sequências, tabelas dinâmicas, limpeza, análise) | 6 | feita (#@@K4f@@, 2026-12-27); provas abaixo |
 | K5a | Swift: 1 a 6 (básico) | 6 | feita (#@@K5a@@, 2026-12-27); provas abaixo |
@@ -608,7 +608,9 @@ máquina, pelo mesmo caminho dos projectos, em vez de só ler o Dockerfile. Um p
 `tutor_eval::container_lesson` corre-o comando a comando, e quem decide o que chega ao motor continua a ser a IDE
 (`tutor_course_env::practice`): as mesmas imagens, a mesma gramática, sem rede, com limites, e tudo apagado no fim. Sem o motor,
 responde `LIVE_UNAVAILABLE`. O `dxt plugin validate` lê os programas e o `dxt plugin test` corre-os. O formato está em
-`docs/plugins/README.md`. Os cursos não mudam nesta fatia: os exercícios que ainda têm continuam só a ler-se.
+`docs/plugins/README.md`. A prova de um curso usava um só espaço no motor para tudo: um volume ou o nome de um contentor passava de um
+programa para o seguinte, e da solução para o código inicial, que assim podia falhar pelo motivo errado. Agora cada programa e cada
+avaliação da prova tem a sua corrida (`EngineCall.run`), como quando o aluno carrega em Correr. Os cursos não mudam nesta fatia: os exercícios que ainda têm continuam só a ler-se.
 
 A K7 fica dividida em K7a (o código), K7b e K7c (Docker) e K7d e K7e (Podman). As lições pedem o avaliador 0.12.0, desta fatia: a
 imagem dele tem de ser publicada (ordem do dono) antes de os dois cursos a poderem fixar.
