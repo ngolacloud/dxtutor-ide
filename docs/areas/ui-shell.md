@@ -59,6 +59,34 @@ desktop configura (não uma decoração; o `LIVE_OK`, nunca lido, saiu na U7p11)
 os itens do menu File, as entradas da paleta e o Ctrl+O — dissolvem-se quando as features
 registarem os seus comandos (U7).
 
+## A página com a janela fora da vista (`src-tauri/src/awake.rs`, 2026-12-27)
+
+No macOS, com o ecrã apagado ou outra janela por cima, o WebKit larga a asserção do processo da página e o sistema
+suspende-o cerca de 1 s depois da última chamada da app. A página que se viu há pouco tem 8 minutos de tolerância (o WebKit
+regista `timeout: 480 sec`); a que nunca se viu (a app aberta com o ecrã apagado), nenhuma. Um evento (`emit`) é uma chamada
+e acorda a página; a **resposta de um comando não**. O trabalho parava aí: o pedido ao agente acabava, o programa chegava
+ao breakpoint, e a página só o sabia quando a pessoa voltava à janela.
+
+- **`awake::hold()`** conta trabalho a decorrer; enquanto há um, a app chama a página (`eval`) de meio em meio segundo, e mais
+  2 s depois do último (a página recebe a resposta e começa o que vem a seguir). Em repouso a thread espera numa condição,
+  sem temporizador, e a página dorme. Os 2 s são menos do que qualquer leitura periódica da página (o Observe, de 3 em 3 s).
+- **Quem o toma:** o turno (`codev_agent_send`, `agents_acp_prompt`, `assistant_chat_stream`, `llm_chat`), os comandos dele
+  (`exec`) e o depurador enquanto constrói, lança ou deixa correr o programa. Uma sessão parada num breakpoint não o toma:
+  espera pela pessoa (e quando é o Co-Dev que a conduz, o turno dele já o tem). Um comando novo do género toma-o também, e
+  entra na lista do teste `the_work_takes_a_hold`.
+- **Os agentes agendados não precisam:** correm num processo à parte (`agent schedule run`, pelo `systemd --user`), sem página;
+  no macOS ainda não existem.
+- **O terminal e o RUN não o tomam:** um servidor de desenvolvimento corre horas. A saída deles chega por eventos.
+- **O `background_throttling(Disabled)` do Tauri não serve:** desliga a suspensão também em repouso, e com o ecrã apagado não a
+  evitou (2026-12-23). A janela do auto-teste deixou de o usar: tem a mesma política da app, e uma retenção a corrida toda.
+- **Medido** (macOS 26.5, trabalho de 4 s, janela escondida). Antes: com a janela nunca vista, o macOS suspendeu a página 8 s
+  depois de a app abrir e ela não voltou em 9 min; com a janela a voltar aos 8 s, a resposta de um comando chegou 3,7 s atrasada e
+  a do turno 3,6 s, ou seja, só quando a janela voltou. Um WKWebView mínimo, visto e depois escondido, parou aos 8 min e assim
+  ficou 330 s, até a app o chamar. Depois: 11 ms o comando, 0,2 s o turno e 0,2 s o depurador; em repouso a página esteve parada 9,7 s.
+- Testes: `cargo test -p dxtutor-ide --lib awake`; o passo `pageAwake`. Só com `--only pageAwake` a janela nunca se mostra e o
+  repouso é julgado; numa corrida com mais passos só se prova que o trabalho chega a tempo.
+- Ver no sistema: `/usr/bin/log show --last 5m --predicate 'process=="runningboardd" && eventMessage CONTAINS "Suspending task"'`.
+
 ## Acções delegadas partilhadas (`ui-app/src/app/actions.ts`, ADR-0004 U5)
 
 Os módulos sem despachante próprio emitem `data-action="dono:nome"` (+ `data-on`, o único payload —

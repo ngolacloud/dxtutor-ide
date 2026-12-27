@@ -81,6 +81,7 @@ pub async fn exec(
     stdin: Option<String>,
     timeout_ms: Option<u64>,
 ) -> Result<procs::ExecOut, String> {
+    let _work = crate::awake::hold();
     if git_refused(&program, std::env::var_os("DXTUTOR_SELFTEST").is_some()) {
         return Err(
             "GIT_VIA_EXEC: git runs through the git_* commands (ADR-0012), not exec".into(),
@@ -184,6 +185,7 @@ pub async fn llm_chat(
     req: llm::ChatReq,
     mode: Option<String>,
 ) -> Result<llm::ChatResp, String> {
+    let _work = crate::awake::hold();
     let dir = config_dir(&app)?;
     // The model-call policy decides first (organisation's file, the person's gateway, the open
     // project); the gateway's URL comes from the policy, never from the UI.
@@ -268,6 +270,8 @@ pub fn app_info(app: AppHandle) -> serde_json::Value {
         "selftest": std::env::var("DXTUTOR_SELFTEST").ok(),
         // só estes passos do auto-teste (separados por vírgulas; os outros ficam `skipped`)
         "selftestOnly": std::env::var("DXTUTOR_SELFTEST_ONLY").ok(),
+        // the window of this run was never shown (the «pageAwake» step)
+        "selftestUnseen": crate::awake::never_seen(),
         // «ephemeral»: this run's web storage lives in memory only (the self-test; `crate::ephemeral_web_store`)
         // the local data folder (the Project base…): the self-test's own when `DXTUTOR_DATA_DIR` is set
         "dataDir": crate::local_data_dir(&app).map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),

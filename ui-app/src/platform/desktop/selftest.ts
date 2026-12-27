@@ -3874,6 +3874,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     }
   });
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
+  /* the page of a window nobody sees: asleep at rest, awake while there is work (src-tauri/src/awake.rs) */
+  await step("pageAwake", () => pageAwakeProbe());
   await step("perf", () => perfProbe());
   /* Segurança S5: um comando só trabalha numa pasta que a pessoa abriu (o guarda do Rust, antes do comando) */
   await step("grants", async () => {
@@ -4363,6 +4365,76 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       || !/dxtutor-fake-agent\/gemini$/.test(loginCmd ?? "") || !signedIn || !loginExited || loginRun?.code !== 0
       || !retryCmd?.includes("--acp") || !live || !oldGone || !neverAuth || !calls.includes("session/new") || !mcpOk)
       throw new Error("acpAuth: " + JSON.stringify(out));
+    return out;
+  }
+
+  /** With the window hidden nobody sees it, and macOS suspends its page about 1 s after the last call from
+   *  the app: an answer that arrives then waits for the person to come back. For each kind of work, how late the page
+   *  got the answer and the longest it was stopped; and, at rest, that it is suspended (else the rest proves nothing). macOS gives
+   *  some time to a page seen a moment ago: `--only pageAwake` never shows the window, and only then
+   *  is the rest judged. */
+  async function pageAwakeProbe(): Promise<unknown> {
+    const WORK_S = 4, UNSEEN_MS = 8000, REST_MS = 16_000, LIMIT_MS = 1900;
+    const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+    type Seen = { hidden: boolean; lateMs: number | null; stoppedMs: number };
+    /* `work` gives when it really ended (seconds since the epoch, written by the program itself) */
+    const unseen = async (work: (() => Promise<number>) | null): Promise<Seen> => {
+      let last = Date.now(), stopped = 0;
+      const beat = setInterval(() => { const n = Date.now(); stopped = Math.max(stopped, n - last); last = n; }, 100);
+      const t0 = Date.now(), ms = work ? UNSEEN_MS : REST_MS;
+      try {
+        await invoke("selftest_unseen", { ms });
+        await pause(300);
+        const hidden = document.visibilityState === "hidden";
+        let lateMs: number | null = null;
+        if (work) { const end = await work(); lateMs = Math.round(Date.now() - end * 1000); }
+        const stoppedAtWork = stopped;
+        while (Date.now() - t0 < ms + 700) await pause(100);
+        return { hidden, lateMs, stoppedMs: work ? stoppedAtWork : stopped };
+      } finally { clearInterval(beat); }
+    };
+    const out: Record<string, Seen | string> = {};
+    out.rest = await unseen(null);
+    out.command = await unseen(async () => +(await sh("python3", ["-I", "-c", `import time; time.sleep(${WORK_S}); print(time.time())`])).stdout);
+    /* a turn of the Co-Dev on the person's account (the fake agent): the prompt that ends after WORK_S */
+    const { agents } = await import("../../features/agents/index");
+    const { acpCommand } = await import("../../features/agents/domain/acp");
+    const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    if (cli?.found?.includes("/dxtutor-fake-agent/")) {
+      const fakeDir = cli.found.replace(/\/gemini$/, "");
+      await sh(cli.found, [], { cwd: fakeDir }); // signed in
+      const { run } = await invoke<{ run: string }>("agents_acp_start", { root: R.root, agent: "gemini-cli", command: acpCommand(cli.acp!) });
+      try {
+        out.turn = await unseen(async () => {
+          await invoke("agents_acp_prompt", { run, text: `SLOWTURN ${WORK_S}` });
+          return +(await sh("cat", [fakeDir + "/slow-ended"])).stdout;
+        });
+      } finally { await invoke("agents_acp_stop", { run }); }
+    } else out.turn = "no fake ACP agent on the PATH";
+    /* the program being debugged takes WORK_S to reach the breakpoint, with the Co-Dev driving the session */
+    const host = await invoke<{ python: boolean }>("debug_capabilities", { root: R.root });
+    if (host.python) {
+      const dir = "dbgslow", file = `${dir}/slow.py`;
+      const act = (action: Parameters<typeof dbgAgentAct>[0]["action"], a: object = {}) => dbgAgentAct({ request: "selftest-awake", action, ...a });
+      writeFile(`${workspaceStore.root}${dir}/requirements.txt`, "");
+      writeFile(workspaceStore.root + file, `import time\n\nif __name__ == "__main__":\n    time.sleep(${WORK_S})\n    ended = time.time()\n    print(ended)\n`);
+      flushSave(); await idle();
+      try {
+        await act("break", { file, line: 6 });
+        out.debug = await unseen(async () => {
+          const at = await act("start", { target: `python:${file}` });
+          if (at.state.stop?.line !== 6) throw new Error("pageAwake: the program did not reach the breakpoint: " + JSON.stringify(at).slice(0, 600));
+          return +(at.state.locals?.find((l) => l.name === "ended")?.value ?? NaN);
+        });
+      } finally {
+        await act("clear", { file, line: 6 });
+        if (dbgCurrent()) await dbgStop();
+        await sh("rm", ["-rf", dir]);
+      }
+    } else out.debug = "no debugpy";
+    const bad = Object.entries(out).filter(([k, v]) => k !== "rest" && typeof v !== "string" && !(v.lateMs! < LIMIT_MS && v.stoppedMs < LIMIT_MS)).map(([k]) => k);
+    if (R.info.os === "macos" && R.info.selftestUnseen && !((out.rest as Seen).stoppedMs > LIMIT_MS)) bad.push("rest");
+    if (bad.length) throw new Error(`pageAwake (${bad.join(", ")}): ` + JSON.stringify(out));
     return out;
   }
 

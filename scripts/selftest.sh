@@ -147,6 +147,12 @@ for line in sys.stdin:
     elif meth == "session/set_config_option":
         effort[0] = m["params"].get("value", "")
         send({"jsonrpc": "2.0", "id": mid, "result": efforts()})
+    elif meth == "session/prompt" and m["params"]["prompt"][0].get("text", "").startswith("SLOWTURN "):
+        # «pageAwake»: a turn that says nothing for some seconds and ends; when it ended, for the step to compare
+        import time
+        time.sleep(float(m["params"]["prompt"][0]["text"].split()[1]))
+        with open(os.path.join(here, "slow-ended"), "w") as f: f.write(str(time.time()))
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
     elif meth == "session/prompt" and cwd[0] and ("COMPOSER" in json.dumps(m["params"].get("prompt")) or m["params"]["prompt"][0].get("text", "").startswith("/fake-review")):
         # «acpComposer»: it only records what it was sent, and with which model and effort
         with open(os.path.join(here, "composer.jsonl"), "a") as f:
@@ -223,6 +229,9 @@ chmod +x "$G/dxtutor-fake-agent/npm"
 # run and again after it, into the «webStore» step (scripts/selftest-store.py; the window's store is in memory only)
 # (in $G, not in the repository $T: a step there cleans the untracked files)
 python3 -I scripts/selftest-store.py snapshot "$G/store-before.json" || echo "selftest: the dev app's stores were not read" >&2
+# «pageAwake» on its own: the window is never shown, so its page was never seen and macOS suspends it at once
+# (one seen a moment ago has some time): the step proves that it sleeps at rest and stays awake with work
+UNSEEN=""; [ "$ONLY" = pageAwake ] && UNSEEN=1
 # A app sai com o código dela; o veredicto é o do relatório (uma app que caiu não o escreve).
 # the Project base and the other local data of the run (worktrees, IaC plans, builds) in a folder of its own, never the
 # person's (`crate::local_data_dir`; the «dataDir» step checks it)
@@ -252,7 +261,7 @@ if [ -z "${DOCKER_HOST:-}" ] && command -v docker >/dev/null 2>&1; then
 fi
 if [ -d "$HOME/.docker/cli-plugins" ]; then mkdir -p "$G/home/.docker"; ln -s "$HOME/.docker/cli-plugins" "$G/home/.docker/cli-plugins"; fi
 env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME -u ZDOTDIR -u CODEX_HOME -u DXTUTOR_USER_DIR \
-HOME="$G/home" DXTUTOR_SELFTEST_HOME="$G/home" \
+HOME="$G/home" DXTUTOR_SELFTEST_HOME="$G/home" ${UNSEEN:+DXTUTOR_SELFTEST_UNSEEN=1} \
 PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_KEYCHAIN_SERVICE="$KSVC" DXTUTOR_PROVIDERS_CONFIG="$G/config/providers.json" DXTUTOR_CONFIG_DIR="$G/config" DXTUTOR_DATA_DIR="$G/data" DXTUTOR_GH="$G/gh" DXTUTOR_WHISPER_BIN="$G/dxtutor-fake-agent/fake-whisper" DXTUTOR_WHISPER_MODEL="$G/dxtutor-fake-agent/ggml-fake.bin" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
   ./target/debug/dxtutor-ide "$T" || echo "selftest: a app saiu com o código $?" >&2
 python3 -I scripts/selftest-store.py clear-keychain "$KSVC" || echo "selftest: the run's keychain service $KSVC was not emptied" >&2
