@@ -199,6 +199,7 @@ pub fn check_step(course: &Course, step: &Step) -> Checked {
 fn lesson_verdict(course: &Course, step: &Step) -> Result<String, String> {
     use tutor_core::lesson::Block;
     let run = |code: &str| {
+        tutor_eval::engine_proxy::new_run();
         tutor_eval::run_lesson_program(course, step, code)
             .map_err(|e| format!("could not run: {e}"))
     };
@@ -286,6 +287,7 @@ fn verdict(course: &Course, step: &Step, detail: &mut String) -> Result<String, 
                 .ok_or("project step did not build a phase")?;
             let project = step.project.as_ref().expect("guarded");
             let t0 = std::time::Instant::now();
+            tutor_eval::engine_proxy::new_run();
             let good = tutor_eval::assess_project(&phase, &project.solution)
                 .map_err(|e| format!("evaluator error: {e}"))?;
             if !good.correctness.passed {
@@ -298,6 +300,7 @@ fn verdict(course: &Course, step: &Step, detail: &mut String) -> Result<String, 
                     head(&good.correctness.raw)
                 ));
             }
+            tutor_eval::engine_proxy::new_run();
             let starter = tutor_eval::assess_project(&phase, &Default::default())
                 .map_err(|e| format!("evaluator error: {e}"))?;
             *detail = format!(

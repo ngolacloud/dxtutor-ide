@@ -608,7 +608,9 @@ máquina, pelo mesmo caminho dos projectos, em vez de só ler o Dockerfile. Um p
 `tutor_eval::container_lesson` corre-o comando a comando, e quem decide o que chega ao motor continua a ser a IDE
 (`tutor_course_env::practice`): as mesmas imagens, a mesma gramática, sem rede, com limites, e tudo apagado no fim. Sem o motor,
 responde `LIVE_UNAVAILABLE`. O `dxt plugin validate` lê os programas e o `dxt plugin test` corre-os. O formato está em
-`docs/plugins/README.md`. Os cursos não mudam nesta fatia: os exercícios que ainda têm continuam só a ler-se.
+`docs/plugins/README.md`. A prova de um curso usava um só espaço no motor para tudo: um volume ou o nome de um contentor passava de um
+programa para o seguinte, e da solução para o código inicial, que assim podia falhar pelo motivo errado. Agora cada programa e cada
+avaliação da prova tem a sua corrida (`EngineCall.run`), como quando o aluno carrega em Correr. Os cursos não mudam nesta fatia: os exercícios que ainda têm continuam só a ler-se.
 
 A K7 fica dividida em K7a (o código), K7b e K7c (Docker) e K7d e K7e (Podman). As lições pedem o avaliador 0.12.0, desta fatia: a
 imagem dele tem de ser publicada (ordem do dono) antes de os dois cursos a poderem fixar.
