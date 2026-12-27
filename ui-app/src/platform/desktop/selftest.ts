@@ -261,6 +261,25 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (Object.values(out).some(v => !v)) throw new Error("tabs door: " + JSON.stringify({ ...out, left }));
     return out;
   });
+  /* 2026-12-27: criar o repositório a partir do cartão do chat, com o git real numa pasta vazia: o cartão mostra o comando e a
+     resposta, o botão sai, e a barra de estado diz `main` (não «(detached)») antes do primeiro commit */
+  await step("repoCard", async () => {
+    const back = R.root!, dir = R.info.home + "/repo-card-" + Date.now().toString(36);
+    const find = () => document.querySelector<HTMLElement>('#ag-msgs [data-action="desktop:gitInit"]');
+    await sh("mkdir", ["-p", dir], { cwd: R.info.home });
+    try {
+      if (!(await R.open!(dir))) throw new Error("repo card: the folder did not open: " + R.openError);
+      const btn = find(), bd = btn?.closest<HTMLElement>(".bd");
+      if (!btn || !bd) throw new Error("repo card: no offer in the chat");
+      btn.click();
+      const during = bd.textContent ?? "";
+      for (let i = 0; i < 100 && !(R.git && gitStore.branch === "main"); i++) await new Promise(r => setTimeout(r, 100));
+      const said = bd.textContent ?? "", real = (await sh("git", ["symbolic-ref", "--short", "HEAD"], { cwd: dir })).stdout.trim();
+      const out = { during: during.includes("git init -b main"), answered: said.includes(".git"), noButton: !find(), branch: gitStore.branch === "main", bar: document.getElementById("st-branch-l")?.textContent === "main", real: real === "main" };
+      if (Object.values(out).some(v => !v)) throw new Error("repo card: " + JSON.stringify({ ...out, said, shown: gitStore.branch }));
+      return out;
+    } finally { await R.open!(back); }
+  });
   /* U7p22 do ADR-0011: o `writeFile`, o `refresh`, o `extOf` e o `short` saíram do window. Na app real, um ficheiro escrito
      pelo import aparece no explorador, e o botão «refresh» da moldura (pelo registo) volta a desenhá-lo. */
   await step("workspaceDoor", async () => {
