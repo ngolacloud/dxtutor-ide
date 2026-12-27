@@ -653,3 +653,39 @@ fn an_auto_evaluation_counts_the_repair_of_a_broken_change() {
     assert_eq!((r.track.repairs, r.track.left_failing), (1, 0), "{r:?}");
     assert_eq!((r.track.redone, r.track.asked), (1, 0), "{:?}", r.track);
 }
+
+/// Two changes to one file in the same answer, the second an insert: both are written (before, the insert was refused as
+/// if someone else had edited the file, and the model read it and wrote it again).
+#[test]
+fn an_evaluation_writes_two_changes_of_one_answer_to_the_same_file() {
+    let mut both = edit("c2", "one", "one\nand a half");
+    let insert = call(
+        "c3",
+        "edit_lines",
+        serde_json::json!({"path": "a.txt", "start": 3, "end": 2, "anchor": "", "new_text": "three\n"}),
+    );
+    let calls = both["tool_calls"].as_array_mut().unwrap();
+    calls.push(insert["tool_calls"][0].clone());
+    for mode in ["auto", "assist"] {
+        let (r, last) = evaluate(
+            mode,
+            "one\ntwo\n",
+            serde_json::json!({
+                "id": "t", "title": "t", "language": "none", "category": "feature", "prompt": "change a.txt",
+                "check": "test \"$(cat a.txt | tr '\\n' ,)\" = 'one,and a half,two,three,'"
+            }),
+            vec![
+                call("c1", "read", serde_json::json!({"path": "a.txt"})),
+                call(
+                    "p1",
+                    "exit_plan",
+                    serde_json::json!({"plan": "p", "steps": [{"text": "s", "files": [{"path": "a.txt"}]}]}),
+                ),
+                both.clone(),
+                say("done"),
+            ],
+        );
+        assert!(r.solved, "{mode}: {r:?}\n{last}");
+        assert!(!last.contains("changed before"), "{mode}: {last}");
+    }
+}

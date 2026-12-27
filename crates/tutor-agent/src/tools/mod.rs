@@ -41,10 +41,24 @@ impl std::fmt::Debug for Outliner {
     }
 }
 
+/// One write of the agent's accepted hunks: from which content to which, and the lines each hunk took and left.
+#[derive(Debug, Clone)]
+pub struct OwnWrite {
+    pub before: u64,
+    pub after: u64,
+    /// `(the hunk's lines in `before`, how many lines it left there)`; an insert has `end == start - 1`.
+    pub hunks: Vec<(crate::hunks::LineRange, usize)>,
+}
+
+/// The writes kept per file: far more than one answer of the model changes.
+const OWN_WRITES: usize = 64;
+
 /// Impressão digital do conteúdo de cada ficheiro tal como o agente o viu pela última vez.
 #[derive(Default, Debug)]
 pub struct FileState {
     seen: Mutex<HashMap<PathBuf, u64>>,
+    /// The latest writes of the agent's own hunks, by file, in order ([`OwnWrite`]).
+    own: Mutex<HashMap<PathBuf, Vec<OwnWrite>>>,
     /// Toolset 19 (E1): `write` only creates files; over an existing one it needs `rewrite`.
     strict_writes: std::sync::atomic::AtomicBool,
 }
@@ -63,6 +77,24 @@ impl FileState {
     }
     pub fn seen(&self, p: &std::path::Path) -> Option<u64> {
         self.seen.lock().unwrap().get(p).copied()
+    }
+    pub fn record_own(&self, p: &std::path::Path, w: OwnWrite) {
+        let mut own = self.own.lock().unwrap();
+        let v = own.entry(p.to_path_buf()).or_default();
+        if v.len() == OWN_WRITES {
+            v.remove(0);
+        }
+        v.push(w);
+    }
+    /// The agent's own writes that took the file from `from` to `to`, when nothing else changed it in between.
+    pub fn own_since(&self, p: &std::path::Path, from: u64, to: u64) -> Option<Vec<OwnWrite>> {
+        let own = self.own.lock().unwrap();
+        let v = own.get(p)?;
+        let i = v.iter().rposition(|w| w.before == from)?;
+        let chain = &v[i..];
+        let whole =
+            chain.windows(2).all(|w| w[0].after == w[1].before) && chain.last()?.after == to;
+        whole.then(|| chain.to_vec())
     }
     /// Toolset 19: from now on `write` refuses an existing file unless the call says `rewrite`
     /// (with a reason) — the change goes by `edit`/`edit_lines`, only on the lines that change.

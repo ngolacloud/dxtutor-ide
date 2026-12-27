@@ -71,6 +71,14 @@ caminho). **W1 (2026-12-13, `docs/v2/AUDIT-harness-2.md`):** o mesmo para `run_t
 validação do Auto corre na sandbox da sessão e repõe o que os testes escreveram (`Check.restored`). Ferramenta nova
 que corre um processo no projecto = `writes_by_process() -> true`. Testes: `cargo test -p tutor-agent bash_review
 run_checks --test hunks_loop --test flow --test tools`.
+**Várias alterações ao mesmo ficheiro numa resposta (2026-12-27):** são todas calculadas sobre o mesmo texto. O
+`FileState` guarda as escritas do próprio agente (`OwnWrite`) e o `hunks::apply` desloca a alteração seguinte pelas linhas
+que as anteriores puseram ou tiraram (`shift`), também numa inserção, que não tem linhas antigas por onde se reencontrar
+(antes era recusada como se outra pessoa tivesse editado). Se a cadeia foi interrompida por outra escrita, vale o de
+antes: procura as linhas antigas e, sem elas, recusa. Nas mesmas linhas recusa e diz que foi a alteração anterior do agente.
+**`node --test` é uma verificação segura (2026-12-27):** como o `python3 -m unittest`, em Assistido corre sem perguntar
+(`permissions/shell.rs::node_test`); com uma opção que carrega código, escreve ou fica a vigiar, ou com um ficheiro de fora
+do projecto, pergunta. Testes: `cargo test -p tutor-agent hunks permissions`, `--test headless_agent two_changes`.
 **Vários blocos de uma alteração (2026-12-22):** a alteração só vai para o agente quando todos os blocos estão
 decididos. Dois blocos nas mesmas linhas não se desenham os dois: ganha o que ainda espera por decisão (antes ganhava o
 já decidido, e o «Próximo bloco» não tinha para onde ir — a alteração ficava presa). O `next` vai ao primeiro bloco por
