@@ -39,6 +39,8 @@ pub struct Answered {
     pub allowed: bool,
     /// the run stopped before anyone answered
     pub cancelled: bool,
+    /// nobody was asked: the rules of the mode decided (dxtutor's own final check)
+    pub by_rule: bool,
 }
 
 impl Answered {
@@ -70,6 +72,7 @@ impl Answered {
             // a kind this version does not know lets something happen, for all it can tell
             allowed: option.is_some_and(|o| !o.kind.starts_with("reject")),
             cancelled,
+            by_rule: false,
         }
     }
 
@@ -208,7 +211,11 @@ fn entry(
                 path: p.path.as_deref().map(clip),
                 command: Some(clip(&what)),
                 outcome: Some(p.outcome().into()),
-                decided_by: by(p.cancelled),
+                decided_by: if p.by_rule {
+                    Some("rule".into())
+                } else {
+                    by(p.cancelled)
+                },
                 ..base
             }
         }

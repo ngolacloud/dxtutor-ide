@@ -1238,11 +1238,17 @@ name = "dxtutor-ide"
 version = "0.8.0"
 dependencies = [
  "base64 0.23.1",
+ "block2",
  "cairo-rs",
  "chacha20poly1305",
  "futures-util",
  "libc",
  "local-ip-address",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-web-kit",
  "png",
  "portable-pty",
  "reqwest 0.12.28",
@@ -3118,6 +3124,7 @@ dependencies = [
  "block2",
  "objc2",
  "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-foundation",
  "objc2-quartz-core",
 ]

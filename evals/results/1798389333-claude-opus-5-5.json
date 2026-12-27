@@ -1,0 +1,113 @@
+{
+  "mode": "auto",
+  "model": "claude-opus-5-5",
+  "provider": "claude",
+  "results": [
+    {
+      "agent_seconds": 118.320291375,
+      "asked": 0,
+      "category": "long",
+      "check_output": "✔ add rejects a priority that is not an integer from 1 to 5 (0.228458ms)\n✔ add does not change the list it is given (0.154625ms)\n✔ sorted puts the most urgent first, keeping added order among equals (0.126708ms)\n✔ sorted does not change the list it is given (0.073709ms)\n✔ tag puts a tag on a task once and withTag finds the tasks that have it (0.742167ms)\n✔ tag rejects an unknown id (0.081333ms)\n✔ tag and withTag do not change the list they are given (0.114833ms)\nℹ tests 13\nℹ suites 0\nℹ pass 13\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 106.202875",
+      "check_seconds": 0.206912042,
+      "cost_usd": 0.43229560000000006,
+      "id": "js-long-tasklist",
+      "language": "javascript",
+      "left_failing": 0,
+      "notices": [],
+      "outcome": "done",
+      "redone": 23,
+      "refused": 0,
+      "repairs": 0,
+      "repeated": 0,
+      "requests": 22,
+      "sandboxed": true,
+      "solved": true,
+      "stray": [],
+      "tokens": {
+        "cache_read": 396903,
+        "cache_write": 23859,
+        "input": 50,
+        "output": 11671
+      },
+      "tools": {
+        "bash": 1,
+        "edit": 14,
+        "edit_lines": 5,
+        "git_status": 3,
+        "glob": 1,
+        "grep": 1,
+        "read": 9,
+        "run_tests": 9
+      },
+      "turns": 5,
+      "written": 103
+    },
+    {
+      "agent_seconds": 131.622640625,
+      "asked": 0,
+      "category": "long",
+      "check_output": "----------------------------------------------------------------------\nRan 20 tests in 0.027s\n\nOK",
+      "check_seconds": 0.207455709,
+      "cost_usd": 0.5041620000000001,
+      "id": "py-long-orders",
+      "language": "python",
+      "left_failing": 0,
+      "notices": [],
+      "outcome": "done",
+      "redone": 11,
+      "refused": 0,
+      "repairs": 0,
+      "repeated": 0,
+      "requests": 24,
+      "sandboxed": true,
+      "solved": true,
+      "stray": [],
+      "tokens": {
+        "cache_read": 416000,
+        "cache_write": 27350,
+        "input": 56,
+        "output": 12868
+      },
+      "tools": {
+        "bash": 1,
+        "edit": 15,
+        "edit_lines": 4,
+        "glob": 1,
+        "read": 13,
+        "run_tests": 6,
+        "write": 1
+      },
+      "turns": 6,
+      "written": 201
+    }
+  ],
+  "summary": {
+    "agent_seconds": 249.94293199999998,
+    "by_category": {
+      "long": [
+        2,
+        2
+      ]
+    },
+    "by_language": {
+      "javascript": [
+        1,
+        1
+      ],
+      "python": [
+        1,
+        1
+      ]
+    },
+    "cost_usd": 0.9364576000000002,
+    "rate": 1.0,
+    "solved": 2,
+    "tasks": 2,
+    "tokens": {
+      "cache_read": 812903,
+      "cache_write": 51209,
+      "input": 106,
+      "output": 24539
+    }
+  }
+}

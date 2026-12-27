@@ -2,7 +2,7 @@
 //! window by default, and a network that reaches only this machine.
 //!
 //! Which browser: `DXTUTOR_BROWSER` (a path), else Chrome, Chromium, Edge, Brave or Chrome for Testing where each
-//! system installs them. None is bundled: without one the tool says how to get one.
+//! system installs them, else the Chromium Playwright downloaded (macOS, Linux). None is bundled: without one the tool says how to get one.
 //!
 //! The network rule is the browser's, so it holds for everything the page does (links, redirects, `fetch`, images,
 //! WebSockets, a typed address), not just for the addresses the tool opens:
@@ -84,7 +84,56 @@ pub fn candidates() -> Vec<PathBuf> {
         }
         out.push(PathBuf::from("/snap/bin/chromium"));
     }
+    out.extend(playwright());
     out
+}
+
+/// The Chromium Playwright keeps for its tests, newest first: many machines have it and no installed browser.
+fn playwright() -> Vec<PathBuf> {
+    let cache = if cfg!(target_os = "macos") {
+        "Library/Caches/ms-playwright"
+    } else if cfg!(target_os = "linux") {
+        ".cache/ms-playwright"
+    } else {
+        return vec![];
+    };
+    match std::env::var_os("HOME") {
+        Some(h) => playwright_in(&PathBuf::from(h).join(cache)),
+        None => vec![],
+    }
+}
+
+fn playwright_in(cache: &Path) -> Vec<PathBuf> {
+    let dirs = |p: &Path, prefix: &str| -> Vec<PathBuf> {
+        std::fs::read_dir(p)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(prefix))
+            .map(|e| e.path())
+            .collect()
+    };
+    let mut builds: Vec<(u32, PathBuf)> = dirs(cache, "chromium-")
+        .into_iter()
+        .filter_map(|p| {
+            let n = p.file_name()?.to_str()?.rsplit('-').next()?.parse().ok()?;
+            Some((n, p))
+        })
+        .collect();
+    builds.sort_by_key(|b| std::cmp::Reverse(b.0));
+    builds
+        .iter()
+        // `chrome-mac`, `chrome-mac-arm64`, `chrome-linux`, `chrome-linux64`
+        .flat_map(|(_, p)| dirs(p, "chrome-"))
+        .flat_map(|d| {
+            [
+                "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+                "Chromium.app/Contents/MacOS/Chromium",
+                "chrome",
+            ]
+            .map(|b| d.join(b))
+        })
+        .collect()
 }
 
 /// The browser to drive: `DXTUTOR_BROWSER` when set (it must exist), else the first candidate installed.
@@ -322,6 +371,30 @@ mod tests {
         let headed = args(Path::new("/tmp/p"), true, false);
         assert!(!headed.iter().any(|x| x.starts_with("--headless")));
         assert!(headed.iter().any(|x| x == "--remote-debugging-port=0"));
+    }
+
+    #[test]
+    fn the_newest_chromium_of_playwright_is_a_browser_too() {
+        let d = tempfile::tempdir().unwrap();
+        let bin = |build: &str| {
+            d.path().join(build).join(
+                "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+            )
+        };
+        for b in [
+            "chromium-999",
+            "chromium-1260",
+            "chromium_headless_shell-1300",
+        ] {
+            std::fs::create_dir_all(bin(b).parent().unwrap()).unwrap();
+            std::fs::write(bin(b), "").unwrap();
+        }
+        let found: Vec<_> = playwright_in(d.path())
+            .into_iter()
+            .filter(|p| p.is_file())
+            .collect();
+        assert_eq!(found, [bin("chromium-1260"), bin("chromium-999")]);
+        assert!(playwright_in(&d.path().join("nope")).is_empty());
     }
 
     #[test]

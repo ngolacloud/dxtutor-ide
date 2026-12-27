@@ -1,6 +1,6 @@
 //! The «Scheduled agents» panel (UI phase 10a) over the H6c scheduled agents (`crate::schedule`). The rules stay in
 //! `schedule.rs`: a schedule is the PERSON's (the IDE's config, never a project file), read-only unless it writes,
-//! installed as a `systemd --user` timer that runs this same binary. Here only what the panel needs: the state of each
+//! installed as a timer of the system (systemd or launchd) that runs this same binary. Here only what the panel needs: the state of each
 //! (its timer, whether it runs now, its last runs, masked), the plan the approval dialog shows, and the actions —
 //! add, remove, pause/resume, run now — each recorded in the audit log of the schedule's folder before and with the
 //! result (`schedules` / `schedule.<action>`); without the audit nothing is done.
@@ -131,16 +131,13 @@ pub async fn schedule_add(
     .await
 }
 
-/// Removes a schedule: its timer stops and its units go; its kept runs stay. Audited in its folder.
+/// Removes a schedule: its timer stops and its files go; its kept runs stay. Audited in its folder.
 #[tauri::command]
 pub async fn schedule_remove(app: tauri::AppHandle, id: String) -> Result<(), String> {
     blocking(move || {
         let env = Env::current();
         let s = schedule::get(&env, &id)?;
-        let command = format!(
-            "systemctl --user disable --now dxtutor-agent-{}.timer && remove its units",
-            s.id
-        );
+        let command = schedule::commands_of(&env, "remove", &s).join(" && ");
         audited(&audit_for(&app, &s.cwd), "remove", command, &s.cwd, || {
             schedule::remove_in(&env, &s.id).map(|_| ())
         })
@@ -158,13 +155,8 @@ pub async fn schedule_pause(
     blocking(move || {
         let env = Env::current();
         let s = schedule::get(&env, &id)?;
-        let verb = if paused {
-            "disable --now"
-        } else {
-            "enable --now"
-        };
-        let command = format!("systemctl --user {verb} dxtutor-agent-{}.timer", s.id);
         let action = if paused { "pause" } else { "resume" };
+        let command = schedule::commands_of(&env, action, &s).join(" && ");
         audited(&audit_for(&app, &s.cwd), action, command, &s.cwd, || {
             schedule::set_paused(&env, &s.id, paused)
         })
@@ -172,15 +164,15 @@ pub async fn schedule_pause(
     .await
 }
 
-/// Runs a schedule now, as its timer would (systemd starts its service in the background). Audited in its folder.
+/// Runs a schedule now, as its timer would (the system starts it in the background). Audited in its folder.
 #[tauri::command]
 pub async fn schedule_run(app: tauri::AppHandle, id: String) -> Result<Schedule, String> {
     blocking(move || {
         let env = Env::current();
         let s = schedule::get(&env, &id)?;
         let command = format!(
-            "systemctl --user start --no-block dxtutor-agent-{}.service ({})",
-            s.id,
+            "{} ({})",
+            schedule::commands_of(&env, "run", &s).join(" && "),
             if s.write { "may write" } else { "read-only" }
         );
         audited(&audit_for(&app, &s.cwd), "run", command, &s.cwd, || {

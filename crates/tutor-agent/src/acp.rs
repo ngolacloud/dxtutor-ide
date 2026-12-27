@@ -194,6 +194,11 @@ pub fn is_auth_error(code: Option<i64>, message: &str) -> bool {
     .any(|p| m.contains(p))
 }
 
+/// Does the agent take images in a prompt (its answer to `initialize`)?
+pub fn takes_images(init: &Value) -> bool {
+    init["agentCapabilities"]["promptCapabilities"]["image"] == true
+}
+
 type Waiter = mpsc::Sender<Result<Value, String>>;
 
 /// A running ACP agent and the connection to it.
@@ -370,7 +375,39 @@ impl Client {
             .as_str()
             .map(str::to_string)
             .ok_or_else(|| "the agent did not give a session id".to_string())?;
-        let switched = match (asking_mode(&r), asking_option(&r)) {
+        self.asks_first(&session, &r)?;
+        Ok((session, r))
+    }
+
+    /// Takes up `session` again, a conversation the agent keeps (`init`: its answer to `initialize`): `session/load`,
+    /// which replays it in updates before it answers, or `session/resume`, which does not. The session is put in the mode
+    /// that asks before each edit, as a new one. What the agent answered: its modes, models and options.
+    pub fn resume_session(
+        &self,
+        init: &Value,
+        session: &str,
+        cwd: &Path,
+        mcp: &[McpStdio],
+        meta: Option<&Value>,
+    ) -> Result<Value, String> {
+        let caps = &init["agentCapabilities"];
+        let method = if caps["loadSession"] == true {
+            "session/load"
+        } else if caps["sessionCapabilities"]["resume"].is_object() {
+            "session/resume"
+        } else {
+            return Err("the agent does not take up earlier conversations".into());
+        };
+        let mut params = new_session_params_meta(cwd, mcp, meta);
+        params["sessionId"] = json!(session);
+        let r = self.request(method, params)?;
+        self.asks_first(session, &r)?;
+        Ok(r)
+    }
+
+    /// Puts `session` in the mode that asks before each edit, when the agent offers one ([`asking_mode`]).
+    fn asks_first(&self, session: &str, r: &Value) -> Result<(), String> {
+        let switched = match (asking_mode(r), asking_option(r)) {
             (Some(mode), _) => Some((
                 mode.clone(),
                 self.request(
@@ -393,7 +430,7 @@ impl Client {
                 "the agent did not switch to the mode «{mode}», which asks before each edit: {e}"
             ));
         }
-        Ok((session, r))
+        Ok(())
     }
 
     /// Sets the options the person chose for this agent (`id → value`) on `session`, whose `session/new`
@@ -467,9 +504,25 @@ impl Client {
 
     /// `session/prompt` with a text: the `stopReason` (blocks for the whole turn).
     pub fn prompt(&self, session: &str, text: &str) -> Result<String, String> {
+        self.prompt_with(session, text, &[])
+    }
+
+    /// [`Client::prompt`] with images after the text (only for an agent that [`takes_images`]).
+    pub fn prompt_with(
+        &self,
+        session: &str,
+        text: &str,
+        images: &[crate::types::Image],
+    ) -> Result<String, String> {
+        let mut prompt = vec![json!({"type": "text", "text": text})];
+        prompt.extend(
+            images
+                .iter()
+                .map(|i| json!({"type": "image", "mimeType": i.media_type, "data": i.data})),
+        );
         let r = self.request(
             "session/prompt",
-            json!({"sessionId": session, "prompt": [{"type": "text", "text": text}]}),
+            json!({"sessionId": session, "prompt": prompt}),
         )?;
         Ok(r["stopReason"].as_str().unwrap_or("end_turn").to_string())
     }

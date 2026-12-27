@@ -102,24 +102,13 @@ pub fn read_result(stdout: &str, r: &mut TaskResult) {
 
 /// Runs one task with Claude Code and checks it with the hidden tests.
 pub fn run_task(t: &Task, cfg: &ClaudeCodeConfig) -> TaskResult {
-    let mut r = TaskResult {
-        id: t.id.clone(),
-        language: t.language.clone(),
-        category: t.category.clone(),
-        solved: false,
-        outcome: String::new(),
-        turns: 0,
-        requests: 0,
-        tokens: Tokens::default(),
-        cost_usd: None,
-        agent_seconds: 0.0,
-        check_seconds: 0.0,
-        tools: Default::default(),
-        refused: 0,
-        notices: vec!["Claude Code: its own permissions, no OS sandbox from the evaluation".into()],
-        sandboxed: false,
-        check_output: String::new(),
-    };
+    let mut r = TaskResult::new(t);
+    r.notices = vec!["Claude Code: its own permissions, no OS sandbox from the evaluation".into()];
+    if !t.steps.is_empty() {
+        r.outcome =
+            "error: a long task is a conversation, and this runner sends one message".into();
+        return r;
+    }
     let dir = match prepare(t, &cfg.scratch.join("claude-code"), false) {
         Ok(d) => d,
         Err(e) => {
@@ -250,6 +239,7 @@ mod tests {
             refused: 0,
             notices: vec![],
             sandboxed: false,
+            track: Default::default(),
             check_output: String::new(),
         }
     }

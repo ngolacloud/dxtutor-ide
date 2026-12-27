@@ -98,9 +98,9 @@ pub async fn codev_agent_start(
         );
     });
     // H7: the `preview` tool asks this window for a screenshot of a localhost page (`codev-agent://preview`); the
-    // capture is WebKitGTK's, so only on Linux
-    let preview: Option<std::sync::Arc<dyn tutor_agent::tool::Tool>> = cfg!(target_os = "linux")
-        .then(|| {
+    // capture is WebKitGTK's or WKWebView's, so only on Linux and macOS
+    let preview: Option<std::sync::Arc<dyn tutor_agent::tool::Tool>> =
+        cfg!(any(target_os = "linux", target_os = "macos")).then(|| {
             let em = app.clone();
             std::sync::Arc::new(crate::preview_tool::PreviewTool::new(
                 std::sync::Arc::new(move |v| {
@@ -261,7 +261,7 @@ pub struct ImageIn {
 }
 
 /// At most 8 images per message, each a PNG/JPEG/GIF/WebP of at most `MAX_IMAGE_BYTES`.
-fn images_in(v: Vec<ImageIn>) -> Result<Vec<tutor_agent::types::Image>, String> {
+pub(super) fn images_in(v: Vec<ImageIn>) -> Result<Vec<tutor_agent::types::Image>, String> {
     if v.len() > 8 {
         return Err("at most 8 images per message".into());
     }
