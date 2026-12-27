@@ -45,8 +45,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K4d | SQL: engenharia, `sql-udb1` a `sql-udb6` | 6 | feita (#@@K4d@@, 2026-12-27); provas abaixo |
 | K4e | SQL: 16 a 22 (CTE, CTE recursivas, janelas, JSON, datas, triggers) | 7 | feita (#@@K4e@@, 2026-12-27); provas abaixo |
 | K4f | SQL: 23 a 28 (optimização, hierarquias, falhas e sequências, tabelas dinâmicas, limpeza, análise) | 6 | feita (#@@K4f@@, 2026-12-27); provas abaixo |
-| K5a | Swift: 1 a 6 (básico) | 6 | em PR (2026-12-27); provas abaixo |
-| K5b | Swift: 7 a 11 (opcionais, colecções e as suas operações, estruturas, classes) | 5 | por fazer |
+| K5a | Swift: 1 a 6 (básico) | 6 | feita (#@@K5a@@, 2026-12-27); provas abaixo |
+| K5b | Swift: 7 a 11 (opcionais, colecções e as suas operações, estruturas, classes) | 5 | em PR (2026-12-27); provas abaixo |
 | K5c | Swift: 12 a 16 (enumerações, protocolos, closures, erros, genéricos) | 5 | por fazer |
 | K5d | Swift: 17 a 21 (JSON, datas, tratar texto, igualdade e hash, tipos de valor) | 5 | por fazer |
 | K5e | Swift: 22 a 28 (async/await, grupos de tarefas, actores, sequências assíncronas, result builders, ARC, iteradores) | 7 | por fazer |
@@ -108,7 +108,7 @@ id, os testes, a solução e o código inicial, e os exercícios de copiar saír
 
 ### K1d — C#, unidades 17 a 21 (2026-12-26)
 
-Cinco lições em inglês e pt-AO (32 programas) e 15 desafios. Como nas anteriores, o primeiro desafio de cada unidade mantém o
+Cinco lições em inglês e pt-AO (27 programas) e 15 desafios. Como nas anteriores, o primeiro desafio de cada unidade mantém o
 id, os testes, a solução e o código inicial, e os exercícios de copiar saíram. O curso passa a 149 passos; o plugin continua na
 2.1.0, ainda por publicar.
 
@@ -436,7 +436,7 @@ copiar destas unidades saíram. O curso passa de 155 para 149 passos, e o plugin
 
 ### K4e — SQL, unidades 16 a 22 (2026-12-27)
 
-Sete lições em inglês e pt-AO (32 programas) e 21 desafios: `WITH`, recursão, janelas, JSON, datas e gatilhos. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
+Sete lições em inglês e pt-AO (27 programas) e 21 desafios: `WITH`, recursão, janelas, JSON, datas e gatilhos. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
 copiar destas unidades saíram. O curso passa de 149 para 142 passos, e o plugin continua na 2.1.0, ainda por publicar.
 
 1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 142 passaram, 0
@@ -478,6 +478,20 @@ copiar destas unidades saíram. O curso passa de 170 para 164 passos, com a apre
    perguntas que se podem correr e a saída de cada desenho passo a passo foram corridas no contentor, os 18 códigos iniciais
    falham nos testes, e as mensagens de erro que as lições citam são as do compilador. Lições e enunciados desenhados pelo
    leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K5b — Swift, unidades 7 a 11 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (27 programas) e 15 desafios: opcionais, colecções, operações sobre colecções, estruturas, classes. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
+copiar destas unidades saíram. O curso passa de 164 para 159 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso (Swift 6.4.3), com as opções sem rede (arm64): 159
+   passaram, 0 falharam; `dxt plugin validate courses/swift --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do
+   `tutor-core`, do `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas das quatro perguntas que se podem correr e a
+   saída de cada desenho passo a passo foram corridas no contentor, os 15 códigos iniciais falham nos testes, e as mensagens de
+   erro que as lições citam são as do compilador. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
