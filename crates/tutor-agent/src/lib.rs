@@ -46,6 +46,7 @@ pub mod plugins;
 pub mod provider;
 pub mod quota;
 pub mod redact;
+pub mod repeats;
 pub mod report;
 pub mod retry;
 pub mod sandbox;

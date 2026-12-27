@@ -266,7 +266,7 @@ export function reduceAgentEvent(
       case "served_by":
         return { ...s, model: e.model };
       case "done": {
-        const failed = e.outcome.type === "refused" || e.outcome.type === "iteration_limit";
+        const failed = ["refused", "iteration_limit", "stuck"].includes(e.outcome.type);
         return {
           ...s,
           status: failed ? "failed" : "done",

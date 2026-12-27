@@ -5,12 +5,13 @@
 //! cargo run -p dxtutor-ide --example codev-eval -- verify [--only id,id]
 //! cargo run -p dxtutor-ide --example codev-eval -- run [--only id,id] [--provider claude] [--model M] [--light-subagents]
 //!                                                     [--effort high] [--out evals/results] [--followups 1]
+//!                                                     [--mode auto|assist|manual] [--budget USD]
 //! cargo run -p dxtutor-ide --example codev-eval -- claude-code [--only id,id] [--model M] [--effort E]
 //!                                                     [--budget USD] [--claude PATH] [--out evals/results]
 //! ```
 //! `verify` needs no model: each task's unsolved project must fail its check and the reference
 //! solution must pass it. `run` spends tokens: the keys come from the keychain, the app's `keys.json`
-//! (`DXTUTOR_CONFIG_DIR`, by default `~/.config/ao.ngolacloud.dxtutor-ide`) or the environment.
+//! (`DXTUTOR_CONFIG_DIR`, by default the app's own folder on each OS) or the environment.
 
 use std::path::PathBuf;
 
@@ -21,6 +22,30 @@ fn arg(args: &[String], name: &str) -> Option<String> {
         .position(|a| a == name)
         .and_then(|i| args.get(i + 1))
         .cloned()
+}
+
+/// `--mode`: a typo must not run (and spend) in another mode.
+fn mode(args: &[String]) -> String {
+    let m = arg(args, "--mode").unwrap_or_else(|| "auto".into());
+    if !["auto", "assist", "manual"].contains(&m.as_str()) {
+        eprintln!("--mode is auto, assist or manual (not {m})");
+        std::process::exit(2);
+    }
+    m
+}
+
+/// `--budget USD` for the whole run: what is not an amount stops it, never runs without a limit.
+fn budget(args: &[String]) -> Option<f64> {
+    if !args.iter().any(|a| a == "--budget") {
+        return None;
+    }
+    match arg(args, "--budget").and_then(|v| v.parse::<f64>().ok()) {
+        Some(b) if b.is_finite() && b > 0.0 => Some(b),
+        _ => {
+            eprintln!("--budget needs dollars above 0");
+            std::process::exit(2);
+        }
+    }
 }
 
 fn main() {
@@ -53,7 +78,8 @@ fn main() {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let scratch = std::env::temp_dir().join(format!("dxtutor-eval-{stamp}"));
+    // one folder per run: several can start in the same second
+    let scratch = std::env::temp_dir().join(format!("dxtutor-eval-{stamp}-{}", std::process::id()));
     match args.first().map(String::as_str) {
         Some("verify") => {
             let mut bad = 0;
@@ -71,28 +97,41 @@ fn main() {
             std::process::exit(i32::from(bad > 0));
         }
         Some("run") => {
+            let budget = budget(&args);
+            let mode = mode(&args);
             let provider = arg(&args, "--provider").unwrap_or_else(|| "claude".into());
             let model = arg(&args, "--model");
             let cfg = eval::RunConfig {
                 provider: provider.clone(),
                 model: model.clone(),
                 effort: arg(&args, "--effort"),
-                key_dir: std::env::var_os("DXTUTOR_CONFIG_DIR")
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| {
-                        PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-                            .join(".config/ao.ngolacloud.dxtutor-ide")
-                    }),
+                key_dir: dxtutor_ide_lib::headless::config_dir(),
                 scratch: scratch.clone(),
                 max_followups: arg(&args, "--followups")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(1),
                 light_subagents: args.iter().any(|a| a == "--light-subagents"),
+                mode: mode.clone(),
+                max_cost: None,
+                ollama_host: None,
             };
             let model = dxtutor_ide_lib::codev_agent::resolve_model(&provider, model.as_deref());
-            let mut results = vec![];
+            let mut results: Vec<eval::TaskResult> = vec![];
             for t in &tasks {
+                let spent: f64 = results.iter().filter_map(|r| r.cost_usd).sum();
+                let left = budget.map(|b| b - spent);
+                if left.is_some_and(|l| l <= 0.0) {
+                    eprintln!(
+                        "the budget is spent: {} and the ones after it did not run",
+                        t.id
+                    );
+                    break;
+                }
                 eprintln!("… {}", t.id);
+                let cfg = eval::RunConfig {
+                    max_cost: left,
+                    ..cfg.clone()
+                };
                 let r = eval::run_task(t, &cfg);
                 eprintln!(
                     "{} {} — {} · {} requests · {} out tokens · {}",
@@ -103,14 +142,24 @@ fn main() {
                     r.tokens.output,
                     r.cost_usd.map_or("—".into(), |c| format!("${c:.3}"))
                 );
+                let unpriced = budget.is_some() && r.cost_usd.is_none();
                 results.push(r);
+                if unpriced {
+                    eprintln!("no cost known for that run: the budget cannot be kept, stopping");
+                    break;
+                }
             }
             let s = eval::summarize(&results);
             let out = arg(&args, "--out")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| root.join("evals/results"));
             let _ = std::fs::create_dir_all(&out);
-            let json = serde_json::json!({ "model": model, "provider": provider, "summary": s, "results": results });
+            let model = if mode == "auto" {
+                model
+            } else {
+                format!("{model}-{mode}")
+            };
+            let json = serde_json::json!({ "model": model, "provider": provider, "mode": mode, "summary": s, "results": results });
             let _ = std::fs::write(
                 out.join(eval::report_name(stamp, &model, "json")),
                 serde_json::to_string_pretty(&json).unwrap(),
@@ -168,7 +217,7 @@ fn main() {
             println!("{md}\nprojects kept in {}", scratch.display());
         }
         _ => {
-            eprintln!("usage: codev-eval verify|run|claude-code [--only id,id] [--provider P] [--model M] [--effort E] [--out DIR]");
+            eprintln!("usage: codev-eval verify|run|claude-code [--only id,id] [--provider P] [--model M] [--effort E] [--mode auto|assist|manual] [--budget USD] [--out DIR]");
             std::process::exit(2);
         }
     }
