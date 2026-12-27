@@ -1647,8 +1647,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       // Auto fixes what it broke before undoing it: the chat's event of that moment is one the page knows
       const { parseAgentEvent } = await import("../../features/codev/domain/agent-events");
       const repairing = !!parseAgentEvent({ session: "s", event: { kind: "validation", status: "repairing", checks: [], baseline: [] } });
-      const out = { row, closed, stuck, repairing };
-      if (!/editor/.test(row) || !row.includes(composerText("modeD_assist")) || !closed || !/run_tests .*5/.test(stuck) || !repairing) throw new Error("codev course: " + JSON.stringify(out));
+      // Manual and Assisted end a turn with a final check, said as such (never «provisional»)
+      const finalCheck = translator(CODEV_ENGINE_MESSAGES)("checkPassed", { cmds: "npm test" });
+      const out = { row, closed, stuck, repairing, finalCheck };
+      if (!/editor/.test(row) || !row.includes(composerText("modeD_assist")) || !closed || !/run_tests .*5/.test(stuck) || !repairing || !finalCheck.includes("npm test")) throw new Error("codev course: " + JSON.stringify(out));
       return out;
     });
     // ADR-0011 U7p25: the git state, the environments and «Under the hood» off the window — the branch git really has is the

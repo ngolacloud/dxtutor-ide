@@ -84,6 +84,7 @@ pub(super) fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
             status: ValidationStatus::Skipped,
             checks: vec![],
             baseline,
+            accepted: false,
         });
         emit(AgentEvent::Notice {
             text: if turn.repairs > 0 {
@@ -103,6 +104,7 @@ pub(super) fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
             status: ValidationStatus::Running,
             checks: vec![],
             baseline: baseline.clone(),
+            accepted: false,
         });
         hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref())
     });
@@ -112,6 +114,7 @@ pub(super) fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
             status: ValidationStatus::Passed,
             checks: after,
             baseline,
+            accepted: false,
         });
         record_change_sets(s, &turn.provisional_meta, "validation", emit);
         return;
@@ -143,6 +146,7 @@ pub(super) fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
         status: ValidationStatus::Failed,
         checks: after,
         baseline,
+        accepted: false,
     });
     let (human, model) = match restored {
         Ok(_) => (

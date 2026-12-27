@@ -2492,7 +2492,7 @@ fn a_question_blocks_the_issue_and_suggestions_wait_in_the_inbox() {
         .unwrap()
         .push(("Renomear Parser::go".into(), "src/p.rs 12".into()));
     let evs = RefCell::new(vec![]);
-    settle_flow(&s, &|e| evs.borrow_mut().push(e));
+    settle_flow(&s, &[], &|e| evs.borrow_mut().push(e));
     assert!(evs
         .borrow()
         .iter()
@@ -2671,7 +2671,7 @@ fn a_session_in_a_project_works_on_that_projects_issue_not_the_roots_of_the_same
     // started, asked and audited on the project's board; the root's DX-1 is untouched
     start_work(&s, "DX-1", None).unwrap();
     *s.flow.question.lock().unwrap() = Some("Qual?".into());
-    settle_flow(&s, &|_| {});
+    settle_flow(&s, &[], &|_| {});
     let one = |board: &str| st.load(board, 2).unwrap().issues[0].clone();
     assert_eq!(one(&web).state, "progress");
     assert_eq!(one(&web).blocked.as_deref(), Some("dúvida: Qual?"));
@@ -2799,7 +2799,7 @@ fn the_criteria_table_sends_the_issue_to_review_and_failing_tests_send_it_back()
         *s.flow.finished.lock().unwrap() =
             Some(serde_json::json!({"criteria": [{"index": 1, "met": true, "evidence": "t"}]}));
         let evs = RefCell::new(vec![]);
-        settle_flow(&s, &|e| evs.borrow_mut().push(e));
+        settle_flow(&s, &[], &|e| evs.borrow_mut().push(e));
         let st = tutor_board::project::ProjectStore::open(&d.path().join("board.sqlite3")).unwrap();
         let i = st
             .load(&root, 3)
@@ -2835,7 +2835,7 @@ fn checks_that_do_not_finish_leave_the_issue_in_review_and_say_so() {
     s.agent.ctx.cancel.store(true, Ordering::SeqCst);
     let evs = RefCell::new(vec![]);
     let t0 = std::time::Instant::now();
-    settle_flow(&s, &|e| evs.borrow_mut().push(e));
+    settle_flow(&s, &[], &|e| evs.borrow_mut().push(e));
     assert!(t0.elapsed() < std::time::Duration::from_secs(20));
     let st = tutor_board::project::ProjectStore::open(&d.path().join("board.sqlite3")).unwrap();
     let i = st
@@ -2939,7 +2939,7 @@ fn a_full_review_column_keeps_the_finished_issue_in_progress_and_says_why() {
     *s.flow.finished.lock().unwrap() =
         Some(serde_json::json!({"criteria": [{"index": 1, "met": true, "evidence": "t"}]}));
     let evs = RefCell::new(vec![]);
-    settle_flow(&s, &|e| evs.borrow_mut().push(e));
+    settle_flow(&s, &[], &|e| evs.borrow_mut().push(e));
     assert_eq!(st.load(&root, 3).unwrap().issues[0].state, "progress");
     let finish = st
         .audit(&root, Some("DX-1"))
@@ -2953,6 +2953,34 @@ fn a_full_review_column_keeps_the_finished_issue_in_progress_and_says_why() {
         .borrow()
         .iter()
         .any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("não passou a Review"))));
+}
+
+#[test]
+fn a_finished_issue_uses_the_checks_the_turn_just_ran() {
+    // run again, this command would fail
+    let (d, _id, s, root) = issue_session("false");
+    let mut st = tutor_board::project::ProjectStore::open(&d.path().join("board.sqlite3")).unwrap();
+    let v = serde_json::json!({"op": "move", "key": "DX-1", "to": "progress"});
+    st.apply(&root, "ana", 2, serde_json::from_value(v).unwrap())
+        .unwrap();
+    *s.issue_key.lock().unwrap() = Some("DX-1".into());
+    *s.flow.finished.lock().unwrap() =
+        Some(serde_json::json!({"criteria": [{"index": 1, "met": true, "evidence": "t"}]}));
+    let ran: Vec<Check> = s
+        .checks
+        .iter()
+        .map(|c| Check {
+            command: c.clone(),
+            ok: true,
+            summary: "ok".into(),
+            restored: vec![],
+            unfinished: false,
+            output: String::new(),
+        })
+        .collect();
+    assert!(!ran.is_empty());
+    settle_flow(&s, &ran, &|_| {});
+    assert_eq!(st.load(&root, 3).unwrap().issues[0].state, "review");
 }
 
 #[test]
@@ -4142,4 +4170,211 @@ fn an_issue_whose_work_was_undone_is_not_finished() {
     );
     assert!(s.flow.finished.lock().unwrap().is_none());
     close(&id);
+}
+
+/// An edit session in `mode` whose person approves the plan and every command, and accepts every block unless `take`
+/// says no; the events, the requests to the model and what the person was asked.
+fn reviewed_turn(
+    mode: &str,
+    test_cmd: Option<&str>,
+    replies: Vec<&'static str>,
+    allow: fn(&ApprovalRequest) -> bool,
+) -> (
+    tempfile::TempDir,
+    String,
+    Vec<AgentEvent>,
+    Vec<String>,
+    Vec<String>,
+) {
+    let (url, server) = serve_chat(replies);
+    let (d, first) = auto_repo("true");
+    close(&first);
+    let spec = StartSpec {
+        root: d.path().display().to_string(),
+        mode: Some(mode.into()),
+        test_cmd: test_cmd.map(str::to_string),
+        sessions_base: Some(d.path().join(".git").join("sessions")),
+        review_edits: true,
+        unguided: true,
+        provider: Some("ollama".into()),
+        ollama_host: Some(url),
+        ..Default::default()
+    };
+    let id = start(spec, &key("sk"), None).unwrap();
+    // the plan is not what these tests are about: it is approved
+    get(&id)
+        .unwrap()
+        .flow
+        .plan_approved
+        .store(true, Ordering::SeqCst);
+    get(&id).unwrap().interrupted.store(true, Ordering::SeqCst);
+    *get(&id).unwrap().flow.plan.lock().unwrap() = Some(Default::default());
+    let evs = RefCell::new(vec![]);
+    let asked = RefCell::new(vec![]);
+    let r = send(
+        &id,
+        Some("faz".into()),
+        Some(serde_json::from_value(serde_json::json!({"kind": "chat"})).unwrap()),
+        &mut |e| {
+            if let AgentEvent::HunkReview { call, .. } = &e {
+                assert!(approve(&id, call, true, None, false));
+            }
+            evs.borrow_mut().push(e)
+        },
+        &mut |a| {
+            asked.borrow_mut().push(a.call.name.clone());
+            assert!(approve(&id, &a.call.id, allow(a), None, false));
+        },
+    );
+    assert!(r.is_ok(), "{r:?}");
+    (
+        d,
+        id,
+        evs.into_inner(),
+        server.join().unwrap(),
+        asked.into_inner(),
+    )
+}
+
+const ONE_NEEDS_TWO: &str =
+    "test ! -e one.txt || test -e two.txt || { echo falta o two.txt; exit 1; }";
+const WRITES_CODE: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"write","arguments":{"path":"one.rs","content":"1\n"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+const FIXES_CODE: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"write","arguments":{"path":"two.rs","content":"2\n"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+const RUNS_TESTS: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"run_tests","arguments":{}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+
+#[test]
+fn assisted_ends_a_turn_with_the_checks_and_proposes_one_fix() {
+    let cmd = "test ! -e one.rs || test -e two.rs || { echo falta o two.rs; exit 1; }";
+    let (d, id, evs, asked, _) = reviewed_turn(
+        "assist",
+        Some(cmd),
+        vec![WRITES_CODE, HALF_DONE, FIXES_CODE, HALF_DONE],
+        |_| true,
+    );
+    assert_eq!(statuses(&evs), ["repairing", "passed"]);
+    assert!(
+        asked[2].contains("verificação final do turno falhou")
+            && asked[2].contains("falta o two.rs")
+            && asked[2].contains("Não se sabe se já falhavam"),
+        "{}",
+        asked[2]
+    );
+    assert!(d.path().join("two.rs").exists());
+    close(&id);
+
+    // a fix that does not come: said, and what the person accepted stays
+    let (d, id, evs, asked, _) = reviewed_turn(
+        "assist",
+        Some("test ! -e one.rs"),
+        vec![WRITES_CODE, HALF_DONE, WAITING],
+        |_| true,
+    );
+    assert_eq!(asked.len(), 3);
+    assert_eq!(statuses(&evs), ["repairing", "failed"]);
+    assert!(d.path().join("one.rs").exists());
+    let s = get(&id).unwrap();
+    assert!(s.notes.lock().unwrap()[0].contains("ficou a falhar"));
+    close(&id);
+}
+
+#[test]
+fn manual_asks_before_the_final_check_and_a_refusal_is_said() {
+    let (_d, id, evs, _, asked) =
+        reviewed_turn("manual", Some("true"), vec![WRITES_CODE, HALF_DONE], |_| {
+            true
+        });
+    assert_eq!(asked, ["run_tests"]);
+    assert_eq!(statuses(&evs), ["passed"]);
+    close(&id);
+    let (_d, id, evs, requests, _) = reviewed_turn(
+        "manual",
+        Some("false"),
+        vec![WRITES_CODE, HALF_DONE],
+        |_| false,
+    );
+    assert_eq!(statuses(&evs), ["skipped"]);
+    assert_eq!(requests.len(), 2, "no fix is asked for what did not run");
+    close(&id);
+}
+
+#[test]
+fn the_final_check_runs_only_when_it_says_something_new() {
+    let runs = |evs: &[AgentEvent]| {
+        evs.iter()
+            .filter(|e| matches!(e, AgentEvent::ToolStart { name, .. } if name == "run_tests"))
+            .count()
+    };
+    // the agent ran the tests after its last change: once is enough
+    let (_d, id, evs, _, _) = reviewed_turn(
+        "assist",
+        Some("true"),
+        vec![WRITES_CODE, RUNS_TESTS, HALF_DONE],
+        |_| true,
+    );
+    assert_eq!(
+        (runs(&evs), statuses(&evs)),
+        (1, vec!["passed".to_string()])
+    );
+    close(&id);
+    // only text changed: nothing to run
+    let (_d, id, evs, _, _) = reviewed_turn(
+        "assist",
+        Some(ONE_NEEDS_TWO),
+        vec![WRITES_ONE, HALF_DONE],
+        |_| true,
+    );
+    assert_eq!((runs(&evs), statuses(&evs).len()), (0, 0));
+    close(&id);
+    // no tests nor lint: said, once
+    let (_d, id, evs, _, _) = reviewed_turn("assist", None, vec![WRITES_CODE, HALF_DONE], |_| true);
+    assert!(evs.iter().any(
+        |e| matches!(e, AgentEvent::Notice { text } if text.contains("ficaram por verificar"))
+    ));
+    close(&id);
+}
+
+#[test]
+fn a_fix_is_proposed_only_when_the_failure_may_be_the_turns() {
+    use verify::{worth_a_fix, Work};
+    let broken = [Check {
+        command: "t".into(),
+        ok: false,
+        summary: String::new(),
+        restored: vec![],
+        unfinished: false,
+        output: String::new(),
+    }];
+    let work = |f: &str, refused| Work {
+        files: vec![f.into()],
+        refused,
+        ..Default::default()
+    };
+    let seen = |ok| HashMap::from([("t".to_string(), ok)]);
+    assert!(worth_a_fix(&work("src/a.rs", false), &broken, &seen(true)));
+    assert!(worth_a_fix(
+        &work("src/a.rs", false),
+        &broken,
+        &HashMap::new()
+    ));
+    // it already failed, a test written to fail first, a person who said no
+    assert!(!worth_a_fix(
+        &work("src/a.rs", false),
+        &broken,
+        &seen(false)
+    ));
+    assert!(!worth_a_fix(
+        &work("tests/a.rs", false),
+        &broken,
+        &seen(true)
+    ));
+    assert!(!worth_a_fix(&work("src/a.rs", true), &broken, &seen(true)));
 }

@@ -73,6 +73,20 @@ const failedList = (checks: readonly { command: string; ok: boolean; summary: st
 
 function validationStatus(e: Extract<AgentEvent, { kind: "validation" }>, copy: CodevCopy): string {
   const cmds = (e.checks.length ? e.checks : e.baseline).map((c) => "`" + c.command + "`").join(", ");
+  if (e.accepted) {
+    const list = failedList(e.checks);
+    switch (e.status) {
+      case "running":
+      case "passed":
+        return copy("checkPassed", { cmds });
+      case "repairing":
+        return copy("checkFixing", { list });
+      case "failed":
+        return copy("checkFailed", { list });
+      case "skipped":
+        return list ? copy("checkPartial", { list }) : copy("checkSkipped");
+    }
+  }
   switch (e.status) {
     case "running":
       return e.baseline.length ? copy("validRunning", { cmds }) : copy("validBaseline");

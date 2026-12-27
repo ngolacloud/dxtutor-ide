@@ -200,6 +200,7 @@ pub fn send_with_images(
         (**sink.borrow_mut())(e)
     };
     let auto = RefCell::new(AutoTurn::default());
+    let work = RefCell::new(verify::Work::default());
     let held_done: RefCell<Option<AgentEvent>> = RefCell::new(None);
     let metas: RefCell<HashMap<String, HunkMeta>> = RefCell::new(HashMap::new());
     // the turn's tokens and model, for the audit log
@@ -279,6 +280,7 @@ pub fn send_with_images(
                 hunk, provisional, ..
             } => {
                 let m = metas.borrow().get(hunk).cloned().unwrap_or_default();
+                work.borrow_mut().observe(&session, &e, Some(&m.path));
                 tdd_observe(&session, &e, Some((&m.path, &m.text)));
                 if *provisional {
                     let mut a = auto.borrow_mut();
@@ -301,8 +303,10 @@ pub fn send_with_images(
             AgentEvent::ToolResult { id, name, .. } if name == "bash" => {
                 bash_scope_end(&session, id, &mut |n| emit(n))
             }
+            AgentEvent::HunkRejected { .. } => work.borrow_mut().observe(&session, &e, None),
             // Board B: a failing run_tests with only tests changed is the red step of TDD
             AgentEvent::ToolResult { .. } => {
+                work.borrow_mut().observe(&session, &e, None);
                 if let Some(tests) = tdd_observe(&session, &e, None) {
                     let mut a = audit_entry(&session, "tdd");
                     a.tool = Some("run_tests".into());
@@ -330,6 +334,7 @@ pub fn send_with_images(
                             status: ValidationStatus::Running,
                             checks: vec![],
                             baseline: vec![],
+                            accepted: false,
                         });
                         let b = hunks::run_checks(
                             &session.checks,
@@ -709,6 +714,7 @@ pub fn send_with_images(
             status: ValidationStatus::Running,
             checks: vec![],
             baseline: baseline.clone(),
+            accepted: false,
         });
         let checks = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
         if s.agent.ctx.cancel.load(Ordering::Relaxed) {
@@ -733,6 +739,7 @@ pub fn send_with_images(
             status: ValidationStatus::Repairing,
             checks,
             baseline,
+            accepted: false,
         });
         // a finished issue takes no more changes (G04): it is reopened for the fix, and stays finished if it works
         finished = s.flow.finished.lock().unwrap().take().or(finished);
@@ -750,6 +757,147 @@ pub fn send_with_images(
         r = s
             .agent
             .run_turn(&mut t, None, &mut on_loop_event, &mut approve);
+    }
+    let mut verified = auto.borrow().checked.clone().unwrap_or_default();
+    // the final check of what the person accepted (Manual, Assisted): the tests and the lint run once, by the mode's own
+    // rules (Manual asks, as for any command), and one fix is proposed. Nothing is undone
+    let mut fixes = 0;
+    while s.review_edits
+        && matches!(r, Ok(TurnOutcome::Done { truncated: false }))
+        && auto.borrow().provisional.is_empty()
+        && work.borrow().has_code()
+        && s.flow.question.lock().unwrap().is_none()
+    {
+        if s.checks.is_empty() {
+            if !s.told_no_checks.swap(true, Ordering::SeqCst) {
+                emit(AgentEvent::Notice {
+                    text: "Sem testes nem lint detectados neste projecto: as alterações ficaram por verificar.".into(),
+                });
+            }
+            break;
+        }
+        // a finished issue takes no more calls (G04): it is reopened for this, and closed again below
+        finished = s.flow.finished.lock().unwrap().take().or(finished);
+        let status = |status, checks: Vec<Check>| {
+            emit(AgentEvent::Validation {
+                status,
+                checks,
+                baseline: vec![],
+                accepted: true,
+            })
+        };
+        let mut checks = vec![];
+        for (n, (command, tool)) in s.checks_by_tool().enumerate() {
+            if let Some(c) = work.borrow().green.get(command) {
+                checks.push(c.clone());
+                continue;
+            }
+            let id = format!("verify-{}-{fixes}-{n}", turn_start.get());
+            let call = PendingCall {
+                id: id.clone(),
+                name: tool.into(),
+                input: serde_json::json!({}),
+                read_only: false,
+                command: Some(command.to_string()),
+                hunks: vec![],
+                hook: None,
+                why: None,
+            };
+            let decision = approve(&call);
+            if s.agent.ctx.cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            let check = if matches!(decision, Decision::Allow) {
+                emit(AgentEvent::ToolStart {
+                    id: id.clone(),
+                    name: tool.into(),
+                    input: serde_json::json!({}),
+                });
+                hunks::run_checks_within(
+                    &[command.to_string()],
+                    &s.agent.ctx,
+                    s.sandbox.as_deref(),
+                    issue_flow::ISSUE_CHECKS_TIMEOUT,
+                )
+                .remove(0)
+            } else {
+                work.borrow_mut().refused = true;
+                Check {
+                    command: command.to_string(),
+                    ok: false,
+                    summary: match decision {
+                        Decision::Deny(_, why) => why,
+                        _ => "não correu".into(),
+                    },
+                    restored: vec![],
+                    unfinished: true,
+                    output: String::new(),
+                }
+            };
+            emit(AgentEvent::ToolResult {
+                id,
+                name: tool.into(),
+                content: check.summary.clone(),
+                is_error: !check.ok,
+            });
+            checks.push(check);
+        }
+        if s.agent.ctx.cancel.load(Ordering::Relaxed) {
+            status(ValidationStatus::Skipped, checks);
+            r = Ok(TurnOutcome::Cancelled);
+            *held_done.borrow_mut() = Some(AgentEvent::Done {
+                outcome: TurnOutcome::Cancelled,
+            });
+            break;
+        }
+        let broken = verify::failed(&checks);
+        let before = s.last_checks.lock().unwrap().clone();
+        for c in checks.iter().filter(|c| !c.unfinished) {
+            s.last_checks
+                .lock()
+                .unwrap()
+                .insert(c.command.clone(), c.ok);
+        }
+        let changed = work.borrow().files.len();
+        if broken.is_empty() {
+            let all = checks.iter().all(|c| c.ok);
+            if all {
+                verified = checks.clone();
+            }
+            status(
+                if all {
+                    ValidationStatus::Passed
+                } else {
+                    ValidationStatus::Skipped
+                },
+                checks,
+            );
+            break;
+        }
+        if fixes >= verify::MAX_FIXES || !verify::worth_a_fix(&work.borrow(), &broken, &before) {
+            if checks.iter().all(|c| !c.unfinished) {
+                verified = checks.clone();
+            }
+            status(ValidationStatus::Failed, checks);
+            s.notes.lock().unwrap().push(verify::left_failing(&broken));
+            break;
+        }
+        status(ValidationStatus::Repairing, checks.clone());
+        fixes += 1;
+        t.push(Message::system(verify::fix_note(&broken, &before)));
+        another_go();
+        r = s
+            .agent
+            .run_turn(&mut t, None, &mut on_loop_event, &mut approve);
+        // nothing changed, or the fix did not get to its end: the result stands
+        if !matches!(r, Ok(TurnOutcome::Done { truncated: false }))
+            || work.borrow().files.len() == changed
+        {
+            verified = checks.clone();
+            status(ValidationStatus::Failed, checks);
+            s.notes.lock().unwrap().push(verify::left_failing(&broken));
+            break;
+        }
     }
     if let Some(f) = finished {
         s.flow.finished.lock().unwrap().get_or_insert(f);
@@ -801,7 +949,7 @@ pub fn send_with_images(
     } else {
         turn_diff(&s, turn_checkpoint, &emit);
     }
-    settle_flow(&s, &emit);
+    settle_flow(&s, &verified, &emit);
     if let Some(log) = turn_log.take() {
         report_turn(&s, log, &emit);
     }
