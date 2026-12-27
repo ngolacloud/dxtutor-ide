@@ -1,5 +1,6 @@
 //! H6c (docs/v2/AUDIT-harness.md §6): scheduled agents — a headless Co-Dev request (`headless::run`) that runs on its
-//! own at a set time, through a `systemd --user` timer that calls this same binary (`agent schedule run <id>`).
+//! own at a set time, through a timer of the system that calls this same binary (`agent schedule run <id>`): a
+//! `systemd --user` pair on Linux, a launchd agent on macOS (`launchd.rs`).
 //!
 //! ```text
 //! dxtutor-ide agent schedule add --name nightly-review --when daily@07:30 --cwd ~/src/shop -p "review yesterday's commits"
@@ -10,9 +11,10 @@
 //! project file, so a repository can never make an agent run by itself; it is READ-ONLY by default (the plan mode,
 //! where not even a plan is approved) and writes only with `--write` (then `auto` mode: the person's rules decide, and
 //! whatever the policy asks is refused — nobody is there); each run is kept (`<data>/schedules/<id>/<time>.json`) and
-//! goes to the project's audit log like any Co-Dev session; a desktop notification says how it ended, when
-//! `notify-send` exists. `when` is `hourly`, `daily@HH:MM` or `weekly@Mon@HH:MM` (local time). `DXTUTOR_SYSTEMCTL`
-//! points at another `systemctl` (the tests use a fake one).
+//! goes to the project's audit log like any Co-Dev session; a desktop notification says how it ended. `when` is `hourly`, `daily@HH:MM` or `weekly@Mon@HH:MM` (local time). `DXTUTOR_SYSTEMCTL`
+//! and `DXTUTOR_LAUNCHCTL` point at another `systemctl`/`launchctl` (the tests use fake ones).
+
+mod launchd;
 
 use std::path::{Path, PathBuf};
 
@@ -44,27 +46,42 @@ pub struct Schedule {
 }
 
 /// Where a schedule lives and what runs it: the process's own by default (`Env::current`); the tests point it at
-/// temporary folders and a fake `systemctl`.
+/// temporary folders and a fake `systemctl` or `launchctl`.
 #[derive(Debug, Clone)]
 pub struct Env {
     /// `schedules.json`
     pub config: PathBuf,
     /// `schedules/<id>/<time>.json`, the kept runs
     pub data: PathBuf,
-    /// the `systemd --user` unit folder
+    pub manager: Manager,
+    /// the `systemd --user` unit folder, or the person's LaunchAgents
     pub units: PathBuf,
-    pub systemctl: String,
+    /// `systemctl` or `launchctl`
+    pub ctl: String,
     /// the binary the service runs (`agent schedule run <id>`)
     pub exe: Option<PathBuf>,
 }
 
+/// Who keeps the timers on this system.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Manager {
+    Systemd,
+    Launchd,
+}
+
 impl Env {
     pub fn current() -> Env {
+        let (manager, var, ctl) = if cfg!(target_os = "macos") {
+            (Manager::Launchd, "DXTUTOR_LAUNCHCTL", "launchctl")
+        } else {
+            (Manager::Systemd, "DXTUTOR_SYSTEMCTL", "systemctl")
+        };
         Env {
             config: headless::config_dir(),
             data: headless::data_dir(),
-            units: unit_dir(),
-            systemctl: std::env::var("DXTUTOR_SYSTEMCTL").unwrap_or_else(|_| "systemctl".into()),
+            manager,
+            units: unit_dir(manager),
+            ctl: std::env::var(var).unwrap_or_else(|_| ctl.into()),
             exe: std::env::current_exe().ok(),
         }
     }
@@ -132,12 +149,14 @@ fn save(env: &Env, all: &[Schedule]) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", f.display()))
 }
 
-fn unit_dir() -> PathBuf {
+fn unit_dir(manager: Manager) -> PathBuf {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    if manager == Manager::Launchd {
+        return home.join("Library/LaunchAgents");
+    }
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")
-        });
+        .unwrap_or_else(|| home.join(".config"));
     base.join("systemd/user")
 }
 
@@ -146,7 +165,7 @@ fn unit_name(id: &str) -> String {
 }
 
 fn systemctl(env: &Env, args: &[&str]) -> Result<String, String> {
-    let prog = &env.systemctl;
+    let prog = &env.ctl;
     let o = std::process::Command::new(prog)
         .arg("--user")
         .args(args)
@@ -192,24 +211,61 @@ fn now() -> u64 {
 }
 
 /// What adding a schedule does, before it is done: the schedule as it will be kept (name checked, folder canonical,
-/// id), the two unit files and the `systemctl` commands — what the approval dialog shows. `created` is the time the
+/// id), the files of its timer and the commands — what the approval dialog shows. `created` is the time the
 /// id is made from: the same plan gives the same id when it is added (`add_planned`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
     pub schedule: Schedule,
-    pub calendar: String,
-    pub service: String,
-    pub timer: String,
+    pub files: Vec<UnitFile>,
     pub unit: String,
     pub commands: Vec<String>,
+}
+
+/// A file the timer is made of.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct UnitFile {
+    pub name: String,
+    pub text: String,
+}
+
+/// What an action (`add`, `remove`, `pause`, `resume`, `run`) runs: the same lines in the approval dialog and in the
+/// audit.
+pub fn commands_of(env: &Env, action: &str, s: &Schedule) -> Vec<String> {
+    if env.manager == Manager::Launchd {
+        return launchd::commands(env, action, s);
+    }
+    let unit = unit_name(&s.id);
+    let reload = || "systemctl --user daemon-reload".to_string();
+    match action {
+        "add" => vec![
+            format!(
+                "write {}",
+                env.units.join(format!("{unit}.service")).display()
+            ),
+            format!(
+                "write {}",
+                env.units.join(format!("{unit}.timer")).display()
+            ),
+            reload(),
+            format!("systemctl --user enable --now {unit}.timer"),
+        ],
+        "remove" => vec![
+            format!("systemctl --user disable --now {unit}.timer"),
+            format!("rm {unit}.service {unit}.timer"),
+            reload(),
+        ],
+        "pause" => vec![format!("systemctl --user disable --now {unit}.timer")],
+        "resume" => vec![format!("systemctl --user enable --now {unit}.timer")],
+        _ => vec![format!("systemctl --user start --no-block {unit}.service")],
+    }
 }
 
 pub fn plan(env: &Env, mut s: Schedule, created: u64) -> Result<Plan, String> {
     if !valid_name(&s.name) {
         return Err("--name: letters, digits, - and _ (at most 40)".into());
     }
-    let calendar = on_calendar(&s.when)?;
+    on_calendar(&s.when)?;
     if s.prompt.trim().is_empty() {
         return Err("a schedule needs a request (-p)".into());
     }
@@ -235,25 +291,22 @@ pub fn plan(env: &Env, mut s: Schedule, created: u64) -> Result<Plan, String> {
         .exe
         .clone()
         .ok_or("the IDE cannot find its own binary")?;
-    let (service, timer) = units(&s, &exe)?;
     let unit = unit_name(&s.id);
+    let file = |ext: &str, text| UnitFile {
+        name: format!("{unit}.{ext}"),
+        text,
+    };
+    let files = match env.manager {
+        Manager::Launchd => vec![file("plist", launchd::plist(&s, &exe)?)],
+        Manager::Systemd => {
+            let (service, timer) = units(&s, &exe)?;
+            vec![file("service", service), file("timer", timer)]
+        }
+    };
     Ok(Plan {
-        commands: vec![
-            format!(
-                "write {}",
-                env.units.join(format!("{unit}.service")).display()
-            ),
-            format!(
-                "write {}",
-                env.units.join(format!("{unit}.timer")).display()
-            ),
-            "systemctl --user daemon-reload".into(),
-            format!("systemctl --user enable --now {unit}.timer"),
-        ],
+        commands: commands_of(env, "add", &s),
         schedule: s,
-        calendar,
-        service,
-        timer,
+        files,
         unit,
     })
 }
@@ -278,13 +331,19 @@ pub fn add_planned(env: &Env, s: Schedule, created: u64) -> Result<Schedule, Str
     let dir = &env.units;
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let name = &p.unit;
-    std::fs::write(dir.join(format!("{name}.service")), &p.service).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join(format!("{name}.timer")), &p.timer).map_err(|e| e.to_string())?;
-    let installed = systemctl(env, &["daemon-reload"])
-        .and_then(|_| systemctl(env, &["enable", "--now", &format!("{name}.timer")]));
+    for f in &p.files {
+        std::fs::write(dir.join(&f.name), &f.text).map_err(|e| e.to_string())?;
+    }
+    let installed = match env.manager {
+        Manager::Launchd => launchd::load(env, &p.schedule),
+        Manager::Systemd => systemctl(env, &["daemon-reload"])
+            .and_then(|_| systemctl(env, &["enable", "--now", &format!("{name}.timer")]))
+            .map(|_| ()),
+    };
     if let Err(e) = installed {
-        let _ = std::fs::remove_file(dir.join(format!("{name}.service")));
-        let _ = std::fs::remove_file(dir.join(format!("{name}.timer")));
+        for f in &p.files {
+            let _ = std::fs::remove_file(dir.join(&f.name));
+        }
         return Err(e);
     }
     let mut all = load_in(env);
@@ -315,11 +374,15 @@ pub fn remove(key: &str) -> Result<Schedule, String> {
 pub fn remove_in(env: &Env, key: &str) -> Result<Schedule, String> {
     let (mut all, i) = find(env, key)?;
     let s = all.remove(i);
-    let name = unit_name(&s.id);
-    let _ = systemctl(env, &["disable", "--now", &format!("{name}.timer")]);
-    let _ = std::fs::remove_file(env.units.join(format!("{name}.service")));
-    let _ = std::fs::remove_file(env.units.join(format!("{name}.timer")));
-    let _ = systemctl(env, &["daemon-reload"]);
+    if env.manager == Manager::Launchd {
+        launchd::remove(env, &s)?;
+    } else {
+        let name = unit_name(&s.id);
+        let _ = systemctl(env, &["disable", "--now", &format!("{name}.timer")]);
+        let _ = std::fs::remove_file(env.units.join(format!("{name}.service")));
+        let _ = std::fs::remove_file(env.units.join(format!("{name}.timer")));
+        let _ = systemctl(env, &["daemon-reload"]);
+    }
     save(env, &all)?;
     Ok(s)
 }
@@ -328,7 +391,9 @@ pub fn remove_in(env: &Env, key: &str) -> Result<Schedule, String> {
 pub fn set_paused(env: &Env, key: &str, paused: bool) -> Result<Schedule, String> {
     let (mut all, i) = find(env, key)?;
     let timer = format!("{}.timer", unit_name(&all[i].id));
-    if paused {
+    if env.manager == Manager::Launchd {
+        launchd::set_paused(env, &all[i], paused)?;
+    } else if paused {
         systemctl(env, &["disable", "--now", &timer])?;
     } else {
         systemctl(env, &["enable", "--now", &timer])?;
@@ -342,6 +407,9 @@ pub fn set_paused(env: &Env, key: &str, paused: bool) -> Result<Schedule, String
 /// the run is the same one the timer makes — read-only unless the schedule writes — and is kept and notified.
 pub fn start(env: &Env, key: &str) -> Result<Schedule, String> {
     let s = get(env, key)?;
+    if env.manager == Manager::Launchd {
+        return launchd::start(env, &s).map(|_| s);
+    }
     systemctl(
         env,
         &[
@@ -353,7 +421,8 @@ pub fn start(env: &Env, key: &str) -> Result<Schedule, String> {
     Ok(s)
 }
 
-/// When a timer runs next and ran last (ms since the epoch), as systemd says.
+/// When a timer runs next and ran last (ms since the epoch): as systemd says; on macOS, worked out from the `when` and
+/// from the last kept run.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Timer {
@@ -383,12 +452,15 @@ pub struct Item {
     pub state: &'static str,
     pub timer: Timer,
     pub runs: Vec<RunInfo>,
+    /// what «run now» and «remove» run, for the approval dialog
+    pub run_commands: Vec<String>,
+    pub remove_commands: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    /// `systemd --user` answers (without it nothing can be scheduled)
+    /// `systemd --user` (or launchd) answers (without it nothing can be scheduled)
     pub available: bool,
     pub reason: Option<String>,
     pub items: Vec<Item>,
@@ -403,76 +475,108 @@ fn us_to_ms(v: &serde_json::Value) -> Option<u64> {
     v.as_u64().filter(|n| *n > 0).map(|n| n / 1000)
 }
 
+/// What the system knows of a schedule's timer.
+struct Known {
+    running: bool,
+    timer: Option<Timer>,
+}
+
 /// Every schedule with its timer, whether it runs now, and its last runs — read only.
 pub fn status(env: &Env) -> Status {
-    let reachable = systemctl(env, &["show-environment"]);
-    let (timers, services) = if reachable.is_ok() {
-        let json = |args: &[&str]| -> Vec<serde_json::Value> {
-            systemctl(env, args)
-                .ok()
-                .and_then(|o| serde_json::from_str(&o).ok())
-                .unwrap_or_default()
-        };
-        (
-            json(&[
-                "list-timers",
-                "--all",
-                "--output=json",
-                "--no-pager",
-                "dxtutor-agent-*.timer",
-            ]),
-            json(&[
-                "list-units",
-                "--all",
-                "--output=json",
-                "--no-pager",
-                "dxtutor-agent-*.service",
-            ]),
-        )
-    } else {
-        (vec![], vec![])
+    let known = match env.manager {
+        Manager::Launchd => launchd_known(env),
+        Manager::Systemd => systemd_known(env),
+    };
+    let (reason, known) = match known {
+        Ok(k) => (None, Some(k)),
+        Err(e) => (Some(e), None),
     };
     let mask = tutor_protect::redact::current();
     let items = load_in(env)
         .into_iter()
         .map(|s| {
-            let unit = unit_name(&s.id);
-            let t = timers
-                .iter()
-                .find(|t| t["unit"] == format!("{unit}.timer").as_str());
-            let running = services.iter().any(|u| {
-                u["unit"] == format!("{unit}.service").as_str()
-                    && matches!(u["active"].as_str(), Some("active" | "activating"))
-            });
-            let timer = t
-                .map(|t| Timer {
-                    next_ms: us_to_ms(&t["next"]),
-                    last_ms: us_to_ms(&t["last"]),
-                })
-                .unwrap_or_default();
-            let state = if running {
-                "running"
-            } else if s.paused {
-                "paused"
-            } else if reachable.is_ok() && t.is_none() {
-                "missing"
-            } else {
-                "scheduled"
-            };
             let runs = run_infos(env, &s.id, &mask);
+            let k = known.as_ref().map(|f| f(&s, &runs));
+            let state = match &k {
+                Some(k) if k.running => "running",
+                _ if s.paused => "paused",
+                Some(Known { timer: None, .. }) => "missing",
+                _ => "scheduled",
+            };
             Item {
-                schedule: s,
+                run_commands: commands_of(env, "run", &s),
+                remove_commands: commands_of(env, "remove", &s),
                 state,
-                timer,
+                timer: k.and_then(|k| k.timer).unwrap_or_default(),
                 runs,
+                schedule: s,
             }
         })
         .collect();
     Status {
-        available: reachable.is_ok(),
-        reason: reachable.err(),
+        available: reason.is_none(),
+        reason,
         items,
     }
+}
+
+type Look = Box<dyn Fn(&Schedule, &[RunInfo]) -> Known>;
+
+fn launchd_known(env: &Env) -> Result<Look, String> {
+    let jobs = launchd::jobs(env)?;
+    let now = now();
+    Ok(Box::new(move |s, runs| {
+        let job = jobs.get(&unit_name(&s.id)).copied();
+        Known {
+            running: job == Some(true),
+            timer: (job.is_some() || s.paused).then(|| Timer {
+                next_ms: launchd::next(&s.when, now)
+                    .filter(|_| !s.paused)
+                    .map(|t| t * 1000),
+                last_ms: runs.first().map(|r| r.at * 1000),
+            }),
+        }
+    }))
+}
+
+fn systemd_known(env: &Env) -> Result<Look, String> {
+    systemctl(env, &["show-environment"])?;
+    let json = |args: &[&str]| -> Vec<serde_json::Value> {
+        systemctl(env, args)
+            .ok()
+            .and_then(|o| serde_json::from_str(&o).ok())
+            .unwrap_or_default()
+    };
+    let timers = json(&[
+        "list-timers",
+        "--all",
+        "--output=json",
+        "--no-pager",
+        "dxtutor-agent-*.timer",
+    ]);
+    let services = json(&[
+        "list-units",
+        "--all",
+        "--output=json",
+        "--no-pager",
+        "dxtutor-agent-*.service",
+    ]);
+    Ok(Box::new(move |s, _| {
+        let unit = unit_name(&s.id);
+        Known {
+            running: services.iter().any(|u| {
+                u["unit"] == format!("{unit}.service").as_str()
+                    && matches!(u["active"].as_str(), Some("active" | "activating"))
+            }),
+            timer: timers
+                .iter()
+                .find(|t| t["unit"] == format!("{unit}.timer").as_str())
+                .map(|t| Timer {
+                    next_ms: us_to_ms(&t["next"]),
+                    last_ms: us_to_ms(&t["last"]),
+                }),
+        }
+    }))
 }
 
 fn run_infos(env: &Env, id: &str, mask: &tutor_protect::redact::Redactor) -> Vec<RunInfo> {
@@ -543,6 +647,9 @@ pub fn runs(id: &str) -> Vec<(String, String)> {
 
 /// Runs a schedule now (what its timer calls): headless, read-only unless `write`; the outcome is kept and notified.
 pub fn run_now(key: &str) -> Result<headless::Outcome, String> {
+    if cfg!(target_os = "macos") {
+        launchd::person_path();
+    }
     let s = load()
         .into_iter()
         .find(|s| s.id == key || s.name == key)
@@ -575,9 +682,7 @@ pub fn run_now(key: &str) -> Result<headless::Outcome, String> {
         .chars()
         .take(160)
         .collect();
-    let _ = std::process::Command::new("notify-send")
-        .args([&format!("dxtutor · {} — {}", s.name, out.outcome), &summary])
-        .output();
+    crate::commands::notify::show(&format!("{} — {}", s.name, out.outcome), &summary);
     Ok(out)
 }
 
@@ -766,8 +871,9 @@ mod tests {
         Env {
             config: dir.join("cfg"),
             data: dir.join("data"),
+            manager: Manager::Systemd,
             units: dir.join("units"),
-            systemctl: bin.display().to_string(),
+            ctl: bin.display().to_string(),
             exe: Some(PathBuf::from("/opt/dxtutor/dxtutor-ide")),
         }
     }
@@ -807,12 +913,12 @@ mod tests {
             p.schedule.cwd,
             proj.canonicalize().unwrap().display().to_string()
         );
-        assert_eq!(p.calendar, "*-*-* 07:30:00");
+        assert!(p.files[1].text.contains("OnCalendar=*-*-* 07:30:00"));
         assert_eq!(
             p.commands[3],
             format!("systemctl --user enable --now dxtutor-agent-nightly-{t:x}.timer")
         );
-        assert!(p.service.contains(&format!(
+        assert!(p.files[0].text.contains(&format!(
             "ExecStart=/opt/dxtutor/dxtutor-ide agent schedule run nightly-{t:x}"
         )));
         assert!(!env.units.exists() && calls(d.path()).is_empty());
@@ -847,7 +953,7 @@ mod tests {
         let unit = format!("dxtutor-agent-{}", s.id);
         assert_eq!(
             std::fs::read_to_string(env.units.join(format!("{unit}.timer"))).unwrap(),
-            p.timer
+            p.files[1].text
         );
         assert!(calls(d.path()).contains(&format!("--user enable --now {unit}.timer")));
         assert!(
@@ -951,5 +1057,194 @@ mod tests {
         assert!(!env.units.join(format!("{unit}.timer")).exists());
         assert!(runs.join("200.json").exists());
         assert_eq!(load_in(&env).len(), 1);
+    }
+
+    /// A fake `launchctl`: the jobs it knows are files in `jobs/` (their content is the PID column), `bootstrap` reads
+    /// the label from the plist, `disable` leaves a mark and refuses the next `bootstrap`, `down` fails everything.
+    fn fake_launchd(dir: &Path) -> Env {
+        let bin = dir.join("launchctl");
+        std::fs::create_dir_all(dir.join("jobs")).unwrap();
+        std::fs::create_dir_all(dir.join("off")).unwrap();
+        tutor_testkit::write_exec(
+            &bin,
+            &format!(
+                "#!/bin/sh\nD='{d}'\n[ -e \"$D/down\" ] && {{ echo 'Could not find domain' >&2; exit 1; }}\n\
+                 echo \"$@\" >> \"$D/calls\"\nL=${{2##*/}}\ncase \"$1\" in\n\
+                 list) printf 'PID\\tStatus\\tLabel\\n'; for j in \"$D\"/jobs/*; do [ -e \"$j\" ] && printf '%s\\t0\\t%s\\n' \"$(cat \"$j\")\" \"${{j##*/}}\"; done;;\n\
+                 bootstrap) L=$(basename \"$3\" .plist); [ -e \"$3\" ] && [ ! -e \"$D/off/$L\" ] || {{ echo 'Bootstrap failed: 5' >&2; exit 5; }}; printf -- - > \"$D/jobs/$L\";;\n\
+                 bootout) rm \"$D/jobs/$L\";;\ndisable) : > \"$D/off/$L\";;\nenable) rm -f \"$D/off/$L\";;\n\
+                 kickstart) [ -e \"$D/jobs/$L\" ] || exit 113; printf 42 > \"$D/jobs/$L\";;\nesac\nexit 0\n",
+                d = dir.display()
+            ),
+        );
+        Env {
+            manager: Manager::Launchd,
+            units: dir.join("LaunchAgents"),
+            ctl: bin.display().to_string(),
+            exe: Some(PathBuf::from(
+                "/Applications/dx & tutor.app/Contents/MacOS/dxtutor-ide",
+            )),
+            ..fake(dir)
+        }
+    }
+
+    #[test]
+    fn on_macos_launchd_keeps_the_timer_and_a_pause_survives_the_login() {
+        let d = tempfile::tempdir().unwrap();
+        let env = fake_launchd(d.path());
+        let proj = d.path().join("proj");
+        std::fs::create_dir_all(&proj).unwrap();
+        let t = now() - 30;
+        let p = plan(&env, input("nightly", &proj), t).unwrap();
+        assert_eq!(p.files.len(), 1);
+        assert!(!env.units.exists() && calls(d.path()).is_empty());
+        assert!(p.files[0].text.contains(
+            "<string>/Applications/dx &amp; tutor.app/Contents/MacOS/dxtutor-ide</string>"
+        ));
+        assert!(p.commands[1].starts_with("launchctl bootstrap gui/"));
+
+        let s = add_planned(&env, input("nightly", &proj), t).unwrap();
+        let label = format!("dxtutor-agent-{}", s.id);
+        let plist = env.units.join(format!("{label}.plist"));
+        assert_eq!(std::fs::read_to_string(&plist).unwrap(), p.files[0].text);
+        let item = || status(&env).items.remove(0);
+        assert_eq!(item().state, "scheduled");
+        assert!(item().timer.next_ms.unwrap() > now() * 1000);
+        assert_eq!(item().timer.last_ms, None);
+        assert_eq!(item().run_commands.len(), 1);
+
+        // a run under way: seen, and neither a pause nor a removal kills it
+        start(&env, &s.id).unwrap();
+        assert_eq!(item().state, "running");
+        assert!(set_paused(&env, &s.id, true)
+            .unwrap_err()
+            .contains("running now"));
+        assert!(remove_in(&env, &s.id).unwrap_err().contains("running now"));
+        assert!(!calls(d.path()).contains("bootout") && plist.exists());
+        std::fs::write(d.path().join("jobs").join(&label), "-").unwrap();
+        let runs = env.data.join("schedules").join(&s.id);
+        std::fs::create_dir_all(&runs).unwrap();
+        std::fs::write(runs.join("200.json"), r#"{"outcome":"done"}"#).unwrap();
+        assert_eq!(item().timer.last_ms, Some(200_000));
+
+        // paused: out of launchd and disabled, or the next login would load it again; it does not run meanwhile
+        assert!(set_paused(&env, &s.id, true).unwrap().paused);
+        assert!(d.path().join("off").join(&label).exists());
+        assert_eq!((item().state, item().timer.next_ms), ("paused", None));
+        assert!(start(&env, &s.id).unwrap_err().contains("resume"));
+        assert!(!set_paused(&env, &s.id, false).unwrap().paused);
+        assert_eq!(item().state, "scheduled");
+
+        // unloaded behind the IDE's back
+        std::fs::remove_file(d.path().join("jobs").join(&label)).unwrap();
+        assert_eq!(item().state, "missing");
+
+        // launchd out of reach: said, and an add leaves no file behind
+        std::fs::write(d.path().join("down"), "").unwrap();
+        assert!(!status(&env).available);
+        assert!(add_planned(&env, input("other", &proj), t).is_err());
+        assert_eq!(std::fs::read_dir(&env.units).unwrap().count(), 1);
+        std::fs::remove_file(d.path().join("down")).unwrap();
+
+        remove_in(&env, &s.id).unwrap();
+        assert!(!plist.exists() && runs.join("200.json").exists() && load_in(&env).is_empty());
+    }
+
+    #[test]
+    fn launchd_gets_the_same_hours_and_the_next_one_is_worked_out() {
+        let mut s = input("n", Path::new("/p"));
+        let exe = Path::new("/x/dxtutor-ide");
+        s.when = "weekly@Sun@9:05".into();
+        let p = launchd::plist(&s, exe).unwrap();
+        for (k, v) in [("Hour", 9), ("Minute", 5), ("Weekday", 7)] {
+            assert!(p.contains(&format!("<key>{k}</key>\n\t\t<integer>{v}</integer>")));
+        }
+        s.when = "hourly".into();
+        let p = launchd::plist(&s, exe).unwrap();
+        assert!(p.contains("<key>Minute</key>") && !p.contains("<key>Hour</key>"));
+        assert!(launchd::plist(
+            &s,
+            Path::new("/private/var/AppTranslocation/X/d/dxtutor-ide")
+        )
+        .is_err());
+        s.when = "daily@07:30</string>".into();
+        assert!(launchd::plist(&s, exe).is_err());
+        #[cfg(unix)]
+        {
+            let local = |t: u64| {
+                let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+                unsafe { libc::localtime_r(&(t as libc::time_t), &mut tm) };
+                (tm.tm_wday, tm.tm_hour, tm.tm_min, tm.tm_sec)
+            };
+            for step in 0..400u64 {
+                let now = 1_798_000_000 + step * 7_919;
+                let h = launchd::next("hourly", now).unwrap();
+                assert!(h > now && h - now <= 3600 && local(h).2 == 0);
+                let d = launchd::next("daily@12:30", now).unwrap();
+                assert!(d > now && d - now <= 25 * 3600 && local(d) == (local(d).0, 12, 30, 0));
+                let w = launchd::next("weekly@Sun@12:30", now).unwrap();
+                assert!(w > now && w - now <= 7 * 86_400 + 3600 && local(w) == (0, 12, 30, 0));
+            }
+        }
+    }
+
+    /// The real launchd, by hand on a Mac (`-- --ignored real_launchd`): a job in a temporary folder that only writes
+    /// a file, taken away at the end.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "adds and removes a job in the person's launchd"]
+    fn the_real_launchd_adds_runs_pauses_resumes_and_removes() {
+        let d = tempfile::tempdir().unwrap();
+        let exe = d.path().join("fake ide");
+        let ran = d.path().join("ran");
+        tutor_testkit::write_exec(
+            &exe,
+            &format!(
+                "#!/bin/sh\necho \"$PATH $@\" > '{}'\nsleep 3\n",
+                ran.display()
+            ),
+        );
+        let env = Env {
+            manager: Manager::Launchd,
+            units: d.path().join("agents"),
+            ctl: "launchctl".into(),
+            exe: Some(exe),
+            ..fake(d.path())
+        };
+        let s = add_planned(&env, input("dxtest", d.path()), now()).unwrap();
+        struct Gone(Env, String);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                let _ = remove_in(&self.0, &self.1);
+            }
+        }
+        let gone = Gone(env.clone(), s.id.clone());
+        let state = || status(&env).items.first().map(|i| i.state);
+        let wait = |want: Option<&str>| {
+            // macOS checks a new file at its first start: 10 to 18 s measured on a loaded machine
+            (0..600).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                state() == want
+            })
+        };
+        assert_eq!(state(), Some("scheduled"));
+        start(&env, &s.id).unwrap();
+        assert!(wait(Some("running")));
+        assert!(set_paused(&env, &s.id, true).is_err());
+        assert!(wait(Some("scheduled")));
+        let said = std::fs::read_to_string(&ran).unwrap();
+        assert_eq!(
+            said.trim(),
+            format!("/usr/bin:/bin:/usr/sbin:/sbin agent schedule run {}", s.id)
+        );
+        set_paused(&env, &s.id, true).unwrap();
+        assert_eq!(state(), Some("paused"));
+        set_paused(&env, &s.id, false).unwrap();
+        assert_eq!(state(), Some("scheduled"));
+        remove_in(&env, &s.id).unwrap();
+        assert_eq!(state(), None);
+        assert!(!launchd::jobs(&env).unwrap().contains_key(&unit_name(&s.id)));
+        drop(gone);
     }
 }

@@ -3758,10 +3758,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   });
   /* Fase 9b: a captura de uma região da pré-visualização chega ao compositor como PNG — desenhada pela UI por cima de
      uma página com um bloco vermelho num fundo azul; a imagem descodifica-se e mede-se (tamanho e cor no centro). */
-  /* the photograph is WebKitGTK's (Linux). Elsewhere the app must not offer it: no button on a loaded page, no `look`
+  /* the photograph is WebKitGTK's (Linux) or WKWebView's (macOS). Elsewhere the app must not offer it: no button on a loaded page, no `look`
      for the Co-Dev, and the command refuses — then there is nothing to photograph */
+  const captures = ["linux", "macos"].includes(R.info.os ?? "");
   const noCapture = async (port: number): Promise<{ skipped: string } | null> => {
-    if (R.info.os === "linux") return null;
+    if (captures) return null;
     const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
     if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
     const t0 = Date.now();
@@ -3770,9 +3771,20 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       frame: !!document.querySelector("#pv-layer iframe"), button: !!document.querySelector(".pv-bar .pv-shot"), look: !!services.preview.look,
       command: await inv("preview_snapshot", { region: { x: 0, y: 0, width: 10, height: 10 }, viewport: 100 }).then(() => "answered", (e) => String(e)),
     };
-    if (!seen.frame || seen.button || seen.look || seen.command !== "PREVIEW_SNAPSHOT_UNSUPPORTED") throw new Error(`the capture off Linux: ${JSON.stringify(seen)}`);
+    if (!seen.frame || seen.button || seen.look || seen.command !== "PREVIEW_SNAPSHOT_UNSUPPORTED") throw new Error(`the capture off Linux and macOS: ${JSON.stringify(seen)}`);
     return { skipped: `the webview is not photographed on ${R.info.os} (no button, no look, the command refuses)` };
   };
+  /* the scheduled agents: this system has who keeps the timers (systemd, launchd), and the plan says the files and the
+     commands of this one. Nothing is added: the real timer is the person's */
+  await step("schedules", async () => {
+    const inv = window.__TAURI__!.core.invoke as <T>(c: string, a?: Record<string, unknown>) => Promise<T>;
+    const st = await inv<{ available: boolean; reason: string | null }>("schedules_status");
+    const plan = await inv<{ files: { name: string; text: string }[]; commands: string[] }>("schedule_plan", { root: R.root, input: { name: "selftest", when: "daily@07:30", prompt: "x", write: false } });
+    const out = { os: R.info.os, available: st.available, reason: st.reason, files: plan.files.map((f) => f.name.split(".").pop()), commands: plan.commands.length };
+    const mac = R.info.os === "macos";
+    if (out.files.join() !== (mac ? "plist" : "service,timer") || !plan.files.some((f) => f.text.includes("schedule")) || (mac && !st.available)) throw new Error(JSON.stringify(out));
+    return out;
+  });
   await step("previewShot", async () => {
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
     const port = 49000 + Math.floor(Math.random() * 2000);
@@ -3803,7 +3815,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     try {
       if (up.code !== 0) throw new Error("the test server did not start");
       const { editorStore } = await import("../../app/store/editor");
-      const none = await noCapture(port).finally(() => { if (R.info.os !== "linux") id = editorStore.currentTabId; });
+      const none = await noCapture(port).finally(() => { if (!captures) id = editorStore.currentTabId; });
       if (none) return none;
       if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
       id = editorStore.currentTabId;
@@ -3852,11 +3864,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      uma porta sem servidor diz porquê; o comando da resposta está registado (nada espera por um pedido inventado) */
   await step("previewAgent", async () => {
     const look = services.preview?.look;
-    if (R.info.os !== "linux") {
+    if (!captures) {
       if (look) throw new Error(`services.preview.look is offered on ${R.info.os}, where nothing photographs the page`);
       return { skipped: `the webview is not photographed on ${R.info.os} (previewShot checks what is offered)` };
     }
-    if (!look) throw new Error("services.preview.look is missing on Linux");
+    if (!look) throw new Error("services.preview.look is missing");
     const port = 51000 + Math.floor(Math.random() * 2000);
     const page = `<!doctype html><title>agent</title><style>html,body{margin:0;background:rgb(0,0,255)}#red{position:absolute;left:0;top:0;width:160px;height:100px;background:rgb(255,0,0)}</style><body><div id="red"></div>`;
     const up = await sh("bash", ["-c", 'd=$(mktemp -d) && printf "%s" "$1" > "$d/index.html" && cd "$d" && { nohup python3 -m http.server "$2" --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$d/pid"; } && for i in $(seq 50); do (echo > /dev/tcp/127.0.0.1/$2) 2>/dev/null && { echo "$d"; exit 0; }; sleep 0.1; done; echo "$d"; exit 1', "_", page, String(port)]);

@@ -4646,7 +4646,7 @@ Desenhas um rectângulo por cima da página e a imagem dessa zona vai para o com
 
 **Limites**
 
-- Só na app desktop no Linux (a fotografia é do webview WebKitGTK); noutros sistemas o botão não aparece.
+- Só na app desktop em Linux e macOS; no Windows o botão não aparece.
 - Só o que está à vista: a parte da página que precisa de scroll não entra.
 - O texto da imagem não passa pela redacção de segredos (os bytes da imagem nunca se alteram): não captures uma zona com um token ou uma palavra-passe à vista.
 
@@ -4919,7 +4919,7 @@ Quando chega à lista algo NOVO e o dxtutor não está à frente (outra aplicaç
 
 Um agente agendado é uma execução do Co-Dev sem janela que o sistema começa sozinho — de hora a hora, todos os dias ou uma vez por semana — numa pasta tua: rever os commits de ontem, procurar vulnerabilidades nas dependências, apanhar testes instáveis. O painel mostra cada um, quando corre a seguir, como correram as últimas vezes, e deixa-te correr agora, pausar, remover ou acrescentar outro.
 
-<sub>Código: `ui-app/src/features/schedules/`, `src-tauri/src/schedule.rs`, `src-tauri/src/commands/schedules.rs`, `src-tauri/src/headless.rs` · revisto em 2026-12-06</sub>
+<sub>Código: `ui-app/src/features/schedules/`, `src-tauri/src/schedule.rs`, `src-tauri/src/commands/schedules.rs`, `src-tauri/src/headless.rs` · revisto em 2026-12-27</sub>
 
 | Acção | Onde |
 |---|---|
@@ -4942,9 +4942,9 @@ Abre o painel com cada agente agendado: o estado (agendado, a correr, em pausa, 
 **Fluxo (por dentro)**
 
 1. Os agendamentos são TEUS: ficam no `schedules.json` da configuração da app, nunca num ficheiro do projecto — um repositório nunca põe um agente a correr sozinho.
-2. Cada um é um timer do `systemd --user` (`dxtutor-agent-<id>.timer`, com `Persistent=true`: uma hora perdida com o computador desligado corre ao ligar) que chama este mesmo binário: `dxtutor-ide agent schedule run <id>`.
-3. O estado vem do systemd (`list-timers` e `list-units` em JSON); as execuções guardadas (`<dados>/schedules/<id>/`) mostram-se com o resultado já mascarado pelo filtro de segredos.
-4. «Falta o timer» quer dizer que o agendamento existe mas o systemd já não tem as unidades dele: remove-o e acrescenta-o outra vez.
+2. Cada um é um timer do sistema que chama este mesmo binário (`dxtutor-ide agent schedule run <id>`): em Linux, do `systemd --user` (`dxtutor-agent-<id>.timer`, com `Persistent=true`: uma hora perdida com o computador desligado corre ao ligar); no macOS, um agente do `launchd` (`~/Library/LaunchAgents/dxtutor-agent-<id>.plist`).
+3. O estado vem do systemd (`list-timers` e `list-units` em JSON) ou do `launchctl list`; as execuções guardadas (`<dados>/schedules/<id>/`) mostram-se com o resultado já mascarado pelo filtro de segredos.
+4. «Falta o timer» quer dizer que o agendamento existe mas o sistema já não tem o timer dele: remove-o e acrescenta-o outra vez.
 
 **Dicas**
 
@@ -4952,7 +4952,9 @@ Abre o painel com cada agente agendado: o estado (agendado, a correr, em pausa, 
 
 **Limites**
 
-- Precisa do systemd de utilizador (Linux). Sem ele o painel diz porquê e nada se instala, pausa ou corre.
+- Precisa do systemd de utilizador (Linux) ou do launchd (macOS). Sem eles, como no Windows, o painel diz porquê e nada se instala, pausa ou corre.
+- No macOS, uma hora que passou com o Mac a dormir corre quando ele acorda; com o Mac desligado, perde-se.
+- No macOS, o sistema avisa que o dxtutor pode correr em segundo plano (Definições do Sistema › Geral › Itens de início). Uma pasta em Documentos, Secretária ou Descargas pode precisar da tua autorização na primeira execução.
 - Cada execução gasta crédito do modelo do fornecedor — prefere agendamentos espaçados e pedidos curtos.
 
 <sub>Cobre: `schedules:refresh`, `schedules:close`, `schedules_status`</sub>
@@ -4968,12 +4970,12 @@ Agenda um pedido ao Co-Dev para a pasta aberta, a partir de um modelo («Rever o
 1. Abre a pasta do projecto e o painel.
 2. Escolhe um modelo (ou escreve de raiz): o nome, quando (de hora a hora, todos os dias, ou um dia da semana, a uma hora), e o que deve fazer.
 3. Deixa «Deixá-lo mudar ficheiros» desligado, salvo se o agente tiver mesmo de escrever.
-4. Carrega em «Acrescentar…», confere no diálogo os comandos e os ficheiros de unidade e aprova.
+4. Carrega em «Acrescentar…», confere no diálogo os comandos e os ficheiros do timer e aprova.
 
 **Fluxo (por dentro)**
 
-1. O backend planeia primeiro (`schedule_plan`): valida o nome, o `when`, o pedido e a pasta, e devolve o agendamento com o id, os dois ficheiros de unidade e os comandos (`daemon-reload`, `enable --now`). O diálogo mostra-os tal e qual.
-2. Aprovado, o `schedule_add` instala exactamente o plano aprovado (o mesmo id), regista-o no registo de auditoria da pasta antes e com o resultado, e desfaz a instalação se o systemd recusar.
+1. O backend planeia primeiro (`schedule_plan`): valida o nome, o `when`, o pedido e a pasta, e devolve o agendamento com o id, os ficheiros do timer e os comandos (`enable --now` do systemd, `bootstrap` do launchd). O diálogo mostra-os tal e qual.
+2. Aprovado, o `schedule_add` instala exactamente o plano aprovado (o mesmo id), regista-o no registo de auditoria da pasta antes e com o resultado, e desfaz a instalação se o sistema recusar.
 3. Só de leitura = modo plano: o agente lê e responde. A escrever = modo auto: o que a política perguntaria a uma pessoa é recusado (ninguém está ao teclado), e o diálogo pede um motivo.
 
 **Dicas**
@@ -4990,7 +4992,7 @@ Agenda um pedido ao Co-Dev para a pasta aberta, a partir de um modelo («Rever o
 
 **Onde:** paleta › Agentes: Agentes agendados… › os botões de cada agente
 
-«Correr agora» faz a mesma execução que o timer faria, já. «Pausar» pára o timer até o retomares. «Remover» apaga o agendamento e as unidades dele (as execuções guardadas ficam).
+«Correr agora» faz a mesma execução que o timer faria, já. «Pausar» pára o timer até o retomares. «Remover» apaga o agendamento e o timer dele (as execuções guardadas ficam).
 
 **Como usar**
 
@@ -4999,13 +5001,14 @@ Agenda um pedido ao Co-Dev para a pasta aberta, a partir de um modelo («Rever o
 
 **Fluxo (por dentro)**
 
-1. Correr = `systemctl --user start --no-block` do serviço do agendamento: corre fora da app (fechá-la não o pára) e com as mesmas regras do timer.
-2. Pausar e retomar = `disable --now`/`enable --now` do timer; a pausa só se grava se o systemd aceitar. Não pedem aprovação: voltam a um estado que já aprovaste.
+1. Correr = `systemctl --user start --no-block` do serviço do agendamento (`launchctl kickstart` no macOS): corre fora da app (fechá-la não o pára) e com as mesmas regras do timer.
+2. Pausar e retomar = `disable --now`/`enable --now` do timer (no macOS, `launchctl disable` e `bootout`, para a pausa durar depois de reiniciares); a pausa só se grava se o sistema aceitar. Não pedem aprovação: voltam a um estado que já aprovaste.
 3. Cada acção vai ao registo de auditoria da pasta do agendamento (`schedules`, `schedule.run`/`pause`/`resume`/`remove`) antes e com o resultado; sem auditoria não se faz.
 
 **Limites**
 
 - Um agente que já está a correr não se corre outra vez até acabar.
+- No macOS, um agente a correr não se pausa nem se remove até acabar (pará-lo ali cortava a execução a meio), e um agente em pausa tem de ser retomado para correr.
 
 <sub>Cobre: `schedules:run`, `schedules:pause`, `schedules:resume`, `schedules:remove`, `schedule_run`, `schedule_pause`, `schedule_remove`</sub>
 

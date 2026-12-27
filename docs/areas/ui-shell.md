@@ -74,8 +74,7 @@ ao breakpoint, e a página só o sabia quando a pessoa voltava à janela.
   (`exec`) e o depurador enquanto constrói, lança ou deixa correr o programa. Uma sessão parada num breakpoint não o toma:
   espera pela pessoa (e quando é o Co-Dev que a conduz, o turno dele já o tem). Um comando novo do género toma-o também, e
   entra na lista do teste `the_work_takes_a_hold`.
-- **Os agentes agendados não precisam:** correm num processo à parte (`agent schedule run`, pelo `systemd --user`), sem página;
-  no macOS ainda não existem.
+- **Os agentes agendados não precisam:** correm num processo à parte (`agent schedule run`, pelo `systemd --user` ou pelo launchd), sem página.
 - **O terminal e o RUN não o tomam:** um servidor de desenvolvimento corre horas. A saída deles chega por eventos.
 - **O `background_throttling(Disabled)` do Tauri não serve:** desliga a suspensão também em repouso, e com o ecrã apagado não a
   evitou (2026-12-23). A janela do auto-teste deixou de o usar: tem a mesma política da app, e uma retenção a corrida toda.
