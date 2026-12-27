@@ -303,6 +303,7 @@ pub async fn agents_acp_start(
 /// W4: um pedido ao agente ACP `run`; acaba com o turno (`end_turn`, `cancelled`, `refusal`…).
 #[tauri::command]
 pub async fn agents_acp_prompt(run: String, text: String) -> Result<String, String> {
+    let _work = crate::awake::hold();
     blocking(move || crate::acp_host::prompt(&run, &text)).await
 }
 
