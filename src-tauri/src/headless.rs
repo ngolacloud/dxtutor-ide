@@ -195,7 +195,7 @@ fn base_dir(os: &str, kind: Kind, env: &dyn Fn(&str) -> Option<std::ffi::OsStrin
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
     pub session_id: String,
-    /// `done`, `cost_limit`, `request_limit`, `iteration_limit`, `refused`, `cancelled` or `error: …`
+    /// `done`, `cost_limit`, `request_limit`, `iteration_limit`, `stuck`, `refused`, `cancelled` or `error: …`
     pub outcome: String,
     /// the last answer of the Co-Dev
     pub result: String,
@@ -244,6 +244,7 @@ fn outcome_name(o: &Result<TurnOutcome, String>) -> String {
     match o {
         Ok(TurnOutcome::Done { .. }) => "done".into(),
         Ok(TurnOutcome::IterationLimit) => "iteration_limit".into(),
+        Ok(TurnOutcome::Stuck { .. }) => "stuck".into(),
         Ok(TurnOutcome::Refused { .. }) => "refused".into(),
         Ok(TurnOutcome::Cancelled) => "cancelled".into(),
         Err(e) => format!("error: {e}"),

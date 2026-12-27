@@ -355,6 +355,8 @@ struct Session {
     announced: Mutex<Option<Mode>>,
     /// Modo plano e lista de tarefas (partilhados com as ferramentas e a política).
     flow: FlowState,
+    /// The last turn did not get to its end: the next message goes on with its plan ([`course::carry_plan`]).
+    interrupted: AtomicBool,
     /// Avisos para o modelo na próxima mensagem (rewind, modo plano) — a conversa nunca é
     /// editada, por isso o que muda entre turnos vai como mensagem `system`.
     notes: Mutex<Vec<String>>,
@@ -508,8 +510,15 @@ struct AutoTurn {
 
 /// O texto que anuncia o modo ao modelo (vai como mensagem `system` a meio da conversa,
 /// para não mexer no system prompt de topo — que invalidaria a cache).
-pub fn mode_note(m: Mode) -> String {
+///
+/// `reviews`: the person accepts each change in the editor (the IDE). There Assisted runs safe commands alone, but no
+/// edit: saying otherwise made the model expect changes to be written that were still waiting for the person (D1).
+pub fn mode_note(m: Mode, reviews: bool) -> String {
     let d = match m {
+        Mode::Assist if reviews => {
+            "Assistido — os comandos seguros correm sozinhos; cada alteração de ficheiros só fica escrita quando o \
+             humano a aceita no editor, e só depois de ele aprovar o plano (exit_plan); o resto pede aprovação"
+        }
         Mode::Manual => "Manual — cada edição e comando é aprovado pelo humano antes de correr",
         Mode::Assist => {
             "Assistido — edições e comandos seguros correm sozinhos; o resto pede aprovação"
@@ -789,6 +798,8 @@ pub fn start(
         })
         .collect();
     let flow = FlowState::default();
+    // a resumed conversation: the task list and the approved plan it left
+    let interrupted = course::restore(&flow, &transcript);
     let mode = Mode::parse(spec.mode.as_deref().unwrap_or("manual"));
     let mut policy = Policy::new(
         mode,
@@ -809,6 +820,7 @@ pub fn start(
     if meta.toolset >= 6 {
         policy.gates = Some(Gates {
             plan_approved: flow.plan_approved.clone(),
+            plan: flow.plan.clone(),
             question: flow.question.clone(),
             finished: flow.finished.clone(),
         });
@@ -879,6 +891,7 @@ pub fn start(
     let mut agent = Agent::new(provider, tools, acfg, ctx);
     agent.checkpoints = checkpoints;
     agent.hunks = files;
+    agent.anchor = Some(course::anchor(&flow));
     // S4b: what a write puts in a file goes through our security rules, and the model sees the findings; an
     // issue ends (finish_issue) only without a high finding in its work that no person accepted
     agent.advisor = Some(crate::codev_security::advisor(work_root.clone()));
@@ -947,6 +960,7 @@ pub fn start(
         log: Mutex::new(log),
         announced: Mutex::new(None),
         flow,
+        interrupted: AtomicBool::new(interrupted),
         notes: Mutex::new(first_notes),
         startup_notices: notes,
         mcp_clients: mcp_clients.into_inner().unwrap_or_default(),
@@ -1026,6 +1040,8 @@ use write_gates::{
 };
 #[cfg(test)]
 use write_gates::{changed_files, dirty_state, guided_on};
+
+mod course;
 
 mod turn_end;
 #[cfg(test)]
@@ -1216,6 +1232,9 @@ pub fn rewind(id: &str, cp: u32, conversation: bool) -> Result<String, String> {
                 log.rewrite(&cut)?;
             }
             *t = cut;
+            // the plan and the tasks of that moment
+            let interrupted = course::restore(&s.flow, &t);
+            s.interrupted.store(interrupted, Ordering::SeqCst);
             drop(t);
             // the later turns are gone: their marks too, and the mode is announced again
             s.cp_marks.lock().unwrap().retain(|k, _| *k < cp);

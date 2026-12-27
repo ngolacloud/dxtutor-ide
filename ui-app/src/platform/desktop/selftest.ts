@@ -1633,6 +1633,21 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (Object.values(out).some(v => !v)) throw new Error("codev door: " + JSON.stringify({ ...out, left }));
       return out;
     });
+    // keeping the course: the mode menu says what Assisted really does (safe commands alone, each change accepted), and a
+    // turn stopped for going round in circles says which tool and how many times, in the interface's language
+    await step("codevCourse", async () => {
+      const { outcomeNotice } = await import("../../features/codev/domain/agent-events");
+      const { translator } = await import("../../app/i18n");
+      const chip = document.querySelector<HTMLElement>("#cc-mode")!;
+      chip.click();
+      const row = document.querySelector<HTMLElement>('#cc-pop [data-action="cc-mode"][data-on="assist"]')?.textContent ?? "";
+      chip.click();
+      const closed = !document.querySelector('#cc-pop [data-action="cc-mode"]');
+      const stuck = outcomeNotice({ type: "stuck", tool: "run_tests", times: 5 }, translator(CODEV_ENGINE_MESSAGES)) ?? "";
+      const out = { row, closed, stuck };
+      if (!/editor/.test(row) || !row.includes(composerText("modeD_assist")) || !closed || !/run_tests .*5/.test(stuck)) throw new Error("codev course: " + JSON.stringify(out));
+      return out;
+    });
     // ADR-0011 U7p25: the git state, the environments and «Under the hood» off the window — the branch git really has is the
     // one in the status bar and in the bridges, Infra's cluster is the Ops tab's, and the editor bar's button opens the tab
     await step("stateDoor", async () => {

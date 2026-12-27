@@ -31,7 +31,8 @@ export type TurnOutcome =
   | { type: "done"; truncated: boolean }
   | { type: "refused"; details: { category?: string | null; explanation?: string } | null }
   | { type: "cancelled" }
-  | { type: "iteration_limit" };
+  | { type: "iteration_limit" }
+  | { type: "stuck"; tool: string; times: number };
 
 /** RF-A03/A04: an architect's rule a change under review breaks (`tutor_agent::conformance::Violation`). */
 export interface RuleViolation {
@@ -264,7 +265,7 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
 /** As frases do resultado de uma ferramenta e do fim de um turno, na língua da interface (a composição dá-as). */
 export type TurnTextKey =
   | "resultLines" | "resultMoreOne" | "resultMore" | "itemOne" | "itemMany" | "cutByTokens" | "modelRefused" | "modelRefusedWhy"
-  | "cancelled" | "stepLimit";
+  | "cancelled" | "stepLimit" | "stuckTurn";
 export type TurnCopy = (key: TurnTextKey, params?: Record<string, string | number>) => string;
 
 /** A JSON answer said by its shape (`{ items, total }`, `3 itens`): its first line alone is a lone `{`. */
@@ -305,6 +306,8 @@ export function outcomeNotice(o: TurnOutcome, say: TurnCopy): string | null {
       return say("cancelled");
     case "iteration_limit":
       return say("stepLimit");
+    case "stuck":
+      return say("stuckTurn", { tool: o.tool, n: o.times });
   }
 }
 

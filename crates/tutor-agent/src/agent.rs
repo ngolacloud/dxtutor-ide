@@ -312,6 +312,11 @@ pub enum TurnOutcome {
     Cancelled,
     /// Limite de pedidos atingido; o histórico está pronto para continuar.
     IterationLimit,
+    /// The agent kept repeating a call that fails ([`crate::repeats`]); the transcript is ready to go on.
+    Stuck {
+        tool: String,
+        times: u32,
+    },
 }
 
 /// Eventos do loop para a UI.
@@ -533,7 +538,12 @@ struct TurnState {
     checkpointed: bool,
     /// W3: why the model makes each call of the response being run ([`call_reasons`]).
     why: HashMap<String, String>,
+    /// The calls that keep failing in this turn.
+    repeats: crate::repeats::Repeats,
 }
+
+/// What must survive a compaction of the context, as text for the model (the approved plan and the task list).
+pub type Anchor = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
 /// S4b: given a call that ran without error (its name and input), a note for its result ([`Agent::advisor`]).
 pub type Advisor = Arc<dyn Fn(&str, &Value) -> Option<String> + Send + Sync>;
@@ -554,6 +564,12 @@ pub struct Agent {
     /// S4b: a note on the result of a call that ran (the host's security analysis of what a write put in a
     /// file), appended for the model to see while it writes. `None`: nothing.
     pub advisor: Option<Advisor>,
+    /// The state the harness keeps by itself (the approved plan, the task list): it goes with every summary of the
+    /// context, so what is left to do never depends on what the summary remembered. `None`: nothing.
+    pub anchor: Option<Anchor>,
+    /// The next [`Agent::run_turn`] goes on with a turn that already has its checkpoint (the host gave the model one more
+    /// go): no other is taken, so undoing the turn undoes all of it. Each run clears it.
+    pub has_checkpoint: AtomicBool,
     /// H5b: the prompt tokens of the last request (when to compact on the client).
     last_prompt: std::sync::atomic::AtomicU64,
     /// H7: what the person wrote while the turn ran. Each message enters the turn in progress — after the results
@@ -710,6 +726,8 @@ impl Agent {
             hooks: None,
             hunks: None,
             advisor: None,
+            anchor: None,
+            has_checkpoint: AtomicBool::new(false),
             last_prompt: Default::default(),
             inbox: Default::default(),
         }
@@ -840,7 +858,13 @@ impl Agent {
             .provider
             .stream(&req, &mut |_| !cancel.load(Ordering::Relaxed))?;
         let text = Message::assistant(r.content).text();
-        Ok((!text.trim().is_empty()).then(|| text.trim().to_string()))
+        Ok((!text.trim().is_empty()).then(|| {
+            let text = text.trim();
+            match self.anchor.as_ref().and_then(|a| a()) {
+                Some(a) => format!("{text}\n\n{a}"),
+                None => text.to_string(),
+            }
+        }))
     }
 
     /// H5b: compacts before the next request when the last one passed the limit: `Some((summary, cut))` to send
@@ -1005,8 +1029,9 @@ impl Agent {
             .unwrap_or_default();
         let mut turn_state = TurnState {
             label,
-            checkpointed: false,
+            checkpointed: self.has_checkpoint.swap(false, Ordering::SeqCst),
             why: HashMap::new(),
+            repeats: Default::default(),
         };
         let mut pending: Option<(String, usize)> = None;
         let mut tracker = self
@@ -1137,6 +1162,8 @@ impl Agent {
                     let invalid: HashMap<String, String> =
                         resp.invalid_tool_inputs.iter().cloned().collect();
                     turn_state.why = call_reasons(&resp.content);
+                    // the server summarized the start of the conversation inside this response
+                    let compacted = resp.content.iter().any(|b| b["type"] == "compaction");
                     let mut content = resp.content;
                     repair_inputs(&mut content, &by_name, &invalid);
                     let msg = Message::assistant(content);
@@ -1152,12 +1179,30 @@ impl Agent {
                         tracker.as_mut(),
                     );
                     let mut answer = Message::tool_results(&results);
+                    if compacted {
+                        if let Some(a) = self.anchor.as_ref().and_then(|a| a()) {
+                            answer.content.push(json!({"type": "text", "text": a}));
+                        }
+                    }
                     // H7: what the person wrote meanwhile goes with the results
-                    answer.content.extend(self.interjections(events));
+                    let said = self.interjections(events);
+                    if !said.is_empty() {
+                        // the person changed something or asks for another go: the count starts again
+                        turn_state.repeats = Default::default();
+                    }
+                    answer.content.extend(said);
                     transcript.push(answer);
                     if self.cancelled() {
                         return Ok(self.finish(
                             TurnOutcome::Cancelled,
+                            events,
+                            &mut tracker,
+                            approve,
+                        ));
+                    }
+                    if let Some((tool, times)) = turn_state.repeats.stuck() {
+                        return Ok(self.finish(
+                            TurnOutcome::Stuck { tool, times },
                             events,
                             &mut tracker,
                             approve,
@@ -1313,6 +1358,7 @@ impl Agent {
         let mut out: Vec<Option<ToolOutput>> = vec![None; calls.len()];
         let mut runnable: Vec<(usize, Arc<dyn Tool>)> = vec![];
         let mut ran = vec![false; calls.len()];
+        let mut repeated = vec![false; calls.len()];
         // calls whose accepted hunks are applied instead of running the tool
         let mut hunk_jobs: HashMap<usize, HunkJob> = HashMap::new();
         for (i, c) in calls.iter().enumerate() {
@@ -1333,6 +1379,12 @@ impl Agent {
             };
             if let Err(e) = schema::validate(&tool.input_schema(), &c.input) {
                 out[i] = Some(ToolOutput::err(format!("input inválido: {e}")));
+                continue;
+            }
+            // the same call failed too many times: neither run nor asked about again
+            if let Some(why) = turn.repeats.refuse(&c.name, &c.input) {
+                out[i] = Some(ToolOutput::err(why));
+                repeated[i] = true;
                 continue;
             }
             // a question that only repeats the request stops the work with nothing to decide: refused, and the
@@ -1618,8 +1670,21 @@ impl Agent {
             .iter()
             .zip(out)
             .zip(ran)
-            .map(|((c, o), ran)| {
+            .zip(repeated)
+            .map(|(((c, o), ran), repeated)| {
                 let mut o = o.unwrap_or_else(|| ToolOutput::err("não executada"));
+                if !repeated && !self.cancelled() {
+                    let changed = by_name
+                        .get(c.name.as_str())
+                        .is_some_and(|t| !t.read_only_for(&c.input));
+                    if let Some(note) = turn
+                        .repeats
+                        .observe(&c.name, &c.input, &o.content, o.is_error, changed)
+                    {
+                        o.content.push_str("\n\n");
+                        o.content.push_str(&note);
+                    }
+                }
                 // H7: a sub-agent ended — the project's subagent_stop hooks (the post_tool ones ran above, W1)
                 if let (true, Some(h), "task") = (ran, &self.hooks, c.name.as_str()) {
                     let role = c.input["role"].as_str().unwrap_or("explorer");

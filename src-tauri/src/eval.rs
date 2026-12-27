@@ -281,6 +281,7 @@ fn outcome_name(o: &Result<TurnOutcome, String>) -> String {
     match o {
         Ok(TurnOutcome::Done { .. }) => "done".into(),
         Ok(TurnOutcome::IterationLimit) => "iteration_limit".into(),
+        Ok(TurnOutcome::Stuck { .. }) => "stuck".into(),
         Ok(TurnOutcome::Refused { .. }) => "refused".into(),
         Ok(TurnOutcome::Cancelled) => "cancelled".into(),
         Err(e) => format!("error: {e}"),
