@@ -15,7 +15,16 @@ import { acpTurnDiff, acpTurnFile } from "../../../platform/tauri/codev-agent";
 import * as bridge from "./legacy-bridge";
 
 /** O separador de agentes não mostra o diff do turno: esses dois comandos são só do Co-Dev (A2e). */
-export const acpBackend: AcpEngineBackend = { ...tauriAcp(() => !!bridge.diskRoot()), turnDiff: acpTurnDiff, turnFile: acpTurnFile, options: (run, options) => invoke<unknown>("agents_acp_options", { run, options }) };
+export const acpBackend: AcpEngineBackend = {
+  ...tauriAcp(() => !!bridge.diskRoot()),
+  // A7: a retoma, as imagens e a verificação final são só do Co-Dev
+  start: (root, agent, command, issue, where, resume) =>
+    invoke("agents_acp_start", { root, agent, command, issue: issue ?? null, worktree: !!where?.worktree, project: where?.project ?? null, resume: resume ?? null }),
+  prompt: (run, text, images, checks) => invoke<string>("agents_acp_prompt", { run, text, images: images?.length ? images : null, checks: checks ?? null }),
+  // com os agentes da conta desligados nas Definições, as conversas deles não se oferecem
+  sessions: (root) => (bridge.isDesktop() && bridge.acpEngineOn() ? invoke<unknown>("agents_acp_sessions", { root }) : Promise.resolve([])),
+  turnDiff: acpTurnDiff, turnFile: acpTurnFile, options: (run, options) => invoke<unknown>("agents_acp_options", { run, options }),
+};
 
 const toAgent = (c: AgentCli): AcpEngineAgent | null =>
   c.acp ? { id: c.id, label: c.label, command: c.acp.found ? acpCommand(c.acp) : null, install: c.acp.install } : null;

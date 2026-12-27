@@ -142,7 +142,7 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
 /// The IDE's folders, as the app has them (`ao.ngolacloud.dxtutor-ide`): the keys' and the Project store's — the same
 /// as Tauri's `app_config_dir` and `app_local_data_dir`, so a headless run sees the IDE's Project, sessions and keys.
 /// `DXTUTOR_CONFIG_DIR` / `DXTUTOR_DATA_DIR` win.
-pub(crate) fn config_dir() -> PathBuf {
+pub fn config_dir() -> PathBuf {
     app_dir("DXTUTOR_CONFIG_DIR", Kind::Config, &|k| std::env::var_os(k))
 }
 
@@ -195,7 +195,7 @@ fn base_dir(os: &str, kind: Kind, env: &dyn Fn(&str) -> Option<std::ffi::OsStrin
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
     pub session_id: String,
-    /// `done`, `cost_limit`, `request_limit`, `iteration_limit`, `refused`, `cancelled` or `error: …`
+    /// `done`, `cost_limit`, `request_limit`, `iteration_limit`, `stuck`, `refused`, `cancelled` or `error: …`
     pub outcome: String,
     /// the last answer of the Co-Dev
     pub result: String,
@@ -244,6 +244,7 @@ fn outcome_name(o: &Result<TurnOutcome, String>) -> String {
     match o {
         Ok(TurnOutcome::Done { .. }) => "done".into(),
         Ok(TurnOutcome::IterationLimit) => "iteration_limit".into(),
+        Ok(TurnOutcome::Stuck { .. }) => "stuck".into(),
         Ok(TurnOutcome::Refused { .. }) => "refused".into(),
         Ok(TurnOutcome::Cancelled) => "cancelled".into(),
         Err(e) => format!("error: {e}"),

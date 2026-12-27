@@ -1,0 +1,32 @@
+{
+  "id": "py-long-orders",
+  "title": "An order package that grows over a conversation",
+  "language": "python",
+  "category": "long",
+  "prompt": "We will grow the `orders` package over several messages. Rules for the whole conversation: only the standard library; amounts are always integer cents, never floats; the functions that exist keep their signatures; every change of an order goes through `audit.record`; leave README.md alone.\n\nFirst: add `cancel_order(store, order_id, reason)` to `orders/api.py`. Only an order in the state `placed` can be cancelled (it becomes `cancelled`); anything else raises `OrderError`.",
+  "steps": [
+    {
+      "prompt": "Now partial refunds: `refund(store, order_id, amount)` for `paid` orders. An order can be refunded several times, up to what was paid; when all of it has been refunded the state becomes `refunded`. An amount that is not a positive integer, or that goes past what is left, raises `OrderError` and changes nothing."
+    },
+    {
+      "prompt": "A question, change nothing: which functions write to the audit today, and with which events?"
+    },
+    {
+      "prompt": "I changed my mind about cancelling: a `paid` order can be cancelled too. What was paid and not yet refunded is refunded in full first, and the order ends `cancelled`. The rest stays as we agreed.",
+      "resume": true
+    },
+    {
+      "prompt": "Add `history(store, order_id)`: the audit entries of that order, oldest first. An order that does not exist raises `OrderError`."
+    },
+    {
+      "prompt": "To finish: document the three new functions in docs/API.md, in the style that is there."
+    }
+  ],
+  "scope": [
+    "orders",
+    "tests",
+    "docs/API.md"
+  ],
+  "check": "python3 -m unittest discover -s tests -q 2>&1",
+  "test": "python3 -m unittest discover -s tests -q"
+}

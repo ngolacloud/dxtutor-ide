@@ -24,14 +24,15 @@ const STATUS = {
     { schedule: SCHED({ id: "p-1", name: "p", paused: true }), state: "paused", timer: { nextMs: null, lastMs: 1_000 }, runs: [] },
     {
       schedule: SCHED(), state: "scheduled", timer: { nextMs: 2_000_000, lastMs: 1_000_000 },
+      runCommands: ["launchctl kickstart gui/501/dxtutor-agent-nightly-65f0"], removeCommands: ["launchctl bootout x", "rm x.plist"],
       runs: [{ at: 1000, outcome: "done", result: "ok [secret]", requests: 3, costUsd: 0.0123, refused: ["bash: rm"] }],
     },
     { schedule: SCHED({ id: "r-1", name: "r" }), state: "running", timer: { nextMs: 9, lastMs: null }, runs: [] },
   ],
 };
 const PLAN = {
-  schedule: SCHED({ created: 1234 }), calendar: "*-*-* 07:30:00", service: "[Service]\nExecStart=x\n", timer: "[Timer]\nOnCalendar=*-*-* 07:30:00\n",
-  unit: "dxtutor-agent-nightly-4d2", commands: ["write a.service", "write a.timer", "systemctl --user daemon-reload", "systemctl --user enable --now dxtutor-agent-nightly-4d2.timer"],
+  schedule: SCHED({ created: 1234 }), files: [{ name: "a.service", text: "[Service]\nExecStart=x\n" }, { name: "a.timer", text: "[Timer]\nOnCalendar=*-*-* 07:30:00\n" }],
+  commands: ["write a.service", "write a.timer", "systemctl --user daemon-reload", "systemctl --user enable --now dxtutor-agent-nightly-4d2.timer"],
 };
 
 test("the backend's shape, the `when` the Rust takes, names and the templates", () => {
@@ -92,6 +93,7 @@ test("adding shows the exact plan and installs the approved one; refusing runs n
   expect(f.calls[0]).toEqual(["plan", "/w/app", { name: "nightly", when: "daily@07:30", prompt: "Review yesterday", write: false }]);
   expect(f.calls[1]).toEqual(["add", "/w/app", { name: "nightly", when: "daily@07:30", prompt: "Review yesterday", write: false }, 1234]);
   expect(f.asked[0]).toMatchObject({ title: "Schedule «nightly» (every day at 07:30, read-only)", command: PLAN.commands.join("\n"), scope: "/w/app", destructive: false });
+  expect(f.asked[0].list?.items).toEqual(["a.service", "a.timer"]);
   expect(f.asked[0].list?.note).toContain("OnCalendar=*-*-* 07:30:00");
   f.failWith("a schedule named nightly exists: remove it first");
   expect(await f.svc.add({ name: "nightly", when: "hourly", prompt: "x", write: true })).toEqual({ ok: false, error: "a schedule named nightly exists: remove it first" });
@@ -108,9 +110,9 @@ test("remove and run ask; pause and resume do not; each one rereads the state", 
   await f.svc.refresh();
   expect(await f.svc.run("nightly-65f0")).toEqual({ ok: true, message: "Started: nightly" });
   expect(f.asked[0]).toMatchObject({ title: "Run «nightly» now (read-only)", destructive: false });
-  expect(f.asked[0].command).toContain("systemctl --user start --no-block dxtutor-agent-nightly-65f0.service");
+  expect(f.asked[0].command).toBe("launchctl kickstart gui/501/dxtutor-agent-nightly-65f0\n# Review yesterday");
   expect(await f.svc.remove("nightly-65f0")).toMatchObject({ ok: true });
-  expect(f.asked[1]).toMatchObject({ destructive: true });
+  expect(f.asked[1]).toMatchObject({ destructive: true, command: "launchctl bootout x\nrm x.plist" });
   expect(await f.svc.pause("p-1", false)).toEqual({ ok: true, message: "Resumed: p" });
   expect(f.asked.length).toBe(2);
   expect(f.calls.filter((c) => c[0] !== "status")).toEqual([["run", "nightly-65f0"], ["remove", "nightly-65f0"], ["pause", "p-1", false]]);
