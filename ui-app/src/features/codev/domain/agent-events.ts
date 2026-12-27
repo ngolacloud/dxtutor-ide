@@ -319,6 +319,8 @@ export interface SessionSummary {
   model: string;
   created: number;
   updated: number;
+  /** ADR-0010 A7: o agente da conta com quem foi a conversa (omisso: o agente v2) */
+  agent?: string;
 }
 
 /** Uma entrada do histórico simplificado de uma sessão retomada. */
@@ -370,7 +372,7 @@ export function ago(thenSecs: number, nowSecs: number, copy: WhenCopy): string {
 /** Rótulo de uma sessão na lista de retoma (texto simples). */
 export function describeSession(s: SessionSummary, nowSecs: number, copy: WhenCopy): string {
   const t = s.title.length > 60 ? s.title.slice(0, 59) + "…" : s.title;
-  return copy("sessionLine", { title: t, when: ago(s.updated, nowSecs, copy), n: s.messages });
+  return copy("sessionLine", { title: s.agent ? `${t} · ${s.agent}` : t, when: ago(s.updated, nowSecs, copy), n: s.messages });
 }
 
 /** Uma tarefa da lista do agente (`todo_write`). */

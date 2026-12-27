@@ -3634,6 +3634,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     /* ADR-0010 C4: na caixa de escrita, o modelo e o esforço que o agente anuncia (perguntados sem um pedido), guardados e
        postos na sessão seguinte e na aberta; e os comandos dele no «/», que lhe chegam tal como estão */
     await step("acpComposer", () => acpComposerProbe());
+    await step("acpResume", () => acpResumeProbe());
     // ADR-0010 C2: o agente escolhido para o Coder não está instalado — a pessoa decide
     await step("acpRoles", () => acpRolesProbe());
   }
@@ -4550,6 +4551,61 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       || out.permRow !== "allowed: agent gemini-cli: execute → Allow (allow_once) «run the tests» by human"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
+    return out;
+  }
+
+  /* ADR-0010 A7: uma conversa no agente da conta leva uma imagem, acaba verificada (ou diz que não há com quê) e, fechada,
+     volta pelo «/retomar» com o histórico que o agente repete. */
+  async function acpResumeProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { agents } = await import("../../features/agents/index");
+    const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    if (!cli?.found?.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, ""), root = R.root as string;
+    await sh(cli.found, [], { cwd: fakeDir });
+    await sh("sh", ["-c", `rm -f '${fakeDir}/keeps.jsonl' '${root}/keep.js'; touch '${fakeDir}/keeps'`]);
+    const { codevEngine, hunkReview } = await import("../../features/codev/index");
+    const keys = ["dx2.codevAcp", "dx2.codevEngine"], prev = keys.map((k) => localStorage.getItem(k));
+    const q = (s: string) => document.querySelector<HTMLElement>(s);
+    const msgs = () => q("#ag-msgs")?.textContent ?? "";
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const start = async () => { const ok = await wait(() => !!q("#approval .appr-cmd"), 15000); q("#approval #appr-ok")?.click(); return ok; };
+    let out: Record<string, unknown>;
+    try {
+      codevEngine.toggleAcp(true);
+      codevEngine.selectAccount("gemini-cli");
+      codevEngine.agentReset();
+      const turn = codevEngine.chat("KEEPTURN one", [{ name: "ecra.png", data: png }]);
+      const started = await start();
+      const inReview = await wait(() => hunkReview.state().hunks.some((h) => h.path === "keep.js" && h.status === "review"), 15000);
+      for (const h of hunkReview.state().hunks.filter((x) => x.path === "keep.js" && x.status === "review")) hunkReview.decide(h.id, true);
+      /* a check the mode asks about is refused here: what counts is that the turn says how it ended */
+      let over = false;
+      void turn.then(() => { over = true; });
+      const t0 = Date.now();
+      while (!over && Date.now() - t0 < 60000) { [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate .gb:not(.pri)")].pop()?.click(); await new Promise((r) => setTimeout(r, 200)); }
+      const T = CODEV_ENGINE_MESSAGES[currentLocale()], cut = (s: string) => s.split("{")[0].trim();
+      const checked = [T.checkPassed, T.checkFailed, T.checkPartial, T.checkSkipped].some((s) => msgs().includes(cut(s))) || msgs().includes("ficaram por verificar");
+      codevEngine.agentReset();
+      const resumed = codevEngine.agentResume();
+      const line = () => [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate .gb")].find((b) => /KEEPTURN one · Gemini CLI/.test(b.textContent ?? ""));
+      const listed = await wait(() => !!line(), 8000);
+      line()?.click();
+      const again = await start();
+      const within = (p: Promise<unknown> | null) => Promise.race([Promise.resolve(p).then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20000))]);
+      const back = listed && (await within(resumed));
+      const history = msgs().includes("Kept by the fake agent.");
+      if (back) await within(codevEngine.chat("KEEPTURN two"));
+      const sent = (await sh("sh", ["-c", `cat '${fakeDir}/keeps.jsonl' 2>/dev/null; true`])).stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as Array<{ type: string; text?: string; mimeType?: string }>);
+      out = { started, inReview, over, checked, listed, again, history, image: sent[0]?.[1]?.mimeType ?? null, second: sent[sent.length - 1]?.[0]?.text ?? null };
+    } finally {
+      codevEngine.agentReset();
+      keys.forEach((k, i) => (prev[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, prev[i]!)));
+      await sh("sh", ["-c", `rm -f '${fakeDir}/keeps' '${fakeDir}/keeps.jsonl' '${root}/keep.js'`]);
+      await R.open!(root);
+    }
+    if (!out.started || !out.inReview || !out.over || !out.checked || !out.listed || !out.again || !out.history || out.image !== "image/png" || !String(out.second).endsWith("KEEPTURN two") || String(out.second).includes("You are running inside"))
+      throw new Error("acpResume: " + JSON.stringify(out));
     return out;
   }
 
