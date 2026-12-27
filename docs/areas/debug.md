@@ -216,9 +216,8 @@ Regras:
 - GOTCHA: a marca do Go está escrita ao contrário no `go_mark()`, senão o nosso próprio binário passava por Go.
 - GOTCHA: a pasta pode ser um link (`/tmp` no macOS) e os adaptadores devolvem o caminho real: o `Folder` traduz.
 - GOTCHA do auto-teste: a corrida tem um HOME só dela; o `selftest.sh` liga lá o venv do debugpy. Com o ecrã do Mac
-  apagado a janela conta como tapada e o macOS suspende o processo da página ~1 s depois da última chamada da app: um passo
-  que só espera nunca continuava, sem erro. O `keep_page_awake` (`lib.rs`, só no auto-teste) chama-a de meio em meio
-  segundo; o `backgroundThrottling` do Tauri não o evita (medido em 2026-12-23).
+  apagado o macOS suspende a página: o auto-teste mantém-na acordada a corrida toda, e a app enquanto o programa corre
+  (`awake.rs`, [ui-shell](ui-shell.md)).
 - Testes: `cargo test -p tutor-eval --lib dbglang testbins dbgtargets dapc`, `tests/debug.languages.test.ts`, os passos
   `debugPython` e `debugGo`. Sem debugpy ou dlv, os testes reais saltam.
 

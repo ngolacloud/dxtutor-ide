@@ -288,7 +288,10 @@ pub fn codev_agent_send(
     origin: Option<tutor_agent::permissions::Origin>,
     images: Option<Vec<ImageIn>>,
 ) {
+    // the whole turn: what it asks this window to do (the debugger, a screenshot) and what comes after it
+    let work = crate::awake::hold();
     std::thread::spawn(move || {
+        let _work = work;
         let (a1, a2, sid) = (app.clone(), app.clone(), session_id.clone());
         // H5c: each image checked here (a known type, decoded, at most MAX_IMAGE_BYTES) — none is sent otherwise
         let images = match images_in(images.unwrap_or_default()) {
