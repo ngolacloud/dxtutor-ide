@@ -7933,440 +7933,378 @@ Cada linha é lida uma vez, e só uma está em memória de cada vez: funciona co
 
 [[unit]]
 id = "cpp-u12-smart-pointers"
-title = "Smart pointers & ownership"
-level = "intermediate"
-difficulty = 12
+title = "Smart pointers"
 intro = '''
-Every object on the heap needs one clear answer to the question "who deletes this, and when?".
-Smart pointers are RAII applied to heap memory: `std::unique_ptr` for a single owner,
-`std::shared_ptr` for shared ownership, and `std::weak_ptr` for watching without owning. You
-will move ownership around, count owners, break a reference cycle, and finish with a cache that
-hands out shared objects without keeping them alive.
+When an object has to live longer than the block where it was created, it goes to the **heap**, and somebody has to delete it. Deleting by hand is the oldest source of mistakes in C++. A **smart pointer** is RAII for memory: it owns the object, and deletes it at the right moment. This unit covers the owner that is alone, the owners that share, and the observer that owns nothing.
 '''
-concepts = '''
-## The idea
+difficulty = 12
+level = "intermediate"
 
-When you write `new`, you take on a debt: exactly one `delete`, at the right moment, on every
-path out of your code, including the paths an exception takes. Forget it and you **leak**. Do
-it twice and you get **undefined behaviour**. Use the object after it and you read freed memory.
-Raw pointers cannot tell you which of these you are about to do, because a raw pointer does not
-say whether it **owns** the object or merely points at it.
-
-**Ownership** is the fix. Exactly one thing, or a well-defined group of things, is responsible
-for destroying each object, and the type system records who. Unit 11 showed RAII: tie cleanup to
-a destructor and scope does the rest. A **smart pointer** is a small RAII object that owns a heap
-object and deletes it in its own destructor.
-
-## How C++ does it
-
-- **`std::unique_ptr<T>`** is the only owner. It cannot be copied, only **moved**, so ownership
-  is transferred explicitly with `std::move`. It costs nothing over a raw pointer.
-- **`std::shared_ptr<T>`** shares ownership. A **control block** counts the owners; the last
-  one to go deletes the object. Copying a `shared_ptr` increments the count.
-- **`std::weak_ptr<T>`** observes an object owned by `shared_ptr`s without counting as an owner.
-  Call `lock()` to get a temporary `shared_ptr`, which is empty if the object has already died.
-
-```cpp
-#include <memory>
-
-auto file = std::make_unique<Config>("app.ini");   // one owner
-auto other = std::move(file);                       // file is now null
-auto img = std::make_shared<Image>(640, 480);       // use_count() == 1
-std::weak_ptr<Image> seen = img;                    // still 1
-if (auto alive = seen.lock()) { alive->draw(); }    // alive while we use it
-```
-
-Prefer `std::make_unique` and `std::make_shared` to a bare `new`: they never leave a raw owning
-pointer lying around, and `make_shared` allocates the object and its control block together.
-
-## Pitfalls
-
-- **Copying a `unique_ptr`** is a compile error: *use of deleted function
-  `unique_ptr(const unique_ptr&)`*. Move it, or pass a reference if the callee only looks.
-- **Using a pointer after moving from it** dereferences null, which is undefined behaviour. A
-  moved-from `unique_ptr` is guaranteed to be empty, so test it before use.
-- **Two smart pointers built from the same raw pointer** each think they own it, so the object
-  is deleted twice. Create the smart pointer once and copy or move *that*.
-- **`shared_ptr` cycles leak.** If A owns B and B owns A, neither count ever reaches zero. Make
-  the back-reference a `weak_ptr`.
-- **`get()` returns a non-owning raw pointer.** Never `delete` it, and never keep it after the
-  owner is gone, or it dangles.
-
-A useful rule for function signatures: take `T&` or `const T&` to use an object, take
-`std::unique_ptr<T>` by value to take ownership of it, and take `std::shared_ptr<T>` by value
-only when the function really keeps a share.
-
-## What you will practise
-
-You will transfer a `unique_ptr` into a function, watch `use_count()` rise and fall, and break a
-parent/child cycle with `weak_ptr`. The challenge is a texture cache that shares objects through
-`shared_ptr` but remembers them through `weak_ptr`, so it never keeps anything alive by itself.
+[unit.pt]
+title = "Ponteiros inteligentes"
+intro = '''
+Quando um objecto tem de viver mais do que o bloco onde foi criado, vai para o **heap**, e alguém tem de o apagar. Apagar à mão é a fonte de erros mais antiga do C++. Um **ponteiro inteligente** é o RAII da memória: é dono do objecto, e apaga-o no momento certo. Esta unidade fala do dono que está sozinho, dos donos que partilham, e do observador que não é dono de nada.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "cpp-u12-c1-ownership"
-title = "Owners, observers and the three smart pointers"
+id = "cpp-u12-lesson"
+title = "Who is the owner?"
 points = 5
 difficulty = 12
 intro = '''
-Ownership is a contract about lifetime: the owner destroys the object, and everybody else must
-stop using it before that happens. C++ smart pointers encode the contract in the type, so the
-compiler and the destructor enforce it instead of your memory.
+Answer that question, and the type of the pointer is chosen.
 '''
-body = '''
-## One owner: `std::unique_ptr`
-
-```cpp
-auto p = std::make_unique<int>(7);   // p owns an int on the heap
-auto q = std::move(p);               // q owns it now; p is null
-```
-
-When `q` goes out of scope, its destructor deletes the `int`. Copying is forbidden, so there can
-never be two owners by accident. Moving is a cheap pointer swap.
-
-## Many owners: `std::shared_ptr`
-
-```cpp
-auto a = std::make_shared<int>(7);   // a.use_count() == 1
-auto b = a;                          // both own it: use_count() == 2
-```
-
-The object dies when the **last** `shared_ptr` to it is destroyed or reset. The count lives in
-a separate control block, and updating it is an atomic operation, so `shared_ptr` costs more
-than `unique_ptr`. Reach for it only when ownership really is shared.
-
-## An observer: `std::weak_ptr`
-
-```cpp
-std::weak_ptr<int> w = a;            // does not change use_count()
-if (auto s = w.lock()) { /* *s is safe to use here */ }
-```
-
-`lock()` either gives you a new `shared_ptr` (so the object cannot die while you use it) or an
-empty one when the object is already gone. `expired()` asks the same question without locking.
-
-## Choosing
-
-Start with `unique_ptr`; it is the default for heap objects. Upgrade to `shared_ptr` when
-several parts of the program must keep the object alive and none of them is clearly in charge.
-Use `weak_ptr` for back-references and caches. Plain references and raw pointers remain fine
-for **using** an object that someone else owns, as long as the owner outlives the use.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "cpp-u12-d1-unique-move"
-title = "Move a unique_ptr into a function"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "g++ -std=c++20 -O2 main.cpp -o main && ./main"
+[unit.step.pt]
+title = "Quem é o dono?"
 intro = '''
-A `unique_ptr` is move-only, so handing it to a function by value transfers ownership: the
-callee's parameter becomes the owner and destroys the object when the function returns. The
-caller's pointer is left empty, and checking it proves the transfer happened.
+Responde a essa pergunta, e o tipo do ponteiro está escolhido.
 '''
-prompt = '''
-Build a `Robot` on the heap with `std::make_unique`, move it into a function that adopts it,
-then build and `reset()` a second one. The constructor and destructor print, so you can see
-exactly when each object lives and dies.
 
-**Why:** ownership transfer is the core move of `unique_ptr`. Seeing the destructor run at the
-end of the callee, not at the end of `main`, makes "the parameter owns it now" concrete.
+[[unit.step.lesson]]
+kind = "text"
+id = "unique"
+md.en = '''
+## unique_ptr: only one owner
+
+`std::make_unique<Song>("Muxima")` creates a `Song` on the heap and gives a `std::unique_ptr<Song>`. When the pointer dies, the song is deleted. There is no `new` and no `delete` in your code, and it costs nothing more than a normal pointer.
+
+As there is only one owner, it cannot be copied. It can be **handed over**, with `std::move(p)`: the new owner keeps the object, and `p` becomes `nullptr`. To only use the object, without owning it, receive a normal reference: `const Song&`.
 '''
-target = '''
+md.pt = '''
+## unique_ptr: um só dono
+
+O `std::make_unique<Song>("Muxima")` cria uma `Song` no heap e dá um `std::unique_ptr<Song>`. Quando o ponteiro morre, a canção é apagada. Não há `new` nem `delete` no teu código, e não custa mais do que um ponteiro normal.
+
+Como há um só dono, não se pode copiar. Pode **entregar-se**, com `std::move(p)`: o novo dono fica com o objecto, e o `p` passa a `nullptr`. Para só usar o objecto, sem ser dono, recebe uma referência normal: `const Song&`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "unique-run"
+code = '''
 #include <iostream>
 #include <memory>
 #include <string>
 #include <utility>
-
-struct Robot {
-    std::string name;
-    explicit Robot(std::string n) : name(std::move(n)) { std::cout << "build " << name << "\n"; }
-    ~Robot() { std::cout << "scrap " << name << "\n"; }
-};
-
-void adopt(std::unique_ptr<Robot> robot) {
-    std::cout << "adopted " << robot->name << "\n";
-}
-
-int main() {
-    auto r2 = std::make_unique<Robot>("R2");
-    std::cout << "main owns " << r2->name << "\n";
-    adopt(std::move(r2));
-    std::cout << "after move r2 is " << (r2 ? "set" : "null") << "\n";
-    auto c3 = std::make_unique<Robot>("C3");
-    c3.reset();
-    std::cout << "end of main\n";
-}
-'''
-line_comments = [
-  "`std::cout` for output.",
-  "`std::unique_ptr`, `std::make_unique` and the other smart pointers.",
-  "`std::string` for the robot's name.",
-  "`std::move`, which turns a named value into something that can be moved from.",
-  "",
-  "A small type whose lifetime we want to watch.",
-  "Its only data member.",
-  "The constructor announces itself, so you can see when the heap object is created.",
-  "The destructor announces itself, so you can see exactly when it is deleted.",
-  "",
-  "",
-  "Takes a `unique_ptr` by value: calling this function transfers ownership into `robot`.",
-  "`->` reaches the object through the smart pointer, just like a raw pointer.",
-  "When `robot` goes out of scope here, its destructor deletes the Robot.",
-  "",
-  "",
-  "Allocates a Robot and wraps it in a `unique_ptr` in one step; prints `build R2`.",
-  "`main` is the owner for now; prints `main owns R2`.",
-  "`std::move` is required: a plain `adopt(r2)` would try to copy and fail to compile.",
-  "A moved-from `unique_ptr` is guaranteed to be null, so this prints `null`.",
-  "A second Robot; prints `build C3`.",
-  "`reset()` deletes the owned object right now and leaves `c3` empty; prints `scrap C3`.",
-  "Both robots are already gone, so nothing is destroyed after this line.",
-  "",
-]
-explanation = '''
-The output is `build R2`, `main owns R2`, `adopted R2`, `scrap R2`, `after move r2 is null`,
-`build C3`, `scrap C3`, `end of main`. `R2` was scrapped at the end of `adopt`, because the
-parameter owned it; `main`'s `r2` was left empty by the move. `C3` was deleted by `reset()`
-on the spot. Nothing was destroyed after `end of main`: every object already had its single,
-well-defined moment of death, and no `delete` was written anywhere.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "cpp-u12-d2-shared-count"
-title = "Count the owners of a shared_ptr"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "g++ -std=c++20 -O2 main.cpp -o main && ./main"
-intro = '''
-`std::shared_ptr` implements **reference counting**: every copy increments a counter in the
-control block, every destruction or `reset()` decrements it, and the object is deleted when the
-counter reaches zero. `use_count()` lets you watch the counter, which is handy for learning and
-debugging, though real code should rarely depend on it.
-'''
-prompt = '''
-Share one `Song` between two playlists, print `use_count()` as owners come and go, and watch the
-song survive its original variable.
-
-**Why:** shared ownership means no single owner decides when the object dies. Watching the count
-shows that the object lives exactly as long as its last owner.
-'''
-target = '''
-#include <iostream>
-#include <memory>
 #include <vector>
 
 struct Song {
-    const char* title;
-    explicit Song(const char* t) : title(t) {}
-    ~Song() { std::cout << "free " << title << "\n"; }
+    std::string title;
+    explicit Song(std::string t) : title(t) {}
+    ~Song() { std::cout << "delete " << title << "\n"; }
 };
 
+void play(const Song& song) {
+    std::cout << "play " << song.title << "\n";
+}
+
 int main() {
-    auto song = std::make_shared<Song>("Intro");
-    std::cout << "owners: " << song.use_count() << "\n";
-    std::vector<std::shared_ptr<Song>> morning{song};
-    std::vector<std::shared_ptr<Song>> evening{song, song};
-    std::cout << "owners: " << song.use_count() << "\n";
-    evening.clear();
-    std::cout << "owners: " << song.use_count() << "\n";
-    song.reset();
-    std::cout << "morning still plays " << morning[0]->title << "\n";
-    std::cout << "owners: " << morning[0].use_count() << "\n";
-    morning.clear();
-    std::cout << "done\n";
+    auto a = std::make_unique<Song>("Muxima");
+    play(*a);
+    std::vector<std::unique_ptr<Song>> album;
+    album.push_back(std::move(a));
+    std::cout << (a == nullptr ? "a is empty" : "a has a song") << "\n";
+    album.clear();
+    std::cout << "end\n";
 }
 '''
-line_comments = [
-  "`std::cout` for output.",
-  "`std::shared_ptr` and `std::make_shared`.",
-  "Playlists are vectors of shared pointers.",
-  "",
-  "The shared object.",
-  "A pointer to a string literal, which lives for the whole program.",
-  "The constructor just stores the title.",
-  "Prints when the object is finally deleted.",
-  "",
-  "",
-  "",
-  "Allocates the Song and its control block together; the count starts at 1.",
-  "Prints `owners: 1`.",
-  "Copies `song` into a vector: one more owner.",
-  "Copies it twice more: the same song can appear twice in a playlist.",
-  "Prints `owners: 4`: the variable plus three copies inside vectors.",
-  "Destroys the two copies in `evening`; the count drops to 2.",
-  "Prints `owners: 2`.",
-  "`song` gives up its share and becomes empty, but `morning` still owns the Song.",
-  "The object is alive and reachable through the remaining owner.",
-  "Prints `owners: 1`: `morning[0]` is now the only owner.",
-  "The last owner is destroyed, so the count reaches 0 and the Song is deleted: `free Intro`.",
-  "Printed after the Song is gone.",
-  "",
+output = '''
+play Muxima
+a is empty
+delete Muxima
+end
+'''
+note.en = '''
+The song changed owner once and was deleted once: when the album was cleared, and not at the end of the program.
+'''
+note.pt = '''
+A canção mudou de dono uma vez e foi apagada uma vez: quando o álbum foi limpo, e não no fim do programa.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "copy-unique"
+code = '''
+#include <iostream>
+#include <memory>
+
+int main() {
+    std::unique_ptr<int> a = std::make_unique<int>(5);
+    std::unique_ptr<int> b = a;
+    std::cout << *b << "\n";
+}
+'''
+error = "use of deleted function"
+fixed = '''
+#include <iostream>
+#include <memory>
+#include <utility>
+
+int main() {
+    std::unique_ptr<int> a = std::make_unique<int>(5);
+    std::unique_ptr<int> b = std::move(a);
+    std::cout << *b << "\n";
+}
+'''
+note.en = '''
+With two copies there would be two owners, and two deletes. You have to say that you are handing it over: from there on, `a` is empty, and `*a` would be undefined behaviour.
+'''
+note.pt = '''
+Com duas cópias havia dois donos, e dois apagamentos. Tens de dizer que o estás a entregar: a partir daí, o `a` está vazio, e `*a` era comportamento indefinido.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "shared"
+md.en = '''
+## shared_ptr: several owners
+
+Sometimes nobody knows who will be the last to use the object. A `std::shared_ptr`, made with `std::make_shared`, can be copied, and **counts** its owners. Each copy adds one, each one that dies takes one out, and at zero the object is deleted. `use_count()` shows the number.
+
+The count costs something. Start with `unique_ptr`, and share only when there really are several owners.
+'''
+md.pt = '''
+## shared_ptr: vários donos
+
+Às vezes ninguém sabe quem vai ser o último a usar o objecto. Um `std::shared_ptr`, feito com o `std::make_shared`, pode copiar-se, e **conta** os seus donos. Cada cópia soma um, cada um que morre tira um, e no zero o objecto é apagado. O `use_count()` mostra o número.
+
+A contagem custa alguma coisa. Começa pelo `unique_ptr`, e partilha só quando houver mesmo vários donos.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "owners"
+code = '''
+#include <iostream>
+#include <memory>
+
+int main() {
+    auto a = std::make_shared<int>(7);
+    {
+        auto b = a;
+        *b = 8;
+    }
+    std::cout << *a << " " << a.use_count() << "\n";
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "*a", value = "7" },
+  { name = "owners", value = "1" },
 ]
-explanation = '''
-The counts go 1, 4, 2, 1. Each copy into a vector added an owner and `clear()` removed them;
-`song.reset()` dropped the original variable's share without destroying the object, because
-`morning` still held one. Only when `morning.clear()` destroyed the last `shared_ptr` did the
-count hit zero, and `free Intro` was printed before `done`. No owner was "in charge": the song
-lived exactly as long as somebody held it.
+[unit.step.lesson.frames.note]
+en = "One number on the heap, and one owner."
+pt = "Um número no heap, e um dono."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "*a", value = "7" },
+  { name = "*b", value = "7" },
+  { name = "owners", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "`b` is a copy of the pointer, not of the number. The two look at the same one."
+pt = "O `b` é uma cópia do ponteiro, e não do número. Os dois olham para o mesmo."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "*a", value = "8" },
+  { name = "*b", value = "8" },
+  { name = "owners", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "Whoever changes it through one sees it through the other."
+pt = "Quem o muda por um vê-o pelo outro."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "*a", value = "8" },
+  { name = "owners", value = "1" },
+]
+[unit.step.lesson.frames.note]
+en = "`b` died, and the count went down. It prints `8 1`."
+pt = "O `b` morreu, e a contagem desceu. Imprime `8 1`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "weak"
+md.en = '''
+## weak_ptr: only watching
+
+If two objects have a `shared_ptr` to each other, neither gets to zero: they keep each other alive forever, and the memory never comes back. It is a **cycle**.
+
+A `std::weak_ptr` watches an object without being its owner: it does not count. To use it, call `lock()`, which gives a `shared_ptr`, empty if the object has already died. In a pair, one side owns, and the other watches.
+'''
+md.pt = '''
+## weak_ptr: só a observar
+
+Se dois objectos tiverem um `shared_ptr` um para o outro, nenhum chega ao zero: mantêm-se vivos um ao outro para sempre, e a memória nunca volta. É um **ciclo**.
+
+Um `std::weak_ptr` observa um objecto sem ser dono dele: não conta. Para o usares, chama o `lock()`, que dá um `shared_ptr`, vazio se o objecto já morreu. Num par, um lado é dono, e o outro observa.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "cpp-u12-d3-weak-cycle"
-title = "Break a cycle with weak_ptr"
-points = 10
-difficulty = 12
-placeholder_policy = "on_demand"
-run_command = "g++ -std=c++20 -O2 main.cpp -o main && ./main"
-intro = '''
-Reference counting has one blind spot: a **cycle**. If a team owns its lead and the lead owns
-the team, each keeps the other's count above zero forever, and both leak. Making one direction a
-non-owning `std::weak_ptr` breaks the cycle while still letting you reach the other object.
-'''
-prompt = '''
-Model a `Team` that owns its lead `Employee` through a `shared_ptr`, while the employee refers
-back to the team through a `weak_ptr`. Use `lock()` to follow the back-reference, then release
-the team and confirm that both objects are destroyed.
-
-**Why:** "owner points down with `shared_ptr`, child points up with `weak_ptr`" is the standard
-shape for trees, graphs and observers built on shared ownership.
-'''
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "weak-run"
+code = '''
 #include <iostream>
 #include <memory>
 #include <string>
 
-struct Employee;
+struct Pupil;
 
-struct Team {
-    std::string name;
-    std::shared_ptr<Employee> lead;
-    ~Team() { std::cout << "team " << name << " gone\n"; }
+struct Teacher {
+    std::shared_ptr<Pupil> pupil;
+    ~Teacher() { std::cout << "teacher gone\n"; }
 };
 
-struct Employee {
-    std::string name;
-    std::weak_ptr<Team> team;
-    ~Employee() { std::cout << "employee " << name << " gone\n"; }
+struct Pupil {
+    std::weak_ptr<Teacher> teacher;
+    ~Pupil() { std::cout << "pupil gone\n"; }
 };
 
 int main() {
-    auto team = std::make_shared<Team>();
-    team->name = "core";
-    team->lead = std::make_shared<Employee>();
-    team->lead->name = "Ada";
-    team->lead->team = team;
-    std::weak_ptr<Employee> watcher = team->lead;
-    if (auto t = team->lead->team.lock()) {
-        std::cout << team->lead->name << " leads " << t->name << "\n";
+    std::weak_ptr<Teacher> watcher;
+    {
+        auto t = std::make_shared<Teacher>();
+        t->pupil = std::make_shared<Pupil>();
+        t->pupil->teacher = t;
+        watcher = t;
+        std::cout << t.use_count() << " owner\n";
+        if (auto still = watcher.lock()) {
+            std::cout << "alive\n";
+        }
     }
-    std::cout << "team owners: " << team.use_count() << "\n";
-    team.reset();
-    std::cout << "lead expired: " << std::boolalpha << watcher.expired() << "\n";
+    std::cout << (watcher.lock() ? "alive" : "expired") << "\n";
 }
 '''
-line_comments = [
-  "`std::cout` and `std::boolalpha`.",
-  "`std::shared_ptr` and `std::weak_ptr`.",
-  "`std::string` for the names.",
-  "",
-  "A forward declaration: `Team` needs to mention `Employee` before it is defined.",
-  "",
-  "The parent object.",
-  "Its name.",
-  "The team owns its lead: this pointer keeps the Employee alive.",
-  "Announces the team's destruction.",
-  "",
-  "",
-  "The child object.",
-  "Its name.",
-  "The back-reference does not own: it cannot keep the Team alive.",
-  "Announces the employee's destruction.",
-  "",
-  "",
-  "",
-  "Creates the team; `team` is its only owner.",
-  "Sets the team's name through the pointer.",
-  "Creates the lead; the team's `lead` member owns it.",
-  "Names the lead.",
-  "Assigning a `shared_ptr` to a `weak_ptr` records the link without adding an owner.",
-  "A second observer, this time watching the employee.",
-  "`lock()` returns a temporary owner, or an empty pointer if the team were already gone.",
-  "Prints `Ada leads core`; the team cannot die while `t` exists.",
-  "`t` is destroyed here, giving its temporary share back.",
-  "Prints `team owners: 1`: the weak back-reference was never counted.",
-  "Drops the last owner: `team core gone` runs first, then its `lead` member dies with it.",
-  "Prints `lead expired: true`: the observer saw the employee disappear.",
-  "",
-]
-explanation = '''
-The output is `Ada leads core`, `team owners: 1`, `team core gone`, `employee Ada gone`,
-`lead expired: true`. The team's count was 1 because the employee's `weak_ptr` does not count, so
-`team.reset()` destroyed the team; its destructor body printed first, then its members were
-destroyed, which released the last owner of the employee. If `Employee::team` were a
-`shared_ptr`, the count would have been 2, `reset()` would have destroyed nothing, and both
-objects would have leaked silently.
+output = '''
+1 owner
+alive
+teacher gone
+pupil gone
+expired
 '''
+note.en = '''
+Change `weak_ptr<Teacher>` inside `Pupil` to `shared_ptr<Teacher>` and run it: the two `gone` lines disappear. Nobody was deleted.
+'''
+note.pt = '''
+Muda o `weak_ptr<Teacher>` dentro do `Pupil` para `shared_ptr<Teacher>` e corre: as duas linhas `gone` desaparecem. Ninguém foi apagado.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "use-weak"
+code = '''
+#include <iostream>
+#include <memory>
+#include <string>
+
+struct Room {
+    std::string name = "Lab";
+};
+
+int main() {
+    auto owner = std::make_shared<Room>();
+    std::weak_ptr<Room> watcher = owner;
+    std::cout << watcher.name << "\n";
+}
+'''
+error = "has no member named"
+fixed = '''
+#include <iostream>
+#include <memory>
+#include <string>
+
+struct Room {
+    std::string name = "Lab";
+};
+
+int main() {
+    auto owner = std::make_shared<Room>();
+    std::weak_ptr<Room> watcher = owner;
+    if (auto room = watcher.lock()) {
+        std::cout << room->name << "\n";
+    }
+}
+'''
+note.en = '''
+A `weak_ptr` does not go to the object directly, because the object may no longer exist. While `room` lives, it is one more owner, and nobody takes the object away in the middle.
+'''
+note.pt = '''
+Um `weak_ptr` não vai directamente ao objecto, porque o objecto pode já não existir. Enquanto o `room` viver, é mais um dono, e ninguém tira o objecto a meio.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "choose"
+question.en = "A game has a list of enemies. Only the list decides when an enemy disappears. What do you keep in the list?"
+question.pt = "Um jogo tem uma lista de inimigos. Só a lista decide quando um inimigo desaparece. O que guardas na lista?"
+options = [
+  { en = "`std::unique_ptr<Enemy>`", pt = "`std::unique_ptr<Enemy>`" },
+  { en = "`std::shared_ptr<Enemy>`", pt = "`std::shared_ptr<Enemy>`" },
+  { en = "`std::weak_ptr<Enemy>`", pt = "`std::weak_ptr<Enemy>`" },
+]
+answer = 0
+why.en = "There is only one owner, the list. Whoever only needs to look at an enemy receives a reference."
+why.pt = "Há um só dono, a lista. Quem só precisa de olhar para um inimigo recebe uma referência."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You have", pt = "Tens" },
+  { en = "When", pt = "Quando" },
+]
+rows = [
+  [
+    { en = "A normal variable", pt = "Uma variável normal" },
+    { en = "Almost always: start here", pt = "Quase sempre: começa aqui" },
+  ],
+  [
+    { en = "`std::unique_ptr<T>`", pt = "`std::unique_ptr<T>`" },
+    { en = "On the heap, with one owner", pt = "No heap, com um dono" },
+  ],
+  [
+    { en = "`std::shared_ptr<T>`", pt = "`std::shared_ptr<T>`" },
+    { en = "Several owners, and nobody knows who is last", pt = "Vários donos, e ninguém sabe quem é o último" },
+  ],
+  [
+    { en = "`std::weak_ptr<T>`", pt = "`std::weak_ptr<T>`" },
+    { en = "To watch a shared one without keeping it alive", pt = "Observar um partilhado sem o manter vivo" },
+  ],
+  [
+    { en = "`const T&` or `T*`", pt = "`const T&` ou `T*`" },
+    { en = "Only to use, without owning", pt = "Só para usar, sem ser dono" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "cpp-u12-x1-texture-cache"
-title = "A cache that never keeps anything alive"
+title = "Remember without holding"
 points = 30
 difficulty = 12
+task = "write"
 entry = "TextureCache"
-intro = '''
-A cache trades memory for time by remembering results. A **weak cache** remembers objects
-without owning them: while anyone still uses a texture, every request returns the same shared
-instance; once the last user lets go, the texture is freed and the next request loads it again.
-`shared_ptr` for the users plus `weak_ptr` for the cache is exactly that design.
-'''
+intro = "The cache knows where the textures are, but it does not own any."
 instructions = '''
-## Your turn
+Write the class `TextureCache`. The `Texture` is given: do not change it.
 
-Implement the class `TextureCache`:
+- `get(name)`: if somebody still owns the texture with that name, gives the same one; if not, creates it with `std::make_shared`, remembers it, and gives it;
+- `loads()`: how many textures `get` has already created;
+- `alive()`: how many of those it remembers still have an owner.
 
-```cpp
-class TextureCache {
-public:
-    std::shared_ptr<Texture> get(const std::string& name);
-    std::size_t loads() const;
-    std::size_t alive() const;
-};
-```
+The cache must not keep any texture alive: when the last outside owner lets go, the texture is deleted. And a texture goes on living after the cache dies, if somebody has it.
 
-- `get(name)` returns the `Texture` called `name` if some `shared_ptr` still owns it. Otherwise
-  it creates a new `Texture` (with `std::make_shared`), remembers it, and returns it.
-- `loads()` returns how many `Texture` objects `get` has created so far.
-- `alive()` returns how many of the remembered textures are still owned by someone.
-
-Rules:
-
-- The cache must **not** keep textures alive. A texture with no owners outside the cache must be
-  destroyed, so remember them as `std::weak_ptr`, never as `std::shared_ptr`.
-- A texture must survive the cache: if the cache is destroyed while someone still holds a
-  texture, that texture stays valid.
-- Any string is a valid name, including the empty string.
-- The `Texture` struct is provided in the starter; don't change it. The private members are a
-  suggestion; you may change them.
-
-Examples:
-
-- `auto a = cache.get("grass"); auto b = cache.get("grass");` gives `a == b`, `loads() == 1`
-  and `a.use_count() == 2` (the two variables, not the cache).
-- `cache.get("lava");` on its own creates a texture that dies at the end of the statement, so
-  a second `cache.get("lava")` loads it again and `loads()` becomes 2.
-
-**Hint:** `cache_[name]` gives you a reference to the `weak_ptr` slot, creating an empty one if
-needed. `lock()` on that slot tells you whether a live texture is there.
-
-Hidden tests decide correctness.
+- after `auto a = cache.get("grass"); auto b = cache.get("grass");`: `a == b`, `loads()` → `1`, `a.use_count()` → `2`
+- `cache.get("lava");` alone, twice: `loads()` → `2`
 '''
 starter = '''
 #include <cstddef>
@@ -8496,8 +8434,29 @@ TEST(many_textures_half_kept) {
     CHECK_EQ(cache.alive(), std::size_t{0});
 }
 '''
+hints = [
+  { en = "Keep a map from the name to a `std::weak_ptr<Texture>`. With `shared_ptr`, the cache would be one more owner.", pt = "Guarda um mapa do nome para um `std::weak_ptr<Texture>`. Com `shared_ptr`, a cache era mais um dono." },
+  { en = "`if (auto live = cache_[name].lock()) { return live; }` deals with the case in which it still exists.", pt = "`if (auto live = cache_[name].lock()) { return live; }` trata do caso em que ainda existe." },
+  { en = "For `alive`, go through the map and count the ones that are not `expired()`.", pt = "Para o `alive`, percorre o mapa e conta os que não estão `expired()`." },
+]
+[unit.step.pt]
+title = "Lembrar sem segurar"
+intro = "A cache sabe onde estão as texturas, mas não é dona de nenhuma."
+instructions = '''
+Escreve a classe `TextureCache`. A `Texture` é dada: não a mudes.
 
+- `get(name)`: se alguém ainda for dono da textura com esse nome, dá a mesma; se não, cria-a com `std::make_shared`, lembra-se dela, e dá-a;
+- `loads()`: quantas texturas o `get` já criou;
+- `alive()`: quantas das que lembra ainda têm dono.
+
+A cache não pode manter nenhuma textura viva: quando o último dono de fora a larga, a textura é apagada. E uma textura continua a viver depois de a cache morrer, se alguém a tiver.
+
+- depois de `auto a = cache.get("grass"); auto b = cache.get("grass");`: `a == b`, `loads()` → `1`, `a.use_count()` → `2`
+- `cache.get("lava");` sozinho, duas vezes: `loads()` → `2`
+'''
 [unit.step.gabarito]
+time = "get: O(L) average · alive: O(n)"
+space = "O(n)"
 solution = '''
 #include <cstddef>
 #include <memory>
@@ -8542,505 +8501,679 @@ private:
     std::size_t loads_ = 0;
 };
 '''
-time = "get: O(L) average · alive: O(n)"
-space = "O(n)"
 justification = '''
-Let *L* be the length of the requested name and *n* the number of distinct names seen so far.
+`get` makes one search in a hash table; `alive` goes through the n remembered names. `lock` asks and holds in a single step, so the texture cannot disappear between the two.
+'''
+justification_pt = '''
+O `get` faz uma procura numa tabela de hash; o `alive` percorre os n nomes lembrados. O `lock` pergunta e segura num só passo, por isso a textura não pode desaparecer entre os dois.
+'''
 
-**`get`** hashes the name once to find its slot in the `unordered_map`, which is **O(L)** on
-average (hashing and comparing a string reads its characters). `lock()` is O(1): it checks the
-control block's count and, if it is not zero, increments it. Creating a new texture with
-`make_shared` is one allocation plus copying the name, again O(L). **`loads`** returns a stored
-counter, O(1). **`alive`** has to inspect every remembered slot, so it is **O(n)**; keeping a
-live counter instead would need a hook in each texture's destruction, which is more machinery
-than this cache needs.
+[[unit.step]]
+kind = "challenge"
+id = "cpp-u12-x2-family"
+title = "The family that never leaves"
+points = 25
+difficulty = 12
+task = "fix"
+entry = "make_family"
+intro = "Each one holds the other, and nobody lets go."
+instructions = '''
+`make_family(parent, child)` creates two people who know each other, and gives the parent. Everything works, but when the family is no longer needed, neither of the two is deleted: `Person::alive` never goes back to 0. **Fix it** in the `Person`, without removing any link: from the child you must still reach the parent.
 
-The cache stores one `weak_ptr` per distinct name, so its space is **O(n)** plus the names. Note
-a subtlety of `make_shared`: the object and the control block share one allocation, so when a
-texture dies its destructor runs immediately, but that block of memory is returned only when the
-last `weak_ptr` to it is gone too. A long-lived cache with many dead entries can therefore hold
-on to memory; a real cache would periodically erase expired slots. Storing `shared_ptr` in the
-map would be simpler but wrong: `use_count()` would never drop to zero, and the cache would keep
-every texture alive forever.
+- after `{ auto p = make_family("Ana", "Rui"); }`: `Person::alive` → `0`
+- while `p` lives: `p->child->parent_name()` → `"Ana"`
+'''
+starter = '''
+#include <memory>
+#include <string>
+
+struct Person {
+    inline static int alive = 0;
+
+    std::string name;
+    std::shared_ptr<Person> child;
+    std::shared_ptr<Person> parent;
+
+    explicit Person(std::string n) : name(n) { ++alive; }
+    ~Person() { --alive; }
+
+    // The name of the parent, or "" without one.
+    std::string parent_name() const { return parent ? parent->name : ""; }
+};
+
+// Two people who know each other; gives the parent.
+std::shared_ptr<Person> make_family(const std::string& parent, const std::string& child) {
+    auto p = std::make_shared<Person>(parent);
+    p->child = std::make_shared<Person>(child);
+    p->child->parent = p;
+    return p;
+}
+'''
+tests = '''
+TEST(nobody_is_left_behind) {
+    {
+        auto p = make_family("Ana", "Rui");
+        CHECK_EQ(Person::alive, 2);
+    }
+    CHECK_EQ(Person::alive, 0);
+}
+TEST(they_know_each_other) {
+    auto p = make_family("Ana", "Rui");
+    CHECK_EQ(p->child->name, std::string("Rui"));
+    CHECK_EQ(p->child->parent_name(), std::string("Ana"));
+    CHECK_EQ(p->parent_name(), std::string(""));
+}
+TEST(only_one_owner) {
+    auto p = make_family("Ana", "Rui");
+    CHECK_EQ(p.use_count(), 1L);
+}
+TEST(the_child_can_live_longer) {
+    std::shared_ptr<Person> child;
+    {
+        auto p = make_family("Ana", "Rui");
+        child = p->child;
+    }
+    CHECK_EQ(child->name, std::string("Rui"));
+    CHECK_EQ(child->parent_name(), std::string(""));
+}
+'''
+hints = [
+  { en = "The parent owns the child. Does the child need to own the parent, or only to know who it is?", pt = "A mãe é dona do filho. O filho precisa de ser dono da mãe, ou só de saber quem é?" },
+  { en = "`std::weak_ptr<Person> parent;`, and in `parent_name` use `parent.lock()` before going to the name.", pt = "`std::weak_ptr<Person> parent;`, e no `parent_name` usa o `parent.lock()` antes de ires ao nome." },
+]
+[unit.step.pt]
+title = "A família que nunca se vai embora"
+intro = "Cada um segura o outro, e ninguém larga."
+instructions = '''
+O `make_family(parent, child)` cria duas pessoas que se conhecem, e dá a mãe ou o pai. Funciona tudo, mas quando a família já não faz falta, nenhum dos dois é apagado: o `Person::alive` nunca volta a 0. **Corrige-o** na `Person`, sem tirar nenhuma ligação: do filho tem de se continuar a chegar à mãe ou ao pai.
+
+- depois de `{ auto p = make_family("Ana", "Rui"); }`: `Person::alive` → `0`
+- enquanto o `p` viver: `p->child->parent_name()` → `"Ana"`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+#include <memory>
+#include <string>
+
+struct Person {
+    inline static int alive = 0;
+
+    std::string name;
+    std::shared_ptr<Person> child;
+    std::weak_ptr<Person> parent;
+
+    explicit Person(std::string n) : name(n) { ++alive; }
+    ~Person() { --alive; }
+
+    // The name of the parent, or "" without one.
+    std::string parent_name() const {
+        if (auto p = parent.lock()) {
+            return p->name;
+        }
+        return "";
+    }
+};
+
+// Two people who know each other; gives the parent.
+std::shared_ptr<Person> make_family(const std::string& parent, const std::string& child) {
+    auto p = std::make_shared<Person>(parent);
+    p->child = std::make_shared<Person>(child);
+    p->child->parent = p;
+    return p;
+}
+'''
+justification = '''
+Only the type of one link changes. Owning goes in a single direction, from the parent to the child, so there is no cycle, and the counts reach zero.
+'''
+justification_pt = '''
+Só muda o tipo de uma ligação. A posse vai numa só direcção, da mãe para o filho, por isso não há ciclo, e as contagens chegam ao zero.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "cpp-u12-x3-playlist"
+title = "Hand over the song"
+points = 30
+difficulty = 12
+task = "complete"
+entry = "Playlist"
+intro = "The list is the owner, until it gives the song to somebody."
+instructions = '''
+A `Playlist` owns its songs. `add` and `size` are done. **Complete** `take(title)`: it takes the first song with that title out of the list and **gives it** to whoever asked, who becomes the owner. The others stay in the same order. If there is none, it gives an empty pointer, and nothing changes.
+
+- with `"A"`, `"B"`, `"C"`: `take("B")->title` → `"B"`, and then `size()` → `2`; `take("X") == nullptr`
+'''
+starter = '''
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct Song {
+    std::string title;
+};
+
+// Owns its songs, until somebody takes them.
+class Playlist {
+public:
+    void add(const std::string& title) { songs_.push_back(std::make_unique<Song>(Song{title})); }
+    std::size_t size() const { return songs_.size(); }
+
+    // Takes the first song with this title out, and hands it over; empty when there is none.
+    std::unique_ptr<Song> take(const std::string& title) {
+        for (std::size_t i = 0; i < songs_.size(); ++i) {
+            // TODO: when it is this one, move it out, erase its place, and return it
+        }
+        return nullptr;
+    }
+
+private:
+    std::vector<std::unique_ptr<Song>> songs_;
+};
+'''
+tests = '''
+TEST(hands_the_song_over) {
+    Playlist p;
+    p.add("A");
+    p.add("B");
+    p.add("C");
+    std::unique_ptr<Song> song = p.take("B");
+    CHECK(song != nullptr);
+    CHECK_EQ(song ? song->title : "", std::string("B"));
+    CHECK_EQ(p.size(), 2u);
+    CHECK(p.take("B") == nullptr);
+}
+TEST(the_others_stay) {
+    Playlist p;
+    p.add("A");
+    p.add("B");
+    p.take("A");
+    CHECK_EQ(p.size(), 1u);
+    CHECK(p.take("B") != nullptr);
+    CHECK_EQ(p.size(), 0u);
+}
+TEST(there_is_none) {
+    Playlist p;
+    CHECK(p.take("X") == nullptr);
+    p.add("A");
+    CHECK(p.take("X") == nullptr);
+    CHECK_EQ(p.size(), 1u);
+}
+TEST(only_the_first_of_the_repeated) {
+    Playlist p;
+    p.add("A");
+    p.add("A");
+    CHECK(p.take("A") != nullptr);
+    CHECK_EQ(p.size(), 1u);
+}
+TEST(lives_longer_than_the_list) {
+    std::unique_ptr<Song> song;
+    {
+        Playlist p;
+        p.add("A");
+        song = p.take("A");
+    }
+    CHECK_EQ(song ? song->title : "", std::string("A"));
+}
+'''
+hints = [
+  { en = "First the song goes out: `std::unique_ptr<Song> song = std::move(songs_[i]);`. In the list, an empty pointer stays in its place.", pt = "Primeiro sai a canção: `std::unique_ptr<Song> song = std::move(songs_[i]);`. Na lista, fica um ponteiro vazio no lugar dela." },
+  { en = "Then `songs_.erase(songs_.begin() + i);` and `return song;`. A local variable is handed over on `return` without `std::move`.", pt = "Depois, `songs_.erase(songs_.begin() + i);` e `return song;`. Uma variável local entrega-se no `return` sem `std::move`." },
+]
+[unit.step.pt]
+title = "Entregar a canção"
+intro = "A lista é a dona, até dar a canção a alguém."
+instructions = '''
+Uma `Playlist` é dona das suas canções. O `add` e o `size` estão feitos. **Completa** o `take(title)`: tira da lista a primeira canção com esse título e **dá-a** a quem pediu, que passa a ser o dono. As outras ficam pela mesma ordem. Se não houver nenhuma, dá um ponteiro vazio, e nada muda.
+
+- com `"A"`, `"B"`, `"C"`: `take("B")->title` → `"B"`, e depois `size()` → `2`; `take("X") == nullptr`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct Song {
+    std::string title;
+};
+
+// Owns its songs, until somebody takes them.
+class Playlist {
+public:
+    void add(const std::string& title) { songs_.push_back(std::make_unique<Song>(Song{title})); }
+    std::size_t size() const { return songs_.size(); }
+
+    // Takes the first song with this title out, and hands it over; empty when there is none.
+    std::unique_ptr<Song> take(const std::string& title) {
+        for (std::size_t i = 0; i < songs_.size(); ++i) {
+            if (songs_[i]->title == title) {
+                std::unique_ptr<Song> song = std::move(songs_[i]);
+                songs_.erase(songs_.begin() + i);
+                return song;
+            }
+        }
+        return nullptr;
+    }
+
+private:
+    std::vector<std::unique_ptr<Song>> songs_;
+};
+'''
+justification = '''
+Finding it and closing the gap goes, at most, through the n places; the songs themselves do not move, only their pointers. The type of what is returned says that the owner changed.
+'''
+justification_pt = '''
+Encontrá-la e fechar o buraco passa, no máximo, pelos n lugares; as canções não se mexem, só os seus ponteiros. O tipo do que se devolve diz que o dono mudou.
 '''
 
 [[unit]]
 id = "cpp-u13-errors"
-title = "Errors: exceptions, optional, variant"
-level = "intermediate"
-difficulty = 13
+title = "When things go wrong"
 intro = '''
-Programs fail: input is malformed, files are missing, numbers overflow. C++ gives you several
-ways to say so, and choosing the right one is a design decision. You will throw and catch
-exceptions, return "maybe a value" with `std::optional`, return "a value or an error" with
-`std::variant`, and promise with `noexcept` that a function never throws.
+The file does not exist, the text is not a number, the client has no address. Some failures are rare, and others are a normal answer. C++ has a tool for each: **exceptions** for what should not happen, `std::optional` for "perhaps there is none", and `std::variant` for "one of several things". This unit teaches you to use them, and above all to choose.
 '''
-concepts = '''
-## The idea
+difficulty = 13
+level = "intermediate"
 
-A function that cannot do its job has to tell its caller, and the caller has to be unable to
-ignore the news by accident. Returning a magic value such as `-1` fails that test: nothing stops
-the caller from using `-1` as if it were real data. Modern C++ offers three better tools, each
-for a different kind of failure.
-
-## How C++ does it
-
-**Exceptions** are for errors the immediate caller usually cannot fix: a broken invariant, a
-missing file, an allocation failure. `throw` creates an exception object, and the runtime
-**unwinds the stack**, running the destructor of every local object on the way, until a matching
-`catch` is found. RAII is what makes this safe: cleanup happens in destructors, so it happens on
-the error path too.
-
-```cpp
-#include <stdexcept>
-
-if (age < 0) {
-    throw std::invalid_argument("age must not be negative");
-}
-// elsewhere
-try { register_user(input); }
-catch (const std::exception& e) { std::cerr << e.what() << "\n"; }
-```
-
-**`std::optional<T>`** is for "there may be no answer, and that is normal": a search that finds
-nothing, a setting that was never set. It either holds a `T` or is empty (`std::nullopt`).
-
-**`std::variant<A, B>`** holds exactly one of several types. Used as `variant<Value, Error>` it
-returns either a result or a description of what went wrong, and the caller must look at which
-one it got.
-
-```cpp
-std::optional<int> port = find_port(cfg);
-int p = port.value_or(8080);
-
-std::variant<int, ParseError> r = parse(text);
-if (const int* n = std::get_if<int>(&r)) { use(*n); }
-```
-
-**`noexcept`** is a promise that a function never lets an exception escape. The compiler and the
-standard library rely on it; `std::vector`, for example, only moves elements during growth if
-their move constructor is `noexcept`. Break the promise and the program calls `std::terminate`.
-
-## Pitfalls
-
-- **Catch by `const` reference.** `catch (std::exception e)` copies the exception and slices off
-  the derived part, so `what()` may lose information.
-- **Order your `catch` blocks from specific to general.** A `catch (const std::exception&)`
-  first swallows everything derived from it, and the later blocks never run.
-- **Never let an exception escape a destructor.** Destructors are implicitly `noexcept`; a throw
-  there terminates the program.
-- **`*opt` on an empty optional is undefined behaviour.** When you are not sure, use the
-  checked accessors: `opt.value()` throws `std::bad_optional_access`, and `std::get<T>` on the
-  wrong alternative throws `std::bad_variant_access`.
-- **Integer overflow is undefined behaviour.** When parsing numbers, detect overflow *before*
-  it happens, or use a library routine that reports it, such as `std::from_chars`.
-
-## What you will practise
-
-You will catch the exceptions `std::stoi` throws, look up records with `std::optional`, and
-visit a `std::variant` of shapes. The challenge is an integer parser that reports failures as a
-`variant` in one function and as exceptions in another, with overflow detected safely.
+[unit.pt]
+title = "Quando as coisas correm mal"
+intro = '''
+O ficheiro não existe, o texto não é um número, o cliente não tem morada. Umas falhas são raras, e outras são uma resposta normal. O C++ tem uma ferramenta para cada: as **excepções** para o que não devia acontecer, o `std::optional` para «talvez não haja», e o `std::variant` para «uma de várias coisas». Esta unidade ensina-te a usá-las, e sobretudo a escolher.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "cpp-u13-c1-choosing"
-title = "Choosing how to report an error"
+id = "cpp-u13-lesson"
+title = "Three ways to say no"
 points = 5
 difficulty = 13
 intro = '''
-Error handling is a contract between a function and its callers. The question is not only
-"what went wrong" but "who can do something about it", and the answer decides whether the
-failure travels as an exception, an empty optional, or an error alternative in a variant.
+Is it an accident, an absence, or one more answer?
 '''
-body = '''
-## Exceptions: far away and rare
-
-```cpp
-Config load_config(const std::string& path) {
-    std::ifstream in(path);
-    if (!in) throw std::runtime_error("cannot open " + path);
-    // ...
-}
-```
-
-Throw when the failure is unusual and the code that can react to it is several calls up the
-stack. Every function in between stays clean: it neither checks nor forwards anything, and its
-destructors still run during unwinding. The standard hierarchy gives you names for common
-cases: `std::invalid_argument`, `std::out_of_range`, `std::runtime_error`, all derived from
-`std::exception`.
-
-## `std::optional`: absence is normal
-
-```cpp
-std::optional<User> find_user(int id);
-if (auto u = find_user(42)) { greet(*u); }
-```
-
-Use it when "no result" is an ordinary outcome that the caller handles right away. It costs no
-heap allocation: the value lives inside the optional.
-
-## `std::variant`: the caller needs the reason
-
-```cpp
-enum class Error { NotFound, Forbidden };
-std::variant<Document, Error> open(int id);
-```
-
-Use it when the caller must react differently to different failures and you want the compiler to
-make the error impossible to overlook. `std::visit`, `std::get_if` and `std::holds_alternative`
-inspect it. (C++23 adds `std::expected<T, E>` for exactly this shape.)
-
-## `noexcept`
-
-Mark functions that cannot fail, such as moves, swaps and destructors, `noexcept`. It documents
-intent and lets the library pick faster algorithms. The rest of this unit practises each tool.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "cpp-u13-d1-try-catch"
-title = "Throw, catch and choose the handler"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "g++ -std=c++20 -O2 main.cpp -o main && ./main"
+[unit.step.pt]
+title = "Três maneiras de dizer que não"
 intro = '''
-When an exception is thrown, the runtime abandons the rest of the `try` block and searches the
-`catch` clauses in order for the first one whose type matches. Statements after the `throw` never
-run, and `std::stoi` uses two different exception types to say "not a number" and "too big".
+É um acidente, uma ausência, ou mais uma resposta?
 '''
-prompt = '''
-Write a `safe_divide` that throws `std::invalid_argument` on a zero divisor, catch it, then
-convert three strings with `std::stoi` and handle its two exception types separately.
 
-**Why:** catching by type lets one `try` block distinguish failures, and seeing which lines are
-skipped makes stack unwinding concrete.
+[[unit.step.lesson]]
+kind = "text"
+id = "throw-text"
+md.en = '''
+## Exceptions
+
+`throw` abandons the function, and the one that called it, and so on, until it finds a `try` with a `catch` for that type. The types of `<stdexcept>` form a family: `std::invalid_argument` and `std::out_of_range`, for example, are both a `std::logic_error`, and all are a `std::exception`, which has `what()`, with the message.
+
+Throw by value, and catch by reference: `catch (const std::exception& e)`. The `catch` are tried **from top to bottom**, so the most particular ones come first.
 '''
-target = '''
+md.pt = '''
+## Excepções
+
+O `throw` abandona a função, e a que a chamou, e assim por diante, até encontrar um `try` com um `catch` para esse tipo. Os tipos do `<stdexcept>` formam uma família: o `std::invalid_argument` e o `std::out_of_range`, por exemplo, são os dois um `std::logic_error`, e todos são uma `std::exception`, que tem o `what()`, com a mensagem.
+
+Lança por valor, e apanha por referência: `catch (const std::exception& e)`. Os `catch` experimentam-se **de cima para baixo**, por isso os mais particulares vêm primeiro.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "catch-run"
+code = '''
 #include <iostream>
 #include <stdexcept>
 #include <string>
 
-double safe_divide(double a, double b) {
-    if (b == 0.0) {
-        throw std::invalid_argument("division by zero");
+int parse_age(const std::string& text) {
+    const int age = std::stoi(text);
+    if (age < 0 || age > 150) {
+        throw std::out_of_range("impossible age");
     }
-    return a / b;
+    return age;
 }
 
 int main() {
-    try {
-        std::cout << safe_divide(10, 4) << "\n";
-        std::cout << safe_divide(1, 0) << "\n";
-        std::cout << "never printed\n";
-    } catch (const std::invalid_argument& e) {
-        std::cout << "caught: " << e.what() << "\n";
-    }
-    for (std::string text : {"42", "forty-two", "99999999999"}) {
+    for (std::string text : {"42", "900", "abc"}) {
         try {
-            int n = std::stoi(text);
-            std::cout << text << " -> " << n << "\n";
-        } catch (const std::invalid_argument&) {
-            std::cout << text << " -> not a number\n";
-        } catch (const std::out_of_range&) {
-            std::cout << text << " -> too big for int\n";
+            std::cout << parse_age(text) << "\n";
+        } catch (const std::out_of_range& e) {
+            std::cout << "out of range: " << e.what() << "\n";
+        } catch (const std::exception&) {
+            std::cout << "not a number\n";
         }
     }
 }
 '''
-line_comments = [
-  "`std::cout` for output.",
-  "The standard exception types, such as `std::invalid_argument`.",
-  "`std::string` and `std::stoi`.",
-  "",
-  "Divides two numbers, refusing a zero divisor.",
-  "The one input this function cannot handle.",
-  "Throws an exception object; the function stops here and returns nothing.",
-  "",
-  "Only reached when `b` is not zero.",
-  "",
-  "",
-  "",
-  "Starts a block whose exceptions we want to handle.",
-  "Prints `2.5`.",
-  "This call throws, so the rest of the `try` block is skipped.",
-  "Never runs: the exception already left the block.",
-  "Matches the thrown type; catching by `const` reference avoids a copy and slicing.",
-  "`what()` returns the message given to the constructor: `caught: division by zero`.",
-  "",
-  "Loops over three test inputs, converting each `const char*` to a `std::string`.",
-  "Each input gets its own `try`, so one failure does not stop the loop.",
-  "Converts first, so nothing is printed for this input if it throws.",
-  "Prints `42 -> 42`.",
-  "`std::stoi` throws this when the text does not start with a number.",
-  "Prints `forty-two -> not a number`.",
-  "And throws this when the number does not fit in an `int`.",
-  "Prints `99999999999 -> too big for int`.",
-  "",
-  "",
-  "",
+output = '''
+42
+out of range: impossible age
+not a number
+'''
+note.en = '''
+With `"abc"`, it was `std::stoi` that threw a `std::invalid_argument`. Nobody asked for that type by name, but it is a `std::exception`.
+'''
+note.pt = '''
+Com `"abc"`, foi o `std::stoi` que lançou um `std::invalid_argument`. Ninguém pediu esse tipo pelo nome, mas ele é uma `std::exception`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "uncaught"
+code = '''
+#include <iostream>
+#include <string>
+
+int main() {
+    std::string text = "twelve";
+    std::cout << std::stoi(text) << "\n";
+}
+'''
+error = "std::invalid_argument"
+fixed = '''
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+int main() {
+    std::string text = "twelve";
+    try {
+        std::cout << std::stoi(text) << "\n";
+    } catch (const std::invalid_argument&) {
+        std::cout << "write it with digits\n";
+    }
+}
+'''
+note.en = '''
+An exception that nobody catches ends the program. And beware: `std::stoi("12abc")` does not throw, it gives 12. It only complains if it does not find any number at the start.
+'''
+note.pt = '''
+Uma excepção que ninguém apanha acaba com o programa. E cuidado: o `std::stoi("12abc")` não lança nada, dá 12. Só se queixa se não encontrar nenhum número no início.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "jump"
+code = '''
+#include <iostream>
+#include <stdexcept>
+
+int step(int n) {
+    if (n == 2) {
+        throw std::runtime_error("stuck");
+    }
+    return n * 10;
+}
+
+int main() {
+    int done = 0;
+    try {
+        for (int i = 1; i <= 3; ++i) {
+            done += step(i);
+        }
+        done += 1000;
+    } catch (const std::runtime_error& e) {
+        std::cout << e.what() << " at " << done << "\n";
+    }
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 15
+stack = [
+  { name = "i", value = "1" },
+  { name = "done", value = "0" },
 ]
-explanation = '''
-The output is `2.5`, `caught: division by zero`, then `42 -> 42`, `forty-two -> not a number`
-and `99999999999 -> too big for int`. The second `safe_divide` call threw, so `never printed`
-was skipped and control jumped straight to the matching `catch`. In the loop, the conversion
-happens on its own line before anything is printed; had it been inside the `std::cout` chain,
-`forty-two -> ` would already be on screen when the exception struck. Each `catch` names a
-specific type, so the two failures produced two different messages.
+[unit.step.lesson.frames.note]
+en = "`step(1)` gives 10."
+pt = "O `step(1)` dá 10."
+
+[[unit.step.lesson.frames]]
+line = 15
+stack = [
+  { name = "i", value = "2" },
+  { name = "done", value = "10" },
+]
+[unit.step.lesson.frames.note]
+en = "Now `step(2)` is going to throw."
+pt = "Agora o `step(2)` vai lançar."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "n", value = "2" },
+  { name = "done", value = "10" },
+]
+[unit.step.lesson.frames.note]
+en = "From here, it returns to nobody: the sum of line 15 does not happen, nor the third turn, nor the 1000."
+pt = "A partir daqui, não volta para ninguém: a soma da linha 15 não acontece, nem a terceira volta, nem os 1000."
+
+[[unit.step.lesson.frames]]
+line = 19
+stack = [
+  { name = "done", value = "10" },
+]
+[unit.step.lesson.frames.note]
+en = "It lands in the `catch`, with `done` as it was. It prints `stuck at 10`."
+pt = "Aterra no `catch`, com o `done` como estava. Imprime `stuck at 10`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "optional-text"
+md.en = '''
+## Perhaps there is none
+
+Not finding a client is not an accident: it is an answer. A `std::optional<int>` has an `int`, or has nothing (`std::nullopt`).
+
+- `if (r)` asks whether there is one;
+- `*r` goes to get it, without checking; `r.value()` checks, and throws `std::bad_optional_access`;
+- `r.value_or(0)` gives it, or the 0 if there is none.
+'''
+md.pt = '''
+## Talvez não haja
+
+Não encontrar um cliente não é um acidente: é uma resposta. Um `std::optional<int>` tem um `int`, ou não tem nada (`std::nullopt`).
+
+- `if (r)` pergunta se há;
+- `*r` vai buscá-lo, sem verificar; o `r.value()` verifica, e lança `std::bad_optional_access`;
+- `r.value_or(0)` dá-o, ou o 0 se não houver.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "cpp-u13-d2-optional"
-title = "Maybe a value: std::optional"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "g++ -std=c++20 -O2 main.cpp -o main && ./main"
-intro = '''
-`std::optional<T>` is a value type with room for one `T` plus a flag saying whether the room is
-occupied. A search that may find nothing returns one instead of a sentinel or a pointer, and the
-caller tests it like a boolean before looking inside.
-'''
-prompt = '''
-Write `find_user`, which returns the matching user or `std::nullopt`, and use the result three
-ways: test it in an `if`, fall back with `value_or`, and see `value()` throw on an empty optional.
-
-**Why:** an optional puts "not found" into the return type, so the caller cannot forget that the
-search can fail.
-'''
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "optional-run"
+code = '''
 #include <iostream>
 #include <optional>
 #include <string>
 #include <vector>
 
-struct User {
-    int id;
-    std::string name;
-};
-
-std::optional<User> find_user(const std::vector<User>& users, int id) {
-    for (const User& u : users) {
-        if (u.id == id) {
-            return u;
+std::optional<std::size_t> position(const std::vector<std::string>& v, const std::string& name) {
+    for (std::size_t i = 0; i < v.size(); ++i) {
+        if (v[i] == name) {
+            return i;
         }
     }
     return std::nullopt;
 }
 
 int main() {
-    std::vector<User> users{{1, "ada"}, {2, "linus"}};
-    if (auto u = find_user(users, 2)) {
-        std::cout << "found " << u->name << "\n";
+    const std::vector<std::string> queue{"Ana", "Rui"};
+    if (auto p = position(queue, "Ana")) {
+        std::cout << "Ana is at " << *p << "\n";
     }
-    auto missing = find_user(users, 7);
-    std::cout << "has value: " << std::boolalpha << missing.has_value() << "\n";
-    std::cout << "name or default: " << missing.value_or(User{0, "guest"}).name << "\n";
-    try {
-        std::cout << missing.value().name << "\n";
-    } catch (const std::bad_optional_access&) {
-        std::cout << "value() on an empty optional throws\n";
-    }
+    std::cout << position(queue, "Zeca").value_or(99) << "\n";
 }
 '''
-line_comments = [
-  "`std::cout` and `std::boolalpha`.",
-  "`std::optional`, `std::nullopt` and `std::bad_optional_access`.",
-  "`std::string` for names.",
-  "`std::vector` for the list of users.",
-  "",
-  "A plain record.",
-  "Its key.",
-  "Its name.",
-  "",
-  "",
-  "Returns a `User` when one matches, and an empty optional otherwise.",
-  "Walks the users without copying them.",
-  "Found the one we want.",
-  "Returning a `User` wraps it in the optional automatically.",
-  "",
-  "",
-  "`std::nullopt` is the empty optional: \"no user\".",
-  "",
-  "",
-  "",
-  "Two users built with nested brace initialisation.",
-  "An optional converts to `true` when it holds a value, so the `if` only runs on success.",
-  "`->` reaches the contained `User`; prints `found linus`.",
-  "",
-  "Searches for an id that does not exist.",
-  "Prints `has value: false`.",
-  "`value_or` returns the contents, or the fallback when empty: prints `name or default: guest`.",
-  "Asking for the value of an empty optional with `value()`...",
-  "...throws before anything is printed.",
-  "The exception `value()` uses to report emptiness.",
-  "Prints `value() on an empty optional throws`.",
-  "",
-  "",
-]
-explanation = '''
-The output is `found linus`, `has value: false`, `name or default: guest` and
-`value() on an empty optional throws`. The `if (auto u = ...)` form declares the optional and
-tests it in one go, and `u` exists only inside that `if`. `value_or` is the safe way to get a
-value out unconditionally. `value()` is checked and throws `std::bad_optional_access`, while
-`*missing` or `missing->name` would not check at all: on an empty optional they are undefined
-behaviour, so only use them after testing.
+output = '''
+Ana is at 0
+99
+'''
+note.en = '''
+The position 0 is a good answer. With a `-1` or a 0 to say "there is none", sooner or later somebody would get confused; the type does not let them.
+'''
+note.pt = '''
+A posição 0 é uma boa resposta. Com um `-1` ou um 0 para dizer «não há», mais cedo ou mais tarde alguém se enganava; o tipo não deixa.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "cpp-u13-d3-variant"
-title = "One of several types: std::variant"
-points = 10
-difficulty = 13
-placeholder_policy = "on_demand"
-run_command = "g++ -std=c++20 -O2 main.cpp -o main && ./main"
-intro = '''
-A `std::variant` is a **type-safe tagged union**: it stores exactly one of its alternatives and
-remembers which one in `index()`. `std::visit` calls the overload of a visitor that matches the
-current alternative, and `noexcept(expr)` asks the compiler, at compile time, whether an
-expression is declared never to throw.
-'''
-prompt = '''
-Store circles and rectangles in a `std::variant`, compute areas with a visitor struct whose
-call operators are `noexcept`, and inspect a variant with `holds_alternative`, `get_if` and `get`.
-
-**Why:** a variant replaces a class hierarchy when the set of alternatives is closed, and its
-accessors show the same "checked or unchecked" choice as `optional`.
-'''
-target = '''
+[[unit.step.lesson]]
+kind = "fail"
+id = "empty-optional"
+code = '''
 #include <iostream>
-#include <variant>
-#include <vector>
+#include <optional>
 
-struct Circle { double r; };
-struct Rect { double w, h; };
-using Shape = std::variant<Circle, Rect>;
-
-struct Area {
-    double operator()(const Circle& c) const noexcept { return 3.14159 * c.r * c.r; }
-    double operator()(const Rect& r) const noexcept { return r.w * r.h; }
-};
+std::optional<int> discount(int age) {
+    if (age >= 65) {
+        return 50;
+    }
+    return std::nullopt;
+}
 
 int main() {
-    std::vector<Shape> shapes{Circle{1.0}, Rect{2.0, 3.0}};
-    for (const Shape& s : shapes) {
-        std::cout << "index " << s.index() << " area " << std::visit(Area{}, s) << "\n";
-    }
-    Shape s = Rect{4.0, 0.5};
-    std::cout << std::boolalpha << std::holds_alternative<Rect>(s) << "\n";
-    if (const Circle* c = std::get_if<Circle>(&s)) {
-        std::cout << "circle of radius " << c->r << "\n";
-    } else {
-        std::cout << "not a circle\n";
-    }
-    try {
-        std::cout << std::get<Circle>(s).r << "\n";
-    } catch (const std::bad_variant_access&) {
-        std::cout << "get<Circle> on a Rect throws\n";
-    }
-    std::cout << "Area is noexcept: " << noexcept(Area{}(Circle{1.0})) << "\n";
+    std::cout << discount(30).value() << "%\n";
 }
 '''
-line_comments = [
-  "`std::cout` and `std::boolalpha`.",
-  "`std::variant`, `std::visit`, `std::get`, `std::get_if` and `std::bad_variant_access`.",
-  "`std::vector` to hold several shapes.",
-  "",
-  "First alternative: a circle with a radius.",
-  "Second alternative: a rectangle with a width and a height.",
-  "A `Shape` is either a `Circle` or a `Rect`, never both and never neither.",
-  "",
-  "A visitor: one call operator per alternative.",
-  "Handles circles; `noexcept` promises it never throws.",
-  "Handles rectangles, with the same promise.",
-  "",
-  "",
-  "",
-  "Each element of the vector holds one alternative.",
-  "Visits every shape.",
-  "`std::visit` calls the overload matching the stored type; prints index 0 area 3.14159, then index 1 area 6.",
-  "",
-  "A variant can be assigned any of its alternatives.",
-  "Prints `true`: `s` currently holds a `Rect`.",
-  "`get_if` returns a pointer to the value, or `nullptr` if the variant holds something else.",
-  "Not taken, because `s` is a rectangle.",
-  "",
-  "Prints `not a circle`.",
-  "",
-  "`std::get` is the checked accessor...",
-  "...and asking for the wrong alternative throws.",
-  "The exception `std::get` uses.",
-  "Prints `get<Circle> on a Rect throws`.",
-  "",
-  "`noexcept(...)` is evaluated at compile time and never runs the call; prints `true`.",
-  "",
-]
-explanation = '''
-The loop prints `index 0 area 3.14159` and `index 1 area 6`: `std::visit` looked at each
-variant's current alternative and called the matching `Area` overload, so no `if` chain was
-needed. Then `true`, `not a circle`, `get<Circle> on a Rect throws` and `Area is noexcept: true`.
-If you added a third shape to `Shape` but forgot an overload in `Area`, `std::visit` would fail
-to compile, which is exactly the safety a closed set of alternatives buys you.
+error = "bad optional access"
+fixed = '''
+#include <iostream>
+#include <optional>
+
+std::optional<int> discount(int age) {
+    if (age >= 65) {
+        return 50;
+    }
+    return std::nullopt;
+}
+
+int main() {
+    std::cout << discount(30).value_or(0) << "%\n";
+}
 '''
+note.en = '''
+`value()` is for when you are sure. When you are not, ask with `if`, or say what applies with `value_or`.
+'''
+note.pt = '''
+O `value()` é para quando tens a certeza. Quando não tens, pergunta com o `if`, ou diz o que vale com o `value_or`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "variant-text"
+md.en = '''
+## One of several
+
+If whoever calls needs to know **why** it went wrong, an `optional` is not enough. A `std::variant<int, std::string>` always has one of the two: here, the number, or the reason. `std::holds_alternative<int>(r)` says which, `std::get<int>(r)` gets it (and throws if it is the other), and `std::get_if<int>(&r)` gives a pointer, or `nullptr`.
+'''
+md.pt = '''
+## Uma de várias
+
+Se quem chama precisa de saber **porque** correu mal, um `optional` não chega. Um `std::variant<int, std::string>` tem sempre um dos dois: aqui, o número, ou o motivo. O `std::holds_alternative<int>(r)` diz qual, o `std::get<int>(r)` vai buscá-lo (e lança se for o outro), e o `std::get_if<int>(&r)` dá um ponteiro, ou `nullptr`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "variant-run"
+code = '''
+#include <iostream>
+#include <string>
+#include <variant>
+
+std::variant<int, std::string> withdraw(int balance, int amount) {
+    if (amount <= 0) {
+        return "strange amount";
+    }
+    if (amount > balance) {
+        return "not enough money";
+    }
+    return balance - amount;
+}
+
+int main() {
+    for (int amount : {300, 5000, -1}) {
+        const auto result = withdraw(1000, amount);
+        if (const int* left = std::get_if<int>(&result)) {
+            std::cout << "left: " << *left << "\n";
+        } else {
+            std::cout << "refused: " << std::get<std::string>(result) << "\n";
+        }
+    }
+}
+'''
+output = '''
+left: 700
+refused: not enough money
+refused: strange amount
+'''
+note.en = '''
+Whoever receives the result cannot reach the number without first finding out whether there is one.
+'''
+note.pt = '''
+Quem recebe o resultado não consegue chegar ao número sem primeiro descobrir se o há.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which-tool"
+question.en = "A function looks for a phone number by name, and many people have none. What should it give?"
+question.pt = "Uma função procura um telefone pelo nome, e há muita gente que não tem. O que deve dar?"
+options = [
+  { en = "An exception when there is none", pt = "Uma excepção quando não houver" },
+  { en = "The text `\"none\"`", pt = "O texto `\"none\"`" },
+  { en = "A `std::optional<std::string>`", pt = "Um `std::optional<std::string>`" },
+]
+answer = 2
+why.en = "Not having one is a normal answer, and the type warns whoever calls. The text `\"none\"` could one day be dialled."
+why.pt = "Não ter é uma resposta normal, e o tipo avisa quem chama. O texto `\"none\"` ainda podia um dia ser marcado."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "The situation", pt = "A situação" },
+  { en = "The tool", pt = "A ferramenta" },
+]
+rows = [
+  [
+    { en = "It should not happen, or it cannot be solved here", pt = "Não devia acontecer, ou não se resolve aqui" },
+    { en = "`throw std::runtime_error(\"…\")`", pt = "`throw std::runtime_error(\"…\")`" },
+  ],
+  [
+    { en = "Perhaps there is no value", pt = "Talvez não haja valor" },
+    { en = "`std::optional<T>`", pt = "`std::optional<T>`" },
+  ],
+  [
+    { en = "It matters why it failed", pt = "Interessa porque falhou" },
+    { en = "`std::variant<T, Error>`", pt = "`std::variant<T, Erro>`" },
+  ],
+  [
+    { en = "To deal with an exception", pt = "Tratar de uma excepção" },
+    { en = "`catch (const std::exception& e)`", pt = "`catch (const std::exception& e)`" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "cpp-u13-x1-parse-int"
-title = "Parse an int without undefined behaviour"
+title = "Is this really a number?"
 points = 30
 difficulty = 13
+task = "write"
 entry = "parse_int"
-intro = '''
-Parsing text into numbers is where many real security bugs start: an unchecked accumulator
-overflows, which in C++ is undefined behaviour, and the program carries on with garbage. A
-correct parser validates every character, detects overflow before it happens, and reports each
-kind of failure in a way the caller cannot ignore.
-'''
+intro = "The same reading, with two ways of saying no."
 instructions = '''
-## Your turn
+Write `parse_int(text)`, which reads the **whole** text as an `int`: perhaps a `+` or a `-`, and then only digits, at least one. It gives the number, or the reason:
 
-Implement two functions:
+- `ParseError::Empty`: the text is empty;
+- `ParseError::InvalidChar`: something does not belong there, or there is a sign without digits;
+- `ParseError::Overflow`: it is well written, but does not fit in an `int`.
 
-```cpp
-enum class ParseError { Empty, InvalidChar, Overflow };
-using ParseResult = std::variant<int, ParseError>;
+And `parse_int_or_throw(text)`, with the same rules, which gives the `int` or throws: `std::out_of_range` in the case of `Overflow`, and `std::invalid_argument` in the other two. There are texts with 100 000 characters: do not let any `int` go over the limit on the way.
 
-ParseResult parse_int(std::string_view text);
-int parse_int_or_throw(std::string_view text);
-```
-
-`parse_int` reads the **whole** of `text` as a base-10 `int`. The accepted format is an optional
-sign (`+` or `-`) followed by one or more digits `0`–`9`, and nothing else: no spaces, no
-decimal point, no second sign. It returns:
-
-- the value, when the text is valid and fits in an `int`;
-- `ParseError::Empty`, when `text` is empty;
-- `ParseError::InvalidChar`, when the text has any character that breaks the format, including a
-  sign with no digits after it;
-- `ParseError::Overflow`, when the format is valid but the value is outside
-  `[INT_MIN, INT_MAX]`.
-
-`parse_int_or_throw` applies the same rules but returns the `int` directly and reports failure
-with exceptions: `std::invalid_argument` for `Empty` and `InvalidChar`, `std::out_of_range` for
-`Overflow`.
-
-Examples:
-
-- `"42"` → `42`, `"+7"` → `7`, `"-0"` → `0`, `"007"` → `7`
-- `"-2147483648"` → `-2147483648`, `"2147483648"` → `Overflow`
-- `""` → `Empty`, `"-"` → `InvalidChar`, `" 42"` → `InvalidChar`, `"4.0"` → `InvalidChar`
-
-Rules:
-
-- No undefined behaviour: never let an `int` (or any signed type) overflow. Inputs can be
-  100,000 characters long, and a long run of leading zeros is still a small number.
-- `std::from_chars` (in `<charconv>`) parses digits and reports overflow safely, but it does not
-  accept a leading `+`. Writing the digit loop yourself with an overflow check is fine too.
-
-Hidden tests decide correctness.
+- `"+7"` → `7`; `"-0"` → `0`; `" 42"` and `"4.0"` → `InvalidChar`; `"2147483648"` → `Overflow`
 '''
 starter = '''
 #include <stdexcept>
@@ -9152,8 +9285,28 @@ TEST(or_throw_reports_with_exceptions) {
     CHECK(range);
 }
 '''
+hints = [
+  { en = "Two steps: first see whether it is well written, and only then calculate. `\"999…9x\"` is `InvalidChar`, and not `Overflow`.", pt = "Dois passos: primeiro vê se está bem escrito, e só depois calcula. `\"999…9x\"` é `InvalidChar`, e não `Overflow`." },
+  { en = "`std::from_chars(first, last, value)`, of `<charconv>`, reads the number and says in `ec` if it did not fit: `std::errc::result_out_of_range`. It does not accept the `+`: skip it.", pt = "O `std::from_chars(first, last, value)`, do `<charconv>`, lê o número e diz no `ec` se não coube: `std::errc::result_out_of_range`. Não aceita o `+`: salta-o." },
+  { en = "`parse_int_or_throw` calls `parse_int`, looks with `std::get_if<int>`, and chooses the exception.", pt = "O `parse_int_or_throw` chama o `parse_int`, espreita com o `std::get_if<int>`, e escolhe a excepção." },
+]
+[unit.step.pt]
+title = "Isto é mesmo um número?"
+intro = "A mesma leitura, com duas maneiras de dizer que não."
+instructions = '''
+Escreve o `parse_int(text)`, que lê o texto **inteiro** como um `int`: talvez um `+` ou um `-`, e depois só algarismos, pelo menos um. Dá o número, ou o motivo:
 
+- `ParseError::Empty`: o texto está vazio;
+- `ParseError::InvalidChar`: há alguma coisa que não é dali, ou um sinal sem algarismos;
+- `ParseError::Overflow`: está bem escrito, mas não cabe num `int`.
+
+E o `parse_int_or_throw(text)`, com as mesmas regras, que dá o `int` ou lança: `std::out_of_range` no caso do `Overflow`, e `std::invalid_argument` nos outros dois. Há textos com 100 000 caracteres: não deixes nenhum `int` passar do limite pelo caminho.
+
+- `"+7"` → `7`; `"-0"` → `0`; `" 42"` e `"4.0"` → `InvalidChar`; `"2147483648"` → `Overflow`
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
 solution = '''
 #include <charconv>
 #include <cstddef>
@@ -9200,496 +9353,635 @@ int parse_int_or_throw(std::string_view text) {
     throw std::invalid_argument("not an integer");
 }
 '''
-time = "O(n)"
-space = "O(1)"
 justification = '''
-Let *n* be the length of the text. The validation loop looks at each character once, and
-`std::from_chars` makes one more pass over the digits, so the time is **O(n)**: two linear passes
-are still linear. Nothing is allocated. `std::string_view` is a pointer and a length, and
-`remove_prefix` only moves the pointer, so the extra space is **O(1)** regardless of the input
-size. `parse_int_or_throw` adds one call and a constant amount of work on top.
-
-Correctness rests on the order of the checks. Validating the whole format first means
-`from_chars` only ever sees an optional `-` followed by digits, so the only way it can fail is
-`result_out_of_range`; that also rules out inputs such as `+-5`, which `from_chars` would
-otherwise happily read as `-5` after the `+` is dropped. `from_chars` detects overflow internally
-without ever overflowing, and it reads leading zeros without trouble, so 100,000 zeros followed
-by `123` give 123. A hand-written alternative must check `value > (INT_MAX - digit) / 10`
-*before* multiplying (and treat `INT_MIN`, whose magnitude does not fit in an `int`, with care);
-accumulating first and checking afterwards is too late, because the overflow itself is already
-undefined behaviour. A shortcut such as "more than 10 characters means overflow" is wrong too:
-it rejects long runs of leading zeros.
+Each character is seen at most twice, and nothing is copied. The rules live in one function; the other only translates the answer.
 '''
-
-[[unit]]
-id = "cpp-u14-algorithms-lambdas"
-title = "Algorithms, lambdas & ranges"
-level = "intermediate"
-difficulty = 14
-intro = '''
-The standard library ships more than a hundred tested, optimised algorithms (sorting, searching,
-counting, transforming), and lambdas let you plug your own rules into them in one line. You will
-sort with custom comparators, capture variables by value and by reference, compose lazy pipelines
-with `std::ranges` views, and finish by building a leaderboard from a filter, a sort and a
-transform.
-'''
-concepts = '''
-## The idea
-
-Most loops you write fall into a handful of patterns: find the first element that matches, count
-the ones that do, sort by some rule, copy the ones you want, turn each element into something
-else. The `<algorithm>` header names those patterns. A call such as `std::count_if` says *what*
-you are doing, it is already debugged, and it is often faster than a hand-written loop. What
-varies between uses is the rule ("is it negative?", "does a come before b?"), and a **lambda**
-is how you write that rule inline.
-
-## How C++ does it
-
-Classic algorithms take a pair of **iterators**, `[first, last)`, plus an optional function
-object:
-
-```cpp
-#include <algorithm>
-
-std::sort(v.begin(), v.end());                                  // ascending
-std::sort(v.begin(), v.end(), [](int a, int b) { return a > b; }); // descending
-auto n = std::count_if(v.begin(), v.end(), [](int x) { return x % 2 == 0; });
-```
-
-A lambda `[captures](parameters) { body }` creates an unnamed function object. The **capture
-list** decides which local variables it can use: `[limit]` copies `limit` when the lambda is
-created, `[&total]` refers to the caller's `total`, `[=]` and `[&]` capture everything used, by
-value or by reference. A lambda that modifies its own copies must be declared `mutable`.
-
-C++20 **ranges** take the container itself and add **projections** and **views**:
-
-```cpp
-#include <ranges>
-
-std::ranges::sort(people, {}, &Person::age);        // sort by a member
-auto adults = people | std::views::filter([](const Person& p) { return p.age >= 18; });
-```
-
-A view is **lazy**: building the pipeline does no work, and elements are produced one at a time
-as you iterate.
-
-## Pitfalls
-
-- **A comparator must be a strict weak ordering.** Use `<` or `>`, never `<=`: `std::sort`
-  with `[](int a, int b) { return a <= b; }` is undefined behaviour and can crash or loop on
-  equal elements.
-- **Capturing by reference can dangle.** A lambda that captures a local by `&` and outlives the
-  function (returned, stored, or run on another thread) reads a dead variable. Capture by value
-  when the lambda escapes.
-- **`std::remove_if` does not remove.** It moves the kept elements forward and returns the new
-  logical end; you must still `erase`. C++20's `std::erase_if(vec, pred)` does both.
-- **Iterators from different containers**, or an end before a begin, are undefined behaviour.
-  The ranges versions avoid that by taking the whole container.
-- **Views can dangle too.** A view refers to its source; returning a view of a local vector
-  hands the caller a reference to destroyed data.
-
-## What you will practise
-
-You will sort, count and search with lambdas, watch captures copy and share state, and chain
-`filter` and `transform` views. The challenge filters, orders and trims a list of players into a
-leaderboard, using a comparator with a tie-breaker.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "cpp-u14-c1-lambdas"
-title = "Lambdas: functions you write in place"
-points = 5
-difficulty = 14
-intro = '''
-A lambda expression is syntax for creating a **closure**: a function object that carries
-copies of, or references to, variables from the scope where it was written. The compiler turns
-each lambda into a small class with an `operator()`, so calling it is as cheap as calling an
-ordinary inline function.
-'''
-body = '''
-## The shape
-
-```cpp
-auto is_even = [](int x) { return x % 2 == 0; };
-bool b = is_even(4);   // true
-```
-
-- `[]` is the **capture list**: which outside variables the body may use.
-- `(int x)` are the parameters, as in any function.
-- `{ ... }` is the body. The return type is deduced from `return`, or written as
-  `-> type` after the parameters.
-
-Every lambda has its own unique, unnamed type, which is why you store it with `auto`, pass it to
-a template such as `std::sort`, or wrap it in `std::function` when you need one type for many
-different callables.
-
-## Captures
-
-```cpp
-int limit = 10;
-auto above = [limit](int x) { return x > limit; };  // copies limit now
-int total = 0;
-auto add = [&total](int x) { total += x; };          // refers to total
-auto next = [n = 0]() mutable { return ++n; };       // its own private counter
-```
-
-A by-value capture is a snapshot taken when the lambda is created; later changes to `limit` do
-not affect `above`. A by-reference capture sees, and can change, the original, so the original
-must outlive the lambda. An **init-capture** such as `n = 0` creates a new variable owned by the
-closure, and `mutable` allows the body to change it.
-
-## Why it matters
-
-Algorithms are generic: `std::sort` knows how to sort but not what "before" means for your data.
-A lambda supplies that meaning at the call site, next to the code that needs it. Because the
-compiler sees the lambda's body, it can inline it into the algorithm, so this flexibility
-usually costs nothing at run time.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "cpp-u14-d1-sort-find"
-title = "Sort, count and find with lambdas"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "g++ -std=c++20 -O2 main.cpp -o main && ./main"
-intro = '''
-`std::sort` is an introsort, guaranteed O(n log n) comparisons. Passing a comparator changes what
-"sorted" means without changing the algorithm. `count_if`, `find_if` and `minmax_element` are
-single linear passes that take a predicate or compare elements for you.
-'''
-prompt = '''
-Sort a vector ascending, then descending with a comparator lambda, then count, find and take the
-minimum and maximum, all without writing a single explicit search loop.
-
-**Why:** recognising "this loop is really `find_if`" makes code shorter and its intent obvious,
-and comparators are how every sort in C++ is customised.
-'''
-target = '''
-#include <algorithm>
-#include <iostream>
-#include <vector>
-
-int main() {
-    std::vector<int> v{5, -2, 9, 0, -7, 3};
-    auto print = [](const std::vector<int>& xs) {
-        for (int x : xs) {
-            std::cout << x << " ";
-        }
-        std::cout << "\n";
-    };
-    std::sort(v.begin(), v.end());
-    print(v);
-    std::sort(v.begin(), v.end(), [](int a, int b) { return a > b; });
-    print(v);
-    auto negatives = std::count_if(v.begin(), v.end(), [](int x) { return x < 0; });
-    std::cout << "negatives: " << negatives << "\n";
-    auto it = std::find_if(v.begin(), v.end(), [](int x) { return x % 3 == 0; });
-    if (it != v.end()) {
-        std::cout << "first multiple of 3: " << *it << " at index " << (it - v.begin()) << "\n";
-    }
-    auto [lo, hi] = std::minmax_element(v.begin(), v.end());
-    std::cout << "min " << *lo << ", max " << *hi << "\n";
-}
-'''
-line_comments = [
-  "`std::sort`, `std::count_if`, `std::find_if` and `std::minmax_element`.",
-  "`std::cout` for output.",
-  "`std::vector` holds the numbers.",
-  "",
-  "",
-  "Six unsorted integers, some negative.",
-  "A lambda stored in a variable, used as a small local helper.",
-  "Prints every element followed by a space.",
-  "",
-  "",
-  "Ends the line after the last element.",
-  "Closes the lambda; the `;` ends the declaration of `print`.",
-  "Sorts the whole range with the default `<`: ascending order.",
-  "Prints `-7 -2 0 3 5 9`.",
-  "The comparator says \"`a` comes before `b` when `a` is bigger\", so this sorts descending.",
-  "Prints `9 5 3 0 -2 -7`.",
-  "Counts the elements for which the predicate returns `true`.",
-  "Prints `negatives: 2`.",
-  "Returns an iterator to the first match, or `v.end()` if nothing matches.",
-  "Always compare with `end()` before dereferencing: `*v.end()` is undefined behaviour.",
-  "Subtracting two vector iterators gives a distance; prints `first multiple of 3: 9 at index 0`.",
-  "",
-  "Returns a pair of iterators in one pass, unpacked with a structured binding.",
-  "Prints `min -7, max 9`.",
-  "",
-]
-explanation = '''
-The program prints `-7 -2 0 3 5 9`, then `9 5 3 0 -2 -7`, `negatives: 2`,
-`first multiple of 3: 9 at index 0` and `min -7, max 9`. The same `std::sort` produced two
-different orders because the comparator, not the algorithm, defines "before". `find_if` stopped
-at the very first match (9 is a multiple of 3 and comes first in the descending order), and
-`minmax_element` found both extremes in a single pass instead of two.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "cpp-u14-d2-captures"
-title = "Captures: copies, references and state"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "g++ -std=c++20 -O2 main.cpp -o main && ./main"
-intro = '''
-A closure is a function bundled with an environment. Capturing by value copies the variable into
-the closure when it is created; capturing by reference stores an alias to the original. A
-closure with its own mutable state behaves like a tiny object, and `std::function` gives many
-different closures one common type.
-'''
-prompt = '''
-Show that a by-value capture is a snapshot, that a by-reference capture writes through to the
-original, that each closure returned by `make_counter` keeps its own count, and store three
-different lambdas in one vector of `std::function`.
-
-**Why:** knowing exactly what a lambda captures is the difference between correct code and a
-dangling reference or a stale value.
-'''
-target = '''
-#include <functional>
-#include <iostream>
-#include <vector>
-
-std::function<int()> make_counter() {
-    int count = 0;
-    return [count]() mutable { return ++count; };
-}
-
-int main() {
-    int threshold = 10;
-    auto above = [threshold](int x) { return x > threshold; };
-    threshold = 100;
-    std::cout << std::boolalpha << "50 above? " << above(50) << "\n";
-
-    int total = 0;
-    auto add = [&total](int x) { total += x; };
-    for (int x : {1, 2, 3}) {
-        add(x);
-    }
-    std::cout << "total " << total << "\n";
-
-    auto next = make_counter();
-    next();
-    next();
-    std::cout << "counter " << next() << "\n";
-    auto other = make_counter();
-    std::cout << "other " << other() << "\n";
-
-    std::vector<std::function<int(int)>> ops{
-        [](int x) { return x + 1; },
-        [](int x) { return x * x; },
-        [factor = 3](int x) { return x * factor; },
-    };
-    for (const auto& op : ops) {
-        std::cout << op(4) << " ";
-    }
-    std::cout << "\n";
-}
-'''
-line_comments = [
-  "`std::function`, a wrapper that can hold any callable with a given signature.",
-  "`std::cout` and `std::boolalpha`.",
-  "`std::vector` to store several callables.",
-  "",
-  "Returns a new counter each time it is called.",
-  "A local variable that dies when this function returns.",
-  "Captured by value, so the closure owns a copy; `mutable` lets it change that copy.",
-  "",
-  "",
-  "",
-  "",
-  "A by-value capture copies `threshold` (10) at this moment.",
-  "Changing the original afterwards does not affect the copy inside `above`.",
-  "Compares 50 with the captured 10, so this prints `50 above? true`.",
-  "",
-  "",
-  "`&total` captures a reference: the lambda writes to `main`'s variable.",
-  "Calls the lambda three times.",
-  "",
-  "",
-  "Prints `total 6`.",
-  "",
-  "A fresh closure with its own `count`, starting at 0.",
-  "First call: `count` becomes 1.",
-  "Second call: 2.",
-  "Third call returns 3: prints `counter 3`.",
-  "A second closure has a separate copy, starting again from 0.",
-  "Prints `other 1`.",
-  "",
-  "Three different lambda types, all convertible to `std::function<int(int)>`.",
-  "Adds one.",
-  "Squares.",
-  "An init-capture creates a variable that exists only inside this closure.",
-  "",
-  "Calls each stored callable with 4.",
-  "Prints `5 16 12 ` on one line.",
-  "",
-  "",
-  "",
-]
-explanation = '''
-The output is `50 above? true`, `total 6`, `counter 3`, `other 1` and `5 16 12`. `above`
-compared against its private copy, 10, not the later value 100. `add` changed `main`'s `total`
-through the reference. Each `make_counter()` call produced a closure with its own `count`,
-which is why `other` started again at 1. Note why `make_counter` captures by value: had it
-captured `[&count]`, the returned closure would refer to a local that no longer exists, and
-calling it would be undefined behaviour.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "cpp-u14-d3-ranges"
-title = "Ranges, projections and lazy views"
-points = 10
-difficulty = 14
-placeholder_policy = "on_demand"
-run_command = "g++ -std=c++20 -O2 main.cpp -o main && ./main"
-intro = '''
-C++20 ranges let algorithms take a whole container and a **projection**, a function applied to
-each element before comparing. **Views** such as `filter` and `transform` are lazy adaptors:
-composing them with `|` builds a pipeline in O(1), and each element flows through it only when
-you iterate.
-'''
-prompt = '''
-Sort books by year with a projection, list the recent titles through a `filter | transform`
-pipeline, sum the first five squares produced by `iota`, and look a book up by title.
-
-**Why:** projections remove most hand-written comparators, and views express "keep these, turn
-them into that" without creating temporary vectors.
-'''
-target = '''
-#include <algorithm>
-#include <iostream>
-#include <numeric>
-#include <ranges>
-#include <string>
-#include <vector>
-
-struct Book {
-    std::string title;
-    int year;
-};
-
-int main() {
-    std::vector<Book> books{{"Dune", 1965}, {"Neuromancer", 1984}, {"Foundation", 1951}, {"Hyperion", 1989}};
-    std::ranges::sort(books, {}, &Book::year);
-    for (const Book& b : books) {
-        std::cout << b.year << " " << b.title << "\n";
-    }
-    auto recent = books
-        | std::views::filter([](const Book& b) { return b.year >= 1980; })
-        | std::views::transform(&Book::title);
-    for (const std::string& t : recent) {
-        std::cout << "recent: " << t << "\n";
-    }
-    auto squares = std::views::iota(1, 6) | std::views::transform([](int n) { return n * n; });
-    std::vector<int> sq(squares.begin(), squares.end());
-    std::cout << "sum of squares: " << std::accumulate(sq.begin(), sq.end(), 0) << "\n";
-    auto it = std::ranges::find(books, "Dune", &Book::title);
-    std::cout << it->title << " was published in " << it->year << "\n";
-}
-'''
-line_comments = [
-  "Classic and `std::ranges` algorithms.",
-  "`std::cout` for output.",
-  "`std::accumulate`, which sums a range.",
-  "Views (`std::views::filter`, `transform`, `iota`) live here.",
-  "`std::string` for titles.",
-  "`std::vector` holds the books.",
-  "",
-  "A small record.",
-  "The title.",
-  "The year it was published.",
-  "",
-  "",
-  "",
-  "Four books in no particular order.",
-  "Sorts by a member: `{}` is the default comparator `<`, and `&Book::year` is the projection.",
-  "Walks the sorted books.",
-  "Prints them oldest first: Foundation, Dune, Neuromancer, Hyperion.",
-  "",
-  "Starts a pipeline over `books`; nothing is computed yet.",
-  "Keeps only the books from 1980 on.",
-  "Turns each kept book into its title, using a member pointer as the function.",
-  "Iterating pulls elements through the pipeline one by one.",
-  "Prints `recent: Neuromancer` and `recent: Hyperion`.",
-  "",
-  "`iota(1, 6)` produces 1, 2, 3, 4, 5 lazily; `transform` squares each one.",
-  "Materialises the view into a real vector.",
-  "Adds 1 + 4 + 9 + 16 + 25: prints `sum of squares: 55`.",
-  "Finds the first book whose projected title equals \"Dune\".",
-  "We know it exists here; in general, compare with `books.end()` first.",
-  "",
-]
-explanation = '''
-The books print in year order (1951 Foundation, 1965 Dune, 1984 Neuromancer, 1989 Hyperion),
-then `recent: Neuromancer`, `recent: Hyperion`, `sum of squares: 55` and
-`Dune was published in 1965`. The projection `&Book::year` told `ranges::sort` what to compare,
-so no comparator lambda was needed. The `recent` pipeline never built a temporary vector: when
-the loop asked for an element, `filter` skipped old books and `transform` handed back a
-reference to the title.
+justification_pt = '''
+Cada carácter é visto no máximo duas vezes, e não se copia nada. As regras vivem numa função; a outra só traduz a resposta.
 '''
 
 [[unit.step]]
 kind = "challenge"
-id = "cpp-u14-x1-leaderboard"
-title = "Build a leaderboard"
-points = 30
-difficulty = 14
-entry = "leaderboard"
-intro = '''
-A leaderboard is a filter, an ordering and a cut-off, which is exactly the job of the standard
-algorithms. The interesting part is the ordering: a comparator with a **tie-breaker** turns
-"by score" into a total order, so equal scores always come out the same way, and
-`std::partial_sort` only does the work needed for the top *k*.
-'''
+id = "cpp-u13-x2-load-port"
+title = "All the errors look the same"
+points = 25
+difficulty = 13
+task = "fix"
+entry = "load_port"
+intro = "The first `catch` keeps what was meant for the others."
 instructions = '''
-## Your turn
+`load_port(text)` reads the port of a server, and explains what is wrong. A port goes from 1 to 65535. For any problem, it answers `"error"`, although the good messages are written there. **Fix it.** Text after the number does not need to be checked.
 
-Implement `leaderboard`:
+- `load_port("8080")` → `"port 8080"`; `load_port("99999")` → `"out of range"`; `load_port("abc")` → `"not a number"`
+'''
+starter = '''
+#include <stdexcept>
+#include <string>
 
-```cpp
+// "port N", or what is wrong with the text.
+std::string load_port(const std::string& text) {
+    try {
+        const int port = std::stoi(text);
+        if (port < 1 || port > 65535) {
+            throw std::out_of_range("port");
+        }
+        return "port " + std::to_string(port);
+    } catch (const std::exception&) {
+        return "error";
+    } catch (const std::out_of_range&) {
+        return "out of range";
+    } catch (const std::invalid_argument&) {
+        return "not a number";
+    }
+}
+'''
+tests = '''
+TEST(good_ports) {
+    CHECK_EQ(load_port("8080"), std::string("port 8080"));
+    CHECK_EQ(load_port("1"), std::string("port 1"));
+    CHECK_EQ(load_port("65535"), std::string("port 65535"));
+}
+TEST(outside_the_limits) {
+    CHECK_EQ(load_port("99999"), std::string("out of range"));
+    CHECK_EQ(load_port("0"), std::string("out of range"));
+    CHECK_EQ(load_port("-5"), std::string("out of range"));
+}
+TEST(too_large_even_for_an_int) {
+    CHECK_EQ(load_port("99999999999999"), std::string("out of range"));
+}
+TEST(not_a_number) {
+    CHECK_EQ(load_port("abc"), std::string("not a number"));
+    CHECK_EQ(load_port(""), std::string("not a number"));
+}
+'''
+hints = [
+  { en = "`std::out_of_range` and `std::invalid_argument` are both a `std::exception`, and the `catch` are tried from top to bottom.", pt = "O `std::out_of_range` e o `std::invalid_argument` são os dois uma `std::exception`, e os `catch` experimentam-se de cima para baixo." },
+  { en = "Put the general `catch` in the last place.", pt = "Põe o `catch` geral em último lugar." },
+]
+[unit.step.pt]
+title = "Todos os erros parecem iguais"
+intro = "O primeiro `catch` fica com o que era para os outros."
+instructions = '''
+O `load_port(text)` lê a porta de um servidor, e explica o que está mal. Uma porta vai de 1 a 65535. Seja qual for o problema, responde `"error"`, embora as mensagens boas estejam lá escritas. **Corrige-o.** Não é preciso verificar texto a seguir ao número.
+
+- `load_port("8080")` → `"port 8080"`; `load_port("99999")` → `"out of range"`; `load_port("abc")` → `"not a number"`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+#include <stdexcept>
+#include <string>
+
+// "port N", or what is wrong with the text.
+std::string load_port(const std::string& text) {
+    try {
+        const int port = std::stoi(text);
+        if (port < 1 || port > 65535) {
+            throw std::out_of_range("port");
+        }
+        return "port " + std::to_string(port);
+    } catch (const std::out_of_range&) {
+        return "out of range";
+    } catch (const std::invalid_argument&) {
+        return "not a number";
+    } catch (const std::exception&) {
+        return "error";
+    }
+}
+'''
+justification = '''
+Reading the text goes through its n characters. From the most particular to the most general, each `catch` keeps only what is its own.
+'''
+justification_pt = '''
+Ler o texto passa pelos seus n caracteres. Do mais particular para o mais geral, cada `catch` fica só com o que é seu.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "cpp-u13-x3-average"
+title = "An average, if there is one"
+points = 30
+difficulty = 13
+task = "complete"
+entry = "average"
+intro = "Without numbers there is no average, and that is not an error."
+instructions = '''
+`average(values)` gives the average, with decimals, or `std::nullopt` without values. `describe(values)` gives `"average 12.5"`, or `"no data"`. **Complete both.** `show` is done, and writes the number with one decimal.
+
+- `average({10, 15})` → `12.5`; `average({})` → `std::nullopt`
+- `describe({10, 15})` → `"average 12.5"`; `describe({})` → `"no data"`; `describe({0})` → `"average 0.0"`
+'''
+starter = '''
+#include <iomanip>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <vector>
+
+// The number with one decimal.
+std::string show(double x) {
+    std::ostringstream out;
+    out << std::fixed << std::setprecision(1) << x;
+    return out.str();
+}
+
+// The average, or nothing without values.
+std::optional<double> average(const std::vector<int>& values) {
+    // TODO
+    return 0.0;
+}
+
+// "average 12.5", or "no data".
+std::string describe(const std::vector<int>& values) {
+    // TODO: use average and show
+    return "average " + show(0.0);
+}
+'''
+tests = '''
+TEST(an_average) {
+    CHECK(average({10, 15}) == std::optional<double>(12.5));
+    CHECK(average({-4}) == std::optional<double>(-4.0));
+}
+TEST(without_values) { CHECK(average({}) == std::nullopt); }
+TEST(zero_is_an_average) {
+    CHECK(average({0, 0}) == std::optional<double>(0.0));
+    CHECK_EQ(describe({0}), std::string("average 0.0"));
+}
+TEST(describes) {
+    CHECK_EQ(describe({10, 15}), std::string("average 12.5"));
+    CHECK_EQ(describe({1, 1, 2}), std::string("average 1.3"));
+    CHECK_EQ(describe({}), std::string("no data"));
+}
+TEST(large_values) {
+    CHECK(average({2000000000, 2000000000}) == std::optional<double>(2000000000.0));
+}
+'''
+hints = [
+  { en = "In `average`, `if (values.empty()) { return std::nullopt; }`. Add in a `double`, and then divide by `values.size()`.", pt = "No `average`, `if (values.empty()) { return std::nullopt; }`. Soma num `double`, e depois divide pelo `values.size()`." },
+  { en = "In `describe`: `if (const auto a = average(values)) { return \"average \" + show(*a); }`. The `if` asks whether there is one, and not whether it is different from zero.", pt = "No `describe`: `if (const auto a = average(values)) { return \"average \" + show(*a); }`. O `if` pergunta se há, e não se é diferente de zero." },
+]
+[unit.step.pt]
+title = "Uma média, se houver"
+intro = "Sem números não há média, e isso não é um erro."
+instructions = '''
+O `average(values)` dá a média, com decimais, ou `std::nullopt` sem valores. O `describe(values)` dá `"average 12.5"`, ou `"no data"`. **Completa os dois.** O `show` está feito, e escreve o número com uma casa decimal.
+
+- `average({10, 15})` → `12.5`; `average({})` → `std::nullopt`
+- `describe({10, 15})` → `"average 12.5"`; `describe({})` → `"no data"`; `describe({0})` → `"average 0.0"`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+#include <iomanip>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <vector>
+
+// The number with one decimal.
+std::string show(double x) {
+    std::ostringstream out;
+    out << std::fixed << std::setprecision(1) << x;
+    return out.str();
+}
+
+// The average, or nothing without values.
+std::optional<double> average(const std::vector<int>& values) {
+    if (values.empty()) {
+        return std::nullopt;
+    }
+    double sum = 0;
+    for (int v : values) {
+        sum += v;
+    }
+    return sum / static_cast<double>(values.size());
+}
+
+// "average 12.5", or "no data".
+std::string describe(const std::vector<int>& values) {
+    if (const auto a = average(values)) {
+        return "average " + show(*a);
+    }
+    return "no data";
+}
+'''
+justification = '''
+One pass over the n values. The `optional` separates an average of zero from the absence of an average, which a simple `double` would mix.
+'''
+justification_pt = '''
+Uma passagem pelos n valores. O `optional` separa uma média de zero da falta de média, que um simples `double` misturava.
+'''
+
+[[unit]]
+id = "cpp-u14-algorithms-lambdas"
+title = "Algorithms and lambdas"
+intro = '''
+Sorting, counting, finding, adding up: the standard library already has these loops written, tested and fast. What is missing is to tell them **what you want**, and for that there are **lambdas**, functions written in the very place where they are used. This unit covers the two together, captures, and the shorter form of C++20, the `ranges`.
+'''
+difficulty = 14
+level = "intermediate"
+
+[unit.pt]
+title = "Algoritmos e lambdas"
+intro = '''
+Ordenar, contar, encontrar, somar: a biblioteca padrão já tem estes ciclos escritos, experimentados e rápidos. O que falta é dizer-lhes **o que queres**, e para isso há as **lambdas**, funções escritas no próprio sítio onde se usam. Esta unidade fala das duas juntas, das capturas, e da forma mais curta do C++20, os `ranges`.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "cpp-u14-lesson"
+title = "Say what, and not how"
+points = 5
+difficulty = 14
+intro = '''
+The algorithm knows how to walk; the lambda knows what you are looking for.
+'''
+[unit.step.pt]
+title = "Diz o quê, e não como"
+intro = '''
+O algoritmo sabe andar; a lambda sabe o que procuras.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "lambda"
+md.en = '''
+## A function without a name
+
+`[](int x) { return x > 10; }` is a lambda: `[ ]` are the captures, `( )` what goes in, `{ }` the body. You can keep it in a variable with `auto`, or give it directly to an algorithm. The type of what comes out is found out from the `return`.
+'''
+md.pt = '''
+## Uma função sem nome
+
+`[](int x) { return x > 10; }` é uma lambda: os `[ ]` são as capturas, os `( )` o que entra, as `{ }` o corpo. Podes guardá-la numa variável com `auto`, ou dá-la directamente a um algoritmo. O tipo do que sai descobre-se pelo `return`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "algorithms"
+md.en = '''
+## The algorithms
+
+They are in `<algorithm>` and `<numeric>`, and receive two iterators: where to start, and **one beyond the last**. Almost always, `v.begin(), v.end()`.
+
+- `std::sort(b, e, before)`: sorts; `before(a, b)` says whether `a` comes first;
+- `std::count_if(b, e, f)`: how many;
+- `std::find_if(b, e, f)`: the first one, as an iterator, or `e` if there is none;
+- `std::any_of`, `std::all_of`: at least one? all?
+- `std::accumulate(b, e, 0)`: the sum, starting at 0.
+'''
+md.pt = '''
+## Os algoritmos
+
+Estão em `<algorithm>` e `<numeric>`, e recebem dois iteradores: onde começar, e **um para lá do último**. Quase sempre, `v.begin(), v.end()`.
+
+- `std::sort(b, e, before)`: ordena; o `before(a, b)` diz se o `a` vem antes;
+- `std::count_if(b, e, f)`: quantos;
+- `std::find_if(b, e, f)`: o primeiro, como iterador, ou o `e` se não houver;
+- `std::any_of`, `std::all_of`: pelo menos um? todos?
+- `std::accumulate(b, e, 0)`: a soma, a começar em 0.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "algorithms-run"
+code = '''
+#include <algorithm>
+#include <iostream>
+#include <numeric>
+#include <string>
+#include <vector>
+
+int main() {
+    std::vector<std::string> names{"Marta", "Ana", "Rui", "Zeferino"};
+    std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) {
+        return a.size() != b.size() ? a.size() < b.size() : a < b;
+    });
+    for (const auto& n : names) {
+        std::cout << n << ".";
+    }
+    std::cout << "\n";
+
+    const std::vector<int> prices{250, 900, 1500};
+    const auto expensive = [](int p) { return p > 800; };
+    std::cout << std::count_if(prices.begin(), prices.end(), expensive) << "\n";
+    const auto it = std::find_if(prices.begin(), prices.end(), expensive);
+    if (it != prices.end()) {
+        std::cout << *it << " at " << (it - prices.begin()) << "\n";
+    }
+    std::cout << std::accumulate(prices.begin(), prices.end(), 0) << "\n";
+}
+'''
+output = '''
+Ana.Rui.Marta.Zeferino.
+2
+900 at 1
+2650
+'''
+note.en = '''
+By size, and in a tie by alphabetical order. Always ask `it != end()` before `*it`: going to the `end()` is undefined behaviour.
+'''
+note.pt = '''
+Por tamanho, e em caso de empate por ordem alfabética. Pergunta sempre `it != end()` antes do `*it`: ir ao `end()` é comportamento indefinido.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-order"
+code = '''
+#include <algorithm>
+#include <iostream>
+#include <string>
+#include <vector>
+
 struct Player {
     std::string name;
     int score;
 };
 
-std::vector<std::string> leaderboard(std::vector<Player> players, int min_score, std::size_t k);
-```
+int main() {
+    std::vector<Player> team{{"Ana", 7}, {"Rui", 9}};
+    std::sort(team.begin(), team.end());
+    std::cout << team[0].name << "\n";
+}
+'''
+error = "no match for"
+fixed = '''
+#include <algorithm>
+#include <iostream>
+#include <string>
+#include <vector>
 
-Return the names of the best `k` players whose `score` is **at least** `min_score`, in order:
+struct Player {
+    std::string name;
+    int score;
+};
 
-- higher score first;
-- equal scores in alphabetical (`std::string` `<`) order of name.
+int main() {
+    std::vector<Player> team{{"Ana", 7}, {"Rui", 9}};
+    std::sort(team.begin(), team.end(),
+              [](const Player& a, const Player& b) { return a.score > b.score; });
+    std::cout << team[0].name << "\n";
+}
+'''
+note.en = '''
+The compiler does not know whether a `Player` is "less" than another: is it by the name, or by the points? The error is dozens of lines long, because it came up inside the library. Look for the first line with the word `error`.
+'''
+note.pt = '''
+O compilador não sabe se um `Player` é «menor» do que outro: é pelo nome, ou pelos pontos? O erro tem dezenas de linhas, porque apareceu dentro da biblioteca. Procura a primeira linha com a palavra `error`.
+'''
 
-If fewer than `k` players qualify, return all of them. If `k` is 0 or nobody qualifies, return an
-empty vector. Two entries may share a name; they are separate entries and both can appear.
+[[unit.step.lesson]]
+kind = "note"
+id = "strict"
+tone = "warning"
+md.en = '''
+To compare, use `<` or `>`, **never** `<=`. The question is "does `a` come before `b`?", and nobody comes before an equal. With `<=`, `std::sort` has undefined behaviour, and may even leave the vector.
+'''
+md.pt = '''
+Para comparar, usa `<` ou `>`, **nunca** `<=`. A pergunta é «o `a` vem antes do `b`?», e ninguém vem antes de um igual. Com `<=`, o `std::sort` tem comportamento indefinido, e pode até sair do vector.
+'''
 
-Example:
+[[unit.step.lesson]]
+kind = "text"
+id = "captures"
+md.en = '''
+## Captures
 
-```cpp
-leaderboard({{"zoe", 90}, {"bob", 75}, {"amy", 90}, {"eve", 40}}, 50, 2)
-// returns {"amy", "zoe"}: both have 90, so the tie is broken by name
-```
+A lambda does not see the variables around it, unless you put them between the `[ ]`:
 
-Rules:
+- `[limit]`: a **copy**, made when the lambda is created;
+- `[&total]`: the variable itself, to change it or so as not to copy;
+- `[=]` and `[&]`: everything that is used, by copy or by reference.
 
-- Use the standard algorithms with lambdas rather than writing your own sort. A comparator must
-  be a strict weak ordering: compare with `<` and `>`, never `<=`.
-- Scores can be negative, and `min_score` can be any `int`.
-- Lists can have 100,000 players, so stay within O(n log n).
+Say the names: whoever reads knows what the lambda touches. And do not keep a lambda with `&` for longer than its variables live.
+'''
+md.pt = '''
+## Capturas
 
-**Hint:** `std::erase_if` drops the players below the threshold in one call, a lambda that
-captures `min_score` makes the predicate, and `std::partial_sort` puts just the first `k` in
-order.
+Uma lambda não vê as variáveis à sua volta, a não ser que as ponhas entre os `[ ]`:
 
-Hidden tests decide correctness.
+- `[limit]`: uma **cópia**, feita quando a lambda é criada;
+- `[&total]`: a própria variável, para a mudar ou para não copiar;
+- `[=]` e `[&]`: tudo o que for usado, por cópia ou por referência.
+
+Diz os nomes: quem lê sabe em que a lambda mexe. E não guardes uma lambda com `&` por mais tempo do que vivem as suas variáveis.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-captured"
+code = '''
+#include <algorithm>
+#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> v{3, 8, 12};
+    int limit = 5;
+    std::cout << std::count_if(v.begin(), v.end(), [](int x) { return x > limit; }) << "\n";
+}
+'''
+error = "is not captured"
+fixed = '''
+#include <algorithm>
+#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> v{3, 8, 12};
+    int limit = 5;
+    std::cout << std::count_if(v.begin(), v.end(), [limit](int x) { return x > limit; }) << "\n";
+}
+'''
+note.en = '''
+The empty `[]` promises that the lambda needs nobody. Here it needs `limit`.
+'''
+note.pt = '''
+O `[]` vazio promete que a lambda não precisa de ninguém. Aqui precisa do `limit`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "copy-ref"
+code = '''
+#include <iostream>
+
+int main() {
+    int n = 1;
+    auto by_copy = [n]() { return n * 10; };
+    auto by_ref = [&n]() { return n * 10; };
+    n = 5;
+    int a = by_copy();
+    int b = by_ref();
+    std::cout << a << " " << b << "\n";
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "n", value = "1" },
+  { name = "by_copy", value = "[n: 1]" },
+]
+[unit.step.lesson.frames.note]
+en = "The first lambda kept a 1, its own."
+pt = "A primeira lambda guardou um 1, só dela."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "n", value = "1" },
+  { name = "by_copy", value = "[n: 1]" },
+  { name = "by_ref", value = "[&n]" },
+]
+[unit.step.lesson.frames.note]
+en = "The second kept no number: it knows where `n` is."
+pt = "A segunda não guardou número nenhum: sabe onde está o `n`."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "n", value = "5" },
+  { name = "by_copy", value = "[n: 1]" },
+  { name = "by_ref", value = "[&n]" },
+]
+[unit.step.lesson.frames.note]
+en = "`n` changed. The copy did not notice."
+pt = "O `n` mudou. A cópia não deu por nada."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "a", value = "10" },
+  { name = "b", value = "50" },
+]
+[unit.step.lesson.frames.note]
+en = "It prints `10 50`."
+pt = "Imprime `10 50`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "ranges-text"
+md.en = '''
+## The short form
+
+In C++20, `std::ranges::sort(v)` receives the whole container. And it accepts a **projection**, which says by what to compare: `std::ranges::sort(team, {}, &Player::name)` sorts by the name.
+
+The **views** join steps with `|`, and calculate only when somebody walks through them: they do not create vectors on the way.
+'''
+md.pt = '''
+## A forma curta
+
+No C++20, o `std::ranges::sort(v)` recebe o contentor inteiro. E aceita uma **projecção**, que diz por que se compara: `std::ranges::sort(team, {}, &Player::name)` ordena pelo nome.
+
+As **vistas** juntam passos com `|`, e só calculam quando alguém as percorre: não criam vectores pelo caminho.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "ranges-run"
+code = '''
+#include <algorithm>
+#include <functional>
+#include <iostream>
+#include <ranges>
+#include <string>
+#include <vector>
+
+struct Player {
+    std::string name;
+    int score;
+};
+
+int main() {
+    std::vector<Player> team{{"Rui", 9}, {"Ana", 7}, {"Eva", 12}};
+    std::ranges::sort(team, std::greater{}, &Player::score);
+    for (const auto& p : team) {
+        std::cout << p.name << ".";
+    }
+    std::cout << "\n";
+
+    auto big = team | std::views::filter([](const Player& p) { return p.score > 8; })
+                    | std::views::transform([](const Player& p) { return p.name + "!"; });
+    for (const std::string& s : big) {
+        std::cout << s << "\n";
+    }
+}
+'''
+output = '''
+Eva.Rui.Ana.
+Eva!
+Rui!
+'''
+note.en = '''
+`std::greater{}` puts the largest first. Read the view as a phrase: from the team, the ones above 8, and of each one the name.
+'''
+note.pt = '''
+O `std::greater{}` põe os maiores primeiro. Lê a vista como uma frase: da equipa, os que passam de 8, e de cada um o nome.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "capture"
+question.en = "`int k = 2; auto f = [k](int x) { return x * k; }; k = 100;` What does `f(3)` give?"
+question.pt = "`int k = 2; auto f = [k](int x) { return x * k; }; k = 100;` Quanto dá o `f(3)`?"
+options = [
+  { en = "300", pt = "300" },
+  { en = "6", pt = "6" },
+  { en = "It does not compile", pt = "Não compila" },
+]
+answer = 1
+why.en = "`[k]` copied the 2 when the lambda was created. With `[&k]` it would be 300."
+why.pt = "O `[k]` copiou o 2 quando a lambda foi criada. Com `[&k]` era 300."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Sort by a member", pt = "Ordenar por um membro" },
+    { en = "`std::ranges::sort(v, {}, &T::name)`", pt = "`std::ranges::sort(v, {}, &T::name)`" },
+  ],
+  [
+    { en = "Sort by your own rule", pt = "Ordenar por uma regra tua" },
+    { en = "`std::sort(b, e, [](…) { return a < b; })`", pt = "`std::sort(b, e, [](…) { return a < b; })`" },
+  ],
+  [
+    { en = "How many, or the first", pt = "Quantos, ou o primeiro" },
+    { en = "`std::count_if`, `std::find_if`", pt = "`std::count_if`, `std::find_if`" },
+  ],
+  [
+    { en = "Add up", pt = "Somar" },
+    { en = "`std::accumulate(b, e, 0LL)`", pt = "`std::accumulate(b, e, 0LL)`" },
+  ],
+  [
+    { en = "Use an outside variable", pt = "Usar uma variável de fora" },
+    { en = "`[x]` copies, `[&x]` uses the original", pt = "`[x]` copia, `[&x]` usa a original" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "cpp-u14-x1-leaderboard"
+title = "The best of the championship"
+points = 30
+difficulty = 14
+task = "write"
+entry = "leaderboard"
+intro = "Take out, sort, and keep the names."
+instructions = '''
+Write `leaderboard(players, min_score, k)`, which gives the names of the best `k` players with **at least** `min_score` points. The most points first; in a tie, in alphabetical order. If there are fewer than `k`, give all of them. Two players may have the same name, and both appear.
+
+Use the algorithms of the library with lambdas. The lists have 100 000 players.
+
+- with zoe 90, bob 75, amy 90 and eve 40: `leaderboard(players, 50, 2)` → `{"amy", "zoe"}`
 '''
 starter = '''
 #include <cstddef>
@@ -9773,8 +10065,24 @@ TEST(large_input) {
     CHECK_EQ(all.back(), std::string("p99500"));
 }
 '''
+hints = [
+  { en = "`std::erase_if(players, [min_score](const Player& p) { return p.score < min_score; });` takes out the ones who did not get there.", pt = "`std::erase_if(players, [min_score](const Player& p) { return p.score < min_score; });` tira os que não chegaram lá." },
+  { en = "The comparison has two parts: `if (a.score != b.score) return a.score > b.score;` and, in a tie, `return a.name < b.name;`.", pt = "A comparação tem duas partes: `if (a.score != b.score) return a.score > b.score;` e, em caso de empate, `return a.name < b.name;`." },
+  { en = "`std::min(k, players.size())` says how many come out. `std::partial_sort(begin, begin + m, end, …)` sorts only those.", pt = "O `std::min(k, players.size())` diz quantos saem. O `std::partial_sort(begin, begin + m, end, …)` ordena só esses." },
+]
+[unit.step.pt]
+title = "Os melhores do campeonato"
+intro = "Tira, ordena, e fica com os nomes."
+instructions = '''
+Escreve o `leaderboard(players, min_score, k)`, que dá os nomes dos melhores `k` jogadores com **pelo menos** `min_score` pontos. Primeiro os que têm mais pontos; em caso de empate, por ordem alfabética. Se houver menos de `k`, dá todos. Dois jogadores podem ter o mesmo nome, e aparecem os dois.
 
+Usa os algoritmos da biblioteca com lambdas. As listas têm 100 000 jogadores.
+
+- com zoe 90, bob 75, amy 90 e eve 40: `leaderboard(players, 50, 2)` → `{"amy", "zoe"}`
+'''
 [unit.step.gabarito]
+time = "O(n log k)"
+space = "O(n)"
 solution = '''
 #include <algorithm>
 #include <cstddef>
@@ -9807,499 +10115,609 @@ std::vector<std::string> leaderboard(std::vector<Player> players, int min_score,
     return names;
 }
 '''
-time = "O(n log k)"
-space = "O(n)"
 justification = '''
-Let *n* be the number of players and *k* the requested size (capped at *n*).
-
-`std::erase_if` is one linear pass that compacts the kept players: **O(n)**. `std::partial_sort`
-over the survivors keeps a heap of the best *k* while scanning the rest and then sorts that heap,
-which costs **O(n log k)** comparisons; each comparison is an `int` compare plus, on ties, a
-string compare. Moving the *k* names out with `std::transform` is O(k). The total is
-**O(n log k)**, which is O(n log n) in the worst case, when *k* ≥ *n*, and close to linear when
-*k* is small, as leaderboards usually are. A full `std::sort` followed by truncation would also
-pass, at O(n log n) every time.
-
-`players` is taken **by value**, so the function works on its own copy and the caller's vector is
-untouched; that copy is the **O(n)** space (a caller that no longer needs its vector can pass it
-with `std::move` and avoid the copy entirely). The result adds O(k) names, which are *moved* out
-of the copy instead of being copied again. The comparator is a strict weak ordering because it
-compares with `>` and `<` only; the name tie-breaker makes the order total, so equal scores come
-out in the same order on every run and every standard library.
+Taking out is O(n), and sorting only the first k is O(n log k), less than sorting everything. The vector is received by copy, so the one of whoever calls does not change.
 '''
-
-[[unit]]
-id = "cpp-u15-move-semantics"
-title = "Move semantics & the rule of five"
-level = "intermediate"
-difficulty = 15
-intro = '''
-Copying a vector of a million elements copies a million elements; moving it copies three
-pointers. Move semantics let C++ transfer the resources of an object that is about to die
-instead of duplicating them. You will see when the compiler copies and when it moves, why
-`noexcept` on a move constructor matters to `std::vector`, and you will write a resource-owning
-class that follows the rule of five.
-'''
-concepts = '''
-## The idea
-
-Many objects are small handles to big resources: a `std::string` points to a heap buffer, a
-`std::vector` to an array, a `std::unique_ptr` to an object. **Copying** such a handle must
-duplicate the resource, so both objects own independent data. But often the source is about to
-be destroyed anyway: a temporary returned from a function, or a local you will never use again.
-Duplicating its buffer only to free the original a moment later is pure waste. **Moving**
-transfers the resource: the new object takes the pointer, and the old one is left empty.
-
-## How C++ does it
-
-C++ distinguishes **lvalues**, objects with a name you can use again, from **rvalues**,
-temporaries about to vanish. A type can overload on that difference with a **move constructor**
-`T(T&& other)` and a **move assignment** `T& operator=(T&& other)`, whose `&&` parameter binds
-only to rvalues. The compiler picks them automatically for temporaries. For a named object you
-are done with, you say so with `std::move`:
-
-```cpp
-std::vector<std::string> names;
-std::string line = read_line();
-names.push_back(line);             // copies: line is still used below
-names.push_back(std::move(line));  // moves: we promise not to rely on line's value
-```
-
-`std::move` moves nothing by itself. It is a cast to `T&&` that makes overload resolution choose
-the move overload.
-
-Five special members manage an object's resources: the destructor, the copy constructor, copy
-assignment, the move constructor and move assignment. The **rule of zero** says: build your class
-from members that already manage themselves (`std::string`, `std::vector`, `std::unique_ptr`) and
-declare none of the five; the compiler generates correct ones. The **rule of five** says: if you
-must write one of them, because you manage a raw resource by hand, write or explicitly `= default`
-or `= delete` all five.
-
-## Pitfalls
-
-- **A moved-from object is valid but unspecified.** For most standard types you may only assign a
-  new value to it or destroy it. Reading a moved-from `std::string` is legal but tells you nothing;
-  a moved-from `std::unique_ptr`, by contrast, is guaranteed to be null.
-- **`std::move` on a `const` object silently copies**, because `const T&&` cannot bind to the move
-  constructor.
-- **`return std::move(local);` is a pessimisation.** Returning a local by name already moves, or
-  better, elides the copy altogether.
-- **Forgetting `noexcept` on a move constructor** makes `std::vector` copy instead of move when it
-  grows, because it must not lose elements if a move throws halfway.
-- **A hand-written copy assignment must survive `a = a`.** Freeing your buffer before copying from
-  `other` destroys the data you are about to read.
-
-## What you will practise
-
-You will move strings, smart pointers and vectors, trace exactly which special member runs on each
-line, and measure how `noexcept` changes the way a vector grows. The challenge is a heap array that
-owns a raw buffer and implements all five special members correctly.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "cpp-u15-c1-copy-vs-move"
-title = "Copy, move and value categories"
-points = 5
-difficulty = 15
-intro = '''
-Every C++ expression has a **value category**. An lvalue names an object that persists, an
-rvalue is a temporary whose resources nobody else will see again, and overload resolution uses
-that difference to choose between copying and moving.
-'''
-body = '''
-## Two ways to build a new object
-
-```cpp
-std::string a = "a long string that lives on the heap";
-std::string b = a;              // copy: allocate, copy every character
-std::string c = std::move(a);   // move: take a's buffer, no characters copied
-```
-
-A copy costs O(n) and leaves two independent strings. A move costs O(1): `c` steals the pointer,
-size and capacity, and `a` is left in a **valid but unspecified** state. You may assign to `a` or
-let it be destroyed, but don't rely on what it contains.
-
-## Which one runs?
-
-```cpp
-void keep(std::string s);
-keep(a);                        // a is an lvalue: copied into s
-keep(std::move(a));             // an rvalue: moved into s
-keep(a + "!");                  // a temporary: moved, no std::move needed
-```
-
-The move constructor takes `T&&`, an **rvalue reference**, which binds only to rvalues.
-`std::move(x)` is just `static_cast<T&&>(x)`: it marks `x` as "I am done with this" so the move
-overload wins.
-
-## Elision: even better than a move
-
-```cpp
-std::string make() { return std::string(1000, 'x'); }
-std::string s = make();         // no copy, no move: built directly in s
-```
-
-Since C++17, initialising an object from a temporary of the same type constructs it in place.
-That is why returning by value is the normal, cheap way to hand results back in modern C++.
-
-## Who writes the moves?
-
-For a class whose members are `std::string`, `std::vector` and friends, the compiler generates a
-move constructor that moves each member. You only write your own when the class manages a raw
-resource itself, and then all five special members need your attention.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "cpp-u15-d1-std-move"
-title = "Move strings, pointers and vectors"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "g++ -std=c++20 -O2 main.cpp -o main && ./main"
-intro = '''
-Moving transfers ownership of a resource instead of duplicating it. The standard library spells
-out what is left behind: a moved-from `unique_ptr` is null, a vector move-constructed from
-another takes over its buffer, and a moved-from string may be reused only after you assign it a
-new value.
-'''
-prompt = '''
-Copy and then move a string into a vector, reuse the moved-from string by assigning to it, move a
-`unique_ptr` and check that the source is null, and prove that moving a vector keeps the very same
-heap buffer.
-
-**Why:** these are the guarantees you can build on. Everything else about a moved-from object is
-unspecified, so the program only looks at what the standard promises.
-'''
-target = '''
-#include <iostream>
-#include <memory>
-#include <string>
-#include <utility>
-#include <vector>
-
-int main() {
-    std::cout << std::boolalpha;
-    std::string title = "The Pragmatic Programmer, 20th anniversary edition";
-    std::vector<std::string> shelf;
-    shelf.push_back(title);
-    shelf.push_back(std::move(title));
-    title = "reused";
-    std::cout << shelf.size() << " books, same text: " << (shelf[0] == shelf[1]) << "\n";
-    std::cout << "title after assignment: " << title << "\n";
-
-    auto p = std::make_unique<int>(42);
-    std::unique_ptr<int> q = std::move(p);
-    std::cout << "p is " << (p ? "set" : "null") << ", q holds " << *q << "\n";
-
-    std::vector<int> big(1000000, 7);
-    const int* before = big.data();
-    std::vector<int> stolen = std::move(big);
-    std::cout << "same buffer: " << (stolen.data() == before) << "\n";
-    std::cout << "stolen has " << stolen.size() << " elements\n";
-}
-'''
-line_comments = [
-  "`std::cout` and `std::boolalpha`.",
-  "`std::unique_ptr` and `std::make_unique`.",
-  "`std::string`.",
-  "`std::move`.",
-  "`std::vector`.",
-  "",
-  "",
-  "Prints booleans as `true`/`false` from now on.",
-  "A string long enough to live in a heap buffer.",
-  "An empty vector of strings.",
-  "`title` is an lvalue, so this copies it: two buffers now hold the text.",
-  "`std::move` makes it an rvalue, so the vector steals `title`'s buffer instead.",
-  "Assigning gives the moved-from string a known value again; this is always allowed.",
-  "Prints `2 books, same text: true`: the copy and the moved string are equal.",
-  "Prints `title after assignment: reused`; we never read `title` between the move and the assignment.",
-  "",
-  "A heap `int` owned by `p`.",
-  "Ownership moves to `q`; a `unique_ptr` cannot be copied.",
-  "A moved-from `unique_ptr` is guaranteed null: prints `p is null, q holds 42`.",
-  "",
-  "A million ints in one heap buffer.",
-  "Remembers where that buffer lives.",
-  "Move construction takes over the buffer in O(1); no element is copied.",
-  "Prints `same buffer: true`: the elements never moved in memory.",
-  "Prints `stolen has 1000000 elements`.",
-  "",
-]
-explanation = '''
-The output is `2 books, same text: true`, `title after assignment: reused`,
-`p is null, q holds 42`, `same buffer: true` and `stolen has 1000000 elements`. The first
-`push_back` copied, the second stole the buffer, and assigning `"reused"` brought `title` back to a
-known state. Moving the vector of a million ints took constant time: `stolen` simply took over the
-pointer, which is why `data()` did not change. Notice what the program never prints: the contents
-of `title` right after the move, or `big` after it was moved from. Those are valid but
-unspecified, so a correct program does not depend on them.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "cpp-u15-d2-trace"
-title = "Trace every copy and move"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "g++ -std=c++20 -O2 main.cpp -o main && ./main"
-intro = '''
-Overload resolution picks a special member from the value category of the source: lvalues select
-the copy operations, rvalues the move operations. Initialising from a prvalue of the same type,
-such as a function's returned temporary, runs neither, because C++17 guarantees **copy
-elision**.
-'''
-prompt = '''
-Give a `Tracer` type all four copy and move operations, each printing its name, then create,
-copy, move, assign and pass `Tracer`s around and read the trace.
-
-**Why:** predicting which special member runs on each line is the core skill of move semantics,
-and a printing type makes the invisible visible.
-'''
-target = '''
-#include <iostream>
-#include <string>
-#include <utility>
-
-struct Tracer {
-    std::string name;
-    explicit Tracer(std::string n) : name(std::move(n)) {}
-    Tracer(const Tracer& o) : name(o.name) { std::cout << "copy ctor " << name << "\n"; }
-    Tracer(Tracer&& o) noexcept : name(std::move(o.name)) { std::cout << "move ctor " << name << "\n"; }
-    Tracer& operator=(const Tracer& o) {
-        name = o.name;
-        std::cout << "copy assign " << name << "\n";
-        return *this;
-    }
-    Tracer& operator=(Tracer&& o) noexcept {
-        name = std::move(o.name);
-        std::cout << "move assign " << name << "\n";
-        return *this;
-    }
-};
-
-Tracer make(std::string n) { return Tracer{std::move(n)}; }
-
-void sink(Tracer t) { std::cout << "sink got " << t.name << "\n"; }
-
-int main() {
-    Tracer a{"a"};
-    Tracer b = a;
-    Tracer c = std::move(a);
-    b = c;
-    c = make("tmp");
-    sink(b);
-    sink(std::move(c));
-    Tracer d = make("d");
-    std::cout << "d is " << d.name << "\n";
-}
-'''
-line_comments = [
-  "`std::cout` for the trace.",
-  "`std::string` for the payload.",
-  "`std::move`.",
-  "",
-  "A type that reports every copy and move.",
-  "Its resource: a string.",
-  "The ordinary constructor prints nothing.",
-  "Copy constructor: duplicates `o`'s name.",
-  "Move constructor: steals `o`'s name; `noexcept` because moving a string cannot fail.",
-  "Copy assignment: overwrites this object with a copy of `o`.",
-  "Copies the name.",
-  "Reports.",
-  "Assignment returns the object itself, so `a = b = c` works.",
-  "",
-  "Move assignment: overwrites this object by stealing from `o`.",
-  "Moves the name.",
-  "Reports.",
-  "Returns the object itself.",
-  "",
-  "",
-  "",
-  "Returns a temporary; the caller's object is built in place, so nothing is printed.",
-  "",
-  "Takes its parameter by value: the argument is copied or moved into `t`.",
-  "",
-  "",
-  "Ordinary construction: no output.",
-  "`a` is an lvalue: prints `copy ctor a`.",
-  "`std::move(a)` is an rvalue: prints `move ctor a`; `a` is now moved-from.",
-  "Both exist already, so this is assignment from an lvalue: `copy assign a`.",
-  "Assigning a returned temporary picks the move: `move assign tmp`.",
-  "`b` is an lvalue, so the parameter is copy-constructed: `copy ctor a`, then `sink got a`.",
-  "Moved into the parameter: `move ctor tmp`, then `sink got tmp`.",
-  "Guaranteed elision: `d` is constructed directly from the returned prvalue, nothing printed.",
-  "Prints `d is d`.",
-  "",
-]
-explanation = '''
-The trace reads `copy ctor a`, `move ctor a`, `copy assign a`, `move assign tmp`, `copy ctor a`,
-`sink got a`, `move ctor tmp`, `sink got tmp`, `d is d`. Construction from an existing named
-object copies, unless you wrap it in `std::move`; assignment to an object that already exists
-uses `operator=`, picking copy or move by the same rule. The two `make` calls show elision: the
-temporary that initialises `d` is never copied or moved at all, and in `c = make("tmp")` the only
-operation is the move assignment, because `c` already existed.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "cpp-u15-d3-noexcept-growth"
-title = "Why moves must be noexcept"
-points = 10
-difficulty = 15
-placeholder_policy = "on_demand"
-run_command = "g++ -std=c++20 -O2 main.cpp -o main && ./main"
-intro = '''
-When a vector reallocates, it must transfer every element to the new buffer, and it promises the
-**strong exception guarantee**: if anything throws, the vector is left exactly as it was. A move
-that might throw halfway would break that promise, so `std::vector` only moves elements whose
-move constructor is `noexcept`, and copies them otherwise.
-'''
-prompt = '''
-Define two types that count their copies and moves, one with a `noexcept` move constructor and
-one without, then force each vector to reallocate with `reserve(capacity() + 1)` and compare the
-counts.
-
-**Why:** a missing `noexcept` silently turns every vector growth into a full copy, and this
-program shows the difference with numbers.
-'''
-target = '''
-#include <iostream>
-#include <type_traits>
-#include <vector>
-
-int copies = 0;
-int moves = 0;
-
-struct Risky {
-    Risky() = default;
-    Risky(const Risky&) { ++copies; }
-    Risky(Risky&&) { ++moves; }
-};
-
-struct Safe {
-    Safe() = default;
-    Safe(const Safe&) { ++copies; }
-    Safe(Safe&&) noexcept { ++moves; }
-};
-
-int main() {
-    std::cout << std::boolalpha;
-    std::cout << "Risky nothrow move: " << std::is_nothrow_move_constructible_v<Risky> << "\n";
-    std::cout << "Safe nothrow move: " << std::is_nothrow_move_constructible_v<Safe> << "\n";
-    std::vector<Risky> risky(3);
-    std::vector<Safe> safe(3);
-    risky.reserve(risky.capacity() + 1);
-    std::cout << "Risky grow: copies " << copies << ", moves " << moves << "\n";
-    copies = moves = 0;
-    safe.reserve(safe.capacity() + 1);
-    std::cout << "Safe grow: copies " << copies << ", moves " << moves << "\n";
-}
-'''
-line_comments = [
-  "`std::cout` and `std::boolalpha`.",
-  "`std::is_nothrow_move_constructible_v`, a compile-time question about a type.",
-  "`std::vector`.",
-  "",
-  "Counts copy constructions.",
-  "Counts move constructions.",
-  "",
-  "An element type whose move constructor might throw.",
-  "Default construction, used by `vector(3)`, counts nothing.",
-  "Copying increments `copies`.",
-  "Moving increments `moves`, but without `noexcept` it may throw as far as the compiler knows.",
-  "",
-  "",
-  "The same type with one difference.",
-  "Default construction counts nothing.",
-  "Copying increments `copies`.",
-  "This move constructor promises never to throw.",
-  "",
-  "",
-  "",
-  "Prints booleans as words.",
-  "Prints `Risky nothrow move: false`.",
-  "Prints `Safe nothrow move: true`.",
-  "Three default-constructed elements, built in place: no copies or moves yet.",
-  "The same for `Safe`.",
-  "Asking for more than the current capacity forces a reallocation of all 3 elements.",
-  "The vector copied them to keep its strong guarantee: prints `copies 3, moves 0`.",
-  "Resets both counters.",
-  "Forces the same reallocation for `Safe`.",
-  "Moving is safe here, so it moved: prints `copies 0, moves 3`.",
-  "",
-]
-explanation = '''
-The output is `Risky nothrow move: false`, `Safe nothrow move: true`,
-`Risky grow: copies 3, moves 0` and `Safe grow: copies 0, moves 3`. Both reallocations
-transferred the same three elements, but the vector copied the `Risky` ones: if a move had thrown
-after transferring one element, the original buffer would already be damaged, and the vector could
-not roll back. With `noexcept` that cannot happen, so it moved. For a type holding big buffers,
-that is the difference between O(1) and O(size of the buffer) per element on every growth. The
-compiler-generated moves of a rule-of-zero class are `noexcept` whenever its members' moves are.
+justification_pt = '''
+Tirar é O(n), e ordenar só os primeiros k é O(n log k), menos do que ordenar tudo. O vector é recebido por cópia, por isso o de quem chama não muda.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "cpp-u14-x2-total-above"
+title = "The total is always zero"
+points = 25
+difficulty = 14
+task = "fix"
+entry = "total_above"
+intro = "The lambda adds up very well, in its own copy."
+instructions = '''
+`total_above(sales, limit)` should add up the sales **above** the limit. It always gives 0. **Fix it.** The sum may go beyond an `int`.
+
+- `total_above({100, 900, 50, 700}, 500)` → `1600`; `total_above({100, 500}, 500)` → `0`
+'''
+starter = '''
+#include <algorithm>
+#include <vector>
+
+// The sum of the sales above the limit.
+long long total_above(const std::vector<int>& sales, int limit) {
+    long long total = 0;
+    std::for_each(sales.begin(), sales.end(), [total, limit](int sale) mutable {
+        if (sale > limit) {
+            total += sale;
+        }
+    });
+    return total;
+}
+'''
+tests = '''
+TEST(adds_the_ones_above) { CHECK_EQ(total_above({100, 900, 50, 700}, 500), 1600LL); }
+TEST(the_limit_itself_does_not_count) { CHECK_EQ(total_above({100, 500}, 500), 0LL); }
+TEST(nothing_to_add) { CHECK_EQ(total_above({}, 0), 0LL); }
+TEST(all_of_them) { CHECK_EQ(total_above({1, 2, 3}, 0), 6LL); }
+TEST(larger_than_an_int) {
+    CHECK_EQ(total_above({2000000000, 2000000000}, 0), 4000000000LL);
+}
+'''
+hints = [
+  { en = "`mutable` lets the lambda change its copies. But the copies are its own.", pt = "O `mutable` deixa a lambda mudar as suas cópias. Mas as cópias são só dela." },
+  { en = "Capture the total by reference: `[&total, limit]`. The `mutable` is no longer needed.", pt = "Captura o total por referência: `[&total, limit]`. O `mutable` deixa de fazer falta." },
+]
+[unit.step.pt]
+title = "O total é sempre zero"
+intro = "A lambda soma muito bem, na cópia dela."
+instructions = '''
+O `total_above(sales, limit)` devia somar as vendas **acima** do limite. Dá sempre 0. **Corrige-o.** A soma pode passar de um `int`.
+
+- `total_above({100, 900, 50, 700}, 500)` → `1600`; `total_above({100, 500}, 500)` → `0`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+#include <algorithm>
+#include <vector>
+
+// The sum of the sales above the limit.
+long long total_above(const std::vector<int>& sales, int limit) {
+    long long total = 0;
+    std::for_each(sales.begin(), sales.end(), [&total, limit](int sale) {
+        if (sale > limit) {
+            total += sale;
+        }
+    });
+    return total;
+}
+'''
+justification = '''
+One pass over the n sales. What is only read goes by copy, and what is changed goes by reference: the captures tell the story.
+'''
+justification_pt = '''
+Uma passagem pelas n vendas. O que só se lê vai por cópia, e o que se muda vai por referência: as capturas contam a história.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "cpp-u14-x3-rename"
+title = "Your own filter"
+points = 30
+difficulty = 14
+task = "complete"
+entry = "select_names"
+intro = "A function that receives another function."
+instructions = '''
+`select_names(people, wanted)` gives the names of the people for whom `wanted(person)` is true, in alphabetical order. `wanted` can be any lambda: that is why its type is `std::function<bool(const Person&)>`. **Complete it.**
+
+- with Rui 30, Ana 17 and Eva 45: `select_names(people, [](const Person& p) { return p.age >= 18; })` → `{"Eva", "Rui"}`
+'''
+starter = '''
+#include <algorithm>
+#include <functional>
+#include <string>
+#include <vector>
+
+struct Person {
+    std::string name;
+    int age;
+};
+
+// The names of the people that wanted chooses, in alphabetical order.
+std::vector<std::string> select_names(const std::vector<Person>& people,
+                                      const std::function<bool(const Person&)>& wanted) {
+    std::vector<std::string> names;
+    for (const Person& p : people) {
+        names.push_back(p.name);
+    }
+    // TODO: only the ones that wanted chooses, and in order
+    return names;
+}
+'''
+tests = '''
+using Names = std::vector<std::string>;
+
+static const std::vector<Person> PEOPLE{{"Rui", 30}, {"Ana", 17}, {"Eva", 45}};
+
+TEST(adults) {
+    CHECK(select_names(PEOPLE, [](const Person& p) { return p.age >= 18; }) == (Names{"Eva", "Rui"}));
+}
+TEST(another_rule) {
+    CHECK(select_names(PEOPLE, [](const Person& p) { return p.name.find('a') != std::string::npos; }) ==
+          (Names{"Ana", "Eva"}));
+}
+TEST(with_a_capture) {
+    const int limit = 40;
+    CHECK(select_names(PEOPLE, [limit](const Person& p) { return p.age > limit; }) == (Names{"Eva"}));
+}
+TEST(all_and_none) {
+    CHECK(select_names(PEOPLE, [](const Person&) { return true; }) == (Names{"Ana", "Eva", "Rui"}));
+    CHECK(select_names(PEOPLE, [](const Person&) { return false; }).empty());
+    CHECK(select_names({}, [](const Person&) { return true; }).empty());
+}
+TEST(asks_once_for_each_one) {
+    int calls = 0;
+    select_names(PEOPLE, [&calls](const Person&) { ++calls; return true; });
+    CHECK_EQ(calls, 3);
+}
+'''
+hints = [
+  { en = "`wanted` is called like any other function: `if (wanted(p))`.", pt = "O `wanted` chama-se como qualquer outra função: `if (wanted(p))`." },
+  { en = "At the end, `std::ranges::sort(names);`, or `std::sort(names.begin(), names.end());`.", pt = "No fim, `std::ranges::sort(names);`, ou `std::sort(names.begin(), names.end());`." },
+]
+[unit.step.pt]
+title = "Um filtro só teu"
+intro = "Uma função que recebe outra função."
+instructions = '''
+O `select_names(people, wanted)` dá os nomes das pessoas para quem `wanted(person)` é verdade, por ordem alfabética. O `wanted` pode ser uma lambda qualquer: é por isso que o seu tipo é `std::function<bool(const Person&)>`. **Completa-o.**
+
+- com Rui 30, Ana 17 e Eva 45: `select_names(people, [](const Person& p) { return p.age >= 18; })` → `{"Eva", "Rui"}`
+'''
+[unit.step.gabarito]
+time = "O(n log n)"
+space = "O(n)"
+solution = '''
+#include <algorithm>
+#include <functional>
+#include <string>
+#include <vector>
+
+struct Person {
+    std::string name;
+    int age;
+};
+
+// The names of the people that wanted chooses, in alphabetical order.
+std::vector<std::string> select_names(const std::vector<Person>& people,
+                                      const std::function<bool(const Person&)>& wanted) {
+    std::vector<std::string> names;
+    for (const Person& p : people) {
+        if (wanted(p)) {
+            names.push_back(p.name);
+        }
+    }
+    std::ranges::sort(names);
+    return names;
+}
+'''
+justification = '''
+Choosing is one pass, and sorting is what costs the most. The function does not know the rule: whoever calls decides, without touching it.
+'''
+justification_pt = '''
+Escolher é uma passagem, e ordenar é o que mais custa. A função não conhece a regra: quem chama decide, sem mexer nela.
+'''
+
+[[unit]]
+id = "cpp-u15-move-semantics"
+title = "Copy or move"
+intro = '''
+Copying a vector with a million elements costs a million copies. If the original is going to be thrown away, it is a waste: it is enough to give the memory to the new owner. That is what **moving** is. This unit shows when C++ copies and when it moves, what remains in what was moved, and how to write a class that manages its own memory: the rule of five, and the better rule of zero.
+'''
+difficulty = 15
+level = "intermediate"
+
+[unit.pt]
+title = "Copiar ou mover"
+intro = '''
+Copiar um vector com um milhão de elementos custa um milhão de cópias. Se o original vai para o lixo, é um desperdício: basta dar a memória ao novo dono. É isso **mover**. Esta unidade mostra quando o C++ copia e quando move, o que fica no que foi movido, e como escrever uma classe que trata da sua própria memória: a regra dos cinco, e a regra melhor, a do zero.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "cpp-u15-lesson"
+title = "Give the memory, not a copy"
+points = 5
+difficulty = 15
+intro = '''
+`std::move` does not move: it gives permission.
+'''
+[unit.step.pt]
+title = "Dar a memória, e não uma cópia"
+intro = '''
+O `std::move` não move: dá licença.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## Two ways of passing on
+
+`b = a` **copies**: at the end there are two equal values. `b = std::move(a)` lets `b` **keep what is inside** `a`: at the end, `b` has the value, and `a` is still a valid object, but without anything you can count on.
+
+In fact, `std::move` moves nothing: it only says "I no longer need this one". Whoever moves is the constructor or the assignment that receives it. A temporary value, such as the result of a function, is moved without asking.
+'''
+md.pt = '''
+## Duas maneiras de passar
+
+`b = a` **copia**: no fim há dois valores iguais. `b = std::move(a)` deixa o `b` **ficar com o que está dentro** do `a`: no fim, o `b` tem o valor, e o `a` continua a ser um objecto válido, mas sem nada com que possas contar.
+
+Na verdade, o `std::move` não move nada: só diz «já não preciso deste». Quem move é o construtor ou a atribuição que o recebe. Um valor temporário, como o resultado de uma função, é movido sem pedir.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "copy-move"
+code = '''
+#include <iostream>
+#include <utility>
+#include <vector>
+
+int main() {
+    std::vector<int> a(1000000, 7);
+    const int* where = a.data();
+
+    std::vector<int> copy = a;
+    std::cout << (copy.data() == where) << " " << a.size() << "\n";
+
+    std::vector<int> moved = std::move(a);
+    std::cout << (moved.data() == where) << " " << moved.size() << "\n";
+
+    a = {1, 2, 3};
+    std::cout << a.size() << "\n";
+}
+'''
+output = '''
+0 1000000
+1 1000000
+3
+'''
+note.en = '''
+The copy has memory of its own. The moved one kept the **same** memory, and not one of the million numbers changed place. Then `a` received a new value, which is always allowed.
+'''
+note.pt = '''
+A cópia tem memória própria. O movido ficou com a **mesma** memória, e nem um do milhão de números mudou de sítio. Depois, o `a` recebeu um valor novo, o que se pode sempre fazer.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "watch"
+md.en = '''
+## Seeing who is called
+
+A class may have two constructors that receive another of its kind: `T(const T&)` copies, and `T(T&&)` moves. The `&&` accepts only what may be emptied: temporary values, and those that went through `std::move`.
+'''
+md.pt = '''
+## Ver quem é chamado
+
+Uma classe pode ter dois construtores que recebem outra igual: o `T(const T&)` copia, e o `T(T&&)` move. O `&&` só aceita o que pode ser esvaziado: valores temporários, e os que passaram pelo `std::move`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "who"
+code = '''
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct Box {
+    std::string name;
+    explicit Box(std::string n) : name(std::move(n)) {}
+    Box(const Box& other) : name(other.name) { std::cout << "copy " << name << "\n"; }
+    Box(Box&& other) noexcept : name(std::move(other.name)) { std::cout << "move " << name << "\n"; }
+};
+
+Box make() {
+    Box b("new");
+    return b;
+}
+
+int main() {
+    std::vector<Box> v;
+    v.reserve(3);
+    Box a("a");
+    v.push_back(a);
+    v.push_back(std::move(a));
+    v.push_back(Box("temporary"));
+    Box c = make();
+    std::cout << c.name << "\n";
+}
+'''
+output = '''
+copy a
+move a
+move temporary
+new
+'''
+note.en = '''
+In `make()` there was neither copy nor move: the compiler built `b` directly in the place of `c`. So write `return b;`, and not `return std::move(b);`, which would only get in the way.
+'''
+note.pt = '''
+No `make()` não houve nem cópia nem movimento: o compilador construiu o `b` logo no lugar do `c`. Por isso, escreve `return b;`, e não `return std::move(b);`, que só atrapalhava.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "only-move"
+code = '''
+#include <iostream>
+#include <memory>
+#include <vector>
+
+int main() {
+    std::vector<std::unique_ptr<int>> v;
+    auto p = std::make_unique<int>(3);
+    v.push_back(p);
+    std::cout << *v[0] << "\n";
+}
+'''
+error = "use of deleted function"
+fixed = '''
+#include <iostream>
+#include <memory>
+#include <utility>
+#include <vector>
+
+int main() {
+    std::vector<std::unique_ptr<int>> v;
+    auto p = std::make_unique<int>(3);
+    v.push_back(std::move(p));
+    std::cout << *v[0] << "\n";
+}
+'''
+note.en = '''
+`p` has a name, so it is not temporary, and C++ tries to copy. There are types that can only be moved: say it with `std::move`.
+'''
+note.pt = '''
+O `p` tem um nome, por isso não é temporário, e o C++ tenta copiar. Há tipos que só se podem mover: di-lo com o `std::move`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "rules"
+md.en = '''
+## The rule of zero, and the rule of five
+
+If the members of your class already take care of themselves, such as `std::string`, `std::vector` and `std::unique_ptr`, **write nothing**: copying, moving and deleting come for free, and right. It is the **rule of zero**, and it should be almost always yours.
+
+If your class manages a resource directly, and writes a destructor, it needs all **five**: destructor, copy constructor, copy assignment, move constructor and move assignment. Forgetting the copy gives two owners of the same memory.
+'''
+md.pt = '''
+## A regra do zero, e a regra dos cinco
+
+Se os membros da tua classe já tratam de si próprios, como a `std::string`, o `std::vector` e o `std::unique_ptr`, **não escrevas nada**: copiar, mover e apagar vêm de graça, e certos. É a **regra do zero**, e devia ser quase sempre a tua.
+
+Se a tua classe trata directamente de um recurso, e escreve um destrutor, precisa dos **cinco**: destrutor, construtor de cópia, atribuição de cópia, construtor de mover e atribuição de mover. Esquecer a cópia dá dois donos da mesma memória.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "steal"
+code = '''
+#include <iostream>
+#include <utility>
+
+struct Buffer {
+    int* data;
+    int size;
+    explicit Buffer(int n) : data(new int[n]{}), size(n) {}
+    Buffer(Buffer&& other) noexcept : data(other.data), size(other.size) {
+        other.data = nullptr;
+        other.size = 0;
+    }
+    ~Buffer() { delete[] data; }
+};
+
+int main() {
+    Buffer a(3);
+    Buffer b = std::move(a);
+    std::cout << a.size << " " << b.size << "\n";
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 17
+stack = [
+  { name = "a", value = "{data: #1, size: 3}" },
+]
+[unit.step.lesson.frames.note]
+en = "`a` owns the block of memory number 1."
+pt = "O `a` é dono do bloco de memória número 1."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "a", value = "{data: #1, size: 3}" },
+  { name = "b", value = "{data: #1, size: 3}" },
+]
+[unit.step.lesson.frames.note]
+en = "In the middle of moving, both point to the same block. If it stopped here, it would be deleted twice."
+pt = "A meio do movimento, os dois apontam para o mesmo bloco. Se parasse aqui, era apagado duas vezes."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "a", value = "{data: nullptr, size: 0}" },
+  { name = "b", value = "{data: #1, size: 3}" },
+]
+[unit.step.lesson.frames.note]
+en = "That is why it empties the other one. `delete[] nullptr` does nothing."
+pt = "É por isso que esvazia o outro. O `delete[] nullptr` não faz nada."
+
+[[unit.step.lesson.frames]]
+line = 18
+stack = [
+  { name = "a", value = "{data: nullptr, size: 0}" },
+  { name = "b", value = "{data: #1, size: 3}" },
+]
+[unit.step.lesson.frames.note]
+en = "One block, one owner. It prints `0 3`."
+pt = "Um bloco, um dono. Imprime `0 3`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "noexcept-text"
+md.en = '''
+## noexcept matters
+
+When a vector grows, it has to take its elements to the new house. It only **moves** them if the move promises not to throw, with `noexcept`; if not, it copies, for safety. Without that word, your class works, but slowly. Emptying the other and taking a pointer never fails: promise it.
+'''
+md.pt = '''
+## O noexcept conta
+
+Quando um vector cresce, tem de levar os elementos para a casa nova. Só os **move** se o movimento prometer não lançar excepções, com `noexcept`; se não, copia, por segurança. Sem essa palavra, a tua classe funciona, mas devagar. Esvaziar o outro e ficar com um ponteiro nunca falha: promete-o.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "growth"
+code = '''
+#include <iostream>
+#include <vector>
+
+template <bool Promise>
+struct Item {
+    inline static int copies = 0;
+    Item() = default;
+    Item(const Item&) { ++copies; }
+    Item(Item&&) noexcept(Promise) {}
+};
+
+template <bool Promise>
+int copies_when_growing() {
+    std::vector<Item<Promise>> v(100);
+    v.reserve(1000);
+    return Item<Promise>::copies;
+}
+
+int main() {
+    std::cout << "with noexcept: " << copies_when_growing<true>() << "\n";
+    std::cout << "without: " << copies_when_growing<false>() << "\n";
+}
+'''
+output = '''
+with noexcept: 0
+without: 100
+'''
+note.en = '''
+The same class, with and without the promise. The `template` that makes two versions of it is the subject of the next units.
+'''
+note.pt = '''
+A mesma classe, com e sem a promessa. O `template` que faz dela duas versões é o assunto de outras unidades, mais à frente.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "const-move"
+code = '''
+#include <iostream>
+#include <string>
+#include <utility>
+
+void take(std::string&& text) {
+    std::cout << text << "\n";
+}
+
+int main() {
+    const std::string title = "Muxima";
+    take(std::move(title));
+}
+'''
+error = "discards qualifiers"
+fixed = '''
+#include <iostream>
+#include <string>
+#include <utility>
+
+void take(std::string&& text) {
+    std::cout << text << "\n";
+}
+
+int main() {
+    std::string title = "Muxima";
+    take(std::move(title));
+}
+'''
+note.en = '''
+A `const` cannot be emptied, so it cannot be moved. And there is a quieter form of this mistake: `std::string b = std::move(title)` with a `const title` compiles, and **copies**.
+'''
+note.pt = '''
+Um `const` não pode ser esvaziado, por isso não pode ser movido. E há uma forma mais calada deste erro: `std::string b = std::move(title)` com um `title` que é `const` compila, e **copia**.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "after-move"
+question.en = "After `std::string b = std::move(a);`, what may you do with `a`?"
+question.pt = "Depois de `std::string b = std::move(a);`, o que podes fazer com o `a`?"
+options = [
+  { en = "Read the old text", pt = "Ler o texto antigo" },
+  { en = "Give it a new value", pt = "Dar-lhe um valor novo" },
+  { en = "Nothing: `a` no longer exists", pt = "Nada: o `a` já não existe" },
+]
+answer = 1
+why.en = "`a` goes on existing until the end of its block, and is valid, but its content is not guaranteed. Give it a new value before using it."
+why.pt = "O `a` continua a existir até ao fim do seu bloco, e é válido, mas o conteúdo não é garantido. Dá-lhe um valor novo antes de o usar."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What happens", pt = "O que acontece" },
+]
+rows = [
+  [
+    { en = "`b = a`", pt = "`b = a`" },
+    { en = "Copies: two values", pt = "Copia: dois valores" },
+  ],
+  [
+    { en = "`b = std::move(a)`", pt = "`b = std::move(a)`" },
+    { en = "`b` keeps what was in `a`", pt = "O `b` fica com o que estava no `a`" },
+  ],
+  [
+    { en = "`return local;`", pt = "`return local;`" },
+    { en = "Without copying: do not use `std::move`", pt = "Sem copiar: não uses o `std::move`" },
+  ],
+  [
+    { en = "Members that take care of themselves", pt = "Membros que tratam de si" },
+    { en = "Rule of zero: write nothing", pt = "Regra do zero: não escrevas nada" },
+  ],
+  [
+    { en = "`~T()` written by you", pt = "`~T()` escrito por ti" },
+    { en = "Rule of five: write them all", pt = "Regra dos cinco: escreve-os todos" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "cpp-u15-x1-dynarray"
-title = "A heap array with the rule of five"
+title = "An array that takes care of itself"
 points = 30
 difficulty = 15
+task = "write"
 entry = "DynArray"
-intro = '''
-A class that owns a raw resource must define what copying, moving and destroying it mean, or the
-compiler's member-wise defaults will copy the pointer and free the same buffer twice. Writing all
-five special members by hand, correctly, is how `std::vector` and `std::string` are built
-underneath, and it is the clearest way to understand what the rule of zero saves you from.
-'''
+intro = "Once in your life, write the five by hand."
 instructions = '''
-## Your turn
+Write the class `DynArray`, an array of `int` of fixed size that owns memory asked for with `new int[n]` and given back with `delete[]`.
 
-Implement the class `DynArray`, a fixed-size array of `int` that owns a heap buffer allocated
-with `new int[n]` and released with `delete[]`:
+- `DynArray(n, fill = 0)`: `n` elements, all with `fill`. An **empty** one has `size()` at 0 and `data()` at `nullptr`;
+- **copying** (constructor and assignment): a new block, with the same values. `a = a` must work;
+- **moving** (constructor and assignment): keeps the block of the other, which stays empty. Both have to be `noexcept`, and the starting code does not have it;
+- the destructor gives back the memory; `size()`, `data()` and `[]` do what you expect.
 
-```cpp
-class DynArray {
-public:
-    DynArray();                                   // empty
-    explicit DynArray(std::size_t n, int fill = 0);
-    DynArray(const DynArray& other);
-    DynArray(DynArray&& other) noexcept;
-    DynArray& operator=(const DynArray& other);
-    DynArray& operator=(DynArray&& other) noexcept;
-    ~DynArray();
-
-    std::size_t size() const;
-    int* data();
-    const int* data() const;
-    int& operator[](std::size_t i);
-    const int& operator[](std::size_t i) const;
-};
-```
-
-Behaviour:
-
-- `DynArray(n, fill)` holds `n` elements, all equal to `fill`. An **empty** array (default
-  constructed, or `n == 0`) has `size() == 0` and `data() == nullptr`.
-- **Copies are deep**: a copy has its own buffer, so changing one never changes the other.
-- **Moves steal**: the new object takes over the source's buffer (its `data()` pointer is the one
-  the source had) and the source becomes empty (`size() == 0`, `data() == nullptr`). A moved-from
-  `DynArray` can be assigned a new value and used again.
-- Copy assignment must work when an object is assigned to itself (`a = a`).
-- Both move operations must be `noexcept`, so that a `std::vector<DynArray>` moves elements
-  instead of copying them when it grows. The starter leaves `noexcept` off on purpose: adding it
-  is part of the exercise.
-- The destructor releases the buffer. `operator[]` does not check bounds, like `std::vector`'s.
-
-**Hint:** `std::exchange(other.data_, nullptr)` returns the old pointer and nulls the source in
-one expression. For copy assignment, the **copy-and-swap** idiom (copy `other` into a local, then
-swap members with it) is self-assignment safe and leaves `*this` unchanged if the allocation
-throws.
-
-Hidden tests decide correctness.
+- after `DynArray b(std::move(a));`: `b.data()` is the one that `a` had, and `a.size()` → `0`
 '''
 starter = '''
 #include <cstddef>
@@ -10494,8 +10912,27 @@ TEST(many_copies_and_moves) {
     CHECK(all_equal(v[7], 7));
 }
 '''
+hints = [
+  { en = "`std::exchange(other.data_, nullptr)`, of `<utility>`, gives the old pointer and leaves `nullptr` in its place.", pt = "O `std::exchange(other.data_, nullptr)`, do `<utility>`, dá o ponteiro antigo e deixa `nullptr` no lugar dele." },
+  { en = "For the copy assignment: make a copy, `DynArray copy(other);`, and swap its members with yours. The old block leaves with `copy`.", pt = "Para a atribuição de cópia: faz uma cópia, `DynArray copy(other);`, e troca os membros dela com os teus. O bloco antigo vai-se embora com a `copy`." },
+  { en = "In the move assignment, give back your block before keeping the other one, and only if `this != &other`.", pt = "Na atribuição de mover, devolve o teu bloco antes de ficares com o outro, e só se `this != &other`." },
+]
+[unit.step.pt]
+title = "Um array que trata de si"
+intro = "Uma vez na vida, escreve os cinco à mão."
+instructions = '''
+Escreve a classe `DynArray`, um array de `int` de tamanho fixo, dono de memória pedida com `new int[n]` e devolvida com `delete[]`.
 
+- `DynArray(n, fill = 0)`: `n` elementos, todos com `fill`. Um **vazio** tem o `size()` a 0 e o `data()` a `nullptr`;
+- **copiar** (construtor e atribuição): um bloco novo, com os mesmos valores. `a = a` tem de funcionar;
+- **mover** (construtor e atribuição): fica com o bloco do outro, que fica vazio. Os dois têm de ser `noexcept`, e o código inicial não o tem;
+- o destrutor devolve a memória; o `size()`, o `data()` e os `[]` fazem o que esperas.
+
+- depois de `DynArray b(std::move(a));`: o `b.data()` é o que o `a` tinha, e `a.size()` → `0`
+'''
 [unit.step.gabarito]
+time = "copy: O(n) · move: O(1)"
+space = "copy: O(n) · move: O(1)"
 solution = '''
 #include <algorithm>
 #include <cstddef>
@@ -10555,30 +10992,246 @@ private:
     std::size_t size_ = 0;
 };
 '''
-time = "copy: O(n) · move: O(1)"
-space = "copy: O(n) · move: O(1)"
 justification = '''
-Let *n* be the number of elements.
+Copying goes through the n elements and uses another block; moving exchanges two members, whatever the size. Each block always has exactly one owner.
+'''
+justification_pt = '''
+Copiar passa pelos n elementos e usa outro bloco; mover troca dois membros, seja qual for o tamanho. Cada bloco tem sempre exactamente um dono.
+'''
 
-The **constructor** and the **copy constructor** allocate one buffer of *n* ints and fill or copy
-it, so they take **O(n)** time and **O(n)** space. **Copy assignment** builds a full copy first
-and then swaps it in, also **O(n)** time and space; the old buffer is freed when the local copy
-is destroyed at the end of the function. Doing the risky part (the allocation) before touching
-`*this` gives the strong exception guarantee: if `new` throws, the object is unchanged. It is
-also why `a = a` is safe, although the `this != &other` test skips the needless copy.
+[[unit.step]]
+kind = "challenge"
+id = "cpp-u15-x2-collect"
+title = "Copies that nobody asked for"
+points = 25
+difficulty = 15
+task = "fix"
+entry = "Inbox"
+intro = "The class works, and copies each message too many times."
+instructions = '''
+An `Inbox` receives messages and hands them all over at the end. The tests count the copies of `Message`, and there should be **none** when whoever calls gives a temporary value or uses `std::move`. There is one in `add` and another in `take_all`. **Fix them.** After `take_all`, the inbox is empty and can be used again.
 
-The **move constructor** and **move assignment** only exchange a pointer and a size, so they are
-**O(1)** time and allocate nothing: **O(1)** space. Move assignment frees the old buffer with
-`delete[]` before stealing, which is O(1) for `int` because ints have no destructors. Because
-nothing in them can throw, they are marked `noexcept`, and that is what lets
-`std::vector<DynArray>` relocate elements during growth in O(1) each instead of deep-copying
-them in O(n) each. The destructor is O(1) for the same reason.
+- after `inbox.add(Message("hi"))` and `auto all = inbox.take_all()`: `Message::copies` → `0`, and `inbox.size()` → `0`
+'''
+starter = '''
+#include <string>
+#include <utility>
+#include <vector>
 
-Each special member has one job, and leaving any of them to the compiler would be a bug: the
-generated copy would copy the pointer, so two objects would `delete[]` the same buffer; the
-generated move would copy the pointer and the size without emptying the source, with the same
-result. That is the rule of five in action, and it is why everyday code prefers members such as
-`std::vector<int>` or `std::unique_ptr<int[]>`, for which the rule of zero applies.
+// Given: do not change it. Counts how many times it is copied.
+struct Message {
+    inline static int copies = 0;
+    std::string text;
+    explicit Message(std::string t) : text(std::move(t)) {}
+    Message(const Message& other) : text(other.text) { ++copies; }
+    Message(Message&&) noexcept = default;
+    Message& operator=(const Message& other) { text = other.text; ++copies; return *this; }
+    Message& operator=(Message&&) noexcept = default;
+};
+
+// Receives messages, and hands them all over.
+class Inbox {
+public:
+    void add(Message message) { messages_.push_back(message); }
+
+    std::vector<Message> take_all() {
+        std::vector<Message> all = messages_;
+        messages_.clear();
+        return all;
+    }
+
+    std::size_t size() const { return messages_.size(); }
+
+private:
+    std::vector<Message> messages_;
+};
+'''
+tests = '''
+TEST(temporary_messages_are_not_copied) {
+    Message::copies = 0;
+    Inbox inbox;
+    inbox.add(Message("hi"));
+    inbox.add(Message("bye"));
+    CHECK_EQ(Message::copies, 0);
+    CHECK_EQ(inbox.size(), 2u);
+}
+TEST(handing_over_does_not_copy) {
+    Inbox inbox;
+    inbox.add(Message("hi"));
+    inbox.add(Message("bye"));
+    Message::copies = 0;
+    const std::vector<Message> all = inbox.take_all();
+    CHECK_EQ(Message::copies, 0);
+    CHECK_EQ(all.size(), 2u);
+    CHECK_EQ(all[0].text, std::string("hi"));
+    CHECK_EQ(all[1].text, std::string("bye"));
+}
+TEST(can_be_used_again) {
+    Inbox inbox;
+    inbox.add(Message("one"));
+    inbox.take_all();
+    CHECK_EQ(inbox.size(), 0u);
+    inbox.add(Message("two"));
+    const auto all = inbox.take_all();
+    CHECK_EQ(all.size(), 1u);
+    CHECK_EQ(all[0].text, std::string("two"));
+}
+TEST(the_callers_message_is_safe) {
+    Message::copies = 0;
+    Inbox inbox;
+    Message mine("keep me");
+    inbox.add(mine);
+    CHECK_EQ(Message::copies, 1);
+    CHECK_EQ(mine.text, std::string("keep me"));
+}
+'''
+hints = [
+  { en = "In `add`, `message` is already yours: `messages_.push_back(std::move(message));`.", pt = "No `add`, a `message` já é tua: `messages_.push_back(std::move(message));`." },
+  { en = "`std::exchange(messages_, {})` gives everything there is and leaves a new empty vector in its place.", pt = "O `std::exchange(messages_, {})` dá tudo o que lá está e deixa no lugar um vector novo, vazio." },
+]
+[unit.step.pt]
+title = "Cópias que ninguém pediu"
+intro = "A classe funciona, e copia cada mensagem vezes a mais."
+instructions = '''
+Uma `Inbox` recebe mensagens e entrega-as todas no fim. Os testes contam as cópias de `Message`, e não devia haver **nenhuma** quando quem chama dá um valor temporário ou usa o `std::move`. Há uma no `add` e outra no `take_all`. **Corrige-as.** Depois do `take_all`, a caixa fica vazia e pode voltar a ser usada.
+
+- depois de `inbox.add(Message("hi"))` e `auto all = inbox.take_all()`: `Message::copies` → `0`, e `inbox.size()` → `0`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+#include <string>
+#include <utility>
+#include <vector>
+
+// Given: do not change it. Counts how many times it is copied.
+struct Message {
+    inline static int copies = 0;
+    std::string text;
+    explicit Message(std::string t) : text(std::move(t)) {}
+    Message(const Message& other) : text(other.text) { ++copies; }
+    Message(Message&&) noexcept = default;
+    Message& operator=(const Message& other) { text = other.text; ++copies; return *this; }
+    Message& operator=(Message&&) noexcept = default;
+};
+
+// Receives messages, and hands them all over.
+class Inbox {
+public:
+    void add(Message message) { messages_.push_back(std::move(message)); }
+
+    std::vector<Message> take_all() { return std::exchange(messages_, {}); }
+
+    std::size_t size() const { return messages_.size(); }
+
+private:
+    std::vector<Message> messages_;
+};
+'''
+justification = '''
+Handing over n messages is exchanging the memory of one vector, without touching them. Receiving by value and then moving serves both cases: whoever gives a temporary pays nothing, and whoever wants to keep theirs pays one copy.
+'''
+justification_pt = '''
+Entregar n mensagens é trocar a memória de um vector, sem lhes mexer. Receber por valor e depois mover serve os dois casos: quem dá um temporário não paga nada, e quem quer ficar com a sua paga uma cópia.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "cpp-u15-x3-merge"
+title = "Join two lists without copying"
+points = 30
+difficulty = 15
+task = "complete"
+entry = "append_all"
+intro = "The second one is given to you: empty it."
+instructions = '''
+`append_all(target, source)` takes all the texts of `source` to the end of `target`, in order, and leaves `source` **empty**. The texts are long: they must be moved, and not copied. The tests check that the memory of each one is the same. **Complete it.**
+
+- with `{"a"}` and `{"b", "c"}`: `target` becomes `{"a", "b", "c"}` and `source` becomes `{}`
+'''
+starter = '''
+#include <string>
+#include <utility>
+#include <vector>
+
+// Moves all the texts of source to the end of target; source is left empty.
+void append_all(std::vector<std::string>& target, std::vector<std::string>&& source) {
+    target.reserve(target.size() + source.size());
+    // TODO: move each text, and then empty the source
+}
+'''
+tests = '''
+using Texts = std::vector<std::string>;
+
+TEST(joins_in_order) {
+    Texts a{"a"};
+    Texts b{"b", "c"};
+    append_all(a, std::move(b));
+    CHECK(a == (Texts{"a", "b", "c"}));
+    CHECK(b.empty());
+}
+TEST(the_memory_is_the_same) {
+    Texts a;
+    Texts b{std::string(1000, 'x'), std::string(2000, 'y')};
+    const char* first = b[0].data();
+    const char* second = b[1].data();
+    append_all(a, std::move(b));
+    CHECK_EQ(a.size(), 2u);
+    CHECK(a.size() == 2 && a[0].data() == first);
+    CHECK(a.size() == 2 && a[1].data() == second);
+}
+TEST(empty_ones) {
+    Texts a{"a"};
+    append_all(a, {});
+    CHECK(a == (Texts{"a"}));
+    Texts none;
+    append_all(none, {"b"});
+    CHECK(none == (Texts{"b"}));
+}
+TEST(the_source_can_be_used_again) {
+    Texts a;
+    Texts b{"b"};
+    append_all(a, std::move(b));
+    b.push_back("new");
+    CHECK(b == (Texts{"new"}));
+    CHECK(a == (Texts{"b"}));
+}
+'''
+hints = [
+  { en = "Inside the function, `source` has a name: nothing moves by itself. Say it for each one: `target.push_back(std::move(text));`, with `for (std::string& text : source)`.", pt = "Dentro da função, o `source` tem um nome: nada se move sozinho. Di-lo para cada um: `target.push_back(std::move(text));`, com `for (std::string& text : source)`." },
+  { en = "At the end, `source.clear();`: the texts that were moved are still there, without content.", pt = "No fim, `source.clear();`: os textos que foram movidos ainda lá estão, sem conteúdo." },
+]
+[unit.step.pt]
+title = "Juntar duas listas sem copiar"
+intro = "A segunda é-te dada: esvazia-a."
+instructions = '''
+O `append_all(target, source)` leva todos os textos do `source` para o fim do `target`, por ordem, e deixa o `source` **vazio**. Os textos são compridos: têm de ser movidos, e não copiados. Os testes verificam que a memória de cada um é a mesma. **Completa-o.**
+
+- com `{"a"}` e `{"b", "c"}`: o `target` fica `{"a", "b", "c"}` e o `source` fica `{}`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+#include <string>
+#include <utility>
+#include <vector>
+
+// Moves all the texts of source to the end of target; source is left empty.
+void append_all(std::vector<std::string>& target, std::vector<std::string>&& source) {
+    target.reserve(target.size() + source.size());
+    for (std::string& text : source) {
+        target.push_back(std::move(text));
+    }
+    source.clear();
+}
+'''
+justification = '''
+One move for each of the n texts, whatever the length of each. The space is that of the places in `target`; the characters stay where they were.
+'''
+justification_pt = '''
+Um movimento por cada um dos n textos, seja qual for o comprimento de cada um. O espaço é o dos lugares no `target`; os caracteres ficam onde estavam.
 '''
 
 # ── g4-db ────────────────────────────────────────────────────────────
