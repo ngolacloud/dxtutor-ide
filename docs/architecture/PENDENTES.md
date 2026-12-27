@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| K5f ([0019](ADR-0019-cursos-em-licoes.md)) | Swift, unidades 29 a 34 em lições interactivas, e o fecho do curso; depois a K6 | a unidade `sw-u29-stacks-queues` não tem `[[unit.step.lesson]]` no `courses/swift/courses/swift.toml` |
+| K6 ([0019](ADR-0019-cursos-em-licoes.md)) | Django, as 9 unidades em lições interactivas | a unidade `dj-u01-views` não tem `[[unit.step.lesson]]` no `courses/django/courses/django.toml` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.
