@@ -55,8 +55,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#@@K6b@@, 2026-12-27); provas abaixo |
 | K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | feita (#@@K7a@@, 2026-12-27); provas abaixo |
 | K7b | Docker: 1 a 5 (imagens, instruções, ENTRYPOINT e CMD, várias etapas, utilizadores) | 5 | feita (#@@K7b@@, 2026-12-27); provas abaixo |
-| K7c | Docker: 6 a 10 (volumes, redes, Compose, testes de saúde, tamanho e cache) | 5 | em PR (2026-12-27); provas abaixo |
-| K7d | Podman: 1 a 5 | 5 | por fazer |
+| K7c | Docker: 6 a 10 (volumes, redes, Compose, testes de saúde, tamanho e cache) | 5 | feita (#@@K7c@@, 2026-12-27); provas abaixo |
+| K7d | Podman: 1 a 5 (as mesmas matérias, com o que o Podman tem de diferente) | 5 | em PR (2026-12-27); provas abaixo |
 | K7e | Podman: 6 a 10 | 5 | por fazer |
 | K8 | Kubernetes | 18 | por fazer |
 | K9 | Dxjs, Seiva e Delonix | 12 + 7 + 9 | por fazer |
@@ -673,6 +673,27 @@ IDE que o faz): a lição di-lo, e as saídas que ela mostra vêm do `docker exe
 3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono. Por provar: o
    Podman (a VM desta máquina está parada; o CI corre-o em Linux) e o avaliador publicado.
+
+### K7d — Podman, unidades 1 a 5 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (30 programas) e dez desafios novos, dois por unidade. As matérias, os programas e os desafios curtos são os
+da K7b, escritos com `podman` e `Containerfile`: quem faz um dos cursos não precisa do outro. O que é diferente no Podman está nas
+lições: os nomes completos das imagens e o `localhost/`, nenhum serviço central, o `root` do contentor que cá fora é o utilizador da
+pessoa, o `--no-cache` com o `--build-arg` (o Buildah 1.33 pode trazer da cache um `ENV` antigo) e os sítios temporários que o
+`--read-only` deixa abertos. Os cinco projectos são os que o curso já tinha, com o mesmo id, ficheiros, verificações, solução e
+pontos, e agora com o enunciado em português e dicas. O curso continua com 10 unidades e 40 passos, na 2.1.0 (por publicar).
+
+Antes do merge: o digest do avaliador 0.12.0 também no `Containerfile` deste curso.
+
+1. **Testes automáticos:** os 20 passos das cinco unidades num Docker a sério (29.10.2, arm64), pelo caminho da IDE, com uma cópia do
+   curso traduzida para `docker`: a saída de cada programa é a que a lição mostra, os erros citados aparecem, as soluções passam e
+   os códigos iniciais falham; nada ficou no motor. **Não prova o Podman**: a VM desta máquina está parada, e é o CI que corre o
+   curso num Podman sem root, em Linux, antes do merge. `dxt plugin validate courses/podman --strict`: 0 avisos; `cargo test` do
+   `tutor-core`, do `tutor-plugins` e do `tutor-grade` sem falhas; `ui:test` 2828/2828; arch, formato, lint e fmt a 0. Lições e
+   enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
 
 ## Riscos
 
