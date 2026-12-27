@@ -290,7 +290,7 @@ types and are graded by hidden `Test(...)` cases.
 `courses/kotlin` (`kt-u01-hello` to `kt-u34-recursion-dp`) is the same in Kotlin: every lesson program has its own
 `fun main()` and is compiled whole, so a compile error stops it before any line runs; the challenges hold only functions
 and classes, with no `main`, and are graded by hidden `test(...)` cases.
-`courses/cpp` (`cpp-u01-hello` to `cpp-u15-move-semantics`, for now) is the same in C++: every lesson program is a whole file
+`courses/cpp` (`cpp-u01-hello` to `cpp-udb6-indexes`, for now) is the same in C++: every lesson program is a whole file
 with its own `main`, built with `g++ -std=c++20`, and a cited error leaves out the quotation marks, because the compiler
 changes them with the language of the system; the challenges have no `main` and are graded by hidden `TEST(...)` cases.
 
