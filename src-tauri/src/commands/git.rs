@@ -203,9 +203,9 @@ pub async fn git_stamps(root: String, max: usize) -> Result<Vec<tutor_eval::git:
         .map_err(|e| e.to_string())
 }
 
-/// ADR-0012: make the opened folder a repository on `main` (`git init -b main`).
+/// ADR-0012: make the opened folder a repository on `main` (`git init -b main`); answers what git said.
 #[tauri::command]
-pub async fn git_init(root: String) -> Result<(), String> {
+pub async fn git_init(root: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || gitops::init(Path::new(&root)))
         .await
         .map_err(|e| format!("git task failed: {e}"))?

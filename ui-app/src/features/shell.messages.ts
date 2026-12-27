@@ -11,6 +11,8 @@ export const SHELL_MESSAGES = {
     newProject: "New Project…", openFolder: "Open Folder…", recentFolders: "Open Recent Folder", noRecent: "(none yet)", closeFolder: "Close Folder",
     projects: "Projects", outline: "Outline", timeline: "Timeline",
     noGitWho: "Git", noGit: "{name} has no git repository yet. Commits, branches and the graph need one.", noGitInit: "Create Repository",
+    repoCreating: "Creating the repository of {name}…", repoCreated: "{name} is now a git repository, on branch main. The next step is the first commit.",
+    repoFailed: "The repository of {name} was not created.", repoRetry: "Try Again", repoExists: "{name} is already a git repository", repoToast: "Git repository created on main",
     openedGit: "{name}: {n} files · branch {branch}", openedNoGit: "{name}: {n} files · no git repository",
   },
   ptAO: {
@@ -20,6 +22,8 @@ export const SHELL_MESSAGES = {
     newProject: "Novo projecto…", openFolder: "Abrir pasta…", recentFolders: "Abrir pasta recente", noRecent: "(ainda nenhuma)", closeFolder: "Fechar a pasta",
     projects: "Projectos", outline: "Estrutura", timeline: "Histórico",
     noGitWho: "Git", noGit: "{name} ainda não tem repositório git. Os commits, os ramos e o grafo precisam de um.", noGitInit: "Criar repositório",
+    repoCreating: "A criar o repositório de {name}…", repoCreated: "{name} já é um repositório git, no ramo main. O passo seguinte é o primeiro commit.",
+    repoFailed: "O repositório de {name} não foi criado.", repoRetry: "Tentar de novo", repoExists: "{name} já é um repositório git", repoToast: "Repositório git criado no ramo main",
     openedGit: "{name}: {n} ficheiros · ramo {branch}", openedNoGit: "{name}: {n} ficheiros · sem repositório git",
   },
 } satisfies Messages<string>;
