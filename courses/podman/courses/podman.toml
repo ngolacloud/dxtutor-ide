@@ -3475,133 +3475,594 @@ CMD ["python", "server.py"]
 [[unit]]
 id = "pm-u6-volumes"
 title = "Volumes"
-level = "intermediate"
+intro = '''
+At the end of the day the restaurant changes the cook, the apron and the pans. The order book stays. A container is the cook: you throw it away and start another one, with a new version. In this unit you learn where to keep the book, so that the next one finds it.
+'''
 difficulty = 6
-intro = "Data that must outlive a container goes in a volume — and the user who writes it must own it."
-concepts = '''
-A container's writable layer disappears with the container. Anything that must survive a restart, an
-upgrade to a new image or a `podman rm` — a database, uploaded files, a counter — belongs in a
-**volume**: storage managed by Podman, mounted into the container at a path.
+level = "intermediate"
 
-```sh
-podman volume create data
-podman run --rm -v data:/data app     # writes /data/count
-podman run --rm -v data:/data app     # sees what the first one wrote
-```
-
-**Named volumes** (`-v data:/data`) live in Podman's storage
-(`~/.local/share/containers/storage/volumes` for rootless) and are listed by `podman volume ls`. They
-outlive every container until `podman volume rm`. **Bind mounts** (`-v /host/path:/data`) map a host
-folder instead; they depend on the machine they run on, and the grader never uses them.
-
-**`VOLUME /data` in a Containerfile** declares that `/data` holds data. When a container starts without
-a volume there, Podman creates an **anonymous** volume for it, so writes never go to the container
-layer. `podman run --rm` removes that anonymous volume with the container — only a **named** volume
-keeps data between runs.
-
-**Ownership.** When an empty named volume is first mounted, Podman copies into it what the image has at
-that path — files **and ownership**. So an image that runs as a non-root user should create the folder
-and give it to that user:
-
-```dockerfile
-RUN mkdir /data && chown 10001:10001 /data
-USER 10001
-VOLUME /data
-```
-
-If the image has `/data` but it belongs to root (a plain `RUN mkdir /data`), the new volume belongs to
-root too and the non-root process gets "Permission denied" — the most common volume bug. (When the
-path does not exist in the image at all, Podman — unlike Docker — gives the new volume to the
-container's user. Do not rely on it: create the folder and give it to the user, which works with both.)
-
-**`:ro`.** `-v data:/data:ro` mounts the volume read-only: useful for a container that only reads
-configuration or another service's output.
-
-Official docs: https://docs.podman.io/en/v4.9.3/markdown/podman-volume-create.1.html and
-https://docs.docker.com/engine/storage/volumes/
+[unit.pt]
+title = "Volumes"
+intro = '''
+No fim do dia o restaurante muda de cozinheiro, de avental e de panelas. O livro dos pedidos fica. Um contentor é o cozinheiro: deitas esse fora e arrancas outro, com uma versão nova. Nesta unidade aprendes onde guardar o livro, para o seguinte o encontrar.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "pm-c6-volumes"
-title = "Containers are disposable, data is not"
+id = "pm-u6-lesson"
+title = "What stays when the container goes"
 points = 5
-difficulty = 1
+difficulty = 6
 intro = '''
-Where a container's writes go, and which of them survive.
+A folder that belongs to no container.
 '''
-body = '''
-| Written to | Survives `podman rm`? | Survives a new image? |
-|---|---|---|
-| the container layer | no | no |
-| an anonymous volume (`VOLUME`, no `-v`) | not with `--rm` | no |
-| a named volume (`-v data:/data`) | yes | yes |
-
-Upgrading an application means removing its container and starting a new one from the new image. If
-its data is in a named volume, the new container mounts the same volume and carries on.
+[unit.step.pt]
+title = "O que fica quando o contentor sai"
+intro = '''
+Uma pasta que não é de nenhum contentor.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "pm-d6-volume"
-title = "A folder ready to be a volume"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-intro = '''
-Create the data folder, give it to the user, declare it.
-'''
-prompt = '''
-Type the Containerfile of a service that keeps its state in /var/lib/notes.
-'''
-target = '''
-FROM docker.io/library/python:3.15.2-alpine3.24
-RUN adduser -S -D -H -u 10001 notes \
- && mkdir -p /var/lib/notes \
- && chown 10001 /var/lib/notes
-COPY notes.py /app/notes.py
-USER 10001
-VOLUME /var/lib/notes
-CMD ["python", "/app/notes.py"]
-'''
-line_comments = [
-  "The base image.",
-  "A non-root user…",
-  "…the data folder…",
-  "…owned by that user (copied into a new volume on first use).",
-  "The code, owned by root.",
-  "Run as the user.",
-  "Declare where the data lives.",
-  "The default command.",
-]
-explanation = "`podman run -v notes:/var/lib/notes img` keeps the notes in the named volume `notes` across containers."
+[[unit.step.lesson]]
+kind = "text"
+id = "why"
+md.en = '''
+## The order book
 
-[[unit.step]]
-kind = "drill"
-id = "pm-d6-readonly"
-title = "Reading another container's data"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-intro = '''
-An image that only reads a volume, mounted read-only.
+What a container writes goes into its top layer, and that layer is deleted with it. A **volume** is a folder that Podman keeps **outside** the containers:
+
+- `podman volume create orders` creates one, with a name;
+- `-v orders:/data` puts it in the folder `/data` of a container. First the volume, then the folder.
+
+Whoever writes in `/data` is writing in the volume.
 '''
-prompt = '''
-Type the Containerfile of a report job that reads files from /data.
+md.pt = '''
+## O livro dos pedidos
+
+O que um contentor escreve vai para a camada de cima dele, e essa camada é apagada com ele. Um **volume** é uma pasta que o Podman guarda **fora** dos contentores:
+
+- o `podman volume create orders` cria um, com um nome;
+- o `-v orders:/data` põe-no na pasta `/data` de um contentor. Primeiro o volume, depois a pasta.
+
+Quem escreve em `/data` está a escrever no volume.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "kept"
+code = '''
 FROM docker.io/library/alpine:3.24.4
-WORKDIR /data
-USER 65534
-CMD ["sh", "-c", "ls -l /data && wc -c /data/*"]
+COPY order.sh /order.sh
+ENTRYPOINT ["sh", "/order.sh"]
+
+### order.sh
+echo "$1" >> /data/orders.txt
+echo "orders: $(wc -l < /data/orders.txt)"
+
+### $ podman volume create orders
+### $ podman run --rm -v orders:/data app fish
+### $ podman run --rm -v orders:/data app rice
 '''
-line_comments = [
-  "The base image.",
-  "It works in the mounted folder.",
-  "`nobody`: it only reads.",
-  "List and measure what another container wrote.",
+output = '''
+$ podman run --rm -v orders:/data app fish
+orders: 1
+$ podman run --rm -v orders:/data app rice
+orders: 2
+'''
+note.en = '''
+Two containers, already deleted, and one book with two orders.
+'''
+note.pt = '''
+Dois contentores, já apagados, e um livro com dois pedidos.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-volume"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+RUN mkdir /data
+
+### $ podman volume create orders
+### $ podman run --rm app sh -c 'echo fish > /data/orders.txt'
+### $ podman run --rm -v orders:/data app cat /data/orders.txt
+'''
+error = "can't open '/data/orders.txt'"
+fixed = '''
+FROM docker.io/library/alpine:3.24.4
+RUN mkdir /data
+
+### $ podman volume create orders
+### $ podman run --rm -v orders:/data app sh -c 'echo fish > /data/orders.txt'
+### $ podman run --rm -v orders:/data app cat /data/orders.txt
+'''
+note.en = '''
+The first container had no `-v`. It wrote in its own layer, gave no error, and the order was lost with it. Creating the volume is not enough: **each** container has to receive it.
+'''
+note.pt = '''
+O primeiro contentor não tinha `-v`. Escreveu na sua própria camada, não deu erro, e o pedido perdeu-se com ele. Criar o volume não chega: **cada** contentor tem de o receber.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "upgrade"
+md.en = '''
+## A new version
+
+To update a program, you build a new image and start another container with the same volume. Nothing is copied from one to the other.
+'''
+md.pt = '''
+## Uma versão nova
+
+Para actualizar um programa, constróis uma imagem nova e arrancas outro contentor com o mesmo volume. Não se copia nada de um para o outro.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "upgrade-steps"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+CMD ["sh", "-c", "echo fish >> /data/orders.txt"]
+
+### Containerfile.new
+FROM docker.io/library/alpine:3.24.4
+CMD ["sh", "-c", "echo rice >> /data/orders.txt; cat /data/orders.txt"]
+
+### $ podman build -t shop:1 .
+### $ podman build -t shop:2 -f Containerfile.new .
+### $ podman volume create orders
+### $ podman run --rm -v orders:/data shop:1
+### $ podman run --rm -v orders:/data shop:2
+'''
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "containers", value = "\"none\"" },
+  { name = "orders", value = "\"empty\"" },
 ]
-explanation = "Run it with `-v data:/data:ro`: the volume is shared, and this container cannot change it."
+[unit.step.lesson.frames.note]
+en = "The volume exists before any container."
+pt = "O volume existe antes de qualquer contentor."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "containers", value = "\"shop:1\"" },
+  { name = "orders", value = "\"fish\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Version 1 receives the volume in `/data`, and writes there."
+pt = "A versão 1 recebe o volume em `/data`, e escreve lá."
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "containers", value = "\"none\"" },
+  { name = "orders", value = "\"fish\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The container ended and was deleted. The volume is still there."
+pt = "O contentor acabou e foi apagado. O volume continua lá."
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "containers", value = "\"shop:2\"" },
+  { name = "orders", value = "\"fish, rice\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Version 2 receives the same volume, finds the fish and adds the rice."
+pt = "A versão 2 recebe o mesmo volume, encontra o peixe e acrescenta o arroz."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "first-time"
+md.en = '''
+## The first time
+
+When a volume is **empty**, Podman copies into it what the image has in that folder. It happens only once. After that, the volume wins, and the folder of the image is hidden behind it.
+'''
+md.pt = '''
+## A primeira vez
+
+Quando um volume está **vazio**, o Podman copia para lá o que a imagem tem nessa pasta. Só acontece uma vez. Depois disso manda o volume, e a pasta da imagem fica escondida atrás dele.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "old-menu"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+RUN mkdir /data && echo "fish 2500" > /data/menu.txt
+CMD ["cat", "/data/menu.txt"]
+
+### Containerfile.new
+FROM docker.io/library/alpine:3.24.4
+RUN mkdir /data && echo "fish 2800" > /data/menu.txt
+CMD ["cat", "/data/menu.txt"]
+
+### $ podman build -t menu:1 .
+### $ podman build -t menu:2 -f Containerfile.new .
+### $ podman volume create prices
+### $ podman run --rm -v prices:/data menu:1
+### $ podman run --rm -v prices:/data menu:2
+### $ podman run --rm menu:2
+'''
+output = '''
+$ podman run --rm -v prices:/data menu:1
+fish 2500
+$ podman run --rm -v prices:/data menu:2
+fish 2500
+$ podman run --rm menu:2
+fish 2800
+'''
+note.en = '''
+Version 2 has the new price, but the volume still has the old one. Keep in a volume only what the program writes, and leave in the image what comes with each version.
+'''
+note.pt = '''
+A versão 2 tem o preço novo, mas o volume ainda tem o antigo. Guarda num volume só o que o programa escreve, e deixa na imagem o que vem com cada versão.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "owner"
+md.en = '''
+## Whose is the volume?
+
+The first copy also brings the **owner** of the folder. If the folder belongs to `root` in the image, the volume belongs to `root`, and a program with another user cannot write in it.
+'''
+md.pt = '''
+## De quem é o volume?
+
+A primeira cópia traz também o **dono** da pasta. Se a pasta for do `root` na imagem, o volume é do `root`, e um programa com outro utilizador não consegue lá escrever.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-the-owner"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+RUN mkdir /data
+USER 1001
+CMD ["sh", "-c", "echo fish >> /data/orders.txt && cat /data/orders.txt"]
+
+### $ podman volume create orders
+### $ podman run --rm -v orders:/data app
+'''
+error = "Permission denied"
+fixed = '''
+FROM docker.io/library/alpine:3.24.4
+RUN mkdir /data && chown 1001 /data
+USER 1001
+CMD ["sh", "-c", "echo fish >> /data/orders.txt && cat /data/orders.txt"]
+
+### $ podman volume create orders
+### $ podman run --rm -v orders:/data app
+'''
+note.en = '''
+The same rule of unit 5: create the folder, give it to the user, and only then change user. The volume inherits it.
+'''
+note.pt = '''
+A mesma regra da unidade 5: criar a pasta, dá-la ao utilizador, e só depois mudar de utilizador. O volume herda isso.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "read-only"
+md.en = '''
+## Only to read
+
+With `:ro` at the end, the container reads the volume and cannot change it. It is the right way for whoever only looks: a report, a backup. A container can receive several volumes.
+'''
+md.pt = '''
+## Só para ler
+
+Com `:ro` no fim, o contentor lê o volume e não o pode mudar. É a maneira certa para quem só olha: um relatório, uma cópia de segurança. Um contentor pode receber vários volumes.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "backup"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+
+### $ podman volume create orders
+### $ podman volume create copies
+### $ podman run --rm -v orders:/data app sh -c 'echo fish > /data/monday.txt; echo rice > /data/tuesday.txt; ls /data'
+### $ podman run --rm -v orders:/data:ro -v copies:/copies app sh -c 'tar -cf /copies/week.tar -C /data . && echo copied'
+### $ podman run --rm -v orders:/data:ro app sh -c 'rm /data/monday.txt 2>/dev/null || echo "I can only read"'
+### $ podman run --rm -v copies:/copies app sh -c 'tar -xOf /copies/week.tar ./tuesday.txt'
+'''
+output = '''
+$ podman run --rm -v orders:/data app sh -c 'echo fish > /data/monday.txt; echo rice > /data/tuesday.txt; ls /data'
+monday.txt
+tuesday.txt
+$ podman run --rm -v orders:/data:ro -v copies:/copies app sh -c 'tar -cf /copies/week.tar -C /data . && echo copied'
+copied
+$ podman run --rm -v orders:/data:ro app sh -c 'rm /data/monday.txt 2>/dev/null || echo "I can only read"'
+I can only read
+$ podman run --rm -v copies:/copies app sh -c 'tar -xOf /copies/week.tar ./tuesday.txt'
+rice
+'''
+note.en = '''
+`tar` puts several files in a single one. The copy is in another volume, and it can be opened without the first.
+'''
+note.pt = '''
+O `tar` põe vários ficheiros num só. A cópia está noutro volume, e abre-se sem o primeiro.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "volume-line"
+tone = "key"
+md.en = '''
+`VOLUME /data` in the Containerfile says: «here there is data». If somebody forgets the `-v`, Podman creates a volume without a name, which `--rm` deletes at the end. It is a warning to whoever reads, and does not replace the `-v` with a name.
+
+There is also `-v /home/ana/menu:/data`, with a **folder of your computer** instead of a volume. It is useful while you develop. This course uses only volumes with a name.
+'''
+md.pt = '''
+O `VOLUME /data` no Containerfile diz: «aqui há dados». Se alguém se esquecer do `-v`, o Podman cria um volume sem nome, que o `--rm` apaga no fim. É um aviso para quem lê, e não substitui o `-v` com um nome.
+
+Há também o `-v /home/ana/menu:/data`, com uma **pasta do teu computador** em vez de um volume. É útil enquanto desenvolves. Este curso usa só volumes com nome.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "config"
+question.en = "The new image has a new `/data/config.txt`, but the program goes on using the old one. Why?"
+question.pt = "A imagem nova tem um `/data/config.txt` novo, mas o programa continua a usar o antigo. Porquê?"
+options = [
+  { en = "Podman did not build the image", pt = "O Podman não construiu a imagem" },
+  { en = "The volume is `:ro`", pt = "O volume está com `:ro`" },
+  { en = "The volume in `/data` was not empty, so nothing was copied", pt = "O volume em `/data` não estava vazio, por isso nada foi copiado" },
+]
+answer = 2
+why.en = "The image fills a volume only the first time."
+why.pt = "A imagem só enche um volume da primeira vez."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it does", pt = "O que faz" },
+]
+rows = [
+  [
+    { en = "`podman volume create orders`", pt = "`podman volume create orders`" },
+    { en = "creates a folder outside the containers", pt = "cria uma pasta fora dos contentores" },
+  ],
+  [
+    { en = "`-v orders:/data`", pt = "`-v orders:/data`" },
+    { en = "puts it in `/data`", pt = "põe-na em `/data`" },
+  ],
+  [
+    { en = "`-v orders:/data:ro`", pt = "`-v orders:/data:ro`" },
+    { en = "the same, only to read", pt = "o mesmo, só para ler" },
+  ],
+  [
+    { en = "`RUN mkdir /data && chown 1001 /data`", pt = "`RUN mkdir /data && chown 1001 /data`" },
+    { en = "the new volume belongs to 1001", pt = "o volume novo fica do 1001" },
+  ],
+  [
+    { en = "`VOLUME /data`", pt = "`VOLUME /data`" },
+    { en = "says that there is data here", pt = "diz que aqui há dados" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "pm-u6-x1-wrong-place"
+title = "Saved in the wrong place"
+points = 25
+difficulty = 6
+task = "fix"
+intro = "The volume is there, and nobody writes in it."
+instructions = '''
+`tips.sh` adds a tip to the file in the folder of `TIPS_DIR`, and writes the total. Whoever uses the image puts the volume in `/var/lib/tips`, and even so each container starts from zero. **Fix** the `Containerfile`:
+
+- `tips.sh` writes in `/var/lib/tips`, which is declared with `VOLUME`;
+- the image goes on running as `1001`, who owns that folder;
+- after a tip of 200 and another of 300, in two containers, the total is 500.
+'''
+hints = [
+  { en = "The volume arrives at `/var/lib/tips`. Where does the program write?", pt = "O volume chega a `/var/lib/tips`. Onde escreve o programa?" },
+  { en = "Change the folder in the `RUN`, in the `ENV` and in the `VOLUME`. `mkdir -p` creates a path with several folders.", pt = "Muda a pasta no `RUN`, no `ENV` e no `VOLUME`. O `mkdir -p` cria um caminho com várias pastas." },
+]
+[unit.step.pt]
+title = "Guardado no sítio errado"
+intro = "O volume está lá, e ninguém escreve nele."
+instructions = '''
+O `tips.sh` acrescenta uma gorjeta ao ficheiro da pasta da `TIPS_DIR`, e escreve o total. Quem usa a imagem põe o volume em `/var/lib/tips`, e mesmo assim cada contentor começa do zero. **Corrige** o `Containerfile`:
+
+- o `tips.sh` escreve em `/var/lib/tips`, que está declarada com `VOLUME`;
+- a imagem continua a correr como `1001`, que é o dono dessa pasta;
+- depois de uma gorjeta de 200 e de outra de 300, em dois contentores, o total é 500.
+'''
+
+[unit.step.project]
+main = "Containerfile"
+readonly = ["tips.sh"]
+explanation = '''
+The program wrote in `/tips`, in a volume without a name that disappeared with each container. Nothing warns you: the folder where the program writes and the folder of the `-v` have to be the same.
+'''
+
+[unit.step.project.starter]
+"Containerfile" = '''
+FROM docker.io/library/alpine:3.24.4
+COPY tips.sh /tips.sh
+RUN mkdir /tips && chown 1001 /tips
+ENV TIPS_DIR=/tips
+USER 1001
+VOLUME /tips
+ENTRYPOINT ["sh", "/tips.sh"]
+'''
+"tips.sh" = '''
+if [ -n "$1" ]; then echo "$1" >> "$TIPS_DIR/tips.txt" || exit 1; fi
+total=0
+for tip in $(cat "$TIPS_DIR/tips.txt" 2>/dev/null); do total=$((total + tip)); done
+echo "total $total"
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["podman", "build", "-t", "tips", "."]
+message = "The Containerfile must build."
+
+[[run]]
+cmd = ["podman", "volume", "create", "box"]
+message = "A volume with a name."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "-v", "box:/var/lib/tips", "tips", "200"]
+output_contains = ["total 200"]
+message = "The first tip is saved: /var/lib/tips must belong to 1001."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "-v", "box:/var/lib/tips", "tips", "300"]
+output_contains = ["total 500"]
+message = "The second container finds the tip of the first one, in /var/lib/tips."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "--entrypoint", "id", "tips", "-u"]
+output_contains = ["1001"]
+message = "The image runs as user 1001."
+
+[[run]]
+cmd = ["podman", "image", "inspect", "tips"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].Config.Volumes"
+contains = { "/var/lib/tips" = {} }
+message = "VOLUME /var/lib/tips declares where the data is."
+'''
+
+[unit.step.project.solution]
+"Containerfile" = '''
+FROM docker.io/library/alpine:3.24.4
+COPY tips.sh /tips.sh
+RUN mkdir -p /var/lib/tips && chown 1001 /var/lib/tips
+ENV TIPS_DIR=/var/lib/tips
+USER 1001
+VOLUME /var/lib/tips
+ENTRYPOINT ["sh", "/tips.sh"]
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "pm-u6-x2-copy"
+title = "The nightly copy"
+points = 30
+difficulty = 6
+task = "complete"
+intro = "Reads one volume, writes in another."
+instructions = '''
+This image copies the orders at the end of the day. It receives the volume of the orders in `/data`, only to read, and another one in `/copies`. **Complete** the `Containerfile`:
+
+- it runs as `1001`, who owns `/copies`, declared with `VOLUME`;
+- the command is `sh /copy.sh`, which creates `/copies/orders.tar` with all the files of `/data`, and then writes how many there are.
+
+**Complete** also the line that is missing in `copy.sh`: `tar -cf FILE -C FOLDER .` puts a whole folder in one file.
+'''
+hints = [
+  { en = "A new volume receives the owner that the folder has in the image.", pt = "Um volume novo recebe o dono que a pasta tem na imagem." },
+  { en = "`RUN mkdir /copies && chown 1001 /copies`, `USER 1001`, `VOLUME /copies`; and in the script `tar -cf /copies/orders.tar -C /data .`", pt = "`RUN mkdir /copies && chown 1001 /copies`, `USER 1001`, `VOLUME /copies`; e no script `tar -cf /copies/orders.tar -C /data .`" },
+]
+[unit.step.pt]
+title = "A cópia da noite"
+intro = "Lê um volume, escreve noutro."
+instructions = '''
+Esta imagem copia os pedidos no fim do dia. Recebe o volume dos pedidos em `/data`, só para ler, e outro em `/copies`. **Completa** o `Containerfile`:
+
+- corre como `1001`, que é o dono de `/copies`, declarada com `VOLUME`;
+- o comando é `sh /copy.sh`, que cria o `/copies/orders.tar` com todos os ficheiros de `/data`, e depois escreve quantos são.
+
+**Completa** também a linha que falta no `copy.sh`: o `tar -cf FICHEIRO -C PASTA .` põe uma pasta inteira num ficheiro.
+'''
+
+[unit.step.project]
+main = "Containerfile"
+readonly = []
+explanation = '''
+Whoever copies does not need to change the original: `:ro` makes sure of that. And the copy has its own volume, so it survives even if the other one is lost.
+'''
+
+[unit.step.project.starter]
+"Containerfile" = '''
+FROM docker.io/library/alpine:3.24.4
+COPY copy.sh /copy.sh
+# TODO: the folder of the copies, its owner, and the user
+CMD ["sh", "/copy.sh"]
+'''
+"copy.sh" = '''
+set -e
+# TODO: create /copies/orders.tar from /data
+echo "copied $(ls /data | wc -l) files"
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["podman", "build", "-t", "copy", "."]
+message = "The Containerfile must build."
+
+[[run]]
+cmd = ["podman", "volume", "create", "orders"]
+message = "The volume of the orders."
+
+[[run]]
+cmd = ["podman", "volume", "create", "copies"]
+message = "The volume of the copies."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "-v", "orders:/data", "docker.io/library/alpine:3.24.4", "sh", "-c", "echo fish > /data/monday.txt; echo rice > /data/tuesday.txt"]
+message = "The grader writes two orders."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "-v", "orders:/data:ro", "-v", "copies:/copies", "copy"]
+output_contains = ["copied 2 files"]
+message = "The copy works with /data read-only, and with /copies owned by 1001."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "-v", "copies:/copies", "docker.io/library/alpine:3.24.4", "tar", "-xOf", "/copies/orders.tar", "./tuesday.txt"]
+output_contains = ["rice"]
+message = "/copies/orders.tar has the files of /data, with names such as ./tuesday.txt."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "copy", "id", "-u"]
+output_contains = ["1001"]
+message = "The image runs as user 1001."
+
+[[run]]
+cmd = ["podman", "image", "inspect", "copy"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].Config.Volumes"
+contains = { "/copies" = {} }
+message = "VOLUME /copies declares where the copies go."
+'''
+
+[unit.step.project.solution]
+"Containerfile" = '''
+FROM docker.io/library/alpine:3.24.4
+COPY copy.sh /copy.sh
+RUN mkdir /copies && chown 1001 /copies
+USER 1001
+VOLUME /copies
+CMD ["sh", "/copy.sh"]
+'''
+"copy.sh" = '''
+set -e
+tar -cf /copies/orders.tar -C /data .
+echo "copied $(ls /data | wc -l) files"
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -3624,6 +4085,23 @@ instructions = '''
 
 The grader creates a named volume, runs `podman run --rm -v data:/data counter` twice and expects
 `visit 1` then `visit 2`; then runs it without a named volume and expects `visit 1` again.
+'''
+hints = [
+  { en = "In the code you received, the folder is created, but to whom does it belong?", pt = "No código que recebeste, a pasta é criada, mas de quem fica?" },
+  { en = "`RUN mkdir /data && chown 10001 /data` before the `USER`, and `VOLUME /data`.", pt = "`RUN mkdir /data && chown 10001 /data` antes do `USER`, e `VOLUME /data`." },
+]
+[unit.step.pt]
+title = "Um contador de visitas que se lembra"
+intro = "Faz um programa, sem o root, guardar o seu estado num volume com nome."
+instructions = '''
+O `counter.py` lê o `/data/count`, soma um, volta a guardá-lo e escreve `visit N`. Escreve o `Containerfile` para que:
+
+- parta de `docker.io/library/python:3.15.2-alpine3.24` e copie o `counter.py` para `/app/counter.py`;
+- corra com um utilizador que não é o root, com o UID **10001**;
+- o `/data` exista na imagem, seja **do UID 10001**, e esteja declarado com `VOLUME`;
+- o comando por omissão corra `python /app/counter.py`.
+
+O avaliador cria um volume com nome, corre duas vezes o `podman run --rm -v data:/data counter` e espera `visit 1` e depois `visit 2`; a seguir corre-a sem um volume com nome e espera outra vez `visit 1`.
 '''
 
 [unit.step.project]
@@ -3716,121 +4194,516 @@ CMD ["python", "/app/counter.py"]
 [[unit]]
 id = "pm-u7-networks"
 title = "Networks"
-level = "intermediate"
+intro = '''
+The dining room asks the kitchen for a plate. They are two rooms, and somebody has to know where the hatch is. With containers it is the same: each one lives in its own room, and «here» means something different in each. In this unit you learn what `localhost` is in a container, and how one finds the other.
+'''
 difficulty = 7
-intro = "Every container has its own network namespace; containers reach each other by sharing one, or through a network with DNS."
-concepts = '''
-Each container gets its own **network namespace**: its own interfaces, its own routing table and its
-own `localhost`. A server listening on `127.0.0.1:8080` in one container is invisible from another
-container's `localhost`. There are three ways to connect containers:
+level = "intermediate"
 
-1. **Share a namespace.** `podman run --network container:api client` puts `client` in `api`'s
-   namespace: they share interfaces and `localhost`, so the client reaches the server at
-   `http://127.0.0.1:8080`. A **pod** (`podman pod create --name shop`, then `podman run --pod shop …`)
-   is a group of containers that share one namespace this way — exactly like a Kubernetes Pod.
-2. **A user-defined network.** `podman network create shop`, then `podman run --network shop --name api …`
-   and `podman run --network shop client`: each container has its own address on the network, and
-   Podman's DNS server (aardvark-dns) resolves the **container names**, so the client uses
-   `http://api:8080`. `--internal` makes a network with no route to the outside world.
-3. **Publish a port on the host.** `podman run -p 8080:8080 api` forwards the host's port 8080 to the
-   container. That is how users reach a service; containers talking to each other should not need it.
-
-`--network none` gives a container only a loopback interface: nothing in, nothing out. It is the
-safest default for a job that needs no network — and what the grader uses for everything.
-
-**Rootless networking.** Without root, Podman cannot create real bridges on the host. Rootless
-containers on the default network go out through a user-mode network stack (`slirp4netns` or `pasta`),
-and every rootless user-defined network of a user lives inside one shared "rootless network namespace".
-Ports below 1024 cannot be published without changing a system setting.
-
-**In the grader.** The checks create no user-defined networks — they run on your own Podman, where they
-would mix with yours — and publish no ports. It uses `--network none` and
-`--network container:<name>`, which is enough to test the pod pattern: two containers that talk over
-`localhost`. On your machine, try the network variant too: create a network, run the API with
-`--name api`, and point the client at `http://api:8080`.
-
-Official docs: https://docs.podman.io/en/v4.9.3/markdown/podman-network.1.html,
-https://docs.podman.io/en/v4.9.3/markdown/podman-pod-create.1.html and
-https://docs.podman.io/en/v4.9.3/markdown/podman-run.1.html (`--network`)
+[unit.pt]
+title = "Redes"
+intro = '''
+A sala pede um prato à cozinha. São duas divisões, e alguém tem de saber onde está a janela entre elas. Com os contentores é igual: cada um vive na sua divisão, e «aqui» quer dizer uma coisa diferente em cada uma. Nesta unidade aprendes o que é o `localhost` num contentor, e como um encontra o outro.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "pm-c7-networks"
-title = "Whose localhost?"
+id = "pm-u7-lesson"
+title = "Where is «here»?"
 points = 5
-difficulty = 1
+difficulty = 7
 intro = '''
-The same URL means different things depending on the namespace a container is in.
+Each container has its own localhost.
 '''
-body = '''
-| The client runs with | `http://127.0.0.1:8080` reaches | `http://api:8080` reaches |
-|---|---|---|
-| its own namespace (default, or `--network none`) | the client itself: nothing there | nothing (no such name) |
-| `--network container:api` / the same pod | the API | nothing (no DNS in a shared namespace) |
-| a user-defined network with the API on it | the client itself | the API, through Podman's DNS |
-
-So a client's configuration depends on how it is deployed. That is why the URL belongs in an
-environment variable with a sensible default, not in the code.
+[unit.step.pt]
+title = "Onde é «aqui»?"
+intro = '''
+Cada contentor tem o seu próprio localhost.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "pm-d7-client"
-title = "A configurable client"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-intro = '''
-The address of a dependency is configuration: an ENV with a default.
+[[unit.step.lesson]]
+kind = "text"
+id = "own"
+md.en = '''
+## A room of its own
+
+Each container has its own network: its own addresses and its own ports. `127.0.0.1`, also called `localhost`, means **this container**, and not your computer nor the one next to it.
+
+To let two containers share the same room there is `--network container:kitchen`: this container enters the network of the one called `kitchen`.
 '''
-prompt = '''
-Type the Containerfile of a client whose API address comes from `API_URL`.
+md.pt = '''
+## Uma divisão só dele
+
+Cada contentor tem a sua própria rede: os seus endereços e as suas portas. O `127.0.0.1`, também chamado `localhost`, quer dizer **este contentor**, e não o teu computador nem o do lado.
+
+Para dois contentores partilharem a mesma divisão há o `--network container:kitchen`: este contentor entra na rede do que se chama `kitchen`.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "two-rooms"
+code = '''
 FROM docker.io/library/python:3.15.2-alpine3.24
-COPY client.py /app/client.py
-ENV API_URL=http://127.0.0.1:8080
-USER 10001
-CMD ["python", "/app/client.py"]
-'''
-line_comments = [
-  "The base image.",
-  "The client code.",
-  "A default for the pod pattern; `-e API_URL=http://api:8080` on a network.",
-  "Non-root.",
-  "Run the client.",
-]
-explanation = "The same image works in a pod (localhost) and on a user-defined network (the service name), by changing one variable."
+RUN mkdir /srv/www && echo "fish 2500" > /srv/www/menu.txt
+CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
 
-[[unit.step]]
-kind = "drill"
-id = "pm-d7-server"
-title = "A server that listens on all interfaces"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-intro = '''
-Bind to 0.0.0.0, or nothing outside the container's own localhost can reach you.
+### ask.sh
+wget -q -O - http://127.0.0.1:8080/menu.txt 2>/dev/null || echo "nobody is here"
+
+### Containerfile.client
+FROM docker.io/library/alpine:3.24.4
+COPY ask.sh /ask.sh
+CMD ["sh", "/ask.sh"]
+
+### $ podman build -t app .
+### $ podman build -t client -f Containerfile.client .
+### $ podman run -d --name kitchen app
+### $ podman exec kitchen sh -c 'until wget -q -O - http://127.0.0.1:8080/menu.txt; do sleep 1; done 2>/dev/null'
+### $ podman run --rm client
+### $ podman run --rm --network container:kitchen client
 '''
-prompt = '''
-Type the Containerfile of a server that takes its port from the environment.
+output = '''
+$ podman exec kitchen sh -c 'until wget -q -O - http://127.0.0.1:8080/menu.txt; do sleep 1; done 2>/dev/null'
+fish 2500
+$ podman run --rm client
+nobody is here
+$ podman run --rm --network container:kitchen client
+fish 2500
 '''
-target = '''
+note.en = '''
+The same client, the same address, two answers. The first `podman exec` waits until the server is ready.
+'''
+note.pt = '''
+O mesmo cliente, o mesmo endereço, duas respostas. O primeiro `podman exec` espera até o servidor estar pronto.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "by-name"
+code = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+RUN mkdir /srv/www && echo "fish 2500" > /srv/www/menu.txt
+CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
+
+### $ podman run -d --name kitchen app
+### $ podman run --rm --network container:kitchen app wget -q -T 2 -O - http://kitchen:8080/menu.txt
+'''
+error = "bad address 'kitchen:8080'"
+fixed = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+RUN mkdir /srv/www && echo "fish 2500" > /srv/www/menu.txt
+CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
+
+### $ podman run -d --name kitchen app
+### $ podman run --rm --network container:kitchen app wget -q -T 2 -O - http://127.0.0.1:8080/menu.txt
+'''
+note.en = '''
+`kitchen` is the name of the container for Podman, but in this course nobody turns that name into an address. Do not count on it: inside the same room the address that always works is `127.0.0.1`.
+'''
+note.pt = '''
+`kitchen` é o nome do contentor para o Podman, mas neste curso ninguém transforma esse nome num endereço. Não contes com ele: dentro da mesma divisão o endereço que funciona sempre é `127.0.0.1`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "rooms"
+code = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+RUN mkdir /srv/www && echo "fish 2500" > /srv/www/menu.txt
+CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
+
+### $ podman run -d --name kitchen app
+### $ podman run -d --name office app sleep 60
+### $ podman run --rm --network container:kitchen app wget -q -O - http://127.0.0.1:8080/menu.txt
+'''
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "kitchen_room", value = "\"kitchen, port 8080\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The first container opens a room, and the server occupies port 8080 there."
+pt = "O primeiro contentor abre uma divisão, e o servidor ocupa lá a porta 8080."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "kitchen_room", value = "\"kitchen, port 8080\"" },
+  { name = "office_room", value = "\"office\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Another container, another room. In this one port 8080 is free."
+pt = "Outro contentor, outra divisão. Nesta a porta 8080 está livre."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "kitchen_room", value = "\"kitchen, port 8080, client\"" },
+  { name = "office_room", value = "\"office\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The client does not open a room: it enters the kitchen's, and there `127.0.0.1:8080` answers."
+pt = "O cliente não abre uma divisão: entra na da cozinha, e aí o `127.0.0.1:8080` responde."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "ports"
+md.en = '''
+## A port has one owner
+
+In the same room, each port belongs to a single program. If two servers share the network, one of them has to use another port. That is why it is good for the port to be a variable.
+'''
+md.pt = '''
+## Uma porta tem um só dono
+
+Na mesma divisão, cada porta é de um só programa. Se dois servidores partilharem a rede, um deles tem de usar outra porta. É por isso que convém que a porta seja uma variável.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "taken"
+code = '''
 FROM docker.io/library/python:3.15.2-alpine3.24
 ENV PORT=8080
-EXPOSE 8080
-USER 10001
-CMD ["sh", "-c", "exec python -m http.server \"$PORT\" --bind 0.0.0.0"]
+CMD ["sh", "-c", "exec python -m http.server $PORT"]
+
+### $ podman run -d --name kitchen app
+### $ podman exec kitchen sh -c 'until wget -q -O /dev/null http://127.0.0.1:8080/; do sleep 1; done 2>/dev/null; echo ready'
+### $ podman run --rm --network container:kitchen app
 '''
-line_comments = [
-  "The base image.",
-  "The port, as configuration.",
-  "Documents it (it publishes nothing by itself).",
-  "Non-root, so a port above 1024.",
-  "`exec` keeps Python as process 1; `0.0.0.0` accepts connections from other containers and published ports.",
+error = "Address in use"
+fixed = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+ENV PORT=8080
+CMD ["sh", "-c", "exec python -m http.server $PORT"]
+
+### $ podman run -d --name kitchen app
+### $ podman exec kitchen sh -c 'until wget -q -O /dev/null http://127.0.0.1:8080/; do sleep 1; done 2>/dev/null; echo ready'
+### $ podman run -d --name bar --network container:kitchen -e PORT=9090 app
+### $ podman exec kitchen sh -c 'until wget -q -O /dev/null http://127.0.0.1:9090/; do sleep 1; done 2>/dev/null; echo ready too'
+'''
+note.en = '''
+Port 8080 belongs to `kitchen`. The second one starts on 9090, with the same image. And `kitchen` reaches it at `127.0.0.1`, because the room is the same.
+'''
+note.pt = '''
+A porta 8080 é da `kitchen`. O segundo arranca na 9090, com a mesma imagem. E a `kitchen` chega a ele em `127.0.0.1`, porque a divisão é a mesma.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "listen"
+md.en = '''
+## Who may knock
+
+A server chooses **where it listens**:
+
+- on `127.0.0.1`, it only answers whoever is in the same room and uses that address;
+- on `0.0.0.0`, it answers on all the addresses of the container.
+
+From outside, people arrive at **another** address of the container. That is why a server in a container listens on `0.0.0.0`. Below, `127.0.0.2` plays the part of that other address.
+'''
+md.pt = '''
+## Quem pode bater à porta
+
+Um servidor escolhe **onde escuta**:
+
+- em `127.0.0.1`, só responde a quem está na mesma divisão e usa esse endereço;
+- em `0.0.0.0`, responde em todos os endereços do contentor.
+
+De fora, chega-se por **outro** endereço do contentor. É por isso que um servidor num contentor escuta em `0.0.0.0`. Aqui em baixo, o `127.0.0.2` faz o papel desse outro endereço.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "addresses"
+code = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+COPY try.py /try.py
+CMD ["python", "/try.py"]
+
+### try.py
+import socket
+
+for listen in ("127.0.0.1", "0.0.0.0"):
+    server = socket.create_server((listen, 0))
+    port = server.getsockname()[1]
+    for address in ("127.0.0.1", "127.0.0.2"):
+        client = socket.socket()
+        answer = "nobody" if client.connect_ex((address, port)) else "answers"
+        client.close()
+        print(f"listens on {listen}, knock on {address}: {answer}")
+    server.close()
+'''
+output = '''
+listens on 127.0.0.1, knock on 127.0.0.1: answers
+listens on 127.0.0.1, knock on 127.0.0.2: nobody
+listens on 0.0.0.0, knock on 127.0.0.1: answers
+listens on 0.0.0.0, knock on 127.0.0.2: answers
+'''
+note.en = '''
+Only the third and the fourth would serve customers from outside.
+'''
+note.pt = '''
+Só o terceiro e o quarto serviriam clientes de fora.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "real"
+md.en = '''
+## On your computer
+
+There are three more pieces, which this course explains and does not run, because they would create networks and open ports on your machine:
+
+- **a pod.** `podman pod create --name shop` creates a room, and `podman run --pod shop …` puts a container in it. It is the same as `--network container:`, with a name for the whole group. Kubernetes uses pods too;
+- **a network with a name.** `podman network create shop` creates it, and the containers started with `--network shop` find each other **by name**: there, `http://kitchen:8080` works, because Podman answers with the address;
+- **a published port.** `-p 8080:80` opens port 8080 of your computer and takes it to port 80 of the container. First yours, then its own. `-p 127.0.0.1:8080:80` opens it only for you. Without `root`, your port has to be 1024 or higher.
+
+`EXPOSE 80` opens nothing: it is a note for whoever reads.
+'''
+md.pt = '''
+## No teu computador
+
+Há mais três peças, que este curso explica e não corre, porque criariam redes e abririam portas na tua máquina:
+
+- **um pod.** O `podman pod create --name shop` cria uma divisão, e o `podman run --pod shop …` põe lá um contentor. É o mesmo que o `--network container:`, com um nome para o grupo todo. O Kubernetes também usa pods;
+- **uma rede com nome.** O `podman network create shop` cria-a, e os contentores arrancados com `--network shop` encontram-se **pelo nome**: aí, o `http://kitchen:8080` funciona, porque o Podman responde com o endereço;
+- **uma porta publicada.** O `-p 8080:80` abre a porta 8080 do teu computador e leva-a à porta 80 do contentor. Primeiro a tua, depois a dele. O `-p 127.0.0.1:8080:80` abre-a só para ti. Sem o `root`, a tua porta tem de ser a 1024 ou acima.
+
+O `EXPOSE 80` não abre nada: é uma nota para quem lê.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "outside"
+question.en = "The server works with `podman exec`, but nobody reaches it through `-p 8080:8080`. What do you check first?"
+question.pt = "O servidor funciona com `podman exec`, mas ninguém lhe chega pelo `-p 8080:8080`. O que verificas primeiro?"
+options = [
+  { en = "If it listens on `127.0.0.1` instead of `0.0.0.0`", pt = "Se escuta em `127.0.0.1` em vez de `0.0.0.0`" },
+  { en = "If the `EXPOSE` is missing", pt = "Se falta o `EXPOSE`" },
+  { en = "If the container has a name", pt = "Se o contentor tem nome" },
 ]
-explanation = "A server bound to 127.0.0.1 only answers inside its own namespace: published ports and other containers on a network cannot reach it."
+answer = 0
+why.en = "`podman exec` is inside the room. Whoever comes through the published port arrives at another address."
+why.pt = "O `podman exec` está dentro da divisão. Quem vem pela porta publicada chega por outro endereço."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it does", pt = "O que faz" },
+]
+rows = [
+  [
+    { en = "`127.0.0.1`", pt = "`127.0.0.1`" },
+    { en = "this container", pt = "este contentor" },
+  ],
+  [
+    { en = "`0.0.0.0`", pt = "`0.0.0.0`" },
+    { en = "listen on all the addresses", pt = "escutar em todos os endereços" },
+  ],
+  [
+    { en = "`--network container:kitchen`", pt = "`--network container:kitchen`" },
+    { en = "enters the network of `kitchen`", pt = "entra na rede do `kitchen`" },
+  ],
+  [
+    { en = "`--pod shop`", pt = "`--pod shop`" },
+    { en = "enters the pod `shop`", pt = "entra no pod `shop`" },
+  ],
+  [
+    { en = "`--network shop`", pt = "`--network shop`" },
+    { en = "a network where the names work", pt = "uma rede onde os nomes funcionam" },
+  ],
+  [
+    { en = "`-p 8080:80`", pt = "`-p 8080:80`" },
+    { en = "port 8080 of your computer goes to port 80 of the container", pt = "a porta 8080 do teu computador vai para a 80 do contentor" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "pm-u7-x1-closed-door"
+title = "The door that nobody sees"
+points = 25
+difficulty = 7
+task = "fix"
+intro = "It answers itself, and nobody else."
+instructions = '''
+This website works when it is tried from the inside, and does not answer anybody from outside. **Fix** the `Containerfile`:
+
+- the server listens on **all** the addresses, port 8080 (the option `--bind` says where);
+- the image goes on running as `1001`, and serves `/srv/www`.
+
+The grader knocks on `127.0.0.2`, an address that is not the one of the inside.
+'''
+hints = [
+  { en = "`127.0.0.1` is only the inside. Which address means «all»?", pt = "O `127.0.0.1` é só o lado de dentro. Que endereço quer dizer «todos»?" },
+  { en = "`--bind 0.0.0.0`: in the list they are two items, `\"--bind\", \"0.0.0.0\"`.", pt = "`--bind 0.0.0.0`: na lista são dois elementos, `\"--bind\", \"0.0.0.0\"`." },
+]
+[unit.step.pt]
+title = "A porta que ninguém vê"
+intro = "Responde a si próprio, e a mais ninguém."
+instructions = '''
+Este site funciona quando se experimenta por dentro, e não responde a ninguém de fora. **Corrige** o `Containerfile`:
+
+- o servidor escuta em **todos** os endereços, na porta 8080 (a opção `--bind` diz onde);
+- a imagem continua a correr como `1001`, e serve a `/srv/www`.
+
+O avaliador bate em `127.0.0.2`, um endereço que não é o de dentro.
+'''
+
+[unit.step.project]
+main = "Containerfile"
+readonly = ["index.html"]
+explanation = '''
+A published port and the other containers arrive at the address that Podman gave to the container, and not at its `127.0.0.1`. Many programs listen only on `127.0.0.1` by default, for safety on your computer.
+'''
+
+[unit.step.project.starter]
+"Containerfile" = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+COPY index.html /srv/www/index.html
+USER 1001
+EXPOSE 8080
+CMD ["python", "-m", "http.server", "8080", "--bind", "127.0.0.1", "--directory", "/srv/www"]
+'''
+"index.html" = '''
+Open from 12:00 to 22:00
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["podman", "build", "-t", "site", "."]
+message = "The Containerfile must build."
+
+[[run]]
+cmd = ["podman", "run", "-d", "--name", "site", "site"]
+message = "The site starts in the background."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "--network", "container:site", "docker.io/library/alpine:3.24.4", "wget", "-q", "-T", "3", "-O", "-", "http://127.0.0.1:8080/"]
+retries = 10
+output_contains = ["Open from 12:00 to 22:00"]
+message = "The site answers on 127.0.0.1, port 8080."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "--network", "container:site", "docker.io/library/alpine:3.24.4", "wget", "-q", "-T", "3", "-O", "-", "http://127.0.0.2:8080/"]
+retries = 2
+output_contains = ["Open from 12:00 to 22:00"]
+message = "The site answers on the other addresses too: it must listen on 0.0.0.0."
+
+[[run]]
+cmd = ["podman", "exec", "site", "id", "-u"]
+output_contains = ["1001"]
+message = "The image runs as user 1001."
+'''
+
+[unit.step.project.solution]
+"Containerfile" = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+COPY index.html /srv/www/index.html
+USER 1001
+EXPOSE 8080
+CMD ["python", "-m", "http.server", "8080", "--bind", "0.0.0.0", "--directory", "/srv/www"]
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "pm-u7-x2-port"
+title = "Any port"
+points = 30
+difficulty = 7
+task = "complete"
+intro = "The same image, twice in the same room."
+instructions = '''
+**Complete** the `Containerfile`, so that two copies of this website can share the same network, each one with its port:
+
+- the port comes from the variable `PORT`, which is `8080` by default;
+- the server is `python -m http.server`, listens on all the addresses, and serves `/srv/www`;
+- it runs as `1001`, and Python is program number 1: in a `sh -c`, use `exec`.
+'''
+hints = [
+  { en = "Only a shell changes `$PORT` into its value, so the command is `[\"sh\", \"-c\", \"…\"]`.", pt = "Só uma shell troca `$PORT` pelo valor, por isso o comando é `[\"sh\", \"-c\", \"…\"]`." },
+  { en = "`ENV PORT=8080`, `USER 1001` and `CMD [\"sh\", \"-c\", \"exec python -m http.server $PORT --bind 0.0.0.0 --directory /srv/www\"]`.", pt = "`ENV PORT=8080`, `USER 1001` e `CMD [\"sh\", \"-c\", \"exec python -m http.server $PORT --bind 0.0.0.0 --directory /srv/www\"]`." },
+]
+[unit.step.pt]
+title = "Qualquer porta"
+intro = "A mesma imagem, duas vezes na mesma divisão."
+instructions = '''
+**Completa** o `Containerfile`, para duas cópias deste site poderem partilhar a mesma rede, cada uma com a sua porta:
+
+- a porta vem da variável `PORT`, que é `8080` por omissão;
+- o servidor é o `python -m http.server`, escuta em todos os endereços, e serve a `/srv/www`;
+- corre como `1001`, e o Python é o programa número 1: num `sh -c`, usa o `exec`.
+'''
+
+[unit.step.project]
+main = "Containerfile"
+readonly = ["index.html"]
+explanation = '''
+The image does not know where it is going to live. With the port in a variable, whoever runs it decides, without building it again.
+'''
+
+[unit.step.project.starter]
+"Containerfile" = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+COPY index.html /srv/www/index.html
+# TODO: the variable, the user, and a command that uses the port
+CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
+'''
+"index.html" = '''
+Table for two?
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["podman", "build", "-t", "site", "."]
+message = "The Containerfile must build."
+
+[[run]]
+cmd = ["podman", "run", "-d", "--name", "one", "site"]
+message = "The first copy starts."
+
+[[run]]
+cmd = ["podman", "run", "-d", "--name", "two", "--network", "container:one", "-e", "PORT=9090", "site"]
+message = "The second copy starts in the same network, with PORT=9090."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "--network", "container:one", "docker.io/library/alpine:3.24.4", "wget", "-q", "-T", "3", "-O", "-", "http://127.0.0.2:8080/"]
+retries = 10
+output_contains = ["Table for two?"]
+message = "With no PORT, the site answers on 8080, on all the addresses."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "--network", "container:one", "docker.io/library/alpine:3.24.4", "wget", "-q", "-T", "3", "-O", "-", "http://127.0.0.2:9090/"]
+retries = 10
+output_contains = ["Table for two?"]
+message = "With -e PORT=9090, the site answers on 9090."
+
+[[run]]
+cmd = ["podman", "exec", "two", "sh", "-c", "tr \"\\0\" \" \" < /proc/1/cmdline"]
+output_matches = ["^\\S*python"]
+message = "Python is program number 1: write exec before python in the sh -c."
+
+[[run]]
+cmd = ["podman", "exec", "two", "id", "-u"]
+output_contains = ["1001"]
+message = "The image runs as user 1001."
+'''
+
+[unit.step.project.solution]
+"Containerfile" = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+COPY index.html /srv/www/index.html
+ENV PORT=8080
+EXPOSE 8080
+USER 1001
+CMD ["sh", "-c", "exec python -m http.server $PORT --bind 0.0.0.0 --directory /srv/www"]
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -3852,6 +4725,22 @@ fetches the URL in `API_URL` and prints the answer. Write `client/Containerfile`
 
 The grader builds both images, starts `api`, runs the client in its namespace (it must print
 `healthy`), and runs the client alone (with its own namespace it must fail: nothing listens there).
+'''
+hints = [
+  { en = "Inside the same network, the API is at the address that means «here».", pt = "Dentro da mesma rede, a API está no endereço que quer dizer «aqui»." },
+  { en = "`ENV API_URL=http://127.0.0.1:8080/health`, and a `USER 10001` is also missing.", pt = "`ENV API_URL=http://127.0.0.1:8080/health`, e falta também um `USER 10001`." },
+]
+[unit.step.pt]
+title = "Dois contentores, um localhost"
+intro = "Configura um cliente para chegar a uma API na mesma rede, como fazem os contentores de um pod."
+instructions = '''
+O `api/` é um serviço acabado: responde `healthy` em `http://<máquina>:8080/health`. O `client/check.py` vai buscar o URL da `API_URL` e escreve a resposta. Escreve o `client/Containerfile` para que:
+
+- parta de `docker.io/library/python:3.15.2-alpine3.24` e copie o `check.py` para `/app/check.py`;
+- a `API_URL` seja por omissão o URL de saúde da API **visto de dentro da rede da API** (o avaliador corre o cliente com `--network container:api`, como dois contentores num pod);
+- corra com um utilizador que não é o root (UID 10001), e por omissão com `python /app/check.py`.
+
+O avaliador constrói as duas imagens, arranca a `api`, corre o cliente na rede dela (tem de escrever `healthy`) e corre o cliente sozinho (tem de falhar: na rede só dele ninguém escuta).
 '''
 
 [unit.step.project]
@@ -3968,146 +4857,797 @@ CMD ["python", "/app/check.py"]
 [[unit]]
 id = "pm-u8-compose"
 title = "Compose"
-level = "advanced"
+intro = '''
+One container is easy. A restaurant has several: the website, the orders, the cache. Starting them by hand, in the right order and with the right options, is a list of long commands that somebody will get wrong. **Compose** puts that list in one file, `compose.yaml`, and starts everything with one command.
+'''
 difficulty = 8
-intro = "A multi-service application in one YAML file: services, their images, configuration, dependencies, volumes, networks and secrets."
-concepts = '''
-Running an application by hand means a `podman run` per service, with the right networks, volumes,
-environment and start order. The **Compose specification** describes all of it in one file,
-`compose.yaml`:
+level = "advanced"
 
-```yaml
-services:
-  web:
-    build: ./web                 # or image: … to use a ready image
-    ports: ["8080:8080"]
-    environment:
-      DATABASE_HOST: db          # services find each other by name
-    depends_on:
-      db:
-        condition: service_healthy
-  db:
-    image: docker.io/library/postgres:17.12-alpine3.24
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres"]
-volumes:
-  db-data: {}
-```
-
-The pieces you will use most:
-
-| Key | Meaning |
-|---|---|
-| `build` / `image` | build from a folder, or run an existing image (pin the tag) |
-| `ports` | `"HOST:CONTAINER"` — quote it: YAML reads `60:60` as a number in base 60 |
-| `environment` | variables; `${VAR}` is interpolated from your shell or `.env` file |
-| `depends_on` + `condition: service_healthy` | start only after the dependency's health check passes |
-| `volumes` | named volumes (declared at the top level) or bind mounts |
-| `networks` | user-defined networks; `internal: true` cuts them off from the outside |
-| `secrets` | files mounted at `/run/secrets/<name>` instead of passwords in the environment |
-| `healthcheck` | the same as `HEALTHCHECK`, per service |
-
-**Secrets do not go in `environment`.** A `POSTGRES_PASSWORD: hunter2` in `compose.yaml` ends up in
-git, in `podman inspect` and in every process listing. The official PostgreSQL image reads
-`POSTGRES_PASSWORD_FILE` instead, pointing at a secret file.
-
-**Running it with Podman.** `podman compose up` hands the file to a compose provider — `docker-compose`
-(talking to Podman's API socket) or `podman-compose` (which turns it into `podman` commands). Podman
-also has its own path: `podman kube play pod.yaml` runs Kubernetes YAML, and `podman kube generate`
-writes it from running containers.
-
-**In this course** the compose file is graded by **reading it**: hidden checks verify each service, its
-dependencies, networks, volumes and secrets, the way a reviewer would. `podman compose up` is not run —
-it would publish ports on your machine and create networks next to your own. The web service's image
-is still built and started for real.
-
-Official docs: https://docs.podman.io/en/v4.9.3/markdown/podman-compose.1.html and
-https://docs.docker.com/reference/compose-file/
+[unit.pt]
+title = "Compose"
+intro = '''
+Um contentor é fácil. Um restaurante tem vários: o site, os pedidos, a cache. Arrancá-los à mão, pela ordem certa e com as opções certas, é uma lista de comandos compridos em que alguém se vai enganar. O **Compose** põe essa lista num ficheiro, `compose.yaml`, e arranca tudo com um só comando.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "pm-c8-compose"
-title = "One file instead of ten commands"
+id = "pm-u8-lesson"
+title = "The whole restaurant in one file"
 points = 5
-difficulty = 1
+difficulty = 8
 intro = '''
-What a compose file replaces, line by line.
+Each line of the file is an option you already know.
 '''
-body = '''
-| By hand | In `compose.yaml` |
-|---|---|
-| `podman network create backend --internal` | `networks: {backend: {internal: true}}` |
-| `podman volume create db-data` | `volumes: {db-data: {}}` |
-| `podman run -d --name db --network backend -v db-data:/var/lib/postgresql/data postgres` | `services.db` |
-| wait until the database is ready | `depends_on: {db: {condition: service_healthy}}` |
-| `podman build -t web ./web && podman run -d -p 8080:8080 web` | `services.web` |
-
-The file is also documentation: anyone can read which services exist, how they connect and what they
-persist, and review a change to it like any other code.
+[unit.step.pt]
+title = "O restaurante todo num ficheiro"
+intro = '''
+Cada linha do ficheiro é uma opção que já conheces.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "pm-d8-image"
-title = "The image a compose service builds"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-intro = '''
-The web service of the challenge is built from this Containerfile.
-'''
-prompt = '''
-Type the Containerfile of the shop's web service.
-'''
-target = '''
-FROM docker.io/library/python:3.15.2-alpine3.24
-WORKDIR /app
-COPY app.py .
-ENV DATABASE_HOST=localhost
-USER 10001
-EXPOSE 8080
-CMD ["python", "app.py"]
-'''
-line_comments = [
-  "The base image.",
-  "The application folder.",
-  "The code.",
-  "A default; compose sets DATABASE_HOST=db.",
-  "Non-root.",
-  "The port compose publishes.",
-  "The server.",
-]
-explanation = "Compose builds it from `build: ./web` and passes `environment` to the container, overriding the ENV default."
+[[unit.step.lesson]]
+kind = "text"
+id = "file"
+md.en = '''
+## The file
 
-[[unit.step]]
-kind = "drill"
-id = "pm-d8-healthy"
-title = "A dependency that reports when it is ready"
-points = 10
-difficulty = 3
-placeholder_policy = "shown"
-intro = '''
-A database image whose health check compose can wait for.
+A `compose.yaml` has a list of **services**. Each one is a container, with a name:
+
+```yaml
+services:
+  menu:
+    build: ./menu
+    environment:
+      CITY: Luanda
+    volumes:
+      - prices:/data
+
+volumes:
+  prices: {}
+```
+
+- `build` builds the image of a folder; `image` uses one that already exists;
+- `environment` is the `-e`, and `volumes` is the `-v`;
+- the volumes with a name are also written at the end, at the top level.
+
+In YAML the spaces at the beginning of the line count: they say what is inside what.
+
+`podman compose up -d` builds and starts everything, and `podman compose down` ends it. Podman gives the file to a helper program, `podman-compose` or `docker-compose`, which has to be installed. In this course Compose is **not** run, because it would create networks and open ports on your machine. In the programs of this lesson you do by hand what it would do.
 '''
-prompt = '''
-Type the Containerfile of a database-like service with a health check.
+md.pt = '''
+## O ficheiro
+
+Um `compose.yaml` tem uma lista de **serviços**. Cada um é um contentor, com um nome:
+
+```yaml
+services:
+  menu:
+    build: ./menu
+    environment:
+      CITY: Luanda
+    volumes:
+      - prices:/data
+
+volumes:
+  prices: {}
+```
+
+- o `build` constrói a imagem de uma pasta; o `image` usa uma que já existe;
+- o `environment` é o `-e`, e o `volumes` é o `-v`;
+- os volumes com nome escrevem-se também no fim, no nível de cima.
+
+Em YAML os espaços no início da linha contam: dizem o que está dentro de quê.
+
+O `podman compose up -d` constrói e arranca tudo, e o `podman compose down` acaba. O Podman entrega o ficheiro a um programa ajudante, o `podman-compose` ou o `docker-compose`, que tem de estar instalado. Neste curso o Compose **não** se corre, porque criaria redes e abriria portas na tua máquina. Nos programas desta lição fazes à mão o que ele faria.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "by-hand"
+code = '''
 FROM docker.io/library/alpine:3.24.4
-RUN adduser -S -D -H -u 70 db
-USER 70
-HEALTHCHECK --interval=5s --timeout=3s --retries=5 CMD test -f /tmp/ready
-CMD ["sh", "-c", "sleep 3 && touch /tmp/ready && exec sleep infinity"]
+RUN mkdir /data && echo "fish 2500" > /data/menu.txt
+CMD ["sh", "-c", "echo $CITY; cat /data/menu.txt"]
+
+### compose.yaml
+services:
+  menu:
+    build: .
+    environment:
+      CITY: Luanda
+    volumes:
+      - prices:/data
+
+volumes:
+  prices: {}
+
+### $ podman build -t menu .
+### $ podman volume create prices
+### $ podman run --rm -e CITY=Luanda -v prices:/data menu
 '''
-line_comments = [
-  "The base image.",
-  "A service user.",
-  "Run as that user.",
-  "Healthy once /tmp/ready exists; `depends_on: condition: service_healthy` waits for it.",
-  "Pretends to start up for three seconds, then reports ready.",
+output = '''
+Luanda
+fish 2500
+'''
+note.en = '''
+The three commands are the three things that the file asks for: build, create the volume, start with the options. The file is only there for you to compare: nobody read it.
+'''
+note.pt = '''
+Os três comandos são as três coisas que o ficheiro pede: construir, criar o volume, arrancar com as opções. O ficheiro está ali só para comparares: ninguém o leu.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "names"
+md.en = '''
+## The names are addresses
+
+Compose creates a network for the project, and in it each service answers by its **name**. If the cache is the service `cache`, the address is `redis://cache:6379`, and not `localhost`: remember that `localhost` is the container itself.
+
+`ports: ["8000:8000"]` is the `-p`. Only the services that people use from outside need it. The cache talks to the others through the network, so it publishes nothing.
+'''
+md.pt = '''
+## Os nomes são endereços
+
+O Compose cria uma rede para o projecto, e nela cada serviço responde pelo **nome**. Se a cache for o serviço `cache`, o endereço é `redis://cache:6379`, e não `localhost`: lembra-te de que o `localhost` é o próprio contentor.
+
+O `ports: ["8000:8000"]` é o `-p`. Só precisam dele os serviços que as pessoas usam de fora. A cache fala com os outros pela rede, por isso não publica nada.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "ready"
+md.en = '''
+## Started is not ready
+
+`depends_on` says that one service starts after another. But starting is not being ready: the kitchen opens the door and still has to light the oven.
+'''
+md.pt = '''
+## Arrancar não é estar pronto
+
+O `depends_on` diz que um serviço arranca depois de outro. Mas arrancar não é estar pronto: a cozinha abre a porta e ainda tem de acender o forno.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-ready"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+CMD ["sh", "-c", "sleep 3; echo 'fish 2500' > /data/menu.txt; exec sleep 60"]
+
+### $ podman volume create prices
+### $ podman run -d --name kitchen -v prices:/data app
+### $ podman run --rm -v prices:/data app cat /data/menu.txt
+'''
+error = "can't open '/data/menu.txt'"
+fixed = '''
+FROM docker.io/library/alpine:3.24.4
+CMD ["sh", "-c", "sleep 3; echo 'fish 2500' > /data/menu.txt; exec sleep 60"]
+
+### $ podman volume create prices
+### $ podman run -d --name kitchen -v prices:/data app
+### $ podman exec kitchen sh -c 'until test -f /data/menu.txt; do sleep 1; done; echo ready'
+### $ podman run --rm -v prices:/data app cat /data/menu.txt
+'''
+note.en = '''
+`kitchen` had started, and three seconds were still missing. Asking «are you ready?» before going on solves it. In Compose, whoever asks is a **health check**.
+'''
+note.pt = '''
+A `kitchen` já tinha arrancado, e ainda faltavam três segundos. Perguntar «estás pronta?» antes de avançar resolve. No Compose, quem pergunta é um **teste de saúde** (health check).
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "health"
+md.en = '''
+## Waiting for the health
+
+The service that takes time says how to test it, and the other waits until the test passes:
+
+```yaml
+services:
+  api:
+    build: ./api
+    depends_on:
+      cache:
+        condition: service_healthy
+  cache:
+    image: docker.io/library/redis:8.12.0-alpine3.23
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+```
+
+Without `condition: service_healthy`, Compose only waits for the start.
+'''
+md.pt = '''
+## Esperar pela saúde
+
+O serviço que demora diz como se testa, e o outro espera até o teste passar:
+
+```yaml
+services:
+  api:
+    build: ./api
+    depends_on:
+      cache:
+        condition: service_healthy
+  cache:
+    image: docker.io/library/redis:8.12.0-alpine3.23
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+```
+
+Sem o `condition: service_healthy`, o Compose só espera pelo arranque.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "up"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+CMD ["sleep", "60"]
+
+### compose.yaml
+services:
+  api:
+    build: .
+    depends_on:
+      kitchen:
+        condition: service_healthy
+  kitchen:
+    build: .
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 1s
+
+### $ podman run -d --name kitchen app
+### $ podman exec kitchen touch /tmp/ready
+### $ podman exec kitchen test -f /tmp/ready
+### $ podman run -d --name api app
+'''
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "network", value = "\"created\"" },
+  { name = "kitchen", value = "nothing" },
+  { name = "api", value = "nothing" },
 ]
-explanation = "With Podman, build it with `--format docker` so the HEALTHCHECK is kept (unit 9)."
+[unit.step.lesson.frames.note]
+en = "`podman compose up` reads the file and creates the network. `api` depends on `kitchen`, so it waits."
+pt = "O `podman compose up` lê o ficheiro e cria a rede. A `api` depende da `kitchen`, por isso espera."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "network", value = "\"created\"" },
+  { name = "kitchen", value = "\"started\"" },
+  { name = "api", value = "\"waits\"" },
+]
+[unit.step.lesson.frames.note]
+en = "`kitchen` starts first. It is not ready yet."
+pt = "A `kitchen` arranca primeiro. Ainda não está pronta."
+
+[[unit.step.lesson.frames]]
+line = 14
+stack = [
+  { name = "network", value = "\"created\"" },
+  { name = "kitchen", value = "\"starting, the test fails\"" },
+  { name = "api", value = "\"waits\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Every second, the test runs inside `kitchen`."
+pt = "De segundo a segundo, o teste corre dentro da `kitchen`."
+
+[[unit.step.lesson.frames]]
+line = 14
+stack = [
+  { name = "network", value = "\"created\"" },
+  { name = "kitchen", value = "\"healthy\"" },
+  { name = "api", value = "\"waits\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The file appeared, and the test passed."
+pt = "O ficheiro apareceu, e o teste passou."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "network", value = "\"created\"" },
+  { name = "kitchen", value = "\"healthy\"" },
+  { name = "api", value = "\"started\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The condition is true. Only now does `api` start."
+pt = "A condição cumpriu-se. Só agora a `api` arranca."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "secrets"
+md.en = '''
+## Passwords in another file
+
+A password in `environment` ends up in git and in `podman inspect`. A **secret** is a file that the container finds in `/run/secrets/`:
+
+```yaml
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+
+secrets:
+  db_password:
+    file: ./db_password.txt
+```
+
+The variable has only the **path**. The file `db_password.txt` stays in your computer, outside git.
+'''
+md.pt = '''
+## As palavras-passe noutro ficheiro
+
+Uma palavra-passe no `environment` acaba no git e no `podman inspect`. Um **segredo** (secret) é um ficheiro que o contentor encontra em `/run/secrets/`:
+
+```yaml
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+
+secrets:
+  db_password:
+    file: ./db_password.txt
+```
+
+A variável só tem o **caminho**. O ficheiro `db_password.txt` fica no teu computador, fora do git.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "safe"
+md.en = '''
+## The same precautions
+
+What you learned to limit is also written in the file:
+
+```yaml
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+```
+
+`cap_drop: [ALL]` takes from the program the special powers of the system, and `restart` starts it again if it ends.
+
+Two values need quotes, always: `"8000:8000"` and `"10001:10001"`. Without them, some versions of YAML read `22:22` as a number.
+'''
+md.pt = '''
+## As mesmas cautelas
+
+O que aprendeste a limitar também se escreve no ficheiro:
+
+```yaml
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+```
+
+O `cap_drop: [ALL]` tira ao programa os poderes especiais do sistema, e o `restart` volta a arrancá-lo se ele acabar.
+
+Dois valores precisam de aspas, sempre: `"8000:8000"` e `"10001:10001"`. Sem elas, algumas versões do YAML lêem `22:22` como um número.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "limits"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+COPY report.sh /report.sh
+CMD ["sh", "/report.sh"]
+
+### report.sh
+echo "user $(id -u)"
+echo test 2>/dev/null > /tmp/note && echo "writes in /tmp" || echo "cannot write in /tmp"
+(echo test > /note) 2>/dev/null && echo "writes in /" || echo "cannot write in /"
+
+### compose.yaml
+services:
+  report:
+    build: .
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+
+### $ podman run --rm app
+### $ podman run --rm -u 10001:10001 --read-only --tmpfs /tmp app
+'''
+output = '''
+$ podman run --rm app
+user 0
+writes in /tmp
+writes in /
+$ podman run --rm -u 10001:10001 --read-only --tmpfs /tmp app
+user 10001
+writes in /tmp
+cannot write in /
+'''
+note.en = '''
+The second command is what Compose would do with this file. The image is the same: the limits come from whoever runs it.
+'''
+note.pt = '''
+O segundo comando é o que o Compose faria com este ficheiro. A imagem é a mesma: os limites vêm de quem a corre.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "localhost"
+question.en = "In Compose, `api` has `CACHE: redis://localhost:6379` and does not find the service `cache`. What do you change?"
+question.pt = "No Compose, a `api` tem `CACHE: redis://localhost:6379` e não encontra o serviço `cache`. O que mudas?"
+options = [
+  { en = "I publish the port of the cache", pt = "Publico a porta da cache" },
+  { en = "I write `redis://cache:6379`", pt = "Escrevo `redis://cache:6379`" },
+  { en = "I add `depends_on`", pt = "Acrescento o `depends_on`" },
+]
+answer = 1
+why.en = "`localhost` is the container of `api`. On the network of the project, the address is the name of the service."
+why.pt = "O `localhost` é o contentor da `api`. Na rede do projecto, o endereço é o nome do serviço."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "In compose.yaml", pt = "No compose.yaml" },
+  { en = "With podman run", pt = "Com o podman run" },
+]
+rows = [
+  [
+    { en = "`environment`", pt = "`environment`" },
+    { en = "`-e`", pt = "`-e`" },
+  ],
+  [
+    { en = "`volumes`", pt = "`volumes`" },
+    { en = "`-v`", pt = "`-v`" },
+  ],
+  [
+    { en = "`ports`", pt = "`ports`" },
+    { en = "`-p`", pt = "`-p`" },
+  ],
+  [
+    { en = "`user`, `read_only`, `tmpfs`", pt = "`user`, `read_only`, `tmpfs`" },
+    { en = "`-u`, `--read-only`, `--tmpfs`", pt = "`-u`, `--read-only`, `--tmpfs`" },
+  ],
+  [
+    { en = "`depends_on` with `service_healthy`", pt = "`depends_on` com `service_healthy`" },
+    { en = "wait by hand before the next one", pt = "esperar à mão antes do seguinte" },
+  ],
+  [
+    { en = "the name of the service", pt = "o nome do serviço" },
+    { en = "`--name`, on a network with a name", pt = "`--name`, numa rede com nome" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "pm-u8-x1-three-mistakes"
+title = "Three mistakes in a review"
+points = 25
+difficulty = 8
+task = "fix"
+intro = "It starts, sometimes works, and leaves a door open."
+instructions = '''
+A colleague asks you to review this `compose.yaml`. **Fix** the three mistakes, and leave the rest as it is:
+
+- `orders` looks for the database at `localhost`, and it is in the service `db`;
+- `orders` starts before the database is ready, although `db` has a health check;
+- the port of the database is open to the outside, and only `orders` uses it.
+'''
+hints = [
+  { en = "`depends_on` has two forms. The list only orders the start; the other one has a condition for each service.", pt = "O `depends_on` tem duas formas. A lista só ordena o arranque; a outra tem uma condição para cada serviço." },
+  { en = "`depends_on:`, inside it `db:`, and inside that `condition: service_healthy`. In `db`, delete the two lines of `ports`.", pt = "`depends_on:`, lá dentro `db:`, e dentro deste `condition: service_healthy`. No `db`, apaga as duas linhas do `ports`." },
+]
+[unit.step.pt]
+title = "Três erros numa revisão"
+intro = "Arranca, às vezes funciona, e deixa uma porta aberta."
+instructions = '''
+Um colega pede-te que revejas este `compose.yaml`. **Corrige** os três erros, e deixa o resto como está:
+
+- o `orders` procura a base de dados em `localhost`, e ela está no serviço `db`;
+- o `orders` arranca antes de a base de dados estar pronta, embora o `db` tenha um teste de saúde;
+- a porta da base de dados está aberta para fora, e só o `orders` a usa.
+'''
+
+[unit.step.project]
+main = "compose.yaml"
+readonly = ["orders/Containerfile"]
+explanation = '''
+These three mistakes do not appear when reading an error: one fails only inside the container, another only when the database is slow, and the last one never fails. That is why the file is reviewed.
+'''
+
+[unit.step.project.starter]
+"compose.yaml" = '''
+services:
+  orders:
+    build: ./orders
+    ports:
+      - "8000:8000"
+    environment:
+      DB_HOST: localhost
+    depends_on:
+      - db
+  db:
+    image: docker.io/library/postgres:18.1-alpine3.23
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready"]
+      interval: 5s
+    volumes:
+      - orders-data:/var/lib/postgresql
+
+volumes:
+  orders-data: {}
+'''
+"orders/Containerfile" = '''
+FROM docker.io/library/alpine:3.24.4
+CMD ["sh", "-c", "echo database at ${DB_HOST:?is not set}"]
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["podman", "build", "-t", "orders", "orders"]
+message = "The image of orders builds from ./orders."
+
+[[check]]
+file = "compose.yaml"
+path = "services.orders.environment.DB_HOST"
+equals = "db"
+message = "orders finds the database by the name of its service: DB_HOST: db."
+
+[[check]]
+file = "compose.yaml"
+path = "services.orders.depends_on.db.condition"
+equals = "service_healthy"
+message = "orders waits until db is healthy: depends_on, db, condition: service_healthy."
+
+[[check]]
+file = "compose.yaml"
+path = "services.db.ports"
+exists = false
+message = "db publishes no port."
+
+[[check]]
+file = "compose.yaml"
+path = "services.orders.ports"
+contains = "8000:8000"
+message = "orders goes on publishing \"8000:8000\"."
+
+[[check]]
+file = "compose.yaml"
+path = "services.orders.build"
+one_of = ["./orders", "orders"]
+message = "orders is still built from ./orders."
+
+[[check]]
+file = "compose.yaml"
+path = "services.db.healthcheck.test"
+equals = ["CMD", "pg_isready"]
+message = "db keeps its health check."
+
+[[check]]
+file = "compose.yaml"
+path = "services.db.volumes"
+contains = "orders-data:/var/lib/postgresql"
+message = "db keeps its data in the volume orders-data."
+
+[[check]]
+file = "compose.yaml"
+path = "volumes.orders-data"
+exists = true
+message = "The volume orders-data is declared at the top level."
+'''
+
+[unit.step.project.solution]
+"compose.yaml" = '''
+services:
+  orders:
+    build: ./orders
+    ports:
+      - "8000:8000"
+    environment:
+      DB_HOST: db
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: docker.io/library/postgres:18.1-alpine3.23
+    healthcheck:
+      test: ["CMD", "pg_isready"]
+      interval: 5s
+    volumes:
+      - orders-data:/var/lib/postgresql
+
+volumes:
+  orders-data: {}
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "pm-u8-x2-from-commands"
+title = "From commands to a file"
+points = 30
+difficulty = 8
+task = "complete"
+intro = "Somebody starts this by hand every day."
+instructions = '''
+Every morning somebody writes these commands:
+
+```sh
+podman build -t site ./site
+podman volume create pages
+podman run -d --name site -p 8080:8080 -e CITY=Luanda -v pages:/data \
+  -u 1001:1001 --read-only --tmpfs /tmp --cap-drop ALL site
+```
+
+**Complete** the `compose.yaml` that does the same, with a service called `site`. Write `environment` as a mapping (`CITY: Luanda`), and the values with `:` between quotes.
+'''
+hints = [
+  { en = "`ports`, `volumes`, `tmpfs` and `cap_drop` are lists: one line for each value, with a `-`.", pt = "`ports`, `volumes`, `tmpfs` e `cap_drop` são listas: uma linha para cada valor, com um `-`." },
+  { en = "At the end of the file, without spaces at the beginning: `volumes:` and, inside it, `pages: {}`.", pt = "No fim do ficheiro, sem espaços no início: `volumes:` e, lá dentro, `pages: {}`." },
+]
+[unit.step.pt]
+title = "Dos comandos ao ficheiro"
+intro = "Alguém arranca isto à mão todos os dias."
+instructions = '''
+Todas as manhãs alguém escreve estes comandos:
+
+```sh
+podman build -t site ./site
+podman volume create pages
+podman run -d --name site -p 8080:8080 -e CITY=Luanda -v pages:/data \
+  -u 1001:1001 --read-only --tmpfs /tmp --cap-drop ALL site
+```
+
+**Completa** o `compose.yaml` que faz o mesmo, com um serviço chamado `site`. Escreve o `environment` como chave e valor (`CITY: Luanda`), e os valores com `:` entre aspas.
+'''
+
+[unit.step.project]
+main = "compose.yaml"
+readonly = ["site/Containerfile", "site/site.sh"]
+explanation = '''
+The file says the same as the commands, and it can be kept with the code, read by others and compared with last week's.
+'''
+
+[unit.step.project.starter]
+"compose.yaml" = '''
+services:
+  site:
+    build: ./site
+    # TODO: the options of podman run
+
+# TODO: the volume
+'''
+"site/Containerfile" = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+RUN mkdir /data && chown 1001:1001 /data
+COPY site.sh /site.sh
+USER 1001:1001
+EXPOSE 8080
+CMD ["sh", "/site.sh"]
+'''
+"site/site.sh" = '''
+echo "Welcome to ${CITY:?is not set}" > /data/index.html || exit 1
+exec python -m http.server 8080 --directory /data
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["podman", "build", "-t", "site", "site"]
+message = "The image builds from ./site."
+
+[[run]]
+cmd = ["podman", "volume", "create", "pages"]
+message = "The volume of the pages."
+
+[[run]]
+cmd = ["podman", "run", "-d", "--name", "site", "-e", "CITY=Luanda", "-v", "pages:/data", "-u", "1001:1001", "--read-only", "--tmpfs", "/tmp", "site"]
+message = "The image starts with these options."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "--network", "container:site", "docker.io/library/alpine:3.24.4", "wget", "-q", "-T", "3", "-O", "-", "http://127.0.0.1:8080/"]
+retries = 10
+output_contains = ["Welcome to Luanda"]
+message = "The site answers with these options."
+
+[[check]]
+file = "compose.yaml"
+path = "services.site.build"
+one_of = ["./site", "site"]
+message = "site is built from ./site."
+
+[[check]]
+file = "compose.yaml"
+path = "services.site.ports"
+contains = "8080:8080"
+message = "-p 8080:8080 is ports, with \"8080:8080\" between quotes."
+
+[[check]]
+file = "compose.yaml"
+path = "services.site.environment.CITY"
+equals = "Luanda"
+message = "-e CITY=Luanda is environment, with CITY: Luanda."
+
+[[check]]
+file = "compose.yaml"
+path = "services.site.volumes"
+contains = "pages:/data"
+message = "-v pages:/data is volumes, with pages:/data."
+
+[[check]]
+file = "compose.yaml"
+path = "services.site.user"
+equals = "1001:1001"
+message = "-u 1001:1001 is user, with \"1001:1001\" between quotes."
+
+[[check]]
+file = "compose.yaml"
+path = "services.site.read_only"
+equals = true
+message = "--read-only is read_only: true."
+
+[[check]]
+file = "compose.yaml"
+path = "services.site.tmpfs"
+contains = "/tmp"
+message = "--tmpfs /tmp is tmpfs, a list with /tmp."
+
+[[check]]
+file = "compose.yaml"
+path = "services.site.cap_drop"
+equals = ["ALL"]
+message = "--cap-drop ALL is cap_drop, a list with ALL."
+
+[[check]]
+file = "compose.yaml"
+path = "volumes.pages"
+exists = true
+message = "The volume pages is declared at the top level."
+'''
+
+[unit.step.project.solution]
+"compose.yaml" = '''
+services:
+  site:
+    build: ./site
+    ports:
+      - "8080:8080"
+    environment:
+      CITY: Luanda
+    volumes:
+      - pages:/data
+    user: "1001:1001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+
+volumes:
+  pages: {}
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -4133,6 +5673,22 @@ The shop has a web service (`web/`, finished) and a PostgreSQL database. Write `
   `secrets`.
 
 The grader reads the file and also builds and starts the web image from `./web`.
+'''
+hints = [
+  { en = "Networks, volumes and secrets appear in two places: inside the service, in a list, and declared at the top level.", pt = "As redes, os volumes e os segredos aparecem em dois sítios: dentro do serviço, numa lista, e declarados no nível de cima." },
+  { en = "At the top level: `secrets:`, inside it `db_password:`, and inside that `file: ./db_password.txt`. In `db`, `secrets:` is a list with `db_password`.", pt = "No nível de cima: `secrets:`, lá dentro `db_password:`, e dentro deste `file: ./db_password.txt`. Na `db`, o `secrets:` é uma lista com `db_password`." },
+]
+[unit.step.pt]
+title = "Descreve a loja num compose.yaml"
+intro = "Escreve o compose de um serviço web e da sua base de dados PostgreSQL, como a produção o quer."
+instructions = '''
+A loja tem um serviço web (`web/`, acabado) e uma base de dados PostgreSQL. Escreve o `compose.yaml` com:
+
+- um serviço **`web`** construído a partir de `./web`, com o nome `localhost/shop-web:1.0`, que publica `"8080:8080"`, com `DATABASE_HOST: db` no `environment` (chave e valor), que só arranca quando a `db` está **saudável** (`depends_on` com `condition: service_healthy`), nas redes `frontend` e `backend`;
+- um serviço **`db`** a partir da imagem `docker.io/library/postgres:17.12-alpine3.24`, só na `backend`, que **não** publica portas, com os dados no volume com nome `db-data`, em `/var/lib/postgresql/data`, com o teste de saúde `["CMD", "pg_isready", "-U", "postgres"]`, e com a palavra-passe num **segredo**: o segredo `db_password` (do ficheiro `./db_password.txt`) e `POSTGRES_PASSWORD_FILE: /run/secrets/db_password`. Nunca `POSTGRES_PASSWORD` no ficheiro;
+- no nível de cima, as `networks` (`frontend`, e `backend` com `internal: true`), os `volumes` (`db-data`) e os `secrets`.
+
+O avaliador lê o ficheiro e também constrói e arranca a imagem do serviço web, a partir de `./web`.
 '''
 
 [unit.step.project]
@@ -4370,130 +5926,676 @@ secrets:
 [[unit]]
 id = "pm-u9-health"
 title = "Health checks"
-level = "advanced"
+intro = '''
+The light of the restaurant is on and the door is open. Does it serve food? You only know if you ask for a plate. A container that is «running» only has the light on: the program inside may be stuck. A **health check** asks for a plate from time to time, and says what happened.
+'''
 difficulty = 9
-intro = "A container that runs is not necessarily a service that works: a health check asks the service itself."
-concepts = '''
-`podman ps` says a container is `Up` as long as its main process runs. A web server that deadlocked,
-lost its database or is still loading its cache is `Up` too. A **health check** is a command that runs
-inside the container at intervals and says whether the service really works: exit code 0 is healthy,
-1 is unhealthy.
+level = "advanced"
 
-```dockerfile
-HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1
-```
-
-| Option | Meaning |
-|---|---|
-| `--interval` | time between checks (default 30s) |
-| `--timeout` | a check that takes longer counts as a failure (default 30s) |
-| `--start-period` | failures in this first period do not count — time to start up (default 0) |
-| `--retries` | consecutive failures before the container is `unhealthy` (default 3) |
-
-The status — `starting`, `healthy`, `unhealthy` — shows in `podman ps` and in
-`podman inspect --format '{{.State.Health.Status}}' web`; `podman healthcheck run web` runs the check
-once, now. Compose waits for it (`condition: service_healthy`), and an orchestrator can restart an
-unhealthy container. Kubernetes ignores `HEALTHCHECK` and uses its own probes, but the endpoint you
-expose (`/health`) is the same.
-
-**A good check** tests the service the way a client would (an HTTP request to the app, not "is the
-process alive"), is cheap, has a timeout, and uses a tool that exists in the image — Alpine has
-busybox `wget`; a `scratch` image has nothing, so its program must provide its own check command.
-
-**Podman and the OCI format.** `HEALTHCHECK` is part of the **Docker** image format, not of the OCI
-image specification. Podman builds **OCI** images by default and, building one, warns
-"HEALTHCHECK is not supported for OCI image format and will be ignored". Build with
-**`podman build --format docker`** (or `BUILDAH_FORMAT=docker`) to keep it. Podman's `inspect` shows the
-check at the top level (`Healthcheck`), Docker's under `Config.Healthcheck`. And on a running container,
-Podman runs the checks from a systemd timer; `podman run --health-cmd …` can also set or replace one.
-
-Official docs: https://docs.docker.com/reference/dockerfile/#healthcheck and
-https://docs.podman.io/en/v4.9.3/markdown/podman-healthcheck-run.1.html
+[unit.pt]
+title = "Testes de saúde"
+intro = '''
+A luz do restaurante está acesa e a porta aberta. Serve comida? Só sabes se pedires um prato. Um contentor que está «a correr» só tem a luz acesa: o programa lá dentro pode estar parado. Um **teste de saúde** (health check) pede um prato de vez em quando, e diz o que aconteceu.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "pm-c9-health"
-title = "Up is not healthy"
+id = "pm-u9-lesson"
+title = "Is it running, or is it working?"
 points = 5
-difficulty = 1
+difficulty = 9
 intro = '''
-What the health status adds to "the process is running".
+A question that Podman repeats by itself.
 '''
-body = '''
-| Situation | `podman ps` status | health |
-|---|---|---|
-| just started, loading | Up 2 seconds | starting |
-| serving requests | Up 5 minutes | healthy |
-| deadlocked, every request times out | Up 5 minutes | unhealthy |
-| crashed | Exited (1) | — |
-
-Only the health check can tell the second and third rows apart. Remember, with Podman, to build with
-`--format docker`: an OCI image has no place to keep the check.
+[unit.step.pt]
+title = "Está a correr, ou está a funcionar?"
+intro = '''
+Uma pergunta que o Podman repete sozinho.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "pm-d9-healthcheck"
-title = "An HTTP health check"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-intro = '''
-Ask the service on its health endpoint, with a timeout and a start period.
+[[unit.step.lesson]]
+kind = "text"
+id = "running"
+md.en = '''
+## The light is on
+
+Podman knows one thing about a container: if its first program is still alive. It does not know if it answers.
+
+In this server, the page `/health` says how it is. If the file `/tmp/broken` exists, it answers with an error. It is our way of breaking it on purpose.
 '''
-prompt = '''
-Type the Containerfile of a web service with a health check.
+md.pt = '''
+## A luz está acesa
+
+O Podman sabe uma coisa sobre um contentor: se o primeiro programa dele ainda está vivo. Não sabe se responde.
+
+Neste servidor, a página `/health` diz como ele está. Se existir o ficheiro `/tmp/broken`, responde com um erro. É a nossa maneira de o estragar de propósito.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "light-on"
+code = '''
 FROM docker.io/library/python:3.15.2-alpine3.24
-COPY app.py /app/app.py
-USER 10001
-EXPOSE 8080
-HEALTHCHECK --interval=15s --timeout=2s --start-period=10s --retries=3 \
+COPY server.py /server.py
+CMD ["python", "/server.py"]
+
+### server.py
+import http.server
+import os
+
+
+class Kitchen(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        broken = os.path.exists("/tmp/broken")
+        self.send_response(503 if broken else 200)
+        self.end_headers()
+        self.wfile.write(b"the oven is off\n" if broken else b"ok\n")
+
+
+http.server.HTTPServer(("0.0.0.0", 8080), Kitchen).serve_forever()
+
+### $ podman run -d --name kitchen app
+### $ podman exec kitchen sh -c 'until wget -q -O - http://127.0.0.1:8080/health; do sleep 1; done 2>/dev/null'
+### $ podman exec kitchen sh -c 'touch /tmp/broken; test -d /proc/1 && echo running'
+### $ podman exec kitchen sh -c 'wget -q -O - http://127.0.0.1:8080/health 2>/dev/null || echo "does not serve"'
+'''
+output = '''
+$ podman exec kitchen sh -c 'until wget -q -O - http://127.0.0.1:8080/health; do sleep 1; done 2>/dev/null'
+ok
+$ podman exec kitchen sh -c 'touch /tmp/broken; test -d /proc/1 && echo running'
+running
+$ podman exec kitchen sh -c 'wget -q -O - http://127.0.0.1:8080/health 2>/dev/null || echo "does not serve"'
+does not serve
+'''
+note.en = '''
+The first command waits until the server is ready. In the end, program number 1 is alive, and even so nobody eats. `wget` ends with an error when the answer is a 503.
+'''
+note.pt = '''
+O primeiro comando espera até o servidor estar pronto. No fim, o programa número 1 está vivo, e mesmo assim ninguém come. O `wget` acaba com erro quando a resposta é um 503.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "check"
+md.en = '''
+## The question in the image
+
+`HEALTHCHECK` writes in the image which command asks the question:
+
+```dockerfile
+HEALTHCHECK --interval=30s --timeout=5s \
   CMD wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1
-CMD ["python", "/app/app.py"]
+```
+
+Podman runs that command **inside** the container, from time to time. Only the way it ends counts: with **0** it is `healthy`, and with **1** it is not. From then on, `podman ps` shows `Up 3 minutes (healthy)`.
 '''
-line_comments = [
-  "The base image.",
-  "The service.",
-  "Non-root.",
-  "Its port.",
-  "Every 15 s, at most 2 s each, ignoring failures in the first 10 s, unhealthy after 3 in a row…",
-  "…by fetching /health with busybox wget; any failure exits 1.",
-  "The server.",
+md.pt = '''
+## A pergunta na imagem
+
+O `HEALTHCHECK` escreve na imagem que comando faz a pergunta:
+
+```dockerfile
+HEALTHCHECK --interval=30s --timeout=5s \
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1
+```
+
+O Podman corre esse comando **dentro** do contentor, de vez em quando. Só conta a maneira como ele acaba: com **0** está `healthy` (saudável), e com **1** não está. A partir daí, o `podman ps` mostra `Up 3 minutes (healthy)`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "exit-code"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+COPY show.sh /show.sh
+CMD ["sh", "/show.sh"]
+
+### show.sh
+echo "fish" > /menu.txt
+grep -q fish /menu.txt; echo "is there fish? $?"
+grep -q lobster /menu.txt; echo "is there lobster? $?"
+grep -q lobster /menu.txt || true; echo "with || true: $?"
+'''
+output = '''
+is there fish? 0
+is there lobster? 1
+with || true: 0
+'''
+note.en = '''
+Every command ends with a number, and `$?` is the number of the last one: 0 means that it went well. The last line is a lie: `|| true` turns any error into a 0. In a health check, that says «healthy» forever.
+'''
+note.pt = '''
+Todos os comandos acabam com um número, e o `$?` é o número do último: 0 quer dizer que correu bem. A última linha é mentira: o `|| true` transforma qualquer erro num 0. Num teste de saúde, isso diz «saudável» para sempre.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "format"
+md.en = '''
+## Podman throws the question away
+
+An image can be written in two formats. Podman uses **OCI** by default, and OCI has no place for a `HEALTHCHECK`: the build only gives a warning, and the question disappears.
+
+`podman build --format docker` uses the other format, which keeps it. Everything else is the same.
+'''
+md.pt = '''
+## O Podman deita a pergunta fora
+
+Uma imagem pode escrever-se em dois formatos. O Podman usa o **OCI** por omissão, e o OCI não tem lugar para um `HEALTHCHECK`: a construção só dá um aviso, e a pergunta desaparece.
+
+O `podman build --format docker` usa o outro formato, que a guarda. Tudo o resto é igual.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "lost-question"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+HEALTHCHECK CMD true
+CMD ["sleep", "60"]
+
+### $ podman build -t app .
+### $ podman run -d --name kitchen app
+### $ podman healthcheck run kitchen
+'''
+error = "has no defined healthcheck"
+fixed = '''
+FROM docker.io/library/alpine:3.24.4
+HEALTHCHECK CMD true
+CMD ["sleep", "60"]
+
+### $ podman build -t app --format docker .
+### $ podman run -d --name kitchen app
+### $ podman healthcheck run kitchen
+'''
+note.en = '''
+`podman healthcheck run` asks the question now. In the first image there was none. The `Containerfile` was right: the build command was missing `--format docker`.
+'''
+note.pt = '''
+O `podman healthcheck run` faz a pergunta já. Na primeira imagem não havia nenhuma. O `Containerfile` estava certo: ao comando da construção faltava o `--format docker`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "states"
+code = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+RUN mkdir /srv/www && echo ok > /srv/www/health
+HEALTHCHECK --interval=10s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8080/health
+CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
+
+### $ podman build -t app --format docker .
+### $ podman run -d --name kitchen app
+### $ podman healthcheck run kitchen
+'''
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "program", value = "\"alive\"" },
+  { name = "health", value = "\"starting\"" },
+  { name = "failures", value = "\"0\"" },
 ]
-explanation = "Build it with `podman build --format docker -t app .`, or Podman drops the HEALTHCHECK."
+[unit.step.lesson.frames.note]
+en = "The container starts. Nobody has asked yet."
+pt = "O contentor arranca. Ainda ninguém perguntou."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "program", value = "\"alive\"" },
+  { name = "health", value = "\"healthy\"" },
+  { name = "failures", value = "\"0\"" },
+]
+[unit.step.lesson.frames.note]
+en = "After ten seconds, the first question. The page answers: 0."
+pt = "Passados dez segundos, a primeira pergunta. A página responde: 0."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "program", value = "\"alive\"" },
+  { name = "health", value = "\"healthy\"" },
+  { name = "failures", value = "\"1\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Suppose that the page disappears. The next question fails, and Podman does not get scared with only one."
+pt = "Imagina que a página desaparece. A pergunta seguinte falha, e o Podman não se assusta com uma só."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "program", value = "\"alive\"" },
+  { name = "health", value = "\"unhealthy\"" },
+  { name = "failures", value = "\"3\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Three in a row, the number of `--retries`. The container goes on running: Podman only **says** that it is not well."
+pt = "Três seguidas, o número de `--retries`. O contentor continua a correr: o Podman só **diz** que ele não está bem."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "who-runs"
+tone = "key"
+md.en = '''
+On your computer Podman asks the question by itself, from time to time. In this course it does not: `podman healthcheck run` asks it when it is needed, so that nobody has to wait.
+'''
+md.pt = '''
+No teu computador o Podman faz a pergunta sozinho, de vez em quando. Neste curso não: é o `podman healthcheck run` que a faz quando é preciso, para ninguém ter de esperar.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "tools"
+md.en = '''
+## With what is in the image
+
+The question runs inside the container, so it can only use the programs that are there. Alpine brings `wget`, and does not bring `curl`.
+'''
+md.pt = '''
+## Com o que há na imagem
+
+A pergunta corre dentro do contentor, por isso só pode usar os programas que lá estão. O Alpine traz o `wget`, e não traz o `curl`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-curl"
+code = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+RUN mkdir /srv/www && echo ok > /srv/www/health
+COPY check.sh /check.sh
+HEALTHCHECK CMD sh /check.sh
+CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
+
+### check.sh
+curl -f http://127.0.0.1:8080/health
+
+### $ podman build -t app --format docker .
+### $ podman run -d --name kitchen app
+### $ podman exec kitchen sh -c 'until wget -q -O /dev/null http://127.0.0.1:8080/; do sleep 1; done 2>/dev/null; echo open'
+### $ podman exec kitchen sh /check.sh
+'''
+error = "curl: not found"
+fixed = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+RUN mkdir /srv/www && echo ok > /srv/www/health
+COPY check.sh /check.sh
+HEALTHCHECK CMD sh /check.sh
+CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
+
+### check.sh
+wget -q -O - http://127.0.0.1:8080/health
+
+### $ podman build -t app --format docker .
+### $ podman run -d --name kitchen app
+### $ podman exec kitchen sh -c 'until wget -q -O /dev/null http://127.0.0.1:8080/; do sleep 1; done 2>/dev/null; echo open'
+### $ podman exec kitchen sh /check.sh
+'''
+note.en = '''
+The server was fine, and the container would be marked as `unhealthy`: the one that failed was the question. Try your check with `podman exec` before trusting it.
+'''
+note.pt = '''
+O servidor estava bem, e o contentor ficaria marcado como `unhealthy`: quem falhou foi a pergunta. Experimenta o teu teste com `podman exec` antes de confiares nele.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "honest"
+md.en = '''
+## A question that tells the truth
+
+- Ask the **service**, as a customer would. `test -f /server.py` only says that the file exists.
+- If the page can answer «200» with nothing inside, look at the content too.
+- Ask for something cheap: it runs every few seconds, forever.
+
+And the times: `--start-period=10s` forgives the failures while it starts; `--timeout=5s` counts a slow answer as a failure.
+'''
+md.pt = '''
+## Uma pergunta que diz a verdade
+
+- Pergunta ao **serviço**, como um cliente faria. O `test -f /server.py` só diz que o ficheiro existe.
+- Se a página puder responder «200» sem nada lá dentro, olha também para o conteúdo.
+- Pede uma coisa barata: corre de poucos em poucos segundos, para sempre.
+
+E os tempos: o `--start-period=10s` perdoa as falhas enquanto arranca; o `--timeout=5s` conta uma resposta lenta como uma falha.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "empty-page"
+code = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+RUN mkdir /srv/www && echo "fish 2500" > /srv/www/menu.txt
+COPY one.sh two.sh /
+CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
+
+### one.sh
+wget -q -O /dev/null http://127.0.0.1:8080/menu.txt && echo "one: healthy" || echo "one: unhealthy"
+
+### two.sh
+wget -q -O - http://127.0.0.1:8080/menu.txt | grep -q fish && echo "two: healthy" || echo "two: unhealthy"
+
+### $ podman run -d --name kitchen app
+### $ podman exec kitchen sh -c 'until wget -q -O - http://127.0.0.1:8080/menu.txt; do sleep 1; done 2>/dev/null'
+### $ podman exec kitchen sh -c 'echo > /srv/www/menu.txt; sh /one.sh; sh /two.sh'
+'''
+output = '''
+$ podman exec kitchen sh -c 'until wget -q -O - http://127.0.0.1:8080/menu.txt; do sleep 1; done 2>/dev/null'
+fish 2500
+$ podman exec kitchen sh -c 'echo > /srv/www/menu.txt; sh /one.sh; sh /two.sh'
+one: healthy
+two: unhealthy
+'''
+note.en = '''
+The menu became empty, and the server goes on answering 200. Only the second question noticed.
+'''
+note.pt = '''
+O menu ficou vazio, e o servidor continua a responder 200. Só a segunda pergunta deu por isso.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "restart"
+question.en = "A container started with `podman run` becomes `unhealthy`. What does Podman do?"
+question.pt = "Um contentor arrancado com `podman run` fica `unhealthy`. O que faz o Podman?"
+options = [
+  { en = "Starts it again", pt = "Volta a arrancá-lo" },
+  { en = "Shows it in `podman ps`, and does nothing else", pt = "Mostra-o no `podman ps`, e não faz mais nada" },
+  { en = "Deletes it", pt = "Apaga-o" },
+]
+answer = 1
+why.en = "Compose, with `service_healthy`, and other tools use that information. Podman alone only shows it, unless you start the container with `--health-on-failure=restart`."
+why.pt = "O Compose, com o `service_healthy`, e outras ferramentas usam essa informação. O Podman sozinho só a mostra, a não ser que arranques o contentor com `--health-on-failure=restart`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it means", pt = "O que quer dizer" },
+]
+rows = [
+  [
+    { en = "`HEALTHCHECK CMD …`", pt = "`HEALTHCHECK CMD …`" },
+    { en = "the question, inside the container", pt = "a pergunta, dentro do contentor" },
+  ],
+  [
+    { en = "`podman build --format docker`", pt = "`podman build --format docker`" },
+    { en = "the image keeps the question", pt = "a imagem guarda a pergunta" },
+  ],
+  [
+    { en = "`--interval=30s`", pt = "`--interval=30s`" },
+    { en = "how often it asks", pt = "de quanto em quanto tempo pergunta" },
+  ],
+  [
+    { en = "`--timeout=5s`", pt = "`--timeout=5s`" },
+    { en = "slower than this is a failure", pt = "mais lento do que isto é uma falha" },
+  ],
+  [
+    { en = "`--retries=3`", pt = "`--retries=3`" },
+    { en = "failures in a row until `unhealthy`", pt = "falhas seguidas até ficar `unhealthy`" },
+  ],
+  [
+    { en = "`--start-period=10s`", pt = "`--start-period=10s`" },
+    { en = "failures forgiven at the start", pt = "falhas perdoadas no arranque" },
+  ],
+]
 
 [[unit.step]]
-kind = "drill"
-id = "pm-d9-none"
-title = "Turning an inherited health check off"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-intro = '''
-A base image's HEALTHCHECK is inherited; NONE removes it.
+kind = "challenge"
+id = "pm-u9-x1-always-fine"
+title = "Everything is always fine"
+points = 25
+difficulty = 9
+task = "fix"
+intro = "The check asks the right question and ignores the answer."
+instructions = '''
+When the file `/tmp/broken` exists, `/health` answers with the error 503, and the container goes on being «healthy». **Fix** the `HEALTHCHECK`:
+
+- it fails when `/health` fails, and passes when `/health` answers;
+- the interval of `10s` and the timeout of `3s` stay as they are.
+
+Do not change the rest of the `Containerfile`. The grader builds it with `--format docker`.
 '''
-prompt = '''
-Type the Containerfile of a batch job built on a service image that had a health check.
-'''
-target = '''
-FROM docker.io/library/python:3.15.2-alpine3.24
-HEALTHCHECK NONE
-COPY job.py /app/job.py
-USER 10001
-CMD ["python", "/app/job.py"]
-'''
-line_comments = [
-  "The base (imagine it declared a HEALTHCHECK).",
-  "A one-off job has no endpoint to check: disable the inherited one.",
-  "The job.",
-  "Non-root.",
-  "Runs and exits.",
+hints = [
+  { en = "What counts is how the **last** command ends. Which one is the last?", pt = "O que conta é a maneira como acaba o **último** comando. Qual é o último?" },
+  { en = "Delete `; echo \"checked\"`. You can end with `|| exit 1`.", pt = "Apaga o `; echo \"checked\"`. Podes acabar com `|| exit 1`." },
 ]
-explanation = "Health checks are for long-running services; a job is judged by its exit code."
+[unit.step.pt]
+title = "Está sempre tudo bem"
+intro = "O teste faz a pergunta certa e ignora a resposta."
+instructions = '''
+Quando existe o ficheiro `/tmp/broken`, a `/health` responde com o erro 503, e o contentor continua «saudável». **Corrige** o `HEALTHCHECK`:
+
+- falha quando a `/health` falha, e passa quando a `/health` responde;
+- o intervalo de `10s` e o tempo limite de `3s` ficam como estão.
+
+Não mudes o resto do `Containerfile`. O avaliador constrói-o com `--format docker`.
+'''
+
+[unit.step.project]
+main = "Containerfile"
+readonly = ["server.py"]
+explanation = '''
+`echo` always ends well, and the check ended with it. `|| exit 1` keeps the failure of `wget` and makes it a 1.
+'''
+
+[unit.step.project.starter]
+"Containerfile" = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+COPY server.py /server.py
+USER 1001
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s CMD wget -q -O /dev/null http://127.0.0.1:8080/health; echo "checked"
+CMD ["python", "/server.py"]
+'''
+"server.py" = '''
+import http.server
+import os
+
+
+class Kitchen(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        broken = os.path.exists("/tmp/broken")
+        self.send_response(503 if broken else 200)
+        self.end_headers()
+        self.wfile.write(b"the oven is off\n" if broken else b"ok\n")
+
+
+http.server.HTTPServer(("0.0.0.0", 8080), Kitchen).serve_forever()
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["podman", "build", "-t", "kitchen", "--format", "docker", "."]
+message = "The Containerfile must build."
+
+[[run]]
+cmd = ["podman", "image", "inspect", "kitchen"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].Healthcheck.Interval"
+equals = 10000000000
+message = "The check goes on having --interval=10s."
+
+[[check]]
+file = "image.json"
+path = "[0].Healthcheck.Timeout"
+equals = 3000000000
+message = "The check goes on having --timeout=3s."
+
+[[run]]
+cmd = ["podman", "run", "-d", "--name", "kitchen", "kitchen"]
+message = "The server starts."
+
+[[run]]
+cmd = ["podman", "healthcheck", "run", "kitchen"]
+retries = 10
+message = "The check passes when /health answers."
+
+[[run]]
+cmd = ["podman", "exec", "kitchen", "touch", "/tmp/broken"]
+message = "The grader breaks the server on purpose."
+
+[[run]]
+cmd = ["podman", "healthcheck", "run", "kitchen"]
+expect = "failure"
+message = "With /health answering 503, the check must fail."
+'''
+
+[unit.step.project.solution]
+"Containerfile" = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+COPY server.py /server.py
+USER 1001
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s CMD wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1
+CMD ["python", "/server.py"]
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "pm-u9-x2-content"
+title = "Is there anything on the menu?"
+points = 30
+difficulty = 9
+task = "complete"
+intro = "The server answers, and the plate comes empty."
+instructions = '''
+This server answers 200 even when the menu is empty. **Complete** the two files:
+
+- `check.sh` fetches `http://127.0.0.1:8080/menu.txt` and ends well only if there is at least one line with `Kz`;
+- in the `Containerfile`, a `HEALTHCHECK` runs `sh /check.sh` with an interval of `15s`, a timeout of `4s`, `2` retries, and `5s` forgiven at the start. The grader builds it with `--format docker`.
+'''
+hints = [
+  { en = "`wget -q -O - URL` writes the page on the screen, and `| grep -q Kz` looks for the text without writing it.", pt = "O `wget -q -O - URL` escreve a página no ecrã, e o `| grep -q Kz` procura o texto sem o escrever." },
+  { en = "The options come before the `CMD`: `HEALTHCHECK --interval=15s --timeout=4s --start-period=5s --retries=2 CMD sh /check.sh`. And delete the `exit 0`.", pt = "As opções vêm antes do `CMD`: `HEALTHCHECK --interval=15s --timeout=4s --start-period=5s --retries=2 CMD sh /check.sh`. E apaga o `exit 0`." },
+]
+[unit.step.pt]
+title = "Há alguma coisa no menu?"
+intro = "O servidor responde, e o prato vem vazio."
+instructions = '''
+Este servidor responde 200 mesmo quando o menu está vazio. **Completa** os dois ficheiros:
+
+- o `check.sh` vai buscar o `http://127.0.0.1:8080/menu.txt` e só acaba bem se houver pelo menos uma linha com `Kz`;
+- no `Containerfile`, um `HEALTHCHECK` corre o `sh /check.sh` com um intervalo de `15s`, um tempo limite de `4s`, `2` tentativas (retries), e `5s` perdoados no arranque. O avaliador constrói-o com `--format docker`.
+'''
+
+[unit.step.project]
+main = "Containerfile"
+readonly = ["menu.txt"]
+explanation = '''
+In a chain with `|`, what counts is how the last command ends. If the page does not arrive, `grep` receives nothing, finds nothing, and ends with 1.
+'''
+
+[unit.step.project.starter]
+"Containerfile" = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+COPY menu.txt /srv/www/menu.txt
+COPY check.sh /check.sh
+RUN chown -R 1001 /srv/www
+USER 1001
+EXPOSE 8080
+# TODO: the health check
+CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
+'''
+"check.sh" = '''
+# TODO: ask for the menu, and look inside
+exit 0
+'''
+"menu.txt" = '''
+fish 2500 Kz
+rice 900 Kz
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["podman", "build", "-t", "menu", "--format", "docker", "."]
+message = "The Containerfile must build."
+
+[[run]]
+cmd = ["podman", "image", "inspect", "menu"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].Healthcheck.Test[1]"
+matches = 'check\.sh'
+message = "The health check runs sh /check.sh."
+
+[[check]]
+file = "image.json"
+path = "[0].Healthcheck.Interval"
+equals = 15000000000
+message = "--interval=15s."
+
+[[check]]
+file = "image.json"
+path = "[0].Healthcheck.Timeout"
+equals = 4000000000
+message = "--timeout=4s."
+
+[[check]]
+file = "image.json"
+path = "[0].Healthcheck.StartPeriod"
+equals = 5000000000
+message = "--start-period=5s."
+
+[[check]]
+file = "image.json"
+path = "[0].Healthcheck.Retries"
+equals = 2
+message = "--retries=2."
+
+[[run]]
+cmd = ["podman", "run", "-d", "--name", "menu", "menu"]
+message = "The server starts."
+
+[[run]]
+cmd = ["podman", "healthcheck", "run", "menu"]
+retries = 10
+message = "With prices on the menu, the check passes."
+
+[[run]]
+cmd = ["podman", "exec", "menu", "sh", "-c", "echo > /srv/www/menu.txt"]
+message = "The grader empties the menu. The server goes on answering 200."
+
+[[run]]
+cmd = ["podman", "healthcheck", "run", "menu"]
+expect = "failure"
+message = "With an empty menu, the check must fail."
+
+[[run]]
+cmd = ["podman", "exec", "menu", "rm", "/srv/www/menu.txt"]
+message = "The grader deletes the menu."
+
+[[run]]
+cmd = ["podman", "healthcheck", "run", "menu"]
+expect = "failure"
+message = "Without a menu, the check must fail."
+'''
+
+[unit.step.project.solution]
+"Containerfile" = '''
+FROM docker.io/library/python:3.15.2-alpine3.24
+COPY menu.txt /srv/www/menu.txt
+COPY check.sh /check.sh
+RUN chown -R 1001 /srv/www
+USER 1001
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=4s --start-period=5s --retries=2 CMD sh /check.sh
+CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
+'''
+"check.sh" = '''
+wget -q -O - http://127.0.0.1:8080/menu.txt | grep -q Kz
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -4514,6 +6616,21 @@ instructions = '''
 The grader builds it with `podman build --format docker` (so the check is kept), starts it, runs
 `podman healthcheck run app` until it passes, and expects the container to be `healthy`. It also
 builds it once in the default **OCI** format, to show you that the check is gone there.
+'''
+hints = [
+  { en = "Look at the number of the port, and at the four options that are missing.", pt = "Olha para o número da porta, e para as quatro opções que faltam." },
+  { en = "`HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1`.", pt = "`HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1`." },
+]
+[unit.step.pt]
+title = "Um serviço que sabe quando está bem"
+intro = "Acrescenta um teste de saúde que verifica a página certa, e constrói a imagem de maneira a que o Podman o guarde."
+instructions = '''
+O `app.py` serve a `/` e uma página de saúde `/health` na porta 8080. Corrige o `Containerfile` para que:
+
+- o `HEALTHCHECK` vá buscar `http://127.0.0.1:8080/health` (o que recebeste pergunta à porta errada), com `--interval=10s`, `--timeout=3s`, `--start-period=5s` e `--retries=3`;
+- o serviço corra com o UID 10001 e declare a 8080 com `EXPOSE`.
+
+O avaliador constrói-o com `podman build --format docker` (para o teste ficar guardado), arranca-o, corre o `podman healthcheck run app` até passar, e espera que o contentor esteja `healthy`. Também o constrói uma vez no formato **OCI**, o normal do Podman, para te mostrar que ali o teste desaparece.
 '''
 
 [unit.step.project]
@@ -4658,130 +6775,572 @@ CMD ["python", "app.py"]
 [[unit]]
 id = "pm-u10-size"
 title = "Image size and build cache"
-level = "advanced"
+intro = '''
+Somebody corrects one price and waits five minutes for the image. Then the image weighs a gigabyte, and half of it is rubbish. Neither is a matter of luck: they depend on the **order** of the lines and on **what enters**. In this unit you make the build quick and the image small.
+'''
 difficulty = 10
-intro = "Order the instructions so the cache does the work, send the builder only what it needs, and clean up in the layer that made the mess."
-concepts = '''
-**The build cache.** For each instruction, Podman (Buildah) looks for a layer it already built from the
-same parent with the same instruction — and, for `COPY`/`ADD`, the same file contents. If it finds one
-it prints `--> Using cache` and skips the work. The first instruction whose input changed, and **every
-instruction after it**, run again. So order the Containerfile from what changes least to what changes
-most:
+level = "advanced"
 
-```dockerfile
-COPY words.txt build_index.py ./     # changes rarely
-RUN … build the index …              # slow: cached while the two files above do not change
-COPY . .                             # the code: changes on every commit
-```
-
-Put `COPY . .` first and every code change re-runs the slow step.
-
-**`.containerignore`.** The whole build context is sent to the builder and `COPY . .` copies all of it:
-notes, test data, `.git`, local secrets. A `.containerignore` file (Podman also reads Docker's
-`.dockerignore`) lists patterns to leave out — `notes/`, `*.log`, `.git`. Smaller context, faster
-builds, nothing private in the image, and fewer cache misses caused by irrelevant files.
-
-**Layers only add.** Deleting a file in a later `RUN` hides it, but the earlier layer still carries its
-bytes: the image does not shrink. Create and delete temporary things in the **same** `RUN`:
-
-```dockerfile
-RUN python -m venv /opt/build \
- && /opt/build/bin/python build_index.py \
- && rm -rf /opt/build
-```
-
-**Smaller images**, beyond that: a small base (`alpine`, `-slim`, distroless, `scratch` with a
-multi-stage build), no package manager caches (`apk add --no-cache`, `pip install --no-cache-dir`),
-and nothing that is only needed to build. `podman image inspect --format '{{.Size}}'` and
-`podman history` show where the bytes are.
-
-Official docs: https://docs.docker.com/build/cache/,
-https://docs.docker.com/build/building/best-practices/ and
-https://docs.podman.io/en/v4.9.3/markdown/podman-build.1.html (`.containerignore`, `--layers`)
+[unit.pt]
+title = "O tamanho da imagem e a cache"
+intro = '''
+Alguém corrige um preço e espera cinco minutos pela imagem. Depois a imagem pesa um gigabyte, e metade é lixo. Nenhuma das duas coisas é azar: dependem da **ordem** das linhas e do **que entra**. Nesta unidade pões a construção rápida e a imagem pequena.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "pm-c10-size"
-title = "Every instruction after a change runs again"
+id = "pm-u10-lesson"
+title = "Do not repeat, do not carry"
 points = 5
-difficulty = 1
+difficulty = 10
 intro = '''
-How one changed file decides how much of the build is repeated.
+Three habits: the order, the list of exclusions, and cleaning in time.
 '''
-body = '''
-Change one line of `app.py` and rebuild:
-
-| Order | Steps re-run |
-|---|---|
-| `COPY . .` then `RUN` (slow) then `CMD` | `COPY`, the slow `RUN`, everything after |
-| `COPY deps` then `RUN` (slow) then `COPY . .` | only the last `COPY` |
-
-The second order turns a two-minute rebuild into two seconds — on your machine and in CI. `podman
-build` tells you which: every reused step prints `--> Using cache <id>`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "pm-d10-order"
-title = "Dependencies before code"
-points = 10
-difficulty = 3
-placeholder_policy = "shown"
+[unit.step.pt]
+title = "Não repetir, não carregar"
 intro = '''
-The classic cache-friendly order for a Python service.
+Três hábitos: a ordem, a lista do que fica de fora, e limpar a tempo.
 '''
-prompt = '''
-Type the Containerfile. The dependency step is cached until `requirements.txt` changes.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "cache"
+md.en = '''
+## What was already done
+
+When you build again, Podman looks at each step and asks: is anything different? If not, it uses the layer of last time: the **cache**.
+
+- A `RUN` is the same if its text is the same.
+- A `COPY` is the same if the **files** are the same.
+- After the first step that changed, **all** the following ones run again.
+
+In this program `RUN` keeps a random number. If the number is the same in two images, the step did not run the second time.
 '''
-target = '''
-FROM docker.io/library/python:3.15.2-alpine3.24
-WORKDIR /app
+md.pt = '''
+## O que já estava feito
+
+Quando constróis outra vez, o Podman olha para cada passo e pergunta: há alguma coisa diferente? Se não houver, usa a camada da outra vez: a **cache**.
+
+- Um `RUN` é igual se o texto for igual.
+- Um `COPY` é igual se os **ficheiros** forem iguais.
+- Depois do primeiro passo que mudou, **todos** os seguintes correm outra vez.
+
+Neste programa o `RUN` guarda um número ao acaso. Se o número for o mesmo em duas imagens, o passo não correu da segunda vez.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "order-matters"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+RUN cat /proc/sys/kernel/random/uuid > /number.txt
+COPY menu.txt /menu.txt
+
+### late.Containerfile
+FROM docker.io/library/alpine:3.24.4
+COPY menu.txt /menu.txt
+RUN cat /proc/sys/kernel/random/uuid > /number.txt
+
+### monday/menu.txt
+fish 2500
+
+### tuesday/menu.txt
+fish 2800
+
+### compare.sh
+cmp -s /one/number.txt /two/number.txt && echo "from the cache" || echo "it ran again"
+
+### tool.Containerfile
+FROM docker.io/library/alpine:3.24.4
+COPY compare.sh /compare.sh
+CMD ["sh", "/compare.sh"]
+
+### $ podman build -t tool -f tool.Containerfile .
+### $ podman build -t good:1 -f Containerfile monday
+### $ podman build -t good:2 -f Containerfile tuesday
+### $ podman run --rm --mount type=image,source=good:1,target=/one --mount type=image,source=good:2,target=/two tool
+### $ podman build -t bad:1 -f late.Containerfile monday
+### $ podman build -t bad:2 -f late.Containerfile tuesday
+### $ podman run --rm --mount type=image,source=bad:1,target=/one --mount type=image,source=bad:2,target=/two tool
+'''
+output = '''
+$ podman run --rm --mount type=image,source=good:1,target=/one --mount type=image,source=good:2,target=/two tool
+from the cache
+$ podman run --rm --mount type=image,source=bad:1,target=/one --mount type=image,source=bad:2,target=/two tool
+it ran again
+'''
+note.en = '''
+Only the price changed. In the first Containerfile the slow step is **before** the menu, and was reused. In the second it is after, and ran again without need. (`--mount type=image` opens an image as a folder, to look inside.)
+'''
+note.pt = '''
+Só mudou o preço. No primeiro Containerfile o passo lento está **antes** do menu, e foi aproveitado. No segundo está depois, e correu outra vez sem precisar. (O `--mount type=image` abre uma imagem como uma pasta, para espreitar.)
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "order"
+md.en = '''
+## From what changes little to what changes a lot
+
+So the order is: the base, the tools, the list of what has to be installed, the installation, and only at the end your code. In Python:
+
+```dockerfile
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
-USER 10001
-CMD ["python", "app.py"]
+```
+
+With `COPY . .` first, correcting a comma would install everything again.
 '''
-line_comments = [
-  "The base image.",
-  "The application folder.",
-  "Only the dependency list first…",
-  "…so this slow step is reused until the list changes; no pip cache in the layer.",
-  "The code last: it changes on every commit.",
-  "Non-root.",
-  "The server.",
+md.pt = '''
+## Do que muda pouco para o que muda muito
+
+Então a ordem é: a base, as ferramentas, a lista do que é preciso instalar, a instalação, e só no fim o teu código. Em Python:
+
+```dockerfile
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+```
+
+Com o `COPY . .` primeiro, corrigir uma vírgula instalaria tudo outra vez.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "ignore"
+md.en = '''
+## What does not enter
+
+`COPY . .` takes the whole folder: the notes, the passwords file, the history of git. The file **`.containerignore`** has the list of what stays outside, one per line. Podman does not even see it.
+
+- `drafts/` is a folder, and `*.log` are all the files with that ending;
+- a line with `!` brings one back: `!menu.txt`.
+'''
+md.pt = '''
+## O que não entra
+
+O `COPY . .` leva a pasta toda: as notas, o ficheiro das palavras-passe, a história do git. O ficheiro **`.containerignore`** tem a lista do que fica de fora, um por linha. O Podman nem o vê.
+
+- `drafts/` é uma pasta, e `*.log` são todos os ficheiros com esse fim;
+- uma linha com `!` traz um de volta: `!menu.txt`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "left-out"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+WORKDIR /app
+COPY . .
+CMD ["ls", "-A"]
+
+### menu.txt
+fish 2500
+
+### .env
+PASSWORD=only-an-example
+
+### drafts/ideas.txt
+lobster?
+
+### .containerignore
+Containerfile
+.containerignore
+.env
+drafts/
+'''
+output = '''
+menu.txt
+'''
+note.en = '''
+Four files stayed at home. Delete the line `.env` and run again: the password goes into the image, and with it to everybody who downloads it.
+'''
+note.pt = '''
+Quatro ficheiros ficaram em casa. Apaga a linha `.env` e corre outra vez: a palavra-passe entra na imagem, e com ela vai para todos os que a descarregarem.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "too-much"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+COPY . /app/
+CMD ["cat", "/app/menu.txt"]
+
+### menu.txt
+fish 2500
+
+### notes.txt
+call the fisherman
+
+### .containerignore
+*.txt
+'''
+error = "can't open '/app/menu.txt'"
+fixed = '''
+FROM docker.io/library/alpine:3.24.4
+COPY . /app/
+CMD ["cat", "/app/menu.txt"]
+
+### menu.txt
+fish 2500
+
+### notes.txt
+call the fisherman
+
+### .containerignore
+*.txt
+!menu.txt
+'''
+note.en = '''
+`*.txt` also took the menu away, and the build said nothing. The line `!menu.txt` comes **after**, because the last line that matches is the one that counts.
+'''
+note.pt = '''
+O `*.txt` levou também o menu, e a construção não disse nada. A linha `!menu.txt` vem **depois**, porque conta a última linha que se aplica.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "grow"
+md.en = '''
+## Layers only grow
+
+A layer is never changed. If a `RUN` creates a large file and **another** `RUN` deletes it, the file disappears from sight, but it is still in the first layer, and everybody downloads it.
+
+To leave nothing behind, create, use and delete in the **same** `RUN`, joined with `&&`.
+'''
+md.pt = '''
+## As camadas só crescem
+
+Uma camada nunca se muda. Se um `RUN` cria um ficheiro grande e **outro** `RUN` o apaga, o ficheiro desaparece da vista, mas continua na primeira camada, e todos o descarregam.
+
+Para não deixar nada para trás, cria, usa e apaga no **mesmo** `RUN`, com os comandos ligados por `&&`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "grow-steps"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+RUN head -c 20000000 /dev/urandom > /photo.raw
+RUN wc -c < /photo.raw > /size.txt
+RUN rm /photo.raw
+CMD ["cat", "/size.txt"]
+'''
+
+[[unit.step.lesson.frames]]
+line = 1
+stack = [
+  { name = "you_see", value = "\"Alpine\"" },
+  { name = "image", value = "\"9 MB\"" },
 ]
-explanation = "With a `.containerignore` next to it, `COPY . .` copies only what the app needs."
+[unit.step.lesson.frames.note]
+en = "The base."
+pt = "A base."
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "you_see", value = "\"photo.raw\"" },
+  { name = "image", value = "\"29 MB\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Twenty megabytes go into this layer."
+pt = "Vinte megabytes entram nesta camada."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "you_see", value = "\"photo.raw, size.txt\"" },
+  { name = "image", value = "\"29 MB\"" },
+]
+[unit.step.lesson.frames.note]
+en = "A tiny file in another layer."
+pt = "Um ficheiro minúsculo noutra camada."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "you_see", value = "\"size.txt\"" },
+  { name = "image", value = "\"29 MB\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The photo disappeared, and the image did not get any smaller. The new layer only has a note: «hide this file»."
+pt = "A fotografia desapareceu, e a imagem não ficou mais pequena. A camada nova só tem uma nota: «esconder este ficheiro»."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "same-run"
+code = '''
+FROM docker.io/library/alpine:3.24.4
+RUN head -c 20000000 /dev/urandom > /photo.raw \
+ && wc -c < /photo.raw > /size.txt \
+ && rm /photo.raw
+CMD ["sh", "-c", "cat /size.txt; ls /photo.raw 2>/dev/null || echo no photo"]
+'''
+output = '''
+20000000
+no photo
+'''
+note.en = '''
+The result is the same, and the layer only has `size.txt`. The `\` at the end continues the command on the next line. It is also why you see `apk add --no-cache` and `pip install --no-cache-dir`: they do not leave behind what they downloaded.
+'''
+note.pt = '''
+O resultado é o mesmo, e a camada só tem o `size.txt`. A `\` no fim continua o comando na linha seguinte. É também por isso que se vê `apk add --no-cache` e `pip install --no-cache-dir`: não deixam para trás o que descarregaram.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "first"
+question.en = "You change only `app.py`. Which Containerfile installs everything again?"
+question.pt = "Mudas só o `app.py`. Que Containerfile instala tudo outra vez?"
+options = [
+  { en = "`COPY . .` and then `RUN pip install …`", pt = "`COPY . .` e depois `RUN pip install …`" },
+  { en = "`COPY requirements.txt .`, `RUN pip install …` and then `COPY . .`", pt = "`COPY requirements.txt .`, `RUN pip install …` e depois `COPY . .`" },
+  { en = "Neither", pt = "Nenhum" },
+]
+answer = 0
+why.en = "The `COPY . .` changed, so the steps after it run again."
+why.pt = "O `COPY . .` mudou, por isso os passos depois dele correm outra vez."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "The habit", pt = "O hábito" },
+  { en = "What it saves", pt = "O que poupa" },
+]
+rows = [
+  [
+    { en = "first what changes little, your code at the end", pt = "primeiro o que muda pouco, o teu código no fim" },
+    { en = "time, in each build", pt = "tempo, em cada construção" },
+  ],
+  [
+    { en = "`.containerignore`", pt = "`.containerignore`" },
+    { en = "size, and secrets that escape", pt = "tamanho, e segredos que escapam" },
+  ],
+  [
+    { en = "create, use and delete in the same `RUN`", pt = "criar, usar e apagar no mesmo `RUN`" },
+    { en = "size", pt = "tamanho" },
+  ],
+  [
+    { en = "several stages (unit 4)", pt = "várias etapas (unidade 4)" },
+    { en = "the whole kitchen", pt = "a cozinha inteira" },
+  ],
+]
 
 [[unit.step]]
-kind = "drill"
-id = "pm-d10-cleanup"
-title = "Clean up in the same layer"
-points = 10
-difficulty = 3
-placeholder_policy = "shown"
-intro = '''
-Download, use and delete inside one RUN, so the bytes never reach a layer.
+kind = "challenge"
+id = "pm-u10-x1-every-comma"
+title = "Five minutes for a comma"
+points = 25
+difficulty = 10
+task = "fix"
+intro = "The slow step runs every time, without need."
+instructions = '''
+`prepare.sh` is slow, and only needs `words.txt`. But with each change to `site.txt` it runs again. **Fix** the `Containerfile`:
+
+- after a change to `site.txt`, the step `RUN sh prepare.sh` comes from the cache;
+- the image is the same: `/app` with all the files, and `podman run --rm words` writes the page and the number of words.
 '''
-prompt = '''
-Type the Containerfile. The archive is unpacked and removed in a single step.
-'''
-target = '''
-FROM docker.io/library/alpine:3.24.4
-COPY site.tar.gz /tmp/site.tar.gz
-RUN mkdir -p /srv/site \
- && tar -xzf /tmp/site.tar.gz -C /srv/site \
- && rm /tmp/site.tar.gz
-'''
-line_comments = [
-  "The base image.",
-  "The archive lands in its own layer here — see the explanation.",
-  "One RUN: make the folder…",
-  "…unpack…",
-  "…and delete the archive in the same layer.",
+hints = [
+  { en = "What does `prepare.sh` need? Only itself and one more file.", pt = "De que precisa o `prepare.sh`? Só dele próprio e de mais um ficheiro." },
+  { en = "`COPY words.txt prepare.sh ./`, then the `RUN`, and only then `COPY . .`.", pt = "`COPY words.txt prepare.sh ./`, depois o `RUN`, e só então `COPY . .`." },
 ]
-explanation = "The COPY layer still holds the archive. To avoid even that, unpack it in a build stage and COPY --from the result, or use `ADD site.tar.gz /srv/site/`, which unpacks a local archive itself."
+[unit.step.pt]
+title = "Cinco minutos por uma vírgula"
+intro = "O passo lento corre sempre, sem precisar."
+instructions = '''
+O `prepare.sh` é lento, e só precisa do `words.txt`. Mas a cada mudança no `site.txt` ele corre outra vez. **Corrige** o `Containerfile`:
+
+- depois de uma mudança no `site.txt`, o passo `RUN sh prepare.sh` vem da cache;
+- a imagem é a mesma: a `/app` com todos os ficheiros, e o `podman run --rm words` escreve a página e o número de palavras.
+'''
+
+[unit.step.project]
+main = "Containerfile"
+readonly = ["prepare.sh", "words.txt", "site.txt"]
+explanation = '''
+The first `COPY` only changes when the words change. The second changes every day, but after it there is nothing slow.
+'''
+
+[unit.step.project.starter]
+"Containerfile" = '''
+FROM docker.io/library/alpine:3.24.4
+WORKDIR /app
+COPY . .
+RUN sh prepare.sh
+CMD ["cat", "site.txt", "count.txt"]
+'''
+"prepare.sh" = '''
+sleep 2
+sort -u words.txt | wc -l > count.txt
+'''
+"words.txt" = '''
+fish
+rice
+beans
+fish
+'''
+"site.txt" = '''
+Words on the menu:
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["podman", "build", "-t", "words", "."]
+message = "The Containerfile must build."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "words"]
+output_contains = ["Words on the menu:\n3"]
+message = "The image writes the page and the number of words."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "words", "ls"]
+output_contains = ["prepare.sh", "words.txt"]
+message = "/app has all the files."
+
+[[run]]
+cmd = ["append", "site.txt", "(updated today)\n"]
+message = "The grader changes site.txt."
+
+[[run]]
+cmd = ["podman", "build", "-t", "words:2", "."]
+message = "The image must build after the change."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "--mount", "type=image,source=words,target=/one", "--mount", "type=image,source=words:2,target=/two", "docker.io/library/alpine:3.24.4", "sh", "-c", "test \"$(stat -c %Y /one/app/count.txt)\" = \"$(stat -c %Y /two/app/count.txt)\""]
+message = "After a change to site.txt, the step RUN sh prepare.sh comes from the cache, so count.txt is the same file as before: before that step, copy only what it needs."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "words:2"]
+output_contains = ["(updated today)"]
+message = "The new page is in the image."
+'''
+
+[unit.step.project.solution]
+"Containerfile" = '''
+FROM docker.io/library/alpine:3.24.4
+WORKDIR /app
+COPY words.txt prepare.sh ./
+RUN sh prepare.sh
+COPY . .
+CMD ["cat", "site.txt", "count.txt"]
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "pm-u10-x2-rubbish"
+title = "Take out the rubbish"
+points = 30
+difficulty = 10
+task = "complete"
+intro = "Fifty megabytes that nobody uses."
+instructions = '''
+`album.sh` creates a temporary file of 50 MB, `/tmp/raw.bin`, and from it the small `/app/album.txt`. **Complete** the two files:
+
+- the temporary file is not in **any** layer: the image has less than 40 MB;
+- `COPY . .` stays, but `.env` and the folder `private/` do not enter the image;
+- `podman run --rm album` writes the album.
+'''
+hints = [
+  { en = "A second `RUN` would only hide the file.", pt = "Um segundo `RUN` só esconderia o ficheiro." },
+  { en = "`RUN sh album.sh && rm /tmp/raw.bin`; and in `.containerignore`, one line with `.env` and another with `private/`.", pt = "`RUN sh album.sh && rm /tmp/raw.bin`; e no `.containerignore`, uma linha com `.env` e outra com `private/`." },
+]
+[unit.step.pt]
+title = "Levar o lixo para fora"
+intro = "Cinquenta megabytes que ninguém usa."
+instructions = '''
+O `album.sh` cria um ficheiro temporário de 50 MB, `/tmp/raw.bin`, e a partir dele o pequeno `/app/album.txt`. **Completa** os dois ficheiros:
+
+- o ficheiro temporário não está em **nenhuma** camada: a imagem tem menos de 40 MB;
+- o `COPY . .` fica, mas o `.env` e a pasta `private/` não entram na imagem;
+- o `podman run --rm album` escreve o álbum.
+'''
+
+[unit.step.project]
+main = "Containerfile"
+readonly = ["album.sh", ".env", "private/clients.txt"]
+explanation = '''
+A layer keeps what exists when its `RUN` ends. If the rubbish is already gone by then, nobody carries it.
+'''
+
+[unit.step.project.starter]
+"Containerfile" = '''
+FROM docker.io/library/alpine:3.24.4
+WORKDIR /app
+COPY . .
+RUN sh album.sh
+# TODO: the temporary file is still in the layer above
+CMD ["cat", "album.txt"]
+'''
+".containerignore" = '''
+# TODO: what stays outside
+'''
+"album.sh" = '''
+head -c 50000000 /dev/urandom > /tmp/raw.bin
+echo "album made from $(wc -c < /tmp/raw.bin) bytes" > album.txt
+'''
+".env" = '''
+PASSWORD=only-an-example
+'''
+"private/clients.txt" = '''
+Ana, table 4
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["podman", "build", "-t", "album", "."]
+message = "The Containerfile must build."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "album"]
+output_contains = ["album made from 50000000 bytes"]
+message = "The image writes the album."
+
+[[run]]
+cmd = ["podman", "image", "inspect", "album"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].Size"
+at_most = 40000000
+message = "The image has less than 40 MB: delete /tmp/raw.bin in the same RUN that creates it."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "album", "sh", "-c", "test ! -e /tmp/raw.bin && echo clean"]
+output_contains = ["clean"]
+message = "The temporary file is not in the image."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "album", "sh", "-c", "test ! -e .env && test ! -e private && echo safe"]
+output_contains = ["safe"]
+message = ".containerignore keeps .env and private/ outside."
+
+[[run]]
+cmd = ["podman", "run", "--rm", "album", "ls"]
+output_contains = ["album.sh"]
+message = "COPY . . brings the other files."
+'''
+
+[unit.step.project.solution]
+"Containerfile" = '''
+FROM docker.io/library/alpine:3.24.4
+WORKDIR /app
+COPY . .
+RUN sh album.sh && rm /tmp/raw.bin
+CMD ["cat", "album.txt"]
+'''
+".containerignore" = '''
+.env
+private/
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -4806,6 +7365,21 @@ environment in `/opt/build`, and `app.py` prints a summary from the index. Fix t
 - `COPY . .` (the rest of the code, into `/app`) stays, but `.containerignore` keeps `notes/` out of the
   image;
 - the program runs as UID 10001 with `python app.py` in `/app`.
+'''
+hints = [
+  { en = "Three problems, three habits of the lesson: the order, the list of exclusions, and cleaning in the same `RUN`.", pt = "Três problemas, três hábitos da lição: a ordem, a lista do que fica de fora, e limpar no mesmo `RUN`." },
+  { en = "`COPY words.txt build_index.py ./`, a `RUN` with the three commands joined by `&&`, and only then `COPY . .`.", pt = "`COPY words.txt build_index.py ./`, um `RUN` com os três comandos ligados por `&&`, e só então `COPY . .`." },
+]
+[unit.step.pt]
+title = "Uma construção leve e amiga da cache"
+intro = "Reordena uma construção lenta, deixa o lixo de fora, e impede que uma ferramenta temporária engorde a imagem."
+instructions = '''
+A construção cria o `index.json` a partir do `words.txt`, com o `build_index.py`, dentro de um ambiente virtual descartável em `/opt/build`; o `app.py` escreve um resumo desse índice. Corrige o `Containerfile` e o `.containerignore` para que:
+
+- o passo lento (criar o ambiente, correr o `build_index.py` com o Python dele, apagar o ambiente) seja **um só** `RUN`, para o ambiente nunca ficar numa camada: a imagem fica abaixo de **65 MB** (a base tem cerca de 56 MB; só o ambiente acrescentaria cerca de 14 MB);
+- esse passo venha **antes** de se copiar o código e só precise do `words.txt` e do `build_index.py`: depois de uma mudança no `app.py`, o avaliador reconstrói e espera que esse passo venha da cache (`--> Using cache`);
+- o `COPY . .` (o resto do código, para `/app`) fique, mas o `.containerignore` deixe a `notes/` fora da imagem;
+- o programa corra com o UID 10001, com `python app.py` em `/app`.
 '''
 
 [unit.step.project]
@@ -4912,6 +7486,11 @@ cmd = ["podman", "build", "-t", "words:2", "."]
 # Buildah (Podman) writes `--> Using cache` under the step; BuildKit (Docker) writes `#N CACHED`.
 output_matches = ['STEP \d+/\d+: RUN [^\n]*venv[^\n]*\n--> Using cache|#\d+ \[[^\n]*\] RUN [^\n]*venv[^\n]*\n#\d+ CACHED']
 message = "After a change to app.py, the venv step comes from the cache: copy only words.txt and build_index.py before it, and the rest of the code after."
+
+[[run]]
+# A second try of the same wrong order is in the cache too; the time of the file tells whether the step was reused.
+cmd = ["podman", "run", "--rm", "--mount", "type=image,source=words,target=/one", "--mount", "type=image,source=words:2,target=/two", "docker.io/library/alpine:3.24.4", "sh", "-c", 'test "$(stat -c %Y /one/app/index.json)" = "$(stat -c %Y /two/app/index.json)"']
+message = "After a change to app.py, index.json is the one of the first build: the venv step does not run again."
 '''
 
 [unit.step.project.solution]
