@@ -12,21 +12,30 @@ cargo run -p dxtutor-ide --example codev-eval -- verify
 
 # with a model (spends tokens): writes results/<time>-<model>.json and .md
 cargo run -p dxtutor-ide --example codev-eval -- run [--only id,id] [--provider claude|codex|gemini|ollama] \
-    [--model M] [--effort high] [--out evals/results] [--followups 1]
+    [--model M] [--effort high] [--out evals/results] [--followups 1] \
+    [--mode auto|assist|manual] [--budget USD]
 ```
 
-The keys come from the keychain, the app's `keys.json` (`DXTUTOR_CONFIG_DIR`, by default
-`~/.config/ao.ngolacloud.dxtutor-ide`) or the provider's environment variable. The toolchains the tasks use must be
+`--budget` holds for the whole run: the conversation that reaches it stops (`cost_limit`) and the tasks after it do not
+run. It is checked after each request, so the last request may go a little past it.
+
+The keys come from the keychain, the app's `keys.json` (`DXTUTOR_CONFIG_DIR`, by default the
+app's own folder: `~/.config/ao.ngolacloud.dxtutor-ide`, on macOS under `~/Library/Application Support/`) or the provider's environment variable. The toolchains the tasks use must be
 on the login shell's PATH: `cargo`, `python3`, `node` (≥ 22), `go`, `make`, `bash`, `tar`.
 
 ## How a task runs
 
 1. `repo/` is copied into a fresh git repository (one commit); with `pushed`, that commit is also pushed to a local
    bare remote (`origin`), so what it holds counts as reviewed (a runbook's checks run without asking).
-2. A Co-Dev session starts there in **Auto** mode with `test` as its `run_tests`, and gets `prompt` as the person's
+2. A Co-Dev session starts there in **Auto** mode (or `--mode`) with `test` as its `run_tests`, and gets `prompt` as the person's
    request. Nobody is at the keyboard: the plan is approved, anything the policy still asks about is refused with a
    reason, and a question (`ask_human`) is answered once with «decide yourself».
-3. When the agent finishes, `hidden/` is copied in (over anything with the same name) and `check` runs; exit 0 =
+   Edits go through the app's own review: in Auto they are written, validated and repaired; the blocks that wait for a
+   person (all of them in Manual and Assisted) are accepted by a simulated one, except those that break the
+   architect's rules. In Manual and Assisted that person also approves commands that are not dangerous, only while the
+   OS sandbox is on. The results before 2026-12-27 ran without the review: compare new runs with new runs.
+3. With `steps`, the next message goes to the same conversation; `"resume": true` closes and resumes it first.
+4. When the agent finishes, `hidden/` is copied in (over anything with the same name) and `check` runs; exit 0 =
    solved.
 
 ### The hard tasks and Claude Code (H8)
@@ -53,11 +62,59 @@ and tokens from its JSON result). The person's `~/.claude/CLAUDE.md` and memory 
 comparison run it with a `HOME` that holds only the credentials. It is proved end to end with a fake `claude`
 (`cargo test -p dxtutor-ide --lib eval::claude_code`), never with a model.
 
+### Long conversations and bearings (category `long`)
+
+`py-long-orders` (six messages: rules given once, a question that changes nothing, a decision taken back) and
+`js-long-tasklist` (five messages: the priorities change from words to numbers halfway) are conversations, both resumed
+in the middle. The hidden tests check the last word of each message **and** the rules of the first one. They measure
+what a single request cannot: whether the agent keeps its bearings. The
+first results are below.
+
+Every report has a **Bearings** table:
+
+| Column | What it counts |
+|---|---|
+| Asked | times the person had to answer (plans, commands, blocks) |
+| Repeated calls | the same call again with nothing changed in between |
+| Lines written / Redone | lines written, and lines the agent took out that it had written itself (rework; a change the person asked for also counts, so compare runs of the same task) |
+| Repairs / Left failing | the final check asked for a fix / ended with something failing |
+| Outside the scope | files changed that the task's `scope` does not cover |
+
+A sub-agent's calls and a file changed by a command are not in the first counts; the scope sees every file. The agents
+of the person's account (ACP) are not measured yet: they run their own shell outside dxtutor's sandbox. The runner is
+proved with a fake model (`cargo test -p dxtutor-ide --test headless_agent evaluation`), never with a paid one.
+
+```sh
+# the long conversations in the three modes (spends credit — only with the owner's OK)
+for m in auto assist manual; do
+  cargo run -p dxtutor-ide --example codev-eval -- run --category long --mode $m --budget 2
+done
+```
+
+**First results (2026-12-27, `claude-opus-5-5`, effort high, one run each, $4.10 in all):** 6 of 6 conversations solved,
+nothing changed outside the scope, nothing left failing, no repair needed, and the message that asked to change nothing
+changed nothing. `results/1798389333-*` (Auto), `1798389336-*` (Assisted), `1798389339-*` (Manual).
+
+| Mode | Solved | Cost | Requests | Agent time | Asked (js / py) |
+|---|---|---|---|---|---|
+| Auto | 2/2 | $0.94 | 46 | 250 s | 0 / 0 |
+| Assisted | 2/2 | $1.72 | 97 | 429 s | 42 / 19 |
+| Manual | 2/2 | $1.44 | 91 | 390 s | 37 / 25 |
+
+One run per cell and two small projects: enough to see that the course holds, not to rank the modes. Most of «Redone» is
+the change of direction the person asked for. Two things in the harness cost work or patience, neither fixed here:
+
+- Two edits of one file in the same answer: the second was refused three times (Assisted, js) as «someone edited the
+  same lines», when it was the agent's own first edit. Each one cost a new read and a new edit.
+- `node --test` is not in the list of safe checks (`python3 -m unittest` is), so Assisted asked at each of the 15 test
+  runs. The simulated person never picks «always allow», which would save a real one from it.
+
 ## A task
 
 ```
 tasks/<id>/
-  task.json   {id, title, language, category, prompt, check, test?, timeout?, pushed?}
+  task.json   {id, title, language, category, prompt, check, test?, timeout?, pushed?,
+               steps?: [{prompt, resume?}], scope?: [paths]}
   repo/       the project as the agent finds it
   hidden/     the acceptance tests (the agent never sees them)
   solution/   a reference solution (files over repo/), used only by `verify`

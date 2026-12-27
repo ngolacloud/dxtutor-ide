@@ -516,3 +516,140 @@ fn a_scheduled_agent_is_installed_run_read_only_kept_and_removed() {
         .next()
         .is_some());
 }
+
+fn call(id: &str, name: &str, args: serde_json::Value) -> serde_json::Value {
+    serde_json::json!({"role": "assistant", "content": "", "tool_calls": [
+        {"id": id, "function": {"name": name, "arguments": args}}]})
+}
+
+fn write(id: &str, path: &str, content: &str) -> serde_json::Value {
+    call(
+        id,
+        "write",
+        serde_json::json!({"path": path, "content": content}),
+    )
+}
+
+fn edit(id: &str, old: &str, new: &str) -> serde_json::Value {
+    call(
+        id,
+        "edit",
+        serde_json::json!({"path": "a.txt", "old_string": old, "new_string": new}),
+    )
+}
+
+fn say(t: &str) -> serde_json::Value {
+    serde_json::json!({"role": "assistant", "content": t})
+}
+
+/// Runs one evaluation task (`repo/a.txt` holds `a`) against the fake model: the result, and what the model last heard.
+fn evaluate(
+    mode: &str,
+    a: &str,
+    task: serde_json::Value,
+    turns: Vec<serde_json::Value>,
+) -> (dxtutor_ide_lib::eval::TaskResult, String) {
+    use dxtutor_ide_lib::eval;
+    let (port, seen) = fake_ollama(turns);
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("tasks/t");
+    for (sub, text) in [("repo/a.txt", a), ("hidden/hidden.txt", "x\n")] {
+        std::fs::create_dir_all(dir.join(sub).parent().unwrap()).unwrap();
+        std::fs::write(dir.join(sub), text).unwrap();
+    }
+    std::fs::write(dir.join("task.json"), task.to_string()).unwrap();
+    let t = eval::load_tasks(&d.path().join("tasks")).unwrap().remove(0);
+    let r = eval::run_task(
+        &t,
+        &eval::RunConfig {
+            provider: "ollama".into(),
+            model: Some("fake".into()),
+            effort: None,
+            key_dir: d.path().join("keys"),
+            scratch: d.path().join("scratch"),
+            max_followups: 1,
+            light_subagents: false,
+            mode: mode.into(),
+            max_cost: None,
+            ollama_host: Some(format!("http://127.0.0.1:{port}")),
+        },
+    );
+    let last = seen.lock().unwrap().last().unwrap().to_string();
+    (r, last)
+}
+
+/// The evaluation's runner on a long conversation: every message arrives, in order, in the same conversation, also after
+/// it is closed and resumed; the simulated person of the Manual mode approves the plan and accepts the blocks; what is
+/// redone and what falls outside the scope is counted; a dangerous command stays refused (a push, in a repository with
+/// no remote).
+#[test]
+fn a_long_evaluation_sends_every_message_and_counts_the_rework() {
+    let plan = |id: &str, files: &[&str]| {
+        let files: Vec<_> = files
+            .iter()
+            .map(|p| serde_json::json!({"path": p}))
+            .collect();
+        call(
+            id,
+            "exit_plan",
+            serde_json::json!({"plan": "Write the files", "steps": [{"text": "write", "files": files}]}),
+        )
+    };
+    let read = |id: &str| call(id, "read", serde_json::json!({"path": "a.txt"}));
+    let (r, last) = evaluate(
+        "manual",
+        "start\n",
+        serde_json::json!({
+            "id": "t", "title": "t", "language": "none", "category": "long", "prompt": "MSG-ONE",
+            "steps": [{"prompt": "MSG-TWO"}, {"prompt": "MSG-THREE", "resume": true}],
+            "scope": ["a.txt"], "check": "grep -q second a.txt"
+        }),
+        vec![
+            read("c0"),
+            plan("p1", &["a.txt"]),
+            edit("c1", "start", "first version"),
+            say("one"),
+            call("c2", "bash", serde_json::json!({"command": "git push"})),
+            say("two"),
+            read("c3"),
+            plan("p2", &["a.txt", "notes.txt"]),
+            edit("c4", "first version", "second version"),
+            write("c5", "notes.txt", "not asked for\n"),
+            say("three"),
+        ],
+    );
+    assert!(r.solved, "{r:?}\n{last}");
+    assert_eq!((r.outcome.as_str(), r.turns), ("done", 3), "{r:?}");
+    assert_eq!(r.refused, 1, "{r:?}");
+    assert_eq!((r.track.written, r.track.redone), (3, 1), "{:?}", r.track);
+    assert_eq!(r.track.stray, ["notes.txt"]);
+    // two plans, three blocks and the push
+    assert_eq!(r.track.asked, 6, "{:?}", r.track);
+    let at = |m: &str| last.find(m).unwrap_or_else(|| panic!("no {m}: {last}"));
+    assert!(at("MSG-ONE") < at("MSG-TWO") && at("MSG-TWO") < at("MSG-THREE"));
+}
+
+/// In Auto the evaluation goes through the app's validation: a change that breaks the tests is repaired, and counted.
+#[test]
+fn an_auto_evaluation_counts_the_repair_of_a_broken_change() {
+    let read = |id: &str| call(id, "read", serde_json::json!({"path": "a.txt"}));
+    let (r, last) = evaluate(
+        "auto",
+        "good start\n",
+        serde_json::json!({
+            "id": "t", "title": "t", "language": "none", "category": "bugfix", "prompt": "change a.txt",
+            "test": "grep -q good a.txt", "check": "grep -q 'good end' a.txt"
+        }),
+        vec![
+            read("c1"),
+            edit("c2", "good start", "broken line"),
+            say("done"),
+            read("c3"),
+            edit("c4", "broken line", "good end"),
+            say("repaired"),
+        ],
+    );
+    assert!(r.solved, "{r:?}\n{last}");
+    assert_eq!((r.track.repairs, r.track.left_failing), (1, 0), "{r:?}");
+    assert_eq!((r.track.redone, r.track.asked), (1, 0), "{:?}", r.track);
+}

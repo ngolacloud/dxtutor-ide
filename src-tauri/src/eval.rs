@@ -16,6 +16,11 @@
 //! (`ask_human`) is answered once with «decide yourself». The result per task: solved or not, turns,
 //! requests, tokens (input, output, cache read/write), cost in dollars (when the model is priced),
 //! seconds and tool calls; and the totals.
+//!
+//! A long task (`steps`) goes on after the first request: more messages in the same conversation, some after closing and
+//! resuming it. [`track`] measures whether the agent kept its bearings. Edits go through the app's review, and a
+//! simulated person accepts the blocks that come to it; in the manual and assist modes that person also approves what is
+//! not dangerous and runs in the sandbox.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -27,6 +32,9 @@ use tutor_agent::{AgentEvent, DeniedBy, TurnOutcome};
 use crate::codev_agent::{self, StartSpec};
 
 pub mod claude_code;
+pub mod track;
+
+use track::Track;
 
 /// One task of the suite.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -50,8 +58,24 @@ pub struct Task {
     /// runbook's checks run without asking).
     #[serde(default)]
     pub pushed: bool,
+    /// The messages after `prompt`, in the same conversation (a long task).
+    #[serde(default)]
+    pub steps: Vec<Step>,
+    /// What the task may change (paths, a folder with everything below it): a change outside is counted as stray.
+    #[serde(default)]
+    pub scope: Vec<String>,
     #[serde(skip)]
     pub dir: PathBuf,
+}
+
+/// One more message of the person.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Step {
+    pub prompt: String,
+    /// The conversation is closed and resumed before it, as when the person comes back the next day.
+    #[serde(default)]
+    pub resume: bool,
 }
 
 /// The answer to a question the agent asks during an evaluation (there is no human).
@@ -80,7 +104,10 @@ pub fn load_tasks(dir: &Path) -> Result<Vec<Task>, String> {
                 return Err(format!("{}: no {sub}/", p.display()));
             }
         }
-        if t.prompt.trim().is_empty() || t.check.trim().is_empty() {
+        if t.prompt.trim().is_empty()
+            || t.check.trim().is_empty()
+            || t.steps.iter().any(|s| s.prompt.trim().is_empty())
+        {
             return Err(format!("{}: prompt and check are required", f.display()));
         }
         t.dir = p;
@@ -240,6 +267,12 @@ pub struct RunConfig {
     pub max_followups: u32,
     /// The read-only sub-agents on the provider's light model (`StartSpec.light_subagents`).
     pub light_subagents: bool,
+    /// `auto`, `assist` or `manual`: in the last two a simulated person answers.
+    pub mode: String,
+    /// Dollars the task may cost: past it the conversation stops (`cost_limit`).
+    pub max_cost: Option<f64>,
+    /// Another Ollama than the settings' (the tests).
+    pub ollama_host: Option<String>,
 }
 
 /// The tokens of a run, summed over its requests.
@@ -274,7 +307,38 @@ pub struct TaskResult {
     pub notices: Vec<String>,
     /// H1: the agent's commands ran in the OS sandbox (no notice said otherwise).
     pub sandboxed: bool,
+    #[serde(flatten)]
+    pub track: Track,
     pub check_output: String,
+}
+
+impl TaskResult {
+    pub fn new(t: &Task) -> Self {
+        TaskResult {
+            id: t.id.clone(),
+            language: t.language.clone(),
+            category: t.category.clone(),
+            solved: false,
+            outcome: String::new(),
+            turns: 0,
+            requests: 0,
+            tokens: Tokens::default(),
+            cost_usd: None,
+            agent_seconds: 0.0,
+            check_seconds: 0.0,
+            tools: BTreeMap::new(),
+            refused: 0,
+            notices: vec![],
+            sandboxed: false,
+            track: Track::default(),
+            check_output: String::new(),
+        }
+    }
+}
+
+/// The notice of a session whose commands run without the OS sandbox.
+fn no_sandbox(notice: &str) -> bool {
+    notice.contains("sem sandbox") || notice.contains("sandbox desligada")
 }
 
 fn outcome_name(o: &Result<TurnOutcome, String>) -> String {
@@ -290,24 +354,7 @@ fn outcome_name(o: &Result<TurnOutcome, String>) -> String {
 
 /// Runs one task with the IDE's harness and checks it.
 pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
-    let mut r = TaskResult {
-        id: t.id.clone(),
-        language: t.language.clone(),
-        category: t.category.clone(),
-        solved: false,
-        outcome: String::new(),
-        turns: 0,
-        requests: 0,
-        tokens: Tokens::default(),
-        cost_usd: None,
-        agent_seconds: 0.0,
-        check_seconds: 0.0,
-        tools: BTreeMap::new(),
-        refused: 0,
-        notices: vec![],
-        sandboxed: false,
-        check_output: String::new(),
-    };
+    let mut r = TaskResult::new(t);
     let dir = match prepare(t, &cfg.scratch.join("projects"), false) {
         Ok(d) => d,
         Err(e) => {
@@ -315,12 +362,13 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             return r;
         }
     };
-    let spec = StartSpec {
+    let spec = |resume: Option<String>| StartSpec {
+        resume,
         root: dir.display().to_string(),
         model: cfg.model.clone(),
         effort: cfg.effort.clone(),
         test_cmd: t.test.clone(),
-        mode: Some("auto".into()),
+        mode: Some(cfg.mode.clone()),
         provider: Some(cfg.provider.clone()),
         sessions_base: Some(cfg.scratch.join("sessions")),
         host_tools_v8: vec![std::sync::Arc::new(crate::codeintel::OutlineTool)],
@@ -375,17 +423,26 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             next: true,
         })],
         unguided: true,
+        // as in the app: edits go through the review (Auto writes, validates and repairs)
+        review_edits: true,
         light_subagents: cfg.light_subagents,
-        ollama_host: Some(tutor_llm::chat::ollama_host()),
+        ollama_host: Some(
+            cfg.ollama_host
+                .clone()
+                .unwrap_or_else(tutor_llm::chat::ollama_host),
+        ),
         lang: Some("en".into()),
         ..Default::default()
     };
     let key_dir = cfg.key_dir.clone();
-    let id = match codev_agent::start(
-        spec,
-        &|p| crate::keys::resolve(&key_dir, p),
-        crate::keys::anthropic_workspace_id(),
-    ) {
+    let open = |resume| {
+        codev_agent::start(
+            spec(resume),
+            &|p| crate::keys::resolve(&key_dir, p),
+            crate::keys::anthropic_workspace_id(),
+        )
+    };
+    let mut id = match open(None) {
         Ok(id) => id,
         Err(e) => {
             r.outcome = format!("error: {e}");
@@ -396,10 +453,17 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
     let started = Instant::now();
     let mut text = Some(t.prompt.clone());
     let mut meter = tutor_agent::cost::Meter::new(model);
+    let mut steps = t.steps.iter();
+    let mut answered = 0;
+    let person = cfg.mode != "auto";
+    let unsandboxed = std::cell::Cell::new(false);
+    let mut limit = false;
     loop {
         let mut question = false;
         let sid = id.clone();
         let mut refused = 0;
+        let mut refused_blocks = 0;
+        let mut asked = 0;
         let res = codev_agent::send(
             &id,
             text.take(),
@@ -410,20 +474,44 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
                 scope: vec![],
                 template: None,
             }),
-            &mut |e| match e {
-                AgentEvent::Usage { request, .. } => meter.request(&request),
-                AgentEvent::Subagent {
-                    call,
-                    step: tutor_agent::tool::SubagentStep::Usage { turn, model },
-                } => meter.subagent_on(&call, &turn, model.as_deref()),
-                AgentEvent::ToolStart { name, .. } => *r.tools.entry(name).or_default() += 1,
-                AgentEvent::Question { .. } => question = true,
-                AgentEvent::Notice { text } => r.notices.push(text),
-                _ => {}
+            &mut |e| {
+                r.track.on(&e);
+                match e {
+                    AgentEvent::Usage { request, .. } => meter.request(&request),
+                    AgentEvent::Subagent {
+                        call,
+                        step: tutor_agent::tool::SubagentStep::Usage { turn, model },
+                    } => meter.subagent_on(&call, &turn, model.as_deref()),
+                    AgentEvent::ToolStart { name, .. } => *r.tools.entry(name).or_default() += 1,
+                    AgentEvent::Question { .. } => question = true,
+                    AgentEvent::Notice { text } => {
+                        unsandboxed.set(unsandboxed.get() || no_sandbox(&text));
+                        r.notices.push(text)
+                    }
+                    AgentEvent::HunkReview { call, hunks, .. } => {
+                        // the simulated person accepts (in Auto a review comes only when nothing can validate
+                        // the change); one that breaks the architect's rules cannot be accepted: it is refused
+                        let accept = |yes| {
+                            codev_agent::review(&sid, &call, &track::verdicts(&hunks, yes)).is_ok()
+                        };
+                        if !accept(true) {
+                            refused_blocks += 1;
+                            accept(false);
+                        }
+                    }
+                    _ => return,
+                }
+                if !limit && meter.over(cfg.max_cost) {
+                    limit = true;
+                    codev_agent::cancel(&sid);
+                }
             },
             &mut |req| {
-                // nobody at the keyboard: the plan goes ahead; anything else the policy asks is refused
-                let allow = req.call.name == "exit_plan";
+                // nobody at the keyboard: the plan goes ahead; anything else the policy asks is refused. The
+                // simulated person also approves what is not dangerous, inside the sandbox
+                let allow = req.call.name == "exit_plan"
+                    || (person && !req.dangerous && !unsandboxed.get());
+                asked += 1;
                 if !allow {
                     refused += 1;
                 }
@@ -438,18 +526,37 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             },
         );
         r.turns += 1;
-        r.refused += refused;
-        r.outcome = outcome_name(&res);
-        if !(question && res.is_ok() && r.turns <= cfg.max_followups) {
+        r.refused += refused + refused_blocks;
+        r.track.asked += asked;
+        r.outcome = if limit {
+            "cost_limit".into()
+        } else {
+            outcome_name(&res)
+        };
+        if limit || !matches!(res, Ok(TurnOutcome::Done { .. })) {
             break;
         }
-        text = Some(NO_HUMAN.to_string());
+        if question && answered < cfg.max_followups {
+            answered += 1;
+            text = Some(NO_HUMAN.to_string());
+            continue;
+        }
+        let Some(step) = steps.next() else { break };
+        if step.resume {
+            codev_agent::close(&id);
+            match open(Some(id.clone())) {
+                Ok(again) => id = again,
+                Err(e) => {
+                    r.outcome = format!("error: resume: {e}");
+                    break;
+                }
+            }
+        }
+        answered = 0;
+        text = Some(step.prompt.clone());
     }
     r.agent_seconds = started.elapsed().as_secs_f64();
-    r.sandboxed = !r
-        .notices
-        .iter()
-        .any(|n| n.contains("sem sandbox") || n.contains("sandbox desligada"));
+    r.sandboxed = !r.notices.iter().any(|n| no_sandbox(n));
     // the sub-agents' tokens count too
     r.requests = meter.requests;
     r.tokens.input = meter.usage.input_tokens;
@@ -458,6 +565,11 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
     r.tokens.cache_write = meter.usage.cache_creation_input_tokens;
     r.cost_usd = meter.cost_usd();
     codev_agent::close(&id);
+    // before the hidden tests are copied in
+    match track::stray(&dir, &t.scope) {
+        Ok(files) => r.track.stray = files,
+        Err(e) => r.notices.push(format!("scope not measured: {e}")),
+    }
     match check(t, &dir) {
         Ok((ok, out, secs)) => {
             r.solved = ok;
@@ -553,6 +665,7 @@ pub fn markdown(model: &str, rs: &[TaskResult], s: &Summary) -> String {
             r.refused
         ));
     }
+    out.push_str(&track::markdown(rs));
     out.push_str("\n| Language | Solved |\n|---|---|\n");
     for (k, (a, b)) in &s.by_language {
         out.push_str(&format!("| {k} | {a}/{b} |\n"));
@@ -600,6 +713,17 @@ mod tests {
             .filter(|t| ["multi-file", "debug", "ambiguous"].contains(&t.category.as_str()))
             .count();
         assert!(hard >= 5, "{hard} hard tasks");
+        // the long ones: a conversation, resumed in the middle, that says what it may change
+        let long: Vec<_> = ts.iter().filter(|t| t.category == "long").collect();
+        assert!(long.len() >= 2);
+        for t in long {
+            assert!(
+                t.steps.len() >= 4 && t.steps.iter().any(|s| s.resume),
+                "{}",
+                t.id
+            );
+            assert!(!t.scope.is_empty(), "{}", t.id);
+        }
     }
 
     #[test]
@@ -625,6 +749,7 @@ mod tests {
             refused: 0,
             notices: vec![],
             sandboxed: true,
+            track: Track::default(),
             check_output: String::new(),
         };
         let rs = vec![
