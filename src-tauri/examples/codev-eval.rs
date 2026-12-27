@@ -11,7 +11,7 @@
 //! ```
 //! `verify` needs no model: each task's unsolved project must fail its check and the reference
 //! solution must pass it. `run` spends tokens: the keys come from the keychain, the app's `keys.json`
-//! (`DXTUTOR_CONFIG_DIR`, by default `~/.config/ao.ngolacloud.dxtutor-ide`) or the environment.
+//! (`DXTUTOR_CONFIG_DIR`, by default the app's own folder on each OS) or the environment.
 
 use std::path::PathBuf;
 
@@ -78,7 +78,8 @@ fn main() {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let scratch = std::env::temp_dir().join(format!("dxtutor-eval-{stamp}"));
+    // one folder per run: several can start in the same second
+    let scratch = std::env::temp_dir().join(format!("dxtutor-eval-{stamp}-{}", std::process::id()));
     match args.first().map(String::as_str) {
         Some("verify") => {
             let mut bad = 0;
@@ -104,12 +105,7 @@ fn main() {
                 provider: provider.clone(),
                 model: model.clone(),
                 effort: arg(&args, "--effort"),
-                key_dir: std::env::var_os("DXTUTOR_CONFIG_DIR")
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| {
-                        PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-                            .join(".config/ao.ngolacloud.dxtutor-ide")
-                    }),
+                key_dir: dxtutor_ide_lib::headless::config_dir(),
                 scratch: scratch.clone(),
                 max_followups: arg(&args, "--followups")
                     .and_then(|v| v.parse().ok())
@@ -149,7 +145,7 @@ fn main() {
                 let unpriced = budget.is_some() && r.cost_usd.is_none();
                 results.push(r);
                 if unpriced {
-                    eprintln!("{model} has no price here: the budget cannot be kept, stopping");
+                    eprintln!("no cost known for that run: the budget cannot be kept, stopping");
                     break;
                 }
             }

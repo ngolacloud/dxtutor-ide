@@ -142,7 +142,7 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
 /// The IDE's folders, as the app has them (`ao.ngolacloud.dxtutor-ide`): the keys' and the Project store's — the same
 /// as Tauri's `app_config_dir` and `app_local_data_dir`, so a headless run sees the IDE's Project, sessions and keys.
 /// `DXTUTOR_CONFIG_DIR` / `DXTUTOR_DATA_DIR` win.
-pub(crate) fn config_dir() -> PathBuf {
+pub fn config_dir() -> PathBuf {
     app_dir("DXTUTOR_CONFIG_DIR", Kind::Config, &|k| std::env::var_os(k))
 }
 

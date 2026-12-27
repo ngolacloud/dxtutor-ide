@@ -19,8 +19,8 @@ cargo run -p dxtutor-ide --example codev-eval -- run [--only id,id] [--provider 
 `--budget` holds for the whole run: the conversation that reaches it stops (`cost_limit`) and the tasks after it do not
 run. It is checked after each request, so the last request may go a little past it.
 
-The keys come from the keychain, the app's `keys.json` (`DXTUTOR_CONFIG_DIR`, by default
-`~/.config/ao.ngolacloud.dxtutor-ide`) or the provider's environment variable. The toolchains the tasks use must be
+The keys come from the keychain, the app's `keys.json` (`DXTUTOR_CONFIG_DIR`, by default the
+app's own folder: `~/.config/ao.ngolacloud.dxtutor-ide`, on macOS under `~/Library/Application Support/`) or the provider's environment variable. The toolchains the tasks use must be
 on the login shell's PATH: `cargo`, `python3`, `node` (≥ 22), `go`, `make`, `bash`, `tar`.
 
 ## How a task runs
