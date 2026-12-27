@@ -785,6 +785,38 @@ test("W1: a validação diz que ficheiros os testes escreveram e foram repostos"
   );
 });
 
+test("Automático: o que as alterações partiram aparece como correcção em curso, não como desfeito", async () => {
+  const event = { kind: "validation", status: "repairing", checks: [{ command: "npm test", ok: false, summary: "exit 1: 2 failed" }], baseline: [] } as const;
+  expect(parseAgentEvent({ session: "S1", event })).not.toBeNull();
+  const t = setup("allow", { copy: translator(CODEV_ENGINE_MESSAGES) });
+  t.setScript(() => { t.emit({ ...event, checks: [...event.checks], baseline: [] }); t.emit(done()); });
+  await t.chat.send("change this");
+  expect(t.calls).toContain("note validation Validation failed: `npm test` — exit 1: 2 failed. Co-Dev is fixing it before anything is undone…");
+});
+
+test("a verificação final das alterações aceites nunca diz que algo foi desfeito", async () => {
+  const t = setup("allow", { copy: translator(CODEV_ENGINE_MESSAGES) });
+  const check = (ok: boolean, summary: string) => [{ command: "npm test", ok, summary }];
+  const say = (status: "passed" | "repairing" | "failed" | "skipped", checks: ReturnType<typeof check>) =>
+    t.emit({ kind: "validation", status, checks, baseline: [], accepted: true });
+  t.setScript(() => {
+    say("passed", check(true, "ok"));
+    say("repairing", check(false, "2 failed"));
+    say("failed", check(false, "2 failed"));
+    say("skipped", check(false, "refused"));
+    say("skipped", []);
+    t.emit(done());
+  });
+  await t.chat.send("change this");
+  expect(t.calls.filter((c) => c.startsWith("note validation"))).toEqual([
+    "note validation Final check passed (`npm test`).",
+    "note validation Final check failed: `npm test` — 2 failed. Co-Dev is looking for the cause and may propose a fix…",
+    "note validation Final check failed: `npm test` — 2 failed. The changes you accepted stay.",
+    "note validation Final check not finished: `npm test` — refused.",
+    "note validation The final check did not run.",
+  ]);
+});
+
 test("RF-G06: a pergunta do Co-Dev aparece no chat e o evento é reconhecido", async () => {
   expect(parseAgentEvent({ session: "S1", event: { kind: "question", text: "cursor ou página?" } })).not.toBeNull();
   const t = setup();
@@ -1048,6 +1080,7 @@ test("C2g4f: o resumo de um resultado, o uso e o fim do turno saem na língua da
   expect(outcomeNotice({ type: "refused", details: { category: "cyber" } } as never, en)).toBe("The model refused this request (category: cyber). Nothing in this answer was run.");
   expect(outcomeNotice({ type: "refused" } as never, ptCopy)).toBe("O modelo recusou este pedido. Nada desta resposta foi executado.");
   expect(outcomeNotice({ type: "iteration_limit" } as never, en)).toContain("step limit");
+  expect(outcomeNotice({ type: "stuck", tool: "run_tests", times: 5 } as never, en)).toContain("run_tests failed 5 times");
   expect(outcomeNotice({ type: "done", truncated: false } as never, en)).toBeNull();
   expect(outcomeNotice({ type: "done", truncated: true } as never, en)).toContain("token limit");
   const usage = { input_tokens: 2000, output_tokens: 300, cache_read_input_tokens: 10_000, cache_creation_input_tokens: 0 } as never;
@@ -1061,6 +1094,7 @@ test("a revisão de um bloco: os motivos fixos do backend na língua da interfac
     review("a", "modo Assistido: aceitas cada alteração no editor");
     review("b", "escrito pelo bash — modo Manual: aceitas cada alteração no editor");
     review("c", "regra do projecto: migrations/");
+    review("d", "src/b.rs não está no plano que aprovaste");
     t.emit(done());
   });
   await t.chat.send("change this");
@@ -1068,5 +1102,6 @@ test("a revisão de um bloco: os motivos fixos do backend na língua da interfac
     "reason false Assisted mode: you accept each change in the editor",
     "reason false escrito pelo bash — Manual mode: you accept each change in the editor",
     "reason false regra do projecto: migrations/",
+    "reason false src/b.rs is not in the plan you approved",
   ]);
 });

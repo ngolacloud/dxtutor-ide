@@ -428,12 +428,12 @@ test("the capture is offered by what the app says at that moment, not at load (t
   try {
     expect(services.preview!.look).toBeUndefined(); // the browser
     W.__TAURI__ = { core: { invoke: () => Promise.resolve(null) } };
-    W.DXR = { info: { os: "linux" } };
-    expect(services.preview!.look).toBeTypeOf("function");
-    for (const os of ["macos", "windows"]) {
+    for (const os of ["linux", "macos"]) {
       W.DXR = { info: { os } };
-      expect(services.preview!.look).toBeUndefined();
+      expect(services.preview!.look).toBeTypeOf("function");
     }
+    W.DXR = { info: { os: "windows" } };
+    expect(services.preview!.look).toBeUndefined();
   } finally {
     delete W.__TAURI__;
     W.DXR = before;
