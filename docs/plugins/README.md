@@ -293,7 +293,7 @@ and classes, with no `main`, and are graded by hidden `test(...)` cases.
 `courses/cpp` (`cpp-u01-hello` to `cpp-u28-recursion-dp`) is the same in C++: every lesson program is a whole file
 with its own `main`, built with `g++ -std=c++20`, and a cited error leaves out the quotation marks, because the compiler
 changes them with the language of the system; the challenges have no `main` and are graded by hidden `TEST(...)` cases.
-`courses/sql` (`sql-u01-hello` to `sql-u15-null-logic`, for now) is the same in SQL: every lesson program starts from an
+`courses/sql` (`sql-u01-hello` to `sql-udb6-upsert`, for now) is the same in SQL: every lesson program starts from an
 empty SQLite database in memory, so it creates its own tables, and each `SELECT` prints its column names and then its rows,
 separated by `|`; start each statement on a new line. The challenges are graded by hidden `unittest` cases.
 
