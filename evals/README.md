@@ -102,11 +102,12 @@ changed nothing. `results/1798389333-*` (Auto), `1798389336-*` (Assisted), `1798
 | Manual | 2/2 | $1.44 | 91 | 390 s | 37 / 25 |
 
 One run per cell and two small projects: enough to see that the course holds, not to rank the modes. Most of «Redone» is
-the change of direction the person asked for. Two things in the harness cost work or patience, neither fixed here:
+the change of direction the person asked for. Two things in the harness cost work or patience; both were fixed right after
+these runs, which were not repeated:
 
 - Two edits of one file in the same answer: the second was refused three times (Assisted, js) as «someone edited the
   same lines», when it was the agent's own first edit. Each one cost a new read and a new edit.
-- `node --test` is not in the list of safe checks (`python3 -m unittest` is), so Assisted asked at each of the 15 test
+- `node --test` was not in the list of safe checks (`python3 -m unittest` is), so Assisted asked at each of the 15 test
   runs. The simulated person never picks «always allow», which would save a real one from it.
 
 ## A task

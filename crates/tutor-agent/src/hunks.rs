@@ -26,7 +26,7 @@ use crate::agent::AgentEvent;
 use crate::provider::{BlockKind, StreamEvent};
 use crate::sandbox;
 use crate::tool::ToolOutput;
-use crate::tools::{check_fresh, edit_check, write_check, FileState};
+use crate::tools::{check_fresh, edit_check, write_check, FileState, OwnWrite};
 
 // ───── incremental reader of a streamed JSON object ─────
 
@@ -780,11 +780,53 @@ fn relocate(text: &str, c: &Change) -> Option<Change> {
     })
 }
 
+fn count_lines(text: &str) -> usize {
+    line_offsets(text).len() - 1
+}
+
+/// Moves a change past the agent's own `writes` since it was computed (an earlier call of the same answer). Exact, so it
+/// also serves an insert, which has no old lines to look for. `None`: a write touched the same lines.
+fn shift(c: &Change, writes: &[OwnWrite]) -> Option<Change> {
+    let mut r = c.range;
+    let insert = |r: &LineRange| r.end < r.start;
+    for w in writes {
+        let (mut plus, mut minus) = (0, 0);
+        for (h, left) in &w.hunks {
+            let before = if insert(h) {
+                // at the same place, the earlier insert stays first
+                h.start <= r.start
+            } else {
+                h.end < r.start
+            };
+            let after = if insert(&r) {
+                r.start <= h.start
+            } else {
+                r.end < h.start
+            };
+            if before {
+                plus += left;
+                minus += h.end + 1 - h.start;
+            } else if !after {
+                return None;
+            }
+        }
+        r = LineRange {
+            start: (r.start + plus).checked_sub(minus)?,
+            end: (r.end + plus).checked_sub(minus)?,
+        };
+    }
+    Some(Change {
+        range: r,
+        ..c.clone()
+    })
+}
+
 /// Writes the accepted hunks of `plan` and reports each hunk's fate as events.
 ///
-/// - The file must still be the one the hunks were computed on (`base`). If it changed,
-///   each accepted hunk moves to where its old lines are now, when that is unambiguous;
-///   otherwise the accepted hunks are `stale` and nothing is written (I5).
+/// - The file must still be the one the hunks were computed on (`base`). If only the agent changed
+///   it since, each accepted hunk moves by the lines its earlier hunks added or took ([`shift`]);
+///   if someone else did, to where its old lines are now, when that is unambiguous. Otherwise the
+///   accepted hunks are `stale` and nothing is written (I5).
 /// - Hunks not in `accepted` are rejected with the reason in `reasons` (I1).
 /// - `provisional` marks the writes of Auto mode, which validation may still undo.
 pub fn apply(
@@ -865,10 +907,24 @@ pub fn apply(
             if fp == base {
                 (text, yes.iter().map(|h| h.change.clone()).collect(), false)
             } else {
-                let moved: Option<Vec<Change>> =
-                    yes.iter().map(|h| relocate(&text, &h.change)).collect();
+                let own = files.own_since(&plan.abs, base, fp);
+                let moved: Option<Vec<Change>> = yes
+                    .iter()
+                    .map(|h| {
+                        own.as_ref()
+                            .and_then(|w| shift(&h.change, w))
+                            .or_else(|| relocate(&text, &h.change))
+                    })
+                    .collect();
                 let Some(moved) = moved else {
-                    return stale(events, "someone edited the same lines");
+                    return stale(
+                        events,
+                        if own.is_some() {
+                            "your own earlier change touched the same lines"
+                        } else {
+                            "someone edited the same lines"
+                        },
+                    );
                 };
                 // the agent itself may have changed the file (an earlier call this turn)
                 let foreign = files.seen(&plan.abs) != Some(fp);
@@ -894,6 +950,23 @@ pub fn apply(
     }
     if !foreign {
         files.record(&plan.abs, updated.as_bytes());
+    }
+    let hunks: Vec<(LineRange, usize)> = refs
+        .iter()
+        .map(|c| (c.range, count_lines(&c.new)))
+        .collect();
+    // the lines add up, except where a last line without its newline was joined: then nothing is moved by them
+    let left: usize = hunks.iter().map(|(_, n)| n).sum();
+    let took: usize = hunks.iter().map(|(r, _)| r.end + 1 - r.start).sum();
+    if count_lines(&current) + left == count_lines(&updated) + took {
+        files.record_own(
+            &plan.abs,
+            OwnWrite {
+                before: FileState::fingerprint(current.as_bytes()),
+                after: FileState::fingerprint(updated.as_bytes()),
+                hunks,
+            },
+        );
     }
     let fingerprint = fingerprint_hex(FileState::fingerprint(updated.as_bytes()));
     for h in &yes {
@@ -1976,6 +2049,85 @@ mod tests {
             ws.files.seen(&p),
             Some(FileState::fingerprint(ws.get("f").as_bytes()))
         );
+    }
+
+    fn insert(ws: &Ws, at: u64, text: &str) -> Plan {
+        lines(ws, at, at - 1, "", text)
+    }
+
+    fn lines(ws: &Ws, start: u64, end: u64, anchor: &str, text: &str) -> Plan {
+        let input =
+            json!({"path": "f", "start": start, "end": end, "anchor": anchor, "new_text": text});
+        let (abs, base, changes) = plan_edit_lines(&ws.files, ws.root(), &input).unwrap();
+        Plan {
+            call: "t".into(),
+            path: "f".into(),
+            abs,
+            base,
+            hunks: changes
+                .into_iter()
+                .map(|change| Hunk {
+                    id: "t:1".into(),
+                    change,
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn changes_of_one_answer_follow_the_agent_s_own_earlier_ones() {
+        // all computed on the same text, as the calls of one answer are; the inserts have no old lines to look for
+        let ws = Ws::new();
+        ws.seen("f", "a\nx\nx\nd\n");
+        let plans = [
+            lines(&ws, 1, 1, "a", "a1\na2\na3\n"),
+            insert(&ws, 3, "first\n"),
+            insert(&ws, 3, "second\n"),
+            // the same text twice in the file: only the position says which one
+            lines(&ws, 3, 3, "x", "X\n"),
+            insert(&ws, 5, "end\n"),
+            insert(&ws, 1, "top\n"),
+        ];
+        for p in &plans {
+            let (out, _) = ws.apply(p, &["t:1"]);
+            assert!(!out.is_error, "{}", out.content);
+            assert!(!out.content.contains("read it again"), "{}", out.content);
+        }
+        assert_eq!(
+            ws.get("f"),
+            "top\na1\na2\na3\nx\nfirst\nsecond\nX\nd\nend\n"
+        );
+    }
+
+    #[test]
+    fn a_change_over_the_agent_s_own_earlier_one_is_refused_and_says_so() {
+        let ws = Ws::new();
+        ws.seen("f", "a\nb\nc\nd\n");
+        let first = lines(&ws, 2, 3, "b\nc", "B\n");
+        let same = lines(&ws, 3, 3, "c", "C\n");
+        let inside = insert(&ws, 3, "in\n");
+        assert!(!ws.apply(&first, &["t:1"]).0.is_error);
+        for p in [same, inside] {
+            let (out, ev) = ws.apply(&p, &["t:1"]);
+            assert!(out.is_error);
+            assert!(out.content.contains("your own earlier"), "{}", out.content);
+            assert!(matches!(ev[0], AgentEvent::HunkStale { .. }));
+        }
+        assert_eq!(ws.get("f"), "a\nB\nd\n");
+    }
+
+    #[test]
+    fn an_insert_never_guesses_after_someone_else_s_change() {
+        let ws = Ws::new();
+        ws.seen("f", "a\nb\n");
+        let first = lines(&ws, 1, 1, "a", "A\nA2\n");
+        let late = insert(&ws, 2, "in\n");
+        assert!(!ws.apply(&first, &["t:1"]).0.is_error);
+        // the person changes the file between the two
+        ws.put("f", "person\nA\nA2\nb\n");
+        let (out, _) = ws.apply(&late, &["t:1"]);
+        assert!(out.content.contains("someone edited"), "{}", out.content);
+        assert_eq!(ws.get("f"), "person\nA\nA2\nb\n");
     }
 
     #[test]

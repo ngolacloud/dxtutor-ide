@@ -1050,6 +1050,24 @@ mod tests {
             (&read, ["allow", "allow", "allow"]),
             (&edit("src/a.rs"), ["ask", "allow", "allow"]),
             (&bash("cargo test"), ["ask", "allow", "allow"]),
+            // Node's own test runner is a check of the project, like unittest; anything else of node still asks
+            (&bash("node --test"), ["ask", "allow", "allow"]),
+            (
+                &bash("node --test --test-reporter=dot test/a.test.js"),
+                ["ask", "allow", "allow"],
+            ),
+            (&bash("node build.js --test"), ["ask", "ask", "allow"]),
+            (&bash("node -e 1 --test"), ["ask", "ask", "allow"]),
+            (
+                &bash("node --test --import ./x.js"),
+                ["ask", "ask", "allow"],
+            ),
+            (
+                &bash("node --test --test-reporter=./x.js"),
+                ["ask", "ask", "allow"],
+            ),
+            (&bash("node --test --watch"), ["ask", "ask", "allow"]),
+            (&bash("node --test ../other/a.js"), ["ask!", "ask!", "ask!"]),
             (&bash("npm run build"), ["ask", "ask", "allow"]),
             (&bash("rm -rf target"), ["ask!", "ask!", "ask!"]),
             (&bash("git push"), ["ask!", "ask!", "ask!"]),
