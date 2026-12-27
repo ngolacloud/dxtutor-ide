@@ -1104,9 +1104,9 @@ mod python_tests {
     #[test]
     fn cpp_basics_tem_a_forma_do_curso_oficial() {
         forma_oficial("cpp-basics", "cpp");
-        // As unidades u01–u15 abrem com uma lição; a apresentação também está em português.
+        // As unidades u01–u15 e udb1–udb6 abrem com uma lição; a apresentação também está em português.
         let c = repo_course("cpp-basics").unwrap();
-        for u in &c.units[..15] {
+        for u in &c.units[..21] {
             assert!(!u.steps[0].lesson.is_empty(), "{} sem lição", u.id);
         }
         assert!(!c.pt.title.is_empty() && !c.pt.overview.is_empty());

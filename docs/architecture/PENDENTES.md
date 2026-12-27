@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| K3d ([0019](ADR-0019-cursos-em-licoes.md)) | C++, as seis unidades de bases de dados em lições interactivas; depois K3e | a unidade `cpp-udb1-connect-query` não tem `[[unit.step.lesson]]` no `courses/cpp/courses/cpp.toml` |
+| K3e ([0019](ADR-0019-cursos-em-licoes.md)) | C++, unidades 16 a 22 em lições interactivas; depois K3f | a unidade `cpp-u16-templates` não tem `[[unit.step.lesson]]` no `courses/cpp/courses/cpp.toml` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.
