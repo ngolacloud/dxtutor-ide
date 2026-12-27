@@ -288,3 +288,8 @@ abaixo de 220 px a data fica só no cartão e as acções do git são uma lista 
 
 **O pane estreito (2026-12-23):** o `.sc` é um contentor (`scm-pane`); abaixo de 300 px a linha de um ramo perde o resumo do
 commit, e abaixo de 220 px a etiqueta HEAD e a data: o nome do ramo é o último a ceder.
+
+**Criar o repositório (2026-12-27):** o cartão do chat numa pasta sem git (`platform/desktop/repo-card.ts`) segue o comando:
+a correr, a resposta do git (e o botão sai) ou o motivo da falha com «Tentar de novo». Há uma só oferta, a da pasta aberta: a
+de outra pasta sai do chat, porque o botão actua sempre sobre a aberta. O «git init» do Source Control partilha o estado. Um
+repositório sem commits está no seu ramo (`git symbolic-ref`), não «(detached)». Prova: `tests/repo-card.test.ts`.
