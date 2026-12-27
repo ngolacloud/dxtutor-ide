@@ -23,7 +23,7 @@ import { workspaceStore } from "../../app/store";
 import { TREE } from "../../boot";
 import { cwd, echo, newInput } from "../../features/terminal";
 import { buildMenubar, type MenuItem } from "../../features/menus";
-import { card } from "../../features/codev";
+import { offerRepo, withdrawRepo } from "./repo-card";
 import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
 import { CMD, MENUS } from "../../app/store/commands";
 import { LS } from "../../app/store/storage";
@@ -64,7 +64,7 @@ async function openFolder(path?: string): Promise<boolean> {
   say(`opened ${R.root} · ${L.files.length} files${L.skipped ? ` · ${L.skipped} skipped (binary, large or ignored)` : ""}${L.ignoredDirs ? ` · ${L.ignoredDirs} git-ignored folder(s) not loaded` : ""}${L.truncated ? " · load limit reached (4000 files or 48 MB)" : ""}`);
   toast(menuText(R.git ? "openedGit" : "openedNoGit", { name: R.name, n: L.files.length, branch: gitStore.branch }));
   document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
-  if (!R.git) { try { card(menuText("noGitWho"), `<p>${escH(menuText("noGit", { name: R.name }))}</p><button class="mini pri" data-action="desktop:gitInit">${menuText("noGitInit")}</button>`); } catch { /* sem chat */ } }
+  if (R.git) withdrawRepo(); else offerRepo(R.name!);
   return true;
 }
 async function reloadDisk(): Promise<void> {

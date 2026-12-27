@@ -53,6 +53,8 @@
   /* barra de controlo do agente em execução */
   .spin{display:inline-block;width:9px;height:9px;border:1.6px solid var(--border-strong);border-top-color:var(--accent-hover);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle}
   @keyframes spin{to{transform:rotate(360deg)}}
+  /* o comando e a resposta do git no cartão «criar repositório» (platform/desktop/repo-card.ts) */
+  .repo-out{margin:6px 0 8px;padding:6px 8px;border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--bg-input);font-family:var(--font-mono);font-size:var(--fs-sm);white-space:pre-wrap;overflow-wrap:anywhere}
   .run-ctl{margin:0 13px 10px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg-editor);padding:9px 11px}
   .run-ctl.hidden{display:none}
   .rc-top{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:var(--fs-md);color:var(--fg-dim);margin-bottom:8px}
