@@ -127,7 +127,7 @@ pub fn checkout(root: &Path, branch: &str) -> Result<(), GitError> {
 }
 
 /// Caso de uso «git init»: a pasta aberta passa a repositório em `main` (ADR-0012).
-pub fn init(root: &Path) -> Result<(), GitError> {
+pub fn init(root: &Path) -> Result<String, GitError> {
     git::init(root).map_err(GitError::Git)
 }
 
