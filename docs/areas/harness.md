@@ -532,3 +532,9 @@ resolver falha a verificação, com a solução de referência passa — uma tar
 `evals/README.md`. H8: as tarefas difíceis (`--category multi-file,debug,ambiguous`: várias pastas, só o sintoma, a
 especificação nos `docs/`) e o subcomando `claude-code`, que corre as MESMAS tarefas no Claude Code (`claude -p`, só as
 definições do projecto; `eval::claude_code`, provado com um `claude` falso) — os dois gastam crédito: só com o OK do dono.
+**Rumo e modos (2026-12-27):** `--mode auto|assist|manual` (uma pessoa simulada aceita os blocos e, em Manual/Assistido,
+aprova comandos não perigosos só com a sandbox activa), `--budget` para a corrida inteira, e tarefas longas (categoria
+`long`: `steps` na mesma conversa, com retoma a meio, e `scope`). O `eval/track.rs` conta perguntas à pessoa, chamadas
+repetidas, linhas refeitas, reparações e ficheiros fora do âmbito. O medidor passou a usar a revisão da app
+(`review_edits`): os resultados anteriores correram sem ela e não se comparam directamente. Falta medir os agentes da
+conta (ACP), que correm fora da sandbox. Prova sem modelo: `tests/headless_agent.rs` (`evaluation`).
