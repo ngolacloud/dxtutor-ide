@@ -36,11 +36,11 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K3a | C++: 1 a 6 (básico) | 6 | feita (#624, 2026-12-27); provas abaixo |
 | K3b | C++: 7 a 11 (referências e ponteiros, vectores, mapas, classes, RAII) | 5 | feita (#625, 2026-12-27); provas abaixo |
 | K3c | C++: 12 a 15 (ponteiros inteligentes, erros, algoritmos e lambdas, movimento) | 4 | feita (#628, 2026-12-27); provas abaixo |
-| K3d | C++: bases de dados, `cpp-udb1` a `cpp-udb6` | 6 | feita (#@@D@@, 2026-12-27); provas abaixo |
-| K3e | C++: 16 a 22 (modelos, conceitos, operadores e iteradores, threads, mutexes e atómicos, tarefas assíncronas) | 7 | feita (#@@E@@, 2026-12-27); provas abaixo |
-| K3f | C++: 23 a 28 (estruturas de dados e algoritmos) | 6 | feita (#@@F@@, 2026-12-27); provas abaixo |
-| K4a | SQL: 1 a 6 (básico) | 6 | feita (#@@K4a@@, 2026-12-27); provas abaixo |
-| K4b | SQL: 7 a 11 (grupos, junções, junções externas, subconsultas, operações de conjuntos) | 5 | feita (#@@K4b@@, 2026-12-27); provas abaixo |
+| K3d | C++: bases de dados, `cpp-udb1` a `cpp-udb6` | 6 | feita (#631, 2026-12-27); provas abaixo |
+| K3e | C++: 16 a 22 (modelos, conceitos, operadores e iteradores, threads, mutexes e atómicos, tarefas assíncronas) | 7 | feita (#633, 2026-12-27); provas abaixo |
+| K3f | C++: 23 a 28 (estruturas de dados e algoritmos) | 6 | feita (#635, 2026-12-27); provas abaixo |
+| K4a | SQL: 1 a 6 (básico) | 6 | feita (#637, 2026-12-27); provas abaixo |
+| K4b | SQL: 7 a 11 (grupos, junções, junções externas, subconsultas, operações de conjuntos) | 5 | feita (#638, 2026-12-27); provas abaixo |
 | K4c | SQL: 12 a 15 (mudar dados, restrições, normalização, lógica do `NULL`) | 4 | em PR (2026-12-27); provas abaixo |
 | K4d | SQL: engenharia, `sql-udb1` a `sql-udb6` | 6 | por fazer |
 | K4e | SQL: 16 a 22 (CTE, CTE recursivas, janelas, JSON, datas, triggers) | 7 | por fazer |
