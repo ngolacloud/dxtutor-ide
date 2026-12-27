@@ -36,8 +36,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K3a | C++: 1 a 6 (básico) | 6 | feita (#624, 2026-12-27); provas abaixo |
 | K3b | C++: 7 a 11 (referências e ponteiros, vectores, mapas, classes, RAII) | 5 | feita (#625, 2026-12-27); provas abaixo |
 | K3c | C++: 12 a 15 (ponteiros inteligentes, erros, algoritmos e lambdas, movimento) | 4 | feita (#@@C@@, 2026-12-27); provas abaixo |
-| K3d | C++: bases de dados, `cpp-udb1` a `cpp-udb6` | 6 | em PR (2026-12-27); provas abaixo |
-| K3e | C++: 16 a 22 (modelos, conceitos, operadores e iteradores, threads, mutexes e atómicos, tarefas assíncronas) | 7 | por fazer |
+| K3d | C++: bases de dados, `cpp-udb1` a `cpp-udb6` | 6 | feita (#@@D@@, 2026-12-27); provas abaixo |
+| K3e | C++: 16 a 22 (modelos, conceitos, operadores e iteradores, threads, mutexes e atómicos, tarefas assíncronas) | 7 | em PR (2026-12-27); provas abaixo |
 | K3f | C++: 23 a 28 (estruturas de dados e algoritmos) | 6 | por fazer |
 | K4 | SQL | 34 | por fazer |
 | K5 | Swift | 34 | por fazer |
@@ -318,6 +318,24 @@ publicar.
    passo foi corrida no contentor, os 18 códigos iniciais falham nos testes, e as mensagens de erro que as lições citam são as
    do SQLite. As perguntas são de escolha, sem um programa que as prove. Lições e enunciados desenhados pelo leitor da app nas
    duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K3e — C++, unidades 16 a 22 (2026-12-27)
+
+Sete lições em inglês e pt-AO (35 programas) e 21 desafios: modelos de função e de classe, conceitos, operadores e iteradores,
+threads, mutexes e atómicos, tarefas assíncronas. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a
+solução e os pontos; os exercícios de copiar destas unidades saíram. O curso passa de 149 para 142 passos, e o plugin continua na
+2.1.0, ainda por publicar. O teste do desafio `cpp-u21-x2-tickets` depende de uma corrida entre oito threads: em cinco corridas o
+código com defeito falhou sempre, e a solução passou sempre.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 142 passaram, 0
+   falharam; `dxt plugin validate courses/cpp --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas de cinco das sete
+   perguntas (as outras duas são sobre quando se pode ler um resultado e sobre uma corrida possível) e a saída de cada desenho
+   passo a passo foram corridas no contentor, os 21 códigos iniciais falham nos testes, e as mensagens de erro que as lições citam
+   são as do compilador ou da biblioteca. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
