@@ -99,7 +99,7 @@ export function renderLive(r: LiveRun | null, ui: LiveUi, t: LT, elapsed: number
 
   let tail = "";
   if (!busy && r.phase !== "stopped") {
-    if (!r.cases.length && r.phase === "failed") tail = `<div class="tl-msg bad">${statusIcon("fail")}<span>${esc(t("buildFailed"))}</span>${r.error ? `<pre class="tl-detail notr">${detailLines(r.error.split("\n"))}</pre>` : ""}</div>`;
+    if (!r.cases.length && r.phase === "failed") tail = `<div class="tl-msg bad">${statusIcon("fail")}<span>${esc(t(r.cause === "command" ? "commandFailed" : "buildFailed"))}</span>${r.error ? `<pre class="tl-detail notr">${detailLines(r.error.split("\n"))}</pre>` : ""}</div>`;
     else if (!r.cases.length) tail = `<div class="tl-msg">${esc(t("noTests"))}</div>`;
     else tail = `<div class="tl-sum notr ${c.fail ? "bad" : "ok"}">${esc(t("summary", { n: c.done, p: c.pass, f: c.fail, s: c.skip }))} · ${fmtElapsed(elapsed)}</div>`;
   }

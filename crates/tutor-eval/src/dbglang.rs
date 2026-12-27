@@ -97,21 +97,23 @@ pub fn dlv() -> Option<PathBuf> {
     find_in("dlv", &search_path(), &extra)
 }
 
+/// The virtual environment of the first of `dirs` that has one, and its interpreter.
+pub fn venv_of(dirs: &[&Path]) -> Option<(PathBuf, PathBuf)> {
+    dirs.iter()
+        .flat_map(|d| [".venv", "venv"].map(|v| d.join(v)))
+        .find_map(|v| {
+            ["bin/python", "Scripts/python.exe"]
+                .map(|p| v.join(p))
+                .into_iter()
+                .find(|p| p.is_file())
+                .map(|p| (v, p))
+        })
+}
+
 /// The interpreter of the project: its virtual environment, or the machine's `python3`.
 pub fn python_for(dirs: &[&Path]) -> Option<PathBuf> {
-    let here = dirs.iter().flat_map(|d| {
-        [".venv", "venv"]
-            .iter()
-            .flat_map(|v| {
-                [
-                    d.join(v).join("bin/python"),
-                    d.join(v).join("Scripts/python.exe"),
-                ]
-            })
-            .collect::<Vec<_>>()
-    });
-    here.into_iter()
-        .find(|p| p.is_file())
+    venv_of(dirs)
+        .map(|(_, python)| python)
         .or_else(|| find_in("python3", &search_path(), &[]))
         .or_else(|| find_in("python", &search_path(), &[]))
 }
@@ -147,15 +149,15 @@ pub fn debugpy_python(project: &Path) -> Option<PathBuf> {
     (own.is_file() && has_module(&own, "debugpy")).then_some(own)
 }
 
-/// Is `debugpy` among the packages of the virtual environment `venv`? Read from its files: nothing of it runs.
-fn venv_has_debugpy(venv: &Path) -> bool {
+/// Is `module` among the packages of the virtual environment `venv`? Read from its files: nothing of it runs.
+pub fn venv_has(venv: &Path, module: &str) -> bool {
     let unix = std::fs::read_dir(venv.join("lib"))
         .into_iter()
         .flatten()
         .flatten()
         .map(|e| e.path().join("site-packages"));
     unix.chain([venv.join("Lib/site-packages")])
-        .any(|p| p.join("debugpy/__init__.py").is_file())
+        .any(|p| p.join(module).join("__init__.py").is_file())
 }
 
 /// Is `debugpy` there for the Python programs of `root` (the project's environment, or the dxtutor's own)? Asked when
@@ -165,9 +167,9 @@ pub fn any_debugpy(root: Option<&Path>) -> bool {
     let project = root
         .into_iter()
         .flat_map(|r| [r.join(".venv"), r.join("venv")])
-        .any(|v| venv_has_debugpy(&v));
+        .any(|v| venv_has(&v, "debugpy"));
     project
-        || home().is_some_and(|h| venv_has_debugpy(&own_debugpy(&h)))
+        || home().is_some_and(|h| venv_has(&own_debugpy(&h), "debugpy"))
         || ["python3", "python"]
             .iter()
             .find_map(|n| find_in(n, &search_path(), &[]))
@@ -329,11 +331,11 @@ mod tests {
         any_debugpy(Some(d.path()));
         assert!(!ran.exists(), "the folder's python ran");
         let venv = d.path().join(".venv");
-        assert!(!venv_has_debugpy(&venv));
+        assert!(!venv_has(&venv, "debugpy"));
         let pkg = venv.join("lib/python3.12/site-packages/debugpy");
         std::fs::create_dir_all(&pkg).unwrap();
         std::fs::write(pkg.join("__init__.py"), "").unwrap();
-        assert!(venv_has_debugpy(&venv) && any_debugpy(Some(d.path())));
+        assert!(venv_has(&venv, "debugpy") && any_debugpy(Some(d.path())));
         assert!(!ran.exists(), "the folder's python ran");
     }
 
