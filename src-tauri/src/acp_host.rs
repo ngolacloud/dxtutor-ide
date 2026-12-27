@@ -2425,9 +2425,17 @@ for line in sys.stdin:
     /// A fake agent whose own settings let it edit without asking: it announces an `edit` of `greet.txt`, writes
     /// it itself and ends the call; nobody was asked. Its next prompt is echoed back.
     const UNASKED_EDITOR: &str = r#"
-import json, os, sys, time
+import json, os, sys
 def send(m):
     sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+nid = [1000]
+def call(method, params):
+    nid[0] += 1
+    send({"jsonrpc": "2.0", "id": nid[0], "method": method, "params": params})
+    while True:
+        m = json.loads(sys.stdin.readline())
+        if m.get("id") == nid[0] and "method" not in m:
+            return m
 up = lambda u: send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": u}})
 turn = 0
 for line in sys.stdin:
@@ -2446,13 +2454,14 @@ for line in sys.stdin:
             f = cwd + "/greet.txt"
             def write():
                 with open(f, "w") as o: o.write("hello\nthere\nworld\n")
-            # the real agent streams the file's content after announcing it, hence the pause; FAKE_RACE is the call
-            # dxtutor hears of only after the write: written first, so that it never depends on who is faster
+            # the real agent streams the file's content after announcing it; FAKE_RACE is the call dxtutor hears of
+            # only after the write. Neither depends on who is faster: written before the announcement, or after the
+            # answer to a request sent behind it (dxtutor reads in order: by then it captured the tree)
             late = os.environ.get("FAKE_RACE")
             if late: write()
             up({"sessionUpdate": "tool_call", "toolCallId": "w1", "kind": "edit", "title": "Write greet.txt", "status": "pending", "locations": [{"path": f}]})
             if not late:
-                time.sleep(0.5)
+                call("fs/read_text_file", {"sessionId": "s1", "path": f})
                 write()
             up({"sessionUpdate": "tool_call_update", "toolCallId": "w1", "status": "completed"})
         send({"jsonrpc": "2.0", "id": m["id"], "result": {"stopReason": "end_turn"}})
