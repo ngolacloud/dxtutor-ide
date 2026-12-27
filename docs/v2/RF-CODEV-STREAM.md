@@ -180,6 +180,8 @@ Regras comuns:
   corridos antes da primeira edição do turno (base) e depois. "Nada partiu" = nenhum check que passava na
   base passa a falhar. Sem comandos detectados → `validation skipped` e, no Auto, os hunks **não** ficam
   definitivos sem o humano (degrada para Assistido nesse turno, com aviso).
+- **Verificação final em todos os modos** (decisão do dono, 2026-12-27): em Manual e Assistido os mesmos comandos correm no
+  fim do turno que alterou código (`validation` com `accepted: true`). Nada é desfeito; ver `docs/areas/codev.md`.
 
 ## 6. Ciclo de vida de um hunk
 

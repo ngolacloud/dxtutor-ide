@@ -794,6 +794,29 @@ test("Automático: o que as alterações partiram aparece como correcção em cu
   expect(t.calls).toContain("note validation Validation failed: `npm test` — exit 1: 2 failed. Co-Dev is fixing it before anything is undone…");
 });
 
+test("a verificação final das alterações aceites nunca diz que algo foi desfeito", async () => {
+  const t = setup("allow", { copy: translator(CODEV_ENGINE_MESSAGES) });
+  const check = (ok: boolean, summary: string) => [{ command: "npm test", ok, summary }];
+  const say = (status: "passed" | "repairing" | "failed" | "skipped", checks: ReturnType<typeof check>) =>
+    t.emit({ kind: "validation", status, checks, baseline: [], accepted: true });
+  t.setScript(() => {
+    say("passed", check(true, "ok"));
+    say("repairing", check(false, "2 failed"));
+    say("failed", check(false, "2 failed"));
+    say("skipped", check(false, "refused"));
+    say("skipped", []);
+    t.emit(done());
+  });
+  await t.chat.send("change this");
+  expect(t.calls.filter((c) => c.startsWith("note validation"))).toEqual([
+    "note validation Final check passed (`npm test`).",
+    "note validation Final check failed: `npm test` — 2 failed. Co-Dev is looking for the cause and may propose a fix…",
+    "note validation Final check failed: `npm test` — 2 failed. The changes you accepted stay.",
+    "note validation Final check not finished: `npm test` — refused.",
+    "note validation The final check did not run.",
+  ]);
+});
+
 test("RF-G06: a pergunta do Co-Dev aparece no chat e o evento é reconhecido", async () => {
   expect(parseAgentEvent({ session: "S1", event: { kind: "question", text: "cursor ou página?" } })).not.toBeNull();
   const t = setup();

@@ -432,6 +432,25 @@ antes do turno falha:
 Testes: `cargo test -p dxtutor-ide --lib codev_agent::tests::auto_`, `an_issue_whose_work_was_undone`,
 `tests/codev.agent-chat.test.ts` (Automático), passo `codevCourse` do auto-teste.
 
+### A verificação final em todos os modos (`codev_agent/verify.rs`, o ciclo em `turn.rs`)
+
+Um turno que alterou código não acaba sem dizer se funciona. No Automático é a validação de cima; em Manual e Assistido (e
+no Automático, quando só houve blocos revistos pela pessoa) os testes e o lint do projecto correm no fim do turno:
+- **Com as regras do modo:** passam pela aprovação como o `run_tests`/`lint` do agente. O Manual pergunta, o Assistido
+  corre-os se o comando é seguro, e um «permitir sempre» vale. Uma recusa fica dita: «Verificação final por acabar».
+- **Nada é desfeito:** as alterações são da pessoa (`validation` com `accepted: true`). Se falhar, o agente propõe uma
+  correcção, uma só vez, que se revê como as outras.
+- **Não propõe** correcção quando o comando já falhava na última verificação da conversa, quando só mudaram testes (podem
+  ter sido escritos para falhar) ou quando a pessoa recusou algo no turno. Sem verificação anterior não se sabe se já
+  falhava, e o agente é avisado disso.
+- **Não corre** se só mudou texto (`.md`, `.txt`…), se há uma pergunta à espera da pessoa, se o turno não chegou ao fim ou
+  se o agente já passou o mesmo comando depois da última alteração. Sem testes nem lint, diz-se uma vez por sessão.
+- Uma issue acabada usa este resultado em vez de correr tudo outra vez (`settle_flow`). Limite: 300 s por comando.
+
+GOTCHA: vale para o agente v2. Os agentes da conta (ACP) não passam por aqui.
+Testes: `cargo test -p dxtutor-ide --lib final_check`, `assisted_ends_a_turn`, `a_fix_is_proposed_only`,
+`a_finished_issue_uses`, `tests/codev.agent-chat.test.ts` (verificação final), passo `codevCourse`.
+
 ### O Co-Dev abre a pasta do projecto (ADR-0017, `src-tauri/src/codev_project.rs`)
 
 Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido que precisa de código cria

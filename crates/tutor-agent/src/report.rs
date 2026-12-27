@@ -517,6 +517,7 @@ mod tests {
                     output: String::new(),
                 }],
                 baseline: vec![],
+                accepted: false,
             },
             AgentEvent::Usage {
                 request: Usage::default(),

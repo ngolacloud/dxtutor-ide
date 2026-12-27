@@ -454,6 +454,9 @@ pub enum AgentEvent {
         status: ValidationStatus,
         checks: Vec<Check>,
         baseline: Vec<Check>,
+        /// The final check of changes the person accepted (Manual, Assisted): nothing is undone, whatever it says.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        accepted: bool,
     },
     Done {
         outcome: TurnOutcome,

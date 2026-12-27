@@ -370,6 +370,12 @@ struct Session {
     review_edits: bool,
     /// The project's test/lint commands: Auto mode validates provisional hunks with them.
     checks: Vec<String>,
+    /// Which of `checks` is the tests (the other is the lint).
+    test_cmd: Option<String>,
+    /// Whether each check passed the last time a turn of this session ended with it ([`verify`]).
+    last_checks: Mutex<HashMap<String, bool>>,
+    /// The person was told that the project has no tests or lint to check a change with.
+    told_no_checks: AtomicBool,
     /// W1: the session's OS sandbox — the Auto validation runs the checks in it, like `run_tests`/`lint`.
     sandbox: Option<Arc<tutor_agent::os_sandbox::OsSandbox>>,
     /// tool_use_id → the hunks of a call waiting in `hunk_review`.
@@ -971,6 +977,9 @@ pub fn start(
         _net_proxy: net_proxy,
         review_edits: spec.review_edits,
         checks,
+        test_cmd: meta.test_cmd.as_deref().map(|c| c.trim().to_string()),
+        last_checks: Mutex::new(HashMap::new()),
+        told_no_checks: AtomicBool::new(false),
         sandbox: sandbox.clone(),
         review: Mutex::new(HashMap::new()),
         change_log: spec.change_log.clone(),
@@ -1046,6 +1055,7 @@ use write_gates::{
 use write_gates::{changed_files, dirty_state, guided_on};
 
 mod course;
+mod verify;
 
 mod turn_end;
 #[cfg(test)]

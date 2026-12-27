@@ -83,7 +83,7 @@ export type HunkEvent =
   | { kind: "hunk_applied"; hunk: string; provisional: boolean; fingerprint: string; before?: string | null }
   | { kind: "hunk_rejected"; hunk: string; by: "human" | "rule" | "validation" | "cancel"; reason: string }
   | { kind: "hunk_stale"; hunk: string; path: string }
-  | { kind: "validation"; status: "running" | "passed" | "repairing" | "failed" | "skipped"; checks: ValidationCheck[]; baseline: ValidationCheck[] }
+  | { kind: "validation"; status: "running" | "passed" | "repairing" | "failed" | "skipped"; checks: ValidationCheck[]; baseline: ValidationCheck[]; /** the final check of changes the person accepted: nothing is undone */ accepted?: boolean }
   /** RF-G07: the human stopped the turn and it left these files changed (keep, or back to `checkpoint`). */
   | { kind: "stop_review"; checkpoint: number; files: string[] };
 
