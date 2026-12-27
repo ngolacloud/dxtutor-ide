@@ -100,7 +100,9 @@ pub fn assistant_chat_stream(
     };
 
     let flag = assistant::register_cancel(&request_id);
+    let work = crate::awake::hold();
     std::thread::spawn(move || {
+        let _work = work;
         let emit_app = app.clone();
         let rid = request_id.clone();
         // One cancel-aware token sink shared by every provider branch.
