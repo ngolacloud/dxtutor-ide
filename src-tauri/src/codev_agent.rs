@@ -355,6 +355,8 @@ struct Session {
     announced: Mutex<Option<Mode>>,
     /// Modo plano e lista de tarefas (partilhados com as ferramentas e a política).
     flow: FlowState,
+    /// The last turn did not get to its end: the next message goes on with its plan ([`course::carry_plan`]).
+    interrupted: AtomicBool,
     /// Avisos para o modelo na próxima mensagem (rewind, modo plano) — a conversa nunca é
     /// editada, por isso o que muda entre turnos vai como mensagem `system`.
     notes: Mutex<Vec<String>>,
@@ -368,6 +370,12 @@ struct Session {
     review_edits: bool,
     /// The project's test/lint commands: Auto mode validates provisional hunks with them.
     checks: Vec<String>,
+    /// Which of `checks` is the tests (the other is the lint).
+    test_cmd: Option<String>,
+    /// Whether each check passed the last time a turn of this session ended with it ([`verify`]).
+    last_checks: Mutex<HashMap<String, bool>>,
+    /// The person was told that the project has no tests or lint to check a change with.
+    told_no_checks: AtomicBool,
     /// W1: the session's OS sandbox — the Auto validation runs the checks in it, like `run_tests`/`lint`.
     sandbox: Option<Arc<tutor_agent::os_sandbox::OsSandbox>>,
     /// tool_use_id → the hunks of a call waiting in `hunk_review`.
@@ -504,12 +512,23 @@ struct AutoTurn {
     degraded: bool,
     /// Provisional hunks, recorded as change sets only if validation passes.
     provisional_meta: Vec<(String, HunkMeta)>,
+    /// The checks after the changes, when the repair already ran them ([`validate`] does not repeat them).
+    checked: Option<Vec<Check>>,
+    /// How many times the agent tried to fix what its changes broke.
+    repairs: u32,
 }
 
 /// O texto que anuncia o modo ao modelo (vai como mensagem `system` a meio da conversa,
 /// para não mexer no system prompt de topo — que invalidaria a cache).
-pub fn mode_note(m: Mode) -> String {
+///
+/// `reviews`: the person accepts each change in the editor (the IDE). There Assisted runs safe commands alone, but no
+/// edit: saying otherwise made the model expect changes to be written that were still waiting for the person (D1).
+pub fn mode_note(m: Mode, reviews: bool) -> String {
     let d = match m {
+        Mode::Assist if reviews => {
+            "Assistido — os comandos seguros correm sozinhos; cada alteração de ficheiros só fica escrita quando o \
+             humano a aceita no editor, e só depois de ele aprovar o plano (exit_plan); o resto pede aprovação"
+        }
         Mode::Manual => "Manual — cada edição e comando é aprovado pelo humano antes de correr",
         Mode::Assist => {
             "Assistido — edições e comandos seguros correm sozinhos; o resto pede aprovação"
@@ -789,6 +808,8 @@ pub fn start(
         })
         .collect();
     let flow = FlowState::default();
+    // a resumed conversation: the task list and the approved plan it left
+    let interrupted = course::restore(&flow, &transcript);
     let mode = Mode::parse(spec.mode.as_deref().unwrap_or("manual"));
     let mut policy = Policy::new(
         mode,
@@ -809,6 +830,7 @@ pub fn start(
     if meta.toolset >= 6 {
         policy.gates = Some(Gates {
             plan_approved: flow.plan_approved.clone(),
+            plan: flow.plan.clone(),
             question: flow.question.clone(),
             finished: flow.finished.clone(),
         });
@@ -879,6 +901,7 @@ pub fn start(
     let mut agent = Agent::new(provider, tools, acfg, ctx);
     agent.checkpoints = checkpoints;
     agent.hunks = files;
+    agent.anchor = Some(course::anchor(&flow));
     // S4b: what a write puts in a file goes through our security rules, and the model sees the findings; an
     // issue ends (finish_issue) only without a high finding in its work that no person accepted
     agent.advisor = Some(crate::codev_security::advisor(work_root.clone()));
@@ -947,12 +970,16 @@ pub fn start(
         log: Mutex::new(log),
         announced: Mutex::new(None),
         flow,
+        interrupted: AtomicBool::new(interrupted),
         notes: Mutex::new(first_notes),
         startup_notices: notes,
         mcp_clients: mcp_clients.into_inner().unwrap_or_default(),
         _net_proxy: net_proxy,
         review_edits: spec.review_edits,
         checks,
+        test_cmd: meta.test_cmd.as_deref().map(|c| c.trim().to_string()),
+        last_checks: Mutex::new(HashMap::new()),
+        told_no_checks: AtomicBool::new(false),
         sandbox: sandbox.clone(),
         review: Mutex::new(HashMap::new()),
         change_log: spec.change_log.clone(),
@@ -1026,6 +1053,9 @@ use write_gates::{
 };
 #[cfg(test)]
 use write_gates::{changed_files, dirty_state, guided_on};
+
+mod course;
+pub(crate) mod verify;
 
 mod turn_end;
 #[cfg(test)]
@@ -1109,7 +1139,7 @@ fn now_ms() -> i64 {
 }
 
 mod turn_report;
-use turn_report::{report_turn, validate};
+use turn_report::{repair_note, report_turn, validate, MAX_REPAIRS};
 
 /// What the model is told when edits stream into the editor (RF-CODEV-STREAM §7, I6).
 pub const REVIEW_EDITS_NOTE: &str = "No IDE, as tuas alterações aparecem no editor enquanto as \
@@ -1216,6 +1246,9 @@ pub fn rewind(id: &str, cp: u32, conversation: bool) -> Result<String, String> {
                 log.rewrite(&cut)?;
             }
             *t = cut;
+            // the plan and the tasks of that moment
+            let interrupted = course::restore(&s.flow, &t);
+            s.interrupted.store(interrupted, Ordering::SeqCst);
             drop(t);
             // the later turns are gone: their marks too, and the mode is announced again
             s.cp_marks.lock().unwrap().retain(|k, _| *k < cp);

@@ -33,16 +33,22 @@ use std::sync::{mpsc, Arc, LazyLock, Mutex};
 use serde::Serialize;
 use serde_json::{json, Value};
 use tutor_agent::acp::{
-    agent_commands, config_options, edit_of, is_command, option_for, AgentCommand, Client,
-    ConfigOption, EditReview, EditorWrites, Host, PendingEdit, PermissionOption, Prose,
+    agent_commands, config_options, edit_of, is_command, option_for, takes_images, AgentCommand,
+    Client, ConfigOption, EditReview, EditorWrites, Host, PendingEdit, PermissionOption, Prose,
     AUTH_REQUIRED_PREFIX,
 };
 use tutor_agent::agent::{AgentEvent, Decision, DeniedBy};
 use tutor_agent::bash_review::{self, Before, Kept};
+use tutor_agent::hunks::RejectedBy;
 use tutor_agent::mcp::elicit::{self, Answer, Elicitor};
+use tutor_agent::session::HistoryItem;
+use tutor_agent::types::Image;
 
 use crate::acp_audit::{Answered, Decided, DecisionLog, Reviewed};
+use crate::acp_sessions::{Replay, REQUEST};
 use crate::acp_turn::Turns;
+use crate::acp_verify::{Commands, Next, Verifier};
+use crate::codev_agent::verify::Work;
 use crate::codev_agent::HunkVerdict;
 
 /// Where a run's events go (the app emits them on `acp://event`; the tests collect them).
@@ -92,6 +98,12 @@ pub struct Wires {
     pub options: BTreeMap<String, String>,
     /// where the agent's questions are shown (`codev-agent://elicit`); `None`: nobody to ask, the agent is told so
     pub asks: Option<crate::codev_elicit::Show>,
+    /// the folder the person opened (`None`: the one the agent works in)
+    pub folder: Option<PathBuf>,
+    /// ADR-0010 A7: the agent's session to take up again (`None`: a new one)
+    pub resume: Option<String>,
+    /// ADR-0010 A7: the conversation is kept in the list of the ones that can be taken up again
+    pub keep: bool,
 }
 
 impl Wires {
@@ -108,6 +120,9 @@ impl Wires {
             read_only: false,
             options: BTreeMap::new(),
             asks: None,
+            folder: None,
+            resume: None,
+            keep: false,
         }
     }
 }
@@ -163,6 +178,12 @@ pub struct RunHost {
     offered: Mutex<Value>,
     /// the commands the agent announced last
     commands: Mutex<Vec<AgentCommand>>,
+    /// ADR-0010 A7: the conversation the agent replays while it loads its session: past turns, never reviewed again
+    replay: Mutex<Option<Replay>>,
+    /// what this turn changed with the person's yes, for its final check
+    work: Mutex<Work>,
+    /// block → its file (the check asks which files the accepted ones are of)
+    files: Mutex<HashMap<String, String>>,
 }
 
 impl RunHost {
@@ -200,6 +221,79 @@ impl RunHost {
             turns: Turns::new(run, root),
             offered: Mutex::new(Value::Null),
             commands: Mutex::new(vec![]),
+            replay: Mutex::new(None),
+            work: Mutex::new(Work::default()),
+            files: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// The folder the agent works in.
+    pub fn root(&self) -> &Path {
+        self.writes.root()
+    }
+
+    /// What this turn did ([`Work`]).
+    pub fn work<T>(&self, f: impl FnOnce(&mut Work) -> T) -> T {
+        f(&mut self.work.lock().unwrap())
+    }
+
+    /// Something the agent hears before its next prompt.
+    pub fn note(&self, text: String) {
+        self.notes.lock().unwrap().push(format!("[dxtutor] {text}"));
+    }
+
+    /// An event of dxtutor itself in this conversation (its final check), not of the agent.
+    pub fn engine(&self, e: &AgentEvent) {
+        self.send("engine", json!({ "event": e }));
+    }
+
+    pub fn next_id(&self, what: &str) -> String {
+        format!("{what}-{}", self.seq.fetch_add(1, Ordering::Relaxed) + 1)
+    }
+
+    /// May dxtutor run `command`, a check of the project? With `ask` the person answers (the reason is shown); without,
+    /// the rules of the mode allowed it. Recorded before it runs: without the row it does not. `Err`: why not.
+    pub fn own_check(
+        &self,
+        id: &str,
+        tool: &str,
+        command: &str,
+        ask: Option<&str>,
+    ) -> Result<(), String> {
+        let option = |id: &str, name: &str, kind: &str| PermissionOption {
+            option_id: id.into(),
+            name: name.into(),
+            kind: kind.into(),
+        };
+        let options = [
+            option("y", "Allow", "allow_once"),
+            option("n", "Reject", "reject_once"),
+        ];
+        let call = json!({ "toolCallId": id, "kind": tool, "title": command });
+        let answer = match ask {
+            None => Ok(Some("y".to_string())),
+            Some(reason) => {
+                let (tx, rx) = mpsc::channel();
+                self.perms.lock().unwrap().insert(id.to_string(), tx);
+                self.send(
+                    "permission",
+                    json!({ "request": id, "toolCall": call, "options": options, "own": reason }),
+                );
+                rx.recv()
+            }
+        };
+        let chosen = options
+            .iter()
+            .find(|o| matches!(&answer, Ok(Some(a)) if a == &o.option_id));
+        let mut row = Answered::of(&call, None, None, chosen, answer.is_err());
+        row.kind = format!("dxtutor's final check ({tool})");
+        row.by_rule = ask.is_none();
+        let allowed = row.allowed;
+        let logged = (self.log)(&Decided::Permission(row));
+        match logged {
+            _ if !allowed => Err("recusado".into()),
+            Err(e) => Err(format!("a auditoria não registou a decisão: {e}")),
+            Ok(()) => Ok(()),
         }
     }
 
@@ -510,6 +604,17 @@ impl RunHost {
 
     fn event(&self, e: &AgentEvent) {
         match e {
+            AgentEvent::HunkApplied { hunk, .. } => {
+                if let Some(f) = self.files.lock().unwrap().remove(hunk) {
+                    self.work(|w| w.files.push(f));
+                }
+            }
+            AgentEvent::HunkRejected { hunk, by, .. } => {
+                self.files.lock().unwrap().remove(hunk);
+                if *by == RejectedBy::Human {
+                    self.work(|w| w.refused = true);
+                }
+            }
             AgentEvent::HunkStart {
                 hunk,
                 call,
@@ -517,6 +622,10 @@ impl RunHost {
                 range,
                 ..
             } => {
+                self.files
+                    .lock()
+                    .unwrap()
+                    .insert(hunk.clone(), self.rel(path));
                 self.ranges
                     .lock()
                     .unwrap()
@@ -819,6 +928,10 @@ impl Host for RunHost {
     }
 
     fn update(&self, _session: &str, update: &Value) {
+        if let Some(r) = self.replay.lock().unwrap().as_mut() {
+            r.update(update);
+            return self.offers(update);
+        }
         self.prose.lock().unwrap().update(update);
         self.announce(update);
         self.offers(update);
@@ -908,6 +1021,12 @@ pub struct Run {
     /// ADR-0010 G2b: the worktree it works in, and what its end does
     worktree: Option<PathBuf>,
     on_close: Option<CloseHook>,
+    /// ADR-0010 A7: the folder the person opened, and whether the conversation is kept in the list
+    folder: PathBuf,
+    keep: bool,
+    /// the agent takes images in a prompt
+    images: bool,
+    verifier: Verifier,
 }
 
 /// ADR-0010 A1: an error that means «sign in first», for the UI: the prefix and a JSON object with the
@@ -945,6 +1064,10 @@ pub struct Started {
     pub agent_info: Option<Value>,
     /// the person's choices for this agent that it did not take
     pub options_refused: Vec<RefusedOption>,
+    /// ADR-0010 A7: the agent takes images in a message
+    pub images: bool,
+    /// ADR-0010 A7: a conversation taken up again, as the agent replayed it (empty: a new one, or it does not replay)
+    pub history: Vec<HistoryItem>,
 }
 
 /// What an open session offers the person: the model and its options, as the agent announces them, and the
@@ -1000,6 +1123,15 @@ pub fn start_with(
     let id = format!("acp-{}", NEXT.fetch_add(1, Ordering::Relaxed) + 1);
     let (worktree, on_close) = (wires.worktree.clone(), wires.on_close.clone());
     let options = wires.options.clone();
+    let folder = wires.folder.clone().unwrap_or_else(|| root.clone());
+    let (resume, keep) = (wires.resume.clone(), wires.keep);
+    if let Some(s) = &resume {
+        // two programs on one conversation would write over each other
+        let open = |r: &Arc<Run>| r.agent == agent && &r.session == s;
+        if RUNS.lock().unwrap().values().any(open) {
+            return Err("esta conversa já está aberta noutro painel".into());
+        }
+    }
     let host = Arc::new(RunHost::new(&id, label, &root, wires));
     let client = Client::spawn(cmd, host.clone())?;
     let init = client
@@ -1007,13 +1139,24 @@ pub fn start_with(
         .inspect_err(|_| client.kill())
         .map_err(|e| auth_refusal(agent, label, &[], e))?;
     let methods = tutor_agent::acp::auth_methods(&init);
-    let (session, opened) = client
-        .open_session(&root, &mcp, session_meta(agent).as_ref())
-        .inspect_err(|_| client.kill())
-        .map_err(|e| auth_refusal(agent, label, &methods, e))?;
+    let meta = session_meta(agent);
+    let (session, opened) = match resume {
+        Some(s) => {
+            *host.replay.lock().unwrap() = Some(Replay::default());
+            client
+                .resume_session(&init, &s, &root, &mcp, meta.as_ref())
+                .map(|r| (s, r))
+        }
+        None => client.open_session(&root, &mcp, meta.as_ref()),
+    }
+    .inspect_err(|_| client.kill())
+    .map_err(|e| auth_refusal(agent, label, &methods, e))?;
     // a choice the agent no longer takes never stops the session: the person is told, and it runs with its own
     let (refused, now) = client.set_options(&session, &opened, &options);
     *host.offered.lock().unwrap() = now;
+    let history = host.replay.lock().unwrap().take();
+    let history = history.map(Replay::history).unwrap_or_default();
+    let images = takes_images(&init);
     let options_refused = refused_options(refused);
     let run = Arc::new(Run {
         session,
@@ -1024,6 +1167,10 @@ pub fn start_with(
         methods,
         worktree,
         on_close,
+        folder,
+        keep,
+        images,
+        verifier: Verifier::default(),
     });
     RUNS.lock().unwrap().insert(id.clone(), run);
     Ok(Started {
@@ -1034,6 +1181,8 @@ pub fn start_with(
         root: root.display().to_string(),
         agent_info: init.get("agentInfo").cloned(),
         options_refused,
+        images,
+        history,
     })
 }
 
@@ -1045,7 +1194,8 @@ pub fn start_with(
 /// Co-Dev's are, and the files it changes are claimed (G2b): another open session's file is refused. With
 /// `worktree` (G2b: the issue's worktree, resolved by the caller from the app's — never a path from the UI)
 /// the agent runs there; the audit, the claims and the issue stay the folder's (`root`), and the end of the
-/// run removes the worktree when it is clean.
+/// run removes the worktree when it is clean. `resume` (A7): the agent's session to take up again.
+#[allow(clippy::too_many_arguments)]
 pub fn start(
     agent: &str,
     root: &Path,
@@ -1054,6 +1204,7 @@ pub fn start(
     asks: Option<crate::codev_elicit::Show>,
     data: Option<&Path>,
     issue: Option<&str>,
+    resume: Option<String>,
 ) -> Result<Started, String> {
     let issue = issue.map(str::trim).filter(|k| !k.is_empty());
     if worktree.is_some() && issue.is_none() {
@@ -1083,6 +1234,10 @@ pub fn start(
         read_only: false,
         options: crate::agents_setup::chosen(agent),
         asks,
+        folder: Some(root.to_path_buf()),
+        resume,
+        // a conversation on an issue starts again from the Project
+        keep: issue.is_none(),
     };
     start_with(agent, label, at, cmd, shown, wires, mcp)
 }
@@ -1135,6 +1290,9 @@ pub fn start_reviewer(
         read_only: true,
         options: crate::agents_setup::chosen(agent),
         asks: None,
+        folder: Some(board.to_path_buf()),
+        resume: None,
+        keep: false,
     };
     start_with(agent, label, dir, cmd, line, wires, vec![])
 }
@@ -1174,28 +1332,73 @@ pub fn options(run: &str, choose: &BTreeMap<String, String>) -> Result<Offer, St
 
 /// One prompt; blocks until the turn ends. The stop reason (`end_turn`, `cancelled`, `refusal`…).
 pub fn prompt(run: &str, text: &str) -> Result<String, String> {
+    turn(run, text, &[], None)
+}
+
+/// [`prompt`] with the images of the message and, with `checks`, the final check of what the person accepted
+/// ([`crate::acp_verify`]).
+pub fn turn(
+    run: &str,
+    text: &str,
+    images: &[Image],
+    checks: Option<&Commands>,
+) -> Result<String, String> {
     let r = get(run)?;
-    // what dxtutor did with the shell's writes of the last turn goes first
-    // (an agent's own command only works at the very start of the prompt: the notes wait for the next one)
-    let notes = if is_command(text, &r.host.commands.lock().unwrap()) {
-        vec![]
-    } else {
-        r.host.take_notes()
-    };
-    let text = if notes.is_empty() {
-        text.to_string()
-    } else {
-        format!("{}\n\n{text}", notes.join("\n\n"))
-    };
+    if !images.is_empty() && !r.images {
+        return Err(format!("{} does not take images", r.label));
+    }
+    r.verifier.cancel.store(false, Ordering::Relaxed);
+    r.host.work(|w| *w = Work::default());
     // A2e: the files before and after the turn, whatever its end (a run that only reads changes nothing)
     let begun = if r.host.read_only {
         None
     } else {
         r.host.turns.begin()
     };
-    let out = r.client.prompt(&r.session, &text);
+    let mut out = r.say(text, images);
+    if out.is_ok() && r.keep {
+        if let Err(error) = crate::acp_sessions::note(&r.agent, &r.session, r.host.root(), text) {
+            r.host
+                .send("notice", json!({ "code": "not_kept", "error": error }));
+        }
+    }
+    let (mut fixes, mut changed) = (0, 0);
+    while let (Some(c), Ok("end_turn")) = (checks, out.as_deref()) {
+        match r.verifier.check(&r.host, &r.folder, c, fixes, changed) {
+            Next::Done => break,
+            Next::Cancelled => out = Ok("cancelled".into()),
+            Next::Fix(note) => {
+                fixes += 1;
+                changed = r.host.work(|w| w.files.len());
+                out = r.say(&note, &[]);
+                if out.as_deref() != Ok("end_turn") {
+                    r.verifier.fix_stopped(&r.host, c);
+                }
+            }
+        }
+    }
     r.host.turns.end(begun);
     out.map_err(|e| auth_refusal(&r.agent, &r.label, &r.methods, e))
+}
+
+impl Run {
+    /// One prompt of a turn, after what the agent must hear first.
+    fn say(&self, text: &str, images: &[Image]) -> Result<String, String> {
+        let r = self;
+        // what dxtutor did with the shell's writes of the last turn goes first
+        // (an agent's own command only works at the very start of the prompt: the notes wait for the next one)
+        let notes = if is_command(text, &r.host.commands.lock().unwrap()) {
+            vec![]
+        } else {
+            r.host.take_notes()
+        };
+        let text = if notes.is_empty() {
+            text.to_string()
+        } else {
+            format!("{}\n\n{REQUEST}\n{text}", notes.join("\n\n"))
+        };
+        r.client.prompt_with(&r.session, &text, images)
+    }
 }
 
 /// ADR-0010 A2e: what the turn that just ended changed (given once).
@@ -1220,6 +1423,7 @@ pub fn turn_file(
 
 pub fn cancel(run: &str) -> Result<(), String> {
     let r = get(run)?;
+    r.verifier.cancel.store(true, Ordering::Relaxed);
     r.host.abandon();
     r.client.cancel(&r.session)
 }
@@ -1246,6 +1450,7 @@ pub fn stop_keeping(run: &str, keep_worktree: bool) -> Result<(), String> {
         .unwrap()
         .remove(run)
         .ok_or_else(|| format!("no ACP agent running with the id {run}"))?;
+    r.verifier.cancel.store(true, Ordering::Relaxed);
     r.host.abandon();
     r.client.kill();
     if let Some(close) = &r.on_close {
@@ -1258,6 +1463,7 @@ pub fn stop_keeping(run: &str, keep_worktree: bool) -> Result<(), String> {
 pub fn stop_all() {
     let runs: Vec<_> = RUNS.lock().unwrap().drain().collect();
     for (id, r) in runs {
+        r.verifier.cancel.store(true, Ordering::Relaxed);
         r.host.abandon();
         r.client.kill();
         if let Some(close) = &r.on_close {
@@ -3124,5 +3330,283 @@ for line in sys.stdin:
                 .any(|r| r.0.as_deref() == Some("acp") && r.2.as_deref() == Some("notes.txt")),
             "{rows:?}"
         );
+    }
+
+    /// An agent of ADR-0010 A7: it takes images and loads a session (replaying it); each prompt writes a file through
+    /// the client, the fix another one, and what it was sent goes to `prompts` (one JSON per line).
+    const KEEPS: &str = r#"
+import json, os, sys
+fixes, images, loads = sys.argv[1] == "fixes", sys.argv[2] == "images", sys.argv[3] == "loads"
+def send(m):
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", **m}) + "\n"); sys.stdout.flush()
+def update(u):
+    send({"method": "session/update", "params": {"sessionId": "s1", "update": u}})
+def write(name):
+    send({"id": 1000, "method": "fs/write_text_file", "params": {"sessionId": "s1", "path": cwd + "/" + name, "content": "x\n"}})
+    while json.loads(sys.stdin.readline()).get("id") != 1000: pass
+for line in sys.stdin:
+    m = json.loads(line)
+    meth, p, r = m["method"], m.get("params", {}), {}
+    if "id" not in m: continue
+    if meth == "initialize": r = {"protocolVersion": 1, "agentCapabilities": {"loadSession": loads, "promptCapabilities": {"image": images}}}
+    elif meth in ("session/new", "session/load"):
+        cwd = p["cwd"]
+        r = {"sessionId": "s1"} if meth == "session/new" else {}
+        if meth == "session/load":
+            update({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "[dxtutor] You are…\nThe person's request:\ncria a.rs"}})
+            update({"sessionUpdate": "tool_call", "toolCallId": "old", "kind": "edit", "title": "Write a.rs", "locations": [{"path": cwd + "/a.rs"}]})
+            update({"sessionUpdate": "tool_call_update", "toolCallId": "old", "status": "completed"})
+            update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Feito."}})
+    elif meth == "session/prompt":
+        text = p["prompt"][0]["text"]
+        with open(cwd + "/.git/prompts", "a") as f: f.write(json.dumps(p["prompt"]) + "\n")
+        if "[harness]" not in text: write("a.rs")
+        elif fixes: write("b.rs")
+        r = {"stopReason": "end_turn"}
+    send({"id": m["id"], "result": r})
+"#;
+
+    /// One turn of [`KEEPS`] with the final check `tests` in `mode`; the person accepts every block and answers `ok` to
+    /// what is asked. The folder, the run, the events, what the agent was sent and the audit.
+    fn checked_turn(
+        how: [&str; 3],
+        tests: &str,
+        mode: &str,
+        ok: bool,
+        resume: Option<&str>,
+    ) -> (tempfile::TempDir, Started, Vec<Value>, Vec<Value>, Rows) {
+        let dir = tempfile::tempdir().unwrap();
+        for a in [
+            ["init", "-q"],
+            ["config", "user.name"],
+            ["config", "user.email"],
+        ] {
+            let mut g = Command::new("git");
+            g.args(a).current_dir(dir.path());
+            if a[0] == "config" {
+                g.arg("t");
+            }
+            assert!(g.status().unwrap().success());
+        }
+        let (tx, rx) = mpsc::channel::<Value>();
+        let tx = Mutex::new(tx);
+        let (mut w, rows) = wires(Arc::new(move |v| {
+            let _ = tx.lock().unwrap().send(v);
+        }));
+        w.resume = resume.map(str::to_string);
+        let mut cmd = Command::new("python3");
+        cmd.arg("-c").arg(KEEPS).args(how).current_dir(dir.path());
+        // each test is an agent of its own: the same session open twice is refused
+        let agent = format!("fake-{}", dir.path().display());
+        let started =
+            start_with(&agent, "Fake", dir.path(), cmd, "fake".into(), w, vec![]).unwrap();
+        let (run, tests, mode) = (started.run.clone(), tests.to_string(), mode.to_string());
+        let turn = std::thread::spawn(move || {
+            let c = Commands {
+                tests: (!tests.is_empty()).then_some(tests),
+                lint: None,
+                mode,
+            };
+            super::turn(&run, "vai", &[], Some(&c))
+        });
+        let mut seen = vec![];
+        while !turn.is_finished() || !seen.is_empty() {
+            let Ok(v) = rx.recv_timeout(std::time::Duration::from_millis(300)) else {
+                if turn.is_finished() {
+                    break;
+                }
+                continue;
+            };
+            if v["event"]["kind"] == "hunk_review" {
+                let all: Vec<HunkVerdict> = v["event"]["hunks"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|h| HunkVerdict {
+                        hunk: h.as_str().unwrap().into(),
+                        accept: true,
+                        reason: None,
+                    })
+                    .collect();
+                review_ok(&started.run, v["event"]["call"].as_str().unwrap(), &all);
+            }
+            if v["kind"] == "permission" {
+                let id = v["request"].as_str().unwrap();
+                permission(&started.run, id, ok.then(|| "y".into())).unwrap();
+            }
+            seen.push(v);
+        }
+        assert_eq!(turn.join().unwrap().unwrap(), "end_turn");
+        let sent = std::fs::read_to_string(dir.path().join(".git/prompts")).unwrap();
+        let sent = sent.lines().map(|l| serde_json::from_str(l).unwrap());
+        (dir, started, seen, sent.collect(), rows)
+    }
+
+    fn validations(seen: &[Value]) -> Vec<String> {
+        seen.iter()
+            .filter(|v| v["event"]["kind"] == "validation")
+            .inspect(|v| assert_eq!(v["event"]["accepted"], true))
+            .map(|v| v["event"]["status"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    fn no_python() -> bool {
+        Command::new("python3").arg("-V").output().is_err()
+    }
+
+    const A_NEEDS_B: &str = "test ! -e a.rs || test -e b.rs";
+
+    #[test]
+    fn a7_a_turn_ends_with_the_checks_and_the_agent_proposes_one_fix() {
+        if no_python() {
+            return;
+        }
+        let (d, s, seen, sent, rows) =
+            checked_turn(["fixes", "-", "-"], A_NEEDS_B, "assist", true, None);
+        assert_eq!(validations(&seen), ["repairing", "passed"], "{seen:?}");
+        assert!(d.path().join("b.rs").exists());
+        assert_eq!(sent.len(), 2);
+        assert!(sent[1][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("[harness]"));
+        // what the rules allowed is in the audit, and not as the person's answer
+        let own: Vec<_> = split(&rows).1;
+        assert!(!own.is_empty() && own.iter().all(|a| a.kind.contains("run_tests")));
+        stop(&s.run).unwrap();
+
+        // no fix comes: said once, what was accepted stays, and the agent hears it in the next message
+        let (d, s, seen, sent, _) = checked_turn(["-", "-", "-"], A_NEEDS_B, "assist", true, None);
+        assert_eq!(validations(&seen), ["repairing", "failed"]);
+        assert!(d.path().join("a.rs").exists());
+        assert_eq!(sent.len(), 2);
+        assert!(get(&s.run).unwrap().host.take_notes()[0].contains("ficou a falhar"));
+        stop(&s.run).unwrap();
+    }
+
+    #[test]
+    fn a7_manual_asks_before_the_check_and_a_refusal_runs_nothing() {
+        if no_python() {
+            return;
+        }
+        for ok in [true, false] {
+            let (d, s, seen, sent, rows) =
+                checked_turn(["fixes", "-", "-"], "touch .git/ran", "manual", ok, None);
+            let asked: Vec<_> = seen.iter().filter(|v| v["kind"] == "permission").collect();
+            assert_eq!(asked.len(), 1);
+            assert!(asked[0]["own"].is_string());
+            assert_eq!(validations(&seen), [if ok { "passed" } else { "skipped" }]);
+            assert_eq!(sent.len(), 1, "no fix for what did not run");
+            let answered = split(&rows).1;
+            assert_eq!((answered[0].allowed, answered[0].by_rule), (ok, false));
+            if !ok {
+                assert!(!d.path().join(".git/ran").exists());
+            }
+            stop(&s.run).unwrap();
+        }
+    }
+
+    #[test]
+    fn a7_stopping_the_turn_stops_the_check() {
+        if no_python() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = mpsc::channel::<Value>();
+        let tx = Mutex::new(tx);
+        let (w, _) = wires(Arc::new(move |v| {
+            let _ = tx.lock().unwrap().send(v);
+        }));
+        let mut cmd = Command::new("python3");
+        cmd.arg("-c").arg(OFFERS).current_dir(dir.path());
+        let s = start_with("stops", "Fake", dir.path(), cmd, "f".into(), w, vec![]).unwrap();
+        let r = get(&s.run).unwrap();
+        r.host.work(|w| w.files.push("a.rs".into()));
+        let run = s.run.clone();
+        let t = std::thread::spawn(move || {
+            let c = Commands {
+                tests: Some("sleep 30".into()),
+                lint: None,
+                mode: "manual".into(),
+            };
+            r.verifier.check(&r.host, &r.folder, &c, 0, 0)
+        });
+        let t0 = std::time::Instant::now();
+        loop {
+            let v = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+            if v["kind"] == "permission" {
+                permission(&run, v["request"].as_str().unwrap(), Some("y".into())).unwrap();
+            }
+            if v["event"]["kind"] == "tool_start" {
+                break;
+            }
+        }
+        cancel(&run).unwrap();
+        assert_eq!(t.join().unwrap(), Next::Cancelled);
+        assert!(t0.elapsed() < std::time::Duration::from_secs(15));
+        stop(&run).unwrap();
+    }
+
+    #[test]
+    fn a7_a_conversation_is_taken_up_again_with_its_history_and_past_edits_are_not_reviewed() {
+        if no_python() {
+            return;
+        }
+        let (d, s, seen, _, _) = checked_turn(["-", "-", "loads"], "", "assist", true, Some("s1"));
+        assert_eq!(s.history.len(), 2, "{:?}", s.history);
+        assert_eq!(s.history[0].text, "cria a.rs");
+        assert_eq!(s.history[1].tools, ["Write a.rs"]);
+        assert!(
+            !seen.iter().any(|v| v["code"] == "edit_unreviewed"),
+            "{seen:?}"
+        );
+        // the same conversation is not opened twice
+        let again = |resume: &str| {
+            let (mut w, _) = wires(Arc::new(|_| {}));
+            w.resume = Some(resume.into());
+            let mut cmd = Command::new("python3");
+            cmd.arg("-c").arg(KEEPS).args(["-", "-", "-"]);
+            start_with(
+                &format!("fake-{}", d.path().display()),
+                "Fake",
+                d.path(),
+                cmd,
+                "f".into(),
+                w,
+                vec![],
+            )
+            .unwrap_err()
+        };
+        assert!(again("s1").contains("já está aberta"));
+        // an agent that keeps nothing says so
+        assert!(again("s2").contains("does not take up"));
+        stop(&s.run).unwrap();
+    }
+
+    #[test]
+    fn a7_images_go_with_the_message_only_to_an_agent_that_takes_them() {
+        if no_python() {
+            return;
+        }
+        let png = Image::from_bytes(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]).unwrap();
+        for takes in ["images", "-"] {
+            let (d, s, ..) = checked_turn(["-", takes, "-"], "", "assist", true, None);
+            assert_eq!(s.images, takes == "images");
+            let run = s.run.clone();
+            // the write of this turn finds the file as it is: nothing to review
+            let r = super::turn(&run, "vê", std::slice::from_ref(&png), None);
+            if takes == "images" {
+                r.unwrap();
+                let sent = std::fs::read_to_string(d.path().join(".git/prompts")).unwrap();
+                let last: Value = serde_json::from_str(sent.lines().last().unwrap()).unwrap();
+                assert_eq!(
+                    last[1],
+                    json!({"type": "image", "mimeType": "image/png", "data": png.data})
+                );
+            } else {
+                assert!(r.unwrap_err().contains("does not take images"));
+            }
+            stop(&run).unwrap();
+        }
     }
 }

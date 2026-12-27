@@ -48,6 +48,8 @@ export const CODEV_ACP_MESSAGES = {
     altWaitInstall: "Nothing started. Install {label} in the settings that opened, then ask again.",
     altNothing: "Nothing started: {label} is not ready.",
     rolesNote: "Applies to new conversations and reviews. /backlog, /project, /debug, /pricing and the reviews the autonomy asks for stay on the model with an API key.",
+    acpNoImages: "{label} does not take images: the message went without them.",
+    acpNotKept: "This conversation cannot be resumed later: the list could not be saved ({error}).",
     speakerAgent: "{name} · agent",
   },
   ptAO: {
@@ -95,6 +97,8 @@ export const CODEV_ACP_MESSAGES = {
     altWaitInstall: "Nada começou. Instala o {label} nas Definições que abriram e pede outra vez.",
     altNothing: "Nada começou: o {label} não está pronto.",
     rolesNote: "Vale para as conversas e as revisões novas. O /backlog, o /project, o /debug, o /pricing e as revisões que a autonomia pede ficam no modelo com chave de API.",
+    acpNoImages: "O {label} não aceita imagens: a mensagem foi sem elas.",
+    acpNotKept: "Esta conversa não se poderá retomar: não foi possível guardar a lista ({error}).",
     speakerAgent: "{name} · agente",
   },
 } satisfies Messages<string>;
