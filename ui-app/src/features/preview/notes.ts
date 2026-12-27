@@ -78,7 +78,7 @@ export const PREVIEW_NOTES: FeatureNotes = {
         "Junta uma captura e um elemento escolhido com «◎ Escolher»: o Co-Dev vê o aspecto e sabe onde está no código.",
       ],
       limits: [
-        "Só na app desktop no Linux (a fotografia é do webview WebKitGTK); noutros sistemas o botão não aparece.",
+        "Só na app desktop em Linux e macOS; no Windows o botão não aparece.",
         "Só o que está à vista: a parte da página que precisa de scroll não entra.",
         "O texto da imagem não passa pela redacção de segredos (os bytes da imagem nunca se alteram): não captures uma zona com um token ou uma palavra-passe à vista.",
       ],

@@ -172,6 +172,22 @@ pub struct Usage {
     pub web_search_requests: u64,
 }
 
+impl std::ops::Add for Usage {
+    type Output = Usage;
+    fn add(self, o: Usage) -> Usage {
+        Usage {
+            input_tokens: self.input_tokens + o.input_tokens,
+            output_tokens: self.output_tokens + o.output_tokens,
+            cache_read_input_tokens: self.cache_read_input_tokens + o.cache_read_input_tokens,
+            cache_creation_input_tokens: self.cache_creation_input_tokens
+                + o.cache_creation_input_tokens,
+            cache_creation_1h_input_tokens: self.cache_creation_1h_input_tokens
+                + o.cache_creation_1h_input_tokens,
+            web_search_requests: self.web_search_requests + o.web_search_requests,
+        }
+    }
+}
+
 /// A resposta completa de um pedido.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Response {

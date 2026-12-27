@@ -526,7 +526,7 @@ fn sessions_persist_and_resume_with_the_exact_prefix() {
         let s = get(&id).unwrap();
         let mut t = s.transcript.lock().unwrap();
         t.push(Message::user_text("corrige o lexer"));
-        t.push(Message::system(mode_note(Mode::Assist)));
+        t.push(Message::system(mode_note(Mode::Assist, false)));
         t.push(Message::assistant(vec![
             serde_json::json!({"type":"thinking","thinking":"…","signature":"EqQB=="}),
             serde_json::json!({"type":"text","text":"Feito."}),
@@ -1877,8 +1877,14 @@ for line in sys.stdin:
 
 #[test]
 fn mode_notes_name_the_mode() {
-    assert!(mode_note(Mode::Manual).contains("Manual"));
-    assert!(mode_note(Mode::Auto).contains("perigosas"));
+    assert!(mode_note(Mode::Manual, true).contains("Manual"));
+    assert!(mode_note(Mode::Auto, true).contains("perigosas"));
+    // in the IDE Assisted never writes a change by itself: the note says who accepts it
+    let ide = mode_note(Mode::Assist, true);
+    assert!(
+        ide.contains("humano a aceita") && !ide.contains("edições e comandos seguros"),
+        "{ide}"
+    );
 }
 
 #[test]
@@ -2080,6 +2086,7 @@ fn auto_validation_rolls_back_the_turn_when_a_passing_check_breaks() {
             checkpoint: Some(cp.id),
             degraded: false,
             provisional_meta: vec![],
+            ..Default::default()
         },
         &|e| sink.borrow_mut().push(e),
     );
@@ -2116,6 +2123,7 @@ fn auto_validation_keeps_changes_that_break_nothing() {
             checkpoint: None,
             degraded: false,
             provisional_meta: vec![],
+            ..Default::default()
         },
         &|e| sink.borrow_mut().push(e),
     );
@@ -2218,6 +2226,7 @@ fn auto_changes_that_pass_validation_are_recorded_on_the_issue() {
             checkpoint: None,
             degraded: false,
             provisional_meta: vec![("toolu_1:1".into(), meta)],
+            ..Default::default()
         },
         &|e| evs.borrow_mut().push(e),
     );
@@ -2483,7 +2492,7 @@ fn a_question_blocks_the_issue_and_suggestions_wait_in_the_inbox() {
         .unwrap()
         .push(("Renomear Parser::go".into(), "src/p.rs 12".into()));
     let evs = RefCell::new(vec![]);
-    settle_flow(&s, &|e| evs.borrow_mut().push(e));
+    settle_flow(&s, &[], &|e| evs.borrow_mut().push(e));
     assert!(evs
         .borrow()
         .iter()
@@ -2662,7 +2671,7 @@ fn a_session_in_a_project_works_on_that_projects_issue_not_the_roots_of_the_same
     // started, asked and audited on the project's board; the root's DX-1 is untouched
     start_work(&s, "DX-1", None).unwrap();
     *s.flow.question.lock().unwrap() = Some("Qual?".into());
-    settle_flow(&s, &|_| {});
+    settle_flow(&s, &[], &|_| {});
     let one = |board: &str| st.load(board, 2).unwrap().issues[0].clone();
     assert_eq!(one(&web).state, "progress");
     assert_eq!(one(&web).blocked.as_deref(), Some("dúvida: Qual?"));
@@ -2790,7 +2799,7 @@ fn the_criteria_table_sends_the_issue_to_review_and_failing_tests_send_it_back()
         *s.flow.finished.lock().unwrap() =
             Some(serde_json::json!({"criteria": [{"index": 1, "met": true, "evidence": "t"}]}));
         let evs = RefCell::new(vec![]);
-        settle_flow(&s, &|e| evs.borrow_mut().push(e));
+        settle_flow(&s, &[], &|e| evs.borrow_mut().push(e));
         let st = tutor_board::project::ProjectStore::open(&d.path().join("board.sqlite3")).unwrap();
         let i = st
             .load(&root, 3)
@@ -2826,7 +2835,7 @@ fn checks_that_do_not_finish_leave_the_issue_in_review_and_say_so() {
     s.agent.ctx.cancel.store(true, Ordering::SeqCst);
     let evs = RefCell::new(vec![]);
     let t0 = std::time::Instant::now();
-    settle_flow(&s, &|e| evs.borrow_mut().push(e));
+    settle_flow(&s, &[], &|e| evs.borrow_mut().push(e));
     assert!(t0.elapsed() < std::time::Duration::from_secs(20));
     let st = tutor_board::project::ProjectStore::open(&d.path().join("board.sqlite3")).unwrap();
     let i = st
@@ -2930,7 +2939,7 @@ fn a_full_review_column_keeps_the_finished_issue_in_progress_and_says_why() {
     *s.flow.finished.lock().unwrap() =
         Some(serde_json::json!({"criteria": [{"index": 1, "met": true, "evidence": "t"}]}));
     let evs = RefCell::new(vec![]);
-    settle_flow(&s, &|e| evs.borrow_mut().push(e));
+    settle_flow(&s, &[], &|e| evs.borrow_mut().push(e));
     assert_eq!(st.load(&root, 3).unwrap().issues[0].state, "progress");
     let finish = st
         .audit(&root, Some("DX-1"))
@@ -2944,6 +2953,34 @@ fn a_full_review_column_keeps_the_finished_issue_in_progress_and_says_why() {
         .borrow()
         .iter()
         .any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("não passou a Review"))));
+}
+
+#[test]
+fn a_finished_issue_uses_the_checks_the_turn_just_ran() {
+    // run again, this command would fail
+    let (d, _id, s, root) = issue_session("false");
+    let mut st = tutor_board::project::ProjectStore::open(&d.path().join("board.sqlite3")).unwrap();
+    let v = serde_json::json!({"op": "move", "key": "DX-1", "to": "progress"});
+    st.apply(&root, "ana", 2, serde_json::from_value(v).unwrap())
+        .unwrap();
+    *s.issue_key.lock().unwrap() = Some("DX-1".into());
+    *s.flow.finished.lock().unwrap() =
+        Some(serde_json::json!({"criteria": [{"index": 1, "met": true, "evidence": "t"}]}));
+    let ran: Vec<Check> = s
+        .checks
+        .iter()
+        .map(|c| Check {
+            command: c.clone(),
+            ok: true,
+            summary: "ok".into(),
+            restored: vec![],
+            unfinished: false,
+            output: String::new(),
+        })
+        .collect();
+    assert!(!ran.is_empty());
+    settle_flow(&s, &ran, &|_| {});
+    assert_eq!(st.load(&root, 3).unwrap().issues[0].state, "review");
 }
 
 #[test]
@@ -3833,4 +3870,511 @@ fn a_model_that_ends_its_turn_without_a_word_gets_one_more_go_with_a_note() {
     assert!(text.contains("Fiz o teste do PING-3."), "{text}");
     assert!(!text.contains("sem resposta escrita"), "{text}");
     close(&id);
+}
+
+/// One NDJSON answer of Ollama that calls `todo_write` with a task in `status`.
+const TASKS_LEFT: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"todo_write","arguments":{"todos":[{"content":"o lexer","status":"completed"},{"content":"o parser","status":"in_progress"}]}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+const HALF_DONE: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"Fiz o lexer."},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+const WAITING: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"Falta o parser: espero pela gramática."},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+
+#[test]
+fn a_turn_that_ends_with_tasks_left_is_asked_once_and_a_resumed_session_has_them() {
+    let (url, server) = serve_chat(vec![TASKS_LEFT, HALF_DONE, WAITING]);
+    let proj = tempfile::tempdir().unwrap();
+    let base = tempfile::tempdir().unwrap();
+    let spec = |resume: Option<String>| StartSpec {
+        root: proj.path().display().to_string(),
+        sessions_base: Some(base.path().to_path_buf()),
+        provider: Some("ollama".into()),
+        ollama_host: Some(url.clone()),
+        resume,
+        ..Default::default()
+    };
+    let id = start(spec(None), &key("sk"), None).unwrap();
+    let r = send(
+        &id,
+        Some("faz o lexer e o parser".into()),
+        None,
+        &mut |_| {},
+        &mut |_| {},
+    );
+    let asked = server.join().unwrap();
+    assert_eq!(r, Ok(TurnOutcome::Done { truncated: false }));
+    assert_eq!(asked.len(), 3, "asked once more, and only once");
+    assert!(!asked[1].contains("com tarefas por fazer"));
+    assert!(
+        asked[2].contains("com tarefas por fazer") && asked[2].contains("[~] o parser"),
+        "{}",
+        asked[2]
+    );
+    close(&id);
+    let again = start(spec(Some(id.clone())), &key("sk"), None).unwrap();
+    let s = get(&again).unwrap();
+    let todos = s.flow.todos.lock().unwrap().clone();
+    assert_eq!(
+        todos.iter().map(|t| t.status.as_str()).collect::<Vec<_>>(),
+        ["completed", "in_progress"]
+    );
+    // the summary of the context would carry them
+    assert!(s.agent.anchor.as_ref().unwrap()()
+        .unwrap()
+        .contains("[~] o parser"));
+    close(&again);
+}
+
+#[test]
+fn the_approved_plan_stays_while_its_work_is_open() {
+    use tutor_agent::tools::flow::{ApprovedPlan, Todo};
+    let (_d, id) = auto_repo("true");
+    let s = get(&id).unwrap();
+    let approve_plan = |status: &str| {
+        s.flow.plan_approved.store(true, Ordering::SeqCst);
+        *s.flow.plan.lock().unwrap() = Some(ApprovedPlan {
+            text: "mudar o lexer".into(),
+            files: vec!["a.txt".into()],
+            carried: false,
+        });
+        *s.flow.todos.lock().unwrap() = vec![Todo {
+            content: "o lexer".into(),
+            status: status.into(),
+        }];
+        s.notes.lock().unwrap().clear();
+    };
+    let kept = || {
+        let on = s.flow.plan_approved.load(Ordering::SeqCst);
+        let plan = s.flow.plan.lock().unwrap().clone();
+        assert_eq!(on, plan.as_ref().is_some_and(|p| p.carried));
+        assert_eq!(on, !s.notes.lock().unwrap().is_empty());
+        on
+    };
+    // tasks left: it stays, and the model is told which plan and which tasks
+    approve_plan("pending");
+    course::carry_plan(&s, None);
+    assert!(kept());
+    let note = s.notes.lock().unwrap()[0].clone();
+    assert!(
+        note.contains("mudar o lexer") && note.contains("[ ] o lexer"),
+        "{note}"
+    );
+    // everything done: the next request needs its own
+    approve_plan("completed");
+    course::carry_plan(&s, None);
+    assert!(!kept());
+    // done, but the turn was stopped before its end: it goes on, once
+    approve_plan("completed");
+    s.interrupted.store(true, Ordering::SeqCst);
+    course::carry_plan(&s, None);
+    assert!(kept());
+    s.notes.lock().unwrap().clear();
+    course::carry_plan(&s, None);
+    assert!(!kept());
+    // the answer to a question goes on with the plan that asked it
+    approve_plan("completed");
+    *s.flow.question.lock().unwrap() = Some("qual?".into());
+    course::carry_plan(&s, None);
+    assert!(kept());
+    *s.flow.question.lock().unwrap() = None;
+    // another issue, or an issue that was finished, closes it
+    approve_plan("pending");
+    course::carry_plan(&s, Some("PING-9"));
+    assert!(!kept());
+    approve_plan("pending");
+    *s.flow.finished.lock().unwrap() = Some(Default::default());
+    course::carry_plan(&s, None);
+    assert!(!kept());
+    close(&id);
+}
+
+/// One NDJSON answer of Ollama that writes `path`.
+const WRITES_A: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"write","arguments":{"path":"one.txt","content":"1\n"}}},{"function":{"name":"todo_write","arguments":{"todos":[{"content":"dois","status":"pending"}]}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+const WRITES_B: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"write","arguments":{"path":"two.txt","content":"2\n"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+
+/// An Auto session on a git repository whose model answers `replies`, asked to «faz»; the events and the requests.
+fn auto_turn(
+    test_cmd: &str,
+    replies: Vec<&'static str>,
+) -> (tempfile::TempDir, String, Vec<AgentEvent>, Vec<String>) {
+    let (url, server) = serve_chat(replies);
+    let (d, first) = auto_repo(test_cmd);
+    close(&first);
+    let spec = StartSpec {
+        root: d.path().display().to_string(),
+        mode: Some("auto".into()),
+        test_cmd: Some(test_cmd.into()),
+        sessions_base: Some(d.path().join(".git").join("sessions")),
+        review_edits: true,
+        unguided: true,
+        provider: Some("ollama".into()),
+        ollama_host: Some(url),
+        ..Default::default()
+    };
+    let id = start(spec, &key("sk"), None).unwrap();
+    let mut evs = vec![];
+    let r = send(
+        &id,
+        Some("faz".into()),
+        Some(serde_json::from_value(serde_json::json!({"kind": "chat"})).unwrap()),
+        &mut |e| evs.push(e),
+        &mut |a| panic!("Auto asked: {}", a.reason),
+    );
+    assert!(r.is_ok(), "{r:?}");
+    (d, id, evs, server.join().unwrap())
+}
+
+#[test]
+fn a_turn_given_one_more_go_keeps_its_first_checkpoint_and_adds_up_its_tokens() {
+    // the check fails once there is a two.txt: the whole turn goes back, not only what came after the note
+    let (d, id, evs, _) = auto_turn(
+        "test ! -e two.txt",
+        // and the fix it is offered changes nothing
+        vec![WRITES_A, HALF_DONE, WRITES_B, HALF_DONE, WAITING],
+    );
+    let checkpoints = evs
+        .iter()
+        .filter(|e| matches!(e, AgentEvent::Checkpoint { .. }))
+        .count();
+    assert_eq!(checkpoints, 1);
+    assert!(!d.path().join("two.txt").exists() && !d.path().join("one.txt").exists());
+    let last = evs.iter().rev().find_map(|e| match e {
+        AgentEvent::Usage { turn, .. } => Some(turn.output_tokens),
+        _ => None,
+    });
+    assert_eq!(last, Some(5), "five requests of one token each");
+    close(&id);
+}
+
+const WRITES_ONE: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"write","arguments":{"path":"one.txt","content":"1\n"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+
+fn statuses(evs: &[AgentEvent]) -> Vec<String> {
+    evs.iter()
+        .filter(|e| matches!(e, AgentEvent::Validation { .. }))
+        .map(|e| {
+            serde_json::to_value(e).unwrap()["status"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        })
+        .collect()
+}
+
+/// The changes the validation undid.
+fn undone(evs: &[AgentEvent]) -> usize {
+    evs.iter()
+        .filter(
+            |e| matches!(e, AgentEvent::HunkRejected { by, .. } if *by == RejectedBy::Validation),
+        )
+        .count()
+}
+
+#[test]
+fn auto_fixes_what_its_changes_broke_before_undoing_them() {
+    // one.txt alone breaks the check; two.txt fixes it
+    let (d, id, evs, asked) = auto_turn(
+        "test ! -e one.txt || test -e two.txt || { echo falta o two.txt; exit 1; }",
+        vec![WRITES_ONE, HALF_DONE, WRITES_B, HALF_DONE],
+    );
+    assert!(d.path().join("one.txt").exists() && d.path().join("two.txt").exists());
+    // the baseline, the checks, the fix, the checks again
+    assert_eq!(
+        statuses(&evs),
+        ["running", "running", "repairing", "running", "passed"]
+    );
+    assert_eq!(undone(&evs), 0);
+    // the model is told what broke, with the output, only when it broke
+    assert!(!asked[1].contains("partiram o que antes passava"));
+    assert!(
+        asked[2].contains("partiram o que antes passava") && asked[2].contains("falta o two.txt"),
+        "{}",
+        asked[2]
+    );
+    let ends = evs
+        .iter()
+        .filter(|e| matches!(e, AgentEvent::Done { .. }))
+        .count();
+    assert_eq!(ends, 1, "one turn, one end");
+    close(&id);
+}
+
+#[test]
+fn auto_undoes_the_whole_turn_when_the_fixes_do_not_work() {
+    // the second try changes nothing, so there is no third
+    let (d, id, evs, asked) = auto_turn(
+        "test ! -e one.txt",
+        vec![WRITES_ONE, HALF_DONE, WRITES_B, HALF_DONE, WAITING],
+    );
+    assert_eq!(asked.len(), 5);
+    assert!(!d.path().join("one.txt").exists() && !d.path().join("two.txt").exists());
+    assert_eq!(
+        statuses(&evs),
+        [
+            "running",
+            "running",
+            "repairing",
+            "running",
+            "repairing",
+            "running",
+            "failed"
+        ]
+    );
+    assert_eq!(
+        undone(&evs),
+        2,
+        "the first change and the one that tried to fix it"
+    );
+    let s = get(&id).unwrap();
+    assert!(s.notes.lock().unwrap()[0].contains("depois de 2 tentativas de correcção"));
+    close(&id);
+}
+
+#[test]
+fn an_issue_whose_work_was_undone_is_not_finished() {
+    let (d, id) = auto_repo("grep -qx ok a.txt");
+    let s = get(&id).unwrap();
+    let baseline = hunks::run_checks(&s.checks, &s.agent.ctx, s.sandbox.as_deref());
+    let cp = s
+        .agent
+        .checkpoints
+        .as_ref()
+        .unwrap()
+        .snapshot("turn")
+        .unwrap();
+    std::fs::write(d.path().join("a.txt"), "bad\n").unwrap();
+    *s.flow.finished.lock().unwrap() = Some(Default::default());
+    validate(
+        &s,
+        AutoTurn {
+            baseline: Some(baseline),
+            provisional: vec!["c:1".into()],
+            checkpoint: Some(cp.id),
+            ..Default::default()
+        },
+        &|_| {},
+    );
+    assert!(s.flow.finished.lock().unwrap().is_none());
+    close(&id);
+}
+
+/// An edit session in `mode` whose person approves the plan and every command, and accepts every block unless `take`
+/// says no; the events, the requests to the model and what the person was asked.
+fn reviewed_turn(
+    mode: &str,
+    test_cmd: Option<&str>,
+    replies: Vec<&'static str>,
+    allow: fn(&ApprovalRequest) -> bool,
+) -> (
+    tempfile::TempDir,
+    String,
+    Vec<AgentEvent>,
+    Vec<String>,
+    Vec<String>,
+) {
+    let (url, server) = serve_chat(replies);
+    let (d, first) = auto_repo("true");
+    close(&first);
+    let spec = StartSpec {
+        root: d.path().display().to_string(),
+        mode: Some(mode.into()),
+        test_cmd: test_cmd.map(str::to_string),
+        sessions_base: Some(d.path().join(".git").join("sessions")),
+        review_edits: true,
+        unguided: true,
+        provider: Some("ollama".into()),
+        ollama_host: Some(url),
+        ..Default::default()
+    };
+    let id = start(spec, &key("sk"), None).unwrap();
+    // the plan is not what these tests are about: it is approved
+    get(&id)
+        .unwrap()
+        .flow
+        .plan_approved
+        .store(true, Ordering::SeqCst);
+    get(&id).unwrap().interrupted.store(true, Ordering::SeqCst);
+    *get(&id).unwrap().flow.plan.lock().unwrap() = Some(Default::default());
+    let evs = RefCell::new(vec![]);
+    let asked = RefCell::new(vec![]);
+    let r = send(
+        &id,
+        Some("faz".into()),
+        Some(serde_json::from_value(serde_json::json!({"kind": "chat"})).unwrap()),
+        &mut |e| {
+            if let AgentEvent::HunkReview { call, .. } = &e {
+                assert!(approve(&id, call, true, None, false));
+            }
+            evs.borrow_mut().push(e)
+        },
+        &mut |a| {
+            asked.borrow_mut().push(a.call.name.clone());
+            assert!(approve(&id, &a.call.id, allow(a), None, false));
+        },
+    );
+    assert!(r.is_ok(), "{r:?}");
+    (
+        d,
+        id,
+        evs.into_inner(),
+        server.join().unwrap(),
+        asked.into_inner(),
+    )
+}
+
+const ONE_NEEDS_TWO: &str =
+    "test ! -e one.txt || test -e two.txt || { echo falta o two.txt; exit 1; }";
+const WRITES_CODE: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"write","arguments":{"path":"one.rs","content":"1\n"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+const FIXES_CODE: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"write","arguments":{"path":"two.rs","content":"2\n"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+const RUNS_TESTS: &str = concat!(
+    r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"run_tests","arguments":{}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
+    "\n"
+);
+
+#[test]
+fn assisted_ends_a_turn_with_the_checks_and_proposes_one_fix() {
+    let cmd = "test ! -e one.rs || test -e two.rs || { echo falta o two.rs; exit 1; }";
+    let (d, id, evs, asked, _) = reviewed_turn(
+        "assist",
+        Some(cmd),
+        vec![WRITES_CODE, HALF_DONE, FIXES_CODE, HALF_DONE],
+        |_| true,
+    );
+    assert_eq!(statuses(&evs), ["repairing", "passed"]);
+    assert!(
+        asked[2].contains("verificação final do turno falhou")
+            && asked[2].contains("falta o two.rs")
+            && asked[2].contains("Não se sabe se já falhavam"),
+        "{}",
+        asked[2]
+    );
+    assert!(d.path().join("two.rs").exists());
+    close(&id);
+
+    // a fix that does not come: said, and what the person accepted stays
+    let (d, id, evs, asked, _) = reviewed_turn(
+        "assist",
+        Some("test ! -e one.rs"),
+        vec![WRITES_CODE, HALF_DONE, WAITING],
+        |_| true,
+    );
+    assert_eq!(asked.len(), 3);
+    assert_eq!(statuses(&evs), ["repairing", "failed"]);
+    assert!(d.path().join("one.rs").exists());
+    let s = get(&id).unwrap();
+    assert!(s.notes.lock().unwrap()[0].contains("ficou a falhar"));
+    close(&id);
+}
+
+#[test]
+fn manual_asks_before_the_final_check_and_a_refusal_is_said() {
+    let (_d, id, evs, _, asked) =
+        reviewed_turn("manual", Some("true"), vec![WRITES_CODE, HALF_DONE], |_| {
+            true
+        });
+    assert_eq!(asked, ["run_tests"]);
+    assert_eq!(statuses(&evs), ["passed"]);
+    close(&id);
+    let (_d, id, evs, requests, _) = reviewed_turn(
+        "manual",
+        Some("false"),
+        vec![WRITES_CODE, HALF_DONE],
+        |_| false,
+    );
+    assert_eq!(statuses(&evs), ["skipped"]);
+    assert_eq!(requests.len(), 2, "no fix is asked for what did not run");
+    close(&id);
+}
+
+#[test]
+fn the_final_check_runs_only_when_it_says_something_new() {
+    let runs = |evs: &[AgentEvent]| {
+        evs.iter()
+            .filter(|e| matches!(e, AgentEvent::ToolStart { name, .. } if name == "run_tests"))
+            .count()
+    };
+    // the agent ran the tests after its last change: once is enough
+    let (_d, id, evs, _, _) = reviewed_turn(
+        "assist",
+        Some("true"),
+        vec![WRITES_CODE, RUNS_TESTS, HALF_DONE],
+        |_| true,
+    );
+    assert_eq!(
+        (runs(&evs), statuses(&evs)),
+        (1, vec!["passed".to_string()])
+    );
+    close(&id);
+    // only text changed: nothing to run
+    let (_d, id, evs, _, _) = reviewed_turn(
+        "assist",
+        Some(ONE_NEEDS_TWO),
+        vec![WRITES_ONE, HALF_DONE],
+        |_| true,
+    );
+    assert_eq!((runs(&evs), statuses(&evs).len()), (0, 0));
+    close(&id);
+    // no tests nor lint: said, once
+    let (_d, id, evs, _, _) = reviewed_turn("assist", None, vec![WRITES_CODE, HALF_DONE], |_| true);
+    assert!(evs.iter().any(
+        |e| matches!(e, AgentEvent::Notice { text } if text.contains("ficaram por verificar"))
+    ));
+    close(&id);
+}
+
+#[test]
+fn a_fix_is_proposed_only_when_the_failure_may_be_the_turns() {
+    use verify::{worth_a_fix, Work};
+    let broken = [Check {
+        command: "t".into(),
+        ok: false,
+        summary: String::new(),
+        restored: vec![],
+        unfinished: false,
+        output: String::new(),
+    }];
+    let work = |f: &str, refused| Work {
+        files: vec![f.into()],
+        refused,
+        ..Default::default()
+    };
+    let seen = |ok| HashMap::from([("t".to_string(), ok)]);
+    assert!(worth_a_fix(&work("src/a.rs", false), &broken, &seen(true)));
+    assert!(worth_a_fix(
+        &work("src/a.rs", false),
+        &broken,
+        &HashMap::new()
+    ));
+    // it already failed, a test written to fail first, a person who said no
+    assert!(!worth_a_fix(
+        &work("src/a.rs", false),
+        &broken,
+        &seen(false)
+    ));
+    assert!(!worth_a_fix(
+        &work("tests/a.rs", false),
+        &broken,
+        &seen(true)
+    ));
+    assert!(!worth_a_fix(&work("src/a.rs", true), &broken, &seen(true)));
 }
