@@ -53,28 +53,29 @@ pub fn command_for(os: &str, title: &str, body: &str) -> Option<(&'static str, V
     }
 }
 
+/// Shows one, best effort: whether the OS program ran and succeeded.
+pub fn show(title: &str, body: &str) -> bool {
+    let r = tutor_protect::redact::current();
+    let Some((program, args)) = command_for(std::env::consts::OS, &r.mask(title), &r.mask(body))
+    else {
+        return false;
+    };
+    std::process::Command::new(program)
+        .args(&args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 /// Show a system notification. `true` when the OS program ran and succeeded; `false` where there is none (Windows,
 /// `notify-send` not installed) — the inbox in the status bar is still there.
 #[tauri::command]
 pub async fn notify_desktop(title: String, body: String) -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let r = tutor_protect::redact::current();
-        let Some((program, args)) =
-            command_for(std::env::consts::OS, &r.mask(&title), &r.mask(&body))
-        else {
-            return false;
-        };
-        std::process::Command::new(program)
-            .args(&args)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-    })
-    .await
-    .map_err(|e| format!("notification task failed: {e}"))
+    tauri::async_runtime::spawn_blocking(move || show(&title, &body))
+        .await
+        .map_err(|e| format!("notification task failed: {e}"))
 }
 
 #[cfg(test)]

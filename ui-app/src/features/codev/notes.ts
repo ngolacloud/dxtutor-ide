@@ -561,10 +561,13 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       tips: [
         "A conversa num agente da conta aparece na faixa dos Co-Devs, nas «Sessions» e na caixa «Precisa de ti» como as outras.",
+        "«/retomar» mostra também as conversas com os agentes da conta desta pasta, com o nome do agente. A conversa fica guardada no programa dele; as de uma issue recomeçam pelo Project.",
+        "As imagens anexadas seguem com a mensagem, se o agente as aceitar; se não, a conversa diz que foi sem elas.",
+        "Quando aceitas alterações de código, os testes e o lint do projecto correm no fim do turno, na sandbox do dxtutor (no Manual pergunta antes). Se falharem, o agente propõe uma correcção, uma só vez. Nada é desfeito.",
       ],
       limits: [
         "Só na app desktop, com uma pasta aberta. Sem pasta, o Co-Dev não cria o projecto sozinho nem responde pelo chat sem ferramentas (os dois pediam uma chave de API): diz que falta a pasta, com o botão «Abrir pasta…» (`accountFolder`, `reasonFor` em domain/engine-reason.ts).",
-        "As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, a arquitectura, «/retomar») continuam no agente v2; uma issue, na própria pasta ou na worktree dela, vai ao agente da conta só se o escolheres no papel Issues.",
+        "As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, a arquitectura) continuam no agente v2; uma issue, na própria pasta ou na worktree dela, vai ao agente da conta só se o escolheres no papel Issues.",
         "O programa do agente corre fora da política, da sandbox e da redacção do dxtutor; os comandos que ele corre sozinho não passam pela revisão de blocos.",
         "O dxtutor não mede o uso do teu plano: o contador de custo não conta estas conversas.",
       ],

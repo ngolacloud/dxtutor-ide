@@ -290,6 +290,9 @@ impl Origin {
 #[derive(Clone, Default)]
 pub struct Gates {
     pub plan_approved: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The approved plan: a change outside its files is said to the human, and refused when the plan comes from an
+    /// earlier request (a different piece of work needs its own).
+    pub plan: std::sync::Arc<std::sync::Mutex<Option<crate::tools::flow::ApprovedPlan>>>,
     pub question: std::sync::Arc<std::sync::Mutex<Option<String>>>,
     /// Toolset 7: the issue is finished (`finish_issue`): nothing more changes, in any mode.
     pub finished: std::sync::Arc<std::sync::Mutex<Option<serde_json::Value>>>,
@@ -457,7 +460,7 @@ impl Policy {
     }
 
     pub fn decide(&self, call: &PendingCall) -> Verdict {
-        let v = self.decide_rules(call);
+        let v = self.plan_scope(call, self.decide_rules(call));
         // H5d: a pre_tool hook's advice, after the rules: «ask» makes an allowed call ask (every mode); «allow»
         // spares the human an ordinary question — never a dangerous one, never a refusal
         match (&call.hook, v) {
@@ -473,6 +476,49 @@ impl Policy {
                 },
             ) => Verdict::Allow,
             (_, v) => v,
+        }
+    }
+
+    /// The file `call` changes when the approved plan names files and this is not one of them, and whether that plan
+    /// was carried from an earlier request. Only in Manual and Assist, where a plan comes first.
+    fn outside_plan(&self, call: &PendingCall) -> Option<(String, bool)> {
+        if !matches!(self.mode, Mode::Manual | Mode::Assist)
+            || !matches!(call.name.as_str(), "edit" | "write")
+        {
+            return None;
+        }
+        let path = call.input.get("path")?.as_str()?;
+        let plan = self.gates.as_ref()?.plan.lock().unwrap();
+        let plan = plan.as_ref().filter(|p| !p.files.is_empty())?;
+        let rel = self.relative(path);
+        let inside = plan
+            .files
+            .iter()
+            .any(|f| scope_matches(&self.relative(f), &rel));
+        (!inside).then(|| (rel.into_owned(), plan.carried))
+    }
+
+    /// A change outside the approved plan reaches the human saying so (a refusal or a dangerous question stays).
+    fn plan_scope(&self, call: &PendingCall, v: Verdict) -> Verdict {
+        if call.read_only
+            || matches!(
+                v,
+                Verdict::Deny { .. }
+                    | Verdict::Ask {
+                        dangerous: true,
+                        ..
+                    }
+            )
+        {
+            return v;
+        }
+        match self.outside_plan(call) {
+            Some((path, _)) => Verdict::Ask {
+                reason: format!("{path} não está no plano que aprovaste"),
+                dangerous: false,
+                suggested_rule: None,
+            },
+            None => v,
         }
     }
 
@@ -551,6 +597,18 @@ impl Policy {
                         }
                     ),
                 };
+            }
+            // a plan from an earlier request covers what it names, not a different piece of work. What a command wrote
+            // (`via`: a lock file, a generated one) is only said to the human
+            if changes_files && call.input.get("via").is_none() {
+                if let Some((path, true)) = self.outside_plan(call) {
+                    return Verdict::Deny {
+                        reason: format!(
+                            "{path} não está no plano que a pessoa aprovou num pedido anterior: apresenta um plano \
+                             novo com exit_plan antes de o alterar"
+                        ),
+                    };
+                }
             }
         }
         // H4: an `ide` action that changes a record of the project (an incident, a runbook step that is not
@@ -992,6 +1050,24 @@ mod tests {
             (&read, ["allow", "allow", "allow"]),
             (&edit("src/a.rs"), ["ask", "allow", "allow"]),
             (&bash("cargo test"), ["ask", "allow", "allow"]),
+            // Node's own test runner is a check of the project, like unittest; anything else of node still asks
+            (&bash("node --test"), ["ask", "allow", "allow"]),
+            (
+                &bash("node --test --test-reporter=dot test/a.test.js"),
+                ["ask", "allow", "allow"],
+            ),
+            (&bash("node build.js --test"), ["ask", "ask", "allow"]),
+            (&bash("node -e 1 --test"), ["ask", "ask", "allow"]),
+            (
+                &bash("node --test --import ./x.js"),
+                ["ask", "ask", "allow"],
+            ),
+            (
+                &bash("node --test --test-reporter=./x.js"),
+                ["ask", "ask", "allow"],
+            ),
+            (&bash("node --test --watch"), ["ask", "ask", "allow"]),
+            (&bash("node --test ../other/a.js"), ["ask!", "ask!", "ask!"]),
             (&bash("npm run build"), ["ask", "ask", "allow"]),
             (&bash("rm -rf target"), ["ask!", "ask!", "ask!"]),
             (&bash("git push"), ["ask!", "ask!", "ask!"]),
@@ -1376,6 +1452,66 @@ mod tests {
         ] {
             assert_eq!(scope_matches(pat, path), ok, "{pat} vs {path}");
         }
+    }
+
+    #[test]
+    fn a_change_outside_the_approved_plan_is_said_and_an_earlier_plan_does_not_cover_it() {
+        use crate::tools::flow::ApprovedPlan;
+        let g = Gates::default();
+        g.plan_approved
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let plan = |files: &[&str], carried| {
+            *g.plan.lock().unwrap() = Some(ApprovedPlan {
+                text: "p".into(),
+                files: files.iter().map(|f| f.to_string()).collect(),
+                carried,
+            })
+        };
+        let pol = |mode, rules| {
+            let mut p = Policy::new(mode, rules, "/p");
+            p.gates = Some(g.clone());
+            p
+        };
+        let edit = |path: &str| call("edit", false, json!({ "path": path }), None);
+        let p = pol(Mode::Assist, Rules::default());
+        plan(&["./src/a.rs", "docs/"], false);
+        // however the path is written, a file of the plan is a file of the plan
+        for ok in ["src/a.rs", "/p/src/a.rs", "docs/x.md"] {
+            assert_eq!(p.decide(&edit(ok)), Verdict::Allow, "{ok}");
+        }
+        let said = |v: Verdict| matches!(v, Verdict::Ask { reason, dangerous: false, .. } if reason == "src/b.rs não está no plano que aprovaste");
+        assert!(said(p.decide(&edit("src/b.rs"))));
+        // «always allow edits» does not hide it, and a protected file keeps its own warning
+        let always = pol(
+            Mode::Manual,
+            Rules {
+                allow: vec!["edit".into()],
+                ..Default::default()
+            },
+        );
+        assert!(said(always.decide(&edit("src/b.rs"))));
+        assert_eq!(kind(&p.decide(&edit(".env"))), "ask!");
+        // carried into a new request: other work needs its own plan, what is in it goes on
+        plan(&["src/a.rs"], true);
+        assert_eq!(p.decide(&edit("src/a.rs")), Verdict::Allow);
+        assert!(
+            matches!(p.decide(&edit("src/b.rs")), Verdict::Deny { reason } if reason.contains("exit_plan"))
+        );
+        // what a command already wrote is only said
+        let wrote = call(
+            "write",
+            false,
+            json!({"path": "src/b.rs", "via": "o bash"}),
+            None,
+        );
+        assert!(said(p.decide(&wrote)));
+        // Auto is not held to it (the chat marks it), nor a plan that named no file
+        assert_eq!(
+            pol(Mode::Auto, Rules::default()).decide(&edit("src/b.rs")),
+            Verdict::Allow
+        );
+        plan(&[], true);
+        assert_eq!(p.decide(&edit("src/b.rs")), Verdict::Allow);
     }
 
     #[test]

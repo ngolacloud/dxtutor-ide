@@ -1,6 +1,6 @@
 //! H7 — the Co-Dev's `preview` tool: look at a page that a server on THIS machine serves, as the person sees it.
 //!
-//! Only in the desktop app (the capture is the preview tab's, `preview_snapshot`: WebKitGTK, Linux) and only in the
+//! Only in the desktop app (the capture is the preview tab's, `preview_snapshot`: Linux and macOS) and only in the
 //! sessions that were created with it (scope `preview`, recorded: a resume keeps its tools, an older session never
 //! gets it — no toolset bump). One call: the host asks the window (`codev-agent://preview` `{session, request, url}`),
 //! the preview feature opens (or reuses) the tab of that origin, waits for the page to load, photographs the frame and
