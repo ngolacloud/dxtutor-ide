@@ -1,13 +1,18 @@
 # SQL: From Zero to Confident
 
 The official SQL course for the [dxtutor IDE](https://github.com/ngolacloud/dxtutor-ide)
-Learning Track, on **SQLite**. It has 34 units and 170 steps, from your first `SELECT` to
+Learning Track, on **SQLite**. It has 34 units and 164 steps, from your first `SELECT` to
 joins, subqueries, constraints and schema design, transactions, indexes and query plans,
 pagination and upserts, CTEs (including recursive ones), window functions, JSON, dates,
 triggers, and real analytics patterns. Notes along the way point out where PostgreSQL and
 MySQL differ.
 
-Every unit opens with a **concepts** reading text, then alternates:
+Units 1 to 6 open with an interactive **lesson**, in English and Angolan Portuguese: questions to
+run, others that fail on purpose so that you learn to read an error, and rows followed step by
+step. Then three **challenges** ask you to fix, write and complete a query or a script, judged by
+hidden tests.
+
+The other units, for now in English only, open with a **concepts** reading text, then alternate:
 - **concept**: a short focused explanation;
 - **drill**: retype a complete SQL script line by line, with a comment for every line;
 - **challenge**: write a query or a script, judged by hidden tests on several data sets.
@@ -24,7 +29,7 @@ Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on
 need Podman, Docker or delonix, and nothing else. The image has Python 3.12, whose standard
 library ships SQLite. **Prepare course** in the app builds it once (the only step that uses the
 network); every grading then runs offline, as a normal user, with the course read-only. Every
-image is pinned by digest.
+image is pinned by digest, the dxtutor grader included (0.11.0; lessons need 0.9.0 or later).
 
 The app picks the first runtime it finds (Podman, Docker, delonix); set
 `DXTUTOR_COURSE_RUNTIME` to choose another.
