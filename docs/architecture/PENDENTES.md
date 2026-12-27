@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| K7 ([0019](ADR-0019-cursos-em-licoes.md)) | Docker e Podman em lições interactivas, a dividir em fatias | a primeira unidade do `courses/docker` não tem `[[unit.step.lesson]]` |
+| K7b ([0019](ADR-0019-cursos-em-licoes.md)) | Docker, unidades 1 a 5, em lições interactivas (depois K7c, K7d e K7e) | a primeira unidade do `courses/docker` não tem `[[unit.step.lesson]]` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.

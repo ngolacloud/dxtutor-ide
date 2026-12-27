@@ -199,14 +199,8 @@ pub fn check_step(course: &Course, step: &Step) -> Checked {
 fn lesson_verdict(course: &Course, step: &Step) -> Result<String, String> {
     use tutor_core::lesson::Block;
     let run = |code: &str| {
-        tutor_eval::run_course_program(
-            &course.language,
-            code,
-            &step.dependencies,
-            &course.support_files,
-            &step.build,
-        )
-        .map_err(|e| format!("could not run: {e}"))
+        tutor_eval::run_lesson_program(course, step, code)
+            .map_err(|e| format!("could not run: {e}"))
     };
     let mut ran = 0;
     for b in &step.lesson {

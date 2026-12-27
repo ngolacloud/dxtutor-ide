@@ -39,6 +39,23 @@ pub enum Flavour {
 }
 
 impl Flavour {
+    /// O nome habitual do ficheiro que ele constrói.
+    pub fn main_file(self) -> &'static str {
+        match self {
+            Flavour::Docker => "Dockerfile",
+            Flavour::Podman => "Containerfile",
+        }
+    }
+
+    /// O dos comandos de `course`: `podman` no curso de Podman, `docker` nos outros.
+    pub fn of_course(course: &crate::Course) -> Flavour {
+        if course.subject.eq_ignore_ascii_case("podman") {
+            Flavour::Podman
+        } else {
+            Flavour::Docker
+        }
+    }
+
     pub fn binary(self) -> &'static str {
         match self {
             Flavour::Podman => "podman",

@@ -103,3 +103,55 @@ justification = ""
         "{e}"
     );
 }
+
+/// Os programas das lições de contentores lêem-se na validação (ADR-0019 K7a): um comando fora da gramática, uma imagem
+/// que o curso não prepara ou um ficheiro mal escrito são erros; o programa de um bloco `fail` pode falhar de propósito.
+#[test]
+fn a_container_lesson_program_that_cannot_run_is_a_validation_error() {
+    let src = course_dir("docker");
+    let toml = std::fs::read_to_string(src.join("courses/docker.toml")).unwrap();
+    let errors = |code: &str, extra: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("courses")).unwrap();
+        std::fs::copy(
+            src.join("dxtutor-plugin.json"),
+            dir.path().join("dxtutor-plugin.json"),
+        )
+        .unwrap();
+        let lesson = format!(
+            "\n[[unit]]\nid = \"dk-lesson\"\nlevel = \"basic\"\ntitle = \"L\"\nintro = \"I\"\n\n\
+             [[unit.step]]\nkind = \"concept\"\nid = \"dk-lesson-c\"\ntitle = \"L\"\npoints = 5\n\n\
+             [[unit.step.lesson]]\nkind = \"run\"\nid = \"r\"\noutput = \"hi\"\ncode = '''\n{code}'''\n{extra}"
+        );
+        std::fs::write(
+            dir.path().join("courses/docker.toml"),
+            format!("{toml}{lesson}"),
+        )
+        .unwrap();
+        report(dir.path()).errors.join("\n")
+    };
+    let good = "FROM alpine:3.24.4\nCMD [\"echo\", \"hi\"]\n";
+    assert_eq!(errors(good, ""), "");
+    let failing =
+        "\n[[unit.step.lesson]]\nkind = \"fail\"\nid = \"f\"\nerror = \"push\"\nnote = \"N\"\ncode = '''\n\
+                   FROM alpine:3.24.4\n### $ docker push app\n'''\n";
+    assert_eq!(errors(good, failing), "");
+    for (code, why) in [
+        (format!("{good}### $ docker push app\n"), "block `r`: line"),
+        (
+            format!("{good}### $ podman run app\n"),
+            "starts with `docker`",
+        ),
+        (
+            format!("{good}### $ docker run --rm nginx:1\n"),
+            "neither built",
+        ),
+        (format!("{good}### ../x\nhi\n"), "is not a file name"),
+    ] {
+        let e = errors(&code, "");
+        assert!(
+            e.contains("step `dk-lesson-c`") && e.contains(why),
+            "{code}: {e}"
+        );
+    }
+}
