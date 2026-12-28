@@ -296,10 +296,14 @@ changes them with the language of the system; the challenges have no `main` and 
 `courses/sql` (`sql-u01-hello` to `sql-u28-analytics`) is the same in SQL: every lesson program starts from an
 empty SQLite database in memory, so it creates its own tables, and each `SELECT` prints its column names and then its rows,
 separated by `|`; start each statement on a new line. The challenges are graded by hidden `unittest` cases.
-`courses/swift` (`sw-u01-hello` to `sw-u28-sequences-iterators`, for now) is the same in Swift: a lesson program is a `main.swift`
+`courses/swift` (`sw-u01-hello` to `sw-u34-recursion-dp`) is the same in Swift: a lesson program is a `main.swift`
 with top-level code, built with `swiftc -O -swift-version 6`. A warning is printed before the output, so a program to run
 must compile without any; and in an optimised build a trap (a range backwards, an index out of bounds) stops the program
 without a message, so cite compile errors. The challenges hold only declarations and are graded by hidden `test(...)` cases.
+`courses/django` (`dj-u01-views` to `dj-u09-reviews`) is the same for a framework: a lesson program is one Python file
+that configures Django itself (`settings.configure(...)`, then `django.setup()`), and a program with models declares itself as
+an app with `INSTALLED_APPS=[__name__]`, without which the way back of a `ForeignKey` does not exist. Each unit has two
+one-file challenges, graded by hidden `unittest` cases, and ends in a project step graded with `python manage.py test`.
 
 ### Project steps: several files
 
@@ -622,6 +626,36 @@ Two things a run does not do, by design: it publishes no ports (check a service 
 with `--network container:<name>`) and creates no user-defined networks. Healthcheck timers are
 disabled; run `healthcheck run` yourself (Docker has no such command: the IDE runs the container's test
 with `exec`). Graded anywhere but in the IDE, these steps answer `LIVE_UNAVAILABLE`.
+
+**Lessons build and run too** (`dxtutor-grade` 0.12.0 or later). A program of a lesson is one text: the
+Dockerfile (the Containerfile in the Podman course), then the other files of the build context and the
+commands, each after a `### ` line:
+
+```dockerfile
+FROM alpine:3.24.4
+COPY menu.txt /menu.txt
+CMD ["cat", "/menu.txt"]
+
+### menu.txt
+rice and fish
+
+### $ docker run --rm app
+```
+
+- `### <path>` starts another file; `### $ <command>` is a command of the grammar above. Words are split
+  at spaces and grouped by quotes. There is no shell: use `sh -c '…'` inside the container for `|` or `>`.
+- Without a `build`, `build -t app .` comes first; without any command, `run --rm app` follows it.
+- The learner sees the output of the commands that show something. A build, a `volume create`, a `stop` and
+  a `run -d` that work are silent. With more than one output, each has its `$ command` line above it, and
+  the block's `output` includes those lines.
+- The first command that fails ends the program: that is what a `fail` block cites. Docker and Podman word
+  build errors differently, so cite text that both write (the message of the program that failed).
+- An `exec`, a `healthcheck run` or a client with `--network container:<name>` that fails, and `logs` that
+  are still empty, are tried again for five seconds, for a container that is still starting.
+- At most 24 files and 24 commands. `dxt plugin validate` reads every program; `dxt plugin test` runs them.
+
+`courses/docker` (`dk-u1-images` to `dk-u5-users`, for now) is the example: each unit has two short challenges, which are project
+steps with their own `checks.toml`, and ends in a project.
 
 ### Odoo modules (`odoo-module`)
 

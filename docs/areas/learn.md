@@ -77,7 +77,7 @@ cpp, sql.
   linguagem sem plugin.
 - **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, todas as unidades: `u1` a `u20` e
   `udb1` a `udb6`; no Python, todas as unidades: `py-u01` a `py-u28` e `py-udb1` a `py-udb6`; no TypeScript, todas as unidades:
-  `ts-u01` a `ts-u28` e `ts-udb1` a `ts-udb6`; no Java, todas as unidades: `java-u01` a `java-u34`; no C#, todas as unidades: `cs-u01` a `cs-u34`; no Kotlin, todas as unidades: `kt-u01` a `kt-u34`; no C++, todas as unidades: `cpp-u01` a `cpp-u28` e `cpp-udb1` a `cpp-udb6`; no SQL, todas as unidades: `sql-u01` a `sql-u28` e `sql-udb1` a `sql-udb6`; no Swift, por agora `sw-u01` a `sw-u28`): um passo
+  `ts-u01` a `ts-u28` e `ts-udb1` a `ts-udb6`; no Java, todas as unidades: `java-u01` a `java-u34`; no C#, todas as unidades: `cs-u01` a `cs-u34`; no Kotlin, todas as unidades: `kt-u01` a `kt-u34`; no C++, todas as unidades: `cpp-u01` a `cpp-u28` e `cpp-udb1` a `cpp-udb6`; no SQL, todas as unidades: `sql-u01` a `sql-u28` e `sql-udb1` a `sql-udb6`; no Swift, todas as unidades: `sw-u01` a `sw-u34`; no Django, todas as unidades: `dj-u01` a `dj-u09`; no Docker, por agora `dk-u1` a `dk-u5`): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
   duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
@@ -161,7 +161,10 @@ cpp, sql.
   avaliador no contentor do curso não tem motor; cada comando de contentores vai à IDE (`tutor_eval::engine_proxy` →
   `tutor_course_env::practice`, que relê o comando, guarda o Containerfile com `tutor_core::containerfile` contra as
   imagens do curso INSTALADO e corre-o no Docker ou no Podman da máquina com `--pull=never`, `--network=none`,
-  `--cap-drop=ALL`, limites, nomes da corrida e a etiqueta `io.dxtutor.practice`, apagando tudo no fim). As unidades
+  `--cap-drop=ALL`, limites, nomes da corrida e a etiqueta `io.dxtutor.practice`, apagando tudo no fim). **O «Correr» de
+  uma lição de contentores constrói e corre pelo mesmo caminho** (ADR-0019 K7a; `tutor_core::podlesson` lê o programa — o
+  Dockerfile, `### <ficheiro>` e `### $ <comando>` — e `tutor_eval::container_lesson` corre-o; sem motor é
+  `LIVE_UNAVAILABLE`, nunca uma leitura a fingir; os exercícios antigos continuam só a ler-se). As unidades
   12–18 do Kubernetes são **ao vivo** (`tutor_core::livecheck`: `apply`, `get -o json|yaml`, `rollout status|undo|history`,
   `wait --for=condition`, `logs`; `manifest_problems` antes de cada `apply`: só tipos com namespace, sem `hostPath`/
   `hostPort`/privilegiados, só as imagens do curso) no cluster de prática da IDE no Delonix (acima), num namespace novo
@@ -169,7 +172,7 @@ cpp, sql.
   o cluster nem é tocado. As imagens de prática são o `[build] dependencies` (`registo/repo:tag@sha256`,
   `CacheKind::Images`/`Cluster`), puxadas pelo digest no «Prepare course»; a avaliação nunca puxa. Ferramenta em falta
   = erro com o que instalar. Testes: `cargo test -p tutor-core toolcheck tool_course podcmd containerfile livecheck`,
-  `-p tutor-eval tool_runner engine_proxy`, `-p tutor-course-env`, `-p tutor-plugins --test tool_courses`,
+  `-p tutor-eval tool_runner engine_proxy container_lesson`, `-p tutor-course-env`, `-p tutor-plugins --test tool_courses`,
   `tests/learn.tools.test.ts`, `tests/learn.cluster.test.ts`; guia em `docs/plugins/README.md`.
 - **Curso de Odoo (Learn P3c):** `courses/odoo/` (framework `odoo`, linguagem de avaliação `odoo-module`)
   constrói o `l10n_ao` (PGC, impostos, posições fiscais, NIF, províncias) e o `l10n_ao_hr`

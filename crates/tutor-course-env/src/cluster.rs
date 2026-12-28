@@ -919,6 +919,7 @@ mod tests {
                 .collect(),
             images: vec![],
             namespace: ns.map(str::to_string),
+            run: 0,
         }
     }
 
