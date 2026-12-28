@@ -2119,15 +2119,16 @@ Corre a suite do projecto e mostra-a a acontecer: o selo do estado, a barra de p
 **Fluxo (por dentro)**
 
 1. Grava o editor no disco e corre o comando de testes detectado no projecto, na pasta aberta, com a saída a chegar linha a linha (`run_shell` → `proc-line`).
-2. O go corre com `-v` e o pytest com `-v` (para dizerem cada teste); o cargo, o unittest, o vitest e o jest correm tal e qual.
-3. Cada linha alimenta `domain/live.ts`: a fase (a compilar, a correr), quantos testes há («running N tests», «collected N items», a percentagem do pytest), cada teste e o bloco de detalhe de cada falha, com o sítio lido por `domain/test-report.ts`.
-4. Quem pediu recebe o resultado no fim (passou/falhou e a saída), como com o `run_tests` do backend; o Co-Dev recebe o mesmo que antes.
-5. Abrir um teste: o sítio da falha, senão onde ele está definido (`fn`, `def`, `func`, `it(`/`test(` com o nome).
+2. Num projecto Python, usa o interpretador do ambiente virtual da pasta (`.venv`, senão `venv`); sem ambiente virtual, o `python3` (no Windows, o `python`). Um comando escrito em `.dxtutor/commands.json` corre tal e qual.
+3. O go corre com `-v` e o pytest com `-v` (para dizerem cada teste); o cargo, o unittest, o vitest e o jest correm tal e qual.
+4. Cada linha alimenta `domain/live.ts`: a fase (a compilar, a correr), quantos testes há («running N tests», «collected N items», a percentagem do pytest), cada teste e o bloco de detalhe de cada falha, com o sítio lido por `domain/test-report.ts`.
+5. Quem pediu recebe o resultado no fim (passou/falhou e a saída), como com o `run_tests` do backend; o Co-Dev recebe o mesmo que antes.
+6. Abrir um teste: o sítio da falha, senão onde ele está definido (`fn`, `def`, `func`, `it(`/`test(` com o nome).
 
 **Dicas**
 
 - Uma corrida de cada vez: pedir outra pára a anterior.
-- Sem nenhum teste na lista e a vermelho, quase sempre não compilou: o primeiro erro aparece em baixo.
+- Sem nenhum teste na lista e a vermelho, não compilou ou o comando falhou (falta o programa, ou o pytest): o que ele disse aparece em baixo.
 
 **Limites**
 

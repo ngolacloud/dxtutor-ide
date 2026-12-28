@@ -22,7 +22,7 @@ import { makeRuns } from "./application/runs-service";
 import { renderTesting } from "./ui/testing-view";
 import { renderHistory, renderRuns } from "./ui/runs-view";
 import { bindActions, type ActionTable } from "./ui/actions";
-import { listenChanged, openInSystem, tauriRunners, tauriTests, tauriResults } from "./infrastructure/tauri";
+import { listenChanged, openInSystem, tauriRunners, tauriTests, tauriResults, venvPython } from "./infrastructure/tauri";
 import * as L from "./infrastructure/legacy-bridge";
 import { requestApproval } from "../../app/approval";
 import { auditClient } from "../../platform/tauri/audit";
@@ -32,6 +32,7 @@ import { RUNS_MESSAGES } from "./application/messages";
 import { makeLiveRunner, type LiveResult } from "./application/live-runner";
 import { findTestDef } from "./domain/live";
 import { knownTests, type KnownTest } from "./domain/known";
+import { withPython } from "./domain/python";
 import { asFilter, type ResultFilter } from "./domain/detail";
 import { renderLive, fmtElapsed, type LiveUi } from "./ui/live-view";
 import { LIVE_MESSAGES } from "./ui/live-messages";
@@ -105,6 +106,13 @@ document.addEventListener("dx:workspace", () => {
    meio em meio segundo enquanto corre. Quem quer correr os testes chama `runLive` (registado em
    `services.tests`): o «Accept & test» do Code review, a paleta. */
 const lt = translator(LIVE_MESSAGES);
+const isPython = (cmd: string): boolean => L.isDetected(cmd) && /^python3?\s/.test(cmd);
+/** O comando detectado, com o Python do ambiente virtual da pasta; um comando escrito pela pessoa corre tal e qual. */
+async function projectCommand(cmd: string): Promise<string> {
+  const root = L.root();
+  if (!root || !isPython(cmd)) return cmd;
+  return withPython(cmd, await venvPython(root, L.os()), L.os());
+}
 const LIVE_UI: LiveUi = { filter: "all", log: false, closed: new Set() };
 /* a corrida a que o `closed` se refere: numa nova, as falhas voltam a vir abertas e o filtro volta a «todos» */
 let liveSeen: unknown = null;
@@ -112,6 +120,7 @@ const live = makeLiveRunner({
   proc: { run: (c, o) => L.streamCmd(c, o), kill: (id) => L.killCmd(id) },
   root: L.root,
   testCommand: L.projectTestCmd,
+  resolve: projectCommand,
   save: L.save,
   reveal: () => { ensureTab(); L.setPanelTab("tests"); },
   render: () => scheduleLive(),
@@ -248,7 +257,7 @@ const ACTIONS: ActionTable = {
       if (t) L.openFile(t.file, t.line);
     },
   },
-  "run-project-cmd": { on: "click", run: () => { const c = L.projectTestCmd(); if (c) L.runTask(c); } },
+  "run-project-cmd": { on: "click", run: () => { const c = L.projectTestCmd(); if (c && isPython(c)) void projectCommand(c).then(L.runTask); else if (c) L.runTask(c); } },
 };
 bindActions(ACTIONS);
 

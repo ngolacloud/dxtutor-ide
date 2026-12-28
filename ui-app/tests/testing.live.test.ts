@@ -3,6 +3,8 @@ import { newRun, feed, finish, liveCommand, liveCounts, progress, findTestDef, t
 import { makeLiveRunner } from "../src/features/testing/application/live-runner";
 import { renderLive } from "../src/features/testing/ui/live-view";
 import { LIVE_MESSAGES } from "../src/features/testing/ui/live-messages";
+import { venvPython } from "../src/features/testing/infrastructure/tauri";
+import { withPython } from "../src/features/testing/domain/python";
 import { bootApp, tabs, store } from "./harness";
 
 /* O separador «Tests» do painel: a saída da suite lida linha a linha (cargo, go -v, pytest -v,
@@ -170,4 +172,54 @@ describe("o separador «Tests» no harness (desktop falso)", () => {
     row.click();
     expect(opened).toEqual([[store().workspaceStore.root + "src/lib.rs", 2]]);
   });
+});
+
+describe("o Python do projecto (macOS sem «python», `.venv` ignorado)", () => {
+  it("troca o python3 do comando detectado pelo do ambiente virtual", () => {
+    expect(liveCommand(withPython("python3 -m pytest -q", ".venv/bin/python", "macos"))).toBe(".venv/bin/python -m pytest -v");
+    expect(withPython("python3 -m pytest -q", null, "macos")).toBe("python3 -m pytest -q");
+    expect(withPython("python3 -m pytest -q", null, "windows")).toBe("python -m pytest -q");
+    expect(withPython("python3 -m pytest -q", ".venv\\Scripts\\python.exe", "windows")).toBe(".venv\\Scripts\\python.exe -m pytest -q");
+  });
+
+  it("procura-o no disco: o .venv antes do venv, e nenhum quando não há", async () => {
+    const disk = (dirs: Record<string, string[]>) => (async (_c: string, a: { path: string }) => {
+      if (!dirs[a.path]) throw new Error("cannot read");
+      return dirs[a.path].map((name) => ({ name }));
+    }) as never;
+    expect(await venvPython("/p", "macos", disk({ "/p/.venv/bin": ["pip", "python"], "/p/venv/bin": ["python"] }))).toBe(".venv/bin/python");
+    expect(await venvPython("/p", "linux", disk({ "/p/venv/bin": ["python"] }))).toBe("venv/bin/python");
+    expect(await venvPython("C:\\p", "windows", disk({ "C:\\p\\.venv\\Scripts": ["python.exe"] }))).toBe(".venv\\Scripts\\python.exe");
+    expect(await venvPython("/p", "macos", disk({}))).toBe(null);
+  });
+
+  it("um comando que falha sem correr testes mostra o que disse, e não «não compilou»", () => {
+    const r = run("python -m pytest -v", "sh: python: command not found", 127);
+    expect(r).toMatchObject({ phase: "failed", cause: "command", error: "sh: python: command not found" });
+    const h = document.createElement("div");
+    h.innerHTML = renderLive(r, { filter: "all", log: false, closed: new Set<number>() }, t, 0);
+    expect(h.querySelector(".tl-msg.bad")!.textContent).toContain("sh: python: command not found");
+    expect(h.querySelector(".tl-msg.bad")!.textContent).not.toContain("did not build");
+    const pytest = run(".venv/bin/python -m pytest -v", "/p/.venv/bin/python: No module named pytest", 1);
+    expect(pytest).toMatchObject({ cause: "command", error: "/p/.venv/bin/python: No module named pytest" });
+    const rust = run("cargo test", "error[E0425]: cannot find value `x` in this scope\n --> src/lib.rs:3:5", 101);
+    expect(rust.cause).toBe("build");
+    expect(rust.error).toContain("cannot find value");
+  });
+});
+
+describe("«Correr todos (ao vivo)» num projecto Python com .venv", () => {
+  let w: any;
+  beforeEach(async () => { w = await bootApp(); });
+  afterEach(() => { delete w.DXR; delete w.__TAURI__; });
+  const ran = async (cmd: { cmd: string; trusted: boolean }) => {
+    const T = await import("../src/features/testing/index");
+    const lines: string[] = [];
+    w.__TAURI__ = { core: { invoke: async (c: string, a: { path?: string }) => { if (c === "list_dir" && a.path === "/p/.venv/bin") return [{ name: "python" }]; throw new Error(c); } } };
+    w.DXR = { root: "/p", info: { os: "macos" }, projectCmd: () => cmd, streamCmd: async (l: string) => { lines.push(l); return 0; }, killCmd: async () => true };
+    await T.runLive({ source: "Tests" });
+    return lines;
+  };
+  it("corre com o Python do .venv", async () => expect(await ran({ cmd: "python3 -m pytest -q", trusted: true })).toEqual([".venv/bin/python -m pytest -v"]));
+  it("um comando escrito no projecto corre tal e qual", async () => expect(await ran({ cmd: "python3 -m pytest tests", trusted: false })).toEqual(["python3 -m pytest tests -v"]));
 });
