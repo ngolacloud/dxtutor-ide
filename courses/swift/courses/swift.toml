@@ -10707,485 +10707,420 @@ Tirar o primeiro chega os n que ficam um lugar para a frente. A unidade 29 mostr
 
 [[unit]]
 id = "sw-u17-codable"
-title = "Codable: JSON in and out"
-level = "intermediate"
-difficulty = 17
+title = "JSON"
 intro = '''
-Almost every real program reads or writes JSON: API responses, configuration files, saved
-state. Swift's `Codable` lets the compiler write the conversion code for your types, so you
-describe the data once as plain structs and enums. You will encode and decode values, rename
-keys with `CodingKeys`, decode nested payloads, and turn decoding errors into useful messages.
+Almost everything that goes over the internet travels as text, and most of the time that text is **JSON**. In Swift you do not read it by hand: you describe the data with a struct, and one word, `Codable`, turns the text into values and the values into text.
 '''
-concepts = '''
-## The idea
+difficulty = 17
+level = "intermediate"
 
-JSON is text; your program works with typed values. Converting between them by hand means
-walking dictionaries of `Any`, casting every field and hoping the keys are spelled right.
-**Serialization** is that conversion done systematically: *encoding* turns a value into
-bytes, *decoding* turns bytes back into a value and rejects anything that doesn't fit.
-
-## How Swift does it
-
-`Codable` is a type alias for two protocols, `Encodable & Decodable`. When every stored
-property of a struct is itself `Codable` (`String`, `Int`, `Double`, `Bool`, arrays,
-dictionaries, optionals, other `Codable` types), the compiler **synthesizes** both
-conformances for you:
-
-```swift
-import Foundation
-
-struct Point: Codable {
-    let x: Int
-    let y: Int
-}
-
-let data = try JSONEncoder().encode(Point(x: 1, y: 2))
-let back = try JSONDecoder().decode(Point.self, from: data)
-```
-
-Encoders work with `Data` (bytes). Use `String(decoding: data, as: UTF8.self)` to see the
-text and `Data(text.utf8)` to go the other way. Both calls can fail, so they need `try`.
-
-Field names come from property names. When the JSON uses other names, such as snake_case,
-declare a nested `enum CodingKeys: String, CodingKey` that maps each property to its key.
-Optional properties may be missing or `null` in the input, and a `nil` optional is left out
-of the output. An enum with `String` raw values encodes as its raw value, and decoding
-fails for any other string, which is free validation.
-
-## Deterministic output
-
-A JSON object is unordered, and so is a Swift `Dictionary`: its iteration order is seeded
-randomly **per process**, so the same program can print keys in a different order on every
-run. Whenever output is compared, logged or hashed, set
-
-```swift
-let encoder = JSONEncoder()
-encoder.outputFormatting = [.sortedKeys]
-```
-
-Add `.prettyPrinted` for humans, and `.withoutEscapingSlashes` if you don't want `/` written
-as `\/`.
-
-## Pitfalls and compiler errors
-
-- *"type 'Brand' does not conform to protocol 'Decodable'"*: one stored property has a type
-  that isn't `Codable`. Make that type `Codable` too, or exclude the property from
-  `CodingKeys` and give it a default value.
-- *"call can throw but is not marked with 'try'"*: `encode` and `decode` throw.
-- Key mismatches are **not** compile errors. A misspelt `CodingKeys` entry compiles and then
-  throws `DecodingError.keyNotFound` at run time, so test your decoders with real payloads.
-- `DecodingError` has four cases worth knowing: `keyNotFound`, `typeMismatch` (a string
-  where a number was expected), `valueNotFound` (`null` for a non-optional) and
-  `dataCorrupted` (invalid JSON, or an unknown enum raw value). Each carries a `codingPath`
-  that tells you where it went wrong.
-
-## What you will practise
-
-You will round-trip a struct, map snake_case keys and decode a nested response, and report
-decoding errors precisely. The challenge decodes an orders payload, validates it, and
-encodes a summary with deterministic key order.
+[unit.pt]
+title = "JSON"
+intro = '''
+Quase tudo o que anda pela internet viaja como texto, e na maior parte das vezes esse texto é **JSON**. Em Swift não o lês à mão: descreves os dados com um struct, e uma palavra, `Codable`, transforma o texto em valores e os valores em texto.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "sw-u17-c1-synthesized"
-title = "Synthesized conformance and the codec"
+id = "sw-u17-lesson"
+title = "From struct to text, and back"
 points = 5
 difficulty = 17
 intro = '''
-`Codable` separates the shape of the data, which your type declares, from the format, which
-an encoder or decoder implements. The compiler generates the glue between them, so the same
-struct could be written as JSON or as a property list without changing it.
+Codable, the names of the keys, and what can go wrong.
 '''
-body = '''
-## Two halves of one job
+[unit.step.pt]
+title = "Do struct para texto, e de volta"
+intro = '''
+O Codable, os nomes das chaves, e o que pode correr mal.
+'''
 
-`Encodable` means "can describe itself to an encoder"; `Decodable` means "can rebuild itself
-from a decoder". `Codable` is both. A type that is only ever sent can be `Encodable`, one
-that is only ever received can be `Decodable`.
+[[unit.step.lesson]]
+kind = "text"
+id = "encode"
+md.en = '''
+## From values to text
 
-## What the compiler writes for you
+JSON has texts, numbers, `true`, `false`, `null`, lists `[ ]` and objects `{ }` with keys. A struct that promises `Codable` knows how to become one of those objects.
 
-For this struct
+`JSONEncoder().encode(value)` gives `Data`, which are bytes. `String(decoding: data, as: UTF8.self)` turns them into text. The encoder is in `Foundation`.
+'''
+md.pt = '''
+## De valores para texto
 
-```swift
-struct User: Codable {
-    let id: Int
+O JSON tem textos, números, `true`, `false`, `null`, listas `[ ]` e objectos `{ }` com chaves. Um struct que promete `Codable` sabe tornar-se num desses objectos.
+
+O `JSONEncoder().encode(valor)` dá `Data`, que são bytes. O `String(decoding: data, as: UTF8.self)` transforma-os em texto. O encoder está no `Foundation`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "encode-run"
+code = '''
+import Foundation
+
+struct Product: Codable {
     let name: String
-    let email: String?
+    let price: Int
+    var tags: [String] = []
 }
-```
 
-Swift synthesizes a `CodingKeys` enum with one case per property, an `encode(to:)` method
-and an `init(from:)` initializer. Decoding `{"id": 1, "name": "Ana"}` succeeds and leaves
-`email` as `nil`; decoding `{"name": "Ana"}` throws because `id` is required. Extra keys in
-the JSON are ignored.
+let bread = Product(name: "bread", price: 250, tags: ["new"])
 
-## Encoder and decoder
-
-```swift
 let encoder = JSONEncoder()
 encoder.outputFormatting = [.sortedKeys]
-let data = try encoder.encode(user)
+let data = try encoder.encode(bread)
 print(String(decoding: data, as: UTF8.self))
-
-let user2 = try JSONDecoder().decode(User.self, from: data)
-```
-
-Notice `User.self`: the decoder needs to be told the type to build, because JSON text
-carries no Swift type information.
-
-## Strategies
-
-Encoders and decoders have options that apply to every key or value. For example,
-`decoder.keyDecodingStrategy = .convertFromSnakeCase` maps `first_name` to `firstName`
-without a `CodingKeys` enum. Explicit `CodingKeys` remain clearer when only a few names
-differ, or when a key isn't a mechanical transformation of the property name. Whatever you
-choose, keep `.sortedKeys` on any encoder whose output you compare: a test that passes once
-and fails the next time is worse than no test.
+'''
+output = '''
+{"name":"bread","price":250,"tags":["new"]}
+'''
+note.en = '''
+Without `.sortedKeys`, the keys can come out in any order. `.prettyPrinted` writes it in several lines, for people.
+'''
+note.pt = '''
+Sem o `.sortedKeys`, as chaves podem sair por uma ordem qualquer. O `.prettyPrinted` escreve-o em várias linhas, para as pessoas.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "sw-u17-d1-round-trip"
-title = "Encode and decode a struct"
-points = 10
-difficulty = 17
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A round trip, value to JSON and back, is the basic property of any serializer. Sorted keys
-make the encoded text identical on every run, and an optional property shows how `nil` is
-left out on the way out and how a missing or present value comes back in.
-'''
-prompt = '''
-Encode a `Book` with sorted keys, decode one from a JSON string, and check that a round trip
-preserves the value.
+[[unit.step.lesson]]
+kind = "text"
+id = "decode"
+md.en = '''
+## From text to values
 
-**Why:** this is the everyday loop of saving and loading data, and `.sortedKeys` is what
-makes the output stable enough to compare in tests.
+The other way: `JSONDecoder().decode(Product.self, from: data)`. The first argument is the **type** you expect, `Product.self`, or `[Product].self` for a list. `Data(text.utf8)` gives the bytes of a text.
+
+It can fail, so it needs `try`.
 '''
-target = '''
+md.pt = '''
+## De texto para valores
+
+Ao contrário: `JSONDecoder().decode(Product.self, from: data)`. O primeiro argumento é o **tipo** que esperas, `Product.self`, ou `[Product].self` para uma lista. O `Data(text.utf8)` dá os bytes de um texto.
+
+Pode falhar, por isso precisa de `try`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "decode-run"
+code = '''
 import Foundation
 
-struct Book: Codable {
-    let title: String
-    let year: Int
-    let tags: [String]
-    let rating: Double?
+struct Product: Codable {
+    let name: String
+    let price: Int
+    let discount: Int?
 }
 
-let encoder = JSONEncoder()
-encoder.outputFormatting = [.sortedKeys]
-
-let book = Book(title: "Dune", year: 1965, tags: ["sci-fi", "classic"], rating: nil)
-let data = try encoder.encode(book)
-let json = String(decoding: data, as: UTF8.self)
-print(json)
-
-let input = #"{"title":"Emma","year":1815,"tags":[],"rating":4.5}"#
-let decoded = try JSONDecoder().decode(Book.self, from: Data(input.utf8))
-print(decoded.title, decoded.year, decoded.tags.isEmpty, decoded.rating ?? 0)
-
-let roundTrip = try JSONDecoder().decode(Book.self, from: data)
-print(roundTrip.title == book.title, roundTrip.rating == nil)
-'''
-line_comments = [
-  "`JSONEncoder` and `JSONDecoder` live in Foundation.",
-  "",
-  "Every property is `Codable`, so the compiler synthesizes the conformance.",
-  "Encoded under the key `title`.",
-  "",
-  "An array of strings becomes a JSON array.",
-  "Optional: may be missing or `null` in the input.",
-  "",
-  "",
-  "One encoder can be reused for many values.",
-  "Sorted keys make the output identical on every run.",
-  "",
-  "`rating` is `nil`, so it will not appear in the JSON.",
-  "Encoding can throw; top-level code may use `try` directly.",
-  "Turns the UTF-8 bytes into a `String`.",
-  'Prints `{"tags":["sci-fi","classic"],"title":"Dune","year":1965}`.',
-  "",
-  "A raw string `#\"…\"#` keeps the inner quotes without escaping.",
-  "Pass the type to build, plus the bytes of the text.",
-  "Prints `Emma 1815 true 4.5`.",
-  "",
-  "Decodes the bytes we just produced.",
-  "Prints `true true`: the value survived the round trip.",
+let json = """
+[
+  {"name": "bread", "price": 250, "country": "AO"},
+  {"name": "milk", "price": 900, "discount": 100}
 ]
-explanation = '''
-The synthesized encoder writes one key per non-`nil` property and, with `.sortedKeys`, in
-alphabetical order, so the first line is `{"tags":["sci-fi","classic"],"title":"Dune","year":1965}`
-on every run. Decoding the Emma payload fills all four properties, and `rating ?? 0` prints
-the real 4.5. Decoding our own output gives back a `Book` with the same title and a `nil`
-rating, because a missing key is how an optional says "no value".
+"""
+
+let products = try JSONDecoder().decode([Product].self, from: Data(json.utf8))
+for p in products {
+    print(p.name, p.price - (p.discount ?? 0))
+}
+'''
+output = '''
+bread 250
+milk 800
+'''
+note.en = '''
+`country` is not in the struct, and was ignored. `discount` is missing in the first one, and that is only accepted because it is an **optional**. Three quotation marks write a text of several lines.
+'''
+note.pt = '''
+O `country` não está no struct, e foi ignorado. O `discount` falta no primeiro, e isso só é aceite porque é um **opcional**. Três aspas escrevem um texto de várias linhas.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "sw-u17-d2-coding-keys"
-title = "CodingKeys and a nested response"
-points = 10
-difficulty = 17
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-APIs often use snake_case keys, while Swift uses camelCase properties. A `CodingKeys` enum
-maps one to the other in both directions, and because `Codable` composes, a response that
-contains an array of customers decodes in one call.
-'''
-prompt = '''
-Decode a page of customers whose JSON keys are snake_case, print the active ones, and encode
-one customer back with sorted keys.
-
-**Why:** nested types and renamed keys are the shape of nearly every real API response.
-'''
-target = '''
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-codable"
+code = '''
 import Foundation
 
-struct Customer: Codable {
+struct Product {
+    let name: String
+}
+let data = try JSONEncoder().encode(Product(name: "bread"))
+print(String(decoding: data, as: UTF8.self))
+'''
+error = "requires that 'Product' conform to 'Encodable'"
+fixed = '''
+import Foundation
+
+struct Product: Codable {
+    let name: String
+}
+let data = try JSONEncoder().encode(Product(name: "bread"))
+print(String(decoding: data, as: UTF8.self))
+'''
+note.en = '''
+`Codable` is two promises together: `Encodable`, to go out, and `Decodable`, to come in.
+'''
+note.pt = '''
+O `Codable` são duas promessas juntas: `Encodable`, para sair, e `Decodable`, para entrar.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "keys"
+md.en = '''
+## When the names are different
+
+The JSON says `unit_price`, and in Swift you prefer `unitPrice`. An enum inside, always called `CodingKeys`, says how each one is written. It must have **all** the properties, also those that do not change.
+'''
+md.pt = '''
+## Quando os nomes são diferentes
+
+O JSON diz `unit_price`, e em Swift preferes `unitPrice`. Um enum lá dentro, que se chama sempre `CodingKeys`, diz como se escreve cada um. Tem de ter **todas** as propriedades, também as que não mudam.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "keys-run"
+code = '''
+import Foundation
+
+enum Status: String, Codable { case paid, pending }
+
+struct Order: Codable {
     let id: Int
-    let fullName: String
-    let isActive: Bool
+    let unitPrice: Int
+    let status: Status
 
     enum CodingKeys: String, CodingKey {
         case id
-        case fullName = "full_name"
-        case isActive = "is_active"
+        case unitPrice = "unit_price"
+        case status
     }
 }
 
-struct Response: Codable {
-    let page: Int
-    let customers: [Customer]
-}
-
-let payload = """
-{
-  "page": 1,
-  "customers": [
-    {"id": 7, "full_name": "Ana Lima", "is_active": true},
-    {"id": 9, "full_name": "Bo Chen", "is_active": false}
-  ]
-}
-"""
-
-let response = try JSONDecoder().decode(Response.self, from: Data(payload.utf8))
-for customer in response.customers where customer.isActive {
-    print(customer.id, customer.fullName)
-}
-
-let encoder = JSONEncoder()
-encoder.outputFormatting = [.sortedKeys]
-let out = try encoder.encode(response.customers[1])
-print(String(decoding: out, as: UTF8.self))
+let json = #"{"id": 7, "unit_price": 250, "status": "paid"}"#
+let order = try JSONDecoder().decode(Order.self, from: Data(json.utf8))
+print(order.id, order.unitPrice, order.status == .paid)
 '''
-line_comments = [
-  "Brings in the JSON coders.",
-  "",
-  "A customer as the API sends it.",
-  "Same name in Swift and in JSON.",
-  "camelCase in Swift, `full_name` in the JSON.",
-  "camelCase in Swift, `is_active` in the JSON.",
-  "",
-  "The nested enum the compiler uses to name each key.",
-  "A case without a raw value uses the property name.",
-  "The raw value is the key in the JSON.",
-  "Mapped in both directions: decoding and encoding.",
-  "",
-  "",
-  "",
-  "The envelope around the list.",
-  "A plain integer field.",
-  "An array of a `Codable` type is `Codable` too.",
-  "",
-  "",
-  "A multi-line string holds the JSON payload.",
-  "",
-  "",
-  "",
-  "First customer, active.",
-  "Second customer, inactive.",
-  "",
-  "",
-  "The closing delimiter sets the indentation that is stripped.",
-  "",
-  "One call decodes the envelope and every nested customer.",
-  "`where` keeps only the active customers.",
-  "Prints `7 Ana Lima`.",
-  "",
-  "",
-  "A separate encoder for the output.",
-  "Sorted keys keep the output stable.",
-  "Encodes the second customer on its own.",
-  'Prints `{"full_name":"Bo Chen","id":9,"is_active":false}`.',
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "key", value = "\"id\"" },
+  { name = "id", value = "7" },
 ]
-explanation = '''
-`CodingKeys` tells both the decoder and the encoder that `fullName` lives under
-`full_name` and `isActive` under `is_active`. Decoding `Response` decodes each element of
-`customers` with the same rules, so one `decode` call builds the whole tree. Only Ana is
-active, so the loop prints `7 Ana Lima`. Encoding Bo uses the JSON names again, in sorted
-order: `{"full_name":"Bo Chen","id":9,"is_active":false}`. A typo such as `"fullname"` would
-compile and only fail at run time with `keyNotFound`.
+[unit.step.lesson.frames.note]
+en = "A case without a text uses its own name as the key."
+pt = "Um caso sem texto usa o próprio nome como chave."
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "key", value = "\"unit_price\"" },
+  { name = "id", value = "7" },
+  { name = "unitPrice", value = "250" },
+]
+[unit.step.lesson.frames.note]
+en = "This one looks for `unit_price`, and keeps it in `unitPrice`."
+pt = "Este procura `unit_price`, e guarda-o em `unitPrice`."
+
+[[unit.step.lesson.frames]]
+line = 13
+stack = [
+  { name = "key", value = "\"status\"" },
+  { name = "id", value = "7" },
+  { name = "unitPrice", value = "250" },
+  { name = "status", value = ".paid" },
+]
+[unit.step.lesson.frames.note]
+en = "The text `\"paid\"` became a case of the enum. Any other text would be an error."
+pt = "O texto `\"paid\"` tornou-se num caso do enum. Qualquer outro texto era um erro."
+
+[[unit.step.lesson.frames]]
+line = 19
+stack = [
+  { name = "order", value = "Order(id: 7, unitPrice: 250, status: .paid)" },
+]
+[unit.step.lesson.frames.note]
+en = "All of it is there: the value exists. `#\"…\"#` lets you write quotation marks inside without `\\`."
+pt = "Está lá tudo: o valor existe. O `#\"…\"#` deixa escrever aspas lá dentro sem `\\`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "wrong"
+md.en = '''
+## When the text is not what you expected
+
+The decoder never gives you half a value: either it is all right, or it throws a `DecodingError` which says what is wrong:
+
+- `keyNotFound`: a key is missing;
+- `typeMismatch`: it is of another type;
+- `dataCorrupted`: it is not JSON, or the value is not valid.
+'''
+md.pt = '''
+## Quando o texto não é o que esperavas
+
+O decoder nunca te dá meio valor: ou está tudo bem, ou lança um `DecodingError` que diz o que está mal:
+
+- `keyNotFound`: falta uma chave;
+- `typeMismatch`: é de outro tipo;
+- `dataCorrupted`: não é JSON, ou o valor não é válido.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "sw-u17-d3-decoding-errors"
-title = "Enums and decoding errors"
-points = 10
-difficulty = 17
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Decoding is also validation: a missing key, a value of the wrong type or an unknown enum case
-all throw a `DecodingError`. Pattern matching on its cases, and reading the `codingPath`,
-turns an opaque failure into a message that says exactly where the input is wrong.
-'''
-prompt = '''
-Decode shipments whose `status` is an enum, and catch each kind of `DecodingError` to print
-a precise message.
-
-**Why:** in production the input is never as clean as the happy path, and a good error
-message is the difference between a quick fix and an hour of debugging.
-'''
-target = '''
+[[unit.step.lesson]]
+kind = "run"
+id = "wrong-run"
+code = '''
 import Foundation
 
-enum Status: String, Codable {
-    case pending, shipped, delivered
+struct User: Codable {
+    let name: String
+    let age: Int
 }
 
-struct Shipment: Codable {
-    let id: Int
-    let status: Status
-}
-
-func load(_ json: String) -> String {
+func check(_ json: String) -> String {
     do {
-        let shipment = try JSONDecoder().decode(Shipment.self, from: Data(json.utf8))
-        return "ok #\(shipment.id) is \(shipment.status.rawValue)"
+        let user = try JSONDecoder().decode(User.self, from: Data(json.utf8))
+        return "ok: \(user.name)"
     } catch DecodingError.keyNotFound(let key, _) {
-        return "missing key '\(key.stringValue)'"
-    } catch DecodingError.typeMismatch(let type, let context) {
-        let path = context.codingPath.map(\.stringValue).joined(separator: ".")
-        return "wrong type at '\(path)', expected \(type)"
-    } catch DecodingError.dataCorrupted(let context) {
-        let path = context.codingPath.map(\.stringValue).joined(separator: ".")
-        return path.isEmpty ? "invalid JSON" : "bad value at '\(path)'"
+        return "missing: \(key.stringValue)"
+    } catch DecodingError.typeMismatch(_, let context) {
+        return "wrong type: \(context.codingPath.map { $0.stringValue })"
     } catch {
-        return "other error: \(error)"
+        return "not valid"
     }
 }
 
-print(load(#"{"id": 1, "status": "shipped"}"#))
-print(load(#"{"status": "pending"}"#))
-print(load(#"{"id": "one", "status": "pending"}"#))
-print(load(#"{"id": 2, "status": "lost"}"#))
-print(load("not json"))
+print(check(#"{"name": "Ana", "age": 30}"#))
+print(check(#"{"name": "Ana"}"#))
+print(check(#"{"name": "Ana", "age": "30"}"#))
+print(check("hello"))
 '''
-line_comments = [
-  "Brings in `JSONDecoder` and `DecodingError`.",
-  "",
-  "A `String` raw-value enum is `Codable` through its raw value.",
-  "Only these three strings are accepted.",
-  "",
-  "",
-  "A shipment with a typed status.",
-  "Must be a JSON number.",
-  "Must be one of the enum's raw values.",
-  "",
-  "",
-  "Turns any input into a one-line report.",
-  "The happy path and the error handlers share one `do`.",
-  "Throws on any problem with the input.",
-  "Reports the decoded value.",
-  "A required key is absent; `key` names it.",
-  "`stringValue` is the key as written in the JSON.",
-  "A value has the wrong JSON type.",
-  "The `codingPath` lists the keys leading to the problem.",
-  "Includes the Swift type that was expected.",
-  "Invalid JSON, or a value that cannot become the target type.",
-  "An empty path means the problem is the document itself.",
-  "Distinguishes broken JSON from a bad value inside valid JSON.",
-  "Anything else, such as `valueNotFound`.",
-  "The implicit `error` constant holds what was thrown.",
-  "",
-  "",
-  "",
-  "Prints `ok #1 is shipped`.",
-  "Prints `missing key 'id'`.",
-  "Prints `wrong type at 'id', expected Int`.",
-  "Prints `bad value at 'status'`: `lost` is not a `Status`.",
-  "Prints `invalid JSON`.",
+output = '''
+ok: Ana
+missing: age
+wrong type: ["age"]
+not valid
+'''
+note.en = '''
+`codingPath` is the way to the place with the problem. `"30"`, with quotation marks, is a text, and not a number.
+'''
+note.pt = '''
+O `codingPath` é o caminho até ao sítio do problema. O `"30"`, com aspas, é um texto, e não um número.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "uncaught"
+code = '''
+import Foundation
+
+struct User: Codable {
+    let name: String
+    let age: Int
+}
+let json = #"{"name": "Ana"}"#
+let user = try JSONDecoder().decode(User.self, from: Data(json.utf8))
+print(user.name)
+'''
+error = "Error raised at top level"
+fixed = '''
+import Foundation
+
+struct User: Codable {
+    let name: String
+    let age: Int?
+}
+let json = #"{"name": "Ana"}"#
+let user = try JSONDecoder().decode(User.self, from: Data(json.utf8))
+print(user.name)
+'''
+note.en = '''
+Nobody caught the error, and the program stopped. If the age can really be missing, the type should say so.
+'''
+note.pt = '''
+Ninguém apanhou o erro, e o programa parou. Se a idade pode mesmo faltar, o tipo deve dizê-lo.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "missing"
+question.en = "The JSON sometimes comes without `email`. How do you write the property?"
+question.pt = "O JSON às vezes vem sem `email`. Como escreves a propriedade?"
+options = [
+  { en = "`let email: String`", pt = "`let email: String`" },
+  { en = "`let email: String?`", pt = "`let email: String?`" },
+  { en = "You leave it out of the struct", pt = "Deixa-la fora do struct" },
 ]
-explanation = '''
-Each failure lands in a different `catch` clause. The second input has no `id`, so the
-decoder throws `keyNotFound` for it. The third has a string where an `Int` belongs, a
-`typeMismatch` at path `id`. The fourth is valid JSON, but `"lost"` is not a raw value of
-`Status`, which the decoder reports as `dataCorrupted` at path `status`. The last is not JSON
-at all, so it is `dataCorrupted` with an empty path. The enum validated the status for free:
-no `if` statement checks the allowed values.
-'''
+answer = 1
+why.en = "An optional accepts a missing key, and a `null`. Out of the struct, you would never see it, even when it comes."
+why.pt = "Um opcional aceita a chave em falta, e um `null`. Fora do struct, nunca o vias, mesmo quando vem."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "A type that goes and comes", pt = "Um tipo que vai e vem" },
+    { en = "`struct User: Codable`", pt = "`struct User: Codable`" },
+  ],
+  [
+    { en = "Write JSON", pt = "Escrever JSON" },
+    { en = "`try JSONEncoder().encode(user)`", pt = "`try JSONEncoder().encode(user)`" },
+  ],
+  [
+    { en = "Read JSON", pt = "Ler JSON" },
+    { en = "`try JSONDecoder().decode(User.self, from: data)`", pt = "`try JSONDecoder().decode(User.self, from: data)`" },
+  ],
+  [
+    { en = "Bytes to text", pt = "Bytes para texto" },
+    { en = "`String(decoding: data, as: UTF8.self)`", pt = "`String(decoding: data, as: UTF8.self)`" },
+  ],
+  [
+    { en = "Another name for the key", pt = "Outro nome para a chave" },
+    { en = "`case unitPrice = \"unit_price\"` in `CodingKeys`", pt = "`case unitPrice = \"unit_price\"` no `CodingKeys`" },
+  ],
+  [
+    { en = "A key that may be missing", pt = "Uma chave que pode faltar" },
+    { en = "`let age: Int?`", pt = "`let age: Int?`" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "sw-u17-x1-orders-summary"
-title = "Summarise an orders payload"
+title = "The report of the orders"
 points = 30
 difficulty = 17
+task = "write"
 entry = "summarizeOrders"
-intro = '''
-A typical backend task: decode a payload, validate it, compute an aggregate and encode the
-answer. Decoding into strict types rejects malformed input before any business logic runs,
-and sorted-key encoding makes the response byte-for-byte reproducible, which is what lets
-tests compare it as a string.
-'''
+intro = "Read a JSON, calculate, and write another."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
-
-Implement `summarizeOrders`:
-
-```swift
-func summarizeOrders(_ json: String) throws -> String
-```
-
-The input looks like this (keys in any order, extra keys allowed and ignored):
+Write `summarizeOrders`, which receives this:
 
 ```json
 {"orders": [
   {"order_id": 1, "customer": "ana", "total_cents": 1250, "status": "paid"},
-  {"order_id": 2, "customer": "bo", "total_cents": 900, "status": "pending", "note": "gift"}
+  {"order_id": 2, "customer": "bo", "total_cents": 900, "status": "pending"}
 ]}
 ```
 
-Every order **must** have `order_id` (integer), `customer` (string), `total_cents` (integer)
-and `status`, which is exactly one of `"paid"`, `"pending"` or `"refunded"`.
-
-Return a JSON object with **sorted keys and no extra whitespace**:
+and returns a JSON with **sorted keys and no spaces**:
 
 ```json
 {"count":1,"customers":["ana"],"pending":1,"revenue_cents":1250}
 ```
 
-- `count`: the number of paid orders.
-- `customers`: the distinct customers with at least one paid order, sorted alphabetically.
-- `pending`: the number of pending orders.
-- `revenue_cents`: the sum of `total_cents` over paid orders.
+- `count`: how many are paid; `pending`: how many are pending;
+- `customers`: those with at least one paid order, without repeats and in alphabetical order;
+- `revenue_cents`: the sum of the paid ones.
 
-An empty `orders` array gives `{"count":0,"customers":[],"pending":0,"revenue_cents":0}`.
-
-Throw an error (any type) if the text is not valid JSON, the top-level `orders` key is
-missing, a required field is missing or has the wrong type, a status is not one of the
-three allowed values, or any order has a negative `total_cents`.
-
-**Hint:** declare `Decodable` structs with `CodingKeys` for the input, an `Encodable` struct
-for the summary, and a `String` enum for the status. Set
-`outputFormatting = [.sortedKeys]` on the encoder.
-
-Hidden tests decide correctness.
+The `status` is `paid`, `pending` or `refunded`. Other keys are ignored. Throw an error, of any type, if it is not JSON, if one of these four fields or `orders` is missing or of the wrong type, if the status is another one, or if a `total_cents` is negative.
 '''
 starter = '''
 import Foundation
@@ -11251,7 +11186,39 @@ tests = '''
             self.equal(try summarizeOrders(json), #"{"count":7500,"customers":["c0","c1","c2"],"pending":2500,"revenue_cents":15000}"#)
         }
 '''
+hints = [
+  { en = "Three structs: one order, the object with `orders`, and the summary. The status is an `enum` of `String`.", pt = "Três structs: uma encomenda, o objecto com `orders`, e o resumo. O estado é um `enum` de `String`." },
+  { en = "The decoder already throws almost all the errors by itself. Only the negative total is left for you.", pt = "O decoder já lança sozinho quase todos os erros. Só te resta o total negativo." },
+  { en = "`Set(paid.map { $0.customer }).sorted()`, and `outputFormatting = [.sortedKeys]`.", pt = "`Set(paid.map { $0.customer }).sorted()`, e `outputFormatting = [.sortedKeys]`." },
+]
+[unit.step.pt]
+title = "O relatório das encomendas"
+intro = "Ler um JSON, calcular, e escrever outro."
+instructions = '''
+Escreve a `summarizeOrders`, que recebe isto:
+
+```json
+{"orders": [
+  {"order_id": 1, "customer": "ana", "total_cents": 1250, "status": "paid"},
+  {"order_id": 2, "customer": "bo", "total_cents": 900, "status": "pending"}
+]}
+```
+
+e devolve um JSON com **as chaves por ordem e sem espaços**:
+
+```json
+{"count":1,"customers":["ana"],"pending":1,"revenue_cents":1250}
+```
+
+- `count`: quantas estão pagas; `pending`: quantas estão pendentes;
+- `customers`: os que têm pelo menos uma encomenda paga, sem repetidos e por ordem alfabética;
+- `revenue_cents`: a soma das pagas.
+
+O `status` é `paid`, `pending` ou `refunded`. As outras chaves são ignoradas. Lança um erro, de qualquer tipo, se não for JSON, se faltar um destes quatro campos ou o `orders`, ou for do tipo errado, se o estado for outro, ou se um `total_cents` for negativo.
+'''
 [unit.step.gabarito]
+time = "O(n + c log c)"
+space = "O(n)"
 solution = '''
 import Foundation
 
@@ -11311,444 +11278,583 @@ func summarizeOrders(_ json: String) throws -> String {
     return String(decoding: try encoder.encode(summary), as: UTF8.self)
 }
 '''
-time = "O(n + c log c)"
-space = "O(n)"
 justification = '''
-Let `n` be the size of the input and `c` the number of distinct paying customers. Decoding
-reads the text once, **O(n)**. The validation pass, the two filters and the `reduce` are
-each one pass over the orders, so they are O(n) too. Collecting customers into a `Set` is
-O(n) on average, and sorting the `c` distinct names is **O(c log c)**. Encoding the summary
-is proportional to its size, which is O(c). The total is **O(n + c log c)**.
-
-The decoded orders and the `paid` array take **O(n)** space; the set and the sorted
-customer list take O(c) ≤ O(n).
-
-The design does the validation where it is cheapest. The `OrderStatus` enum and the
-non-optional properties make the decoder reject unknown statuses and missing or mistyped
-fields, so the business logic only ever sees well-formed orders. The one rule the type system
-can't express, a non-negative total, is a single explicit check. `.sortedKeys` makes the
-output deterministic: without it the key order would follow the encoder's internal
-dictionary and could change between runs.
+The text of size n is read once, and the c different customers are sorted.
 '''
-
-[[unit]]
-id = "sw-u18-dates"
-title = "Dates, calendars and time zones"
-level = "intermediate"
-difficulty = 18
-intro = '''
-Dates look simple until a month has 29 days, a user lives in another time zone, or a test
-passes on your laptop and fails on the build server. This unit separates the instant (`Date`)
-from its human reading (`Calendar`, `TimeZone`, `DateComponents`), and shows how to parse,
-format and do arithmetic with dates in a way that gives the same answer on every machine.
-'''
-concepts = '''
-## The idea
-
-A **moment in time** and **the way people write it** are different things. "The build
-finished" happened at one instant everywhere on Earth; it was 22:13 in London and 07:13 the
-next day in Tokyo. Keeping the instant separate from its presentation is what makes date
-code correct.
-
-## How Swift does it
-
-- **`Date`** is just an instant: a `Double` count of seconds since 1 January 2001, 00:00:00
-  UTC. It has no time zone, no calendar and no format. Comparing and subtracting dates is
-  plain arithmetic.
-- **`Calendar`** turns an instant into human fields and back. It needs a **`TimeZone`** to
-  know which wall clock to use.
-- **`DateComponents`** holds those fields (`year`, `month`, `day`, `hour`, `weekday`…),
-  each optional.
-- **`ISO8601DateFormatter`** reads and writes machine timestamps such as
-  `2024-02-28T23:30:00Z`. **`DateFormatter`** handles custom patterns such as `yyyy-MM-dd`.
-
-```swift
-import Foundation
-
-var calendar = Calendar(identifier: .gregorian)
-calendar.timeZone = TimeZone(identifier: "UTC")!
-let instant = Date(timeIntervalSince1970: 0)
-print(calendar.component(.year, from: instant))   // 1970
-```
-
-Use calendar arithmetic, `calendar.date(byAdding: .month, value: 1, to: d)`, for anything a
-human would call "a day" or "a month". Adding `86_400` seconds is not always one day once
-daylight saving time is involved, and months have different lengths: adding one month to
-31 January gives the last day of February.
-
-## Deterministic date code
-
-Date bugs love hidden inputs. Remove them:
-
-- **Never read the clock inside logic you test.** `Date()` changes every run; pass "now" in
-  as a parameter.
-- **Never rely on the machine's settings.** `Calendar.current`, `TimeZone.current` and
-  `Locale.current` differ between your laptop, a server and a user's phone. Create a
-  Gregorian calendar and set `TimeZone(identifier: "UTC")` explicitly.
-- **Pin the locale of fixed formats** with `Locale(identifier: "en_US_POSIX")`, so a user's
-  12-hour clock or non-Gregorian calendar setting can't change how `yyyy-MM-dd` is parsed.
-
-## Pitfalls and compiler errors
-
-- `TimeZone(identifier:)` returns an optional, because the name may be unknown. Assigning
-  it directly fails with *"value of optional type 'TimeZone?' must be unwrapped to a value
-  of type 'TimeZone'"*. Unwrap it (`!` is acceptable for the literal `"UTC"`).
-- `YYYY` is not `yyyy`. `YYYY` is the *week-based* year, so 30 December 2024 formats as
-  2025. Use `yyyy` for calendar years.
-- Formatters can be lenient. A `DateFormatter` with `yyyy-MM-dd` accepts `2024-1-5` and even
-  ` 2024-01-15` with a leading space, and `ISO8601DateFormatter` turns `2024-02-30` into
-  1 March. To validate strictly, format the parsed date back and compare it with the input.
-- `calendar.date(byAdding:to:)` returns an optional: unwrap it before use.
-
-## What you will practise
-
-You will read calendar fields from a fixed instant in two time zones, parse and format ISO
-8601 timestamps and add days and months, and count days between dates with a POSIX
-formatter. The challenge builds a monthly billing schedule that handles month ends and leap
-years.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u18-c1-instant-vs-calendar"
-title = "Instants, calendars and time zones"
-points = 5
-difficulty = 18
-intro = '''
-Time libraries are built on one split: an absolute instant on a single global timeline, and
-a calendar plus time zone that map that instant to the fields people read. Keeping the two
-apart is what makes date arithmetic and storage correct.
-'''
-body = '''
-## One timeline
-
-A `Date` is a position on a single timeline shared by every computer. Internally it is
-`timeIntervalSinceReferenceDate`, the seconds since 2001-01-01 00:00:00 UTC, and
-`timeIntervalSince1970` gives the Unix timestamp. Two `Date`s compare with `<` and subtract
-with `timeIntervalSince(_:)`, which returns seconds.
-
-## Many wall clocks
-
-To show a date to a person you must choose a **calendar** (Gregorian, almost always) and a
-**time zone**. The same instant reads differently in each zone:
-
-```swift
-var utc = Calendar(identifier: .gregorian)
-utc.timeZone = TimeZone(identifier: "UTC")!
-var tokyo = utc
-tokyo.timeZone = TimeZone(secondsFromGMT: 9 * 3600)!
-
-let d = Date(timeIntervalSince1970: 1_700_000_000)
-utc.component(.hour, from: d)    // 22
-tokyo.component(.hour, from: d)  // 7, on the next day
-```
-
-`TimeZone(secondsFromGMT:)` gives a fixed offset with no daylight saving rules; a named zone
-such as `"Europe/Lisbon"` follows that region's rules.
-
-## Store instants, present fields
-
-The safe pattern for real systems:
-
-1. **Store and transmit instants**, as ISO 8601 strings in UTC (`2023-11-14T22:13:20Z`) or
-   as Unix timestamps.
-2. **Convert to calendar fields only at the edges**, when showing a date to a user or
-   reading one they typed, with an explicit time zone.
-3. **Do calendar arithmetic with `Calendar`**, never with hand-made multiples of 86,400
-   seconds.
-
-A calendar also knows its own rules: `weekday` numbers Sunday as 1, `range(of:in:for:)`
-tells you how many days a month has, and `dateComponents(_:from:to:)` measures the distance
-between two dates in days, months or years.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u18-d1-components"
-title = "From an instant to calendar fields"
-points = 10
-difficulty = 18
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A Unix timestamp is an instant. Reading it through a UTC calendar and through a calendar nine
-hours ahead shows that the fields change with the time zone while the instant stays the same.
-Using a fixed timestamp instead of `Date()` makes the output identical on every run.
-'''
-prompt = '''
-Turn the fixed instant 1,700,000,000 seconds after 1970 into calendar fields in UTC, then
-read it again on a clock nine hours ahead.
-
-**Why:** `Calendar` plus an explicit `TimeZone` is the only correct way to get "the day" or
-"the hour" of a `Date`, and hard-coding the instant keeps the program deterministic.
-'''
-target = '''
-import Foundation
-
-var calendar = Calendar(identifier: .gregorian)
-calendar.timeZone = TimeZone(identifier: "UTC")!
-
-let launch = Date(timeIntervalSince1970: 1_700_000_000)
-let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .weekday], from: launch)
-
-print("year", parts.year ?? 0, "month", parts.month ?? 0, "day", parts.day ?? 0)
-print("time \(parts.hour ?? 0):\(parts.minute ?? 0) UTC")
-print("weekday", parts.weekday ?? 0, "(1 = Sunday)")
-
-var tokyo = calendar
-tokyo.timeZone = TimeZone(secondsFromGMT: 9 * 3600)!
-let local = tokyo.dateComponents([.day, .hour], from: launch)
-print("UTC+9: day", local.day ?? 0, "hour", local.hour ?? 0)
-
-print("same instant:", launch.timeIntervalSince1970 == 1_700_000_000)
-print("seconds since 2001:", Int(launch.timeIntervalSinceReferenceDate))
-'''
-line_comments = [
-  "`Date`, `Calendar` and `TimeZone` come from Foundation.",
-  "",
-  "An explicit Gregorian calendar, never `Calendar.current`.",
-  "Pins the wall clock to UTC; the initializer returns an optional.",
-  "",
-  "A fixed instant: 22:13:20 UTC on 14 November 2023.",
-  "Asks for exactly the fields we need; each comes back optional.",
-  "",
-  "Prints `year 2023 month 11 day 14`.",
-  "Prints `time 22:13 UTC`.",
-  "Prints `weekday 3 (1 = Sunday)`: a Tuesday.",
-  "",
-  "`Calendar` is a struct, so this is an independent copy.",
-  "A fixed offset of +9 hours, with no daylight saving rules.",
-  "Reads the same instant on the other clock.",
-  "Prints `UTC+9: day 15 hour 7`: already the next morning.",
-  "",
-  "The instant itself never changed; prints `true`.",
-  "The internal count from 2001; prints `seconds since 2001: 721692800`.",
-]
-explanation = '''
-The UTC calendar reads the instant as 2023-11-14 at 22:13, a Tuesday (weekday 3, since
-Sunday is 1). Copying the calendar and moving it nine hours ahead reads the very same `Date`
-as day 15 at 07:00, because only the presentation changed. The last two lines show the raw
-numbers behind the instant: 1,700,000,000 seconds since 1970, which is 721,692,800 seconds
-since the 2001 reference date. Nothing here depends on the machine's clock or time zone, so
-every run prints the same output.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u18-d2-iso8601"
-title = "ISO 8601 and calendar arithmetic"
-points = 10
-difficulty = 18
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-ISO 8601 is the standard text form for instants in APIs and logs. Calendar arithmetic adds
-human units that respect month lengths and leap years, while `addingTimeInterval` adds an
-exact number of seconds; both are useful, for different questions.
-'''
-prompt = '''
-Parse an ISO 8601 timestamp, add one day, one month and 90 minutes, print the results, and
-measure the gap in hours.
-
-**Why:** "tomorrow" and "next month" are calendar questions, "in 90 minutes" is a duration
-question, and mixing them up is a classic source of off-by-one-day bugs.
-'''
-target = '''
-import Foundation
-
-let utc = TimeZone(identifier: "UTC")!
-var calendar = Calendar(identifier: .gregorian)
-calendar.timeZone = utc
-
-let iso = ISO8601DateFormatter()
-iso.timeZone = utc
-
-guard let start = iso.date(from: "2024-02-28T23:30:00Z") else {
-    fatalError("not an ISO 8601 timestamp")
-}
-let nextDay = calendar.date(byAdding: .day, value: 1, to: start)!
-let nextMonth = calendar.date(byAdding: .month, value: 1, to: start)!
-let later = start.addingTimeInterval(90 * 60)
-
-print("start    ", iso.string(from: start))
-print("+1 day   ", iso.string(from: nextDay))
-print("+1 month ", iso.string(from: nextMonth))
-print("+90 min  ", iso.string(from: later))
-
-let hours = nextMonth.timeIntervalSince(start) / 3600
-print("hours in that month:", Int(hours))
-print(iso.date(from: "2024-02-28 23:30") == nil ? "rejected non-ISO text" : "accepted")
-'''
-line_comments = [
-  "Brings in the date types and formatters.",
-  "",
-  "One UTC time zone, reused below.",
-  "The calendar that does the arithmetic.",
-  "Fixed to UTC so the result does not depend on the machine.",
-  "",
-  "Parses and prints timestamps such as `2024-02-28T23:30:00Z`.",
-  "Formats output in UTC, with the `Z` suffix.",
-  "",
-  "Parsing returns `nil` for text it does not understand.",
-  "`guard` must leave the scope; at top level, `fatalError` does that.",
-  "",
-  "Calendar arithmetic: the same time on the next calendar day.",
-  "Same day of the next month, clamped if that day does not exist.",
-  "An exact duration: 5,400 seconds later.",
-  "",
-  "Prints `start     2024-02-28T23:30:00Z`.",
-  "Prints `+1 day    2024-02-29T23:30:00Z`: 2024 is a leap year.",
-  "Prints `+1 month  2024-03-28T23:30:00Z`.",
-  "Prints `+90 min   2024-02-29T01:00:00Z`, across midnight.",
-  "",
-  "`timeIntervalSince` returns seconds; divide to get hours.",
-  "Prints `hours in that month: 696`, which is 29 days.",
-  "A space instead of `T` is not ISO 8601; prints `rejected non-ISO text`.",
-]
-explanation = '''
-Adding one day lands on 29 February, because the calendar knows 2024 is a leap year, and
-adding one month keeps the day number and lands on 28 March. Adding 90 minutes of seconds
-crosses midnight to 01:00 on the 29th. The month between 28 February and 28 March is 29
-days, which is 696 hours, something you would get wrong by assuming 30 days or 720 hours.
-The formatter returns `nil` for text that isn't valid ISO 8601, and the `guard` turns that
-into an explicit failure instead of a silent wrong date.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u18-d3-fixed-formats"
-title = "Fixed formats and day counts"
-points = 10
-difficulty = 18
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A `DateFormatter` with a fixed pattern parses and prints dates in a custom layout; the
-`en_US_POSIX` locale guarantees that the pattern means the same thing on every device.
-`Calendar.dateComponents(_:from:to:)` measures distances in calendar units, which is how
-"days late" should be computed.
-'''
-prompt = '''
-Parse two `yyyy-MM-dd` dates, count the days between them, build a date from components,
-format it with a long pattern, and see the `YYYY` week-year trap.
-
-**Why:** fixed-format parsing and day counting appear in every invoicing, booking and
-reporting system, and the pitfalls are silent wrong answers, not crashes.
-'''
-target = '''
-import Foundation
-
-let utc = TimeZone(identifier: "UTC")!
-var calendar = Calendar(identifier: .gregorian)
-calendar.timeZone = utc
-
-let formatter = DateFormatter()
-formatter.locale = Locale(identifier: "en_US_POSIX")
-formatter.timeZone = utc
-formatter.dateFormat = "yyyy-MM-dd"
-
-if let due = formatter.date(from: "2024-03-15"), let paid = formatter.date(from: "2024-04-02") {
-    let days = calendar.dateComponents([.day], from: due, to: paid).day ?? 0
-    print("paid \(days) days late")
-}
-print(formatter.date(from: "2024-02-30") == nil ? "2024-02-30 rejected" : "accepted")
-
-let christmas = calendar.date(from: DateComponents(year: 2024, month: 12, day: 25))!
-formatter.dateFormat = "EEEE, d MMMM yyyy"
-print(formatter.string(from: christmas))
-print("weekday number:", calendar.component(.weekday, from: christmas))
-
-let lastWeek = calendar.date(from: DateComponents(year: 2024, month: 12, day: 30))!
-formatter.dateFormat = "yyyy 'vs' YYYY"
-print(formatter.string(from: lastWeek))
-'''
-line_comments = [
-  "Brings in `DateFormatter` and the calendar types.",
-  "",
-  "One explicit time zone for everything.",
-  "An explicit Gregorian calendar.",
-  "Pinned to UTC.",
-  "",
-  "A formatter for custom patterns.",
-  "The POSIX locale fixes the meaning of the pattern on every device.",
-  "Parsed dates are midnight in UTC.",
-  "Four-digit year, two-digit month, two-digit day.",
-  "",
-  "Both strings must parse for the block to run.",
-  "Distance in whole calendar days between the two instants.",
-  "Prints `paid 18 days late`.",
-  "",
-  "There is no 30 February; prints `2024-02-30 rejected`.",
-  "",
-  "Builds an instant from fields; the result is optional.",
-  "`EEEE` is the weekday name, `MMMM` the month name.",
-  "Prints `Wednesday, 25 December 2024`.",
-  "Prints `weekday number: 4`: Sunday is 1.",
-  "",
-  "30 December 2024, a Monday in the first week of 2025.",
-  "Quoted text is literal; `YYYY` is the week-based year.",
-  "Prints `2024 vs 2025`: use `yyyy` for calendar years.",
-]
-explanation = '''
-From 15 March to 2 April is 16 days left in March plus 2 days in April, so the program
-prints `paid 18 days late`. The POSIX formatter rejects the impossible 30 February. The
-components 2024-12-25 build Christmas Day, a Wednesday, which `calendar.component(.weekday,
-from:)` reports as 4. The last line is the famous trap: 30 December 2024 belongs to the
-first ISO week of 2025, so `YYYY` prints 2025 while `yyyy` prints 2024. Text in single quotes
-inside a pattern, such as `'vs'`, is printed literally instead of being read as pattern
-letters.
+justification_pt = '''
+O texto de tamanho n é lido uma vez, e os c clientes diferentes são ordenados.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u17-x2-basket"
+title = "A name with an underscore"
+points = 25
+difficulty = 17
+task = "fix"
+entry = "basketTotal"
+intro = "The keys do not match, and one may be missing."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`basketTotal` should add up `unit_price` times `quantity`. When the `quantity` does not come, it is 1. It always throws an error. **Fix it.**
+
+- `[{"unit_price": 250, "quantity": 4}, {"unit_price": 900}]` → `1900`
+'''
+starter = '''
+import Foundation
+
+struct Line: Decodable {
+    let unitPrice: Int
+    let quantity: Int
+}
+
+// Return the total of the lines in the JSON.
+func basketTotal(_ json: String) throws -> Int {
+    let lines = try JSONDecoder().decode([Line].self, from: Data(json.utf8))
+    return lines.reduce(0) { $0 + $1.unitPrice * $1.quantity }
+}
+'''
+tests = '''
+test("example") {
+    self.equal(try basketTotal(#"[{"unit_price": 250, "quantity": 4}, {"unit_price": 900}]"#), 1900)
+}
+test("all with a quantity") {
+    self.equal(try basketTotal(#"[{"unit_price": 10, "quantity": 2}, {"quantity": 0, "unit_price": 99}]"#), 20)
+}
+test("empty") { self.equal(try basketTotal("[]"), 0) }
+test("without a price it is still an error") {
+    self.assertThrows { _ = try basketTotal(#"[{"quantity": 2}]"#) }
+}
+'''
+hints = [
+  { en = "`enum CodingKeys: String, CodingKey`, with `case unitPrice = \"unit_price\"` and also `case quantity`.", pt = "`enum CodingKeys: String, CodingKey`, com `case unitPrice = \"unit_price\"` e também `case quantity`." },
+  { en = "`let quantity: Int?`, and in the sum `($1.quantity ?? 1)`.", pt = "`let quantity: Int?`, e na soma `($1.quantity ?? 1)`." },
+]
+[unit.step.pt]
+title = "Um nome com um traço em baixo"
+intro = "As chaves não batem certo, e uma pode faltar."
+instructions = '''
+A `basketTotal` devia somar o `unit_price` vezes a `quantity`. Quando a `quantity` não vem, é 1. Lança sempre um erro. **Corrige-a.**
+
+- `[{"unit_price": 250, "quantity": 4}, {"unit_price": 900}]` → `1900`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+import Foundation
+
+struct Line: Decodable {
+    let unitPrice: Int
+    let quantity: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case unitPrice = "unit_price"
+        case quantity
+    }
+}
+
+// Return the total of the lines in the JSON.
+func basketTotal(_ json: String) throws -> Int {
+    let lines = try JSONDecoder().decode([Line].self, from: Data(json.utf8))
+    return lines.reduce(0) { $0 + $1.unitPrice * ($1.quantity ?? 1) }
+}
+'''
+justification = '''
+The text of size n is read once, and becomes a list.
+'''
+justification_pt = '''
+O texto de tamanho n é lido uma vez, e torna-se numa lista.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u17-x3-todos"
+title = "Mark as done"
+points = 30
+difficulty = 17
+task = "complete"
+entry = "markDone"
+intro = "Read, change and write again."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `markDone`: it reads a list of tasks, marks as `done` all those with that title, and writes the list again, with sorted keys. If there is none with that title, throw `NotFound`.
+
+- `markDone("wash", in: #"[{"title": "wash", "done": false}]"#)` → `[{"done":true,"title":"wash"}]`
+'''
+starter = '''
+import Foundation
+
+struct Todo: Codable {
+    let title: String
+    var done: Bool
+}
+
+struct NotFound: Error {}
+
+// Mark the tasks with that title as done, and return the new JSON.
+func markDone(_ title: String, in json: String) throws -> String {
+    var todos = try JSONDecoder().decode([Todo].self, from: Data(json.utf8))
+    // TODO: mark them, or throw NotFound
+    todos.reverse()
+
+    let encoder = JSONEncoder()
+    // TODO: the keys in order
+    return String(decoding: try encoder.encode(todos), as: UTF8.self)
+}
+'''
+tests = '''
+test("one") {
+    self.equal(try markDone("wash", in: #"[{"title": "wash", "done": false}]"#), #"[{"done":true,"title":"wash"}]"#)
+}
+test("only those with that title, in the same order") {
+    let json = #"[{"title": "a", "done": false}, {"title": "b", "done": false}, {"title": "a", "done": true}]"#
+    self.equal(try markDone("a", in: json),
+               #"[{"done":true,"title":"a"},{"done":false,"title":"b"},{"done":true,"title":"a"}]"#)
+}
+test("not found") {
+    self.assertThrows { _ = try markDone("x", in: #"[{"title": "a", "done": false}]"#) }
+    self.assertThrows { _ = try markDone("x", in: "[]") }
+}
+'''
+hints = [
+  { en = "To change inside the list, go over its positions: `for i in todos.indices where todos[i].title == title`.", pt = "Para mudar dentro da lista, percorre as posições: `for i in todos.indices where todos[i].title == title`." },
+  { en = "Before that, `guard todos.contains(where: { $0.title == title }) else { throw NotFound() }`.", pt = "Antes disso, `guard todos.contains(where: { $0.title == title }) else { throw NotFound() }`." },
+]
+[unit.step.pt]
+title = "Marcar como feita"
+intro = "Ler, mudar e voltar a escrever."
+instructions = '''
+**Completa** a `markDone`: lê uma lista de tarefas, marca como `done` todas as que têm esse título, e volta a escrever a lista, com as chaves por ordem. Se não houver nenhuma com esse título, lança `NotFound`.
+
+- `markDone("wash", in: #"[{"title": "wash", "done": false}]"#)` → `[{"done":true,"title":"wash"}]`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+import Foundation
+
+struct Todo: Codable {
+    let title: String
+    var done: Bool
+}
+
+struct NotFound: Error {}
+
+// Mark the tasks with that title as done, and return the new JSON.
+func markDone(_ title: String, in json: String) throws -> String {
+    var todos = try JSONDecoder().decode([Todo].self, from: Data(json.utf8))
+    guard todos.contains(where: { $0.title == title }) else { throw NotFound() }
+    for i in todos.indices where todos[i].title == title {
+        todos[i].done = true
+    }
+
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    return String(decoding: try encoder.encode(todos), as: UTF8.self)
+}
+'''
+justification = '''
+The list is read, gone over twice and written: always in proportion to its size.
+'''
+justification_pt = '''
+A lista é lida, percorrida duas vezes e escrita: sempre em proporção ao seu tamanho.
+'''
+
+[[unit]]
+id = "sw-u18-dates"
+title = "Dates and hours"
+intro = '''
+«One month from now» seems easy, until today is 31 January. And ten o'clock in Luanda is not ten o'clock in Tokyo. Dates are full of traps, and almost all of them have the same solution: do not do the sums yourself, ask the calendar.
+'''
+difficulty = 18
+level = "intermediate"
+
+[unit.pt]
+title = "Datas e horas"
+intro = '''
+«Daqui a um mês» parece fácil, até hoje ser 31 de Janeiro. E as dez da manhã em Luanda não são as dez em Tóquio. As datas estão cheias de armadilhas, e quase todas têm a mesma solução: não faças as contas tu, pede-as ao calendário.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u18-lesson"
+title = "A moment and a calendar"
+points = 5
+difficulty = 18
+intro = '''
+Date, Calendar, time zones and text.
+'''
+[unit.step.pt]
+title = "Um momento e um calendário"
+intro = '''
+Date, Calendar, fusos horários e texto.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "date"
+md.en = '''
+## A Date is a moment
+
+A `Date`, from `Foundation`, is an instant, the same for the whole world: inside it is only a number of seconds. It does not know what day it is, because that depends on where you are.
+
+To have the present moment, `Date()`. In the examples we use fixed dates, so that the result is always the same.
+'''
+md.pt = '''
+## Uma Date é um momento
+
+Uma `Date`, do `Foundation`, é um instante, o mesmo para o mundo inteiro: por dentro é só um número de segundos. Não sabe que dia é, porque isso depende de onde estás.
+
+Para teres o momento presente, `Date()`. Nos exemplos usamos datas fixas, para o resultado ser sempre o mesmo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "date-run"
+code = '''
+import Foundation
+
+let start = Date(timeIntervalSince1970: 0)
+let party = Date(timeIntervalSince1970: 1_767_225_600)
+
+let iso = ISO8601DateFormatter()
+print(iso.string(from: start))
+print(iso.string(from: party))
+
+print(start < party)
+print(party.timeIntervalSince(start) / 3600)
+print(iso.string(from: party.addingTimeInterval(90 * 60)))
+'''
+output = '''
+1970-01-01T00:00:00Z
+2026-01-01T00:00:00Z
+true
+490896.0
+2026-01-01T01:30:00Z
+'''
+note.en = '''
+The seconds are counted from the beginning of 1970. `Z` means UTC, the hour of reference. The intervals are always in seconds.
+'''
+note.pt = '''
+Os segundos contam-se desde o início de 1970. O `Z` quer dizer UTC, a hora de referência. Os intervalos são sempre em segundos.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "calendar"
+md.en = '''
+## The calendar does the sums
+
+A `Calendar` turns a moment into day, month and year, and back. It has a **time zone**: fix it, or the result changes from one machine to another.
+
+- `calendar.component(.month, from: date)` reads a piece;
+- `calendar.date(byAdding: .day, value: 2, to: date)` walks;
+- `calendar.dateComponents([.day], from: a, to: b).day` counts.
+'''
+md.pt = '''
+## O calendário faz as contas
+
+Um `Calendar` transforma um momento em dia, mês e ano, e ao contrário. Tem um **fuso horário**: fixa-o, ou o resultado muda de uma máquina para outra.
+
+- `calendar.component(.month, from: date)` lê um pedaço;
+- `calendar.date(byAdding: .day, value: 2, to: date)` anda;
+- `calendar.dateComponents([.day], from: a, to: b).day` conta.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "calendar-run"
+code = '''
+import Foundation
+
+var calendar = Calendar(identifier: .gregorian)
+calendar.timeZone = TimeZone(identifier: "UTC")!
+
+let friday = calendar.date(from: DateComponents(year: 2026, month: 2, day: 27))!
+let later = calendar.date(byAdding: .day, value: 2, to: friday)!
+
+print(calendar.component(.month, from: later), calendar.component(.day, from: later))
+print(calendar.component(.weekday, from: friday))
+
+let endOfYear = calendar.date(from: DateComponents(year: 2026, month: 12, day: 31))!
+print(calendar.dateComponents([.day], from: friday, to: endOfYear).day ?? 0)
+'''
+output = '''
+3 1
+6
+307
+'''
+note.en = '''
+February 2026 has 28 days, and the calendar knows it. In `weekday`, Sunday is 1, so 6 is Friday.
+'''
+note.pt = '''
+Fevereiro de 2026 tem 28 dias, e o calendário sabe-o. No `weekday`, o domingo é 1, por isso 6 é sexta-feira.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "months"
+code = '''
+import Foundation
+
+var calendar = Calendar(identifier: .gregorian)
+calendar.timeZone = TimeZone(identifier: "UTC")!
+let anchor = calendar.date(from: DateComponents(year: 2026, month: 1, day: 31))!
+
+for i in 1...3 {
+    let next = calendar.date(byAdding: .month, value: i, to: anchor)!
+    print(calendar.component(.month, from: next), calendar.component(.day, from: next))
+}
+'''
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "anchor", value = "\"2026-01-31\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The last day of January."
+pt = "O último dia de Janeiro."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "i", value = "1" },
+  { name = "next", value = "\"2026-02-28\"" },
+]
+[unit.step.lesson.frames.note]
+en = "There is no 31 February: it stays on the last day of the month."
+pt = "Não há 31 de Fevereiro: fica no último dia do mês."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "i", value = "2" },
+  { name = "next", value = "\"2026-03-31\"" },
+]
+[unit.step.lesson.frames.note]
+en = "It counts from the **anchor**, and not from 28 February: that is why it goes back to the 31st."
+pt = "Conta a partir da **âncora**, e não de 28 de Fevereiro: por isso volta ao dia 31."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "i", value = "3" },
+  { name = "next", value = "\"2026-04-30\"" },
+]
+[unit.step.lesson.frames.note]
+en = "April has 30."
+pt = "Abril tem 30."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "zone"
+md.en = '''
+## The same moment, different hours
+
+Two calendars with different time zones read the same `Date` with different hours, and sometimes even with a different day. Keep the `Date`, and choose the zone only when you show it.
+'''
+md.pt = '''
+## O mesmo momento, horas diferentes
+
+Dois calendários com fusos diferentes lêem a mesma `Date` com horas diferentes, e às vezes até com outro dia. Guarda a `Date`, e escolhe o fuso só quando a mostras.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "zone-run"
+code = '''
+import Foundation
+
+let moment = Date(timeIntervalSince1970: 1_767_225_600)
+
+for name in ["Africa/Luanda", "Asia/Tokyo", "America/New_York"] {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: name)!
+    let parts = calendar.dateComponents([.year, .day, .hour], from: moment)
+    print(name, parts.year!, parts.day!, parts.hour!)
+}
+'''
+output = '''
+Africa/Luanda 2026 1 1
+Asia/Tokyo 2026 1 9
+America/New_York 2025 31 19
+'''
+note.en = '''
+At that instant it was already 2026 in Luanda and still 2025 in New York.
+'''
+note.pt = '''
+Nesse instante já era 2026 em Luanda e ainda 2025 em Nova Iorque.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "format"
+md.en = '''
+## Text to date, date to text
+
+A `DateFormatter` does both. `dateFormat` describes the text: `yyyy` year, `MM` month, `dd` day, `HH` hour, `mm` minutes. Attention: `mm` is not `MM`.
+
+For texts that programs read, fix also the language, with `en_US_POSIX`, and the time zone. `date(from:)` returns an optional, because the text may not be a date.
+'''
+md.pt = '''
+## Texto para data, data para texto
+
+Um `DateFormatter` faz as duas coisas. O `dateFormat` descreve o texto: `yyyy` ano, `MM` mês, `dd` dia, `HH` hora, `mm` minutos. Atenção: `mm` não é `MM`.
+
+Para textos que os programas lêem, fixa também a língua, com `en_US_POSIX`, e o fuso horário. O `date(from:)` devolve um opcional, porque o texto pode não ser uma data.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "format-run"
+code = '''
+import Foundation
+
+let formatter = DateFormatter()
+formatter.locale = Locale(identifier: "en_US_POSIX")
+formatter.timeZone = TimeZone(identifier: "UTC")
+formatter.dateFormat = "yyyy-MM-dd HH:mm"
+
+if let date = formatter.date(from: "2026-11-11 08:30") {
+    formatter.dateFormat = "dd/MM/yyyy"
+    print(formatter.string(from: date))
+}
+print(formatter.date(from: "tomorrow") == nil)
+'''
+output = '''
+11/11/2026
+true
+'''
+note.en = '''
+It read in one format and wrote in another.
+'''
+note.pt = '''
+Leu num formato e escreveu noutro.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "optional-date"
+code = '''
+import Foundation
+
+let formatter = ISO8601DateFormatter()
+let date = formatter.date(from: "2026-01-01T00:00:00Z")
+print(date.timeIntervalSince1970)
+'''
+error = "value of optional type 'Date?' must be unwrapped to refer to member 'timeIntervalSince1970'"
+fixed = '''
+import Foundation
+
+let formatter = ISO8601DateFormatter()
+if let date = formatter.date(from: "2026-01-01T00:00:00Z") {
+    print(date.timeIntervalSince1970)
+}
+'''
+note.en = '''
+Reading a text can always fail.
+'''
+note.pt = '''
+Ler um texto pode sempre falhar.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "text-as-date"
+code = '''
+import Foundation
+
+let calendar = Calendar(identifier: .gregorian)
+print(calendar.component(.year, from: "2026-01-01"))
+'''
+error = "cannot convert value of type 'String' to expected argument type 'Date'"
+fixed = '''
+import Foundation
+
+var calendar = Calendar(identifier: .gregorian)
+calendar.timeZone = TimeZone(identifier: "UTC")!
+let date = ISO8601DateFormatter().date(from: "2026-01-01T00:00:00Z")!
+print(calendar.component(.year, from: date))
+'''
+note.en = '''
+A text that looks like a date is still a text. First, it has to be read.
+'''
+note.pt = '''
+Um texto que parece uma data continua a ser um texto. Primeiro, tem de ser lido.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "month"
+question.en = "You want «the same day of next month». What do you do?"
+question.pt = "Queres «o mesmo dia do mês que vem». O que fazes?"
+options = [
+  { en = "Add 30 × 24 × 3600 seconds", pt = "Somas 30 × 24 × 3600 segundos" },
+  { en = "Add 1 to the number of the month in the text", pt = "Somas 1 ao número do mês no texto" },
+  { en = "`calendar.date(byAdding: .month, value: 1, to: date)`", pt = "`calendar.date(byAdding: .month, value: 1, to: date)`" },
+]
+answer = 2
+why.en = "The months do not all have 30 days, and after December comes January. The calendar knows both."
+why.pt = "Os meses não têm todos 30 dias, e depois de Dezembro vem Janeiro. O calendário sabe as duas coisas."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Now", pt = "Agora" },
+    { en = "`Date()`", pt = "`Date()`" },
+  ],
+  [
+    { en = "Read the month", pt = "Ler o mês" },
+    { en = "`calendar.component(.month, from: date)`", pt = "`calendar.component(.month, from: date)`" },
+  ],
+  [
+    { en = "Walk", pt = "Andar" },
+    { en = "`calendar.date(byAdding: .day, value: 7, to: date)`", pt = "`calendar.date(byAdding: .day, value: 7, to: date)`" },
+  ],
+  [
+    { en = "Count the days", pt = "Contar os dias" },
+    { en = "`calendar.dateComponents([.day], from: a, to: b).day`", pt = "`calendar.dateComponents([.day], from: a, to: b).day`" },
+  ],
+  [
+    { en = "Read a text", pt = "Ler um texto" },
+    { en = "`formatter.date(from: \"2026-01-31\")`", pt = "`formatter.date(from: \"2026-01-31\")`" },
+  ],
+  [
+    { en = "Always the same result", pt = "Sempre o mesmo resultado" },
+    { en = "`TimeZone(identifier: \"UTC\")`, `en_US_POSIX`", pt = "`TimeZone(identifier: \"UTC\")`, `en_US_POSIX`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u18-x1-billing-schedule"
-title = "A monthly billing schedule"
+title = "Every month on the 31st"
 points = 30
 difficulty = 18
+task = "write"
 entry = "billingSchedule"
-intro = '''
-Recurring events are calendar arithmetic, not duration arithmetic: "the 31st of every month"
-must fall back to the 30th, 29th or 28th when a month is shorter. The robust technique is to
-compute every occurrence from the original anchor date rather than from the previous
-occurrence, so one short month doesn't shift all the dates after it.
-'''
+intro = "Billing dates that do not slip."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Write `billingSchedule`, which returns the first `count` billing dates. The number `i`, starting from 0, is `start` **plus `i` months**, as a `yyyy-MM-dd` text.
 
-Implement `billingSchedule`:
+- In a month that is too short, it is the last day. From `2024-01-31`: `2024-02-29`, and then `2024-03-31` again.
+- Use the Gregorian calendar and UTC.
+- If `count` is 0 or negative, it is `[]`.
+- If `start` is not a real date, written **exactly** like that, throw an error of any type, even when `count` is 0: `2024-02-30`, `2024-1-5`, `hello`, or with spaces.
 
-```swift
-func billingSchedule(from start: String, count: Int) throws -> [String]
-```
+- `billingSchedule(from: "2024-01-15", count: 3)` → `["2024-01-15", "2024-02-15", "2024-03-15"]`
 
-`start` is a date written exactly as `yyyy-MM-dd` (for example `2024-01-31`). Return the
-first `count` billing dates, as `yyyy-MM-dd` strings, where date number `i` (from 0) is
-**`start` plus `i` months**:
-
-- The first date is `start` itself.
-- When the target month is too short, use its last day: from `2024-01-31` you get
-  `2024-02-29`, then `2024-03-31` (back to the 31st), then `2024-04-30`.
-- Work in the Gregorian calendar with `TimeZone(identifier: "UTC")`, so the result never
-  depends on the machine.
-- If `count` is zero or negative, return `[]`.
-
-Throw an error (any type) if `start` is not a real date in exactly that format, for
-example `2024-02-30`, `2024-13-01`, `2024-1-5`, `24-01-05`, ` 2024-01-15` (leading space), `hello`, the empty string or
-`2024-01-15T00:00:00Z`. Validate `start` even when `count` is zero.
-
-Examples:
-
-- `billingSchedule(from: "2024-01-15", count: 3)` returns
-  `["2024-01-15", "2024-02-15", "2024-03-15"]`.
-- `billingSchedule(from: "2023-01-31", count: 2)` returns `["2023-01-31", "2023-02-28"]`.
-- `billingSchedule(from: "2024-11-30", count: 3)` returns
-  `["2024-11-30", "2024-12-30", "2025-01-30"]`.
-
-**Hint:** `calendar.date(byAdding: .month, value: i, to: anchor)` already clamps to the end
-of the month. Formatters are lenient, so a strict check is: parse, format the result back,
-and compare it with the input.
-
-Hidden tests decide correctness.
+The formatter forgives: it accepts `2024-1-5`. To be strict, read the date, write it again, and compare it with the original.
 '''
 starter = '''
 import Foundation
@@ -11798,7 +11904,29 @@ tests = '''
             self.equal(dates[1_200 - 1], "2100-01-29")
         }
 '''
+hints = [
+  { en = "Prepare a calendar and a formatter as in the lesson, both in UTC.", pt = "Prepara um calendário e um formatter como na lição, os dois em UTC." },
+  { en = "`guard let anchor = formatter.date(from: start), formatter.string(from: anchor) == start else { throw … }`", pt = "`guard let anchor = formatter.date(from: start), formatter.string(from: anchor) == start else { throw … }`" },
+  { en = "Always add to the anchor, as in the drawing of the lesson, and never to the previous date.", pt = "Soma sempre à âncora, como no desenho da lição, e nunca à data anterior." },
+]
+[unit.step.pt]
+title = "Todos os meses no dia 31"
+intro = "Datas de cobrança que não escorregam."
+instructions = '''
+Escreve a `billingSchedule`, que devolve as primeiras `count` datas de cobrança. A número `i`, a começar em 0, é o `start` **mais `i` meses**, como um texto `yyyy-MM-dd`.
+
+- Num mês curto de mais, é o último dia. A partir de `2024-01-31`: `2024-02-29`, e depois outra vez `2024-03-31`.
+- Usa o calendário gregoriano e UTC.
+- Se o `count` for 0 ou negativo, é `[]`.
+- Se o `start` não for uma data verdadeira, escrita **exactamente** assim, lança um erro de qualquer tipo, mesmo quando o `count` é 0: `2024-02-30`, `2024-1-5`, `hello`, ou com espaços.
+
+- `billingSchedule(from: "2024-01-15", count: 3)` → `["2024-01-15", "2024-02-15", "2024-03-15"]`
+
+O formatter perdoa: aceita `2024-1-5`. Para seres rigoroso, lê a data, volta a escrevê-la, e compara-a com a original.
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
 solution = '''
 import Foundation
 
@@ -11836,445 +11964,574 @@ func billingSchedule(from start: String, count: Int) throws -> [String] {
     return dates
 }
 '''
-time = "O(n)"
-space = "O(n)"
 justification = '''
-Parsing and validating `start` handles a fixed-length string, so it is O(1). The loop runs
-`n = count` times, and each iteration does one calendar addition and one formatting call,
-both bounded by a constant amount of work for a single date. That makes the time **O(n)**.
-The result holds `n` short strings, so the space is **O(n)**; everything else (one
-calendar, one formatter, the anchor) is O(1).
-
-The correctness argument is about *where* each date comes from. Adding `i` months to the
-anchor lets the calendar clamp each month on its own: 31 January plus 1 month is 29
-February, and plus 2 months is 31 March again. Adding one month to the previous result
-instead would drift (31 Jan → 29 Feb → 29 Mar → 29 Apr) and never recover. The strict round
-trip `formatter.string(from: anchor) == start` rejects the inputs a lenient formatter quietly
-accepts, such as `2024-1-5` or a leading space, while the explicit UTC calendar and POSIX
-locale make the output the same on every machine.
+One sum of the calendar for each of the n dates.
 '''
-
-[[unit]]
-id = "sw-u19-text-parsing"
-title = "Text processing, Regex and parsing"
-level = "intermediate"
-difficulty = 19
-intro = '''
-Logs, configuration files, CSV exports and user input all arrive as text, and turning that
-text into typed values is one of the most common jobs in production code. You will split,
-trim and convert strings safely, match patterns with Swift's typed `Regex` literals and
-captures, and finish by writing a small CSV parser as a state machine.
-'''
-concepts = '''
-## The idea
-
-**Parsing** turns unstructured text into structured data: lines into records, fields into
-numbers, timestamps into dates. Good parsers share three habits. They read the input in one
-pass, they never trust it (every conversion can fail), and they report bad input instead of
-crashing on it.
-
-## How Swift does it
-
-A `String` is a collection of `Character`s, where each `Character` is a full grapheme
-cluster: `"é"` is one character even if it is stored as two Unicode scalars. The everyday
-tools are:
-
-```swift
-let line = " ana , 31 "
-let fields = line.split(separator: ",")             // [" ana ", " 31 "] as Substrings
-let name = fields[0].trimmingCharacters(in: .whitespaces)   // "ana" (Foundation)
-let age = Int(fields[1].trimmingCharacters(in: .whitespaces)) // Optional(31)
-```
-
-`split` returns `Substring`s, views that share the original string's storage. They are
-cheap, but convert with `String(sub)` before you store them long-term. `Int("x")` returns
-`nil` instead of throwing, so conversion failures are handled with `if let` or `guard let`.
-
-For patterns, Swift has **`Regex` literals** written between slashes. The compiler checks
-the pattern and gives the match a typed output: a tuple of the whole match and each capture,
-with names when you use `(?<name>…)`:
-
-```swift
-let size = /(?<width>\d+)x(?<height>\d+)/
-if let m = "1920x1080".wholeMatch(of: size) {
-    print(m.width, m.height)   // 1920 1080, as Substrings
-}
-```
-
-`wholeMatch(of:)` requires the entire string to match, `firstMatch(of:)` finds the first
-occurrence, `matches(of:)` returns all of them, and `replacing(_:with:)` substitutes them.
-When the pattern only exists at run time, `try Regex(text)` builds one dynamically, with
-untyped captures.
-
-## Pitfalls and compiler errors
-
-- *"cannot convert value of type 'String.SubSequence' (aka 'Substring') to specified type
-  'String'"*: wrap the value in `String(…)`.
-- *"regex literal may not start with space"*: `/ a/` is rejected. Escape the space or use
-  an extended literal, `#/ a/#`.
-- **`"\r\n"` is one `Character`.** Windows line endings form a single grapheme, so
-  `text.split(separator: "\n")` will not split them. Use
-  `text.split(whereSeparator: \.isNewline)`, which handles `\n`, `\r\n` and `\r`.
-- `split` drops empty pieces by default, so `"a,,b"` gives two fields. Pass
-  `omittingEmptySubsequences: false` when empty fields matter, as they do in CSV.
-- A regex is the wrong tool for nested or quoted structure, such as JSON or CSV fields that
-  may contain commas. Use a real decoder or a small state machine.
-
-## What you will practise
-
-You will clean and sum a messy list, parse log lines with named captures, and extract and
-redact values with `matches(of:)` and `replacing`. The challenge is a CSV parser that
-handles quoted fields, escaped quotes, Windows line endings and malformed rows.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u19-c1-strings-and-regex"
-title = "Splitting, converting and matching"
-points = 5
-difficulty = 19
-intro = '''
-Most text formats are either delimited, where fields are separated by a known character, or
-patterned, where fields follow a recognisable shape. Splitting handles the first kind, regular
-expressions the second, and a hand-written state machine handles anything with quoting or
-nesting.
-'''
-body = '''
-## Delimited text: split, then convert
-
-```swift
-let record = "42;Ana Lima;  3.5 "
-let parts = record.split(separator: ";", omittingEmptySubsequences: false)
-let id = Int(parts[0])                                        // Optional(42)
-let score = Double(parts[2].trimmingCharacters(in: .whitespaces))  // Optional(3.5)
-```
-
-Every numeric conversion returns an optional, so a parser decides what to do with bad input
-right where it happens: skip the line, collect an error, or throw.
-
-## Patterned text: Regex literals
-
-A `Regex` literal is checked when you compile, and its captures are typed:
-
-```swift
-let entry = /(?<user>[a-z]+)@(?<host>[a-z.]+)/
-for m in "ana@x.io, bo@y.org".matches(of: entry) {
-    print(m.user, "at", m.host)
-}
-```
-
-`\d` matches a digit, `\w` a word character, `+` means one or more, `{4}` exactly four, and
-`(?<name>…)` names a capture. `wholeMatch` is the strict choice for validation: it fails if
-anything extra surrounds the pattern.
-
-## Structured text: a state machine
-
-Quoted CSV fields, escape sequences and nested brackets need memory of what came before:
-"am I inside quotes right now?". A regex can't track that reliably, but a loop over the
-characters with an explicit `state` variable can, and it reads the input exactly once, in
-O(n). Each character either changes the state, is added to the current field, or ends it.
-
-## Characters are graphemes
-
-Swift counts what a reader sees: `"🇦🇴".count` is 1, and so is `"\r\n".count`. This
-protects you from cutting a character in half, but it also means indexing is not `O(1)`
-integer arithmetic, so prefer loops, `split` and matching over hand-made index math.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u19-d1-split-trim"
-title = "Split, trim and convert"
-points = 10
-difficulty = 19
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Real input is messy: stray spaces, blank lines and values that aren't numbers. Splitting into
-lines and fields, trimming each field and converting with a failable `Int(_:)` turns that
-mess into clean data while keeping a record of what was rejected.
-'''
-prompt = '''
-Parse a small inventory where each line is `name, quantity`, sum the valid quantities, and
-list the names whose quantity is not a number.
-
-**Why:** split, trim, convert and keep going is the core loop of every line-based parser.
-'''
-target = '''
-import Foundation
-
-let raw = """
-  apples , 12
-pears,7
-  plums ,  x
-figs, 30
-
-"""
-
-var total = 0
-var rejected: [String] = []
-for line in raw.split(whereSeparator: \.isNewline) {
-    let fields = line.split(separator: ",", omittingEmptySubsequences: false)
-    guard fields.count == 2 else { continue }
-    let name = fields[0].trimmingCharacters(in: .whitespaces)
-    let quantityText = fields[1].trimmingCharacters(in: .whitespaces)
-    if let quantity = Int(quantityText) {
-        total += quantity
-        print(name, "->", quantity)
-    } else {
-        rejected.append(name)
-    }
-}
-print("total:", total, "rejected:", rejected)
-'''
-line_comments = [
-  "`trimmingCharacters(in:)` comes from Foundation.",
-  "",
-  "A multi-line string with messy spacing and a blank line.",
-  "Leading spaces are kept: they are to the right of the closing delimiter's column.",
-  "No spaces at all.",
-  "The quantity is not a number.",
-  "Valid; the blank line after it will be dropped by `split`.",
-  "",
-  "",
-  "",
-  "The running sum of valid quantities.",
-  "Names whose quantity could not be parsed.",
-  "Splits on any line ending and drops empty lines.",
-  "Keeps empty fields, so a missing value would still count as a field.",
-  "Skips lines that are not exactly `name, quantity`.",
-  "Removes spaces around the name; returns a `String`.",
-  "Removes spaces around the number before converting.",
-  "`Int(_:)` returns `nil` for text such as `x`.",
-  "Adds the valid quantity.",
-  "Prints `apples -> 12`, then `pears -> 7` and `figs -> 30`.",
-  "The conversion failed.",
-  "Remembers the bad line instead of crashing.",
-  "",
-  "",
-  'Prints `total: 49 rejected: ["plums"]`.',
-]
-explanation = '''
-`split(whereSeparator: \.isNewline)` yields four non-empty lines, because the blank line
-and the final newline produce empty pieces that are dropped. Trimming turns `"  apples "`
-into `"apples"` and `" 12"` into `"12"`, which `Int` accepts. For plums, `Int("x")` is `nil`,
-so the name goes to `rejected` and parsing continues. The valid quantities 12, 7 and 30 add
-up to 49. `Int(" 12")` without trimming would also be `nil`, which is why the trim happens
-before the conversion.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u19-d2-named-captures"
-title = "Regex literals with named captures"
-points = 10
-difficulty = 19
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Log lines follow a fixed shape: a date, a time, a level and a message. A regex with named
-captures matches that shape and hands back each part as a typed property, and `wholeMatch`
-rejects any line that doesn't fit instead of guessing.
-'''
-prompt = '''
-Parse log lines with a `Regex` literal and named captures, print the warnings and errors,
-skip malformed lines, and count lines per level.
-
-**Why:** compiler-checked patterns with named captures make log and protocol parsing both
-concise and readable, with no manual index arithmetic.
-'''
-target = '''
-let logs = [
-    "2024-05-01 12:00:03 ERROR disk full on /dev/sda",
-    "2024-05-01 12:00:09 INFO backup started",
-    "garbage line",
-    "2024-05-02 08:15:00 WARN cpu at 91%",
-]
-
-let pattern = /(?<date>\d{4}-\d{2}-\d{2}) (?<time>[\d:]{8}) (?<level>[A-Z]+) (?<message>.+)/
-
-var counts: [String: Int] = [:]
-for line in logs {
-    guard let match = line.wholeMatch(of: pattern) else {
-        print("skipped:", line)
-        continue
-    }
-    let level = String(match.level)
-    counts[level, default: 0] += 1
-    if level != "INFO" {
-        print("\(match.date) \(match.time) [\(level)] \(match.message)")
-    }
-}
-for level in counts.keys.sorted() {
-    print(level, counts[level] ?? 0)
-}
-'''
-line_comments = [
-  "Four log lines, one of them malformed.",
-  "An error with a message that contains spaces and slashes.",
-  "An informational line.",
-  "Does not have the log shape at all.",
-  "A warning.",
-  "",
-  "",
-  "A typed `Regex` literal; each `(?<name>…)` becomes a property of the match.",
-  "",
-  "Lines counted per level.",
-  "Processes the lines in order.",
-  "`wholeMatch` succeeds only if the entire line fits the pattern.",
-  "Reports lines that do not parse.",
-  "Moves on to the next line.",
-  "",
-  "Captures are `Substring`s; convert before using as a dictionary key.",
-  "Counts this level, starting at 0 when it is new.",
-  "Shows only warnings and errors.",
-  "Rebuilds the line from the named captures.",
-  "",
-  "",
-  "Dictionary order is random, so sort the keys for stable output.",
-  "Prints `ERROR 1`, `INFO 1`, `WARN 1`.",
-  "",
-]
-explanation = '''
-The pattern requires a date, a time, an upper-case level and a message, so the first, second
-and fourth lines match and `garbage line` is reported as skipped. The named captures
-`match.date`, `match.time`, `match.level` and `match.message` are typed properties, so a typo
-such as `match.levle` would not compile. Only the ERROR and WARN lines are printed in full.
-`.+` lets the message contain spaces, slashes and `%`. Sorting the keys before printing the
-counts makes the output stable even though dictionary order changes from run to run.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u19-d3-matches-replacing"
-title = "Find every match, extract and redact"
-points = 10
-difficulty = 19
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-`matches(of:)` scans the whole string and returns every occurrence of a pattern, which is how
-you extract all key-value pairs from a loose configuration line. `replacing(_:with:)` rewrites
-every occurrence, the standard way to redact sensitive values before logging them.
-'''
-prompt = '''
-Extract every numeric `key=value` pair from a configuration line, redact phone numbers in a
-message, and compute a pixel count from the first `WxH` size in a string.
-
-**Why:** extraction and redaction are the two everyday regex jobs in production code, and
-captures converted with `Int(_:)` keep the result typed.
-'''
-target = '''
-let config = "retries=3; timeout=30;name=api ; port=8080; debug=yes"
-
-var numbers: [String: Int] = [:]
-for match in config.matches(of: /(\w+)=(\d+)/) {
-    if let value = Int(match.output.2) {
-        numbers[String(match.output.1)] = value
-    }
-}
-for key in numbers.keys.sorted() {
-    print(key, "=", numbers[key] ?? 0)
-}
-
-let message = "Call 555-1234 or 555-9876 before 5pm"
-print(message.replacing(/\d{3}-\d{4}/, with: "XXX-XXXX"))
-
-if let size = "image: 1920x1080 px".firstMatch(of: /(\d+)x(\d+)/),
-   let width = Int(size.1), let height = Int(size.2) {
-    print("pixels:", width * height)
-}
-
-print("has a date:", "due 2024-06-01".contains(/\d{4}-\d{2}-\d{2}/))
-'''
-line_comments = [
-  "Loose input: inconsistent spacing, and two non-numeric values.",
-  "",
-  "The numeric settings found.",
-  "Every `word=digits` occurrence, left to right.",
-  "`output.2` is the second capture; convert it to `Int`.",
-  "`output.1` is the key; store it as a `String`.",
-  "",
-  "",
-  "Sorted keys for deterministic output.",
-  "Prints `port = 8080`, `retries = 3`, `timeout = 30`.",
-  "",
-  "",
-  "A message with two phone numbers.",
-  "Replaces every match; prints `Call XXX-XXXX or XXX-XXXX before 5pm`.",
-  "",
-  "`firstMatch` finds the pattern anywhere in the string.",
-  "Captures can also be read as `.1` and `.2` directly on the match.",
-  "Prints `pixels: 2073600`.",
-  "",
-  "",
-  "`contains` with a regex asks whether any match exists; prints `true`.",
-]
-explanation = '''
-`name=api` and `debug=yes` don't match `(\w+)=(\d+)` because their values aren't digits,
-so only `retries`, `timeout` and `port` are collected, and sorting the keys prints them
-alphabetically. `replacing` redacts both phone numbers but leaves `5pm` alone, because
-`\d{3}-\d{4}` needs three digits, a dash and four digits. `firstMatch` finds `1920x1080`
-inside the longer string, and the captures convert to 1920 and 1080, whose product is
-2,073,600. `contains` is the quickest yes-or-no test for a pattern.
+justification_pt = '''
+Uma conta do calendário por cada uma das n datas.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u18-x2-days"
+title = "Months of 30 days"
+points = 25
+difficulty = 18
+task = "fix"
+entry = "daysBetween"
+intro = "Sums that the calendar should do."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`daysBetween` should count the days from one date to another, or return `nil` if one of them is not a date. It counts all the months with 30 days. **Fix it.**
+
+- `daysBetween("2026-01-31", "2026-03-01")` → `29`
+- `daysBetween("2024-02-28", "2024-03-01")` → `2`
+'''
+starter = '''
+import Foundation
+
+// Count the days from a to b, both written as yyyy-MM-dd.
+func daysBetween(_ a: String, _ b: String) -> Int? {
+    func days(_ text: String) -> Int? {
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return parts[0] * 365 + parts[1] * 30 + parts[2]
+    }
+    guard let first = days(a), let last = days(b) else { return nil }
+    return last - first
+}
+'''
+tests = '''
+test("short months") {
+    self.equal(daysBetween("2026-01-31", "2026-03-01"), 29)
+    self.equal(daysBetween("2026-07-31", "2026-08-31"), 31)
+}
+test("leap years") {
+    self.equal(daysBetween("2024-02-28", "2024-03-01"), 2)
+    self.equal(daysBetween("2024-01-01", "2025-01-01"), 366)
+}
+test("backwards and the same day") {
+    self.equal(daysBetween("2026-01-10", "2026-01-01"), -9)
+    self.equal(daysBetween("2026-01-10", "2026-01-10"), 0)
+}
+test("not dates") {
+    self.equal(daysBetween("tomorrow", "2026-01-01"), nil)
+    self.equal(daysBetween("2026-01-01", ""), nil)
+}
+'''
+hints = [
+  { en = "A formatter reads the two texts, and a calendar counts. Both in UTC.", pt = "Um formatter lê os dois textos, e um calendário conta. Os dois em UTC." },
+  { en = "`calendar.dateComponents([.day], from: first, to: last).day`", pt = "`calendar.dateComponents([.day], from: first, to: last).day`" },
+]
+[unit.step.pt]
+title = "Meses de 30 dias"
+intro = "Contas que devia ser o calendário a fazer."
+instructions = '''
+A `daysBetween` devia contar os dias de uma data até outra, ou devolver `nil` se uma delas não for uma data. Conta todos os meses com 30 dias. **Corrige-a.**
+
+- `daysBetween("2026-01-31", "2026-03-01")` → `29`
+- `daysBetween("2024-02-28", "2024-03-01")` → `2`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+import Foundation
+
+// Count the days from a to b, both written as yyyy-MM-dd.
+func daysBetween(_ a: String, _ b: String) -> Int? {
+    guard let utc = TimeZone(identifier: "UTC") else { return nil }
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = utc
+    formatter.dateFormat = "yyyy-MM-dd"
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = utc
+
+    guard let first = formatter.date(from: a), let last = formatter.date(from: b) else { return nil }
+    return calendar.dateComponents([.day], from: first, to: last).day
+}
+'''
+justification = '''
+Two short texts are read, and the calendar does one sum.
+'''
+justification_pt = '''
+Lêem-se dois textos curtos, e o calendário faz uma conta.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u18-x3-workdays"
+title = "Working days"
+points = 30
+difficulty = 18
+task = "complete"
+entry = "workDays"
+intro = "Walk one day at a time."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `workDays`, which counts the days from Monday to Friday between two dates, **including both**. If one of them is not a date, it is `nil`; if the end comes before the beginning, 0. Reading the dates is done.
+
+- `workDays(from: "2026-03-02", to: "2026-03-08")` → `5` (from a Monday to a Sunday)
+'''
+starter = '''
+import Foundation
+
+// Count the days from Monday to Friday, including both ends.
+func workDays(from start: String, to end: String) -> Int? {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = calendar.timeZone
+    formatter.dateFormat = "yyyy-MM-dd"
+    guard var day = formatter.date(from: start), let last = formatter.date(from: end) else { return nil }
+
+    var count = 0
+    while day <= last {
+        // TODO: only from Monday (2) to Friday (6)
+        count += 1
+        // TODO: this jumps a whole week
+        day = calendar.date(byAdding: .day, value: 7, to: day)!
+    }
+    return count
+}
+'''
+tests = '''
+test("a whole week") { self.equal(workDays(from: "2026-03-02", to: "2026-03-08"), 5) }
+test("a weekend") { self.equal(workDays(from: "2026-03-07", to: "2026-03-08"), 0) }
+test("one day") { self.equal(workDays(from: "2026-03-06", to: "2026-03-06"), 1) }
+test("a month") { self.equal(workDays(from: "2026-02-01", to: "2026-02-28"), 20) }
+test("backwards") { self.equal(workDays(from: "2026-03-08", to: "2026-03-02"), 0) }
+test("not a date") { self.equal(workDays(from: "x", to: "2026-03-02"), nil) }
+'''
+hints = [
+  { en = "`let weekday = calendar.component(.weekday, from: day)` goes from 1, Sunday, to 7, Saturday.", pt = "O `let weekday = calendar.component(.weekday, from: day)` vai de 1, domingo, a 7, sábado." },
+  { en = "`if (2...6).contains(weekday) { count += 1 }`, and walk 1 day.", pt = "`if (2...6).contains(weekday) { count += 1 }`, e anda 1 dia." },
+]
+[unit.step.pt]
+title = "Dias úteis"
+intro = "Andar um dia de cada vez."
+instructions = '''
+**Completa** a `workDays`, que conta os dias de segunda a sexta-feira entre duas datas, **com as duas incluídas**. Se uma delas não for uma data, é `nil`; se o fim vier antes do princípio, 0. Ler as datas está feito.
+
+- `workDays(from: "2026-03-02", to: "2026-03-08")` → `5` (de uma segunda-feira a um domingo)
+'''
+[unit.step.gabarito]
+time = "O(d)"
+space = "O(1)"
+solution = '''
+import Foundation
+
+// Count the days from Monday to Friday, including both ends.
+func workDays(from start: String, to end: String) -> Int? {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = calendar.timeZone
+    formatter.dateFormat = "yyyy-MM-dd"
+    guard var day = formatter.date(from: start), let last = formatter.date(from: end) else { return nil }
+
+    var count = 0
+    while day <= last {
+        let weekday = calendar.component(.weekday, from: day)
+        if (2...6).contains(weekday) { count += 1 }
+        day = calendar.date(byAdding: .day, value: 1, to: day)!
+    }
+    return count
+}
+'''
+justification = '''
+One turn for each of the d days.
+'''
+justification_pt = '''
+Uma volta por cada um dos d dias.
+'''
+
+[[unit]]
+id = "sw-u19-text-parsing"
+title = "Finding things in a text"
+intro = '''
+A log with a thousand lines, a spreadsheet saved as text, a message with a phone number in the middle. Before using these data, you have to take them out of there. Swift gives you three tools: cutting, patterns, and going over it letter by letter.
+'''
+difficulty = 19
+level = "intermediate"
+
+[unit.pt]
+title = "Encontrar coisas num texto"
+intro = '''
+Um registo com mil linhas, uma folha de cálculo guardada como texto, uma mensagem com um telefone pelo meio. Antes de usares esses dados, tens de os tirar de lá. O Swift dá-te três ferramentas: cortar, padrões, e percorrer letra a letra.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u19-lesson"
+title = "Cut, search and walk"
+points = 5
+difficulty = 19
+intro = '''
+split, Regex, and a small machine of states.
+'''
+[unit.step.pt]
+title = "Cortar, procurar e percorrer"
+intro = '''
+split, Regex, e uma pequena máquina de estados.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "split"
+md.en = '''
+## Cut
+
+`split(separator:)` gives the pieces, without the empty ones. `split(whereSeparator: \.isNewline)` cuts into lines, whatever the system that wrote them.
+
+Each piece is a `Substring`: a window onto the original text, which does not copy anything. To keep it for a long time, or to give it to somebody who asks for a `String`, write `String(piece)`.
+'''
+md.pt = '''
+## Cortar
+
+O `split(separator:)` dá os pedaços, sem os vazios. O `split(whereSeparator: \.isNewline)` corta em linhas, seja qual for o sistema que as escreveu.
+
+Cada pedaço é uma `Substring`: uma janela para o texto original, que não copia nada. Para a guardares muito tempo, ou para a dares a quem pede um `String`, escreve `String(pedaco)`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "split-run"
+code = '''
+let log = "ana 10\nrui 25\r\n\neva x\n"
+
+for line in log.split(whereSeparator: \.isNewline) {
+    let parts = line.split(separator: " ")
+    let points = Int(parts[1]) ?? 0
+    print(parts[0], points)
+}
+
+let path = "photos/2026/beach.jpg"
+if let dot = path.lastIndex(of: ".") {
+    print(path[..<dot], path[path.index(after: dot)...])
+}
+print(path.hasPrefix("photos/"), path.hasSuffix(".png"))
+'''
+output = '''
+ana 10
+rui 25
+eva 0
+photos/2026/beach jpg
+true false
+'''
+note.en = '''
+`lastIndex(of:)` gives a place in the text, and not a number, because the letters do not all take up the same space.
+'''
+note.pt = '''
+O `lastIndex(of:)` dá um sítio do texto, e não um número, porque as letras não ocupam todas o mesmo espaço.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "substring"
+code = '''
+let full = "Ana Lima"
+let parts = full.split(separator: " ")
+let first: String = parts[0]
+print(first)
+'''
+error = "to specified type 'String'"
+fixed = '''
+let full = "Ana Lima"
+let parts = full.split(separator: " ")
+let first: String = String(parts[0])
+print(first)
+'''
+note.en = '''
+`parts[0]` is a `Substring`. Swift wants you to say when the copy is made.
+'''
+note.pt = '''
+O `parts[0]` é uma `Substring`. O Swift quer que digas quando é que a cópia se faz.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "regex"
+md.en = '''
+## Search for a pattern
+
+Between bars is a **regular expression**: a description of the text you are looking for.
+
+- `[0-9]` a digit; `\w` a letter, a digit or `_`; `.` anything;
+- `+` one or more; `*` zero or more; `?` zero or one; `{3}` exactly three;
+- `\b` the edge of a word.
+
+`contains` says whether it is there, `matches(of:)` gives them all, and `replacing` changes them.
+'''
+md.pt = '''
+## Procurar um padrão
+
+Entre barras está uma **expressão regular**: uma descrição do texto que procuras.
+
+- `[0-9]` um algarismo; `\w` uma letra, um algarismo ou `_`; `.` qualquer coisa;
+- `+` um ou mais; `*` zero ou mais; `?` zero ou um; `{3}` exactamente três;
+- `\b` a beira de uma palavra.
+
+O `contains` diz se lá está, o `matches(of:)` dá-os todos, e o `replacing` troca-os.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "regex-run"
+code = '''
+let text = "Table 12, 3 people, 4500 Kz"
+
+print(text.contains(/[0-9]+ Kz/))
+print(text.matches(of: /[0-9]+/).map { Int($0.output) ?? 0 })
+print(text.replacing(/[0-9]/, with: "#"))
+
+for code in ["AO-123", "AO-1234", "ao-123"] {
+    print(code, code.wholeMatch(of: /[A-Z]{2}-[0-9]{3}/) != nil)
+}
+'''
+output = '''
+true
+[12, 3, 4500]
+Table ##, # people, #### Kz
+AO-123 true
+AO-1234 false
+ao-123 false
+'''
+note.en = '''
+`wholeMatch` asks for the **whole** text to follow the pattern: it is the one to check what somebody typed.
+'''
+note.pt = '''
+O `wholeMatch` pede que o texto **todo** siga o padrão: é o que serve para verificar o que alguém escreveu.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "bad-regex"
+code = '''
+let text = "abc 123"
+print(text.contains(/[0-9/))
+'''
+error = "expected ']'"
+fixed = '''
+let text = "abc 123"
+print(text.contains(/[0-9]/))
+'''
+note.en = '''
+The compiler reads the expression too: a mistake in it does not get to run.
+'''
+note.pt = '''
+O compilador também lê a expressão: um erro nela não chega a correr.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "capture"
+md.en = '''
+## Take out the pieces
+
+What is between parentheses is **captured**. With `(?<name>…)` each piece has a name, and is read as `match.name`. If you change the expression, the compiler knows the new names.
+'''
+md.pt = '''
+## Tirar os pedaços
+
+O que está entre parênteses é **capturado**. Com `(?<nome>…)` cada pedaço tem um nome, e lê-se como `match.nome`. Se mudares a expressão, o compilador sabe os nomes novos.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "capture-run"
+code = '''
+let lines = ["2026-03-15 ERROR disk full", "2026-03-16 INFO ok", "???"]
+
+for line in lines {
+    if let m = line.wholeMatch(of: /(?<date>[0-9-]+) (?<level>\w+) (?<text>.+)/) {
+        print(m.level, "|", m.text, "|", m.date)
+    } else {
+        print("not a log line")
+    }
+}
+'''
+output = '''
+ERROR | disk full | 2026-03-15
+INFO | ok | 2026-03-16
+not a log line
+'''
+note.en = '''
+The result is an optional: a line that does not follow the pattern gives `nil`.
+'''
+note.pt = '''
+O resultado é um opcional: uma linha que não segue o padrão dá `nil`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "machine"
+md.en = '''
+## Letter by letter
+
+There are texts that a `split` cannot cut. In `"Lima, Ana",30` there is a comma that does not separate: it is inside quotation marks. Then you walk letter by letter, and keep in a variable **where you are**. It is a machine of states.
+'''
+md.pt = '''
+## Letra a letra
+
+Há textos que um `split` não consegue cortar. Em `"Lima, Ana",30` há uma vírgula que não separa: está dentro de aspas. Então percorres letra a letra, e guardas numa variável **onde estás**. É uma máquina de estados.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "machine-run"
+code = '''
+func fields(_ line: String) -> [String] {
+    var result: [String] = []
+    var field = ""
+    var inside = false
+    for ch in line {
+        switch ch {
+        case "\"": inside.toggle()
+        case "," where !inside:
+            result.append(field)
+            field = ""
+        default: field.append(ch)
+        }
+    }
+    return result + [field]
+}
+
+print(fields("\"A,B\",7"))
+'''
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "ch", value = "'\"'" },
+  { name = "field", value = "\"\"" },
+  { name = "inside", value = "true" },
+]
+[unit.step.lesson.frames.note]
+en = "The first quotation mark opens. It is not part of the field."
+pt = "A primeira aspa abre. Não faz parte do campo."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "ch", value = "','" },
+  { name = "field", value = "\"A,\"" },
+  { name = "inside", value = "true" },
+]
+[unit.step.lesson.frames.note]
+en = "A comma, but `inside` is true: it is just one more letter."
+pt = "Uma vírgula, mas o `inside` é verdadeiro: é só mais uma letra."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "ch", value = "'\"'" },
+  { name = "field", value = "\"A,B\"" },
+  { name = "inside", value = "false" },
+]
+[unit.step.lesson.frames.note]
+en = "The second one closes."
+pt = "A segunda fecha."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "ch", value = "','" },
+  { name = "result", value = "[\"A,B\"]" },
+  { name = "field", value = "\"\"" },
+  { name = "inside", value = "false" },
+]
+[unit.step.lesson.frames.note]
+en = "This comma is outside, and separates: the field is finished."
+pt = "Esta vírgula está fora, e separa: o campo acabou."
+
+[[unit.step.lesson.frames]]
+line = 14
+stack = [
+  { name = "result", value = "[\"A,B\"]" },
+  { name = "field", value = "\"7\"" },
+]
+[unit.step.lesson.frames.note]
+en = "After the last letter there is still a field to keep."
+pt = "Depois da última letra ainda há um campo por guardar."
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which"
+question.en = "You want to know whether a text is **exactly** four digits. Which one?"
+question.pt = "Queres saber se um texto é **exactamente** quatro algarismos. Qual?"
+options = [
+  { en = "`pin.wholeMatch(of: /[0-9]{4}/) != nil`", pt = "`pin.wholeMatch(of: /[0-9]{4}/) != nil`" },
+  { en = "`pin.contains(/[0-9]{4}/)`", pt = "`pin.contains(/[0-9]{4}/)`" },
+  { en = "`pin.contains(/[0-9]+/)`", pt = "`pin.contains(/[0-9]+/)`" },
+]
+answer = 0
+why.en = "`contains` would also accept `abc12345`, which has four digits somewhere."
+why.pt = "O `contains` também aceitava `abc12345`, que tem lá quatro algarismos seguidos."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Cut into lines", pt = "Cortar em linhas" },
+    { en = "`text.split(whereSeparator: \\.isNewline)`", pt = "`text.split(whereSeparator: \\.isNewline)`" },
+  ],
+  [
+    { en = "A piece as a `String`", pt = "Um pedaço como `String`" },
+    { en = "`String(piece)`", pt = "`String(piece)`" },
+  ],
+  [
+    { en = "Is it there?", pt = "Está lá?" },
+    { en = "`text.contains(/[0-9]+/)`", pt = "`text.contains(/[0-9]+/)`" },
+  ],
+  [
+    { en = "Is it all like this?", pt = "É todo assim?" },
+    { en = "`text.wholeMatch(of: /…/)`", pt = "`text.wholeMatch(of: /…/)`" },
+  ],
+  [
+    { en = "All of them", pt = "Todos" },
+    { en = "`text.matches(of: /…/)`", pt = "`text.matches(of: /…/)`" },
+  ],
+  [
+    { en = "Change", pt = "Trocar" },
+    { en = "`text.replacing(/…/, with: \"#\")`", pt = "`text.replacing(/…/, with: \"#\")`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u19-x1-csv-parser"
-title = "Parse CSV with quoted fields"
+title = "Read a CSV"
 points = 30
 difficulty = 19
+task = "write"
 entry = "parseCSV"
-intro = '''
-CSV looks like "split on commas" until a field contains a comma, a quote or a Windows line
-ending. Handling those correctly needs a small finite-state machine that reads each character
-once and remembers whether it is inside quotes, which is the same technique real tokenizers
-and protocol parsers use.
-'''
+intro = "The commas inside quotation marks do not count."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Write `parseCSV`. The first line that is not empty is the **header**, and each of the others is a record. Return a dictionary for each record, from the name of the column to its field.
 
-Implement `parseCSV`:
+- The lines end with `\n`, `\r\n` or `\r`, and the empty ones are skipped.
+- The fields stay **exactly** as they are, without cutting spaces.
+- A field can be inside quotation marks. There, a comma is a letter like any other, and two quotation marks together, `""`, are worth one.
 
-```swift
-func parseCSV(_ text: String) throws -> [[String: String]]
-```
-
-The first non-empty line is the **header**; each following non-empty line is a **record**.
-Return one dictionary per record that maps each header name to that record's field, in
-input order.
-
-Rules:
-
-- Lines end with `\n`, `\r\n` or `\r`. Completely empty lines are skipped.
-- Fields are separated by commas and kept **exactly** as written: no trimming. An empty
-  field is `""`.
-- A field may be wrapped in double quotes. Inside quotes a comma is an ordinary character,
-  and two quotes `""` stand for one `"` character. Quoted fields never span lines.
-- Throw an error (any type) for:
-  - a record whose number of fields differs from the header's;
-  - an unterminated quote, such as `"abc`;
-  - a stray quote: a `"` inside an unquoted field (`ab"c`) or any character other than a
-    comma right after a closing quote (`"ab"c`);
-  - a header with a repeated name.
-- Empty text, or a header with no records, returns `[]`.
-
-Example: the text
+Throw an error, of any type, if a record does not have as many fields as the header, if a quotation mark is not closed, if there is one in the middle of a field without them (`ab"c`) or something other than a comma after closing (`"ab"c`), or if the header has repeated names. An empty text, or only a header, is `[]`.
 
 ```text
-name,city,quote
-"Lima, Ana",Luanda,"She said ""hi"""
-Bo,,x
+name,city
+"Lima, Ana",Luanda
+Bo,
 ```
 
-returns `[["name": "Lima, Ana", "city": "Luanda", "quote": "She said \"hi\""], ["name": "Bo", "city": "", "quote": "x"]]`.
-
-**Hint:** remember that `"\r\n"` is a single `Character`, so split lines with
-`split(whereSeparator: \.isNewline)`. Then walk each line with a small `enum` of states,
-for example `start`, `plain`, `quoted` and `quoteInQuoted`.
-
-Hidden tests decide correctness.
+gives `[["name": "Lima, Ana", "city": "Luanda"], ["name": "Bo", "city": ""]]`.
 '''
 starter = '''
 /// Parses CSV text with a header line into one dictionary per record.
@@ -12334,7 +12591,34 @@ tests = '''
             self.equal(rows[9_999]["label"], "item, number 9999")
         }
 '''
+hints = [
+  { en = "Four states, in an `enum`: at the start of a field, in a normal field, inside quotation marks, and just after a quotation mark that was inside.", pt = "Quatro estados, num `enum`: no início de um campo, num campo normal, dentro de aspas, e logo a seguir a uma aspa que estava lá dentro." },
+  { en = "In the last state, another quotation mark is worth a `\"` and goes back inside; a comma ends the field; anything else is an error.", pt = "No último estado, outra aspa vale um `\"` e volta para dentro; uma vírgula acaba o campo; outra coisa é um erro." },
+  { en = "Cut the lines with `split(whereSeparator: \\.isNewline)`, and join header and fields with `zip`.", pt = "Corta as linhas com `split(whereSeparator: \\.isNewline)`, e junta cabeçalho e campos com o `zip`." },
+]
+[unit.step.pt]
+title = "Ler um CSV"
+intro = "As vírgulas dentro de aspas não contam."
+instructions = '''
+Escreve a `parseCSV`. A primeira linha que não está vazia é o **cabeçalho**, e cada uma das outras é um registo. Devolve um dicionário por cada registo, do nome da coluna para o seu campo.
+
+- As linhas acabam em `\n`, `\r\n` ou `\r`, e as vazias são saltadas.
+- Os campos ficam **exactamente** como estão, sem cortar espaços.
+- Um campo pode estar entre aspas. Aí, uma vírgula é uma letra como as outras, e duas aspas seguidas, `""`, valem uma.
+
+Lança um erro, de qualquer tipo, se um registo não tiver tantos campos como o cabeçalho, se uma aspa não for fechada, se houver uma no meio de um campo sem elas (`ab"c`) ou outra coisa que não uma vírgula depois de fechar (`"ab"c`), ou se o cabeçalho tiver nomes repetidos. Um texto vazio, ou só com cabeçalho, é `[]`.
+
+```text
+name,city
+"Lima, Ana",Luanda
+Bo,
+```
+
+dá `[["name": "Lima, Ana", "city": "Luanda"], ["name": "Bo", "city": ""]]`.
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
 solution = '''
 enum CSVError: Error {
     case fieldCount(record: Int, expected: Int, found: Int)
@@ -12408,474 +12692,528 @@ func parseCSV(_ text: String) throws -> [[String: String]] {
     return records
 }
 '''
-time = "O(n)"
-space = "O(n)"
 justification = '''
-Let `n` be the number of characters in the text. Splitting into lines is one pass, **O(n)**.
-`splitFields` visits every character of a line exactly once and does O(1) work per character
-(a switch on the state, an append), so all lines together cost O(n). Building each record
-does one dictionary insertion per field, and the number of fields is at most the number of
-characters, so that is O(n) as well. The total is **O(n)**.
-
-The lines, the fields and the resulting dictionaries together hold every character of the
-input once (plus constant overhead per field), so the space is **O(n)**.
-
-The state machine is what makes the parser both linear and correct. A quote means different
-things depending on context: it opens a field at `start`, is an error in `plain`, ends or
-escapes inside `quoted`. Tracking that context in one `enum` and switching on
-`(state, character)` covers every case explicitly, and Swift checks the switch is
-exhaustive. A regex-only approach would struggle with `""` escapes and commas inside quotes,
-and splitting on `"\n"` would silently fail on `\r\n`, which Swift treats as one `Character`.
+Each of the n characters is read once and goes into a single field.
 '''
-
-[[unit]]
-id = "sw-u20-equatable-hashable"
-title = "Equatable, Hashable and Comparable"
-level = "intermediate"
-difficulty = 20
-intro = '''
-Three small protocols decide whether your types can be compared with `==`, stored in a `Set`
-or used as dictionary keys, and sorted. You will rely on the compiler's synthesized
-conformances, write custom equality and hashing that agree with each other, define a natural
-order with tuple comparison, and build a version-number type that does all three.
-'''
-concepts = '''
-## The idea
-
-What does it mean for two values to be "the same"? For a point, equal coordinates. For a
-user account, probably the same id, even if the display name changed. For an e-mail address,
-perhaps the same text ignoring case. **Equality is a design decision**, and three protocols
-encode it:
-
-- **`Equatable`**: `==` and `!=`.
-- **`Hashable`**: `Equatable` plus `hash(into:)`, which lets a type be a `Set` element or a
-  `Dictionary` key. Hash tables find a value by its hash in O(1) on average.
-- **`Comparable`**: `Equatable` plus `<`, which gives you `>`, `<=`, `>=`, `min()`, `max()`
-  and `sorted()` for free.
-
-## How Swift does it
-
-For structs whose stored properties all conform, and for enums whose associated values all
-conform, the compiler **synthesizes** `Equatable` and `Hashable`: just declare them.
-Enums without associated values also get a synthesized `Comparable` that orders cases as
-written.
-
-```swift
-struct Point: Hashable { let x: Int; let y: Int }
-enum Size: Comparable { case small, medium, large }   // small < medium < large
-```
-
-When equality must ignore some fields or normalise them, write both methods yourself, and
-make them agree:
-
-```swift
-struct Tag: Hashable {
-    let name: String
-    static func == (a: Tag, b: Tag) -> Bool { a.name.lowercased() == b.name.lowercased() }
-    func hash(into hasher: inout Hasher) { hasher.combine(name.lowercased()) }
-}
-```
-
-**The hashing rule:** if `a == b`, then `a` and `b` must produce the same hash. Feed the
-hasher exactly the values `==` compares, normalised the same way. Break the rule and a `Set`
-can hold two "equal" elements, or fail to find one that is there.
-
-For `Comparable`, implement `static func <`. Tuples of up to six comparable elements compare
-lexicographically, which makes multi-key orders one line:
-`(a.lastName, a.firstName) < (b.lastName, b.firstName)`. For a one-off order, skip the
-protocol and pass a closure: `people.sorted { $0.age > $1.age }`.
-
-## Pitfalls and compiler errors
-
-- *"type 'Card' does not conform to protocol 'Hashable'"*: some stored property isn't
-  `Hashable`. Make it conform, or write `==` and `hash(into:)` by hand.
-- *"referencing instance method 'sorted()' on 'Sequence' requires that 'P' conform to
-  'Comparable'"*: conform, or call `sorted(by:)` with a closure.
-- `<` must agree with `==`: for any two values exactly one of `a < b`, `a == b`, `b < a`
-  holds. If `<` ignores a field that `==` compares, sorting gets an inconsistent answer, so
-  break ties with the remaining fields.
-- `Hasher` is seeded randomly per process. Hash values change between runs, so never print,
-  store or send them, and never depend on `Set` or `Dictionary` iteration order.
-
-## What you will practise
-
-You will use synthesized conformances in sets and dictionaries, write case-insensitive
-equality with matching hashing, and sort tickets by a multi-key natural order. The challenge
-is a `Version` type where `1.2` equals `1.2.0` and `1.9` sorts before `1.10`.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u20-c1-equality-contracts"
-title = "Equality, hashing and order are contracts"
-points = 5
-difficulty = 20
-intro = '''
-Hash tables and sorting algorithms trust the methods you give them. Hash tables assume that
-equal values have equal hashes, and sorting assumes that `<` is a strict, consistent order, so
-breaking either assumption causes silent wrong answers rather than crashes.
-'''
-body = '''
-## Equatable: an equivalence
-
-`==` must behave like equality: every value equals itself, `a == b` implies `b == a`, and
-if `a == b` and `b == c`, then `a == c`. Synthesized `==` compares every stored property,
-which is right for plain data such as points, money amounts and coordinates.
-
-## Hashable: equal values, equal hashes
-
-A `Set` or `Dictionary` computes a value's hash to choose a bucket, then uses `==` to find
-the exact element inside it. So the one hard rule is:
-
-> if `a == b`, then `a.hashValue == b.hashValue`.
-
-Unequal values may share a hash (a *collision*), which only costs a little speed. In
-`hash(into:)`, combine exactly the values that `==` compares:
-
-```swift
-func hash(into hasher: inout Hasher) {
-    hasher.combine(id)        // == compares only id, so hash only id
-}
-```
-
-## Comparable: a strict total order
-
-`<` must be irreflexive (`a < a` is false), transitive, and consistent with `==`: for any two
-values exactly one of `a < b`, `a == b` or `b < a` is true. Tuple comparison makes this easy:
-
-```swift
-static func < (l: Employee, r: Employee) -> Bool {
-    (l.department, l.name, l.id) < (r.department, r.name, r.id)
-}
-```
-
-The tuple is compared element by element, and the last element breaks any remaining tie.
-
-## Natural order versus ad hoc order
-
-Conform to `Comparable` when a type has one obvious order, such as versions, dates or
-priorities. For every other order, pass a closure: `sorted { $0.salary > $1.salary }`.
-Swift's `sort` is stable, so elements that compare equal keep their original relative order,
-which lets you sort by a secondary key first and the primary key second.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u20-d1-synthesized"
-title = "Synthesized Equatable and Hashable"
-points = 10
-difficulty = 20
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-When every stored property is `Hashable`, declaring the conformance is all it takes: the
-compiler writes `==` and `hash(into:)` over all the properties. That makes value types usable
-as set elements and dictionary keys, where equal values collapse into one entry.
-'''
-prompt = '''
-Declare `Hashable` structs and an enum, store points in a `Set` and cards as dictionary keys,
-and watch duplicates collapse.
-
-**Why:** most data types only need the synthesized conformances, and sets and dictionaries
-keyed by your own types are everyday tools.
-'''
-target = '''
-struct Point: Hashable {
-    let x: Int
-    let y: Int
-}
-
-enum Suit: Hashable {
-    case hearts, spades
-}
-
-struct Card: Hashable {
-    let rank: Int
-    let suit: Suit
-}
-
-let a = Point(x: 1, y: 2)
-let b = Point(x: 1, y: 2)
-print("a == b:", a == b)
-
-let visited: Set<Point> = [a, b, Point(x: 3, y: 0)]
-print("distinct points:", visited.count)
-print("contains (3, 0):", visited.contains(Point(x: 3, y: 0)))
-
-var owners: [Card: String] = [:]
-owners[Card(rank: 12, suit: .hearts)] = "ana"
-owners[Card(rank: 12, suit: .hearts)] = "bo"
-owners[Card(rank: 1, suit: .spades)] = "chen"
-print("cards:", owners.count, "queen of hearts:", owners[Card(rank: 12, suit: .hearts)] ?? "nobody")
-'''
-line_comments = [
-  "Both properties are `Int`, so `Hashable` is synthesized.",
-  "Compared and hashed by the compiler-written code.",
-  "Also compared and hashed.",
-  "",
-  "",
-  "Enums without associated values are `Hashable` automatically; saying so is explicit.",
-  "Two cases.",
-  "",
-  "",
-  "A struct of `Hashable` parts is `Hashable` too.",
-  "An `Int` rank.",
-  "An enum suit.",
-  "",
-  "",
-  "Two separate values...",
-  "...with the same contents.",
-  "Synthesized `==` compares every property; prints `a == b: true`.",
-  "",
-  "A set keeps one copy of equal values.",
-  "Prints `distinct points: 2`.",
-  "An O(1) average lookup by hash; prints `contains (3, 0): true`.",
-  "",
-  "A dictionary keyed by a custom type.",
-  "Inserts the queen of hearts.",
-  "An equal key overwrites the value instead of adding an entry.",
-  "A different key adds a second entry.",
-  "Prints `cards: 2 queen of hearts: bo`.",
-]
-explanation = '''
-`a` and `b` are different variables holding equal values, so synthesized `==` returns `true`
-and the set stores them once: two distinct points. A freshly built `Point(x: 3, y: 0)` is
-found because it hashes and compares equal to the stored one. In the dictionary, the second
-assignment to the queen of hearts replaces "ana" with "bo" rather than adding an entry, so
-there are two cards. None of this required writing `==` or `hash(into:)`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u20-d2-custom-hashing"
-title = "Custom equality with matching hashing"
-points = 10
-difficulty = 20
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-E-mail addresses are case-insensitive in practice, so `Ana@Example.com` and `ana@example.com`
-should count as one signup. Custom `==` expresses that, and `hash(into:)` must hash the same
-normalised text, or a `Set` would happily keep both.
-'''
-prompt = '''
-Write an `Email` type whose equality ignores case, with a matching `hash(into:)`, and use a
-`Set` to keep the first signup of each address.
-
-**Why:** deduplicating by a normalised key is a daily production task, and it only works when
-equality and hashing follow the same rule.
-'''
-target = '''
-struct Email: Hashable {
-    let address: String
-
-    var normalized: String { address.lowercased() }
-
-    static func == (lhs: Email, rhs: Email) -> Bool {
-        lhs.normalized == rhs.normalized
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(normalized)
-    }
-}
-
-let signups = [
-    Email(address: "Ana@Example.com"),
-    Email(address: "bo@example.com"),
-    Email(address: "ana@example.com"),
-    Email(address: "BO@EXAMPLE.COM"),
-    Email(address: "chen@example.com"),
-]
-
-var seen: Set<Email> = []
-var unique: [Email] = []
-for email in signups {
-    if seen.insert(email).inserted {
-        unique.append(email)
-    }
-}
-print("unique:", unique.map(\.address).joined(separator: ", "))
-print("CHEN matches:", Email(address: "CHEN@example.com") == signups[4])
-print("raw text differs:", signups[0].address != signups[2].address)
-'''
-line_comments = [
-  "We write `==` and `hash(into:)` ourselves, so nothing is synthesized.",
-  "The address exactly as the user typed it.",
-  "",
-  "The canonical form used for comparisons.",
-  "",
-  "Custom equality: compare the normalised forms.",
-  "Case no longer matters.",
-  "",
-  "",
-  "Custom hashing that agrees with `==`.",
-  "Hashes exactly what `==` compares, normalised the same way.",
-  "",
-  "",
-  "",
-  "Five signups with only three real addresses.",
-  "First appearance of Ana.",
-  "First appearance of Bo.",
-  "Ana again, in lower case.",
-  "Bo again, in upper case.",
-  "Chen.",
-  "",
-  "",
-  "Addresses seen so far.",
-  "The first signup of each address, in order.",
-  "Visits the signups in order.",
-  "`insert` reports whether the value was new.",
-  "Keeps the first spelling we saw.",
-  "",
-  "",
-  "Prints `unique: Ana@Example.com, bo@example.com, chen@example.com`.",
-  "Prints `CHEN matches: true`.",
-  "The stored text is untouched; prints `raw text differs: true`.",
-]
-explanation = '''
-`seen.insert` hashes the normalised address and compares with `==`, so the lower-case Ana
-and the upper-case Bo are recognised as duplicates and only three signups survive, each in
-the spelling it first arrived with. If `hash(into:)` combined `address` instead of
-`normalized`, `Ana@Example.com` and `ana@example.com` would usually land in different
-buckets, `==` would never be consulted, and the set would keep both, breaking the
-"equal values, equal hashes" rule.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u20-d3-comparable"
-title = "Comparable and multi-key sorting"
-points = 10
-difficulty = 20
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A support queue has a natural order: priority, then age, with the title as a final
-tie-breaker so the order is total. Tuple comparison expresses that in one line; enum cases
-get their order for free; and `sorted(by:)` handles any other order without changing the
-type.
-'''
-prompt = '''
-Make a `Ticket` type `Comparable` with a multi-key order, sort the queue most urgent first,
-and sort it again by title with a closure.
-
-**Why:** a well-defined natural order makes `sorted()`, `min()` and `max()` just work, and
-tuple comparison keeps multi-key orders short and correct.
-'''
-target = '''
-enum Priority: Comparable {
-    case low, medium, high
-}
-
-struct Ticket: Comparable {
-    let priority: Priority
-    let ageDays: Int
-    let title: String
-
-    static func < (lhs: Ticket, rhs: Ticket) -> Bool {
-        (lhs.priority, lhs.ageDays, lhs.title) < (rhs.priority, rhs.ageDays, rhs.title)
-    }
-}
-
-let tickets = [
-    Ticket(priority: .medium, ageDays: 3, title: "Fix typo"),
-    Ticket(priority: .high, ageDays: 1, title: "Outage"),
-    Ticket(priority: .high, ageDays: 5, title: "Data loss"),
-    Ticket(priority: .low, ageDays: 9, title: "Refactor"),
-]
-
-for ticket in tickets.sorted(by: >) {
-    print(ticket.priority, ticket.ageDays, ticket.title)
-}
-print("lowest in natural order:", tickets.min()?.title ?? "-")
-print("by title:", tickets.sorted { $0.title < $1.title }.map(\.title))
-print("medium < high:", Priority.medium < .high)
-'''
-line_comments = [
-  "Enums without associated values get `<` synthesized, in declaration order.",
-  "So `low < medium < high`.",
-  "",
-  "",
-  "`Comparable` also requires `Equatable`, synthesized over all three properties.",
-  "First sort key.",
-  "Second sort key.",
-  "Final tie-breaker, so `<` agrees with `==`.",
-  "",
-  "The one method `Comparable` needs.",
-  "Tuples compare element by element, left to right.",
-  "",
-  "",
-  "",
-  "An unsorted queue.",
-  "Medium priority.",
-  "High priority, newer.",
-  "High priority, older.",
-  "Low priority.",
-  "",
-  "",
-  "`>` is derived from `<`; sorting descending puts the most urgent first.",
-  "Printing an enum value shows its case name, such as `high`.",
-  "",
-  "`min()` uses `<`; prints `lowest in natural order: Refactor`.",
-  'An ad hoc order needs no protocol; prints `["Data loss", "Fix typo", "Outage", "Refactor"]`.',
-  "Prints `medium < high: true`.",
-]
-explanation = '''
-Sorting with `>` reverses the natural order, so the high-priority tickets come first and,
-between them, the older one (5 days) before the newer one (1 day): `high 5 Data loss`,
-`high 1 Outage`, `medium 3 Fix typo`, `low 9 Refactor`. `min()` returns the smallest in the
-natural order, the low-priority refactor. The closure sort ignores priority completely and
-orders by title. Including `title` in the tuple matters: synthesized `==` compares all three
-properties, so `<` must too, or two different tickets could be neither equal nor ordered.
+justification_pt = '''
+Cada um dos n caracteres é lido uma vez e vai para um só campo.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u19-x2-phones"
+title = "Phone numbers in a message"
+points = 25
+difficulty = 19
+task = "fix"
+entry = "phones"
+intro = "A pattern that lets some escape and catches others."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`phones` should find the numbers with **exactly nine digits**, written all together or in groups of three separated by one space, and return them without spaces. It misses the ones with spaces, and cuts nine digits out of longer numbers. **Fix it.**
+
+- `phones(in: "call 923 456 789 or 912000111")` → `["923456789", "912000111"]`
+- `phones(in: "order 123456789012")` → `[]`
+'''
+starter = '''
+// Return the phone numbers of nine digits, without spaces.
+func phones(in text: String) -> [String] {
+    return text.matches(of: /[0-9]{9}/).map { String($0.output) }
+}
+'''
+tests = '''
+test("both ways of writing") {
+    self.equal(phones(in: "call 923 456 789 or 912000111"), ["923456789", "912000111"])
+}
+test("longer numbers do not count") {
+    self.equal(phones(in: "order 123456789012"), [])
+    self.equal(phones(in: "x 1234567890 y"), [])
+}
+test("shorter ones neither") { self.equal(phones(in: "12345678, 923 456 78"), []) }
+test("next to punctuation") { self.equal(phones(in: "(923456789), 911 222 333."), ["923456789", "911222333"]) }
+test("none") { self.equal(phones(in: "hello"), []) }
+'''
+hints = [
+  { en = "Three groups of `[0-9]{3}`, with a space that may not be there: ` ?`.", pt = "Três grupos de `[0-9]{3}`, com um espaço que pode não estar lá: ` ?`." },
+  { en = "`/\\b[0-9]{3} ?[0-9]{3} ?[0-9]{3}\\b/`, and then `$0.output.filter { $0 != \" \" }`.", pt = "`/\\b[0-9]{3} ?[0-9]{3} ?[0-9]{3}\\b/`, e depois `$0.output.filter { $0 != \" \" }`." },
+]
+[unit.step.pt]
+title = "Telefones numa mensagem"
+intro = "Um padrão que deixa fugir uns e apanha outros."
+instructions = '''
+A `phones` devia encontrar os números com **exactamente nove algarismos**, escritos todos juntos ou em grupos de três separados por um espaço, e devolvê-los sem espaços. Deixa fugir os que têm espaços, e corta nove algarismos a números mais compridos. **Corrige-a.**
+
+- `phones(in: "call 923 456 789 or 912000111")` → `["923456789", "912000111"]`
+- `phones(in: "order 123456789012")` → `[]`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+// Return the phone numbers of nine digits, without spaces.
+func phones(in text: String) -> [String] {
+    return text.matches(of: /\b[0-9]{3} ?[0-9]{3} ?[0-9]{3}\b/).map { match in
+        String(match.output.filter { $0 != " " })
+    }
+}
+'''
+justification = '''
+The pattern has a limited size, so each place in the text is tried with a fixed number of steps.
+'''
+justification_pt = '''
+O padrão tem um tamanho limitado, por isso cada sítio do texto experimenta-se com um número fixo de passos.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u19-x3-log"
+title = "A line of the log"
+points = 30
+difficulty = 19
+task = "complete"
+entry = "parseEntry"
+intro = "Name the pieces of a pattern."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `parseEntry`, which reads a line like `[ERROR] 12:05 disk full`. The level is in capitals, the hour has two digits on each side, and the rest is the message. The `minutes` are counted from midnight. If the line does not follow the pattern, return `nil`.
+
+- `parseEntry("[ERROR] 12:05 disk full")` → `Entry(level: "ERROR", minutes: 725, message: "disk full")`
+'''
+starter = '''
+struct Entry: Equatable {
+    let level: String
+    let minutes: Int
+    let message: String
+}
+
+// Read a line such as "[ERROR] 12:05 disk full".
+func parseEntry(_ line: String) -> Entry? {
+    // TODO: the hour, the minutes and the message
+    guard let m = line.wholeMatch(of: /\[(?<level>[A-Z]+)\] .*/) else { return nil }
+    return Entry(level: String(m.level), minutes: 0, message: "")
+}
+'''
+tests = '''
+test("example") {
+    self.equal(parseEntry("[ERROR] 12:05 disk full"), Entry(level: "ERROR", minutes: 725, message: "disk full"))
+}
+test("another") {
+    self.equal(parseEntry("[INFO] 00:00 ok"), Entry(level: "INFO", minutes: 0, message: "ok"))
+}
+test("lines that do not fit") {
+    for bad in ["", "ERROR 12:05 x", "[error] 12:05 x", "[ERROR] 9:05 x", "[ERROR] 12:05", "[ERROR] 12h05 x"] {
+        self.expect(parseEntry(bad) == nil, "'\(bad)' does not follow the pattern")
+    }
+}
+'''
+hints = [
+  { en = "`(?<hour>[0-9]{2}):(?<minute>[0-9]{2}) (?<message>.+)`", pt = "`(?<hour>[0-9]{2}):(?<minute>[0-9]{2}) (?<message>.+)`" },
+  { en = "`Int(m.hour)` is an optional: put both in the same `guard`.", pt = "O `Int(m.hour)` é um opcional: põe os dois no mesmo `guard`." },
+]
+[unit.step.pt]
+title = "Uma linha do registo"
+intro = "Dar nome aos pedaços de um padrão."
+instructions = '''
+**Completa** a `parseEntry`, que lê uma linha como `[ERROR] 12:05 disk full`. O nível está em maiúsculas, a hora tem dois algarismos de cada lado, e o resto é a mensagem. Os `minutes` contam-se desde a meia-noite. Se a linha não seguir o padrão, devolve `nil`.
+
+- `parseEntry("[ERROR] 12:05 disk full")` → `Entry(level: "ERROR", minutes: 725, message: "disk full")`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+struct Entry: Equatable {
+    let level: String
+    let minutes: Int
+    let message: String
+}
+
+// Read a line such as "[ERROR] 12:05 disk full".
+func parseEntry(_ line: String) -> Entry? {
+    let pattern = /\[(?<level>[A-Z]+)\] (?<hour>[0-9]{2}):(?<minute>[0-9]{2}) (?<message>.+)/
+    guard let m = line.wholeMatch(of: pattern),
+          let hour = Int(m.hour), let minute = Int(m.minute) else { return nil }
+    return Entry(level: String(m.level), minutes: hour * 60 + minute, message: String(m.message))
+}
+'''
+justification = '''
+The line of n letters is read once, and the pieces are copied.
+'''
+justification_pt = '''
+A linha de n letras é lida uma vez, e os pedaços são copiados.
+'''
+
+[[unit]]
+id = "sw-u20-equatable-hashable"
+title = "What does «equal» mean?"
+intro = '''
+Are `Ana@mail.com` and `ana@mail.com` the same address? For the computer, no, unless you tell it. A type of yours can say when two values are equal, which one comes first, and how to be found at once in a set. And there is a rule that cannot be broken.
+'''
+difficulty = 20
+level = "intermediate"
+
+[unit.pt]
+title = "O que quer dizer «igual»?"
+intro = '''
+O `Ana@mail.com` e o `ana@mail.com` são o mesmo endereço? Para o computador, não, a não ser que lho digas. Um tipo teu pode dizer quando é que dois valores são iguais, qual vem primeiro, e como ser logo encontrado num conjunto. E há uma regra que não se pode quebrar.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u20-lesson"
+title = "Equal, in order, and easy to find"
+points = 5
+difficulty = 20
+intro = '''
+Equatable, Hashable and Comparable, by free gift or by hand.
+'''
+[unit.step.pt]
+title = "Iguais, por ordem, e fáceis de encontrar"
+intro = '''
+Equatable, Hashable e Comparable, de graça ou à mão.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "equal"
+md.en = '''
+## Equal for free
+
+With `Equatable`, Swift writes the `==` by itself: two values are equal when **all** the properties are. For that, each property also has to be `Equatable`.
+
+And you get more than the `==`: `!=`, `contains`, `firstIndex(of:)`, and comparing whole lists.
+'''
+md.pt = '''
+## Iguais de graça
+
+Com `Equatable`, o Swift escreve o `==` sozinho: dois valores são iguais quando **todas** as propriedades o são. Para isso, cada propriedade também tem de ser `Equatable`.
+
+E recebes mais do que o `==`: `!=`, `contains`, `firstIndex(of:)`, e comparar listas inteiras.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "equal-run"
+code = '''
+struct Seat: Equatable {
+    let row: Int
+    let letter: String
+}
+
+let taken = [Seat(row: 1, letter: "A"), Seat(row: 3, letter: "C")]
+let mine = Seat(row: 3, letter: "C")
+
+print(mine == taken[1], mine != taken[0])
+print(taken.contains(mine))
+print(taken.firstIndex(of: mine) ?? -1)
+'''
+output = '''
+true true
+true
+1
+'''
+note.en = '''
+You did not write any comparison.
+'''
+note.pt = '''
+Não escreveste nenhuma comparação.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-all"
+code = '''
+struct Lamp { let on: Bool }
+struct Room: Equatable {
+    let name: String
+    let lamp: Lamp
+}
+print(Room(name: "a", lamp: Lamp(on: true)) == Room(name: "a", lamp: Lamp(on: true)))
+'''
+error = "type 'Room' does not conform to protocol 'Equatable'"
+fixed = '''
+struct Lamp: Equatable { let on: Bool }
+struct Room: Equatable {
+    let name: String
+    let lamp: Lamp
+}
+print(Room(name: "a", lamp: Lamp(on: true)) == Room(name: "a", lamp: Lamp(on: true)))
+'''
+note.en = '''
+Swift does not know how to compare two `Lamp`, so it does not know how to compare two `Room`.
+'''
+note.pt = '''
+O Swift não sabe comparar dois `Lamp`, por isso não sabe comparar dois `Room`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "hash"
+md.en = '''
+## Found at once
+
+How does a set find a value among a million without looking at all of them? Each value calculates a number, its **hash**, and that number says in which drawer to look. That is what `Hashable` is, and it is also for free when all the properties are.
+
+This way your struct can be in a `Set`, or be the key of a dictionary.
+'''
+md.pt = '''
+## Encontrado logo
+
+Como é que um conjunto encontra um valor entre um milhão sem os ver todos? Cada valor calcula um número, o seu **hash**, e esse número diz em que gaveta procurar. É isso o `Hashable`, e também é de graça quando todas as propriedades o são.
+
+Assim o teu struct pode estar num `Set`, ou ser a chave de um dicionário.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "hash-run"
+code = '''
+struct Cell: Hashable {
+    let x: Int
+    let y: Int
+}
+
+var visited: Set<Cell> = []
+for cell in [Cell(x: 0, y: 0), Cell(x: 1, y: 0), Cell(x: 0, y: 0)] {
+    print(visited.insert(cell).inserted)
+}
+print(visited.count)
+
+var treasure: [Cell: String] = [Cell(x: 5, y: 2): "gold"]
+treasure[Cell(x: 0, y: 1)] = "map"
+print(treasure[Cell(x: 5, y: 2)] ?? "nothing")
+'''
+output = '''
+true
+true
+false
+2
+gold
+'''
+note.en = '''
+`Hashable` already includes `Equatable`: it does not have to be written too.
+'''
+note.pt = '''
+O `Hashable` já inclui o `Equatable`: não é preciso escrevê-lo também.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-hashable"
+code = '''
+struct Cell: Equatable {
+    let x: Int
+}
+let cells: Set<Cell> = [Cell(x: 1)]
+print(cells.count)
+'''
+error = "type 'Cell' does not conform to protocol 'Hashable'"
+fixed = '''
+struct Cell: Hashable {
+    let x: Int
+}
+let cells: Set<Cell> = [Cell(x: 1)]
+print(cells.count)
+'''
+note.en = '''
+To be in a set, knowing how to compare is not enough: it has to know its drawer.
+'''
+note.pt = '''
+Para estar num conjunto, saber comparar não chega: tem de saber a sua gaveta.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "custom"
+md.en = '''
+## Your own «equal»
+
+When equal is not «everything the same», write it yourself: `static func ==`, and also `hash(into:)`, which gives the hasher what counts.
+
+The rule: **if two values are equal, they must have the same hash**. If not, the set looks in the wrong drawer and does not find what is there. Compare and hash always the **same things**.
+'''
+md.pt = '''
+## O teu «igual»
+
+Quando igual não é «tudo a mesma coisa», escreve-o tu: `static func ==`, e também `hash(into:)`, que dá ao hasher o que conta.
+
+A regra: **se dois valores são iguais, têm de ter o mesmo hash**. Se não, o conjunto procura na gaveta errada e não encontra o que lá está. Compara e faz o hash sempre das **mesmas coisas**.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "custom-run"
+code = '''
+struct User: Hashable {
+    let id: Int
+    let name: String
+
+    static func == (a: User, b: User) -> Bool {
+        a.id == b.id
+    }
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+}
+
+var online: Set<User> = [User(id: 7, name: "Ana")]
+print(online.contains(User(id: 7, name: "Ana Lima")))
+print(online.contains(User(id: 8, name: "Ana")))
+'''
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "id", value = "7" },
+  { name = "name", value = "\"Ana\"" },
+  { name = "drawer", value = "of the 7" },
+]
+[unit.step.lesson.frames.note]
+en = "On going in, only the `id` counts for choosing the drawer."
+pt = "Ao entrar, só o `id` conta para escolher a gaveta."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "id", value = "7" },
+  { name = "name", value = "\"Ana Lima\"" },
+  { name = "drawer", value = "of the 7" },
+]
+[unit.step.lesson.frames.note]
+en = "On looking for it, the same `id` leads to the same drawer."
+pt = "Ao procurá-lo, o mesmo `id` leva à mesma gaveta."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "a.id", value = "7" },
+  { name = "b.id", value = "7" },
+  { name = "answer", value = "true" },
+]
+[unit.step.lesson.frames.note]
+en = "There, the `==` confirms it. The name was not even seen."
+pt = "Lá, o `==` confirma. O nome nem foi visto."
+
+[[unit.step.lesson.frames]]
+line = 14
+stack = [
+  { name = "id", value = "8" },
+  { name = "name", value = "\"Ana\"" },
+  { name = "answer", value = "false" },
+]
+[unit.step.lesson.frames.note]
+en = "The same name, but another user."
+pt = "O mesmo nome, mas outro utilizador."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "order"
+md.en = '''
+## Which one comes first?
+
+`Comparable` asks for the `<`. With several criteria, compare two **tuples**: Swift looks at the first of each one, and only goes to the next in case of a tie. To invert a criterion, exchange the sides.
+'''
+md.pt = '''
+## Qual vem primeiro?
+
+O `Comparable` pede o `<`. Com vários critérios, compara dois **tuplos**: o Swift olha para o primeiro de cada um, e só passa ao seguinte em caso de empate. Para inverter um critério, troca os lados.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "order-run"
+code = '''
+struct Student: Comparable {
+    let name: String
+    let grade: Int
+
+    static func < (a: Student, b: Student) -> Bool {
+        (b.grade, a.name) < (a.grade, b.name)
+    }
+}
+
+let students = [
+    Student(name: "Rui", grade: 14),
+    Student(name: "Ana", grade: 14),
+    Student(name: "Eva", grade: 18),
+]
+print(students.sorted().map { $0.name })
+print(students.min()?.name ?? "-")
+print([1, 2, 9].lexicographicallyPrecedes([1, 3]))
+'''
+output = '''
+["Eva", "Ana", "Rui"]
+Eva
+true
+'''
+note.en = '''
+The grades are exchanged, `b` before `a`, so the highest comes first; the names are not. The last line compares two lists as in a dictionary: 2 < 3 decides, and the rest does not count.
+'''
+note.pt = '''
+As notas estão trocadas, `b` antes de `a`, por isso a mais alta vem primeiro; os nomes não estão. A última linha compara duas listas como num dicionário: 2 < 3 decide, e o resto não conta.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "rule"
+question.en = "Two values are equal, but have different hashes. What happens in a set?"
+question.pt = "Dois valores são iguais, mas têm hashes diferentes. O que acontece num conjunto?"
+options = [
+  { en = "It does not compile", pt = "Não compila" },
+  { en = "Nothing: the `==` is enough", pt = "Nada: o `==` chega" },
+  { en = "Both can be there, and `contains` can fail", pt = "Podem lá estar os dois, e o `contains` pode falhar" },
+]
+answer = 2
+why.en = "It looks in another drawer, and never gets to compare them."
+why.pt = "Procura noutra gaveta, e nunca chega a compará-los."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Compare with `==`", pt = "Comparar com `==`" },
+    { en = "`struct Seat: Equatable`", pt = "`struct Seat: Equatable`" },
+  ],
+  [
+    { en = "Be in a set or a key", pt = "Estar num conjunto ou ser chave" },
+    { en = "`struct Cell: Hashable`", pt = "`struct Cell: Hashable`" },
+  ],
+  [
+    { en = "Your own «equal»", pt = "O teu «igual»" },
+    { en = "`static func ==` and `hash(into:)`, with the same things", pt = "`static func ==` e `hash(into:)`, com as mesmas coisas" },
+  ],
+  [
+    { en = "An order", pt = "Uma ordem" },
+    { en = "`Comparable`, with `static func <`", pt = "`Comparable`, com `static func <`" },
+  ],
+  [
+    { en = "Several criteria", pt = "Vários critérios" },
+    { en = "`(a.grade, a.name) < (b.grade, b.name)`", pt = "`(a.grade, a.name) < (b.grade, b.name)`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u20-x1-version"
-title = "A comparable, hashable Version type"
+title = "Versions of a program"
 points = 30
 difficulty = 20
+task = "write"
 entry = "Version"
-intro = '''
-Version numbers are a classic case where the obvious representation gives the wrong answer:
-compared as strings, "1.10" sorts before "1.9". Parsing into integer components fixes the
-order, and normalising away trailing zeros gives one canonical form, so that equality,
-hashing and ordering can all follow from the same stored value.
-'''
+intro = "1.2 and 1.2.0 are the same, and 1.9 comes before 1.10."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Complete `Version`:
 
-Implement the `Version` struct:
-
-```swift
-struct Version: Comparable, Hashable, CustomStringConvertible {
-    init?(_ text: String)
-    static func < (lhs: Version, rhs: Version) -> Bool
-    var description: String { get }
-}
-```
-
-Rules:
-
-- `init?` accepts one or more dot-separated non-negative integers written with ASCII digits
-  only: `"2"`, `"1.10"`, `"0.3.7"`, `"007.1"`. It returns `nil` for anything else: `""`,
-  `"1..2"`, `"1."`, `".1"`, `"1.x"`, `"-1"`, `"+1"`, `" 1.2"`, `"v1"`, or a component too
-  large for `Int`.
-- **Trailing zero components don't matter:** `Version("1.2") == Version("1.2.0")`, and both
-  are equal to `Version("1.2.0.0")`.
-- **Order compares components numerically**, left to right: `1.9 < 1.10 < 2`, and
-  `1.2 < 1.2.1`.
-- Equal versions must have equal hashes, so a `Set` or `Dictionary` treats `1.2` and `1.2.0`
-  as the same key.
-- `description` is the version without trailing zero components, keeping at least one:
-  `"1.2.0"` gives `"1.2"`, `"007.1"` gives `"7.1"`, `"0.0"` gives `"0"`.
-
-**Hint:** store the parsed components with the trailing zeros already removed. Then the
-synthesized `==` and `hash(into:)` are correct as they are, and `<` is a lexicographic
-comparison of two `[Int]` arrays (`lexicographicallyPrecedes`).
-
-Hidden tests decide correctness.
+- `init?` accepts one or more whole numbers separated by dots, only with the digits from 0 to 9: `"2"`, `"1.10"`, `"007.1"`. Everything else is `nil`: `""`, `"1..2"`, `"1."`, `"1.x"`, `"+1"`, `" 1.2"`, or a number that does not fit in an `Int`;
+- the zeros **at the end** do not count: `1.2`, `1.2.0` and `1.2.0.0` are equal, and a set sees them as a single one;
+- the order is by the numbers, from left to right: `1.9 < 1.10 < 2`, and `1.2 < 1.2.1`;
+- `description` is without the zeros at the end, but with at least one number: `"1.2.0"` → `"1.2"`, `"007.1"` → `"7.1"`, `"0.0"` → `"0"`.
 '''
 starter = '''
 /// A dotted version number such as "1.4.2".
@@ -12955,7 +13293,25 @@ tests = '''
             self.equal(sorted.last?.description, "6.12.9918")
         }
 '''
+hints = [
+  { en = "Keep a list of numbers, already without the zeros at the end. Then the `==` and the hash that Swift writes are right.", pt = "Guarda uma lista de números, já sem os zeros do fim. Então o `==` e o hash que o Swift escreve estão certos." },
+  { en = "`Int(\"+1\")` works, so check each piece: `piece.allSatisfy { $0.isASCII && $0.isNumber }`, and that it is not empty.", pt = "O `Int(\"+1\")` funciona, por isso verifica cada pedaço: `piece.allSatisfy { $0.isASCII && $0.isNumber }`, e que não está vazio." },
+  { en = "For the `<`, `lexicographicallyPrecedes`, from the lesson.", pt = "Para o `<`, o `lexicographicallyPrecedes`, da lição." },
+]
+[unit.step.pt]
+title = "Versões de um programa"
+intro = "A 1.2 e a 1.2.0 são a mesma, e a 1.9 vem antes da 1.10."
+instructions = '''
+Completa a `Version`:
+
+- o `init?` aceita um ou mais números inteiros separados por pontos, só com os algarismos de 0 a 9: `"2"`, `"1.10"`, `"007.1"`. Tudo o resto é `nil`: `""`, `"1..2"`, `"1."`, `"1.x"`, `"+1"`, `" 1.2"`, ou um número que não caiba num `Int`;
+- os zeros **do fim** não contam: a `1.2`, a `1.2.0` e a `1.2.0.0` são iguais, e um conjunto vê-as como uma só;
+- a ordem é pelos números, da esquerda para a direita: `1.9 < 1.10 < 2`, e `1.2 < 1.2.1`;
+- a `description` é sem os zeros do fim, mas com pelo menos um número: `"1.2.0"` → `"1.2"`, `"007.1"` → `"7.1"`, `"0.0"` → `"0"`.
+'''
 [unit.step.gabarito]
+time = "O(L) to parse; O(k) to compare or hash"
+space = "O(k)"
 solution = '''
 /// A dotted version number such as "1.4.2".
 struct Version: Comparable, Hashable, CustomStringConvertible {
@@ -12986,490 +13342,590 @@ struct Version: Comparable, Hashable, CustomStringConvertible {
     }
 }
 '''
-time = "O(L) to parse; O(k) to compare or hash"
-space = "O(k)"
 justification = '''
-Let `L` be the length of the text and `k` the number of components. `init?` splits the text
-once and checks every character once, so parsing is **O(L)**. Trimming trailing zeros removes
-at most `k` elements. Each `Version` stores its `k` integers, so the space is **O(k)**.
-
-`<` walks both arrays until the first difference, **O(k)** in the worst case, and the
-synthesized `==` and `hash(into:)` also visit each component once. Sorting `n` versions
-therefore costs O(n log n) comparisons of O(k) each.
-
-The key decision is the **canonical form**. Because `1.2`, `1.2.0` and `1.2.0.0` all store
-`[1, 2]`, the compiler-generated equality and hashing agree with each other by construction,
-which is exactly the Hashable contract. Removing trailing zeros also makes the lexicographic
-order correct: `[1, 2]` is a prefix of `[1, 2, 1]`, and a prefix precedes the longer array,
-so `1.2 < 1.2.1`, while `1.2` and `1.2.0` compare equal. Comparing the raw strings would put
-`1.10` before `1.9`, and comparing untrimmed arrays would make `1.2 < 1.2.0` even though the
-two are equal, breaking the rule that `<` must be consistent with `==`.
+Reading goes over the text, and comparing goes over the k numbers of each version.
 '''
-
-[[unit]]
-id = "sw-u21-value-semantics"
-title = "Value semantics and copy-on-write"
-level = "intermediate"
-difficulty = 21
-intro = '''
-Swift's most important design choice is that most types are values: assigning one copies
-it, so no other part of the program can change your copy behind your back. You will compare
-value and reference semantics, see how `let` freezes a struct but not an object, watch arrays
-copy only when written to, and implement copy-on-write yourself with
-`isKnownUniquelyReferenced`.
-'''
-concepts = '''
-## The idea
-
-There are two ways for a variable to hold data:
-
-- **Value semantics:** the variable holds the data itself. `b = a` makes an independent
-  copy; changing `b` never affects `a`.
-- **Reference semantics:** the variable holds a reference to an object. `b = a` copies the
-  reference, so `a` and `b` are two names for the same object, and a change through one is
-  visible through the other.
-
-Shared mutable state is the root of many bugs: a function that "only reads" a list and
-quietly modifies it, a cached object changed by another screen, a data race between two
-threads. Values remove the whole category, because nobody else can hold your copy.
-
-## How Swift does it
-
-Structs, enums and tuples are value types, and so are `String`, `Array`, `Dictionary` and
-`Set`. Classes, actors and closures are reference types. `let` means different things for
-each:
-
-```swift
-struct Size { var w: Int }
-final class Box { var w = 0 }
-
-let s = Size(w: 1)
-// s.w = 2            // error: the whole value is constant
-let b = Box()
-b.w = 2               // fine: the reference is constant, the object is not
-```
-
-Copying a big array on every assignment would be slow, so the standard collections use
-**copy-on-write** (COW). A copy shares the underlying buffer, which makes assignment O(1),
-and the buffer is duplicated only when one of the sharing values is mutated. A function
-that receives an array and only reads it never pays for a copy.
-
-You can give your own types the same behaviour: keep the data in a private class instance,
-and before every mutation call `isKnownUniquelyReferenced(&storage)`. If it returns `false`,
-the storage is shared, so replace it with a fresh copy first.
-
-```swift
-if !isKnownUniquelyReferenced(&storage) {
-    storage = storage.copy()
-}
-```
-
-Value types also matter for Swift 6 concurrency: a struct whose properties are all
-`Sendable` is itself `Sendable` and can cross between tasks and actors safely, while a
-class with mutable state cannot.
-
-## Pitfalls and compiler errors
-
-- *"cannot assign to property: 'p' is a 'let' constant"*: a `let` struct is fully
-  immutable. Declare it with `var` if it must change.
-- *"left side of mutating operator isn't mutable: 'self' is immutable"*: a method that
-  changes a struct's properties must be marked `mutating`.
-- *"passing value of type 'S' to an inout parameter requires explicit '&'"*:
-  `isKnownUniquelyReferenced` takes its argument `inout`, so write `&storage`, and the
-  storage must be a `var`.
-- **A class inside a struct is shared.** Copying the struct copies the reference, not the
-  object, so both copies see the same mutations. This quietly breaks value semantics unless
-  you add copy-on-write.
-
-## What you will practise
-
-You will contrast a struct and a class, watch arrays copy on write and a class inside a
-struct stay shared, and build a copy-on-write list by hand. The challenge is a `Document`
-type whose copies are O(1) and share storage until one of them is changed.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u21-c1-values-and-references"
-title = "Values, references and copy-on-write"
-points = 5
-difficulty = 21
-intro = '''
-Value semantics are a guarantee about behaviour, not about memory layout. Copy-on-write
-delivers that guarantee cheaply: copies share one buffer until the first write, so a copy
-costs O(1) and the O(n) duplication happens only when it is really needed.
-'''
-body = '''
-## Two kinds of assignment
-
-```swift
-var a = [1, 2, 3]
-var b = a          // value: b is an independent array
-b.append(4)        // a is still [1, 2, 3]
-
-final class Counter { var n = 0 }
-let x = Counter()
-let y = x          // reference: y is the same object as x
-y.n += 1           // x.n is now 1 too
-```
-
-`===` asks whether two references point to the same object. Values have no identity to ask
-about, only contents.
-
-## Copy-on-write underneath
-
-`b = a` above doesn't copy three integers. Both arrays point to one shared buffer with a
-reference count of 2. When `b.append(4)` runs, the array sees the buffer is shared, copies it,
-and appends to its own copy. The next `b.append` finds its buffer unique and appends in
-place. So:
-
-- copying a collection is **O(1)**;
-- the first mutation after a copy is **O(n)**;
-- later mutations of a uniquely owned value are as cheap as ever.
-
-## Doing it yourself
-
-A custom type gets the same behaviour from three pieces:
-
-1. a `final class` that holds the data (the storage);
-2. a struct with a `private var storage` of that class;
-3. a check in every mutating method:
-
-```swift
-mutating func append(_ x: Int) {
-    if !isKnownUniquelyReferenced(&storage) {
-        storage = Storage(storage.items)   // shared: make our own copy first
-    }
-    storage.items.append(x)
-}
-```
-
-`isKnownUniquelyReferenced` returns `true` only when exactly one strong reference to the
-object exists, which is the moment when mutating in place cannot be observed by anyone
-else. Read-only members, such as a computed `items` property, need no check at all.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u21-d1-struct-vs-class"
-title = "Copy a struct, share a class"
-points = 10
-difficulty = 21
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-The same two-field point behaves completely differently as a struct and as a class.
-Assigning the struct duplicates the data, assigning the class duplicates only the reference,
-and `===` confirms that two names point to one object.
-'''
-prompt = '''
-Assign and modify a struct point and a class point, and compare what happens to the
-original in each case.
-
-**Why:** knowing which kind of assignment you are doing is the first step in reasoning about
-who can change your data.
-'''
-target = '''
-struct PointValue {
-    var x: Int
-    var y: Int
-}
-
-final class PointObject {
-    var x: Int
-    var y: Int
-
-    init(x: Int, y: Int) {
-        self.x = x
-        self.y = y
-    }
-}
-
-let a = PointValue(x: 1, y: 1)
-var b = a
-b.x = 99
-print("struct: a.x =", a.x, "b.x =", b.x)
-
-let c = PointObject(x: 1, y: 1)
-let d = c
-d.x = 99
-print("class:  c.x =", c.x, "d.x =", d.x, "same object:", c === d)
-
-let e = PointObject(x: 1, y: 1)
-print("equal contents, other object:", c === e)
-'''
-line_comments = [
-  "A value type.",
-  "Stored inside the value itself.",
-  "",
-  "",
-  "",
-  "A reference type; `final` means no subclasses.",
-  "Stored inside a heap object.",
-  "",
-  "",
-  "Classes have no memberwise initializer, so we write one.",
-  "`self.x` is the property, `x` the parameter.",
-  "",
-  "",
-  "",
-  "",
-  "A constant struct: none of its properties can change.",
-  "`b` gets its own copy of the data.",
-  "Changes only `b`.",
-  "Prints `struct: a.x = 1 b.x = 99`.",
-  "",
-  "A constant reference to a new object.",
-  "`d` is a second reference to the same object.",
-  "Allowed although `d` is a `let`: the object itself is mutable.",
-  "Prints `class:  c.x = 99 d.x = 99 same object: true`.",
-  "",
-  "A different object with the same contents.",
-  "`===` checks identity, not contents; prints `false`.",
-]
-explanation = '''
-`var b = a` copies the struct, so setting `b.x` leaves `a.x` at 1. `let d = c` copies only the
-reference: `c` and `d` name one object, so the change made through `d` shows up through `c`,
-and `c === d` is `true`. Notice that `d.x = 99` compiles even though `d` is a `let`; `let`
-only stops `d` from pointing at a different object. With the struct, `let a` would forbid
-`a.x = 99` entirely. The last line shows that identity is not equality: `e` has the same
-contents as `c` but is a different object.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u21-d2-cow-and-shared-class"
-title = "Arrays copy on write; a class inside a struct is shared"
-points = 10
-difficulty = 21
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Standard collections behave as values: a copied array can be changed without touching the
-original. Store a class instance inside a struct, though, and copying the struct copies only
-the reference, so the two "independent" values quietly share that object.
-'''
-prompt = '''
-Copy an array and modify the copy, then copy a struct that contains a class instance and see
-the class's state shared between the two copies.
-
-**Why:** this is the most common way value semantics break in real code, and spotting it
-early saves long debugging sessions.
-'''
-target = '''
-let scores = [10, 20, 30]
-var backup = scores
-backup.append(40)
-print("scores:", scores, "backup:", backup)
-
-final class Tags {
-    var values: [String] = []
-}
-
-struct Article {
-    var title: String
-    let tags = Tags()
-}
-
-var draft = Article(title: "Draft")
-draft.tags.values.append("swift")
-var published = draft
-published.title = "Published"
-published.tags.values.append("news")
-
-print(draft.title, draft.tags.values)
-print(published.title, published.tags.values)
-print("tags shared:", draft.tags === published.tags)
-'''
-line_comments = [
-  "An array is a value type.",
-  "Shares the buffer for now: an O(1) copy.",
-  "The first write copies the buffer, then appends.",
-  "Prints `scores: [10, 20, 30] backup: [10, 20, 30, 40]`.",
-  "",
-  "A small reference type holding mutable state.",
-  "Each instance owns one array.",
-  "",
-  "",
-  "A struct, so it looks like a value...",
-  "...and this property really is copied with it...",
-  "...but this one holds a reference to a `Tags` object.",
-  "",
-  "",
-  "The memberwise initializer skips `tags`, which has a default.",
-  "Mutates the object, not the struct's own storage.",
-  "Copies the struct: the title, and the reference to the same `Tags`.",
-  "Changes only the copy's title.",
-  "Appends to the one shared `Tags` object.",
-  "",
-  'Prints `Draft ["swift", "news"]`: the draft sees the new tag.',
-  'Prints `Published ["swift", "news"]`.',
-  "Prints `tags shared: true`.",
-]
-explanation = '''
-The array behaves as a value: appending to `backup` copies the shared buffer first, so
-`scores` keeps its three elements. `Article` is a struct, and its `title` is copied with it,
-so renaming `published` leaves `draft` alone. Its `tags` property, however, stores a
-reference to a `Tags` object, and copying the struct copies only that reference. The "news"
-tag added through `published` therefore appears in `draft` too. Notice also that
-`draft.tags.values.append` compiles even though `tags` is a `let`: as with any class, the
-reference is constant but the object is not.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u21-d3-manual-cow"
-title = "Copy-on-write by hand"
-points = 10
-difficulty = 21
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-`isKnownUniquelyReferenced` tells a struct whether it is the only owner of its storage
-object. Checking it before every mutation is how the standard library implements
-copy-on-write, and how your own types can be cheap to copy and still behave as values.
-'''
-prompt = '''
-Build an `IntList` struct that keeps its items in a private class and copies that storage
-only when it is shared, printing a line whenever a copy happens.
-
-**Why:** copy-on-write is how Swift makes value semantics fast, and the same few lines turn
-any class-backed type into a safe value type.
-'''
-target = '''
-final class Buffer {
-    var items: [Int]
-    init(_ items: [Int]) { self.items = items }
-}
-
-struct IntList {
-    private var buffer = Buffer([])
-
-    var items: [Int] { buffer.items }
-    var storageID: ObjectIdentifier { ObjectIdentifier(buffer) }
-
-    mutating func append(_ value: Int) {
-        if !isKnownUniquelyReferenced(&buffer) {
-            print("  copying \(buffer.items.count) items")
-            buffer = Buffer(buffer.items)
-        }
-        buffer.items.append(value)
-    }
-}
-
-var first = IntList()
-first.append(1)
-first.append(2)
-var second = first
-print("shared before write:", first.storageID == second.storageID)
-second.append(3)
-print("shared after write:", first.storageID == second.storageID)
-print(first.items, second.items)
-second.append(4)
-print(second.items)
-'''
-line_comments = [
-  "The storage: a class, so copies of the struct can share it.",
-  "The actual data.",
-  "Creates storage holding the given items.",
-  "",
-  "",
-  "A struct that behaves as a value.",
-  "Private, so every change must go through our methods.",
-  "",
-  "Reading needs no check: it cannot affect other copies.",
-  "Identifies the storage object, to see when it is shared.",
-  "",
-  "Every mutating method follows the same pattern.",
-  "`true` only if this struct holds the only reference.",
-  "Shows when a real copy happens.",
-  "Replaces the shared storage with a private copy.",
-  "",
-  "Now it is safe to mutate in place.",
-  "",
-  "",
-  "",
-  "Starts with one storage object.",
-  "Unique owner: appends in place, no copy.",
-  "Still unique, still no copy.",
-  "Copying the struct copies only the reference: O(1).",
-  "Prints `shared before write: true`.",
-  "Shared storage: prints `  copying 2 items`, then appends.",
-  "Prints `shared after write: false`.",
-  "Prints `[1, 2] [1, 2, 3]`: `first` was not affected.",
-  "`second` is now the unique owner of its own storage: no copy.",
-  "Prints `[1, 2, 3, 4]`.",
-]
-explanation = '''
-The first two appends find `first` the only owner of its buffer and mutate in place. `var
-second = first` copies the struct, which means one more reference to the same buffer, so
-both report the same `storageID`. When `second.append(3)` runs, the check sees two
-references and copies first, printing `  copying 2 items`; from then on the two lists have
-separate storage and `first` still reads `[1, 2]`. The final append is silent because
-`second` now owns its buffer alone. A copy happened exactly once, when it was needed.
+justification_pt = '''
+Ler percorre o texto, e comparar percorre os k números de cada versão.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u20-x2-email"
+title = "The same address twice"
+points = 25
+difficulty = 20
+task = "fix"
+entry = "Email"
+intro = "Equal ones in different drawers."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+Two `Email` are equal without looking at capitals. The `==` is right, but a set keeps the same address twice: the hash does not respect the rule. **Fix it.** The `text` has to stay as it was written.
+
+- `Email(text: "Ana@mail.com")` and `Email(text: "ana@mail.com")` → a single one in a set
+'''
+starter = '''
+struct Email: Hashable {
+    let text: String
+
+    static func == (a: Email, b: Email) -> Bool {
+        a.text.lowercased() == b.text.lowercased()
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(text)
+    }
+}
+'''
+tests = '''
+test("equal ones have the same hash") {
+    let a = Email(text: "Ana@mail.com"), b = Email(text: "ana@MAIL.com")
+    self.equal(a, b)
+    self.equal(a.hashValue, b.hashValue)
+}
+test("a set sees a single one") {
+    let list = (0..<100).flatMap { [Email(text: "USER\($0)@x.ao"), Email(text: "user\($0)@x.ao")] }
+    self.equal(Set(list).count, 100)
+}
+test("different ones") { self.expect(Email(text: "a@x") != Email(text: "b@x"), "they are different") }
+test("the text does not change") { self.equal(Email(text: "Ana@X.ao").text, "Ana@X.ao") }
+'''
+hints = [
+  { en = "The hash has to see exactly what the `==` compares.", pt = "O hash tem de ver exactamente o que o `==` compara." },
+  { en = "`hasher.combine(text.lowercased())`", pt = "`hasher.combine(text.lowercased())`" },
+]
+[unit.step.pt]
+title = "O mesmo endereço duas vezes"
+intro = "Iguais em gavetas diferentes."
+instructions = '''
+Dois `Email` são iguais sem olhar a maiúsculas. O `==` está certo, mas um conjunto guarda duas vezes o mesmo endereço: o hash não respeita a regra. **Corrige-o.** O `text` tem de ficar como foi escrito.
+
+- `Email(text: "Ana@mail.com")` e `Email(text: "ana@mail.com")` → um só num conjunto
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+struct Email: Hashable {
+    let text: String
+
+    static func == (a: Email, b: Email) -> Bool {
+        a.text.lowercased() == b.text.lowercased()
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(text.lowercased())
+    }
+}
+'''
+justification = '''
+The n letters are changed to small letters each time.
+'''
+justification_pt = '''
+As n letras passam a minúsculas de cada vez.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u20-x3-walk"
+title = "How many places?"
+points = 30
+difficulty = 20
+task = "complete"
+entry = "placesVisited"
+intro = "A struct inside a set."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+A robot starts at `(0, 0)` and follows orders: `N` goes up one (`y + 1`), `S` goes down, `E` goes to the right (`x + 1`) and `W` to the left. The other letters do nothing. **Complete** `placesVisited`, which says in how many **different** places it was, counting the first.
+
+- `placesVisited("NESW")` → `4` (it goes back to the beginning)
+- `placesVisited("NNN")` → `4`
+'''
+starter = '''
+struct Place: Hashable {
+    var x = 0
+    var y = 0
+}
+
+// Return in how many different places the robot was.
+func placesVisited(_ orders: String) -> Int {
+    var here = Place()
+    var visited: [Place] = [here]
+    for order in orders {
+        switch order {
+        case "N": here.y += 1
+        // TODO: the other three
+        default: continue
+        }
+        visited.append(here)
+    }
+    // TODO: it counts repeated places
+    return visited.count
+}
+'''
+tests = '''
+test("examples") {
+    self.equal(placesVisited("NESW"), 4)
+    self.equal(placesVisited("NNN"), 4)
+}
+test("back and forth") { self.equal(placesVisited("NSNSNS"), 2) }
+test("to the sides") {
+    self.equal(placesVisited("EEWWW"), 4)
+    self.equal(placesVisited("SS"), 3)
+}
+test("nothing") {
+    self.equal(placesVisited(""), 1)
+    self.equal(placesVisited("x?"), 1)
+}
+'''
+hints = [
+  { en = "Change `visited` to a `Set<Place>`, and `append` to `insert`.", pt = "Troca o `visited` por um `Set<Place>`, e o `append` por `insert`." },
+  { en = "`case \"S\": here.y -= 1`, `case \"E\": here.x += 1`, `case \"W\": here.x -= 1`", pt = "`case \"S\": here.y -= 1`, `case \"E\": here.x += 1`, `case \"W\": here.x -= 1`" },
+]
+[unit.step.pt]
+title = "Quantos sítios?"
+intro = "Um struct dentro de um conjunto."
+instructions = '''
+Um robô começa em `(0, 0)` e segue ordens: `N` sobe um (`y + 1`), `S` desce, `E` vai para a direita (`x + 1`) e `W` para a esquerda. As outras letras não fazem nada. **Completa** a `placesVisited`, que diz em quantos sítios **diferentes** esteve, a contar com o primeiro.
+
+- `placesVisited("NESW")` → `4` (volta ao princípio)
+- `placesVisited("NNN")` → `4`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+struct Place: Hashable {
+    var x = 0
+    var y = 0
+}
+
+// Return in how many different places the robot was.
+func placesVisited(_ orders: String) -> Int {
+    var here = Place()
+    var visited: Set<Place> = [here]
+    for order in orders {
+        switch order {
+        case "N": here.y += 1
+        case "S": here.y -= 1
+        case "E": here.x += 1
+        case "W": here.x -= 1
+        default: continue
+        }
+        visited.insert(here)
+    }
+    return visited.count
+}
+'''
+justification = '''
+One insertion in the set for each of the n orders.
+'''
+justification_pt = '''
+Uma entrada no conjunto por cada uma das n ordens.
+'''
+
+[[unit]]
+id = "sw-u21-value-semantics"
+title = "Copies that do not weigh"
+intro = '''
+In Swift, `var b = a` gives you a copy that nobody else can change. With a list of a million values that should be slow, and it is not. In this unit you see the trick, called **copy on write**, and you do it yourself.
+'''
+difficulty = 21
+level = "intermediate"
+
+[unit.pt]
+title = "Cópias que não pesam"
+intro = '''
+Em Swift, o `var b = a` dá-te uma cópia em que mais ninguém pode mexer. Com uma lista de um milhão de valores isso devia ser lento, e não é. Nesta unidade vês o truque, que se chama **copiar ao escrever**, e fá-lo tu.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u21-lesson"
+title = "Copy only when you write"
+points = 5
+difficulty = 21
+intro = '''
+Values, objects inside values, and who else is using it.
+'''
+[unit.step.pt]
+title = "Copiar só ao escrever"
+intro = '''
+Valores, objectos dentro de valores, e quem mais o está a usar.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "values"
+md.en = '''
+## Nobody changes what is yours
+
+With values, whoever receives a copy can do what they like with it: yours does not change. It is easier to think that way, because you only have to look at your own code.
+
+To let a function change your value, you say so on both sides, with `inout` and `&`.
+'''
+md.pt = '''
+## Ninguém mexe no que é teu
+
+Com valores, quem recebe uma cópia pode fazer dela o que quiser: a tua não muda. Assim é mais fácil pensar, porque só tens de olhar para o teu próprio código.
+
+Para deixares uma função mudar o teu valor, di-lo dos dois lados, com `inout` e `&`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "values-run"
+code = '''
+struct Trip {
+    var city: String
+    var days: [String]
+}
+
+func shorten(_ trip: Trip) -> Trip {
+    var copy = trip
+    copy.days.removeLast()
+    return copy
+}
+
+func rename(_ trip: inout Trip, to city: String) {
+    trip.city = city
+}
+
+var plan = Trip(city: "Lobito", days: ["sea", "market", "rest"])
+let short = shorten(plan)
+print(plan.days.count, short.days.count)
+
+rename(&plan, to: "Namibe")
+print(plan.city, short.city)
+'''
+output = '''
+3 2
+Namibe Lobito
+'''
+note.en = '''
+The list inside the struct was copied together with it.
+'''
+note.pt = '''
+A lista dentro do struct foi copiada com ele.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "loop-copy"
+code = '''
+struct Player { var points = 0 }
+var players = [Player(), Player()]
+for p in players {
+    p.points += 1
+}
+print(players.map { $0.points })
+'''
+error = "left side of mutating operator isn't mutable: 'p' is a 'let' constant"
+fixed = '''
+struct Player { var points = 0 }
+var players = [Player(), Player()]
+for i in players.indices {
+    players[i].points += 1
+}
+print(players.map { $0.points })
+'''
+note.en = '''
+In the loop, `p` is a copy: even with `for var p`, the list would stay the same. Change it in its place, by the position.
+'''
+note.pt = '''
+No ciclo, o `p` é uma cópia: mesmo com `for var p`, a lista ficava igual. Muda-o no sítio dele, pela posição.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "trap"
+md.en = '''
+## The trap: an object inside
+
+If a struct keeps an object of a **class**, copying the struct copies only the way to that object. The two «copies» share it, and changing one changes the other. It looks like a value, and is not.
+'''
+md.pt = '''
+## A armadilha: um objecto lá dentro
+
+Se um struct guarda um objecto de uma **classe**, copiar o struct copia só o caminho até esse objecto. As duas «cópias» partilham-no, e mudar uma muda a outra. Parece um valor, e não é.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "trap-run"
+code = '''
+final class Pages { var list = ["intro"] }
+
+struct Book {
+    var title: String
+    var pages = Pages()
+}
+
+let first = Book(title: "one")
+var second = first
+second.title = "two"
+second.pages.list.append("end")
+
+print(first.title, first.pages.list)
+print(second.title, second.pages.list)
+print(first.pages === second.pages)
+'''
+output = '''
+one ["intro", "end"]
+two ["intro", "end"]
+true
+'''
+note.en = '''
+`first` is even a `let`, and changed. The title is fine, because it is a value.
+'''
+note.pt = '''
+O `first` até é um `let`, e mudou. O título está bem, porque é um valor.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "cow"
+md.en = '''
+## Copy on write
+
+`Array`, `String` and `Dictionary` keep an object inside, and even so they are values. How? Before writing, they ask: **am I the only one using it?** If so, they write there. If not, first they make a copy.
+
+The question is `isKnownUniquelyReferenced(&storage)`. This way, a copy that nobody changes costs nothing.
+'''
+md.pt = '''
+## Copiar ao escrever
+
+O `Array`, o `String` e o `Dictionary` guardam um objecto lá dentro, e mesmo assim são valores. Como? Antes de escrever, perguntam: **sou o único a usá-lo?** Se sim, escrevem lá. Se não, primeiro fazem uma cópia.
+
+A pergunta é `isKnownUniquelyReferenced(&storage)`. Assim, uma cópia em que ninguém mexe não custa nada.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "cow-run"
+code = '''
+final class Box {
+    var items: [Int]
+    init(_ items: [Int]) { self.items = items }
+}
+
+struct Bag {
+    private var box = Box([1])
+    var items: [Int] { box.items }
+
+    mutating func add(_ n: Int) {
+        if !isKnownUniquelyReferenced(&box) {
+            box = Box(box.items)
+        }
+        box.items.append(n)
+    }
+}
+
+let a = Bag()
+var b = a
+b.add(2)
+b.add(3)
+print(a.items, b.items)
+'''
+
+[[unit.step.lesson.frames]]
+line = 19
+stack = [
+  { name = "a", value = "string", to = "x1" },
+  { name = "b", value = "string", to = "x1" },
+]
+heap = [
+  { id = "x1", value = "[1]" },
+]
+[unit.step.lesson.frames.note]
+en = "The copy was only of the way: a single box, used by both."
+pt = "A cópia foi só do caminho: uma só caixa, usada pelos dois."
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "a", value = "string", to = "x1" },
+  { name = "b", value = "string", to = "x2" },
+]
+heap = [
+  { id = "x1", value = "[1]" },
+  { id = "x2", value = "[1]" },
+]
+[unit.step.lesson.frames.note]
+en = "`b` wants to write, and is not the only one. It makes its own box."
+pt = "O `b` quer escrever, e não é o único. Faz uma caixa sua."
+
+[[unit.step.lesson.frames]]
+line = 14
+stack = [
+  { name = "a", value = "string", to = "x1" },
+  { name = "b", value = "string", to = "x2" },
+]
+heap = [
+  { id = "x1", value = "[1]" },
+  { id = "x2", value = "[1, 2]" },
+]
+[unit.step.lesson.frames.note]
+en = "Now it can write without anybody noticing."
+pt = "Agora pode escrever sem que ninguém note."
+
+[[unit.step.lesson.frames]]
+line = 14
+stack = [
+  { name = "a", value = "string", to = "x1" },
+  { name = "b", value = "string", to = "x2" },
+]
+heap = [
+  { id = "x1", value = "[1]" },
+  { id = "x2", value = "[1, 2, 3]" },
+]
+[unit.step.lesson.frames.note]
+en = "In the second `add` it was already the only one: no copy."
+pt = "No segundo `add` já era o único: nenhuma cópia."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-mutating"
+code = '''
+final class Box { var n = 0 }
+struct Counter {
+    private var box = Box()
+    var n: Int { box.n }
+    func add() {
+        if !isKnownUniquelyReferenced(&box) { box = Box() }
+        box.n += 1
+    }
+}
+let c = Counter()
+c.add()
+print(c.n)
+'''
+error = "cannot pass immutable value as inout argument: 'self' is immutable"
+fixed = '''
+final class Box { var n = 0 }
+struct Counter {
+    private var box = Box()
+    var n: Int { box.n }
+    mutating func add() {
+        if !isKnownUniquelyReferenced(&box) {
+            let copy = Box()
+            copy.n = box.n
+            box = copy
+        }
+        box.n += 1
+    }
+}
+var c = Counter()
+c.add()
+print(c.n)
+'''
+note.en = '''
+Whoever writes has to be `mutating`: it may change the box for another one. The first version also lost the count when copying.
+'''
+note.pt = '''
+Quem escreve tem de ser `mutating`: pode trocar a caixa por outra. A primeira versão também perdia a contagem ao copiar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "identity-run"
+code = '''
+final class Note { var text = "" }
+
+let a = Note()
+let b = a
+let c = Note()
+print(ObjectIdentifier(a) == ObjectIdentifier(b))
+print(ObjectIdentifier(a) == ObjectIdentifier(c))
+
+var unique = Note()
+print(isKnownUniquelyReferenced(&unique))
+let other = unique
+print(isKnownUniquelyReferenced(&unique), other === unique)
+'''
+output = '''
+true
+false
+true
+false true
+'''
+note.en = '''
+`ObjectIdentifier` is the identity of an object as a value: it can be kept and compared.
+'''
+note.pt = '''
+O `ObjectIdentifier` é a identidade de um objecto como um valor: pode guardar-se e comparar-se.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "cost"
+question.en = "`let b = a`, with a list of a million numbers. When is it copied?"
+question.pt = "`let b = a`, com uma lista de um milhão de números. Quando é que ela é copiada?"
+options = [
+  { en = "In that line", pt = "Nessa linha" },
+  { en = "When one of the two is changed", pt = "Quando uma das duas for mudada" },
+  { en = "Never: they are always the same", pt = "Nunca: são sempre a mesma" },
+]
+answer = 1
+why.en = "Before writing, the list sees that it is not the only one, and only then does it copy."
+why.pt = "Antes de escrever, a lista vê que não é a única, e só então copia."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Change someone's value", pt = "Mudar o valor de alguém" },
+    { en = "`func f(_ x: inout Trip)`, `f(&trip)`", pt = "`func f(_ x: inout Trip)`, `f(&trip)`" },
+  ],
+  [
+    { en = "Change inside a list", pt = "Mudar dentro de uma lista" },
+    { en = "`list[i].points += 1`", pt = "`list[i].points += 1`" },
+  ],
+  [
+    { en = "Am I the only one?", pt = "Sou o único?" },
+    { en = "`isKnownUniquelyReferenced(&storage)`", pt = "`isKnownUniquelyReferenced(&storage)`" },
+  ],
+  [
+    { en = "Copy before writing", pt = "Copiar antes de escrever" },
+    { en = "`if !isKnownUniquelyReferenced(&s) { s = s.copy() }`", pt = "`if !isKnownUniquelyReferenced(&s) { s = s.copy() }`" },
+  ],
+  [
+    { en = "The identity of an object", pt = "A identidade de um objecto" },
+    { en = "`ObjectIdentifier(object)`", pt = "`ObjectIdentifier(object)`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u21-x1-cow-document"
-title = "A copy-on-write Document"
+title = "A document with copy on write"
 points = 30
 difficulty = 21
+task = "write"
 entry = "Document"
-intro = '''
-Editors, undo stacks and snapshot-based state stores all need values that are cheap to copy
-and safe to change. Copy-on-write gives both: copies are O(1) because they share storage,
-each mutation first checks for sharing, and only then does an O(n) copy happen, at most once
-per divergence.
-'''
+intro = "The trick of the lists, done by you."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Complete `Document`, a struct that keeps its lines and the `revision` in an object of the class `DocumentStorage`. The `storageID` is the `ObjectIdentifier` of that object.
 
-Implement a `Document` struct with value semantics and copy-on-write storage:
-
-```swift
-struct Document {
-    init(lines: [String] = [])
-    var lines: [String] { get }
-    var revision: Int { get }
-    var storageID: ObjectIdentifier { get }
-    mutating func append(_ line: String)
-    mutating func replace(at index: Int, with line: String) -> Bool
-}
-```
-
-Rules:
-
-- Keep the state (the lines and the revision) in a **class instance** (the starter has an
-  empty `DocumentStorage` class for you to fill). `storageID` is `ObjectIdentifier` of that
-  instance.
-- `revision` starts at 0 and goes up by 1 on every **successful** mutation. A copy starts
-  with the revision of the value it was copied from.
-- Copying a `Document` must not copy the storage: right after `var b = a`,
-  `a.storageID == b.storageID`.
-- Before mutating, copy the storage **only if it is shared**
-  (`isKnownUniquelyReferenced`). After a mutation of a shared value, the two values have
-  different storage, and the other one still has its old lines and revision.
-- A mutation of a **uniquely owned** document must keep its storage: `storageID` doesn't
-  change.
-- `replace(at:with:)` returns `false` and changes nothing when `index` is out of range,
-  including negative indices: no revision bump, no copy, no crash. Otherwise it replaces the
-  line and returns `true`.
-
-Example:
+- `revision` starts at 0 and goes up by 1 in each change that **succeeds**. A copy starts with that of the original.
+- Copying a document does not copy the object: right after `var b = a`, the two `storageID` are equal.
+- Before changing, copy the object **only if it is shared**. The other document stays as it was.
+- If it is the only one, the change is made in the same object, and the `storageID` stays the same.
+- `replace` returns `false`, without changing or copying anything, if the position does not exist, also when it is negative.
 
 ```swift
 var a = Document(lines: ["hello"])
-var b = a                  // a.storageID == b.storageID
-b.append("world")          // b gets its own storage
+var b = a
+b.append("world")
 // a.lines == ["hello"], a.revision == 0
 // b.lines == ["hello", "world"], b.revision == 1
 ```
-
-**Hint:** write one `private mutating func makeUnique()` and call it from both mutating
-methods, after the bounds check in `replace`.
-
-Hidden tests decide correctness.
 '''
 starter = '''
 /// Holds a document's state. Add the stored properties you need (lines, revision…).
@@ -13607,7 +14063,34 @@ tests = '''
             self.equal(d.storageID, id)
         }
 '''
+hints = [
+  { en = "The struct has a single property, `private var storage: DocumentStorage`, and reads everything from there.", pt = "O struct tem uma só propriedade, `private var storage: DocumentStorage`, e lê tudo de lá." },
+  { en = "Write a `private mutating func makeUnique()` with the question of the lesson, and call it before each change.", pt = "Escreve uma `private mutating func makeUnique()` com a pergunta da lição, e chama-a antes de cada mudança." },
+  { en = "In `replace`, first `guard storage.lines.indices.contains(index) else { return false }`, and only then `makeUnique()`.", pt = "No `replace`, primeiro `guard storage.lines.indices.contains(index) else { return false }`, e só depois `makeUnique()`." },
+]
+[unit.step.pt]
+title = "Um documento que copia ao escrever"
+intro = "O truque das listas, feito por ti."
+instructions = '''
+Completa o `Document`, um struct que guarda as linhas e a `revision` num objecto da classe `DocumentStorage`. O `storageID` é o `ObjectIdentifier` desse objecto.
+
+- A `revision` começa em 0 e sobe 1 em cada mudança que **resulta**. Uma cópia começa com a do original.
+- Copiar um documento não copia o objecto: logo depois de `var b = a`, os dois `storageID` são iguais.
+- Antes de mudar, copia o objecto **só se for partilhado**. O outro documento fica como estava.
+- Se for o único, a mudança faz-se no mesmo objecto, e o `storageID` mantém-se.
+- O `replace` devolve `false`, sem mudar nem copiar nada, se a posição não existir, também quando é negativa.
+
+```swift
+var a = Document(lines: ["hello"])
+var b = a
+b.append("world")
+// a.lines == ["hello"], a.revision == 0
+// b.lines == ["hello", "world"], b.revision == 1
+```
+'''
 [unit.step.gabarito]
+time = "O(1) to copy; O(1) amortized per unshared mutation; O(n) for the first write after a copy"
+space = "O(n)"
 solution = '''
 /// Holds a document's state.
 final class DocumentStorage {
@@ -13658,27 +14141,218 @@ struct Document {
     }
 }
 '''
-time = "O(1) to copy; O(1) amortized per unshared mutation; O(n) for the first write after a copy"
-space = "O(n)"
 justification = '''
-Let `n` be the number of lines. Copying a `Document` copies one reference and bumps a
-reference count, so it is **O(1)** no matter how long the document is. Reading `lines`
-returns the stored array, which is itself copy-on-write, so it is O(1) as well.
+Copying is copying one way. Only the first change after a copy has to copy the n lines.
+'''
+justification_pt = '''
+Copiar é copiar um caminho. Só a primeira mudança depois de uma cópia é que tem de copiar as n linhas.
+'''
 
-`isKnownUniquelyReferenced` is an O(1) check of the reference count. When the storage is
-unique, `append` is an amortized **O(1)** array append and `replace` is an O(1) assignment.
-When the storage is shared, the first mutation copies it, **O(n)**; after that the value owns
-its storage and later mutations are cheap again. Each divergence between copies therefore
-pays for at most one O(n) copy.
+[[unit.step]]
+kind = "challenge"
+id = "sw-u21-x2-board"
+title = "Two games, one board"
+points = 25
+difficulty = 21
+task = "fix"
+entry = "Board"
+intro = "A struct that shares without meaning to."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`Board` is a struct, but its copies change together. A computer that tries out moves on a copy spoils the real game. **Fix it** so that each copy is independent.
 
-A document holds its `n` lines once, so the space is **O(n)**. Copies that haven't been
-written share that memory, and only the ones that diverge pay for a second copy.
+- after `var test = game; test.play(4, "X")`, `game.cells[4]` is still `"-"`
+'''
+starter = '''
+final class Grid {
+    var cells = Array(repeating: "-", count: 9)
+}
 
-The ordering in `replace` matters: the bounds check runs before `makeUnique`, so a failed
-replace neither changes the revision nor allocates new storage. Without the uniqueness
-check, mutating `storage` would change every copy (reference semantics leaking through);
-copying unconditionally would make 20,000 appends cost O(n²) and change `storageID` on every
-call.
+struct Board {
+    private var grid = Grid()
+
+    var cells: [String] { grid.cells }
+
+    // Play in an empty cell; return false if it cannot be done.
+    mutating func play(_ i: Int, _ mark: String) -> Bool {
+        guard grid.cells.indices.contains(i), grid.cells[i] == "-" else { return false }
+        grid.cells[i] = mark
+        return true
+    }
+}
+'''
+tests = '''
+test("copies are independent") {
+    var game = Board()
+    self.equal(game.play(0, "X"), true)
+    var trial = game
+    self.equal(trial.play(4, "O"), true)
+    self.equal(game.cells[4], "-")
+    self.equal(trial.cells[4], "O")
+    self.equal(trial.cells[0], "X")
+}
+test("the original can change too") {
+    var game = Board()
+    let before = game
+    _ = game.play(8, "X")
+    self.equal(before.cells[8], "-")
+}
+test("the rules are the same") {
+    var game = Board()
+    self.equal(game.play(3, "X"), true)
+    self.equal(game.play(3, "O"), false)
+    self.equal(game.play(9, "O"), false)
+    self.equal(game.play(-1, "O"), false)
+    self.equal(game.cells.count, 9)
+}
+'''
+hints = [
+  { en = "The simplest: does the class do anything here that a list inside the struct does not?", pt = "O mais simples: a classe faz aqui alguma coisa que uma lista dentro do struct não faça?" },
+  { en = "`private(set) var cells = Array(repeating: \"-\", count: 9)`, without `Grid`.", pt = "`private(set) var cells = Array(repeating: \"-\", count: 9)`, sem a `Grid`." },
+]
+[unit.step.pt]
+title = "Dois jogos, um tabuleiro"
+intro = "Um struct que partilha sem querer."
+instructions = '''
+O `Board` é um struct, mas as cópias dele mudam juntas. Um computador que experimenta jogadas numa cópia estraga o jogo a sério. **Corrige-o** para cada cópia ser independente.
+
+- depois de `var test = game; test.play(4, "X")`, o `game.cells[4]` continua a ser `"-"`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+struct Board {
+    private(set) var cells = Array(repeating: "-", count: 9)
+
+    // Play in an empty cell; return false if it cannot be done.
+    mutating func play(_ i: Int, _ mark: String) -> Bool {
+        guard cells.indices.contains(i), cells[i] == "-" else { return false }
+        cells[i] = mark
+        return true
+    }
+}
+'''
+justification = '''
+A play changes one cell. The list copies by itself, and only when it is shared.
+'''
+justification_pt = '''
+Uma jogada muda uma casa. A lista copia-se sozinha, e só quando é partilhada.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u21-x3-undo"
+title = "Undo"
+points = 30
+difficulty = 21
+task = "complete"
+entry = "Editor"
+intro = "Keeping the past is keeping copies."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+Each state of a drawing is a value, so keeping the past is just keeping copies of it. **Complete** `Editor`:
+
+- `change` keeps the present state in the past, and then applies the change that it receives;
+- `undo` goes back to the last state kept and returns `true`, or `false` if there is none.
+
+- after `change { $0.shapes.append("circle") }` and `undo()`, there are no shapes
+'''
+starter = '''
+struct Drawing: Equatable {
+    var shapes: [String] = []
+    var color = "black"
+}
+
+struct Editor {
+    private(set) var current = Drawing()
+    private var past: [Drawing] = []
+
+    // Keep the present state, and apply the change.
+    mutating func change(_ edit: (inout Drawing) -> Void) {
+        // TODO: keep it before
+        edit(&current)
+    }
+
+    // Go back to the last state kept.
+    mutating func undo() -> Bool {
+        guard let last = past.popLast() else { return false }
+        // TODO: go back to it
+        return last == current
+    }
+}
+'''
+tests = '''
+test("undo one") {
+    var editor = Editor()
+    editor.change { $0.shapes.append("circle") }
+    self.equal(editor.current.shapes, ["circle"])
+    self.equal(editor.undo(), true)
+    self.equal(editor.current, Drawing())
+}
+test("undo several, in order") {
+    var editor = Editor()
+    editor.change { $0.shapes.append("circle") }
+    editor.change { $0.color = "red" }
+    editor.change { $0.shapes.removeAll() }
+    self.equal(editor.undo(), true)
+    self.equal(editor.current, Drawing(shapes: ["circle"], color: "red"))
+    self.equal(editor.undo(), true)
+    self.equal(editor.current, Drawing(shapes: ["circle"], color: "black"))
+}
+test("nothing to undo") {
+    var editor = Editor()
+    self.equal(editor.undo(), false)
+    self.equal(editor.current, Drawing())
+}
+'''
+hints = [
+  { en = "`past.append(current)`: it is a copy, and the next change does not touch it.", pt = "`past.append(current)`: é uma cópia, e a mudança seguinte não lhe toca." },
+  { en = "`current = last`, and `return true`.", pt = "`current = last`, e `return true`." },
+]
+[unit.step.pt]
+title = "Desfazer"
+intro = "Guardar o passado é guardar cópias."
+instructions = '''
+Cada estado de um desenho é um valor, por isso guardar o passado é só guardar cópias dele. **Completa** o `Editor`:
+
+- o `change` guarda o estado actual no passado, e depois aplica a mudança que recebe;
+- o `undo` volta ao último estado guardado e devolve `true`, ou `false` se não houver nenhum.
+
+- depois de `change { $0.shapes.append("circle") }` e `undo()`, não há figuras
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(c × n)"
+solution = '''
+struct Drawing: Equatable {
+    var shapes: [String] = []
+    var color = "black"
+}
+
+struct Editor {
+    private(set) var current = Drawing()
+    private var past: [Drawing] = []
+
+    // Keep the present state, and apply the change.
+    mutating func change(_ edit: (inout Drawing) -> Void) {
+        past.append(current)
+        edit(&current)
+    }
+
+    // Go back to the last state kept.
+    mutating func undo() -> Bool {
+        guard let last = past.popLast() else { return false }
+        current = last
+        return true
+    }
+}
+'''
+justification = '''
+A change to a shared list copies its n shapes, and c states are kept.
+'''
+justification_pt = '''
+Uma mudança numa lista partilhada copia as suas n figuras, e guardam-se c estados.
 '''
 
 # ── g5-concurrency ────────────────────────────────────────────────────────────
