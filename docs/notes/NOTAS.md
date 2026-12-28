@@ -3719,8 +3719,9 @@ As sete últimas unidades do curso de Kubernetes aplicam os teus manifestos num 
 4. A IDE só corre os comandos da lista permitida (`apply`, `get`, `rollout status|undo|history`, `wait`, `logs`) e só nos namespaces que a avaliação criou: nada de `exec`, `port-forward` nem escritas fora do namespace.
 5. Antes de cada `apply`, a IDE volta a ler o manifesto e recusa o que sairia do namespace ou do cluster: tipos fora da lista (Namespace, RBAC, CRDs…), `metadata.namespace`, `hostNetwork`, `hostPath`, `hostPort`, contentores privilegiados, e imagens que não sejam as do curso instalado (`:latest` e `imagePullPolicy: Always` incluídos).
 6. O cluster tem o seu armazenamento do Delonix (`DELONIX_ROOT`) e o seu kubeconfig na pasta de dados do dxtutor (`practice-cluster`): não descarrega nada durante a avaliação, e o teu `~/.kube/config`, os teus contentores e as tuas imagens nunca são lidos nem mudados.
-7. «Start practice cluster» e «Delete cluster» mostram o comando exacto no diálogo partilhado; `learn_cluster_start`/`learn_cluster_delete` só correm esse, e registam na auditoria antes e com o resultado. Uma recusa também fica registada.
-8. Um cluster sem uso há 20 minutos pára (o estado fica); só «Delete cluster» o apaga, e as imagens preparadas ficam.
+7. Num Mac, o Delonix trabalha dentro de uma máquina Linux: o cluster e as imagens dele ficam lá, numa pasta à parte (`~/.local/share/dxtutor-practice`), e o diálogo mostra os comandos `delonix machine ssh` que a IDE corre.
+8. «Start practice cluster» e «Delete cluster» mostram o comando exacto no diálogo partilhado; `learn_cluster_start`/`learn_cluster_delete` só correm esse, e registam na auditoria antes e com o resultado. Uma recusa também fica registada.
+9. Um cluster sem uso há 20 minutos pára (o estado fica); só «Delete cluster» o apaga, e as imagens preparadas ficam.
 
 **Dicas**
 
@@ -3730,6 +3731,7 @@ As sete últimas unidades do curso de Kubernetes aplicam os teus manifestos num 
 **Limites**
 
 - Só na app desktop, com o Delonix 0.2 ou mais recente e o kubectl na máquina. Sem eles, o cartão diz o que falta e as unidades offline continuam a ser avaliadas.
+- Num Mac, a máquina Linux do Delonix tem de existir e estar ligada (`delonix machine init` cria-a, `delonix machine start` liga-a): a IDE não o faz por ti.
 
 <sub>Cobre: `lt-cluster-start`, `lt-cluster-delete`, `learn_cluster_status`</sub>
 
