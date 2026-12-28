@@ -1,7 +1,8 @@
 // ADR-0011 C2g1/C2g2: a equipa, o Learning Track, o guia do gitflow e o «Co-Dev run» nascem na língua da interface, sem passar pelo motor de
 // tradução (lê-se o markup tal como a feature o escreve). O que vai para o modelo e para o `harness.toml` não muda.
-import { beforeEach, describe, expect, it } from "vitest";
-import { bootApp, store } from "./harness";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { plugin, rustCourse, serve } from "./learn-backend";
+import { bootApp, store, tabs, toastSpy } from "./harness";
 
 type W = Window & { LOCALE: string; RP: Record<string, () => void>; FS: Record<string, { content: string }>; ROOT: string };
 let w: W;
@@ -312,6 +313,48 @@ describe("sem o motor de tradução", () => {
       const before = d.innerHTML;
       services.i18n!.markKeys(d);
       expect(d.innerHTML).toBe(before);
+    }
+  });
+});
+
+describe("textos que ficavam em inglês com a interface em português (2026-12-27)", () => {
+  it("o aviso do tecto de autonomia e o título do separador da equipa", async () => {
+    const { setMode } = await import("../src/features/codev");
+    const { HARN, openTeam } = await import("../src/features/team");
+    const toasts = toastSpy();
+    HARN.ceiling = "assist";
+    for (const [locale, notice, title] of [
+      ["en", "This project's harness caps autonomy at Assisted", "Team & harness"],
+      ["ptAO", "O harness deste projecto limita a autonomia a Assistido", "Equipa e harness"],
+    ]) {
+      store().layoutStore.locale = locale;
+      setMode("auto");
+      expect(toasts).toHaveBeenLastCalledWith(notice);
+      tabs().closeTab("team");
+      openTeam();
+      expect(tabs().tabOf("team")!.title).toBe(title);
+    }
+  });
+
+  it("o painel dos plugins de curso", async () => {
+    const LM = await import("../src/features/learn");
+    const panel = (): string => { LM.ltOnboard(1); return document.querySelector("#onb .onb-plug")!.textContent!; };
+    store().layoutStore.locale = "ptAO";
+    const b = serve(w as never, [rustCourse()], [plugin("rust", "Rust")]);
+    try {
+      LM.ltOnboard(1);
+      await vi.waitFor(() => expect(b.calls.some(([c]) => c === "get_course")).toBe(true));
+      const pt = panel();
+      for (const p of ["Plugins de curso", "Instalar", "Qualquer pessoa pode publicar um curso: cria um com dxt plugin new"]) expect(pt).toContain(p);
+      expect(pt).not.toMatch(/Course plugins|Install\b|Anyone/);
+      store().layoutStore.locale = "en";
+      const en = panel();
+      for (const e of ["Course plugins", "Install", "Anyone can publish a course: create one with dxt plugin new and push it to GitHub."]) expect(en).toContain(e);
+    } finally {
+      delete (w as unknown as Record<string, unknown>).__TAURI__;
+      store().layoutStore.locale = "ptAO";
+      expect(panel()).toContain("Na app de desktop instalam-se mais linguagens"); // no browser
+      document.getElementById("onb")?.remove();
     }
   });
 });
