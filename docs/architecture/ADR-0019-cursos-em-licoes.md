@@ -50,12 +50,12 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K5c | Swift: 12 a 16 (enumerações, protocolos, closures, erros, genéricos) | 5 | feita (#656, 2026-12-27); provas abaixo |
 | K5d | Swift: 17 a 21 (JSON, datas, tratar texto, igualdade e hash, tipos de valor) | 5 | feita (#657, 2026-12-27); provas abaixo |
 | K5e | Swift: 22 a 28 (async/await, grupos de tarefas, actores, sequências assíncronas, result builders, ARC, iteradores) | 7 | feita (#658, 2026-12-27); provas abaixo |
-| K5f | Swift: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#659, 2026-12-28); provas abaixo |
-| K6a | Django: 1 a 5 (vistas e URLs, modelos e migrações, o ORM, templates, formulários) | 5 | feita (#661, 2026-12-28); provas abaixo |
-| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#662, 2026-12-28); provas abaixo |
-| K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | feita (#663, 2026-12-28); provas abaixo |
-| K7b | Docker: 1 a 5 (imagens, instruções, ENTRYPOINT e CMD, várias etapas, utilizadores) | 5 | em PR (2026-12-27); provas abaixo |
-| K7c | Docker: 6 a 10 | 5 | por fazer |
+| K5f | Swift: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#659, 2026-12-27); provas abaixo |
+| K6a | Django: 1 a 5 (vistas e URLs, modelos e migrações, o ORM, templates, formulários) | 5 | feita (#661, 2026-12-27); provas abaixo |
+| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#662, 2026-12-27); provas abaixo |
+| K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | feita (#663, 2026-12-27); provas abaixo |
+| K7b | Docker: 1 a 5 (imagens, instruções, ENTRYPOINT e CMD, várias etapas, utilizadores) | 5 | feita (#664, 2026-12-27); provas abaixo |
+| K7c | Docker: 6 a 10 (volumes, redes, Compose, testes de saúde, tamanho e cache) | 5 | em PR (2026-12-27); provas abaixo |
 | K7d | Podman: 1 a 5 | 5 | por fazer |
 | K7e | Podman: 6 a 10 | 5 | por fazer |
 | K8 | Kubernetes | 18 | por fazer |
@@ -642,7 +642,8 @@ O avaliador 0.12.0 foi publicado por ordem do dono (2026-12-28, tag `grader-v0.1
 apontava para a 0.10.0, sem o «Correr» das lições.
 
 O CI apanhou num Podman o que o Docker deixava passar: sem privilégios (`--cap-drop=ALL`), o `root` de um contentor do Podman não
-grava na raiz (`/note.txt: Permission denied`). Um programa de uma lição que grava em execução usa o `/tmp`.
+grava na raiz (`/note.txt: Permission denied`). Um programa de uma lição que grava em execução usa o `/tmp`. O CI apanhou
+o mesmo em dois programas da K7c (o `limits` da unidade 8 e o `exit-code` da 9), corrigidos; as escritas dos `RUN` não têm este limite.
 
 1. **Testes automáticos:** num Docker a sério (29.10.2, arm64), pelo caminho da IDE, os 20 passos das cinco unidades: a saída de cada programa é
    a que a lição mostra, os erros citados aparecem, as soluções passam e os códigos iniciais falham; nada ficou no motor.
@@ -653,6 +654,30 @@ grava na raiz (`/note.txt: Permission denied`). Um programa de uma lição que g
 3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono. Por provar: o
    Podman (a VM desta máquina está parada; o CI corre-o em Linux).
+
+### K7c — Docker, unidades 6 a 10 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (25 programas): volumes, redes, Compose, testes de saúde, tamanho e cache. Dez desafios novos, dois por
+unidade. Os cinco projectos mantêm o id, os ficheiros, a solução e os pontos, com o enunciado em português e dicas.
+As verificações também ficam, menos no projecto 10, que tinha dois defeitos. O tamanho da imagem não serve de medida: o Docker com o
+armazenamento do containerd (o de uma instalação nova do 29) soma as camadas comprimidas, e a solução passava dos 65 MB; agora mede-se
+a camada do passo lento (menos de 10 MB). E uma resposta com a ordem errada passava à segunda tentativa, porque a cache já tinha essa
+construção: agora compara-se também a hora do ficheiro que o passo criou. O curso de Podman tem as mesmas duas verificações: ver na K7e.
+O curso de Docker fica todo em lições, com os mesmos 40 passos, na 2.1.0 (por publicar).
+
+O Compose não se corre, como já acontecia no projecto: criaria redes e abriria portas na máquina da pessoa. A lição di-lo, e corre à
+mão os comandos que ele faria. As redes com nome e o `-p` também só se explicam. O `docker healthcheck run` não existe no Docker (é a
+IDE que o faz): a lição di-lo, e as saídas que ela mostra vêm do `docker exec`.
+
+1. **Testes automáticos:** num Docker a sério (29.10.2, arm64), pelo caminho da IDE, os 20 passos das cinco unidades: a saída de cada programa é
+   a que a lição mostra, os erros citados aparecem, as soluções passam e os códigos iniciais falham, cada um num motor limpo; nada ficou
+   no motor. `dxt plugin validate courses/docker --strict`: 0 avisos; `cargo test` do `tutor-core`, do `tutor-plugins` e do
+   `tutor-grade` sem falhas; `ui:test` 2828/2828; arch, formato, lint e fmt a 0. Lições e enunciados desenhados pelo leitor da app
+   nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono. Por provar: o
+   Podman (a VM desta máquina está parada; o CI corre-o em Linux) e o avaliador publicado.
 
 ## Riscos
 
