@@ -5139,12 +5139,13 @@ id = "limits"
 code = '''
 FROM alpine:3.24.4
 COPY report.sh /report.sh
+RUN mkdir /data
 CMD ["sh", "/report.sh"]
 
 ### report.sh
 echo "user $(id -u)"
 echo test 2>/dev/null > /tmp/note && echo "writes in /tmp" || echo "cannot write in /tmp"
-(echo test > /note) 2>/dev/null && echo "writes in /" || echo "cannot write in /"
+(echo test > /data/note) 2>/dev/null && echo "writes in /data" || echo "cannot write in /data"
 
 ### compose.yaml
 services:
@@ -5162,11 +5163,11 @@ output = '''
 $ docker run --rm app
 user 0
 writes in /tmp
-writes in /
+writes in /data
 $ docker run --rm -u 10001:10001 --read-only --tmpfs /tmp app
 user 10001
 writes in /tmp
-cannot write in /
+cannot write in /data
 '''
 note.en = '''
 The second command is what Compose would do with this file. The image is the same: the limits come from whoever runs it.
@@ -5917,10 +5918,10 @@ COPY show.sh /show.sh
 CMD ["sh", "/show.sh"]
 
 ### show.sh
-echo "fish" > /menu.txt
-grep -q fish /menu.txt; echo "is there fish? $?"
-grep -q lobster /menu.txt; echo "is there lobster? $?"
-grep -q lobster /menu.txt || true; echo "with || true: $?"
+echo "fish" > /tmp/menu.txt
+grep -q fish /tmp/menu.txt; echo "is there fish? $?"
+grep -q lobster /tmp/menu.txt; echo "is there lobster? $?"
+grep -q lobster /tmp/menu.txt || true; echo "with || true: $?"
 '''
 output = '''
 is there fish? 0

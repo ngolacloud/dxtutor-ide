@@ -55,7 +55,7 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#662, 2026-12-27); provas abaixo |
 | K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | feita (#663, 2026-12-27); provas abaixo |
 | K7b | Docker: 1 a 5 (imagens, instruções, ENTRYPOINT e CMD, várias etapas, utilizadores) | 5 | feita (#664, 2026-12-27); provas abaixo |
-| K7c | Docker: 6 a 10 (volumes, redes, Compose, testes de saúde, tamanho e cache) | 5 | feita (#@@K7c@@, 2026-12-27); provas abaixo |
+| K7c | Docker: 6 a 10 (volumes, redes, Compose, testes de saúde, tamanho e cache) | 5 | feita (#666, 2026-12-27); provas abaixo |
 | K7d | Podman: 1 a 5 (as mesmas matérias, com o que o Podman tem de diferente) | 5 | feita (#@@K7d@@, 2026-12-27); provas abaixo |
 | K7e | Podman: 6 a 10 (volumes, redes e pods, Compose, testes de saúde, tamanho e cache) | 5 | em PR (2026-12-27); provas abaixo |
 | K8 | Kubernetes | 18 | por fazer |
@@ -642,7 +642,8 @@ O avaliador 0.12.0 foi publicado por ordem do dono (2026-12-28, tag `grader-v0.1
 apontava para a 0.10.0, sem o «Correr» das lições.
 
 O CI apanhou num Podman o que o Docker deixava passar: sem privilégios (`--cap-drop=ALL`), o `root` de um contentor do Podman não
-grava na raiz (`/note.txt: Permission denied`). Um programa de uma lição que grava em execução usa o `/tmp`.
+grava na raiz (`/note.txt: Permission denied`). Um programa de uma lição que grava em execução usa o `/tmp`. O CI apanhou
+o mesmo em dois programas da K7c (o `limits` da unidade 8 e o `exit-code` da 9), corrigidos; as escritas dos `RUN` não têm este limite.
 
 1. **Testes automáticos:** num Docker a sério (29.10.2, arm64), pelo caminho da IDE, os 20 passos das cinco unidades: a saída de cada programa é
    a que a lição mostra, os erros citados aparecem, as soluções passam e os códigos iniciais falham; nada ficou no motor.
