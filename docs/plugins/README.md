@@ -521,7 +521,8 @@ message = "The overlay pins the image to nginx:1.27.3."   # what the learner rea
 A Kubernetes step can also be checked **live** (the official course's units 12–18): the learner's
 manifests are applied to a fresh namespace of the **practice cluster** — a one-node Kubernetes that
 dxtutor creates on the learner's machine with Delonix (`delonix cluster create`, kind mode), with its
-own Delonix storage and kubeconfig, never the learner's contexts — and verified with read-only
+own Delonix storage and kubeconfig, never the learner's contexts (on a Mac it runs in Delonix's Linux
+machine, which has to be running: `delonix machine init`) — and verified with read-only
 queries. A course with a `.devcontainer/` grades in its container, which has no cluster: the grader
 sends each `kubectl` to the IDE, which checks the command, the namespace and the manifest again and
 runs it. The course declares the images its live steps use, each pinned by digest; «Prepare course»
