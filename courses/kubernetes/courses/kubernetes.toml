@@ -87,142 +87,632 @@ dependencies = [
 [[unit]]
 id = "k8s-u1-objects"
 title = "Objects: apiVersion, kind, metadata, spec"
-level = "basic"
+intro = '''
+A container runs your program on one machine. Who starts it again when it stops? Who moves it when the machine breaks? **Kubernetes** does: you write down what you want, and it works all day to keep it that way. In this unit you learn to write that wish, in a file that it understands.
+'''
 difficulty = 1
-intro = "Everything you give Kubernetes is an object written in YAML, with the same four top-level fields."
-concepts = '''
-Kubernetes is a **declarative** system. You do not tell it "start three containers"; you hand it a
-description of the state you want — *three replicas of this container, reachable under this name* —
-and its controllers work, continuously, to make the cluster match. That description is a set of
-**objects**, and you write each one as a YAML document.
+level = "basic"
 
-Every object, whatever it is, starts with the same four fields:
-
-| Field | What it says |
-|---|---|
-| `apiVersion` | which API group and version defines this kind: `v1` (the core group), `apps/v1`, `networking.k8s.io/v1` |
-| `kind` | what the object is: `Pod`, `Deployment`, `Service`, `ConfigMap`… |
-| `metadata` | who it is: `name` (required), `namespace`, `labels`, `annotations` |
-| `spec` | what you want: the desired state, different for every kind |
-
-A fifth field, `status`, is written by Kubernetes itself (what is actually running); you never write
-it in a manifest.
-
-**Names.** `metadata.name` must be unique for its kind inside a namespace. Most kinds want a
-DNS-1123 name: lowercase letters, digits and `-`, starting and ending with a letter or digit
-(`web`, `api-v2`). Uppercase letters and underscores are refused by the API server.
-
-**YAML is the syntax, the API is the meaning.** YAML is just nested maps (`key: value`), lists
-(`- item`) and scalars. Indentation is structure: two spaces per level is the Kubernetes
-convention, and tabs are not allowed. Keys are case-sensitive — `apiversion` is not
-`apiVersion`, and the API server rejects a field it does not know when it validates strictly. Several
-objects can live in one file, separated by a line with `---`.
-
-**Offline in this course.** Your manifests are graded on your machine, without a cluster: the hidden
-checks read the YAML you wrote, and later units run `kubectl kustomize`, which builds manifests
-locally. Nothing here ever talks to a cluster or reads your kubeconfig. (Even `kubectl apply
---dry-run=client` asks the API server for its schema, so it is not used.) The course was written
-against **kubectl v1.36** and its built-in Kustomize v5.8.
-
-Official docs: https://kubernetes.io/docs/concepts/overview/working-with-objects/
+[unit.pt]
+title = "Objectos: apiVersion, kind, metadata, spec"
+intro = '''
+Um contentor corre o teu programa numa máquina. Quem o arranca outra vez quando ele pára? Quem o muda de sítio quando a máquina avaria? É o **Kubernetes**: tu escreves o que queres, e ele trabalha o dia todo para que continue assim. Nesta unidade aprendes a escrever esse desejo, num ficheiro que ele percebe.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c1-objects"
-title = "A manifest is a wish, written down"
+id = "k8s-u1-lesson"
+title = "A wish, written down"
 points = 5
 difficulty = 1
 intro = '''
-What a Kubernetes object is, and the four fields every one of them has.
+You say what you want; Kubernetes finds out how.
 '''
-body = '''
-Open any Kubernetes manifest and you will find the same skeleton:
-
-```yaml
-apiVersion: v1        # the API that defines the kind
-kind: Pod             # what this object is
-metadata:
-  name: hello         # who it is
-spec: {}              # what you want (depends on the kind)
-```
-
-- `apiVersion` + `kind` together say **which schema** the rest of the document follows.
-- `metadata.name` identifies the object; it is the handle every command uses
-  (`kubectl get pod hello`).
-- `spec` is the **desired state**. Kubernetes compares it with what is running and acts on the
-  difference — that loop is what "declarative" means.
-
-In this unit you write your first objects and learn to read the errors a typo produces.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d1-namespace"
-title = "The smallest object: a Namespace"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
+[unit.step.pt]
+title = "Um desejo, por escrito"
 intro = '''
-A Namespace has no spec worth writing: the four-field skeleton is almost all of it.
+Dizes o que queres; o Kubernetes descobre como.
 '''
-prompt = '''
-Type the manifest. A Namespace is a cluster-wide object that groups other objects; it needs only a name.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "wish"
+md.en = '''
+## You do not give orders
+
+In a restaurant you do not go to the kitchen to light the stove. You write an order, and the kitchen does the rest.
+
+Kubernetes works like that. A group of machines, the **cluster**, runs your containers, and you send it files that say **what you want**: "one container with this image, called `menu`". Each thing you ask for is an **object**, and the file is a **manifest**.
+
+If the container stops, Kubernetes sees that the wish is not true any more, and starts it again. You do not need to be there.
 '''
-target = '''
+md.pt = '''
+## Não dás ordens
+
+Num restaurante não vais à cozinha acender o fogão. Escreves um pedido, e a cozinha faz o resto.
+
+O Kubernetes funciona assim. Um grupo de máquinas, o **cluster**, corre os teus contentores, e tu mandas-lhe ficheiros que dizem **o que queres**: «um contentor com esta imagem, chamado `menu`». Cada coisa que pedes é um **objecto**, e o ficheiro é um **manifesto**.
+
+Se o contentor parar, o Kubernetes vê que o desejo deixou de ser verdade, e arranca-o outra vez. Não precisas de lá estar.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "fields"
+md.en = '''
+## Four fields
+
+Every object starts with the same four fields:
+
+- `apiVersion`: which part of Kubernetes knows this kind of object. For the most basic ones it is `v1`;
+- `kind`: what it is. A **Pod** is the smallest thing that runs: one container, or a few that live together;
+- `metadata`: who it is. The `name` is required;
+- `spec`: what you want. It is different for each kind.
+
+In this unit **no cluster is used**. When you press Run, dxtutor reads your file and looks for mistakes, and then `kubectl kustomize` shows what would be sent. `kubectl` is the program that talks to Kubernetes.
+'''
+md.pt = '''
+## Quatro campos
+
+Todos os objectos começam com os mesmos quatro campos:
+
+- `apiVersion`: que parte do Kubernetes conhece este tipo de objecto. Para os mais básicos é `v1`;
+- `kind`: o que é. Um **Pod** é a coisa mais pequena que corre: um contentor, ou uns poucos que vivem juntos;
+- `metadata`: quem é. O `name` (nome) é obrigatório;
+- `spec`: o que queres. É diferente para cada tipo.
+
+Nesta unidade **não se usa nenhum cluster**. Quando carregas em Correr, o dxtutor lê o teu ficheiro e procura erros, e depois o `kubectl kustomize` mostra o que seria enviado. O `kubectl` é o programa que fala com o Kubernetes.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "first"
+code = '''
 apiVersion: v1
-kind: Namespace
+kind: Pod
 metadata:
-  name: shop
-  labels:
-    team: payments
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
 '''
-line_comments = [
-  "`v1` is the core API group: Namespaces, Pods, Services and ConfigMaps live there.",
-  "The kind: this document describes a Namespace.",
-  "Identity of the object.",
-  "A DNS-1123 name: lowercase letters, digits and `-`.",
-  "Labels are free key/value pairs you attach to any object…",
-  "…so tools and selectors can find objects by meaning, not by name.",
-]
-explanation = "A Namespace is cluster-scoped, so it has no `metadata.namespace` itself. Other objects name it in their own `metadata.namespace`."
+output = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+  - image: nginx:1.27.5-alpine
+    name: menu
 
-[[unit.step]]
-kind = "drill"
-id = "k8s-d1-pod"
-title = "A first Pod"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-The Pod is the unit Kubernetes runs: one or more containers scheduled together.
+dxtutor read Pod/menu, without a cluster, and found nothing wrong.
 '''
-prompt = '''
-Type the manifest of a Pod with one container that prints a line and then sleeps.
+note.en = '''
+The same object comes out, with the fields in alphabetical order. The last line is from dxtutor, and says that it found nothing wrong. It cannot say that the Pod works: that needs a cluster, and comes in unit 12.
 '''
-target = '''
+note.pt = '''
+Sai o mesmo objecto, com os campos por ordem alfabética. A última linha é do dxtutor, e diz que não encontrou nada de errado. Não pode dizer que o Pod funciona: para isso é preciso um cluster, e chega na unidade 12.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "skeleton"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+'''
+
+[[unit.step.lesson.frames]]
+line = 1
+stack = [
+  { name = "part", value = "\"the basic one, v1\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Kubernetes first looks at who knows this object."
+pt = "O Kubernetes vê primeiro quem conhece este objecto."
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "part", value = "\"the basic one, v1\"" },
+  { name = "object", value = "\"Pod/?\"" },
+]
+[unit.step.lesson.frames.note]
+en = "It is a Pod. Now it knows which fields to expect below."
+pt = "É um Pod. Agora já sabe que campos esperar daqui para baixo."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "part", value = "\"the basic one, v1\"" },
+  { name = "object", value = "\"Pod/menu\"" },
+]
+[unit.step.lesson.frames.note]
+en = "With a name, you can ask for it later: `kubectl get pod menu`."
+pt = "Com um nome, podes perguntar por ele depois: `kubectl get pod menu`."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "part", value = "\"the basic one, v1\"" },
+  { name = "object", value = "\"Pod/menu\"" },
+  { name = "containers", value = "1" },
+]
+[unit.step.lesson.frames.note]
+en = "The dash starts an item of a list. This Pod has a list with one container."
+pt = "O traço começa um elemento de uma lista. Este Pod tem uma lista com um contentor."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "part", value = "\"the basic one, v1\"" },
+  { name = "object", value = "\"Pod/menu\"" },
+  { name = "containers", value = "1" },
+  { name = "image", value = "\"nginx:1.27.5-alpine\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The wish is complete: one container, with this image."
+pt = "O desejo está completo: um contentor, com esta imagem."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "yaml"
+md.en = '''
+## YAML in one minute
+
+The file is written in **YAML**, which has only three things:
+
+- **a mapping**: `key: value`, one per line;
+- **a list**: each item starts with `- `;
+- **a value**: a text, a number, `true` or `false`.
+
+What is inside something goes **further to the right**, with two spaces for each level. Never use tabs. A `#` starts a comment.
+
+There is also a short way, on one line: `{name: menu}` is a mapping, and `["sh", "-c"]` is a list.
+'''
+md.pt = '''
+## YAML num minuto
+
+O ficheiro escreve-se em **YAML**, que só tem três coisas:
+
+- **um mapa**: `chave: valor`, um por linha;
+- **uma lista**: cada elemento começa com `- `;
+- **um valor**: um texto, um número, `true` ou `false`.
+
+O que está dentro de alguma coisa fica **mais à direita**, com dois espaços por nível. Nunca uses tabs. Um `#` começa um comentário.
+
+Também há uma forma curta, numa só linha: `{name: menu}` é um mapa, e `["sh", "-c"]` é uma lista.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "short"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata: {name: hello}
+spec:
+  restartPolicy: Never # run once
+  containers:
+    - name: hello
+      image: busybox:1.37.0
+      command: ["echo", "The kitchen is open."]
+'''
+output = '''
 apiVersion: v1
 kind: Pod
 metadata:
   name: hello
 spec:
   containers:
-    - name: hello
-      image: busybox:1.36
-      command: ["sh", "-c", "echo hello && sleep 3600"]
+  - command:
+    - echo
+    - The kitchen is open.
+    image: busybox:1.37.0
+    name: hello
+  restartPolicy: Never
+
+dxtutor read Pod/hello, without a cluster, and found nothing wrong.
 '''
-line_comments = [
-  "Pods are in the core group.",
-  "The smallest thing Kubernetes schedules onto a node.",
-  "Identity.",
-  "The Pod's name, unique in its namespace.",
-  "The desired state of the Pod.",
-  "A list: a Pod can run several containers that share network and volumes.",
-  "Each container has a name, unique inside the Pod.",
-  "The image, pinned to a version tag — never rely on `latest`.",
-  "`command` replaces the image's ENTRYPOINT; a YAML flow list is the same as a block list.",
+note.en = '''
+The short way and the long way are the same thing. The comment is gone: it is for people, and Kubernetes never sees it.
+'''
+note.pt = '''
+A forma curta e a comprida são a mesma coisa. O comentário desapareceu: é para as pessoas, e o Kubernetes nunca o vê.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "wrong-kind"
+code = '''
+apiVersion: v1
+kind: pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+'''
+error = "there is no \"pod\" (did you mean \"Pod\"?)"
+fixed = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+'''
+note.en = '''
+Capital letters count: `pod` is not `Pod`, and `apiversion` is not `apiVersion`. This is good YAML, but not a good object. The message is from dxtutor; a cluster would refuse the file too, in its own words.
+'''
+note.pt = '''
+As maiúsculas contam: `pod` não é `Pod`, e `apiversion` não é `apiVersion`. É bom YAML, mas não é um bom objecto. A mensagem é do dxtutor; um cluster também recusava o ficheiro, por palavras suas.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "names"
+md.en = '''
+## A good name
+
+A name has lower case letters, digits and `-`, and starts and ends with a letter or a digit: `menu`, `menu-2`. No capital letters, no spaces and no `_`.
+
+Two objects of the same kind cannot have the same name in the same place. The "place" is a **Namespace**, a kind of folder for objects. It is an object too, and one of the smallest: it needs no `spec`.
+'''
+md.pt = '''
+## Um bom nome
+
+Um nome tem letras minúsculas, algarismos e `-`, e começa e acaba com uma letra ou um algarismo: `menu`, `menu-2`. Sem maiúsculas, sem espaços e sem `_`.
+
+Dois objectos do mesmo tipo não podem ter o mesmo nome no mesmo sítio. O «sítio» é um **Namespace**, uma espécie de pasta para objectos. Também é um objecto, e dos mais pequenos: não precisa de `spec`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "bad-name"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: Menu_Board
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+'''
+error = "\"Menu_Board\" is not a name"
+fixed = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu-board
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+'''
+note.en = '''
+The rule is strict because names are used in network addresses, and there `_` and capital letters are a problem.
+'''
+note.pt = '''
+A regra é apertada porque os nomes são usados em endereços de rede, e lá o `_` e as maiúsculas são um problema.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "many"
+md.en = '''
+## Several objects in one file
+
+A line with `---` ends one object and starts the next. In these lessons a line `### pod.yaml` also starts another file of the same program.
+'''
+md.pt = '''
+## Vários objectos num ficheiro
+
+Uma linha com `---` acaba um objecto e começa o seguinte. Nestas lições uma linha `### pod.yaml` também começa outro ficheiro do mesmo programa.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "two-objects"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+  namespace: restaurant
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: restaurant
+'''
+output = '''
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: restaurant
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+  namespace: restaurant
+spec:
+  containers:
+  - image: nginx:1.27.5-alpine
+    name: menu
+
+dxtutor read Namespace/restaurant, Pod/menu, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+The Namespace came out first, although it was second in the file: it has to exist before anything goes inside it.
+'''
+note.pt = '''
+O Namespace saiu primeiro, apesar de ser o segundo no ficheiro: tem de existir antes de se pôr alguma coisa lá dentro.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "status"
+question.en = "A cluster shows your Pod with a fifth field, `status`. Who wrote it?"
+question.pt = "Um cluster mostra o teu Pod com um quinto campo, `status`. Quem o escreveu?"
+options = [
+  { en = "You did, in the manifest", pt = "Tu, no manifesto" },
+  { en = "The program inside the container", pt = "O programa dentro do contentor" },
+  { en = "Kubernetes, to say what is happening now", pt = "O Kubernetes, para dizer o que está a acontecer agora" },
 ]
-explanation = "`kubectl apply -f pod.yaml` would create it on a cluster; here, the check is that the YAML is well formed and has the four fields."
+answer = 2
+why.en = "`spec` is what you want, and you write it. `status` is what there is, and Kubernetes writes it. Its work is to make the two equal."
+why.pt = "O `spec` é o que queres, e escreves tu. O `status` é o que há, e escreve-o o Kubernetes. O trabalho dele é tornar os dois iguais."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it says", pt = "O que diz" },
+]
+rows = [
+  [
+    { en = "`apiVersion: v1`", pt = "`apiVersion: v1`" },
+    { en = "which part of Kubernetes knows this kind", pt = "que parte do Kubernetes conhece este tipo" },
+  ],
+  [
+    { en = "`kind: Pod`", pt = "`kind: Pod`" },
+    { en = "what the object is", pt = "o que é o objecto" },
+  ],
+  [
+    { en = "`metadata: {name: menu}`", pt = "`metadata: {name: menu}`" },
+    { en = "its name", pt = "o nome dele" },
+  ],
+  [
+    { en = "`spec:`", pt = "`spec:`" },
+    { en = "what you want", pt = "o que queres" },
+  ],
+  [
+    { en = "`- name: menu`", pt = "`- name: menu`" },
+    { en = "an item of a list", pt = "um elemento de uma lista" },
+  ],
+  [
+    { en = "`---`", pt = "`---`" },
+    { en = "another object starts", pt = "começa outro objecto" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u1-x1-namespace"
+title = "A folder with no name"
+points = 20
+difficulty = 1
+task = "fix"
+intro = "Three mistakes in five lines."
+instructions = '''
+`namespace.yaml` should create a Namespace, but Kubernetes would refuse it. **Fix** it, so that it is:
+
+- an object of the kind `Namespace`, in the API `v1`;
+- with the name `kitchen`;
+- with the label `team: cooks`, inside `metadata`.
+'''
+hints = [
+  { en = "Look at the capital letters: one is missing and one is too many.", pt = "Repara nas maiúsculas: falta uma e há uma a mais." },
+  { en = "`labels:` belongs to `metadata`, so it needs two more spaces, and `team: cooks` too.", pt = "`labels:` pertence ao `metadata`, por isso precisa de mais dois espaços, e o `team: cooks` também." },
+]
+[unit.step.pt]
+title = "Uma pasta sem nome"
+intro = "Três erros em cinco linhas."
+instructions = '''
+O `namespace.yaml` devia criar um Namespace, mas o Kubernetes recusava-o. **Corrige-o**, para que seja:
+
+- um objecto do tipo `Namespace`, na API `v1`;
+- com o nome `kitchen`;
+- com a etiqueta (label) `team: cooks`, dentro de `metadata`.
+'''
+
+[unit.step.project]
+main = "namespace.yaml"
+readonly = []
+explanation = '''
+The key is `apiVersion`, names are in lower case, and `labels` is part of `metadata`. In YAML, two spaces decide who something belongs to.
+'''
+
+[unit.step.project.starter]
+"namespace.yaml" = '''
+apiversion: v1
+kind: Namespace
+metadata:
+  name: Kitchen
+labels:
+  team: cooks
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "namespace.yaml"
+path = ""
+only_keys = ["apiVersion", "kind", "metadata"]
+message = "At the top there are only apiVersion (with a capital V), kind and metadata. The labels go inside metadata."
+
+[[check]]
+file = "namespace.yaml"
+path = "apiVersion"
+equals = "v1"
+message = "A Namespace is in the API v1."
+
+[[check]]
+file = "namespace.yaml"
+path = "kind"
+equals = "Namespace"
+message = "The kind is Namespace."
+
+[[check]]
+file = "namespace.yaml"
+path = "metadata.name"
+equals = "kitchen"
+message = "The name is kitchen, in lower case letters."
+
+[[check]]
+file = "namespace.yaml"
+path = "metadata.labels.team"
+equals = "cooks"
+message = "The label team: cooks goes in metadata.labels."
+'''
+
+[unit.step.project.solution]
+"namespace.yaml" = '''
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kitchen
+  labels:
+    team: cooks
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u1-x2-first-pod"
+title = "Your first Pod"
+points = 25
+difficulty = 2
+task = "complete"
+intro = "Only the start is written."
+instructions = '''
+**Complete** `pod.yaml`. It is a Pod with the name `bell`, inside the namespace `kitchen`, with **one** container:
+
+- the container has the name `bell` and the image `busybox:1.37.0`;
+- its `command` is the list `["echo", "Order ready!"]`.
+'''
+hints = [
+  { en = "`namespace: kitchen` goes below `name: bell`, in the same column.", pt = "`namespace: kitchen` fica por baixo de `name: bell`, na mesma coluna." },
+  { en = "`spec:` starts at the edge, like `metadata:`. Inside, `containers:` and one item that starts with `- name: bell`.", pt = "`spec:` começa na margem, como `metadata:`. Lá dentro, `containers:` e um elemento que começa com `- name: bell`." },
+]
+[unit.step.pt]
+title = "O teu primeiro Pod"
+intro = "Só está escrito o princípio."
+instructions = '''
+**Completa** o `pod.yaml`. É um Pod com o nome `bell`, dentro do namespace `kitchen`, com **um** contentor:
+
+- o contentor tem o nome `bell` e a imagem `busybox:1.37.0`;
+- o `command` dele é a lista `["echo", "Order ready!"]`.
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = []
+explanation = '''
+The Pod and the container have a name each, and they may be equal. The namespace is part of who the Pod is, so it goes in `metadata`.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bell
+# TODO: the namespace, and the container
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "pod.yaml"
+path = ""
+only_keys = ["apiVersion", "kind", "metadata", "spec"]
+message = "At the top there are apiVersion, kind, metadata and spec."
+
+[[check]]
+file = "pod.yaml"
+path = "kind"
+equals = "Pod"
+message = "The kind is Pod."
+
+[[check]]
+file = "pod.yaml"
+path = "metadata.name"
+equals = "bell"
+message = "The Pod has the name bell."
+
+[[check]]
+file = "pod.yaml"
+path = "metadata.namespace"
+equals = "kitchen"
+message = "The namespace is written in metadata, next to the name: namespace: kitchen."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers"
+len = 1
+message = "spec.containers is a list with one container."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].name"
+equals = "bell"
+message = "The container needs a name too: bell."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].image"
+equals = "busybox:1.37.0"
+message = "The image is busybox:1.37.0."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].command"
+equals = ["echo", "Order ready!"]
+message = "command is the list [\"echo\", \"Order ready!\"]."
+'''
+
+[unit.step.project.solution]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bell
+  namespace: kitchen
+spec:
+  containers:
+    - name: bell
+      image: busybox:1.37.0
+      command: ["echo", "Order ready!"]
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -241,6 +731,21 @@ instructions = '''
 - it is a `Pod` in the core API (`v1`) named `hello`;
 - it has exactly one container, named `hello`, running the image `busybox:1.36`;
 - the container runs `sh -c "echo hello && sleep 3600"` as its `command` (a list of three strings).
+'''
+hints = [
+  { en = "There are mistakes in five lines: two keys, one kind, one name and one command. The container also has no name, and the image no version.", pt = "Há erros em cinco linhas: duas chaves, um tipo, um nome e um comando. O contentor também não tem nome, nem a imagem versão." },
+  { en = "The three texts of the command are `\"sh\"`, `\"-c\"` and `\"echo hello && sleep 3600\"`, between `[` and `]`.", pt = "Os três textos do comando são `\"sh\"`, `\"-c\"` e `\"echo hello && sleep 3600\"`, entre `[` e `]`." },
+]
+[unit.step.pt]
+title = "Corrige o Pod estragado"
+intro = "Um manifesto com o tipo de gralhas que fazem o servidor da API recusá-lo."
+instructions = '''
+O `pod.yaml` foi escrito à pressa. O servidor da API, a parte do Kubernetes que recebe os ficheiros, recusava-o. Corrige-o para que:
+
+- os campos de topo sejam exactamente `apiVersion`, `kind`, `metadata` e `spec` (no YAML as maiúsculas contam);
+- seja um `Pod` da API base (`v1`), com o nome `hello`;
+- tenha exactamente um contentor, com o nome `hello`, a correr a imagem `busybox:1.36`;
+- o contentor corra `sh -c "echo hello && sleep 3600"` como `command` (uma lista de três textos).
 '''
 
 [unit.step.project]
@@ -342,155 +847,688 @@ spec:
 [[unit]]
 id = "k8s-u2-pods"
 title = "Pods: containers, ports, commands and environment"
-level = "basic"
+intro = '''
+A Pod says which containers run together. For each container you can choose the command, the ports and the settings. Most files that Kubernetes refuses have a value of the wrong type here: a number where it wants a text, or the other way round. You will learn to see that at first sight.
+'''
 difficulty = 2
-intro = "What goes inside a Pod's spec: the containers, what they run, the ports they listen on and their environment."
-concepts = '''
-A **Pod** is a group of one or more containers that are always scheduled together, on the same node,
-sharing one network namespace (they reach each other on `localhost`) and the volumes the Pod
-declares. Most Pods run one main container; extra ones are helpers (a log shipper, a proxy).
+level = "basic"
 
-**`spec.containers`** is a list. Each entry has:
-
-- `name` — unique inside the Pod, used by `kubectl logs <pod> -c <name>`;
-- `image` — the OCI image, ideally pinned to a tag (`nginx:1.27`) or a digest;
-- `command` and `args` — override the image's `ENTRYPOINT` and `CMD`. `command` is the program,
-  `args` its arguments; both are **lists of strings**. Leave them out to run what the image
-  declares;
-- `ports` — a list of `containerPort` entries (an integer, 1–65535), optionally with a `name`
-  (≤ 15 lowercase characters) and a `protocol` (`TCP` by default). Declaring a port is documentation
-  plus a name others can refer to; it does not open or publish anything by itself;
-- `env` — a list of `{name, value}` pairs. Values are **strings**: write `"8000"`, not `8000`,
-  because the API refuses a number where it expects a string;
-- `workingDir` — the directory the process starts in.
-
-**Types matter.** YAML guesses types: `8000` is an integer, `"8000"` a string, `true` a boolean,
-`1.10` a float. Kubernetes fields have fixed types, so `containerPort: "8000"` and
-`value: 8000` are both refused. Quote environment values that look like numbers or booleans.
-
-**`restartPolicy`** applies to every container in the Pod: `Always` (the default), `OnFailure` or
-`Never`. A bare Pod is rarely what you deploy — if its node dies, nobody recreates it. Controllers
-such as Deployments (next unit) create Pods for you. You still need to know the Pod spec well,
-because every controller embeds one as its *template*.
-
-Official docs: https://kubernetes.io/docs/concepts/workloads/pods/
+[unit.pt]
+title = "Pods: contentores, portas, comandos e ambiente"
+intro = '''
+Um Pod diz que contentores correm juntos. Para cada um podes escolher o comando, as portas e as definições. A maior parte dos ficheiros que o Kubernetes recusa tem aqui um valor do tipo errado: um número onde ele quer um texto, ou o contrário. Vais aprender a ver isso à primeira.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c2-pods"
-title = "Inside a Pod spec"
+id = "k8s-u2-lesson"
+title = "What goes inside a Pod"
 points = 5
 difficulty = 2
 intro = '''
-The fields of a container that you will write in almost every manifest.
+The image, the command, the ports, the settings.
 '''
-body = '''
-A container entry answers four questions:
-
-1. **What image?** `image: python:3.12-slim`
-2. **What process?** `command: ["python", "-m", "http.server"]` and `args: ["8000"]`
-3. **Which ports?** `ports: [{name: http, containerPort: 8000}]`
-4. **What environment?** `env: [{name: APP_ENV, value: "dev"}]`
-
-Every value has a type the API checks: ports are integers, environment values are strings, `command`
-and `args` are lists. YAML's type guessing is the most common source of rejected manifests — this unit
-trains your eye for it.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d2-ports-env"
-title = "Ports and environment"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
+[unit.step.pt]
+title = "O que vai dentro de um Pod"
 intro = '''
-A web server with a named port and two environment variables.
+A imagem, o comando, as portas, as definições.
 '''
-prompt = '''
-Type the Pod. Notice which values are quoted and which are not.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "command"
+md.en = '''
+## The command
+
+An image already knows what to run. When you want something else, there are two fields:
+
+- `command` is the program. It replaces the `ENTRYPOINT` of the image;
+- `args` are its arguments. They replace the `CMD`.
+
+Both are **lists of texts**, and Kubernetes puts them one after the other. There is no shell in the middle: for `&&` or `|` you call one yourself, with `sh -c`.
 '''
-target = '''
+md.pt = '''
+## O comando
+
+Uma imagem já sabe o que correr. Quando queres outra coisa, há dois campos:
+
+- o `command` é o programa. Substitui o `ENTRYPOINT` da imagem;
+- os `args` são os argumentos dele. Substituem o `CMD`.
+
+Os dois são **listas de textos**, e o Kubernetes põe-nos um a seguir ao outro. Não há shell no meio: para usar `&&` ou `|` chamas tu uma, com `sh -c`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "joined"
+code = '''
 apiVersion: v1
 kind: Pod
 metadata:
-  name: web
+  name: files
 spec:
   containers:
-    - name: web
-      image: nginx:1.27
+    - name: files
+      image: busybox:1.37.0
+      workingDir: /srv
+      command: ["httpd", "-f"]
+      args: ["-p", "8080"]
+'''
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "runs", value = "\"sh\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The image busybox runs `sh` when nobody says anything else."
+pt = "A imagem busybox corre `sh` quando ninguém diz mais nada."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "runs", value = "\"sh\"" },
+  { name = "folder", value = "\"/srv\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The program will start in this folder."
+pt = "O programa vai arrancar nesta pasta."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "runs", value = "\"httpd -f\"" },
+  { name = "folder", value = "\"/srv\"" },
+]
+[unit.step.lesson.frames.note]
+en = "`command` takes the place of what the image had."
+pt = "O `command` fica no lugar do que a imagem tinha."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "runs", value = "\"httpd -f -p 8080\"" },
+  { name = "folder", value = "\"/srv\"" },
+]
+[unit.step.lesson.frames.note]
+en = "`args` goes after it. The port is a text, `\"8080\"`, because everything in this list is a text."
+pt = "Os `args` vão a seguir. A porta é um texto, `\"8080\"`, porque nesta lista é tudo texto."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-a-list"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: door
+spec:
+  containers:
+    - name: door
+      image: busybox:1.37.0
+      command: echo open
+'''
+error = "found the text \"echo open\""
+fixed = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: door
+spec:
+  containers:
+    - name: door
+      image: busybox:1.37.0
+      command: ["echo", "open"]
+'''
+note.en = '''
+In a terminal, the shell cuts the line at the spaces. Here nobody does that, so you write each word as an item of the list.
+'''
+note.pt = '''
+Num terminal, a shell corta a linha nos espaços. Aqui ninguém o faz, por isso escreves cada palavra como um elemento da lista.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "ports"
+md.en = '''
+## Ports and settings
+
+`ports` lists where the container listens. `containerPort` is a **number**, and the `name` is optional but useful: later, others can say `http` and never need to know the number.
+
+This field does not open anything. It is a note for people and for other objects. The program listens where it wants.
+
+`env` gives settings to the program, as environment variables. It is a list, and each item has a `name` and a `value`. The value is always a **text**.
+'''
+md.pt = '''
+## Portas e definições
+
+O `ports` diz onde o contentor escuta. O `containerPort` é um **número**, e o `name` é opcional mas útil: mais tarde, os outros podem dizer `http` e nunca precisam de saber o número.
+
+Este campo não abre nada. É uma nota para as pessoas e para outros objectos. O programa escuta onde quiser.
+
+O `env` dá definições ao programa, como variáveis de ambiente. É uma lista, e cada elemento tem um `name` e um `value`. O valor é sempre um **texto**.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "ports-env"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
       ports:
         - name: http
           containerPort: 80
       env:
         - name: TZ
           value: Africa/Luanda
-        - name: WORKERS
-          value: "4"
+        - name: TABLES
+          value: "12"
 '''
-line_comments = [
-  "Core API.",
-  "A Pod.",
-  "Identity.",
-  "The name.",
-  "Desired state.",
-  "The list of containers.",
-  "The main container.",
-  "nginx, pinned to 1.27.",
-  "The ports this container listens on.",
-  "A port name (≤ 15 characters) that Services and probes can refer to.",
-  "An integer, never a quoted string.",
-  "Environment variables, as a list of name/value pairs.",
-  "The variable's name.",
-  "Its value: always a string.",
-  "A second variable…",
-  "…whose value looks like a number, so it MUST be quoted.",
-]
-explanation = "Without the quotes, `4` would be an integer and the API server would refuse the Pod: environment values are strings."
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d2-command"
-title = "Command and args"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-Overriding what the image runs.
-'''
-prompt = '''
-Type the Pod. `command` replaces the image ENTRYPOINT and `args` its CMD.
-'''
-target = '''
+output = '''
 apiVersion: v1
 kind: Pod
 metadata:
-  name: files
+  name: menu
+spec:
+  containers:
+  - env:
+    - name: TZ
+      value: Africa/Luanda
+    - name: TABLES
+      value: "12"
+    image: nginx:1.27.5-alpine
+    name: menu
+    ports:
+    - containerPort: 80
+      name: http
+
+dxtutor read Pod/menu, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+`Africa/Luanda` needs no quotes, because it can only be a text. `"12"` does need them: without quotes it is a number.
+'''
+note.pt = '''
+`Africa/Luanda` não precisa de aspas, porque só pode ser um texto. O `"12"` precisa: sem aspas é um número.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "types"
+md.en = '''
+## YAML guesses the type
+
+You never say to YAML "this is a number". It looks and guesses:
+
+- `80` is a number, and `"80"` is a text;
+- `1.27` is a number, and `1.27.5` is a text, because no number has two dots;
+- `true`, `false`, `yes`, `no`, `on` and `off` are booleans for `kubectl`, and `"yes"` is a text.
+
+Kubernetes does not convert. If the field wants a text and gets a number, the file is refused. When in doubt in `env`, write the quotes.
+'''
+md.pt = '''
+## O YAML adivinha o tipo
+
+Nunca dizes ao YAML «isto é um número». Ele olha e adivinha:
+
+- `80` é um número, e `"80"` é um texto;
+- `1.27` é um número, e `1.27.5` é um texto, porque nenhum número tem dois pontos;
+- `true`, `false`, `yes`, `no`, `on` e `off` são booleanos para o `kubectl`, e `"yes"` é um texto.
+
+O Kubernetes não converte. Se o campo quer um texto e recebe um número, o ficheiro é recusado. Na dúvida, no `env`, põe as aspas.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "env-number"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      env:
+        - name: TABLES
+          value: 12
+'''
+error = "expected text, found the number 12 (write it in quotes: \"12\")"
+fixed = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      env:
+        - name: TABLES
+          value: "12"
+'''
+note.en = '''
+Every program receives its environment variables as text, so Kubernetes only accepts text. If the program wants a number, it converts it.
+'''
+note.pt = '''
+Todos os programas recebem as variáveis de ambiente como texto, por isso o Kubernetes só aceita texto. Se o programa quiser um número, converte-o ele.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "port-text"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      ports:
+        - containerPort: "80"
+'''
+error = "`spec.containers[0].ports[0].containerPort`: expected"
+fixed = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      ports:
+        - containerPort: 80
+'''
+note.en = '''
+The opposite mistake: a port is a number. `[0]` in the message means the first item of a list, because they are counted from zero.
+'''
+note.pt = '''
+O erro contrário: uma porta é um número. O `[0]` da mensagem quer dizer o primeiro elemento de uma lista, porque se conta a partir do zero.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "yes-or-text"
+question.en = "In a list of `env` you read `value: on`, without quotes. What happens?"
+question.pt = "Numa lista de `env` lês `value: on`, sem aspas. O que acontece?"
+options = [
+  { en = "The program receives the text `on`", pt = "O programa recebe o texto `on`" },
+  { en = "Kubernetes refuses the file", pt = "O Kubernetes recusa o ficheiro" },
+  { en = "The variable is ignored", pt = "A variável é ignorada" },
+]
+answer = 1
+why.en = "`kubectl` reads `on` as the boolean `true`, and the field wants a text. With `\"on\"` it works."
+why.pt = "O `kubectl` lê `on` como o booleano `true`, e o campo quer um texto. Com `\"on\"` funciona."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "together"
+md.en = '''
+## Containers that live together
+
+A Pod can have more than one container. They run on the same machine, they start and go away together, and they share the network: one reaches the other at `localhost`.
+
+That is good for a helper: the program answers requests, and at its side another container writes the logs or refreshes the files. It is **not** the way to put the site and the database together. Those need to grow and restart apart, so each one has its own Pod.
+'''
+md.pt = '''
+## Contentores que vivem juntos
+
+Um Pod pode ter mais de um contentor. Correm na mesma máquina, arrancam e desaparecem juntos, e partilham a rede: um chega ao outro em `localhost`.
+
+Isso é bom para um ajudante: o programa responde aos pedidos, e ao lado outro contentor escreve os registos ou actualiza os ficheiros. **Não** é a forma de juntar o site e a base de dados. Esses precisam de crescer e de reiniciar separados, por isso cada um tem o seu Pod.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "helper"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      ports:
+        - name: http
+          containerPort: 80
+    - name: watcher
+      image: busybox:1.37.0
+      command: ["sh", "-c", "while true; do wget -qO- localhost:80; sleep 60; done"]
+'''
+output = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+  - image: nginx:1.27.5-alpine
+    name: menu
+    ports:
+    - containerPort: 80
+      name: http
+  - command:
+    - sh
+    - -c
+    - while true; do wget -qO- localhost:80; sleep 60; done
+    image: busybox:1.37.0
+    name: watcher
+
+dxtutor read Pod/menu, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+Two items in the list, two containers in the same Pod. The second one asks the first for the page every minute, at `localhost`. Two containers of one Pod cannot listen on the same port.
+'''
+note.pt = '''
+Dois elementos na lista, dois contentores no mesmo Pod. O segundo pede a página ao primeiro a cada minuto, em `localhost`. Dois contentores do mesmo Pod não podem escutar na mesma porta.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "restart"
+md.en = '''
+## When a container ends
+
+`restartPolicy` says what to do, and is for the whole Pod, so it goes next to `containers`:
+
+- `Always` starts it again, always. It is what you get if you write nothing, and is right for a server;
+- `OnFailure` starts it again only if it ended with an error;
+- `Never` leaves it.
+
+This only restarts the container inside its Pod. If the machine breaks, a Pod you created by hand is lost, and nobody makes another. That is why in the next unit you stop writing Pods by hand.
+'''
+md.pt = '''
+## Quando um contentor acaba
+
+O `restartPolicy` diz o que fazer, e é do Pod inteiro, por isso fica ao lado de `containers`:
+
+- `Always` arranca-o outra vez, sempre. É o que tens se não escreveres nada, e é o certo para um servidor;
+- `OnFailure` arranca-o outra vez só se acabou com um erro;
+- `Never` deixa-o estar.
+
+Isto só reinicia o contentor dentro do Pod dele. Se a máquina avariar, um Pod criado à mão perde-se, e ninguém faz outro. É por isso que na próxima unidade deixas de escrever Pods à mão.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "Field", pt = "Campo" },
+  { en = "What it wants", pt = "O que quer" },
+]
+rows = [
+  [
+    { en = "`image`", pt = "`image`" },
+    { en = "a text, with the version", pt = "um texto, com a versão" },
+  ],
+  [
+    { en = "`command`, `args`", pt = "`command`, `args`" },
+    { en = "lists of texts", pt = "listas de textos" },
+  ],
+  [
+    { en = "`containerPort`", pt = "`containerPort`" },
+    { en = "a number, from 1 to 65535", pt = "um número, de 1 a 65535" },
+  ],
+  [
+    { en = "`env[].value`", pt = "`env[].value`" },
+    { en = "a text: `\"12\"`, `\"true\"`", pt = "um texto: `\"12\"`, `\"true\"`" },
+  ],
+  [
+    { en = "`workingDir`", pt = "`workingDir`" },
+    { en = "the folder where the program starts", pt = "a pasta onde o programa arranca" },
+  ],
+  [
+    { en = "`restartPolicy`", pt = "`restartPolicy`" },
+    { en = "`Always`, `OnFailure` or `Never`", pt = "`Always`, `OnFailure` ou `Never`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u2-x1-types"
+title = "Quotes in the wrong place"
+points = 20
+difficulty = 1
+task = "fix"
+intro = "The values are right; the types are not."
+instructions = '''
+This Pod is good to read, but Kubernetes would refuse it in four places. **Fix** the types and keep the values:
+
+- the port is the number `8080`;
+- `ORDERS` is the text `50` and `OPEN` is the text `true`;
+- the arguments of the program are three texts: `-f`, `-p` and `8080`.
+'''
+hints = [
+  { en = "In `args` and in `env` everything is a text. In `containerPort` it is a number.", pt = "Em `args` e em `env` é tudo texto. Em `containerPort` é um número." },
+  { en = "Three values need quotes, and one has quotes that should not be there.", pt = "Três valores precisam de aspas, e um tem aspas que não deviam lá estar." },
+]
+[unit.step.pt]
+title = "Aspas no sítio errado"
+intro = "Os valores estão certos; os tipos não."
+instructions = '''
+Este Pod lê-se bem, mas o Kubernetes recusava-o em quatro sítios. **Corrige** os tipos e mantém os valores:
+
+- a porta é o número `8080`;
+- `ORDERS` é o texto `50` e `OPEN` é o texto `true`;
+- os argumentos do programa são três textos: `-f`, `-p` e `8080`.
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = []
+explanation = '''
+The same `8080` is a number in one field and a text in another. What decides is the field, not the value. And `true` without quotes is a boolean, not a text.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders
+spec:
+  containers:
+    - name: orders
+      image: busybox:1.37.0
+      command: ["httpd"]
+      args: ["-f", "-p", 8080]
+      ports:
+        - name: http
+          containerPort: "8080"
+      env:
+        - name: ORDERS
+          value: 50
+        - name: OPEN
+          value: true
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "pod.yaml"
+path = "spec.containers"
+len = 1
+message = "Keep the one container."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].command"
+equals = ["httpd"]
+message = "Keep the command [\"httpd\"]."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].args"
+equals = ["-f", "-p", "8080"]
+message = "args is a list of texts: the port needs quotes there."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].ports[name=http].containerPort"
+equals = 8080
+message = "containerPort is a number, without quotes."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].env[name=ORDERS].value"
+equals = "50"
+message = "The value of ORDERS is a text: \"50\"."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].env[name=OPEN].value"
+equals = "true"
+message = "The value of OPEN is a text, and without quotes true is a boolean: \"true\"."
+'''
+
+[unit.step.project.solution]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders
+spec:
+  containers:
+    - name: orders
+      image: busybox:1.37.0
+      command: ["httpd"]
+      args: ["-f", "-p", "8080"]
+      ports:
+        - name: http
+          containerPort: 8080
+      env:
+        - name: ORDERS
+          value: "50"
+        - name: OPEN
+          value: "true"
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u2-x2-helper"
+title = "A helper at the side"
+points = 25
+difficulty = 2
+task = "complete"
+intro = "A second container, in the same Pod."
+instructions = '''
+**Complete** `pod.yaml`. The container `web` is ready. Add a **second** container to the same Pod:
+
+- its name is `clock`, and its image `busybox:1.37.0`;
+- its `command` is the list with `sh`, `-c` and `while true; do date; sleep 5; done`;
+- it has an environment variable, `TZ`, with the value `Africa/Luanda`.
+
+And the Pod starts again only after an error: `restartPolicy: OnFailure`.
+'''
+hints = [
+  { en = "The new item starts with `- name: clock`, in the same column as `- name: web`.", pt = "O elemento novo começa com `- name: clock`, na mesma coluna de `- name: web`." },
+  { en = "`restartPolicy` is in the column of `containers`, not inside a container.", pt = "O `restartPolicy` fica na coluna de `containers`, não dentro de um contentor." },
+]
+[unit.step.pt]
+title = "Um ajudante ao lado"
+intro = "Um segundo contentor, no mesmo Pod."
+instructions = '''
+**Completa** o `pod.yaml`. O contentor `web` está pronto. Acrescenta um **segundo** contentor ao mesmo Pod:
+
+- o nome dele é `clock`, e a imagem `busybox:1.37.0`;
+- o `command` é a lista com `sh`, `-c` e `while true; do date; sleep 5; done`;
+- tem uma variável de ambiente, `TZ`, com o valor `Africa/Luanda`.
+
+E o Pod só arranca outra vez depois de um erro: `restartPolicy: OnFailure`.
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = []
+explanation = '''
+Each container has its own image, command and variables. What is of the whole Pod, like `restartPolicy`, is written once, outside the list.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: board
+spec:
+  containers:
+    - name: web
+      image: nginx:1.27.5-alpine
+      ports:
+        - containerPort: 80
+    # TODO: the second container, and the restartPolicy of the Pod
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "pod.yaml"
+path = "spec.containers"
+len = 2
+message = "The Pod has two containers, in the same list."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=web].image"
+equals = "nginx:1.27.5-alpine"
+message = "Keep the container web as it was."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=clock].image"
+equals = "busybox:1.37.0"
+message = "The container clock uses busybox:1.37.0."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=clock].command"
+equals = ["sh", "-c", "while true; do date; sleep 5; done"]
+message = "The command of clock is a list of three texts: sh, -c and the whole loop."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=clock].env[name=TZ].value"
+equals = "Africa/Luanda"
+message = "clock has the variable TZ, with the value Africa/Luanda."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.restartPolicy"
+equals = "OnFailure"
+message = "restartPolicy belongs to the Pod: write it in spec, next to containers."
+'''
+
+[unit.step.project.solution]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: board
 spec:
   restartPolicy: OnFailure
   containers:
-    - name: server
-      image: python:3.12-slim
-      command: ["python", "-m", "http.server"]
-      args: ["8000"]
-      workingDir: /srv
+    - name: web
+      image: nginx:1.27.5-alpine
+      ports:
+        - containerPort: 80
+    - name: clock
+      image: busybox:1.37.0
+      command: ["sh", "-c", "while true; do date; sleep 5; done"]
+      env:
+        - name: TZ
+          value: Africa/Luanda
 '''
-line_comments = [
-  "Core API.",
-  "A Pod.",
-  "Identity.",
-  "The name.",
-  "Desired state.",
-  "Restart the container only when it exits with an error.",
-  "The containers.",
-  "One container.",
-  "The official slim Python image.",
-  "The program and its fixed arguments.",
-  "The arguments appended after `command` — a string, inside a list.",
-  "The process starts in /srv, so it serves that folder.",
-]
-explanation = "Kubernetes runs `python -m http.server 8000` in `/srv`. With only `args`, the image's own ENTRYPOINT would get them."
 
 [[unit.step]]
 kind = "challenge"
@@ -512,6 +1550,24 @@ Write `pod.yaml`: a Pod named `api` with one container named `api` that
 - uses `restartPolicy: Always`.
 
 Use only the container fields named above.
+'''
+hints = [
+  { en = "`8000` appears three times: as a number in one place, and as a text in the other two.", pt = "O `8000` aparece três vezes: como número num sítio, e como texto nos outros dois." },
+  { en = "`command: [\"python\", \"-m\", \"http.server\"]` and `args: [\"8000\"]`. `restartPolicy` goes outside the container.", pt = "`command: [\"python\", \"-m\", \"http.server\"]` e `args: [\"8000\"]`. O `restartPolicy` fica fora do contentor." },
+]
+[unit.step.pt]
+title = "Um Pod para a API"
+intro = "Escreve um Pod a partir de uma especificação curta, com todos os tipos certos."
+instructions = '''
+Escreve o `pod.yaml`: um Pod com o nome `api` e um contentor com o nome `api` que
+
+- corre a imagem `python:3.12-slim`;
+- corre o comando `python -m http.server` com o argumento `8000` (usa o `command` para o programa e os `args` para o `8000`);
+- declara uma porta com o nome `http` na porta `8000` do contentor;
+- tem as variáveis de ambiente `APP_ENV` = `dev` e `PORT` = `8000` (um texto!);
+- usa `restartPolicy: Always`.
+
+No contentor, usa só os campos que aparecem acima.
 '''
 
 [unit.step.project]
@@ -648,159 +1704,722 @@ spec:
 [[unit]]
 id = "k8s-u3-deployments"
 title = "Labels, selectors and Deployments"
-level = "basic"
+intro = '''
+A Pod made by hand has nobody to take care of it. A **Deployment** takes care of many: you say "I want three like this", and it makes them, counts them, and replaces them when you change the version. To know which Pods are its own, it uses labels.
+'''
 difficulty = 3
-intro = "Labels give objects meaning; a Deployment uses a selector over them to keep N copies of a Pod template running."
-concepts = '''
-**Labels** are key/value pairs in `metadata.labels`: `app: web`, `tier: frontend`, `env: prod`. They
-carry no behaviour by themselves; they exist so that **selectors** can pick objects by meaning. A
-selector `app=web,tier=frontend` matches every object that has *both* labels (a logical AND); extra
-labels on the object do not matter. The recommended common labels use a prefix:
-`app.kubernetes.io/name`, `app.kubernetes.io/part-of`… — keys with dots and slashes, which you
-must quote in some tools but which are plain keys in YAML.
+level = "basic"
 
-A **Deployment** (`apps/v1`) manages stateless Pods for you. Its spec has three parts that must agree:
-
-```yaml
-spec:
-  replicas: 3                 # how many Pods
-  selector:
-    matchLabels: {app: web}   # which Pods belong to this Deployment
-  template:                   # how to make one Pod
-    metadata:
-      labels: {app: web}      # MUST satisfy the selector
-    spec: {containers: [...]}
-```
-
-The **selector must match the template's labels** — the API server refuses a Deployment whose
-template would create Pods it does not select. The selector is also **immutable** after creation, so
-choose labels that identify the application, not the version (put `version: v2` on the template
-only if the selector does not include it).
-
-Behind the scenes the Deployment creates a **ReplicaSet** per template version and moves Pods from
-the old one to the new one when you change the template (a *rolling update*). The `strategy` field
-controls it: `RollingUpdate` (default) with `maxSurge` and `maxUnavailable` (numbers or
-percentages, default 25%), or `Recreate` (stop all, then start all). Changing only `replicas` scales
-without a new ReplicaSet.
-
-Official docs: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/ and
-https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
+[unit.pt]
+title = "Etiquetas, selectores e Deployments"
+intro = '''
+Um Pod feito à mão não tem quem tome conta dele. Um **Deployment** toma conta de muitos: dizes «quero três iguais a este», e ele cria-os, conta-os, e troca-os quando mudas de versão. Para saber que Pods são os seus, usa etiquetas.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c3-deployments"
-title = "From one Pod to a managed set"
+id = "k8s-u3-lesson"
+title = "Three, always three"
 points = 5
 difficulty = 3
 intro = '''
-Why you almost never create bare Pods, and the one rule every Deployment must keep.
+A controller counts Pods by their labels, all the time.
 '''
-body = '''
-A Deployment is a **controller**: it watches the cluster and creates or deletes Pods until the number
-of Pods matching its selector equals `replicas`. If a node dies, the Pods on it are recreated
-elsewhere; if you change the image, a new ReplicaSet rolls out gradually.
-
-The rule to remember: **`spec.selector.matchLabels` ⊆ `spec.template.metadata.labels`**. Every
-label in the selector must appear, with the same value, on the template. The template can carry more
-labels than the selector, never fewer.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d3-labels"
-title = "Labels on a Pod"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
+[unit.step.pt]
+title = "Três, sempre três"
 intro = '''
-Adding meaning to an object with labels.
+Um controlador conta os Pods pelas etiquetas, a toda a hora.
 '''
-prompt = '''
-Type the Pod with three labels, one of them a prefixed recommended label.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "labels"
+md.en = '''
+## Labels
+
+A **label** is a small note stuck on an object: a key and a value, in `metadata.labels`. You choose both: `app: menu`, `tier: web`. Alone they do nothing.
+
+Their use is to **choose**. A **selector** is a list of labels, and chooses the objects that have all of them. The selector `app: menu` and `tier: web` chooses a Pod with these two labels, even if the Pod has others. It does not choose a Pod that has only one of the two.
+
+The value is a text, so `"3"` and `"1.27"` need quotes.
 '''
-target = '''
+md.pt = '''
+## Etiquetas
+
+Uma **etiqueta** (label) é uma pequena nota colada a um objecto: uma chave e um valor, em `metadata.labels`. Escolhes as duas: `app: menu`, `tier: web`. Sozinhas não fazem nada.
+
+Servem para **escolher**. Um **selector** é uma lista de etiquetas, e escolhe os objectos que as têm todas. O selector `app: menu` e `tier: web` escolhe um Pod com estas duas etiquetas, mesmo que o Pod tenha outras. Não escolhe um Pod que só tenha uma das duas.
+
+O valor é um texto, por isso `"3"` e `"1.27"` precisam de aspas.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "label-number"
+code = '''
 apiVersion: v1
 kind: Pod
 metadata:
-  name: web-manual
+  name: menu
   labels:
-    app: web
-    tier: frontend
-    app.kubernetes.io/name: web
+    app: menu
+    version: 1.27
 spec:
   containers:
-    - name: web
-      image: nginx:1.27
+    - name: menu
+      image: nginx:1.27.5-alpine
 '''
-line_comments = [
-  "Core API.",
-  "A Pod.",
-  "Identity, and now meaning.",
-  "The name says WHICH object; labels say WHAT it is.",
-  "A map of labels.",
-  "The application this Pod belongs to.",
-  "Its role in the system.",
-  "A recommended label: the key has a prefix with dots and a slash.",
-  "Desired state.",
-  "Containers.",
-  "One container.",
-  "Pinned image.",
-]
-explanation = "`kubectl get pods -l app=web,tier=frontend` would list this Pod: both labels match."
+error = "`metadata.labels.version`: expected text, found the number 1.27 (write it in quotes: \"1.27\")"
+fixed = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+  labels:
+    app: menu
+    version: "1.27"
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+'''
+note.en = '''
+The same trap as in `env`: versions look like numbers.
+'''
+note.pt = '''
+A mesma armadilha do `env`: as versões parecem números.
+'''
 
-[[unit.step]]
-kind = "drill"
-id = "k8s-d3-deployment"
-title = "A Deployment"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-Three replicas of the web Pod, kept alive by a controller.
+[[unit.step.lesson]]
+kind = "text"
+id = "deployment"
+md.en = '''
+## The Deployment
+
+A Deployment is in another part of Kubernetes, so its `apiVersion` is `apps/v1`. Its `spec` has three parts:
+
+- `replicas`: how many Pods you want;
+- `template`: the model of one Pod. It has the `metadata` and the `spec` of a Pod, but no name, because each copy gets its own;
+- `selector`: which Pods are its own, by label.
+
+The selector must choose the Pods that the template makes. If not, the Deployment would make Pods and not know them.
 '''
-prompt = '''
-Type the Deployment. Check that the selector's labels appear in the template.
+md.pt = '''
+## O Deployment
+
+Um Deployment está noutra parte do Kubernetes, por isso o `apiVersion` dele é `apps/v1`. O `spec` tem três partes:
+
+- `replicas`: quantos Pods queres;
+- `template`: o modelo de um Pod. Tem o `metadata` e o `spec` de um Pod, mas não tem nome, porque cada cópia recebe o seu;
+- `selector`: que Pods são os seus, pela etiqueta.
+
+O selector tem de escolher os Pods que o modelo faz. Se não, o Deployment fazia Pods e não os conhecia.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "three"
+code = '''
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: web
+  name: menu
 spec:
   replicas: 3
   selector:
     matchLabels:
-      app: web
+      app: menu
   template:
     metadata:
       labels:
-        app: web
+        app: menu
     spec:
       containers:
-        - name: web
-          image: nginx:1.27
+        - name: menu
+          image: nginx:1.27.5-alpine
 '''
-line_comments = [
-  "Deployments live in the `apps` group, version `v1`.",
-  "A controller for stateless Pods.",
-  "The Deployment's own identity…",
-  "…and name.",
-  "Desired state of the Deployment.",
-  "Keep three Pods running.",
-  "Which Pods count as \"mine\".",
-  "All of these labels must match.",
-  "The selector: app=web.",
-  "The Pod template the controller stamps out.",
-  "Metadata of each Pod.",
-  "Their labels…",
-  "…which satisfy the selector.",
-  "The Pod spec, exactly as in a bare Pod.",
-  "Containers.",
-  "One container.",
-  "Pinned image.",
+output = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: menu
+  template:
+    metadata:
+      labels:
+        app: menu
+    spec:
+      containers:
+      - image: nginx:1.27.5-alpine
+        name: menu
+
+dxtutor read Deployment/menu, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+The word `menu` appears four times, and they are not the same thing: the name of the Deployment, the label it looks for, the label on the Pods, and the name of the container. Only the two labels have to be equal.
+'''
+note.pt = '''
+A palavra `menu` aparece quatro vezes, e não são a mesma coisa: o nome do Deployment, a etiqueta que ele procura, a etiqueta dos Pods, e o nome do contentor. Só as duas etiquetas têm de ser iguais.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-match"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: menu
+  template:
+    metadata:
+      labels:
+        app: site
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+'''
+error = "`spec.selector` does not match the template's labels"
+fixed = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: menu
+  template:
+    metadata:
+      labels:
+        app: menu
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+'''
+note.en = '''
+The Deployment looks for `app: menu` and makes Pods with `app: site`. Kubernetes refuses it, and it is better that way: it would count zero Pods for ever, and never stop making more.
+'''
+note.pt = '''
+O Deployment procura `app: menu` e faz Pods com `app: site`. O Kubernetes recusa-o, e ainda bem: contava zero Pods para sempre, e nunca parava de fazer mais.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "loop"
+md.en = '''
+## The loop
+
+The Deployment does not make three Pods and go home. Part of Kubernetes, the **controller**, repeats the same thing: count the Pods that the selector chooses, compare with `replicas`, and correct the difference.
+
+That is why it does not matter why a Pod is missing. If a machine broke, if somebody deleted it, or if you changed 3 to 5, the answer is the same: make what is missing.
+'''
+md.pt = '''
+## O ciclo
+
+O Deployment não faz três Pods e vai para casa. Uma parte do Kubernetes, o **controlador**, repete sempre o mesmo: conta os Pods que o selector escolhe, compara com `replicas`, e corrige a diferença.
+
+É por isso que não interessa porque falta um Pod. Se uma máquina avariou, se alguém o apagou, ou se mudaste de 3 para 5, a resposta é a mesma: fazer os que faltam.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "counting"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: menu
+  template:
+    metadata:
+      labels:
+        app: menu
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+'''
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "wanted", value = "3" },
+  { name = "pods", value = "0" },
 ]
-explanation = "The Pods get generated names like `web-7d4b9c-x2k8p`: the Deployment name, the ReplicaSet hash and a random suffix."
+[unit.step.lesson.frames.note]
+en = "You send the file. The wish is three, and there are none."
+pt = "Envias o ficheiro. O desejo são três, e não há nenhum."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "wanted", value = "3" },
+  { name = "pods", value = "3" },
+]
+[unit.step.lesson.frames.note]
+en = "The controller makes three Pods from the template."
+pt = "O controlador faz três Pods a partir do modelo."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "wanted", value = "3" },
+  { name = "pods", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "A machine breaks. The controller counts by label, and finds two."
+pt = "Uma máquina avaria. O controlador conta pela etiqueta, e encontra dois."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "wanted", value = "3" },
+  { name = "pods", value = "3" },
+]
+[unit.step.lesson.frames.note]
+en = "One is missing, so it makes one. The new Pod has another name, but the same label."
+pt = "Falta um, por isso faz um. O Pod novo tem outro nome, mas a mesma etiqueta."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "rollout"
+md.en = '''
+## Changing the version
+
+You change the image in the template and send the file again. The Deployment replaces the Pods little by little: a new one starts, an old one goes away. That is a **rolling update**, and two numbers control it:
+
+- `maxSurge`: how many Pods there may be **above** `replicas`;
+- `maxUnavailable`: how many may be **missing**.
+
+With `1` and `0`, there are always three Pods ready to work, and for some moments a fourth. The site never stops.
+'''
+md.pt = '''
+## Mudar de versão
+
+Mudas a imagem no modelo e envias o ficheiro outra vez. O Deployment troca os Pods aos poucos: arranca um novo, sai um antigo. É uma **actualização gradual** (rolling update), e há dois números que a controlam:
+
+- `maxSurge`: quantos Pods pode haver **acima** de `replicas`;
+- `maxUnavailable`: quantos podem **faltar**.
+
+Com `1` e `0`, há sempre três Pods prontos a trabalhar, e por momentos um quarto. O site nunca pára.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "rolling"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: menu
+  template:
+    metadata:
+      labels:
+        app: menu
+        version: "1.28"
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.28.0-alpine
+'''
+output = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: menu
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: menu
+        version: "1.28"
+    spec:
+      containers:
+      - image: nginx:1.28.0-alpine
+        name: menu
+
+dxtutor read Deployment/menu, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+`version` is on the Pods but not in the selector, on purpose. The selector of a Deployment cannot change after it is created, so it only has labels that are the same in every version.
+'''
+note.pt = '''
+A `version` está nos Pods mas não no selector, de propósito. O selector de um Deployment não pode mudar depois de criado, por isso só leva etiquetas que são iguais em todas as versões.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "both-zero"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 3
+  strategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 0
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.28.0-alpine
+'''
+error = "`maxSurge` and `maxUnavailable` cannot both be 0"
+fixed = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 3
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.28.0-alpine
+'''
+note.en = '''
+No extra Pod and no missing Pod: then nothing can be replaced. One of the two has to give way.
+'''
+note.pt = '''
+Nem um Pod a mais nem um a menos: assim não se pode trocar nada. Um dos dois tem de ceder.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "how-many"
+question.en = "A Deployment has `replicas: 4`, `maxSurge: 2` and `maxUnavailable: 0`. How many Pods can there be, at most, during an update?"
+question.pt = "Um Deployment tem `replicas: 4`, `maxSurge: 2` e `maxUnavailable: 0`. Quantos Pods pode haver, no máximo, durante uma actualização?"
+options = [
+  { en = "4", pt = "4" },
+  { en = "6", pt = "6" },
+  { en = "8", pt = "8" },
+]
+answer = 1
+why.en = "Four that you asked for and up to two extra. And there are never fewer than four ready."
+why.pt = "Quatro que pediste e até dois a mais. E nunca há menos de quatro prontos."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it does", pt = "O que faz" },
+]
+rows = [
+  [
+    { en = "`labels: {app: menu}`", pt = "`labels: {app: menu}`" },
+    { en = "sticks a note on an object", pt = "cola uma nota a um objecto" },
+  ],
+  [
+    { en = "`selector.matchLabels`", pt = "`selector.matchLabels`" },
+    { en = "chooses the Pods that have all these labels", pt = "escolhe os Pods que têm todas estas etiquetas" },
+  ],
+  [
+    { en = "`replicas: 3`", pt = "`replicas: 3`" },
+    { en = "how many Pods there should be", pt = "quantos Pods deve haver" },
+  ],
+  [
+    { en = "`template`", pt = "`template`" },
+    { en = "the model of each Pod", pt = "o modelo de cada Pod" },
+  ],
+  [
+    { en = "`maxSurge`, `maxUnavailable`", pt = "`maxSurge`, `maxUnavailable`" },
+    { en = "extra Pods and missing Pods during an update", pt = "Pods a mais e Pods em falta durante uma actualização" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u3-x1-selector"
+title = "It does not know its own Pods"
+points = 20
+difficulty = 2
+task = "fix"
+intro = "The selector asks for more than the Pods have."
+instructions = '''
+Kubernetes would refuse this Deployment. The Pods are right: other objects already look for these labels. **Fix** only the Deployment around them:
+
+- the `template` keeps its two labels, `app: orders` and `tier: api`;
+- the `selector` chooses the Pods by these **two** labels, and by no other;
+- there are **2** replicas, and `replicas` is a number.
+'''
+hints = [
+  { en = "Compare the two lists of labels, one by one. Which ones are not on the Pods?", pt = "Compara as duas listas de etiquetas, uma a uma. Quais não estão nos Pods?" },
+  { en = "`tier` has another value on the Pods, and `version` is not there at all.", pt = "O `tier` tem outro valor nos Pods, e o `version` nem lá está." },
+]
+[unit.step.pt]
+title = "Não conhece os seus Pods"
+intro = "O selector pede mais do que os Pods têm."
+instructions = '''
+O Kubernetes recusava este Deployment. Os Pods estão certos: outros objectos já procuram estas etiquetas. **Corrige** só o Deployment à volta deles:
+
+- o `template` mantém as suas duas etiquetas, `app: orders` e `tier: api`;
+- o `selector` escolhe os Pods por estas **duas** etiquetas, e por mais nenhuma;
+- há **2** réplicas, e o `replicas` é um número.
+'''
+
+[unit.step.project]
+main = "deployment.yaml"
+readonly = []
+explanation = '''
+A selector chooses the Pods that have **all** its labels. One label that is different, or one too many, and it chooses none.
+'''
+
+[unit.step.project.starter]
+"deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  replicas: "2"
+  selector:
+    matchLabels:
+      app: orders
+      tier: backend
+      version: v1
+  template:
+    metadata:
+      labels:
+        app: orders
+        tier: api
+    spec:
+      containers:
+        - name: orders
+          image: nginx:1.27.5-alpine
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "deployment.yaml"
+path = "spec.template.metadata.labels"
+equals = { app = "orders", tier = "api" }
+message = "Keep the labels of the template: app: orders and tier: api."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.selector.matchLabels"
+selects = { path = "spec.template.metadata.labels" }
+message = "The selector must choose the Pods of the template: every label in it has to be on them, with the same value."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.selector.matchLabels"
+equals = { app = "orders", tier = "api" }
+message = "The selector has exactly the two labels, app: orders and tier: api."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.replicas"
+equals = 2
+message = "replicas is the number 2, without quotes."
+'''
+
+[unit.step.project.solution]
+"deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: orders
+      tier: api
+  template:
+    metadata:
+      labels:
+        app: orders
+        tier: api
+    spec:
+      containers:
+        - name: orders
+          image: nginx:1.27.5-alpine
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u3-x2-from-pod"
+title = "From a Pod to five"
+points = 25
+difficulty = 3
+task = "complete"
+intro = "Put a Pod inside a template."
+instructions = '''
+`pod.yaml` is a Pod made by hand. **Complete** `deployment.yaml`, a Deployment that keeps **5** Pods like it:
+
+- the selector uses the label `app: tickets`, and the template has it;
+- the container is the same: the name `tickets`, the same image and the same port, `http` on `80`;
+- during an update there may be up to **2** Pods more, and **1** missing.
+'''
+hints = [
+  { en = "The template is the `metadata` and the `spec` of the Pod, further to the right. The name of the Pod stays out.", pt = "O modelo é o `metadata` e o `spec` do Pod, mais à direita. O nome do Pod fica de fora." },
+  { en = "`strategy:`, then `rollingUpdate:`, and inside it `maxSurge: 2` and `maxUnavailable: 1`.", pt = "`strategy:`, depois `rollingUpdate:`, e lá dentro `maxSurge: 2` e `maxUnavailable: 1`." },
+]
+[unit.step.pt]
+title = "De um Pod para cinco"
+intro = "Põe um Pod dentro de um modelo."
+instructions = '''
+O `pod.yaml` é um Pod feito à mão. **Completa** o `deployment.yaml`, um Deployment que mantém **5** Pods iguais a ele:
+
+- o selector usa a etiqueta `app: tickets`, e o modelo tem-na;
+- o contentor é o mesmo: o nome `tickets`, a mesma imagem e a mesma porta, `http` na `80`;
+- durante uma actualização pode haver até **2** Pods a mais, e **1** em falta.
+'''
+
+[unit.step.project]
+main = "deployment.yaml"
+readonly = ["pod.yaml"]
+explanation = '''
+Everything you know about Pods is still true inside a `template`. `type: RollingUpdate` is what you get if you do not write it.
+'''
+
+[unit.step.project.starter]
+"deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tickets
+spec:
+  replicas: 5
+  # TODO: the strategy, the selector and the template
+'''
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tickets
+  labels:
+    app: tickets
+spec:
+  containers:
+    - name: tickets
+      image: nginx:1.27.5-alpine
+      ports:
+        - name: http
+          containerPort: 80
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "deployment.yaml"
+path = "spec.replicas"
+equals = 5
+message = "Keep 5 replicas."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.selector.matchLabels"
+equals = { app = "tickets" }
+message = "The selector is matchLabels, with app: tickets."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.selector.matchLabels"
+selects = { path = "spec.template.metadata.labels" }
+message = "The Pods of the template need the label app: tickets, in template.metadata.labels."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.template.spec.containers"
+same_as = { file = "pod.yaml", path = "spec.containers" }
+message = "The containers of the template are the ones of pod.yaml: same name, image and port."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.strategy.rollingUpdate.maxSurge"
+equals = 2
+message = "Up to two Pods more: strategy.rollingUpdate.maxSurge is 2."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.strategy.rollingUpdate.maxUnavailable"
+equals = 1
+message = "One Pod may be missing: strategy.rollingUpdate.maxUnavailable is 1."
+'''
+
+[unit.step.project.solution]
+"deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tickets
+spec:
+  replicas: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 2
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: tickets
+  template:
+    metadata:
+      labels:
+        app: tickets
+    spec:
+      containers:
+        - name: tickets
+          image: nginx:1.27.5-alpine
+          ports:
+            - name: http
+              containerPort: 80
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -820,6 +2439,22 @@ Complete `deployment.yaml`: a Deployment named `web` in `apps/v1` that
   selector, so the selector stays the same across versions);
 - runs one container `web` with the image `nginx:1.27` and a port named `http` on `80`;
 - rolls out with `strategy.type: RollingUpdate`, `maxUnavailable: 0` and `maxSurge: 1`.
+'''
+hints = [
+  { en = "The selector has two labels and the template three. `version` is only in the template, in quotes.", pt = "O selector tem duas etiquetas e o modelo três. A `version` está só no modelo, entre aspas." },
+  { en = "`strategy` is in the same column as `replicas`, and has `type` and `rollingUpdate` inside.", pt = "A `strategy` está na mesma coluna de `replicas`, e tem lá dentro `type` e `rollingUpdate`." },
+]
+[unit.step.pt]
+title = "Um Deployment que se actualiza em segurança"
+intro = "Selector, etiquetas do modelo, réplicas e uma actualização gradual que nunca baixa da capacidade."
+instructions = '''
+Completa o `deployment.yaml`: um Deployment com o nome `web`, em `apps/v1`, que
+
+- corre **3** réplicas;
+- escolhe os seus Pods pelas etiquetas `app: web` e `tier: frontend` (em `matchLabels`);
+- dá ao modelo do Pod essas duas etiquetas e mais `version: "1.27"` (uma etiqueta de texto, fora do selector, para o selector ser igual em todas as versões);
+- corre um contentor `web` com a imagem `nginx:1.27` e uma porta com o nome `http` na `80`;
+- se actualiza com `strategy.type: RollingUpdate`, `maxUnavailable: 0` e `maxSurge: 1`.
 '''
 
 [unit.step.project]
@@ -961,150 +2596,836 @@ spec:
 [[unit]]
 id = "k8s-u4-services"
 title = "Services: a stable name in front of Pods"
-level = "intermediate"
+intro = '''
+Each Pod has its own address, and loses it when it is replaced. Nobody can write down an address that changes every day. A **Service** is a name that stays, and passes the requests to the Pods that exist at that moment.
+'''
 difficulty = 4
-intro = "Pods come and go with new IPs; a Service gives a set of Pods one stable name and port."
-concepts = '''
-Pods are disposable: a rollout replaces them, and every new Pod gets a new IP. Clients need something
-stable. A **Service** (`v1`) is that stable front: a name and a virtual IP that forward to **whatever
-Pods currently match its selector**.
+level = "intermediate"
 
-```yaml
-apiVersion: v1
-kind: Service
-metadata: {name: web}
-spec:
-  selector: {app: web}        # plain map — not matchLabels!
-  ports:
-    - name: http
-      port: 80                # the port clients use on the Service
-      targetPort: http        # the Pod's port: a number or a container port NAME
-```
-
-- **`spec.selector`** is a plain map of labels (a Service has no `matchLabels`). It must match the
-  labels of the Pod **template**, not of the Deployment object.
-- **`port`** is what clients connect to; **`targetPort`** is where the Pods listen. Using the
-  container port's *name* (`http`) lets you change the number in the Deployment without touching the
-  Service. If `targetPort` is left out it equals `port`.
-- Inside the cluster, DNS resolves `web` (same namespace) or `web.<namespace>.svc.cluster.local`.
-
-**Types.** `ClusterIP` (the default) is reachable only inside the cluster. `NodePort` additionally
-opens the same port on every node, in the range 30000–32767 (`nodePort`, or let Kubernetes choose).
-`LoadBalancer` asks the cloud provider for an external load balancer. `ExternalName` is just a DNS
-alias. A Service with more than one port must name every port.
-
-A Service whose selector matches no Pod is valid but answers nobody — its Endpoints stay empty. That
-mismatch is the most common Kubernetes networking bug, and exactly what the checks of this unit look
-for across files.
-
-Official docs: https://kubernetes.io/docs/concepts/services-networking/service/
+[unit.pt]
+title = "Services: um nome fixo à frente dos Pods"
+intro = '''
+Cada Pod tem o seu endereço, e perde-o quando é trocado. Ninguém pode apontar um endereço que muda todos os dias. Um **Service** é um nome que fica, e passa os pedidos aos Pods que existem nesse momento.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c4-services"
-title = "Selectors, ports and targetPorts"
+id = "k8s-u4-lesson"
+title = "The number of the restaurant"
 points = 5
 difficulty = 4
 intro = '''
-How a Service finds its Pods, and the two ports you must not confuse.
+The cooks change; the phone number does not.
 '''
-body = '''
-Three things must line up between a Service and a Deployment:
-
-1. The Service's **`selector`** must be satisfied by the Deployment's **template labels**.
-2. The Service's **`targetPort`** must be a port the container really declares — by number or, better,
-   by name.
-3. Clients use the Service's **`port`**, which can differ from the container port (80 → 8080 is common).
-
-In this unit the checks read two files at once: the Deployment and your Service.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d4-clusterip"
-title = "A ClusterIP Service"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
+[unit.step.pt]
+title = "O número do restaurante"
 intro = '''
-The default kind of Service, targeting a named port.
+Os cozinheiros mudam; o número de telefone não.
 '''
-prompt = '''
-Type the Service. It forwards port 80 to the Pods' port named `http`.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "service"
+md.en = '''
+## One name for many Pods
+
+You call the restaurant, not the cook. Today one person answers, tomorrow another, and the number is the same.
+
+A **Service** is that number. It has a **name**, which works as an address inside the cluster, and a **selector**, which says who can answer. Each request goes to one of the Pods that the selector chooses.
+
+- `port` is the port of the Service: where people call;
+- `targetPort` is the port of the Pod: where the program listens.
+
+They can be different. If you do not write `targetPort`, it is equal to `port`.
 '''
-target = '''
+md.pt = '''
+## Um nome para muitos Pods
+
+Ligas para o restaurante, não para o cozinheiro. Hoje atende uma pessoa, amanhã outra, e o número é o mesmo.
+
+Um **Service** é esse número. Tem um **nome**, que serve de endereço dentro do cluster, e um **selector**, que diz quem pode atender. Cada pedido vai para um dos Pods que o selector escolhe.
+
+- a `port` é a porta do Service: para onde as pessoas ligam;
+- a `targetPort` é a porta do Pod: onde o programa escuta.
+
+Podem ser diferentes. Se não escreveres a `targetPort`, é igual à `port`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "one-pod"
+code = '''
 apiVersion: v1
 kind: Service
 metadata:
-  name: web
+  name: menu
 spec:
-  type: ClusterIP
   selector:
-    app: web
+    app: menu
+  ports:
+    - port: 80
+      targetPort: 8080
+
+### pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu-1
+  labels:
+    app: menu
+spec:
+  containers:
+    - name: menu
+      image: busybox:1.37.0
+      command: ["httpd", "-f", "-p", "8080"]
+      ports:
+        - containerPort: 8080
+'''
+output = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  ports:
+  - port: 80
+    targetPort: 8080
+  selector:
+    app: menu
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app: menu
+  name: menu-1
+spec:
+  containers:
+  - command:
+    - httpd
+    - -f
+    - -p
+    - "8080"
+    image: busybox:1.37.0
+    name: menu
+    ports:
+    - containerPort: 8080
+
+dxtutor read Service/menu, Pod/menu-1, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+In a Service the `selector` is a simple list of labels, without the `matchLabels` of the Deployment. Another Pod can now ask for `http://menu`, and the request arrives at port 8080 of `menu-1`.
+'''
+note.pt = '''
+Num Service o `selector` é uma lista simples de etiquetas, sem o `matchLabels` do Deployment. Outro Pod pode agora pedir `http://menu`, e o pedido chega à porta 8080 do `menu-1`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "selects-none"
+code = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector:
+    app: menu
+  ports:
+    - port: 80
+
+### deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+  labels:
+    app: menu
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {run: menu}
+  template:
+    metadata:
+      labels: {run: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+'''
+error = "(`app: menu`) selects no Pod"
+fixed = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector:
+    run: menu
+  ports:
+    - port: 80
+
+### deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+  labels:
+    app: menu
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {run: menu}
+  template:
+    metadata:
+      labels: {run: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+'''
+note.en = '''
+`app: menu` is on the **Deployment**, and the Service looks for **Pods**. The labels of the Pods are the ones of the `template`.
+
+This one is dangerous: Kubernetes **accepts** it. The Service exists and nobody answers. It was dxtutor that compared the two files and warned you.
+'''
+note.pt = '''
+O `app: menu` está no **Deployment**, e o Service procura **Pods**. As etiquetas dos Pods são as do `template`.
+
+Este é perigoso: o Kubernetes **aceita-o**. O Service existe e ninguém atende. Foi o dxtutor que comparou os dois ficheiros e te avisou.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "named"
+md.en = '''
+## Ports with a name
+
+The container can give a name to its port, and the Service can use the name in `targetPort`. If the program moves from 8080 to 9000, you change the Deployment, and the Service stays right.
+
+The number of a port is in one place only. That is one less thing to forget.
+'''
+md.pt = '''
+## Portas com nome
+
+O contentor pode dar um nome à sua porta, e o Service pode usar o nome na `targetPort`. Se o programa passar da 8080 para a 9000, mudas o Deployment, e o Service continua certo.
+
+O número da porta está num só sítio. É menos uma coisa para esquecer.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "request"
+code = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector:
+    app: menu
+  ports:
+    - name: http
+      port: 80
+      targetPort: web
+
+### deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: busybox:1.37.0
+          command: ["httpd", "-f", "-p", "8080"]
+          ports:
+            - name: web
+              containerPort: 8080
+'''
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "request", value = "\"http://menu\"" },
+]
+[unit.step.lesson.frames.note]
+en = "A Pod asks for `http://menu`. The name `menu` is this Service."
+pt = "Um Pod pede `http://menu`. O nome `menu` é este Service."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "request", value = "\"http://menu\"" },
+  { name = "port", value = "80" },
+]
+[unit.step.lesson.frames.note]
+en = "For `http` the port is 80 when nobody says another, and the Service has it."
+pt = "Em `http` a porta é a 80 quando ninguém diz outra, e o Service tem-na."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "request", value = "\"http://menu\"" },
+  { name = "port", value = "80" },
+  { name = "pods", value = "\"two with app: menu\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Who can answer? The two Pods of the Deployment. The Service chooses one."
+pt = "Quem pode atender? Os dois Pods do Deployment. O Service escolhe um."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "request", value = "\"http://menu\"" },
+  { name = "port", value = "80" },
+  { name = "pods", value = "\"one of the two\"" },
+  { name = "target", value = "\"web\"" },
+]
+[unit.step.lesson.frames.note]
+en = "On which port of that Pod? On the one with the name `web`."
+pt = "Em que porta desse Pod? Na que tem o nome `web`."
+
+[[unit.step.lesson.frames]]
+line = 32
+stack = [
+  { name = "request", value = "\"http://menu\"" },
+  { name = "port", value = "80" },
+  { name = "pods", value = "\"one of the two\"" },
+  { name = "target", value = "8080" },
+]
+[unit.step.lesson.frames.note]
+en = "In the container, `web` is 8080, and that is where the program listens."
+pt = "No contentor, `web` é a 8080, e é aí que o programa escuta."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-such-port"
+code = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector:
+    app: menu
+  ports:
+    - port: 80
+      targetPort: http
+
+### pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu-1
+  labels:
+    app: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      ports:
+        - name: web
+          containerPort: 80
+'''
+error = "no port of the selected Pods is named \"http\""
+fixed = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector:
+    app: menu
+  ports:
+    - port: 80
+      targetPort: web
+
+### pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu-1
+  labels:
+    app: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      ports:
+        - name: web
+          containerPort: 80
+'''
+note.en = '''
+The name in `targetPort` is the one of the port in the **container**, letter by letter. This is another mistake that Kubernetes accepts in silence.
+'''
+note.pt = '''
+O nome na `targetPort` é o da porta no **contentor**, letra por letra. É outro erro que o Kubernetes aceita em silêncio.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "address"
+md.en = '''
+## The address
+
+Inside the same namespace, the name is enough: `http://menu`. From another namespace, add it: `http://menu.restaurant`. The complete name is `menu.restaurant.svc.cluster.local`.
+
+Because the name is an address, begin it with a letter and use no dots.
+'''
+md.pt = '''
+## O endereço
+
+Dentro do mesmo namespace, o nome chega: `http://menu`. A partir de outro namespace, acrescenta-o: `http://menu.restaurant`. O nome completo é `menu.restaurant.svc.cluster.local`.
+
+Como o nome é um endereço, começa-o com uma letra e não uses pontos.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "types"
+md.en = '''
+## Who can call
+
+The `type` says from where the Service can be reached:
+
+- `ClusterIP`: only from inside the cluster. It is what you get if you write nothing, and is right for a database;
+- `NodePort`: also from outside, on the same port of every machine, between 30000 and 32767;
+- `LoadBalancer`: asks the cloud for a public address.
+
+If a Service has more than one port, each one needs a `name`.
+'''
+md.pt = '''
+## Quem pode ligar
+
+O `type` diz de onde se chega ao Service:
+
+- `ClusterIP`: só de dentro do cluster. É o que tens se não escreveres nada, e é o certo para uma base de dados;
+- `NodePort`: também de fora, na mesma porta de todas as máquinas, entre 30000 e 32767;
+- `LoadBalancer`: pede um endereço público à nuvem.
+
+Se um Service tem mais de uma porta, cada uma precisa de um `name`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "node-port"
+code = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu-public
+spec:
+  type: NodePort
+  selector:
+    app: menu
+  ports:
+    - port: 80
+      nodePort: 8080
+'''
+error = "8080 is not in the range 30000-32767"
+fixed = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu-public
+spec:
+  type: NodePort
+  selector:
+    app: menu
+  ports:
+    - port: 80
+      nodePort: 30080
+'''
+note.en = '''
+There are three ports now: `nodePort` on the machines, `port` on the Service, `targetPort` on the Pod. If you do not write `nodePort`, Kubernetes chooses a free one.
+'''
+note.pt = '''
+São agora três portas: `nodePort` nas máquinas, `port` no Service, `targetPort` no Pod. Se não escreveres a `nodePort`, o Kubernetes escolhe uma livre.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "two-ports"
+code = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector:
+    app: menu
   ports:
     - name: http
       port: 80
       targetPort: http
+    - name: metrics
+      port: 9100
 '''
-line_comments = [
-  "Services are core objects.",
-  "A stable name in front of Pods.",
-  "Identity.",
-  "Other Pods will reach it as `web`.",
-  "Desired state.",
-  "The default: reachable only inside the cluster.",
-  "A plain label map (no matchLabels in a Service).",
-  "Every Pod with app=web becomes an endpoint.",
-  "One or more ports.",
-  "Port names are required when there is more than one port.",
-  "What clients connect to.",
-  "The container port, referenced by its name.",
-]
-explanation = "If the Deployment later moves its container from 80 to 8080 but keeps the name `http`, this Service still works."
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d4-nodeport"
-title = "A NodePort Service"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-Exposing a port on every node.
-'''
-prompt = '''
-Type the Service of type NodePort.
-'''
-target = '''
+output = '''
 apiVersion: v1
 kind: Service
 metadata:
-  name: web-public
+  name: menu
+spec:
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+  - name: metrics
+    port: 9100
+  selector:
+    app: menu
+
+dxtutor read Service/menu, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+The first port has a name on both sides. The second has no `targetPort`, so it goes to port 9100 of the Pod. With only the Service in the program, dxtutor cannot check the Pods, and says nothing about them.
+'''
+note.pt = '''
+A primeira porta tem nome dos dois lados. A segunda não tem `targetPort`, por isso vai para a porta 9100 do Pod. Só com o Service no programa, o dxtutor não pode verificar os Pods, e não diz nada sobre eles.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "silent"
+question.en = "You create a Service, and `http://menu` does not answer. The Pods are running well. What do you look at first?"
+question.pt = "Crias um Service, e `http://menu` não responde. Os Pods estão a correr bem. O que vês primeiro?"
+options = [
+  { en = "If the selector chooses the labels of the Pods", pt = "Se o selector escolhe as etiquetas dos Pods" },
+  { en = "If the image has the last version", pt = "Se a imagem tem a última versão" },
+  { en = "If the name of the Service has capital letters", pt = "Se o nome do Service tem maiúsculas" },
+]
+answer = 0
+why.en = "It is the most common mistake, and Kubernetes does not complain about it. A name with capital letters would be refused, so the Service would not even exist."
+why.pt = "É o erro mais comum, e o Kubernetes não se queixa dele. Um nome com maiúsculas era recusado, por isso o Service nem existia."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "Field", pt = "Campo" },
+  { en = "What it is", pt = "O que é" },
+]
+rows = [
+  [
+    { en = "`metadata.name`", pt = "`metadata.name`" },
+    { en = "the address: `http://menu`", pt = "o endereço: `http://menu`" },
+  ],
+  [
+    { en = "`selector`", pt = "`selector`" },
+    { en = "which Pods answer", pt = "que Pods atendem" },
+  ],
+  [
+    { en = "`port`", pt = "`port`" },
+    { en = "the port of the Service", pt = "a porta do Service" },
+  ],
+  [
+    { en = "`targetPort`", pt = "`targetPort`" },
+    { en = "the port of the Pod, by number or by name", pt = "a porta do Pod, por número ou por nome" },
+  ],
+  [
+    { en = "`nodePort`", pt = "`nodePort`" },
+    { en = "the port of the machines, from 30000 to 32767", pt = "a porta das máquinas, de 30000 a 32767" },
+  ],
+  [
+    { en = "`type`", pt = "`type`" },
+    { en = "`ClusterIP`, `NodePort` or `LoadBalancer`", pt = "`ClusterIP`, `NodePort` ou `LoadBalancer`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u4-x1-nobody"
+title = "Nobody answers"
+points = 25
+difficulty = 4
+task = "fix"
+intro = "Kubernetes accepts the Service, and it does not work."
+instructions = '''
+The Deployment is right, and you cannot change it. The Service `tickets` is accepted, but no request ever arrives. There are two reasons. **Fix** `service.yaml`, so that:
+
+- it chooses the Pods of the Deployment, with the label `app: tickets`;
+- clients still use port `80`, and the request goes to the port where the container listens, **by its name**.
+'''
+hints = [
+  { en = "There is one letter of difference between the selector and the label.", pt = "Há uma letra de diferença entre o selector e a etiqueta." },
+  { en = "Nobody listens on port 80 of the Pod. The port 8080 has a name: `web`.", pt = "Ninguém escuta na porta 80 do Pod. A porta 8080 tem um nome: `web`." },
+]
+[unit.step.pt]
+title = "Ninguém atende"
+intro = "O Kubernetes aceita o Service, e ele não funciona."
+instructions = '''
+O Deployment está certo, e não o podes mudar. O Service `tickets` é aceite, mas nunca chega nenhum pedido. Há duas razões. **Corrige** o `service.yaml`, para que:
+
+- escolha os Pods do Deployment, com a etiqueta `app: tickets`;
+- os clientes continuem a usar a porta `80`, e o pedido vá para a porta onde o contentor escuta, **pelo nome dela**.
+'''
+
+[unit.step.project]
+main = "service.yaml"
+readonly = ["deployment.yaml"]
+explanation = '''
+The selector had no Pods, and even with them the request would knock on a closed port. Kubernetes accepts both mistakes, because the Pods could come later.
+'''
+
+[unit.step.project.starter]
+"service.yaml" = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: tickets
+spec:
+  selector:
+    app: ticket
+  ports:
+    - port: 80
+      targetPort: 80
+'''
+"deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tickets
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: tickets
+  template:
+    metadata:
+      labels:
+        app: tickets
+    spec:
+      containers:
+        - name: tickets
+          image: busybox:1.37.0
+          command: ["httpd", "-f", "-p", "8080"]
+          ports:
+            - name: web
+              containerPort: 8080
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "service.yaml"
+path = "metadata.name"
+equals = "tickets"
+message = "Keep the name tickets: it is the address that others use."
+
+[[check]]
+file = "service.yaml"
+path = "spec.selector"
+selects = { file = "deployment.yaml", path = "spec.template.metadata.labels" }
+message = "The selector chooses no Pod. Compare it with the labels of the template, letter by letter."
+
+[[check]]
+file = "service.yaml"
+path = "spec.selector"
+equals = { app = "tickets" }
+message = "The selector is app: tickets, and nothing else."
+
+[[check]]
+file = "service.yaml"
+path = "spec.ports"
+len = 1
+message = "Keep the one port."
+
+[[check]]
+file = "service.yaml"
+path = "spec.ports[0].port"
+equals = 80
+message = "Clients still use port 80."
+
+[[check]]
+file = "service.yaml"
+path = "spec.ports[0].targetPort"
+among = { file = "deployment.yaml", path = "spec.template.spec.containers[*].ports[*].name" }
+message = "targetPort is the name that the container gives to its port."
+'''
+
+[unit.step.project.solution]
+"service.yaml" = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: tickets
+spec:
+  selector:
+    app: tickets
+  ports:
+    - port: 80
+      targetPort: web
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u4-x2-two-ports"
+title = "Open to the street"
+points = 25
+difficulty = 4
+task = "complete"
+intro = "A Service with two ports, reached from outside."
+instructions = '''
+**Complete** `service.yaml`, for the Pods of `deployment.yaml`. It is a `NodePort` with the name `kitchen`, and **two** ports, both with `targetPort` by name:
+
+- `http`: port `80`, to the port `http` of the container, on port `30080` of the machines;
+- `metrics`: port `9100`, to the port `metrics` of the container. Let Kubernetes choose the port of the machines.
+'''
+hints = [
+  { en = "The first port has four lines: `name`, `port`, `targetPort` and `nodePort`. The second has three.", pt = "A primeira porta tem quatro linhas: `name`, `port`, `targetPort` e `nodePort`. A segunda tem três." },
+  { en = "Take out the `[]`: under `ports:`, each port starts with `- name:`.", pt = "Tira o `[]`: por baixo de `ports:`, cada porta começa com `- name:`." },
+]
+[unit.step.pt]
+title = "Aberto para a rua"
+intro = "Um Service com duas portas, a que se chega de fora."
+instructions = '''
+**Completa** o `service.yaml`, para os Pods do `deployment.yaml`. É um `NodePort` com o nome `kitchen`, e **duas** portas, as duas com a `targetPort` pelo nome:
+
+- `http`: porta `80`, para a porta `http` do contentor, na porta `30080` das máquinas;
+- `metrics`: porta `9100`, para a porta `metrics` do contentor. Deixa o Kubernetes escolher a porta das máquinas.
+'''
+
+[unit.step.project]
+main = "service.yaml"
+readonly = ["deployment.yaml"]
+explanation = '''
+With two ports the names are required. The two names, of the Service and of the container, are equal here only because it is easier to read.
+'''
+
+[unit.step.project.starter]
+"service.yaml" = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: kitchen
+spec:
+  # TODO: the type, the selector and the two ports
+  ports: []
+'''
+"deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kitchen
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: kitchen
+  template:
+    metadata:
+      labels:
+        app: kitchen
+        team: cooks
+    spec:
+      containers:
+        - name: kitchen
+          image: busybox:1.37.0
+          command: ["httpd", "-f", "-p", "8080"]
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9100
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "service.yaml"
+path = "metadata.name"
+equals = "kitchen"
+message = "The Service has the name kitchen."
+
+[[check]]
+file = "service.yaml"
+path = "spec.type"
+equals = "NodePort"
+message = "To be reached from outside, the type is NodePort."
+
+[[check]]
+file = "service.yaml"
+path = "spec.selector"
+exists = true
+message = "The Service needs a selector: app: kitchen."
+
+[[check]]
+file = "service.yaml"
+path = "spec.selector"
+selects = { file = "deployment.yaml", path = "spec.template.metadata.labels" }
+message = "The selector must choose the Pods of the Deployment: app: kitchen."
+
+[[check]]
+file = "service.yaml"
+path = "spec.ports"
+len = 2
+message = "There are two ports."
+
+[[check]]
+file = "service.yaml"
+path = "spec.ports[name=http].port"
+equals = 80
+message = "The port with the name http is 80."
+
+[[check]]
+file = "service.yaml"
+path = "spec.ports[name=http].targetPort"
+equals = "http"
+message = "http goes to the port of the container with the name http."
+
+[[check]]
+file = "service.yaml"
+path = "spec.ports[name=http].nodePort"
+equals = 30080
+message = "http is on port 30080 of the machines: nodePort."
+
+[[check]]
+file = "service.yaml"
+path = "spec.ports[name=metrics].port"
+equals = 9100
+message = "The port with the name metrics is 9100."
+
+[[check]]
+file = "service.yaml"
+path = "spec.ports[name=metrics].targetPort"
+equals = "metrics"
+message = "metrics goes to the port of the container with the name metrics."
+
+[[check]]
+file = "service.yaml"
+path = "spec.ports[name=metrics].nodePort"
+exists = false
+message = "Do not write the nodePort of metrics: Kubernetes chooses a free one."
+'''
+
+[unit.step.project.solution]
+"service.yaml" = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: kitchen
 spec:
   type: NodePort
   selector:
-    app: web
+    app: kitchen
   ports:
-    - port: 80
-      targetPort: 8080
+    - name: http
+      port: 80
+      targetPort: http
       nodePort: 30080
+    - name: metrics
+      port: 9100
+      targetPort: metrics
 '''
-line_comments = [
-  "Core API.",
-  "A Service.",
-  "Identity.",
-  "The name.",
-  "Desired state.",
-  "Also open a port on every node.",
-  "Which Pods.",
-  "app=web.",
-  "Ports.",
-  "The Service port inside the cluster.",
-  "The container port, by number this time.",
-  "The node port: must be in 30000–32767 (or leave it out to get one).",
-]
-explanation = "`curl http://<any-node-ip>:30080` would reach the Pods. On a cloud, `LoadBalancer` builds on top of this."
 
 [[unit.step]]
 kind = "challenge"
@@ -1123,6 +3444,20 @@ that
 - selects **exactly** the Pods of that Deployment — use the label the Deployment's selector uses,
   and nothing that its Pod template does not carry;
 - exposes one port named `http` on port **80**, forwarding to the container port **by its name**.
+'''
+hints = [
+  { en = "`team: backend` is on the Deployment. Which labels are on its Pods?", pt = "O `team: backend` está no Deployment. Que etiquetas estão nos Pods dele?" },
+  { en = "The label is `app.kubernetes.io/name: api`. It has dots and a slash, but is a key like the others.", pt = "A etiqueta é `app.kubernetes.io/name: api`. Tem pontos e uma barra, mas é uma chave como as outras." },
+]
+[unit.step.pt]
+title = "Põe um Service à frente da API"
+intro = "Escreve um Service que chega mesmo aos Pods de um Deployment que recebes."
+instructions = '''
+O `deployment.yaml` (só de leitura) corre o Deployment `api`. Escreve o `service.yaml`: um Service com o nome `api` que
+
+- é do tipo `ClusterIP`;
+- escolhe **exactamente** os Pods desse Deployment: usa a etiqueta que o selector do Deployment usa, e nada que o modelo do Pod não tenha;
+- expõe uma porta com o nome `http` na porta **80**, que vai para a porta do contentor **pelo nome dela**.
 '''
 
 [unit.step.project]
@@ -1262,144 +3597,739 @@ spec:
 [[unit]]
 id = "k8s-u5-config"
 title = "ConfigMaps and Secrets"
-level = "intermediate"
+intro = '''
+The same image runs on your computer, in the tests and in front of the clients. What changes is the settings: the address of the database, the level of the logs, the password. If they were inside the image, you would build it again for each place. In this unit they stay outside, in objects of their own.
+'''
 difficulty = 5
-intro = "Configuration lives outside the image: plain settings in ConfigMaps, sensitive values in Secrets."
-concepts = '''
-The same image should run in development and in production; what changes is **configuration**.
-Kubernetes keeps it in two kinds of object:
+level = "intermediate"
 
-- a **ConfigMap** holds non-sensitive settings: `data` is a map of string keys to **string** values
-  (`LOG_LEVEL: info`, `WORKERS: "4"`), up to 1 MiB in total;
-- a **Secret** holds sensitive values (passwords, tokens, keys). In `data` the values are base64; in
-  `stringData` you write them as plain text and the API server encodes them. `type: Opaque` is the
-  generic type.
-
-**A Secret is not encrypted by being a Secret.** Base64 is an encoding, not encryption: anyone who can
-read the object can read the value. Protect Secrets with RBAC, enable encryption at rest in the
-cluster, and **never commit real values to Git** — keep manifests with placeholders, and inject real
-values from a secret manager (Vault, External Secrets, Sealed Secrets) at deploy time. This course
-only ever uses obvious placeholders such as `change-me`.
-
-**Consuming them in a Pod:**
-
-```yaml
-env:
-  - name: LOG_LEVEL
-    valueFrom:
-      configMapKeyRef: {name: app-config, key: LOG_LEVEL}
-  - name: DB_PASSWORD
-    valueFrom:
-      secretKeyRef: {name: db-credentials, key: password}
-envFrom:
-  - configMapRef: {name: app-config}      # every key becomes a variable
-volumes:
-  - name: config
-    configMap: {name: app-config}          # every key becomes a file
-```
-
-Names and keys must match exactly; a missing ConfigMap or key keeps the Pod from starting (unless
-`optional: true`). Environment variables are read once, at start; files mounted from a ConfigMap are
-updated in place (eventually) when the ConfigMap changes.
-
-Official docs: https://kubernetes.io/docs/concepts/configuration/configmap/ and
-https://kubernetes.io/docs/concepts/configuration/secret/
+[unit.pt]
+title = "ConfigMaps e Secrets"
+intro = '''
+A mesma imagem corre no teu computador, nos testes e à frente dos clientes. O que muda são as definições: o endereço da base de dados, o nível dos registos, a palavra-passe. Se estivessem dentro da imagem, tinhas de a construir de novo para cada sítio. Nesta unidade ficam de fora, em objectos próprios.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c5-config"
-title = "Configuration outside the image"
+id = "k8s-u5-lesson"
+title = "Settings outside the image"
 points = 5
 difficulty = 5
 intro = '''
-ConfigMaps for settings, Secrets for sensitive values — and why a Secret is not a safe by itself.
+A ConfigMap for what everybody can read, a Secret for the rest.
 '''
-body = '''
-Think of three layers:
-
-1. the **image** — the same everywhere;
-2. a **ConfigMap** — settings that change per environment;
-3. a **Secret** — values that must not leak, referenced by name and key.
-
-The Pod points at them with `configMapKeyRef`, `secretKeyRef`, `envFrom` or a volume. Every reference
-is a *name* and a *key*, and both must exist. The real secret values never belong in a repository:
-the files you write here use placeholders only.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d5-configmap"
-title = "A ConfigMap"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
+[unit.step.pt]
+title = "As definições fora da imagem"
 intro = '''
-Settings as data.
+Um ConfigMap para o que todos podem ler, um Secret para o resto.
 '''
-prompt = '''
-Type the ConfigMap. Every value is a string.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "configmap"
+md.en = '''
+## The ConfigMap
+
+A **ConfigMap** is a list of keys and values, in `data`. It has no `spec`, because there is nothing to do: it only keeps things.
+
+Every value is a **text**, as in `env`: `"4"` and `"true"` need quotes. A value can also be a whole file. After `key: |`, the lines below, further to the right, stay as they are.
 '''
-target = '''
+md.pt = '''
+## O ConfigMap
+
+Um **ConfigMap** é uma lista de chaves e valores, em `data`. Não tem `spec`, porque não há nada para fazer: só guarda coisas.
+
+Todos os valores são **textos**, como no `env`: `"4"` e `"true"` precisam de aspas. Um valor também pode ser um ficheiro inteiro. Depois de `chave: |`, as linhas de baixo, mais à direita, ficam como estão.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "keys"
+code = '''
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: app-config
+  name: menu-config
 data:
-  LOG_LEVEL: info
-  WORKERS: "4"
-  app.properties: |
-    cache.size=256
-    cache.ttl=60s
+  CURRENCY: AOA
+  TABLES: "12"
+  hours.txt: |
+    Monday closed
+    Tuesday to Sunday 12:00 to 22:00
 '''
-line_comments = [
-  "Core API.",
-  "Non-sensitive configuration.",
-  "Identity.",
-  "Pods refer to it by this name.",
-  "Not `spec`: a ConfigMap keeps its content in `data`.",
-  "A key and its string value.",
-  "Quoted: `data` values must be strings.",
-  "A key can hold a whole file; `|` keeps the newlines.",
-  "The file's first line…",
-  "…and its second.",
-]
-explanation = "Mounted as a volume, this ConfigMap becomes three files: `LOG_LEVEL`, `WORKERS` and `app.properties`."
+output = '''
+apiVersion: v1
+data:
+  CURRENCY: AOA
+  TABLES: "12"
+  hours.txt: |
+    Monday closed
+    Tuesday to Sunday 12:00 to 22:00
+kind: ConfigMap
+metadata:
+  name: menu-config
 
-[[unit.step]]
-kind = "drill"
-id = "k8s-d5-secret"
-title = "A Secret, with a placeholder"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-The shape of a Secret — never with a real value.
+dxtutor read ConfigMap/menu-config, without a cluster, and found nothing wrong.
 '''
-prompt = '''
-Type the Secret. `stringData` takes plain text; the value is a placeholder you replace outside Git.
+note.en = '''
+Three keys, and the last one is a file with two lines.
 '''
-target = '''
+note.pt = '''
+Três chaves, e a última é um ficheiro com duas linhas.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "use"
+md.en = '''
+## Use it in a Pod
+
+The ConfigMap alone does nothing. The container has to ask for it, and there are three ways:
+
+- `env` with `valueFrom.configMapKeyRef`: **one** key becomes one variable, and you choose its name;
+- `envFrom` with `configMapRef`: **all** the keys become variables, with their own names;
+- a volume: each key becomes a **file**.
+'''
+md.pt = '''
+## Usá-lo num Pod
+
+O ConfigMap sozinho não faz nada. O contentor tem de o pedir, e há três formas:
+
+- `env` com `valueFrom.configMapKeyRef`: **uma** chave passa a uma variável, e escolhes o nome dela;
+- `envFrom` com `configMapRef`: **todas** as chaves passam a variáveis, com os seus nomes;
+- um volume: cada chave passa a um **ficheiro**.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "where-from"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      envFrom:
+        - configMapRef:
+            name: menu-config
+      env:
+        - name: SEATS
+          valueFrom:
+            configMapKeyRef:
+              name: menu-config
+              key: TABLES
+        - name: MODE
+          value: test
+
+### config.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: menu-config
+data:
+  CURRENCY: AOA
+  TABLES: "12"
+'''
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "CURRENCY", value = "\"AOA\"" },
+  { name = "TABLES", value = "\"12\"" },
+]
+[unit.step.lesson.frames.note]
+en = "`envFrom` brings the whole ConfigMap: two keys, two variables."
+pt = "O `envFrom` traz o ConfigMap inteiro: duas chaves, duas variáveis."
+
+[[unit.step.lesson.frames]]
+line = 17
+stack = [
+  { name = "CURRENCY", value = "\"AOA\"" },
+  { name = "TABLES", value = "\"12\"" },
+  { name = "SEATS", value = "\"12\"" },
+]
+[unit.step.lesson.frames.note]
+en = "One more variable, with a name chosen here. Its value comes from the key `TABLES`."
+pt = "Mais uma variável, com um nome escolhido aqui. O valor dela vem da chave `TABLES`."
+
+[[unit.step.lesson.frames]]
+line = 19
+stack = [
+  { name = "CURRENCY", value = "\"AOA\"" },
+  { name = "TABLES", value = "\"12\"" },
+  { name = "SEATS", value = "\"12\"" },
+  { name = "MODE", value = "\"test\"" },
+]
+[unit.step.lesson.frames.note]
+en = "And one written by hand. If a name is in both, `env` wins over `envFrom`."
+pt = "E uma escrita à mão. Se um nome estiver nos dois, o `env` ganha ao `envFrom`."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-key"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      env:
+        - name: SEATS
+          valueFrom:
+            configMapKeyRef:
+              name: menu-config
+              key: TABLE
+
+### config.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: menu-config
+data:
+  CURRENCY: AOA
+  TABLES: "12"
+'''
+error = "ConfigMap \"menu-config\" has no key `TABLE` (it has `CURRENCY`, `TABLES`)"
+fixed = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      env:
+        - name: SEATS
+          valueFrom:
+            configMapKeyRef:
+              name: menu-config
+              key: TABLES
+
+### config.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: menu-config
+data:
+  CURRENCY: AOA
+  TABLES: "12"
+'''
+note.en = '''
+Kubernetes accepts these files, because the ConfigMap could still change. But the container does not start, and waits for the key. With `optional: true` it would start without the variable.
+'''
+note.pt = '''
+O Kubernetes aceita estes ficheiros, porque o ConfigMap ainda podia mudar. Mas o contentor não arranca, e fica à espera da chave. Com `optional: true` arrancava sem a variável.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "files"
+md.en = '''
+## As files
+
+Some programs read a file, not variables. For those, the Pod says two things:
+
+- in `volumes`: where the files come from, with a name;
+- in `volumeMounts` of the container: in which folder they appear, with the **same** name.
+
+Files have one advantage. When the ConfigMap changes, the files change too, a little later. Variables do not: the program receives them when it starts, and keeps those until it restarts.
+'''
+md.pt = '''
+## Como ficheiros
+
+Há programas que lêem um ficheiro, e não variáveis. Para esses, o Pod diz duas coisas:
+
+- em `volumes`: de onde vêm os ficheiros, com um nome;
+- em `volumeMounts` do contentor: em que pasta aparecem, com o **mesmo** nome.
+
+Os ficheiros têm uma vantagem. Quando o ConfigMap muda, os ficheiros também mudam, um pouco depois. As variáveis não: o programa recebe-as quando arranca, e fica com essas até reiniciar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "mounted"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  volumes:
+    - name: settings
+      configMap:
+        name: menu-config
+  containers:
+    - name: menu
+      image: busybox:1.37.0
+      command: ["cat", "/etc/menu/hours.txt"]
+      volumeMounts:
+        - name: settings
+          mountPath: /etc/menu
+
+### config.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: menu-config
+data:
+  hours.txt: |
+    Monday closed
+'''
+output = '''
+apiVersion: v1
+data:
+  hours.txt: |
+    Monday closed
+kind: ConfigMap
+metadata:
+  name: menu-config
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+  - command:
+    - cat
+    - /etc/menu/hours.txt
+    image: busybox:1.37.0
+    name: menu
+    volumeMounts:
+    - mountPath: /etc/menu
+      name: settings
+  volumes:
+  - configMap:
+      name: menu-config
+    name: settings
+
+dxtutor read ConfigMap/menu-config, Pod/menu, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+`settings` is only a name inside this Pod, and joins the two parts. The key `hours.txt` becomes the file `/etc/menu/hours.txt`.
+'''
+note.pt = '''
+`settings` é só um nome dentro deste Pod, e junta as duas partes. A chave `hours.txt` passa a ser o ficheiro `/etc/menu/hours.txt`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "secret"
+md.en = '''
+## The Secret
+
+A **Secret** is like a ConfigMap, for passwords and keys. You ask for it with `secretKeyRef` and `secretRef`. It has two places for the values:
+
+- `stringData`: you write the plain text;
+- `data`: you write it in **base64**, which is another way to write the same letters.
+
+Kubernetes always keeps it in `data`, in base64.
+'''
+md.pt = '''
+## O Secret
+
+Um **Secret** é como um ConfigMap, para palavras-passe e chaves. Pede-se com `secretKeyRef` e `secretRef`. Tem dois sítios para os valores:
+
+- `stringData`: escreves o texto normal;
+- `data`: escreves em **base64**, que é outra forma de escrever as mesmas letras.
+
+O Kubernetes guarda-o sempre em `data`, em base64.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "not-a-safe"
+tone = "warning"
+md.en = '''
+**Base64 is not a lock.** Anybody who can read the Secret can turn it back into text in a second. And a password in Git stays in its history for ever, even if you delete it later. In the files write only something like `change-me`; the real value is put in by a password manager, at the moment of installing.
+'''
+md.pt = '''
+**O base64 não é uma fechadura.** Quem puder ler o Secret volta a pô-lo em texto num segundo. E uma palavra-passe no Git fica no histórico para sempre, mesmo que a apagues depois. Nos ficheiros escreve só algo como `change-me`; o valor verdadeiro é posto por um gestor de segredos, no momento de instalar.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-base64"
+code = '''
 apiVersion: v1
 kind: Secret
 metadata:
-  name: db-credentials
+  name: menu-db
 type: Opaque
-stringData:
-  username: shop
+data:
   password: change-me
 '''
-line_comments = [
-  "Core API.",
-  "Sensitive data — encoded, not encrypted.",
-  "Identity.",
-  "Referenced by secretKeyRef.",
-  "The generic Secret type.",
-  "Plain-text input; the API server stores it base64-encoded in `data`.",
-  "A non-secret part of the credential.",
-  "A PLACEHOLDER: the real value is injected at deploy time, never committed.",
+error = "\"change-me\" is not base64 (`stringData` takes the plain text)"
+fixed = '''
+apiVersion: v1
+kind: Secret
+metadata:
+  name: menu-db
+type: Opaque
+stringData:
+  password: change-me
+'''
+note.en = '''
+For files written by hand, use `stringData`. `Opaque` is the general type, and means "I do not know what is inside".
+'''
+note.pt = '''
+Em ficheiros escritos à mão, usa `stringData`. `Opaque` é o tipo geral, e quer dizer «não sei o que está lá dentro».
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "when-it-changes"
+question.en = "You change `CURRENCY` in the ConfigMap. The Pod uses it with `envFrom`, and is running. What does the program see?"
+question.pt = "Mudas a `CURRENCY` no ConfigMap. O Pod usa-a com `envFrom`, e está a correr. O que vê o programa?"
+options = [
+  { en = "The new value, at once", pt = "O valor novo, logo a seguir" },
+  { en = "Nothing: the variable disappears", pt = "Nada: a variável desaparece" },
+  { en = "The old value, until the Pod is replaced", pt = "O valor antigo, até o Pod ser trocado" },
 ]
-explanation = "Anyone allowed to `get` this Secret can decode it. RBAC and encryption at rest are what protect it."
+answer = 2
+why.en = "Variables are given when the program starts. `kubectl rollout restart` replaces the Pods of a Deployment, and the new ones read the new value."
+why.pt = "As variáveis são dadas quando o programa arranca. O `kubectl rollout restart` troca os Pods de um Deployment, e os novos lêem o valor novo."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "settings", pt = "definições" },
+    { en = "`kind: ConfigMap`, with `data`", pt = "`kind: ConfigMap`, com `data`" },
+  ],
+  [
+    { en = "a password", pt = "uma palavra-passe" },
+    { en = "`kind: Secret`, with `stringData`", pt = "`kind: Secret`, com `stringData`" },
+  ],
+  [
+    { en = "one key in one variable", pt = "uma chave numa variável" },
+    { en = "`env` and `valueFrom`", pt = "`env` e `valueFrom`" },
+  ],
+  [
+    { en = "all the keys in variables", pt = "todas as chaves em variáveis" },
+    { en = "`envFrom`", pt = "`envFrom`" },
+  ],
+  [
+    { en = "keys as files", pt = "chaves como ficheiros" },
+    { en = "`volumes` and `volumeMounts`", pt = "`volumes` e `volumeMounts`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u5-x1-references"
+title = "Waiting for ever"
+points = 25
+difficulty = 5
+task = "fix"
+intro = "The container never starts, and the files look fine."
+instructions = '''
+This Pod was accepted, but its container never starts: three things that it asks for do not exist. The ConfigMap and the Secret are right, and you cannot change them. **Fix** `pod.yaml`, and keep the names of the variables:
+
+- `LOG_LEVEL` comes from the ConfigMap;
+- `DB_USER` and `DB_PASSWORD` come from the Secret.
+'''
+hints = [
+  { en = "For each variable compare two things with the other file: the name of the object, and the key.", pt = "Para cada variável compara duas coisas com o outro ficheiro: o nome do objecto, e a chave." },
+  { en = "One key is written `log-level`, one Secret has another name, and one key is not complete.", pt = "Uma chave escreve-se `log-level`, um Secret tem outro nome, e uma chave não está completa." },
+]
+[unit.step.pt]
+title = "À espera para sempre"
+intro = "O contentor nunca arranca, e os ficheiros parecem bons."
+instructions = '''
+Este Pod foi aceite, mas o contentor nunca arranca: três coisas que ele pede não existem. O ConfigMap e o Secret estão certos, e não os podes mudar. **Corrige** o `pod.yaml`, e mantém os nomes das variáveis:
+
+- `LOG_LEVEL` vem do ConfigMap;
+- `DB_USER` e `DB_PASSWORD` vêm do Secret.
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = ["configmap.yaml", "secret.yaml"]
+explanation = '''
+The name of the variable and the name of the key are two different things. A reference needs the name of the object and the key, both letter by letter.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders
+spec:
+  containers:
+    - name: orders
+      image: nginx:1.27.5-alpine
+      env:
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: orders-config
+              key: LOG_LEVEL
+        - name: DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: orders-database
+              key: username
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: orders-db
+              key: pass
+'''
+"configmap.yaml" = '''
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orders-config
+data:
+  log-level: info
+'''
+"secret.yaml" = '''
+# Only placeholders: the real values never go to Git.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: orders-db
+type: Opaque
+stringData:
+  username: orders
+  password: change-me
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].env"
+len = 3
+message = "Keep the three variables."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].env[*].value"
+exists = false
+message = "Do not copy the values into the Pod: ask for them with valueFrom."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].env[name=LOG_LEVEL].valueFrom.configMapKeyRef.name"
+same_as = { file = "configmap.yaml", path = "metadata.name" }
+message = "LOG_LEVEL comes from the ConfigMap orders-config."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].env[name=LOG_LEVEL].valueFrom.configMapKeyRef.key"
+equals = "log-level"
+message = "The variable is LOG_LEVEL, but the key in the ConfigMap has another name."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].env[*].valueFrom.secretKeyRef.name"
+among = { file = "secret.yaml", path = "metadata.name" }
+message = "There is no Secret with that name. Look at secret.yaml."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].env[name=DB_USER].valueFrom.secretKeyRef.key"
+equals = "username"
+message = "DB_USER comes from the key username."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].env[name=DB_PASSWORD].valueFrom.secretKeyRef.key"
+equals = "password"
+message = "DB_PASSWORD comes from the key password."
+'''
+
+[unit.step.project.solution]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders
+spec:
+  containers:
+    - name: orders
+      image: nginx:1.27.5-alpine
+      env:
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: orders-config
+              key: log-level
+        - name: DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: orders-db
+              key: username
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: orders-db
+              key: password
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u5-x2-file"
+title = "The site reads a file"
+points = 25
+difficulty = 5
+task = "complete"
+intro = "A key that becomes a page."
+instructions = '''
+The nginx in `pod.yaml` shows the files of `/usr/share/nginx/html`. **Complete** the two files, so that it shows a page that is in a ConfigMap:
+
+- in `configmap.yaml`, the ConfigMap `site` has **one** key, `index.html`, with the text `<h1>Open</h1>`;
+- in `pod.yaml`, a volume with the name `pages` comes from that ConfigMap;
+- the container mounts it at `/usr/share/nginx/html`, only for reading (`readOnly: true`).
+'''
+hints = [
+  { en = "`volumes` is in the column of `containers`. `volumeMounts` is inside the container, in the column of `image`.", pt = "`volumes` fica na coluna de `containers`. `volumeMounts` fica dentro do contentor, na coluna de `image`." },
+  { en = "`index.html: \"<h1>Open</h1>\"` goes under `data:`, and the `{}` goes away.", pt = "`index.html: \"<h1>Open</h1>\"` fica por baixo de `data:`, e o `{}` sai." },
+]
+[unit.step.pt]
+title = "O site lê um ficheiro"
+intro = "Uma chave que passa a ser uma página."
+instructions = '''
+O nginx do `pod.yaml` mostra os ficheiros de `/usr/share/nginx/html`. **Completa** os dois ficheiros, para ele mostrar uma página que está num ConfigMap:
+
+- no `configmap.yaml`, o ConfigMap `site` tem **uma** chave, `index.html`, com o texto `<h1>Open</h1>`;
+- no `pod.yaml`, um volume com o nome `pages` vem desse ConfigMap;
+- o contentor monta-o em `/usr/share/nginx/html`, só para leitura (`readOnly: true`).
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = []
+explanation = '''
+The key is the name of the file, and the value is what is inside. To change the page you change the ConfigMap, and the image stays the same.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: site
+spec:
+  # TODO: the volume
+  containers:
+    - name: site
+      image: nginx:1.27.5-alpine
+      # TODO: where the volume appears
+'''
+"configmap.yaml" = '''
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: site
+data: {}
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "configmap.yaml"
+path = "metadata.name"
+equals = "site"
+message = "Keep the name of the ConfigMap: site."
+
+[[check]]
+file = "configmap.yaml"
+path = "data"
+only_keys = ["index.html"]
+message = "data has one key, index.html."
+
+[[check]]
+file = "configmap.yaml"
+path = 'data["index.html"]'
+matches = '^<h1>Open</h1>\s*$'
+message = "The text of index.html is <h1>Open</h1>."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.volumes"
+len = 1
+message = "The Pod has one volume, in spec.volumes."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.volumes[0].name"
+equals = "pages"
+message = "The volume has the name pages."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.volumes[0].configMap.name"
+same_as = { file = "configmap.yaml", path = "metadata.name" }
+message = "The volume comes from the ConfigMap site: configMap, and inside it name: site."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=site].volumeMounts"
+len = 1
+message = "The container has one item in volumeMounts."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=site].volumeMounts[0].name"
+equals = "pages"
+message = "volumeMounts uses the same name as the volume: pages."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=site].volumeMounts[0].mountPath"
+equals = "/usr/share/nginx/html"
+message = "The folder is written in mountPath: /usr/share/nginx/html."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=site].volumeMounts[0].readOnly"
+equals = true
+message = "Mount it only for reading: readOnly: true, without quotes."
+'''
+
+[unit.step.project.solution]
+"configmap.yaml" = '''
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: site
+data:
+  index.html: "<h1>Open</h1>"
+'''
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: site
+spec:
+  volumes:
+    - name: pages
+      configMap:
+        name: site
+  containers:
+    - name: site
+      image: nginx:1.27.5-alpine
+      volumeMounts:
+        - name: pages
+          mountPath: /usr/share/nginx/html
+          readOnly: true
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -1423,6 +4353,26 @@ You are given `secret.yaml` (read-only, placeholders only). Complete the two oth
 - an `env` variable `DB_PASSWORD` comes from the key `password` of the same Secret.
 
 Use `valueFrom.secretKeyRef` for the two Secret values; do not copy any value into the Deployment.
+'''
+hints = [
+  { en = "`envFrom` and `env` are two lists of the container, in the same column.", pt = "`envFrom` e `env` são duas listas do contentor, na mesma coluna." },
+  { en = "The `value: change-me` goes away: in its place, `valueFrom:`, `secretKeyRef:`, and inside it `name` and `key`.", pt = "O `value: change-me` sai: no lugar dele, `valueFrom:`, `secretKeyRef:`, e lá dentro `name` e `key`." },
+]
+[unit.step.pt]
+title = "Liga a configuração a um Deployment"
+intro = "Escreve um ConfigMap e aponta o contentor do Deployment para ele e para um Secret."
+instructions = '''
+Recebes o `secret.yaml` (só de leitura, só com valores a fingir). Completa os outros dois ficheiros:
+
+**`configmap.yaml`**: um ConfigMap com o nome `app-config`, com `LOG_LEVEL: info` e `FEATURE_SEARCH: "true"` (um texto).
+
+**`deployment.yaml`**, no contentor `api`:
+
+- o `envFrom` carrega **todas** as chaves de `app-config`;
+- uma variável `DB_USER`, em `env`, vem da chave `username` do Secret `db-credentials`;
+- uma variável `DB_PASSWORD`, em `env`, vem da chave `password` do mesmo Secret.
+
+Usa `valueFrom.secretKeyRef` para os dois valores do Secret; não copies nenhum valor para o Deployment.
 '''
 
 [unit.step.project]
@@ -1588,80 +4538,63 @@ spec:
 [[unit]]
 id = "k8s-u6-probes"
 title = "Health checks: liveness, readiness and startup probes"
-level = "intermediate"
+intro = '''
+The process is running, but the site does not answer. For Kubernetes everything is well, because it only sees that the process exists. A **probe** is a question that it asks again and again, and you decide what the question is and what to do with a bad answer.
+'''
 difficulty = 6
-intro = "Probes tell Kubernetes when a container is ready for traffic, when it is stuck, and when it has finished starting."
-concepts = '''
-A running process is not necessarily a working service. The kubelet asks each container three
-different questions, each configured as a **probe**:
+level = "intermediate"
 
-| Probe | Question | On failure |
-|---|---|---|
-| `readinessProbe` | Can it take traffic *now*? | Removed from the Service's endpoints (not restarted) |
-| `livenessProbe` | Is it stuck beyond repair? | The container is **restarted** |
-| `startupProbe` | Has it finished starting? | Liveness and readiness wait until it succeeds; after `failureThreshold` failures, restart |
-
-Each probe has one **handler**: `httpGet` (`path`, `port`; success is a status 200–399), `tcpSocket`
-(`port` accepts a connection), `exec` (`command` exits 0) or `grpc`. The `port` can be a number or a
-container port **name**.
-
-Timing fields (all integers, in seconds except the thresholds):
-
-- `initialDelaySeconds` (default 0) — wait before the first probe;
-- `periodSeconds` (default 10) — how often;
-- `timeoutSeconds` (default 1) — how long one probe may take;
-- `failureThreshold` (default 3) — consecutive failures before acting;
-- `successThreshold` (default 1; must be 1 for liveness and startup).
-
-**Good habits.** Readiness checks dependencies the container needs to answer requests; liveness
-checks only the process itself (a liveness probe that calls the database restarts every Pod when the
-database blips — a cascading failure). For a slow starter, prefer a `startupProbe` with
-`failureThreshold × periodSeconds` covering the worst start time, instead of a long
-`initialDelaySeconds` on liveness.
-
-Official docs: https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/
+[unit.pt]
+title = "Testes de saúde: liveness, readiness e startup"
+intro = '''
+O processo está a correr, mas o site não responde. Para o Kubernetes está tudo bem, porque só vê que o processo existe. Uma **sonda** (probe) é uma pergunta que ele faz vezes sem conta, e és tu que decides qual é a pergunta e o que fazer com uma má resposta.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c6-probes"
-title = "Three questions the kubelet asks"
+id = "k8s-u6-lesson"
+title = "Are you ready? Are you alive?"
 points = 5
 difficulty = 6
 intro = '''
-Readiness, liveness and startup: what each one does when it fails.
+Three questions, with three different consequences.
 '''
-body = '''
-- **Not ready** → no traffic, but the container keeps running.
-- **Not alive** → the container is killed and restarted.
-- **Not started yet** → the other two probes wait.
-
-A probe is a handler (`httpGet`, `tcpSocket`, `exec`, `grpc`) plus timing. Getting the handler's
-port right — ideally by the container port's name — and keeping liveness cheap are what matter most.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d6-readiness"
-title = "A readiness probe"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
+[unit.step.pt]
+title = "Estás pronto? Estás vivo?"
 intro = '''
-An HTTP readiness check on a named port.
+Três perguntas, com três consequências diferentes.
 '''
-prompt = '''
-Type the container entry with its readiness probe.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "ready"
+md.en = '''
+## Are you ready?
+
+The `readinessProbe` asks if the container can receive clients **now**. While the answer is no, the Service does not send it requests. The container is not restarted: perhaps it is only busy, and in a moment it is ready again.
+
+The most common question is a page: `httpGet`, with a `path` and a `port`. An answer from 200 to 399 is good. The `port` can be the name of a port of the container.
 '''
-target = '''
+md.pt = '''
+## Estás pronto?
+
+A `readinessProbe` pergunta se o contentor pode receber clientes **agora**. Enquanto a resposta for não, o Service não lhe manda pedidos. O contentor não é reiniciado: talvez esteja só ocupado, e daqui a pouco está pronto outra vez.
+
+A pergunta mais comum é uma página: `httpGet`, com um `path` e uma `port`. Uma resposta de 200 a 399 é boa. A `port` pode ser o nome de uma porta do contentor.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "readiness"
+code = '''
 apiVersion: v1
 kind: Pod
 metadata:
-  name: web
+  name: menu
 spec:
   containers:
-    - name: web
-      image: nginx:1.27
+    - name: menu
+      image: nginx:1.27.5-alpine
       ports:
         - name: http
           containerPort: 80
@@ -1672,41 +4605,123 @@ spec:
         periodSeconds: 5
         failureThreshold: 2
 '''
-line_comments = [
-  "Core API.",
-  "A Pod, to keep the drill short.",
-  "Identity.",
-  "The name.",
-  "Desired state.",
-  "Containers.",
-  "One container.",
-  "Pinned image.",
-  "Ports.",
-  "The port name…",
-  "…and number.",
-  "Is it ready for traffic?",
-  "Ask over HTTP; 200–399 means yes.",
-  "The URL path to request.",
-  "The port, by name.",
-  "Ask every 5 seconds.",
-  "Two failures in a row → removed from the endpoints.",
-]
-explanation = "While the probe fails, the Pod is `Running` but `0/1 READY`, and Services do not send it traffic."
+output = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+  - image: nginx:1.27.5-alpine
+    name: menu
+    ports:
+    - containerPort: 80
+      name: http
+    readinessProbe:
+      failureThreshold: 2
+      httpGet:
+        path: /
+        port: http
+      periodSeconds: 5
 
-[[unit.step]]
-kind = "drill"
-id = "k8s-d6-liveness"
-title = "Liveness and startup"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-Restart a stuck process, but give it time to start.
+dxtutor read Pod/menu, without a cluster, and found nothing wrong.
 '''
-prompt = '''
-Type the probes. The startup probe allows up to 30 × 2 = 60 seconds to start.
+note.en = '''
+It asks every 5 seconds. After 2 bad answers in a row, the container stops receiving requests; after one good answer, it receives them again.
 '''
-target = '''
+note.pt = '''
+Pergunta de 5 em 5 segundos. Depois de 2 más respostas seguidas, o contentor deixa de receber pedidos; depois de uma boa, volta a recebê-los.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "wrong-port"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      ports:
+        - name: http
+          containerPort: 80
+      readinessProbe:
+        httpGet:
+          path: /
+          port: web
+'''
+error = "no port of the container is named \"web\""
+fixed = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      ports:
+        - name: http
+          containerPort: 80
+      readinessProbe:
+        httpGet:
+          path: /
+          port: http
+'''
+note.en = '''
+Kubernetes accepts it, and the question never finds the door. The Pod would run and never be ready.
+'''
+note.pt = '''
+O Kubernetes aceita-o, e a pergunta nunca encontra a porta. O Pod corria e nunca ficava pronto.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "alive"
+md.en = '''
+## Are you alive?
+
+The `livenessProbe` asks if the program is stuck and will not recover alone. With a bad answer, Kubernetes **kills the container and starts it again**.
+
+It is a strong medicine, so ask something simple, about the program only. If the question depends on the database, one minute without the database restarts **all** the Pods, and now you have two problems.
+'''
+md.pt = '''
+## Estás vivo?
+
+A `livenessProbe` pergunta se o programa ficou preso e já não recupera sozinho. Com uma má resposta, o Kubernetes **mata o contentor e arranca-o outra vez**.
+
+É um remédio forte, por isso faz uma pergunta simples, só sobre o programa. Se a pergunta depender da base de dados, um minuto sem base de dados reinicia **todos** os Pods, e agora tens dois problemas.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "ways"
+md.en = '''
+## Three ways to ask
+
+- `httpGet`: asks for a page;
+- `tcpSocket`: only sees if the port opens;
+- `exec`: runs a command inside the container, and `0` is good.
+
+Each probe has **one** of these ways. The times are next to it: `periodSeconds` (every 10 seconds if you write nothing), `timeoutSeconds` (1) and `failureThreshold` (3 failures).
+'''
+md.pt = '''
+## Três formas de perguntar
+
+- `httpGet`: pede uma página;
+- `tcpSocket`: só vê se a porta abre;
+- `exec`: corre um comando dentro do contentor, e `0` é bom.
+
+Cada sonda tem **uma** destas formas. Os tempos ficam ao lado dela: `periodSeconds` (de 10 em 10 segundos se não escreveres nada), `timeoutSeconds` (1) e `failureThreshold` (3 falhas).
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "exec"
+code = '''
 apiVersion: v1
 kind: Pod
 metadata:
@@ -1714,39 +4729,444 @@ metadata:
 spec:
   containers:
     - name: worker
-      image: busybox:1.36
-      command: ["sh", "-c", "touch /tmp/alive && sleep 3600"]
-      startupProbe:
-        exec:
-          command: ["cat", "/tmp/alive"]
-        periodSeconds: 2
-        failureThreshold: 30
+      image: busybox:1.37.0
+      command: ["sh", "-c", "touch /tmp/alive; sleep 3600"]
       livenessProbe:
         exec:
           command: ["cat", "/tmp/alive"]
         periodSeconds: 10
 '''
-line_comments = [
-  "Core API.",
-  "A Pod.",
-  "Identity.",
-  "The name.",
-  "Desired state.",
-  "Containers.",
-  "One container.",
-  "Pinned image.",
-  "Creates a file the probes look for.",
-  "Has it started?",
-  "Run a command inside the container…",
-  "…exit code 0 means success.",
-  "Every 2 seconds…",
-  "…up to 30 times: 60 seconds to start.",
-  "Once started: is it still alive?",
-  "Same handler…",
-  "…same file.",
-  "Every 10 seconds.",
+output = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: worker
+spec:
+  containers:
+  - command:
+    - sh
+    - -c
+    - touch /tmp/alive; sleep 3600
+    image: busybox:1.37.0
+    livenessProbe:
+      exec:
+        command:
+        - cat
+        - /tmp/alive
+      periodSeconds: 10
+    name: worker
+
+dxtutor read Pod/worker, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+This program has no page to ask for. While the file exists, `cat` ends with 0, and the answer is good.
+'''
+note.pt = '''
+Este programa não tem página para pedir. Enquanto o ficheiro existir, o `cat` acaba com 0, e a resposta é boa.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "wrong-place"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      livenessProbe:
+        path: /
+        port: 80
+        periodSeconds: 10
+'''
+error = "unknown field `spec.containers[0].livenessProbe.path`"
+fixed = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      livenessProbe:
+        httpGet:
+          path: /
+          port: 80
+        periodSeconds: 10
+'''
+note.en = '''
+`path` and `port` are details of the question, so they go inside `httpGet`. The times are of the probe, and go outside.
+'''
+note.pt = '''
+O `path` e a `port` são pormenores da pergunta, por isso vão dentro do `httpGet`. Os tempos são da sonda, e ficam fora.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "started"
+md.en = '''
+## Have you finished starting?
+
+Some programs take two minutes to start. The liveness probe would find them "stuck" after 30 seconds, kill them, and they would never start.
+
+The `startupProbe` solves this. While it has no good answer, the other two **wait**. The first good answer ends it, and it is not asked again. The time you give is `failureThreshold` times `periodSeconds`. If that time ends, the container is restarted.
+'''
+md.pt = '''
+## Já acabaste de arrancar?
+
+Há programas que levam dois minutos a arrancar. A sonda de liveness achava-os «presos» ao fim de 30 segundos, matava-os, e eles nunca arrancavam.
+
+A `startupProbe` resolve isto. Enquanto não tiver uma boa resposta, as outras duas **esperam**. A primeira boa resposta acaba com ela, e não se pergunta mais. O tempo que dás é o `failureThreshold` vezes o `periodSeconds`. Se esse tempo acabar, o contentor é reiniciado.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "slow-start"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: api
+spec:
+  containers:
+    - name: api
+      image: nginx:1.27.5-alpine
+      startupProbe:
+        httpGet: {path: /, port: 80}
+        periodSeconds: 5
+        failureThreshold: 12
+      livenessProbe:
+        httpGet: {path: /, port: 80}
+        periodSeconds: 10
+      readinessProbe:
+        httpGet: {path: /, port: 80}
+        periodSeconds: 5
+'''
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "seconds", value = "0" },
+  { name = "asking", value = "\"startup\"" },
+  { name = "requests", value = "\"no\"" },
 ]
-explanation = "Until the startup probe succeeds, the liveness probe does not run — so a slow start is never mistaken for a hang."
+[unit.step.lesson.frames.note]
+en = "The container starts. It has up to 12 times 5 seconds, one minute, to give a good answer."
+pt = "O contentor arranca. Tem até 12 vezes 5 segundos, um minuto, para dar uma boa resposta."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "seconds", value = "20" },
+  { name = "asking", value = "\"startup\"" },
+  { name = "requests", value = "\"no\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Four questions, and no answer yet. Nothing bad happens, because the time is not over."
+pt = "Quatro perguntas, e ainda nenhuma resposta. Não acontece nada de mal, porque o tempo ainda não acabou."
+
+[[unit.step.lesson.frames]]
+line = 13
+stack = [
+  { name = "seconds", value = "25" },
+  { name = "asking", value = "\"liveness and readiness\"" },
+  { name = "requests", value = "\"no\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The first good answer. The startup probe ends, and the other two begin."
+pt = "A primeira boa resposta. A sonda de arranque acaba, e começam as outras duas."
+
+[[unit.step.lesson.frames]]
+line = 16
+stack = [
+  { name = "seconds", value = "30" },
+  { name = "asking", value = "\"liveness and readiness\"" },
+  { name = "requests", value = "\"yes\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The readiness probe also has a good answer, and the Service sends the first request."
+pt = "A sonda de readiness também tem uma boa resposta, e o Service manda o primeiro pedido."
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "database"
+question.en = "The database stops for five minutes, and without it your program cannot answer clients. Which probe should notice?"
+question.pt = "A base de dados pára durante cinco minutos, e sem ela o teu programa não consegue responder aos clientes. Que sonda deve dar por isso?"
+options = [
+  { en = "The liveness probe", pt = "A de liveness" },
+  { en = "The readiness probe", pt = "A de readiness" },
+  { en = "The startup probe", pt = "A de startup" },
+]
+answer = 1
+why.en = "The Pod leaves the Service and comes back when the database comes back. Restarting it would not repair the database."
+why.pt = "O Pod sai do Service e volta quando a base de dados voltar. Reiniciá-lo não reparava a base de dados."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "Probe", pt = "Sonda" },
+  { en = "With a bad answer", pt = "Com uma má resposta" },
+]
+rows = [
+  [
+    { en = "`readinessProbe`", pt = "`readinessProbe`" },
+    { en = "no requests until it is ready again", pt = "sem pedidos até voltar a estar pronto" },
+  ],
+  [
+    { en = "`livenessProbe`", pt = "`livenessProbe`" },
+    { en = "the container is restarted", pt = "o contentor é reiniciado" },
+  ],
+  [
+    { en = "`startupProbe`", pt = "`startupProbe`" },
+    { en = "the others wait; when the time ends, it is restarted", pt = "as outras esperam; quando o tempo acaba, é reiniciado" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u6-x1-swapped"
+title = "The wrong medicine"
+points = 25
+difficulty = 6
+task = "fix"
+intro = "Every time the database stops, all the Pods restart."
+instructions = '''
+The program `orders` has two pages: `/alive` says if the program works, and `/ready` says if it can also reach the database. The two probes are in the wrong place, and one asks at a port that does not exist. **Fix** them:
+
+- liveness asks for `/alive` and readiness for `/ready`;
+- both ask at the port with the name `http`;
+- keep the times: `periodSeconds: 20` for liveness and `5` for readiness.
+'''
+hints = [
+  { en = "Which of the two pages can fail when the program is well? That one cannot be in liveness.", pt = "Qual das duas páginas pode falhar quando o programa está bem? Essa não pode estar na de liveness." },
+  { en = "Swap the two values of `path`, and change `port: 80` to `port: http`.", pt = "Troca os dois valores de `path`, e muda `port: 80` para `port: http`." },
+]
+[unit.step.pt]
+title = "O remédio errado"
+intro = "Sempre que a base de dados pára, todos os Pods reiniciam."
+instructions = '''
+O programa `orders` tem duas páginas: o `/alive` diz se o programa funciona, e o `/ready` diz se também chega à base de dados. As duas sondas estão trocadas, e uma pergunta numa porta que não existe. **Corrige-as**:
+
+- a de liveness pede `/alive` e a de readiness pede `/ready`;
+- as duas perguntam na porta com o nome `http`;
+- mantém os tempos: `periodSeconds: 20` na de liveness e `5` na de readiness.
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = []
+explanation = '''
+Without the database the Pods now only leave the Service, and come back alone. Liveness is for a program that is stuck and needs a restart.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders
+spec:
+  containers:
+    - name: orders
+      image: ghcr.io/example/orders:1.4.0
+      ports:
+        - name: http
+          containerPort: 8080
+      livenessProbe:
+        httpGet:
+          path: /ready
+          port: http
+        periodSeconds: 20
+      readinessProbe:
+        httpGet:
+          path: /alive
+          port: 80
+        periodSeconds: 5
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].ports"
+equals = [{ name = "http", containerPort = 8080 }]
+message = "Keep the port of the container: http, on 8080."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].livenessProbe.httpGet.path"
+equals = "/alive"
+message = "Liveness only asks about the program: /alive. If it depends on the database, it restarts all the Pods."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].readinessProbe.httpGet.path"
+equals = "/ready"
+message = "Readiness asks if it can receive clients: /ready."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].livenessProbe.httpGet.port"
+equals = "http"
+message = "Liveness asks at the port with the name http."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].readinessProbe.httpGet.port"
+equals = "http"
+message = "Nobody listens on port 80 of this container. Readiness asks at the port with the name http."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].livenessProbe.periodSeconds"
+equals = 20
+message = "Keep periodSeconds: 20 in liveness."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].readinessProbe.periodSeconds"
+equals = 5
+message = "Keep periodSeconds: 5 in readiness."
+'''
+
+[unit.step.project.solution]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders
+spec:
+  containers:
+    - name: orders
+      image: ghcr.io/example/orders:1.4.0
+      ports:
+        - name: http
+          containerPort: 8080
+      livenessProbe:
+        httpGet:
+          path: /alive
+          port: http
+        periodSeconds: 20
+      readinessProbe:
+        httpGet:
+          path: /ready
+          port: http
+        periodSeconds: 5
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u6-x2-queue"
+title = "A program without pages"
+points = 25
+difficulty = 6
+task = "complete"
+intro = "Ask with a command, and give time to start."
+instructions = '''
+The program `queue` has no pages. When it finishes starting, it creates the file `/tmp/started`, and while it works well there is a file `/tmp/alive`. **Complete** `pod.yaml` with two probes, both with `exec`:
+
+- `startupProbe` runs `cat /tmp/started` every **5** seconds, and gives **two minutes** in total;
+- `livenessProbe` runs `cat /tmp/alive` every **10** seconds, and restarts after **3** failures. Write both numbers.
+'''
+hints = [
+  { en = "`exec` has only the `command`. The numbers go outside it, in the column of `exec`.", pt = "O `exec` só tem o `command`. Os números ficam fora dele, na coluna de `exec`." },
+  { en = "`failureThreshold` times `periodSeconds` is the total: 120 divided by 5 is 24.", pt = "`failureThreshold` vezes `periodSeconds` é o total: 120 a dividir por 5 são 24." },
+]
+[unit.step.pt]
+title = "Um programa sem páginas"
+intro = "Perguntar com um comando, e dar tempo para arrancar."
+instructions = '''
+O programa `queue` não tem páginas. Quando acaba de arrancar, cria o ficheiro `/tmp/started`, e enquanto trabalha bem há um ficheiro `/tmp/alive`. **Completa** o `pod.yaml` com duas sondas, as duas com `exec`:
+
+- a `startupProbe` corre `cat /tmp/started` de **5** em 5 segundos, e dá **dois minutos** ao todo;
+- a `livenessProbe` corre `cat /tmp/alive` de **10** em 10 segundos, e reinicia ao fim de **3** falhas. Escreve os dois números.
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = []
+explanation = '''
+The program has two minutes to start, and nobody disturbs it. After that, 30 seconds without the file are enough to restart it.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: queue
+spec:
+  containers:
+    - name: queue
+      image: ghcr.io/example/queue:2.0.1
+      # TODO: the two probes
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].startupProbe.exec.command"
+equals = ["cat", "/tmp/started"]
+message = "startupProbe has exec, with the command [\"cat\", \"/tmp/started\"]."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].startupProbe.periodSeconds"
+equals = 5
+message = "startupProbe asks every 5 seconds."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].startupProbe.failureThreshold"
+equals = 24
+message = "Two minutes are 120 seconds. How many times does it ask, one every 5 seconds?"
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].livenessProbe.exec.command"
+equals = ["cat", "/tmp/alive"]
+message = "livenessProbe has exec, with the command [\"cat\", \"/tmp/alive\"]."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].livenessProbe.periodSeconds"
+equals = 10
+message = "livenessProbe asks every 10 seconds."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].livenessProbe.failureThreshold"
+equals = 3
+message = "livenessProbe restarts after 3 failures: failureThreshold: 3."
+'''
+
+[unit.step.project.solution]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: queue
+spec:
+  containers:
+    - name: queue
+      image: ghcr.io/example/queue:2.0.1
+      startupProbe:
+        exec:
+          command: ["cat", "/tmp/started"]
+        periodSeconds: 5
+        failureThreshold: 24
+      livenessProbe:
+        exec:
+          command: ["cat", "/tmp/alive"]
+        periodSeconds: 10
+        failureThreshold: 3
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -1770,6 +5190,22 @@ health) and `GET /ready` (ready for traffic). Add to it:
 
 Refer to the port by its **name** in all three, and use only the fields listed (no
 `initialDelaySeconds`: the startup probe covers slow starts).
+'''
+hints = [
+  { en = "The probe that is there has three mistakes: the page, the port by number, and a field that has to go away.", pt = "A sonda que lá está tem três erros: a página, a porta pelo número, e um campo que tem de sair." },
+  { en = "The three probes are in the column of `image` and `ports`. Each one has `httpGet` and its numbers.", pt = "As três sondas ficam na coluna de `image` e `ports`. Cada uma tem o `httpGet` e os seus números." },
+]
+[unit.step.pt]
+title = "Sondas para a API"
+intro = "Dá ao contentor da API as três sondas, com perguntas e tempos que façam sentido."
+instructions = '''
+O contentor `api` escuta na porta com o nome `http` (8000) e responde a `GET /healthz` (a saúde do processo) e a `GET /ready` (pronto para receber pedidos). Acrescenta-lhe:
+
+- uma **`startupProbe`**: `httpGet` em `/healthz`, porta `http`, `periodSeconds: 5` e `failureThreshold: 24` (dois minutos para arrancar);
+- uma **`livenessProbe`**: `httpGet` em `/healthz`, porta `http`, `periodSeconds: 10`, `timeoutSeconds: 2`;
+- uma **`readinessProbe`**: `httpGet` em `/ready`, porta `http`, `periodSeconds: 5`, `failureThreshold: 2`.
+
+Nas três, refere a porta pelo **nome**, e usa só os campos desta lista (sem `initialDelaySeconds`: a sonda de arranque trata dos arranques lentos).
 '''
 
 [unit.step.project]
