@@ -24,6 +24,7 @@ export const TESTING_NOTES: FeatureNotes = {
       ],
       flow: [
         "Grava o editor no disco e corre o comando de testes detectado no projecto, na pasta aberta, com a saída a chegar linha a linha (`run_shell` → `proc-line`).",
+        "Num projecto Python, usa o interpretador do ambiente virtual da pasta (`.venv`, senão `venv`); sem ambiente virtual, o `python3` (no Windows, o `python`). Um comando escrito em `.dxtutor/commands.json` corre tal e qual.",
         "O go corre com `-v` e o pytest com `-v` (para dizerem cada teste); o cargo, o unittest, o vitest e o jest correm tal e qual.",
         "Cada linha alimenta `domain/live.ts`: a fase (a compilar, a correr), quantos testes há («running N tests», «collected N items», a percentagem do pytest), cada teste e o bloco de detalhe de cada falha, com o sítio lido por `domain/test-report.ts`.",
         "Quem pediu recebe o resultado no fim (passou/falhou e a saída), como com o `run_tests` do backend; o Co-Dev recebe o mesmo que antes.",
@@ -31,7 +32,7 @@ export const TESTING_NOTES: FeatureNotes = {
       ],
       tips: [
         "Uma corrida de cada vez: pedir outra pára a anterior.",
-        "Sem nenhum teste na lista e a vermelho, quase sempre não compilou: o primeiro erro aparece em baixo.",
+        "Sem nenhum teste na lista e a vermelho, não compilou ou o comando falhou (falta o programa, ou o pytest): o que ele disse aparece em baixo.",
       ],
       limits: [
         "Só na app desktop com uma pasta aberta.",

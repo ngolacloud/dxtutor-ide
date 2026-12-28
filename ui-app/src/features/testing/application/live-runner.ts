@@ -18,6 +18,8 @@ export interface LiveDeps {
   /** a pasta aberta e o comando de testes detectado (`null` sem pasta / sem comando) */
   root(): string | null;
   testCommand(): string | null;
+  /** o comando tal como corre nesta pasta (o Python do ambiente virtual dela); sem a porta, corre tal e qual */
+  resolve?(command: string): Promise<string>;
   /** grava o editor no disco e espera pela fila de escrita */
   save(): Promise<void>;
   /** mostra o separador «Tests» do painel */
@@ -52,7 +54,8 @@ export function makeLiveRunner(deps: LiveDeps) {
     }
     await stop();
     const my = ++seq;
-    const command = liveCommand(base);
+    const command = liveCommand(deps.resolve ? await deps.resolve(base) : base);
+    if (seq !== my) return { ran: false, passed: false, output: "" }; // outra corrida pedida entretanto
     const r = newRun(command, o.source, now());
     run = r;
     deps.reveal();
