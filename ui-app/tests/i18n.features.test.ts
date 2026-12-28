@@ -336,6 +336,20 @@ describe("textos que ficavam em inglês com a interface em português (2026-12-2
     }
   });
 
+  it("o aviso ao mudar de modo", async () => {
+    const { setMode } = await import("../src/features/codev");
+    const { HARN } = await import("../src/features/team");
+    const toasts = toastSpy();
+    HARN.ceiling = "auto";
+    for (const [locale, assist, manual] of [["en", "Assisted mode", "Manual mode"], ["ptAO", "Modo Assistido", "Modo Manual"]]) {
+      store().layoutStore.locale = locale;
+      setMode("assist");
+      expect(toasts).toHaveBeenLastCalledWith(assist);
+      setMode("manual");
+      expect(toasts).toHaveBeenLastCalledWith(manual);
+    }
+  });
+
   it("o painel dos plugins de curso", async () => {
     const LM = await import("../src/features/learn");
     const panel = (): string => { LM.ltOnboard(1); return document.querySelector("#onb .onb-plug")!.textContent!; };
