@@ -1,0 +1,38 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:11.433
+Escreve um só pedido: o que a app faz e o que cada ficheiro contém.
+
+00:00:11.433 --> 00:00:14.510
+Sem pasta aberta, o Co-Dev cria a pasta do projecto e abre-a.
+
+00:00:14.510 --> 00:00:17.530
+O modelo corre nesta máquina. As esperas estão aceleradas.
+
+00:00:17.530 --> 00:00:26.580
+Primeiro escreve o requisito, com critérios que se verificam. Lê e aceita.
+
+00:00:26.580 --> 00:00:34.830
+Permites ligar o trabalho ao requisito, e só então vem o código.
+
+00:00:34.830 --> 00:00:42.497
+Os testes da função, escritos à tua frente no editor.
+
+00:00:42.497 --> 00:00:54.035
+Página, estilo, ecrã e package.json: aceitas cada ficheiro.
+
+00:00:54.035 --> 00:01:02.313
+Corre os testes. Um falha, por causa do arredondamento.
+
+00:01:02.313 --> 00:01:11.936
+Lê o erro, corrige e volta a correr.
+
+00:01:11.936 --> 00:01:20.565
+Testes a passar: sete ficheiros, prontos a rever em Ver diferenças.
+
+00:01:20.565 --> 00:01:27.065
+No terminal, npm start.
+
+00:01:27.065 --> 00:01:40.365
+A app criada, a correr na pré-visualização do próprio dxtutor.
+
