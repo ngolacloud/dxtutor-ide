@@ -101,7 +101,7 @@ ficheiro que o editor desenha, não o de um diff com o mesmo caminho. Testes: `t
 Engenharia, não vibe coding (decisão do dono, 2026-12-04): requisitos, regras, qualidade e decisões são ficheiros
 do projecto, revistos como código. `docs/spec/README.md` (o produto e o `## Contexto`: mercado, moeda, público,
 modelo de venda, onde corre, dados pessoais), `requirements.md` (`## RF-n — título`, `Prioridade:` MoSCoW, `Estado:`,
-`Regras:`, `Código:` — onde vive —, `Critérios:` em Dado/Quando/Então), `business-rules.md` (`RN-n`), `quality.md`
+`Regras:`, `Código:` — onde vive —, `Critérios:` em Dado/Quando/Então, também como título `### Critérios:`), `business-rules.md` (`RN-n`), `quality.md`
 (`RNF-n`: `Característica:` ISO/IEC 25010, `Métrica:`, `Verificação:`), `constraints.md` (`RT-n`) e
 `docs/adr/NNNN-*.md` (`Estado:`, Contexto, Decisão, Consequências). Chaves em português ou inglês.
 - **As regras são do Rust** (`spec::check`): ids únicos e no ficheiro do seu tipo, referências que existem, critérios

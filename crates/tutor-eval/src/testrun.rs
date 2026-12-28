@@ -7,12 +7,14 @@
 //! |---------|-----------------------------------------------|------------------------------------|
 //! | cargo   | `cargo test --no-fail-fast`                   | libtest lines + failure sections   |
 //! | go      | `go test -json ./...`                         | the JSON event stream              |
-//! | pytest  | `python3 -m pytest --junitxml=<tmp>`          | JUnit XML                          |
-//! | unittest| `python3 -m unittest discover -v`             | the verbose result lines           |
+//! | pytest  | `<python> -m pytest --junitxml=<tmp>`         | JUnit XML                          |
+//! | unittest| `<python> -m unittest discover -v`            | the verbose result lines           |
 //! | vitest  | `node_modules/.bin/vitest run --reporter=json`| the JSON report                    |
 //! | jest    | `node_modules/.bin/jest --json`               | the JSON report                    |
 //! | maven   | `mvn -q test`                                 | `target/surefire-reports/*.xml`    |
 //! | gradle  | `./gradlew test` (or `gradle test`)           | `build/test-results/test/*.xml`    |
+//!
+//! `<python>` is the project's virtual environment when it has one, else `python3` (`testrun::python`).
 //!
 //! A runner is never invented: if its tool is not installed (or the JS runner is not in the
 //! project's `node_modules`), it is listed as unavailable with the reason. Stable Rust has no
@@ -31,6 +33,7 @@ use crate::runner::{configure_cargo_env, run_guarded};
 mod bench;
 mod coverage;
 mod playwright;
+mod python;
 pub mod watch;
 pub use bench::Bench;
 pub use coverage::{Coverage, FileCoverage};
@@ -251,7 +254,7 @@ fn runner(
             reason.into()
         },
         coverage_missing: if available {
-            coverage::missing(kind, dir)
+            coverage::missing(kind, root, dir)
         } else {
             reason.into()
         },
@@ -330,19 +333,15 @@ pub fn detect_runners(root: &Path) -> Vec<Runner> {
             || dir.join("setup.py").is_file()
             || dir.join("requirements.txt").is_file();
         if has_py && (py_cfg.contains("pytest") || py_tests) {
+            let py = python::Python::of(root, &dir);
             if py_cfg.contains("pytest") {
-                let ok = on_path("python3")
-                    && Command::new("python3")
-                        .args(["-c", "import pytest"])
-                        .output()
-                        .is_ok_and(|o| o.status.success());
                 out.push(runner(
                     root,
                     &dir,
                     RunnerKind::Pytest,
-                    "python3 -m pytest",
-                    ok,
-                    "pytest is not installed for python3",
+                    &format!("{} -m pytest", py.shown),
+                    py.exists() && py.has("pytest"),
+                    &format!("pytest is not installed for {}", py.shown),
                 ));
                 if let Some(r) = out.last_mut() {
                     r.tags = pytest_markers(&py_cfg);
@@ -352,8 +351,8 @@ pub fn detect_runners(root: &Path) -> Vec<Runner> {
                     root,
                     &dir,
                     RunnerKind::Unittest,
-                    "python3 -m unittest discover -v",
-                    on_path("python3"),
+                    &format!("{} -m unittest discover -v", py.shown),
+                    py.exists(),
                     "python3 is not installed",
                 ));
             }
@@ -1138,16 +1137,22 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
             )
         }
     };
+    let is_python = matches!(r.kind, RunnerKind::Pytest | RunnerKind::Unittest);
+    let py = python::Python::of(root, &dir);
     let cover = matches!(scope, Scope::Coverage);
     if cover {
         coverage::instrument(r.kind, &mut args, scratch.path());
     }
     let shown = format!(
         "{} {}",
-        Path::new(&prog)
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or(prog.clone()),
+        if is_python {
+            py.shown.clone()
+        } else {
+            Path::new(&prog)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or(prog.clone())
+        },
         args.iter()
             .map(|a| match a.find(&scratch.path().display().to_string()) {
                 Some(i) => format!("{}<report>", &a[..i]),
@@ -1169,7 +1174,11 @@ pub fn run(root: &Path, r: &Runner, scope: &Scope) -> TestRunReport {
         _ => None,
     };
     let since = std::time::SystemTime::now();
-    let mut cmd = Command::new(&prog);
+    let mut cmd = if is_python {
+        Command::new(&py.program)
+    } else {
+        Command::new(&prog)
+    };
     cmd.args(&args).current_dir(&dir);
     base_env(&mut cmd, r.kind);
     if r.kind == RunnerKind::Playwright {
