@@ -46,15 +46,15 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K4e | SQL: 16 a 22 (CTE, CTE recursivas, janelas, JSON, datas, triggers) | 7 | feita (#643, 2026-12-27); provas abaixo |
 | K4f | SQL: 23 a 28 (optimização, hierarquias, falhas e sequências, tabelas dinâmicas, limpeza, análise) | 6 | feita (#645, 2026-12-27); provas abaixo |
 | K5a | Swift: 1 a 6 (básico) | 6 | feita (#653, 2026-12-27); provas abaixo |
-| K5b | Swift: 7 a 11 (opcionais, colecções e as suas operações, estruturas, classes) | 5 | feita (#@@K5b@@, 2026-12-27); provas abaixo |
-| K5c | Swift: 12 a 16 (enumerações, protocolos, closures, erros, genéricos) | 5 | feita (#@@K5c@@, 2026-12-27); provas abaixo |
-| K5d | Swift: 17 a 21 (JSON, datas, tratar texto, igualdade e hash, tipos de valor) | 5 | feita (#@@K5d@@, 2026-12-27); provas abaixo |
-| K5e | Swift: 22 a 28 (async/await, grupos de tarefas, actores, sequências assíncronas, result builders, ARC, iteradores) | 7 | feita (#@@K5e@@, 2026-12-27); provas abaixo |
-| K5f | Swift: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#@@K5f@@, 2026-12-27); provas abaixo |
-| K6a | Django: 1 a 5 (vistas e URLs, modelos e migrações, o ORM, templates, formulários) | 5 | feita (#@@K6a@@, 2026-12-27); provas abaixo |
-| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#@@K6b@@, 2026-12-27); provas abaixo |
-| K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | feita (#@@K7a@@, 2026-12-27); provas abaixo |
-| K7b | Docker: 1 a 5 (imagens, instruções, ENTRYPOINT e CMD, várias etapas, utilizadores) | 5 | feita (#@@K7b@@, 2026-12-27); provas abaixo |
+| K5b | Swift: 7 a 11 (opcionais, colecções e as suas operações, estruturas, classes) | 5 | feita (#654, 2026-12-27); provas abaixo |
+| K5c | Swift: 12 a 16 (enumerações, protocolos, closures, erros, genéricos) | 5 | feita (#656, 2026-12-27); provas abaixo |
+| K5d | Swift: 17 a 21 (JSON, datas, tratar texto, igualdade e hash, tipos de valor) | 5 | feita (#657, 2026-12-27); provas abaixo |
+| K5e | Swift: 22 a 28 (async/await, grupos de tarefas, actores, sequências assíncronas, result builders, ARC, iteradores) | 7 | feita (#658, 2026-12-27); provas abaixo |
+| K5f | Swift: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#659, 2026-12-27); provas abaixo |
+| K6a | Django: 1 a 5 (vistas e URLs, modelos e migrações, o ORM, templates, formulários) | 5 | feita (#661, 2026-12-27); provas abaixo |
+| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#662, 2026-12-27); provas abaixo |
+| K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | feita (#663, 2026-12-27); provas abaixo |
+| K7b | Docker: 1 a 5 (imagens, instruções, ENTRYPOINT e CMD, várias etapas, utilizadores) | 5 | feita (#664, 2026-12-27); provas abaixo |
 | K7c | Docker: 6 a 10 (volumes, redes, Compose, testes de saúde, tamanho e cache) | 5 | em PR (2026-12-27); provas abaixo |
 | K7d | Podman: 1 a 5 | 5 | por fazer |
 | K7e | Podman: 6 a 10 | 5 | por fazer |
