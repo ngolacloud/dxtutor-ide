@@ -651,7 +651,7 @@ pub fn project_test_command(root: &Path) -> Option<&'static str> {
         || root.join("pytest.ini").is_file()
         || root.join("setup.py").is_file()
     {
-        Some("python -m pytest -q")
+        Some("python3 -m pytest -q")
     } else {
         None
     }
