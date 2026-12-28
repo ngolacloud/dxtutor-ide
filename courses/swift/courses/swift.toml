@@ -3583,403 +3583,343 @@ Duas passagens pelas n letras: uma no ciclo, outra no `count`.
 
 [[unit]]
 id = "sw-u07-optionals"
-title = "Optionals: values that might be missing"
-level = "intermediate"
-difficulty = 7
+title = "Values that may be missing"
 intro = '''
-Swift has no null references that crash at random. A value that might be absent has an
-**optional** type, such as `Int?` or `String?`, and the compiler makes you handle the missing
-case before you can use the value. You will unwrap optionals with `if let` and `guard let`,
-supply defaults with `??`, reach through them with optional chaining, and learn why `!` is a
-promise you should rarely make.
+What is the phone number of someone who did not give one? In many languages the answer is a crash in the middle of the night. In Swift, a value that may be missing has a type of its own, the **optional**, and the compiler does not let you use it before you deal with the case in which there is nothing.
 '''
-concepts = '''
-## The idea
+difficulty = 7
+level = "intermediate"
 
-Many operations cannot always produce a value. Converting `"seven"` to a number fails, looking
-up a missing key in a dictionary finds nothing, and an empty array has no largest element.
-Older languages return a special value such as `null`, `-1` or `NaN` and trust you to check
-for it. Forgetting that check is one of the most common bugs in software.
-
-Swift puts the possibility of absence into the **type**. An `Int` always holds an integer. An
-`Int?` (read "optional Int") holds either an integer or `nil`. They are different types, so
-you cannot add 1 to an `Int?` by accident: the compiler stops you until you have dealt with
-`nil`.
-
-## How Swift does it
-
-`Int?` is shorthand for `Optional<Int>`, an ordinary enum with two cases, `.some(value)` and
-`.none`. `nil` is just `.none`. Many standard APIs return optionals:
-
-```swift
-let port = Int("8080")         // Int?, holds 8080
-let bad = Int("80a")           // Int?, holds nil
-let first = [String]().first   // String?, holds nil
-```
-
-To use the value you **unwrap** the optional:
-
-- `if let n = port { ... }` runs the block only when there is a value, with `n` bound as a
-  plain `Int`. The short form `if let port { ... }` reuses the same name.
-- `guard let n = port else { return }` leaves early when the value is missing, and `n` stays
-  available for the rest of the function. It keeps the main path unindented.
-- `port ?? 80` is the **nil-coalescing** operator: the value if present, otherwise the default.
-- `user?.address?.city` is **optional chaining**. Each `?.` continues only when the left side
-  has a value, and the whole expression becomes `nil` as soon as one link is missing. The
-  result is always optional.
-
-## Pitfalls and compiler errors
-
-- **"Value of optional type 'Int?' must be unwrapped to a value of type 'Int'"** is the error
-  you will meet most. You used an optional where a plain value is needed. Unwrap it; don't
-  silence it with `!`.
-- **Force unwrapping** with `!` says "I promise this is not nil". If you are wrong, the program
-  traps with *Unexpectedly found nil while unwrapping an Optional value*, and in this course's
-  tests a trap ends the whole run. Use `!` only when nil is impossible by construction.
-- **Printing an optional** shows `Optional(42)` and warns *expression implicitly coerced from
-  'Int?' to 'Any'*. Unwrap first, or use `String(describing:)` when you want the wrapper.
-- **`if let` scope.** A name bound by `if let` exists only inside its braces. Use `guard let`
-  when you need the value afterwards.
-- **Implicitly unwrapped optionals** (`String!`) exist for a few framework patterns. Avoid them
-  in your own code: they are a hidden `!`.
-
-## What you will practise
-
-You will parse text with `if let` and `guard let`, combine `??` with optional chaining on
-dictionary lookups, look at `Optional` as the enum it really is with `switch`, `map` and
-`flatMap`, and then average a list of messy sensor readings, skipping every value that is
-missing or invalid.
+[unit.pt]
+title = "Valores que podem faltar"
+intro = '''
+Qual é o telefone de quem não o deu? Em muitas linguagens a resposta é um programa que rebenta a meio da noite. Em Swift, um valor que pode faltar tem um tipo próprio, o **opcional**, e o compilador não te deixa usá-lo antes de tratares do caso em que não há nada.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "sw-u07-c1-optional-type"
-title = "Optional is a type, not a convention"
+id = "sw-u07-lesson"
+title = "nil, if let and ??"
 points = 5
 difficulty = 7
 intro = '''
-An optional wraps a value that may be absent. Because `Int?` and `Int` are different types,
-the compiler can prove that every missing value is handled before it is used: absence becomes
-a compile-time question instead of a run-time crash.
+A box that may be empty, and the ways of opening it.
 '''
-body = '''
-## Two types, not one
-
-```swift
-let typed = "42"
-let number: Int? = Int(typed)
-```
-
-`Int(typed)` cannot promise success, so it returns `Int?`. To use the integer inside, you must
-unwrap it, and every way of unwrapping makes you say what happens when there is nothing:
-
-```swift
-if let number {
-    print(number + 1)        // number is a plain Int here
-} else {
-    print("not a number")
-}
-
-let safe = number ?? 0       // a default when nil
-```
-
-## What an optional really is
-
-Under the hood, `Int?` is `Optional<Int>`, an enum from the standard library:
-
-```swift
-enum Optional<Wrapped> {
-    case none
-    case some(Wrapped)
-}
-```
-
-`nil` is how you write `.none`, and Swift wraps a plain value in `.some` for you whenever an
-optional is expected. That is why you can assign `5` to an `Int?`, but not an `Int?` to an
-`Int`.
-
-## Choosing the right tool
-
-- `if let`: do something only when the value exists.
-- `guard let`: leave early when it doesn't, and keep the value for the rest of the scope.
-- `??`: fall back to a sensible default.
-- `?.`: call a method or read a property only when there is a value. The result is optional.
-- `!`: trap if nil. A last resort, for values that cannot be nil.
-
-The drills practise each of these, and the challenge combines them on messy input.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u07-d1-if-guard-let"
-title = "Unwrap with if let and guard let"
-points = 10
-difficulty = 7
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
+[unit.step.pt]
+title = "nil, if let e ??"
 intro = '''
-`Int(_:)` applied to a string is a *failable* conversion: it returns an optional, because most
-strings are not numbers. Optional binding with `if let` tests and unwraps in one step, and
-`guard let` turns a missing value into an early exit, which keeps the main logic flat.
+Uma caixa que pode estar vazia, e as maneiras de a abrir.
 '''
-prompt = '''
-Parse four strings with `Int(_:)` and handle each one with `if let`, then write a function that
-validates its input with `guard let`.
 
-**Why:** binding is the safe, everyday way to get a value out of an optional, and `guard` is how
-Swift functions reject bad input up front.
+[[unit.step.lesson]]
+kind = "text"
+id = "what"
+md.en = '''
+## A box that may be empty
+
+`Int?` is an **optional** `Int`: either it has a number, or it has nothing, and nothing is called `nil`. A plain `Int` can never be `nil`.
+
+Many things in Swift return optionals, because they can fail. `Int("42")` tries to read a number from a text: with `"42"` it works, with `"abc"` it does not.
 '''
-target = '''
-let inputs = ["42", "seven", "-3", ""]
+md.pt = '''
+## Uma caixa que pode estar vazia
 
-for text in inputs {
-    if let number = Int(text) {
-        print("'\(text)' -> \(number * 2)")
-    } else {
-        print("'\(text)' -> not a number")
+Um `Int?` é um `Int` **opcional**: ou tem um número, ou não tem nada, e nada chama-se `nil`. Um `Int` simples nunca pode ser `nil`.
+
+Muitas coisas em Swift devolvem opcionais, porque podem falhar. O `Int("42")` tenta ler um número de um texto: com `"42"` consegue, com `"abc"` não.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "what-run"
+code = '''
+var phone: String? = nil
+print(phone == nil)
+phone = "923 456 789"
+print(phone == nil)
+
+print(Int("42") == 42)
+print(Int("abc") == nil)
+'''
+output = '''
+true
+false
+true
+true
+'''
+note.en = '''
+You can compare an optional directly with a value or with `nil`.
+'''
+note.pt = '''
+Podes comparar um opcional directamente com um valor ou com `nil`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-unwrapped"
+code = '''
+let typed = Int("20")
+print(typed + 1)
+'''
+error = "value of optional type 'Int?' must be unwrapped to a value of type 'Int'"
+fixed = '''
+let typed = Int("20")
+if let typed {
+    print(typed + 1)
+}
+'''
+note.en = '''
+What is `nil + 1`? There is no answer, so Swift asks you to open the box first. «Unwrap» is the word for that.
+'''
+note.pt = '''
+Quanto é `nil + 1`? Não há resposta, por isso o Swift pede-te que abras a caixa primeiro. «Unwrap» é a palavra para isso.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "open"
+md.en = '''
+## Open the box
+
+`if let age = Int(text)` does two things: it looks inside, and if there is a value it keeps it in `age`, which is now a plain `Int`. If there is nothing, it goes to the `else`. When the name is the same, `if let phone` is enough.
+
+In a function, `guard let` is even handier: with nothing, it leaves; with something, the name is good **until the end** of the function.
+'''
+md.pt = '''
+## Abrir a caixa
+
+O `if let age = Int(text)` faz duas coisas: olha lá para dentro, e se houver um valor guarda-o em `age`, que já é um `Int` simples. Se não houver nada, vai para o `else`. Quando o nome é o mesmo, basta `if let phone`.
+
+Numa função, o `guard let` ainda dá mais jeito: sem nada, sai; com alguma coisa, o nome serve **até ao fim** da função.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "guard-let"
+code = '''
+func next(_ text: String) -> String {
+    guard let age = Int(text), age >= 0 else {
+        return "not an age"
     }
+    return "next year: \(age + 1)"
 }
 
-func describe(_ text: String) -> String {
-    guard let n = Int(text), n >= 0 else {
-        return "rejected '\(text)'"
-    }
-    return "accepted \(n)"
-}
-
-print(describe("10"))
-print(describe("-5"))
-print(describe("ten"))
+print(next("41"))
+print(next("abc"))
 '''
-line_comments = [
-  "Four inputs: two valid integers, a word and an empty string.",
-  "",
-  "Visits each string in order.",
-  "`Int(text)` returns `Int?`. `if let` runs the block only when it holds a value, bound to `number`.",
-  "Inside the block `number` is a plain `Int`, so arithmetic is allowed.",
-  "The `else` branch handles `nil`, the case the compiler made you think about.",
-  "Reached for `seven` and the empty string, which are not integers.",
-  "Closes the `if`/`else`.",
-  "Closes the loop.",
-  "",
-  "A function that accepts only non-negative integers.",
-  "Binds `n` and checks a condition in one `guard`; either failure jumps to `else`.",
-  "The `else` of a `guard` must leave the scope, here with `return`.",
-  "Closes the `guard`.",
-  "After the `guard`, `n` is in scope as a plain `Int`.",
-  "Closes `describe`.",
-  "",
-  "Prints `accepted 10`.",
-  "Parses, but fails `n >= 0`: prints `rejected '-5'`.",
-  "Fails the conversion: prints `rejected 'ten'`.",
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "text", value = "\"41\"" },
+  { name = "Int(text)", value = "Optional(41)" },
+  { name = "age", value = "41" },
 ]
-explanation = '''
-`42` and `-3` converted, so the loop printed `'42' -> 84` and `'-3' -> -6`. `seven` and the
-empty string produced `nil` and took the `else` branch. `describe` combined a binding and a
-condition in one `guard`: `10` passed, `-5` failed the condition and `ten` failed the
-conversion, and both failures landed in the same `else`. After the `guard`, `n` stayed
-available as a plain `Int`, which `if let` could not have offered outside its braces.
-'''
+[unit.step.lesson.frames.note]
+en = "There is a value: it goes out of the box and into `age`. Then 41 >= 0 is also true."
+pt = "Há um valor: sai da caixa para o `age`. Depois, 41 >= 0 também é verdade."
 
-[[unit.step]]
-kind = "drill"
-id = "sw-u07-d2-coalesce-chain"
-title = "Defaults with ?? and optional chaining"
-points = 10
-difficulty = 7
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A dictionary lookup returns an optional because the key might be missing. The nil-coalescing
-operator `??` replaces a missing value with a default, and optional chaining `?.` calls a method
-only when there is a value, short-circuiting to `nil` otherwise.
-'''
-prompt = '''
-Look up nicknames in a dictionary, fall back with `??`, and transform the results with optional
-chaining.
-
-**Why:** `??` and `?.` handle absence inline, without an `if` for every lookup, and a chain of
-`??` expresses "try this, then that, then a default".
-'''
-target = '''
-let nicknames = ["ada": "Countess", "alan": "Prof"]
-
-let a = nicknames["ada"] ?? "none"
-let g = nicknames["grace"] ?? "none"
-print(a, g)
-
-let shout = nicknames["alan"]?.uppercased()
-let missing = nicknames["linus"]?.uppercased()
-print(String(describing: shout))
-print(String(describing: missing))
-
-let length = nicknames["grace"]?.count ?? 0
-print("length", length)
-
-let initial = nicknames["ada"]?.first ?? "?"
-print("initial", initial)
-
-let fallback = nicknames["x"] ?? nicknames["y"] ?? nicknames["alan"] ?? "nobody"
-print(fallback)
-'''
-line_comments = [
-  "A `[String: String]` dictionary. Looking up a key returns `String?`.",
-  "",
-  "`ada` exists, so `??` yields its value, `Countess`, as a plain `String`.",
-  "`grace` is missing: the lookup is `nil`, so `??` yields the default.",
-  "Prints `Countess none`.",
-  "",
-  "`?.` calls `uppercased()` only because `alan` exists. The result is still `String?`.",
-  "`linus` is missing, so the call is skipped and the whole expression is `nil`.",
-  "Shows the wrapper on purpose: `Optional(\"PROF\")`.",
-  "Prints `nil`.",
-  "",
-  "Chaining, then coalescing: the chain gives `nil`, so `?? 0` gives `0`.",
-  "Prints `length 0`.",
-  "",
-  "`first` is optional too; chaining flattens both levels into one `Character?`, and `??` unwraps it.",
-  "Prints `initial C`.",
-  "",
-  "`??` can be chained: the first non-nil value wins, and `nobody` is the last resort.",
-  "Prints `Prof`, the first lookup that succeeded.",
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "text", value = "\"41\"" },
+  { name = "age", value = "41" },
 ]
-explanation = '''
-`??` turned two lookups into plain strings, `Countess` and the default `none`. Optional
-chaining called `uppercased()` on the value that existed and skipped the call for the missing
-key, so the results were `Optional("PROF")` and `nil`: a chain never unwraps, it only passes
-absence along. Followed by `??`, a chain gives a plain value again (`length 0`, `initial C`).
-The last line tried three keys and printed `Prof`, the first one present. `??` is lazy, so
-the defaults on its right are evaluated only when they are needed.
-'''
+[unit.step.lesson.frames.note]
+en = "Here `age` is a plain `Int`, and it can be added."
+pt = "Aqui o `age` é um `Int` simples, e já se pode somar."
 
-[[unit.step]]
-kind = "drill"
-id = "sw-u07-d3-optional-enum"
-title = "Optional is an enum"
-points = 10
-difficulty = 7
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-`Int?` is sugar for `Optional<Int>`, an enum with the cases `.some(value)` and `.none`. Because
-it is an ordinary enum you can `switch` over it, and its `map` and `flatMap` methods transform
-the wrapped value without unwrapping it by hand. Collection methods such as `max()` return
-optionals because an empty collection has no answer.
-'''
-prompt = '''
-Switch over an optional, transform optionals with `map` and `flatMap`, and handle `max()` on an
-empty array.
-
-**Why:** seeing the enum behind the `?` syntax explains every unwrapping tool, and `map` and
-`flatMap` transform a possibly missing value in one expression.
-'''
-target = '''
-let maybe: Int? = Int("12")
-
-switch maybe {
-case .some(let value):
-    print("some", value)
-case .none:
-    print("none")
-}
-
-let doubled = maybe.map { $0 * 2 }
-print(doubled ?? 0)
-
-let parsed = Optional("7").flatMap { Int($0) }
-print(parsed ?? -1)
-
-let scores = [3, 9, 4]
-if let best = scores.max() {
-    print("best", best)
-}
-
-let empty: [Int] = []
-print(empty.max() == nil)
-
-let sure = Int("5")!
-print(sure + 1)
-'''
-line_comments = [
-  "The conversion succeeds, so `maybe` is `.some(12)`.",
-  "",
-  "An optional is an enum, so `switch` can match its two cases. Covering both makes it exhaustive.",
-  "`.some(let value)` matches when there is a value and binds it.",
-  "Prints `some 12`.",
-  "`.none` is the case that `nil` stands for.",
-  "Would print `none` for a failed conversion.",
-  "Closes the `switch`.",
-  "",
-  "`{ $0 * 2 }` is a closure, a small inline function whose argument is `$0`. `map` applies it only if there is a value: `.some(24)`.",
-  "Prints `24`.",
-  "",
-  "Here the closure itself returns `Int?`. `flatMap` avoids a nested `Int??` and gives a single `Int?`.",
-  "Prints `7`.",
-  "",
-  "An array of scores.",
-  "`max()` returns `Int?`, because an empty array has no maximum.",
-  "Prints `best 9`.",
-  "Closes the `if`.",
-  "",
-  "An empty array needs an explicit type: there are no elements to infer it from.",
-  "`max()` of nothing is `nil`, so this prints `true`.",
-  "",
-  "`!` is safe here only because the literal is known to parse. On bad input it would trap.",
-  "Prints `6`.",
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "text", value = "\"abc\"" },
+  { name = "Int(text)", value = "nil" },
 ]
-explanation = '''
-The `switch` showed what `?` hides: `maybe` was `.some(12)`. `map` doubled the value inside the
-optional without unwrapping it, and `flatMap` chained a second failable step, `Int(_:)`,
-without producing an `Int??`. `max()` returned `9` for the scores and `nil` for the empty
-array, which is why it is optional in the first place. The final `!` worked, but it is only a
-promise: `Int("five")!` compiles just as happily and traps at run time.
+[unit.step.lesson.frames.note]
+en = "Second call: the box is empty."
+pt = "Segunda chamada: a caixa está vazia."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "text", value = "\"abc\"" },
+  { name = "returns", value = "\"not an age\"" },
+]
+[unit.step.lesson.frames.note]
+en = "It leaves here, and `age` never existed."
+pt = "Sai aqui, e o `age` nunca existiu."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "default"
+md.en = '''
+## Or else, this one
+
+`a ?? b` gives what is inside `a`, or `b` if there is nothing. The result is no longer optional.
+
+`person?.name` is **optional chaining**: if there is a `person`, it gives the name; if not, it gives `nil`, and does not crash.
 '''
+md.pt = '''
+## Ou então, este
+
+O `a ?? b` dá o que está dentro de `a`, ou `b` se não houver nada. O resultado já não é opcional.
+
+O `person?.name` é o **encadeamento opcional**: se houver uma `person`, dá o nome; se não, dá `nil`, e não rebenta.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "default-run"
+code = '''
+let typed = "x"
+let quantity = Int(typed) ?? 1
+print(quantity)
+
+let city: String? = "Benguela"
+let nowhere: String? = nil
+print(city?.count ?? 0)
+print(nowhere?.count ?? 0)
+print(nowhere?.uppercased() ?? "unknown")
+'''
+output = '''
+1
+8
+0
+unknown
+'''
+note.en = '''
+`city?.count` is an `Int?`, because `city` could be missing. The `??` closes the matter.
+'''
+note.pt = '''
+O `city?.count` é um `Int?`, porque o `city` podia faltar. O `??` arruma o assunto.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "force"
+md.en = '''
+## Opening by force
+
+`value!` opens the box without looking. If it is empty, the program **stops**. Use it only when you can prove that there is something, and almost always there is a better way.
+'''
+md.pt = '''
+## Abrir à força
+
+O `value!` abre a caixa sem olhar. Se estiver vazia, o programa **pára**. Usa-o só quando puderes provar que há lá alguma coisa, e quase sempre há uma maneira melhor.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "force-nil"
+code = '''
+let answer = "twelve"
+let number = Int(answer)!
+print(number)
+'''
+error = "Program crashed"
+fixed = '''
+let answer = "twelve"
+let number = Int(answer) ?? 0
+print(number)
+'''
+note.en = '''
+It compiled, and crashed when it ran, without even saying which value was missing. The `!` tells the compiler «trust me», and it did.
+'''
+note.pt = '''
+Compilou, e rebentou ao correr, sem sequer dizer que valor faltava. O `!` diz ao compilador «confia em mim», e ele confiou.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "loop-run"
+code = '''
+let answers: [String?] = ["7", nil, "x", "5"]
+var sum = 0
+for answer in answers {
+    guard let text = answer, let n = Int(text) else { continue }
+    sum += n
+}
+print(sum)
+'''
+output = '''
+12
+'''
+note.en = '''
+Several conditions in the same `guard`, separated by commas: each one can use the name opened by the previous one. `[String?]` is a list of optional texts; lists are the next unit.
+'''
+note.pt = '''
+Várias condições no mesmo `guard`, separadas por vírgulas: cada uma pode usar o nome aberto pela anterior. `[String?]` é uma lista de textos opcionais; as listas são a unidade seguinte.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "types"
+question.en = "`let a = Int(\"5\") ?? 0`. What is the type of `a`?"
+question.pt = "`let a = Int(\"5\") ?? 0`. De que tipo é o `a`?"
+options = [
+  { en = "`Int?`", pt = "`Int?`" },
+  { en = "`Int`", pt = "`Int`" },
+  { en = "`String`", pt = "`String`" },
+]
+answer = 1
+why.en = "With `??` there is always a value, so nothing is left to be optional."
+why.pt = "Com o `??` há sempre um valor, por isso já não há nada para ser opcional."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "A type that may have nothing", pt = "Um tipo que pode não ter nada" },
+    { en = "`String?`", pt = "`String?`" },
+  ],
+  [
+    { en = "Use it only if it is there", pt = "Usá-lo só se existir" },
+    { en = "`if let name { … }`", pt = "`if let name { … }`" },
+  ],
+  [
+    { en = "Leave if it is not there", pt = "Sair se não existir" },
+    { en = "`guard let n = Int(text) else { return nil }`", pt = "`guard let n = Int(text) else { return nil }`" },
+  ],
+  [
+    { en = "A value in its place", pt = "Um valor no seu lugar" },
+    { en = "`value ?? 0`", pt = "`value ?? 0`" },
+  ],
+  [
+    { en = "Ask something of what may be missing", pt = "Perguntar algo ao que pode faltar" },
+    { en = "`person?.name`", pt = "`person?.name`" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "sw-u07-x1-average-readings"
-title = "Average messy sensor readings"
+title = "The average of a bad sensor"
 points = 30
 difficulty = 7
+task = "write"
 entry = "averageReading"
-intro = '''
-Real input is messy: fields are missing, padded with spaces, or not numbers at all. Treating
-every failed parse as `nil` and skipping it is the optional-driven way to clean data, and
-returning `Double?` instead of a magic `0` tells the caller honestly that there may be no
-answer.
-'''
+intro = "Use the good readings, and skip the others."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Each text of the list is a reading of a sensor. Write `averageReading`, which returns the average of the ones that can be used, or `nil` if there are none.
 
-Implement `averageReading`:
-
-```swift
-func averageReading(_ readings: [String?]) -> Double?
-```
-
-Each element is one raw reading from a sensor log. Return the arithmetic mean of the **usable**
-readings, or `nil` when there are none.
-
-A reading is usable when:
+A reading can be used when:
 
 - it is not `nil`;
-- after trimming spaces, tabs and newlines from both ends, `Double(_:)` can parse it;
-- the parsed value is finite. `Double` happily parses `"inf"` and `"nan"`, so skip those.
+- without the spaces, tabs and new lines at the ends, `Double(…)` can read it;
+- it is a finite number. `Double` accepts `"inf"` and `"nan"`: skip those.
 
-Ignore everything else silently, and never trap: no `!` on a parse result.
+- `averageReading(["1", "2", "3", "6"])` → `3.0`
+- `averageReading([nil, "4", "abc", "6"])` → `5.0`
+- `averageReading([" 2.5 ", "\t3.5"])` → `3.0`
+- `averageReading([nil, "", "n/a"])` → `nil`
 
-Examples:
-
-- `averageReading(["1", "2", "3", "6"])` returns `3.0`.
-- `averageReading([nil, "4", "abc", "6"])` returns `5.0`.
-- `averageReading([" 2.5 ", "\t3.5"])` returns `3.0`.
-- `averageReading([])` returns `nil`, and so does `averageReading([nil, "", "n/a"])`.
-
-**Hint:** loop once, keeping a running sum and a count. `guard let ... else { continue }` skips
-an entry. `trimmingCharacters(in: .whitespacesAndNewlines)` comes from Foundation, which the
-starter imports, and `value.isFinite` rules out infinities and NaN.
-
-Hidden tests decide correctness.
+`import Foundation` gives you `text.trimmingCharacters(in: .whitespacesAndNewlines)`, which cuts the ends.
 '''
 starter = '''
 import Foundation
@@ -4044,8 +3984,33 @@ test("a large input stays fast and exact") {
     }
 }
 '''
+hints = [
+  { en = "Go over the list with a sum and a count, as in the last example of the lesson.", pt = "Percorre a lista com uma soma e uma contagem, como no último exemplo da lição." },
+  { en = "A second `guard` in the loop: `guard let value = Double(text), value.isFinite else { continue }`.", pt = "Um segundo `guard` no ciclo: `guard let value = Double(text), value.isFinite else { continue }`." },
+  { en = "At the end, if the count is 0, return `nil`: there is nothing to divide.", pt = "No fim, se a contagem for 0, devolve `nil`: não há nada para dividir." },
+]
+[unit.step.pt]
+title = "A média de um mau sensor"
+intro = "Usar as boas leituras, e saltar as outras."
+instructions = '''
+Cada texto da lista é uma leitura de um sensor. Escreve a `averageReading`, que devolve a média das que se podem usar, ou `nil` se não houver nenhuma.
 
+Uma leitura pode ser usada quando:
+
+- não é `nil`;
+- sem os espaços, tabs e linhas novas das pontas, o `Double(…)` consegue lê-la;
+- é um número finito. O `Double` aceita `"inf"` e `"nan"`: salta esses.
+
+- `averageReading(["1", "2", "3", "6"])` → `3.0`
+- `averageReading([nil, "4", "abc", "6"])` → `5.0`
+- `averageReading([" 2.5 ", "\t3.5"])` → `3.0`
+- `averageReading([nil, "", "n/a"])` → `nil`
+
+O `import Foundation` dá-te o `text.trimmingCharacters(in: .whitespacesAndNewlines)`, que corta as pontas.
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
 solution = '''
 import Foundation
 
@@ -4065,452 +4030,538 @@ func averageReading(_ readings: [String?]) -> Double? {
     return sum / Double(count)
 }
 '''
-time = "O(n)"
-space = "O(1)"
 justification = '''
-Let `n` be the number of readings. The function makes a single pass. For each entry it checks
-for `nil`, trims the text, parses it and updates two numbers. Trimming and parsing are linear
-in the length of the reading, and sensor readings have bounded length, so each entry costs
-O(1) and the whole loop is **O(n)** time. (Measured in characters, it is linear in the total
-size of the input.)
-
-Only the running sum, the count and one trimmed string at a time are kept, so the extra space
-is **O(1)**. Collecting the parsed values in an array first, for example with `compactMap`
-(unit 9), would read just as well but cost O(n) extra space.
-
-Two decisions carry the correctness. Returning `Double?` matters because the average of nothing
-is not 0: a caller who receives `0.0` cannot tell "the sensor read zero" from "the sensor read
-nothing", while `nil` forces them to decide. Checking `isFinite` matters because a single
-`inf` would make the whole sum infinite and a single `nan` would make it NaN.
+Each of the n readings is looked at once, and only a sum and a count are kept.
 '''
-
-[[unit]]
-id = "sw-u08-collections"
-title = "Collections: Array, Dictionary and Set"
-level = "intermediate"
-difficulty = 8
-intro = '''
-Almost every program keeps groups of values. Swift's three workhorse collections are `Array`
-(ordered and indexed), `Dictionary` (keys to values) and `Set` (unique members), and all three
-are value types: assigning one copies it. You will practise each one's everyday operations,
-learn which of them hand back optionals, and finish by applying a batch of orders to an
-inventory.
-'''
-concepts = '''
-## The idea
-
-A **collection** stores many values under one name. The one you pick decides what is cheap:
-
-- An **array** keeps elements in order, packed in one block of memory. Reading `a[i]` is O(1)
-  and appending is amortised O(1), but finding a value means scanning, which is O(n).
-- A **dictionary** is a hash table from keys to values. Looking up, inserting or removing by
-  key is O(1) on average, but there is no meaningful order.
-- A **set** is a hash table of keys only. It answers "have I seen this?" in O(1) on average and
-  never stores duplicates.
-
-Dictionary keys and set members must be `Hashable`. `String`, `Int`, `Double`, `Bool` and
-`Character` all are; unit 20 shows how to make your own types hashable.
-
-## How Swift does it
-
-```swift
-var langs: [String] = ["swift", "go"]     // Array<String>
-var ages: [String: Int] = ["ada": 36]     // Dictionary<String, Int>
-var tags: Set<String> = ["new", "sale"]   // a Set must be named explicitly
-langs.append("rust")
-ages["alan"] = 41                         // insert or replace
-tags.insert("new")                        // already present: no change
-```
-
-The collections are **generic**: an `[Int]` holds only `Int`s, and the compiler checks every
-insertion. Empty literals need a type, as in `var names: [String] = []` or `[String: Int]()`.
-
-Several operations answer with an **optional**, because the answer may not exist: `first`,
-`last`, `min()`, `max()`, `firstIndex(of:)` and, above all, the dictionary subscript:
-`ages["bob"]` is an `Int?`. The array subscript `a[i]` is *not* optional. An index out of range
-**traps**.
-
-## Value semantics
-
-`Array`, `Dictionary` and `Set` are structs. After `var b = a`, `b` is a logically separate
-copy, and changing one never changes the other. Swift keeps this cheap with
-**copy-on-write**: the two share storage until one of them is modified, and only then is the
-storage copied. A `let` collection is completely immutable.
-
-## Pitfalls and compiler errors
-
-- **`Fatal error: Index out of range`** is a trap, not an exception you can catch. Check
-  `a.indices.contains(i)`, or use `first` and `last` when the array may be empty.
-- **Dictionary and set order is not stable.** Swift seeds its hashing randomly for each
-  process, so iteration order can change between runs. Sort the keys whenever order matters,
-  including when printing.
-- **"Cannot use mutating member on immutable value"** means you called `append` or `insert`
-  on a `let`.
-- **"Empty collection literal requires an explicit type"** appears for `let x = []`.
-- `ages["ada"] = nil` *removes* the key rather than storing nil.
-- `counts[key, default: 0] += 1` counts in one line, with no unwrapping.
-
-## What you will practise
-
-You will add, insert and remove array elements safely, count with dictionaries and their
-`default:` subscript, combine sets and watch value semantics keep copies apart, and finally
-apply a sequence of orders to a stock dictionary, rejecting the ones that cannot be filled.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u08-c1-three-collections"
-title = "Choosing a collection"
-points = 5
-difficulty = 8
-intro = '''
-Arrays, dictionaries and sets can hold the same values with very different trade-offs. An
-array is a contiguous block indexed by position; dictionaries and sets are hash tables that
-find an element from its hash in constant expected time, at the price of giving up order.
-'''
-body = '''
-## Three shapes for a group of values
-
-```swift
-let queue = ["ana", "ben", "cy"]           // order matters, duplicates allowed
-let phone = ["ana": "555-0101"]            // look up by key
-let visited: Set = ["Lisbon", "Luanda"]    // membership, no duplicates
-```
-
-Ask what you will do most often:
-
-| You need to... | Use | Cost |
-|---|---|---|
-| keep order, access by position | `Array` | `a[i]` is O(1) |
-| find a value from its key | `Dictionary` | `d[k]` is O(1) on average |
-| test membership, drop duplicates | `Set` | `s.contains(x)` is O(1) on average |
-
-`array.contains(x)` works too, but it compares elements one by one, which is O(n). Inside a
-loop over n items that becomes O(n²), while a set keeps the whole job at O(n).
-
-## Answers that may not exist
-
-A dictionary lookup returns an optional, because the key may be missing:
-
-```swift
-let number = phone["bob"]            // String?, here nil
-let shown = phone["bob"] ?? "unknown"
-```
-
-The array subscript does not: `queue[10]` traps at run time. Prefer `queue.first`,
-`queue.last` or an index check when you are not sure.
-
-## Copies, not shares
-
-All three collections are value types. Assigning one to another variable, or passing it to a
-function, gives the receiver its own copy, so nobody can change your data behind your back.
-Swift delays the real copy until someone writes (**copy-on-write**), so passing collections
-around stays cheap.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u08-d1-arrays"
-title = "Arrays: add, remove and look up safely"
-points = 10
-difficulty = 8
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-An array stores its elements contiguously, so reading by index is O(1) and appending at the end
-is amortised O(1). Inserting or removing near the front shifts every later element, which is
-O(n). Properties that may have no answer, such as `first`, return optionals, while a bad
-subscript traps.
-'''
-prompt = '''
-Build a small queue of names, insert and remove elements, and read from it without ever risking
-an out-of-range trap.
-
-**Why:** these are the array operations you will use every day, and knowing which of them can
-fail is what keeps a Swift program from crashing.
-'''
-target = '''
-var queue = ["ana", "ben"]
-queue.append("cy")
-queue.insert("dee", at: 0)
-print(queue, queue.count)
-
-let removed = queue.remove(at: 1)
-print("removed", removed, "->", queue)
-
-print(queue.first ?? "-", queue.last ?? "-")
-let nobody: [String] = []
-print(nobody.first ?? "empty", nobody.isEmpty)
-
-for (index, name) in queue.enumerated() {
-    print(index, name)
-}
-
-if queue.indices.contains(5) {
-    print(queue[5])
-} else {
-    print("index 5 is out of range")
-}
-
-print(queue.contains("cy"), queue.firstIndex(of: "cy") ?? -1)
-'''
-line_comments = [
-  "An array literal; the type `[String]` is inferred. `var`, because it will change.",
-  "`append` adds at the end in amortised O(1).",
-  "`insert(_:at:)` at index 0 shifts every element one place right: O(n).",
-  "Prints `[\"dee\", \"ana\", \"ben\", \"cy\"] 4`.",
-  "",
-  "`remove(at:)` returns the removed element and shifts the rest left.",
-  "Prints `removed ana -> [\"dee\", \"ben\", \"cy\"]`.",
-  "",
-  "`first` and `last` are optionals, so `??` supplies a fallback. Prints `dee cy`.",
-  "An empty array needs its type written out.",
-  "`first` of an empty array is `nil`, so this prints `empty true`.",
-  "",
-  "`enumerated()` yields `(offset, element)` pairs, unpacked into two names.",
-  "Prints `0 dee`, `1 ben` and `2 cy`.",
-  "Closes the loop.",
-  "",
-  "`indices` is the valid range `0..<count`; checking it avoids a trap.",
-  "Not reached. Run unguarded, `queue[5]` would crash with *Index out of range*.",
-  "The safe branch runs instead.",
-  "Prints `index 5 is out of range`.",
-  "Closes the `if`.",
-  "",
-  "`contains` scans the array; `firstIndex(of:)` returns an optional. Prints `true 2`.",
-]
-explanation = '''
-The queue grew to `["dee", "ana", "ben", "cy"]`, then `remove(at: 1)` took out `ana`, which sat
-at index 1 after the insert. `first` and `last` gave `dee` and `cy`, and on the empty array
-`first` was `nil`. The index check kept `queue[5]` from ever running, and
-`firstIndex(of: "cy")` found it at position 2. Every answer that might not exist came back as
-an optional. Only the raw subscript can trap, which is why it was guarded.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u08-d2-dictionaries"
-title = "Dictionaries: insert, update and count"
-points = 10
-difficulty = 8
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A dictionary is a hash table: it hashes the key to find its slot, so lookups, inserts and
-removals take O(1) on average. Its subscript returns an optional because a key may be absent,
-and assigning `nil` removes a key. The `default:` subscript turns the common "read, add one,
-write back" pattern into a single line.
-'''
-prompt = '''
-Maintain a fruit stock in a dictionary, then count the letters of a word, printing both in
-sorted key order.
-
-**Why:** counting and updating by key are the jobs dictionaries do most, and sorting the keys
-before printing is how you get deterministic output from an unordered collection.
-'''
-target = '''
-var stock: [String: Int] = ["apple": 3, "pear": 0]
-
-stock["kiwi"] = 7
-stock["apple", default: 0] += 2
-stock["plum", default: 0] += 1
-print(stock["apple"] ?? 0, stock["mango"] ?? 0)
-
-let old = stock.updateValue(10, forKey: "pear")
-print("pear was", old ?? -1)
-
-stock["kiwi"] = nil
-print(stock.count, stock.keys.contains("kiwi"))
-
-for name in stock.keys.sorted() {
-    print(name, stock[name, default: 0])
-}
-
-var letters: [Character: Int] = [:]
-for ch in "banana" {
-    letters[ch, default: 0] += 1
-}
-for ch in letters.keys.sorted() {
-    print(ch, letters[ch, default: 0])
-}
-'''
-line_comments = [
-  "A `[String: Int]` dictionary, mutable because it is a `var`.",
-  "",
-  "Assigning to a new key inserts it.",
-  "`default:` reads 3, adds 2 and writes 5 back, with no optional in sight.",
-  "`plum` is missing, so it starts from the default 0 and becomes 1.",
-  "A plain lookup is `Int?`; `??` gives `0` for the missing `mango`. Prints `5 0`.",
-  "",
-  "`updateValue` stores the new value and returns the old one, as an optional.",
-  "`pear` existed with 0, so this prints `pear was 0`.",
-  "",
-  "Assigning `nil` through the subscript removes the key.",
-  "Three keys remain and `kiwi` is gone: prints `3 false`.",
-  "",
-  "Dictionary order can change between runs, so sort the keys first.",
-  "Prints `apple 5`, `pear 10` and `plum 1`.",
-  "Closes the loop.",
-  "",
-  "A letter counter: `Character` keys, and an empty literal with an explicit type.",
-  "Iterating over a `String` yields its `Character`s.",
-  "The counting idiom: a missing letter starts at 0.",
-  "Closes the loop.",
-  "Sorted keys again, for stable output.",
-  "Prints `a 3`, `b 1` and `n 2`.",
-  "Closes the loop.",
-]
-explanation = '''
-The stock ended as `apple 5`, `pear 10` and `plum 1`. The `default:` subscript updated `apple`
-and created `plum`, `updateValue` replaced `pear` and reported its old value, and assigning
-`nil` removed `kiwi`. The letter count for `banana` came out as `a 3`, `b 1` and `n 2`. Both
-loops sorted the keys first. Without that, the order could change from one run to the next,
-because Swift randomises its hashing for each process.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u08-d3-sets-values"
-title = "Sets and value semantics"
-points = 10
-difficulty = 8
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A set stores each member once and tests membership in O(1) on average, which makes it the
-natural tool for removing duplicates and for set algebra such as union and intersection. Like
-every Swift collection it is a value type: a copy is independent, and copy-on-write keeps
-copying cheap until one side changes.
-'''
-prompt = '''
-Combine two sets of languages, detect duplicates with `insert`, then copy an array and a
-dictionary and change the originals and the copies.
-
-**Why:** set operations replace nested loops with one call, and watching copies stay
-independent is the heart of Swift's value semantics.
-'''
-target = '''
-let backend: Set = ["go", "rust", "swift"]
-let mobile: Set = ["kotlin", "swift"]
-
-print(backend.intersection(mobile).sorted())
-print(backend.union(mobile).sorted())
-print(backend.subtracting(mobile).sorted())
-print(backend.contains("rust"), mobile.isSubset(of: backend))
-
-var seen = Set<String>()
-for word in ["a", "b", "a", "c", "b"] {
-    if !seen.insert(word).inserted {
-        print("duplicate", word)
-    }
-}
-print("distinct", seen.count)
-
-var original = [1, 2, 3]
-var copy = original
-copy.append(4)
-original[0] = 99
-print(original, copy)
-
-var settings = ["theme": "dark"]
-let backup = settings
-settings["theme"] = "light"
-print(settings["theme"] ?? "-", backup["theme"] ?? "-")
-'''
-line_comments = [
-  "`Set` must be written, or the literal would be an array; the element type is inferred.",
-  "A second set to compare with.",
-  "",
-  "Members of both sets. A set has no order, so `sorted()` makes the output stable: `[\"swift\"]`.",
-  "Members of either set, each once: `[\"go\", \"kotlin\", \"rust\", \"swift\"]`.",
-  "Members of the first that are not in the second: `[\"go\", \"rust\"]`.",
-  "Membership in O(1), then a subset test that fails because of `kotlin`. Prints `true false`.",
-  "",
-  "An empty set of strings, built with its initialiser.",
-  "A list with repeats.",
-  "`insert` returns a tuple; `.inserted` is false when the member was already there.",
-  "Prints `duplicate a`, then `duplicate b`.",
-  "Closes the `if`.",
-  "Closes the loop.",
-  "Three distinct words were kept: prints `distinct 3`.",
-  "",
-  "An array in a `var`.",
-  "`copy` is a logically separate array; the storage is shared until someone writes.",
-  "Writing to `copy` triggers the real copy (copy-on-write).",
-  "Changing `original` does not affect `copy` either.",
-  "Prints `[99, 2, 3] [1, 2, 3, 4]`.",
-  "",
-  "Dictionaries behave the same way.",
-  "`backup` is a `let` snapshot of the current contents.",
-  "Only `settings` changes.",
-  "Prints `light dark`: the snapshot kept the old value.",
-]
-explanation = '''
-The set algebra gave `["swift"]` for the intersection, all four languages for the union, and
-`["go", "rust"]` for the difference. Each `insert` reported whether the word was new, so the
-repeats `a` and `b` were caught without a nested loop, and the set ended with 3 members. The
-last two blocks carry the main lesson: after `var copy = original`, changing either array left
-the other alone, and the dictionary `backup` kept `dark`. In Swift, collections are values,
-not shared references.
+justification_pt = '''
+Cada uma das n leituras é vista uma vez, e só se guardam uma soma e uma contagem.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u07-x2-discount"
+title = "A coupon that crashes"
+points = 25
+difficulty = 7
+task = "fix"
+entry = "finalPrice"
+intro = "Take away the exclamation marks."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`finalPrice` receives the price and the text of a coupon, such as `"10"`, which is worth 10 % off. Without a coupon, or with a text that is not a number from 0 to 100, the price stays the same. Now it stops the program. **Fix it.**
+
+- `finalPrice(1000, coupon: "10")` → `900`
+- `finalPrice(1000, coupon: nil)`, with `"abc"` and with `"300"` → `1000`
+'''
+starter = '''
+// Return the price with the discount of the coupon, if it is a good one.
+func finalPrice(_ price: Int, coupon: String?) -> Int {
+    let percent = Int(coupon!)!
+    return price - price * percent / 100
+}
+'''
+tests = '''
+test("a good coupon") {
+    self.equal(finalPrice(1000, coupon: "10"), 900)
+    self.equal(finalPrice(200, coupon: "50"), 100)
+}
+test("the limits") {
+    self.equal(finalPrice(1000, coupon: "0"), 1000)
+    self.equal(finalPrice(1000, coupon: "100"), 0)
+}
+test("out of the limits") {
+    self.equal(finalPrice(1000, coupon: "300"), 1000)
+    self.equal(finalPrice(1000, coupon: "-5"), 1000)
+}
+test("not a number") {
+    self.equal(finalPrice(1000, coupon: "abc"), 1000)
+    self.equal(finalPrice(1000, coupon: ""), 1000)
+}
+test("no coupon") { self.equal(finalPrice(1000, coupon: nil), 1000) }
+'''
+hints = [
+  { en = "A single `guard` with three conditions: the coupon, the number, and the limits.", pt = "Um só `guard` com três condições: o cupão, o número, e os limites." },
+  { en = "`guard let coupon, let percent = Int(coupon), (0...100).contains(percent) else { return price }`", pt = "`guard let coupon, let percent = Int(coupon), (0...100).contains(percent) else { return price }`" },
+]
+[unit.step.pt]
+title = "Um cupão que rebenta"
+intro = "Tirar os pontos de exclamação."
+instructions = '''
+A `finalPrice` recebe o preço e o texto de um cupão, como `"10"`, que vale 10 % de desconto. Sem cupão, ou com um texto que não é um número de 0 a 100, o preço fica igual. Agora pára o programa. **Corrige-a.**
+
+- `finalPrice(1000, coupon: "10")` → `900`
+- `finalPrice(1000, coupon: nil)`, com `"abc"` e com `"300"` → `1000`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+// Return the price with the discount of the coupon, if it is a good one.
+func finalPrice(_ price: Int, coupon: String?) -> Int {
+    guard let coupon, let percent = Int(coupon), (0...100).contains(percent) else {
+        return price
+    }
+    return price - price * percent / 100
+}
+'''
+justification = '''
+Reading the number goes over the n characters of the coupon.
+'''
+justification_pt = '''
+Ler o número percorre os n caracteres do cupão.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u07-x3-name"
+title = "What do we call them?"
+points = 30
+difficulty = 7
+task = "complete"
+entry = "displayName"
+intro = "The first name that exists."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+A person can have a nickname, a name, both, or nothing. **Complete** `displayName`: the nickname, if there is one and it is not empty; if not, the name, if there is one and it is not empty; if not, `"Guest"`. The function that turns an empty text into `nil` is done.
+
+- `displayName(nick: "Zé", name: "José")` → `"Zé"`
+- `displayName(nick: "", name: "José")` → `"José"`
+- `displayName(nick: nil, name: nil)` → `"Guest"`
+'''
+starter = '''
+func notEmpty(_ text: String?) -> String? {
+    guard let text, !text.isEmpty else { return nil }
+    return text
+}
+
+// Return the nickname, the name, or "Guest".
+func displayName(nick: String?, name: String?) -> String {
+    // TODO: and the name?
+    return notEmpty(nick) ?? "Guest"
+}
+'''
+tests = '''
+test("the nickname first") { self.equal(displayName(nick: "Zé", name: "José"), "Zé") }
+test("without a nickname") {
+    self.equal(displayName(nick: nil, name: "José"), "José")
+    self.equal(displayName(nick: "", name: "José"), "José")
+}
+test("only the nickname") { self.equal(displayName(nick: "Zé", name: nil), "Zé") }
+test("nothing") {
+    self.equal(displayName(nick: nil, name: nil), "Guest")
+    self.equal(displayName(nick: "", name: ""), "Guest")
+}
+'''
+hints = [
+  { en = "Several `??` can be chained: the first that has something wins.", pt = "Podem encadear-se vários `??`: ganha o primeiro que tiver alguma coisa." },
+  { en = "`return notEmpty(nick) ?? notEmpty(name) ?? \"Guest\"`", pt = "`return notEmpty(nick) ?? notEmpty(name) ?? \"Guest\"`" },
+]
+[unit.step.pt]
+title = "Como lhes chamamos?"
+intro = "O primeiro nome que existir."
+instructions = '''
+Uma pessoa pode ter uma alcunha, um nome, as duas coisas, ou nada. **Completa** a `displayName`: a alcunha, se existir e não for vazia; se não, o nome, se existir e não for vazio; se não, `"Guest"`. A função que transforma um texto vazio em `nil` está feita.
+
+- `displayName(nick: "Zé", name: "José")` → `"Zé"`
+- `displayName(nick: "", name: "José")` → `"José"`
+- `displayName(nick: nil, name: nil)` → `"Guest"`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+func notEmpty(_ text: String?) -> String? {
+    guard let text, !text.isEmpty else { return nil }
+    return text
+}
+
+// Return the nickname, the name, or "Guest".
+func displayName(nick: String?, name: String?) -> String {
+    return notEmpty(nick) ?? notEmpty(name) ?? "Guest"
+}
+'''
+justification = '''
+At most two checks, and no text is gone over.
+'''
+justification_pt = '''
+No máximo duas verificações, sem percorrer nenhum texto.
+'''
+
+[[unit]]
+id = "sw-u08-collections"
+title = "Lists, dictionaries and sets"
+intro = '''
+A shop has many products, each one with its stock, and a list of customers without repeats. For that there are three collections: the array keeps an order, the dictionary finds by a key, and the set does not accept repeats. Choosing well is half of a fast program.
+'''
+difficulty = 8
+level = "intermediate"
+
+[unit.pt]
+title = "Listas, dicionários e conjuntos"
+intro = '''
+Uma loja tem muitos produtos, cada um com o seu stock, e uma lista de clientes sem repetidos. Para isso há três colecções: o array guarda uma ordem, o dicionário encontra por uma chave, e o conjunto não aceita repetidos. Escolher bem é metade de um programa rápido.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u08-lesson"
+title = "Array, Dictionary and Set"
+points = 5
+difficulty = 8
+intro = '''
+By position, by key, or just knowing whether it is there.
+'''
+[unit.step.pt]
+title = "Array, Dictionary e Set"
+intro = '''
+Por posição, por chave, ou só saber se lá está.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "array"
+md.en = '''
+## In order: the array
+
+`["a", "b"]` is an **array**, of type `[String]`. The positions start at **0**. With `var` it can grow (`append`), be changed (`list[0] = "z"`) and shrink (`remove(at:)`, `removeLast()`).
+
+`first` and `last` are optionals, because the array may be empty. `list[9]` in an array of three **stops the program**.
+'''
+md.pt = '''
+## Por ordem: o array
+
+`["a", "b"]` é um **array**, do tipo `[String]`. As posições começam em **0**. Com `var` pode crescer (`append`), ser mudado (`list[0] = "z"`) e encolher (`remove(at:)`, `removeLast()`).
+
+O `first` e o `last` são opcionais, porque o array pode estar vazio. Um `list[9]` num array de três **pára o programa**.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "array-run"
+code = '''
+var queue = ["Ana", "Rui"]
+queue.append("Eva")
+queue[1] = "Zé"
+print(queue)
+print(queue[0], queue.count, queue.contains("Rui"))
+
+let served = queue.remove(at: 0)
+print("served:", served)
+
+for (position, name) in queue.enumerated() {
+    print(position + 1, name)
+}
+print(queue.last ?? "nobody")
+'''
+output = '''
+["Ana", "Zé", "Eva"]
+Ana 3 false
+served: Ana
+1 Zé
+2 Eva
+Eva
+'''
+note.en = '''
+`enumerated()` gives the position together with each value.
+'''
+note.pt = '''
+O `enumerated()` dá a posição juntamente com cada valor.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "one-type"
+code = '''
+var prices = [250, 900]
+prices.append("1200")
+print(prices)
+'''
+error = "cannot convert value of type 'String' to expected argument type 'Int'"
+fixed = '''
+var prices = [250, 900]
+prices.append(1200)
+print(prices)
+'''
+note.en = '''
+All the values of an array are of the same type, here `Int`.
+'''
+note.pt = '''
+Todos os valores de um array são do mesmo tipo, aqui `Int`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "dictionary"
+md.en = '''
+## By a key: the dictionary
+
+`["bread": 250]` is a **dictionary**, of type `[String: Int]`: each **key** has one value. `prices["bread"]` finds it at once, however many there are, and returns an **optional**, because the key may not be there.
+
+- `d[key] = value` creates or changes, and `d[key] = nil` deletes;
+- `d[key, default: 0] += 1` starts from 0 if there is nothing yet: ideal for counting.
+
+A dictionary has no order: use `d.keys.sorted()` to show it.
+'''
+md.pt = '''
+## Por uma chave: o dicionário
+
+`["bread": 250]` é um **dicionário**, do tipo `[String: Int]`: cada **chave** tem um valor. O `prices["bread"]` encontra-o logo, por muitos que haja, e devolve um **opcional**, porque a chave pode não estar lá.
+
+- `d[key] = value` cria ou muda, e `d[key] = nil` apaga;
+- `d[key, default: 0] += 1` parte de 0 se ainda não houver nada: ideal para contar.
+
+Um dicionário não tem ordem: usa o `d.keys.sorted()` para o mostrar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "dictionary-run"
+code = '''
+var stock = ["bread": 10, "milk": 4]
+stock["eggs"] = 30
+stock["milk"] = nil
+print(stock["bread"] ?? 0, stock["milk"] ?? 0)
+print(stock.count)
+
+for item in stock.keys.sorted() {
+    print(item, stock[item, default: 0])
+}
+'''
+output = '''
+10 0
+2
+bread 10
+eggs 30
+'''
+note.en = '''
+The `milk` was deleted. Without the `??`, `print` would show `Optional(10)`.
+'''
+note.pt = '''
+O `milk` foi apagado. Sem o `??`, o `print` mostrava `Optional(10)`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "count"
+code = '''
+var votes: [String: Int] = [:]
+for name in ["ana", "rui", "ana"] {
+    votes[name, default: 0] += 1
+}
+print(votes["ana"] ?? 0, votes["rui"] ?? 0)
+'''
+
+[[unit.step.lesson.frames]]
+line = 1
+stack = [
+  { name = "votes", value = "[:]" },
+]
+[unit.step.lesson.frames.note]
+en = "`[:]` is an empty dictionary. It needs the type, because there is nothing there to find it out from."
+pt = "`[:]` é um dicionário vazio. Precisa do tipo, porque não há lá nada por onde o descobrir."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "name", value = "\"ana\"" },
+  { name = "votes", value = "[\"ana\": 1]" },
+]
+[unit.step.lesson.frames.note]
+en = "There was no `ana`: it starts from 0 and adds 1."
+pt = "Não havia `ana`: parte de 0 e soma 1."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "name", value = "\"rui\"" },
+  { name = "votes", value = "[\"ana\": 1, \"rui\": 1]" },
+]
+[unit.step.lesson.frames.note]
+en = "Another new key."
+pt = "Outra chave nova."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "name", value = "\"ana\"" },
+  { name = "votes", value = "[\"ana\": 2, \"rui\": 1]" },
+]
+[unit.step.lesson.frames.note]
+en = "This one already existed: 1 + 1."
+pt = "Esta já existia: 1 + 1."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "optional-value"
+code = '''
+let stock = ["bread": 10]
+let left = stock["bread"] - 1
+print(left)
+'''
+error = "value of optional type 'Int?' must be unwrapped to a value of type 'Int'"
+fixed = '''
+let stock = ["bread": 10]
+let left = stock["bread", default: 0] - 1
+print(left)
+'''
+note.en = '''
+You know that `bread` is there; the compiler does not. `default:` gives an answer for when it is not.
+'''
+note.pt = '''
+Tu sabes que o `bread` lá está; o compilador não. O `default:` dá uma resposta para quando não estiver.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "set"
+md.en = '''
+## Without repeats: the set
+
+`Set([1, 2, 2])` keeps each value **once**, without order. Asking `contains` is immediate, while an array has to be gone over.
+
+`insert` returns a pair, and its `inserted` says whether the value was new. Two sets can be compared: `union` (all), `intersection` (those in common) and `subtracting` (those only in the first).
+'''
+md.pt = '''
+## Sem repetidos: o conjunto
+
+O `Set([1, 2, 2])` guarda cada valor **uma vez**, sem ordem. Perguntar `contains` é imediato, ao passo que um array tem de ser percorrido.
+
+O `insert` devolve um par, e o `inserted` dele diz se o valor era novo. Dois conjuntos podem comparar-se: `union` (todos), `intersection` (os comuns) e `subtracting` (os que só estão no primeiro).
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "set-run"
+code = '''
+let monday: Set = ["Ana", "Rui", "Eva"]
+let tuesday: Set = ["Rui", "Zé"]
+print(monday.intersection(tuesday))
+print(monday.union(tuesday).sorted())
+print(monday.subtracting(tuesday).sorted())
+
+var seen: Set<Int> = []
+for n in [4, 7, 4] {
+    print(n, seen.insert(n).inserted)
+}
+'''
+output = '''
+["Rui"]
+["Ana", "Eva", "Rui", "Zé"]
+["Ana", "Eva"]
+4 true
+7 true
+4 false
+'''
+note.en = '''
+`sorted()` gives an array in order. The last `false` says that 4 was already there.
+'''
+note.pt = '''
+O `sorted()` dá um array por ordem. O último `false` diz que o 4 já lá estava.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "copies"
+md.en = '''
+## Each one has its own copy
+
+`var b = a` copies the collection: changing `b` never changes `a`. The same when you pass it to a function. You do not pay for the copy until someone changes it.
+'''
+md.pt = '''
+## Cada um tem a sua cópia
+
+O `var b = a` copia a colecção: mudar o `b` nunca muda o `a`. O mesmo quando a passas a uma função. Não pagas a cópia enquanto ninguém a mudar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "copies-run"
+code = '''
+let original = [1, 2]
+var copy = original
+copy.append(3)
+print(original, copy)
+'''
+output = '''
+[1, 2] [1, 2, 3]
+'''
+note.en = '''
+In many other languages both would have three numbers.
+'''
+note.pt = '''
+Em muitas outras linguagens ficavam os dois com três números.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which"
+question.en = "You have a million words, and you ask thousands of times whether one of them is there. What do you use?"
+question.pt = "Tens um milhão de palavras, e perguntas milhares de vezes se uma delas lá está. O que usas?"
+options = [
+  { en = "An array", pt = "Um array" },
+  { en = "A set", pt = "Um conjunto" },
+  { en = "A long text", pt = "Um texto comprido" },
+]
+answer = 1
+why.en = "In an array each question can go over the million. In a set it is immediate."
+why.pt = "Num array cada pergunta pode percorrer o milhão. Num conjunto é imediata."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Keep an order", pt = "Guardar uma ordem" },
+    { en = "`var list: [Int] = []`, `list.append(3)`", pt = "`var list: [Int] = []`, `list.append(3)`" },
+  ],
+  [
+    { en = "The first, if there is one", pt = "O primeiro, se houver" },
+    { en = "`list.first`", pt = "`list.first`" },
+  ],
+  [
+    { en = "Find by a key", pt = "Encontrar por uma chave" },
+    { en = "`prices[\"bread\"] ?? 0`", pt = "`prices[\"bread\"] ?? 0`" },
+  ],
+  [
+    { en = "Count", pt = "Contar" },
+    { en = "`counts[word, default: 0] += 1`", pt = "`counts[word, default: 0] += 1`" },
+  ],
+  [
+    { en = "No repeats", pt = "Sem repetidos" },
+    { en = "`Set(list)`", pt = "`Set(list)`" },
+  ],
+  [
+    { en = "In order", pt = "Por ordem" },
+    { en = "`list.sorted()`", pt = "`list.sorted()`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u08-x1-fulfill-orders"
-title = "Fulfil orders from a stock"
+title = "Orders and stock"
 points = 30
 difficulty = 8
+task = "write"
 entry = "fulfill"
-intro = '''
-Inventory systems apply a stream of orders to a table of quantities: each order either succeeds
-and changes the table, or is rejected. A dictionary gives O(1) average lookups by item name,
-and Swift's value semantics guarantee that working on your copy of the stock can never corrupt
-the caller's.
-'''
+intro = "Serve in order, and say which ones were refused."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Write `fulfill`, which serves the orders **in order** and returns the stock that is left and the items of the refused orders, also in order.
 
-Implement `fulfill`:
+- An order is **refused** if the quantity is 0 or negative, if the item is not in stock, or if there is not enough of it at that moment. It changes nothing.
+- If not, take the quantity away from that item.
+- The stock you return **never has items at 0**: those that reach 0 are deleted, and also those that were already at 0.
 
-```swift
-func fulfill(
-    _ orders: [(item: String, quantity: Int)],
-    from stock: [String: Int]
-) -> (stock: [String: Int], rejected: [String])
-```
+- `fulfill([("apple", 2)], from: ["apple": 5])` → `["apple": 3]` and `[]`
+- `fulfill([("egg", 4), ("egg", 3)], from: ["egg": 6])` → `["egg": 2]` and `["egg"]`
+- `fulfill([("kiwi", 4)], from: ["kiwi": 4])` → `[:]` and `[]`
 
-Apply the orders **in sequence** to the stock, and return what is left plus the items of the
-orders you rejected.
-
-Rules:
-
-- An order is **rejected** when its quantity is 0 or negative, when the item is not in stock,
-  or when the quantity is larger than the units left at that moment. A rejection changes
-  nothing; append the order's item to `rejected`, keeping the order in which rejections
-  happened.
-- Otherwise, subtract the quantity from that item.
-- The returned stock **never contains a zero count**. An item that reaches 0 is removed, and
-  items that are already 0 in the input are dropped too (they count as out of stock).
-- Don't modify anything the caller passed in. In Swift you could not even if you tried:
-  `stock` is a constant copy.
-
-Examples:
-
-- `fulfill([("apple", 2)], from: ["apple": 5])` returns stock `["apple": 3]` and rejected `[]`.
-- `fulfill([("egg", 4), ("egg", 3)], from: ["egg": 6])` returns stock `["egg": 2]` and
-  rejected `["egg"]`.
-- `fulfill([("kiwi", 4)], from: ["kiwi": 4])` returns stock `[:]` and rejected `[]`.
-
-The tuple labels can be left out at the call site, as in the examples. Inside the function,
-read an order as `order.item` and `order.quantity`, and return a tuple such as
-`(left, rejected)`.
-
-**Hint:** start with a `var` dictionary holding only the positive entries of `stock`
-(`for (item, count) in stock where count > 0`), then loop over the orders. One `guard` with
-several conditions, including `let available = left[order.item]`, expresses every rejection
-rule at once.
-
-Hidden tests decide correctness.
+Each order is read with `order.item` and `order.quantity`. Return the pair `(left, rejected)`.
 '''
 starter = '''
 /// Applies `orders` one by one to a copy of `stock`.
@@ -4585,8 +4636,30 @@ test("handles many orders quickly") {
     self.equal(r.rejected.last, "item99")
 }
 '''
+hints = [
+  { en = "Start with an empty dictionary, and copy to it the entries above 0: `for (item, count) in stock where count > 0`.", pt = "Começa com um dicionário vazio, e copia para lá as entradas acima de 0: `for (item, count) in stock where count > 0`." },
+  { en = "A single `guard` says all the refusals: `order.quantity > 0, let available = left[order.item], order.quantity <= available`.", pt = "Um só `guard` diz todas as recusas: `order.quantity > 0, let available = left[order.item], order.quantity <= available`." },
+  { en = "If it reaches 0, `left[order.item] = nil`.", pt = "Se chegar a 0, `left[order.item] = nil`." },
+]
+[unit.step.pt]
+title = "Encomendas e stock"
+intro = "Servir por ordem, e dizer quais foram recusadas."
+instructions = '''
+Escreve a `fulfill`, que serve as encomendas **por ordem** e devolve o stock que resta e os artigos das encomendas recusadas, também por ordem.
 
+- Uma encomenda é **recusada** se a quantidade for 0 ou negativa, se o artigo não existir em stock, ou se nesse momento não houver que chegue. Não muda nada.
+- Se não, tira a quantidade a esse artigo.
+- O stock que devolves **nunca tem artigos a 0**: os que chegam a 0 são apagados, e também os que já estavam a 0.
+
+- `fulfill([("apple", 2)], from: ["apple": 5])` → `["apple": 3]` e `[]`
+- `fulfill([("egg", 4), ("egg", 3)], from: ["egg": 6])` → `["egg": 2]` e `["egg"]`
+- `fulfill([("kiwi", 4)], from: ["kiwi": 4])` → `[:]` e `[]`
+
+Cada encomenda lê-se com `order.item` e `order.quantity`. Devolve o par `(left, rejected)`.
+'''
 [unit.step.gabarito]
+time = "O(s + n)"
+space = "O(s + n)"
 solution = '''
 /// Applies `orders` one by one to a copy of `stock`.
 /// Returns the stock that is left (no zero counts) and the items of the
@@ -4617,440 +4690,523 @@ func fulfill(
     return (left, rejected)
 }
 '''
-time = "O(s + n)"
-space = "O(s + n)"
 justification = '''
-Let `s` be the number of items in `stock` and `n` the number of orders.
-
-- Copying the positive entries of `stock` into `left` visits each item once, and each
-  dictionary insertion is O(1) on average: **O(s)**.
-- Each order does one dictionary lookup, a few comparisons and at most one update, removal or
-  array append, all O(1) on average (appends are amortised O(1)): **O(n)** for the loop.
-
-The total is **O(s + n)** time. The result holds at most `s` stock entries and at most `n`
-rejected names, so the extra space is **O(s + n)**.
-
-Two Swift details carry the correctness. The dictionary subscript returns `Int?`, so
-`guard let available = left[order.item]` handles "unknown item" and "read the count" in one
-step, with no way to crash on a missing key. And `stock` is a value: the function receives
-its own constant copy and builds a separate `left`, so the caller's dictionary cannot change,
-whatever the loop does. In a language where dictionaries are shared references you would have
-to copy defensively.
-
-Keeping the stock as an array of pairs instead would make each order a linear search, O(s),
-and the whole run O(n·s).
+The s items are copied once, and each of the n orders finds its own at once.
 '''
-
-[[unit]]
-id = "sw-u09-collection-operations"
-title = "Transforming collections: map, filter and reduce"
-level = "intermediate"
-difficulty = 9
-intro = '''
-Instead of writing a loop for every transformation, Swift collections offer higher-order
-methods that take a small function: `map` transforms each element, `filter` keeps some of them,
-`reduce` folds them into one result, and `compactMap`, `sorted(by:)` and
-`Dictionary(grouping:by:)` cover most of the rest. You will chain these into short pipelines
-and build a ranked leaderboard from raw log lines.
-'''
-concepts = '''
-## The idea
-
-Most loops follow a few shapes: build a new array by transforming every element, keep only the
-elements that pass a test, or combine everything into one value. **Higher-order functions**
-give those shapes names. You pass in only the part that varies, as a small function, and the
-method supplies the loop. The code says *what* happens instead of *how*, and there is no index
-to get wrong.
-
-## How Swift does it
-
-The small function is a **closure**, written in braces. In a short closure, `$0` and `$1` name
-its first and second arguments (unit 14 covers closures fully):
-
-```swift
-let nums = [3, 8, 1, 6]
-nums.map { $0 * 10 }                  // [30, 80, 10, 60]
-nums.filter { $0.isMultiple(of: 2) }  // [8, 6]
-nums.reduce(0, +)                     // 18
-nums.sorted(by: >)                    // [8, 6, 3, 1]
-```
-
-- `map` returns a new array of the same length, possibly with a different element type.
-- `filter` returns the elements for which the closure is `true`.
-- `reduce(initial, combine)` starts from `initial` and folds each element in.
-  `reduce(into:)` lets the closure mutate an accumulator, such as a dictionary, in place.
-- `compactMap` maps and drops the `nil`s, which makes it the tool for "parse what you can":
-  `["1", "x"].compactMap { Int($0) }` is `[1]`.
-- `sorted()` needs `Comparable` elements; `sorted(by:)` takes a closure that answers "should
-  the first come before the second?".
-- `Dictionary(grouping:by:)` buckets elements by a key, and `mapValues` transforms every value
-  of a dictionary.
-- `first(where:)`, `contains(where:)`, `allSatisfy` and `min(by:)` search without a loop.
-
-Each of these returns a **new** value; the original collection never changes.
-
-## Pitfalls and compiler errors
-
-- **Each step is a full pass.** `a.filter { ... }.map { ... }` loops twice and builds an
-  intermediate array. That is a fair price for clarity; unit 28 shows `lazy` for long chains.
-- **Sorting by several keys** needs one closure that compares the first key and falls back to
-  the next only on a tie. Calling `sorted` twice does not achieve that.
-- **`sorted` costs O(n log n).** Don't call it inside a loop.
-- **Grouped dictionaries are unordered.** Sort the keys before printing.
-- **"Generic parameter 'ElementOfResult' could not be inferred"** appears when the compiler
-  cannot work out what a multi-statement closure returns, typically a `compactMap` that
-  returns `nil` on one path. Annotate the result:
-  `let pairs: [(String, Int)] = lines.compactMap { ... }`.
-- **"Contextual closure type '(Int, Int) throws -> Int' expects 2 arguments, but 1 was used in
-  closure body"** means you used only `$0` where the method passes two values, as `reduce`
-  and `sorted(by:)` do.
-
-## What you will practise
-
-You will transform, filter and fold a list of temperatures, parse and rank data with
-`compactMap` and a multi-key `sorted(by:)`, group words with `Dictionary(grouping:by:)` and
-`reduce(into:)`, and then turn a messy score log into a ranked leaderboard with one pipeline.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u09-c1-higher-order"
-title = "Loops as functions"
-points = 5
-difficulty = 9
-intro = '''
-A higher-order function takes another function as an argument. `map`, `filter` and `reduce`
-capture the three most common loop shapes, so a pipeline built from them states the intent of
-the code and leaves the iteration to the standard library.
-'''
-body = '''
-## The same loop, two ways
-
-Here is a loop that keeps the even numbers and squares them:
-
-```swift
-var squares: [Int] = []
-for n in [1, 2, 3, 4] {
-    if n % 2 == 0 {
-        squares.append(n * n)
-    }
-}
-```
-
-And here is the same work as a pipeline:
-
-```swift
-let squares = [1, 2, 3, 4].filter { $0 % 2 == 0 }.map { $0 * $0 }   // [4, 16]
-```
-
-Read it from left to right: take the numbers, keep the even ones, square each one. The result
-can be a `let`, because nothing is appended after the fact.
-
-## Closures in one minute
-
-`{ $0 % 2 == 0 }` is a **closure**, an unnamed function, and `$0` is its first argument. When a
-closure is the last argument it can follow the parentheses (a *trailing closure*), and when it
-is the only argument the parentheses disappear. You can also name the arguments:
-
-```swift
-let total = [4, 5, 6].reduce(0) { sum, n in sum + n }   // 15
-```
-
-An operator such as `+` or `>` is itself a function, so `reduce(0, +)` and `sorted(by: >)`
-work as they are.
-
-## Which one to use
-
-- One output per input: `map`, or `compactMap` when some inputs should vanish.
-- A subset: `filter`.
-- One value from many: `reduce`.
-- A new order: `sorted(by:)`.
-- Buckets: `Dictionary(grouping:by:)`.
-
-A plain `for` loop is still the right tool when the body has side effects, such as printing,
-or when it must stop early.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u09-d1-map-filter-reduce"
-title = "map, filter and reduce"
-points = 10
-difficulty = 9
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-`map` produces one output per input, `filter` keeps a subset, and `reduce` folds a sequence into
-a single value by combining an accumulator with each element in turn. Each is one O(n) pass
-that returns a new value and leaves the original array untouched.
-'''
-prompt = '''
-Convert, filter, total and label a week of temperatures with `map`, `filter` and `reduce`,
-including one three-step chain.
-
-**Why:** these three methods replace most hand-written loops, and chaining them shows how small
-transformations compose into a pipeline.
-'''
-target = '''
-let temps = [18, 25, 31, 12, 27]
-
-let fahrenheit = temps.map { $0 * 9 / 5 + 32 }
-print(fahrenheit)
-
-let hot = temps.filter { $0 >= 25 }
-print(hot)
-
-let total = temps.reduce(0, +)
-print("total", total, "average", total / temps.count)
-
-let hottest = temps.reduce(Int.min) { best, t in max(best, t) }
-print("hottest", hottest)
-
-let labels = temps.map { t in t >= 25 ? "hot" : "mild" }
-print(labels.joined(separator: ","))
-
-let excess = temps.filter { $0 > 20 }.map { $0 - 20 }.reduce(0, +)
-print("degrees above 20:", excess)
-
-let names = ["ada", "alan", "grace"]
-print(names.map { $0.uppercased() }, names.map(\.count))
-'''
-line_comments = [
-  "Five readings in Celsius, an `[Int]`.",
-  "",
-  "`map` runs the closure on every element, with `$0` as the current one. Integer arithmetic throughout.",
-  "Prints `[64, 77, 87, 53, 80]`.",
-  "",
-  "`filter` keeps the elements for which the closure returns `true`.",
-  "Prints `[25, 31, 27]`.",
-  "",
-  "`reduce` starts at 0 and folds each element in with `+`, which is itself a function.",
-  "Integer division truncates, so 113 / 5 is 22. Prints `total 113 average 22`.",
-  "",
-  "Named closure parameters: the accumulator `best` and the element `t`. Starting at `Int.min`, any reading is larger.",
-  "Prints `hottest 31`. (`temps.max()` does the same job, returning an optional.)",
-  "",
-  "`map` can change the element type: `Int` in, `String` out.",
-  "Joins the labels into one string: `mild,hot,hot,mild,hot`.",
-  "",
-  "A pipeline: keep readings above 20, measure how far above, then add up 5 + 11 + 7.",
-  "Prints `degrees above 20: 23`.",
-  "",
-  "Three names to transform.",
-  "`\\.count` is a key path, shorthand for `{ $0.count }`. Prints `[\"ADA\", \"ALAN\", \"GRACE\"] [3, 4, 5]`.",
-]
-explanation = '''
-`map` converted every reading, `filter` kept the three at or above 25, and `reduce(0, +)` added
-everything up to 113. The closure for `hottest` named its two parameters instead of using `$0`
-and `$1`, which reads better as soon as a closure does more than one thing. The chain on the
-`excess` line made three passes and two short-lived arrays to compute 23, a fine price for
-clarity at this size. None of the calls changed `temps`: every method returned a new value.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u09-d2-compactmap-sort"
-title = "compactMap and sorting with tie-breakers"
-points = 10
-difficulty = 9
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-`compactMap` combines a transformation that may fail with dropping the failures, which is
-exactly what parsing needs. Sorting costs O(n log n), and `sorted(by:)` defines the order with
-a closure that answers "does `a` come before `b`?", including a tie-break on a second key.
-'''
-prompt = '''
-Parse numbers out of mixed strings with `compactMap`, sort them both ways, then rank players by
-score with an alphabetical tie-breaker.
-
-**Why:** real data needs parsing and ranking, and a correct multi-key comparison is the
-difference between a deterministic leaderboard and one whose ties shuffle around.
-'''
-target = '''
-let raw = ["4", "x", "15", "", "8", "-2"]
-
-let numbers = raw.compactMap { Int($0) }
-print(numbers)
-print(numbers.sorted(), numbers.sorted(by: >))
-
-let players: [(name: String, score: Int)] = [
-    ("cy", 30), ("ana", 45), ("ben", 30), ("dee", 12),
-]
-
-let ranked = players.sorted { a, b in
-    if a.score != b.score {
-        return a.score > b.score
-    }
-    return a.name < b.name
-}
-for (place, player) in ranked.enumerated() {
-    print(place + 1, player.name, player.score)
-}
-
-let lowest = players.min { $0.score < $1.score }
-print("lowest:", lowest?.name ?? "-")
-print(players.contains { $0.score > 40 }, players.allSatisfy { $0.score > 0 })
-print(players.first { $0.score == 30 }?.name ?? "-")
-'''
-line_comments = [
-  "Raw input: some strings are numbers and some are not.",
-  "",
-  "`Int($0)` returns `Int?`; `compactMap` keeps the values and drops the `nil`s.",
-  "Prints `[4, 15, 8, -2]`: the order is preserved.",
-  "Ascending by default, descending with the `>` operator. Prints `[-2, 4, 8, 15] [15, 8, 4, -2]`.",
-  "",
-  "An array of labelled tuples, so elements read as `.name` and `.score`.",
-  "Four players; `cy` and `ben` share 30 points. A trailing comma is allowed.",
-  "Closes the array literal.",
-  "",
-  "`sorted(by:)` takes a closure that returns `true` when `a` should come first.",
-  "Compare the main key first...",
-  "...higher score first.",
-  "Closes the `if`.",
-  "Only on a tie, fall back to the name, A to Z.",
-  "Closes the closure.",
-  "`enumerated()` counts positions from 0; each pair is unpacked.",
-  "Prints `1 ana 45`, `2 ben 30`, `3 cy 30` and `4 dee 12`.",
-  "Closes the loop.",
-  "",
-  "`min(by:)` takes the same kind of closure; the result is optional, for an empty array.",
-  "Optional chaining reads `.name` and `??` covers the empty case. Prints `lowest: dee`.",
-  "`contains(where:)` and `allSatisfy` answer yes-or-no questions. Prints `true true`.",
-  "`first(where:)` stops at the first match, in array order. Prints `cy`.",
-]
-explanation = '''
-`compactMap` turned six strings into four integers, silently skipping `x` and the empty string.
-The ranking closure compared scores first and names only on a tie, so `ben` came before `cy`
-even though `cy` comes first in the input. Swift does not document `sorted` as stable, so
-relying on input order to settle ties would be a bug; the explicit tie-breaker makes the result
-fully determined. The last three lines searched without a loop: `min(by:)` found `dee`, and
-`first(where:)` returned the first 30 in array order, `cy`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u09-d3-grouping"
-title = "Grouping with Dictionary(grouping:by:)"
-points = 10
-difficulty = 9
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Grouping partitions a collection into buckets keyed by some property, which is a single O(n)
-pass with a hash table. `Dictionary(grouping:by:)` does it in one call, `mapValues` transforms
-each bucket, and `reduce(into:)` builds any custom aggregate while mutating one accumulator in
-place.
-'''
-prompt = '''
-Group words by first letter and by length, summarise the groups, and build a dictionary from two
-parallel arrays.
-
-**Why:** "group by" is the step behind every report and histogram, and doing it in one pass with
-a dictionary is what keeps it O(n).
-'''
-target = '''
-let words = ["apple", "avocado", "banana", "blueberry", "cherry", "apricot"]
-
-let byLetter = Dictionary(grouping: words) { String($0.prefix(1)) }
-for letter in byLetter.keys.sorted() {
-    print(letter, byLetter[letter, default: []])
-}
-
-let counts = byLetter.mapValues { $0.count }
-let summary = counts.keys.sorted().map { "\($0)=\(counts[$0, default: 0])" }
-print(summary.joined(separator: " "))
-
-let byLength = words.reduce(into: [Int: [String]]()) { groups, word in
-    groups[word.count, default: []].append(word)
-}
-for length in byLength.keys.sorted() {
-    print(length, byLength[length, default: []])
-}
-
-let prices = Dictionary(uniqueKeysWithValues: zip(["tea", "coffee"], [2, 3]))
-print(prices.keys.sorted(), prices["coffee"] ?? 0)
-'''
-line_comments = [
-  "Six words to group.",
-  "",
-  "Buckets keyed by first letter. `prefix(1)` is safe even on an empty string, unlike `first!`.",
-  "Sorted keys, for stable output.",
-  "Each bucket keeps the input order: `a [\"apple\", \"avocado\", \"apricot\"]`, then `b` and `c`.",
-  "Closes the loop.",
-  "",
-  "`mapValues` keeps the keys and transforms each value: a bucket becomes its size.",
-  "Builds `key=value` strings in key order with `map`.",
-  "Prints `a=3 b=2 c=1`.",
-  "",
-  "`reduce(into:)` hands the closure a mutable accumulator, starting as an empty `[Int: [String]]`.",
-  "Appends each word to the bucket for its length, creating the bucket on first use.",
-  "Closes the closure.",
-  "Sorted lengths, ascending.",
-  "Prints `5 [\"apple\"]`, `6 [\"banana\", \"cherry\"]`, `7 [\"avocado\", \"apricot\"]` and `9 [\"blueberry\"]`.",
-  "Closes the loop.",
-  "",
-  "`zip` pairs two arrays. `uniqueKeysWithValues` traps on a duplicate key, so use it only for unique keys.",
-  "Prints `[\"coffee\", \"tea\"] 3`.",
-]
-explanation = '''
-`Dictionary(grouping:by:)` made one pass and put each word in the bucket for its first letter,
-keeping the input order within each bucket. `mapValues` turned the buckets into counts, and
-`reduce(into:)` grouped by length. The `into:` form matters for performance: its closure
-mutates one dictionary in place, whereas a plain `reduce` that returns a new dictionary at
-every step would copy the accumulator each time and turn an O(n) job into O(n²). Every print
-sorted its keys first, because a dictionary's own order is not stable.
+justification_pt = '''
+Os s artigos são copiados uma vez, e cada uma das n encomendas encontra logo o seu.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u08-x2-unique"
+title = "The order got lost"
+points = 25
+difficulty = 8
+task = "fix"
+entry = "withoutRepeats"
+intro = "A set has no order."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`withoutRepeats` should return the names without repeats, in the **order in which each one appears for the first time**. Without repeats they are, but in any order. **Fix it**, still quickly with many names.
+
+- `withoutRepeats(["Rui", "Ana", "Rui", "Eva", "Ana"])` → `["Rui", "Ana", "Eva"]`
+'''
+starter = '''
+// Return the names without repeats, in the order of their first appearance.
+func withoutRepeats(_ names: [String]) -> [String] {
+    return Array(Set(names))
+}
+'''
+tests = '''
+test("example") {
+    self.equal(withoutRepeats(["Rui", "Ana", "Rui", "Eva", "Ana"]), ["Rui", "Ana", "Eva"])
+}
+test("no repeats") {
+    self.equal(withoutRepeats(["d", "c", "b", "a", "e", "f"]), ["d", "c", "b", "a", "e", "f"])
+}
+test("all the same") { self.equal(withoutRepeats(["x", "x", "x"]), ["x"]) }
+test("empty") { self.equal(withoutRepeats([]), []) }
+test("many names") {
+    let names = (0..<200_000).map { "n\($0 % 50_000)" }
+    let result = withoutRepeats(names)
+    self.equal(result.count, 50_000)
+    self.equal(result[0], "n0")
+    self.equal(result[49_999], "n49999")
+}
+'''
+hints = [
+  { en = "Two collections: an array for the result, and a set for those already seen.", pt = "Duas colecções: um array para o resultado, e um conjunto para os que já se viram." },
+  { en = "`for name in names where seen.insert(name).inserted { result.append(name) }`", pt = "`for name in names where seen.insert(name).inserted { result.append(name) }`" },
+]
+[unit.step.pt]
+title = "Perdeu-se a ordem"
+intro = "Um conjunto não tem ordem."
+instructions = '''
+A `withoutRepeats` devia devolver os nomes sem repetidos, pela **ordem em que cada um aparece pela primeira vez**. Sem repetidos estão, mas por uma ordem qualquer. **Corrige-a**, e que continue rápida com muitos nomes.
+
+- `withoutRepeats(["Rui", "Ana", "Rui", "Eva", "Ana"])` → `["Rui", "Ana", "Eva"]`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+// Return the names without repeats, in the order of their first appearance.
+func withoutRepeats(_ names: [String]) -> [String] {
+    var seen: Set<String> = []
+    var result: [String] = []
+    for name in names where seen.insert(name).inserted {
+        result.append(name)
+    }
+    return result
+}
+'''
+justification = '''
+One turn per name, and the set answers at once. Asking the array itself would make it O(n²).
+'''
+justification_pt = '''
+Uma volta por nome, e o conjunto responde logo. Perguntar ao próprio array fazia disto O(n²).
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u08-x3-groups"
+title = "An address book"
+points = 30
+difficulty = 8
+task = "complete"
+entry = "groupByInitial"
+intro = "A dictionary of lists."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `groupByInitial`: a dictionary that, for each first letter **in capitals**, has the list of names that start with it, in the order in which they come. Empty names are skipped.
+
+- `groupByInitial(["Ana", "rui", "Alda"])` → `["A": ["Ana", "Alda"], "R": ["rui"]]`
+'''
+starter = '''
+// Return the names grouped by their first letter, in capitals.
+func groupByInitial(_ names: [String]) -> [String: [String]] {
+    var groups: [String: [String]] = [:]
+    for name in names {
+        let initial = name.prefix(1).uppercased()
+        // TODO: skip the empty ones, and join each name to the list of its letter
+        groups[initial] = [name]
+    }
+    return groups
+}
+'''
+tests = '''
+test("example") {
+    self.equal(groupByInitial(["Ana", "rui", "Alda"]), ["A": ["Ana", "Alda"], "R": ["rui"]])
+}
+test("keeps the order") {
+    self.equal(groupByInitial(["b2", "B1", "b3"]), ["B": ["b2", "B1", "b3"]])
+}
+test("skips the empty ones") { self.equal(groupByInitial(["", "Eva", ""]), ["E": ["Eva"]]) }
+test("none") { self.equal(groupByInitial([]), [:]) }
+'''
+hints = [
+  { en = "`default:` also works with lists: it starts from `[]`.", pt = "O `default:` também funciona com listas: parte de `[]`." },
+  { en = "`if name.isEmpty { continue }`, and `groups[initial, default: []].append(name)`.", pt = "`if name.isEmpty { continue }`, e `groups[initial, default: []].append(name)`." },
+]
+[unit.step.pt]
+title = "Uma lista de contactos"
+intro = "Um dicionário de listas."
+instructions = '''
+**Completa** a `groupByInitial`: um dicionário que, por cada primeira letra **em maiúscula**, tem a lista dos nomes que começam por ela, pela ordem em que vêm. Os nomes vazios são saltados.
+
+- `groupByInitial(["Ana", "rui", "Alda"])` → `["A": ["Ana", "Alda"], "R": ["rui"]]`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+// Return the names grouped by their first letter, in capitals.
+func groupByInitial(_ names: [String]) -> [String: [String]] {
+    var groups: [String: [String]] = [:]
+    for name in names {
+        if name.isEmpty { continue }
+        let initial = name.prefix(1).uppercased()
+        groups[initial, default: []].append(name)
+    }
+    return groups
+}
+'''
+justification = '''
+Each of the n names finds its list at once and goes to its end.
+'''
+justification_pt = '''
+Cada um dos n nomes encontra logo a sua lista e vai para o fim dela.
+'''
+
+[[unit]]
+id = "sw-u09-collection-operations"
+title = "Transforming lists"
+intro = '''
+Almost every loop does one of three things: it transforms each value, it chooses some, or it joins them all into one. Swift has a word for each: `map`, `filter` and `reduce`. With them you say **what** you want, and the loop disappears.
+'''
+difficulty = 9
+level = "intermediate"
+
+[unit.pt]
+title = "Transformar listas"
+intro = '''
+Quase todos os ciclos fazem uma de três coisas: transformam cada valor, escolhem alguns, ou juntam-nos todos num só. O Swift tem uma palavra para cada uma: `map`, `filter` e `reduce`. Com elas dizes **o que** queres, e o ciclo desaparece.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u09-lesson"
+title = "map, filter, reduce and sorted"
+points = 5
+difficulty = 9
+intro = '''
+Give a small function to a list.
+'''
+[unit.step.pt]
+title = "map, filter, reduce e sorted"
+intro = '''
+Dar uma função pequena a uma lista.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "closures"
+md.en = '''
+## A function without a name
+
+`map` needs to know what to do with each value. You give it a **closure**, a small function between braces:
+
+`prices.map { price in price * 2 }`
+
+Before `in` is the name of each value; after it, the result. For something short, `$0` is the first value: `prices.map { $0 * 2 }`.
+'''
+md.pt = '''
+## Uma função sem nome
+
+O `map` precisa de saber o que fazer a cada valor. Dás-lhe uma **closure**, uma função pequena entre chavetas:
+
+`prices.map { price in price * 2 }`
+
+Antes do `in` está o nome de cada valor; depois, o resultado. Para uma coisa curta, o `$0` é o primeiro valor: `prices.map { $0 * 2 }`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "map-run"
+code = '''
+let prices = [250, 900, 1200]
+print(prices.map { price in price * 2 })
+print(prices.map { "\($0) Kz" })
+print(prices.filter { $0 > 500 })
+print(prices)
+'''
+output = '''
+[500, 1800, 2400]
+["250 Kz", "900 Kz", "1200 Kz"]
+[900, 1200]
+[250, 900, 1200]
+'''
+note.en = '''
+`map` gives a list of the same size, and it can be of another type. `filter` gives a list with those that pass. The original does not change.
+'''
+note.pt = '''
+O `map` dá uma lista do mesmo tamanho, que pode ser de outro tipo. O `filter` dá uma lista com os que passam. A original não muda.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "reduce"
+md.en = '''
+## Join them all into one
+
+`reduce(0) { sum, n in sum + n }` starts from 0 and goes on joining. As `+` is already a function of two values, `reduce(0, +)` is enough.
+
+To build a dictionary, use `reduce(into:)`, which lets you change the result: inside, `$0` is the result and `$1` is each value.
+'''
+md.pt = '''
+## Juntá-los todos num só
+
+O `reduce(0) { sum, n in sum + n }` parte de 0 e vai juntando. Como o `+` já é uma função de dois valores, basta `reduce(0, +)`.
+
+Para construir um dicionário, usa o `reduce(into:)`, que te deixa mudar o resultado: lá dentro, o `$0` é o resultado e o `$1` é cada valor.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "reduce-run"
+code = '''
+let sales = [5, 3, 4]
+let total = sales.reduce(0) { sum, n in
+    sum + n
+}
+print(total)
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "sum", value = "0" },
+  { name = "n", value = "5" },
+]
+[unit.step.lesson.frames.note]
+en = "It starts from the 0 that you gave."
+pt = "Parte do 0 que lhe deste."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "sum", value = "5" },
+  { name = "n", value = "3" },
+]
+[unit.step.lesson.frames.note]
+en = "What the closure gave the last time, 0 + 5, is the new `sum`."
+pt = "O que a closure deu da última vez, 0 + 5, é o novo `sum`."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "sum", value = "8" },
+  { name = "n", value = "4" },
+]
+[unit.step.lesson.frames.note]
+en = "5 + 3."
+pt = "5 + 3."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "total", value = "12" },
+]
+[unit.step.lesson.frames.note]
+en = "There are no more: the last result is the answer."
+pt = "Não há mais: o último resultado é a resposta."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "into-run"
+code = '''
+let words = ["go", "swift", "sql", "java"]
+let sizes = words.reduce(into: [Int: Int]()) { counts, word in
+    counts[word.count, default: 0] += 1
+}
+for size in sizes.keys.sorted() {
+    print(size, sizes[size, default: 0])
+}
+print([4, 9, 2].reduce(0, +), [4, 9, 2].max() ?? 0)
+'''
+output = '''
+2 1
+3 1
+4 1
+5 1
+15 9
+'''
+note.en = '''
+`max()` and `min()` return optionals: an empty list has no largest.
+'''
+note.pt = '''
+O `max()` e o `min()` devolvem opcionais: uma lista vazia não tem maior.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "sorted"
+md.en = '''
+## In the order you want
+
+`sorted()` sorts from smallest to largest. With `sorted { a, b in … }` you decide: the closure answers whether `a` comes **before** `b`. For ties, compare something else.
+'''
+md.pt = '''
+## Pela ordem que quiseres
+
+O `sorted()` ordena do mais pequeno para o maior. Com `sorted { a, b in … }` és tu que decides: a closure responde se o `a` vem **antes** do `b`. Para os empates, compara outra coisa.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "sorted-run"
+code = '''
+let players = [("Rui", 20), ("Ana", 35), ("Eva", 20)]
+
+let ranking = players.sorted { a, b in
+    a.1 != b.1 ? a.1 > b.1 : a.0 < b.0
+}
+for (place, player) in ranking.enumerated() {
+    print("\(place + 1). \(player.0): \(player.1)")
+}
+print(["b", "c", "a"].sorted(by: >))
+'''
+output = '''
+1. Ana: 35
+2. Eva: 20
+3. Rui: 20
+["c", "b", "a"]
+'''
+note.en = '''
+Different points: the larger comes first. The same points: by name. In a tuple without names, `.0` is the first and `.1` the second.
+'''
+note.pt = '''
+Pontos diferentes: o maior vem primeiro. Pontos iguais: pelo nome. Num tuplo sem nomes, `.0` é o primeiro e `.1` o segundo.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "compact"
+md.en = '''
+## Throw away the nil
+
+`map { Int($0) }` gives a list of optionals. `compactMap` does the same and **throws away the nil**. `flatMap` joins a list of lists into a single one.
+'''
+md.pt = '''
+## Deitar fora os nil
+
+O `map { Int($0) }` dá uma lista de opcionais. O `compactMap` faz o mesmo e **deita fora os nil**. O `flatMap` junta uma lista de listas numa só.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "compact-run"
+code = '''
+let typed = ["4", "x", "10"]
+print(typed.compactMap { Int($0) })
+print([[1, 2], [], [3]].flatMap { $0 })
+
+let total = typed
+    .compactMap { Int($0) }
+    .filter { $0 > 3 }
+    .reduce(0, +)
+print(total)
+print("a:b::c".split(separator: ":").count)
+print("a:b::c".split(separator: ":", omittingEmptySubsequences: false).count)
+'''
+output = '''
+[4, 10]
+[1, 2, 3]
+14
+3
+4
+'''
+note.en = '''
+The operations can be chained, one per line. `split` cuts a text into pieces, and throws the empty ones away, unless you ask it not to.
+'''
+note.pt = '''
+As operações podem encadear-se, uma por linha. O `split` corta um texto em pedaços, e deita fora os vazios, a não ser que lhe peças que não.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "filter-value"
+code = '''
+let prices = [250, 900]
+print(prices.filter { $0 * 2 })
+'''
+error = "cannot convert value of type 'Int' to closure result type 'Bool'"
+fixed = '''
+let prices = [250, 900]
+print(prices.map { $0 * 2 })
+'''
+note.en = '''
+`filter` asks a question, and the answer is `true` or `false`. To transform, it is `map`.
+'''
+note.pt = '''
+O `filter` faz uma pergunta, e a resposta é `true` ou `false`. Para transformar, é o `map`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "map-optional"
+code = '''
+let read = ["1", "2"].map { Int($0) }
+let numbers: [Int] = read
+print(numbers.reduce(0, +))
+'''
+error = "cannot assign value of type '[Int?]' to type '[Int]'"
+fixed = '''
+let read = ["1", "2"].compactMap { Int($0) }
+let numbers: [Int] = read
+print(numbers.reduce(0, +))
+'''
+note.en = '''
+Each `Int(…)` can fail, so `map` gives a list of `Int?`.
+'''
+note.pt = '''
+Cada `Int(…)` pode falhar, por isso o `map` dá uma lista de `Int?`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "chain"
+question.en = "What does it print?"
+question.pt = "O que imprime?"
+code = '''
+let n = [1, 2, 3, 4]
+print(n.filter { $0 % 2 == 0 }.map { $0 * 10 })
+'''
+options = [
+  { en = "`[10, 20, 30, 40]`", pt = "`[10, 20, 30, 40]`" },
+  { en = "`[2, 4]`", pt = "`[2, 4]`" },
+  { en = "`[20, 40]`", pt = "`[20, 40]`" },
+]
+answer = 2
+why.en = "First the even ones, 2 and 4, and then each one times 10."
+why.pt = "Primeiro os pares, 2 e 4, e depois cada um vezes 10."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Transform each one", pt = "Transformar cada um" },
+    { en = "`list.map { $0 * 2 }`", pt = "`list.map { $0 * 2 }`" },
+  ],
+  [
+    { en = "Choose some", pt = "Escolher alguns" },
+    { en = "`list.filter { $0 > 5 }`", pt = "`list.filter { $0 > 5 }`" },
+  ],
+  [
+    { en = "Transform and throw away the nil", pt = "Transformar e deitar fora os nil" },
+    { en = "`list.compactMap { Int($0) }`", pt = "`list.compactMap { Int($0) }`" },
+  ],
+  [
+    { en = "Join all of them", pt = "Juntar todos" },
+    { en = "`list.reduce(0, +)`", pt = "`list.reduce(0, +)`" },
+  ],
+  [
+    { en = "Build a dictionary", pt = "Construir um dicionário" },
+    { en = "`list.reduce(into: [:]) { … }`", pt = "`list.reduce(into: [:]) { … }`" },
+  ],
+  [
+    { en = "Choose the order", pt = "Escolher a ordem" },
+    { en = "`list.sorted { a, b in a > b }`", pt = "`list.sorted { a, b in a > b }`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u09-x1-leaderboard"
-title = "Build a leaderboard from a score log"
+title = "The ranking"
 points = 30
 difficulty = 9
+task = "write"
 entry = "leaderboard"
-intro = '''
-Turning raw log lines into a ranked report is a classic data pipeline: parse what is valid,
-aggregate per key, sort by a composite order, and format the result. Each stage is one
-higher-order call, and the total cost is dominated by one pass over the lines plus an
-O(k log k) sort of the k distinct players.
-'''
+intro = "Read, add up, sort and write."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Each line is `name:points`, such as `"ana:10"`. Write `leaderboard`, which adds up the points of each player and returns a text for each one, `"ana: 30"`, from the most to the fewest points.
 
-Implement `leaderboard`:
+- A line counts if it has **exactly one** `:`, a name that is not empty and a whole number, without the spaces at the ends. The others are skipped.
+- `Ana` and `ana` are different. The points can be negative.
+- With the same points, it is by name, with `<`.
 
-```swift
-func leaderboard(_ lines: [String]) -> [String]
-```
+- `leaderboard(["ana:10", "ben:25", "ana:20"])` → `["ana: 30", "ben: 25"]`
+- `leaderboard(["bob", "x:y", ":5", "a:1:2", " cy : 4 "])` → `["cy: 4"]`
 
-Each line of the log should look like `name:points`, for example `ana:10`. Add up the points of
-every player and return one string per player, `"name: total"`, best first.
-
-Rules:
-
-- A line is **valid** when it contains exactly one `:`, the part before it is a non-empty name
-  after trimming spaces, and the part after it, also trimmed, is an integer that `Int(_:)` can
-  parse. Negative points are allowed.
-- Skip invalid lines silently. Never trap.
-- Names are case-sensitive: `Ana` and `ana` are different players.
-- Sort by total, **highest first**. Players with the same total are ordered by name, using `<`
-  on `String`.
-- Format each entry as the name, a colon, a space and the total: `"ana: 30"`.
-
-Examples:
-
-- `leaderboard(["ana:10", "ben:25", "ana:20"])` returns `["ana: 30", "ben: 25"]`.
-- `leaderboard(["dee:3", "bo:3"])` returns `["bo: 3", "dee: 3"]`.
-- `leaderboard(["bob", "x:y", ":5", "a:1:2", " cy : 4 "])` returns `["cy: 4"]`.
-- `leaderboard([])` returns `[]`.
-
-**Hint:** `split(separator: ":", omittingEmptySubsequences: false)` keeps empty parts, so
-`":5"` splits into two parts and `"a:1:2"` into three. Parse with `compactMap`, total with
-`reduce(into:)`, then use `sorted(by:)` and `map`. If the compiler cannot infer a closure's
-type, annotate the result: `let entries: [(name: String, points: Int)] = ...`.
-
-Hidden tests decide correctness.
+`piece.trimmingCharacters(in: .whitespaces)` cuts the spaces at the ends.
 '''
 starter = '''
 import Foundation
@@ -5106,8 +5262,29 @@ test("handles a large log") {
     self.equal(board.first, "\(best.key): \(best.value)")
 }
 '''
+hints = [
+  { en = "`split` with `omittingEmptySubsequences: false` gives two pieces only when there is a single `:`.", pt = "O `split` com `omittingEmptySubsequences: false` só dá dois pedaços quando há um único `:`." },
+  { en = "Add up in a dictionary, with `default: 0`. Then `sorted` as in the ranking of the lesson, with `a.value` and `a.key`.", pt = "Soma num dicionário, com `default: 0`. Depois `sorted` como na classificação da lição, com `a.value` e `a.key`." },
+  { en = "At the end, `.map { \"\\($0.key): \\($0.value)\" }`.", pt = "No fim, `.map { \"\\($0.key): \\($0.value)\" }`." },
+]
+[unit.step.pt]
+title = "A classificação"
+intro = "Ler, somar, ordenar e escrever."
+instructions = '''
+Cada linha é `nome:pontos`, como `"ana:10"`. Escreve a `leaderboard`, que soma os pontos de cada jogador e devolve um texto por cada um, `"ana: 30"`, de mais para menos pontos.
 
+- Uma linha conta se tiver **exactamente um** `:`, um nome que não seja vazio e um número inteiro, sem os espaços das pontas. As outras são saltadas.
+- `Ana` e `ana` são diferentes. Os pontos podem ser negativos.
+- Com os mesmos pontos, é pelo nome, com `<`.
+
+- `leaderboard(["ana:10", "ben:25", "ana:20"])` → `["ana: 30", "ben: 25"]`
+- `leaderboard(["bob", "x:y", ":5", "a:1:2", " cy : 4 "])` → `["cy: 4"]`
+
+O `piece.trimmingCharacters(in: .whitespaces)` corta os espaços das pontas.
+'''
 [unit.step.gabarito]
+time = "O(n + k log k)"
+space = "O(n + k)"
 solution = '''
 import Foundation
 
@@ -5129,513 +5306,516 @@ func leaderboard(_ lines: [String]) -> [String] {
         .map { "\($0.key): \($0.value)" }
 }
 '''
-time = "O(n + k log k)"
-space = "O(n + k)"
 justification = '''
-Let `n` be the number of lines, each of bounded length, and `k` the number of distinct players,
-with `k ≤ n`.
-
-- **Parsing** with `compactMap` splits and trims every line once: O(n) time. It builds an array
-  of at most `n` entries: O(n) space.
-- **Totalling** with `reduce(into:)` does one dictionary update per entry, O(1) on average:
-  O(n) time and O(k) space for the totals. The `into:` form mutates a single dictionary; a plain
-  `reduce` returning a fresh dictionary at every step would copy it each time, O(n·k).
-- **Sorting** the `k` totals takes O(k log k) comparisons, each O(1) for integers and short
-  names.
-- **Formatting** with `map` is O(k).
-
-That gives **O(n + k log k)** time and **O(n + k)** extra space. Folding the parsing into the
-`reduce(into:)` closure would drop the intermediate array and bring the extra space down to
-O(k), at some cost in readability.
-
-The comparison `a.value != b.value ? a.value > b.value : a.key < b.key` defines a strict total
-order on (total, name) pairs, so the output is fully determined even though dictionary
-iteration order is random and `sorted` is not documented as stable. Sorting twice by different
-keys, or relying on input order, would not guarantee this.
+The n lines are read once, and the k players are sorted.
 '''
-
-[[unit]]
-id = "sw-u10-structs"
-title = "Structs: your own value types"
-level = "intermediate"
-difficulty = 10
-intro = '''
-A struct bundles related values into a new type of your own, with properties that store or
-compute data, methods that act on it and initialisers that guarantee every instance starts out
-valid. Structs are value types, so each variable owns its own copy. You will write stored and
-computed properties, `mutating` methods, and custom and failable initialisers, then build an
-exact `Fraction` type.
-'''
-concepts = '''
-## The idea
-
-So far every value has had a built-in type: `Int`, `String`, `[Double]`. Real programs talk
-about points, prices, temperatures and orders. A **struct** defines a new type that groups the
-data describing one such thing, together with the operations that make sense for it. The type
-can then protect its own rules: a `Fraction` can guarantee that its denominator is never zero,
-so no caller ever has to check.
-
-Structs are Swift's default way to model data. `Int`, `String`, `Array` and `Dictionary` are
-themselves structs.
-
-## How Swift does it
-
-```swift
-struct Money {
-    var cents: Int                          // stored property
-    var dollars: Double {                   // computed property
-        Double(cents) / 100
-    }
-    mutating func add(_ other: Money) {     // changes self
-        cents += other.cents
-    }
-}
-
-var price = Money(cents: 1250)              // memberwise initialiser
-price.add(Money(cents: 50))
-print(price.dollars)                        // 13.0
-```
-
-- **Stored properties** hold data. **Computed properties** run code on every read, and may
-  also have a `set` that writes to stored ones.
-- Swift generates a **memberwise initialiser** with one labelled parameter per stored property,
-  in declaration order. Properties with default values may be left out.
-- A method that changes stored properties must be marked **`mutating`**. Inside one, you can
-  even replace the whole value: `self = Money(cents: 0)`.
-- You can write your own `init`. Every stored property must be set before it finishes. An
-  **`init?`** is *failable*: it returns `nil` for invalid input, so invalid instances never
-  exist.
-- `private(set) var` makes a property readable from outside but writable only inside the type.
-
-## Value semantics
-
-Assigning a struct copies it. After `var b = a`, changing `b` never changes `a`, and a struct
-passed to a function arrives as a copy. A `let` struct is frozen: you can neither change its
-properties nor call its `mutating` methods.
-
-## Pitfalls and compiler errors
-
-- **"Cannot use mutating member on immutable value: 'p' is a 'let' constant"**: declare the
-  variable with `var`.
-- **"Cannot assign to property: 'self' is immutable"**: the method changes a property but is
-  not marked `mutating`.
-- **"Return from initializer without initializing all stored properties"**: some path through
-  your `init` forgot a property.
-- **An `init` written inside the struct body removes the memberwise initialiser.** Put custom
-  initialisers in an `extension` to keep both.
-- **"Missing argument for parameter 'x' in call"**: the memberwise initialiser needs every
-  property without a default, with its label, in order.
-- A struct cannot store a property of its own type: *value type 'Node' cannot have a stored
-  property that recursively contains it*. That is a job for classes or indirect enums
-  (units 11 and 12).
-
-## What you will practise
-
-You will write computed properties with and without setters, `mutating` methods acting on
-copies, memberwise, extension and failable initialisers, and then a `Fraction` struct that
-always keeps itself in lowest terms and does exact arithmetic.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u10-c1-value-types"
-title = "Structs model values"
-points = 5
-difficulty = 10
-intro = '''
-A struct is a composite value type: its stored properties live inline, and assignment copies
-the whole value. Because no two variables ever share one struct instance, code that receives a
-struct can reason about it locally, with no fear that someone else will change it.
-'''
-body = '''
-## Defining a type
-
-```swift
-struct Point {
-    var x: Double
-    var y: Double
-
-    var length: Double {
-        (x * x + y * y).squareRoot()
-    }
-
-    func moved(dx: Double, dy: Double) -> Point {
-        Point(x: x + dx, y: y + dy)
-    }
-
-    mutating func move(dx: Double, dy: Double) {
-        x += dx
-        y += dy
-    }
-}
-```
-
-`x` and `y` are stored; `length` is computed every time you read it. `moved` returns a new
-point and leaves this one alone, while `move` changes the point in place, so it must be
-`mutating`. Swift's naming guidelines follow the same split: a past-participle name such as
-`moved` or `sorted` for the version that returns a copy, and an imperative verb such as `move`
-or `sort` for the one that mutates.
-
-## Copies
-
-```swift
-var a = Point(x: 1, y: 2)
-var b = a                 // b is a copy
-b.move(dx: 10, dy: 0)
-print(a.x, b.x)           // 1.0 11.0
-```
-
-`a` is unaffected. Had `a` been a `let`, calling `a.move` would not even compile, because a
-constant struct is immutable all the way down.
-
-## Why structs come first
-
-Value types are easier to reason about: no hidden sharing, and no surprise changes from another
-part of the program. In Swift 6 they are also easy to make safe to send between concurrent
-tasks. Reach for a class, the subject of the next unit, only when you need shared identity or
-inheritance.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u10-d1-properties"
-title = "Stored and computed properties"
-points = 10
-difficulty = 10
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A stored property occupies memory in every instance; a computed property is a function that
-looks like a property and is recalculated on each access. A computed property with a setter
-translates writes back into stored properties, so a single source of truth can be presented in
-several units.
-'''
-prompt = '''
-Define a `Rectangle` with computed `area` and `isSquare`, and a `Temperature` that stores
-Celsius but exposes Fahrenheit through a getter and a setter.
-
-**Why:** computed properties keep derived data from ever going stale, because there is only one
-stored value to update.
-'''
-target = '''
-struct Rectangle {
-    var width: Double
-    var height: Double
-
-    var area: Double {
-        width * height
-    }
-
-    var isSquare: Bool {
-        width == height
-    }
-}
-
-struct Temperature {
-    var celsius: Double
-
-    var fahrenheit: Double {
-        get { celsius * 9 / 5 + 32 }
-        set { celsius = (newValue - 32) * 5 / 9 }
-    }
-}
-
-var r = Rectangle(width: 3, height: 4)
-print(r.area, r.isSquare)
-r.width = 4
-print(r.area, r.isSquare)
-
-var t = Temperature(celsius: 100)
-print(t.fahrenheit)
-t.fahrenheit = 32
-print(t.celsius)
-'''
-line_comments = [
-  "Declares a new value type named `Rectangle`.",
-  "A stored property: every rectangle holds a width...",
-  "...and a height.",
-  "",
-  "A computed property. It has no storage; its body runs on each read.",
-  "A single-expression body is returned implicitly.",
-  "Closes `area`.",
-  "",
-  "Another computed property, of type `Bool`.",
-  "Recomputed from the current sides every time.",
-  "Closes `isSquare`.",
-  "Closes `Rectangle`.",
-  "",
-  "A type whose single source of truth is Celsius.",
-  "The only stored property.",
-  "",
-  "A computed property with both a getter and a setter.",
-  "Reading converts from Celsius.",
-  "Writing converts back; `newValue` is the value being assigned.",
-  "Closes `fahrenheit`.",
-  "Closes `Temperature`.",
-  "",
-  "The memberwise initialiser takes the stored properties by label, in order. `var`, so it can change.",
-  "Prints `12.0 false`.",
-  "Changes a stored property...",
-  "...and the computed ones follow: prints `16.0 true`.",
-  "",
-  "Builds a temperature from Celsius.",
-  "Reads through the getter: prints `212.0`.",
-  "Writes through the setter, which stores the equivalent Celsius.",
-  "Prints `0.0`.",
-]
-explanation = '''
-`area` and `isSquare` were recomputed on each read, so after `r.width = 4` they reported `16.0`
-and `true` with no extra code. `Temperature` stores only `celsius`: reading `fahrenheit` gave
-`212.0`, and assigning `32` to it ran the setter, which set `celsius` to `0.0`. With only one
-stored value, the two scales can never disagree. Notice also that `3` and `4` became `Double`s
-in the initialiser: integer literals adapt to the type that is expected.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u10-d2-mutating"
-title = "Mutating methods and copies"
-points = 10
-difficulty = 10
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A method on a value type receives `self` as an immutable value unless it is marked `mutating`,
-in which case `self` is passed in-out and can be changed or even replaced. Since every variable
-holds its own copy, mutating one copy never affects another.
-'''
-prompt = '''
-Write a `Counter` struct with `mutating` methods, copy it, change the copy, and reset it by
-assigning to `self`.
-
-**Why:** `mutating` makes every state change visible in a type's interface, and the copy shows
-value semantics at work.
-'''
-target = '''
-struct Counter {
-    private(set) var count = 0
-    let step: Int
-
-    mutating func increment() {
-        count += step
-    }
-
-    mutating func reset() {
-        self = Counter(step: step)
-    }
-}
-
-var a = Counter(step: 2)
-a.increment()
-a.increment()
-
-var b = a
-b.increment()
-print(a.count, b.count)
-
-b.reset()
-print(b.count, b.step)
-
-let frozen = Counter(step: 5)
-print(frozen.count, frozen.step)
-'''
-line_comments = [
-  "A struct whose state changes only through its methods.",
-  "Readable from outside, writable only inside the type. It has a default value.",
-  "A constant property, fixed when the counter is created.",
-  "",
-  "`mutating` is required because the method changes a stored property.",
-  "Changes `self.count`; the `self.` is implied.",
-  "Closes `increment`.",
-  "",
-  "Another mutating method...",
-  "...that replaces the whole value with a fresh one, keeping the step.",
-  "Closes `reset`.",
-  "Closes `Counter`.",
-  "",
-  "`count` has a default, so the memberwise initialiser only needs `step`.",
-  "`a.count` becomes 2...",
-  "...then 4.",
-  "",
-  "Copies the whole struct: `b` starts at 4, independently of `a`.",
-  "Changes only `b`, to 6.",
-  "Prints `4 6`.",
-  "",
-  "Replaces `b` with a fresh counter.",
-  "Prints `0 2`: the step was kept.",
-  "",
-  "A `let` struct is immutable, so `frozen.increment()` would not compile.",
-  "Reading is still fine: prints `0 5`.",
-]
-explanation = '''
-`b` started as a copy of `a`, so incrementing it moved `b` to 6 and left `a` at 4. `reset`
-assigned a brand-new `Counter` to `self`, which only a `mutating` method may do. `count` is
-`private(set)`: code outside the type can read it, but `a.count = 100` would be rejected, so
-the methods are the only way to change it. On the `let` constant, any mutating call is a
-compile-time error: *cannot use mutating member on immutable value*.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u10-d3-initializers"
-title = "Memberwise, extension and failable initialisers"
-points = 10
-difficulty = 10
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-An initialiser's job is to establish a type's invariants: when it returns, every stored
-property holds a valid value, and Swift's definite-initialisation analysis checks this at
-compile time. A failable `init?` lets construction itself reject bad input, so an invalid
-instance can never exist.
-'''
-prompt = '''
-Keep the memberwise initialiser while adding a custom one in an extension, then write a failable
-initialiser that parses an email address.
-
-**Why:** with the validation in the initialiser, every `Email` in the program is known to be
-well formed, so no other code has to check it again.
-'''
-target = '''
-struct Point {
-    var x = 0
-    var y = 0
-}
-
-extension Point {
-    init(both value: Int) {
-        self.init(x: value, y: value)
-    }
-}
-
-print(Point(), Point(x: 3, y: 4), Point(y: 9), Point(both: 7))
-
-struct Email {
-    let user: String
-    let domain: String
-
-    init?(_ text: String) {
-        let parts = text.split(separator: "@", omittingEmptySubsequences: false)
-        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else {
-            return nil
-        }
-        user = String(parts[0])
-        domain = parts[1].lowercased()
-    }
-}
-
-for text in ["ada@Example.ORG", "no-at-sign", "a@b@c", "@empty"] {
-    if let email = Email(text) {
-        print("ok:", email.user, email.domain)
-    } else {
-        print("invalid:", text)
-    }
-}
-'''
-line_comments = [
-  "A struct whose properties all have default values.",
-  "The default is used when the caller leaves `x` out.",
-  "The same for `y`.",
-  "Closes `Point`.",
-  "",
-  "An extension adds members to an existing type.",
-  "A custom initialiser with its own argument label...",
-  "...that delegates to the memberwise one.",
-  "Closes the initialiser.",
-  "Closes the extension. Because the custom `init` lives here, the memberwise one survives.",
-  "",
-  "All defaults, both labels, one label, and the custom init: prints `Point(x: 0, y: 0) Point(x: 3, y: 4) Point(x: 0, y: 9) Point(x: 7, y: 7)`.",
-  "",
-  "A type that can only hold a well-formed address.",
-  "Constant stored properties, set once by the initialiser.",
-  "The domain, stored in lowercase.",
-  "",
-  "`init?` is failable: calling it produces an `Email?`. The `_` drops the argument label.",
-  "Splits at `@`, keeping empty pieces, so `\"@empty\"` gives two parts, the first one empty.",
-  "Exactly one `@`, with something on both sides...",
-  "...or construction fails.",
-  "Closes the `guard`.",
-  "`split` returns `Substring`s; `String(...)` copies one into a stand-alone string.",
-  "Every stored property must be set before the initialiser ends.",
-  "Closes the initialiser.",
-  "Closes `Email`.",
-  "",
-  "One valid address and three broken ones.",
-  "The result is optional, so it is unwrapped like any other.",
-  "Prints `ok: ada example.org` for the valid address.",
-  "`nil` means the input was rejected.",
-  "Prints `invalid:` followed by `no-at-sign`, `a@b@c` and `@empty`.",
-  "Closes the `if`.",
-  "Closes the loop.",
-]
-explanation = '''
-`Point` could be built in four ways: thanks to the defaults, the memberwise initialiser
-accepted any subset of its labels, and `init(both:)` delegated to it. Had `init(both:)` been
-written inside the struct body, `Point(x: 3, y: 4)` would have stopped compiling.
-`Email("ada@Example.ORG")` passed the `guard` and stored a lowercased domain, while the other
-three inputs made the initialiser return `nil`. From the outside, a failable initialiser looks
-like any function that returns an optional, which is why `if let` handled it.
+justification_pt = '''
+As n linhas são lidas uma vez, e os k jogadores são ordenados.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u09-x2-total"
+title = "It adds up what it should not"
+points = 25
+difficulty = 9
+task = "fix"
+entry = "paidTotal"
+intro = "The filter is after, and backwards."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+Each order has an `amount` and a `paid`. `paidTotal` should add up only the paid orders of **at least** 1000. It adds up others. **Fix it.**
+
+- `[(1500, true), (3000, false), (200, true), (1000, true)]` → `2500`
+'''
+starter = '''
+// Return the sum of the paid orders of at least 1000.
+func paidTotal(_ orders: [(amount: Int, paid: Bool)]) -> Int {
+    return orders
+        .map { $0.amount }
+        .filter { $0 < 1000 }
+        .reduce(0, +)
+}
+'''
+tests = '''
+test("example") { self.equal(paidTotal([(1500, true), (3000, false), (200, true), (1000, true)]), 2500) }
+test("none is paid") { self.equal(paidTotal([(5000, false), (1000, false)]), 0) }
+test("small ones") { self.equal(paidTotal([(999, true), (1, true)]), 0) }
+test("empty") { self.equal(paidTotal([]), 0) }
+'''
+hints = [
+  { en = "After the `map` only the amounts are left: there is no way to know which were paid.", pt = "Depois do `map` só restam os valores: já não há como saber quais foram pagas." },
+  { en = "First `.filter { $0.paid && $0.amount >= 1000 }`, and then the `map`.", pt = "Primeiro `.filter { $0.paid && $0.amount >= 1000 }`, e depois o `map`." },
+]
+[unit.step.pt]
+title = "Soma o que não deve"
+intro = "O filtro está depois, e ao contrário."
+instructions = '''
+Cada encomenda tem um `amount` e um `paid`. A `paidTotal` devia somar só as encomendas pagas de **pelo menos** 1000. Soma outras. **Corrige-a.**
+
+- `[(1500, true), (3000, false), (200, true), (1000, true)]` → `2500`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+// Return the sum of the paid orders of at least 1000.
+func paidTotal(_ orders: [(amount: Int, paid: Bool)]) -> Int {
+    return orders
+        .filter { $0.paid && $0.amount >= 1000 }
+        .map { $0.amount }
+        .reduce(0, +)
+}
+'''
+justification = '''
+Three passes over at most n orders, and two lists in the middle.
+'''
+justification_pt = '''
+Três passagens por no máximo n encomendas, e duas listas pelo meio.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u09-x3-words"
+title = "The most used words"
+points = 30
+difficulty = 9
+task = "complete"
+entry = "topWords"
+intro = "The count is done; the order is missing."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `topWords`: the `n` words that appear most often, in small letters, from the most to the least used. Ties are by alphabetical order. The count is done.
+
+- `topWords("the cat and the dog and the fish", 2)` → `["the", "and"]`
+'''
+starter = '''
+// Return the n most used words, in small letters.
+func topWords(_ text: String, _ n: Int) -> [String] {
+    let counts = text.lowercased().split(separator: " ").reduce(into: [String: Int]()) { sums, word in
+        sums[String(word), default: 0] += 1
+    }
+    // TODO: sort them, keep the first n, and return only the words
+    return counts.keys.sorted()
+}
+'''
+tests = '''
+test("example") { self.equal(topWords("the cat and the dog and the fish", 2), ["the", "and"]) }
+test("ties") { self.equal(topWords("b a c b a", 3), ["a", "b", "c"]) }
+test("capitals") { self.equal(topWords("Go go GO stop", 1), ["go"]) }
+test("fewer than n") { self.equal(topWords("one", 5), ["one"]) }
+test("empty") { self.equal(topWords("", 3), []) }
+'''
+hints = [
+  { en = "`counts.sorted { a, b in … }` gives pairs with `key` and `value`.", pt = "O `counts.sorted { a, b in … }` dá pares com `key` e `value`." },
+  { en = "`.prefix(n)` keeps the first ones, and `.map { $0.key }` only the words.", pt = "O `.prefix(n)` fica com os primeiros, e o `.map { $0.key }` só com as palavras." },
+]
+[unit.step.pt]
+title = "As palavras mais usadas"
+intro = "A contagem está feita; falta a ordem."
+instructions = '''
+**Completa** a `topWords`: as `n` palavras que aparecem mais vezes, em minúsculas, da mais para a menos usada. Os empates são por ordem alfabética. A contagem está feita.
+
+- `topWords("the cat and the dog and the fish", 2)` → `["the", "and"]`
+'''
+[unit.step.gabarito]
+time = "O(m + k log k)"
+space = "O(m)"
+solution = '''
+// Return the n most used words, in small letters.
+func topWords(_ text: String, _ n: Int) -> [String] {
+    let counts = text.lowercased().split(separator: " ").reduce(into: [String: Int]()) { sums, word in
+        sums[String(word), default: 0] += 1
+    }
+    return counts
+        .sorted { a, b in a.value != b.value ? a.value > b.value : a.key < b.key }
+        .prefix(n)
+        .map { $0.key }
+}
+'''
+justification = '''
+The text of m letters is gone over once, and the k different words are sorted.
+'''
+justification_pt = '''
+O texto de m letras é percorrido uma vez, e as k palavras diferentes são ordenadas.
+'''
+
+[[unit]]
+id = "sw-u10-structs"
+title = "Your own types: structs"
+intro = '''
+A product has a name, a price and a stock. Instead of three loose variables, make a type of your own with the three together, and with what it knows how to do. In Swift, most types are like this: `Int`, `String` and `Array` are also structs.
+'''
+difficulty = 10
+level = "intermediate"
+
+[unit.pt]
+title = "Os teus tipos: structs"
+intro = '''
+Um produto tem um nome, um preço e um stock. Em vez de três variáveis soltas, faz um tipo teu com as três juntas, e com o que ele sabe fazer. Em Swift, quase todos os tipos são assim: o `Int`, o `String` e o `Array` também são structs.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u10-lesson"
+title = "Data together with what it does"
+points = 5
+difficulty = 10
+intro = '''
+Properties, methods, mutating and init.
+'''
+[unit.step.pt]
+title = "Os dados juntos com o que fazem"
+intro = '''
+Propriedades, métodos, mutating e init.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "struct"
+md.en = '''
+## A form to fill in
+
+`struct` describes a type: its **properties** are the data each value has. To create one, call the type with all of them: `Product(name: "bread", price: 250)`. Swift makes that call by itself.
+
+Inside, a **method** is a function that belongs to the type, and a **computed property** is a value calculated each time it is asked for.
+'''
+md.pt = '''
+## Uma ficha para preencher
+
+Um `struct` descreve um tipo: as **propriedades** são os dados que cada valor tem. Para criar um, chama o tipo com todas: `Product(name: "bread", price: 250)`. O Swift faz essa chamada sozinho.
+
+Lá dentro, um **método** é uma função que pertence ao tipo, e uma **propriedade calculada** é um valor que se calcula de cada vez que se pede.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "struct-run"
+code = '''
+struct Product {
+    let name: String
+    var price: Int
+    var stock = 0
+
+    var inStock: Bool { stock > 0 }
+
+    func label() -> String {
+        return "\(name): \(price) Kz"
+    }
+}
+
+var bread = Product(name: "bread", price: 250, stock: 12)
+let milk = Product(name: "milk", price: 900)
+bread.price = 300
+print(bread.label(), bread.inStock)
+print(milk.label(), milk.inStock)
+'''
+output = '''
+bread: 300 Kz true
+milk: 900 Kz false
+'''
+note.en = '''
+`stock` already has a value, so `milk` could leave it out.
+'''
+note.pt = '''
+O `stock` já tem um valor, por isso o `milk` pôde deixá-lo de fora.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "values"
+md.en = '''
+## Each variable has its own
+
+A struct is a **value**, like a number. `var b = a` copies all of it, and from then on each one lives its own life.
+'''
+md.pt = '''
+## Cada variável tem o seu
+
+Um struct é um **valor**, como um número. O `var b = a` copia-o todo, e a partir daí cada um faz a sua vida.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "copies"
+code = '''
+struct Point {
+    var x: Int
+    var y: Int
+}
+
+let a = Point(x: 1, y: 2)
+var b = a
+b.x = 50
+print(a.x, b.x)
+'''
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "a", value = "(x: 1, y: 2)" },
+]
+[unit.step.lesson.frames.note]
+en = "One point."
+pt = "Um ponto."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "a", value = "(x: 1, y: 2)" },
+  { name = "b", value = "(x: 1, y: 2)" },
+]
+[unit.step.lesson.frames.note]
+en = "A copy of everything: they are two points."
+pt = "Uma cópia de tudo: são dois pontos."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "a", value = "(x: 1, y: 2)" },
+  { name = "b", value = "(x: 50, y: 2)" },
+]
+[unit.step.lesson.frames.note]
+en = "Only `b` changed."
+pt = "Só o `b` mudou."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "let-struct"
+code = '''
+struct Point {
+    var x: Int
+    var y: Int
+}
+let a = Point(x: 1, y: 2)
+a.x = 9
+print(a.x)
+'''
+error = "cannot assign to property: 'a' is a 'let' constant"
+fixed = '''
+struct Point {
+    var x: Int
+    var y: Int
+}
+var a = Point(x: 1, y: 2)
+a.x = 9
+print(a.x)
+'''
+note.en = '''
+If the value is a constant, all of it is, even if the property is a `var`.
+'''
+note.pt = '''
+Se o valor é uma constante, é-o por inteiro, mesmo que a propriedade seja um `var`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "mutating"
+md.en = '''
+## Methods that change
+
+A method that changes the value itself has to say so: `mutating func`. And it can only be called on a `var`. Whoever reads the type sees at once what changes it.
+'''
+md.pt = '''
+## Métodos que mudam
+
+Um método que muda o próprio valor tem de o dizer: `mutating func`. E só se pode chamar num `var`. Quem lê o tipo vê logo o que o muda.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "mutating-run"
+code = '''
+struct Counter {
+    private(set) var value = 0
+
+    mutating func add(_ n: Int = 1) {
+        value += n
+    }
+
+    mutating func reset() {
+        value = 0
+    }
+}
+
+var visits = Counter()
+visits.add()
+visits.add(5)
+print(visits.value)
+visits.reset()
+print(visits.value)
+'''
+output = '''
+6
+0
+'''
+note.en = '''
+`private(set)`: from outside it can be read, but only the methods of the type change it. This way nobody writes a wrong value there.
+'''
+note.pt = '''
+`private(set)`: de fora pode ler-se, mas só os métodos do tipo é que o mudam. Assim ninguém lá escreve um valor errado.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-mutating"
+code = '''
+struct Counter {
+    var value = 0
+    func add() {
+        value += 1
+    }
+}
+var c = Counter()
+c.add()
+print(c.value)
+'''
+error = "left side of mutating operator isn't mutable: 'self' is immutable"
+fixed = '''
+struct Counter {
+    var value = 0
+    mutating func add() {
+        value += 1
+    }
+}
+var c = Counter()
+c.add()
+print(c.value)
+'''
+note.en = '''
+`self` is the value itself, the one before the dot. In a normal method, it is a constant.
+'''
+note.pt = '''
+O `self` é o próprio valor, o que está antes do ponto. Num método normal, é uma constante.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "init"
+md.en = '''
+## Create only good values
+
+With an `init` of your own, you decide how a value is born. `self.name` is the property, and `name` the parameter. `init?` can **fail**: `return nil` refuses, and whoever creates gets an optional.
+
+If the type is `Equatable`, two values can be compared with `==`: they are equal when all the properties are.
+'''
+md.pt = '''
+## Criar só valores bons
+
+Com um `init` teu, decides como é que um valor nasce. O `self.name` é a propriedade, e o `name` o parâmetro. Um `init?` pode **falhar**: o `return nil` recusa, e quem cria recebe um opcional.
+
+Se o tipo for `Equatable`, dois valores podem comparar-se com `==`: são iguais quando todas as propriedades o são.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "init-run"
+code = '''
+struct Percent: Equatable {
+    let value: Int
+
+    init?(_ value: Int) {
+        guard (0...100).contains(value) else { return nil }
+        self.value = value
+    }
+
+    static let half = Percent(50)
+}
+
+print(Percent(20)?.value ?? -1)
+print(Percent(300) == nil)
+print(Percent(50) == Percent.half)
+'''
+output = '''
+20
+true
+true
+'''
+note.en = '''
+There can never be a `Percent` of 300. `static` belongs to the type, and not to each value: `Percent.half`.
+'''
+note.pt = '''
+Nunca pode existir um `Percent` de 300. O `static` pertence ao tipo, e não a cada valor: `Percent.half`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "copy-ask"
+question.en = "What does it print?"
+question.pt = "O que imprime?"
+code = '''
+struct Bag { var items = 1 }
+var one = Bag()
+var two = one
+two.items = 7
+one.items += 1
+print(one.items, two.items)
+'''
+options = [
+  { en = "`2 7`", pt = "`2 7`" },
+  { en = "`8 8`", pt = "`8 8`" },
+  { en = "`7 7`", pt = "`7 7`" },
+]
+answer = 0
+why.en = "Each one has its own `items`: 1 + 1 in the first, 7 in the second."
+why.pt = "Cada um tem o seu `items`: 1 + 1 no primeiro, 7 no segundo."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "A type with data", pt = "Um tipo com dados" },
+    { en = "`struct Point { var x: Int }`", pt = "`struct Point { var x: Int }`" },
+  ],
+  [
+    { en = "A calculated value", pt = "Um valor calculado" },
+    { en = "`var area: Int { width * height }`", pt = "`var area: Int { width * height }`" },
+  ],
+  [
+    { en = "A method that changes", pt = "Um método que muda" },
+    { en = "`mutating func add() { … }`", pt = "`mutating func add() { … }`" },
+  ],
+  [
+    { en = "Only the type changes it", pt = "Só o tipo o muda" },
+    { en = "`private(set) var value = 0`", pt = "`private(set) var value = 0`" },
+  ],
+  [
+    { en = "Refuse bad values", pt = "Recusar valores maus" },
+    { en = "`init?(…) { guard … else { return nil } }`", pt = "`init?(…) { guard … else { return nil } }`" },
+  ],
+  [
+    { en = "Compare with `==`", pt = "Comparar com `==`" },
+    { en = "`struct Point: Equatable`", pt = "`struct Point: Equatable`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u10-x1-fraction"
-title = "An exact Fraction type"
+title = "A fraction without rounding"
 points = 30
 difficulty = 10
+task = "write"
 entry = "Fraction"
-intro = '''
-Floating-point numbers cannot represent 1/3 exactly, so music timing, geometry and some
-financial code use exact rationals instead. A fraction type is only trustworthy if every
-instance is kept in one canonical form, lowest terms with a positive denominator, and that
-invariant belongs in the initialiser, enforced with Euclid's greatest-common-divisor algorithm.
-'''
+intro = "A type that is always in its simplest form."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Complete the struct `Fraction`, which is always kept in its **simplest form**: the denominator is positive, there is no number that divides both, and zero is `0/1`.
 
-Complete the struct `Fraction`:
+- `init?` returns `nil` if the denominator is 0. `Fraction(6, 8)` keeps 3/4, and `Fraction(1, -2)` keeps -1/2;
+- `value` is the fraction as a `Double`, and `isWhole` says whether the denominator is 1;
+- `adding(_:)` returns the sum, without changing the value itself;
+- `multiply(by:)` changes the value itself to the product.
 
-```swift
-struct Fraction: Equatable {
-    private(set) var numerator: Int
-    private(set) var denominator: Int
-    init?(_ numerator: Int, _ denominator: Int)
-    var value: Double { get }
-    var isWhole: Bool { get }
-    func adding(_ other: Fraction) -> Fraction
-    mutating func multiply(by other: Fraction)
-}
-```
+- `Fraction(1, 2)!.adding(Fraction(1, 3)!)` → 5/6
+- `Fraction(2, 4) == Fraction(-5, -10)` → `true`
 
-Every `Fraction` must be stored in **canonical form**:
-
-- the denominator is positive, so the sign lives on the numerator;
-- the numerator and denominator have no common factor greater than 1;
-- zero is stored as `0/1`.
-
-Rules:
-
-- `init?` returns `nil` when the denominator is 0. Otherwise it stores the canonical form:
-  `Fraction(6, 8)` holds 3/4, `Fraction(1, -2)` holds -1/2 and `Fraction(0, -7)` holds 0/1.
-- `value` is the fraction as a `Double`. `isWhole` is `true` when the denominator is 1.
-- `adding(_:)` returns `self + other` in canonical form and leaves `self` unchanged.
-- `multiply(by:)` replaces `self` with `self × other`, in canonical form.
-- Keep the `Equatable` conformance. Swift synthesises `==` by comparing the stored properties,
-  and canonical form is exactly what makes that comparison correct: 2/4 and 1/2 are then stored
-  identically.
-
-Examples:
-
-- `Fraction(1, 2)!.adding(Fraction(1, 3)!)` equals `Fraction(5, 6)`.
-- `Fraction(2, 4) == Fraction(-5, -10)` is `true`.
-- `Fraction(1, 0)` is `nil`.
-
-**Hint:** write a `gcd(_:_:)` helper with Euclid's algorithm: while `b != 0`, replace `(a, b)`
-with `(b, a % b)`. `adding` and `multiply` always have a non-zero denominator, so they don't
-need the failable initialiser: add a `private init` that only normalises, and call it from all
-three places. The tests use small values, so you don't need to worry about overflow.
-
-Hidden tests decide correctness.
+The greatest common divisor is found like this: while `b` is not 0, change `(a, b)` to `(b, a % b)`; the answer is `a`.
 '''
 starter = '''
 /// An exact fraction, always stored in lowest terms with a positive denominator.
@@ -5738,8 +5918,30 @@ test("sums of many fractions stay exact") {
     self.equal(total, Fraction(20, 21))
 }
 '''
+hints = [
+  { en = "Write a function for the divisor, and use it with `abs(numerator)` and `abs(denominator)`.", pt = "Escreve uma função para o divisor, e usa-a com `abs(numerator)` e `abs(denominator)`." },
+  { en = "If the denominator is negative, change the sign of both.", pt = "Se o denominador for negativo, troca o sinal dos dois." },
+  { en = "A second `private init`, which never fails, serves the three places. `multiply` can do `self = …`.", pt = "Um segundo `private init`, que nunca falha, serve aos três sítios. O `multiply` pode fazer `self = …`." },
+]
+[unit.step.pt]
+title = "Uma fracção sem arredondar"
+intro = "Um tipo que está sempre na sua forma mais simples."
+instructions = '''
+Completa o struct `Fraction`, que está sempre guardado na sua **forma mais simples**: o denominador é positivo, não há nenhum número que divida os dois, e o zero é `0/1`.
 
+- o `init?` devolve `nil` se o denominador for 0. O `Fraction(6, 8)` guarda 3/4, e o `Fraction(1, -2)` guarda -1/2;
+- o `value` é a fracção como um `Double`, e o `isWhole` diz se o denominador é 1;
+- o `adding(_:)` devolve a soma, sem mudar o próprio valor;
+- o `multiply(by:)` muda o próprio valor para o produto.
+
+- `Fraction(1, 2)!.adding(Fraction(1, 3)!)` → 5/6
+- `Fraction(2, 4) == Fraction(-5, -10)` → `true`
+
+O máximo divisor comum encontra-se assim: enquanto o `b` não for 0, troca `(a, b)` por `(b, a % b)`; a resposta é o `a`.
+'''
 [unit.step.gabarito]
+time = "O(log n)"
+space = "O(1)"
 solution = '''
 /// An exact fraction, always stored in lowest terms with a positive denominator.
 struct Fraction: Equatable {
@@ -5786,531 +5988,617 @@ struct Fraction: Equatable {
     }
 }
 '''
-time = "O(log n)"
-space = "O(1)"
 justification = '''
-Let `n` be the largest absolute value among the numerators and denominators involved.
-
-Each operation does a constant number of multiplications and additions, then one normalisation.
-Normalising runs Euclid's algorithm, which needs O(log n) iterations: after every two steps
-the first argument has at least halved, and Lamé showed that the worst case is a pair of
-consecutive Fibonacci numbers. So `init?`, `adding(_:)` and `multiply(by:)` are **O(log n)**,
-while `value` and `isWhole` are O(1).
-
-A `Fraction` is two `Int`s stored inline, with no heap allocation, and the algorithm keeps only
-a couple of local integers, so the space is **O(1)**.
-
-Normalising in the initialiser is the design decision that makes everything else simple. No
-code path can create a non-canonical `Fraction`, so the synthesised `==`, which only compares
-the stored numerator and denominator, is correct; without canonical form, 1/2 and 2/4 would
-compare unequal. `private(set)` closes the last loophole: outside code can read the parts but
-cannot write `f.denominator = 0`. Value semantics complete the picture: `multiply(by:)`
-changes only the variable it is called on, so a copy kept elsewhere is never disturbed.
+Each operation calculates a divisor, and at each two turns the numbers fall to less than half: O(log n).
 '''
-
-[[unit]]
-id = "sw-u11-classes"
-title = "Classes: reference types and inheritance"
-level = "intermediate"
-difficulty = 11
-intro = '''
-A class is like a struct with two extra powers: its instances have identity and are shared by
-reference, and one class can inherit from another and override its behaviour. Those powers
-bring responsibilities: writing your own initialisers, knowing who else holds a reference, and
-knowing when an object is freed. You will compare reference and value semantics, build a small
-class hierarchy, check identity with `===`, watch `deinit` run, and model bank accounts that
-send money to each other.
-'''
-concepts = '''
-## The idea
-
-A struct value is a self-contained copy. Some things, though, are *one thing* that several
-parts of a program must see: a bank account, an open file, a player in a game. Copying them
-would be wrong, because a deposit made through one copy would not appear in the other. A
-**class** models such entities. A class instance lives on the heap, and variables hold
-**references** to it, so assigning one copies the reference, not the object.
-
-Classes also support **inheritance**. A subclass reuses everything its superclass has, adds
-its own properties, and **overrides** methods to specialise them. A call through a
-superclass-typed reference still runs the subclass's override; this is **dynamic dispatch**.
-
-## How Swift does it
-
-```swift
-class Animal {
-    let name: String
-    init(name: String) { self.name = name }   // no memberwise init for classes
-    func sound() -> String { "..." }
-}
-
-final class Dog: Animal {
-    override func sound() -> String { "woof" }
-}
-
-let pet: Animal = Dog(name: "Rex")
-print(pet.sound())        // woof: the override runs
-let same = pet
-print(same === pet)       // true: one object, two references
-```
-
-- A class has **no memberwise initialiser**. Stored properties without defaults need an
-  `init` that you write.
-- A subclass `init` sets its own properties first, then calls `super.init(...)`. This
-  two-phase rule guarantees that no method ever sees a half-built object.
-- `override` is mandatory when replacing an inherited member, and `super.method()` calls the
-  inherited version.
-- `final` forbids further subclassing, which documents intent and lets the compiler call
-  methods directly.
-- `===` and `!==` test **identity**: are these the same instance? `==` tests equality and exists
-  only when the type conforms to `Equatable`.
-- `deinit` runs when the last reference to an instance disappears. Swift tracks this with
-  **automatic reference counting** (ARC), the subject of unit 27.
-
-## Reference semantics
-
-A class method can change properties without `mutating`, even through a `let` constant: `let`
-freezes the *reference*, not the object. That is convenient and also risky. Any code holding a
-reference can change the shared state, so a change in one place can surprise code elsewhere.
-
-## Pitfalls and compiler errors
-
-- **"Class 'X' has no initializers"**: a stored property has neither a default value nor an
-  `init` that sets it.
-- **"Property 'self.x' not initialized at super.init call"** and **"'super.init' isn't called
-  on all paths before returning from initializer"**: follow the two-phase order.
-- **"Overriding declaration requires an 'override' keyword"**, and the reverse, *"Method does
-  not override any method from its superclass"*, usually a typo in the name.
-- **Surprise mutation**: an object you passed to a function changed under you. With a struct,
-  that cannot happen.
-- In Swift 6, a class with mutable state is not `Sendable`, so it cannot move freely between
-  concurrent tasks. Prefer structs unless you need shared identity.
-
-## What you will practise
-
-You will share one instance through two names and contrast it with a struct copy, override
-methods in a small shape hierarchy, observe identity and `deinit`, and then implement accounts
-whose transfers rely on identity checks and dynamic dispatch.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u11-c1-references"
-title = "Classes are shared by reference"
-points = 5
-difficulty = 11
-intro = '''
-A struct variable contains its value; a class variable contains a reference to an object on the
-heap. Copying the variable copies only the reference, so several names can reach, and change,
-the same object. That shared identity is why classes exist, and also their main source of bugs.
-'''
-body = '''
-## One object, many names
-
-```swift
-final class Score {
-    var points = 0
-}
-
-let mine = Score()
-let yours = mine          // copies the reference
-yours.points += 10
-print(mine.points)        // 10: there is only one Score
-print(mine === yours)     // true
-```
-
-With a struct, `var yours = mine` would copy the value, and `mine.points` would stay 0.
-
-Notice that `mine` is a `let`, yet its property changed. For a class, `let` means "this name
-always refers to the same object", not "the object never changes". For the same reason, class
-methods never need the `mutating` keyword.
-
-## Struct or class?
-
-Use a **struct** when the value is just data: a point, a date range, a configuration, a
-fraction. Two values with equal contents are interchangeable.
-
-Use a **class** when the thing has an **identity** that matters beyond its contents: two
-accounts with the same owner and balance are still two accounts. Classes are also the tool
-when you need **inheritance**, or when an object manages a resource that it must release in
-`deinit`.
-
-## Identity versus equality
-
-`===` asks "are these the same instance?". `==` asks "are these equal?", and it only works
-when the type conforms to `Equatable`. For classes these really are different questions, and
-the challenge depends on telling them apart.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u11-d1-shared"
-title = "Reference semantics in action"
-points = 10
-difficulty = 11
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Every class instance is allocated on the heap and reached through a reference, so assigning it
-to another constant creates an alias, not a copy. A change made through any alias is visible
-through all of them, unlike a struct, whose assignment copies the value.
-'''
-prompt = '''
-Create a `Playlist` class, add songs through two names that refer to the same object, and
-contrast it with a struct snapshot of its songs.
-
-**Why:** watching an alias change the original, and a struct copy refuse to, is the clearest
-way to feel the difference between reference and value semantics.
-'''
-target = '''
-final class Playlist {
-    let name: String
-    var songs: [String] = []
-
-    init(name: String) {
-        self.name = name
-    }
-
-    func add(_ song: String) {
-        songs.append(song)
-    }
-}
-
-let mine = Playlist(name: "Road trip")
-let shared = mine
-shared.add("Highway Star")
-mine.add("Drive")
-print(mine.songs)
-print(shared.songs.count, mine === shared)
-
-let other = Playlist(name: "Road trip")
-print(other.songs.count, mine === other)
-
-struct Snapshot {
-    var songs: [String]
-}
-
-var snap = Snapshot(songs: mine.songs)
-snap.songs.append("Bonus")
-print(mine.songs.count, snap.songs.count)
-'''
-line_comments = [
-  "A class: instances are shared by reference. `final` means no subclasses.",
-  "A constant stored property, with no default.",
-  "A mutable stored property with a default value.",
-  "",
-  "Classes get no memberwise initialiser, so we write one.",
-  "`self.` tells the property apart from the parameter with the same name.",
-  "Closes the initialiser.",
-  "",
-  "No `mutating` needed: a class method may change the object's properties.",
-  "Appends to the object's array.",
-  "Closes `add`.",
-  "Closes `Playlist`.",
-  "",
-  "Creates one object on the heap; `mine` holds a reference to it.",
-  "Copies the reference only. There is still one playlist.",
-  "Changes the object through one name, although `shared` is a `let`...",
-  "...and through the other.",
-  "Prints `[\"Highway Star\", \"Drive\"]`: both songs landed in the same object.",
-  "Prints `2 true`: the same count, because it is the same instance.",
-  "",
-  "The same name, but a separate object.",
-  "Prints `0 false`: looking equal is not being identical.",
-  "",
-  "A struct, for contrast.",
-  "An array inside a struct is a value too.",
-  "Closes `Snapshot`.",
-  "",
-  "Copies the current songs into a value.",
-  "Changes only the snapshot.",
-  "Prints `2 3`: the playlist did not get the extra song.",
-]
-explanation = '''
-`mine` and `shared` were two names for one object, so both `add` calls changed the same array
-and `===` printed `true`. `other` had the same name but was a different instance, so it was
-empty and `===` printed `false`. The struct behaved the opposite way: `Snapshot` copied the
-songs, and appending `Bonus` left the playlist with 2. Note too that `let` did not stop
-`shared.add(...)`: on a class, `let` fixes which object the name refers to, not what is inside
-the object.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u11-d2-inheritance"
-title = "Inheritance and overriding"
-points = 10
-difficulty = 11
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Inheritance lets a subclass reuse a superclass's stored properties and methods and override
-selected ones. Calls through a superclass-typed reference are dispatched at run time to the most
-specific override, so one loop over `[Shape]` can run a different `area()` for each element.
-'''
-prompt = '''
-Build a `Shape` base class, a `Rect` subclass that overrides `area()` and a `Square` subclass of
-`Rect` that extends `describe()` with `super`, then print them all through one array.
-
-**Why:** dynamic dispatch is what lets general code, written against a base class, work with
-specialised subclasses it has never heard of.
-'''
-target = '''
-class Shape {
-    let name: String
-
-    init(name: String) {
-        self.name = name
-    }
-
-    func area() -> Double { 0 }
-
-    func describe() -> String {
-        "\(name) with area \(area())"
-    }
-}
-
-class Rect: Shape {
-    let width: Double
-    let height: Double
-
-    init(name: String = "rect", width: Double, height: Double) {
-        self.width = width
-        self.height = height
-        super.init(name: name)
-    }
-
-    override func area() -> Double { width * height }
-}
-
-final class Square: Rect {
-    init(side: Double) {
-        super.init(name: "square", width: side, height: side)
-    }
-
-    override func describe() -> String { "a " + super.describe() }
-}
-
-let shapes: [Shape] = [Rect(width: 2, height: 5), Square(side: 3), Shape(name: "blob")]
-for shape in shapes {
-    print(shape.describe())
-}
-print(shapes[1] is Rect, shapes[0] is Square)
-'''
-line_comments = [
-  "A base class. Without `final`, other classes may inherit from it.",
-  "Every shape has a name.",
-  "",
-  "A class needs an explicit initialiser for properties without defaults.",
-  "Sets the stored property.",
-  "Closes the initialiser.",
-  "",
-  "A default implementation that subclasses are expected to override.",
-  "",
-  "Calls `area()`, which is dispatched to the real subclass at run time.",
-  "Interpolates the name and whichever `area()` the actual object has.",
-  "Closes `describe`.",
-  "Closes `Shape`.",
-  "",
-  "`Rect` inherits `name`, `area()` and `describe()` from `Shape`.",
-  "A property that `Shape` does not have.",
-  "Another new stored property.",
-  "",
-  "An initialiser with a default name, so a subclass can pass its own.",
-  "Phase one: set this class's own properties first...",
-  "...all of them...",
-  "...then hand over to the superclass, which sets `name`.",
-  "Closes the initialiser.",
-  "",
-  "`override` is required to replace an inherited method.",
-  "Closes `Rect`.",
-  "",
-  "A subclass of a subclass. `final` ends the chain here.",
-  "Its own initialiser, with a single parameter.",
-  "`Square` adds no stored properties, so it can call `super.init` straight away.",
-  "Closes the initialiser.",
-  "",
-  "Extends rather than replaces: `super.describe()` runs the inherited version.",
-  "Closes `Square`.",
-  "",
-  "An array typed by the base class can hold instances of any subclass.",
-  "Each element is seen as a `Shape`...",
-  "...but each call runs the most specific override: `rect with area 10.0`, `a square with area 9.0`, `blob with area 0.0`.",
-  "Closes the loop.",
-  "`is` checks the run-time type. A square is a rect, but this rect is not a square: prints `true false`.",
-]
-explanation = '''
-The loop called the same method on three elements of type `Shape`, yet each ran different code.
-For the `Rect`, `describe()` came from `Shape`, but the `area()` it called was the `Rect`
-override, which gave 10.0. `Square` inherited `area()` from `Rect` and overrode `describe()`,
-reusing the original through `super`. The plain `Shape` fell back to the default `area()` of
-0. Picking the implementation from the object's run-time type, not from the variable's
-declared type, is dynamic dispatch.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u11-d3-identity-deinit"
-title = "Identity and deinit"
-points = 10
-difficulty = 11
-placeholder_policy = "on_demand"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Two objects can hold equal data and still be different instances, which `===` detects by
-comparing references. Swift frees an object as soon as its reference count drops to zero and
-runs its `deinit` right then, so cleanup is deterministic instead of waiting for a later
-garbage-collection pause.
-'''
-prompt = '''
-Create tickets that print when they are issued and released, compare them by identity and by
-content, and drop references to watch `deinit` run.
-
-**Why:** knowing exactly when an object dies lets a class release files, sockets or locks
-reliably, and `===` is how you ask whether two references point to one object.
-'''
-target = '''
-final class Ticket {
-    let code: String
-
-    init(code: String) {
-        self.code = code
-        print("issued", code)
-    }
-
-    deinit {
-        print("released", code)
-    }
-}
-
-let a = Ticket(code: "A1")
-let b = Ticket(code: "A1")
-let c = a
-print(a === c, a === b, a.code == b.code)
-
-func useBriefly() {
-    let temp = Ticket(code: "T9")
-    print("using", temp.code)
-}
-
-useBriefly()
-print("back from useBriefly")
-
-var holder: Ticket? = Ticket(code: "Z0")
-holder = nil
-print("end of program")
-'''
-line_comments = [
-  "A class that reports its own lifetime.",
-  "The ticket's code.",
-  "",
-  "Runs when an instance is created...",
-  "...sets the stored property first...",
-  "...and announces itself.",
-  "Closes the initialiser.",
-  "",
-  "Runs automatically when the last reference disappears. It takes no arguments and is never called by hand.",
-  "The object is still fully usable inside `deinit`.",
-  "Closes `deinit`.",
-  "Closes `Ticket`.",
-  "",
-  "Prints `issued A1`.",
-  "A second object with the same code: prints `issued A1` again.",
-  "Another reference to the first object, not a new ticket.",
-  "Identity, identity, content: prints `true false true`.",
-  "",
-  "A function whose local constant holds the only reference to its ticket.",
-  "Prints `issued T9`.",
-  "The last use of `temp`. After it, the object can be released.",
-  "Closes the function. By the time it returns, the ticket is gone.",
-  "",
-  "Prints `issued T9`, `using T9` and `released T9`.",
-  "Printed after the release: the cleanup happened before the call returned.",
-  "",
-  "An optional variable holds a reference or nothing. Prints `issued Z0`.",
-  "Drops the only reference, so `deinit` runs immediately: prints `released Z0`.",
-  "`a`, `b` and `c` are top-level globals that live until the process exits, so their `deinit` never prints.",
-]
-explanation = '''
-`a` and `c` were the same instance and `b` a different one with equal content, so the
-comparisons printed `true false true`. That is why `===` and `==` are different questions. The
-ticket made inside `useBriefly` was released after its last use, before the function returned,
-and setting `holder` to `nil` released `Z0` on the spot: ARC frees an object the moment its
-reference count reaches zero. The global tickets were never released. Their references lasted
-as long as the program, and a process that exits does not run `deinit` for objects that are
-still alive.
+justification_pt = '''
+Cada operação calcula um divisor, e a cada duas voltas os números descem para menos de metade: O(log n).
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u10-x2-wallet"
+title = "Money from nowhere"
+points = 25
+difficulty = 10
+task = "fix"
+entry = "Wallet"
+intro = "A method that changes without checking."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`Wallet` has a `balance` that must **never** be negative. `spend` takes away the money and returns `true`, or returns `false` **without changing anything** if there is not enough, or if the amount is not positive. Now it lets everything through. **Fix it.**
+
+- with 500: `spend(200)` → `true`, and 300 are left; `spend(900)` → `false`, and 300 are still there
+'''
+starter = '''
+struct Wallet {
+    private(set) var balance: Int
+
+    init(balance: Int) {
+        self.balance = balance
+    }
+
+    // Take the amount away and return true, or return false without changing anything.
+    mutating func spend(_ amount: Int) -> Bool {
+        balance -= amount
+        return balance >= 0
+    }
+}
+'''
+tests = '''
+test("there is enough") {
+    var w = Wallet(balance: 500)
+    self.equal(w.spend(200), true)
+    self.equal(w.balance, 300)
+}
+test("not enough changes nothing") {
+    var w = Wallet(balance: 300)
+    self.equal(w.spend(900), false)
+    self.equal(w.balance, 300)
+}
+test("everything") {
+    var w = Wallet(balance: 300)
+    self.equal(w.spend(300), true)
+    self.equal(w.balance, 0)
+}
+test("amounts that are not positive") {
+    var w = Wallet(balance: 10)
+    self.equal(w.spend(-50), false)
+    self.equal(w.spend(0), false)
+    self.equal(w.balance, 10)
+}
+'''
+hints = [
+  { en = "First check, and only then change.", pt = "Primeiro verificar, e só depois mudar." },
+  { en = "`guard amount > 0, amount <= balance else { return false }`", pt = "`guard amount > 0, amount <= balance else { return false }`" },
+]
+[unit.step.pt]
+title = "Dinheiro vindo do nada"
+intro = "Um método que muda sem verificar."
+instructions = '''
+A `Wallet` tem um `balance` que **nunca** pode ser negativo. O `spend` tira o dinheiro e devolve `true`, ou devolve `false` **sem mudar nada** se não chegar, ou se a quantia não for positiva. Agora deixa passar tudo. **Corrige-o.**
+
+- com 500: `spend(200)` → `true`, e ficam 300; `spend(900)` → `false`, e continuam lá os 300
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+struct Wallet {
+    private(set) var balance: Int
+
+    init(balance: Int) {
+        self.balance = balance
+    }
+
+    // Take the amount away and return true, or return false without changing anything.
+    mutating func spend(_ amount: Int) -> Bool {
+        guard amount > 0, amount <= balance else { return false }
+        balance -= amount
+        return true
+    }
+}
+'''
+justification = '''
+Two comparisons and a subtraction.
+'''
+justification_pt = '''
+Duas comparações e uma subtracção.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u10-x3-cart"
+title = "A shopping cart"
+points = 30
+difficulty = 10
+task = "complete"
+entry = "Cart"
+intro = "A struct with other structs inside."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `Cart`:
+
+- `add` puts a product in the cart. If there is already a line with the **same name**, it adds to its quantity; if not, it creates a line at the end;
+- `total` is the sum of the price times the quantity of all the lines.
+
+- `add("bread", price: 250, quantity: 2)`, twice → a single line with 4, and a total of 1000
+'''
+starter = '''
+struct Line: Equatable {
+    let name: String
+    let price: Int
+    var quantity: Int
+}
+
+struct Cart {
+    private(set) var lines: [Line] = []
+
+    // TODO: the sum of price times quantity
+    var total: Int { 0 }
+
+    mutating func add(_ name: String, price: Int, quantity: Int = 1) {
+        if let i = lines.firstIndex(where: { $0.name == name }) {
+            // TODO: it already exists, at position i
+            print(i)
+        } else {
+            lines.append(Line(name: name, price: price, quantity: quantity))
+        }
+    }
+}
+'''
+tests = '''
+test("empty") {
+    let cart = Cart()
+    self.equal(cart.total, 0)
+    self.equal(cart.lines, [])
+}
+test("the same product twice") {
+    var cart = Cart()
+    cart.add("bread", price: 250, quantity: 2)
+    cart.add("bread", price: 250, quantity: 2)
+    self.equal(cart.lines, [Line(name: "bread", price: 250, quantity: 4)])
+    self.equal(cart.total, 1000)
+}
+test("several products") {
+    var cart = Cart()
+    cart.add("bread", price: 250)
+    cart.add("milk", price: 900, quantity: 3)
+    cart.add("bread", price: 250)
+    self.equal(cart.lines.map { $0.name }, ["bread", "milk"])
+    self.equal(cart.total, 3200)
+}
+test("a copy is another cart") {
+    var one = Cart()
+    one.add("bread", price: 250)
+    var two = one
+    two.add("bread", price: 250)
+    self.equal(one.total, 250)
+    self.equal(two.total, 500)
+}
+'''
+hints = [
+  { en = "`lines[i].quantity += quantity` changes the line inside the list.", pt = "O `lines[i].quantity += quantity` muda a linha dentro da lista." },
+  { en = "`var total: Int { lines.reduce(0) { $0 + $1.price * $1.quantity } }`", pt = "`var total: Int { lines.reduce(0) { $0 + $1.price * $1.quantity } }`" },
+]
+[unit.step.pt]
+title = "Um carrinho de compras"
+intro = "Um struct com outros structs lá dentro."
+instructions = '''
+**Completa** o `Cart`:
+
+- o `add` põe um produto no carrinho. Se já houver uma linha com o **mesmo nome**, soma à quantidade dela; se não, cria uma linha no fim;
+- o `total` é a soma do preço vezes a quantidade de todas as linhas.
+
+- `add("bread", price: 250, quantity: 2)`, duas vezes → uma só linha com 4, e um total de 1000
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+struct Line: Equatable {
+    let name: String
+    let price: Int
+    var quantity: Int
+}
+
+struct Cart {
+    private(set) var lines: [Line] = []
+
+    var total: Int {
+        lines.reduce(0) { $0 + $1.price * $1.quantity }
+    }
+
+    mutating func add(_ name: String, price: Int, quantity: Int = 1) {
+        if let i = lines.firstIndex(where: { $0.name == name }) {
+            lines[i].quantity += quantity
+        } else {
+            lines.append(Line(name: name, price: price, quantity: quantity))
+        }
+    }
+}
+'''
+justification = '''
+Finding the line and adding up go over the n lines of the cart.
+'''
+justification_pt = '''
+Encontrar a linha e somar percorrem as n linhas do carrinho.
+'''
+
+[[unit]]
+id = "sw-u11-classes"
+title = "Classes"
+intro = '''
+Two people with the card of the same bank account see the same balance. A struct does not serve for that, because each one would have a copy. A **class** does: several variables can hold the same object. It also lets you make a type from another one.
+'''
+difficulty = 11
+level = "intermediate"
+
+[unit.pt]
+title = "Classes"
+intro = '''
+Duas pessoas com o cartão da mesma conta vêem o mesmo saldo. Um struct não serve para isso, porque cada uma ficava com uma cópia. Uma **classe** serve: várias variáveis podem ter o mesmo objecto. E também te deixa fazer um tipo a partir de outro.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u11-lesson"
+title = "The same object, in several places"
+points = 5
+difficulty = 11
+intro = '''
+References, identity, and one class on top of another.
+'''
+[unit.step.pt]
+title = "O mesmo objecto, em vários sítios"
+intro = '''
+Referências, identidade, e uma classe por cima de outra.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "class"
+md.en = '''
+## An object is shared
+
+A `class` is written almost like a struct, but always with an `init`. The difference is in the copy: `let b = a` does **not** copy the object. Both names lead to the same one, and what you change through one is seen through the other.
+'''
+md.pt = '''
+## Um objecto é partilhado
+
+Uma `class` escreve-se quase como um struct, mas sempre com um `init`. A diferença está na cópia: o `let b = a` **não** copia o objecto. Os dois nomes levam ao mesmo, e o que mudas por um vê-se pelo outro.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "shared"
+code = '''
+class Account {
+    var balance: Int
+    init(balance: Int) { self.balance = balance }
+}
+
+let ana = Account(balance: 100)
+let rui = ana
+rui.balance -= 30
+print(ana.balance, rui.balance)
+'''
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "ana", value = "string", to = "o1" },
+]
+heap = [
+  { id = "o1", value = "Account(balance: 100)" },
+]
+[unit.step.lesson.frames.note]
+en = "`ana` does not keep the account: it keeps the way to it."
+pt = "O `ana` não guarda a conta: guarda o caminho até ela."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "ana", value = "string", to = "o1" },
+  { name = "rui", value = "string", to = "o1" },
+]
+heap = [
+  { id = "o1", value = "Account(balance: 100)" },
+]
+[unit.step.lesson.frames.note]
+en = "What was copied was the way. There is still a single account."
+pt = "O que se copiou foi o caminho. Continua a haver uma só conta."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "ana", value = "string", to = "o1" },
+  { name = "rui", value = "string", to = "o1" },
+]
+heap = [
+  { id = "o1", value = "Account(balance: 70)" },
+]
+[unit.step.lesson.frames.note]
+en = "`rui` changed it, and `ana` sees 70."
+pt = "O `rui` mudou-a, e o `ana` vê 70."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "identity"
+code = '''
+class Account {
+    var balance: Int
+    init(balance: Int) { self.balance = balance }
+}
+
+let a = Account(balance: 50)
+let same = a
+let other = Account(balance: 50)
+print(a === same, a === other)
+print(a.balance == other.balance)
+
+func bonus(_ account: Account) {
+    account.balance += 10
+}
+bonus(a)
+print(same.balance, other.balance)
+'''
+output = '''
+true false
+true
+60 50
+'''
+note.en = '''
+`===` asks whether it is **the same object**, and not whether they look the same. A function that receives an object can change it, without `inout`.
+'''
+note.pt = '''
+O `===` pergunta se é **o mesmo objecto**, e não se são parecidos. Uma função que recebe um objecto pode mudá-lo, sem `inout`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "let-class"
+md.en = '''
+## let with a class
+
+In `let a = Account(…)`, what does not change is the way: `a` will always lead to that object. The object itself can change, if its properties are `var`. With a struct, `let` blocks everything.
+
+And that is why the methods of a class do not say `mutating`.
+'''
+md.pt = '''
+## let com uma classe
+
+Em `let a = Account(…)`, o que não muda é o caminho: o `a` leva sempre àquele objecto. O próprio objecto pode mudar, se as propriedades forem `var`. Com um struct, o `let` fecha tudo.
+
+E é por isso que os métodos de uma classe não dizem `mutating`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-init"
+code = '''
+class Account {
+    var owner: String
+    var balance: Int
+}
+let a = Account(owner: "Ana", balance: 0)
+print(a.owner)
+'''
+error = "class 'Account' has no initializers"
+fixed = '''
+class Account {
+    var owner: String
+    var balance: Int
+    init(owner: String, balance: Int) {
+        self.owner = owner
+        self.balance = balance
+    }
+}
+let a = Account(owner: "Ana", balance: 0)
+print(a.owner)
+'''
+note.en = '''
+A struct gets that call for free; a class does not. No property may be left without a value.
+'''
+note.pt = '''
+Um struct recebe essa chamada de graça; uma classe não. Nenhuma propriedade pode ficar sem valor.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "inherit"
+md.en = '''
+## One class on top of another
+
+`class Dog: Animal` starts with everything that `Animal` has: it **inherits** from it. With `override` it changes a method, and `super` calls the version of the class above.
+
+In the `init`, first give a value to your own properties, and then call `super.init`.
+'''
+md.pt = '''
+## Uma classe por cima de outra
+
+`class Dog: Animal` começa com tudo o que o `Animal` tem: **herda** dele. Com `override` muda um método, e o `super` chama a versão da classe de cima.
+
+No `init`, primeiro dá valor às tuas próprias propriedades, e depois chama o `super.init`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "inherit-run"
+code = '''
+class Employee {
+    let name: String
+    init(name: String) { self.name = name }
+    func pay() -> Int { return 1000 }
+    func slip() -> String { return "\(name): \(pay())" }
+}
+
+final class Manager: Employee {
+    let team: Int
+    init(name: String, team: Int) {
+        self.team = team
+        super.init(name: name)
+    }
+    override func pay() -> Int {
+        return super.pay() + team * 100
+    }
+}
+
+let staff: [Employee] = [Employee(name: "Rui"), Manager(name: "Ana", team: 3)]
+for person in staff {
+    print(person.slip())
+}
+'''
+output = '''
+Rui: 1000
+Ana: 1300
+'''
+note.en = '''
+`slip` is written only once, in `Employee`, and even so it calls the `pay` of **each object**. `final` says that nobody can inherit from `Manager`.
+'''
+note.pt = '''
+O `slip` está escrito só uma vez, no `Employee`, e mesmo assim chama o `pay` de **cada objecto**. O `final` diz que ninguém pode herdar do `Manager`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-override"
+code = '''
+class Animal {
+    func sound() -> String { return "..." }
+}
+class Dog: Animal {
+    func sound() -> String { return "woof" }
+}
+print(Dog().sound())
+'''
+error = "overriding declaration requires an 'override' keyword"
+fixed = '''
+class Animal {
+    func sound() -> String { return "..." }
+}
+class Dog: Animal {
+    override func sound() -> String { return "woof" }
+}
+print(Dog().sound())
+'''
+note.en = '''
+The word shows that it is on purpose. It also catches the opposite: an `override` of something that does not exist.
+'''
+note.pt = '''
+A palavra mostra que é de propósito. Também apanha o contrário: um `override` de uma coisa que não existe.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "choose"
+md.en = '''
+## Struct or class?
+
+Start with a **struct**. Go to a class when several places have to see **the same** object: an account, a connection, a window. Copies that nobody else can change save you from many bugs.
+
+When nobody holds an object any more, Swift deletes it, and calls its `deinit`.
+'''
+md.pt = '''
+## Struct ou classe?
+
+Começa por um **struct**. Passa para uma classe quando vários sítios têm de ver **o mesmo** objecto: uma conta, uma ligação, uma janela. Cópias em que mais ninguém mexe poupam-te muitos erros.
+
+Quando já ninguém segura um objecto, o Swift apaga-o, e chama o `deinit` dele.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "deinit-run"
+code = '''
+class Connection {
+    let name: String
+    init(_ name: String) {
+        self.name = name
+        print("open", name)
+    }
+    deinit { print("close", name) }
+}
+
+var one: Connection? = Connection("db")
+var two = one
+one = nil
+print("still in use:", two?.name ?? "-")
+two = nil
+print("end")
+'''
+output = '''
+open db
+still in use: db
+close db
+end
+'''
+note.en = '''
+It only closed when the **last** of the two let go.
+'''
+note.pt = '''
+Só fechou quando o **último** dos dois o largou.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "class-ask"
+question.en = "`Box` is a class. What does it print?"
+question.pt = "A `Box` é uma classe. O que imprime?"
+code = '''
+class Box { var n = 1 }
+let a = Box()
+let b = a
+b.n = 5
+print(a.n)
+'''
+options = [
+  { en = "1", pt = "1" },
+  { en = "Nothing: `b` is a `let`", pt = "Nada: o `b` é um `let`" },
+  { en = "5", pt = "5" },
+]
+answer = 2
+why.en = "There is a single box. The `let` fixes the way, not what is inside."
+why.pt = "Há uma só caixa. O `let` fixa o caminho, e não o que está lá dentro."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "A shared object", pt = "Um objecto partilhado" },
+    { en = "`class Account { … init(…) { … } }`", pt = "`class Account { … init(…) { … } }`" },
+  ],
+  [
+    { en = "The same object?", pt = "O mesmo objecto?" },
+    { en = "`a === b`", pt = "`a === b`" },
+  ],
+  [
+    { en = "Start from another class", pt = "Partir de outra classe" },
+    { en = "`class Manager: Employee`", pt = "`class Manager: Employee`" },
+  ],
+  [
+    { en = "Change a method", pt = "Mudar um método" },
+    { en = "`override func pay() -> Int`", pt = "`override func pay() -> Int`" },
+  ],
+  [
+    { en = "The version above", pt = "A versão de cima" },
+    { en = "`super.pay()`", pt = "`super.pay()`" },
+  ],
+  [
+    { en = "When it is deleted", pt = "Quando é apagado" },
+    { en = "`deinit { … }`", pt = "`deinit { … }`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u11-x1-accounts"
-title = "Accounts that share money"
+title = "Accounts and savings"
 points = 30
 difficulty = 11
+task = "write"
 entry = "Account"
-intro = '''
-Bank accounts are the textbook case for classes: each account has an identity, several parts of
-a program hold references to it, and a savings account is a specialised account. Writing
-`transfer` once in the base class and letting it call an overridable `withdraw` is the
-template-method pattern, and it works only because of dynamic dispatch.
-'''
+intro = "One rule written once, and another that changes it."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Complete `Account` and `SavingsAccount`. All the methods return `true` if they did it, and `false`, **without changing anything**, if not.
 
-Complete the classes `Account` and `SavingsAccount`. Amounts are whole units, as `Int`.
+`Account`:
 
-```swift
-class Account {
-    let owner: String
-    private(set) var balance: Int
-    init(owner: String, balance: Int)
-    func deposit(_ amount: Int) -> Bool
-    func withdraw(_ amount: Int) -> Bool
-    func transfer(_ amount: Int, to other: Account) -> Bool
-}
+- `deposit` accepts only amounts above 0;
+- `withdraw` accepts only amounts above 0 that the balance can pay. It can reach 0;
+- `transfer` takes from this one and puts in the other. It refuses if it cannot withdraw, or if `other` is **this very object**: use `===`. Another account with the same owner and balance is fine.
 
-final class SavingsAccount: Account {
-    let minimumBalance: Int
-    init(owner: String, balance: Int, minimumBalance: Int)
-    override func withdraw(_ amount: Int) -> Bool
-}
-```
+`SavingsAccount` inherits from `Account`, and its `withdraw` also refuses to go below the `minimumBalance`. Do not write `transfer` again: it has to respect the minimum by itself.
 
-Rules for `Account`:
+- a savings account with 100 and a minimum of 20: `withdraw(81)` → `false`, `withdraw(80)` → `true`
 
-- `init` stores the owner and the starting balance. The tests only use non-negative balances.
-- `deposit` adds a **positive** amount and returns `true`. For 0 or a negative amount it
-  returns `false` and changes nothing.
-- `withdraw` removes a positive amount that does not exceed the balance and returns `true`.
-  Otherwise it returns `false` and changes nothing. The balance may reach exactly 0.
-- `transfer(_:to:)` moves money to `other` by withdrawing from this account and depositing into
-  `other`. It returns `false` and changes **neither** account when the withdrawal fails, or
-  when `other` is **this very object**. Decide that with identity (`===` or `!==`), not by
-  comparing owners or balances: a different account with the same owner and balance is a valid
-  target.
-
-Rules for `SavingsAccount`:
-
-- `init` stores `minimumBalance` and calls `super.init`.
-- Its `withdraw` refuses, returning `false`, any withdrawal that would leave less than
-  `minimumBalance`. Otherwise it behaves like `Account.withdraw`.
-- `transfer` is **not** overridden, yet a transfer out of a savings account must respect the
-  minimum, even when the account is used through a variable of type `Account`.
-
-The methods are marked `@discardableResult`, so callers may ignore the returned `Bool`.
-
-Examples:
-
-- `Account(owner: "Ada", balance: 100).withdraw(150)` returns `false`, and the balance stays 100.
-- With balances 100 and 5, `a.transfer(30, to: b)` returns `true` and leaves 70 and 35.
-- `a.transfer(10, to: a)` returns `false`.
-- `SavingsAccount(owner: "Eve", balance: 100, minimumBalance: 20).withdraw(81)` returns
-  `false`, but `withdraw(80)` returns `true`.
-
-**Hint:** write `transfer` in terms of `withdraw` and `deposit`, and deposit only after the
-withdrawal has succeeded. In the override, check the minimum, then call
-`super.withdraw(amount)` for the usual checks.
-
-Hidden tests decide correctness.
+`@discardableResult` lets whoever calls ignore the answer.
 '''
 starter = '''
 /// A bank account. It is a class: every variable that holds it shares one balance.
@@ -6440,8 +6728,32 @@ test("many small transfers balance out") {
     self.expect(!a.transfer(1, to: b), "a is empty now")
 }
 '''
+hints = [
+  { en = "Write `transfer` with the other two: `guard other !== self, withdraw(amount) else { return false }`.", pt = "Escreve o `transfer` com os outros dois: `guard other !== self, withdraw(amount) else { return false }`." },
+  { en = "In the savings account, first the minimum, and then `return super.withdraw(amount)`.", pt = "Na poupança, primeiro o mínimo, e depois `return super.withdraw(amount)`." },
+  { en = "In its `init`, give a value to `minimumBalance` before `super.init`.", pt = "No `init` dela, dá valor ao `minimumBalance` antes do `super.init`." },
+]
+[unit.step.pt]
+title = "Contas e poupanças"
+intro = "Uma regra escrita uma vez, e outra que a muda."
+instructions = '''
+Completa a `Account` e a `SavingsAccount`. Todos os métodos devolvem `true` se o fizeram, e `false`, **sem mudar nada**, se não.
 
+`Account`:
+
+- o `deposit` só aceita quantias acima de 0;
+- o `withdraw` só aceita quantias acima de 0 que o saldo possa pagar. Pode chegar a 0;
+- o `transfer` tira desta e põe na outra. Recusa se não conseguir levantar, ou se a `other` for **este mesmo objecto**: usa o `===`. Outra conta com o mesmo dono e o mesmo saldo serve.
+
+A `SavingsAccount` herda da `Account`, e o `withdraw` dela também recusa descer abaixo do `minimumBalance`. Não voltes a escrever o `transfer`: tem de respeitar o mínimo sozinho.
+
+- uma poupança com 100 e um mínimo de 20: `withdraw(81)` → `false`, `withdraw(80)` → `true`
+
+O `@discardableResult` deixa quem chama ignorar a resposta.
+'''
 [unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
 solution = '''
 /// A bank account. It is a class: every variable that holds it shares one balance.
 class Account {
@@ -6491,28 +6803,217 @@ final class SavingsAccount: Account {
     }
 }
 '''
+justification = '''
+Each operation is a few comparisons and calculations.
+'''
+justification_pt = '''
+Cada operação são umas poucas comparações e contas.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u11-x2-playlist"
+title = "Two players, one volume"
+points = 25
+difficulty = 11
+task = "fix"
+entry = "Player"
+intro = "A shared object that should not be."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+Each `Player` should have **its own** settings. Changing the volume of one changes the volume of all those created with the same `Settings`. **Fix it** without changing the tests: which type should be a value?
+
+```swift
+let base = Settings(volume: 5)
+let kitchen = Player(settings: base)
+let room = Player(settings: base)
+kitchen.louder()     // only the kitchen goes to 6
+```
+'''
+starter = '''
+class Settings {
+    var volume: Int
+    init(volume: Int) { self.volume = volume }
+}
+
+class Player {
+    var settings: Settings
+    init(settings: Settings) { self.settings = settings }
+
+    func louder() {
+        settings.volume = min(10, settings.volume + 1)
+    }
+}
+'''
+tests = '''
+test("each player has its own volume") {
+    let base = Settings(volume: 5)
+    let kitchen = Player(settings: base)
+    let room = Player(settings: base)
+    kitchen.louder()
+    self.equal(kitchen.settings.volume, 6)
+    self.equal(room.settings.volume, 5)
+    self.equal(base.volume, 5)
+}
+test("a player is still shared") {
+    let kitchen = Player(settings: Settings(volume: 1))
+    let same = kitchen
+    same.louder()
+    self.equal(kitchen.settings.volume, 2)
+    self.expect(kitchen === same, "they are the same player")
+}
+test("never above 10") {
+    let p = Player(settings: Settings(volume: 10))
+    p.louder()
+    self.equal(p.settings.volume, 10)
+}
+'''
+hints = [
+  { en = "The player has to be shared; the settings, copied.", pt = "O leitor tem de ser partilhado; as definições, copiadas." },
+  { en = "`struct Settings { var volume: Int }`: the `init` comes for free.", pt = "`struct Settings { var volume: Int }`: o `init` vem de graça." },
+]
+[unit.step.pt]
+title = "Dois leitores, um volume"
+intro = "Um objecto partilhado que não o devia ser."
+instructions = '''
+Cada `Player` devia ter as **suas** definições. Mudar o volume de um muda o de todos os que foram criados com as mesmas `Settings`. **Corrige-o** sem mudar os testes: qual dos tipos devia ser um valor?
+
+```swift
+let base = Settings(volume: 5)
+let kitchen = Player(settings: base)
+let room = Player(settings: base)
+kitchen.louder()     // só a cozinha passa a 6
+```
+'''
+[unit.step.gabarito]
 time = "O(1)"
 space = "O(1)"
+solution = '''
+struct Settings {
+    var volume: Int
+}
+
+class Player {
+    var settings: Settings
+    init(settings: Settings) { self.settings = settings }
+
+    func louder() {
+        settings.volume = min(10, settings.volume + 1)
+    }
+}
+'''
 justification = '''
-Every method does a constant number of comparisons, at most one subtraction and one addition,
-and no loops or allocations, so each runs in **O(1)** time and **O(1)** extra space. Creating an
-account is one small heap allocation holding two or three stored properties.
+A sum and a comparison. Copying a struct with one number costs nothing.
+'''
+justification_pt = '''
+Uma soma e uma comparação. Copiar um struct com um número não custa nada.
+'''
 
-The correctness argument rests on three class features:
+[[unit.step]]
+kind = "challenge"
+id = "sw-u11-x3-shapes"
+title = "Shapes"
+points = 30
+difficulty = 11
+task = "complete"
+entry = "Shape"
+intro = "One class for all, and an area for each."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`Shape` knows how to describe itself with its `area()`. **Complete** `Rectangle`, with `width` and `height`, and `Square`, which inherits from `Rectangle` and is created with only a `side`. Do not write `describe` again.
 
-- **Encapsulation.** `balance` is `private(set)`, so only `deposit` and `withdraw` can change
-  it, and both reject non-positive amounts. `Account.withdraw` never goes below 0, and the
-  override never below `minimumBalance`. These invariants hold no matter who holds a reference.
-- **Identity.** `other !== self` compares references, which is exactly what "the same account"
-  means. Comparing owners or balances would wrongly refuse a transfer to a different account
-  that merely looks the same, and `==` is not even available without `Equatable`.
-- **Dynamic dispatch.** `transfer` calls `withdraw` on `self`. When `self` is a
-  `SavingsAccount`, even through a reference typed `Account`, Swift runs the override, so the
-  minimum-balance rule applies to transfers with no extra code. Because the deposit happens
-  only after a successful withdrawal, a failed transfer leaves both accounts untouched.
+- `Rectangle(width: 3, height: 4).describe()` → `"rectangle with area 12"`
+- `Square(side: 5).describe()` → `"square with area 25"`
+'''
+starter = '''
+class Shape {
+    let name: String
+    init(name: String) { self.name = name }
+    func area() -> Int { return 0 }
+    func describe() -> String { return "\(name) with area \(area())" }
+}
 
-A struct could not model this: copying an account would duplicate its money, and a transfer
-would change copies instead of the accounts the caller holds.
+class Rectangle: Shape {
+    let width: Int
+    let height: Int
+
+    init(width: Int, height: Int, name: String = "rectangle") {
+        self.width = width
+        self.height = height
+        super.init(name: name)
+    }
+    // TODO: its area
+}
+
+final class Square: Rectangle {
+    init(side: Int) {
+        // TODO: a square is a rectangle with equal sides, called "square"
+        super.init(width: side, height: 1)
+    }
+}
+'''
+tests = '''
+test("rectangle") {
+    self.equal(Rectangle(width: 3, height: 4).area(), 12)
+    self.equal(Rectangle(width: 3, height: 4).describe(), "rectangle with area 12")
+}
+test("square") {
+    self.equal(Square(side: 5).area(), 25)
+    self.equal(Square(side: 5).describe(), "square with area 25")
+}
+test("all together") {
+    let shapes: [Shape] = [Square(side: 2), Rectangle(width: 1, height: 10), Shape(name: "dot")]
+    self.equal(shapes.map { $0.area() }, [4, 10, 0])
+}
+'''
+hints = [
+  { en = "`override func area() -> Int { return width * height }`", pt = "`override func area() -> Int { return width * height }`" },
+  { en = "`super.init(width: side, height: side, name: \"square\")`", pt = "`super.init(width: side, height: side, name: \"square\")`" },
+]
+[unit.step.pt]
+title = "Figuras"
+intro = "Uma classe para todas, e uma área para cada."
+instructions = '''
+A `Shape` sabe descrever-se com a sua `area()`. **Completa** a `Rectangle`, com `width` e `height`, e a `Square`, que herda da `Rectangle` e se cria só com um `side`. Não voltes a escrever o `describe`.
+
+- `Rectangle(width: 3, height: 4).describe()` → `"rectangle with area 12"`
+- `Square(side: 5).describe()` → `"square with area 25"`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+class Shape {
+    let name: String
+    init(name: String) { self.name = name }
+    func area() -> Int { return 0 }
+    func describe() -> String { return "\(name) with area \(area())" }
+}
+
+class Rectangle: Shape {
+    let width: Int
+    let height: Int
+
+    init(width: Int, height: Int, name: String = "rectangle") {
+        self.width = width
+        self.height = height
+        super.init(name: name)
+    }
+
+    override func area() -> Int { return width * height }
+}
+
+final class Square: Rectangle {
+    init(side: Int) {
+        super.init(width: side, height: side, name: "square")
+    }
+}
+'''
+justification = '''
+One multiplication per shape. The square uses the area of the rectangle.
+'''
+justification_pt = '''
+Uma multiplicação por figura. O quadrado usa a área do rectângulo.
 '''
 
 # ── g3-types ────────────────────────────────────────────────────────────
