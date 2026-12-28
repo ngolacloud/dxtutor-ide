@@ -291,9 +291,11 @@ fn a_container_lesson_builds_and_runs_through_the_ide() {
          [[unit.step]]\nkind = \"concept\"\nid = \"dk-lesson-c\"\ntitle = \"L\"\npoints = 5\n\n\
          [[unit.step.lesson]]\nkind = \"run\"\nid = \"r\"\noutput = \"rice\"\ncode = '''\n{code}'''\n"
     );
+    let drill = "\n[[unit.step]]\nkind = \"drill\"\nid = \"dk-drill\"\ntitle = \"D\"\nprompt = \"Type it.\"\n\
+                 target = \"FROM alpine:3.24.4\\n\"\nline_comments = [\"The base.\"]\n";
     std::fs::write(
         dir.path().join("courses/docker.toml"),
-        format!("{toml}{lesson}"),
+        format!("{toml}{lesson}{drill}"),
     )
     .unwrap();
     let path = dir.path().to_str().unwrap();
@@ -353,16 +355,9 @@ fn a_container_lesson_builds_and_runs_through_the_ide() {
     assert_eq!((ran.ok, ran.stdout.as_str()), (true, "rice\n"));
 
     // Os exercícios que ainda não são lições continuam a ler-se, sem motor.
-    let (_, courses) = tutor_plugins::load_dir(dir.path()).unwrap();
-    let drill = courses[0]
-        .units
-        .iter()
-        .flat_map(|u| &u.steps)
-        .find(|s| s.kind == StepKind::Drill)
-        .unwrap();
     let (exit, _) = run(
         &["--course-dir", path],
-        &serde_json::to_string(&ask(&drill.id, &drill.target)).unwrap(),
+        &serde_json::to_string(&ask("dk-drill", "FROM alpine:3.24.4\n")).unwrap(),
     );
     assert_eq!(exit, 0);
 }
