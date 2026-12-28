@@ -41,7 +41,10 @@ cpp, sql.
   `cargo test -p tutor-course-env` (um runtime falso: plano, build aprovado, opções do `run`, relatórios);
   os passos ao vivo do Kubernetes correm no cluster de prática que a IDE mantém com o delonix da máquina
   (`tutor_course_env::cluster`, estado só dela em `<dados>/dxtutor/practice-cluster`): o avaliador pede cada `kubectl`
-  à IDE (`EngineCall.namespace`) e ela decide-o pelo `livecheck::cluster_call` e volta a verificar o manifesto;
+  à IDE (`EngineCall.namespace`) e ela decide-o pelo `livecheck::cluster_call` e volta a verificar o manifesto; num Mac
+  (`Host::guest`) o delonix corre dentro da máquina Linux dele por `delonix machine ssh`, com o armazenamento do cluster em
+  `~/.local/share/dxtutor-practice` de lá: **nunca** pôr um `DELONIX_ROOT` no `delonix` do Mac, que com ele procura outra
+  máquina;
   com um runtime a sério, `DXTUTOR_REAL_COURSE_ENV=<curso com .devcontainer/> cargo test -p tutor-course-env -- --ignored` (usa o
   armazenamento de imagens do utilizador: só a pedido; ≈7 min na primeira vez).
 - **Fonte única dos cursos: `courses/<id>/`** (plugin oficial completo, publicado em
