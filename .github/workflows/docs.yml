@@ -1,0 +1,59 @@
+name: docs
+# A documentação oficial (docs/site, VitePress) no GitHub Pages: https://ngolacloud.github.io/dxtutor-ide/
+# Um PR só constrói (prova que as ligações e a referência estão certas); um push na develop publica.
+on:
+  push:
+    branches: [develop]
+    paths:
+      - "docs/site/**"
+      - "ui-app/src/features/*/notes.ts"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths:
+      - "docs/site/**"
+      - "ui-app/src/features/*/notes.ts"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Construir o site
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 } # a data de cada página vem do git
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: docs/site/package-lock.json }
+      - run: npm ci
+        working-directory: docs/site
+      - run: npm run build
+        working-directory: docs/site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: docs/site/.vitepress/dist
+          include-hidden-files: true
+          retention-days: 7
+
+  publish:
+    name: Publicar no GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop'
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write # empurra o ramo gh-pages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: site, path: docs/site/.vitepress/dist }
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash docs/site/scripts/publish.sh
