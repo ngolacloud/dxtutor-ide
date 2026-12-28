@@ -23,10 +23,3 @@ export const nodeStatus = (issues: Issue[], nodeId: string): "ok" | "wip" =>
  *  Sprint 1 (todo/backlog), senão 1. */
 export const autoSprint = (issues: Issue[]): number =>
   issues.some((i) => i.sprint === 0 && ["todo", "backlog"].includes(i.stage)) ? 0 : 1;
-
-/** Quantas issues de um sprint esperam validação funcional (`func`) e quantas ficaram
- *  bloqueadas em desenvolvimento (`dev`) — o resumo no fim de `runSprint`. */
-export const sprintCounts = (issues: Issue[], sprint: number): { func: number; dev: number } => ({
-  func: issues.filter((i) => i.sprint === sprint && i.stage === "func").length,
-  dev: issues.filter((i) => i.sprint === sprint && i.stage === "dev").length,
-});

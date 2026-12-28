@@ -1,0 +1,82 @@
+# What the guided deploy applies. The image is always one the `image` workflow
+# published and signed, by digest: scripts/use-image.sh writes that line.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: __NAME__
+  labels:
+    app.kubernetes.io/name: __NAME__
+spec:
+  # One pod, because the example keeps its notes in memory: two would answer
+  # differently. With real storage, raise it (a canary needs at least 3).
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: __NAME__
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: __NAME__
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: __NAME__
+          image: ghcr.io/__OWNER_LOWER__/__NAME__:not-published-yet
+          ports:
+            - name: http
+              containerPort: __PORT__
+          env:
+            - name: APP_ENV
+              value: production
+            # out of the Service before it stops answering
+            - name: DRAIN_DELAY
+              value: 5s
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health/ready
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: __HEALTH__
+              port: http
+            initialDelaySeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: __MEMORY__
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # the only place the service can write to
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: __NAME__
+  labels:
+    app.kubernetes.io/name: __NAME__
+spec:
+  selector:
+    app.kubernetes.io/name: __NAME__
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

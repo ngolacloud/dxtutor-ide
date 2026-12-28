@@ -46,9 +46,9 @@ function projectIssue(it: any): any {
 function seedRichBoard(): void {
   BMod.BL.issues = [
     { id: "DX-1", type: "feature", pts: 3, stage: "backlog", attempts: 0, res: null, note: "", model: null, branch: null, agent: "be", sprint: 0 },
-    { id: "DX-2", type: "fix", pts: 2, stage: "dev", attempts: 1, res: [{ n: "a::x", ok: false }], note: "reprovado em teste: a::x", model: "claude", branch: "fix/dx-2-corrige", agent: "fe", sprint: 0 },
+    { id: "DX-2", type: "fix", pts: 2, stage: "dev", attempts: 1, res: [{ n: "a::x", ok: false }], note: "failed in test: a::x", model: "claude", branch: "fix/dx-2-corrige", agent: "fe", sprint: 0 },
     { id: "DX-3", type: "feature", pts: 5, stage: "test", attempts: 0, res: null, note: "", model: "gemini", branch: "feature/dx-3-skeleton", agent: "be", sprint: 1 },
-    { id: "DX-4", type: "feature", pts: 2, stage: "func", attempts: 0, res: [{ n: "t::a", ok: true }, { n: "t::b", ok: true }], note: "passou à 1.ª tentativa", model: "codex", branch: "feature/dx-4-web", agent: "fe", sprint: 1 },
+    { id: "DX-4", type: "feature", pts: 2, stage: "func", attempts: 0, res: [{ n: "t::a", ok: true }, { n: "t::b", ok: true }], note: "passed on attempt 1", model: "codex", branch: "feature/dx-4-web", agent: "fe", sprint: 1 },
     { id: "DX-5", type: "feature", pts: 3, stage: "done", attempts: 0, res: [{ n: "t::ok", ok: true }], note: "", model: "claude", branch: "feature/dx-5", merged: "a1b2c3d", agent: "db", sprint: 0 },
   ];
 }
@@ -119,25 +119,26 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
     expect(BMod.BL.view).toBe(0);
   });
 
-  /* ADR-0006, R3a: «Delegar» corre a issue com o agente real (aqui, falso): ramo gitflow →
-     o agente escreve → commit do que mudou → testes do projecto → validação funcional. */
-  it("delegate: com agente, cria o ramo, o agente implementa, commita e passa nos testes do projecto → func", async () => {
+  /* ADR-0014 P7b: quem entrega uma issue ao Co-Dev é o Project; este quadro di-lo e não mexe em nada, haja agente ou não */
+  it("delegate: mesmo com agente, diz que não corre aqui — sem ramo, sem commit, a issue onde estava", async () => {
     const it = BMod.mkIssue({ title: "Lista de encomendas", agent: "be", sprint: 0, stage: "todo" });
-    const story = vi.fn(async () => { workspaceApi().writeFile(store().workspaceStore.root + "src/orders.rs", "pub fn list() {}\n"); });
     vi.spyOn(services.codev!, "agentAvailable").mockReturnValue(true);
-    vi.spyOn(services.codev!, "agentStory").mockImplementation(story as never);
-    w.DXR = { root: "/proj", git: true, projectCmd: (k: string) => (k === "test" ? { cmd: "cargo test" } : null), exec: vi.fn(async () => ({ ok: true })) };
+    const before = gitState().GIT.order.length, branch = gitState().gitStore.branch;
     try {
       BMod.BL.view = -1; const host = renderInto();
       click(host.querySelector(`[data-action="delegate"][data-on="${it.id}"]`)!);
-      await vi.waitFor(() => expect(it.stage).toBe("func"));
-      expect(story).toHaveBeenCalledWith({ id: it.id, title: "Lista de encomendas", type: "feature", pts: it.pts, note: "" });
-      expect(it.branch).toMatch(/^feature\/dx-\d+-lista-de-encomendas/);
-      expect(gitState().GIT.c[gitState().GIT.order[0]].m).toBe(`feat: Lista de encomendas (${it.id})`);
-      expect(gitState().GIT.c[gitState().GIT.order[0]].files).toEqual([store().workspaceStore.root + "src/orders.rs"]);
-      expect(w.DXR.exec).toHaveBeenCalledWith("cargo test");
-      expect(gitState().gitStore.branch).toBe("develop"); // volta a develop no fim
-    } finally { vi.restoreAllMocks(); delete w.DXR; }
+      await vi.waitFor(() => expect(document.getElementById("ag-msgs")!.textContent).toMatch(/There is no agent available/));
+      expect([it.stage, it.branch ?? null, gitState().GIT.order.length, gitState().gitStore.branch]).toEqual(["todo", null, before, branch]);
+    } finally { vi.restoreAllMocks(); }
+  });
+
+  it("run-sprint: di-lo uma vez e acaba (percorrer issues que não mudam de coluna não acabava)", async () => {
+    document.getElementById("ag-msgs")!.innerHTML = "";
+    BMod.BL.issues.length = 0;
+    const a = BMod.mkIssue({ title: "um", agent: "be", sprint: 0, stage: "backlog" }), b = BMod.mkIssue({ title: "dois", agent: "fe", sprint: 0, stage: "todo" });
+    await BMod.runSprint(0);
+    expect(document.getElementById("ag-msgs")!.textContent!.match(/There is no agent available/g)).toHaveLength(1);
+    expect([a.stage, b.stage]).toEqual(["todo", "todo"]);
   });
 
   it("entrar em Teste sem um comando de testes devolve a issue, com o porquê — um lint não é um teste", async () => {
@@ -146,22 +147,9 @@ describe("dispatch delegado (data-action) — Fase 4", () => {
     w.DXR = { root: "/proj", git: true, projectCmd: (k: string) => (k === "lint" ? { cmd: "npm run lint" } : null), exec };
     try {
       await BMod.dropIssue(it.id, "test");
-      expect([it.stage, it.note]).toEqual(["dev", "sem testes do projecto"]);
+      expect([it.stage, it.note]).toEqual(["dev", "no project tests"]);
       expect(exec).not.toHaveBeenCalled();
     } finally { delete w.DXR; }
-  });
-
-  it("delegate: o agente não mudou nada → fica em dev com a nota, sem commit", async () => {
-    const it = BMod.mkIssue({ title: "nada", agent: "be", sprint: 0, stage: "todo" });
-    vi.spyOn(services.codev!, "agentAvailable").mockReturnValue(true);
-    vi.spyOn(services.codev!, "agentStory").mockImplementation((async () => {}) as never);
-    const before = gitState().GIT.order.length;
-    try {
-      await BMod.delegate(it.id);
-      expect(it.stage).toBe("dev");
-      expect(it.note).toBe("o agente não alterou ficheiros");
-      expect(gitState().GIT.order.length).toBe(before);
-    } finally { vi.restoreAllMocks(); }
   });
 
   /* 2026-12-22: one board — with the agent, the folder's board is the Project's (what `/backlog` + `/project` fill) */
@@ -253,5 +241,31 @@ describe("caracterização do motor — produtor Studio→backlog (a extrair)", 
     expect(a.id).toBe("DX-11");
     expect(b.id).toBe("DX-12");
     expect(BMod.BL.issues.length).toBe(2);
+  });
+});
+
+describe("o que o quadro acrescenta ao corpo base (ADR-0012 B6f)", () => {
+  it("uma issue tua leva o «Y» e o sprint à direita", () => {
+    seedRichBoard();
+    BMod.BL.issues[0].owner = "you";
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    STORE.VIEW.board({}, host);
+    const who = host.querySelector(".kc-m")!;
+    expect(who.querySelector(".av")!.textContent).toBe("Y");
+    expect(who.querySelector(".tag")!.textContent).toBe("S1");
+    host.remove();
+  });
+
+  it("validar com o harness «explain» pede a explicação, com o título da issue por baixo", () => {
+    seedRichBoard();
+    const h = TMod.HARN, prev = { ...h };
+    Object.assign(h, { explain: true, review: false });
+    try {
+      BMod.BL.issues[3].title = "The issue's title";
+      BMod.approveIssue("DX-4");
+      const ps = [...document.querySelectorAll("p")].filter((p) => p.textContent === "The issue's title");
+      expect(ps).toHaveLength(1);
+    } finally { Object.assign(h, prev); }
   });
 });

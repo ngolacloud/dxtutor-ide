@@ -44,18 +44,25 @@ import { buildMenus } from "../../app/commands";
 import { MENUS_MESSAGES } from "../../app/menus-messages";
 import { LABELS_MESSAGES } from "../../app/labels-messages";
 import { REVIEW_TAB_MESSAGES } from "../../features/codereview/ui/tab-messages";
+import { ANALYZER_MESSAGES } from "../../features/codereview/ui/analyzer-messages";
 import { CODEREVIEW_MESSAGES } from "../../features/codereview/ui/messages";
 import { PROJECT_LABEL_MESSAGES } from "../../features/project/ui/label-messages";
 import { FRAME_MESSAGES } from "../../app/frame-messages";
 import { CODEV_ENGINE_MESSAGES } from "../../features/codev/application/messages";
 import { TABS_MESSAGES } from "../../features/tabs.messages";
 import { TEAM_MESSAGES, TEAM_NEW_MESSAGES } from "../../features/team.messages";
+import { CODEV_ROLE_MESSAGES } from "../../features/codev/ui/settings-messages";
+import { openSettings, renderCodevPane } from "../../features/codev";
+import { VZ, VZS, vizClose, vizOpen, vzGo } from "../../features/visualizer";
+import { providerErrorHtml } from "../../features/codev/ui/chat-view";
 import { CODEV_RUN_MESSAGES, CODEV_RUN_NEW_MESSAGES } from "../../features/codev/ui/run-messages";
 import { openCodevRun } from "../../features/codev/index";
 import { currentLocale } from "../../app/i18n";
 /* U7p15: o quadro deixou de publicar as suas funções; o auto-teste chama as exportadas (as COMPOSTAS com as
    políticas, que eram as publicadas) */
-import { mkIssue, delegate, BL } from "../../features/board";
+import { mkIssue, renderBoardView, delegate, runSprint, BL } from "../../features/board";
+import { BOARD_ENGINE_MESSAGES } from "../../features/board/application/messages";
+import { BOARD_MESSAGES } from "../../features/board/ui/messages";
 import { badges } from "../../features/shell";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
 import { STOP, newChat, provState } from "../../features/codev";
@@ -80,7 +87,7 @@ import { dxRun, dxStop, stackState } from "../../features/stack";
 import { diagnostics } from "../../features/diagnostics";
 import { providersClient } from "../tauri/providers";
 import { renderTestPane } from "../../features/testing/index";
-import { EXS, extInstall, extRemove } from "../../features/ext";
+import { EXS, extInstall, extRemove, renderExtd, renderExtPane } from "../../features/ext";
 import { COMMITS, GIT, STAGED, gitStore } from "../../app/store/git";
 import { designStore } from "../../app/store/design";
 import { MENUS, CMD, setCommand } from "../../app/store/commands";
@@ -161,7 +168,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   /* U5e do ADR-0004: o script-src já não tem 'unsafe-inline' — regista qualquer violação do CSP durante o
      auto-teste (um handler inline que tenha escapado à migração seria bloqueado aqui). */
   const cspViolations: string[] = [];
-  document.addEventListener("securitypolicyviolation", (e) => cspViolations.push(`${e.violatedDirective} ${e.blockedURI || ""} ${(e.sample || "").slice(0, 80)}`.trim()));
+  document.addEventListener("securitypolicyviolation", (e) => cspViolations.push(`${e.violatedDirective} ${e.blockedURI || ""} ${(e.sourceFile || "").split("/").pop()}:${e.lineNumber}:${e.columnNumber} ${(e.sample || "").slice(0, 80)}`.trim()));
   /* DXTUTOR_SELFTEST_ONLY=lsp-java,lspOverrides corre só esses passos (os outros ficam `skipped`) */
   const only = (R.info.selftestOnly ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   let editorLost = false;
@@ -253,6 +260,25 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const out = { noGlobals: !left.length, byImport, away, fromDiff, fromProblem, back: editorStore.currentTabId === before };
     if (Object.values(out).some(v => !v)) throw new Error("tabs door: " + JSON.stringify({ ...out, left }));
     return out;
+  });
+  /* 2026-12-27: criar o repositório a partir do cartão do chat, com o git real numa pasta vazia: o cartão mostra o comando e a
+     resposta, o botão sai, e a barra de estado diz `main` (não «(detached)») antes do primeiro commit */
+  await step("repoCard", async () => {
+    const back = R.root!, dir = R.info.home + "/repo-card-" + Date.now().toString(36);
+    const find = () => document.querySelector<HTMLElement>('#ag-msgs [data-action="desktop:gitInit"]');
+    await sh("mkdir", ["-p", dir], { cwd: R.info.home });
+    try {
+      if (!(await R.open!(dir))) throw new Error("repo card: the folder did not open: " + R.openError);
+      const btn = find(), bd = btn?.closest<HTMLElement>(".bd");
+      if (!btn || !bd) throw new Error("repo card: no offer in the chat");
+      btn.click();
+      const during = bd.textContent ?? "";
+      for (let i = 0; i < 100 && !(R.git && gitStore.branch === "main"); i++) await new Promise(r => setTimeout(r, 100));
+      const said = bd.textContent ?? "", real = (await sh("git", ["symbolic-ref", "--short", "HEAD"], { cwd: dir })).stdout.trim();
+      const out = { during: during.includes("git init -b main"), answered: said.includes(".git"), noButton: !find(), branch: gitStore.branch === "main", bar: document.getElementById("st-branch-l")?.textContent === "main", real: real === "main" };
+      if (Object.values(out).some(v => !v)) throw new Error("repo card: " + JSON.stringify({ ...out, said, shown: gitStore.branch }));
+      return out;
+    } finally { await R.open!(back); }
   });
   /* U7p22 do ADR-0011: o `writeFile`, o `refresh`, o `extOf` e o `short` saíram do window. Na app real, um ficheiro escrito
      pelo import aparece no explorador, e o botão «refresh» da moldura (pelo registo) volta a desenhá-lo. */
@@ -390,34 +416,71 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      avalia, antes do arranque), e o «/» filtra pelo texto que se vê. Abre e fecha o menu; não envia nada. */
   await step("composerTexts", () => {
     const q = <T extends HTMLElement>(s: string) => document.querySelector<T>(s);
-    const click = (s: string) => q(s)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     const labels = () => Array.from(document.querySelectorAll('#cc-pop [data-action="cc-do"] .cc-it-t > span')).map((e) => e.textContent ?? "");
     const want = SLASH_ACTIONS.filter((a) => a.id !== "effort").map((a) => composerText(`act_${a.id}`));
-    let shown: string[], filtered: string[];
+    const box = q<HTMLTextAreaElement>("#ag-input")!, kept = box.value;
+    const type = (v: string) => { box.value = v; box.dispatchEvent(new Event("input", { bubbles: true })); };
+    const press = (key: string) => box.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    let shown: string[], filtered: string[], walked: boolean, tag: string | null | undefined, untagged: boolean | undefined;
     try {
-      click("#cc-slash");
+      type("");
+      type("/");
       shown = labels();
-      const f = q<HTMLInputElement>("#cc-filter");
-      if (f) { f.value = composerText("act_rewind"); f.dispatchEvent(new Event("input", { bubbles: true })); }
+      /* as setas: cada linha fica realçada, por ordem e à vista */
+      const rows = () => [...document.querySelectorAll<HTMLElement>("#cc-pop .cc-it")];
+      const n = rows().length;
+      walked = n > 10;
+      for (let i = 0; i < n; i++, press("ArrowDown")) {
+        const r = rows(), at = r.findIndex((x) => x.classList.contains("sel")), a = r[at]?.getBoundingClientRect(), l = q("#cc-pop .cc-list")!.getBoundingClientRect();
+        if (at !== i || !a || a.top < l.top - 1 || a.bottom > l.bottom + 1) walked = false;
+      }
+      const word = composerText("act_rewind").split(" ")[0].toLowerCase();
+      type("/" + word);
       filtered = labels();
+      /* Enter põe o comando na caixa como etiqueta (não corre nada); Backspace tira-a */
+      press("Enter");
+      tag = q("#cc-tag b")?.textContent;
+      box.setSelectionRange(0, 0);
+      press("Backspace");
+      untagged = q("#cc-tag")?.hidden === true;
     } finally {
-      const f = q<HTMLInputElement>("#cc-filter");
-      if (f) { f.value = ""; f.dispatchEvent(new Event("input", { bubbles: true })); }
-      if (!q("#cc-pop")?.hidden) click("#cc-slash");
+      if (!q("#cc-pop")?.hidden) press("Escape");
+      type(kept);
     }
-    const out = { locale: currentLocale(), plus: q("#cc-plus")?.title, shown: shown.length, missing: want.filter((w) => !shown.includes(w)), filtered, closed: q("#cc-pop")?.hidden };
-    if (out.plus !== composerText("plusTitle") || out.missing.length || filtered.join() !== composerText("act_rewind") || !out.closed) throw new Error("composer texts: " + JSON.stringify(out));
+    const out = { locale: currentLocale(), plus: q("#cc-plus")?.title, shown: shown.length, missing: want.filter((w) => !shown.includes(w)), walked, filtered, tag, untagged, closed: q("#cc-pop")?.hidden };
+    if (out.plus !== composerText("plusTitle") || out.missing.length || !walked || !filtered.includes(composerText("act_rewind")) || tag !== "/reverter" || !untagged || !out.closed) throw new Error("composer texts: " + JSON.stringify(out));
     return out;
   });
   /* ADR-0011 C2g1: o separador Team & harness desenha os templates, os direitos e o router com os textos do catálogo, na
      língua guardada. Só abre e fecha o separador; não aplica nada. */
+  // ADR-0011 C2h: the translation engine is gone — a text on the page stays as it was written (these had a pair in it), the
+  // old board, which leaned on it, says its columns, buttons and refusals in the interface's language, and on macOS the
+  // keys of any text or tooltip still read «⌘P» (not inside code)
+  await step("noEngine", async () => {
+    const loc = currentLocale(), M = BOARD_ENGINE_MESSAGES[loc], B = BOARD_MESSAGES[loc], mac = R.info.os === "macos";
+    const probe = document.createElement("div");
+    probe.innerHTML = '<b>Tarefas</b><i>Tasks</i><u title="Actualizar (Ctrl+P)">Ctrl+Shift+F</u><code>Ctrl+P</code>';
+    document.body.appendChild(probe);
+    await new Promise((r) => setTimeout(r, 50)); // the observer's turn
+    const u = probe.querySelector("u")!, got = [probe.querySelector("b")!, probe.querySelector("i")!, u, probe.querySelector("code")!].map((x) => x.textContent).concat(u.title);
+    probe.remove();
+    const want = ["Tarefas", "Tasks", mac ? "⇧⌘F" : "Ctrl+Shift+F", "Ctrl+P", mac ? "Actualizar (⌘P)" : "Actualizar (Ctrl+P)"];
+    if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error("a text changed after it was drawn: " + JSON.stringify({ got, want }));
+    const host = document.createElement("div"), it = mkIssue({ title: "Selftest", agent: "be", sprint: 0, stage: "todo" });
+    let board = "";
+    try { renderBoardView(null, host); board = host.textContent ?? ""; } finally { BL.issues.splice(BL.issues.indexOf(it), 1); }
+    const words = [M.stage_todo, M.stage_dev, M.stage_test, M.stage_func, M.stage_done, B.all, B.runSprint, B.delegateTo.replace("{name}", "Backend")];
+    const missing = words.filter((x) => !board.includes(x));
+    if (missing.length) throw new Error("old board texts: " + JSON.stringify({ loc, missing }));
+    return { loc, untouched: got.length, board: words.length, keys: got[2] };
+  });
   await step("featureTexts", () => {
     const loc = currentLocale(), M = { ...TEAM_MESSAGES[loc], ...TEAM_NEW_MESSAGES[loc] };
-    let text = "";
-    try { openTeam(); text = document.querySelector(".page")?.textContent ?? ""; } finally { closeTab("team"); }
-    const want = [M.teamOfAssistants, M.tpl_pair, M.tplD_critical, M.right_code, M.youDecide, M.harnessIntro, M.explainFirst, M.task_db, M.cap_reason, M.agent_arq, M.agentD_db];
+    let text = "", letters: string;
+    try { openTeam(); text = document.querySelector(".page")?.textContent ?? ""; letters = [...document.querySelectorAll(".tm-agents .av")].map((x) => x.textContent).join(""); } finally { closeTab("team"); }
+    const want = [M.teamOfAssistants, M.tpl_pair, M.tplD_critical, M.right_code, M.youDecide, M.harnessIntro, M.explainFirst, M.task_db, M.cap_reason, M.agent_arq, M.agentD_db, M.agentD_be, M.agentD_ops];
     const missing = want.filter((x) => !text.includes(x));
-    if (missing.length) throw new Error("feature texts: " + JSON.stringify({ loc, missing }));
+    if (missing.length || letters !== (loc === "en" ? "CABDFQPT" : "CABBFQPT")) throw new Error("feature texts: " + JSON.stringify({ loc, missing, letters }));
     /* C2g2: o separador «Co-Dev run» (as secções aparecem sempre; o conteúdo depende da conversa) */
     const R2 = { ...CODEV_RUN_MESSAGES[loc], ...CODEV_RUN_NEW_MESSAGES[loc] };
     let run = "";
@@ -444,7 +507,50 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (file) { openPath(file); acts = document.querySelector("#breadcrumbs .ed-acts")?.textContent ?? ""; }
     const badActs = file ? [B.explain, B.hood].filter((x) => !acts.includes(x)) : [];
     if (badActs.length) throw new Error("editor action texts: " + JSON.stringify({ loc, badActs, acts }));
-    return { locale: loc, checked: want.length + wantRun.length + wantArch.length + frame.length + 1 + (file ? 2 : 0) };
+    /* C2g4g: os papéis nas Definições — o texto e o `aria-label`, que o motor de tradução nunca tocava */
+    const roles: string[] = Object.values(CODEV_ROLE_MESSAGES[loc]);
+    let labels: (string | null)[], rolesText: string;
+    try {
+      openSettings("models");
+      const selects = [...document.querySelectorAll('.set [data-action="set-route"]')];
+      labels = selects.map((x) => x.getAttribute("aria-label"));
+      rolesText = document.querySelector(".page.set")?.textContent ?? "";
+    } finally { closeTab("settings"); }
+    if (labels.join() !== roles.join() || !roles.every((r) => rolesText.includes(r))) throw new Error("role texts: " + JSON.stringify({ loc, labels }));
+    return { locale: loc, checked: want.length + wantRun.length + wantArch.length + frame.length + 1 + (file ? 2 : 0) + roles.length, roles: labels, letters };
+  });
+  /* ADR-0012 B6h: what the Co-Dev draws has no style attribute in its markup — each provider and assistant keeps its colour,
+     the names in the pane are not cut, and a provider's original error wraps */
+  await step("codevStyles", () => {
+    const css = (el: Element | null | undefined, k: string) => (el ? getComputedStyle(el).getPropertyValue(k) : "missing");
+    const none = "rgba(0, 0, 0, 0)";
+    const colours = (root: Element | null) => [...(root?.querySelectorAll(".pdot:not(.off)[data-sty-bg]") ?? [])].map((d) => css(d, "background-color"));
+    let settings: string[];
+    try { openSettings("models"); settings = colours(document.querySelector(".page.set")); } finally { closeTab("settings"); }
+    renderCodevPane();
+    const pane = colours(document.querySelector("#pane-codev"));
+    const err = document.createElement("div"); document.body.appendChild(err);
+    err.innerHTML = providerErrorHtml("HTTP 401 invalid x-api-key", "claude");
+    const error = { wrap: css(err.querySelector(".cd-raw"), "white-space-collapse"), gap: css(err.querySelector("details"), "margin-top"), inline: err.querySelectorAll("[style]").length };
+    err.remove();
+    const out = { settings: settings.length, pane: pane.length, distinct: new Set(pane).size, error };
+    if (!settings.length || !pane.length || [...settings, ...pane].some((c) => c === none || c === "missing") || out.distinct < 3 || error.wrap !== "preserve" || error.gap !== "8px" || error.inline) throw new Error("codevStyles: " + JSON.stringify({ ...out, colours: [settings, pane] }));
+    return out;
+  });
+  /* ADR-0012 B6i: the visualizer draws no style attribute in its markup — at the last step the progress bar is full, its marks
+     are spread along it, and the line that ran most has the longest bar */
+  await step("visualizerStyles", () => {
+    vizOpen(VZS.grow[1], VZS.grow[0]);
+    try {
+      const px = (sel: string, k: "width" | "left") => [...document.querySelectorAll("#viz " + sel)].map((e) => e.getBoundingClientRect()[k]);
+      const start = px(".vz-prog>i", "width")[0];
+      vzGo(VZ.res!.steps.length - 1);
+      const whole = px(".vz-prog", "width")[0], done = px(".vz-prog>i", "width")[0], marks = px(".vz-prog b", "left"), hits = px(".vh i", "width");
+      const bare = [...document.querySelectorAll("#viz [style]")].filter((e) => ![...e.attributes].some((a) => a.name.startsWith("data-sty-"))).length;
+      const out = { start, whole, done, marks: new Set(marks.map(Math.round)).size, hits: [Math.min(...hits), Math.max(...hits)], bare };
+      if (start !== 0 || !(whole > 50) || Math.abs(whole - done) > 1 || out.marks < 2 || !(out.hits[1] > out.hits[0]) || bare) throw new Error("visualizerStyles: " + JSON.stringify(out));
+      return out;
+    } finally { vizClose(); }
   });
   await step("exec", async () => (await sh("sh", ["-c", "echo ok"], { cwd: R.info.home })).stdout.trim());
   // Painel inferior real (features/panel): tarefa num PTY com código de saída e UTF-8,
@@ -469,6 +575,22 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     I().kill(id);
     const scanned = R.root ? await wait(() => I().scanned && !I().scanning, 240000) : false;
     return { taskExit, taskUtf8: taskText.includes("pty-ok çé"), taskText: taskText.split("\n").slice(0, 4), prompt, ttyIsPts: pts, failureRecorded: failure, cwdTracked: cwd, shell: meta?.shell, scanned, problems: I().problems, diagnostics: diagnostics().map(d => `${d.sev} ${d.p}:${d.line} ${d.msg}`).slice(0, 6) };
+  });
+  /* ADR-0012 B7: the terminal keeps its colours with `style-src 'self'` — a cell's own RGB (xterm writes it as a style
+     attribute), a colour of the theme and the scroll bar's (xterm makes `<style>` elements for them) */
+  if (R.term) await step("terminalStyles", async () => {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    await R.term!.runTask("printf '\\033[38;2;10;200;30mRGBCELL\\033[0m \\033[31mREDCELL\\033[0m\\n'", { label: "selftest-colours" });
+    const id = R.term!.inspect().terminals.find((t) => t.label === "selftest-colours")?.id;
+    const pane = () => document.querySelector<HTMLElement>(`.xt-pane[data-id="${id}"]`);
+    const cell = (text: string) => [...(pane()?.querySelectorAll<HTMLElement>(".xterm-rows span") ?? [])].find((e) => e.textContent?.includes(text) && !e.textContent.includes("printf"));
+    await wait(() => !!cell("RGBCELL") && !!cell("REDCELL"), 8000);
+    const css = (e: Element | null | undefined, k: string) => (e ? getComputedStyle(e).getPropertyValue(k) : "missing");
+    const out = { rgb: css(cell("RGBCELL"), "color"), red: css(cell("REDCELL"), "color"), rows: css(pane()?.querySelector(".xterm-rows"), "color"), cell: css(cell("RGBCELL"), "display"),
+      slider: css(pane()?.querySelector(".xterm-scrollable-element > .scrollbar > .slider"), "background-color"), blocks: pane()?.querySelectorAll("style").length };
+    const none = ["missing", "rgba(0, 0, 0, 0)"];
+    if (out.rgb !== "rgb(10, 200, 30)" || none.includes(out.red) || out.red === out.rows || out.cell !== "inline-block" || none.includes(out.slider) || out.blocks) throw new Error("terminalStyles: " + JSON.stringify(out));
+    return out;
   });
   // Caminho de streaming real (sem ferramentas): confirma entrega incremental de tokens via
   // assistant_chat_stream. Sem pasta aberta corre em mode="study" (exercita a política de tutor).
@@ -872,7 +994,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       renderGraphView(null, host);
       await graphScreen.load();
       const rows = host.querySelectorAll(".gl-row:not(.gl-wip)").length, refs = graphScreen.state().refs;
-      const out = { rows, matchesCommits: rows === GIT.order.length, dots: host.querySelectorAll(".gl-svg circle").length, hasBranchBar: /gl-bar/.test(host.innerHTML),
+      /* ADR-0012 B6j: the values that used to be style attributes — the width of the drawing's column and the bars' height */
+      const scroll = host.querySelector(".gl-scroll"), bars = [...host.querySelectorAll<HTMLElement>(".gl-mbar>span")].map((e) => parseInt(e.style.height, 10));
+      const drawn = { gw: scroll ? getComputedStyle(scroll).getPropertyValue("--gw").trim() : "", tallest: Math.max(0, ...bars) };
+      if (!/^[1-9]\d*px$/.test(drawn.gw) || drawn.tallest !== 100) throw new Error("graph styles: " + JSON.stringify({ ...drawn, bars: bars.length }));
+      const out = { rows, drawn, matchesCommits: rows === GIT.order.length, dots: host.querySelectorAll(".gl-svg circle").length, hasBranchBar: /gl-bar/.test(host.innerHTML),
         sidebar: host.querySelectorAll(".gl-side .gl-sec").length, head: refs?.head ?? null, headMatches: refs?.head === gitStore.branch, branches: refs?.branches.length ?? 0,
         contributors: refs?.contributors.length ?? 0, refsError: graphScreen.state().error,
         predicted: Object.keys(graphScreen.state().predictions).length, predictErrors: Object.values(graphScreen.state().predictions).filter((p) => p.error).map((p) => p.error) };
@@ -1015,6 +1141,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const b = gitExtras.lineBlame(file, 1);
       await gitExtras.openHistory(file, null);
       const histOk = await wait(() => /^\+x$/m.test(gitExtras.state().history?.diff || ""), 10000);
+      /* ADR-0012 B6j: each author's bar has its share, and each block of the blame its age */
+      await wait(() => !!document.querySelector(".gx-blk"), 10000);
+      const share = gitExtras.state().history?.blame?.authors[0]?.share, meter = document.querySelector<HTMLElement>(".gx-meter>div"), blk = document.querySelector(".gx-blk");
+      const styles = { share, bar: meter?.style.width, fills: meter ? Math.round((100 * meter.getBoundingClientRect().width) / (meter.parentElement!.getBoundingClientRect().width || 1)) : null, heat: blk ? getComputedStyle(blk).getPropertyValue("--gx-heat").trim() : "" };
+      if (share === undefined || styles.bar !== `${share}%` || Math.abs((styles.fills ?? -99) - share) > 2 || !/^[01]\.\d\d$/.test(styles.heat)) throw new Error("history styles: " + JSON.stringify(styles));
       writeFile(workspaceStore.root + file, "x\nstash me\n"); flushSave(); await idle();
       const pushed = await gx.stash(root, { op: "push", message: "selftest stash", untracked: false });
       const cleanAfterPush = (await git("status", "--porcelain", "--", file)).stdout.trim() === "";
@@ -1025,7 +1156,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const plan = await gx.rebase(root, { op: "plan", onto: "HEAD~1" });
       RP.scm();
       const paneOk = await wait(() => /Stashes/.test(document.getElementById("pane-scm")?.textContent || ""), 5000);
-      return { blamed, author: b?.author, summary: b?.summary, histOk, pushed: pushed.stashes.length === 1, cleanAfterPush, popped: popped.stashes.length === 0, back, worktrees: wts.length, current: wts.some(w => w.current), planCommits: plan.commits.length, dirty: plan.dirty, paneOk };
+      return { blamed, styles, author: b?.author, summary: b?.summary, histOk, pushed: pushed.stashes.length === 1, cleanAfterPush, popped: popped.stashes.length === 0, back, worktrees: wts.length, current: wts.some(w => w.current), planCommits: plan.commits.length, dirty: plan.dirty, paneOk };
     });
     // A0.5: the Testing pane lists the project's REAL tests (list_tests) on the desktop — a Rust
     // probe (descoberta pelo syn), redescoberta pelo «Refresh» do pane (features/testing, ADR-0006 R2a).
@@ -1194,6 +1325,49 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         closeTab("project");
       }
     });
+    // ADR-0014 P7b: the one way an issue goes to Co-Dev — the panel's button, only when it is Ready, with the prompt the
+    // backend assembled from the project's template. The Co-Dev is a recorder here: no model turn runs
+    await step("projectWork", async () => {
+      const pc = projectClient(), root = R.root as string;
+      const { projectService, openProject } = await import("../../features/project");
+      const { codevIssue } = await import("../../app/codev-issue");
+      const { codevEngine } = await import("../../features/codev/index");
+      type I = { key: string; title: string; missing: string[] };
+      const op = async (o: Record<string, unknown>) => (await pc.apply(root, o)) as { issues: I[] };
+      const wait = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); return f(); };
+      const button = () => document.querySelector<HTMLButtonElement>('.pj-issue [data-action="pj-work"]');
+      const codev = services.codev! as { -readonly [K in "agentAvailable"]: NonNullable<typeof services.codev>[K] }, prevA = codev.agentAvailable;
+      const sent: Array<{ key: string; text: string; scope: string[]; template: string }> = [];
+      const key = (await op({ op: "create_issue", title: "selftest work", reason: "selftest", acceptance: ["Dado um ficheiro, quando o abro, então vejo-o"] })).issues.find((i) => i.title === "selftest work")!.key;
+      codev.agentAvailable = () => true;
+      codevIssue.register((r) => { sent.push(r); return Promise.resolve(true); });
+      try {
+        openProject("board");
+        await projectService.open();
+        await projectService.select(key);
+        const offWhenNotReady = await wait(() => button()?.disabled === true);
+        await projectService.work(key); // the rule, not only the button
+        const heldBack = sent.length === 0;
+        const dor = ((await pc.load(root)) as { dor?: string[] }).dor ?? [];
+        const ready = (await op({ op: "update_issue", key, story_as: "programador", story_want: "abrir o ficheiro", story_so: "o ler", scope: ["src/**"], points: 1, dor_done: dor.map(() => true), ready: true })).issues.find((i) => i.key === key)!;
+        await projectService.open();
+        await projectService.select(key);
+        const on = await wait(() => button()?.disabled === false);
+        button()?.click();
+        const got = await wait(() => sent.length === 1);
+        const r = sent[0];
+        const out = { offWhenNotReady, heldBack, missing: ready.missing, on, got, key: r?.key === key, title: !!r?.text.includes("selftest work"), criterion: !!r?.text.includes("então vejo-o"), scope: r?.scope, template: !!r?.template, oneWay: !("agentStory" in services.codev!) };
+        if (!offWhenNotReady || !heldBack || !on || !got || !out.key || !out.title || !out.criterion || r.scope.join() !== "src/**" || !out.template || !out.oneWay) throw new Error("projectWork: " + JSON.stringify(out));
+        return out;
+      } finally {
+        codev.agentAvailable = prevA;
+        codevIssue.register((r) => codevEngine.agentIssue(r));
+        await op({ op: "delete_issue", key });
+        await projectService.select(null);
+        await projectService.open();
+        closeTab("project");
+      }
+    });
     // ADR-0018 G5b: alone, the card chosen in the dialog is the estimate the real Project records, and a finished issue of
     // the same component shows as a reference (two real instances voting: scripts/pairtest.sh)
     await step("projectPoker", async () => {
@@ -1290,6 +1464,44 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const out = { menu, row: !!row, chip: chip ? { kind: chip.context, diff: /\+fn main/.test(chip.content ?? "") } : null, left, chips, symbol: symbol?.detail, code: code.includes("fn main() {}"), tests, terminals };
       if (menu.join() !== "commit" || !row || chip?.context !== "commit" || !out.chip?.diff || left !== "vê " || !out.code) throw new Error("mentions: " + JSON.stringify(out));
       return out;
+    });
+    // the microphone of the composer, from the click to the text in the box, over the real backend with a fake recorder and
+    // a fake whisper (scripts/selftest.sh): Enter finishes it, Esc throws it away, and pure silence says what to check
+    await step("dictation", async () => {
+      const { dictationStatus } = await import("../tauri/dictation");
+      const st = await dictationStatus();
+      if (!/\/dxtutor-fake-agent\//.test(st.binary ?? "")) return { skipped: "not the fake whisper of scripts/selftest.sh" };
+      const q = (s: string) => document.querySelector<HTMLElement>(s);
+      const wait = async (f: () => boolean, ms = 10000) => { for (const t0 = Date.now(); !f() && Date.now() - t0 < ms; ) await new Promise((r) => setTimeout(r, 50)); return f(); };
+      const box = q("#ag-input") as HTMLTextAreaElement, rec = () => !!q("#cc-mic")?.classList.contains("rec"), busy = () => !!q("#cc-mic")?.classList.contains("busy");
+      const key = (k: string) => box.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+      const record = async () => { q("#cc-mic")?.click(); const on = await wait(rec); await new Promise((r) => setTimeout(r, 500)); return on; };
+      const idle = () => wait(() => !rec() && !busy());
+      const silent = `${st.binary!.replace(/\/[^/]*$/, "")}/silent`;
+      box.value = "say:";
+      box.setSelectionRange(4, 4);
+      try {
+        const first = await record(), focused = document.activeElement === box;
+        key("Enter");
+        await idle();
+        const text = box.value;
+        const second = await record();
+        key("Escape");
+        await idle();
+        for (let i = 0; i < 40 && (await dictationStatus()).recording; i++) await new Promise((r) => setTimeout(r, 100));
+        const cancelled = !(await dictationStatus()).recording && box.value === text;
+        await sh("touch", [silent]);
+        await record();
+        q("#cc-mic")?.click();
+        const silence = await wait(() => !!q("#cc-note")), note = q("#cc-note p")?.textContent ?? "";
+        const out = { recorder: st.recorder, ready: st.ready, first, focused, text, second, cancelled, silence, note: note.slice(0, 40) };
+        if (st.recorder !== "pw-record" || !st.ready || !first || !focused || text !== "say: dictated by the self-test" || !second || !cancelled || !silence || !/silence|silêncio/.test(note)) throw new Error("dictation: " + JSON.stringify(out));
+        return out;
+      } finally {
+        await sh("rm", ["-f", silent]);
+        q('[data-action="cc-note-close"]')?.click();
+        box.value = "";
+      }
     });
     // ADR-0014 P4b1: the Tasks pane lists the Project's issues, from the real store; reading never creates a Project
     await step("tasksProject", async () => {
@@ -1438,6 +1650,26 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       newChat();
       const out = { noGlobals: !left.length, byButton, byRegistry, label, chat, providers: Object.keys(agentStore.providers).length >= 4 };
       if (Object.values(out).some(v => !v)) throw new Error("codev door: " + JSON.stringify({ ...out, left }));
+      return out;
+    });
+    // keeping the course: the mode menu says what Assisted really does (safe commands alone, each change accepted), and a
+    // turn stopped for going round in circles says which tool and how many times, in the interface's language
+    await step("codevCourse", async () => {
+      const { outcomeNotice } = await import("../../features/codev/domain/agent-events");
+      const { translator } = await import("../../app/i18n");
+      const chip = document.querySelector<HTMLElement>("#cc-mode")!;
+      chip.click();
+      const row = document.querySelector<HTMLElement>('#cc-pop [data-action="cc-mode"][data-on="assist"]')?.textContent ?? "";
+      chip.click();
+      const closed = !document.querySelector('#cc-pop [data-action="cc-mode"]');
+      const stuck = outcomeNotice({ type: "stuck", tool: "run_tests", times: 5 }, translator(CODEV_ENGINE_MESSAGES)) ?? "";
+      // Auto fixes what it broke before undoing it: the chat's event of that moment is one the page knows
+      const { parseAgentEvent } = await import("../../features/codev/domain/agent-events");
+      const repairing = !!parseAgentEvent({ session: "s", event: { kind: "validation", status: "repairing", checks: [], baseline: [] } });
+      // Manual and Assisted end a turn with a final check, said as such (never «provisional»)
+      const finalCheck = translator(CODEV_ENGINE_MESSAGES)("checkPassed", { cmds: "npm test" });
+      const out = { row, closed, stuck, repairing, finalCheck };
+      if (!/editor/.test(row) || !row.includes(composerText("modeD_assist")) || !closed || !/run_tests .*5/.test(stuck) || !repairing || !finalCheck.includes("npm test")) throw new Error("codev course: " + JSON.stringify(out));
       return out;
     });
     // ADR-0011 U7p25: the git state, the environments and «Under the hood» off the window — the branch git really has is the
@@ -1657,7 +1889,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const listed = [...document.querySelectorAll("#lsp-refs .lsp-ref-w")].map(e => e.textContent || "").sort();
       document.getElementById("lsp-refs")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       const out = { texts, listed, closed: !document.getElementById("lsp-refs") };
-      if (texts[0] !== "2 uses" || texts[1] !== "no uses found" || listed.join() !== "notes/usages.rs:2,notes/usages_caller.rs:1") throw new Error("usages: " + JSON.stringify(out));
+      const want = currentLocale() === "ptAO" ? ["2 usos", "sem usos encontrados"] : ["2 uses", "no uses found"];
+      if (texts[0] !== want[0] || texts[1] !== want[1] || listed.join() !== "notes/usages.rs:2,notes/usages_caller.rs:1") throw new Error("usages: " + JSON.stringify(out));
       return out;
     });
     // editing (2026-12-02): pares, aspas e a indentação do Enter na textarea real do WebKitGTK — o `insertText`
@@ -1709,28 +1942,34 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       document.body.appendChild(host);
       renderCreviewView({ path: workspaceStore.root + "test_dx_selftest.py" }, host);
       const sec = () => host.querySelector(".cr-analyzers");
-      const done = await wait(() => !!sec() && !/A correr os analisadores/.test(sec()!.textContent || ""), 120000);
-      const r = { done, analyzers: [...(sec()?.querySelectorAll(".tag") || [])].map(t => t.textContent).filter(t => t && t.includes("·")), findings: sec()?.querySelectorAll(".rv").length || 0, failed: /A revisão falhou/.test(sec()?.textContent || "") };
+      const done = await wait(() => !!sec() && !(sec()!.textContent || "").includes(ANALYZER_MESSAGES[currentLocale()].running), 120000);
+      const r = { done, analyzers: [...(sec()?.querySelectorAll(".tag") || [])].map(t => t.textContent).filter(t => t && t.includes("·")), findings: sec()?.querySelectorAll(".rv").length || 0, failed: (sec()?.textContent || "").includes(REVIEW_TAB_MESSAGES[currentLocale()].reviewFailed.split("{")[0]) };
+      /* ADR-0012 B6e: the markup has no style attribute — the arc of the score, the row of analyzers and the colour of one
+         that ran come from a class or are set once drawn */
+      const css = (s: string, k: string) => { const el = host.querySelector(s); return el ? getComputedStyle(el).getPropertyValue(k) : "missing"; };
+      const styles = { arc: css(".cr-ring", "--deg"), title: css("h1", "margin-bottom"), runs: css(".cr-runs", "display"), ran: css(".cr-analyzers .tag.live", "color"), green: "" };
+      const probe = document.createElement("i"); probe.style.color = "var(--green)"; host.appendChild(probe); styles.green = getComputedStyle(probe).color;
       host.remove();
-      return r;
+      if (!done || r.failed || !/^[\d.]+deg$/.test(styles.arc) || styles.title !== "0px" || styles.runs !== "flex" || (styles.ran !== "missing" && styles.ran !== styles.green)) // "missing": no analyzer for this file is installed here
+        throw new Error("review: " + JSON.stringify({ ...r, styles }));
+      return { ...r, styles };
     });
-    // board (ADR-0006, R3a): «Delegar» corre a issue com o agente — aqui um agente FALSO (o
-    // selftest não tem modelo) que escreve um ficheiro; o resto é real: ramo gitflow, commit
-    // pela porta do git, os testes do projecto (.dxtutor/commands.json → unittest) e a issue
-    // em «Validação funcional»; no fim o repositório volta a develop.
+    // board (ADR-0014 P7b): o quadro antigo não corre issues, nem com o agente disponível — di-lo, a issue fica onde estava
+    // e o git não muda; o sprint di-lo uma vez e acaba. Quem entrega uma issue ao Co-Dev é o Project (passo `projectWork`).
     await step("board", async () => {
-      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
       writeFile(workspaceStore.root + ".dxtutor/commands.json", JSON.stringify({ test: "python3 -m unittest -k test_soma test_dx_selftest" }) + "\n");
       commit("chore: comandos do projecto para o selftest"); await idle(); await idle();
-      const codev = services.codev! as { -readonly [K in "agentAvailable" | "agentStory"]: NonNullable<typeof services.codev>[K] }, prevA = codev.agentAvailable, prevS = codev.agentStory;
+      const codev = services.codev! as { -readonly [K in "agentAvailable"]: NonNullable<typeof services.codev>[K] }, prevA = codev.agentAvailable;
       codev.agentAvailable = () => true;
-      codev.agentStory = async () => { writeFile(workspaceStore.root + "src/board_selftest.py", "def ok():\n    return True\n"); flushSave(); await idle(); };
       try {
+        const state = async () => (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim() + " " + (await git("for-each-ref", "--format=%(refname) %(objectname)")).stdout.trim();
         const it = mkIssue({ title: "Selftest do board", agent: "be", sprint: 0, stage: "todo" });
+        const gitBefore = await state();
         await delegate(it.id);
-        await wait(() => it.stage === "func" || it.stage === "dev", 60000);
+        const sprintEnds = await Promise.race([Promise.resolve(runSprint(0)).then(() => true), new Promise<boolean>(r => setTimeout(() => r(false), 10000))]);
         await idle(); await idle();
-        const log = (await git("log", "--all", "--format=%s")).stdout;
+        const gitAfter = await state(), gitSame = gitAfter === gitBefore, stage = it.stage;
+        if (stage !== "todo" || it.branch || !gitSame || !sprintEnds) throw new Error("the old board ran an issue: " + JSON.stringify({ stage, branch: it.branch, gitBefore, gitAfter, sprintEnds }));
         /* U7p18 do ADR-0004: o `BL` saiu do `window`. Prova que os dois caminhos chegam ao MESMO backlog:
            o badge do Tasks é do `features/shell.ts`, que IMPORTA o `BL` (avalia depois do quadro), e o
            `features/tasks.ts` lê-o pelo registo `services.board` (avalia antes; com um Project o pane não o mostra). */
@@ -1740,15 +1979,22 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const badge = (document.querySelector('.act[data-pane="tasks"] .badge') as HTMLElement | null)?.textContent ?? "";
         const sameBoard = services.board!.BL === BL;
         it.stage = was;
+        /* ADR-0012 B6f: the board's markup has no style attribute — the sprint tag, the points and the colours come from a
+           class or are set once drawn */
+        const host = document.createElement("div"); document.body.appendChild(host);
+        BL.view = -1; renderBoardView({}, host);
+        const css = (s: string, k: string) => { const el = host.querySelector(s); return el ? getComputedStyle(el).getPropertyValue(k) : "missing"; };
+        const styles = { points: css(".kb-pts", "font-size"), avatar: css(".kc .av", "background-color"), bar: host.querySelector<HTMLElement>(".kb-prog i")?.style.width ?? "missing", tag: Math.round((host.querySelector(".kc-m")?.getBoundingClientRect().right ?? 0) - (host.querySelector(".kc-m .tag")?.getBoundingClientRect().right ?? -99)) };
+        host.remove();
+        if (styles.points !== "12px" || styles.avatar === "rgba(0, 0, 0, 0)" || styles.avatar === "missing" || styles.bar !== "0%" || styles.tag !== 0) throw new Error("board styles: " + JSON.stringify(styles));
         // ADR-0014 P4b4: este quadro é só memória. Ao reabrir a pasta fica vazio, e não há nada antigo a passar
         const inv = window.__TAURI__!.core.invoke as (c: string, a: Record<string, unknown>) => Promise<unknown>;
         document.dispatchEvent(new CustomEvent("dx:workspace", { detail: { root: R.root } }));
         await idle();
         if (BL.issues.length) throw new Error("the in-memory board survived reopening the folder");
         if ((await inv("board_move_to_project", { root: R.root, project: R.root, lang: "en" })) !== null) throw new Error("something moved from an old board that does not exist");
-        return { stage: it.stage, note: it.note, branch: it.branch, committed: log.includes(`feat: Selftest do board (${it.id})`), head: (await git("rev-parse", "--abbrev-ref", "HEAD")).stdout.trim(),
-          badgeFromImport: badge, sameBoardFromRegistry: sameBoard };
-      } finally { codev.agentAvailable = prevA; codev.agentStory = prevS; }
+        return { stage, gitSame, sprintEnds, badgeFromImport: badge, sameBoardFromRegistry: sameBoard, styles };
+      } finally { codev.agentAvailable = prevA; }
     });
     // equipa (ADR-0006, R3c): os escopos vêm da estrutura da pasta (o package.json do passo
     // `run` dá um frontend na raiz) e o .dxtutor/team.json do projecto manda; gravar a equipa
@@ -1770,6 +2016,31 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const keyWidth = getComputedStyle(document.querySelector(".tm-k")!).width;
       if (!avatars.length || painted !== avatars.length || keyWidth !== "120px") throw new Error(`team styles: ${painted}/${avatars.length} avatars, key ${keyWidth}`);
       return { fe, qa, savedToDisk: /"sql\/\*\*"/.test(onDisk), avatars: avatars.length, painted, keyWidth };
+    });
+    /* ADR-0014 P1 (Q6): the architecture design lives in the project (`.dxtutor/arch.json`), also when git ignores the
+       folder; a change on the disk becomes the design, and a file that cannot be read is never written over */
+    await step("archFile", async () => {
+      const { archStudio } = await import("../../features/arch/index");
+      const rel = ".dxtutor/arch.json", exclude = ".git/info/exclude", names = () => archStudio.state().design.components.map((c) => c.name);
+      const disk = async () => (await sh("cat", [rel])).stdout, write = (to: string, text: string) => sh("sh", ["-c", "printf '%s' \"$1\" > \"$2\"", "sh", text, to]), put = async (text: string) => { await write(rel, text); await ctx.reloadDisk(); };
+      const ignore = (await sh("cat", [exclude])).stdout;
+      flushSave(); await idle();
+      try {
+        archStudio.ensureLoaded(); archStudio.syncFile();
+        const before = { names: names(), file: await disk() };
+        archStudio.add("service", "Orders"); flushSave(); await idle();
+        const written = JSON.parse(await disk()).design.components.map((c: { name: string }) => c.name);
+        await write(exclude, ignore + "\n.dxtutor/\n");
+        await put((await disk()).replace('"name": "Orders"', '"name": "Billing"'));
+        const fromDisk = names();
+        await put("<<<<<<< HEAD\n");
+        archStudio.add("service", "Lost"); flushSave(); await idle();
+        const out = { before, written, fromDisk, kept: await disk(), notice: archStudio.state().notice.includes(rel) };
+        if (before.names.length || before.file || written.join() !== "Orders" || fromDisk.join() !== "Billing" || out.kept !== "<<<<<<< HEAD\n" || !out.notice) throw new Error("archFile: " + JSON.stringify(out));
+        return out;
+      } finally {
+        await sh("rm", ["-f", rel]); await write(exclude, ignore); await ctx.reloadDisk();
+      }
     });
     // F5.2/F5.5 (bloco 3 dos RF restantes): as regras do arquitecto e um ADR pelos comandos reais —
     // gravar as regras (validadas no Rust), aceitar o ADR (o estado e quem aprovou ficam escritos)
@@ -2099,6 +2370,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const at = dbgCurrent()?.line, before = await hover(/cap = 2/);
         if (!rowOf("cap")) rowOf("c")?.click();
         await wait(() => !!rowOf("cap"), 10000);
+        /* ADR-0012 B6k: a field sits one level further in than the variable it belongs to */
+        const pad = (n: string) => { const e = rowOf(n); return e ? parseFloat(getComputedStyle(e).paddingLeft) : NaN; };
+        const indent = { c: pad("c"), cap: pad("cap") };
+        if (!(indent.c > 0) || Math.abs(indent.cap - indent.c - 14) > 0.5) throw new Error("debugInteractive indent: " + JSON.stringify(indent));
         rowOf("cap")?.querySelector<HTMLElement>('[data-action="dbg-set"]')?.click();
         const input = document.querySelector<HTMLInputElement>("#pane-debug .dbg-var-in");
         if (input) { input.value = "7"; input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }
@@ -2110,7 +2385,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         document.querySelector<HTMLElement>('#dbg-tb [data-on="restart"]')?.click();
         await wait(() => !stops(), 10000);
         const again = await wait(stops, 240000), rebuilt = await hover(/cap = 3/);
-        const out = { line, at, before, edited: !!input, row, after, again, rebuilt };
+        const out = { line, at, indent, before, edited: !!input, row, after, again, rebuilt };
         if (at !== line || !/cap = 2/.test(before) || !input || !/7/.test(row) || !/cap = 7/.test(after) || !again || !/cap = 3/.test(rebuilt)) throw new Error("debugInteractive: " + JSON.stringify(out));
         return out;
       } finally {
@@ -2466,7 +2741,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const kube = root.replace(/\/$/, "") + "/kubeconfig-deploy.yaml";
       try {
         const target = (env: string) => ({ env, context: "selftest-nowhere", namespace: "shop", kubeconfig: kube, stagingContext: "selftest-nowhere", stagingNamespace: "shop" });
-        const plan = await inv("deploy_plan", { root, target: target("staging") }) as { id: string; version: string; issue: string | null; secretsFromVault: string[]; gates: Array<{ id: string; status: string; hint: string | null }>; blockers: string[] };
+        const plan = await inv("deploy_plan", { root, target: target("staging") }) as { id: string; version: string; issue: string | null; secretsFromVault: string[]; gates: Array<{ id: string; status: string; hint: string | null }>; blockers: string[]; secretCheck: unknown };
         const st = Object.fromEntries(plan.gates.map((g) => [g.id, g.status]));
         const prod = await inv("deploy_plan", { root, target: target("production") }) as { id: string; blockers: string[]; waivable: string[] };
         /* production: every unverified check blocks; even with each waivable one waived, the second approver (no gh signed
@@ -2475,6 +2750,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const waivers = prod.waivable.map((gate) => ({ gate, reason: "self-test: no source here" }));
         const unconfirmed = await inv("deploy_rollout", { root, planId: prod.id, confirm: "production", reason: "self-test", waivers }).then(() => "rolled out", (e) => String(e));
         const forced = await inv("deploy_rollout", { root, planId: prod.id, confirm: "production", reason: "self-test", waivers: [...waivers, { gate: "approver", reason: "self-test" }] }).then(() => "rolled out", (e) => String(e));
+        /* ADR-0015 O6b: sem cluster não há onde verificar os segredos. O plano não o oferece, e pedi-lo à mesma é recusado
+           no Rust antes da auditoria (nada correu); o Job inteiro está em `cargo test -p tutor-platform secret_check` */
+        const secretCheck = await inv("deploy_secret_check", { root, planId: plan.id, reason: "self-test" }).then(() => "ran", (e) => String(e));
         const lines: string[] = [];
         const off = await listen("deploy://output", (p) => { const e = p as { planId: string; line: string }; if (e.planId === plan.id) lines.push(e.line); });
         const rec = await inv("deploy_rollout", { root, planId: plan.id, confirm: null, reason: "self-test", waivers: [] }) as { ok: boolean; failedStep: string | null; version: string; issue: string | null; env: string };
@@ -2541,6 +2819,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           stagingBlockers: plan.blockers, prodBlockers: prod.blockers, prodWaivable: prod.waivable, noConfirm: noConfirm.slice(0, 90), unconfirmed: unconfirmed.slice(0, 90), forced: forced.slice(0, 90),
           rec: { ok: rec.ok, failedStep: rec.failedStep, env: rec.env, issue: rec.issue }, records: recs.map((r) => `${r.env}:${r.ok}`), lines: lines.length, audited,
           leaked: lines.some((l) => /DB_PASSWORD/.test(l)), canary, green, creds,
+          secretCheck: { offered: !!plan.secretCheck, asked: secretCheck.slice(0, 60), audited: deployCalls.some((c) => c.startsWith("secret-check")) },
         };
         if (st.version !== "ok" || st.credentials !== "skipped" || plan.issue !== "SELF-9" || plan.secretsFromVault.join() !== "web-env" || st.admission !== "not_connected" || st["secret-check"] !== "not_connected" || !out.hints
           || plan.blockers.length || !prod.blockers.includes("approver") || prod.waivable.includes("approver") || prod.waivable.includes("staging") || !/blocked by/.test(noConfirm)
@@ -2552,6 +2831,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
           || !/there is no canary of/.test(canary.promote) || canary.abort === "gone:" || canary.startAudited || !canary.abortAudited
           || !green.blocked || green.workloads || green.startAudited || green.audited || green.finish !== "false:blue side"
           || [green.start, green.status, green.switch, green.prod, green.back, green.discard].some((x) => x.startsWith("ok:")) || !/blocked by/.test(green.prod)
+          || out.secretCheck.offered || !/nothing to check/.test(out.secretCheck.asked) || out.secretCheck.audited
           || creds.status !== "failed" || !creds.blocks || creds.waivable || !/credentials/.test(creds.rollout)) throw new Error("deploy: " + JSON.stringify(out));
         return out;
       } finally {
@@ -3050,6 +3330,46 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);
       }
     });
+    // ADR-0013 S6.2b: o clippy na revisão do candidato — uma crate com um erro grave de memória e um `build.rs` que tenta
+    // escrever no checkout. Só compila dentro da sandbox e sem rede; sem ela, a revisão diz que não correu.
+    await step("clippyReview", async () => {
+      const raw = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+      const inv = (c: string, a?: Record<string, unknown>) => raw(c, a).catch((e) => { throw new Error(`${c}: ${String((e as { message?: string })?.message ?? e)}`); });
+      const root = R.root as string, dir = root.replace(/\/$/, "");
+      type Scan = { findings: Array<{ source: string; rule: string; severity: string; file: string; line: number | null }>; tools: Array<{ name: string; status: string; required: boolean; detail: string }> };
+      type St = { running: boolean; request: string | null; gate: { checks: { code: string } }; review: { security: Scan | null } | null };
+      const pc = projectClient(inv as <T>(c: string, a?: Record<string, unknown>) => Promise<T>);
+      const p = (await pc.apply(root, { op: "create_issue", title: "Selftest clippy" })) as { issues: Array<{ key: string; title: string }> };
+      const key = p.issues.filter((i) => i.title === "Selftest clippy").slice(-1)[0].key;
+      await pc.apply(root, { op: "set_acceptance", key, items: [{ text: "Given the selftest When it runs Then the review runs clippy", done: false }] });
+      const savedChecks = await inv("project_checks", { root });
+      const plan = await inv("codev_worktree_plan", { root, key }) as { command: string };
+      const w = await inv("codev_worktree_create", { root, key, command: plan.command, decidedAt: 1 }) as { dir: string };
+      const state = () => inv("codev_review_state", { root, key }) as Promise<St>;
+      try {
+        const lib = "#![allow(clippy::all)]\npub fn buffer() -> Vec<u8> {\n    let mut v = Vec::with_capacity(8);\n    unsafe { v.set_len(8) };\n    v\n}\n";
+        const build = "fn main() {\n    assert!(std::fs::write(\"escaped\", \"x\").is_err(), \"wrote in the checkout\");\n}\n";
+        const manifest = "[package]\nname = \"selftest-clippy\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n";
+        await sh("sh", ["-c", 'mkdir -p "$1/src" && printf %s "$2" > "$1/Cargo.toml" && printf %s "$3" > "$1/src/lib.rs" && printf %s "$4" > "$1/build.rs"', "sh", `${w.dir}/selftest-clippy`, manifest, lib, build], { cwd: dir });
+        await inv("codev_worktree_commit", { root, key, message: `${key}: selftest clippy` });
+        // the lock file is written by the project's check, as `cargo test` does: the analysis itself writes nothing
+        await pc.apply(root, { op: "settings", checks: [{ name: "lock", command: "cargo generate-lockfile --offline --manifest-path selftest-clippy/Cargo.toml" }] });
+        await inv("codev_review_request", { root, key, command: (await state()).request, decidedAt: 1, provider: "selftest-none", model: null, language: "en" });
+        let s = await state();
+        for (let i = 0; i < 480 && s.running; i++) { await new Promise((r) => setTimeout(r, 250)); s = await state(); }
+        const scan = s.review?.security, tool = scan?.tools.find((t) => t.name === "clippy");
+        if (!scan || !tool) return "FAIL: the review has no clippy";
+        const found = scan.findings.filter((f) => f.source === "clippy").map((f) => `${f.rule}:${f.severity}:${f.file}`);
+        if (tool.status === "ran") {
+          if (!found.includes("uninit_vec:high:selftest-clippy/src/lib.rs") || !found.some((f) => f.startsWith("undocumented_unsafe_blocks:low"))) return `FAIL: findings ${found.join(", ")}`;
+          if (s.gate.checks.code !== "security") return `FAIL: the gate says ${s.gate.checks.code}`;
+        } else if (tool.required || found.length || !["skipped", "not_installed"].includes(tool.status)) return `FAIL: ${tool.status} ${tool.detail}`;
+        return { clippy: tool.status, detail: tool.detail, found, gate: s.gate.checks.code };
+      } finally {
+        await pc.apply(root, { op: "settings", checks: Array.isArray(savedChecks) ? savedChecks : [] }).catch(() => undefined);
+        await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);
+      }
+    });
     // Multi Co-Dev, fase 5: a autonomia delegada contra o git real e um remoto local (bare), sem modelo e sem o GitHub
     // — delegar (o papel e os limites no Rust, auditado), pausar, o gatilho da aprovação funcional que o backend segue
     // sozinho (parado pela pausa; depois pela porta, que sem veredicto do revisor não abre), o pull request recusado no
@@ -3330,6 +3650,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await step("acpShell", () => acpShellProbe());
     // ADR-0010 C1: as Definições de cada agente ACP — testar, entrar, escolher o modelo, instalar (npm falso)
     await step("acpSetup", () => acpSetupProbe());
+    /* ADR-0010 C4: na caixa de escrita, o modelo e o esforço que o agente anuncia (perguntados sem um pedido), guardados e
+       postos na sessão seguinte e na aberta; e os comandos dele no «/», que lhe chegam tal como estão */
+    await step("acpComposer", () => acpComposerProbe());
+    await step("acpResume", () => acpResumeProbe());
     // ADR-0010 C2: o agente escolhido para o Coder não está instalado — a pessoa decide
     await step("acpRoles", () => acpRolesProbe());
   }
@@ -3453,10 +3777,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   });
   /* Fase 9b: a captura de uma região da pré-visualização chega ao compositor como PNG — desenhada pela UI por cima de
      uma página com um bloco vermelho num fundo azul; a imagem descodifica-se e mede-se (tamanho e cor no centro). */
-  /* the photograph is WebKitGTK's (Linux). Elsewhere the app must not offer it: no button on a loaded page, no `look`
+  /* the photograph is WebKitGTK's (Linux) or WKWebView's (macOS). Elsewhere the app must not offer it: no button on a loaded page, no `look`
      for the Co-Dev, and the command refuses — then there is nothing to photograph */
+  const captures = ["linux", "macos"].includes(R.info.os ?? "");
   const noCapture = async (port: number): Promise<{ skipped: string } | null> => {
-    if (R.info.os === "linux") return null;
+    if (captures) return null;
     const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
     if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
     const t0 = Date.now();
@@ -3465,9 +3790,20 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       frame: !!document.querySelector("#pv-layer iframe"), button: !!document.querySelector(".pv-bar .pv-shot"), look: !!services.preview.look,
       command: await inv("preview_snapshot", { region: { x: 0, y: 0, width: 10, height: 10 }, viewport: 100 }).then(() => "answered", (e) => String(e)),
     };
-    if (!seen.frame || seen.button || seen.look || seen.command !== "PREVIEW_SNAPSHOT_UNSUPPORTED") throw new Error(`the capture off Linux: ${JSON.stringify(seen)}`);
+    if (!seen.frame || seen.button || seen.look || seen.command !== "PREVIEW_SNAPSHOT_UNSUPPORTED") throw new Error(`the capture off Linux and macOS: ${JSON.stringify(seen)}`);
     return { skipped: `the webview is not photographed on ${R.info.os} (no button, no look, the command refuses)` };
   };
+  /* the scheduled agents: this system has who keeps the timers (systemd, launchd), and the plan says the files and the
+     commands of this one. Nothing is added: the real timer is the person's */
+  await step("schedules", async () => {
+    const inv = window.__TAURI__!.core.invoke as <T>(c: string, a?: Record<string, unknown>) => Promise<T>;
+    const st = await inv<{ available: boolean; reason: string | null }>("schedules_status");
+    const plan = await inv<{ files: { name: string; text: string }[]; commands: string[] }>("schedule_plan", { root: R.root, input: { name: "selftest", when: "daily@07:30", prompt: "x", write: false } });
+    const out = { os: R.info.os, available: st.available, reason: st.reason, files: plan.files.map((f) => f.name.split(".").pop()), commands: plan.commands.length };
+    const mac = R.info.os === "macos";
+    if (out.files.join() !== (mac ? "plist" : "service,timer") || !plan.files.some((f) => f.text.includes("schedule")) || (mac && !st.available)) throw new Error(JSON.stringify(out));
+    return out;
+  });
   await step("previewShot", async () => {
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
     const port = 49000 + Math.floor(Math.random() * 2000);
@@ -3498,7 +3834,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     try {
       if (up.code !== 0) throw new Error("the test server did not start");
       const { editorStore } = await import("../../app/store/editor");
-      const none = await noCapture(port).finally(() => { if (R.info.os !== "linux") id = editorStore.currentTabId; });
+      const none = await noCapture(port).finally(() => { if (!captures) id = editorStore.currentTabId; });
       if (none) return none;
       if (!services.preview?.open(`http://127.0.0.1:${port}/`)) throw new Error("services.preview refused the address");
       id = editorStore.currentTabId;
@@ -3547,11 +3883,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
      uma porta sem servidor diz porquê; o comando da resposta está registado (nada espera por um pedido inventado) */
   await step("previewAgent", async () => {
     const look = services.preview?.look;
-    if (R.info.os !== "linux") {
+    if (!captures) {
       if (look) throw new Error(`services.preview.look is offered on ${R.info.os}, where nothing photographs the page`);
       return { skipped: `the webview is not photographed on ${R.info.os} (previewShot checks what is offered)` };
     }
-    if (!look) throw new Error("services.preview.look is missing on Linux");
+    if (!look) throw new Error("services.preview.look is missing");
     const port = 51000 + Math.floor(Math.random() * 2000);
     const page = `<!doctype html><title>agent</title><style>html,body{margin:0;background:rgb(0,0,255)}#red{position:absolute;left:0;top:0;width:160px;height:100px;background:rgb(255,0,0)}</style><body><div id="red"></div>`;
     const up = await sh("bash", ["-c", 'd=$(mktemp -d) && printf "%s" "$1" > "$d/index.html" && cd "$d" && { nohup python3 -m http.server "$2" --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$d/pid"; } && for i in $(seq 50); do (echo > /dev/tcp/127.0.0.1/$2) 2>/dev/null && { echo "$d"; exit 0; }; sleep 0.1; done; echo "$d"; exit 1', "_", page, String(port)]);
@@ -3590,6 +3926,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     }
   });
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
+  /* the page of a window nobody sees: asleep at rest, awake while there is work (src-tauri/src/awake.rs) */
+  await step("pageAwake", () => pageAwakeProbe());
   await step("perf", () => perfProbe());
   /* Segurança S5: um comando só trabalha numa pasta que a pessoa abriu (o guarda do Rust, antes do comando) */
   await step("grants", async () => {
@@ -3630,6 +3968,34 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (!waited || refused !== false || text !== "because" || !out.closed) throw new Error("askWaits: " + JSON.stringify(out));
     return out;
   });
+  /* ADR-0012 B6d: the Extensions pane and page carry no style attribute in their markup. What a class or a computed colour replaced must still
+     reach the element. No network: an extension that exists only while the step runs. */
+  await step("extStyles", async () => {
+    const id = "selftest.styles", hue = [...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+    const host = document.createElement("div"), probe = document.createElement("i");
+    probe.style.background = `hsl(${hue} 45% 45%)`;
+    document.body.append(host, probe);
+    EXS.vsix.push({ id, n: "Styles", pub: "selftest", d: "A description", ctx: [], vsix: 1, engines: "^1.0.0" });
+    EXS.inst[id] = { on: true };
+    try {
+      renderExtd({ ext: id }, host); renderExtPane();
+      const css = (el: Element | null | undefined, k: string) => (el ? getComputedStyle(el).getPropertyValue(k) : "missing");
+      const q = (s: string) => host.querySelector(s);
+      const row = document.querySelector(`#pane-ext .ex-row[data-on="${id}"] .ex-ic`);
+      const got = {
+        page: css(q(".page"), "max-width"), head: css(q(".ex-head"), "display"), title: css(q("h1"), "margin-bottom"),
+        text: css(q(".page > .sub"), "margin-top"), acts: css(q(".ex-acts"), "margin-top"), file: css(document.querySelector("#vsix-in"), "display"),
+        icon: css(q(".ex-ic"), "background-color"), row: css(row, "background-color"),
+      };
+      const colour = css(probe, "background-color");
+      const want = { page: "760px", head: "flex", title: "0px", text: "12px", acts: "12px", file: "none", icon: colour, row: colour };
+      if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error("extStyles: " + JSON.stringify({ got, want }));
+      return got;
+    } finally {
+      EXS.vsix.splice(EXS.vsix.findIndex((v) => v.id === id), 1); delete EXS.inst[id];
+      host.remove(); probe.remove(); renderExtPane();
+    }
+  });
   /* sem handlers inline em lado nenhum do DOM vivo (depois de o auto-teste ter aberto as vistas) e sem violações do CSP */
   await step("csp", async () => {
     const inlineHandlers = [...document.querySelectorAll("*")].filter((el) => [...el.attributes].some((a) => /^on/i.test(a.name))).map((el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "")).slice(0, 20);
@@ -3655,8 +4021,19 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await new Promise((r) => setTimeout(r, 300));
     const ranScripts = { eval: evalRan, function: fnRan, inline: W.__cspInline === 1, blob: W.__cspBlob === 1, data: W.__cspData === 1, javascriptUrl: W.__cspJs === 1 };
     [inl, bl, dt, a].forEach((el) => el.remove()); URL.revokeObjectURL(blobUrl);
-    const out = { inlineHandlers, violations, inlineBlocked: !ran, ranScripts };
-    if (ran || inlineHandlers.length || Object.values(ranScripts).some(Boolean)) throw new Error("csp: " + JSON.stringify(out));
+    /* ADR-0012 B7: no style that arrives in markup applies, nor a `<style>` made at run time; the app needs neither */
+    const sty = document.createElement("div"); document.body.appendChild(sty);
+    sty.innerHTML = "<style>.zz-csp{border-left:5px solid}</style><i class='zz-csp' style='padding-left:9px'></i>";
+    const made = document.createElement("style"); made.textContent = ".zz-csp{border-top:5px solid}"; document.head.appendChild(made);
+    const probe = sty.querySelector<HTMLElement>("i")!, now = getComputedStyle(probe);
+    const styled = { block: now.borderLeftWidth !== "0px", created: now.borderTopWidth !== "0px", attribute: now.paddingLeft !== "0px" };
+    probe.style.paddingLeft = "3px";
+    const cssom = getComputedStyle(probe).paddingLeft === "3px";
+    sty.remove(); made.remove();
+    /* …and what the app makes at run time does: PairCode's sheet (without it its window shows at the end of the page) */
+    const pm = getComputedStyle(document.getElementById("pair-modal")!), adopted = pm.position === "fixed" && pm.display === "none";
+    const out = { inlineHandlers, violations, inlineBlocked: !ran, ranScripts, styled, cssom, adopted };
+    if (ran || inlineHandlers.length || Object.values(ranScripts).some(Boolean) || Object.values(styled).some(Boolean) || !cssom || !adopted || violations.some((v) => v.startsWith("style-src"))) throw new Error("csp: " + JSON.stringify(out));
     return out;
   });
   /* ADR-0017 D1: the folder of a project the Co-Dev starts with no folder open — made in a projects folder that does
@@ -3789,6 +4166,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const parent = (await sh("mktemp", ["-d"])).stdout.trim();
     np.open();
     if (!(await wait(() => !!np.state().templates, 10000))) throw new Error("newproject: no templates");
+    /* ADR-0015 O7: um golden path, no disco: o caminho até à produção vem no primeiro commit, com o dono dado; sem dono
+       é recusado no Rust. Como na UI, primeiro o plano (é ele que pede a pasta). O deploy guiado a lê-lo está em `cargo test -p dxtutor-ide golden` */
+    const scaffold = (await import("../tauri/scaffold")).scaffoldClient();
+    const golden = async (owner: string | null) => scaffold.plan(parent, "selftest-golden", "golden-go", null, false, owner)
+      .then(() => scaffold.create(parent, "selftest-golden", "golden-go", null, false, owner)).then(() => "made", (e: unknown) => String(e));
+    const goldenCards = np.state().templates!.filter(t => t.needsOwner).map(t => t.id);
+    const noOwner = await golden(null), withOwner = await golden("Acme");
+    const goldenDisk = (await sh("sh", ["-c", `cd '${parent}/selftest-golden' && git ls-files .dxtutor deploy/k8s .github/workflows/image.yml && grep -c 'github.com/Acme/selftest-golden/' .dxtutor/deploy.json`])).stdout.trim().split("\n");
     np.pick("nginx");
     np.setParent(parent);
     np.setName("selftest-edge");
@@ -3805,8 +4190,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const phases = s.phases.map(p => `${p.id}:${p.state}`);
     const onDisk = (await sh("sh", ["-c", `git -C '${parent}/selftest-edge' log --oneline | head -1`])).stdout.trim();
     np.close();
-    const out = { dialog, cmd: cmd.slice(0, 160), ok, phases, seenWhileBusy: [...seen].sort(), error: s.error, onDisk };
-    if (!dialog || !ok || !seen.has("files:ok") || phases[0] !== "files:ok" || phases[2] !== "install:skipped" || phases[4] !== "open:ok" || !/chore: scaffold/.test(onDisk))
+    const out = { dialog, cmd: cmd.slice(0, 160), ok, phases, seenWhileBusy: [...seen].sort(), error: s.error, onDisk, golden: { cards: goldenCards, noOwner: noOwner.slice(0, 80), withOwner, disk: goldenDisk } };
+    if (!dialog || !ok || !seen.has("files:ok") || phases[0] !== "files:ok" || phases[2] !== "install:skipped" || phases[4] !== "open:ok" || !/chore: scaffold/.test(onDisk)
+      || goldenCards.length < 8 || !/needs the GitHub user/.test(noOwner) || withOwner !== "made" || goldenDisk.join() !== ".dxtutor/deploy.json,.github/workflows/image.yml,deploy/k8s/app.yaml,1")
       throw new Error("newproject: " + JSON.stringify(out));
     return out;
   });
@@ -4034,6 +4420,76 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     return out;
   }
 
+  /** With the window hidden nobody sees it, and macOS suspends its page about 1 s after the last call from
+   *  the app: an answer that arrives then waits for the person to come back. For each kind of work, how late the page
+   *  got the answer and the longest it was stopped; and, at rest, that it is suspended (else the rest proves nothing). macOS gives
+   *  some time to a page seen a moment ago: `--only pageAwake` never shows the window, and only then
+   *  is the rest judged. */
+  async function pageAwakeProbe(): Promise<unknown> {
+    const WORK_S = 4, UNSEEN_MS = 8000, REST_MS = 16_000, LIMIT_MS = 1900;
+    const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+    type Seen = { hidden: boolean; lateMs: number | null; stoppedMs: number };
+    /* `work` gives when it really ended (seconds since the epoch, written by the program itself) */
+    const unseen = async (work: (() => Promise<number>) | null): Promise<Seen> => {
+      let last = Date.now(), stopped = 0;
+      const beat = setInterval(() => { const n = Date.now(); stopped = Math.max(stopped, n - last); last = n; }, 100);
+      const t0 = Date.now(), ms = work ? UNSEEN_MS : REST_MS;
+      try {
+        await invoke("selftest_unseen", { ms });
+        await pause(300);
+        const hidden = document.visibilityState === "hidden";
+        let lateMs: number | null = null;
+        if (work) { const end = await work(); lateMs = Math.round(Date.now() - end * 1000); }
+        const stoppedAtWork = stopped;
+        while (Date.now() - t0 < ms + 700) await pause(100);
+        return { hidden, lateMs, stoppedMs: work ? stoppedAtWork : stopped };
+      } finally { clearInterval(beat); }
+    };
+    const out: Record<string, Seen | string> = {};
+    out.rest = await unseen(null);
+    out.command = await unseen(async () => +(await sh("python3", ["-I", "-c", `import time; time.sleep(${WORK_S}); print(time.time())`])).stdout);
+    /* a turn of the Co-Dev on the person's account (the fake agent): the prompt that ends after WORK_S */
+    const { agents } = await import("../../features/agents/index");
+    const { acpCommand } = await import("../../features/agents/domain/acp");
+    const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    if (cli?.found?.includes("/dxtutor-fake-agent/")) {
+      const fakeDir = cli.found.replace(/\/gemini$/, "");
+      await sh(cli.found, [], { cwd: fakeDir }); // signed in
+      const { run } = await invoke<{ run: string }>("agents_acp_start", { root: R.root, agent: "gemini-cli", command: acpCommand(cli.acp!) });
+      try {
+        out.turn = await unseen(async () => {
+          await invoke("agents_acp_prompt", { run, text: `SLOWTURN ${WORK_S}` });
+          return +(await sh("cat", [fakeDir + "/slow-ended"])).stdout;
+        });
+      } finally { await invoke("agents_acp_stop", { run }); }
+    } else out.turn = "no fake ACP agent on the PATH";
+    /* the program being debugged takes WORK_S to reach the breakpoint, with the Co-Dev driving the session */
+    const host = await invoke<{ python: boolean }>("debug_capabilities", { root: R.root });
+    if (host.python) {
+      const dir = "dbgslow", file = `${dir}/slow.py`;
+      const act = (action: Parameters<typeof dbgAgentAct>[0]["action"], a: object = {}) => dbgAgentAct({ request: "selftest-awake", action, ...a });
+      writeFile(`${workspaceStore.root}${dir}/requirements.txt`, "");
+      writeFile(workspaceStore.root + file, `import time\n\nif __name__ == "__main__":\n    time.sleep(${WORK_S})\n    ended = time.time()\n    print(ended)\n`);
+      flushSave(); await idle();
+      try {
+        await act("break", { file, line: 6 });
+        out.debug = await unseen(async () => {
+          const at = await act("start", { target: `python:${file}` });
+          if (at.state.stop?.line !== 6) throw new Error("pageAwake: the program did not reach the breakpoint: " + JSON.stringify(at).slice(0, 600));
+          return +(at.state.locals?.find((l) => l.name === "ended")?.value ?? NaN);
+        });
+      } finally {
+        await act("clear", { file, line: 6 });
+        if (dbgCurrent()) await dbgStop();
+        await sh("rm", ["-rf", dir]);
+      }
+    } else out.debug = "no debugpy";
+    const bad = Object.entries(out).filter(([k, v]) => k !== "rest" && typeof v !== "string" && !(v.lateMs! < LIMIT_MS && v.stoppedMs < LIMIT_MS)).map(([k]) => k);
+    if (R.info.os === "macos" && R.info.selftestUnseen && !((out.rest as Seen).stoppedMs > LIMIT_MS)) bad.push("rest");
+    if (bad.length) throw new Error(`pageAwake (${bad.join(", ")}): ` + JSON.stringify(out));
+    return out;
+  }
+
   async function acpEngineProbe(): Promise<unknown> {
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
     const { agents } = await import("../../features/agents/index");
@@ -4119,13 +4575,141 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await sh("sh", ["-c", `rm -f '${root}/hello.txt' '${fakeDir}/prompt.json'`]);
       await R.open!(root);
     }
-    if (out.offAccount !== null || !/Gemini/.test(String(out.settings)) || !out.offered || !/tua conta|your account/.test(String(out.chip))
+    if (out.offAccount !== null || !/Gemini/.test(String(out.settings)) || !out.offered || !/^Gemini CLI · /.test(String(out.chip))
       || !out.cmdOk || !String(out.startCmd).includes("dxtutor-fake-agent/gemini --acp") || !out.asked || !out.inReview || out.before !== ""
       || out.after !== "hello from the fake agent\n" || !out.ended || !String(out.prompt).includes("hello.txt") || (out.perm as { optionId?: string } | undefined)?.optionId !== "y"
       || out.writeErr !== null || !out.ideContext || !out.account || !out.fakeText || !out.usageText || (out.audited as number) < 2 || !out.okRow || out.reviewRow !== "allowed: agent gemini-cli: 1 accepted, 0 rejected"
       || out.permRow !== "allowed: agent gemini-cli: execute → Allow (allow_once) «run the tests» by human"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
+    return out;
+  }
+
+  /* ADR-0010 A7: uma conversa no agente da conta leva uma imagem, acaba verificada (ou diz que não há com quê) e, fechada,
+     volta pelo «/retomar» com o histórico que o agente repete. */
+  async function acpResumeProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { agents } = await import("../../features/agents/index");
+    const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    if (!cli?.found?.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, ""), root = R.root as string;
+    await sh(cli.found, [], { cwd: fakeDir });
+    await sh("sh", ["-c", `rm -f '${fakeDir}/keeps.jsonl' '${root}/keep.js'; touch '${fakeDir}/keeps'`]);
+    const { codevEngine, hunkReview } = await import("../../features/codev/index");
+    const keys = ["dx2.codevAcp", "dx2.codevEngine"], prev = keys.map((k) => localStorage.getItem(k));
+    const q = (s: string) => document.querySelector<HTMLElement>(s);
+    const msgs = () => q("#ag-msgs")?.textContent ?? "";
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const start = async () => { const ok = await wait(() => !!q("#approval .appr-cmd"), 15000); q("#approval #appr-ok")?.click(); return ok; };
+    let out: Record<string, unknown>;
+    try {
+      codevEngine.toggleAcp(true);
+      codevEngine.selectAccount("gemini-cli");
+      codevEngine.agentReset();
+      const turn = codevEngine.chat("KEEPTURN one", [{ name: "ecra.png", data: png }]);
+      const started = await start();
+      const inReview = await wait(() => hunkReview.state().hunks.some((h) => h.path === "keep.js" && h.status === "review"), 15000);
+      for (const h of hunkReview.state().hunks.filter((x) => x.path === "keep.js" && x.status === "review")) hunkReview.decide(h.id, true);
+      /* a check the mode asks about is refused here: what counts is that the turn says how it ended */
+      let over = false;
+      void turn.then(() => { over = true; });
+      const t0 = Date.now();
+      while (!over && Date.now() - t0 < 60000) { [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate .gb:not(.pri)")].pop()?.click(); await new Promise((r) => setTimeout(r, 200)); }
+      const T = CODEV_ENGINE_MESSAGES[currentLocale()], cut = (s: string) => s.split("{")[0].trim();
+      const checked = [T.checkPassed, T.checkFailed, T.checkPartial, T.checkSkipped].some((s) => msgs().includes(cut(s))) || msgs().includes("ficaram por verificar");
+      codevEngine.agentReset();
+      const resumed = codevEngine.agentResume();
+      const line = () => [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate .gb")].find((b) => /KEEPTURN one · Gemini CLI/.test(b.textContent ?? ""));
+      const listed = await wait(() => !!line(), 8000);
+      line()?.click();
+      const again = await start();
+      const within = (p: Promise<unknown> | null) => Promise.race([Promise.resolve(p).then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20000))]);
+      const back = listed && (await within(resumed));
+      const history = msgs().includes("Kept by the fake agent.");
+      if (back) await within(codevEngine.chat("KEEPTURN two"));
+      const sent = (await sh("sh", ["-c", `cat '${fakeDir}/keeps.jsonl' 2>/dev/null; true`])).stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as Array<{ type: string; text?: string; mimeType?: string }>);
+      out = { started, inReview, over, checked, listed, again, history, image: sent[0]?.[1]?.mimeType ?? null, second: sent[sent.length - 1]?.[0]?.text ?? null };
+    } finally {
+      codevEngine.agentReset();
+      keys.forEach((k, i) => (prev[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, prev[i]!)));
+      await sh("sh", ["-c", `rm -f '${fakeDir}/keeps' '${fakeDir}/keeps.jsonl' '${root}/keep.js'`]);
+      await R.open!(root);
+    }
+    if (!out.started || !out.inReview || !out.over || !out.checked || !out.listed || !out.again || !out.history || out.image !== "image/png" || !String(out.second).endsWith("KEEPTURN two") || String(out.second).includes("You are running inside"))
+      throw new Error("acpResume: " + JSON.stringify(out));
+    return out;
+  }
+
+  async function acpComposerProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { agents } = await import("../../features/agents/index");
+    const detected = async () => (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    const cli = await detected();
+    if (!cli?.found?.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, "");
+    await sh(cli.found, [], { cwd: fakeDir });
+    await sh("sh", ["-c", `rm -f '${fakeDir}/model' '${fakeDir}/composer.jsonl'; touch '${fakeDir}/efforts'`]);
+    const { codevEngine } = await import("../../features/codev/index");
+    const keys = ["dx2.codevAcp", "dx2.codevEngine", "dx2.codevAcpOffers"], prev = keys.map((k) => localStorage.getItem(k));
+    const q = (s: string) => document.querySelector<HTMLElement>(s);
+    const box = q("#ag-input") as HTMLTextAreaElement, chip = () => q("#cc-model")?.textContent ?? "";
+    const type = (v: string) => { box.value = v; box.dispatchEvent(new Event("input", { bubbles: true })); };
+    const enter = () => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    const got = async () => (await sh("sh", ["-c", `cat '${fakeDir}/composer.jsonl' 2>/dev/null; true`])).stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { text: string; model: string; effort: string });
+    const until = async (n: number) => { for (let i = 0; i < 100 && (await got()).length < n; i++) await new Promise((r) => setTimeout(r, 150)); await wait(() => !q("#cc-send")?.classList.contains("stop"), 5000); return got(); };
+    const { tauriSetup } = await import("../../features/agents/infrastructure/tauri");
+    let out: Record<string, unknown>;
+    try {
+      localStorage.removeItem("dx2.codevAcpOffers");
+      await tauriSetup(() => true).saveOptions("gemini-cli", {});
+      codevEngine.toggleAcp(true);
+      codevEngine.selectAccount("gemini-cli");
+      codevEngine.agentReset();
+      type("");
+      /* the menu: asked without a conversation, the agent says its models and its efforts */
+      /* (an earlier step may have learned the offer of the fake without its efforts: asked again) */
+      const known = codevEngine.account()?.offer !== null;
+      if (known) await codevEngine.askAccountOptions();
+      q("#cc-model")?.click();
+      if (!known) q('[data-action="cc-ask"]')?.click();
+      const offered = await wait(() => !!q('#cc-pop [data-action="cc-opt"][data-on="model|fake-fast"]') && !!q('#cc-pop [data-on="effort|max"]'), 20000);
+      const before = chip();
+      q('#cc-pop [data-on="effort|max"]')?.click();
+      q('#cc-pop [data-on="model|fake-fast"]')?.click();
+      const after = chip();
+      let chosen: Record<string, string> | undefined;
+      for (let i = 0; i < 40 && (chosen = (await detected())?.chosen)?.model !== "fake-fast"; i++) await new Promise((r) => setTimeout(r, 100));
+      /* the next session starts with them */
+      type("COMPOSER one");
+      enter();
+      const asked = await wait(() => !!q("#approval .appr-cmd"), 10000);
+      q("#approval #appr-ok")?.click();
+      const first = await until(1);
+      /* a change in the open session counts from the next message on */
+      q("#cc-model")?.click();
+      q('#cc-pop [data-on="model|fake-pro"]')?.click();
+      await new Promise((r) => setTimeout(r, 800));
+      /* the agent's own command: «/», the tag, its argument */
+      type("/fake");
+      const listed = await wait(() => !!q('#cc-pop [data-action="cc-agcmd"][data-on="fake-review"].sel'), 3000);
+      enter();
+      const tag = q("#cc-tag b")?.textContent;
+      type("12");
+      enter();
+      const all = await until(2);
+      out = { offered, before, after, chosen, asked, first: first[0] ? { ...first[0], text: first[0].text.slice(0, 20) } : null, listed, tag, second: all[1] ?? null };
+    } finally {
+      codevEngine.agentReset();
+      type("");
+      await tauriSetup(() => true).saveOptions("gemini-cli", cli.chosen ?? {}).catch(() => undefined);
+      keys.forEach((k, i) => (prev[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, prev[i]!)));
+      await sh("sh", ["-c", `rm -f '${fakeDir}/efforts' '${fakeDir}/composer.jsonl' '${fakeDir}/model'`]);
+    }
+    const one = out.first as { text: string; model: string; effort: string } | null, two = out.second as { text: string; model: string; effort: string } | null;
+    if (!out.offered || !/Fake Fast Max$/.test(String(out.after)) || JSON.stringify(out.chosen) !== '{"effort":"max","model":"fake-fast"}' || !out.asked
+      || !one?.text.startsWith("[dxtutor]") || one.model !== "fake-fast" || one.effort !== "max" || !out.listed || out.tag !== "/fake-review"
+      || two?.text !== "/fake-review 12" || two.model !== "fake-pro" || two.effort !== "max")
+      throw new Error("acpComposer: " + JSON.stringify(out));
     return out;
   }
 
@@ -4195,7 +4779,6 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       return ok ? cmd : null;
     };
     const { agents, acp } = await import("../../features/agents/index");
-    const { openSettings } = await import("../../features/codev");
     const list = await agents.detect(true);
     const cli = list.find((c) => c.id === "gemini-cli");
     if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
@@ -4458,6 +5041,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       out.deliveryText = dl?.textContent?.replace(/\s+/g, " ").slice(0, 400) ?? null;
       out.iacRow = dl?.querySelector('[data-action="infra:iac"]')?.getAttribute("data-on") ?? null;
       out.runbookRow = dl?.querySelector('[data-action="infra:runbook"]')?.getAttribute("data-on") ?? null;
+      /* ADR-0012 B6g: the pane's markup has no style attribute — a dot that is off stays grey, a row that opens nothing keeps
+         the arrow cursor */
+      const shown = (el: Element | null | undefined, k: string) => (el ? getComputedStyle(el).getPropertyValue(k) : "missing");
+      const grey = document.createElement("i"); grey.style.color = "var(--fg-muted)"; pane()!.appendChild(grey);
+      out.styles = { still: shown(dl?.querySelector(".scm-row.ip-still"), "cursor"), off: shown(pane()!.querySelector(".pdot.off"), "background-color"), grey: shown(grey, "color"), inline: pane()!.querySelectorAll(".pdot[style], .scm-row[style]").length };
+      grey.remove();
       out.nsPlaceholder = (p.querySelector('[data-action="infra:ns"][data-on="staging"]') as HTMLInputElement | null)?.placeholder ?? null;
       const kubectl = text().includes("kubectl is not on the PATH") || text().includes("O kubectl não está no PATH") ? false : true;
       out.kubectl = kubectl;
@@ -4507,6 +5096,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (kubectl && out.proposeButtons !== 0) bad.push("propose buttons for what the project has");
       if (!out.delivery || out.iacRow !== "infra/prod" || out.runbookRow !== "runbooks/restart.md") bad.push("delivery rows");
       if (!/Restart the API/.test(String(out.deliveryText)) || !/99\.9% \/ 30d/.test(String(out.deliveryText)) || !/never deployed|nunca instalado/.test(String(out.deliveryText))) bad.push("delivery text");
+      const st = out.styles as { still: string; off: string; grey: string; inline: number };
+      if (st.still !== "default" || st.off !== st.grey || st.inline !== 0) bad.push("styles");
       if (!out.runbookOpens || !out.queueOpens) bad.push("delivery links");
       if (!out.restored) bad.push("the previous folder's targets did not come back");
       if (bad.length) throw new Error(bad.join("; ") + " — " + JSON.stringify(out));
@@ -4677,9 +5268,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     openPath(main);
     const ta = () => document.getElementById("ed-ta") as HTMLTextAreaElement | null;
     // 1) diagnósticos: o servidor publica o erro de tipo, o painel junta-o, o editor pinta o gutter
-    const diag = await until(() => diagnostics().find(d => d.p === main && d.sev === "e"), 180_000, 500);
-    const gutterErr = !!document.querySelector("#ed-gut .g-e");
+    //    (o primeiro erro pode ser de passagem: o jdtls diz «Util cannot be resolved» enquanto ainda lê a pasta; espera-se
+    //    pelo erro que o ficheiro tem de propósito, e se ele não vier fica o primeiro, que reprova no fim)
+    const onPurpose = files[main.slice(workspaceStore.root.length)].split("\n").findIndex(l => /\bbroken\b/.test(l) && l.includes("=")) + 1;
+    const mainErrors = () => diagnostics().filter(d => d.p === main && d.sev === "e");
+    const settled = () => mainErrors().find(d => d.line === onPurpose || (lang === "kotlin" && /built-in declaration/.test(d.msg)));
+    const first = await until(() => mainErrors()[0], 180_000, 500);
+    const diag = first && (await until(settled, 60_000, 500) || first);
     const diagMs = Date.now() - t0;
+    // the editor repaints its margin after the problem list has the error, not in the same instant (2026-12-23)
+    const gutterErr = !!(await until(() => document.querySelector("#ed-gut .g-e"), 5_000, 50));
+    const gutterMs = Date.now() - t0 - diagMs;
     /* P3: sem diagnósticos o servidor não está a servir o ficheiro aberto — o resto do passo só esgotaria os tempos
        (17 min numa corrida de 2026-11-26, o jdtls parado sem CPU e as respostas a chegar no passo seguinte) */
     if (!diag) throw new Error(`${server}: no diagnostics for ${main.slice(workspaceStore.root.length)} in ${Math.round(diagMs / 1000)} s — the server is not serving the open file`);
@@ -4951,11 +5550,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     }
     /* the error the file has on purpose, not just any: a Kotlin file outside a project, on a machine with no kotlinc,
        Gradle or Maven, has no standard library, and the server says that instead */
-    const errors = diagnostics().filter(d => d.p === main && d.sev === "e");
-    const noStdlib = lang === "kotlin" && errors.some(d => /built-in declaration/.test(d.msg));
+    const noStdlib = lang === "kotlin" && mainErrors().some(d => /built-in declaration/.test(d.msg));
     const out = {
       server: serverPath,
-      diagnostic: diag ? `${diag.line}: ${diag.msg.slice(0, 90)}` : null, gutterErr, diagMs,
+      diagnostic: diag ? `${diag.line}: ${diag.msg.slice(0, 90)}` : null, gutterErr, diagMs, gutterMs,
       ...(lang === "kotlin" ? { stdlib: !noStdlib } : {}),
       hover: hoverText ? hoverText.replace(/\s+/g, " ").slice(0, 120) : null,
       definition: { jumped: !!jumped, file: defFile, caretLine, expectedLine: defLine },

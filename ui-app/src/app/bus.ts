@@ -14,6 +14,8 @@ export interface AppEvents {
   "agent:provider": { provider: string; prev: string };
   /** Mudou o agente da conta que responde na conversa (`""`: o modelo escolhido), ou o seu interruptor. */
   "agent:account": { id: string };
+  /** ADR-0010 C4: as escolhas de um agente da conta (modelo, esforço) mudaram nas Definições */
+  "agent:chosen": { id: string; chosen: Record<string, string> };
   /** Incluir o ficheiro activo como contexto. */
   "agent:context": { enabled: boolean };
   /** Assistente da conversa (Co-Dev, Tutor, …). */

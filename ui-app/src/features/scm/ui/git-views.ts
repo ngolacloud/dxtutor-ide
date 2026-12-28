@@ -43,7 +43,7 @@ export function renderChangeSets(t: T, sets: ScmChangeSet[], dis: boolean): stri
   return `<div class="scm-grp">${t("csTitle")}<span class="cnt">${sets.length}</span></div>` + sets
     .map((s) => {
       const on = esc(setLabel(s));
-      const head = `<div class="scm-row gx-row gx-cs-head" title="${esc(s.title)}"><span class="tag acc notr">${esc(setLabel(s) || t("csNoIssue"))}</span><span class="nm notr" style="max-width:none">${esc(s.title)}</span><span class="pth"><span class="gx-da">+${s.added}</span> <span class="gx-dd">−${s.removed}</span></span><span class="ra"><button title="${t("csDiscard")}" data-action="gx-cs-discard" data-on="${on}"${d}>↶</button><button title="${t("csStage")}" data-action="gx-cs-stage" data-on="${on}"${d}>+</button></span></div>`;
+      const head = `<div class="scm-row gx-row gx-cs-head" title="${esc(s.title)}"><span class="tag acc notr">${esc(setLabel(s) || t("csNoIssue"))}</span><span class="nm notr u-mwn">${esc(s.title)}</span><span class="pth"><span class="gx-da">+${s.added}</span> <span class="gx-dd">−${s.removed}</span></span><span class="ra"><button title="${t("csDiscard")}" data-action="gx-cs-discard" data-on="${on}"${d}>↶</button><button title="${t("csStage")}" data-action="gx-cs-stage" data-on="${on}"${d}>+</button></span></div>`;
       const files = s.files
         .map((f) => `<div class="scm-row gx-row gx-cs-file" title="${t("csOpen")}" data-action="gx-cs-open" data-on="${esc(f.path)}"><span class="nm notr">${esc(f.path.split("/").pop() ?? f.path)}</span><span class="pth notr">${esc(rangesText(f))}</span>${f.shared ? `<span class="tag" title="${t("csShared")}">⇄</span>` : ""}</div>`)
         .join("");
@@ -55,14 +55,14 @@ export function renderChangeSets(t: T, sets: ScmChangeSet[], dis: boolean): stri
 export function renderSide(t: T, st: ExtrasState, canAsk: boolean, now: number): string {
   const dis = st.busy !== null;
   const stashes = st.stashes.length
-    ? st.stashes.map((s) => `<div class="scm-row gx-row" title="${esc(s.message)}"><span class="nm notr" style="max-width:none">${esc(s.message)}</span><span class="pth">${esc(ago(t, s.time, now))}</span><span class="ra"><button title="${t("show")}" data-action="gx-stash-show" data-on="${s.index}">⧉</button><button title="${t("apply")}" data-action="gx-stash-apply" data-on="${s.index}"${dis ? " disabled" : ""}>↧</button><button title="${t("pop")}" data-action="gx-stash-pop" data-on="${s.index}"${dis ? " disabled" : ""}>⇣</button><button title="${t("drop")}" data-action="gx-stash-drop" data-on="${s.index}"${dis ? " disabled" : ""}>✕</button></span></div>`).join("")
+    ? st.stashes.map((s) => `<div class="scm-row gx-row" title="${esc(s.message)}"><span class="nm notr u-mwn">${esc(s.message)}</span><span class="pth">${esc(ago(t, s.time, now))}</span><span class="ra"><button title="${t("show")}" data-action="gx-stash-show" data-on="${s.index}">⧉</button><button title="${t("apply")}" data-action="gx-stash-apply" data-on="${s.index}"${dis ? " disabled" : ""}>↧</button><button title="${t("pop")}" data-action="gx-stash-pop" data-on="${s.index}"${dis ? " disabled" : ""}>⇣</button><button title="${t("drop")}" data-action="gx-stash-drop" data-on="${s.index}"${dis ? " disabled" : ""}>✕</button></span></div>`).join("")
     : `<div class="sec-empty">${t("noStashes")}</div>`;
-  const wts = st.worktrees.map((w) => `<div class="scm-row gx-row" title="${esc(w.path)}"><span class="nm notr" style="max-width:none${w.current ? ";font-weight:600" : ""}">${esc(w.branch ?? t("detached", { h: w.head }))}</span><span class="pth notr">${esc(w.path)}</span>${w.current ? `<span class="tag acc" style="margin-left:auto">${t("thisFolder")}</span>` : `<span class="ra"><button title="${t("removeWorktree")}" data-action="gx-wt-remove" data-on="${esc(w.path)}"${dis ? " disabled" : ""}>✕</button></span>`}</div>`).join("");
+  const wts = st.worktrees.map((w) => `<div class="scm-row gx-row" title="${esc(w.path)}"><span class="nm notr u-mwn${w.current ? " gx-here" : ""}">${esc(w.branch ?? t("detached", { h: w.head }))}</span><span class="pth notr">${esc(w.path)}</span>${w.current ? `<span class="tag acc u-mla">${t("thisFolder")}</span>` : `<span class="ra"><button title="${t("removeWorktree")}" data-action="gx-wt-remove" data-on="${esc(w.path)}"${dis ? " disabled" : ""}>✕</button></span>`}</div>`).join("");
   return renderChangeSets(t, st.changeSets, dis) + `<div class="scm-grp">${t("stashes")}<span class="cnt">${st.stashes.length}</span></div>${stashes}<div class="gx-bar">${btn("gx-stash-push", t("stashChanges"), "", "btn ghost", dis)}${btn("gx-stash-push-all", t("stashAll"), "", "btn ghost", dis)}</div>`
     + `<div class="scm-grp">${t("worktrees")}<span class="cnt">${st.worktrees.length}</span></div>${wts}<div class="gx-bar">${btn("gx-wt-add", t("newWorktree"), "", "btn ghost", dis)}</div>`
     + `<div class="scm-grp">${t("moreGit")}</div><div class="gx-bar">${btn("gx-launchpad", "Launchpad")}${btn("gx-pr", t("createPr"))}${btn("gx-composer", "Composer")}${btn("gx-history", t("fileHistory"))}${btn("gx-compare", t("compareBranches"))}${btn("gx-rebase", t("interactiveRebase"), "", "btn ghost", dis)}${btn("gx-amend", t("amendLast"), "", "btn ghost", dis)}${btn("gx-review", t("reviewChanges"))}</div>`
     + (canAsk ? `<div class="gx-bar">${btn("gx-ask-message", t("askMessage"), "", "btn ghost gx-ai")}${btn("gx-ask-review", t("askReview"), "", "btn ghost gx-ai")}</div>` : "")
-    + (st.sideError ? `<div class="sec-empty notr" style="color:var(--red)">${esc(st.sideError)}</div>` : "")
+    + (st.sideError ? `<div class="sec-empty notr u-red">${esc(st.sideError)}</div>` : "")
     + (st.busy ? `<div class="sec-empty">${t("running", { op: st.busy })}</div>` : "");
 }
 
@@ -89,7 +89,7 @@ function blameBlocks(t: T, b: Blame, now: number): string {
     let j = i;
     while (j + 1 < L.length && L[j + 1].commit === L[i].commit) j++;
     const l = L[i], h = heat(b, l), n = j - i + 1;
-    out.push(`<div class="gx-blk" style="--gx-heat:${h.toFixed(2)}" title="${esc(l.commit ? `${l.commit} · ${l.summary}` : t("notCommitted"))}"${l.commit ? ` data-action="gx-select-commit-short" data-on="${esc(l.commit)}"` : ""}><span class="gx-lines">${l.line}${n > 1 ? "–" + L[j].line : ""}</span><span class="notr gx-who">${esc(l.commit ? l.author : t("you"))}</span><span class="gx-meta">${l.commit ? esc(ago(t, l.time, now)) : ""}</span><span class="notr gx-subj">${esc(l.commit ? l.summary : t("notCommitted"))}</span></div>`);
+    out.push(`<div class="gx-blk" data-sty-gx-heat="${h.toFixed(2)}" title="${esc(l.commit ? `${l.commit} · ${l.summary}` : t("notCommitted"))}"${l.commit ? ` data-action="gx-select-commit-short" data-on="${esc(l.commit)}"` : ""}><span class="gx-lines">${l.line}${n > 1 ? "–" + L[j].line : ""}</span><span class="notr gx-who">${esc(l.commit ? l.author : t("you"))}</span><span class="gx-meta">${l.commit ? esc(ago(t, l.time, now)) : ""}</span><span class="notr gx-subj">${esc(l.commit ? l.summary : t("notCommitted"))}</span></div>`);
     i = j + 1;
   }
   return out.join("");
@@ -98,13 +98,13 @@ function blameBlocks(t: T, b: Blame, now: number): string {
 export function renderHistory(t: T, h: HistoryState | null, canAsk: boolean, now: number): string {
   if (!h) return `<div class="gx"><div class="sec-empty">${t("noFile")}</div></div>`;
   const range = h.range ? `<span class="gx-chip">${t("lines", { a: h.range[0], b: h.range[1] })}</span>` : "";
-  const list = h.loading ? `<div class="sec-empty">${t("loading")}</div>` : h.error ? `<div class="sec-empty notr" style="color:var(--red)">${esc(h.error)}</div>` : h.commits.length ? h.commits.map((c) => commitRow(t, c, h.selected === c.hash, now)).join("") : `<div class="sec-empty">${t("noCommits")}</div>`;
+  const list = h.loading ? `<div class="sec-empty">${t("loading")}</div>` : h.error ? `<div class="sec-empty notr u-red">${esc(h.error)}</div>` : h.commits.length ? h.commits.map((c) => commitRow(t, c, h.selected === c.hash, now)).join("") : `<div class="sec-empty">${t("noCommits")}</div>`;
   const sel = h.commits.find((c) => c.hash === h.selected);
   const detail = sel
     ? `<div class="gx-dhd"><span class="gx-hash notr">${esc(sel.short)}</span><span class="notr">${esc(sel.subject)}</span><span class="gx-sp"></span>${canAsk ? btn("gx-explain-commit", t("explainCommit"), sel.hash, "btn ghost gx-ai") : ""}</div><div class="gx-diff notr">${h.diffLoading ? `<div>${t("loading")}</div>` : diffHtml(h.diff)}</div>`
     : `<div class="sec-empty">${t("pickCommit")}</div>`;
   const who = h.blame && h.blame.authors.length
-    ? h.blame.authors.slice(0, 6).map((a) => `<div class="gx-who-row"><span class="notr gx-who">${esc(a.author)}</span><div class="gx-meter"><div style="width:${a.share}%"></div></div><span class="gx-meta">${a.share}% · ${esc(ago(t, a.last, now))}</span></div>`).join("") + (h.blame.uncommitted ? `<div class="gx-meta">${t("uncommittedLines", { n: h.blame.uncommitted })}</div>` : "")
+    ? h.blame.authors.slice(0, 6).map((a) => `<div class="gx-who-row"><span class="notr gx-who">${esc(a.author)}</span><div class="gx-meter"><div data-sty-w="${a.share}%"></div></div><span class="gx-meta">${a.share}% · ${esc(ago(t, a.last, now))}</span></div>`).join("") + (h.blame.uncommitted ? `<div class="gx-meta">${t("uncommittedLines", { n: h.blame.uncommitted })}</div>` : "")
     : `<div class="gx-meta">${t("noBlame")}</div>`;
   return `<div class="gx"><div class="gx-top"><b>${t("fileHistory")}</b><span class="gx-chip notr">${esc(h.path)}</span>${range}<span class="gx-sp"></span>${h.range ? btn("gx-history-file", t("wholeFile"), h.path) : ""}${btn("gx-history-refresh", t("refresh"))}</div>
     <div class="gx-cols"><div class="gx-col gx-list">${list}</div><div class="gx-col gx-detail">${detail}</div>
@@ -115,7 +115,7 @@ export function renderCompare(t: T, c: CompareState | null, now: number): string
   if (!c) return `<div class="gx"><div class="sec-empty">${t("compareBranches")}</div></div>`;
   const head = `<div class="gx-top"><b>${t("compareTab")}</b><span class="gx-chip notr">${esc(c.base)}</span><span>↔</span><span class="gx-chip notr">${esc(c.target)}</span><span class="gx-sp"></span>${btn("gx-compare-swap", t("swap"))}${btn("gx-compare", t("otherRefs"))}</div>`;
   if (c.loading) return `<div class="gx">${head}<div class="sec-empty">${t("loading")}</div></div>`;
-  if (c.error || !c.result) return `<div class="gx">${head}<div class="sec-empty notr" style="color:var(--red)">${esc(c.error)}</div></div>`;
+  if (c.error || !c.result) return `<div class="gx">${head}<div class="sec-empty notr u-red">${esc(c.error)}</div></div>`;
   const r = c.result;
   const commits = (list: HistCommit[]) => (list.length ? list.map((x) => commitRow(t, x, false, now)).join("") : `<div class="sec-empty">${t("none")}</div>`);
   const files = r.files.length
@@ -128,7 +128,7 @@ export function renderRebase(t: T, r: RebaseState | null): string {
   if (!r) return `<div class="gx"><div class="sec-empty">${t("interactiveRebase")}</div></div>`;
   const head = `<div class="gx-top"><b>${t("rebaseTab")}</b>${r.plan ? `<span class="notr gx-chip">${esc(r.plan.branch)}</span><span>${t("onto")}</span>` : ""}<span class="gx-chip notr">${esc(r.onto)}</span><span class="gx-sp"></span>${btn("gx-rebase", t("otherBase"), "", "btn ghost", r.running)}</div>`;
   if (r.loading) return `<div class="gx">${head}<div class="sec-empty">${t("loading")}</div></div>`;
-  if (!r.plan) return `<div class="gx">${head}<div class="sec-empty notr" style="color:var(--red)">${esc(r.error)}</div></div>`;
+  if (!r.plan) return `<div class="gx">${head}<div class="sec-empty notr u-red">${esc(r.error)}</div></div>`;
   const p = r.plan;
   if (!p.commits.length) return `<div class="gx">${head}<div class="sec-empty">${t("rebaseNothing", { b: p.branch, o: r.onto })}</div></div>`;
   const byHash = new Map(p.commits.map((c) => [c.hash, c]));
@@ -140,9 +140,9 @@ export function renderRebase(t: T, r: RebaseState | null): string {
   }).join("");
   const prob = planProblem(r.steps), noop = planIsNoop(p, r.steps);
   const warn = [p.dirty ? `<div class="gx-warn">${t("rebaseDirty")}</div>` : "", p.published ? `<div class="gx-warn">${t("rebasePublished")}</div>` : "", prob ? `<div class="gx-warn">${t(("plan-" + prob) as GitKey)}</div>` : ""].join("");
-  return `<div class="gx">${head}<div class="gx-meta" style="margin-bottom:8px">${t("rebaseHelp")}</div>${warn}<div class="gx-steps">${rows}</div>
+  return `<div class="gx">${head}<div class="gx-meta gx-rbhelp">${t("rebaseHelp")}</div>${warn}<div class="gx-steps">${rows}</div>
     <div class="gx-ct">${t("command")}</div><pre class="gx-cmd notr">${esc(rebaseCommand(r.onto, r.steps))}</pre>
-    <div class="gx-bar">${btn("gx-rb-reset", t("reset"), "", "btn ghost", r.running)}${btn("gx-rb-run", r.running ? t("rebasing") : t("startRebase"), "", "btn", r.running || !!prob || noop || p.dirty)}</div>${r.error ? `<div class="sec-empty notr" style="color:var(--red)">${esc(r.error)}</div>` : ""}</div>`;
+    <div class="gx-bar">${btn("gx-rb-reset", t("reset"), "", "btn ghost", r.running)}${btn("gx-rb-run", r.running ? t("rebasing") : t("startRebase"), "", "btn", r.running || !!prob || noop || p.dirty)}</div>${r.error ? `<div class="sec-empty notr u-red">${esc(r.error)}</div>` : ""}</div>`;
 }
 
 export function renderText(text: { title: string; body: string } | null): string {
@@ -158,7 +158,7 @@ export function renderReview(t: T, r: ReviewState | null, canAsk: boolean): stri
   const total = r.files.length, done = r.reviewed.length;
   const head = `<div class="gx-top"><b>${t("reviewTitle")}</b>${btn("gx-review-mode", t("worktree"), "worktree", r.mode === "worktree" ? "btn" : "btn ghost")}${btn("gx-review-mode", t("branchVs"), "branch", r.mode === "branch" ? "btn" : "btn ghost")}${r.mode === "branch" ? `<span class="gx-chip notr">${esc(r.base)}...${esc(r.target)}</span>` : ""}<span class="gx-sp"></span>${total ? `<span class="gx-meta">${t("reviewedN", { r: done, n: total })}</span>` : ""}${canAsk && total ? btn("gx-review-summary", t("summarize"), "", "btn ghost gx-ai") : ""}</div>`;
   if (r.loading) return `<div class="gx">${head}<div class="sec-empty">${t("loading")}</div></div>`;
-  if (r.error) return `<div class="gx">${head}<pre class="sec-empty notr" style="color:var(--red)">${esc(r.error)}</pre></div>`;
+  if (r.error) return `<div class="gx">${head}<pre class="sec-empty notr u-red">${esc(r.error)}</pre></div>`;
   if (!total) return `<div class="gx">${head}<div class="sec-empty">${t("noChanges")}</div></div>`;
   const groups = r.groups.map((g) => {
     const gd = g.files.filter((f) => r.reviewed.includes(f.path)).length;
@@ -171,6 +171,6 @@ export function renderReview(t: T, r: ReviewState | null, canAsk: boolean): stri
 
 /** r23 F3 (UI-SCM-12): the undo snapshots in the pane — newest first, each with its «Undo». */
 export function renderUndo(t: T, entries: Array<{ id: number; label: string; at: number }>, busy: boolean, now: number): string {
-  const rows = entries.slice(0, 10).map((e) => `<div class="scm-row gx-row" title="#${e.id}"><span class="nm notr" style="max-width:none">${esc(e.label)}</span><span class="pth">${esc(ago(t, Math.floor(e.at / 1000), now))}</span><span class="ra" style="display:flex"><button title="${t("undoBtn")}" data-action="gx-undo" data-on="${e.id}"${busy ? " disabled" : ""}>↶</button></span></div>`).join("");
+  const rows = entries.slice(0, 10).map((e) => `<div class="scm-row gx-row" title="#${e.id}"><span class="nm notr u-mwn">${esc(e.label)}</span><span class="pth">${esc(ago(t, Math.floor(e.at / 1000), now))}</span><span class="ra u-flex"><button title="${t("undoBtn")}" data-action="gx-undo" data-on="${e.id}"${busy ? " disabled" : ""}>↶</button></span></div>`).join("");
   return `<div class="scm-grp">${t("undoSection")}<span class="cnt">${entries.length}</span></div>${rows || `<div class="sec-empty">${t("undoNone")}</div>`}`;
 }

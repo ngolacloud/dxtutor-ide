@@ -9,4 +9,6 @@
   /* as funcionalidades do próprio dxtutor não abrem uma página: a linha não se realça */
   .ex-row.own{cursor:default;grid-template-columns:minmax(0,1fr) auto}.ex-row.own .ex-t b{grid-area:1/1}.ex-row.own .ex-t small{grid-area:2/1/auto/-1}.ex-row.own>:last-child{grid-area:1/2}.ex-row.own:hover{background:none}.ex-row.own .ex-t small{display:block;white-space:normal}.ex-on{font-size:var(--fs-sm);color:var(--fg-muted)}
   .ex-id{padding:0 var(--gut) 8px}.ex-id .mini{width:100%;justify-content:center;overflow:hidden;text-overflow:ellipsis}
+  /* a página de uma extensão: mais estreita, o ícone ao lado do nome e os botões por baixo */
+  .page.ex-page{max-width:760px}.ex-head{display:flex;gap:16px;align-items:center}.ex-acts{display:flex;gap:8px;margin:12px 0}
   .ex-bad{color:var(--red)}.ex-about{padding-top:16px}

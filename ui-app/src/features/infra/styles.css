@@ -1,6 +1,10 @@
 /* estilos da feature infra — saíram do styles.css por dono (ADR-0004, U6a); a ordem entre ficheiros está em src/app/styles.ts */
   #pane-infra select.inp{padding:5px 6px}
   #pane-infra .scm-row{min-width:0}#pane-infra .scm-row .pth{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}#pane-infra .scm-row .nm{flex:none;max-width:55%}
+  /* o motor de contentores e o cluster (contexto e namespace lado a lado); `ip-still`: uma linha que não abre nada (o código
+     volta a pôr o cursor de mão nas que abrem, por isso sem !important) */
+  .seg.ip-rt{margin:4px 10px}.ip-kube{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 10px}.ip-kube>.inp.ip-fld{margin:0;width:100%}
+  .scm-row.ip-still{cursor:default}
   /* environments */
   .env-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:4px 10px}
   .env-chips button{display:flex;align-items:center;justify-content:center;gap:5px;font-size:var(--fs-md);padding:5px 0;border-radius:var(--r-ctl);border:1px solid var(--border);color:var(--fg-dim)}

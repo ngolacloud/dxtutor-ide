@@ -15,7 +15,7 @@ export function renderComposer(t: T, s: ComposerState, o: { canAsk: boolean; lan
     + `<button class="mini" data-action="gx-cp-reload"${s.loading || s.busy ? " disabled" : ""}>${esc(t("refresh"))}</button>`
     + `<button class="btn" data-action="gx-cp-commit"${s.busy || !s.drafts.length ? " disabled" : ""}>${esc(t("composerCommit"))}</button></div>`
     + `<div class="gx-meta">${esc(t("composerLede"))}${o.lanes ? " " + esc(t("composerLanesOn")) : ""}</div>`
-    + (s.error ? `<div class="sec-empty notr" style="color:var(--red)">${esc(s.error)}</div>` : "")
+    + (s.error ? `<div class="sec-empty notr u-red">${esc(s.error)}</div>` : "")
     + (s.busy ? `<div class="sec-empty">${esc(t("running", { op: "commit" }))}</div>` : "");
   if (s.loading) return `<div class="gx cp">${head}<div class="sec-empty">${esc(t("loading"))}</div></div>`;
   if (!s.drafts.length) return `<div class="gx cp">${head}<div class="sec-empty">${esc(t("composerClean"))}</div></div>`;

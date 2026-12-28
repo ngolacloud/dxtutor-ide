@@ -105,7 +105,10 @@ export type CodeHl = (code: string, lang: string) => string;
 /** Markdown completo (títulos, listas, código em bloco, negrito/itálico/código em linha) para HTML,
  *  com o texto escapado. Era o `mdFull` do app.ts (ADR-0004, U4j3). Com `hl`, cada bloco de código passa por ele
  *  (`<pre class="md-code">`); sem ele, o HTML é o de sempre. */
-export function mdFull(s: unknown, hl?: CodeHl): string {const out: string[]=[],inl=(x: string)=>esc(x).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
+export function mdFull(s: unknown, hl?: CodeHl): string {const out: string[]=[],
+  // O código em linha sai do texto enquanto se aplicam o negrito e o itálico (um `<code></code>` vazio guarda o lugar: o texto
+  // está escapado, por isso não o pode trazer) e volta no fim tal como foi escrito.
+  inl=(x: string)=>{const code: string[]=[];let n=0;return esc(x).replace(/`([^`]+)`/g,(_m: string,c: string)=>{code.push(c);return '<code></code>';}).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>').replace(/<code><\/code>/g,()=>`<code>${code[n++]}</code>`);};
   String(s||'').split(/```/).forEach((p: string,i: number)=>{if(i%2){
     if(hl){const m=/^([\w+#.-]*)[^\n]*\n/.exec(p),lang=m?m[1].toLowerCase():'';out.push(`<pre class="md-code">${hl((m?p.slice(m[0].length):p).replace(/\n$/,''),lang)}</pre>`);return;}
     out.push(`<pre>${esc(p.replace(/^[a-z]*\n/,'').replace(/\n$/,''))}</pre>`);return;}

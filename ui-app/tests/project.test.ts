@@ -98,7 +98,7 @@ function deps(over: Partial<ProjectDeps> = {}) {
     },
     workspace: { root: () => "/proj", me: () => "Ana" },
     git: { available: () => true, branch: vi.fn(async () => undefined), log: vi.fn(async () => [{ hash: "abc", subject: "PRJ-1 x", at: NOW }]) },
-    codev: { available: () => true, work: vi.fn() },
+    codev: { available: () => true, workWith: vi.fn() },
     dialog: { prompt: vi.fn(async () => "production is down"), confirm: async () => true },
     notify: { toast: (m) => toasts.push(m) },
     now: () => NOW,
@@ -174,8 +174,8 @@ describe("the Project use case", () => {
     expect(toasts).toEqual(["a issue não existe"]);
   });
 
-  it("creates the branch with git, links commits and hands the issue to Co-Dev", async () => {
-    const { d, calls } = deps();
+  it("creates the branch with git and links commits; without the backend's prompt the issue stays here", async () => {
+    const { d, calls, toasts } = deps();
     const s = makeProjectService(d);
     await s.open();
     await s.createBranch("PRJ-1");
@@ -183,8 +183,10 @@ describe("the Project use case", () => {
     expect(calls).toContainEqual({ op: "update_issue", key: "PRJ-1", branch: "feature/prj-1-tokenize-numbers" });
     await s.syncCommits();
     expect(calls).toContainEqual({ op: "link_commits", commits: [{ hash: "abc", subject: "PRJ-1 x", at: NOW }] });
-    s.work("PRJ-1");
-    expect(d.codev.work).toHaveBeenCalledWith(expect.objectContaining({ key: "PRJ-1" }), expect.objectContaining({ root: "/proj" }));
+    // P7b: without the backend's prompt nothing goes to Co-Dev — there is no second, shorter request
+    await s.work("PRJ-1");
+    expect(d.codev.workWith).not.toHaveBeenCalled();
+    expect(toasts.at(-1)).toMatch(/desktop/);
   });
 
   it("a commit of the app is linked by the backend; the Project on screen follows, and none is created (ADR-0014 P2)", async () => {
@@ -462,7 +464,7 @@ describe("the Project markup", () => {
     const prompt = { text: "# Papel\nÉs o Co-Dev deste projecto.", lang: "pt", source: "builtin", version: "abc123", tokens: 42 };
     const issuePrompt = vi.fn(async () => prompt);
     const workWith = vi.fn();
-    const { d, toasts } = deps({ gateway: { ...deps().d.gateway, load: vi.fn(async () => snap), issuePrompt }, codev: { available: () => true, work: vi.fn(), workWith } });
+    const { d, toasts } = deps({ gateway: { ...deps().d.gateway, load: vi.fn(async () => snap), issuePrompt }, codev: { available: () => true, workWith } });
     const s = makeProjectService(d);
     await s.open();
     await s.work("PRJ-3");
@@ -564,7 +566,7 @@ describe("the Project markup", () => {
   it("RF-P03: numa sessão PairCode, quem não conduz não executa a issue com o Co-Dev", async () => {
     const workWith = vi.fn();
     const issuePrompt = vi.fn(async () => ({ text: "p", lang: "pt", source: "builtin", version: "v", tokens: 1 }));
-    const { d, toasts } = deps({ gateway: { ...deps().d.gateway, issuePrompt }, codev: { available: () => true, work: vi.fn(), workWith }, canDrive: () => false, navigatorMessage: "só quem conduz" });
+    const { d, toasts } = deps({ gateway: { ...deps().d.gateway, issuePrompt }, codev: { available: () => true, workWith }, canDrive: () => false, navigatorMessage: "só quem conduz" });
     const s = makeProjectService(d);
     await s.open();
     await s.work("PRJ-1");

@@ -52,5 +52,10 @@ describe("dentro do editor", () => {
 });
 
 it("o compositor do Co-Dev fica numa linha num painel estreito", () => {
-  expect(css("features/codev/styles.css")).toMatch(/@container \(max-width:380px\)\{\s*\.cc-bar\{flex-wrap:nowrap\}/);
+  const cd = css("features/codev/styles.css");
+  expect(cd).toMatch(/\.cc-bar\{[^}]*flex-wrap:nowrap/);
+  // o nome do modelo é que encolhe: a regra dele vem depois do `flex:none` do chip, que tem o mesmo peso (o botão de
+  // parar saía da caixa — medido em e2e/codev-composer.e2e.ts)
+  expect(cd.indexOf(".cc-model{flex:0 1 auto")).toBeGreaterThan(cd.indexOf(".cc-chip{"));
+  expect(cd.indexOf("@container (max-width:380px)")).toBeGreaterThan(cd.indexOf(".cc-chip{"));
 });

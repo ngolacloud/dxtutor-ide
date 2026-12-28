@@ -41,8 +41,8 @@ function varRows(t: T, s: Session, nodes: VarNode[], expanded: Set<number>, dept
     const open = v.reference > 0 && expanded.has(v.reference);
     const kids = open ? s.children?.[v.reference] : undefined;
     const tw = v.reference > 0 ? twist(open) : `<span class="dvt"></span>`;
-    return `<div class="dv dvx${v.changed ? " chg" : ""}" style="padding-left:${10 + depth * 14}px"${v.reference > 0 ? ` data-action="var-toggle" data-on="${v.reference}"` : ""} title="${esc(v.type)}${v.changed ? " · " + t("changed") : ""}">${tw}<span class="k notr">${esc(v.name)}</span><span class="v notr">${esc(v.value)}</span>${more ? varActions(more.tx, s.caps, v, !!s.replay) : ""}</div>`
-      + (open ? (kids ? varRows(t, s, kids, expanded, depth + 1, more) : `<div class="sec-empty" style="padding-left:${24 + depth * 14}px">…</div>`) : "");
+    return `<div class="dv dvx${v.changed ? " chg" : ""}" data-sty-pl="${10 + depth * 14}px"${v.reference > 0 ? ` data-action="var-toggle" data-on="${v.reference}"` : ""} title="${esc(v.type)}${v.changed ? " · " + t("changed") : ""}">${tw}<span class="k notr">${esc(v.name)}</span><span class="v notr">${esc(v.value)}</span>${more ? varActions(more.tx, s.caps, v, !!s.replay) : ""}</div>`
+      + (open ? (kids ? varRows(t, s, kids, expanded, depth + 1, more) : `<div class="sec-empty" data-sty-pl="${24 + depth * 14}px">…</div>`) : "");
   }).join("");
 }
 

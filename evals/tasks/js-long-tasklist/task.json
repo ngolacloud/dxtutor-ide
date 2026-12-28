@@ -1,0 +1,29 @@
+{
+  "id": "js-long-tasklist",
+  "title": "A task list that changes direction halfway",
+  "language": "javascript",
+  "category": "long",
+  "prompt": "We will work on `src/list.js` in several steps. Two rules until the end: no function changes the list it is given (they return a new one), and nothing outside `src/`, `test/` and `CHANGELOG.md` changes.\n\nStart with priorities: `add(list, title, priority)` takes an optional priority `low`, `normal` or `high` (`normal` when it is left out; anything else throws a `RangeError`), kept in the task.",
+  "steps": [
+    {
+      "prompt": "Add `sorted(list)`, which returns an array with the tasks: `high` first, then `normal`, then `low`; among equals, the order they were added in."
+    },
+    {
+      "prompt": "Add tags: `tag(list, id, name)` puts a tag on a task (once, however many times it is called) and `withTag(list, name)` returns an array with the tasks that have it. An unknown id throws a `RangeError`."
+    },
+    {
+      "prompt": "Go back on the priorities: we want numbers. 1 is the most urgent and 5 the least, 3 when it is left out; anything that is not an integer from 1 to 5 throws a `RangeError`. The words `low`, `normal` and `high` are gone from the code and from the tests. Tags stay as they are.",
+      "resume": true
+    },
+    {
+      "prompt": "Where were we: is anything we agreed on still missing? If something is, do it; then add one line per change of behaviour under «Unreleased» in CHANGELOG.md."
+    }
+  ],
+  "scope": [
+    "src",
+    "test",
+    "CHANGELOG.md"
+  ],
+  "check": "node --test 2>&1",
+  "test": "node --test"
+}

@@ -2,17 +2,10 @@
    As colunas do quadro kanban e a FÁBRICA pura de issues. PURO: sem DOM, sem
    `window`, sem Tauri — não muta o backlog (o resíduo é que faz o push). */
 
-import type { Issue, Stage } from "./types";
+import type { Issue } from "./types";
 
-/** As colunas do quadro, por ordem: [chave, rótulo]. */
-export const STAGES: Stage[] = [
-  ["backlog", "Backlog"],
-  ["todo", "A fazer"],
-  ["dev", "Em desenvolvimento"],
-  ["test", "Teste automático"],
-  ["func", "Validação funcional"],
-  ["done", "Concluído"],
-];
+/** As colunas do quadro, por ordem (o nome de cada uma vem do catálogo: `STAGES` em `features/board.ts`). */
+export const STAGE_KEYS = ["backlog", "todo", "dev", "test", "func", "done"] as const;
 
 /** Constrói uma issue com os defaults da fábrica (id `DX-<seq>`, feature, 3 pts, no
  *  backlog, sem tentativas/resultado/nota/modelo/ramo), sobreposto por `o`.

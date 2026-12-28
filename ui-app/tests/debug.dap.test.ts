@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { applyDrawnStyles } from "../src/app/drawn-styles";
 import { bpKind, inlineValues, isPlain, sessionMarkdown, specsFor, type BpMeta, type VarNode } from "../src/features/debug/domain/dap";
 import { makeDebugEngine } from "../src/features/debug/application/debug-engine";
 import type { DebugPort } from "../src/features/debug/application/ports";
@@ -260,6 +261,7 @@ describe("a vista DAP", () => {
     };
     const host = document.createElement("div");
     host.innerHTML = dapStopped(t as never, s, { watches: [], output: [], stopOnPanic: false, expanded: new Set([1, 2]) }, true, true);
+    applyDrawnStyles(host);
     expect([...host.querySelectorAll(".dvs-empty")].map((e) => e.textContent)).toEqual(["noLocals", "—"]);
   });
 
@@ -271,6 +273,7 @@ describe("a vista DAP", () => {
     };
     const host = document.createElement("div");
     host.innerHTML = dapStopped(t as never, s, { watches: [{ expr: "a+b", error: "no a" }], output: ["hi\n"], stopOnPanic: false, expanded: new Set([10]) }, true, true);
+    applyDrawnStyles(host);
     expect(host.querySelector(".dv.chg .k")?.textContent).toBe("total");
     expect(host.querySelector('[data-action="var-toggle"][data-on="11"]')).not.toBeNull();
     expect(host.querySelector(".dbg-out")?.textContent).toBe("hi\n");

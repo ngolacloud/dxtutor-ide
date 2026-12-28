@@ -7,8 +7,9 @@
 
 import type { ApprovalGate, ChatPresenter, ToolHost } from "../application/ports";
 import type { SessionSlotView } from "../application/codev-sessions";
-import { applyRun, ask, card, decided, gate as baseGate, idleRun, presenter as base, runLabel, scrollMsgs, snapshotRun, user, waitingLabel, type RunRecord } from "./chat-view";
+import { applyRun, ask, askQuestions, card, decided, gate as baseGate, idleRun, presenter as base, runLabel, scrollMsgs, snapshotRun, user, waitingLabel, type RunRecord } from "./chat-view";
 import * as bridge from "../infrastructure/legacy-bridge";
+import type { Queued } from "../domain/slash";
 import { swapQueue } from "./composer";
 import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_VIEW_MESSAGES } from "./chat-view-messages";
@@ -35,7 +36,7 @@ export function makeSessionView(opts: SessionViewOptions, startVisible: boolean)
   /** Revisões de hunks à espera de decisão nesta sessão (a faixa mostra «precisa da tua decisão»). */
   let reviews = 0;
   /** As mensagens que o humano pôs na fila desta conversa enquanto ela trabalhava (vão quando ela parar, à vista). */
-  let queued: string[] = [];
+  let queued: Queued[] = [];
   const msgs = (): HTMLElement | null => document.getElementById("ag-msgs");
 
   /** Uma barra de decisão numa sessão em segundo plano: a etiqueta fica nela, não na sessão à vista. */
@@ -90,6 +91,14 @@ export function makeSessionView(opts: SessionViewOptions, startVisible: boolean)
     },
   };
 
+  /** Uma decisão pedida com a sessão fora de vista: a etiqueta fica nela e a pessoa é avisada. */
+  const waitsHere = (): void => {
+    if (rec.label !== waitingLabel()) rec.resume = rec.label;
+    rec.label = waitingLabel();
+    opts.notify(opts.label());
+    opts.changed();
+  };
+
   const gate: ApprovalGate = {
     ask<T>(host: ToolHost, btns: Array<{ l: string; v: T; pri?: unknown; done?: string }>): Promise<T> {
       if (visible) {
@@ -97,12 +106,13 @@ export function makeSessionView(opts: SessionViewOptions, startVisible: boolean)
         opts.changed();
         return p;
       }
-      return ask(host, btns, rec, () => {
-        if (rec.label !== waitingLabel()) rec.resume = rec.label;
-        rec.label = waitingLabel();
-        opts.notify(opts.label());
-        opts.changed();
-      });
+      return ask(host, btns, rec, waitsHere);
+    },
+    questions(ref, form, decide) {
+      const p = visible ? askQuestions(ref, form, decide) : askQuestions(ref, form, decide, rec, waitsHere);
+      opts.changed();
+      void p.then(opts.changed, () => undefined);
+      return p;
     },
   };
 

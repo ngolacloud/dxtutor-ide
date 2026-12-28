@@ -5,14 +5,13 @@
    pedidos de aprovação (com razão e «permitir sempre» quando a política o oferece) e o
    custo. Sem DOM, sem window, sem Tauri — tudo pelas portas (`AgentChatDeps`). */
 
-import type { AgentChatDeps, AgentImage, CardRef, ToolRef } from "./ports";
+import type { AgentChatDeps, AgentImage, CardRef, QuestionForm, ToolRef } from "./ports";
 import { ptCopy, type CodevCopy } from "./messages";
 import type { AgentEvent, ApprovalRequest, TrustKind } from "../domain/agent-events";
 import { DEBUG_TOOL, debugCall, debugResult, type DebugStep } from "../domain/debug-steps";
 import type { EngineReason } from "../domain/engine-reason";
-import { ago, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
-import type { BoardStory } from "../domain/agent-events";
-import { questionParts } from "../domain/question";
+import { ago, askKind, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
+import { askedQuestions, questionParts, type QuestionAnswers } from "../domain/question";
 import type { BacklogProposal } from "../domain/backlog";
 import { costUSD, formatUsage } from "../domain/pricing";
 import { proseOnly } from "../domain/prose";
@@ -52,6 +51,15 @@ function tokensLabel(n: number): string {
   return n < 1000 ? String(n) : n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1)}M`;
 }
 
+/** Why the change waits for the person: the backend's fixed sentences (`codev_agent/hunk_gate.rs`, `permissions::plan_scope`), in the interface's
+ *  language, also after «who wrote it — »; any other reason (a rule's, the policy's) goes as it came. */
+function reviewReason(reason: string, copy: CodevCopy): string {
+  return reason
+    .replace(/(^| — )modo Assistido: aceitas cada alteração no editor$/, (_all, by: string) => by + copy("reviewAssist"))
+    .replace(/(^| — )modo Manual: aceitas cada alteração no editor$/, (_all, by: string) => by + copy("reviewManual"))
+    .replace(/(^| — )(\S.*) não está no plano que aprovaste$/, (_all, by: string, path: string) => by + copy("outsidePlan", { path }));
+}
+
 /** One line for the validation of Auto's provisional changes. */
 function validationNote(e: Extract<AgentEvent, { kind: "validation" }>, copy: CodevCopy): string {
   const note = validationStatus(e, copy);
@@ -60,24 +68,37 @@ function validationNote(e: Extract<AgentEvent, { kind: "validation" }>, copy: Co
   return restored.length ? note + " " + copy("validRestored", { files: restored.map((f) => "`" + f + "`").join(", ") }) : note;
 }
 
+const failedList = (checks: readonly { command: string; ok: boolean; summary: string }[]): string =>
+  checks.filter((c) => !c.ok).map((c) => "`" + c.command + "` — " + c.summary).join("; ");
+
 function validationStatus(e: Extract<AgentEvent, { kind: "validation" }>, copy: CodevCopy): string {
   const cmds = (e.checks.length ? e.checks : e.baseline).map((c) => "`" + c.command + "`").join(", ");
+  if (e.accepted) {
+    const list = failedList(e.checks);
+    switch (e.status) {
+      case "running":
+      case "passed":
+        return copy("checkPassed", { cmds });
+      case "repairing":
+        return copy("checkFixing", { list });
+      case "failed":
+        return copy("checkFailed", { list });
+      case "skipped":
+        return list ? copy("checkPartial", { list }) : copy("checkSkipped");
+    }
+  }
   switch (e.status) {
     case "running":
       return e.baseline.length ? copy("validRunning", { cmds }) : copy("validBaseline");
     case "passed":
       return copy("validPassed", { cmds });
+    case "repairing":
+      return copy("validRepairing", { list: failedList(e.checks) });
     case "failed":
-      return copy("validFailed", { list: e.checks.filter((c) => !c.ok).map((c) => "`" + c.command + "` — " + c.summary).join("; ") });
+      return copy("validFailed", { list: failedList(e.checks) });
     case "skipped":
       return copy("validSkipped");
   }
-}
-
-/** O pedido ao agente para implementar uma issue do Board (começa em modo plano), na língua da interface. */
-function storyText(s: BoardStory, copy: CodevCopy): string {
-  const note = s.note && s.note.trim() ? copy("storyNote", { note: s.note.trim() }) : "";
-  return copy("story", { id: s.id, title: s.title, kind: copy(s.type === "fix" ? "storyFix" : "storyFeature"), pts: s.pts, note });
 }
 
 export function makeAgentChat(deps: AgentChatDeps) {
@@ -150,14 +171,15 @@ export function makeAgentChat(deps: AgentChatDeps) {
       case "hunk_review": {
         const path = t.hunkPaths.get(e.call) ?? "";
         const ref = toolRef(t, e.call, "edit", path);
-        presenter.toolReason?.(ref, e.reason, false);
+        const reason = reviewReason(e.reason, copy);
+        presenter.toolReason?.(ref, reason, false);
         const sink = deps.hunks;
         if (sink && presenter.hunkReview) {
           const n = t.planOutside.get(e.call) ?? 0;
           const outside = n ? { n, planned: plannedLabel(plannedLines(planSteps, path)) } : undefined;
           const violations = e.violations?.length ? e.violations.map((v) => v.message) : undefined;
           const where = deps.where?.() ?? undefined;
-          const bar = presenter.hunkReview(ref, { path, count: e.hunks.length, reason: e.reason, outside, violations, ...(where ? { where } : {}) }, {
+          const bar = presenter.hunkReview(ref, { path, count: e.hunks.length, reason, outside, violations, ...(where ? { where } : {}) }, {
             acceptAll: () => sink.decideAll(e.call, true),
             rejectAll: () => sink.decideAll(e.call, false),
             open: () => sink.open(path),
@@ -243,7 +265,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
         break;
       case "question":
         // RF-G06: the agent stopped to ask; the answer is the human's next message
-        if (presenter.agentQuestion) presenter.agentQuestion(t.card, questionParts(e.text));
+        if (presenter.agentQuestion) presenter.agentQuestion(t.card, { ...questionParts(e.text), questions: askedQuestions(e.questions) });
         else presenter.agentNote?.(t.card, "question", copy("questionNote", { text: e.text }));
         break;
       case "tool_result":
@@ -324,7 +346,17 @@ export function makeAgentChat(deps: AgentChatDeps) {
       return;
     }
     // why the Co-Dev stopped to ask: the line stays after the decision, so it says it was a question
-    presenter.toolReason?.(ref, copy("askedWhy", { reason: r.reason }), r.dangerous);
+    // the request reads as a question: who asks, what it does (the whole command), and why
+    const kind = askKind(r.call.name, r.call.command);
+    const who = r.asker ?? "Co-Dev";
+    const title = { run: "askRun", change: "askChange", read: "askRead", web: "askWeb", other: "askOther" } as const;
+    presenter.toolAsk?.(ref, {
+      title: copy(title[kind], { who, tool: r.asker ? label : r.call.name }),
+      body: r.call.command ?? label.replace(/^\$ /, ""),
+      code: kind === "run",
+      ...(r.dangerous && !r.asker ? { careful: copy("askCareful") } : {}),
+    });
+    presenter.toolReason?.(ref, r.asker ? r.reason : copy("askedWhy", { reason: r.reason }), r.dangerous && !r.asker);
     const diff = callDiff(r.call.name, r.call.input);
     if (diff && diff.path) {
       presenter.toolDiffLink?.(ref, () => deps.openDiff(diff.path, diff.before, diff.after, copy("agentProposal")));
@@ -607,14 +639,6 @@ export function makeAgentChat(deps: AgentChatDeps) {
     }
   }
 
-  /** Opção 2 do Board: abrir uma issue lança o agente, em modo plano, com o pedido dela. */
-  function story(s: BoardStory): Promise<void> {
-    // a new session that knows the issue: its accepted changes count for it (A5)
-    reset();
-    issueKey = s.id;
-    return plan(storyText(s, copy));
-  }
-
   /** F4 (RF-B03): an issue goes to the agent with the exact prompt the IDE assembled from the
    *  project's template, its scope and the template version — in a new session that knows it. */
   function issue(r: { key: string; text: string; scope: string[]; template: string; project?: string }, where?: { worktree?: boolean; keepWorktree?: boolean }): Promise<boolean> {
@@ -663,6 +687,14 @@ export function makeAgentChat(deps: AgentChatDeps) {
     presenter.scrollMsgs();
   }
 
+  /** As perguntas do agente a meio do turno desta conversa, no cartão dele. `false`: não há turno em que as pôr. */
+  function askForm(form: QuestionForm, decide: (a: QuestionAnswers | null) => Promise<string | null>): boolean {
+    if (!turn || !gate.questions) return false;
+    // parar a execução tira o cartão; o backend já cancelou a pergunta
+    void gate.questions(turn.card, form, decide).catch(() => undefined);
+    return true;
+  }
+
   /** Fecha a sessão. Fase 3: com `keepWorktree`, a worktree dela fica (a mesma issue recomeça nela);
    *  sem isso, sai se não tiver alterações por commitar. Devolve o fecho (que o backend pode demorar). */
   function reset(o?: { keepWorktree?: boolean }): Promise<unknown> {
@@ -694,12 +726,12 @@ export function makeAgentChat(deps: AgentChatDeps) {
     plan,
     rewindMenu,
     commandsMenu,
-    story,
     issue,
     backlog,
     debug,
     pricing,
     showProposal,
+    askForm,
     /** A modebar mudou: vale a partir da próxima decisão da sessão em curso. */
     modeChanged(mode: string): void {
       if (session) void gateway.setMode(session, mode);

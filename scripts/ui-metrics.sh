@@ -106,11 +106,15 @@ metric "handlers inline on*=\"…\" (U5)" 0 0 \
 # B6b (2026-12-22): o pane Testing e o separador «Tests» redesenhados, sem estilos no markup (281 → 261).
 # 2026-12-22: a Team, o PairCode, o Studio e o changelog (261 → 199; 9 já tinham saído sem baixar o limite).
 # B6c (2026-12-22): o resto das vistas sem golden (199 → 124, e 123 com o Studio redesenhado); ficam as que têm golden, o depurador e o #toast.
-metric "atributos style=\"…\" no markup (B6)" 123 0 \
+# B6d (2026-12-23): as extensões (109 → 99; 14 já tinham saído sem baixar o limite). B6e (2026-12-23): o Code review e o «Under the hood» (99 → 84). B6f: o quadro (84 → 73). B6g: a Infra (73 → 57). B6h: o Co-Dev (57 → 37). B6i: o visualizador (37 → 27). B6j: o Source Control (27 → 6). B6k (2026-12-24): o depurador e um comentário (6 → 1); o que fica é a página de prova que o auto-teste serve numa moldura, não a interface.
+metric "atributos style=\"…\" no markup (B6)" 1 0 \
   "$({ grep -rhoE '[ `]style="' "$SRC" --include=*.ts; grep -oE ' style="' "$UI/index.html"; } | count)"
 # o CSP da app desktop sem 'unsafe-inline' no script-src (U5e): os handlers inline voltariam a ser precisos
 metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
   "$(grep -oE "script-src[^;]*'unsafe-inline'" src-tauri/tauri.conf.json | count)"
+# …nem no style-src (ADR-0012 B7): um estilo do markup ou um `<style>` criado em execução voltariam a ser precisos
+metric "style-src com 'unsafe-inline' no CSP (B7)" 0 0 \
+  "$(grep -oE "style-src[^;]*'unsafe-inline'" src-tauri/tauri.conf.json | count)"
 # pares de texto do motor de tradução (features/i18n.ts, PAIRS): os textos novos nascem com chave (U6b) — o motor
 # só encolhe, à medida que os textos passam a catálogos e os pares deixam de ter quem os use
 # ADR-0011 C2a (2026-12-16): os 258 pares cujos dois textos já não estão em nenhum código, index.html, Rust,
@@ -129,8 +133,10 @@ metric "script-src com 'unsafe-inline' no CSP (U5)" 0 0 \
 # ADR-0011 C2g4b: a moldura (o index.html), a paleta, o editor, a conta, o terminal emulado e os avisos do git; 39 pares saem (249 → 210).
 # ADR-0011 C2g4c: o Project (as colunas de cada método, as vistas, os painéis e os avisos); 28 pares saem (210 → 182).
 # ADR-0011 C2g4e: as últimas palavras soltas fora do quadro antigo; 15 pares saem (182 → 167).
-metric "pares de texto do motor de tradução (U6)" 167 0 \
-  "$(grep -oE '\["([^"\\]|\\.)*", ?"([^"\\]|\\.)*"\]' "$SRC/features/i18n.ts" | count)"
+# ADR-0011 C2g4g: os nomes dos papéis do Co-Dev; 5 pares saem (167 → 162).
+# ADR-0011 C2h: o motor saiu (162 → 0). A medida passa a contar quem o chamasse, em toda a UI.
+metric "chamadas a um motor de tradução (U6)" 0 0 \
+  "$(grep -rhoE '\b(trText|trNode|trAttrs)\(' "$SRC" --include=*.ts | count)"
 metric "invoke cru inv(\"…\") fora de platform/ (U2)" 0 0 \
   "$(grep -rhoE '\binv\("' "$SRC" --include=*.ts --exclude-dir=platform | count)"
 

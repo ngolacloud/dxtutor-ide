@@ -129,10 +129,9 @@ apresentar árvore e grafo sem ciclos. Não se cria uma crate por tipo/ficheiro.
   Git/infra) são autoridade do **backend**, não apenas do JavaScript.
 - CSP: `script-src 'self'`, sem `'unsafe-inline'` desde a U5e do ADR-0004 — os handlers inline
   passaram a `data-action` com despachantes delegados (`app/actions.ts` e os das features), e a
-  métrica U5 do `ui-metrics.sh` impede que voltem. O `style-src` mantém `'unsafe-inline'` (há
-  `style="…"` gerado em muitos sítios; decisão §9.3 do ADR-0004) e, por isso, também
-  `dangerousDisableAssetCspModification: true`: se o Tauri injectasse nonces/hashes no `style-src`,
-  o browser passaria a ignorar o `'unsafe-inline'`.
+  métrica U5 do `ui-metrics.sh` impede que voltem. O `style-src` também é só
+  `'self'` desde a B7 do ADR-0012: um valor calculado põe-se pelo CSSOM (`app/drawn-styles.ts`) e uma folha criada em
+  execução por `app/adopted-styles.ts`. O A11 do `arch-check` e o passo `csp` do auto-teste guardam os dois.
 - Segredos ficam no backend (`keys.rs`), fora dos contratos de leitura da UI.
 - PairCode: ChaCha20-Poly1305 por sessão — não alterar primitivas numa
   reorganização de módulos.

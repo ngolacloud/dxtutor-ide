@@ -14,15 +14,20 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::Value;
+use tutor_agent::os_sandbox::OsSandbox;
 use tutor_agent::tools::flow::FinishGate;
-use tutor_agent::Advisor;
+use tutor_agent::{Advisor, ToolCtx};
 use tutor_eval::secscan::{self, SecFinding, SecReport};
 
 /// How many findings a note lists (the rest are counted).
 const LIST: usize = 12;
+/// How long one compilation of the candidate may take (the same as a mandatory check's ceiling).
+const COMPILE_TIMEOUT: Duration = Duration::from_secs(600);
 
 fn severity_pt(s: &str) -> &str {
     match s {
@@ -110,14 +115,15 @@ pub fn advisor(work: PathBuf) -> Advisor {
 }
 
 /// The analysis with the scanners found in `env`'s PATH (the login shell's; `None`: this process's), the
-/// git variables of the caller removed. `deps`: also the packages the change adds (the integration review).
+/// git variables of the caller removed. `review`: the integration review — also the packages the change adds and, in
+/// the sandbox, clippy; the flag cancels it.
 pub fn scan_env(
     git_dir: &Path,
     tree: &Path,
     base: &str,
     commit: &str,
     env: Option<HashMap<String, String>>,
-    deps: bool,
+    review: Option<Arc<AtomicBool>>,
 ) -> SecReport {
     let path = env.as_ref().and_then(|e| e.get("PATH").cloned());
     let find = move |p: &str| -> Option<PathBuf> {
@@ -144,6 +150,36 @@ pub fn scan_env(
     };
     // a cargo subcommand (`cargo-audit`) is asked for by its binary's name
     let has = move |p: &str| find2(p).is_some();
+    let sandbox = tutor_agent::os_sandbox::available();
+    let cancel = review.clone().unwrap_or_default();
+    let compile = |c: std::process::Command, dir: &Path, scratch: &Path| {
+        let program = sandbox.clone()?;
+        let var = |v: &str| std::env::var_os(v).map(PathBuf::from);
+        let (home, runtime) = (var("HOME"), var("XDG_RUNTIME_DIR"));
+        let sb = OsSandbox::for_candidate(
+            &program,
+            tree,
+            dir,
+            scratch,
+            home.as_deref(),
+            runtime.as_deref(),
+        );
+        let ctx = ToolCtx {
+            root: dir.to_path_buf(),
+            cancel: cancel.clone(),
+        };
+        let o = tutor_agent::tools::run_process(sb.wrap(&c), dir, COMPILE_TIMEOUT, &ctx);
+        if o.cancelled {
+            return Err("cancelled".to_string());
+        }
+        if o.timed_out {
+            return Err(format!(
+                "stopped after {} minutes",
+                COMPILE_TIMEOUT.as_secs() / 60
+            ));
+        }
+        Ok((o.ok(), o.stdout, o.stderr))
+    };
     let ctx = secscan::Ctx {
         git_dir,
         tree,
@@ -151,8 +187,12 @@ pub fn scan_env(
         commit,
         cmd: &cmd,
         has: &has,
+        compile: match &sandbox {
+            Ok(_) => Ok(&compile),
+            Err(why) => Err(why.clone()),
+        },
     };
-    if deps {
+    if review.is_some() {
         secscan::scan(&ctx)
     } else {
         secscan::scan_code(&ctx)
@@ -192,7 +232,7 @@ pub fn check_work(
             ))
         }
     };
-    let r = scan_env(work, work, &base, &tree, env, false);
+    let r = scan_env(work, work, &base, &tree, env, None);
     let high: Vec<&SecFinding> = r
         .findings
         .iter()

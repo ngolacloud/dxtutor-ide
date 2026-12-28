@@ -47,7 +47,7 @@ const wireSections = function(scope: ParentNode): void {scope.querySelectorAll<H
 export function buildDocker(){const pane=$('#pane-containers')!;pane.innerHTML=pane.innerHTML.replaceAll('{chev}',svg('chev'));
   /* sem dados inventados (ADR-0006, R1a): no desktop, o pane lista os contentores e as imagens reais do
      runtime ligado (platform/desktop/infra.ts regista o RP.containers — R5a); no browser não há runtime */
-  /* #dk-containers está no TR_SKIP (os nomes dos contentores não se traduzem): o texto vem já na língua da interface */
+  /* o texto vem já na língua da interface */
   $('#dk-containers')!.innerHTML=`<div class="sec-empty">${translator(INFRA_DESKTOP_MESSAGES)('containersNote')}</div>`;
   $('#dk-images')!.innerHTML='';
   wireSections(pane);services.shell!.hydrate();}

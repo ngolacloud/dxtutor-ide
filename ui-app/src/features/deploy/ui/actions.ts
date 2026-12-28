@@ -8,6 +8,7 @@ export function bindActions(d: Deploy): void {
     "deploy:toggle": { click: (c) => d.toggle(c.on) },
     "deploy:waive": { click: (c) => { c.stop(); void d.waive(c.on); } },
     "deploy:unwaive": { click: (c) => { c.stop(); d.unwaive(c.on); } },
+    "deploy:secret-check": { click: (c) => { c.stop(); void d.checkSecrets(); } },
     "deploy:rollout": { click: () => { void d.rollout(); } },
     /* the canary (NOTAS-r23 point 4): the strategy, the share, the period, and its four steps */
     "deploy:strategy": { click: (c) => { void d.setStrategy(c.on); } },

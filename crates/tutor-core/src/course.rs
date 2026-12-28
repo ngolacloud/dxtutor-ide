@@ -1061,6 +1061,12 @@ mod python_tests {
     #[test]
     fn sql_basics_tem_a_forma_do_curso_oficial() {
         forma_oficial("sql-basics", "sql");
+        // As unidades u01–u22 e udb1–udb6 abrem com uma lição; a apresentação também está em português.
+        let c = repo_course("sql-basics").unwrap();
+        for u in &c.units[..28] {
+            assert!(!u.steps[0].lesson.is_empty(), "{} sem lição", u.id);
+        }
+        assert!(!c.pt.title.is_empty() && !c.pt.overview.is_empty());
     }
 
     #[test]
@@ -1077,11 +1083,23 @@ mod python_tests {
     #[test]
     fn kotlin_basics_tem_a_forma_do_curso_oficial() {
         forma_oficial("kotlin-basics", "kotlin");
+        // Todas as unidades abrem com uma lição; a apresentação também está em português.
+        let c = repo_course("kotlin-basics").unwrap();
+        for u in &c.units {
+            assert!(!u.steps[0].lesson.is_empty(), "{} sem lição", u.id);
+        }
+        assert!(!c.pt.title.is_empty() && !c.pt.overview.is_empty());
     }
 
     #[test]
     fn csharp_basics_tem_a_forma_do_curso_oficial() {
         forma_oficial("csharp-basics", "csharp");
+        // Todas as unidades abrem com uma lição; a apresentação também está em português.
+        let c = repo_course("csharp-basics").unwrap();
+        for u in &c.units {
+            assert!(!u.steps[0].lesson.is_empty(), "{} sem lição", u.id);
+        }
+        assert!(!c.pt.title.is_empty() && !c.pt.overview.is_empty());
     }
 
     #[test]
@@ -1092,6 +1110,12 @@ mod python_tests {
     #[test]
     fn cpp_basics_tem_a_forma_do_curso_oficial() {
         forma_oficial("cpp-basics", "cpp");
+        // Todas as unidades abrem com uma lição; a apresentação também está em português.
+        let c = repo_course("cpp-basics").unwrap();
+        for u in &c.units {
+            assert!(!u.steps[0].lesson.is_empty(), "{} sem lição", u.id);
+        }
+        assert!(!c.pt.title.is_empty() && !c.pt.overview.is_empty());
     }
 
     /// A forma comum dos cursos oficiais escritos na Fase 3: 34 unidades (6 básicas, 15

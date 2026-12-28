@@ -52,7 +52,7 @@ function deps(over: Partial<ProjectDeps> = {}, refuse: (op: Record<string, unkno
     },
     workspace: { root: () => "/proj", me: () => "Ana" },
     git: { available: () => false, branch: vi.fn(), log: vi.fn(async () => []) },
-    codev: { available: () => true, work: vi.fn(), workWith: vi.fn() },
+    codev: { available: () => true, workWith: vi.fn() },
     dialog: { prompt: vi.fn(async () => "the PO asked"), confirm: async () => true },
     notify: { toast: vi.fn() },
     now: () => NOW,

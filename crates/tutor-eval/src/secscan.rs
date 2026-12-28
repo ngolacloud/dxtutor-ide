@@ -9,6 +9,8 @@
 //! - **Tools, when installed**: ruff (`S` rules) for Python, gosec for Go, semgrep with the repository's OWN
 //!   rules (`.semgrep.yml`, `.semgrep/`; the registry's need the network). One that is missing is said as
 //!   `not_installed`, never as passed.
+//! - **clippy** ([`clippy`], the integration review only): a closed list of lints on the Rust the change adds, compiled
+//!   only inside the system's sandbox and without network (ADR-0013 S6.2b).
 //! - **Dependencies**: for each lock file the change touches, the packages it adds or upgrades (compared with
 //!   the base) are checked with the ecosystem's tool (`cargo audit`, `npm audit`, `pip-audit` for a pinned
 //!   `requirements*.txt`), else osv-scanner (any lock it reads; a Go module by its `go.mod`), else trivy. No tool, or
@@ -28,13 +30,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+pub mod clippy;
+
 /// One security finding on the candidate.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SecFinding {
     /// stable: `sec:<source>:<rule>:<file>:<hash of the line>` (`sec:sca:<id>:<package>` for a vulnerability)
     pub key: String,
-    /// `dxtutor` (our rules), `ruff`, `gosec`, `semgrep`, `cargo-audit`, `npm-audit`, `pip-audit`, `osv-scanner`, `trivy`
+    /// `dxtutor` (our rules), `ruff`, `gosec`, `semgrep`, `clippy`, `cargo-audit`, `npm-audit`, `pip-audit`, `osv-scanner`, `trivy`
     pub source: String,
     pub rule: String,
     /// OWASP Top 10:2025, `A01`…`A10`
@@ -74,6 +78,10 @@ pub struct SecReport {
     pub lines: usize,
 }
 
+/// Runs a command that compiles the candidate — so runs its code — in the folder `dir`, inside the system's sandbox:
+/// `(command, dir, scratch)`, `scratch` the only folder it may write. `Ok((succeeded, stdout, stderr))`.
+pub type Compile<'a> = &'a dyn Fn(Command, &Path, &Path) -> Result<(bool, String, String), String>;
+
 /// Where and with what the analysis runs.
 pub struct Ctx<'a> {
     /// the repository's top, where `git` runs
@@ -85,6 +93,8 @@ pub struct Ctx<'a> {
     /// builds a command for a tool (the desktop: in the login shell's environment)
     pub cmd: &'a dyn Fn(&str) -> Command,
     pub has: &'a dyn Fn(&str) -> bool,
+    /// `Err`: why the candidate cannot be compiled here (no sandbox)
+    pub compile: Result<Compile<'a>, String>,
 }
 
 /* ───── the added lines ───── */
@@ -1088,6 +1098,7 @@ fn scan_with(c: &Ctx, deps: bool) -> SecReport {
         .collect()
     };
     if deps {
+        clippy::run(c, &added, &mut out);
         dependencies(c, &changed, &mut out);
     }
     // the same finding from two sources (our rule and ruff on one line) counts once: the worst

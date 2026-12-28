@@ -35,7 +35,7 @@ function declared(): { name: string; at: string }[] {
 /** O que não vem dos módulos da app: o Tauri e a camada desktop, as APIs do browser, uma biblioteca carregada a pedido e o
  *  que só existe com o PairCode ou o i18n a correr. Um nome que saiu do window NÃO entra aqui: muda-se o leitor. */
 const FROM_OUTSIDE = new Set([
-  "claude", "__DXT_BUILD__", "__TAURI__", "DXR", "JSZip", "__PAIRSIM__", "__seen", "__miss",
+  "claude", "__DXT_BUILD__", "__TAURI__", "DXR", "JSZip", "__PAIRSIM__",
   "SpeechRecognition", "webkitSpeechRecognition", "RTCPeerConnection", "AudioContext", "webkitAudioContext",
 ]);
 

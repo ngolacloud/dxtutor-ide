@@ -37,7 +37,7 @@ function setup(initial: Design | null = reference()) {
   let view: ReturnType<typeof makeArchView> | null = null;
   const st = makeArchStudio({
     gateway, renderer: fakeRenderer, files: fakeFiles(),
-    store: { load: () => initial, save: (_k, d) => { saves.push(JSON.parse(JSON.stringify(d))); } },
+    store: { load: () => initial, save: (_k, d) => { saves.push(JSON.parse(JSON.stringify(d))); }, remove: () => {} },
     workspace: { root: () => "/p", confirm: async () => true, prompt: async (m) => { prompts.push(m); return "x"; } },
     repaint: (s) => view?.repaint(s),
   });
@@ -91,7 +91,7 @@ describe("caso de uso", () => {
     const st = makeArchStudio({
       gateway: { available: () => true, validate: async () => [], preview: async () => [], scaffold: async () => [], ...ioGateway },
       renderer: fakeRenderer, files: fakeFiles(), repaint: () => {},
-      store: { load: () => reference(), save: (_k, d) => saves.push(d) },
+      store: { load: () => reference(), save: (_k, d) => saves.push(d), remove: () => {} },
       workspace: { root: () => "/p", confirm: async () => true, prompt: async () => null },
     });
     st.receiveProposal(proposal());

@@ -1,10 +1,8 @@
 /* ═════════ textos por chave (ADR-0004, U6b) ═════════
    Cada feature tem o seu catálogo tipado (en + ptAO) e um `t` feito com `translator(catálogo)`: `t("chave")`
-   devolve o texto na língua actual (`LOCALE`, que o motor de tradução de features/i18n.ts guarda), com
-   `{nome}` substituído pelos parâmetros. Convive com o motor durante a transição: o texto já sai na língua
-   certa, e o motor não tem nada para trocar (não há par para o traduzido). Os catálogos nascem do motor — os
-   valores são os que ele produzia — e o teste tests/i18n.catalogs.test.ts confirma cada entrada contra os
-   pares dele; os goldens (normalizados para inglês) provam o inglês de cada chave no markup.
+   devolve o texto na língua actual (o `locale` do `layoutStore`, que o `features/i18n.ts` lê do disco), com `{nome}`
+   substituído pelos parâmetros. É o único caminho de um texto até à interface: o motor que traduzia o que já estava
+   desenhado saiu na C2h do ADR-0011. O teste tests/i18n.catalogs.test.ts verifica a estrutura de todos os catálogos.
    Os parâmetros entram tal e qual: quem os passa escapa-os (`esc`) se forem para HTML. */
 import { layoutStore } from "./store/layout";
 export type LocaleId = "en" | "ptAO";

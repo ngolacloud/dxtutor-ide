@@ -41,7 +41,7 @@ describe("o quadro não cria issues soltas", () => {
   it("com a pasta aberta, criam como antes", () => {
     const { engine, BL, toasts, palettes } = engineWith("/w/shop");
     engine.newIssue();
-    expect(palettes).toEqual(["Criar issue"]);
+    expect(palettes).toEqual(["createIssue"]);
     engine.genBacklog();
     expect(BL.issues.map((i) => i.title)).toEqual(["ADR: orders", "orders: serviço (Rust)", "Artefactos de execução: compose, variáveis de ambiente e Kubernetes", "Teste de fumo da stack a correr"]);
     expect(toasts).toEqual([]);

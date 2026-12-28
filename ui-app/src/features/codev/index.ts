@@ -14,6 +14,7 @@ import { architectureSession } from "./domain/session-kind";
 import { translator as streamTranslator } from "../../app/i18n";
 import { CODEV_STREAM_MESSAGES } from "./ui/stream-messages";
 const streamText = streamTranslator(CODEV_STREAM_MESSAGES);
+import { bus } from "../../app/bus";
 import * as bridge from "./infrastructure/legacy-bridge";
 import { paceCps } from "./domain/composer";
 import { pairState } from "../../app/pair-state";
@@ -46,8 +47,12 @@ import { scopeOverlap } from "./infrastructure/scope-gateway";
 import { subscribeBacklogProposals } from "./infrastructure/backlog-gateway";
 import { elicitGateway } from "./infrastructure/elicit-gateway";
 import { makeElicit } from "./application/elicit";
+import { isAcpSession } from "./domain/acp-engine";
+import type { ElicitForm } from "./domain/elicit";
+import { answerContent, formQuestions } from "./domain/question";
 import { showElicitForm } from "./ui/elicit-view";
 import { ELICIT_MESSAGES } from "./ui/elicit-messages";
+import { HUNK_BAR_MESSAGES } from "./ui/hunk-bar-messages";
 import { bindBacklogActions } from "./ui/backlog-view";
 import { worktreeGateway } from "./infrastructure/worktree-gateway";
 import { makeWorktrees } from "./application/worktrees";
@@ -55,7 +60,8 @@ import { CODEV_WORKTREE_MESSAGES } from "./application/worktree-messages";
 import { branchLabel, type WorktreeRef } from "./domain/worktrees";
 import { requestApproval } from "../../app/approval";
 import { makeAcpEngine, routedGateway } from "./application/acp-engine";
-import { acpAgent, acpAgents, acpAgentsKnown, acpAuthMessage, acpBackend, acpSignedIn } from "./infrastructure/acp-gateway";
+import { makeAcpOffers } from "./application/acp-offers";
+import { acpAgent, acpAgents, acpAgentsKnown, acpAuthMessage, acpBackend, acpChosen, acpProbe, acpSignedIn, saveAcpChosen } from "./infrastructure/acp-gateway";
 import { AGENTS_MESSAGES, type AgentsKey } from "../agents/ui/messages";
 import { pick as pickOne } from "../agents/infrastructure/legacy-bridge";
 import { makeRoleChoice } from "./application/role-choice";
@@ -229,6 +235,8 @@ const liveChat = makeLiveChat({
 const relPath = (p: string): string => (p.startsWith(bridge.root()) ? p.slice(bridge.root().length) : p);
 let stopTurn: () => void = () => undefined;
 let reveal: (line: number) => void = () => undefined;
+let mark: (hunk: string) => void = () => undefined;
+let showInWorktree: (session: string, hunks: Array<{ id: string; path: string }>) => boolean = () => false;
 export const hunkReview = makeHunkReview({
   copy,
   applied: (path, before) => codevUndo.remember(path, before),
@@ -260,9 +268,14 @@ export const hunkReview = makeHunkReview({
     open: (rel) => bridge.openPath(bridge.root() + rel),
     current: () => {
       const t = bridge.tabOf(bridge.monolith.currentTabId);
-      return t && t.path ? relPath(t.path) : null;
+      if (!t || !t.path) return null;
+      // a diff of the same file also has its path, but the blocks are not drawn there: the file has to be opened
+      const ta = document.getElementById("ed-ta");
+      return t.kind === "codev-new" || ta?.dataset.path === t.path ? relPath(t.path) : null;
     },
     reveal: (line) => reveal(line),
+    mark: (hunk) => mark(hunk),
+    elsewhere: (session, hunks) => showInWorktree(session, hunks),
     openNew: (rel) => openNewFile(rel),
   },
   every: (ms, f) => {
@@ -320,9 +333,22 @@ export const acpEngine = makeAcpEngine({
   approve: (r) => requestApproval(r),
   audit: (root, e) => acpAudits.record(root, { feature: "codev", ...e }),
   hunks: (s, review) => externalHunks(s, review),
+  offered: (agent, offer) => acpOffers.learned(agent, offer),
   authRefusal: acpAuthMessage,
+  checks: () => ({ tests: verify.command("test")?.cmd ?? null, lint: verify.command("lint")?.cmd ?? null, mode: bridge.monolith.mode }),
   copy: (k, p) => (k in CODEV_ACP_MESSAGES.en ? acpT(k as CodevAcpKey, p) : agentsT(k as AgentsKey, p)),
 });
+/** ADR-0010 C4: o modelo, o esforço e os comandos que cada agente anuncia, e o que a pessoa escolheu. */
+const acpOffers = makeAcpOffers({
+  load: () => bridge.acpOffers(),
+  save: (json) => bridge.setAcpOffers(json),
+  chosen: acpChosen,
+  saveChosen: saveAcpChosen,
+  apply: (agent, choice) => acpEngine.choose(agent, choice),
+  changed: () => refreshComposer(),
+  failed: (e) => bridge.toast(acpT("notSaved", { error: String(e) })),
+});
+bus.on("agent:chosen", ({ id, chosen }) => void acpOffers.chosen(id, chosen));
 /** O agente da conta escolhido (`null`: o agente v2), só quando ainda está instalado. */
 const accountEngine = (): string | null => bridge.codevEngine() || null;
 const accountLabel = (id: string): string => acpAgentsKnown().find((a) => a.id === id)?.label ?? id;
@@ -357,7 +383,19 @@ export const accountChoices = () => {
       .map((a) => ({ id: a.id, label: a.label, desc: acpT("pickHint") })),
     current,
     chip: current ? acpT("chip", { label: accountLabel(current) }) : null,
+    label: current ? accountLabel(current) : "",
+    offer: current ? acpOffers.of(current) : null,
   };
+};
+/** ADR-0010 C4: escolher o modelo ou o esforço do agente da conversa, e perguntar-lhe quais tem (sem abrir uma). */
+export const chooseAccountOption = (option: string, value: string): void => {
+  const id = accountEngine();
+  if (id) void acpOffers.choose(id, option, value);
+};
+export const askAccountOptions = async (): Promise<void> => {
+  const id = accountEngine();
+  const r = id ? await acpProbe(id) : null;
+  if (id && r) acpOffers.learned(id, { options: r.options });
 };
 /** O nome do agente da conta que responde na conversa (`null`: o modelo escolhido). */
 export const accountName = (): string | null => {
@@ -408,8 +446,9 @@ pairState.onCodev((e) => {
 });
 codevUndo.setRel(relPath);
 hunkReview.readFrom((rel) => bridge.files()[bridge.root() + rel]?.content ?? null);
-const hunkView = makeHunkOverlayView(hunkReview, (el) => bridge.translate(el));
+const hunkView = makeHunkOverlayView(hunkReview);
 reveal = hunkView.reveal;
+mark = hunkView.mark;
 
 /* W3 (docs/v2/AUDIT-harness-2.md F6): a new file is followed live in a tab of its own (`codev-new`) — it is not
    in the editor's files until the human accepts it. Once accepted (and reloaded), the tab becomes the file's. */
@@ -468,6 +507,31 @@ export function openWtReview(session: string, ref: WorktreeRef, rel: string, fil
   if (bridge.monolith.currentTabId === id) return repaintWt();
   bridge.openTab({ id, title: streamText("wtTabTitle", { name, branch }), kind: "codev-wt", path: file.abs });
 }
+/** The block to put on screen once its tab is painted: the one being written there, or (`asked`) the next to decide. */
+let wtGoTo: { hunk: string; asked: boolean } | null = null;
+function paintWt(id: string, host: HTMLElement): void {
+  wtTabs.paint(id, host);
+  const r = wtReviews.get(id);
+  const go = wtGoTo;
+  if (!r || !go || !hunkReview.overlayOf(r.session).hunks.some((h) => h.id === go.hunk && h.path === r.rel)) return;
+  wtGoTo = null;
+  const b = hunkReview.sessionView(r.session, r.rel, r.now)?.blocks.find((x) => x.hunk === go.hunk);
+  // opening a tab puts the scroll at the top after painting it
+  setTimeout(() => {
+    if (bridge.monolith.currentTabId !== id) return;
+    if (b) reveal(b.from);
+    if (b && go.asked) mark(go.hunk);
+    else if (!b && go.asked) bridge.toast(translator(HUNK_BAR_MESSAGES)("nextGone"));
+  }, 0);
+}
+showInWorktree = (session, hunks) => {
+  const ref = [...wtReviews.values()].find((r) => r.session === session)?.ref;
+  if (!ref || !hunks.length) return false;
+  const h = hunks[0];
+  wtGoTo = { hunk: h.id, asked: true };
+  void worktrees.openProposal(ref, h.path, (now) => hunkReview.proposal(session, h.path, now), session);
+  return true;
+};
 let wtQueued = false;
 /** Redraws the worktree review on screen (a session's blocks change with every event: at most every 50 ms). */
 function repaintWt(): void {
@@ -477,7 +541,7 @@ function repaintWt(): void {
     wtQueued = false;
     const id = bridge.monolith.currentTabId;
     const host = document.getElementById("ebody");
-    if (id && host && wtReviews.has(id)) wtTabs.paint(id, host);
+    if (id && host && wtReviews.has(id)) paintWt(id, host);
   }, 50);
 }
 /** A block was applied over there: the worktree's file changed — read it again for the open reviews of `session`. */
@@ -499,7 +563,7 @@ hunkReview.onChange(() => {
   if (wtReviews.has(bridge.monolith.currentTabId ?? "")) repaintWt();
 });
 VIEW["codev-wt"] = (t, host) => {
-  wtTabs.paint(t.id, host);
+  paintWt(t.id, host);
 };
 VIEW["codev-new"] = (t, host) => {
   newFiles.paint(relPath(t.path ?? ""), host);
@@ -608,7 +672,10 @@ export const codevSessions = makeCodevSessions({
         worktrees.forgetLive(wt.key);
         return rereadWt(s);
       }
-      if (e.kind === "hunk_start") livePath = e.path;
+      if (e.kind === "hunk_start") {
+        livePath = e.path;
+        if (ctx.selected() && !wtGoTo?.asked) wtGoTo = { hunk: e.hunk, asked: false };
+      }
       if ((e.kind !== "hunk_start" && e.kind !== "hunk_end") || !livePath || liveTimer || !ctx.selected()) return;
       const path = livePath;
       liveTimer = setTimeout(() => {
@@ -937,11 +1004,15 @@ export const codevEngine = {
   agentRewind: (): Promise<void> | null => (agentChat().available() ? agentChat().rewindMenu() : null),
   agentCommands: (): Promise<void> | null => (agentChat().available() ? agentChat().commandsMenu() : null),
   /** Board (opção 2): a issue vai ao agente em modo plano. `null` se o agente v2 não está disponível. */
-  agentStory: (s: { id: string; title: string; type: string; pts: number; note?: string }): Promise<void> | null =>
-    agentChat().available() ? agentChat().story(s) : null,
   agentAvailable: (): boolean => agentChat().available(),
   /** H7: a message written while the visible conversation's turn runs enters it. */
   agentInterject: (q: string): Promise<boolean> => (agentChat().available() ? agentChat().interject(q) : Promise.resolve(false)),
+  /** Whether that turn takes them: the account agents have no message in the middle of a turn (the ACP has none), so the
+   *  composer says «queue». Before the session opens, the answer is the chosen engine's. */
+  agentTakesMessages: (): boolean => {
+    const s = agentChat().sessionId();
+    return agentChat().available() && !(s ? acpEngine.owns(s) : accountName() !== null);
+  },
   /** F4: «Work on it with Co-Dev» sends the issue's exact prompt (from `project_issue_prompt`). Multi Co-Dev
    *  (phase 2): another issue opens another session — only when its scope overlaps no running issue's. */
   agentIssue: (r: { key: string; text: string; scope: string[]; template: string; project?: string }): Promise<boolean> | null =>
@@ -995,6 +1066,8 @@ export const codevEngine = {
   /** o compositor: os agentes da conta e a escolha */
   account: accountChoices,
   selectAccount,
+  chooseAccountOption,
+  askAccountOptions,
   /** ADR-0010 G1: quem faz cada papel (as Definições): o Coder é a mesma escolha do chip; o Planner, a sua */
   setRole: (role: "code" | "plan" | "issue" | "review", value: string): void => {
     const account = parsePlanChoice(value) === "model" ? "" : parsePlanChoice(value);
@@ -1030,7 +1103,21 @@ const elicit = makeElicit({
   reply: (form, action, content) => elicitGateway.reply(bridge.root(), form, action, content),
   failed: (error) => elicitT("failed", { error }),
 });
-if (elicitGateway.available()) void elicitGateway.subscribe((f) => elicit.ask(f)).catch(() => undefined);
+/* as perguntas de um agente da conta (o `AskUserQuestion` do Claude Code) são um cartão na conversa dele; o que não é
+   só escolhas, ou não tem conversa aberta (o separador do agente), fica no diálogo */
+function askInConversation(f: ElicitForm): boolean {
+  const asked = f.session && isAcpSession(f.session) ? formQuestions(f) : null;
+  if (!f.session || !asked) return false;
+  return codevSessions.askForm(f.session, { who: f.server, ...asked }, async (a) => {
+    try {
+      await elicitGateway.reply(bridge.root(), f, a ? "accept" : "decline", a ? answerContent(asked.questions, a) : undefined);
+      return null;
+    } catch (e) {
+      return elicitT("failed", { error: String((e as Error)?.message ?? e) });
+    }
+  });
+}
+if (elicitGateway.available()) void elicitGateway.subscribe((f) => { if (!askInConversation(f)) elicit.ask(f); }).catch(() => undefined);
 
 /* ───── low-level transcript/run-control helpers, shared with board.ts ───── */
 export {

@@ -6,7 +6,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 24 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 27 acções
 - [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 3 acções
@@ -18,9 +18,9 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Ops — infraestrutura, Kubernetes, runbooks e evidências](#ops-infraestrutura-kubernetes-runbooks-e-evidencias) — 12 acções
 - [Platform — a minha fila, revisão de PR de infra e incidentes](#platform-a-minha-fila-revisao-de-pr-de-infra-e-incidentes) — 3 acções
 - [Vault — segredos, sessão e credenciais dinâmicas](#vault-segredos-sessao-e-credenciais-dinamicas) — 3 acções
-- [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 5 acções
+- [Deploy guiado — staging e produção](#deploy-guiado-staging-e-producao) — 6 acções
 - [Learning Track](#learning-track) — 11 acções
-- [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 1 acção
+- [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 2 acções
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
 - [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 3 acções
@@ -64,11 +64,14 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Perguntar ao Co-Dev a partir do painel Infra](#perguntar-ao-co-dev-a-partir-do-painel-infra) | pane Infra › Local › Run › «Perguntar ao Co-Dev» (quando o RUN correu mal) · pane Infra › Ambientes › o ícone do Co-Dev de um ambiente e o de um workload que caiu · pane Infra › «Propor» na linha do que falta (dev container, Compose, manifestos, .dxtutor/deploy.json, runbooks, SLO) · pane Infra › no fim › «Rever a infraestrutura» |
 | [Comentar linhas de um diff para o Co-Dev](#comentar-linhas-de-um-diff-para-o-co-dev) | painel «Diferenças do turno» ao lado do editor (o «Ver diferenças» do fim de um turno) › passar o ponteiro numa linha · separador de diferenças do editor (HEAD ↔ área de trabalho, ou uma proposta) › passar o ponteiro numa linha |
 | [Mencionar com «@»: símbolo, teste, issue, commit ou terminal](#mencionar-com-simbolo-teste-issue-commit-ou-terminal) | compositor do Co-Dev › escrever «@» · compositor do Co-Dev › «+» › «Mencionar símbolo, teste, issue, commit ou terminal» |
+| [Os comandos com «/» na caixa de escrita](#os-comandos-com-na-caixa-de-escrita) | chat do Co-Dev › caixa de escrita › «/» no início · chat do Co-Dev › o botão «/» da barra |
+| [O modelo e o esforço do agente da tua conta](#o-modelo-e-o-esforco-do-agente-da-tua-conta) | chat do Co-Dev › o modelo, na barra da caixa de escrita › a secção do agente escolhido |
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
 | [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
 | [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
 | [Quem faz cada papel: o Coder e o Planner num agente da tua conta](#quem-faz-cada-papel-o-coder-e-o-planner-num-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel |
 | [Uma issue do Project no agente da tua conta](#uma-issue-do-project-no-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel › Issues |
+| [Ditar na caixa de escrita](#ditar-na-caixa-de-escrita) | chat do Co-Dev › o microfone da caixa de escrita · chat do Co-Dev › «/» › Língua do ditado… |
 | [O revisor independente no agente da tua conta](#o-revisor-independente-no-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel › Revisor |
 
 ### Especificar antes do código (/spec)
@@ -274,6 +277,8 @@ Cada mudança que o Co-Dev propõe aparece no ficheiro como um bloco: as linhas 
 1. Pede uma mudança ao Co-Dev (ou usa «Rever no editor» no painel Explain / Code review).
 2. O ficheiro abre e o Co-Dev escreve cada bloco no sítio; podes acelerar, pausar ou continuar a editar o resto do ficheiro.
 3. Em cada bloco: ✓ aceita, ✗ rejeita, «Explicar» pergunta porquê. Ctrl+Z desfaz o que aceitaste.
+4. Com vários blocos, «Próximo bloco» leva-te ao próximo por decidir e contorna-o a laranja.
+5. O editor acompanha a escrita. Se te afastares, fica onde estás até o Co-Dev passar ao bloco seguinte ou até carregares em «Voltar ao Co-Dev».
 
 **Fluxo (por dentro)**
 
@@ -289,7 +294,7 @@ Cada mudança que o Co-Dev propõe aparece no ficheiro como um bloco: as linhas 
 
 - Em modo Automático o agente v2 aplica sem esperar (e valida com os testes no fim do turno).
 
-<sub>Cobre: `codev:hunk-accept`, `codev:hunk-reject`, `codev:local-proposal`</sub>
+<sub>Cobre: `codev:hunk-accept`, `codev:hunk-reject`, `codev:hunk-next`, `codev:hunk-back`, `codev:local-proposal`</sub>
 
 ### Mapa de agentes
 
@@ -632,6 +637,64 @@ Junta ao pedido uma coisa do projecto, sem a copiar: o código de uma função o
 
 <sub>Cobre: `codev:cc-at`, `codev:mention-kinds`</sub>
 
+### Os comandos com «/» na caixa de escrita
+
+**Onde:** chat do Co-Dev › caixa de escrita › «/» no início · chat do Co-Dev › o botão «/» da barra
+
+Ao escreveres «/» no início da caixa aparece a lista das acções e dos comandos do dxtutor e, com um agente da tua conta escolhido, também os comandos que ele anuncia. O comando escolhido fica na caixa como uma etiqueta e o que escreveres a seguir são os argumentos dele.
+
+**Como usar**
+
+1. Escreve «/» e continua: a lista filtra pelo nome do comando e pelo texto da acção.
+2. Escolhe com as setas e aceita com Enter ou Tab (ou com um clique). Esc fecha a lista e deixa o que escreveste.
+3. Num comando, escreve os argumentos depois da etiqueta e carrega em Enter para o enviar. Uma acção sem comando (anexar, mudar de modelo…) faz-se logo.
+4. Para tirar a etiqueta: Backspace no início do texto, ou o × dela.
+
+**Fluxo (por dentro)**
+
+1. `domain/slash.ts` diz o que está escrito entre a «/» e o cursor (`slashQuery`), a linha que melhor responde (`bestRow`) e o comando no início de um texto (`splitCommand`); `ui/composer.ts` desenha a lista (`slashRows`) sem tirar o foco da caixa.
+2. Um comando do dxtutor segue pelo `handlePrompt`; o de um agente vai-lhe directo (`sendToAgent`), também quando tem o nome de um do dxtutor. Os comandos do agente chegam pelo ACP (`available_commands_update`).
+
+**Dicas**
+
+- Um comando escrito por inteiro e seguido de um espaço, ou colado, também passa a etiqueta.
+- O botão «/» serve com texto já escrito: esse texto passa a ser os argumentos.
+
+**Limites**
+
+- Os comandos de um agente só se conhecem depois da primeira conversa com ele; ficam lembrados.
+- Uma «/» que não é de um comando conhecido (`/usr/bin`) é texto como outro qualquer.
+
+<sub>Cobre: `codev:cc-open:slash`, `codev:cc-agcmd`, `codev:cc-untag`</sub>
+
+### O modelo e o esforço do agente da tua conta
+
+**Onde:** chat do Co-Dev › o modelo, na barra da caixa de escrita › a secção do agente escolhido
+
+Com um agente da tua conta a responder (por exemplo o Claude Code), escolhes o modelo e o nível de esforço que ELE anuncia. A escolha vale a partir da mensagem seguinte e fica lembrada para esse agente.
+
+**Como usar**
+
+1. Abre o menu do modelo: os modelos do agente vêm primeiro e o esforço por baixo.
+2. Se ainda não houve uma conversa com ele, carrega em «Ver os modelos do …»: o dxtutor arranca o agente e pergunta-lhe, sem enviar nada ao modelo.
+3. Escolhe. O chip da barra passa a mostrar o modelo e o esforço.
+
+**Fluxo (por dentro)**
+
+1. O `acp_host` guarda o que a sessão oferece (`session/new`, `config_option_update`) e manda-o à página (`acp://event`, `offer`); `agents_acp_options` põe a escolha na sessão aberta e devolve o que ficou.
+2. `application/acp-offers.ts` lembra a oferta de cada agente e guarda a escolha com as das Definições (`agents_options_save`). Durante um turno a escolha espera pelo fim dele.
+
+**Dicas**
+
+- O esforço pode mudar com o modelo: um modelo sem esforço faz desaparecer essa linha.
+
+**Limites**
+
+- Um agente que não anuncia modelos ou esforço não os mostra: o dxtutor não inventa uma lista.
+- O modo do agente não se escolhe aqui: fica sempre no que pergunta antes de cada edição.
+
+<sub>Cobre: `codev:cc-opt`, `codev:cc-ask`</sub>
+
 ### Arrastar ficheiros e pastas para o compositor
 
 **Onde:** explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev
@@ -696,7 +759,7 @@ Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, u
 
 **Onde:** Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado
 
-Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalado que fala o Agent Client Protocol (Claude Code, Gemini CLI, Codex…), com a tua conta, sem chave de API no dxtutor. A conversa é a mesma: o texto e as ferramentas do agente aparecem no chat, cada ficheiro que ele escreve chega ao editor como blocos (só o que aceitas vai para o disco), e os pedidos de permissão são os botões «Permitir» / «Recusar». O uso conta no teu plano, não como custo do dxtutor.
+Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalado que fala o Agent Client Protocol (Claude Code, Gemini CLI, Codex…), com a tua conta, sem chave de API no dxtutor. A conversa é a mesma: o texto e as ferramentas do agente aparecem no chat, cada ficheiro que ele escreve chega ao editor como blocos (só o que aceitas vai para o disco), os pedidos de permissão são uma pergunta com o comando inteiro e os botões «Permitir» / «Recusar», e as perguntas dele são um cartão com as opções (uma ou várias) e «Outra resposta». O uso conta no teu plano, não como custo do dxtutor.
 
 **Como usar**
 
@@ -710,16 +773,20 @@ Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalad
 1. `routedGateway` (application/acp-engine.ts) escolhe o motor quando a sessão começa: com um agente da conta escolhido (`dx2.codevEngine`, só com `dx2.codevAcp`), as conversas simples vão ao `makeAcpEngine`; depois, cada sessão vai a quem a abriu.
 2. O arranque é o do separador de agentes: `agents_acp_start` com a linha do catálogo (`acpCommand`), o diálogo partilhado e a auditoria `agents.acp.start` antes e com o resultado — sem auditoria não corre. A sessão é `codev-acp:<corrida>`.
 3. As `session/update` do `acp://event` viram eventos do Co-Dev (`domain/acp-engine.ts`: texto, raciocínio, ferramentas `acp_<kind>`, plano); os blocos vão à revisão do editor por `externalHunks`; o fim do turno é o `stopReason` do `agents_acp_prompt`.
-4. Uma permissão responde-se com a opção de uma vez (`allow_once`/`reject_once`); «sempre» nunca é a resposta do dxtutor (sem «uma vez», recusa e a conversa diz porquê).
+4. As perguntas do agente (`AskUserQuestion`, por `elicitation/create`) chegam pelo `codev-agent://elicit` e respondem-se no cartão (`ui/question-card.ts`): «Saltar» deixa-o continuar sem resposta e parar o turno cancela a pergunta.
+5. Uma permissão responde-se com a opção de uma vez (`allow_once`/`reject_once`); «sempre» nunca é a resposta do dxtutor (sem «uma vez», recusa e a conversa diz porquê).
 
 **Dicas**
 
 - A conversa num agente da conta aparece na faixa dos Co-Devs, nas «Sessions» e na caixa «Precisa de ti» como as outras.
+- «/retomar» mostra também as conversas com os agentes da conta desta pasta, com o nome do agente. A conversa fica guardada no programa dele; as de uma issue recomeçam pelo Project.
+- As imagens anexadas seguem com a mensagem, se o agente as aceitar; se não, a conversa diz que foi sem elas.
+- Quando aceitas alterações de código, os testes e o lint do projecto correm no fim do turno, na sandbox do dxtutor (no Manual pergunta antes). Se falharem, o agente propõe uma correcção, uma só vez. Nada é desfeito.
 
 **Limites**
 
 - Só na app desktop, com uma pasta aberta. Sem pasta, o Co-Dev não cria o projecto sozinho nem responde pelo chat sem ferramentas (os dois pediam uma chave de API): diz que falta a pasta, com o botão «Abrir pasta…» (`accountFolder`, `reasonFor` em domain/engine-reason.ts).
-- As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, a arquitectura, «/retomar») continuam no agente v2; uma issue, na própria pasta ou na worktree dela, vai ao agente da conta só se o escolheres no papel Issues.
+- As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, a arquitectura) continuam no agente v2; uma issue, na própria pasta ou na worktree dela, vai ao agente da conta só se o escolheres no papel Issues.
 - O programa do agente corre fora da política, da sandbox e da redacção do dxtutor; os comandos que ele corre sozinho não passam pela revisão de blocos.
 - O dxtutor não mede o uso do teu plano: o contador de custo não conta estas conversas.
 
@@ -788,6 +855,37 @@ Escolhe o agente da tua conta que trabalha nas issues do Project (o ⚡ Agente),
 - Os comandos que o agente corre sozinho na shell dele não passam pela revisão de blocos nem contam para a issue.
 
 <sub>Cobre: `codev:engine-role-issue`</sub>
+
+### Ditar na caixa de escrita
+
+**Onde:** chat do Co-Dev › o microfone da caixa de escrita · chat do Co-Dev › «/» › Língua do ditado…
+
+Falas e o texto aparece na caixa, no sítio do cursor, por enviar. Na app a gravação e a transcrição correm no teu computador (whisper.cpp): o áudio não sai dele. No browser usa-se o reconhecimento de voz do próprio browser, se o tiver.
+
+**Como usar**
+
+1. Clica no microfone e fala. Clica outra vez, ou carrega em Enter, para terminar: o texto entra na caixa e só segue quando o enviares.
+2. Esc deita fora a gravação.
+3. Se faltar instalar alguma coisa, a caixa diz o quê, com o comando de cada peça e um «Copiar». No macOS: `brew install whisper-cpp ffmpeg` e o modelo de voz.
+4. Na primeira vez o macOS pergunta se o dxtutor pode usar o microfone: permite.
+
+**Fluxo (por dentro)**
+
+1. `dictation_start` arranca o gravador encontrado (`pw-record`, `parecord`, `arecord` ou `ffmpeg`) para um ficheiro temporário; `dictation_stop` pára-o, transcreve com o `whisper-cli` e apaga o ficheiro.
+2. Os programas procuram-se no `PATH` da tua shell de login, e no macOS também nas pastas do Homebrew.
+
+**Dicas**
+
+- Escolhe a língua em vez de «Automática»: em frases curtas a detecção falha.
+- O microfone é o escolhido nas Definições do Sistema.
+
+**Limites**
+
+- Uma gravação com mais de 10 minutos é descartada.
+- No macOS, sem permissão o microfone só dá silêncio: a caixa diz onde se permite, e é preciso voltar a abrir a app.
+- No Windows a app não grava.
+
+<sub>Cobre: `codev:cc-mic`, `codev:cc-note-copy`, `codev:cc-note-close`</sub>
 
 ### O revisor independente no agente da tua conta
 
@@ -897,7 +995,7 @@ Funde o ramo da issue na ponta actual do ramo por omissão numa worktree tempor�
 
 **Onde:** Painel «Rever e integrar» › condição 1 › «Security analysis of the change»
 
-Cada revisão analisa a segurança da alteração antes do revisor (OWASP Top 10:2025): as regras do dxtutor nas linhas acrescentadas, os scanners instalados (ruff, gosec, semgrep com as regras do projecto) e as vulnerabilidades conhecidas dos pacotes que a alteração acrescenta ou actualiza (cargo-audit, npm audit, pip-audit para um requirements com versões fixas, ou o osv-scanner — que lê um módulo Go pelo go.mod — ou o trivy). Um achado alto bloqueia a porta; um verificador de dependências em falta ou que falha também é um achado alto — nunca passa a verde; e uma vulnerabilidade sem gravidade conhecida (o pip-audit nunca a dá) conta como alta.
+Cada revisão analisa a segurança da alteração antes do revisor (OWASP Top 10:2025): as regras do dxtutor nas linhas acrescentadas, os scanners instalados (ruff, gosec, semgrep com as regras do projecto), o clippy com uma lista fechada de 15 verificações no código Rust (memória por inicializar, conversões inválidas e ponteiros crus desprotegidos bloqueiam; um `unsafe` sem explicação e permissões de ficheiros mal dadas só avisam) e as vulnerabilidades conhecidas dos pacotes que a alteração acrescenta ou actualiza (cargo-audit, npm audit, pip-audit para um requirements com versões fixas, ou o osv-scanner — que lê um módulo Go pelo go.mod — ou o trivy). Um achado alto bloqueia a porta; um verificador de dependências em falta ou que falha também é um achado alto — nunca passa a verde; e uma vulnerabilidade sem gravidade conhecida (o pip-audit nunca a dá) conta como alta.
 
 **Como usar**
 
@@ -914,6 +1012,7 @@ Cada revisão analisa a segurança da alteração antes do revisor (OWASP Top 10
 **Limites**
 
 - Só se analisam as linhas que a alteração acrescenta e os pacotes que ela traz: o que já estava no ramo por omissão não bloqueia uma alteração que não lhe mexe.
+- O clippy compila a alteração, o que corre código dela (`build.rs`, macros): só o faz dentro da sandbox do sistema, sem rede e sem escrever no projecto. Sem sandbox, sem clippy, ou com uma dependência que nunca foi descarregada, a análise diz que não correu e isso não bloqueia. Uma revisão de um projecto Rust demora mais, porque compila de raiz.
 - As regras próprias são padrões de linha; o revisor Co-Dev lê o diff inteiro contra o OWASP à parte (condição 2).
 
 <sub>Cobre: `integration:risk-accept`, `integration:risk-revoke`</sub>
@@ -1309,7 +1408,7 @@ Abre uma tab que mostra o que acontece ao ficheiro por baixo: as fases do compil
 
 ## Quadro (backlog, sprints e kanban)
 
-O backlog da actividade Tasks e o quadro kanban: as issues de cada sprint, que o agente implementa quando as delegas. **Cada issue pertence a um projecto**: o quadro vive com a pasta aberta (gravado por pasta, na app desktop) e, sem pasta, não se criam issues.
+O backlog da actividade Tasks e o quadro kanban: as issues de cada sprint. Quem entrega uma issue ao Co-Dev é o Project («Work on it with Co-Dev»). **Cada issue pertence a um projecto**: o quadro vive com a pasta aberta (gravado por pasta, na app desktop) e, sem pasta, não se criam issues.
 
 <sub>Código: `ui-app/src/features/board.ts`, `ui-app/src/features/board/application/board-engine.ts`, `src-tauri/src/board.rs` · revisto em 2026-12-23</sub>
 
@@ -3233,11 +3332,12 @@ Pede a um motor de segredos (ex.: `database`) credenciais de curta duração. O 
 
 Staging e produção mudam-se só pelo deploy guiado: oito passos (destino, identidade, segredos, verificações, estratégia, aprovar, rollout, registo), cada verificação com o seu estado, e o bloqueio decidido no backend. Os segredos não viajam com os manifestos: o cluster lê-os do Vault.
 
-<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `src-tauri/src/commands/deploy_green.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-12-21</sub>
+<sub>Código: `crates/tutor-platform/src/deploy.rs`, `src-tauri/src/commands/deploy.rs`, `src-tauri/src/commands/deploy_green.rs`, `crates/tutor-board/src/project/deploys.rs`, `ui-app/src/features/deploy/` · revisto em 2026-12-25</sub>
 
 | Acção | Onde |
 |---|---|
 | [Planear um deploy](#planear-um-deploy) | paleta: «Deploy: Guided Deploy to Staging or Production» · pane Infra › Ambientes › «Deploy…» · pane Infra › Entrega e operação › o último deploy de um ambiente · Environments › «Promote…» e «Redeploy» |
+| [Verificar os segredos dentro do cluster](#verificar-os-segredos-dentro-do-cluster) | Deploy › Segredos › «Verificar no cluster…» |
 | [Excepções com motivo](#excepcoes-com-motivo) | Deploy › Verificações › «Waive…» |
 | [Fazer o deploy](#fazer-o-deploy) | Deploy › Aprovar › «Deploy…» |
 | [Canary: uma parte dos pods primeiro](#canary-uma-parte-dos-pods-primeiro) | Deploy › Estratégia › «Canary» · Deploy › Aprovar › «Começar o canary…» |
@@ -3265,11 +3365,33 @@ Verifica tudo antes de mudar o que quer que seja: a versão (o commit em HEAD, s
 5. Com `kubeCreds` declarado, o backend pede ao Vault uma credencial curta para o cluster (`<mount>/creds/<role>`) e TODAS as chamadas ao cluster — as verificações, incluindo o ensaio da política de admissão, o rollout e o canary — correm com ela, num kubeconfig temporário 0600 que leva o teu cluster e o certificado dele mas nunca a tua credencial; o token nunca vai na linha de comandos. No fim da operação a credencial é revogada e o ficheiro apagado. Os comandos que aprovas continuam a nomear o teu kubeconfig.
 6. A verificação «credentials» nunca tem excepção: o Vault não emitir, ou o cluster recusar o token, bloqueia o deploy — voltar à tua identidade em silêncio é precisamente o que isto evita. Sem `kubeCreds`, fica «ignorada» e o deploy corre com o teu kubeconfig, como antes.
 
+<sub>Cobre: `deploy:plan`, `deploy:toggle`, `cmd:Deploy: Guided Deploy to Staging or Production`</sub>
+
+### Verificar os segredos dentro do cluster
+
+**Onde:** Deploy › Segredos › «Verificar no cluster…»
+
+Confirma, dentro do cluster, que cada Secret que o deploy espera existe, tem valor e, quando o valor é um endereço, que esse endereço resolve. Nunca mostra um valor. Planear o deploy não a corre: o Job só nasce quando aprovas.
+
+**Como usar**
+
+1. No passo dos segredos carrega «Verificar no cluster…» e aprova os comandos; em produção escreve também um motivo.
+2. Clica na linha «secret-check» para ver a resposta chave a chave.
+
+**Fluxo (por dentro)**
+
+1. O backend cria um Job temporário no namespace do ambiente, com a imagem `dx-secret-check` fixada por digest: sem root, sem capacidades, sem token do cluster, disco só de leitura, e só com os Secrets que os manifestos referem.
+2. Lê a resposta e apaga o Job, corra bem ou mal; se não o conseguir apagar, ele expira sozinho.
+3. Um segredo em falta, vazio ou com um endereço que não resolve faz a verificação falhar e bloqueia o deploy, sem excepção. Se o Job não chegou a correr (a imagem não veio, o cluster recusou-o), fica «não ligado» com o motivo.
+4. O pedido e o resultado vão ao registo de auditoria.
+
 **Limites**
 
-- O `dx-secret-check` aparece «não disponível» até a imagem existir.
+- O cluster tem de poder ir buscar a imagem a `ghcr.io`.
+- Não entra nos serviços com as credenciais: diz que o endereço resolve, não que a palavra-passe está certa.
+- Um Secret marcado `optional` no manifesto não é verificado.
 
-<sub>Cobre: `deploy:plan`, `deploy:toggle`, `cmd:Deploy: Guided Deploy to Staging or Production`</sub>
+<sub>Cobre: `deploy:secret-check`</sub>
 
 ### Excepções com motivo
 
@@ -3407,7 +3529,7 @@ Mostra as 10 linguagens oficiais e, numa secção à parte, os frameworks e as f
 
 **Dicas**
 
-- Um framework ou ferramenta instala-se como uma linguagem: em «Course plugins», escreve o id (`django`) para o plugin oficial, ou `owner/repo` para outro.
+- Um framework ou ferramenta instala-se como uma linguagem: em «Plugins de curso», escreve o id (`django`) para o plugin oficial, ou `owner/repo` para outro.
 - No primeiro passo, «About» mostra a documentação oficial e o que instalar para praticar.
 - A escolha fecha-se no botão do canto, com Esc ou com um clique fora da caixa; volta a abrir-se em «Choose what to learn».
 
@@ -3726,11 +3848,12 @@ O Co-Dev escreve o que falta no editor do exercício, bloco a bloco, para aceita
 
 Cria um projecto novo já completo — código, testes, Dockerfile, compose, CI, ADRs, runbooks e dotfiles — a partir dos mesmos templates do `delonix init -t` (Rust, Go, Node.js, FastAPI, Django, NestJS, Next.js, Laravel, nginx, Apache httpd, HAProxy, Odoo e WordPress), e abre-o logo como o teu workspace.
 
-<sub>Código: `crates/tutor-scaffold/src/lib.rs`, `src-tauri/src/commands/scaffold.rs`, `templates/projects/`, `scripts/sync-delonix-templates.sh`, `ui-app/src/features/newproject/` · revisto em 2026-12-02</sub>
+<sub>Código: `crates/tutor-scaffold/src/lib.rs`, `src-tauri/src/commands/scaffold.rs`, `templates/projects/`, `scripts/sync-delonix-templates.sh`, `ui-app/src/features/newproject/` · revisto em 2026-12-25</sub>
 
 | Acção | Onde |
 |---|---|
 | [Criar um projecto novo](#criar-um-projecto-novo) | Boas-vindas › Começar › Novo projecto… · menu File › New Project… · paleta › File: New Project… |
+| [Criar um serviço pronto para deploy (golden path)](#criar-um-servico-pronto-para-deploy-golden-path) | Novo projecto › Prontos para deploy › um dos cartões «…, ready to deploy» |
 
 ### Criar um projecto novo
 
@@ -3766,6 +3889,37 @@ Abre um diálogo com um cartão por template, agrupados em Linguagens, Framework
 - A instalação não se cancela a meio: pára sozinha aos 15 minutos.
 
 <sub>Cobre: `welcome:newProject`, `newproject:pick`, `newproject:create`, `newproject:parent`, `newproject:install`</sub>
+
+### Criar um serviço pronto para deploy (golden path)
+
+**Onde:** Novo projecto › Prontos para deploy › um dos cartões «…, ready to deploy»
+
+Um serviço em Go, Rust, Node.js, FastAPI, NestJS, Next.js, Django ou Laravel, já com o caminho até à produção ligado: o pipeline que publica e assina a imagem, os manifestos do Kubernetes e a configuração do deploy guiado. O Django e o Laravel trazem também a base de dados SQLite num volume.
+
+**Como usar**
+
+1. Escolhe o cartão da tua linguagem e escreve, além do nome, o utilizador ou a organização do GitHub onde vai ficar o repositório.
+2. Cria o repositório no GitHub com o mesmo nome e empurra a `main`: o fluxo `image` verifica, publica em `ghcr.io` e assina.
+3. O resumo dessa execução dá o comando (`sh scripts/use-image.sh …`) que põe a imagem no manifesto; faz o commit, abre o pull request e pede a aprovação.
+4. Depois do merge, faz o deploy guiado para Staging e para Production. O ficheiro `docs/golden-path.md` do projecto tem o caminho inteiro.
+
+**Fluxo (por dentro)**
+
+1. É o template do Delonix (`templates/projects/<nome>`) com os ficheiros de `templates/golden` por cima (os comuns em `_common` e os do template); os do Delonix não mudam.
+2. O `.dxtutor/deploy.json` só aceita imagens assinadas pelo fluxo `image` da `main` desse repositório (cosign, sem chave para guardar).
+3. A imagem vai sempre por digest: uma tag podia mudar depois de o deploy estar aprovado.
+
+**Limites**
+
+- O Django e o Laravel só arrancam em produção com a chave deles no Vault, lida pelo cluster para um segredo com o nome do projecto. O `docs/golden-path.md` diz como.
+- No Django e no Laravel há um pod só e cada deploy pára o serviço por instantes: dois pods escreviam no mesmo ficheiro SQLite. Não há canary nem blue-green.
+- Ninguém faz cópias de segurança do volume dos dados: isso é teu.
+- A imagem é para nós amd64 (a do Go também para arm64). Para outra arquitectura muda-se o `PLATFORMS` do fluxo `image`.
+- O IDE não cria o repositório no GitHub nem protege a `main`: isso é teu.
+- O cluster tem de poder descarregar a imagem: torna o pacote público ou dá um pull secret ao namespace.
+- Vault, orçamento de erro e janelas de mudança ficam por ligar, e a produção pede um motivo enquanto não estiverem.
+
+<sub>Cobre: `newproject:owner`</sub>
 
 ---
 
@@ -4492,7 +4646,7 @@ Desenhas um rectângulo por cima da página e a imagem dessa zona vai para o com
 
 **Limites**
 
-- Só na app desktop no Linux (a fotografia é do webview WebKitGTK); noutros sistemas o botão não aparece.
+- Só na app desktop em Linux e macOS; no Windows o botão não aparece.
 - Só o que está à vista: a parte da página que precisa de scroll não entra.
 - O texto da imagem não passa pela redacção de segredos (os bytes da imagem nunca se alteram): não captures uma zona com um token ou uma palavra-passe à vista.
 
@@ -4765,7 +4919,7 @@ Quando chega à lista algo NOVO e o dxtutor não está à frente (outra aplicaç
 
 Um agente agendado é uma execução do Co-Dev sem janela que o sistema começa sozinho — de hora a hora, todos os dias ou uma vez por semana — numa pasta tua: rever os commits de ontem, procurar vulnerabilidades nas dependências, apanhar testes instáveis. O painel mostra cada um, quando corre a seguir, como correram as últimas vezes, e deixa-te correr agora, pausar, remover ou acrescentar outro.
 
-<sub>Código: `ui-app/src/features/schedules/`, `src-tauri/src/schedule.rs`, `src-tauri/src/commands/schedules.rs`, `src-tauri/src/headless.rs` · revisto em 2026-12-06</sub>
+<sub>Código: `ui-app/src/features/schedules/`, `src-tauri/src/schedule.rs`, `src-tauri/src/commands/schedules.rs`, `src-tauri/src/headless.rs` · revisto em 2026-12-27</sub>
 
 | Acção | Onde |
 |---|---|
@@ -4788,9 +4942,9 @@ Abre o painel com cada agente agendado: o estado (agendado, a correr, em pausa, 
 **Fluxo (por dentro)**
 
 1. Os agendamentos são TEUS: ficam no `schedules.json` da configuração da app, nunca num ficheiro do projecto — um repositório nunca põe um agente a correr sozinho.
-2. Cada um é um timer do `systemd --user` (`dxtutor-agent-<id>.timer`, com `Persistent=true`: uma hora perdida com o computador desligado corre ao ligar) que chama este mesmo binário: `dxtutor-ide agent schedule run <id>`.
-3. O estado vem do systemd (`list-timers` e `list-units` em JSON); as execuções guardadas (`<dados>/schedules/<id>/`) mostram-se com o resultado já mascarado pelo filtro de segredos.
-4. «Falta o timer» quer dizer que o agendamento existe mas o systemd já não tem as unidades dele: remove-o e acrescenta-o outra vez.
+2. Cada um é um timer do sistema que chama este mesmo binário (`dxtutor-ide agent schedule run <id>`): em Linux, do `systemd --user` (`dxtutor-agent-<id>.timer`, com `Persistent=true`: uma hora perdida com o computador desligado corre ao ligar); no macOS, um agente do `launchd` (`~/Library/LaunchAgents/dxtutor-agent-<id>.plist`).
+3. O estado vem do systemd (`list-timers` e `list-units` em JSON) ou do `launchctl list`; as execuções guardadas (`<dados>/schedules/<id>/`) mostram-se com o resultado já mascarado pelo filtro de segredos.
+4. «Falta o timer» quer dizer que o agendamento existe mas o sistema já não tem o timer dele: remove-o e acrescenta-o outra vez.
 
 **Dicas**
 
@@ -4798,7 +4952,9 @@ Abre o painel com cada agente agendado: o estado (agendado, a correr, em pausa, 
 
 **Limites**
 
-- Precisa do systemd de utilizador (Linux). Sem ele o painel diz porquê e nada se instala, pausa ou corre.
+- Precisa do systemd de utilizador (Linux) ou do launchd (macOS). Sem eles, como no Windows, o painel diz porquê e nada se instala, pausa ou corre.
+- No macOS, uma hora que passou com o Mac a dormir corre quando ele acorda; com o Mac desligado, perde-se.
+- No macOS, o sistema avisa que o dxtutor pode correr em segundo plano (Definições do Sistema › Geral › Itens de início). Uma pasta em Documentos, Secretária ou Descargas pode precisar da tua autorização na primeira execução.
 - Cada execução gasta crédito do modelo do fornecedor — prefere agendamentos espaçados e pedidos curtos.
 
 <sub>Cobre: `schedules:refresh`, `schedules:close`, `schedules_status`</sub>
@@ -4814,12 +4970,12 @@ Agenda um pedido ao Co-Dev para a pasta aberta, a partir de um modelo («Rever o
 1. Abre a pasta do projecto e o painel.
 2. Escolhe um modelo (ou escreve de raiz): o nome, quando (de hora a hora, todos os dias, ou um dia da semana, a uma hora), e o que deve fazer.
 3. Deixa «Deixá-lo mudar ficheiros» desligado, salvo se o agente tiver mesmo de escrever.
-4. Carrega em «Acrescentar…», confere no diálogo os comandos e os ficheiros de unidade e aprova.
+4. Carrega em «Acrescentar…», confere no diálogo os comandos e os ficheiros do timer e aprova.
 
 **Fluxo (por dentro)**
 
-1. O backend planeia primeiro (`schedule_plan`): valida o nome, o `when`, o pedido e a pasta, e devolve o agendamento com o id, os dois ficheiros de unidade e os comandos (`daemon-reload`, `enable --now`). O diálogo mostra-os tal e qual.
-2. Aprovado, o `schedule_add` instala exactamente o plano aprovado (o mesmo id), regista-o no registo de auditoria da pasta antes e com o resultado, e desfaz a instalação se o systemd recusar.
+1. O backend planeia primeiro (`schedule_plan`): valida o nome, o `when`, o pedido e a pasta, e devolve o agendamento com o id, os ficheiros do timer e os comandos (`enable --now` do systemd, `bootstrap` do launchd). O diálogo mostra-os tal e qual.
+2. Aprovado, o `schedule_add` instala exactamente o plano aprovado (o mesmo id), regista-o no registo de auditoria da pasta antes e com o resultado, e desfaz a instalação se o sistema recusar.
 3. Só de leitura = modo plano: o agente lê e responde. A escrever = modo auto: o que a política perguntaria a uma pessoa é recusado (ninguém está ao teclado), e o diálogo pede um motivo.
 
 **Dicas**
@@ -4836,7 +4992,7 @@ Agenda um pedido ao Co-Dev para a pasta aberta, a partir de um modelo («Rever o
 
 **Onde:** paleta › Agentes: Agentes agendados… › os botões de cada agente
 
-«Correr agora» faz a mesma execução que o timer faria, já. «Pausar» pára o timer até o retomares. «Remover» apaga o agendamento e as unidades dele (as execuções guardadas ficam).
+«Correr agora» faz a mesma execução que o timer faria, já. «Pausar» pára o timer até o retomares. «Remover» apaga o agendamento e o timer dele (as execuções guardadas ficam).
 
 **Como usar**
 
@@ -4845,13 +5001,14 @@ Agenda um pedido ao Co-Dev para a pasta aberta, a partir de um modelo («Rever o
 
 **Fluxo (por dentro)**
 
-1. Correr = `systemctl --user start --no-block` do serviço do agendamento: corre fora da app (fechá-la não o pára) e com as mesmas regras do timer.
-2. Pausar e retomar = `disable --now`/`enable --now` do timer; a pausa só se grava se o systemd aceitar. Não pedem aprovação: voltam a um estado que já aprovaste.
+1. Correr = `systemctl --user start --no-block` do serviço do agendamento (`launchctl kickstart` no macOS): corre fora da app (fechá-la não o pára) e com as mesmas regras do timer.
+2. Pausar e retomar = `disable --now`/`enable --now` do timer (no macOS, `launchctl disable` e `bootout`, para a pausa durar depois de reiniciares); a pausa só se grava se o sistema aceitar. Não pedem aprovação: voltam a um estado que já aprovaste.
 3. Cada acção vai ao registo de auditoria da pasta do agendamento (`schedules`, `schedule.run`/`pause`/`resume`/`remove`) antes e com o resultado; sem auditoria não se faz.
 
 **Limites**
 
 - Um agente que já está a correr não se corre outra vez até acabar.
+- No macOS, um agente a correr não se pausa nem se remove até acabar (pará-lo ali cortava a execução a meio), e um agente em pausa tem de ser retomado para correr.
 
 <sub>Cobre: `schedules:run`, `schedules:pause`, `schedules:resume`, `schedules:remove`, `schedule_run`, `schedule_pause`, `schedule_remove`</sub>
 

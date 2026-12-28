@@ -33,3 +33,5 @@ providers.json
 
 # Estado local do projecto escrito pela app (ex.: src-tauri/.dxtutor/studio.json quando corre a partir de src-tauri/)
 .dxtutor/
+# …menos a que os golden paths dão ao projecto novo (ADR-0015 O7)
+!templates/golden/*/.dxtutor/

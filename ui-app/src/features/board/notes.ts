@@ -9,7 +9,7 @@ export const BOARD_NOTES: FeatureNotes = {
   id: "board",
   title: "Quadro (backlog, sprints e kanban)",
   summary:
-    "O backlog da actividade Tasks e o quadro kanban: as issues de cada sprint, que o agente implementa quando as delegas. **Cada issue pertence a um projecto**: o quadro vive com a pasta aberta (gravado por pasta, na app desktop) e, sem pasta, não se criam issues.",
+    "O backlog da actividade Tasks e o quadro kanban: as issues de cada sprint. Quem entrega uma issue ao Co-Dev é o Project («Work on it with Co-Dev»). **Cada issue pertence a um projecto**: o quadro vive com a pasta aberta (gravado por pasta, na app desktop) e, sem pasta, não se criam issues.",
   code: [
     "ui-app/src/features/board.ts",
     "ui-app/src/features/board/application/board-engine.ts",

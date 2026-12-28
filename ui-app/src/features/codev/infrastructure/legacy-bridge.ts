@@ -114,11 +114,6 @@ export const flushSave = async (): Promise<void> => {
   d?.flush?.();
   await d?.idle?.();
 };
-/** Translates the text inside `el` to the current language (the i18n layer skips the editor,
- *  so what Co-Dev draws over it is translated explicitly). */
-export const translate = (el: Element): void => {
-  services.i18n?.trNode(el);
-};
 /** Relê o disco para o editor (o agente v2 escreve ficheiros directamente). */
 export const reloadDisk = (): Promise<void> =>
   dxr()?.reloadDisk?.() ?? Promise.resolve();
@@ -266,6 +261,22 @@ export const codevEngine = (): string => {
     return acpEngineOn() ? (localStorage.getItem("dx2.codevEngine") ?? "") : "";
   } catch {
     return "";
+  }
+};
+/** ADR-0010 C4: o que cada agente da conta anunciou na última sessão (o modelo, o esforço, os comandos): o compositor
+ *  mostra-o antes de haver uma. As escolhas da pessoa não estão aqui: ficam na configuração dos agentes. */
+export const acpOffers = (): string | null => {
+  try {
+    return localStorage.getItem("dx2.codevAcpOffers");
+  } catch {
+    return null;
+  }
+};
+export const setAcpOffers = (json: string): void => {
+  try {
+    localStorage.setItem("dx2.codevAcpOffers", json);
+  } catch {
+    /* armazenamento indisponível ou cheio: vale só nesta execução */
   }
 };
 export const setCodevEngine = (id: string): void => {

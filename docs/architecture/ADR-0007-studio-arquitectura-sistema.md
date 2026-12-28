@@ -53,7 +53,7 @@ demonstração. Nenhuma UI chamava `arch_validate`.
 
 - **162 comandos Tauri** (3 novos em `commands/agent.rs`) e 16 eventos; IPC-MATRIX e
   `arch-check` actualizados.
-- As posições são estado de cliente (localStorage por raiz, chave do Studio original
+- (Desde a P1 do ADR-0014, com pasta aberta o desenho vive em `.dxtutor/arch.json`.) As posições são estado de cliente (localStorage por raiz, chave do Studio original
   `dxnext-studio:<raiz>`, e o `.arch.json`); o modelo enviado ao backend não as tem.
 - A rede de segurança é `crates/tutor-eval` (regras, round-trip Mermaid, os três diagramas
   `graph` do ARCHITECTURE.md do Delonix como fixtures), `src-tauri` (confinamento das

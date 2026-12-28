@@ -5,7 +5,7 @@
    `AgentEvent`/`ApprovalRequest` que a conversa já sabe desenhar, e o fim do turno (o `stopReason` do `session/prompt`)
    para o `done`. Puro: sem DOM, sem Tauri. */
 
-import type { AgentEvent, ApprovalRequest, TurnOutcome } from "./agent-events";
+import type { AgentEvent, ApprovalRequest, SessionSummary, TurnOutcome } from "./agent-events";
 
 /** As sessões do Co-Dev que correm num agente ACP: `codev-acp:<corrida>` (não se confundem com as `acp:<corrida>` do
  *  separador de agentes nem com as do agente v2). */
@@ -99,6 +99,10 @@ export interface AcpPermissionAsk {
   title: string;
   /** o nome da ferramenta no Co-Dev (`acp_<kind>`) */
   name: string;
+  /** o comando tal como vai correr (com as linhas dele); o título do agente pode juntá-las numa só */
+  command: string | null;
+  /** para que é, nas palavras do agente */
+  purpose: string;
   options: { optionId: string; name: string; kind: string }[];
 }
 
@@ -112,18 +116,30 @@ export function acpPermission(raw: unknown): AcpPermissionAsk | null {
     .filter((o) => o.optionId);
   if (!options.length) return null;
   const tc = isObj(raw.toolCall) ? raw.toolCall : {};
-  return { request, options, title: String(tc.title ?? tc.kind ?? "?"), name: `acp_${String(tc.kind ?? "other")}` };
+  const input = isObj(tc.rawInput) ? tc.rawInput : {};
+  const title = String(tc.title ?? tc.kind ?? "?");
+  const name = `acp_${String(tc.kind ?? "other")}`;
+  const typed = typeof input.command === "string" && input.command.trim() ? input.command : null;
+  return {
+    request,
+    options,
+    title,
+    name,
+    command: name === "acp_execute" ? typed ?? title : null,
+    purpose: typeof input.description === "string" && input.description !== title ? input.description.trim() : "",
+  };
 }
 
 /** O pedido de aprovação que a conversa mostra («Permitir» / «Recusar»): nunca «permitir sempre» — a regra que fica
  *  seria a do programa do agente, fora do dxtutor. */
-export function acpApproval(p: AcpPermissionAsk, reason: string): ApprovalRequest {
+export function acpApproval(p: AcpPermissionAsk, reason: string, asker?: string): ApprovalRequest {
   return {
     // só um comando leva o «$ …» do cartão; o resto diz o que o agente quer fazer
-    call: { id: p.request, name: p.name, input: { description: p.title }, read_only: false, command: p.name === "acp_execute" ? p.title : null },
+    call: { id: p.request, name: p.name, input: { description: p.title }, read_only: false, command: p.command },
     reason,
     dangerous: true,
     suggestedRule: null,
+    ...(asker ? { asker } : {}),
   };
 }
 
@@ -148,6 +164,23 @@ export function acpIdeContext(root: string): string {
     "",
     "The person's request:",
   ].join("\n");
+}
+
+/** ADR-0010 A7: as conversas dos agentes da conta que se podem retomar (`agents_acp_sessions`), como as do agente v2. */
+export function acpSaved(raw: unknown): SessionSummary[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isObj).flatMap((s) =>
+    typeof s.id === "string" && acpSavedAgent(s.id) && typeof s.updated === "number"
+      ? [{ id: s.id, title: String(s.title ?? "") || "…", messages: Number(s.messages) || 0, model: "", created: Number(s.created) || 0, updated: s.updated, agent: String(s.label ?? s.agent ?? "") }]
+      : [],
+  );
+}
+/** O agente de uma conversa guardada (`acp:<agente>:<sessão dele>`); `null`: é uma do agente v2. */
+export const acpSavedAgent = (id: string | null | undefined): string | null => /^acp:([^:]+):./.exec(id ?? "")?.[1] ?? null;
+
+/** A7: o dxtutor (não o agente) pergunta antes de correr uma verificação do projecto no fim do turno. */
+export function acpOwnCheck(p: AcpPermissionAsk, tool: string, reason: string): ApprovalRequest {
+  return { call: { id: p.request, name: tool, input: {}, read_only: false, command: p.title }, reason, dangerous: false, suggestedRule: null };
 }
 
 /** O texto que vai ao agente: no 1.º turno, o contexto do IDE antes do pedido; depois, o pedido tal como veio. */

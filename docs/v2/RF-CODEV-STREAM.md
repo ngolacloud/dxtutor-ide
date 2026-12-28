@@ -104,7 +104,7 @@ Todos os inteiros de linha são 1-based. `range` é sempre no ficheiro **tal com
 { "kind": "hunk_stale", "hunk": "toolu_01…:1", "path": "crates/lexer/src/lib.rs" }
 
 // validation
-{ "kind": "validation", "status": "passed",           // running | passed | failed | skipped
+{ "kind": "validation", "status": "passed",           // running | passed | repairing | failed | skipped
   "checks": [ { "command": "cargo test -p lexer", "ok": true, "summary": "4 passed" } ],
   "baseline": [ { "command": "cargo test -p lexer", "ok": false } ] }
 ```
@@ -140,7 +140,7 @@ Anfitrião (A2.2, `src-tauri/src/codev_agent.rs`): a opção `review_edits` do `
 hunks na sessão. A decisão de cada chamada com hunks é `hunk_gate` (§5): Manual e Assistido emitem
 `hunk_review` no canal de eventos e esperam pelo `codev_agent_review`; o Auto corre a validação base antes
 da primeira alteração do turno, aplica com `provisional: true` e, no fim do turno, valida; se um check que
-passava falhar, repõe o checkpoint do turno. O `done` do turno só sai depois da validação (I4). Auto sem
+passava falhar, dá ao agente até duas tentativas de correcção (§5) e, se não chegarem, repõe o checkpoint do turno. O `done` do turno só sai depois da validação (I4). Auto sem
 comandos de teste/lint ou sem repositório git (sem checkpoint para repor) degrada para revisão (D2).
 
 `write` de **ficheiro novo**: `op: "create"`, `range {start:1,end:0}`, chunks de `content` ao vivo.
@@ -168,7 +168,7 @@ O comando entra em `generate_handler!` e em `docs/architecture/IPC-MATRIX.md` (A
 |---|---|---|---|
 | **Manual** | `hunk_review` para cada chamada; o humano decide cada hunk | aprova cada um | igual em espírito (hoje pergunta por chamada) |
 | **Assistido** | `hunk_review` para cada chamada; o humano decide | como hoje (Unknown/MCP perguntam) | **muda**: hoje o Assistido aplica edições sem perguntar. O prompt exige aceitação humana. Afecta `tutor_llm::policy` (partilhado com a TUI/CLI) |
-| **Auto** | aplicado em disco com `provisional: true`; no fim do turno o backend corre a validação; se passar → `validation passed`, os hunks ficam definitivos; se falhar ou piorar a base → **rollback ao checkpoint do turno**, `hunk_rejected {by:"validation"}` e aviso | como hoje | **muda**: hoje o Auto aplica sem validação final |
+| **Auto** | aplicado em disco com `provisional: true`; no fim do turno o backend corre a validação; se passar → `validation passed`, os hunks ficam definitivos; se falhar ou piorar a base → **o agente tenta corrigir, até 2 vezes** (decisão do dono, 2026-12-27: `validation repairing`) e, se continuar a falhar, **rollback ao checkpoint do turno**, `hunk_rejected {by:"validation"}` e aviso | como hoje | **muda**: hoje o Auto aplica sem validação final |
 
 Regras comuns:
 
@@ -180,6 +180,8 @@ Regras comuns:
   corridos antes da primeira edição do turno (base) e depois. "Nada partiu" = nenhum check que passava na
   base passa a falhar. Sem comandos detectados → `validation skipped` e, no Auto, os hunks **não** ficam
   definitivos sem o humano (degrada para Assistido nesse turno, com aviso).
+- **Verificação final em todos os modos** (decisão do dono, 2026-12-27): em Manual e Assistido os mesmos comandos correm no
+  fim do turno que alterou código (`validation` com `accepted: true`). Nada é desfeito; ver `docs/areas/codev.md`.
 
 ## 6. Ciclo de vida de um hunk
 
@@ -238,7 +240,7 @@ streaming ──hunk_end──► proposed ──(Manual/Assist)──► review
   (`.hk-why`, nunca traduzido). Sem prosa, nada.
 - `codev.ask` (A2.4) é o ponto único para o menu do editor, Ctrl+I, o painel e o "Explain" dos hunks; o
   `ltAsk` do Learning Track também passa por aqui (P7a do ADR-0014, com `remember`: a pergunta e a resposta ficam na
-  conversa, e a mensagem seguinte ao agente leva-as uma vez — `application/aside.ts`); o `agentStory` do Board mantém o caminho actual até o quadro passar a ser uma vista do Project (P4b).
+  conversa, e a mensagem seguinte ao agente leva-as uma vez — `application/aside.ts`). O `agentStory` do Board saiu (P7b do ADR-0014): uma issue só chega ao Co-Dev pelo Project, com o prompt exacto (`agentIssue`).
 
 ## 9. Persistência
 

@@ -284,6 +284,18 @@ rest runs without it) and the programs that fail on purpose fail at run time; th
 `courses/java` (`java-u01-hello` to `java-u34-recursion-dp`) is the same in Java: the lesson programs run with
 `java Main.java`, so a compile error stops the whole program before any line runs, and the challenges are graded by
 hidden `test(...)` cases.
+`courses/csharp` (`cs-u01-hello` to `cs-u34-recursion-dp`) is the same in C#: the lesson programs are top-level
+statements compiled with the SDK's own compiler, so a compile error stops the whole program; the challenges hold only
+types and are graded by hidden `Test(...)` cases.
+`courses/kotlin` (`kt-u01-hello` to `kt-u34-recursion-dp`) is the same in Kotlin: every lesson program has its own
+`fun main()` and is compiled whole, so a compile error stops it before any line runs; the challenges hold only functions
+and classes, with no `main`, and are graded by hidden `test(...)` cases.
+`courses/cpp` (`cpp-u01-hello` to `cpp-u28-recursion-dp`) is the same in C++: every lesson program is a whole file
+with its own `main`, built with `g++ -std=c++20`, and a cited error leaves out the quotation marks, because the compiler
+changes them with the language of the system; the challenges have no `main` and are graded by hidden `TEST(...)` cases.
+`courses/sql` (`sql-u01-hello` to `sql-u22-triggers`, for now) is the same in SQL: every lesson program starts from an
+empty SQLite database in memory, so it creates its own tables, and each `SELECT` prints its column names and then its rows,
+separated by `|`; start each statement on a new line. The challenges are graded by hidden `unittest` cases.
 
 ### Project steps: several files
 

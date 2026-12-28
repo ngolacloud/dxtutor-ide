@@ -98,9 +98,9 @@ pub async fn codev_agent_start(
         );
     });
     // H7: the `preview` tool asks this window for a screenshot of a localhost page (`codev-agent://preview`); the
-    // capture is WebKitGTK's, so only on Linux
-    let preview: Option<std::sync::Arc<dyn tutor_agent::tool::Tool>> = cfg!(target_os = "linux")
-        .then(|| {
+    // capture is WebKitGTK's or WKWebView's, so only on Linux and macOS
+    let preview: Option<std::sync::Arc<dyn tutor_agent::tool::Tool>> =
+        cfg!(any(target_os = "linux", target_os = "macos")).then(|| {
             let em = app.clone();
             std::sync::Arc::new(crate::preview_tool::PreviewTool::new(
                 std::sync::Arc::new(move |v| {
@@ -261,7 +261,7 @@ pub struct ImageIn {
 }
 
 /// At most 8 images per message, each a PNG/JPEG/GIF/WebP of at most `MAX_IMAGE_BYTES`.
-fn images_in(v: Vec<ImageIn>) -> Result<Vec<tutor_agent::types::Image>, String> {
+pub(super) fn images_in(v: Vec<ImageIn>) -> Result<Vec<tutor_agent::types::Image>, String> {
     if v.len() > 8 {
         return Err("at most 8 images per message".into());
     }
@@ -288,7 +288,10 @@ pub fn codev_agent_send(
     origin: Option<tutor_agent::permissions::Origin>,
     images: Option<Vec<ImageIn>>,
 ) {
+    // the whole turn: what it asks this window to do (the debugger, a screenshot) and what comes after it
+    let work = crate::awake::hold();
     std::thread::spawn(move || {
+        let _work = work;
         let (a1, a2, sid) = (app.clone(), app.clone(), session_id.clone());
         // H5c: each image checked here (a known type, decoded, at most MAX_IMAGE_BYTES) — none is sent otherwise
         let images = match images_in(images.unwrap_or_default()) {
@@ -378,8 +381,12 @@ pub async fn codev_agent_elicit_reply(
     };
     tauri::async_runtime::spawn_blocking(move || {
         let entry = crate::board::IdeAudit {
-            feature: "mcp".into(),
-            action: format!("elicit.{}", d.action),
+            feature: if d.agent { "agents" } else { "mcp" }.into(),
+            action: format!(
+                "{}elicit.{}",
+                if d.agent { "agents.acp." } else { "" },
+                d.action
+            ),
             command: if d.fields.is_empty() {
                 format!("{}: {}", d.server, d.action)
             } else {

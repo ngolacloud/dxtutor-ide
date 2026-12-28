@@ -5,6 +5,7 @@ import type { SessionCaps, VarNode } from "../src/features/debug/domain/dap";
 import { makeDebugEngine } from "../src/features/debug/application/debug-engine";
 import type { DebugPort } from "../src/features/debug/application/ports";
 import type { Session, Stop } from "../src/features/debug/domain/session";
+import { applyDrawnStyles } from "../src/app/drawn-styles";
 import { exceptionCardHtml, timelineBlock, toolbarHtml } from "../src/features/debug/ui/dbgx-view";
 import { tauriDebug } from "../src/features/debug/infrastructure/tauri";
 
@@ -192,6 +193,7 @@ describe("a vista (r23 F2b)", () => {
       marks: [{ event: 120, ticks: 350, kind: "write", file: "/w/a.rs", line: 3, label: "x = 1" }, { event: 220, ticks: 600, kind: "panic", file: "/w/a.rs", line: 9, label: "p" }],
       query: { expression: "x", hits: [{ event: 120, ticks: 350, location: "*(int *) 0x7f", func: "f", file: "/w/a.rs", line: 3, values: "x = 1" }] },
     });
+    applyDrawnStyles(tl);
     expect([...tl.querySelectorAll(".mk")].map((m) => [m.className, (m as HTMLElement).style.left, m.getAttribute("data-on")])).toEqual([["mk write", "25%", "0"], ["mk panic", "50%", "1"]]);
     expect((tl.querySelector(".now") as HTMLElement).style.left).toBe("50%");
     expect(tl.querySelector('.dv[data-action="dbg-travel"]')!.getAttribute("data-on")).toBe("0");

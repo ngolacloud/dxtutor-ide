@@ -30,7 +30,7 @@ export interface AgentOption {
   name: string;
   category: string;
   current: string;
-  values: { value: string; name: string }[];
+  values: { value: string; name: string; description?: string }[];
 }
 
 /** O que o teste de ligação aprendeu (`agents_acp_test`): nenhum pedido foi ao modelo. */

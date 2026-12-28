@@ -15,7 +15,7 @@ import type { Problem } from "../domain/types";
 import type { RunCard } from "../domain/run-card";
 import { services } from "../../../app/services";
 import { setProblemsOverride } from "../../diagnostics";
-import { setDrawStackOverride, stackState, dxRun, dxStop } from "../../stack";
+import { setDrawStackOverride, stackCount, stackState, dxRun, dxStop } from "../../stack";
 import { agSend } from "../../codev";
 import { setPanelTab as shellSetPanelTab, togglePanel as shellTogglePanel } from "../../shell";
 import { workspaceStore } from "../../../app/store/workspace";
@@ -169,7 +169,7 @@ export function expose(p: Published): void {
     const rows = stack();
     const st = document.getElementById("st-stack");
     if (st) {
-      st.textContent = rows ? `▶ ${rows.length} services` : "";
+      st.textContent = rows ? stackCount(rows.length) : "";
       st.style.display = rows ? "" : "none";
     }
     p.drawServices();

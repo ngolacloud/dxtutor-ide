@@ -12,12 +12,15 @@
 
 mod acp_audit;
 mod acp_host;
+mod acp_sessions;
 mod acp_turn;
+mod acp_verify;
 pub mod agent;
 mod agents;
 mod agents_setup;
 pub mod arch_rules;
 pub mod assistant;
+mod awake;
 pub mod backlog;
 mod board;
 mod board_file;
@@ -88,11 +91,11 @@ use commands::agent::{
     arch_scaffold_preview, arch_validate,
 };
 use commands::agents::{
-    agents_acp_cancel, agents_acp_permission, agents_acp_prompt, agents_acp_review,
-    agents_acp_start, agents_acp_stop, agents_acp_test, agents_acp_turn_diff, agents_acp_turn_file,
-    agents_check, agents_detect, agents_install, agents_options_save, agents_own_remove,
-    agents_own_save, agents_spawn, agents_worktree_create, agents_worktree_plan,
-    agents_worktree_remove, agents_worktrees,
+    agents_acp_cancel, agents_acp_options, agents_acp_permission, agents_acp_prompt,
+    agents_acp_review, agents_acp_sessions, agents_acp_start, agents_acp_stop, agents_acp_test,
+    agents_acp_turn_diff, agents_acp_turn_file, agents_check, agents_detect, agents_install,
+    agents_options_save, agents_own_remove, agents_own_save, agents_spawn, agents_worktree_create,
+    agents_worktree_plan, agents_worktree_remove, agents_worktrees,
 };
 use commands::assistant::{
     assistant_cancel, assistant_chat, assistant_chat_stream, assistant_models, get_diagnostics,
@@ -142,7 +145,7 @@ use commands::debug_cmds::{
 };
 use commands::deploy::{
     deploy_canary_abort, deploy_canary_plan, deploy_canary_promote, deploy_canary_start,
-    deploy_canary_status, deploy_plan, deploy_rollout,
+    deploy_canary_status, deploy_plan, deploy_rollout, deploy_secret_check,
 };
 use commands::deploy_green::{
     deploy_green_back, deploy_green_discard, deploy_green_finish, deploy_green_plan,
@@ -307,18 +310,6 @@ pub(crate) fn config_dir<R: tauri::Runtime, M: tauri::Manager<R>>(
     }
 }
 
-/// Keeps the page of a self-test run awake. With the Mac's display off the window counts as occluded, and macOS suspends
-/// WebKit's page process whenever nothing calls into it: a step that only waits (a timer) then never goes on, with no
-/// error (measured on 2026-12-23: the process frozen inside a timer's callback). A call from the app wakes it.
-#[cfg(target_os = "macos")]
-fn keep_page_awake(window: tauri::WebviewWindow) {
-    std::thread::spawn(move || {
-        while window.eval("void 0").is_ok() {
-            std::thread::sleep(std::time::Duration::from_millis(500));
-        }
-    });
-}
-
 fn main_window(app: &tauri::App) -> tauri::Result<()> {
     let config = app
         .config()
@@ -330,18 +321,17 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
         .unwrap_or_default();
     let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
         .incognito(ephemeral_web_store());
-    // macOS 14+ suspends the page of a window nobody sees (the screen locked, another window over it) after about 10 s:
-    // a self-test left alone stopped half way and never wrote its report. Only there: the person's app keeps the default
-    if ephemeral_web_store() {
-        window = window
-            .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+    if awake::never_seen() {
+        window = window.visible(false);
     }
     let _window = window.build()?;
-    // and a page the system still stops wakes with a call from here twice a second
-    #[cfg(target_os = "macos")]
+    // macOS suspends the page of a window nobody sees (the display off, another window over it): it stays awake while
+    // there is work under way (`awake`), which in a self-test is the whole run
     if ephemeral_web_store() {
-        keep_page_awake(_window);
+        awake::hold_selftest();
     }
+    #[cfg(target_os = "macos")]
+    awake::watch(_window);
     Ok(())
 }
 
@@ -388,6 +378,7 @@ pub fn run() {
             // ADR-0010 C1: what the person chose for each agent of their account
             if let Ok(dir) = crate::config_dir(_app) {
                 agents_setup::set_store(dir.join("acp-agents.json"));
+                acp_sessions::set_store(dir.join("acp-sessions.json"));
             }
             // the login shell's environment (`bash -ilc env`, nvm and all: 0.4 s on an idle machine, seconds under
             // load) is resolved once, by whoever asks first — warm it here, off the UI thread
@@ -455,6 +446,7 @@ pub fn run() {
             bridge::vsix_search_open_vsx,
             bridge::app_info,
             bridge::selftest_report,
+            awake::selftest_unseen,
             // ── rich dxtutor backend (unchanged) ──
             list_phases,
             request_hint,
@@ -609,6 +601,8 @@ pub fn run() {
             // W4: agentes externos pelo Agent Client Protocol, a escrever pelo editor
             agents_acp_start,
             agents_acp_prompt,
+            agents_acp_sessions,
+            agents_acp_options,
             agents_acp_cancel,
             agents_acp_review,
             agents_acp_permission,
@@ -799,6 +793,7 @@ pub fn run() {
             vault_lease_revoke,
             deploy_plan,
             deploy_rollout,
+            deploy_secret_check,
             deploy_canary_plan,
             deploy_canary_start,
             deploy_canary_status,
@@ -910,6 +905,8 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 lsp::shutdown_all(app);
                 acp_host::stop_all();
+                // um gravador deixado a meio continuava a ouvir depois de a app fechar
+                dictation::cancel();
             }
         });
 }

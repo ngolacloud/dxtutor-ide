@@ -27,6 +27,7 @@
 
 import { $, esc, hd, svg, toast } from "../core";
 import { RP } from "../app/store/registry";
+import { applyDrawnStyles } from "../app/drawn-styles";
 import { bpLine, bpPath } from "./debug/domain/breakpoints";
 import { cargoTargets, fsKeyFor, type Session } from "./debug/domain/session";
 import { makeDebugEngine } from "./debug/application/debug-engine";
@@ -191,6 +192,7 @@ function renderDebugPane(): void {
   const tools = s ? "" : toolsNoticeHtml(tT, toolsNotice(x.host));
   const bps = [...BPS, ...[...BPMETA.keys()].filter((k) => !BPS.has(k))].map((b) => ({ key: b, file: bpPath(b).split("/").pop() ?? "", line: bpLine(b), meta: BPMETA.get(b) }));
   el.innerHTML = hd(tD("paneTitle"), "") + `<div class="sections">${ctl}${tools}${msg}${where}${fold("bps", bpList(tD, tX, bps, groups))}${fold("exc", exc)}</div>`;
+  applyDrawnStyles(el);
   const sc = el.querySelector(".sections"); if (sc && scroll) sc.scrollTop = scroll;
   const ni = document.getElementById("dbg-con-in") as HTMLInputElement | null;
   if (ni && cv) ni.value = cv;

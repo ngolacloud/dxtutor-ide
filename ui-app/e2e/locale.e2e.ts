@@ -26,6 +26,20 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
     return page.locator(".kb-bar b").first().textContent();
   };
   expect(await boardTitle()).toBe("Board");
+  // ADR-0011 C2h: sem o motor, o texto do quadro nasce na língua da interface e o que está na página fica como foi escrito
+  const allSprints = () => page.locator('.kb-bar [data-action="view"]').first().textContent();
+  const untouched = () =>
+    page.evaluate(async () => {
+      const el = document.createElement("div");
+      el.innerHTML = "<b>Tarefas</b> <b>Tasks</b>";
+      document.body.appendChild(el);
+      await new Promise((r) => setTimeout(r, 50));
+      const text = el.textContent;
+      el.remove();
+      return text;
+    });
+  expect(await allSprints()).toBe("All");
+  expect(await untouched()).toBe("Tarefas Tasks");
   // ADR-0011 C2e: a paleta procura no texto que se vê, na língua da interface
   const paletteFinds = async (typed: string) => {
     await page.keyboard.press("F1");
@@ -36,22 +50,32 @@ test("setLocale grava a língua, recarrega, e os textos com chave nascem na lín
   };
   expect(await paletteFinds("switch branch")).toBe("Git: Switch branch…");
   expect(await paletteFinds("project tests")).toBe("Run: Project tests");
+  // ADR-0011 C2g4g: os papéis nas Definições, no rótulo que o leitor de ecrã lê
+  const roles = async () => {
+    await press("open-settings", "models");
+    return page.locator('.set [data-action="set-route"]').evaluateAll((l) => l.map((x) => x.getAttribute("aria-label")));
+  };
+  expect(await roles()).toEqual(["Planner", "Coder", "Reviewer", "Judge", "Private / offline"]);
 
   await Promise.all([page.waitForEvent("load"), press("codev:setLocale", "ptAO")]);
   await ready();
+  expect(await roles()).toEqual(["Planeador", "Programador", "Revisor", "Juiz", "Privado / offline"]);
   expect(await page.evaluate(() => document.documentElement.lang)).toBe("pt-AO");
   expect(await boardTitle()).toBe("Quadro");
-  // ADR-0011 C2c: o que o `boot()` desenha (a entrada do Co-Dev e o modo) já nasce em português, sem par no motor
+  expect(await allSprints()).toBe("Tudo");
+  expect(await untouched()).toBe("Tarefas Tasks");
+  // ADR-0011 C2c: o que o `boot()` desenha (a entrada do Co-Dev e o modo) já nasce em português
   await expect(page.locator("#ag-intro .i-s")).toContainText("Pergunta sobre o código");
   await expect(page.locator("#ag-intro .chip b").first()).toHaveText("Explica o ficheiro activo");
   // ADR-0011 C2f: o compositor monta-se quando o módulo avalia, antes do arranque — e já na língua guardada
   await expect(page.locator("#ag-input")).toHaveAttribute("placeholder", "Pede ao Co-Dev…");
   await expect(page.locator("#cc-plus")).toHaveAttribute("title", "Anexar e contexto");
   await page.locator("#cc-slash").click();
-  await page.locator("#cc-filter").fill("retomar");
+  await page.keyboard.type("retomar");
   await expect(page.locator('#cc-pop [data-action="cc-do"]')).toHaveCount(1);
   await expect(page.locator("#cc-pop")).toContainText("Retomar conversa");
-  await page.locator("#cc-filter").press("Escape");
+  await page.locator("#ag-input").press("Escape");
+  await expect(page.locator("#ag-input")).toHaveValue("");
   // ADR-0011 C2g1: Team & harness nasce em português, também o que nunca teve par no motor
   await page.evaluate(() => {
     const b = document.createElement("button");

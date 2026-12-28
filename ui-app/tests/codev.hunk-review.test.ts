@@ -82,6 +82,39 @@ describe("the live-hunk use case", () => {
     expect(log.some((l) => l.startsWith("reveal"))).toBe(true);
   });
 
+  it("goes to the next block when Co-Dev starts writing it, even if the human had scrolled away from the one before", () => {
+    const { r, log, tickNow } = fakes();
+    r.sink.event("s", start("c:1", "src/a.rs", 1, "one\n"));
+    r.sink.event("s", { kind: "hunk_end", hunk: "c:1", text: "1\n", lines: { added: 1, removed: 1 } });
+    r.stopFollowing();
+    r.sink.event("s", start("c:2", "src/a.rs", 3, "three\n"));
+    // it waits for its turn: the first is still being typed
+    expect(r.following()).toBe(false);
+    log.length = 0;
+    tickNow();
+    expect(r.following()).toBe(true);
+    // one\n(old) 1(new) two three(old) → the empty line being written
+    expect(log).toContain("reveal 4");
+  });
+
+  it("«Next block» points at the block, which may already be on screen; a worktree's goes to its own tab", () => {
+    const { r, deps, log } = fakes();
+    const editor = deps.editor as typeof deps.editor & { mark?: (h: string) => void; elsewhere?: (s: string, h: Array<{ id: string }>) => boolean };
+    editor.mark = (h) => log.push(`mark ${h}`);
+    editor.elsewhere = (s, h) => log.push(`elsewhere ${s} ${h.map((x) => x.id)}`) > 0;
+    r.sink.event("s", start("c:1", "src/a.rs", 1, "one\n"));
+    r.sink.event("s", start("c:2", "src/a.rs", 3, "three\n"));
+    r.sink.event("s", { kind: "hunk_review", call: "c", hunks: ["c:1", "c:2"], reason: "Assistido" });
+    r.decide("c:1", true);
+    log.length = 0;
+    expect(r.next("c:1")).toBe(true);
+    expect(log).toContain("mark c:2");
+    r.setHidden(() => true);
+    log.length = 0;
+    expect(r.next("c:1")).toBe(true);
+    expect(log).toEqual(["elsewhere s c:2"]);
+  });
+
   it("sends the review once every hunk has a choice, after saving the editor", async () => {
     const { r, deps, log } = fakes();
     r.sink.event("s", start("c:1", "src/a.rs", 1, "one\n"));
@@ -277,6 +310,35 @@ describe("the real editor draws the proposal", () => {
     click('.hk-bar [data-action="hunk-reject"][data-on="m:2"]');
     expect(hunkReview.state().hunks.find((h) => h.id === "m:2")!.choice).toBe("reject");
     expect(document.querySelector('.hk-bar [data-action="hunk-next"]')).toBeNull();
+  });
+
+  it("a refresh with the file on screen keeps the editor, the proposed lines and the caret (2026-12-26)", async () => {
+    const key = Object.keys(store().workspaceStore.files).find((k: string) => k.endsWith("/lib.rs"))!;
+    const rel = key.slice(store().workspaceStore.root.length);
+    tabs().openPath(key);
+    const f = store().workspaceStore.files[key];
+    const lines = (f.content as string).split("\n");
+    const target = lines.findIndex((l) => l.trim().length > 0);
+    const { hunkReview } = await import("../src/features/codev/index");
+    const { refresh } = await import("../src/features/workspace");
+    hunkReview.sink.event("s", start("k:1", rel, target + 1, lines[target] + "\n"));
+    hunkReview.sink.event("s", { kind: "hunk_chunk", hunk: "k:1", text: "// proposed here\n" });
+    hunkReview.faster();
+    const ta = document.getElementById("ed-ta") as HTMLTextAreaElement;
+    const at = ta.value.length - 1;
+    ta.setSelectionRange(at, at);
+    const before = ta.value;
+    // the file as read back from disk: a line more at the end
+    store().workspaceStore.files[key] = { ...f, content: f.content + "// from disk\n" };
+    refresh(false, true);
+    expect(document.getElementById("ed-ta")).toBe(ta);
+    expect(ta.value).toBe(before + "// from disk\n");
+    expect(ta.selectionStart).toBe(at);
+    // what is typed next goes to the file read back, not to the one the editor was opened with
+    ta.value += "// typed after";
+    ta.dispatchEvent(new window.Event("input"));
+    expect(store().workspaceStore.files[key].content).toBe(f.content + "// from disk\n// typed after");
+    hunkReview.sink.event("s", { kind: "hunk_rejected", hunk: "k:1", by: "human", reason: "x" });
   });
 
   it("«Accept all» on the bar decides every block of the change", async () => {

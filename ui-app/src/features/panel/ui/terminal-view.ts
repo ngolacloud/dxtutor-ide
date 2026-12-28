@@ -7,6 +7,7 @@
 
 import { Terminal, type IMarker, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { openTerminal } from "../../../app/adopted-styles";
 import "@xterm/xterm/css/xterm.css";
 
 import type { TerminalMeta } from "../domain/types";
@@ -154,7 +155,7 @@ export function mountTerminalView(deps: {
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
-    term.open(el);
+    openTerminal(term, el);
     const p: Pane = { meta, term, fit, el, prompt: null, command: "", started: false };
 
     term.parser.registerOscHandler(7, (data) => {

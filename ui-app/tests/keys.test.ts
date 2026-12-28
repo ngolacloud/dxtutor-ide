@@ -26,13 +26,13 @@ describe("as teclas no macOS", () => {
     expect(keyLabels("Ctrl+P")).toBe("Ctrl+P");
   });
 
-  it("o motor de textos aplica-as ao que se desenha e aos títulos, uma só vez", async () => {
+  it("aplicam-se ao que se desenha e aos títulos, uma só vez", async () => {
     await bootApp();
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(MAC);
     const d = document.createElement("div");
     d.innerHTML = '<button title="Search (Ctrl+Shift+F)"><kbd>Ctrl+P</kbd></button><pre>Ctrl+P</pre>';
-    const { trNode } = (await import("../src/app/services")).services.i18n!;
-    trNode(d); trNode(d);
+    const { markKeys } = (await import("../src/app/services")).services.i18n!;
+    markKeys(d); markKeys(d);
     expect([d.querySelector("button")!.title, d.querySelector("kbd")!.textContent, d.querySelector("pre")!.textContent]).toEqual(["Search (⇧⌘F)", "⌘P", "Ctrl+P"]);
   });
 

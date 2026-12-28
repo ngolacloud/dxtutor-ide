@@ -1,0 +1,198 @@
+# Everything this chart decides, in one file. `helm install -f my-values.yaml`
+# or `--set` overrides any of it; nothing below is baked into a template.
+
+replicaCount: 2
+
+image:
+  # `delonix app deploy` sets these two; the default is what a local build
+  # produces, loaded straight into the cluster's nodes.
+  repository: __NAME__
+  tag: prod
+  # IfNotPresent, not Always: a locally built image has no registry to pull
+  # from, and Always would make every pod ImagePullBackOff.
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+# Matches the image: distroless `nonroot`, uid 65532. Changing the image to one
+# that runs as another user means changing these together.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+service:
+  type: ClusterIP
+  port: 80
+  # The port the container listens on — the template's own.
+  targetPort: __PORT__
+
+ingress:
+  enabled: true
+  # Empty = the cluster's default IngressClass. `nginx` and `traefik` are the
+  # usual names; `kubectl get ingressclass` says what this cluster has.
+  className: ""
+  annotations: {}
+  # Host name the Ingress answers on. `delonix app deploy` sets it to the
+  # tunnel's host so the public URL reaches this service.
+  host: ""
+  path: /
+  pathType: Prefix
+  tls:
+    enabled: false
+    secretName: ""
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    # No CPU limit on purpose: a limit throttles instead of queueing, and the
+    # requests above already give the scheduler what it needs. Memory IS
+    # limited, because overcommitting it gets the pod OOM-killed anyway —
+    # better at a number you chose.
+    memory: 512Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+
+# Kept at `replicaCount - 1` by default, so a node drain never takes the last
+# pod. Disable it for a single-replica development install.
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+probes:
+  # The paths the application already serves (api/openapi.yaml).
+  liveness: /api/v1/health/live
+  readiness: /api/v1/health/ready
+  startupFailureThreshold: 30
+
+# Written into a ConfigMap and mounted as environment. Anything secret belongs
+# in `secrets` below, never here.
+env:
+  APP_ENV: production
+  LOG_LEVEL: info
+  # Born wired (ADR-0124 D6), with ONE difference from compose.yaml that was
+  # measured, not assumed: in Compose the endpoint is
+  # `otel.delonix.internal:4318`, the name this engine's own resolver serves,
+  # and that resolver does NOT reach into a Kubernetes pod — there is not one
+  # reference to `delonix.internal` in the cluster, CNI or CRI paths, because a
+  # pod's DNS comes from the kubelet and CoreDNS. So in the cluster the value is
+  # the conventional in-namespace Service of a collector, which this chart does
+  # NOT create: install one (the OpenTelemetry Operator's chart calls its
+  # Service exactly this) or point the value at yours. Nothing breaks while
+  # nothing is there — a collector that is down never fails a request
+  # (ADR-0061 D6) — so the app ships pointing at it and starts exporting the day
+  # the collector exists, with no rebuild.
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  # The release names itself, so a destination can tell two deployments apart.
+  OTEL_SERVICE_NAME: __NAME__
+  # NOT the same axis as `APP_ENV`, which stays `production` in every
+  # environment because it is the framework's MODE — debug off, real settings.
+  # This one says WHICH deployment is reporting, and `values-staging.yaml`
+  # overrides it; without that override staging's numbers land in production's.
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=production
+  PORT: "__PORT__"
+  # There is no TLS between the Ingress and this pod: the Ingress (and the
+  # tunnel in front of it) terminate it and forward plain HTTP. Redirecting to
+  # https here would send the browser back to an Ingress that has no https
+  # listener — a redirect loop. Turn both on when `ingress.tls.enabled` is on
+  # AND the Ingress really serves https.
+  SECURE_SSL_REDIRECT: "false"
+  SECURE_HSTS_SECONDS: "0"
+
+# A framework that validates the Host header needs the list of names it answers
+# on, and each one spells the variable differently. Name the variables here and
+# the chart fills in the values (`app.allowedHosts` in templates/_helpers.tpl);
+# leave a name empty for a framework that does not check.
+hostValidation:
+  allowedHostsEnv: ALLOWED_HOSTS
+  trustedProxyEnv: TRUSTED_PROXY
+  # Which proxies may set X-Forwarded-Proto. The Ingress controller's pod IP is
+  # not fixed and is not predictable from here; inside a cluster the pod is
+  # reachable only from the cluster network, so the whole range is the honest
+  # value. Narrow it if your controller runs on a known CIDR.
+  trustedProxyValue: 0.0.0.0/0
+
+# Schema migrations run in their own Job (templates/migrate-job.yaml), once per
+# release — never in the application container, which has `replicaCount`
+# copies racing each other. Set `enabled: false` for a framework with no
+# migrations to apply.
+migrations:
+  enabled: true
+  # The ENTRYPOINT is replaced by this, so the web-server launcher is bypassed.
+  # /usr/bin/python3.11 is the distroless image's own interpreter.
+  command: ["/usr/bin/python3.11", "manage.py", "migrate", "--noinput"]
+  # The Job retries on failure instead of waiting for the database with an init
+  # container (the image is distroless: no shell to wait in). Six retries with
+  # Kubernetes' backoff covers a PostgreSQL that is still starting.
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 600
+
+# Written into a Secret. Leave a value empty and the chart generates one on
+# first install and KEEPS it across upgrades (see templates/secret.yaml).
+secrets:
+  SECRET_KEY: ""
+
+# Extra environment from Secrets/ConfigMaps you manage yourself.
+extraEnvFrom: []
+
+# --- Database --------------------------------------------------------------
+# A PostgreSQL of the chart's own, for a cluster that has none. It is a single
+# StatefulSet with a PVC: enough to run, deploy and demo, and deliberately NOT
+# a replicated, backed-up production database. Point `external` at a managed
+# one before you depend on the data.
+postgresql:
+  enabled: true
+  image: postgres:17-alpine
+  auth:
+    database: __MODULE__
+    username: __MODULE__
+    # Empty = generated on first install and kept across upgrades.
+    password: ""
+  persistence:
+    enabled: true
+    size: 8Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+# Does this application refuse to start without a database? When true, a chart
+# asked for neither `postgresql.enabled` nor an `externalDatabase` refuses to
+# render instead of installing something that cannot work.
+databaseRequired: true
+
+externalDatabase:
+  # A full URL wins over everything above: `postgres://user:pass@host:5432/db`.
+  # Set `postgresql.enabled=false` when you use it.
+  url: ""
+  # ...or name a Secret you already have, with a `DATABASE_URL` key.
+  existingSecret: ""
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}

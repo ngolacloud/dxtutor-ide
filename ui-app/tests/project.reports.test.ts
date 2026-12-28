@@ -100,7 +100,7 @@ function service(reports: unknown, method = "scrum") {
     },
     workspace: { root: () => "/proj", me: () => "Ana" },
     git: { available: () => false, branch: vi.fn(async () => undefined), log: vi.fn(async () => []) },
-    codev: { available: () => false, work: vi.fn() },
+    codev: { available: () => false, workWith: vi.fn() },
     dialog: { prompt: vi.fn(async () => null), confirm: async () => true },
     notify: { toast: () => undefined },
     now: () => NOW,

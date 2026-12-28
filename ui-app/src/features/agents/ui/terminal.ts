@@ -8,6 +8,7 @@
 
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { openTerminal } from "../../../app/adopted-styles";
 import "@xterm/xterm/css/xterm.css";
 import { isAppKey, sendAltArrow, themeFromTokens } from "../../panel/ui/terminal-view";
 import type { Agents } from "../application/agents-service";
@@ -121,7 +122,7 @@ export function makeAgentTerminals(agents: Agents, text: { warn: (r: AgentRun) =
          separador estava escondido) vem do registo */
       if (!v.opened) {
         v.opened = true;
-        v.term.open(v.host);
+        openTerminal(v.term, v.host);
       }
       catchUp(id, v);
       requestAnimationFrame(() => { fitNow(id); v.term.focus(); });

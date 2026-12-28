@@ -2,6 +2,14 @@
 
 A aplicação desktop do protótipo dxtutor IDE (v7). A interface é a mesma do protótipo; aqui as partes que no browser eram simuladas passam a ser reais: pastas no disco, terminal, git, modelos de LLM, Docker/Podman e Kubernetes.
 
+**Documentação:** <https://ngolacloud.github.io/dxtutor-ide/> — guias, vídeo e referência (o código do site está em `docs/site/`).
+
+## Instalar
+
+Os instaladores estão na [página de versões](https://github.com/ngolacloud/dxtutor-ide/releases/latest): `.dmg` para macOS, `-setup.exe` ou `.msi` para Windows, `.deb` para Debian e Ubuntu, `.rpm` para Fedora e `.AppImage` para as outras distribuições. Os passos de cada sistema, incluindo o aviso da primeira abertura, estão no [guia de instalação](https://ngolacloud.github.io/dxtutor-ide/guia/instalar).
+
+O resto deste ficheiro é para quem compila a partir do código.
+
 ## Pré-requisitos
 
 | Sistema | O que instalar |
@@ -116,6 +124,7 @@ src-tauri/src/
   fsops.rs lsp.rs pty.rs debug.rs board.rs …  módulos por domínio
   pair.rs              PairCode: token, canal WebSocket cifrado, um convidado de cada vez
 src-tauri/Info.plist   textos de autorização da câmara e do microfone (macOS)
+src-tauri/Entitlements.plist   o que a app assinada pode pedir ao macOS: a câmara e o microfone
 scripts/selftest.sh    teste de fumo ponta a ponta
 scripts/pairtest.sh    duas instâncias emparelhadas, com câmara e microfone falsos
 .github/workflows/     builds para Linux, Windows e macOS (instaladores numa release em rascunho)
@@ -141,6 +150,11 @@ passa ao Tauri só os segredos com valor):
 - **Publicar é a decisão:** a app pergunta pelo `latest.json` da última release **publicada**; um rascunho não chega a
   ninguém. Cada download verifica-se pela assinatura e pela versão que ela assina (`requireSignedVersion`, sem
   downgrades). No Linux só o AppImage se actualiza sozinho.
+- **Sem certificado da Apple**, a app do macOS leva uma assinatura local (`signingIdentity: "-"`): sem ela, uma app
+  descarregada aparece como «danificada». Com o segredo `APPLE_SIGNING_IDENTITY`, é esse que assina.
+- **Cada pacote é instalado no seu sistema** antes de alguém o publicar (`scripts/install-check.sh` e `.ps1`): instala, a
+  linha de comandos responde e a janela fica aberta. O `SHA256SUMS.txt` faz-se dos ficheiros que estão na release.
+- **Experimentar antes da tag:** o `build.yml` corrido à mão (`workflow_dispatch`) deixa os instaladores na corrida.
 - Depois de cada build assinada, o workflow prova-o: `codesign --verify`, `spctl --assess` e `stapler validate` no
   macOS, `Get-AuthenticodeSignature` no Windows.
 
@@ -152,7 +166,7 @@ passa ao Tauri só os segredos com valor):
 
 ## Segurança
 
-A CSP só permite scripts da própria aplicação; o protótipo usa scripts e handlers inline, por isso `script-src` inclui `'unsafe-inline'` e a modificação automática da CSP pelo Tauri está desligada. A interface não faz pedidos de rede: as chamadas aos modelos saem do backend Rust.
+A CSP só permite scripts e estilos da própria aplicação (`script-src 'self'`, `style-src 'self'`): nenhum script, handler ou estilo inline tem efeito. A interface não faz pedidos de rede: as chamadas aos modelos saem do backend Rust.
 
 ## Resolução de problemas
 
@@ -198,7 +212,9 @@ A CSP só permite scripts da própria aplicação; o protótipo usa scripts e ha
   `whisper-cli`. Instala uma vez com `scripts/setup-whisper.sh` (compila o whisper.cpp e
   descarrega o modelo `large-v3-turbo-q5_0` para `~/.local/share/dxtutor/whisper`;
   `scripts/setup-whisper.sh small` para um 3× mais rápido em CPU mas com mais erros). No
-  compositor: clica no microfone para gravar, outra vez para transcrever; Esc cancela.
+  compositor: clica no microfone para gravar, e outra vez (ou Enter) para transcrever; Esc cancela.
+  - **macOS:** `brew install whisper-cpp ffmpeg` e o modelo em `~/.local/share/dxtutor/whisper` (sem nada instalado, o
+    microfone mostra os comandos para copiar). Na primeira gravação o sistema pergunta se o dxtutor pode usar o microfone.
   - **Língua:** português por omissão; muda em «/ → Língua do ditado» (Português, English,
     Automática). Evita a automática: em frases curtas o whisper troca o português por
     lixo («ande, ande, ande…»).

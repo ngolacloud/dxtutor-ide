@@ -27,6 +27,7 @@ import { makeReviewEngine } from "./codereview/application/review-engine";
 import { makeDocSession, type DocState } from "./codereview/application/doc-session";
 import { DOC_COPY } from "./codereview/application/messages";
 import { bindActions, type ActionTable } from "./codereview/ui/actions";
+import { applyDrawnStyles } from "../app/drawn-styles";
 import { docHtml, docBlocks, docTargets, filterBar, findingCards, scoreRing, extOfLang, type ReviewFindingView, type ReviewUi } from "./codereview/ui/doc-view";
 import { diffLines, MAX_CELLS } from "./diff/domain/diff";
 import { codevAsk } from "../app/codev-ask";
@@ -243,6 +244,7 @@ function renderPanel(): void {
     sub.innerHTML = "";
     body.innerHTML = s ? docHtml(s, PANEL, hlLine, td, s.improved ? extOfLang(s.improved.lang) || extOf(s.path) : extOf(s.path), improvedDiff(s), ic, docCtx()) : "";
   }
+  applyDrawnStyles(sub);
   body.scrollTop = same && s?.status === "streaming" && atEnd ? body.scrollHeight : top;
 }
 
@@ -299,7 +301,7 @@ function loadAnalyzers(p: string, force = false): void {
   AN.set(p, { html: `<h2>${tr("analyzers")}</h2><div class="sub">${txa("running")}</div>`, done: false });
   tauriReview().file(root, p.slice(pre.length)).then(
     (r) => { AN.set(p, { html: analyzersHtml(r, pre), done: true }); schedule(); },
-    (e) => { AN.set(p, { html: `<h2>${tr("analyzers")}</h2><div class="sub" style="color:var(--red)">${tr("reviewFailed", { error: esc(e instanceof Error ? e.message : String(e)) })}</div>`, done: true }); schedule(); },
+    (e) => { AN.set(p, { html: `<h2>${tr("analyzers")}</h2><div class="sub u-red">${tr("reviewFailed", { error: esc(e instanceof Error ? e.message : String(e)) })}</div>`, done: true }); schedule(); },
   );
 }
 
@@ -344,8 +346,9 @@ function renderCreviewView(tab: unknown, host: HTMLElement): void {
   const t = tab as { path: string };
   const fs: Finding[] = reviewFindings(t.path), score = scoreFor(fs);
   const fv = reviewFindingViews(t.path), ui = rvUi(t.path), P = esc(t.path), ai = aiReady();
-  host.innerHTML = `<div class="page cr-page" style="max-width:900px"><div class="cr-top">${scoreRing(score, score >= S.THRESH)}<div><h1 style="margin:0">${tr("codeReview")}</h1><div class="sub notr" style="margin:0">${esc(short(t.path))}</div></div><span style="flex:1"></span><button class="mini" data-action="open-file" data-on="${P}">${txt("openFile")}</button>${ai ? `<button class="mini pri" data-action="cr:ai-review" data-on="${P}">${ic("sparkle")}<span>${esc(td("aiCta"))}</span></button>` : ""}</div>
-   <div class="sub" style="margin-top:12px">${esc(td("rulesNote"))}</div>${filterBar(t.path, fv, ui, td)}${findingCards(t.path, fv, ui, hlLine, td, extOf(t.path), ai, ic)}</div>`;
+  host.innerHTML = `<div class="page cr-page"><div class="cr-top">${scoreRing(score, score >= S.THRESH)}<div><h1 class="u-m0">${tr("codeReview")}</h1><div class="sub notr u-m0">${esc(short(t.path))}</div></div><span class="u-grow"></span><button class="mini" data-action="open-file" data-on="${P}">${txt("openFile")}</button>${ai ? `<button class="mini pri" data-action="cr:ai-review" data-on="${P}">${ic("sparkle")}<span>${esc(td("aiCta"))}</span></button>` : ""}</div>
+   <div class="sub u-mt12">${esc(td("rulesNote"))}</div>${filterBar(t.path, fv, ui, td)}${findingCards(t.path, fv, ui, hlLine, td, extOf(t.path), ai, ic)}</div>`;
+  applyDrawnStyles(host);
   analyzersSection(t.path, host);
 }
 
@@ -356,7 +359,7 @@ function renderCreviewView(tab: unknown, host: HTMLElement): void {
    evidência, a consequência e como verificar — e que analisadores correram ou faltam. No
    browser não há backend: a secção não aparece (os goldens ficam intactos). Um resultado que
    chega depois de a tab mudar de ficheiro (ou de ser fechada) não pinta. */
-const CLASS_COL: Record<string, string> = { bug: 'var(--red)', risk: 'var(--yellow)', opportunity: 'var(--blue)' };
+const CLASS_TAG: Record<string, string> = { bug: 'bad', risk: 'warn', opportunity: 'opp' };
 const STATUSES = new Set<string>(['ran', 'failed', 'unavailable', 'skipped']);
 
 function analyzersSection(path: string, host: HTMLElement): void {
@@ -370,19 +373,19 @@ function analyzersSection(path: string, host: HTMLElement): void {
   const rel = path.slice(pre.length);
   tauriReview().file(root, rel).then(
     (r) => { if (sec.isConnected) sec.innerHTML = analyzersHtml(r, pre); },
-    (e) => { if (sec.isConnected) sec.innerHTML = `<h2>${tr("analyzers")}</h2><div class="sub" style="color:var(--red)">${tr("reviewFailed", { error: esc(e instanceof Error ? e.message : String(e)) })}</div>`; },
+    (e) => { if (sec.isConnected) sec.innerHTML = `<h2>${tr("analyzers")}</h2><div class="sub u-red">${tr("reviewFailed", { error: esc(e instanceof Error ? e.message : String(e)) })}</div>`; },
   );
 }
 
 function analyzersHtml(r: AnalyzerReport, pre: string): string {
-  const runs = r.analyzers.map((a) => `<span class="tag" title="${esc(a.detail || '')}" style="${a.status === 'ran' ? 'color:var(--green);border-color:var(--green)' : a.status === 'failed' ? 'color:var(--red);border-color:var(--red)' : ''}">${esc(a.id)} · ${STATUSES.has(a.status) ? tr(`s_${a.status}` as "s_ran") : esc(a.status)}</span>`).join(' ');
+  const runs = r.analyzers.map((a) => `<span class="tag${a.status === 'ran' ? ' live' : a.status === 'failed' ? ' bad' : ''}" title="${esc(a.detail || '')}">${esc(a.id)} · ${STATUSES.has(a.status) ? tr(`s_${a.status}` as "s_ran") : esc(a.status)}</span>`).join(' ');
   const ran = r.analyzers.some((a) => a.status === 'ran');
   const fs = r.findings.map((f) => {
-    const col = CLASS_COL[f.class] || 'var(--fg-muted)', key = pre + f.primary.file;
-    const extra = [f.evidence ? `<pre class="notr" style="font-size:11px;white-space:pre-wrap">${esc(f.evidence)}</pre>` : '', f.consequence ? `<div><b>${tr("ifKept")}</b> ${esc(f.consequence)}</div>` : '', f.verification ? `<div><b>${tr("toVerify")}</b> ${esc(f.verification)}</div>` : ''].join('');
-    return `<div class="rv"><div class="rv-h"><span class="tag" style="color:${col};border-color:${col}">${f.class in CLASS_COL ? tr(`c_${f.class}` as "c_bug") : esc(f.class)}</span><b>${esc(f.message)}</b><span class="sp"></span><button class="lnk" data-action="open-line" data-on="${f.primary.startLine}:${esc(key)}">${tr("line", { n: f.primary.startLine })}</button></div><div class="rv-b"><div class="notr" style="color:var(--fg-muted)">${esc(f.analyzer)}${f.rule ? ' · ' + esc(f.rule) : ''}</div>${extra}</div></div>`;
+    const key = pre + f.primary.file;
+    const extra = [f.evidence ? `<pre class="notr rv-ev">${esc(f.evidence)}</pre>` : '', f.consequence ? `<div><b>${tr("ifKept")}</b> ${esc(f.consequence)}</div>` : '', f.verification ? `<div><b>${tr("toVerify")}</b> ${esc(f.verification)}</div>` : ''].join('');
+    return `<div class="rv"><div class="rv-h"><span class="tag ${CLASS_TAG[f.class] || 'other'}">${f.class in CLASS_TAG ? tr(`c_${f.class}` as "c_bug") : esc(f.class)}</span><b>${esc(f.message)}</b><span class="sp"></span><button class="lnk" data-action="open-line" data-on="${f.primary.startLine}:${esc(key)}">${tr("line", { n: f.primary.startLine })}</button></div><div class="rv-b"><div class="notr u-muted">${esc(f.analyzer)}${f.rule ? ' · ' + esc(f.rule) : ''}</div>${extra}</div></div>`;
   }).join('');
-  return `<h2>${tr("analyzers")}</h2><div class="sub">${tr("analyzersNote")}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${runs || `<span class="sub">${txa("noneApplies")}</span>`}</div>${fs || (ran ? `<div class="sub">${txa("noFindings")}</div>` : '')}`;
+  return `<h2>${tr("analyzers")}</h2><div class="sub">${tr("analyzersNote")}</div><div class="cr-runs">${runs || `<span class="sub">${txa("noneApplies")}</span>`}</div>${fs || (ran ? `<div class="sub">${txa("noFindings")}</div>` : '')}`;
 }
 
 /* ───── Under the hood — markup da tab (dono da view) ───── */
@@ -416,7 +419,7 @@ function renderHoodView(tab: unknown, host: HTMLElement): void {
     sv.forEach(vis);
     h = `<h2>${tr("order")}</h2><div class="hood-p">${order.map((s, i) => stg(`${i + 1}. ${esc(s.name)}`, true, `${s.build ? 'build ./' + esc(s.build) : esc(s.image || '')}${s.deps.length ? ' · ' + tr("after", { list: s.deps.map(esc).join(', ') }) : ''}${s.hc ? ' · healthcheck' : ''}`)).join('')}</div>`;
   } else h = `<div class="sub">${tr("plain", { lines: f.content.split('\n').length, bytes: f.content.length })}</div>`;
-  host.innerHTML = `<div class="page" style="max-width:860px"><h1>${txt("underTheHood")}</h1><div class="sub notr">${esc(short(p))}</div>${h}<div class="sub" style="margin-top:20px">${tr("derived")}</div></div>`;
+  host.innerHTML = `<div class="page cr-hood"><h1>${txt("underTheHood")}</h1><div class="sub notr">${esc(short(p))}</div>${h}<div class="sub u-mt20">${tr("derived")}</div></div>`;
 }
 
 export { renderCreviewView, renderHoodView, curFile, explainCmd, reviewCmd, hoodCmd, reviewFindings, closePanel };

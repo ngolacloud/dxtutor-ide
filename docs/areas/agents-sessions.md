@@ -30,6 +30,15 @@ chat; 4: pré-visualização localhost e quotas).
   corrida, uma worktree sobrada ou uma CLI instalada numa pasta aberta: no browser e nos goldens não aparece (nenhum
   golden mudou). Paleta: «Agents: Start an Agent…», «Agents: Show Running Agents». `services.agents` é para a barra
   lateral da fase 2.
+- **As perguntas do agente (2026-12-26):** o cliente declara `clientCapabilities.elicitation.form` quando há a quem
+  perguntar (`Host::elicits`); sem isso o adaptador do Claude Code desliga o `AskUserQuestion`. O `elicitation/create`
+  segue o caminho dos formulários MCP (harness.md): `mcp::elicit::parse`, `codev-agent://elicit` com a sessão
+  `codev-acp:<run>`, `codev_agent_elicit_reply` (validada outra vez; auditada como `agents`/`agents.acp.elicit.<acção>`, só
+  os nomes dos campos). Na UI, um formulário só de escolhas (`formQuestions`: cada campo é uma pergunta, o
+  `<campo>_custom` é a «Outra resposta») é um cartão na conversa dele; sem conversa (o separador do agente) ou com outros
+  campos, é o diálogo `#mcp-elicit`. Espera como uma permissão; parar o turno cancela-a (`abandon`). Uma corrida só de
+  leitura não a declara. Testes: `cargo test -p dxtutor-ide --lib acp_host::tests::a_question`, `tests/codev.question.test.ts`,
+  `e2e/codev-acp-engine.e2e.ts`.
 - **Pelo editor (W4, `tutor_agent::acp`, `src-tauri/src/acp_host.rs`):** um agente que fala o Agent Client Protocol
   (o `AgentSpec.acp` do catálogo: `gemini --acp`, `opencode acp`, os adaptadores `claude-agent-acp` e `codex-acp`; o Aider
   não) corre sem terminal, na pasta aberta (nunca numa worktree). O cliente anuncia `fs.readTextFile`/`fs.writeTextFile` e
@@ -228,8 +237,9 @@ editor (`kind: "preview"`) com a página que um servidor DESTA máquina serve. F
   (dentro do `with_webview`, à espera num `spawn_blocking`, 10 s), cortada pela região em píxeis do ecrã (`k = largura da
   imagem ÷ largura CSS`), ARGB32 pré-multiplicado → RGBA, o lado maior ≤ 1600 e o PNG ≤ 3,75 MB (o `MAX_IMAGE_BYTES` do
   H5c; reduz para metade até caber) — tudo puro em `preview_design.rs` (`crop_of`, `rgba_of_argb32`, `fit`, `png_shot`).
-  Fora do Linux, `PREVIEW_SNAPSHOT_UNSUPPORTED` e o botão não aparece. GOTCHA: pergunta-se o sistema no acto
-  (`canCapture`), nunca ao carregar o módulo — a app só o diz depois, e até lá o `os()` responde «linux». Fora do Linux o
+  **No macOS (2026-12-27)** é o `takeSnapshot` do WKWebView, desenhado num bitmap sRGB já cortado (o ecrã de um Mac é P3)
+  no mesmo ARGB32, e o resto é igual. No Windows, `PREVIEW_SNAPSHOT_UNSUPPORTED` e o botão não aparece. GOTCHA: pergunta-se o sistema no acto
+  (`canCapture`), nunca ao carregar o módulo — a app só o diz depois, e até lá o `os()` responde «linux». No Windows o
   `previewShot` prova que nada é oferecido e diz que saltou. O PNG entra no compositor pelo `codev.ask` (que
   ganhou `images`) com as regras de uma imagem colada (`imageKindOf` lê o tipo dos bytes) e um chip `screenshot` que diz
   que o que se vê é da página. Os bytes de uma imagem nunca passam pela redacção (H5c): a nota di-lo à pessoa. Medido na
@@ -349,8 +359,9 @@ acabados numa conversa que não está à vista. Feature tipada (A7/A8); o `#st-i
 Fase 10a (Orca/Cursor/T3 só como referência): o painel dos agentes agendados do H6c (`src-tauri/src/schedule.rs`).
 «Agents: Scheduled Agents…» na paleta abre o `#sched` (só desktop: nenhum golden muda). Feature tipada (A7/A8).
 - **As regras continuam no Rust** (`schedule.rs`): o agendamento é da PESSOA (`schedules.json` da config), um timer do
-  `systemd --user`; `Env` (config, dados, pasta das unidades, `systemctl`, o binário) deixa os testes usar um systemctl
-  falso. `plan` valida e devolve o agendamento (id = `nome-<created hex>`), as unidades e os comandos sem escrever nada;
+  `systemd --user` ou, no macOS, do launchd (abaixo); `Env` (config, dados, quem guarda os timers, a pasta deles, o
+  `systemctl`/`launchctl`, o binário) deixa os testes usar um falso. `plan` valida e devolve o agendamento (id =
+  `nome-<created hex>`), os ficheiros (`files`) e os comandos sem escrever nada;
   `add_planned` instala o plano aprovado com o MESMO `created` (até uma hora; depois, agora); `set_paused` só grava a
   pausa se o systemd aceitar (`disable --now`/`enable --now`); `start` = `start --no-block` do serviço (a mesma execução
   do timer, sem prender a app); `status` lê `list-timers`/`list-units` em JSON (µs → ms) e as 10 últimas execuções
@@ -361,7 +372,20 @@ Fase 10a (Orca/Cursor/T3 só como referência): o painel dos agentes agendados d
 - **UI:** acrescentar = plano → diálogo partilhado com os comandos e as unidades → `add` com o `created` do plano;
   remover e correr agora pedem aprovação (custam crédito ou apagam); pausar/retomar não (voltam a um estado aprovado).
   Modelos só de leitura (`domain/schedules.ts::TEMPLATES`). Relê de 5 em 5 s com o painel aberto.
-- Testes: `cargo test -p dxtutor-ide --lib schedule`, `--test headless_agent`, `tests/schedules.test.ts`.
+- **Os comandos são do Rust** (`commands_of`): o diálogo, a auditoria e o plano mostram as mesmas linhas (`runCommands` e
+  `removeCommands` em cada item do `status`); a UI não sabe se é systemd ou launchd.
+- **No macOS, launchd (`schedule/launchd.rs`, 2026-12-27):** um `~/Library/LaunchAgents/dxtutor-agent-<id>.plist` com
+  `StartCalendarInterval`. O launchd carrega tudo o que está nessa pasta ao entrar na sessão, por isso pausar é `disable` E
+  `bootout`. O `bootout` mata uma execução a meio: com o agente a correr, pausar e remover recusam. O launchd não diz a
+  próxima hora: calcula-se do `when` em hora local; a última é a da última execução guardada. O PATH de um agente do
+  launchd é só o do sistema: o `run_now` troca-o pelo da shell de login.
+  Limites: com o Mac desligado a hora perde-se (a dormir, corre ao acordar); um agente em pausa não se corre sem o retomar.
+  GOTCHA: o macOS verifica um executável novo no 1.º arranque (medido: 10–18 s sob carga com PID e sem nada a correr; o 2.º
+  é imediato): um teste com o launchd verdadeiro espera por isso.
+- Testes: `cargo test -p dxtutor-ide --lib schedule`, `--test headless_agent`, `tests/schedules.test.ts`, o passo
+  `schedules` (só lê e planeia) e, à mão num Mac, `cargo test -p dxtutor-ide --lib -- --ignored the_real_launchd`.
+- **Checklist do dono (macOS, app em Aplicações, gasta crédito):** agendar um pedido curto numa pasta de Documentos, «Correr
+  agora», e ver se o macOS pede acesso à pasta ou às chaves, se a execução acaba «done» e se a notificação aparece.
 
 ## A paleta de salto (`ui-app/src/features/jump/`, 2026-12-07)
 

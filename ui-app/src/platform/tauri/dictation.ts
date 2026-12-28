@@ -9,8 +9,10 @@ export interface DictationStatus {
   binary: string | null;
   model: string | null;
   recorder: string | null;
-  /** O que falta instalar, em texto para a UI. */
-  missing: string[];
+  /** O que falta instalar (o texto é dos catálogos). */
+  missing: Array<"whisper" | "model" | "recorder">;
+  /** `macos`, `linux` ou `windows`. */
+  os: string;
   recording: boolean;
   /** O dispositivo Vulkan escolhido (a GPU dedicada), ou `null` (o do whisper / CPU). */
   device: number | null;

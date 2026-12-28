@@ -6,6 +6,7 @@
    with nothing there, each section says why. Buttons carry `data-action` (+ `data-on`). */
 
 import { esc } from "../../../core";
+import { applyDrawnStyles } from "../../../app/drawn-styles";
 import { tabHostLive } from "../../../app/tab-host";
 import type { HarnessState } from "../application/harness";
 import { contextPct, contextWindow } from "../domain/run-state";
@@ -38,7 +39,7 @@ function runSection(st: HarnessState, model: string): string {
   const pct = contextPct(r, model);
   const win = contextWindow(model);
   const meter = r.context
-    ? `<div class="hx-meter" title="${tr("meterTitle")}"><div class="hx-gauge"><div class="hx-gauge-fill${pct !== null && pct > 80 ? " hot" : ""}" style="width:${pct ?? 0}%"></div></div>
+    ? `<div class="hx-meter" title="${tr("meterTitle")}"><div class="hx-gauge"><div class="hx-gauge-fill${pct !== null && pct > 80 ? " hot" : ""}" data-sty-w="${pct ?? 0}%"></div></div>
        <span>${win ? tr("meterOf", { n: r.context.input.toLocaleString("en-GB"), win: win.toLocaleString("en-GB"), pct: String(pct) }) : tr("meter", { n: r.context.input.toLocaleString("en-GB") })}</span></div>`
     : empty(tr("meterEmpty"));
   const plan = r.plan
@@ -247,6 +248,7 @@ export function makeHarnessView(state: () => HarnessState, onChange: (f: () => v
     const a = document.activeElement;
     if (a && host.contains(a) && (a.tagName === "TEXTAREA" || a.tagName === "INPUT")) return;
     host.innerHTML = renderHarness(state(), model(), now());
+    applyDrawnStyles(host);
   };
   onChange(paint);
   return {

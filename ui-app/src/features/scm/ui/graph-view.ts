@@ -134,7 +134,7 @@ function syncButtons(t: T, vm: GraphVm): string {
 function minimap(t: T, vm: GraphVm): string {
   if (vm.activity.length < 2) return "";
   const max = Math.max(...vm.activity.map((b) => b.count), 1), searching = vm.query.trim() !== "";
-  const bars = vm.activity.map((b) => `<button class="gl-mbar" ${b.newest ? `data-action="graph:goto" data-on="${esc(b.newest)}"` : "disabled"} title="${esc(t("activityTip", { n: b.count, from: vm.when(b.from), to: vm.when(b.to) }))}"><span style="height:${Math.round((b.count / max) * 100)}%"></span>${searching && b.matched ? `<i style="height:${Math.round((b.matched / max) * 100)}%"></i>` : ""}</button>`).join("");
+  const bars = vm.activity.map((b) => `<button class="gl-mbar" ${b.newest ? `data-action="graph:goto" data-on="${esc(b.newest)}"` : "disabled"} title="${esc(t("activityTip", { n: b.count, from: vm.when(b.from), to: vm.when(b.to) }))}"><span data-sty-ht="${Math.round((b.count / max) * 100)}%"></span>${searching && b.matched ? `<i data-sty-ht="${Math.round((b.matched / max) * 100)}%"></i>` : ""}</button>`).join("");
   return `<div class="gl-mini" aria-label="${esc(t("activity"))}">${bars}</div>`;
 }
 
@@ -187,5 +187,5 @@ export function renderGraphScreen(t: T, vm: GraphVm): string {
   const banner = clash.length ? `<div class="gl-banner" title="${esc(clash.map((p) => `${p.branch}: ${p.files.join(", ")}`).join("\n"))}">⚠ ${esc(t("conflictBanner", { n: clash.length, head: vm.refs?.head ?? vm.branch, list: clash.map((p) => p.branch).slice(0, 3).join(", ") + (clash.length > 3 ? "…" : "") }))}</div>` : "";
   /* the columns' names (GitLens-like), over the rows and always in sight */
   const cols = `<div class="gl-cols"><span>${esc(t("colRefs"))}</span><span>${esc(t("colGraph"))}</span><span>${esc(t("colMessage"))}</span><span class="gl-au">${esc(t("colAuthor"))}</span><span class="gl-hc">${esc(t("colCommit"))}</span><span class="gl-t">${esc(t("colDate"))}</span></div>`;
-  return `<div class="gl gl-screen">${sidebar(t, vm)}<div class="gl-main">${bar}${banner}${minimap(t, vm)}<div class="gl-scroll" style="--gw:${gw}px">${cols}${wip}<div class="gl-body">${graph}${rows}</div></div>${det}</div></div>`;
+  return `<div class="gl gl-screen">${sidebar(t, vm)}<div class="gl-main">${bar}${banner}${minimap(t, vm)}<div class="gl-scroll" data-sty-gw="${gw}px">${cols}${wip}<div class="gl-body">${graph}${rows}</div></div>${det}</div></div>`;
 }

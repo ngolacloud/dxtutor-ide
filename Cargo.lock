@@ -1235,14 +1235,20 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "dxtutor-ide"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
+ "block2",
  "cairo-rs",
  "chacha20poly1305",
  "futures-util",
  "libc",
  "local-ip-address",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-web-kit",
  "png",
  "portable-pty",
  "reqwest 0.12.28",
@@ -1406,12 +1412,11 @@ dependencies = [
 
 [[package]]
 name = "field-offset"
-version = "0.3.6"
+version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38e2275cc4e4fc009b0669731a1e5ab7ebf11f469eaede2bab9309a5b4d6057f"
+checksum = "ad8997c5852f91b33ca373ba3682ce7bb3f17e42f92b801a138cd9ecec0b596c"
 dependencies = [
  "memoffset",
- "rustc_version",
 ]
 
 [[package]]
@@ -3118,6 +3123,7 @@ dependencies = [
  "block2",
  "objc2",
  "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-foundation",
  "objc2-quartz-core",
 ]
@@ -5834,7 +5840,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-agent"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -5856,7 +5862,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-board"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -5866,7 +5872,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-cli"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "tempfile",
@@ -5880,7 +5886,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-core"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "regex",
  "serde",
@@ -5890,7 +5896,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-course-env"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "libc",
  "serde",
@@ -5905,7 +5911,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-eval"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -5946,7 +5952,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-llm"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "rustls",
@@ -5959,7 +5965,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-platform"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "regex",
  "rustls",
@@ -5978,7 +5984,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-plugins"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "dirs",
  "rustls",
@@ -5994,7 +6000,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-protect"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "keyring",
  "regex",
@@ -6005,7 +6011,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-scaffold"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -6014,15 +6020,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "tutor-secret-check"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "tutor-testkit"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "tutor-track"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -6030,7 +6045,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-tui"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "crossterm",

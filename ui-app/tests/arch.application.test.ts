@@ -24,7 +24,7 @@ function fakes(o: { desktop?: boolean; root?: string | null; findings?: ArchFind
     scaffold: async (root, a) => { calls.scaffold.push([root, a]); return ["services/svc/main.rs"]; },
     ...ioGateway,
   };
-  const store: DesignStore = { load: (k) => saved[k] ?? null, save: (k, d) => { saved[k] = JSON.parse(JSON.stringify(d)); } };
+  const store: DesignStore = { load: (k) => saved[k] ?? null, save: (k, d) => { saved[k] = JSON.parse(JSON.stringify(d)); }, remove: (k) => { delete saved[k]; } };
   const workspace: Workspace = {
     root: () => (o.root === undefined ? "/proj" : o.root),
     confirm: async (m) => { confirms.push(m); return o.confirm ?? true; },

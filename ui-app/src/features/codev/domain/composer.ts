@@ -113,7 +113,8 @@ export const SLASH_ACTIONS: SlashAction[] = [
   { id: "project", group: "agent", hint: "/project" },
 ];
 
-const fold = (s: string): string =>
+/** Sem maiúsculas nem acentos, para comparar o que se escreve. */
+export const fold = (s: string): string =>
   s
     .toLowerCase()
     .normalize("NFD")

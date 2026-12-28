@@ -41,10 +41,24 @@ impl std::fmt::Debug for Outliner {
     }
 }
 
+/// One write of the agent's accepted hunks: from which content to which, and the lines each hunk took and left.
+#[derive(Debug, Clone)]
+pub struct OwnWrite {
+    pub before: u64,
+    pub after: u64,
+    /// `(the hunk's lines in `before`, how many lines it left there)`; an insert has `end == start - 1`.
+    pub hunks: Vec<(crate::hunks::LineRange, usize)>,
+}
+
+/// The writes kept per file: far more than one answer of the model changes.
+const OWN_WRITES: usize = 64;
+
 /// Impressão digital do conteúdo de cada ficheiro tal como o agente o viu pela última vez.
 #[derive(Default, Debug)]
 pub struct FileState {
     seen: Mutex<HashMap<PathBuf, u64>>,
+    /// The latest writes of the agent's own hunks, by file, in order ([`OwnWrite`]).
+    own: Mutex<HashMap<PathBuf, Vec<OwnWrite>>>,
     /// Toolset 19 (E1): `write` only creates files; over an existing one it needs `rewrite`.
     strict_writes: std::sync::atomic::AtomicBool,
 }
@@ -63,6 +77,24 @@ impl FileState {
     }
     pub fn seen(&self, p: &std::path::Path) -> Option<u64> {
         self.seen.lock().unwrap().get(p).copied()
+    }
+    pub fn record_own(&self, p: &std::path::Path, w: OwnWrite) {
+        let mut own = self.own.lock().unwrap();
+        let v = own.entry(p.to_path_buf()).or_default();
+        if v.len() == OWN_WRITES {
+            v.remove(0);
+        }
+        v.push(w);
+    }
+    /// The agent's own writes that took the file from `from` to `to`, when nothing else changed it in between.
+    pub fn own_since(&self, p: &std::path::Path, from: u64, to: u64) -> Option<Vec<OwnWrite>> {
+        let own = self.own.lock().unwrap();
+        let v = own.get(p)?;
+        let i = v.iter().rposition(|w| w.before == from)?;
+        let chain = &v[i..];
+        let whole =
+            chain.windows(2).all(|w| w[0].after == w[1].before) && chain.last()?.after == to;
+        whole.then(|| chain.to_vec())
     }
     /// Toolset 19: from now on `write` refuses an existing file unless the call says `rewrite`
     /// (with a reason) — the change goes by `edit`/`edit_lines`, only on the lines that change.
@@ -215,7 +247,9 @@ pub fn coding_tools(opts: &ToolsetOptions) -> Vec<Arc<dyn Tool>> {
 ///      recebe o prompt só dela). A descrição da `ide` diz que o backlog conduz o trabalho e que o desenvolvimento é
 ///      test-first. A 25 retoma com a `ide` da 21. Como uma issue pode começar a meio de uma conversa, o
 ///      `finish_issue` passa a estar em todas as sessões (sem issue, diz que não há nada para fechar).
-pub const TOOLSET_VERSION: u32 = 26;
+/// 27 = o `ask_human` leva várias perguntas de uma vez (até 12), cada uma com as opções, o que cada opção implica e
+///      `multi_select` (decisão do dono, 2026-12-26): a pessoa responde num cartão. A 26 fica com a pergunta única.
+pub const TOOLSET_VERSION: u32 = 27;
 
 /// O estado partilhado entre as ferramentas de fluxo e a sessão.
 #[derive(Clone, Default)]
@@ -226,8 +260,12 @@ pub struct FlowState {
     /// Toolset 6 (RF-G08): the human approved a plan in this turn (`exit_plan`); the host
     /// clears it at each new request.
     pub plan_approved: Arc<std::sync::atomic::AtomicBool>,
+    /// The plan itself, while it is open: the policy holds the changes to its files, and the reminders repeat it.
+    pub plan: Arc<Mutex<Option<flow::ApprovedPlan>>>,
     /// Toolset 6 (RF-G06): the question the agent asked the human in this turn (`ask_human`).
     pub question: Arc<Mutex<Option<String>>>,
+    /// Toolset 27: the same questions with their choices, for the card the person answers.
+    pub questions: Arc<Mutex<Option<serde_json::Value>>>,
     /// Toolset 6 (RF-G02/B05): what the agent suggested outside the request (`suggest`):
     /// `(title, why)`, taken by the host to the Project inbox.
     pub suggestions: Arc<Mutex<Vec<(String, String)>>>,
@@ -269,6 +307,8 @@ pub fn agent_tools(
             plan_mode: flow_state.plan_mode.clone(),
             steps: version >= 5,
             approved: (version >= 6).then(|| flow_state.plan_approved.clone()),
+            plan: flow_state.plan.clone(),
+            todos: flow_state.todos.clone(),
         }));
         if let Some(spec) = subagent {
             v.push(Arc::new(flow::Task {
@@ -288,6 +328,8 @@ pub fn agent_tools(
     if version >= 6 {
         v.push(Arc::new(flow::AskHuman {
             question: flow_state.question.clone(),
+            questions: flow_state.questions.clone(),
+            v27: version >= 27,
         }));
         v.push(Arc::new(flow::Suggest {
             suggestions: flow_state.suggestions.clone(),

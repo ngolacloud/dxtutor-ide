@@ -12,8 +12,8 @@ export const tauriScaffold = (inv: Invoker = invoke): ScaffoldPort => {
   return {
     available: () => isDesktop() && desktopApp(),
     templates: () => c.templates(),
-    plan: (parent, name, template, version, install) => c.plan(parent, name, template, version, install),
-    create: (parent, name, template, version, install) => c.create(parent, name, template, version, install),
+    plan: (parent, name, template, version, install, owner) => c.plan(parent, name, template, version, install, owner),
+    create: (parent, name, template, version, install, owner) => c.create(parent, name, template, version, install, owner),
     onEvent(f) {
       if (!isDesktop()) return () => undefined;
       const offs = [listen("scaffold://progress", (p) => f("progress", p)), listen("scaffold://output", (p) => f("output", p))];

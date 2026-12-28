@@ -50,6 +50,7 @@ use serde_json::{json, Value};
 
 use crate::agent::{AgentEvent, Decision, DeniedBy};
 use crate::hunks::{HunkTracker, RejectedBy};
+use crate::mcp::elicit::Answer;
 use crate::tools::FileState;
 
 /// The protocol's major version this client speaks.
@@ -76,6 +77,15 @@ pub trait Host: Send + Sync + 'static {
     ) -> Option<String>;
     /// One `session/update` notification (`update` is the object with `sessionUpdate`).
     fn update(&self, session: &str, update: &Value);
+    /// Can this host ask the person a question with choices (`elicitation/create`, form mode)? Said to the agent in
+    /// `initialize`: Claude Code's adapter only offers its question tool (`AskUserQuestion`) to a client that can.
+    fn elicits(&self) -> bool {
+        false
+    }
+    /// `elicitation/create`: what the person answered (blocks until they do).
+    fn elicit(&self, _session: &str, _params: &Value) -> Result<Answer, String> {
+        Err("dxtutor cannot ask the person here".into())
+    }
 }
 
 /// A local MCP server for the agent's session (ACP `McpServerStdio`): the agent starts `command` with `args` and
@@ -184,6 +194,11 @@ pub fn is_auth_error(code: Option<i64>, message: &str) -> bool {
     .any(|p| m.contains(p))
 }
 
+/// Does the agent take images in a prompt (its answer to `initialize`)?
+pub fn takes_images(init: &Value) -> bool {
+    init["agentCapabilities"]["promptCapabilities"]["image"] == true
+}
+
 type Waiter = mpsc::Sender<Result<Value, String>>;
 
 /// A running ACP agent and the connection to it.
@@ -194,6 +209,8 @@ pub struct Client {
     waiting: Arc<Mutex<HashMap<u64, Waiter>>>,
     /// the end of what the agent wrote on stderr (for the error when it exits)
     stderr: Arc<Mutex<String>>,
+    /// the host asks the person questions with choices ([`Host::elicits`])
+    elicits: bool,
 }
 
 const STDERR_KEEP: usize = 4096;
@@ -204,6 +221,7 @@ impl Client {
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        let elicits = host.elicits();
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("the agent did not start: {e}"))?;
@@ -264,6 +282,7 @@ impl Client {
             next: AtomicU64::new(1),
             waiting,
             stderr,
+            elicits,
         })
     }
 
@@ -295,14 +314,19 @@ impl Client {
     /// `initialize`: the client reads and writes files for the agent (no terminal: no adapter of the
     /// catalogue uses it, see the module's notes). Refuses another major version of the protocol.
     pub fn initialize(&self) -> Result<Value, String> {
+        let mut capabilities = json!({
+            "fs": {"readTextFile": true, "writeTextFile": true},
+            "terminal": false
+        });
+        if self.elicits {
+            // the form mode only: a link the agent wants opened is not a question
+            capabilities["elicitation"] = json!({ "form": {} });
+        }
         let r = self.request(
             "initialize",
             json!({
                 "protocolVersion": PROTOCOL_VERSION,
-                "clientCapabilities": {
-                    "fs": {"readTextFile": true, "writeTextFile": true},
-                    "terminal": false
-                },
+                "clientCapabilities": capabilities,
                 "clientInfo": {"name": "dxtutor", "title": "dxtutor IDE", "version": env!("CARGO_PKG_VERSION")}
             }),
         )?;
@@ -351,7 +375,39 @@ impl Client {
             .as_str()
             .map(str::to_string)
             .ok_or_else(|| "the agent did not give a session id".to_string())?;
-        let switched = match (asking_mode(&r), asking_option(&r)) {
+        self.asks_first(&session, &r)?;
+        Ok((session, r))
+    }
+
+    /// Takes up `session` again, a conversation the agent keeps (`init`: its answer to `initialize`): `session/load`,
+    /// which replays it in updates before it answers, or `session/resume`, which does not. The session is put in the mode
+    /// that asks before each edit, as a new one. What the agent answered: its modes, models and options.
+    pub fn resume_session(
+        &self,
+        init: &Value,
+        session: &str,
+        cwd: &Path,
+        mcp: &[McpStdio],
+        meta: Option<&Value>,
+    ) -> Result<Value, String> {
+        let caps = &init["agentCapabilities"];
+        let method = if caps["loadSession"] == true {
+            "session/load"
+        } else if caps["sessionCapabilities"]["resume"].is_object() {
+            "session/resume"
+        } else {
+            return Err("the agent does not take up earlier conversations".into());
+        };
+        let mut params = new_session_params_meta(cwd, mcp, meta);
+        params["sessionId"] = json!(session);
+        let r = self.request(method, params)?;
+        self.asks_first(session, &r)?;
+        Ok(r)
+    }
+
+    /// Puts `session` in the mode that asks before each edit, when the agent offers one ([`asking_mode`]).
+    fn asks_first(&self, session: &str, r: &Value) -> Result<(), String> {
+        let switched = match (asking_mode(r), asking_option(r)) {
             (Some(mode), _) => Some((
                 mode.clone(),
                 self.request(
@@ -374,19 +430,20 @@ impl Client {
                 "the agent did not switch to the mode «{mode}», which asks before each edit: {e}"
             ));
         }
-        Ok((session, r))
+        Ok(())
     }
 
     /// Sets the options the person chose for this agent (`id → value`) on `session`, whose `session/new`
     /// answered `opened`. Only options the agent offers now ([`config_options`]), with a value it offers now:
     /// the others are returned with why, and never fail the session. The model goes first: another option's
-    /// values may depend on it, so each answer replaces what is known.
+    /// values may depend on it, so each answer replaces what is known. The second value is `opened` as it
+    /// stands after that (what the session offers now).
     pub fn set_options(
         &self,
         session: &str,
         opened: &Value,
         chosen: &BTreeMap<String, String>,
-    ) -> Vec<(String, String)> {
+    ) -> (Vec<(String, String)>, Value) {
         let mut now = opened.clone();
         let mut refused = vec![];
         let mut order: Vec<_> = chosen.iter().collect();
@@ -424,11 +481,11 @@ impl Client {
                 Ok(r) if r["configOptions"].is_array() => {
                     now["configOptions"] = r["configOptions"].clone()
                 }
-                Ok(_) => {}
+                Ok(_) => now_is(&mut now, id, value, o.legacy_model),
                 Err(e) => refused.push((id.clone(), e)),
             }
         }
-        refused
+        (refused, now)
     }
 
     /// `auth/status`, for an agent that says it answers it (`agentCapabilities.auth.status`): is the person
@@ -447,9 +504,25 @@ impl Client {
 
     /// `session/prompt` with a text: the `stopReason` (blocks for the whole turn).
     pub fn prompt(&self, session: &str, text: &str) -> Result<String, String> {
+        self.prompt_with(session, text, &[])
+    }
+
+    /// [`Client::prompt`] with images after the text (only for an agent that [`takes_images`]).
+    pub fn prompt_with(
+        &self,
+        session: &str,
+        text: &str,
+        images: &[crate::types::Image],
+    ) -> Result<String, String> {
+        let mut prompt = vec![json!({"type": "text", "text": text})];
+        prompt.extend(
+            images
+                .iter()
+                .map(|i| json!({"type": "image", "mimeType": i.media_type, "data": i.data})),
+        );
         let r = self.request(
             "session/prompt",
-            json!({"sessionId": session, "prompt": [{"type": "text", "text": text}]}),
+            json!({"sessionId": session, "prompt": prompt}),
         )?;
         Ok(r["stopReason"].as_str().unwrap_or("end_turn").to_string())
     }
@@ -585,6 +658,10 @@ fn serve(host: &dyn Host, method: &str, p: &Value) -> Result<Value, (i64, String
                 },
             )
         }
+        "elicitation/create" if host.elicits() => host
+            .elicit(session, p)
+            .map(|a| a.result())
+            .map_err(|e| (INVALID_PARAMS, e)),
         other => Err((METHOD_NOT_FOUND, format!("dxtutor does not offer {other}"))),
     }
 }
@@ -836,11 +913,67 @@ fn asking_option(new_session: &Value) -> Option<(String, String)> {
     Some((o["id"].as_str()?.to_string(), mode.to_string()))
 }
 
+/// Marks `value` as the current one of `id` in a `session/new` answer, for an agent that took it and did not
+/// answer with its options.
+fn now_is(session: &mut Value, id: &str, value: &str, legacy_model: bool) {
+    if legacy_model {
+        session["models"]["currentModelId"] = json!(value);
+    } else if let Some(o) = session["configOptions"]
+        .as_array_mut()
+        .and_then(|a| a.iter_mut().find(|o| o["id"] == id))
+    {
+        o["currentValue"] = json!(value);
+    }
+}
+
+/// A command the agent announces (`available_commands_update`): the person writes `/name` and what follows.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AgentCommand {
+    pub name: String,
+    pub description: String,
+    /// what to write after it, when it takes something
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+}
+
+/// The commands of an `available_commands_update` (`None`: another update). A name with spaces is left out: it
+/// could not be written as one word.
+pub fn agent_commands(update: &Value) -> Option<Vec<AgentCommand>> {
+    if update["sessionUpdate"] != "available_commands_update" {
+        return None;
+    }
+    let short = |v: &Value| v.as_str().map(|s| s.chars().take(300).collect::<String>());
+    Some(
+        update["availableCommands"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|c| {
+                let name = c["name"].as_str()?.trim_start_matches('/');
+                (!name.is_empty() && !name.contains(char::is_whitespace)).then(|| AgentCommand {
+                    name: name.into(),
+                    description: short(&c["description"]).unwrap_or_default(),
+                    hint: short(&c["input"]["hint"]).filter(|h| !h.trim().is_empty()),
+                })
+            })
+            .take(500)
+            .collect(),
+    )
+}
+
+/// Is `text` one of the agent's own commands? Agents only know one when the prompt starts with it.
+pub fn is_command(text: &str, commands: &[AgentCommand]) -> bool {
+    let word = text.split_whitespace().next().unwrap_or("");
+    text.starts_with('/') && commands.iter().any(|c| word[1..] == c.name)
+}
+
 /// A value of a [`ConfigOption`].
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ConfigValue {
     pub value: String,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// Something of the agent the person may choose: its model, how much it thinks.
@@ -870,6 +1003,7 @@ fn select_values(options: &Value) -> Vec<ConfigValue> {
             out.push(ConfigValue {
                 value: v.into(),
                 name: o["name"].as_str().unwrap_or(v).into(),
+                description: o["description"].as_str().map(str::to_string),
             });
         }
     }
@@ -910,6 +1044,7 @@ pub fn config_options(new_session: &Value) -> Vec<ConfigOption> {
                 Some(ConfigValue {
                     value: id.into(),
                     name: x["name"].as_str().unwrap_or(id).into(),
+                    description: x["description"].as_str().map(str::to_string),
                 })
             })
             .collect();
@@ -1297,6 +1432,25 @@ mod tests {
         let o = config_options(&json!({"models": r["models"]}));
         assert!(o[0].legacy_model && o[0].id == "model" && o[0].current == "old");
         assert!(config_options(&json!({"sessionId": "s"})).is_empty());
+    }
+
+    #[test]
+    fn the_agents_commands_are_read_and_only_they_are_commands() {
+        let u = json!({"sessionUpdate": "available_commands_update", "availableCommands": [
+            {"name": "review", "description": "Review", "input": {"hint": "a PR"}},
+            {"name": "/init", "description": "Start", "input": null},
+            {"name": "two words", "description": "x"}, {"description": "no name"}]});
+        let c = agent_commands(&u).unwrap();
+        let got: Vec<_> = c
+            .iter()
+            .map(|c| (c.name.as_str(), c.hint.as_deref()))
+            .collect();
+        assert_eq!(got, [("review", Some("a PR")), ("init", None)]);
+        assert!(agent_commands(&json!({"sessionUpdate": "plan"})).is_none());
+        assert!(is_command("/review 12", &c) && is_command("/init", &c));
+        for other in ["/usr/bin is empty", "review 12", " /review", "/", ""] {
+            assert!(!is_command(other, &c), "{other}");
+        }
     }
 
     #[test]

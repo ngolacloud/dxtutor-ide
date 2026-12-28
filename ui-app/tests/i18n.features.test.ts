@@ -1,7 +1,8 @@
 // ADR-0011 C2g1/C2g2: a equipa, o Learning Track, o guia do gitflow e o «Co-Dev run» nascem na língua da interface, sem passar pelo motor de
 // tradução (lê-se o markup tal como a feature o escreve). O que vai para o modelo e para o `harness.toml` não muda.
-import { beforeEach, describe, expect, it } from "vitest";
-import { bootApp, store } from "./harness";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { plugin, rustCourse, serve } from "./learn-backend";
+import { bootApp, store, tabs, toastSpy } from "./harness";
 
 type W = Window & { LOCALE: string; RP: Record<string, () => void>; FS: Record<string, { content: string }>; ROOT: string };
 let w: W;
@@ -35,6 +36,23 @@ describe("Team & harness", () => {
     const { agentSys } = await import("../src/features/team");
     store().layoutStore.locale = "en"; const en = agentSys();
     store().layoutStore.locale = "ptAO"; expect(agentSys()).toBe(en);
+  });
+});
+
+describe("os papéis do Co-Dev (C2g4g)", () => {
+  const ROLES = { en: ["Planner", "Coder", "Reviewer", "Judge", "Private / offline"], ptAO: ["Planeador", "Programador", "Revisor", "Juiz", "Privado / offline"] };
+  it("nas Definições, o texto e o rótulo do leitor de ecrã na língua da interface; na conversa, quem fala", async () => {
+    const { renderSettingsPage, openSettings, who } = await import("../src/features/codev");
+    openSettings("models");
+    for (const loc of ["en", "ptAO"] as const) {
+      store().layoutStore.locale = loc;
+      const host = document.createElement("div");
+      renderSettingsPage(null, host);
+      const selects = [...host.querySelectorAll('[data-action="set-route"]')];
+      expect(selects.map((x) => x.getAttribute("aria-label"))).toEqual(ROLES[loc]);
+      for (const r of ROLES[loc]) expect(host.textContent).toContain(r);
+      expect(who("plan")).toMatch(loc === "en" ? /^planner · / : /^planeador · /);
+    }
   });
 });
 
@@ -121,15 +139,15 @@ describe("Studio de arquitectura (C2g3)", () => {
 });
 
 describe("assistentes, terminal emulado e pesquisa (C2g4a)", () => {
-  it("o nome e o papel seguem a língua da interface; o pedido ao modelo, o avatar e o harness.toml não mudam", async () => {
+  it("o nome e o papel seguem a língua da interface; o pedido ao modelo e o harness.toml não mudam", async () => {
     const { AGENTS, agentSys } = await import("../src/features/team");
     const { agentStore } = await import("../src/app/store/agent");
     agentStore.persona = "arq";
-    const seen = (l: string) => { store().layoutStore.locale = l; return { names: [AGENTS.arq.n, AGENTS.db.n, AGENTS.ops.n, AGENTS.db.d], av: Object.values(AGENTS).map((a) => a.av).join(""), sys: agentSys() }; };
+    const seen = (l: string) => { store().layoutStore.locale = l; return { names: [AGENTS.arq.n, AGENTS.db.n, AGENTS.ops.n, AGENTS.db.d, AGENTS.be.d, AGENTS.ops.d], av: Object.values(AGENTS).map((a) => a.av).join(""), sys: agentSys() }; };
     const en = seen("en"), pt = seen("ptAO");
-    expect(en.names).toEqual(["Architect", "Database", "Platform", "Schema, migrations and indexes"]);
-    expect(pt.names).toEqual(["Arquitecto", "Base de dados", "Plataforma", "Esquema, migrações e índices"]);
-    expect(en.av).toBe(pt.av);
+    expect(en.names).toEqual(["Architect", "Database", "Platform", "Schema, migrations and indexes", "Services, APIs and backend logic", "Infra, CI/CD and deploy"]);
+    expect(pt.names).toEqual(["Arquitecto", "Base de dados", "Plataforma", "Esquema, migrações e índices", "Serviços, APIs e lógica do backend", "Infra, CI/CD e deploy"]);
+    expect([en.av, pt.av]).toEqual(["CABDFQPT", "CABBFQPT"]); // a «Database» é «D»; a «Base de dados», «B»
     expect(en.sys).toBe(pt.sys);
     expect(en.sys).toContain("És o assistente «Arquitecto» (Requisitos, arquitectura, ADRs e backlog)");
     expect(en.sys).toContain("Co-Dev, Arquitecto, Backend, Base de dados, Frontend, QA, Plataforma, Tutor");
@@ -247,6 +265,96 @@ describe("Code review e Under the hood", () => {
     ]) {
       expect(en.hood[k]).toContain(e); expect(en.hood[k]).not.toContain(p);
       expect(pt.hood[k]).toContain(p); expect(pt.hood[k]).not.toContain(e);
+    }
+  });
+});
+
+// ADR-0011 C2h: o quadro antigo, que ainda dependia do motor de tradução, e os dois motivos fixos que o backend manda.
+describe("sem o motor de tradução", () => {
+  it("o quadro (as colunas, os botões, os testes de um cartão) e as recusas dele, nas duas línguas", async () => {
+    const B = await import("../src/features/board");
+    const { toastSpy } = await import("./harness");
+    const toasts = toastSpy();
+    const it1 = B.mkIssue({ title: "Orders", agent: "be", sprint: 0, stage: "todo", res: [{ n: "a", ok: true }] });
+    const board = (locale: string) => {
+      store().layoutStore.locale = locale;
+      const host = document.createElement("div");
+      B.renderBoardView(null, host);
+      void B.dropIssue(it1.id, "done");
+      return host.textContent! + " " + toasts.mock.calls.at(-1)![0];
+    };
+    const en = board("en"), pt = board("ptAO");
+    for (const [e, p] of [
+      ["To do", "A fazer"], ["In development", "Em desenvolvimento"], ["Automatic test", "Teste automático"], ["Functional validation", "Validação funcional"],
+      ["Done", "Concluído"], ["All", "Tudo"], ["Delegate to Backend", "Delegar a Backend"], ["1/1 tests", "1/1 testes"],
+      ["It only moves to Done after", "Só passa a Concluído depois"],
+    ]) {
+      expect(en).toContain(e); expect(en).not.toContain(p);
+      expect(pt).toContain(p); expect(pt).not.toContain(e);
+    }
+  });
+
+  it("as palavras soltas que só o motor traduzia: a stack de pé, o menu Pair e o Run da barra de estado", async () => {
+    const { stackCount } = await import("../src/features/stack");
+    const { translator } = await import("../src/app/i18n");
+    const { SHELL_MESSAGES } = await import("../src/features/shell.messages");
+    const { RUN_MESSAGES } = await import("../src/features/runner/ui/messages");
+    const words = (locale: string) => { store().layoutStore.locale = locale; return [stackCount(2), translator(SHELL_MESSAGES)("menu_Pair"), translator(RUN_MESSAGES)("stRun")]; };
+    expect(words("en")).toEqual(["▶ 2 services", "Pair", "Run"]);
+    expect(words("ptAO")).toEqual(["▶ 2 serviços", "Par", "Executar"]);
+  });
+
+  it("um texto já desenhado não muda, em nenhuma das línguas", async () => {
+    const { services } = await import("../src/app/services");
+    for (const locale of ["en", "ptAO"]) {
+      store().layoutStore.locale = locale;
+      const d = document.createElement("div");
+      d.innerHTML = '<b title="Actualizar">Tarefas</b><i title="Refresh">Tasks</i>';
+      const before = d.innerHTML;
+      services.i18n!.markKeys(d);
+      expect(d.innerHTML).toBe(before);
+    }
+  });
+});
+
+describe("textos que ficavam em inglês com a interface em português (2026-12-27)", () => {
+  it("o aviso do tecto de autonomia e o título do separador da equipa", async () => {
+    const { setMode } = await import("../src/features/codev");
+    const { HARN, openTeam } = await import("../src/features/team");
+    const toasts = toastSpy();
+    HARN.ceiling = "assist";
+    for (const [locale, notice, title] of [
+      ["en", "This project's harness caps autonomy at Assisted", "Team & harness"],
+      ["ptAO", "O harness deste projecto limita a autonomia a Assistido", "Equipa e harness"],
+    ]) {
+      store().layoutStore.locale = locale;
+      setMode("auto");
+      expect(toasts).toHaveBeenLastCalledWith(notice);
+      tabs().closeTab("team");
+      openTeam();
+      expect(tabs().tabOf("team")!.title).toBe(title);
+    }
+  });
+
+  it("o painel dos plugins de curso", async () => {
+    const LM = await import("../src/features/learn");
+    const panel = (): string => { LM.ltOnboard(1); return document.querySelector("#onb .onb-plug")!.textContent!; };
+    store().layoutStore.locale = "ptAO";
+    const b = serve(w as never, [rustCourse()], [plugin("rust", "Rust")]);
+    try {
+      LM.ltOnboard(1);
+      await vi.waitFor(() => expect(b.calls.some(([c]) => c === "get_course")).toBe(true));
+      const pt = panel();
+      for (const p of ["Plugins de curso", "Instalar", "Qualquer pessoa pode publicar um curso: cria um com dxt plugin new"]) expect(pt).toContain(p);
+      expect(pt).not.toMatch(/Course plugins|Install\b|Anyone/);
+      store().layoutStore.locale = "en";
+      const en = panel();
+      for (const e of ["Course plugins", "Install", "Anyone can publish a course: create one with dxt plugin new and push it to GitHub."]) expect(en).toContain(e);
+    } finally {
+      delete (w as unknown as Record<string, unknown>).__TAURI__;
+      store().layoutStore.locale = "ptAO";
+      expect(panel()).toContain("Na app de desktop instalam-se mais linguagens"); // no browser
+      document.getElementById("onb")?.remove();
     }
   });
 });

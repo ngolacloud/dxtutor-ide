@@ -7,7 +7,6 @@
 import type * as Learn from "../features/learn";
 import type * as Team from "../features/team";
 import type * as Codev from "../features/codev";
-import type * as I18n from "../features/i18n";
 import type * as Workspace from "../features/workspace";
 import type * as Tabs from "../features/tabs";
 import type * as Checkpoint from "../features/checkpoint";
@@ -45,9 +44,9 @@ export interface Services {
   team: Pick<typeof Team, "AGENTS" | "HARN" | "MORD" | "RIGHTS" | "RIGHT_RE" | "isHuman" | "harnessCheck" | "harnessCmd" | "agentSys" | "agentPill" | "openTeam" | "reviewIssue" | "pickAgent">;
   /** a sentinela e as regras de comandos, o routing e as Definições (features/codev.ts): a ponte do Co-Dev e a conta (U7h) */
   codev: Pick<typeof Codev, "STOP" | "SAFE" | "DANGER" | "provFor" | "who" | "openSettings" | "MODES" | "ROUTE" | "provState" | "agCtl" | "openManager"
-    | "user" | "card" | "ask" | "handlePrompt" | "liveChat" | "focusAgent" | "updateAgentUI" | "setMode" | "agentStory" | "agentAvailable">;
+    | "user" | "card" | "ask" | "handlePrompt" | "liveChat" | "focusAgent" | "updateAgentUI" | "setMode" | "agentAvailable">;
   /** as línguas da interface (features/i18n.ts), lidas pela secção Language das Definições (U7h) */
-  i18n: Pick<typeof I18n, "LOCALES"> & { setLocale: (l: string) => void; trNode: (n: Node) => void };
+  i18n: { LOCALES: string[][]; setLocale: (l: string) => void; markKeys: (n: Node) => void };
   /** os caminhos do workspace (features/workspace.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
   workspace: Pick<typeof Workspace, "norm" | "LF" | "writeFile" | "refresh" | "extOf" | "short">;
   /** os separadores (features/tabs.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
@@ -177,6 +176,8 @@ export interface Services {
     onConfig: (f: () => void) => unknown;
     /** abre a entrada na conta de um agente (aprovada e auditada), num terminal */
     signIn: (agent: string) => Promise<void>;
+    /** ADR-0010 C4: experimenta a ligação (auditada; nenhum pedido vai ao modelo) e diz o que o agente oferece */
+    probe: (agent: string) => Promise<import("../features/agents/domain/setup").AgentTest | null>;
     /** as worktrees de agente sem nenhum a correr nelas (a barra lateral «Sessions») */
     leftovers: () => import("../features/agents/domain/agents").AgentWorktree[];
   };

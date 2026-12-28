@@ -5,6 +5,8 @@ export interface DeployPort {
   plan(root: string, target: TargetArg): Promise<DeployPlan>;
   /** production: `confirm` = "production" and a reason — checked in Rust */
   rollout(root: string, planId: string, confirm: string | null, reason: string | null, waivers: Array<{ gate: string; reason: string }>): Promise<DeployRecord>;
+  /** runs the plan's `secret-check` in the cluster; the plan comes back with its answer. Production: a reason, checked in Rust */
+  secretCheck(root: string, planId: string, reason: string | null): Promise<DeployPlan>;
   records(root: string, shas: string[] | null): Promise<DeployRecord[]>;
   onOutput(f: (planId: string, line: string) => void): void;
   /* the canary (NOTAS-r23 point 4) */

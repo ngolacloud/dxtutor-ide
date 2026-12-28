@@ -142,8 +142,8 @@ function drawTabs(): void {
   });
   tabMarks.after(host);
   revealActive();
-  /* outra vez no frame seguinte: o motor de tradução alonga os títulos depois de desenhados («Platform» → «Plataforma»)
-     e o separador activo ficava com o × fora da barra */
+  /* outra vez no frame seguinte: as teclas do macOS e o tipo de letra mudam a largura dos títulos depois de
+     desenhados, e o separador activo ficava com o × fora da barra */
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(revealActive);
 }
 function revealActive(): void {
@@ -190,7 +190,6 @@ function show(id: string | null): void {
   }
   editorStore.currentTabId = id;
   drawTabs();
-  /* os segmentos de um caminho não se traduzem (`.crumb` está no TR_SKIP) */
   ($("#breadcrumbs") as HTMLElement).innerHTML = (t.path ? t.path.split("/") : [])
     .map((s, i, a) => `<span class="crumb${i === a.length - 1 ? " cur" : ""}">${esc(s)}</span>`)
     .join('<span class="sep">›</span>');

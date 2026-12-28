@@ -130,13 +130,14 @@ pub(super) fn tdd_observe(
     }
 }
 
+/// `verified`: the project's checks, when the end of the turn already ran them all (they are not run again).
 /// After a turn: the question the agent asked goes to the human (and blocks the turn's issue,
 /// RF-G06); the suggestions go to the Project inbox (RF-G02/B05). Both are in the audit log.
 /// The longest a project check may run at the end of an issue's turn: a check that hangs (a test that waits
 /// for something that never comes) does not hold the person for the 10 minutes a tool may take.
 pub(super) const ISSUE_CHECKS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 
-pub(super) fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
+pub(super) fn settle_flow(s: &Session, verified: &[Check], emit: &dyn Fn(AgentEvent)) {
     let root = s.board_root.display().to_string();
     let store = || {
         s.change_log
@@ -156,7 +157,10 @@ pub(super) fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
     let question = s.flow.question.lock().unwrap().clone();
     if let Some(q) = question {
         notify_hooks(s, format!("o Co-Dev perguntou: {q}"));
-        emit(AgentEvent::Question { text: q.clone() });
+        emit(AgentEvent::Question {
+            text: q.clone(),
+            questions: s.flow.questions.lock().unwrap().clone(),
+        });
         let issue = s.issue_key.lock().unwrap().clone();
         if let Some(k) = &issue {
             let blocked = format!("dúvida: {q}");
@@ -206,12 +210,16 @@ pub(super) fn settle_flow(s: &Session, emit: &dyn Fn(AgentEvent)) {
             None => "a issue está em Review".to_string(),
         };
         if !s.checks.is_empty() {
-            let checks = hunks::run_checks_within(
-                &s.checks,
-                &s.agent.ctx,
-                s.sandbox.as_deref(),
-                ISSUE_CHECKS_TIMEOUT,
-            );
+            let checks = if verified.len() == s.checks.len() {
+                verified.to_vec()
+            } else {
+                hunks::run_checks_within(
+                    &s.checks,
+                    &s.agent.ctx,
+                    s.sandbox.as_deref(),
+                    ISSUE_CHECKS_TIMEOUT,
+                )
+            };
             let passed = checks.iter().all(|c| c.ok);
             // a check that was cancelled or timed out says nothing about the tests: the issue stays where
             // the criteria put it, and the person is told to run them. Only a check that ran and failed

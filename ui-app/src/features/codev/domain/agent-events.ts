@@ -31,7 +31,8 @@ export type TurnOutcome =
   | { type: "done"; truncated: boolean }
   | { type: "refused"; details: { category?: string | null; explanation?: string } | null }
   | { type: "cancelled" }
-  | { type: "iteration_limit" };
+  | { type: "iteration_limit" }
+  | { type: "stuck"; tool: string; times: number };
 
 /** RF-A03/A04: an architect's rule a change under review breaks (`tutor_agent::conformance::Violation`). */
 export interface RuleViolation {
@@ -51,7 +52,7 @@ export type AgentEvent =
   | { kind: "checkpoint"; id: number; label: string }
   | { kind: "notice"; text: string }
   /** The agent asked instead of choosing (`ask_human`, RF-G06): the human answers next. */
-  | { kind: "question"; text: string }
+  | { kind: "question"; text: string; /** conjunto 27: as perguntas com as opções (`askedQuestions`) */ questions?: unknown }
   | { kind: "report"; title: string; markdown: string }
   /** Phase 3: what the turn changed (before `done`; never for a stopped turn — that is `stop_review`). */
   | ({ kind: "turn_diff" } & TurnDiffInfo)
@@ -82,7 +83,7 @@ export type HunkEvent =
   | { kind: "hunk_applied"; hunk: string; provisional: boolean; fingerprint: string; before?: string | null }
   | { kind: "hunk_rejected"; hunk: string; by: "human" | "rule" | "validation" | "cancel"; reason: string }
   | { kind: "hunk_stale"; hunk: string; path: string }
-  | { kind: "validation"; status: "running" | "passed" | "failed" | "skipped"; checks: ValidationCheck[]; baseline: ValidationCheck[] }
+  | { kind: "validation"; status: "running" | "passed" | "repairing" | "failed" | "skipped"; checks: ValidationCheck[]; baseline: ValidationCheck[]; /** the final check of changes the person accepted: nothing is undone */ accepted?: boolean }
   /** RF-G07: the human stopped the turn and it left these files changed (keep, or back to `checkpoint`). */
   | { kind: "stop_review"; checkpoint: number; files: string[] };
 
@@ -100,6 +101,27 @@ export interface ApprovalRequest {
   /** Piso de segurança: não há «permitir sempre». */
   dangerous: boolean;
   suggestedRule: string | null;
+  /** Quem pede, quando não é o Co-Dev: um agente da conta da pessoa (o motivo já vem escrito por inteiro). */
+  asker?: string;
+}
+
+/** O que um pedido de permissão quer fazer, para a pergunta do cartão. */
+export type AskKind = "run" | "change" | "read" | "web" | "other";
+
+export function askKind(name: string, command: string | null): AskKind {
+  if (command) return "run";
+  switch (name) {
+    case "bash": case "run_tests": case "acp_execute":
+      return "run";
+    case "edit": case "write": case "acp_edit": case "acp_delete": case "acp_move":
+      return "change";
+    case "read": case "glob": case "grep": case "acp_read": case "acp_search":
+      return "read";
+    case "web_fetch": case "web_search": case "acp_fetch":
+      return "web";
+    default:
+      return "other";
+  }
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -147,7 +169,7 @@ function validHunkEvent(e: Record<string, unknown>): boolean {
     case "hunk_stale":
       return str(e.hunk) && str(e.path);
     case "validation":
-      return ["running", "passed", "failed", "skipped"].includes(e.status as string) && Array.isArray(e.checks) && Array.isArray(e.baseline);
+      return ["running", "passed", "repairing", "failed", "skipped"].includes(e.status as string) && Array.isArray(e.checks) && Array.isArray(e.baseline);
     default:
       return false;
   }
@@ -243,7 +265,7 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
 /** As frases do resultado de uma ferramenta e do fim de um turno, na língua da interface (a composição dá-as). */
 export type TurnTextKey =
   | "resultLines" | "resultMoreOne" | "resultMore" | "itemOne" | "itemMany" | "cutByTokens" | "modelRefused" | "modelRefusedWhy"
-  | "cancelled" | "stepLimit";
+  | "cancelled" | "stepLimit" | "stuckTurn";
 export type TurnCopy = (key: TurnTextKey, params?: Record<string, string | number>) => string;
 
 /** A JSON answer said by its shape (`{ items, total }`, `3 itens`): its first line alone is a lone `{`. */
@@ -284,6 +306,8 @@ export function outcomeNotice(o: TurnOutcome, say: TurnCopy): string | null {
       return say("cancelled");
     case "iteration_limit":
       return say("stepLimit");
+    case "stuck":
+      return say("stuckTurn", { tool: o.tool, n: o.times });
   }
 }
 
@@ -295,6 +319,8 @@ export interface SessionSummary {
   model: string;
   created: number;
   updated: number;
+  /** ADR-0010 A7: o agente da conta com quem foi a conversa (omisso: o agente v2) */
+  agent?: string;
 }
 
 /** Uma entrada do histórico simplificado de uma sessão retomada. */
@@ -346,7 +372,7 @@ export function ago(thenSecs: number, nowSecs: number, copy: WhenCopy): string {
 /** Rótulo de uma sessão na lista de retoma (texto simples). */
 export function describeSession(s: SessionSummary, nowSecs: number, copy: WhenCopy): string {
   const t = s.title.length > 60 ? s.title.slice(0, 59) + "…" : s.title;
-  return copy("sessionLine", { title: t, when: ago(s.updated, nowSecs, copy), n: s.messages });
+  return copy("sessionLine", { title: s.agent ? `${t} · ${s.agent}` : t, when: ago(s.updated, nowSecs, copy), n: s.messages });
 }
 
 /** Uma tarefa da lista do agente (`todo_write`). */
@@ -621,13 +647,4 @@ export interface AgentOrigin {
 /** The origin of a message typed in a conversation: the issue it was opened for, or the chat. */
 export const originFor = (issueKey: string | null): AgentOrigin =>
   issueKey ? { kind: "issue", issue: issueKey } : { kind: "chat" };
-
-/** Uma issue do Board, na forma mínima que o agente precisa. */
-export interface BoardStory {
-  id: string;
-  title: string;
-  type: string;
-  pts: number;
-  note?: string;
-}
 

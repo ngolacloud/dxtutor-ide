@@ -86,6 +86,7 @@ pub async fn debug_build(
     root: String,
     id: String,
 ) -> Result<tutor_eval::dbgtargets::Built, String> {
+    let _work = crate::awake::hold();
     let bin = debug_bin_dir(&app, &root)?;
     tauri::async_runtime::spawn_blocking(move || {
         let env = crate::shellenv::get();
@@ -132,6 +133,7 @@ pub async fn debug_launch(
     args: Option<Vec<String>>,
     root: Option<String>,
 ) -> Result<LaunchInfo, String> {
+    let _work = crate::awake::hold();
     let args = args.unwrap_or_default();
     // Python and Go have their own debuggers, with or without lldb-dap (ADR-0020 L5)
     let p = program.clone();
@@ -235,6 +237,7 @@ pub async fn debug_run(
     dap: tauri::State<'_, DapSessions>,
     id: String,
 ) -> Result<debug::Stop, String> {
+    let _work = crate::awake::hold();
     if let Some(s) = dap_of(&dap, &id) {
         return blocking(move || s.run().map(Into::into)).await;
     }
@@ -247,6 +250,7 @@ pub async fn debug_continue(
     dap: tauri::State<'_, DapSessions>,
     id: String,
 ) -> Result<debug::Stop, String> {
+    let _work = crate::awake::hold();
     if let Some(s) = dap_of(&dap, &id) {
         return blocking(move || s.cont().map(Into::into)).await;
     }
@@ -262,6 +266,7 @@ pub async fn debug_step(
     into: bool,
     kind: Option<String>,
 ) -> Result<debug::Stop, String> {
+    let _work = crate::awake::hold();
     if let Some(s) = dap_of(&dap, &id) {
         let k = kind.unwrap_or_else(|| if into { "into".into() } else { "over".into() });
         return blocking(move || s.step(&k).map(Into::into)).await;
@@ -411,6 +416,7 @@ pub async fn debug_run_to(
     file: String,
     line: u32,
 ) -> Result<debug::Stop, String> {
+    let _work = crate::awake::hold();
     let s = need_dap(&dap, &id)?;
     blocking(move || s.run_to(&file, line).map(Into::into)).await
 }
@@ -422,6 +428,7 @@ pub async fn debug_restart_frame(
     id: String,
     frame: u32,
 ) -> Result<debug::Stop, String> {
+    let _work = crate::awake::hold();
     let s = need_dap(&dap, &id)?;
     blocking(move || s.restart_frame(frame).map(Into::into)).await
 }
@@ -538,6 +545,7 @@ pub async fn debug_reverse(
     id: String,
     kind: String,
 ) -> Result<debug::Stop, String> {
+    let _work = crate::awake::hold();
     let s = need_replay(&dap, &id)?;
     blocking(move || s.reverse(&kind).map(Into::into)).await
 }
@@ -563,6 +571,7 @@ pub async fn debug_travel(
     line: u32,
     watch: Option<String>,
 ) -> Result<debug::Stop, String> {
+    let _work = crate::awake::hold();
     let s = need_replay(&dap, &id)?;
     blocking(move || {
         s.travel(event, ticks, &file, line, watch.as_deref())

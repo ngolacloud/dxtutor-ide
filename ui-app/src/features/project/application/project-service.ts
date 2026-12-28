@@ -630,32 +630,32 @@ export function makeProjectService(deps: ProjectDeps) {
         return;
       }
       const r = root();
-      if (r && deps.gateway.issuePrompt && deps.codev.workWith) {
-        if (i.missing.length) {
-          deps.notify.toast(copy("notReady", { key, missing: i.missing.join("; ") }));
-          return;
-        }
-        // Board B: the issue goes to In progress by the normal move when its Co-Dev session really starts
-        // (the backend, `codev_agent::send`: a session may wait for another's files). When the WIP limit
-        // would refuse it, ask now: with a reason it moves as a recorded override; without one, no start
-        const full = startWipRefusal(st.project, i);
-        if (full) {
-          const reason = await deps.dialog.prompt(copy("startWip", { key, count: full.count, limit: full.limit }));
-          if (!reason || !reason.trim()) return;
-          if (!(await apply({ op: "move", key, to: "progress", reason: reason.trim() }))) return;
-        }
-        try {
-          const p = parsePrompt(await deps.gateway.issuePrompt(r, key));
-          if (!p) throw new Error(copy("promptEmpty"));
-          // the project is the one the prompt was read from: another may have been picked meanwhile
-          const ws = deps.workspace.workspaceRoot?.()?.replace(/\/+$/, "");
-          deps.codev.workWith(i, p, ...(ws && r.startsWith(`${ws}/`) ? [r.slice(ws.length + 1)] : []));
-        } catch (e: unknown) {
-          deps.notify.toast(parseError(e).message);
-        }
+      if (!r || !deps.gateway.issuePrompt) {
+        deps.notify.toast(copy("promptDesktop"));
         return;
       }
-      deps.codev.work(i, st.project);
+      if (i.missing.length) {
+        deps.notify.toast(copy("notReady", { key, missing: i.missing.join("; ") }));
+        return;
+      }
+      // Board B: the issue goes to In progress by the normal move when its Co-Dev session really starts
+      // (the backend, `codev_agent::send`: a session may wait for another's files). When the WIP limit
+      // would refuse it, ask now: with a reason it moves as a recorded override; without one, no start
+      const full = startWipRefusal(st.project, i);
+      if (full) {
+        const reason = await deps.dialog.prompt(copy("startWip", { key, count: full.count, limit: full.limit }));
+        if (!reason || !reason.trim()) return;
+        if (!(await apply({ op: "move", key, to: "progress", reason: reason.trim() }))) return;
+      }
+      try {
+        const p = parsePrompt(await deps.gateway.issuePrompt(r, key));
+        if (!p) throw new Error(copy("promptEmpty"));
+        // the project is the one the prompt was read from: another may have been picked meanwhile
+        const ws = deps.workspace.workspaceRoot?.()?.replace(/\/+$/, "");
+        deps.codev.workWith(i, p, ...(ws && r.startsWith(`${ws}/`) ? [r.slice(ws.length + 1)] : []));
+      } catch (e: unknown) {
+        deps.notify.toast(parseError(e).message);
+      }
     },
     /** «Ver prompt» (RF-B03): the exact text the issue goes with, and its tokens. */
     async viewPrompt(key: string): Promise<void> {

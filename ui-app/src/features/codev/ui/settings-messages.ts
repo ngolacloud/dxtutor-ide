@@ -3,15 +3,22 @@
    contra os pares do motor. */
 import type { Messages } from "../../../app/i18n";
 
+/** Os nomes dos papéis do Co-Dev (`ROLE`), nas Definições, no pane e na conversa (ADR-0011, C2g4g). */
+export const CODEV_ROLE_MESSAGES = {
+  en: { plan: "Planner", code: "Coder", review: "Reviewer", judge: "Judge", local: "Private / offline" },
+  ptAO: { plan: "Planeador", code: "Programador", review: "Revisor", judge: "Juiz", local: "Privado / offline" },
+} satisfies Messages<string>;
+
 export const CODEV_SETTINGS_MESSAGES = {
   en: {
     rolePlanD: "requirements, architecture, plan",
+    ceilingToast: "This project's harness caps autonomy at {mode}",
     roleCodeD: "writes and edits code",
     roleReviewD: "tests, lint, self-evaluation",
     roleJudgeD: "chooses between proposals",
     roleLocalD: "autocomplete and sensitive data",
     modeManualD: "You decide everything: answers, proposal, plan, every edit and every command.",
-    modeAssistD: "Co-Dev decides what is safe and reversible; it asks you when confidence is low.",
+    modeAssistD: "Co-Dev runs safe commands by itself; you accept each file change in the editor.",
     modeAutoD: "Autonomous end to end, with self-evaluation and correction. It only stops for push and destructive actions.",
     polClarify: "Answer clarification questions",
     polProposals: "Choose between the models' proposals",
@@ -53,13 +60,14 @@ export const CODEV_SETTINGS_MESSAGES = {
     ctxUsed: "Context used by the conversation",
   },
   ptAO: {
+    ceilingToast: "O harness deste projecto limita a autonomia a {mode}",
     rolePlanD: "requisitos, arquitectura, plano",
     roleCodeD: "escreve e edita código",
     roleReviewD: "testes, lint, auto-avaliação",
     roleJudgeD: "escolhe entre propostas",
     roleLocalD: "autocomplete e dados sensíveis",
     modeManualD: "Tu decides tudo: respostas, proposta, plano, cada edição e cada comando.",
-    modeAssistD: "O Co-Dev decide o que é seguro e reversível; pergunta-te quando a confiança é baixa.",
+    modeAssistD: "O Co-Dev corre sozinho os comandos seguros; aceitas cada alteração de ficheiros no editor.",
     modeAutoD: "Autónomo de ponta a ponta, com auto-avaliação e correcção. Só pára para push e acções destrutivas.",
     polClarify: "Responder a perguntas de clarificação",
     polProposals: "Escolher entre propostas dos modelos",

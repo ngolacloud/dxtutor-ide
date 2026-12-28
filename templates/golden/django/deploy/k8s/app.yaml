@@ -1,0 +1,160 @@
+# What the guided deploy applies. The image is always one the `image` workflow
+# published and signed, by digest: scripts/use-image.sh writes that line.
+# The database: one SQLite file. It outlives every deploy, and nothing here
+# copies it: back it up (docs/golden-path.md).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: __NAME__-data
+  labels:
+    app.kubernetes.io/name: __NAME__
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: __NAME__
+  labels:
+    app.kubernetes.io/name: __NAME__
+spec:
+  # One pod, and the old one stops before the new one starts: two would write to
+  # the same SQLite file. Every deploy is a short stop.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: __NAME__
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: __NAME__
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532 # the volume is writable for it
+        seccompProfile:
+          type: RuntimeDefault
+      # the schema first, once per deploy; if it fails, the new version does not start
+      initContainers:
+        - name: migrate
+          image: ghcr.io/__OWNER_LOWER__/__NAME__:not-published-yet
+          command: ["/usr/bin/python3.11", "manage.py", "migrate", "--noinput"]
+          env:
+            - name: APP_ENV
+              value: production
+            # out of the Service before it stops answering
+            - name: DRAIN_DELAY
+              value: 5s
+            - name: DATABASE_URL
+              value: sqlite:////data/db.sqlite3
+            # the names it answers to: add the public one
+            - name: ALLOWED_HOSTS
+              value: localhost,127.0.0.1,__NAME__
+            # plain HTTP inside the cluster; see docs/golden-path.md before it is public
+            - name: SECURE_SSL_REDIRECT
+              value: "false"
+            - name: SECURE_HSTS_SECONDS
+              value: "0"
+            # from Vault, through this Secret of the namespace
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: __NAME__
+                  key: SECRET_KEY
+          resources:
+            limits:
+              memory: __MEMORY__
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: data
+              mountPath: /data
+      containers:
+        - name: __NAME__
+          image: ghcr.io/__OWNER_LOWER__/__NAME__:not-published-yet
+          ports:
+            - name: http
+              containerPort: __PORT__
+          env:
+            - name: APP_ENV
+              value: production
+            # out of the Service before it stops answering
+            - name: DRAIN_DELAY
+              value: 5s
+            - name: DATABASE_URL
+              value: sqlite:////data/db.sqlite3
+            # the names it answers to: add the public one
+            - name: ALLOWED_HOSTS
+              value: localhost,127.0.0.1,__NAME__
+            # plain HTTP inside the cluster; see docs/golden-path.md before it is public
+            - name: SECURE_SSL_REDIRECT
+              value: "false"
+            - name: SECURE_HSTS_SECONDS
+              value: "0"
+            # from Vault, through this Secret of the namespace
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: __NAME__
+                  key: SECRET_KEY
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health/ready
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: __HEALTH__
+              port: http
+            initialDelaySeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: __MEMORY__
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # the only places the service can write to
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: data
+          persistentVolumeClaim:
+            claimName: __NAME__-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: __NAME__
+  labels:
+    app.kubernetes.io/name: __NAME__
+spec:
+  selector:
+    app.kubernetes.io/name: __NAME__
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

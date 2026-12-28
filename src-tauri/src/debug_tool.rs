@@ -484,7 +484,13 @@ mod tests {
         assert!(c.contains("src/lib.rs:4 ✓"), "{c}");
         // the first stop: the loop starts at 1, the first price was never added
         assert!(c.contains("── stop 1: breakpoint at"), "{c}");
-        assert!(c.contains("  i: unsigned long = 1\n"), "{c}");
+        // Rust 1.101 names the type `usize` in the debug information; before, lldb said `unsigned long`
+        assert!(
+            ["usize", "unsigned long"]
+                .iter()
+                .any(|t| c.contains(&format!("  i: {t} = 1\n"))),
+            "{c}"
+        );
         assert!(c.contains("  sum: unsigned int = 0\n"), "{c}");
         assert!(
             c.contains("expressions:\n  sum = 0\n  prices.data_ptr[0] = 5\n"),

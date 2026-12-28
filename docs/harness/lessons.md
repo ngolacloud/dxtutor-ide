@@ -426,11 +426,13 @@ modelo tem um limite (3 min). Qualquer passo que não acabe em 10 min falha (`ST
 O ecrã estava bloqueado: o WebKit suspende a página de uma janela que ninguém vê. Uma corrida de menos de 10 s
 passava, uma maior nunca acabava, e parecia um defeito do passo.
 
-**Regra:** a janela do auto-teste (`DXTUTOR_SELFTEST`) desliga essa suspensão (`background_throttling`, macOS 14+). A
-app da pessoa mantém o comportamento do sistema. E sem ecrã não há frames: a página do auto-teste dá por
-chegada uma frame que não vem em 100 ms (`platform/desktop/frames.ts`); o `acpAuth` esperava por uma para sempre.
+**Regra:** quem trabalha para a página toma um `awake::hold()` enquanto dura (`src-tauri/src/awake.rs`); o auto-teste toma um a
+corrida toda e a app da pessoa só com trabalho a decorrer. A resposta de um comando não acorda a página, um evento acorda. E sem
+ecrã não há frames: a página do auto-teste dá por chegada uma frame que não vem em 100 ms (`platform/desktop/frames.ts`); o
+`acpAuth` esperava por uma para sempre.
 
-**Verifica-se:** com o ecrã bloqueado, uma corrida de mais de 10 s acaba e escreve o relatório.
+**Verifica-se:** `sh scripts/selftest.sh --only pageAwake` (a página dorme em repouso e recebe o trabalho a tempo, com a janela
+escondida).
 
 ## L32 — Uma dependência com «backend por omissão» pode ser um substituto de teste
 
@@ -476,3 +478,55 @@ certa: o passo contava com o `sqls` instalado, e sem um programa que exista não
 que existe sempre (o `sh`), ou salta-se e di-lo.
 
 **Verifica-se:** `bash scripts/selftest.test.sh`; `sh scripts/selftest.sh --only lspOverrides` numa máquina sem o `sqls`.
+
+## L36 — O primeiro erro do servidor de linguagem pode ser de passagem
+
+**Aconteceu:** em 2026-12-23, num Mac, o auto-teste inteiro reprovou o `lsp-java`: o passo aceitou, ao fim de 0,5 s, o
+«Util cannot be resolved» que o jdtls publica enquanto ainda lê a pasta. Sozinho, o passo lia aos 3 s o erro certo e passava.
+
+**Regra:** um passo que espera por um diagnóstico espera pelo que o ficheiro tem de propósito (a linha), não pelo primeiro.
+
+**Verifica-se:** `sh scripts/selftest.sh --only lsp-java,lsp-kotlin`, e a corrida inteira.
+
+## L37 — Um motor que corrige textos por trás esconde os que faltam
+
+**Aconteceu:** em 2026-12-23, ao tirar o motor de tradução, os testes e a leitura do código davam a lista por fechada, e o
+auto-teste em português ainda achou quatro palavras que só ele traduzia («Pair», «Run», «running», «▶ 1 services»). Achou-as
+o próprio motor, posto só a observar na app real, sem mudar nada. O passo `usages` também só esperava o texto inglês.
+
+**Regra:** antes de tirar uma peça que actua sobre tudo, mede-se na app real o que ela ainda faria, nas duas línguas. Dois
+auto-testes completos correm um a seguir ao outro: ao mesmo tempo, os dois saíram sem escrever o relatório.
+
+**Verifica-se:** o passo `noEngine` e a corrida inteira do auto-teste em `en` e em `ptAO`.
+
+## L38 — Uma biblioteca também escreve estilos, e só a app real o mostra
+
+**Aconteceu:** em 2026-12-24, com o `style-src 'self'`, os testes e os e2e no Chromium passavam, mas no terminal da app real as
+cores RGB desapareciam: o xterm cria `<style>` e escreve atributos de estilo, e a opção dele que devia desviar isso
+(`documentOverride`) não chega à fábrica das linhas. O terminal só existe no desktop, por isso mais nada o via.
+
+**Regra:** ao apertar o CSP, procura-se no código das dependências o que elas escrevem, e o passo do auto-teste mede o
+resultado (a cor calculada), não só a ausência de violações.
+
+**Verifica-se:** os passos `terminalStyles` e `csp`.
+
+## L39 — Um `ui:build` que falha calado deixa o auto-teste a provar a página anterior
+
+**Aconteceu:** em 2026-12-25, na O7a, a saída do `ui:build` ia para `/dev/null`; o `tsc` falhou, a app embutiu o `dist` anterior e
+o auto-teste deu PASSOU sem nada do passo novo. Viu-se por o relatório não trazer os valores novos.
+
+**Regra:** cada etapa pára a seguinte quando falha (`set -e`, ou `|| exit 1` com o registo à vista), e lêem-se no relatório os
+valores que a fatia acrescentou, não só o veredicto.
+
+**Verifica-se:** `grep -rl "<texto novo do passo>" ui-app/dist` antes do `cargo build`.
+
+## L40 — Um projecto gerado só está provado quando corre
+
+**Aconteceu:** em 2026-12-25, a O7a foi para a `develop` com o golden path do Go provado pela estrutura (ficheiros, tokens, o plano do
+deploy). Ao correr os passos do fluxo, o `make vuln` falhava: nenhum projecto criado publicaria a primeira imagem.
+
+**Regra:** um modelo prova-se a gerar o projecto e a correr nele o que o fluxo dele corre, sem o `.env` (o git não o leva), e a
+arrancar a imagem com as restrições do manifesto. E outra vez com o `.env` gerado, que é o que a pessoa tem na máquina: na O7c
+um teste do Laravel só falhava com ele. As dependências mudam sem commits nossos: repete-se a cada sincronização.
+
+**Verifica-se:** os passos de `templates/golden/<template>/check.yml` num projecto gerado, e `docker build -f Dockerfile.prod`.

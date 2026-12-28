@@ -91,7 +91,7 @@ function studio(o: { desktop?: boolean; root?: string | null; prompts?: (string 
   };
   const st = makeArchStudio({
     gateway, files,
-    store: { load: () => o.initial ?? null, save: () => {} },
+    store: { load: () => o.initial ?? null, save: () => {}, remove: () => {} },
     workspace: { root: () => (o.root === undefined ? "/p" : o.root), confirm: async (m) => { confirms.push(m); return o.confirm ?? true; }, prompt: async (_m, init) => (prompts.length ? prompts.shift()! : init) },
     renderer: makeRenderer(() => ({})),
     repaint: () => {},
@@ -229,7 +229,7 @@ describe("vista: ⇄ Import / Export", () => {
     let v: ReturnType<typeof makeArchView> | null = null;
     const live = makeArchStudio({
       gateway: { available: () => true, validate: async () => [], preview: async () => [], scaffold: async () => [], ...ioGateway, importMermaid: async (s) => { pasted = s; return { design: importedRuntime(), warnings: ["guessed"] }; } },
-      store: { load: () => reference(), save: () => {} }, files, renderer: makeRenderer(() => ({})),
+      store: { load: () => reference(), save: () => {}, remove: () => {} }, files, renderer: makeRenderer(() => ({})),
       workspace: { root: () => null, confirm: async () => true, prompt: async () => null }, repaint: (s) => v?.repaint(s),
     });
     v = makeArchView({ studio: live, root: () => null, savesToProject: () => false });

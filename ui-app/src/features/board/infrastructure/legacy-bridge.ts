@@ -28,13 +28,12 @@ import type {
 /* U7c do ADR-0004: estes quatro deixaram de ser lidos pelo window — o publicador avalia antes desta ponte, ninguém os decora */
 import { validateDesign as validateDesignImpl, CLOUD, saveSD as saveSDImpl, appDir as appDirImpl, openStudio as openStudioImpl, TECH as TECHImpl, KIND as KINDImpl, isApp as isAppImpl, sl as slImpl } from "../../studio";
 import { codeGuard as codeGuardImpl, HARN, agentPill as agentPillImpl, reviewIssue as reviewIssueImpl } from "../../team";
-import { STOP, tl as tlImpl, beat as beatImpl, runLabel as runLabelImpl, runState as runStateImpl, scrollMsgs as scrollMsgsImpl } from "../../codev";
+import { tl as tlImpl, beat as beatImpl, runLabel as runLabelImpl, runState as runStateImpl, scrollMsgs as scrollMsgsImpl } from "../../codev";
 import { TASKP } from "../../router/domain/model-routing";
 import { agentStore } from "../../../app/store";
 import { echo as echoImpl, echoCmd as echoCmdImpl, newInput as newInputImpl } from "../../terminal";
-import { note as noteImpl } from "../../notifications";
 /* U7p16a: o motor scm deixou de publicar estes dois; o scm avalia antes do quadro (46 contra 65) */
-import { changes as scmChanges, commitGit as scmCommitGit, gfStart, gfFinish as scmGfFinish, checkout as scmCheckout, stOf, openGraph } from "../../scm";
+import { gfFinish as scmGfFinish, checkout as scmCheckout, stOf, openGraph } from "../../scm";
 import { services } from "../../../app/services";
 export { toast, log, rerender };
 export type { Backlog, Stage, Issue, Design, TechSpec };
@@ -50,7 +49,7 @@ export interface Card { tools: HTMLElement; bd: HTMLElement }
 export interface AskBtn { l: string; v: number; pri?: number; done?: string }
 /* U7p19: os tipos da paleta são os dela (vêm por `import type`, que não muda a ordem de avaliação) */
 import type { PalItem, PalCfg } from "../../palette";
-import { GIT, STAGED, gitStore } from "../../../app/store/git";
+import { GIT, gitStore } from "../../../app/store/git";
 import { RP } from "../../../app/store/registry";
 import { designStore } from "../../../app/store/design";
 import { workspaceStore } from "../../../app/store/workspace";
@@ -66,18 +65,8 @@ export interface OpenTabArg { id: string; title?: string; kind?: string }
 export const backlog = (): Backlog => services.board!.BL;
 /** Opção 2 (ADR-0003): o agente Co-Dev v2 está disponível (desktop + pasta real + provedor com agente, F8)? */
 export const agentAvailable = (): boolean => services.codev!.agentAvailable();
-/** Lança o agente Co-Dev, em modo plano, com o pedido de uma issue: a promessa resolve no fim da
- *  volta (ADR-0006, R3a — o runner espera por ela para commitar e testar). `null` se não está
- *  disponível ou não aceitou. */
-export const agentStory = (s: { id: string; title: string; type: string; pts: number; note?: string }): Promise<void> | null =>
-  services.codev!.agentStory(s as never) ?? null;
 /** A pasta aberta no desktop (a chave do backlog no backend); null sem pasta e no browser. */
 export const boardRoot = (): string | null => dxr()?.root || null;
-/** Os ficheiros com alterações por commitar (motor scm). U7p16a: por import (o scm avalia antes do quadro). */
-export const changes = (): string[] => scmChanges();
-/** Espera pela fila de operações do desktop (git, gravação no disco): `DXR.idle()`, duas vezes
- *  para apanhar o que a primeira volta acrescentou (ex.: o reread depois do checkout). */
-export const settle = async (): Promise<void> => { const d = dxr(); if (d && typeof d.idle === "function") { await d.idle(); await d.idle(); } };
 export const stages = (): Stage[] => services.board!.STAGES as Stage[];
 
 /* ───── sistema de ficheiros virtual + catálogo de agentes/provedores/tarefas ───── */
@@ -93,18 +82,13 @@ export const setAuthor = (a: string): void => { gitStore.author = a; };
 export const branch = (): string => gitStore.branch;
 export const setAgent = (a: string): void => { agentStore.persona = a; };
 export const pane = (): string => layoutStore.pane;
-export const mode = (): string => agentStore.mode;
 export const panes = (): Record<string, () => void> => RP;
 export const root = (): string => workspaceStore.root;
-/** A sentinela de cancelamento do co-dev (`throw STOP` / `e === STOP`). */
-export const stopSignal = (): unknown => STOP;
 
 /* ───── git/scm (motor da feature scm, lido por global) ───── */
 export const git = (): GitRefs => GIT;
-export const staged = (): Set<string> => STAGED;
-export { gfStart, stOf, openGraph };
+export { stOf, openGraph };
 export const gfFinish = (b?: string, a?: string): { h: string } | null => scmGfFinish(b, a);
-export const commitGit = (msg: string, a?: string): { h: string } | null => scmCommitGit(msg, a);
 export const checkout = (b: string, create?: boolean): void => { scmCheckout(b, create); };
 
 /* ───── design do Studio + catálogo + geradores (ficam donos do monólito; o produtor
@@ -122,10 +106,8 @@ export const appDir = (n: unknown): string => appDirImpl(n as never);
 /* ───── helpers de conversa do Co-Dev (cartões, passos, perguntas, ritmo) ───── */
 export const card = (label: string, html: string): Card => services.codev!.card(label, html);
 export const tl = (host: HTMLElement, name: string, arg: unknown): HTMLElement => tlImpl(host, name, arg) as HTMLElement;
-export const ask = (host: HTMLElement, btns: AskBtn[]): Promise<number> => services.codev!.ask(host, btns);
 export const beat = (ms: number): Promise<void> => beatImpl(ms);
 export const user = (t: string): void => services.codev!.user(t);
-export const note = (m: string): void => noteImpl(m);
 export const runLabel = (): void => runLabelImpl();
 export const runState = (on: boolean, label?: string): void => runStateImpl(on, label);
 export const focusAgent = (nofocus?: boolean): void => services.codev!.focusAgent(nofocus);

@@ -20,7 +20,6 @@ import { services } from "../app/services";
 import { CMD } from "../app/store/commands";
 import { workspaceStore } from "../app/store/workspace";
 import { LS } from "../app/store";
-import { trText } from "./i18n";
 import { arrangeCommands, labelPairs, PALETTE_LIST_MESSAGES, paletteCommands, pushRecent, type PaletteCmd } from "./palette.commands";
 import { LABELS_MESSAGES } from "../app/labels-messages";
 import { COMMANDS_MESSAGES } from "../app/commands-messages";
@@ -50,7 +49,7 @@ function words(q: string,s: string){const h=s.toLowerCase();const t=q.toLowerCas
 function fuzzy(q: string,s: string){q=q.toLowerCase();s=s.toLowerCase();let i=0;for(const c of s){if(c===q[i])i++;if(i===q.length)return true;}return!q.length;}
 /** Os comandos para a paleta (`palette.commands.ts`); correr um põe-no no topo da próxima vez. */
 function commandItems(q: string): PalItem[]{
-  const en=currentLocale()==='en',used=LS.get<string[]>('cmdRecent',[]),{recent,rest}=arrangeCommands(q,paletteCommands(CMD,en,s=>trText(s,en),PAIRS),used);
+  const en=currentLocale()==='en',used=LS.get<string[]>('cmdRecent',[]),{recent,rest}=arrangeCommands(q,paletteCommands(CMD,en,PAIRS),used);
   const item=(c: PaletteCmd,i: number,sec: string): PalItem=>({l:c.title,group:c.group,k:c.key,...(i===0&&recent.length?{sec}:{}),run:()=>{LS.set('cmdRecent',pushRecent(LS.get<string[]>('cmdRecent',[]),c.source));c.run();}});
   return [...recent.map((c,i)=>item(c,i,tl('recent'))),...rest.map((c,i)=>item(c,i,tl('all')))];}
 export function palDraw(){const q=($('#pal-in') as HTMLInputElement|null)?.value||'';

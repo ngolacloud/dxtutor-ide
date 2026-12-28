@@ -41,7 +41,7 @@ strip_comments() {
 }
 
 # Baseline esperada (Etapa 0 — MIGRATION §2/§3). Actualizar DELIBERADAMENTE.
-EXPECT_TOTAL=453
+EXPECT_TOTAL=457
 # @ts-nocheck: contamos a DIRECTIVA real (linha-comentário `// @ts-nocheck`), não
 # a palavra por substring (A6 antigo contava 24 com `grep -rl`, inflado por 13
 # ficheiros que só a mencionam em prosa/JSDoc). Baseline = 0 desde a U4j5b do ADR-0004
@@ -240,7 +240,11 @@ EXPECT_TSNOCHECK=0
 # ADR-0014 P4b4 (o quadro antigo já não se lê nem se escreve pela página): board.rs perde board_load e board_save (31→29): 452 − 2 = 450.
 # As actualizações do próprio IDE (tauri-plugin-updater): commands/update.rs (novo) com app_update_check e
 # app_update_install: 451 + 2 = 453.
-declare -A EXPECT_PER_FILE=( [commands/update.rs]=2 [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=11 [commands/tests.rs]=10 [commands/git.rs]=53 [commands/codev.rs]=5 [commands/codev_agent.rs]=30 [commands/codev_worktree.rs]=9 [commands/agents.rs]=20 [commands/codev_review.rs]=7 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=38 [commands/hood.rs]=5 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=6 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=7 [commands/deploy_green.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=29 [commands/git_bisect.rs]=4 [board_file.rs]=3 )
+# ADR-0015 O6b (os segredos verificados num Job do cluster): commands/deploy.rs ganha deploy_secret_check (7→8): 453 + 1 = 454.
+# ADR-0010 C4 (o modelo e o esforço do agente da conta no compositor): commands/agents.rs ganha agents_acp_options (20→21): 454 + 1 = 455.
+# A página acordada com trabalho (só o auto-teste o chama): awake.rs (novo) com selftest_unseen: 455 + 1 = 456.
+# ADR-0010 A7 (retomar as conversas dos agentes da conta): commands/agents.rs ganha agents_acp_sessions (21→22): 456 + 1 = 457.
+declare -A EXPECT_PER_FILE=( [awake.rs]=1 [commands/update.rs]=2 [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=11 [commands/tests.rs]=10 [commands/git.rs]=53 [commands/codev.rs]=5 [commands/codev_agent.rs]=30 [commands/codev_worktree.rs]=9 [commands/agents.rs]=22 [commands/codev_review.rs]=7 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=38 [commands/hood.rs]=5 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=6 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=8 [commands/deploy_green.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=29 [commands/git_bisect.rs]=4 [board_file.rs]=3 )
 
 echo "== A1 · comandos registados em generate_handler! =="
 # Extrai o bloco generate_handler!, remove comentários //, apanha os identificadores
@@ -259,7 +263,7 @@ fi
 
 echo "== A2 · #[tauri::command] por ficheiro =="
 sum=0
-for f in lib.rs commands/update.rs commands/review.rs commands/codeintel.rs commands/tests.rs commands/git.rs commands/codev.rs commands/codev_agent.rs commands/codev_worktree.rs commands/agents.rs commands/codev_review.rs commands/codev_autonomy.rs commands/dictation.rs commands/search.rs commands/agent.rs commands/assistant.rs commands/debug_cmds.rs commands/hood.rs commands/ops.rs commands/codebase.rs commands/devcontainer.rs commands/sandbox.rs commands/scaffold.rs commands/pair.rs commands/plugins.rs commands/study.rs commands/missions.rs bridge.rs fsops.rs lsp.rs pty.rs commands/panel.rs commands/protect.rs commands/iac.rs commands/vault.rs commands/deploy.rs commands/deploy_green.rs commands/runbook.rs commands/platform.rs commands/metrics.rs commands/lsp_install.rs commands/llm_policy.rs commands/notify.rs commands/preview.rs commands/git_ai.rs commands/schedules.rs commands/worktree_resources.rs board.rs commands/git_bisect.rs board_file.rs; do
+for f in lib.rs awake.rs commands/update.rs commands/review.rs commands/codeintel.rs commands/tests.rs commands/git.rs commands/codev.rs commands/codev_agent.rs commands/codev_worktree.rs commands/agents.rs commands/codev_review.rs commands/codev_autonomy.rs commands/dictation.rs commands/search.rs commands/agent.rs commands/assistant.rs commands/debug_cmds.rs commands/hood.rs commands/ops.rs commands/codebase.rs commands/devcontainer.rs commands/sandbox.rs commands/scaffold.rs commands/pair.rs commands/plugins.rs commands/study.rs commands/missions.rs bridge.rs fsops.rs lsp.rs pty.rs commands/panel.rs commands/protect.rs commands/iac.rs commands/vault.rs commands/deploy.rs commands/deploy_green.rs commands/runbook.rs commands/platform.rs commands/metrics.rs commands/lsp_install.rs commands/llm_policy.rs commands/notify.rs commands/preview.rs commands/git_ai.rs commands/schedules.rs commands/worktree_resources.rs board.rs commands/git_bisect.rs board_file.rs; do
   # `grep -c` imprime 0 E sai com status 1 quando não há matches (ex. lib.rs após o 13º
   # grupo sair), por isso NÃO encadeamos `|| echo 0` (duplicaria para "0\n0" e partia a
   # aritmética); normalizamos o vazio para 0 à parte.
@@ -462,7 +466,6 @@ pair_send pair_stop
 codev_agent_send codev_agent_approve codev_agent_review codev_agent_override codev_agent_set_mode
 codev_agent_cancel codev_agent_set_plan codev_agent_live
 assistant_chat_stream assistant_cancel
-dictation_status dictation_start dictation_cancel
 breakpoints_save debug_stop kill_shell agent_task_cancel agent_task_status
 app_info expand_path codev_policy study_policy llm_plan selftest_report
 "
@@ -491,6 +494,9 @@ a11=""
 csp=$(grep -oE '"csp"[[:space:]]*:[[:space:]]*"[^"]*"' "$conf")
 script_src=$(printf '%s\n' "$csp" | grep -oE "script-src[^;\"]*" | sed 's/[[:space:]]*$//')
 [ "$script_src" = "script-src 'self'" ] || a11="$a11       script-src devia ser só 'self' e é: ${script_src:-(nenhum)}\n"
+style_src=$(printf '%s\n' "$csp" | grep -oE "style-src[^;\"]*" | sed 's/[[:space:]]*$//')
+[ "$style_src" = "style-src 'self'" ] || a11="$a11       style-src devia ser só 'self' (ADR-0012 B7) e é: ${style_src:-(nenhum)}\n"
+grep -q dangerousDisableAssetCspModification "$conf" && a11="$a11       $conf desliga a alteração do CSP pelo Tauri (ADR-0012 B7)\n"
 frame_src=$(printf '%s\n' "$csp" | grep -oE "frame-src[^;\"]*" | sed 's/^frame-src//')
 set -f
 for src in $frame_src; do
@@ -503,7 +509,7 @@ for cap in src-tauri/capabilities/*.json; do
   grep -qE '"windows"[[:space:]]*:[[:space:]]*\[[[:space:]]*"main"[[:space:]]*\]' "$cap" || a11="$a11       $cap não é só da janela main\n"
 done
 if [ -z "$a11" ]; then
-  pass "script-src 'self', frame-src só desta máquina, o IPC só na janela main"
+  pass "script-src e style-src 'self', frame-src só desta máquina, o IPC só na janela main"
 else
   bad "o CSP ou as capacidades abrem a página a um script de fora:"; printf '%b' "$a11"
 fi

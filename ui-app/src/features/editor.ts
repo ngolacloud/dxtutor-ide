@@ -96,7 +96,10 @@ function revealCaret(ta: HTMLTextAreaElement): void {
 }
 
 /* ───── corpo do renderer da tab `file` (era VIEW.file no monólito) ───── */
-function renderFileView(t:{path:string},host:HTMLElement){const f=workspaceStore.files[t.path];host.innerHTML=`<div class="ed"><div class="ed-gut" id="ed-gut"></div><div class="ed-wrap"><div class="ed-hl" id="ed-hl"></div><textarea id="ed-ta" class="ed-ta" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea></div></div>`;
+/** O ficheiro `p` de AGORA. A releitura do disco troca os objectos do store sem reconstruir o editor: um ouvinte que
+ *  guardasse o objecto da abertura escrevia num que já ninguém lê, e a edição perdia-se (2026-12-26). */
+const liveFile=(p:string):{content:string}=>({get content(){return workspaceStore.files[p]?.content??'';},set content(v:string){const f=workspaceStore.files[p];if(f)f.content=v;}});
+function renderFileView(t:{path:string},host:HTMLElement){const f=liveFile(t.path);host.innerHTML=`<div class="ed"><div class="ed-gut" id="ed-gut"></div><div class="ed-wrap"><div class="ed-hl" id="ed-hl"></div><textarea id="ed-ta" class="ed-ta" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"></textarea></div></div>`;
   const ta=$('#ed-ta') as (HTMLTextAreaElement & { _t?: ReturnType<typeof setTimeout> })|null;if(!ta)return;ta.dataset.path=t.path;ta.value=syncView(t.path);editHistory.observe(t.path,f.content);paintEd(t.path);
   ta.addEventListener('beforeinput',()=>{selBefore=[ta.selectionStart,ta.selectionEnd];});
   ta.oninput=()=>{codevUndo.forget(t.path);const v=VIEWS.get(t.path),ov=editorOverlay.get();

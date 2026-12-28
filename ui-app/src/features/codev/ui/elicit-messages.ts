@@ -3,6 +3,7 @@ export const ELICIT_MESSAGES = {
   en: {
     title: "{server} asks you",
     lede: "An MCP server of this conversation needs these values to go on. What you send goes to that server only — never type passwords or keys here.",
+    ledeAgent: "The agent needs your answer to go on. Never type passwords or keys here.",
     accept: "Send",
     decline: "Decline",
     cancel: "Cancel",
@@ -18,6 +19,7 @@ export const ELICIT_MESSAGES = {
   ptAO: {
     title: "{server} pergunta-te",
     lede: "Um servidor MCP desta conversa precisa destes valores para continuar. O que envias vai só para esse servidor — nunca escrevas aqui palavras-passe nem chaves.",
+    ledeAgent: "O agente precisa da tua resposta para continuar. Nunca escrevas aqui palavras-passe nem chaves.",
     accept: "Enviar",
     decline: "Recusar",
     cancel: "Cancelar",

@@ -18,7 +18,7 @@ function mount(): { st: ReturnType<typeof makeArchStudio>; host: HTMLElement } {
     copy: translator(ARCH_ENGINE_MESSAGES),
     gateway: { available: () => false, validate: async () => [], preview: async () => [], scaffold: async () => [], ...ioGateway },
     renderer: fakeRenderer, files: fakeFiles(), repaint: (s) => view?.repaint(s),
-    store: { load: () => null, save: () => {} },
+    store: { load: () => null, save: () => {}, remove: () => {} },
     workspace: { root: () => null, confirm: async () => true, prompt: async () => null },
   });
   view = makeArchView({ studio: st, root: () => null, savesToProject: () => false });
@@ -42,7 +42,7 @@ describe("a língua do Studio de arquitectura", () => {
     for (const w of ["Componente", "Nome", "Tipo", "Origem", "Apagar componente"]) expect(insp).toContain(w);
   });
 
-  it("o motor de tradução não mexe nos nomes que a pessoa deu, dentro do desenho", () => {
+  it("o que está dentro do desenho (os nomes que a pessoa deu) leva a marca `notr`", () => {
     expect(mount().host.querySelector("svg[data-arch-svg]")!.closest(".notr")).not.toBeNull();
   });
 

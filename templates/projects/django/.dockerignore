@@ -18,3 +18,6 @@ docs
 tests
 deploy
 .audit-requirements.txt
+
+# The tree the VM image is built from (see artifacts/VMfile); assembled by `make dist`.
+dist/

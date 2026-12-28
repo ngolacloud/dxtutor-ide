@@ -10,14 +10,14 @@ Mesmas camadas e regra de dependências:
 
 ```
 features/board/
-  domain/          slug.ts (slug), issue.ts (STAGES + fábrica makeIssue),
-                   kanban.ts (selectores inView/points/nodeStatus/autoSprint/
-                   sprintCounts), types.ts. PURO.
+  domain/          issue.ts (STAGES + fábrica makeIssue),
+                   kanban.ts (selectores inView/points/nodeStatus/autoSprint),
+                   types.ts. PURO.
   application/     ports.ts + board-engine.ts (makeBoardEngine: mkIssue/setStage/
                    autoTest/runIssue/delegate/runSprint/approveIssue/rejectIssue/
                    dropIssue/newIssue/openBoard/genBacklog/genBacklogIssues; deps
-                   injectadas por 15 portas; handles opacos → toolResult/cardAppend/
-                   cardSet — o motor NÃO toca window nem DOM).
+                   injectadas por 15 portas; handles opacos → toolResult
+                   — o motor NÃO toca window nem DOM).
   ui/              actions.ts (1 listener delegado: data-action + data-on; chave
                    própria __boardActionHandler__).
   infrastructure/  legacy-bridge.ts — ÚNICO ficheiro que toca window.*.
@@ -41,14 +41,12 @@ O `VIEW.board` composto regista-se no board.ts; `renderBoardView` é o corpo bas
 quadro foram regenerados nessa altura (decisão do dono; o diff foi só a remoção dos 44 atributos
 `ondrag*`/`ondrop`). Rede de segurança em
 `tests/board.golden.test.ts` (goldens do pane vazio/povoado, caracterização de
-genBacklogIssues/mkIssue, testes de dispatch delegado — o «Delegar» com agente falso) e
-`tests/board.domain.test.ts` (domínio puro). **Sem runner guionado (ADR-0006, R3a):** correr
-uma issue (Delegar, Sprint, ⚡ Agente) é ramo gitflow → o agente real implementa-a (porta
-`agent`, `services.codev.agentStory`, modo plano) → commit do que mudou → os testes do projecto
-(`projectTests`) → «Validação funcional» ou volta a desenvolvimento; a porta `scm.settle()`
-espera pela fila git/disco do desktop entre os passos. Sem agente, di-lo. Saíram os
-produtores `gen`/`fix` (templates dos geradores), os testes-predicado, o router e as pausas
-encenadas — e com eles o bug do `sleep(380)` global. O «Gerar backlog» do Studio cria issues
+genBacklogIssues/mkIssue, testes de dispatch delegado) e
+`tests/board.domain.test.ts` (domínio puro). **O quadro não corre issues (ADR-0014 P7b):**
+Delegar, Sprint e ⚡ Agente dizem que não há agente aqui e deixam a issue, o ramo e o repositório como estão; o sprint di-lo
+uma vez. Quem entrega uma issue ao Co-Dev é o Project («Work on it with Co-Dev»: `projectService.work` → `codevIssue` →
+`agentIssue`, com o prompt exacto do `project_issue_prompt` e só com a issue Ready). O `agentStory`, o pedido curto que este
+quadro mandava, saiu. Provam-no os passos `board` e `projectWork` do auto-teste. O «Gerar backlog» do Studio cria issues
 só com o enunciado e o contexto do desenho na nota. **O quadro é só memória (ADR-0014 P4b4):** no
 desktop as issues são do Project; o `BL` esvazia-se ao abrir uma pasta e serve o browser e o auto-teste. **Equipa do
 projecto (R3c):** os escopos dos assistentes (onde escrevem, que comandos correm) derivam-se

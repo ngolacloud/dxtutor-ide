@@ -59,6 +59,33 @@ desktop configura (não uma decoração; o `LIVE_OK`, nunca lido, saiu na U7p11)
 os itens do menu File, as entradas da paleta e o Ctrl+O — dissolvem-se quando as features
 registarem os seus comandos (U7).
 
+## A página com a janela fora da vista (`src-tauri/src/awake.rs`, 2026-12-27)
+
+No macOS, com o ecrã apagado ou outra janela por cima, o WebKit larga a asserção do processo da página e o sistema
+suspende-o cerca de 1 s depois da última chamada da app. A página que se viu há pouco tem 8 minutos de tolerância (o WebKit
+regista `timeout: 480 sec`); a que nunca se viu (a app aberta com o ecrã apagado), nenhuma. Um evento (`emit`) é uma chamada
+e acorda a página; a **resposta de um comando não**. O trabalho parava aí: o pedido ao agente acabava, o programa chegava
+ao breakpoint, e a página só o sabia quando a pessoa voltava à janela.
+
+- **`awake::hold()`** conta trabalho a decorrer; enquanto há um, a app chama a página (`eval`) de meio em meio segundo, e mais
+  2 s depois do último (a página recebe a resposta e começa o que vem a seguir). Em repouso a thread espera numa condição,
+  sem temporizador, e a página dorme. Os 2 s são menos do que qualquer leitura periódica da página (o Observe, de 3 em 3 s).
+- **Quem o toma:** o turno (`codev_agent_send`, `agents_acp_prompt`, `assistant_chat_stream`, `llm_chat`), os comandos dele
+  (`exec`) e o depurador enquanto constrói, lança ou deixa correr o programa. Uma sessão parada num breakpoint não o toma:
+  espera pela pessoa (e quando é o Co-Dev que a conduz, o turno dele já o tem). Um comando novo do género toma-o também, e
+  entra na lista do teste `the_work_takes_a_hold`.
+- **Os agentes agendados não precisam:** correm num processo à parte (`agent schedule run`, pelo `systemd --user` ou pelo launchd), sem página.
+- **O terminal e o RUN não o tomam:** um servidor de desenvolvimento corre horas. A saída deles chega por eventos.
+- **O `background_throttling(Disabled)` do Tauri não serve:** desliga a suspensão também em repouso, e com o ecrã apagado não a
+  evitou (2026-12-23). A janela do auto-teste deixou de o usar: tem a mesma política da app, e uma retenção a corrida toda.
+- **Medido** (macOS 26.5, trabalho de 4 s, janela escondida). Antes: com a janela nunca vista, o macOS suspendeu a página 8 s
+  depois de a app abrir e ela não voltou em 9 min; com a janela a voltar aos 8 s, a resposta de um comando chegou 3,7 s atrasada e
+  a do turno 3,6 s, ou seja, só quando a janela voltou. Um WKWebView mínimo, visto e depois escondido, parou aos 8 min e assim
+  ficou 330 s, até a app o chamar. Depois: 11 ms o comando, 0,2 s o turno e 0,2 s o depurador; em repouso a página esteve parada 9,7 s.
+- Testes: `cargo test -p dxtutor-ide --lib awake`; o passo `pageAwake`. Só com `--only pageAwake` a janela nunca se mostra e o
+  repouso é julgado; numa corrida com mais passos só se prova que o trabalho chega a tempo.
+- Ver no sistema: `/usr/bin/log show --last 5m --predicate 'process=="runningboardd" && eventMessage CONTAINS "Suspending task"'`.
+
 ## Acções delegadas partilhadas (`ui-app/src/app/actions.ts`, ADR-0004 U5)
 
 Os módulos sem despachante próprio emitem `data-action="dono:nome"` (+ `data-on`, o único payload —
@@ -70,6 +97,13 @@ publicadas no acto (`callGlobal`) — não troques por ligações locais sem ver
 publicada. Handlers inline novos não: a métrica U5 do `ui-metrics.sh` está em 0, e desde a U5e o
 CSP da app (`script-src 'self'`, sem `'unsafe-inline'`) bloqueava-os de qualquer forma. O passo `csp`
 do auto-teste desktop prova-o na app real.
+
+**Estilos (ADR-0012 B6 e B7).** O `style-src` do CSP é só `'self'`: um `style="…"` no markup, um `setAttribute("style", …)`
+e um `<style>` criado em execução não têm efeito. Um valor fixo é uma classe; um calculado viaja em `data-sty-*`
+(`app/drawn-styles.ts`) ou põe-se por `el.style.x`; uma folha que só se sabe em execução cria-se com o `adoptStyle`
+(`app/adopted-styles.ts`). **GOTCHA:** o xterm cria `<style>` e escreve atributos de estilo; abre-se sempre com o
+`openTerminal`, senão perde as cores e as medidas (os testes no jsdom não o vêem; vê-o o passo `terminalStyles`).
+O `vite preview` dos e2e serve a página com o CSP do `tauri.conf.json`.
 
 ## O Studio do catálogo (`features/studio.ts`, 2026-12-23)
 
@@ -282,12 +316,12 @@ conversão não muda nada, comparam-se no Chromium os estilos calculados de cada
 ## Textos por chave (`ui-app/src/app/i18n.ts`, ADR-0004 U6b)
 
 Texto novo da interface nasce com chave: um catálogo tipado por feature (`en` + `ptAO`, dados puros — p.ex.
-`features/scm/ui/messages.ts`) e `const t = translator(CATÁLOGO)` no módulo que desenha. Nada de pares novos no
-motor (`features/i18n.ts`, `PAIRS`): a métrica U6 do `ui-metrics.sh` só desce. Mudar de língua recarrega a interface
-(U6c lote 3), por isso um par que só sirva texto migrado sai do motor (vai para `tests/fixtures/i18n-pruned-pairs.json`,
-que continua a provar o catálogo). Ao migrar texto existente, os
-valores do catálogo são os que o motor produzia (gera-os com `trText`); `tests/i18n.catalogs.test.ts` confirma-os
-e os goldens provam o inglês. Parâmetros entram tal e qual — escapa-os (`esc`) se forem para HTML.
+`features/scm/ui/messages.ts`) e `const t = translator(CATÁLOGO)` no módulo que desenha. Não há outro caminho:
+o motor que traduzia a página depois de desenhada saiu na C2h do ADR-0011, por isso um texto escrito à mão no código
+aparece sempre nessa língua. Mudar de língua recarrega a interface (U6c lote 3). O `tests/i18n.catalogs.test.ts`
+verifica a estrutura de todos os catálogos (as mesmas chaves e os mesmos parâmetros, nada vazio) e o passo `noEngine` do
+auto-teste prova na app que nada muda um texto já desenhado. O `features/i18n.ts` só guarda e muda a língua, e escreve as
+teclas do macOS. Parâmetros entram tal e qual — escapa-os (`esc`) se forem para HTML.
 Texto emitido por `domain/`/`application/` não importa o `translator` (lê o `window`): o motor recebe uma porta
 `copy(chave)` declarada no seu `ports.ts`, com o catálogo em `application/messages.ts`, e a composição injecta
 `translator(CATÁLOGO)` (é assim no quadro e na infra). Catálogos de texto NOVO (sem par no motor) ficam num
@@ -412,10 +446,6 @@ o compositor assim) importa o `features/i18n` primeiro: é ele que lê a língua
 catálogo no acto; um valor calculado ao avaliar o módulo ficava na língua em que a página abriu. O que vai para o modelo
 (`agentSys`) e para o `harness.toml` não passa pelo catálogo. Passo `featureTexts`, `tests/i18n.features.test.ts`.
 
-Um rótulo que ainda aparece noutro código (o `boot.ts`, o `index.html`, outra feature) mantém o par no motor de
-tradução: o catálogo resolve a barra, o motor continua a servir o outro sítio. Por isso a métrica dos pares desce
-menos do que o número de chaves.
-
 ## Janelas pequenas: nenhum painel por cima de outro (2026-12-22)
 
 Relatório do dono (app macOS a ~1650×1040 e menos): o Co-Dev passava por cima do editor, o Explain tapava a conversa,
@@ -433,7 +463,7 @@ título mostrava os menus duas vezes.
   de 560 px, o Explain (`--cr-x`) e o diff do turno (`--td-x`) ficam a no máximo 60% do editor, o cabeçalho do Explain
   passa os controlos para a linha de baixo num painel estreito, e as boas-vindas passam a uma coluna pela largura do
   EDITOR (680 px), não da janela.
-- **O compositor do Co-Dev** fica numa linha abaixo de 380 px (modelo e assistente com reticências); abaixo de 330 px
+- **O compositor do Co-Dev** fica numa linha a qualquer largura (o modelo com reticências); abaixo de 330 px o esforço,
   o «/» e o mapa de agentes saem da barra (o «/» escreve-se). Os separadores do painel inferior deslizam em vez de
   ficarem cortados.
 - **Menus duas vezes:** o `buildMenubar` passou a limpar a barra (o arranque desenhava-a por cima da que o zoom do
@@ -455,7 +485,7 @@ título mostrava os menus duas vezes.
 
 ## As teclas no macOS (`app/keys.ts`, 2026-12-23)
 
-Os textos escrevem-se com «Ctrl+…», uma só vez. Num Mac, o motor de textos (`trNode`/`trAttrs`) passa-os por `keyLabels`: «Ctrl+Shift+P»
+Os textos escrevem-se com «Ctrl+…», uma só vez. Num Mac, o `markKeys` do `features/i18n.ts` passa-os por `keyLabels`: «Ctrl+Shift+P»
 aparece «⇧⌘P». Ficam com ⌃ as que o sistema guarda para si (⌘`, ⌘Tab, ⌘Espaço, ⇧⌘3 a 6) e o Ctrl+C e Ctrl+D do terminal.
 **GOTCHA:** com Option, o Mac entrega outro carácter (⌥⇧F chega como «Ï»): um atalho com Alt compara com `isLetter`, não com `e.key`; e um atalho
 novo aceita `metaKey` além de `ctrlKey`, senão a etiqueta mente.
@@ -471,7 +501,7 @@ só lá e só no macOS; a permissão é a `core:menu:default`, dentro do `core:d
   Ocultar, Ocultar outras, Mostrar tudo, Sair), depois os nossos pela ordem, o Window do sistema (Minimizar, Zoom, Ecrã
   inteiro, Fechar) antes do Help. O Edit leva no fim Cortar/Copiar/Colar/Seleccionar tudo DO SISTEMA: sem eles o ⌘C/⌘V
   não chegam aos campos do WKWebView; um item nosso do Edit com a tecla de um deles (o «Select all», Ctrl+A) sai, para
-  não aparecer duas vezes. Os textos passam pelo motor de tradução (`trText`), como a barra da janela.
+  não aparecer duas vezes. Os textos vêm dos mesmos catálogos que os da barra da janela (`menuItemLabel`).
 - **Reconstrói-se** sempre que a barra da janela se redesenha (o `buildMenubar` chama `scheduleNativeMenus`), com 80 ms
   de pausa (o arranque redesenha-a meia dúzia de vezes); o menu anterior é libertado.
 - **Os vistos e as listas seguem o estado.** A barra do macOS não pergunta à app ao abrir um menu, e o ⌘B só muda o
@@ -499,7 +529,7 @@ porque um `display:none` punha o conteúdo na faixa dela.
 
 **Separadores e páginas de ferramenta (2026-12-23):** cada `kind` com `VIEW` tem o seu ícone no `tabIc` (o de ficheiro é só
 dos ficheiros; `tests/tabs.test.ts` reprova uma vista nova sem ícone). O `drawTabs` põe o separador activo à vista duas
-vezes: logo e no frame seguinte, porque o motor de tradução alonga os títulos depois de desenhados e o × ficava fora da
+vezes: logo e no frame seguinte, porque a largura dos títulos ainda muda depois de desenhados (as teclas do macOS, o tipo de letra) e o × ficava fora da
 barra. Vault, Deploy, Dependências e Onboarding usam a página do Ops: a mesma margem, o título e a frase por baixo.
 
 O cabeçalho de um painel lateral (`.side-hd`) tem sempre 42 px, com ou sem botões: o título não salta ao trocar de painel.

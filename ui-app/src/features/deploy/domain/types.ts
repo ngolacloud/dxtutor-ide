@@ -9,6 +9,8 @@ export interface DeployPlan {
   /** the Secret objects NOT applied: the cluster reads them from Vault */
   secretsFromVault: string[];
   gates: Gate[]; strategy: string; blockers: string[]; waivable: string[]; commands: string[]; approver: string | null; notes: string;
+  /** the `secret-check` a person may run (ADR-0015 O6b): its Secrets and its exact commands; null when there is nothing to check */
+  secretCheck?: { secrets: string[]; commands: string[] } | null;
 }
 export interface DeployRecord {
   id: number; env: string; context: string; namespace: string; version: string; issue: string | null; actor: string; approver: string | null;

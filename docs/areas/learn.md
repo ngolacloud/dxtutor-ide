@@ -74,7 +74,7 @@ cpp, sql.
   linguagem sem plugin.
 - **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, todas as unidades: `u1` a `u20` e
   `udb1` a `udb6`; no Python, todas as unidades: `py-u01` a `py-u28` e `py-udb1` a `py-udb6`; no TypeScript, todas as unidades:
-  `ts-u01` a `ts-u28` e `ts-udb1` a `ts-udb6`; no Java, todas as unidades: `java-u01` a `java-u34`): um passo
+  `ts-u01` a `ts-u28` e `ts-udb1` a `ts-udb6`; no Java, todas as unidades: `java-u01` a `java-u34`; no C#, todas as unidades: `cs-u01` a `cs-u34`; no Kotlin, todas as unidades: `kt-u01` a `kt-u34`; no C++, todas as unidades: `cpp-u01` a `cpp-u28` e `cpp-udb1` a `cpp-udb6`; no SQL, por agora `sql-u01` a `sql-u22` e `sql-udb1` a `sql-udb6`): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
   duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
@@ -82,7 +82,8 @@ cpp, sql.
   PROVADOS pelo `dxtutor-grade --check` e correm pelo `learn_run` (só passos com lição; no contentor do curso se o tem —
   `Submission::Run`, avaliador ≥ 0.9.0, um mais antigo dá `GRADER_TOO_OLD` —, senão como um drill; no browser mostra-se a saída
   provada). UI: `application/lesson-session.ts` (estado por passo, uma corrida por bloco), `ui/lesson-view.ts`; um bloco redesenha-se
-  sozinho. GOTCHA-markdown: o `mdFull` não aguenta um `*` de código dentro de itálico/negrito (o teste `draws …` apanha-o).
+  sozinho. No `mdFull` o código em linha sai tal como foi escrito,
+  também dentro de negrito/itálico (`tests/md-inline-code.test.ts`).
   Testes: `cargo test -p tutor-core lesson`, `-p tutor-grade`, `-p dxtutor-ide a_forbidden_answer`, `tests/learn.lessons.test.ts`,
   `e2e/learn-lesson.e2e.ts`.
 - **Código com realce nos textos do curso** (2026-12-02): o markdown do Learning Track (enunciado, leitura, conceitos,

@@ -469,29 +469,18 @@ test("F7: /comandos lista comandos, skills, hooks e MCP; confiar nos hooks fecha
   expect(t.calls.some((c) => c.startsWith("note trusted Hooks confiados"))).toBe(true);
 });
 
-test("F7: Board opção 2 — a issue vai ao agente em modo plano com o pedido dela", async () => {
-  const t = setup();
-  t.setScript(() => t.emit(done()));
-  await t.chat.story({ id: "DX-12", title: "Paginação na API", type: "feature", pts: 3, note: "usar cursor" });
-  expect(t.gateway.setPlan).toHaveBeenCalledWith("S1", true);
-  const sent = (t.gateway.send as ReturnType<typeof vi.fn>).mock.calls[0][1] as string;
-  expect(sent).toContain("Implementa a issue DX-12 do Board: «Paginação na API» (funcionalidade, 3 pontos).");
-  expect(sent).toContain("Nota da issue: usar cursor");
-  expect(sent).toContain("exit_plan");
-});
-
-test("A5: a story opens a session that knows the issue (its accepted changes count for it)", async () => {
+test("A5: an issue opens a session that knows the issue (its accepted changes count for it)", async () => {
   const t = setup();
   t.setScript(() => t.emit(done()));
   await t.chat.send("olá");
   t.setScript(() => t.emit(done()));
-  await t.chat.story({ id: "PRJ-7", title: "x", type: "feature", pts: 1 });
+  await t.chat.issue({ key: "PRJ-7", text: "x", scope: [], template: "v1" });
   const starts = (t.gateway.start as ReturnType<typeof vi.fn>).mock.calls.map((c) => (c[0] as { issue?: string | null }).issue);
   expect(starts).toEqual([null, "PRJ-7"]);
   expect(t.gateway.close).toHaveBeenCalledWith("S1");
-  // RF-G01: the chat message answers a chat request; the story's turn answers the issue
+  // RF-G01: the chat message answers a chat request; the issue's turn answers the issue
   const origins = (t.gateway.send as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[2]);
-  expect(origins).toEqual([{ kind: "chat" }, { kind: "issue", issue: "PRJ-7" }]);
+  expect(origins).toEqual([{ kind: "chat" }, { kind: "issue", issue: "PRJ-7", scope: [], template: "v1" }]);
 });
 
 test("F7: parse do estado das extensões e pedido de uma correcção", () => {
@@ -506,24 +495,12 @@ test("F7: parse do estado das extensões e pedido de uma correcção", () => {
   expect(parseExtensions({ llm: { present: true, trusted: false } }).llm).toEqual({ present: true, trusted: false });
 });
 
-test("i18n: com a porta copy (a interface em inglês), o pedido da issue e as notas saem em inglês", async () => {
+test("i18n: com a porta copy (a interface em inglês), as notas saem em inglês", async () => {
   const copy = translator(CODEV_ENGINE_MESSAGES);
   const t = setup("allow", { copy });
-  t.setScript(() => t.emit(done()));
-  await t.chat.story({ id: "DX-1", title: "t", type: "fix", pts: 1 });
-  const sent = (t.gateway.send as ReturnType<typeof vi.fn>).mock.calls[0][1] as string;
-  expect(sent).toContain("Implement issue DX-1 from the Board: «t» (fix, 1 points).");
-  expect(sent).toContain("exit_plan");
   t.setScript(() => t.emit({ kind: "done", outcome: { type: "cancelled" } } as AgentEvent));
   await t.chat.send("x");
   expect(t.calls).toContain("note outcome Interrupted by you. The history is consistent: you can carry on.");
-});
-
-test("sem a porta copy (fakes antigos), os textos ficam os de antes: uma correcção é «correcção»", async () => {
-  const t = setup();
-  t.setScript(() => t.emit(done()));
-  await t.chat.story({ id: "DX-1", title: "t", type: "fix", pts: 1 });
-  expect((t.gateway.send as ReturnType<typeof vi.fn>).mock.calls[0][1]).toContain("(correcção, 1 pontos)");
 });
 
 test("F8: o provedor activo vai ao backend e mudar de modelo abre outra sessão", async () => {
@@ -808,6 +785,38 @@ test("W1: a validação diz que ficheiros os testes escreveram e foram repostos"
   );
 });
 
+test("Automático: o que as alterações partiram aparece como correcção em curso, não como desfeito", async () => {
+  const event = { kind: "validation", status: "repairing", checks: [{ command: "npm test", ok: false, summary: "exit 1: 2 failed" }], baseline: [] } as const;
+  expect(parseAgentEvent({ session: "S1", event })).not.toBeNull();
+  const t = setup("allow", { copy: translator(CODEV_ENGINE_MESSAGES) });
+  t.setScript(() => { t.emit({ ...event, checks: [...event.checks], baseline: [] }); t.emit(done()); });
+  await t.chat.send("change this");
+  expect(t.calls).toContain("note validation Validation failed: `npm test` — exit 1: 2 failed. Co-Dev is fixing it before anything is undone…");
+});
+
+test("a verificação final das alterações aceites nunca diz que algo foi desfeito", async () => {
+  const t = setup("allow", { copy: translator(CODEV_ENGINE_MESSAGES) });
+  const check = (ok: boolean, summary: string) => [{ command: "npm test", ok, summary }];
+  const say = (status: "passed" | "repairing" | "failed" | "skipped", checks: ReturnType<typeof check>) =>
+    t.emit({ kind: "validation", status, checks, baseline: [], accepted: true });
+  t.setScript(() => {
+    say("passed", check(true, "ok"));
+    say("repairing", check(false, "2 failed"));
+    say("failed", check(false, "2 failed"));
+    say("skipped", check(false, "refused"));
+    say("skipped", []);
+    t.emit(done());
+  });
+  await t.chat.send("change this");
+  expect(t.calls.filter((c) => c.startsWith("note validation"))).toEqual([
+    "note validation Final check passed (`npm test`).",
+    "note validation Final check failed: `npm test` — 2 failed. Co-Dev is looking for the cause and may propose a fix…",
+    "note validation Final check failed: `npm test` — 2 failed. The changes you accepted stay.",
+    "note validation Final check not finished: `npm test` — refused.",
+    "note validation The final check did not run.",
+  ]);
+});
+
 test("RF-G06: a pergunta do Co-Dev aparece no chat e o evento é reconhecido", async () => {
   expect(parseAgentEvent({ session: "S1", event: { kind: "question", text: "cursor ou página?" } })).not.toBeNull();
   const t = setup();
@@ -1071,8 +1080,28 @@ test("C2g4f: o resumo de um resultado, o uso e o fim do turno saem na língua da
   expect(outcomeNotice({ type: "refused", details: { category: "cyber" } } as never, en)).toBe("The model refused this request (category: cyber). Nothing in this answer was run.");
   expect(outcomeNotice({ type: "refused" } as never, ptCopy)).toBe("O modelo recusou este pedido. Nada desta resposta foi executado.");
   expect(outcomeNotice({ type: "iteration_limit" } as never, en)).toContain("step limit");
+  expect(outcomeNotice({ type: "stuck", tool: "run_tests", times: 5 } as never, en)).toContain("run_tests failed 5 times");
   expect(outcomeNotice({ type: "done", truncated: false } as never, en)).toBeNull();
   expect(outcomeNotice({ type: "done", truncated: true } as never, en)).toContain("token limit");
   const usage = { input_tokens: 2000, output_tokens: 300, cache_read_input_tokens: 10_000, cache_creation_input_tokens: 0 } as never;
   expect(formatUsage("claude-opus-5-5", usage, en)).toMatch(/^12k in \(10k cached\) · 300 out/);
+});
+
+test("a revisão de um bloco: os motivos fixos do backend na língua da interface, os outros como vieram (ADR-0011 C2h)", async () => {
+  const t = setup("allow", { copy: translator(CODEV_ENGINE_MESSAGES) });
+  const review = (call: string, reason: string) => t.emit({ kind: "hunk_review", call, hunks: [`${call}:1`], reason });
+  t.gateway.send.mockImplementation(async () => {
+    review("a", "modo Assistido: aceitas cada alteração no editor");
+    review("b", "escrito pelo bash — modo Manual: aceitas cada alteração no editor");
+    review("c", "regra do projecto: migrations/");
+    review("d", "src/b.rs não está no plano que aprovaste");
+    t.emit(done());
+  });
+  await t.chat.send("change this");
+  expect(t.calls.filter((c) => c.startsWith("reason "))).toEqual([
+    "reason false Assisted mode: you accept each change in the editor",
+    "reason false escrito pelo bash — Manual mode: you accept each change in the editor",
+    "reason false regra do projecto: migrations/",
+    "reason false src/b.rs is not in the plan you approved",
+  ]);
 });

@@ -335,6 +335,48 @@ impl OsSandbox {
         }
     }
 
+    /// ADR-0013 S6.2b: the sandbox to COMPILE a candidate nobody approved yet (its `build.rs` and macros run), in the
+    /// folder `dir` of the checkout `tree`. Stricter than a session's: only `scratch` is writable — not the checkout,
+    /// not the git folders, not the toolchains' caches —, the network is off and no setting of the project counts. The
+    /// checkout lives in the IDE's own data folder, which [`Self::for_project`] would then leave readable: everything
+    /// else in it stays hidden.
+    pub fn for_candidate(
+        program: &Path,
+        tree: &Path,
+        dir: &Path,
+        scratch: &Path,
+        home: Option<&Path>,
+        runtime: Option<&Path>,
+    ) -> OsSandbox {
+        let mut sb = Self::for_project(program, dir, home, runtime, &SandboxConfig::default());
+        let tree = std::fs::canonicalize(tree).unwrap_or_else(|_| tree.to_path_buf());
+        sb.writable = vec![scratch.to_path_buf()];
+        sb.rewritable = vec![];
+        for d in home
+            .into_iter()
+            .flat_map(|h| HIDDEN_DIRS.iter().map(move |d| h.join(d)))
+            .filter_map(|d| std::fs::canonicalize(d).ok())
+            .filter(|d| tree.starts_with(d))
+        {
+            // from the hidden folder down to the checkout, all that does not lead to it
+            for level in tree.ancestors().skip(1).take_while(|a| a.starts_with(&d)) {
+                for e in std::fs::read_dir(level).into_iter().flatten().flatten() {
+                    let p = e.path();
+                    if tree.starts_with(&p) {
+                        continue;
+                    }
+                    if p.is_dir() {
+                        sb.hidden_dirs.push(p);
+                    } else if p.is_file() {
+                        sb.hidden_files.push(p);
+                    }
+                }
+            }
+        }
+        sb.readonly = vec![tree];
+        sb
+    }
+
     /// H1b: the network through the allowlist proxy (and nothing else).
     pub fn with_net(mut self, net: NetBridge) -> Self {
         self.network = false;
@@ -1068,6 +1110,54 @@ except OSError:
             assert!(
                 run("echo x > \"$TMPDIR/dxtutor-sb-probe\" && rm \"$TMPDIR/dxtutor-sb-probe\"").0
             );
+        }
+    }
+
+    /// ADR-0013 S6.2b: a candidate compiled in the IDE's own folder reads none of the rest of it, and writes nowhere
+    /// but the scratch folder.
+    #[test]
+    fn a_candidate_writes_only_the_scratch_and_reads_nothing_else_of_the_ides_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let h = std::fs::canonicalize(home.path()).unwrap();
+        let data = h.join(".config/dxtutor");
+        let tree = data.join("integration/one");
+        std::fs::create_dir_all(tree.join("crate/src")).unwrap();
+        std::fs::create_dir_all(data.join("integration/two")).unwrap();
+        std::fs::create_dir_all(data.join("sessions")).unwrap();
+        std::fs::create_dir_all(h.join(".cargo/registry")).unwrap();
+        std::fs::write(data.join("keys.json"), "KEY").unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = tree.join("crate");
+        let sb = |program: &Path| {
+            OsSandbox::for_candidate(program, &tree, &dir, scratch.path(), Some(&h), None)
+        };
+        let s = sb(Path::new("bwrap"));
+        assert!(!s.network && s.net.is_none());
+        assert_eq!(s.writable, [scratch.path().to_path_buf()]);
+        assert_eq!(s.readonly, [tree.clone()]);
+        assert!(s.hidden_files.contains(&data.join("keys.json")));
+        for d in ["sessions", "integration/two"] {
+            assert!(s.hidden_dirs.contains(&data.join(d)), "{d}");
+        }
+        assert!(!s.hidden_dirs.iter().any(|d| tree.starts_with(d)));
+        let Ok(program) = available() else {
+            eprintln!("skipped: no usable sandbox here");
+            return;
+        };
+        let s = sb(&program);
+        let run = |script: String| {
+            let mut c = Command::new("sh");
+            c.arg("-c").arg(script).current_dir(&dir);
+            let o = s.wrap(&c).output().unwrap();
+            String::from_utf8_lossy(&o.stdout).trim().to_string()
+        };
+        assert_eq!(run("pwd".into()), dir.display().to_string());
+        assert_eq!(run(format!("cat '{}/keys.json'", data.display())), "");
+        let free = |p: &Path| run(format!("echo x > '{}/probe' && echo wrote", p.display()));
+        assert_eq!(free(scratch.path()), "wrote");
+        for p in [&dir, &tree, &h.join(".cargo/registry")] {
+            assert_eq!(free(p), "", "{}", p.display());
+            assert!(!p.join("probe").exists());
         }
     }
 }

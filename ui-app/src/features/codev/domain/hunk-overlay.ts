@@ -53,7 +53,7 @@ export interface ReviewState {
 }
 
 export interface ValidationState {
-  status: "running" | "passed" | "failed" | "skipped";
+  status: "running" | "passed" | "repairing" | "failed" | "skipped";
   checks: ValidationCheck[];
   baseline: ValidationCheck[];
 }

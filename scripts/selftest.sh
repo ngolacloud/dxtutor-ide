@@ -109,13 +109,21 @@ def call(method, params):
             return r
 def update(u):
     send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": u}})
+# «acpComposer»: the effort it offers, only when that step asked for it (the file `efforts`)
+effort = ["low"]
+def efforts():
+    if not os.path.exists(os.path.join(here, "efforts")): return {}
+    return {"configOptions": [{"id": "effort", "name": "Effort", "category": "thought_level", "type": "select", "currentValue": effort[0],
+        "options": [{"value": "low", "name": "Low"}, {"value": "max", "name": "Max"}]}]}
 for line in sys.stdin:
     m = json.loads(line)
     meth, mid = m.get("method"), m.get("id")
     with open(calls, "a") as f: f.write(str(meth) + "\n")
     if mid is None: continue
     if meth == "initialize":
-        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1, "agentCapabilities": {},
+        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1,
+            # ADR-0010 A7 («acpResume»): it keeps its conversations and takes images, only for that step (the file `keeps`)
+            "agentCapabilities": {"loadSession": True, "promptCapabilities": {"image": True}} if os.path.exists(os.path.join(here, "keeps")) else {},
             "authMethods": [{"id": "vendor-login", "name": "Log in with your account"}]}})
     elif meth == "session/new" and os.path.exists(mark):
         # ADR-0010 A4: start the stdio MCP servers dxtutor gave, read through its `ide` tool, try an action
@@ -133,9 +141,36 @@ for line in sys.stdin:
             srv.stdin.close(); got["exit"] = srv.wait()
         with open(os.path.join(here, "mcp.json"), "w") as f: f.write(json.dumps(got))
         cwd[0] = m["params"].get("cwd")
-        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1",
+        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "k1" if os.path.exists(os.path.join(here, "keeps")) else "s1", **efforts(),
             # ADR-0010 C1 («acpSetup»): the models the settings offer
             "models": {"currentModelId": "fake-pro", "availableModels": [{"modelId": "fake-pro", "name": "Fake Pro"}, {"modelId": "fake-fast", "name": "Fake Fast"}]}}})
+        # ADR-0010 C4 («acpComposer»): its own commands, announced once the session is open
+        update({"sessionUpdate": "available_commands_update", "availableCommands": [{"name": "fake-review", "description": "Reviews a pull request", "input": {"hint": "its number"}}]})
+    elif meth == "session/load" and os.path.exists(os.path.join(here, "keeps")):
+        cwd[0] = m["params"].get("cwd")
+        update({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "[dxtutor] You are…\nThe person's request:\nKEEPTURN one"}})
+        update({"sessionUpdate": "tool_call", "toolCallId": "old", "kind": "edit", "title": "Write keep.js", "status": "completed", "locations": [{"path": cwd[0] + "/keep.js"}]})
+        update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Kept by the fake agent."}})
+        send({"jsonrpc": "2.0", "id": mid, "result": {}})
+    elif meth == "session/prompt" and cwd[0] and os.path.exists(os.path.join(here, "keeps")):
+        with open(os.path.join(here, "keeps.jsonl"), "a") as f: f.write(json.dumps(m["params"]["prompt"]) + "\n")
+        if "KEEPTURN one" in m["params"]["prompt"][0]["text"]:
+            call("fs/write_text_file", {"sessionId": "s1", "path": cwd[0] + "/keep.js", "content": "const kept = 1;\n"})
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+    elif meth == "session/set_config_option":
+        effort[0] = m["params"].get("value", "")
+        send({"jsonrpc": "2.0", "id": mid, "result": efforts()})
+    elif meth == "session/prompt" and m["params"]["prompt"][0].get("text", "").startswith("SLOWTURN "):
+        # «pageAwake»: a turn that says nothing for some seconds and ends; when it ended, for the step to compare
+        import time
+        time.sleep(float(m["params"]["prompt"][0]["text"].split()[1]))
+        with open(os.path.join(here, "slow-ended"), "w") as f: f.write(str(time.time()))
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+    elif meth == "session/prompt" and cwd[0] and ("COMPOSER" in json.dumps(m["params"].get("prompt")) or m["params"]["prompt"][0].get("text", "").startswith("/fake-review")):
+        # «acpComposer»: it only records what it was sent, and with which model and effort
+        with open(os.path.join(here, "composer.jsonl"), "a") as f:
+            f.write(json.dumps({"text": m["params"]["prompt"][0].get("text", ""), "model": open(os.path.join(here, "model")).read() if os.path.exists(os.path.join(here, "model")) else "", "effort": effort[0]}) + "\n")
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
     elif meth == "session/set_model":
         with open(os.path.join(here, "model"), "w") as f: f.write(m["params"].get("modelId", ""))
         send({"jsonrpc": "2.0", "id": mid, "result": {}})
@@ -173,6 +208,21 @@ for line in sys.stdin:
 PY
 printf '#!/bin/sh\nexec python3 -I "%s/dxtutor-fake-agent/gemini.py" "$@"\n' "$G" > "$G/dxtutor-fake-agent/gemini"
 chmod +x "$G/dxtutor-fake-agent/gemini"
+# The dictation step: a recorder (the first one the app looks for) that writes a WAV and waits to be stopped, and a whisper
+# that says a fixed sentence: never the person's microphone. With a file `silent` here, the WAV has only zeros
+cat > "$G/dxtutor-fake-agent/pw-record" <<'PY'
+#!/usr/bin/env python3
+import os, signal, struct, sys, time
+signal.signal(signal.SIGINT, lambda *_: sys.exit(0))
+data = (b"\0\0" if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "silent")) else b"\1\2") * 16000
+with open(sys.argv[-1], "wb") as f:
+    f.write(b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 16000, 32000, 2, 16) + b"data" + struct.pack("<I", len(data)) + data)
+while True:
+    time.sleep(0.05)
+PY
+printf '#!/bin/sh\necho " dictated by the self-test"\n' > "$G/dxtutor-fake-agent/fake-whisper"
+: > "$G/dxtutor-fake-agent/ggml-fake.bin"
+chmod +x "$G/dxtutor-fake-agent/pw-record" "$G/dxtutor-fake-agent/fake-whisper"
 # ADR-0010 C1 («acpSetup»): an `npm` that NEVER installs globally on this machine: `install -g` leaves a fake `codex` in
 # this folder; anything else goes to the real npm. The step installs only when this is the npm the app found
 cat > "$G/dxtutor-fake-agent/npm" <<SH
@@ -192,6 +242,9 @@ chmod +x "$G/dxtutor-fake-agent/npm"
 # run and again after it, into the «webStore» step (scripts/selftest-store.py; the window's store is in memory only)
 # (in $G, not in the repository $T: a step there cleans the untracked files)
 python3 -I scripts/selftest-store.py snapshot "$G/store-before.json" || echo "selftest: the dev app's stores were not read" >&2
+# «pageAwake» on its own: the window is never shown, so its page was never seen and macOS suspends it at once
+# (one seen a moment ago has some time): the step proves that it sleeps at rest and stays awake with work
+UNSEEN=""; [ "$ONLY" = pageAwake ] && UNSEEN=1
 # A app sai com o código dela; o veredicto é o do relatório (uma app que caiu não o escreve).
 # the Project base and the other local data of the run (worktrees, IaC plans, builds) in a folder of its own, never the
 # person's (`crate::local_data_dir`; the «dataDir» step checks it)
@@ -221,8 +274,8 @@ if [ -z "${DOCKER_HOST:-}" ] && command -v docker >/dev/null 2>&1; then
 fi
 if [ -d "$HOME/.docker/cli-plugins" ]; then mkdir -p "$G/home/.docker"; ln -s "$HOME/.docker/cli-plugins" "$G/home/.docker/cli-plugins"; fi
 env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME -u ZDOTDIR -u CODEX_HOME -u DXTUTOR_USER_DIR \
-HOME="$G/home" DXTUTOR_SELFTEST_HOME="$G/home" \
-PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_KEYCHAIN_SERVICE="$KSVC" DXTUTOR_PROVIDERS_CONFIG="$G/config/providers.json" DXTUTOR_CONFIG_DIR="$G/config" DXTUTOR_DATA_DIR="$G/data" DXTUTOR_GH="$G/gh" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
+HOME="$G/home" DXTUTOR_SELFTEST_HOME="$G/home" ${UNSEEN:+DXTUTOR_SELFTEST_UNSEEN=1} \
+PATH="$G/dxtutor-fake-agent:$PATH" DXTUTOR_KEYCHAIN_SERVICE="$KSVC" DXTUTOR_PROVIDERS_CONFIG="$G/config/providers.json" DXTUTOR_CONFIG_DIR="$G/config" DXTUTOR_DATA_DIR="$G/data" DXTUTOR_GH="$G/gh" DXTUTOR_WHISPER_BIN="$G/dxtutor-fake-agent/fake-whisper" DXTUTOR_WHISPER_MODEL="$G/dxtutor-fake-agent/ggml-fake.bin" DXTUTOR_SELFTEST="$T/report.json" DXTUTOR_SELFTEST_ONLY="$ONLY" \
   ./target/debug/dxtutor-ide "$T" || echo "selftest: a app saiu com o código $?" >&2
 python3 -I scripts/selftest-store.py clear-keychain "$KSVC" || echo "selftest: the run's keychain service $KSVC was not emptied" >&2
 [ -f "$T/report.json" ] && DXTUTOR_SELFTEST_RUN_FOLDERS="$T:$G" DXTUTOR_SELFTEST_KEYCHAIN_RUN="$KSVC" python3 -I scripts/selftest-store.py check "$G/store-before.json" "$T/report.json"

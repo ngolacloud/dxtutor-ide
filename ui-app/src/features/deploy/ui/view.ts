@@ -16,8 +16,9 @@ function gateRow(t: T, p: DeployPlan, g: Gate, st: DeployState): string {
   const tone = gateTone(p, g, st.waivers);
   const w = st.waivers[g.id];
   const acts = tone === "blocked" && p.waivable.includes(g.id) ? btn("waive", t("waive"), g.id, "dp-mini") : tone === "waived" ? `<span class="dp-dim">${esc(t("waived", { r: w }))}</span>${btn("unwaive", t("unwaive"), g.id, "dp-mini")}` : "";
+  const check = g.id === "secret-check" && p.secretCheck ? btn("secret-check", t(st.busy === "secrets" ? "checkingSecrets" : "checkSecrets"), "", "dp-mini", st.busy !== null || !!st.record) : "";
   const open = st.open === g.id;
-  return `<div class="dp-gate g-${tone}" data-action="deploy:toggle" data-on="${esc(g.id)}"><span class="dp-st">${t(ST[g.status])}</span><b class="notr">${esc(g.id)}</b><span class="dp-dim notr">${esc(g.summary)}</span>${tone === "blocked" ? `<span class="dp-blk">${t("blocks")}</span>` : ""}<span class="dp-sp"></span>${acts}</div>`
+  return `<div class="dp-gate g-${tone}" data-action="deploy:toggle" data-on="${esc(g.id)}"><span class="dp-st">${t(ST[g.status])}</span><b class="notr">${esc(g.id)}</b><span class="dp-dim notr">${esc(g.summary)}</span>${tone === "blocked" ? `<span class="dp-blk">${t("blocks")}</span>` : ""}<span class="dp-sp"></span>${check}${acts}</div>`
     + (open || (g.hint && g.status === "not_installed") ? `<div class="dp-gd">${g.hint ? `<code class="notr">${esc(g.hint)}</code>` : ""}${open && g.detail ? `<pre class="notr">${esc(g.detail)}</pre>` : ""}</div>` : "");
 }
 
@@ -28,7 +29,8 @@ function stepBody(t: T, s: Step, st: DeployState, p: DeployPlan): string {
     case "target": return kv(t("env"), esc(p.env)) + kv(t("cluster"), `${esc(p.context)} / ${esc(p.namespace)}`) + kv(t("version"), `<code>${esc(short(p.version))}</code> ${esc(p.subject)}`) + kv(t("issue"), esc(p.issue ?? "—")) + kv(t("manifests"), esc(p.manifests.join(", "))) + kv(t("workloads"), esc(p.deployments.join(", ") || "—")) + stepGates(p, "target").map((g) => gateRow(t, p, g, st)).join("");
     case "identity": return kv(t("gitUser"), esc(p.identity.git || "—")) + kv(t("clusterUser"), esc(p.identity.cluster ?? t("notConnected"))) + kv(t("vaultUser"), esc(p.identity.vault ?? t("notConnected")))
       + stepGates(p, "identity").map((g) => gateRow(t, p, g, st)).join("");
-    case "secrets": return `<div class="dp-dim">${p.secretsFromVault.length ? esc(t("fromVault", { l: p.secretsFromVault.join(", ") })) : t("noSecretObjects")}</div>` + secretGates(p).map((g) => gateRow(t, p, g, st)).join("");
+    case "secrets": return `<div class="dp-dim">${p.secretsFromVault.length ? esc(t("fromVault", { l: p.secretsFromVault.join(", ") })) : t("noSecretObjects")}</div>` + secretGates(p).map((g) => gateRow(t, p, g, st)).join("")
+      + (st.checkLines.length ? `<pre class="dp-out notr">${esc(st.checkLines.join("\n"))}</pre>` : "");
     case "preflight": return preflightGates(p).map((g) => gateRow(t, p, g, st)).join("");
     case "strategy": return strategyBody(t, st);
     case "approve": {

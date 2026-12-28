@@ -11,7 +11,7 @@ use super::{coding_tools, ToolsetOptions};
 use crate::agent::{Agent, AgentConfig, Decision};
 use crate::provider::{Effort, Provider, SystemBlock};
 use crate::tool::{SubagentStep, Tool, ToolCtx, ToolOutput};
-use crate::types::{Message, Transcript};
+use crate::types::{Message, Role, Transcript};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Todo {
@@ -62,30 +62,13 @@ impl Tool for TodoWrite {
         false
     }
     fn run(&self, input: &Value, _ctx: &ToolCtx) -> ToolOutput {
-        let list: Vec<Todo> = input["todos"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .map(|t| Todo {
-                        content: t["content"].as_str().unwrap_or_default().to_string(),
-                        status: t["status"].as_str().unwrap_or("pending").to_string(),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let list = todos_of(input);
         let doing = list.iter().filter(|t| t.status == "in_progress").count();
         let done = list.iter().filter(|t| t.status == "completed").count();
-        let mut out: Vec<String> = list
-            .iter()
-            .map(|t| {
-                let mark = match t.status.as_str() {
-                    "completed" => "[x]",
-                    "in_progress" => "[~]",
-                    _ => "[ ]",
-                };
-                format!("{mark} {}", t.content)
-            })
-            .collect();
+        let mut out: Vec<String> = vec![];
+        if !list.is_empty() {
+            out.push(checklist(&list));
+        }
         out.push(format!("{done}/{} feitas", list.len()));
         if doing > 1 {
             out.push("aviso: mais de uma tarefa em curso — trabalha numa de cada vez".into());
@@ -93,6 +76,140 @@ impl Tool for TodoWrite {
         *self.todos.lock().unwrap() = list;
         ToolOutput::ok(out.join("\n"))
     }
+}
+
+/// The plan the human approved (`exit_plan`): what the harness holds the changes to.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ApprovedPlan {
+    pub text: String,
+    /// The files its steps name (none: the plan did not say).
+    pub files: Vec<String>,
+    /// Approved in an earlier request and still open: the host carried it into this one.
+    pub carried: bool,
+}
+
+impl ApprovedPlan {
+    pub fn of(input: &Value) -> Self {
+        let mut files: Vec<String> = vec![];
+        for f in input["steps"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|s| s["files"].as_array().into_iter().flatten())
+            .filter_map(|f| f["path"].as_str())
+        {
+            if !f.trim().is_empty() && !files.iter().any(|x| x == f) {
+                files.push(f.to_string());
+            }
+        }
+        ApprovedPlan {
+            text: input["plan"].as_str().unwrap_or_default().to_string(),
+            files,
+            carried: false,
+        }
+    }
+}
+
+/// Is there work left in the task list?
+pub fn unfinished(todos: &[Todo]) -> bool {
+    todos.iter().any(|t| t.status != "completed")
+}
+
+/// The longest plan text the reminder repeats (the files and the tasks always go whole).
+const PLAN_REMINDER: usize = 1_500;
+
+/// What the harness reminds the model of after a compaction, a resume or a new request: the approved plan and the
+/// tasks left. `None` when there is neither.
+pub fn reminder(plan: Option<&ApprovedPlan>, todos: &[Todo]) -> Option<String> {
+    let left = unfinished(todos);
+    if plan.is_none() && !left {
+        return None;
+    }
+    let mut out = vec!["[harness] O estado do trabalho, guardado pelo IDE:".to_string()];
+    if let Some(p) = plan {
+        let text: String = p.text.chars().take(PLAN_REMINDER).collect();
+        let cut = if text.len() < p.text.len() { "…" } else { "" };
+        out.push(format!("Plano aprovado pela pessoa:\n{text}{cut}"));
+        if !p.files.is_empty() {
+            out.push(format!("Ficheiros do plano: {}", p.files.join(", ")));
+        }
+    }
+    if left {
+        out.push(format!("Tarefas:\n{}", checklist(todos)));
+    }
+    Some(out.join("\n"))
+}
+
+fn checklist(todos: &[Todo]) -> String {
+    todos
+        .iter()
+        .map(|t| {
+            let mark = match t.status.as_str() {
+                "completed" => "[x]",
+                "in_progress" => "[~]",
+                _ => "[ ]",
+            };
+            format!("{mark} {}", t.content)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn todos_of(input: &Value) -> Vec<Todo> {
+    input["todos"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|t| Todo {
+                    content: t["content"].as_str().unwrap_or_default().to_string(),
+                    status: t["status"].as_str().unwrap_or("pending").to_string(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The task list and the approved plan as the conversation left them (a resumed or rewound session): the last
+/// `todo_write` and `exit_plan` that ran. A new plan starts a new list; a plan closes as in a live session, with
+/// `finish_issue` or with a new request made when no task was left.
+pub fn state_of(messages: &[Message]) -> (Vec<Todo>, Option<ApprovedPlan>) {
+    let mut calls: std::collections::HashMap<&str, (&str, &Value)> = Default::default();
+    let (mut todos, mut plan) = (vec![], None);
+    let mut before = None;
+    for (m, b) in messages
+        .iter()
+        .flat_map(|m| m.content.iter().map(move |b| (m, b)))
+    {
+        match b["type"].as_str() {
+            Some("tool_use") => {
+                if let (Some(id), Some(name)) = (b["id"].as_str(), b["name"].as_str()) {
+                    calls.insert(id, (name, &b["input"]));
+                }
+            }
+            Some("tool_result") if b["is_error"] != true => {
+                match b["tool_use_id"].as_str().and_then(|id| calls.get(id)) {
+                    Some(("todo_write", input)) => todos = todos_of(input),
+                    Some(("exit_plan", input)) => {
+                        plan = Some(ApprovedPlan::of(input));
+                        todos = vec![];
+                    }
+                    Some(("finish_issue", _)) => plan = None,
+                    _ => {}
+                }
+            }
+            // a new request after an answer (after tool results it goes on with an interrupted turn)
+            Some("text")
+                if m.role == Role::User
+                    && before == Some(Role::Assistant)
+                    && !unfinished(&todos) =>
+            {
+                plan = None
+            }
+            _ => {}
+        }
+        before = Some(m.role);
+    }
+    (todos, plan)
 }
 
 /// `exit_plan`: sai do modo plano com o plano proposto. A política pede sempre aprovação
@@ -105,6 +222,10 @@ pub struct ExitPlan {
     /// Toolset 6 (RF-G08): the plan can be proposed in any mode, and an approved plan lets
     /// the turn change files in Manual and Assist. `None`: toolset ≤ 5 (plan mode only).
     pub approved: Option<Arc<AtomicBool>>,
+    /// The approved plan, kept for the policy and the reminders.
+    pub plan: Arc<Mutex<Option<ApprovedPlan>>>,
+    /// The task list: a new plan starts a new one.
+    pub todos: Arc<Mutex<Vec<Todo>>>,
 }
 
 impl Tool for ExitPlan {
@@ -172,9 +293,11 @@ impl Tool for ExitPlan {
     fn mutates_files(&self) -> bool {
         false
     }
-    fn run(&self, _input: &Value, _ctx: &ToolCtx) -> ToolOutput {
+    fn run(&self, input: &Value, _ctx: &ToolCtx) -> ToolOutput {
         // runs only after the human approved it (the policy always asks for exit_plan)
         if let Some(a) = &self.approved {
+            *self.plan.lock().unwrap() = Some(ApprovedPlan::of(input));
+            self.todos.lock().unwrap().clear();
             a.store(true, Ordering::SeqCst);
             self.plan_mode.store(false, Ordering::SeqCst);
             return ToolOutput::ok(
@@ -565,6 +688,15 @@ pub fn echoes_request(question: &str, request: &str) -> bool {
     new <= 2 && common >= 0.6 * rs.len() as f64
 }
 
+/// The question of an `ask_human` that asks only one (`""` when it asks several: that is never the request handed back).
+pub fn only_question(input: &Value) -> &str {
+    match input["questions"].as_array().map(Vec::as_slice) {
+        Some([q]) => q["question"].as_str().unwrap_or_default(),
+        Some(_) => "",
+        None => input["question"].as_str().unwrap_or_default(),
+    }
+}
+
 /// What the model is told when its `ask_human` repeats the request.
 pub fn echo_refusal(request: &str) -> String {
     let r: String = request.trim().chars().take(160).collect();
@@ -578,8 +710,87 @@ pub fn echo_refusal(request: &str) -> String {
 /// Toolset 6 (RF-G06): when the request is ambiguous or contradicts the architect's rules,
 /// the agent asks instead of choosing. Read-only: it records the question; the policy then
 /// refuses any change until the human answers in the next message.
+///
+/// Toolset 27: up to [`MAX_QUESTIONS`] questions at once, each with its choices (one or several may be picked) and what
+/// each choice means — the person answers on a card, and can always write another answer.
 pub struct AskHuman {
     pub question: Arc<Mutex<Option<String>>>,
+    pub questions: Arc<Mutex<Option<Value>>>,
+    pub v27: bool,
+}
+
+/// The most questions one `ask_human` carries (`/spec` asks all it needs in one call), and the most choices of a
+/// question.
+pub const MAX_QUESTIONS: usize = 12;
+pub const MAX_CHOICES: usize = 12;
+
+/// The questions of a toolset 27 call: the texts trimmed, the same choice once. `Err`: what the model must fix.
+fn questions_of(input: &Value) -> Result<Vec<Value>, String> {
+    let given = input["questions"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    if given.is_empty() || given.len() > MAX_QUESTIONS {
+        return Err(format!("entre 1 e {MAX_QUESTIONS} perguntas"));
+    }
+    let text = |v: &Value| v.as_str().unwrap_or("").trim().to_string();
+    given
+        .iter()
+        .map(|q| {
+            let question = text(&q["question"]);
+            if question.is_empty() {
+                return Err("a pergunta está vazia".to_string());
+            }
+            let mut seen = std::collections::HashSet::new();
+            let mut options = vec![];
+            for o in q["options"].as_array().into_iter().flatten() {
+                let label = text(&o["label"]);
+                if label.is_empty() || !seen.insert(label.clone()) {
+                    continue;
+                }
+                let mut v = json!({ "label": label });
+                let description = text(&o["description"]);
+                if !description.is_empty() {
+                    v["description"] = json!(description);
+                }
+                options.push(v);
+            }
+            if options.len() > MAX_CHOICES {
+                return Err(format!("no máximo {MAX_CHOICES} opções por pergunta"));
+            }
+            let mut v = json!({ "question": question, "options": options });
+            let header = text(&q["header"]);
+            if !header.is_empty() {
+                v["header"] = json!(header);
+            }
+            if q["multi_select"].as_bool() == Some(true) {
+                v["multi_select"] = json!(true);
+            }
+            Ok(v)
+        })
+        .collect()
+}
+
+/// The questions in words, one per line: «pergunta (a / b)».
+fn questions_text(questions: &[Value]) -> String {
+    questions
+        .iter()
+        .map(|q| {
+            let labels: Vec<&str> = q["options"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|o| o["label"].as_str())
+                .collect();
+            let question = q["question"].as_str().unwrap_or_default();
+            if labels.is_empty() {
+                question.to_string()
+            } else {
+                format!("{question} ({})", labels.join(" / "))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 impl Tool for AskHuman {
@@ -587,12 +798,57 @@ impl Tool for AskHuman {
         ASK_HUMAN
     }
     fn description(&self) -> &str {
+        if self.v27 {
+            return "Quando o pedido é ambíguo, contradiz as regras do projecto/arquitecto, ou falta uma \
+                    decisão que é do humano (âmbito, prioridade, abordagem), pergunta em vez de escolher. \
+                    Faz todas as perguntas numa só chamada, só as que precisas (até 12). Dá a cada uma as opções concretas (2 a 4), com o \
+                    que cada uma implica; se recomendas uma, põe-na em primeiro e di-lo na etiqueta. `multi_select` \
+                    só quando várias opções podem valer ao mesmo tempo. Não metas uma opção «Outra»: o humano pode \
+                    sempre escrever a sua resposta. Depois desta ferramenta não alteres mais nada: termina a \
+                    resposta; o humano responde na próxima mensagem.";
+        }
         "Quando o pedido é ambíguo, contradiz as regras do projecto/arquitecto, ou falta uma \
          decisão que é do humano (âmbito, prioridade, abordagem), pergunta em vez de escolher. \
          Depois desta ferramenta não alteres mais nada: termina a resposta; o humano responde \
          na próxima mensagem."
     }
     fn input_schema(&self) -> Value {
+        if self.v27 {
+            return json!({
+                "type": "object",
+                "properties": {
+                    "questions": {
+                        "type": "array",
+                        "description": "as perguntas, no máximo 12",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "question": {"type": "string", "description": "a pergunta, curta e concreta"},
+                                "header": {"type": "string", "description": "o tema em uma ou duas palavras (ex.: «Base de dados»)"},
+                                "multi_select": {"type": "boolean", "description": "true se pode escolher várias opções"},
+                                "options": {
+                                    "type": "array",
+                                    "description": "as opções, se as houver",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "label": {"type": "string", "description": "a opção, em poucas palavras"},
+                                            "description": {"type": "string", "description": "o que implica escolhê-la"}
+                                        },
+                                        "required": ["label"],
+                                        "additionalProperties": false
+                                    }
+                                }
+                            },
+                            "required": ["question"],
+                            "additionalProperties": false
+                        }
+                    }
+                },
+                "required": ["questions"],
+                "additionalProperties": false
+            });
+        }
         json!({
             "type": "object",
             "properties": {
@@ -610,6 +866,18 @@ impl Tool for AskHuman {
         false
     }
     fn run(&self, input: &Value, _ctx: &ToolCtx) -> ToolOutput {
+        const ASKED: &str =
+            "Pergunta entregue ao humano. Pára aqui: termina a resposta sem mais ferramentas; \
+             nada muda até ele responder.";
+        if self.v27 {
+            let questions = match questions_of(input) {
+                Ok(q) => q,
+                Err(e) => return ToolOutput::err(e),
+            };
+            *self.question.lock().unwrap() = Some(questions_text(&questions));
+            *self.questions.lock().unwrap() = Some(Value::Array(questions));
+            return ToolOutput::ok(ASKED);
+        }
         let q = input["question"].as_str().unwrap_or("").trim().to_string();
         if q.is_empty() {
             return ToolOutput::err("a pergunta está vazia");
@@ -624,10 +892,7 @@ impl Tool for AskHuman {
             format!("{q} ({})", opts.join(" / "))
         };
         *self.question.lock().unwrap() = Some(text);
-        ToolOutput::ok(
-            "Pergunta entregue ao humano. Pára aqui: termina a resposta sem mais ferramentas; \
-             nada muda até ele responder.",
-        )
+        ToolOutput::ok(ASKED)
     }
 }
 
@@ -1150,6 +1415,8 @@ mod plan_order_tests {
             plan_mode: Arc::new(AtomicBool::new(false)),
             steps: true,
             approved: Some(Arc::new(AtomicBool::new(false))),
+            plan: Default::default(),
+            todos: Default::default(),
         };
         let out = approved.run(&json!({"plan": "x"}), &ctx);
         assert!(
@@ -1161,6 +1428,8 @@ mod plan_order_tests {
             plan_mode: Arc::new(AtomicBool::new(true)),
             steps: true,
             approved: None,
+            plan: Default::default(),
+            todos: Default::default(),
         };
         let out = plan_mode.run(&json!({"plan": "x"}), &ctx);
         assert!(
@@ -1168,5 +1437,76 @@ mod plan_order_tests {
             "{}",
             out.content
         );
+    }
+}
+
+#[cfg(test)]
+mod state_tests {
+    use super::*;
+
+    fn turn(id: &str, name: &str, input: Value, is_error: bool) -> [Message; 2] {
+        [
+            Message::assistant(vec![
+                json!({"type": "tool_use", "id": id, "name": name, "input": input}),
+            ]),
+            Message::tool_results(&[crate::types::ToolResult {
+                tool_use_id: id.into(),
+                content: "x".into(),
+                is_error,
+                images: vec![],
+            }]),
+        ]
+    }
+    fn plan(id: &str, path: &str, refused: bool) -> [Message; 2] {
+        let steps = json!([{"text": "s", "files": [{"path": path}, {"path": path}]}]);
+        turn(
+            id,
+            "exit_plan",
+            json!({"plan": format!("mudar {path}"), "steps": steps}),
+            refused,
+        )
+    }
+    fn tasks(id: &str, status: &str) -> [Message; 2] {
+        let todos = json!([{"content": "um", "status": "completed"}, {"content": "dois", "status": status}]);
+        turn(id, "todo_write", json!({ "todos": todos }), false)
+    }
+    fn said(t: &str) -> [Message; 2] {
+        [
+            Message::assistant(vec![json!({"type": "text", "text": t})]),
+            Message::user_text("e agora?"),
+        ]
+    }
+
+    /// What a resumed session gets back is what the live one would have.
+    #[test]
+    fn the_tasks_and_the_plan_come_back_from_the_conversation() {
+        let mut m = vec![Message::user_text("faz")];
+        m.extend(plan("1", "a.rs", false));
+        m.extend(plan("2", "b.rs", true)); // the person refused this one
+        m.extend(tasks("3", "in_progress"));
+        m.extend(said("vou a meio"));
+        let (todos, p) = state_of(&m);
+        assert_eq!(todos.len(), 2);
+        assert_eq!(p.as_ref().unwrap().files, ["a.rs"]);
+        let r = reminder(p.as_ref(), &todos).unwrap();
+        for part in [
+            "mudar a.rs",
+            "Ficheiros do plano: a.rs",
+            "[x] um",
+            "[~] dois",
+        ] {
+            assert!(r.contains(part), "{r}");
+        }
+        // everything done and a new request: the plan closed, and there is nothing to remind of
+        m.extend(tasks("4", "completed"));
+        assert!(state_of(&m).1.is_some());
+        m.extend(said("feito"));
+        let (todos, p) = state_of(&m);
+        assert_eq!((p.as_ref(), reminder(p.as_ref(), &todos)), (None, None));
+        // a new plan starts a new list; finishing the issue closes it
+        m.extend(plan("5", "c.rs", false));
+        assert_eq!(state_of(&m).0, vec![]);
+        m.extend(turn("6", "finish_issue", json!({}), false));
+        assert_eq!(state_of(&m).1, None);
     }
 }

@@ -181,6 +181,8 @@ export const CODEV_NOTES: FeatureNotes = {
         "Pede uma mudança ao Co-Dev (ou usa «Rever no editor» no painel Explain / Code review).",
         "O ficheiro abre e o Co-Dev escreve cada bloco no sítio; podes acelerar, pausar ou continuar a editar o resto do ficheiro.",
         "Em cada bloco: ✓ aceita, ✗ rejeita, «Explicar» pergunta porquê. Ctrl+Z desfaz o que aceitaste.",
+        "Com vários blocos, «Próximo bloco» leva-te ao próximo por decidir e contorna-o a laranja.",
+        "O editor acompanha a escrita. Se te afastares, fica onde estás até o Co-Dev passar ao bloco seguinte ou até carregares em «Voltar ao Co-Dev».",
       ],
       flow: [
         "O agente v2 (desktop) manda as edições já por linhas (`edit`, `edit_lines`) e o backend emite as hunks (`hunk_start`/`chunk`/`end`/`review`).",
@@ -189,7 +191,7 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       tips: ["Rejeitar um bloco não perde os outros: aceitas o que serve e pedes de novo o resto."],
       limits: ["Em modo Automático o agente v2 aplica sem esperar (e valida com os testes no fim do turno)."],
-      covers: ["codev:hunk-accept", "codev:hunk-reject", "codev:local-proposal"],
+      covers: ["codev:hunk-accept", "codev:hunk-reject", "codev:hunk-next", "codev:hunk-back", "codev:local-proposal"],
     },
     {
       title: "Mapa de agentes",
@@ -441,6 +443,52 @@ export const CODEV_NOTES: FeatureNotes = {
       covers: ["codev:cc-at", "codev:mention-kinds"],
     },
     {
+      title: "Os comandos com «/» na caixa de escrita",
+      where: ["chat do Co-Dev › caixa de escrita › «/» no início", "chat do Co-Dev › o botão «/» da barra"],
+      what:
+        "Ao escreveres «/» no início da caixa aparece a lista das acções e dos comandos do dxtutor e, com um agente da tua conta escolhido, também os comandos que ele anuncia. O comando escolhido fica na caixa como uma etiqueta e o que escreveres a seguir são os argumentos dele.",
+      howTo: [
+        "Escreve «/» e continua: a lista filtra pelo nome do comando e pelo texto da acção.",
+        "Escolhe com as setas e aceita com Enter ou Tab (ou com um clique). Esc fecha a lista e deixa o que escreveste.",
+        "Num comando, escreve os argumentos depois da etiqueta e carrega em Enter para o enviar. Uma acção sem comando (anexar, mudar de modelo…) faz-se logo.",
+        "Para tirar a etiqueta: Backspace no início do texto, ou o × dela.",
+      ],
+      flow: [
+        "`domain/slash.ts` diz o que está escrito entre a «/» e o cursor (`slashQuery`), a linha que melhor responde (`bestRow`) e o comando no início de um texto (`splitCommand`); `ui/composer.ts` desenha a lista (`slashRows`) sem tirar o foco da caixa.",
+        "Um comando do dxtutor segue pelo `handlePrompt`; o de um agente vai-lhe directo (`sendToAgent`), também quando tem o nome de um do dxtutor. Os comandos do agente chegam pelo ACP (`available_commands_update`).",
+      ],
+      tips: [
+        "Um comando escrito por inteiro e seguido de um espaço, ou colado, também passa a etiqueta.",
+        "O botão «/» serve com texto já escrito: esse texto passa a ser os argumentos.",
+      ],
+      limits: [
+        "Os comandos de um agente só se conhecem depois da primeira conversa com ele; ficam lembrados.",
+        "Uma «/» que não é de um comando conhecido (`/usr/bin`) é texto como outro qualquer.",
+      ],
+      covers: ["codev:cc-open:slash", "codev:cc-agcmd", "codev:cc-untag"],
+    },
+    {
+      title: "O modelo e o esforço do agente da tua conta",
+      where: ["chat do Co-Dev › o modelo, na barra da caixa de escrita › a secção do agente escolhido"],
+      what:
+        "Com um agente da tua conta a responder (por exemplo o Claude Code), escolhes o modelo e o nível de esforço que ELE anuncia. A escolha vale a partir da mensagem seguinte e fica lembrada para esse agente.",
+      howTo: [
+        "Abre o menu do modelo: os modelos do agente vêm primeiro e o esforço por baixo.",
+        "Se ainda não houve uma conversa com ele, carrega em «Ver os modelos do …»: o dxtutor arranca o agente e pergunta-lhe, sem enviar nada ao modelo.",
+        "Escolhe. O chip da barra passa a mostrar o modelo e o esforço.",
+      ],
+      flow: [
+        "O `acp_host` guarda o que a sessão oferece (`session/new`, `config_option_update`) e manda-o à página (`acp://event`, `offer`); `agents_acp_options` põe a escolha na sessão aberta e devolve o que ficou.",
+        "`application/acp-offers.ts` lembra a oferta de cada agente e guarda a escolha com as das Definições (`agents_options_save`). Durante um turno a escolha espera pelo fim dele.",
+      ],
+      tips: ["O esforço pode mudar com o modelo: um modelo sem esforço faz desaparecer essa linha."],
+      limits: [
+        "Um agente que não anuncia modelos ou esforço não os mostra: o dxtutor não inventa uma lista.",
+        "O modo do agente não se escolhe aqui: fica sempre no que pergunta antes de cada edição.",
+      ],
+      covers: ["codev:cc-opt", "codev:cc-ask"],
+    },
+    {
       title: "Arrastar ficheiros e pastas para o compositor",
       where: ["explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev"],
       what:
@@ -497,7 +545,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado",
       ],
       what:
-        "Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalado que fala o Agent Client Protocol (Claude Code, Gemini CLI, Codex…), com a tua conta, sem chave de API no dxtutor. A conversa é a mesma: o texto e as ferramentas do agente aparecem no chat, cada ficheiro que ele escreve chega ao editor como blocos (só o que aceitas vai para o disco), e os pedidos de permissão são os botões «Permitir» / «Recusar». O uso conta no teu plano, não como custo do dxtutor.",
+        "Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalado que fala o Agent Client Protocol (Claude Code, Gemini CLI, Codex…), com a tua conta, sem chave de API no dxtutor. A conversa é a mesma: o texto e as ferramentas do agente aparecem no chat, cada ficheiro que ele escreve chega ao editor como blocos (só o que aceitas vai para o disco), os pedidos de permissão são uma pergunta com o comando inteiro e os botões «Permitir» / «Recusar», e as perguntas dele são um cartão com as opções (uma ou várias) e «Outra resposta». O uso conta no teu plano, não como custo do dxtutor.",
       howTo: [
         "Liga o interruptor nas Definições: a secção diz os agentes instalados que falam ACP.",
         "No chip do modelo, escolhe o agente em «A tua conta (experimental)»: o chip passa a dizer «<agente> · a tua conta» e a próxima conversa corre nele.",
@@ -508,14 +556,18 @@ export const CODEV_NOTES: FeatureNotes = {
         "`routedGateway` (application/acp-engine.ts) escolhe o motor quando a sessão começa: com um agente da conta escolhido (`dx2.codevEngine`, só com `dx2.codevAcp`), as conversas simples vão ao `makeAcpEngine`; depois, cada sessão vai a quem a abriu.",
         "O arranque é o do separador de agentes: `agents_acp_start` com a linha do catálogo (`acpCommand`), o diálogo partilhado e a auditoria `agents.acp.start` antes e com o resultado — sem auditoria não corre. A sessão é `codev-acp:<corrida>`.",
         "As `session/update` do `acp://event` viram eventos do Co-Dev (`domain/acp-engine.ts`: texto, raciocínio, ferramentas `acp_<kind>`, plano); os blocos vão à revisão do editor por `externalHunks`; o fim do turno é o `stopReason` do `agents_acp_prompt`.",
+        "As perguntas do agente (`AskUserQuestion`, por `elicitation/create`) chegam pelo `codev-agent://elicit` e respondem-se no cartão (`ui/question-card.ts`): «Saltar» deixa-o continuar sem resposta e parar o turno cancela a pergunta.",
         "Uma permissão responde-se com a opção de uma vez (`allow_once`/`reject_once`); «sempre» nunca é a resposta do dxtutor (sem «uma vez», recusa e a conversa diz porquê).",
       ],
       tips: [
         "A conversa num agente da conta aparece na faixa dos Co-Devs, nas «Sessions» e na caixa «Precisa de ti» como as outras.",
+        "«/retomar» mostra também as conversas com os agentes da conta desta pasta, com o nome do agente. A conversa fica guardada no programa dele; as de uma issue recomeçam pelo Project.",
+        "As imagens anexadas seguem com a mensagem, se o agente as aceitar; se não, a conversa diz que foi sem elas.",
+        "Quando aceitas alterações de código, os testes e o lint do projecto correm no fim do turno, na sandbox do dxtutor (no Manual pergunta antes). Se falharem, o agente propõe uma correcção, uma só vez. Nada é desfeito.",
       ],
       limits: [
         "Só na app desktop, com uma pasta aberta. Sem pasta, o Co-Dev não cria o projecto sozinho nem responde pelo chat sem ferramentas (os dois pediam uma chave de API): diz que falta a pasta, com o botão «Abrir pasta…» (`accountFolder`, `reasonFor` em domain/engine-reason.ts).",
-        "As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, a arquitectura, «/retomar») continuam no agente v2; uma issue, na própria pasta ou na worktree dela, vai ao agente da conta só se o escolheres no papel Issues.",
+        "As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, a arquitectura) continuam no agente v2; uma issue, na própria pasta ou na worktree dela, vai ao agente da conta só se o escolheres no papel Issues.",
         "O programa do agente corre fora da política, da sandbox e da redacção do dxtutor; os comandos que ele corre sozinho não passam pela revisão de blocos.",
         "O dxtutor não mede o uso do teu plano: o contador de custo não conta estas conversas.",
       ],
@@ -572,6 +624,29 @@ export const CODEV_NOTES: FeatureNotes = {
         "Os comandos que o agente corre sozinho na shell dele não passam pela revisão de blocos nem contam para a issue.",
       ],
       covers: ["codev:engine-role-issue"],
+    },
+    {
+      title: "Ditar na caixa de escrita",
+      where: ["chat do Co-Dev › o microfone da caixa de escrita", "chat do Co-Dev › «/» › Língua do ditado…"],
+      what:
+        "Falas e o texto aparece na caixa, no sítio do cursor, por enviar. Na app a gravação e a transcrição correm no teu computador (whisper.cpp): o áudio não sai dele. No browser usa-se o reconhecimento de voz do próprio browser, se o tiver.",
+      howTo: [
+        "Clica no microfone e fala. Clica outra vez, ou carrega em Enter, para terminar: o texto entra na caixa e só segue quando o enviares.",
+        "Esc deita fora a gravação.",
+        "Se faltar instalar alguma coisa, a caixa diz o quê, com o comando de cada peça e um «Copiar». No macOS: `brew install whisper-cpp ffmpeg` e o modelo de voz.",
+        "Na primeira vez o macOS pergunta se o dxtutor pode usar o microfone: permite.",
+      ],
+      flow: [
+        "`dictation_start` arranca o gravador encontrado (`pw-record`, `parecord`, `arecord` ou `ffmpeg`) para um ficheiro temporário; `dictation_stop` pára-o, transcreve com o `whisper-cli` e apaga o ficheiro.",
+        "Os programas procuram-se no `PATH` da tua shell de login, e no macOS também nas pastas do Homebrew.",
+      ],
+      tips: ["Escolhe a língua em vez de «Automática»: em frases curtas a detecção falha.", "O microfone é o escolhido nas Definições do Sistema."],
+      limits: [
+        "Uma gravação com mais de 10 minutos é descartada.",
+        "No macOS, sem permissão o microfone só dá silêncio: a caixa diz onde se permite, e é preciso voltar a abrir a app.",
+        "No Windows a app não grava.",
+      ],
+      covers: ["codev:cc-mic", "codev:cc-note-copy", "codev:cc-note-close"],
     },
     {
       title: "O revisor independente no agente da tua conta",

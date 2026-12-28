@@ -1,0 +1,22 @@
+[package]
+name = "tutor-secret-check"
+# A versão da imagem publicada (tag `secret-check-v<versão>`): anda à parte da do IDE.
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "O dx-secret-check: corre num Job do cluster com os Secrets montados e diz só se existem, se têm valor e se o endereço resolve — nunca um valor."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "dx-secret-check"
+path = "src/main.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = { workspace = true }

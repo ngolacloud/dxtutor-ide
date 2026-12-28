@@ -79,6 +79,22 @@ describe("desktop com pasta: review_code", () => {
     expect(sec.textContent).toMatch(/ruff · not installed/);
   });
 
+  it("cada estado e cada classe tem a sua cor, por uma classe do CSS (sem estilos no markup)", async () => {
+    const f = REPORT.findings[1];
+    w.__TAURI__.core.invoke = async () => ({
+      ...REPORT,
+      analyzers: ["ran", "failed", "unavailable", "skipped"].map((status, i) => ({ id: `a${i}`, language: "rust", status, detail: null, filesCovered: 0 })),
+      findings: ["bug", "risk", "opportunity", "new-kind"].map((c) => ({ ...f, class: c })),
+    });
+    const h = host();
+    CRM.renderCreviewView({ path: LX }, h);
+    await flush();
+    const tags = [...h.querySelectorAll(".cr-analyzers .tag")];
+    expect(tags).toHaveLength(8);
+    expect(tags.map((t) => t.className)).toEqual(["tag live", "tag bad", "tag", "tag", "tag bad", "tag warn", "tag opp", "tag other"]);
+    expect(h.querySelectorAll(".cr-analyzers [style]")).toHaveLength(0);
+  });
+
   it("«line N» abre o ficheiro na linha do achado", async () => {
     const open = vi.spyOn(tabs(), "openPath").mockImplementation(() => {});
     const h = host();

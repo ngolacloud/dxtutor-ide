@@ -189,7 +189,7 @@ export function makeInfraEngine(deps: InfraDeps): InfraEngine {
     if (!t.ctx || !t.ns) { notifier.toast(copy("chooseTarget", { env: envName(to) })); openEnvs(); return; }
     if (to === "production" && envHealth("staging") === "bad") {
       const bad = src.deps.filter((d) => d.status === "crash");
-      nav.dlg({ title: "Production is blocked", body: `<p>Staging has failing workloads. Fix staging before promoting:</p>${bad.map((d) => `<div class="fixl"><b>✖ ${esc(d.n)}</b><span class="notr">${esc(d.err)}</span></div>`).join("")}<p style="margin-top:10px">The logs show why: <b>Observe → ${esc(bad[0].n)} (staging)</b>.</p>`, ok: "Open the logs", onOk: () => { openObserve("staging", bad[0].n); } });
+      nav.dlg({ title: "Production is blocked", body: `<p>Staging has failing workloads. Fix staging before promoting:</p>${bad.map((d) => `<div class="fixl"><b>✖ ${esc(d.n)}</b><span class="notr">${esc(d.err)}</span></div>`).join("")}<p class="u-mt10">The logs show why: <b>Observe → ${esc(bad[0].n)} (staging)</b>.</p>`, ok: "Open the logs", onOk: () => { openObserve("staging", bad[0].n); } });
       return;
     }
     wizard(to);

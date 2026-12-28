@@ -1,15 +1,15 @@
 # C++: From Zero to Confident
 
 The official C++ course for the [dxtutor IDE](https://github.com/ngolacloud/dxtutor-ide)
-Learning Track. Modern **C++20**, in 34 units and 170 steps: from your first program to
+Learning Track. Modern **C++20**, in 34 units and 136 steps: from your first program to
 references and pointers, RAII and smart pointers, move semantics, the SQLite C API wrapped
 in RAII, templates and concepts, threads, atomics and futures, and classic data structures
 and algorithms.
 
-Every unit opens with a **concepts** reading text, then alternates:
-- **concept**: a short focused explanation;
-- **drill**: retype a complete program line by line, with a comment for every line;
-- **challenge**: implement a function or class, judged by hidden tests.
+Every unit opens with an interactive **lesson**, in English and Angolan Portuguese: programs to
+run, programs that fail on purpose so that you learn to read an error, and names and values drawn
+step by step. Then three **challenges** ask you to fix, write and complete a function or a class,
+judged by hidden tests.
 
 | Level | Units |
 |---|---|
@@ -23,7 +23,7 @@ Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on
 need Podman, Docker or delonix, and nothing else. The image has GCC 14 and the SQLite development
 files. **Prepare course** in the app builds it once (the only step that uses the network); every
 grading then runs offline, as a normal user, with the course read-only. Every image is pinned by
-digest.
+digest, the dxtutor grader included (0.11.0; lessons need 0.9.0 or later).
 
 The app picks the first runtime it finds (Podman, Docker, delonix); set
 `DXTUTOR_COURSE_RUNTIME` to choose another.

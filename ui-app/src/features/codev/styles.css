@@ -53,6 +53,8 @@
   /* barra de controlo do agente em execução */
   .spin{display:inline-block;width:9px;height:9px;border:1.6px solid var(--border-strong);border-top-color:var(--accent-hover);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle}
   @keyframes spin{to{transform:rotate(360deg)}}
+  /* o comando e a resposta do git no cartão «criar repositório» (platform/desktop/repo-card.ts) */
+  .repo-out{margin:6px 0 8px;padding:6px 8px;border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--bg-input);font-family:var(--font-mono);font-size:var(--fs-sm);white-space:pre-wrap;overflow-wrap:anywhere}
   .run-ctl{margin:0 13px 10px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg-editor);padding:9px 11px}
   .run-ctl.hidden{display:none}
   .rc-top{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:var(--fs-md);color:var(--fg-dim);margin-bottom:8px}
@@ -62,6 +64,11 @@
   .rc:hover{color:var(--fg);border-color:var(--accent)}
   .rc kbd{font-family:var(--font-mono);background:var(--bg-base);border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:var(--r-ctl);padding:0 5px;color:var(--accent-hover);font-size:var(--fs-sm)}
   .hk-bar{position:absolute;z-index:3;display:flex;gap:6px;align-items:center;height:20px;margin-top:1px;padding:0 6px;border-radius:var(--r-pop);background:var(--bg-elevated);border:1px solid var(--border-strong);box-shadow:var(--sh-pop);font:11px var(--font-ui);white-space:nowrap}
+  /* o bloco para onde o «Próximo bloco» levou */
+  .hk-bar.hk-here{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),var(--sh-pop)}
+  .hk-bar.hk-pulse{animation:hk-pulse .4s ease-out 3}
+  @keyframes hk-pulse{50%{box-shadow:0 0 0 6px var(--accent-soft),var(--sh-pop);border-color:var(--accent-hover)}}
+  @media (prefers-reduced-motion:reduce){.hk-bar.hk-pulse{animation:none}}
   .hk-tag{color:var(--green);font-weight:600}.hk-state{color:var(--fg-muted)}
   /* W3: o porquê do bloco, nas palavras do modelo (o texto inteiro no title) */
   .hk-why{color:var(--fg-dim);max-width:46ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:italic}
@@ -124,7 +131,7 @@
   .tool .okc{color:var(--green)}.tool .bad{color:var(--red)}
   /* agente v2 (ADR-0003): razão da aprovação, raciocínio resumido e notas do turno */
   .tool .why{flex-basis:100%;color:var(--fg-muted);font-family:inherit;white-space:normal;overflow-wrap:anywhere;min-width:0}
-  .tool .why.bad{color:var(--red)}
+  .tool .why.care{color:var(--yellow)}
   /* an error the agent gets back and corrects: quiet, one line, opened with a click */
   .tool.quiet .tn{color:var(--fg-muted)}.tool .qmark{color:var(--fg-dim)}
   .tool .why.quiet{color:var(--fg-dim);font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
@@ -139,12 +146,47 @@
   .agent-todos .at-i.completed{color:var(--fg-muted);text-decoration:line-through}
   .agent-todos .at-i.in_progress{color:var(--accent-hover)}
   .agent-plan{flex-basis:100%;font-family:var(--font-ui);font-size:var(--fs-base);color:var(--fg);white-space:normal;border-left:2px solid var(--accent);padding:4px 0 4px 10px;margin-top:6px}
-  .agent-question{margin-top:8px;padding:8px 10px;border:1px solid var(--accent);border-radius:var(--r-ctl);background:color-mix(in srgb,var(--accent) 8%,transparent)}
-  .agent-question .aq-h{font-size:var(--fs-md);font-weight:600;color:var(--accent-hover);}
-  .agent-question .aq-q{margin:4px 0 6px;font-size:var(--fs-base);color:var(--fg);white-space:pre-wrap}
-  .agent-question .aq-opts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
-  .agent-question .aq-opt.on{border-color:var(--accent);color:var(--accent-hover)}
-  .agent-question .aq-hint{font-size:var(--fs-sm);color:var(--fg-muted)}
+  /* as perguntas à pessoa: o cartão do `ask_human` e o de um agente da conta */
+  .agent-question{margin:10px 13px 12px;padding:12px;border:1px solid var(--border-strong);border-radius:var(--r-card);background:var(--bg-elevated);font-family:var(--font-ui);display:flex;flex-direction:column;gap:10px;min-width:0}
+  .tools>.agent-question{margin:3px 0}
+  .agent-question.open{border-color:var(--accent);box-shadow:var(--sh-card)}
+  .agent-question .aq-h{font-size:var(--fs-md);font-weight:600;color:var(--accent-hover)}
+  .agent-question .aq-m{color:var(--fg-dim);font-size:var(--fs-base);white-space:pre-wrap;overflow-wrap:anywhere}
+  .agent-question .aq-block{display:flex;flex-direction:column;gap:7px;min-width:0}
+  .agent-question .aq-block+.aq-block{border-top:1px solid var(--border);padding-top:11px}
+  .agent-question .aq-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .agent-question .aq-tag{font-size:var(--fs-sm);font-weight:600;color:var(--fg-dim);background:var(--bg-sel);border-radius:var(--r-ctl);padding:1px 7px}
+  .agent-question .aq-kind,.agent-question .aq-hint{font-size:var(--fs-sm);color:var(--fg-muted)}
+  .agent-question .aq-q{font-size:var(--fs-base);font-weight:600;line-height:1.45;color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere}
+  .agent-question .aq-opts{display:flex;flex-direction:column;gap:5px}
+  .agent-question .aq-opt{display:flex;align-items:flex-start;gap:9px;width:100%;text-align:left;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--bg-input);color:var(--fg);font:inherit;font-size:var(--fs-base);cursor:pointer}
+  .agent-question .aq-opt:hover:not(:disabled){border-color:var(--accent)}
+  .agent-question .aq-opt:focus-visible,.agent-question .aq-other:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .agent-question .aq-opt[aria-checked=true]{border-color:var(--accent);background:var(--accent-soft)}
+  .agent-question .aq-mark{flex:none;width:14px;height:14px;margin-top:2px;border:1.5px solid var(--fg-muted);border-radius:50%;background:transparent}
+  .agent-question .aq-opt[role=checkbox] .aq-mark{border-radius:3px}
+  .agent-question .aq-opt[aria-checked=true] .aq-mark{border-color:var(--accent);background:var(--accent);box-shadow:inset 0 0 0 2.5px var(--bg-input)}
+  .agent-question .aq-words{display:flex;flex-direction:column;gap:1px;min-width:0}
+  .agent-question .aq-label{font-weight:500;overflow-wrap:anywhere}
+  .agent-question .aq-desc{font-size:var(--fs-md);line-height:1.4;color:var(--fg-dim);overflow-wrap:anywhere}
+  .agent-question .aq-other{width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--bg-input);color:var(--fg);font:inherit;font-size:var(--fs-base)}
+  .agent-question .aq-err{font-size:var(--fs-md);color:var(--red)}
+  .agent-question .aq-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .agent-question .gb:disabled{opacity:.45;cursor:default}
+  /* respondida: fica a pergunta e o que se escolheu */
+  .agent-question.done .aq-foot,.agent-question.done .aq-kind,.agent-question.done .aq-opt:not([aria-checked=true]),.agent-question.done .aq-other:placeholder-shown{display:none}
+  .agent-question.done .aq-opt{cursor:default}
+  /* um pedido de permissão enquanto espera: uma pergunta, não um erro; decidido, volta a ser a linha da ferramenta */
+  .tool .ask-h,.tool .ask-b{display:none}
+  .tool.asking{padding:12px;gap:9px;border-color:var(--accent);border-radius:var(--r-card);background:var(--bg-elevated);box-shadow:var(--sh-card);font-family:var(--font-ui)}
+  .tool.asking>.tn,.tool.asking>.ta,.tool.asking>.tr:empty{display:none}
+  .tool.asking .ask-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-basis:100%}
+  .tool.asking .ask-t{font-size:var(--fs-base);font-weight:600;color:var(--fg)}
+  .tool.asking .ask-care{font-size:var(--fs-sm);font-weight:600;color:var(--yellow);border:1px solid var(--yellow);border-radius:var(--r-ctl);padding:0 6px}
+  .tool.asking .ask-b{display:block;flex-basis:100%;min-width:0;max-height:190px;overflow:auto;margin:0;padding:9px 11px;border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--bg-base);color:var(--fg);font-family:var(--font-ui);font-size:var(--fs-md);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+  .tool.asking .ask-b.code{font-family:var(--font-mono)}
+  .tool.asking .gate{margin-top:0}
+  .tool.asking .gb{padding:5px 14px}
   .agent-notes{font-size:var(--fs-sm);color:var(--fg-muted);margin-top:6px;display:flex;flex-direction:column;gap:2px}
   .gate{display:flex;gap:6px;flex-wrap:wrap;width:100%;margin-top:6px}
   .gb{background:var(--bg-elevated);border:1px solid var(--border-strong);border-radius:var(--r-ctl);padding:4px 11px;font-size:var(--fs-md);color:var(--fg);font-family:var(--font-ui)}
@@ -197,6 +239,14 @@
   .ag-compose{padding:10px 12px 12px;position:relative}
   .composer.cc{position:relative;padding:0;border-radius:var(--r-pop);border:1px solid var(--border-strong);background:var(--bg-input);box-shadow:0 1px 0 rgba(0,0,0,.25)}
   .composer.cc:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  /* o que o ditado tem a dizer (o que falta instalar, o que correu mal): fica até a pessoa a fechar */
+  .cc-note{position:relative;margin:9px 10px 0;padding:8px 34px 8px 10px;background:var(--bg-hover);border:1px solid var(--border);border-radius:var(--r-ctl);font-size:var(--fs-sm);line-height:1.5;color:var(--fg-dim);overflow-wrap:anywhere}
+  .cc-note p{margin:0;user-select:text}
+  .cc-note .cc-x{position:absolute;top:6px;right:6px}
+  .cc-note-s{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:6px}
+  .cc-note-s span{flex:1 0 100%;color:var(--fg)}
+  .cc-note-s code{flex:1;min-width:0;user-select:text}
+  .cc-note-s button{flex:none;padding:2px 8px;border:1px solid var(--border);border-radius:var(--r-ctl);color:var(--fg)}
   .cc-atts{display:flex;gap:6px;padding:9px 10px 0;overflow-x:auto;scrollbar-width:thin}
   .cc-att{display:inline-flex;align-items:center;gap:6px;flex:none;max-width:220px;background:var(--bg-hover);border:1px solid var(--border);border-radius:var(--r-ctl);padding:4px 4px 4px 8px;font-size:var(--fs-md);color:var(--fg)}
   .cc-att b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -206,7 +256,10 @@
   .cc-x:hover{background:var(--bg-sel);color:var(--fg)}.cc-x .cc-ico{width:11px;height:11px}
   .cc-in{display:flex;align-items:flex-start;gap:6px;padding:11px 10px 9px 14px}
   .cc-in textarea{flex:1;min-height:22px;max-height:220px;font-size:var(--fs-base);line-height:1.55;padding:1px 0}
-  .cc-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;row-gap:6px;padding:7px 8px 8px;border-top:1px solid var(--border)}
+  .cc-tag{display:inline-flex;align-items:center;gap:3px;flex:none;max-width:60%;height:24px;padding:0 3px 0 8px;border-radius:var(--r-ctl);background:var(--accent-soft);border:1px solid rgba(224,108,59,.4);color:var(--accent-hover);font-family:var(--font-mono);font-size:var(--fs-md)}
+  .cc-tag[hidden]{display:none}
+  .cc-tag b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cc-bar{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;padding:7px 8px 8px;border-top:1px solid var(--border)}
   .cc-ib{display:grid;place-items:center;width:30px;height:30px;border-radius:var(--r-ctl);color:var(--fg-dim);flex:none}
   .cc-ib:hover,.cc-ib.on{background:var(--bg-hover);color:var(--fg)}
   .cc-ib .cc-ico{width:17px;height:17px;stroke-width:1.3}
@@ -223,27 +276,11 @@
   #pill-ctx[hidden],.cc-atts[hidden],.cc-pop[hidden],.cc-q[hidden]{display:none}
   .cc-agn{display:none}
   #cc-agents .cc-ico{width:15px;height:15px;color:var(--fg-dim)}#cc-agents .cc-dot:not(.live){display:none}
-  /* painel estreito (doca de 380px): só ícones no modo e contagem nos agentes */
-  .ag-compose{container-type:inline-size}
-  @container (max-width:470px){
-    .cc-bar{gap:2px;padding:6px 6px 7px}
-    .cc-ib{width:28px;height:28px}
-    .cc-chips .pill{max-width:80px;padding:4px 8px}
-    .cc-agl{display:none}.cc-agn{display:inline}.cc-agn:empty{display:none}
-    .cc-chip{padding:0 9px}
-    .cc-mode span{display:none}.cc-mode{padding:0 7px}
-    .cc-model .cc-dim{display:none}
-  }
-  /* janela pequena (o Co-Dev a ~300px, 2026-12-22): a barra fica numa linha e o botão de enviar nunca sai dela — o
-     modelo e o assistente encolhem com reticências, e o «/» (que se escreve) e o mapa de agentes saem da barra */
-  @container (max-width:380px){
-    .cc-bar{flex-wrap:nowrap}
-    .cc-chips{flex:0 1 auto;min-width:0;overflow:hidden}.cc-chips .pill{max-width:72px;overflow:hidden}
-    .cc-model{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
-  }
-  @container (max-width:330px){#cc-slash,#cc-agents{display:none}}
   .cc-chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:var(--r-ctl);background:var(--bg-hover);color:var(--fg);font-size:var(--fs-md);white-space:nowrap;flex:none}
   .cc-chip:hover,.cc-chip.on{background:var(--bg-sel)}
+  /* a barra é sempre uma linha: quem encolhe, com reticências, é o nome do modelo; o enviar/parar nunca sai da caixa */
+  .cc-model{flex:0 1 auto;min-width:0;overflow:hidden}
+  .cc-mn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   .cc-dim{color:var(--fg-muted)}
   .cc-dot{width:7px;height:7px;border-radius:50%;background:var(--fg-muted);flex:none}
   .cc-dot.live{background:var(--green);box-shadow:0 0 6px var(--green)}.cc-dot.error{background:var(--red)}.cc-dot.done{background:var(--fg-dim)}
@@ -254,14 +291,30 @@
   .cc-send{display:grid;place-items:center;width:32px;height:32px;border-radius:var(--r-ctl);background:var(--accent);color:#fff;flex:none;transition:background .12s}
   .cc-send:hover{background:var(--accent-hover)}.cc-send .cc-ico{width:17px;height:17px;stroke-width:1.7}
   .cc-send.stop{background:#d9534f}.cc-send.stop:hover{background:#e5655f}
+  /* painel estreito (doca de 380px): só ícones no modo e contagem nos agentes. Estas regras ficam DEPOIS das de base: com
+     o mesmo peso, a de baixo ganha, e o `flex:none` do chip desfazia o encolher (o botão de parar saía da caixa) */
+  .ag-compose{container-type:inline-size}
+  @container (max-width:470px){
+    .cc-bar{gap:2px;padding:6px 6px 7px}
+    .cc-ib{width:28px;height:28px}
+    .cc-chips .pill{max-width:80px;padding:4px 8px}
+    .cc-agl{display:none}.cc-agn{display:inline}.cc-agn:empty{display:none}
+    .cc-chip{padding:0 9px}
+    .cc-mode span{display:none}.cc-mode{padding:0 7px}
+    .cc-who{display:none}
+  }
+  /* janela pequena (o Co-Dev a ~300px, 2026-12-22): o assistente também encolhe, e mais abaixo o esforço, o «/» (que se escreve) e o mapa de agentes saem da barra */
+  @container (max-width:380px){
+    .cc-chips{flex:0 1 auto;min-width:0;overflow:hidden}.cc-chips .pill{max-width:72px;overflow:hidden}
+    .cc-model{padding:0 8px}
+  }
+  @container (max-width:330px){#cc-slash,#cc-agents,.cc-model .cc-dim{display:none}}
   /* popovers */
   .cc-pop{position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:40}
   .cc-pop[data-kind="plus"],.cc-pop[data-kind="agents"]{right:auto;width:min(320px,100%)}
   .cc-pop[data-kind="mode"]{left:auto;width:min(380px,100%)}
   .cc-menu{background:var(--bg-menu);border:1px solid var(--border-strong);border-radius:var(--r-pop);box-shadow:var(--sh-pop);padding:6px;max-height:min(420px,60vh);display:flex;flex-direction:column}
   .cc-list{overflow-y:auto;min-height:0;scrollbar-width:thin}
-  .cc-filter{background:var(--bg-hover);border:1px solid transparent;border-radius:var(--r-card);color:var(--fg);font:inherit;font-size:var(--fs-base);padding:8px 10px;margin-bottom:4px;outline:none}
-  .cc-filter:focus{border-color:var(--border-strong)}
   .cc-gh{font-size:var(--fs-md);color:var(--fg-muted);padding:8px 10px 4px;display:flex;align-items:center;gap:8px}
   .cc-gh.cc-title{font-size:var(--fs-base);color:var(--fg-dim);padding:6px 10px 8px}
   .cc-keys{margin-left:auto;font-size:var(--fs-sm);color:var(--fg-muted);display:inline-flex;gap:3px;align-items:center}
@@ -285,6 +338,12 @@
   .cc-ed.cur{border-radius:0 var(--r-card) var(--r-card) 0}.cc-ed.cur:first-child{border-radius:var(--r-card)}
   .cc-ed.cur::after{width:13px;height:13px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
   .cc-row.off .cc-ed{pointer-events:none}
+  .cc-segs{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px;background:var(--bg-hover);border-radius:var(--r-card);padding:3px;min-width:0}
+  .cc-sg{padding:2px 8px;border-radius:var(--r-ctl);color:var(--fg-dim);font-size:var(--fs-md);white-space:nowrap}
+  .cc-sg:hover{color:var(--fg)}.cc-sg.on{background:rgba(74,158,255,.55);color:#fff}
+  /* o menu do modelo tem várias listas: corre o menu inteiro, não cada uma */
+  .cc-pop[data-kind="model"] .cc-menu{overflow-y:auto;scrollbar-width:thin}.cc-pop[data-kind="model"] .cc-list{overflow:visible;flex:none}
+  .cc-pop[data-kind="slash"] .cc-it-t small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .cc-foot{font-size:var(--fs-sm);color:var(--fg-muted);padding:2px 10px 6px}
   .cc-empty{font-size:var(--fs-md);color:var(--fg-muted);padding:10px;line-height:1.5}
   .cc-ag{display:flex;align-items:center;gap:8px;padding:7px 10px;font-size:var(--fs-base);border-radius:var(--r-card)}
@@ -460,3 +519,9 @@
 #mcp-elicit .el-err{color:var(--err, #f48771);margin:4px 0 8px}
 /* ADR-0010 G1: «Quem faz cada papel» nas Definições */
 .cdv-role-pick{width:220px}
+/* ADR-0012 B6h: a hora de um checkpoint, a nota ao lado de um título da página e o erro original de um fornecedor */
+.cd-ckt{color:var(--fg-muted);font-family:var(--font-mono);font-size:var(--fs-sm)}
+.cd-est{text-transform:none;letter-spacing:0;font-weight:400}
+.cd-raw{white-space:pre-wrap;word-break:break-word}
+/* as perguntas de um agente sem conversa aberta: o mesmo cartão, no diálogo */
+#mcp-elicit .agent-question{margin:0}

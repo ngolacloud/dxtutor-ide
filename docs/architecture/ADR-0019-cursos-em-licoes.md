@@ -1,13 +1,13 @@
 # ADR-0019 — Os cursos que faltam em lições interactivas
 
-- **Estado:** proposto (2026-12-21); a ordem dos cursos é do dono
+- **Estado:** aceite (2026-12-25): o dono decidiu a ordem — C#, Kotlin, C e C++, SQL, Swift, depois Django e Docker
 - **Data:** 2026-12-21
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0005 (plugins de curso), ADR-0008 (devcontainer), `docs/areas/learn.md`, `docs/plugins/README.md`
 
 ## Contexto
 
-Rust, Go, Python, TypeScript e Java têm todas as unidades em lições (`[[unit.step.lesson]]`: texto, código que corre,
+Rust, Go, Python, TypeScript, Java e C# têm todas as unidades em lições (`[[unit.step.lesson]]`: texto, código que corre,
 falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, e ainda estão no formato antigo.
 
 ## Decisão
@@ -21,10 +21,30 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 
 | Id | Curso | Unidades | Estado |
 |---|---|---|---|
-| K1 | C# | 34 | por fazer |
-| K2 | Kotlin | 34 | por fazer |
-| K3 | C e C++ | 34 | por fazer |
-| K4 | SQL | 34 | por fazer |
+| K1a | C#: 1 a 6 (básico) | 6 | feita (#604, 2026-12-25); provas abaixo |
+| K1b | C#: 7 a 11 (arrays e listas, dicionários e conjuntos, classes, herança e interfaces, records e structs) | 5 | feita (#605, 2026-12-25); provas abaixo |
+| K1c | C#: 12 a 16 (excepções, genéricos, delegates e lambdas, LINQ, anuláveis) | 5 | feita (#606, 2026-12-25); provas abaixo |
+| K1d | C#: 17 a 21 (datas, ficheiros, texto e regex, igualdade e ordem, imutabilidade) | 5 | feita (#607, 2026-12-26); provas abaixo |
+| K1e | C#: 22 a 27 (padrões, iteradores, async, concorrência, canais, spans) | 6 | feita (#608, 2026-12-26); provas abaixo |
+| K1f | C#: 28 a 34 (estruturas de dados e algoritmos) | 7 | feita (#611, 2026-12-26); provas abaixo |
+| K2a | Kotlin: 1 a 6 (básico) | 6 | feita (#613, 2026-12-26); provas abaixo |
+| K2b | Kotlin: 7 a 11 (null safety, colecções e as suas operações, classes, data classes) | 5 | feita (#614, 2026-12-26); provas abaixo |
+| K2c | Kotlin: 12 a 15 (herança e interfaces, sealed e when, extensões, funções de ordem superior) | 4 | feita (#617, 2026-12-26); provas abaixo |
+| K2d | Kotlin: 16 a 21 (scope functions, erros, genéricos, sequências, objects e enums, delegação) | 6 | feita (#619, 2026-12-26); provas abaixo |
+| K2e | Kotlin: 22 a 28 (corrotinas, concorrência estruturada, Flow, canais, DSLs, operadores, value classes) | 7 | feita (#622, 2026-12-26); provas abaixo |
+| K2f | Kotlin: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#623, 2026-12-27); provas abaixo |
+| K3a | C++: 1 a 6 (básico) | 6 | feita (#624, 2026-12-27); provas abaixo |
+| K3b | C++: 7 a 11 (referências e ponteiros, vectores, mapas, classes, RAII) | 5 | feita (#625, 2026-12-27); provas abaixo |
+| K3c | C++: 12 a 15 (ponteiros inteligentes, erros, algoritmos e lambdas, movimento) | 4 | feita (#628, 2026-12-27); provas abaixo |
+| K3d | C++: bases de dados, `cpp-udb1` a `cpp-udb6` | 6 | feita (#631, 2026-12-27); provas abaixo |
+| K3e | C++: 16 a 22 (modelos, conceitos, operadores e iteradores, threads, mutexes e atómicos, tarefas assíncronas) | 7 | feita (#633, 2026-12-27); provas abaixo |
+| K3f | C++: 23 a 28 (estruturas de dados e algoritmos) | 6 | feita (#635, 2026-12-27); provas abaixo |
+| K4a | SQL: 1 a 6 (básico) | 6 | feita (#637, 2026-12-27); provas abaixo |
+| K4b | SQL: 7 a 11 (grupos, junções, junções externas, subconsultas, operações de conjuntos) | 5 | feita (#638, 2026-12-27); provas abaixo |
+| K4c | SQL: 12 a 15 (mudar dados, restrições, normalização, lógica do `NULL`) | 4 | feita (#640, 2026-12-27); provas abaixo |
+| K4d | SQL: engenharia, `sql-udb1` a `sql-udb6` | 6 | feita (#641, 2026-12-27); provas abaixo |
+| K4e | SQL: 16 a 22 (CTE, CTE recursivas, janelas, JSON, datas, triggers) | 7 | em PR (2026-12-27); provas abaixo |
+| K4f | SQL: 23 a 28 (optimização, hierarquias, falhas e sequências, tabelas dinâmicas, limpeza, análise) | 6 | por fazer |
 | K5 | Swift | 34 | por fazer |
 | K6 | Django | 9 | por fazer |
 | K7 | Docker e Podman | 10 + 10 | por fazer |
@@ -36,6 +56,392 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 
 `npm run ui:test`, `cargo test -p tutor-core lesson`, `-p tutor-grade`, o e2e `learn-lesson` e a validação estrita do
 plugin (`docs/plugins/README.md`).
+
+### K1a — C#, unidades 1 a 6 (2026-12-25)
+
+Seis lições em inglês e pt-AO (44 programas) e 18 desafios. O primeiro desafio de cada unidade mantém o id, os testes e a
+solução; os exercícios de copiar destas unidades saíram, como no Java. O curso passa a 164 passos, com a apresentação em
+português; o plugin fica na 2.1.0 (por publicar) e a imagem no avaliador 0.11.0.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede: 164 passaram, 0 falharam;
+   `dxt plugin validate courses/csharp --strict`: 0 avisos; `ui:test` 2778/2778; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade`; arch, formato, lint, clippy e fmt a 0. As seis lições e os enunciados foram ainda
+   desenhados pelo leitor da app nas duas línguas (um enunciado com `*` seguidos dentro de código saía a negrito: corrigido).
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K1b — C#, unidades 7 a 11 (2026-12-25)
+
+Cinco lições em inglês e pt-AO (31 programas) e 15 desafios. Como na K1a, o primeiro desafio de cada unidade mantém o id, os
+testes, a solução e o código inicial, e os exercícios de copiar saíram. O curso passa a 159 passos; o plugin continua na 2.1.0,
+ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede: 159 passaram, 0 falharam;
+   `dxt plugin validate courses/csharp --strict`: 0 avisos; `ui:test` 2778/2778; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade`; arch, formato, lint, clippy e fmt a 0. À parte: a resposta de cada pergunta e a saída
+   de cada desenho passo a passo foram corridas no contentor, e os 15 códigos iniciais falham nos testes. Lições e enunciados
+   desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K1c — C#, unidades 12 a 16 (2026-12-25)
+
+Cinco lições em inglês e pt-AO (34 programas) e 15 desafios. Como nas anteriores, o primeiro desafio de cada unidade mantém o
+id, os testes, a solução e o código inicial, e os exercícios de copiar saíram. O curso passa a 154 passos; o plugin continua na
+2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede: 154 passaram, 0 falharam;
+   `dxt plugin validate courses/csharp --strict`: 0 avisos; `ui:test` 2778/2778; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade`; arch, formato, lint, clippy e fmt a 0. À parte: a resposta de cada pergunta e a saída
+   de cada desenho passo a passo foram corridas no contentor, e os 15 códigos iniciais falham nos testes. Lições e enunciados
+   desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K1d — C#, unidades 17 a 21 (2026-12-26)
+
+Cinco lições em inglês e pt-AO (32 programas) e 15 desafios. Como nas anteriores, o primeiro desafio de cada unidade mantém o
+id, os testes, a solução e o código inicial, e os exercícios de copiar saíram. O curso passa a 149 passos; o plugin continua na
+2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede: 149 passaram, 0 falharam;
+   `dxt plugin validate courses/csharp --strict`: 0 avisos; `ui:test` 2778/2778; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade`; arch, formato, lint, clippy e fmt a 0. À parte: a resposta de cada pergunta e a saída
+   de cada desenho passo a passo foram corridas no contentor, e os 15 códigos iniciais falham nos testes. Lições e enunciados
+   desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K1e — C#, unidades 22 a 27 (2026-12-26)
+
+Seis lições em inglês e pt-AO (37 programas) e 18 desafios. Como nas anteriores, o primeiro desafio de cada unidade mantém o
+id, os testes, a solução e o código inicial, e os exercícios de copiar saíram. O curso passa a 143 passos; o plugin continua na
+2.1.0, ainda por publicar. O teste do desafio `cs-u25-x2-seats` depende de uma corrida entre duas threads: as duas esperam uma
+pela outra em cada um dos 20 000 lugares, e em cinco corridas o código com defeito falhou sempre (7600 a 9400 lugares vendidos
+duas vezes).
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede: 143 passaram, 0 falharam;
+   `dxt plugin validate courses/csharp --strict`: 0 avisos; `ui:test` 2778/2778; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade`; arch, formato, lint, clippy e fmt a 0. À parte: a resposta de cada pergunta e a saída
+   de cada desenho passo a passo foram corridas no contentor, e os 18 códigos iniciais falham nos testes. Lições e enunciados
+   desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+Defeito encontrado fora da fatia, corrigido no #609 (e o mesmo no chat do Co-Dev, no #610): o `mdFull` (`ui-app/src/core.ts`) aplica o negrito e o itálico também dentro do
+código em linha, e um texto como `x ** y ** z` entre acentos graves perde os asteriscos. O enunciado do `cs-u27-x3-mask` usa um
+bloco de código, que não tem o problema.
+
+### K1f — C#, unidades 28 a 34 (2026-12-26)
+
+Sete lições em inglês e pt-AO (48 programas) e 21 desafios: colecções ordenadas, pilhas e filas, listas ligadas, tabelas de
+dispersão, árvores, ordenar e procurar, recursão e programação dinâmica. O primeiro desafio de cada unidade mantém o id, os
+testes, a solução e o código inicial, e os exercícios de copiar saíram. Com esta fatia o C# tem as 34 unidades em lições; o
+curso fica com 136 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede: 136 passaram, 0 falharam;
+   `dxt plugin validate courses/csharp --strict`: 0 avisos; `ui:test` 2802/2802; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: a resposta de cada pergunta e a
+   saída de cada desenho passo a passo foram corridas no contentor, e os 21 códigos iniciais falham nos testes. Lições e
+   enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K2a — Kotlin, unidades 1 a 6 (2026-12-26)
+
+Seis lições em inglês e pt-AO (37 programas) e 18 desafios: o primeiro programa, variáveis e conversões, strings e templates,
+`if` e `when`, ciclos e intervalos, funções. O primeiro desafio de cada unidade mantém o id, os testes, a solução e os pontos;
+os exercícios de copiar destas unidades saíram, como no C#. O curso passa de 170 para 164 passos, com a apresentação em
+português; o plugin fica na 2.1.0 (por publicar) e a imagem no avaliador 0.11.0.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 164 passaram, 0
+   falharam; `dxt plugin validate courses/kotlin --strict`: 0 avisos; `ui:test` 2802/2802; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas de cinco das sete
+   perguntas (as outras duas são sobre um programa que não compila e sobre um teste) e a saída de cada desenho passo a passo
+   foram corridas no contentor, os 18 códigos iniciais falham nos testes, e as mensagens de erro que as lições citam são as do
+   compilador. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+**Defeito encontrado fora da fatia (por corrigir):** o avaliador corre os programas com `LANG=C` (`tutor-eval`, `plugin.rs`), e
+com essa língua a JVM escreve `?` no lugar de cada letra acentuada. Um teste falhado mostra `p?o` em vez de `pão`; o veredicto
+não muda, porque a comparação é feita dentro do programa.
+
+### K2b — Kotlin, unidades 7 a 11 (2026-12-26)
+
+Cinco lições em inglês e pt-AO (27 programas) e 15 desafios: null safety, listas, conjuntos e mapas, operações sobre
+colecções, classes e propriedades, data classes. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a
+solução e os pontos; os exercícios de copiar destas unidades saíram. O curso passa de 164 para 159 passos, e o plugin
+continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 159 passaram, 0
+   falharam; `dxt plugin validate courses/kotlin --strict`: 0 avisos; `ui:test` 2802/2802; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas de três das cinco
+   perguntas (as outras duas são sobre o conjunto a escolher e sobre uma declaração) e a saída de cada desenho passo a passo
+   foram corridas no contentor, os 15 códigos iniciais falham nos testes, e as mensagens de erro que as lições citam são as do
+   compilador. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K2c — Kotlin, unidades 12 a 15 (2026-12-26)
+
+Quatro lições em inglês e pt-AO (25 programas) e 12 desafios: herança e interfaces, tipos selados e o `when` exaustivo,
+extensões, funções de ordem superior. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os
+pontos; os exercícios de copiar destas unidades saíram. O curso passa de 159 para 155 passos, e o plugin continua na 2.1.0, ainda
+por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 155 passaram, 0
+   falharam; `dxt plugin validate courses/kotlin --strict`: 0 avisos; `ui:test` 2809/2809; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas de três das quatro
+   perguntas (a outra é sobre a razão para não usar o `else`) e a saída de cada desenho passo a passo foram corridas no
+   contentor, os 12 códigos iniciais falham nos testes, e as mensagens de erro que as lições citam são as do compilador. Lições e
+   enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K2d — Kotlin, unidades 16 a 21 (2026-12-26)
+
+Seis lições em inglês e pt-AO (33 programas) e 18 desafios: funções de escopo, erros e `Result`, genéricos, sequências, objectos e
+enums, delegação. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios
+de copiar destas unidades saíram. O curso passa de 155 para 149 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 149 passaram, 0
+   falharam; `dxt plugin validate courses/kotlin --strict`: 0 avisos; `ui:test` 2809/2809; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas de cinco das seis
+   perguntas (a outra é sobre a escolha entre um `enum` e um tipo selado) e a saída de cada desenho passo a passo foram corridas no
+   contentor, os 18 códigos iniciais falham nos testes, e as mensagens de erro que as lições citam são as do compilador ou da JVM.
+   Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K2e — Kotlin, unidades 22 a 28 (2026-12-26)
+
+Sete lições em inglês e pt-AO (39 programas) e 21 desafios: corrotinas, concorrência estruturada, Flow, canais, DSLs, operadores,
+classes de valor. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios
+de copiar destas unidades saíram. O curso passa de 149 para 142 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 142 passaram, 0
+   falharam; `dxt plugin validate courses/kotlin --strict`: 0 avisos; `ui:test` 2809/2809; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas de seis das sete
+   perguntas (a outra é sobre o que é o `this` de um bloco) e a saída de cada desenho passo a passo foram corridas no contentor, os
+   21 códigos iniciais falham nos testes, e as mensagens de erro que as lições citam são as do compilador ou da JVM. Lições e
+   enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K2f — Kotlin, unidades 29 a 34 (2026-12-26)
+
+Seis lições em inglês e pt-AO (33 programas) e 18 desafios: pilhas e filas, listas ligadas, tabelas de dispersão, árvores
+binárias de pesquisa, ordenar e procurar, recursão e programação dinâmica. O primeiro desafio de cada unidade mantém o id, o
+código inicial, os testes, a solução e os pontos, e os exercícios de copiar saíram. Com esta fatia o Kotlin tem as 34 unidades
+em lições, e a apresentação do curso di-lo nas duas línguas; o curso fica com 136 passos, e o plugin continua na 2.1.0, ainda
+por publicar. A K3 fica dividida em seis fatias, como o C# e o Kotlin.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 136 passaram, 0
+   falharam; `dxt plugin validate courses/kotlin --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas das perguntas que se
+   podem correr e a saída de cada desenho passo a passo foram corridas no contentor, os 18 códigos iniciais falham nos
+   testes, e as mensagens de erro que as lições citam são as do compilador ou da JVM. Lições e enunciados desenhados pelo
+   leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K3a — C++, unidades 1 a 6 (2026-12-26)
+
+Seis lições em inglês e pt-AO (34 programas) e 18 desafios: o primeiro programa, variáveis e conversões, texto, `if` e
+`switch`, ciclos, funções. O primeiro desafio de cada unidade mantém o id, os testes, a solução e os pontos (na primeira, o
+código inicial passa a ser um programa para corrigir); os exercícios de copiar destas unidades saíram. O curso passa de 170
+para 164 passos, com a apresentação em português; o plugin passa à 2.1.0 (por publicar) e a imagem ao avaliador 0.11.0,
+porque as lições pedem o 0.9.0 ou mais novo.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 164 passaram, 0
+   falharam; `dxt plugin validate courses/cpp --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas de cinco das seis
+   perguntas e a saída de cada desenho passo a passo foram corridas no contentor, os 18 códigos iniciais falham nos
+   testes, e as mensagens de erro que as lições citam são as do compilador ou do programa. Lições e enunciados desenhados
+   pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K3b — C++, unidades 7 a 11 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (23 programas) e 15 desafios: referências e ponteiros, vectores e arrays, mapas e conjuntos,
+classes, RAII e ficheiros. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos;
+os exercícios de copiar destas unidades saíram. O curso passa de 164 para 159 passos, e o plugin continua na 2.1.0, ainda por
+publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 159 passaram, 0
+   falharam; `dxt plugin validate courses/cpp --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas de quatro das cinco
+   perguntas (a outra é sobre o que o `private` garante) e a saída de cada desenho passo a passo foram corridas no
+   contentor, os 15 códigos iniciais falham nos testes, e as mensagens de erro que as lições citam são as do compilador ou do
+   programa. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K3c — C++, unidades 12 a 15 (2026-12-27)
+
+Quatro lições em inglês e pt-AO (18 programas) e 12 desafios: ponteiros inteligentes, erros (excepções, `optional`,
+`variant`), algoritmos e lambdas, copiar e mover. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a
+solução e os pontos; os exercícios de copiar destas unidades saíram. O curso passa de 159 para 155 passos, e o plugin continua
+na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 155 passaram, 0
+   falharam; `dxt plugin validate courses/cpp --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas de duas das quatro
+   perguntas (as outras são sobre que tipo escolher) e a saída de cada desenho passo a passo foram corridas no contentor, os
+   12 códigos iniciais falham nos testes, e as mensagens de erro que as lições citam são as do compilador ou do programa.
+   Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K3d — C++, bases de dados (2026-12-27)
+
+Seis lições em inglês e pt-AO (22 programas, com a API em C do SQLite) e 18 desafios: consultas, transacções, WAL e ligações,
+N+1, paginação e índices. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os
+exercícios de copiar destas unidades saíram. O curso passa de 155 para 149 passos, e o plugin continua na 2.1.0, ainda por
+publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 149 passaram, 0
+   falharam; `dxt plugin validate courses/cpp --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: a saída de cada desenho passo a
+   passo foi corrida no contentor, os 18 códigos iniciais falham nos testes, e as mensagens de erro que as lições citam são as
+   do SQLite. As perguntas são de escolha, sem um programa que as prove. Lições e enunciados desenhados pelo leitor da app nas
+   duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K3e — C++, unidades 16 a 22 (2026-12-27)
+
+Sete lições em inglês e pt-AO (35 programas) e 21 desafios: modelos de função e de classe, conceitos, operadores e iteradores,
+threads, mutexes e atómicos, tarefas assíncronas. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a
+solução e os pontos; os exercícios de copiar destas unidades saíram. O curso passa de 149 para 142 passos, e o plugin continua na
+2.1.0, ainda por publicar. O teste do desafio `cpp-u21-x2-tickets` depende de uma corrida entre oito threads: em cinco corridas o
+código com defeito falhou sempre, e a solução passou sempre.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 142 passaram, 0
+   falharam; `dxt plugin validate courses/cpp --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas de cinco das sete
+   perguntas (as outras duas são sobre quando se pode ler um resultado e sobre uma corrida possível) e a saída de cada desenho
+   passo a passo foram corridas no contentor, os 21 códigos iniciais falham nos testes, e as mensagens de erro que as lições citam
+   são as do compilador ou da biblioteca. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K3f — C++, unidades 23 a 28 (2026-12-27)
+
+Seis lições em inglês e pt-AO (31 programas) e 18 desafios: pilhas e filas, listas ligadas, tabelas de dispersão, árvores
+binárias de pesquisa, ordenar e procurar, recursão e programação dinâmica. O primeiro desafio de cada unidade mantém o id, o
+código inicial, os testes, a solução e os pontos; os exercícios de copiar destas unidades saíram. O curso passa de 142 para 136
+passos e fica completo: todas as unidades são lições, e a apresentação diz isso nas duas línguas. O plugin continua na 2.1.0,
+ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 136 passaram, 0
+   falharam; `dxt plugin validate courses/cpp --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas de quatro das seis
+   perguntas (as outras duas comparam custos) e a saída de cada desenho passo a passo foram corridas no contentor, os 18 códigos
+   iniciais falham nos testes, e as mensagens de erro que as lições citam são as do compilador ou da biblioteca. Lições e
+   enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K4a — SQL, unidades 1 a 6 (2026-12-27)
+
+Seis lições em inglês e pt-AO (38 programas) e 18 desafios: `SELECT` e expressões, tabelas, filtros, ordenação, funções e
+`CASE`, totais. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os
+exercícios de copiar destas unidades saíram. O curso passa de 170 para 164 passos, com a apresentação em português; o plugin
+passa à 2.1.0 (por publicar) e a imagem ao avaliador 0.11.0, porque as lições pedem o 0.9.0 ou mais novo. A K4 fica dividida
+em seis fatias, como o C++.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 164 passaram, 0
+   falharam; `dxt plugin validate courses/sql --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas das seis perguntas
+   e a saída de cada desenho passo a passo foram corridas no contentor, os 18 códigos iniciais falham nos testes, e as
+   mensagens de erro que as lições citam são as do SQLite. Lições e enunciados desenhados pelo leitor da app nas duas línguas,
+   sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+Um defeito anotado, fora da fatia: ao correr um programa de SQL, duas instruções na mesma linha dão «You can only execute one
+statement at a time» (o `run_cmd` do SQL em `crates/tutor-eval/src/plugin.rs` só separa as instruções no fim da linha).
+
+### K4b — SQL, unidades 7 a 11 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (31 programas) e 15 desafios: grupos, junções, junções externas, subconsultas e operações de
+conjuntos. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
+copiar destas unidades saíram. O curso passa de 164 para 159 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 159 passaram, 0
+   falharam; `dxt plugin validate courses/sql --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas das cinco perguntas e a saída de cada
+   desenho passo a passo foram corridas no contentor, os 15 códigos iniciais falham nos testes, e as mensagens de erro que as
+   lições citam são as do SQLite. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K4c — SQL, unidades 12 a 15 (2026-12-27)
+
+Quatro lições em inglês e pt-AO (22 programas) e 12 desafios: mudar dados, restrições, desenho de tabelas e a lógica do
+`NULL`. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
+copiar destas unidades saíram. O curso passa de 159 para 155 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 155 passaram, 0
+   falharam; `dxt plugin validate courses/sql --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas das três perguntas que se podem correr e a saída de cada
+   desenho passo a passo foram corridas no contentor, os 12 códigos iniciais falham nos testes, e as mensagens de erro que as
+   lições citam são as do SQLite. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K4d — SQL, as seis unidades de bases de dados (2026-12-27)
+
+Seis lições em inglês e pt-AO (28 programas) e 18 desafios: transacções, índices e planos, o N+1, paginação, vistas e
+`ON CONFLICT`. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
+copiar destas unidades saíram. O curso passa de 155 para 149 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 149 passaram, 0
+   falharam; `dxt plugin validate courses/sql --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas das duas perguntas que se podem correr e a saída de cada
+   desenho passo a passo foram corridas no contentor, os 18 códigos iniciais falham nos testes, e as mensagens de erro que as
+   lições citam são as do SQLite. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K4e — SQL, unidades 16 a 22 (2026-12-27)
+
+Sete lições em inglês e pt-AO (32 programas) e 21 desafios: `WITH`, recursão, janelas, JSON, datas e gatilhos. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
+copiar destas unidades saíram. O curso passa de 149 para 142 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 142 passaram, 0
+   falharam; `dxt plugin validate courses/sql --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas das cinco perguntas que se podem correr e a saída de cada
+   desenho passo a passo foram corridas no contentor, os 21 códigos iniciais falham nos testes, e as mensagens de erro que as
+   lições citam são as do SQLite. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
 
 ## Riscos
 

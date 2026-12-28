@@ -7,9 +7,8 @@ import { bootApp, store } from "./harness";
 
 /* A paleta de comandos: uma só língua, a procura nas duas, por relevância, com os usados há pouco no topo. */
 type Cmd = [string, string, () => unknown];
-const no = (): null => null;
 const cmds: Cmd[] = [["Git: Push", "", vi.fn()], ["Debug: Stop", "", vi.fn()], ["Help: Welcome", "", vi.fn()], ["Ajuda: Bem-vindo", "F1", vi.fn()], ["Git: File History", "", vi.fn()]];
-const tr = (s: string) => (s === "Help: Welcome" ? "Ajuda: Bem-vindo" : null);
+const welcome = ["Help: Welcome", "Ajuda: Bem-vindo"] as const, tr = (s: string) => (welcome.includes(s as never) ? welcome : undefined);
 const names = (xs: { group: string; title: string }[]) => xs.map((c) => `${c.group}: ${c.title}`);
 
 describe("comandos da paleta", () => {
@@ -20,7 +19,7 @@ describe("comandos da paleta", () => {
   });
 
   it("em inglês, um grupo registado em português lê-se em inglês", () => {
-    expect(names(paletteCommands([["Ver: Explorer", "", vi.fn()], ["Debug: Stop", "", vi.fn()]], true, no))).toEqual(["View: Explorer", "Debug: Stop"]);
+    expect(names(paletteCommands([["Ver: Explorer", "", vi.fn()], ["Debug: Stop", "", vi.fn()]], true))).toEqual(["View: Explorer", "Debug: Stop"]);
   });
 
   it("procura nas duas línguas, sem acentos, e o mais próximo vem primeiro", () => {
@@ -41,7 +40,7 @@ describe("comandos da paleta", () => {
   it("um rótulo que vem de um catálogo lê-se na língua da interface e encontra-se nas duas", () => {
     const pairs = labelPairs({ en: { a: "File: New file…" }, ptAO: { a: "Ficheiro: Novo ficheiro…" } });
     for (const born of ["File: New file…", "Ficheiro: Novo ficheiro…"]) {
-      const [pt] = paletteCommands([[born, "", vi.fn()]], false, no, pairs), [en] = paletteCommands([[born, "", vi.fn()]], true, no, pairs);
+      const [pt] = paletteCommands([[born, "", vi.fn()]], false, pairs), [en] = paletteCommands([[born, "", vi.fn()]], true, pairs);
       expect(names([pt, en])).toEqual(["Ficheiro: Novo ficheiro…", "File: New file…"]);
       for (const c of [pt, en]) for (const q of ["new file", "novo fich", "file: new"]) expect(rankCommand(q, c), q).toBeGreaterThanOrEqual(0);
     }
@@ -49,7 +48,7 @@ describe("comandos da paleta", () => {
 
   it("um rótulo de catálogo com um número também muda de língua", () => {
     const pairs = labelPairs({ en: { s: "Project: Run Sprint {n}" }, ptAO: { s: "Projecto: Correr o Sprint {n}" } });
-    expect(names(paletteCommands([["Project: Run Sprint 2", "", vi.fn()]], false, no, pairs))).toEqual(["Projecto: Correr o Sprint 2"]);
+    expect(names(paletteCommands([["Project: Run Sprint 2", "", vi.fn()]], false, pairs))).toEqual(["Projecto: Correr o Sprint 2"]);
     expect(pairs("Project: Run the Tests")).toBeUndefined();
   });
 
@@ -64,8 +63,7 @@ describe("na app", () => {
   afterEach(() => { store().layoutStore.locale = "en"; });
 
   it("nenhum comando registado fica em inglês com a interface em português", async () => {
-    const { trText } = await import("../src/features/i18n");
-    const same = paletteCommands(store().CMD as Cmd[], false, (s) => trText(s, false), labelPairs(LABELS_MESSAGES, COMMANDS_MESSAGES)).filter((c) => /\b(the|and|with|your|open|new|run|show|close|review|create|start|stop|toggle|select|changes|from)\b/i.test(c.title) && !/[ãáàâéêíóôõúç]|\b(de|da|do|para|com|os|as|um|uma)\b/i.test(c.title));
+    const same = paletteCommands(store().CMD as Cmd[], false, labelPairs(LABELS_MESSAGES, COMMANDS_MESSAGES)).filter((c) => /\b(the|and|with|your|open|new|run|show|close|review|create|start|stop|toggle|select|changes|from)\b/i.test(c.title) && !/[ãáàâéêíóôõúç]|\b(de|da|do|para|com|os|as|um|uma)\b/i.test(c.title));
     expect(same.map((c) => c.source)).toEqual([]);
     expect(Object.values(COMMAND_PT).every((t) => t.trim().length > 1)).toBe(true);
   });

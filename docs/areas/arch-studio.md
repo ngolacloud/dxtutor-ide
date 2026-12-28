@@ -25,6 +25,11 @@ features/arch/
   index.ts         raiz de composição; quem abre o separador importa `openArch`.
 ```
 
+- **Onde vive o desenho (ADR-0014 P1, 2026-12-24):** com uma pasta aberta, em `.dxtutor/arch.json` (o formato do
+  `.arch.json`, modelo e posições), versionado com o código; gravado a cada alteração pelo autosave, nunca só por abrir. Sem
+  pasta, no cliente. O desenho que uma pasta tinha no cliente abre com um aviso e passa ao ficheiro na primeira alteração.
+  O ficheiro que muda por fora (`workspace:changed` → `syncFile`) troca o desenho; um que não se lê (um conflito de merge)
+  nunca é escrito por cima. A app carrega sempre a pasta `.dxtutor/`, mesmo que o git a ignore.
 - **O modelo e as regras são do Rust:** `crates/tutor-eval/src/arch.rs` (Kind de eventos e
   de sistema, `groups`, `views`, `source`; regras com testes) e `arch/mermaid.rs` (ida e
   volta exacta via linhas `%% dxt:`). Nunca validar nem fazer parse de Mermaid no cliente.
@@ -38,7 +43,7 @@ features/arch/
   Studio aberto ou o primeiro pedido fala de arquitectura — `codev/domain/session-kind.ts`).
 - **A língua:** os textos vêm de dois catálogos por chave (en e pt-AO): `ui/messages.ts` (a vista) e
   `application/messages.ts` (perguntas, avisos e resultados, pela porta `copy`). A legenda das setas segue a língua da
-  interface, também no SVG exportado. O desenho leva `notr`: o motor de tradução não mexe nos nomes que a pessoa deu. As
+  interface, também no SVG exportado. O desenho leva `notr`: as teclas do macOS não se escrevem nos nomes que a pessoa deu. As
   mensagens da validação vêm do Rust e só existem em inglês. Prova-o `tests/arch.locale.test.ts`.
 - **Sem dados de demonstração:** o desenho nasce vazio; a referência «Docker vs Kubernetes»
   vive só em `ui-app/tests/fixtures/arch-reference.ts` (testes e e2e).

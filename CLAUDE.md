@@ -42,7 +42,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 453 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 457 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -59,9 +59,9 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   na thread da UI: enquanto dura, a janela não responde (medido em 2026-11-26: o `fsync` do SQLite e as leituras do
   keychain no arranque deram «not responding» com a máquina carregada). Comando novo nasce `async` (o trabalho bloqueante
   vai num `spawn_blocking` quando é longo). Ficam síncronos só os que dependem da ORDEM de chegada (teclas e tamanho do
-  terminal, mensagens a um agente/par/assistente em curso, ditado, gravações com debounce) e os puros e baratos.
+  terminal, mensagens a um agente/par/assistente em curso, gravações com debounce) e os puros e baratos.
 - **A11** — o CSP é a barreira entre um script e a shell da pessoa (o terminal, o `exec` e o `run_shell`): o
-  `script-src` é só `'self'`, o `frame-src` só desta máquina e o IPC só na janela `main` (sem `remote`). O passo `csp` do
+  `script-src` e o `style-src` são só `'self'` (nenhum estilo no markup nem `<style>` criado em execução: ADR-0012 B7), o `frame-src` só desta máquina e o IPC só na janela `main` (sem `remote`). O passo `csp` do
   auto-teste prova-o na app (inline, `eval`, `new Function`, `blob:`, `data:`, `javascript:` — nenhum corre). ADR-0013 S6.5.
 - **A12** — a página não corre `git` pelo `exec`: o git da UI vai pelos comandos `git_*` (as regras no backend) e o
   `exec` recusa-o (`GIT_VIA_EXEC`) fora do auto-teste. ADR-0012 B3.
@@ -181,9 +181,9 @@ dentro, dicas e limites. **É gerada, não se edita à mão.** Cada feature desc
 `visualizer.golden.test.ts` e `infra.golden.test.ts` comparam o markup renderizado contra snapshots (`__snapshots__/`). O harness (`ui-app/tests/harness.ts`) **strippa exactamente**
 `onclick`/`onchange`/`oninput`/`data-action`/`data-on` antes de comparar — logo
 todo o payload de uma acção viaja em `data-on` (um `data-*` à medida vazaria para o
-snapshot e partia-o). Desde a U6b do ADR-0004 o `golden()` também passa o markup pelo motor de
-tradução para inglês (`trNode`, `LOCALE='en'`, respeitando o `TR_SKIP`): os goldens mostram o que o
-utilizador vê em inglês, e um texto que passa a `t("chave")` deixa-os iguais. Um diff de golden = **o código mudou de comportamento visual**:
+snapshot e partia-o). Os testes correm com a interface em inglês e os textos vêm dos
+catálogos: os goldens mostram o que o utilizador vê em inglês (o motor que traduzia o markup saiu na C2h do
+ADR-0011). Um diff de golden = **o código mudou de comportamento visual**:
 corrige o código, não o snapshot. Só se regenera um golden com decisão deliberada e
 registada (mudança de UI aprovada), nunca para «fazer passar».
 
@@ -213,6 +213,10 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
   relida, a página não pára, uma `perf-out/` de 80 MB ignorada pelo `.git/info/exclude` não entra nem a faz crescer, CPU
   em repouso e memória privada no fim. Um limite só sobe com a medição que o justifica, nas notas. O `lsp-java`/`lsp-kotlin`
   falham sem diagnósticos (antes registavam `null` e passavam).
+- **A página só fica acordada com trabalho a decorrer** (`src-tauri/src/awake.rs`, 2026-12-27): no macOS a página de uma
+  janela que ninguém vê é suspensa, e a RESPOSTA de um comando não a acorda (um evento acorda). Um comando que trabalha
+  para a página enquanto a pessoa está longe (um turno, o programa depurado, um comando de um turno) toma um `awake::hold()`
+  enquanto dura; em repouso não corre nada. Pormenores e medições em [ui-shell](docs/areas/ui-shell.md).
 - **Memória devolvida:** o glibc guarda o que uma thread liberta na arena dela; depois do `load_workspace` (dezenas de
   MB passageiros) o `crate::trim_soon()` chama o `malloc_trim(0)` 3 s depois (medido: 152 → 108 MB com este repositório).
 - **Não redesenhar o que não mudou (P4, 2026-12-01).** O que pesa na thread da UI é o DOM, não o cálculo: o editor
@@ -260,7 +264,7 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
 - `docs/architecture/ADR-0011`…`ADR-0016` — UI limpa, backend limpo, segurança residual, Project/colaboração,
   Platform/SRE, depurador Python/Go.
 - `docs/plugins/README.md` — guia para quem escreve cursos (em inglês, para contribuidores).
-- `docs/architecture/ARCHITECTURE.md` — visão geral; §6 (CSP) liga a migração dos
-  `onclick` inline ao endurecimento de `script-src 'unsafe-inline'`.
+- `docs/architecture/ARCHITECTURE.md` — visão geral; §6 (CSP) o `script-src` e o `style-src`
+  só com `'self'`.
 - `docs/architecture/IPC-MATRIX.md` / `MIGRATION.md` — backend (comandos Tauri).
 - Contratos de sessão em `.claude/sessions/` (ver protocolo de sessão).

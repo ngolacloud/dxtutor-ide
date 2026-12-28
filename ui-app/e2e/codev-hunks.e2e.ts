@@ -206,6 +206,20 @@ test("RF-E07: Ctrl+Z right after the accepted block puts back exactly the text f
   await expect.poll(() => page.evaluate(() => (window as unknown as { __fake: { files: Record<string, string> } }).__fake.files["src/lib.rs"])).toBe(LIB);
 });
 
+test("typing right after an accepted block reaches the disk (the editor stays as it was when the file is read back)", async ({ page }) => {
+  await boot(page);
+  await askCodev(page, "corrige o E0382 em src/lib.rs");
+  await page.locator('.hk-bar [data-action="hunk-accept"]').click();
+  const ta = page.locator("#ed-ta");
+  await expect(page.locator(".hk-gate .gdone")).toContainText(/aplicada|applied/);
+  await expect(page.locator("#ed-hl .l.hk-new")).toHaveCount(0);
+  await expect(ta).toHaveValue(/while let Some\(_c\)/);
+  await ta.focus();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("// mine");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __fake: { files: Record<string, string> } }).__fake.files["src/lib.rs"])).toMatch(/while let Some\(_c\)[\s\S]*\/\/ mine/);
+});
+
 test("ADR-0018 G1: @symbol puts the code of a function in the message to the agent", async ({ page }) => {
   await boot(page);
   const input = page.locator("#ag-input");

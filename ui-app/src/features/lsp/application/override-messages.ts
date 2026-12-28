@@ -1,7 +1,7 @@
 /* Textos NOVOS da feature `lsp` para os overrides do registo de linguagens (LSP P2): o `lsp.json` do
    utilizador, o `.dxtutor/lsp.json` do projecto e a aprovação dos comandos que um projecto pede. Dados
-   puros: a aplicação recebe-os por uma porta `copy(chave)` e a UI por `translator`. O editor (`.ed`) está
-   fora do motor de tradução (TR_SKIP), por isso cada texto vem já na língua da interface. */
+   puros: a aplicação recebe-os por uma porta `copy(chave)` e a UI por `translator`. Cada texto vem já
+   na língua da interface. */
 import type { Messages } from "../../../app/i18n";
 
 export const LSP_OVERRIDE_MESSAGES = {

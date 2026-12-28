@@ -4,7 +4,12 @@
    caso de uso decide o que fazer com a resposta; a vista só a lê e mostra o erro. */
 
 import { collect, initialValue, type ElicitField, type ElicitForm, type ElicitRaw } from "../domain/elicit";
+import { isAcpSession } from "../domain/acp-engine";
+import { answerContent, formQuestions } from "../domain/question";
+import { translator } from "../../../app/i18n";
+import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import type { ElicitKey } from "./elicit-messages";
+import { fillQuestionCard } from "./question-card";
 
 type T = (k: ElicitKey, p?: Record<string, string | number>) => string;
 export type ElicitAction = "accept" | "decline" | "cancel";
@@ -95,8 +100,36 @@ export function showElicitForm(form: ElicitForm, t: T, decide: (c: ElicitChoice)
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-modal", "true");
   const inner = el("div", "dlg-box appr-box");
+  const agent = !!form.session && isAcpSession(form.session);
   const msg = el("p", "el-msg", form.message);
-  inner.append(el("h2", "", t("title", { server: form.server })), el("p", "appr-lede", t("lede")), msg);
+  inner.append(el("h2", "", t("title", { server: form.server })), el("p", "appr-lede", t(agent ? "ledeAgent" : "lede")));
+  // as perguntas de um agente são o mesmo cartão da conversa (aqui: o separador do agente, que não a tem)
+  const asked = agent ? formQuestions(form) : null;
+  if (asked) {
+    const card = el("div");
+    const close = (): void => {
+      document.removeEventListener("keydown", esc, true);
+      box.remove();
+    };
+    const esc = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      void decide({ action: "decline" }).then((x) => { if (x === null) close(); });
+    };
+    fillQuestionCard(card, { title: t("title", { server: form.server }), message: asked.message, questions: asked.questions, skippable: true }, translator(CODEV_CHAT_MESSAGES), async (a) => {
+      const e = await decide(a ? { action: "accept", content: answerContent(asked.questions, a) } : { action: "decline" });
+      if (e === null) close();
+      return e;
+    });
+    inner.replaceChildren(el("p", "appr-lede", t("ledeAgent")), card);
+    box.append(inner);
+    document.body.append(box);
+    document.addEventListener("keydown", esc, true);
+    setTimeout(() => card.querySelector<HTMLElement>("button, input")?.focus(), 0);
+    return close;
+  }
+  inner.append(msg);
   const inputs = new Map<string, Control>();
   for (const f of form.fields) {
     const row = el(f.kind.type === "multiChoice" ? "div" : "label", "el-row");
