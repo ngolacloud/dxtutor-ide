@@ -66,6 +66,15 @@ e o que falhou vê-se à primeira. É uma mudança VISUAL aprovada (o markup das
   runners e o histórico são secções à largura do pane, separadas por uma linha), as contagens são texto sem moldura e o nome do
   teste vem antes do módulo (`testName` em `ui/bits.ts`): num pane estreito corta-se o módulo, nunca o nome.
 
+## O Python do projecto (2026-12-27)
+
+- **O ambiente virtual da pasta primeiro** (`.venv`, senão `venv`), depois o `python3`: `testrun::python` nos runners e na cobertura,
+  `dbglang::python_for` num só teste, `withPython` na corrida ao vivo. O `python` sozinho não existe no macOS.
+- **O comando detectado (`projectCmd`) diz sempre `python3`**, porque também corre em worktrees, onde o `.venv` não existe. Só a corrida na
+  pasta aberta o troca (porta `resolve` do `live-runner`), e só se for o da convenção: um comando escrito em `.dxtutor/commands.json` corre tal e qual.
+- **Listar os runners nunca corre o Python da pasta** (pode ter vindo com o repositório): os módulos lêem-se nos ficheiros do ambiente (`venv_has`).
+- **Um comando que falha sem correr testes** (`LiveRun.cause`) mostra o que disse; «não compilou» fica para erros de compilação.
+
 ## Cobertura (ADR-0018 G6)
 
 - **Um âmbito, não um comando novo:** `test_run` com `{kind:"coverage"}` corre a suite inteira com a ferramenta de cobertura do

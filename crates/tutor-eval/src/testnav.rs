@@ -165,7 +165,8 @@ pub fn run_suite(root: &Path) -> TestRun {
         SuiteKind::Go => run_whole(root, "go", &["test", "./..."], true, go_suite_passed),
         SuiteKind::Python => run_whole(
             root,
-            "python3",
+            &crate::dbglang::python_for(&[root])
+                .map_or("python3".into(), |p| p.display().to_string()),
             &["-m", "unittest", "discover", "-s", ".", "-t", ".", "-v"],
             true,
             |o| python_test_outcome(o) == Outcome::Passed,
@@ -484,8 +485,8 @@ pub(crate) fn python_test_names(code: &str) -> Vec<(String, u32)> {
     out
 }
 
-/// Run a single Python test by name via `python3 -m unittest discover -k <name> -v` in
-/// `root` (unittest is always present; `-k` filters by name, no module path needed).
+/// Run a single Python test by name via `python -m unittest discover -k <name> -v` in
+/// `root`, with its virtual environment or `python3` (unittest is always present; `-k` filters by name, no module path needed).
 pub fn run_python_test(root: &Path, name: &str) -> TestRun {
     let scratch = match tempfile::tempdir() {
         Ok(d) => d,
@@ -497,7 +498,8 @@ pub fn run_python_test(root: &Path, name: &str) -> TestRun {
             }
         }
     };
-    let mut cmd = Command::new("python3");
+    let mut cmd =
+        Command::new(crate::dbglang::python_for(&[root]).unwrap_or_else(|| "python3".into()));
     cmd.args([
         "-m", "unittest", "discover", "-s", ".", "-t", ".", "-k", name, "-v",
     ]);
