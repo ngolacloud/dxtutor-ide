@@ -337,13 +337,13 @@ id = "thrown-away"
 code = '''
 FROM docker.io/library/alpine:3.24.4
 
-### $ podman run --rm app sh -c 'echo closed > /note.txt; cat /note.txt'
-### $ podman run --rm app sh -c 'cat /note.txt 2>/dev/null || echo "no note here"'
+### $ podman run --rm app sh -c 'echo closed > /tmp/note.txt; cat /tmp/note.txt'
+### $ podman run --rm app sh -c 'cat /tmp/note.txt 2>/dev/null || echo "no note here"'
 '''
 output = '''
-$ podman run --rm app sh -c 'echo closed > /note.txt; cat /note.txt'
+$ podman run --rm app sh -c 'echo closed > /tmp/note.txt; cat /tmp/note.txt'
 closed
-$ podman run --rm app sh -c 'cat /note.txt 2>/dev/null || echo "no note here"'
+$ podman run --rm app sh -c 'cat /tmp/note.txt 2>/dev/null || echo "no note here"'
 no note here
 '''
 note.en = '''

@@ -676,7 +676,7 @@ IDE que o faz): a lição di-lo, e as saídas que ela mostra vêm do `docker exe
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono. Por provar: o
-   Podman (a VM desta máquina está parada; o CI corre-o em Linux) e o avaliador publicado.
+   Podman (a VM desta máquina está parada; o CI corre-o em Linux).
 
 ### K7d — Podman, unidades 1 a 5 (2026-12-27)
 
@@ -687,7 +687,7 @@ pessoa, o `--no-cache` com o `--build-arg` (o Buildah 1.33 pode trazer da cache 
 `--read-only` deixa abertos. Os cinco projectos são os que o curso já tinha, com o mesmo id, ficheiros, verificações, solução e
 pontos, e agora com o enunciado em português e dicas. O curso continua com 10 unidades e 40 passos, na 2.1.0 (por publicar).
 
-Antes do merge: o digest do avaliador 0.12.0 também no `Containerfile` deste curso.
+O `Containerfile` deste curso também fixa o avaliador 0.12.0 publicado.
 
 1. **Testes automáticos:** os 20 passos das cinco unidades num Docker a sério (29.10.2, arm64), pelo caminho da IDE, com uma cópia do
    curso traduzida para `docker`: a saída de cada programa é a que a lição mostra, os erros citados aparecem, as soluções passam e
