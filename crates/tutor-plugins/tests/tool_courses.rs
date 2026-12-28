@@ -72,7 +72,8 @@ fn a_check_on_a_file_the_step_does_not_have_is_an_error() {
     let d = mutated(|t| t.replacen(r#"file = "pod.yaml""#, r#"file = "pods.yml""#, 1));
     let e = report(d.path()).errors.join("\n");
     assert!(
-        e.contains("step `k8s-u1-x2-first-pod`") && e.contains("`pods.yml` is not a file of the step"),
+        e.contains("step `k8s-u1-x2-first-pod`")
+            && e.contains("`pods.yml` is not a file of the step"),
         "{e}"
     );
 }

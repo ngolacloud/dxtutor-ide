@@ -747,6 +747,27 @@ imagem dele tem de ser publicada (ordem do dono) antes de o curso a poder fixar.
 3. **e2e:** não se aplica: a UI não muda.
 4. **Ao vivo:** por provar no cluster de prática, com a K8d: criá-lo e descarregar as imagens pede o OK do dono.
 
+### K8b — Kubernetes, unidades 1 a 6 (2026-12-27)
+
+Seis lições em inglês e pt-AO (34 programas), todas sem cluster: objectos e YAML, Pods, etiquetas e Deployments, Services, ConfigMaps e
+Secrets, sondas. O «Correr» usa o leitor do dxtutor e o `kubectl kustomize` (K8a); cada lição diz de quem é a mensagem, e distingue o
+que o Kubernetes recusa do que aceita sem funcionar (um Service sem Pods, uma chave que não existe). Doze desafios novos, dois por
+unidade, em formato de projecto com o seu `checks.toml`. Os seis projectos mantêm o id, os ficheiros, as verificações, a solução e os
+pontos, com o enunciado em português e dicas. Os passos de conceito e os exercícios de copiar destas unidades saíram. O curso continua
+com 18 unidades e 72 passos, na 2.1.0 (por publicar).
+
+Antes do merge: publicar o avaliador 0.13.0 (ordem do dono) e fixar o digest dele no `Containerfile` do curso, que ainda aponta para a
+0.11.0, sem o «Correr» destas lições.
+
+1. **Testes automáticos:** com o `kubectl` 1.36.1, pelo caminho do avaliador, os 24 passos das seis unidades: a saída de cada programa é
+   a que a lição mostra, os erros citados aparecem, as versões corrigidas correm, as soluções passam e os códigos iniciais falham.
+   `dxt plugin validate courses/kubernetes --strict`: 0 avisos; `cargo test` do `tutor-core`, do `tutor-plugins`, do `tutor-grade` e do
+   `tutor-course-env` sem falhas; `ui:test` 2837/2837; arch, formato, lint e fmt a 0. Lições e enunciados desenhados pelo leitor da app
+   nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** não se aplica: o leitor de lições não muda.
+4. **Ao vivo:** não se aplica à fatia: estas unidades não usam cluster. Por provar: o avaliador publicado.
+
 ## Riscos
 
 O que já custou tempo: um programa que lança uma excepção num bloco `run` falha a unidade; uma saída com acentos pode
