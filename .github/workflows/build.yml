@@ -82,7 +82,27 @@ jobs:
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('dxtutor IDE {0}', github.ref_name) || '' }}
           releaseDraft: true
+          releaseBody: |
+            **Instalar em cada sistema:** https://ngolacloud.github.io/dxtutor-ide/guia/instalar
+
+            | Sistema | Ficheiro |
+            |---|---|
+            | macOS 13.3 ou mais recente (Apple Silicon e Intel) | `_universal.dmg` |
+            | Windows 10 e 11 (64 bits) | `_x64-setup.exe` ou `_x64_en-US.msi` |
+            | Debian 12+, Ubuntu 22.04+ (64 bits) | `_amd64.deb` |
+            | Fedora e outros com RPM (64 bits) | `.x86_64.rpm` |
+            | Outras distribuições Linux (64 bits) | `_amd64.AppImage` |
+
+            O `SHA256SUMS.txt` tem a soma de cada ficheiro.
+          # À mão não há release: os instaladores ficam na corrida, para se experimentarem antes da tag
+          uploadWorkflowArtifacts: ${{ github.event_name == 'workflow_dispatch' }}
           args: ${{ matrix.args }} ${{ steps.conf.outputs.args }}
+      # Cada pacote instala-se como a pessoa o faz e a app arranca (um rascunho com um instalador partido vê-se aqui)
+      - if: matrix.os != 'windows-latest'
+        run: bash scripts/install-check.sh
+      - if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: ./scripts/install-check.ps1
       # A prova de que o que sai está assinado (quando há com quê): o Gatekeeper aceita a app e o ticket da
       # notarização está agrafado.
       - if: matrix.os == 'macos-latest'
@@ -91,7 +111,7 @@ jobs:
           HAS_APPLE: ${{ secrets.APPLE_CERTIFICATE != '' }}
           HAS_NOTARY: ${{ secrets.APPLE_API_KEY_P8 != '' }}
         run: |
-          [ "$HAS_APPLE" = true ] || { echo "macOS: sem certificado, a app sai sem assinatura"; exit 0; }
+          [ "$HAS_APPLE" = true ] || { echo "macOS: sem certificado, a app leva só a assinatura local (ad hoc)"; exit 0; }
           app=$(find target -maxdepth 6 -type d -path '*/bundle/macos/*.app' | head -1)
           codesign --verify --deep --strict --verbose=2 "$app"
           if [ "$HAS_NOTARY" = true ]; then
@@ -107,3 +127,26 @@ jobs:
             if ($s.Status -ne 'Valid') { throw "$($f.Name): $($s.Status)" }
             Write-Host "$($f.Name): $($s.SignerCertificate.Subject)"
           }
+
+  # As somas de tudo o que a release leva, tiradas dos ficheiros que lá estão (e não dos da compilação)
+  checksums:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - run: |
+          mkdir assets && cd assets
+          gh release download "$TAG"
+          for p in '*_universal.dmg' '*_x64-setup.exe' '*.msi' '*_amd64.deb' '*.x86_64.rpm' '*_amd64.AppImage'; do
+            compgen -G "$p" >/dev/null || { echo "::error::the release has no $p"; exit 1; }
+          done
+          rm -f SHA256SUMS.txt
+          sha256sum -- * > ../SHA256SUMS.txt
+          cat ../SHA256SUMS.txt
+          gh release upload "$TAG" ../SHA256SUMS.txt --clobber
