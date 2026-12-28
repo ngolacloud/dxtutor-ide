@@ -387,6 +387,27 @@ fn key_value(line: &str) -> Option<(String, String)> {
     Some((f, v.to_string()))
 }
 
+/// A heading below an item's own (`### Critérios:`, `#### **Code**`) as the key line it stands for: without the marks,
+/// and with the colon when it is one of the keys that hold a list.
+fn sub_heading(line: &str) -> Option<String> {
+    let h = line.trim_start().strip_prefix("###")?;
+    let h = h.trim_start_matches('#');
+    if !h.starts_with([' ', '\t']) {
+        return None;
+    }
+    let h = h.trim().trim_end_matches('#').trim_end();
+    let key = fold(h.trim_matches('*').trim());
+    let holds_a_list = CRITERIA_KEYS
+        .iter()
+        .chain(CODE_KEYS)
+        .any(|k| fold(k) == key);
+    Some(if holds_a_list {
+        format!("{h}:")
+    } else {
+        h.to_string()
+    })
+}
+
 /// A2: the MoSCoW priority an item says (`must`, `should`, `could`, `wont`), if it says one the rules know.
 pub fn priority(it: &Item) -> Option<&'static str> {
     field(it, &["prioridade", "priority"]).and_then(|p| canon(PRIORITIES, p))
@@ -495,6 +516,9 @@ fn parse_items(text: &str, file: &str) -> (Vec<Item>, Vec<Problem>) {
         }
         body.push_str(t);
         body.push('\n');
+        // `### Critérios:` (or without the colon) is the same as `Critérios:`: small models write it as a heading
+        let heading = sub_heading(t);
+        let t = heading.as_deref().unwrap_or(t);
         let indented = raw.starts_with("  ") || raw.starts_with('\t');
         let is_list = t.trim_start().starts_with(['-', '*', '+'])
             || t.trim_start()
@@ -1479,6 +1503,37 @@ mod tests {
         // no specification: nothing to follow
         let e = tempfile::tempdir().unwrap();
         assert!(follow(&load(e.path()), &v(&["src/x.ts"]), &v(&["RF-1"])).is_empty());
+    }
+
+    /// Seen with a small model behind the guided door: it wrote `### Critérios:`, was refused, and rewrote the file
+    /// over and over.
+    #[test]
+    fn the_criteria_may_be_under_a_heading() {
+        for h in [
+            "### Critérios:",
+            "### Critérios",
+            "#### Critérios de aceitação:",
+            "### **Critérios:**",
+            "### **Acceptance criteria**",
+            "### criterios ###",
+        ] {
+            let d = tempfile::tempdir().unwrap();
+            write(
+                d.path(),
+                "docs/spec/requirements.md",
+                &format!("## RF-1 — Somar\n\nPrioridade: Must\n\n{h}\n\n- Dado dois números, quando os somo, então vejo o total\n1. Dado um texto, quando o somo, então é recusado\n\n### Código\n- src/soma.py\n\n### Notas\n- isto não é um critério\n\n## RF-2 — Outro\nPrioridade: Must\n"),
+            );
+            let s = load(d.path());
+            let rf = &s.requirements[0];
+            assert_eq!(rf.criteria.len(), 2, "{h}: {rf:?}");
+            assert_eq!(rf.code, vec!["src/soma.py"], "{h}");
+            let problems = check(&s);
+            assert!(problems.iter().all(|p| p.id != "RF-1"), "{h}: {problems:?}");
+            // an item without criteria is still said
+            assert!(problems
+                .iter()
+                .any(|p| p.id == "RF-2" && p.code == "NO_CRITERIA"));
+        }
     }
 
     #[test]
