@@ -49,6 +49,8 @@ test("Go, Python (com e sem ruff), Maven, .NET; e projecto desconhecido", () => 
   expect(detectCommands({ "go.mod": "" }).test?.cmd).toBe("go test ./...");
   expect(detectCommands({ "pyproject.toml": "[tool.ruff]\n" }).lint?.cmd).toBe("ruff check .");
   expect(detectCommands({ "pyproject.toml": "" }).lint).toBe(null);
+  // o macOS só traz `python3`
+  expect(detectCommands({ "pytest.ini": "" }).test).toEqual({ cmd: "python3 -m pytest -q", from: "pytest.ini", trusted: true });
   expect(detectCommands({ "pom.xml": "" }).test?.cmd).toBe("mvn -q test");
   expect(detectCommands({ "App.sln": "" }).test?.cmd).toBe("dotnet test");
   expect(detectCommands({ "sub/App.csproj": "" }).test).toBe(null);
