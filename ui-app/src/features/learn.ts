@@ -171,14 +171,14 @@ function refreshCatalog(force=false):Promise<void>{
   return CATALOG_P;
 }
 function ltPluginPanel():string{
-  if(!tauriCourseGateway.available())return `<div class="onb-plug"><p class="onb-hint">More languages install as course plugins in the desktop app.</p></div>`;
+  if(!tauriCourseGateway.available())return `<div class="onb-plug"><p class="onb-hint">${tt("pluginsInDesktop")}</p></div>`;
   const rows=PLUGINS.map(p=>`<div class="onb-prow"><span class="g">${p.language?p.language.icon:'⚠'}</span><span class="nm"><b>${esc(p.name)}</b> <small>${esc(p.version)}</small><small class="src notr">${esc(p.error||p.source)}</small></span><button class="lnk" data-action="lt-remove" data-on="${esc(p.id)}" ${LT_PLUG.busy?'disabled':''}>${txt("remove")}</button></div>`).join('');
-  return `<div class="onb-plug"><h3>Course plugins</h3><div class="onb-pin"><input id="onb-src" class="notr" placeholder="python · owner/repo · https://github.com/owner/repo · ./folder" spellcheck="false" ${LT_PLUG.busy?'disabled':''}><button class="mini pri" data-action="lt-install" ${LT_PLUG.busy?'disabled':''}>${LT_PLUG.busy?'Working…':'Install'}</button></div>${LT_PLUG.text?`<p class="onb-msg${LT_PLUG.bad?' bad':''}">${esc(LT_PLUG.text)}</p>`:''}${CATALOG==='loading'?'<p class="onb-hint">Loading installed courses…</p>':''}${rows?`<div class="onb-plist">${rows}</div>`:''}<p class="onb-hint">Anyone can publish a course: create one with <code>dxt plugin new</code> and push it to GitHub.</p></div>`;
+  return `<div class="onb-plug"><h3>${tt("coursePlugins")}</h3><div class="onb-pin"><input id="onb-src" class="notr" placeholder="python · owner/repo · https://github.com/owner/repo · ./folder" spellcheck="false" ${LT_PLUG.busy?'disabled':''}><button class="mini pri" data-action="lt-install" ${LT_PLUG.busy?'disabled':''}>${LT_PLUG.busy?tt("working"):tt("install")}</button></div>${LT_PLUG.text?`<p class="onb-msg${LT_PLUG.bad?' bad':''}">${esc(LT_PLUG.text)}</p>`:''}${CATALOG==='loading'?`<p class="onb-hint">${tt("loadingCourses")}</p>`:''}${rows?`<div class="onb-plist">${rows}</div>`:''}<p class="onb-hint">${tt("anyoneCanPublish",{cmd:"<code>dxt plugin new</code>"})}</p></div>`;
 }
 async function ltInstall(source:string){
-  LT_PLUG={busy:true,text:`Installing ${source.trim()}…`,bad:false,id:source.trim()};if(onbOpenAt1())ltOnboard(1);
+  LT_PLUG={busy:true,text:tt("installingSource",{source:source.trim()}),bad:false,id:source.trim()};if(onbOpenAt1())ltOnboard(1);
   try{const r=await installPlugin(tauriCourseGateway,source);
-    LT_PLUG={busy:false,bad:false,text:`${r.replaced?`Updated ${r.languageName} ${r.replaced} → ${r.version}`:`Installed ${r.languageName} ${r.version}`}${r.warnings.length?` · ${r.warnings.length} content warning(s)`:''}`};
+    LT_PLUG={busy:false,bad:false,text:`${r.replaced?tt("pluginUpdated",{name:r.languageName,from:r.replaced,version:r.version}):tt("pluginInstalled",{name:r.languageName,version:r.version})}${r.warnings.length?` · ${tt("contentWarnings",{n:r.warnings.length})}`:''}`};
     /* Uma versão nova do curso é outra imagem: o estado da preparação e o erro da última avaliação já não valem. */
     for(const k of Object.keys(LT_PREP))delete LT_PREP[k];
     LT_SUB=null;
