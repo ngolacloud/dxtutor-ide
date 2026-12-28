@@ -135,6 +135,7 @@ const TABLE: &[(&str, Risk)] = &[
     ("cargo fmt --check", S),
     ("go test ./...", S),
     ("python -m pytest -q", S),
+    (".venv/bin/python -m pytest -q", S),
     ("npx tsc --noEmit", S),
     ("wc -l src/*.rs | sort -n", S),
     ("cargo test 2>&1 | tail -20", S),
