@@ -252,6 +252,13 @@ O avaliador continua no devcontainer, sem motor e sem rede. Os comandos de conte
   (≈4 min), pára ao fim de 20 min sem uso (recomeça com o `cluster start` em ≈10 s, mas a API só responde depois: 1–3 min com a máquina carregada; a IDE espera pelo `/readyz`) e só sai com «Delete cluster». Sem delonix ou kubectl,
   os passos ao vivo respondem `LIVE_UNAVAILABLE` (saltados no `--check`) e os outros avaliam-se. Desde a F4a a IDE já não
   tem o caminho do kind: um curso sem devcontainer pede para ser actualizado.
+- **Kubernetes ao vivo num Mac** (2026-12-28): o `delonix` do macOS leva os comandos a uma máquina Linux e lê o `DELONIX_ROOT`
+  como o sítio dessa máquina; com o do cluster respondia `no such machine "default" on this host`, e o cluster nunca se criava. A
+  IDE corre agora o motor dentro da máquina da pessoa (`delonix machine ssh`), com o armazenamento e o kubeconfig numa pasta só do
+  cluster (`~/.local/share/dxtutor-practice` de lá), os `sbin` no PATH e um cgroup delegado, e copia o kubeconfig para a pasta
+  dela. A máquina tem de existir e estar ligada (`delonix machine init`/`start`): a IDE não a cria nem a arranca, diz o que falta.
+  Provado num Mac (Delonix 0.2.1) só com este código: preparar (65 s), criar (208 s), os sete projectos ao vivo com a
+  solução a passar e o código inicial a falhar, parar por falta de uso, recomeçar (33 s) e apagar.
 - **Publicado** (2026-12-01): o avaliador 0.11.0 (`ghcr.io/ngolacloud/dxtutor-grade:0.11.0@sha256:cdd5ef23…`, atestado),
   fixado no `.devcontainer/` do curso de Kubernetes; o curso republicado em 2.0.0.
 
