@@ -811,9 +811,9 @@ tag e recusa um digest diferente do fixado. Volta a acontecer quando uma das out
    programa é a que a lição mostra, os erros citados aparecem, as versões corrigidas correm; nos sete projectos a solução passa e o
    código inicial falha. Por provar: o avaliador publicado e o «Correr» na janela.
 
-**Defeito encontrado, por corrigir (fora da fatia):** num Mac o cluster de prática não se cria pela IDE. O cluster usa um
-`DELONIX_ROOT` só dele, e no macOS a máquina Linux do Delonix procura-se dentro dessa pasta: `no such machine "default" on this host`.
-A prova acima correu o Delonix dentro da máquina que já existia, por um guião de fora do repositório.
+**Defeito encontrado, já corrigido (#660):** num Mac o cluster de prática não se criava pela IDE (`no such machine "default" on this
+host`). A prova acima correu o Delonix dentro da máquina que já existia, por um guião de fora do repositório; a do #660 correu os sete
+projectos ao vivo só com o código da IDE.
 
 ## Riscos
 
