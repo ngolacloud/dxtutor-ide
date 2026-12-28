@@ -104,6 +104,17 @@ pub fn run_project_suite(root: &Path) -> Result<SuiteRun, TestError> {
             stderr: out.stderr,
         })
     } else {
+        // on this machine a Python project runs with its own virtual environment (the container has its own Python)
+        let cmd = &match (
+            cmd.strip_prefix("python3 "),
+            tutor_eval::dbglang::venv_of(&[root]),
+        ) {
+            (Some(rest), Some((_, python))) => format!(
+                "{} {rest}",
+                tutor_eval::lspinstall::sh_quote(&python.display().to_string())
+            ),
+            _ => cmd.to_string(),
+        };
         let out = Command::new("sh")
             .arg("-lc")
             .arg(cmd)
