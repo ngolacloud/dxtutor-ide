@@ -300,7 +300,7 @@ separated by `|`; start each statement on a new line. The challenges are graded 
 with top-level code, built with `swiftc -O -swift-version 6`. A warning is printed before the output, so a program to run
 must compile without any; and in an optimised build a trap (a range backwards, an index out of bounds) stops the program
 without a message, so cite compile errors. The challenges hold only declarations and are graded by hidden `test(...)` cases.
-`courses/django` (`dj-u01-views` to `dj-u05-forms`, for now) is the same for a framework: a lesson program is one Python file
+`courses/django` (`dj-u01-views` to `dj-u09-reviews`) is the same for a framework: a lesson program is one Python file
 that configures Django itself (`settings.configure(...)`, then `django.setup()`), and a program with models declares itself as
 an app with `INSTALLED_APPS=[__name__]`, without which the way back of a `ForeignKey` does not exist. Each unit has two
 one-file challenges, graded by hidden `unittest` cases, and ends in a project step graded with `python manage.py test`.

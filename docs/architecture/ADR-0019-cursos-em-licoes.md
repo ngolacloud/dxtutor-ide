@@ -51,8 +51,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K5d | Swift: 17 a 21 (JSON, datas, tratar texto, igualdade e hash, tipos de valor) | 5 | feita (#657, 2026-12-27); provas abaixo |
 | K5e | Swift: 22 a 28 (async/await, grupos de tarefas, actores, sequências assíncronas, result builders, ARC, iteradores) | 7 | feita (#658, 2026-12-27); provas abaixo |
 | K5f | Swift: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#659, 2026-12-27); provas abaixo |
-| K6a | Django: 1 a 5 (vistas e URLs, modelos e migrações, o ORM, templates, formulários) | 5 | em PR (2026-12-27); provas abaixo |
-| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | por fazer |
+| K6a | Django: 1 a 5 (vistas e URLs, modelos e migrações, o ORM, templates, formulários) | 5 | feita (#661, 2026-12-27); provas abaixo |
+| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | em PR (2026-12-27); provas abaixo |
 | K7 | Docker e Podman | 10 + 10 | por fazer |
 | K8 | Kubernetes | 18 | por fazer |
 | K9 | Dxjs, Seiva e Delonix | 12 + 7 + 9 | por fazer |
@@ -577,6 +577,24 @@ A regra do `tutor-core` para as unidades de lições pedia um `gabarito` a cada 
 
 Por fazer fora da fatia: a explicação da solução de um passo de projecto (`project.explanation`) só existe em inglês, porque o
 formato não tem campo para a tradução.
+
+### K6b — Django, unidades 6 a 9 (2026-12-27)
+
+Quatro lições em inglês e pt-AO (23 programas) e 8 desafios de um só ficheiro: o admin, testar código Django, uma API em JSON, e as
+peças do projecto final (validadores, médias, `commit=False`, `transaction.atomic`). Os quatro projectos mantêm o id, os ficheiros,
+os testes, a solução e os pontos, com o enunciado em português e dicas. Os passos de conceito e os exercícios de copiar que restavam
+saíram: as 9 unidades são lições, a apresentação e o README passam a dizê-lo, e o curso continua com 36 passos, na 2.1.0 (por
+publicar).
+
+1. **Testes automáticos:** `dxtutor-grade --check` numa imagem com o mesmo Python 3.12 e o mesmo Django 5.2.19 (pelos sha256 do
+   curso), com as opções sem rede (arm64): 36 passaram, 0 falharam; `dxt plugin validate courses/django --strict`: 0 avisos;
+   `ui:test` 2828/2828; `cargo test` do `tutor-core`, do `tutor-plugins` e do `tutor-grade` 131/131, e o `django_course` do
+   `tutor-cli` 2/2; arch, formato, lint, clippy e fmt a 0. À parte: a saída de cada desenho passo a passo foi corrida no
+   contentor, os 8 códigos iniciais novos falham nos testes, e as mensagens de erro que as lições citam são as do Django. Lições
+   e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
 
 ## Riscos
 
