@@ -61,7 +61,7 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K8a | Kubernetes: o «Correr» das lições, com e sem cluster (avaliador 0.13.0) | código | em PR (2026-12-27); provas abaixo |
 | K8b | Kubernetes: 1 a 6 (objectos, Pods, Deployments, Services, configuração, sondas) | 6 | em PR (2026-12-27); provas abaixo |
 | K8c | Kubernetes: 7 a 11 (recursos, namespaces, Ingress, Kustomize, projecto final) | 5 | em PR (2026-12-28); provas abaixo |
-| K8d | Kubernetes: 12 a 18, no cluster de prática | 7 | por fazer |
+| K8d | Kubernetes: 12 a 18, no cluster de prática | 7 | em PR (2026-12-28); provas abaixo |
 | K9 | Dxjs, Seiva e Delonix | 12 + 7 + 9 | por fazer |
 | K10 | Odoo | 30 | por fazer |
 
@@ -784,6 +784,31 @@ com 18 unidades e 72 passos, na 2.1.0 (por publicar).
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** não se aplica: o leitor de lições não muda.
 4. **Ao vivo:** não se aplica: estas unidades não usam cluster. Por provar: o avaliador publicado.
+
+### K8d — Kubernetes, unidades 12 a 18, no cluster de prática (2026-12-28)
+
+Sete lições em inglês e pt-AO (31 programas), que correm num Kubernetes a sério: mudar de versão, Services com endereços, sondas, Jobs,
+configuração montada, limites aplicados e voltar atrás. Catorze desafios novos, dois por unidade, que se verificam sem cluster; os
+sete projectos mantêm o id, os ficheiros, as verificações, a solução e os pontos, com o enunciado em português e dicas. Os passos de
+conceito e os exercícios de copiar destas unidades saíram: o curso inteiro está em lições, com 18 unidades e 72 passos, na 2.1.0 (por
+publicar).
+
+O digest do `busybox:1.37.0` mudou no curso: a imagem oficial foi reconstruída a 2026-12-09 com a mesma tag, e a preparação puxa pela
+tag e recusa um digest diferente do fixado. Volta a acontecer quando uma das outras tags for reconstruída.
+
+1. **Testes automáticos:** `dxt plugin validate courses/kubernetes --strict`: 0 avisos; `cargo test` do `tutor-core`, do `tutor-plugins`, do
+   `tutor-grade` e do `tutor-course-env` sem falhas; `ui:test` 2844/2844; arch, formato, lint e fmt a 0. Lições e enunciados
+   desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** não se aplica: o leitor de lições não muda.
+4. **Ao vivo:** feita a 2026-12-28, com o OK do dono, num cluster de prática com o Kubernetes 1.36.4 criado pelo código da IDE
+   (`PracticeCluster`) com o Delonix 0.2.1, no Linux da máquina do Delonix de um Mac: os 28 passos das sete unidades. A saída de cada
+   programa é a que a lição mostra, os erros citados aparecem, as versões corrigidas correm; nos sete projectos a solução passa e o
+   código inicial falha. Por provar: o avaliador publicado e o «Correr» na janela.
+
+**Defeito encontrado, por corrigir (fora da fatia):** num Mac o cluster de prática não se cria pela IDE. O cluster usa um
+`DELONIX_ROOT` só dele, e no macOS a máquina Linux do Delonix procura-se dentro dessa pasta: `no such machine "default" on this host`.
+A prova acima correu o Delonix dentro da máquina que já existia, por um guião de fora do repositório.
 
 ## Riscos
 
