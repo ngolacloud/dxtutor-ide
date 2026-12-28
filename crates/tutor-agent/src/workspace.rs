@@ -142,8 +142,48 @@ fn package_scripts(dir: &Path) -> (bool, bool) {
     (s["test"].is_string(), s["lint"].is_string())
 }
 
-/// The test and lint commands of a project, from its manifests.
-pub fn commands(dir: &Path, language: &str) -> (Option<String>, Option<String>) {
+/// The Python that runs the project in `dir`, as typed in its folder: the virtual environment of the folder (`.venv`,
+/// then `venv`), else the workspace's (`root`), else `python3`. Only looks for the file: nothing of it runs here.
+fn python(root: &Path, dir: &Path) -> String {
+    let (file, sep) = if cfg!(windows) {
+        ("Scripts/python.exe", "\\")
+    } else {
+        ("bin/python", "/")
+    };
+    let up = dir
+        .strip_prefix(root)
+        .map(|r| "../".repeat(r.components().count()))
+        .unwrap_or_default();
+    [(dir, ""), (root, up.as_str())]
+        .iter()
+        .flat_map(|(d, up)| {
+            [".venv", "venv"].map(|v| (d.join(v).join(file), format!("{up}{v}/{file}")))
+        })
+        .find(|(p, _)| p.is_file())
+        .map(|(_, typed)| typed.replace('/', sep))
+        .unwrap_or_else(|| "python3".into())
+}
+
+/// The test command the page detects for a Python folder (`features/codev/domain/project-commands.ts`).
+const PYTEST_CONVENTION: &str = "python3 -m pytest -q";
+
+/// The test command `cmd` of a conversation about the whole of `root`, with the folder's own Python when it is the
+/// convention's. A command somebody wrote (`.dxtutor/commands.json`, or any other) stays as it is.
+pub fn with_project_python(root: &Path, cmd: &str) -> String {
+    let written = || {
+        std::fs::read_to_string(root.join(".dxtutor/commands.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .is_some_and(|v| v["test"].as_str().is_some_and(|c| !c.trim().is_empty()))
+    };
+    if cmd.trim() != PYTEST_CONVENTION || written() {
+        return cmd.to_string();
+    }
+    PYTEST_CONVENTION.replacen("python3", &python(root, root), 1)
+}
+
+/// The test and lint commands of the project in `dir`, from its manifests (`root`: the workspace).
+fn commands(root: &Path, dir: &Path, language: &str) -> (Option<String>, Option<String>) {
     let s = |v: &str| Some(v.to_string());
     match language {
         "rust" => (s("cargo test"), s("cargo clippy")),
@@ -174,12 +214,12 @@ pub fn commands(dir: &Path, language: &str) -> (Option<String>, Option<String>) 
                 .filter_map(|f| std::fs::read_to_string(dir.join(f)).ok())
                 .collect::<String>();
             let test = if deps.contains("pytest") {
-                "python3 -m pytest"
+                "pytest"
             } else {
-                "python3 -m unittest discover"
+                "unittest discover"
             };
             (
-                s(test),
+                Some(format!("{} -m {test}", python(root, dir))),
                 deps.contains("ruff").then(|| "ruff check .".to_string()),
             )
         }
@@ -279,7 +319,7 @@ pub fn detect(root: &Path) -> Workspace {
             if excluded(&path, &file.exclude) {
                 continue;
             }
-            let (test, lint) = commands(&d, lang);
+            let (test, lint) = commands(root, &d, lang);
             projects.push(WsProject {
                 name: if path == "." {
                     folder_name.clone()
@@ -319,7 +359,7 @@ pub fn detect(root: &Path) -> Workspace {
             continue;
         }
         let (m, lang) = markers(&dir);
-        let (test, lint) = commands(&dir, lang);
+        let (test, lint) = commands(root, &dir, lang);
         let p = WsProject {
             name: decl
                 .name
@@ -494,6 +534,80 @@ mod tests {
             (Some("python3 -m pytest"), Some("ruff check ."))
         );
         assert!(ws.notes.is_empty());
+    }
+
+    #[test]
+    fn a_python_project_runs_with_its_virtual_environment() {
+        let (file, up) = if cfg!(windows) {
+            ("Scripts/python.exe", "..\\..\\")
+        } else {
+            ("bin/python", "../../")
+        };
+        let typed = |v: &str| {
+            let p = format!("{v}/{file}");
+            if cfg!(windows) {
+                p.replace('/', "\\")
+            } else {
+                p
+            }
+        };
+        let d = monorepo();
+        let r = d.path();
+        let test = || {
+            let ws = detect(r);
+            let py = ws.projects.iter().find(|p| p.path == "tools/py");
+            py.unwrap().test.clone().unwrap()
+        };
+        // the workspace's, seen from the project's folder; then the project's own, `.venv` before `venv`
+        put(r, &format!("venv/{file}"), "");
+        assert_eq!(test(), format!("{up}{} -m pytest", typed("venv")));
+        put(r, &format!("tools/py/venv/{file}"), "");
+        assert_eq!(test(), format!("{} -m pytest", typed("venv")));
+        put(r, &format!("tools/py/.venv/{file}"), "");
+        assert_eq!(test(), format!("{} -m pytest", typed(".venv")));
+        put(r, "tools/py/pyproject.toml", "[project]\n");
+        assert_eq!(test(), format!("{} -m unittest discover", typed(".venv")));
+        // a command written for the project stays as it is
+        put(
+            r,
+            WORKSPACE_FILE,
+            r#"{"projects": [{"path": "tools/py", "test": "python3 -m pytest -x"}]}"#,
+        );
+        assert_eq!(test(), "python3 -m pytest -x");
+    }
+
+    #[test]
+    fn the_detected_test_command_of_a_folder_uses_its_virtual_environment() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        assert_eq!(
+            with_project_python(r, "python3 -m pytest -q"),
+            "python3 -m pytest -q",
+            "no environment (a worktree)"
+        );
+        put(r, ".venv/bin/python", "");
+        put(r, ".venv/Scripts/python.exe", "");
+        let own = if cfg!(windows) {
+            ".venv\\Scripts\\python.exe -m pytest -q"
+        } else {
+            ".venv/bin/python -m pytest -q"
+        };
+        assert_eq!(with_project_python(r, "python3 -m pytest -q"), own);
+        for other in ["python3 -m pytest -x", "cargo test", "make test"] {
+            assert_eq!(with_project_python(r, other), other);
+        }
+        put(r, ".dxtutor/commands.json", r#"{"lint": "ruff check ."}"#);
+        assert_eq!(with_project_python(r, "python3 -m pytest -q"), own);
+        put(
+            r,
+            ".dxtutor/commands.json",
+            r#"{"test": "python3 -m pytest -q"}"#,
+        );
+        assert_eq!(
+            with_project_python(r, "python3 -m pytest -q"),
+            "python3 -m pytest -q",
+            "written by the person"
+        );
     }
 
     #[test]
