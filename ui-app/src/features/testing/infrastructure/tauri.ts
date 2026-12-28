@@ -4,6 +4,7 @@
    em `window` (o cliente tipado é que o faz, fora da subárvore). */
 
 import { invoke, listen, type Invoker } from "../../../platform/tauri/core";
+import { venvPrograms } from "../domain/python";
 import type { ResultsPort, RunnersPort, TestsPort } from "../application/ports";
 import type { Runner, TestHistory, TestItem, TestRun, TestRunReport } from "../domain/types";
 
@@ -26,6 +27,17 @@ export const tauriRunners = (inv: Invoker = invoke): RunnersPort => ({
 export const tauriResults = (inv: Invoker = invoke): ResultsPort => ({
   record: (root, run) => inv<boolean>("test_results_record", { root, run }),
 });
+
+/** O interpretador do ambiente virtual da pasta, relativo a ela (`null` sem nenhum). Só lista a pasta: nada corre. A página
+ *  não o vê nos ficheiros carregados, e ele pode nascer com a pasta já aberta: pergunta-se ao disco em cada corrida. */
+export async function venvPython(root: string, os: string, inv: Invoker = invoke): Promise<string | null> {
+  const sep = os === "windows" ? "\\" : "/";
+  for (const { dir, program } of venvPrograms(os)) {
+    const entries = await inv<{ name: string }[]>("list_dir", { path: `${root}${sep}${dir}` }).catch(() => []);
+    if (entries.some((e) => e.name === program)) return `${dir}${sep}${program}`;
+  }
+  return null;
+}
 
 /** Os ficheiros que mudaram no disco, com o «Watch» ligado (`test_watch`). */
 export const listenChanged = (f: (root: string, files: string[]) => void): Promise<() => void> =>
