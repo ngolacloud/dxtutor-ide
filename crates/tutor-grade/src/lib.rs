@@ -159,13 +159,17 @@ fn run(course: &Course, step: &tutor_core::Step, code: &str) -> GradeReport {
             format!("{GRADER} cannot run {} yet", course.language),
         ));
     }
-    let out = match tutor_eval::run_course_program(
-        &course.language,
-        code,
-        &step.dependencies,
-        &course.support_files,
-        &step.build,
-    ) {
+    let out = match if step.lesson.is_empty() {
+        tutor_eval::run_course_program(
+            &course.language,
+            code,
+            &step.dependencies,
+            &course.support_files,
+            &step.build,
+        )
+    } else {
+        tutor_eval::run_lesson_program(course, step, code)
+    } {
         Ok(o) => o,
         Err(e) => return fail(classify(&e)),
     };

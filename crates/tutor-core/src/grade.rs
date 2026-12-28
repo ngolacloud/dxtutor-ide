@@ -92,6 +92,15 @@ pub struct EngineCall {
     /// namespaces; ver `livecheck::cluster_call`). Num comando de contentores, nenhum.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub namespace: Option<String>,
+    /// A corrida do pedido. Uma avaliação tem uma só (0, que não se escreve); a prova de um curso (`--check`) tem uma por
+    /// programa e por avaliação: quando o número muda, a IDE apaga o que a corrida anterior criou, e os volumes e os
+    /// nomes dos contentores de uma não passam para a outra.
+    #[serde(default, skip_serializing_if = "is_first_run")]
+    pub run: u32,
+}
+
+fn is_first_run(run: &u32) -> bool {
+    *run == 0
 }
 
 /// A resposta da IDE a um [`EngineCall`].
@@ -419,13 +428,21 @@ mod tests {
             files: [("Dockerfile".to_string(), "FROM alpine:3.24.4\n".to_string())].into(),
             images: vec![],
             namespace: None,
+            run: 0,
         };
         let line = serde_json::to_string(&serde_json::json!({ "engineCall": call })).unwrap();
         assert!(!line.contains('\n'));
+        // Só a prova de um curso tem mais de uma corrida: o pedido de uma avaliação fica como antes.
+        assert!(!line.contains("\"run\""), "{line}");
         assert_eq!(
             serde_json::from_str::<EngineLine>(&line).unwrap(),
-            EngineLine::Call { engine_call: call }
+            EngineLine::Call {
+                engine_call: call.clone()
+            }
         );
+        let second = EngineCall { run: 2, ..call };
+        let line = serde_json::to_string(&second).unwrap();
+        assert_eq!(serde_json::from_str::<EngineCall>(&line).unwrap(), second);
         let report = graded(Outcome::Passed, true);
         let line = serde_json::to_string(&report).unwrap();
         assert_eq!(

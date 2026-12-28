@@ -626,6 +626,33 @@ with `--network container:<name>`) and creates no user-defined networks. Healthc
 disabled; run `healthcheck run` yourself (Docker has no such command: the IDE runs the container's test
 with `exec`). Graded anywhere but in the IDE, these steps answer `LIVE_UNAVAILABLE`.
 
+**Lessons build and run too** (`dxtutor-grade` 0.12.0 or later). A program of a lesson is one text: the
+Dockerfile (the Containerfile in the Podman course), then the other files of the build context and the
+commands, each after a `### ` line:
+
+```dockerfile
+FROM alpine:3.24.4
+COPY menu.txt /menu.txt
+CMD ["cat", "/menu.txt"]
+
+### menu.txt
+rice and fish
+
+### $ docker run --rm app
+```
+
+- `### <path>` starts another file; `### $ <command>` is a command of the grammar above. Words are split
+  at spaces and grouped by quotes. There is no shell: use `sh -c '…'` inside the container for `|` or `>`.
+- Without a `build`, `build -t app .` comes first; without any command, `run --rm app` follows it.
+- The learner sees the output of the commands that show something. A build, a `volume create`, a `stop` and
+  a `run -d` that work are silent. With more than one output, each has its `$ command` line above it, and
+  the block's `output` includes those lines.
+- The first command that fails ends the program: that is what a `fail` block cites. Docker and Podman word
+  build errors differently, so cite text that both write (the message of the program that failed).
+- An `exec`, a `healthcheck run` or a client with `--network container:<name>` that fails, and `logs` that
+  are still empty, are tried again for five seconds, for a container that is still starting.
+- At most 24 files and 24 commands. `dxt plugin validate` reads every program; `dxt plugin test` runs them.
+
 ### Odoo modules (`odoo-module`)
 
 A course in the evaluation language `odoo-module` grades Odoo modules: each challenge's hidden

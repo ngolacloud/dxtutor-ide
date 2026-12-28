@@ -158,7 +158,10 @@ cpp, sql.
   avaliador no contentor do curso não tem motor; cada comando de contentores vai à IDE (`tutor_eval::engine_proxy` →
   `tutor_course_env::practice`, que relê o comando, guarda o Containerfile com `tutor_core::containerfile` contra as
   imagens do curso INSTALADO e corre-o no Docker ou no Podman da máquina com `--pull=never`, `--network=none`,
-  `--cap-drop=ALL`, limites, nomes da corrida e a etiqueta `io.dxtutor.practice`, apagando tudo no fim). As unidades
+  `--cap-drop=ALL`, limites, nomes da corrida e a etiqueta `io.dxtutor.practice`, apagando tudo no fim). **O «Correr» de
+  uma lição de contentores constrói e corre pelo mesmo caminho** (ADR-0019 K7a; `tutor_core::podlesson` lê o programa — o
+  Dockerfile, `### <ficheiro>` e `### $ <comando>` — e `tutor_eval::container_lesson` corre-o; sem motor é
+  `LIVE_UNAVAILABLE`, nunca uma leitura a fingir; os exercícios antigos continuam só a ler-se). As unidades
   12–18 do Kubernetes são **ao vivo** (`tutor_core::livecheck`: `apply`, `get -o json|yaml`, `rollout status|undo|history`,
   `wait --for=condition`, `logs`; `manifest_problems` antes de cada `apply`: só tipos com namespace, sem `hostPath`/
   `hostPort`/privilegiados, só as imagens do curso) no cluster de prática da IDE no Delonix (acima), num namespace novo
@@ -166,7 +169,7 @@ cpp, sql.
   o cluster nem é tocado. As imagens de prática são o `[build] dependencies` (`registo/repo:tag@sha256`,
   `CacheKind::Images`/`Cluster`), puxadas pelo digest no «Prepare course»; a avaliação nunca puxa. Ferramenta em falta
   = erro com o que instalar. Testes: `cargo test -p tutor-core toolcheck tool_course podcmd containerfile livecheck`,
-  `-p tutor-eval tool_runner engine_proxy`, `-p tutor-course-env`, `-p tutor-plugins --test tool_courses`,
+  `-p tutor-eval tool_runner engine_proxy container_lesson`, `-p tutor-course-env`, `-p tutor-plugins --test tool_courses`,
   `tests/learn.tools.test.ts`, `tests/learn.cluster.test.ts`; guia em `docs/plugins/README.md`.
 - **Curso de Odoo (Learn P3c):** `courses/odoo/` (framework `odoo`, linguagem de avaliação `odoo-module`)
   constrói o `l10n_ao` (PGC, impostos, posições fiscais, NIF, províncias) e o `l10n_ao_hr`

@@ -52,8 +52,12 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K5e | Swift: 22 a 28 (async/await, grupos de tarefas, actores, sequências assíncronas, result builders, ARC, iteradores) | 7 | feita (#658, 2026-12-27); provas abaixo |
 | K5f | Swift: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#659, 2026-12-27); provas abaixo |
 | K6a | Django: 1 a 5 (vistas e URLs, modelos e migrações, o ORM, templates, formulários) | 5 | feita (#661, 2026-12-27); provas abaixo |
-| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | em PR (2026-12-27); provas abaixo |
-| K7 | Docker e Podman | 10 + 10 | por fazer |
+| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#662, 2026-12-27); provas abaixo |
+| K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | em PR (2026-12-27); provas abaixo |
+| K7b | Docker: 1 a 5 | 5 | por fazer |
+| K7c | Docker: 6 a 10 | 5 | por fazer |
+| K7d | Podman: 1 a 5 | 5 | por fazer |
+| K7e | Podman: 6 a 10 | 5 | por fazer |
 | K8 | Kubernetes | 18 | por fazer |
 | K9 | Dxjs, Seiva e Delonix | 12 + 7 + 9 | por fazer |
 | K10 | Odoo | 30 | por fazer |
@@ -595,6 +599,34 @@ publicar).
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K7a — O «Correr» das lições de contentores (2026-12-27)
+
+Decisão do dono (2026-12-27): numa lição de Docker ou de Podman, o «Correr» constrói a imagem e corre o contentor no motor da
+máquina, pelo mesmo caminho dos projectos, em vez de só ler o Dockerfile. Um programa é um só texto: o Dockerfile, os outros ficheiros
+(`### menu.txt`) e os comandos (`### $ docker run --rm app`), que o aluno também pode mudar. `tutor_core::podlesson` lê-o,
+`tutor_eval::container_lesson` corre-o comando a comando, e quem decide o que chega ao motor continua a ser a IDE
+(`tutor_course_env::practice`): as mesmas imagens, a mesma gramática, sem rede, com limites, e tudo apagado no fim. Sem o motor,
+responde `LIVE_UNAVAILABLE`. O `dxt plugin validate` lê os programas e o `dxt plugin test` corre-os. O formato está em
+`docs/plugins/README.md`. A prova de um curso usava um só espaço no motor para tudo: um volume ou o nome de um contentor passava de um
+programa para o seguinte, e da solução para o código inicial, que assim podia falhar pelo motivo errado. Agora cada programa e cada
+avaliação da prova tem a sua corrida (`EngineCall.run`), como quando o aluno carrega em Correr. Os cursos não mudam nesta fatia: os exercícios que ainda têm continuam só a ler-se.
+
+A K7 fica dividida em K7a (o código), K7b e K7c (Docker) e K7d e K7e (Podman). As lições pedem o avaliador 0.12.0, desta fatia: a
+imagem dele tem de ser publicada (ordem do dono) antes de os dois cursos a poderem fixar.
+
+1. **Testes automáticos:** `cargo test` do `tutor-core`, do `tutor-plugins`, do `tutor-grade` e do `tutor-course-env` sem falhas. No
+   `tutor-eval`, 485 passaram e 2 falharam no macOS, e falham igual sem esta fatia: o limite de memória
+   (`a_execucao_medida_contem_uma_bomba_de_memoria`) e o `delonix` sem máquina criada
+   (`real_tools_run_offline_in_the_sandbox_when_installed`). Dois testes de tempo (`real_growth_fits_quadratic`,
+   `real_reading_grows_with_the_work`) falharam com a carga da máquina acima de 80 e passaram 3 em 3 com ela mais calma. `ui:test` 2828/2828; arch, formato, lint e fmt a 0.
+   Num Docker a sério (29.10.2, arm64, com a Alpine 3.22 fixada pelo digest), `lesson_real`: construir e correr, um ficheiro que
+   falta, um `RUN` que falha, um servidor em segundo plano com um cliente, um volume entre dois contentores, e uma imagem e dois
+   comandos recusados; nada ficou no motor.
+2. **Auto-teste na app real:** não se aplica: a app não muda; o `run_lesson` já oferecia o motor nos cursos de contentores.
+3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
+4. **Ao vivo:** não se aplica à fatia: ainda não há lições de contentores. Por provar: o Podman (nesta máquina a VM está parada; o CI
+   corre-o em Linux quando houver lições) e o avaliador publicado.
 
 ## Riscos
 

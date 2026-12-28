@@ -24,9 +24,19 @@ static TRANSPORT: Mutex<Option<Transport>> = Mutex::new(None);
 /// O id do próximo pedido (um por avaliação e processo: contentores e cluster partilham-no).
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
+/// A corrida dos próximos pedidos ([`EngineCall::run`]).
+static RUN: AtomicU32 = AtomicU32::new(0);
+
+/// Começa outra corrida no motor: a prova de um curso chama-a antes de cada programa e de cada avaliação, para cada um
+/// começar sem os contentores, os volumes e as imagens do anterior, como quando o aluno carrega em Correr.
+pub fn new_run() {
+    RUN.fetch_add(1, Ordering::Relaxed);
+}
+
 /// Envia `call` (com um id novo) e confere que a resposta é a dele.
 fn send(mut call: EngineCall) -> Result<EngineReply> {
     call.id = NEXT.fetch_add(1, Ordering::Relaxed) + 1;
+    call.run = RUN.load(Ordering::Relaxed);
     let reply = {
         let mut t = TRANSPORT.lock().unwrap_or_else(|e| e.into_inner());
         let t = t
@@ -124,6 +134,7 @@ impl ProxyEngine {
             files,
             images: self.images.clone(),
             namespace: None,
+            run: 0,
         };
         Ok(output(send(call)?))
     }
@@ -185,6 +196,7 @@ fn kubectl_call(
         files,
         images: images.iter().map(tutor_core::ImageRef::line).collect(),
         namespace: namespace.map(str::to_string),
+        run: 0,
     })
 }
 

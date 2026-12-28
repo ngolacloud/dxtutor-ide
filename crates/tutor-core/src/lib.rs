@@ -12,6 +12,7 @@ pub mod livecheck;
 pub mod model;
 pub mod odootest;
 pub mod podcmd;
+pub mod podlesson;
 pub mod project;
 pub mod study;
 pub mod support;
