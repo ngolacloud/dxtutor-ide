@@ -637,8 +637,12 @@ pontos, com o enunciado em português e dicas. Os passos de conceito e os exerc�
 continua com 40 passos, na 2.1.0 (por publicar). O teste da forma dos cursos de contentores (`tutor-core`) aceita as duas formas de
 unidade até à K7e.
 
-Antes do merge: publicar o avaliador 0.12.0 (ordem do dono) e fixar o digest dele no `Containerfile` do curso, que ainda aponta para
-a 0.10.0, sem o «Correr» das lições.
+O avaliador 0.12.0 foi publicado por ordem do dono (2026-12-28, tag `grader-v0.12.0`,
+`ghcr.io/ngolacloud/dxtutor-grade:0.12.0@sha256:774541f1…`, atestado, só amd64) e está fixado no `Containerfile` do curso, que
+apontava para a 0.10.0, sem o «Correr» das lições.
+
+O CI apanhou num Podman o que o Docker deixava passar: sem privilégios (`--cap-drop=ALL`), o `root` de um contentor do Podman não
+grava na raiz (`/note.txt: Permission denied`). Um programa de uma lição que grava em execução usa o `/tmp`.
 
 1. **Testes automáticos:** num Docker a sério (29.10.2, arm64), pelo caminho da IDE, os 20 passos das cinco unidades: a saída de cada programa é
    a que a lição mostra, os erros citados aparecem, as soluções passam e os códigos iniciais falham; nada ficou no motor.
@@ -648,7 +652,7 @@ a 0.10.0, sem o «Correr» das lições.
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono. Por provar: o
-   Podman (a VM desta máquina está parada; o CI corre-o em Linux) e o avaliador publicado.
+   Podman (a VM desta máquina está parada; o CI corre-o em Linux).
 
 ### K7c — Docker, unidades 6 a 10 (2026-12-27)
 
