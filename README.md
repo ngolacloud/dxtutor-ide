@@ -4,6 +4,12 @@ A aplicação desktop do protótipo dxtutor IDE (v7). A interface é a mesma do 
 
 **Documentação:** <https://ngolacloud.github.io/dxtutor-ide/> — guias, vídeo e referência (o código do site está em `docs/site/`).
 
+## Instalar
+
+Os instaladores estão na [página de versões](https://github.com/ngolacloud/dxtutor-ide/releases/latest): `.dmg` para macOS, `-setup.exe` ou `.msi` para Windows, `.deb` para Debian e Ubuntu, `.rpm` para Fedora e `.AppImage` para as outras distribuições. Os passos de cada sistema, incluindo o aviso da primeira abertura, estão no [guia de instalação](https://ngolacloud.github.io/dxtutor-ide/guia/instalar).
+
+O resto deste ficheiro é para quem compila a partir do código.
+
 ## Pré-requisitos
 
 | Sistema | O que instalar |
@@ -144,6 +150,11 @@ passa ao Tauri só os segredos com valor):
 - **Publicar é a decisão:** a app pergunta pelo `latest.json` da última release **publicada**; um rascunho não chega a
   ninguém. Cada download verifica-se pela assinatura e pela versão que ela assina (`requireSignedVersion`, sem
   downgrades). No Linux só o AppImage se actualiza sozinho.
+- **Sem certificado da Apple**, a app do macOS leva uma assinatura local (`signingIdentity: "-"`): sem ela, uma app
+  descarregada aparece como «danificada». Com o segredo `APPLE_SIGNING_IDENTITY`, é esse que assina.
+- **Cada pacote é instalado no seu sistema** antes de alguém o publicar (`scripts/install-check.sh` e `.ps1`): instala, a
+  linha de comandos responde e a janela fica aberta. O `SHA256SUMS.txt` faz-se dos ficheiros que estão na release.
+- **Experimentar antes da tag:** o `build.yml` corrido à mão (`workflow_dispatch`) deixa os instaladores na corrida.
 - Depois de cada build assinada, o workflow prova-o: `codesign --verify`, `spctl --assess` e `stapler validate` no
   macOS, `Get-AuthenticodeSignature` no Windows.
 

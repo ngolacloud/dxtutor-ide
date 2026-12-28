@@ -5,7 +5,7 @@
 //! |-----------------|-----------------------------------------|--------------|
 //! | cargo           | `cargo llvm-cov` (cargo-llvm-cov)       | lcov         |
 //! | go              | `go test -coverprofile`                 | Go's profile |
-//! | pytest/unittest | `python3 -m coverage run`, then `lcov`  | lcov         |
+//! | pytest/unittest | `<python> -m coverage run`, then `lcov` | lcov         |
 //! | vitest          | `--coverage` (`@vitest/coverage-v8`…)   | lcov         |
 //! | jest            | `--coverage` (its own)                  | lcov         |
 //!
@@ -18,7 +18,7 @@ use std::process::Command;
 
 use serde::Serialize;
 
-use super::{on_path, RunnerKind};
+use super::{on_path, python::Python, RunnerKind};
 
 /// One file's coverage.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -45,24 +45,25 @@ pub struct Coverage {
 }
 
 /// Why this runner cannot measure coverage here; empty when it can.
-pub(super) fn missing(kind: RunnerKind, dir: &Path) -> String {
+pub(super) fn missing(kind: RunnerKind, root: &Path, dir: &Path) -> String {
+    if matches!(kind, RunnerKind::Pytest | RunnerKind::Unittest) {
+        let py = Python::of(root, dir);
+        return if py.has("coverage") {
+            String::new()
+        } else {
+            format!(
+                "coverage.py is not installed for {} (pip install coverage)",
+                py.shown
+            )
+        };
+    }
     let (ok, why) = match kind {
         RunnerKind::Cargo => (
             on_path("cargo-llvm-cov"),
             "cargo-llvm-cov is not installed (cargo install cargo-llvm-cov)",
         ),
         RunnerKind::Go | RunnerKind::Jest => (true, ""),
-        // `find_spec` looks for it without running it
-        RunnerKind::Pytest | RunnerKind::Unittest => (
-            Command::new("python3")
-                .args([
-                    "-c",
-                    "import importlib.util as u, sys; sys.exit(u.find_spec('coverage') is None)",
-                ])
-                .output()
-                .is_ok_and(|o| o.status.success()),
-            "coverage.py is not installed for python3 (pip install coverage)",
-        ),
+        RunnerKind::Pytest | RunnerKind::Unittest => (true, ""), // answered above
         RunnerKind::Vitest => (
             ["v8", "istanbul"].iter().any(|p| {
                 // npm workspaces hoist it to a parent's node_modules
@@ -150,7 +151,7 @@ pub(super) fn read(
             return total("statements", parse_go(&text, &module), root, dir);
         }
         RunnerKind::Pytest | RunnerKind::Unittest => {
-            let mut c = Command::new("python3");
+            let mut c = Command::new(Python::of(root, dir).program);
             c.args(["-m", "coverage", "lcov", "-i", "-o"])
                 .arg(&lcov)
                 .current_dir(dir);
