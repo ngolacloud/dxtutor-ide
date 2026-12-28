@@ -72,7 +72,7 @@ e o que falhou vê-se à primeira. É uma mudança VISUAL aprovada (o markup das
   `dbglang::python_for` num só teste, `withPython` na corrida ao vivo. O `python` sozinho não existe no macOS.
 - **O comando detectado (`projectCmd`) diz sempre `python3`**, porque também corre em worktrees, onde o `.venv` não existe. Só a corrida na
   pasta aberta o troca (porta `resolve` do `live-runner`), e só se for o da convenção: um comando escrito em `.dxtutor/commands.json` corre tal e qual.
-- **O agente v2 (`run_tests`) segue a mesma ordem** (`tutor_agent::workspace`, 2026-12-28): o `.venv`/`venv` do projecto, senão o do workspace,
+- **O agente v2 (`run_tests`) e a verificação do fim do turno de um agente externo (`acp_verify`) seguem a mesma ordem** (`tutor_agent::workspace`, 2026-12-28): o `.venv`/`venv` do projecto, senão o do workspace,
   visto na pasta onde a conversa trabalha — numa worktree sem ambiente fica o `python3`. O comando grava-se com a sessão: vale nas conversas novas.
 - **Listar os runners nunca corre o Python da pasta** (pode ter vindo com o repositório): os módulos lêem-se nos ficheiros do ambiente (`venv_has`).
 - **Um comando que falha sem correr testes** (`LiveRun.cause`) mostra o que disse; «não compilou» fica para erros de compilação.
