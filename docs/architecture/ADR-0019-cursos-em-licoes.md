@@ -642,7 +642,8 @@ O avaliador 0.12.0 foi publicado por ordem do dono (2026-12-28, tag `grader-v0.1
 apontava para a 0.10.0, sem o «Correr» das lições.
 
 O CI apanhou num Podman o que o Docker deixava passar: sem privilégios (`--cap-drop=ALL`), o `root` de um contentor do Podman não
-grava na raiz (`/note.txt: Permission denied`). Um programa de uma lição que grava em execução usa o `/tmp`.
+grava na raiz (`/note.txt: Permission denied`). Um programa de uma lição que grava em execução usa o `/tmp`. O CI apanhou
+o mesmo em dois programas da K7c (o `limits` da unidade 8 e o `exit-code` da 9), corrigidos; as escritas dos `RUN` não têm este limite.
 
 1. **Testes automáticos:** num Docker a sério (29.10.2, arm64), pelo caminho da IDE, os 20 passos das cinco unidades: a saída de cada programa é
    a que a lição mostra, os erros citados aparecem, as soluções passam e os códigos iniciais falham; nada ficou no motor.
