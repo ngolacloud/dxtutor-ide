@@ -37,6 +37,8 @@ export interface LiveRun {
   log: string[];
   exit: number | null;
   error: string | null;
+  /** falhou sem nenhum teste: não compilou, ou o próprio comando falhou (o programa não existe, falta o pytest…) */
+  cause: "build" | "command" | null;
   /** quando começou e acabou (ms desde a época; o relógio é de quem corre) */
   startedAt: number;
   endedAt: number | null;
@@ -53,7 +55,7 @@ const ANSI = new RegExp(String.fromCharCode(27) + "\\[[0-9;?]*[A-Za-z]", "g");
 const strip = (s: string): string => s.replace(ANSI, "").replace(/\r/g, "");
 
 export function newRun(command: string, source: string, startedAt = 0): LiveRun {
-  return { command, source, phase: "starting", now: "", total: null, percent: null, cases: [], log: [], exit: null, error: null, startedAt, endedAt: null, block: null, goRunning: null, pending: {} };
+  return { command, source, phase: "starting", now: "", total: null, percent: null, cases: [], log: [], exit: null, error: null, cause: null, startedAt, endedAt: null, block: null, goRunning: null, pending: {} };
 }
 
 /** O comando com a saída que o runner sabe ler ao vivo: o go precisa de `-v` para dizer cada teste,
@@ -171,6 +173,9 @@ export function feed(r: LiveRun, raw: string): void {
   if ((m = l.match(/^\s*[↓○]\s+(.+?)(?:\s+\[skipped\])?\s*$/))) { upsert(r, m[1].split(" > ").pop()!.trim(), "skip"); return; }
 }
 
+/** As últimas linhas com texto: o que o comando disse antes de falhar. */
+const lastLines = (log: string[]): string | null => log.filter((l) => l.trim()).slice(-8).join("\n") || null;
+
 /** A saída acabou: fecha o último bloco, decide a fase pelo código de saída e completa os sítios. */
 export function finish(r: LiveRun, exit: number, at: number | null = null): void {
   closeBlock(r);
@@ -183,6 +188,11 @@ export function finish(r: LiveRun, exit: number, at: number | null = null): void
     const fails = r.cases.filter((c) => c.status === "fail");
     // a ferramenta não disse que teste falhou (não compilou, p.ex.): o sítio da saída fica na corrida
     if (!fails.length && all.spots.length) r.error = all.headline ?? null;
+    if (!r.cases.length) {
+      // o Python não compila antes: o que a leitura da saída chama «compile» nele é um erro do próprio programa
+      r.cause = all.kind === "compile" && !/\b(python|pytest)/.test(r.command) ? "build" : "command";
+      r.error ??= lastLines(r.log);
+    }
     for (const c of fails) if (!c.spot) c.spot = all.spots.find((s) => c.detail.some((d) => d.includes(`${s.file}:${s.line}`))) ?? null;
   }
   r.now = "";

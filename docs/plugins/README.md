@@ -293,9 +293,13 @@ and classes, with no `main`, and are graded by hidden `test(...)` cases.
 `courses/cpp` (`cpp-u01-hello` to `cpp-u28-recursion-dp`) is the same in C++: every lesson program is a whole file
 with its own `main`, built with `g++ -std=c++20`, and a cited error leaves out the quotation marks, because the compiler
 changes them with the language of the system; the challenges have no `main` and are graded by hidden `TEST(...)` cases.
-`courses/sql` (`sql-u01-hello` to `sql-u22-triggers`, for now) is the same in SQL: every lesson program starts from an
+`courses/sql` (`sql-u01-hello` to `sql-u28-analytics`) is the same in SQL: every lesson program starts from an
 empty SQLite database in memory, so it creates its own tables, and each `SELECT` prints its column names and then its rows,
 separated by `|`; start each statement on a new line. The challenges are graded by hidden `unittest` cases.
+`courses/swift` (`sw-u01-hello` to `sw-u06-functions`, for now) is the same in Swift: a lesson program is a `main.swift`
+with top-level code, built with `swiftc -O -swift-version 6`. A warning is printed before the output, so a program to run
+must compile without any; and in an optimised build a trap (a range backwards, an index out of bounds) stops the program
+without a message, so cite compile errors. The challenges hold only declarations and are graded by hidden `test(...)` cases.
 
 ### Project steps: several files
 
