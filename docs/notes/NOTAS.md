@@ -3529,7 +3529,7 @@ Mostra as 10 linguagens oficiais e, numa secção à parte, os frameworks e as f
 
 **Dicas**
 
-- Um framework ou ferramenta instala-se como uma linguagem: em «Course plugins», escreve o id (`django`) para o plugin oficial, ou `owner/repo` para outro.
+- Um framework ou ferramenta instala-se como uma linguagem: em «Plugins de curso», escreve o id (`django`) para o plugin oficial, ou `owner/repo` para outro.
 - No primeiro passo, «About» mostra a documentação oficial e o que instalar para praticar.
 - A escolha fecha-se no botão do canto, com Esc ou com um clique fora da caixa; volta a abrir-se em «Choose what to learn».
 
