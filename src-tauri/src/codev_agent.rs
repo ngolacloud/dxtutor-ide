@@ -642,7 +642,11 @@ pub fn start(
                     in_project(&wsp.and_then(|w| w.lint.clone())),
                 ),
                 None => (
-                    spec.test_cmd.clone().filter(|c| !c.trim().is_empty()),
+                    // with the Python of the folder the tools work in (a worktree has no `.venv` of its own)
+                    spec.test_cmd
+                        .as_deref()
+                        .filter(|c| !c.trim().is_empty())
+                        .map(|c| tutor_agent::workspace::with_project_python(&base, c)),
                     spec.lint_cmd.clone().filter(|c| !c.trim().is_empty()),
                 ),
             };
