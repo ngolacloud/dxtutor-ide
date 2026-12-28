@@ -46,7 +46,7 @@ export const LEARN_NOTES: FeatureNotes = {
         "A IDE não traz nenhum curso: todos são plugins instalados (ADR-0008). Os cartões oficiais sem curso não têm progresso nem conteúdo de demonstração; os frameworks de plugins da comunidade com curso entram no fim, como «Community».",
       ],
       tips: [
-        "Um framework ou ferramenta instala-se como uma linguagem: em «Course plugins», escreve o id (`django`) para o plugin oficial, ou `owner/repo` para outro.",
+        "Um framework ou ferramenta instala-se como uma linguagem: em «Plugins de curso», escreve o id (`django`) para o plugin oficial, ou `owner/repo` para outro.",
         "No primeiro passo, «About» mostra a documentação oficial e o que instalar para praticar.",
         "A escolha fecha-se no botão do canto, com Esc ou com um clique fora da caixa; volta a abrir-se em «Choose what to learn».",
       ],
