@@ -2,7 +2,7 @@ id = "swift-basics"
 language = "swift"
 title = "Swift: From Zero to Confident"
 level = "beginner"
-summary = "A serious, guided course in Swift 6 that takes you from your very first program to the ideas behind safe, fast apps: optionals, value types, protocols, error handling and data-race-free concurrency with async/await and actors. You read a short concept, build muscle memory by typing small, complete programs, then prove what you learned by writing real functions that hidden tests check."
+summary = "A serious, guided course in Swift 6 that takes you from your very first program to the ideas behind safe, fast apps: optionals, value types, protocols, error handling and data-race-free concurrency with async/await and actors. The first units are interactive lessons, in English and Portuguese, with programs to run and to break, followed by three challenges (fix, write and complete code) that hidden tests check."
 overview = '''
 ## What Swift is
 
@@ -42,338 +42,412 @@ tasks could touch the same mutable data at the same time.
 Everything runs on Linux with the Swift standard library and Foundation, so there are no
 UIKit or SwiftUI screens: the course is about the language itself.
 
-## How the steps work
+## How each unit works
 
-Each unit opens with a reading text. A **concept** step explains one idea. A **drill** asks
-you to type a short, commented program, which the tutor then compiles and runs. A
-**challenge** asks you to write a function or type on your own: hidden tests check it, and
-once they pass you can compare your code with a reference solution and its complexity
-analysis.
+The first units open with an interactive **lesson**: programs you change and run, others that fail on purpose so that you
+learn to read an error, and names and values drawn step by step. Then three **challenges** ask you to fix, write and
+complete code on your own.
+
+The other units open with a reading text and a **concept** step, then three **drills** have you type a small, complete
+program line by line, and a **challenge** asks you to write a real function or type yourself.
+
+In every challenge hidden tests check normal and edge cases. Once they pass, you can compare your code with a reference
+solution and its time and space complexity.
+'''
+
+[pt]
+title = "Swift: do zero à confiança"
+summary = '''
+Um curso sério e guiado de Swift 6, do teu primeiro programa às ideias por trás de aplicações rápidas e seguras: opcionais,
+tipos de valor, protocolos, erros, e concorrência sem corridas de dados, com async/await e actores. As primeiras unidades são
+lições interactivas, em inglês e em português, com programas para correr e para avariar, seguidas de três desafios (corrigir,
+escrever e completar código) que testes escondidos avaliam.
+'''
+overview = '''
+## O que é o Swift
+
+O Swift é uma linguagem compilada, com tipos estáticos, que a Apple apresentou em 2014 e abriu a todos em 2015. Dá programas
+rápidos, em código máquina, e no entanto lê-se quase como uma linguagem de scripts: o compilador descobre os tipos sozinho e a
+sintaxe é limpa. Este curso ensina o **Swift 6**, no modo de linguagem 6, em que o compilador também verifica se o teu código
+concorrente tem corridas de dados.
+
+## Onde se usa
+
+O Swift é a linguagem principal das aplicações para iPhone, iPad, Mac, Apple Watch, Apple TV e Vision Pro. Também corre em
+Linux e em Windows, e serve para servidores (por exemplo, com o Vapor) e para ferramentas de linha de comandos.
+
+## O modelo mental: seguro à partida
+
+Em Swift o caminho fácil é também o seguro. Um valor que pode faltar é um **opcional**, e o compilador obriga-te a tratar do
+caso em que falta. As estruturas, as enumerações e as colecções da biblioteca são **tipos de valor**: uma cópia nunca muda nas
+tuas costas. Um `switch` sobre uma enumeração tem de tratar de **todos** os casos. Uma função que pode falhar di-lo com
+`throws`, e quem a chama tem de tratar do erro. No Swift 6 o compilador também recusa código em que duas tarefas possam mexer
+nos mesmos dados ao mesmo tempo.
+
+## Como o curso está organizado
+
+- **Básico:** os primeiros programas, constantes e tipos, texto e Unicode, decisões, ciclos e funções.
+- **Intermédio:** opcionais, colecções e as suas operações, estruturas, classes, enumerações, protocolos, closures e erros;
+  depois, o Swift do dia-a-dia: genéricos, `Codable` e JSON, datas, tratar texto com expressões regulares, `Equatable` e
+  `Hashable`, e tipos de valor com cópia só quando se escreve.
+- **Avançado:** `async`/`await`, grupos de tarefas, actores e `Sendable`, sequências assíncronas, result builders, a memória com
+  o ARC, e as estruturas de dados e algoritmos feitos à mão: pilhas e filas, listas ligadas, tabelas de hash, árvores binárias
+  de pesquisa, ordenação, recursão e programação dinâmica.
+
+Tudo corre em Linux, com a biblioteca padrão e o Foundation, por isso não há ecrãs de UIKit nem de SwiftUI: o curso é sobre a
+linguagem.
+
+## Como funciona cada unidade
+
+As primeiras unidades abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de propósito
+para aprenderes a ler um erro, e os nomes e valores desenhados passo a passo. Depois, três **desafios** pedem-te que
+corrijas, escrevas e completes código sozinho.
+
+As outras unidades, por agora só em inglês, abrem com um texto de leitura e um passo de **conceito**; depois, três
+**treinos** fazem-te escrever um programa pequeno e completo, linha a linha, e um **desafio** pede-te que escrevas uma função
+ou um tipo a sério.
+
+Em todos os desafios, testes escondidos experimentam casos normais e casos de limite. Quando passam, podes comparar o teu
+código com uma solução de referência e a sua complexidade de tempo e de espaço.
 '''
 
 # ── g1-basic ────────────────────────────────────────────────────────────
 
 [[unit]]
 id = "sw-u01-hello"
-title = "Hello & print"
-level = "basic"
-difficulty = 1
+title = "Hello, Swift"
 intro = '''
-Your very first steps in Swift: what a program is, how the Swift compiler turns your source
-file into a program the computer can run, and how `print` shows text on the screen. By the
-end you will write a tiny greeting function and let the hidden tests check it.
+Your very first steps in Swift: what a program is, why it is **compiled** before it runs, and how `print` shows text on the screen. You will read your first compiler errors, see the difference between printing a value and returning it, and finish with three small functions that hidden tests check.
 '''
-concepts = '''
-## The idea
+difficulty = 1
+level = "basic"
 
-A computer does not understand English; it follows instructions, one after another. A
-**programming language** is a precise notation that people can read and that a tool can
-turn into actions the machine carries out. Swift is a **compiled** language: a program
-called the **compiler** (`swiftc`) reads your whole source file, checks it, and translates
-it into an **executable**, a file of machine instructions that the computer runs directly.
-
-So running Swift code takes two separate steps. First you compile, then you run what the
-compiler produced:
-
-```sh
-swiftc main.swift -o main    # compile: main.swift becomes the executable "main"
-./main                       # run it
-```
-
-Because the compiler reads everything before anything runs, it catches many mistakes
-early. A **compile-time error** means no program was produced at all. A **run-time error**
-(a crash) happens later, while the program is running.
-
-## How Swift does it
-
-A file named `main.swift` may contain **top-level code**: statements written at the left
-margin, which run from the first line to the last. You don't need a special `main`
-function; the file itself is the program.
-
-```swift
-// A comment: the compiler skips it.
-print("first line")
-print("the answer is", 42)
-print()
-```
-
-`print` writes its arguments to **standard output** (the text the terminal shows) and then
-ends the line. Several arguments are joined with a space, and `print()` alone prints an
-empty line. Two optional, **labelled** arguments change that: `separator:` goes between
-the arguments and `terminator:` goes after the last one (a newline, `"\n"`, by default).
-
-```swift
-print("a", "b", "c", separator: "-")   // a-b-c
-print("no newline", terminator: "")
-print(" ...continued")
-```
-
-Comments start with `//` and run to the end of the line, or sit between `/*` and `*/` and
-may span several lines.
-
-## What is special or tricky
-
-- **Case matters.** It is `print`, never `Print`; the second spelling fails with
-  `error: cannot find 'Print' in scope`.
-- **Strings use double quotes.** `'hi'` is rejected with
-  `single-quoted string literal found, use '"'`, and `"hi` with
-  `unterminated string literal`.
-- **Types don't mix silently.** `"age " + 42` fails with `binary operator '+' cannot be
-  applied to operands of type 'String' and 'Int'`. Unit 2 shows how to convert.
-- **One error stops everything.** If any line fails to compile, no executable is made and
-  not even the first `print` runs.
-- **`print` shows a value; it does not hand one back.** A function that produces a result
-  for other code uses `return`, which you meet in the challenge.
-- **Top-level code lives only in `main.swift`.** Every other file may hold only
-  declarations, such as functions. That is why, in challenges, you write a function and
-  nothing else.
-
-## What you will practise
-
-You will type a first program with comments, shape output with `separator:` and
-`terminator:`, and print the results of small calculations. Then you will write your first
-function, one that builds a greeting from a name it receives.
+[unit.pt]
+title = "Olá, Swift"
+intro = '''
+Os teus primeiros passos em Swift: o que é um programa, porque é que é **compilado** antes de correr, e como o `print` mostra texto no ecrã. Vais ler os teus primeiros erros do compilador, ver a diferença entre imprimir um valor e devolvê-lo, e acabar com três funções pequenas que testes escondidos verificam.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "sw-u01-c1-programs"
+id = "sw-u01-lesson"
 title = "What a Swift program is"
 points = 5
 difficulty = 1
 intro = '''
-Before you write anything, picture what happens to your code. The compiler reads the whole
-file, checks it, and produces an executable; only then does the program run, executing the
-top-level statements of `main.swift` from top to bottom. Anything you `print` travels to
-**standard output**, which the terminal shows on screen.
+A compiler that reads the whole file first, and lines that run from top to bottom.
 '''
-body = '''
-## Compile first, then run
+[unit.step.pt]
+title = "O que é um programa em Swift"
+intro = '''
+Um compilador que lê o ficheiro todo primeiro, e linhas que correm de cima para baixo.
+'''
 
-A Swift program starts life as a plain text file, here named `main.swift`. The command
-`swiftc main.swift -o main` asks the **compiler** to read it, check every line, and write an
-executable called `main`. The command `./main` then runs that executable. If the compiler
-finds a mistake, it prints an error with the file, line and column, and produces nothing to
-run.
+[[unit.step.lesson]]
+kind = "text"
+id = "program"
+md.en = '''
+## The file is the program
+
+A small shop in Luanda wants a program to print its receipts. In Swift, a file called `main.swift` **is** the program: its lines run one after the other, from top to bottom.
+
+`print(…)` writes on the screen what you put between the parentheses, and then moves to a new line. A text goes between double quotes; a number does not.
+'''
+md.pt = '''
+## O ficheiro é o programa
+
+Uma pequena loja em Luanda quer que um programa lhe imprima os recibos. Em Swift, um ficheiro chamado `main.swift` **é** o programa: as linhas dele correm uma a seguir à outra, de cima para baixo.
+
+O `print(…)` escreve no ecrã o que puseres entre os parênteses, e depois passa para uma linha nova. Um texto vai entre aspas; um número não.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "hello"
+code = '''
+print("Hello, Luanda!")
+print(3 * 250)
+print("3 * 250")
+print("Swift", 6)
+print()
+print(10 / 4, 10.0 / 4)
+'''
+output = '''
+Hello, Luanda!
+750
+3 * 250
+Swift 6
+
+2 2.5
+'''
+note.en = '''
+Between quotes, `3 * 250` is only text. With several values, `print` puts a space between them. `10 / 4` is `2`: dividing two whole numbers throws the fraction away. Unit 2 explains why.
+'''
+note.pt = '''
+Entre aspas, o `3 * 250` é só texto. Com vários valores, o `print` põe um espaço entre eles. O `10 / 4` dá `2`: dividir dois números inteiros deita fora a parte decimal. A unidade 2 explica porquê.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "shape"
+md.en = '''
+## Shape the line
+
+A receipt needs control over the spaces. `print` has two extra options, each one with its **label**:
+
+- `separator:` is what goes between the values, instead of a space;
+- `terminator:` is what goes at the end, instead of a new line.
+
+A line that starts with `//` is a **comment**, a note for people: the compiler skips it. Inside a text, `\n` is a new line and `\"` is a double quote.
+'''
+md.pt = '''
+## Dar forma à linha
+
+Um recibo precisa de controlar os espaços. O `print` tem duas opções a mais, cada uma com a sua **etiqueta**:
+
+- `separator:` é o que vai entre os valores, em vez de um espaço;
+- `terminator:` é o que vai no fim, em vez de uma linha nova.
+
+Uma linha que começa por `//` é um **comentário**, uma nota para as pessoas: o compilador salta-a. Dentro de um texto, `\n` é uma linha nova e `\"` são aspas.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "shape-run"
+code = '''
+// the date, with bars
+print(27, 12, 2026, separator: "/")
+
+// two prints, one line
+print("Total: ", terminator: "")
+print(750)
+
+print("bread\nmilk")
+print("She said \"thank you\"")
+'''
+output = '''
+27/12/2026
+Total: 750
+bread
+milk
+She said "thank you"
+'''
+note.en = '''
+The second `print` continued on the same line, because the first one ended with nothing.
+'''
+note.pt = '''
+O segundo `print` continuou na mesma linha, porque o primeiro acabou com nada.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "compiler"
+md.en = '''
+## First it is checked, then it runs
+
+The computer does not understand Swift. A program called the **compiler** (`swiftc`) reads the whole file, checks it, and translates it into instructions for the machine. Only then does it run.
+
+If it finds one mistake, there is no program: **not even the first line runs**. The error says the line, and what it did not understand.
+'''
+md.pt = '''
+## Primeiro verifica-se, depois corre
+
+O computador não percebe Swift. Um programa chamado **compilador** (`swiftc`) lê o ficheiro todo, verifica-o, e tradu-lo em instruções para a máquina. Só então é que corre.
+
+Se encontrar um erro, não há programa: **nem a primeira linha corre**. O erro diz a linha, e o que ele não percebeu.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "wrong-case"
+code = '''
+print("open")
+Print("closed")
+'''
+error = "cannot find 'Print' in scope"
+fixed = '''
+print("open")
+print("closed")
+'''
+note.en = '''
+Small and capital letters are different: `Print` does not exist. «In scope» means «among the names known here». Notice that `open` did not appear either.
+'''
+note.pt = '''
+As minúsculas e as maiúsculas são diferentes: `Print` não existe. «In scope» quer dizer «entre os nomes que se conhecem aqui». Repara que o `open` também não apareceu.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-quote"
+code = '''
+print("bread: 250 Kz)
+'''
+error = "unterminated string literal"
+fixed = '''
+print("bread: 250 Kz")
+'''
+note.en = '''
+The text began with a `"` and never ended.
+'''
+note.pt = '''
+O texto começou com uma `"` e nunca acabou.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "functions"
+md.en = '''
+## A function gives something back
+
+A **function** is a piece of program with a name. This one receives a text, called `name`, and **returns** another:
 
 ```swift
-// This line is a comment: the compiler skips it.
-print("Hello, Swift!")
-print("Swift can count:", 2 + 3)
+func badge(_ name: String) -> String {
+    return "[" + name + "]"
+}
 ```
 
-Things to notice:
+`String` is the type of the texts, `-> String` promises to return one, and `+` joins two texts. The `_` lets you call it with `badge("Ana")`, without writing the name of the parameter.
 
-- **`print(...)`** is a function from Swift's standard library. It writes its arguments to
-  standard output and finishes the line.
-- **`"Hello, Swift!"`** is a **string**, a piece of text between double quotes.
-- **`2 + 3`** is an **expression**. Its value, `5`, is worked out before `print` receives
-  it, so the second line shows `Swift can count: 5`.
-- **No semicolons** are needed at the end of a line, and no `main` function: in
-  `main.swift` the statements themselves are the program.
+Returning is not printing: `return` hands the value to whoever called, and only `print` shows it.
+'''
+md.pt = '''
+## Uma função devolve alguma coisa
 
-## What the tutor does
+Uma **função** é um pedaço de programa com um nome. Esta recebe um texto, chamado `name`, e **devolve** outro:
 
-In each drill you type a small, complete program. When your code matches the target, the
-tutor saves it as `main.swift`, compiles it with `swiftc` and runs it, so you see exactly
-what it prints. In each challenge you write a function instead; your file is compiled
-together with hidden tests that call the function with many inputs and check what it
-returns.
+```swift
+func badge(_ name: String) -> String {
+    return "[" + name + "]"
+}
+```
+
+`String` é o tipo dos textos, `-> String` promete devolver um, e o `+` junta dois textos. O `_` deixa-te chamá-la com `badge("Ana")`, sem escrever o nome do parâmetro.
+
+Devolver não é imprimir: o `return` entrega o valor a quem chamou, e só o `print` é que o mostra.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "sw-u01-d1-hello"
-title = "Print your first lines"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-This drill cements the simplest shape a Swift program can have: a few top-level statements
-that run in order. Each `print` call writes one line to standard output. Comments cost
-nothing at run time; the compiler throws them away before it produces the executable.
-'''
-prompt = '''
-Type a program that starts with two comment lines, prints three lines, has a block comment,
-and prints one more line.
+[[unit.step.lesson]]
+kind = "trace"
+id = "order"
+code = '''
+func badge(_ name: String) -> String {
+    return "[" + name + "]"
+}
 
-**Why:** this is the skeleton every `main.swift` grows from: statements at the left margin,
-run from top to bottom. Reproduce it exactly, including the blank lines.
+let first = badge("Ana")
+print(first)
+print(badge("Rui") + "!")
 '''
-target = '''
-// My first Swift program.
-// It prints a few lines and stops.
 
-print("Hello, Swift!")
-print("The compiler checked this file before it ran.")
-print("Statements run from top to bottom.")
-
-/* A block comment can
-   span several lines. */
-print("Then the program ends.")
-'''
-line_comments = [
-  "A line comment: everything after `//` is ignored by the compiler and kept for human readers.",
-  "A second comment line describing what the program does.",
-  "",
-  "Calls `print`, which writes the string and then a newline to standard output.",
-  "Runs next, because top-level statements execute in the order they appear.",
-  "The third line of output.",
-  "",
-  "A block comment opens with `/*` and continues until the matching `*/`.",
-  "It closes here, so the compiler skips both lines.",
-  "The last statement; after it the program reaches the end of the file and ends."
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "calls", value = "badge(\"Ana\")" },
 ]
-explanation = '''
-The program printed `Hello, Swift!` and the three other lines, each on its own line because
-`print` adds a newline at the end. Neither kind of comment produced any output. All of this
-happened in two steps: `swiftc` compiled the file into an executable, and running it
-executed the statements in order until there were none left.
-'''
+[unit.step.lesson.frames.note]
+en = "The function is skipped at first: it only runs when somebody calls it. Here it is called with `\"Ana\"`."
+pt = "A função é saltada ao princípio: só corre quando alguém a chama. Aqui é chamada com `\"Ana\"`."
 
-[[unit.step]]
-kind = "drill"
-id = "sw-u01-d2-separator"
-title = "Shape output with separator and terminator"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-`print` builds its output from two pieces of text you can replace: the **separator**,
-inserted between the arguments, and the **terminator**, appended after the last one. The
-defaults are a space and the newline character `"\n"`, which is why plain `print` calls
-land on separate lines. In Swift these optional arguments are passed with **labels**.
-'''
-prompt = '''
-Use the labelled arguments `separator:` and `terminator:` to join values with custom
-separators and to keep several `print` calls on one line.
-
-**Why:** controlling separators and line endings is the first step towards output that
-other programs (and people) can read reliably.
-'''
-target = '''
-print("2026", "11", "24", separator: "-")
-print("red", "green", "blue", separator: ", ")
-print("Loading", terminator: "")
-print("...", terminator: "")
-print(" done")
-print("one", "two", separator: "\n")
-print("A", 1, true, 2.5)
-print()
-print("End of output.")
-'''
-line_comments = [
-  "Three arguments joined with `-` instead of a space, giving the date-like `2026-11-24`.",
-  "A separator can be longer than one character: here a comma followed by a space.",
-  '`terminator: ""` replaces the newline with nothing, so the next output continues on this line.',
-  "Also suppresses the newline, so the dots stick to `Loading`.",
-  "A normal `print` with the default terminator, which finally finishes the line.",
-  'Uses the newline character `"\n"` as the separator, so each argument lands on its own line.',
-  "`print` accepts values of any type: a string, a whole number, a Boolean and a decimal number.",
-  "A `print()` with no arguments writes just a newline, leaving a blank line.",
-  "A final line so you can see where the output ends."
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "name", value = "\"Ana\"" },
+  { name = "returns", value = "\"[Ana]\"" },
 ]
-explanation = '''
-The output was `2026-11-24`, `red, green, blue`, then `Loading... done` on a single line
-(three `print` calls cooperating through `terminator:`), `one` and `two` on separate lines,
-`A 1 true 2.5`, a blank line, and `End of output.`. The separator controls what goes
-between arguments; the terminator controls what comes after them. The labels make each
-call read like a sentence and tell the compiler which optional argument you mean.
-'''
+[unit.step.lesson.frames.note]
+en = "Inside, `name` is `\"Ana\"`. The result goes back to line 5."
+pt = "Lá dentro, o `name` é `\"Ana\"`. O resultado volta para a linha 5."
 
-[[unit.step]]
-kind = "drill"
-id = "sw-u01-d3-expressions"
-title = "Print the results of expressions"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-An **expression** is any piece of code that produces a value, like `7 + 5` or `7 > 5`.
-Swift evaluates the arguments first and only then calls `print` with the results. Every
-value has a **type**, and the type decides what an operator does: `/` on two whole numbers
-drops the fraction, while on two decimal numbers it keeps it.
-'''
-prompt = '''
-Print the results of arithmetic, comparison and string expressions, each with a label.
-
-**Why:** seeing `7 / 2` give `3` but `7.0 / 2.0` give `3.5` shows you on day one that the
-types of the values, not just the operator, decide the result.
-'''
-target = '''
-print("Sum:", 7 + 5)
-print("Difference:", 7 - 5)
-print("Product:", 7 * 5)
-print("Whole division:", 7 / 2)
-print("Remainder:", 7 % 2)
-print("Decimal division:", 7.0 / 2.0)
-print("Good " + "morning" + "!")
-print("Is 7 bigger than 5?", 7 > 5)
-print()
-print("Done.")
-'''
-line_comments = [
-  "The compiler works out `7 + 5` as `12`; `print` shows the label and the number with a space between.",
-  "`-` is subtraction.",
-  "`*` is multiplication.",
-  "Both operands are whole numbers (`Int`), so `/` is integer division and drops the fraction: `3`.",
-  "`%` gives the remainder of the integer division: 7 is 2 * 3 + 1, so `1`.",
-  "With decimal numbers (`Double`), `/` keeps the fraction and gives `3.5`.",
-  "With strings, `+` joins (concatenates) them into one string.",
-  "A comparison produces a Boolean value, `true` or `false`.",
-  "An empty `print()` writes just a newline, leaving a blank line.",
-  "A final line so you can see where the output ends."
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "first", value = "\"[Ana]\"" },
 ]
-explanation = '''
-The program printed `Sum: 12`, `Difference: 2`, `Product: 35`, `Whole division: 3`,
-`Remainder: 1`, `Decimal division: 3.5`, `Good morning!`, `Is 7 bigger than 5? true`, a
-blank line and `Done.`. Every argument was evaluated before `print` ran. The two divisions
-differ only in the types of their operands: whole numbers give a whole-number result, and
-the remainder operator `%` recovers what integer division threw away.
+[unit.step.lesson.frames.note]
+en = "`first` keeps the result, and `print` shows it."
+pt = "O `first` guarda o resultado, e o `print` mostra-o."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "first", value = "\"[Ana]\"" },
+  { name = "badge(\"Rui\")", value = "\"[Rui]\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The result can be used right away: `\"[Rui]\" + \"!\"`."
+pt = "O resultado pode ser usado logo: `\"[Rui]\" + \"!\"`."
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "return-print"
+question.en = "What does this program print?"
+question.pt = "O que imprime este programa?"
+code = '''
+func shout(_ word: String) -> String {
+    return word + "!"
+}
+
+let a = shout("hi")
+print("done")
 '''
+options = [
+  { en = "`hi!` and then `done`", pt = "`hi!` e depois `done`" },
+  { en = "`hi!`", pt = "`hi!`" },
+  { en = "`done`", pt = "`done`" },
+]
+answer = 2
+why.en = "The function returned `hi!` and `a` kept it, but nobody printed `a`."
+why.pt = "A função devolveu `hi!` e o `a` guardou-o, mas ninguém imprimiu o `a`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Show something", pt = "Mostrar alguma coisa" },
+    { en = "`print(\"hi\", 42)`", pt = "`print(\"hi\", 42)`" },
+  ],
+  [
+    { en = "Another thing between the values", pt = "Outra coisa entre os valores" },
+    { en = "`print(1, 2, separator: \"-\")`", pt = "`print(1, 2, separator: \"-\")`" },
+  ],
+  [
+    { en = "Stay on the same line", pt = "Ficar na mesma linha" },
+    { en = "`print(\"a\", terminator: \"\")`", pt = "`print(\"a\", terminator: \"\")`" },
+  ],
+  [
+    { en = "A note for people", pt = "Uma nota para as pessoas" },
+    { en = "`// a note`", pt = "`// a note`" },
+  ],
+  [
+    { en = "Hand over a result", pt = "Entregar um resultado" },
+    { en = "`return \"Hello\"`", pt = "`return \"Hello\"`" },
+  ],
+]
 
 [[unit.step]]
 kind = "challenge"
 id = "sw-u01-x1-greet"
-title = "Implement greet"
+title = "A greeting"
 points = 20
 difficulty = 1
+task = "write"
 entry = "greet"
-intro = '''
-Now you apply what you learned, with one new idea: a **function** that hands a value back
-with `return` instead of printing it. A function that returns can be reused anywhere, and
-that is exactly how the hidden tests check it: they call it and compare the result.
-'''
+intro = "Join three pieces of text and return them."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
-
-Implement the function `greet`:
-
-```swift
-func greet(_ name: String) -> String
-```
-
-It takes a name and **returns** (does not print) a string that reads `Hello, <name>!`.
-
-Examples:
+Write the function `greet`, which receives a name and **returns** the text `Hello, <name>!`. It does not print anything.
 
 - `greet("World")` → `"Hello, World!"`
 - `greet("Ada Lovelace")` → `"Hello, Ada Lovelace!"`
 - `greet("")` → `"Hello, !"`
 
-How to read the signature: `name: String` says the function receives one string called
-`name`, and `-> String` promises that it returns a string. The `_` in front lets callers
-write `greet("World")` without naming the argument; unit 6 explains these labels. The
-compiler rejects a body that forgets to return a string.
-
-**Hint:** build the result by joining strings with `+`, and hand it back with
-`return ...`. Replace the `fatalError(...)` line, which stops the program on purpose until
-you do.
-
-Hidden tests decide correctness. Implement it, then submit.
+Replace the line `fatalError(…)`, which stops the program on purpose until you write yours.
 '''
 starter = '''
 // Return a greeting of the form "Hello, <name>!".
@@ -397,8 +471,25 @@ test("called twice gives independent results") {
     self.equal(b, "Hello, B!")
 }
 '''
+hints = [
+  { en = "Join three pieces with `+`: `\"Hello, \"`, the name, and `\"!\"`.", pt = "Junta três pedaços com `+`: `\"Hello, \"`, o nome, e `\"!\"`." },
+  { en = "Do not forget the space after the comma, and the `return`.", pt = "Não te esqueças do espaço depois da vírgula, e do `return`." },
+]
+[unit.step.pt]
+title = "Uma saudação"
+intro = "Juntar três pedaços de texto e devolvê-los."
+instructions = '''
+Escreve a função `greet`, que recebe um nome e **devolve** o texto `Hello, <nome>!`. Não imprime nada.
 
+- `greet("World")` → `"Hello, World!"`
+- `greet("Ada Lovelace")` → `"Hello, Ada Lovelace!"`
+- `greet("")` → `"Hello, !"`
+
+Substitui a linha `fatalError(…)`, que pára o programa de propósito até escreveres a tua.
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
 solution = '''
 // Return a greeting of the form "Hello, <name>!".
 // Return the text; don't print it.
@@ -406,376 +497,460 @@ func greet(_ name: String) -> String {
     return "Hello, " + name + "!"
 }
 '''
-time = "O(n)"
-space = "O(n)"
 justification = '''
-`+` on strings does not change `name`; it builds a brand-new string that holds the fixed
-text `Hello, `, then the `n` characters of `name`, then `!`. Copying those characters is
-the only real work, so both the time and the memory grow in direct proportion to the
-length of the name: the time is **O(n)** and the space is **O(n)**, where `n` is the length
-of `name`. There is no loop in your code; the copying happens once, inside the `+`
-operations. (String interpolation, `"Hello, \(name)!"`, which unit 3 introduces, does the
-same work.)
+Joining copies the n letters of the name to a new text: O(n) time and space.
 '''
-
-[[unit]]
-id = "sw-u02-variables"
-title = "Constants, variables & types"
-level = "basic"
-difficulty = 2
-intro = '''
-Programs remember things by giving values names. In this unit you meet Swift's two kinds of
-names, `let` constants and `var` variables, the four everyday types (`Int`, `Double`,
-`Bool` and `String`), and the rule that Swift never converts between types behind your
-back. You will also see what happens when a number gets too big for its type.
-'''
-concepts = '''
-## The idea
-
-A program needs to remember values while it runs: a score, a price, a name. A **variable**
-is a name attached to a value, so you can use the value again by writing the name. Swift
-draws a sharp line between names whose value never changes, **constants**, and names whose
-value may be replaced later, **variables**.
-
-## How Swift does it
-
-`let` declares a constant and `var` declares a variable:
-
-```swift
-let birthYear = 1815     // fixed for ever
-var lives = 3            // may change
-lives = lives - 1        // now 2
-lives += 10              // shorthand for lives = lives + 10
-```
-
-Swift prefers `let`. If a value doesn't need to change, making it a constant tells the
-reader (and the compiler) that it never will, which removes a whole class of bugs.
-
-Every value has a **type**, and the type never changes. The everyday ones are `Int` (whole
-numbers), `Double` (decimal numbers), `Bool` (`true` or `false`) and `String` (text).
-Usually you don't write the type: the compiler **infers** it from the value (`3` is an
-`Int`, `3.0` a `Double`). You can also state it with a **type annotation**:
-
-```swift
-let price: Double = 20   // annotation turns the literal 20 into a Double
-let ready: Bool = false
-```
-
-Swift never converts between types silently. To mix an `Int` with a `Double`, you convert
-one of them by calling the type like a function: `Double(count)` or `Int(price)`. Turning a
-`Double` into an `Int` **truncates**, cutting off the fraction towards zero.
-
-Each integer type has a fixed range. `Int` is 64 bits on modern machines, from `Int.min` to
-`Int.max` (about nine quintillion). Smaller types such as `Int8` (-128 to 127) and `UInt8`
-(0 to 255) exist for special cases.
-
-## What is special or tricky
-
-- **Constants can't be reassigned.** `let x = 1` then `x = 2` fails with
-  `cannot assign to value: 'x' is a 'let' constant`.
-- **No silent conversion.** `let n: Int = 3.5` fails with
-  `cannot convert value of type 'Double' to specified type 'Int'`, and multiplying an `Int`
-  by a `Double` fails with `binary operator '*' cannot be applied to operands of type 'Int'
-  and 'Double'`.
-- **Use before set.** `var x: Int` followed by `print(x)` fails with
-  `variable 'x' used before being initialized`.
-- **Overflow is a crash, not a surprise number.** If arithmetic leaves the type's range,
-  Swift stops the program with an arithmetic overflow trap instead of quietly producing a
-  wrong value. When the compiler can see it coming, it refuses to compile:
-  `integer literal '300' overflows when stored into 'UInt8'`. If you really want
-  wrap-around, the **overflow operators** `&+`, `&-` and `&*` say so explicitly.
-- **Integer division drops the fraction.** `7 / 2` is `3`. Convert first if you need `3.5`.
-
-## What you will practise
-
-You will declare constants and variables and update them, let the compiler infer types and
-inspect them with `type(of:)`, convert between `Int` and `Double`, and watch overflow being
-reported. The challenge asks you to compute an average that stays correct even for numbers
-so large that adding them as `Int` would crash.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u02-c1-let-var"
-title = "let, var and types"
-points = 5
-difficulty = 2
-intro = '''
-A name in a program is a label for a value stored in memory. Swift asks you to decide, when
-you create the name, whether the value may ever change. The compiler then enforces that
-promise and also fixes the value's type, so whole groups of mistakes are found before the
-program runs.
-'''
-body = '''
-## Two kinds of names
-
-```swift
-let city = "Lisbon"      // a constant: always "Lisbon"
-var visitors = 0         // a variable: may be replaced
-visitors = visitors + 1
-visitors += 1            // same as visitors = visitors + 1
-```
-
-- **`let`** creates a **constant**. Once it has a value, that value stays. Trying to assign
-  again is a compile-time error.
-- **`var`** creates a **variable**. You can give it a new value as often as you like, but
-  always of the **same type**.
-- `+=`, `-=` and `*=` are shorthand: they combine the old value with a new one and store
-  the result back.
-
-Start with `let` and change it to `var` only when you really need to assign again. Swift
-code reads more easily when most names are constants, because the reader knows they never
-change.
-
-## Types are fixed
-
-Every value has a type: `Int` for whole numbers, `Double` for decimals, `Bool` for `true`
-and `false`, `String` for text. The compiler **infers** the type from the first value, so
-`visitors` above is an `Int`. Writing `visitors = "many"` later is an error, because a
-`String` is not an `Int`.
-
-To combine values of different types you **convert** explicitly: `Double(visitors)` makes a
-`Double` from an `Int`. Swift never does this for you, so you always see where a
-conversion happens and can decide whether losing a fraction is acceptable.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u02-d1-let-var"
-title = "Constants and variables"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A **constant** is a name bound once to a value; a **variable** is a name whose value can be
-replaced. Under the hood, assignment overwrites the value stored for that name, and compound
-operators like `+=` read the old value, compute, and write the result back in one step.
-'''
-prompt = '''
-Declare constants with `let` and a variable with `var`, update the variable three times, and
-print the values.
-
-**Why:** deciding between `let` and `var` is the first design choice in almost every Swift
-line you will write. Notice which names change and which don't.
-'''
-target = '''
-let name = "Ada"
-let birthYear = 1815
-var score = 10
-
-print(name, "was born in", birthYear)
-print("starting score:", score)
-
-score = score + 5
-score += 20
-score -= 3
-print("final score:", score)
-
-let pi = 3.14159
-let isLearning = true
-print("pi is about", pi, "and learning is", isLearning)
-'''
-line_comments = [
-  "A constant holding a string. It never changes, so `let` is the right choice.",
-  "A constant holding a whole number; the compiler infers the type `Int`.",
-  "A variable, because the score will change. It starts at 10.",
-  "",
-  "`print` accepts several values of different types and puts spaces between them.",
-  "Shows the variable's current value, 10.",
-  "",
-  "Reads `score` (10), adds 5, and stores 15 back into `score`.",
-  "Shorthand for `score = score + 20`, so `score` becomes 35.",
-  "Shorthand for `score = score - 3`, so `score` becomes 32.",
-  "Prints the latest value, 32.",
-  "",
-  "A decimal literal, so the inferred type is `Double`.",
-  "`true` is a `Bool` literal, so the inferred type is `Bool`.",
-  "Mixes a `Double` and a `Bool` in one `print`."
-]
-explanation = '''
-The program printed `Ada was born in 1815`, `starting score: 10`, `final score: 32` and
-`pi is about 3.14159 and learning is true`. Only `score` was declared with `var`, so only
-it could change: 10 became 15, then 35, then 32. Had you written `name = "Grace"`, the
-compiler would have refused with `cannot assign to value: 'name' is a 'let' constant`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u02-d2-types"
-title = "Type annotations and inference"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Swift is **statically typed**: every name has a type fixed when the program is compiled.
-**Type inference** lets the compiler work the type out from the value, so you write it only
-when you want something other than the default. Integer types are fixed-width binary
-numbers, which is why each one has a smallest and a largest value.
-'''
-prompt = '''
-Declare four values with explicit type annotations and three without, then print their types
-with `type(of:)` and the ranges of two integer types.
-
-**Why:** knowing which type the compiler picked, and what range it covers, explains most of
-the errors and surprises you will meet with numbers.
-'''
-target = '''
-let count: Int = 42
-let price: Double = 19.99
-let ready: Bool = false
-let city: String = "Lisbon"
-
-let inferredInt = 7
-let inferredDouble = 7.0
-let mixed = 3 + 0.5
-
-print(type(of: count), type(of: price), type(of: ready), type(of: city))
-print(type(of: inferredInt), type(of: inferredDouble), type(of: mixed))
-print("Int range:", Int.min, "to", Int.max)
-print("UInt8 range:", UInt8.min, "to", UInt8.max)
-let million = 1_000_000
-print("a million:", million)
-'''
-line_comments = [
-  "A type annotation: `: Int` after the name states the type explicitly.",
-  "`Double` is Swift's standard 64-bit decimal (floating-point) type.",
-  "`Bool` holds only `true` or `false`.",
-  "`String` holds text.",
-  "",
-  "No annotation: a whole-number literal makes the compiler infer `Int`.",
-  "A literal with a decimal point makes the compiler infer `Double`.",
-  "Both literals are untyped until used, so the compiler picks `Double` for the whole expression.",
-  "",
-  "`type(of:)` reports the type of a value at run time: `Int Double Bool String`.",
-  "The inferred types: `Int Double Double`.",
-  "`Int` is 64 bits here, so it ranges from about minus to plus nine quintillion.",
-  "`UInt8` is an unsigned 8-bit integer: 0 to 255, no negatives.",
-  "Underscores in a number literal are ignored; they only make long numbers readable.",
-  "Prints `a million: 1000000`; the underscores are not part of the value."
-]
-explanation = '''
-The first two type lines were `Int Double Bool String` and `Int Double Double`: `mixed` is a
-`Double` because the literal `3` could become a `Double` to match `0.5`. That works only for
-literals; two named values of different types would need an explicit conversion. The ranges
-show that `Int` spans -9223372036854775808 to 9223372036854775807, while `UInt8` covers just
-0 to 255, because it has only 8 bits.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u02-d3-conversions"
-title = "Conversions and overflow"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Integers and floating-point numbers are stored in completely different binary formats, so
-turning one into the other is a real computation that may lose information. A fixed-width
-integer that exceeds its range **overflows**; Swift treats that as an error by default and
-offers explicit wrapping operators for the rare cases where wrap-around is the goal.
-'''
-prompt = '''
-Divide whole numbers with and without conversion, truncate a `Double`, and watch
-overflow with the wrapping operator `&+` and with `addingReportingOverflow`.
-
-**Why:** explicit conversions and checked arithmetic are how Swift keeps numeric code
-honest. You choose where a fraction is lost and what happens at the edge of a range.
-'''
-target = '''
-let apples = 7
-let people = 2
-
-print("Int division:", apples / people)
-print("remainder:", apples % people)
-print("as Double:", Double(apples) / Double(people))
-
-let temperature = -3.99
-print("Int(-3.99) truncates to", Int(temperature))
-print("back to Double:", Double(Int(temperature)))
-
-let big = Int.max
-print("Int.max is", big)
-print("wrapping add:", big &+ 1)
-
-let small: Int8 = 127
-let result = small.addingReportingOverflow(1)
-print("Int8 127 + 1 overflows:", result.overflow, "and wraps to", result.partialValue)
-print(String(apples) + " apples")
-'''
-line_comments = [
-  "An `Int` constant.",
-  "Another `Int` constant.",
-  "",
-  "Integer division: 7 / 2 is 3, the fraction is dropped.",
-  "The remainder that integer division left behind: 1.",
-  "Converting both to `Double` first gives the exact answer 3.5.",
-  "",
-  "A negative `Double`.",
-  "`Int(...)` truncates towards zero, so -3.99 becomes -3, not -4.",
-  "Converting the truncated `Int` back to `Double` gives `-3.0`: the lost fraction does not come back.",
-  "",
-  "The largest value an `Int` can hold.",
-  "Prints 9223372036854775807.",
-  "`&+` is the wrapping add: one past `Int.max` wraps round to `Int.min`. A plain `+` here would crash.",
-  "",
-  "An `Int8` holds -128 to 127, so 127 is its maximum.",
-  "Adds 1 and reports, instead of crashing, whether it overflowed and the wrapped value.",
-  "Prints `true` and `-128`.",
-  "`String(apples)` converts the number to text so `+` can join it with another string."
-]
-explanation = '''
-`7 / 2` gave `3` and `7 % 2` gave `1`, while converting first gave `3.5`. `Int(-3.99)`
-truncated to `-3`, and converting back gave `-3.0`, not the original value. Adding 1 to
-`Int.max` with `&+` wrapped round to -9223372036854775808; with a plain `+` the program would have stopped with an
-overflow trap. `addingReportingOverflow` returned both pieces of information,
-`overflow: true` and the wrapped value `-128`. Finally `String(apples)` turned 7 into text,
-printing `7 apples`.
+justification_pt = '''
+Juntar copia as n letras do nome para um texto novo: O(n) em tempo e em espaço.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u01-x2-price"
+title = "A label that is not returned"
+points = 25
+difficulty = 1
+task = "fix"
+entry = "priceTag"
+intro = "It prints what it should return."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`priceTag` should **return** the product, a colon, a space, the price and ` Kz`. It prints the right text, but returns another one. **Fix it**, and leave it without any `print`.
+
+- `priceTag("bread", "250")` → `"bread: 250 Kz"`
+'''
+starter = '''
+// Return "<product>: <price> Kz".
+func priceTag(_ product: String, _ price: String) -> String {
+    print(product + ": " + price + " Kz")
+    return product + price
+}
+'''
+tests = '''
+test("example") { self.equal(priceTag("bread", "250"), "bread: 250 Kz") }
+test("another product") { self.equal(priceTag("milk", "900"), "milk: 900 Kz") }
+test("two words") { self.equal(priceTag("palm oil", "1 200"), "palm oil: 1 200 Kz") }
+test("empty texts") { self.equal(priceTag("", ""), ":  Kz") }
+'''
+hints = [
+  { en = "The text inside the `print` is exactly the one that should be returned.", pt = "O texto que está dentro do `print` é exactamente o que devia ser devolvido." },
+  { en = "`return product + \": \" + price + \" Kz\"`", pt = "`return product + \": \" + price + \" Kz\"`" },
+]
+[unit.step.pt]
+title = "Uma etiqueta que não é devolvida"
+intro = "Imprime o que devia devolver."
+instructions = '''
+A `priceTag` devia **devolver** o produto, dois pontos, um espaço, o preço e ` Kz`. Imprime o texto certo, mas devolve outro. **Corrige-a**, e deixa-a sem nenhum `print`.
+
+- `priceTag("bread", "250")` → `"bread: 250 Kz"`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+// Return "<product>: <price> Kz".
+func priceTag(_ product: String, _ price: String) -> String {
+    return product + ": " + price + " Kz"
+}
+'''
+justification = '''
+The n letters of the two texts are copied to a new one.
+'''
+justification_pt = '''
+As n letras dos dois textos são copiadas para um novo.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u01-x3-lines"
+title = "Two lines in one text"
+points = 30
+difficulty = 1
+task = "complete"
+entry = "receipt"
+intro = "A new line is also a character."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `receipt`, which returns a **single text** with two lines: the name of the shop, and below it `Total: ` with the total. There is no new line at the end.
+
+- `receipt("Kitanda", "750")` → `"Kitanda\nTotal: 750"`
+'''
+starter = '''
+// Return two lines in one text: the shop, and "Total: <total>".
+func receipt(_ shop: String, _ total: String) -> String {
+    let secondLine = "Total: " + total
+    // TODO: put the shop and a new line before it
+    return secondLine
+}
+'''
+tests = '''
+test("example") { self.equal(receipt("Kitanda", "750"), "Kitanda\nTotal: 750") }
+test("another shop") { self.equal(receipt("Loja da Ana", "0"), "Loja da Ana\nTotal: 0") }
+test("empty shop") { self.equal(receipt("", "5"), "\nTotal: 5") }
+'''
+hints = [
+  { en = "A new line is written `\"\\n\"`, between double quotes.", pt = "Uma linha nova escreve-se `\"\\n\"`, entre aspas." },
+  { en = "`return shop + \"\\n\" + secondLine`", pt = "`return shop + \"\\n\" + secondLine`" },
+]
+[unit.step.pt]
+title = "Duas linhas num só texto"
+intro = "Uma linha nova também é um carácter."
+instructions = '''
+**Completa** a `receipt`, que devolve **um só texto** com duas linhas: o nome da loja, e por baixo `Total: ` com o total. No fim não há linha nova.
+
+- `receipt("Kitanda", "750")` → `"Kitanda\nTotal: 750"`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+// Return two lines in one text: the shop, and "Total: <total>".
+func receipt(_ shop: String, _ total: String) -> String {
+    let secondLine = "Total: " + total
+    return shop + "\n" + secondLine
+}
+'''
+justification = '''
+Joining copies the n letters of the two texts.
+'''
+justification_pt = '''
+Juntar copia as n letras dos dois textos.
+'''
+
+[[unit]]
+id = "sw-u02-variables"
+title = "Values with a name"
+intro = '''
+A program keeps values under names: a price, a quantity, whether the shop is open. You will use `let` for what does not change and `var` for what does, know the four most common types, and convert between whole and decimal numbers. Swift never does that behind your back.
+'''
+difficulty = 2
+level = "basic"
+
+[unit.pt]
+title = "Valores com um nome"
+intro = '''
+Um programa guarda valores com nomes: um preço, uma quantidade, se a loja está aberta. Vais usar `let` para o que não muda e `var` para o que muda, conhecer os quatro tipos mais comuns, e converter entre números inteiros e decimais. O Swift nunca o faz às escondidas.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u02-lesson"
+title = "let, var and types"
+points = 5
+difficulty = 2
+intro = '''
+What changes, what does not, and what each value is.
+'''
+[unit.step.pt]
+title = "let, var e tipos"
+intro = '''
+O que muda, o que não muda, e o que é cada valor.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "names"
+md.en = '''
+## let and var
+
+`let` gives a name to a value that **does not change**. `var` gives a name to one that can change. Prefer `let`: whoever reads knows at once that it will always be the same.
+
+To change a `var`, write the name without `var`: `lives = 2`. `lives -= 1` is short for `lives = lives - 1`.
+'''
+md.pt = '''
+## let e var
+
+O `let` dá um nome a um valor que **não muda**. O `var` dá um nome a um que pode mudar. Prefere o `let`: quem lê sabe logo que vai ser sempre o mesmo.
+
+Para mudar um `var`, escreve o nome sem `var`: `lives = 2`. O `lives -= 1` é uma forma curta de `lives = lives - 1`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "names-run"
+code = '''
+let price = 250
+var quantity = 2
+print(price * quantity)
+
+quantity = 5
+print(price * quantity)
+
+quantity += 1
+print(quantity)
+'''
+output = '''
+500
+1250
+6
+'''
+note.en = '''
+The names go without quotes: `print("price")` would print the word.
+'''
+note.pt = '''
+Os nomes vão sem aspas: o `print("price")` imprimia a palavra.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "let-change"
+code = '''
+let price = 250
+price = 300
+print(price)
+'''
+error = "cannot assign to value: 'price' is a 'let' constant"
+fixed = '''
+var price = 250
+price = 300
+print(price)
+'''
+note.en = '''
+If it has to change, it is a `var`. The compiler prevented a change that nobody expected.
+'''
+note.pt = '''
+Se tem de mudar, é um `var`. O compilador impediu uma mudança de que ninguém estava à espera.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "types"
+md.en = '''
+## Each value has a type
+
+- `Int`: whole numbers, such as `42`;
+- `Double`: decimal numbers, such as `3.5`;
+- `Bool`: `true` or `false`;
+- `String`: texts.
+
+You do not have to write it: Swift finds out from the value. When you want to choose, write it after the name: `let price: Double = 20`. A name never changes type.
+'''
+md.pt = '''
+## Cada valor tem um tipo
+
+- `Int`: números inteiros, como `42`;
+- `Double`: números decimais, como `3.5`;
+- `Bool`: `true` ou `false`;
+- `String`: textos.
+
+Não precisas de o escrever: o Swift descobre-o pelo valor. Quando quiseres escolher, escreve-o depois do nome: `let price: Double = 20`. Um nome nunca muda de tipo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "types-run"
+code = '''
+let count = 3
+let weight = 3.0
+let price: Double = 20
+let open = true
+
+print(type(of: count), type(of: weight), type(of: price), type(of: open))
+print(count, weight, price, open)
+print(7 / 2, 7 % 2, 7.0 / 2)
+'''
+output = '''
+Int Double Double Bool
+3 3.0 20.0 true
+3 1 3.5
+'''
+note.en = '''
+Between two `Int`, `/` gives how many whole times it fits, and `%` gives what is left over. `7 = 3 * 2 + 1`.
+'''
+note.pt = '''
+Entre dois `Int`, o `/` diz quantas vezes inteiras cabe, e o `%` diz o que sobra. `7 = 3 * 2 + 1`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "convert"
+md.en = '''
+## Converting is up to you
+
+Swift does not mix an `Int` with a `Double`. You choose which one to convert, by writing the type as if it were a function: `Double(count)`, `Int(3.9)`.
+
+`Int(3.9)` is `3`: it **cuts** the decimal part, it does not round. To round, `3.9.rounded()`.
+'''
+md.pt = '''
+## Converter é contigo
+
+O Swift não mistura um `Int` com um `Double`. És tu que escolhes qual converter, escrevendo o tipo como se fosse uma função: `Double(count)`, `Int(3.9)`.
+
+O `Int(3.9)` dá `3`: **corta** a parte decimal, não arredonda. Para arredondar, `3.9.rounded()`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "mix"
+code = '''
+let people = 4
+let share = 2.5
+print(people * share)
+'''
+error = "binary operator '*' cannot be applied to operands of type 'Int' and 'Double'"
+fixed = '''
+let people = 4
+let share = 2.5
+print(Double(people) * share)
+'''
+note.en = '''
+With `Int(share)` it would also compile, but it would give 8 instead of 10. That is why Swift asks you.
+'''
+note.pt = '''
+Com `Int(share)` também compilava, mas dava 8 em vez de 10. É por isso que o Swift te pergunta.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "convert-when"
+code = '''
+let total = 7
+let people = 2
+let late = Double(total / people)
+let early = Double(total) / Double(people)
+print(late, early)
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "total", value = "7" },
+  { name = "people", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "Two whole numbers."
+pt = "Dois números inteiros."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "total", value = "7" },
+  { name = "people", value = "2" },
+  { name = "total/people", value = "3" },
+  { name = "late", value = "3.0" },
+]
+[unit.step.lesson.frames.note]
+en = "First the parentheses: `7 / 2` is 3. It was converted too late: the half was already lost."
+pt = "Primeiro os parênteses: `7 / 2` dá 3. Converteu-se tarde de mais: a metade já se tinha perdido."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "total", value = "7" },
+  { name = "people", value = "2" },
+  { name = "late", value = "3.0" },
+  { name = "early", value = "3.5" },
+]
+[unit.step.lesson.frames.note]
+en = "Here each one is converted **before** the division: `7.0 / 2.0`."
+pt = "Aqui cada um é convertido **antes** da divisão: `7.0 / 2.0`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "limits"
+md.en = '''
+## A number that does not fit
+
+An `Int` goes up to `Int.max`, more than nine quintillion. If a calculation goes over the limit, the program **stops** at once. Better that than going on with a wrong number.
+
+There are smaller types, such as `UInt8`, from 0 to 255. When the compiler sees that a number does not fit, it does not even compile.
+'''
+md.pt = '''
+## Um número que não cabe
+
+Um `Int` vai até `Int.max`, mais de nove triliões. Se uma conta passar do limite, o programa **pára** logo. Antes isso do que continuar com um número errado.
+
+Há tipos mais pequenos, como o `UInt8`, de 0 a 255. Quando o compilador vê que um número não cabe, nem sequer compila.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "limits-run"
+code = '''
+print(Int.max)
+print(UInt8.min, UInt8.max)
+print(Double(Int.max) + 1)
+print(1_000_000)
+'''
+output = '''
+9223372036854775807
+0 255
+9.223372036854776e+18
+1000000
+'''
+note.en = '''
+A `Double` goes much further, but only keeps about 16 digits. The `_` inside a number are only there to help you read.
+'''
+note.pt = '''
+Um `Double` vai muito mais longe, mas só guarda uns 16 algarismos. Os `_` dentro de um número servem só para ajudar a ler.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "cut"
+question.en = "What does `Int(9.99) + 1` give?"
+question.pt = "Quanto dá `Int(9.99) + 1`?"
+options = [
+  { en = "11", pt = "11" },
+  { en = "10", pt = "10" },
+  { en = "10.99", pt = "10.99" },
+]
+answer = 1
+why.en = "`Int(9.99)` cuts the decimal part and gives 9."
+why.pt = "O `Int(9.99)` corta a parte decimal e dá 9."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "A value that does not change", pt = "Um valor que não muda" },
+    { en = "`let price = 250`", pt = "`let price = 250`" },
+  ],
+  [
+    { en = "One that changes", pt = "Um que muda" },
+    { en = "`var lives = 3`, and then `lives -= 1`", pt = "`var lives = 3`, e depois `lives -= 1`" },
+  ],
+  [
+    { en = "Choose the type", pt = "Escolher o tipo" },
+    { en = "`let price: Double = 20`", pt = "`let price: Double = 20`" },
+  ],
+  [
+    { en = "From whole to decimal", pt = "De inteiro para decimal" },
+    { en = "`Double(count)`", pt = "`Double(count)`" },
+  ],
+  [
+    { en = "Cut the decimals", pt = "Cortar os decimais" },
+    { en = "`Int(3.9)`", pt = "`Int(3.9)`" },
+  ],
+  [
+    { en = "What is left over", pt = "O que sobra" },
+    { en = "`7 % 2`", pt = "`7 % 2`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u02-x1-average"
-title = "Implement average"
+title = "The average of three"
 points = 20
 difficulty = 2
+task = "write"
 entry = "average"
-intro = '''
-Averaging looks trivial, but it combines two classic numeric traps: integer division
-throws away the fraction, and adding large fixed-width integers can overflow. Converting
-each value to a floating-point `Double` before doing any arithmetic avoids both, at the cost
-of the tiny rounding error every `Double` carries.
-'''
+intro = "Convert before adding."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
-
-Implement the function `average`:
-
-```swift
-func average(_ a: Int, _ b: Int, _ c: Int) -> Double
-```
-
-It returns the **mean** of three whole numbers: their sum divided by 3, as a `Double` with
-its fraction kept.
-
-Examples:
+Write `average`, which returns the average of three whole numbers as a `Double`, with its decimal part.
 
 - `average(1, 2, 3)` → `2.0`
 - `average(1, 2, 2)` → `1.6666666666666667`
 - `average(-4, -5, 0)` → `-3.0`
 
-Rules:
-
-- The result must keep the fraction: `average(7, 0, 0)` is `2.333...`, not `2.0`.
-- The numbers can be huge, up to `Int.max`. Adding three such values as `Int` overflows,
-  and an overflow **crashes** the whole program. Convert before you add.
-
-**Hint:** `Double(a)` turns an `Int` into a `Double`. Once all three are `Double`s, adding
-and dividing them can't overflow.
-
-Hidden tests decide correctness. Implement it, then submit.
+The numbers can go up to `Int.max`. Adding three of those as `Int` goes over the limit and stops the program.
 '''
 starter = '''
 // Return the average (mean) of three whole numbers as a Double, keeping the fraction.
@@ -801,8 +976,25 @@ test("Int.max and Int.min") {
     self.near(average(Int.max, Int.max, Int.max), Double(Int.max), 1e4)
 }
 '''
+hints = [
+  { en = "`Double(a)` converts one. Convert the three, and only then add.", pt = "O `Double(a)` converte um. Converte os três, e só depois soma." },
+  { en = "The sum goes between parentheses: `(… + … + …) / 3`.", pt = "A soma vai entre parênteses: `(… + … + …) / 3`." },
+]
+[unit.step.pt]
+title = "A média de três"
+intro = "Converter antes de somar."
+instructions = '''
+Escreve a `average`, que devolve a média de três números inteiros como um `Double`, com a sua parte decimal.
 
+- `average(1, 2, 3)` → `2.0`
+- `average(1, 2, 2)` → `1.6666666666666667`
+- `average(-4, -5, 0)` → `-3.0`
+
+Os números podem ir até `Int.max`. Somar três desses como `Int` passa do limite e pára o programa.
+'''
 [unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
 solution = '''
 // Return the average (mean) of three whole numbers as a Double, keeping the fraction.
 // The numbers can be huge, so don't add them as Int: convert each one first.
@@ -811,387 +1003,467 @@ func average(_ a: Int, _ b: Int, _ c: Int) -> Double {
     return sum / 3
 }
 '''
-time = "O(1)"
-space = "O(1)"
 justification = '''
-The function does a fixed amount of work whatever the values are: three conversions, two
-additions and one division. Numbers in Swift have a fixed width (64 bits for both `Int` and
-`Double`), so each of those operations takes the same time for `1` as for `Int.max`. The
-time is therefore **O(1)**, and the only extra memory is the single `Double` named `sum`,
-so the space is **O(1)** too.
-
-The order of operations is what makes it correct. `(a + b + c) / 3` would fail twice: the
-`Int` sum overflows (and crashes) for large inputs, and integer division would drop the
-fraction. Converting first means the sum is computed in `Double`, whose range reaches about
-10³⁰⁸. The price is precision: a `Double` holds about 16 significant digits, so averages of
-numbers near `Int.max` are correct only to within a few thousand, which is why the tests
-compare with a tolerance (`near`) instead of exact equality.
+Three conversions, two sums and a division, whatever the numbers are.
 '''
-
-[[unit]]
-id = "sw-u03-strings"
-title = "Strings & characters"
-level = "basic"
-difficulty = 3
-intro = '''
-Text is everywhere in programs, and Swift takes it unusually seriously. In this unit you
-build strings with interpolation, call their most useful methods, discover why a Swift
-`Character` is what a human sees as one letter (even when it is made of several Unicode
-pieces), and write multi-line and raw strings.
-'''
-concepts = '''
-## The idea
-
-A **string** is a sequence of characters: a word, a sentence, a whole file. Computers store
-text as numbers, and the worldwide standard that assigns those numbers is **Unicode**. One
-visible letter can be made of more than one Unicode number: `é` can be stored as a single
-code (`U+00E9`) or as `e` followed by a combining accent (`U+0301`). Emoji flags are two
-codes glued together.
-
-## How Swift does it
-
-`String` is a value type made of `Character`s, and a Swift `Character` is one
-**user-perceived character** (Unicode calls it an *extended grapheme cluster*). So `count`
-gives the number of letters a person would count, not the number of bytes:
-
-```swift
-let word = "naïve"
-print(word.count)          // 5 characters
-print(word.utf8.count)     // 6 bytes in UTF-8
-```
-
-**Interpolation** puts any value inside a string: write `\(` and `)` around an expression.
-
-```swift
-let items = 3
-print("You have \(items) items, \(items * 2) after doubling.")
-```
-
-Useful methods and properties: `uppercased()`, `lowercased()`, `hasPrefix(_:)`,
-`hasSuffix(_:)`, `contains(_:)`, `isEmpty`, `count`, and `reversed()` (wrap it in
-`String(...)` to get a string back). Strings join with `+` and grow with `+=`.
-
-A **multi-line string** sits between `"""` delimiters on their own lines. The indentation of
-the closing `"""` is removed from every line. **Escapes** such as `\n` (newline), `\t` (tab),
-`\"` (a quote) and `\u{E9}` (a Unicode code) work in ordinary strings. A **raw string**,
-wrapped in `#"` and `"#`, treats backslashes literally, which is handy for file paths and
-patterns.
-
-## What is special or tricky
-
-- **No integer indexing.** `word[0]` fails with `'subscript(_:)' is unavailable: cannot
-  subscript String with an Int, use a String.Index instead`. Because characters have
-  different sizes in memory, Swift won't pretend that finding the n-th one is instant.
-- **`count` walks the string.** It must examine the text to group it into characters, so it
-  takes time proportional to the length.
-- **Equality is by meaning.** `"\u{E9}" == "e\u{301}"` is `true`: both are `é`, so Swift
-  compares them as equal even though their bytes differ.
-- **Single quotes are not strings.** `'a'` is an error; a `Character` literal also uses
-  double quotes, with an annotation: `let c: Character = "a"`.
-- **Numbers don't join with `+`.** Use interpolation or `String(n)`.
-
-## What you will practise
-
-You will interpolate values and call string methods, count characters versus bytes and
-Unicode scalars, compare differently encoded letters, and write multi-line and raw strings.
-The challenge asks you to recognise palindromes correctly, even when a letter is made of
-several Unicode pieces.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u03-c1-strings"
-title = "Strings, Characters and Unicode"
-points = 5
-difficulty = 3
-intro = '''
-Text looks simple, but the bytes behind it are not. Unicode gives every symbol a number,
-UTF-8 stores those numbers in one to four bytes each, and several numbers may combine into
-one visible letter. Swift's `String` hides that complexity behind `Character`s that match
-what a reader sees.
-'''
-body = '''
-## Three views of the same text
-
-Take the word `café`. A person sees 4 letters. Swift lets you look at it at three levels:
-
-```swift
-let word = "caf\u{E9}"          // café
-print(word.count)                 // 4 Characters
-print(word.unicodeScalars.count)  // 4 Unicode scalars
-print(word.utf8.count)            // 5 bytes: é takes two in UTF-8
-```
-
-- A **`Character`** is one letter as a person sees it.
-- A **Unicode scalar** is one Unicode number, written `\u{...}` in hexadecimal.
-- A **UTF-8 byte** is how the text is stored in memory and in files.
-
-Write `é` instead as `e` plus the combining accent `\u{301}`, and the scalar count becomes
-5 while `count` stays 4, because Swift groups the two scalars into a single `Character`.
-
-## Building strings
-
-Interpolation, `\(expression)`, converts any value to text inside a string literal, so you
-rarely need `+` with numbers:
-
-```swift
-let name = "Ada"
-let year = 1815
-print("\(name) was born in \(year), \(2026 - year) years ago.")
-```
-
-## Why there is no `word[0]`
-
-Because one `Character` may take 1 byte or 20, finding the tenth one means walking from
-the start. Swift refuses to hide that cost behind an integer index, so `word[0]` does not
-compile. For now, use methods such as `hasPrefix`, `contains` and `reversed()`; unit 19
-shows how to move through a string with indices.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u03-d1-interpolation"
-title = "Interpolation and string methods"
-points = 10
-difficulty = 3
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-**String interpolation** evaluates each `\(...)` expression, converts the result to text and
-splices it into the literal, building one new string. Methods such as `uppercased()` never
-change the original: a `String` is a value, so they return a new one, while `+=` on a `var`
-replaces the variable's value with a longer string.
-'''
-prompt = '''
-Build sentences with interpolation, grow a string with `+=`, and call the common string
-methods.
-
-**Why:** interpolation is how almost all Swift output is built, and these few methods cover
-most everyday checks on text.
-'''
-target = '''
-let name = "Grace Hopper"
-let year = 1906
-let language = "COBOL"
-
-print("\(name) was born in \(year).")
-print("In 2026 she would be \(2026 - year) years old.")
-print("She helped create \(language), \(language.count) letters long.")
-
-var greeting = "Hello"
-greeting += ", "
-greeting += name
-print(greeting)
-
-print(name.uppercased())
-print(name.lowercased())
-print(name.hasPrefix("Grace"), name.hasSuffix("Lovelace"), name.contains("Hop"))
-print("Is the empty string empty?", "".isEmpty)
-'''
-line_comments = [
-  "A `String` constant.",
-  "An `Int` constant.",
-  "Another `String` constant.",
-  "",
-  'Each `\(...)` is replaced by the value inside it, converted to text.',
-  "Any expression can go inside: here a subtraction, giving 120.",
-  "`count` is the number of Characters in the string, 5 for COBOL.",
-  "",
-  "A variable, because we are going to extend it.",
-  "`+=` appends a string to the end of the variable.",
-  "Appends the name, giving `Hello, Grace Hopper`.",
-  "Prints the finished greeting.",
-  "",
-  "Returns a new, all-capitals copy; `name` itself is unchanged.",
-  "Returns a new, all-lowercase copy.",
-  "Three checks that return `Bool`: starts with, ends with, contains somewhere.",
-  "`isEmpty` is `true` only for a string with no characters."
-]
-explanation = '''
-Interpolation produced `Grace Hopper was born in 1906.`, computed `120` inside the second
-sentence, and inserted the count `5`. The variable `greeting` grew to `Hello, Grace Hopper`.
-`uppercased()` and `lowercased()` returned new strings without touching `name`, the three
-checks printed `true false true`, and the empty string reported `true` for `isEmpty`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u03-d2-unicode"
-title = "Characters and Unicode"
-points = 10
-difficulty = 3
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Unicode text has layers: bytes encode **scalars** (code points), and scalars combine into
-**grapheme clusters**, the units a reader perceives. Swift's `Character` is a grapheme
-cluster, and string equality uses **canonical equivalence**, so two different scalar
-sequences that render as the same letter compare as equal.
-'''
-prompt = '''
-Count characters, bytes and scalars for the same text, compare two encodings of `é`, build a
-flag emoji from two scalars, and reverse a word.
-
-**Why:** these numbers differ for real-world text. Knowing which one you need (letters for
-people, bytes for files and networks) avoids subtle bugs with names and emoji.
-'''
-target = '''
-let word = "caf\u{E9}"
-print(word, "has", word.count, "characters")
-print("but", word.utf8.count, "UTF-8 bytes")
-
-let composed = "\u{E9}"
-let decomposed = "e\u{301}"
-print(composed == decomposed, decomposed.count, decomposed.unicodeScalars.count)
-
-let flag = "\u{1F1F5}\u{1F1F9}"
-print(flag, "is", flag.count, "Character made of", flag.unicodeScalars.count, "scalars")
-
-let letter: Character = "A"
-let joined = String(letter) + "BC"
-print(joined)
-
-print(String(word.reversed()))
-print("Swift".uppercased() == "SWIFT")
-'''
-line_comments = [
-  'The escape `\u{E9}` is the Unicode scalar for `é`, so this is the word `café`.',
-  "`count` counts Characters, the letters a person sees: 4.",
-  "In UTF-8, `é` needs two bytes, so the byte count is 5.",
-  "",
-  "`é` as a single scalar, U+00E9.",
-  "`e` followed by the combining acute accent U+0301: two scalars, one visible letter.",
-  "Equal by meaning (`true`), one Character, but two Unicode scalars.",
-  "",
-  "Two regional-indicator scalars (P and T) that together form one flag emoji.",
-  "Swift groups them into a single Character, so `count` is 1 while the scalar count is 2.",
-  "",
-  "A `Character` needs an annotation; without it the literal would be inferred as a `String`.",
-  "`String(letter)` converts the Character so it can be joined with another string.",
-  "Prints `ABC`.",
-  "",
-  "`reversed()` walks the Characters backwards; `String(...)` turns the result back into a string.",
-  "Comparing strings with `==` checks their contents, so this prints `true`."
-]
-explanation = '''
-`café` has 4 characters but 5 UTF-8 bytes. The two spellings of `é` compared `true`, and the
-decomposed one counted as 1 Character built from 2 scalars. The flag printed as one emoji,
-1 Character from 2 scalars. `reversed()` moved whole Characters, so `éfac` kept its accent
-intact, and the last comparison printed `true`. Swift chose the reader's view of text as the
-default, and the byte and scalar views are there when you need them.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u03-d3-multiline"
-title = "Multi-line, escaped and raw strings"
-points = 10
-difficulty = 3
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A string literal is source code that the compiler turns into text, and its delimiters
-decide how characters are interpreted. Escape sequences start with a backslash and stand
-for characters that are hard to type. Raw strings switch that interpretation off, and
-multi-line strings strip the indentation that keeps your code readable.
-'''
-prompt = '''
-Write a multi-line string with indentation, then strings with escapes, a raw string with a
-Windows-style path, and a raw string that still interpolates.
-
-**Why:** multi-line strings keep templates and messages readable in code, and raw strings
-save you from doubling every backslash in paths and patterns.
-'''
-target = '''
-let poem = """
-    Roses are red,
-      violets are blue,
-    Swift strips the indent
-    up to the closing quotes.
-    """
-print(poem)
-
-let lines = "one\ntwo\tTAB"
-print(lines)
-
-let quote = "She said \"hi\" and left."
-print(quote)
-
-let path = #"C:\Users\ada"#
-print(path)
-let n = 3
-print(#"Raw: \(n) stays, but \#(n) interpolates"#)
-'''
-line_comments = [
-  'A multi-line string starts with `"""` at the end of a line.',
-  "Each content line is indented by four spaces in the source.",
-  "This line has two extra spaces, which are kept in the result.",
-  "Lines continue until the closing delimiter.",
-  "The last content line; the newline before the closing quotes is not included.",
-  'The closing `"""`: its indentation (four spaces) is removed from every line above.',
-  "Prints four lines, with only `violets` indented.",
-  "",
-  'The escape `\n` is a newline and `\t` a tab character.',
-  "Prints `one`, then `two` and `TAB` separated by a tab on the next line.",
-  "",
-  'Inside an ordinary string, `\"` stands for a double-quote character.',
-  'Prints `She said "hi" and left.`',
-  "",
-  'In a raw string `#"..."#` backslashes are ordinary characters, so `\U` and `\a` are not escapes.',
-  'Prints `C:\Users\ada` unchanged.',
-  "A value to interpolate.",
-  'In a raw string `\(n)` stays literal text; `\#(n)` with a matching `#` interpolates.'
-]
-explanation = '''
-The poem printed as four lines with the common four-space indent removed but the extra two
-spaces before `violets` kept. `\n` broke the second string onto two lines and `\t` inserted
-a tab. The escaped quotes appeared as real quotes. The raw string printed the path with its
-backslashes, and the last line printed `Raw: \(n) stays, but 3 interpolates`, because in a
-raw string only `\#(...)` interpolates.
+justification_pt = '''
+Três conversões, duas somas e uma divisão, sejam quais forem os números.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u02-x2-percent"
+title = "Always zero"
+points = 25
+difficulty = 2
+task = "fix"
+entry = "percent"
+intro = "The conversion comes too late."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`percent` should return what percentage `part` is of `total`, as a `Double`. It almost always gives `0.0`. **Fix it.** `total` is never 0.
+
+- `percent(1, of: 4)` → `25.0`
+- `percent(3, of: 3)` → `100.0`
+'''
+starter = '''
+// Return the percentage that `part` is of `total`.
+func percent(_ part: Int, of total: Int) -> Double {
+    return Double(part / total) * 100
+}
+'''
+tests = '''
+test("a quarter") { self.near(percent(1, of: 4), 25.0) }
+test("everything") { self.near(percent(3, of: 3), 100.0) }
+test("nothing") { self.near(percent(0, of: 9), 0.0) }
+test("a third") { self.near(percent(1, of: 3), 100.0 / 3.0) }
+test("more than everything") { self.near(percent(3, of: 2), 150.0) }
+'''
+hints = [
+  { en = "It is the drawing of the lesson: `part / total` is a division of whole numbers.", pt = "É o desenho da lição: o `part / total` é uma divisão de inteiros." },
+  { en = "`Double(part) / Double(total) * 100`", pt = "`Double(part) / Double(total) * 100`" },
+]
+[unit.step.pt]
+title = "Sempre zero"
+intro = "A conversão chega tarde de mais."
+instructions = '''
+A `percent` devia devolver que percentagem é `part` de `total`, como um `Double`. Dá quase sempre `0.0`. **Corrige-a.** O `total` nunca é 0.
+
+- `percent(1, of: 4)` → `25.0`
+- `percent(3, of: 3)` → `100.0`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+// Return the percentage that `part` is of `total`.
+func percent(_ part: Int, of total: Int) -> Double {
+    return Double(part) / Double(total) * 100
+}
+'''
+justification = '''
+A fixed number of calculations.
+'''
+justification_pt = '''
+Um número fixo de contas.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u02-x3-boxes"
+title = "Boxes and what is left over"
+points = 30
+difficulty = 2
+task = "complete"
+entry = "leftOver"
+intro = "Whole division and remainder."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+Eggs are sold in boxes. **Complete** `leftOver`: with `eggs` eggs and boxes of `size`, how many eggs are left over after selling `sold` full boxes **and** filling as many other boxes as possible? `sold` never asks for more boxes than there are eggs for.
+
+- `leftOver(eggs: 32, size: 12, sold: 1)` → `8`: 20 are left, one more box is filled, and 8 are left over
+'''
+starter = '''
+// Return how many eggs are left over after selling and filling the boxes.
+func leftOver(eggs: Int, size: Int, sold: Int) -> Int {
+    var rest = eggs
+    rest -= size * sold
+    // TODO: what does not fill one more box?
+    return rest
+}
+'''
+tests = '''
+test("example") { self.equal(leftOver(eggs: 32, size: 12, sold: 1), 8) }
+test("nothing left over") { self.equal(leftOver(eggs: 24, size: 12, sold: 0), 0) }
+test("everything sold") { self.equal(leftOver(eggs: 24, size: 12, sold: 2), 0) }
+test("less than a box") { self.equal(leftOver(eggs: 5, size: 6, sold: 0), 5) }
+test("many boxes") { self.equal(leftOver(eggs: 1000, size: 6, sold: 10), 4) }
+'''
+hints = [
+  { en = "What is left over from a division is `%`.", pt = "O que sobra de uma divisão é o `%`." },
+  { en = "`return rest % size`", pt = "`return rest % size`" },
+]
+[unit.step.pt]
+title = "Caixas e o que sobra"
+intro = "Divisão inteira e resto."
+instructions = '''
+Os ovos vendem-se em caixas. **Completa** a `leftOver`: com `eggs` ovos e caixas de `size`, quantos ovos sobram depois de vender `sold` caixas cheias **e** de encher todas as outras que der? O `sold` nunca pede mais caixas do que os ovos que há.
+
+- `leftOver(eggs: 32, size: 12, sold: 1)` → `8`: ficam 20, enche-se mais uma caixa, e sobram 8
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+// Return how many eggs are left over after selling and filling the boxes.
+func leftOver(eggs: Int, size: Int, sold: Int) -> Int {
+    var rest = eggs
+    rest -= size * sold
+    return rest % size
+}
+'''
+justification = '''
+Three calculations, however many eggs there are.
+'''
+justification_pt = '''
+Três contas, por muitos ovos que haja.
+'''
+
+[[unit]]
+id = "sw-u03-strings"
+title = "Text"
+intro = '''
+Names, messages, addresses: almost every program handles text. You will put values inside a text with `\( )`, use the methods of `String`, and see why a letter with an accent counts as only one in Swift, however it is stored.
+'''
+difficulty = 3
+level = "basic"
+
+[unit.pt]
+title = "Texto"
+intro = '''
+Nomes, mensagens, moradas: quase todos os programas tratam texto. Vais pôr valores dentro de um texto com `\( )`, usar os métodos do `String`, e ver porque é que uma letra com acento conta só como uma em Swift, seja como for que esteja guardada.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u03-lesson"
+title = "Texts and letters"
+points = 5
+difficulty = 3
+intro = '''
+Put values in the middle, ask questions of a text, and what a letter is.
+'''
+[unit.step.pt]
+title = "Textos e letras"
+intro = '''
+Pôr valores no meio, fazer perguntas a um texto, e o que é uma letra.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "interpolation"
+md.en = '''
+## Values in the middle of a text
+
+`+` only joins texts with texts. To put any value in the middle, write `\(` and `)` around it, inside the quotes. Any calculation fits there.
+'''
+md.pt = '''
+## Valores no meio de um texto
+
+O `+` só junta textos com textos. Para pôr qualquer valor no meio, escreve `\(` e `)` à volta dele, dentro das aspas. Cabe lá qualquer conta.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "interpolation-run"
+code = '''
+let name = "Ana"
+let items = 3
+print("\(name) has \(items) items")
+print("Twice as many: \(items * 2)")
+
+var line = "Total"
+line += ": \(items * 250) Kz"
+print(line)
+'''
+output = '''
+Ana has 3 items
+Twice as many: 6
+Total: 750 Kz
+'''
+note.en = '''
+`+=` adds to the end of a text kept in a `var`.
+'''
+note.pt = '''
+O `+=` acrescenta ao fim de um texto guardado num `var`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "plus-number"
+code = '''
+let items = 3
+print("items: " + items)
+'''
+error = "binary operator '+' cannot be applied to operands of type 'String' and 'Int'"
+fixed = '''
+let items = 3
+print("items: \(items)")
+'''
+note.en = '''
+A number is not a text. `"items: " + String(items)` would also work.
+'''
+note.pt = '''
+Um número não é um texto. Também servia `"items: " + String(items)`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "methods"
+md.en = '''
+## Ask things of a text
+
+A text knows how to answer. `count` is how many letters it has, and `isEmpty` says whether it has none. With parentheses:
+
+- `uppercased()` and `lowercased()` return **another** text, in capitals or in small letters;
+- `hasPrefix("a")` and `hasSuffix("z")` say whether it starts or ends like that;
+- `contains("x")` says whether it has it in the middle.
+'''
+md.pt = '''
+## Fazer perguntas a um texto
+
+Um texto sabe responder. O `count` é quantas letras tem, e o `isEmpty` diz se não tem nenhuma. Com parênteses:
+
+- `uppercased()` e `lowercased()` devolvem **outro** texto, em maiúsculas ou em minúsculas;
+- `hasPrefix("a")` e `hasSuffix("z")` dizem se começa ou acaba assim;
+- `contains("x")` diz se o tem no meio.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "methods-run"
+code = '''
+let file = "Report.PDF"
+print(file.count, file.isEmpty)
+print(file.lowercased())
+print(file)
+print(file.hasSuffix(".pdf"), file.lowercased().hasSuffix(".pdf"))
+print(file.contains("port"))
+print(String(file.reversed()))
+'''
+output = '''
+10 false
+report.pdf
+Report.PDF
+false true
+true
+FDP.tropeR
+'''
+note.en = '''
+`lowercased()` did not change `file`. `reversed()` gives the letters from the end to the beginning, and `String(…)` makes a text of them again.
+'''
+note.pt = '''
+O `lowercased()` não mudou o `file`. O `reversed()` dá as letras do fim para o princípio, e o `String(…)` volta a fazer delas um texto.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "letters"
+md.en = '''
+## What is a letter?
+
+The computer keeps texts as numbers, and a letter can need more than one. `é` can be a single code, or an `e` followed by an accent (`e\u{301}`). An emoji takes four bytes.
+
+In Swift, a `Character` is **what a person sees as one letter**. `count` counts those, and comparing two texts compares what is seen.
+'''
+md.pt = '''
+## O que é uma letra?
+
+O computador guarda os textos como números, e uma letra pode precisar de mais do que um. O `é` pode ser um só código, ou um `e` seguido de um acento (`e\u{301}`). Um emoji ocupa quatro bytes.
+
+Em Swift, um `Character` é **o que uma pessoa vê como uma letra**. O `count` conta essas, e comparar dois textos compara o que se vê.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "letters-run"
+code = '''
+let one = "café"
+let two = "cafe\u{301}"
+print(one.count, two.count)
+print(one.utf8.count, two.utf8.count)
+print(one == two)
+print("🐦".count, "🐦".utf8.count)
+'''
+output = '''
+4 4
+5 6
+true
+1 4
+'''
+note.en = '''
+`utf8.count` is the number of bytes: what the text takes up in a file. For the person, both have four letters.
+'''
+note.pt = '''
+O `utf8.count` é o número de bytes: o que o texto ocupa num ficheiro. Para a pessoa, os dois têm quatro letras.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "index"
+code = '''
+let word = "swift"
+print(word[0])
+'''
+error = "'subscript(_:)' is unavailable: cannot subscript String with an Int, use a String.Index instead."
+fixed = '''
+let word = "swift"
+print(word.prefix(1))
+'''
+note.en = '''
+As the letters have different sizes, finding the tenth one means walking through the other nine, and Swift does not hide it. `prefix(n)` gives the first n, and `suffix(n)` the last.
+'''
+note.pt = '''
+Como as letras têm tamanhos diferentes, encontrar a décima obriga a passar pelas outras nove, e o Swift não o esconde. O `prefix(n)` dá as primeiras n, e o `suffix(n)` as últimas.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "lines"
+md.en = '''
+## Texts with several lines
+
+Between `"""` and `"""` a text can have several lines. The spaces before the last `"""` are taken away from all of them.
+'''
+md.pt = '''
+## Textos com várias linhas
+
+Entre `"""` e `"""` um texto pode ter várias linhas. Os espaços antes do último `"""` são tirados a todas elas.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "build"
+code = '''
+let word = "Eva"
+let small = word.lowercased()
+let back = String(small.reversed())
+print(back, small == back)
+print("""
+    \(word)
+      \(word.count) letters
+    """)
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "word", value = "\"Eva\"" },
+  { name = "small", value = "\"eva\"" },
+]
+[unit.step.lesson.frames.note]
+en = "A new text. `word` still has the capital letter."
+pt = "Um texto novo. O `word` continua com a maiúscula."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "word", value = "\"Eva\"" },
+  { name = "small", value = "\"eva\"" },
+  { name = "back", value = "\"ave\"" },
+]
+[unit.step.lesson.frames.note]
+en = "From the end to the beginning."
+pt = "Do fim para o princípio."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "small", value = "\"eva\"" },
+  { name = "back", value = "\"ave\"" },
+  { name = "small", value = "=back=false" },
+]
+[unit.step.lesson.frames.note]
+en = "`eva` and `ave` are different."
+pt = "`eva` e `ave` são diferentes."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "line1", value = "\"Eva\"" },
+  { name = "line2", value = "\"  3 letters\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Four spaces are taken from each line, those before the last `\"\"\"`. The second one had six, and keeps two."
+pt = "Tiram-se quatro espaços a cada linha, os que estão antes do último `\"\"\"`. A segunda tinha seis, e fica com dois."
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "unchanged"
+question.en = "What is in `city` at the end?"
+question.pt = "O que está em `city` no fim?"
+code = '''
+let city = "Luanda"
+let other = city.uppercased()
+print(city)
+'''
+options = [
+  { en = "`Luanda`", pt = "`Luanda`" },
+  { en = "`LUANDA`", pt = "`LUANDA`" },
+  { en = "Nothing: it does not compile", pt = "Nada: não compila" },
+]
+answer = 0
+why.en = "`uppercased()` returns another text, which stayed in `other`."
+why.pt = "O `uppercased()` devolve outro texto, que ficou em `other`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "A value inside a text", pt = "Um valor dentro de um texto" },
+    { en = "`\"Total: \\(price * 2)\"`", pt = "`\"Total: \\(price * 2)\"`" },
+  ],
+  [
+    { en = "How many letters", pt = "Quantas letras" },
+    { en = "`word.count`", pt = "`word.count`" },
+  ],
+  [
+    { en = "Everything in small letters", pt = "Tudo em minúsculas" },
+    { en = "`word.lowercased()`", pt = "`word.lowercased()`" },
+  ],
+  [
+    { en = "The first three", pt = "As primeiras três" },
+    { en = "`word.prefix(3)`", pt = "`word.prefix(3)`" },
+  ],
+  [
+    { en = "Backwards", pt = "Ao contrário" },
+    { en = "`String(word.reversed())`", pt = "`String(word.reversed())`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u03-x1-palindrome"
-title = "Implement isPalindrome"
+title = "The same backwards"
 points = 20
 difficulty = 3
+task = "write"
 entry = "isPalindrome"
-intro = '''
-A palindrome reads the same forwards and backwards. The textbook check compares a string
-with its reverse, but the reverse must be taken over the right units: reversing bytes or
-Unicode scalars would tear accents off their letters. Swift's `Character`-based strings
-make the correct version the easy one.
-'''
+intro = "Compare a text with itself reversed."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Write `isPalindrome`, which returns `true` if the text reads the same forwards and backwards, **ignoring capitals**.
 
-Implement the function `isPalindrome`:
-
-```swift
-func isPalindrome(_ text: String) -> Bool
-```
-
-It returns `true` when `text` reads the same forwards and backwards **ignoring upper and
-lower case**, and `false` otherwise.
-
-Examples:
-
-- `isPalindrome("level")` → `true`
-- `isPalindrome("Racecar")` → `true` (case is ignored)
+- `isPalindrome("level")` and `isPalindrome("Racecar")` → `true`
 - `isPalindrome("swift")` → `false`
-- `isPalindrome("")` → `true` (the empty string reads the same both ways)
+- `isPalindrome("")` → `true`
 
-Rules:
-
-- Compare whole `Character`s. A letter written as `e` plus a combining accent
-  (`"e\u{301}"`) is one character and must stay one character when reversed.
-- Spaces and punctuation are **not** ignored: `"nurses run"` is not a palindrome here.
-
-**Hint:** make a lowercase copy with `lowercased()`, build its reverse with
-`String(... .reversed())`, and compare the two with `==`.
-
-Hidden tests decide correctness. Implement it, then submit.
+Spaces and punctuation count: `"nurses run"` is not one. A letter with an accent is a single letter, also when it is stored in two codes.
 '''
 starter = '''
 // Return true when `text` reads the same forwards and backwards, ignoring case.
@@ -1234,8 +1506,25 @@ test("long palindrome") {
     self.equal(isPalindrome(half + "c"), false)
 }
 '''
+hints = [
+  { en = "First a copy in small letters, kept with `let`.", pt = "Primeiro uma cópia em minúsculas, guardada com `let`." },
+  { en = "Compare it with `String(copy.reversed())`, using `==`.", pt = "Compara-a com `String(copia.reversed())`, com `==`." },
+]
+[unit.step.pt]
+title = "Igual ao contrário"
+intro = "Comparar um texto com ele próprio ao contrário."
+instructions = '''
+Escreve a `isPalindrome`, que devolve `true` se o texto se ler da mesma maneira para a frente e para trás, **sem ligar às maiúsculas**.
 
+- `isPalindrome("level")` e `isPalindrome("Racecar")` → `true`
+- `isPalindrome("swift")` → `false`
+- `isPalindrome("")` → `true`
+
+Os espaços e a pontuação contam: `"nurses run"` não é um. Uma letra com acento é uma só letra, mesmo quando está guardada em dois códigos.
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
 solution = '''
 // Return true when `text` reads the same forwards and backwards, ignoring case.
 // Compare whole Characters (what a reader sees as one letter), not bytes.
@@ -1244,474 +1533,517 @@ func isPalindrome(_ text: String) -> Bool {
     return lower == String(lower.reversed())
 }
 '''
-time = "O(n)"
-space = "O(n)"
 justification = '''
-`lowercased()` walks the `n` characters once and builds a copy, `reversed()` walks them once
-more in the other direction while `String(...)` builds a second copy, and `==` compares the
-two strings with at most one more pass. A fixed number of linear passes is **O(n)** time,
-where `n` is the length of the text. The two copies each hold `n` characters, so the extra
-space is **O(n)**.
-
-Correctness comes from reversing `Character`s. `reversed()` on a `String` steps through
-grapheme clusters, so `e` followed by its combining accent moves as one unit and a flag
-emoji stays whole. Reversing the `utf8` bytes instead would split multi-byte letters and
-produce invalid text. A two-index version that compares `text[i]` with `text[j]` while
-moving inwards could avoid the reversed copy (still O(n) time, O(1) extra after lowercasing),
-but it needs `String.Index`, which comes later in the course.
+Two copies and a comparison, each one going over the n letters once.
 '''
-
-[[unit]]
-id = "sw-u04-control-flow"
-title = "Making decisions: if, switch & guard"
-level = "basic"
-difficulty = 4
-intro = '''
-So far every line of your programs ran, in order. Now your code starts choosing. You will
-branch with `if` and `else`, match values against patterns and ranges with Swift's
-exhaustive `switch`, and leave a function early with `guard` when its input is not usable.
-'''
-concepts = '''
-## The idea
-
-Real programs react to their data: give a discount *if* the customer is a member, print a
-different message *depending on* the score. This is **control flow**: deciding which
-statements run. Every decision rests on a **condition**, an expression whose value is a
-`Bool`, either `true` or `false`.
-
-Conditions are built with **comparison operators** (`==`, `!=`, `<`, `<=`, `>`, `>=`) and
-combined with **logical operators**: `&&` (and), `||` (or) and `!` (not). `&&` and `||`
-**short-circuit**: if the left side already decides the answer, the right side is never
-evaluated.
-
-## How Swift does it
-
-`if` runs a block only when its condition is `true`; `else if` and `else` add alternatives.
-No parentheses are needed around the condition, but the braces are always required.
-
-```swift
-if speed > 120 {
-    print("too fast")
-} else if speed < 40 {
-    print("too slow")
-} else {
-    print("fine")
-}
-```
-
-`switch` compares one value against a list of **patterns** and runs the first case that
-matches. A case can list several values, a **range** (`1...5` includes 5, `1..<5` stops
-before it), a **tuple** with `_` as a wildcard, or bind values with `let` and filter them
-with `where`. Once a case finishes, the `switch` ends; there is no falling through to the
-next case.
-
-**`guard`** states what must be true to continue. If the condition is false, its `else`
-block runs and must leave the current scope (with `return`, for example). That keeps the
-main path of a function unindented and puts the error cases first.
-
-`if` and `switch` can also be **expressions** that produce a value:
-
-```swift
-let label = if count == 1 { "item" } else { "items" }
-```
-
-## What is special or tricky
-
-- **Conditions must be `Bool`.** `if count { ... }` with an `Int` fails with
-  `type 'Int' cannot be used as a boolean; test for '!= 0' instead`.
-- **`switch` must be exhaustive.** Every possible value needs a case, or the compiler
-  reports `switch must be exhaustive`. For numbers and strings that means a `default`.
-- **Every case needs a statement.** An empty case fails with `'case' label in a 'switch'
-  must have at least one executable statement`; write `break` if a case should do nothing.
-- **`guard` must exit.** Its `else` block may not simply continue:
-  `'guard' body must not fall through, consider using a 'return' or 'throw' to exit the
-  scope`.
-- **`=` is not `==`.** `=` assigns and `==` compares; using `=` in a condition is an error.
-
-## What you will practise
-
-You will chain `if`/`else if`/`else` with logical operators, write `switch` statements over
-ranges, characters and tuples, and use `guard` for early exits inside a function. The
-challenge turns a score into a letter grade, with careful attention to the boundaries.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u04-c1-branching"
-title = "Conditions, branches and patterns"
-points = 5
-difficulty = 4
-intro = '''
-A branch is a fork in the path the processor follows through your program: it evaluates a
-Boolean condition and jumps to one block or another. Swift adds pattern matching on top, so
-a single `switch` can test ranges, combinations and conditions, and the compiler proves
-that no possible value is forgotten.
-'''
-body = '''
-## if, else if, else
-
-The conditions are checked from the top, and only the **first** true one runs its block:
-
-```swift
-let hour = 14
-if hour < 12 {
-    print("Good morning")
-} else if hour < 18 {
-    print("Good afternoon")
-} else {
-    print("Good evening")
-}
-```
-
-`hour < 12` is false, `hour < 18` is true, so only `Good afternoon` prints. Combine
-conditions with `&&`, `||` and `!`.
-
-## switch and patterns
-
-```swift
-switch hour {
-case 0..<12:
-    print("morning")
-case 12, 13:
-    print("lunch time")
-case let h where h >= 18:
-    print("evening, hour \(h)")
-default:
-    print("afternoon")
-}
-```
-
-- A **range** pattern matches every value inside it.
-- A comma lists several values for one case.
-- `case let h where ...` binds the value to a name and adds an extra condition.
-- `default` catches everything else, which makes the `switch` **exhaustive**.
-
-## guard: leave early
-
-```swift
-func half(of n: Int) -> Int {
-    guard n % 2 == 0 else {
-        return 0
-    }
-    return n / 2
-}
-```
-
-Read `guard` as "make sure that ... otherwise leave". The happy path stays at the left
-margin, and the compiler checks that the `else` block really exits.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u04-d1-if-else"
-title = "if, else if and logical operators"
-points = 10
-difficulty = 4
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Every `if` evaluates a Boolean expression and takes exactly one path. The logical operators
-come from **Boolean algebra**: `&&` is true only when both sides are, `||` when at least one
-is, and `!` flips a value. Swift evaluates them with **short-circuiting**, skipping the
-right side once the result is known.
-'''
-prompt = '''
-Classify a temperature with an `if`/`else if`/`else` chain, combine conditions with `&&`,
-`||` and `!`, and pick a word with an `if` expression.
-
-**Why:** chained conditions and logical operators are the everyday tools of decision
-making, and the order of the branches matters.
-'''
-target = '''
-let temperature = 23
-let isRaining = false
-
-if temperature > 30 {
-    print("Hot")
-} else if temperature > 15 {
-    print("Mild")
-} else {
-    print("Cold")
-}
-
-if temperature > 15 && !isRaining {
-    print("Good day for a walk")
-}
-
-if temperature < 0 || isRaining {
-    print("Take a coat")
-} else {
-    print("No coat needed")
-}
-
-let label = if temperature % 2 == 0 { "even" } else { "odd" }
-print("The temperature is", label)
-'''
-line_comments = [
-  "An `Int` to make decisions about.",
-  "A `Bool` constant.",
-  "",
-  "The first condition; 23 is not above 30, so this block is skipped.",
-  "Would run only for temperatures above 30.",
-  "Checked only because the first condition was false; 23 > 15 is true.",
-  "This block runs, printing `Mild`.",
-  "The final fallback, used when no condition above was true.",
-  "Skipped this time.",
-  "Closes the whole chain; exactly one of the three blocks ran.",
-  "",
-  "`&&` needs both sides true; `!isRaining` flips `false` to `true`.",
-  "Runs, because it is warm and not raining.",
-  "An `if` without `else` simply does nothing when the condition is false.",
-  "",
-  "`||` needs at least one side true; both are false here.",
-  "Skipped.",
-  "So the `else` block runs instead.",
-  "Prints `No coat needed`.",
-  "Closes the `if`/`else`; one of its two blocks ran.",
-  "",
-  "An `if` expression: each branch produces a value, and `label` gets the one that runs.",
-  "23 is odd, so this prints `The temperature is odd`."
-]
-explanation = '''
-The program printed `Mild`, `Good day for a walk`, `No coat needed` and
-`The temperature is odd`. In the first chain the check `temperature > 15` was reached only
-because `temperature > 30` was false, so the order of the branches decides the result.
-`&&` required both sides, `||` would have been satisfied by either one, and the `if`
-expression chose a value instead of running a statement.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u04-d2-switch"
-title = "switch with ranges, lists and tuples"
-points = 10
-difficulty = 4
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-`switch` performs **pattern matching**: it tries each pattern in order against a value and
-runs the first that fits. Because the compiler knows every pattern, it can check
-**exhaustiveness**, refusing a `switch` that some value could slip through. That guarantee
-becomes powerful later with enums.
-'''
-prompt = '''
-Write three `switch` statements: one over score ranges, one over a list of characters, and
-one over points (tuples) using wildcards, value binding and a `where` clause.
-
-**Why:** `switch` replaces long `if` chains with a readable table of cases, and the
-compiler checks that the table is complete.
-'''
-target = '''
-let score = 87
-
-switch score {
-case 90...100:
-    print("A")
-case 80..<90:
-    print("B")
-case 70..<80:
-    print("C")
-default:
-    print("below C")
-}
-
-let letter: Character = "e"
-switch letter {
-case "a", "e", "i", "o", "u":
-    print(letter, "is a vowel")
-default:
-    print(letter, "is a consonant")
-}
-
-let points = [(0, 0), (4, 0), (3, -3), (2, 5)]
-for point in points {
-    switch point {
-    case (0, 0):
-        print(point, "is the origin")
-    case (_, 0), (0, _):
-        print(point, "is on an axis")
-    case let (x, y) where x == -y:
-        print(point, "is on the line x == -y, with x =", x)
-    default:
-        print(point, "is somewhere else")
-    }
-}
-'''
-line_comments = [
-  "The value to classify.",
-  "",
-  "`switch` takes one value and compares it with each case in turn.",
-  "A closed range: matches 90 up to and including 100.",
-  "Not reached for 87.",
-  "A half-open range: 80 up to but not including 90. 87 matches here.",
-  "Prints `B`; the `switch` then ends, with no fall-through into the next case.",
-  "Never checked, because a case already matched.",
-  "Would print `C` for scores from 70 to 79.",
-  "`default` covers every other `Int`, which makes the `switch` exhaustive.",
-  "Would print `below C` for any score not matched above.",
-  "Closes the first `switch`.",
-  "",
-  "A `Character` to examine.",
-  "Switching over a `Character`.",
-  "One case can list several values, separated by commas.",
-  "Prints `e is a vowel`.",
-  "Everything that is not in the list.",
-  "Would run for any other character.",
-  "Closes the second `switch`.",
-  "",
-  "Four tuples, each grouping an x and a y into one value (unit 8 covers arrays).",
-  "A `for-in` loop (unit 5) runs the `switch` once for each point.",
-  "Switching over a tuple matches both parts at once.",
-  "Matches only the exact pair (0, 0).",
-  "Printed for the first point.",
-  "`_` is a wildcard that matches anything: any point with y 0, or with x 0.",
-  "Printed for (4, 0).",
-  "`let (x, y)` binds both parts to names, and `where` adds a condition on them.",
-  "Printed for (3, -3), because 3 == -(-3).",
-  "Required for exhaustiveness, since points can be anything.",
-  "Printed for (2, 5).",
-  "Closes the third `switch`.",
-  "Closes the loop."
-]
-explanation = '''
-The program printed `B`, `e is a vowel`, and one line per point: the origin, a point on an
-axis, a point on the line `x == -y`, and one somewhere else. 87 fell into the half-open
-range `80..<90`; `e` matched one value in a list; `(3, -3)` skipped the first two tuple
-patterns and matched the binding pattern, whose `where` clause was true. In each `switch`
-exactly one case ran, and removing any `default` would have been a compile error
-because some values would then have no case.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u04-d3-guard"
-title = "Early exits with guard"
-points = 10
-difficulty = 4
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-An **early exit** handles invalid or special input at the top of a function and returns
-straight away, so the rest of the code can assume its preconditions hold. Swift's `guard`
-makes this pattern explicit, and the compiler verifies that its `else` branch really leaves
-the function.
-'''
-prompt = '''
-Write a small function that uses two `guard` statements to handle invalid and free ages
-first, then call it with several ages and use a `switch` expression on its result.
-
-**Why:** putting the special cases first with `guard` keeps the main logic flat and makes
-each function's assumptions visible at a glance. (Unit 6 covers functions in depth.)
-'''
-target = '''
-func ticketPrice(age: Int) -> Int {
-    guard age >= 0 else {
-        return -1
-    }
-    guard age >= 4 else {
-        return 0
-    }
-    if age < 18 {
-        return 5
-    }
-    return 10
-}
-
-print("age 2:", ticketPrice(age: 2))
-print("age 12:", ticketPrice(age: 12))
-print("age 40:", ticketPrice(age: 40))
-print("age -1:", ticketPrice(age: -1))
-
-let kind = switch ticketPrice(age: 12) {
-case 0: "free"
-case 5: "child"
-default: "adult"
-}
-print("A 12-year-old pays the", kind, "price")
-'''
-line_comments = [
-  "A function that takes an `Int` called `age` and returns an `Int` price.",
-  "Make sure the age is not negative; otherwise run the `else` block.",
-  "A negative age is invalid, so we leave at once with -1 as a marker (unit 7 shows a better way).",
-  "Closes the first guard; its `else` block must exit, and `return` does.",
-  "From here on, the code may assume `age >= 0`. Children under 4 travel free.",
-  "Leaves early with a price of 0.",
-  "Closes the second guard.",
-  "Now `age` is known to be at least 4: an ordinary `if` handles the child price.",
-  "Children from 4 to 17 pay 5.",
-  "Closes the `if`.",
-  "The main path, at the left margin: everyone else pays 10.",
-  "Closes the function.",
-  "",
-  "A function is called with its argument label: `ticketPrice(age: 2)` returns 0.",
-  "Passes both guards, then the `if`: returns 5.",
-  "Passes everything and reaches the last line: returns 10.",
-  "Stopped by the first guard: returns -1.",
-  "",
-  "A `switch` expression: the value of the matching case becomes the value of `kind`.",
-  "In a `switch` expression each case is a single value.",
-  "The price 5 matches this case, so `kind` is `child`.",
-  "`default` keeps the expression exhaustive.",
-  "Closes the `switch`.",
-  "Prints `A 12-year-old pays the child price`."
-]
-explanation = '''
-The calls printed `0`, `5`, `10` and `-1`. Each `guard` filtered out one kind of input and
-returned straight away, so by the time the `if` ran, the function knew the age was at least
-4. The `switch` expression then mapped the price 5 to the word `child`. If you delete a
-`return` inside a `guard` block, the compiler stops you with `'guard' body must not fall
-through`.
+justification_pt = '''
+Duas cópias e uma comparação, cada uma a passar uma vez pelas n letras.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u03-x2-fits"
+title = "Too long, or not?"
+points = 25
+difficulty = 3
+task = "fix"
+entry = "fitsInMessage"
+intro = "It counts bytes instead of letters."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+A message can have at most **10 letters**, as a person counts them. `fitsInMessage` refuses messages with accents or emojis that do fit. **Fix it.**
+
+- `fitsInMessage("São Tomé!!")` → `true`: they are 10
+- `fitsInMessage("hello world")` → `false`: they are 11
+'''
+starter = '''
+// Return true when the message has at most 10 letters.
+func fitsInMessage(_ text: String) -> Bool {
+    return text.utf8.count <= 10
+}
+'''
+tests = '''
+test("accents") { self.equal(fitsInMessage("São Tomé!!"), true) }
+test("too long") { self.equal(fitsInMessage("hello world"), false) }
+test("exactly ten") { self.equal(fitsInMessage("0123456789"), true) }
+test("emojis") {
+    self.equal(fitsInMessage("🐦🐦🐦🐦🐦"), true)
+    self.equal(fitsInMessage(String(repeating: "🐦", count: 11)), false)
+}
+test("accents in two codes") { self.equal(fitsInMessage(String(repeating: "e\u{301}", count: 10)), true) }
+test("empty") { self.equal(fitsInMessage(""), true) }
+'''
+hints = [
+  { en = "What does `utf8.count` count?", pt = "O que é que o `utf8.count` conta?" },
+  { en = "`text.count` counts letters.", pt = "O `text.count` conta letras." },
+]
+[unit.step.pt]
+title = "Comprido de mais, ou não?"
+intro = "Conta bytes em vez de letras."
+instructions = '''
+Uma mensagem pode ter no máximo **10 letras**, como uma pessoa as conta. A `fitsInMessage` recusa mensagens com acentos ou emojis que cabem. **Corrige-a.**
+
+- `fitsInMessage("São Tomé!!")` → `true`: são 10
+- `fitsInMessage("hello world")` → `false`: são 11
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+// Return true when the message has at most 10 letters.
+func fitsInMessage(_ text: String) -> Bool {
+    return text.count <= 10
+}
+'''
+justification = '''
+`count` goes over the whole text to see where each letter ends.
+'''
+justification_pt = '''
+O `count` percorre o texto todo para ver onde acaba cada letra.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u03-x3-initials"
+title = "A user name"
+points = 30
+difficulty = 3
+task = "complete"
+entry = "userName"
+intro = "The first letters, in small letters."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `userName`: the first letter of the first name, a dot, the first **five** letters of the last name (or all, if there are fewer), all in small letters, and at the end the number.
+
+- `userName("Ana", "Fernandes", 7)` → `"a.ferna7"`
+- `userName("Rui", "Sá", 12)` → `"r.sá12"`
+'''
+starter = '''
+// Return the user name: "a.ferna7".
+func userName(_ first: String, _ last: String, _ number: Int) -> String {
+    let initial = first.prefix(1)
+    // TODO: join the five letters of the last name and the number, in small letters
+    return "\(initial)."
+}
+'''
+tests = '''
+test("example") { self.equal(userName("Ana", "Fernandes", 7), "a.ferna7") }
+test("a short last name") { self.equal(userName("Rui", "Sá", 12), "r.sá12") }
+test("exactly five") { self.equal(userName("Eva", "COSTA", 0), "e.costa0") }
+test("accents") { self.equal(userName("Érica", "Conceição", 3), "é.conce3") }
+'''
+hints = [
+  { en = "`last.prefix(5)` also works when there are fewer than five.", pt = "O `last.prefix(5)` também funciona quando há menos de cinco." },
+  { en = "`return \"\\(initial).\\(last.prefix(5))\\(number)\".lowercased()`", pt = "`return \"\\(initial).\\(last.prefix(5))\\(number)\".lowercased()`" },
+]
+[unit.step.pt]
+title = "Um nome de utilizador"
+intro = "As primeiras letras, em minúsculas."
+instructions = '''
+**Completa** a `userName`: a primeira letra do primeiro nome, um ponto, as primeiras **cinco** letras do último (ou todas, se forem menos), tudo em minúsculas, e no fim o número.
+
+- `userName("Ana", "Fernandes", 7)` → `"a.ferna7"`
+- `userName("Rui", "Sá", 12)` → `"r.sá12"`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+// Return the user name: "a.ferna7".
+func userName(_ first: String, _ last: String, _ number: Int) -> String {
+    let initial = first.prefix(1)
+    return "\(initial).\(last.prefix(5))\(number)".lowercased()
+}
+'''
+justification = '''
+At most six letters and a number, however long the names are.
+'''
+justification_pt = '''
+No máximo seis letras e um número, por muito compridos que sejam os nomes.
+'''
+
+[[unit]]
+id = "sw-u04-control-flow"
+title = "Deciding"
+intro = '''
+A program that always does the same thing is not worth much. You will choose with `if`, separate cases with `switch`, and get the strange ones out of the way with `guard`. In Swift a `switch` cannot forget a case: if one is missing, it does not compile.
+'''
+difficulty = 4
+level = "basic"
+
+[unit.pt]
+title = "Decidir"
+intro = '''
+Um programa que faz sempre o mesmo vale pouco. Vais escolher com `if`, separar casos com `switch`, e despachar os estranhos com `guard`. Em Swift um `switch` não se pode esquecer de um caso: se faltar um, não compila.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u04-lesson"
+title = "if, switch and guard"
+points = 5
+difficulty = 4
+intro = '''
+Conditions, cases, and leaving early.
+'''
+[unit.step.pt]
+title = "if, switch e guard"
+intro = '''
+Condições, casos, e sair cedo.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "conditions"
+md.en = '''
+## If
+
+A condition is `true` or `false`. You compare with `==` (equal), `!=` (different), `<`, `<=`, `>` and `>=`, and join with `&&` (and), `||` (or) and `!` (not).
+
+`if` runs the block between braces only when the condition is true. The `else if` are tried in order, and only the **first** true one runs.
+'''
+md.pt = '''
+## Se
+
+Uma condição é `true` ou `false`. Comparas com `==` (igual), `!=` (diferente), `<`, `<=`, `>` e `>=`, e juntas com `&&` (e), `||` (ou) e `!` (não).
+
+O `if` só corre o bloco entre chavetas quando a condição é verdadeira. Os `else if` são experimentados por ordem, e só corre o **primeiro** verdadeiro.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "if-run"
+code = '''
+func delivery(_ total: Int, _ city: String) -> String {
+    if total >= 10000 && city == "Luanda" {
+        return "free"
+    } else if total >= 10000 || city == "Luanda" {
+        return "half price"
+    } else {
+        return "full price"
+    }
+}
+
+print(delivery(12000, "Luanda"))
+print(delivery(500, "Luanda"))
+print(delivery(500, "Huambo"))
+'''
+output = '''
+free
+half price
+full price
+'''
+note.en = '''
+The parentheses around the condition are not necessary; the braces are, even with a single line.
+'''
+note.pt = '''
+Os parênteses à volta da condição não são precisos; as chavetas são, mesmo com uma só linha.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "int-bool"
+code = '''
+let messages = 3
+if messages {
+    print("you have mail")
+}
+'''
+error = "type 'Int' cannot be used as a boolean; test for '!= 0' instead"
+fixed = '''
+let messages = 3
+if messages != 0 {
+    print("you have mail")
+}
+'''
+note.en = '''
+In other languages a number different from 0 is worth «true». In Swift you say what you want to know.
+'''
+note.pt = '''
+Noutras linguagens um número diferente de 0 vale «verdadeiro». Em Swift dizes o que queres saber.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "switch"
+md.en = '''
+## Several cases of the same value
+
+`switch` looks at **one** value and runs the first `case` that fits. A case can have several values separated by commas, or a **range**: `1...5` goes from 1 to 5, and `1..<5` stops before 5.
+
+At the end of a case the `switch` ends: it does not go on to the next one.
+'''
+md.pt = '''
+## Vários casos do mesmo valor
+
+O `switch` olha para **um** valor e corre o primeiro `case` que servir. Um caso pode ter vários valores separados por vírgulas, ou um **intervalo**: `1...5` vai de 1 a 5, e `1..<5` pára antes do 5.
+
+No fim de um caso o `switch` acaba: não continua para o seguinte.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "switch-run"
+code = '''
+func period(_ hour: Int) -> String {
+    switch hour {
+    case 12:
+        return "noon"
+    case 6..<12:
+        return "morning"
+    case 13...19:
+        return "afternoon"
+    case 0...5, 20...23:
+        return "night"
+    default:
+        return "?"
+    }
+}
+
+print(period(6), period(12), period(19), period(23), period(40))
+'''
+output = '''
+morning noon afternoon night ?
+'''
+note.en = '''
+`default` takes everything that is left.
+'''
+note.pt = '''
+O `default` fica com tudo o que sobra.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "exhaustive"
+code = '''
+let hour = 9
+switch hour {
+case 0..<12:
+    print("morning")
+case 12...23:
+    print("afternoon")
+}
+'''
+error = "switch must be exhaustive"
+fixed = '''
+let hour = 9
+switch hour {
+case 0..<12:
+    print("morning")
+case 12...23:
+    print("afternoon")
+default:
+    print("not an hour")
+}
+'''
+note.en = '''
+What about 40, or -1? An `Int` can be any of them. The compiler wants an answer for all.
+'''
+note.pt = '''
+E o 40, ou o -1? Um `Int` pode ser qualquer um deles. O compilador quer uma resposta para todos.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "guard"
+md.en = '''
+## Get the bad cases out of the way
+
+`guard` says what has to be true in order to **continue**. If it is not, the `else` runs, and it has to leave the function, with `return`. The rest is left clean, without one `if` inside another.
+'''
+md.pt = '''
+## Despachar os casos maus
+
+O `guard` diz o que tem de ser verdade para **continuar**. Se não for, corre o `else`, que tem de sair da função, com `return`. O resto fica limpo, sem um `if` dentro de outro.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "guard-run"
+code = '''
+func share(_ total: Int, _ people: Int) -> String {
+    guard people > 0 else {
+        return "nobody"
+    }
+    let each = total / people
+    return each == 0 ? "too little" : "\(each) each"
+}
+
+print(share(900, 0))
+print(share(900, 3))
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "total", value = "900" },
+  { name = "people", value = "0" },
+  { name = "people>0", value = "false" },
+]
+[unit.step.lesson.frames.note]
+en = "First call: the condition is false, and it goes into the `else`."
+pt = "Primeira chamada: a condição é falsa, e entra no `else`."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "total", value = "900" },
+  { name = "people", value = "0" },
+  { name = "returns", value = "\"nobody\"" },
+]
+[unit.step.lesson.frames.note]
+en = "It leaves here. The division by zero, which would stop the program, never happens."
+pt = "Sai aqui. A divisão por zero, que parava o programa, nunca acontece."
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "total", value = "900" },
+  { name = "people", value = "3" },
+  { name = "people>0", value = "true" },
+]
+[unit.step.lesson.frames.note]
+en = "Second call: true, and it goes on past the `guard`."
+pt = "Segunda chamada: verdadeira, e continua para lá do `guard`."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "total", value = "900" },
+  { name = "people", value = "3" },
+  { name = "each", value = "300" },
+]
+[unit.step.lesson.frames.note]
+en = "Here `people` is certainly greater than 0."
+pt = "Aqui o `people` é de certeza maior do que 0."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "each", value = "300" },
+  { name = "returns", value = "\"300 each\"" },
+]
+[unit.step.lesson.frames.note]
+en = "`condition ? a : b` is a short `if`: `a` if it is true, `b` if not."
+pt = "O `condição ? a : b` é um `if` curto: `a` se for verdadeira, `b` se não."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "expressions"
+md.en = '''
+## An if that gives a value
+
+`if` and `switch` can also **give** a value directly to a name: `let word = if n == 1 { "item" } else { "items" }`.
+'''
+md.pt = '''
+## Um if que dá um valor
+
+O `if` e o `switch` também podem **dar** um valor directamente a um nome: `let word = if n == 1 { "item" } else { "items" }`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "expression-run"
+code = '''
+func cart(_ n: Int) -> String {
+    let word = if n == 1 { "item" } else { "items" }
+    let size = switch n {
+    case 0: "empty"
+    case 1...5: "small"
+    default: "large"
+    }
+    return "\(n) \(word), \(size)"
+}
+
+print(cart(0))
+print(cart(1))
+print(cart(9))
+'''
+output = '''
+0 items, empty
+1 item, small
+9 items, large
+'''
+note.en = '''
+Every branch has to give a value, and all of the same type.
+'''
+note.pt = '''
+Todos os ramos têm de dar um valor, e todos do mesmo tipo.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "order"
+question.en = "What does it print when `n` is 15?"
+question.pt = "O que imprime quando `n` é 15?"
+code = '''
+let n = 15
+if n > 5 {
+    print("many")
+} else if n > 10 {
+    print("a lot")
+} else {
+    print("few")
+}
+'''
+options = [
+  { en = "`a lot`", pt = "`a lot`" },
+  { en = "`many`", pt = "`many`" },
+  { en = "`many` and `a lot`", pt = "`many` e `a lot`" },
+]
+answer = 1
+why.en = "Only the first true one runs. For 15 to reach the second, the larger condition has to come first."
+why.pt = "Só corre o primeiro verdadeiro. Para o 15 chegar ao segundo, a condição maior tem de vir primeiro."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Choose", pt = "Escolher" },
+    { en = "`if n > 5 { … } else { … }`", pt = "`if n > 5 { … } else { … }`" },
+  ],
+  [
+    { en = "Both, or one of them", pt = "As duas, ou uma delas" },
+    { en = "`a && b`, `a \\|\\| b`", pt = "`a && b`, `a \\|\\| b`" },
+  ],
+  [
+    { en = "Several cases", pt = "Vários casos" },
+    { en = "`case 1...5:`, `case 7, 9:`, `default:`", pt = "`case 1...5:`, `case 7, 9:`, `default:`" },
+  ],
+  [
+    { en = "Leave early", pt = "Sair cedo" },
+    { en = "`guard n > 0 else { return 0 }`", pt = "`guard n > 0 else { return 0 }`" },
+  ],
+  [
+    { en = "A short choice", pt = "Uma escolha curta" },
+    { en = "`n == 1 ? \"item\" : \"items\"`", pt = "`n == 1 ? \"item\" : \"items\"`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u04-x1-grade"
-title = "Implement grade"
+title = "From points to a letter"
 points = 20
 difficulty = 4
+task = "write"
 entry = "grade"
-intro = '''
-Mapping a number onto categories is one of the commonest jobs in software, and the bugs
-almost always sit at the **boundaries**: is 90 an A or a B? Range patterns state each band
-exactly once, and a guard rejects impossible input before any band is checked.
-'''
+intro = "Ranges, with their ends."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Write `grade`, which turns a score into a letter:
 
-Implement the function `grade`:
+- 90 to 100 → `"A"`; 80 to 89 → `"B"`; 70 to 79 → `"C"`; 60 to 69 → `"D"`; 0 to 59 → `"F"`
+- any other → `"invalid"`
 
-```swift
-func grade(_ score: Int) -> String
-```
+Both ends count: 90 is an `A` and 89 is a `B`.
 
-It turns a score from 0 to 100 into a letter grade:
-
-| Score | Grade |
-|---|---|
-| 90 to 100 | `"A"` |
-| 80 to 89 | `"B"` |
-| 70 to 79 | `"C"` |
-| 60 to 69 | `"D"` |
-| 0 to 59 | `"F"` |
-| anything else | `"invalid"` |
-
-Examples:
-
-- `grade(95)` → `"A"`
-- `grade(80)` → `"B"`
-- `grade(59)` → `"F"`
-- `grade(101)` → `"invalid"`
-
-Rules:
-
-- Both ends of every band count: 90 is an `A`, 89 is a `B`.
-- Negative scores and scores above 100 return `"invalid"`, including extreme values such as
-  `Int.min` and `Int.max`.
-
-**Hint:** start with `guard (0...100).contains(score) else { return "invalid" }`, then use
-a `switch` with range patterns such as `case 90...100:`.
-
-Hidden tests decide correctness. Implement it, then submit.
+- `grade(95)` → `"A"`, `grade(59)` → `"F"`, `grade(101)` → `"invalid"`
 '''
 starter = '''
 // Return the letter grade for a score from 0 to 100:
@@ -1759,8 +2091,26 @@ test("every valid score gets a letter") {
     self.equal(letters, 101)
 }
 '''
+hints = [
+  { en = "A `switch score` with ranges: `case 90...100:`.", pt = "Um `switch score` com intervalos: `case 90...100:`." },
+  { en = "Write also the range of `F`, and leave the invalid ones to `default`.", pt = "Escreve também o intervalo do `F`, e deixa os inválidos para o `default`." },
+]
+[unit.step.pt]
+title = "De pontos para uma letra"
+intro = "Intervalos, com as suas pontas."
+instructions = '''
+Escreve a `grade`, que transforma uma pontuação numa letra:
 
+- 90 a 100 → `"A"`; 80 a 89 → `"B"`; 70 a 79 → `"C"`; 60 a 69 → `"D"`; 0 a 59 → `"F"`
+- qualquer outra → `"invalid"`
+
+As duas pontas contam: o 90 é um `A` e o 89 é um `B`.
+
+- `grade(95)` → `"A"`, `grade(59)` → `"F"`, `grade(101)` → `"invalid"`
+'''
 [unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
 solution = '''
 // Return the letter grade for a score from 0 to 100:
 // 90...100 "A", 80...89 "B", 70...79 "C", 60...69 "D", 0...59 "F".
@@ -1783,448 +2133,559 @@ func grade(_ score: Int) -> String {
     }
 }
 '''
-time = "O(1)"
-space = "O(1)"
 justification = '''
-The function performs a fixed number of comparisons: one range check in the `guard` and at
-most four range patterns in the `switch`, each of which compares `score` with two bounds.
-That number does not depend on the value of `score`, so the time is **O(1)**. No memory is
-allocated beyond the returned string literal, which already exists in the program, so the
-space is **O(1)**.
-
-The structure is what keeps it correct. The `guard` removes every out-of-range value first,
-so the `switch` only ever sees `0...100` and its `default` can safely mean `F`. Half-open
-ranges such as `80..<90` make neighbouring bands meet without overlapping or leaving gaps,
-and since the cases are tried top to bottom, each score lands in exactly one band.
+At most five comparisons, whatever the score is.
 '''
-
-[[unit]]
-id = "sw-u05-loops"
-title = "Loops: for-in, while & stride"
-level = "basic"
-difficulty = 5
-intro = '''
-Computers shine at doing the same thing many times without getting bored. This unit
-teaches Swift's loops: `for-in` over ranges and other sequences, `stride` for custom steps,
-`while` and `repeat-while` for loops that run until a condition changes, and `break` and
-`continue` to steer them.
-'''
-concepts = '''
-## The idea
-
-A **loop** repeats a block of code. Some loops know in advance how many times to run ("for
-each number from 1 to 10"), others run until something happens ("until the value reaches
-1"). Each run of the block is called an **iteration**. Loops turn a few lines of code into
-work over thousands or millions of values, and they are where most of a program's running
-time is spent.
-
-## How Swift does it
-
-**`for-in`** walks through a **sequence**, giving each element a name for one iteration.
-Ranges are the commonest sequences: `1...5` is closed (includes 5) and `0..<5` is half-open
-(stops before 5, which is perfect for counting from zero).
-
-```swift
-for n in 1...3 {
-    print(n * n)        // 1, 4, 9
-}
-for _ in 0..<2 {
-    print("again")      // _ when you don't need the value
-}
-```
-
-Strings and arrays are sequences too: `for ch in "abc"` visits each `Character`.
-
-**`stride(from:to:by:)`** counts in custom steps and stops *before* the end;
-**`stride(from:through:by:)`** may land *on* the end. A negative step counts down. You can
-also write `(1...5).reversed()`.
-
-**`while`** checks its condition *before* each iteration, so it may run zero times.
-**`repeat { } while`** checks *after*, so its body always runs at least once.
-
-```swift
-var n = 100
-while n > 1 {
-    n /= 2
-}
-```
-
-**`continue`** skips the rest of the current iteration and moves to the next; **`break`**
-leaves the loop entirely. A label such as `outer:` before a loop lets `break outer` leave
-an outer loop from inside an inner one. A `where` clause filters a `for-in`:
-`for n in 1...10 where n % 2 == 0`.
-
-## What is special or tricky
-
-- **No C-style `for`.** `for (var i = 0; i < 3; i++)` fails with `C-style for statement
-  was removed in Swift 3`, and there is no `++` operator; use `+= 1`.
-- **The loop variable is a constant.** Assigning to it inside the loop fails with
-  `cannot assign to value: 'i' is a 'let' constant`.
-- **Ranges can't run backwards.** `5...1` compiles but crashes with `Range requires
-  lowerBound <= upperBound`. Use `stride` with a negative step or `reversed()`.
-- **Off by one.** `0...n` runs `n + 1` times; `0..<n` runs `n` times.
-- **Infinite loops.** A `while` whose condition never becomes false never ends; make sure
-  each iteration moves towards the exit.
-
-## What you will practise
-
-You will sum a range, loop over a string and an array, count in steps with `stride`, run
-`while` and `repeat-while` loops, and filter with `continue` and `break`. The challenge asks
-you to test whether a number is prime efficiently, stopping as soon as the answer is known.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u05-c1-loops"
-title = "Repetition with loops"
-points = 5
-difficulty = 5
-intro = '''
-A loop is a jump backwards in the program: after the block runs, control returns to the
-top and the exit condition is checked again. The number of iterations decides the running
-time, which is why counting how many times a loop body runs is the first step of analysing
-any algorithm.
-'''
-body = '''
-## Counting loops
-
-```swift
-var total = 0
-for n in 1...100 {
-    total += n
-}
-print(total)   // 5050
-```
-
-The body runs once for each value of the range: 100 iterations. `n` is a new constant in
-each iteration, and `total` lives outside the loop so it can accumulate.
-
-## Condition loops
-
-```swift
-var balance = 1000.0
-var years = 0
-while balance < 2000 {
-    balance *= 1.05
-    years += 1
-}
-print(years)   // 15
-```
-
-Here nobody knows the number of iterations in advance; the loop runs until its condition
-becomes false. `repeat { ... } while condition` is the same idea with the test at the end,
-so the body always runs at least once.
-
-## Steering a loop
-
-- `continue` jumps straight to the next iteration.
-- `break` leaves the loop at once, which is how you stop searching once you have found the
-  answer.
-
-## Counting the work
-
-If a loop over `1...n` does a fixed amount of work per iteration, the total work grows in
-proportion to `n`; computer scientists write that as **O(n)**. A loop that can stop at the
-square root of `n` does only about √n iterations, which for a billion is about 31,623
-instead of a billion. Choosing *when to stop* is often the biggest optimisation available.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u05-d1-for-in"
-title = "for-in over ranges, strings and arrays"
-points = 10
-difficulty = 5
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A `for-in` loop asks a sequence for its next element until there are none left. Ranges
-produce numbers on demand without storing them, strings produce `Character`s, and arrays
-produce their elements in order. An **accumulator** variable declared before the loop
-collects a result across iterations.
-'''
-prompt = '''
-Sum a closed range with an accumulator, count with a half-open range, repeat with `_`,
-print the characters of a string, and number the items of an array with `enumerated()`.
-
-**Why:** these are the loops you will write most often. Notice where each one starts and
-stops.
-'''
-target = '''
-var total = 0
-for n in 1...10 {
-    total += n
-}
-print("1 + 2 + ... + 10 =", total)
-
-for i in 0..<3 {
-    print("index", i)
-}
-
-for _ in 1...3 {
-    print("hip hip hooray")
-}
-
-for ch in "Swift" {
-    print(ch, terminator: " ")
-}
-print()
-
-let fruits = ["apple", "banana", "cherry"]
-for (index, fruit) in fruits.enumerated() {
-    print(index, fruit)
-}
-'''
-line_comments = [
-  "The accumulator: declared with `var` before the loop, so it survives every iteration.",
-  "A closed range: `n` takes the values 1, 2, ... 10, including 10.",
-  "Adds the current `n` to the running total.",
-  "End of the loop body; control jumps back to fetch the next `n`.",
-  "Runs once, after the loop: prints 55.",
-  "",
-  "A half-open range: 0, 1 and 2, stopping before 3.",
-  "Prints `index 0`, `index 1`, `index 2`.",
-  "Closes the loop.",
-  "",
-  "`_` means we don't need the value; the body still runs three times.",
-  "Printed three times.",
-  "Closes the loop.",
-  "",
-  "A string is a sequence of `Character`s, so `ch` is S, w, i, f, t in turn.",
-  "A space terminator keeps all the letters on one line.",
-  "Closes the loop.",
-  "Finishes the line of letters.",
-  "",
-  "An array literal: an ordered list of three strings (unit 8 covers arrays).",
-  "`enumerated()` pairs each element with its position, starting at 0.",
-  "Prints `0 apple`, `1 banana`, `2 cherry`.",
-  "Closes the loop."
-]
-explanation = '''
-The program printed `1 + 2 + ... + 10 = 55`, then `index 0` to `index 2` (the half-open
-range stopped before 3), three cheers, `S w i f t ` on one line, and the numbered fruits.
-`total` was declared outside the loop so its value carried over between iterations; each
-`n`, `i`, `ch` and `fruit` was a fresh constant that existed only inside its iteration.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u05-d2-stride"
-title = "Custom steps with stride"
-points = 10
-difficulty = 5
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-An **arithmetic progression** is a sequence with a fixed step between terms: 0, 3, 6, 9.
-`stride` generates one lazily, computing each value from the previous one, and it works for
-negative steps and for decimal numbers too. The difference between `to:` and `through:` is the
-same as between half-open and closed ranges.
-'''
-prompt = '''
-Count in steps of 3 with `stride(from:to:by:)` and `stride(from:through:by:)`, count down
-with negative steps, and count down with `reversed()`.
-
-**Why:** stepping and counting down are common needs that plain ranges can't express,
-since a range like `10...1` crashes.
-'''
-target = '''
-for n in stride(from: 0, to: 9, by: 3) {
-    print(n, terminator: " ")
-}
-print()
-
-for n in stride(from: 0, through: 9, by: 3) {
-    print(n, terminator: " ")
-}
-print()
-
-for n in stride(from: 10, through: 1, by: -3) {
-    print(n, terminator: " ")
-}
-print()
-
-for x in stride(from: 100, to: 0, by: -25) {
-    print(x, terminator: " ")
-}
-print()
-
-for n in (1...5).reversed() {
-    print(n, terminator: " ")
-}
-print("liftoff!")
-'''
-line_comments = [
-  "`to:` stops before the end value: 0, 3, 6 (9 is excluded).",
-  "Prints each value followed by a space.",
-  "Closes the loop.",
-  "Ends the line.",
-  "",
-  "`through:` includes the end value when a step lands on it: 0, 3, 6, 9.",
-  "Same body as before.",
-  "Closes the loop.",
-  "Ends the line.",
-  "",
-  "A negative step counts down: 10, 7, 4, 1.",
-  "Prints the countdown values.",
-  "Closes the loop.",
-  "Ends the line.",
-  "",
-  "A negative step with `to:` stops before the end: 100, 75, 50, 25 (0 is excluded).",
-  "Prints the values.",
-  "Closes the loop.",
-  "Ends the line.",
-  "",
-  "`reversed()` walks a range backwards: 5, 4, 3, 2, 1.",
-  "Prints the countdown on one line.",
-  "Closes the loop.",
-  "Finishes the line with a flourish."
-]
-explanation = '''
-The lines were `0 3 6`, `0 3 6 9`, `10 7 4 1`, `100 75 50 25` and `5 4 3 2 1 liftoff!`.
-`to:` excluded 9 while `through:` included it. The first countdown stopped at 1 because the
-next value, -2, would have passed the end, and the second stopped at 25 because `to:` never
-includes its end value, even when a step would land on it exactly. `reversed()` gave the same
-kind of countdown from a plain range.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u05-d3-while"
-title = "while, repeat-while, break and continue"
-points = 10
-difficulty = 5
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-When the number of iterations depends on the data, you loop on a condition. The **Collatz
-sequence** (halve even numbers, map odd `n` to `3n + 1`) is famous because nobody has proved
-it always reaches 1, so only a `while` loop can follow it. `break` and `continue` give you
-finer control from inside a loop.
-'''
-prompt = '''
-Follow the Collatz sequence from 27 with a `while` loop, count the digits of a number with
-`repeat-while`, and print odd numbers below 10 using `continue` and `break`.
-
-**Why:** condition loops handle "repeat until done" problems, and `break` lets a search stop
-as soon as it has its answer.
-'''
-target = '''
-var n = 27
-var steps = 0
-while n != 1 {
-    if n % 2 == 0 {
-        n /= 2
-    } else {
-        n = 3 * n + 1
-    }
-    steps += 1
-}
-print("27 reaches 1 after", steps, "steps")
-
-var number = 90210
-var digits = 0
-repeat {
-    number /= 10
-    digits += 1
-} while number > 0
-print("90210 has", digits, "digits")
-
-for i in 1...20 {
-    if i % 2 == 0 {
-        continue
-    }
-    if i > 9 {
-        break
-    }
-    print(i, terminator: " ")
-}
-print()
-'''
-line_comments = [
-  "The starting value; it will change on every iteration.",
-  "A counter for the iterations.",
-  "The condition is checked before each iteration; the loop ends when `n` is 1.",
-  "Even numbers are halved...",
-  "`n /= 2` is shorthand for `n = n / 2`.",
-  "...and odd numbers become 3n + 1.",
-  "This step makes the value bigger; the sequence climbs before it falls.",
-  "Closes the `if`/`else`.",
-  "One more step taken.",
-  "Back to the condition at the top.",
-  "Prints 111: 27 takes a surprisingly long route.",
-  "",
-  "The number whose digits we count.",
-  "The digit counter.",
-  "`repeat` runs the body first and checks the condition afterwards.",
-  "Integer division by 10 removes the last digit.",
-  "One digit removed, one counted.",
-  "The test comes last, so even the number 0 would count as one digit.",
-  "Prints 5.",
-  "",
-  "A loop over 1 to 20 that we will cut short.",
-  "Even numbers...",
-  "...skip the rest of this iteration and go straight to the next `i`.",
-  "Closes the `if`.",
-  "Once `i` passes 9...",
-  "...leave the loop completely; 11 to 20 are never visited.",
-  "Closes the `if`.",
-  "Only odd numbers up to 9 reach this line.",
-  "Closes the loop.",
-  "Ends the line: `1 3 5 7 9`."
-]
-explanation = '''
-The program printed `27 reaches 1 after 111 steps`, `90210 has 5 digits` and `1 3 5 7 9`.
-The `while` loop ran until its condition failed, without knowing the count in advance. The
-`repeat-while` loop checked its condition after each pass, which is exactly right for digit
-counting. In the last loop `continue` skipped even numbers and `break` stopped the loop at
-11, even though the range went on to 20.
+justification_pt = '''
+No máximo cinco comparações, seja qual for a pontuação.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u04-x2-ticket"
+title = "Everyone pays the same"
+points = 25
+difficulty = 4
+task = "fix"
+entry = "ticketPrice"
+intro = "The order of the conditions."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+The ticket costs 0 for those under 6 years old, 500 for those under 18, 700 from 65 on, and 1000 for everyone else. `ticketPrice` never gives 0 nor 700. **Fix it.**
+
+- `ticketPrice(age: 3)` → `0`, `ticketPrice(age: 6)` → `500`, `ticketPrice(age: 65)` → `700`
+'''
+starter = '''
+// Return the price of the ticket for this age.
+func ticketPrice(age: Int) -> Int {
+    if age < 18 {
+        return 500
+    } else if age < 6 {
+        return 0
+    } else if age >= 18 {
+        return 1000
+    } else {
+        return 700
+    }
+}
+'''
+tests = '''
+test("small children") {
+    self.equal(ticketPrice(age: 0), 0)
+    self.equal(ticketPrice(age: 5), 0)
+}
+test("under 18") {
+    self.equal(ticketPrice(age: 6), 500)
+    self.equal(ticketPrice(age: 17), 500)
+}
+test("adults") {
+    self.equal(ticketPrice(age: 18), 1000)
+    self.equal(ticketPrice(age: 64), 1000)
+}
+test("from 65 on") {
+    self.equal(ticketPrice(age: 65), 700)
+    self.equal(ticketPrice(age: 90), 700)
+}
+'''
+hints = [
+  { en = "A 3-year-old is also under 18: the smallest limit has to come first.", pt = "Quem tem 3 anos também tem menos de 18: o limite mais pequeno tem de vir primeiro." },
+  { en = "In the third condition, compare with 65, and give 1000 in the `else`.", pt = "Na terceira condição, compara com 65, e dá 1000 no `else`." },
+]
+[unit.step.pt]
+title = "Toda a gente paga o mesmo"
+intro = "A ordem das condições."
+instructions = '''
+O bilhete custa 0 a quem tem menos de 6 anos, 500 a quem tem menos de 18, 700 a partir dos 65, e 1000 a todos os outros. A `ticketPrice` nunca dá 0 nem 700. **Corrige-a.**
+
+- `ticketPrice(age: 3)` → `0`, `ticketPrice(age: 6)` → `500`, `ticketPrice(age: 65)` → `700`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+// Return the price of the ticket for this age.
+func ticketPrice(age: Int) -> Int {
+    if age < 6 {
+        return 0
+    } else if age < 18 {
+        return 500
+    } else if age >= 65 {
+        return 700
+    } else {
+        return 1000
+    }
+}
+'''
+justification = '''
+At most three comparisons.
+'''
+justification_pt = '''
+No máximo três comparações.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u04-x3-days"
+title = "How many days?"
+points = 30
+difficulty = 4
+task = "complete"
+entry = "daysInMonth"
+intro = "A switch with several values per case."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `daysInMonth`: how many days the `month` (1 to 12) of the `year` has, or 0 if the month does not exist. February has 29 in leap years, and 28 in the others. The function that says whether the year is a leap year is done.
+
+- `daysInMonth(4, 2026)` → `30`; `daysInMonth(2, 2024)` → `29`; `daysInMonth(13, 2026)` → `0`
+'''
+starter = '''
+func isLeap(_ year: Int) -> Bool {
+    return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+// Return the number of days of the month, or 0.
+func daysInMonth(_ month: Int, _ year: Int) -> Int {
+    switch month {
+    // TODO: the months with 30 days, February, and the months that do not exist
+    default:
+        return 31
+    }
+}
+'''
+tests = '''
+test("months with 31") {
+    for m in [1, 3, 5, 7, 8, 10, 12] { self.equal(daysInMonth(m, 2026), 31) }
+}
+test("months with 30") {
+    for m in [4, 6, 9, 11] { self.equal(daysInMonth(m, 2026), 30) }
+}
+test("February") {
+    self.equal(daysInMonth(2, 2026), 28)
+    self.equal(daysInMonth(2, 2024), 29)
+    self.equal(daysInMonth(2, 1900), 28)
+    self.equal(daysInMonth(2, 2000), 29)
+}
+test("months that do not exist") {
+    self.equal(daysInMonth(0, 2026), 0)
+    self.equal(daysInMonth(13, 2026), 0)
+    self.equal(daysInMonth(-1, 2026), 0)
+}
+'''
+hints = [
+  { en = "`case 4, 6, 9, 11:` and `case 2:`, with `isLeap(year) ? 29 : 28`.", pt = "`case 4, 6, 9, 11:` e `case 2:`, com `isLeap(year) ? 29 : 28`." },
+  { en = "For those that do not exist, `case 1...12: return 31` and `default: return 0`.", pt = "Para os que não existem, `case 1...12: return 31` e `default: return 0`." },
+]
+[unit.step.pt]
+title = "Quantos dias?"
+intro = "Um switch com vários valores por caso."
+instructions = '''
+**Completa** a `daysInMonth`: quantos dias tem o mês `month` (1 a 12) do ano `year`, ou 0 se o mês não existir. Fevereiro tem 29 nos anos bissextos, e 28 nos outros. A função que diz se o ano é bissexto está feita.
+
+- `daysInMonth(4, 2026)` → `30`; `daysInMonth(2, 2024)` → `29`; `daysInMonth(13, 2026)` → `0`
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+func isLeap(_ year: Int) -> Bool {
+    return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+// Return the number of days of the month, or 0.
+func daysInMonth(_ month: Int, _ year: Int) -> Int {
+    switch month {
+    case 4, 6, 9, 11:
+        return 30
+    case 2:
+        return isLeap(year) ? 29 : 28
+    case 1...12:
+        return 31
+    default:
+        return 0
+    }
+}
+'''
+justification = '''
+A fixed number of comparisons.
+'''
+justification_pt = '''
+Um número fixo de comparações.
+'''
+
+[[unit]]
+id = "sw-u05-loops"
+title = "Repeating"
+intro = '''
+Computers never get tired of repeating. You will go over ranges and texts with `for`, count in steps with `stride`, repeat until something happens with `while`, and stop halfway with `break`. At the end, a function that knows whether a number with ten digits is prime, almost without work.
+'''
+difficulty = 5
+level = "basic"
+
+[unit.pt]
+title = "Repetir"
+intro = '''
+Os computadores nunca se cansam de repetir. Vais percorrer intervalos e textos com `for`, contar aos saltos com `stride`, repetir até acontecer alguma coisa com `while`, e parar a meio com `break`. No fim, uma função que sabe se um número de dez algarismos é primo, quase sem trabalho.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u05-lesson"
+title = "for, stride and while"
+points = 5
+difficulty = 5
+intro = '''
+How many times, in what steps, and when to stop.
+'''
+[unit.step.pt]
+title = "for, stride e while"
+intro = '''
+Quantas vezes, a que passo, e quando parar.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "for"
+md.en = '''
+## Once for each one
+
+`for n in 1...3 { … }` runs the block three times, and in each one `n` has the next value. `1...3` includes the 3; `0..<3` stops before it, and also gives three turns: 0, 1, 2.
+
+A text can also be gone over, letter by letter. If you do not need the value, write `_` instead of the name.
+'''
+md.pt = '''
+## Uma vez por cada um
+
+O `for n in 1...3 { … }` corre o bloco três vezes, e em cada uma o `n` tem o valor seguinte. O `1...3` inclui o 3; o `0..<3` pára antes dele, e também dá três voltas: 0, 1, 2.
+
+Um texto também se percorre, letra a letra. Se não precisares do valor, escreve `_` em vez do nome.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "for-run"
+code = '''
+for n in 1...3 {
+    print("\(n) x 7 = \(n * 7)")
+}
+for i in 0..<3 {
+    print(i, terminator: " ")
+}
+print()
+for letter in "abc" {
+    print(letter, terminator: "-")
+}
+print()
+for _ in 1...2 {
+    print("again")
+}
+'''
+output = '''
+1 x 7 = 7
+2 x 7 = 14
+3 x 7 = 21
+0 1 2 
+a-b-c-
+again
+again
+'''
+note.en = '''
+`n` only exists inside the block, and is a constant in each turn.
+'''
+note.pt = '''
+O `n` só existe dentro do bloco, e em cada volta é uma constante.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "accumulate"
+md.en = '''
+## Keep a result
+
+To add up, count or join, create a `var` **before** the loop, change it in each turn, and use it **after**.
+'''
+md.pt = '''
+## Guardar um resultado
+
+Para somar, contar ou juntar, cria um `var` **antes** do ciclo, muda-o em cada volta, e usa-o **depois**.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "sum"
+code = '''
+var total = 0
+for n in 1...5 where n % 2 == 1 {
+    total += n
+}
+print(total)
+'''
+
+[[unit.step.lesson.frames]]
+line = 1
+stack = [
+  { name = "total", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "It starts at zero, outside the loop."
+pt = "Começa em zero, fora do ciclo."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "n", value = "1" },
+  { name = "total", value = "1" },
+]
+[unit.step.lesson.frames.note]
+en = "1 is odd, so it goes into the block."
+pt = "O 1 é ímpar, por isso entra no bloco."
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "n", value = "2" },
+  { name = "n%2", value = "=1=false" },
+  { name = "total", value = "1" },
+]
+[unit.step.lesson.frames.note]
+en = "`where` skips the even ones."
+pt = "O `where` salta os pares."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "n", value = "3" },
+  { name = "total", value = "4" },
+]
+[unit.step.lesson.frames.note]
+en = "1 + 3."
+pt = "1 + 3."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "n", value = "5" },
+  { name = "total", value = "9" },
+]
+[unit.step.lesson.frames.note]
+en = "The 4 was skipped, and the 5 is the last one."
+pt = "O 4 foi saltado, e o 5 é o último."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "total", value = "9" },
+]
+[unit.step.lesson.frames.note]
+en = "The loop ended. If `total` were created inside, it would go back to zero in every turn."
+pt = "O ciclo acabou. Se o `total` fosse criado lá dentro, voltava a zero em cada volta."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "stride"
+md.en = '''
+## In steps, and backwards
+
+- `stride(from: 0, to: 10, by: 5)` gives 0 and 5: it stops **before** 10;
+- `stride(from: 0, through: 10, by: 5)` gives 0, 5 and 10;
+- with a negative step it goes down; `(1...3).reversed()` also does.
+'''
+md.pt = '''
+## Aos saltos, e para trás
+
+- `stride(from: 0, to: 10, by: 5)` dá 0 e 5: pára **antes** do 10;
+- `stride(from: 0, through: 10, by: 5)` dá 0, 5 e 10;
+- com um passo negativo vai para baixo; o `(1...3).reversed()` também.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "stride-run"
+code = '''
+for m in stride(from: 0, to: 60, by: 20) {
+    print(m, terminator: " ")
+}
+print()
+for m in stride(from: 10, through: 0, by: -5) {
+    print(m, terminator: " ")
+}
+print()
+for n in (1...3).reversed() {
+    print(n, terminator: " ")
+}
+print("go!")
+'''
+output = '''
+0 20 40 
+10 5 0 
+3 2 1 go!
+'''
+note.en = '''
+`to` stops before, `through` can reach the end.
+'''
+note.pt = '''
+O `to` pára antes, o `through` pode chegar ao fim.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-a-range"
+code = '''
+let turns = 3
+for n in turns {
+    print(n)
+}
+'''
+error = "for-in loop requires 'Int' to conform to 'Sequence'"
+fixed = '''
+let turns = 3
+for n in 1...turns {
+    print(n)
+}
+'''
+note.en = '''
+A number is not a sequence of things: a range is. And a range always goes up: `3...1` stops the program.
+'''
+note.pt = '''
+Um número não é uma sequência de coisas: um intervalo é. E um intervalo é sempre a subir: o `3...1` pára o programa.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "while"
+md.en = '''
+## Until something happens
+
+When you do not know how many times it is, use `while`: before each turn it looks at the condition, and stops when it is false. Something inside has to change, or it never ends.
+
+`break` leaves the loop at once. `continue` skips to the next turn.
+'''
+md.pt = '''
+## Até acontecer alguma coisa
+
+Quando não sabes quantas vezes são, usa `while`: antes de cada volta olha para a condição, e pára quando for falsa. Alguma coisa lá dentro tem de mudar, ou nunca mais acaba.
+
+O `break` sai logo do ciclo. O `continue` salta para a volta seguinte.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "while-run"
+code = '''
+var money = 1000
+var years = 0
+while money < 2000 {
+    money += money / 10
+    years += 1
+}
+print(years, money)
+
+for n in 1...100 {
+    if n % 2 == 0 { continue }
+    if n * n > 50 {
+        print("first odd one: \(n)")
+        break
+    }
+}
+'''
+output = '''
+8 2142
+first odd one: 9
+'''
+note.en = '''
+With 10% a year, the money takes 8 years to double. The second loop stopped at 9, and not at 100.
+'''
+note.pt = '''
+Com 10% ao ano, o dinheiro leva 8 anos a dobrar. O segundo ciclo parou no 9, e não no 100.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "loop-constant"
+code = '''
+for n in 1...6 {
+    n += 1
+    print(n)
+}
+'''
+error = "left side of mutating operator isn't mutable: 'n' is a 'let' constant"
+fixed = '''
+for n in stride(from: 2, through: 6, by: 2) {
+    print(n)
+}
+'''
+note.en = '''
+You do not change the step from the inside: you say it at the top, with `stride`.
+'''
+note.pt = '''
+O passo não se muda por dentro: diz-se logo no cimo, com o `stride`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "turns"
+question.en = "How many turns does `for i in 0...10` do?"
+question.pt = "Quantas voltas dá o `for i in 0...10`?"
+options = [
+  { en = "9", pt = "9" },
+  { en = "10", pt = "10" },
+  { en = "11", pt = "11" },
+]
+answer = 2
+why.en = "From 0 to 10, with both ends. For 10 turns, `0..<10` or `1...10`."
+why.pt = "De 0 a 10, com as duas pontas. Para 10 voltas, `0..<10` ou `1...10`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "From 1 to 5", pt = "De 1 a 5" },
+    { en = "`for n in 1...5 { … }`", pt = "`for n in 1...5 { … }`" },
+  ],
+  [
+    { en = "n turns", pt = "n voltas" },
+    { en = "`for _ in 0..<n { … }`", pt = "`for _ in 0..<n { … }`" },
+  ],
+  [
+    { en = "Only some", pt = "Só alguns" },
+    { en = "`for n in 1...9 where n % 3 == 0 { … }`", pt = "`for n in 1...9 where n % 3 == 0 { … }`" },
+  ],
+  [
+    { en = "In steps", pt = "Aos saltos" },
+    { en = "`stride(from: 0, to: 60, by: 20)`", pt = "`stride(from: 0, to: 60, by: 20)`" },
+  ],
+  [
+    { en = "Until something happens", pt = "Até acontecer alguma coisa" },
+    { en = "`while n > 1 { … }`", pt = "`while n > 1 { … }`" },
+  ],
+  [
+    { en = "Leave, or skip a turn", pt = "Sair, ou saltar uma volta" },
+    { en = "`break`, `continue`", pt = "`break`, `continue`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u05-x1-is-prime"
-title = "Implement isPrime"
+title = "Is it prime?"
 points = 20
 difficulty = 5
+task = "write"
 entry = "isPrime"
-intro = '''
-A **prime** has exactly two divisors, 1 and itself. Trial division tests candidate
-divisors one by one, and the key insight is that divisors come in pairs `d × (n / d)`, one
-of which is at most √n. Stopping at the square root turns a billion iterations into about
-thirty thousand.
-'''
+intro = "Stop as soon as you know the answer."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+A **prime** number is greater than 1 and can only be divided by 1 and by itself. Write `isPrime`.
 
-Implement the function `isPrime`:
+- `isPrime(2)` and `isPrime(13)` → `true`
+- `isPrime(15)` → `false`: it is 3 × 5
+- `isPrime(1)`, `isPrime(0)` and `isPrime(-7)` → `false`
 
-```swift
-func isPrime(_ n: Int) -> Bool
-```
-
-It returns `true` when `n` is a **prime number**, a whole number greater than 1 whose only
-divisors are 1 and itself, and `false` otherwise.
-
-Examples:
-
-- `isPrime(2)` → `true` (the only even prime)
-- `isPrime(13)` → `true`
-- `isPrime(15)` → `false` (3 × 5)
-- `isPrime(1)` → `false`
-- `isPrime(-7)` → `false`
-
-Rules:
-
-- 0, 1 and every negative number are not prime.
-- `n` can be as large as 1,000,000,007. Testing every number below it would take far too
-  long, so stop as soon as the answer is known.
-
-**Hint:** if `n` has a divisor `d` other than 1 and `n`, then either `d` or `n / d` is at
-most √n. So a `while` loop that tries `d = 2, 3, 4, ...` only while `d * d <= n` is enough;
-return `false` the moment `n % d == 0`.
-
-Hidden tests decide correctness. Implement it, then submit.
+`n` can go up to 1 000 000 007: trying all the numbers below it takes too long. If `n = a × b`, the smaller of the two is never greater than the square root. So it is enough to try `d` while `d * d <= n`.
 '''
 starter = '''
 // Return true when n is prime: a whole number greater than 1 whose only divisors
@@ -2273,8 +2734,25 @@ test("large composite") {
     self.equal(isPrime(999_999_999), false)
 }
 '''
+hints = [
+  { en = "First, `guard n >= 2 else { return false }`.", pt = "Primeiro, `guard n >= 2 else { return false }`." },
+  { en = "`var d = 2`, `while d * d <= n`: if `n % d == 0`, return `false` at once; if not, `d += 1`.", pt = "`var d = 2`, `while d * d <= n`: se `n % d == 0`, devolve logo `false`; se não, `d += 1`." },
+]
+[unit.step.pt]
+title = "É primo?"
+intro = "Parar mal se saiba a resposta."
+instructions = '''
+Um número **primo** é maior do que 1 e só se divide por 1 e por ele próprio. Escreve a `isPrime`.
 
+- `isPrime(2)` e `isPrime(13)` → `true`
+- `isPrime(15)` → `false`: é 3 × 5
+- `isPrime(1)`, `isPrime(0)` e `isPrime(-7)` → `false`
+
+O `n` pode ir até 1 000 000 007: experimentar todos os números abaixo dele demora de mais. Se `n = a × b`, o mais pequeno dos dois nunca passa da raiz quadrada. Por isso basta experimentar o `d` enquanto `d * d <= n`.
+'''
 [unit.step.gabarito]
+time = "O(√n)"
+space = "O(1)"
 solution = '''
 // Return true when n is prime: a whole number greater than 1 whose only divisors
 // are 1 and itself. 0, 1 and negative numbers are not prime.
@@ -2296,443 +2774,543 @@ func isPrime(_ n: Int) -> Bool {
     return true
 }
 '''
-time = "O(√n)"
-space = "O(1)"
 justification = '''
-The loop tries divisors `d` only while `d * d <= n`, that is while `d <= √n`, and it skips
-even candidates, so it runs at most about √n / 2 times. Each iteration does a constant
-amount of work (one multiplication, one remainder, one comparison), giving **O(√n)** time in
-the worst case, which happens when `n` is prime and no early `return` fires. For
-1,000,000,007 that is about 15,800 iterations instead of a billion. Only the counter `d` is
-stored, so the space is **O(1)**.
-
-Stopping at √n is safe because divisors pair up: if `n = a × b` with `a <= b`, then
-`a × a <= n`, so the smaller divisor is always found before the loop ends. The guard
-handles 0, 1 and negatives before any arithmetic, and checking `n % 2` once lets the loop
-step by 2. Writing the condition as `d * d <= n` avoids floating-point square roots. For
-inputs up to about a billion, `d` never exceeds about 31,623, so `d * d` stays far below
-`Int.max`; for `n` close to `Int.max` you would write `d <= n / d` instead, which cannot
-overflow.
+The loop goes at most up to the square root of n: for a billion, about 31 thousand turns.
 '''
-
-[[unit]]
-id = "sw-u06-functions"
-title = "Functions: labels, defaults & tuples"
-level = "basic"
-difficulty = 6
-intro = '''
-Functions let you name a piece of work and reuse it. Swift functions read almost like
-English sentences thanks to **argument labels**, and they can supply default values, change
-a caller's variable with `inout`, and return several values at once in a tuple. This unit
-closes the Basic level.
-'''
-concepts = '''
-## The idea
-
-A **function** is a named, reusable block of code. It receives input through
-**parameters**, does its work, and may hand a result back with `return`. Functions let you
-solve a problem once and use the solution everywhere, give a meaningful name to a few lines
-of logic, and test each piece separately, which is exactly what the hidden tests do.
-
-## How Swift does it
-
-```swift
-func area(width: Int, height: Int) -> Int {
-    return width * height
-}
-let a = area(width: 3, height: 4)   // 12
-```
-
-`func` starts the declaration, each parameter has a name and a type, and `-> Int` is the
-**return type**. If the body is a single expression you may drop `return`.
-
-Each parameter has an **argument label**, used by the caller, and a **parameter name**,
-used inside the body. By default they are the same. Write two names to make them differ,
-or `_` to drop the label entirely:
-
-```swift
-func move(from start: Int, to end: Int) -> Int { end - start }
-func square(_ x: Int) -> Int { x * x }
-
-move(from: 2, to: 9)    // reads like a sentence
-square(5)               // no label needed
-```
-
-A parameter can have a **default value**, `exponent: Int = 2`, so callers may leave it out.
-
-Parameters are constants. To let a function change a caller's variable, mark the
-parameter **`inout`** and pass the variable with `&` in front, which makes the change
-visible at the call site.
-
-A function can return several values at once as a **tuple**, optionally with named parts:
-`-> (quotient: Int, remainder: Int)`. The caller reads `result.quotient` or splits the tuple
-with `let (q, r) = ...`.
-
-## What is special or tricky
-
-- **Labels are part of the call.** Leaving one out fails with
-  `missing argument label 'name:' in call`; using the wrong one is also an error.
-- **Parameters can't be reassigned.** Assigning to one fails with
-  `cannot assign to value: 'x' is a 'let' constant`. Copy it into a `var`, or use `inout`.
-- **Every path must return.** A function with a return type that can end without a
-  `return` fails with `missing return in global function expected to return 'Int'`.
-- **`inout` needs `&`.** Forgetting it fails with `passing value of type 'Int' to an inout
-  parameter requires explicit '&'`.
-- **Unused results are flagged.** Calling a function and ignoring what it returns gives the
-  warning `result of call to 'f()' is unused`; write `_ = f()` if you really mean it.
-
-## What you will practise
-
-You will declare functions with labels, unlabeled parameters and implicit returns, use
-default parameter values and `inout` parameters, and return named tuples and take them
-apart. The challenge combines all three ideas in a bill-splitting function.
-'''
-
-[[unit.step]]
-kind = "concept"
-id = "sw-u06-c1-functions"
-title = "Functions, labels and return values"
-points = 5
-difficulty = 6
-intro = '''
-Calling a function pushes a new **frame** holding its parameters and local variables; when
-it returns, the frame disappears and only the returned value survives. That isolation is
-what makes functions safe to reuse: a function can only affect the outside world through
-its result, or through parameters explicitly marked `inout`.
-'''
-body = '''
-## Anatomy of a function
-
-```swift
-func greet(person: String, from hometown: String) -> String {
-    "Hello \(person) from \(hometown)!"
-}
-print(greet(person: "Ada", from: "London"))
-```
-
-- `person` has one name, used both as the label in calls and inside the body.
-- `from hometown` has two names: callers write `from:`, the body uses `hometown`.
-- `-> String` is the return type. The body is a single expression, so `return` is optional.
-
-## Choosing labels
-
-Good labels make the call site read like a phrase: `move(from: 3, to: 10)`,
-`divide(17, by: 5)`. Use `_` when the meaning is obvious without a label, as in
-`square(9)` or `greet("World")`.
-
-## Defaults and inout
-
-```swift
-func power(_ base: Int, exponent: Int = 2) -> Int { ... }
-power(5)                  // exponent is 2
-power(2, exponent: 10)
-
-func addBonus(to score: inout Int) { score += 10 }
-var points = 50
-addBonus(to: &points)     // points is now 60
-```
-
-A default value makes an argument optional. `inout` copies the value in, lets the function
-change it, and writes it back when the function returns; the `&` warns the reader that the
-variable may change.
-
-## Returning several values
-
-```swift
-func divide(_ a: Int, by b: Int) -> (quotient: Int, remainder: Int) {
-    (a / b, a % b)
-}
-let (q, r) = divide(17, by: 5)   // q is 3, r is 2
-```
-
-A tuple bundles values without declaring a new type, which is ideal for small, temporary
-groupings like this one.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u06-d1-labels"
-title = "Argument labels and parameter names"
-points = 10
-difficulty = 6
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A function's **signature** is its name plus its labels and types, and in Swift the labels
-are part of the name: the function below is called `move(from:to:)`. Separating the
-external label from the internal parameter name lets the call read naturally while the body
-uses a descriptive variable name.
-'''
-prompt = '''
-Declare three functions: one with a label that differs from its parameter name, one with no
-label and an implicit return, and one with two descriptive labels. Then call them.
-
-**Why:** labels are Swift's signature feature. Getting them right makes code
-self-documenting at every call site.
-'''
-target = '''
-func greet(person: String, from hometown: String) -> String {
-    return "Hello \(person)! Glad you could visit from \(hometown)."
-}
-
-func square(_ x: Int) -> Int {
-    x * x
-}
-
-func move(from start: Int, to end: Int) -> Int {
-    end - start
-}
-
-print(greet(person: "Ada", from: "London"))
-print(square(9))
-print("distance:", move(from: 3, to: 10))
-print("distance back:", move(from: 10, to: 3))
-'''
-line_comments = [
-  "`person` is both label and name; `from hometown` means label `from`, name `hometown`.",
-  "Inside the body only the parameter names exist: `person` and `hometown`.",
-  "Closes the function.",
-  "",
-  "`_` removes the label, so callers write `square(9)`.",
-  "A single-expression body: its value is returned without writing `return`.",
-  "Closes the function.",
-  "",
-  "Two labels that make the call read like a sentence.",
-  "The body uses the clearer internal names `start` and `end`.",
-  "Closes the function.",
-  "",
-  "The call uses the labels: `person:` and `from:`.",
-  "No label: prints 81.",
-  "Prints `distance: 7`.",
-  "The same function with the arguments the other way round: prints `distance back: -7`."
-]
-explanation = '''
-The program printed the greeting, `81`, `distance: 7` and `distance back: -7`. Each call
-used the labels the declaration asked for: `greet(person:from:)`, `square(_:)` and
-`move(from:to:)`. Inside each body, only the parameter names were visible. Calling
-`greet("Ada", "London")` without labels would fail with a missing-label error.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u06-d2-defaults-inout"
-title = "Default values and inout parameters"
-points = 10
-difficulty = 6
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-Swift passes arguments **by value**: the function receives its own copy, so it cannot
-disturb the caller's variables. `inout` switches to **copy-in copy-out**: the value goes in,
-the function may change it, and the final value is written back to the caller's variable
-when the function returns. Default values let one function serve both common and special
-calls.
-'''
-prompt = '''
-Write a `power` function with a default exponent, an `addBonus` function that changes a
-score through `inout`, and a `swapValues` function that exchanges two variables.
-
-**Why:** defaults keep call sites short for the common case, and `inout` is the explicit,
-visible way for a function to modify a caller's data.
-'''
-target = '''
-func power(_ base: Int, exponent: Int = 2) -> Int {
-    var result = 1
-    for _ in 0..<exponent {
-        result *= base
-    }
-    return result
-}
-
-print(power(5))
-print(power(2, exponent: 10))
-
-func addBonus(to score: inout Int, bonus: Int = 10) {
-    score += bonus
-}
-
-var points = 50
-addBonus(to: &points)
-addBonus(to: &points, bonus: 5)
-print("points:", points)
-
-func swapValues(_ a: inout Int, _ b: inout Int) {
-    let temporary = a
-    a = b
-    b = temporary
-}
-
-var left = 1
-var right = 2
-swapValues(&left, &right)
-print("left:", left, "right:", right)
-'''
-line_comments = [
-  "`exponent` has a default value of 2, so callers may leave it out.",
-  "A local variable, created fresh on every call.",
-  "Repeats the multiplication `exponent` times.",
-  "Multiplies the running result by `base`.",
-  "Closes the loop.",
-  "Hands the final value back to the caller.",
-  "Closes the function.",
-  "",
-  "No exponent given, so the default 2 is used: prints 25.",
-  "An explicit exponent: prints 1024.",
-  "",
-  "`inout` lets the function change the caller's variable; `bonus` defaults to 10.",
-  "Changes `score`, and the change is written back when the function returns.",
-  "Closes the function.",
-  "",
-  "Must be `var`: a constant cannot be passed as `inout`.",
-  "`&` marks the variable that may change; with the default bonus, points becomes 60.",
-  "Passes an explicit bonus: points becomes 65.",
-  "Prints `points: 65`.",
-  "",
-  "Two `inout` parameters, both without labels.",
-  "Saves `a` before it is overwritten.",
-  "`a` takes `b`'s value.",
-  "`b` takes the saved value. (Swift's standard library already has `swap(&x, &y)`.)",
-  "Closes the function.",
-  "",
-  "The first variable to swap.",
-  "The second variable to swap.",
-  "Both arguments need `&`.",
-  "Prints `left: 2 right: 1`."
-]
-explanation = '''
-`power(5)` used the default exponent and printed `25`; `power(2, exponent: 10)` printed
-`1024`. `addBonus` changed `points` from 50 to 60 and then to 65, visible to the caller
-because the parameter was `inout` and each call marked the variable with `&`. `swapValues`
-exchanged `left` and `right` the same way. Without `inout`, the function would only have
-changed its own copies.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "sw-u06-d3-tuples"
-title = "Returning several values with tuples"
-points = 10
-difficulty = 6
-placeholder_policy = "shown"
-run_command = "swiftc main.swift -o main && ./main"
-intro = '''
-A **tuple** is a fixed-size group of values, possibly of different types, treated as one
-value. Returning a tuple lets a function report several related results from a single
-computation, such as the quotient and remainder of one division, without inventing a new
-type. Named elements make the result self-describing.
-'''
-prompt = '''
-Return a named tuple from `divide(_:by:)` and `minMax`, then read the results by name, by
-destructuring, and by ignoring a part with `_`.
-
-**Why:** returning several values at once is common, and destructuring keeps the calling
-code short and clear.
-'''
-target = '''
-func divide(_ dividend: Int, by divisor: Int) -> (quotient: Int, remainder: Int) {
-    (dividend / divisor, dividend % divisor)
-}
-
-let result = divide(17, by: 5)
-print("17 / 5 =", result.quotient, "remainder", result.remainder)
-
-let (q, r) = divide(100, by: 7)
-print("100 / 7 =", q, "remainder", r)
-
-func minMax(_ a: Int, _ b: Int, _ c: Int) -> (min: Int, max: Int) {
-    let smallest = min(a, min(b, c))
-    let largest = max(a, max(b, c))
-    return (smallest, largest)
-}
-
-let bounds = minMax(8, -2, 5)
-print("min:", bounds.min, "max:", bounds.max)
-print("whole tuple:", bounds)
-
-let (_, onlyMax) = minMax(1, 9, 4)
-print("only the max:", onlyMax)
-'''
-line_comments = [
-  "The return type is a tuple with two named elements, `quotient` and `remainder`.",
-  "A single expression building the tuple, so `return` is implicit.",
-  "Closes the function.",
-  "",
-  "`result` holds both values at once.",
-  "Reads each element by name: prints `17 / 5 = 3 remainder 2`.",
-  "",
-  "Destructuring: splits the returned tuple into two new constants.",
-  "Prints `100 / 7 = 14 remainder 2`.",
-  "",
-  "Returns the smallest and largest of three numbers as a named tuple.",
-  "The standard library function `min` returns the smaller of two values; nesting handles three.",
-  "`max` does the same for the larger value.",
-  "Builds the tuple; its elements take the names from the return type.",
-  "Closes the function.",
-  "",
-  "`bounds` is `(min: -2, max: 8)`.",
-  "Reads the elements by name.",
-  "Printing a tuple shows its names and values: `(min: -2, max: 8)`.",
-  "",
-  "`_` ignores the element we don't need.",
-  "Prints `only the max: 9`."
-]
-explanation = '''
-`divide(17, by: 5)` returned `(quotient: 3, remainder: 2)`, read by name, and destructuring
-split `divide(100, by: 7)` straight into `q` (14) and `r` (2). `minMax` returned both
-extremes from one call, printing as `(min: -2, max: 8)`, and `let (_, onlyMax)` kept just
-the second element. Each function computed several results in one pass and returned them
-together.
+justification_pt = '''
+O ciclo vai no máximo até à raiz quadrada de n: para mil milhões, cerca de 31 mil voltas.
 '''
 
 [[unit.step]]
 kind = "challenge"
+id = "sw-u05-x2-digits"
+title = "The first digit is missing"
+points = 25
+difficulty = 5
+task = "fix"
+entry = "digitSum"
+intro = "The loop stops one turn too soon."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`digitSum` should add up the digits of `n`, which is never negative. `n % 10` is the last digit, and `n / 10` is the number without it. The result comes out too small. **Fix it.**
+
+- `digitSum(1234)` → `10`; `digitSum(7)` → `7`; `digitSum(0)` → `0`
+'''
+starter = '''
+// Return the sum of the digits of n.
+func digitSum(_ n: Int) -> Int {
+    var rest = n
+    var sum = 0
+    while rest > 10 {
+        sum += rest % 10
+        rest /= 10
+    }
+    return sum
+}
+'''
+tests = '''
+test("example") { self.equal(digitSum(1234), 10) }
+test("one digit") {
+    self.equal(digitSum(7), 7)
+    self.equal(digitSum(0), 0)
+}
+test("zeros") {
+    self.equal(digitSum(10), 1)
+    self.equal(digitSum(1000), 1)
+}
+test("a big one") { self.equal(digitSum(9_999_999_999), 90) }
+'''
+hints = [
+  { en = "With `n = 7`, how many turns does it do?", pt = "Com `n = 7`, quantas voltas dá?" },
+  { en = "It has to go on while there is something left: `while rest > 0`.", pt = "Tem de continuar enquanto sobrar alguma coisa: `while rest > 0`." },
+]
+[unit.step.pt]
+title = "Falta o primeiro algarismo"
+intro = "O ciclo pára uma volta cedo de mais."
+instructions = '''
+A `digitSum` devia somar os algarismos de `n`, que nunca é negativo. O `n % 10` é o último algarismo, e o `n / 10` é o número sem ele. O resultado sai pequeno de mais. **Corrige-a.**
+
+- `digitSum(1234)` → `10`; `digitSum(7)` → `7`; `digitSum(0)` → `0`
+'''
+[unit.step.gabarito]
+time = "O(d)"
+space = "O(1)"
+solution = '''
+// Return the sum of the digits of n.
+func digitSum(_ n: Int) -> Int {
+    var rest = n
+    var sum = 0
+    while rest > 0 {
+        sum += rest % 10
+        rest /= 10
+    }
+    return sum
+}
+'''
+justification = '''
+One turn for each of the d digits.
+'''
+justification_pt = '''
+Uma volta por cada um dos d algarismos.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u05-x3-vowels"
+title = "The first vowel"
+points = 30
+difficulty = 5
+task = "complete"
+entry = "firstVowel"
+intro = "Go over a text with a counter."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `firstVowel`: the position of the first vowel (`a`, `e`, `i`, `o`, `u`, also in capitals), counting from 1, or 0 if there is none.
+
+- `firstVowel("Swift")` → `3`; `firstVowel("apple")` → `1`; `firstVowel("rhythm")` → `0`
+'''
+starter = '''
+// Return the position of the first vowel, counting from 1, or 0.
+func firstVowel(_ word: String) -> Int {
+    var position = 0
+    for letter in word.lowercased() {
+        position += 1
+        // TODO: if it is a vowel, this is the answer
+        _ = "aeiou".contains(letter)
+    }
+    return 0
+}
+'''
+tests = '''
+test("in the middle") { self.equal(firstVowel("Swift"), 3) }
+test("the first letter") { self.equal(firstVowel("apple"), 1) }
+test("a capital") { self.equal(firstVowel("ANGOLA"), 1) }
+test("none") {
+    self.equal(firstVowel("rhythm"), 0)
+    self.equal(firstVowel(""), 0)
+}
+test("the last letter") { self.equal(firstVowel("try me"), 6) }
+'''
+hints = [
+  { en = "`\"aeiou\".contains(letter)` is already the condition.", pt = "O `\"aeiou\".contains(letter)` já é a condição." },
+  { en = "`if \"aeiou\".contains(letter) { return position }`", pt = "`if \"aeiou\".contains(letter) { return position }`" },
+]
+[unit.step.pt]
+title = "A primeira vogal"
+intro = "Percorrer um texto com um contador."
+instructions = '''
+**Completa** a `firstVowel`: a posição da primeira vogal (`a`, `e`, `i`, `o`, `u`, também em maiúscula), a contar de 1, ou 0 se não houver nenhuma.
+
+- `firstVowel("Swift")` → `3`; `firstVowel("apple")` → `1`; `firstVowel("rhythm")` → `0`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+// Return the position of the first vowel, counting from 1, or 0.
+func firstVowel(_ word: String) -> Int {
+    var position = 0
+    for letter in word.lowercased() {
+        position += 1
+        if "aeiou".contains(letter) {
+            return position
+        }
+    }
+    return 0
+}
+'''
+justification = '''
+At most one turn per letter, over a copy in small letters.
+'''
+justification_pt = '''
+No máximo uma volta por letra, sobre uma cópia em minúsculas.
+'''
+
+[[unit]]
+id = "sw-u06-functions"
+title = "Functions"
+intro = '''
+You have already written functions with one line. Now look at them closely: the labels that make a call read like a sentence, the values that can be left out, how to return several results at once, and how a function can change a variable of whoever calls it.
+'''
+difficulty = 6
+level = "basic"
+
+[unit.pt]
+title = "Funções"
+intro = '''
+Já escreveste funções com uma linha. Agora olha para elas com atenção: as etiquetas que fazem uma chamada ler-se como uma frase, os valores que se podem deixar de fora, como devolver vários resultados de uma vez, e como uma função pode mudar uma variável de quem a chama.
+'''
+
+[[unit.step]]
+kind = "concept"
+id = "sw-u06-lesson"
+title = "Labels, default values and tuples"
+points = 5
+difficulty = 6
+intro = '''
+How to call, what to leave out, and how to return more than one thing.
+'''
+[unit.step.pt]
+title = "Etiquetas, valores por omissão e tuplos"
+intro = '''
+Como chamar, o que deixar de fora, e como devolver mais do que uma coisa.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "labels"
+md.en = '''
+## Labels
+
+In Swift a call says what each value is: `area(width: 3, height: 4)`. Those names are the **labels**, and they are part of the function.
+
+You can have two names, one for outside and one for inside: in `from start: Int`, whoever calls writes `from:`, and inside it is called `start`. With `_`, whoever calls writes no label.
+'''
+md.pt = '''
+## Etiquetas
+
+Em Swift uma chamada diz o que é cada valor: `area(width: 3, height: 4)`. Esses nomes são as **etiquetas**, e fazem parte da função.
+
+Podes ter dois nomes, um para fora e um para dentro: em `from start: Int`, quem chama escreve `from:`, e lá dentro chama-se `start`. Com `_`, quem chama não escreve etiqueta nenhuma.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "labels-run"
+code = '''
+func area(width: Int, height: Int) -> Int {
+    return width * height
+}
+
+func distance(from start: Int, to end: Int) -> Int {
+    return end - start
+}
+
+func double(_ n: Int) -> Int { n * 2 }
+
+print(area(width: 3, height: 4))
+print(distance(from: 10, to: 25))
+print(double(21))
+'''
+output = '''
+12
+15
+42
+'''
+note.en = '''
+When the body is a single expression, `return` may be left out, as in `double`.
+'''
+note.pt = '''
+Quando o corpo é uma só expressão, o `return` pode faltar, como na `double`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "missing-label"
+code = '''
+func area(width: Int, height: Int) -> Int {
+    return width * height
+}
+print(area(3, 4))
+'''
+error = "missing argument labels 'width:height:' in call"
+fixed = '''
+func area(width: Int, height: Int) -> Int {
+    return width * height
+}
+print(area(width: 3, height: 4))
+'''
+note.en = '''
+The labels go in the same order as in the function.
+'''
+note.pt = '''
+As etiquetas vão pela mesma ordem da função.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "defaults"
+md.en = '''
+## Values that can be left out
+
+`tax: Int = 14` gives a **default value**: whoever does not write `tax:` gets 14.
+'''
+md.pt = '''
+## Valores que se podem deixar de fora
+
+O `tax: Int = 14` dá um **valor por omissão**: quem não escrever `tax:` fica com 14.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "defaults-run"
+code = '''
+func final(_ price: Int, tax: Int = 14, discount: Int = 0) -> Int {
+    let less = price - discount
+    return less + less * tax / 100
+}
+
+print(final(1000))
+print(final(1000, tax: 0))
+print(final(1000, discount: 500))
+print(final(1000, tax: 10, discount: 100))
+'''
+output = '''
+1140
+1000
+570
+990
+'''
+note.en = '''
+With the labels you can leave one in the middle out, and it is still clear which one you gave.
+'''
+note.pt = '''
+Com as etiquetas podes deixar de fora uma do meio, e continua a ver-se qual é que deste.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "tuples"
+md.en = '''
+## Return several things
+
+A **tuple** is a few values between parentheses. Give them names in the type: `-> (min: Int, max: Int)`. Whoever calls reads them with `result.min`, or separates them at once with `let (a, b) = …`.
+'''
+md.pt = '''
+## Devolver várias coisas
+
+Um **tuplo** são uns quantos valores entre parênteses. Dá-lhes nomes no tipo: `-> (min: Int, max: Int)`. Quem chama lê-os com `result.min`, ou separa-os logo com `let (a, b) = …`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "tuples-run"
+code = '''
+func time(_ seconds: Int) -> (hours: Int, minutes: Int, seconds: Int) {
+    let minutes = seconds / 60
+    return (minutes / 60, minutes % 60, seconds % 60)
+}
+
+let t = time(3725)
+print(t.hours, t.minutes, t.seconds)
+
+let (h, m, _) = time(7200)
+print("\(h)h\(m)m")
+'''
+output = '''
+1 2 5
+2h0m
+'''
+note.en = '''
+`_` throws away what does not interest you.
+'''
+note.pt = '''
+O `_` deita fora o que não te interessa.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "inout"
+md.en = '''
+## Change what belongs to the caller
+
+A parameter is a **copy**, and a constant: changing it is not allowed. Most times the best is to return the new value.
+
+When you really want to change the variable of whoever calls, write `inout` before the type, and `&` in the call. The `&` warns whoever reads: this one can change.
+'''
+md.pt = '''
+## Mudar o que é de quem chama
+
+Um parâmetro é uma **cópia**, e uma constante: não se pode mudar. Quase sempre o melhor é devolver o valor novo.
+
+Quando queres mesmo mudar a variável de quem chama, escreve `inout` antes do tipo, e `&` na chamada. O `&` avisa quem lê: esta pode mudar.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "inout-run"
+code = '''
+func pay(_ amount: Int, from balance: inout Int) -> Bool {
+    if amount > balance { return false }
+    balance -= amount
+    return true
+}
+
+var wallet = 500
+let first = pay(300, from: &wallet)
+let second = pay(300, from: &wallet)
+print(first, second, wallet)
+'''
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "wallet", value = "500" },
+]
+[unit.step.lesson.frames.note]
+en = "The variable belongs to whoever calls."
+pt = "A variável é de quem chama."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "amount", value = "300" },
+  { name = "balance", value = "200" },
+  { name = "wallet", value = "200" },
+]
+[unit.step.lesson.frames.note]
+en = "`balance` is `wallet` itself, with another name."
+pt = "O `balance` é o próprio `wallet`, com outro nome."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "wallet", value = "200" },
+  { name = "first", value = "true" },
+]
+[unit.step.lesson.frames.note]
+en = "Back outside, `wallet` changed."
+pt = "De volta cá fora, o `wallet` mudou."
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "amount", value = "300" },
+  { name = "balance", value = "200" },
+  { name = "amount>balance", value = "true" },
+]
+[unit.step.lesson.frames.note]
+en = "Second time: 300 does not fit in 200, and it leaves without touching anything."
+pt = "Segunda vez: 300 não cabem em 200, e sai sem mexer em nada."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "first", value = "true" },
+  { name = "second", value = "false" },
+  { name = "wallet", value = "200" },
+]
+[unit.step.lesson.frames.note]
+en = "The function returned a result **and** changed a variable."
+pt = "A função devolveu um resultado **e** mudou uma variável."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "parameter"
+code = '''
+func next(_ n: Int) -> Int {
+    n += 1
+    return n
+}
+print(next(4))
+'''
+error = "left side of mutating operator isn't mutable: 'n' is a 'let' constant"
+fixed = '''
+func next(_ n: Int) -> Int {
+    return n + 1
+}
+print(next(4))
+'''
+note.en = '''
+A parameter does not change. Return the new value, or make a `var` with a copy.
+'''
+note.pt = '''
+Um parâmetro não muda. Devolve o valor novo, ou faz um `var` com uma cópia.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-return"
+code = '''
+func size(_ n: Int) -> String {
+    if n > 100 {
+        return "large"
+    }
+}
+print(size(5))
+'''
+error = "missing return in global function expected to return 'String'"
+fixed = '''
+func size(_ n: Int) -> String {
+    if n > 100 {
+        return "large"
+    }
+    return "small"
+}
+print(size(5))
+'''
+note.en = '''
+What would it return with 5? The function promised a `String` on every path.
+'''
+note.pt = '''
+O que devolvia com 5? A função prometeu uma `String` em todos os caminhos.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "outside"
+question.en = "The function is `func send(to person: String)`. How do you call it?"
+question.pt = "A função é `func send(to person: String)`. Como a chamas?"
+options = [
+  { en = "`send(to: \"Ana\")`", pt = "`send(to: \"Ana\")`" },
+  { en = "`send(person: \"Ana\")`", pt = "`send(person: \"Ana\")`" },
+  { en = "`send(\"Ana\")`", pt = "`send(\"Ana\")`" },
+]
+answer = 0
+why.en = "The first name is for whoever calls; the second, `person`, only exists inside."
+why.pt = "O primeiro nome é para quem chama; o segundo, `person`, só existe lá dentro."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Two names, outside and inside", pt = "Dois nomes, fora e dentro" },
+    { en = "`from start: Int`", pt = "`from start: Int`" },
+  ],
+  [
+    { en = "No label", pt = "Sem etiqueta" },
+    { en = "`_ n: Int`", pt = "`_ n: Int`" },
+  ],
+  [
+    { en = "A value that can be left out", pt = "Um valor que se pode deixar de fora" },
+    { en = "`tax: Int = 14`", pt = "`tax: Int = 14`" },
+  ],
+  [
+    { en = "Return two things", pt = "Devolver duas coisas" },
+    { en = "`-> (min: Int, max: Int)`", pt = "`-> (min: Int, max: Int)`" },
+  ],
+  [
+    { en = "Change the caller's variable", pt = "Mudar a variável de quem chama" },
+    { en = "`_ n: inout Int`, and `f(&x)`", pt = "`_ n: inout Int`, e `f(&x)`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
 id = "sw-u06-x1-split-bill"
-title = "Implement splitBill"
+title = "Split the bill"
 points = 20
 difficulty = 6
+task = "write"
 entry = "splitBill"
-intro = '''
-Money is usually handled as whole **cents** in integers, because decimal fractions like
-0.1 cannot be stored exactly in a `Double`. Splitting a bill then becomes integer division,
-and the remainder tells you how many cents are left over. A tuple return and a default
-parameter make the function convenient to call.
-'''
+intro = "A default value and a tuple with names."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
 instructions = '''
-## Your turn
+Write `splitBill`, which splits a bill, in cents, among several people:
 
-Implement the function `splitBill`:
+1. the tip is `totalCents * tipPercent / 100`, rounded down (whole division already does it);
+2. add the tip to the bill;
+3. return `each`, how many whole cents each one pays, and `leftover`, how many are left over.
 
-```swift
-func splitBill(totalCents: Int, people: Int, tipPercent: Int = 0) -> (each: Int, leftover: Int)
-```
-
-It splits a restaurant bill evenly.
-
-1. The tip is `totalCents * tipPercent / 100`, rounded **down** (integer division does that
-   for you).
-2. Add the tip to the bill.
-3. Return a tuple: `each` is how many whole cents each person pays, and `leftover` is how
-   many cents remain after everyone has paid `each`.
-
-Examples:
-
-- `splitBill(totalCents: 1000, people: 4)` → `(each: 250, leftover: 0)`
 - `splitBill(totalCents: 1000, people: 3)` → `(each: 333, leftover: 1)`
 - `splitBill(totalCents: 1000, people: 2, tipPercent: 10)` → `(each: 550, leftover: 0)`
-- `splitBill(totalCents: 999, people: 1, tipPercent: 15)` → `(each: 1148, leftover: 0)`,
-  because the tip of 149.85 cents is rounded down to 149
 
-Rules:
-
-- Keep the signature exactly as shown: the labels `totalCents:`, `people:` and
-  `tipPercent:`, the default of 0 for `tipPercent`, and the tuple names `each` and
-  `leftover`.
-- `people` is always at least 1, and `totalCents` and `tipPercent` are never negative.
-
-**Hint:** `/` gives the share per person and `%` gives the leftover cents; return both with
-`(share, rest)`.
-
-Hidden tests decide correctness. Implement it, then submit.
+`people` is at least 1. Do not change the first line of the function: the labels are part of it.
 '''
 starter = '''
 // Split a bill between `people` diners (people is always at least 1).
@@ -2796,8 +3374,28 @@ test("shares and leftover add back up") {
     self.expect(leftover >= 0 && leftover < 12, "leftover must be smaller than the number of people")
 }
 '''
+hints = [
+  { en = "Keep the total with the tip in a `let`.", pt = "Guarda o total com a gorjeta num `let`." },
+  { en = "`return (total / people, total % people)`", pt = "`return (total / people, total % people)`" },
+]
+[unit.step.pt]
+title = "Dividir a conta"
+intro = "Um valor por omissão e um tuplo com nomes."
+instructions = '''
+Escreve a `splitBill`, que divide uma conta, em cêntimos, por várias pessoas:
 
+1. a gorjeta é `totalCents * tipPercent / 100`, arredondada para baixo (a divisão inteira já o faz);
+2. soma a gorjeta à conta;
+3. devolve `each`, quantos cêntimos inteiros paga cada um, e `leftover`, quantos sobram.
+
+- `splitBill(totalCents: 1000, people: 3)` → `(each: 333, leftover: 1)`
+- `splitBill(totalCents: 1000, people: 2, tipPercent: 10)` → `(each: 550, leftover: 0)`
+
+O `people` é pelo menos 1. Não mudes a primeira linha da função: as etiquetas fazem parte dela.
+'''
 [unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
 solution = '''
 // Split a bill between `people` diners (people is always at least 1).
 // The tip is totalCents * tipPercent / 100, rounded down, and is added to the bill.
@@ -2808,22 +3406,177 @@ func splitBill(totalCents: Int, people: Int, tipPercent: Int = 0) -> (each: Int,
     return (total / people, total % people)
 }
 '''
+justification = '''
+A fixed number of calculations with whole numbers.
+'''
+justification_pt = '''
+Um número fixo de contas com inteiros.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "sw-u06-x2-clamp"
+title = "A life below zero"
+points = 25
+difficulty = 6
+task = "fix"
+entry = "applyDamage"
+intro = "A function that changes a copy."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+`applyDamage` should take `amount` away from the `health` of **whoever calls**, never going below 0, and return `true` if it reached 0. It changes only a copy, and it lets it go negative. **Fix it.** The call already has the `&`:
+
+```swift
+var health = 30
+let dead = applyDamage(50, to: &health)   // health is 0, dead is true
+```
+'''
+starter = '''
+// Take `amount` away from health, never below 0. Return true if it reached 0.
+func applyDamage(_ amount: Int, to health: inout Int) -> Bool {
+    var copy = health
+    copy -= amount
+    return copy == 0
+}
+'''
+tests = '''
+test("it changes the caller's variable") {
+    var health = 100
+    let dead = applyDamage(30, to: &health)
+    self.equal(health, 70)
+    self.equal(dead, false)
+}
+test("never below zero") {
+    var health = 30
+    let dead = applyDamage(50, to: &health)
+    self.equal(health, 0)
+    self.equal(dead, true)
+}
+test("exactly zero") {
+    var health = 5
+    let dead = applyDamage(5, to: &health)
+    self.equal(health, 0)
+    self.equal(dead, true)
+}
+test("twice") {
+    var health = 10
+    _ = applyDamage(4, to: &health)
+    _ = applyDamage(4, to: &health)
+    self.equal(health, 2)
+}
+'''
+hints = [
+  { en = "Without the copy: change `health` directly.", pt = "Sem a cópia: muda directamente a `health`." },
+  { en = "`max(0, health - amount)` gives the larger of the two.", pt = "O `max(0, health - amount)` dá o maior dos dois." },
+]
+[unit.step.pt]
+title = "Uma vida abaixo de zero"
+intro = "Uma função que muda uma cópia."
+instructions = '''
+A `applyDamage` devia tirar `amount` à `health` **de quem chama**, sem nunca passar abaixo de 0, e devolver `true` se chegou a 0. Só muda uma cópia, e deixa-a ficar negativa. **Corrige-a.** A chamada já tem o `&`:
+
+```swift
+var health = 30
+let dead = applyDamage(50, to: &health)   // health é 0, dead é true
+```
+'''
+[unit.step.gabarito]
 time = "O(1)"
 space = "O(1)"
+solution = '''
+// Take `amount` away from health, never below 0. Return true if it reached 0.
+func applyDamage(_ amount: Int, to health: inout Int) -> Bool {
+    health = max(0, health - amount)
+    return health == 0
+}
+'''
 justification = '''
-The function performs a fixed sequence of integer operations: one multiplication and one
-division for the tip, one addition, and one division and one remainder for the split.
-Whatever the size of the bill or the number of people, that is the same handful of
-operations on fixed-width integers, so the time is **O(1)**. It stores two local constants
-and returns a two-element tuple, so the space is **O(1)** as well.
+One subtraction and two comparisons.
+'''
+justification_pt = '''
+Uma subtracção e duas comparações.
+'''
 
-Correctness rests on the definition of integer division: for a positive divisor,
-`total == (total / people) * people + total % people`, with the remainder between 0 and
-`people - 1`. That is exactly "everyone pays `each`, and `leftover` cents remain", which is
-what the last test checks. Working in whole cents avoids floating-point rounding entirely;
-computing the tip as `totalCents * tipPercent / 100` multiplies first so the rounding down
-happens once, at the end, rather than losing precision in `tipPercent / 100`, which would be
-0 for every tip below 100%.
+[[unit.step]]
+kind = "challenge"
+id = "sw-u06-x3-stats"
+title = "Two counts at once"
+points = 30
+difficulty = 6
+task = "complete"
+entry = "letterStats"
+intro = "Return a tuple with names."
+run_command = "swiftc -O -swift-version 6 Student.swift main.swift -o testbin && ./testbin"
+instructions = '''
+**Complete** `letterStats`, which goes over a text once and returns two things: `matches`, how many times the `letter` appears, and `others`, how many other letters there are. If nobody gives a `letter`, it counts the spaces.
+
+- `letterStats("banana", letter: "a")` → `(matches: 3, others: 3)`
+- `letterStats("a b c")` → `(matches: 2, others: 3)`
+'''
+starter = '''
+// Return how many times the letter appears, and how many others there are.
+func letterStats(_ text: String, letter: Character = " ") -> (matches: Int, others: Int) {
+    var matches = 0
+    for c in text where c == letter {
+        matches += 1
+    }
+    // TODO: how many are the others?
+    return (matches, 0)
+}
+'''
+tests = '''
+test("example") {
+    let r = letterStats("banana", letter: "a")
+    self.equal(r.matches, 3)
+    self.equal(r.others, 3)
+}
+test("the default is a space") {
+    let r = letterStats("a b c")
+    self.equal(r.matches, 2)
+    self.equal(r.others, 3)
+}
+test("none") {
+    let r = letterStats("swift", letter: "z")
+    self.equal(r.matches, 0)
+    self.equal(r.others, 5)
+}
+test("empty") {
+    let r = letterStats("")
+    self.equal(r.matches, 0)
+    self.equal(r.others, 0)
+}
+'''
+hints = [
+  { en = "The others are all the letters, minus those that were found.", pt = "As outras são todas as letras, menos as que foram encontradas." },
+  { en = "`return (matches, text.count - matches)`", pt = "`return (matches, text.count - matches)`" },
+]
+[unit.step.pt]
+title = "Duas contagens de uma vez"
+intro = "Devolver um tuplo com nomes."
+instructions = '''
+**Completa** a `letterStats`, que percorre um texto uma vez e devolve duas coisas: `matches`, quantas vezes aparece a `letter`, e `others`, quantas outras letras há. Se ninguém der uma `letter`, conta os espaços.
+
+- `letterStats("banana", letter: "a")` → `(matches: 3, others: 3)`
+- `letterStats("a b c")` → `(matches: 2, others: 3)`
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(1)"
+solution = '''
+// Return how many times the letter appears, and how many others there are.
+func letterStats(_ text: String, letter: Character = " ") -> (matches: Int, others: Int) {
+    var matches = 0
+    for c in text where c == letter {
+        matches += 1
+    }
+    return (matches, text.count - matches)
+}
+'''
+justification = '''
+Two passes over the n letters: one in the loop, another in `count`.
+'''
+justification_pt = '''
+Duas passagens pelas n letras: uma no ciclo, outra no `count`.
 '''
 
 # ── g2-core ────────────────────────────────────────────────────────────
