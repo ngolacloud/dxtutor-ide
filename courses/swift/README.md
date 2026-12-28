@@ -2,20 +2,15 @@
 
 The official Swift course for the [dxtutor IDE](https://github.com/ngolacloud/dxtutor-ide)
 Learning Track. **Swift 6** (language mode 6, with strict concurrency checking), in 34 units
-and 142 steps: from your first program to optionals, collections, structs and classes, enums
+and 136 steps: from your first program to optionals, collections, structs and classes, enums
 with associated values, protocols, closures and errors, a block of everyday production
 skills, async/await, task groups, actors, async sequences, result builders, ARC, and classic
 data structures and algorithms.
 
-Units 1 to 28 open with an interactive **lesson**, in English and Angolan Portuguese: programs to
+Every unit opens with an interactive **lesson**, in English and Angolan Portuguese: programs to
 run, programs that fail on purpose so that you learn to read an error, and names and values drawn
 step by step. Then three **challenges** ask you to fix, write and complete a function or a type,
 judged by hidden tests.
-
-The other units, for now in English only, open with a **concepts** reading text, then alternate:
-- **concept**: a short focused explanation;
-- **drill**: retype a complete program line by line, with a comment for every line;
-- **challenge**: implement a function or type, judged by hidden tests.
 
 | Level | Units |
 |---|---|
