@@ -82,120 +82,532 @@ dependencies = [
 [[unit]]
 id = "dk-u1-images"
 title = "Images and layers"
-level = "basic"
+intro = '''
+The program works on your computer and fails on somebody else's: another version of Python, a missing file, another system. An **image** puts the program in a box with everything it needs, and the box is the same everywhere. In this unit you build your first boxes with **Docker**, and see what is inside them.
+'''
 difficulty = 1
-intro = "An image is a stack of read-only layers plus a configuration; a container is that image running, with a writable layer on top."
-concepts = '''
-An **image** is a stack of **layers** — each one the filesystem changes of one build step — plus a
-**configuration**: the command to run, environment variables, working directory, user, exposed ports
-and labels. A **container** is an instance of an image: Docker stacks the layers read-only, adds a
-thin writable layer, and starts the configured process. Many containers can run from one image; when
-a container is removed, its writable layer goes with it.
+level = "basic"
 
-**Where layers come from.** In a Dockerfile, `RUN`, `COPY` and `ADD` create layers. `FROM` brings the
-base image's layers. `CMD`, `ENTRYPOINT`, `ENV`, `WORKDIR`, `LABEL`, `USER` and `EXPOSE` only change
-the configuration. `docker history <image>` lists the steps and their sizes; `docker image inspect
-<image>` prints the configuration and the layer digests (`RootFS.Layers`) as JSON.
-
-**Names, tags and digests.** `alpine:3.24.4` is short for `docker.io/library/alpine:3.24.4`: registry
-`docker.io` (Docker Hub), repository `library/alpine` (the official images), tag `3.24.4`. A tag can be
-moved by its publisher; a **digest** (`alpine@sha256:…`) names one exact image forever. Pin at least an
-exact tag in a Dockerfile — never `latest` — and a digest where reproducibility matters.
-
-**Pull, build, run.** `docker pull` downloads an image, `docker build -t name .` builds one from the
-Dockerfile in `.` (the **build context**), `docker run --rm name` starts a container and removes it
-when it exits, `docker images` lists what you have.
-
-| Command | What it does |
-|---|---|
-| `docker build -t banner .` | build `./Dockerfile` and tag the image `banner` |
-| `docker run --rm banner` | run it once |
-| `docker history banner` | the steps (and layers) that made it |
-| `docker image inspect banner` | its configuration, as JSON |
-
-**In this course** the IDE runs the same commands on your Docker (or Podman), offline and with limits,
-with the base images already prepared (nothing is pulled while grading).
-
-Official docs: https://docs.docker.com/get-started/docker-concepts/building-images/understanding-image-layers/
-and https://docs.docker.com/reference/cli/docker/image/inspect/
+[unit.pt]
+title = "Imagens e camadas"
+intro = '''
+O programa funciona no teu computador e falha no de outra pessoa: outra versão do Python, um ficheiro em falta, outro sistema. Uma **imagem** põe o programa numa caixa com tudo o que ele precisa, e a caixa é igual em todo o lado. Nesta unidade constróis as tuas primeiras caixas com o **Docker**, e vês o que têm dentro.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "dk-c1-images"
-title = "What docker build produces"
+id = "dk-u1-lesson"
+title = "Build a box, open a box"
 points = 5
 difficulty = 1
 intro = '''
-Layers for the files, configuration for the rest.
+The image is the box; the container is the box in use.
 '''
-body = '''
-```dockerfile
-FROM alpine:3.24.4                      # Alpine's layer
-COPY banner.txt /usr/share/banner.txt   # + one layer
-CMD ["cat", "/usr/share/banner.txt"]    # configuration only
-```
+[unit.step.pt]
+title = "Construir uma caixa, abrir uma caixa"
+intro = '''
+A imagem é a caixa; o contentor é a caixa a ser usada.
+'''
 
-`docker build -t banner .` produces an image with two layers and a configuration whose `Cmd` is
-`["cat", "/usr/share/banner.txt"]`. `docker run --rm banner` prints the banner and removes the
-container.
+[[unit.step.lesson]]
+kind = "text"
+id = "recipe"
+md.en = '''
+## The recipe
 
-In the challenge you build that image and inspect it the way the grader does.
+A **Dockerfile** is a text file with the steps that make an image:
+
+- `FROM` says which image you start from. **Alpine** is a very small Linux, and `3.24.4` is its version;
+- `CMD` says which command runs when somebody uses the image.
+
+Then there are two commands: `docker build` follows the recipe and makes the **image**, and `docker run` uses it and starts a **container**. When you press Run in this lesson, both really happen, on the Docker of your machine.
+'''
+md.pt = '''
+## A receita
+
+Um **Dockerfile** é um ficheiro de texto com os passos que fazem uma imagem:
+
+- o `FROM` diz de que imagem partes. O **Alpine** é um Linux muito pequeno, e `3.24.4` é a versão dele;
+- o `CMD` diz que comando corre quando alguém usa a imagem.
+
+Depois há dois comandos: o `docker build` segue a receita e faz a **imagem**, e o `docker run` usa-a e arranca um **contentor**. Quando carregas em Correr nesta lição, as duas coisas acontecem mesmo, no Docker da tua máquina.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "first"
+code = '''
+FROM alpine:3.24.4
+CMD ["echo", "Welcome to the restaurant."]
+'''
+output = '''
+Welcome to the restaurant.
+'''
+note.en = '''
+The container started, wrote the line, and ended, because its command ended. A container lives as long as its command.
+'''
+note.pt = '''
+O contentor arrancou, escreveu a linha, e acabou, porque o comando dele acabou. Um contentor vive enquanto o comando viver.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "files"
+md.en = '''
+## Put your files inside
+
+The image does not see the files of your computer. `COPY menu.txt /menu.txt` puts one inside: first the name in your folder, then the place in the image.
+
+In these lessons a program can have several files. The first part is the Dockerfile; a line `### menu.txt` starts another file; and a line `### $ docker …` is a command. With no commands, Run does these two:
+
+- `docker build -t app .` makes the image, with the name `app`, from this folder (the dot);
+- `docker run --rm app` starts a container, and `--rm` deletes it at the end.
+'''
+md.pt = '''
+## Pôr os teus ficheiros lá dentro
+
+A imagem não vê os ficheiros do teu computador. O `COPY menu.txt /menu.txt` põe um lá dentro: primeiro o nome na tua pasta, depois o sítio na imagem.
+
+Nestas lições um programa pode ter vários ficheiros. A primeira parte é o Dockerfile; uma linha `### menu.txt` começa outro ficheiro; e uma linha `### $ docker …` é um comando. Sem comandos, o Correr faz estes dois:
+
+- `docker build -t app .` faz a imagem, com o nome `app`, a partir desta pasta (o ponto);
+- `docker run --rm app` arranca um contentor, e o `--rm` apaga-o no fim.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "menu"
+code = '''
+FROM alpine:3.24.4
+COPY menu.txt /menu.txt
+CMD ["cat", "/menu.txt"]
+
+### menu.txt
+fish 2500
+rice 900
+'''
+output = '''
+fish 2500
+rice 900
+'''
+note.en = '''
+`cat` writes a file on the screen. Change the menu and run again: the image is built again, with the new file.
+'''
+note.pt = '''
+O `cat` escreve um ficheiro no ecrã. Muda o menu e corre outra vez: a imagem é construída de novo, com o ficheiro novo.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-inside"
+code = '''
+FROM alpine:3.24.4
+CMD ["cat", "/menu.txt"]
+
+### menu.txt
+fish 2500
+rice 900
+'''
+error = "can't open '/menu.txt'"
+fixed = '''
+FROM alpine:3.24.4
+COPY menu.txt /menu.txt
+CMD ["cat", "/menu.txt"]
+
+### menu.txt
+fish 2500
+rice 900
+'''
+note.en = '''
+The file is next to the Dockerfile, but nobody put it in the image. The build does not complain, because it does not run the `CMD`; the error only appears in the container. The missing `COPY` fixes it.
+'''
+note.pt = '''
+O ficheiro está ao lado do Dockerfile, mas ninguém o pôs na imagem. A construção não se queixa, porque não corre o `CMD`; o erro só aparece no contentor. Resolve-se com o `COPY` que falta.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "layers"
+md.en = '''
+## Layers
+
+An image is a pile of **layers**. Each layer keeps the files that one step changed:
+
+- `FROM` brings the layers of the base image;
+- `COPY` and `RUN` add one layer each. `RUN` runs a command **while building**;
+- `CMD` adds no files: it only writes a note in the **configuration** of the image.
+
+The layers are read-only. When a container starts, it gets one more layer on top, only for itself, where it can write.
+'''
+md.pt = '''
+## Camadas
+
+Uma imagem é uma pilha de **camadas**. Cada camada guarda os ficheiros que um passo mudou:
+
+- o `FROM` traz as camadas da imagem base;
+- o `COPY` e o `RUN` acrescentam uma camada cada um. O `RUN` corre um comando **durante a construção**;
+- o `CMD` não acrescenta ficheiros: só escreve uma nota na **configuração** da imagem.
+
+As camadas são só de leitura. Quando um contentor arranca, recebe mais uma camada por cima, só para ele, onde pode escrever.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "pile"
+code = '''
+FROM alpine:3.24.4
+COPY menu.txt /menu.txt
+RUN wc -l < /menu.txt > /count.txt
+CMD ["cat", "/count.txt"]
+
+### menu.txt
+fish 2500
+rice 900
+'''
+
+[[unit.step.lesson.frames]]
+line = 1
+stack = [
+  { name = "layers", value = "1" },
+  { name = "files", value = "\"Alpine\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The pile starts with the layer of Alpine."
+pt = "A pilha começa com a camada do Alpine."
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "layers", value = "2" },
+  { name = "files", value = "\"Alpine, menu.txt\"" },
+]
+[unit.step.lesson.frames.note]
+en = "One more layer, with a single file."
+pt = "Mais uma camada, com um só ficheiro."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "layers", value = "3" },
+  { name = "files", value = "\"Alpine, menu.txt, count.txt\"" },
+]
+[unit.step.lesson.frames.note]
+en = "`RUN` counts the lines now, while building, and the result stays in a new layer."
+pt = "O `RUN` conta as linhas agora, durante a construção, e o resultado fica numa camada nova."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "layers", value = "3" },
+  { name = "files", value = "\"Alpine, menu.txt, count.txt\"" },
+  { name = "command", value = "\"cat /count.txt\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Still three layers: `CMD` is a note for later, and nothing ran."
+pt = "Continuam três camadas: o `CMD` é uma nota para depois, e nada correu."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "container"
+md.en = '''
+## The container is thrown away
+
+You can start many containers from the same image. Each one has its own top layer, and nobody else sees it. When the container is deleted, that layer goes with it, and the image stays as it was.
+
+What you write after the name of the image replaces the `CMD`. `sh -c '…'` runs a small script.
+'''
+md.pt = '''
+## O contentor deita-se fora
+
+Podes arrancar muitos contentores da mesma imagem. Cada um tem a sua camada de cima, e mais ninguém a vê. Quando o contentor é apagado, essa camada vai com ele, e a imagem fica como estava.
+
+O que escreves depois do nome da imagem substitui o `CMD`. O `sh -c '…'` corre um pequeno script.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "thrown-away"
+code = '''
+FROM alpine:3.24.4
+
+### $ docker run --rm app sh -c 'echo closed > /tmp/note.txt; cat /tmp/note.txt'
+### $ docker run --rm app sh -c 'cat /tmp/note.txt 2>/dev/null || echo "no note here"'
+'''
+output = '''
+$ docker run --rm app sh -c 'echo closed > /tmp/note.txt; cat /tmp/note.txt'
+closed
+$ docker run --rm app sh -c 'cat /tmp/note.txt 2>/dev/null || echo "no note here"'
+no note here
+'''
+note.en = '''
+Two containers, one image. The note of the first one disappeared with it. To keep data there are volumes, in unit 6.
+'''
+note.pt = '''
+Dois contentores, uma imagem. A nota do primeiro desapareceu com ele. Para guardar dados há os volumes, na unidade 6.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "names"
+md.en = '''
+## Names and tags
+
+`alpine:3.24.4` has a name and a **tag**, which is usually the version. Without a tag, Docker uses `latest`, which is only a word: today it is one image and next month another. Always write the version you want.
+
+With `-t menu:2` you give the tag to your own image, and the old one is still there. `-f` chooses another recipe.
+'''
+md.pt = '''
+## Nomes e etiquetas
+
+O `alpine:3.24.4` tem um nome e uma **etiqueta** (tag), que costuma ser a versão. Sem etiqueta, o Docker usa `latest`, que é só uma palavra: hoje é uma imagem e daqui a um mês outra. Escreve sempre a versão que queres.
+
+Com `-t menu:2` dás a etiqueta à tua própria imagem, e a antiga continua lá. O `-f` escolhe outra receita.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "tags"
+code = '''
+FROM alpine:3.24.4
+CMD ["echo", "fish 2500"]
+
+### Dockerfile.new
+FROM alpine:3.24.4
+CMD ["echo", "fish 2800"]
+
+### $ docker build -t menu:1 .
+### $ docker build -t menu:2 -f Dockerfile.new .
+### $ docker run --rm menu:2
+### $ docker run --rm menu:1
+'''
+output = '''
+$ docker run --rm menu:2
+fish 2800
+$ docker run --rm menu:1
+fish 2500
+'''
+note.en = '''
+If version 2 has a problem, going back is running `menu:1`: the image did not change.
+'''
+note.pt = '''
+Se a versão 2 tiver um problema, voltar atrás é correr a `menu:1`: a imagem não mudou.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "when"
+question.en = "A Dockerfile has `RUN echo open` and `CMD [\"echo\", \"closed\"]`. What does `docker run` write?"
+question.pt = "Um Dockerfile tem `RUN echo open` e `CMD [\"echo\", \"closed\"]`. O que escreve o `docker run`?"
+options = [
+  { en = "`open` and then `closed`", pt = "`open` e depois `closed`" },
+  { en = "Only `closed`", pt = "Só `closed`" },
+  { en = "Only `open`", pt = "Só `open`" },
+]
+answer = 1
+why.en = "`RUN` already ran, while building. The container runs only the `CMD`."
+why.pt = "O `RUN` já correu, durante a construção. O contentor corre só o `CMD`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What happens", pt = "O que acontece" },
+]
+rows = [
+  [
+    { en = "`FROM alpine:3.24.4`", pt = "`FROM alpine:3.24.4`" },
+    { en = "you start from another image", pt = "partes de outra imagem" },
+  ],
+  [
+    { en = "`COPY a.txt /a.txt`", pt = "`COPY a.txt /a.txt`" },
+    { en = "a file goes in; one more layer", pt = "entra um ficheiro; mais uma camada" },
+  ],
+  [
+    { en = "`RUN command`", pt = "`RUN comando`" },
+    { en = "runs while building; one more layer", pt = "corre durante a construção; mais uma camada" },
+  ],
+  [
+    { en = "`CMD [\"cat\", \"/a.txt\"]`", pt = "`CMD [\"cat\", \"/a.txt\"]`" },
+    { en = "the command of the container", pt = "o comando do contentor" },
+  ],
+  [
+    { en = "`docker build -t menu:1 .`", pt = "`docker build -t menu:1 .`" },
+    { en = "makes the image", pt = "faz a imagem" },
+  ],
+  [
+    { en = "`docker run --rm menu:1`", pt = "`docker run --rm menu:1`" },
+    { en = "uses it once", pt = "usa-a uma vez" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "dk-u1-x1-too-early"
+title = "It speaks too early"
+points = 20
+difficulty = 1
+task = "fix"
+intro = "The right command, at the wrong moment."
+instructions = '''
+Whoever runs this image should see the opening hours. They appear while the image is being built, and `docker run` writes nothing. **Fix** the `Dockerfile`:
+
+- `docker run --rm hours` prints `hours.txt`, which stays at `/hours.txt`;
+- the image has only **two layers**: Alpine's, and the one of the file.
+'''
+hints = [
+  { en = "`RUN` runs while building. Which instruction says what the container runs?", pt = "O `RUN` corre durante a construção. Que instrução diz o que o contentor corre?" },
+  { en = "Change the last line to `CMD [\"cat\", \"/hours.txt\"]`, and do not keep the `RUN`.", pt = "Muda a última linha para `CMD [\"cat\", \"/hours.txt\"]`, e não deixes ficar o `RUN`." },
+]
+[unit.step.pt]
+title = "Fala cedo de mais"
+intro = "O comando certo, no momento errado."
+instructions = '''
+Quem corre esta imagem devia ver o horário. Ele aparece durante a construção da imagem, e o `docker run` não escreve nada. **Corrige** o `Dockerfile`:
+
+- o `docker run --rm hours` escreve o `hours.txt`, que continua em `/hours.txt`;
+- a imagem tem só **duas camadas**: a do Alpine, e a do ficheiro.
+'''
+
+[unit.step.project]
+main = "Dockerfile"
+readonly = ["hours.txt"]
+explanation = '''
+`RUN` writes to the screen of whoever builds the image; `CMD` is what every container runs. The `RUN` also left a layer that nobody needed.
+'''
+
+[unit.step.project.starter]
+"Dockerfile" = '''
+FROM alpine:3.24.4
+COPY hours.txt /hours.txt
+RUN cat /hours.txt
+'''
+"hours.txt" = '''
+Monday closed
+Tuesday to Sunday 12:00 to 22:00
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["docker", "build", "-t", "hours", "."]
+message = "The Dockerfile must build."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "hours"]
+output_contains = ["Monday closed", "Tuesday to Sunday 12:00 to 22:00"]
+message = "Running the image must print the opening hours."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "hours", "cat", "/hours.txt"]
+output_contains = ["Monday closed"]
+message = "The file is in the image, at /hours.txt."
+
+[[run]]
+cmd = ["docker", "image", "inspect", "hours"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].RootFS.Layers"
+len = 2
+message = "The image has two layers: Alpine's and the one of COPY. A RUN that is not needed adds another."
+'''
+
+[unit.step.project.solution]
+"Dockerfile" = '''
+FROM alpine:3.24.4
+COPY hours.txt /hours.txt
+CMD ["cat", "/hours.txt"]
 '''
 
 [[unit.step]]
-kind = "drill"
-id = "dk-d1-hello"
-title = "The smallest useful Dockerfile"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-A base image and a command.
-'''
-prompt = '''
-Type the Dockerfile. It starts from Alpine, pinned to an exact tag, and prints a greeting.
-'''
-target = '''
-FROM alpine:3.24.4
-CMD ["echo", "hello, docker"]
-'''
-line_comments = [
-  "The official Alpine image from Docker Hub, at an exact tag (never `latest`).",
-  "The default command, in exec form (a JSON list).",
-]
-explanation = "`docker build -t hello .` then `docker run --rm hello` prints `hello, docker`."
+kind = "challenge"
+id = "dk-u1-x2-two-files"
+title = "Two files, one layer"
+points = 25
+difficulty = 2
+task = "complete"
+intro = "A `COPY` can take several files."
+instructions = '''
+**Complete** the `Dockerfile`, so that `docker run --rm board` prints the menu and, right after it, the notice.
 
-[[unit.step]]
-kind = "drill"
-id = "dk-d1-layers"
-title = "Which lines add layers"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-Files change in layers; the rest is configuration.
+- the two files go to the folder `/board/`, with the same names;
+- the image has only **two layers**, so there is one `COPY`: `COPY one two /folder/` takes both;
+- `cat` can receive several files.
 '''
-prompt = '''
-Type the Dockerfile and notice which instructions create a layer.
-'''
-target = '''
-FROM alpine:3.24.4
-LABEL org.opencontainers.image.authors="team@example.com"
-WORKDIR /opt/app
-COPY config.ini .
-RUN sed -i 's/debug=true/debug=false/' config.ini
-CMD ["cat", "config.ini"]
-'''
-line_comments = [
-  "Alpine's layer.",
-  "A standard OCI label: configuration only.",
-  "The working directory (created if missing): configuration.",
-  "A file from the build context: a layer.",
-  "A build-time command: its file changes are a layer.",
-  "The default command: configuration.",
+hints = [
+  { en = "The folder at the end of `COPY` needs its `/`: that is how Docker knows it is a folder.", pt = "A pasta no fim do `COPY` precisa da sua `/`: é assim que o Docker sabe que é uma pasta." },
+  { en = "`COPY menu.txt notice.txt /board/`, and the `CMD` gets one more item in the list.", pt = "`COPY menu.txt notice.txt /board/`, e o `CMD` recebe mais um elemento na lista." },
 ]
-explanation = "`docker history` shows COPY and RUN with a size; the others are 0 B."
+[unit.step.pt]
+title = "Dois ficheiros, uma camada"
+intro = "Um `COPY` pode levar vários ficheiros."
+instructions = '''
+**Completa** o `Dockerfile`, para o `docker run --rm board` escrever o menu e, logo a seguir, o aviso.
+
+- os dois ficheiros vão para a pasta `/board/`, com os mesmos nomes;
+- a imagem tem só **duas camadas**, por isso há um só `COPY`: o `COPY um dois /pasta/` leva os dois;
+- o `cat` pode receber vários ficheiros.
+'''
+
+[unit.step.project]
+main = "Dockerfile"
+readonly = ["menu.txt", "notice.txt"]
+explanation = '''
+Each `COPY` is a layer, and each layer has a cost. Files that change together can go in together.
+'''
+
+[unit.step.project.starter]
+"Dockerfile" = '''
+FROM alpine:3.24.4
+# TODO: both files, in a single layer
+COPY menu.txt /board/
+CMD ["cat", "/board/menu.txt"]
+'''
+"menu.txt" = '''
+fish 2500
+rice 900
+'''
+"notice.txt" = '''
+No fish on Mondays.
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["docker", "build", "-t", "board", "."]
+message = "The Dockerfile must build."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "board"]
+output_contains = ["fish 2500\nrice 900\nNo fish on Mondays."]
+message = "Running the image prints the menu and then the notice."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "board", "cat", "/board/notice.txt"]
+output_contains = ["No fish on Mondays."]
+message = "The notice is in the image, at /board/notice.txt."
+
+[[run]]
+cmd = ["docker", "image", "inspect", "board"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].RootFS.Layers"
+len = 2
+message = "The image has two layers: Alpine's and the one of a single COPY."
+'''
+
+[unit.step.project.solution]
+"Dockerfile" = '''
+FROM alpine:3.24.4
+COPY menu.txt notice.txt /board/
+CMD ["cat", "/board/menu.txt", "/board/notice.txt"]
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -216,6 +628,24 @@ instructions = '''
 - the image has exactly **two layers** (Alpine's and the copy).
 
 The grader runs `docker build -t banner .`, `docker run --rm banner` and `docker image inspect banner`.
+'''
+hints = [
+  { en = "A label is written with `LABEL key=\"value\"`, and adds no layer.", pt = "Uma label escreve-se com `LABEL chave=\"valor\"`, e não acrescenta camada." },
+  { en = "Four lines: `FROM`, `LABEL`, `COPY` and `CMD [\"cat\", \"/usr/share/banner.txt\"]`.", pt = "Quatro linhas: `FROM`, `LABEL`, `COPY` e `CMD [\"cat\", \"/usr/share/banner.txt\"]`." },
+]
+[unit.step.pt]
+title = "Uma imagem com um cartaz"
+intro = "Constrói uma imagem que escreve um cartaz, e inspecciona-a como o avaliador faz."
+instructions = '''
+O `banner.txt` tem um cartaz. Escreve o `Dockerfile` para que:
+
+- parta de `alpine:3.24.4`;
+- copie o `banner.txt` para `/usr/share/banner.txt`;
+- o `docker run --rm banner` escreva o ficheiro com `cat /usr/share/banner.txt`, na **forma de lista** (`["cat", …]`);
+- tenha a etiqueta (label) `org.opencontainers.image.description` com o valor `A banner`;
+- a imagem tenha exactamente **duas camadas** (a do Alpine e a da cópia).
+
+O avaliador corre `docker build -t banner .`, `docker run --rm banner` e `docker image inspect banner`.
 '''
 
 [unit.step.project]
@@ -287,124 +717,523 @@ CMD ["cat", "/usr/share/banner.txt"]
 [[unit]]
 id = "dk-u2-instructions"
 title = "Dockerfile instructions"
-level = "basic"
+intro = '''
+The same image has to work in the restaurant of Luanda and in the one of Benguela, with version 1 and with version 2. Some things are decided when the image is **built**, and others when it is **run**. Mixing up the two is the most common mistake with a Dockerfile. In this unit you learn to choose the moment.
+'''
 difficulty = 2
-intro = "FROM, WORKDIR, COPY, RUN, ENV, ARG and LABEL — and the difference between build time and run time."
-concepts = '''
-A Dockerfile is a list of instructions, run top to bottom. They are case-insensitive (written in
-capitals by convention); a line ending in `\` continues on the next; `#` starts a comment.
+level = "basic"
 
-| Instruction | What it does |
-|---|---|
-| `FROM image` | the base image (only `ARG` may come before it) |
-| `WORKDIR /app` | the working directory for the next instructions and for the container |
-| `COPY src dest` | copies from the **build context** into the image |
-| `RUN command` | runs at build time; its changes become a layer |
-| `ENV KEY=value` | an environment variable for later instructions and for containers |
-| `ARG NAME=default` | a build-time variable, set with `docker build --build-arg NAME=value` |
-| `LABEL key=value` | metadata; `org.opencontainers.image.*` are the standard keys |
-
-**Build context.** `docker build .` sends the folder `.` to the builder; `COPY` only reads inside it.
-A `.dockerignore` file excludes paths (unit 10).
-
-**ARG versus ENV.** An `ARG` exists only while building. To keep its value at run time, copy it into an
-`ENV`: `ARG APP_VERSION=0.1.0` then `ENV APP_VERSION=$APP_VERSION`. An `ARG` declared before `FROM` is
-only usable in `FROM` lines unless re-declared after it. Never pass secrets with `--build-arg`: `docker
-history` shows them. (BuildKit has `RUN --mount=type=secret` for that; the course does not grade it,
-because it must pass on Podman too.) BuildKit invalidates its cache from the first step that uses a
-changed argument; Buildah 1.33 (Podman's builder) can reuse a cached `ENV`/`LABEL` step instead, so the
-grader builds without the cache once build arguments are involved.
-
-**Run-time overrides.** `docker run -e KEY=value` sets or overrides a variable; arguments after the
-image replace `CMD`; `-w` changes the working directory. The image is unchanged: the same image runs in
-development and in production with different settings.
-
-**BuildKit and Buildah.** Docker builds with BuildKit, which honours a `# syntax=docker/dockerfile:1`
-first line by downloading that Dockerfile frontend; the grader builds offline, so the line is not
-followed. Podman builds with Buildah, which ignores it. You may keep it: the instructions in this course
-behave the same in both.
-
-Official docs: https://docs.docker.com/reference/dockerfile/ and
-https://docs.docker.com/build/concepts/context/
+[unit.pt]
+title = "As instruções do Dockerfile"
+intro = '''
+A mesma imagem tem de servir no restaurante de Luanda e no de Benguela, com a versão 1 e com a versão 2. Umas coisas decidem-se quando a imagem é **construída**, e outras quando ela **corre**. Trocar os dois momentos é o erro mais comum com um Dockerfile. Nesta unidade aprendes a escolher o momento.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "dk-c2-instructions"
-title = "Build time and run time"
+id = "dk-u2-lesson"
+title = "Now, or later"
 points = 5
-difficulty = 1
-intro = '''
-Which values exist while building, which while running, and which in both.
-'''
-body = '''
-| | while building | in the running container | change it with |
-|---|---|---|---|
-| `ARG X=1` | yes | no | `docker build --build-arg X=2` |
-| `ENV X=1` | yes (after the line) | yes | `docker run -e X=2` |
-| `ARG X=1` + `ENV X=$X` | yes | yes | either |
-| `LABEL v=$X` | written once | in the metadata | rebuild |
-
-Use `ARG` for what varies per build (a version, a base tag), `ENV` for configuration with a default.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "dk-d2-python"
-title = "A Python application image"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-The everyday shape of an application image.
-'''
-prompt = '''
-Type the Dockerfile of a small Python program.
-'''
-target = '''
-FROM python:3.15.2-alpine3.24
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-WORKDIR /app
-COPY main.py .
-CMD ["python", "main.py"]
-'''
-line_comments = [
-  "The official Python image on Alpine, at an exact version.",
-  "No .pyc files at run time, output not buffered (better logs).",
-  "The application folder.",
-  "The program, into /app.",
-  "Run it.",
-]
-explanation = "Two ENV variables on one line: `ENV A=1 B=2` sets both in one instruction."
-
-[[unit.step]]
-kind = "drill"
-id = "dk-d2-arg-env"
-title = "A build argument that survives"
-points = 10
 difficulty = 2
-placeholder_policy = "shown"
 intro = '''
-Copy an ARG into an ENV to keep it at run time.
+What the build knows, and what the container knows.
 '''
-prompt = '''
-Type the Dockerfile. The version is chosen at build time and visible at run time.
+[unit.step.pt]
+title = "Agora, ou depois"
+intro = '''
+O que a construção sabe, e o que o contentor sabe.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "place"
+md.en = '''
+## Where you are
+
+`WORKDIR /srv` creates the folder and goes into it. From there on, `COPY`, `RUN` and `CMD` work from that folder, and `COPY menu.txt .` puts the file there: the dot is «here».
+
+`RUN` runs while building. It is for preparing: installing, converting, calculating. What it leaves in files stays in the image.
+'''
+md.pt = '''
+## Onde estás
+
+O `WORKDIR /srv` cria a pasta e entra nela. A partir daí, o `COPY`, o `RUN` e o `CMD` trabalham a partir dessa pasta, e o `COPY menu.txt .` põe lá o ficheiro: o ponto é «aqui».
+
+O `RUN` corre durante a construção. Serve para preparar: instalar, converter, calcular. O que deixar em ficheiros fica na imagem.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "prepare"
+code = '''
 FROM alpine:3.24.4
-ARG APP_VERSION=0.1.0
-ENV APP_VERSION=$APP_VERSION
-LABEL org.opencontainers.image.version=$APP_VERSION
-CMD ["sh", "-c", "echo running $APP_VERSION"]
+WORKDIR /srv
+COPY menu.txt .
+RUN sort menu.txt > sorted.txt
+CMD ["cat", "sorted.txt"]
+
+### menu.txt
+rice 900
+fish 2500
+beans 800
 '''
-line_comments = [
-  "The base image.",
-  "A build argument with a default.",
-  "Kept as an environment variable for containers.",
-  "Recorded in the metadata too.",
-  "The shell expands the variable at run time.",
+output = '''
+beans 800
+fish 2500
+rice 900
+'''
+note.en = '''
+The sorting was done once, while building. A thousand containers use the result.
+'''
+note.pt = '''
+A ordenação fez-se uma vez, durante a construção. Mil contentores usam o resultado.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "forgotten-cd"
+code = '''
+FROM alpine:3.24.4
+RUN cd /srv
+RUN pwd > /where.txt
+WORKDIR /srv
+RUN pwd >> /where.txt
+CMD ["cat", "/where.txt"]
+'''
+output = '''
+/
+/srv
+'''
+note.en = '''
+Each `RUN` is a new shell, and forgets the `cd` of the previous one. `WORKDIR` is remembered.
+'''
+note.pt = '''
+Cada `RUN` é uma shell nova, e esquece o `cd` da anterior. O `WORKDIR` fica.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "env"
+md.en = '''
+## A setting for the container
+
+`ENV CITY=Luanda` creates an **environment variable**: a setting that the program can read. It is in the image, and every container starts with it.
+
+Whoever runs the container can choose another value with `-e`. The image does not change.
+'''
+md.pt = '''
+## Uma definição para o contentor
+
+O `ENV CITY=Luanda` cria uma **variável de ambiente**: uma definição que o programa pode ler. Está na imagem, e todos os contentores arrancam com ela.
+
+Quem corre o contentor pode escolher outro valor com `-e`. A imagem não muda.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "city"
+code = '''
+FROM alpine:3.24.4
+ENV CITY=Luanda
+CMD ["sh", "-c", "echo Welcome to $CITY"]
+
+### $ docker run --rm app
+### $ docker run --rm -e CITY=Benguela app
+### $ docker run --rm app
+'''
+output = '''
+$ docker run --rm app
+Welcome to Luanda
+$ docker run --rm -e CITY=Benguela app
+Welcome to Benguela
+$ docker run --rm app
+Welcome to Luanda
+'''
+note.en = '''
+The third one is from Luanda again: `-e` was only for that container. The `sh -c` is there because it is the shell that changes `$CITY` into its value.
+'''
+note.pt = '''
+O terceiro é outra vez de Luanda: o `-e` foi só para aquele contentor. O `sh -c` está ali porque é a shell que troca `$CITY` pelo valor.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "arg"
+md.en = '''
+## A value for the build
+
+`ARG VERSION=1` is a value that exists only **while building**. Whoever builds chooses it with `--build-arg VERSION=2`.
+
+When the container runs, the `ARG` no longer exists. To keep it, copy it to an `ENV`.
+'''
+md.pt = '''
+## Um valor para a construção
+
+O `ARG VERSION=1` é um valor que só existe **durante a construção**. Quem constrói escolhe-o com `--build-arg VERSION=2`.
+
+Quando o contentor corre, o `ARG` já não existe. Para o guardar, copia-o para um `ENV`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "gone"
+code = '''
+FROM alpine:3.24.4
+ARG VERSION=1
+RUN echo "building version $VERSION"
+CMD ["sh", "-c", "echo menu version ${VERSION:?is not set}"]
+'''
+error = "VERSION: is not set"
+fixed = '''
+FROM alpine:3.24.4
+ARG VERSION=1
+ENV VERSION=$VERSION
+RUN echo "building version $VERSION"
+CMD ["sh", "-c", "echo menu version ${VERSION:?is not set}"]
+'''
+note.en = '''
+`${VERSION:?…}` stops with an error when the variable does not exist. The `RUN` saw the version, and the container did not. `ENV VERSION=$VERSION` keeps it.
+'''
+note.pt = '''
+O `${VERSION:?…}` pára com um erro quando a variável não existe. O `RUN` viu a versão, e o contentor não. O `ENV VERSION=$VERSION` guarda-a.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "both"
+code = '''
+FROM alpine:3.24.4
+ARG VERSION=1
+ENV SHOWN=$VERSION
+CMD ["sh", "-c", "echo $SHOWN and [$VERSION]"]
+
+### $ docker build -t app --build-arg VERSION=2 .
+### $ docker run --rm app
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "VERSION", value = "\"2\"" },
 ]
-explanation = "`docker build --build-arg APP_VERSION=0.2.0 -t app .` and `docker run --rm app` prints `running 0.2.0`."
+[unit.step.lesson.frames.note]
+en = "The build starts. The 1 is only for when nobody says anything; here `--build-arg` said 2."
+pt = "A construção começa. O 1 é só para quando ninguém diz nada; aqui o `--build-arg` disse 2."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "VERSION", value = "\"2\"" },
+  { name = "SHOWN", value = "\"2\"" },
+]
+[unit.step.lesson.frames.note]
+en = "`ENV` copies the value that `ARG` has now."
+pt = "O `ENV` copia o valor que o `ARG` tem agora."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "SHOWN", value = "\"2\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The build ends, and `VERSION` ends with it. `SHOWN` is in the image."
+pt = "A construção acaba, e a `VERSION` acaba com ela. A `SHOWN` está na imagem."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "SHOWN", value = "\"2\"" },
+  { name = "written", value = "\"2 and []\"" },
+]
+[unit.step.lesson.frames.note]
+en = "In the container one exists and the other is empty."
+pt = "No contentor uma existe e a outra está vazia."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "versions"
+code = '''
+FROM alpine:3.24.4
+ARG VERSION=1
+ENV VERSION=$VERSION CURRENCY=Kz
+CMD ["sh", "-c", "echo menu $VERSION, prices in $CURRENCY"]
+
+### $ docker build -t menu:1 .
+### $ docker build -t menu:2 --build-arg VERSION=2 .
+### $ docker run --rm menu:1
+### $ docker run --rm -e CURRENCY=USD menu:2
+'''
+output = '''
+$ docker run --rm menu:1
+menu 1, prices in Kz
+$ docker run --rm -e CURRENCY=USD menu:2
+menu 2, prices in USD
+'''
+note.en = '''
+The version belongs to the image; the currency, to whoever runs it. One `ENV` can create several variables.
+'''
+note.pt = '''
+A versão é da imagem; a moeda, de quem a corre. Um só `ENV` pode criar várias variáveis.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "secrets"
+tone = "warning"
+md.en = '''
+Do not put passwords in `ARG` or `ENV`. They stay written in the image, and whoever has the image can read them with `docker history` or `docker image inspect`.
+'''
+md.pt = '''
+Não ponhas palavras-passe num `ARG` nem num `ENV`. Ficam escritas na imagem, e quem tiver a imagem lê-as com `docker history` ou `docker image inspect`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "moment"
+question.en = "The address of the database is different in each restaurant. Where do you put it?"
+question.pt = "O endereço da base de dados é diferente em cada restaurante. Onde o pões?"
+options = [
+  { en = "In an `ARG`, and I build an image for each restaurant", pt = "Num `ARG`, e construo uma imagem por cada restaurante" },
+  { en = "In the text of a `RUN`", pt = "No texto de um `RUN`" },
+  { en = "In an `ENV`, and each one changes it with `-e`", pt = "Num `ENV`, e cada um muda-o com `-e`" },
+]
+answer = 2
+why.en = "One image for all, and the setting is chosen when running it."
+why.pt = "Uma imagem para todos, e a definição escolhe-se ao correr."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "Who sees it", pt = "Quem o vê" },
+]
+rows = [
+  [
+    { en = "`ARG X=1`", pt = "`ARG X=1`" },
+    { en = "only the build; changed with `--build-arg X=2`", pt = "só a construção; muda-se com `--build-arg X=2`" },
+  ],
+  [
+    { en = "`ENV X=1`", pt = "`ENV X=1`" },
+    { en = "the build and the container; changed with `-e X=2`", pt = "a construção e o contentor; muda-se com `-e X=2`" },
+  ],
+  [
+    { en = "`ARG X=1` and `ENV X=$X`", pt = "`ARG X=1` e `ENV X=$X`" },
+    { en = "the choice of the build reaches the container", pt = "a escolha da construção chega ao contentor" },
+  ],
+  [
+    { en = "`WORKDIR /srv`", pt = "`WORKDIR /srv`" },
+    { en = "the folder of the next steps and of the container", pt = "a pasta dos passos seguintes e do contentor" },
+  ],
+  [
+    { en = "`LABEL key=\"value\"`", pt = "`LABEL chave=\"valor\"`" },
+    { en = "a note about the image", pt = "uma nota sobre a imagem" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "dk-u2-x1-lost"
+title = "Lost on the way"
+points = 20
+difficulty = 2
+task = "fix"
+intro = "Two things that the container never got to know."
+instructions = '''
+`docker run --rm label` should print `menu 1 from /srv`, and prints `menu from /`. **Fix** the `Dockerfile`:
+
+- the version comes from the build argument `VERSION` (default `1`) and reaches the container as an environment variable with the same name;
+- the container works in `/srv`;
+- with `--build-arg VERSION=7` it prints `menu 7 from /srv`.
+
+Do not change the `CMD`.
+'''
+hints = [
+  { en = "Each `RUN` forgets its `cd`. Which instruction is remembered?", pt = "Cada `RUN` esquece o seu `cd`. Que instrução fica?" },
+  { en = "`ENV VERSION=$VERSION` right after the `ARG`, and `WORKDIR /srv` instead of the `RUN`.", pt = "`ENV VERSION=$VERSION` logo a seguir ao `ARG`, e `WORKDIR /srv` em vez do `RUN`." },
+]
+[unit.step.pt]
+title = "Perdido pelo caminho"
+intro = "Duas coisas que o contentor nunca chegou a saber."
+instructions = '''
+O `docker run --rm label` devia escrever `menu 1 from /srv`, e escreve `menu from /`. **Corrige** o `Dockerfile`:
+
+- a versão vem do argumento de construção `VERSION` (por omissão `1`) e chega ao contentor como uma variável de ambiente com o mesmo nome;
+- o contentor trabalha em `/srv`;
+- com `--build-arg VERSION=7` escreve `menu 7 from /srv`.
+
+Não mudes o `CMD`.
+'''
+
+[unit.step.project]
+main = "Dockerfile"
+readonly = []
+explanation = '''
+`ARG` and the `cd` of a `RUN` end with the build. `ENV` and `WORKDIR` are written in the configuration of the image, which every container receives.
+'''
+
+[unit.step.project.starter]
+"Dockerfile" = '''
+FROM alpine:3.24.4
+ARG VERSION=1
+RUN cd /srv
+CMD ["sh", "-c", "echo menu $VERSION from $(pwd)"]
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["docker", "build", "-t", "label", "."]
+message = "The Dockerfile must build."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "label"]
+output_contains = ["menu 1 from /srv"]
+message = "The container knows the version (1 by default) and works in /srv."
+
+[[run]]
+cmd = ["docker", "build", "-t", "label:7", "--no-cache", "--build-arg", "VERSION=7", "."]
+message = "The image must build with --build-arg VERSION=7."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "label:7"]
+output_contains = ["menu 7 from /srv"]
+message = "The version chosen with --build-arg reaches the container."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "-e", "VERSION=8", "label"]
+output_contains = ["menu 8 from /srv"]
+message = "VERSION is an environment variable: -e changes it."
+
+[[run]]
+cmd = ["docker", "image", "inspect", "label"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].Config.WorkingDir"
+equals = "/srv"
+message = "The folder is chosen with WORKDIR, and not in the CMD."
+'''
+
+[unit.step.project.solution]
+"Dockerfile" = '''
+FROM alpine:3.24.4
+ARG VERSION=1
+ENV VERSION=$VERSION
+WORKDIR /srv
+CMD ["sh", "-c", "echo menu $VERSION from $(pwd)"]
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "dk-u2-x2-prices"
+title = "Prices in any currency"
+points = 25
+difficulty = 2
+task = "complete"
+intro = "Prepare while building, choose while running."
+instructions = '''
+`price.py` reads `prices.txt` from the folder where it runs, and writes each price with the currency of the variable `CURRENCY`. **Complete** the `Dockerfile`:
+
+- it works in `/srv`, with the two files there;
+- while building, it creates `/srv/prices.txt` with the lines of `menu.txt` in alphabetical order (`sort`);
+- `CURRENCY` is `Kz` by default, and `-e CURRENCY=USD` changes it;
+- the command is `python price.py`, in list form.
+'''
+hints = [
+  { en = "With `WORKDIR /srv` before the `COPY`, the destination can be `./`.", pt = "Com o `WORKDIR /srv` antes do `COPY`, o destino pode ser `./`." },
+  { en = "`RUN sort menu.txt > prices.txt` after the `COPY`, and `ENV CURRENCY=Kz` anywhere after the `FROM`.", pt = "`RUN sort menu.txt > prices.txt` depois do `COPY`, e `ENV CURRENCY=Kz` em qualquer sítio depois do `FROM`." },
+]
+[unit.step.pt]
+title = "Preços em qualquer moeda"
+intro = "Preparar ao construir, escolher ao correr."
+instructions = '''
+O `price.py` lê o `prices.txt` da pasta onde corre, e escreve cada preço com a moeda da variável `CURRENCY`. **Completa** o `Dockerfile`:
+
+- trabalha em `/srv`, com os dois ficheiros lá;
+- durante a construção, cria o `/srv/prices.txt` com as linhas do `menu.txt` por ordem alfabética (`sort`);
+- a `CURRENCY` é `Kz` por omissão, e o `-e CURRENCY=USD` muda-a;
+- o comando é `python price.py`, na forma de lista.
+'''
+
+[unit.step.project]
+main = "Dockerfile"
+readonly = ["price.py", "menu.txt"]
+explanation = '''
+The order never changes, so it is prepared once, with `RUN`. The currency depends on who runs it, so it is an `ENV`.
+'''
+
+[unit.step.project.starter]
+"Dockerfile" = '''
+FROM python:3.15.2-alpine3.24
+# TODO: the folder, the currency, and prices.txt
+COPY menu.txt price.py /srv/
+CMD ["python", "/srv/price.py"]
+'''
+"price.py" = '''
+import os
+
+currency = os.environ["CURRENCY"]
+for line in open("prices.txt"):
+    dish, price = line.split()
+    print(dish, price, currency)
+'''
+"menu.txt" = '''
+rice 900
+fish 2500
+beans 800
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["docker", "build", "-t", "prices", "."]
+message = "The Dockerfile must build."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "prices"]
+output_contains = ["beans 800 Kz\nfish 2500 Kz\nrice 900 Kz"]
+message = "The prices come out in alphabetical order, in Kz."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "-e", "CURRENCY=USD", "prices"]
+output_contains = ["beans 800 USD"]
+message = "docker run -e CURRENCY=USD changes the currency."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "prices", "cat", "/srv/prices.txt"]
+output_contains = ["beans 800\nfish 2500\nrice 900"]
+message = "prices.txt was made while building, in /srv."
+
+[[run]]
+cmd = ["docker", "image", "inspect", "prices"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].Config.WorkingDir"
+equals = "/srv"
+message = "The working directory is /srv."
+
+[[check]]
+file = "image.json"
+path = "[0].Config.Cmd"
+equals = ["python", "price.py"]
+message = "CMD is [\"python\", \"price.py\"], run from /srv."
+'''
+
+[unit.step.project.solution]
+"Dockerfile" = '''
+FROM python:3.15.2-alpine3.24
+ENV CURRENCY=Kz
+WORKDIR /srv
+COPY menu.txt price.py ./
+RUN sort menu.txt > prices.txt
+CMD ["python", "price.py"]
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -426,6 +1255,23 @@ Write the `Dockerfile` so that:
 - the default command is `python quotes.py`, in exec form.
 
 The grader also builds it with `--build-arg APP_VERSION=0.2.0` and runs that image.
+'''
+hints = [
+  { en = "One of the values belongs to the build and has to survive; the other is only a default.", pt = "Um dos valores é da construção e tem de sobreviver; o outro é só um valor por omissão." },
+  { en = "`ARG APP_VERSION=0.1.0`, `ENV APP_VERSION=$APP_VERSION QUOTE_LANG=en` and `LABEL org.opencontainers.image.version=$APP_VERSION`.", pt = "`ARG APP_VERSION=0.1.0`, `ENV APP_VERSION=$APP_VERSION QUOTE_LANG=en` e `LABEL org.opencontainers.image.version=$APP_VERSION`." },
+]
+[unit.step.pt]
+title = "Um serviço de citações com versão"
+intro = "Escreve o Dockerfile de um script com a versão escolhida ao construir e a língua escolhida ao correr."
+instructions = '''
+O `quotes.py` escreve `quotes <APP_VERSION> (<QUOTE_LANG>): <uma citação>`, e lê os dois do ambiente. Escreve o `Dockerfile` para que:
+
+- parta de `python:3.15.2-alpine3.24`, trabalhe em `/app` e copie para lá o `quotes.py`;
+- um argumento de construção **`APP_VERSION`** (por omissão `0.1.0`) chegue ao programa como a variável de ambiente `APP_VERSION`, e fique na label `org.opencontainers.image.version`;
+- a `QUOTE_LANG` seja `en` por omissão e se possa mudar com `docker run -e QUOTE_LANG=pt`;
+- o comando por omissão seja `python quotes.py`, na forma de lista.
+
+O avaliador também a constrói com `--build-arg APP_VERSION=0.2.0`, e corre essa imagem.
 '''
 
 [unit.step.project]
@@ -520,113 +1366,530 @@ CMD ["python", "quotes.py"]
 [[unit]]
 id = "dk-u3-entrypoint"
 title = "ENTRYPOINT, CMD and running containers"
-level = "basic"
+intro = '''
+An image can be used like a command: `docker run greet Ana` greets Ana. Another works quietly in the background, for days, and you only look at what it wrote. The difference is in two instructions, `ENTRYPOINT` and `CMD`, and in how you start the container.
+'''
 difficulty = 3
-intro = "The program a container starts, how docker run changes it, and how to follow a container in the background."
-concepts = '''
-**`ENTRYPOINT`** is the program a container runs; **`CMD`** is its default arguments. Arguments given to
-`docker run IMAGE …` replace `CMD` and are appended to `ENTRYPOINT`. With
+level = "basic"
 
-```dockerfile
-ENTRYPOINT ["python", "/app/slug.py"]
-CMD ["--help"]
-```
-
-`docker run slug` runs `python /app/slug.py --help` and `docker run slug "Hello World"` runs
-`python /app/slug.py "Hello World"`: the image is used like a command. `docker run --entrypoint sh -it
-slug` replaces the entrypoint to explore the image.
-
-**Exec form, please.** In exec form (`["prog", "arg"]`) the program is process 1 and receives the
-`SIGTERM` that `docker stop` sends. In shell form (`CMD prog arg`) Docker runs `/bin/sh -c "prog arg"`:
-the shell is process 1, signals may never reach your program (`docker stop` then waits 10 seconds and
-kills it), and a shell-form `ENTRYPOINT` ignores both `CMD` and the arguments of `docker run`.
-
-**Background containers.** `docker run -d --name worker IMAGE` returns at once. Then:
-
-| Command | What it does |
-|---|---|
-| `docker ps` / `docker ps -a` | running / all containers |
-| `docker logs worker` (`-f` to follow) | stdout and stderr, also after it stopped |
-| `docker exec -it worker sh` | another process inside the running container |
-| `docker stop worker` · `docker rm worker` | SIGTERM then SIGKILL · delete it |
-
-`--rm` deletes the container when it exits; without it, a stopped container (and its logs) stays until
-`docker rm`.
-
-Official docs: https://docs.docker.com/reference/dockerfile/#entrypoint and
-https://docs.docker.com/reference/cli/docker/container/run/
+[unit.pt]
+title = "ENTRYPOINT, CMD e contentores a correr"
+intro = '''
+Uma imagem pode usar-se como um comando: o `docker run greet Ana` cumprimenta a Ana. Outra trabalha calada em segundo plano, durante dias, e só vês o que ela escreveu. A diferença está em duas instruções, `ENTRYPOINT` e `CMD`, e na maneira de arrancar o contentor.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "dk-c3-entrypoint"
-title = "How the command line is assembled"
+id = "dk-u3-lesson"
+title = "The program and its arguments"
 points = 5
-difficulty = 1
+difficulty = 3
 intro = '''
-ENTRYPOINT + (CMD or the arguments of docker run).
+One part stays, the other can be replaced.
 '''
-body = '''
-| Dockerfile | `docker run img` | `docker run img a b` |
-|---|---|---|
-| `CMD ["ls", "-l"]` | `ls -l` | `a b` |
-| `ENTRYPOINT ["ls"]` + `CMD ["-l"]` | `ls -l` | `ls a b` |
-| `ENTRYPOINT ls -l` (shell form) | `/bin/sh -c "ls -l"` | `/bin/sh -c "ls -l"` — `a b` ignored |
-
-The last row is why shell-form entrypoints surprise people.
+[unit.step.pt]
+title = "O programa e os seus argumentos"
+intro = '''
+Uma parte fica, a outra pode ser trocada.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "dk-d3-wrapper"
-title = "A command-line wrapper"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-intro = '''
-An image that behaves like `base64`.
+[[unit.step.lesson]]
+kind = "text"
+id = "cmd"
+md.en = '''
+## CMD is only a suggestion
+
+What you write after the name of the image takes the place of the `CMD`. All of it.
 '''
-prompt = '''
-Type the Dockerfile. Arguments to `docker run` become arguments of `base64`.
+md.pt = '''
+## O CMD é só uma sugestão
+
+O que escreves depois do nome da imagem ocupa o lugar do `CMD`. Dele todo.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "replaced"
+code = '''
 FROM alpine:3.24.4
-ENTRYPOINT ["base64"]
-CMD ["--help"]
+CMD ["echo", "Welcome, friend"]
+
+### $ docker run --rm app
+### $ docker run --rm app echo Closed today
 '''
-line_comments = [
-  "busybox in Alpine provides base64.",
-  "Always run base64…",
-  "…with --help unless docker run passes other arguments.",
+output = '''
+$ docker run --rm app
+Welcome, friend
+$ docker run --rm app echo Closed today
+Closed today
+'''
+note.en = '''
+In the second one the `CMD` was not used at all.
+'''
+note.pt = '''
+No segundo o `CMD` nem foi usado.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-a-program"
+code = '''
+FROM alpine:3.24.4
+CMD ["echo", "Welcome,", "friend"]
+
+### $ docker run --rm app Ana
+'''
+error = "not found in $PATH"
+fixed = '''
+FROM alpine:3.24.4
+ENTRYPOINT ["echo", "Welcome,"]
+CMD ["friend"]
+
+### $ docker run --rm app Ana
+'''
+note.en = '''
+`Ana` replaced everything, and Docker looked for a program called `Ana`. The fixed part goes in `ENTRYPOINT`, and what can change goes in `CMD`.
+'''
+note.pt = '''
+O `Ana` substituiu tudo, e o Docker procurou um programa chamado `Ana`. A parte fixa vai no `ENTRYPOINT`, e o que pode mudar vai no `CMD`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "entrypoint"
+md.en = '''
+## ENTRYPOINT is the program
+
+The container runs `ENTRYPOINT` followed by the arguments. The arguments are what you wrote after the image; if you wrote nothing, they are those of `CMD`.
+
+Write both as a **list**: `["echo", "Welcome,"]`. There is another way, without a list, called the **shell form**, and with it the `ENTRYPOINT` ignores the arguments.
+'''
+md.pt = '''
+## O ENTRYPOINT é o programa
+
+O contentor corre o `ENTRYPOINT` seguido dos argumentos. Os argumentos são o que escreveste depois da imagem; se não escreveste nada, são os do `CMD`.
+
+Escreve os dois como uma **lista**: `["echo", "Welcome,"]`. Há outra forma, sem lista, chamada **forma de shell**, e com ela o `ENTRYPOINT` ignora os argumentos.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "assemble"
+code = '''
+FROM alpine:3.24.4
+ENTRYPOINT ["echo", "Welcome,"]
+CMD ["friend"]
+
+### $ docker run --rm app
+### $ docker run --rm app Ana Paula
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "program", value = "\"echo Welcome,\"" },
 ]
-explanation = "`echo hi | docker run --rm -i img` encodes stdin; `docker run --rm img -d` would decode it."
+[unit.step.lesson.frames.note]
+en = "The part that stays."
+pt = "A parte que fica."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "program", value = "\"echo Welcome,\"" },
+  { name = "default", value = "\"friend\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The part that is used when nobody says anything."
+pt = "A parte que se usa quando ninguém diz nada."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "program", value = "\"echo Welcome,\"" },
+  { name = "default", value = "\"friend\"" },
+  { name = "runs", value = "\"echo Welcome, friend\"" },
+]
+[unit.step.lesson.frames.note]
+en = "No arguments: the program and the `CMD`."
+pt = "Sem argumentos: o programa e o `CMD`."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "program", value = "\"echo Welcome,\"" },
+  { name = "default", value = "\"friend\"" },
+  { name = "runs", value = "\"echo Welcome, Ana Paula\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Two arguments took the place of `CMD`. The program did not change."
+pt = "Dois argumentos ocuparam o lugar do `CMD`. O programa não mudou."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "shell-form"
+code = '''
+FROM alpine:3.24.4
+ENTRYPOINT echo "Welcome,"
+
+### Dockerfile.list
+FROM alpine:3.24.4
+ENTRYPOINT ["echo", "Welcome,"]
+
+### $ docker build -t shell .
+### $ docker build -t list -f Dockerfile.list .
+### $ docker run --rm shell Ana
+### $ docker run --rm list Ana
+### $ docker run --rm --entrypoint date list -u -d @0 +%Y
+'''
+output = '''
+$ docker run --rm shell Ana
+Welcome,
+$ docker run --rm list Ana
+Welcome, Ana
+$ docker run --rm --entrypoint date list -u -d @0 +%Y
+1970
+'''
+note.en = '''
+The shell form lost Ana, and gave no error. The last line changes even the program, with `--entrypoint`: it is useful to look inside an image.
+'''
+note.pt = '''
+A forma de shell perdeu a Ana, e não deu erro nenhum. A última linha muda até o programa, com `--entrypoint`: é útil para espreitar uma imagem.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "background"
+md.en = '''
+## In the background
+
+`docker run -d --name kitchen app` returns immediately, and the container goes on working. From then on you use its name:
+
+- `docker logs kitchen` shows what it has written, even after it ended;
+- `docker exec kitchen ls` runs one more command **inside it**;
+- `docker stop kitchen` asks it to end.
+'''
+md.pt = '''
+## Em segundo plano
+
+O `docker run -d --name kitchen app` volta logo, e o contentor continua a trabalhar. A partir daí usas o nome dele:
+
+- o `docker logs kitchen` mostra o que ele escreveu, mesmo depois de acabar;
+- o `docker exec kitchen ls` corre mais um comando **lá dentro**;
+- o `docker stop kitchen` pede-lhe que acabe.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "kitchen"
+code = '''
+FROM alpine:3.24.4
+WORKDIR /orders
+CMD ["sh", "-c", "echo fish > 1.txt; echo kitchen open; exec sleep 60"]
+
+### $ docker run -d --name kitchen app
+### $ docker logs kitchen
+### $ docker exec kitchen cat 1.txt
+### $ docker stop kitchen
+'''
+output = '''
+$ docker logs kitchen
+kitchen open
+$ docker exec kitchen cat 1.txt
+fish
+'''
+note.en = '''
+`docker exec` saw the file because it is the same container. A new `docker run` would not see it.
+'''
+note.pt = '''
+O `docker exec` viu o ficheiro porque é o mesmo contentor. Um `docker run` novo não o via.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "signal"
+md.en = '''
+## Number 1
+
+The first program of the container has the number 1, and it is the one that hears `docker stop`. If a shell is in front, the shell hears the request and your program does not: Docker waits ten seconds and then ends it by force.
+
+With the list form your program is number 1. In a script, `exec` gives it the place of the shell.
+'''
+md.pt = '''
+## O número 1
+
+O primeiro programa do contentor tem o número 1, e é ele que ouve o `docker stop`. Se houver uma shell à frente, a shell ouve o pedido e o teu programa não: o Docker espera dez segundos e depois acaba-o à força.
+
+Com a forma de lista o teu programa é o número 1. Num script, o `exec` dá-lhe o lugar da shell.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "number-one"
+code = '''
+FROM alpine:3.24.4
+
+### $ docker run -d --name behind app sh -c 'sleep 60; echo end'
+### $ docker run -d --name front app sh -c 'echo ready; exec sleep 60'
+### $ docker exec behind cat /proc/1/comm
+### $ docker exec front cat /proc/1/comm
+'''
+output = '''
+$ docker exec behind cat /proc/1/comm
+sh
+$ docker exec front cat /proc/1/comm
+sleep
+'''
+note.en = '''
+`/proc/1/comm` has the name of the program number 1. In the first container it is the shell; in the second, `exec` gave its place to `sleep`.
+'''
+note.pt = '''
+O `/proc/1/comm` tem o nome do programa número 1. No primeiro contentor é a shell; no segundo, o `exec` deu o lugar dela ao `sleep`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "result"
+question.en = "`ENTRYPOINT [\"ls\"]` and `CMD [\"-l\"]`. What does `docker run app /srv` run?"
+question.pt = "`ENTRYPOINT [\"ls\"]` e `CMD [\"-l\"]`. O que corre o `docker run app /srv`?"
+options = [
+  { en = "`ls -l /srv`", pt = "`ls -l /srv`" },
+  { en = "`ls /srv`", pt = "`ls /srv`" },
+  { en = "`/srv`", pt = "`/srv`" },
+]
+answer = 1
+why.en = "`/srv` took the place of the whole `CMD`, including the `-l`."
+why.pt = "O `/srv` ocupou o lugar do `CMD` todo, incluindo o `-l`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it does", pt = "O que faz" },
+]
+rows = [
+  [
+    { en = "`ENTRYPOINT [\"ls\"]`", pt = "`ENTRYPOINT [\"ls\"]`" },
+    { en = "the program, which stays", pt = "o programa, que fica" },
+  ],
+  [
+    { en = "`CMD [\"-l\"]`", pt = "`CMD [\"-l\"]`" },
+    { en = "the arguments when nobody gives others", pt = "os argumentos quando ninguém dá outros" },
+  ],
+  [
+    { en = "`docker run app /srv`", pt = "`docker run app /srv`" },
+    { en = "`ls /srv`", pt = "`ls /srv`" },
+  ],
+  [
+    { en = "`docker run -d --name web app`", pt = "`docker run -d --name web app`" },
+    { en = "in the background, with a name", pt = "em segundo plano, com um nome" },
+  ],
+  [
+    { en = "`docker logs web`", pt = "`docker logs web`" },
+    { en = "what it wrote", pt = "o que escreveu" },
+  ],
+  [
+    { en = "`docker exec web ls`", pt = "`docker exec web ls`" },
+    { en = "one more command inside it", pt = "mais um comando lá dentro" },
+  ],
+]
 
 [[unit.step]]
-kind = "drill"
-id = "dk-d3-worker"
-title = "A background worker"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-intro = '''
-A long-running process in exec form, so `docker stop` is quick.
+kind = "challenge"
+id = "dk-u3-x1-deaf"
+title = "It does not listen"
+points = 20
+difficulty = 3
+task = "fix"
+intro = "The arguments arrive, and nobody uses them."
+instructions = '''
+`bill.py` adds the prices it receives. `docker run --rm bill 2500 900` should print `total 3400`, and always prints `total 0`. **Fix** the `Dockerfile`:
+
+- the arguments of `docker run` reach the program;
+- with no arguments, the image still prints `total 0`, because the default argument is `0`.
 '''
-prompt = '''
-Type the Dockerfile of a worker that prints a line every three seconds.
-'''
-target = '''
-FROM python:3.15.2-alpine3.24
-ENV PYTHONUNBUFFERED=1
-COPY worker.py /app/worker.py
-CMD ["python", "/app/worker.py"]
-'''
-line_comments = [
-  "The base image.",
-  "Every print reaches `docker logs` at once.",
-  "The worker.",
-  "Python is process 1 and gets SIGTERM from `docker stop`.",
+hints = [
+  { en = "Without a list, the `ENTRYPOINT` runs inside a shell, and the arguments stay outside.", pt = "Sem lista, o `ENTRYPOINT` corre dentro de uma shell, e os argumentos ficam de fora." },
+  { en = "`ENTRYPOINT [\"python\", \"/bill.py\"]`, and the `0` moves to a `CMD` of its own.", pt = "`ENTRYPOINT [\"python\", \"/bill.py\"]`, e o `0` passa para um `CMD` só dele." },
 ]
-explanation = "`docker run -d --name worker img`, `docker logs -f worker`, then `docker stop worker`."
+[unit.step.pt]
+title = "Não ouve ninguém"
+intro = "Os argumentos chegam, e ninguém os usa."
+instructions = '''
+O `bill.py` soma os preços que recebe. O `docker run --rm bill 2500 900` devia escrever `total 3400`, e escreve sempre `total 0`. **Corrige** o `Dockerfile`:
+
+- os argumentos do `docker run` chegam ao programa;
+- sem argumentos, a imagem continua a escrever `total 0`, porque o argumento por omissão é `0`.
+'''
+
+[unit.step.project]
+main = "Dockerfile"
+readonly = ["bill.py"]
+explanation = '''
+In the shell form Docker runs `/bin/sh -c "python /bill.py 0"`, and what comes after it is given to the shell, not to your program.
+'''
+
+[unit.step.project.starter]
+"Dockerfile" = '''
+FROM python:3.15.2-alpine3.24
+COPY bill.py /bill.py
+ENTRYPOINT python /bill.py 0
+'''
+"bill.py" = '''
+import sys
+
+print("total", sum(int(price) for price in sys.argv[1:]))
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["docker", "build", "-t", "bill", "."]
+message = "The Dockerfile must build."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "bill"]
+output_contains = ["total 0"]
+message = "With no arguments, the image prints total 0."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "bill", "2500", "900"]
+output_contains = ["total 3400"]
+message = "The arguments of docker run reach bill.py."
+
+[[run]]
+cmd = ["docker", "image", "inspect", "bill"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].Config.Entrypoint"
+equals = ["python", "/bill.py"]
+message = "ENTRYPOINT is [\"python\", \"/bill.py\"], as a list."
+
+[[check]]
+file = "image.json"
+path = "[0].Config.Cmd"
+equals = ["0"]
+message = "The default argument is in CMD: [\"0\"]."
+'''
+
+[unit.step.project.solution]
+"Dockerfile" = '''
+FROM python:3.15.2-alpine3.24
+COPY bill.py /bill.py
+ENTRYPOINT ["python", "/bill.py"]
+CMD ["0"]
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "dk-u3-x2-prepare"
+title = "Prepare, then hand over"
+points = 25
+difficulty = 3
+task = "complete"
+intro = "A small script in front of any command."
+instructions = '''
+Before any command, this image has to prepare the table: `prepare.sh` writes `table ready` and then should run the command it received. **Complete** the two files:
+
+- `prepare.sh` ends by giving its place to the command that came in the arguments, `"$@"`;
+- in the `Dockerfile`, the program is `["sh", "/prepare.sh"]`, and the default command is `echo no orders`;
+- `docker run --rm table echo two fish` writes `table ready` and `two fish`;
+- when the container runs `sleep`, `sleep` is program number 1.
+'''
+hints = [
+  { en = "`\"$@\"` is all the arguments that the script received. Written alone on a line, it runs them as a command.", pt = "O `\"$@\"` são todos os argumentos que o script recebeu. Escrito sozinho numa linha, corre-os como um comando." },
+  { en = "`exec \"$@\"` runs them **in the place** of the shell. The `CMD` arrives there as arguments of the `ENTRYPOINT`.", pt = "O `exec \"$@\"` corre-os **no lugar** da shell. O `CMD` chega lá como argumentos do `ENTRYPOINT`." },
+]
+[unit.step.pt]
+title = "Preparar, e passar a vez"
+intro = "Um pequeno script à frente de qualquer comando."
+instructions = '''
+Antes de qualquer comando, esta imagem tem de preparar a mesa: o `prepare.sh` escreve `table ready` e depois devia correr o comando que recebeu. **Completa** os dois ficheiros:
+
+- o `prepare.sh` acaba a dar o seu lugar ao comando que veio nos argumentos, `"$@"`;
+- no `Dockerfile`, o programa é `["sh", "/prepare.sh"]`, e o comando por omissão é `echo no orders`;
+- o `docker run --rm table echo two fish` escreve `table ready` e `two fish`;
+- quando o contentor corre o `sleep`, o `sleep` é o programa número 1.
+'''
+
+[unit.step.project]
+main = "Dockerfile"
+readonly = []
+explanation = '''
+Many official images do this: a script prepares the place and ends with `exec "$@"`, so the real program is number 1 and hears `docker stop`.
+'''
+
+[unit.step.project.starter]
+"Dockerfile" = '''
+FROM alpine:3.24.4
+COPY prepare.sh /prepare.sh
+# TODO: the program, and the default command
+CMD ["sh", "/prepare.sh"]
+'''
+"prepare.sh" = '''
+echo "table ready"
+# TODO: give the place to the command that was received
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["docker", "build", "-t", "table", "."]
+message = "The Dockerfile must build."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "table"]
+output_contains = ["table ready\nno orders"]
+message = "With no arguments: table ready, and then no orders."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "table", "echo", "two", "fish"]
+output_contains = ["table ready\ntwo fish"]
+message = "The command of docker run runs after the preparation."
+
+[[run]]
+cmd = ["docker", "run", "-d", "--name", "busy", "table", "sleep", "60"]
+message = "The image runs in the background."
+
+[[run]]
+cmd = ["docker", "exec", "busy", "cat", "/proc/1/comm"]
+retries = 5
+output_contains = ["sleep"]
+message = "The command takes the place of the shell: use exec in prepare.sh."
+
+[[run]]
+cmd = ["docker", "image", "inspect", "table"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].Config.Entrypoint"
+equals = ["sh", "/prepare.sh"]
+message = "ENTRYPOINT is [\"sh\", \"/prepare.sh\"]."
+
+[[check]]
+file = "image.json"
+path = "[0].Config.Cmd"
+equals = ["echo", "no", "orders"]
+message = "CMD is [\"echo\", \"no\", \"orders\"]."
+'''
+
+[unit.step.project.solution]
+"Dockerfile" = '''
+FROM alpine:3.24.4
+COPY prepare.sh /prepare.sh
+ENTRYPOINT ["sh", "/prepare.sh"]
+CMD ["echo", "no", "orders"]
+'''
+"prepare.sh" = '''
+echo "table ready"
+exec "$@"
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -647,6 +1910,23 @@ no arguments or `--help`. Write the `Dockerfile` so that:
 - `docker run --rm --entrypoint python slug -c "…"` can still run Python directly.
 
 The grader also runs it detached (`docker run -d --name job slug Ship It`) and reads `docker logs job`.
+'''
+hints = [
+  { en = "The code you received has the `ENTRYPOINT` in the shell form, which ignores the arguments.", pt = "O código que recebeste tem o `ENTRYPOINT` na forma de shell, que ignora os argumentos." },
+  { en = "Two lists: `ENTRYPOINT [\"python\", \"/app/slug.py\"]` and `CMD [\"--help\"]`.", pt = "Duas listas: `ENTRYPOINT [\"python\", \"/app/slug.py\"]` e `CMD [\"--help\"]`." },
+]
+[unit.step.pt]
+title = "Um gerador de slugs num contentor"
+intro = "Empacota uma pequena ferramenta de terminal para a imagem se comportar tal e qual o comando."
+instructions = '''
+O `slug.py` transforma os seus argumentos num slug para um URL (`Hello World` → `hello-world`), ou escreve como se usa, sem argumentos ou com `--help`. Escreve o `Dockerfile` para que:
+
+- parta de `python:3.15.2-alpine3.24` e copie o `slug.py` para `/app/slug.py`;
+- o **entrypoint** seja `python /app/slug.py`, na forma de lista, e os **argumentos por omissão** sejam `--help`;
+- o `docker run --rm slug Hello Docker World` escreva `hello-docker-world`;
+- o `docker run --rm --entrypoint python slug -c "…"` continue a poder correr o Python directamente.
+
+O avaliador também a corre em segundo plano (`docker run -d --name job slug Ship It`) e lê o `docker logs job`.
 '''
 
 [unit.step.project]
@@ -735,139 +2015,604 @@ CMD ["--help"]
 [[unit]]
 id = "dk-u4-multistage"
 title = "Multi-stage builds"
-level = "intermediate"
+intro = '''
+To cook you need the oven, the knives and the peelings bin. The customer only receives the plate. A program is the same: building it takes a compiler, the source code and the tests, and running it takes one file. In this unit the kitchen stays behind, and only the plate goes in the image.
+'''
 difficulty = 4
-intro = "Build with the whole SDK in one stage, ship only the result from another."
-concepts = '''
-A Dockerfile can have several `FROM` lines. Each starts a **stage**; only the last one becomes the
-image, and a stage copies files from an earlier one with `COPY --from=<name>`:
+level = "intermediate"
 
-```dockerfile
-FROM golang:1.27.4-alpine3.24 AS builder
-ARG VERSION=dev
-WORKDIR /src
-COPY . .
-RUN CGO_ENABLED=0 go build -ldflags="-X main.version=${VERSION}" -o /out/app .
-
-FROM scratch
-COPY --from=builder /out/app /app
-ENTRYPOINT ["/app"]
-```
-
-The `golang` image is about 270 MB; the shipped image is the binary, a couple of megabytes. Nothing from
-the build stage — compiler, sources, caches, anything used while building — reaches the final image
-unless it is copied.
-
-**Stage names and targets.** Name stages (`AS builder`) and copy by name. `docker build --target builder
-.` stops at a stage: useful to debug the build, or to run the test suite in a `test` stage in CI.
-Build arguments declared in a stage (`ARG VERSION`) are visible only in that stage.
-
-**Choosing the final base.** `scratch` is empty — perfect for a static binary (`CGO_ENABLED=0` in Go).
-A program that needs a C library, CA certificates or time-zone data needs a small base instead: `alpine`,
-or a distroless image. Whatever you choose, the build tools stay behind.
-
-**Injecting a version.** Go's linker sets a package variable at build time: `-ldflags "-X
-main.version=1.2.3"`. With an `ARG`, `docker build --build-arg VERSION=1.2.3` stamps the binary.
-
-BuildKit (Docker) builds independent stages in parallel and skips stages the target does not need;
-Buildah (Podman) builds them in order. The result is the same image.
-
-Official docs: https://docs.docker.com/build/building/multi-stage/
+[unit.pt]
+title = "Construções em várias etapas"
+intro = '''
+Para cozinhar precisas do forno, das facas e do balde das cascas. O cliente só recebe o prato. Um programa é igual: para o construir é preciso o compilador, o código e os testes, e para o correr basta um ficheiro. Nesta unidade a cozinha fica para trás, e só o prato entra na imagem.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "dk-c4-multistage"
-title = "The SDK is not part of the product"
+id = "dk-u4-lesson"
+title = "The kitchen and the plate"
 points = 5
-difficulty = 1
+difficulty = 4
 intro = '''
-What a single-stage image ships that a multi-stage one does not.
+Several `FROM` in the same file, and only the last one leaves.
 '''
-body = '''
-A single-stage `FROM golang` image ships the compiler, the module cache, your source code and an
-operating system, to run one binary. Every one of those is something to download, store, scan and
-patch. A multi-stage build ships the binary — and the build stage still exists, for `--target` and for
-CI.
+[unit.step.pt]
+title = "A cozinha e o prato"
+intro = '''
+Vários `FROM` no mesmo ficheiro, e só o último sai.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "dk-d4-stages"
-title = "Builder and runtime"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-intro = '''
-Two named stages and a COPY --from.
+[[unit.step.lesson]]
+kind = "text"
+id = "stages"
+md.en = '''
+## One stage after another
+
+Each `FROM` starts a **stage**, with an empty table: nothing passes from one to the next. The image that you get is that of the **last** stage; the others are only used on the way.
+
+`AS kitchen` gives the stage a name, and `COPY --from=kitchen` brings a file from it.
 '''
-prompt = '''
-Type the multi-stage Dockerfile of a static Go service.
+md.pt = '''
+## Uma etapa a seguir à outra
+
+Cada `FROM` começa uma **etapa** (stage), com a mesa vazia: nada passa de uma para a outra. A imagem que recebes é a da **última** etapa; as outras só servem pelo caminho.
+
+O `AS kitchen` dá um nome à etapa, e o `COPY --from=kitchen` traz um ficheiro dela.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "plate"
+code = '''
+FROM alpine:3.24.4 AS kitchen
+WORKDIR /work
+COPY orders.txt .
+RUN sort orders.txt | uniq -c > report.txt
+
+FROM alpine:3.24.4
+COPY --from=kitchen /work/report.txt /report.txt
+CMD ["sh", "-c", "cat /report.txt; ls /work 2>/dev/null || echo no kitchen here"]
+
+### orders.txt
+fish
+rice
+fish
+'''
+output = '''
+      2 fish
+      1 rice
+no kitchen here
+'''
+note.en = '''
+The orders, one by one, stayed in the first stage. Only the report crossed over.
+'''
+note.pt = '''
+Os pedidos, um a um, ficaram na primeira etapa. Só o relatório passou.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "left-behind"
+code = '''
+FROM alpine:3.24.4 AS kitchen
+RUN echo "fish 2" > /report.txt
+
+FROM alpine:3.24.4
+CMD ["cat", "/report.txt"]
+'''
+error = "can't open '/report.txt'"
+fixed = '''
+FROM alpine:3.24.4 AS kitchen
+RUN echo "fish 2" > /report.txt
+
+FROM alpine:3.24.4
+COPY --from=kitchen /report.txt /report.txt
+CMD ["cat", "/report.txt"]
+'''
+note.en = '''
+The second `FROM` started from zero. Without `COPY --from`, what the first stage did is lost, and the build does not complain.
+'''
+note.pt = '''
+O segundo `FROM` começou do zero. Sem o `COPY --from`, o que a primeira etapa fez perde-se, e a construção não se queixa.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "binary"
+md.en = '''
+## A single file
+
+In Go, the compiler turns the code into one file that runs alone. `CGO_ENABLED=0` makes sure that it needs nothing from the system. Then the last stage can be `FROM scratch`, an image with **nothing**: not even a shell.
+
+The image with the Go compiler takes about 370 MB. The plate, about 2.
+'''
+md.pt = '''
+## Um só ficheiro
+
+Em Go, o compilador transforma o código num ficheiro que corre sozinho. O `CGO_ENABLED=0` garante que não precisa de nada do sistema. Então a última etapa pode ser `FROM scratch`, uma imagem com **nada**: nem sequer uma shell.
+
+A imagem com o compilador de Go ocupa cerca de 370 MB. O prato, cerca de 2.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "scratch"
+code = '''
 FROM golang:1.27.4-alpine3.24 AS builder
 WORKDIR /src
 COPY go.mod main.go ./
-RUN CGO_ENABLED=0 go build -o /out/service .
+RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /menu .
 
 FROM scratch
-COPY --from=builder /out/service /service
-USER 65532:65532
-ENTRYPOINT ["/service"]
-'''
-line_comments = [
-  "The build stage, named builder.",
-  "Work in /src.",
-  "The module file and the code.",
-  "A static binary.",
-  "",
-  "An empty final image.",
-  "Only the binary crosses over.",
-  "Not root, by number (scratch has no /etc/passwd).",
-  "Run it directly.",
-]
-explanation = "`docker build --target builder .` stops after the first stage."
+COPY --from=builder /menu /menu
+ENTRYPOINT ["/menu"]
 
-[[unit.step]]
-kind = "drill"
-id = "dk-d4-test-stage"
-title = "A test stage for CI"
-points = 10
-difficulty = 3
-placeholder_policy = "shown"
-intro = '''
-Run the tests in a stage of their own; the product image does not include them.
-'''
-prompt = '''
-Type the Dockerfile with build, test and runtime stages.
-'''
-target = '''
-FROM golang:1.27.4-alpine3.24 AS builder
-WORKDIR /src
-COPY . .
-RUN CGO_ENABLED=0 go build -o /out/app .
+### go.mod
+module example.com/menu
 
-FROM builder AS test
-RUN go test ./...
+go 1.27
+
+### main.go
+package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {
+	_, err := os.Stat("/bin/sh")
+	fmt.Println("fish 2500. Is there a shell?", err == nil)
+}
+'''
+output = '''
+fish 2500. Is there a shell? false
+'''
+note.en = '''
+`-o` says where the compiler leaves the file, and `-s -w` makes it smaller. This one takes a few seconds: there is a real compiler working.
+'''
+note.pt = '''
+O `-o` diz onde o compilador deixa o ficheiro, e o `-s -w` torna-o mais pequeno. Este demora uns segundos: há um compilador a sério a trabalhar.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "target"
+md.en = '''
+## Stopping halfway
+
+`docker build --target tests` stops at the stage with that name. That is how the tests can live in the same Dockerfile without going into the image: whoever checks the code asks for that stage.
+
+A stage can also start from another one: `FROM kitchen AS tests` goes on from where `kitchen` ended.
+'''
+md.pt = '''
+## Parar a meio
+
+O `docker build --target tests` pára na etapa com esse nome. É assim que os testes podem viver no mesmo Dockerfile sem irem para a imagem: quem verifica o código pede essa etapa.
+
+Uma etapa também pode partir de outra: o `FROM kitchen AS tests` continua de onde a `kitchen` acabou.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "tests-stage"
+code = '''
+FROM alpine:3.24.4 AS kitchen
+RUN echo "fish 2500" > /menu.txt
+
+FROM kitchen AS tests
+RUN grep -q fish /menu.txt && echo "the menu has fish" > /result.txt
+CMD ["cat", "/result.txt"]
 
 FROM alpine:3.24.4
-COPY --from=builder /out/app /usr/local/bin/app
-CMD ["app"]
+COPY --from=kitchen /menu.txt /menu.txt
+CMD ["cat", "/menu.txt"]
+
+### $ docker build -t checked --target tests .
+### $ docker build -t app .
+### $ docker run --rm checked
+### $ docker run --rm app sh -c 'ls /*.txt'
 '''
-line_comments = [
-  "Build stage.",
-  "Work in /src.",
-  "The sources.",
-  "Build the binary.",
-  "",
-  "A stage built FROM another stage…",
-  "…that runs the tests: `docker build --target test .` in CI.",
-  "",
-  "The runtime stage.",
-  "Only the binary.",
-  "The default command.",
+output = '''
+$ docker run --rm checked
+the menu has fish
+$ docker run --rm app sh -c 'ls /*.txt'
+/menu.txt
+'''
+note.en = '''
+Two images from the same file. The result of the tests is only in the first.
+'''
+note.pt = '''
+Duas imagens do mesmo ficheiro. O resultado dos testes só está na primeira.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "wrong-menu"
+code = '''
+FROM alpine:3.24.4 AS kitchen
+RUN echo "rice 900" > /menu.txt
+
+FROM kitchen AS tests
+RUN grep fish /menu.txt || { echo "the menu has no fish"; exit 1; }
+
+FROM alpine:3.24.4
+COPY --from=kitchen /menu.txt /menu.txt
+CMD ["cat", "/menu.txt"]
+
+### $ docker build -t checked --target tests .
+### $ docker build -t app .
+'''
+error = "the menu has no fish"
+fixed = '''
+FROM alpine:3.24.4 AS kitchen
+RUN echo "fish 2500" > /menu.txt
+
+FROM kitchen AS tests
+RUN grep fish /menu.txt || { echo "the menu has no fish"; exit 1; }
+
+FROM alpine:3.24.4
+COPY --from=kitchen /menu.txt /menu.txt
+CMD ["cat", "/menu.txt"]
+
+### $ docker build -t checked --target tests .
+### $ docker build -t app .
+'''
+note.en = '''
+A `RUN` that ends with an error stops the build, and there is no image. That is exactly what we want from a test.
+'''
+note.pt = '''
+Um `RUN` que acaba com erro pára a construção, e não há imagem. É mesmo isso que se quer de um teste.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "arg-scope"
+md.en = '''
+## Each stage has its own ARG
+
+An `ARG` belongs to the stage where it is written. The next stage does not see it, and has to write its own `ARG VERSION`.
+
+One written **before** the first `FROM` belongs to no stage: it is only for the `FROM` lines. To use it inside a stage, repeat `ARG VERSION` there, without a value.
+'''
+md.pt = '''
+## Cada etapa tem o seu ARG
+
+Um `ARG` pertence à etapa onde está escrito. A etapa seguinte não o vê, e tem de escrever o seu próprio `ARG VERSION`.
+
+Um que esteja **antes** do primeiro `FROM` não pertence a etapa nenhuma: serve só para as linhas `FROM`. Para o usares dentro de uma etapa, repete lá `ARG VERSION`, sem valor.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "scope"
+code = '''
+ARG VERSION=3
+FROM alpine:3.24.4 AS kitchen
+RUN echo "a[$VERSION]" > /a.txt
+ARG VERSION
+RUN echo "b[$VERSION]" > /b.txt
+
+FROM alpine:3.24.4
+COPY --from=kitchen /a.txt /b.txt /
+CMD ["cat", "/a.txt", "/b.txt"]
+'''
+
+[[unit.step.lesson.frames]]
+line = 1
+stack = [
+  { name = "outside", value = "\"3\"" },
 ]
-explanation = "Building the final image does not need the `test` stage; BuildKit skips it, and `--target test` runs it."
+[unit.step.lesson.frames.note]
+en = "Outside the stages. Only the `FROM` lines can use it."
+pt = "Fora das etapas. Só as linhas `FROM` o podem usar."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "outside", value = "\"3\"" },
+  { name = "kitchen", value = "nothing" },
+  { name = "a.txt", value = "\"a[]\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Inside `kitchen`, `VERSION` does not exist yet."
+pt = "Dentro da `kitchen`, a `VERSION` ainda não existe."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "outside", value = "\"3\"" },
+  { name = "kitchen", value = "\"3\"" },
+  { name = "a.txt", value = "\"a[]\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Without a value, `ARG VERSION` brings the one from outside."
+pt = "Sem valor, o `ARG VERSION` traz o de fora."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "outside", value = "\"3\"" },
+  { name = "kitchen", value = "\"3\"" },
+  { name = "a.txt", value = "\"a[]\"" },
+  { name = "b.txt", value = "\"b[3]\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Now it does."
+pt = "Agora sim."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "outside", value = "\"3\"" },
+  { name = "last", value = "nothing" },
+  { name = "a.txt", value = "\"a[]\"" },
+  { name = "b.txt", value = "\"b[3]\"" },
+]
+[unit.step.lesson.frames.note]
+en = "A new stage, without `ARG`. The files crossed over, and the variable did not."
+pt = "Uma etapa nova, sem `ARG`. Os ficheiros passaram, e a variável não."
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which"
+question.en = "The first stage has the source code and a password file. The last one has only `COPY --from=builder /app /app`. What does whoever downloads the image receive?"
+question.pt = "A primeira etapa tem o código e um ficheiro com uma palavra-passe. A última só tem `COPY --from=builder /app /app`. O que recebe quem descarrega a imagem?"
+options = [
+  { en = "Only `/app` and the base of the last stage", pt = "Só o `/app` e a base da última etapa" },
+  { en = "Everything, but hidden in the first layers", pt = "Tudo, mas escondido nas primeiras camadas" },
+  { en = "The code, but not the password", pt = "O código, mas não a palavra-passe" },
+]
+answer = 0
+why.en = "The layers of the other stages are not part of the image."
+why.pt = "As camadas das outras etapas não fazem parte da imagem."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it does", pt = "O que faz" },
+]
+rows = [
+  [
+    { en = "`FROM golang:1.27.4-alpine3.24 AS builder`", pt = "`FROM golang:1.27.4-alpine3.24 AS builder`" },
+    { en = "starts a stage with a name", pt = "começa uma etapa com nome" },
+  ],
+  [
+    { en = "`COPY --from=builder /menu /menu`", pt = "`COPY --from=builder /menu /menu`" },
+    { en = "brings a file from another stage", pt = "traz um ficheiro de outra etapa" },
+  ],
+  [
+    { en = "`FROM scratch`", pt = "`FROM scratch`" },
+    { en = "starts from nothing", pt = "parte do nada" },
+  ],
+  [
+    { en = "`docker build --target tests .`", pt = "`docker build --target tests .`" },
+    { en = "stops at that stage", pt = "pára nessa etapa" },
+  ],
+  [
+    { en = "`ARG VERSION` inside the stage", pt = "`ARG VERSION` dentro da etapa" },
+    { en = "brings the value from before the first `FROM`", pt = "traz o valor de antes do primeiro `FROM`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "dk-u4-x1-empty-version"
+title = "The version came out empty"
+points = 25
+difficulty = 4
+task = "fix"
+intro = "The value exists, but in another place."
+instructions = '''
+`docker run --rm stamp` should print `menu v1`, and prints `menu v`. **Fix** the `Dockerfile`:
+
+- by default the version is `1`, and `--build-arg VERSION=9` gives `menu v9`;
+- the default value is written **once**, where it is now, because the `FROM` lines may need it;
+- the image goes on with two stages, and only `/stamp.txt` crosses over.
+'''
+hints = [
+  { en = "Before the first `FROM`, an `ARG` belongs to no stage.", pt = "Antes do primeiro `FROM`, um `ARG` não pertence a etapa nenhuma." },
+  { en = "Write `ARG VERSION`, without a value, between the first `FROM` and the `RUN`.", pt = "Escreve `ARG VERSION`, sem valor, entre o primeiro `FROM` e o `RUN`." },
+]
+[unit.step.pt]
+title = "A versão saiu vazia"
+intro = "O valor existe, mas noutro sítio."
+instructions = '''
+O `docker run --rm stamp` devia escrever `menu v1`, e escreve `menu v`. **Corrige** o `Dockerfile`:
+
+- por omissão a versão é `1`, e o `--build-arg VERSION=9` dá `menu v9`;
+- o valor por omissão está escrito **uma vez**, onde está agora, porque as linhas `FROM` podem precisar dele;
+- a imagem continua com duas etapas, e só o `/stamp.txt` passa.
+'''
+
+[unit.step.project]
+main = "Dockerfile"
+readonly = []
+explanation = '''
+The `ARG` at the top has the default value; the one inside the stage, without a value, brings it in. A second default inside the stage would work too, until the day when somebody changes only one of them.
+'''
+
+[unit.step.project.starter]
+"Dockerfile" = '''
+ARG VERSION=1
+
+FROM alpine:3.24.4 AS kitchen
+RUN mkdir /work && echo "menu v$VERSION" > /work/stamp.txt
+
+FROM alpine:3.24.4
+COPY --from=kitchen /work/stamp.txt /stamp.txt
+CMD ["cat", "/stamp.txt"]
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["docker", "build", "-t", "stamp", "."]
+message = "The Dockerfile must build."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "stamp"]
+output_contains = ["menu v1"]
+message = "By default the version is 1."
+
+[[run]]
+cmd = ["docker", "build", "-t", "stamp:9", "--no-cache", "--build-arg", "VERSION=9", "."]
+message = "The image must build with --build-arg VERSION=9."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "stamp:9"]
+output_contains = ["menu v9"]
+message = "The version of --build-arg reaches the stage that writes the file."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "stamp", "sh", "-c", "test ! -e /work && echo clean"]
+output_contains = ["clean"]
+message = "Only /stamp.txt crosses over: there is no /work in the image."
+
+[[run]]
+cmd = ["docker", "image", "inspect", "stamp"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].RootFS.Layers"
+len = 2
+message = "The image has two layers: Alpine's and the one of COPY --from."
+'''
+
+[unit.step.project.solution]
+"Dockerfile" = '''
+ARG VERSION=1
+
+FROM alpine:3.24.4 AS kitchen
+ARG VERSION
+RUN mkdir /work && echo "menu v$VERSION" > /work/stamp.txt
+
+FROM alpine:3.24.4
+COPY --from=kitchen /work/stamp.txt /stamp.txt
+CMD ["cat", "/stamp.txt"]
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "dk-u4-x2-page"
+title = "Only the plate"
+points = 30
+difficulty = 4
+task = "complete"
+intro = "Python cooks, Alpine serves."
+instructions = '''
+`make.py` reads `menu.csv` and writes `menu.txt`, in the folder where it runs. **Complete** the `Dockerfile`:
+
+- a stage called `tests` starts from `kitchen` and runs `python check.py`, which ends with an error if the menu is wrong;
+- the **last** stage starts from `alpine:3.24.4`, has only `/menu.txt`, and prints it with `cat /menu.txt`;
+- there is no Python in the final image.
+'''
+hints = [
+  { en = "`FROM kitchen AS tests` goes on from where the kitchen ended, with the same folder and the same files.", pt = "O `FROM kitchen AS tests` continua de onde a cozinha acabou, com a mesma pasta e os mesmos ficheiros." },
+  { en = "In the last one: `FROM alpine:3.24.4`, `COPY --from=kitchen /work/menu.txt /menu.txt` and the `CMD`.", pt = "Na última: `FROM alpine:3.24.4`, `COPY --from=kitchen /work/menu.txt /menu.txt` e o `CMD`." },
+]
+[unit.step.pt]
+title = "Só o prato"
+intro = "O Python cozinha, o Alpine serve."
+instructions = '''
+O `make.py` lê o `menu.csv` e escreve o `menu.txt`, na pasta onde corre. **Completa** o `Dockerfile`:
+
+- uma etapa chamada `tests` parte da `kitchen` e corre `python check.py`, que acaba com erro se o menu estiver mal;
+- a **última** etapa parte de `alpine:3.24.4`, tem só o `/menu.txt`, e escreve-o com `cat /menu.txt`;
+- na imagem final não há Python.
+'''
+
+[unit.step.project]
+main = "Dockerfile"
+readonly = ["make.py", "check.py", "menu.csv"]
+explanation = '''
+The menu is made with Python and served without it. The tests are in the same file, for whoever asks for them with `--target tests`.
+'''
+
+[unit.step.project.starter]
+"Dockerfile" = '''
+FROM python:3.15.2-alpine3.24 AS kitchen
+WORKDIR /work
+COPY make.py check.py menu.csv ./
+RUN python make.py
+# TODO: a stage for the tests, and a last one with only the menu
+CMD ["cat", "/work/menu.txt"]
+'''
+"make.py" = '''
+import csv
+
+with open("menu.csv") as source, open("menu.txt", "w") as page:
+    for dish, price in csv.reader(source):
+        page.write(f"{dish}: {price} Kz\n")
+'''
+"check.py" = '''
+import sys
+
+lines = open("menu.txt").read().splitlines()
+if len(lines) != 2 or not all(line.endswith(" Kz") for line in lines):
+    sys.exit("the menu is wrong")
+open("checked.txt", "w").write("the menu is right\n")
+'''
+"menu.csv" = '''
+fish,2500
+rice,900
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["docker", "build", "-t", "page", "."]
+message = "The Dockerfile must build."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "page"]
+output_contains = ["fish: 2500 Kz\nrice: 900 Kz"]
+message = "Running the image prints the menu."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "page", "sh", "-c", "test ! -e /work && test ! -e /usr/local/bin/python && echo clean"]
+output_contains = ["clean"]
+message = "The final image has no Python and no /work."
+
+[[run]]
+cmd = ["docker", "image", "inspect", "page"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].RootFS.Layers"
+len = 2
+message = "The final image has two layers: Alpine's and the one of the menu."
+
+[[run]]
+cmd = ["docker", "build", "-t", "page-tests", "--target", "tests", "."]
+message = "There is a stage called tests, and it builds."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "page-tests", "cat", "/work/checked.txt"]
+output_contains = ["the menu is right"]
+message = "The tests stage runs python check.py while building."
+'''
+
+[unit.step.project.solution]
+"Dockerfile" = '''
+FROM python:3.15.2-alpine3.24 AS kitchen
+WORKDIR /work
+COPY make.py check.py menu.csv ./
+RUN python make.py
+
+FROM kitchen AS tests
+RUN python check.py
+
+FROM alpine:3.24.4
+COPY --from=kitchen /work/menu.txt /menu.txt
+CMD ["cat", "/menu.txt"]
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -890,6 +2635,23 @@ time). Rewrite the `Dockerfile` as a **multi-stage** build:
 - the image is under **5 MB**, with a single layer.
 
 The grader also builds `--target builder` and runs `go version` in it.
+'''
+hints = [
+  { en = "The `ARG VERSION` has to be in the stage where `go build` runs.", pt = "O `ARG VERSION` tem de estar na etapa onde corre o `go build`." },
+  { en = "`RUN CGO_ENABLED=0 go build -ldflags=\"-s -w -X main.version=${VERSION}\" -o /out/app .`, and in the last stage only a `COPY --from=builder` and the `ENTRYPOINT`.", pt = "`RUN CGO_ENABLED=0 go build -ldflags=\"-s -w -X main.version=${VERSION}\" -o /out/app .`, e na última etapa só um `COPY --from=builder` e o `ENTRYPOINT`." },
+]
+[unit.step.pt]
+title = "Um binário com versão numa imagem minúscula"
+intro = "Reescreve uma imagem de Go de uma só etapa como uma construção em várias etapas que grava a versão no binário."
+instructions = '''
+O `main.go` escreve `app <versão>`, em que `version` é uma variável do pacote (`dev`, se ninguém a definir ao ligar). Reescreve o `Dockerfile` como uma construção em **várias etapas**:
+
+- uma etapa chamada **`builder`**, a partir de `golang:1.27.4-alpine3.24`, que constrói um binário **estático** com o `go.mod` e o `main.go`, com um argumento de construção **`VERSION`** (por omissão `dev`) passado ao linker: `-ldflags "-X main.version=${VERSION}"`;
+- uma última etapa **`FROM scratch`** só com o binário, em `/app`, e `ENTRYPOINT ["/app"]`;
+- o `docker build --build-arg VERSION=1.2.3 -t app .` e depois o `docker run --rm app` escrevem `app 1.2.3`;
+- a imagem tem menos de **5 MB**, e uma só camada.
+
+O avaliador também constrói `--target builder` e corre lá o `go version`.
 '''
 
 [unit.step.project]
@@ -990,127 +2752,539 @@ ENTRYPOINT ["/app"]
 [[unit]]
 id = "dk-u5-users"
 title = "Users and least privilege"
-level = "intermediate"
+intro = '''
+In a restaurant, the waiter does not have the key to the safe. Not because we suspect the waiter, but because a lost key would open the safe. In a container, if you say nothing, your program has **all** the keys. In this unit you leave it with only those it needs.
+'''
 difficulty = 5
-intro = "Run as a fixed non-root user that cannot change its own code, with no extra capabilities."
-concepts = '''
-Without `USER`, a container's process runs as **root** inside the container. With the Docker daemon in
-its default (rootful) mode, that root is also UID 0 on the host kernel, kept in check only by
-namespaces, capabilities and seccomp — a container escape lands as root on the host. Run your services
-as an unprivileged user.
+level = "intermediate"
 
-```dockerfile
-RUN addgroup -S -g 1001 web && adduser -S -D -H -u 1001 -G web web
-USER 1001:1001
-```
-
-**Numeric UIDs.** `USER 1001:1001` needs no `/etc/passwd` entry and lets Kubernetes verify
-`runAsNonRoot`. Creating the matching user (as above, with Alpine's busybox tools; `useradd` on Debian)
-keeps tools that print user names happy.
-
-**Read-only code.** `COPY` makes files owned by root unless `--chown` says otherwise. Keep it that way
-for the code and static files: the service can read them but not change them. Give the user write
-access only to where it writes — a volume, a cache folder, `/tmp`.
-
-**Low ports.** Binding a port below 1024 needs the `NET_BIND_SERVICE` capability. Listen on 8080 and let
-`-p 80:8080` (or the platform) map it.
-
-**Capabilities and read-only root.** `docker run --cap-drop=ALL` removes Docker's default capabilities;
-`--cap-add` gives back one at a time; `--read-only` makes the root filesystem read-only (add `--tmpfs
-/tmp` if the program needs scratch space); `--security-opt no-new-privileges` stops setuid binaries from
-gaining privileges. A non-root image that writes only to its volumes runs under all of them — the
-grader always drops every capability.
-
-**Rootless Docker** (https://docs.docker.com/engine/security/rootless/) runs the daemon itself without
-root; Podman is rootless by default. Both limit the damage of a compromised container, neither replaces
-a non-root `USER`.
-
-Official docs: https://docs.docker.com/reference/dockerfile/#user and
-https://docs.docker.com/engine/security/
+[unit.pt]
+title = "Utilizadores e o mínimo de poderes"
+intro = '''
+Num restaurante, o empregado de mesa não tem a chave do cofre. Não é por desconfiança: é porque uma chave perdida abriria o cofre. Num contentor, se não disseres nada, o teu programa tem **todas** as chaves. Nesta unidade deixas-lhe só as de que precisa.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "dk-c5-users"
-title = "Least privilege, three layers deep"
+id = "dk-u5-lesson"
+title = "Who runs, and what they may touch"
 points = 5
-difficulty = 1
+difficulty = 5
 intro = '''
-User, files and capabilities: three independent limits.
+The user, the owner of the files, and a disk where nobody writes.
 '''
-body = '''
-| Limit | In the Dockerfile | At run time |
-|---|---|---|
-| not root | `USER 1001:1001` | `--user 1001:1001` |
-| code cannot be changed | `COPY` without `--chown` | `--read-only` |
-| no special powers | (nothing to add) | `--cap-drop=ALL`, `no-new-privileges` |
-
-Each one blocks a different step of an attack. An image built for the first two makes the third free.
+[unit.step.pt]
+title = "Quem corre, e no que pode mexer"
+intro = '''
+O utilizador, o dono dos ficheiros, e um disco onde ninguém escreve.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "dk-d5-user"
-title = "A static site served by a non-root user"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-intro = '''
-Create a user with a fixed UID; leave the files owned by root.
-'''
-prompt = '''
-Type the Dockerfile of a static web server.
-'''
-target = '''
-FROM python:3.15.2-alpine3.24
-RUN addgroup -S -g 1001 web && adduser -S -D -H -u 1001 -G web web
-COPY site/ /srv/www/
-USER 1001:1001
-EXPOSE 8080
-CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
-'''
-line_comments = [
-  "The base image.",
-  "A system group and user, both 1001.",
-  "The site, owned by root: readable, not writable, by the server.",
-  "Serve as 1001.",
-  "A port above 1024.",
-  "Python's built-in static file server.",
-]
-explanation = "`docker run --rm --read-only -p 8080:8080 img` works: the server writes nothing."
+[[unit.step.lesson]]
+kind = "text"
+id = "root"
+md.en = '''
+## Who am I?
 
-[[unit.step]]
-kind = "drill"
-id = "dk-d5-chown"
-title = "Writable where it must be"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-intro = '''
-COPY --chown for the one folder the program writes.
+In Linux each user is a number. Number **0** is `root`, who can do everything. Without instructions to the contrary, the program of a container runs as 0.
+
+`USER 1001` changes this for the next steps and for the container. The number does not need to have a name.
 '''
-prompt = '''
-Type the Dockerfile. The cache folder belongs to the user; the code does not.
+md.pt = '''
+## Quem sou eu?
+
+No Linux cada utilizador é um número. O número **0** é o `root`, que pode tudo. Se ninguém disser o contrário, o programa de um contentor corre como 0.
+
+O `USER 1001` muda isto para os passos seguintes e para o contentor. O número não precisa de ter nome.
 '''
-target = '''
-FROM python:3.15.2-alpine3.24
-RUN adduser -S -D -H -u 1001 app
-WORKDIR /app
-COPY main.py .
-COPY --chown=1001:1001 cache/ /app/cache/
+
+[[unit.step.lesson]]
+kind = "run"
+id = "who"
+code = '''
+FROM alpine:3.24.4
+CMD ["sh", "-c", "echo I am number $(id -u)"]
+
+### Dockerfile.user
+FROM alpine:3.24.4
 USER 1001
-CMD ["python", "main.py"]
+CMD ["sh", "-c", "echo I am number $(id -u)"]
+
+### $ docker build -t first .
+### $ docker build -t second -f Dockerfile.user .
+### $ docker run --rm first
+### $ docker run --rm second
 '''
-line_comments = [
-  "The base image.",
-  "A system user.",
-  "The application folder.",
-  "The code: owned by root.",
-  "The cache: owned by the user, at copy time.",
-  "Run as 1001.",
-  "The program.",
+output = '''
+$ docker run --rm first
+I am number 0
+$ docker run --rm second
+I am number 1001
+'''
+note.en = '''
+`id -u` prints the number of the user. One line in the Dockerfile made the difference.
+'''
+note.pt = '''
+O `id -u` escreve o número do utilizador. Uma linha no Dockerfile fez a diferença.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "owner"
+md.en = '''
+## Who owns the files?
+
+`COPY` leaves the files as property of `root`, even after `USER`. The others can **read** them and not change them. For the code this is exactly what we want: if somebody takes control of the program, they cannot rewrite it.
+
+The program also needs a place to write, and only that one should be its own.
+'''
+md.pt = '''
+## De quem são os ficheiros?
+
+O `COPY` deixa os ficheiros como propriedade do `root`, mesmo depois do `USER`. Os outros podem **lê-los** e não os podem mudar. Para o código é mesmo isso que queremos: se alguém tomar conta do programa, não o consegue reescrever.
+
+O programa também precisa de um sítio para escrever, e só esse deve ser dele.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-permission"
+code = '''
+FROM alpine:3.24.4
+RUN mkdir /orders
+USER 1001
+CMD ["sh", "-c", "echo fish > /orders/1.txt && cat /orders/1.txt"]
+'''
+error = "Permission denied"
+fixed = '''
+FROM alpine:3.24.4
+RUN mkdir /orders && chown 1001 /orders
+USER 1001
+CMD ["sh", "-c", "echo fish > /orders/1.txt && cat /orders/1.txt"]
+'''
+note.en = '''
+`RUN mkdir` ran as `root`, so the folder belongs to `root`. `chown 1001 /orders` gives it to user 1001, before changing user.
+'''
+note.pt = '''
+O `RUN mkdir` correu como `root`, por isso a pasta é do `root`. O `chown 1001 /orders` dá-a ao utilizador 1001, antes de mudar de utilizador.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "code-and-data"
+code = '''
+FROM alpine:3.24.4
+COPY menu.txt /srv/menu.txt
+COPY --chown=1001 orders.txt /srv/orders.txt
+USER 1001
+CMD ["sh", "/try.sh"]
+COPY try.sh /try.sh
+
+### menu.txt
+fish 2500
+
+### orders.txt
+table 1
+
+### try.sh
+for file in /srv/menu.txt /srv/orders.txt; do
+  if test -w $file; then echo "$file: can change"; else echo "$file: only read"; fi
+done
+'''
+output = '''
+/srv/menu.txt: only read
+/srv/orders.txt: can change
+'''
+note.en = '''
+`COPY --chown=1001` gives the file to the user while copying. `test -w` asks: can I write here?
+'''
+note.pt = '''
+O `COPY --chown=1001` dá o ficheiro ao utilizador ao copiar. O `test -w` pergunta: posso escrever aqui?
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "order"
+code = '''
+FROM alpine:3.24.4
+RUN mkdir /orders
+RUN chown 1001 /orders
+USER 1001
+RUN touch /orders/first.txt
+CMD ["sh", "-c", "id -u; ls /orders"]
+'''
+
+[[unit.step.lesson.frames]]
+line = 1
+stack = [
+  { name = "user", value = "\"0\"" },
 ]
-explanation = "`--chown` on COPY avoids a separate `RUN chown -R`, which would duplicate the files in a new layer."
+[unit.step.lesson.frames.note]
+en = "Every build starts as `root`."
+pt = "Todas as construções começam como `root`."
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "user", value = "\"0\"" },
+  { name = "/orders", value = "\"of 0\"" },
+]
+[unit.step.lesson.frames.note]
+en = "What `root` creates belongs to `root`."
+pt = "O que o `root` cria é do `root`."
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "user", value = "\"0\"" },
+  { name = "/orders", value = "\"of 1001\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Only `root` can give things to others, so this comes **before** `USER`."
+pt = "Só o `root` pode dar coisas a outros, por isso isto vem **antes** do `USER`."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "user", value = "\"1001\"" },
+  { name = "/orders", value = "\"of 1001\"" },
+]
+[unit.step.lesson.frames.note]
+en = "From here on, `RUN` and `CMD` are number 1001."
+pt = "Daqui para a frente, o `RUN` e o `CMD` são o número 1001."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "user", value = "\"1001\"" },
+  { name = "/orders", value = "\"of 1001\"" },
+  { name = "first.txt", value = "\"of 1001\"" },
+]
+[unit.step.lesson.frames.note]
+en = "It works, because the folder is already its own."
+pt = "Funciona, porque a pasta já é dele."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "read-only"
+md.en = '''
+## A disk where nobody writes
+
+`docker run --read-only` goes further: in the whole container nobody writes, not even `root`. If the program needs a place for temporary files, `--tmpfs /bills` gives it one, in memory.
+'''
+md.pt = '''
+## Um disco onde ninguém escreve
+
+O `docker run --read-only` vai mais longe: em todo o contentor ninguém escreve, nem sequer o `root`. Se o programa precisar de um sítio para ficheiros temporários, o `--tmpfs /bills` dá-lhe um, em memória.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "read-only-disk"
+code = '''
+FROM alpine:3.24.4
+RUN mkdir /bills
+CMD ["sh", "-c", "echo 3400 > /bills/total.txt && cat /bills/total.txt"]
+
+### $ docker run --rm --read-only app
+'''
+error = "Read-only file system"
+fixed = '''
+FROM alpine:3.24.4
+RUN mkdir /bills
+CMD ["sh", "-c", "echo 3400 > /bills/total.txt && cat /bills/total.txt"]
+
+### $ docker run --rm --read-only --tmpfs /bills app
+'''
+note.en = '''
+This one ran as `root`, and even so it could not write. With `--tmpfs /bills` there is one single place where it can.
+'''
+note.pt = '''
+Este correu como `root`, e mesmo assim não conseguiu escrever. Com o `--tmpfs /bills` há um único sítio onde pode.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "server"
+md.en = '''
+## A server that is nobody special
+
+A website does not need to write anything. It needs to read the files and to listen on a port. Ports below 1024 were always for `root`, so choose a higher one, such as 8080.
+
+`EXPOSE 8080` is a note that says which port is used. To test the server here, a second container enters the network of the first, with `--network container:site`.
+'''
+md.pt = '''
+## Um servidor que não é ninguém especial
+
+Um site não precisa de escrever nada. Precisa de ler os ficheiros e de escutar numa porta. As portas abaixo de 1024 foram sempre do `root`, por isso escolhe uma mais alta, como a 8080.
+
+O `EXPOSE 8080` é uma nota que diz que porta é usada. Para experimentar o servidor aqui, um segundo contentor entra na rede do primeiro, com `--network container:site`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "site"
+code = '''
+FROM python:3.15.2-alpine3.24
+COPY index.html /srv/index.html
+USER 1001
+EXPOSE 8080
+CMD ["python", "-m", "http.server", "8080", "--directory", "/srv"]
+
+### index.html
+Fish 2500, rice 900
+
+### $ docker run -d --name site --read-only app
+### $ docker run --rm --network container:site app python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8080/').read().decode())"
+### $ docker exec site id -u
+'''
+output = '''
+$ docker run --rm --network container:site app python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8080/').read().decode())"
+Fish 2500, rice 900
+
+$ docker exec site id -u
+1001
+'''
+note.en = '''
+Not `root`, cannot change the page, and the disk is read-only. And the site works the same.
+'''
+note.pt = '''
+Não é `root`, não pode mudar a página, e o disco é só de leitura. E o site funciona na mesma.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "chown-all"
+question.en = "Somebody wrote `COPY --chown=1001 . /app` «to avoid problems with permissions». What did they lose?"
+question.pt = "Alguém escreveu `COPY --chown=1001 . /app` «para não haver problemas de permissões». O que perdeu?"
+options = [
+  { en = "Nothing, it is the safest way", pt = "Nada, é a maneira mais segura" },
+  { en = "The program can no longer read its files", pt = "O programa deixa de poder ler os seus ficheiros" },
+  { en = "Whoever takes control of the program can now change the code", pt = "Quem tomar conta do programa já pode mudar o código" },
+]
+answer = 2
+why.en = "Give the user only the folder where it needs to write."
+why.pt = "Dá ao utilizador só a pasta onde precisa de escrever."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it limits", pt = "O que limita" },
+]
+rows = [
+  [
+    { en = "`USER 1001`", pt = "`USER 1001`" },
+    { en = "the program is not `root`", pt = "o programa não é o `root`" },
+  ],
+  [
+    { en = "`COPY` without `--chown`", pt = "`COPY` sem `--chown`" },
+    { en = "the program reads the file, and does not change it", pt = "o programa lê o ficheiro, e não o muda" },
+  ],
+  [
+    { en = "`RUN mkdir /d && chown 1001 /d`", pt = "`RUN mkdir /d && chown 1001 /d`" },
+    { en = "the only folder where it writes", pt = "a única pasta onde escreve" },
+  ],
+  [
+    { en = "`docker run --read-only`", pt = "`docker run --read-only`" },
+    { en = "nobody writes on the disk", pt = "ninguém escreve no disco" },
+  ],
+  [
+    { en = "`--tmpfs /bills`", pt = "`--tmpfs /bills`" },
+    { en = "except here, in memory", pt = "excepto aqui, em memória" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "dk-u5-x1-wrong-moment"
+title = "The order of the keys"
+points = 25
+difficulty = 5
+task = "fix"
+intro = "The user changed too early, and got too much."
+instructions = '''
+This `Dockerfile` does not even build: number 1001 cannot create `/orders`. And, for the price of the menu, it received the key of the code. **Fix** it:
+
+- the image runs as user `1001`, and `docker run --rm till` prints `saved fish`;
+- `/orders` belongs to 1001;
+- `/srv/till.sh` belongs to `root`, and the program cannot change it.
+'''
+hints = [
+  { en = "What needs `root` goes before `USER`.", pt = "O que precisa do `root` vai antes do `USER`." },
+  { en = "`RUN mkdir /orders && chown 1001 /orders`, then `COPY till.sh /srv/till.sh`, and only then `USER 1001`.", pt = "`RUN mkdir /orders && chown 1001 /orders`, depois `COPY till.sh /srv/till.sh`, e só então `USER 1001`." },
+]
+[unit.step.pt]
+title = "A ordem das chaves"
+intro = "O utilizador mudou cedo de mais, e recebeu demasiado."
+instructions = '''
+Este `Dockerfile` nem sequer se constrói: o número 1001 não pode criar o `/orders`. E recebeu, sem precisar, a chave do código. **Corrige-o**:
+
+- a imagem corre como o utilizador `1001`, e o `docker run --rm till` escreve `saved fish`;
+- o `/orders` é do 1001;
+- o `/srv/till.sh` é do `root`, e o programa não o pode mudar.
+'''
+
+[unit.step.project]
+main = "Dockerfile"
+readonly = ["till.sh"]
+explanation = '''
+As `root`, the build prepares the place and gives away one folder. `USER` closes the door at the end.
+'''
+
+[unit.step.project.starter]
+"Dockerfile" = '''
+FROM alpine:3.24.4
+USER 1001
+RUN mkdir /orders
+COPY --chown=1001 till.sh /srv/till.sh
+CMD ["sh", "/srv/till.sh"]
+'''
+"till.sh" = '''
+echo fish > /orders/1.txt && echo "saved $(cat /orders/1.txt)"
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["docker", "build", "-t", "till", "."]
+message = "The Dockerfile must build."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "till"]
+output_contains = ["saved fish"]
+message = "The program saves its order in /orders."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "till", "id", "-u"]
+output_contains = ["1001"]
+message = "The image runs as user 1001."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "till", "stat", "-c", "%u", "/orders"]
+output_contains = ["1001"]
+message = "/orders belongs to 1001."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "till", "sh", "-c", "test -r /srv/till.sh && test ! -w /srv/till.sh && echo protected"]
+output_contains = ["protected"]
+message = "The program reads its code and cannot change it: COPY without --chown."
+'''
+
+[unit.step.project.solution]
+"Dockerfile" = '''
+FROM alpine:3.24.4
+RUN mkdir /orders && chown 1001 /orders
+COPY till.sh /srv/till.sh
+USER 1001
+CMD ["sh", "/srv/till.sh"]
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "dk-u5-x2-closed-disk"
+title = "It works with the disk closed"
+points = 30
+difficulty = 5
+task = "complete"
+intro = "The program writes in two places. Only two."
+instructions = '''
+`daily.py` adds up `sales.txt`, uses the folder of the variable `WORK_DIR` for a temporary file, and saves the result in the folder of `REPORT_DIR`. **Complete** the `Dockerfile`:
+
+- `WORK_DIR` is `/tmp`, and `REPORT_DIR` is `/reports`, a folder that belongs to `1001`;
+- the image runs as `1001:1001`, and the code and the sales belong to `root`;
+- it works with `docker run --read-only --tmpfs /tmp -e REPORT_DIR=/tmp`, because nothing else is written.
+'''
+hints = [
+  { en = "`/tmp` already exists, and everybody can write there. `/reports` has to be created and given away.", pt = "O `/tmp` já existe, e todos podem lá escrever. O `/reports` tem de ser criado e dado." },
+  { en = "`RUN mkdir /reports && chown 1001:1001 /reports`, `ENV WORK_DIR=/tmp REPORT_DIR=/reports` and, at the end, `USER 1001:1001`.", pt = "`RUN mkdir /reports && chown 1001:1001 /reports`, `ENV WORK_DIR=/tmp REPORT_DIR=/reports` e, no fim, `USER 1001:1001`." },
+]
+[unit.step.pt]
+title = "Funciona com o disco fechado"
+intro = "O programa escreve em dois sítios. Só dois."
+instructions = '''
+O `daily.py` soma o `sales.txt`, usa a pasta da variável `WORK_DIR` para um ficheiro temporário, e guarda o resultado na pasta da `REPORT_DIR`. **Completa** o `Dockerfile`:
+
+- a `WORK_DIR` é `/tmp`, e a `REPORT_DIR` é `/reports`, uma pasta que é do `1001`;
+- a imagem corre como `1001:1001`, e o código e as vendas são do `root`;
+- funciona com `docker run --read-only --tmpfs /tmp -e REPORT_DIR=/tmp`, porque não se escreve em mais lado nenhum.
+'''
+
+[unit.step.project]
+main = "Dockerfile"
+readonly = ["daily.py", "sales.txt"]
+explanation = '''
+A program that says where it writes, with variables, can run with the disk closed: whoever runs it opens only those places.
+'''
+
+[unit.step.project.starter]
+"Dockerfile" = '''
+FROM python:3.15.2-alpine3.24
+WORKDIR /srv
+COPY daily.py sales.txt ./
+# TODO: the two folders, and the user
+ENV WORK_DIR=/srv
+CMD ["python", "daily.py"]
+'''
+"daily.py" = '''
+import os
+
+work = os.path.join(os.environ["WORK_DIR"], "daily.tmp")
+report = os.path.join(os.environ.get("REPORT_DIR", "/srv"), "daily.txt")
+with open(work, "w") as f:
+    f.write(str(sum(int(line) for line in open("sales.txt"))))
+with open(report, "w") as f:
+    f.write("total " + open(work).read())
+print(open(report).read(), "by", os.getuid(), "in", report)
+'''
+"sales.txt" = '''
+2500
+900
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["docker", "build", "-t", "daily", "."]
+message = "The Dockerfile must build."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "daily"]
+output_contains = ["total 3400 by 1001 in /reports/daily.txt"]
+message = "By default the report goes to /reports, written by user 1001."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "--read-only", "--tmpfs", "/tmp", "-e", "REPORT_DIR=/tmp", "daily"]
+output_contains = ["total 3400 by 1001 in /tmp/daily.txt"]
+message = "It works with a read-only disk and only /tmp to write."
+
+[[run]]
+cmd = ["docker", "run", "--rm", "daily", "sh", "-c", "test ! -w /srv && test ! -w daily.py && test ! -w sales.txt && echo protected"]
+output_contains = ["protected"]
+message = "The program cannot change its code or the sales."
+
+[[run]]
+cmd = ["docker", "image", "inspect", "daily"]
+save = "image.json"
+message = "The image must exist."
+
+[[check]]
+file = "image.json"
+path = "[0].Config.User"
+equals = "1001:1001"
+message = "The image runs as USER 1001:1001."
+'''
+
+[unit.step.project.solution]
+"Dockerfile" = '''
+FROM python:3.15.2-alpine3.24
+WORKDIR /srv
+COPY daily.py sales.txt ./
+RUN mkdir /reports && chown 1001:1001 /reports
+ENV WORK_DIR=/tmp REPORT_DIR=/reports
+USER 1001:1001
+CMD ["python", "daily.py"]
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -1131,6 +3305,23 @@ instructions = '''
 
 The grader starts it (`docker run -d --name site site`), fetches the page from a second container in
 its network namespace, runs `id -u` in it, and checks the server cannot overwrite the page.
+'''
+hints = [
+  { en = "In Alpine: `addgroup -S -g 1001 web` creates the group, and `adduser -S -D -H -u 1001 -G web web` the user.", pt = "No Alpine: o `addgroup -S -g 1001 web` cria o grupo, e o `adduser -S -D -H -u 1001 -G web web` o utilizador." },
+  { en = "The order: `RUN` with the two commands, `COPY site/ /srv/www/` without `--chown`, `USER 1001:1001`, `EXPOSE 8080`, `CMD`.", pt = "A ordem: `RUN` com os dois comandos, `COPY site/ /srv/www/` sem `--chown`, `USER 1001:1001`, `EXPOSE 8080`, `CMD`." },
+]
+[unit.step.pt]
+title = "Um site estático que corre sem ser ninguém especial"
+intro = "Serve um site estático com um utilizador fixo que não é o root e não pode mudar os ficheiros que serve."
+instructions = '''
+O `site/index.html` é uma página. Escreve o `Dockerfile` para que:
+
+- parta de `python:3.15.2-alpine3.24` e copie `site/` para `/srv/www/`, **com o `root` como dono**;
+- crie um utilizador e um grupo `web`, com UID e GID **1001**, e corra com esse utilizador;
+- declare a porta 8080 com `EXPOSE` e por omissão corra `python -m http.server 8080 --directory /srv/www`;
+- funcione também com o disco só de leitura.
+
+O avaliador arranca-a (`docker run -d --name site site`), vai buscar a página a partir de um segundo contentor na mesma rede, corre lá o `id -u`, e verifica que o servidor não consegue escrever por cima da página.
 '''
 
 [unit.step.project]

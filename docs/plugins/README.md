@@ -653,6 +653,9 @@ rice and fish
   are still empty, are tried again for five seconds, for a container that is still starting.
 - At most 24 files and 24 commands. `dxt plugin validate` reads every program; `dxt plugin test` runs them.
 
+`courses/docker` (`dk-u1-images` to `dk-u5-users`, for now) is the example: each unit has two short challenges, which are project
+steps with their own `checks.toml`, and ends in a project.
+
 ### Odoo modules (`odoo-module`)
 
 A course in the evaluation language `odoo-module` grades Odoo modules: each challenge's hidden

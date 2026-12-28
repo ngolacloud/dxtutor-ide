@@ -50,11 +50,11 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K5c | Swift: 12 a 16 (enumerações, protocolos, closures, erros, genéricos) | 5 | feita (#656, 2026-12-27); provas abaixo |
 | K5d | Swift: 17 a 21 (JSON, datas, tratar texto, igualdade e hash, tipos de valor) | 5 | feita (#657, 2026-12-27); provas abaixo |
 | K5e | Swift: 22 a 28 (async/await, grupos de tarefas, actores, sequências assíncronas, result builders, ARC, iteradores) | 7 | feita (#658, 2026-12-27); provas abaixo |
-| K5f | Swift: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#659, 2026-12-27); provas abaixo |
-| K6a | Django: 1 a 5 (vistas e URLs, modelos e migrações, o ORM, templates, formulários) | 5 | feita (#661, 2026-12-27); provas abaixo |
-| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#662, 2026-12-27); provas abaixo |
-| K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | em PR (2026-12-27); provas abaixo |
-| K7b | Docker: 1 a 5 | 5 | por fazer |
+| K5f | Swift: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#659, 2026-12-28); provas abaixo |
+| K6a | Django: 1 a 5 (vistas e URLs, modelos e migrações, o ORM, templates, formulários) | 5 | feita (#661, 2026-12-28); provas abaixo |
+| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#662, 2026-12-28); provas abaixo |
+| K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | feita (#663, 2026-12-28); provas abaixo |
+| K7b | Docker: 1 a 5 (imagens, instruções, ENTRYPOINT e CMD, várias etapas, utilizadores) | 5 | em PR (2026-12-27); provas abaixo |
 | K7c | Docker: 6 a 10 | 5 | por fazer |
 | K7d | Podman: 1 a 5 | 5 | por fazer |
 | K7e | Podman: 6 a 10 | 5 | por fazer |
@@ -627,6 +627,32 @@ imagem dele tem de ser publicada (ordem do dono) antes de os dois cursos a poder
 3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
 4. **Ao vivo:** não se aplica à fatia: ainda não há lições de contentores. Por provar: o Podman (nesta máquina a VM está parada; o CI
    corre-o em Linux quando houver lições) e o avaliador publicado.
+
+### K7b — Docker, unidades 1 a 5 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (30 programas), as primeiras que constroem e correm contentores: imagens e camadas, instruções,
+`ENTRYPOINT` e `CMD`, várias etapas, utilizadores. Dez desafios novos, dois por unidade, em formato de projecto com o seu
+`checks.toml`: um para corrigir e um para completar. Os cinco projectos mantêm o id, os ficheiros, as verificações, a solução e os
+pontos, com o enunciado em português e dicas. Os passos de conceito e os exercícios de copiar destas unidades saíram. O curso
+continua com 40 passos, na 2.1.0 (por publicar). O teste da forma dos cursos de contentores (`tutor-core`) aceita as duas formas de
+unidade até à K7e.
+
+O avaliador 0.12.0 foi publicado por ordem do dono (2026-12-28, tag `grader-v0.12.0`,
+`ghcr.io/ngolacloud/dxtutor-grade:0.12.0@sha256:774541f1…`, atestado, só amd64) e está fixado no `Containerfile` do curso, que
+apontava para a 0.10.0, sem o «Correr» das lições.
+
+O CI apanhou num Podman o que o Docker deixava passar: sem privilégios (`--cap-drop=ALL`), o `root` de um contentor do Podman não
+grava na raiz (`/note.txt: Permission denied`). Um programa de uma lição que grava em execução usa o `/tmp`.
+
+1. **Testes automáticos:** num Docker a sério (29.10.2, arm64), pelo caminho da IDE, os 20 passos das cinco unidades: a saída de cada programa é
+   a que a lição mostra, os erros citados aparecem, as soluções passam e os códigos iniciais falham; nada ficou no motor.
+   `dxt plugin validate courses/docker --strict`: 0 avisos; `cargo test` do `tutor-core`, do `tutor-plugins` e do `tutor-grade` sem
+   falhas; `ui:test` 2828/2828; arch, formato, lint, clippy (`tutor-core`) e fmt a 0. Lições e enunciados desenhados pelo leitor da
+   app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono. Por provar: o
+   Podman (a VM desta máquina está parada; o CI corre-o em Linux).
 
 ## Riscos
 
