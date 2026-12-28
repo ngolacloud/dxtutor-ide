@@ -11,7 +11,7 @@ import { layoutStore } from "../../../app/store/layout";
 
 interface Dxr {
   info?: { os?: string };
-  root?: string | null; projectCmd?: (kind: "test" | "lint") => { cmd: string } | null; flush?: () => void; idle?: () => Promise<unknown>;
+  root?: string | null; projectCmd?: (kind: "test" | "lint") => { cmd: string; trusted?: boolean } | null; flush?: () => void; idle?: () => Promise<unknown>;
   streamCmd?: (line: string, o: { line: (l: string, err?: boolean) => void; onId?: (id: string) => void }) => Promise<number>;
   killCmd?: (id: string) => Promise<boolean>;
 }
@@ -28,6 +28,9 @@ export const root = (): string | null => dxr()?.root ?? null;
 export const os = (): string => dxr()?.info?.os ?? "linux";
 /** O comando de testes detectado no projecto aberto (null se nenhum). */
 export const projectTestCmd = (): string | null => dxr()?.projectCmd?.("test")?.cmd ?? null;
+
+/** `cmd` é o comando da convenção do ecossistema (`trusted`), e não um que o projecto escreveu? */
+export const isDetected = (cmd: string): boolean => { const c = dxr()?.projectCmd?.("test"); return !!c?.trusted && c.cmd === cmd; };
 
 /** Grava o editor no disco (autosave do desktop) e espera pela fila de escrita. */
 export const save = async (): Promise<void> => { const d = dxr(); d?.flush?.(); await d?.idle?.(); };
