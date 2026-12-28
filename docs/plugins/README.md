@@ -613,7 +613,7 @@ spec:
   program, except a `rollout status` or a `wait` that is not the last: a lesson can show a bad release and undo it.
 - At most 24 files and 24 commands. `dxt plugin validate` reads every program; `dxt plugin test` runs them.
 
-`courses/kubernetes` (`k8s-u1-objects` to `k8s-u6-probes`, for now) is the example: programs without a cluster, two short
+`courses/kubernetes` (`k8s-u1-objects` to `k8s-u11-capstone`, for now) is the example: programs without a cluster, two short
 challenges with their own `checks.toml`, and a project.
 
 ### Container courses: `language = "dockerfile"`

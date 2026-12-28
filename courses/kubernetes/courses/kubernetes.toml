@@ -5384,156 +5384,596 @@ spec:
 [[unit]]
 id = "k8s-u7-resources"
 title = "Requests, limits and quality of service"
-level = "intermediate"
+intro = '''
+Many containers share the same machines. If one takes all the memory, the others suffer, and nobody knows who was guilty. In this unit each container says how much it needs and how much it may use, and you learn who is the first to leave when a machine is full.
+'''
 difficulty = 7
-intro = "Requests reserve capacity for scheduling; limits cap what a container may use; together they decide its QoS class."
-concepts = '''
-Every container can declare `resources`:
+level = "intermediate"
 
-```yaml
-resources:
-  requests: {cpu: 250m, memory: 256Mi}   # what the scheduler reserves
-  limits:   {cpu: "1", memory: 512Mi}    # the most it may use
-```
-
-- **Requests** are used by the **scheduler**: a Pod goes only to a node with enough *unreserved*
-  capacity for the sum of its containers' requests. They are a reservation, not a cap.
-- **Limits** are enforced by the kernel (cgroups). Over its **CPU** limit a container is *throttled*
-  (it runs slower); over its **memory** limit it is **OOM-killed** and restarted.
-
-**Units.** CPU is in cores: `1`, `0.5` or `500m` (millicores; `1000m` = one core). Memory is in
-bytes with binary suffixes `Ki`, `Mi`, `Gi` (`256Mi` = 256 × 2²⁰ bytes) or decimal ones `k`, `M`, `G`.
-Beware: `256m` of memory means 0.256 *bytes* — a classic typo. Quote values that YAML could read as a
-number, such as `"1"`.
-
-**Quality of Service.** From requests and limits Kubernetes derives a class used when a node runs out
-of memory:
-
-- **Guaranteed** — every container has CPU and memory limits, and requests equal to them;
-- **Burstable** — at least one request or limit, but not Guaranteed;
-- **BestEffort** — nothing declared; first to be evicted.
-
-A common, safe default for web services: requests for CPU and memory, a memory limit equal to (or a
-little above) the memory request, and no CPU limit or a generous one (CPU limits can throttle
-latency-sensitive services). Databases and other critical singletons are often made Guaranteed.
-Namespace-level `LimitRange` and `ResourceQuota` objects can impose defaults and totals.
-
-Official docs: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+[unit.pt]
+title = "Pedidos, limites e qualidade de serviço"
+intro = '''
+Muitos contentores partilham as mesmas máquinas. Se um ocupar a memória toda, sofrem os outros, e ninguém sabe de quem foi a culpa. Nesta unidade cada contentor diz de quanto precisa e quanto pode usar, e ficas a saber quem é o primeiro a sair quando uma máquina está cheia.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c7-resources"
-title = "Reserve, then cap"
+id = "k8s-u7-lesson"
+title = "A table with a reservation"
 points = 5
 difficulty = 7
 intro = '''
-What the scheduler does with requests and the kernel with limits.
+`requests` reserves a place; `limits` says when it is too much.
 '''
-body = '''
-- `requests` → **where** a Pod can run (scheduling).
-- `limits` → **how much** it may use (enforcement: CPU throttling, memory OOM-kill).
-- Requests = limits for every resource of every container → **Guaranteed**.
-
-Units are the usual source of bugs: `500m` CPU is half a core, `512Mi` memory is 512 mebibytes, and
-`512m` memory is a fraction of a byte.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d7-burstable"
-title = "A Burstable container"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
+[unit.step.pt]
+title = "Uma mesa com reserva"
 intro = '''
-Requests for both resources and a memory limit.
+O `requests` reserva lugar; o `limits` diz quando é de mais.
 '''
-prompt = '''
-Type the container's resources. This Pod is Burstable: it has requests, but they differ from its limits.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "reserve"
+md.en = '''
+## Reserve and limit
+
+Each container can have `resources`, with two parts:
+
+- `requests` is a **reservation**. Kubernetes only puts the Pod on a machine that still has this much free;
+- `limits` is the **maximum**. The container cannot use more.
+
+The two resources that you always see are `cpu` and `memory`. They behave in different ways at the limit. With too much CPU the program only gets **slower**. With too much memory it is **killed**, and starts again: `OOMKilled`, "out of memory".
 '''
-target = '''
+md.pt = '''
+## Reservar e limitar
+
+Cada contentor pode ter `resources`, com duas partes:
+
+- o `requests` é uma **reserva**. O Kubernetes só põe o Pod numa máquina que ainda tenha isto livre;
+- o `limits` é o **máximo**. O contentor não pode usar mais.
+
+Os dois recursos que vês sempre são `cpu` e `memory`. No limite, comportam-se de forma diferente. Com CPU a mais o programa só fica mais **lento**. Com memória a mais é **morto**, e arranca outra vez: `OOMKilled`, «sem memória».
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "menu"
+code = '''
 apiVersion: v1
 kind: Pod
 metadata:
-  name: web
+  name: menu
 spec:
   containers:
-    - name: web
-      image: nginx:1.27
+    - name: menu
+      image: nginx:1.27.5-alpine
       resources:
         requests:
           cpu: 100m
-          memory: 128Mi
+          memory: 64Mi
         limits:
-          memory: 256Mi
+          memory: 128Mi
 '''
-line_comments = [
-  "Core API.",
-  "A Pod.",
-  "Identity.",
-  "The name.",
-  "Desired state.",
-  "Containers.",
-  "One container.",
-  "Pinned image.",
-  "What this container reserves and may use.",
-  "Reserved for scheduling.",
-  "A tenth of a core.",
-  "128 mebibytes.",
-  "Enforced caps.",
-  "Above this the container is OOM-killed; no CPU limit means no throttling.",
-]
-explanation = "Burstable: it may use spare CPU and up to 256Mi of memory, but only 100m and 128Mi are guaranteed to it."
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d7-guaranteed"
-title = "A Guaranteed container"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-Requests equal to limits for both resources.
-'''
-prompt = '''
-Type the resources of a Guaranteed container.
-'''
-target = '''
+output = '''
 apiVersion: v1
 kind: Pod
 metadata:
-  name: db
+  name: menu
 spec:
   containers:
-    - name: postgres
-      image: postgres:16-alpine
+  - image: nginx:1.27.5-alpine
+    name: menu
+    resources:
+      limits:
+        memory: 128Mi
+      requests:
+        cpu: 100m
+        memory: 64Mi
+
+dxtutor read Pod/menu, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+It reserves a tenth of a processor and 64 mebibytes, and dies if it goes above 128. There is no CPU limit here, and that is common for a site: if the machine has free time, let it use it.
+'''
+note.pt = '''
+Reserva um décimo de um processador e 64 mebibytes, e morre se passar dos 128. Aqui não há limite de CPU, e isso é comum num site: se a máquina tem tempo livre, deixa-o usar.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "units"
+md.en = '''
+## The units
+
+- **CPU** is counted in processors. `1` is one, and `500m` is half: the `m` is a thousandth, so `1000m` is `1`;
+- **Memory** is counted in bytes. `Mi` is about a million bytes, and `Gi` about a thousand million: `256Mi`, `1Gi`.
+
+There is a trap. The small `m` is always a thousandth, in memory too. `memory: 256m` is a quarter of **one byte**, and Kubernetes accepts it.
+'''
+md.pt = '''
+## As unidades
+
+- a **CPU** conta-se em processadores. `1` é um, e `500m` é metade: o `m` é um milésimo, por isso `1000m` é `1`;
+- a **memória** conta-se em bytes. `Mi` é cerca de um milhão de bytes, e `Gi` cerca de mil milhões: `256Mi`, `1Gi`.
+
+Há uma armadilha. O `m` pequeno é sempre um milésimo, também na memória. `memory: 256m` é um quarto de **um byte**, e o Kubernetes aceita-o.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "megabytes"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      resources:
+        limits:
+          memory: 128MB
+'''
+error = "`spec.containers[0].resources.limits.memory`: expected a quantity"
+fixed = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      resources:
+        limits:
+          memory: 128Mi
+'''
+note.en = '''
+`MB` is what you write to people. Here it is `M` (a million bytes) or `Mi` (1024 times 1024), without the `B`.
+'''
+note.pt = '''
+`MB` é o que escreves às pessoas. Aqui é `M` (um milhão de bytes) ou `Mi` (1024 vezes 1024), sem o `B`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "upside-down"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
       resources:
         requests:
-          cpu: "1"
-          memory: 1Gi
+          memory: 512Mi
         limits:
-          cpu: "1"
+          memory: 256Mi
+'''
+error = "512Mi is more than the limit, 256Mi"
+fixed = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      resources:
+        requests:
+          memory: 256Mi
+        limits:
+          memory: 512Mi
+'''
+note.en = '''
+You cannot reserve more than you may use. The two numbers were swapped.
+'''
+note.pt = '''
+Não podes reservar mais do que podes usar. Os dois números estavam trocados.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "whole-pod"
+md.en = '''
+## Where does it fit?
+
+A Pod is never divided between two machines. To choose one, Kubernetes **adds the requests** of all its containers, and looks for a machine with that much not reserved yet.
+
+It looks at the reservations, not at the real use. A machine can be asleep and still be "full". And if no machine has space, the Pod waits: `Pending`.
+'''
+md.pt = '''
+## Onde é que cabe?
+
+Um Pod nunca se divide por duas máquinas. Para escolher uma, o Kubernetes **soma os requests** de todos os contentores dele, e procura uma máquina com isso ainda por reservar.
+
+Ele olha para as reservas, não para o uso real. Uma máquina pode estar a dormir e mesmo assim estar «cheia». E se nenhuma máquina tiver lugar, o Pod espera: `Pending`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "adding"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      resources:
+        requests: {cpu: 200m, memory: 128Mi}
+        limits: {memory: 256Mi}
+    - name: logs
+      image: busybox:1.37.0
+      command: ["sleep", "3600"]
+      resources:
+        requests: {cpu: 50m, memory: 32Mi}
+'''
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "pod_cpu", value = "\"200m\"" },
+  { name = "pod_memory", value = "\"128Mi\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The first container reserves this much."
+pt = "O primeiro contentor reserva isto."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "pod_cpu", value = "\"200m\"" },
+  { name = "pod_memory", value = "\"128Mi\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The limit does not count to choose the machine. It is only watched later, when the container runs."
+pt = "O limite não conta para escolher a máquina. Só é vigiado depois, quando o contentor corre."
+
+[[unit.step.lesson.frames]]
+line = 16
+stack = [
+  { name = "pod_cpu", value = "\"250m\"" },
+  { name = "pod_memory", value = "\"160Mi\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The second one is added. The Pod needs a machine with a quarter of a processor and 160Mi free."
+pt = "Soma-se o segundo. O Pod precisa de uma máquina com um quarto de processador e 160Mi livres."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "qos"
+md.en = '''
+## Who leaves first
+
+When a machine has no more memory, somebody has to leave. Kubernetes gives each Pod a **class**, from what you wrote:
+
+- **BestEffort**: no container says anything. It is the first to leave;
+- **Burstable**: something is written, but not everything. It is in the middle;
+- **Guaranteed**: every container has CPU and memory, and `requests` equal to `limits`. It is the last to leave.
+
+You never write the class. For a database, make the numbers equal. For a site, Burstable is usually right.
+'''
+md.pt = '''
+## Quem sai primeiro
+
+Quando uma máquina fica sem memória, alguém tem de sair. O Kubernetes dá a cada Pod uma **classe**, a partir do que escreveste:
+
+- **BestEffort**: nenhum contentor diz nada. É o primeiro a sair;
+- **Burstable**: há alguma coisa escrita, mas não tudo. Fica no meio;
+- **Guaranteed**: todos os contentores têm CPU e memória, e o `requests` igual ao `limits`. É o último a sair.
+
+Nunca escreves a classe. Para uma base de dados, põe os números iguais. Para um site, Burstable costuma estar certo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "guaranteed"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders-db
+spec:
+  containers:
+    - name: db
+      image: postgres:18-alpine
+      resources:
+        limits:
+          cpu: 500m
           memory: 1Gi
 '''
-line_comments = [
-  "Core API.",
-  "A Pod.",
-  "Identity.",
-  "The name.",
-  "Desired state.",
-  "Containers.",
-  "One container.",
-  "Pinned image.",
-  "Resources.",
-  "Requests…",
-  "One core, quoted so YAML keeps it a string like the others.",
-  "One gibibyte.",
-  "…equal to the limits:",
-  "the same CPU…",
-  "…and the same memory: QoS class Guaranteed.",
+output = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders-db
+spec:
+  containers:
+  - image: postgres:18-alpine
+    name: db
+    resources:
+      limits:
+        cpu: 500m
+        memory: 1Gi
+
+dxtutor read Pod/orders-db, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+Only `limits` is written, and the Pod is Guaranteed all the same: when there is a limit and no request, the cluster uses the limit as the request. It is clearer to write both.
+'''
+note.pt = '''
+Só está escrito o `limits`, e o Pod é Guaranteed na mesma: quando há um limite e não há pedido, o cluster usa o limite como pedido. É mais claro escrever os dois.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "class"
+question.en = "A container has `requests: {cpu: 100m, memory: 128Mi}` and `limits: {memory: 128Mi}`. Which class has the Pod?"
+question.pt = "Um contentor tem `requests: {cpu: 100m, memory: 128Mi}` e `limits: {memory: 128Mi}`. Que classe tem o Pod?"
+options = [
+  { en = "Guaranteed", pt = "Guaranteed" },
+  { en = "Burstable", pt = "Burstable" },
+  { en = "BestEffort", pt = "BestEffort" },
 ]
-explanation = "Under memory pressure, BestEffort Pods are evicted first, then Burstable ones; Guaranteed Pods last."
+answer = 1
+why.en = "The memory is equal, but the CPU has no limit. For Guaranteed the two have to be complete and equal."
+why.pt = "A memória é igual, mas a CPU não tem limite. Para ser Guaranteed as duas têm de estar completas e iguais."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "What it means", pt = "O que quer dizer" },
+]
+rows = [
+  [
+    { en = "`requests`", pt = "`requests`" },
+    { en = "a reservation, to choose the machine", pt = "uma reserva, para escolher a máquina" },
+  ],
+  [
+    { en = "`limits.memory`", pt = "`limits.memory`" },
+    { en = "above it, the container is killed", pt = "acima disto, o contentor é morto" },
+  ],
+  [
+    { en = "`limits.cpu`", pt = "`limits.cpu`" },
+    { en = "above it, the container is slower", pt = "acima disto, o contentor fica mais lento" },
+  ],
+  [
+    { en = "`cpu: 250m`", pt = "`cpu: 250m`" },
+    { en = "a quarter of a processor", pt = "um quarto de processador" },
+  ],
+  [
+    { en = "`memory: 256Mi`", pt = "`memory: 256Mi`" },
+    { en = "256 mebibytes", pt = "256 mebibytes" },
+  ],
+  [
+    { en = "nothing", pt = "nada" },
+    { en = "BestEffort, the first to leave", pt = "BestEffort, o primeiro a sair" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u7-x1-less-than-a-byte"
+title = "Less than a byte"
+points = 25
+difficulty = 7
+task = "fix"
+intro = "Kubernetes accepts the numbers, and they are absurd."
+instructions = '''
+Somebody wrote the resources of `orders` in a hurry. Kubernetes accepts them, but the Pod waits for ever for a machine with **two hundred** processors, and its memory is less than one byte. **Fix** the units, and keep the digits:
+
+- it reserves a fifth of a processor, `200` thousandths, and `256` mebibytes of memory;
+- it cannot use more than `512` mebibytes of memory.
+'''
+hints = [
+  { en = "The `m` is a thousandth. It is right in one place, and missing there.", pt = "O `m` é um milésimo. Está certo num sítio, e é lá que falta." },
+  { en = "CPU gets the `m`, and the memory changes `m` for `Mi`.", pt = "A CPU recebe o `m`, e a memória troca o `m` por `Mi`." },
+]
+[unit.step.pt]
+title = "Menos de um byte"
+intro = "O Kubernetes aceita os números, e são absurdos."
+instructions = '''
+Alguém escreveu à pressa os recursos do `orders`. O Kubernetes aceita-os, mas o Pod fica para sempre à espera de uma máquina com **duzentos** processadores, e a memória dele é menos de um byte. **Corrige** as unidades, e mantém os algarismos:
+
+- reserva um quinto de processador, `200` milésimos, e `256` mebibytes de memória;
+- não pode usar mais de `512` mebibytes de memória.
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = []
+explanation = '''
+The same letter does two opposite things here: on CPU it was missing, and on memory it was wrong. Kubernetes does not refuse them, because the numbers are valid: at most it shows a warning.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders
+spec:
+  containers:
+    - name: orders
+      image: nginx:1.27.5-alpine
+      resources:
+        requests:
+          cpu: 200
+          memory: 256m
+        limits:
+          memory: 512m
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "pod.yaml"
+path = "spec.containers"
+len = 1
+message = "Keep the one container."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].resources.requests.cpu"
+equals = "200m"
+message = "200 are two hundred processors. A thousandth is written with m: 200m."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].resources.requests.memory"
+equals = "256Mi"
+message = "256m of memory is a quarter of a byte. Mebibytes are written Mi."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].resources.limits.memory"
+equals = "512Mi"
+message = "The memory limit is 512 mebibytes: 512Mi."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].resources.limits"
+only_keys = ["memory"]
+message = "Do not add a CPU limit."
+'''
+
+[unit.step.project.solution]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders
+spec:
+  containers:
+    - name: orders
+      image: nginx:1.27.5-alpine
+      resources:
+        requests:
+          cpu: 200m
+          memory: 256Mi
+        limits:
+          memory: 512Mi
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u7-x2-last-to-leave"
+title = "The last to leave"
+points = 25
+difficulty = 7
+task = "complete"
+intro = "Two containers, and both have to be complete."
+instructions = '''
+**Complete** `pod.yaml`, so that this Pod is **Guaranteed**. Write `requests` and `limits` in both containers:
+
+- `db` has half a processor and one gibibyte of memory;
+- `backup` has a tenth of a processor and `128` mebibytes.
+
+Write the CPU in thousandths (`m`).
+'''
+hints = [
+  { en = "`resources:` goes in the column of `image:`, and has two parts with the same numbers.", pt = "`resources:` fica na coluna de `image:`, e tem duas partes com os mesmos números." },
+  { en = "Half a processor is `500m`, a tenth is `100m`, and one gibibyte is `1Gi`.", pt = "Meio processador é `500m`, um décimo é `100m`, e um gibibyte é `1Gi`." },
+]
+[unit.step.pt]
+title = "O último a sair"
+intro = "Dois contentores, e os dois têm de estar completos."
+instructions = '''
+**Completa** o `pod.yaml`, para este Pod ser **Guaranteed**. Escreve `requests` e `limits` nos dois contentores:
+
+- o `db` tem meio processador e um gibibyte de memória;
+- o `backup` tem um décimo de processador e `128` mebibytes.
+
+Escreve a CPU em milésimos (`m`).
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = []
+explanation = '''
+The class belongs to the Pod, so all its containers have to be complete. Together they reserve 600m and 1152Mi.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders-db
+spec:
+  containers:
+    - name: db
+      image: postgres:18-alpine
+      # TODO: the resources
+    - name: backup
+      image: busybox:1.37.0
+      command: ["sleep", "3600"]
+      # TODO: the resources
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "pod.yaml"
+path = "spec.containers"
+len = 2
+message = "Keep the two containers."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=db].resources.requests"
+equals = { cpu = "500m", memory = "1Gi" }
+message = "db reserves cpu: 500m and memory: 1Gi."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=db].resources.limits"
+same_as = { path = "spec.containers[name=db].resources.requests" }
+message = "In a Guaranteed Pod the limits of db are equal to its requests, in CPU and in memory."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=backup].resources.requests"
+equals = { cpu = "100m", memory = "128Mi" }
+message = "backup reserves cpu: 100m and memory: 128Mi."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=backup].resources.limits"
+same_as = { path = "spec.containers[name=backup].resources.requests" }
+message = "One container that is not complete changes the class of the whole Pod: the limits of backup are equal to its requests."
+'''
+
+[unit.step.project.solution]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders-db
+spec:
+  containers:
+    - name: db
+      image: postgres:18-alpine
+      resources:
+        requests: {cpu: 500m, memory: 1Gi}
+        limits: {cpu: 500m, memory: 1Gi}
+    - name: backup
+      image: busybox:1.37.0
+      command: ["sleep", "3600"]
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 100m, memory: 128Mi}
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -5554,6 +5994,21 @@ instructions = '''
   (no CPU limit);
 - the `db` Pod is **Guaranteed**: its container's limits are exactly equal to its requests,
   `cpu: 500m` and `memory: 1Gi`.
+'''
+hints = [
+  { en = "The Pod `web` already has numbers, and both have the wrong unit. It also has no limit.", pt = "O Pod `web` já tem números, e os dois têm a unidade errada. Também não tem limite." },
+  { en = "In `db`, `requests` and `limits` have the same two lines: `cpu: 500m` and `memory: 1Gi`.", pt = "No `db`, `requests` e `limits` têm as mesmas duas linhas: `cpu: 500m` e `memory: 1Gi`." },
+]
+[unit.step.pt]
+title = "Dá a medida aos contentores da loja"
+intro = "Dá pedidos a todos os contentores, limita a memória, e faz a base de dados Guaranteed."
+instructions = '''
+O `pods.yaml` tem dois Pods. Acrescenta `resources` para que:
+
+- **todos os contentores dos dois Pods** tenham `requests.cpu` e `requests.memory`, e um `limits.memory`;
+- todos os valores de memória usem um **sufixo binário** (`Mi` ou `Gi`) e todos os valores de CPU estejam em milésimos (`250m`) ou em processadores inteiros (`"1"`);
+- o contentor do Pod `web` peça `cpu: 100m` e `memory: 128Mi`, e tenha o limite `memory: 256Mi` (sem limite de CPU);
+- o Pod `db` seja **Guaranteed**: os limites do contentor dele são exactamente iguais aos pedidos, `cpu: 500m` e `memory: 1Gi`.
 '''
 
 [unit.step.project]
@@ -5690,137 +6145,738 @@ spec:
 [[unit]]
 id = "k8s-u8-namespaces"
 title = "Namespaces and quotas"
-level = "intermediate"
+intro = '''
+Two teams work in the same cluster, and both have a Service called `menu`. Who wins? With a **Namespace** for each team, nobody loses: each one has its own names, its own settings, and its own budget of processors and memory.
+'''
 difficulty = 8
-intro = "Namespaces divide one cluster into named spaces with their own names, policies and quotas."
-concepts = '''
-A **Namespace** is a scope for names: two Services called `web` can coexist in `shop` and in
-`blog`. Most objects are **namespaced** (Pods, Deployments, Services, ConfigMaps, Secrets,
-Ingresses); a few are **cluster-scoped** (Namespaces themselves, Nodes, PersistentVolumes,
-ClusterRoles, StorageClasses) and must not carry `metadata.namespace`.
+level = "intermediate"
 
-**Where an object goes.** `metadata.namespace` in the manifest wins; without it, `kubectl` uses the
-namespace of your current context (often `default`), or `-n <ns>`. Writing the namespace in every
-manifest of an application makes the files self-describing, and tools such as Kustomize can set it
-for a whole directory (unit 10).
-
-**References stay inside the namespace.** A Pod can only use ConfigMaps, Secrets and
-ServiceAccounts of its own namespace, and a Service selects Pods of its own namespace. Across
-namespaces, Pods talk through DNS: `api.shop.svc.cluster.local` (or simply `api.shop`).
-
-**Quotas and defaults.** A `ResourceQuota` caps the total a namespace may use — for example
-`requests.cpu: "4"`, `limits.memory: 8Gi`, `pods: "20"` (values in `hard` are quantities, written as
-strings). When a quota on CPU or memory exists, every new Pod in the namespace must declare those
-resources, or it is refused; a `LimitRange` can provide defaults so that it does not have to.
-
-Namespaces are also the unit for RBAC (Roles and RoleBindings) and NetworkPolicies. They are not a
-security boundary by themselves — they are the place where such boundaries are attached.
-
-Official docs: https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/ and
-https://kubernetes.io/docs/concepts/policy/resource-quotas/
+[unit.pt]
+title = "Namespaces e quotas"
+intro = '''
+Duas equipas trabalham no mesmo cluster, e as duas têm um Service chamado `menu`. Quem ganha? Com um **Namespace** para cada equipa, ninguém perde: cada uma tem os seus nomes, as suas definições, e o seu orçamento de processadores e memória.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c8-namespaces"
-title = "One cluster, many spaces"
+id = "k8s-u8-lesson"
+title = "One cluster, many rooms"
 points = 5
 difficulty = 8
 intro = '''
-Which objects live in a namespace, how references work, and what a quota adds.
+Names, references and budgets stay inside the room.
 '''
-body = '''
-- Namespaced objects carry `metadata.namespace`; cluster-scoped ones must not.
-- References (a Pod → its ConfigMap, a Service → its Pods) never leave the namespace.
-- A `ResourceQuota` turns a namespace into a budget.
-
-In the challenge you put a whole application into its own namespace, in one file with several
-documents — so the checks pick each document by kind and name.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d8-namespace-config"
-title = "A namespace and an object inside it"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
+[unit.step.pt]
+title = "Um cluster, muitas salas"
 intro = '''
-Two documents in one file, separated by `---`.
+Nomes, referências e orçamentos ficam dentro da sala.
 '''
-prompt = '''
-Type both documents. The ConfigMap names its namespace.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "rooms"
+md.en = '''
+## Rooms
+
+A **Namespace** is a room of the cluster. In each room the names are different from the ones in the other rooms, as two houses can both have a kitchen.
+
+You say the room in `metadata.namespace`. If you do not say it, the object goes to the room where `kubectl` is, which is normally called `default`.
+
+Almost everything lives in a room: Pods, Deployments, Services, ConfigMaps, Secrets. A few things belong to the whole building, like the machines, and the Namespaces themselves. Those have no `metadata.namespace`.
 '''
-target = '''
+md.pt = '''
+## Salas
+
+Um **Namespace** é uma sala do cluster. Em cada sala os nomes são diferentes dos das outras salas, como duas casas podem ter as duas uma cozinha.
+
+A sala diz-se em `metadata.namespace`. Se não a disseres, o objecto vai para a sala onde o `kubectl` está, que normalmente se chama `default`.
+
+Quase tudo vive numa sala: Pods, Deployments, Services, ConfigMaps, Secrets. Algumas coisas são do edifício inteiro, como as máquinas, e os próprios Namespaces. Essas não têm `metadata.namespace`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "same-name"
+code = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector: {app: lunch}
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector: {app: dinner}
+  ports:
+    - port: 80
+'''
+error = "the second would replace the first"
+fixed = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+  namespace: lunch
+spec:
+  selector: {app: lunch}
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+  namespace: dinner
+spec:
+  selector: {app: dinner}
+  ports:
+    - port: 80
+'''
+note.en = '''
+In the same room there is only one Service `menu`. If you send another, Kubernetes thinks that you are changing the first. In two rooms, both can live.
+'''
+note.pt = '''
+Na mesma sala só há um Service `menu`. Se enviares outro, o Kubernetes pensa que estás a mudar o primeiro. Em duas salas, os dois podem viver.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "room"
+code = '''
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: blog
+  name: kitchen
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: blog-config
-  namespace: blog
+  name: hours
+  namespace: kitchen
 data:
-  THEME: dark
+  OPEN: "12:00"
 '''
-line_comments = [
-  "First document: the Namespace.",
-  "Cluster-scoped: no metadata.namespace here.",
-  "Identity.",
-  "The namespace's name.",
-  "A YAML document separator: a second object follows.",
-  "Second document.",
-  "A namespaced object.",
-  "Identity.",
-  "Unique inside its namespace only.",
-  "The namespace it lives in.",
-  "Settings.",
-  "One setting.",
-]
-explanation = "`kubectl apply -f` creates them in order, so the Namespace exists before the ConfigMap that needs it."
+output = '''
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kitchen
+---
+apiVersion: v1
+data:
+  OPEN: "12:00"
+kind: ConfigMap
+metadata:
+  name: hours
+  namespace: kitchen
 
-[[unit.step]]
-kind = "drill"
-id = "k8s-d8-quota"
-title = "A ResourceQuota"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-A budget for a namespace.
+dxtutor read Namespace/kitchen, ConfigMap/hours, without a cluster, and found nothing wrong.
 '''
-prompt = '''
-Type the quota. Quantities in `hard` are strings.
+note.en = '''
+The Namespace has a name and no namespace. The ConfigMap has both.
 '''
-target = '''
+note.pt = '''
+O Namespace tem nome e não tem namespace. O ConfigMap tem os dois.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "references"
+md.en = '''
+## References do not cross the wall
+
+When a Pod asks for a ConfigMap, it only says the name, and Kubernetes looks **in the room of the Pod**. The same for a Secret, and for the Pods that a Service chooses. There is no field to say "the one next door": you need a copy in each room.
+
+What does cross is the **network**. Another room reaches your Service with its complete address: `http://menu.kitchen`, first the name and then the room.
+'''
+md.pt = '''
+## As referências não passam a parede
+
+Quando um Pod pede um ConfigMap, só diz o nome, e o Kubernetes procura **na sala do Pod**. O mesmo para um Secret, e para os Pods que um Service escolhe. Não há campo para dizer «o da sala ao lado»: precisas de uma cópia em cada sala.
+
+O que passa é a **rede**. Outra sala chega ao teu Service com o endereço completo: `http://menu.kitchen`, primeiro o nome e depois a sala.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "other-room"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+  namespace: kitchen
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      envFrom:
+        - configMapRef: {name: hours}
+        - configMapRef: {name: prices}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: hours, namespace: kitchen}
+data: {OPEN: "12:00"}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: prices, namespace: office}
+data: {FISH: "2500"}
+'''
+error = "there is no ConfigMap \"prices\" here, only \"hours\""
+fixed = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+  namespace: kitchen
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      envFrom:
+        - configMapRef: {name: hours}
+        - configMapRef: {name: prices}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: hours, namespace: kitchen}
+data: {OPEN: "12:00"}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: prices, namespace: kitchen}
+data: {FISH: "2500"}
+'''
+note.en = '''
+`prices` exists, but in the `office`. Kubernetes accepts the three objects, and the container never starts. It was dxtutor that looked at the three together.
+'''
+note.pt = '''
+O `prices` existe, mas no `office`. O Kubernetes aceita os três objectos, e o contentor nunca arranca. Foi o dxtutor que olhou para os três juntos.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "address"
+question.en = "A Pod in `office` wants the Service `menu` of `kitchen`. Which address does it use?"
+question.pt = "Um Pod do `office` quer o Service `menu` da `kitchen`. Que endereço usa?"
+options = [
+  { en = "`http://menu`", pt = "`http://menu`" },
+  { en = "`http://kitchen.menu`", pt = "`http://kitchen.menu`" },
+  { en = "`http://menu.kitchen`", pt = "`http://menu.kitchen`" },
+]
+answer = 2
+why.en = "`http://menu` looks for a `menu` in the office. The name of the Service comes first, and then the namespace."
+why.pt = "`http://menu` procura um `menu` no office. Primeiro vem o nome do Service, e depois o namespace."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "quota"
+md.en = '''
+## A budget for the room
+
+A **ResourceQuota** is a budget, for everything in one Namespace. In `spec.hard` you write the totals: how much CPU and memory can be reserved, and how many Pods there can be.
+
+It counts reservations, so it needs them. When there is a quota for `requests.cpu`, a Pod that does not say its `requests.cpu` is **refused**.
+'''
+md.pt = '''
+## Um orçamento para a sala
+
+Uma **ResourceQuota** é um orçamento, para tudo o que está num Namespace. Em `spec.hard` escreves os totais: quanta CPU e memória se pode reservar, e quantos Pods pode haver.
+
+Ela conta reservas, por isso precisa delas. Quando há uma quota para `requests.cpu`, um Pod que não diga o seu `requests.cpu` é **recusado**.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "budget"
+code = '''
 apiVersion: v1
 kind: ResourceQuota
 metadata:
-  name: compute
-  namespace: blog
+  name: budget
+  namespace: kitchen
 spec:
   hard:
-    requests.cpu: "2"
-    requests.memory: 4Gi
-    limits.memory: 8Gi
+    requests.cpu: "1"
     pods: "10"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+  namespace: kitchen
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+          resources:
+            requests: {cpu: 400m}
 '''
-line_comments = [
-  "Core API.",
-  "Caps the totals of a namespace.",
-  "Identity.",
-  "The quota's name.",
-  "The namespace it limits.",
-  "Desired state.",
-  "The hard limits.",
-  "At most two cores requested in total.",
-  "At most 4 GiB of memory requested.",
-  "At most 8 GiB of memory limits.",
-  "At most ten Pods.",
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "budget", value = "\"1000m\"" },
+  { name = "used", value = "\"0m\"" },
+  { name = "pods", value = "0" },
 ]
-explanation = "With this quota, a Pod in `blog` without CPU and memory requests is refused (unless a LimitRange gives defaults)."
+[unit.step.lesson.frames.note]
+en = "The room can reserve one processor, in total."
+pt = "A sala pode reservar um processador, ao todo."
+
+[[unit.step.lesson.frames]]
+line = 28
+stack = [
+  { name = "budget", value = "\"1000m\"" },
+  { name = "used", value = "\"400m\"" },
+  { name = "pods", value = "1" },
+]
+[unit.step.lesson.frames.note]
+en = "The first Pod reserves 400 thousandths."
+pt = "O primeiro Pod reserva 400 milésimos."
+
+[[unit.step.lesson.frames]]
+line = 28
+stack = [
+  { name = "budget", value = "\"1000m\"" },
+  { name = "used", value = "\"800m\"" },
+  { name = "pods", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "The second one also fits."
+pt = "O segundo também cabe."
+
+[[unit.step.lesson.frames]]
+line = 17
+stack = [
+  { name = "budget", value = "\"1000m\"" },
+  { name = "used", value = "\"800m\"" },
+  { name = "pods", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "The third would make 1200, and is refused. The Deployment stays with two Pods and keeps trying. Look for this when a Pod is missing and nobody complains."
+pt = "O terceiro fazia 1200, e é recusado. O Deployment fica com dois Pods e continua a tentar. Procura isto quando falta um Pod e ninguém se queixa."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "forgetting"
+md.en = '''
+## Numbers for who forgets
+
+A **LimitRange** gives numbers to the containers that say nothing: `defaultRequest` for the reservation and `default` for the limit. With the two objects together, the budget works and nobody is refused for forgetting.
+'''
+md.pt = '''
+## Números para quem se esquece
+
+Um **LimitRange** dá números aos contentores que não dizem nada: `defaultRequest` para a reserva e `default` para o limite. Com os dois objectos juntos, o orçamento funciona e ninguém é recusado por se esquecer.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "defaults"
+code = '''
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: budget
+  namespace: kitchen
+spec:
+  hard:
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    pods: "20"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: kitchen
+spec:
+  limits:
+    - type: Container
+      defaultRequest: {cpu: 100m, memory: 128Mi}
+      default: {memory: 256Mi}
+'''
+output = '''
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: budget
+  namespace: kitchen
+spec:
+  hard:
+    pods: "20"
+    requests.cpu: "4"
+    requests.memory: 8Gi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: kitchen
+spec:
+  limits:
+  - default:
+      memory: 256Mi
+    defaultRequest:
+      cpu: 100m
+      memory: 128Mi
+    type: Container
+
+dxtutor read ResourceQuota/budget, LimitRange/defaults, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+The quota looks at the sum of the room, and the LimitRange at each container. The numbers are only given when a Pod is created: the ones that already run do not change.
+'''
+note.pt = '''
+A quota olha para a soma da sala, e o LimitRange para cada contentor. Os números só são dados quando um Pod é criado: os que já correm não mudam.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "not-a-wall"
+tone = "warning"
+md.en = '''
+A Namespace separates names and budgets, but it is not a safe wall. A Pod in one room can call a Service in another, if nobody forbids it. Permissions (RBAC) and network rules (NetworkPolicy) are added to each Namespace.
+'''
+md.pt = '''
+Um Namespace separa nomes e orçamentos, mas não é uma parede segura. Um Pod de uma sala pode chamar um Service de outra, se ninguém o proibir. As permissões (RBAC) e as regras de rede (NetworkPolicy) acrescentam-se a cada Namespace.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "a room", pt = "uma sala" },
+    { en = "`kind: Namespace`", pt = "`kind: Namespace`" },
+  ],
+  [
+    { en = "an object in the room", pt = "um objecto na sala" },
+    { en = "`metadata.namespace: kitchen`", pt = "`metadata.namespace: kitchen`" },
+  ],
+  [
+    { en = "a Service in another room", pt = "um Service de outra sala" },
+    { en = "`http://menu.kitchen`", pt = "`http://menu.kitchen`" },
+  ],
+  [
+    { en = "a budget", pt = "um orçamento" },
+    { en = "`kind: ResourceQuota`, with `spec.hard`", pt = "`kind: ResourceQuota`, com `spec.hard`" },
+  ],
+  [
+    { en = "numbers for who forgets", pt = "números para quem se esquece" },
+    { en = "`kind: LimitRange`", pt = "`kind: LimitRange`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u8-x1-apart"
+title = "Each one in its room"
+points = 25
+difficulty = 8
+task = "fix"
+intro = "The Service finds nobody, and the Pod waits."
+instructions = '''
+These three objects should work together in the namespace `kitchen`. Each file is good alone, and Kubernetes accepts them all, but they do not find each other. **Fix** the files. Only `metadata` changes:
+
+- the Pod, the Service and the ConfigMap are all in `kitchen`;
+- their names stay the same.
+'''
+hints = [
+  { en = "One file does not say its room, and another says it with a capital letter.", pt = "Um ficheiro não diz a sua sala, e outro di-la com maiúscula." },
+  { en = "`namespace: kitchen` goes under `name:`, inside `metadata`.", pt = "`namespace: kitchen` fica por baixo de `name:`, dentro de `metadata`." },
+]
+[unit.step.pt]
+title = "Cada um na sua sala"
+intro = "O Service não encontra ninguém, e o Pod espera."
+instructions = '''
+Estes três objectos deviam trabalhar juntos no namespace `kitchen`. Cada ficheiro está bom sozinho, e o Kubernetes aceita-os a todos, mas não se encontram uns aos outros. **Corrige** os ficheiros. Só muda o `metadata`:
+
+- o Pod, o Service e o ConfigMap estão todos na `kitchen`;
+- os nomes ficam iguais.
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = []
+explanation = '''
+Without a namespace, the Service would go to `default`, a room with no Pods. And `Kitchen` is not even a name that Kubernetes takes.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders
+  namespace: kitchen
+  labels:
+    app: orders
+spec:
+  containers:
+    - name: orders
+      image: nginx:1.27.5-alpine
+      envFrom:
+        - configMapRef:
+            name: orders
+'''
+"service.yaml" = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+spec:
+  selector:
+    app: orders
+  ports:
+    - port: 80
+'''
+"configmap.yaml" = '''
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orders
+  namespace: Kitchen
+data:
+  CURRENCY: AOA
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "pod.yaml"
+path = "metadata"
+equals = { name = "orders", namespace = "kitchen", labels = { app = "orders" } }
+message = "The Pod was already right: name orders, in kitchen, with the label app: orders."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[0].envFrom[*].configMapRef.name"
+among = { file = "configmap.yaml", path = "metadata.name" }
+message = "Keep the reference to the ConfigMap orders."
+
+[[check]]
+file = "service.yaml"
+path = "metadata.name"
+equals = "orders"
+message = "Keep the name of the Service."
+
+[[check]]
+file = "service.yaml"
+path = "metadata.namespace"
+equals = "kitchen"
+message = "The Service only finds Pods of its own namespace: put it in kitchen."
+
+[[check]]
+file = "service.yaml"
+path = "spec.selector"
+equals = { app = "orders" }
+message = "Keep the selector of the Service."
+
+[[check]]
+file = "configmap.yaml"
+path = "metadata.name"
+equals = "orders"
+message = "Keep the name of the ConfigMap."
+
+[[check]]
+file = "configmap.yaml"
+path = "metadata.namespace"
+equals = "kitchen"
+message = "The ConfigMap has to be in kitchen, in lower case letters."
+'''
+
+[unit.step.project.solution]
+"service.yaml" = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+  namespace: kitchen
+spec:
+  selector:
+    app: orders
+  ports:
+    - port: 80
+'''
+"configmap.yaml" = '''
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orders
+  namespace: kitchen
+data:
+  CURRENCY: AOA
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u8-x2-budget"
+title = "The budget of a team"
+points = 30
+difficulty = 8
+task = "complete"
+intro = "A room, its budget, and numbers for who forgets."
+instructions = '''
+**Complete** the two files, for the namespace `bakery` of `namespace.yaml`:
+
+- `quota.yaml` is a ResourceQuota with the name `budget`. In total, the room can reserve **3** processors and `6Gi` of memory, and have **15** Pods;
+- `defaults.yaml` is a LimitRange with the name `defaults`, for each `Container`. Who says nothing reserves `50m` of CPU and `64Mi` of memory, and has a limit of `128Mi` of memory.
+'''
+hints = [
+  { en = "Both files need `namespace: bakery` in `metadata`.", pt = "Os dois ficheiros precisam de `namespace: bakery` em `metadata`." },
+  { en = "In a LimitRange, `default` is the limit and `defaultRequest` the reservation. Both go under `type:`.", pt = "Num LimitRange, `default` é o limite e `defaultRequest` a reserva. Os dois ficam por baixo de `type:`." },
+]
+[unit.step.pt]
+title = "O orçamento de uma equipa"
+intro = "Uma sala, o orçamento dela, e números para quem se esquece."
+instructions = '''
+**Completa** os dois ficheiros, para o namespace `bakery` do `namespace.yaml`:
+
+- o `quota.yaml` é uma ResourceQuota com o nome `budget`. Ao todo, a sala pode reservar **3** processadores e `6Gi` de memória, e ter **15** Pods;
+- o `defaults.yaml` é um LimitRange com o nome `defaults`, para cada `Container`. Quem não diz nada reserva `50m` de CPU e `64Mi` de memória, e tem um limite de `128Mi` de memória.
+'''
+
+[unit.step.project]
+main = "quota.yaml"
+readonly = ["namespace.yaml"]
+explanation = '''
+The quota refuses Pods that reserve nothing, and the LimitRange gives them a small reservation before that. One without the other causes surprises.
+'''
+
+[unit.step.project.starter]
+"quota.yaml" = '''
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: budget
+spec:
+  hard: {}
+'''
+"defaults.yaml" = '''
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+spec:
+  limits:
+    - type: Container
+'''
+"namespace.yaml" = '''
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bakery
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "quota.yaml"
+path = "metadata"
+equals = { name = "budget", namespace = "bakery" }
+message = "The ResourceQuota is budget, in the namespace bakery."
+
+[[check]]
+file = "quota.yaml"
+path = "spec.hard"
+only_keys = ["requests.cpu", "requests.memory", "pods"]
+message = "hard has three totals: requests.cpu, requests.memory and pods."
+
+[[check]]
+file = "quota.yaml"
+path = 'spec.hard["requests.cpu"]'
+one_of = ["3", 3]
+message = "The room can reserve 3 processors: requests.cpu."
+
+[[check]]
+file = "quota.yaml"
+path = 'spec.hard["requests.memory"]'
+equals = "6Gi"
+message = "The room can reserve 6Gi of memory: requests.memory."
+
+[[check]]
+file = "quota.yaml"
+path = "spec.hard.pods"
+one_of = ["15", 15]
+message = "There can be 15 Pods."
+
+[[check]]
+file = "defaults.yaml"
+path = "metadata"
+equals = { name = "defaults", namespace = "bakery" }
+message = "The LimitRange is defaults, in the namespace bakery."
+
+[[check]]
+file = "defaults.yaml"
+path = "spec.limits"
+len = 1
+message = "One item in limits, for type: Container."
+
+[[check]]
+file = "defaults.yaml"
+path = "spec.limits[0].type"
+equals = "Container"
+message = "The type is Container."
+
+[[check]]
+file = "defaults.yaml"
+path = "spec.limits[0].defaultRequest"
+equals = { cpu = "50m", memory = "64Mi" }
+message = "The reservation of who says nothing is defaultRequest: cpu: 50m and memory: 64Mi."
+
+[[check]]
+file = "defaults.yaml"
+path = "spec.limits[0].default"
+equals = { memory = "128Mi" }
+message = "The limit of who says nothing is default, with memory: 128Mi only."
+'''
+
+[unit.step.project.solution]
+"quota.yaml" = '''
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: budget
+  namespace: bakery
+spec:
+  hard:
+    requests.cpu: "3"
+    requests.memory: 6Gi
+    pods: "15"
+'''
+"defaults.yaml" = '''
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: bakery
+spec:
+  limits:
+    - type: Container
+      defaultRequest: {cpu: 50m, memory: 64Mi}
+      default: {memory: 128Mi}
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -5842,6 +6898,23 @@ instructions = '''
 - the Deployment's container already loads the ConfigMap — keep that reference working.
 
 The file must end up with exactly five documents.
+'''
+hints = [
+  { en = "The Deployment already has a namespace, and it is not the right one.", pt = "O Deployment já tem um namespace, e não é o certo." },
+  { en = "A line with `---` separates the documents. Put the Namespace first, and the ResourceQuota after it.", pt = "Uma linha com `---` separa os documentos. Põe o Namespace primeiro, e a ResourceQuota a seguir." },
+]
+[unit.step.pt]
+title = "Muda a loja para o seu namespace"
+intro = "Põe todos os objectos da aplicação no namespace shop, com uma quota."
+instructions = '''
+O `app.yaml` tem os objectos da loja. Faz dele uma aplicação completa, no seu namespace:
+
+- acrescenta, como **primeiro** documento, um `Namespace` com o nome `shop`;
+- põe o `ConfigMap`, o `Deployment` e o `Service` que já existem (todos com o nome `web`) no namespace `shop` (o próprio Namespace fica sem namespace: é do cluster inteiro);
+- acrescenta uma `ResourceQuota` com o nome `budget`, no `shop`, com os totais `requests.cpu: "2"`, `requests.memory: 2Gi` e `pods: "10"` em `hard`;
+- o contentor do Deployment já carrega o ConfigMap: mantém essa referência a funcionar.
+
+O ficheiro tem de acabar com exactamente cinco documentos.
 '''
 
 [unit.step.project]
@@ -6030,143 +7103,733 @@ spec:
 [[unit]]
 id = "k8s-u9-ingress"
 title = "Ingress: HTTP routes into the cluster"
-level = "advanced"
+intro = '''
+Your site has a front page, an API and a blog, each one in its Service. Outside there is only one address. An **Ingress** is the person at the door: it reads what each request asks for, and sends it to the right Service.
+'''
 difficulty = 9
-intro = "An Ingress routes external HTTP(S) requests, by host and path, to Services."
-concepts = '''
-A Service makes Pods reachable *inside* the cluster. To route outside HTTP traffic — by **host name**
-and **URL path** — to several Services behind one address, you write an **Ingress**
-(`networking.k8s.io/v1`):
+level = "advanced"
 
-```yaml
-spec:
-  ingressClassName: nginx            # which controller handles it
-  tls:
-    - hosts: [shop.example.com]
-      secretName: shop-tls           # a kubernetes.io/tls Secret with the certificate
-  rules:
-    - host: shop.example.com
-      http:
-        paths:
-          - path: /api
-            pathType: Prefix
-            backend:
-              service:
-                name: api            # a Service in the SAME namespace
-                port: {number: 8000} # or {name: http}
-```
-
-- An Ingress does nothing without an **Ingress controller** running in the cluster (ingress-nginx,
-  Traefik, HAProxy, a cloud load balancer…). `ingressClassName` says which one should handle it.
-- **`pathType`** is required: `Exact` (only that path), `Prefix` (that path and everything below it,
-  matched element by element: `/api` matches `/api` and `/api/orders`, not `/apiv2`) or
-  `ImplementationSpecific`.
-- When several paths match, the **longest** wins, so `/api` beats `/` for `/api/orders`.
-- The backend Service and port must exist, in the **same namespace** as the Ingress; the port is the
-  *Service* port (not the container port).
-- **TLS**: each entry lists hosts and the name of a Secret of type `kubernetes.io/tls`. Tools such as
-  cert-manager create that Secret for you; it is never written by hand into Git.
-
-The Gateway API (`gateway.networking.k8s.io`) is the newer, more expressive successor; the Ingress
-remains the most widely deployed and is stable.
-
-Official docs: https://kubernetes.io/docs/concepts/services-networking/ingress/
+[unit.pt]
+title = "Ingress: caminhos HTTP para dentro do cluster"
+intro = '''
+O teu site tem uma página de entrada, uma API e um blogue, cada um no seu Service. Lá fora só há um endereço. Um **Ingress** é a pessoa à porta: lê o que cada pedido quer, e manda-o para o Service certo.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c9-ingress"
-title = "Host, path, backend"
+id = "k8s-u9-lesson"
+title = "The person at the door"
 points = 5
 difficulty = 9
 intro = '''
-How an Ingress maps a request to a Service.
+By the name of the site, and by the path.
 '''
-body = '''
-For each request the controller looks at the **host** header, then the longest matching **path**, and
-sends it to that rule's **backend**: a Service name and a Service port.
-
-Three things to verify when you write one: the backend Service exists in the same namespace, the
-port is one the Service exposes, and every path has a `pathType`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d9-ingress"
-title = "A simple Ingress"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
+[unit.step.pt]
+title = "A pessoa à porta"
 intro = '''
-One host, one path, one backend.
+Pelo nome do site, e pelo caminho.
 '''
-prompt = '''
-Type the Ingress.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "door"
+md.en = '''
+## Two questions
+
+A request from outside has a **host** and a **path**. In `http://food.example.com/api/orders`, the host is `food.example.com` and the path is `/api/orders`.
+
+An Ingress has a list of `rules`. For each host, there is a list of `paths`, and each path says to which Service the request goes: its **backend**.
+
+- `port` is the port of the **Service**, by `number` or by `name`;
+- `pathType: Prefix` means "this path and everything below it".
 '''
-target = '''
+md.pt = '''
+## Duas perguntas
+
+Um pedido de fora tem um **host** e um **caminho** (path). Em `http://food.example.com/api/orders`, o host é `food.example.com` e o caminho é `/api/orders`.
+
+Um Ingress tem uma lista de `rules` (regras). Para cada host, há uma lista de `paths`, e cada caminho diz para que Service vai o pedido: o seu **backend**.
+
+- a `port` é a porta do **Service**, por `number` ou por `name`;
+- `pathType: Prefix` quer dizer «este caminho e tudo o que está por baixo».
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "first"
+code = '''
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: web
+  name: food
 spec:
-  ingressClassName: nginx
+  ingressClassName: traefik
   rules:
-    - host: blog.example.com
+    - host: food.example.com
       http:
         paths:
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: web
+                name: site
                 port:
                   number: 80
 '''
-line_comments = [
-  "Ingresses are in the networking group.",
-  "HTTP routing into the cluster.",
-  "Identity.",
-  "The name.",
-  "Desired state.",
-  "The controller that should implement it.",
-  "Routing rules.",
-  "Requests for this host…",
-  "…over HTTP…",
-  "…are matched by path:",
-  "Everything…",
-  "…below `/` (required field).",
-  "Goes to…",
-  "…a Service…",
-  "…named web…",
-  "…on its port…",
-  "…80 (the Service port, not the container's).",
-]
-explanation = "Without an Ingress controller watching the class `nginx`, this object is stored but nothing routes."
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d9-tls"
-title = "TLS on an Ingress"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-Serving HTTPS with a certificate Secret.
-'''
-prompt = '''
-Type the Ingress with a TLS section. The backend port is referenced by name.
-'''
-target = '''
+output = '''
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: blog
+  name: food
 spec:
-  ingressClassName: nginx
-  tls:
-    - hosts: [blog.example.com]
-      secretName: blog-tls
+  ingressClassName: traefik
   rules:
+  - host: food.example.com
+    http:
+      paths:
+      - backend:
+          service:
+            name: site
+            port:
+              number: 80
+        path: /
+        pathType: Prefix
+
+dxtutor read Ingress/food, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+Everything for `food.example.com` goes to the Service `site`. It is a long way down to the number 80, but the shape is always the same.
+'''
+note.pt = '''
+Tudo para `food.example.com` vai para o Service `site`. É um longo caminho até ao número 80, mas a forma é sempre a mesma.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "controller"
+tone = "key"
+md.en = '''
+The Ingress is only the list of rules. The one who reads it and receives the requests is a program in the cluster, the **Ingress controller**: Traefik, HAProxy, or the one of your cloud. `ingressClassName` says which one. Without a controller, Kubernetes accepts the Ingress and nothing happens.
+'''
+md.pt = '''
+O Ingress é só a lista de regras. Quem a lê e recebe os pedidos é um programa do cluster, o **controlador de Ingress**: o Traefik, o HAProxy, ou o da tua nuvem. O `ingressClassName` diz qual. Sem controlador, o Kubernetes aceita o Ingress e não acontece nada.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-type"
+code = '''
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: food
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: food.example.com
+      http:
+        paths:
+          - path: /
+            backend:
+              service:
+                name: site
+                port:
+                  number: 80
+'''
+error = "`spec.rules[0].http.paths[0].pathType` is missing: it is required"
+fixed = '''
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: food
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: food.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: site
+                port:
+                  number: 80
+'''
+note.en = '''
+Old examples on the internet do not have `pathType`. Today it is required in each path.
+'''
+note.pt = '''
+Os exemplos antigos da internet não têm `pathType`. Hoje é obrigatório em cada caminho.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "many"
+md.en = '''
+## Several paths
+
+A site can have several paths, each to its Service. When more than one matches, **the longest wins**, and the order in the file does not matter.
+
+The two types that you use are:
+
+- `Prefix`: `/api` takes `/api` and `/api/orders`, but not `/apiary`. It compares whole pieces, between the `/`;
+- `Exact`: only that path, letter by letter.
+'''
+md.pt = '''
+## Vários caminhos
+
+Um site pode ter vários caminhos, cada um para o seu Service. Quando serve mais do que um, **ganha o mais comprido**, e a ordem no ficheiro não interessa.
+
+Os dois tipos que usas são:
+
+- `Prefix`: `/api` apanha `/api` e `/api/orders`, mas não `/apiary`. Compara pedaços inteiros, entre as `/`;
+- `Exact`: só esse caminho, letra por letra.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "longest"
+code = '''
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: food
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: food.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: site, port: {number: 80}}}
+          - path: /api
+            pathType: Prefix
+            backend: {service: {name: orders, port: {name: http}}}
+'''
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "request", value = "\"food.example.com/api/orders\"" },
+]
+[unit.step.lesson.frames.note]
+en = "A request arrives. This rule is for its host."
+pt = "Chega um pedido. Esta regra é para o host dele."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "request", value = "\"food.example.com/api/orders\"" },
+  { name = "best", value = "\"/\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Everything is below `/`, so this path matches. But perhaps there is a better one."
+pt = "Tudo está por baixo de `/`, por isso este caminho serve. Mas talvez haja um melhor."
+
+[[unit.step.lesson.frames]]
+line = 14
+stack = [
+  { name = "request", value = "\"food.example.com/api/orders\"" },
+  { name = "best", value = "\"/api\"" },
+]
+[unit.step.lesson.frames.note]
+en = "This one matches too, and is longer. It wins."
+pt = "Este também serve, e é mais comprido. Ganha."
+
+[[unit.step.lesson.frames]]
+line = 16
+stack = [
+  { name = "request", value = "\"food.example.com/api/orders\"" },
+  { name = "best", value = "\"/api\"" },
+  { name = "goes_to", value = "\"orders, port http\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The request goes to the Service `orders`, with the whole path: the program receives `/api/orders`."
+pt = "O pedido vai para o Service `orders`, com o caminho inteiro: o programa recebe `/api/orders`."
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which"
+question.en = "With the same Ingress, where does `food.example.com/apiary` go?"
+question.pt = "Com o mesmo Ingress, para onde vai `food.example.com/apiary`?"
+options = [
+  { en = "To `orders`, because it starts with `/api`", pt = "Para o `orders`, porque começa por `/api`" },
+  { en = "To `site`", pt = "Para o `site`" },
+  { en = "Nowhere", pt = "Para lado nenhum" },
+]
+answer = 1
+why.en = "`Prefix` compares whole pieces, and `apiary` is not `api`. What is left is `/`, which takes everything."
+why.pt = "O `Prefix` compara pedaços inteiros, e `apiary` não é `api`. Sobra o `/`, que apanha tudo."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "backend"
+md.en = '''
+## The right port
+
+The chain now is: Ingress, Service, Pod. The Ingress only knows the **Service**, so the port that it uses is the `port` of the Service, and never the one of the container.
+
+The Service also has to be in the **same namespace** as the Ingress.
+'''
+md.pt = '''
+## A porta certa
+
+A cadeia agora é: Ingress, Service, Pod. O Ingress só conhece o **Service**, por isso a porta que usa é a `port` do Service, e nunca a do contentor.
+
+O Service também tem de estar no **mesmo namespace** do Ingress.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "container-port"
+code = '''
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: food
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: food.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: site, port: {number: 8080}}}
+
+### service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: site
+spec:
+  selector: {app: site}
+  ports:
+    - port: 80
+      targetPort: 8080
+'''
+error = "Service \"site\" has no port 8080"
+fixed = '''
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: food
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: food.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: site, port: {number: 80}}}
+
+### service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: site
+spec:
+  selector: {app: site}
+  ports:
+    - port: 80
+      targetPort: 8080
+'''
+note.en = '''
+8080 is the port of the container. The door of the Service is 80. Kubernetes accepts the wrong number, and the visitors see an error page.
+'''
+note.pt = '''
+A 8080 é a porta do contentor. A porta do Service é a 80. O Kubernetes aceita o número errado, e quem visita vê uma página de erro.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "tls"
+md.en = '''
+## The padlock
+
+For `https` the door needs a **certificate**, a file that proves that the site is yours. It is kept in a Secret, and the Ingress says its name in `tls`, with the list of hosts.
+
+Do not write that Secret by hand, and never put it in Git. A program such as cert-manager asks for the certificate, saves it in the Secret, and renews it.
+'''
+md.pt = '''
+## O cadeado
+
+Para o `https` a porta precisa de um **certificado**, um ficheiro que prova que o site é teu. Guarda-se num Secret, e o Ingress diz o nome dele em `tls`, com a lista de hosts.
+
+Não escrevas esse Secret à mão, e nunca o ponhas no Git. Um programa como o cert-manager pede o certificado, guarda-o no Secret, e renova-o.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "https"
+code = '''
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: food
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [food.example.com]
+      secretName: food-tls
+  rules:
+    - host: food.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: site, port: {number: 80}}}
+'''
+output = '''
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: food
+spec:
+  ingressClassName: traefik
+  rules:
+  - host: food.example.com
+    http:
+      paths:
+      - backend:
+          service:
+            name: site
+            port:
+              number: 80
+        path: /
+        pathType: Prefix
+  tls:
+  - hosts:
+    - food.example.com
+    secretName: food-tls
+
+dxtutor read Ingress/food, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+The host appears twice: in `tls`, for the certificate, and in `rules`, for the way. The padlock ends at the door: inside the cluster, the request goes on to port 80.
+'''
+note.pt = '''
+O host aparece duas vezes: em `tls`, para o certificado, e em `rules`, para o caminho. O cadeado acaba à porta: dentro do cluster, o pedido segue para a porta 80.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "Field", pt = "Campo" },
+  { en = "What it says", pt = "O que diz" },
+]
+rows = [
+  [
+    { en = "`ingressClassName`", pt = "`ingressClassName`" },
+    { en = "which controller reads these rules", pt = "que controlador lê estas regras" },
+  ],
+  [
+    { en = "`rules[].host`", pt = "`rules[].host`" },
+    { en = "the name of the site", pt = "o nome do site" },
+  ],
+  [
+    { en = "`pathType: Prefix`", pt = "`pathType: Prefix`" },
+    { en = "the path and everything below it", pt = "o caminho e tudo o que está por baixo" },
+  ],
+  [
+    { en = "`pathType: Exact`", pt = "`pathType: Exact`" },
+    { en = "only that path", pt = "só esse caminho" },
+  ],
+  [
+    { en = "`backend.service`", pt = "`backend.service`" },
+    { en = "the Service and its port", pt = "o Service e a porta dele" },
+  ],
+  [
+    { en = "`tls`", pt = "`tls`" },
+    { en = "the hosts with `https` and the Secret of the certificate", pt = "os hosts com `https` e o Secret do certificado" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u9-x1-lost"
+title = "Lost at the door"
+points = 25
+difficulty = 9
+task = "fix"
+intro = "The rules are there, and the visitors see an error."
+instructions = '''
+The Services of `services.yaml` are right. **Fix** `ingress.yaml`, so that at `bakery.example.com`:
+
+- `/orders`, and everything below it, goes to the Service `orders`, on its port with the name `http`;
+- everything else goes to the Service `shop`, on its port `80`.
+'''
+hints = [
+  { en = "There are four mistakes: one type, one name of a Service, and two ports.", pt = "Há quatro erros: um tipo, um nome de um Service, e duas portas." },
+  { en = "In each Service, the Ingress uses `port` and `name`. `targetPort` is not for it.", pt = "Em cada Service, o Ingress usa `port` e `name`. A `targetPort` não é para ele." },
+]
+[unit.step.pt]
+title = "Perdidos à porta"
+intro = "As regras estão lá, e quem visita vê um erro."
+instructions = '''
+Os Services do `services.yaml` estão certos. **Corrige** o `ingress.yaml`, para que em `bakery.example.com`:
+
+- o `/orders`, e tudo o que está por baixo, vá para o Service `orders`, na porta dele com o nome `http`;
+- tudo o resto vá para o Service `shop`, na porta `80` dele.
+'''
+
+[unit.step.project]
+main = "ingress.yaml"
+readonly = ["services.yaml"]
+explanation = '''
+Kubernetes would accept all four mistakes. The Ingress talks only to the Service, so the port of the container never appears in it.
+'''
+
+[unit.step.project.starter]
+"ingress.yaml" = '''
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bakery
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: bakery.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Exact
+            backend:
+              service:
+                name: shop
+                port:
+                  number: 8080
+          - path: /orders
+            pathType: Prefix
+            backend:
+              service:
+                name: order
+                port:
+                  name: web
+'''
+"services.yaml" = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop
+spec:
+  selector:
+    app: shop
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+spec:
+  selector:
+    app: orders
+  ports:
+    - name: http
+      port: 8000
+      targetPort: web
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "ingress.yaml"
+path = "spec.rules"
+len = 1
+message = "Keep one rule, for bakery.example.com."
+
+[[check]]
+file = "ingress.yaml"
+path = "spec.rules[0].host"
+equals = "bakery.example.com"
+message = "The host is bakery.example.com."
+
+[[check]]
+file = "ingress.yaml"
+path = "spec.rules[0].http.paths"
+len = 2
+message = "Keep the two paths, / and /orders."
+
+[[check]]
+file = "ingress.yaml"
+path = "spec.rules[0].http.paths[*].pathType"
+one_of = ["Prefix"]
+message = "With Exact, the path / takes only the first page. For everything below it, use Prefix."
+
+[[check]]
+file = "ingress.yaml"
+path = "spec.rules[0].http.paths[*].backend.service.name"
+among = { file = "services.yaml", path = "metadata.name" }
+message = "One backend is not a Service of services.yaml. Look at the names."
+
+[[check]]
+file = "ingress.yaml"
+path = "spec.rules[0].http.paths[path=/].backend.service"
+equals = { name = "shop", port = { number = 80 } }
+message = "/ goes to the Service shop, on port 80. 8080 is the port of the container."
+
+[[check]]
+file = "ingress.yaml"
+path = "spec.rules[0].http.paths[path=/orders].backend.service"
+equals = { name = "orders", port = { name = "http" } }
+message = "/orders goes to the Service orders, on the port of the Service with the name http."
+'''
+
+[unit.step.project.solution]
+"ingress.yaml" = '''
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bakery
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: bakery.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: shop
+                port:
+                  number: 80
+          - path: /orders
+            pathType: Prefix
+            backend:
+              service:
+                name: orders
+                port:
+                  name: http
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u9-x2-two-sites"
+title = "Two sites, one door"
+points = 30
+difficulty = 9
+task = "complete"
+intro = "One rule for each host, and one certificate for both."
+instructions = '''
+**Complete** `ingress.yaml`. The same door serves two sites:
+
+- `food.example.com` goes to the Service `food`, and `blog.example.com` to the Service `blog`. Both use the path `/` with `Prefix`, and port number `80`;
+- both have `https`, with **one** item in `tls`: the two hosts, in this order, and the Secret `sites-tls`.
+'''
+hints = [
+  { en = "A new host is a new item of `rules`: it starts with `- host:`, in the same column as the first.", pt = "Um host novo é um elemento novo de `rules`: começa com `- host:`, na mesma coluna do primeiro." },
+  { en = "`tls:` is in the column of `rules:`, and its item has `hosts` (a list) and `secretName`.", pt = "`tls:` fica na coluna de `rules:`, e o elemento dele tem `hosts` (uma lista) e `secretName`." },
+]
+[unit.step.pt]
+title = "Dois sites, uma porta"
+intro = "Uma regra para cada host, e um certificado para os dois."
+instructions = '''
+**Completa** o `ingress.yaml`. A mesma porta serve dois sites:
+
+- `food.example.com` vai para o Service `food`, e `blog.example.com` para o Service `blog`. Os dois usam o caminho `/` com `Prefix`, e a porta número `80`;
+- os dois têm `https`, com **um** elemento em `tls`: os dois hosts, por esta ordem, e o Secret `sites-tls`.
+'''
+
+[unit.step.project]
+main = "ingress.yaml"
+readonly = []
+explanation = '''
+The two sites share the address and the door, and what separates them is the host. A request for another host matches no rule.
+'''
+
+[unit.step.project.starter]
+"ingress.yaml" = '''
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sites
+spec:
+  ingressClassName: traefik
+  # TODO: the certificate
+  rules:
+    - host: food.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: food
+                port:
+                  number: 80
+    # TODO: the second site
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "ingress.yaml"
+path = "spec.ingressClassName"
+equals = "traefik"
+message = "Keep ingressClassName: traefik."
+
+[[check]]
+file = "ingress.yaml"
+path = "spec.tls"
+equals = [{ hosts = ["food.example.com", "blog.example.com"], secretName = "sites-tls" }]
+message = "tls has one item: hosts with food.example.com and blog.example.com, and secretName: sites-tls."
+
+[[check]]
+file = "ingress.yaml"
+path = "spec.rules"
+len = 2
+message = "There are two rules, one for each host."
+
+[[check]]
+file = "ingress.yaml"
+path = "spec.rules[host=food.example.com].http.paths[path=/].backend.service"
+equals = { name = "food", port = { number = 80 } }
+message = "food.example.com goes to the Service food, on port 80."
+
+[[check]]
+file = "ingress.yaml"
+path = "spec.rules[host=blog.example.com].http.paths[path=/].backend.service"
+equals = { name = "blog", port = { number = 80 } }
+message = "blog.example.com goes to the Service blog, on port 80."
+
+[[check]]
+file = "ingress.yaml"
+path = "spec.rules[*].http.paths[*].pathType"
+one_of = ["Prefix"]
+message = "Each path needs pathType: Prefix."
+'''
+
+[unit.step.project.solution]
+"ingress.yaml" = '''
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sites
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - food.example.com
+        - blog.example.com
+      secretName: sites-tls
+  rules:
+    - host: food.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: food
+                port:
+                  number: 80
     - host: blog.example.com
       http:
         paths:
@@ -6176,31 +7839,8 @@ spec:
               service:
                 name: blog
                 port:
-                  name: http
+                  number: 80
 '''
-line_comments = [
-  "Networking group.",
-  "An Ingress.",
-  "Identity.",
-  "The name.",
-  "Desired state.",
-  "The controller.",
-  "HTTPS termination.",
-  "The hosts the certificate covers…",
-  "…stored in this kubernetes.io/tls Secret (made by cert-manager, not by hand).",
-  "Rules.",
-  "The same host.",
-  "HTTP.",
-  "Paths.",
-  "Everything.",
-  "Prefix match.",
-  "Backend.",
-  "A Service.",
-  "Named blog.",
-  "Its port…",
-  "…by the Service port's name.",
-]
-explanation = "The controller presents the certificate from `blog-tls` for `blog.example.com` and forwards decrypted requests to the Service."
 
 [[unit.step]]
 kind = "challenge"
@@ -6222,6 +7862,22 @@ instructions = '''
   number `80`.
 
 Every backend must be a Service of `services.yaml`, on a port that Service exposes.
+'''
+hints = [
+  { en = "The path that is there has a Service that does not exist, the wrong port, and no `pathType`.", pt = "O caminho que lá está tem um Service que não existe, a porta errada, e falta-lhe o `pathType`." },
+  { en = "One item of `paths` for `/api` and another for `/`. Outside `rules`, `ingressClassName` and `tls`.", pt = "Um elemento de `paths` para `/api` e outro para `/`. Fora de `rules`, o `ingressClassName` e o `tls`." },
+]
+[unit.step.pt]
+title = "Os caminhos da loja"
+intro = "Manda o /api para a API e tudo o resto para o site, por HTTPS."
+instructions = '''
+O `services.yaml` (só de leitura) define os Services `web` (porta 80) e `api` (porta 8000, com o nome `http`). Escreve o `ingress.yaml`: um Ingress com o nome `shop` que
+
+- usa a classe de ingress `nginx`;
+- trata do TLS para `shop.example.com` com o Secret `shop-tls`;
+- para o host `shop.example.com`, manda o caminho `/api` (pathType `Prefix`) para o Service `api`, na porta dele com o **nome** `http`, e o caminho `/` (pathType `Prefix`) para o Service `web`, na porta número `80`.
+
+Cada backend tem de ser um Service do `services.yaml`, numa porta que esse Service expõe.
 '''
 
 [unit.step.project]
@@ -6373,142 +8029,778 @@ spec:
 [[unit]]
 id = "k8s-u10-kustomize"
 title = "Kustomize: one base, many environments"
-level = "advanced"
+intro = '''
+Your application runs in two places: one for tests, with one copy, and the real one, with four. Almost all the YAML is equal. If you copy the files, one day you change one copy and forget the other. **Kustomize** keeps one base, and each place writes only what is different.
+'''
 difficulty = 10
-intro = "Kustomize builds environment-specific manifests from a shared base, without templates — and kubectl runs it locally."
-concepts = '''
-The same application runs in several environments that differ in a few places: the namespace, the
-number of replicas, the image tag, a label. Copying the manifests per environment drifts; templates
-(`{{ .Values.x }}`) make YAML that is no longer YAML. **Kustomize** takes a third path: plain manifests
-plus a `kustomization.yaml` that says how to *transform* them. It is built into kubectl:
-`kubectl kustomize <dir>` prints the result, `kubectl apply -k <dir>` applies it. Building is
-entirely **local** — which is why this course can grade it offline.
+level = "advanced"
 
-A typical layout:
-
-```
-base/            deployment.yaml, service.yaml, kustomization.yaml
-overlays/prod/   kustomization.yaml   (resources: ["../../base"] + changes)
-```
-
-The fields you use most in an overlay (Kustomize v5):
-
-| Field | Effect |
-|---|---|
-| `resources` | files or directories to include (a base is a directory with its own kustomization) |
-| `namespace` | sets `metadata.namespace` on every namespaced object |
-| `namePrefix` / `nameSuffix` | renames every object — and updates references to them (a Deployment's ConfigMap, an Ingress backend) |
-| `labels` | adds labels; with `includeSelectors: true` also to selectors (the deprecated `commonLabels` always did, which breaks immutable selectors) |
-| `images` | changes an image's `newName`, `newTag` or `digest` wherever it is used |
-| `replicas` | sets `count` for a named workload |
-| `patches` | strategic-merge or JSON patches, from a file (`path`) or inline (`patch`) |
-| `configMapGenerator` / `secretGenerator` | generate objects with a content hash in the name, so changing a value rolls the Pods |
-
-`bases`, `commonLabels`, `patchesStrategicMerge` and `vars` are deprecated in v5: use `resources`,
-`labels`, `patches` and `replacements`. Remote bases (`github.com/...`) and Helm charts exist, but they
-fetch from the network; this course uses local files only.
-
-Official docs: https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/ and the
-reference at https://kubectl.docs.kubernetes.io/references/kustomize/kustomization/
+[unit.pt]
+title = "Kustomize: uma base, muitos ambientes"
+intro = '''
+A tua aplicação corre em dois sítios: um para testes, com uma cópia, e o verdadeiro, com quatro. Quase todo o YAML é igual. Se copiares os ficheiros, um dia mudas uma cópia e esqueces-te da outra. O **Kustomize** guarda uma só base, e cada sítio escreve apenas o que é diferente.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c10-kustomize"
-title = "Transform, do not template"
+id = "k8s-u10-lesson"
+title = "Only the differences"
 points = 5
 difficulty = 10
 intro = '''
-A base that never changes, and overlays that say only what differs.
+One base that nobody copies, and a small file for each environment.
 '''
-body = '''
-An overlay lists the base in `resources` and then only the **differences**: namespace, prefix, image
-tag, replicas, labels, patches. `kubectl kustomize overlays/prod` prints the final YAML — the
-challenges of this unit run exactly that command, offline, and check its output.
+[unit.step.pt]
+title = "Só as diferenças"
+intro = '''
+Uma base que ninguém copia, e um ficheiro pequeno para cada ambiente.
+'''
 
-Names change with `namePrefix`, and Kustomize rewrites the references to them; label selectors are
-left alone unless you ask (`includeSelectors: true`), because a Deployment's selector cannot change.
+[[unit.step.lesson]]
+kind = "text"
+id = "recipe"
+md.en = '''
+## A recipe for the YAML
+
+Kustomize already comes inside `kubectl`. It reads a file called `kustomization.yaml`, which is a recipe:
+
+- in `resources` you write which files to join;
+- in the other fields you write what to change in them.
+
+`kubectl kustomize <folder>` shows the result and sends nothing to the cluster. Your files do not change either.
+
+In these programs, the line `### $` is the command, and the other lines with `###` are the names of the files.
 '''
+md.pt = '''
+## Uma receita para o YAML
+
+O Kustomize já vem dentro do `kubectl`. Lê um ficheiro chamado `kustomization.yaml`, que é uma receita:
+
+- em `resources` escreves que ficheiros juntar;
+- nos outros campos escreves o que mudar neles.
+
+`kubectl kustomize <pasta>` mostra o resultado e não envia nada para o cluster. Os teus ficheiros também não mudam.
+
+Nestes programas, a linha `### $` é o comando, e as outras linhas com `###` são os nomes dos ficheiros.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "recipe-first"
+code = '''
+### menu/kustomization.yaml
+resources:
+  - hours.yaml
+namespace: kitchen
+
+### menu/hours.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hours
+data:
+  OPEN: "12:00"
+
+### $ kubectl kustomize menu
+'''
+output = '''
+apiVersion: v1
+data:
+  OPEN: "12:00"
+kind: ConfigMap
+metadata:
+  name: hours
+  namespace: kitchen
+
+dxtutor read ConfigMap/hours, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+The file has no namespace, and the result has one. With twenty files, it would still be one line in the recipe.
+'''
+note.pt = '''
+O ficheiro não tem namespace, e o resultado tem. Com vinte ficheiros, continuava a ser uma linha na receita.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "overlay"
+md.en = '''
+## A base and an overlay
+
+The usual shape has two kinds of folder:
+
+- the **base** has the complete manifests, and a recipe that joins them;
+- an **overlay** is a folder for one environment. Its `resources` point to the base, and the rest are the differences.
+
+These are the changes that you use most:
+
+- `namespace` puts everything in one namespace;
+- `namePrefix` puts something before each name;
+- `images` changes the tag of an image;
+- `replicas` changes the number of copies.
+'''
+md.pt = '''
+## Uma base e um overlay
+
+A forma habitual tem dois tipos de pasta:
+
+- a **base** tem os manifestos completos, e uma receita que os junta;
+- um **overlay** é uma pasta para um ambiente. O `resources` dele aponta para a base, e o resto são as diferenças.
+
+Estas são as mudanças que mais usas:
+
+- o `namespace` põe tudo num namespace;
+- o `namePrefix` põe alguma coisa antes de cada nome;
+- o `images` muda a etiqueta de uma imagem;
+- o `replicas` muda o número de cópias.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "overlay-prod"
+code = '''
+### base/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.4
+
+### base/kustomization.yaml
+resources:
+  - deployment.yaml
+
+### overlays/prod/kustomization.yaml
+resources:
+  - ../../base
+namespace: prod
+images:
+  - name: nginx
+    newTag: 1.27.5
+replicas:
+  - name: menu
+    count: 4
+
+### $ kubectl kustomize overlays/prod
+'''
+output = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+  namespace: prod
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: menu
+  template:
+    metadata:
+      labels:
+        app: menu
+    spec:
+      containers:
+      - image: nginx:1.27.5
+        name: menu
+
+dxtutor read Deployment/menu, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+Three differences: the namespace, the tag and the number of copies. `../../base` goes up two folders, from `prod` to `overlays` and then out of it, and enters `base`.
+'''
+note.pt = '''
+Três diferenças: o namespace, a etiqueta e o número de cópias. `../../base` sobe duas pastas, de `prod` para `overlays` e depois para fora dela, e entra em `base`.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "changes"
+code = '''
+### base/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector: {app: menu}
+  ports:
+    - port: 80
+
+### base/kustomization.yaml
+resources:
+  - service.yaml
+
+### test/kustomization.yaml
+resources:
+  - ../base
+namespace: test
+namePrefix: test-
+
+### $ kubectl kustomize test
+'''
+
+[[unit.step.lesson.frames]]
+line = 17
+stack = [
+  { name = "name", value = "\"menu\"" },
+  { name = "selector", value = "\"app: menu\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Kustomize starts with the base, just as it is."
+pt = "O Kustomize começa pela base, tal como está."
+
+[[unit.step.lesson.frames]]
+line = 18
+stack = [
+  { name = "name", value = "\"menu\"" },
+  { name = "namespace", value = "\"test\"" },
+  { name = "selector", value = "\"app: menu\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Every object receives the namespace."
+pt = "Todos os objectos recebem o namespace."
+
+[[unit.step.lesson.frames]]
+line = 19
+stack = [
+  { name = "name", value = "\"test-menu\"" },
+  { name = "namespace", value = "\"test\"" },
+  { name = "selector", value = "\"app: menu\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The name changes. The selector does not: it is a label, not a name. If a Service or a ConfigMap changes name, Kustomize also corrects the places that mention it, such as an Ingress or an `envFrom`."
+pt = "O nome muda. O selector não: é uma etiqueta, não um nome. Se um Service ou um ConfigMap mudar de nome, o Kustomize também corrige os sítios que falam dele, como um Ingress ou um `envFrom`."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-such-name"
+code = '''
+### base/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5
+
+### base/kustomization.yaml
+resources:
+  - deployment.yaml
+
+### test/kustomization.yaml
+resources:
+  - ../base
+namePrefix: test-
+replicas:
+  - name: nginx
+    count: 2
+
+### $ kubectl kustomize test
+'''
+error = "nginx"
+fixed = '''
+### base/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5
+
+### base/kustomization.yaml
+resources:
+  - deployment.yaml
+
+### test/kustomization.yaml
+resources:
+  - ../base
+namePrefix: test-
+replicas:
+  - name: menu
+    count: 2
+
+### $ kubectl kustomize test
+'''
+note.en = '''
+`replicas` wants the name of the **Deployment**, `menu`. `nginx` is the name of the image, and there is no object with that name.
+'''
+note.pt = '''
+O `replicas` quer o nome do **Deployment**, `menu`. O `nginx` é o nome da imagem, e não há nenhum objecto com esse nome.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "image-name"
+question.en = "A container has `image: ghcr.io/food/menu:1.0`. What do you write in `images`, to use the tag `1.1`?"
+question.pt = "Um contentor tem `image: ghcr.io/food/menu:1.0`. O que escreves em `images`, para usar a etiqueta `1.1`?"
+options = [
+  { en = "`name: ghcr.io/food/menu` and `newTag: \"1.1\"`", pt = "`name: ghcr.io/food/menu` e `newTag: \"1.1\"`" },
+  { en = "`name: menu` and `newTag: \"1.1\"`", pt = "`name: menu` e `newTag: \"1.1\"`" },
+  { en = "`name: ghcr.io/food/menu:1.0` and `newTag: \"1.1\"`", pt = "`name: ghcr.io/food/menu:1.0` e `newTag: \"1.1\"`" },
+]
+answer = 0
+why.en = "It is the complete name of the image, without the tag. The name of the container does not matter. And `\"1.1\"` has quotation marks, because without them YAML reads a number."
+why.pt = "É o nome completo da imagem, sem a etiqueta. O nome do contentor não interessa. E o `\"1.1\"` leva aspas, porque sem elas o YAML lê um número."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "labels"
+md.en = '''
+## Labels, with care
+
+`labels` puts a label on every object. It has one important option:
+
+- with `includeSelectors: false`, only the `metadata` of the objects changes;
+- with `includeSelectors: true`, the selectors change too.
+
+The selector of a Deployment that already exists **cannot change**. So for a label such as `env: prod`, use `false`. In old examples you find `commonLabels`, which always changes the selectors.
+'''
+md.pt = '''
+## Etiquetas, com cuidado
+
+O `labels` põe uma etiqueta em todos os objectos. Tem uma opção importante:
+
+- com `includeSelectors: false`, só muda o `metadata` dos objectos;
+- com `includeSelectors: true`, mudam também os selectors.
+
+O selector de um Deployment que já existe **não pode mudar**. Por isso, para uma etiqueta como `env: prod`, usa `false`. Nos exemplos antigos encontras o `commonLabels`, que muda sempre os selectors.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "env-label"
+code = '''
+### base/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector:
+    app: menu
+  ports:
+    - port: 80
+
+### base/kustomization.yaml
+resources:
+  - service.yaml
+
+### prod/kustomization.yaml
+resources:
+  - ../base
+labels:
+  - pairs:
+      env: prod
+    includeSelectors: false
+
+### $ kubectl kustomize prod
+'''
+output = '''
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    env: prod
+  name: menu
+spec:
+  ports:
+  - port: 80
+  selector:
+    app: menu
+
+dxtutor read Service/menu, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+The label is in `metadata`, and the selector still has only `app: menu`.
+'''
+note.pt = '''
+A etiqueta está no `metadata`, e o selector continua só com `app: menu`.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "look-first"
+tone = "tip"
+md.en = '''
+Look at the result before you send it. `kubectl kustomize overlays/prod` shows it, and `kubectl apply -k overlays/prod` builds the same thing and sends it to the cluster.
+'''
+md.pt = '''
+Olha para o resultado antes de o enviares. `kubectl kustomize overlays/prod` mostra-o, e `kubectl apply -k overlays/prod` constrói a mesma coisa e envia-a para o cluster.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "Field", pt = "Campo" },
+  { en = "What it changes", pt = "O que muda" },
+]
+rows = [
+  [
+    { en = "`resources`", pt = "`resources`" },
+    { en = "the files and folders to join", pt = "os ficheiros e as pastas a juntar" },
+  ],
+  [
+    { en = "`namespace`", pt = "`namespace`" },
+    { en = "the namespace of every object", pt = "o namespace de todos os objectos" },
+  ],
+  [
+    { en = "`namePrefix`", pt = "`namePrefix`" },
+    { en = "the start of every name", pt = "o início de todos os nomes" },
+  ],
+  [
+    { en = "`images`", pt = "`images`" },
+    { en = "the tag of an image: `name` and `newTag`", pt = "a etiqueta de uma imagem: `name` e `newTag`" },
+  ],
+  [
+    { en = "`replicas`", pt = "`replicas`" },
+    { en = "the copies: `name` of the Deployment and `count`", pt = "as cópias: `name` do Deployment e `count`" },
+  ],
+  [
+    { en = "`labels`", pt = "`labels`" },
+    { en = "a label on every object", pt = "uma etiqueta em todos os objectos" },
+  ],
+]
 
 [[unit.step]]
-kind = "drill"
-id = "k8s-d10-base"
-title = "A base kustomization"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-The kustomization of a base just lists its files.
+kind = "challenge"
+id = "k8s-u10-x1-old-tag"
+title = "The change that does nothing"
+points = 25
+difficulty = 10
+task = "fix"
+intro = "The build works, and the image is still the old one."
+instructions = '''
+`kubectl kustomize overlays/test` works, but the result is wrong. **Fix** `overlays/test/kustomization.yaml`:
+
+- the image of `orders` has to be `ghcr.io/bakery/orders:2.1.0`;
+- the label `env: test` goes only on the `metadata` of the objects. The selectors stay as in the base.
 '''
-prompt = '''
-Type the base `kustomization.yaml`.
+hints = [
+  { en = "Look at the complete image in `base/deployment.yaml`. Kustomize looks for that name, without the tag.", pt = "Olha para a imagem completa no `base/deployment.yaml`. O Kustomize procura esse nome, sem a etiqueta." },
+  { en = "The second mistake is one word, in the last line.", pt = "O segundo erro é uma palavra, na última linha." },
+]
+[unit.step.pt]
+title = "A mudança que não faz nada"
+intro = "A construção funciona, e a imagem continua a ser a antiga."
+instructions = '''
+O `kubectl kustomize overlays/test` funciona, mas o resultado está errado. **Corrige** o `overlays/test/kustomization.yaml`:
+
+- a imagem do `orders` tem de ser `ghcr.io/bakery/orders:2.1.0`;
+- a etiqueta `env: test` fica só no `metadata` dos objectos. Os selectors ficam como na base.
 '''
-target = '''
+
+[unit.step.project]
+main = "overlays/test/kustomization.yaml"
+readonly = ["base/deployment.yaml", "base/service.yaml", "base/kustomization.yaml"]
+explanation = '''
+When `images` finds no image with that name, Kustomize does not complain. That is why you look at the result, and not only at whether it builds.
+'''
+
+[unit.step.project.starter]
+"overlays/test/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: orders
+    newTag: 2.1.0
+labels:
+  - pairs:
+      env: test
+    includeSelectors: true
+'''
+"base/deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+    spec:
+      containers:
+        - name: orders
+          image: ghcr.io/bakery/orders:2.0.0
+'''
+"base/service.yaml" = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+spec:
+  selector:
+    app: orders
+  ports:
+    - port: 80
+'''
+"base/kustomization.yaml" = '''
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - deployment.yaml
   - service.yaml
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["kubectl", "kustomize", "overlays/test"]
+save = "rendered.yaml"
+message = "kubectl kustomize overlays/test must build."
+
+[[check]]
+file = "overlays/test/kustomization.yaml"
+path = "resources"
+equals = ["../../base"]
+message = "Keep the base as the only resource: ../../base."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=orders].image"
+equals = "ghcr.io/bakery/orders:2.1.0"
+message = "The image is still not ghcr.io/bakery/orders:2.1.0. In images, name is the complete name of the image, not of the container."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "metadata.labels.env"
+equals = "test"
+message = "The Deployment has the label env: test in its metadata."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Service" }
+path = "metadata.labels.env"
+equals = "test"
+message = "The Service has the label env: test in its metadata."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.selector.matchLabels"
+equals = { app = "orders" }
+message = "The selector of a Deployment cannot change later. Use includeSelectors: false."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Service" }
+path = "spec.selector"
+equals = { app = "orders" }
+message = "The selector of the Service stays as in the base."
+'''
+
+[unit.step.project.solution]
+"overlays/test/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: ghcr.io/bakery/orders
+    newTag: 2.1.0
 labels:
   - pairs:
-      app.kubernetes.io/part-of: shop
+      env: test
     includeSelectors: false
 '''
-line_comments = [
-  "Kustomize's own schema (not a cluster API).",
-  "Tells kubectl how to build this directory.",
-  "The files and directories to include, in order.",
-  "A plain Kubernetes manifest.",
-  "Another one.",
-  "Labels to add to every object…",
-  "…as a list of label sets…",
-  "…here one recommended label.",
-  "Do NOT touch selectors (they are immutable once created).",
-]
-explanation = "`kubectl kustomize base` prints both manifests with the extra label in their metadata."
 
 [[unit.step]]
-kind = "drill"
-id = "k8s-d10-overlay"
-title = "An overlay"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-Production: a namespace, a prefix, a tag and more replicas.
+kind = "challenge"
+id = "k8s-u10-x2-two-places"
+title = "Two places, one base"
+points = 30
+difficulty = 10
+task = "complete"
+intro = "One small recipe for tests, and another for the real site."
+instructions = '''
+**Complete** the two recipes. Both use the base, and do not copy its files:
+
+- `overlays/test`: the namespace `test`, and nothing else changes;
+- `overlays/prod`: the namespace `prod`, **3** copies of `menu`, and the image `nginx` with the tag `1.27.5`.
 '''
-prompt = '''
-Type the overlay's `kustomization.yaml`.
+hints = [
+  { en = "`overlays/test` needs one more line.", pt = "O `overlays/test` precisa de mais uma linha." },
+  { en = "`images` and `replicas` are lists: each item starts with `- name:`.", pt = "`images` e `replicas` são listas: cada elemento começa com `- name:`." },
+]
+[unit.step.pt]
+title = "Dois sítios, uma base"
+intro = "Uma receita pequena para testes, e outra para o site verdadeiro."
+instructions = '''
+**Completa** as duas receitas. As duas usam a base, e não copiam os ficheiros dela:
+
+- `overlays/test`: o namespace `test`, e nada mais muda;
+- `overlays/prod`: o namespace `prod`, **3** cópias do `menu`, e a imagem `nginx` com a etiqueta `1.27.5`.
 '''
-target = '''
+
+[unit.step.project]
+main = "overlays/test/kustomization.yaml"
+readonly = ["base/deployment.yaml", "base/kustomization.yaml"]
+explanation = '''
+The two environments share the base, so a correction there reaches both. Each recipe shows, in a few lines, what is special about its place.
+'''
+
+[unit.step.project.starter]
+"overlays/test/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+'''
+"overlays/prod/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+'''
+"base/deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: menu
+  template:
+    metadata:
+      labels:
+        app: menu
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.4
+'''
+"base/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["kubectl", "kustomize", "overlays/test"]
+save = "test.yaml"
+message = "kubectl kustomize overlays/test must build."
+
+[[run]]
+cmd = ["kubectl", "kustomize", "overlays/prod"]
+save = "prod.yaml"
+message = "kubectl kustomize overlays/prod must build."
+
+[[check]]
+file = "overlays/test/kustomization.yaml"
+path = "resources"
+equals = ["../../base"]
+message = "overlays/test uses the base: ../../base."
+
+[[check]]
+file = "overlays/prod/kustomization.yaml"
+path = "resources"
+equals = ["../../base"]
+message = "overlays/prod uses the base: ../../base."
+
+[[check]]
+file = "test.yaml"
+doc = { kind = "Deployment" }
+path = "metadata"
+equals = { name = "menu", namespace = "test" }
+message = "In test, the Deployment is menu, in the namespace test."
+
+[[check]]
+file = "test.yaml"
+doc = { kind = "Deployment" }
+path = "spec.replicas"
+equals = 1
+message = "In test, there is still one copy, as in the base."
+
+[[check]]
+file = "test.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=menu].image"
+equals = "nginx:1.27.4"
+message = "In test, the image is still the one of the base."
+
+[[check]]
+file = "prod.yaml"
+doc = { kind = "Deployment" }
+path = "metadata"
+equals = { name = "menu", namespace = "prod" }
+message = "In prod, the Deployment is menu, in the namespace prod."
+
+[[check]]
+file = "prod.yaml"
+doc = { kind = "Deployment" }
+path = "spec.replicas"
+equals = 3
+message = "In prod there are 3 copies: replicas, with name: menu and count: 3."
+
+[[check]]
+file = "prod.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=menu].image"
+equals = "nginx:1.27.5"
+message = "In prod the image is nginx:1.27.5: images, with name: nginx and newTag: 1.27.5."
+'''
+
+[unit.step.project.solution]
+"overlays/test/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+namespace: test
+'''
+"overlays/prod/kustomization.yaml" = '''
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../base
 namespace: prod
-namePrefix: prod-
 images:
   - name: nginx
-    newTag: 1.27.3
+    newTag: 1.27.5
 replicas:
-  - name: web
+  - name: menu
     count: 3
 '''
-line_comments = [
-  "Kustomize schema.",
-  "An overlay is a kustomization too.",
-  "What to start from:",
-  "the base directory, by relative path.",
-  "Every namespaced object goes into prod.",
-  "web becomes prod-web — and references follow.",
-  "Image changes:",
-  "wherever the image nginx is used…",
-  "…use the tag 1.27.3.",
-  "Replica counts:",
-  "the workload named web (its name in the base)…",
-  "…runs 3 replicas.",
-]
-explanation = "The base is untouched; a staging overlay would be the same file with other values."
 
 [[unit.step]]
 kind = "challenge"
@@ -6531,6 +8823,23 @@ instructions = '''
 Use the base as a resource (relative path); do not copy its files.
 '''
 run_command = "kubectl kustomize overlays/prod"
+hints = [
+  { en = "There are five fields to add: `namespace`, `namePrefix`, `images`, `replicas` and `labels`.", pt = "Há cinco campos a acrescentar: `namespace`, `namePrefix`, `images`, `replicas` e `labels`." },
+  { en = "In `replicas` use the name of the base, `web`. In `labels`, use `includeSelectors: false`.", pt = "Em `replicas` usa o nome da base, `web`. Em `labels`, usa `includeSelectors: false`." },
+]
+[unit.step.pt]
+title = "O overlay de produção"
+intro = "Escreve um overlay; as verificações constroem-no com kubectl kustomize e lêem o resultado."
+instructions = '''
+A `base/` (só de leitura) tem um Deployment e um Service, os dois com o nome `web`. Escreve o `overlays/prod/kustomization.yaml` para que o `kubectl kustomize overlays/prod` produza:
+
+- todos os objectos no namespace **`prod`**, com o prefixo **`prod-`** no nome;
+- a imagem `nginx` com a etiqueta **`1.27.3`**;
+- **4** réplicas do Deployment;
+- a etiqueta **`env: prod`** no metadata de todos os objectos, **sem** mexer nos selectors.
+
+Usa a base como recurso (caminho relativo); não copies os ficheiros dela.
+'''
 
 [unit.step.project]
 main = "overlays/prod/kustomization.yaml"
@@ -6705,144 +9014,822 @@ replicas:
 [[unit]]
 id = "k8s-u11-capstone"
 title = "Capstone: ship the API to production"
-level = "advanced"
+intro = '''
+You know the pieces: Deployments, settings, probes, resources, namespaces, overlays. In this unit you put them together, as a real project does, and you learn the two pieces that were missing: settings that restart the Pods when they change, and small corrections to a big file.
+'''
 difficulty = 11
-intro = "Everything together: generated configuration, a patch with probes and resources, and an overlay — built and checked offline."
-concepts = '''
-This last unit puts the pieces together the way a real repository does. The base describes the API
-once; the production overlay says what production needs on top of it:
+level = "advanced"
 
-- **generated configuration** — a `configMapGenerator` with `behavior: merge` overrides the base's
-  values. The generated ConfigMap gets a **content hash** suffix (`api-config-7g2kf8h5m9`), and
-  Kustomize rewrites every reference to it (`envFrom`, `valueFrom`, volumes). Change a value and the
-  name changes, so the Deployment's template changes and the Pods roll — a ConfigMap edit can never
-  silently leave old Pods with old settings;
-- **a strategic-merge patch** — a partial Deployment in its own file (`patches: [{path: ...}]`) that
-  adds probes and resources to the container named `api`. Lists of containers are merged **by
-  name**, so the patch only needs the fields it adds;
-- **the overlay's own transformations** — namespace, prefix, image tag, replicas, labels.
-
-**Reviewing a build.** Before anything reaches a cluster, look at the output of `kubectl kustomize`:
-the namespace on every object, the final names, the image tags, and every reference pointing at an
-object that exists in the output. That review is what the hidden checks of the challenge automate —
-and what a CI job should do on every pull request, with tools such as kubeconform or
-`kubectl apply --dry-run=server` against a real cluster added on top.
-
-**Where to go next.** The same manifests can be applied to a local cluster (kind) to see the
-probes, the rollout and the quota at work; that is the hands-on part that comes after this offline
-course. For production delivery, GitOps tools (Argo CD, Flux) apply an overlay from Git continuously.
-
-Official docs: https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/ and
-https://kubectl.docs.kubernetes.io/references/kustomize/kustomization/configmapgenerator/
+[unit.pt]
+title = "Projecto final: a API em produção"
+intro = '''
+Já conheces as peças: Deployments, definições, sondas, recursos, namespaces, overlays. Nesta unidade juntas tudo, como um projecto a sério, e aprendes as duas peças que faltavam: definições que reiniciam os Pods quando mudam, e pequenas correcções a um ficheiro grande.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c11-capstone"
-title = "A review you can automate"
+id = "k8s-u11-lesson"
+title = "Ready for the real site"
 points = 5
 difficulty = 11
 intro = '''
-What to verify in a build before it ever reaches a cluster.
+Generated settings, a patch, and a last look at the result.
 '''
-body = '''
-For every build of an overlay, verify:
-
-1. every namespaced object is in the right namespace;
-2. names carry the prefix, and references (ConfigMaps, Services) point at names in the output;
-3. images are pinned to the intended tags;
-4. containers have probes and resources.
-
-The challenge's checks do exactly this on the output of `kubectl kustomize`.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d11-generator"
-title = "Generated configuration"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
+[unit.step.pt]
+title = "Pronto para o site verdadeiro"
 intro = '''
-A configMapGenerator that merges new values over the base.
+Definições geradas, um patch, e um último olhar ao resultado.
 '''
-prompt = '''
-Type the overlay fragment that overrides the base's generated ConfigMap.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "generator"
+md.en = '''
+## Settings that are noticed
+
+In unit 5 you saw a problem: you change a ConfigMap, and the Pods that already run keep the old values in their variables.
+
+A `configMapGenerator` solves it. You write the values in the recipe, and Kustomize makes the ConfigMap with a **code at the end of the name**. The code comes from the content. New content, new name; and a new name in the Deployment makes it start new Pods.
 '''
-target = '''
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
+md.pt = '''
+## Definições em que se repara
+
+Na unidade 5 viste um problema: mudas um ConfigMap, e os Pods que já correm ficam com os valores antigos nas variáveis.
+
+Um `configMapGenerator` resolve-o. Escreves os valores na receita, e o Kustomize faz o ConfigMap com um **código no fim do nome**. O código vem do conteúdo. Conteúdo novo, nome novo; e um nome novo no Deployment faz com que ele arranque Pods novos.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "generated"
+code = '''
+### menu/kustomization.yaml
 resources:
-  - ../../base
+  - pod.yaml
 configMapGenerator:
-  - name: api-config
+  - name: settings
+    literals:
+      - CURRENCY=AOA
+
+### menu/pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5
+      envFrom:
+        - configMapRef:
+            name: settings
+
+### $ kubectl kustomize menu
+'''
+output = '''
+apiVersion: v1
+data:
+  CURRENCY: AOA
+kind: ConfigMap
+metadata:
+  name: settings-hc9882285t
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+  - envFrom:
+    - configMapRef:
+        name: settings-hc9882285t
+    image: nginx:1.27.5
+    name: menu
+
+dxtutor read ConfigMap/settings-hc9882285t, Pod/menu, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+You wrote `settings` in both places, and Kustomize put the code in both. Change `AOA` for another value and run it again: the code changes.
+'''
+note.pt = '''
+Escreveste `settings` nos dois sítios, e o Kustomize pôs o código nos dois. Troca o `AOA` por outro valor e corre outra vez: o código muda.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "merge"
+md.en = '''
+## The values of each place
+
+An overlay can also change values of the ConfigMap of the base. It says the same `name` and `behavior: merge`: the values that it writes win, and the others stay.
+
+Without `behavior`, Kustomize thinks that you want to **create** another one with the same name, and stops.
+'''
+md.pt = '''
+## Os valores de cada sítio
+
+Um overlay também pode mudar valores do ConfigMap da base. Diz o mesmo `name` e `behavior: merge`: os valores que escreve ganham, e os outros ficam.
+
+Sem `behavior`, o Kustomize pensa que queres **criar** outro com o mesmo nome, e pára.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-behavior"
+code = '''
+### base/kustomization.yaml
+configMapGenerator:
+  - name: settings
+    literals:
+      - CURRENCY=AOA
+      - LOG=debug
+
+### prod/kustomization.yaml
+resources:
+  - ../base
+configMapGenerator:
+  - name: settings
+    literals:
+      - LOG=warn
+
+### $ kubectl kustomize prod
+'''
+error = "behavior must be merge or replace"
+fixed = '''
+### base/kustomization.yaml
+configMapGenerator:
+  - name: settings
+    literals:
+      - CURRENCY=AOA
+      - LOG=debug
+
+### prod/kustomization.yaml
+resources:
+  - ../base
+configMapGenerator:
+  - name: settings
     behavior: merge
     literals:
-      - LOG_LEVEL=warn
-      - WORKERS=4
-'''
-line_comments = [
-  "Kustomize schema.",
-  "A kustomization.",
-  "Start from…",
-  "…the base.",
-  "Generated ConfigMaps:",
-  "the one the base already generates…",
-  "…merged with these values (create/replace/merge)…",
-  "…given as KEY=VALUE literals:",
-  "production logs less…",
-  "…and runs four workers.",
-]
-explanation = "The output ConfigMap is named `api-config-<hash>`; the Deployment's `envFrom` is rewritten to that exact name."
+      - LOG=warn
 
-[[unit.step]]
-kind = "drill"
-id = "k8s-d11-patch"
-title = "A strategic-merge patch"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-Adding resources to one container without repeating the Deployment.
+### $ kubectl kustomize prod
 '''
-prompt = '''
-Type the patch file. Containers are merged by name.
+note.en = '''
+With `merge`, the result has `CURRENCY=AOA`, from the base, and `LOG=warn`, from the overlay.
 '''
-target = '''
+note.pt = '''
+Com `merge`, o resultado tem `CURRENCY=AOA`, da base, e `LOG=warn`, do overlay.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "patch"
+md.en = '''
+## A patch
+
+`images` and `replicas` have their own field. For everything else there is a **patch**: a piece of a manifest, with only what you want to add or change.
+
+The patch needs `apiVersion`, `kind` and `metadata.name`, for Kustomize to know which object it is. In the list of containers, it uses the `name` of the container to find the right one. What you do not write stays as it was.
+'''
+md.pt = '''
+## Um patch
+
+O `images` e o `replicas` têm um campo próprio. Para tudo o resto há um **patch**: um pedaço de manifesto, só com o que queres acrescentar ou mudar.
+
+O patch precisa de `apiVersion`, `kind` e `metadata.name`, para o Kustomize saber qual é o objecto. Na lista de contentores, usa o `name` do contentor para encontrar o certo. O que não escreves fica como estava.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "patched"
+code = '''
+### base/deployment.yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: api
+  name: menu
+spec:
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5
+
+### base/kustomization.yaml
+resources:
+  - deployment.yaml
+
+### prod/memory.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
 spec:
   template:
     spec:
       containers:
-        - name: api
+        - name: menu
+          resources:
+            limits:
+              memory: 128Mi
+
+### prod/kustomization.yaml
+resources:
+  - ../base
+patches:
+  - path: memory.yaml
+
+### $ kubectl kustomize prod
+'''
+output = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels:
+      app: menu
+  template:
+    metadata:
+      labels:
+        app: menu
+    spec:
+      containers:
+      - image: nginx:1.27.5
+        name: menu
+        resources:
+          limits:
+            memory: 128Mi
+
+dxtutor read Deployment/menu, without a cluster, and found nothing wrong.
+'''
+note.en = '''
+The container has the image of the base and the limit of the patch.
+'''
+note.pt = '''
+O contentor tem a imagem da base e o limite do patch.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "merging"
+code = '''
+### base/pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5
+    - name: logs
+      image: busybox:1.37.0
+
+### base/kustomization.yaml
+resources:
+  - pod.yaml
+
+### prod/kustomization.yaml
+resources:
+  - ../base
+patches:
+  - path: logs.yaml
+
+### prod/logs.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: logs
+      image: busybox:1.37.1
+
+### $ kubectl kustomize prod
+'''
+
+[[unit.step.lesson.frames]]
+line = 19
+stack = [
+  { name = "containers", value = "[\"menu 1.27.5\", \"logs 1.37.0\"]" },
+]
+[unit.step.lesson.frames.note]
+en = "First comes the base, with two containers."
+pt = "Primeiro vem a base, com dois contentores."
+
+[[unit.step.lesson.frames]]
+line = 27
+stack = [
+  { name = "containers", value = "[\"menu 1.27.5\", \"logs 1.37.0\"]" },
+  { name = "patch_for", value = "\"Pod menu\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The patch is for the Pod `menu`."
+pt = "O patch é para o Pod `menu`."
+
+[[unit.step.lesson.frames]]
+line = 30
+stack = [
+  { name = "containers", value = "[\"menu 1.27.5\", \"logs 1.37.0\"]" },
+  { name = "patch_for", value = "\"Pod menu, container logs\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Inside the list, the name says which container. The order does not matter."
+pt = "Dentro da lista, o nome diz qual é o contentor. A ordem não interessa."
+
+[[unit.step.lesson.frames]]
+line = 31
+stack = [
+  { name = "containers", value = "[\"logs 1.37.1\", \"menu 1.27.5\"]" },
+  { name = "patch_for", value = "\"Pod menu, container logs\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Only this image changes. The container `menu` is not in the patch, and stays. In the result, the ones of the patch come first."
+pt = "Só muda esta imagem. O contentor `menu` não está no patch, e fica. No resultado, os do patch vêm primeiro."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "wrong-target"
+code = '''
+### prod/pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5
+
+### prod/grace.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menus
+spec:
+  terminationGracePeriodSeconds: 10
+
+### prod/kustomization.yaml
+resources:
+  - pod.yaml
+patches:
+  - path: grace.yaml
+
+### $ kubectl kustomize prod
+'''
+error = "menus"
+fixed = '''
+### prod/pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5
+
+### prod/grace.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  terminationGracePeriodSeconds: 10
+
+### prod/kustomization.yaml
+resources:
+  - pod.yaml
+patches:
+  - path: grace.yaml
+
+### $ kubectl kustomize prod
+'''
+note.en = '''
+There is no Pod `menus`, and Kustomize says so. Be careful with the name of the **container**: a wrong one there gives no error, it adds a new container.
+'''
+note.pt = '''
+Não há nenhum Pod `menus`, e o Kustomize di-lo. Cuidado com o nome do **contentor**: um nome errado aí não dá erro, acrescenta um contentor novo.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "what-happens"
+question.en = "A patch for the Deployment `menu` says `- name: mnu` in the containers, and only a memory limit. The base has the container `menu`. What is in the result?"
+question.pt = "Um patch para o Deployment `menu` diz `- name: mnu` nos contentores, e só um limite de memória. A base tem o contentor `menu`. O que fica no resultado?"
+options = [
+  { en = "An error, because `mnu` does not exist", pt = "Um erro, porque o `mnu` não existe" },
+  { en = "The container `menu`, with the limit", pt = "O contentor `menu`, com o limite" },
+  { en = "Two containers: `menu`, and `mnu` without an image", pt = "Dois contentores: o `menu`, e o `mnu` sem imagem" },
+]
+answer = 2
+why.en = "The name finds nobody, so it is a new item of the list. Kustomize does not know that a container needs an image: the cluster is the one that refuses it."
+why.pt = "O nome não encontra ninguém, por isso é um elemento novo da lista. O Kustomize não sabe que um contentor precisa de imagem: é o cluster que o recusa."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "review"
+tone = "key"
+md.en = '''
+Before you send, read the result and ask four questions. Is every object in the right **namespace**? Do the **names** that one object says exist in another? Are the **images** the ones that you want? Has each container **probes** and **resources**? A good project asks a program to check this on each change.
+'''
+md.pt = '''
+Antes de enviares, lê o resultado e faz quatro perguntas. Todos os objectos estão no **namespace** certo? Os **nomes** que um objecto diz existem noutro? As **imagens** são as que queres? Cada contentor tem **sondas** e **recursos**? Um bom projecto pede a um programa que verifique isto em cada mudança.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want", pt = "Queres" },
+  { en = "In the recipe", pt = "Na receita" },
+]
+rows = [
+  [
+    { en = "settings with a code in the name", pt = "definições com um código no nome" },
+    { en = "`configMapGenerator` with `literals`", pt = "`configMapGenerator` com `literals`" },
+  ],
+  [
+    { en = "to change a value of the base", pt = "mudar um valor da base" },
+    { en = "the same `name` and `behavior: merge`", pt = "o mesmo `name` e `behavior: merge`" },
+  ],
+  [
+    { en = "to add or change any field", pt = "acrescentar ou mudar qualquer campo" },
+    { en = "`patches`, with the `path` of a file", pt = "`patches`, com o `path` de um ficheiro" },
+  ],
+  [
+    { en = "to find the right container", pt = "encontrar o contentor certo" },
+    { en = "its `name`, in the patch", pt = "o `name` dele, no patch" },
+  ],
+  [
+    { en = "to send the result", pt = "enviar o resultado" },
+    { en = "`kubectl apply -k overlays/prod`", pt = "`kubectl apply -k overlays/prod`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u11-x1-third-container"
+title = "One container too many"
+points = 30
+difficulty = 11
+task = "fix"
+intro = "The build works, and there is a container that nobody asked for."
+instructions = '''
+`kubectl kustomize prod` works, but look at the result: there are two containers, and the settings are only the ones of the overlay. **Fix** the two files of `prod`:
+
+- the Deployment has only the container `orders`, with the image of the base and a memory limit of `256Mi`;
+- the ConfigMap has `CURRENCY=AOA`, from the base, and `LOG=warn`, from the overlay.
+'''
+hints = [
+  { en = "Compare the names of the containers, letter by letter.", pt = "Compara os nomes dos contentores, letra por letra." },
+  { en = "`behavior` has one value to join and another to replace.", pt = "O `behavior` tem um valor para juntar e outro para substituir." },
+]
+[unit.step.pt]
+title = "Um contentor a mais"
+intro = "A construção funciona, e há um contentor que ninguém pediu."
+instructions = '''
+O `kubectl kustomize prod` funciona, mas olha para o resultado: há dois contentores, e as definições são só as do overlay. **Corrige** os dois ficheiros de `prod`:
+
+- o Deployment tem só o contentor `orders`, com a imagem da base e um limite de memória de `256Mi`;
+- o ConfigMap tem `CURRENCY=AOA`, da base, e `LOG=warn`, do overlay.
+'''
+
+[unit.step.project]
+main = "prod/kustomization.yaml"
+readonly = ["base/deployment.yaml", "base/kustomization.yaml"]
+explanation = '''
+Neither mistake stops the build. An `s` that is missing creates a container without an image, which the cluster would refuse, and `replace` silently loses the currency.
+'''
+
+[unit.step.project.starter]
+"prod/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+configMapGenerator:
+  - name: settings
+    behavior: replace
+    literals:
+      - LOG=warn
+patches:
+  - path: memory.yaml
+'''
+"prod/memory.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  template:
+    spec:
+      containers:
+        - name: order
+          resources:
+            limits:
+              memory: 256Mi
+'''
+"base/deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+    spec:
+      containers:
+        - name: orders
+          image: ghcr.io/bakery/orders:2.1.0
+          envFrom:
+            - configMapRef:
+                name: settings
+'''
+"base/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+configMapGenerator:
+  - name: settings
+    literals:
+      - CURRENCY=AOA
+      - LOG=debug
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["kubectl", "kustomize", "prod"]
+save = "rendered.yaml"
+message = "kubectl kustomize prod must build."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers"
+len = 1
+message = "There is a container that nobody asked for. In the patch, the name of the container has to be the one of the base."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=orders].image"
+equals = "ghcr.io/bakery/orders:2.1.0"
+message = "The container orders keeps the image of the base."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=orders].resources"
+equals = { limits = { memory = "256Mi" } }
+message = "The container orders has a memory limit of 256Mi."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "ConfigMap" }
+path = "data"
+equals = { CURRENCY = "AOA", LOG = "warn" }
+message = "The settings are CURRENCY=AOA and LOG=warn. With behavior: replace, the values of the base are lost."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=orders].envFrom[*].configMapRef.name"
+among = { doc = { kind = "ConfigMap" }, path = "metadata.name" }
+message = "The container still loads the generated ConfigMap."
+'''
+
+[unit.step.project.solution]
+"prod/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+configMapGenerator:
+  - name: settings
+    behavior: merge
+    literals:
+      - LOG=warn
+patches:
+  - path: memory.yaml
+'''
+"prod/memory.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  template:
+    spec:
+      containers:
+        - name: orders
+          resources:
+            limits:
+              memory: 256Mi
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u11-x2-real-site"
+title = "The real site"
+points = 35
+difficulty = 11
+task = "complete"
+intro = "The settings, the patch and the namespace of production."
+instructions = '''
+**Complete** the two files of `prod`:
+
+- `kustomization.yaml` puts everything in the namespace `bakery`, changes `STOVES` to `6` in the generated ConfigMap `kitchen`, keeping the other values, and uses the patch `ready.yaml`;
+- `ready.yaml` gives the container `menu` a `readinessProbe`, with `httpGet`, the path `/ready` and the port `http`, and it reserves `100m` of CPU and `128Mi` of memory.
+'''
+hints = [
+  { en = "The recipe needs three more fields: `namespace`, `configMapGenerator` and `patches`.", pt = "A receita precisa de mais três campos: `namespace`, `configMapGenerator` e `patches`." },
+  { en = "In the patch, `readinessProbe:` and `resources:` go in the column of `name:`, inside the container.", pt = "No patch, `readinessProbe:` e `resources:` ficam na coluna de `name:`, dentro do contentor." },
+]
+[unit.step.pt]
+title = "O site verdadeiro"
+intro = "As definições, o patch e o namespace de produção."
+instructions = '''
+**Completa** os dois ficheiros de `prod`:
+
+- o `kustomization.yaml` põe tudo no namespace `bakery`, muda o `STOVES` para `6` no ConfigMap gerado `kitchen`, mantendo os outros valores, e usa o patch `ready.yaml`;
+- o `ready.yaml` dá ao contentor `menu` uma `readinessProbe`, com `httpGet`, o caminho `/ready` e a porta `http`, e reserva `100m` de CPU e `128Mi` de memória.
+'''
+
+[unit.step.project]
+main = "prod/kustomization.yaml"
+readonly = ["base/deployment.yaml", "base/kustomization.yaml"]
+explanation = '''
+The new value gives the ConfigMap a new name, and the Deployment follows it. The patch adds two fields, and the image, the port and `envFrom` come from the base.
+'''
+
+[unit.step.project.starter]
+"prod/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+# TODO: the namespace, the settings and the patch
+'''
+"prod/ready.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  template:
+    spec:
+      containers:
+        - name: menu
+          # TODO: the probe and the resources
+'''
+"base/deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels:
+      app: menu
+  template:
+    metadata:
+      labels:
+        app: menu
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5
+          ports:
+            - name: http
+              containerPort: 80
+          envFrom:
+            - configMapRef:
+                name: kitchen
+'''
+"base/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+configMapGenerator:
+  - name: kitchen
+    literals:
+      - STOVES=2
+      - CITY=Luanda
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["kubectl", "kustomize", "prod"]
+save = "rendered.yaml"
+message = "kubectl kustomize prod must build."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "metadata.namespace"
+equals = "bakery"
+message = "The Deployment is in the namespace bakery."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "ConfigMap" }
+path = "metadata.namespace"
+equals = "bakery"
+message = "The ConfigMap is in the namespace bakery."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "ConfigMap" }
+path = "data"
+equals = { STOVES = "6", CITY = "Luanda" }
+message = "The settings are STOVES=6 and CITY=Luanda: configMapGenerator with behavior: merge."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers"
+len = 1
+message = "There is one container, menu. The patch finds it by its name."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=menu].readinessProbe.httpGet"
+equals = { path = "/ready", port = "http" }
+message = "menu has a readinessProbe: httpGet, with path: /ready and port: http. Is the patch in the recipe?"
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=menu].resources.requests"
+equals = { cpu = "100m", memory = "128Mi" }
+message = "menu reserves cpu: 100m and memory: 128Mi."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=menu].image"
+equals = "nginx:1.27.5"
+message = "The image is still the one of the base."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=menu].envFrom[*].configMapRef.name"
+among = { doc = { kind = "ConfigMap" }, path = "metadata.name" }
+message = "The container still loads the generated ConfigMap."
+'''
+
+[unit.step.project.solution]
+"prod/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+namespace: bakery
+configMapGenerator:
+  - name: kitchen
+    behavior: merge
+    literals:
+      - STOVES=6
+patches:
+  - path: ready.yaml
+'''
+"prod/ready.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  template:
+    spec:
+      containers:
+        - name: menu
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
           resources:
             requests:
-              cpu: 250m
-              memory: 256Mi
-            limits:
-              memory: 512Mi
+              cpu: 100m
+              memory: 128Mi
 '''
-line_comments = [
-  "The patch targets a Deployment…",
-  "…identified by kind…",
-  "…and…",
-  "…by its base name.",
-  "Only the path to what changes:",
-  "the Pod template…",
-  "…its spec…",
-  "…the containers list, merged by name:",
-  "the container api…",
-  "…gets resources:",
-  "requests…",
-  "…a quarter core…",
-  "…and 256 MiB;",
-  "limits…",
-  "…512 MiB of memory.",
-]
-explanation = "Listed in the overlay as `patches: [{path: resources.yaml}]`; every other field of the Deployment comes from the base."
 
 [[unit.step]]
 kind = "challenge"
@@ -6870,6 +9857,25 @@ tag `2.5.0`, **3** replicas of `api`, a `configMapGenerator` that **merges** `LO
 The checks build `overlays/prod` with `kubectl kustomize` and inspect the result.
 '''
 run_command = "kubectl kustomize overlays/prod"
+hints = [
+  { en = "In the recipe there are five fields to add, and in all of them you use the names of the base.", pt = "Na receita há cinco campos a acrescentar, e em todos usas os nomes da base." },
+  { en = "The generator needs `behavior: merge`, and `patches` needs `- path: probes.yaml`.", pt = "O gerador precisa de `behavior: merge`, e o `patches` precisa de `- path: probes.yaml`." },
+]
+[unit.step.pt]
+title = "Produção, do princípio ao fim"
+intro = "Um overlay com configuração gerada e um patch, verificado no resultado construído."
+instructions = '''
+A `base/` (só de leitura) tem o Deployment `api`, o Service dele e um ConfigMap gerado, `api-config` (`LOG_LEVEL=debug`). Completa o overlay de produção em `overlays/prod/`:
+
+**`kustomization.yaml`**: o namespace `shop`, o prefixo `prod-`, a imagem `ghcr.io/example/shop-api` com a etiqueta `2.5.0`, **3** réplicas do `api`, um `configMapGenerator` que **junta** `LOG_LEVEL=warn` ao `api-config`, e o ficheiro de patch abaixo.
+
+**`probes.yaml`**: um patch para o Deployment `api` que dá ao contentor `api`:
+
+- uma `readinessProbe` e uma `livenessProbe`, as duas com `httpGet` na porta `http`, nos caminhos `/ready` e `/healthz`;
+- `resources` com os `requests` `cpu: 250m` e `memory: 256Mi`, e os `limits` `memory: 512Mi`.
+
+As verificações constroem o `overlays/prod` com `kubectl kustomize` e olham para o resultado.
+'''
 
 [unit.step.project]
 main = "overlays/prod/kustomization.yaml"
@@ -7103,6 +10109,8 @@ spec:
             limits:
               memory: 512Mi
 '''
+
+# ── On a real cluster (live units, Learn P3b) ─────────────────────────────────────────────
 
 # ── On a real cluster (live units, Learn P3b) ─────────────────────────────────────────────
 

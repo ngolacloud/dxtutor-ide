@@ -62,7 +62,7 @@ fn a_command_outside_the_allow_list_is_a_validation_error() {
     });
     let e = report(d.path()).errors.join("\n");
     assert!(
-        e.contains("step `k8s-p10-overlay`") && e.contains("is not allowed in a check"),
+        e.contains("step `k8s-u10-x2-two-places`") && e.contains("is not allowed in a check"),
         "{e}"
     );
 }
