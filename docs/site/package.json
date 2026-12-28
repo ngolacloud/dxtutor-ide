@@ -1,0 +1,15 @@
+{
+  "name": "dxtutor-ide-docs",
+  "private": true,
+  "type": "module",
+  "description": "A documentação oficial do dxtutor IDE (VitePress), publicada no GitHub Pages",
+  "scripts": {
+    "reference": "node scripts/gen-reference.mjs",
+    "dev": "npm run reference && vitepress dev .",
+    "build": "npm run reference && vitepress build .",
+    "preview": "vitepress preview . --port 4180"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}

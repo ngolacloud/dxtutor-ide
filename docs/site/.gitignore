@@ -1,0 +1,5 @@
+node_modules/
+.vitepress/dist/
+.vitepress/cache/
+# gerado em cada build (scripts/gen-reference.mjs)
+referencia/accoes/
