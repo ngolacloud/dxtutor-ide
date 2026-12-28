@@ -55,7 +55,7 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#662, 2026-12-27); provas abaixo |
 | K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | feita (#663, 2026-12-27); provas abaixo |
 | K7b | Docker: 1 a 5 (imagens, instruções, ENTRYPOINT e CMD, várias etapas, utilizadores) | 5 | feita (#664, 2026-12-27); provas abaixo |
-| K7c | Docker: 6 a 10 (volumes, redes, Compose, testes de saúde, tamanho e cache) | 5 | feita (#@@K7c@@, 2026-12-27); provas abaixo |
+| K7c | Docker: 6 a 10 (volumes, redes, Compose, testes de saúde, tamanho e cache) | 5 | feita (#666, 2026-12-27); provas abaixo |
 | K7d | Podman: 1 a 5 (as mesmas matérias, com o que o Podman tem de diferente) | 5 | em PR (2026-12-27); provas abaixo |
 | K7e | Podman: 6 a 10 | 5 | por fazer |
 | K8 | Kubernetes | 18 | por fazer |
