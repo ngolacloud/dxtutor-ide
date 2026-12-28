@@ -84,7 +84,7 @@ function fromEcosystem(files: Record<string, string>, kind: VerifyKind): VerifyC
   if (has("go.mod")) return kind === "test" ? t("go test ./...", "go.mod") : t("go vet ./...", "go.mod");
   const py = ["pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini"].find(has);
   if (py) {
-    if (kind === "test") return t("python -m pytest -q", py);
+    if (kind === "test") return t("python3 -m pytest -q", py);
     const pp = files["pyproject.toml"] || "";
     return /\[tool\.ruff/.test(pp) || has("ruff.toml") || has(".ruff.toml")
       ? t("ruff check .", "pyproject.toml")
