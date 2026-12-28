@@ -259,7 +259,7 @@ function reviewView(t: Tab, host: HTMLElement): void {
 VIEW.team = teamView;
 VIEW.review = reviewView;
 /** Abre o separador «Team & harness». */
-export function openTeam(): void { services.tabs!.openTab({ id: 'team', title: 'Team & harness', kind: 'team' }); }
+export function openTeam(): void { services.tabs!.openTab({ id: 'team', title: msg('tabTitle'), kind: 'team' }); }
 
 export function codeGuard(what: string): boolean {
   if (!isHuman('code')) return false;
