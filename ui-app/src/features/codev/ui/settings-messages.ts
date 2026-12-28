@@ -12,6 +12,7 @@ export const CODEV_ROLE_MESSAGES = {
 export const CODEV_SETTINGS_MESSAGES = {
   en: {
     rolePlanD: "requirements, architecture, plan",
+    ceilingToast: "This project's harness caps autonomy at {mode}",
     roleCodeD: "writes and edits code",
     roleReviewD: "tests, lint, self-evaluation",
     roleJudgeD: "chooses between proposals",
@@ -59,6 +60,7 @@ export const CODEV_SETTINGS_MESSAGES = {
     ctxUsed: "Context used by the conversation",
   },
   ptAO: {
+    ceilingToast: "O harness deste projecto limita a autonomia a {mode}",
     rolePlanD: "requisitos, arquitectura, plano",
     roleCodeD: "escreve e edita código",
     roleReviewD: "testes, lint, auto-avaliação",
