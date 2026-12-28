@@ -46,15 +46,15 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K4e | SQL: 16 a 22 (CTE, CTE recursivas, janelas, JSON, datas, triggers) | 7 | feita (#643, 2026-12-27); provas abaixo |
 | K4f | SQL: 23 a 28 (optimização, hierarquias, falhas e sequências, tabelas dinâmicas, limpeza, análise) | 6 | feita (#645, 2026-12-27); provas abaixo |
 | K5a | Swift: 1 a 6 (básico) | 6 | feita (#653, 2026-12-27); provas abaixo |
-| K5b | Swift: 7 a 11 (opcionais, colecções e as suas operações, estruturas, classes) | 5 | feita (#@@K5b@@, 2026-12-27); provas abaixo |
-| K5c | Swift: 12 a 16 (enumerações, protocolos, closures, erros, genéricos) | 5 | feita (#@@K5c@@, 2026-12-27); provas abaixo |
-| K5d | Swift: 17 a 21 (JSON, datas, tratar texto, igualdade e hash, tipos de valor) | 5 | feita (#@@K5d@@, 2026-12-27); provas abaixo |
-| K5e | Swift: 22 a 28 (async/await, grupos de tarefas, actores, sequências assíncronas, result builders, ARC, iteradores) | 7 | feita (#@@K5e@@, 2026-12-27); provas abaixo |
-| K5f | Swift: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#@@K5f@@, 2026-12-27); provas abaixo |
-| K6a | Django: 1 a 5 (vistas e URLs, modelos e migrações, o ORM, templates, formulários) | 5 | feita (#@@K6a@@, 2026-12-27); provas abaixo |
-| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#@@K6b@@, 2026-12-27); provas abaixo |
-| K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | feita (#@@K7a@@, 2026-12-27); provas abaixo |
-| K7b | Docker: 1 a 5 (imagens, instruções, ENTRYPOINT e CMD, várias etapas, utilizadores) | 5 | feita (#@@K7b@@, 2026-12-27); provas abaixo |
+| K5b | Swift: 7 a 11 (opcionais, colecções e as suas operações, estruturas, classes) | 5 | feita (#654, 2026-12-27); provas abaixo |
+| K5c | Swift: 12 a 16 (enumerações, protocolos, closures, erros, genéricos) | 5 | feita (#656, 2026-12-27); provas abaixo |
+| K5d | Swift: 17 a 21 (JSON, datas, tratar texto, igualdade e hash, tipos de valor) | 5 | feita (#657, 2026-12-27); provas abaixo |
+| K5e | Swift: 22 a 28 (async/await, grupos de tarefas, actores, sequências assíncronas, result builders, ARC, iteradores) | 7 | feita (#658, 2026-12-27); provas abaixo |
+| K5f | Swift: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#659, 2026-12-27); provas abaixo |
+| K6a | Django: 1 a 5 (vistas e URLs, modelos e migrações, o ORM, templates, formulários) | 5 | feita (#661, 2026-12-27); provas abaixo |
+| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#662, 2026-12-27); provas abaixo |
+| K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | feita (#663, 2026-12-27); provas abaixo |
+| K7b | Docker: 1 a 5 (imagens, instruções, ENTRYPOINT e CMD, várias etapas, utilizadores) | 5 | feita (#664, 2026-12-27); provas abaixo |
 | K7c | Docker: 6 a 10 (volumes, redes, Compose, testes de saúde, tamanho e cache) | 5 | feita (#@@K7c@@, 2026-12-27); provas abaixo |
 | K7d | Podman: 1 a 5 (as mesmas matérias, com o que o Podman tem de diferente) | 5 | em PR (2026-12-27); provas abaixo |
 | K7e | Podman: 6 a 10 | 5 | por fazer |
@@ -637,8 +637,12 @@ pontos, com o enunciado em português e dicas. Os passos de conceito e os exerc�
 continua com 40 passos, na 2.1.0 (por publicar). O teste da forma dos cursos de contentores (`tutor-core`) aceita as duas formas de
 unidade até à K7e.
 
-Antes do merge: publicar o avaliador 0.12.0 (ordem do dono) e fixar o digest dele no `Containerfile` do curso, que ainda aponta para
-a 0.10.0, sem o «Correr» das lições.
+O avaliador 0.12.0 foi publicado por ordem do dono (2026-12-28, tag `grader-v0.12.0`,
+`ghcr.io/ngolacloud/dxtutor-grade:0.12.0@sha256:774541f1…`, atestado, só amd64) e está fixado no `Containerfile` do curso, que
+apontava para a 0.10.0, sem o «Correr» das lições.
+
+O CI apanhou num Podman o que o Docker deixava passar: sem privilégios (`--cap-drop=ALL`), o `root` de um contentor do Podman não
+grava na raiz (`/note.txt: Permission denied`). Um programa de uma lição que grava em execução usa o `/tmp`.
 
 1. **Testes automáticos:** num Docker a sério (29.10.2, arm64), pelo caminho da IDE, os 20 passos das cinco unidades: a saída de cada programa é
    a que a lição mostra, os erros citados aparecem, as soluções passam e os códigos iniciais falham; nada ficou no motor.
@@ -648,7 +652,7 @@ a 0.10.0, sem o «Correr» das lições.
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono. Por provar: o
-   Podman (a VM desta máquina está parada; o CI corre-o em Linux) e o avaliador publicado.
+   Podman (a VM desta máquina está parada; o CI corre-o em Linux).
 
 ### K7c — Docker, unidades 6 a 10 (2026-12-27)
 
