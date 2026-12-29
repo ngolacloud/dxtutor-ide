@@ -61,9 +61,12 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K8a | Kubernetes: o «Correr» das lições, com e sem cluster (avaliador 0.13.0) | código | feita (#676, 2026-12-29); provas abaixo |
 | K8b | Kubernetes: 1 a 6 (objectos, Pods, Deployments, Services, configuração, sondas) | 6 | feita (#677, 2026-12-29); provas abaixo |
 | K8c | Kubernetes: 7 a 11 (recursos, namespaces, Ingress, Kustomize, projecto final) | 5 | feita (#679, 2026-12-29); provas abaixo |
-| K8d | Kubernetes: 12 a 18, no cluster de prática | 7 | em PR (2026-12-28); provas abaixo |
-| K9 | Dxjs, Seiva e Delonix | 12 + 7 + 9 | por fazer |
-| K10 | Odoo | 30 | por fazer |
+| K8d | Kubernetes: 12 a 18, no cluster de prática | 7 | feita (#682, 2026-12-29); provas abaixo |
+| K9a | Dxjs: 1 a 6 (signals, computeds, effects, batch e untrack, donos, contexto e erros) | 6 | em PR (2026-12-29); provas abaixo |
+| K9b | Dxjs: 7 a 12 (um store em módulos, queries, formulários, templates, componentes, a app) | 6 | por fazer |
+| K9c | Seiva | 7 | por fazer |
+| K9d | Delonix | 9 | por fazer |
+| K10 | Odoo | 15 | por fazer |
 
 ## Validação
 
@@ -814,6 +817,26 @@ tag e recusa um digest diferente do fixado. Volta a acontecer quando uma das out
 **Defeito encontrado, já corrigido (#660):** num Mac o cluster de prática não se criava pela IDE (`no such machine "default" on this
 host`). A prova acima correu o Delonix dentro da máquina que já existia, por um guião de fora do repositório; a do #660 correu os sete
 projectos ao vivo só com o código da IDE.
+
+### K9a — Dxjs, unidades 1 a 6 (2026-12-29)
+
+A K9 fica dividida em K9a (Dxjs 1 a 6), K9b (Dxjs 7 a 12), K9c (Seiva) e K9d (Delonix). A tabela dizia 30 unidades no Odoo: são 15.
+
+Seis lições em inglês e pt-AO (37 programas): signals, computeds, effects, batch e untrack, donos, contexto e erros. Doze desafios novos,
+dois por unidade (corrigir e completar); o desafio de escrever que já lá estava mantém o id, os testes, a solução e os pontos, com o
+enunciado em português e dicas. Os passos de conceito e os exercícios de copiar destas unidades saíram; o curso continua com 45
+passos. O plugin passa à 2.1.0 (por publicar) e a imagem ao avaliador 0.13.0, porque as lições pedem o 0.9.0 ou mais novo.
+
+1. **Testes automáticos:** `dxtutor-grade --check` (0.11.0, arm64) num contentor com o Node 22.24 e sem rede: 45 passaram, 0 falharam;
+   `dxt plugin validate courses/dxjs --strict`: 0 avisos; `ui:test` 2852/2852; `cargo test` do `tutor-core`, do `tutor-plugins` e do
+   `tutor-grade` 150/150; `tutor-eval` 497, e uma falha só desta máquina (`real_tools_run_offline_in_the_sandbox_when_installed`, que
+   pede o Delonix); arch, formato, lint, clippy e fmt a 0. À parte: a saída de cada desenho passo a passo foi corrida no contentor, os
+   códigos iniciais dos desafios falham nos testes, e as mensagens de erro que as lições citam são as que o dxjs dá. Lições e enunciados
+   desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; publicar o plugin é uma ordem do dono. Por correr: a imagem do curso com o avaliador 0.13.0
+   publicado, que só existe para amd64; o CI constrói-a.
 
 ## Riscos
 
