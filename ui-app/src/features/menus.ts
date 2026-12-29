@@ -113,6 +113,8 @@ function renderPop(items: MenuItem[], x: number, y: number): HTMLElement {
   });
   const w = pop.offsetWidth;
   if (x + w > innerWidth) x = innerWidth - w - 6;
+  const h = pop.offsetHeight;
+  if (y + h > innerHeight) y = Math.max(6, innerHeight - h - 6);
   pop.style.left = x + "px";
   pop.style.top = y + "px";
   return pop;
@@ -122,4 +124,4 @@ function renderPop(items: MenuItem[], x: number, y: number): HTMLElement {
 
 export { buildMenubar, closeMenus, showMenu, renderPop };
 /* o boot, a paleta e o shell (avaliam antes) fecham os menus pelo registo (ADR-0004, U7h) */
-services.menus = { closeMenus, buildMenubar };
+services.menus = { closeMenus, buildMenubar, renderPop };

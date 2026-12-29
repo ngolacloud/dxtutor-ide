@@ -10,8 +10,7 @@
     <div class="tb-right">
       <button class="tb-ic" id="tgl-side" title="Toggle sidebar" data-ic="layout-side" data-action="chrome:toggleSide"></button>
       <button class="tb-ic" id="tgl-panel" title="Toggle panel" data-ic="layout-panel" data-action="chrome:togglePanel"></button>
-      <button class="tb-ic on" id="tgl-agent" title="Co-Dev panel" data-ic="sparkle" data-action="chrome:toggleAgent"></button>
-      <button class="tb-ic" data-ic="account" title="Account" data-action="chrome:goPane" data-on="account"></button>
+      <button class="tb-ic on" id="tgl-agent" title="Co-Dev panel" data-ic="dock-right" data-action="chrome:toggleAgent"></button>
       <!-- os controlos da janela (minimizar/maximizar/fechar) são da feature `titlebar`: só existem
            na app desktop, onde a moldura do sistema está desligada. No browser não há janela. -->
     </div>
@@ -103,10 +102,13 @@
   <div class="status">
     <button class="si remote" data-ic="remote-arrows" title="Commands" data-action="chrome:palette" data-on=">"></button>
     <button class="si" data-ic="branch-sm" title="Switch branch" data-action="chrome:pickBranch"><span id="st-branch-l"></span></button>
+    <button class="si" id="st-sync" data-action="chrome:goPane" data-on="scm"></button>
     <button class="si" id="st-prob" title="Problems" data-action="chrome:setPanelTab" data-on="problems"></button>
     <button class="si opt" id="st-tests" title="Tests" data-action="chrome:goPane" data-on="test"></button>
     <span class="spacer"></span>
     <button class="si opt" id="st-pos" title="Go to line" data-action="chrome:palette" data-on=":"></button>
+    <span class="si opt" id="st-indent" title="Indentation of this file"></span>
+    <span class="si opt" id="st-enc" title="File encoding"></span>
     <span class="si opt" id="st-lang"></span>
     <button class="si opt" id="st-ctx" title="Context used by the conversation" data-action="chrome:openManager"></button>
     <button class="si" data-ic="sparkle" title="Conversation model" data-action="chrome:pickModel"><span id="st-model-l"></span></button>

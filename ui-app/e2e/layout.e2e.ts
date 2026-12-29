@@ -137,3 +137,25 @@ for (const [w, h] of [[1024, 700], [1280, 800], [1650, 1040]] as const) {
     expect(g.edit.r - g.edit.l).toBeGreaterThan(380);
   });
 }
+
+test("barra de actividade: numa janela baixa o «…» guarda o que não cabe e a engrenagem fica à vista", async ({ page }) => {
+  await boot(page);
+  await expect(page.locator("#activity .act-more")).toHaveCount(0);
+  /* a conta e a engrenagem ficam juntas ao fundo (o `.spacer` da barra de estado esticava a conta) */
+  const [acc, gear] = [await page.locator('.act[data-pane="account"]').boundingBox(), await page.locator('.act[data-pane="settings"]').boundingBox()];
+  expect(gear!.y - acc!.y).toBeLessThan(50);
+
+  await page.setViewportSize({ width: 1100, height: 560 });
+  await expect(page.locator("#activity .act-more")).toBeVisible();
+  await expect(page.locator('.act[data-pane="tutor"]')).toBeHidden();
+  await page.locator("#activity .act-more").click();
+  await page.locator(".menu-pop .mi", { hasText: "Learning Track" }).click();
+  /* a vista aberta volta à barra */
+  await expect(page.locator('.act.on[data-pane="tutor"]')).toBeVisible();
+  await page.locator('.act[data-pane="settings"]').click();
+  const menu = (await page.locator(".menu-pop").boundingBox())!;
+  expect(menu.y).toBeGreaterThanOrEqual(0);
+  expect(menu.y + menu.height).toBeLessThanOrEqual(560);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator("#activity .act-more")).toHaveCount(0);
+});

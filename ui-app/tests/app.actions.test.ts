@@ -117,9 +117,9 @@ describe("moldura do IDE (index.html) — U5a", () => {
     const palBefore = services.palette;
     services.palette = { open: (...a: unknown[]) => calls.push(`palette(${a.filter((x) => x !== undefined).map((x) => JSON.stringify(x)).join(",")})`) } as typeof services.palette;
     const clickSel = (s: string) => click(document.querySelector(s)!);
-    clickSel(".cmd-center"); clickSel("#tgl-side"); clickSel("#tgl-panel"); clickSel('.tb-ic[data-ic="account"]');
+    clickSel(".cmd-center"); clickSel("#tgl-side"); clickSel("#tgl-panel");
     clickSel('#pane-explorer [data-ic="refresh"]'); clickSel("#st-prob"); clickSel("#st-tests"); clickSel("#st-pos");
-    expect(calls).toEqual(['palette("")', "toggleSide()", "togglePanel()", 'goPane("account")',
+    expect(calls).toEqual(['palette("")', "toggleSide()", "togglePanel()", 
       "refresh(false,true)", 'setPanelTab("problems")', 'goPane("test")', 'palette(":")']);
     services.palette = palBefore;
   });

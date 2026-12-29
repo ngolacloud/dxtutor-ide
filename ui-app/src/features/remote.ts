@@ -6,13 +6,13 @@
    a ligação (`ssh -o BatchMode=yes … true`) — só quando se pede, nunca sozinho. No browser não há
    `ssh` nem `~/.ssh`, e o pane di-lo. */
 
-import { $, hd, esc } from "../core";
+import { $, hd, esc, svg } from "../core";
 import { RP } from "../app/store/registry";
 import { desktopPorts } from "../app/desktop";
 import { parseSshConfig, sshTarget, type SshHost } from "./remote-config";
 import { translator } from "../app/i18n";
 import { REMOTE_MESSAGES } from "./remote-messages";
-import { hydrateEnvs, saveEnv, ENVS } from "./infra";
+import { hydrateEnvs, saveEnv, ENVS, rtConnect } from "./infra";
 
 const t = translator(REMOTE_MESSAGES);
 
@@ -26,6 +26,37 @@ export interface RemoteDesktop {
   test(host: string): Promise<{ ok: boolean; message: string }>;
   /** Este computador (`user@host`). */
   local(): string;
+}
+
+/** O runtime de contentores ligado (Docker ou Podman): o que existe e um terminal dentro de um contentor a correr. */
+export interface RuntimeContainer { name: string; image: string; status: string; running: boolean }
+export interface RuntimeVolume { name: string; driver: string }
+export interface RuntimeDesktop {
+  /** `null` sem runtime ligado; lança com a mensagem do runtime quando ele não responde. */
+  list(): Promise<{ containers: RuntimeContainer[]; volumes: RuntimeVolume[] } | null>;
+  shell(container: string): void;
+}
+
+/** O que o runtime disse por último: `undefined` por ler, `null` sem ligação. */
+const RT: { data?: Awaited<ReturnType<RuntimeDesktop["list"]>>; loading: boolean; error: string } = { loading: false, error: "" };
+async function loadRuntime(d: RuntimeDesktop): Promise<void> {
+  RT.loading = true; RT.error = "";
+  try { RT.data = await d.list(); } catch (e) { RT.data = { containers: [], volumes: [] }; RT.error = e instanceof Error ? e.message : String(e); }
+  RT.loading = false;
+  renderRemotePane();
+}
+
+/** As secções Contentores e Volumes. */
+function runtimeSections(): string {
+  const data = RT.data, grp = (k: "containers" | "volumes", n?: number): string => `<div class="scm-grp">${t(k)}${n === undefined ? "" : `<span class="cnt">${n}</span>`}</div>`;
+  const note = (s: string): string => `<div class="sec-empty">${esc(s)}</div>`;
+  if (data === undefined) return grp("containers") + note(t("reading"));
+  if (data === null) return grp("containers") + note(t("noRuntime")) + `<button class="btn ghost" data-remote="runtime">${t("connectRuntime")}</button>`;
+  if (RT.error) return grp("containers") + note(RT.error);
+  return grp("containers", data.containers.length) + (data.containers.map((c) =>
+    `<div class="scm-row u-default" title="${esc(c.image)}"><span class="pdot ${c.running ? "u-bg-green" : "off"}"></span><span class="nm notr">${esc(c.name)}</span><span class="pth notr">${esc(c.status)}</span>${c.running ? `<span class="ra u-flex"><button title="${esc(t("containerShell"))}" data-remote="shell" data-host="${esc(c.name)}">⌁</button></span>` : ""}</div>`).join("") || note(t("noContainers")))
+    + grp("volumes", data.volumes.length) + (data.volumes.map((v) =>
+    `<div class="scm-row u-default" title="${esc(v.name)}">${svg("volume")}<span class="nm notr">${esc(v.name)}</span><span class="pth notr">${esc(v.driver)}</span></div>`).join("") || note(t("noVolumes")));
 }
 
 const S: { loaded: boolean; loading: boolean; hosts: SshHost[]; includes: string[]; error: string; status: Record<string, { ok: boolean; message: string } | "testing"> } =
@@ -63,18 +94,23 @@ function renderRemotePane(): void {
     return;
   }
   if (!S.loaded && !S.loading) void load(d);
+  const rt = desktopPorts.runtime;
+  /* sem ligação, volta a perguntar quando ela aparece (liga-se também no painel Infra) */
+  if (rt && !RT.loading && (RT.data === undefined || (RT.data === null) === ENVS.rtOn)) void loadRuntime(rt);
   const manual = manualHosts().filter((h) => !S.hosts.some((x) => x.name === h));
   const list = S.loading && !S.loaded ? '<div class="sec-empty">A ler o ~/.ssh/config…</div>'
     : S.hosts.map((h) => row(h.name, sshTarget(h))).join("") + manual.map((h) => row(h, t("manual"), true)).join("")
       || `<div class="sec-empty">${S.error ? `Não consegui ler o ~/.ssh/config: ${esc(S.error)}` : esc(t("none"))}</div>`;
-  el.innerHTML = hd("Remote Explorer", `<button title="Re-read ~/.ssh/config" data-remote="refresh">⟳</button>`) +
+  el.innerHTML = hd("Remote Explorer", `<button title="${esc(t("refresh"))}" data-remote="refresh">⟳</button>`) +
     `<div class="sections"><div class="scm-grp">Local</div><div class="scm-row u-default"><span class="pdot u-bg-green"></span><span class="nm notr">${esc(d.local())}</span><span class="pth">this computer</span></div>
      <div class="scm-grp">SSH<span class="cnt">${S.hosts.length + manual.length}</span></div>${list}<input class="inp notr" id="remote-add" placeholder="${esc(t("add"))}" title="${esc(t("addTitle"))}">
-     ${S.includes.length ? `<div class="sec-empty">Not read: <code class="notr">Include ${esc(S.includes.join(" "))}</code>.</div>` : ""}</div>`;
+     ${S.includes.length ? `<div class="sec-empty">Not read: <code class="notr">Include ${esc(S.includes.join(" "))}</code>.</div>` : ""}${rt ? runtimeSections() : ""}</div>`;
   el.querySelectorAll<HTMLElement>("[data-remote]").forEach((b) => {
     b.onclick = () => {
       const host = b.dataset.host || "", what = b.dataset.remote;
-      if (what === "refresh") { S.loaded = false; S.status = {}; renderRemotePane(); return; }
+      if (what === "refresh") { S.loaded = false; S.status = {}; RT.data = undefined; renderRemotePane(); return; }
+      if (what === "shell") { rt?.shell(host); return; }
+      if (what === "runtime") { (b as HTMLButtonElement).disabled = true; void Promise.resolve(rtConnect()).then(() => { RT.data = undefined; renderRemotePane(); }); return; }
       if (what === "connect") { d.connect(host); return; }
       if (what === "del") { const l = sshList(), i = l.indexOf(host); if (i >= 0) { l.splice(i, 1); saveEnv(); } renderRemotePane(); return; }
       S.status[host] = "testing"; renderRemotePane();

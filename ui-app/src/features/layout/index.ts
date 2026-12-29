@@ -49,7 +49,7 @@ export const toggleFullscreen = (): void => void layout.toggleFullscreen();
 export const toggleZen = (): void => layout.toggle("zen");
 export const fullscreenAvailable = (): boolean => layout.fullscreenAvailable();
 
-services.layout = { sidebarRight, toggleFullscreen, toggleZen, fullscreenAvailable };
+services.layout = { sidebarRight, toggleFullscreen, toggleZen, fullscreenAvailable, customize: () => ui.toggleDialog() };
 
 /* ───── a paleta e o menu View (o padrão do zoom: a feature acrescenta as suas entradas) ───── */
 const entries: Array<[string, string, () => void]> = [

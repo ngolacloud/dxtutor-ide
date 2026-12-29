@@ -6,7 +6,7 @@ import type { Messages } from "./i18n";
 export const FRAME_MESSAGES = {
   en: {
     toggleSidebar: "Toggle sidebar", togglePanel: "Toggle panel", newFile: "New File", newFolder: "New Folder", refresh: "Refresh", collapse: "Collapse Folders",
-    commandCentre: "dxtutor — files and commands", codevPanel: "Co-Dev panel", account: "Account",
+    commandCentre: "dxtutor — files and commands", codevPanel: "Co-Dev panel", indentation: "Indentation of this file", encoding: "File encoding",
     clearTerminal: "Clear terminal", closePanel: "Close panel",
     chooseModel: "Choose model", openInCentre: "Open in the centre", missions: "Mission manager", newConversation: "New conversation",
     containers: "Containers", pause: "pause", stop: "stop", log: "log",
@@ -17,7 +17,7 @@ export const FRAME_MESSAGES = {
   },
   ptAO: {
     toggleSidebar: "Mostrar/ocultar barra lateral", togglePanel: "Mostrar/ocultar painel", newFile: "Novo ficheiro", newFolder: "Nova pasta", refresh: "Actualizar", collapse: "Recolher pastas",
-    commandCentre: "dxtutor — ficheiros e comandos", codevPanel: "Painel do Co-Dev", account: "Conta",
+    commandCentre: "dxtutor — ficheiros e comandos", codevPanel: "Painel do Co-Dev", indentation: "Indentação deste ficheiro", encoding: "Codificação do ficheiro",
     clearTerminal: "Limpar terminal", closePanel: "Fechar painel",
     chooseModel: "Escolher modelo", openInCentre: "Abrir no centro", missions: "Gestor de missões", newConversation: "Nova conversa",
     containers: "Contentores", pause: "pausar", stop: "parar", log: "registo",

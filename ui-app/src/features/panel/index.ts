@@ -13,6 +13,7 @@
    demonstração e os goldens ficam intactos. Liga as portas (Tauri + legado) aos casos de
    uso e às vistas; o `window` só é tocado através do `legacy-bridge`. */
 
+import { drawProblemCount } from "../../app/status-problems";
 import { copyText } from "../../app/clipboard";
 import { isDesktop } from "../../platform/tauri/core";
 import type { Problem, ShellProfile } from "./domain/types";
@@ -147,11 +148,8 @@ function boot(): void {
     const c = problemCounts(all);
     const badge = $("#pb-prob");
     if (badge) badge.textContent = String(c.total);
-    const st = $("#st-prob");
-    if (st) {
-      st.innerHTML = problems.state().running && !problems.state().scan ? "✖ … ⚠ …" : `✖ ${c.errors} ⚠ ${c.warnings}`;
-      st.style.color = c.errors ? "var(--red)" : c.warnings ? "var(--yellow)" : "var(--git-u)";
-    }
+    const scanning = problems.state().running && !problems.state().scan;
+    drawProblemCount(scanning ? null : c.errors, scanning ? null : c.warnings);
     // O `#st-tests` é do features/testing (resultados reais das corridas; ADR-0006, R2a).
     const el = $("#pc-problems");
     if (el) renderProblems(el, { state: problems.state(), problems: all, filter, collapsed, root: L.root(), t: vt, chev: L.svg("chev") });

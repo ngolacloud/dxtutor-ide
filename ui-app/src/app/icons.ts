@@ -9,7 +9,7 @@ export const P: Record<string, string> = {
   scm:'<circle cx="4.5" cy="3.6" r="1.7"/><circle cx="4.5" cy="12.4" r="1.7"/><circle cx="11.5" cy="6" r="1.7"/><path d="M4.5 5.3v5.4"/><path d="M11.5 7.7a4 4 0 0 1-4 4h-1.3"/>',
   run:'<path d="M5 3.4v9.2l7-4.6z"/>',
   remote:'<rect x="2" y="3" width="12" height="8" rx="1.2"/><path d="M6 13.6h4M8 11v2.6"/>',
-  ext:'<rect x="2.4" y="2.4" width="4.6" height="4.6" rx=".7"/><rect x="2.4" y="9" width="4.6" height="4.6" rx=".7"/><rect x="9" y="9" width="4.6" height="4.6" rx=".7"/><path d="M11.3 2v4.6M9 4.3h4.6"/>',
+  ext:'<rect x="2" y="3.7" width="5" height="5" rx=".6"/><rect x="2" y="8.7" width="5" height="5" rx=".6"/><rect x="7" y="8.7" width="5" height="5" rx=".6"/><path d="M10.9 1.9 13.9 4.9 10.9 7.9 7.9 4.9z"/>',
   test:'<path d="M6.3 2v3.8L3.4 11a1.1 1.1 0 0 0 1 1.7h7.2a1.1 1.1 0 0 0 1-1.7L9.7 5.8V2"/><path d="M5.4 2h5.2M4.7 9.3h6.6"/>',
   runcircle:'<circle cx="8" cy="8" r="6"/><path d="M6.6 5.4l4 2.6-4 2.6z"/>',
   cube:'<path d="M8 1.9l5.4 3v6.2L8 14.1l-5.4-3V4.9z"/><path d="M8 7.9l5.4-3M8 7.9v6.2M8 7.9L2.6 4.9"/>',
@@ -17,7 +17,7 @@ export const P: Record<string, string> = {
   python:'<g transform="translate(0 0.95)"><path d="M8 1.8c-2.4 0-2.9 1-2.9 2.3V6H8v.7H3.6c-1.3 0-2 .9-2 2.8s.7 2.8 2 2.8h1V10c0-1.4.9-2.3 2.3-2.3"/><circle cx="6.3" cy="4" r=".5" class="fill"/><g transform="rotate(180 8 7.05)"><path d="M8 1.8c-2.4 0-2.9 1-2.9 2.3V6H8v.7H3.6c-1.3 0-2 .9-2 2.8s.7 2.8 2 2.8h1V10c0-1.4.9-2.3 2.3-2.3"/><circle cx="6.3" cy="4" r=".5" class="fill"/></g></g>',
   split:'<rect x="2" y="2.5" width="12" height="11" rx="1.2"/><path d="M8 2.5v11"/>',
   dots:'<circle cx="3" cy="8" r="1.1" class="fill"/><circle cx="8" cy="8" r="1.1" class="fill"/><circle cx="13" cy="8" r="1.1" class="fill"/>',
-  account:'<circle cx="8" cy="5.5" r="2.6"/><path d="M3.4 13.2c.6-2.6 2.4-3.9 4.6-3.9s4 1.3 4.6 3.9"/>',
+  account:'<circle cx="8" cy="8" r="6"/><circle cx="8" cy="6.3" r="1.9"/><path d="M4.3 12.5c.5-1.8 1.9-2.7 3.7-2.7s3.2.9 3.7 2.7"/>',
   settings:'<circle cx="8" cy="8" r="2.1"/><path d="M8 1.6v1.8M8 12.6v1.8M1.6 8h1.8M12.6 8h1.8M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M12.5 3.5l-1.3 1.3M4.8 11.2l-1.3 1.3"/>',
   sparkle:'<path d="M8 2.8l1.4 4L13.4 8l-4 1.2L8 13.2 6.6 9.2 2.6 8l4-1.2z" class="fill"/>',
   /* small ui */
@@ -41,14 +41,14 @@ export const P: Record<string, string> = {
   'arrow-down':'<path d="M8 3v10M4 9l4 4 4-4"/>',
   trash:'<path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 8.5a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8.5"/>',
   close:'<path d="M4 4l8 8M12 4l-8 8"/>',
-  'layout-side':'<rect x="2" y="2.5" width="12" height="11" rx="1.2"/><path d="M6 2.5v11"/>',
-  'layout-panel':'<rect x="2" y="2.5" width="12" height="11" rx="1.2"/><path d="M2 10h12"/>',
+  'layout-side':'<rect x="2" y="2.5" width="12" height="11" rx="1.2"/><path d="M6 2.5v11"/><path class="fill on-part" d="M2.5 3H6v10H2.5z"/>',
+  'layout-panel':'<rect x="2" y="2.5" width="12" height="11" rx="1.2"/><path d="M2 10h12"/><path class="fill on-part" d="M2.5 10h11v3h-11z"/>',
   history:'<circle cx="8" cy="8" r="5.8"/><path d="M8 4.7V8l2.3 1.6"/>',
   'arrow-up':'<path d="M8 13V3M4 7l4-4 4 4"/>',
   shield:'<path d="M8 2 3 4v3.5C3 10.8 5.2 13 8 14c2.8-1 5-3.2 5-6.5V4z"/>',
   rocket:'<path d="M8 2c2.2 1.3 3.3 3.5 3.3 6.5L8 11 4.7 8.5C4.7 5.5 5.8 3.3 8 2z"/><circle cx="8" cy="6.3" r="1.1"/><path d="M5.5 10c-1 .4-1.6 1.4-1.6 2.8 1.4 0 2.4-.6 2.8-1.6M10.5 10c1 .4 1.6 1.4 1.6 2.8-1.4 0-2.4-.6-2.8-1.6"/>',
   'branch-sm':'<circle cx="4.5" cy="4" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5.5v5M11.5 7a3.5 3.5 0 0 1-3.5 3.5H5"/>',
-  'remote-arrows':'<path d="M6 3 2 8l4 5M10 3l4 5-4 5"/>',
+  'remote-arrows':'<path d="M3.2 6.2 6.9 9.9 3.2 13.6M12.8 2.4 9.1 6.1l3.7 3.7"/>',
   sync:'<path d="M13 8a5 5 0 0 1-8.6 3.5M3 8a5 5 0 0 1 8.6-3.5"/><path d="M11.8 2.2v2.6H9.2M4.2 13.8v-2.6h2.6"/>',
   debug:'<circle cx="8" cy="8.8" r="3.4"/><path d="M8 5.4V3.2M5.2 6.4 3.8 5M10.8 6.4 12.2 5M4.6 8.8H2.6M13.4 8.8h-2M5.4 11.2 4 12.6M10.6 11.2 12 12.6"/>',
   cloud:'<g transform="translate(0.26 0.81)"><path d="M5 11.5h6.2a2.6 2.6 0 0 0 .2-5.2 3.6 3.6 0 0 0-7-1A2.7 2.7 0 0 0 5 11.5z"/></g>',
@@ -61,7 +61,7 @@ export const P: Record<string, string> = {
   container:'<rect x="2.2" y="5" width="4.4" height="4.4" rx=".4"/><rect x="6.8" y="5" width="4.4" height="4.4" rx=".4"/><path d="M11.4 5h2.4v4.4h-2.4M2.2 9.4h11.6v1.4c0 .6-.4 1-1 1H3.2c-.6 0-1-.4-1-1z"/>',
   book:'<path d="M3 3.2h4.5a1.5 1.5 0 0 1 1.5 1.5v8.1a1.2 1.2 0 0 0-1.2-1.2H3z"/><path d="M13 3.2H8.5A1.5 1.5 0 0 0 7 4.7v8.1a1.2 1.2 0 0 1 1.2-1.2H13z"/>',
   popout:'<path d="M9 2.5h4.5V7"/><path d="M13.5 2.5 8 8"/><path d="M12 9v3.5a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1H7"/>',
-  'dock-right':'<rect x="2" y="2.5" width="12" height="11" rx="1.2"/><path d="M9.5 2.5v11"/>',
+  'dock-right':'<rect x="2" y="2.5" width="12" height="11" rx="1.2"/><path d="M9.5 2.5v11"/><path class="fill on-part" d="M9.5 3h4v10h-4z"/>',
   /* os ícones de Tasks/Explain/Review/Debug/observabilidade/Visualize — eram um Object.assign(P,…) no v6.ts (ADR-0004, U4g7) */
   kanban:'<rect x="1.8" y="2.5" width="3.6" height="11" rx=".8"/><rect x="6.2" y="2.5" width="3.6" height="7" rx=".8"/><rect x="10.6" y="2.5" width="3.6" height="9" rx=".8"/>',
   tasks:'<path d="M6.5 4h7M6.5 8h7M6.5 12h7"/><path d="M2.2 4l1 1 1.6-1.9M2.2 8l1 1 1.6-1.9"/><circle cx="3.4" cy="12" r=".9"/>',
@@ -80,6 +80,13 @@ export const P: Record<string, string> = {
   'win-close':'<path d="M4 4l8 8M12 4l-8 8"/>',
   /* o «Customize Layout» (feature `layout`): a moldura repartida em barra lateral, editor e painel */
   'layout-all':'<rect x="2" y="2.6" width="12" height="10.8" rx="1.2"/><path d="M6.2 2.6v10.8M6.2 10.2H14"/>',
+  /* a barra de actividade e a de estado (2026-12-29): desenhos nossos com as formas que quem vem do VS Code reconhece — a
+     engrenagem com dentes, o triângulo de correr com o insecto, o ecrã com a ligação, o erro num círculo e o aviso */
+  gear:'<path d="M6.80 3.66L6.97 1.99L9.03 1.99L9.20 3.66L10.22 4.08L11.52 3.02L12.98 4.48L11.92 5.78L12.34 6.80L14.01 6.97L14.01 9.03L12.34 9.20L11.92 10.22L12.98 11.52L11.52 12.98L10.22 11.92L9.20 12.34L9.03 14.01L6.97 14.01L6.80 12.34L5.78 11.92L4.48 12.98L3.02 11.52L4.08 10.22L3.66 9.20L1.99 9.03L1.99 6.97L3.66 6.80L4.08 5.78L3.02 4.48L4.48 3.02L5.78 4.08z"/><circle cx="8" cy="8" r="2"/>',
+  'run-debug':'<path d="M6 6.4V2.4L14 7.6 9.7 10.4"/><path d="M3 10.6a1.9 1.9 0 0 1 3.8 0v1.2a1.9 1.9 0 0 1-3.8 0z"/><path d="M3 11.2H1.6M6.8 11.2h1.4M3.3 9.6 2.2 8.5M6.5 9.6 7.6 8.5M3.3 12.8l-1.1 1M6.5 12.8l1.1 1"/>',
+  'remote-explorer':'<path d="M7.2 10.8H3a1 1 0 0 1-1-1V3.6a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v3"/><path d="M4.6 13.4h2.6"/><circle cx="11.2" cy="10.9" r="2.9"/><path d="M10 9.9l1 1-1 1M12.6 9.7l-.8.8.8.8"/>',
+  error:'<circle cx="8" cy="8" r="5.8"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/>',
+  warning:'<path d="M8 2.4 14 13.2H2z"/><path d="M8 6.4v3.4M8 11.3v.3"/>',
   film:'<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M5 2.5v11M11 2.5v11M2 5.5h3M2 8h3M2 10.5h3M11 5.5h3M11 8h3M11 10.5h3"/>',
 };
 /** O SVG de um ícone da biblioteca (um nome que não existe dá o do ficheiro). */
