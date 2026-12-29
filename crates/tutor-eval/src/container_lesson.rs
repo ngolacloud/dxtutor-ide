@@ -24,8 +24,12 @@ type Exec<'a> = &'a mut dyn FnMut(
     &Path,
 ) -> Result<std::result::Result<RunOutput, String>>;
 
-/// Corre um programa de uma lição de `step`: num curso de contentores, constrói e corre; nos outros, como um exercício.
+/// Corre um programa de uma lição de `step`: num curso de contentores, constrói e corre; no de Kubernetes, junta os
+/// manifestos ou aplica-os no cluster de prática ([`crate::kube_lesson`]); nos outros, como um exercício.
 pub fn run_lesson_program(course: &Course, step: &Step, code: &str) -> Result<RunOutput> {
+    if tutor_core::kubelesson::applies(course) {
+        return crate::kube_lesson::run_program(step, code);
+    }
     if !tutor_core::toolcheck::containerfile_language(&course.language) {
         return crate::run_course_program(
             &course.language,
@@ -161,14 +165,14 @@ fn build_error(text: &str, file: &str) -> String {
     kept.join("\n").trim_end().to_string()
 }
 
-fn push_lines(to: &mut String, text: &str) {
+pub(crate) fn push_lines(to: &mut String, text: &str) {
     to.push_str(text);
     if !text.is_empty() && !text.ends_with('\n') {
         to.push('\n');
     }
 }
 
-fn write_files(root: &Path, files: &BTreeMap<String, String>) -> Result<()> {
+pub(crate) fn write_files(root: &Path, files: &BTreeMap<String, String>) -> Result<()> {
     for (rel, text) in files {
         let path = root.join(rel);
         if let Some(parent) = path.parent() {

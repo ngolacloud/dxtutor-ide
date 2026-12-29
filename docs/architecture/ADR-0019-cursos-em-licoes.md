@@ -58,7 +58,10 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K7c | Docker: 6 a 10 (volumes, redes, Compose, testes de saúde, tamanho e cache) | 5 | feita (#666, 2026-12-27); provas abaixo |
 | K7d | Podman: 1 a 5 (as mesmas matérias, com o que o Podman tem de diferente) | 5 | feita (#674, 2026-12-27); provas abaixo |
 | K7e | Podman: 6 a 10 (volumes, redes e pods, Compose, testes de saúde, tamanho e cache) | 5 | em PR (2026-12-27); provas abaixo |
-| K8 | Kubernetes | 18 | por fazer |
+| K8a | Kubernetes: o «Correr» das lições, com e sem cluster (avaliador 0.13.0) | código | em PR (2026-12-27); provas abaixo |
+| K8b | Kubernetes: 1 a 6 (objectos, Pods, Deployments, Services, configuração, sondas) | 6 | por fazer |
+| K8c | Kubernetes: 7 a 11 (recursos, namespaces, Ingress, Kustomize, projecto final) | 5 | por fazer |
+| K8d | Kubernetes: 12 a 18, no cluster de prática | 7 | por fazer |
 | K9 | Dxjs, Seiva e Delonix | 12 + 7 + 9 | por fazer |
 | K10 | Odoo | 30 | por fazer |
 
@@ -722,6 +725,32 @@ só corre no Podman.
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K8a — O «Correr» das lições de Kubernetes (2026-12-27)
+
+Decisão do dono (2026-12-27): «Misto». Nas unidades 1 a 11 o «Correr» funciona sem cluster, porque hoje elas não pedem o Delonix nem
+descargas; nas 12 a 18 corre no cluster de prática. O que decide é o programa: só um comando do cluster (`### $ kubectl apply …`) o usa.
+`tutor_core::kubelesson` lê o texto (os manifestos, `### ficheiro`, `### $ comando`) e `tutor_eval::kube_lesson` corre-o:
+
+- **Sem cluster:** o leitor do dxtutor (`tutor_core::manifest`) procura o que o Kubernetes recusaria (campos, tipos, valores, selectores)
+  e o que ele aceitaria sem funcionar (um Service sem Pods, uma chave que o ConfigMap não tem); depois o `kubectl kustomize` mostra o que
+  se enviaria. O esquema é escrito à mão, da v1.36, só com os tipos do curso: a saída diz sempre que foi o dxtutor a ler, e a lição
+  não pode dar essa frase como do Kubernetes. Lê o YAML como o `kubectl` (`on` sem aspas é um booleano, `0644` é octal).
+- **Com cluster:** cada comando vai à IDE, num namespace novo apagado no fim, com as mesmas regras dos `[[live]]`. O `get` ganha a tabela
+  (sem `-o`) e o `-o jsonpath`, só de leitura e só nas lições. Um `rollout status` que falha a meio não pára o programa, para uma
+  lição poder mostrar uma versão má e desfazê-la.
+
+A K8 fica dividida em K8a (o código), K8b (1 a 6), K8c (7 a 11) e K8d (12 a 18). As lições pedem o avaliador 0.13.0, desta fatia: a
+imagem dele tem de ser publicada (ordem do dono) antes de o curso a poder fixar.
+
+1. **Testes automáticos:** `cargo test` do `tutor-core`, do `tutor-plugins`, do `tutor-grade` e do `tutor-course-env`: 184 passaram,
+   0 falharam. Todos os manifestos que o curso dá como certos passam no leitor. No `tutor-eval`, 492 passaram e 2 falharam nesta
+   máquina, por razões de fora da fatia: o `delonix` sem máquina criada (`real_tools_run_offline_in_the_sandbox_when_installed`) e o
+   `field-offset` 0.3.6, retirado do crates.io nesse dia (`real_cargo_report_offline`). Testes `learn` da UI 111/111; arch, formato,
+   lint e fmt a 0. A parte com cluster está provada com um cluster de papel, não com um Kubernetes a sério.
+2. **Auto-teste na app real:** não se aplica: a app não muda; o `run_lesson` já oferecia o cluster no curso de Kubernetes.
+3. **e2e:** não se aplica: a UI não muda.
+4. **Ao vivo:** por provar no cluster de prática, com a K8d: criá-lo e descarregar as imagens pede o OK do dono.
 
 ## Riscos
 

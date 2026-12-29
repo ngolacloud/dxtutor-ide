@@ -149,18 +149,30 @@ pub const APPLY_KINDS: &[&str] = &[
 ];
 
 /// O formato de saída de um `get`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Output {
     Json,
     Yaml,
+    /// A tabela que o `kubectl` escreve sem `-o` (só nas lições: não é um documento que se verifique).
+    Table,
+    /// `-o jsonpath={…}`: um valor do objecto (só nas lições).
+    Jsonpath(String),
 }
 
 impl Output {
-    fn as_str(self) -> &'static str {
+    /// O que vem depois do `-o` (`None`: sem `-o`).
+    fn flag(&self) -> Option<String> {
         match self {
-            Output::Json => "json",
-            Output::Yaml => "yaml",
+            Output::Json => Some("json".into()),
+            Output::Yaml => Some("yaml".into()),
+            Output::Table => None,
+            Output::Jsonpath(p) => Some(format!("jsonpath={p}")),
         }
+    }
+
+    /// `true` quando a saída é um documento.
+    fn is_document(&self) -> bool {
+        matches!(self, Output::Json | Output::Yaml)
     }
 }
 
@@ -183,7 +195,7 @@ impl Named {
 pub enum LiveCommand {
     /// `kubectl apply -f <ficheiro do passo>`.
     Apply { file: String },
-    /// `kubectl get TIPO[/NOME] [NOME] [-l SELECTOR] -o json|yaml`.
+    /// `kubectl get TIPO[/NOME] [NOME] [-l SELECTOR] -o json|yaml` (numa lição, também sem `-o` ou com `-o jsonpath=…`).
     Get {
         resource: String,
         name: Option<String>,
@@ -239,8 +251,10 @@ impl LiveCommand {
                     a.push(s("-l"));
                     a.push(sel.clone());
                 }
-                a.push(s("-o"));
-                a.push(s(output.as_str()));
+                if let Some(o) = output.flag() {
+                    a.push(s("-o"));
+                    a.push(o);
+                }
                 a
             }
             LiveCommand::RolloutStatus { target, timeout } => vec![
@@ -362,6 +376,11 @@ fn selector_ok(s: &str) -> bool {
         })
 }
 
+/// Um modelo `jsonpath` curto e numa linha (só lê: não tem como correr nada).
+fn jsonpath_ok(p: &str) -> bool {
+    p.contains('{') && p.len() <= 256 && !p.chars().any(char::is_control)
+}
+
 fn condition_ok(c: &str) -> bool {
     !c.is_empty()
         && c.len() <= 63
@@ -467,6 +486,14 @@ pub fn parse_live_command(argv: &[String]) -> Result<LiveCommand, String> {
                         output = Some(Output::Yaml);
                         i += 2;
                     }
+                    ("-o", Some(o)) if output.is_none() => {
+                        let path = o
+                            .strip_prefix("jsonpath=")
+                            .filter(|p| jsonpath_ok(p))
+                            .ok_or_else(refuse)?;
+                        output = Some(Output::Jsonpath(path.to_string()));
+                        i += 2;
+                    }
                     (n, _) if i == 0 && name.is_none() && object_name_ok(n) => {
                         name = Some(n.to_string());
                         i += 1;
@@ -474,12 +501,7 @@ pub fn parse_live_command(argv: &[String]) -> Result<LiveCommand, String> {
                     _ => return Err(refuse()),
                 }
             }
-            let output = output.ok_or_else(|| {
-                format!(
-                    "command `{}`: a live `get` says `-o json` or `-o yaml` (the output is checked as a document)",
-                    words.join(" ")
-                )
-            })?;
+            let output = output.unwrap_or(Output::Table);
             if name.is_some() && selector.is_some() {
                 return Err(refuse());
             }
@@ -601,6 +623,12 @@ pub fn check_live(live: &[Live], known: &mut BTreeSet<String>) -> Vec<String> {
                 None
             }
         };
+        if matches!(&cmd, Some(LiveCommand::Get { output, .. }) if !output.is_document()) {
+            errs.push(format!(
+                "{at}: command `{}`: a live `get` says `-o json` or `-o yaml` (the output is checked as a document)",
+                l.cmd.join(" ")
+            ));
+        }
         if let Some(LiveCommand::Apply { file }) = &cmd {
             if !known.contains(file) {
                 errs.push(format!("{at}: `{file}` is not a file of the step"));
@@ -968,6 +996,36 @@ mod tests {
     }
 
     #[test]
+    fn a_lesson_reads_tables_and_values_and_a_check_only_documents() {
+        for (cmd, args) in [
+            ("kubectl get po", "get pods"),
+            (
+                "kubectl get pod web -o jsonpath={.status.phase}",
+                "get pods web -o jsonpath={.status.phase}",
+            ),
+        ] {
+            let parsed = parse_live_command(&argv(cmd)).unwrap();
+            assert_eq!(parsed.args().join(" "), args);
+            assert!(!parsed.is_json_get());
+            let live = Live {
+                cmd: argv(cmd),
+                save: None,
+                expect: Expect::Success,
+                output_contains: vec![],
+                until: None,
+                timeout_secs: None,
+                message: "m".into(),
+            };
+            let errs = check_live(&[live], &mut BTreeSet::new());
+            assert!(
+                errs.iter()
+                    .any(|e| e.contains("says `-o json` or `-o yaml`")),
+                "{errs:?}"
+            );
+        }
+    }
+
+    #[test]
     fn the_allowed_commands_parse_to_their_canonical_form() {
         let ok = |s: &str| parse_live_command(&argv(s)).unwrap_or_else(|e| panic!("{s}: {e}"));
         assert_eq!(
@@ -1032,8 +1090,9 @@ mod tests {
             "kubectl get nodes -o json",
             "kubectl get namespaces -o json",
             "kubectl get clusterroles -o json",
-            "kubectl get pods",
             "kubectl get pods -o wide",
+            "kubectl get pods -o jsonpath=name",
+            "kubectl get pods -o go-template={{.}}",
             "kubectl get pods web -l app=web -o json",
             "kubectl apply -f /etc/passwd",
             "kubectl apply -f ../x.yaml",

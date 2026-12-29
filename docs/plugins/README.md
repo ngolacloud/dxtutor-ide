@@ -576,6 +576,44 @@ message = "The Service must have 2 endpoints."
 - `dxt plugin validate` checks every `checks.toml` (form, paths, assertions, allowed commands, files
   that exist); `dxt plugin test` prints the version of each tool the course uses.
 
+#### Programs in a Kubernetes lesson
+
+In the Kubernetes course (`subject = "kubernetes"`, `dxtutor-grade` 0.13.0 or later) a program of a lesson is one text:
+the manifests, then other files and commands, each after a `### ` line:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Ready pod/menu
+### $ kubectl get pod menu -o jsonpath='{.status.phase}'
+```
+
+- What comes before the first `### ` is `app.yaml`; `### <path>` starts another file.
+- **Without a cluster command, no cluster is used.** With no command at all, dxtutor's own reader looks for what
+  Kubernetes would refuse (an unknown field, a wrong type, a selector that misses its Pods) and for what it would accept
+  without working (a Service that selects none of the program's Pods, a key that the ConfigMap does not have). If
+  nothing is wrong, `kubectl kustomize` builds the files and the output is what would be sent. `### $ kubectl kustomize
+  <folder>` builds a folder with a `kustomization.yaml` of the program, and the reader reads the result.
+- The reader's messages end by saying that dxtutor read the files without a cluster. A lesson that cites one in a `fail`
+  block must not present it as Kubernetes' own words. It knows the kinds that an `apply` may create, `Namespace` and
+  `Ingress`; it checks references only between objects of the same program.
+- **With a cluster command** (the live commands above) the program runs in the practice cluster, in a fresh namespace
+  that is deleted at the end, and the errors are Kubernetes' own. Without the IDE it answers `LIVE_UNAVAILABLE`, and
+  `dxt plugin test` skips the step with that reason.
+- A lesson's `get` can also have no `-o` (the table) or `-o jsonpath='{…}'`. A `run` block states its exact output, so
+  use `jsonpath` there: the table shows ages and generated names. `rollout status` shows only its last line.
+- With more than one command, each output has its `$ command` line above it. The first command that fails ends the
+  program, except a `rollout status` or a `wait` that is not the last: a lesson can show a bad release and undo it.
+- At most 24 files and 24 commands. `dxt plugin validate` reads every program; `dxt plugin test` runs them.
+
 ### Container courses: `language = "dockerfile"`
 
 The Docker and Podman courses are tool courses written in **`dockerfile`**: drills are Containerfiles
