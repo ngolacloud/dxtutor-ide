@@ -68,7 +68,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [O modelo e o esforço do agente da tua conta](#o-modelo-e-o-esforco-do-agente-da-tua-conta) | chat do Co-Dev › o modelo, na barra da caixa de escrita › a secção do agente escolhido |
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
 | [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
-| [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado |
+| [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado · faixa «Agentes» › + Agente › o agente › No chat do Co-Dev |
 | [Quem faz cada papel: o Coder e o Planner num agente da tua conta](#quem-faz-cada-papel-o-coder-e-o-planner-num-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel |
 | [Uma issue do Project no agente da tua conta](#uma-issue-do-project-no-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel › Issues |
 | [Ditar na caixa de escrita](#ditar-na-caixa-de-escrita) | chat do Co-Dev › o microfone da caixa de escrita · chat do Co-Dev › «/» › Língua do ditado… |
@@ -757,21 +757,22 @@ Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, u
 
 ### O Co-Dev num agente da tua conta (experimental)
 
-**Onde:** Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado
+**Onde:** Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado · faixa «Agentes» › + Agente › o agente › No chat do Co-Dev
 
 Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalado que fala o Agent Client Protocol (Claude Code, Gemini CLI, Codex…), com a tua conta, sem chave de API no dxtutor. A conversa é a mesma: o texto e as ferramentas do agente aparecem no chat, cada ficheiro que ele escreve chega ao editor como blocos (só o que aceitas vai para o disco), os pedidos de permissão são uma pergunta com o comando inteiro e os botões «Permitir» / «Recusar», e as perguntas dele são um cartão com as opções (uma ou várias) e «Outra resposta». O uso conta no teu plano, não como custo do dxtutor.
 
 **Como usar**
 
-1. Liga o interruptor nas Definições: a secção diz os agentes instalados que falam ACP.
-2. No chip do modelo, escolhe o agente em «A tua conta (experimental)»: o chip passa a dizer «<agente> · a tua conta» e a próxima conversa corre nele.
-3. Na primeira mensagem o diálogo partilhado mostra o comando exacto que vai correr, na pasta aberta: aprova-o para começar.
-4. Para voltar ao agente v2, escolhe um modelo no mesmo menu.
+1. O caminho mais curto: «+ Agente», o agente, «No chat do Co-Dev». Liga o interruptor e escolhe o agente de uma vez.
+2. Ou liga o interruptor nas Definições: a secção diz os agentes instalados que falam ACP.
+3. No chip do modelo, escolhe o agente em «A tua conta (experimental)»: o chip passa a dizer «<agente> · a tua conta» e a próxima conversa corre nele.
+4. Na primeira mensagem o diálogo partilhado mostra o comando exacto que vai correr, na pasta aberta: aprova-o para começar.
+5. Para voltar ao agente v2, escolhe um modelo no mesmo menu.
 
 **Fluxo (por dentro)**
 
 1. `routedGateway` (application/acp-engine.ts) escolhe o motor quando a sessão começa: com um agente da conta escolhido (`dx2.codevEngine`, só com `dx2.codevAcp`), as conversas simples vão ao `makeAcpEngine`; depois, cada sessão vai a quem a abriu.
-2. O arranque é o do separador de agentes: `agents_acp_start` com a linha do catálogo (`acpCommand`), o diálogo partilhado e a auditoria `agents.acp.start` antes e com o resultado — sem auditoria não corre. A sessão é `codev-acp:<corrida>`.
+2. O arranque: `agents_acp_start` com a linha do catálogo (`acpCommand`), o diálogo partilhado e a auditoria `agents.acp.start` antes e com o resultado — sem auditoria não corre. A sessão é `codev-acp:<corrida>`.
 3. As `session/update` do `acp://event` viram eventos do Co-Dev (`domain/acp-engine.ts`: texto, raciocínio, ferramentas `acp_<kind>`, plano); os blocos vão à revisão do editor por `externalHunks`; o fim do turno é o `stopReason` do `agents_acp_prompt`.
 4. As perguntas do agente (`AskUserQuestion`, por `elicitation/create`) chegam pelo `codev-agent://elicit` e respondem-se no cartão (`ui/question-card.ts`): «Saltar» deixa-o continuar sem resposta e parar o turno cancela a pergunta.
 5. Uma permissão responde-se com a opção de uma vez (`allow_once`/`reject_once`); «sempre» nunca é a resposta do dxtutor (sem «uma vez», recusa e a conversa diz porquê).
@@ -4306,8 +4307,8 @@ Corre o Claude Code, o Codex CLI, o Gemini CLI, o Aider ou o OpenCode num termin
 |---|---|
 | [Lançar um agente](#lancar-um-agente) | faixa «Agentes» › + Agente · paleta › Agents: Lançar um Agente… |
 | [Parar um agente e limpar a worktree](#parar-um-agente-e-limpar-a-worktree) | faixa «Agentes» › ■ (parar), ✕ (tirar da lista), Limpar |
-| [Lançar um agente pelo editor (ACP)](#lancar-um-agente-pelo-editor-acp) | faixa «Agentes» › + Agente › Pelo editor (ACP) · paleta › Agents: Lançar um Agente… › Pelo editor (ACP) |
-| [Entrar na tua conta de um agente ACP](#entrar-na-tua-conta-de-um-agente-acp) | separador do agente ACP › Entrar no <agente>…, Tentar outra vez |
+| [Conversar com um agente no chat do Co-Dev (ACP)](#conversar-com-um-agente-no-chat-do-co-dev-acp) | faixa «Agentes» › + Agente › o agente › No chat do Co-Dev · paleta › Agents: Lançar um Agente… › o agente › No chat do Co-Dev |
+| [Entrar na tua conta de um agente ACP](#entrar-na-tua-conta-de-um-agente-acp) | conversa do Co-Dev, quando o agente pede a entrada · Definições › Agentes › Entrar… |
 | [Configurar os agentes (instalar, entrar, testar, modelo)](#configurar-os-agentes-instalar-entrar-testar-modelo) | Definições › Agentes |
 
 ### Lançar um agente
@@ -4374,62 +4375,64 @@ Escolhes o agente (os instalados dizem onde estão; os outros, como os instalar)
 
 <sub>Cobre: `agents:stop`, `agents:dismiss`, `agents:clean`</sub>
 
-### Lançar um agente pelo editor (ACP)
+### Conversar com um agente no chat do Co-Dev (ACP)
 
-**Onde:** faixa «Agentes» › + Agente › Pelo editor (ACP) · paleta › Agents: Lançar um Agente… › Pelo editor (ACP)
+**Onde:** faixa «Agentes» › + Agente › o agente › No chat do Co-Dev · paleta › Agents: Lançar um Agente… › o agente › No chat do Co-Dev
 
-Os agentes que falam o Agent Client Protocol (o Gemini CLI, o OpenCode, e o Claude Code e o Codex pelos adaptadores `claude-agent-acp` e `codex-acp`) correm sem terminal: conversas com eles num separador e cada ficheiro que escrevem chega ao editor em blocos, como os do Co-Dev — só o que aceitas vai para o disco. A opção só aparece quando o ponto de entrada ACP está instalado.
+Os agentes que falam o Agent Client Protocol (o Gemini CLI, o OpenCode, e o Claude Code e o Codex pelos adaptadores `claude-agent-acp` e `codex-acp`) usam a conversa do Co-Dev: não se abre outro chat nem outro separador. O painel do Co-Dev passa a correr no agente que escolheste, e cada ficheiro que ele escreve chega ao editor em blocos — só o que aceitas vai para o disco.
 
 **Como usar**
 
-1. Abre a pasta do projecto e, na paleta, escolhe «Agents: Lançar um Agente…».
-2. Escolhe o agente e, em «Onde», escolhe «Pelo editor (ACP)».
-3. Confirma no diálogo: mostra o programa exacto e avisa o que não é revisto.
-4. Escreve o pedido no separador e carrega em Ctrl+Enter.
-5. Quando o agente escrever um ficheiro, o editor abre-o com os blocos: aceita ou recusa cada um, como com o Co-Dev.
-6. Se o agente pedir uma permissão, a paleta mostra as opções dele; fechar sem escolher recusa.
+1. Abre a pasta do projecto e carrega em «+ Agente».
+2. Escolhe o agente e depois «No chat do Co-Dev». O chip do modelo passa a dizer «<agente> · a tua conta» e o cursor fica na caixa de escrita.
+3. Escreve o pedido e envia-o. Na primeira mensagem, confirma no diálogo o programa exacto que vai correr.
+4. Quando o agente escrever um ficheiro, o editor abre-o com os blocos: aceita ou recusa cada um.
+5. Se o agente pedir uma permissão, responde com «Permitir» ou «Recusar» na conversa.
 
 **Fluxo (por dentro)**
 
-1. `agents_detect` diz, por agente, o ponto de entrada ACP (`agents::AcpSpec`, no Rust) e onde está no PATH da shell de login; o diálogo mostra essa linha e o `agents_acp_start` só corre se for a aprovada.
-2. O arranque vai ao registo de auditoria (`agents.acp.start`) antes e com o resultado; sem auditoria não corre.
-3. O cliente (`tutor_agent::acp`) fala JSON-RPC pelo stdin/stdout do agente e anuncia `fs.readTextFile`/`fs.writeTextFile` sem terminal: o agente pede ao dxtutor para ler e escrever. Leituras e escritas fora da pasta aberta são recusadas.
-4. Cada `fs/write_text_file` é comparado com o disco em hunks (o mesmo `HunkTracker` do Co-Dev), anunciado no evento `acp://event`, desenhado pela mesma revisão do editor e decidido bloco a bloco (`agents_acp_review`); só os aceites são escritos. O agente recebe um erro quando nem tudo foi aceite, para ler o ficheiro outra vez.
-5. O porquê de cada escrita é o que o agente disse antes dela; aparece na revisão.
-6. Um agente que escreve os ficheiros ele próprio (o adaptador do Claude Code faz isso) é posto no modo que pergunta antes de cada edição; o pedido de permissão traz o diff, que vira a mesma revisão em blocos. Tudo aceite autoriza a edição; um bloco recusado recusa-a inteira. Quando ela acaba, o dxtutor confere que o ficheiro ficou como aceitaste.
-7. Os outros pedidos de permissão (`session/request_permission`) vão à pessoa (`agents_acp_permission`); o dxtutor nunca responde «sempre» por ela.
+1. A escolha chama `services.codev.useAccount`: liga o interruptor «Permitir os agentes da minha conta» (`dx2.codevAcp`), põe o agente como motor (`dx2.codevEngine`) e começa uma conversa nova se a que está aberta corre noutro motor. Nada corre ainda.
+2. `agents_detect` diz, por agente, o ponto de entrada ACP (`agents::AcpSpec`, no Rust) e onde está no PATH da shell de login; o diálogo mostra essa linha e o `agents_acp_start` só corre se for a aprovada.
+3. O arranque vai ao registo de auditoria (`agents.acp.start`) antes e com o resultado; sem auditoria não corre.
+4. O cliente (`tutor_agent::acp`) fala JSON-RPC pelo stdin/stdout do agente e anuncia `fs.readTextFile`/`fs.writeTextFile` sem terminal: o agente pede ao dxtutor para ler e escrever. Leituras e escritas fora da pasta da conversa são recusadas.
+5. Cada `fs/write_text_file` é comparado com o disco em hunks (o mesmo `HunkTracker` do Co-Dev), anunciado no evento `acp://event`, desenhado pela mesma revisão do editor e decidido bloco a bloco (`agents_acp_review`); só os aceites são escritos. O agente recebe um erro quando nem tudo foi aceite, para ler o ficheiro outra vez.
+6. O porquê de cada escrita é o que o agente disse antes dela; aparece na revisão.
+7. Um agente que escreve os ficheiros ele próprio (o adaptador do Claude Code faz isso) é posto no modo que pergunta antes de cada edição; o pedido de permissão traz o diff, que vira a mesma revisão em blocos. Tudo aceite autoriza a edição; um bloco recusado recusa-a inteira. Quando ela acaba, o dxtutor confere que o ficheiro ficou como aceitaste.
+8. Os outros pedidos de permissão (`session/request_permission`) vão à pessoa (`agents_acp_permission`); o dxtutor nunca responde «sempre» por ela.
 
 **Dicas**
 
-- Parar o agente recusa o que ainda esperava por ti (blocos e permissões) e termina o processo.
+- Parar a conversa recusa o que ainda esperava por ti (blocos e permissões).
+- Se o adaptador do agente ainda não estiver instalado, a linha «No chat do Co-Dev» di-lo, e ao enviares o primeiro pedido o dxtutor propõe instalá-lo.
+- Para voltar ao teu modelo, escolhe-o no chip do modelo.
 
 **Limites**
 
-- O que o agente corre na shell dele (testes, scripts, `sed`) NÃO passa pelo editor: pode mudar ficheiros. O diálogo e o separador dizem-no.
-- Se as definições do próprio agente o deixarem editar sem perguntar, a edição vai directa ao disco: o separador só o diz depois, com o ficheiro.
-- Só na pasta aberta (não numa worktree) e só na app desktop.
+- O que o agente corre na shell dele (testes, scripts, `sed`) NÃO passa pelo editor: pode mudar ficheiros. O primeiro aviso da conversa di-lo.
+- Se as definições do próprio agente o deixarem editar sem perguntar, a edição vai directa ao disco: a conversa só o diz depois, com o ficheiro.
+- Enquanto o Co-Dev trabalha não se troca de agente: pára-o ou espera pelo fim.
+- Só na app desktop. O Aider não fala ACP: corre só em terminal.
 
-<sub>Cobre: `agents:acp-open`, `agents:acp-send`, `agents:acp-cancel`, `agents:acp-stop`, `agents:acp-dismiss`</sub>
+<sub>Cobre: `agents:start`</sub>
 
 ### Entrar na tua conta de um agente ACP
 
-**Onde:** separador do agente ACP › Entrar no <agente>…, Tentar outra vez
+**Onde:** conversa do Co-Dev, quando o agente pede a entrada · Definições › Agentes › Entrar…
 
-Quando o agente diz que precisas de entrar na tua conta (ao abrir ou a meio da conversa), o separador mostra-o com as formas de entrar que ele oferece. «Entrar no <agente>…» abre o próprio programa do fabricante num terminal do dxtutor, e entras lá, no fluxo dele; depois, «Tentar outra vez» abre a conversa de novo. O dxtutor nunca entra por ti nem lê os tokens da tua conta.
+Quando o agente diz que precisas de entrar na tua conta, ao abrir ou a meio da conversa, o Co-Dev mostra as palavras dele e abre o próprio programa do fabricante num terminal do dxtutor. Entras lá, no fluxo dele, e envias a mensagem outra vez. O dxtutor nunca entra por ti nem lê os tokens da tua conta.
 
 **Como usar**
 
-1. Lança o agente pelo editor (ACP). Se ele pedir a entrada, o separador diz «Entrar no <agente>».
-2. Carrega em «Entrar no <agente>…» e confirma no diálogo o comando do programa.
-3. No terminal que abre, entra na tua conta (no Claude Code, escreve /login; no Gemini CLI, escolhe «Login with Google»; no Codex, segue a ligação do codex login).
-4. Volta ao separador do agente e carrega em «Tentar outra vez».
+1. Envia o pedido. Se o agente pedir a entrada, confirma no diálogo o comando do programa dele.
+2. No terminal que abre, entra na tua conta (no Claude Code, escreve /login; no Gemini CLI, escolhe «Login with Google»; no Codex, segue a ligação do codex login).
+3. Volta à conversa e envia a mensagem outra vez.
 
 **Fluxo (por dentro)**
 
 1. O cliente ACP (`tutor_agent::acp`) lê os `authMethods` do `initialize`. Um erro `auth_required` (código −32000), ou um erro com as palavras de um programa que pede a entrada («Authentication required», «Please run /login», «Invalid API key», «401 Unauthorized»), volta como `ACP_AUTH_REQUIRED:`. O `acp_host` junta-lhe o agente, as palavras dele e as formas de entrar.
-2. O dxtutor nunca chama o `authenticate` do agente: a entrada é sempre no programa do fabricante.
-3. «Entrar no <agente>…» corre a linha de entrada do catálogo (`agents::login_command`: `claude`, `gemini`, `codex login`, `opencode auth login`) num terminal, pelo `agents_spawn` com `login`. O backend só a corre se for a linha aprovada. Vai à auditoria (`agents.login`) antes e com o resultado; sem auditoria não corre.
-4. «Tentar outra vez» volta a lançar o agente pelo mesmo caminho de sempre (aprovação e `agents.acp.start`). Numa conversa viva, só tira o aviso, e reenvias o pedido.
+2. Ao começar, a lista «quem faz este papel» deixa-te entrar, usar outro agente ou o modelo com chave (`application/role-choice.ts`). A meio da conversa, o `acp-engine` mostra o pedido e abre a entrada; a conversa fica.
+3. O dxtutor nunca chama o `authenticate` do agente: a entrada é sempre no programa do fabricante.
+4. A entrada corre a linha do catálogo (`agents::login_command`: `claude`, `gemini`, `codex login`, `opencode auth login`) num terminal, pelo `agents_spawn` com `login`. O backend só a corre se for a linha aprovada. Vai à auditoria (`agents.login`) antes e com o resultado; sem auditoria não corre.
 
 **Dicas**
 
@@ -4437,10 +4440,10 @@ Quando o agente diz que precisas de entrar na tua conta (ao abrir ou a meio da c
 
 **Limites**
 
-- O dxtutor não sabe se a entrada correu bem: quem o diz é o agente, na tentativa seguinte.
+- O dxtutor não sabe se a entrada correu bem: quem o diz é o agente, na mensagem seguinte.
 - O Aider não fala ACP, por isso não tem esta entrada.
 
-<sub>Cobre: `agents:acp-login`, `agents:acp-retry`</sub>
+<sub>Cobre: `codev:acp-auth-again`</sub>
 
 ### Configurar os agentes (instalar, entrar, testar, modelo)
 

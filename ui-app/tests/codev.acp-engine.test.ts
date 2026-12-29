@@ -67,7 +67,7 @@ test("permissões: só as opções de uma vez; sem «permitir uma vez», nenhuma
   expect(isAcpSession("acp:r1")).toBe(false);
 });
 
-function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails?: boolean; diff?: () => Promise<unknown>; options?: AcpEngineBackend["options"]; offered?: (agent: string, o: AcpOffer) => void; during?: () => void; checks?: () => AcpChecks } = {}) {
+function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails?: boolean | string; diff?: () => Promise<unknown>; options?: AcpEngineBackend["options"]; offered?: (agent: string, o: AcpOffer) => void; during?: () => void; checks?: () => AcpChecks } = {}) {
   const calls: string[] = [];
   let emit: (e: unknown) => void = () => undefined;
   const audits: AcpAudit[] = [];
@@ -88,7 +88,7 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails
       calls.push(`prompt ${run} ${t}${images?.length ? ` +${images.map((i) => i.name).join()}` : ""}${checks ? ` ${JSON.stringify(checks)}` : ""}`);
       emit({ run, kind: "update", update: { sessionUpdate: "agent_message_chunk", content: text("feito") } });
       o.during?.();
-      if (o.fails) throw new Error("o agente saiu");
+      if (o.fails) throw new Error(typeof o.fails === "string" ? o.fails : "o agente saiu");
       return o.stopReason ?? "end_turn";
     },
     options: o.options ?? (async () => null),
@@ -122,6 +122,8 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails
       reviewer = review;
       return { event: (raw) => void hunkEvents.push(raw), close: () => void calls.push(`hunks closed ${session}`) };
     },
+    authRefusal: (e) => (/ACP_AUTH_REQUIRED/.test(String(e)) ? "Please run /login" : null),
+    signIn: async (id) => void calls.push(`signIn ${id}`),
     ...(o.offered ? { offered: o.offered } : {}),
     ...(o.checks ? { checks: o.checks } : {}),
     copy: (k, p) => `${k}${p ? " " + JSON.stringify(p) : ""}`,
@@ -579,4 +581,17 @@ test("A7: a verificação final leva os comandos e o modo de agora, e é o dxtut
   expect(r.calls.at(-1)).toBe("permission r1 check-1 y");
   r.emit({ run: "r1", kind: "engine", event: { kind: "validation", status: "passed", checks: [], baseline: [], accepted: true } });
   expect(r.events.at(-1)![1]).toMatchObject({ kind: "validation", accepted: true });
+});
+
+test("ADR-0010 A8: a conta que caduca a meio da conversa diz-se com as palavras do agente e abre a entrada; outra falha fica como é", async () => {
+  const r = rig({ fails: "ACP_AUTH_REQUIRED: Please run /login" });
+  const s = await r.start();
+  await expect(r.engine.gateway.send(s, "olá")).rejects.toThrow(/^acpAuthAgain .*Please run \/login/);
+  expect(r.calls).toContain("signIn gemini");
+  expect(r.engine.owns(s)).toBe(true); // a conversa fica: a pessoa entra e reenvia
+  expect(r.engine.agentOf(s)).toBe("gemini");
+  expect(r.engine.agentOf("codev-acp:outra")).toBeNull();
+  const other = rig({ fails: true });
+  await expect(other.engine.gateway.send(await other.start(), "olá")).rejects.toThrow(/^o agente saiu/);
+  expect(other.calls.some((c) => c.startsWith("signIn"))).toBe(false);
 });

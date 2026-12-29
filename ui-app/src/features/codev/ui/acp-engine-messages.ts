@@ -1,10 +1,13 @@
 /* Textos do Co-Dev a correr num agente da conta da pessoa (ADR-0010 A2 — texto novo, sem par no motor): en + ptAO.
-   O diálogo de arranque e os avisos dos blocos são os do separador de agentes (`features/agents/ui/messages`). */
+   O diálogo de arranque e os avisos dos blocos são os dos agentes externos (`features/agents/ui/messages`). */
 import type { Messages } from "../../../app/i18n";
 
 export const CODEV_ACP_MESSAGES = {
   en: {
     acpAccount: "This conversation runs on {label} with your own account: the usage counts on your plan, not as a dxtutor cost (dxtutor does not measure it). The commands it runs go in its own shell, outside dxtutor's sandbox and policy: when it asks first, you answer here.",
+    acpAuthAgain: "{label} asks you to sign in to your account again: {message}. Sign in in its own program, in the terminal that opens, and send your message again.",
+    usingAccount: "The Co-Dev conversation now runs on {label}, with your account. Write your request in the chat.",
+    usingBusy: "Co-Dev is still working: stop it or wait for the end, then choose {label} again.",
     acpAsks: "This time only: {label} asks again for the next one",
     acpOnlyAlways: "{label} only offered «always» for {title}: dxtutor answers one request at a time, so it was refused. Allow it in {label} itself if you want it.",
     section: "Your account (experimental)",
@@ -54,6 +57,9 @@ export const CODEV_ACP_MESSAGES = {
   },
   ptAO: {
     acpAccount: "Esta conversa corre no {label} com a tua conta: o uso conta no teu plano, não como custo do dxtutor (o dxtutor não o mede). Os comandos que ele corre vão na shell dele, fora da sandbox e da política do dxtutor: quando ele pergunta antes, respondes aqui.",
+    acpAuthAgain: "O {label} pede-te que entres outra vez na tua conta: {message}. Entra no programa dele, no terminal que abre, e envia a mensagem de novo.",
+    usingAccount: "A conversa do Co-Dev corre agora no {label}, com a tua conta. Escreve o pedido no chat.",
+    usingBusy: "O Co-Dev ainda está a trabalhar: pára-o ou espera pelo fim, e escolhe o {label} outra vez.",
     acpAsks: "Só desta vez: o {label} volta a perguntar na próxima",
     acpOnlyAlways: "O {label} só ofereceu «sempre» para {title}: o dxtutor responde a um pedido de cada vez, por isso foi recusado. Permite-o no próprio {label}, se o quiseres.",
     section: "A tua conta (experimental)",

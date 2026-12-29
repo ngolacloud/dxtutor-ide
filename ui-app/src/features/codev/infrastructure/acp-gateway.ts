@@ -1,5 +1,5 @@
 /* ═══════════ Co-Dev — adaptador: o backend ACP para o motor da conversa (ADR-0010 A2) ═══════════
-   Os mesmos comandos `agents_acp_*` e o mesmo `acp://event` do separador de agentes (features/agents), e o catálogo
+   Os mesmos comandos `agents_acp_*` e o mesmo `acp://event` das Definições (features/agents), e o catálogo
    das CLIs (`agents_detect`): só as que falam ACP e estão instaladas entram no compositor. O comando é a linha do
    catálogo que o backend aceita (`acpCommand`); a UI nunca o compõe de outra forma. */
 
@@ -14,7 +14,7 @@ import { invoke } from "../../../platform/tauri/core";
 import { acpTurnDiff, acpTurnFile } from "../../../platform/tauri/codev-agent";
 import * as bridge from "./legacy-bridge";
 
-/** O separador de agentes não mostra o diff do turno: esses dois comandos são só do Co-Dev (A2e). */
+/** O arranque com issue, worktree e retoma e o diff do turno (A2e) juntam-se aqui ao cliente comum. */
 export const acpBackend: AcpEngineBackend = {
   ...tauriAcp(() => !!bridge.diskRoot()),
   // A7: a retoma, as imagens e a verificação final são só do Co-Dev

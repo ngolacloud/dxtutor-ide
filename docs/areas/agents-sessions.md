@@ -35,15 +35,15 @@ chat; 4: pré-visualização localhost e quotas).
   segue o caminho dos formulários MCP (harness.md): `mcp::elicit::parse`, `codev-agent://elicit` com a sessão
   `codev-acp:<run>`, `codev_agent_elicit_reply` (validada outra vez; auditada como `agents`/`agents.acp.elicit.<acção>`, só
   os nomes dos campos). Na UI, um formulário só de escolhas (`formQuestions`: cada campo é uma pergunta, o
-  `<campo>_custom` é a «Outra resposta») é um cartão na conversa dele; sem conversa (o separador do agente) ou com outros
+  `<campo>_custom` é a «Outra resposta») é um cartão na conversa dele; sem conversa ou com outros
   campos, é o diálogo `#mcp-elicit`. Espera como uma permissão; parar o turno cancela-a (`abandon`). Uma corrida só de
   leitura não a declara. Testes: `cargo test -p dxtutor-ide --lib acp_host::tests::a_question`, `tests/codev.question.test.ts`,
   `e2e/codev-acp-engine.e2e.ts`.
-- **Pelo editor (W4, `tutor_agent::acp`, `src-tauri/src/acp_host.rs`):** um agente que fala o Agent Client Protocol
+- **O cliente ACP (W4, `tutor_agent::acp`, `src-tauri/src/acp_host.rs`):** um agente que fala o Agent Client Protocol
   (o `AgentSpec.acp` do catálogo: `gemini --acp`, `opencode acp`, os adaptadores `claude-agent-acp` e `codex-acp`; o Aider
   não) corre sem terminal, na pasta aberta (nunca numa worktree). O cliente anuncia `fs.readTextFile`/`fs.writeTextFile` e
   nenhum terminal (ADR-0010 A3: medido a 2026-12-22, nenhum adaptador do catálogo chama `terminal/create`: os comandos
-  correm na shell do agente e o separador e o primeiro aviso do Co-Dev dizem-no); cada `fs/write_text_file` é diffado contra o disco pelo MESMO `HunkTracker` do Co-Dev, vai ao
+  correm na shell do agente e o primeiro aviso do Co-Dev di-lo); cada `fs/write_text_file` é diffado contra o disco pelo MESMO `HunkTracker` do Co-Dev, vai ao
   `acp://event` (`{run, kind: update|hunk|permission}`) e a UI dá-o à revisão de hunks do editor como a sessão `acp:<run>`
   (`codev/index.ts::externalHunks`: as decisões voltam ao `agents_acp_review`, nunca ao backend do Co-Dev); só os blocos
   aceites são escritos e o agente recebe erro quando nem tudo foi aceite. Fora da pasta, recusado. O `why` é o que o agente
@@ -83,7 +83,7 @@ chat; 4: pré-visualização localhost e quotas).
   `cargo test -p dxtutor-ide --lib acp_host` (agentes ACP falsos em Python, um deles que escreve sozinho como o do
   Claude), `tests/agents.acp.test.ts`. **Com o agente real** (a conta da pessoa: gasta crédito): `DXTUTOR_REAL_ACP=<o
   comando do adaptador> cargo test -p tutor-agent --test acp_real -- --ignored --nocapture --test-threads=1`.
-- **Uma issue no agente da conta (ADR-0010 G2a):** o `agents_acp_start` aceita `issue` (o separador não a passa; o Co-Dev
+- **Uma issue no agente da conta (ADR-0010 G2a):** o `agents_acp_start` aceita `issue` (o Co-Dev
   só a dá fora de uma worktree). Com ela, o `RunHost` guarda o caminho, as linhas e o `+/−` de cada bloco (`Changed`) e,
   depois da linha da auditoria, grava os aceites como change sets da issue (`Wires.changes`,
   `acp_audit::project_changes`); uma falha é o `notice` `change_unlinked`, nunca uma recusa (a decisão já foi auditada).
@@ -111,12 +111,13 @@ chat; 4: pré-visualização localhost e quotas).
   parte `mcp` do passo `acpAuth` (o `gemini` falso do `selftest.sh` arranca o servidor que recebe).
 - **Entrar na conta da pessoa (ADR-0010 A1):** um `auth_required` do ACP (-32000), ou as palavras do fabricante («Please
   run /login», «Invalid API key», «not logged in»…), no `initialize`, `session/new` ou `session/prompt`, dá
-  `ACP_AUTH_REQUIRED: {agent, label, message, methods}` (`acp::is_auth_error`, `auth_methods`). O separador mostra
-  «Entrar no X…» e «Tentar outra vez». Entrar corre num terminal do dxtutor a linha do catálogo (`AgentSpec.login`: o
+  `ACP_AUTH_REQUIRED: {agent, label, message, methods}` (`acp::is_auth_error`, `auth_methods`). No arranque pergunta o
+  `roleChoice.signedOut`; a meio da conversa, o `acp-engine` mostra as palavras do agente (`acpAuthAgain`), chama o
+  `services.agents.signIn` e a conversa fica, para a mensagem se enviar outra vez. Entrar corre num terminal do dxtutor a linha do catálogo (`AgentSpec.login`: o
   próprio programa e depois `/login` no Claude Code; o programa no Gemini CLI; `codex login`; `opencode auth login`; o
   Aider não tem) — o Rust reconstrói-a e recusa outra que não a aprovada, com o diálogo partilhado e a auditoria
   (`agents.login`). **O dxtutor nunca chama `authenticate` nem lê, guarda ou passa os tokens da conta.** Testes: o
-  agente falso que recusa até entrar (`--test acp_client`, `acp_host`), `tests/agents.acp.test.ts` e o passo `acpAuth`
+  agente falso que recusa até entrar (`--test acp_client`, `acp_host`), `tests/codev.acp-engine.test.ts` e o passo `acpAuth`
   do auto-teste (só com o `gemini` falso do `scripts/selftest.sh`).
 - **Os agentes ACP nas Definições (ADR-0010 C1, `src-tauri/src/agents_setup.rs`, `setup-service.ts`, `ui/config-view.ts`):**
   a página das Definições (`features/codev.ts`) só dá o sítio (`services.agents.config(host)`). O comando de instalação é
@@ -130,7 +131,7 @@ chat; 4: pré-visualização localhost e quotas).
 - **Um agente ACP da própria pessoa (ADR-0010 C3, `agents_setup.rs`):** vive em `<config>/acp-agents.json` (`own`), com o id
   `own-<nome>`; o `agents::spec`/`detect` juntam-no ao catálogo, por isso o resto da app trata-o como os outros. **Nunca** se
   lê de um projecto, nunca tem variáveis de ambiente, e o `check` não lhe corre `--version` (a pessoa aprovou a linha dele, não
-  essa). Na UI, `cli.own` tira a instalação e o terminal simples: só se lança pelo editor. O formulário desenha-se uma vez,
+  essa). Na UI, `cli.own` tira a instalação e o terminal simples: só se usa no chat do Co-Dev. O formulário desenha-se uma vez,
   fora da lista que se redesenha, para não se perder o que se escreve.
 - **O agente de um papel não está pronto (ADR-0010 C2, `codev/application/role-choice.ts`):** o `engineForRole` dá o que
   a pessoa ESCOLHEU, instalado ou não; o `routedGateway` passa-o ao `roleChoice.resolve` antes de começar, e ao
@@ -140,17 +141,22 @@ chat; 4: pré-visualização localhost e quotas).
 - **Cada decisão sobre os blocos fica na auditoria (ADR-0010 A2b, `src-tauri/src/acp_audit.rs`):** `acp`/`hunks.review`
   com o ficheiro, `agent <id>: N accepted, M rejected`, o desfecho (`allowed`, `partial`, `denied`) e quem decidiu. A
   linha escreve-se ANTES de o texto aceite chegar ao disco; se a base não abre, a alteração é recusada (só uma corrida
-  parada, que não escreve nada, segue sem ela). Vale para o separador e para o Co-Dev: o ponto é o `wait_review` do
+  parada, que não escreve nada, segue sem ela). O ponto é o `wait_review` do
   `acp_host`. Um host novo passa o `Wires { emit, log }`.
 - **A resposta a uma permissão simples também (A2c):** `acp`/`permission`, com o tipo, a opção escolhida (um «sempre» diz-se
   como tal), o título, o comando (`rawInput.command`) e o ficheiro. Escreve-se ANTES de a resposta chegar ao agente: se não
   se puder escrever, um «sim» passa a «não» (o `reject_once` do agente, senão cancelado) e a conversa di-lo
   (`permission_unrecorded`); um «não» segue. Os segredos tapam-se antes de cortar o texto, para o corte não deixar meio.
+- **O ACP não tem chat próprio (ADR-0010 A8, 2026-12-29):** o separador `xacp` da W4 saiu. «+ Agente › No chat do Co-Dev»
+  (`startFlow`, `features/agents/index.ts`) chama `services.codev.useAccount(id, label)`: recusa a meio de um turno, liga o
+  `dx2.codevAcp`, põe o `dx2.codevEngine`, começa outra conversa se a aberta é de outro motor e põe o cursor na caixa. Nada
+  corre até à primeira mensagem. Um agente próprio (C3), que não tem terminal, vai directo. **Não voltar a criar uma vista
+  de conversa fora do Co-Dev.** Testes: `tests/agents.acp.test.ts`, `e2e/codev-acp-engine.e2e.ts`, passo `acpAuth`.
 - **O Co-Dev num agente da conta (ADR-0010 A2, `codev/application/acp-engine.ts`):** com o interruptor «Agentes da tua
   conta (experimental)» (`dx2.codevAcp`) o menu do modelo oferece os agentes instalados que falam ACP; escolhido um
   (`dx2.codevEngine`), `routedGateway` abre as conversas simples nele (`codev-acp:<run>`) e as que precisam das
   ferramentas do dxtutor no agente v2. Os mesmos `agents_acp_*`, o mesmo arranque aprovado e auditado. **GOTCHA:** o
-  `acp://event` tem dois ouvintes (o separador e o Co-Dev): cada um ignora as corridas que não abriu — um terceiro tem
+  `acp://event` tem um só ouvinte, o Co-Dev, que ignora as corridas que não abriu — um segundo tem
   de fazer o mesmo. **GOTCHA:** a revisão do editor encontra um bloco pelo id (`<chamada>:<n>`), por isso as chamadas revistas
   numeram-se uma vez por processo (`acp::NEXT_CALL`), não por corrida: duas conversas seguidas que começavam ambas em
   `acp-1` mandavam a decisão da segunda à primeira (o passo `acpShell` depois do `acpEngine` mostrou-o, 2026-12-22). Uma permissão responde-se com `allow_once`/`reject_once`, nunca «sempre»; o uso não é medido (sem

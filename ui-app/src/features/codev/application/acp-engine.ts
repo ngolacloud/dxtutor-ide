@@ -5,7 +5,7 @@
    Co-Dev (`domain/acp-engine`), as escritas chegam ao editor como blocos (a mesma revisão: só o aceite vai ao disco) e
    os pedidos de permissão são os botões «Permitir» / «Recusar» da conversa.
 
-   Começar é o mesmo que no separador de agentes: o comando EXACTO no diálogo partilhado, auditado antes e com o
+   É a única conversa com um agente ACP (não há outro chat). Começar: o comando EXACTO no diálogo partilhado, auditado antes e com o
    resultado (sem auditoria não corre). O uso conta no plano da pessoa: o dxtutor não o mede nem o cobra (nada de
    `usage`), e a conversa diz-lho no 1.º turno. A7: leva imagens, retoma conversas e verifica no fim do turno. O que este
    motor não tem (pontos de restauro, regras de permissão do dxtutor) responde vazio; as sessões com ferramentas do dxtutor ficam no agente v2 (`routedGateway`). */
@@ -27,7 +27,7 @@ export interface AcpChecks {
 
 type Decisions = Array<{ hunk: string; accept: boolean; reason?: string }>;
 
-/** A linha do registo de auditoria do arranque (a mesma acção do separador de agentes). */
+/** A linha do registo de auditoria do arranque. */
 export interface AcpAudit {
   action: "agents.acp.start";
   command: string;
@@ -38,7 +38,7 @@ export interface AcpAudit {
   outcome?: "ok" | "failed";
 }
 
-/** Os comandos `agents_acp_*` e o evento `acp://event` (o mesmo backend do separador de agentes). */
+/** Os comandos `agents_acp_*` e o evento `acp://event`. */
 export interface AcpEngineBackend {
   available(): boolean;
   /** ADR-0010 G2a: com `issue`, os blocos aceites ficam ligados a ela no Project. */
@@ -81,7 +81,7 @@ export type AcpEngineKey =
   | "outsidePolicy" | "noAudit" | "startFailed" | "missing" | "unknown" | "acpAuthNote"
   | "acpEditUnreviewed" | "acpEditDiffers" | "acpNotRecorded" | "acpAccount" | "acpAsks" | "acpOnlyAlways" | "acpIssue" | "acpUnlinked" | "acpClaimHeld"
   | "acpTurnDiffFailed" | "acpOptionRefused" | "acpShellReviewed" | "acpEditPutBack" | "acpShellKept" | "acpShellUnreviewable"
-  | "acpNoImages" | "acpNotKept";
+  | "acpAuthAgain" | "acpNoImages" | "acpNotKept";
 
 export interface AcpEngineDeps {
   backend: AcpEngineBackend;
@@ -97,6 +97,8 @@ export interface AcpEngineDeps {
   checks?(): AcpChecks;
   /** «entra no programa»: a mensagem de um arranque recusado por falta de conta (`null`: não é isso) */
   authRefusal?(error: unknown, agent: AcpEngineAgent): string | null;
+  /** a conta caducou a meio da conversa: abre a entrada no programa do fabricante (aprovada e auditada) */
+  signIn?(agent: string): Promise<void>;
   copy(key: AcpEngineKey, params?: Record<string, string | number>): string;
 }
 
@@ -170,7 +172,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     return r.setting;
   }
 
-  /** Um evento `acp://event`; os das corridas do separador de agentes (ou de outra conversa) não são daqui. */
+  /** Um evento `acp://event`; os das corridas de outros (o revisor independente) não são daqui. */
   function handle(raw: unknown): void {
     const e = (raw ?? {}) as Record<string, unknown>;
     const r = typeof e.run === "string" ? runs.get(e.run) : undefined;
@@ -299,6 +301,12 @@ export function makeAcpEngine(d: AcpEngineDeps) {
       try {
         reason = await d.backend.prompt(r.run, acpPromptText(r.root, q, !command && !r.briefed), r.images ? images : [], d.checks?.());
         if (!command) r.briefed = true;
+      } catch (e) {
+        // a entrada na conta caducou a meio: diz-se com as palavras do agente e abre-se a entrada; a conversa fica
+        const auth = d.authRefusal?.(e, { id: r.agent, label: r.label, command: null, install: "" });
+        if (!auth) throw e;
+        void d.signIn?.(r.agent).catch(() => {});
+        throw withCause(d.copy("acpAuthAgain", { label: r.label, message: auth }), e);
       } finally {
         await turnDiff(r); // também num turno parado ou falhado: o que ficou no disco diz-se
       }
@@ -378,6 +386,8 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     /** uma sessão deste motor */
     /** quem responde numa sessão deste motor (`null`: não é daqui) */
     labelOf: (session: string): string | null => runs.get(acpRunOf(session))?.label ?? null,
+    /** o agente de uma sessão deste motor (`null`: não é daqui) */
+    agentOf: (session: string): string | null => runs.get(acpRunOf(session))?.agent ?? null,
     /** C4: a pessoa escolheu para `agent`: já nas conversas paradas, antes do turno seguinte nas que respondem */
     choose: async (agent: string, choice: Record<string, string>): Promise<void> => {
       await Promise.all([...runs.values()].filter((r) => r.agent === agent).map((r) => {
@@ -386,7 +396,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
       }));
     },
     owns: (session: string | null | undefined): boolean => isAcpSession(session) && runs.has(acpRunOf(session as string)),
-    /** para o separador de agentes e os testes: o evento como o backend o mandou */
+    /** para os testes: o evento como o backend o mandou */
     handle,
   };
 }

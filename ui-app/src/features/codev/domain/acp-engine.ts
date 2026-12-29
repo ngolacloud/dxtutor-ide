@@ -7,8 +7,8 @@
 
 import type { AgentEvent, ApprovalRequest, SessionSummary, TurnOutcome } from "./agent-events";
 
-/** As sessões do Co-Dev que correm num agente ACP: `codev-acp:<corrida>` (não se confundem com as `acp:<corrida>` do
- *  separador de agentes nem com as do agente v2). */
+/** As sessões do Co-Dev que correm num agente ACP: `codev-acp:<corrida>` (não se confundem com as
+ *  do agente v2). */
 export const ACP_SESSION = "codev-acp:";
 export const isAcpSession = (s: string | null | undefined): boolean => !!s && s.startsWith(ACP_SESSION);
 export const acpSession = (run: string): string => ACP_SESSION + run;
