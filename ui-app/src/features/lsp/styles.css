@@ -38,7 +38,7 @@
 .lsp-sig-label b{color:var(--fg-bright);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .lsp-sig-n{color:var(--fg-muted);margin-right:8px}.lsp-sig-doc{margin-top:5px;color:var(--fg-dim);font-size:11.5px;white-space:pre-wrap}
 /* overrides do registo (LSP P2): a faixa de aprovação, o editor do lsp.json do utilizador, a configuração efectiva e o aviso dos ficheiros ignorados */
-.lsp-missing .lsp-hint{flex-basis:100%;color:var(--fg-dim)}.lsp-missing.lsp-approval{border-left-color:var(--accent)}.lsp-missing.lsp-approval b{color:var(--accent)}
+.lsp-missing .lsp-hint{flex-basis:100%;color:var(--fg-dim)}.lsp-missing.lsp-approval{border-left-color:var(--accent)}.lsp-missing.lsp-approval b{color:var(--accent-ink,var(--accent))}
 .lsp-modal{position:fixed;inset:0;z-index:480;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px}
 .lsp-modal-box{width:min(760px,100%)}.lsp-modal-box code{font-family:var(--font-mono);color:var(--fg-bright)}.lsp-cfg-path{margin:0 0 4px;font-size:12px;word-break:break-all}
 .lsp-modal-box .lsp-cfg-text{font-family:var(--font-mono);font-size:12px;line-height:1.5;white-space:pre;tab-size:2;min-height:300px}

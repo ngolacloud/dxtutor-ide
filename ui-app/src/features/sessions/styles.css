@@ -33,4 +33,4 @@
 .sx-dot.error{background:var(--red)}
 .sx-dot.done,.sx-dot.idle{background:var(--fg-dim);opacity:.6}
 .sx-empty{padding:3px var(--gut) 6px 44px;color:var(--fg-muted);font-size:var(--fs-md)}
-.side-hd .acts button.on{color:var(--accent)}
+.side-hd .acts button.on{color:var(--accent-ink,var(--accent))}

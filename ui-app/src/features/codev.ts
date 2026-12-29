@@ -366,7 +366,7 @@ const POLICY = [['polClarify', 'polYou', 'polIfSure', 'polAssume'], ['polProposa
 let settingsOpen: SettingsCat = 'general';
 /* os fornecedores abertos em «Modelos»: também sobrevivem a um redesenho (gravar uma chave redesenha a página) */
 const provOpen = new Set<string>();
-const SWATCH: Record<string, string> = { 'Grafite laranja': 'grafite', 'Slate índigo': 'slate', 'Papel claro': 'papel' };
+const SWATCH: Record<string, string> = { 'Grafite laranja': 'grafite', 'Slate índigo': 'slate', 'Papel claro': 'papel', 'VS Code escuro': 'vscode' };
 export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
   const PROV = bridge.providers();
   host.innerHTML = settingsPageHtml(tp, {

@@ -46,6 +46,10 @@ Pedido do dono, com as capturas do VS Code ao lado. A ordem, as medidas e os sí
 - **Remote Explorer** (`features/remote.ts`): SSH e, do runtime ligado, os contentores e os volumes (porta `desktopPorts.runtime`,
   `platform/desktop/infra.ts`: `ps -a` e `volume ls` em JSON). Só lê; um contentor a correr abre um terminal (`exec -it`). Sem
   runtime ligado, «Ligar» usa o mesmo `rtConnect` do Infra. Teste: `tests/remote.r6c.test.ts` e o passo `containers`.
+- **Tema «VS Code escuro»** (2026-12-29, pedido do dono; opcional, o de origem continua a ser o «Grafite laranja»): as cores do
+  `2026-dark.json` do VS Code, código incluído. O golden das Definições foi regravado de propósito, só pela opção nova. Um
+  contorno com a cor do acento escreve-se com `color-mix` sobre `var(--accent)`, nunca com o laranja à mão; o acento como texto
+  é `var(--accent-ink,var(--accent))`. Testes: `tests/theme.dark-contrast.test.ts` e o passo `themeVscode` (um terminal já aberto).
 - **GOTCHA:** `.spacer{flex:1}` é da barra de estado; noutra barra um `.spacer` estica o próprio botão.
 - Testes: `tests/frame-bars.test.ts`, o «…» no `e2e/layout.e2e.ts`, o rodapé no `e2e/scm-git.e2e.ts`, o passo `frameBars`.
 
