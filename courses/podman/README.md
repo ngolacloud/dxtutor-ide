@@ -18,9 +18,8 @@ the IDE.
 | Health checks | Advanced | a HEALTHCHECK on the real endpoint, kept with `--format docker` |
 | Image size and build cache | Advanced | layer order, `.containerignore`, clean-up in the same layer |
 
-10 units, 40 steps. Units 1 to 5 are **interactive lessons**, in English and Portuguese: programs that build and run on
-the machine's Podman, then two short challenges and a project. Units 6 to 10 still have a concepts text, a concept step,
-two drills (retype a Containerfile, a comment on every line) and a project.
+10 units, 40 steps. Each unit is an **interactive lesson**, in English and Portuguese: programs that build and run on the
+machine's Podman, then two short challenges and a project.
 
 ## How it is graded
 

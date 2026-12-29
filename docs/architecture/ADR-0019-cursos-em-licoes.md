@@ -56,8 +56,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | feita (#663, 2026-12-27); provas abaixo |
 | K7b | Docker: 1 a 5 (imagens, instruções, ENTRYPOINT e CMD, várias etapas, utilizadores) | 5 | feita (#664, 2026-12-27); provas abaixo |
 | K7c | Docker: 6 a 10 (volumes, redes, Compose, testes de saúde, tamanho e cache) | 5 | feita (#666, 2026-12-27); provas abaixo |
-| K7d | Podman: 1 a 5 (as mesmas matérias, com o que o Podman tem de diferente) | 5 | em PR (2026-12-27); provas abaixo |
-| K7e | Podman: 6 a 10 | 5 | por fazer |
+| K7d | Podman: 1 a 5 (as mesmas matérias, com o que o Podman tem de diferente) | 5 | feita (#674, 2026-12-27); provas abaixo |
+| K7e | Podman: 6 a 10 (volumes, redes e pods, Compose, testes de saúde, tamanho e cache) | 5 | em PR (2026-12-27); provas abaixo |
 | K8 | Kubernetes | 18 | por fazer |
 | K9 | Dxjs, Seiva e Delonix | 12 + 7 + 9 | por fazer |
 | K10 | Odoo | 30 | por fazer |
@@ -635,7 +635,7 @@ Cinco lições em inglês e pt-AO (30 programas), as primeiras que constroem e c
 `checks.toml`: um para corrigir e um para completar. Os cinco projectos mantêm o id, os ficheiros, as verificações, a solução e os
 pontos, com o enunciado em português e dicas. Os passos de conceito e os exercícios de copiar destas unidades saíram. O curso
 continua com 40 passos, na 2.1.0 (por publicar). O teste da forma dos cursos de contentores (`tutor-core`) aceita as duas formas de
-unidade até à K7e.
+unidade, porque o de Kubernetes ainda usa a antiga (K8).
 
 O avaliador 0.12.0 foi publicado por ordem do dono (2026-12-28, tag `grader-v0.12.0`,
 `ghcr.io/ngolacloud/dxtutor-grade:0.12.0@sha256:774541f1…`, atestado, só amd64) e está fixado no `Containerfile` do curso, que
@@ -662,7 +662,7 @@ unidade. Os cinco projectos mantêm o id, os ficheiros, a solução e os pontos,
 As verificações também ficam, menos no projecto 10, que tinha dois defeitos. O tamanho da imagem não serve de medida: o Docker com o
 armazenamento do containerd (o de uma instalação nova do 29) soma as camadas comprimidas, e a solução passava dos 65 MB; agora mede-se
 a camada do passo lento (menos de 10 MB). E uma resposta com a ordem errada passava à segunda tentativa, porque a cache já tinha essa
-construção: agora compara-se também a hora do ficheiro que o passo criou. O curso de Podman tem as mesmas duas verificações: ver na K7e.
+construção: agora compara-se também a hora do ficheiro que o passo criou. No curso de Podman só muda a segunda: ver na K7e.
 O curso de Docker fica todo em lições, com os mesmos 40 passos, na 2.1.0 (por publicar).
 
 O Compose não se corre, como já acontecia no projecto: criaria redes e abriria portas na máquina da pessoa. A lição di-lo, e corre à
@@ -696,6 +696,29 @@ O `Containerfile` deste curso também fixa o avaliador 0.12.0 publicado.
    curso num Podman sem root, em Linux, antes do merge. `dxt plugin validate courses/podman --strict`: 0 avisos; `cargo test` do
    `tutor-core`, do `tutor-plugins` e do `tutor-grade` sem falhas; `ui:test` 2828/2828; arch, formato, lint e fmt a 0. Lições e
    enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K7e — Podman, unidades 6 a 10 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (26 programas) e dez desafios curtos novos: as matérias, os programas e os desafios da K7c, escritos com
+`podman`. O que é diferente está nas lições: os pods, as portas abaixo da 1024 sem root, o programa ajudante do `podman compose`, os
+segredos, o `podman healthcheck run`, e o `HEALTHCHECK` que o formato OCI deita fora sem o `--format docker` (um programa da lição
+mostra o erro). Os cinco projectos mantêm o id, os ficheiros, a solução e os pontos, com o enunciado em português e dicas. O curso de
+Podman fica todo em lições, com os mesmos 40 passos, na 2.1.0 (por publicar).
+
+As verificações também ficam, com uma a mais no projecto 10: a hora do ficheiro que o passo lento criou, porque uma resposta com a ordem
+errada podia passar à segunda tentativa, com a cache já cheia. O limite de 65 MB fica: o Podman conta o tamanho sem compressão, e o curso
+só corre no Podman.
+
+1. **Testes automáticos:** os 20 passos das cinco unidades num Docker a sério (29.10.2, arm64), pelo caminho da IDE, com uma cópia do
+   curso traduzida para `docker`: a saída de cada programa é a que a lição mostra, os erros citados aparecem, as soluções passam e
+   os códigos iniciais falham; nada ficou no motor. A cópia não leva o que só o Podman faz (o programa do formato OCI e as verificações
+   OCI do projecto 9) e sobe o limite de tamanho do projecto 10, que o Docker conta de outra maneira. **Não prova o Podman**: a VM
+   desta máquina está parada, e é o CI que corre o curso num Podman sem root, em Linux, antes do merge. `dxt plugin validate
+   courses/podman --strict`: 0 avisos; `cargo test` do `tutor-core`, do `tutor-plugins` e do `tutor-grade` sem falhas; `ui:test`
+   2828/2828; arch, formato, lint e fmt a 0. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.

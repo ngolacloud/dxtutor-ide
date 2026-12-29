@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| K7e ([0019](ADR-0019-cursos-em-licoes.md)) | Podman, unidades 6 a 10, em lições interactivas (as duas verificações do projecto 10 mudam como na K7c) | a `pm-u6-volumes` do `courses/podman` não tem `[[unit.step.lesson]]` |
+| K8 ([0019](ADR-0019-cursos-em-licoes.md)) | Kubernetes, 18 unidades, em lições interactivas (a dividir em fatias) | a primeira unidade do `courses/kubernetes` não tem `[[unit.step.lesson]]` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.
